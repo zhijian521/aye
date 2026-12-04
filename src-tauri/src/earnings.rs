@@ -1,17 +1,18 @@
 pub mod activity;
 pub mod backup;
 
-use std::{fs, path::Path, time::Duration};
+use std::{collections::HashSet, fs, path::Path, time::Duration};
 
-use rusqlite::{params, Connection, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use tauri::{async_runtime::spawn_blocking, AppHandle, Manager};
 
 const FILE_NAME: &str = "earnings.sqlite3";
-const SCHEMA_VERSION: i64 = 4;
+const SCHEMA_VERSION: i64 = 5;
+const MAX_SPLIT_ROLES: usize = 20;
 const MAX_COINS: i64 = 9_007_199_254_740_991;
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Entry {
     id: String,
@@ -19,11 +20,13 @@ pub struct Entry {
     direction: Direction,
     amount_coins: i64,
     note: String,
+    #[serde(default, skip_serializing_if = "is_initial_revision")]
+    revision: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     quick: Option<QuickEntry>,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct QuickEntry {
     name: String,
@@ -31,9 +34,11 @@ struct QuickEntry {
     quantity: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     role_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    split_role_ids: Vec<String>,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Direction {
     Income,
@@ -118,6 +123,10 @@ fn valid_name(name: &str) -> bool {
     !name.is_empty() && name.trim() == name && name.chars().count() <= 60 && !name.contains('\0')
 }
 
+fn is_initial_revision(value: &u32) -> bool {
+    *value == 0
+}
+
 fn validate(entry: &Entry) -> Result<()> {
     if !valid_id(&entry.id)
         || !valid_day(&entry.occurred_on)
@@ -131,6 +140,13 @@ fn validate(entry: &Entry) -> Result<()> {
         if entry.direction != Direction::Income
             || !valid_name(&quick.name)
             || quick.role_id.as_deref().is_some_and(|id| !valid_id(id))
+            || (!quick.split_role_ids.is_empty()
+                && (quick.role_id.is_some()
+                    || !(2..=MAX_SPLIT_ROLES).contains(&quick.split_role_ids.len())
+                    || entry.amount_coins < quick.split_role_ids.len() as i64
+                    || quick.split_role_ids.iter().any(|id| !valid_id(id))
+                    || quick.split_role_ids.iter().collect::<HashSet<_>>().len()
+                        != quick.split_role_ids.len()))
             || quick.quantity <= 0
             || quick.unit_coins <= 0
             || quick.quantity.checked_mul(quick.unit_coins) != Some(entry.amount_coins)
@@ -148,7 +164,7 @@ fn open(path: &Path) -> Result<Connection> {
     let version = db.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))?;
     match version {
         SCHEMA_VERSION => return Ok(db),
-        0..=3 => {}
+        0..=4 => {}
         _ => return Err(LedgerError::UnsupportedSchema),
     }
 
@@ -182,8 +198,14 @@ fn open(path: &Path) -> Result<Connection> {
     if locked_version < 3 {
         tx.execute_batch("ALTER TABLE earnings_entries ADD COLUMN quick_role_id TEXT REFERENCES point_card_roles(id);")?;
     }
-    if locked_version < SCHEMA_VERSION {
+    if locked_version < 4 {
         tx.execute_batch("ALTER TABLE earnings_entries ADD COLUMN quick_preset_id TEXT;")?;
+    }
+    if locked_version < 5 {
+        tx.execute_batch(
+            "ALTER TABLE earnings_entries ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE earnings_entries ADD COLUMN split_role_ids TEXT NOT NULL DEFAULT '[]';",
+        )?;
         tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     }
     tx.commit()?;
@@ -197,45 +219,56 @@ fn list_month(db: &Connection, month: &str) -> Result<Vec<Entry>> {
     list_range(db, &format!("{month}-01"), &format!("{month}-31"), false)
 }
 
-fn list_range(db: &Connection, start: &str, end: &str, quick_only: bool) -> Result<Vec<Entry>> {
-    let sql = if quick_only {
-        "SELECT id, occurred_on, direction, amount_coins, note, quick_name, quick_unit_coins, quick_quantity, quick_role_id
-         FROM earnings_entries
-         WHERE occurred_on = ?1 AND quick_name IS NOT NULL ORDER BY rowid DESC"
-    } else {
-        "SELECT id, occurred_on, direction, amount_coins, note, quick_name, quick_unit_coins, quick_quantity, quick_role_id
-         FROM earnings_entries
-         WHERE occurred_on BETWEEN ?1 AND ?2 ORDER BY occurred_on DESC, rowid DESC"
+const ENTRY_COLUMNS: &str = "id, occurred_on, direction, amount_coins, note, quick_name, quick_unit_coins, quick_quantity, quick_role_id, revision, split_role_ids";
+
+fn read_entry(row: &Row<'_>) -> rusqlite::Result<Entry> {
+    let direction = match row.get::<_, String>(2)?.as_str() {
+        "income" => Direction::Income,
+        "expense" => Direction::Expense,
+        _ => return Err(rusqlite::Error::InvalidQuery),
     };
-    let mut statement = db.prepare(sql)?;
+    let quick = if let Some(name) = row.get::<_, Option<String>>(5)? {
+        let split_role_ids = serde_json::from_str(&row.get::<_, String>(10)?).map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(
+                10,
+                rusqlite::types::Type::Text,
+                Box::new(error),
+            )
+        })?;
+        Some(QuickEntry {
+            name,
+            unit_coins: row.get(6)?,
+            quantity: row.get(7)?,
+            role_id: row.get(8)?,
+            split_role_ids,
+        })
+    } else {
+        None
+    };
+    Ok(Entry {
+        id: row.get(0)?,
+        occurred_on: row.get(1)?,
+        direction,
+        amount_coins: row.get(3)?,
+        note: row.get(4)?,
+        revision: row.get(9)?,
+        quick,
+    })
+}
+
+fn list_range(db: &Connection, start: &str, end: &str, quick_only: bool) -> Result<Vec<Entry>> {
+    let where_clause = if quick_only {
+        "WHERE occurred_on = ?1 AND quick_name IS NOT NULL ORDER BY rowid DESC"
+    } else {
+        "WHERE occurred_on BETWEEN ?1 AND ?2 ORDER BY occurred_on DESC, rowid DESC"
+    };
+    let mut statement = db.prepare(&format!(
+        "SELECT {ENTRY_COLUMNS} FROM earnings_entries {where_clause}"
+    ))?;
     let bounds = [start, end];
     let rows = statement.query_map(
         rusqlite::params_from_iter(&bounds[..if quick_only { 1 } else { 2 }]),
-        |row| {
-            let direction = match row.get::<_, String>(2)?.as_str() {
-                "income" => Direction::Income,
-                "expense" => Direction::Expense,
-                _ => return Err(rusqlite::Error::InvalidQuery),
-            };
-            let quick = if let Some(name) = row.get::<_, Option<String>>(5)? {
-                Some(QuickEntry {
-                    name,
-                    unit_coins: row.get(6)?,
-                    quantity: row.get(7)?,
-                    role_id: row.get(8)?,
-                })
-            } else {
-                None
-            };
-            Ok(Entry {
-                id: row.get(0)?,
-                occurred_on: row.get(1)?,
-                direction,
-                amount_coins: row.get(3)?,
-                note: row.get(4)?,
-                quick,
-            })
-        },
+        read_entry,
     )?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
@@ -251,6 +284,9 @@ fn save_with_preset(
     preset: Option<&activity::QuickItem>,
 ) -> Result<()> {
     validate(entry)?;
+    if entry.revision != 0 {
+        return Err(LedgerError::InvalidInput);
+    }
     if let Some(preset) = preset {
         if !entry
             .quick
@@ -277,16 +313,7 @@ fn insert_entry(db: &Connection, entry: &Entry, preset_id: Option<&str>) -> Resu
     let unit_coins = quick.map(|item| item.unit_coins);
     let quantity = quick.map(|item| item.quantity);
     let role_id = quick.and_then(|item| item.role_id.as_deref());
-    if let Some(role_id) = role_id {
-        let exists = db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM point_card_roles WHERE id = ?1)",
-            [role_id],
-            |row| row.get::<_, bool>(0),
-        )?;
-        if !exists {
-            return Err(LedgerError::InvalidInput);
-        }
-    }
+    let split = checked_split(db, quick)?;
     let values = params![
         entry.id,
         entry.occurred_on,
@@ -298,16 +325,18 @@ fn insert_entry(db: &Connection, entry: &Entry, preset_id: Option<&str>) -> Resu
         quantity,
         role_id,
         preset_id,
+        entry.revision,
+        split,
     ];
     let inserted = db.execute(
-        "INSERT INTO earnings_entries(id, occurred_on, direction, amount_coins, note, quick_name, quick_unit_coins, quick_quantity, quick_role_id, quick_preset_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) ON CONFLICT(id) DO NOTHING",
+        "INSERT INTO earnings_entries(id, occurred_on, direction, amount_coins, note, quick_name, quick_unit_coins, quick_quantity, quick_role_id, quick_preset_id, revision, split_role_ids)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) ON CONFLICT(id) DO NOTHING",
         values,
     )?;
     if inserted == 0 {
         let matches: bool = db.query_row(
             "SELECT occurred_on = ?2 AND direction = ?3 AND amount_coins = ?4 AND note = ?5
-                 AND quick_name IS ?6 AND quick_unit_coins IS ?7 AND quick_quantity IS ?8 AND quick_role_id IS ?9 AND quick_preset_id IS ?10
+                 AND quick_name IS ?6 AND quick_unit_coins IS ?7 AND quick_quantity IS ?8 AND quick_role_id IS ?9 AND quick_preset_id IS ?10 AND revision = ?11 AND split_role_ids = ?12
              FROM earnings_entries WHERE id = ?1",
             values,
             |row| row.get(0),
@@ -317,6 +346,64 @@ fn insert_entry(db: &Connection, entry: &Entry, preset_id: Option<&str>) -> Resu
         }
     }
     Ok(inserted != 0)
+}
+
+fn checked_split(db: &Connection, quick: Option<&QuickEntry>) -> Result<String> {
+    let Some(quick) = quick else {
+        return Ok("[]".into());
+    };
+    for id in quick.role_id.iter().chain(&quick.split_role_ids) {
+        let exists = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM point_card_roles WHERE id = ?1)",
+            [id],
+            |row| row.get::<_, bool>(0),
+        )?;
+        if !exists {
+            return Err(LedgerError::InvalidInput);
+        }
+    }
+    serde_json::to_string(&quick.split_role_ids).map_err(|_| LedgerError::InvalidInput)
+}
+
+fn correct(db: &mut Connection, mut replacement: Entry) -> Result<Entry> {
+    validate(&replacement)?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let original = tx
+        .query_row(
+            &format!("SELECT {ENTRY_COLUMNS} FROM earnings_entries WHERE id = ?1"),
+            [&replacement.id],
+            read_entry,
+        )
+        .optional()?
+        .ok_or(LedgerError::EntryConflict)?;
+    if original.quick.is_some() != replacement.quick.is_some() {
+        return Err(LedgerError::InvalidInput);
+    }
+    if original == replacement {
+        return Ok(original);
+    }
+    let expected = replacement.revision;
+    replacement.revision = expected.checked_add(1).ok_or(LedgerError::InvalidInput)?;
+    if original == replacement {
+        return Ok(original);
+    }
+    if original.revision != expected {
+        return Err(LedgerError::EntryConflict);
+    }
+    let quick = replacement.quick.as_ref();
+    let split = checked_split(&tx, quick)?;
+    tx.execute("UPDATE earnings_entries SET occurred_on = ?2, direction = ?3, amount_coins = ?4, note = ?5,
+        quick_name = ?6, quick_unit_coins = ?7, quick_quantity = ?8, quick_role_id = ?9, revision = ?10, split_role_ids = ?11 WHERE id = ?1",
+        params![replacement.id, replacement.occurred_on, replacement.direction.as_str(), replacement.amount_coins,
+            replacement.note, quick.map(|item| item.name.as_str()), quick.map(|item| item.unit_coins),
+            quick.map(|item| item.quantity), quick.and_then(|item| item.role_id.as_deref()), replacement.revision, split])?;
+    tx.commit()?;
+    Ok(replacement)
+}
+
+#[tauri::command]
+pub async fn correct_earnings_entry(app: AppHandle, replacement: Entry) -> Result<Entry> {
+    use_ledger(app, move |db| correct(db, replacement)).await
 }
 
 async fn use_ledger<T: Send + 'static>(
@@ -397,6 +484,7 @@ mod tests {
             direction: Direction::Income,
             amount_coins: amount,
             note: "Synthetic".into(),
+            revision: 0,
             quick: None,
         }
     }
@@ -408,9 +496,43 @@ mod tests {
                 unit_coins,
                 quantity: 1,
                 role_id: None,
+                split_role_ids: vec![],
             }),
             ..entry(id, date, unit_coins)
         }
+    }
+
+    #[test]
+    fn corrects_one_whole_split_receipt_with_revision_and_does_not_reprice_catalog() {
+        let mut db = open(Path::new(":memory:")).unwrap();
+        db.execute(
+            "INSERT INTO point_card_roles (id, name) VALUES ('a', 'A'), ('b', 'B')",
+            [],
+        )
+        .unwrap();
+        let item = activity::QuickItem {
+            id: "preset".into(),
+            name: "Gem".into(),
+            unit_coins: 5,
+        };
+        let mut row = quick_entry("receipt", "2024-02-29", "Gem", 5);
+        row.quick.as_mut().unwrap().split_role_ids = vec!["a".into(), "b".into()];
+        save_with_preset(&mut db, &row, Some(&item)).unwrap();
+        let mut update = row.clone();
+        update.occurred_on = "2024-03-01".into();
+        update.amount_coins = 7;
+        update.quick.as_mut().unwrap().unit_coins = 7;
+        let corrected = correct(&mut db, update.clone()).unwrap();
+        assert_eq!(corrected.revision, 1);
+        assert_eq!(correct(&mut db, update).unwrap(), corrected);
+        assert_eq!(correct(&mut db, row), Err(LedgerError::EntryConflict));
+        assert!(list_month(&db, "2024-02").unwrap().is_empty());
+        assert_eq!(list_month(&db, "2024-03").unwrap(), vec![corrected.clone()]);
+        assert_eq!(activity::list_items(&db).unwrap(), vec![item]);
+        let mut invalid = corrected.clone();
+        invalid.quick.as_mut().unwrap().split_role_ids[1] = "missing".into();
+        assert_eq!(correct(&mut db, invalid), Err(LedgerError::InvalidInput));
+        assert_eq!(list_month(&db, "2024-03").unwrap(), vec![corrected]);
     }
 
     #[test]
@@ -555,6 +677,7 @@ mod tests {
             unit_coins: 40,
             quantity: 3,
             role_id: None,
+            split_role_ids: vec![],
         });
         save(&mut db, &quick).unwrap();
         save(&mut db, &quick).unwrap();
@@ -568,6 +691,7 @@ mod tests {
             unit_coins: 40,
             quantity: 4,
             role_id: None,
+            split_role_ids: vec![],
         });
         assert_eq!(save(&mut db, &invalid), Err(LedgerError::InvalidInput));
         invalid.quick.as_mut().unwrap().unit_coins = 30;
@@ -581,7 +705,9 @@ mod tests {
         let existing = quick_entry("from-v3", "2024-02-29", "Gem", 40);
         save(&mut db, &existing).unwrap();
         db.execute_batch(
-            "ALTER TABLE earnings_entries DROP COLUMN quick_preset_id; PRAGMA user_version = 3;",
+            "ALTER TABLE earnings_entries DROP COLUMN quick_preset_id;
+             ALTER TABLE earnings_entries DROP COLUMN split_role_ids;
+             ALTER TABLE earnings_entries DROP COLUMN revision; PRAGMA user_version = 3;",
         )
         .unwrap();
         drop(db);
@@ -617,6 +743,7 @@ mod tests {
             unit_coins: 40,
             quantity: 3,
             role_id: Some("missing".into()),
+            split_role_ids: vec![],
         });
         assert_eq!(save(&mut db, &recent), Err(LedgerError::InvalidInput));
         recent.quick.as_mut().unwrap().role_id = Some("one".into());

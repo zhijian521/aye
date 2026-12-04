@@ -11,6 +11,7 @@ function writeState<T>() {
 function createLedgerWrites() {
   return {
     manual: writeState<EarningsEntry>(),
+    correction: writeState<EarningsEntry>(),
     quick: writeState<QuickWrite>(),
     cards: writeState<PointCardChange>(),
     restoring: ref(false),

@@ -4,7 +4,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { EarningsEntry, EarningsStore, PointCardRole, QuickItem } from '../../contracts/earnings'
 import { Button, Dialog, SurfacePanel, TextField } from '../../ui'
-import { compactCoins, createEarningsEntry, ledgerErrorMessage, numberFormat, positiveInteger, today, validName } from './earnings-ledger'
+import { compactCoins, createEarningsEntry, ledgerErrorMessage, MAX_SPLIT_ROLES, numberFormat, positiveInteger, today, validName } from './earnings-ledger'
 import { useLedgerWrites } from './ledger-writes'
 import type { QuickWrite } from './ledger-writes'
 import { fixedCatalog, variableCatalog } from './quick-catalog'
@@ -27,6 +27,9 @@ const status = ref('')
 const loading = ref(false)
 let itemsLoadSequence = 0
 const roleId = ref('')
+const splitMode = ref(false)
+const splitIds = ref<string[]>([])
+const selectedRoles = computed(() => props.roles.filter(({ id }) => splitMode.value ? splitIds.value.includes(id) : roleId.value === id))
 const search = ref('')
 const draft = shallowRef<Draft>()
 const dialogOpen = ref(false)
@@ -48,7 +51,14 @@ const filteredGroups = computed(() => groups.value.map((group) => ({ ...group,
 const hasResults = computed(() => filteredGroups.value.some((group) => group.items.length > 0))
 const amount = computed(() => draft.value?.item?.id === 'catalog-99'
   ? positiveInteger(price.value) : multiply(positiveInteger(price.value), positiveInteger(quantity.value)))
-const roleName = computed(() => props.roles.find((role) => role.id === roleId.value)?.name)
+const roleName = computed(() => selectedRoles.value.map(({ name }) => name).join('、'))
+
+function toggleSplit() {
+  if (splitMode.value) roleId.value = selectedRoles.value[0]?.id ?? ''
+  else splitIds.value = roleId.value ? [roleId.value] : []
+  splitMode.value = !splitMode.value
+  error.value = ''
+}
 
 function multiply(price?: number, quantity?: number) {
   const result = (price ?? 0) * (quantity ?? 0)
@@ -95,8 +105,13 @@ function makeEntry(itemName: string, unitCoins: number, count: number, total: nu
     error.value = '无法创建这笔速记。请检查系统日期后重试。'
     return undefined
   }
-  const role = props.roles.find((item) => item.id === roleId.value)
-  return { ...result.entry, quick: { name: itemName, unitCoins, quantity: count, ...(role ? { roleId: role.id } : {}) } }
+  const ids = selectedRoles.value.map(({ id }) => id)
+  if (splitMode.value && (ids.length < 2 || ids.length > MAX_SPLIT_ROLES || ids.length > total)) {
+    error.value = '请选择至少两个角色，且每个角色至少分得 1 币。'
+    return undefined
+  }
+  const allocation = ids.length > 1 ? { splitRoleIds: ids } : ids.length === 1 ? { roleId: ids[0] } : {}
+  return { ...result.entry, quick: { name: itemName, unitCoins, quantity: count, ...allocation } }
 }
 
 function pick(item: QuickCatalogItem, kind: 'fixed' | 'variable', event: MouseEvent) {
@@ -210,13 +225,21 @@ void loadItems()
     </header>
 
     <div class="earnings-quick-controls">
-      <fieldset class="earnings-role-picker" :disabled="locked">
+      <fieldset v-if="!splitMode" class="earnings-role-picker" :disabled="locked">
         <legend class="earnings-sr-only">速记角色</legend>
         <label v-for="role in [{ id: '', name: '不指定' }, ...roles]" :key="role.id">
           <input v-model="roleId" type="radio" name="earnings-role" :value="role.id" />
           <span>{{ role.name }}</span>
         </label>
       </fieldset>
+      <fieldset v-else class="earnings-role-picker" :disabled="locked">
+        <legend class="earnings-sr-only">分账角色</legend>
+        <label v-for="role in roles" :key="role.id">
+          <input v-model="splitIds" type="checkbox" :value="role.id" :disabled="splitIds.length >= MAX_SPLIT_ROLES && !splitIds.includes(role.id)" />
+          <span>{{ role.name }}</span>
+        </label>
+      </fieldset>
+      <Button v-if="roles.length > 1 || splitMode" size="sm" variant="ghost" :disabled="locked" :aria-pressed="splitMode" @click="toggleSplit">多人分账</Button>
       <label class="earnings-search">
         <Search class="zj-icon" aria-hidden="true" />
         <span class="earnings-sr-only">查找物品</span>
@@ -262,7 +285,7 @@ void loadItems()
 
 
     <Dialog v-model:open="dialogOpen" :title="draft?.item?.name ?? '自定义物品'" :dismissible="!locked"
-      :description="`${draft?.kind === 'variable' ? '浮动价格 · 只记录本次收入' : '固定价格 · 保存后可一键记入'} · ${roleName ?? '不指定角色'}`">
+      :description="`${draft?.kind === 'variable' ? '浮动价格 · 只记录本次收入' : '固定价格 · 保存后可一键记入'} · ${roleName || '不指定角色'}`">
       <template #icon>
         <span class="earnings-item-icon" :class="{ 'has-image': draft?.item?.image }">
           <img v-if="draft?.item?.image" :src="draft.item.image" alt="" width="30" height="30" />

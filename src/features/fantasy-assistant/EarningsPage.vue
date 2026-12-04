@@ -5,9 +5,10 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplat
 import { Button, Dialog, EmptyState, PageHeading, SelectField, SurfacePanel, TextField } from '../../ui'
 import type { EarningsEntry, EarningsStore, PointCardRole } from '../../contracts/earnings'
 import LedgerBackup from './LedgerBackup.vue'
+import LedgerCorrection from './LedgerCorrection.vue'
 import PointCards from './PointCards.vue'
 import QuickEarnings from './QuickEarnings.vue'
-import { compactCoins, createEarningsEntry, isEarningsMonth, ledgerErrorMessage, MAX_EARNINGS_NOTE_LENGTH, numberFormat, today } from './earnings-ledger'
+import { allocateQuickCoins, compactCoins, createEarningsEntry, isEarningsMonth, ledgerErrorMessage, MAX_EARNINGS_NOTE_LENGTH, numberFormat, today } from './earnings-ledger'
 import { useLedgerWrites } from './ledger-writes'
 import { quickItemImage } from './quick-catalog'
 
@@ -21,6 +22,9 @@ const showHistory = ref(false)
 const writes = useLedgerWrites(props.store)
 const { pending, busy: saving, error: saveError } = writes.manual
 const showBackup = ref(false)
+const editingEntry = shallowRef<EarningsEntry>()
+const correctionOpen = ref(Boolean(writes.correction.pending.value) && !writes.correction.busy.value)
+const correctionFeedback = ref('')
 const restoredRevision = ref(0)
 const showManual = ref(Boolean(pending.value))
 const manualTitle = useTemplateRef('manualTitle')
@@ -28,7 +32,7 @@ const todayTitle = useTemplateRef('todayTitle')
 const todayEntries = shallowRef<readonly EarningsEntry[]>()
 const todayError = ref('')
 const receipts = computed(() => (todayEntries.value ?? []).flatMap((entry) => entry.quick && entry.occurredOn === day.value
-  ? [{ ...entry.quick, id: entry.id, amountCoins: entry.amountCoins, image: quickItemImage(entry.quick.name) }] : []))
+  ? [{ ...entry.quick, id: entry.id, amountCoins: entry.amountCoins, allocation: formatAllocation(entry), image: quickItemImage(entry.quick.name) }] : []))
 const todayTotal = computed(() => receipts.value.reduce((sum, entry) => sum + BigInt(entry.amountCoins), 0n))
 let todaySequence = 0
 let dayInterval: ReturnType<typeof setInterval>
@@ -50,6 +54,26 @@ const formMessages = {
   'invalid-id': '无法生成本次记账编号，请重新打开页面再试。',
   'invalid-amount': '金额须为大于 0 的整数，单位为梦幻币。',
   'invalid-note': `备注最多 ${MAX_EARNINGS_NOTE_LENGTH} 个字符，且不能包含空字符。`,
+}
+
+function formatAllocation(entry: EarningsEntry) {
+  const shares = allocateQuickCoins(entry)
+  return shares.map(({ id, amountCoins }) => {
+    const name = roleNames.value.get(id) ?? id
+    return shares.length > 1 ? `${name}：${numberFormat.format(amountCoins)} 币` : name
+  }).join(' · ')
+}
+
+function openCorrection(entry: EarningsEntry) {
+  editingEntry.value = entry
+  correctionFeedback.value = ''
+  correctionOpen.value = true
+}
+
+function refreshCorrection(saved: boolean) {
+  correctionFeedback.value = saved ? '流水更正已保存。' : '请核对最新流水；原编辑可能已提交或被其他操作修改。'
+  void loadToday()
+  if (showHistory.value) void loadMonth()
 }
 
 async function loadToday() {
@@ -197,6 +221,8 @@ onUnmounted(() => {
       </template>
     </PageHeading>
 
+    <p v-if="correctionFeedback && !showHistory" role="status">{{ correctionFeedback }}</p>
+    <Button v-if="writes.correction.pending.value && !correctionOpen" :loading="writes.correction.busy.value" @click="correctionOpen = true">检查未确认的流水更正</Button>
     <SurfacePanel v-if="!store" variant="quiet">
       <EmptyState title="请在 Aye 桌面应用中记账" description="浏览器不会创建或修改本机账本。" />
     </SurfacePanel>
@@ -230,7 +256,7 @@ onUnmounted(() => {
               </span>
               <span class="earnings-receipt-name">
                 <span>{{ receipt.name }}</span>
-                <small>×{{ numberFormat.format(receipt.quantity) }}<template v-if="receipt.roleId"> · {{ roleNames.get(receipt.roleId) }}</template></small>
+                <small>×{{ numberFormat.format(receipt.quantity) }}<template v-if="receipt.allocation"> · {{ receipt.allocation }}</template></small>
               </span>
               <span class="earnings-receipt-amount">+{{ compactCoins(receipt.amountCoins) }}</span>
             </li>
@@ -262,11 +288,14 @@ onUnmounted(() => {
         </form>
       </SurfacePanel>
 
+      <LedgerCorrection v-model:open="correctionOpen" :store="store" :entry="editingEntry" :roles="roles"
+        @corrected="refreshCorrection(true)" @reload="refreshCorrection(false)" />
       <Dialog v-model:open="showHistory" title="收益流水" size="lg">
         <label class="zj-field earnings-month">
           <span class="zj-field-label">账目月份</span>
           <input v-model="month" class="zj-field-control" type="month" autofocus />
         </label>
+        <p v-if="correctionFeedback" role="status">{{ correctionFeedback }}</p>
         <template v-if="loadError">
           <p class="earnings-feedback" role="alert">{{ loadError }}</p>
           <Button v-if="isEarningsMonth(month)" variant="ghost" @click="loadMonth()">重试读取</Button>
@@ -282,11 +311,13 @@ onUnmounted(() => {
                 <template v-if="entry.quick">
                   <span>{{ entry.quick.name }}</span>
                   <span>{{ numberFormat.format(entry.quick.quantity) }} 件 × {{ numberFormat.format(entry.quick.unitCoins) }} 币</span>
-                  <span v-if="entry.quick.roleId">{{ roleNames.get(entry.quick.roleId) }}</span>
+                  <span v-if="entry.quick.roleId || entry.quick.splitRoleIds?.length">{{ formatAllocation(entry) }}</span>
                 </template>
                 <span v-if="entry.note">{{ entry.note }}</span>
               </div>
-              <span class="earnings-value">{{ entry.direction === 'income' ? '+' : '−' }}{{ numberFormat.format(entry.amountCoins) }} 币</span>
+              <div class="earnings-actions earnings-history-value"><span class="earnings-value">{{ entry.direction === 'income' ? '+' : '−' }}{{ numberFormat.format(entry.amountCoins) }} 币</span>
+                <Button size="sm" variant="ghost" :disabled="writes.restoring.value || !!writes.correction.pending.value" @click="openCorrection(entry)">更正</Button>
+              </div>
             </li>
           </ul>
         </template>

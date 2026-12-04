@@ -17,7 +17,7 @@ const exporting = ref(false)
 const feedback = ref('')
 const error = ref('')
 const maxBackupBytes = 16 * 1024 * 1024
-const canRestore = computed(() => ![writes.manual, writes.quick, writes.cards].some(({ busy, pending }) => busy.value || pending.value))
+const canRestore = computed(() => ![writes.manual, writes.quick, writes.cards, writes.correction].some(({ busy, pending }) => busy.value || pending.value))
 const restoring = writes.restoring
 const busy = computed(() => exporting.value || restoring.value)
 

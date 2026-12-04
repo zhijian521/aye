@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 
 import type { EarningsEntry, PointCardChange, PointCardRole, PointCardSession, QuickItem } from '../src/contracts/earnings'
 
-type Request = { month?: string; day?: string; entry?: EarningsEntry; item?: QuickItem; preset?: QuickItem;
+type Request = { replacement?: EarningsEntry; month?: string; day?: string; entry?: EarningsEntry; item?: QuickItem; preset?: QuickItem;
   change?: PointCardChange; backup?: string }
 
 async function mockDesktop(page: Page, invoke: (cmd: string, args: Request) => unknown) {
@@ -402,4 +402,47 @@ test('ledger backup downloads locally and confirms replacement before refreshing
   await dialog.getByRole('button', { name: '关闭弹窗' }).click()
   await expect(earnings(page).getByRole('list', { name: '今日速记明细' })).toContainText('恢复的物品')
   expect(submitted).toEqual([backup])
+})
+
+
+test('quick split stores one receipt and correction can move it to a different month', async ({ page }) => {
+  let saved: EarningsEntry | undefined
+  let writes = 0
+  await mockDesktop(page, (command, request) => {
+    if (command === 'list_point_cards') return { roles: [{ id: 'a', name: '角色甲' }, { id: 'b', name: '角色乙' }], unitCoins: 15000, sessions: [] }
+    if (command === 'list_quick_items') return [{ id: 'gem', name: '金刚石', unitCoins: 5 }]
+    if (command === 'save_earnings_entry') { saved = request.entry; writes += 1; return }
+    if (command === 'correct_earnings_entry') { saved = { ...request.replacement!, revision: 1 }; return saved }
+    if (command === 'list_quick_entries_for_day') return saved?.occurredOn === request.day ? [saved] : []
+    if (command === 'list_earnings_month') return saved?.occurredOn.startsWith(request.month!) ? [saved] : []
+    return []
+  })
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await openEarnings(page)
+  const ledger = earnings(page)
+  await ledger.getByRole('button', { name: '多人分账' }).click()
+  await ledger.getByRole('checkbox', { name: '角色甲' }).press('Space')
+  await ledger.getByRole('checkbox', { name: '角色乙' }).press('Space')
+  await ledger.getByRole('button', { name: '金刚石', exact: true }).click()
+  const today = ledger.getByRole('list', { name: '今日速记明细' })
+  await expect(today).toContainText('角色甲：3 币 · 角色乙：2 币')
+  expect(writes).toBe(1)
+  expect(saved?.quick?.splitRoleIds).toEqual(['a', 'b'])
+  const currentMonth = saved!.occurredOn.slice(0, 7)
+  const destination = currentMonth === '2024-01' ? '2024-02-01' : '2024-01-01'
+  await ledger.getByRole('button', { name: '历史流水' }).click()
+  const history = page.getByRole('dialog', { name: '收益流水' })
+  await history.getByRole('button', { name: '更正' }).press('Enter')
+  const correction = page.getByRole('dialog', { name: '更正收益流水' })
+  await expect(correction.getByLabel('发生日期')).toBeFocused()
+  await correction.getByLabel('发生日期').fill(destination)
+  await correction.getByLabel('单价（梦幻币）').fill('7')
+  await correction.getByRole('button', { name: '保存更正' }).click()
+  await expect(history.getByText('这个月还没有记录。')).toBeVisible()
+  await history.getByLabel('账目月份').fill(destination.slice(0, 7))
+  await expect(history.getByRole('list')).toContainText('角色甲：4 币 · 角色乙：3 币')
+  expect(saved?.amountCoins).toBe(7)
+  expect(writes).toBe(1)
 })

@@ -49,6 +49,7 @@
     padding: 0;
     list-style: none;
   }
+  .earnings-history-value { justify-content: flex-end; }
   .earnings-list li {
     display: flex;
     flex-wrap: wrap;

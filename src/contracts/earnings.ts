@@ -3,6 +3,7 @@ export interface QuickEntry {
   readonly unitCoins: number
   readonly quantity: number
   readonly roleId?: string
+  readonly splitRoleIds?: readonly string[]
 }
 
 export interface EarningsEntry {
@@ -12,6 +13,7 @@ export interface EarningsEntry {
   readonly amountCoins: number
   readonly note: string
   readonly quick?: QuickEntry
+  readonly revision?: number
 }
 
 export interface QuickItem {
@@ -52,6 +54,7 @@ export interface EarningsStore {
   listMonth(month: string): Promise<readonly EarningsEntry[]>
   listQuickEntriesForDay(day: string): Promise<readonly EarningsEntry[]>
   saveEntry(entry: EarningsEntry, preset?: QuickItem): Promise<void>
+  correctEntry(replacement: EarningsEntry): Promise<EarningsEntry>
   listQuickItems(): Promise<readonly QuickItem[]>
   saveQuickItem(item: QuickItem): Promise<void>
   listPointCards(month: string): Promise<PointCardMonth>

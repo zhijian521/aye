@@ -15,6 +15,7 @@ fn main() {
             "export_earnings_backup",
             "restore_earnings_backup",
             "save_earnings_entry",
+            "correct_earnings_entry",
             "list_quick_items",
             "save_quick_item",
             "list_point_cards",

@@ -109,3 +109,14 @@ export function summarizeEarningsMonth(entries: readonly EarningsEntry[], month:
 
   return { count, incomeCoins, expenseCoins, netCoins: incomeCoins - expenseCoins }
 }
+
+export const MAX_SPLIT_ROLES = 20
+
+export function allocateQuickCoins(entry: Pick<EarningsEntry, 'amountCoins' | 'quick'>) {
+  const ids = entry.quick?.splitRoleIds ?? (entry.quick?.roleId ? [entry.quick.roleId] : [])
+  const total = BigInt(entry.amountCoins)
+  const count = BigInt(ids.length || 1)
+  const base = total / count
+  const remainder = Number(total % count)
+  return ids.map((id, index) => ({ id, amountCoins: Number(base) + (index < remainder ? 1 : 0) }))
+}

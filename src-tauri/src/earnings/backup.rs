@@ -9,7 +9,7 @@ use super::{
 };
 
 const BACKUP_FORMAT: &str = "aye-earnings";
-const BACKUP_VERSION: u32 = 1;
+const BACKUP_VERSION: u32 = 2;
 const MAX_BACKUP_BYTES: usize = 16 * 1024 * 1024;
 const FIRST_DAY: &str = "0001-01-01";
 const LAST_DAY: &str = "9999-12-31";
@@ -38,7 +38,17 @@ fn export(db: &mut Connection) -> Result<String> {
     entries.reverse();
     let backup = Backup {
         format: BACKUP_FORMAT.into(),
-        version: BACKUP_VERSION,
+        version: if entries.iter().any(|entry| {
+            entry.revision > 0
+                || entry
+                    .quick
+                    .as_ref()
+                    .is_some_and(|quick| !quick.split_role_ids.is_empty())
+        }) {
+            BACKUP_VERSION
+        } else {
+            1
+        },
         entries,
         quick_presets,
         quick_items: activity::list_items(&tx)?,
@@ -56,7 +66,7 @@ fn restore(db: &mut Connection, text: &str) -> Result<()> {
         return Err(LedgerError::BackupTooLarge);
     }
     let mut backup: Backup = serde_json::from_str(text).map_err(|_| LedgerError::InvalidBackup)?;
-    if backup.format != BACKUP_FORMAT || backup.version != BACKUP_VERSION {
+    if backup.format != BACKUP_FORMAT || !(1..=BACKUP_VERSION).contains(&backup.version) {
         return Err(LedgerError::InvalidBackup);
     }
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -136,6 +146,31 @@ mod tests {
                 ]
             }
         })
+    }
+
+    #[test]
+    fn round_trips_revised_split_receipt_without_losing_roles() {
+        let mut db = super::super::open(Path::new(":memory:")).unwrap();
+        let mut snapshot = fixture();
+        snapshot["version"] = json!(2);
+        snapshot["entries"][1]["revision"] = json!(1);
+        snapshot["entries"][1]["quick"]
+            .as_object_mut()
+            .unwrap()
+            .remove("roleId");
+        snapshot["entries"][1]["quick"]["splitRoleIds"] = json!(["role", "other"]);
+        snapshot["pointCards"]["roles"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":"other","name":"Other"}));
+        restore(&mut db, &snapshot.to_string()).unwrap();
+        let payload: Value = serde_json::from_str(&export(&mut db).unwrap()).unwrap();
+        assert_eq!(payload["version"], 2);
+        assert_eq!(
+            payload["entries"][1]["quick"]["splitRoleIds"],
+            json!(["role", "other"])
+        );
+        assert_eq!(payload["entries"][1]["revision"], 1);
     }
 
     #[test]

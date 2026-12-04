@@ -18,6 +18,7 @@
     "allow-export-earnings-backup",
     "allow-restore-earnings-backup",
     "allow-save-earnings-entry",
+    "allow-correct-earnings-entry",
     "allow-list-quick-items",
     "allow-save-quick-item",
     "allow-list-point-cards",

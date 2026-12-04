@@ -21,6 +21,7 @@ fn main() {
             earnings::backup::export_earnings_backup,
             earnings::backup::restore_earnings_backup,
             earnings::save_earnings_entry,
+            earnings::correct_earnings_entry,
             earnings::activity::list_quick_items,
             earnings::activity::save_quick_item,
             earnings::activity::list_point_cards,

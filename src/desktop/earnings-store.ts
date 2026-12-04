@@ -12,6 +12,9 @@ export const desktopEarningsStore: EarningsStore = {
   saveEntry(entry, preset) {
     return invoke('save_earnings_entry', { entry, preset })
   },
+  correctEntry(replacement) {
+    return invoke('correct_earnings_entry', { replacement })
+  },
   listQuickItems() {
     return invoke('list_quick_items')
   },

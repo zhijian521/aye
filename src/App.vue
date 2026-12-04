@@ -45,6 +45,9 @@ onUnmounted(() => {
 })
 
 const sidebarOpen = ref(true)
+const collapseSidebarButton = ref<HTMLButtonElement>()
+const expandSidebarButton = ref<HTMLButtonElement>()
+const profile = { name: 'John Doe', email: 'customerpop@gmail.com', avatar }
 const accountOpen = ref(false)
 const documentQuery = ref('')
 const documents = ref<readonly DocumentNode[]>(initialDocuments)
@@ -90,6 +93,14 @@ function addFolder() {
   addingFolder.value = false
 }
 
+async function setDesktopSidebar(open: boolean) {
+  sidebarOpen.value = open
+  accountOpen.value = false
+  await nextTick()
+  const nextButton = open ? collapseSidebarButton.value : expandSidebarButton.value
+  nextButton?.focus({ preventScroll: true })
+}
+
 function openSettings() {
   page.value = 'settings'
   accountOpen.value = false
@@ -98,7 +109,7 @@ function openSettings() {
 
 <template>
   <div class="preview" :class="{ 'is-reference': referenceMode, 'is-desktop': desktopFrame }">
-    <AppShell class="workspace" :sidebar-open="galleryOpen || sidebarOpen">
+    <AppShell class="workspace" :sidebar-open="galleryOpen || sidebarOpen" :keep-sidebar-mounted="desktopFrame">
       <template #rail>
         <IconRail v-model="page" :items="workspaceItems" primary-caption="REAGLE 2025 NAV" settings-caption="REAGLE SETTINGS" @settings="openSettings">
           <template #brand><span class="brand-mark" aria-label="Reagle"><i></i><i></i><i></i></span></template>
@@ -107,14 +118,20 @@ function openSettings() {
       <template #sidebar>
         <ComponentIndex v-if="galleryOpen" v-model="selectedComponent" />
         <div v-else class="workspace-sidebar rg-enter">
-          <div class="window-header">
-            <div v-if="!desktopFrame" class="window-lights" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div v-if="!desktopFrame" class="window-header">
+            <div class="window-lights" aria-hidden="true"><i></i><i></i><i></i></div>
             <button class="sidebar-toggle" type="button" aria-label="Hide sidebar" @click="sidebarOpen = false">
               <SidebarToggleIcon class="rg-icon" aria-hidden="true" />
             </button>
           </div>
-          <ProfileHeader class="workspace-profile" name="John Doe" email="customerpop@gmail.com" :avatar="avatar"
+          <ProfileHeader class="workspace-profile" v-bind="profile"
             :menu-open="accountOpen" @toggle="accountOpen = !accountOpen" @keydown.esc="accountOpen = false">
+            <template v-if="desktopFrame" #actions>
+              <button ref="collapseSidebarButton" type="button" class="sidebar-toggle desktop-sidebar-toggle"
+                aria-label="Hide sidebar" title="收起侧栏" @click="setDesktopSidebar(false)">
+                <SidebarToggleIcon class="rg-icon" aria-hidden="true" />
+              </button>
+            </template>
             <template #menu>
               <SurfacePanel v-if="accountOpen" class="profile-menu rg-enter" variant="glass">
                 <button type="button" @click="openSettings">Account settings</button>
@@ -140,12 +157,18 @@ function openSettings() {
           </section>
         </div>
       </template>
-      <WindowControls v-if="desktopFrame">
-        <button v-if="!galleryOpen && !sidebarOpen" type="button" class="sidebar-toggle toolbar-restore-sidebar"
-          aria-label="Show sidebar" @click="sidebarOpen = true">
-          <SidebarToggleIcon class="rg-icon" aria-hidden="true" />
-        </button>
-      </WindowControls>
+      <template v-if="desktopFrame" #header>
+        <WindowControls>
+          <ProfileHeader v-if="!galleryOpen && !sidebarOpen" compact class="toolbar-sidebar" :name="profile.name" :avatar="profile.avatar">
+            <template #actions>
+              <button ref="expandSidebarButton" type="button" class="sidebar-toggle desktop-sidebar-toggle"
+                aria-label="Show sidebar" title="展开侧栏" @click="setDesktopSidebar(true)">
+                <SidebarToggleIcon class="rg-icon" aria-hidden="true" />
+              </button>
+            </template>
+          </ProfileHeader>
+        </WindowControls>
+      </template>
       <div ref="workspacePage" class="workspace-page">
         <ComponentGallery v-if="galleryOpen" :selected="selectedComponent" />
         <div v-else class="dashboard-content">

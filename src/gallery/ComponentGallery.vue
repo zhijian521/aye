@@ -47,6 +47,7 @@ const emptyFilter = ref(true)
           <label class="demo-control"><input v-model="shellSidebar" type="checkbox" />显示侧栏</label>
           <AppShell class="layout-example" content-tag="div" :sidebar-open="shellSidebar">
             <template #rail><IconRail v-model="demoSelection" :items="demoItems" /></template>
+            <template #header><div class="layout-header">工作区</div></template>
             <template #sidebar><SidebarNav v-model="demoSelection" :groups="demoGroups" class="layout-menu" /></template>
             <div class="layout-content">{{ demoName }}</div>
           </AppShell>
@@ -150,6 +151,7 @@ import 'reagle-ui/style.css'</code></pre>
 .demo-control input[type='number'] { width: 100px; padding: 5px 8px; border: 1px solid var(--rg-border); border-radius: 6px; background: #ffffff40; }
 .demo-control input[type='checkbox'] { accent-color: #2d4741; }
 .layout-example { --rg-shell-height: 218px; --rg-sidebar-width: 142px; --rg-rail-width: 54px; margin-top: 14px; }
+.layout-header { margin-inline: 12px; padding: 10px 4px 7px; border-bottom: 1px solid var(--rg-border); color: var(--rg-muted); font-size: 12px; }
 .layout-menu { padding: 12px 8px; }
 .layout-content { padding: 18px; }
 .rail-example { display: grid; grid-template-columns: 58px 1fr; align-items: start; gap: 18px; min-height: 178px; }

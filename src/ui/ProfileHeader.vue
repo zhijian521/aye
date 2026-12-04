@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { ChevronDown } from '@lucide/vue'
 
-defineProps<{ name: string; email?: string; avatar?: string; menuOpen?: boolean }>()
+defineProps<{ name: string; email?: string; avatar?: string; menuOpen?: boolean; compact?: boolean }>()
 const emit = defineEmits<{ toggle: [] }>()
 </script>
 
 <template>
-  <div class="profile">
+  <div class="profile" :class="{ 'is-compact': compact }">
     <span class="avatar">
       <img v-if="avatar" :src="avatar" alt="" />
       <span v-else aria-hidden="true">{{ name.trim().slice(0, 1) }}</span>
@@ -19,6 +19,7 @@ const emit = defineEmits<{ toggle: [] }>()
       <div v-if="email" class="email">{{ email }}</div>
       <slot name="menu" />
     </div>
+    <div v-if="$slots.actions" class="profile-actions"><slot name="actions" /></div>
   </div>
 </template>
 
@@ -36,6 +37,9 @@ const emit = defineEmits<{ toggle: [] }>()
   color: #e4e4e4;
   box-shadow: 0 4px 6px #1a1a1a56;
 }
+.profile-actions { display: flex; flex: none; margin-inline-start: auto; }
+.profile.is-compact { gap: 7px; }
+.is-compact .avatar { width: 22px; height: 22px; font-size: 11px; box-shadow: 0 1px 3px #1a1a1a56; }
 .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .profile-copy { min-width: 0; position: relative; line-height: 1.17; }
 .profile-copy button, .profile-copy strong {
@@ -48,6 +52,8 @@ const emit = defineEmits<{ toggle: [] }>()
   font-size: 13.5px;
   font-weight: 530;
 }
+.is-compact .profile-copy :is(button, strong) { font-size: 12px; }
+.is-compact .profile-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-copy .chevron { width: 10px; height: 10px; transition: rotate var(--rg-motion-fast, 140ms) ease-out; }
 .profile-copy button[aria-expanded='true'] .chevron { rotate: 180deg; }
 .email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--rg-muted); }

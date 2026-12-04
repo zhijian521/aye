@@ -45,7 +45,7 @@ const emit = defineEmits<{ settings: [] }>()
   padding: 7.5px;
   border-radius: 18px;
   background: var(--rg-surface);
-  box-shadow: inset 0 1px 1px #ffffff3d, 0 11px 20px #2727273e;
+  box-shadow: inset 0 1px 1px #ffffff3d, var(--rg-rail-shadow, 0 11px 20px #2727273e);
 }
 .rail-upper { flex: 1; }
 .rail-upper.has-caption { flex: 3.12; }

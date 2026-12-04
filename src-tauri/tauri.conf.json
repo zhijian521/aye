@@ -16,6 +16,7 @@
         "title": "Reagle Desktop",
         "decorations": false,
         "shadow": false,
+        "transparent": true,
         "center": true,
         "resizable": true,
         "width": 1280,

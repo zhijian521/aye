@@ -13,7 +13,8 @@ npm run desktop:build
 ```
 
 - 桌面开发命令使用 `127.0.0.1:1420`。正式版本内置前端资源，启动时无需运行 Vite。
-- 右上角提供最小化、最大化／还原和关闭按钮。拖动内容面板顶部空白可移动窗口，双击可最大化或还原。
+- 右上角在内容面板外提供最小化、最大化／还原和关闭按钮，不绘制标题栏底色或分隔线。拖动按钮左侧的顶部留白可移动窗口，双击可最大化或还原。
+- 图标栏与工作区各自保留面板底色，两者之间和窗口四周可以透出桌面。视觉透明不等于鼠标点击穿透。
 - 点击侧栏四格图标进入组件库，点击房子图标返回仪表盘。左栏可按组件名或中文用途筛选。也可以用 `Ctrl+1` 打开仪表盘，`Ctrl+2` 打开组件库。
 - 指标数字使用本地随包分发的 Figtree（SIL OFL 1.1）；其余文字沿用 DM Sans。字体授权随构建放在 `licenses/Figtree-OFL.txt`。
 - Windows 打包输出位于 `src-tauri/target/release/`。可以直接运行 `reagle-desktop.exe`，或使用 `bundle/nsis/` 中的安装程序。
@@ -56,9 +57,9 @@ import 'reagle-ui/style.css'
 
 | 组件 | 接入方式 |
 | --- | --- |
-| `AppShell` | `rail`、`sidebar` 和默认插槽。用 `sidebarOpen` 控制侧栏可见性。 |
+| `AppShell` | `rail`、`sidebar` 和默认插槽；可选 `header` 插槽横跨侧栏和内容区。用 `sidebarOpen` 控制侧栏可见性；`keepSidebarMounted` 可让收起后的侧栏保留挂载且不可交互，供自定义过渡使用。 |
 | `IconRail` | `items` 传入图标和名称，使用 `v-model` 绑定当前项。`brand` 和 `settings` 插槽可自定义。 |
-| `ProfileHeader` | 传入 `name`、`email` 和 `avatar`。可用 `menu` 插槽和 `toggle` 事件接入账号菜单。 |
+| `ProfileHeader` | 传入 `name`、`email` 和 `avatar`。可用 `menu` 插槽和 `toggle` 事件接入账号菜单，或用 `actions` 插槽追加操作；`compact` 可缩小头像和名称。 |
 | `SidebarNav` | 通过 `groups` 接收分组配置，通过 `v-model` 绑定当前项。 |
 | `DocumentTree` | 通过 `nodes` 传入递归数据，`v-model` 绑定选中 ID，`v-model:expanded` 绑定展开 ID，`query` 过滤文件夹。 |
 | `SearchField` | `v-model` 绑定搜索词，`label` 提供可访问名称，`variant` 选择内凹或描边样式。 |

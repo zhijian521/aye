@@ -134,33 +134,75 @@ body:has(.is-reference) { overflow: hidden; }
   .is-reference .workspace-nav { margin-bottom: 37px; }
 }
 
+/* The transparent native window is only exposed by the desktop layout. */
+html:has(.preview.is-desktop) { background: transparent; }
 .preview.is-desktop {
+  background: none;
   height: 100vh;
-  padding: 5px;
+  padding: 10px;
 }
-.is-desktop .workspace {
+.preview.is-desktop > .workspace {
+  --desktop-content-inset: 12px;
   --rg-shell-height: 0px;
+  gap: 12px;
   height: 100%;
   max-width: none;
 }
-.is-desktop .workspace > .shell-window > .shell-sidebar { overflow: auto; }
-.is-desktop .workspace > .shell-window > .shell-main {
-  display: flex;
-  flex-direction: column;
+.is-desktop .workspace > .shell-rail { --rg-rail-shadow: 0 2px 6px -2px #24242450; }
+.preview.is-desktop > .workspace > .shell-window.has-header {
+  grid-template-columns: var(--desktop-sidebar-track, 0px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  box-shadow: inset 0 1px 1px #ffffff30, 0 2px 6px -2px #24242450;
+  transition: grid-template-columns var(--rg-motion-enter) var(--rg-motion-ease);
+}
+.preview.is-desktop > .workspace > .shell-window.sidebar-open {
+  --desktop-sidebar-track: var(--rg-sidebar-width, 276px);
+}
+/* Window controls occupy the main column only, leaving the sidebar at full height. */
+.preview.is-desktop > .workspace > .shell-window > .shell-header { grid-area: 1 / -2 / 2 / -1; }
+.preview.is-desktop > .workspace > .shell-window > .shell-sidebar {
+  grid-area: 1 / 1 / -1 / 2;
+  inline-size: var(--rg-sidebar-width, 276px);
+  min-height: 0;
+  overflow: auto;
+  clip-path: inset(0);
+  transition: clip-path var(--rg-motion-enter) var(--rg-motion-ease), opacity var(--rg-motion-enter) var(--rg-motion-ease);
+}
+.preview.is-desktop > .workspace > .shell-window > .shell-sidebar[inert] {
+  display: block;
+  clip-path: inset(0 100% 0 0);
+  opacity: 0;
+}
+.preview.is-desktop > .workspace > .shell-window > .shell-main {
+  grid-area: 2 / -2 / 3 / -1;
+  min-height: 0;
+  margin: var(--desktop-content-inset);
+  margin-block-start: 6px;
+  border-radius: 13px;
   overflow: hidden;
 }
-.is-desktop .workspace-page { flex: 1; min-height: 0; overflow: auto; }
+.is-desktop .workspace-page { height: 100%; overflow: auto; }
 .is-desktop .workspace > .shell-window > .shell-sidebar,
 .is-desktop .workspace-page { scrollbar-width: thin; scrollbar-color: #4e555279 transparent; }
 .is-desktop .workspace-sidebar { height: auto; min-height: 100%; }
-.is-desktop .window-header { justify-content: flex-end; }
-.is-desktop .dashboard-content, .is-desktop .component-gallery { padding-top: 8px; }
-.toolbar-restore-sidebar { width: 26px; }
+.is-desktop .workspace-profile { margin-block-start: 10px; }
+.desktop-sidebar-toggle {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  transition: background-color var(--rg-motion-fast) ease-out, color var(--rg-motion-fast) ease-out;
+}
+.desktop-sidebar-toggle .rg-icon { width: 17px; height: 17px; }
+.desktop-sidebar-toggle:hover { background: #ffffff32; }
+.desktop-sidebar-toggle:active { background: #25282718; }
+.is-desktop .toolbar-sidebar { animation: rg-enter var(--rg-motion-enter) var(--rg-motion-ease); }
+.toolbar-sidebar .desktop-sidebar-toggle:focus-visible { outline-offset: -2px; }
+.is-desktop .dashboard-content, .is-desktop .component-gallery { padding-top: 22px; }
+.is-desktop .dashboard-content { padding-bottom: 18px; }
 
 @media (max-width: 760px) {
-  .is-desktop .workspace { --rg-sidebar-width: 190px; }
-  .is-desktop .workspace > .shell-window.sidebar-open { grid-template-columns: var(--rg-sidebar-width) minmax(0, 1fr); }
-  .is-desktop .workspace > .shell-window.sidebar-open > .shell-main { margin-left: 0; }
+  .preview.is-desktop > .workspace { --desktop-content-inset: 9px; --rg-sidebar-width: 190px; }
 }
 @media (max-height: 700px) {
   .is-desktop .workspace > .shell-rail .rail-nav { gap: 5px; }

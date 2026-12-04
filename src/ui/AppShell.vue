@@ -1,12 +1,16 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ sidebarOpen?: boolean; contentTag?: 'main' | 'div' }>(), { sidebarOpen: true, contentTag: 'main' })
+withDefaults(defineProps<{ sidebarOpen?: boolean; keepSidebarMounted?: boolean; contentTag?: 'main' | 'div' }>(), {
+  sidebarOpen: true,
+  contentTag: 'main',
+})
 </script>
 
 <template>
   <div class="reagle-ui app-shell">
     <div v-if="$slots.rail" class="shell-rail"><slot name="rail" /></div>
-    <div class="shell-window" :class="{ 'sidebar-open': sidebarOpen && $slots.sidebar }">
-      <aside v-if="sidebarOpen && $slots.sidebar" class="shell-sidebar"><slot name="sidebar" /></aside>
+    <div class="shell-window" :class="{ 'sidebar-open': sidebarOpen && $slots.sidebar, 'has-header': $slots.header }">
+      <div v-if="$slots.header" class="shell-header"><slot name="header" /></div>
+      <aside v-if="(sidebarOpen || keepSidebarMounted) && $slots.sidebar" class="shell-sidebar" :inert="!sidebarOpen"><slot name="sidebar" /></aside>
       <component :is="contentTag" class="shell-main"><slot /></component>
     </div>
   </div>
@@ -31,7 +35,10 @@ withDefaults(defineProps<{ sidebarOpen?: boolean; contentTag?: 'main' | 'div' }>
   overflow: hidden;
 }
 .shell-window.sidebar-open { grid-template-columns: var(--rg-sidebar-width, 276px) minmax(0, 1fr); }
+.shell-window.has-header { grid-template-rows: auto minmax(0, 1fr); }
+.shell-header { grid-column: 1 / -1; min-width: 0; }
 .shell-sidebar { min-width: 0; }
+.shell-sidebar[inert] { display: none; }
 .shell-main {
   min-width: 0;
   margin: 4.5px 4.5px 4.5px 0;
@@ -45,6 +52,7 @@ withDefaults(defineProps<{ sidebarOpen?: boolean; contentTag?: 'main' | 'div' }>
 @media (max-width: 760px) {
   .app-shell { --rg-shell-height: auto; }
   .shell-window.sidebar-open { grid-template-columns: minmax(0, 1fr); }
+  .shell-window.has-header.sidebar-open { grid-template-rows: auto auto minmax(0, 1fr); }
   .shell-main { margin-left: 4.5px; }
 }
 </style>

@@ -3,7 +3,7 @@ import type { NavigationItem } from '../ui'
 
 const catalogGroups = [
   { label: '布局与导航', items: [
-    { id: 'AppShell', label: '三栏布局', icon: ReagleIcons.SidebarToggleIcon, detail: '组合图标栏、侧栏和内容区。三个区域可以独立插入其他组件。' },
+    { id: 'AppShell', label: '三栏布局', icon: ReagleIcons.SidebarToggleIcon, detail: '组合图标栏、侧栏和内容区，也可以用独立插槽加一条跨栏的顶部工具栏。' },
     { id: 'IconRail', label: '图标栏', icon: ReagleIcons.HomeIcon, detail: '试着点击图标，在同一位置切换工作区入口。' },
     { id: 'SidebarNav', label: '分组导航', icon: ReagleIcons.DashboardIcon, detail: '通过数据配置分组、图标和计数徽标，点击条目查看选中效果。' },
     { id: 'ProfileHeader', label: '账号头部', icon: ReagleIcons.ReviewIcon, detail: '显示头像、姓名和邮箱。展开账号菜单可以看到插槽效果。' },

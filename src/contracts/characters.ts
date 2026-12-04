@@ -1,0 +1,43 @@
+export const characterMetricGroups = [
+  { value: 'attributes', label: '角色属性' },
+  { value: 'training', label: '人物修炼' },
+  { value: 'pet-training', label: '召唤兽修炼' },
+  { value: 'school-skills', label: '师门技能' },
+  { value: 'life-skills', label: '生活技能' },
+  { value: 'story-skills', label: '剧情技能' },
+] as const
+
+export interface CharacterMetric {
+  group: typeof characterMetricGroups[number]['value']
+  name: string
+  value: number
+}
+
+export interface CharacterAsset {
+  name: string
+  details: string
+}
+
+export interface CharacterDraft {
+  id: string
+  name: string
+  server: string
+  school: string
+  level: number | null
+  metrics: CharacterMetric[]
+  equipment: CharacterAsset[]
+  pets: CharacterAsset[]
+  archived: boolean
+}
+
+export interface CharacterProfile {
+  draft: CharacterDraft
+  revision: number
+  savedAt: string
+}
+
+export interface CharacterStore {
+  list(): Promise<CharacterProfile[]>
+  history(id: string): Promise<CharacterProfile[]>
+  save(draft: CharacterDraft, expectedRevision: number): Promise<CharacterProfile>
+}

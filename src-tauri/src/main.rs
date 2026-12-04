@@ -4,6 +4,7 @@ mod characters;
 mod earnings;
 mod economy;
 mod ocr;
+mod window_capture;
 
 #[tauri::command]
 fn open_maintenance_notices() -> Result<(), &'static str> {
@@ -50,6 +51,10 @@ fn main() {
             economy::list_stock_items,
             economy::change_stock_item,
             ocr::recognize_screenshot,
+            window_capture::list_capture_windows,
+            window_capture::start_window_capture,
+            window_capture::read_window_capture,
+            window_capture::stop_window_capture,
             open_maintenance_notices,
             earnings::list_earnings_month,
             earnings::list_quick_entries_for_day,

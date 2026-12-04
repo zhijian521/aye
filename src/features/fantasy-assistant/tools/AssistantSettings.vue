@@ -18,7 +18,7 @@ function changeVoice(enabled: boolean) {
     <PageHeading title="梦幻助手设置" description="只影响本机梦幻助手，不更改工作台的外观或导航偏好。" />
     <SurfacePanel class="mh-tool-panel">
       <h2>提醒偏好</h2>
-      <Switch label="闹钟语音播报" :model-value="voiceEnabled" @update:model-value="changeVoice" />
+      <Switch label="闹钟与公告语音播报" :model-value="voiceEnabled" @update:model-value="changeVoice" />
       <p>仅在 Aye 开启、系统语音可用时生效。关闭语音后仍会显示提醒横幅。</p>
       <p v-if="message" role="alert">{{ message }}</p>
     </SurfacePanel>

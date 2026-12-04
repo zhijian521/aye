@@ -88,7 +88,7 @@ export function createAlarms() {
     if (voiceEnabled.value) speak(notice.value)
   }
 
-  return { records, now, notice, error, save, tick, voiceEnabled, setVoice, voicePreview: () => speak('梦幻助手闹钟语音已开启。'), remove: (id: string) => persist(records.value.filter((alarm) => alarm.id !== id)) }
+  return { records, now, notice, error, save, tick, voiceEnabled, setVoice, announce: (text: string) => { if (voiceEnabled.value) speak(text) }, voicePreview: () => speak('梦幻助手闹钟语音已开启。'), remove: (id: string) => persist(records.value.filter((alarm) => alarm.id !== id)) }
 }
 
 export type Alarms = ReturnType<typeof createAlarms>

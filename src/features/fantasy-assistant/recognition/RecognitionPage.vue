@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 
+import type { WindowCapture } from '../../../contracts/window-capture'
 import type { OcrEngine, OcrLanguage, OcrResult } from '../../../contracts/ocr'
 import { Button, PageHeading, SelectField, SurfacePanel } from '../../../ui'
+import WindowRecognition from './WindowRecognition.vue'
 import { matchText, parseMatchInput } from './match'
 import type { Scene, SourceLine } from './match'
 
-const props = defineProps<{ title: string; mode: 'ocr' | 'ghost' | 'announcement'; engine?: OcrEngine }>()
+const props = defineProps<{ title: string; mode: 'ocr' | 'ghost' | 'announcement'; engine?: OcrEngine; capture?: WindowCapture; speak?: (text: string) => void }>()
 const recognitionTimeoutMs = 20_000
 const maxBytes = 8 * 1024 * 1024
 const languages = [{ value: 'zh-Hans-CN', label: '简体中文' }, { value: 'en-US', label: '英语' }]
@@ -92,11 +94,14 @@ function analyze() {
   }
 }
 
-function useOcr() {
-  if (!result.value) return
-  text.value = result.value.lines.map(({ text }) => text).join('\n')
-  sourceLines.value = result.value.lines
+function review(lines: readonly SourceLine[]) {
+  text.value = lines.map(({ text }) => text).join('\n')
+  sourceLines.value = lines
   analyze()
+}
+
+function useOcr() {
+  if (result.value) review(result.value.lines)
 }
 
 function resetMatch() {
@@ -115,7 +120,8 @@ onBeforeUnmount(invalidate)
 <template>
   <div class="workbench-view recognition-page">
     <PageHeading :title="title" :description="mode === 'ocr' ? '主动选择单张本地图片；不上传、不保存原图。' : '查看匹配候选和原文依据，不会自动写入业务记录。'" />
-    <SurfacePanel v-if="mode === 'ocr'" as="section" variant="quiet" aria-label="截图文字识别" class="recognition-panel">
+    <WindowRecognition v-if="capture && mode !== 'ocr'" :capture="capture" :scene="mode" :speak="speak" @review="review" />
+    <SurfacePanel v-if="engine || mode === 'ocr'" as="section" variant="quiet" aria-label="截图文字识别" class="recognition-panel">
       <p v-if="!engine">截图识别目前在 Windows 桌面版试用。在下方可以独立粘贴文字进行匹配。</p>
       <template v-else>
         <div class="recognition-controls">

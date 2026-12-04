@@ -18,6 +18,9 @@ pub enum OcrError {
     LanguageUnavailable,
     Busy,
     Failed,
+    CaptureTargetGone,
+    CaptureUnavailable,
+    CaptureStopped,
 }
 
 #[derive(Serialize)]
@@ -75,13 +78,20 @@ fn request_input(request: Request<'_>) -> Result<(Vec<u8>, &'static str), OcrErr
 #[tauri::command]
 pub async fn recognize_screenshot(request: Request<'_>) -> Result<OcrResult, OcrError> {
     let (bytes, language) = request_input(request)?;
+    recognize_from(move || Ok(bytes), language).await
+}
+
+pub async fn recognize_from(
+    input: impl FnOnce() -> Result<Vec<u8>, OcrError> + Send + 'static,
+    language: &'static str,
+) -> Result<OcrResult, OcrError> {
     if RUNNING.swap(true, Ordering::AcqRel) {
         return Err(OcrError::Busy);
     }
     let slot = OcrSlot;
     spawn_blocking(move || {
         let _slot = slot;
-        recognize(bytes, language)
+        recognize(input()?, language)
     })
     .await
     .map_err(|_| OcrError::Failed)?

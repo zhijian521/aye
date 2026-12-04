@@ -64,3 +64,49 @@ test('text matching works without OCR at narrow width with reduced motion', asyn
   await scope.getByRole('button', { name: '匹配文字' }).click()
   await expect(scope.getByRole('alert')).toContainText('文字块 JSON 无效')
 })
+
+
+test('watching requires a user-selected target, deduplicates repeated results and stops on navigation', async ({ page }) => {
+  const releases: number[] = []
+  const captures: number[] = []
+  await page.exposeFunction('windowCaptureTest', (command: string, args: { offer?: number; session?: number } = {}) => {
+    if (command === 'list_capture_windows') return [{ id: 7, title: '合成游戏窗口' }]
+    if (command === 'start_window_capture' && args.offer === 7) return 13
+    if (command === 'read_window_capture') {
+      captures.push(args.session!)
+      return { width: 800, height: 600, lines: [{ id: '1', text: '[系统]少侠在傲来国挖塌了妖怪的房子，妖怪正在长寿村四处肆虐。' }] }
+    }
+    if (command === 'stop_window_capture') releases.push(args.session!)
+  })
+  await page.addInitScript(() => {
+    const host = window as unknown as { windowCaptureTest: (cmd: string, payload: unknown) => Promise<unknown> }
+    Object.assign(window, {
+      isTauri: true, __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } }, transformCallback: () => 1,
+        invoke: (cmd: string, payload: unknown) => host.windowCaptureTest(cmd, payload) }, __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+    })
+  })
+  await page.clock.install()
+  await page.goto('/')
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' }).click()
+  const menu = page.getByRole('navigation', { name: '梦幻助手二级导航' })
+  await menu.getByRole('button', { name: '提醒助手' }).click()
+  const capture = page.getByRole('region', { name: '窗口监听' })
+  const start = capture.getByRole('button', { name: '开始监听' })
+  await expect(start).toBeDisabled()
+  await capture.getByRole('button', { name: '列出窗口' }).click()
+  await capture.getByLabel('目标窗口').selectOption('7')
+  await expect(start).toBeEnabled()
+  expect(captures).toEqual([])
+  await start.click()
+  const result = capture.getByRole('listitem').filter({ hasText: '封妖 · 长寿村' })
+  await expect(result).toHaveCount(1)
+  await page.clock.fastForward(4_100)
+  await expect.poll(() => captures.length).toBe(2)
+  await expect(result).toHaveCount(1)
+  await result.getByRole('button', { name: '查看原文与候选' }).click()
+  await expect(page.getByRole('region', { name: '文字匹配' })).toContainText('找到候选')
+  await menu.getByRole('button', { name: '捉鬼助手' }).click()
+  await expect.poll(() => releases).toEqual([13])
+  await page.clock.fastForward(10_000)
+  expect(captures).toEqual([13, 13])
+})

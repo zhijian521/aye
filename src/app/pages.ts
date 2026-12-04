@@ -11,6 +11,7 @@ import { desktopEarningsStore } from '../desktop/earnings-store'
 import { desktopGoalStore } from '../desktop/goal-store'
 import { openMaintenanceNotices } from '../desktop/maintenance'
 import { desktopOcr } from '../desktop/ocr'
+import { desktopWindowCapture } from '../desktop/window-capture'
 import ComponentIndex from '../features/components/ComponentIndex.vue'
 import { componentCatalog, componentNavigation } from '../features/components/catalog'
 import LegacySidebar from '../features/legacy-home/LegacySidebar.vue'
@@ -149,8 +150,8 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms }:
         if (fantasyPage.value === 'goals') return h(GoalsPage, { store: desktop ? desktopGoalStore : undefined, characterStore: desktop ? desktopCharacterStore : undefined })
         if (fantasyPage.value === 'characters') return h(CharactersPage, { store: desktop ? desktopCharacterStore : undefined })
         if (fantasyPage.value === 'ocr-lab') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'ocr', engine: desktop ? desktopOcr : undefined })
-        if (fantasyPage.value === 'ghost-hunt') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'ghost' })
-        if (fantasyPage.value === 'game-reminders') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'announcement' })
+        if (fantasyPage.value === 'ghost-hunt') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'ghost', engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined })
+        if (fantasyPage.value === 'game-reminders') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'announcement', engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined, speak: alarms.announce })
         if (selection === 'alarm') return h(AlarmPage, { alarms })
         if (selection === 'activity-calendar') return h(CalendarPage, { alarms })
         if (selection === 'growth-calculator') return h(GrowthPage)

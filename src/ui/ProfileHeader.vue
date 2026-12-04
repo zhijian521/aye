@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ChevronDown } from '@lucide/vue'
 
-defineProps<{ name: string; email?: string; avatar?: string; menuOpen?: boolean; compact?: boolean }>()
+defineProps<{ name: string; email?: string; description?: string; avatar?: string; menuOpen?: boolean; compact?: boolean }>()
 const emit = defineEmits<{ toggle: [] }>()
 </script>
 
@@ -16,7 +16,7 @@ const emit = defineEmits<{ toggle: [] }>()
         {{ name }} <ChevronDown class="rg-icon chevron" aria-hidden="true" />
       </button>
       <strong v-else>{{ name }}</strong>
-      <div v-if="email" class="email">{{ email }}</div>
+      <div v-if="description || email" class="profile-description">{{ description || email }}</div>
       <slot name="menu" />
     </div>
     <div v-if="$slots.actions" class="profile-actions"><slot name="actions" /></div>
@@ -50,11 +50,11 @@ const emit = defineEmits<{ toggle: [] }>()
   border: 0;
   background: none;
   font-size: 13.5px;
-  font-weight: 530;
+  font-weight: 400;
 }
 .is-compact .profile-copy :is(button, strong) { font-size: 12px; }
 .is-compact .profile-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-copy .chevron { width: 10px; height: 10px; transition: rotate var(--rg-motion-fast, 140ms) ease-out; }
 .profile-copy button[aria-expanded='true'] .chevron { rotate: 180deg; }
-.email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--rg-muted); }
+.profile-description { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--rg-muted); }
 </style>

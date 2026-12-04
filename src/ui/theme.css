@@ -1,5 +1,7 @@
+@import './fonts/fonts.css';
+
 .reagle-ui {
-  --rg-font: 'DM Sans Variable', sans-serif;
+  --rg-font: 'Nunito Variable', 'Reagle Rounded SC', 'Microsoft YaHei', system-ui, sans-serif;
   --rg-ink: #101011;
   --rg-muted: #626463;
   --rg-surface: #a8a8a8;
@@ -14,6 +16,8 @@
   --rg-motion-enter: 180ms;
   --rg-motion-ease: cubic-bezier(.2, .65, .3, 1);
   font-family: var(--rg-font);
+  font-weight: 400;
+  font-synthesis: none;
   color: var(--rg-ink);
   font-size: 14px;
   line-height: 1.35;
@@ -23,7 +27,10 @@
   box-sizing: border-box;
 }
 
-.reagle-ui :where(button, input) {
+/* Keep semantic emphasis without the browser's default bold weight. */
+.reagle-ui :where(h1, h2, h3, h4, h5, h6, strong, b, th) { font-weight: 400; }
+
+.reagle-ui :where(button, input, select, textarea) {
   font: inherit;
   color: inherit;
 }

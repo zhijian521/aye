@@ -24,7 +24,6 @@ withDefaults(defineProps<{ label: string; showArrow?: boolean }>(), { showArrow:
   border-radius: var(--rg-radius, 10px);
   background: transparent;
   text-align: start;
-  font-weight: 500;
   transition: background-color var(--rg-motion-fast, 140ms) ease-out;
 }
 .action-row:hover { background-color: #ffffff24; }

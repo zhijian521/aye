@@ -22,7 +22,7 @@ withDefaults(defineProps<{
 .heading-title {
   margin: 0;
   font-size: var(--rg-heading-size, 24px);
-  font-weight: var(--rg-heading-weight, 490);
+  font-weight: 400;
   line-height: 1.17;
   letter-spacing: -.55px;
   overflow-wrap: anywhere;

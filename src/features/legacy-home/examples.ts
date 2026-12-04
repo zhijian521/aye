@@ -2,10 +2,10 @@ import {
   ActivityIcon, ArchiveIcon, DashboardIcon, ExploreIcon, HomeIcon, LibraryIcon,
   RailShareIcon, RecentIcon, ReviewIcon, ServersIcon, SharedProjectsIcon, StatusIcon,
   UpdatesIcon, WorkspaceIcon,
-} from './ui/icons'
-import type { DocumentNode, NavigationGroup, NavigationItem, TabItem } from './ui'
+} from '../../ui/icons'
+import type { DocumentNode, NavigationGroup, NavigationItem, TabItem } from '../../ui'
 
-export const railItems: readonly NavigationItem[] = [
+export const legacyRailItems: readonly NavigationItem[] = [
   { id: 'dashboard', label: 'Home', icon: HomeIcon },
   { id: 'explore', label: 'Explore', icon: ExploreIcon },
   { id: 'activity', label: 'Activity', icon: ActivityIcon },
@@ -14,7 +14,7 @@ export const railItems: readonly NavigationItem[] = [
   { id: 'library', label: 'Library', icon: WorkspaceIcon },
 ]
 
-export const navigation: readonly NavigationGroup[] = [
+export const legacyNavigation: readonly NavigationGroup[] = [
   { label: 'Projects', items: [
     { id: 'dashboard', label: 'Dashboard', icon: DashboardIcon, count: 0 },
     { id: 'library', label: 'Library', icon: LibraryIcon },

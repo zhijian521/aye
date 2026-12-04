@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { AppShell, CountBadge, MetricCard, ProfileHeader, ReagleIcons } from 'reagle-ui'
+import { AppShell, CountBadge, IconRail, MetricCard, ProfileHeader, ReagleIcons } from 'reagle-ui'
 
 async function render(component, props) {
   return renderToString(createSSRApp({ render: () => h(component, props) }))
@@ -43,7 +43,7 @@ test('ProfileHeader supports a trailing action and a compact identity without an
   const compact = await render(ProfileHeader, { name: 'John Doe', compact: true })
   assert.match(compact, /class="profile is-compact"/)
   assert.match(compact, /John Doe/)
-  assert.doesNotMatch(compact, /class="email"/)
+  assert.doesNotMatch(compact, /profile-description/)
   const expanded = await renderToString(createSSRApp({
     render: () => h(ProfileHeader, { name: 'John Doe', email: 'demo@example.test' }, {
       actions: () => h('button', 'Hide sidebar'),
@@ -52,9 +52,41 @@ test('ProfileHeader supports a trailing action and a compact identity without an
   assert.match(expanded, /class="profile-actions"[^>]*>.*Hide sidebar/)
 })
 
-test('the public stylesheet includes the theme and bundled metric font', async () => {
+test('ProfileHeader can show a description and still supports the email-only API', async () => {
+  const email = await render(ProfileHeader, { name: 'Reagle', email: 'demo@example.com' })
+  assert.match(email, /demo@example.com/)
+  const description = await render(ProfileHeader, { name: 'Reagle', description: '个人工作台' })
+  assert.match(description, /个人工作台/)
+})
+
+test('the settings control can expose the active page', async () => {
+  const props = { modelValue: 'home', items: [], showSettings: true, settingsLabel: '设置' }
+  assert.match(await render(IconRail, { ...props, settingsActive: true }), /aria-label="设置"[^>]*aria-current="page"/)
+  assert.doesNotMatch(await render(IconRail, props), /aria-current/)
+})
+
+test('the package ships both rounded fonts and their licenses for offline use', async () => {
+  const styleURL = new URL(import.meta.resolve('reagle-ui/style.css'))
+  const css = await readFile(styleURL, 'utf8')
+  assert.match(css, /--rg-font:[^;]*Nunito Variable[^;]*Reagle Rounded SC/)
+  assert.doesNotMatch(css, /url\(["']?(?:https?:)?\/\//)
+  const fontPaths = [...css.matchAll(/url\(["']?([^"')]+\.woff2)["']?\)/g)].map((match) => match[1])
+  assert.ok(fontPaths.some((path) => /nunito-latin-wght-normal/.test(path)))
+  assert.deepEqual(fontPaths.filter((path) => path.includes('reagle-rounded-sc-')), ['./reagle-rounded-sc-regular.woff2'])
+  for (const path of fontPaths) {
+    assert.match(path, /^(?:\.\/)?[\w-]+\.woff2$/)
+    const data = await readFile(new URL(path, styleURL))
+    assert.equal(data.toString('ascii', 0, 4), 'wOF2')
+  }
+  for (const license of ['Nunito-OFL.txt', 'Resource-Han-Rounded-OFL.txt']) {
+    assert.match(await readFile(new URL(`./licenses/${license}`, styleURL), 'utf8'), /SIL OPEN FONT LICENSE Version 1.1/)
+  }
+})
+
+test('the public theme uses only regular weight and disables synthesis', async () => {
   const css = await readFile(new URL(import.meta.resolve('reagle-ui/style.css')), 'utf8')
-  assert.match(css, /--rg-ink/)
-  assert.match(css, /Figtree Metric/)
-  assert.match(css, /data:font\/woff2;base64,/)
+  assert.match(css, /font-synthesis:none/)
+  assert.match(css, /:where\(h1,h2,h3,h4,h5,h6,strong,b,th\)\s*\{\s*font-weight:400/)
+  const weights = [...css.matchAll(/font-weight\s*:\s*([^;}]+)/g)].map((match) => match[1].trim())
+  assert.deepEqual([...new Set(weights)], ['400'])
 })

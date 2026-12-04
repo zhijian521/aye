@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import avatar from '../assets/avatar.png'
 import {
   ActionRow, AppShell, CountBadge, DocumentTree, EmptyState, IconRail, LoadingState,
   MetricCard, PageHeading, ProfileHeader, ReagleIcons, SearchField, SidebarNav, SurfacePanel, Tabs,
-} from '../ui'
-import type { NavigationGroup, NavigationItem, TabItem } from '../ui'
-import { initialDocuments } from '../demo-data'
+} from '../../ui'
+import type { NavigationGroup, NavigationItem, TabItem } from '../../ui'
+import { sampleDocuments } from './examples'
 import { componentCatalog } from './catalog'
 
 const props = defineProps<{ selected: string }>()
@@ -29,8 +28,8 @@ const railSettings = ref(false)
 const profileMenu = ref(false)
 const query = ref('')
 const folderQuery = ref('')
-const selectedNode = ref('fundamentals')
-const expandedNodes = ref<readonly string[]>(['system', 'year'])
+const selectedNode = ref('references')
+const expandedNodes = ref<readonly string[]>(['workspace', 'notes'])
 const count = ref(3)
 const executions = ref(340)
 const loadingPreview = ref(true)
@@ -60,9 +59,9 @@ const emptyFilter = ref(true)
           <SidebarNav v-model="demoSelection" :groups="demoGroups" />
           <p class="demo-value" aria-live="polite">当前菜单 {{ demoName }}</p>
         </div>
-        <ProfileHeader v-else-if="entry.id === 'ProfileHeader'" name="John Doe" email="customerpop@gmail.com" :avatar="avatar"
+        <ProfileHeader v-else-if="entry.id === 'ProfileHeader'" name="示例用户" email="demo@example.com"
           :menu-open="profileMenu" @toggle="profileMenu = !profileMenu" @keydown.esc="profileMenu = false">
-          <template #menu><div v-if="profileMenu" class="account-example">customerpop@gmail.com</div></template>
+          <template #menu><div v-if="profileMenu" class="account-example">demo@example.com</div></template>
         </ProfileHeader>
         <div v-else-if="entry.id === 'SearchField'" class="example-fields">
           <div class="example-field"><span>内凹</span><SearchField v-model="query" label="内凹搜索" placeholder="输入关键词" /></div>
@@ -71,7 +70,7 @@ const emptyFilter = ref(true)
         </div>
         <div v-else-if="entry.id === 'DocumentTree'" class="compact-example">
           <SearchField v-model="folderQuery" label="筛选演示文件夹" placeholder="搜索文件夹" />
-          <DocumentTree v-model="selectedNode" v-model:expanded="expandedNodes" :nodes="initialDocuments" :query="folderQuery" />
+          <DocumentTree v-model="selectedNode" v-model:expanded="expandedNodes" :nodes="sampleDocuments" :query="folderQuery" />
         </div>
         <Tabs v-else-if="entry.id === 'Tabs'" v-model="activeTab" :items="demoTabs" label="演示标签页" v-slot="{ active }">
           <p :key="active.id" class="rg-enter">{{ active.label }}面板</p>
@@ -137,7 +136,7 @@ import 'reagle-ui/style.css'</code></pre>
 <style scoped>
 .component-gallery { min-width: 0; padding: clamp(18px, 3vw, 34px); }
 .gallery-entry { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 22px; }
-.gallery-heading { --rg-heading-size: 28px; --rg-heading-weight: 580; --rg-heading-gap: 7px; --rg-heading-muted: #444747; --rg-heading-description-size: 14px; }
+.gallery-heading { --rg-heading-size: 28px; --rg-heading-gap: 7px; --rg-heading-muted: #444747; --rg-heading-description-size: 14px; }
 .component-preview { --rg-panel-padding: clamp(14px, 2.4vw, 24px); --rg-panel-radius: 12px; min-height: 166px; }
 .panel-examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: 12px; }
 .state-demo { display: grid; place-items: center; min-height: 116px; }
@@ -169,6 +168,6 @@ import 'reagle-ui/style.css'</code></pre>
 .icon-grid li { display: grid; justify-items: center; align-content: center; gap: 7px; min-height: 68px; padding: 7px 3px; border: 1px solid var(--rg-border); border-radius: 7px; text-align: center; }
 .icon-grid .rg-icon { width: 23px; height: 23px; }
 .icon-grid span { font-size: 10px; overflow-wrap: anywhere; }
-.component-import h2 { margin: 0 0 8px; font-size: 14px; font-weight: 580; }
+.component-import h2 { margin: 0 0 8px; font-size: 14px; }
 .component-import pre { margin: 0; padding: 13px; border: 1px solid #ffffff4a; border-radius: 9px; background: #292b2b; color: #e2ece7; font-size: 12px; overflow-x: auto; }
 </style>

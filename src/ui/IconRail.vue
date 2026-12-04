@@ -5,18 +5,20 @@ import type { NavigationItem } from './types'
 const model = defineModel<string>({ required: true })
 withDefaults(defineProps<{
   items: readonly NavigationItem[]
+  navigationLabel?: string
   primaryCaption?: string
   settingsCaption?: string
   showSettings?: boolean
   settingsLabel?: string
-}>(), { settingsLabel: 'Settings' })
+  settingsActive?: boolean
+}>(), { settingsLabel: 'Settings', navigationLabel: 'Primary navigation' })
 const emit = defineEmits<{ settings: [] }>()
 </script>
 
 <template>
   <div class="rail">
     <div class="rail-upper" :class="{ 'has-caption': primaryCaption }">
-      <nav class="rail-nav" aria-label="Primary navigation">
+      <nav class="rail-nav" :aria-label="navigationLabel">
         <div v-if="$slots.brand" class="rail-brand"><slot name="brand" /></div>
         <button v-for="item in items" :key="item.id" type="button" :aria-label="item.label"
           :title="item.label" :aria-current="model === item.id ? 'page' : undefined" @click="model = item.id">
@@ -28,7 +30,7 @@ const emit = defineEmits<{ settings: [] }>()
     <div class="rail-lower" v-if="showSettings || settingsCaption || $slots.settings">
       <div v-if="settingsCaption" class="rail-caption">{{ settingsCaption }}</div>
       <slot name="settings">
-        <button type="button" class="rail-settings" :aria-label="settingsLabel" :title="settingsLabel" @click="emit('settings')">
+        <button type="button" class="rail-settings" :aria-label="settingsLabel" :title="settingsLabel" :aria-current="settingsActive ? 'page' : undefined" @click="emit('settings')">
           <SettingsIcon class="rg-icon" aria-hidden="true" />
         </button>
       </slot>
@@ -97,7 +99,6 @@ const emit = defineEmits<{ settings: [] }>()
   rotate: 180deg;
   color: #6d6d6d;
   text-shadow: -1px 0 #ffffff40;
-  font-family: Consolas, monospace;
   font-size: 8px;
   letter-spacing: 1px;
   position: relative;
@@ -105,5 +106,5 @@ const emit = defineEmits<{ settings: [] }>()
 .rail-caption::after { content: ''; position: absolute; top: 14%; width: 25px; height: 1px; background: #60606040; box-shadow: 0 -1px #ffffff38; }
 .has-caption .rail-caption::after { top: auto; bottom: 14%; }
 .rail-settings { display: grid; place-items: center; height: 43px; margin-top: 3px; padding: 0; }
-.rail-settings:hover { background: #3e3e40; }
+.rail-settings:is(:hover, [aria-current]) { background: #3e3e40; }
 </style>

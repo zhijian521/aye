@@ -1,5 +1,5 @@
-import { ReagleIcons } from '../ui'
-import type { NavigationItem } from '../ui'
+import { ReagleIcons } from '../../ui'
+import type { NavigationItem } from '../../ui'
 
 const catalogGroups = [
   { label: '布局与导航', items: [

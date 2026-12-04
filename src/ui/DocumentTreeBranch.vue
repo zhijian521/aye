@@ -73,7 +73,6 @@ const emit = defineEmits<{ activate: [node: DocumentNode] }>()
   background: none;
   text-align: left;
   font-size: 12.5px;
-  font-weight: 520;
   letter-spacing: -.2px;
   transition: background-color var(--rg-motion-fast, 140ms) ease-out, color var(--rg-motion-fast, 140ms) ease-out;
 }

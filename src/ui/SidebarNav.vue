@@ -3,11 +3,11 @@ import CountBadge from './CountBadge.vue'
 import type { NavigationGroup } from './types'
 
 const model = defineModel<string>({ required: true })
-defineProps<{ groups: readonly NavigationGroup[] }>()
+withDefaults(defineProps<{ groups: readonly NavigationGroup[]; label?: string }>(), { label: 'Workspace navigation' })
 </script>
 
 <template>
-  <nav class="sidebar-nav" aria-label="Workspace navigation">
+  <nav class="sidebar-nav" :aria-label="label">
     <div v-for="group in groups" :key="group.label" class="nav-group">
       <div class="group-label">{{ group.label }}</div>
       <ul :aria-label="group.label">
@@ -41,7 +41,6 @@ ul { margin: 0; padding: 0; list-style: none; }
   background: none;
   text-align: left;
   font-size: 13.25px;
-  font-weight: 520;
   transition: background-color var(--rg-motion-fast, 140ms) ease-out;
   letter-spacing: -.2px;
 }

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { createRenderer, createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { AppShell, Button, Checkbox, CountBadge, IconRail, MetricCard, ProfileHeader, SelectField, SidebarToggle, Switch, Tabs, TextField, ZhijianIcons } from 'zhijian-ui'
+import { AppShell, Button, Checkbox, CountBadge, IconRail, MetricCard, ProfileHeader, SelectField, ShortcutCard, SidebarToggle, SurfacePanel, Switch, Tabs, TextField, ZhijianIcons } from 'zhijian-ui'
 
 async function render(component, props) {
   return renderToString(createSSRApp({ render: () => h(component, props) }))
@@ -30,6 +30,28 @@ function findNode(node, predicate) {
     if (match) return match
   }
 }
+
+test('SurfacePanel preserves the original two corners and can render all four', async () => {
+  const corners = (html) => [...html.matchAll(/panel-corner corner-([\w-]+)[^>]*aria-hidden="true"/g)].map((match) => match[1])
+  assert.deepEqual(corners(await render(SurfacePanel)), [])
+  assert.deepEqual(corners(await render(SurfacePanel, { corners: true })), ['top-left', 'bottom-left'])
+  assert.deepEqual(corners(await render(SurfacePanel, { corners: 'all' })), ['top-left', 'bottom-left', 'top-right', 'bottom-right'])
+})
+
+test('ShortcutCard associates descriptions uniquely across cards and emits the activated item ID', async () => {
+  const items = [{ id: 'settings', label: 'Settings', description: 'Edit preferences' }, { id: 'home', label: 'Home' }]
+  const html = await renderToString(createSSRApp({ render: () => h('main', [h(ShortcutCard, { items }), h(ShortcutCard, { items })]) }))
+  const descriptions = [...html.matchAll(/<button[^>]*aria-describedby="([^"]+)".*?<p[^>]*id="\1"[^>]*>Edit preferences<\/p>/g)].map((match) => match[1])
+  assert.equal(descriptions.length, 2)
+  assert.notEqual(...descriptions)
+  assert.equal((html.match(/aria-describedby=/g) ?? []).length, 2)
+  assert.equal((html.match(/panel-corner/g) ?? []).length, 8)
+  const selected = []
+  const container = mount(ShortcutCard, { items, onSelect: (id) => selected.push(id) })
+  const button = findNode(container, (node) => node.tag === 'button' && node['aria-describedby'])
+  button.onClick()
+  assert.deepEqual(selected, ['settings'])
+})
 
 test('the package renders components and exports icons', async () => {
   const metric = await render(MetricCard, { label: 'Executions', value: 340, change: '204%' })

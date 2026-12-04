@@ -2,9 +2,9 @@
 import { computed, ref } from 'vue'
 import {
   ActionRow, Button, CountBadge, DocumentTree, EmptyState, IconRail, LoadingState,
-  MetricCard, PageHeading, ProfileHeader, ZhijianIcons, SearchField, SidebarNav, SidebarToggle, SurfacePanel, Tabs,
+  MetricCard, PageHeading, ProfileHeader, ZhijianIcons, SearchField, ShortcutCard, SidebarNav, SidebarToggle, SurfacePanel, Tabs,
 } from '../../ui'
-import type { NavigationGroup, NavigationItem, TabItem } from '../../ui'
+import type { NavigationGroup, NavigationItem, ShortcutItem, TabItem } from '../../ui'
 import { sampleDocuments } from './examples'
 import { componentCatalog, isControlExample } from './catalog'
 import AppShellExample from './AppShellExample.vue'
@@ -25,6 +25,13 @@ const demoGroups: readonly NavigationGroup[] = [
 const demoTabs: readonly TabItem[] = demoItems.map(({ id, label }) => ({ id, label }))
 const demoSelection = ref('overview')
 const demoName = computed(() => demoItems.find((item) => item.id === demoSelection.value)?.label ?? '')
+const shortcutItems: readonly ShortcutItem[] = [
+  { id: 'overview', label: '概览', icon: ZhijianIcons.HomeIcon, description: '查看工作区常用信息。' },
+  { id: 'activity', label: '动态', icon: ZhijianIcons.ActivityIcon, description: '查看最近的变更与活动。' },
+  { id: 'archive', label: '归档', icon: ZhijianIcons.ArchiveIcon, description: '浏览已归档的内容。' },
+]
+const shortcutSelection = ref('')
+const shortcutName = computed(() => shortcutItems.find((item) => item.id === shortcutSelection.value)?.label)
 const activeTab = ref('overview')
 const demoSidebarOpen = ref(true)
 const railSettings = ref(false)
@@ -105,9 +112,13 @@ function selectRailDemo(id: string) {
         </div>
         <PageHeading v-else-if="entry.id === 'PageHeading'" as="h2" title="项目概览" description="查看工作区动态与执行情况。" />
         <div v-else-if="entry.id === 'SurfacePanel'" class="panel-examples">
-          <SurfacePanel corners>浮起面板</SurfacePanel>
+          <SurfacePanel corners="all">浮起面板</SurfacePanel>
           <SurfacePanel variant="glass">反光面板</SurfacePanel>
           <SurfacePanel variant="quiet">浅底面板</SurfacePanel>
+        </div>
+        <div v-else-if="entry.id === 'ShortcutCard'" class="shortcut-example">
+          <ShortcutCard :items="shortcutItems" @select="shortcutSelection = $event" />
+          <p class="demo-value" role="status">{{ shortcutName ? `已触发：${shortcutName}` : '点击任一入口试用。' }}</p>
         </div>
         <div v-else-if="entry.id === 'ActionRow'" class="compact-example">
           <ActionRow :label="actionExpanded ? '收起报告' : '查看报告'" :aria-expanded="actionExpanded"
@@ -171,6 +182,7 @@ import 'zhijian-ui/style.css'</code></pre>
 .rail-example { display: grid; grid-template-columns: 58px 1fr; align-items: start; gap: 18px; min-height: 178px; }
 .rail-example .rail { height: 100%; }
 .rail-example p, .demo-value { margin: 0; color: #343737; }
+.shortcut-example { display: grid; gap: 12px; }
 .compact-example { display: grid; gap: 12px; width: min(100%, 420px); }
 .account-example { width: max-content; max-width: 100%; margin-top: 8px; padding: 7px 9px; border: 1px solid var(--zj-border); border-radius: 6px; background: #ffffff39; overflow-wrap: anywhere; }
 .example-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 14px; }

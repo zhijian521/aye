@@ -35,7 +35,8 @@ export const componentGroups = [
   ] },
   { label: '内容与状态', items: [
     { id: 'PageHeading', label: '页面标题', icon: ZhijianIcons.SidebarToggleIcon, detail: '组合标题、说明和右侧操作，可按页面层级使用不同级别的标题。' },
-    { id: 'SurfacePanel', label: '内容面板', icon: ZhijianIcons.WorkspaceIcon, detail: '支持浮起、反光和浅底三种面板材质，可加上参考图里的角标细节。' },
+    { id: 'SurfacePanel', label: '内容面板', icon: ZhijianIcons.WorkspaceIcon, detail: '支持浮起、反光和浅底三种面板材质，可加上四角的双线装饰。' },
+    { id: 'ShortcutCard', label: '快捷入口卡片', icon: ZhijianIcons.LibraryIcon, detail: '工作台同款四角浮起卡片，可配置入口图标与说明，宽度不足时自动换列。' },
     { id: 'ActionRow', label: '操作行', icon: ZhijianIcons.SharedProjectsIcon, detail: '适合报告入口、展开操作或其他整行按钮，支持前置图标。' },
     { id: 'EmptyState', label: '空状态', icon: ZhijianIcons.FolderOpenIcon, detail: '展示空结果的标题、说明和下一步操作。' },
     { id: 'LoadingState', label: '加载骨架', icon: ZhijianIcons.ActivityIcon, detail: '用状态文字和骨架占位展示真实的等待状态。可切换体验加载与内容。' },

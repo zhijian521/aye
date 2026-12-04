@@ -29,3 +29,10 @@ export interface SelectOption {
   label: string
   disabled?: boolean
 }
+
+export interface ShortcutItem {
+  id: string
+  label: string
+  icon?: Component
+  description?: string
+}

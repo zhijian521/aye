@@ -1,12 +1,16 @@
 import { h } from 'vue'
-import { AppShell, Button, Checkbox, DocumentTree, IconRail, MetricCard, SelectField, SidebarToggle, Switch, Tabs, TextField, ZhijianIcons, type DocumentNode, type SelectOption } from 'zhijian-ui'
+import { AppShell, Button, Checkbox, DocumentTree, IconRail, MetricCard, SelectField, ShortcutCard, SidebarToggle, SurfacePanel, Switch, Tabs, TextField, ZhijianIcons, type DocumentNode, type SelectOption, type ShortcutItem } from 'zhijian-ui'
 import 'zhijian-ui/style.css'
 
 const nodes: DocumentNode[] = [{ id: 'demo', label: 'Example' }]
 
 const choices: readonly SelectOption[] = [{ value: 'compact', label: '紧凑' }]
 
+const shortcuts: readonly ShortcutItem[] = [{ id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon, description: '打开首页' }]
+
 export const examples = [
+  h(ShortcutCard, { items: shortcuts, onSelect: (id: string) => id }),
+  h(SurfacePanel, { corners: 'all' }),
   h(Button, { variant: 'primary', size: 'sm', type: 'submit', loading: true }),
   h(Switch, { modelValue: true, label: '自动刷新' }),
   h(Checkbox, { modelValue: false, label: '包含归档', disabled: true }),

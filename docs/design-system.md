@@ -35,7 +35,7 @@ const sidebarOpen = ref(true)
 | 布局 | `AppShell`（`rail` / `sidebar` / `header` / 默认插槽；可控制侧栏挂载） |
 | 导航与身份 | `IconRail`、`SidebarNav`、`SidebarToggle`、`ProfileHeader`、`Tabs`、`ZhijianIcons` |
 | 交互与数据展示 | `SearchField`、`DocumentTree`、`ActionRow`、`MetricCard`、`CountBadge` |
-| 结构与状态 | `PageHeading`、`SurfacePanel`、`EmptyState`、`LoadingState` |
+| 结构与状态 | `PageHeading`、`SurfacePanel`、`ShortcutCard`、`EmptyState`、`LoadingState` |
 
 `AppShell` 的 `headerPlacement` 默认是 `full`，顶栏保持跨列；桌面工作台和组件库预览使用 `content`，二级侧栏占满左列，顶栏和内容面板共用 `--zj-shell-content-inset`。`--zj-shell-height` 设置外壳最小高度；未设置时，窄视口按内容高度布局。可用 `--zj-sidebar-width` 调整侧栏宽度、`--zj-shell-toolbar-gap` 调整工具条到面板的间距。配合 `keepSidebarMounted` 可在保留菜单和搜索状态的同时实现收合过渡；收起的侧栏不可聚焦。`SidebarToggle` 通过 `expanded` 表达状态并发出 `toggle`，允许用 `expandLabel` 和 `collapseLabel` 本地化操作名称，不依赖 Tauri。真实的窗口控制由桌面应用通过顶栏插槽接入。
 
@@ -43,15 +43,19 @@ const sidebarOpen = ref(true)
 
 `ProfileHeader` 支持 `compact`、`actions` 和描述或邮件；`IconRail` 默认以 `aria-current="page"` 标记当前页；用于一级分区时可传 `currentKind="location"` 标记当前位置，`settingsActive` 也遵循这一设置。`select` 会在每次点选时触发，即使分区已经选中；`v-model` 仍用于绑定当前项。面向开发者的代码示例保留等宽字体，应用文案、按钮、输入和数字统一走圆体栈。正文、标题和强调文字统一使用 400；保留语义标签，但不使用浏览器默认粗体或合成粗体。原版对照页也遵循此规范。
 
+`SurfacePanel` 默认无角标；`corners`（`true`）保留左上、左下双线角标，`corners="all"` 则显示四角。角标只作装饰，不遮挡操作。
+
+`ShortcutCard` 组合四角浮起面板与操作行，列数随卡片宽度调整。传入 `readonly ShortcutItem[]`，每项提供唯一 `id`、`label`，以及可选的 `icon` 和 `description`。点击或通过键盘激活时发出 `select`，参数为入口 ID，由调用方决定如何处理；卡片不依赖应用路由。
+
 ## 基础控件
 
-组件库的「基础控件」分类提供交互预览，不依赖第三方组件运行时。控件在 `.zhijian-ui` 主题容器中使用。主按钮沿用窄栏的深灰浮起材质，次按钮使用浅反光，幽灵按钮在静止时保持透明；文本输入、下拉和搜索共用内凹材质。
+组件库的「基础控件」分类提供交互预览，不依赖第三方组件运行时。控件在 `.zhijian-ui` 主题容器中使用。主按钮使用深灰浮起材质，次按钮使用浅反光，幽灵按钮在静止时保持透明；按下时用轻微位移和内凹阴影反馈。文本输入和下拉不绘制外框，聚焦时用底色区分；系统强制颜色模式仍保留可见焦点标记。
 
 | 组件 | 用法与约定 |
 | --- | --- |
 | `Button` | `variant` 为 `primary`、`secondary`（默认）或 `ghost`；`size` 为 `md`（默认）或 `sm`。默认 `type="button"`，提交表单时显式传 `type="submit"`。`icon` 插槽可放装饰图标；只有图标时要提供 `aria-label`。`loading` 阻止再次点击或提交，但保留焦点；`disabled` 使用原生禁用。 |
 | `Switch` | 布尔 `v-model`，用于立即生效的开关。`label` 在两种状态下保持不变；可用 `description` 和 `disabled`。 |
-| `SelectField` | 字符串 `v-model`，选项类型为 `readonly SelectOption[]`（`value`、`label`、可选的 `disabled`）；每项使用唯一的 `value`。有 `placeholder` 时，用空字符串表示未选择。支持原生表单提交和键盘交互；忽略会把下拉变成多选或列表框的 `multiple`、`size` 属性。支持自定义原生选择器的浏览器显示 Aye 样式菜单，其他浏览器使用系统菜单。 |
+| `SelectField` | 字符串 `v-model`，选项类型为 `readonly SelectOption[]`（`value`、`label`、可选的 `disabled`）；每项使用唯一的 `value`。有 `placeholder` 时，用空字符串表示未选择。支持原生表单提交和键盘交互；忽略会把下拉变成多选或列表框的 `multiple`、`size` 属性。支持自定义原生选择器的浏览器显示 Aye 样式菜单，以细圆环和中心点标识选中项，打开和关闭带短淡入淡出与缩放，遵循系统减少动态效果设置；其他浏览器使用系统菜单。 |
 | `TextField` | 字符串 `v-model`、可见 `label`，可选 `description` 和 `error`。错误文字会取代说明并关联输入框；校验规则由使用方决定。 |
 | `Checkbox` | 布尔 `v-model`，适合可独立勾选的表单选项；不会冒充即时生效的开关。 |
 

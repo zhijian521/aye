@@ -86,7 +86,7 @@ test('fantasy assistant groups legacy entries and links each tool directly witho
   const menu = page.getByRole('navigation', { name: '梦幻助手二级导航' })
   const ledger = page.getByRole('region', { name: '收益账本', exact: true })
   const groups = {
-    经营账目: ['总览', '收益账本', '账号', '物价'],
+    经营账目: ['总览', '收益账本', '账号', '物价', '仓库'],
     角色养成: ['角色', '目标'],
     游戏工具: ['提醒助手', '捉鬼助手', '养成计算器', 'OCR 与匹配'],
     日程与资料: ['闹钟', '活动日历', '维护公告', '游戏资源'],
@@ -106,6 +106,8 @@ test('fantasy assistant groups legacy entries and links each tool directly witho
     await expect(panel.getByRole('heading', { name, exact: true })).toBeVisible()
     if (['提醒助手', '捉鬼助手', 'OCR 与匹配'].includes(name)) {
       await expect(panel.getByRole('region', { name: '文字匹配' })).toBeVisible()
+    } else if (['账号', '物价', '仓库'].includes(name)) {
+      await expect(panel.getByText(`请在 Aye 桌面应用中管理${name}。`)).toBeVisible()
     } else if (name === '总览') {
       await expect(panel.getByText('请在 Aye 桌面应用中查看已保存的收益账本与点卡数据。')).toBeVisible()
     } else if (name === '角色') {

@@ -83,7 +83,7 @@ fn digits(value: &str) -> Option<u16> {
     value.parse().ok()
 }
 
-fn month_parts(value: &str) -> Option<(u16, u16)> {
+pub(super) fn month_parts(value: &str) -> Option<(u16, u16)> {
     if value.len() != 7 || value.as_bytes()[4] != b'-' {
         return None;
     }
@@ -92,7 +92,7 @@ fn month_parts(value: &str) -> Option<(u16, u16)> {
     (year != 0 && (1..=12).contains(&month)).then_some((year, month))
 }
 
-fn valid_day(value: &str) -> bool {
+pub(super) fn valid_day(value: &str) -> bool {
     if value.len() != 10 || value.as_bytes()[7] != b'-' {
         return false;
     }
@@ -112,7 +112,7 @@ fn valid_day(value: &str) -> bool {
         .is_some_and(|day| (1..=days).contains(&day))
 }
 
-fn valid_id(id: &str) -> bool {
+pub(super) fn valid_id(id: &str) -> bool {
     (1..=64).contains(&id.len())
         && id
             .bytes()

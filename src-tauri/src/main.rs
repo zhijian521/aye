@@ -2,6 +2,7 @@
 
 mod characters;
 mod earnings;
+mod economy;
 mod ocr;
 
 fn main() {
@@ -15,6 +16,13 @@ fn main() {
             characters::goals::adjust_goal,
             characters::goals::remove_goal_adjustment,
             characters::goals::remove_goal,
+            economy::list_account_entries,
+            economy::record_account_entry,
+            economy::list_market_prices,
+            economy::record_market_price,
+            economy::remove_market_price,
+            economy::list_stock_items,
+            economy::change_stock_item,
             ocr::recognize_screenshot,
             earnings::list_earnings_month,
             earnings::list_quick_entries_for_day,

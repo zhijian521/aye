@@ -6,6 +6,7 @@ import { defineAsyncComponent, h, ref } from 'vue'
 import type { AsyncComponentLoader, Component, Ref, VNode } from 'vue'
 
 import { desktopCharacterStore } from '../desktop/character-store'
+import { desktopEconomy } from '../desktop/economy-store'
 import { desktopEarningsStore } from '../desktop/earnings-store'
 import { desktopGoalStore } from '../desktop/goal-store'
 import { desktopOcr } from '../desktop/ocr'
@@ -52,6 +53,7 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
     earningsItem,
     { id: 'accounts', label: '账号', icon: Wallet },
     { id: 'prices', label: '物价', icon: ChartLine },
+    { id: 'warehouse', label: '仓库', icon: FolderOpen },
   ] },
   { label: '角色养成', items: [
     { id: 'characters', label: '角色', icon: Users },
@@ -79,6 +81,7 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen }: Workspa
   const selectedComponent = ref<string>(componentCatalog[0].id)
   const ComponentGallery = loadPreview(() => import('../features/components/ComponentGallery.vue'))
   const LegacyDashboard = loadPreview(() => import('../features/legacy-home/LegacyDashboard.vue'))
+  const EconomyPage = loadPreview(() => import('../features/fantasy-assistant/economy/EconomyPage.vue'))
   const OverviewPage = loadPreview(() => import('../features/fantasy-assistant/overview/OverviewPage.vue'))
   const GoalsPage = loadPreview(() => import('../features/fantasy-assistant/goals/GoalsPage.vue'))
   const CharactersPage = loadPreview(() => import('../features/fantasy-assistant/characters/CharactersPage.vue'))
@@ -131,6 +134,8 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen }: Workspa
       sidebar: { label: '梦幻助手二级导航', groups: fantasyAssistantGroups },
       subpage: { selected: fantasyPage, resetOnEntry: earningsItem.id },
       content: ({ label }) => {
+        const selection = fantasyPage.value
+        if (selection === 'accounts' || selection === 'prices' || selection === 'warehouse') return h(EconomyPage, { key: selection, mode: selection, title: label, store: desktop ? desktopEconomy : undefined })
         if (fantasyPage.value === 'overview') return h(OverviewPage, { store: desktop ? desktopEarningsStore : undefined, onOpenLedger: () => { fantasyPage.value = earningsItem.id } })
         if (fantasyPage.value === 'goals') return h(GoalsPage, { store: desktop ? desktopGoalStore : undefined, characterStore: desktop ? desktopCharacterStore : undefined })
         if (fantasyPage.value === 'characters') return h(CharactersPage, { store: desktop ? desktopCharacterStore : undefined })

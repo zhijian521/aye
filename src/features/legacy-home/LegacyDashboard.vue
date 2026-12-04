@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ActionRow, EmptyState, MetricCard, PageHeading, SearchField, SurfacePanel, Tabs } from '../../ui'
-import { executionRecords, executionTabs, legacyNavigation, legacyRailItems } from './examples'
+import { executionRecords, executionTabs, legacyNavigation } from './examples'
 
 const props = defineProps<{ activePage: string }>()
 const title = computed(() => legacyNavigation.flatMap((group) => group.items).find((item) => item.id === props.activePage)?.label
-  ?? legacyRailItems.find((item) => item.id === props.activePage)?.label ?? 'Dashboard')
+  ?? 'Dashboard')
 const activeTab = ref('workflows')
 const executionQuery = ref('')
 const reportOpen = ref(false)
@@ -37,7 +37,7 @@ const visibleRecords = computed(() => {
       </div>
       <section class="execution-section" aria-labelledby="legacy-executions-title">
         <h2 id="legacy-executions-title">Executions</h2>
-        <Tabs v-model="activeTab" :items="executionTabs" label="Execution views" v-slot="{ active }">
+        <Tabs v-model="activeTab" :items="executionTabs" label="Execution views" :focus-panel="false" v-slot="{ active }">
           <SearchField v-model="executionQuery" label="Search executions" variant="outline" class="execution-search" />
           <SurfacePanel class="execution-panel" corners>
             <EmptyState v-if="active.id === 'workflows' && !executionQuery.trim()"

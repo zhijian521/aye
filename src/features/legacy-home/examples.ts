@@ -1,18 +1,9 @@
 import {
-  ActivityIcon, ArchiveIcon, DashboardIcon, ExploreIcon, HomeIcon, LibraryIcon,
-  RailShareIcon, RecentIcon, ReviewIcon, ServersIcon, SharedProjectsIcon, StatusIcon,
-  UpdatesIcon, WorkspaceIcon,
+  ActivityIcon, ArchiveIcon, DashboardIcon, ExploreIcon, LibraryIcon,
+  RecentIcon, ReviewIcon, ServersIcon, SharedProjectsIcon, StatusIcon,
+  UpdatesIcon,
 } from '../../ui/icons'
-import type { DocumentNode, NavigationGroup, NavigationItem, TabItem } from '../../ui'
-
-export const legacyRailItems: readonly NavigationItem[] = [
-  { id: 'dashboard', label: 'Home', icon: HomeIcon },
-  { id: 'explore', label: 'Explore', icon: ExploreIcon },
-  { id: 'activity', label: 'Activity', icon: ActivityIcon },
-  { id: 'shared', label: 'Shared Projects', icon: RailShareIcon },
-  { id: 'servers', label: 'Servers', icon: ServersIcon },
-  { id: 'library', label: 'Library', icon: WorkspaceIcon },
-]
+import type { DocumentNode, NavigationGroup, TabItem } from '../../ui'
 
 export const legacyNavigation: readonly NavigationGroup[] = [
   { label: 'Projects', items: [
@@ -29,7 +20,11 @@ export const legacyNavigation: readonly NavigationGroup[] = [
     { id: 'recent', label: 'Recently Edited', icon: RecentIcon },
     { id: 'archive', label: 'Archive', icon: ArchiveIcon },
   ] },
-  { label: 'More', items: legacyRailItems.filter((item) => ['explore', 'activity', 'servers'].includes(item.id)) },
+  { label: 'More', items: [
+    { id: 'explore', label: 'Explore', icon: ExploreIcon },
+    { id: 'activity', label: 'Activity', icon: ActivityIcon },
+    { id: 'servers', label: 'Servers', icon: ServersIcon },
+  ] },
 ]
 
 export const initialDocuments: readonly DocumentNode[] = [

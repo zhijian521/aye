@@ -1,15 +1,33 @@
 import { ZhijianIcons } from '../../ui'
 import type { NavigationItem } from '../../ui'
 
-const catalogGroups = [
+type CatalogItem = NavigationItem & { detail: string }
+
+const controlExamples = [
+  { id: 'Button', label: '按钮', icon: ZhijianIcons.StatusIcon, detail: '主按钮、次按钮和幽灵按钮共用同一交互，支持图标、尺寸、加载及禁用状态。' },
+  { id: 'Switch', label: '开关', icon: ZhijianIcons.DashboardIcon, detail: '用于即时开启或关闭某项偏好，支持标签、说明和禁用状态。' },
+  { id: 'SelectField', label: '下拉选择', icon: ZhijianIcons.ExploreIcon, detail: '内凹风格的单选下拉框，支持占位、禁用选项和键盘导航。' },
+  { id: 'TextField', label: '文本输入', icon: ZhijianIcons.WorkspaceIcon, detail: '带标签的内凹输入框，支持说明和错误提示。' },
+  { id: 'Checkbox', label: '复选框', icon: ZhijianIcons.SharedProjectsIcon, detail: '用于独立勾选表单或筛选项，支持键盘操作和禁用状态。' },
+] as const satisfies readonly CatalogItem[]
+
+export type ControlExampleId = (typeof controlExamples)[number]['id']
+
+export function isControlExample(id: string): id is ControlExampleId {
+  return controlExamples.some((item) => item.id === id)
+}
+
+export const componentGroups = [
   { label: '布局与导航', items: [
-    { id: 'AppShell', label: '三栏布局', icon: ZhijianIcons.SidebarToggleIcon, detail: '组合图标栏、侧栏和内容区，也可以用独立插槽加一条跨栏的顶部工具栏。' },
+    { id: 'AppShell', label: '三栏布局', icon: ZhijianIcons.SidebarToggleIcon, detail: '与桌面工作台一致：一级入口切换二级菜单，顶栏和内容面板左对齐，可直接收起侧栏。' },
     { id: 'IconRail', label: '图标栏', icon: ZhijianIcons.HomeIcon, detail: '试着点击图标，在同一位置切换工作区入口。' },
     { id: 'SidebarNav', label: '分组导航', icon: ZhijianIcons.DashboardIcon, detail: '通过数据配置分组、图标和计数徽标，点击条目查看选中效果。' },
-    { id: 'ProfileHeader', label: '账号头部', icon: ZhijianIcons.ReviewIcon, detail: '显示头像、姓名和邮箱。展开账号菜单可以看到插槽效果。' },
+    { id: 'SidebarToggle', label: '侧栏开关', icon: ZhijianIcons.SidebarToggleIcon, detail: '工作台顶栏使用的侧栏按钮，支持键盘操作和自定义状态标签。' },
+    { id: 'ProfileHeader', label: '账号头部', icon: ZhijianIcons.ReviewIcon, detail: '对比工作台侧栏的展开资料和顶栏紧凑资料，也可试用可选的账号菜单。' },
   ] },
+  { label: '基础控件', items: controlExamples },
   { label: '输入与数据', items: [
-    { id: 'SearchField', label: '搜索框', icon: ZhijianIcons.ExploreIcon, detail: '内凹和描边两种样式绑定同一个值，可直接输入试用。' },
+    { id: 'SearchField', label: '搜索框', icon: ZhijianIcons.ExploreIcon, detail: '工作台默认使用占满可用宽度的内凹搜索。试着输入，对比可选的描边样式。' },
     { id: 'DocumentTree', label: '文件树', icon: ZhijianIcons.FolderOpenIcon, detail: '点击文件夹展开或选中。输入关键词可过滤节点并显示其父级。' },
     { id: 'Tabs', label: '标签页', icon: ZhijianIcons.SharedProjectsIcon, detail: '点击标签或用方向键切换，面板内容随当前标签变化。' },
     { id: 'MetricCard', label: '指标卡片', icon: ZhijianIcons.ActivityIcon, detail: '展示指标名称、数值与变化率。调整下方数值可更新示例。' },
@@ -25,11 +43,6 @@ const catalogGroups = [
   { label: '图标', items: [
     { id: 'ZhijianIcons', label: '描边图标', icon: ZhijianIcons.WorkspaceIcon, detail: '项目公开导出的 SVG 图标，名称可用于在 Vue 组件中引用。' },
   ] },
-] as const satisfies readonly { label: string; items: readonly (NavigationItem & { detail: string })[] }[]
+] as const satisfies readonly { label: string; items: readonly CatalogItem[] }[]
 
-export const componentGroups = catalogGroups.map((group) => ({
-  label: group.label,
-  items: group.items.map((item) => ({ ...item, label: item.id })),
-}))
-
-export const componentCatalog = catalogGroups.flatMap((group) => [...group.items])
+export const componentCatalog = componentGroups.flatMap((group) => [...group.items])

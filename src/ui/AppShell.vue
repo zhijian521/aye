@@ -1,14 +1,24 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ sidebarOpen?: boolean; keepSidebarMounted?: boolean; contentTag?: 'main' | 'div' }>(), {
+withDefaults(defineProps<{
+  sidebarOpen?: boolean
+  keepSidebarMounted?: boolean
+  contentTag?: 'main' | 'div'
+  headerPlacement?: 'full' | 'content'
+}>(), {
   sidebarOpen: true,
   contentTag: 'main',
+  headerPlacement: 'full',
 })
 </script>
 
 <template>
   <div class="zhijian-ui app-shell">
     <div v-if="$slots.rail" class="shell-rail"><slot name="rail" /></div>
-    <div class="shell-window" :class="{ 'sidebar-open': sidebarOpen && $slots.sidebar, 'has-header': $slots.header }">
+    <div class="shell-window" :class="{
+      'sidebar-open': sidebarOpen && $slots.sidebar,
+      'has-header': $slots.header,
+      'has-content-header': $slots.header && headerPlacement === 'content',
+    }">
       <div v-if="$slots.header" class="shell-header"><slot name="header" /></div>
       <aside v-if="(sidebarOpen || keepSidebarMounted) && $slots.sidebar" class="shell-sidebar" :inert="!sidebarOpen"><slot name="sidebar" /></aside>
       <component :is="contentTag" class="shell-main"><slot /></component>
@@ -20,7 +30,8 @@ withDefaults(defineProps<{ sidebarOpen?: boolean; keepSidebarMounted?: boolean; 
 .app-shell {
   display: flex;
   gap: var(--zj-shell-gap, 8px);
-  min-height: var(--zj-shell-height, 680px);
+  --_zj-shell-default-height: 680px;
+  min-height: var(--zj-shell-height, var(--_zj-shell-default-height));
 }
 
 .shell-rail { width: var(--zj-rail-width, 58px); flex: none; }
@@ -49,10 +60,43 @@ withDefaults(defineProps<{ sidebarOpen?: boolean; keepSidebarMounted?: boolean; 
 }
 .shell-window:not(.sidebar-open) .shell-main { margin-left: 4.5px; }
 
+/* Content-column toolbar: the toolbar and panel use one inset, independent of the sidebar. */
+.shell-window.has-content-header {
+  grid-template-columns: var(--zj-shell-sidebar-track, 0px) minmax(0, 1fr);
+  transition: grid-template-columns var(--zj-motion-enter) var(--zj-motion-ease);
+}
+.shell-window.has-content-header.sidebar-open { --zj-shell-sidebar-track: var(--zj-sidebar-width, 276px); }
+.has-content-header > .shell-header {
+  grid-area: 1 / 2 / 2 / 3;
+  margin-inline: var(--zj-shell-content-inset, 12px);
+}
+.has-content-header > .shell-sidebar {
+  grid-area: 1 / 1 / -1 / 2;
+  inline-size: var(--zj-sidebar-width, 276px);
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: none;
+  clip-path: inset(0);
+  transition: clip-path var(--zj-motion-enter) var(--zj-motion-ease), opacity var(--zj-motion-enter) var(--zj-motion-ease);
+}
+.has-content-header > .shell-sidebar[inert] {
+  display: block;
+  clip-path: inset(0 100% 0 0);
+  opacity: 0;
+}
+.shell-window.has-content-header > .shell-main {
+  grid-area: 2 / 2 / 3 / 3;
+  min-height: 0;
+  margin: var(--zj-shell-content-inset, 12px);
+  margin-block-start: var(--zj-shell-toolbar-gap, 6px);
+  border-radius: var(--zj-shell-content-radius, 13px);
+  overflow: hidden;
+}
+
 @media (max-width: 760px) {
-  .app-shell { --zj-shell-height: auto; }
-  .shell-window.sidebar-open { grid-template-columns: minmax(0, 1fr); }
-  .shell-window.has-header.sidebar-open { grid-template-rows: auto auto minmax(0, 1fr); }
+  .app-shell { --_zj-shell-default-height: auto; }
+  .shell-window.sidebar-open:not(.has-content-header) { grid-template-columns: minmax(0, 1fr); }
+  .shell-window.has-header.sidebar-open:not(.has-content-header) { grid-template-rows: auto auto minmax(0, 1fr); }
   .shell-main { margin-left: 4.5px; }
 }
 </style>

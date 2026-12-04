@@ -31,8 +31,8 @@ withDefaults(defineProps<{ label: string; placeholder?: string; variant?: 'inset
 .is-inset {
   padding-inline: 9px;
   background-color: var(--zj-search-inset, #191a1a0d);
-  box-shadow: inset 0 1px 2px #27272726, inset -1px 0 1px #27272722,
-    inset 0 -1px 1px #f5f8f432, -1px 1px 1px #f4f6f436;
+  box-shadow: var(--zj-inset-shadow, inset 0 1px 2px #27272726, inset -1px 0 1px #27272722,
+    inset 0 -1px 1px #f5f8f432, -1px 1px 1px #f4f6f436);
 }
 .is-outline {
   background-color: var(--zj-search-outline, transparent);

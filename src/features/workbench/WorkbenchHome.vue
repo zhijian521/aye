@@ -3,10 +3,7 @@ import { ActionRow, MetricCard, PageHeading, SurfacePanel } from '../../ui'
 import type { NavigationItem } from '../../ui'
 
 defineProps<{
-  title: string
   description: string
-  linksTitle: string
-  showCount?: boolean
   destinations: readonly (NavigationItem & { description: string })[]
 }>()
 const emit = defineEmits<{ navigate: [page: string] }>()
@@ -14,10 +11,10 @@ const emit = defineEmits<{ navigate: [page: string] }>()
 
 <template>
   <div class="workbench-view">
-    <PageHeading :title="title" :description="description" />
-    <MetricCard v-if="showCount && destinations.length" class="module-count" label="工作台入口" :value="destinations.length" />
+    <PageHeading title="Aye" :description="description" />
+    <MetricCard class="module-count" label="工作台入口" :value="destinations.length" />
     <section class="module-section" aria-labelledby="module-section-title">
-      <h2 id="module-section-title">{{ linksTitle }}</h2>
+      <h2 id="module-section-title">快捷入口</h2>
       <SurfacePanel class="module-panel" corners>
         <ul class="module-list">
           <li v-for="item in destinations" :key="item.id">

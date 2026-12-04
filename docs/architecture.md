@@ -7,7 +7,7 @@ src/
   main.ts                WebView / Web 共用入口
   app/                   工作台组合层：页面注册、导航、外壳与全局交互
   features/
-    overview/            首页和工具总览，共用清单视图
+    workbench/           工作台首页和快捷入口
     components/          组件库目录、交互示例和专用示例数据
     legacy-home/         原版 Dashboard 对照页、配套侧栏和独立演示数据
     settings/            设置视图
@@ -26,7 +26,7 @@ docs/                    维护与设计文档
 ## 接入一个模块
 
 1. 在 `src/features/<id>/` 放页面、模块专用状态和测试。只有真正跨模块复用的展示组件才放进 `src/ui`。
-2. 在 `src/app/pages.ts` 的 `workspacePages` 注册稳定 ID、名称、图标和描述，并在 `src/app/App.vue` 接入实际视图。将页面加入 `workspaceSections` 中唯一一个分区的 `pages` 列表；列表首项是一级入口的默认页，常规分区也用该列表生成二级菜单。「原版首页」有独立的一级入口，使用对照页自己的演示侧栏。新工具放入 `tools.pages`，工具总览自动收录。不要注册尚未实现的空页面。
+2. 在 `src/app/pages.ts` 的 `workspacePages` 注册稳定 ID、名称、图标和描述，并在 `src/app/App.vue` 接入实际视图。需要一级入口时加入 `railItems`，需要首页快捷入口时加入 `homeDestinations`。原版首页使用自己的演示侧栏，组件库从 `src/features/components/catalog.ts` 生成分类目录，不重复列出页面入口。工具接入后再增加对应入口，不注册尚未实现的空页面。
 3. 如果接入外部数据，先在模块内定义类型、错误语义及加载／空／错误状态。把传输或原生调用放在明确的适配器，视图不应判断平台、处理令牌或直接操作磁盘。
 4. 测试成功、无数据、失败和切换页面等关键路径；加入持久化时，补充数据归属、存储位置、清理／迁移方式。
 

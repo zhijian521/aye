@@ -1,15 +1,12 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
 import { Plus, X } from '@lucide/vue'
-import { DocumentTree, ProfileHeader, SearchField, SidebarNav, SurfacePanel } from '../../ui'
+import { DocumentTree, SearchField, SidebarNav } from '../../ui'
 import type { DocumentNode } from '../../ui'
 import { initialDocuments, legacyNavigation } from './examples'
-import avatar from './avatar.png'
 
 defineProps<{ desktop: boolean }>()
 const page = defineModel<string>({ required: true })
-const emit = defineEmits<{ settings: [] }>()
-const accountOpen = ref(false)
 const documentQuery = ref('')
 const documents = ref<readonly DocumentNode[]>(initialDocuments)
 const selectedFolder = ref('fundamentals')
@@ -42,15 +39,6 @@ function addFolder() {
 <template>
   <div class="legacy-sidebar zj-enter" :class="{ 'is-native': desktop }" lang="en">
     <div v-if="!desktop" class="window-lights" aria-hidden="true"><i></i><i></i><i></i></div>
-    <ProfileHeader class="legacy-profile" name="John Doe" email="john.doe@example.com" :avatar="avatar"
-      :menu-open="accountOpen" @toggle="accountOpen = !accountOpen" @keydown.esc="accountOpen = false">
-      <template #actions><slot name="toggle" /></template>
-      <template #menu>
-        <SurfacePanel v-if="accountOpen" class="profile-menu zj-enter" variant="glass">
-          <button type="button" @click="emit('settings')">Workspace settings</button>
-        </SurfacePanel>
-      </template>
-    </ProfileHeader>
     <SidebarNav v-model="page" :groups="legacyNavigation" class="legacy-nav" />
     <section class="documents" aria-labelledby="legacy-documents-title">
       <header class="documents-header">
@@ -74,7 +62,7 @@ function addFolder() {
 <style scoped>
 .legacy-sidebar { min-height: 100%; display: flex; flex-direction: column; padding: 18.5px 19px 19px 21.5px; }
 .legacy-sidebar.is-native { padding-top: 28.5px; }
-.window-lights { display: flex; align-items: center; gap: 5px; min-height: 13px; margin-bottom: 19px; }
+.window-lights { display: flex; align-items: center; gap: 5px; }
 .window-lights i {
   --light: #bc666e;
   width: 12px;
@@ -85,9 +73,8 @@ function addFolder() {
 }
 .window-lights i:nth-child(2) { --light: #c4aa64; }
 .window-lights i:nth-child(3) { --light: #61ad98; }
-.legacy-profile { margin-left: 1px; }
-.profile-menu { --zj-panel-position: absolute; z-index: 1; top: 35px; left: 0; white-space: nowrap; --zj-panel-padding: 8px; --zj-panel-radius: 8px; --zj-panel-background: #b6b6b6; }
-.legacy-nav { margin-top: 18px; margin-bottom: 37px; }
+.legacy-nav { margin-bottom: 37px; }
+.window-lights + .legacy-nav { margin-top: 18px; }
 .documents { margin-top: auto; border-top: 1px solid var(--zj-border); box-shadow: inset var(--zj-rule); padding-top: 14px; }
 .documents-header { display: flex; align-items: center; justify-content: space-between; min-height: 19px; margin-bottom: 12.5px; }
 .documents-header h2 { margin: 0; color: var(--zj-muted); font-size: 12px; }

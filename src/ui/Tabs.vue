@@ -3,7 +3,11 @@ import { computed, useId } from 'vue'
 import type { TabItem } from './types'
 
 const model = defineModel<string>({ required: true })
-const props = withDefaults(defineProps<{ items: readonly TabItem[]; label?: string }>(), { label: 'Sections' })
+const props = withDefaults(defineProps<{
+  items: readonly TabItem[]
+  label?: string
+  focusPanel?: boolean
+}>(), { label: 'Sections', focusPanel: true })
 const prefix = useId()
 const selected = computed(() => props.items.find((item) => item.id === model.value) ?? props.items[0])
 
@@ -33,7 +37,8 @@ function selectByKey(event: KeyboardEvent, index: number) {
         {{ item.label }}
       </button>
     </div>
-    <div v-if="selected" :id="`${prefix}-panel`" role="tabpanel" :aria-labelledby="`${prefix}-${selected.id}`">
+    <div v-if="selected" :id="`${prefix}-panel`" role="tabpanel" :aria-labelledby="`${prefix}-${selected.id}`"
+      :tabindex="focusPanel ? 0 : undefined">
       <slot :active="selected" />
     </div>
   </div>

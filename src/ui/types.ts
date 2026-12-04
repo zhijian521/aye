@@ -23,3 +23,9 @@ export interface TabItem {
   id: string
   label: string
 }
+
+export interface SelectOption {
+  value: string
+  label: string
+  disabled?: boolean
+}

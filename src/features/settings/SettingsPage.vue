@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PageHeading, SurfacePanel } from '../../ui'
+import { PageHeading, SurfacePanel, Switch } from '../../ui'
 
 defineProps<{ description: string }>()
 const sidebarOpen = defineModel<boolean>('sidebarOpen', { required: true })
@@ -10,8 +10,7 @@ const sidebarOpen = defineModel<boolean>('sidebarOpen', { required: true })
     <PageHeading title="外观设置" :description="description" />
     <SurfacePanel as="section" class="settings-panel" variant="quiet" aria-labelledby="preferences-title">
       <h2 id="preferences-title">外观</h2>
-      <label><input v-model="sidebarOpen" type="checkbox" /> 展开二级侧栏</label>
-      <p>此设置仅在当前会话生效。点击左侧一级入口可重新展开侧栏。</p>
+      <Switch v-model="sidebarOpen" label="展开二级侧栏" description="此设置仅在当前会话生效。点击左侧一级入口可重新展开侧栏。" />
     </SurfacePanel>
   </div>
 </template>
@@ -19,6 +18,4 @@ const sidebarOpen = defineModel<boolean>('sidebarOpen', { required: true })
 <style scoped>
 .settings-panel { --zj-panel-padding: 18px; margin-block-start: 28px; }
 .settings-panel h2 { margin: 0 0 14px; font-size: 16px; }
-.settings-panel label { display: inline-flex; align-items: center; gap: 8px; }
-.settings-panel p { margin: 8px 0 0; color: var(--zj-muted); font-size: 12px; }
 </style>

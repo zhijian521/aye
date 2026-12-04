@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import {
-  ActionRow, AppShell, CountBadge, DocumentTree, EmptyState, IconRail, LoadingState,
-  MetricCard, PageHeading, ProfileHeader, ZhijianIcons, SearchField, SidebarNav, SurfacePanel, Tabs,
+  ActionRow, Button, CountBadge, DocumentTree, EmptyState, IconRail, LoadingState,
+  MetricCard, PageHeading, ProfileHeader, ZhijianIcons, SearchField, SidebarNav, SidebarToggle, SurfacePanel, Tabs,
 } from '../../ui'
 import type { NavigationGroup, NavigationItem, TabItem } from '../../ui'
 import { sampleDocuments } from './examples'
-import { componentCatalog } from './catalog'
+import { componentCatalog, isControlExample } from './catalog'
+import AppShellExample from './AppShellExample.vue'
+import ControlExample from './ControlExample.vue'
 
 const props = defineProps<{ selected: string }>()
 const entry = computed(() => componentCatalog.find((item) => item.id === props.selected) ?? componentCatalog[0])
+
 const demoItems: readonly NavigationItem[] = [
   { id: 'overview', label: '概览', icon: ZhijianIcons.HomeIcon, count: 0 },
   { id: 'activity', label: '动态', icon: ZhijianIcons.ActivityIcon, count: 3 },
@@ -23,7 +26,7 @@ const demoTabs: readonly TabItem[] = demoItems.map(({ id, label }) => ({ id, lab
 const demoSelection = ref('overview')
 const demoName = computed(() => demoItems.find((item) => item.id === demoSelection.value)?.label ?? '')
 const activeTab = ref('overview')
-const shellSidebar = ref(true)
+const demoSidebarOpen = ref(true)
 const railSettings = ref(false)
 const profileMenu = ref(false)
 const query = ref('')
@@ -47,31 +50,42 @@ function selectRailDemo(id: string) {
     <div :key="entry.id" class="gallery-entry">
       <PageHeading class="gallery-heading" :title="entry.id" :description="entry.detail" />
       <SurfacePanel as="section" class="component-preview" variant="glass" aria-label="交互预览">
-        <template v-if="entry.id === 'AppShell'">
-          <label class="demo-control"><input v-model="shellSidebar" type="checkbox" />显示侧栏</label>
-          <AppShell class="layout-example" content-tag="div" :sidebar-open="shellSidebar">
-            <template #rail><IconRail v-model="demoSelection" :items="demoItems" /></template>
-            <template #header><div class="layout-header">工作区</div></template>
-            <template #sidebar><SidebarNav v-model="demoSelection" :groups="demoGroups" class="layout-menu" /></template>
-            <div class="layout-content">{{ demoName }}</div>
-          </AppShell>
-        </template>
+        <AppShellExample v-if="entry.id === 'AppShell'" />
+        <ControlExample v-else-if="isControlExample(entry.id)" :kind="entry.id" />
         <div v-else-if="entry.id === 'IconRail'" class="rail-example">
           <IconRail :model-value="railSettings ? '' : demoSelection" :items="demoItems"
-            show-settings :settings-active="railSettings" @select="selectRailDemo" @settings="railSettings = !railSettings" />
+            current-kind="location" navigation-label="演示一级导航" show-settings settings-label="设置" :settings-active="railSettings" @select="selectRailDemo" @settings="railSettings = !railSettings" />
           <p aria-live="polite">{{ railSettings ? '设置' : demoName }}</p>
         </div>
         <div v-else-if="entry.id === 'SidebarNav'" class="compact-example">
           <SidebarNav v-model="demoSelection" :groups="demoGroups" />
           <p class="demo-value" aria-live="polite">当前菜单 {{ demoName }}</p>
         </div>
-        <ProfileHeader v-else-if="entry.id === 'ProfileHeader'" name="示例用户" email="demo@example.com"
-          :menu-open="profileMenu" @toggle="profileMenu = !profileMenu" @keydown.esc="profileMenu = false">
-          <template #menu><div v-if="profileMenu" class="account-example">demo@example.com</div></template>
-        </ProfileHeader>
+        <div v-else-if="entry.id === 'SidebarToggle'" class="toggle-example">
+          <SidebarToggle :expanded="demoSidebarOpen" expand-label="展开示例侧栏" collapse-label="收起示例侧栏"
+            @toggle="demoSidebarOpen = !demoSidebarOpen" />
+          <p class="demo-value" role="status">{{ demoSidebarOpen ? '侧栏已展开' : '侧栏已收起' }}</p>
+        </div>
+        <div v-else-if="entry.id === 'ProfileHeader'" class="profile-examples">
+          <div class="example-field">
+            <span>工作台侧栏</span>
+            <ProfileHeader name="示例用户" description="个人工作台" />
+          </div>
+          <div class="example-field">
+            <span>收起后的紧凑资料</span>
+            <ProfileHeader name="示例用户" compact />
+          </div>
+          <div class="example-field">
+            <span>可选账号菜单</span>
+            <ProfileHeader name="示例用户" email="demo@example.com" :menu-open="profileMenu"
+              @toggle="profileMenu = !profileMenu" @keydown.esc="profileMenu = false">
+              <template #menu><div v-if="profileMenu" class="account-example">demo@example.com</div></template>
+            </ProfileHeader>
+          </div>
+        </div>
         <div v-else-if="entry.id === 'SearchField'" class="example-fields">
-          <div class="example-field"><span>内凹</span><SearchField v-model="query" label="内凹搜索" placeholder="输入关键词" /></div>
-          <div class="example-field"><span>描边</span><SearchField v-model="query" label="描边搜索" placeholder="输入关键词" variant="outline" /></div>
+          <div class="example-field"><span>工作台 · 内凹搜索</span><SearchField v-model="query" label="内凹搜索" placeholder="输入关键词" /></div>
+          <div class="example-field"><span>可选 · 描边搜索</span><SearchField v-model="query" label="描边搜索" placeholder="输入关键词" variant="outline" /></div>
           <p class="demo-value" aria-live="polite">当前值 {{ query || '空' }}</p>
         </div>
         <div v-else-if="entry.id === 'DocumentTree'" class="compact-example">
@@ -107,11 +121,11 @@ function selectRailDemo(id: string) {
         <div v-else-if="entry.id === 'EmptyState'" class="state-demo">
           <EmptyState v-if="emptyFilter" class="zj-enter" title="没有匹配的文件" description="清除筛选可以查看现有文件。">
             <template #icon><ZhijianIcons.FolderOpenIcon class="zj-icon" aria-hidden="true" /></template>
-            <template #actions><button type="button" class="demo-button" @click="emptyFilter = false">清除筛选</button></template>
+            <template #actions><Button size="sm" @click="emptyFilter = false">清除筛选</Button></template>
           </EmptyState>
           <div v-else class="state-result zj-enter">
             <p role="status">已找到 5 个文件。</p>
-            <button type="button" class="demo-button" @click="emptyFilter = true">应用筛选</button>
+            <Button size="sm" @click="emptyFilter = true">应用筛选</Button>
           </div>
         </div>
         <div v-else-if="entry.id === 'LoadingState'" class="compact-example">
@@ -119,9 +133,9 @@ function selectRailDemo(id: string) {
             <LoadingState v-if="loadingPreview" label="正在加载工作流" :rows="4" />
             <SurfacePanel v-else class="zj-enter" variant="quiet" role="status">已加载 3 条工作流。</SurfacePanel>
           </div>
-          <button type="button" class="demo-button demo-load" @click="loadingPreview = !loadingPreview">
+          <Button size="sm" class="demo-load" @click="loadingPreview = !loadingPreview">
             {{ loadingPreview ? '完成加载' : '重新加载' }}
-          </button>
+          </Button>
         </div>
         <ul v-else class="icon-grid" aria-label="可复用图标">
           <li v-for="(icon, name) in ZhijianIcons" :key="name">
@@ -148,17 +162,12 @@ import 'zhijian-ui/style.css'</code></pre>
 .state-demo { display: grid; place-items: center; min-height: 116px; }
 .state-result { text-align: center; }
 .state-result p { margin: 0 0 12px; font-size: 12px; }
-.demo-button { border: 1px solid var(--zj-border); border-radius: 6px; padding: 5px 9px; background: #ffffff34; }
-.demo-button:hover { background: #ffffff50; }
 .demo-load { justify-self: start; }
 .loading-demo-content { min-height: 88px; }
 .demo-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: #343737; font-size: 13px; }
 .demo-control input[type='number'] { width: 100px; padding: 5px 8px; border: 1px solid var(--zj-border); border-radius: 6px; background: #ffffff40; }
-.demo-control input[type='checkbox'] { accent-color: #2d4741; }
-.layout-example { --zj-shell-height: 218px; --zj-sidebar-width: 142px; --zj-rail-width: 54px; margin-top: 14px; }
-.layout-header { margin-inline: 12px; padding: 10px 4px 7px; border-bottom: 1px solid var(--zj-border); color: var(--zj-muted); font-size: 12px; }
-.layout-menu { padding: 12px 8px; }
-.layout-content { padding: 18px; }
+.toggle-example { display: flex; align-items: center; gap: 8px; }
+.profile-examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 152px), 1fr)); gap: 14px; }
 .rail-example { display: grid; grid-template-columns: 58px 1fr; align-items: start; gap: 18px; min-height: 178px; }
 .rail-example .rail { height: 100%; }
 .rail-example p, .demo-value { margin: 0; color: #343737; }

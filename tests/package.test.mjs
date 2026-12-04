@@ -3,10 +3,32 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { createRenderer, createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { AppShell, CountBadge, IconRail, MetricCard, ProfileHeader, ZhijianIcons } from 'zhijian-ui'
+import { AppShell, Button, Checkbox, CountBadge, IconRail, MetricCard, ProfileHeader, SelectField, SidebarToggle, Switch, Tabs, TextField, ZhijianIcons } from 'zhijian-ui'
 
 async function render(component, props) {
   return renderToString(createSSRApp({ render: () => h(component, props) }))
+}
+
+function mount(component, props) {
+  const { createApp } = createRenderer({
+    createElement: (tag) => ({ tag }),
+    createText: () => ({}),
+    createComment: () => ({}),
+    insert: (child, parent) => (parent.children ??= []).push(child),
+    patchProp: (node, key, _previous, value) => { node[key] = value },
+    setElementText: () => {},
+  })
+  const container = {}
+  createApp({ render: () => h(component, props) }).mount(container)
+  return container
+}
+
+function findNode(node, predicate) {
+  if (predicate(node)) return node
+  for (const child of node.children ?? []) {
+    const match = findNode(child, predicate)
+    if (match) return match
+  }
 }
 
 test('the package renders components and exports icons', async () => {
@@ -18,6 +40,67 @@ test('the package renders components and exports icons', async () => {
   assert.ok(ZhijianIcons.HomeIcon)
 })
 
+test('Button defaults to a non-submit action and exposes its loading and disabled states', async () => {
+  assert.match(await render(Button), /<button[^>]*type="button"/)
+  const busy = await renderToString(createSSRApp({
+    render: () => h(Button, { type: 'submit', loading: true }, () => 'Save'),
+  }))
+  assert.match(busy, /type="submit" aria-busy="true" aria-disabled="true"/)
+  assert.doesNotMatch(busy, / disabled(?:[ =>]|$)/)
+  assert.match(busy, /button-spinner.*Save/)
+  assert.match(await render(Button, { disabled: true }), /type="button" disabled/)
+})
+
+test('a loading submit button cancels the native action and does not emit click', () => {
+  const handled = []
+  const onClick = (event) => handled.push(event)
+  const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true } }
+  const loading = findNode(mount(Button, { type: 'submit', loading: true, onClick }), (node) => node.tag === 'button')
+  loading.onClick(event)
+  assert.equal(event.defaultPrevented, true)
+  assert.deepEqual(handled, [])
+
+  const ready = findNode(mount(Button, { type: 'submit', onClick }), (node) => node.tag === 'button')
+  const readyEvent = { ...event, defaultPrevented: false }
+  ready.onClick(readyEvent)
+  assert.equal(readyEvent.defaultPrevented, false)
+  assert.deepEqual(handled, [readyEvent])
+})
+
+test('Switch and Checkbox retain native input state, a visible label and form attributes', async () => {
+  const checked = await render(Switch, { modelValue: true, label: 'Auto-refresh', description: 'Keeps data current', name: 'refresh' })
+  assert.match(checked, /<label.*<input[^>]*name="refresh"[^>]*role="switch"[^>]*type="checkbox"[^>]*aria-describedby="([^"]+)".*checked.*Auto-refresh.*id="\1".*Keeps data current/)
+  const disabled = await render(Checkbox, { modelValue: false, label: 'Include archived', disabled: true })
+  assert.match(disabled, /<input[^>]*type="checkbox" disabled.*Include archived/)
+  assert.doesNotMatch(disabled, /role="switch"| checked/)
+})
+
+test('SelectField keeps native options, placeholder and form attributes', async () => {
+  const html = await render(SelectField, {
+    label: 'Density', id: 'density', name: 'view-density', required: true, modelValue: 'compact',
+    multiple: true, size: 4, placeholder: 'Choose a density', options: [{ value: 'compact', label: 'Compact' }, { value: 'custom', label: 'Custom', disabled: true }],
+  })
+  assert.match(html, /<label[^>]*for="density"[^>]*>Density<\/label>.*<select[^>]*id="density"[^>]*name="view-density"[^>]*required/)
+  assert.doesNotMatch(html, /<select[^>]*\s(?:multiple|size)(?:\s|=|>)/)
+  assert.match(html, /<option[^>]*value(?:="")? disabled[^>]*>Choose a density/)
+  assert.match(html, /<option[^>]*value="compact" selected[^>]*>Compact/)
+  assert.match(html, /<option[^>]*value="custom" disabled[^>]*>Custom/)
+})
+
+test('TextField links its rendered error to the input and preserves external descriptions', async () => {
+  const html = await render(TextField, {
+    label: 'Name', type: 'text', modelValue: '', error: 'Name is required', 'aria-describedby': 'extra', maxlength: 30,
+  })
+  assert.match(html, /for="([^"]+)"[^>]*>Name<\/label>.*<input[^>]*maxlength="30"[^>]*aria-invalid="true"[^>]*id="\1"/)
+  assert.match(html, /aria-describedby="([^ ]+) extra".*id="\1".*Name is required/)
+})
+
+test('text-only tab panels are keyboard reachable, with an opt-out for focusable panel content', async () => {
+  const props = { modelValue: 'workflows', items: [{ id: 'workflows', label: 'Workflows' }] }
+  assert.match(await render(Tabs, props), /role="tabpanel"[^>]*tabindex="0"/)
+  assert.doesNotMatch(await render(Tabs, { ...props, focusPanel: false }), /role="tabpanel"[^>]*tabindex=/)
+})
+
 test('the optional AppShell header sits above the sidebar and outside the main content', async () => {
   const html = await renderToString(createSSRApp({
     render: () => h(AppShell, null, {
@@ -27,7 +110,26 @@ test('the optional AppShell header sits above the sidebar and outside the main c
     }),
   }))
   assert.match(html.replaceAll(/<!--.*?-->/g, ''), /class="shell-header"[^>]*><span>Workspace toolbar<\/span><\/div><aside[^>]*>.*<main[^>]*><div>Workspace page/)
+  assert.doesNotMatch(html, /has-content-header/)
   assert.doesNotMatch(await render(AppShell), /shell-header|has-header/)
+})
+
+test('AppShell can opt into a content-column toolbar without requiring a sidebar', async () => {
+  const html = await renderToString(createSSRApp({
+    render: () => h(AppShell, { headerPlacement: 'content', contentTag: 'div' }, {
+      header: () => h('button', 'Panel action'),
+      default: () => 'Workspace page',
+    }),
+  }))
+  assert.match(html, /class="shell-window has-header has-content-header"/)
+  assert.match(html.replaceAll(/<!--.*?-->/g, ''), /class="shell-header"[^>]*>.*Panel action.*<div class="shell-main"[^>]*>Workspace page/)
+  assert.doesNotMatch(html, /<aside/)
+  assert.doesNotMatch(await render(AppShell, { headerPlacement: 'content' }), /has-content-header/)
+})
+
+test('SidebarToggle exposes state, localized actions and a native button', async () => {
+  assert.match(await render(SidebarToggle, { expanded: false }), /<button type="button"[^>]*aria-label="Expand sidebar"[^>]*aria-expanded="false"/)
+  assert.match(await render(SidebarToggle, { expanded: true, collapseLabel: '收起侧栏' }), /aria-label="收起侧栏"[^>]*aria-expanded="true"/)
 })
 
 test('AppShell can retain an inert sidebar for custom transitions', async () => {
@@ -79,26 +181,16 @@ test('the icon rail identifies the current section separately from the current p
 })
 
 test('the icon rail emits select when the already-active item is activated again', () => {
-  const { createApp } = createRenderer({
-    createElement: () => ({}),
-    createText: () => ({}),
-    createComment: () => ({}),
-    insert: (child, parent) => (parent.children ??= []).push(child),
-    patchProp: (node, key, _previous, value) => { node[key] = value },
-    setElementText: () => {},
-  })
-  const container = {}
   const selections = []
   const updates = []
-  createApp({ render: () => h(IconRail, {
+  const container = mount(IconRail, {
     modelValue: 'home', items: [{ id: 'home', label: 'Home', icon: ZhijianIcons.HomeIcon }],
     onSelect: (id) => selections.push(id),
     'onUpdate:modelValue': (id) => updates.push(id),
-  }) }).mount(container)
-  const findButton = (node) => node['aria-label'] === 'Home' ? node
-    : (node.children ?? []).map(findButton).find(Boolean)
-  findButton(container).onClick()
-  findButton(container).onClick()
+  })
+  const button = findNode(container, (node) => node['aria-label'] === 'Home')
+  button.onClick()
+  button.onClick()
   assert.deepEqual(selections, ['home', 'home'])
   assert.deepEqual(updates, [])
 })

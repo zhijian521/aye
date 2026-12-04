@@ -1,10 +1,12 @@
+pub mod goals;
+
 use std::{collections::HashSet, fs, path::Path, time::Duration};
 
 use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use tauri::{async_runtime::spawn_blocking, AppHandle, Manager};
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 const MAX_CHARACTERS: i64 = 100;
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -116,6 +118,7 @@ fn validate(draft: &CharacterDraft) -> Result<()> {
 
 fn open(path: &Path) -> Result<Connection> {
     let mut db = Connection::open(path)?;
+    db.pragma_update(None, "foreign_keys", true)?;
     db.busy_timeout(Duration::from_secs(3))?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let schema: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -136,10 +139,25 @@ fn open(path: &Path) -> Result<Connection> {
                 PRIMARY KEY (id, revision)
             );",
             )?;
-            tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         }
-        SCHEMA_VERSION => {}
+        1 | SCHEMA_VERSION => {}
         _ => return Err(CharacterError::UnsupportedSchema),
+    }
+    if schema < 2 {
+        tx.execute_batch(
+            "CREATE TABLE goals (
+            id TEXT NOT NULL PRIMARY KEY,
+            draft TEXT NOT NULL
+        );
+        CREATE TABLE goal_adjustments (
+            sequence INTEGER PRIMARY KEY,
+            goal_id TEXT NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+            id TEXT NOT NULL,
+            payload TEXT NOT NULL,
+            UNIQUE (goal_id, id)
+        );",
+        )?;
+        tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     }
     tx.commit()?;
     Ok(db)

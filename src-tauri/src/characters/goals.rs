@@ -1,0 +1,375 @@
+use std::collections::HashSet;
+
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use tauri::AppHandle;
+
+use super::{label, valid_id, with_db, CharacterError, MetricGroup, Result};
+
+const MAX_HUNDREDTHS: i64 = 99_999_999_999;
+const MAX_GOALS: i64 = 100;
+const MAX_ADJUSTMENTS: usize = 200;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "lowercase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum GoalDraft {
+    Manual {
+        id: String,
+        name: String,
+        member_ids: Vec<String>,
+        unit: String,
+        target_hundredths: i64,
+    },
+    Character {
+        id: String,
+        name: String,
+        member_ids: Vec<String>,
+        target: u32,
+        metric: Option<GoalMetric>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GoalMetric {
+    group: MetricGroup,
+    name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Adjustment {
+    id: String,
+    delta_hundredths: i64,
+    note: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GoalRecord {
+    draft: GoalDraft,
+    progress_hundredths: i64,
+    adjustments: Vec<Adjustment>,
+}
+
+impl GoalDraft {
+    fn identity(&self) -> (&str, &str, &[String]) {
+        match self {
+            Self::Manual {
+                id,
+                name,
+                member_ids,
+                ..
+            }
+            | Self::Character {
+                id,
+                name,
+                member_ids,
+                ..
+            } => (id, name, member_ids),
+        }
+    }
+
+    fn validate(&self) -> Result<()> {
+        let (id, name, members) = self.identity();
+        if !valid_id(id)
+            || !label(name, true)
+            || members.len() > 100
+            || members.iter().any(|id| !valid_id(id))
+            || members.iter().collect::<HashSet<_>>().len() != members.len()
+        {
+            return Err(CharacterError::InvalidInput);
+        }
+        let valid = match self {
+            Self::Manual {
+                unit,
+                target_hundredths,
+                ..
+            } => label(unit, true) && (1..=MAX_HUNDREDTHS).contains(target_hundredths),
+            Self::Character { target, metric, .. } => {
+                !members.is_empty()
+                    && match metric {
+                        Some(metric) => {
+                            label(&metric.name, true) && (1..=999_999_999).contains(target)
+                        }
+                        None => (1..=200).contains(target),
+                    }
+            }
+        };
+        if !valid {
+            return Err(CharacterError::InvalidInput);
+        }
+        Ok(())
+    }
+}
+
+fn encode(value: &impl Serialize) -> Result<String> {
+    serde_json::to_string(value).map_err(|_| CharacterError::InvalidInput)
+}
+
+fn decode<T: DeserializeOwned>(value: String) -> Result<T> {
+    serde_json::from_str(&value).map_err(|_| CharacterError::StorageUnavailable)
+}
+
+fn load(db: &Connection, draft: GoalDraft) -> Result<GoalRecord> {
+    let mut query = db.prepare(
+        "SELECT payload FROM goal_adjustments WHERE goal_id = ?1 ORDER BY sequence DESC",
+    )?;
+    let adjustments = query
+        .query_map([draft.identity().0], |row| row.get(0))?
+        .map(|row| decode(row?))
+        .collect::<Result<Vec<Adjustment>>>()?;
+    let progress_hundredths = adjustments.iter().map(|row| row.delta_hundredths).sum();
+    Ok(GoalRecord {
+        draft,
+        adjustments,
+        progress_hundredths,
+    })
+}
+
+fn find(db: &Connection, id: &str) -> Result<GoalDraft> {
+    let encoded = db
+        .query_row("SELECT draft FROM goals WHERE id = ?1", [id], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    decode(encoded.ok_or(CharacterError::InvalidInput)?)
+}
+
+fn list(db: &Connection) -> Result<Vec<GoalRecord>> {
+    let mut query = db.prepare("SELECT draft FROM goals ORDER BY rowid DESC")?;
+    let rows = query.query_map([], |row| row.get(0))?;
+    rows.map(|row| load(db, decode(row?)?)).collect()
+}
+
+fn create(db: &mut Connection, draft: GoalDraft) -> Result<GoalRecord> {
+    draft.validate()?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let (id, _, members) = draft.identity();
+    let previous: Option<String> = tx
+        .query_row("SELECT draft FROM goals WHERE id = ?1", [id], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    let payload = encode(&draft)?;
+    if let Some(previous) = previous {
+        return if previous == payload {
+            load(&tx, draft)
+        } else {
+            Err(CharacterError::RevisionConflict)
+        };
+    }
+    let count = tx.query_row("SELECT COUNT(*) FROM goals", [], |row| row.get::<_, i64>(0))?;
+    if count >= MAX_GOALS {
+        return Err(CharacterError::LimitReached);
+    }
+    for member in members {
+        let character = tx
+            .query_row(
+                "SELECT revision, saved_at, draft FROM character_profiles WHERE id = ?1",
+                [member],
+                super::profile,
+            )
+            .optional()?;
+        if !character.is_some_and(|item| !item.draft.archived) {
+            return Err(CharacterError::InvalidInput);
+        }
+    }
+    tx.execute(
+        "INSERT INTO goals (id, draft) VALUES (?1, ?2)",
+        params![id, payload],
+    )?;
+    tx.commit()?;
+    Ok(GoalRecord {
+        draft,
+        progress_hundredths: 0,
+        adjustments: Vec::new(),
+    })
+}
+
+fn adjust(db: &mut Connection, goal_id: &str, adjustment: Adjustment) -> Result<GoalRecord> {
+    if !valid_id(goal_id)
+        || !valid_id(&adjustment.id)
+        || adjustment.delta_hundredths == 0
+        || !(-MAX_HUNDREDTHS..=MAX_HUNDREDTHS).contains(&adjustment.delta_hundredths)
+        || adjustment.note.chars().count() > 250
+        || adjustment.note.contains('\0')
+    {
+        return Err(CharacterError::InvalidInput);
+    }
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let mut record = load(&tx, find(&tx, goal_id)?)?;
+    if !matches!(record.draft, GoalDraft::Manual { .. }) {
+        return Err(CharacterError::InvalidInput);
+    }
+    if let Some(previous) = record
+        .adjustments
+        .iter()
+        .find(|row| row.id == adjustment.id)
+    {
+        return if previous == &adjustment {
+            Ok(record)
+        } else {
+            Err(CharacterError::RevisionConflict)
+        };
+    }
+    if record.adjustments.len() >= MAX_ADJUSTMENTS {
+        return Err(CharacterError::LimitReached);
+    }
+    tx.execute(
+        "INSERT INTO goal_adjustments (goal_id, id, payload) VALUES (?1, ?2, ?3)",
+        params![goal_id, adjustment.id, encode(&adjustment)?],
+    )?;
+    tx.commit()?;
+    record.progress_hundredths += adjustment.delta_hundredths;
+    record.adjustments.insert(0, adjustment);
+    Ok(record)
+}
+
+fn remove_adjustment(
+    db: &mut Connection,
+    goal_id: &str,
+    adjustment_id: &str,
+) -> Result<GoalRecord> {
+    if !valid_id(goal_id) || !valid_id(adjustment_id) {
+        return Err(CharacterError::InvalidInput);
+    }
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let draft = find(&tx, goal_id)?;
+    if !matches!(draft, GoalDraft::Manual { .. }) {
+        return Err(CharacterError::InvalidInput);
+    }
+    tx.execute(
+        "DELETE FROM goal_adjustments WHERE goal_id = ?1 AND id = ?2",
+        params![goal_id, adjustment_id],
+    )?;
+    let record = load(&tx, draft)?;
+    tx.commit()?;
+    Ok(record)
+}
+
+#[tauri::command]
+pub async fn list_goals(app: AppHandle) -> Result<Vec<GoalRecord>> {
+    with_db(app, |db| list(db)).await
+}
+
+#[tauri::command]
+pub async fn create_goal(app: AppHandle, draft: GoalDraft) -> Result<GoalRecord> {
+    with_db(app, move |db| create(db, draft)).await
+}
+
+#[tauri::command]
+pub async fn adjust_goal(
+    app: AppHandle,
+    goal_id: String,
+    adjustment: Adjustment,
+) -> Result<GoalRecord> {
+    with_db(app, move |db| adjust(db, &goal_id, adjustment)).await
+}
+
+#[tauri::command]
+pub async fn remove_goal_adjustment(
+    app: AppHandle,
+    goal_id: String,
+    adjustment_id: String,
+) -> Result<GoalRecord> {
+    with_db(app, move |db| {
+        remove_adjustment(db, &goal_id, &adjustment_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn remove_goal(app: AppHandle, id: String) -> Result<()> {
+    if !valid_id(&id) {
+        return Err(CharacterError::InvalidInput);
+    }
+    with_db(app, move |db| {
+        db.execute("DELETE FROM goals WHERE id = ?1", [&id])?;
+        Ok(())
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn adjustment_retries_are_idempotent_and_removal_recomputes_signed_totals() {
+        let mut db = super::super::open(Path::new(":memory:")).unwrap();
+        let draft = GoalDraft::Manual {
+            id: "goal".into(),
+            name: "目标".into(),
+            member_ids: vec![],
+            unit: "件".into(),
+            target_hundredths: 300,
+        };
+        assert_eq!(
+            create(&mut db, draft.clone()).unwrap().progress_hundredths,
+            0
+        );
+        let first = Adjustment {
+            id: "a".into(),
+            delta_hundredths: 105,
+            note: "".into(),
+        };
+        let second = Adjustment {
+            id: "b".into(),
+            delta_hundredths: -220,
+            note: "".into(),
+        };
+        assert_eq!(
+            adjust(&mut db, "goal", first.clone())
+                .unwrap()
+                .progress_hundredths,
+            105
+        );
+        assert_eq!(
+            adjust(&mut db, "goal", second).unwrap().progress_hundredths,
+            -115
+        );
+        assert_eq!(
+            adjust(&mut db, "goal", first).unwrap().progress_hundredths,
+            -115
+        );
+        assert_eq!(create(&mut db, draft).unwrap().progress_hundredths, -115);
+        assert_eq!(
+            remove_adjustment(&mut db, "goal", "a")
+                .unwrap()
+                .progress_hundredths,
+            -220
+        );
+        db.execute("DELETE FROM goals WHERE id = 'goal'", [])
+            .unwrap();
+        assert_eq!(
+            db.query_row("SELECT COUNT(*) FROM goal_adjustments", [], |row| row
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+    }
+
+    #[test]
+    fn invalid_or_missing_character_members_are_rejected() {
+        let mut db = super::super::open(Path::new(":memory:")).unwrap();
+        let invalid = GoalDraft::Character {
+            id: "goal".into(),
+            name: "等级".into(),
+            member_ids: vec!["missing".into()],
+            target: 100,
+            metric: None,
+        };
+        assert!(matches!(
+            create(&mut db, invalid),
+            Err(CharacterError::InvalidInput)
+        ));
+        assert!(list(&db).unwrap().is_empty());
+    }
+}

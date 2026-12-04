@@ -1,12 +1,17 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "Allow Aye main-window controls, the local earnings ledger, character profiles and single-image OCR.",
+  "description": "Allow Aye main-window controls, the local earnings ledger, character profiles, goals and single-image OCR.",
   "windows": ["main"],
   "permissions": [
     "allow-list-characters",
     "allow-list-character-history",
     "allow-save-character",
+    "allow-list-goals",
+    "allow-create-goal",
+    "allow-adjust-goal",
+    "allow-remove-goal-adjustment",
+    "allow-remove-goal",
     "allow-recognize-screenshot",
     "allow-list-earnings-month",
     "allow-list-quick-entries-for-day",

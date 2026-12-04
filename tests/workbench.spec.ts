@@ -108,6 +108,8 @@ test('fantasy assistant groups legacy entries and links each tool directly witho
       await expect(panel.getByRole('region', { name: '文字匹配' })).toBeVisible()
     } else if (name === '角色') {
       await expect(panel.getByText('请在 Aye 桌面应用中管理角色档案。')).toBeVisible()
+    } else if (name === '目标') {
+      await expect(panel.getByText('请在 Aye 桌面应用中管理目标。')).toBeVisible()
     } else {
       await expect(panel.getByText('内容待迁移。')).toBeVisible()
     }

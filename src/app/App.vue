@@ -3,7 +3,8 @@ import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch 
 
 import WindowControls from '../desktop/WindowControls.vue'
 import { isDesktopRuntime } from '../desktop/runtime'
-import { AppShell, IconRail, ProfileHeader, SidebarNav, SidebarToggle } from '../ui'
+import { createAlarms } from '../features/fantasy-assistant/tools/alarms'
+import { AppShell, Button, IconRail, ProfileHeader, SidebarNav, SidebarToggle } from '../ui'
 import type { RailFlyoutMenu } from '../ui'
 import brandMark from './brand.svg'
 import { createWorkspacePages } from './pages'
@@ -11,6 +12,9 @@ import type { WorkspacePage } from './pages'
 import userAvatar from './user-avatar.png'
 
 const desktop = isDesktopRuntime()
+const alarms = createAlarms()
+const alarmNotice = alarms.notice
+let alarmTimer: ReturnType<typeof setInterval> | undefined
 const maximized = ref(false)
 const sidebarOpen = ref(true)
 const shell = useTemplateRef('shell')
@@ -18,7 +22,7 @@ const workspacePage = useTemplateRef<HTMLElement>('workspacePage')
 const profile = { name: '执剑', avatar: userAvatar }
 
 const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId } = createWorkspacePages({
-  desktop, navigate, sidebarOpen,
+  desktop, navigate, sidebarOpen, alarms,
 })
 const page = ref<keyof typeof pages>('home')
 const activePage = computed<WorkspacePage>(() => pages[page.value])
@@ -116,8 +120,15 @@ function handleDesktopShortcut(event: KeyboardEvent) {
 
 onMounted(() => {
   if (desktop) window.addEventListener('keydown', handleDesktopShortcut)
+  alarms.tick()
+  alarmTimer = setInterval(alarms.tick, 1_000)
+  document.addEventListener('visibilitychange', alarms.tick)
 })
-onUnmounted(() => window.removeEventListener('keydown', handleDesktopShortcut))
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleDesktopShortcut)
+  document.removeEventListener('visibilitychange', alarms.tick)
+  clearInterval(alarmTimer)
+})
 </script>
 
 <template>
@@ -151,6 +162,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleDesktopShortcut))
         </div>
       </template>
       <div ref="workspacePage" class="workspace-page" role="region" :aria-label="contentLabel" tabindex="-1">
+        <div v-if="alarmNotice" class="workspace-alarm-notice">
+          <span role="status">{{ alarmNotice }}</span>
+          <Button aria-label="关闭闹钟提醒横幅" @click="alarmNotice = ''">关闭</Button>
+        </div>
         <div :key="page" class="workspace-page-content">
           <component :is="renderContent" />
         </div>

@@ -5,6 +5,32 @@ mod earnings;
 mod economy;
 mod ocr;
 
+#[tauri::command]
+fn open_maintenance_notices() -> Result<(), &'static str> {
+    #[cfg(windows)]
+    {
+        use windows::{
+            core::w,
+            Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+        };
+        // 固定官网地址；不接收 URL、文件路径或命令参数。
+        let result = unsafe {
+            ShellExecuteW(
+                None,
+                w!("open"),
+                w!("https://xyq.163.com/news/update/"),
+                None,
+                None,
+                SW_SHOWNORMAL,
+            )
+        };
+        if result.0 as isize > 32 {
+            return Ok(());
+        }
+    }
+    Err("browser-open-failed")
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -24,6 +50,7 @@ fn main() {
             economy::list_stock_items,
             economy::change_stock_item,
             ocr::recognize_screenshot,
+            open_maintenance_notices,
             earnings::list_earnings_month,
             earnings::list_quick_entries_for_day,
             earnings::backup::export_earnings_backup,

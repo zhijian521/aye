@@ -1,0 +1,94 @@
+import { ref, shallowRef } from 'vue'
+
+const storageKey = 'aye.fantasy.alarms.v1'
+const voiceKey = 'aye.fantasy.alarm-voice.v1'
+const minuteMs = 60_000
+const maxAlarms = 100
+const intervals = { once: 0, daily: 86_400_000, weekly: 604_800_000 }
+export type Repeat = keyof typeof intervals
+export interface Alarm { id: string; name: string; at: number; repeat: Repeat; enabled: boolean; source?: string }
+
+function valid(alarm: unknown): alarm is Alarm {
+  if (!alarm || typeof alarm !== 'object') return false
+  const item = alarm as Partial<Alarm>
+  return typeof item.id === 'string' && item.id.length > 0 && item.id.length <= 80
+    && typeof item.name === 'string' && item.name.trim().length > 0 && item.name.length <= 80
+    && typeof item.at === 'number' && Number.isSafeInteger(item.at) && item.at >= 0 && item.at < 253_402_300_800_000
+    && typeof item.repeat === 'string' && Object.hasOwn(intervals, item.repeat) && typeof item.enabled === 'boolean'
+    && (item.source === undefined || (typeof item.source === 'string' && item.source.length <= 100))
+}
+
+export function createAlarms() {
+  const voiceEnabled = ref(false)
+  try { voiceEnabled.value = localStorage.getItem(voiceKey) === 'true' } catch { /* 默认静音。 */ }
+  const error = ref('')
+  const notice = ref('')
+  const now = ref(Date.now())
+  const records = shallowRef<Alarm[]>([])
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
+    if (!Array.isArray(saved) || saved.length > maxAlarms || !saved.every(valid)
+      || new Set(saved.map(({ id }) => id)).size !== saved.length) throw new Error()
+    records.value = saved
+  } catch {
+    error.value = '无法读取本机闹钟。原数据未修改；如需重新开始，请先清除应用站点中的闹钟偏好。'
+  }
+  const canWrite = !error.value
+
+  function persist(next: Alarm[]) {
+    if (!canWrite) return false
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next))
+      records.value = next
+      error.value = ''
+      return true
+    } catch {
+      error.value = '无法保存闹钟；已有记录未修改。'
+      return false
+    }
+  }
+
+  function save(alarm: Alarm) {
+    if (!valid(alarm) || (alarm.enabled && alarm.at <= Date.now())) return false
+    if (alarm.source && records.value.some(({ id, source }) => id !== alarm.id && source === alarm.source)) return false
+    const next = [...records.value.filter(({ id }) => id !== alarm.id), alarm]
+    if (next.length > maxAlarms) return false
+    return persist(next)
+  }
+
+  function speak(text: string) {
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return false
+    const announcement = new SpeechSynthesisUtterance(text.slice(0, 160))
+    announcement.lang = 'zh-CN'
+    window.speechSynthesis.speak(announcement)
+    return true
+  }
+
+  function setVoice(enabled: boolean) {
+    try {
+      localStorage.setItem(voiceKey, String(enabled))
+      voiceEnabled.value = enabled
+      return true
+    } catch { return false }
+  }
+
+  function tick() {
+    now.value = Date.now()
+    const due = records.value.filter(({ enabled, at }) => enabled && at <= now.value)
+    if (!due.length) return
+    const recent = due.filter(({ at, repeat }) => (now.value - at) % (intervals[repeat] || Infinity) < minuteMs)
+    const next = records.value.map((alarm) => {
+      if (!due.includes(alarm)) return alarm
+      const period = intervals[alarm.repeat]
+      return period ? { ...alarm, at: alarm.at + (Math.floor((now.value - alarm.at) / period) + 1) * period } : { ...alarm, enabled: false }
+    })
+    // 先保存下一次到期时间，再发提醒，以免重启重播同一条。
+    if (!persist(next) || !recent.length) return
+    notice.value = `闹钟：${recent.map(({ name }) => name).join('、')}`
+    if (voiceEnabled.value) speak(notice.value)
+  }
+
+  return { records, now, notice, error, save, tick, voiceEnabled, setVoice, voicePreview: () => speak('梦幻助手闹钟语音已开启。'), remove: (id: string) => persist(records.value.filter((alarm) => alarm.id !== id)) }
+}
+
+export type Alarms = ReturnType<typeof createAlarms>

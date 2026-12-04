@@ -9,14 +9,16 @@ import { desktopCharacterStore } from '../desktop/character-store'
 import { desktopEconomy } from '../desktop/economy-store'
 import { desktopEarningsStore } from '../desktop/earnings-store'
 import { desktopGoalStore } from '../desktop/goal-store'
+import { openMaintenanceNotices } from '../desktop/maintenance'
 import { desktopOcr } from '../desktop/ocr'
 import ComponentIndex from '../features/components/ComponentIndex.vue'
 import { componentCatalog, componentNavigation } from '../features/components/catalog'
 import LegacySidebar from '../features/legacy-home/LegacySidebar.vue'
 import { legacyNavigation } from '../features/legacy-home/examples'
 import SettingsPage from '../features/settings/SettingsPage.vue'
+import type { Alarms } from '../features/fantasy-assistant/tools/alarms'
 import WorkbenchHome from '../features/workbench/WorkbenchHome.vue'
-import { EmptyState, LoadingState, PageHeading, ZhijianIcons } from '../ui'
+import { EmptyState, LoadingState, ZhijianIcons } from '../ui'
 import type { NavigationGroup, NavigationItem, ShortcutItem } from '../ui'
 
 export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
@@ -42,6 +44,7 @@ interface WorkspaceContext {
   desktop: boolean
   navigate: (id: string) => void
   sidebarOpen: Ref<boolean>
+  alarms: Alarms
 }
 
 const homeItem = { id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon }
@@ -74,13 +77,19 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
   { label: '偏好', items: [{ id: 'settings', label: '设置', icon: ZhijianIcons.SettingsIcon }] },
 ]
 
-export function createWorkspacePages({ desktop, navigate, sidebarOpen }: WorkspaceContext) {
+export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms }: WorkspaceContext) {
   const legacyLanding = 'dashboard'
   const legacyPage = ref(legacyLanding)
   const fantasyPage = ref(earningsItem.id)
   const selectedComponent = ref<string>(componentCatalog[0].id)
   const ComponentGallery = loadPreview(() => import('../features/components/ComponentGallery.vue'))
   const LegacyDashboard = loadPreview(() => import('../features/legacy-home/LegacyDashboard.vue'))
+  const AlarmPage = loadPreview(() => import('../features/fantasy-assistant/tools/AlarmPage.vue'))
+  const CalendarPage = loadPreview(() => import('../features/fantasy-assistant/tools/CalendarPage.vue'))
+  const GrowthPage = loadPreview(() => import('../features/fantasy-assistant/tools/GrowthPage.vue'))
+  const ResourcesPage = loadPreview(() => import('../features/fantasy-assistant/tools/ResourcesPage.vue'))
+  const MaintenancePage = loadPreview(() => import('../features/fantasy-assistant/tools/MaintenancePage.vue'))
+  const AssistantSettings = loadPreview(() => import('../features/fantasy-assistant/tools/AssistantSettings.vue'))
   const EconomyPage = loadPreview(() => import('../features/fantasy-assistant/economy/EconomyPage.vue'))
   const OverviewPage = loadPreview(() => import('../features/fantasy-assistant/overview/OverviewPage.vue'))
   const GoalsPage = loadPreview(() => import('../features/fantasy-assistant/goals/GoalsPage.vue'))
@@ -142,9 +151,12 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen }: Workspa
         if (fantasyPage.value === 'ocr-lab') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'ocr', engine: desktop ? desktopOcr : undefined })
         if (fantasyPage.value === 'ghost-hunt') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'ghost' })
         if (fantasyPage.value === 'game-reminders') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'announcement' })
-        if (fantasyPage.value !== earningsItem.id) {
-          return h(PageHeading, { class: 'workbench-view', title: label, description: '内容待迁移。' })
-        }
+        if (selection === 'alarm') return h(AlarmPage, { alarms })
+        if (selection === 'activity-calendar') return h(CalendarPage, { alarms })
+        if (selection === 'growth-calculator') return h(GrowthPage)
+        if (selection === 'game-resources') return h(ResourcesPage)
+        if (selection === 'maintenance-notices') return h(MaintenancePage, { openOfficial: desktop ? openMaintenanceNotices : undefined })
+        if (selection === 'settings') return h(AssistantSettings, { alarms, onLedger: () => { fantasyPage.value = earningsItem.id } })
         return LedgerPreview ? h(LedgerPreview) : h(EarningsPage, { store: desktop ? desktopEarningsStore : undefined })
       },
     },

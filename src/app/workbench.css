@@ -109,3 +109,6 @@ html:has(.workbench.is-desktop) { background: transparent; }
   .workbench > .workspace > .shell-rail .rail-caption { display: none; }
   .workbench > .workspace > .shell-rail .rail-lower { flex: none; }
 }
+
+.workspace-alarm-notice { position: sticky; inset-block-start: 0; z-index: 2; display: flex; gap: 8px; align-items: center; justify-content: space-between; background: var(--zj-surface); border-block-end: 1px solid var(--zj-border); padding: 8px 16px; overflow-wrap: anywhere; }
+.workspace-alarm-notice span { min-inline-size: 0; }

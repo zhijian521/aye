@@ -103,7 +103,7 @@ test('fantasy assistant groups legacy entries and links each tool directly witho
     await entry.press('Enter')
     await expect(entry).toHaveAttribute('aria-current', 'page')
     const panel = page.getByRole('region', { name, exact: true })
-    await expect(panel.getByRole('heading', { name, exact: true })).toBeVisible()
+    await expect(panel.getByRole('heading', { name: name === '设置' ? '梦幻助手设置' : name, exact: true })).toBeVisible()
     if (['提醒助手', '捉鬼助手', 'OCR 与匹配'].includes(name)) {
       await expect(panel.getByRole('region', { name: '文字匹配' })).toBeVisible()
     } else if (['账号', '物价', '仓库'].includes(name)) {
@@ -114,8 +114,6 @@ test('fantasy assistant groups legacy entries and links each tool directly witho
       await expect(panel.getByText('请在 Aye 桌面应用中管理角色档案。')).toBeVisible()
     } else if (name === '目标') {
       await expect(panel.getByText('请在 Aye 桌面应用中管理目标。')).toBeVisible()
-    } else {
-      await expect(panel.getByText('内容待迁移。')).toBeVisible()
     }
     await expect(assistant).toHaveAttribute('aria-current', 'location')
   }

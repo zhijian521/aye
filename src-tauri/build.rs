@@ -17,6 +17,7 @@ fn main() {
             "list_stock_items",
             "change_stock_item",
             "recognize_screenshot",
+            "open_maintenance_notices",
             "list_earnings_month",
             "list_quick_entries_for_day",
             "export_earnings_backup",

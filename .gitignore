@@ -8,3 +8,5 @@ dist-lib/
 *.log
 __pycache__/
 *.tsbuildinfo
+test-results/
+playwright-report/

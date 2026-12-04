@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict'
+import { readdir, readFile } from 'node:fs/promises'
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
+import { parse } from 'vue/compiler-sfc'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const src = join(root, 'src')
+const configPath = join(root, 'tsconfig.json')
+const config = ts.readConfigFile(configPath, ts.sys.readFile)
+const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
+const layers = {
+  app: ['app', 'desktop', 'features', 'ui'],
+  desktop: ['desktop', 'ui'],
+  features: ['features', 'ui'],
+  ui: ['ui'],
+}
+
+function boundaryError(source, target, specifier) {
+  const [layer, feature] = relative(src, source).split(sep)
+  if (layer !== 'desktop' && /^@tauri-apps\//.test(specifier)) return 'Tauri API belongs in src/desktop'
+  if (!target || !Object.hasOwn(layers, layer)) return
+
+  const path = relative(src, target)
+  if (path.startsWith(`..${sep}`) || isAbsolute(path)) return 'import outside src'
+  const [targetLayer, targetFeature] = path.split(sep)
+  if (!layers[layer].includes(targetLayer)) return `src/${layer} cannot depend on src/${targetLayer}`
+  if (layer === 'features' && targetLayer === 'features' && feature !== targetFeature) {
+    return 'feature internals must not cross feature boundaries; compose in src/app'
+  }
+}
+
+function importsOf(source, contents) {
+  const imports = []
+  if (source.endsWith('.vue')) {
+    const { descriptor, errors } = parse(contents, { filename: source })
+    assert.deepEqual(errors, [])
+    for (const block of [descriptor.script, descriptor.scriptSetup]) {
+      if (block?.src) imports.push(block.src)
+      if (block?.content) imports.push(...importsOf(`${source}.${block.lang ?? 'js'}`, block.content))
+    }
+    return imports
+  }
+  const tree = ts.createSourceFile(source, contents, ts.ScriptTarget.Latest, true)
+  function visit(node) {
+    let specifier
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) specifier = node.moduleSpecifier
+    if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) specifier = node.argument.literal
+    if (ts.isExternalModuleReference(node)) specifier = node.expression
+    if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword
+      || (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) specifier = node.arguments[0]
+    if (specifier && ts.isStringLiteralLike(specifier)) imports.push(specifier.text)
+    ts.forEachChild(node, visit)
+  }
+  visit(tree)
+  return imports
+}
+
+function targetOf(source, specifier) {
+  if (specifier.startsWith('.')) return resolve(dirname(source), specifier)
+  if (specifier.startsWith('/src/')) return join(root, specifier.slice(1))
+  const result = ts.resolveModuleName(specifier, source, options, ts.sys).resolvedModule
+  if (result && !result.isExternalLibraryImport) return result.resolvedFileName
+}
+
+test('the application, feature, UI and desktop layers respect their import boundaries', async () => {
+  const entries = await readdir(src, { recursive: true, withFileTypes: true })
+  const violations = []
+  for (const entry of entries) {
+    if (!entry.isFile() || !['.vue', '.ts', '.tsx', '.js', '.jsx', '.mts', '.mjs', '.cts', '.cjs'].includes(extname(entry.name))) continue
+    const source = join(entry.parentPath, entry.name)
+    for (const specifier of importsOf(source, await readFile(source, 'utf8'))) {
+      const problem = boundaryError(source, targetOf(source, specifier), specifier)
+      if (problem) violations.push(`${relative(root, source)} → ${specifier}: ${problem}`)
+    }
+  }
+  assert.deepEqual(violations, [])
+})
+
+test('the boundary check detects type, lazy and re-export dependencies', () => {
+  const source = join(src, 'features', 'sample', 'Page.vue')
+  const contents = `<script setup lang="ts">
+    type App = import('../../app/pages').App
+    const runtime = () => import('@tauri-apps/api/core')
+    export { unsafe } from '../other/state'
+    import { Button } from '../../ui'
+  </script>`
+  assert.deepEqual(importsOf(source, contents).filter((specifier) => boundaryError(source, targetOf(source, specifier), specifier)), [
+    '../../app/pages', '@tauri-apps/api/core', '../other/state',
+  ])
+})

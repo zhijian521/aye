@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useTemplateRef } from 'vue'
+
 withDefaults(defineProps<{
   sidebarOpen?: boolean
   keepSidebarMounted?: boolean
@@ -9,6 +11,14 @@ withDefaults(defineProps<{
   contentTag: 'main',
   headerPlacement: 'full',
 })
+
+const sidebar = useTemplateRef<HTMLElement>('sidebar')
+
+function scrollSidebarToTop() {
+  sidebar.value?.scrollTo(0, 0)
+}
+
+defineExpose({ scrollSidebarToTop })
 </script>
 
 <template>
@@ -20,7 +30,7 @@ withDefaults(defineProps<{
       'has-content-header': $slots.header && headerPlacement === 'content',
     }">
       <div v-if="$slots.header" class="shell-header"><slot name="header" /></div>
-      <aside v-if="(sidebarOpen || keepSidebarMounted) && $slots.sidebar" class="shell-sidebar" :inert="!sidebarOpen"><slot name="sidebar" /></aside>
+      <aside ref="sidebar" v-if="(sidebarOpen || keepSidebarMounted) && $slots.sidebar" class="shell-sidebar" :inert="!sidebarOpen"><slot name="sidebar" /></aside>
       <component :is="contentTag" class="shell-main"><slot /></component>
     </div>
   </div>

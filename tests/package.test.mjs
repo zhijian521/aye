@@ -9,9 +9,12 @@ async function render(component, props) {
   return renderToString(createSSRApp({ render: () => h(component, props) }))
 }
 
-function mount(component, props) {
+function mount(component, props, slots) {
   const { createApp } = createRenderer({
-    createElement: (tag) => ({ tag }),
+    createElement(tag) {
+      const node = { tag, scrollTo: (...position) => { node.scrollPosition = position } }
+      return node
+    },
     createText: () => ({}),
     createComment: () => ({}),
     insert: (child, parent) => (parent.children ??= []).push(child),
@@ -19,7 +22,9 @@ function mount(component, props) {
     setElementText: () => {},
   })
   const container = {}
-  createApp({ render: () => h(component, props) }).mount(container)
+  createApp({
+    render: () => h(component, { ...props, ref: (instance) => { container.instance = instance } }, slots),
+  }).mount(container)
   return container
 }
 
@@ -161,6 +166,14 @@ test('AppShell can retain an inert sidebar for custom transitions', async () => 
   }))
   assert.doesNotMatch(await renderClosed(false), /Workspace navigation/)
   assert.match(await renderClosed(true), /<aside class="shell-sidebar" inert[^>]*>.*Workspace navigation/)
+})
+
+test('AppShell exposes a scroll reset without requiring a sidebar slot', () => {
+  const withoutSidebar = mount(AppShell)
+  assert.doesNotThrow(() => withoutSidebar.instance.scrollSidebarToTop())
+  const withSidebar = mount(AppShell, { headerPlacement: 'content' }, { sidebar: () => h('nav', 'Workspace') })
+  withSidebar.instance.scrollSidebarToTop()
+  assert.deepEqual(findNode(withSidebar, (node) => node.tag === 'aside').scrollPosition, [0, 0])
 })
 
 test('ProfileHeader supports a trailing action and a compact identity without an email', async () => {

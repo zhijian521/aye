@@ -8,6 +8,10 @@ const choices: readonly SelectOption[] = [{ value: 'compact', label: '紧凑' }]
 
 const shortcuts: readonly ShortcutItem[] = [{ id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon, description: '打开首页' }]
 
+export function resetSidebar(shell: InstanceType<typeof AppShell>) {
+  shell.scrollSidebarToTop()
+}
+
 export const examples = [
   h(ShortcutCard, { items: shortcuts, onSelect: (id: string) => id }),
   h(SurfacePanel, { corners: 'all' }),

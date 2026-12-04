@@ -26,6 +26,8 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "test:architecture": "node --test tests/architecture.test.mjs",
+    "test:workbench": "npm run build:frontend && playwright test",
     "test:package": "npm run build:lib && tsc -p tests/tsconfig.json && node --test tests/package.test.mjs",
     "build": "npm run build:frontend && npm run build:lib",
     "build:lib": "vite build --config vite.lib.config.ts && vue-tsc -p tsconfig.lib.json",
@@ -34,7 +36,7 @@
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
     "build:frontend": "npm run typecheck && vite build",
-    "check": "npm run typecheck && npm run test:package"
+    "check": "npm run typecheck && npm run test:architecture && npm run test:package"
   },
   "dependencies": {
     "@lucide/vue": "^1.87.0"
@@ -44,6 +46,7 @@
   },
   "devDependencies": {
     "@fontsource-variable/nunito": "5.3.0",
+    "@playwright/test": "1.65.2",
     "@tauri-apps/api": "~2.12.0",
     "@tauri-apps/cli": "^2.13.0",
     "@vitejs/plugin-vue": "^6.0.0",

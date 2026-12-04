@@ -8,9 +8,12 @@
 | --- | --- |
 | `npm run dev` | 启动 Web 开发预览 |
 | `npm run desktop:dev` | 启动 Tauri 开发窗口及其前端开发服务 |
-| `npm run check` | 应用类型检查、组件库构建、消费端类型检查和 Node 测试 |
+| `npm run check` | 应用类型检查、依赖边界检查、组件库构建、消费端类型检查和 Node 测试 |
+| `npm run test:architecture` | 单独检查前端层级和功能目录的导入方向 |
+| `npm run test:workbench` | 构建工作台并用 Playwright 验证生产预览；首次先运行 `npx playwright install --only-shell chromium` |
 | `npm run build` | 构建 `dist/`（工作台）和 `dist-lib/`（组件库） |
 | `npm run preview` | 预览已经构建的 `dist/` |
+| `cargo fetch --locked --manifest-path src-tauri/Cargo.toml` | 提前下载 Cargo 锁文件中的桌面依赖，不构建应用 |
 | `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check` | 检查 Rust 格式 |
 | `npm run desktop:build -- -- --locked` | 使用 Rust 锁文件构建 Windows 正式版与 NSIS 安装器 |
 | `npm pack --dry-run` | 在组件库构建后，检查 `.tgz` 的分发清单 |
@@ -21,8 +24,10 @@ Aye 沿用内部标识 `com.zhijian.workbench`，与更早的 Reagle 原型是�
 
 ## 质量门禁
 
-- 提交前跑 `npm run check`、`npm run build:frontend` 和 `git diff --check`。GitHub CI 在 push / PR 时执行前端及组件包验证和 Rust 格式检查；不发布产物，也不能替代 Windows 原生手测。
+- 提交前跑 `npm run check`、`npm run build:frontend` 和 `git diff --check`。涉及导航或外壳时另跑 `npm run test:workbench`。GitHub CI 在 push / PR 时运行这些前端及组件包验证、Chromium 工作台回归和 Rust 格式检查；不发布产物，也不能替代 Windows 原生手测。
 - 导航和外壳检查：默认首页、一级分区与二级高亮联动、原版首页往返、所有可见入口、组件库直达及分类选择、搜索有／无结果、焦点与键盘导航、窄窗口（桌面最小 700×600）和减少动态效果。
+- 按需加载检查：用 `npm run build:frontend` 及 `npm run preview` 验证生产产物。打开浏览器的网络面板，在首次访问首页时应看不到 `ComponentGallery` 和 `LegacyDashboard` 的 JS 分块；分别打开对应入口才会请求。
+  限速时，用窄窗口和键盘打开组件库，确认加载提示和最终标题都在视口内。模拟请求失败时，应显示明确提示且仍能切回首页。
 - 桌面检查：透明留白、拖动／双击窗口顶栏、最小化、最大化、还原、关闭。最大化时直边应贴齐窗口外缘并保留圆角，恢复普通窗口后应还原外圈留白。Web 工作台不应出现可操作的原生窗口控制；组件库里的 AppShell 示例只显示不可交互的窗口控制图标。
 - 字体检查：确认中文、英文和数字使用主题字体且统一使用 400 字重；用断网的桌面应用验证，检查罕见字回退和两份 OFL 文本是否进包。改动组件包时另跑 `npm pack --dry-run`。
 

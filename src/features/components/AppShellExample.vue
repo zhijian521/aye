@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { AppShell, IconRail, PageHeading, ProfileHeader, SearchField, SidebarNav, SidebarToggle, ZhijianIcons } from '../../ui'
 import type { NavigationItem } from '../../ui'
 
@@ -27,6 +27,7 @@ const railItems: readonly NavigationItem[] = [
 const sectionId = ref<keyof typeof sections>('library')
 const selected = ref<string>(sections.library.items[0].id)
 const sidebarOpen = ref(true)
+const shell = useTemplateRef('previewShell')
 const query = ref('')
 const section = computed(() => sections[sectionId.value])
 const page = computed(() => section.value.items.find((item) => item.id === selected.value) ?? section.value.items[0])
@@ -36,12 +37,16 @@ const groups = computed(() => {
   return items.length ? [{ label: section.value.label, items }] : []
 })
 
-function selectSection(id: string) {
+async function selectSection(id: string) {
   if (id !== 'home' && id !== 'library' && id !== 'settings') return
   if (sectionId.value !== id) {
     sectionId.value = id
     selected.value = sections[id].items[0].id
     query.value = ''
+    sidebarOpen.value = true
+    await nextTick()
+    shell.value?.scrollSidebarToTop()
+    return
   }
   sidebarOpen.value = true
 }
@@ -49,7 +54,7 @@ function selectSection(id: string) {
 
 <template>
   <div class="shell-example-frame">
-    <AppShell class="shell-example" header-placement="content" content-tag="div" :sidebar-open="sidebarOpen" keep-sidebar-mounted>
+    <AppShell ref="previewShell" class="shell-example" header-placement="content" content-tag="div" :sidebar-open="sidebarOpen" keep-sidebar-mounted>
       <template #rail>
         <IconRail :model-value="sectionId" :items="railItems" navigation-label="预览一级导航" current-kind="location"
           show-settings settings-label="预览设置" :settings-active="sectionId === 'settings'"

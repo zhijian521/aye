@@ -2,9 +2,10 @@
 import { computed, onMounted, ref, shallowRef } from 'vue'
 
 import { characterMetricGroups } from '../../../contracts/characters'
-import type { CharacterDraft, CharacterMetric, CharacterProfile, CharacterStore } from '../../../contracts/characters'
+import type { CharacterAsset, CharacterDraft, CharacterMetric, CharacterProfile, CharacterStore } from '../../../contracts/characters'
 import { Button, Checkbox, Dialog, PageHeading, SelectField, SurfacePanel, TextField } from '../../../ui'
 import { matchText, parseMatchInput } from '../recognition/match'
+import { assetSummary, equipmentSlots, renderProfileCard, standardMetrics } from './profile-card'
 
 const props = defineProps<{ store?: CharacterStore }>()
 const profiles = shallowRef<CharacterProfile[]>([])
@@ -24,15 +25,74 @@ const history = shallowRef<CharacterProfile[]>([])
 const inputText = ref('')
 const candidateError = ref('')
 const candidate = shallowRef<{ name: string; level: number; source: readonly { id: string; text: string }[] }>()
-type EditableDraft = Omit<CharacterDraft, 'metrics'> & { metrics: (Omit<CharacterMetric, 'value'> & { value: number | '' })[] }
+type EditableAsset = Omit<CharacterAsset, 'level' | 'skills'> & { slot: string; level: number | '' | null; skillsInput: string }
+type EditableDraft = Omit<CharacterDraft, 'metrics' | 'equipment' | 'pets'> & {
+  metrics: (Omit<CharacterMetric, 'value'> & { value: number | '' })[]
+  equipment: EditableAsset[]
+  pets: EditableAsset[]
+}
+const shareOpen = ref(false)
+const shareTarget = shallowRef<CharacterProfile>()
+const shareServer = ref(false)
+const shareBusy = ref(false)
+const shareMessage = ref('')
+const supportsClipboard = typeof ClipboardItem === 'function' && typeof navigator.clipboard?.write === 'function'
 const form = ref<EditableDraft>(newDraft(''))
 let historyRequest = 0
 
 const assetGroups = [{ key: 'equipment', label: '装备' }, { key: 'pets', label: '召唤兽' }] as const
+const slots = [{ value: '', label: '不指定部位' }, ...equipmentSlots]
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
 
-function newDraft(id: string): CharacterDraft {
+function newDraft(id: string): EditableDraft {
   return { id, name: '', server: '', school: '', level: null, metrics: [], equipment: [], pets: [], archived: false }
+}
+
+function editAsset(asset?: CharacterAsset): EditableAsset {
+  return { name: asset?.name ?? '', details: asset?.details ?? '', slot: asset?.slot ?? '', level: asset?.level ?? null, skillsInput: asset?.skills?.join('、') ?? '' }
+}
+
+function cleanAsset({ name, details, slot, level, skillsInput }: EditableAsset): CharacterAsset {
+  const skills = [...new Set(skillsInput.split(/[、，,；;\n]/).map((skill) => skill.trim()).filter(Boolean))]
+  return { name: name.trim(), details: details.trim(), slot: slot || undefined,
+    level: level === '' ? undefined : level ?? undefined, skills: skills.length ? skills : undefined }
+}
+
+function suggest(group: CharacterMetric['group']) {
+  return Object.hasOwn(standardMetrics, group) ? standardMetrics[group as keyof typeof standardMetrics] : []
+}
+
+function share(profile: CharacterProfile) {
+  shareTarget.value = profile
+  shareServer.value = false
+  shareMessage.value = ''
+  shareOpen.value = true
+}
+
+async function exportCard(copy: boolean) {
+  if (!shareTarget.value || shareBusy.value) return
+  const { draft } = shareTarget.value
+  shareBusy.value = true
+  shareMessage.value = ''
+  try {
+    const output = renderProfileCard(draft, shareServer.value)
+    if (copy) {
+      const write = navigator.clipboard.write([new ClipboardItem({ 'image/png': output })])
+      await Promise.all([write, output])
+      shareMessage.value = '已复制角色长图。'
+    } else {
+      const url = URL.createObjectURL(await output)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'aye-character.png'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      shareMessage.value = '长图已交给下载，请确认文件已保存。'
+    }
+  } catch (error) {
+    shareMessage.value = error instanceof Error && error.message === 'card-too-long' ? '档案太长，无法生成单张图片。'
+      : copy ? '剪贴板未完成写入，可使用下载 PNG。' : '无法生成 PNG，请稍后重试。'
+  } finally { shareBusy.value = false }
 }
 
 function metricLabel(group: CharacterMetric['group']) {
@@ -58,7 +118,7 @@ function openEditor(profile?: CharacterProfile) {
   if (profile) {
     const draft = profile.draft
     form.value = { ...draft, metrics: draft.metrics.map((row) => ({ ...row })),
-      equipment: draft.equipment.map((row) => ({ ...row })), pets: draft.pets.map((row) => ({ ...row })) }
+      equipment: draft.equipment.map(editAsset), pets: draft.pets.map(editAsset) }
   } else form.value = newDraft(crypto.randomUUID())
   inputText.value = ''
   resetCandidate()
@@ -107,12 +167,16 @@ async function save() {
     name: form.value.name.trim(), server: form.value.server.trim(), school: form.value.school.trim(),
     level: form.value.level === null || String(form.value.level) === '' ? null : Number(form.value.level),
     metrics: form.value.metrics.map(({ group, name, value }) => ({ group, name: name.trim(), value: Number(value) })),
-    equipment: form.value.equipment.map(({ name, details }) => ({ name: name.trim(), details: details.trim() })),
-    pets: form.value.pets.map(({ name, details }) => ({ name: name.trim(), details: details.trim() })),
+    equipment: form.value.equipment.map(cleanAsset),
+    pets: form.value.pets.map(cleanAsset),
   }
   if (!draft.name || draft.metrics.some(({ name, value }) => !name || !Number.isInteger(value))
     || draft.equipment.some(({ name }) => !name) || draft.pets.some(({ name }) => !name)) {
     saveError.value = '请填写角色名称和已添加项目的名称及必填数值。'
+    return
+  }
+  if (draft.pets.some(({ skills }) => (skills?.length ?? 0) > 40 || skills?.some((skill) => [...skill].length > 60))) {
+    saveError.value = '单只召唤兽最多记录 40 项技能，单项名称最多 60 个字符。'
     return
   }
   if (new Set(draft.metrics.map(({ group, name }) => `${group}:${name}`)).size !== draft.metrics.length) {
@@ -185,6 +249,7 @@ onMounted(load)
           <div class="character-actions">
             <Button :disabled="loading || !!loadError" @click="openEditor(selected)">编辑档案</Button>
             <Button @click="openHistory(selected)">成长记录</Button>
+            <Button @click="share(selected)">分享档案</Button>
           </div>
           <details v-if="selected.draft.metrics.length">
             <summary>养成数值（{{ selected.draft.metrics.length }}）</summary>
@@ -192,7 +257,7 @@ onMounted(load)
           </details>
           <details v-for="group in assetGroups" :key="group.key">
             <summary>{{ group.label }}（{{ selected.draft[group.key].length }}）</summary>
-            <ul><li v-for="(row, index) in selected.draft[group.key]" :key="index"><p>{{ row.name }}</p><p v-if="row.details" class="asset-detail">{{ row.details }}</p></li></ul>
+            <ul><li v-for="(row, index) in selected.draft[group.key]" :key="index"><p>{{ row.name }}{{ assetSummary(row) ? ` · ${assetSummary(row)}` : '' }}</p><p v-if="row.details" class="asset-detail">{{ row.details }}</p></li></ul>
           </details>
         </SurfacePanel>
       </div>
@@ -228,7 +293,8 @@ onMounted(load)
             <legend>养成数值</legend>
             <div v-for="(row, index) in form.metrics" :key="index" class="character-fields character-row">
               <SelectField v-model="row.group" :label="`分类 ${index + 1}`" :options="characterMetricGroups" />
-              <TextField v-model="row.name" :label="`项目名称 ${index + 1}`" maxlength="60" required />
+              <TextField v-model="row.name" :label="`项目名称 ${index + 1}`" maxlength="60" :list="`mh-metric-${index}`" required />
+              <datalist :id="`mh-metric-${index}`"><option v-for="entry in suggest(row.group)" :key="entry" :value="entry" /></datalist>
               <label class="zj-field">
                 <span class="zj-field-label">当前值 {{ index + 1 }}</span>
                 <input v-model.number="row.value" class="zj-field-control" type="number" min="0" max="999999999" step="1" required />
@@ -238,21 +304,35 @@ onMounted(load)
             <Button :disabled="form.metrics.length >= 150" @click="form.metrics.push({ group: 'attributes', name: '', value: '' })">添加养成项目</Button>
           </fieldset>
           <fieldset v-for="group in assetGroups" :key="group.key" :disabled="saving">
-            <legend>{{ group.label }}</legend>
+            <legend>{{ group.key === 'equipment' ? '装备与灵饰' : group.label }}</legend>
             <div v-for="(row, index) in form[group.key]" :key="index" class="character-fields character-row">
               <TextField v-model="row.name" :label="`${group.label}名称 ${index + 1}`" maxlength="60" required />
+              <SelectField v-if="group.key === 'equipment'" v-model="row.slot" :label="`部位 ${index + 1}`" :options="slots" />
+              <label class="zj-field"><span class="zj-field-label">{{ group.label }}等级 {{ index + 1 }}</span><input v-model.number="row.level" class="zj-field-control" type="number" step="1" min="0" max="200" /></label>
+              <TextField v-if="group.key === 'pets'" v-model="row.skillsInput" :label="`召唤兽技能 ${index + 1}`" description="用顿号或逗号分隔。" maxlength="2500" />
               <label class="zj-field">
                 <span class="zj-field-label">{{ group.label }}详情 {{ index + 1 }}</span>
                 <textarea v-model="row.details" class="zj-field-control" rows="2" maxlength="1000" />
               </label>
               <Button :aria-label="`移除${group.label} ${index + 1}`" @click="form[group.key].splice(index, 1)">移除</Button>
             </div>
-            <Button :disabled="form[group.key].length >= 30" @click="form[group.key].push({ name: '', details: '' })">添加{{ group.label }}</Button>
+            <Button :disabled="form[group.key].length >= 30" @click="form[group.key].push(editAsset())">添加{{ group.label }}</Button>
           </fieldset>
           <Checkbox v-if="expectedRevision" v-model="form.archived" label="归档此角色（保留档案和成长记录）" :disabled="saving" />
           <p v-if="saveError" role="alert">{{ saveError }}</p>
           <div class="character-actions"><Button variant="primary" type="submit" :loading="saving">保存角色档案</Button></div>
         </form>
+      </Dialog>
+
+      <Dialog v-model:open="shareOpen" title="分享角色档案" description="长图仅在本机生成，不包含内部 ID 和备注。发送前请检查图片内容。" :dismissible="!shareBusy">
+        <div class="character-form">
+          <Checkbox v-model="shareServer" label="在图片中显示服务器" :disabled="shareBusy" />
+          <div class="character-actions">
+            <Button variant="primary" :disabled="shareBusy" @click="exportCard(false)">下载 PNG</Button>
+            <Button v-if="supportsClipboard" :disabled="shareBusy" @click="exportCard(true)">复制图片</Button>
+          </div>
+          <p v-if="shareMessage" role="status">{{ shareMessage }}</p>
+        </div>
       </Dialog>
 
       <Dialog v-model:open="historyOpen" title="成长记录" description="最近 30 版角色档案；空值不是零。" size="lg">
@@ -266,7 +346,7 @@ onMounted(load)
               <ul>
                 <li v-for="row in profile.draft.metrics" :key="`${row.group}:${row.name}`">{{ metricLabel(row.group) }} · {{ row.name }}：{{ row.value }}</li>
                 <template v-for="group in assetGroups" :key="group.key">
-                  <li v-for="(row, index) in profile.draft[group.key]" :key="index">{{ group.label }} · {{ row.name }}<p v-if="row.details" class="asset-detail">{{ row.details }}</p></li>
+                  <li v-for="(row, index) in profile.draft[group.key]" :key="index">{{ group.label }} · {{ row.name }}{{ assetSummary(row) ? ` · ${assetSummary(row)}` : '' }}<p v-if="row.details" class="asset-detail">{{ row.details }}</p></li>
                 </template>
               </ul>
             </details>

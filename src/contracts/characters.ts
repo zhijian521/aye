@@ -16,6 +16,9 @@ export interface CharacterMetric {
 export interface CharacterAsset {
   name: string
   details: string
+  slot?: string
+  level?: number | null
+  skills?: string[]
 }
 
 export interface CharacterDraft {

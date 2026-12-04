@@ -2,6 +2,7 @@
 import { Coins, Package, PackagePlus, Plus, Search } from '@lucide/vue'
 import { computed, ref, shallowRef, watch } from 'vue'
 
+import type { PricePoint } from '../../contracts/economy'
 import type { EarningsEntry, EarningsStore, PointCardRole, QuickItem } from '../../contracts/earnings'
 import { Button, Dialog, SurfacePanel, TextField } from '../../ui'
 import { compactCoins, createEarningsEntry, ledgerErrorMessage, MAX_SPLIT_ROLES, numberFormat, positiveInteger, today, validName } from './earnings-ledger'
@@ -14,10 +15,11 @@ interface Draft {
   kind: 'fixed' | 'variable' | 'custom'
   item?: QuickCatalogItem
   preset?: QuickItem
+  reference?: PricePoint
 }
 
-const props = defineProps<{ store: EarningsStore; roles: readonly PointCardRole[]; dayCount: number }>()
-const emit = defineEmits<{ recorded: [entry: EarningsEntry]; verify: []; today: [] }>()
+const props = defineProps<{ store: EarningsStore; roles: readonly PointCardRole[]; dayCount: number; reference?: PricePoint }>()
+const emit = defineEmits<{ recorded: [entry: EarningsEntry]; verify: []; today: []; clearReference: [] }>()
 const items = shallowRef<readonly QuickItem[]>()
 const loadError = ref('')
 const writes = useLedgerWrites(props.store)
@@ -92,8 +94,17 @@ function openDraft(kind: Draft['kind'], opener: HTMLElement, item?: QuickCatalog
   dialogOpen.value = true
 }
 
+function openReference(event: MouseEvent) {
+  const quote = props.reference
+  if (!quote || locked.value || quote.currency !== 'coin') return
+  openDraft('variable', event.currentTarget as HTMLElement, { id: `quote-${quote.id}`, name: quote.name })
+  draft.value = { ...draft.value!, reference: quote }
+  price.value = String(quote.amount)
+}
+
 watch(dialogOpen, (open) => {
   if (!open) {
+    if (draft.value?.reference) emit('clearReference')
     draft.value = undefined
     error.value = ''
   }
@@ -224,6 +235,11 @@ void loadItems()
       </div>
     </header>
 
+    <div v-if="reference" class="earnings-actions">
+      <span>行情参考：{{ reference.name }} · {{ numberFormat.format(reference.amount) }} 币（{{ reference.server }} · {{ reference.day }}）</span>
+      <Button size="sm" variant="secondary" :disabled="locked" @click="openReference">按参考价填写</Button>
+      <Button size="sm" variant="ghost" @click="emit('clearReference')">清除参考</Button>
+    </div>
     <div class="earnings-quick-controls">
       <fieldset v-if="!splitMode" class="earnings-role-picker" :disabled="locked">
         <legend class="earnings-sr-only">速记角色</legend>
@@ -285,7 +301,7 @@ void loadItems()
 
 
     <Dialog v-model:open="dialogOpen" :title="draft?.item?.name ?? '自定义物品'" :dismissible="!locked"
-      :description="`${draft?.kind === 'variable' ? '浮动价格 · 只记录本次收入' : '固定价格 · 保存后可一键记入'} · ${roleName || '不指定角色'}`">
+      :description="`${draft?.kind === 'variable' ? (draft.reference ? '行情参考 · 可修改本次成交价，不覆盖固定单价' : '浮动价格 · 只记录本次收入') : '固定价格 · 保存后可一键记入'} · ${roleName || '不指定角色'}`">
       <template #icon>
         <span class="earnings-item-icon" :class="{ 'has-image': draft?.item?.image }">
           <img v-if="draft?.item?.image" :src="draft.item.image" alt="" width="30" height="30" />

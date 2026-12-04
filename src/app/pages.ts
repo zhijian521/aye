@@ -2,7 +2,7 @@ import {
   AlarmClock, Bell, BookOpen, Calculator, CalendarDays, ChartColumn, ChartLine,
   FolderOpen, LayoutGrid, MapPin, Megaphone, ScanText, Target, Users, Wallet,
 } from '@lucide/vue'
-import { defineAsyncComponent, h, ref } from 'vue'
+import { defineAsyncComponent, h, ref, shallowRef, watch } from 'vue'
 import type { AsyncComponentLoader, Component, Ref, VNode } from 'vue'
 
 import { desktopCharacterStore } from '../desktop/character-store'
@@ -82,6 +82,9 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms }:
   const legacyLanding = 'dashboard'
   const legacyPage = ref(legacyLanding)
   const fantasyPage = ref(earningsItem.id)
+  type QuickReference = Awaited<ReturnType<typeof desktopEconomy.listPrices>>[number]
+  const quickReference = shallowRef<QuickReference>()
+  watch(fantasyPage, (selection) => { if (selection !== earningsItem.id) quickReference.value = undefined }, { flush: 'sync' })
   const selectedComponent = ref<string>(componentCatalog[0].id)
   const ComponentGallery = loadPreview(() => import('../features/components/ComponentGallery.vue'))
   const LegacyDashboard = loadPreview(() => import('../features/legacy-home/LegacyDashboard.vue'))
@@ -145,8 +148,16 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms }:
       subpage: { selected: fantasyPage, resetOnEntry: earningsItem.id },
       content: ({ label }) => {
         const selection = fantasyPage.value
-        if (selection === 'accounts' || selection === 'prices' || selection === 'warehouse') return h(EconomyPage, { key: selection, mode: selection, title: label, store: desktop ? desktopEconomy : undefined })
-        if (fantasyPage.value === 'overview') return h(OverviewPage, { store: desktop ? desktopEarningsStore : undefined, onOpenLedger: () => { fantasyPage.value = earningsItem.id } })
+        if (selection === 'accounts' || selection === 'prices' || selection === 'warehouse') return h(EconomyPage, { key: selection, mode: selection, title: label, store: desktop ? desktopEconomy : undefined, onReference: (quote: QuickReference) => { fantasyPage.value = earningsItem.id; quickReference.value = quote } })
+        if (selection === 'overview') return h(OverviewPage, {
+          store: desktop ? desktopEarningsStore : undefined,
+          economy: desktop ? desktopEconomy : undefined,
+          goals: desktop ? desktopGoalStore : undefined,
+          characters: desktop ? desktopCharacterStore : undefined,
+          onOpenLedger: () => { fantasyPage.value = earningsItem.id },
+          onOpenAccounts: () => { fantasyPage.value = 'accounts' },
+          onOpenGoals: () => { fantasyPage.value = 'goals' },
+        })
         if (fantasyPage.value === 'goals') return h(GoalsPage, { store: desktop ? desktopGoalStore : undefined, characterStore: desktop ? desktopCharacterStore : undefined })
         if (fantasyPage.value === 'characters') return h(CharactersPage, { store: desktop ? desktopCharacterStore : undefined })
         if (fantasyPage.value === 'ocr-lab') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'ocr', engine: desktop ? desktopOcr : undefined })
@@ -158,7 +169,7 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms }:
         if (selection === 'game-resources') return h(ResourcesPage)
         if (selection === 'maintenance-notices') return h(MaintenancePage, { openOfficial: desktop ? openMaintenanceNotices : undefined })
         if (selection === 'settings') return h(AssistantSettings, { alarms, onLedger: () => { fantasyPage.value = earningsItem.id } })
-        return LedgerPreview ? h(LedgerPreview) : h(EarningsPage, { store: desktop ? desktopEarningsStore : undefined })
+        return LedgerPreview ? h(LedgerPreview) : h(EarningsPage, { store: desktop ? desktopEarningsStore : undefined, reference: quickReference.value, onClearReference: () => { quickReference.value = undefined } })
       },
     },
     settings: {

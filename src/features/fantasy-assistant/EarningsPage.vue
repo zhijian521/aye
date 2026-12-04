@@ -8,11 +8,13 @@ import LedgerBackup from './LedgerBackup.vue'
 import LedgerCorrection from './LedgerCorrection.vue'
 import PointCards from './PointCards.vue'
 import QuickEarnings from './QuickEarnings.vue'
+import type { PricePoint } from '../../contracts/economy'
 import { allocateQuickCoins, compactCoins, createEarningsEntry, isEarningsMonth, ledgerErrorMessage, MAX_EARNINGS_NOTE_LENGTH, numberFormat, today } from './earnings-ledger'
 import { useLedgerWrites } from './ledger-writes'
 import { quickItemImage } from './quick-catalog'
 
-const props = defineProps<{ store?: EarningsStore }>()
+const props = defineProps<{ store?: EarningsStore; reference?: PricePoint }>()
+const emit = defineEmits<{ clearReference: [] }>()
 const directions = [{ value: 'income', label: '收入' }, { value: 'expense', label: '支出' }]
 const day = ref(today())
 const occurredOn = ref(day.value)
@@ -231,8 +233,8 @@ onUnmounted(() => {
       <LedgerBackup v-model:open="showBackup" :store="store" @restored="refreshAfterRestore" />
       <PointCards :key="restoredRevision" :store="store" @roles="roles = $event" />
       <div class="earnings-desk">
-        <QuickEarnings :key="restoredRevision" :store="store" :roles="roles" :day-count="receipts.length"
-          @recorded="refreshQuick" @verify="refreshQuick" @today="todayTitle?.focus()" />
+        <QuickEarnings :key="restoredRevision" :store="store" :roles="roles" :day-count="receipts.length" :reference="reference"
+          @clear-reference="emit('clearReference')" @recorded="refreshQuick" @verify="refreshQuick" @today="todayTitle?.focus()" />
         <SurfacePanel as="section" variant="quiet" class="earnings-today" aria-labelledby="earnings-today-title">
           <header class="earnings-section-heading">
             <h2 id="earnings-today-title" ref="todayTitle" tabindex="-1">今日速记</h2>

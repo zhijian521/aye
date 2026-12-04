@@ -65,6 +65,27 @@ struct Metric {
 struct Asset {
     name: String,
     details: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    slot: Option<EquipmentSlot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    level: Option<u16>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    skills: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum EquipmentSlot {
+    Weapon,
+    Helmet,
+    Armor,
+    Necklace,
+    Belt,
+    Shoes,
+    Ring,
+    Earring,
+    Bracelet,
+    Pendant,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -110,7 +131,13 @@ fn validate(draft: &CharacterDraft) -> Result<()> {
         !label(&asset.name, true)
             || asset.details.chars().count() > 1000
             || asset.details.contains('\0')
-    }) {
+            || asset.level.is_some_and(|level| level > 200)
+            || asset.skills.len() > 40
+            || asset.skills.iter().any(|name| !label(name, true))
+            || asset.skills.iter().collect::<HashSet<_>>().len() != asset.skills.len()
+    }) || draft.equipment.iter().any(|asset| !asset.skills.is_empty())
+        || draft.pets.iter().any(|asset| asset.slot.is_some())
+    {
         return Err(CharacterError::InvalidInput);
     }
     Ok(())
@@ -325,6 +352,33 @@ mod tests {
         );
         assert_eq!(list(&db).unwrap(), [second.clone()]);
         assert_eq!(history(&db, "one").unwrap(), [second, first]);
+    }
+
+    #[test]
+    fn structured_assets_are_versioned_without_rewriting_untyped_history() {
+        let mut db = open(Path::new(":memory:")).unwrap();
+        let mut initial = draft(Some(175));
+        initial
+            .equipment
+            .push(serde_json::from_str(r#"{"name":"旧装备","details":"旧备注"}"#).unwrap());
+        save(&mut db, initial.clone(), 0).unwrap();
+        let mut upgraded = initial.clone();
+        upgraded.equipment[0].slot = Some(EquipmentSlot::Ring);
+        upgraded.equipment[0].level = Some(100);
+        let mut pet: Asset =
+            serde_json::from_str(r#"{"name":"召唤兽","details":"","level":180,"skills":["连击"]}"#)
+                .unwrap();
+        upgraded.pets.push(pet.clone());
+        save(&mut db, upgraded.clone(), 1).unwrap();
+        let versions = history(&db, "one").unwrap();
+        assert_eq!(versions[0].draft, upgraded);
+        assert_eq!(versions[1].draft, initial);
+        pet.skills.push("连击".into());
+        upgraded.pets[0] = pet;
+        assert_eq!(
+            save(&mut db, upgraded, 2),
+            Err(CharacterError::InvalidInput)
+        );
     }
 
     #[test]

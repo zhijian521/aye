@@ -4,11 +4,12 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import type { AccountEntry, Currency, EconomyStore, PricePoint, StockChange, StockItem } from '../../../contracts/economy'
 import { Button, Dialog, PageHeading, SelectField, SurfacePanel, TextField } from '../../../ui'
 import { isCalendarDay, isEarningsMonth, numberFormat, positiveInteger, today } from '../earnings-ledger'
-import { accountTotals, formatMoney, parseMoney } from './money'
+import { accountTotals, estimateLegacyConsignment, formatMoney, parseMoney, yuanInput } from './money'
 
 type Mode = 'accounts' | 'prices' | 'warehouse'
 type Action = 'account' | 'price' | 'stock' | 'delete-price'
 const props = defineProps<{ title: string; mode: Mode; store?: EconomyStore }>()
+const emit = defineEmits<{ reference: [row: PricePoint] }>()
 const month = ref(today().slice(0, 7))
 const account = shallowRef<AccountEntry[]>([])
 const prices = shallowRef<PricePoint[]>([])
@@ -34,6 +35,13 @@ let itemId = ''
 
 const open = computed({ get: () => Boolean(action.value), set: (value) => { if (!value) action.value = undefined } })
 const locked = computed(() => saving.value || !!pending.value)
+const feeSources = [{ value: 'coin', label: '游戏币寄售' }, { value: 'item', label: '物品／召唤兽寄售' }] as const
+const estimatedFee = computed(() => {
+  const gross = parseMoney(form.value.amount, 'cny')
+  if (gross === undefined) return undefined
+  const fee = estimateLegacyConsignment(gross, form.value.feeSource)
+  return fee !== undefined && fee < gross ? fee : undefined
+})
 const feeEnabled = computed(() => form.value.currency === 'cny' && form.value.direction === 'income')
 const exactFee = computed(() => parseMoney(form.value.fee, 'cny'))
 const net = computed(() => {
@@ -66,7 +74,7 @@ const plotted = computed(() => {
 
 function blankForm() {
   return { day: today(), name: '', category: '', server: '', currency: 'coin' as Currency, direction: 'income' as AccountEntry['direction'],
-    amount: '', fee: '0', channel: '', note: '', stockId: '-', quantity: '1', delta: '' }
+    amount: '', fee: '0', feeSource: 'coin' as 'coin' | 'item', channel: '', note: '', stockId: '-', quantity: '1', delta: '' }
 }
 
 function seriesKey(row: PricePoint) { return JSON.stringify([row.name, row.category, row.server, row.currency]) }
@@ -244,7 +252,11 @@ watch(seriesOptions, (options) => { if (!options.some(({ value }) => value === p
           <ul v-else class="economy-list">
             <li v-for="row in histories" :key="row.id">
               <div><p>{{ row.name }} · {{ formatMoney(row.amount, row.currency) }}</p><small>{{ [row.day, row.category, row.server, row.note].filter(Boolean).join(' · ') }}</small></div>
-              <div class="economy-actions"><Button size="sm" @click="start('price', undefined, undefined, row)">同项目记价</Button><Button size="sm" @click="start('delete-price', undefined, undefined, row)">删除行情</Button></div>
+              <div class="economy-actions">
+                <Button v-if="row.currency === 'coin' && [...row.name].length <= 60" size="sm" @click="emit('reference', row)">带入物品速记</Button>
+                <Button size="sm" @click="start('price', undefined, undefined, row)">同项目记价</Button>
+                <Button size="sm" @click="start('delete-price', undefined, undefined, row)">删除行情</Button>
+              </div>
             </li>
           </ul>
         </SurfacePanel>
@@ -282,6 +294,16 @@ watch(seriesOptions, (options) => { if (!options.some(({ value }) => value === p
               <TextField v-if="action === 'account' && form.stockId !== '-'" v-model="form.quantity" label="交易数量" inputmode="numeric" required />
               <TextField v-if="action === 'account'" v-model="form.channel" label="渠道（可填藏宝阁）" maxlength="60" />
               <TextField v-if="action === 'account' && feeEnabled" v-model="form.fee" label="实际手续费（人民币）" inputmode="decimal" required />
+              <details v-if="action === 'account' && feeEnabled && form.channel.trim() === '藏宝阁'"
+                class="economy-fee-reference">
+                <summary>用旧规则试算手续费</summary>
+                <div class="economy-panel economy-form">
+                  <p>仅按 2026-11-16 旧版规则快照估算，不是在线报价。请以实际结算为准。</p>
+                  <SelectField v-model="form.feeSource" label="寄售类型" :options="feeSources" />
+                  <Button v-if="estimatedFee !== undefined" @click="form.fee = yuanInput(estimatedFee)">将 {{ formatMoney(estimatedFee, 'cny') }} 填入手续费</Button>
+                  <p v-else>请先输入可计算的成交金额。</p>
+                </div>
+              </details>
               <p v-if="net !== undefined && action === 'account'">净到手：{{ formatMoney(net, 'cny') }}。手续费请按实际结算单填写。</p>
               <TextField v-model="form.note" label="备注" maxlength="500" />
             </template>
@@ -307,6 +329,8 @@ watch(seriesOptions, (options) => { if (!options.some(({ value }) => value === p
 .economy-controls, .economy-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .economy-cards, .economy-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px; }
 .economy-fields { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.economy-fee-reference { grid-column: 1 / -1; }
+.economy-fee-reference .economy-panel { margin-block-start: 8px; }
 .economy-fields p { align-self: end; }
 .economy-list { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
 .economy-list li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; padding-block: 8px; border-block-end: 1px solid var(--zj-border); }

@@ -25,3 +25,15 @@ export function accountTotals(rows: readonly AccountEntry[]) {
   }
   return totals
 }
+
+// 旧助手的普通寄售快照（2026-11-16），不代表当前结算规则。
+export function estimateLegacyConsignment(gross: number, type: 'coin' | 'item') {
+  if (!Number.isSafeInteger(gross) || gross < 1) return undefined
+  const rounded = (BigInt(gross) + 19n) / 20n
+  return Number(type === 'item' && rounded > 100_000n ? 100_000n : rounded)
+}
+
+export function yuanInput(cents: number) {
+  const amount = BigInt(cents)
+  return `${amount / 100n}.${String(amount % 100n).padStart(2, '0')}`
+}

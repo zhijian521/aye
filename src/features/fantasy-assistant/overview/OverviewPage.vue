@@ -1,15 +1,24 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 
+import type { CharacterStore } from '../../../contracts/characters'
+import type { EconomyStore } from '../../../contracts/economy'
+import type { GoalStore } from '../../../contracts/goals'
 import type { EarningsStore } from '../../../contracts/earnings'
 import { Button, EmptyState, PageHeading, SurfacePanel } from '../../../ui'
 import { isEarningsMonth, ledgerErrorMessage, numberFormat, today } from '../earnings-ledger'
+import { accountTotals, formatMoney } from '../economy/money'
+import { characterProgress } from '../goals/progress'
 import { buildOverview } from './overview'
 
-const props = defineProps<{ store?: EarningsStore }>()
-const emit = defineEmits<{ openLedger: [] }>()
+const props = defineProps<{ store?: EarningsStore; economy?: EconomyStore; goals?: GoalStore; characters?: CharacterStore }>()
+const emit = defineEmits<{ openLedger: []; openAccounts: []; openGoals: [] }>()
 const month = ref(today().slice(0, 7))
 const loaded = shallowRef<ReturnType<typeof buildOverview>>()
+const account = shallowRef<ReturnType<typeof accountTotals>>()
+const growth = shallowRef<{ total: number; complete: number; characters: number }>()
+const accountError = ref(false)
+const growthError = ref(false)
 const loading = ref(false)
 const warning = ref('')
 let sequence = 0
@@ -29,10 +38,15 @@ async function refresh() {
   const value = month.value
   const request = ++sequence
   loaded.value = undefined
+  account.value = undefined
+  accountError.value = false
   warning.value = ''
   loading.value = false
   if (!props.store || !isEarningsMonth(value)) return
   loading.value = true
+  if (props.economy) void props.economy.listAccount(value).then((rows) => {
+    if (request === sequence) account.value = accountTotals(rows)
+  }).catch(() => { if (request === sequence) accountError.value = true })
   try {
     const [entries, cards] = await Promise.all([props.store.listMonth(value), props.store.listPointCards(value)])
     if (request === sequence) loaded.value = buildOverview(entries, cards, value)
@@ -43,16 +57,37 @@ async function refresh() {
   }
 }
 
+let growthSequence = 0
+async function refreshGrowth() {
+  if (!props.goals || !props.characters) return
+  const request = ++growthSequence
+  growth.value = undefined
+  growthError.value = false
+  try {
+    const [records, profiles] = await Promise.all([props.goals.list(), props.characters.list()])
+    if (request !== growthSequence) return
+    growth.value = { total: records.length, characters: profiles.filter(({ draft }) => !draft.archived).length,
+      complete: records.filter(({ draft, progressHundredths }) => draft.kind === 'manual'
+        ? progressHundredths >= draft.targetHundredths : characterProgress(draft, profiles).completed).length }
+  } catch { if (request === growthSequence) growthError.value = true }
+}
+
+function reload() {
+  void refresh()
+  void refreshGrowth()
+}
+
 function chartHeight(value: bigint, peak: bigint) {
   return value === 0n ? 0 : Math.max(1, Number((value < 0n ? -value : value) * 5700n / peak) / 100)
 }
 
 watch(month, refresh, { immediate: true })
+void refreshGrowth()
 </script>
 
 <template>
   <div class="workbench-view overview-page">
-    <PageHeading title="总览" description="按账目月份查看收益、日净额趋势和已结束的点卡成本。录入操作仍在收益账本。">
+    <PageHeading title="总览" description="集中查看收益、账号收支、点卡预估与角色养成。各模块数据独立，不合并记账口径。">
       <template #actions><Button @click="emit('openLedger')">打开收益账本</Button></template>
     </PageHeading>
     <SurfacePanel v-if="!store" variant="quiet" class="overview-panel">
@@ -64,7 +99,7 @@ watch(month, refresh, { immediate: true })
           <span class="zj-field-label">统计月份</span>
           <input v-model="month" class="zj-field-control" type="month" />
         </label>
-        <Button :loading="loading" @click="refresh">重新读取</Button>
+        <Button :loading="loading" @click="reload">重新读取</Button>
       </div>
       <p v-if="warning" role="alert">{{ warning }}</p>
       <p v-else-if="loading" role="status">正在读取本机经营数据…</p>
@@ -103,6 +138,27 @@ watch(month, refresh, { immediate: true })
           <p>本月 {{ loaded.completeSessions }} 条已结束记录。当前 {{ loaded.active }} 个角色仍在计时，不计入预估。点卡预估不视为已付支出，不从实际净收益中扣除。</p>
         </SurfacePanel>
       </template>
+      <SurfacePanel v-if="economy && isEarningsMonth(month)" as="section" class="overview-panel" variant="quiet" aria-label="账号独立收支">
+        <div class="overview-controls"><h2>账号独立收支</h2><Button @click="emit('openAccounts')">打开账号</Button></div>
+        <p v-if="accountError" role="alert">无法读取本月账号收支。</p>
+        <p v-else-if="!account" role="status">正在读取账号…</p>
+        <table v-else class="overview-table">
+          <thead><tr><th scope="col">币种</th><th scope="col">净收入（扣手续费）</th><th scope="col">支出</th><th scope="col">净额</th></tr></thead>
+          <tbody>
+            <tr v-for="currency in (['coin', 'cny'] as const)" :key="currency">
+              <th scope="row">{{ currency === 'coin' ? '梦幻币' : '人民币' }}</th>
+              <td>{{ formatMoney(account[currency].income, currency) }}</td><td>{{ formatMoney(account[currency].expense, currency) }}</td>
+              <td>{{ formatMoney(account[currency].income - account[currency].expense, currency) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </SurfacePanel>
+      <SurfacePanel v-if="goals && characters" as="section" class="overview-panel" variant="quiet" aria-label="养成进度">
+        <div class="overview-controls"><h2>养成进度</h2><Button @click="emit('openGoals')">打开目标</Button></div>
+        <p v-if="growthError" role="alert">无法读取角色或目标进度。</p>
+        <p v-else-if="growth">{{ growth.characters }} 个未归档角色 · {{ growth.complete }} / {{ growth.total }} 项目标达标</p>
+        <p v-else role="status">正在读取角色与目标…</p>
+      </SurfacePanel>
     </template>
   </div>
 </template>

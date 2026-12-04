@@ -29,6 +29,12 @@ test('overview displays signed chart values, keyboard-readable data, and links t
   await page.exposeFunction('overviewTestInvoke', (command: string, payload?: { month?: string }) => {
     if (command === 'list_earnings_month') return entries.filter(({ occurredOn }) => occurredOn.startsWith(payload?.month ?? ''))
     if (command === 'list_point_cards') return cards
+    if (command === 'list_account_entries' && payload?.month === '2024-02') return [
+      { currency: 'cny', direction: 'income', amount: 1005, fee: 50 },
+      { currency: 'coin', direction: 'expense', amount: 390, fee: 0 },
+    ]
+    if (command === 'list_characters') return [{ draft: { id: 'r', level: 100, name: '少侠', archived: false } }]
+    if (command === 'list_goals') return [{ draft: { kind: 'character', metric: null, memberIds: ['r'], target: 100 } }]
     return []
   })
   await page.addInitScript(() => {
@@ -53,6 +59,10 @@ test('overview displays signed chart values, keyboard-readable data, and links t
   await expect(metrics.getByText('-300 币')).toBeVisible()
   await expect(metrics.getByText('300 币', { exact: true })).toBeVisible()
   await expect(view.getByRole('region', { name: '点卡口径' })).toContainText('不从实际净收益中扣除')
+  const account = view.getByRole('region', { name: '账号独立收支' })
+  await expect(account.getByRole('row', { name: '人民币 ¥9.55 ¥0.00 ¥9.55' })).toBeVisible()
+  await expect(account.getByRole('row', { name: '梦幻币 0 币 390 币 -390 币' })).toBeVisible()
+  await expect(view.getByRole('region', { name: '养成进度' })).toContainText('1 个未归档角色 · 1 / 1 项目标达标')
   await view.getByText('查看每日收支明细').press('Enter')
   await expect(view.getByRole('row', { name: '24 日 0 1,500 -1,500' })).toBeVisible()
   expect(await view.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)

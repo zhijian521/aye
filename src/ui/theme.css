@@ -1,0 +1,63 @@
+.reagle-ui {
+  --rg-font: 'DM Sans Variable', sans-serif;
+  --rg-ink: #101011;
+  --rg-muted: #626463;
+  --rg-surface: #a8a8a8;
+  --rg-rule: 0 1px #ffffff28;
+  --rg-border: #24262522;
+  --rg-edge: #ffffff30;
+  --rg-accent: #d6e6df;
+  --rg-glow: linear-gradient(105deg, #a6a6a6, #b9bdbc 54%, #cad3ce);
+  --rg-focus: #263e35;
+  --rg-radius: 10px;
+  --rg-motion-fast: 140ms;
+  --rg-motion-enter: 180ms;
+  --rg-motion-ease: cubic-bezier(.2, .65, .3, 1);
+  font-family: var(--rg-font);
+  color: var(--rg-ink);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.reagle-ui, .reagle-ui *, .reagle-ui *::before, .reagle-ui *::after {
+  box-sizing: border-box;
+}
+
+.reagle-ui :where(button, input) {
+  font: inherit;
+  color: inherit;
+}
+
+.reagle-ui :where(button) {
+  cursor: pointer;
+}
+
+.reagle-ui :where(button, a, input):focus-visible {
+  outline: 2px solid var(--rg-focus);
+  outline-offset: 2px;
+}
+
+.reagle-ui .rg-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  stroke-width: 1.65;
+}
+
+.reagle-ui .rg-enter { animation: rg-enter var(--rg-motion-enter) var(--rg-motion-ease); }
+@keyframes rg-enter {
+  from { opacity: .35; translate: 0 4px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+.reagle-ui .rg-reveal { display: grid; grid-template-rows: 1fr; }
+.reagle-ui .rg-reveal-inner { min-height: 0; overflow: hidden; }
+.reagle-ui .rg-reveal-enter-active, .reagle-ui .rg-reveal-leave-active {
+  transition: grid-template-rows var(--rg-motion-enter) var(--rg-motion-ease), opacity var(--rg-motion-fast) ease-out;
+}
+.reagle-ui .rg-reveal-enter-from, .reagle-ui .rg-reveal-leave-to { grid-template-rows: 0fr; opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reagle-ui { --rg-motion-fast: 0ms; --rg-motion-enter: 0ms; }
+  .reagle-ui .rg-enter { animation: none; }
+}

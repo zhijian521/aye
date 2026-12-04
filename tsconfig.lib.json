@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "src/ui",
+    "outDir": "dist-lib/types"
+  },
+  "include": ["src/ui/**/*.ts", "src/ui/**/*.vue"]
+}

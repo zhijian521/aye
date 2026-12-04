@@ -1,0 +1,54 @@
+<script setup lang="ts">
+import { ChevronDown } from '@lucide/vue'
+
+defineProps<{ name: string; email?: string; avatar?: string; menuOpen?: boolean }>()
+const emit = defineEmits<{ toggle: [] }>()
+</script>
+
+<template>
+  <div class="profile">
+    <span class="avatar">
+      <img v-if="avatar" :src="avatar" alt="" />
+      <span v-else aria-hidden="true">{{ name.trim().slice(0, 1) }}</span>
+    </span>
+    <div class="profile-copy">
+      <button v-if="$slots.menu" type="button" :aria-expanded="!!menuOpen" @click="emit('toggle')">
+        {{ name }} <ChevronDown class="rg-icon chevron" aria-hidden="true" />
+      </button>
+      <strong v-else>{{ name }}</strong>
+      <div v-if="email" class="email">{{ email }}</div>
+      <slot name="menu" />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.profile { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.avatar {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #292929;
+  color: #e4e4e4;
+  box-shadow: 0 4px 6px #1a1a1a56;
+}
+.avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.profile-copy { min-width: 0; position: relative; line-height: 1.17; }
+.profile-copy button, .profile-copy strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 13.5px;
+  font-weight: 530;
+}
+.profile-copy .chevron { width: 10px; height: 10px; transition: rotate var(--rg-motion-fast, 140ms) ease-out; }
+.profile-copy button[aria-expanded='true'] .chevron { rotate: 180deg; }
+.email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--rg-muted); }
+</style>

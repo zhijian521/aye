@@ -1,0 +1,109 @@
+<script setup lang="ts">
+import { SettingsIcon } from './icons'
+import type { NavigationItem } from './types'
+
+const model = defineModel<string>({ required: true })
+withDefaults(defineProps<{
+  items: readonly NavigationItem[]
+  primaryCaption?: string
+  settingsCaption?: string
+  showSettings?: boolean
+  settingsLabel?: string
+}>(), { settingsLabel: 'Settings' })
+const emit = defineEmits<{ settings: [] }>()
+</script>
+
+<template>
+  <div class="rail">
+    <div class="rail-upper" :class="{ 'has-caption': primaryCaption }">
+      <nav class="rail-nav" aria-label="Primary navigation">
+        <div v-if="$slots.brand" class="rail-brand"><slot name="brand" /></div>
+        <button v-for="item in items" :key="item.id" type="button" :aria-label="item.label"
+          :title="item.label" :aria-current="model === item.id ? 'page' : undefined" @click="model = item.id">
+          <component :is="item.icon" class="rg-icon" aria-hidden="true" />
+        </button>
+      </nav>
+      <div v-if="primaryCaption" class="rail-caption">{{ primaryCaption }}</div>
+    </div>
+    <div class="rail-lower" v-if="showSettings || settingsCaption || $slots.settings">
+      <div v-if="settingsCaption" class="rail-caption">{{ settingsCaption }}</div>
+      <slot name="settings">
+        <button type="button" class="rail-settings" :aria-label="settingsLabel" :title="settingsLabel" @click="emit('settings')">
+          <SettingsIcon class="rg-icon" aria-hidden="true" />
+        </button>
+      </slot>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.rail { display: flex; flex-direction: column; height: 100%; gap: 5.5px; }
+.rail-upper, .rail-lower {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 7.5px;
+  border-radius: 18px;
+  background: var(--rg-surface);
+  box-shadow: inset 0 1px 1px #ffffff3d, 0 11px 20px #2727273e;
+}
+.rail-upper { flex: 1; }
+.rail-upper.has-caption { flex: 3.12; }
+.rail-lower { flex: 1; padding-bottom: 10px; }
+.rail-nav, .rail-settings {
+  border: 1px solid transparent;
+  border-top-color: #ffffff27;
+  border-right-color: #ffffff17;
+  border-radius: 11px;
+  color: #f2f5f3;
+  background: var(--rg-rail-dark,
+    radial-gradient(85% 42% at 57% 8%, #363638 0%, #2f2f31 39%, #242426 87%) padding-box,
+    linear-gradient(155deg, #373739 6%, #262628 38%, #232325 84%) border-box);
+  box-shadow: inset 0 1px 1px #ffffff13, inset 1px 0 2px #11111328,
+    inset -1px 0 1px #ffffff10, inset 0 -1px 2px #1111138c,
+    -3px 5px 8px #11111344, 0 11px 17px #1717192c;
+}
+.rail-nav { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 7.5px; padding: 4.75px 3px 10px; }
+.has-caption .rail-nav { flex: 3; }
+.rail-brand { display: grid; width: 25px; height: 43px; place-items: start center; padding-top: 7px; margin-bottom: 5px; position: relative; }
+.rail-brand::after { content: ''; position: absolute; bottom: 0; width: 20px; height: 1px; background: #8585844b; box-shadow: 0 1px #0005; }
+.rail-nav button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  transition: background-color var(--rg-motion-fast, 140ms) ease-out;
+}
+.rail-nav button:hover:not([aria-current]) { background-color: #ffffff15; }
+.rail-nav button[aria-current] {
+  border-color: #ffffff18 #ffffff28 #10101232 #ffffff0e;
+  background: var(--rg-rail-selected, linear-gradient(166deg, #626364 2%, #565758 48%, #444446 89%));
+  box-shadow: inset 0 1px 1px #ffffff13, inset -1px 0 1px #ffffff0c,
+    inset 0 -1px 2px #1717191f, 0 1px 2px #1010122e;
+}
+.rail-nav button[aria-current] .rg-icon { filter: drop-shadow(0 0 2px #e6f3ec40); }
+.rail-nav button:focus-visible, .rail-settings:focus-visible { outline-color: #f2f5f3; }
+.rail-caption {
+  display: grid;
+  flex: 1;
+  min-height: 100px;
+  place-items: center;
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+  color: #6d6d6d;
+  text-shadow: -1px 0 #ffffff40;
+  font-family: Consolas, monospace;
+  font-size: 8px;
+  letter-spacing: 1px;
+  position: relative;
+}
+.rail-caption::after { content: ''; position: absolute; top: 14%; width: 25px; height: 1px; background: #60606040; box-shadow: 0 -1px #ffffff38; }
+.has-caption .rail-caption::after { top: auto; bottom: 14%; }
+.rail-settings { display: grid; place-items: center; height: 43px; margin-top: 3px; padding: 0; }
+.rail-settings:hover { background: #3e3e40; }
+</style>

@@ -4,6 +4,12 @@ import type { NavigationGroup } from './types'
 
 const model = defineModel<string>({ required: true })
 withDefaults(defineProps<{ groups: readonly NavigationGroup[]; label?: string }>(), { label: 'Workspace navigation' })
+const emit = defineEmits<{ select: [id: string] }>()
+
+function select(id: string) {
+  model.value = id
+  emit('select', id)
+}
 </script>
 
 <template>
@@ -12,7 +18,7 @@ withDefaults(defineProps<{ groups: readonly NavigationGroup[]; label?: string }>
       <div class="group-label">{{ group.label }}</div>
       <ul :aria-label="group.label">
         <li v-for="item in group.items" :key="item.id">
-          <button type="button" class="nav-item" :aria-current="model === item.id ? 'page' : undefined" @click="model = item.id">
+          <button type="button" class="nav-item" :aria-current="model === item.id ? 'page' : undefined" @click="select(item.id)">
             <component :is="item.icon" class="zj-icon" aria-hidden="true" />
             <span class="label">{{ item.label }}</span>
             <CountBadge v-if="item.count !== undefined" :count="item.count" />

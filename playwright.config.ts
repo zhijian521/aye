@@ -4,7 +4,7 @@ const origin = 'http://127.0.0.1:4178'
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: 'workbench.spec.ts',
+  testMatch: '**/*.spec.ts',
   use: { baseURL: origin, browserName: 'chromium' },
   webServer: {
     command: 'npm run preview -- --host 127.0.0.1 --port 4178 --strictPort',

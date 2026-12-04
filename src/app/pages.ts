@@ -1,14 +1,19 @@
-import { LayoutGrid } from '@lucide/vue'
+import {
+  AlarmClock, Bell, BookOpen, Calculator, CalendarDays, ChartColumn, ChartLine,
+  FolderOpen, LayoutGrid, MapPin, Megaphone, Target, Users, Wallet,
+} from '@lucide/vue'
 import { defineAsyncComponent, h, ref } from 'vue'
 import type { AsyncComponentLoader, Component, Ref, VNode } from 'vue'
 
+import { desktopEarningsStore } from '../desktop/earnings-store'
 import ComponentIndex from '../features/components/ComponentIndex.vue'
-import { componentCatalog } from '../features/components/catalog'
+import { componentCatalog, componentNavigation } from '../features/components/catalog'
 import LegacySidebar from '../features/legacy-home/LegacySidebar.vue'
+import { legacyNavigation } from '../features/legacy-home/examples'
 import SettingsPage from '../features/settings/SettingsPage.vue'
 import WorkbenchHome from '../features/workbench/WorkbenchHome.vue'
-import { EmptyState, LoadingState, ZhijianIcons } from '../ui'
-import type { NavigationItem, ShortcutItem } from '../ui'
+import { EmptyState, LoadingState, PageHeading, ZhijianIcons } from '../ui'
+import type { NavigationGroup, NavigationItem, ShortcutItem } from '../ui'
 
 export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
   description: string
@@ -18,12 +23,13 @@ export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
   desktopKey?: string
   showProfile?: boolean
   legacyLayout?: boolean
-  sidebar: { label: string; group: string } | (() => VNode)
+  sidebar: { label: string; groups: readonly NavigationGroup[]; render?: () => VNode }
   content: (context: PageContentContext) => VNode
   subpage?: { selected: Ref<string>; resetOnEntry?: string; revealOnSelection?: boolean }
 }
 
 interface PageContentContext {
+  label: string
   description: string
   homeDestinations: readonly ShortcutItem[]
 }
@@ -34,18 +40,51 @@ interface WorkspaceContext {
   sidebarOpen: Ref<boolean>
 }
 
+const homeItem = { id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon }
+const appearanceItem = { id: 'settings', label: '外观', icon: ZhijianIcons.SettingsIcon }
+const earningsItem = { id: 'earnings', label: '收益账本', icon: BookOpen }
+const fantasyAssistantGroups: readonly NavigationGroup[] = [
+  { label: '经营账目', items: [
+    { id: 'overview', label: '总览', icon: ChartColumn },
+    earningsItem,
+    { id: 'accounts', label: '账号', icon: Wallet },
+    { id: 'prices', label: '物价', icon: ChartLine },
+  ] },
+  { label: '角色养成', items: [
+    { id: 'characters', label: '角色', icon: Users },
+    { id: 'goals', label: '目标', icon: Target },
+  ] },
+  { label: '游戏工具', items: [
+    { id: 'game-reminders', label: '提醒助手', icon: Bell },
+    { id: 'ghost-hunt', label: '捉鬼助手', icon: MapPin },
+    { id: 'growth-calculator', label: '养成计算器', icon: Calculator },
+  ] },
+  { label: '日程与资料', items: [
+    { id: 'alarm', label: '闹钟', icon: AlarmClock },
+    { id: 'activity-calendar', label: '活动日历', icon: CalendarDays },
+    { id: 'maintenance-notices', label: '维护公告', icon: Megaphone },
+    { id: 'game-resources', label: '游戏资源', icon: FolderOpen },
+  ] },
+  { label: '偏好', items: [{ id: 'settings', label: '设置', icon: ZhijianIcons.SettingsIcon }] },
+]
+
 export function createWorkspacePages({ desktop, navigate, sidebarOpen }: WorkspaceContext) {
   const legacyLanding = 'dashboard'
   const legacyPage = ref(legacyLanding)
+  const fantasyPage = ref(earningsItem.id)
   const selectedComponent = ref<string>(componentCatalog[0].id)
   const ComponentGallery = loadPreview(() => import('../features/components/ComponentGallery.vue'))
   const LegacyDashboard = loadPreview(() => import('../features/legacy-home/LegacyDashboard.vue'))
+  const EarningsPage = loadPreview(() => import('../features/fantasy-assistant/EarningsPage.vue'))
+  const LedgerPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('prototype') === 'ledger-preview'
+    ? loadPreview(() => import('../features/fantasy-assistant/LedgerPreview.vue'))
+    : undefined
 
   const pages = {
     home: {
-      label: '首页', icon: ZhijianIcons.HomeIcon, entry: 'rail', entryLabel: '工作台', desktopKey: '1', showProfile: true,
+      label: homeItem.label, icon: homeItem.icon, entry: 'rail', entryLabel: '工作台', desktopKey: '1', showProfile: true,
       description: '从这里打开常用入口，集中访问你的工作内容。',
-      sidebar: { label: '工作台二级导航', group: '工作台' },
+      sidebar: { label: '工作台二级导航', groups: [{ label: '工作台', items: [homeItem] }] },
       content: ({ description, homeDestinations }) => h(WorkbenchHome, {
         description, destinations: homeDestinations, onNavigate: navigate,
       }),
@@ -53,29 +92,47 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen }: Workspa
     legacy: {
       label: '原版首页', icon: ZhijianIcons.DashboardIcon, entry: 'rail', homeOrder: 2, legacyLayout: true,
       description: '打开原来的 Dashboard，保留布局和示例数据用于对照。',
-      sidebar: () => h(LegacySidebar, {
-        desktop,
-        modelValue: legacyPage.value,
-        'onUpdate:modelValue': (id) => { legacyPage.value = id },
-      }),
+      sidebar: {
+        label: '原版首页二级导航', groups: legacyNavigation,
+        render: () => h(LegacySidebar, {
+          desktop,
+          modelValue: legacyPage.value,
+          'onUpdate:modelValue': (id) => { legacyPage.value = id },
+        }),
+      },
       content: () => h(LegacyDashboard, { activePage: legacyPage.value }),
       subpage: { selected: legacyPage, resetOnEntry: legacyLanding, revealOnSelection: true },
     },
     components: {
       label: '组件库', icon: LayoutGrid, entry: 'rail', homeOrder: 1, desktopKey: '2',
       description: '按类别查看可复用组件、交互演示和接入示例。',
-      sidebar: () => h(ComponentIndex, {
-        class: 'workspace-sidebar',
-        modelValue: selectedComponent.value,
-        'onUpdate:modelValue': (id) => { selectedComponent.value = id },
-      }),
+      sidebar: {
+        label: '组件分类', groups: componentNavigation(),
+        render: () => h(ComponentIndex, {
+          class: 'workspace-sidebar',
+          modelValue: selectedComponent.value,
+          'onUpdate:modelValue': (id) => { selectedComponent.value = id },
+        }),
+      },
       content: () => h(ComponentGallery, { selected: selectedComponent.value }),
       subpage: { selected: selectedComponent },
     },
+    'fantasy-assistant': {
+      label: earningsItem.label, icon: earningsItem.icon, entry: 'rail', entryLabel: '梦幻助手', homeOrder: 0,
+      description: '快速记收入、记录角色点卡，查看本机流水。',
+      sidebar: { label: '梦幻助手二级导航', groups: fantasyAssistantGroups },
+      subpage: { selected: fantasyPage, resetOnEntry: earningsItem.id },
+      content: ({ label }) => {
+        if (fantasyPage.value !== earningsItem.id) {
+          return h(PageHeading, { class: 'workbench-view', title: label, description: '内容待迁移。' })
+        }
+        return LedgerPreview ? h(LedgerPreview) : h(EarningsPage, { store: desktop ? desktopEarningsStore : undefined })
+      },
+    },
     settings: {
-      label: '外观', icon: ZhijianIcons.SettingsIcon, entry: 'settings', entryLabel: '设置', homeOrder: 3,
+      label: appearanceItem.label, icon: appearanceItem.icon, entry: 'settings', entryLabel: '设置', homeOrder: 3,
       description: '调整当前工作台的界面偏好。',
-      sidebar: { label: '设置二级导航', group: '设置' },
+      sidebar: { label: '设置二级导航', groups: [{ label: '工作台偏好', items: [appearanceItem] }] },
       content: ({ description }) => h(SettingsPage, {
         description,
         sidebarOpen: sidebarOpen.value,

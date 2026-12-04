@@ -1,18 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { SearchField, SidebarNav } from '../../ui'
-import { componentGroups } from './catalog'
+import { componentNavigation } from './catalog'
 
 const selected = defineModel<string>({ required: true })
 const query = ref('')
-const visibleGroups = computed(() => {
-  const term = query.value.trim().toLowerCase()
-  return componentGroups.map(({ label, items }) => ({
-    label,
-    items: (term ? items.filter((item) => `${item.id} ${item.label}`.toLowerCase().includes(term)) : items)
-      .map((item) => ({ id: item.id, label: item.id, icon: item.icon })),
-  })).filter((group) => group.items.length)
-})
+const visibleGroups = computed(() => componentNavigation(query.value))
 </script>
 
 <template>

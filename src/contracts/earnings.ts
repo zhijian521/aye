@@ -1,0 +1,61 @@
+export interface QuickEntry {
+  readonly name: string
+  readonly unitCoins: number
+  readonly quantity: number
+  readonly roleId?: string
+}
+
+export interface EarningsEntry {
+  readonly id: string
+  readonly occurredOn: string
+  readonly direction: 'income' | 'expense'
+  readonly amountCoins: number
+  readonly note: string
+  readonly quick?: QuickEntry
+}
+
+export interface QuickItem {
+  readonly id: string
+  readonly name: string
+  readonly unitCoins: number
+}
+
+export interface PointCardRole {
+  readonly id: string
+  readonly name: string
+}
+
+export interface PointCardSession {
+  readonly id: string
+  readonly roleId: string
+  readonly occurredOn: string
+  readonly startedAt: number | null
+  readonly seconds: number | null
+  readonly unitCoins: number
+  readonly costCoins: number | null
+}
+
+export interface PointCardMonth {
+  readonly roles: readonly PointCardRole[]
+  readonly unitCoins: number
+  readonly sessions: readonly PointCardSession[]
+}
+
+export type PointCardChange =
+  | { type: 'add-role'; id: string; name: string }
+  | { type: 'set-price'; unitCoins: number }
+  | { type: 'start'; id: string; roleId: string; occurredOn: string }
+  | { type: 'stop'; id: string }
+  | { type: 'backfill'; id: string; roleId: string; occurredOn: string; minutes: number; unitCoins: number }
+
+export interface EarningsStore {
+  listMonth(month: string): Promise<readonly EarningsEntry[]>
+  listQuickEntriesForDay(day: string): Promise<readonly EarningsEntry[]>
+  saveEntry(entry: EarningsEntry, preset?: QuickItem): Promise<void>
+  listQuickItems(): Promise<readonly QuickItem[]>
+  saveQuickItem(item: QuickItem): Promise<void>
+  listPointCards(month: string): Promise<PointCardMonth>
+  changePointCards(change: PointCardChange): Promise<void>
+  exportBackup(): Promise<string>
+  restoreBackup(backup: string): Promise<void>
+}

@@ -12,6 +12,12 @@ export interface NavigationGroup {
   items: readonly NavigationItem[]
 }
 
+export interface RailFlyoutMenu {
+  title: string
+  groups: readonly NavigationGroup[]
+  selected?: string
+}
+
 export interface DocumentNode {
   id: string
   label: string

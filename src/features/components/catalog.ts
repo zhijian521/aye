@@ -21,6 +21,7 @@ export const componentGroups = [
   { label: '布局与导航', items: [
     { id: 'AppShell', label: '三栏布局', icon: ZhijianIcons.SidebarToggleIcon, detail: '与桌面工作台一致：一级入口切换二级菜单，顶栏和内容面板左对齐，可直接收起侧栏。' },
     { id: 'IconRail', label: '图标栏', icon: ZhijianIcons.HomeIcon, detail: '试着点击图标，在同一位置切换工作区入口。' },
+    { id: 'RailFlyout', label: '浮出导航', icon: ZhijianIcons.SidebarToggleIcon, detail: '悬停或按右箭头查看分组导航，直接点击示例按钮则进入第一项。' },
     { id: 'SidebarNav', label: '分组导航', icon: ZhijianIcons.DashboardIcon, detail: '通过数据配置分组、图标和计数徽标，点击条目查看选中效果。' },
     { id: 'SidebarToggle', label: '侧栏开关', icon: ZhijianIcons.SidebarToggleIcon, detail: '工作台顶栏使用的侧栏按钮，支持键盘操作和自定义状态标签。' },
     { id: 'ProfileHeader', label: '账号头部', icon: ZhijianIcons.ReviewIcon, detail: '对比工作台侧栏的展开资料和顶栏紧凑资料，也可试用可选的账号菜单。' },
@@ -35,6 +36,7 @@ export const componentGroups = [
   ] },
   { label: '内容与状态', items: [
     { id: 'PageHeading', label: '页面标题', icon: ZhijianIcons.SidebarToggleIcon, detail: '组合标题、说明和右侧操作，可按页面层级使用不同级别的标题。' },
+    { id: 'Dialog', label: '弹窗', icon: ZhijianIcons.WorkspaceIcon, detail: '体验原生模态、键盘焦点、页脚和保存时的关闭保护。' },
     { id: 'SurfacePanel', label: '内容面板', icon: ZhijianIcons.WorkspaceIcon, detail: '支持浮起、反光和浅底三种面板材质，可加上四角的双线装饰。' },
     { id: 'ShortcutCard', label: '快捷入口卡片', icon: ZhijianIcons.LibraryIcon, detail: '工作台同款四角浮起卡片，可配置入口图标与说明，宽度不足时自动换列。' },
     { id: 'ActionRow', label: '操作行', icon: ZhijianIcons.SharedProjectsIcon, detail: '适合报告入口、展开操作或其他整行按钮，支持前置图标。' },
@@ -47,3 +49,12 @@ export const componentGroups = [
 ] as const satisfies readonly { label: string; items: readonly CatalogItem[] }[]
 
 export const componentCatalog = componentGroups.flatMap((group) => [...group.items])
+
+export function componentNavigation(query = '') {
+  const term = query.trim().toLowerCase()
+  return componentGroups.map(({ label, items }) => ({
+    label,
+    items: (term ? items.filter((item) => `${item.id} ${item.label}`.toLowerCase().includes(term)) : items)
+      .map(({ id, icon }) => ({ id, label: id, icon })),
+  })).filter(({ items }) => items.length)
+}

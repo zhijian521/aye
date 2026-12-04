@@ -33,7 +33,7 @@ const sidebarOpen = ref(true)
 | --- | --- |
 | 基础控件 | `Button`、`Switch`、`SelectField`、`TextField`、`Checkbox` |
 | 布局 | `AppShell`（`rail` / `sidebar` / `header` / 默认插槽；可控制侧栏挂载） |
-| 导航与身份 | `IconRail`、`SidebarNav`、`SidebarToggle`、`ProfileHeader`、`Tabs`、`ZhijianIcons` |
+| 导航与身份 | `IconRail`、`RailFlyout`、`SidebarNav`、`SidebarToggle`、`ProfileHeader`、`Tabs`、`ZhijianIcons` |
 | 交互与数据展示 | `SearchField`、`DocumentTree`、`ActionRow`、`MetricCard`、`CountBadge` |
 | 结构与状态 | `PageHeading`、`SurfacePanel`、`ShortcutCard`、`EmptyState`、`LoadingState` |
 
@@ -42,6 +42,10 @@ const sidebarOpen = ref(true)
 `Tabs` 默认让选中面板进入 Tab 顺序，纯文本内容也能通过键盘到达。如果面板开头已经有键盘可达的控件，可传 `:focus-panel="false"` 直接让 Tab 到达该控件。
 
 `ProfileHeader` 支持 `compact`、`actions` 和描述或邮件；`IconRail` 默认以 `aria-current="page"` 标记当前页；用于一级分区时可传 `currentKind="location"` 标记当前位置，`settingsActive` 也遵循这一设置。`select` 会在每次点选时触发，即使分区已经选中；`v-model` 仍用于绑定当前项。面向开发者的代码示例保留等宽字体，应用文案、按钮、输入和数字统一走圆体栈。正文、标题和强调文字统一使用 400；保留语义标签，但不使用浏览器默认粗体或合成粗体。原版对照页也遵循此规范。
+
+`RailFlyout` 是可复用的分组浮出导航。`menu` 接收标题、`NavigationGroup[]` 和可选的选中项；默认插槽将 `triggerAttrs` 绑定到真实按钮，直接点击时调用插槽提供的 `close` 并执行主操作。鼠标悬停或按右／下方向键打开，`Esc` 可退出并返回触发按钮，`select` 返回子项 ID。组件用原生 Popover 避免被父级裁切，不依赖工作台路由。浮层随内容自适应，最多占窗口高度的一半且不超过 25rem；标题固定，仅分组列表滚动。鼠标短暂停留才打开，离开有跨越间距的缓冲；显隐使用短淡入淡出并尊重减少动态效果设置。方向键不等待悬停延迟。`IconRail` 可通过按 ID 配置的 `flyouts` 及 `settingsFlyout` 直接使用，分别发出 `subselect` 和 `settings-subselect`；原有一级点击事件不变。`SidebarNav` 的 `select` 在再次选中当前项时也会触发。
+
+`Dialog` 是可独立打包的原生模态外壳：通过 `v-model:open` 控制，`title` 提供可访问名称，可选 `description`、`size`（`sm` / `md` / `lg`）。默认内容可滚动，`icon` 和 `footer` 可选。原生模态负责阻止背景交互及管理焦点；用 `autofocus` 指定首次聚焦。右上关闭、Esc 和点击遮罩都受 `dismissible` 约束，保存中可禁止意外关闭，保存成功由调用方更新 `open`。组件不提供业务验证，不访问 Tauri；业务弹窗使用同一外壳，不各自实现遮罩和焦点逻辑。
 
 `SurfacePanel` 默认无角标；`corners`（`true`）保留左上、左下双线角标，`corners="all"` 则显示四角。角标只作装饰，不遮挡操作。
 

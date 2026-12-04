@@ -1,4 +1,5 @@
 html { background: #a8a8a8; }
+html:has(.workbench:not(.is-desktop)) { scrollbar-width: none; }
 body { margin: 0; }
 .workbench {
   box-sizing: border-box;
@@ -8,7 +9,7 @@ body { margin: 0; }
     radial-gradient(ellipse at 83% 0%, #aaa 0%, #a6a6a6 38%, #a8a8a800 75%),
     radial-gradient(ellipse at 24% 69%, #7f7f7f 0%, #8d8d8d 52%, #aaa 100%);
 }
-.workspace { max-width: 1380px; margin-inline: auto; }
+.workspace { --zj-sidebar-width: 224px; max-width: 1380px; margin-inline: auto; }
 .workbench:not(.is-desktop) {
   --web-rail-inset: 18px;
   --web-content-inset: 4.5px;
@@ -21,6 +22,20 @@ body { margin: 0; }
   min-height: 190px;
 }
 .workspace-sidebar { display: grid; align-content: start; gap: 24px; padding: 22px 19px 19px 21px; }
+.workspace-sidebar-frame { min-block-size: 100%; }
+.workspace-sidebar-frame:has(> .workspace-sidebar-title) { display: flex; flex-direction: column; }
+.workspace-sidebar-title {
+  margin: 0;
+  padding: 20px 19px 12px 21px;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.25;
+}
+.workspace-sidebar-frame > .workspace-sidebar-title + :last-child {
+  flex: 1;
+  min-block-size: 0;
+  padding-top: 0;
+}
 .workbench-view { padding: 32px 30px 30px; }
 .workspace-page:focus { outline: none; }
 /* Animate the incoming page once; the scrollport and panel background never unmount. */
@@ -54,7 +69,7 @@ body { margin: 0; }
   .workbench:not(.is-desktop) { padding: 18px 12px; }
   .workbench:not(.is-desktop) .workspace { --zj-rail-width: 47px; }
   .workbench:not(.is-desktop) :is(.rail-upper, .rail-lower) { padding-inline: 4px; }
-  .workspace-sidebar, .workbench-view { padding-inline: 14px; }
+  .workspace-sidebar, .workspace-sidebar-title, .workbench-view { padding-inline: 14px; }
 }
 
 /* Native window overrides: retain the transparent gutter and frameless toolbar. */
@@ -80,16 +95,14 @@ html:has(.workbench.is-desktop) { background: transparent; }
 .is-desktop .workspace-page {
   height: 100%;
   overflow: auto;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: #4e555279 transparent;
+  scrollbar-width: none;
 }
 .is-desktop .workspace-sidebar { min-height: 100%; padding-block-start: 20px; }
 .is-desktop :is(.workbench-view, .component-gallery, .legacy-dashboard) { padding-top: 22px; }
 .is-desktop :is(.workbench-view, .legacy-dashboard) { padding-bottom: 18px; }
 
 @media (max-width: 760px) {
-  .workbench.is-desktop > .workspace { --zj-shell-content-inset: 9px; --zj-sidebar-width: 190px; }
+  .workbench.is-desktop > .workspace { --zj-shell-content-inset: 9px; --zj-sidebar-width: 166px; }
 }
 @media (max-height: 700px) {
   .workbench > .workspace > .shell-rail .rail-nav { gap: 5px; }

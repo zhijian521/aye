@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { SettingsIcon } from './icons'
-import type { NavigationItem } from './types'
+import RailFlyout from './RailFlyout.vue'
+import type { NavigationItem, RailFlyoutMenu } from './types'
 
 const model = defineModel<string>({ required: true })
 withDefaults(defineProps<{
@@ -12,8 +13,15 @@ withDefaults(defineProps<{
   settingsLabel?: string
   settingsActive?: boolean
   currentKind?: 'page' | 'location'
+  flyouts?: Readonly<Record<string, RailFlyoutMenu>>
+  settingsFlyout?: RailFlyoutMenu
 }>(), { settingsLabel: 'Settings', navigationLabel: 'Primary navigation', currentKind: 'page' })
-const emit = defineEmits<{ settings: []; select: [id: string] }>()
+const emit = defineEmits<{
+  settings: []
+  select: [id: string]
+  subselect: [id: string, childId: string]
+  'settings-subselect': [childId: string]
+}>()
 
 function select(id: string) {
   model.value = id
@@ -26,19 +34,30 @@ function select(id: string) {
     <div class="rail-upper" :class="{ 'has-caption': primaryCaption }">
       <div class="rail-nav">
         <div v-if="$slots.brand" class="rail-brand"><slot name="brand" /></div>
-        <button v-for="item in items" :key="item.id" type="button" :aria-label="item.label"
-          :title="item.label" :aria-current="model === item.id ? currentKind : undefined" @click="select(item.id)">
-          <component :is="item.icon" class="zj-icon" aria-hidden="true" />
-        </button>
+        <RailFlyout v-for="item in items" :key="item.id" :menu="flyouts?.[item.id]" @select="emit('subselect', item.id, $event)">
+          <template #default="{ triggerAttrs, close }">
+            <button v-bind="triggerAttrs" type="button" :aria-label="item.label"
+              :title="flyouts?.[item.id] ? undefined : item.label" :aria-current="model === item.id ? currentKind : undefined"
+              @click="close(); select(item.id)">
+              <component :is="item.icon" class="zj-icon" aria-hidden="true" />
+            </button>
+          </template>
+        </RailFlyout>
       </div>
       <div v-if="primaryCaption" class="rail-caption">{{ primaryCaption }}</div>
     </div>
     <div class="rail-lower" v-if="showSettings || settingsCaption || $slots.settings">
       <div v-if="settingsCaption" class="rail-caption">{{ settingsCaption }}</div>
       <slot name="settings">
-        <button type="button" class="rail-settings" :aria-label="settingsLabel" :title="settingsLabel" :aria-current="settingsActive ? currentKind : undefined" @click="emit('settings')">
-          <SettingsIcon class="zj-icon" aria-hidden="true" />
-        </button>
+        <RailFlyout :menu="settingsFlyout" @select="emit('settings-subselect', $event)">
+          <template #default="{ triggerAttrs, close }">
+            <button v-bind="triggerAttrs" type="button" class="rail-settings" :aria-label="settingsLabel"
+              :title="settingsFlyout ? undefined : settingsLabel" :aria-current="settingsActive ? currentKind : undefined"
+              @click="close(); emit('settings')">
+              <SettingsIcon class="zj-icon" aria-hidden="true" />
+            </button>
+          </template>
+        </RailFlyout>
       </slot>
     </div>
   </nav>
@@ -75,7 +94,7 @@ function select(id: string) {
 .has-caption .rail-nav { flex: 3; }
 .rail-brand { display: grid; width: 25px; height: 43px; place-items: start center; padding-top: 7px; margin-bottom: 5px; position: relative; }
 .rail-brand::after { content: ''; position: absolute; bottom: 0; width: 20px; height: 1px; background: #8585844b; box-shadow: 0 1px #0005; }
-.rail-nav button {
+.rail-nav > button {
   display: grid;
   place-items: center;
   width: 34px;

@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import {
   ActionRow, Button, CountBadge, DocumentTree, EmptyState, IconRail, LoadingState,
-  MetricCard, PageHeading, ProfileHeader, ZhijianIcons, SearchField, ShortcutCard, SidebarNav, SidebarToggle, SurfacePanel, Tabs,
+  Dialog, MetricCard, PageHeading, ProfileHeader, RailFlyout, ZhijianIcons, SearchField, ShortcutCard, SidebarNav, SidebarToggle, SurfacePanel, Switch, Tabs,
 } from '../../ui'
 import type { NavigationGroup, NavigationItem, ShortcutItem, TabItem } from '../../ui'
 import { sampleDocuments } from './examples'
@@ -44,6 +44,8 @@ const count = ref(3)
 const executions = ref(340)
 const loadingPreview = ref(true)
 const actionExpanded = ref(false)
+const demoDialogOpen = ref(false)
+const demoDialogLocked = ref(false)
 const emptyFilter = ref(true)
 
 function selectRailDemo(id: string) {
@@ -63,6 +65,14 @@ function selectRailDemo(id: string) {
           <IconRail :model-value="railSettings ? '' : demoSelection" :items="demoItems"
             current-kind="location" navigation-label="演示一级导航" show-settings settings-label="设置" :settings-active="railSettings" @select="selectRailDemo" @settings="railSettings = !railSettings" />
           <p aria-live="polite">{{ railSettings ? '设置' : demoName }}</p>
+        </div>
+        <div v-else-if="entry.id === 'RailFlyout'" class="compact-example">
+          <RailFlyout :menu="{ title: '示例分组导航', groups: demoGroups, selected: demoSelection }" @select="demoSelection = $event">
+            <template #default="{ triggerAttrs, close }">
+              <Button v-bind="triggerAttrs" @click="close(); demoSelection = demoItems[0].id">示例导航</Button>
+            </template>
+          </RailFlyout>
+          <p class="demo-value" aria-live="polite">当前菜单 {{ demoName }}</p>
         </div>
         <div v-else-if="entry.id === 'SidebarNav'" class="compact-example">
           <SidebarNav v-model="demoSelection" :groups="demoGroups" />
@@ -111,6 +121,13 @@ function selectRailDemo(id: string) {
           <label class="demo-control">徽标数值<input v-model.number="count" type="number" min="0" /></label>
         </div>
         <PageHeading v-else-if="entry.id === 'PageHeading'" as="h2" title="项目概览" description="查看工作区动态与执行情况。" />
+        <div v-else-if="entry.id === 'Dialog'">
+          <Button variant="primary" @click="demoDialogOpen = true">打开示例弹窗</Button>
+          <Dialog v-model:open="demoDialogOpen" title="编辑示例" description="按 Esc 关闭，或者开启保护后试一下。" :dismissible="!demoDialogLocked">
+            <Switch v-model="demoDialogLocked" label="阻止意外关闭" />
+            <template #footer><Button @click="demoDialogOpen = false">完成</Button></template>
+          </Dialog>
+        </div>
         <div v-else-if="entry.id === 'SurfacePanel'" class="panel-examples">
           <SurfacePanel corners="all">浮起面板</SurfacePanel>
           <SurfacePanel variant="glass">反光面板</SurfacePanel>

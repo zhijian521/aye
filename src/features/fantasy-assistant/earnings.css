@@ -1,0 +1,317 @@
+.earnings-view {
+  --zj-heading-muted: var(--zj-ink);
+  display: grid;
+  gap: 14px;
+  container: earnings / inline-size;
+
+  h2 {
+    margin: 0;
+    font-size: 16px;
+  }
+  .earnings-form {
+    margin-block-start: 12px;
+  }
+  .earnings-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: 12px;
+  }
+  .earnings-fields > * {
+    min-inline-size: 0;
+  }
+  .earnings-date input,
+  .earnings-month input {
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+  .earnings-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-block-start: 12px;
+  }
+  .earnings-feedback {
+    margin: 8px 0 0;
+    font-size: 13px;
+  }
+  .earnings-feedback:empty {
+    margin: 0;
+  }
+  .earnings-feedback[role='alert'] {
+    padding-inline-start: 8px;
+    border-inline-start: 2px solid currentColor;
+  }
+  .earnings-month {
+    inline-size: min(100%, 11rem);
+  }
+  .earnings-list {
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .earnings-list li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding-block: 8px;
+    border-block-start: 1px solid var(--zj-border);
+    font-size: 13px;
+  }
+  .earnings-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .earnings-value {
+    max-inline-size: 100%;
+    margin-inline-start: auto;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  .earnings-section-heading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px 16px;
+  }
+  .earnings-section-heading p {
+    margin: 4px 0 0;
+    font-size: 13px;
+  }
+  .earnings-tile-value {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .earnings-tiles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-block-start: 10px;
+  }
+  .earnings-tiles button {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 3px 12px;
+  }
+
+  .earnings-desk {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+  }
+  .earnings-quick, .earnings-today {
+    min-inline-size: 0;
+  }
+  .earnings-toolbar, .earnings-quick-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .earnings-quick-controls {
+    justify-content: space-between;
+    padding-block: 9px;
+    border-block-end: 1px solid var(--zj-border);
+  }
+  .earnings-role-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 3px;
+    border: 0;
+    border-radius: var(--zj-radius);
+    background: #22292512;
+    box-shadow: inset 0 1px 2px #22292524;
+    font-size: 12px;
+  }
+  .earnings-role-picker label { position: relative; max-inline-size: 100%; }
+  .earnings-role-picker input, .earnings-sr-only {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    opacity: 0;
+    clip-path: inset(50%);
+  }
+  .earnings-role-picker span {
+    display: block;
+    padding: 4px 10px;
+    border-radius: 7px;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .earnings-role-picker input:checked + span {
+    background: #d5e0da;
+    box-shadow: 0 1px 2px #20252136, inset 0 1px #ffffff76;
+  }
+  .earnings-role-picker input:focus-visible + span, h2[tabindex]:focus-visible {
+    outline: 2px solid var(--zj-focus);
+    outline-offset: 2px;
+  }
+  .earnings-search {
+    position: relative;
+    inline-size: min(100%, 10rem);
+  }
+  .earnings-search svg {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 9px;
+    translate: 0 -50%;
+    pointer-events: none;
+  }
+  .earnings-search input { padding-inline-start: 31px; min-block-size: 29px; }
+  .earnings-shelf { margin-block-start: 9px; }
+  .earnings-shelf + .earnings-shelf {
+    border-block-start: 1px solid var(--zj-border);
+    padding-block-start: 11px;
+  }
+  .earnings-shelf-heading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 4px 10px;
+    margin-block-end: 9px;
+    font-size: 12px;
+  }
+  .earnings-shelf-heading h3 { margin: 0; font-size: 14px; }
+  .earnings-item-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 52px), 1fr));
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .earnings-item {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    min-inline-size: 0;
+    text-align: center;
+  }
+  .earnings-item-main {
+    display: grid;
+    place-items: center;
+    min-inline-size: 0;
+    min-block-size: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+  }
+  .earnings-item-main:hover:not([aria-disabled]) .earnings-item-icon { filter: brightness(1.12); }
+  .earnings-item-main[aria-disabled], .earnings-price-chip[aria-disabled] { cursor: wait; }
+  .earnings-item-icon {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    inline-size: 27px;
+    block-size: 24px;
+    border-radius: 9px;
+    color: #315746;
+    background: #9bb9aa59;
+    box-shadow: inset 0 1px #ffffff48;
+  }
+  .earnings-item-main .earnings-item-icon {
+    inline-size: 32px;
+    block-size: 32px;
+    background: none;
+    box-shadow: none;
+  }
+  .earnings-item-icon svg { inline-size: 17px; block-size: 17px; }
+  .earnings-price-chip {
+    display: inline-block;
+    justify-self: center;
+    max-inline-size: calc(100% - 6px);
+    min-block-size: 24px;
+    margin: 1px 3px 4px;
+    padding: 2px 5px;
+    border: 0;
+    border-radius: 7px;
+    background: #273b3116;
+    font-size: 10px;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .earnings-price-chip:hover { background: #e7f4e998; }
+  .earnings-quick-feedback { min-block-size: 19px; }
+  .earnings-quick-feedback .earnings-feedback { margin: 3px 0 0; }
+  .earnings-today {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 15rem;
+  }
+  .earnings-count { font-size: 12px; font-variant-numeric: tabular-nums; }
+  .earnings-receipt-empty {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    flex: 1;
+    min-block-size: 118px;
+    padding-block: 10px;
+    color: #3b4941;
+    text-align: center;
+  }
+  .earnings-receipt-empty p { margin: 5px 0 0; font-size: 12px; }
+  .earnings-receipts {
+    display: grid;
+    align-content: start;
+    flex: 1;
+    max-block-size: 31rem;
+    margin: 10px 0;
+    padding: 0;
+    overflow: auto;
+    list-style: none;
+  }
+  .earnings-receipts li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 0;
+    border-block-end: 1px solid var(--zj-border);
+    font-size: 12px;
+  }
+  .earnings-receipt-name { display: grid; gap: 2px; overflow-wrap: anywhere; }
+  .earnings-receipt-name small { font-size: 11px; color: #3f4843; }
+  .earnings-receipt-amount, .earnings-receipt-total span:last-child {
+    color: #204f3b;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .earnings-receipt-amount { max-inline-size: 11ch; text-align: end; }
+  .earnings-receipt-total {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 5px 10px;
+    margin-block-start: auto;
+    padding-block-start: 9px;
+    border-block-start: 1px dashed #364a4080;
+    font-size: 13px;
+  }
+  .earnings-receipt-total span:last-child { font-size: 17px; }
+  .earnings-item-icon.has-image { inline-size: 29px; block-size: 28px; background: none; box-shadow: none; }
+  .earnings-item-icon img { max-inline-size: 100%; max-block-size: 100%; object-fit: contain; }
+  .earnings-dialog-form { margin-block-start: 0; }
+}
+
+@container earnings (min-width: 700px) {
+  .earnings-view .earnings-desk { grid-template-columns: minmax(0, 5fr) minmax(218px, 2fr); align-items: stretch; }
+  .earnings-view .earnings-today-jump { display: none; }
+}
+
+@media (forced-colors: active) {
+  .earnings-view .earnings-price-chip { border: 1px solid ButtonText; }
+  .earnings-view .earnings-role-picker input:checked + span { border: 1px solid Highlight; }
+}

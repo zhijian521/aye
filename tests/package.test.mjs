@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { createRenderer, createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { AppShell, Button, Checkbox, CountBadge, IconRail, MetricCard, ProfileHeader, SelectField, ShortcutCard, SidebarToggle, SurfacePanel, Switch, Tabs, TextField, ZhijianIcons } from 'zhijian-ui'
+import { AppShell, Button, Checkbox, CountBadge, Dialog, IconRail, MetricCard, ProfileHeader, RailFlyout, SelectField, ShortcutCard, SidebarToggle, SurfacePanel, Switch, Tabs, TextField, ZhijianIcons } from 'zhijian-ui'
 
 async function render(component, props) {
   return renderToString(createSSRApp({ render: () => h(component, props) }))
@@ -35,6 +35,12 @@ function findNode(node, predicate) {
     if (match) return match
   }
 }
+
+test('Dialog names the native modal using its own heading and describes its disabled close control', async () => {
+  const html = await render(Dialog, { open: false, title: '编辑账目', description: '修改记录', dismissible: false })
+  assert.match(html, /<dialog[^>]*aria-labelledby="([^"]+)" aria-describedby="([^"]+)"[^>]*>.*?<h2[^>]*id="\1"[^>]*>编辑账目<\/h2>.*?<p[^>]*id="\2"[^>]*>修改记录<\/p>/s)
+  assert.match(html, /<button[^>]*aria-label="关闭弹窗"[^>]*disabled/)
+})
 
 test('SurfacePanel preserves the original two corners and can render all four', async () => {
   const corners = (html) => [...html.matchAll(/panel-corner corner-([\w-]+)[^>]*aria-hidden="true"/g)].map((match) => match[1])
@@ -213,6 +219,17 @@ test('the icon rail identifies the current section separately from the current p
   assert.match(html, /<nav[^>]*aria-label="一级导航".*aria-label="Settings".*<\/nav>/)
   assert.match(html, /aria-label="工具"[^>]*aria-current="location"/)
   assert.equal((html.match(/aria-current=/g) ?? []).length, 1)
+})
+
+test('the grouped flyout ships a closed popover and binds the trigger to it', async () => {
+  const html = await renderToString(h(RailFlyout, {
+    menu: { title: '工作台', groups: [{ label: '工作区', items: [{ id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon }] }], selected: 'home' },
+  }, { default: ({ triggerAttrs }) => h('button', triggerAttrs, '入口') }))
+  const id = html.match(/aria-controls="([^"]+)"/)?.[1]
+  assert.ok(id)
+  assert.match(html, /aria-expanded="false"[^>]*aria-keyshortcuts="ArrowRight ArrowDown"/)
+  assert.ok(html.includes(`id="${id}" popover="auto"`))
+  assert.match(html, /<ul[^>]*aria-label="工作区"[^>]*>.*aria-current="page"/)
 })
 
 test('the icon rail emits select when the already-active item is activated again', () => {

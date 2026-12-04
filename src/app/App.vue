@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
 import WindowControls from '../desktop/WindowControls.vue'
 import { isDesktopRuntime } from '../desktop/runtime'
 import { AppShell, IconRail, ProfileHeader, SidebarNav, SidebarToggle } from '../ui'
+import type { RailFlyoutMenu } from '../ui'
 import brandMark from './brand.svg'
 import { createWorkspacePages } from './pages'
 import type { WorkspacePage } from './pages'
@@ -21,25 +22,59 @@ const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPa
 })
 const page = ref<keyof typeof pages>('home')
 const activePage = computed<WorkspacePage>(() => pages[page.value])
-const standardSidebar = computed(() => {
-  const { sidebar, label, icon } = activePage.value
-  if (typeof sidebar === 'function') return
-  return { label: sidebar.label, groups: [{ label: sidebar.group, items: [{ id: page.value, label, icon }] }] }
+const selectedSidebarItem = computed(() => activePage.value.subpage?.selected.value ?? page.value)
+const contentLabel = computed(() => {
+  const { sidebar, label } = activePage.value
+  if (sidebar.render) return label
+  return sidebar.groups.flatMap(({ items }) => items).find(({ id }) => id === selectedSidebarItem.value)?.label ?? label
+})
+const railFlyouts = computed<Readonly<Record<string, RailFlyoutMenu>> | undefined>(() => {
+  if (sidebarOpen.value) return
+  return Object.fromEntries(Object.entries<WorkspacePage>(pages).map(([id, { label, entryLabel, sidebar }]) => [id, {
+    title: entryLabel ?? label,
+    groups: sidebar.groups,
+    selected: id === page.value ? selectedSidebarItem.value : undefined,
+  }]))
+})
+const renderContent = () => activePage.value.content({
+  label: contentLabel.value, description: activePage.value.description, homeDestinations,
 })
 
-const renderContent = () => activePage.value.content({ description: activePage.value.description, homeDestinations })
+function selectSidebarItem(id: string) {
+  const { subpage } = activePage.value
+  if (subpage) subpage.selected.value = id
+  else navigate(id)
+}
+
+function activatePage(id: keyof typeof pages, childId?: string) {
+  const { subpage }: WorkspacePage = pages[id]
+  const selected = childId ?? subpage?.resetOnEntry
+  if (subpage && selected !== undefined) subpage.selected.value = selected
+  page.value = id
+}
 
 function navigate(id: string) {
   if (!isPageId(id)) return
   sidebarOpen.value = true
-  const target: WorkspacePage = pages[id]
-  const { subpage } = target
-  if (subpage?.resetOnEntry !== undefined) subpage.selected.value = subpage.resetOnEntry
-  page.value = id
+  activatePage(id)
 }
 
-function openSettings() {
-  if (settingsItem) navigate(settingsItem.id)
+async function selectRail(id: string, childId?: string) {
+  if (!isPageId(id)) return
+  if (sidebarOpen.value) {
+    navigate(id)
+    return
+  }
+  const samePage = page.value === id
+  activatePage(id, childId ?? pages[id].sidebar.groups[0]?.items[0]?.id)
+  if (samePage) {
+    await nextTick()
+    if (workspacePage.value) revealPage(workspacePage.value)
+  }
+}
+
+function openSettings(childId?: string) {
+  if (settingsItem) void selectRail(settingsItem.id, childId)
 }
 
 function revealPage(content: HTMLElement) {
@@ -72,6 +107,7 @@ watch([page, () => activePage.value.subpage?.selected.value], ([nextPage], [prev
 
 function handleDesktopShortcut(event: KeyboardEvent) {
   if (event.defaultPrevented || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || event.isComposing) return
+  if (document.querySelector('dialog:modal')) return
   const id = desktopShortcuts.get(event.key)
   if (!id) return
   event.preventDefault()
@@ -90,16 +126,21 @@ onUnmounted(() => window.removeEventListener('keydown', handleDesktopShortcut))
       <template #rail>
         <IconRail :model-value="page" :items="railItems" navigation-label="一级导航" current-kind="location"
           primary-caption="AYE" :settings-caption="settingsItem ? 'PREFERENCES' : undefined" :show-settings="Boolean(settingsItem)"
-          :settings-label="settingsItem?.label" :settings-active="page === settingsItem?.id" @select="navigate" @settings="openSettings">
+          :settings-label="settingsItem?.label" :settings-active="page === settingsItem?.id"
+          :flyouts="railFlyouts" :settings-flyout="settingsItem ? railFlyouts?.[settingsItem.id] : undefined"
+          @select="selectRail" @subselect="selectRail" @settings="openSettings()" @settings-subselect="openSettings">
           <template #brand><img :src="brandMark" class="brand-mark" alt="Aye" width="24" height="24" /></template>
         </IconRail>
       </template>
       <template #sidebar>
-        <component v-if="typeof activePage.sidebar === 'function'" :is="activePage.sidebar" :key="page" />
-        <div v-else-if="standardSidebar" class="workspace-sidebar">
-          <ProfileHeader v-if="activePage.showProfile" v-bind="profile" description="个人工作台" />
-          <SidebarNav :key="page" class="zj-enter" :label="standardSidebar.label" :model-value="page"
-            :groups="standardSidebar.groups" @update:model-value="navigate" />
+        <div class="workspace-sidebar-frame">
+          <h2 v-if="page !== 'home'" class="workspace-sidebar-title">{{ activePage.entryLabel ?? activePage.label }}</h2>
+          <component v-if="activePage.sidebar.render" :is="activePage.sidebar.render" :key="page" />
+          <div v-else class="workspace-sidebar">
+            <ProfileHeader v-if="activePage.showProfile" v-bind="profile" description="个人工作台" />
+            <SidebarNav :key="page" class="zj-enter" :label="activePage.sidebar.label" :model-value="selectedSidebarItem"
+              :groups="activePage.sidebar.groups" @update:model-value="selectSidebarItem" />
+          </div>
         </div>
       </template>
       <template #header>
@@ -109,7 +150,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleDesktopShortcut))
           <WindowControls v-if="desktop" v-model:maximized="maximized" />
         </div>
       </template>
-      <div ref="workspacePage" class="workspace-page" role="region" :aria-label="activePage.label" tabindex="-1">
+      <div ref="workspacePage" class="workspace-page" role="region" :aria-label="contentLabel" tabindex="-1">
         <div :key="page" class="workspace-page-content">
           <component :is="renderContent" />
         </div>

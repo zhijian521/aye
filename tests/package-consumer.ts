@@ -1,5 +1,5 @@
 import { h } from 'vue'
-import { AppShell, Button, Checkbox, DocumentTree, IconRail, MetricCard, SelectField, ShortcutCard, SidebarToggle, SurfacePanel, Switch, Tabs, TextField, ZhijianIcons, type DocumentNode, type SelectOption, type ShortcutItem } from 'zhijian-ui'
+import { AppShell, Button, Checkbox, Dialog, DocumentTree, IconRail, MetricCard, RailFlyout, SelectField, ShortcutCard, SidebarToggle, SurfacePanel, Switch, Tabs, TextField, ZhijianIcons, type DocumentNode, type RailFlyoutMenu, type SelectOption, type ShortcutItem } from 'zhijian-ui'
 import 'zhijian-ui/style.css'
 
 const nodes: DocumentNode[] = [{ id: 'demo', label: 'Example' }]
@@ -8,12 +8,20 @@ const choices: readonly SelectOption[] = [{ value: 'compact', label: '紧凑' }]
 
 const shortcuts: readonly ShortcutItem[] = [{ id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon, description: '打开首页' }]
 
+const flyout: RailFlyoutMenu = {
+  title: '工作台', groups: [{ label: '工作区', items: [{ id: 'overview', label: '总览', icon: ZhijianIcons.HomeIcon }] }],
+  selected: 'overview',
+}
+
+type FlyoutTrigger = Parameters<NonNullable<InstanceType<typeof RailFlyout>['$slots']['default']>>[0]
+
 export function resetSidebar(shell: InstanceType<typeof AppShell>) {
   shell.scrollSidebarToTop()
 }
 
 export const examples = [
   h(ShortcutCard, { items: shortcuts, onSelect: (id: string) => id }),
+  h(Dialog, { open: false, title: '编辑账目', size: 'lg', dismissible: false, 'onUpdate:open': (open: boolean) => void open }),
   h(SurfacePanel, { corners: 'all' }),
   h(Button, { variant: 'primary', size: 'sm', type: 'submit', loading: true }),
   h(Switch, { modelValue: true, label: '自动刷新' }),
@@ -27,7 +35,12 @@ export const examples = [
   h(Tabs, { items: [{ id: 'workflows', label: 'Workflows' }], modelValue: 'workflows', focusPanel: false }),
   h(MetricCard, { label: 'Executions', value: 340, change: '204%' }),
   h(DocumentTree, { nodes, modelValue: 'demo' }),
+  h(RailFlyout, { menu: flyout, onSelect: (id: string) => id }, {
+    default: ({ triggerAttrs, close }: FlyoutTrigger) => h('button', { ...triggerAttrs, onClick: close }, '工作台'),
+  }),
   h(IconRail, {
+    flyouts: { home: flyout }, settingsFlyout: flyout,
+    onSubselect: (id: string, childId: string) => [id, childId],
     items: [{ id: 'home', label: '工作台', icon: ZhijianIcons.HomeIcon }],
     modelValue: 'home', currentKind: 'location', onSelect: (id: string) => id,
   }),

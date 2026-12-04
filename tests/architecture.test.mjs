@@ -13,8 +13,9 @@ const config = ts.readConfigFile(configPath, ts.sys.readFile)
 const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
 const layers = {
   app: ['app', 'desktop', 'features', 'ui'],
-  desktop: ['desktop', 'ui'],
-  features: ['features', 'ui'],
+  desktop: ['desktop', 'contracts', 'ui'],
+  features: ['features', 'contracts', 'ui'],
+  contracts: ['contracts'],
   ui: ['ui'],
 }
 

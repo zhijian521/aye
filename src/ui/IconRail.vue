@@ -11,31 +11,37 @@ withDefaults(defineProps<{
   showSettings?: boolean
   settingsLabel?: string
   settingsActive?: boolean
-}>(), { settingsLabel: 'Settings', navigationLabel: 'Primary navigation' })
-const emit = defineEmits<{ settings: [] }>()
+  currentKind?: 'page' | 'location'
+}>(), { settingsLabel: 'Settings', navigationLabel: 'Primary navigation', currentKind: 'page' })
+const emit = defineEmits<{ settings: []; select: [id: string] }>()
+
+function select(id: string) {
+  model.value = id
+  emit('select', id)
+}
 </script>
 
 <template>
-  <div class="rail">
+  <nav class="rail" :aria-label="navigationLabel">
     <div class="rail-upper" :class="{ 'has-caption': primaryCaption }">
-      <nav class="rail-nav" :aria-label="navigationLabel">
+      <div class="rail-nav">
         <div v-if="$slots.brand" class="rail-brand"><slot name="brand" /></div>
         <button v-for="item in items" :key="item.id" type="button" :aria-label="item.label"
-          :title="item.label" :aria-current="model === item.id ? 'page' : undefined" @click="model = item.id">
-          <component :is="item.icon" class="rg-icon" aria-hidden="true" />
+          :title="item.label" :aria-current="model === item.id ? currentKind : undefined" @click="select(item.id)">
+          <component :is="item.icon" class="zj-icon" aria-hidden="true" />
         </button>
-      </nav>
+      </div>
       <div v-if="primaryCaption" class="rail-caption">{{ primaryCaption }}</div>
     </div>
     <div class="rail-lower" v-if="showSettings || settingsCaption || $slots.settings">
       <div v-if="settingsCaption" class="rail-caption">{{ settingsCaption }}</div>
       <slot name="settings">
-        <button type="button" class="rail-settings" :aria-label="settingsLabel" :title="settingsLabel" :aria-current="settingsActive ? 'page' : undefined" @click="emit('settings')">
-          <SettingsIcon class="rg-icon" aria-hidden="true" />
+        <button type="button" class="rail-settings" :aria-label="settingsLabel" :title="settingsLabel" :aria-current="settingsActive ? currentKind : undefined" @click="emit('settings')">
+          <SettingsIcon class="zj-icon" aria-hidden="true" />
         </button>
       </slot>
     </div>
-  </div>
+  </nav>
 </template>
 
 <style scoped>
@@ -46,8 +52,8 @@ const emit = defineEmits<{ settings: [] }>()
   align-items: stretch;
   padding: 7.5px;
   border-radius: 18px;
-  background: var(--rg-surface);
-  box-shadow: inset 0 1px 1px #ffffff3d, var(--rg-rail-shadow, 0 11px 20px #2727273e);
+  background: var(--zj-surface);
+  box-shadow: inset 0 1px 1px #ffffff3d, var(--zj-rail-shadow, 0 11px 20px #2727273e);
 }
 .rail-upper { flex: 1; }
 .rail-upper.has-caption { flex: 3.12; }
@@ -58,7 +64,7 @@ const emit = defineEmits<{ settings: [] }>()
   border-right-color: #ffffff17;
   border-radius: 11px;
   color: #f2f5f3;
-  background: var(--rg-rail-dark,
+  background: var(--zj-rail-dark,
     radial-gradient(85% 42% at 57% 8%, #363638 0%, #2f2f31 39%, #242426 87%) padding-box,
     linear-gradient(155deg, #373739 6%, #262628 38%, #232325 84%) border-box);
   box-shadow: inset 0 1px 1px #ffffff13, inset 1px 0 2px #11111328,
@@ -74,21 +80,21 @@ const emit = defineEmits<{ settings: [] }>()
   place-items: center;
   width: 34px;
   height: 34px;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: 6px;
   padding: 0;
   color: inherit;
   background: transparent;
-  transition: background-color var(--rg-motion-fast, 140ms) ease-out;
+  transition: background-color var(--zj-motion-fast, 140ms) ease-out;
 }
 .rail-nav button:hover:not([aria-current]) { background-color: #ffffff15; }
 .rail-nav button[aria-current] {
-  border-color: #ffffff18 #ffffff28 #10101232 #ffffff0e;
-  background: var(--rg-rail-selected, linear-gradient(166deg, #626364 2%, #565758 48%, #444446 89%));
-  box-shadow: inset 0 1px 1px #ffffff13, inset -1px 0 1px #ffffff0c,
-    inset 0 -1px 2px #1717191f, 0 1px 2px #1010122e;
+  background: var(--zj-rail-selected, linear-gradient(180deg, #606060 0%, #525253 45%, #424244 100%));
+  /* A soft reflection on the upper edge, not a border around the key. */
+  box-shadow: inset 0 1px 1px #ffffff22, inset -1px 1px 1px #ffffff0d,
+    0 1px 1px #10101226;
 }
-.rail-nav button[aria-current] .rg-icon { filter: drop-shadow(0 0 2px #e6f3ec40); }
+.rail-nav button[aria-current] .zj-icon { filter: drop-shadow(0 0 1px #e6f3ec30); }
 .rail-nav button:focus-visible, .rail-settings:focus-visible { outline-color: #f2f5f3; }
 .rail-caption {
   display: grid;

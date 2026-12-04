@@ -13,7 +13,7 @@ const emit = defineEmits<{ toggle: [] }>()
     </span>
     <div class="profile-copy">
       <button v-if="$slots.menu" type="button" :aria-expanded="!!menuOpen" @click="emit('toggle')">
-        {{ name }} <ChevronDown class="rg-icon chevron" aria-hidden="true" />
+        {{ name }} <ChevronDown class="zj-icon chevron" aria-hidden="true" />
       </button>
       <strong v-else>{{ name }}</strong>
       <div v-if="description || email" class="profile-description">{{ description || email }}</div>
@@ -54,7 +54,7 @@ const emit = defineEmits<{ toggle: [] }>()
 }
 .is-compact .profile-copy :is(button, strong) { font-size: 12px; }
 .is-compact .profile-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.profile-copy .chevron { width: 10px; height: 10px; transition: rotate var(--rg-motion-fast, 140ms) ease-out; }
+.profile-copy .chevron { width: 10px; height: 10px; transition: rotate var(--zj-motion-fast, 140ms) ease-out; }
 .profile-copy button[aria-expanded='true'] .chevron { rotate: 180deg; }
-.profile-description { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--rg-muted); }
+.profile-description { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--zj-muted); }
 </style>

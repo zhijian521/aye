@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted } from 'vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 
 const appWindow = getCurrentWindow()
-const maximized = ref(false)
+const maximized = defineModel<boolean>('maximized', { required: true })
 let unlisten: (() => void) | undefined
 let disposed = false
 let dragOrigin: { x: number; y: number } | undefined
@@ -26,7 +26,8 @@ function dragWindow(event: MouseEvent) {
 
 async function syncMaximized() {
   try {
-    maximized.value = await appWindow.isMaximized()
+    const state = await appWindow.isMaximized()
+    if (!disposed) maximized.value = state
   } catch (error) {
     console.error('Could not read the window state', error)
   }
@@ -109,7 +110,7 @@ async function perform(action: 'minimize' | 'toggleMaximize' | 'close' | 'startD
   border-radius: 6px;
   color: #343635;
   background: transparent;
-  transition: background-color var(--rg-motion-fast, 140ms) ease-out, border-color var(--rg-motion-fast, 140ms) ease-out;
+  transition: background-color var(--zj-motion-fast, 140ms) ease-out, border-color var(--zj-motion-fast, 140ms) ease-out;
 }
 .window-controls button:hover { border-color: #ffffff38; background: #ffffff32; }
 .window-controls button:active { background: #25282718; }

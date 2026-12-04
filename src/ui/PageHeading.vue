@@ -21,12 +21,12 @@ withDefaults(defineProps<{
 .heading-copy { min-width: 0; }
 .heading-title {
   margin: 0;
-  font-size: var(--rg-heading-size, 24px);
+  font-size: var(--zj-heading-size, 24px);
   font-weight: 400;
   line-height: 1.17;
   letter-spacing: -.55px;
   overflow-wrap: anywhere;
 }
-.heading-description { margin: var(--rg-heading-gap, 5px) 0 0; color: var(--rg-heading-muted, var(--rg-muted)); font-size: var(--rg-heading-description-size, 13px); }
+.heading-description { margin: var(--zj-heading-gap, 5px) 0 0; color: var(--zj-heading-muted, var(--zj-muted)); font-size: var(--zj-heading-description-size, 13px); }
 .heading-actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 </style>

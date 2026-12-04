@@ -8,7 +8,7 @@ withDefaults(defineProps<{ label: string; showArrow?: boolean }>(), { showArrow:
   <button type="button" class="action-row">
     <slot name="icon" />
     <span>{{ label }}</span>
-    <ArrowRight v-if="showArrow" class="rg-icon action-arrow" aria-hidden="true" />
+    <ArrowRight v-if="showArrow" class="zj-icon action-arrow" aria-hidden="true" />
   </button>
 </template>
 
@@ -21,17 +21,17 @@ withDefaults(defineProps<{ label: string; showArrow?: boolean }>(), { showArrow:
   min-height: 34px;
   padding: 5px 9px;
   border: 1px dotted #5e605c78;
-  border-radius: var(--rg-radius, 10px);
+  border-radius: var(--zj-radius, 10px);
   background: transparent;
   text-align: start;
-  transition: background-color var(--rg-motion-fast, 140ms) ease-out;
+  transition: background-color var(--zj-motion-fast, 140ms) ease-out;
 }
 .action-row:hover { background-color: #ffffff24; }
 .action-row:active { background-color: #24242412; }
 .action-row .action-arrow {
   width: 12px;
   height: 12px;
-  transition: translate var(--rg-motion-fast, 140ms) var(--rg-motion-ease, ease-out);
+  transition: translate var(--zj-motion-fast, 140ms) var(--zj-motion-ease, ease-out);
 }
 @media (prefers-reduced-motion: no-preference) {
   .action-row:hover .action-arrow, .action-row:focus-visible .action-arrow { translate: 3px; }

@@ -53,10 +53,10 @@ function activate(node: DocumentNode) {
 
 <style scoped>
 .document-tree {
-  border: 1px solid var(--rg-border);
+  border: 1px solid var(--zj-border);
   border-top-color: #2426251c;
-  border-radius: var(--rg-radius);
+  border-radius: var(--zj-radius);
   padding: 6px 6px 0;
 }
-.empty-tree { margin: 5px 4px 11px; color: var(--rg-muted); font-size: 12px; }
+.empty-tree { margin: 5px 4px 11px; color: var(--zj-muted); font-size: 12px; }
 </style>

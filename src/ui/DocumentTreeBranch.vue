@@ -27,12 +27,12 @@ const emit = defineEmits<{ activate: [node: DocumentNode] }>()
         :aria-current="selected === node.id ? 'true' : undefined"
         :aria-expanded="node.children?.length ? expanded.has(node.id) : undefined"
         @click="emit('activate', node)">
-        <FolderOpenIcon v-if="expanded.has(node.id) && node.children?.length" class="rg-icon" aria-hidden="true" />
-        <FolderIcon v-else class="rg-icon" aria-hidden="true" />
+        <FolderOpenIcon v-if="expanded.has(node.id) && node.children?.length" class="zj-icon" aria-hidden="true" />
+        <FolderIcon v-else class="zj-icon" aria-hidden="true" />
         <span class="tree-label">{{ node.label }}</span>
         <CountBadge v-if="node.count !== undefined" :count="node.count" />
       </button>
-      <DocumentTreeBranch v-if="node.children?.length && expanded.has(node.id)" class="rg-enter"
+      <DocumentTreeBranch v-if="node.children?.length && expanded.has(node.id)" class="zj-enter"
         :nodes="node.children" :selected="selected" :expanded="expanded" :level="level + 1"
         @activate="emit('activate', $event)" />
     </li>
@@ -74,10 +74,10 @@ const emit = defineEmits<{ activate: [node: DocumentNode] }>()
   text-align: left;
   font-size: 12.5px;
   letter-spacing: -.2px;
-  transition: background-color var(--rg-motion-fast, 140ms) ease-out, color var(--rg-motion-fast, 140ms) ease-out;
+  transition: background-color var(--zj-motion-fast, 140ms) ease-out, color var(--zj-motion-fast, 140ms) ease-out;
 }
-.tree-row .rg-icon { color: var(--rg-muted); width: 15px; height: 15px; }
+.tree-row .zj-icon { color: var(--zj-muted); width: 15px; height: 15px; }
 .tree-row:hover, .tree-row[aria-current] { background: #24242419; }
-.tree-row[aria-current] .rg-icon { color: var(--rg-ink); }
+.tree-row[aria-current] .zj-icon { color: var(--zj-ink); }
 .tree-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

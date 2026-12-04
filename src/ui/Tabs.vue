@@ -40,18 +40,18 @@ function selectByKey(event: KeyboardEvent, index: number) {
 </template>
 
 <style scoped>
-.tab-list { display: flex; flex-wrap: wrap; gap: 5px 22px; border-bottom: 1px solid var(--rg-border); box-shadow: var(--rg-rule); }
+.tab-list { display: flex; flex-wrap: wrap; gap: 5px 22px; border-bottom: 1px solid var(--zj-border); box-shadow: var(--zj-rule); }
 .tab-list button {
   position: relative;
   padding: 0 0 11px;
   border: 0;
   background: transparent;
-  color: var(--rg-muted);
+  color: var(--zj-muted);
   white-space: nowrap;
   font-size: 13.5px;
-  transition: color var(--rg-motion-fast, 140ms) ease-out;
+  transition: color var(--zj-motion-fast, 140ms) ease-out;
 }
-.tab-list button:hover, .tab-list button[aria-selected='true'] { color: var(--rg-ink); }
+.tab-list button:hover, .tab-list button[aria-selected='true'] { color: var(--zj-ink); }
 .tab-list button[aria-selected='true']::after {
   content: '';
   position: absolute;
@@ -61,7 +61,7 @@ function selectByKey(event: KeyboardEvent, index: number) {
   background: linear-gradient(#d7d7d7, #a5a5a5);
   box-shadow: 0 1px 2px #24242440;
   transform-origin: left center;
-  animation: tab-indicator var(--rg-motion-enter, 180ms) var(--rg-motion-ease, ease-out) both;
+  animation: tab-indicator var(--zj-motion-enter, 180ms) var(--zj-motion-ease, ease-out) both;
 }
 @keyframes tab-indicator {
   from { opacity: .4; scale: .72 1; }

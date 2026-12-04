@@ -15,21 +15,21 @@ const visibleGroups = computed(() => {
 </script>
 
 <template>
-  <section class="component-index" aria-labelledby="component-index-title">
+  <section class="component-index zj-enter" aria-labelledby="component-index-title">
     <div class="index-title">
-      <h2 id="component-index-title">组件库</h2>
+      <h2 id="component-index-title">组件目录</h2>
       <span>{{ componentCatalog.length }} 项</span>
     </div>
     <SearchField v-model="query" label="搜索组件" placeholder="搜索组件" />
-    <SidebarNav v-if="visibleGroups.length" v-model="selected" label="组件目录" :groups="visibleGroups" />
+    <SidebarNav v-if="visibleGroups.length" v-model="selected" label="组件示例" :groups="visibleGroups" />
     <p v-else class="no-components" role="status">没有匹配的组件</p>
   </section>
 </template>
 
 <style scoped>
-.component-index { display: grid; align-content: start; gap: 19px; padding: 24px 19px 24px 21.5px; }
+.component-index { display: grid; align-content: start; gap: 12px; padding-block-start: 14px; border-top: 1px solid var(--zj-border); box-shadow: inset var(--zj-rule); }
 .index-title { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
-.index-title h2 { margin: 0; font-size: 17px; }
-.index-title span, .no-components { color: var(--rg-muted); font-size: 12px; }
+.index-title h2 { margin: 0; font-size: 13px; }
+.index-title span, .no-components { color: var(--zj-muted); font-size: 12px; }
 .no-components { margin: 0; }
 </style>

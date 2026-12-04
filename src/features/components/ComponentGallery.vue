@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import {
   ActionRow, AppShell, CountBadge, DocumentTree, EmptyState, IconRail, LoadingState,
-  MetricCard, PageHeading, ProfileHeader, ReagleIcons, SearchField, SidebarNav, SurfacePanel, Tabs,
+  MetricCard, PageHeading, ProfileHeader, ZhijianIcons, SearchField, SidebarNav, SurfacePanel, Tabs,
 } from '../../ui'
 import type { NavigationGroup, NavigationItem, TabItem } from '../../ui'
 import { sampleDocuments } from './examples'
@@ -11,9 +11,9 @@ import { componentCatalog } from './catalog'
 const props = defineProps<{ selected: string }>()
 const entry = computed(() => componentCatalog.find((item) => item.id === props.selected) ?? componentCatalog[0])
 const demoItems: readonly NavigationItem[] = [
-  { id: 'overview', label: '概览', icon: ReagleIcons.HomeIcon, count: 0 },
-  { id: 'activity', label: '动态', icon: ReagleIcons.ActivityIcon, count: 3 },
-  { id: 'archive', label: '归档', icon: ReagleIcons.ArchiveIcon },
+  { id: 'overview', label: '概览', icon: ZhijianIcons.HomeIcon, count: 0 },
+  { id: 'activity', label: '动态', icon: ZhijianIcons.ActivityIcon, count: 3 },
+  { id: 'archive', label: '归档', icon: ZhijianIcons.ArchiveIcon },
 ]
 const demoGroups: readonly NavigationGroup[] = [
   { label: '工作区', items: demoItems.slice(0, 2) },
@@ -35,11 +35,16 @@ const executions = ref(340)
 const loadingPreview = ref(true)
 const actionExpanded = ref(false)
 const emptyFilter = ref(true)
+
+function selectRailDemo(id: string) {
+  demoSelection.value = id
+  railSettings.value = false
+}
 </script>
 
 <template>
   <article class="component-gallery">
-    <div :key="entry.id" class="gallery-entry rg-enter">
+    <div :key="entry.id" class="gallery-entry">
       <PageHeading class="gallery-heading" :title="entry.id" :description="entry.detail" />
       <SurfacePanel as="section" class="component-preview" variant="glass" aria-label="交互预览">
         <template v-if="entry.id === 'AppShell'">
@@ -52,7 +57,8 @@ const emptyFilter = ref(true)
           </AppShell>
         </template>
         <div v-else-if="entry.id === 'IconRail'" class="rail-example">
-          <IconRail v-model="demoSelection" :items="demoItems" :show-settings="true" @update:model-value="railSettings = false" @settings="railSettings = !railSettings" />
+          <IconRail :model-value="railSettings ? '' : demoSelection" :items="demoItems"
+            show-settings :settings-active="railSettings" @select="selectRailDemo" @settings="railSettings = !railSettings" />
           <p aria-live="polite">{{ railSettings ? '设置' : demoName }}</p>
         </div>
         <div v-else-if="entry.id === 'SidebarNav'" class="compact-example">
@@ -73,7 +79,7 @@ const emptyFilter = ref(true)
           <DocumentTree v-model="selectedNode" v-model:expanded="expandedNodes" :nodes="sampleDocuments" :query="folderQuery" />
         </div>
         <Tabs v-else-if="entry.id === 'Tabs'" v-model="activeTab" :items="demoTabs" label="演示标签页" v-slot="{ active }">
-          <p :key="active.id" class="rg-enter">{{ active.label }}面板</p>
+          <p :key="active.id" class="zj-enter">{{ active.label }}面板</p>
         </Tabs>
         <div v-else-if="entry.id === 'MetricCard'" class="compact-example">
           <MetricCard label="Executions" :value="executions" change="204%" />
@@ -92,18 +98,18 @@ const emptyFilter = ref(true)
         <div v-else-if="entry.id === 'ActionRow'" class="compact-example">
           <ActionRow :label="actionExpanded ? '收起报告' : '查看报告'" :aria-expanded="actionExpanded"
             aria-controls="action-row-demo-report" @click="actionExpanded = !actionExpanded" />
-          <Transition name="rg-reveal">
-            <div v-show="actionExpanded" id="action-row-demo-report" class="rg-reveal" :inert="!actionExpanded">
-              <div class="rg-reveal-inner"><SurfacePanel variant="quiet">本期共有 340 次工作流执行。</SurfacePanel></div>
+          <Transition name="zj-reveal">
+            <div v-show="actionExpanded" id="action-row-demo-report" class="zj-reveal" :inert="!actionExpanded">
+              <div class="zj-reveal-inner"><SurfacePanel variant="quiet">本期共有 340 次工作流执行。</SurfacePanel></div>
             </div>
           </Transition>
         </div>
         <div v-else-if="entry.id === 'EmptyState'" class="state-demo">
-          <EmptyState v-if="emptyFilter" class="rg-enter" title="没有匹配的文件" description="清除筛选可以查看现有文件。">
-            <template #icon><ReagleIcons.FolderOpenIcon class="rg-icon" aria-hidden="true" /></template>
+          <EmptyState v-if="emptyFilter" class="zj-enter" title="没有匹配的文件" description="清除筛选可以查看现有文件。">
+            <template #icon><ZhijianIcons.FolderOpenIcon class="zj-icon" aria-hidden="true" /></template>
             <template #actions><button type="button" class="demo-button" @click="emptyFilter = false">清除筛选</button></template>
           </EmptyState>
-          <div v-else class="state-result rg-enter">
+          <div v-else class="state-result zj-enter">
             <p role="status">已找到 5 个文件。</p>
             <button type="button" class="demo-button" @click="emptyFilter = true">应用筛选</button>
           </div>
@@ -111,23 +117,23 @@ const emptyFilter = ref(true)
         <div v-else-if="entry.id === 'LoadingState'" class="compact-example">
           <div class="loading-demo-content">
             <LoadingState v-if="loadingPreview" label="正在加载工作流" :rows="4" />
-            <SurfacePanel v-else class="rg-enter" variant="quiet" role="status">已加载 3 条工作流。</SurfacePanel>
+            <SurfacePanel v-else class="zj-enter" variant="quiet" role="status">已加载 3 条工作流。</SurfacePanel>
           </div>
           <button type="button" class="demo-button demo-load" @click="loadingPreview = !loadingPreview">
             {{ loadingPreview ? '完成加载' : '重新加载' }}
           </button>
         </div>
         <ul v-else class="icon-grid" aria-label="可复用图标">
-          <li v-for="(icon, name) in ReagleIcons" :key="name">
-            <component :is="icon" class="rg-icon" />
+          <li v-for="(icon, name) in ZhijianIcons" :key="name">
+            <component :is="icon" class="zj-icon" />
             <span>{{ name }}</span>
           </li>
         </ul>
       </SurfacePanel>
       <section class="component-import" aria-labelledby="import-title">
         <h2 id="import-title">项目中使用</h2>
-        <pre><code>import { {{ entry.id }} } from 'reagle-ui'
-import 'reagle-ui/style.css'</code></pre>
+        <pre><code>import { {{ entry.id }} } from 'zhijian-ui'
+import 'zhijian-ui/style.css'</code></pre>
       </section>
     </div>
   </article>
@@ -136,28 +142,28 @@ import 'reagle-ui/style.css'</code></pre>
 <style scoped>
 .component-gallery { min-width: 0; padding: clamp(18px, 3vw, 34px); }
 .gallery-entry { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 22px; }
-.gallery-heading { --rg-heading-size: 28px; --rg-heading-gap: 7px; --rg-heading-muted: #444747; --rg-heading-description-size: 14px; }
-.component-preview { --rg-panel-padding: clamp(14px, 2.4vw, 24px); --rg-panel-radius: 12px; min-height: 166px; }
+.gallery-heading { --zj-heading-size: 28px; --zj-heading-gap: 7px; --zj-heading-muted: #444747; --zj-heading-description-size: 14px; }
+.component-preview { --zj-panel-padding: clamp(14px, 2.4vw, 24px); --zj-panel-radius: 12px; min-height: 166px; }
 .panel-examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: 12px; }
 .state-demo { display: grid; place-items: center; min-height: 116px; }
 .state-result { text-align: center; }
 .state-result p { margin: 0 0 12px; font-size: 12px; }
-.demo-button { border: 1px solid var(--rg-border); border-radius: 6px; padding: 5px 9px; background: #ffffff34; }
+.demo-button { border: 1px solid var(--zj-border); border-radius: 6px; padding: 5px 9px; background: #ffffff34; }
 .demo-button:hover { background: #ffffff50; }
 .demo-load { justify-self: start; }
 .loading-demo-content { min-height: 88px; }
 .demo-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: #343737; font-size: 13px; }
-.demo-control input[type='number'] { width: 100px; padding: 5px 8px; border: 1px solid var(--rg-border); border-radius: 6px; background: #ffffff40; }
+.demo-control input[type='number'] { width: 100px; padding: 5px 8px; border: 1px solid var(--zj-border); border-radius: 6px; background: #ffffff40; }
 .demo-control input[type='checkbox'] { accent-color: #2d4741; }
-.layout-example { --rg-shell-height: 218px; --rg-sidebar-width: 142px; --rg-rail-width: 54px; margin-top: 14px; }
-.layout-header { margin-inline: 12px; padding: 10px 4px 7px; border-bottom: 1px solid var(--rg-border); color: var(--rg-muted); font-size: 12px; }
+.layout-example { --zj-shell-height: 218px; --zj-sidebar-width: 142px; --zj-rail-width: 54px; margin-top: 14px; }
+.layout-header { margin-inline: 12px; padding: 10px 4px 7px; border-bottom: 1px solid var(--zj-border); color: var(--zj-muted); font-size: 12px; }
 .layout-menu { padding: 12px 8px; }
 .layout-content { padding: 18px; }
 .rail-example { display: grid; grid-template-columns: 58px 1fr; align-items: start; gap: 18px; min-height: 178px; }
 .rail-example .rail { height: 100%; }
 .rail-example p, .demo-value { margin: 0; color: #343737; }
 .compact-example { display: grid; gap: 12px; width: min(100%, 420px); }
-.account-example { width: max-content; max-width: 100%; margin-top: 8px; padding: 7px 9px; border: 1px solid var(--rg-border); border-radius: 6px; background: #ffffff39; overflow-wrap: anywhere; }
+.account-example { width: max-content; max-width: 100%; margin-top: 8px; padding: 7px 9px; border: 1px solid var(--zj-border); border-radius: 6px; background: #ffffff39; overflow-wrap: anywhere; }
 .example-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 14px; }
 .example-field { display: grid; gap: 6px; color: #343737; }
 .example-fields .demo-value { grid-column: 1 / -1; }
@@ -165,8 +171,8 @@ import 'reagle-ui/style.css'</code></pre>
 .badge-samples { display: flex; align-items: center; gap: 12px; }
 .badge-samples > * { min-width: 24px; height: 24px; padding-inline: 6px; font-size: 12px; }
 .icon-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 106px), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
-.icon-grid li { display: grid; justify-items: center; align-content: center; gap: 7px; min-height: 68px; padding: 7px 3px; border: 1px solid var(--rg-border); border-radius: 7px; text-align: center; }
-.icon-grid .rg-icon { width: 23px; height: 23px; }
+.icon-grid li { display: grid; justify-items: center; align-content: center; gap: 7px; min-height: 68px; padding: 7px 3px; border: 1px solid var(--zj-border); border-radius: 7px; text-align: center; }
+.icon-grid .zj-icon { width: 23px; height: 23px; }
 .icon-grid span { font-size: 10px; overflow-wrap: anywhere; }
 .component-import h2 { margin: 0 0 8px; font-size: 14px; }
 .component-import pre { margin: 0; padding: 13px; border: 1px solid #ffffff4a; border-radius: 9px; background: #292b2b; color: #e2ece7; font-size: 12px; overflow-x: auto; }

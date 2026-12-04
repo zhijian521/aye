@@ -15,13 +15,15 @@
 | `npm run desktop:build -- -- --locked` | 使用 Rust 锁文件构建 Windows 正式版与 NSIS 安装器 |
 | `npm pack --dry-run` | 在组件库构建后，检查 `.tgz` 的分发清单 |
 
-默认 EXE 位于 `src-tauri/target/release/reagle-desktop.exe`，安装器在同目录的 `bundle/nsis/`。如果旧 EXE 正在运行，可以先由用户关闭旧窗口，或给本次构建单独指定 `CARGO_TARGET_DIR`；不要强制结束其它实例。Web、组件库和桌面编译产物均不入库。
+默认 EXE 位于 `src-tauri/target/release/aye.exe`，安装器在同目录的 `bundle/nsis/`。如果旧 EXE 正在运行，可以先由用户关闭旧窗口，或给本次构建单独指定 `CARGO_TARGET_DIR`；不要强制结束其它实例。Web、组件库和桌面编译产物均不入库。
+
+Aye 沿用内部标识 `com.zhijian.workbench`，与更早的 Reagle 原型是不同的安装标识。没有需要迁移的工作数据；已安装旧原型时可以先卸载旧版，以免应用列表出现两个入口。若需重制 Windows 图标，从 `src/app/brand.svg` 用 `npm run tauri -- icon src/app/brand.svg --output <临时目录>` 生成，只同步 `icon.ico` 到 `src-tauri/icons/`。
 
 ## 质量门禁
 
 - 提交前跑 `npm run check`、`npm run build:frontend` 和 `git diff --check`。GitHub CI 在 push / PR 时执行前端及组件包验证和 Rust 格式检查；不发布产物，也不能替代 Windows 原生手测。
-- 导航和外壳检查：默认首页、原版首页往返、所有可见入口、进出组件库、搜索有／无结果、焦点与键盘导航、窄窗口（桌面最小 700×600）和减少动态效果。
-- 桌面检查：透明留白、拖动／双击窗口顶栏、最小化、最大化、还原、关闭。Web 预览不应出现原生窗口控制。
+- 导航和外壳检查：默认首页、一级分区与二级高亮联动、原版首页往返、所有可见入口、进出组件库、搜索有／无结果、焦点与键盘导航、窄窗口（桌面最小 700×600）和减少动态效果。
+- 桌面检查：透明留白、拖动／双击窗口顶栏、最小化、最大化、还原、关闭。最大化时直边应贴齐窗口外缘并保留圆角，恢复普通窗口后应还原外圈留白。Web 预览不应出现原生窗口控制。
 - 字体检查：确认中文、英文和数字使用主题字体且统一使用 400 字重；用断网的桌面应用验证，检查罕见字回退和两份 OFL 文本是否进包。改动组件包时另跑 `npm pack --dry-run`。
 
 ## 发布约定

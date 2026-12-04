@@ -13,7 +13,7 @@ withDefaults(defineProps<{ groups: readonly NavigationGroup[]; label?: string }>
       <ul :aria-label="group.label">
         <li v-for="item in group.items" :key="item.id">
           <button type="button" class="nav-item" :aria-current="model === item.id ? 'page' : undefined" @click="model = item.id">
-            <component :is="item.icon" class="rg-icon" aria-hidden="true" />
+            <component :is="item.icon" class="zj-icon" aria-hidden="true" />
             <span class="label">{{ item.label }}</span>
             <CountBadge v-if="item.count !== undefined" :count="item.count" />
           </button>
@@ -24,8 +24,8 @@ withDefaults(defineProps<{ groups: readonly NavigationGroup[]; label?: string }>
 </template>
 
 <style scoped>
-.nav-group + .nav-group { border-top: 1px solid var(--rg-border); box-shadow: inset var(--rg-rule); margin-top: 9px; padding-top: 14px; }
-.group-label { color: var(--rg-muted); font-size: 12px; margin: 0 0 6px; }
+.nav-group + .nav-group { border-top: 1px solid var(--zj-border); box-shadow: inset var(--zj-rule); margin-top: 9px; padding-top: 14px; }
+.group-label { color: var(--zj-muted); font-size: 12px; margin: 0 0 6px; }
 ul { margin: 0; padding: 0; list-style: none; }
 .nav-item {
   display: flex;
@@ -37,16 +37,16 @@ ul { margin: 0; padding: 0; list-style: none; }
   position: relative;
   isolation: isolate;
   border: 1px solid transparent;
-  border-radius: var(--rg-radius);
+  border-radius: var(--zj-radius);
   background: none;
   text-align: left;
   font-size: 13.25px;
-  transition: background-color var(--rg-motion-fast, 140ms) ease-out;
+  transition: background-color var(--zj-motion-fast, 140ms) ease-out;
   letter-spacing: -.2px;
 }
 .nav-item .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-item:hover:not([aria-current]) { background-color: #ffffff19; }
-.nav-item[aria-current] { --rg-badge-surface: #ffffff61; }
+.nav-item[aria-current] { --zj-badge-surface: #ffffff61; }
 .nav-item::before {
   content: '';
   position: absolute;
@@ -57,12 +57,12 @@ ul { margin: 0; padding: 0; list-style: none; }
   border-color: #eff6f37a #e9f2ed70 #f0f7f478 #ebf3ef55;
   background:
     linear-gradient(180deg, #242a2907, #242a2910 8%, transparent 24%, transparent 90%, #eef8f118),
-    var(--rg-glow, linear-gradient(105deg, #a9abaa, #c5ccca));
+    var(--zj-glow, linear-gradient(105deg, #a9abaa, #c5ccca));
   box-shadow: inset 0 1px 1px #f4f8f536, inset 0 3px 3px -2px #222a2917,
     inset 1px 0 2px #242a2924, inset -1px -1px 1px #ecf6f036,
     0 -1px 1px #242a2909, 0 2px 2px #edf5f11a;
   opacity: 0;
-  transition: opacity var(--rg-motion-fast, 140ms) ease-out;
+  transition: opacity var(--zj-motion-fast, 140ms) ease-out;
 }
 .nav-item[aria-current]::before { opacity: 1; }
 </style>

@@ -10,7 +10,7 @@ withDefaults(defineProps<{ label: string; placeholder?: string; variant?: 'inset
 
 <template>
   <label class="search-field" :class="`is-${variant}`">
-    <Search class="rg-icon" aria-hidden="true" />
+    <Search class="zj-icon" aria-hidden="true" />
     <input v-model="model" type="search" :aria-label="label" :placeholder="placeholder" />
   </label>
 </template>
@@ -22,26 +22,26 @@ withDefaults(defineProps<{ label: string; placeholder?: string; variant?: 'inset
   gap: 8px;
   height: 35px;
   padding-inline: 10px;
-  border-radius: var(--rg-radius);
-  color: var(--rg-ink);
+  border-radius: var(--zj-radius);
+  color: var(--zj-ink);
   border: 1px solid transparent;
-  transition: background-color var(--rg-motion-fast, 140ms) ease-out,
-    box-shadow var(--rg-motion-fast, 140ms) ease-out;
+  transition: background-color var(--zj-motion-fast, 140ms) ease-out,
+    box-shadow var(--zj-motion-fast, 140ms) ease-out;
 }
 .is-inset {
   padding-inline: 9px;
-  background-color: var(--rg-search-inset, #191a1a0d);
+  background-color: var(--zj-search-inset, #191a1a0d);
   box-shadow: inset 0 1px 2px #27272726, inset -1px 0 1px #27272722,
     inset 0 -1px 1px #f5f8f432, -1px 1px 1px #f4f6f436;
 }
 .is-outline {
-  background-color: var(--rg-search-outline, transparent);
+  background-color: var(--zj-search-outline, transparent);
   border: 1px dotted #565b5751;
 }
 .search-field:focus-within {
   outline: none;
   border-color: transparent;
-  background-color: var(--rg-search-focus, #e9f1ed56);
+  background-color: var(--zj-search-focus, #e9f1ed56);
   box-shadow: none;
 }
 input {
@@ -55,7 +55,7 @@ input {
   font-size: 12px;
 }
 .search-field input:focus-visible { outline: none; }
-input::placeholder { color: var(--rg-muted); opacity: 1; }
+input::placeholder { color: var(--zj-muted); opacity: 1; }
 @media (forced-colors: active) {
   .search-field:focus-within { outline: 2px solid Highlight; outline-offset: 1px; }
 }

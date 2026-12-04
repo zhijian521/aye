@@ -1,70 +1,70 @@
 @import './fonts/fonts.css';
 
-.reagle-ui {
-  --rg-font: 'Nunito Variable', 'Reagle Rounded SC', 'Microsoft YaHei', system-ui, sans-serif;
-  --rg-ink: #101011;
-  --rg-muted: #626463;
-  --rg-surface: #a8a8a8;
-  --rg-rule: 0 1px #ffffff28;
-  --rg-border: #24262522;
-  --rg-edge: #ffffff30;
-  --rg-accent: #d6e6df;
-  --rg-glow: linear-gradient(105deg, #a6a6a6, #b9bdbc 54%, #cad3ce);
-  --rg-focus: #263e35;
-  --rg-radius: 10px;
-  --rg-motion-fast: 140ms;
-  --rg-motion-enter: 180ms;
-  --rg-motion-ease: cubic-bezier(.2, .65, .3, 1);
-  font-family: var(--rg-font);
+.zhijian-ui {
+  --zj-font: 'Nunito Variable', 'Zhijian Rounded SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --zj-ink: #101011;
+  --zj-muted: #626463;
+  --zj-surface: #a8a8a8;
+  --zj-rule: 0 1px #ffffff28;
+  --zj-border: #24262522;
+  --zj-edge: #ffffff30;
+  --zj-accent: #d6e6df;
+  --zj-glow: linear-gradient(105deg, #a6a6a6, #b9bdbc 54%, #cad3ce);
+  --zj-focus: #263e35;
+  --zj-radius: 10px;
+  --zj-motion-fast: 140ms;
+  --zj-motion-enter: 180ms;
+  --zj-motion-ease: cubic-bezier(.2, .65, .3, 1);
+  font-family: var(--zj-font);
   font-weight: 400;
   font-synthesis: none;
-  color: var(--rg-ink);
+  color: var(--zj-ink);
   font-size: 14px;
   line-height: 1.35;
 }
 
-.reagle-ui, .reagle-ui *, .reagle-ui *::before, .reagle-ui *::after {
+.zhijian-ui, .zhijian-ui *, .zhijian-ui *::before, .zhijian-ui *::after {
   box-sizing: border-box;
 }
 
 /* Keep semantic emphasis without the browser's default bold weight. */
-.reagle-ui :where(h1, h2, h3, h4, h5, h6, strong, b, th) { font-weight: 400; }
+.zhijian-ui :where(h1, h2, h3, h4, h5, h6, strong, b, th) { font-weight: 400; }
 
-.reagle-ui :where(button, input, select, textarea) {
+.zhijian-ui :where(button, input, select, textarea) {
   font: inherit;
   color: inherit;
 }
 
-.reagle-ui :where(button) {
+.zhijian-ui :where(button) {
   cursor: pointer;
 }
 
-.reagle-ui :where(button, a, input):focus-visible {
-  outline: 2px solid var(--rg-focus);
+.zhijian-ui :where(button, a, input):focus-visible {
+  outline: 2px solid var(--zj-focus);
   outline-offset: 2px;
 }
 
-.reagle-ui .rg-icon {
+.zhijian-ui .zj-icon {
   width: 16px;
   height: 16px;
   flex: none;
   stroke-width: 1.65;
 }
 
-.reagle-ui .rg-enter { animation: rg-enter var(--rg-motion-enter) var(--rg-motion-ease); }
-@keyframes rg-enter {
+.zhijian-ui .zj-enter { animation: zj-enter var(--zj-motion-enter) var(--zj-motion-ease); }
+@keyframes zj-enter {
   from { opacity: .35; translate: 0 4px; }
   to { opacity: 1; translate: 0 0; }
 }
 
-.reagle-ui .rg-reveal { display: grid; grid-template-rows: 1fr; }
-.reagle-ui .rg-reveal-inner { min-height: 0; overflow: hidden; }
-.reagle-ui .rg-reveal-enter-active, .reagle-ui .rg-reveal-leave-active {
-  transition: grid-template-rows var(--rg-motion-enter) var(--rg-motion-ease), opacity var(--rg-motion-fast) ease-out;
+.zhijian-ui .zj-reveal { display: grid; grid-template-rows: 1fr; }
+.zhijian-ui .zj-reveal-inner { min-height: 0; overflow: hidden; }
+.zhijian-ui .zj-reveal-enter-active, .zhijian-ui .zj-reveal-leave-active {
+  transition: grid-template-rows var(--zj-motion-enter) var(--zj-motion-ease), opacity var(--zj-motion-fast) ease-out;
 }
-.reagle-ui .rg-reveal-enter-from, .reagle-ui .rg-reveal-leave-to { grid-template-rows: 0fr; opacity: 0; }
+.zhijian-ui .zj-reveal-enter-from, .zhijian-ui .zj-reveal-leave-to { grid-template-rows: 0fr; opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .reagle-ui { --rg-motion-fast: 0ms; --rg-motion-enter: 0ms; }
-  .reagle-ui .rg-enter { animation: none; }
+  .zhijian-ui { --zj-motion-fast: 0ms; --zj-motion-enter: 0ms; }
+  .zhijian-ui .zj-enter { animation: none; }
 }

@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Reagle Desktop",
+  "productName": "Aye",
   "version": "0.1.2",
-  "identifier": "com.reagle.desktop",
+  "identifier": "com.zhijian.workbench",
   "build": {
     "beforeDevCommand": "npm run dev -- --host 127.0.0.1 --port 1420 --strictPort",
     "devUrl": "http://127.0.0.1:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Reagle · 个人工作台",
+        "title": "Aye",
         "decorations": false,
         "shadow": false,
         "transparent": true,

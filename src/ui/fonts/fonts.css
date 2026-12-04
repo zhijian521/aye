@@ -51,8 +51,8 @@
 
 /* Offline GB 2312 subsets; uncommon CJK characters use the system fallback. */
 @font-face {
-  font-family: 'Reagle Rounded SC';
-  src: url('./reagle-rounded-sc-regular.woff2?no-inline') format('woff2');
+  font-family: 'Zhijian Rounded SC';
+  src: url('./zhijian-rounded-sc-regular.woff2?no-inline') format('woff2');
   font-style: normal;
   font-weight: 400;
   font-display: swap;

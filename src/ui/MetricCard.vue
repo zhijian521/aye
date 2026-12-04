@@ -9,7 +9,7 @@ defineProps<{ label: string; value: string | number; change?: string }>()
     <div class="metric-label">{{ label }}</div>
     <div class="metric-summary">
       <strong>{{ value }}</strong>
-      <span v-if="change" class="metric-change"><ArrowUp class="rg-icon" aria-hidden="true" />{{ change }}</span>
+      <span v-if="change" class="metric-change"><ArrowUp class="zj-icon" aria-hidden="true" />{{ change }}</span>
       <slot name="summary" />
     </div>
   </section>
@@ -25,7 +25,7 @@ defineProps<{ label: string; value: string | number; change?: string }>()
   border: 1px solid #f9fdf83b;
   border-color: #f6fbf77d #eef4ef23 #eff5ef3d #f5faf44e;
   border-radius: 9px;
-  background: var(--rg-metric-surface,
+  background: var(--zj-metric-surface,
     linear-gradient(180deg, #e9eeea12, transparent 28%, #3539360d 94%, #eef3ef10),
     linear-gradient(108deg, #cad5cf4c, #edf3ef12));
   box-shadow: inset 0 1px 1px #f5faf73c, inset 0 3px 3px -2px #252c2742,
@@ -34,7 +34,7 @@ defineProps<{ label: string; value: string | number; change?: string }>()
 .metric-label { font-size: 16px; letter-spacing: -.3px; }
 .metric-summary { display: flex; gap: 5px; margin-left: -2px; align-items: baseline; }
 .metric-summary strong {
-  font-family: var(--rg-metric-font, var(--rg-font, sans-serif));
+  font-family: var(--zj-metric-font, var(--zj-font, sans-serif));
   font-size: clamp(42px, 8vw, 65px);
   line-height: .92;
   font-weight: 400;
@@ -53,5 +53,5 @@ defineProps<{ label: string; value: string | number; change?: string }>()
   font-size: 12px;
   letter-spacing: -.2px;
 }
-.metric-change .rg-icon { width: 11px; height: 11px; stroke-width: 2.25; }
+.metric-change .zj-icon { width: 11px; height: 11px; stroke-width: 2.25; }
 </style>

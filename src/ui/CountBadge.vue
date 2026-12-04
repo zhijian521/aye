@@ -13,9 +13,9 @@ defineProps<{ count: number }>()
   padding-inline: 3px;
   flex: none;
   border-radius: 999px;
-  background: var(--rg-badge-surface, #ffffff1f);
+  background: var(--zj-badge-surface, #ffffff1f);
   box-shadow: inset 0 1px 1px #ffffff28;
-  color: var(--rg-muted);
+  color: var(--zj-muted);
   font-size: 9px;
   font-variant-numeric: tabular-nums;
   line-height: 1;

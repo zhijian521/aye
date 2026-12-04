@@ -16,7 +16,7 @@ const rowCount = computed(() => Number.isFinite(props.rows) ? Math.max(1, Math.m
 
 <style scoped>
 .loading-state { display: grid; gap: 12px; width: min(100%, 420px); }
-.loading-label { color: var(--rg-muted); font-size: 12px; }
+.loading-label { color: var(--zj-muted); font-size: 12px; }
 .loading-lines { display: grid; gap: 9px; }
 .loading-line {
   position: relative;

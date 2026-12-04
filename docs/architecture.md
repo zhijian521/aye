@@ -7,13 +7,13 @@ src/
   main.ts                WebView / Web 共用入口
   app/                   工作台组合层：页面注册、导航、外壳与全局交互
   features/
-    home/                首页与可访问模块清单
+    overview/            首页和工具总览，共用清单视图
     components/          组件库目录、交互示例和专用示例数据
     legacy-home/         原版 Dashboard 对照页、配套侧栏和独立演示数据
     settings/            设置视图
   desktop/               Tauri 前端桥接和原生窗口控件
   ui/                    与应用无关的 Vue 组件、图标、类型和主题
-  lib.ts                 reagle-ui 打包入口
+  lib.ts                 zhijian-ui 打包入口
 src-tauri/               Rust、原生窗口配置、能力白名单和打包
 public/licenses/         随 Web、桌面和组件产物分发的字体授权
 scripts/                 可复现的维护工具（不进入运行时）
@@ -26,7 +26,7 @@ docs/                    维护与设计文档
 ## 接入一个模块
 
 1. 在 `src/features/<id>/` 放页面、模块专用状态和测试。只有真正跨模块复用的展示组件才放进 `src/ui`。
-2. 在 `src/app/pages.ts` 注册稳定 ID、名称、图标和描述，并在 `src/app/App.vue` 接入实际视图。首页从注册表生成入口；若需要侧栏或图标栏常驻，将该项列入导航。不要注册尚未实现的空页面。
+2. 在 `src/app/pages.ts` 的 `workspacePages` 注册稳定 ID、名称、图标和描述，并在 `src/app/App.vue` 接入实际视图。将页面加入 `workspaceSections` 中唯一一个分区的 `pages` 列表；列表首项是一级入口的默认页，常规分区也用该列表生成二级菜单。「原版首页」有独立的一级入口，使用对照页自己的演示侧栏。新工具放入 `tools.pages`，工具总览自动收录。不要注册尚未实现的空页面。
 3. 如果接入外部数据，先在模块内定义类型、错误语义及加载／空／错误状态。把传输或原生调用放在明确的适配器，视图不应判断平台、处理令牌或直接操作磁盘。
 4. 测试成功、无数据、失败和切换页面等关键路径；加入持久化时，补充数据归属、存储位置、清理／迁移方式。
 

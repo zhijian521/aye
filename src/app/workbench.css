@@ -9,15 +9,28 @@ body { margin: 0; }
     radial-gradient(ellipse at 24% 69%, #7f7f7f 0%, #8d8d8d 52%, #aaa 100%);
 }
 .workspace { max-width: 1380px; margin-inline: auto; }
-.workbench.is-legacy:not(.is-desktop) > .workspace { --rg-shell-height: 844px; }
+.workbench:not(.is-desktop) { --web-rail-inset: 18px; }
+.workbench:not(.is-desktop) > .workspace > .shell-rail {
+  position: sticky;
+  top: var(--web-rail-inset);
+  align-self: start;
+  height: min(680px, calc(100dvh - 2 * var(--web-rail-inset)));
+  min-height: 190px;
+}
+.workbench.is-legacy:not(.is-desktop) > .workspace { --zj-shell-height: 844px; }
 .workspace-sidebar { display: grid; align-content: start; gap: 24px; padding: 22px 19px 19px 21px; }
 .workbench-view { padding: 32px 30px 30px; }
 .workspace-page:focus { outline: none; }
+/* Animate the incoming page once; the scrollport and panel background never unmount. */
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-page-content { animation: workspace-page-enter var(--zj-motion-fast) ease-out; }
+}
+@keyframes workspace-page-enter {
+  from { opacity: .82; }
+  to { opacity: 1; }
+}
 .web-sidebar-controls { padding: 10px 12px 0; }
-.brand-mark { position: relative; display: block; width: 18px; height: 20px; }
-.brand-mark i { position: absolute; top: 1px; left: 8px; width: 1px; height: 18px; border-radius: 2px; background: #f5f5f5; }
-.brand-mark i:nth-child(2) { rotate: 45deg; }
-.brand-mark i:nth-child(3) { rotate: -45deg; }
+.brand-mark { display: block; width: 24px; height: 24px; }
 .sidebar-toggle {
   display: grid;
   place-items: center;
@@ -29,18 +42,18 @@ body { margin: 0; }
   border-radius: 6px;
   background: transparent;
   color: #535453;
-  transition: background-color var(--rg-motion-fast) ease-out, color var(--rg-motion-fast) ease-out;
+  transition: background-color var(--zj-motion-fast) ease-out, color var(--zj-motion-fast) ease-out;
 }
-.sidebar-toggle .rg-icon { width: 17px; height: 17px; }
+.sidebar-toggle .zj-icon { width: 17px; height: 17px; }
 .sidebar-toggle:hover { background: #ffffff32; color: #141414; }
 .sidebar-toggle:active { background: #25282718; }
 
 @media (max-width: 760px) {
   .workbench:not(.is-desktop) { padding: 18px 12px; }
-  .workbench:not(.is-desktop) .workspace { --rg-rail-width: 47px; }
+  .workbench:not(.is-desktop) .workspace { --zj-rail-width: 47px; }
   .workbench:not(.is-desktop) :is(.rail-upper, .rail-lower) { padding-inline: 4px; }
   .workspace-sidebar, .workbench-view { padding-inline: 14px; }
-  .workbench.is-legacy:not(.is-desktop) > .workspace { --rg-shell-height: auto; }
+  .workbench.is-legacy:not(.is-desktop) > .workspace { --zj-shell-height: auto; }
 }
 
 /* Native window overrides: retain the transparent gutter and frameless toolbar. */
@@ -52,30 +65,34 @@ html:has(.workbench.is-desktop) { background: transparent; }
 }
 .workbench.is-desktop > .workspace {
   --desktop-content-inset: 12px;
-  --rg-shell-height: 0px;
+  --zj-shell-height: 0px;
   gap: 12px;
   height: 100%;
   max-width: none;
 }
-.workbench.is-desktop > .workspace > .shell-rail { --rg-rail-shadow: 0 2px 6px -2px #24242450; }
+.workbench.is-desktop > .workspace > .shell-rail { --zj-rail-shadow: 0 2px 6px -2px #24242450; }
 .workbench.is-desktop > .workspace > .shell-window.has-header {
   grid-template-columns: var(--desktop-sidebar-track, 0px) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   box-shadow: inset 0 1px 1px #ffffff30, 0 2px 6px -2px #24242450;
-  transition: grid-template-columns var(--rg-motion-enter) var(--rg-motion-ease);
+  transition: grid-template-columns var(--zj-motion-enter) var(--zj-motion-ease);
 }
+/* Remove the outer inset when maximized; keep the panel radii and internal spacing. */
+.workbench.is-desktop.is-maximized { padding: 0; }
+.workbench.is-desktop.is-maximized > .workspace > .shell-window.has-header { box-shadow: none; }
 .workbench.is-desktop > .workspace > .shell-window.sidebar-open {
-  --desktop-sidebar-track: var(--rg-sidebar-width, 276px);
+  --desktop-sidebar-track: var(--zj-sidebar-width, 276px);
 }
 /* Window controls occupy the main column only, leaving the sidebar at full height. */
 .workbench.is-desktop > .workspace > .shell-window > .shell-header { grid-area: 1 / -2 / 2 / -1; }
 .workbench.is-desktop > .workspace > .shell-window > .shell-sidebar {
   grid-area: 1 / 1 / -1 / 2;
-  inline-size: var(--rg-sidebar-width, 276px);
+  inline-size: var(--zj-sidebar-width, 276px);
   min-height: 0;
   overflow: auto;
+  scrollbar-width: none;
   clip-path: inset(0);
-  transition: clip-path var(--rg-motion-enter) var(--rg-motion-ease), opacity var(--rg-motion-enter) var(--rg-motion-ease);
+  transition: clip-path var(--zj-motion-enter) var(--zj-motion-ease), opacity var(--zj-motion-enter) var(--zj-motion-ease);
 }
 .workbench.is-desktop > .workspace > .shell-window > .shell-sidebar[inert] {
   display: block;
@@ -90,19 +107,23 @@ html:has(.workbench.is-desktop) { background: transparent; }
   border-radius: 13px;
   overflow: hidden;
 }
-.is-desktop .workspace-page { height: 100%; overflow: auto; }
-.workbench.is-desktop > .workspace > .shell-window > .shell-sidebar,
-.is-desktop .workspace-page { scrollbar-width: thin; scrollbar-color: #4e555279 transparent; }
+.is-desktop .workspace-page {
+  height: 100%;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #4e555279 transparent;
+}
 .is-desktop .workspace-sidebar { min-height: 100%; padding-block-start: 20px; }
 .toolbar-sidebar .sidebar-toggle:focus-visible { outline-offset: -2px; }
 .is-desktop :is(.workbench-view, .component-gallery, .legacy-dashboard) { padding-top: 22px; }
 .is-desktop :is(.workbench-view, .legacy-dashboard) { padding-bottom: 18px; }
 
 @media (max-width: 760px) {
-  .workbench.is-desktop > .workspace { --desktop-content-inset: 9px; --rg-sidebar-width: 190px; }
+  .workbench.is-desktop > .workspace { --desktop-content-inset: 9px; --zj-sidebar-width: 190px; }
 }
 @media (max-height: 700px) {
-  .workbench.is-desktop > .workspace > .shell-rail .rail-nav { gap: 5px; }
-  .workbench.is-desktop > .workspace > .shell-rail .rail-caption { display: none; }
-  .workbench.is-desktop > .workspace > .shell-rail .rail-lower { flex: none; }
+  .workbench > .workspace > .shell-rail .rail-nav { gap: 5px; }
+  .workbench > .workspace > .shell-rail .rail-caption { display: none; }
+  .workbench > .workspace > .shell-rail .rail-lower { flex: none; }
 }

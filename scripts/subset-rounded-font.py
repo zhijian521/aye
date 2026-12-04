@@ -23,9 +23,9 @@ def included_codepoints() -> set[int]:
 
 
 def build(source: Path, output: Path) -> None:
-    family = "Reagle Rounded SC"
+    family = "Zhijian Rounded SC"
     style = "Regular"
-    postscript = "ReagleRoundedSC-Regular"
+    postscript = "ZhijianRoundedSC-Regular"
     options = subset.Options()
     # Keep font attribution and license records as well as the ordinary family names.
     options.name_IDs = ["*"]
@@ -34,7 +34,7 @@ def build(source: Path, output: Path) -> None:
         names = {
             1: family, 2: style, 3: f"{postscript};0.990;GB2312",
             4: f"{family} {style}", 6: postscript, 16: family, 17: style,
-            18: f"{family} {style}", 21: family, 22: style, 25: "ReagleRoundedSC",
+            18: f"{family} {style}", 21: family, 22: style, 25: "ZhijianRoundedSC",
         }
         for record in font["name"].names:
             if record.nameID in names:
@@ -51,7 +51,7 @@ def main() -> None:
     parser.add_argument("source", type=Path, help="directory containing the original upstream TTF files")
     args = parser.parse_args()
     destination = Path(__file__).resolve().parents[1] / "src" / "ui" / "fonts"
-    build(args.source / "ResourceHanRoundedCN-Regular.ttf", destination / "reagle-rounded-sc-regular.woff2")
+    build(args.source / "ResourceHanRoundedCN-Regular.ttf", destination / "zhijian-rounded-sc-regular.woff2")
 
 
 if __name__ == "__main__":

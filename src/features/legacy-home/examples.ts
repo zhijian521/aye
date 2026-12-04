@@ -29,6 +29,7 @@ export const legacyNavigation: readonly NavigationGroup[] = [
     { id: 'recent', label: 'Recently Edited', icon: RecentIcon },
     { id: 'archive', label: 'Archive', icon: ArchiveIcon },
   ] },
+  { label: 'More', items: legacyRailItems.filter((item) => ['explore', 'activity', 'servers'].includes(item.id)) },
 ]
 
 export const initialDocuments: readonly DocumentNode[] = [

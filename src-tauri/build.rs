@@ -1,6 +1,7 @@
 fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
+            "recognize_screenshot",
             "list_earnings_month",
             "list_quick_entries_for_day",
             "export_earnings_backup",

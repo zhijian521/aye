@@ -1,10 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod earnings;
+mod ocr;
 
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            ocr::recognize_screenshot,
             earnings::list_earnings_month,
             earnings::list_quick_entries_for_day,
             earnings::backup::export_earnings_backup,

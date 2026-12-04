@@ -1,9 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "Allow Aye main-window controls and the local earnings ledger.",
+  "description": "Allow Aye main-window controls, the local earnings ledger and single-image OCR.",
   "windows": ["main"],
   "permissions": [
+    "allow-recognize-screenshot",
     "allow-list-earnings-month",
     "allow-list-quick-entries-for-day",
     "allow-export-earnings-backup",

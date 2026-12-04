@@ -88,7 +88,7 @@ test('fantasy assistant groups legacy entries and links each tool directly witho
   const groups = {
     经营账目: ['总览', '收益账本', '账号', '物价'],
     角色养成: ['角色', '目标'],
-    游戏工具: ['提醒助手', '捉鬼助手', '养成计算器'],
+    游戏工具: ['提醒助手', '捉鬼助手', '养成计算器', 'OCR 与匹配'],
     日程与资料: ['闹钟', '活动日历', '维护公告', '游戏资源'],
     偏好: ['设置'],
   }
@@ -104,7 +104,11 @@ test('fantasy assistant groups legacy entries and links each tool directly witho
     await expect(entry).toHaveAttribute('aria-current', 'page')
     const panel = page.getByRole('region', { name, exact: true })
     await expect(panel.getByRole('heading', { name, exact: true })).toBeVisible()
-    await expect(panel.getByText('内容待迁移。')).toBeVisible()
+    if (['提醒助手', '捉鬼助手', 'OCR 与匹配'].includes(name)) {
+      await expect(panel.getByRole('region', { name: '文字匹配' })).toBeVisible()
+    } else {
+      await expect(panel.getByText('内容待迁移。')).toBeVisible()
+    }
     await expect(assistant).toHaveAttribute('aria-current', 'location')
   }
   await menu.getByRole('button', { name: '收益账本' }).press('Enter')

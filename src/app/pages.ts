@@ -1,11 +1,12 @@
 import {
   AlarmClock, Bell, BookOpen, Calculator, CalendarDays, ChartColumn, ChartLine,
-  FolderOpen, LayoutGrid, MapPin, Megaphone, Target, Users, Wallet,
+  FolderOpen, LayoutGrid, MapPin, Megaphone, ScanText, Target, Users, Wallet,
 } from '@lucide/vue'
 import { defineAsyncComponent, h, ref } from 'vue'
 import type { AsyncComponentLoader, Component, Ref, VNode } from 'vue'
 
 import { desktopEarningsStore } from '../desktop/earnings-store'
+import { desktopOcr } from '../desktop/ocr'
 import ComponentIndex from '../features/components/ComponentIndex.vue'
 import { componentCatalog, componentNavigation } from '../features/components/catalog'
 import LegacySidebar from '../features/legacy-home/LegacySidebar.vue'
@@ -58,6 +59,7 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
     { id: 'game-reminders', label: '提醒助手', icon: Bell },
     { id: 'ghost-hunt', label: '捉鬼助手', icon: MapPin },
     { id: 'growth-calculator', label: '养成计算器', icon: Calculator },
+    { id: 'ocr-lab', label: 'OCR 与匹配', icon: ScanText },
   ] },
   { label: '日程与资料', items: [
     { id: 'alarm', label: '闹钟', icon: AlarmClock },
@@ -75,6 +77,7 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen }: Workspa
   const selectedComponent = ref<string>(componentCatalog[0].id)
   const ComponentGallery = loadPreview(() => import('../features/components/ComponentGallery.vue'))
   const LegacyDashboard = loadPreview(() => import('../features/legacy-home/LegacyDashboard.vue'))
+  const RecognitionPage = loadPreview(() => import('../features/fantasy-assistant/recognition/RecognitionPage.vue'))
   const EarningsPage = loadPreview(() => import('../features/fantasy-assistant/EarningsPage.vue'))
   const LedgerPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('prototype') === 'ledger-preview'
     ? loadPreview(() => import('../features/fantasy-assistant/LedgerPreview.vue'))
@@ -123,6 +126,9 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen }: Workspa
       sidebar: { label: '梦幻助手二级导航', groups: fantasyAssistantGroups },
       subpage: { selected: fantasyPage, resetOnEntry: earningsItem.id },
       content: ({ label }) => {
+        if (fantasyPage.value === 'ocr-lab') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'ocr', engine: desktop ? desktopOcr : undefined })
+        if (fantasyPage.value === 'ghost-hunt') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'ghost' })
+        if (fantasyPage.value === 'game-reminders') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'announcement' })
         if (fantasyPage.value !== earningsItem.id) {
           return h(PageHeading, { class: 'workbench-view', title: label, description: '内容待迁移。' })
         }

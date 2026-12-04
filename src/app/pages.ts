@@ -79,6 +79,7 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen }: Workspa
   const selectedComponent = ref<string>(componentCatalog[0].id)
   const ComponentGallery = loadPreview(() => import('../features/components/ComponentGallery.vue'))
   const LegacyDashboard = loadPreview(() => import('../features/legacy-home/LegacyDashboard.vue'))
+  const OverviewPage = loadPreview(() => import('../features/fantasy-assistant/overview/OverviewPage.vue'))
   const GoalsPage = loadPreview(() => import('../features/fantasy-assistant/goals/GoalsPage.vue'))
   const CharactersPage = loadPreview(() => import('../features/fantasy-assistant/characters/CharactersPage.vue'))
   const RecognitionPage = loadPreview(() => import('../features/fantasy-assistant/recognition/RecognitionPage.vue'))
@@ -130,6 +131,7 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen }: Workspa
       sidebar: { label: '梦幻助手二级导航', groups: fantasyAssistantGroups },
       subpage: { selected: fantasyPage, resetOnEntry: earningsItem.id },
       content: ({ label }) => {
+        if (fantasyPage.value === 'overview') return h(OverviewPage, { store: desktop ? desktopEarningsStore : undefined, onOpenLedger: () => { fantasyPage.value = earningsItem.id } })
         if (fantasyPage.value === 'goals') return h(GoalsPage, { store: desktop ? desktopGoalStore : undefined, characterStore: desktop ? desktopCharacterStore : undefined })
         if (fantasyPage.value === 'characters') return h(CharactersPage, { store: desktop ? desktopCharacterStore : undefined })
         if (fantasyPage.value === 'ocr-lab') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'ocr', engine: desktop ? desktopOcr : undefined })

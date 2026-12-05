@@ -1,9 +1,9 @@
 import { h, withDirectives } from 'vue'
 import { AppShell, Button, Checkbox, Dialog, DocumentTree, IconRail, Kbd, MetricCard, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, vTooltip, ZhijianIcons, type DocumentNode, type RailFlyoutMenu, type SegmentOption, type SelectOption, type ShortcutItem, type StatusTone } from 'zhijian-ui'
 import {
-  ActivityStrip, BarChart, DotDistributionChart, IconButton, IndicatorDot, InlineNotice,
+  ActivityStrip, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart,
   QueueItem, SectionHeader, StatusRow,
-  type ActivityMark, type BarChartPoint, type DotDistributionPoint, type MetricComparison,
+  type ActivityMark, type DotDistributionPoint, type MetricComparison,
 } from 'zhijian-ui'
 import 'zhijian-ui/style.css'
 
@@ -58,9 +58,10 @@ export const examples = [
   h(StatusRow, { as: 'li', title: '备份', status: '已完成', tone: 'success' }, {
     activity: () => h(ActivityStrip, { label: '从旧至新', items: [{ id: 'previous', label: '昨日缺失', state: 'missing' }] satisfies readonly ActivityMark[] }),
   }),
-  h(BarChart, { label: '净额', points: [{ id: 'm1', label: '周一', value: -2 }] satisfies readonly BarChartPoint[], formatValue: (value: number) => `${value} 元` }),
-  h(DotDistributionChart, { label: '运行分布', points: [{ id: 'm1', label: '周一', tickLabel: '一', actual: null, planned: 2, current: true }] satisfies readonly DotDistributionPoint[] }),
+  h(IsometricBarChart, { label: '立体运行分布', currentMarker: '当前', points: [{ id: 'a', label: '08:00', actual: 1, planned: 3, current: true }] satisfies readonly DotDistributionPoint[] }),
+  h(DotDistributionChart, { label: '运行分布', currentMarker: '当前 11:02', points: [{ id: 'm1', label: '周一', tickLabel: '一', actual: null, planned: 2, current: true }] satisfies readonly DotDistributionPoint[] }),
   h(DocumentTree, { nodes, modelValue: 'demo' }),
+  h(ZhijianIcons.WalletIcon, { class: 'zj-icon' }),
   h(RailFlyout, { menu: flyout, onSelect: (id: string) => id }, {
     default: ({ triggerAttrs, close }: FlyoutTrigger) => h('button', { ...triggerAttrs, onClick: close }, '工作台'),
   }),

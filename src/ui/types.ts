@@ -74,9 +74,3 @@ export interface DotDistributionPoint {
   current?: boolean
   event?: string
 }
-
-export interface BarChartPoint {
-  id: string
-  label: string
-  value: number | null
-}

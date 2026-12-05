@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
 import { createRenderer, createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { ActivityStrip, BarChart, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, QueueItem, SectionHeader, StatusRow } from 'zhijian-ui'
+import { ActivityStrip, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart, QueueItem, SectionHeader, StatusRow } from 'zhijian-ui'
 import { AppShell, Button, Checkbox, CountBadge, Dialog, IconRail, Kbd, MetricCard, ProfileHeader, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, ZhijianIcons } from 'zhijian-ui'
 
 async function render(component, props) {
@@ -71,7 +71,13 @@ test('the package renders components and exports icons', async () => {
   assert.match(metric, />340<\/strong>/)
   assert.match(metric, /204%/)
   assert.match(await render(CountBadge, { count: 0 }), />0<\/span>/)
-  assert.ok(ZhijianIcons.HomeIcon)
+  const icon = await render(ZhijianIcons.HomeIcon, {})
+  assert.match(icon, /viewBox="0 0 24 24"[^>]*aria-hidden="true"/)
+  assert.match(icon, /fill="var\(--zj-icon-outline,[^"]+" fill-opacity="0\.36"/)
+  assert.match(icon, /stroke="var\(--zj-icon-detail,/)
+  const split = await render(ZhijianIcons.StatusIcon, {})
+  assert.match(split, /stroke="var\(--zj-icon-outline,/)
+  assert.match(split, /stroke="var\(--zj-icon-detail,/)
 })
 
 test('Button defaults to a non-submit action and exposes its loading and disabled states', async () => {
@@ -219,7 +225,7 @@ test('the icon rail identifies the current section separately from the current p
       { id: 'tools', label: '工具', icon: ZhijianIcons.HomeIcon },
     ],
   })
-  assert.match(html, /<nav[^>]*aria-label="一级导航".*aria-label="Settings".*<\/nav>/)
+  assert.match(html, /<nav[^>]*aria-label="一级导航".*aria-label="Settings".*<\/nav>/s)
   assert.match(html, /aria-label="工具"[^>]*aria-current="location"/)
   assert.equal((html.match(/aria-current=/g) ?? []).length, 1)
 })
@@ -344,7 +350,7 @@ test('queue disclosures use unique controls and keep collapsed contents hidden',
   assert.ok(html.includes(`id="${controls[1]}" class="queue-content"`))
 })
 
-test('public charts preserve exact values and keep malformed data distinct from zero', async () => {
+test('dot charts preserve exact values and keep malformed data distinct from zero', async () => {
   const dots = await render(DotDistributionChart, { label: '运行分布', points: [
     { id: 'a', label: '上午', actual: 2_000_000, planned: 1, current: true },
     { id: 'b', label: '中午', actual: -3, planned: 0, event: '需要复查' },
@@ -352,14 +358,33 @@ test('public charts preserve exact values and keep malformed data distinct from 
   assert.match(dots, /<td[^>]*>2000000<\/td>/)
   assert.match(dots, /<td[^>]*>缺失<\/td><td[^>]*>0<\/td>/)
   assert.match(dots, /需要复查/)
-  assert.ok([...dots.matchAll(/<i class="mark"/g)].length <= 14)
-  const bars = await render(BarChart, { label: '净额', points: [
-    { id: 'a', label: '上午', value: Number.MAX_VALUE }, { id: 'b', label: '中午', value: -Number.MAX_VALUE },
-    { id: 'c', label: '下午', value: 0 }, { id: 'd', label: '晚上', value: Infinity },
-  ] })
-  assert.match(bars, /--_zero:50%/)
-  assert.match(bars, /<td[^>]*>缺失<\/td>/)
-  assert.match(bars, /<td[^>]*>0<\/td>/)
-  assert.doesNotMatch(bars, /(?:NaN|Infinity)%/)
-  assert.match(await render(BarChart, { label: '净额', points: [] }), /暂无图表数据/)
+  assert.match(dots, /class="current-marker"[^>]*><span[^>]*>上午<\/span>/)
+  const plot = dots.slice(dots.indexOf('class="chart-series dot-series"'))
+  assert.ok([...plot.matchAll(/<i class="mark(?: is-planned)?"/g)].length <= 16)
+  assert.match(await render(DotDistributionChart, { label: '运行分布', points: [] }), /暂无图表数据/)
+})
+
+test('isometric columns handle large and missing counts, while retaining an exact table', async () => {
+  const points = [
+    { id: 'a', label: '08:00', tickLabel: '08', actual: Number.MAX_SAFE_INTEGER, planned: 4, current: true },
+    { id: 'b', label: '08:30', tickLabel: '', actual: -1, planned: 0 },
+  ]
+  const html = await render(IsometricBarChart, { label: '等距分布', points })
+  assert.match(html, /class="front"/)
+  assert.match(html, /class="planned"/)
+  assert.match(html, /class="missing"/)
+  assert.match(html, /<td[^>]*>9007199254740991<\/td>/)
+  assert.match(html, /<td[^>]*>缺失<\/td><td[^>]*>0<\/td>/)
+  assert.doesNotMatch(html, /NaN|Infinity/)
+  assert.match(await render(IsometricBarChart, { label: '等距分布', points: [] }), /暂无图表数据/)
+})
+
+test('isometric chart keeps its floor and depth inside the view box', async () => {
+  const points = Array.from({ length: 12 }, (_, index) => ({ id: String(index), label: String(index), actual: 2, planned: 1 }))
+  const chart = await render(IsometricBarChart, { label: '等距分布', points })
+  const floor = chart.match(/d="M(-?[\d.]+) 257H([\d.]+)l([\d.]+) -5\.5H[\d.]+Z" class="floor"/)
+  assert.ok(floor)
+  const [, start, end, depth] = floor.map(Number)
+  assert.ok(start > 0)
+  assert.ok(end + depth < 752)
 })

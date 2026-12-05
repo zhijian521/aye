@@ -1,17 +1,28 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { SearchField, SidebarNav } from '../../ui'
-import { componentNavigation } from './catalog'
 
-const selected = defineModel<string>({ required: true })
+import { SearchField, SidebarNav } from '../../ui'
+import { componentNavigation, searchComponents } from './catalog'
+
+const props = defineProps<{ categoryId: string }>()
+const emit = defineEmits<{ selectCategory: [id: string]; selectExample: [id: string] }>()
 const query = ref('')
-const visibleGroups = computed(() => componentNavigation(query.value))
+const searching = computed(() => Boolean(query.value.trim()))
+const results = computed(() => searching.value ? searchComponents(query.value) : [])
+const groups = computed(() => searching.value ? results.value : componentNavigation)
+const activeId = computed(() => searching.value ? '' : props.categoryId)
+
+function select(id: string) {
+  if (searching.value) emit('selectExample', id)
+  else emit('selectCategory', id)
+}
 </script>
 
 <template>
   <section class="component-index" aria-label="组件目录">
     <SearchField v-model="query" label="搜索组件" placeholder="搜索组件" />
-    <SidebarNav v-if="visibleGroups.length" v-model="selected" class="component-index-list" label="组件分类" :groups="visibleGroups" />
+    <SidebarNav v-if="groups.length" :key="searching ? 'results' : 'categories'" :model-value="activeId"
+      class="component-index-list" label="组件分类" :groups="groups" @select="select" />
     <p v-else class="no-components" role="status">没有匹配的组件</p>
   </section>
 </template>

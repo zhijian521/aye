@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { onUpdated, ref, useTemplateRef, watch } from 'vue'
+
 withDefaults(defineProps<{
   label: string
   headers: readonly string[]
@@ -6,14 +8,35 @@ withDefaults(defineProps<{
   dataLabel?: string
   emptyLabel?: string
 }>(), { dataLabel: '查看图表数据', emptyLabel: '暂无图表数据' })
+
+const plot = useTemplateRef<HTMLElement>('plot')
+const scrollable = ref(false)
+
+function syncOverflow() {
+  const element = plot.value
+  scrollable.value = !!element && element.scrollWidth > element.clientWidth
+}
+
+watch(plot, (element, _previous, onCleanup) => {
+  syncOverflow()
+  const Observer = element?.ownerDocument.defaultView?.ResizeObserver
+  if (!element || !Observer) return
+  const observer = new Observer(syncOverflow)
+  observer.observe(element)
+  onCleanup(() => observer.disconnect())
+}, { flush: 'post' })
+onUpdated(syncOverflow)
 </script>
 
 <template>
   <figure class="chart-frame" :aria-label="label">
     <template v-if="rows.length">
-      <div class="chart-visual" aria-hidden="true">
-        <slot name="legend" />
-        <div class="chart-plot" tabindex="-1"><slot /></div>
+      <div class="chart-visual">
+        <div v-if="$slots.legend" aria-hidden="true"><slot name="legend" /></div>
+        <div ref="plot" class="chart-plot" :tabindex="scrollable ? 0 : -1"
+          :role="scrollable ? 'region' : undefined" :aria-label="scrollable ? label : undefined">
+          <div aria-hidden="true"><slot /></div>
+        </div>
       </div>
       <details class="chart-data">
         <summary>{{ dataLabel }}</summary>
@@ -37,7 +60,6 @@ withDefaults(defineProps<{
   --_plot-height: var(--zj-chart-height, 126px);
   --_chart-muted: var(--zj-ui-muted, #47554d);
   --_chart-edge: var(--zj-border, #34423929);
-  --_chart-ink: var(--zj-chart-ink, #39584a);
   --_chart-issue: var(--zj-chart-issue, #874532);
   display: grid;
   gap: 10px;
@@ -48,7 +70,8 @@ withDefaults(defineProps<{
   font-variant-numeric: tabular-nums;
 }
 .chart-visual { display: grid; gap: 8px; min-inline-size: 0; }
-.chart-plot { overflow-x: auto; scrollbar-width: thin; }
+.chart-plot { overflow-x: auto; scrollbar-width: thin; border-radius: 3px; }
+.chart-plot:focus-visible { outline: 2px solid var(--zj-focus, #263e35); outline-offset: 2px; }
 .chart-frame :deep(.chart-legend) { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
 .chart-frame :deep(.chart-legend-item) { display: inline-flex; align-items: center; gap: 5px; }
 .chart-frame :deep(.chart-series) { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(var(--zj-chart-column-size, 28px), 1fr); }

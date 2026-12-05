@@ -4,7 +4,7 @@
 
 ## Vue 组件库
 
-点击最左窄栏的「组件库」，在二级侧栏按类别查看可交互示例。运行 `npm run build:lib` 后可用 `npm pack` 生成 `.tgz`，再在 Vue 3.5+ 项目中本地安装。
+第一次打开「组件库」直接进入「布局导航」。侧栏和收起后的悬浮菜单共用「基础组件」「图表与资源」两组分类。每个分类在正文中连续展示全部示例和接入代码，组件标题采用「中文名 · 组件名」（如「按钮 · Button」）；顶部的「快速定位」链接可跳转并聚焦示例标题，示例右上角可返回索引。侧栏仍可按中英文组件名或分类搜索，选中结果会打开对应分类并定位到该示例。运行 `npm run build:lib` 后可用 `npm pack` 生成 `.tgz`，再在 Vue 3.5+ 项目中本地安装。
 
 ```vue
 <script setup lang="ts">
@@ -39,9 +39,9 @@ const sidebarOpen = ref(true)
 | 交互与数据展示 | `SearchField`、`DocumentTree`、`ActionRow`、`MetricCard`、`CountBadge` |
 | 结构与状态 | `PageHeading`、`SectionHeader`、`SurfacePanel`、`ShortcutCard`、`EmptyState`、`LoadingState`、`StatusBadge`、`InlineNotice`、`IndicatorDot` |
 | 队列与活动 | `QueueItem`、`StatusRow`、`ActivityStrip` |
-| 图表 | `DotDistributionChart`、`BarChart` |
+| 图表 | `DotDistributionChart`、`IsometricBarChart` |
 
-`AppShell` 的 `headerPlacement` 默认是 `full`，顶栏保持跨列；桌面工作台和组件库预览使用 `content`，二级侧栏占满左列，顶栏和内容面板共用 `--zj-shell-content-inset`。`--zj-shell-height` 设置外壳最小高度；未设置时，窄视口按内容高度布局。可用 `--zj-sidebar-width` 调整侧栏宽度、`--zj-shell-toolbar-gap` 调整工具条到面板的间距。配合 `keepSidebarMounted` 可在保留菜单和搜索状态的同时实现收合过渡；收起的侧栏不可聚焦。`SidebarToggle` 通过 `expanded` 表达状态并发出 `toggle`，允许用 `expandLabel` 和 `collapseLabel` 本地化操作名称，不依赖 Tauri。真实的窗口控制由桌面应用通过顶栏插槽接入。应用在切换分区并完成渲染后，可通过 `AppShell` 的模板 ref 调用 `scrollSidebarToTop()`，无须查询组件内部类名；未挂载侧栏时该方法不会执行滚动。
+`AppShell` 的 `headerPlacement` 默认是 `full`，顶栏保持跨列；桌面工作台和组件库预览使用 `content`，二级侧栏占满左列，顶栏和内容面板共用 `--zj-shell-content-inset`。`--zj-shell-height` 设置外壳最小高度；未设置时，窄视口按内容高度布局。可用 `--zj-sidebar-width` 调整侧栏宽度、`--zj-shell-toolbar-gap` 调整工具条到面板的间距。配合 `keepSidebarMounted` 可在保留菜单和搜索状态的同时实现收合过渡；收起的侧栏不可聚焦。`SidebarToggle` 通过 `expanded` 表达状态并发出 `toggle`。图标采用与二级导航共用的灰色窗框与近黑竖条：展开时竖条在左，收起时在右。允许用 `expandLabel` 和 `collapseLabel` 本地化操作名称，不依赖 Tauri。真实的窗口控制由桌面应用通过顶栏插槽接入。应用在切换分区并完成渲染后，可通过 `AppShell` 的模板 ref 调用 `scrollSidebarToTop()`，无须查询组件内部类名；未挂载侧栏时该方法不会执行滚动。
 
 `Tabs` 默认让选中面板进入 Tab 顺序，纯文本内容也能通过键盘到达。如果面板开头已经有键盘可达的控件，可传 `:focus-panel="false"` 直接让 Tab 到达该控件。
 
@@ -51,7 +51,7 @@ const sidebarOpen = ref(true)
 
 `PageHeading` 默认使用 18 px 主标题和 12 px 说明，工作台二级侧栏标题保持 16 px。说明在主标题后按文字基线对齐，空间不足时自然换行；右侧操作区可独立换行。
 
-工作台一级导航使用 18 px 单色图标：通用入口使用 Lucide 线框图标（1.65 描边），梦幻助手使用书法「梦」字 SVG。所有图标继承按钮的文字颜色，默认浅灰，悬停、聚焦和选中时提亮。首页快捷入口复用相同的图形，顶部品牌标记独立显示。
+工作台一级导航用 18 px 图标，二级菜单和浮出菜单沿用 16 px。双灰阶图标以圆头轮廓定形，用次级灰线分段或在图形内部铺一层灰面，不在图标外新增底板。二级菜单、搜索结果和浮出菜单沿用侧栏开关的灰色与近黑色；黑色用于主要轮廓，灰色用于辅线或内面，不随文字颜色或选中态变色。侧栏开关保留灰框和深色竖条，展开时竖条在左，收起时在右。深色一级栏使用近白主线与低对比内面。可用 `--zj-icon-detail` 和 `--zj-icon-outline` 分别覆盖主线与次级用色。首页快捷入口、工具箱和组件目录复用 `ZhijianIcons` 中相同的图形。梦幻助手保留书法「梦」字轮廓；顶部品牌标记、游戏素材、语义状态色和简单的操作箭头不随导航改色。
 
 `RailFlyout` 是可复用的分组浮出导航。`menu` 接收标题、`NavigationGroup[]` 和可选的选中项；默认插槽将 `triggerAttrs` 绑定到真实按钮，直接点击时调用插槽提供的 `close` 并执行主操作。鼠标悬停或按右／下方向键打开，`Esc` 可退出并返回触发按钮，`select` 返回子项 ID。组件用原生 Popover 避免被父级裁切，不依赖工作台路由。浮层随内容自适应，最多占窗口高度的一半且不超过 25rem；标题固定，仅分组列表滚动。鼠标短暂停留才打开，离开有跨越间距的缓冲；显隐使用短淡入淡出并尊重减少动态效果设置。方向键不等待悬停延迟。`IconRail` 可通过按 ID 配置的 `flyouts` 及 `settingsFlyout` 直接使用，分别发出 `subselect` 和 `settings-subselect`；原有一级点击事件不变。`SidebarNav` 的 `select` 在再次选中当前项时也会触发。`NavigationGroup.label` 可省略，用于总览等独立入口；不渲染分组标题，也不改变列表语义。
 
@@ -67,7 +67,7 @@ const sidebarOpen = ref(true)
 
 `Switch` 默认显示标签；当相同文案已由外层行标题展示时，可设置 `hide-label` 只显示开关，仍须提供 `label` 作为可访问名称。
 
-组件库的「基础控件」分类提供交互预览，不依赖第三方组件运行时。控件在 `.zhijian-ui` 主题容器中使用。主按钮使用深灰浮起材质，次按钮使用浅反光，幽灵按钮在静止时保持透明；按下时用轻微位移和内凹阴影反馈。文本输入和下拉不绘制外框，聚焦时用底色区分；系统强制颜色模式仍保留可见焦点标记。
+组件库的「按钮表单」分类提供交互预览，不依赖第三方组件运行时。控件在 `.zhijian-ui` 主题容器中使用。主按钮使用深灰浮起材质，次按钮使用浅反光，幽灵按钮在静止时保持透明；按下时用轻微位移和内凹阴影反馈。文本输入和下拉不绘制外框，聚焦时用底色区分；系统强制颜色模式仍保留可见焦点标记。
 
 | 组件 | 用法与约定 |
 | --- | --- |
@@ -102,10 +102,12 @@ const sidebarOpen = ref(true)
 
 ## 图表
 
-- `DotDistributionChart`：传唯一 `id`、顺序明确的 `label`、`actual`、`planned`，可加 `current` 和 `event`，也可用 `tickLabel` 缩写视觉刻度（例如 `08`），表格与提示仍显示完整 `label`。次数必须为非负安全整数，`null` 或无效次数显示为缺失，不当作零。用实心／空心区分已发生与计划；数量较大时会按统一比例合并，图例说明比例，数据表保留原始数值。
-- `BarChart`：传唯一 `id`、`label` 和 `value`，正负数共用零轴，`null` 或非有限数值显示为缺失；零有独立标记。用 `valueLabel` 提供含单位的列名，可用 `formatValue` 统一刻度、鼠标提示及表格格式。
-- 两者都可通过 `categoryLabel`、`dataLabel` 和 `emptyLabel` 调整文案。Tab 聚焦「查看图表数据」，Enter 或 Space 展开原生数据表；图形不要求逐个标记进入 Tab 顺序。图形在窄容器时局部横向滚动，展开的表格可换行。
-- 两种图共享 `--zj-chart-height`、`--zj-chart-ink` 与同一数据表样式。语义色用 `--zj-status-*` 一起调整状态标签和内联提示；次要文案使用 `--zj-ui-muted` 保持灰绿背景上的可读性。
+- `DotDistributionChart`：传唯一 `id`、顺序明确的 `label`、`actual`、`planned`，可加 `current` 和 `event`，用 `tickLabel` 缩写视觉刻度（如 `08`），传空字符串可省略部分刻度，形成更清晰的时间轴；表格与提示仍显示完整 `label`。悬停任意时段列可查看原始次数、当前时段及事件，沿用组件库浮层；键盘和读屏用户可通过数据表读取同一组数据。`currentMarker` 可指定当前标线上的文字（如 `当前 11:02`），不传则使用当前时段的 `label`。次数必须为非负安全整数，`null` 或无效次数显示为缺失，不当作零。用实心／空心区分已发生与计划；数量较大时会按统一比例合并，图例说明比例，数据表保留原始数值。稀疏刻度下，点径和间距随容器宽度缩小；只有低于列宽下限才允许局部横向滚动。
+- `IsometricBarChart`：复用 `DotDistributionPoint`，以立体实面、虚线轮廓分别绘制已发生与计划，图例说明两种柱形及当前时段、事件与缺失标记。支持 `tickLabel` 和 `currentMarker`，每张图只绘制第一个当前标记。柱高基于同一比例，精确比较请使用数据表。
+
+旧版 `BarChart` 和 `BarChartPoint` 不再导出。新图表接收非负的已发生／计划次数，不能直接替换旧版的有符号数值列。
+- 两种图表都可通过 `categoryLabel`、`dataLabel` 和 `emptyLabel` 调整文案。Tab 聚焦「查看图表数据」，Enter 或 Space 展开原生数据表；图形不要求逐个标记进入 Tab 顺序。绘图区仅在横向溢出时进入 Tab 顺序，可用左右方向键滚动；展开的表格可换行。
+- 可使用 `--zj-chart-height` 调整点阵图绘图区高度；两种图表共用同一数据表样式，并使用 `--zj-chart-time-ink`、`--zj-chart-time-event`、`--zj-chart-planned-edge` 和 `--zj-chart-current-accent` 调整深墨色、事件色、计划边线和当前标记。等距柱图与点阵图的独立示例使用同一条 24 小时时间轴：浅色实面是已发生，虚线框是计划，珊瑚色标出事件。语义色用 `--zj-status-*` 一起调整状态标签和内联提示；次要文案使用 `--zj-ui-muted` 保持灰绿背景上的可读性。
 
 ## 组件库验收与参考图落地
 
@@ -120,7 +122,7 @@ const sidebarOpen = ref(true)
 | 图 1：紧凑工作流列表 | `ActivityStrip`、`StatusRow` | 刻度高度和形态区分异常及缺失；有明确列关系依然使用表格。 |
 | 图 4、6：待处理队列 | 可组合 `QueueItem` | 标题、元信息和操作区可组合；不内置审批逻辑或全局快捷键。 |
 | 图 1、3：点阵分布 | `DotDistributionChart` | 同一图中包含缺失、当前时段、事件标记和精确数据表。 |
-| 图 5：柱图 | 二维 `BarChart`、等距立体实验样板 | 二维版支持正负值和零轴；立体版仅在「等距柱图实验」展示，不是公共组件，也不作为精确对比默认。 |
+| 图 5：柱图 | `IsometricBarChart` | 「等距柱图实验」使用同一组数据与点阵图对照，精确数值以数据表为准。 |
 
 ## 离线字体资产
 

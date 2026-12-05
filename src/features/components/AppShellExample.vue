@@ -9,7 +9,7 @@ const sections = {
     items: [{ id: 'overview', label: '首页', icon: ZhijianIcons.HomeIcon, description: '从这里打开常用入口。' }],
   },
   library: {
-    label: '组件库', icon: ZhijianIcons.LibraryIcon,
+    label: '组件库', icon: ZhijianIcons.WorkspaceIcon,
     items: [
       { id: 'layouts', label: '布局', icon: ZhijianIcons.SidebarToggleIcon, description: '组合侧栏、顶部工具条和内容面板。' },
       { id: 'inputs', label: '输入', icon: ZhijianIcons.ExploreIcon, description: '用于搜索和筛选的输入组件。' },

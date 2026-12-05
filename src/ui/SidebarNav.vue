@@ -42,6 +42,8 @@ function select(id: string) {
 .group-label { position: relative; color: var(--zj-muted); font-size: 12px; margin: 0 0 6px; }
 ul { margin: 0; padding: 0; list-style: none; }
 .nav-item {
+  --zj-icon-outline: var(--zj-sidebar-icon-outline, #565656);
+  --zj-icon-detail: var(--zj-sidebar-icon-detail, #171717);
   display: flex;
   align-items: center;
   gap: 10.5px;

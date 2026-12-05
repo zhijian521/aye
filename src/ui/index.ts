@@ -32,10 +32,10 @@ export { default as QueueItem } from './QueueItem.vue'
 export { default as ActivityStrip } from './ActivityStrip.vue'
 export { default as StatusRow } from './StatusRow.vue'
 export { default as DotDistributionChart } from './DotDistributionChart.vue'
-export { default as BarChart } from './BarChart.vue'
+export { default as IsometricBarChart } from './IsometricBarChart.vue'
 export { vTooltip } from './tooltip'
 export * as ZhijianIcons from './icons'
 export type {
-  ActivityMark, BarChartPoint, DocumentNode, DotDistributionPoint, MetricComparison, NavigationGroup,
+  ActivityMark, DocumentNode, DotDistributionPoint, MetricComparison, NavigationGroup,
   NavigationItem, RailFlyoutMenu, SelectOption, SegmentOption, ShortcutItem, StatusTone, TabItem,
 } from './types'

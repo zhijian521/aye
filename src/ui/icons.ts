@@ -1,102 +1,210 @@
 import { defineComponent, h } from 'vue'
 
-type IconPath = string | { d: string; opacity?: number; 'stroke-dasharray'?: string }
+const lineWidth = 1.8
+const inkColor = 'var(--zj-icon-detail, currentColor)'
+const shadeColor = 'var(--zj-icon-outline, color-mix(in srgb, currentColor 72%, transparent))'
 
-function outlineIcon(name: string, ...paths: IconPath[]) {
+interface IconLayers {
+  detail?: string
+  shade?: string
+  tint?: string | true
+  solid?: string
+}
+
+function layeredIcon(name: string, ink: string, { detail, shade, tint, solid }: IconLayers = {}) {
+  const layers = [
+    tint ? { d: tint === true ? ink : tint, fill: shadeColor, 'fill-opacity': .36 } : undefined,
+    shade ? { d: shade, stroke: shadeColor, 'stroke-width': lineWidth } : undefined,
+    ink ? { d: detail ? `${ink} ${detail}` : ink, stroke: inkColor, 'stroke-width': lineWidth } : undefined,
+    solid ? { d: solid, fill: inkColor } : undefined,
+  ].filter((layer) => layer !== undefined)
+
   return defineComponent({
     name,
     setup: () => () => h('svg', {
       viewBox: '0 0 24 24',
       fill: 'none',
-      stroke: 'currentColor',
       'stroke-linecap': 'round',
       'stroke-linejoin': 'round',
       'aria-hidden': 'true',
-    }, paths.map((path) => h('path', typeof path === 'string' ? { d: path } : path))),
+    }, layers.map((layer) => h('path', layer))),
   })
 }
 
-export const SettingsIcon = outlineIcon('SettingsIcon',
-  'M10.1 2.4q.2-1 1.2-1h1.4q1 0 1.2 1l.4 2.4q.8.2 1.5.6l2-1.4q.8-.5 1.5.2l1 1q.7.7.2 1.5l-1.4 2q.4.8.6 1.5l2.4.4q1 .2 1 1.2v1.4q0 1-1 1.2l-2.4.4q-.2.8-.6 1.5l1.4 2q.5.8-.2 1.5l-1 1q-.7.7-1.5.2l-2-1.4q-.7.4-1.5.6l-.4 2.4q-.2 1-1.2 1h-1.4q-1 0-1.2-1l-.4-2.4q-.8-.2-1.5-.6l-2 1.4q-.8.5-1.5-.2l-1-1q-.7-.7-.2-1.5l1.4-2q-.4-.7-.6-1.5l-2.4-.4q-1-.2-1-1.2V12q0-1 1-1.2l2.4-.4q.2-.7.6-1.5l-1.4-2q-.5-.8.2-1.5l1-1q.7-.7 1.5-.2l2 1.4q.7-.4 1.5-.6Z',
-  'M15.3 12a3.3 3.3 0 1 1-6.6 0 3.3 3.3 0 0 1 6.6 0Z',
+export const HomeIcon = layeredIcon('HomeIcon',
+  'M3.5 10 12 3l8.5 7v9a1 1 0 0 1-1 1h-4.75v-4.75a2.75 2.75 0 0 0-5.5 0V20H4.5a1 1 0 0 1-1-1Z',
+  { tint: true },
 )
 
-export const FolderIcon = outlineIcon('FolderIcon',
-  'M3.6 5.1h5.3l2.4 2.1h8q1.3 0 1.3 1.3v9.6q0 1.3-1.3 1.3H3.6q-1.3 0-1.3-1.3V6.4q0-1.3 1.3-1.3Z',
-  'M2.3 11h18.3',
+export const BlocksIcon = layeredIcon('BlocksIcon',
+  'M4.5 4.5h5v5h-5Zm10 0h5v5h-5Zm0 10h5v5h-5Zm-10 0h5v5h-5Z',
+  { tint: 'M14.5 4.5h5v5h-5Zm-10 10h5v5h-5Z' },
 )
 
-export const FolderOpenIcon = outlineIcon('FolderOpenIcon',
-  'M2.2 18.9V6.4q0-1.3 1.3-1.3h5.6l2.3 2.1h6.9q1.3 0 1.3 1.3v2.4',
-  'm2.2 18.9 3.1-6.6q.7-1.4 2.1-1.4h12.8q1.8 0 1.1 1.6l-2.6 5.4q-.5 1-1.8 1H2.2Z',
+export const AgentIcon = layeredIcon('AgentIcon',
+  'M6 8h12a3 3 0 0 1 3 3v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6a3 3 0 0 1 3-3Z',
+  { detail: 'M9 13v1.5m6-1.5v1.5', tint: true, shade: 'M12 8V4H9.75' },
 )
 
-export const HomeIcon = outlineIcon('HomeIcon',
-  'm2.5 8.6 8.8-6.7a1 1 0 0 1 1.4 0l8.8 6.7q.7.5.7 1.4v10.7q0 1.5-1.5 1.5h-5.4v-5.6a3.3 3.3 0 0 0-6.6 0v5.6H3.3q-1.5 0-1.5-1.5V10q0-.9.7-1.4Z',
+export const SettingsIcon = layeredIcon('SettingsIcon',
+  `M9.3 5.4
+    Q10.5 5.4 10.6 4.1 L10.7 2.9 Q12 1.1 13.3 2.9 L13.4 4.1
+    Q13.5 5.4 14.7 5.4 Q15.6 6.2 16.6 5.4 L17.5 4.7
+    Q19.7 4.3 19.3 6.5 L18.6 7.4 Q17.8 8.4 18.6 9.3
+    Q18.6 10.5 19.9 10.6 L21.1 10.7 Q22.9 12 21.1 13.3 L19.9 13.4
+    Q18.6 13.5 18.6 14.7 Q17.8 15.6 18.6 16.6 L19.3 17.5
+    Q19.7 19.7 17.5 19.3 L16.6 18.6 Q15.6 17.8 14.7 18.6
+    Q13.5 18.6 13.4 19.9 L13.3 21.1 Q12 22.9 10.7 21.1 L10.6 19.9
+    Q10.5 18.6 9.3 18.6 Q8.4 17.8 7.4 18.6 L6.5 19.3
+    Q4.3 19.7 4.7 17.5 L5.4 16.6 Q6.2 15.6 5.4 14.7
+    Q5.4 13.5 4.1 13.4 L2.9 13.3 Q1.1 12 2.9 10.7 L4.1 10.6
+    Q5.4 10.5 5.4 9.3 Q6.2 8.4 5.4 7.4 L4.7 6.5
+    Q4.3 4.3 6.5 4.7 L7.4 5.4 Q8.4 6.2 9.3 5.4Z`,
+  {
+    detail: 'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+    tint: 'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  },
 )
 
-export const ExploreIcon = outlineIcon('ExploreIcon',
-  'M12.6 22A10 10 0 1 1 22 11',
-  'm14.3 2.3.3 2.7-2.2 1.4.7 2.2-2.1.5L9.3 7.8H7l-1.4 1.5.9 2.1 3.3.3 1.4 2.1-.7 1.3 1.2 3 1.7.8v2.9M2.1 10.5l2.5 1.8 1.8.1',
-  'm14 12 8.3 4-4.2 1-1 4.3L14 12Zm4.2 5.1 3.7 3.7',
+export const FolderIcon = layeredIcon('FolderIcon',
+  'M3.5 17.5V6a1.5 1.5 0 0 1 1.5-1.5h4.3L12 7h7a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5ZM3.5 10H20.5',
+  { tint: 'M3.5 10H20.5v7.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5Z' },
 )
 
-export const ActivityIcon = outlineIcon('ActivityIcon',
-  'M12 1.4 14.7 9l7.9 3-7.9 2.7-2.7 7.9-3-7.9L1.4 12 9 9 12 1.4Z',
+export const FolderOpenIcon = layeredIcon('FolderOpenIcon',
+  'm3.5 18.25 3-7a1.5 1.5 0 0 1 1.4-.95h12.5a1 1 0 0 1 .9 1.45l-2.8 5.75a2.5 2.5 0 0 1-2.25 1.4H4.2a.75.75 0 0 1-.7-.65Z',
+  { shade: 'M3.5 18.25V6a1.5 1.5 0 0 1 1.5-1.5h4.3L12 7h5.5A1.5 1.5 0 0 1 19 8.5v1.8', tint: true },
 )
 
-export const RailShareIcon = outlineIcon('RailShareIcon',
-  'm8.9 10.6 6.3-3.4m-6.3 6.1 6.3 3.5M9 12a2.6 2.6 0 1 1-5.2 0A2.6 2.6 0 0 1 9 12Zm11.1-6.2a2.6 2.6 0 1 1-5.2 0 2.6 2.6 0 0 1 5.2 0Zm0 12.4a2.6 2.6 0 1 1-5.2 0 2.6 2.6 0 0 1 5.2 0Z',
+export const ArchiveIcon = layeredIcon('ArchiveIcon',
+  'M6 8h12a3 3 0 0 1 3 3v5.75a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 16.75V11a3 3 0 0 1 3-3Z',
+  { detail: 'M4.5 8 6 5.75A1.75 1.75 0 0 1 7.5 5h9a1.75 1.75 0 0 1 1.5.75L19.5 8m-10 4a1.5 1.5 0 0 0 1.5 1.5h2a1.5 1.5 0 0 0 1.5-1.5', tint: true, shade: 'M7.5 5V4a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v1' },
 )
 
-export const ServersIcon = outlineIcon('ServersIcon',
-  'M5 3.7h14q1.6 0 1.6 1.6v3.1Q20.6 10 19 10H5q-1.6 0-1.6-1.6V5.3q0-1.6 1.6-1.6Zm0 10.2h14q1.6 0 1.6 1.6v3.1q0 1.6-1.6 1.6H5q-1.6 0-1.6-1.6v-3.1q0-1.6 1.6-1.6Z',
-  'M7 6.9h1.8M7 17.1h1.8',
+export const LibraryIcon = layeredIcon('LibraryIcon',
+  'M4.5 4h13.75A1.75 1.75 0 0 1 20 5.75v2A1.75 1.75 0 0 1 18.25 9.5H4.5A1.75 1.75 0 0 1 2.75 7.75v-2A1.75 1.75 0 0 1 4.5 4Z',
+  {
+    tint: true,
+    shade: 'M10 12.75H6a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h13.25a2 2 0 0 0 2-2v-3.25a2 2 0 0 0-2-2h-4.5',
+    detail: 'M10 9.5v7.25l2.375-1.6 2.375 1.6V9.5',
+  },
 )
 
-export const WorkspaceIcon = outlineIcon('WorkspaceIcon',
-  'm12 1.6 9.3 5.2v10.4L12 22.4l-9.3-5.2V6.8L12 1.6Zm-9.3 5.2L12 12l9.3-5.2M12 12v10.4',
-  'm7.4 4.2 4.6 2.7 4.7-2.7m-14 7.2 4.7 2.7v5.7m13.9-8.4-4.6 2.7v5.7',
+export const BookOpenIcon = layeredIcon('BookOpenIcon',
+  'M12 6C9.5 4.4 6 4 3 4.5v13c3-.5 6.5 0 9 2 2.5-2 6-2.5 9-2v-13c-3-.5-6.5-.1-9 1.5Zm0 0v13.5m3.25-10h2.5',
+  { tint: 'M12 6c2.5-1.6 6-2 9-1.5v13c-3-.5-6.5 0-9 2Z', shade: 'M6.25 9.5H8.75m-2.5 3.5H8.75' },
 )
 
-export const DashboardIcon = outlineIcon('DashboardIcon',
-  'M10.2 7.2h9.6m-9.6 9.6h9.6M10.2 7.2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm0 9.6a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+export const OverviewIcon = layeredIcon('OverviewIcon',
+  'M7.5 16v-4M12 16V9m4.5 7V5H20v11Z',
+  { shade: 'M3 4v16h18', tint: 'M16.5 5H20v11h-3.5Z' },
 )
 
-export const LibraryIcon = outlineIcon('LibraryIcon',
-  'M3 3h14.7q1.7 0 1.7 1.7v2.4q0 1.3-1.3 1.3H3q-1.4 0-1.4-1.4V4.4Q1.6 3 3 3Zm3 5.4v4.8m9.9-4.8v4.8m2.2-4.8h2.2q1.7 0 1.7 1.6v2.5q0 1.2-1.2 1.2h-6M4.2 13.2h5.2m-5.2 0q-1.6 0-1.6 1.6v3.5q0 1.6 1.6 1.6H19q1.5 0 1.5-1.5v-4.7m-16.3-.5v6.7',
-  'M9.4 8.4v8.7l2.9-2 2.9 2V8.4',
+export const ChartLineIcon = layeredIcon('ChartLineIcon',
+  'm6.5 15 4.7-5 3 2.5L20.5 6m-4 0h4v4',
+  { shade: 'M3 4v16h18' },
 )
 
-export const SharedProjectsIcon = outlineIcon('SharedProjectsIcon',
-  'M13.6 8.2v-4q0-1.7 1.7-1.7H20q1.5 0 1.5 1.5v6.7q0 1.5-1.5 1.5h-5.2M9 10.8H4.3q-1.6 0-1.6 1.6v6.9q0 1.6 1.6 1.6h5.3q1.5 0 1.5-1.5v-3.1',
-  'm7.3 13.8 7.7-4-3.3 7.8-1.7-2.7-2.7-1.1Zm2.7 1.1-3.2 3.2',
+export const WalletIcon = layeredIcon('WalletIcon',
+  'M19 8.5v-2A1.5 1.5 0 0 0 17.5 5H5a1.75 1.75 0 0 0 0 3.5h14.5A1.5 1.5 0 0 1 21 10v7.5A1.5 1.5 0 0 1 19.5 19H5A1.75 1.75 0 0 1 3.25 17.25V6.75M21 11.5h-4.5a2.25 2.25 0 0 0 0 4.5H21',
+  { tint: 'M21 11.5h-4.5a2.25 2.25 0 0 0 0 4.5H21Z' },
 )
 
-export const StatusIcon = outlineIcon('StatusIcon',
-  { d: 'M11.8 1.6a10.4 10.4 0 0 0 0 20.8', opacity: .35 },
-  'M12.3 1.6a10.4 10.4 0 0 1 0 20.8M15.8 12a3.8 3.8 0 1 1-7.6 0 3.8 3.8 0 0 1 7.6 0Z',
+export const CharactersIcon = layeredIcon('CharactersIcon',
+  'M13 7.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM3 19a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5',
+  { shade: 'M16 4.25a3.25 3.25 0 0 1 0 6.5M17.25 14a4.75 4.75 0 0 1 4 4.75', tint: 'M3 19a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5Z' },
 )
 
-export const UpdatesIcon = outlineIcon('UpdatesIcon',
-  'M12 2.3c-4.4 0-7.2 2.8-7.3 7.4 0 2.7-.7 3.7-2.1 5.3q-1.4 1.8.8 2.6c2.1.8 5.5 1.2 8.6 1.2s6.5-.4 8.6-1.2q2.2-.8.8-2.6c-1.4-1.6-2.1-2.6-2.1-5.3-.1-4.6-2.9-7.4-7.3-7.4Z',
-  'M7.6 18.5q1.2 3.1 4.4 3.1t4.4-3.1M14.3 8.6a2.3 2.3 0 1 1-4.6 0 2.3 2.3 0 0 1 4.6 0Z',
+export const TargetIcon = layeredIcon('TargetIcon',
+  'M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z',
+  { shade: 'M2.5 12h4m11 0h4m-9.5-9.5v4m0 11v4', solid: 'M14.3 12a2.3 2.3 0 1 1-4.6 0 2.3 2.3 0 0 1 4.6 0Z' },
 )
 
-export const ReviewIcon = outlineIcon('ReviewIcon',
-  'M13.3 6.6a4.1 4.1 0 1 1-8.2 0 4.1 4.1 0 0 1 8.2 0ZM1.6 21.1a7.2 7.2 0 0 1 7.6-7.2 7.2 7.2 0 0 1 7.6 7.2m.1-18.6a4.1 4.1 0 0 1 0 8.2m1.5 3.5a7.2 7.2 0 0 1 4.1 6.9',
+export const MapPinIcon = layeredIcon('MapPinIcon',
+  'M19 9.5C19 14 12 21 12 21S5 14 5 9.5a7 7 0 0 1 14 0Zm-4.75 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z',
+  { tint: 'M19 9.5C19 14 12 21 12 21V2.5a7 7 0 0 1 7 7Z' },
 )
 
-export const RecentIcon = outlineIcon('RecentIcon',
-  'M12 1.5a10.5 10.5 0 1 1 0 21M12 5.3v6.9l4.1 2',
-  { d: 'M9.2 22.1a10.5 10.5 0 0 1 0-20.2', 'stroke-dasharray': '.65 2.75' },
+export const UpdatesIcon = layeredIcon('UpdatesIcon',
+  'M6 9a6 6 0 0 1 12 0c0 2.6 1 3.8 2.4 6a1 1 0 0 1-.6 1.6 26 26 0 0 1-15.6 0 1 1 0 0 1-.6-1.6C5 12.8 6 11.6 6 9Z',
+  { detail: 'M14.25 9.5a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z', tint: true, shade: 'M8.75 17.75a3.5 3.5 0 0 0 6.5 0' },
 )
 
-export const ArchiveIcon = outlineIcon('ArchiveIcon',
-  'M4 7.9 6 5.1h12l2 2.8m-13-2.8 1.2-2h7.6l1.2 2M4 7.9h16q2.2 0 2.2 2.2v7.6q0 2.4-2.4 2.4H4.2q-2.4 0-2.4-2.4v-7.6q0-2.2 2.2-2.2Z',
-  'M8.5 12.8q.4 1.4 1.8 1.4h3.4q1.4 0 1.8-1.4',
+const clockInk = 'M12 3.25a8.75 8.75 0 0 1 0 17.5m0-13.5v5l3.25 2'
+const clockLayers = { shade: 'm8.5 4.1-.4.2M5.4 6.2l-.3.4M3.6 9.75l-.1.45m0 3.6.1.45m1.5 3.15.3.4m2.7 1.9.4.2' }
+
+export const AlarmClockIcon = layeredIcon('AlarmClockIcon', clockInk, clockLayers)
+
+export const ToolboxIcon = layeredIcon('ToolboxIcon',
+  'M4.5 8h15A1.5 1.5 0 0 1 21 9.5v9A1.5 1.5 0 0 1 19.5 20h-15A1.5 1.5 0 0 1 3 18.5v-9A1.5 1.5 0 0 1 4.5 8Zm3.5 0V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v3',
+  { shade: 'M3 12.75h18', solid: 'M9.5 11.25h5v3.75h-5Z' },
 )
 
-export const SidebarToggleIcon = outlineIcon('SidebarToggleIcon',
-  'M19.3 5H4.7q-1.7 0-1.7 1.7v10.6Q3 19 4.7 19h14.6q1.7 0 1.7-1.7V6.7Q21 5 19.3 5ZM6.7 8v8',
+export const MegaphoneIcon = layeredIcon('MegaphoneIcon',
+  'M10 8.5 18 4v16l-8-4.5H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h5Zm0 0v7m-4 0 1 4h3l-1-4',
+  { shade: 'M21 9l1.25-.75M21 15l1.25.75', tint: 'm10 8.5 8-4.5v16l-8-4.5Z' },
 )
+
+export const CalendarIcon = layeredIcon('CalendarIcon',
+  'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm2.5-2.5V7m9-4.5V7M3 9h18',
+  { tint: 'M5 5h14a2 2 0 0 1 2 2v2H3V7a2 2 0 0 1 2-2Z', solid: 'M10 12.5h4v4h-4Z' },
+)
+
+export const CalculatorIcon = layeredIcon('CalculatorIcon',
+  'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 6.5h8v3H8Z',
+  { tint: 'M8 6.5h8v3H8Z', solid: 'M8 12.5h2.5V15H8Zm5.5 0H16V15h-2.5ZM8 16.5h2.5V19H8Zm5.5 0H16V19h-2.5Z' },
+)
+
+const sidebarFrame = 'M4.4 4.5h15.2A2.4 2.4 0 0 1 22 6.9v10.2a2.4 2.4 0 0 1-2.4 2.4H4.4A2.4 2.4 0 0 1 2 17.1V6.9a2.4 2.4 0 0 1 2.4-2.4Z'
+
+export const SidebarToggleIcon = layeredIcon('SidebarToggleIcon', '', {
+  shade: sidebarFrame,
+  solid: 'M6.9 7.5h1.2a.9.9 0 0 1 .9.9v7.2a.9.9 0 0 1-.9.9H6.9a.9.9 0 0 1-.9-.9V8.4a.9.9 0 0 1 .9-.9Z',
+})
+
+export const DashboardIcon = layeredIcon('DashboardIcon',
+  'M9.5 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm0 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm0-10h11m-11 10h11',
+  { tint: 'M9.5 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm0 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z' },
+)
+
+export const StatusIcon = layeredIcon('StatusIcon',
+  'M13.5 3.5a8.65 8.65 0 0 1 0 17m1.75-8.5a3.25 3.25 0 1 1-6.5 0 3.25 3.25 0 0 1 6.5 0Z',
+  { shade: 'M10.5 3.5a8.65 8.65 0 0 0 0 17' },
+)
+
+export const ActivityIcon = layeredIcon('ActivityIcon',
+  'M6.5 12 9 6l4 12 2.5-6h2.75',
+  { shade: 'M2.5 12h4', solid: 'M22 12a1.75 1.75 0 1 1-3.5 0 1.75 1.75 0 0 1 3.5 0Z' },
+)
+
+export const WorkspaceIcon = layeredIcon('WorkspaceIcon',
+  'm12 2.5 8.5 5v9l-8.5 5-8.5-5v-9Zm-8.5 5 8.5 5 8.5-5M12 12.5v9m4-11.35L7.5 5.15',
+  { tint: 'm12 12.5 8.5-5v9l-8.5 5Z' },
+)
+
+export const SharedProjectsIcon = layeredIcon('SharedProjectsIcon',
+  'M10 4.5h8.5a1 1 0 0 1 1 1V14m-5.5 5.5H5.5a1 1 0 0 1-1-1V10m3 6.5 8.5-8.5m-4.25.75 4.25-.75-.75 4.25',
+  { shade: 'M10 4.5v2m9.5 7.5h-2M14 19.5v-2M4.5 10h2' },
+)
+
+export const ExploreIcon = layeredIcon('ExploreIcon',
+  'M14.75 20.5A9 9 0 1 1 21 11.75m-8.5 0 3 7.75 1.4-3.5 3.6-1.5-8-2.75Z',
+  { shade: 'M4 8.5h5l1.25-2.75V3.5m-5 13 3.5-2.25v-2.5h2', tint: 'm12.5 11.75 3 7.75 1.4-3.5 3.6-1.5Z' },
+)
+
+export const ReviewIcon = layeredIcon('ReviewIcon',
+  'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a1 1 0 0 1-1-1V6a2 2 0 0 1 2-2Z',
+  { detail: 'M8.5 11.5l2.35 2.35L15.5 9', tint: true },
+)
+
+export const RailShareIcon = layeredIcon('RailShareIcon',
+  'M8.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Zm12-6.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Zm0 13a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
+  { shade: 'm8.1 10.7 7.8-3.9m-7.8 6.5 7.8 3.9' },
+)
+
+export const ServersIcon = layeredIcon('ServersIcon',
+  'M5 4h14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm0 10h14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2ZM6.5 7H8m-1.5 10H8',
+  { tint: 'M5 14h14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2Z' },
+)
+
+export const RecentIcon = layeredIcon('RecentIcon', clockInk, clockLayers)

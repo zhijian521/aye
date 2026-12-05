@@ -1,7 +1,3 @@
-import {
-  AlarmClock, Bell, Blocks, BookOpen, Bot, Calculator, CalendarDays, ChartColumn, ChartLine,
-  FolderOpen, House, MapPin, Megaphone, Settings, Target, Users, Wallet, Wrench,
-} from '@lucide/vue'
 import { defineAsyncComponent, h, ref, shallowRef, watch } from 'vue'
 import type { AsyncComponentLoader, Component, Ref, VNode } from 'vue'
 
@@ -13,11 +9,11 @@ import { desktopMaintenanceViewer } from '../desktop/maintenance'
 import { desktopOcr } from '../desktop/ocr'
 import { desktopWindowCapture } from '../desktop/window-capture'
 import ComponentIndex from '../features/components/ComponentIndex.vue'
-import { componentCatalog, componentNavigation } from '../features/components/catalog'
+import { componentNavigation, useComponentDirectory } from '../features/components/catalog'
 import SettingsPage from '../features/settings/SettingsPage.vue'
 import type { Alarms } from '../features/fantasy-assistant/tools/alarms'
 import WorkbenchHome from '../features/workbench/WorkbenchHome.vue'
-import { EmptyState, LoadingState } from '../ui'
+import { EmptyState, LoadingState, ZhijianIcons } from '../ui'
 import type { NavigationGroup, NavigationItem, ShortcutItem } from '../ui'
 import FantasyAssistantIcon from './FantasyAssistantIcon.vue'
 
@@ -46,39 +42,39 @@ interface WorkspaceContext {
   alarms: Alarms
 }
 
-const homeItem = { id: 'home', label: '首页', icon: House }
-const agentOverview = { id: 'agent', label: 'Agent 概览', icon: Bot }
-const appearanceItem = { id: 'settings', label: '外观', icon: Settings }
-const earningsItem = { id: 'earnings', label: '收益账本', icon: BookOpen }
-const toolboxItem = { id: 'tools', label: '工具箱', icon: Wrench }
-const maintenanceItem = { id: 'maintenance-notices', label: '维护公告', icon: Megaphone }
+const homeItem = { id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon }
+const agentOverview = { id: 'agent', label: 'Agent 概览', icon: ZhijianIcons.AgentIcon }
+const appearanceItem = { id: 'settings', label: '外观', icon: ZhijianIcons.SettingsIcon }
+const earningsItem = { id: 'earnings', label: '收益账本', icon: ZhijianIcons.BookOpenIcon }
+const toolboxItem = { id: 'tools', label: '工具箱', icon: ZhijianIcons.ToolboxIcon }
+const maintenanceItem = { id: 'maintenance-notices', label: '维护公告', icon: ZhijianIcons.MegaphoneIcon }
 const toolboxItems: readonly NavigationItem[] = [
   maintenanceItem,
-  { id: 'activity-calendar', label: '活动日历', icon: CalendarDays },
-  { id: 'growth-calculator', label: '养成计算器', icon: Calculator },
+  { id: 'activity-calendar', label: '活动日历', icon: ZhijianIcons.CalendarIcon },
+  { id: 'growth-calculator', label: '养成计算器', icon: ZhijianIcons.CalculatorIcon },
 ]
 const fantasyAssistantGroups: readonly NavigationGroup[] = [
-  { items: [{ id: 'overview', label: '总览', icon: ChartColumn }] },
+  { items: [{ id: 'overview', label: '总览', icon: ZhijianIcons.OverviewIcon }] },
   { label: '记账经营', items: [
     earningsItem,
-    { id: 'accounts', label: '经营收支', icon: Wallet },
-    { id: 'prices', label: '物价行情', icon: ChartLine },
-    { id: 'warehouse', label: '仓库', icon: FolderOpen },
+    { id: 'accounts', label: '经营收支', icon: ZhijianIcons.WalletIcon },
+    { id: 'prices', label: '物价行情', icon: ZhijianIcons.ChartLineIcon },
+    { id: 'warehouse', label: '仓库', icon: ZhijianIcons.ArchiveIcon },
   ] },
   { label: '角色养成', items: [
-    { id: 'characters', label: '角色档案', icon: Users },
-    { id: 'goals', label: '养成目标', icon: Target },
+    { id: 'characters', label: '角色档案', icon: ZhijianIcons.CharactersIcon },
+    { id: 'goals', label: '养成目标', icon: ZhijianIcons.TargetIcon },
   ] },
   { label: '游戏日常', items: [
-    { id: 'ghost-hunt', label: '捉鬼助手', icon: MapPin },
-    { id: 'game-reminders', label: '游戏提醒', icon: Bell },
-    { id: 'alarm', label: '定时提醒', icon: AlarmClock },
+    { id: 'ghost-hunt', label: '捉鬼助手', icon: ZhijianIcons.MapPinIcon },
+    { id: 'game-reminders', label: '游戏提醒', icon: ZhijianIcons.UpdatesIcon },
+    { id: 'alarm', label: '定时提醒', icon: ZhijianIcons.AlarmClockIcon },
   ] },
   { label: '资料工具', items: [
-    { id: 'game-resources', label: '游戏图鉴', icon: FolderOpen },
+    { id: 'game-resources', label: '游戏图鉴', icon: ZhijianIcons.LibraryIcon },
     toolboxItem,
   ] },
-  { items: [{ id: 'settings', label: '助手设置', icon: Settings }] },
+  { items: [{ id: 'settings', label: '助手设置', icon: ZhijianIcons.SettingsIcon }] },
 ]
 
 export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms }: WorkspaceContext) {
@@ -87,7 +83,7 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms }:
   type QuickReference = Awaited<ReturnType<typeof desktopEconomy.listPrices>>[number]
   const quickReference = shallowRef<QuickReference>()
   watch(fantasyPage, (selection) => { if (selection !== earningsItem.id) quickReference.value = undefined }, { flush: 'sync' })
-  const selectedComponent = ref<string>(componentCatalog[0].id)
+  const components = useComponentDirectory()
   const AgentPage = loadPreview(() => import('../features/agent/AgentPage.vue'))
   const ComponentGallery = loadPreview(() => import('../features/components/ComponentGallery.vue'))
   const ToolDirectory = loadPreview(() => import('../features/fantasy-assistant/tools/ToolDirectory.vue'))
@@ -116,18 +112,20 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms }:
       }),
     },
     components: {
-      label: '组件库', icon: Blocks, entry: 'rail', homeOrder: 1, desktopKey: '2',
+      label: '组件库', icon: ZhijianIcons.WorkspaceIcon, entry: 'rail', homeOrder: 1, desktopKey: '2',
       description: '按类别查看可复用组件、交互演示和接入示例。',
       sidebar: {
-        label: '组件分类', groups: componentNavigation(),
+        label: '组件分类', groups: componentNavigation,
         render: () => h(ComponentIndex, {
-          class: 'workspace-sidebar',
-          modelValue: selectedComponent.value,
-          'onUpdate:modelValue': (id) => { selectedComponent.value = id },
+          class: 'workspace-sidebar', categoryId: components.category.value,
+          onSelectCategory: components.selectCategory, onSelectExample: components.selectExample,
         }),
       },
-      content: () => h(ComponentGallery, { selected: selectedComponent.value }),
-      subpage: { selected: selectedComponent },
+      content: () => h(ComponentGallery, {
+        categoryId: components.category.value, navigationRequest: components.navigationRequest.value,
+        onPositioned: components.completeNavigation,
+      }),
+      subpage: { selected: components.category },
     },
     'fantasy-assistant': {
       label: earningsItem.label, icon: FantasyAssistantIcon, entry: 'rail', entryLabel: '梦幻助手', homeOrder: 0,

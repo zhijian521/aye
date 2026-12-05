@@ -80,6 +80,8 @@ function bindTooltip(anchor: HTMLElement, binding: TooltipBinding) {
     surface.className = 'zj-tooltip'
     surface.setAttribute('popover', 'manual')
     surface.setAttribute('role', 'tooltip')
+    const visualOnly = !!anchor.closest('[aria-hidden="true"]')
+    if (visualOnly) surface.setAttribute('aria-hidden', 'true')
     const content = document.createElement('span')
     content.textContent = text
     surface.append(content)
@@ -88,7 +90,7 @@ function bindTooltip(anchor: HTMLElement, binding: TooltipBinding) {
     surface.showPopover()
     position(anchor, surface, binding.placement)
     // 标签和提示相同时，不让读屏重复播报。
-    if (text !== (anchor.getAttribute('aria-label') ?? anchor.textContent?.trim())) {
+    if (!visualOnly && text !== (anchor.getAttribute('aria-label') ?? anchor.textContent?.trim())) {
       surface.id = `zj-tooltip-${++nextId}`
       describe(surface.id, true)
     }

@@ -2,29 +2,25 @@
 import { computed, ref } from 'vue'
 
 import {
-  ActivityStrip, BarChart, Button, DotDistributionChart, IconButton, IndicatorDot, InlineNotice,
+  ActivityStrip, Button, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart,
   QueueItem, SectionHeader, SegmentedControl, StatusRow, ZhijianIcons,
 } from '../../ui'
-import { sampleActivity, sampleBarPoints, sampleDotPoints } from './examples'
+import { sampleActivity, sampleCurrentTime, sampleDotPoints } from './examples'
 
-const props = defineProps<{ kind: string }>()
+defineProps<{ kind: string }>()
 const revision = ref(1)
 const unread = ref(true)
 const expanded = ref(false)
 const opened = ref(false)
 const range = ref('default')
 const recent = sampleActivity('111101-01111')
-const isBar = computed(() => props.kind === 'BarChart')
-const ranges = computed(() => [
-  { value: 'default', label: isBar.value ? '正负混合' : '常规数据' },
-  { value: 'alternate', label: isBar.value ? '仅负值' : '大计数' },
+const ranges = [
+  { value: 'default', label: '常规数据' },
+  { value: 'alternate', label: '大计数' },
   { value: 'empty', label: '无数据' },
-])
+]
 const dotPoints = computed(() => range.value === 'empty' ? [] : range.value === 'default' ? sampleDotPoints : sampleDotPoints.map((point) => ({
   ...point, actual: point.actual === null ? null : point.actual * 9, planned: point.planned === null ? null : point.planned * 7,
-})))
-const barPoints = computed(() => range.value === 'empty' ? [] : range.value === 'default' ? sampleBarPoints : sampleBarPoints.map((point) => ({
-  ...point, value: point.value === null ? null : -Math.abs(point.value),
 })))
 </script>
 
@@ -80,8 +76,9 @@ const barPoints = computed(() => range.value === 'empty' ? [] : range.value === 
   <div v-else class="pattern-example chart-example">
     <SegmentedControl v-model="range" label="图表数据场景" :options="ranges" />
     <div class="example-well chart-well">
-      <BarChart v-if="isBar" label="每日净额" :points="barPoints" value-label="净额（元）" />
-      <DotDistributionChart v-else label="时段运行分布" :points="dotPoints" actual-label="已运行" />
+      <IsometricBarChart v-if="kind === 'IsometricBarChart'" label="时段运行分布" :points="dotPoints"
+        actual-label="已运行" :current-marker="`当前 ${sampleCurrentTime}`" />
+      <DotDistributionChart v-else label="时段运行分布" :points="dotPoints" actual-label="已运行" :current-marker="`当前 ${sampleCurrentTime}`" />
     </div>
   </div>
 </template>
@@ -95,5 +92,5 @@ const barPoints = computed(() => range.value === 'empty' ? [] : range.value === 
 .example-well { min-inline-size: 0; padding: 12px; border-radius: var(--zj-radius); background: #ecf2ed9c; color: var(--zj-ui-muted); font-size: 12px; }
 .example-list { gap: 0; padding: 0; margin: 0; list-style: none; }
 .chart-example { justify-items: start; }
-.chart-well { inline-size: 100%; }
+.chart-well { inline-size: 100%; background: var(--zj-chart-reference-surface, #f2f4f5); }
 </style>

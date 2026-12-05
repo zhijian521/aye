@@ -6,7 +6,7 @@ import {
   ActivityStrip, Button, CountBadge, DotDistributionChart, InlineNotice, Kbd, MetricCard,
   QueueItem, SectionHeader, SegmentedControl, StatusBadge, StatusRow, SurfacePanel,
 } from '../../ui'
-import { sampleActivity, sampleDotPoints } from './examples'
+import { sampleActivity, sampleCurrentTime, sampleDotPoints } from './examples'
 import type { StatusTone } from '../../ui'
 
 const ranges = [{ value: 'today', label: '今日' }, { value: 'week', label: '近 7 天' }]
@@ -47,8 +47,8 @@ function setExpanded(itemId: string, expanded: boolean) {
       <div class="chart-layout">
         <MetricCard class="sample-metric" variant="plain" label="已记录运行" :value="total" unit="次"
           :comparison="{ value: `+${total - previousTotal} 次`, direction: 'up', baseline: range === 'today' ? '较昨日' : '较上一周期' }" />
-        <DotDistributionChart class="sample-chart" label="各时段的运行次数" :points="buckets" actual-label="已运行"
-          :category-label="range === 'today' ? '起始时刻' : '星期'" />
+        <DotDistributionChart label="各时段的运行次数" :points="buckets" actual-label="已运行"
+          :category-label="range === 'today' ? '起始时刻' : '星期'" :current-marker="'当前 ' + sampleCurrentTime" />
       </div>
       <InlineNotice v-if="planned" tone="pending">后续还有 {{ planned }} 次计划运行，计划次数不计入已记录运行数。</InlineNotice>
       <InlineNotice v-else>当前范围没有计划运行。</InlineNotice>
@@ -91,7 +91,6 @@ function setExpanded(itemId: string, expanded: boolean) {
 .sample-heading { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; color: var(--zj-ui-muted); font-size: 12px; }
 .sample-card { --zj-panel-padding: clamp(12px, 3cqi, 22px); --zj-panel-radius: 16px; --zj-panel-quiet-background: #eaf0ebab; display: grid; min-inline-size: 0; gap: 12px; align-content: start; }
 .chart-layout { display: grid; gap: 10px 20px; min-inline-size: 0; }
-.sample-chart { --zj-dot-column-size: 30px; }
 .sample-metric { --zj-metric-number-size: clamp(36px, 7cqi, 58px); align-self: center; }
 .sample-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sample-gap); }
 .sample-list { display: grid; margin: 0; padding: 0; list-style: none; }

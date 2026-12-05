@@ -1,4 +1,4 @@
-import type { ActivityMark, BarChartPoint, DocumentNode, DotDistributionPoint } from '../../ui'
+import type { ActivityMark, DocumentNode, DotDistributionPoint } from '../../ui'
 
 // Catalog fixtures stay local to the component gallery, never the workspace.
 export const sampleDocuments: readonly DocumentNode[] = [
@@ -12,21 +12,17 @@ export const sampleDocuments: readonly DocumentNode[] = [
   ] },
 ]
 
-export const sampleDotPoints: readonly DotDistributionPoint[] = [1, 0, 2, 4, 6, 9, 8, 4, 2, 0, 0, 0].map((actual, index) => ({
-  id: String(index), label: `${String(index * 2).padStart(2, '0')}:00`,
-  tickLabel: String(index * 2).padStart(2, '0'), actual: index === 2 ? null : actual,
-  planned: index >= 9 ? [3, 5, 2][index - 9] : 0, current: index === 8, event: index === 6 ? '有 1 次需要复查' : undefined,
-}))
-
-export const sampleBarPoints: readonly BarChartPoint[] = [
-  { id: 'm1', label: '周一', value: 8 },
-  { id: 'm2', label: '周二', value: -4 },
-  { id: 'm3', label: '周三', value: 0 },
-  { id: 'm4', label: '周四', value: null },
-  { id: 'm5', label: '周五', value: 11 },
-  { id: 'm6', label: '周六', value: 6 },
-  { id: 'm7', label: '周日', value: -6 },
-]
+const actualRuns = [1, 2, 1, 1, 1, 9, 6, 2, 1, 1, 2, 3, 2, 2, 3, 4, 5, 7, 9, 12, 14, 11, 8, 0]
+const plannedRuns: Record<number, number> = { 22: 4, 23: 9, 24: 1, 26: 1, 27: 3, 28: 1, 30: 1, 32: 1, 34: 4, 35: 1, 36: 5, 37: 1, 39: 1, 41: 1, 42: 1, 44: 3, 45: 1, 47: 1 }
+export const sampleCurrentTime = '11:02'
+export const sampleDotPoints: readonly DotDistributionPoint[] = Array.from({ length: 49 }, (_, index) => {
+  const hour = String(Math.floor(index / 2)).padStart(2, '0')
+  return {
+    id: String(index), label: `${hour}:${index % 2 ? '30' : '00'}`, tickLabel: index % 6 === 0 ? hour : '',
+    actual: index === 8 ? null : actualRuns[index] ?? 0, planned: plannedRuns[index] ?? 0,
+    current: index === 22, event: index === 19 ? '有 1 次需要复查' : undefined,
+  }
+})
 
 export function sampleActivity(runs: string): ActivityMark[] {
   return Array.from(runs, (run, index) => ({

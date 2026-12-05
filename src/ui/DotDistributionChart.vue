@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import ChartFrame from './ChartFrame.vue'
+import { vTooltip } from './tooltip'
 import type { DotDistributionPoint } from './types'
 
 const props = withDefaults(defineProps<{
@@ -11,6 +12,7 @@ const props = withDefaults(defineProps<{
   actualLabel?: string
   plannedLabel?: string
   currentLabel?: string
+  currentMarker?: string
   eventLabel?: string
   missingLabel?: string
   dataLabel?: string
@@ -21,12 +23,13 @@ const props = withDefaults(defineProps<{
   scaleLabel: (count: number) => count === 1 ? '每点 1 次' : `每点最多 ${count} 次`,
 })
 
-const TARGET_STACK = 12
+const TARGET_STACK = 15
 const counts = computed(() => props.points.map((point) => ({
   ...point,
   actual: normalizeCount(point.actual),
   planned: normalizeCount(point.planned),
 })))
+const sparseTicks = computed(() => counts.value.some(({ tickLabel }) => tickLabel === ''))
 const step = computed(() => Math.max(1, Math.ceil(counts.value.reduce((highest, { actual, planned }) =>
   Math.max(highest, (actual ?? 0) + (planned ?? 0)), 0) / TARGET_STACK)))
 const flags = computed(() => ({
@@ -34,12 +37,14 @@ const flags = computed(() => ({
   hasEvent: counts.value.some((point) => point.event),
   hasMissing: counts.value.some(({ actual, planned }) => actual === null || planned === null),
 }))
-const rows = computed(() => counts.value.map(({ id, label, actual, planned, current, event }) => ({
-  id, label, cells: [
-    String(actual ?? props.missingLabel), String(planned ?? props.missingLabel),
-    current ? props.currentLabel : '—', event || '—',
-  ],
-})))
+const rows = computed(() => counts.value.map(({ id, label, actual, planned, current, event }) => {
+  const actualValue = String(actual ?? props.missingLabel)
+  const plannedValue = String(planned ?? props.missingLabel)
+  const tooltip = [label, `${props.actualLabel}：${actualValue}`, `${props.plannedLabel}：${plannedValue}`]
+  if (current) tooltip.push(props.currentMarker ?? props.currentLabel)
+  if (event) tooltip.push(`${props.eventLabel}：${event}`)
+  return { id, label, cells: [actualValue, plannedValue, current ? props.currentLabel : '—', event || '—'], tooltip: tooltip.join('\n') }
+}))
 
 function normalizeCount(value: number | null) {
   return value !== null && Number.isSafeInteger(value) && value >= 0 ? value : null
@@ -59,44 +64,88 @@ function normalizeCount(value: number | null) {
         <span class="scale-label">{{ scaleLabel(step) }}</span>
       </div>
     </template>
-    <div class="chart-series">
+    <div class="chart-series dot-series" :class="{ 'has-sparse-ticks': sparseTicks }" :style="{ '--_count': counts.length }">
       <div v-for="(point, index) in counts" :key="point.id" class="chart-column"
-        :title="[point.label, `${actualLabel} ${rows[index].cells[0]}`, `${plannedLabel} ${rows[index].cells[1]}`, ...rows[index].cells.slice(2).filter((cell) => cell !== '—')].join(' · ')">
+        v-tooltip="rows[index].tooltip">
         <div class="dot-stack" :class="{ 'is-current': point.current }">
-          <span v-if="point.event" class="event-key event-marker"></span>
-          <span v-if="point.actual === null || point.planned === null" class="missing-marker">×</span>
+          <span v-if="point.current" class="current-marker" :class="{ 'align-end': index > (counts.length - 1) / 2 }">
+            <span>{{ currentMarker ?? point.label }}</span>
+          </span>
           <i v-for="index in Math.ceil((point.actual ?? 0) / step)" :key="`actual-${index}`" class="mark"></i>
           <i v-for="index in Math.ceil((point.planned ?? 0) / step)" :key="`planned-${index}`" class="mark is-planned"></i>
+          <span v-if="point.actual === null || point.planned === null" class="missing-marker">×</span>
+          <span v-if="point.event" class="event-key event-marker"></span>
         </div>
-        <span class="chart-category" :class="{ 'current-label': point.current }">{{ point.tickLabel ?? point.label }}</span>
+        <span class="chart-category">{{ point.tickLabel ?? point.label }}</span>
       </div>
     </div>
   </ChartFrame>
 </template>
 
 <style scoped>
-.dot-chart { --zj-chart-column-size: var(--zj-dot-column-size, 36px); }
-.mark { display: inline-block; inline-size: 6px; block-size: 6px; border: 1px solid var(--_chart-ink); border-radius: 50%; background: var(--_chart-ink); }
-.mark.is-planned { background: var(--zj-chart-hollow, #edf2ee); }
-.current-key { inline-size: 1px; block-size: 10px; border-inline-start: 1px dashed var(--_chart-ink); }
-.event-key { inline-size: 6px; block-size: 6px; border: 1px solid var(--_chart-issue); background: var(--_chart-issue); rotate: 45deg; }
+.dot-chart {
+  --_dot-ink: var(--zj-chart-time-ink, #22272a);
+  --_dot-event: var(--zj-chart-time-event, #ad6152);
+  --_now-accent: var(--zj-chart-current-accent, #d3e778);
+  container-type: inline-size;
+}
+.mark { display: inline-block; inline-size: var(--_dot-size, 7px); block-size: var(--_dot-size, 7px); border: 1px solid var(--_dot-ink); border-radius: 50%; background: var(--_dot-ink); }
+.mark.is-planned { border-color: var(--zj-chart-planned-edge, #7b878c); background: transparent; }
+.current-key { inline-size: 1px; block-size: 10px; background: var(--_dot-ink); }
+.event-key { inline-size: 6px; block-size: 6px; border-radius: 50%; background: var(--_dot-event); }
 .scale-label { margin-inline-start: auto; }
+.dot-series {
+  --zj-chart-column-size: var(--zj-dot-column-size, 28px);
+  --_dot-size: clamp(4px, calc((100cqi - 16px) / var(--_count) - 2px), 7px);
+  --_dot-pitch: clamp(8px, 1.7cqi, 13px);
+  --_plot-height: var(--zj-chart-height, calc(18 * var(--_dot-pitch) + 22px));
+  padding: 3px 8px 4px;
+}
+.has-sparse-ticks { --zj-chart-column-size: var(--zj-dot-column-size, 6px); }
+.dot-series .chart-column { gap: 6px; }
+.dot-series .chart-category { padding: 0; font-size: 10px; }
+.has-sparse-ticks .chart-category { overflow: visible; }
+.chart-column:hover .dot-stack { background-color: var(--zj-chart-hover, #34423914); }
 .dot-stack {
   position: relative;
   display: flex;
   flex-direction: column-reverse;
   align-items: center;
-  gap: 2px;
+  gap: calc(var(--_dot-pitch) - var(--_dot-size));
   padding-block-end: 5px;
   border-block-end: 1px solid var(--_chart-edge);
+  background-image: radial-gradient(circle at center, #7785912c .65px, transparent .9px);
+  background-size: 100% var(--_dot-pitch);
+  background-position: center bottom;
+  background-repeat: repeat-y;
 }
-.dot-stack.is-current::before { content: ''; position: absolute; inset-block: 8px 0; inset-inline-start: 50%; z-index: 0; border-inline-start: 1px dashed var(--_chart-ink); opacity: .45; }
-.dot-stack .mark { z-index: 1; }
-.event-marker, .missing-marker { position: absolute; inset-block-start: 4px; z-index: 1; }
-.missing-marker { inset-block-start: 11px; line-height: 12px; }
-.current-label { color: var(--zj-ink, #101011); text-decoration: underline; text-underline-offset: 2px; }
+.dot-stack.is-current { z-index: 1; }
+.dot-stack.is-current::before {
+  content: ''; position: absolute; z-index: -1; inset-block: 17px 0; inset-inline-start: 50%;
+  border-inline-start: 1px solid var(--_dot-ink);
+}
+.dot-stack.is-current::after {
+  content: ''; position: absolute; inset-block-end: -4px; inset-inline-start: calc(50% - 3px);
+  inline-size: 7px; block-size: 7px; border: 1px solid #69763c; border-radius: 50%; background: var(--_now-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--_now-accent), transparent 48%);
+}
+.current-marker {
+  position: absolute; inset-block-start: 0; inset-inline-start: 50%;
+  display: inline-flex; align-items: center; gap: 4px; inline-size: max-content; max-inline-size: 50cqi;
+  padding: 2px 6px; border-radius: 10px;
+  color: #f3f5f4; background: var(--_dot-ink); font-size: 10px; line-height: 14px; white-space: nowrap;
+}
+.current-marker span { overflow: hidden; text-overflow: ellipsis; }
+.current-marker::before { content: ''; flex: none; inline-size: 5px; block-size: 5px; border-radius: 50%; background: var(--_now-accent); }
+.current-marker.align-end { inset-inline: auto 50%; }
+.dot-stack > :not(.current-marker) { flex: none; }
+.event-marker { inline-size: var(--_dot-size); block-size: var(--_dot-size); }
+.missing-marker { line-height: 8px; }
 @media (forced-colors: active) {
-  .mark, .event-key { forced-color-adjust: none; border-color: CanvasText; background: CanvasText; }
+  .mark, .event-key, .current-marker { forced-color-adjust: none; border-color: CanvasText; background: CanvasText; }
+  .current-marker { color: Canvas; }
   .mark.is-planned { background: Canvas; }
+  .dot-stack.is-current::before { border-color: CanvasText; }
+  .dot-stack.is-current::after, .current-marker::before { background: Highlight; }
 }
 </style>

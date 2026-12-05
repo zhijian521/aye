@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Settings } from '@lucide/vue'
 import { useTemplateRef } from 'vue'
 
+import { SettingsIcon } from './icons'
 import RailFlyout from './RailFlyout.vue'
 import { useSelectionIndicator } from './selection-indicator'
 import { vTooltip } from './tooltip'
@@ -62,7 +62,7 @@ function select(id: string) {
             <button v-bind="triggerAttrs" type="button" class="rail-settings" :aria-label="settingsLabel"
               v-tooltip:right="settingsFlyout ? undefined : settingsLabel" :aria-current="settingsActive ? currentKind : undefined"
               @click="close(); emit('settings')">
-              <Settings class="zj-icon" aria-hidden="true" />
+              <SettingsIcon class="zj-icon" />
             </button>
           </template>
         </RailFlyout>

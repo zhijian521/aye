@@ -1,5 +1,6 @@
 import type { CharacterProfile } from '../../../contracts/characters'
-import type { GoalDraft } from '../../../contracts/goals'
+import type { ComboGoalItem, GoalDraft } from '../../../contracts/goals'
+import { schoolHasSkill } from '../characters/schools'
 
 export const maxHundredths = 99_999_999_999
 
@@ -15,19 +16,39 @@ const progressFormat = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2
 export const formatHundredths = (value: number) => progressFormat.format(value / 100)
 
 type CharacterGoal = Extract<GoalDraft, { kind: 'character' }>
+type ComboGoal = Extract<GoalDraft, { kind: 'combo' }>
+
+function progressRow(profile: CharacterProfile | undefined, target: number, metric: ComboGoalItem['metric']) {
+  const draft = profile?.draft
+  const name = draft?.name ?? '不可用角色'
+  const recorded = metric ? draft?.metrics.find(row => row.group === metric.group && row.name === metric.name) : undefined
+  const applicable = metric?.group !== 'school-skills' || (schoolHasSkill(draft?.school ?? '', metric.name) ?? !!recorded)
+  if (!draft || draft.archived || !applicable) return { name, target, value: null, percent: null, state: 'inactive' as const }
+  const value = metric ? recorded?.value ?? null : draft.level
+  const percent = value === null ? null : Math.min(value >= target ? 100 : 99, Math.round(value / target * 100))
+  return { name, target, value, percent, state: value === null ? 'unknown' as const : value >= target ? 'met' as const : 'pending' as const }
+}
 
 export function characterProgress(draft: CharacterGoal, characters: readonly CharacterProfile[]) {
-  const metric = draft.metric
-  const rows = draft.memberIds.map((id) => {
-    const profile = characters.find((character) => character.draft.id === id)?.draft
-    const name = profile?.name ?? '不可用角色'
-    if (!profile || profile.archived) return { id, name, state: 'inactive' as const, value: null }
-    const value = metric
-      ? profile.metrics.find(({ group, name }) => group === metric.group && name === metric.name)?.value ?? null
-      : profile.level
-    return { id, name, state: value === null ? 'unknown' as const : value >= draft.target ? 'met' as const : 'pending' as const, value }
-  })
-  const applicable = rows.filter(({ state }) => state !== 'inactive').length
-  const met = rows.filter(({ state }) => state === 'met').length
-  return { rows, applicable, met, completed: applicable > 0 && met === applicable }
+  const roster = new Map(characters.map(profile => [profile.draft.id, profile]))
+  const rows = draft.memberIds.map(id => ({ id, ...progressRow(roster.get(id), draft.target, draft.metric) }))
+  const eligible = rows.filter(row => row.state !== 'inactive')
+  const applicable = eligible.length
+  const met = eligible.filter(row => row.state === 'met').length
+  const completed = applicable > 0 && met === applicable
+  // 普通养成目标沿用旧版：各人按实际值累计，到达目标后封顶。
+  const current = eligible.reduce((sum, row) => sum + Math.min(row.value ?? 0, draft.target), 0)
+  const percent = applicable ? Math.min(completed ? 100 : 99, Math.round(current / (draft.target * applicable) * 100)) : 0
+  return { rows, applicable, met, completed, percent }
+}
+
+export function comboProgress(draft: ComboGoal, characters: readonly CharacterProfile[]) {
+  const roster = new Map(characters.map(profile => [profile.draft.id, profile]))
+  const rows = draft.items.map(item => ({ ...item, ...progressRow(roster.get(item.characterId), item.target, item.metric) }))
+  const applicable = rows.filter(row => row.state !== 'inactive').length
+  const met = rows.filter(row => row.state === 'met').length
+  const completed = applicable > 0 && met === applicable
+  // 组合可混用属性和等级，只数达标项，不把不同量纲相加。
+  const percent = applicable ? Math.min(completed ? 100 : 99, Math.round(met / applicable * 100)) : 0
+  return { groups: draft.memberIds.map(id => ({ id, name: roster.get(id)?.draft.name ?? '不可用角色', rows: rows.filter(row => row.characterId === id) })), applicable, met, completed, percent }
 }

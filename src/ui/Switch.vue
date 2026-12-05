@@ -2,13 +2,13 @@
 import { useId } from 'vue'
 
 defineOptions({ inheritAttrs: false })
-defineProps<{ label: string; description?: string; disabled?: boolean }>()
+defineProps<{ label: string; description?: string; disabled?: boolean; hideLabel?: boolean }>()
 const checked = defineModel<boolean>({ required: true })
 const descriptionId = useId()
 </script>
 
 <template>
-  <label class="switch-field" :class="{ 'is-disabled': disabled }">
+  <label class="switch-field" :class="{ 'is-disabled': disabled, 'is-compact': hideLabel }">
     <input v-bind="$attrs" class="zj-choice-input" v-model="checked" role="switch" type="checkbox" :disabled="disabled"
       :aria-describedby="[description ? descriptionId : undefined, $attrs['aria-describedby']].filter(Boolean).join(' ') || undefined" />
     <span class="switch-track zj-choice-indicator" aria-hidden="true"></span>
@@ -19,6 +19,16 @@ const descriptionId = useId()
 
 <style scoped>
 .switch-field { position: relative; display: inline-grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 9px; align-items: center; cursor: pointer; }
+.switch-field.is-compact { grid-template-columns: auto; gap: 2px 0; }
+.switch-field.is-compact .switch-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.switch-field.is-compact .switch-description { grid-column: 1; }
 .switch-field.is-disabled { opacity: .58; cursor: not-allowed; }
 .switch-track {
   display: flex;

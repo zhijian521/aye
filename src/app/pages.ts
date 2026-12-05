@@ -1,6 +1,6 @@
 import {
-  AlarmClock, Bell, BookOpen, Calculator, CalendarDays, ChartColumn, ChartLine,
-  FolderOpen, LayoutGrid, MapPin, Megaphone, ScanText, Target, Users, Wallet,
+  AlarmClock, Bell, Blocks, BookOpen, Bot, Calculator, CalendarDays, ChartColumn, ChartLine,
+  FolderOpen, House, MapPin, Megaphone, ScanText, Settings, Target, Users, Wallet, Wrench,
 } from '@lucide/vue'
 import { defineAsyncComponent, h, ref, shallowRef, watch } from 'vue'
 import type { AsyncComponentLoader, Component, Ref, VNode } from 'vue'
@@ -14,13 +14,12 @@ import { desktopOcr } from '../desktop/ocr'
 import { desktopWindowCapture } from '../desktop/window-capture'
 import ComponentIndex from '../features/components/ComponentIndex.vue'
 import { componentCatalog, componentNavigation } from '../features/components/catalog'
-import LegacySidebar from '../features/legacy-home/LegacySidebar.vue'
-import { legacyNavigation } from '../features/legacy-home/examples'
 import SettingsPage from '../features/settings/SettingsPage.vue'
 import type { Alarms } from '../features/fantasy-assistant/tools/alarms'
 import WorkbenchHome from '../features/workbench/WorkbenchHome.vue'
-import { EmptyState, LoadingState, ZhijianIcons } from '../ui'
+import { EmptyState, LoadingState } from '../ui'
 import type { NavigationGroup, NavigationItem, ShortcutItem } from '../ui'
+import FantasyAssistantIcon from './FantasyAssistantIcon.vue'
 
 export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
   description: string
@@ -29,10 +28,9 @@ export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
   homeOrder?: number
   desktopKey?: string
   showProfile?: boolean
-  legacyLayout?: boolean
   sidebar: { label: string; groups: readonly NavigationGroup[]; render?: () => VNode }
   content: (context: PageContentContext) => VNode
-  subpage?: { selected: Ref<string>; resetOnEntry?: string; revealOnSelection?: boolean }
+  subpage?: { selected: Ref<string>; resetOnEntry?: string }
 }
 
 interface PageContentContext {
@@ -48,8 +46,9 @@ interface WorkspaceContext {
   alarms: Alarms
 }
 
-const homeItem = { id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon }
-const appearanceItem = { id: 'settings', label: '外观', icon: ZhijianIcons.SettingsIcon }
+const homeItem = { id: 'home', label: '首页', icon: House }
+const agentOverview = { id: 'agent', label: 'Agent 概览', icon: Bot }
+const appearanceItem = { id: 'settings', label: '外观', icon: Settings }
 const earningsItem = { id: 'earnings', label: '收益账本', icon: BookOpen }
 const fantasyAssistantGroups: readonly NavigationGroup[] = [
   { label: '经营账目', items: [
@@ -64,6 +63,7 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
     { id: 'goals', label: '目标', icon: Target },
   ] },
   { label: '游戏工具', items: [
+    { id: 'tools', label: '工具', icon: Wrench },
     { id: 'game-reminders', label: '提醒助手', icon: Bell },
     { id: 'ghost-hunt', label: '捉鬼助手', icon: MapPin },
     { id: 'growth-calculator', label: '养成计算器', icon: Calculator },
@@ -75,19 +75,25 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
     { id: 'maintenance-notices', label: '维护公告', icon: Megaphone },
     { id: 'game-resources', label: '游戏资源', icon: FolderOpen },
   ] },
-  { label: '偏好', items: [{ id: 'settings', label: '设置', icon: ZhijianIcons.SettingsIcon }] },
+  { label: '偏好', items: [{ id: 'settings', label: '设置', icon: Settings }] },
 ]
 
+const toolDirectoryGroups = [
+  { label: '日程', ids: ['alarm', 'activity-calendar'] },
+  { label: '资料', ids: ['maintenance-notices', 'game-resources'] },
+  { label: '游戏', ids: ['game-reminders', 'ghost-hunt', 'growth-calculator'] },
+].map(({ label, ids }) => ({ label, items: ids.map((id) => fantasyAssistantGroups.flatMap(({ items }) => items).find((item) => item.id === id)!) }))
+
 export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms }: WorkspaceContext) {
-  const legacyLanding = 'dashboard'
-  const legacyPage = ref(legacyLanding)
   const fantasyPage = ref(earningsItem.id)
   type QuickReference = Awaited<ReturnType<typeof desktopEconomy.listPrices>>[number]
   const quickReference = shallowRef<QuickReference>()
   watch(fantasyPage, (selection) => { if (selection !== earningsItem.id) quickReference.value = undefined }, { flush: 'sync' })
   const selectedComponent = ref<string>(componentCatalog[0].id)
+  const AgentPage = loadPreview(() => import('../features/agent/AgentPage.vue'))
   const ComponentGallery = loadPreview(() => import('../features/components/ComponentGallery.vue'))
-  const LegacyDashboard = loadPreview(() => import('../features/legacy-home/LegacyDashboard.vue'))
+  const backToTools = () => { fantasyPage.value = 'tools' }
+  const ToolDirectory = loadPreview(() => import('../features/fantasy-assistant/tools/ToolDirectory.vue'))
   const AlarmPage = loadPreview(() => import('../features/fantasy-assistant/tools/AlarmPage.vue'))
   const CalendarPage = loadPreview(() => import('../features/fantasy-assistant/tools/CalendarPage.vue'))
   const GrowthPage = loadPreview(() => import('../features/fantasy-assistant/tools/GrowthPage.vue'))
@@ -113,22 +119,8 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms }:
         description, destinations: homeDestinations, onNavigate: navigate,
       }),
     },
-    legacy: {
-      label: '原版首页', icon: ZhijianIcons.DashboardIcon, entry: 'rail', homeOrder: 2, legacyLayout: true,
-      description: '打开原来的 Dashboard，保留布局和示例数据用于对照。',
-      sidebar: {
-        label: '原版首页二级导航', groups: legacyNavigation,
-        render: () => h(LegacySidebar, {
-          desktop,
-          modelValue: legacyPage.value,
-          'onUpdate:modelValue': (id) => { legacyPage.value = id },
-        }),
-      },
-      content: () => h(LegacyDashboard, { activePage: legacyPage.value }),
-      subpage: { selected: legacyPage, resetOnEntry: legacyLanding, revealOnSelection: true },
-    },
     components: {
-      label: '组件库', icon: LayoutGrid, entry: 'rail', homeOrder: 1, desktopKey: '2',
+      label: '组件库', icon: Blocks, entry: 'rail', homeOrder: 1, desktopKey: '2',
       description: '按类别查看可复用组件、交互演示和接入示例。',
       sidebar: {
         label: '组件分类', groups: componentNavigation(),
@@ -142,7 +134,7 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms }:
       subpage: { selected: selectedComponent },
     },
     'fantasy-assistant': {
-      label: earningsItem.label, icon: earningsItem.icon, entry: 'rail', entryLabel: '梦幻助手', homeOrder: 0,
+      label: earningsItem.label, icon: FantasyAssistantIcon, entry: 'rail', entryLabel: '梦幻助手', homeOrder: 0,
       description: '快速记收入、记录角色点卡，查看本机流水。',
       sidebar: { label: '梦幻助手二级导航', groups: fantasyAssistantGroups },
       subpage: { selected: fantasyPage, resetOnEntry: earningsItem.id },
@@ -157,20 +149,29 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms }:
           onOpenLedger: () => { fantasyPage.value = earningsItem.id },
           onOpenAccounts: () => { fantasyPage.value = 'accounts' },
           onOpenGoals: () => { fantasyPage.value = 'goals' },
+          onOpenWarehouse: () => { fantasyPage.value = 'warehouse' },
+          onOpenCharacters: () => { fantasyPage.value = 'characters' },
         })
         if (fantasyPage.value === 'goals') return h(GoalsPage, { store: desktop ? desktopGoalStore : undefined, characterStore: desktop ? desktopCharacterStore : undefined })
-        if (fantasyPage.value === 'characters') return h(CharactersPage, { store: desktop ? desktopCharacterStore : undefined })
+        if (fantasyPage.value === 'characters') return h(CharactersPage, { store: desktop ? desktopCharacterStore : undefined, economy: desktop ? desktopEconomy : undefined })
         if (fantasyPage.value === 'ocr-lab') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'ocr', engine: desktop ? desktopOcr : undefined })
-        if (fantasyPage.value === 'ghost-hunt') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'ghost', engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined })
-        if (fantasyPage.value === 'game-reminders') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'announcement', engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined, speak: alarms.announce })
-        if (selection === 'alarm') return h(AlarmPage, { alarms })
-        if (selection === 'activity-calendar') return h(CalendarPage, { alarms })
-        if (selection === 'growth-calculator') return h(GrowthPage)
-        if (selection === 'game-resources') return h(ResourcesPage)
-        if (selection === 'maintenance-notices') return h(MaintenancePage, { openOfficial: desktop ? openMaintenanceNotices : undefined })
-        if (selection === 'settings') return h(AssistantSettings, { alarms, onLedger: () => { fantasyPage.value = earningsItem.id } })
+        if (selection === 'tools') return h(ToolDirectory, { groups: toolDirectoryGroups, onSelect: (id: string) => { fantasyPage.value = id } })
+        if (fantasyPage.value === 'ghost-hunt') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'ghost', back: backToTools, engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined })
+        if (fantasyPage.value === 'game-reminders') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'announcement', back: backToTools, engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined })
+        if (selection === 'alarm') return h(AlarmPage, { alarms, back: backToTools })
+        if (selection === 'activity-calendar') return h(CalendarPage, { alarms, back: backToTools })
+        if (selection === 'growth-calculator') return h(GrowthPage, { back: backToTools, characterStore: desktop ? desktopCharacterStore : undefined })
+        if (selection === 'game-resources') return h(ResourcesPage, { back: backToTools })
+        if (selection === 'maintenance-notices') return h(MaintenancePage, { back: backToTools, openOfficial: desktop ? openMaintenanceNotices : undefined })
+        if (selection === 'settings') return h(AssistantSettings, { alarms, onLedger: () => { fantasyPage.value = earningsItem.id }, onOcr: () => { fantasyPage.value = 'ocr-lab' } })
         return LedgerPreview ? h(LedgerPreview) : h(EarningsPage, { store: desktop ? desktopEarningsStore : undefined, reference: quickReference.value, onClearReference: () => { quickReference.value = undefined } })
       },
+    },
+    agent: {
+      label: agentOverview.label, icon: agentOverview.icon, entry: 'rail', entryLabel: 'Agent', homeOrder: 2,
+      description: '你的专属 AI 助手工作区。',
+      sidebar: { label: 'Agent 二级导航', groups: [{ label: '工作区', items: [agentOverview] }] },
+      content: ({ description }) => h(AgentPage, { description }),
     },
     settings: {
       label: appearanceItem.label, icon: appearanceItem.icon, entry: 'settings', entryLabel: '设置', homeOrder: 3,

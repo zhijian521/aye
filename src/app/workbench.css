@@ -59,7 +59,6 @@ body { margin: 0; }
 .brand-mark { display: block; width: 24px; height: 24px; }
 
 @media (width > 760px) {
-  .workbench.is-legacy:not(.is-desktop) > .workspace { --zj-shell-height: 844px; }
   .workbench:not(.is-desktop) > .workspace > .shell-window.sidebar-open { --web-content-inset: 0px; }
   .workbench:not(.is-desktop) > .workspace > .shell-window > .shell-header { grid-column: -2 / -1; }
   .workbench:not(.is-desktop) > .workspace > .shell-window > .shell-sidebar { grid-area: 1 / 1 / -1 / 2; }
@@ -98,8 +97,8 @@ html:has(.workbench.is-desktop) { background: transparent; }
   scrollbar-width: none;
 }
 .is-desktop .workspace-sidebar { min-height: 100%; padding-block-start: 20px; }
-.is-desktop :is(.workbench-view, .component-gallery, .legacy-dashboard) { padding-top: 22px; }
-.is-desktop :is(.workbench-view, .legacy-dashboard) { padding-bottom: 18px; }
+.is-desktop :is(.workbench-view, .component-gallery) { padding-top: 22px; }
+.is-desktop .workbench-view { padding-bottom: 18px; }
 
 @media (max-width: 760px) {
   .workbench.is-desktop > .workspace { --zj-shell-content-inset: 9px; --zj-sidebar-width: 166px; }

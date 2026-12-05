@@ -19,6 +19,7 @@ export interface CharacterAsset {
   slot?: string
   level?: number | null
   skills?: string[]
+  portrait?: string
 }
 
 export interface CharacterDraft {

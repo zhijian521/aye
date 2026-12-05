@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTooltip } from './tooltip'
 import { computed } from 'vue'
 import { SidebarToggleIcon } from './icons'
 
@@ -11,7 +12,7 @@ const label = computed(() => props.expanded ? props.collapseLabel : props.expand
 </script>
 
 <template>
-  <button type="button" class="sidebar-toggle" :aria-label="label" :title="label"
+  <button type="button" class="sidebar-toggle" :aria-label="label" v-tooltip:bottom="label"
     :aria-expanded="expanded" @click="emit('toggle')">
     <SidebarToggleIcon class="zj-icon" aria-hidden="true" />
   </button>

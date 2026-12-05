@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Button, PageHeading, SurfacePanel } from '../../../ui'
+import { Button, SurfacePanel } from '../../../ui'
+import ToolHeading from './ToolHeading.vue'
 
-defineProps<{ openOfficial?: () => Promise<void> }>()
+defineProps<{ back?: () => void; openOfficial?: () => Promise<void> }>()
 const officialUrl = 'https://xyq.163.com/news/update/'
 const error = ref('')
 async function openPage(openOfficial: () => Promise<void>) {
@@ -14,7 +15,7 @@ async function openPage(openOfficial: () => Promise<void>) {
 
 <template>
   <div class="workbench-view mh-tool">
-    <PageHeading title="维护公告" description="查看网易发布的更新与维护公告。Aye 不保存公告，也不在应用内加载外部网页。" />
+    <ToolHeading :back="back" title="维护公告" description="查看网易发布的更新与维护公告。Aye 不保存公告，也不在应用内加载外部网页。" />
     <SurfacePanel class="mh-tool-panel">
       <h2>网易梦幻西游 · 更新公告</h2>
       <p>公告及实际维护时间以官网为准。</p>

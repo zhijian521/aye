@@ -8,16 +8,26 @@ export const MAX_POINT_CARD_MINUTES = 1440
 export const POINTS_PER_HOUR = 6
 export const numberFormat = new Intl.NumberFormat('zh-CN')
 
-export function compactCoins(amount: number | bigint) {
+export function compactCoins(amount: number | bigint): string {
   const coins = BigInt(amount)
+  if (coins < 0n) return `−${compactCoins(-coins)}`
   if (coins < 10_000n) return `${numberFormat.format(coins)} 币`
   const fraction = (coins % 10_000n).toString().padStart(4, '0').replace(/0+$/, '')
   return `${numberFormat.format(coins / 10_000n)}${fraction ? `.${fraction}` : ''} 万`
 }
 
-export function today() {
-  const date = new Date()
+export function today(offset = 0, at = Date.now()) {
+  const date = new Date(at)
+  date.setDate(date.getDate() + offset)
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+export function dayChangePercent(current: number | bigint, previous: number | bigint) {
+  const before = Number(previous)
+  const after = Number(current)
+  if (!before || Math.sign(before) !== Math.sign(after)) return '—'
+  const percent = Math.round((after - before) / Math.abs(before) * 1000) / 10
+  return percent ? `${percent > 0 ? '+' : '−'}${Math.abs(percent)}%` : '±0%'
 }
 
 export function positiveInteger(text: string) {

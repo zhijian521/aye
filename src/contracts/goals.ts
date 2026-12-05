@@ -6,9 +6,21 @@ interface GoalBase {
   memberIds: string[]
 }
 
+export interface GoalMetric {
+  group: CharacterMetric['group']
+  name: string
+}
+
+export interface ComboGoalItem {
+  characterId: string
+  target: number
+  metric: GoalMetric | null
+}
+
 export type GoalDraft = GoalBase & (
   | { kind: 'manual'; unit: string; targetHundredths: number }
-  | { kind: 'character'; target: number; metric: { group: CharacterMetric['group']; name: string } | null }
+  | { kind: 'character'; target: number; metric: GoalMetric | null }
+  | { kind: 'combo'; items: ComboGoalItem[] }
 )
 
 export interface GoalAdjustment {

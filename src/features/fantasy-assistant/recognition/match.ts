@@ -3,12 +3,13 @@ import { maps } from './maps'
 export interface SourceLine { id: string; text: string }
 export type Scene = 'character' | 'announcement' | 'ghost'
 interface MatchField { label: string; value: string; source: readonly SourceLine[] }
+export interface MatchPosition { x: number; y: number; maxX: number; maxY: number; map: string; image?: string; precision: 'point' | 'range' | 'whole' }
 interface MatchCandidate {
   source: readonly SourceLine[]
   kind: string
   fields: MatchField[]
   uncertain: string[]
-  position?: { x: number; y: number; maxX: number; maxY: number; precision: 'point' | 'range' | 'whole' }
+  position?: MatchPosition
 }
 
 const maxText = 16000
@@ -81,7 +82,7 @@ function ghost(lines: readonly SourceLine[]): MatchCandidate[] {
     if (x === 0 && y === 0 && !map?.noCoord) uncertain.push('零坐标需核对原图')
     if (map?.maxX !== undefined && map.maxY !== undefined && (x > map.maxX || y > map.maxY)) uncertain.push('提示点超出地图坐标域，请核对')
     const position: MatchCandidate['position'] = map?.maxX && map.maxY && x <= map.maxX && y <= map.maxY && (match[4] || (!x && !y && map.noCoord)) && (x || y || map.noCoord)
-      ? { x, y, maxX: map.maxX, maxY: map.maxY, precision: !x && !y ? 'whole' : match[4] === '处' ? 'point' : 'range' } : undefined
+      ? { x, y, maxX: map.maxX, maxY: map.maxY, map: map.name, image: map.image, precision: !x && !y ? 'whole' : match[4] === '处' ? 'point' : 'range' } : undefined
     return [{ kind, source, fields, uncertain, ...(position && { position }) }]
   })
 }

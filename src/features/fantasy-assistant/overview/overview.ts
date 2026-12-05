@@ -30,3 +30,36 @@ export function buildOverview(entries: readonly EarningsEntry[], cards: PointCar
   }
   return { totals, days, peak, active, completeSessions, estimatedCoins }
 }
+
+export function recentOverviewRanges(to: string) {
+  const end = new Date(`${to}T00:00Z`)
+  const dates = Array.from({ length: 7 }, (_, index) => {
+    const day = new Date(end)
+    day.setUTCDate(day.getUTCDate() - 6 + index)
+    return day.toISOString().slice(0, 10)
+  })
+  const previousMonth = new Date(end)
+  previousMonth.setUTCDate(0)
+  previousMonth.setUTCDate(Math.min(previousMonth.getUTCDate(), end.getUTCDate()))
+  return { dates, monthFrom: previousMonth.toISOString().slice(0, 10), to }
+}
+
+export function buildRecentWeek(entries: readonly EarningsEntry[], cards: readonly PointCardMonth[], dates: readonly string[]) {
+  const days = new Map(dates.map((day) => [day, 0n]))
+  const sessions = new Set<string>()
+  let seconds = 0
+  let cost = 0n
+  for (const entry of entries) {
+    const net = days.get(entry.occurredOn)
+    if (entry.quick && net !== undefined) days.set(entry.occurredOn, net + BigInt(entry.amountCoins))
+  }
+  for (const session of cards.flatMap(({ sessions }) => sessions)) {
+    if (session.seconds === null || !days.has(session.occurredOn) || sessions.has(session.id)) continue
+    sessions.add(session.id)
+    seconds += session.seconds
+    cost += BigInt(session.costCoins ?? 0)
+  }
+  const net = [...days.values()].reduce((total, value) => total + value, 0n)
+  const peak = [...days.values()].reduce((max, value) => value > max ? value : max, 1n)
+  return { days: [...days].map(([day, value]) => ({ day, value })), net, peak, seconds, cost }
+}

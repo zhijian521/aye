@@ -18,6 +18,14 @@ function valid(alarm: unknown): alarm is Alarm {
     && (item.source === undefined || (typeof item.source === 'string' && item.source.length <= 100))
 }
 
+export function speakAssistantText(text: string) {
+  if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return false
+  const announcement = new SpeechSynthesisUtterance(text.slice(0, 160))
+  announcement.lang = 'zh-CN'
+  window.speechSynthesis.speak(announcement)
+  return true
+}
+
 export function createAlarms() {
   const voiceEnabled = ref(false)
   try { voiceEnabled.value = localStorage.getItem(voiceKey) === 'true' } catch { /* 默认静音。 */ }
@@ -56,13 +64,6 @@ export function createAlarms() {
     return persist(next)
   }
 
-  function speak(text: string) {
-    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return false
-    const announcement = new SpeechSynthesisUtterance(text.slice(0, 160))
-    announcement.lang = 'zh-CN'
-    window.speechSynthesis.speak(announcement)
-    return true
-  }
 
   function setVoice(enabled: boolean) {
     try {
@@ -85,10 +86,10 @@ export function createAlarms() {
     // 先保存下一次到期时间，再发提醒，以免重启重播同一条。
     if (!persist(next) || !recent.length) return
     notice.value = `闹钟：${recent.map(({ name }) => name).join('、')}`
-    if (voiceEnabled.value) speak(notice.value)
+    if (voiceEnabled.value) speakAssistantText(notice.value)
   }
 
-  return { records, now, notice, error, save, tick, voiceEnabled, setVoice, announce: (text: string) => { if (voiceEnabled.value) speak(text) }, voicePreview: () => speak('梦幻助手闹钟语音已开启。'), remove: (id: string) => persist(records.value.filter((alarm) => alarm.id !== id)) }
+  return { records, now, notice, error, save, tick, voiceEnabled, setVoice, voicePreview: () => speakAssistantText('梦幻助手闹钟语音已开启。'), remove: (id: string) => persist(records.value.filter((alarm) => alarm.id !== id)) }
 }
 
 export type Alarms = ReturnType<typeof createAlarms>

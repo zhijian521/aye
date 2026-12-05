@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import {
   ActionRow, Button, CountBadge, DocumentTree, EmptyState, IconRail, LoadingState,
-  Dialog, MetricCard, PageHeading, ProfileHeader, RailFlyout, ZhijianIcons, SearchField, ShortcutCard, SidebarNav, SidebarToggle, SurfacePanel, Switch, Tabs,
+  Dialog, MetricCard, PageHeading, ProfileHeader, RailFlyout, ZhijianIcons, SearchField, ShortcutCard, SidebarNav, SidebarToggle, SurfacePanel, Switch, Tabs, vTooltip,
 } from '../../ui'
 import type { NavigationGroup, NavigationItem, ShortcutItem, TabItem } from '../../ui'
 import { sampleDocuments } from './examples'
@@ -125,7 +125,9 @@ function selectRailDemo(id: string) {
           <Button variant="primary" @click="demoDialogOpen = true">打开示例弹窗</Button>
           <Dialog v-model:open="demoDialogOpen" title="编辑示例" description="按 Esc 关闭，或者开启保护后试一下。" :dismissible="!demoDialogLocked">
             <Switch v-model="demoDialogLocked" label="阻止意外关闭" />
-            <template #footer><Button @click="demoDialogOpen = false">完成</Button></template>
+            <template #footer>
+              <Button v-tooltip="'关闭弹窗并返回组件预览，不保存任何数据。'" @click="demoDialogOpen = false">完成</Button>
+            </template>
           </Dialog>
         </div>
         <div v-else-if="entry.id === 'SurfacePanel'" class="panel-examples">

@@ -4,7 +4,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { PricePoint } from '../../contracts/economy'
 import type { EarningsEntry, EarningsStore, PointCardRole, QuickItem } from '../../contracts/earnings'
-import { Button, Dialog, SurfacePanel, TextField } from '../../ui'
+import { Button, Dialog, SurfacePanel, TextField, vTooltip } from '../../ui'
 import { compactCoins, createEarningsEntry, ledgerErrorMessage, MAX_SPLIT_ROLES, numberFormat, positiveInteger, today, validName } from './earnings-ledger'
 import { useLedgerWrites } from './ledger-writes'
 import type { QuickWrite } from './ledger-writes'
@@ -283,7 +283,7 @@ void loadItems()
       <ul class="earnings-item-grid">
         <li v-for="item in group.items" :key="item.id" class="earnings-item">
           <button type="button" class="earnings-item-main" :aria-disabled="locked || (group.id === 'fixed' && !items) || undefined"
-            :aria-label="item.name" :title="item.name" @click="pick(item, group.id, $event)"
+            :aria-label="item.name" v-tooltip="item.name" @click="pick(item, group.id, $event)"
             @contextmenu="group.id === 'fixed' && items ? ($event.preventDefault(), openDraft('fixed', $event.currentTarget as HTMLElement, item)) : undefined">
             <span class="earnings-item-icon">
               <img v-if="item.image" :src="item.image" alt="" width="32" height="32" decoding="async" />
@@ -291,7 +291,7 @@ void loadItems()
             </span>
           </button>
           <button v-if="group.id === 'fixed'" type="button" class="earnings-price-chip" :aria-disabled="locked || !items || undefined"
-            :aria-label="`设置${item.name}单价或按数量记`" :title="savedPrices.has(item.name) ? `${numberFormat.format(savedPrices.get(item.name)!.unitCoins)} 币` : '未定价'"
+            :aria-label="`设置${item.name}单价或按数量记`" v-tooltip="savedPrices.has(item.name) ? `${numberFormat.format(savedPrices.get(item.name)!.unitCoins)} 币` : '未定价'"
             @click="items && openDraft('fixed', $event.currentTarget as HTMLElement, item)">
             {{ savedPrices.has(item.name) ? compactCoins(savedPrices.get(item.name)!.unitCoins) : '设价' }}
           </button>

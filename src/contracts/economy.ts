@@ -38,6 +38,7 @@ export interface EconomyStore {
   recordAccount(entry: AccountEntry): Promise<void>
   listPrices(): Promise<PricePoint[]>
   recordPrice(point: PricePoint): Promise<void>
+  correctPrice(previous: PricePoint, point: PricePoint): Promise<void>
   removePrice(id: string): Promise<void>
   listStock(): Promise<StockItem[]>
   changeStock(change: StockChange): Promise<void>

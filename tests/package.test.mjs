@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
 import { createRenderer, createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
@@ -103,6 +103,8 @@ test('a loading submit button cancels the native action and does not emit click'
 test('Switch and Checkbox retain native input state, a visible label and form attributes', async () => {
   const checked = await render(Switch, { modelValue: true, label: 'Auto-refresh', description: 'Keeps data current', name: 'refresh' })
   assert.match(checked, /<label.*<input[^>]*name="refresh"[^>]*role="switch"[^>]*type="checkbox"[^>]*aria-describedby="([^"]+)".*checked.*Auto-refresh.*id="\1".*Keeps data current/)
+  const compact = await render(Switch, { modelValue: false, label: 'Compact switch', hideLabel: true })
+  assert.match(compact, /<label[^>]*is-compact.*<input[^>]*role="switch".*class="switch-label"[^>]*>Compact switch<\/span>/)
   const disabled = await render(Checkbox, { modelValue: false, label: 'Include archived', disabled: true })
   assert.match(disabled, /<input[^>]*type="checkbox" disabled.*Include archived/)
   assert.doesNotMatch(disabled, /role="switch"| checked/)
@@ -271,4 +273,10 @@ test('the public theme uses only regular weight and disables synthesis', async (
   assert.match(css, /:where\(h1,h2,h3,h4,h5,h6,strong,b,th\)\s*\{\s*font-weight:400/)
   const weights = [...css.matchAll(/font-weight\s*:\s*([^;}]+)/g)].map((match) => match[1].trim())
   assert.deepEqual([...new Set(weights)], ['400'])
+})
+
+test('the UI build does not copy application public assets', async () => {
+  const entries = await readdir(new URL('./', import.meta.resolve('zhijian-ui/style.css')))
+  const nonFontEntries = entries.filter((name) => !name.endsWith('.woff2')).sort()
+  assert.deepEqual(nonFontEntries, ['index.js', 'licenses', 'style.css', 'types'])
 })

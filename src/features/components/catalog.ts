@@ -23,7 +23,7 @@ export const componentGroups = [
     { id: 'IconRail', label: '图标栏', icon: ZhijianIcons.HomeIcon, detail: '试着点击图标，在同一位置切换工作区入口。' },
     { id: 'RailFlyout', label: '浮出导航', icon: ZhijianIcons.SidebarToggleIcon, detail: '悬停或按右箭头查看分组导航，直接点击示例按钮则进入第一项。' },
     { id: 'SidebarNav', label: '分组导航', icon: ZhijianIcons.DashboardIcon, detail: '通过数据配置分组、图标和计数徽标，点击条目查看选中效果。' },
-    { id: 'SidebarToggle', label: '侧栏开关', icon: ZhijianIcons.SidebarToggleIcon, detail: '工作台顶栏使用的侧栏按钮，支持键盘操作和自定义状态标签。' },
+    { id: 'SidebarToggle', label: '侧栏开关', icon: ZhijianIcons.SidebarToggleIcon, detail: '悬停或用 Tab 键聚焦，查看统一提示；收起与展开各自显示对应的操作名称。' },
     { id: 'ProfileHeader', label: '账号头部', icon: ZhijianIcons.ReviewIcon, detail: '对比工作台侧栏的展开资料和顶栏紧凑资料，也可试用可选的账号菜单。' },
   ] },
   { label: '基础控件', items: controlExamples },

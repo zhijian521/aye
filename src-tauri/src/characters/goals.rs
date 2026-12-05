@@ -32,9 +32,23 @@ pub enum GoalDraft {
         target: u32,
         metric: Option<GoalMetric>,
     },
+    Combo {
+        id: String,
+        name: String,
+        member_ids: Vec<String>,
+        items: Vec<ComboGoalItem>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComboGoalItem {
+    character_id: String,
+    target: u32,
+    metric: Option<GoalMetric>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GoalMetric {
     group: MetricGroup,
@@ -71,6 +85,12 @@ impl GoalDraft {
                 name,
                 member_ids,
                 ..
+            }
+            | Self::Combo {
+                id,
+                name,
+                member_ids,
+                ..
             } => (id, name, member_ids),
         }
     }
@@ -92,19 +112,32 @@ impl GoalDraft {
                 ..
             } => label(unit, true) && (1..=MAX_HUNDREDTHS).contains(target_hundredths),
             Self::Character { target, metric, .. } => {
-                !members.is_empty()
-                    && match metric {
-                        Some(metric) => {
-                            label(&metric.name, true) && (1..=999_999_999).contains(target)
-                        }
-                        None => (1..=200).contains(target),
-                    }
+                !members.is_empty() && valid_target(*target, metric.as_ref())
+            }
+            Self::Combo { items, .. } => {
+                let mut keys = HashSet::new();
+                (2..=150).contains(&items.len())
+                    && items.iter().all(|item| {
+                        members.contains(&item.character_id)
+                            && valid_target(item.target, item.metric.as_ref())
+                            && keys.insert((&item.character_id, item.metric.as_ref()))
+                    })
+                    && members
+                        .iter()
+                        .all(|id| items.iter().any(|item| &item.character_id == id))
             }
         };
         if !valid {
             return Err(CharacterError::InvalidInput);
         }
         Ok(())
+    }
+}
+
+fn valid_target(target: u32, metric: Option<&GoalMetric>) -> bool {
+    match metric {
+        Some(metric) => label(&metric.name, true) && (1..=999_999_999).contains(&target),
+        None => (1..=200).contains(&target),
     }
 }
 
@@ -354,6 +387,45 @@ mod tests {
                 .unwrap(),
             0
         );
+    }
+
+    #[test]
+    fn combo_persists_distinct_items_and_rejects_duplicate_tracking() {
+        let mut db = super::super::open(Path::new(":memory:")).unwrap();
+        let character = serde_json::from_value(serde_json::json!({
+            "id": "member", "name": "角色", "server": "", "school": "", "level": 100,
+            "metrics": [], "equipment": [], "pets": [], "archived": false,
+        }))
+        .unwrap();
+        super::super::save(&mut db, character, 0).unwrap();
+        let level = ComboGoalItem {
+            character_id: "member".into(),
+            target: 110,
+            metric: None,
+        };
+        let make = |items| GoalDraft::Combo {
+            id: "combo".into(),
+            name: "组合目标".into(),
+            member_ids: vec!["member".into()],
+            items,
+        };
+        assert!(matches!(
+            create(&mut db, make(vec![level.clone(), level.clone()])),
+            Err(CharacterError::InvalidInput)
+        ));
+        let distinct = make(vec![
+            level,
+            ComboGoalItem {
+                character_id: "member".into(),
+                target: 10,
+                metric: Some(GoalMetric {
+                    group: MetricGroup::SchoolSkills,
+                    name: "技能".into(),
+                }),
+            },
+        ]);
+        assert_eq!(create(&mut db, distinct.clone()).unwrap().draft, distinct);
+        assert_eq!(list(&db).unwrap()[0].draft, distinct);
     }
 
     #[test]

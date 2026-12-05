@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { Download, History, NotebookPen, Package, ReceiptText } from '@lucide/vue'
+import { Coins, Download, History, NotebookPen, Package, Play } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
-import { Button, Dialog, EmptyState, PageHeading, SelectField, SurfacePanel, TextField } from '../../ui'
+import { Button, Dialog, EmptyState, PageHeading, SelectField, SurfacePanel, TextField, vTooltip } from '../../ui'
 import type { EarningsEntry, EarningsStore, PointCardRole } from '../../contracts/earnings'
 import LedgerBackup from './LedgerBackup.vue'
 import LedgerCorrection from './LedgerCorrection.vue'
+import MetricStrip from './MetricStrip.vue'
 import PointCards from './PointCards.vue'
 import QuickEarnings from './QuickEarnings.vue'
 import type { PricePoint } from '../../contracts/economy'
-import { allocateQuickCoins, compactCoins, createEarningsEntry, isEarningsMonth, ledgerErrorMessage, MAX_EARNINGS_NOTE_LENGTH, numberFormat, today } from './earnings-ledger'
+import { allocateQuickCoins, compactCoins, createEarningsEntry, dayChangePercent, isEarningsMonth, ledgerErrorMessage, MAX_EARNINGS_NOTE_LENGTH, numberFormat, summarizeEarningsMonth, today } from './earnings-ledger'
 import { useLedgerWrites } from './ledger-writes'
 import { quickItemImage } from './quick-catalog'
 
@@ -29,13 +30,29 @@ const correctionOpen = ref(Boolean(writes.correction.pending.value) && !writes.c
 const correctionFeedback = ref('')
 const restoredRevision = ref(0)
 const showManual = ref(Boolean(pending.value))
+const pointCards = useTemplateRef('pointCards')
 const manualTitle = useTemplateRef('manualTitle')
 const todayTitle = useTemplateRef('todayTitle')
 const todayEntries = shallowRef<readonly EarningsEntry[]>()
 const todayError = ref('')
 const receipts = computed(() => (todayEntries.value ?? []).flatMap((entry) => entry.quick && entry.occurredOn === day.value
-  ? [{ ...entry.quick, id: entry.id, amountCoins: entry.amountCoins, allocation: formatAllocation(entry), image: quickItemImage(entry.quick.name) }] : []))
-const todayTotal = computed(() => receipts.value.reduce((sum, entry) => sum + BigInt(entry.amountCoins), 0n))
+  ? [{ ...entry.quick, entry, allocation: formatAllocation(entry), image: quickItemImage(entry.quick.name) }] : []))
+const todayTotal = computed(() => receipts.value.reduce((sum, entry) => sum + BigInt(entry.entry.amountCoins), 0n))
+const dailySummary = shallowRef<{ current: ReturnType<typeof summarizeEarningsMonth>; previous: ReturnType<typeof summarizeEarningsMonth> }>()
+const summaryUnavailable = ref(false)
+const incomeMetrics = computed(() => {
+  const { current, previous } = dailySummary.value ?? {}
+  if (!current || !previous) return ['净额', '笔数'].map((label) => ({ label, value: summaryUnavailable.value ? '未读取' : '—' }))
+  const countChange = current.count - previous.count
+  return [
+    { label: '净额', value: current.netCoins ? compactCoins(current.netCoins) : '—',
+      previous: `昨日 ${previous.netCoins ? compactCoins(previous.netCoins) : '—'}`,
+      change: dayChangePercent(current.netCoins, previous.netCoins) },
+    { label: '笔数', value: String(current.count), previous: `昨日 ${previous.count} 笔`,
+      change: `${countChange === 0 ? '±' : countChange > 0 ? '+' : '−'}${Math.abs(countChange)} 笔` },
+  ]
+})
+let summarySequence = 0
 let todaySequence = 0
 let dayInterval: ReturnType<typeof setInterval>
 const month = ref(occurredOn.value.slice(0, 7))
@@ -46,6 +63,22 @@ if (pending.value) occurredOn.value = pending.value.occurredOn
 if (!pending.value) saveError.value = ''
 const saveStatus = ref('')
 const rows = shallowRef<readonly EarningsEntry[]>()
+const historyRole = ref('')
+const historyQuery = ref('')
+const historyRoleOptions = computed(() => [
+  { value: '', label: '所有角色' },
+  { value: ':unassigned', label: '未指定角色' },
+  ...roles.value.map(({ id, name }) => ({ value: id, label: name })),
+])
+const historyRows = computed(() => {
+  const role = historyRole.value
+  const query = historyQuery.value.trim().toLocaleLowerCase()
+  return (rows.value ?? []).filter(({ quick, note }) => {
+    if (role === ':unassigned' && (quick?.roleId || quick?.splitRoleIds?.length)) return false
+    if (role && role !== ':unassigned' && quick?.roleId !== role && !quick?.splitRoleIds?.includes(role)) return false
+    return !query || `${quick?.name ?? ''} ${note}`.toLocaleLowerCase().includes(query)
+  })
+})
 const loadError = ref('')
 let loadSequence = 0
 let disposed = false
@@ -74,7 +107,7 @@ function openCorrection(entry: EarningsEntry) {
 
 function refreshCorrection(saved: boolean) {
   correctionFeedback.value = saved ? '流水更正已保存。' : '请核对最新流水；原编辑可能已提交或被其他操作修改。'
-  void loadToday()
+  refreshDaily()
   if (showHistory.value) void loadMonth()
 }
 
@@ -93,8 +126,38 @@ async function loadToday() {
   }
 }
 
-function refreshQuick() {
+async function loadSummary() {
+  if (!props.store) return
+  const sequence = ++summarySequence
+  const now = Date.now()
+  const currentDay = today(0, now)
+  const previousDay = today(-1, now)
+  const currentMonth = currentDay.slice(0, 7)
+  const previousMonth = previousDay.slice(0, 7)
+  try {
+    const currentRead = props.store.listMonth(currentMonth)
+    const [current, previous] = await Promise.all([currentRead, previousMonth === currentMonth ? currentRead : props.store.listMonth(previousMonth)])
+    if (sequence !== summarySequence) return
+    dailySummary.value = {
+      current: summarizeEarningsMonth(current.filter((entry) => entry.occurredOn === currentDay), currentMonth),
+      previous: summarizeEarningsMonth(previous.filter((entry) => entry.occurredOn === previousDay), previousMonth),
+    }
+    summaryUnavailable.value = false
+  } catch {
+    if (sequence !== summarySequence) return
+    dailySummary.value = undefined
+    summaryUnavailable.value = true
+  }
+}
+
+function refreshDaily() {
+  if (day.value !== today()) dailySummary.value = undefined
   void loadToday()
+  void loadSummary()
+}
+
+function refreshQuick() {
+  refreshDaily()
   if (showHistory.value && month.value === today().slice(0, 7)) void loadMonth()
 }
 
@@ -163,6 +226,7 @@ async function saveEntry() {
   note.value = ''
   saveStatus.value = '已保存到本机。'
   showEntryMonth(entry)
+  void loadSummary()
 }
 
 function abandonRetry() {
@@ -179,8 +243,9 @@ function refreshAfterRestore() {
   roles.value = []
   restoredRevision.value += 1
   todayEntries.value = undefined
+  dailySummary.value = undefined
   rows.value = undefined
-  void loadToday()
+  refreshDaily()
   if (showHistory.value) void loadMonth()
 }
 
@@ -190,19 +255,21 @@ if (saving.value) {
       amount.value = ''
       note.value = ''
       saveStatus.value = '已保存到本机。'
+      void loadSummary()
       if (showHistory.value) void loadMonth()
     }
   }, { once: true })
 }
 watch([month, showHistory], ([value, open]) => { if (open) void loadMonth(value) })
-void loadToday()
+refreshDaily()
 onMounted(() => {
-  dayInterval = setInterval(() => { if (day.value !== today()) void loadToday() }, 15000)
+  dayInterval = setInterval(() => { if (day.value !== today()) refreshDaily() }, 15000)
 })
 onUnmounted(() => {
   disposed = true
   loadSequence += 1
   todaySequence += 1
+  summarySequence += 1
   clearInterval(dayInterval)
 })
 </script>
@@ -220,6 +287,9 @@ onUnmounted(() => {
         <Button variant="ghost" :aria-expanded="showManual" aria-controls="earnings-manual" @click="toggleManual">
           <template #icon><NotebookPen class="zj-icon" aria-hidden="true" /></template>手工记账
         </Button>
+        <Button variant="primary" :disabled="pointCards?.locked ?? true" aria-haspopup="dialog" @click="pointCards?.showDialog('start')">
+          <template #icon><Play class="zj-icon" aria-hidden="true" /></template>上线
+        </Button>
       </template>
     </PageHeading>
 
@@ -231,7 +301,11 @@ onUnmounted(() => {
 
     <template v-else>
       <LedgerBackup v-model:open="showBackup" :store="store" @restored="refreshAfterRestore" />
-      <PointCards :key="restoredRevision" :store="store" @roles="roles = $event" />
+      <PointCards ref="pointCards" :key="restoredRevision" :store="store" @roles="roles = $event">
+        <template #income>
+          <MetricStrip title="今日收益" :icon="Coins" :metrics="incomeMetrics" />
+        </template>
+      </PointCards>
       <div class="earnings-desk">
         <QuickEarnings :key="restoredRevision" :store="store" :roles="roles" :day-count="receipts.length" :reference="reference"
           @clear-reference="emit('clearReference')" @recorded="refreshQuick" @verify="refreshQuick" @today="todayTitle?.focus()" />
@@ -245,26 +319,28 @@ onUnmounted(() => {
             <Button variant="ghost" size="sm" @click="loadToday">重试读取</Button>
           </template>
           <p v-else-if="!todayEntries" class="earnings-feedback" role="status">正在读取今日速记…</p>
-          <div v-else-if="!receipts.length" class="earnings-receipt-empty">
-            <ReceiptText :size="27" :stroke-width="1.4" aria-hidden="true" />
-            <p>今天还没有速记</p>
-            <p>记下一件物品，就会出现在这里。</p>
-          </div>
+          <p v-else-if="!receipts.length" class="earnings-receipt-empty">今天还没有速记</p>
           <ul v-else class="earnings-receipts" aria-label="今日速记明细">
-            <li v-for="receipt in receipts" :key="receipt.id">
-              <span class="earnings-item-icon" :class="{ 'has-image': receipt.image }">
-                <img v-if="receipt.image" :src="receipt.image" alt="" width="26" height="26" decoding="async" />
-                <Package v-else aria-hidden="true" :stroke-width="1.6" />
-              </span>
-              <span class="earnings-receipt-name">
-                <span>{{ receipt.name }}</span>
-                <small>×{{ numberFormat.format(receipt.quantity) }}<template v-if="receipt.allocation"> · {{ receipt.allocation }}</template></small>
-              </span>
-              <span class="earnings-receipt-amount">+{{ compactCoins(receipt.amountCoins) }}</span>
+            <li v-for="receipt in receipts" :key="receipt.entry.id">
+              <button class="earnings-receipt" type="button" aria-haspopup="dialog"
+                :disabled="writes.restoring.value || !!writes.correction.pending.value"
+                v-tooltip="`${receipt.name} · ${numberFormat.format(receipt.unitCoins)} 币 / 件${receipt.allocation ? ` · ${receipt.allocation}` : ''}`"
+                @click="openCorrection(receipt.entry)">
+                <span class="earnings-receipt-art">
+                  <span class="earnings-item-icon">
+                    <img v-if="receipt.image" :src="receipt.image" alt="" width="34" height="34" decoding="async" />
+                    <Package v-else aria-hidden="true" :stroke-width="1.6" />
+                  </span>
+                  <small>×{{ numberFormat.format(receipt.quantity) }}</small>
+                </span>
+                <span v-if="!receipt.image" class="earnings-receipt-label">{{ receipt.name }}</span>
+                <span class="earnings-price-chip">{{ compactCoins(receipt.unitCoins) }}</span>
+                <span class="earnings-sr-only">更正{{ receipt.name }}{{ receipt.allocation ? ` · ${receipt.allocation}` : '' }} · 合计 +{{ compactCoins(receipt.entry.amountCoins) }}</span>
+              </button>
             </li>
           </ul>
           <footer v-if="todayEntries && !todayError" class="earnings-receipt-total">
-            <span>速记小计</span><span>{{ compactCoins(todayTotal) }}</span>
+            <span>净额</span><span>{{ compactCoins(todayTotal) }}</span>
           </footer>
         </SurfacePanel>
       </div>
@@ -293,10 +369,14 @@ onUnmounted(() => {
       <LedgerCorrection v-model:open="correctionOpen" :store="store" :entry="editingEntry" :roles="roles"
         @corrected="refreshCorrection(true)" @reload="refreshCorrection(false)" />
       <Dialog v-model:open="showHistory" title="收益流水" size="lg">
-        <label class="zj-field earnings-month">
-          <span class="zj-field-label">账目月份</span>
-          <input v-model="month" class="zj-field-control" type="month" autofocus />
-        </label>
+        <div class="earnings-history-controls">
+          <label class="zj-field earnings-date">
+            <span class="zj-field-label">账目月份</span>
+            <input v-model="month" class="zj-field-control" type="month" autofocus />
+          </label>
+          <SelectField v-model="historyRole" label="筛选收益角色" :options="historyRoleOptions" />
+          <TextField v-model="historyQuery" label="查找物品或备注" inputmode="search" />
+        </div>
         <p v-if="correctionFeedback" role="status">{{ correctionFeedback }}</p>
         <template v-if="loadError">
           <p class="earnings-feedback" role="alert">{{ loadError }}</p>
@@ -305,8 +385,11 @@ onUnmounted(() => {
         <p v-else-if="!rows" class="earnings-feedback" role="status">正在读取本机流水…</p>
         <template v-else>
           <p v-if="rows.length === 0" class="earnings-feedback">这个月还没有记录。</p>
-          <ul v-else class="earnings-list" aria-label="本月流水">
-            <li v-for="entry in rows" :key="entry.id">
+          <p v-else class="earnings-feedback" role="status">
+            {{ historyRows.length ? `显示 ${historyRows.length} / ${rows.length} 笔记录` : '没有符合筛选条件的收益流水。' }}
+          </p>
+          <ul v-if="historyRows.length" class="earnings-list" aria-label="本月流水">
+            <li v-for="entry in historyRows" :key="entry.id">
               <div class="earnings-line">
                 <time :datetime="entry.occurredOn">{{ entry.occurredOn }}</time>
                 <span>{{ entry.direction === 'income' ? '收入' : '支出' }}</span>

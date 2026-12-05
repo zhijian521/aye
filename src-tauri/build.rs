@@ -13,6 +13,7 @@ fn main() {
             "record_account_entry",
             "list_market_prices",
             "record_market_price",
+            "correct_market_price",
             "remove_market_price",
             "list_stock_items",
             "change_stock_item",

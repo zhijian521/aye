@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { SettingsIcon } from './icons'
+import { Settings } from '@lucide/vue'
+
 import RailFlyout from './RailFlyout.vue'
+import { vTooltip } from './tooltip'
 import type { NavigationItem, RailFlyoutMenu } from './types'
 
 const model = defineModel<string>({ required: true })
@@ -37,7 +39,7 @@ function select(id: string) {
         <RailFlyout v-for="item in items" :key="item.id" :menu="flyouts?.[item.id]" @select="emit('subselect', item.id, $event)">
           <template #default="{ triggerAttrs, close }">
             <button v-bind="triggerAttrs" type="button" :aria-label="item.label"
-              :title="flyouts?.[item.id] ? undefined : item.label" :aria-current="model === item.id ? currentKind : undefined"
+              v-tooltip:right="flyouts?.[item.id] ? undefined : item.label" :aria-current="model === item.id ? currentKind : undefined"
               @click="close(); select(item.id)">
               <component :is="item.icon" class="zj-icon" aria-hidden="true" />
             </button>
@@ -52,9 +54,9 @@ function select(id: string) {
         <RailFlyout :menu="settingsFlyout" @select="emit('settings-subselect', $event)">
           <template #default="{ triggerAttrs, close }">
             <button v-bind="triggerAttrs" type="button" class="rail-settings" :aria-label="settingsLabel"
-              :title="settingsFlyout ? undefined : settingsLabel" :aria-current="settingsActive ? currentKind : undefined"
+              v-tooltip:right="settingsFlyout ? undefined : settingsLabel" :aria-current="settingsActive ? currentKind : undefined"
               @click="close(); emit('settings')">
-              <SettingsIcon class="zj-icon" aria-hidden="true" />
+              <Settings class="zj-icon" aria-hidden="true" />
             </button>
           </template>
         </RailFlyout>
@@ -64,7 +66,14 @@ function select(id: string) {
 </template>
 
 <style scoped>
-.rail { display: flex; flex-direction: column; height: 100%; gap: 5.5px; }
+.rail {
+  --_rail-icon: #d0d0d4;
+  --_rail-icon-active: #fafafa;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 5.5px;
+}
 .rail-upper, .rail-lower {
   display: flex;
   flex-direction: column;
@@ -82,7 +91,7 @@ function select(id: string) {
   border-top-color: #ffffff27;
   border-right-color: #ffffff17;
   border-radius: 11px;
-  color: #f2f5f3;
+  color: var(--_rail-icon);
   background: var(--zj-rail-dark,
     radial-gradient(85% 42% at 57% 8%, #363638 0%, #2f2f31 39%, #242426 87%) padding-box,
     linear-gradient(155deg, #373739 6%, #262628 38%, #232325 84%) border-box);
@@ -106,15 +115,16 @@ function select(id: string) {
   background: transparent;
   transition: background-color var(--zj-motion-fast, 140ms) ease-out;
 }
-.rail-nav button:hover:not([aria-current]) { background-color: #ffffff15; }
-.rail-nav button[aria-current] {
+.rail-nav > button > .zj-icon, .rail-settings > .zj-icon { width: 18px; height: 18px; stroke-width: 1.65; }
+:is(.rail-nav > button, .rail-settings):is(:hover, :focus-visible, [aria-current]) { color: var(--_rail-icon-active); }
+:is(.rail-nav > button, .rail-settings):focus-visible { outline-color: var(--_rail-icon-active); }
+.rail-nav > button:hover:not([aria-current]) { background-color: #ffffff15; }
+:is(.rail-nav > button, .rail-settings)[aria-current] {
   background: var(--zj-rail-selected, linear-gradient(180deg, #606060 0%, #525253 45%, #424244 100%));
   /* A soft reflection on the upper edge, not a border around the key. */
   box-shadow: inset 0 1px 1px #ffffff22, inset -1px 1px 1px #ffffff0d,
     0 1px 1px #10101226;
 }
-.rail-nav button[aria-current] .zj-icon { filter: drop-shadow(0 0 1px #e6f3ec30); }
-.rail-nav button:focus-visible, .rail-settings:focus-visible { outline-color: #f2f5f3; }
 .rail-caption {
   display: grid;
   flex: 1;
@@ -131,5 +141,5 @@ function select(id: string) {
 .rail-caption::after { content: ''; position: absolute; top: 14%; width: 25px; height: 1px; background: #60606040; box-shadow: 0 -1px #ffffff38; }
 .has-caption .rail-caption::after { top: auto; bottom: 14%; }
 .rail-settings { display: grid; place-items: center; height: 43px; margin-top: 3px; padding: 0; }
-.rail-settings:is(:hover, [aria-current]) { background: #3e3e40; }
+.rail-settings:hover:not([aria-current]) { background: #3e3e40; }
 </style>

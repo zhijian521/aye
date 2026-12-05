@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import type { EarningsEntry, PointCardMonth } from '../src/contracts/earnings'
-import { buildOverview } from '../src/features/fantasy-assistant/overview/overview'
+import { buildOverview, buildRecentWeek, recentOverviewRanges } from '../src/features/fantasy-assistant/overview/overview'
 
 const entries: EarningsEntry[] = [
   { id: 'a', occurredOn: '2024-02-01', direction: 'income', amountCoins: 1200, note: '' },
@@ -25,8 +25,24 @@ test('overview uses calendar-day signed results and keeps estimates out of actua
   expect(result.active).toBe(1)
 })
 
+test('recent statistics use seven calendar days and clamp the previous month without duplicating sessions', () => {
+  const march = recentOverviewRanges('2024-03-03')
+  expect(march.dates).toEqual(['2024-02-26', '2024-02-27', '2024-02-28', '2024-02-29', '2024-03-01', '2024-03-02', '2024-03-03'])
+  expect(recentOverviewRanges('2024-03-31').monthFrom).toBe('2024-02-29')
+  const quick = { ...entries[2], quick: { name: '合成物品', quantity: 1, unitCoins: 1300 } }
+  const finished = { ...cards, sessions: [{ ...cards.sessions[0], occurredOn: '2024-02-29' }, cards.sessions[2]] }
+  const result = buildRecentWeek([...entries, quick], [finished, finished], march.dates)
+  expect(result.days[4]).toMatchObject({ day: '2024-03-01', value: 1300n })
+  expect(result).toMatchObject({ net: 1300n, cost: 300n, seconds: 3600 })
+})
+
 test('overview displays signed chart values, keyboard-readable data, and links to the ledger', async ({ page }) => {
+  const monthReads = new Map<string, number>()
   await page.exposeFunction('overviewTestInvoke', (command: string, payload?: { month?: string }) => {
+    if (payload?.month) {
+      const key = `${command}/${payload.month}`
+      monthReads.set(key, (monthReads.get(key) ?? 0) + 1)
+    }
     if (command === 'list_earnings_month') return entries.filter(({ occurredOn }) => occurredOn.startsWith(payload?.month ?? ''))
     if (command === 'list_point_cards') return cards
     if (command === 'list_account_entries' && payload?.month === '2024-02') return [
@@ -52,9 +68,23 @@ test('overview displays signed chart values, keyboard-readable data, and links t
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' }).click()
+  await expect(page.getByRole('region', { name: '今日收益' }).getByText('±0 笔', { exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: '今日在线' }).getByText(/^昨日 /).first()).toBeVisible()
+  const previousReads = new Map(monthReads)
   await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '总览' }).press('Enter')
   const view = page.getByRole('region', { name: '总览', exact: true })
-  await view.getByLabel('统计月份').fill('2024-02')
+  for (const region of ['近一周', '近一个月', '快捷操作', '收益趋势', '我的队伍']) {
+    await expect(view.getByRole('region', { name: region, exact: true })).toBeVisible()
+  }
+  const monthPicker = view.getByLabel('统计月份')
+  const currentMonth = await monthPicker.inputValue()
+  await expect(view.getByRole('region', { name: '近一周' }).getByText('速记净额')).toBeVisible()
+  await expect(view.getByRole('region', { name: '近一个月' }).getByText('人民币', { exact: true })).toBeVisible()
+  for (const cmd of ['list_earnings_month', 'list_point_cards', 'list_account_entries']) {
+    const key = `${cmd}/${currentMonth}`
+    expect(monthReads.get(key)).toBe((previousReads.get(key) ?? 0) + 1)
+  }
+  await monthPicker.fill('2024-02')
   const metrics = view.getByRole('region', { name: '月度经营汇总' })
   await expect(metrics.getByText('-300 币')).toBeVisible()
   await expect(metrics.getByText('300 币', { exact: true })).toBeVisible()

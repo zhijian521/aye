@@ -4,6 +4,7 @@ import type { CharacterAsset, CharacterDraft } from '../../../contracts/characte
 export const equipmentSlots = [
   { value: 'weapon', label: '武器' }, { value: 'helmet', label: '头盔／发钗' }, { value: 'armor', label: '衣服' },
   { value: 'necklace', label: '项链' }, { value: 'belt', label: '腰带' }, { value: 'shoes', label: '鞋子' },
+  { value: 'jade-yin', label: '玉魄·阴' }, { value: 'jade-yang', label: '玉魄·阳' },
   { value: 'ring', label: '灵饰 · 戒指' }, { value: 'earring', label: '灵饰 · 耳饰' }, { value: 'bracelet', label: '灵饰 · 手镯' }, { value: 'pendant', label: '灵饰 · 佩饰' },
 ] as const
 

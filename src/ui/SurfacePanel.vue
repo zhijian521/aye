@@ -39,7 +39,7 @@ withDefaults(defineProps<{
   background: var(--zj-panel-background, linear-gradient(150deg, #ffffff2e, #bcbfbd35));
   box-shadow: inset 0 1px 1px #ffffff40, 0 8px 17px #27272717;
 }
-.surface-panel.is-quiet { border-color: var(--zj-border); background: #ffffff19; box-shadow: none; }
+.surface-panel.is-quiet { border-color: var(--zj-border); background: var(--zj-panel-quiet-background, #ffffff19); box-shadow: none; }
 .panel-corner {
   position: absolute;
   width: 9px;

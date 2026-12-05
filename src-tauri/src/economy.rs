@@ -26,7 +26,7 @@ impl From<rusqlite::Error> for EconomyError {
 
 type Result<T> = std::result::Result<T, EconomyError>;
 
-#[derive(Serialize, Deserialize)]
+#[derive(PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Currency {
     Coin,
@@ -252,7 +252,7 @@ fn record(db: &mut Connection, entry: &AccountEntry) -> Result<()> {
     Ok(())
 }
 
-fn record_price(db: &mut Connection, point: &PricePoint) -> Result<()> {
+fn validate_price(point: &PricePoint) -> Result<()> {
     if !fact(&point.id, &point.day, &point.name, &point.category)
         || !label(&point.server, true, 60)
         || !label(&point.note, false, 500)
@@ -260,6 +260,11 @@ fn record_price(db: &mut Connection, point: &PricePoint) -> Result<()> {
     {
         return Err(EconomyError::InvalidInput);
     }
+    Ok(())
+}
+
+fn record_price(db: &mut Connection, point: &PricePoint) -> Result<()> {
+    validate_price(point)?;
     let payload = encode(point)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     if duplicate(
@@ -272,6 +277,39 @@ fn record_price(db: &mut Connection, point: &PricePoint) -> Result<()> {
     }
     tx.execute(
         "INSERT INTO price_points (id, day, payload) VALUES (?1, ?2, ?3)",
+        params![point.id, point.day, payload],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn correct_price(db: &mut Connection, previous: &PricePoint, point: &PricePoint) -> Result<()> {
+    validate_price(point)?;
+    if previous.id != point.id
+        || previous.name != point.name
+        || previous.category != point.category
+        || previous.server != point.server
+        || previous.currency != point.currency
+    {
+        return Err(EconomyError::InvalidInput);
+    }
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let stored: Option<String> = tx
+        .query_row(
+            "SELECT payload FROM price_points WHERE id = ?1",
+            [&point.id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let payload = encode(point)?;
+    if stored.as_deref() == Some(payload.as_str()) {
+        return Ok(());
+    }
+    if stored.as_deref() != Some(encode(previous)?.as_str()) {
+        return Err(EconomyError::Conflict);
+    }
+    tx.execute(
+        "UPDATE price_points SET day = ?2, payload = ?3 WHERE id = ?1",
         params![point.id, point.day, payload],
     )?;
     tx.commit()?;
@@ -355,6 +393,15 @@ pub async fn record_market_price(app: AppHandle, point: PricePoint) -> Result<()
 }
 
 #[tauri::command]
+pub async fn correct_market_price(
+    app: AppHandle,
+    previous: PricePoint,
+    point: PricePoint,
+) -> Result<()> {
+    with_db(app, move |db| correct_price(db, &previous, &point)).await
+}
+
+#[tauri::command]
 pub async fn remove_market_price(app: AppHandle, id: String) -> Result<()> {
     if !super::earnings::valid_id(&id) {
         return Err(EconomyError::InvalidInput);
@@ -393,6 +440,45 @@ pub async fn change_stock_item(app: AppHandle, change: StockChange) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn price_corrections_update_one_quote_without_losing_a_concurrent_change() {
+        let mut db = open(Path::new(":memory:")).unwrap();
+        let original = PricePoint {
+            id: "quote".into(),
+            day: "2024-02-28".into(),
+            name: "宝石".into(),
+            category: "材料".into(),
+            currency: Currency::Coin,
+            amount: 10,
+            server: "未标注服务器".into(),
+            note: "".into(),
+        };
+        record_price(&mut db, &original).unwrap();
+        let mut corrected: PricePoint = serde_json::from_str(&encode(&original).unwrap()).unwrap();
+        corrected.day = "2024-02-29".into();
+        corrected.amount = 11;
+        correct_price(&mut db, &original, &corrected).unwrap();
+        correct_price(&mut db, &original, &corrected).unwrap();
+        corrected.amount = 15;
+        assert_eq!(
+            correct_price(&mut db, &original, &corrected),
+            Err(EconomyError::Conflict)
+        );
+        corrected.category = "另一类".into();
+        assert_eq!(
+            correct_price(&mut db, &original, &corrected),
+            Err(EconomyError::InvalidInput)
+        );
+        let rows: Vec<PricePoint> = payloads(
+            &db,
+            "SELECT payload FROM price_points WHERE day = '2024-02-29'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].amount, 11);
+    }
 
     #[test]
     fn stock_trade_is_atomic_snapshots_do_not_follow_inventory_and_retries_do_not_double_count() {

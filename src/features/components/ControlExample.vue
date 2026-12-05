@@ -6,6 +6,7 @@ import type { SelectOption } from '../../ui'
 import type { ControlExampleId } from './catalog'
 
 const props = defineProps<{ kind: ControlExampleId }>()
+const compactActive = ref(false)
 const active = ref(false)
 const checked = ref(false)
 const selection = ref('')
@@ -56,6 +57,7 @@ onUnmounted(() => clearTimeout(timer))
     <template v-else-if="props.kind === 'Switch'">
       <Switch v-model="active" label="自动刷新" description="开启后自动更新工作区内容。" />
       <Switch :model-value="true" label="随系统启动" disabled />
+      <div class="control-actions"><span aria-hidden="true">紧凑开关</span><Switch v-model="compactActive" label="紧凑开关" hide-label /></div>
       <p role="status">自动刷新：{{ active ? '已开启' : '已关闭' }}</p>
     </template>
     <template v-else-if="props.kind === 'SelectField'">

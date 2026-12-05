@@ -69,12 +69,16 @@ test('text matching works without OCR at narrow width with reduced motion', asyn
 test('watching requires a user-selected target, deduplicates repeated results and stops on navigation', async ({ page }) => {
   const releases: number[] = []
   const captures: number[] = []
+  let currentSession = 12
+  let noTask = false
   await page.exposeFunction('windowCaptureTest', (command: string, args: { offer?: number; session?: number } = {}) => {
     if (command === 'list_capture_windows') return [{ id: 7, title: '合成游戏窗口' }]
-    if (command === 'start_window_capture' && args.offer === 7) return 13
+    if (command === 'start_window_capture' && args.offer === 7) return ++currentSession
     if (command === 'read_window_capture') {
       captures.push(args.session!)
-      return { width: 800, height: 600, lines: [{ id: '1', text: '[系统]少侠在傲来国挖塌了妖怪的房子，妖怪正在长寿村四处肆虐。' }] }
+      const texts = args.session === 13 ? ['[系统]少侠在傲来国挖塌了妖怪的房子，妖怪正在建邺城四处肆虐。', '[系统]二十八星宿降临花果山。']
+        : noTask ? ['空白任务栏'] : ['钟馗抓鬼：去建邺204，107附近抓鬼。', '降服千年厉鬼：去碗子山的（60，141）处。']
+      return { width: 800, height: 600, lines: texts.map((text, index) => ({ id: String(index), text })) }
     }
     if (command === 'stop_window_capture') releases.push(args.session!)
   })
@@ -91,22 +95,67 @@ test('watching requires a user-selected target, deduplicates repeated results an
   const menu = page.getByRole('navigation', { name: '梦幻助手二级导航' })
   await menu.getByRole('button', { name: '提醒助手' }).click()
   const capture = page.getByRole('region', { name: '窗口监听' })
-  const start = capture.getByRole('button', { name: '开始监听' })
+  await expect(capture.getByRole('region', { name: '最近提醒' })).toBeVisible()
+  const start = capture.getByRole('region', { name: '监听设置' }).getByRole('button', { name: '开始监听' })
   await expect(start).toBeDisabled()
+  const filters = capture.getByRole('region', { name: '提醒类型' })
+  await expect(filters.locator('img[src$="reminder-fengyao.webp"]')).toBeVisible()
+  const stars = filters.getByRole('switch', { name: '二十八星宿提醒' })
+  await expect(stars).not.toBeChecked()
+  await stars.press('Space')
+  await expect(stars).toBeChecked()
+  await stars.press('Space')
+  await filters.getByText('封妖地图 · 全部地图').press('Enter')
+  await filters.getByRole('checkbox', { name: '建邺城' }).press('Space')
+  await expect(filters.getByText('封妖地图 · 已选 1 个')).toBeVisible()
   await capture.getByRole('button', { name: '列出窗口' }).click()
   await capture.getByLabel('目标窗口').selectOption('7')
   await expect(start).toBeEnabled()
   expect(captures).toEqual([])
   await start.click()
-  const result = capture.getByRole('listitem').filter({ hasText: '封妖 · 长寿村' })
+  const result = capture.getByRole('listitem', { name: '封妖 · 建邺城' })
   await expect(result).toHaveCount(1)
   await page.clock.fastForward(4_100)
   await expect.poll(() => captures.length).toBe(2)
   await expect(result).toHaveCount(1)
+  await expect(capture.getByRole('listitem', { name: '星宿 · 花果山' })).toHaveCount(0)
+  await expect(result.getByText('[系统]少侠', { exact: false })).not.toBeVisible()
+  await result.locator('summary').press('Enter')
+  await expect(result.getByText('[系统]少侠', { exact: false })).toBeVisible()
   await result.getByRole('button', { name: '查看原文与候选' }).click()
   await expect(page.getByRole('region', { name: '文字匹配' })).toContainText('找到候选')
   await menu.getByRole('button', { name: '捉鬼助手' }).click()
+  await expect(page.getByRole('region', { name: '任务地图' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '识别设置' })).toBeVisible()
   await expect.poll(() => releases).toEqual([13])
   await page.clock.fastForward(10_000)
   expect(captures).toEqual([13, 13])
+
+  const ghost = page.getByRole('region', { name: '捉鬼助手', exact: true })
+  const maps = ghost.getByRole('region', { name: '任务地图' })
+  const startGhost = ghost.getByRole('button', { name: '开始识别' })
+  await expect(startGhost).toBeDisabled()
+  await ghost.getByRole('button', { name: '列出窗口' }).press('Enter')
+  await ghost.getByLabel('监听窗口').selectOption('7')
+  await startGhost.press('Enter')
+  const oldMap = maps.getByRole('img', { name: '建邺城地图' })
+  await expect(oldMap).toHaveAttribute('src', /game\/maps\/jianyecheng\.webp$/)
+  await expect.poll(() => oldMap.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+  await expect(maps.getByRole('img', { name: '碗子山地图' })).toBeVisible()
+  await expect(maps.getByText('官方 ±50', { exact: true })).toBeVisible()
+  await expect(maps.getByText('高概率区域', { exact: true })).toBeVisible()
+  await ghost.getByRole('switch', { name: '高概率区域' }).press('Space')
+  await expect(maps.getByText('高概率区域', { exact: true })).toHaveCount(0)
+  await expect(maps.getByText('官方 ±50', { exact: true })).toBeVisible()
+  await ghost.getByText('识别原文', { exact: true }).press('Enter')
+  await expect(ghost.getByText(/钟馗抓鬼/)).toBeVisible()
+  noTask = true
+  await page.clock.fastForward(4_100)
+  await expect(maps.getByText('等待识别任务栏')).toBeVisible()
+  await expect(oldMap).toHaveCount(0)
+  await ghost.getByRole('button', { name: '停止识别' }).press('Enter')
+  await expect.poll(() => releases).toEqual([13, 14])
+  await expect(ghost.getByRole('button', { name: '列出窗口' })).toBeFocused()
+  await menu.getByRole('button', { name: '提醒助手' }).click()
+  await expect(capture.getByText('封妖地图 · 已选 1 个')).toBeVisible()
 })

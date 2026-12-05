@@ -48,7 +48,7 @@ export function activitySchedule(day: string) {
       ? Array.from({ length: 24 }, (_, hour) => ({ start: `${String(hour).padStart(2, '0')}:${String(rule.minute).padStart(2, '0')}`, end: undefined, nextDay: false }))
       : slots
     return daily.map(({ start, end, nextDay }) => ({
-      id: `${day}:${id}:${start}`, name, start, end, nextDay, at: chinaMoment(day, start), approximate: !!(fuzzy || playerSourced),
+      id: `${day}:${id}:${start}`, activityId: id, name, frequency: rule.type, start, end, nextDay, at: chinaMoment(day, start), approximate: !!(fuzzy || playerSourced),
     }))
   }).sort((a, b) => a.at - b.at)
 }

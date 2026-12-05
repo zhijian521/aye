@@ -47,6 +47,7 @@ fn main() {
             economy::record_account_entry,
             economy::list_market_prices,
             economy::record_market_price,
+            economy::correct_market_price,
             economy::remove_market_price,
             economy::list_stock_items,
             economy::change_stock_item,

@@ -71,6 +71,8 @@ struct Asset {
     level: Option<u16>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     skills: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    portrait: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +88,8 @@ enum EquipmentSlot {
     Earring,
     Bracelet,
     Pendant,
+    JadeYin,
+    JadeYang,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -132,10 +136,14 @@ fn validate(draft: &CharacterDraft) -> Result<()> {
             || asset.details.chars().count() > 1000
             || asset.details.contains('\0')
             || asset.level.is_some_and(|level| level > 200)
+            || asset.portrait.as_ref().is_some_and(|id| !valid_id(id))
             || asset.skills.len() > 40
             || asset.skills.iter().any(|name| !label(name, true))
             || asset.skills.iter().collect::<HashSet<_>>().len() != asset.skills.len()
-    }) || draft.equipment.iter().any(|asset| !asset.skills.is_empty())
+    }) || draft
+        .equipment
+        .iter()
+        .any(|asset| !asset.skills.is_empty() || asset.portrait.is_some())
         || draft.pets.iter().any(|asset| asset.slot.is_some())
     {
         return Err(CharacterError::InvalidInput);
@@ -365,9 +373,10 @@ mod tests {
         let mut upgraded = initial.clone();
         upgraded.equipment[0].slot = Some(EquipmentSlot::Ring);
         upgraded.equipment[0].level = Some(100);
-        let mut pet: Asset =
-            serde_json::from_str(r#"{"name":"召唤兽","details":"","level":180,"skills":["连击"]}"#)
-                .unwrap();
+        let mut pet: Asset = serde_json::from_str(
+            r#"{"name":"召唤兽","details":"","level":180,"skills":["连击"],"portrait":"pet-2001"}"#,
+        )
+        .unwrap();
         upgraded.pets.push(pet.clone());
         save(&mut db, upgraded.clone(), 1).unwrap();
         let versions = history(&db, "one").unwrap();

@@ -105,3 +105,42 @@
   .zhijian-ui { --zj-motion-fast: 0ms; --zj-motion-enter: 0ms; }
   .zhijian-ui .zj-enter { animation: none; }
 }
+
+.zj-tooltip {
+  --_tooltip-gap: 8px;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  inline-size: max-content;
+  max-inline-size: min(20rem, calc(100vw - 16px));
+  min-block-size: 32px;
+  padding: 0;
+  overflow: visible;
+  border: 1px solid #a7bdb34d;
+  border-radius: 8px;
+  background: #3d4340;
+  color: #f2f6f3;
+  box-shadow: inset 0 1px #ffffff16, 0 3px 9px #171d1940, 0 1px 2px #171d1948;
+  font: 400 12px/1.4 var(--zj-font, 'Nunito Variable', 'Zhijian Rounded SC', 'Microsoft YaHei', sans-serif);
+  letter-spacing: .015em;
+  transition: opacity var(--zj-motion-fast, 140ms) var(--zj-motion-ease, ease-out);
+}
+.zj-tooltip:popover-open { display: grid; align-items: center; }
+.zj-tooltip > span {
+  display: block;
+  max-block-size: calc(100dvh - 24px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  padding: 6px 10px;
+  text-align: center;
+}
+/* 鼠标可以穿过间距进入提示，不需要精准地跨过去。 */
+.zj-tooltip::before { content: ''; position: absolute; }
+.zj-tooltip[data-placement='top']::before { inset: 100% 0 calc(-1 * var(--_tooltip-gap)) 0; }
+.zj-tooltip[data-placement='bottom']::before { inset: calc(-1 * var(--_tooltip-gap)) 0 100% 0; }
+.zj-tooltip[data-placement='left']::before { inset: 0 calc(-1 * var(--_tooltip-gap)) 0 100%; }
+.zj-tooltip[data-placement='right']::before { inset: 0 100% 0 calc(-1 * var(--_tooltip-gap)); }
+@starting-style { .zj-tooltip:popover-open { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .zj-tooltip { transition: none; } }
+@media (forced-colors: active) { .zj-tooltip { border-color: CanvasText; } }

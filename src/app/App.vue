@@ -100,9 +100,7 @@ watch([page, () => activePage.value.subpage?.selected.value], ([nextPage], [prev
     revealPage(content)
     return
   }
-  if (activePage.value.subpage?.revealOnSelection) {
-    revealPage(content)
-  } else if (desktop) {
+  if (desktop) {
     content.scrollTo(0, 0)
   } else if (content.getBoundingClientRect().top >= window.innerHeight) {
     revealPage(content)
@@ -132,7 +130,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="workbench" :class="{ 'is-desktop': desktop, 'is-maximized': maximized, 'is-legacy': activePage.legacyLayout }">
+  <div class="workbench" :class="{ 'is-desktop': desktop, 'is-maximized': maximized }">
     <AppShell ref="shell" class="workspace" :header-placement="desktop ? 'content' : 'full'" :sidebar-open="sidebarOpen" keep-sidebar-mounted>
       <template #rail>
         <IconRail :model-value="page" :items="railItems" navigation-label="一级导航" current-kind="location"
@@ -166,7 +164,7 @@ onUnmounted(() => {
           <span role="status">{{ alarmNotice }}</span>
           <Button aria-label="关闭闹钟提醒横幅" @click="alarmNotice = ''">关闭</Button>
         </div>
-        <div :key="page" class="workspace-page-content">
+        <div :key="page" class="workspace-page-content" :class="{ 'fantasy-theme': page === 'fantasy-assistant' }">
           <component :is="renderContent" />
         </div>
       </div>
@@ -175,3 +173,4 @@ onUnmounted(() => {
 </template>
 
 <style src="./workbench.css"></style>
+<style src="../features/fantasy-assistant/theme.css"></style>

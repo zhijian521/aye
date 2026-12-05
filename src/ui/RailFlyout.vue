@@ -164,11 +164,12 @@ onBeforeUnmount(close)
   box-sizing: border-box;
   padding: 13px 8px 9px;
   overflow: clip;
-  border: 1px solid #ffffff66;
+  border: 1px solid #eef7f078;
   border-radius: 13px;
-  background: var(--zj-rail-flyout-surface, #bdbdbd);
+  background-color: var(--zj-rail-flyout-surface, #c5c9c7);
+  background-image: linear-gradient(160deg, #f6fcf83b, transparent 58%);
   color: var(--zj-ink, #101011);
-  box-shadow: inset 0 1px 0 #ffffff26, 0 8px 24px #18181840;
+  box-shadow: inset 0 1px #ffffff4d, 0 3px 7px #1d24202b, 0 10px 24px #1d242035;
   opacity: 0;
   transform: translateX(-4px);
   pointer-events: none;
@@ -195,8 +196,9 @@ onBeforeUnmount(close)
   .rail-flyout { transition: none; }
 }
 .rail-flyout-title {
-  margin: 0 0 8px;
-  padding-inline: 8px;
+  margin: 0 4px 5px;
+  padding: 0 4px 8px;
+  border-block-end: 1px solid #263d3424;
   font-size: 16px;
   font-weight: 400;
   overflow-wrap: anywhere;

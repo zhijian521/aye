@@ -13,33 +13,53 @@ test('all five entries show their content and keep rail, sidebar and home shortc
   await expect(sidebar.getByRole('heading')).toHaveCount(0)
   const shortcuts = home.getByRole('region', { name: '快捷入口' })
   await expect(home.getByRole('heading', { name: 'Aye' })).toBeVisible()
-  await expect(primary.getByRole('button')).toHaveCount(5)
-  await expect(primary.getByRole('button').nth(0)).toHaveAccessibleName('工作台')
-  await expect(primary.getByRole('button').nth(1)).toHaveAccessibleName('原版首页')
-  await expect(primary.getByRole('button').nth(2)).toHaveAccessibleName('组件库')
-  await expect(primary.getByRole('button').nth(3)).toHaveAccessibleName('梦幻助手')
-  await expect(primary.getByRole('button').nth(4)).toHaveAccessibleName('设置')
+  const buttons = primary.getByRole('button')
+  const labels = ['工作台', '组件库', '梦幻助手', 'Agent', '设置']
+  await expect(buttons).toHaveCount(labels.length)
+  for (const [index, label] of labels.entries()) {
+    await expect(buttons.nth(index)).toHaveAccessibleName(label)
+  }
+  const icons = primary.locator('button > svg.zj-icon[aria-hidden="true"]')
+  await expect(icons).toHaveCount(labels.length)
+  for (const icon of await icons.all()) {
+    await expect(icon).toHaveCSS('width', '18px')
+  }
+  const assistant = primary.getByRole('button', { name: '梦幻助手' })
+  const fantasyIcon = assistant.locator('svg')
+  const agentIcon = primary.getByRole('button', { name: 'Agent', exact: true }).locator('svg')
+  const homeIcon = primary.getByRole('button', { name: '工作台' }).locator('svg')
+  const idleInk = await agentIcon.evaluate((icon) => getComputedStyle(icon).stroke)
+  const activeInk = await homeIcon.evaluate((icon) => getComputedStyle(icon).stroke)
+  await expect(fantasyIcon).toHaveAttribute('viewBox', '0 0 1024 1024')
+  await expect(fantasyIcon).toHaveCSS('fill', idleInk)
   await expect(primary.getByRole('button', { name: '工作台' })).toHaveAttribute('aria-current', 'location')
   await expect(page.getByRole('navigation', { name: '工作台二级导航' }).getByRole('button', { name: '首页' }))
     .toHaveAttribute('aria-current', 'page')
-  await expect(shortcuts.getByRole('button')).toHaveText(['梦幻助手', '组件库', '原版首页', '设置'])
+  await expect(shortcuts.getByRole('button')).toHaveText(['梦幻助手', '组件库', 'Agent', '设置'])
+  const shortcutIcon = shortcuts.getByRole('button', { name: '梦幻助手' }).locator('svg[viewBox="0 0 1024 1024"]')
+  await expect(shortcutIcon.locator('path')).toHaveAttribute('d', (await fantasyIcon.locator('path').getAttribute('d'))!)
+  await assistant.hover()
+  await expect(fantasyIcon).toHaveCSS('fill', activeInk)
+
+  await shortcuts.getByRole('button', { name: 'Agent', exact: true }).click()
+  const agent = page.getByRole('region', { name: 'Agent 概览', exact: true })
+  await expect(primary.getByRole('button', { name: 'Agent', exact: true })).toHaveAttribute('aria-current', 'location')
+  await expect(agent.getByRole('heading', { name: 'Agent', exact: true })).toBeVisible()
+  await expect(agent.getByText('尚未接入', { exact: true })).toBeVisible()
+  await expect(agent.getByText('拟基于 OpenCode 构建。', { exact: false })).toBeVisible()
+  await expect(agent).toBeFocused()
+  await expect(page.getByRole('navigation', { name: 'Agent 二级导航' }).getByRole('button', { name: 'Agent 概览' }))
+    .toHaveAttribute('aria-current', 'page')
+  await primary.getByRole('button', { name: '工作台' }).click()
 
   await shortcuts.getByRole('button', { name: '梦幻助手' }).click()
-  await expect(primary.getByRole('button', { name: '梦幻助手' })).toHaveAttribute('aria-current', 'location')
+  await expect(assistant).toHaveAttribute('aria-current', 'location')
+  await expect(fantasyIcon).toHaveCSS('fill', activeInk)
   await expect(sidebar.getByRole('heading', { name: '梦幻助手', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: '收益账本' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '收益账本' }))
     .toHaveAttribute('aria-current', 'page')
   await primary.getByRole('button', { name: '工作台' }).click()
-
-  await shortcuts.getByRole('button', { name: '原版首页' }).click()
-  await expect(primary.getByRole('button', { name: '原版首页' })).toHaveAttribute('aria-current', 'location')
-  await expect(sidebar.getByRole('heading', { name: '原版首页', exact: true })).toBeVisible()
-  const legacy = page.getByRole('region', { name: '原版首页', exact: true })
-  await expect(legacy.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
-  await page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('button', { name: 'Library' }).click()
-  await expect(legacy.getByRole('heading', { name: 'Library' })).toBeVisible()
-  await expect(legacy).toBeFocused()
 
   await primary.getByRole('button', { name: '组件库' }).click()
   await expect(sidebar.getByRole('heading', { name: '组件库', exact: true })).toBeVisible()
@@ -69,8 +89,6 @@ test('all five entries show their content and keep rail, sidebar and home shortc
   await expect(page.getByRole('navigation', { name: '设置二级导航' }).getByRole('button', { name: '外观' }))
     .toHaveAttribute('aria-current', 'page')
 
-  await primary.getByRole('button', { name: '原版首页' }).click()
-  await expect(legacy.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
   await primary.getByRole('button', { name: '组件库' }).click()
   await expect(gallery.getByRole('heading', { name: 'Button', exact: true })).toBeVisible()
   await primary.getByRole('button', { name: '工作台' }).click()
@@ -79,7 +97,7 @@ test('all five entries show their content and keep rail, sidebar and home shortc
   await expect(home.getByRole('heading', { name: 'Aye' })).toBeVisible()
 })
 
-test('fantasy assistant groups legacy entries and links each tool directly without changing its default', async ({ page }) => {
+test('fantasy assistant groups its tools and links each tool directly without changing its default', async ({ page }) => {
   await page.goto('/')
   const assistant = rail(page).getByRole('button', { name: '梦幻助手' })
   await assistant.click()
@@ -88,7 +106,7 @@ test('fantasy assistant groups legacy entries and links each tool directly witho
   const groups = {
     经营账目: ['总览', '收益账本', '账号', '物价', '仓库'],
     角色养成: ['角色', '目标'],
-    游戏工具: ['提醒助手', '捉鬼助手', '养成计算器', 'OCR 与匹配'],
+    游戏工具: ['工具', '提醒助手', '捉鬼助手', '养成计算器', 'OCR 与匹配'],
     日程与资料: ['闹钟', '活动日历', '维护公告', '游戏资源'],
     偏好: ['设置'],
   }
@@ -104,7 +122,11 @@ test('fantasy assistant groups legacy entries and links each tool directly witho
     await expect(entry).toHaveAttribute('aria-current', 'page')
     const panel = page.getByRole('region', { name, exact: true })
     await expect(panel.getByRole('heading', { name: name === '设置' ? '梦幻助手设置' : name, exact: true })).toBeVisible()
-    if (['提醒助手', '捉鬼助手', 'OCR 与匹配'].includes(name)) {
+    if (name === '提醒助手' || name === '捉鬼助手') {
+      await expect(panel.getByRole('region', { name: name === '提醒助手' ? '最近提醒' : '任务地图' })).toBeVisible()
+      await expect(panel.getByRole('button', { name: '手动匹配与原文' })).toHaveCount(0)
+      await expect(panel.getByRole('region', { name: '文字匹配' })).toBeHidden()
+    } else if (name === 'OCR 与匹配') {
       await expect(panel.getByRole('region', { name: '文字匹配' })).toBeVisible()
     } else if (['账号', '物价', '仓库'].includes(name)) {
       await expect(panel.getByText(`请在 Aye 桌面应用中管理${name}。`)).toBeVisible()
@@ -117,12 +139,66 @@ test('fantasy assistant groups legacy entries and links each tool directly witho
     }
     await expect(assistant).toHaveAttribute('aria-current', 'location')
   }
+  await menu.getByRole('button', { name: '工具', exact: true }).press('Enter')
+  await page.getByRole('region', { name: '工具', exact: true }).getByRole('button', { name: '养成计算器' }).press('Enter')
+  await page.getByRole('button', { name: '返回工具列表' }).press('Enter')
+  await expect(page.getByRole('region', { name: '工具', exact: true }).getByRole('heading', { name: '游戏', exact: true })).toBeVisible()
   await menu.getByRole('button', { name: '收益账本' }).press('Enter')
   await expect(ledger.getByRole('heading', { name: '收益账本' })).toBeVisible()
   await menu.getByRole('button', { name: '总览' }).click()
   await assistant.click()
   await expect(ledger).toBeVisible()
   await expect(menu.getByRole('button', { name: '收益账本' })).toHaveAttribute('aria-current', 'page')
+})
+
+test('the Agent placeholder opens by keyboard and keeps the sidebar collapsed', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await page.getByRole('button', { name: '收起侧栏' }).click()
+  const primary = rail(page)
+  await primary.getByRole('button', { name: '梦幻助手' }).focus()
+  await page.keyboard.press('Tab')
+  const entry = primary.getByRole('button', { name: 'Agent', exact: true })
+  await expect(entry).toBeFocused()
+  await page.keyboard.press('Enter')
+  const agent = page.getByRole('region', { name: 'Agent 概览', exact: true })
+  await expect(agent.getByRole('heading', { name: 'Agent', exact: true })).toBeInViewport()
+  await expect(agent).toBeFocused()
+  await expect(entry).toHaveAttribute('aria-current', 'location')
+  await expect(page.getByRole('button', { name: '展开侧栏' })).toBeVisible()
+})
+
+test('ordinary tooltips stay readable on hover or keyboard focus without replacing navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const assistant = rail(page).getByRole('button', { name: '梦幻助手' })
+  const tooltip = page.getByRole('tooltip')
+
+  await assistant.hover()
+  await expect(tooltip).toHaveText('梦幻助手')
+  await expect(tooltip).toHaveCSS('align-items', 'center')
+  await expect(tooltip.locator('span')).toHaveCSS('text-align', 'center')
+  await expect(tooltip).toHaveCSS('transition-duration', '0s')
+  expect((await tooltip.boundingBox())!.x).toBeGreaterThan((await assistant.boundingBox())!.x)
+  await tooltip.hover()
+  await page.waitForTimeout(200)
+  await expect(tooltip).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(tooltip).toHaveCount(0)
+  await expect(assistant).not.toHaveAttribute('title')
+
+  const toggle = page.getByRole('button', { name: '收起侧栏' })
+  await rail(page).getByRole('button', { name: '设置' }).focus()
+  await page.keyboard.press('Tab')
+  await expect(toggle).toBeFocused()
+  await expect(tooltip).toHaveText('收起侧栏')
+  await page.keyboard.press('Enter')
+  await expect(tooltip).toHaveCount(0)
+  await assistant.hover()
+  await expect(assistant).toHaveAttribute('aria-expanded', 'true')
+  await expect(tooltip).toHaveCount(0)
 })
 
 test('collapsed rail shows grouped flyouts, navigates directly and remains collapsed', async ({ page }) => {
@@ -175,7 +251,7 @@ test('collapsed rail shows grouped flyouts, navigates directly and remains colla
   await expect(tool).toBeVisible()
   await tool.click()
   const toolPanel = page.getByRole('region', { name: '捉鬼助手', exact: true })
-  await expect(toolPanel.getByRole('heading')).toHaveText('捉鬼助手')
+  await expect(toolPanel.getByRole('heading', { level: 1 })).toHaveText('捉鬼助手')
   await expect(toolPanel).toBeFocused()
   await expect(popup).toHaveCount(0)
   await expect(collapsed).toBeVisible()
@@ -273,8 +349,9 @@ test('narrow keyboard navigation reveals the loading state and content with redu
     await page.goto('/')
     await expect(page.locator('html')).toHaveCSS('scrollbar-width', 'none')
     await expect(page.getByRole('heading', { name: 'Aye' })).toBeVisible()
-    expect(requested.filter((url) => /(?:ComponentGallery|LegacyDashboard|EarningsPage|LedgerPreview)-.*\.js$/.test(url))).toEqual([])
-    for (let i = 0; i < 3; i += 1) await page.keyboard.press('Tab')
+    expect(requested.filter((url) => /(?:ComponentGallery|AgentPage|EarningsPage|LedgerPreview)-.*\.js$/.test(url))).toEqual([])
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
     await expect(rail(page).getByRole('button', { name: '组件库' })).toBeFocused()
     await page.keyboard.press('Enter')
     const gallery = page.getByRole('region', { name: '组件库', exact: true })
@@ -292,9 +369,9 @@ test('narrow keyboard navigation reveals the loading state and content with redu
 })
 
 test('a failed page chunk leaves navigation usable and shows a recovery message', async ({ page }) => {
-  await page.route(/LegacyDashboard-.*\.js$/, (route) => route.fulfill({ status: 503 }))
+  await page.route(/AgentPage-.*\.js$/, (route) => route.fulfill({ status: 503 }))
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '原版首页' }).click()
+  await rail(page).getByRole('button', { name: 'Agent', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('页面加载失败')
   await rail(page).getByRole('button', { name: '工作台' }).click()
   await expect(page.getByRole('heading', { name: 'Aye' })).toBeVisible()
@@ -312,6 +389,13 @@ test('the reusable modal traps focus, blocks implicit dismissal when locked and 
   const trigger = page.getByRole('button', { name: '打开示例弹窗' })
   await trigger.click()
   const dialog = page.getByRole('dialog', { name: '编辑示例' })
+  await expect(dialog).toBeVisible()
+  const complete = dialog.getByRole('button', { name: '完成' })
+  await complete.hover()
+  await expect(dialog.getByRole('tooltip')).toBeVisible()
+  await expect(complete).toHaveAccessibleDescription('关闭弹窗并返回组件预览，不保存任何数据。')
+  await page.keyboard.press('Escape')
+  await expect(dialog.getByRole('tooltip')).toHaveCount(0)
   await expect(dialog).toBeVisible()
   await dialog.getByRole('switch', { name: '阻止意外关闭' }).check()
   await page.keyboard.press('Escape')

@@ -16,6 +16,7 @@
     "allow-record-account-entry",
     "allow-list-market-prices",
     "allow-record-market-price",
+    "allow-correct-market-price",
     "allow-remove-market-price",
     "allow-list-stock-items",
     "allow-change-stock-item",

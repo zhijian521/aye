@@ -5,6 +5,58 @@ function rail(page: Page) {
   return page.getByRole('navigation', { name: '一级导航', exact: true })
 }
 
+for (const { desktop, padding } of [{ desktop: false, padding: 30 }, { desktop: true, padding: 18 }]) {
+  test(`content keeps equal insets in the ${desktop ? 'desktop' : 'browser'} shell`, async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 800 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    if (desktop) {
+      await page.addInitScript(() => {
+        Object.assign(window, {
+          isTauri: true,
+          __TAURI_INTERNALS__: {
+            metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+            transformCallback: () => 1,
+            invoke: async (command: string) => command === 'plugin:event|listen' ? 1 : false,
+          },
+        })
+      })
+    }
+    await page.goto('/')
+    const content = page.locator('.workspace-page-content')
+    await expect(content.getByRole('heading', { name: 'Aye', exact: true })).toBeVisible()
+    await expect(content).toHaveCSS('padding', `${padding}px`)
+
+    await page.setViewportSize({ width: 700, height: 600 })
+    const gallery = rail(page).getByRole('button', { name: '组件库', exact: true })
+    await gallery.press('Enter')
+    await expect(content.getByRole('heading', { name: 'AppShell', exact: true })).toBeVisible()
+    await expect(content).toHaveCSS('padding', `${padding}px`)
+    await expect(content.locator('.component-gallery')).toHaveCSS('padding', '0px')
+  })
+}
+
+test('page headings are slightly larger than sidebar titles and keep the description inline', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await rail(page).getByRole('button', { name: '设置', exact: true }).click()
+  const sidebarTitle = page.locator('.workspace-sidebar-title')
+  const settings = page.getByRole('region', { name: '外观', exact: true })
+  const heading = settings.getByRole('heading', { name: '外观设置', level: 1 })
+  const description = settings.getByText('调整当前工作台的界面偏好。', { exact: true })
+  await expect(sidebarTitle).toHaveCSS('font-size', '16px')
+  await expect(heading).toHaveCSS('font-size', '18px')
+  await expect(description).toHaveCSS('font-size', '12px')
+
+  for (const viewport of [{ width: 1100, height: 800 }, { width: 700, height: 600 }]) {
+    await page.setViewportSize(viewport)
+    const titleBox = (await heading.boundingBox())!
+    const subtitleBox = (await description.boundingBox())!
+    expect(subtitleBox.x).toBeGreaterThan(titleBox.x + titleBox.width)
+    expect(subtitleBox.y).toBeLessThan(titleBox.y + titleBox.height)
+  }
+})
+
 test('all five entries show their content and keep rail, sidebar and home shortcuts in sync', async ({ page }) => {
   const primary = rail(page)
   await page.goto('/')
@@ -97,52 +149,71 @@ test('all five entries show their content and keep rail, sidebar and home shortc
   await expect(home.getByRole('heading', { name: 'Aye' })).toBeVisible()
 })
 
-test('fantasy assistant groups its tools and links each tool directly without changing its default', async ({ page }) => {
+test('fantasy assistant lists each page once and keeps its ledger default', async ({ page }) => {
   await page.goto('/')
   const assistant = rail(page).getByRole('button', { name: '梦幻助手' })
   await assistant.click()
   const menu = page.getByRole('navigation', { name: '梦幻助手二级导航' })
   const ledger = page.getByRole('region', { name: '收益账本', exact: true })
   const groups = {
-    经营账目: ['总览', '收益账本', '账号', '物价', '仓库'],
-    角色养成: ['角色', '目标'],
-    游戏工具: ['工具', '提醒助手', '捉鬼助手', '养成计算器', 'OCR 与匹配'],
-    日程与资料: ['闹钟', '活动日历', '维护公告', '游戏资源'],
-    偏好: ['设置'],
+    记账经营: ['收益账本', '经营收支', '物价行情', '仓库'],
+    角色养成: ['角色档案', '养成目标'],
+    游戏日常: ['捉鬼助手', '游戏提醒', '定时提醒'],
+    资料工具: ['游戏图鉴', '工具箱'],
   }
-  await expect(menu.getByRole('list')).toHaveCount(Object.keys(groups).length)
+  await expect(menu.getByRole('list')).toHaveCount(Object.keys(groups).length + 2)
+  await expect(menu.getByRole('list').first()).not.toHaveAttribute('aria-label')
+  await expect(menu.getByRole('list').last()).not.toHaveAttribute('aria-label')
   for (const [group, items] of Object.entries(groups)) {
     await expect(menu.getByRole('list', { name: group, exact: true }).getByRole('button')).toHaveText(items)
   }
-  const entries = Object.values(groups).flat()
+  const entries = ['总览', ...Object.values(groups).flat(), '助手设置']
   await expect(menu.getByRole('button')).toHaveText(entries)
   for (const name of entries.filter((label) => label !== '收益账本')) {
     const entry = menu.getByRole('button', { name, exact: true })
     await entry.press('Enter')
     await expect(entry).toHaveAttribute('aria-current', 'page')
     const panel = page.getByRole('region', { name, exact: true })
-    await expect(panel.getByRole('heading', { name: name === '设置' ? '梦幻助手设置' : name, exact: true })).toBeVisible()
-    if (name === '提醒助手' || name === '捉鬼助手') {
-      await expect(panel.getByRole('region', { name: name === '提醒助手' ? '最近提醒' : '任务地图' })).toBeVisible()
+    await expect(panel.getByRole('heading', { name, exact: true })).toBeVisible()
+    if (name === '游戏提醒' || name === '捉鬼助手') {
+      await expect(panel.getByRole('region', { name: name === '游戏提醒' ? '最近提醒' : '任务地图' })).toBeVisible()
       await expect(panel.getByRole('button', { name: '手动匹配与原文' })).toHaveCount(0)
       await expect(panel.getByRole('region', { name: '文字匹配' })).toBeHidden()
-    } else if (name === 'OCR 与匹配') {
-      await expect(panel.getByRole('region', { name: '文字匹配' })).toBeVisible()
-    } else if (['账号', '物价', '仓库'].includes(name)) {
+    } else if (['经营收支', '物价行情', '仓库'].includes(name)) {
       await expect(panel.getByText(`请在 Aye 桌面应用中管理${name}。`)).toBeVisible()
     } else if (name === '总览') {
       await expect(panel.getByText('请在 Aye 桌面应用中查看已保存的收益账本与点卡数据。')).toBeVisible()
-    } else if (name === '角色') {
+    } else if (name === '角色档案') {
       await expect(panel.getByText('请在 Aye 桌面应用中管理角色档案。')).toBeVisible()
-    } else if (name === '目标') {
-      await expect(panel.getByText('请在 Aye 桌面应用中管理目标。')).toBeVisible()
+    } else if (name === '养成目标') {
+      await expect(panel.getByText('请在 Aye 桌面应用中管理养成目标。')).toBeVisible()
     }
     await expect(assistant).toHaveAttribute('aria-current', 'location')
   }
-  await menu.getByRole('button', { name: '工具', exact: true }).press('Enter')
-  await page.getByRole('region', { name: '工具', exact: true }).getByRole('button', { name: '养成计算器' }).press('Enter')
-  await page.getByRole('button', { name: '返回工具列表' }).press('Enter')
-  await expect(page.getByRole('region', { name: '工具', exact: true }).getByRole('heading', { name: '游戏', exact: true })).toBeVisible()
+  const settings = page.getByRole('region', { name: '助手设置', exact: true })
+  await expect(settings.getByRole('button', { name: /OCR/ })).toHaveCount(0)
+  const toolboxEntry = menu.getByRole('button', { name: '工具箱', exact: true })
+  await toolboxEntry.press('Enter')
+  const toolbox = page.getByRole('region', { name: '工具箱', exact: true })
+  const tools = ['维护公告', '活动日历', '养成计算器']
+  await expect(toolbox.getByRole('button')).toHaveText(tools)
+  const notice = toolbox.getByRole('button', { name: '维护公告', exact: true })
+  await notice.press('Enter')
+  const dialog = page.getByRole('dialog', { name: '维护公告' })
+  await expect(dialog.getByRole('link')).toHaveAttribute('href', 'https://xyq.163.com/news/update/')
+  await expect(dialog.getByRole('link')).toHaveAttribute('rel', 'noopener noreferrer')
+  await dialog.getByRole('button', { name: '关闭弹窗' }).press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect(notice).toBeFocused()
+  for (const name of tools.slice(1)) {
+    await toolbox.getByRole('button', { name, exact: true }).press('Enter')
+    const tool = page.getByRole('region', { name, exact: true })
+    await expect(tool.getByRole('heading', { name, exact: true })).toBeVisible()
+    await expect(toolboxEntry).toHaveAttribute('aria-current', 'page')
+    await expect(tool).toBeFocused()
+    await tool.getByRole('button', { name: '返回工具箱' }).press('Enter')
+    await expect(toolbox).toBeFocused()
+  }
   await menu.getByRole('button', { name: '收益账本' }).press('Enter')
   await expect(ledger.getByRole('heading', { name: '收益账本' })).toBeVisible()
   await menu.getByRole('button', { name: '总览' }).click()
@@ -217,7 +288,9 @@ test('collapsed rail shows grouped flyouts, navigates directly and remains colla
 
   await assistant.hover()
   await expect(assistant).toHaveAttribute('aria-expanded', 'true')
-  await expect(popup.getByRole('list')).toHaveCount(5)
+  await expect(popup.getByRole('list')).toHaveCount(6)
+  await expect(popup.getByRole('list', { name: '记账经营' }).getByRole('button')).toHaveText(['收益账本', '经营收支', '物价行情', '仓库'])
+  await expect(popup.getByRole('list', { name: '资料工具' }).getByRole('button')).toHaveText(['游戏图鉴', '工具箱'])
   const surface = primary.locator('.rail-flyout:popover-open')
   const title = surface.getByRole('heading', { name: '梦幻助手', exact: true })
   const scroller = surface.locator('.rail-flyout-scroll')
@@ -246,7 +319,7 @@ test('collapsed rail shows grouped flyouts, navigates directly and remains colla
   await assistant.press('ArrowDown')
   await expect(first).toBeFocused()
   await expect(first).toBeInViewport()
-  const tool = popup.getByRole('list', { name: '游戏工具' }).getByRole('button', { name: '捉鬼助手' })
+  const tool = popup.getByRole('list', { name: '游戏日常' }).getByRole('button', { name: '捉鬼助手' })
   await tool.hover()
   await expect(tool).toBeVisible()
   await tool.click()
@@ -259,8 +332,24 @@ test('collapsed rail shows grouped flyouts, navigates directly and remains colla
   await assistant.hover()
   await expect(tool).toHaveAttribute('aria-current', 'page')
   await assistant.click()
-  await expect(page.getByRole('region', { name: '总览', exact: true })).toBeFocused()
+  await expect(page.getByRole('region', { name: '收益账本', exact: true })).toBeFocused()
   await expect(popup).toHaveCount(0)
+  await expect(collapsed).toBeVisible()
+
+  await assistant.press('ArrowRight')
+  const toolboxEntry = popup.getByRole('list', { name: '资料工具' }).getByRole('button', { name: '工具箱' })
+  await toolboxEntry.press('Enter')
+  const toolbox = page.getByRole('region', { name: '工具箱', exact: true })
+  await expect(toolbox).toBeFocused()
+  await toolbox.getByRole('button', { name: '活动日历', exact: true }).press('Enter')
+  const calendar = page.getByRole('region', { name: '活动日历', exact: true })
+  await expect(calendar.getByRole('heading', { name: '活动日历' })).toBeVisible()
+  await expect(calendar).toBeFocused()
+  await assistant.press('ArrowRight')
+  await expect(toolboxEntry).toHaveAttribute('aria-current', 'page')
+  await page.keyboard.press('Escape')
+  await calendar.getByRole('button', { name: '返回工具箱' }).press('Enter')
+  await expect(toolbox).toBeFocused()
   await expect(collapsed).toBeVisible()
 
   await components.press('ArrowRight')
@@ -408,4 +497,287 @@ test('the reusable modal traps focus, blocks implicit dismissal when locked and 
   await dialog.getByRole('button', { name: '完成' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(trigger).toBeFocused()
+})
+
+test('component gallery groups searchable controls and verifies native selection, focus and quiet motion', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await rail(page).getByRole('button', { name: '组件库' }).click()
+  const search = page.getByRole('searchbox', { name: '搜索组件' })
+  const nav = page.getByRole('navigation', { name: '组件分类' })
+  await expect(nav).toHaveCSS('overflow-y', 'auto')
+  expect(await nav.evaluate((element) => element.scrollHeight > element.clientHeight && element.clientHeight <= 166)).toBe(true)
+  await expect(page.getByRole('region', { name: '交互预览' })).toBeInViewport()
+  await search.fill('分段切换')
+  await expect(nav.getByRole('button')).toHaveCount(1)
+  await nav.getByRole('button', { name: 'SegmentedControl' }).press('Enter')
+  const preview = page.getByRole('region', { name: '交互预览' })
+  const light = preview.getByRole('radiogroup', { name: '统计范围', exact: true })
+  const today = light.getByRole('radio', { name: '今日' })
+  const week = light.getByRole('radio', { name: '近 7 天' })
+  const chart = preview.getByRole('radio', { name: '图表' })
+  await expect(today).toBeChecked()
+  await today.press('ArrowRight')
+  await expect(week).toBeChecked()
+  await expect(week).toBeFocused()
+  await expect(week.locator('+ span')).toHaveCSS('outline-style', 'solid')
+  await week.press('ArrowRight')
+  await expect(today).toBeFocused()
+  await expect(light.getByRole('radio', { name: '近 30 天' })).toBeDisabled()
+  await today.press('Tab')
+  await expect(chart).toBeFocused()
+  await chart.press('ArrowRight')
+  await expect(preview.getByRole('radio', { name: '列表' })).toBeChecked()
+  await expect(preview.getByRole('status')).toHaveText('今日 · 列表')
+
+  await search.fill('状态与反馈')
+  await nav.getByRole('button', { name: 'StatusBadge' }).click()
+  await expect(preview.getByText('待确认')).toBeInViewport()
+  await search.fill('Button')
+  await nav.getByRole('button', { name: 'Button', exact: true }).click()
+  const outline = preview.getByRole('button', { name: '查看日志' })
+  await expect(outline).toHaveCSS('border-top-style', 'dashed')
+  await expect(outline).toHaveCSS('transition-duration', '0s')
+})
+
+test('component overview adapts its columns and keeps sample data and queue reachable by keyboard', async ({ page }) => {
+  await page.setViewportSize({ width: 1260, height: 900 })
+  await page.goto('/')
+  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await page.getByRole('searchbox', { name: '搜索组件' }).fill('总览样板')
+  await page.getByRole('button', { name: 'OverviewPattern' }).click()
+  const gallery = page.getByRole('region', { name: '组件库', exact: true })
+  const preview = page.getByRole('region', { name: '总览样板预览' })
+  const workflows = preview.getByRole('region', { name: '工作流', exact: true })
+  const queue = preview.getByRole('region', { name: '待处理', exact: true })
+  await expect(gallery.getByRole('heading', { name: '总览样板', exact: true })).toBeVisible()
+  await expect(gallery.getByText('项目中使用')).toHaveCount(0)
+  const wideQueue = await queue.boundingBox()
+  const wideWorkflows = await workflows.boundingBox()
+  expect(wideQueue?.y).toBe(wideWorkflows?.y)
+  expect(wideQueue?.x).toBeGreaterThan(wideWorkflows?.x ?? 0)
+  const activityTracks = await workflows.getByRole('img').evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().x))
+  expect(activityTracks).toHaveLength(3)
+  expect(new Set(activityTracks).size).toBe(1)
+
+  await page.setViewportSize({ width: 700, height: 600 })
+  await expect.poll(async () => (await queue.boundingBox())?.x).toBe((await workflows.boundingBox())?.x)
+  expect((await queue.boundingBox())?.y).toBeGreaterThan((await workflows.boundingBox())?.y ?? 0)
+  expect(await preview.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+  expect(await preview.locator('.chart-category').evaluateAll((elements) => elements.every((element) => element.scrollWidth <= element.clientWidth))).toBe(true)
+  await preview.getByRole('radio', { name: '今日' }).press('ArrowRight')
+  await expect(preview.getByRole('radio', { name: '近 7 天' })).toBeChecked()
+  await preview.getByText('查看图表数据', { exact: true }).press('Enter')
+  await expect(preview.getByRole('table').getByRole('row')).toHaveCount(8)
+  const first = queue.getByRole('button', { name: /确认同步冲突/ })
+  const second = queue.getByRole('button', { name: /检查备份范围/ })
+  await expect(first).toHaveAttribute('aria-expanded', 'true')
+  await second.press('Enter')
+  await expect(first).toHaveAttribute('aria-expanded', 'false')
+  await expect(second).toHaveAttribute('aria-expanded', 'true')
+  await second.press('Tab')
+  const inspect = queue.getByRole('button', { name: '查看详情' })
+  await expect(inspect).toBeFocused()
+  await inspect.press('Enter')
+  await expect(queue.getByRole('status')).toHaveText('已查看示例 RQ-013，没有修改数据。')
+})
+
+
+test('component gallery shows aligned actions, and notification state is not conveyed by color alone', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await rail(page).getByRole('button', { name: '组件库' }).click()
+  const search = page.getByRole('searchbox', { name: '搜索组件' })
+  const nav = page.getByRole('navigation', { name: '组件分类' })
+  const preview = page.getByRole('region', { name: '交互预览' })
+  await search.fill('图标按钮')
+  await nav.getByRole('button', { name: 'IconButton' }).press('Enter')
+  const notification = preview.getByRole('button', { name: '通知，有未读消息' })
+  const small = preview.getByRole('button', { name: '搜索（小号示例）' })
+  await expect(notification).toHaveCSS('width', '34px')
+  await expect(notification).toHaveCSS('height', '34px')
+  await expect(small).toHaveCSS('width', '28px')
+  await expect(small).toHaveCSS('height', '28px')
+  await expect(preview.getByRole('button', { name: '设置（禁用）' })).toBeDisabled()
+  await notification.press('Space')
+  await expect(preview.getByRole('button', { name: '通知，无未读消息' })).toBeFocused()
+  await expect(preview.getByRole('status')).toHaveText('没有未读通知')
+
+  await search.fill('区块标题')
+  await nav.getByRole('button', { name: 'SectionHeader' }).click()
+  await expect(preview.getByRole('heading', { name: '同步记录', level: 3 })).toBeVisible()
+  await preview.getByRole('button', { name: '刷新示例' }).press('Enter')
+  await expect(preview.getByRole('status')).toHaveText('当前为第 2 版示例数据。')
+
+  await search.fill('内联提示')
+  await nav.getByRole('button', { name: 'InlineNotice' }).click()
+  await preview.getByRole('button', { name: '确认示例' }).press('Enter')
+  await expect(preview.getByRole('alert')).toHaveCount(0)
+  await expect(preview.getByRole('status')).toHaveText('示例已确认。')
+  await expect(preview.getByRole('button', { name: '重置示例' })).toBeFocused()
+})
+
+test('library charts expose signed values, missing data, current time and exact tables by keyboard', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.goto('/')
+  await rail(page).getByRole('button', { name: '组件库' }).click()
+  const search = page.getByRole('searchbox', { name: '搜索组件' })
+  const nav = page.getByRole('navigation', { name: '组件分类' })
+  const preview = page.getByRole('region', { name: '交互预览' })
+  await search.fill('二维柱图')
+  await nav.getByRole('button', { name: 'BarChart' }).click()
+  const summary = preview.getByText('查看图表数据', { exact: true })
+  const table = preview.getByRole('table', { name: '每日净额' })
+  const positive = preview.locator('.bar-value:not(.is-negative)').first()
+  const negative = preview.locator('.bar-value.is-negative').first()
+  const positiveBox = await positive.boundingBox()
+  const negativeBox = await negative.boundingBox()
+  expect(positiveBox!.y + positiveBox!.height).toBeCloseTo(negativeBox!.y, 0)
+  await summary.press('Enter')
+  await expect(summary).toBeFocused()
+  await expect(table.getByRole('row', { name: '周二 -4' })).toBeVisible()
+  await expect(table.getByRole('row', { name: '周三 0' })).toBeVisible()
+  await expect(table.getByRole('row', { name: '周四 缺失' })).toBeVisible()
+  await preview.getByRole('radio', { name: '仅负值' }).press('Space')
+  await expect(preview.locator('.bar-plot')).toHaveCSS('--_zero', '0%')
+  await preview.getByRole('radio', { name: '仅负值' }).press('ArrowRight')
+  await expect(preview.getByText('暂无图表数据')).toBeVisible()
+
+  await search.fill('点阵分布图')
+  await nav.getByRole('button', { name: 'DotDistributionChart' }).click()
+  await summary.press('Enter')
+  const dots = preview.getByRole('table', { name: '时段运行分布' })
+  await expect(dots.getByRole('row', { name: /04:00 缺失 0/ })).toBeVisible()
+  await expect(dots.getByRole('row', { name: /16:00 2 0 当前时段/ })).toBeVisible()
+  await expect(dots.getByText('有 1 次需要复查')).toBeVisible()
+  await preview.getByRole('radio', { name: '大计数' }).press('Space')
+  await expect(dots.getByRole('row', { name: /10:00 81 0/ })).toBeVisible()
+  expect(await preview.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+
+  await search.fill('等距柱图实验')
+  await nav.getByRole('button', { name: 'IsometricBarPattern' }).click()
+  const experiment = page.getByRole('region', { name: '等距柱图实验预览' })
+  await expect(experiment.getByRole('img')).toBeVisible()
+  await expect(experiment.getByRole('heading', { name: '二维对照' })).toBeVisible()
+  await expect(page.getByText('项目中使用')).toHaveCount(0)
+})
+
+
+test('regular and compact buttons optically center labels without shifting icons', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.goto('/')
+  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await page.getByRole('searchbox', { name: '搜索组件' }).fill('Button')
+  await page.getByRole('navigation', { name: '组件分类' }).getByRole('button', { name: 'Button', exact: true }).click()
+  const preview = page.getByRole('region', { name: '交互预览' })
+  const save = preview.getByRole('button', { name: '保存示例' })
+  const confirm = preview.getByRole('button', { name: '确认', exact: true })
+  await expect(save).toHaveCSS('height', '34px')
+  await expect(confirm).toHaveCSS('height', '28px')
+  await expect(save).toHaveCSS('padding-block-start', '6px')
+  await expect(save).toHaveCSS('padding-block-end', '4px')
+  for (const button of [save, confirm, preview.getByRole('button', { name: '查看日志' }), preview.getByRole('button', { name: '刷新示例' })]) {
+    expect(await button.evaluate((element) => {
+      const buttonBox = element.getBoundingClientRect()
+      const iconBox = element.querySelector('svg')!.getBoundingClientRect()
+      return iconBox.y + iconBox.height / 2 - buttonBox.y - buttonBox.height / 2
+    })).toBeCloseTo(0, 0)
+  }
+  await preview.getByRole('button', { name: '刷新示例' }).press('Enter')
+  await expect(preview.getByRole('status')).toHaveText('已刷新示例')
+})
+
+test('one slider follows selected items on both axes and respects reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+  const primary = rail(page)
+  const railSlider = primary.locator('.rail-slider')
+  const componentGallery = primary.getByRole('button', { name: '组件库' })
+  await expect(railSlider).toBeVisible()
+  await railSlider.evaluate((element) => element.dataset.testMarker = 'same-slider')
+  const railStart = await railSlider.boundingBox()
+  await componentGallery.press('Enter')
+  await expect(componentGallery).toHaveAttribute('aria-current', 'location')
+  await expect(railSlider).toHaveAttribute('data-test-marker', 'same-slider')
+  await expect(railSlider).toHaveCSS('transition-duration', '0.24s')
+  await expect.poll(async () => Math.abs((await railSlider.boundingBox())!.y - (await componentGallery.boundingBox())!.y)).toBeLessThan(.5)
+  expect((await railSlider.boundingBox())!.y).toBeGreaterThan(railStart!.y)
+
+  const search = page.getByRole('searchbox', { name: '搜索组件' })
+  await search.fill('分段切换')
+  await page.getByRole('button', { name: 'SegmentedControl', exact: true }).click()
+  const group = page.getByRole('radiogroup', { name: '统计范围', exact: true })
+  const slider = group.locator('.segment-slider')
+  const today = group.getByRole('radio', { name: '今日' })
+  const week = group.getByRole('radio', { name: '近 7 天' })
+  const dark = page.getByRole('radiogroup', { name: '深色统计范围' })
+  await expect(slider).toHaveCSS('background-color', 'rgba(217, 221, 218, 0.42)')
+  await expect(dark.locator('.segment-slider')).toHaveCSS('background-color', 'rgb(66, 71, 70)')
+  await expect(dark.getByRole('radio', { name: '今日' })).toBeChecked()
+  await slider.evaluate((element) => {
+    element.dataset.testMarker = 'same-slider'
+    element.addEventListener('transitionrun', (event) => {
+      if ((event as TransitionEvent).propertyName === 'transform') element.dataset.testMoved = 'true'
+    })
+  })
+  const start = await slider.boundingBox()
+  await today.press('ArrowRight')
+  await expect(week).toBeChecked()
+  await expect(slider).toHaveAttribute('data-test-marker', 'same-slider')
+  await expect(slider).toHaveAttribute('data-test-moved', 'true')
+  await expect.poll(async () => Math.abs((await slider.boundingBox())!.x - (await week.locator('+ span').boundingBox())!.x)).toBeLessThan(.5)
+  const destination = await slider.boundingBox()
+  expect(destination!.x).toBeGreaterThan(start!.x)
+  expect(destination!.width).toBeGreaterThan(start!.width)
+
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(slider).toHaveCSS('transition-duration', '0s')
+  await expect(railSlider).toHaveCSS('transition-duration', '0s')
+  await week.press('ArrowLeft')
+  await expect(today).toBeFocused()
+  await expect.poll(async () => Math.abs((await slider.boundingBox())!.x - (await today.locator('+ span').boundingBox())!.x)).toBeLessThan(.5)
+  await expect.poll(async () => Math.abs((await railSlider.boundingBox())!.y - (await componentGallery.boundingBox())!.y)).toBeLessThan(.5)
+})
+
+
+test('secondary navigation glides across groups and stays aligned in the scrolled catalog', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+  await rail(page).getByRole('button', { name: '组件库' }).press('Enter')
+  const catalog = page.getByRole('navigation', { name: '组件分类' })
+  const slider = catalog.locator('.sidebar-slider')
+  const initial = catalog.getByRole('button', { name: 'AppShell', exact: true })
+  const next = catalog.getByRole('button', { name: 'StatusBadge', exact: true })
+  const final = catalog.getByRole('button', { name: 'InlineNotice', exact: true })
+  await expect(initial).toHaveAttribute('aria-current', 'page')
+  await expect(slider).toHaveCSS('transition-duration', '0.24s')
+  await slider.evaluate((element) => {
+    element.dataset.testMarker = 'same-slider'
+    element.addEventListener('transitionrun', (event) => {
+      if ((event as TransitionEvent).propertyName === 'transform') element.dataset.testMoved = 'true'
+    })
+  })
+  await next.focus()
+  expect(await catalog.evaluate((element) => element.scrollTop)).toBeGreaterThan(160)
+  await next.press('Enter')
+  await expect(next).toHaveAttribute('aria-current', 'page')
+  await final.press('Enter')
+  await expect(final).toHaveAttribute('aria-current', 'page')
+  await expect(slider).toHaveAttribute('data-test-marker', 'same-slider')
+  await expect(slider).toHaveAttribute('data-test-moved', 'true')
+  await expect.poll(async () => {
+    const selected = (await final.boundingBox())!
+    const highlight = (await slider.boundingBox())!
+    return Math.max(Math.abs(selected.x - highlight.x), Math.abs(selected.y - highlight.y), Math.abs(selected.width - highlight.width))
+  }).toBeLessThan(.5)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await next.press('Enter')
+  await expect(slider).toHaveCSS('transition-duration', '0s')
+  await expect.poll(async () => Math.abs((await next.boundingBox())!.y - (await slider.boundingBox())!.y)).toBeLessThan(.5)
 })

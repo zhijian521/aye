@@ -13,7 +13,7 @@ import CharacterPetCard from './CharacterPetCard.vue'
 import { matchText, parseMatchInput } from '../recognition/match'
 import { assetSummary, equipmentSlots, renderProfileCard, standardMetrics } from './profile-card'
 
-const props = defineProps<{ store?: CharacterStore; economy?: EconomyStore }>()
+const props = defineProps<{ title: string; store?: CharacterStore; economy?: EconomyStore }>()
 const profiles = shallowRef<CharacterProfile[]>([])
 const warehouseOpen = ref(false)
 const warehouseBusy = ref(false)
@@ -288,8 +288,8 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="workbench-view character-page">
-    <PageHeading title="角色" description="角色档案">
+  <div class="character-page">
+    <PageHeading :title="title">
       <template v-if="store" #actions>
         <Button :disabled="loading || !!loadError || !profiles.length" aria-haspopup="dialog" @click="openHistory(profiles[0])"><template #icon><History class="zj-icon" /></template>历史</Button>
         <Button v-if="economy" aria-haspopup="dialog" @click="warehouseOpen = true"><template #icon><Archive class="zj-icon" /></template>仓库</Button>

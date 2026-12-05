@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Button, Dialog, SurfacePanel, TextField } from '../../../ui'
+import ToolHeading from './ToolHeading.vue'
 import { activitySchedule, chinaDay, dayTime, shiftDay } from './calendar'
 import type { Alarms } from './alarms'
-import ToolHeading from './ToolHeading.vue'
 
-const { alarms } = defineProps<{ back?: () => void; alarms: Alarms }>()
+const { alarms } = defineProps<{ title: string; back: () => void; alarms: Alarms }>()
 const selected = ref(chinaDay())
 const search = ref('')
 const message = ref('')
@@ -43,8 +43,8 @@ function add(item: ReturnType<typeof activitySchedule>[number]) {
 </script>
 
 <template>
-  <div class="workbench-view mh-tool">
-    <ToolHeading :back="back" title="活动日历" description="北京时间 · 常规排期，仅供参考。">
+  <div class="mh-tool">
+    <ToolHeading :title="title" :back="back" description="北京时间 · 常规排期，仅供参考。">
       <template #actions>
         <Button :disabled="!validDay || selected <= '0001-01-01'" @click="changeDay(shiftDay(selected, -1))">前一天</Button>
         <Button @click="changeDay(chinaDay())">今天</Button>

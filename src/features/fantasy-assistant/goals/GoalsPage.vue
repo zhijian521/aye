@@ -8,7 +8,7 @@ import { Button, Checkbox, Dialog, PageHeading, SelectField, SurfacePanel, TextF
 import GoalProgress from './GoalProgress.vue'
 import { characterProgress, comboProgress, formatHundredths, parseHundredths } from './progress'
 
-const props = defineProps<{ store?: GoalStore; characterStore?: CharacterStore }>()
+const props = defineProps<{ title: string; store?: GoalStore; characterStore?: CharacterStore }>()
 const records = shallowRef<GoalRecord[]>([])
 const characters = shallowRef<CharacterProfile[]>([])
 const loading = ref(false)
@@ -209,13 +209,13 @@ onMounted(refresh)
 </script>
 
 <template>
-  <div class="workbench-view goals-page">
-    <PageHeading title="目标">
+  <div class="goals-page">
+    <PageHeading :title="title">
       <template v-if="store && characterStore" #actions>
         <Button variant="primary" :disabled="loading || !!loadError" @click="openCreate">新建目标</Button>
       </template>
     </PageHeading>
-    <SurfacePanel v-if="!store || !characterStore" as="section" variant="quiet" class="goal-panel">请在 Aye 桌面应用中管理目标。</SurfacePanel>
+    <SurfacePanel v-if="!store || !characterStore" as="section" variant="quiet" class="goal-panel">请在 Aye 桌面应用中管理养成目标。</SurfacePanel>
     <template v-else>
       <div class="goal-actions">
         <SelectField v-model="status" label="目标状态" :options="statuses" />

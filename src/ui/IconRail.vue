@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { Settings } from '@lucide/vue'
+import { useTemplateRef } from 'vue'
 
 import RailFlyout from './RailFlyout.vue'
+import { useSelectionIndicator } from './selection-indicator'
 import { vTooltip } from './tooltip'
 import type { NavigationItem, RailFlyoutMenu } from './types'
 
@@ -25,6 +27,9 @@ const emit = defineEmits<{
   'settings-subselect': [childId: string]
 }>()
 
+const track = useTemplateRef<HTMLElement>('track')
+const indicator = useSelectionIndicator(track, '.rail-entry, .rail-brand', '.rail-entry[aria-current]')
+
 function select(id: string) {
   model.value = id
   emit('select', id)
@@ -34,11 +39,12 @@ function select(id: string) {
 <template>
   <nav class="rail" :aria-label="navigationLabel">
     <div class="rail-upper" :class="{ 'has-caption': primaryCaption }">
-      <div class="rail-nav">
+      <div ref="track" class="rail-nav" :class="{ 'has-indicator': indicator }">
+        <span v-if="indicator" class="zj-selection-indicator rail-slider" :style="indicator" aria-hidden="true"></span>
         <div v-if="$slots.brand" class="rail-brand"><slot name="brand" /></div>
         <RailFlyout v-for="item in items" :key="item.id" :menu="flyouts?.[item.id]" @select="emit('subselect', item.id, $event)">
           <template #default="{ triggerAttrs, close }">
-            <button v-bind="triggerAttrs" type="button" :aria-label="item.label"
+            <button v-bind="triggerAttrs" type="button" class="rail-entry" :aria-label="item.label"
               v-tooltip:right="flyouts?.[item.id] ? undefined : item.label" :aria-current="model === item.id ? currentKind : undefined"
               @click="close(); select(item.id)">
               <component :is="item.icon" class="zj-icon" aria-hidden="true" />
@@ -99,11 +105,12 @@ function select(id: string) {
     inset -1px 0 1px #ffffff10, inset 0 -1px 2px #1111138c,
     -3px 5px 8px #11111344, 0 11px 17px #1717192c;
 }
-.rail-nav { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 7.5px; padding: 4.75px 3px 10px; }
+.rail-nav { position: relative; isolation: isolate; display: flex; flex: 1; flex-direction: column; align-items: center; gap: 7.5px; padding: 4.75px 3px 10px; }
 .has-caption .rail-nav { flex: 3; }
 .rail-brand { display: grid; width: 25px; height: 43px; place-items: start center; padding-top: 7px; margin-bottom: 5px; position: relative; }
 .rail-brand::after { content: ''; position: absolute; bottom: 0; width: 20px; height: 1px; background: #8585844b; box-shadow: 0 1px #0005; }
-.rail-nav > button {
+.rail-entry {
+  position: relative;
   display: grid;
   place-items: center;
   width: 34px;
@@ -113,18 +120,20 @@ function select(id: string) {
   padding: 0;
   color: inherit;
   background: transparent;
-  transition: background-color var(--zj-motion-fast, 140ms) ease-out;
+  transition: background-color var(--zj-motion-fast, 140ms) ease-out,
+    color var(--zj-motion-fast, 140ms) ease-out;
 }
-.rail-nav > button > .zj-icon, .rail-settings > .zj-icon { width: 18px; height: 18px; stroke-width: 1.65; }
-:is(.rail-nav > button, .rail-settings):is(:hover, :focus-visible, [aria-current]) { color: var(--_rail-icon-active); }
-:is(.rail-nav > button, .rail-settings):focus-visible { outline-color: var(--_rail-icon-active); }
-.rail-nav > button:hover:not([aria-current]) { background-color: #ffffff15; }
-:is(.rail-nav > button, .rail-settings)[aria-current] {
+.rail-entry > .zj-icon, .rail-settings > .zj-icon { width: 18px; height: 18px; stroke-width: 1.65; }
+:is(.rail-entry, .rail-settings):is(:hover, :focus-visible, [aria-current]) { color: var(--_rail-icon-active); }
+:is(.rail-entry, .rail-settings):focus-visible { z-index: 1; outline-color: var(--_rail-icon-active); }
+.rail-entry:hover:not([aria-current]) { background-color: #ffffff15; }
+.rail-slider, .rail-nav:not(.has-indicator) > .rail-entry[aria-current], .rail-settings[aria-current] {
   background: var(--zj-rail-selected, linear-gradient(180deg, #606060 0%, #525253 45%, #424244 100%));
   /* A soft reflection on the upper edge, not a border around the key. */
   box-shadow: inset 0 1px 1px #ffffff22, inset -1px 1px 1px #ffffff0d,
     0 1px 1px #10101226;
 }
+.rail-slider { border-radius: 6px; }
 .rail-caption {
   display: grid;
   flex: 1;
@@ -142,4 +151,8 @@ function select(id: string) {
 .has-caption .rail-caption::after { top: auto; bottom: 14%; }
 .rail-settings { display: grid; place-items: center; height: 43px; margin-top: 3px; padding: 0; }
 .rail-settings:hover:not([aria-current]) { background: #3e3e40; }
+@media (forced-colors: active) {
+  .rail-slider { visibility: hidden; }
+  :is(.rail-entry, .rail-settings)[aria-current] { border: 1px solid Highlight; }
+}
 </style>

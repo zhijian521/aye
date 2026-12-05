@@ -9,7 +9,12 @@ body { margin: 0; }
     radial-gradient(ellipse at 83% 0%, #aaa 0%, #a6a6a6 38%, #a8a8a800 75%),
     radial-gradient(ellipse at 24% 69%, #7f7f7f 0%, #8d8d8d 52%, #aaa 100%);
 }
-.workspace { --zj-sidebar-width: 224px; max-width: 1380px; margin-inline: auto; }
+.workspace {
+  --zj-sidebar-width: 224px;
+  --workspace-page-padding: 30px;
+  max-width: 1380px;
+  margin-inline: auto;
+}
 .workbench:not(.is-desktop) {
   --web-rail-inset: 18px;
   --web-content-inset: 4.5px;
@@ -36,7 +41,7 @@ body { margin: 0; }
   min-block-size: 0;
   padding-top: 0;
 }
-.workbench-view { padding: 32px 30px 30px; }
+.workspace-page-content { padding: var(--workspace-page-padding); }
 .workspace-page:focus { outline: none; }
 /* Animate the incoming page once; the scrollport and panel background never unmount. */
 @media (prefers-reduced-motion: no-preference) {
@@ -68,7 +73,7 @@ body { margin: 0; }
   .workbench:not(.is-desktop) { padding: 18px 12px; }
   .workbench:not(.is-desktop) .workspace { --zj-rail-width: 47px; }
   .workbench:not(.is-desktop) :is(.rail-upper, .rail-lower) { padding-inline: 4px; }
-  .workspace-sidebar, .workspace-sidebar-title, .workbench-view { padding-inline: 14px; }
+  .workspace-sidebar, .workspace-sidebar-title { padding-inline: 14px; }
 }
 
 /* Native window overrides: retain the transparent gutter and frameless toolbar. */
@@ -80,6 +85,7 @@ html:has(.workbench.is-desktop) { background: transparent; }
 }
 .workbench.is-desktop > .workspace {
   --zj-shell-height: 0px;
+  --workspace-page-padding: 18px;
   gap: 12px;
   height: 100%;
   max-width: none;
@@ -97,8 +103,6 @@ html:has(.workbench.is-desktop) { background: transparent; }
   scrollbar-width: none;
 }
 .is-desktop .workspace-sidebar { min-height: 100%; padding-block-start: 20px; }
-.is-desktop :is(.workbench-view, .component-gallery) { padding-top: 22px; }
-.is-desktop .workbench-view { padding-bottom: 18px; }
 
 @media (max-width: 760px) {
   .workbench.is-desktop > .workspace { --zj-shell-content-inset: 9px; --zj-sidebar-width: 166px; }

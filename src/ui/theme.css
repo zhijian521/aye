@@ -4,6 +4,20 @@
   --zj-font: 'Nunito Variable', 'Zhijian Rounded SC', 'Microsoft YaHei', system-ui, sans-serif;
   --zj-ink: #101011;
   --zj-muted: #626463;
+  --zj-ui-muted: #425047;
+  --zj-status-neutral-surface: #edf0ee;
+  --zj-status-neutral-ink: #464e4a;
+  --zj-status-success-surface: #e1eee6;
+  --zj-status-success-ink: #28513a;
+  --zj-status-pending-surface: #e8edcd;
+  --zj-status-pending-ink: #3c4b1f;
+  --zj-status-warning-surface: #f4e9d6;
+  --zj-status-warning-ink: #654519;
+  --zj-status-danger-surface: #f4e1e2;
+  --zj-status-danger-ink: #722e39;
+  --zj-chart-ink: #39584a;
+  --zj-chart-issue: #874532;
+  --zj-chart-negative: #90614d;
   --zj-surface: #a8a8a8;
   --zj-rule: 0 1px #ffffff28;
   --zj-border: #24262522;
@@ -12,10 +26,23 @@
   --zj-glow: linear-gradient(105deg, #a6a6a6, #b9bdbc 54%, #cad3ce);
   --zj-focus: #263e35;
   --zj-radius: 10px;
+  --zj-control-height: 34px;
+  --zj-control-height-sm: 28px;
+  --zj-control-radius-inner: 7px;
+  --zj-control-track: #222b2610;
+  --zj-button-primary-surface: #424746;
+  --zj-button-primary-ink: #f1f4f2;
+  --zj-button-primary-light: linear-gradient(180deg, #ffffff17, transparent 65%);
+  --zj-button-primary-shadow: inset 0 1px 1px #f2fbf236, 0 1px 2px #20232146, 0 3px 5px -3px #20232169;
+  --zj-button-secondary-surface: #d9ddda6b;
+  --zj-button-secondary-light: linear-gradient(180deg, #ffffff25, transparent 80%);
+  --zj-button-secondary-shadow: inset 0 1px 1px #ffffff60, 0 1px 2px #272a292e, 0 3px 5px -4px #272a2959;
   --zj-inset-shadow: inset 0 1px 2px #27272726, inset -1px 0 1px #27272722,
     inset 0 -1px 1px #f5f8f432, -1px 1px 1px #f4f6f436;
   --zj-motion-fast: 140ms;
   --zj-motion-enter: 180ms;
+  --zj-motion-selection: 240ms;
+  --zj-motion-selection-ease: cubic-bezier(.23, .73, .27, 1);
   --zj-motion-ease: cubic-bezier(.2, .65, .3, 1);
   font-family: var(--zj-font);
   font-weight: 400;
@@ -88,6 +115,16 @@
   stroke-width: 1.65;
 }
 
+.zhijian-ui .zj-selection-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  transition-property: transform, width, height;
+  transition-duration: var(--zj-motion-selection, 240ms);
+  transition-timing-function: var(--zj-motion-selection-ease, cubic-bezier(.23, .73, .27, 1));
+}
+
 .zhijian-ui .zj-enter { animation: zj-enter var(--zj-motion-enter) var(--zj-motion-ease); }
 @keyframes zj-enter {
   from { opacity: .35; translate: 0 4px; }
@@ -102,8 +139,9 @@
 .zhijian-ui .zj-reveal-enter-from, .zhijian-ui .zj-reveal-leave-to { grid-template-rows: 0fr; opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .zhijian-ui { --zj-motion-fast: 0ms; --zj-motion-enter: 0ms; }
+  .zhijian-ui { --zj-motion-fast: 0ms; --zj-motion-enter: 0ms; --zj-motion-selection: 0ms; }
   .zhijian-ui .zj-enter { animation: none; }
+  .zhijian-ui .zj-selection-indicator { transition-duration: 0ms; }
 }
 
 .zj-tooltip {

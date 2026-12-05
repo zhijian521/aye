@@ -55,7 +55,7 @@ const shortcuts = [
   ['游戏产出', '游戏产出', 'income', 'coin', '游戏内'],
   ['其他收支', '其他收支', 'expense', 'cny', ''],
 ] as const
-const dialogTitles = { account: '新增账号流水', price: '新增物价记录', stock: '调整库存', 'correct-price': '更正物价记录', 'delete-price': '删除物价记录' }
+const dialogTitles = { account: '新增收支流水', price: '新增物价记录', stock: '调整库存', 'correct-price': '更正物价记录', 'delete-price': '删除物价记录' }
 const form = ref(blankForm())
 let sequence = 0
 let requestId = ''
@@ -203,7 +203,7 @@ async function loadAccountHistory() {
     const entries = await props.store.listAccount(value)
     if (request === historySequence) historyRows.value = entries
   } catch {
-    if (request === historySequence) historyWarning.value = '无法读取账号历史，请重试。'
+    if (request === historySequence) historyWarning.value = '无法读取收支历史，请重试。'
   } finally {
     if (request === historySequence) historyLoading.value = false
   }
@@ -316,7 +316,7 @@ watch(locked, (value) => { if (props.embedded) emit('busy', value) })
 </script>
 
 <template>
-  <div class="economy-page" :class="{ 'workbench-view': !embedded }">
+  <div class="economy-page">
     <PageHeading v-if="!embedded" :title="title">
       <template v-if="store" #actions>
         <Button v-if="mode === 'accounts'" aria-haspopup="dialog" @click="accountHistory = true"><template #icon><History class="zj-icon" /></template>历史</Button>
@@ -380,9 +380,9 @@ watch(locked, (value) => { if (props.embedded) emit('busy', value) })
                 </div>
               </div>
             </SurfacePanel>
-            <SurfacePanel variant="quiet" as="section" class="economy-panel" aria-label="账号流水">
+            <SurfacePanel variant="quiet" as="section" class="economy-panel" aria-label="收支流水">
               <header class="economy-card-head"><h2>最近记录</h2><Button size="sm" variant="ghost" @click="accountHistory = true">查看历史</Button></header>
-              <p v-if="!account.length">所选月份没有账号流水。</p>
+              <p v-if="!account.length">所选月份没有收支流水。</p>
               <ul v-else class="economy-list">
                 <li v-for="row in account.slice(0, 6)" :key="row.id">
                   <div><p>{{ row.name === row.category ? row.name : `${row.name} · ${row.category}` }}</p><small>{{ [row.day, row.channel].filter(Boolean).join(' · ') }}</small></div>
@@ -409,16 +409,16 @@ watch(locked, (value) => { if (props.embedded) emit('busy', value) })
           <WarehouseInventory :items="stock" @trade="(row, direction) => start('account', row, direction)" @adjust="(row) => start('stock', row)" />
         </div>
       </Dialog>
-      <Dialog v-if="mode === 'accounts'" v-model:open="accountHistory" title="账号历史" size="lg">
+      <Dialog v-if="mode === 'accounts'" v-model:open="accountHistory" title="收支历史" size="lg">
         <div class="economy-controls">
           <label class="zj-field"><span class="zj-field-label">账目月份</span><input v-model="historyMonth" class="zj-field-control" type="month" autofocus /></label>
           <SelectField v-model="currencyFilter" label="查看币种" :options="[{ value: 'all', label: '全部币种' }, ...currencies]" />
           <TextField v-model="query" label="搜索物品" placeholder="搜索物品、分类或备注" inputmode="search" />
         </div>
         <p v-if="historyWarning" role="alert">{{ historyWarning }} <Button v-if="isEarningsMonth(historyMonth)" size="sm" @click="loadAccountHistory">重试</Button></p>
-        <p v-else-if="historyLoading" role="status">正在读取账号历史…</p>
-        <p v-else-if="!accountEntries.length">没有符合条件的账号流水。</p>
-        <ul v-else class="economy-list" aria-label="账号历史记录">
+        <p v-else-if="historyLoading" role="status">正在读取收支历史…</p>
+        <p v-else-if="!accountEntries.length">没有符合条件的收支流水。</p>
+        <ul v-else class="economy-list" aria-label="收支历史记录">
           <li v-for="row in accountEntries" :key="row.id">
             <div><p>{{ row.name === row.category ? row.name : `${row.name} · ${row.category}` }}</p><small>{{ [row.day, row.channel, row.stock ? `${row.stock.quantity} 件` : '', row.note].filter(Boolean).join(' · ') }}</small></div>
             <div><p>{{ row.direction === 'income' ? '+' : '−' }}{{ formatMoney(row.amount - row.fee, row.currency) }}</p><small v-if="row.fee">原金额 {{ formatMoney(row.amount, row.currency) }} · 手续费 {{ formatMoney(row.fee, row.currency) }}</small></div>

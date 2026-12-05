@@ -275,7 +275,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="workbench-view earnings-view">
+  <div class="earnings-view">
     <PageHeading title="收益账本" description="物品速记与角色点卡">
       <template v-if="store" #actions>
         <Button variant="ghost" aria-haspopup="dialog" @click="showBackup = true">

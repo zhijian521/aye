@@ -1,0 +1,99 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+
+import {
+  ActivityStrip, BarChart, Button, DotDistributionChart, IconButton, IndicatorDot, InlineNotice,
+  QueueItem, SectionHeader, SegmentedControl, StatusRow, ZhijianIcons,
+} from '../../ui'
+import { sampleActivity, sampleBarPoints, sampleDotPoints } from './examples'
+
+const props = defineProps<{ kind: string }>()
+const revision = ref(1)
+const unread = ref(true)
+const expanded = ref(false)
+const opened = ref(false)
+const range = ref('default')
+const recent = sampleActivity('111101-01111')
+const isBar = computed(() => props.kind === 'BarChart')
+const ranges = computed(() => [
+  { value: 'default', label: isBar.value ? '正负混合' : '常规数据' },
+  { value: 'alternate', label: isBar.value ? '仅负值' : '大计数' },
+  { value: 'empty', label: '无数据' },
+])
+const dotPoints = computed(() => range.value === 'empty' ? [] : range.value === 'default' ? sampleDotPoints : sampleDotPoints.map((point) => ({
+  ...point, actual: point.actual === null ? null : point.actual * 9, planned: point.planned === null ? null : point.planned * 7,
+})))
+const barPoints = computed(() => range.value === 'empty' ? [] : range.value === 'default' ? sampleBarPoints : sampleBarPoints.map((point) => ({
+  ...point, value: point.value === null ? null : -Math.abs(point.value),
+})))
+</script>
+
+<template>
+  <div v-if="kind === 'IconButton'" class="pattern-example compact">
+    <div class="example-line">
+      <IconButton :label="unread ? '通知，有未读消息' : '通知，无未读消息'" :icon="ZhijianIcons.UpdatesIcon"
+        variant="secondary" @click="unread = !unread">
+        <template v-if="unread" #indicator><IndicatorDot /></template>
+      </IconButton>
+      <IconButton label="搜索（小号示例）" :icon="ZhijianIcons.ExploreIcon" size="sm" variant="outline" @click="opened = !opened" />
+      <IconButton label="设置（禁用）" :icon="ZhijianIcons.SettingsIcon" disabled />
+    </div>
+    <p role="status">{{ unread ? '有未读通知' : '没有未读通知' }}{{ opened ? ' · 已触发搜索示例' : '' }}</p>
+  </div>
+  <div v-else-if="kind === 'IndicatorDot'" class="example-line indicator-sample">
+    <span><IndicatorDot />有更新</span><span><IndicatorDot tone="warning" />待确认</span><span><IndicatorDot tone="danger" />出现异常</span>
+  </div>
+  <div v-else-if="kind === 'SectionHeader'" class="pattern-example compact">
+    <SectionHeader title="同步记录" description="查看同步结果与需要处理的记录。" as="h3">
+      <template #actions><Button size="sm" variant="outline" @click="revision++">刷新示例</Button></template>
+    </SectionHeader>
+    <div class="example-well" role="status">当前为第 {{ revision }} 版示例数据。</div>
+  </div>
+  <div v-else-if="kind === 'InlineNotice'" class="pattern-example compact">
+    <InlineNotice>计划记录不计入已完成统计。</InlineNotice>
+    <InlineNotice :tone="opened ? 'success' : 'warning'">
+      <span role="status">{{ opened ? '示例已确认。' : '有 1 项记录需要复查。' }}</span>
+      <template #actions><Button size="sm" variant="outline" @click="opened = !opened">{{ opened ? '重置示例' : '确认示例' }}</Button></template>
+    </InlineNotice>
+  </div>
+  <div v-else-if="kind === 'QueueItem'" class="pattern-example compact">
+    <QueueItem v-model="expanded" title="检查同步范围" reference="RQ-021" time="8 分钟前">
+      新加入的资料可在确认范围后纳入下一次同步。
+      <template #actions>
+        <Button size="sm" variant="primary" @click="opened = !opened">{{ opened ? '隐藏详情' : '查看详情' }}</Button>
+      </template>
+      <div v-if="opened" role="status">本次示例包含文档和备份两个目录。</div>
+    </QueueItem>
+  </div>
+  <div v-else-if="kind === 'ActivityStrip'" class="pattern-example compact">
+    <div class="example-line"><span>最近 12 次运行</span><ActivityStrip label="从旧到新" :items="recent" /></div>
+    <p>完整刻度为正常，短刻度为异常，空心刻度为缺失。</p>
+  </div>
+  <ul v-else-if="kind === 'StatusRow'" class="pattern-example compact example-list">
+    <StatusRow as="li" title="资料索引" description="工作区 · 每 2 小时" status="正常" tone="success" :icon="ZhijianIcons.LibraryIcon">
+      <template #activity><ActivityStrip label="最近 12 次运行，从旧到新" :items="sampleActivity('111111111111')" /></template>
+    </StatusRow>
+    <StatusRow as="li" title="本地备份" description="数据库 · 每日" status="待复查" tone="warning" :icon="ZhijianIcons.ArchiveIcon">
+      <template #activity><ActivityStrip label="最近 12 次运行，从旧到新" :items="recent" /></template>
+    </StatusRow>
+  </ul>
+  <div v-else class="pattern-example chart-example">
+    <SegmentedControl v-model="range" label="图表数据场景" :options="ranges" />
+    <div class="example-well chart-well">
+      <BarChart v-if="isBar" label="每日净额" :points="barPoints" value-label="净额（元）" />
+      <DotDistributionChart v-else label="时段运行分布" :points="dotPoints" actual-label="已运行" />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.pattern-example { display: grid; gap: 12px; min-inline-size: 0; }
+.pattern-example.compact { inline-size: min(100%, 540px); }
+.pattern-example > p { margin: 0; color: var(--zj-ui-muted); font-size: 12px; }
+.example-line { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.indicator-sample > span { display: inline-flex; align-items: center; gap: 5px; }
+.example-well { min-inline-size: 0; padding: 12px; border-radius: var(--zj-radius); background: #ecf2ed9c; color: var(--zj-ui-muted); font-size: 12px; }
+.example-list { gap: 0; padding: 0; margin: 0; list-style: none; }
+.chart-example { justify-items: start; }
+.chart-well { inline-size: 100%; }
+</style>

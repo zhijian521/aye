@@ -1,16 +1,35 @@
 <script setup lang="ts">
-import { ArrowUp } from '@lucide/vue'
+import { ArrowDown, ArrowUp, Minus } from '@lucide/vue'
 
-defineProps<{ label: string; value: string | number; change?: string }>()
+import StatusBadge from './StatusBadge.vue'
+import type { MetricComparison } from './types'
+
+withDefaults(defineProps<{
+  label: string
+  value: string | number
+  change?: string
+  unit?: string
+  comparison?: MetricComparison
+  variant?: 'card' | 'plain'
+}>(), { variant: 'card' })
+const indicators = { up: ArrowUp, down: ArrowDown, flat: Minus }
 </script>
 
 <template>
-  <section class="metric-card" :aria-label="label">
+  <section class="metric-card" :class="{ 'is-plain': variant === 'plain', 'has-comparison': comparison }" :aria-label="label">
     <div class="metric-label">{{ label }}</div>
     <div class="metric-summary">
       <strong>{{ value }}</strong>
-      <span v-if="change" class="metric-change"><ArrowUp class="zj-icon" aria-hidden="true" />{{ change }}</span>
+      <span v-if="unit" class="metric-unit">{{ unit }}</span>
+      <span v-if="change && !comparison" class="metric-change"><ArrowUp class="zj-icon" aria-hidden="true" />{{ change }}</span>
       <slot name="summary" />
+    </div>
+    <div v-if="comparison" class="metric-comparison">
+      <StatusBadge :tone="comparison.tone">
+        <template #icon><component :is="indicators[comparison.direction]" class="zj-icon" aria-hidden="true" /></template>
+        {{ comparison.value }}
+      </StatusBadge>
+      <span>{{ comparison.baseline }}</span>
     </div>
   </section>
 </template>
@@ -53,5 +72,12 @@ defineProps<{ label: string; value: string | number; change?: string }>()
   font-size: 12px;
   letter-spacing: -.2px;
 }
+.metric-unit, .metric-comparison { color: var(--zj-ui-muted, #47554d); font-size: 12px; }
+.has-comparison { height: auto; min-block-size: 122px; gap: 6px; padding-block-end: 11px; }
+.has-comparison .metric-summary, .is-plain .metric-summary { flex-wrap: wrap; margin: 0; overflow-wrap: anywhere; }
+.metric-comparison { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; overflow-wrap: anywhere; }
+.metric-card.is-plain { justify-content: start; row-gap: 6px; height: auto; min-block-size: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.is-plain .metric-label { color: var(--zj-ui-muted, #47554d); font-size: 12px; letter-spacing: 0; }
+.is-plain .metric-summary strong { color: var(--zj-metric-plain-ink, #1b2921); font-size: var(--zj-metric-number-size, 44px); line-height: 1; font-variant-numeric: tabular-nums; }
 .metric-change .zj-icon { width: 11px; height: 11px; stroke-width: 2.25; }
 </style>

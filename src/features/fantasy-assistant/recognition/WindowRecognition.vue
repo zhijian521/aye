@@ -2,8 +2,7 @@
 import { Play, Square } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import type { CaptureOffer, WindowCapture } from '../../../contracts/window-capture'
-import { Button, SelectField, Switch } from '../../../ui'
-import ToolHeading from '../tools/ToolHeading.vue'
+import { Button, PageHeading, SelectField, Switch } from '../../../ui'
 import ToolMultiPicker from '../tools/ToolMultiPicker.vue'
 import ToolSection from '../tools/ToolSection.vue'
 import { speakAssistantText } from '../tools/alarms'
@@ -13,7 +12,7 @@ import { hasLikelyGhostRange } from './ghost-range'
 import { matchText } from './match'
 import type { SourceLine } from './match'
 
-const { capture, scene } = defineProps<{ title: string; back?: () => void; capture?: WindowCapture; scene: 'announcement' | 'ghost' }>()
+const { capture, scene } = defineProps<{ title: string; capture?: WindowCapture; scene: 'announcement' | 'ghost' }>()
 const emit = defineEmits<{ review: [lines: readonly SourceLine[]] }>()
 const intervalMs = 4_000
 const timeoutMs = 18_000
@@ -213,21 +212,21 @@ async function sample(token: number, id: number) {
 }
 
 function previewVoice() {
-  voiceError.value = speakAssistantText('提醒助手语音播报试听。') ? '' : '当前运行环境不支持语音。'
+  voiceError.value = speakAssistantText('游戏提醒语音播报试听。') ? '' : '当前运行环境不支持语音。'
 }
 
 onBeforeUnmount(() => stop())
 </script>
 
 <template>
-  <ToolHeading :title="title" :back="back">
+  <PageHeading :title="title">
     <template v-if="scene === 'ghost'" #actions>
       <Button variant="primary" :disabled="!selected" @click="toggle">
         <template #icon><component :is="active || busy ? Square : Play" class="zj-icon" aria-hidden="true" /></template>
         {{ active ? '停止识别' : busy && selected ? '取消等待' : '开始识别' }}
       </Button>
     </template>
-  </ToolHeading>
+  </PageHeading>
   <section aria-label="窗口监听" class="window-recognition" :class="{ 'is-ghost': scene === 'ghost' }">
     <ToolSection v-if="scene === 'ghost'" title="任务地图" class="capture-panel">
       <template v-if="hasRange" #actions>

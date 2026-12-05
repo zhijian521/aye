@@ -1,10 +1,16 @@
 <script setup lang="ts">
+import { useTemplateRef } from 'vue'
+
 import CountBadge from './CountBadge.vue'
+import { useSelectionIndicator } from './selection-indicator'
 import type { NavigationGroup } from './types'
 
 const model = defineModel<string>({ required: true })
 withDefaults(defineProps<{ groups: readonly NavigationGroup[]; label?: string }>(), { label: 'Workspace navigation' })
 const emit = defineEmits<{ select: [id: string] }>()
+
+const track = useTemplateRef<HTMLElement>('track')
+const indicator = useSelectionIndicator(track, '.nav-item, .nav-group', '.nav-item[aria-current]')
 
 function select(id: string) {
   model.value = id
@@ -13,9 +19,10 @@ function select(id: string) {
 </script>
 
 <template>
-  <nav class="sidebar-nav" :aria-label="label">
-    <div v-for="group in groups" :key="group.label" class="nav-group">
-      <div class="group-label">{{ group.label }}</div>
+  <nav ref="track" class="sidebar-nav" :class="{ 'has-indicator': indicator }" :aria-label="label">
+    <span v-if="indicator" class="zj-selection-indicator sidebar-slider" :style="indicator" aria-hidden="true"></span>
+    <div v-for="group in groups" :key="group.label ?? group.items[0]?.id" class="nav-group">
+      <div v-if="group.label" class="group-label">{{ group.label }}</div>
       <ul :aria-label="group.label">
         <li v-for="item in group.items" :key="item.id">
           <button type="button" class="nav-item" :aria-current="model === item.id ? 'page' : undefined" @click="select(item.id)">
@@ -30,8 +37,9 @@ function select(id: string) {
 </template>
 
 <style scoped>
+.sidebar-nav { position: relative; isolation: isolate; }
 .nav-group + .nav-group { border-top: 1px solid var(--zj-border); box-shadow: inset var(--zj-rule); margin-top: 9px; padding-top: 14px; }
-.group-label { color: var(--zj-muted); font-size: 12px; margin: 0 0 6px; }
+.group-label { position: relative; color: var(--zj-muted); font-size: 12px; margin: 0 0 6px; }
 ul { margin: 0; padding: 0; list-style: none; }
 .nav-item {
   display: flex;
@@ -41,9 +49,8 @@ ul { margin: 0; padding: 0; list-style: none; }
   height: 35.5px;
   padding: 0 9.5px 0 10px;
   position: relative;
-  isolation: isolate;
   border: 1px solid transparent;
-  border-radius: var(--zj-radius);
+  border-radius: var(--zj-radius, 10px);
   background: none;
   text-align: left;
   font-size: 13.25px;
@@ -52,13 +59,10 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 .nav-item .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-item:hover:not([aria-current]) { background-color: #ffffff19; }
+.nav-item:focus-visible { z-index: 1; }
 .nav-item[aria-current] { --zj-badge-surface: #ffffff61; }
-.nav-item::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: -1px -1px .5px;
-  border-radius: inherit;
+.sidebar-slider, .sidebar-nav:not(.has-indicator) .nav-item[aria-current] {
+  border-radius: var(--zj-radius, 10px);
   border: 1px solid #e9f2ed59;
   border-color: #eff6f37a #e9f2ed70 #f0f7f478 #ebf3ef55;
   background:
@@ -67,8 +71,9 @@ ul { margin: 0; padding: 0; list-style: none; }
   box-shadow: inset 0 1px 1px #f4f8f536, inset 0 3px 3px -2px #222a2917,
     inset 1px 0 2px #242a2924, inset -1px -1px 1px #ecf6f036,
     0 -1px 1px #242a2909, 0 2px 2px #edf5f11a;
-  opacity: 0;
-  transition: opacity var(--zj-motion-fast, 140ms) ease-out;
 }
-.nav-item[aria-current]::before { opacity: 1; }
+@media (forced-colors: active) {
+  .sidebar-slider { visibility: hidden; }
+  .sidebar-nav .nav-item[aria-current] { border-color: Highlight; }
+}
 </style>

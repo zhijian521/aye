@@ -1,15 +1,23 @@
 import { h, withDirectives } from 'vue'
-import { AppShell, Button, Checkbox, Dialog, DocumentTree, IconRail, MetricCard, RailFlyout, SelectField, ShortcutCard, SidebarToggle, SurfacePanel, Switch, Tabs, TextField, vTooltip, ZhijianIcons, type DocumentNode, type RailFlyoutMenu, type SelectOption, type ShortcutItem } from 'zhijian-ui'
+import { AppShell, Button, Checkbox, Dialog, DocumentTree, IconRail, Kbd, MetricCard, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, vTooltip, ZhijianIcons, type DocumentNode, type RailFlyoutMenu, type SegmentOption, type SelectOption, type ShortcutItem, type StatusTone } from 'zhijian-ui'
+import {
+  ActivityStrip, BarChart, DotDistributionChart, IconButton, IndicatorDot, InlineNotice,
+  QueueItem, SectionHeader, StatusRow,
+  type ActivityMark, type BarChartPoint, type DotDistributionPoint, type MetricComparison,
+} from 'zhijian-ui'
 import 'zhijian-ui/style.css'
 
 const nodes: DocumentNode[] = [{ id: 'demo', label: 'Example' }]
+
+const segments: readonly SegmentOption[] = [{ value: 'chart', label: '图表', icon: ZhijianIcons.ActivityIcon }]
+const statusTone: StatusTone = 'pending'
 
 const choices: readonly SelectOption[] = [{ value: 'compact', label: '紧凑' }]
 
 const shortcuts: readonly ShortcutItem[] = [{ id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon, description: '打开首页' }]
 
 const flyout: RailFlyoutMenu = {
-  title: '工作台', groups: [{ label: '工作区', items: [{ id: 'overview', label: '总览', icon: ZhijianIcons.HomeIcon }] }],
+  title: '工作台', groups: [{ items: [{ id: 'overview', label: '总览', icon: ZhijianIcons.HomeIcon }] }],
   selected: 'overview',
 }
 
@@ -23,10 +31,15 @@ export function resetSidebar(shell: InstanceType<typeof AppShell>) {
 
 export const examples = [
   h(ShortcutCard, { items: shortcuts, onSelect: (id: string) => id }),
+  h(Dialog, { open: false, title: '阅读', size: 'viewport', chrome: 'floating-close' }),
   h(Dialog, { open: false, title: '编辑账目', size: 'lg', dismissible: false, 'onUpdate:open': (open: boolean) => void open }),
   h(SurfacePanel, { corners: 'all' }),
   withDirectives(h('button', '完成'), [[vTooltip, '返回预览', tooltip]]),
   h(Button, { variant: 'primary', size: 'sm', type: 'submit', loading: true }),
+  h(Button, { variant: 'outline', outlineStyle: 'dashed' }),
+  h(SegmentedControl, { modelValue: 'chart', options: segments, label: '视图', variant: 'dark', presentation: 'icon', 'onUpdate:modelValue': (value: string) => value }),
+  h(StatusBadge, { tone: statusTone, dot: true }, () => '待确认'),
+  h(Kbd, null, () => 'Esc'),
   h(Switch, { modelValue: true, hideLabel: true, label: '自动刷新' }),
   h(Checkbox, { modelValue: false, label: '包含归档', disabled: true }),
   h(SelectField, { modelValue: 'compact', options: choices, label: '显示密度' }),
@@ -37,6 +50,16 @@ export const examples = [
   }),
   h(Tabs, { items: [{ id: 'workflows', label: 'Workflows' }], modelValue: 'workflows', focusPanel: false }),
   h(MetricCard, { label: 'Executions', value: 340, change: '204%' }),
+  h(MetricCard, { label: '同步量', value: 12, unit: '项', variant: 'plain', comparison: { value: '-2 项', baseline: '较上一周期', direction: 'down' } satisfies MetricComparison }),
+  h(SectionHeader, { as: 'h3', title: '工作流', description: '近期任务' }, { actions: () => h(Button, null, () => '刷新') }),
+  h(InlineNotice, { tone: 'pending' }, () => '同步尚未完成'),
+  h(IconButton, { label: '通知，有未读', icon: ZhijianIcons.UpdatesIcon, onClick: (event: MouseEvent) => event }, { indicator: () => h(IndicatorDot, { tone: 'warning' }) }),
+  h(QueueItem, { as: 'li', title: '同步', reference: 'RQ-01', time: '12 分钟前', modelValue: true, 'onUpdate:modelValue': (value: boolean) => value }, () => '等待确认'),
+  h(StatusRow, { as: 'li', title: '备份', status: '已完成', tone: 'success' }, {
+    activity: () => h(ActivityStrip, { label: '从旧至新', items: [{ id: 'previous', label: '昨日缺失', state: 'missing' }] satisfies readonly ActivityMark[] }),
+  }),
+  h(BarChart, { label: '净额', points: [{ id: 'm1', label: '周一', value: -2 }] satisfies readonly BarChartPoint[], formatValue: (value: number) => `${value} 元` }),
+  h(DotDistributionChart, { label: '运行分布', points: [{ id: 'm1', label: '周一', tickLabel: '一', actual: null, planned: 2, current: true }] satisfies readonly DotDistributionPoint[] }),
   h(DocumentTree, { nodes, modelValue: 'demo' }),
   h(RailFlyout, { menu: flyout, onSelect: (id: string) => id }, {
     default: ({ triggerAttrs, close }: FlyoutTrigger) => h('button', { ...triggerAttrs, onClick: close }, '工作台'),

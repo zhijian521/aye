@@ -7,7 +7,7 @@ defineProps<{ description: string }>()
 </script>
 
 <template>
-  <div class="workbench-view">
+  <div>
     <PageHeading title="Agent" :description="description" />
     <SurfacePanel as="section" variant="glass" class="agent-preview" aria-labelledby="agent-preview-title">
       <div class="agent-mark" aria-hidden="true"><Bot class="zj-icon" /></div>

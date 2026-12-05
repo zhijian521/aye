@@ -17,16 +17,23 @@ withDefaults(defineProps<{
 </template>
 
 <style scoped>
-.page-heading { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 10px 16px; }
-.heading-copy { min-width: 0; }
+.page-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.heading-copy { flex: 1 1 15rem; min-inline-size: 0; overflow-wrap: anywhere; }
 .heading-title {
+  display: inline-block;
+  max-inline-size: 100%;
   margin: 0;
-  font-size: var(--zj-heading-size, 24px);
+  font-size: var(--zj-heading-size, 18px);
   font-weight: 400;
-  line-height: 1.17;
-  letter-spacing: -.55px;
-  overflow-wrap: anywhere;
+  line-height: 1.25;
 }
-.heading-description { margin: var(--zj-heading-gap, 5px) 0 0; color: var(--zj-heading-muted, var(--zj-muted)); font-size: var(--zj-heading-description-size, 13px); }
-.heading-actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.heading-description {
+  display: inline;
+  margin: 0;
+  margin-inline-start: var(--zj-heading-gap, 8px);
+  color: var(--zj-heading-muted, color-mix(in srgb, currentColor 82%, transparent));
+  font-size: var(--zj-heading-description-size, 12px);
+  line-height: 1.5;
+}
+.heading-actions { display: flex; flex-wrap: wrap; gap: 8px; min-inline-size: 0; margin-inline-start: auto; }
 </style>

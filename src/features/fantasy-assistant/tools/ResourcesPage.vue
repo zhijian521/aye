@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Button, Dialog, SelectField, SurfacePanel, TextField } from '../../../ui'
+import { Button, Dialog, PageHeading, SelectField, SurfacePanel, TextField } from '../../../ui'
 import resources from './resources.json'
-import ToolHeading from './ToolHeading.vue'
 
 const equipmentKinds: Record<string, string> = {
   toukui: '头盔', fachai: '发钗', kaijia: '铠甲', nvyi: '女衣', xiezi: '鞋子', xianglian: '项链', yaodai: '腰带',
@@ -42,12 +41,12 @@ const sections = computed(() => {
   return result
 })
 
-defineProps<{ back?: () => void }>()
+defineProps<{ title: string }>()
 </script>
 
 <template>
-  <div class="workbench-view mh-tool">
-    <ToolHeading :back="back" title="游戏资源" description="装备、灵饰、召唤兽、门派与技能图鉴。" />
+  <div class="mh-tool">
+    <PageHeading :title="title" description="装备、灵饰、召唤兽、门派与技能图鉴。" />
     <SurfacePanel class="mh-tool-panel" variant="quiet">
       <div class="mh-tool-fields">
         <TextField v-model="search" label="搜索名称或分类细节" maxlength="80" @update:model-value="limit = batchSize" />

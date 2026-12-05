@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "Allow Aye main-window controls, local Fantasy Assistant data, OCR and the fixed maintenance link.",
-  "windows": ["main"],
+  "description": "Allow window controls and local Fantasy Assistant commands only in the trusted main webview.",
+  "webviews": ["main"],
   "permissions": [
     "allow-list-characters",
     "allow-list-character-history",
@@ -25,6 +25,7 @@
     "allow-start-window-capture",
     "allow-read-window-capture",
     "allow-stop-window-capture",
+    "allow-set-maintenance-view",
     "allow-open-maintenance-notices",
     "allow-list-earnings-month",
     "allow-list-quick-entries-for-day",

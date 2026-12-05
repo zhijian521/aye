@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Button, Dialog, SelectField, SurfacePanel, Switch, TextField } from '../../../ui'
+import { Button, Dialog, PageHeading, SelectField, SurfacePanel, Switch, TextField } from '../../../ui'
 import { chinaDay, chinaMoment } from './calendar'
 import type { Alarm, Alarms, Repeat } from './alarms'
-import ToolHeading from './ToolHeading.vue'
 
-const { alarms } = defineProps<{ back?: () => void; alarms: Alarms }>()
+const { alarms } = defineProps<{ title: string; alarms: Alarms }>()
 const { records, now, error } = alarms
 const formatted = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 const repeats = [{ value: 'once', label: '仅一次' }, { value: 'daily', label: '每天' }, { value: 'weekly', label: '每周' }]
@@ -57,10 +56,10 @@ function countdown(at: number) {
 </script>
 
 <template>
-  <div class="workbench-view mh-tool">
-    <ToolHeading :back="back" title="闹钟" description="按北京时间设置。Aye 开启时在工作台横幅提醒；关闭应用不会发出通知。">
+  <div class="mh-tool">
+    <PageHeading :title="title" description="按北京时间设置。Aye 开启时在工作台横幅提醒；关闭应用不会发出通知。">
       <template #actions><Button variant="primary" @click="edit()">新增闹钟</Button></template>
-    </ToolHeading>
+    </PageHeading>
     <p v-if="error || (!open && message)" role="alert">{{ error || message }}</p>
     <ul v-if="rows.length" class="mh-tool-cards mh-tool-list" aria-label="我的提醒">
       <li v-for="item in rows" :key="item.id">

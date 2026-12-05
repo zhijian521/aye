@@ -2,16 +2,25 @@
 import { computed, ref } from 'vue'
 import {
   ActionRow, Button, CountBadge, DocumentTree, EmptyState, IconRail, LoadingState,
-  Dialog, MetricCard, PageHeading, ProfileHeader, RailFlyout, ZhijianIcons, SearchField, ShortcutCard, SidebarNav, SidebarToggle, SurfacePanel, Switch, Tabs, vTooltip,
+  Dialog, MetricCard, PageHeading, ProfileHeader, RailFlyout, ZhijianIcons, SearchField, ShortcutCard, SidebarNav, SidebarToggle, SurfacePanel, StatusBadge, Switch, Tabs, vTooltip,
 } from '../../ui'
-import type { NavigationGroup, NavigationItem, ShortcutItem, TabItem } from '../../ui'
+import type { MetricComparison, NavigationGroup, NavigationItem, ShortcutItem, TabItem } from '../../ui'
 import { sampleDocuments } from './examples'
 import { componentCatalog, isControlExample } from './catalog'
 import AppShellExample from './AppShellExample.vue'
 import ControlExample from './ControlExample.vue'
+import OverviewPattern from './OverviewPattern.vue'
+import IsometricBarPattern from './IsometricBarPattern.vue'
+import PatternExample from './PatternExample.vue'
 
 const props = defineProps<{ selected: string }>()
 const entry = computed(() => componentCatalog.find((item) => item.id === props.selected) ?? componentCatalog[0])
+
+const patternExamples = new Set([
+  'IconButton', 'IndicatorDot', 'SectionHeader', 'InlineNotice', 'QueueItem', 'ActivityStrip', 'StatusRow',
+  'DotDistributionChart', 'BarChart',
+])
+const isPattern = computed(() => entry.value.category === '组合样板')
 
 const demoItems: readonly NavigationItem[] = [
   { id: 'overview', label: '概览', icon: ZhijianIcons.HomeIcon, count: 0 },
@@ -19,7 +28,8 @@ const demoItems: readonly NavigationItem[] = [
   { id: 'archive', label: '归档', icon: ZhijianIcons.ArchiveIcon },
 ]
 const demoGroups: readonly NavigationGroup[] = [
-  { label: '工作区', items: demoItems.slice(0, 2) },
+  { items: demoItems.slice(0, 1) },
+  { label: '工作区', items: demoItems.slice(1, 2) },
   { label: '历史记录', items: demoItems.slice(2) },
 ]
 const demoTabs: readonly TabItem[] = demoItems.map(({ id, label }) => ({ id, label }))
@@ -41,10 +51,20 @@ const folderQuery = ref('')
 const selectedNode = ref('references')
 const expandedNodes = ref<readonly string[]>(['workspace', 'notes'])
 const count = ref(3)
-const executions = ref(340)
+const executions = ref<number | ''>(340)
+const metricValue = computed(() => Math.max(0, Number(executions.value)))
+const metricComparison = computed<MetricComparison>(() => {
+  const difference = metricValue.value - 280
+  return {
+    value: `${difference > 0 ? '+' : ''}${difference} 次`,
+    baseline: '较上周期的 280 次',
+    direction: difference === 0 ? 'flat' : difference > 0 ? 'up' : 'down',
+  }
+})
 const loadingPreview = ref(true)
 const actionExpanded = ref(false)
 const demoDialogOpen = ref(false)
+const demoViewportDialogOpen = ref(false)
 const demoDialogLocked = ref(false)
 const emptyFilter = ref(true)
 
@@ -57,10 +77,15 @@ function selectRailDemo(id: string) {
 <template>
   <article class="component-gallery">
     <div :key="entry.id" class="gallery-entry">
-      <PageHeading class="gallery-heading" :title="entry.id" :description="entry.detail" />
-      <SurfacePanel as="section" class="component-preview" variant="glass" aria-label="交互预览">
+      <div class="gallery-intro">
+        <p class="gallery-category">{{ entry.category }}</p>
+        <PageHeading class="gallery-heading" :title="isPattern ? entry.label : entry.id" :description="entry.detail" />
+      </div>
+      <SurfacePanel v-if="!isPattern" as="section" class="component-preview" variant="glass" aria-label="交互预览">
+        <h2 class="gallery-label preview-label">交互预览</h2>
         <AppShellExample v-if="entry.id === 'AppShell'" />
         <ControlExample v-else-if="isControlExample(entry.id)" :kind="entry.id" />
+        <PatternExample v-else-if="patternExamples.has(entry.id)" :kind="entry.id" />
         <div v-else-if="entry.id === 'IconRail'" class="rail-example">
           <IconRail :model-value="railSettings ? '' : demoSelection" :items="demoItems"
             current-kind="location" navigation-label="演示一级导航" show-settings settings-label="设置" :settings-active="railSettings" @select="selectRailDemo" @settings="railSettings = !railSettings" />
@@ -113,7 +138,7 @@ function selectRailDemo(id: string) {
           <p :key="active.id" class="zj-enter">{{ active.label }}面板</p>
         </Tabs>
         <div v-else-if="entry.id === 'MetricCard'" class="compact-example">
-          <MetricCard label="Executions" :value="executions" change="204%" />
+          <MetricCard label="运行次数" :value="metricValue" unit="次" :comparison="metricComparison" />
           <label class="demo-control">指标数值<input v-model.number="executions" type="number" min="0" /></label>
         </div>
         <div v-else-if="entry.id === 'CountBadge'" class="badge-example">
@@ -122,7 +147,13 @@ function selectRailDemo(id: string) {
         </div>
         <PageHeading v-else-if="entry.id === 'PageHeading'" as="h2" title="项目概览" description="查看工作区动态与执行情况。" />
         <div v-else-if="entry.id === 'Dialog'">
-          <Button variant="primary" @click="demoDialogOpen = true">打开示例弹窗</Button>
+          <div class="example-fields">
+            <Button variant="primary" @click="demoDialogOpen = true">打开示例弹窗</Button>
+            <Button @click="demoViewportDialogOpen = true">打开近全窗弹窗</Button>
+          </div>
+          <Dialog v-model:open="demoViewportDialogOpen" title="近全窗弹窗" size="viewport" chrome="floating-close">
+            <p>正文从弹窗顶部开始，右上角悬浮关闭，不占用标题栏空间。</p>
+          </Dialog>
           <Dialog v-model:open="demoDialogOpen" title="编辑示例" description="按 Esc 关闭，或者开启保护后试一下。" :dismissible="!demoDialogLocked">
             <Switch v-model="demoDialogLocked" label="阻止意外关闭" />
             <template #footer>
@@ -158,6 +189,13 @@ function selectRailDemo(id: string) {
             <Button size="sm" @click="emptyFilter = true">应用筛选</Button>
           </div>
         </div>
+        <div v-else-if="entry.id === 'StatusBadge'" class="status-examples">
+          <StatusBadge dot>未开始</StatusBadge>
+          <StatusBadge tone="success" dot>已完成</StatusBadge>
+          <StatusBadge tone="pending" dot>待确认</StatusBadge>
+          <StatusBadge tone="warning" dot>需要留意</StatusBadge>
+          <StatusBadge tone="danger" dot>同步失败</StatusBadge>
+        </div>
         <div v-else-if="entry.id === 'LoadingState'" class="compact-example">
           <div class="loading-demo-content">
             <LoadingState v-if="loadingPreview" label="正在加载工作流" :rows="4" />
@@ -174,8 +212,10 @@ function selectRailDemo(id: string) {
           </li>
         </ul>
       </SurfacePanel>
-      <section class="component-import" aria-labelledby="import-title">
-        <h2 id="import-title">项目中使用</h2>
+      <OverviewPattern v-else-if="entry.id === 'OverviewPattern'" />
+      <IsometricBarPattern v-else />
+      <section v-if="!isPattern" class="component-import" aria-labelledby="import-title">
+        <h2 id="import-title" class="gallery-label">项目中使用</h2>
         <pre><code>import { {{ entry.id }} } from 'zhijian-ui'
 import 'zhijian-ui/style.css'</code></pre>
       </section>
@@ -184,10 +224,15 @@ import 'zhijian-ui/style.css'</code></pre>
 </template>
 
 <style scoped>
-.component-gallery { min-width: 0; padding: clamp(18px, 3vw, 34px); }
-.gallery-entry { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 22px; }
-.gallery-heading { --zj-heading-size: 28px; --zj-heading-gap: 7px; --zj-heading-muted: #444747; --zj-heading-description-size: 14px; }
-.component-preview { --zj-panel-padding: clamp(14px, 2.4vw, 24px); --zj-panel-radius: 12px; min-height: 166px; }
+.component-gallery { min-width: 0; }
+.gallery-entry { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; max-inline-size: 1080px; margin-inline: auto; }
+.gallery-intro { display: grid; gap: 8px; }
+.gallery-heading :deep(.heading-description) { display: block; margin: 6px 0 0; }
+.gallery-category, .gallery-label { margin: 0; color: #424d47; font-size: 12px; line-height: 1.4; }
+.gallery-category { letter-spacing: .08em; }
+.component-preview { --zj-panel-padding: clamp(16px, 2vw, 24px); --zj-panel-radius: 14px; min-height: 166px; }
+.preview-label { padding-block-end: 12px; margin-block-end: 16px; border-block-end: 1px solid var(--zj-border); }
+.status-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .panel-examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: 12px; }
 .state-demo { display: grid; place-items: center; min-height: 116px; }
 .state-result { text-align: center; }
@@ -214,6 +259,7 @@ import 'zhijian-ui/style.css'</code></pre>
 .icon-grid li { display: grid; justify-items: center; align-content: center; gap: 7px; min-height: 68px; padding: 7px 3px; border: 1px solid var(--zj-border); border-radius: 7px; text-align: center; }
 .icon-grid .zj-icon { width: 23px; height: 23px; }
 .icon-grid span { font-size: 10px; overflow-wrap: anywhere; }
-.component-import h2 { margin: 0 0 8px; font-size: 14px; }
-.component-import pre { margin: 0; padding: 13px; border: 1px solid #ffffff4a; border-radius: 9px; background: #292b2b; color: #e2ece7; font-size: 12px; overflow-x: auto; }
+.component-import { display: grid; gap: 8px; min-inline-size: 0; }
+.component-import pre { margin: 0; padding: 12px 16px; border: 1px solid var(--zj-border); border-radius: 10px; background: #eaf0eb59; color: #26342e; font-size: 12px; overflow-x: auto; }
+.component-import pre code { font-family: Consolas, monospace; }
 </style>

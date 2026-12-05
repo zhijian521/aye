@@ -33,11 +33,13 @@ const sidebarOpen = ref(true)
 
 | 能力 | 公共组件 |
 | --- | --- |
-| 基础控件 | `Button`、`Switch`、`SelectField`、`TextField`、`Checkbox` |
+| 基础控件 | `Button`、`IconButton`、`SegmentedControl`、`Kbd`、`Switch`、`SelectField`、`TextField`、`Checkbox` |
 | 布局 | `AppShell`（`rail` / `sidebar` / `header` / 默认插槽；可控制侧栏挂载） |
 | 导航与身份 | `IconRail`、`RailFlyout`、`SidebarNav`、`SidebarToggle`、`ProfileHeader`、`Tabs`、`ZhijianIcons` |
 | 交互与数据展示 | `SearchField`、`DocumentTree`、`ActionRow`、`MetricCard`、`CountBadge` |
-| 结构与状态 | `PageHeading`、`SurfacePanel`、`ShortcutCard`、`EmptyState`、`LoadingState` |
+| 结构与状态 | `PageHeading`、`SectionHeader`、`SurfacePanel`、`ShortcutCard`、`EmptyState`、`LoadingState`、`StatusBadge`、`InlineNotice`、`IndicatorDot` |
+| 队列与活动 | `QueueItem`、`StatusRow`、`ActivityStrip` |
+| 图表 | `DotDistributionChart`、`BarChart` |
 
 `AppShell` 的 `headerPlacement` 默认是 `full`，顶栏保持跨列；桌面工作台和组件库预览使用 `content`，二级侧栏占满左列，顶栏和内容面板共用 `--zj-shell-content-inset`。`--zj-shell-height` 设置外壳最小高度；未设置时，窄视口按内容高度布局。可用 `--zj-sidebar-width` 调整侧栏宽度、`--zj-shell-toolbar-gap` 调整工具条到面板的间距。配合 `keepSidebarMounted` 可在保留菜单和搜索状态的同时实现收合过渡；收起的侧栏不可聚焦。`SidebarToggle` 通过 `expanded` 表达状态并发出 `toggle`，允许用 `expandLabel` 和 `collapseLabel` 本地化操作名称，不依赖 Tauri。真实的窗口控制由桌面应用通过顶栏插槽接入。应用在切换分区并完成渲染后，可通过 `AppShell` 的模板 ref 调用 `scrollSidebarToTop()`，无须查询组件内部类名；未挂载侧栏时该方法不会执行滚动。
 
@@ -45,13 +47,17 @@ const sidebarOpen = ref(true)
 
 `ProfileHeader` 支持 `compact`、`actions` 和描述或邮件；`IconRail` 默认以 `aria-current="page"` 标记当前页；用于一级分区时可传 `currentKind="location"` 标记当前位置，`settingsActive` 也遵循这一设置。`select` 会在每次点选时触发，即使分区已经选中；`v-model` 仍用于绑定当前项。面向开发者的代码示例保留等宽字体，应用文案、按钮、输入和数字统一走圆体栈。正文、标题和强调文字统一使用 400；保留语义标签，但不使用浏览器默认粗体或合成粗体。
 
+工作台右侧页面由外壳统一提供四边等宽的内容内边距（桌面 18 px、浏览器 30 px）；页面仅负责内部排版。
+
+`PageHeading` 默认使用 18 px 主标题和 12 px 说明，工作台二级侧栏标题保持 16 px。说明在主标题后按文字基线对齐，空间不足时自然换行；右侧操作区可独立换行。
+
 工作台一级导航使用 18 px 单色图标：通用入口使用 Lucide 线框图标（1.65 描边），梦幻助手使用书法「梦」字 SVG。所有图标继承按钮的文字颜色，默认浅灰，悬停、聚焦和选中时提亮。首页快捷入口复用相同的图形，顶部品牌标记独立显示。
 
-`RailFlyout` 是可复用的分组浮出导航。`menu` 接收标题、`NavigationGroup[]` 和可选的选中项；默认插槽将 `triggerAttrs` 绑定到真实按钮，直接点击时调用插槽提供的 `close` 并执行主操作。鼠标悬停或按右／下方向键打开，`Esc` 可退出并返回触发按钮，`select` 返回子项 ID。组件用原生 Popover 避免被父级裁切，不依赖工作台路由。浮层随内容自适应，最多占窗口高度的一半且不超过 25rem；标题固定，仅分组列表滚动。鼠标短暂停留才打开，离开有跨越间距的缓冲；显隐使用短淡入淡出并尊重减少动态效果设置。方向键不等待悬停延迟。`IconRail` 可通过按 ID 配置的 `flyouts` 及 `settingsFlyout` 直接使用，分别发出 `subselect` 和 `settings-subselect`；原有一级点击事件不变。`SidebarNav` 的 `select` 在再次选中当前项时也会触发。
+`RailFlyout` 是可复用的分组浮出导航。`menu` 接收标题、`NavigationGroup[]` 和可选的选中项；默认插槽将 `triggerAttrs` 绑定到真实按钮，直接点击时调用插槽提供的 `close` 并执行主操作。鼠标悬停或按右／下方向键打开，`Esc` 可退出并返回触发按钮，`select` 返回子项 ID。组件用原生 Popover 避免被父级裁切，不依赖工作台路由。浮层随内容自适应，最多占窗口高度的一半且不超过 25rem；标题固定，仅分组列表滚动。鼠标短暂停留才打开，离开有跨越间距的缓冲；显隐使用短淡入淡出并尊重减少动态效果设置。方向键不等待悬停延迟。`IconRail` 可通过按 ID 配置的 `flyouts` 及 `settingsFlyout` 直接使用，分别发出 `subselect` 和 `settings-subselect`；原有一级点击事件不变。`SidebarNav` 的 `select` 在再次选中当前项时也会触发。`NavigationGroup.label` 可省略，用于总览等独立入口；不渲染分组标题，也不改变列表语义。
 
 `vTooltip` 可从 `zhijian-ui` 导入，在原生元素或单根按钮上使用，例如 `<Button v-tooltip:bottom="'关闭示例，不保存任何数据。'">完成</Button>`。普通提示共享同一款深灰浮层，适合补充名称或简短说明，不替代按钮的可访问名称，也不放链接、按钮或必须阅读的内容。默认优先在上方，支持 `top`、`bottom`、`left`、`right`，空间不足时自动换边。鼠标稍停或键盘聚焦后显示，支持把鼠标移入浮层阅读，也可用 Esc 关闭；尊重减少动态效果设置。侧栏收起时，有分组菜单的 `IconRail` 入口只打开 `RailFlyout`，不叠加普通提示。
 
-`Dialog` 是可独立打包的原生模态外壳：通过 `v-model:open` 控制，`title` 提供可访问名称，可选 `description`、`size`（`sm` / `md` / `lg`）。默认内容可滚动，`icon` 和 `footer` 可选。原生模态负责阻止背景交互及管理焦点；用 `autofocus` 指定首次聚焦。右上关闭、Esc 和点击遮罩都受 `dismissible` 约束，保存中可禁止意外关闭，保存成功由调用方更新 `open`。组件不提供业务验证，不访问 Tauri；业务弹窗使用同一外壳，不各自实现遮罩和焦点逻辑。
+`Dialog` 是可独立打包的原生模态外壳：通过 `v-model:open` 控制，`title` 提供可访问名称，可选 `description`、`size`（`sm` / `md` / `lg` / `viewport`）。`viewport` 在当前窗口内四周留边并填满可用高度，正文填充标题和页脚之间的区域。默认内容可滚动，`icon` 和 `footer` 可选。阅读场景可使用 `chrome="floating-close"` 隐藏标题栏及页脚，正文从上内边距开始，关闭按钮悬浮在正文右上角；`title` 和 `description` 仍供辅助技术读取。原生模态负责阻止背景交互及管理焦点；用 `autofocus` 指定首次聚焦。右上关闭、Esc 和点击遮罩都受 `dismissible` 约束，保存中可禁止意外关闭，保存成功由调用方更新 `open`。组件不提供业务验证，不访问 Tauri；业务弹窗使用同一外壳，不各自实现遮罩和焦点逻辑。
 
 `SurfacePanel` 默认无角标；`corners`（`true`）保留左上、左下双线角标，`corners="all"` 则显示四角。角标只作装饰，不遮挡操作。
 
@@ -65,13 +71,56 @@ const sidebarOpen = ref(true)
 
 | 组件 | 用法与约定 |
 | --- | --- |
-| `Button` | `variant` 为 `primary`、`secondary`（默认）或 `ghost`；`size` 为 `md`（默认）或 `sm`。默认 `type="button"`，提交表单时显式传 `type="submit"`。`icon` 插槽可放装饰图标；只有图标时要提供 `aria-label`。`loading` 阻止再次点击或提交，但保留焦点；`disabled` 使用原生禁用。 |
+| `Button` | `variant` 为 `primary`、`secondary`（默认）、`ghost` 或 `outline`；可用 `outline-style="dashed"` 将描边改为虚线。`size` 为 `md`（默认）或 `sm`。默认 `type="button"`，提交表单时显式传 `type="submit"`。`icon` 插槽可放装饰图标；只有图标时要提供 `aria-label`。`loading` 阻止再次点击或提交，但保留焦点；`disabled` 使用原生禁用。 |
+| `SegmentedControl` | 轻量的单选筛选或显示模式，不切换内容面板。传 `label`、`readonly SegmentOption[]`（唯一 `value`、`label`、可选 `icon`、`disabled`）和字符串 `v-model`。`presentation="icon"` 隐藏有图标选项的可见文字，但保留可访问名称；无图标的选项仍显示文字。支持原生方向键、表单 `name`；不同控件须用不同的 `name`，省略则自动生成。切换独立面板仍使用 `Tabs`。 |
+| `StatusBadge` | 用可见文字表达状态，`tone` 可选 `neutral`、`success`、`pending`、`warning`、`danger`。`dot` 或 `icon` 插槽只做辅助；装饰图标需设置 `aria-hidden`。不负责主动播报，不替代只显示数字的 `CountBadge`。 |
+| `Kbd` | 使用原生 `<kbd>`，通过默认插槽显示单个键。组合键由各键帽与分隔符组成，不注册快捷键。 |
 | `Switch` | 布尔 `v-model`，用于立即生效的开关。`label` 在两种状态下保持不变；可用 `description` 和 `disabled`。 |
 | `SelectField` | 字符串 `v-model`，选项类型为 `readonly SelectOption[]`（`value`、`label`、可选的 `disabled`）；每项使用唯一的 `value`。有 `placeholder` 时，用空字符串表示未选择。支持原生表单提交和键盘交互；忽略会把下拉变成多选或列表框的 `multiple`、`size` 属性。支持自定义原生选择器的浏览器显示 Aye 样式菜单，以细圆环和中心点标识选中项，打开和关闭带短淡入淡出与缩放，遵循系统减少动态效果设置；其他浏览器使用系统菜单。 |
 | `TextField` | 字符串 `v-model`、可见 `label`，可选 `description` 和 `error`。错误文字会取代说明并关联输入框；校验规则由使用方决定。 |
 | `Checkbox` | 布尔 `v-model`，适合可独立勾选的表单选项；不会冒充即时生效的开关。 |
 
 表单组件将 `id`、`name`、适用的原生校验属性和外部 ARIA 描述转发到实际控件。预览数据仅用于组件展示。
+
+### 按钮与选中滑块
+
+- `Button` 常规 34 px、紧凑 28 px；`--zj-button-label-offset` 默认将文字视觉中心下校正 1 px，前后图标与加载环留在几何中心。纯图标交互用 `IconButton`，不应用文字偏移。
+- `SegmentedControl` 仍使用原生单选。默认 `variant="light"`，跟随次按钮的 `--zj-button-secondary-surface`、`-light` 和 `-shadow`；`variant="dark"` 沿用主按钮的 `--zj-button-primary-*`。两档都可在控件容器上覆盖 `--zj-control-selected` 及对应的 `-ink`、`-light`、`-shadow`，背景和文字应配对调整。
+- `IconRail` 的主区、`SidebarNav` 的同一组菜单实例和 `SegmentedControl` 各自复用一块选中底板。二级底板可跨分组并跟随目录滚动；切换一级分区时，新目录的选中项直接就位，不从旧目录飞过来。独立设置区也不跨区滑动。
+- 选中动效共用 `--zj-motion-selection`（240 ms）与 `--zj-motion-selection-ease`。只移动底板，不挤动文字和图标；连续切换从当前位置转向，无回弹。系统开启「减少动态效果」时直接就位。底板不参与焦点或鼠标交互。
+
+## 区块、队列与指标
+
+| 组件 | 使用约定 |
+| --- | --- |
+| `SectionHeader` | `title`、可选 `description`，默认生成 `h2`，用 `as` 改标题级别，可传 `headingId` 供容器引用。`actions` 插槽放次要操作，在窄容器可独立换行；不自带卡片表面。 |
+| `InlineNotice` | 默认插槽为正文，可用 `tone` 与 `actions`。常驻提示不设 `alert`；动态反馈若需要播报，在具体更新文案上设置 `role="status"`。 |
+| `IconButton` / `IndicatorDot` | 图标按钮复用 `Button` 的 34 / 28 px 尺寸、禁用、加载和焦点；必须传 `label`。提醒点放在 `indicator` 插槽，或与可见状态文字并列。圆点不播报；例如未读时按钮标签应写成「通知，有未读消息」。 |
+| `QueueItem` | `title`、可选 `reference` 和 `time`，`v-model` 控制展开（也可不传，默认折叠）；默认插槽和 `actions` 分别接详情与操作。列表内用 `as="li"`。单项或互斥展开、审批及快捷键逻辑均由宿主决定。 |
+| `ActivityStrip` / `StatusRow` | 活动条按输入顺序呈现；`ActivityMark` 的 `id` 唯一，`label` 应描述该刻度的含义，`state` 分正常、异常与缺失。状态行用可见 `status`，可加图标、描述和 `activity` 插槽；用 `--zj-status-row-badge-width` 可统一同一列表的状态列；列数据需要比较时仍使用表格。 |
+| `MetricCard` | 新增 `unit`、`comparison`（`value` / `baseline` / `direction` / 可选 `tone`），以及在已有面板内使用的 `variant="plain"`。比较文字应自带正负号或「增加／减少」含义，不依赖颜色和箭头。旧 `change` 保留，提供 `comparison` 时只显示新比较内容。 |
+
+## 图表
+
+- `DotDistributionChart`：传唯一 `id`、顺序明确的 `label`、`actual`、`planned`，可加 `current` 和 `event`，也可用 `tickLabel` 缩写视觉刻度（例如 `08`），表格与提示仍显示完整 `label`。次数必须为非负安全整数，`null` 或无效次数显示为缺失，不当作零。用实心／空心区分已发生与计划；数量较大时会按统一比例合并，图例说明比例，数据表保留原始数值。
+- `BarChart`：传唯一 `id`、`label` 和 `value`，正负数共用零轴，`null` 或非有限数值显示为缺失；零有独立标记。用 `valueLabel` 提供含单位的列名，可用 `formatValue` 统一刻度、鼠标提示及表格格式。
+- 两者都可通过 `categoryLabel`、`dataLabel` 和 `emptyLabel` 调整文案。Tab 聚焦「查看图表数据」，Enter 或 Space 展开原生数据表；图形不要求逐个标记进入 Tab 顺序。图形在窄容器时局部横向滚动，展开的表格可换行。
+- 两种图共享 `--zj-chart-height`、`--zj-chart-ink` 与同一数据表样式。语义色用 `--zj-status-*` 一起调整状态标签和内联提示；次要文案使用 `--zj-ui-muted` 保持灰绿背景上的可读性。
+
+## 组件库验收与参考图落地
+
+- 基础交互件共享控件高度（34 / 28 px）、内圆角和主题焦点色。用字号、留白和表面层级区分主次，不靠加粗；状态颜色与文字配对。避免用动画掩盖选中、加载和错误状态。
+- 预览按用途分组，支持中文名、组件名和分类搜索。窄窗口目录独立滚动，不将预览推到整个菜单之后。单组件页统一标题、预览和导入信息；组合样板是示例，不展示不存在的包导出。样板使用可独立运行的假数据，不访问桌面 API 或业务存储。
+- 检查 700 px 窄窗口、宽窗口、键盘焦点和减少动态效果。区分「控件间对齐」与「布局需要换行」；换行后仍保留相同的阅读顺序。新增颜色必须在 Aye 浅灰绿背景上检查文字与焦点对比。
+
+| 参考 | 已落地 | 边界 |
+| --- | --- | --- |
+| 图 2：提醒按钮 | `IconButton`、`IndicatorDot` | 复用按钮的尺寸、状态与焦点；图标按钮须有可访问名称，提示点不能是未读的唯一提示。 |
+| 图 1：面板操作、运行提醒 | `SectionHeader`、`InlineNotice`、`MetricCard` 对比 | 区块标题不自带背景；常驻文案不是一律 `alert`；指标明确单位和比较基准。 |
+| 图 1：紧凑工作流列表 | `ActivityStrip`、`StatusRow` | 刻度高度和形态区分异常及缺失；有明确列关系依然使用表格。 |
+| 图 4、6：待处理队列 | 可组合 `QueueItem` | 标题、元信息和操作区可组合；不内置审批逻辑或全局快捷键。 |
+| 图 1、3：点阵分布 | `DotDistributionChart` | 同一图中包含缺失、当前时段、事件标记和精确数据表。 |
+| 图 5：柱图 | 二维 `BarChart`、等距立体实验样板 | 二维版支持正负值和零轴；立体版仅在「等距柱图实验」展示，不是公共组件，也不作为精确对比默认。 |
 
 ## 离线字体资产
 

@@ -68,7 +68,7 @@ onUnmounted(() => { readSequence += 1 })
 </script>
 
 <template>
-  <div class="workbench-view ledger-view">
+  <div class="ledger-view">
     <PageHeading title="收益账本导入预览" description="读取旧版梦幻助手导出的 JSON，核对账目，不写入 Aye。" />
 
     <SurfacePanel as="section" class="ledger-panel" variant="quiet" aria-labelledby="ledger-file-title">
@@ -118,7 +118,6 @@ onUnmounted(() => { readSequence += 1 })
 
 <style scoped>
 .ledger-view {
-  --zj-heading-muted: var(--zj-ink);
   display: grid;
   gap: 16px;
 }

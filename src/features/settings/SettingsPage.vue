@@ -6,7 +6,7 @@ const sidebarOpen = defineModel<boolean>('sidebarOpen', { required: true })
 </script>
 
 <template>
-  <div class="workbench-view">
+  <div>
     <PageHeading title="外观设置" :description="description" />
     <SurfacePanel as="section" class="settings-panel" variant="quiet" aria-labelledby="preferences-title">
       <h2 id="preferences-title">外观</h2>

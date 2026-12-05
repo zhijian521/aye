@@ -1,6 +1,6 @@
 import {
   AlarmClock, Bell, Blocks, BookOpen, Bot, Calculator, CalendarDays, ChartColumn, ChartLine,
-  FolderOpen, House, MapPin, Megaphone, ScanText, Settings, Target, Users, Wallet, Wrench,
+  FolderOpen, House, MapPin, Megaphone, Settings, Target, Users, Wallet, Wrench,
 } from '@lucide/vue'
 import { defineAsyncComponent, h, ref, shallowRef, watch } from 'vue'
 import type { AsyncComponentLoader, Component, Ref, VNode } from 'vue'
@@ -9,7 +9,7 @@ import { desktopCharacterStore } from '../desktop/character-store'
 import { desktopEconomy } from '../desktop/economy-store'
 import { desktopEarningsStore } from '../desktop/earnings-store'
 import { desktopGoalStore } from '../desktop/goal-store'
-import { openMaintenanceNotices } from '../desktop/maintenance'
+import { desktopMaintenanceViewer } from '../desktop/maintenance'
 import { desktopOcr } from '../desktop/ocr'
 import { desktopWindowCapture } from '../desktop/window-capture'
 import ComponentIndex from '../features/components/ComponentIndex.vue'
@@ -30,7 +30,7 @@ export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
   showProfile?: boolean
   sidebar: { label: string; groups: readonly NavigationGroup[]; render?: () => VNode }
   content: (context: PageContentContext) => VNode
-  subpage?: { selected: Ref<string>; resetOnEntry?: string }
+  subpage?: { selected: Ref<string>; resetOnEntry?: string; childMenu?: { parentId: string; items: readonly NavigationItem[] } }
 }
 
 interface PageContentContext {
@@ -50,55 +50,51 @@ const homeItem = { id: 'home', label: '首页', icon: House }
 const agentOverview = { id: 'agent', label: 'Agent 概览', icon: Bot }
 const appearanceItem = { id: 'settings', label: '外观', icon: Settings }
 const earningsItem = { id: 'earnings', label: '收益账本', icon: BookOpen }
+const toolboxItem = { id: 'tools', label: '工具箱', icon: Wrench }
+const maintenanceItem = { id: 'maintenance-notices', label: '维护公告', icon: Megaphone }
+const toolboxItems: readonly NavigationItem[] = [
+  maintenanceItem,
+  { id: 'activity-calendar', label: '活动日历', icon: CalendarDays },
+  { id: 'growth-calculator', label: '养成计算器', icon: Calculator },
+]
 const fantasyAssistantGroups: readonly NavigationGroup[] = [
-  { label: '经营账目', items: [
-    { id: 'overview', label: '总览', icon: ChartColumn },
+  { items: [{ id: 'overview', label: '总览', icon: ChartColumn }] },
+  { label: '记账经营', items: [
     earningsItem,
-    { id: 'accounts', label: '账号', icon: Wallet },
-    { id: 'prices', label: '物价', icon: ChartLine },
+    { id: 'accounts', label: '经营收支', icon: Wallet },
+    { id: 'prices', label: '物价行情', icon: ChartLine },
     { id: 'warehouse', label: '仓库', icon: FolderOpen },
   ] },
   { label: '角色养成', items: [
-    { id: 'characters', label: '角色', icon: Users },
-    { id: 'goals', label: '目标', icon: Target },
+    { id: 'characters', label: '角色档案', icon: Users },
+    { id: 'goals', label: '养成目标', icon: Target },
   ] },
-  { label: '游戏工具', items: [
-    { id: 'tools', label: '工具', icon: Wrench },
-    { id: 'game-reminders', label: '提醒助手', icon: Bell },
+  { label: '游戏日常', items: [
     { id: 'ghost-hunt', label: '捉鬼助手', icon: MapPin },
-    { id: 'growth-calculator', label: '养成计算器', icon: Calculator },
-    { id: 'ocr-lab', label: 'OCR 与匹配', icon: ScanText },
+    { id: 'game-reminders', label: '游戏提醒', icon: Bell },
+    { id: 'alarm', label: '定时提醒', icon: AlarmClock },
   ] },
-  { label: '日程与资料', items: [
-    { id: 'alarm', label: '闹钟', icon: AlarmClock },
-    { id: 'activity-calendar', label: '活动日历', icon: CalendarDays },
-    { id: 'maintenance-notices', label: '维护公告', icon: Megaphone },
-    { id: 'game-resources', label: '游戏资源', icon: FolderOpen },
+  { label: '资料工具', items: [
+    { id: 'game-resources', label: '游戏图鉴', icon: FolderOpen },
+    toolboxItem,
   ] },
-  { label: '偏好', items: [{ id: 'settings', label: '设置', icon: Settings }] },
+  { items: [{ id: 'settings', label: '助手设置', icon: Settings }] },
 ]
-
-const toolDirectoryGroups = [
-  { label: '日程', ids: ['alarm', 'activity-calendar'] },
-  { label: '资料', ids: ['maintenance-notices', 'game-resources'] },
-  { label: '游戏', ids: ['game-reminders', 'ghost-hunt', 'growth-calculator'] },
-].map(({ label, ids }) => ({ label, items: ids.map((id) => fantasyAssistantGroups.flatMap(({ items }) => items).find((item) => item.id === id)!) }))
 
 export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms }: WorkspaceContext) {
   const fantasyPage = ref(earningsItem.id)
+  const backToToolbox = () => { fantasyPage.value = toolboxItem.id }
   type QuickReference = Awaited<ReturnType<typeof desktopEconomy.listPrices>>[number]
   const quickReference = shallowRef<QuickReference>()
   watch(fantasyPage, (selection) => { if (selection !== earningsItem.id) quickReference.value = undefined }, { flush: 'sync' })
   const selectedComponent = ref<string>(componentCatalog[0].id)
   const AgentPage = loadPreview(() => import('../features/agent/AgentPage.vue'))
   const ComponentGallery = loadPreview(() => import('../features/components/ComponentGallery.vue'))
-  const backToTools = () => { fantasyPage.value = 'tools' }
   const ToolDirectory = loadPreview(() => import('../features/fantasy-assistant/tools/ToolDirectory.vue'))
   const AlarmPage = loadPreview(() => import('../features/fantasy-assistant/tools/AlarmPage.vue'))
   const CalendarPage = loadPreview(() => import('../features/fantasy-assistant/tools/CalendarPage.vue'))
   const GrowthPage = loadPreview(() => import('../features/fantasy-assistant/tools/GrowthPage.vue'))
   const ResourcesPage = loadPreview(() => import('../features/fantasy-assistant/tools/ResourcesPage.vue'))
-  const MaintenancePage = loadPreview(() => import('../features/fantasy-assistant/tools/MaintenancePage.vue'))
   const AssistantSettings = loadPreview(() => import('../features/fantasy-assistant/tools/AssistantSettings.vue'))
   const EconomyPage = loadPreview(() => import('../features/fantasy-assistant/economy/EconomyPage.vue'))
   const OverviewPage = loadPreview(() => import('../features/fantasy-assistant/overview/OverviewPage.vue'))
@@ -137,7 +133,11 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms }:
       label: earningsItem.label, icon: FantasyAssistantIcon, entry: 'rail', entryLabel: '梦幻助手', homeOrder: 0,
       description: '快速记收入、记录角色点卡，查看本机流水。',
       sidebar: { label: '梦幻助手二级导航', groups: fantasyAssistantGroups },
-      subpage: { selected: fantasyPage, resetOnEntry: earningsItem.id },
+      subpage: {
+        selected: fantasyPage,
+        resetOnEntry: earningsItem.id,
+        childMenu: { parentId: toolboxItem.id, items: toolboxItems },
+      },
       content: ({ label }) => {
         const selection = fantasyPage.value
         if (selection === 'accounts' || selection === 'prices' || selection === 'warehouse') return h(EconomyPage, { key: selection, mode: selection, title: label, store: desktop ? desktopEconomy : undefined, onReference: (quote: QuickReference) => { fantasyPage.value = earningsItem.id; quickReference.value = quote } })
@@ -152,18 +152,22 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms }:
           onOpenWarehouse: () => { fantasyPage.value = 'warehouse' },
           onOpenCharacters: () => { fantasyPage.value = 'characters' },
         })
-        if (fantasyPage.value === 'goals') return h(GoalsPage, { store: desktop ? desktopGoalStore : undefined, characterStore: desktop ? desktopCharacterStore : undefined })
-        if (fantasyPage.value === 'characters') return h(CharactersPage, { store: desktop ? desktopCharacterStore : undefined, economy: desktop ? desktopEconomy : undefined })
-        if (fantasyPage.value === 'ocr-lab') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'ocr', engine: desktop ? desktopOcr : undefined })
-        if (selection === 'tools') return h(ToolDirectory, { groups: toolDirectoryGroups, onSelect: (id: string) => { fantasyPage.value = id } })
-        if (fantasyPage.value === 'ghost-hunt') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'ghost', back: backToTools, engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined })
-        if (fantasyPage.value === 'game-reminders') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'announcement', back: backToTools, engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined })
-        if (selection === 'alarm') return h(AlarmPage, { alarms, back: backToTools })
-        if (selection === 'activity-calendar') return h(CalendarPage, { alarms, back: backToTools })
-        if (selection === 'growth-calculator') return h(GrowthPage, { back: backToTools, characterStore: desktop ? desktopCharacterStore : undefined })
-        if (selection === 'game-resources') return h(ResourcesPage, { back: backToTools })
-        if (selection === 'maintenance-notices') return h(MaintenancePage, { back: backToTools, openOfficial: desktop ? openMaintenanceNotices : undefined })
-        if (selection === 'settings') return h(AssistantSettings, { alarms, onLedger: () => { fantasyPage.value = earningsItem.id }, onOcr: () => { fantasyPage.value = 'ocr-lab' } })
+        if (fantasyPage.value === 'goals') return h(GoalsPage, { title: label, store: desktop ? desktopGoalStore : undefined, characterStore: desktop ? desktopCharacterStore : undefined })
+        if (fantasyPage.value === 'characters') return h(CharactersPage, { title: label, store: desktop ? desktopCharacterStore : undefined, economy: desktop ? desktopEconomy : undefined })
+        if (selection === toolboxItem.id) return h(ToolDirectory, {
+          title: label,
+          items: toolboxItems,
+          noticeId: maintenanceItem.id,
+          noticeViewer: desktop ? desktopMaintenanceViewer : undefined,
+          onSelect: (id) => { fantasyPage.value = id },
+        })
+        if (fantasyPage.value === 'ghost-hunt') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'ghost', engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined })
+        if (fantasyPage.value === 'game-reminders') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'announcement', engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined })
+        if (selection === 'alarm') return h(AlarmPage, { title: label, alarms })
+        if (selection === 'activity-calendar') return h(CalendarPage, { title: label, alarms, back: backToToolbox })
+        if (selection === 'growth-calculator') return h(GrowthPage, { title: label, back: backToToolbox, characterStore: desktop ? desktopCharacterStore : undefined })
+        if (selection === 'game-resources') return h(ResourcesPage, { title: label })
+        if (selection === 'settings') return h(AssistantSettings, { title: label, alarms, onLedger: () => { fantasyPage.value = earningsItem.id } })
         return LedgerPreview ? h(LedgerPreview) : h(EarningsPage, { store: desktop ? desktopEarningsStore : undefined, reference: quickReference.value, onClearReference: () => { quickReference.value = undefined } })
       },
     },
@@ -210,9 +214,8 @@ function loadPreview<T extends Component>(loader: AsyncComponentLoader<T>) {
     loader,
     // 窄窗口在导航定位时需要已经渲染的内容来占位。
     delay: 0,
-    loadingComponent: () => h('div', { class: 'workbench-view' }, [h(LoadingState, { label: '正在加载页面…' })]),
+    loadingComponent: () => h(LoadingState, { label: '正在加载页面…' }),
     errorComponent: () => h(EmptyState, {
-      class: 'workbench-view',
       role: 'alert',
       title: '页面加载失败',
       description: '请返回工作台，或重新打开 Aye 后再试。',

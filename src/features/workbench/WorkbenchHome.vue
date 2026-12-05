@@ -10,7 +10,7 @@ const emit = defineEmits<{ navigate: [page: string] }>()
 </script>
 
 <template>
-  <div class="workbench-view">
+  <div>
     <PageHeading title="Aye" :description="description" />
     <MetricCard class="module-count" label="工作台入口" :value="destinations.length" />
     <section class="module-section" aria-labelledby="module-section-title">

@@ -5,9 +5,10 @@ import { onBeforeUnmount, ref, useId, useTemplateRef, watchPostEffect } from 'vu
 withDefaults(defineProps<{
   title: string
   description?: string
-  size?: 'sm' | 'md' | 'lg'
+  size?: 'sm' | 'md' | 'lg' | 'viewport'
+  chrome?: 'standard' | 'floating-close'
   dismissible?: boolean
-}>(), { size: 'md', dismissible: true })
+}>(), { size: 'md', chrome: 'standard', dismissible: true })
 
 const open = defineModel<boolean>('open', { required: true })
 const panel = useTemplateRef<HTMLDialogElement>('panel')
@@ -46,15 +47,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <dialog ref="panel" class="zj-dialog" :class="`is-${size}`" :aria-labelledby="`${id}-title`"
+  <dialog ref="panel" class="zj-dialog" :class="[`is-${size}`, { 'is-floating-close': chrome === 'floating-close' }]" :aria-labelledby="`${id}-title`"
     :aria-describedby="description ? `${id}-description` : undefined"
     @cancel.prevent="dismissible && (open = false)" @close="nativeClose"
     @pointerdown="backdropPress = $event.target === panel"
     @click="dismissible && backdropPress && $event.target === panel && (open = false)">
     <div class="zj-dialog-frame">
-      <header class="zj-dialog-header">
-        <div class="zj-dialog-heading">
-          <slot name="icon" />
+      <component :is="chrome === 'floating-close' ? 'div' : 'header'" class="zj-dialog-header">
+        <div class="zj-dialog-heading" :class="{ 'is-visually-hidden': chrome === 'floating-close' }">
+          <slot v-if="chrome === 'standard'" name="icon" />
           <div>
             <h2 :id="`${id}-title`" class="zj-dialog-title">{{ title }}</h2>
             <p v-if="description" :id="`${id}-description`" class="zj-dialog-description">{{ description }}</p>
@@ -63,9 +64,9 @@ onBeforeUnmount(() => {
         <button type="button" class="zj-dialog-close" aria-label="关闭弹窗" :disabled="!dismissible" @click="open = false">
           <X class="zj-icon" aria-hidden="true" />
         </button>
-      </header>
+      </component>
       <div class="zj-dialog-body"><slot /></div>
-      <footer v-if="$slots.footer" class="zj-dialog-footer"><slot name="footer" /></footer>
+      <footer v-if="chrome === 'standard' && $slots.footer" class="zj-dialog-footer"><slot name="footer" /></footer>
     </div>
   </dialog>
 </template>
@@ -86,6 +87,9 @@ onBeforeUnmount(() => {
 }
 .is-sm { --_dialog-width: 24rem; }
 .is-lg { --_dialog-width: 47rem; }
+.is-viewport { --_dialog-width: 100%; }
+.is-viewport .zj-dialog-frame { block-size: calc(100dvh - 34px); }
+.is-viewport .zj-dialog-body { flex: 1; display: flex; }
 .zj-dialog::backdrop { background: #20262274; }
 .zj-dialog-frame {
   display: flex;
@@ -118,7 +122,38 @@ onBeforeUnmount(() => {
 .zj-dialog-close:disabled { opacity: .45; cursor: not-allowed; }
 .zj-dialog-body { min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 14px 16px; }
 .zj-dialog-footer { border-block-start: 1px solid var(--zj-border, #24262522); }
+.is-floating-close {
+  --_dialog-close-inset: 26px;
+  --_dialog-close-size: 32px;
+  inline-size: min(var(--_dialog-width), calc(100% - 40px));
+  max-block-size: calc(100% - 48px);
+}
+.is-floating-close .zj-dialog-frame { max-block-size: calc(100dvh - 50px); }
+.is-floating-close .zj-dialog-header { display: contents; }
+.is-floating-close .zj-dialog-body { padding: 10px; }
+.zj-dialog-heading.is-visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.is-floating-close .zj-dialog-close {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: var(--_dialog-close-inset);
+  inset-inline-end: var(--_dialog-close-inset);
+  inline-size: var(--_dialog-close-size);
+  block-size: var(--_dialog-close-size);
+  border: 1px solid #f3fbf4aa;
+  border-radius: 50%;
+  color: var(--zj-ink, #101011);
+  background: var(--zj-dialog-surface, #c0c8c2);
+}
+.is-floating-close .zj-dialog-close:focus-visible { outline-offset: -4px; }
+.is-floating-close .zj-dialog-close:hover:not(:disabled) { background: var(--zj-surface, #e2e6e3); }
 @media (forced-colors: active) {
-  .zj-dialog, .zj-dialog-close { border: 1px solid ButtonText; }
+  .zj-dialog, .zj-dialog .zj-dialog-close { border: 1px solid ButtonText; }
 }
 </style>

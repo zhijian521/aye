@@ -26,10 +26,17 @@ const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPa
 })
 const page = ref<keyof typeof pages>('home')
 const activePage = computed<WorkspacePage>(() => pages[page.value])
-const selectedSidebarItem = computed(() => activePage.value.subpage?.selected.value ?? page.value)
+const selectedPageId = computed(() => activePage.value.subpage?.selected.value ?? page.value)
+const selectedChild = computed(() => {
+  const menu = activePage.value.subpage?.childMenu
+  const item = menu?.items.find(({ id }) => id === selectedPageId.value)
+  return menu && item ? { item, parentId: menu.parentId } : undefined
+})
+const selectedSidebarItem = computed(() => selectedChild.value?.parentId ?? selectedPageId.value)
 const contentLabel = computed(() => {
   const { sidebar, label } = activePage.value
   if (sidebar.render) return label
+  if (selectedChild.value) return selectedChild.value.item.label
   return sidebar.groups.flatMap(({ items }) => items).find(({ id }) => id === selectedSidebarItem.value)?.label ?? label
 })
 const railFlyouts = computed<Readonly<Record<string, RailFlyoutMenu>> | undefined>(() => {
@@ -70,7 +77,8 @@ async function selectRail(id: string, childId?: string) {
     return
   }
   const samePage = page.value === id
-  activatePage(id, childId ?? pages[id].sidebar.groups[0]?.items[0]?.id)
+  const { subpage, sidebar }: WorkspacePage = pages[id]
+  activatePage(id, childId ?? subpage?.resetOnEntry ?? sidebar.groups[0]?.items[0]?.id)
   if (samePage) {
     await nextTick()
     if (workspacePage.value) revealPage(workspacePage.value)
@@ -92,11 +100,16 @@ function revealPage(content: HTMLElement) {
   content.focus({ preventScroll: true })
 }
 
-watch([page, () => activePage.value.subpage?.selected.value], ([nextPage], [previousPage]) => {
+watch([page, selectedPageId, selectedSidebarItem], ([nextPage, , nextItem], [previousPage, , previousItem]) => {
   const content = workspacePage.value
   if (!content) return
   if (nextPage !== previousPage) {
     if (desktop) shell.value?.scrollSidebarToTop()
+    revealPage(content)
+    return
+  }
+  // 工具箱与子页共用高亮项，但切换时原按钮已卸载，需要将焦点移到新页面。
+  if (nextItem === previousItem) {
     revealPage(content)
     return
   }
@@ -134,7 +147,7 @@ onUnmounted(() => {
     <AppShell ref="shell" class="workspace" :header-placement="desktop ? 'content' : 'full'" :sidebar-open="sidebarOpen" keep-sidebar-mounted>
       <template #rail>
         <IconRail :model-value="page" :items="railItems" navigation-label="一级导航" current-kind="location"
-          primary-caption="AYE" :settings-caption="settingsItem ? 'PREFERENCES' : undefined" :show-settings="Boolean(settingsItem)"
+          primary-caption="AYE - ZHIJIAN" :settings-caption="settingsItem ? 'PREFERENCES' : undefined" :show-settings="Boolean(settingsItem)"
           :settings-label="settingsItem?.label" :settings-active="page === settingsItem?.id"
           :flyouts="railFlyouts" :settings-flyout="settingsItem ? railFlyouts?.[settingsItem.id] : undefined"
           @select="selectRail" @subselect="selectRail" @settings="openSettings()" @settings-subselect="openSettings">

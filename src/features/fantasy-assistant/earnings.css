@@ -1,5 +1,4 @@
 .earnings-view {
-  --zj-heading-muted: var(--zj-ink);
   display: grid;
   gap: 14px;
   container: earnings / inline-size;

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
-import { Check, Plus } from '@lucide/vue'
-import { Button, Checkbox, SelectField, Switch, TextField } from '../../ui'
-import type { SelectOption } from '../../ui'
+import { ArrowRight, ChartNoAxesColumn, Check, List, Plus, RotateCcw, Search } from '@lucide/vue'
+import { Button, Checkbox, IconButton, Kbd, SegmentedControl, SelectField, Switch, TextField } from '../../ui'
+import type { SegmentOption, SelectOption } from '../../ui'
 import type { ControlExampleId } from './catalog'
 
 const props = defineProps<{ kind: ControlExampleId }>()
@@ -14,6 +14,18 @@ const projectName = ref('')
 const submitted = ref(false)
 const pending = ref(false)
 const status = ref('尚未操作')
+const period = ref('today')
+const darkPeriod = ref('today')
+const view = ref('chart')
+const periods = [
+  { value: 'today', label: '今日' },
+  { value: 'week', label: '近 7 天' },
+  { value: 'month', label: '近 30 天', disabled: true },
+] as const satisfies readonly SegmentOption[]
+const views = [
+  { value: 'chart', label: '图表', icon: ChartNoAxesColumn },
+  { value: 'list', label: '列表', icon: List },
+] as const satisfies readonly SegmentOption[]
 const displayOptions = [
   { value: 'comfortable', label: '舒适' },
   { value: 'compact', label: '紧凑' },
@@ -43,16 +55,55 @@ onUnmounted(() => clearTimeout(timer))
 <template>
   <div class="control-example">
     <template v-if="props.kind === 'Button'">
-      <div class="control-actions">
-        <Button variant="primary" :loading="pending" @click="previewSave">
-          <template #icon><Check class="zj-icon" aria-hidden="true" /></template>
-          保存示例
-        </Button>
-        <Button @click="status = '已新建示例'"><template #icon><Plus class="zj-icon" aria-hidden="true" /></template>新建</Button>
-        <Button variant="ghost" size="sm" @click="status = '已重置示例'">重置</Button>
-        <Button disabled>不可用</Button>
+      <div class="button-example-row" role="group" aria-label="常规按钮">
+        <span class="button-example-label">常规 · 34 px</span>
+        <div class="control-actions">
+          <Button variant="primary" :loading="pending" @click="previewSave">
+            <template #icon><Check class="zj-icon" aria-hidden="true" /></template>
+            保存示例
+          </Button>
+          <Button @click="status = '已新建示例'"><template #icon><Plus class="zj-icon" aria-hidden="true" /></template>新建</Button>
+          <Button variant="outline" outline-style="dashed" @click="status = '已打开示例日志'">
+            查看日志<ArrowRight class="zj-icon" aria-hidden="true" />
+          </Button>
+          <Button variant="ghost" @click="status = '已重置示例'">重置</Button>
+          <Button disabled>不可用</Button>
+          <IconButton variant="secondary" :icon="Search" label="搜索示例" @click="status = '已触发搜索示例'" />
+        </div>
+      </div>
+      <div class="button-example-row" role="group" aria-label="紧凑按钮">
+        <span class="button-example-label">紧凑 · 28 px</span>
+        <div class="control-actions">
+          <Button variant="primary" size="sm" @click="status = '已确认示例'">
+            <template #icon><Check class="zj-icon" aria-hidden="true" /></template>确认
+          </Button>
+          <Button size="sm" @click="status = '已取消示例'">取消</Button>
+          <IconButton variant="outline" size="sm" :icon="RotateCcw" label="刷新示例" @click="status = '已刷新示例'" />
+          <IconButton size="sm" :icon="List" label="列表选项（不可用）" disabled />
+        </div>
       </div>
       <p role="status">{{ status }}</p>
+    </template>
+    <template v-else-if="props.kind === 'SegmentedControl'">
+      <div class="segment-examples">
+        <div class="button-example-row">
+          <span class="button-example-label">浅色 · 次按钮</span>
+          <div class="control-actions">
+            <SegmentedControl v-model="period" label="统计范围" :options="periods" />
+            <SegmentedControl v-model="view" label="显示模式" :options="views" presentation="icon" />
+          </div>
+        </div>
+        <div class="button-example-row">
+          <span class="button-example-label">深色 · 主按钮</span>
+          <SegmentedControl v-model="darkPeriod" class="dark-segment-example" label="深色统计范围" :options="periods" variant="dark" />
+        </div>
+      </div>
+      <p role="status">{{ periods.find(({ value }) => value === period)?.label }} · {{ views.find(({ value }) => value === view)?.label }}</p>
+    </template>
+    <template v-else-if="props.kind === 'Kbd'">
+      <div class="control-actions"><Kbd>Esc</Kbd><span>关闭</span></div>
+      <div class="control-actions"><Kbd>Ctrl</Kbd><span>+</span><Kbd>K</Kbd><span>搜索</span></div>
+      <p>仅展示键位，示例不会执行快捷键。</p>
     </template>
     <template v-else-if="props.kind === 'Switch'">
       <Switch v-model="active" label="自动刷新" description="开启后自动更新工作区内容。" />
@@ -83,6 +134,10 @@ onUnmounted(() => clearTimeout(timer))
 
 <style scoped>
 .control-example { display: grid; justify-items: start; gap: 14px; }
+.button-example-row { display: grid; gap: 8px; }
+.segment-examples { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: start; }
+.dark-segment-example { justify-self: start; }
+.button-example-label { color: var(--zj-ui-muted); font-size: 12px; }
 .control-actions { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
 .control-example :is(.zj-field, .control-form) { inline-size: min(100%, 320px); }
 .control-form { display: grid; justify-items: start; gap: 10px; }

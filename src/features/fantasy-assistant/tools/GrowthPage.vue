@@ -2,14 +2,14 @@
 import { computed, ref } from 'vue'
 import type { CharacterStore } from '../../../contracts/characters'
 import { SelectField, SurfacePanel, TextField } from '../../../ui'
+import ToolHeading from './ToolHeading.vue'
 import { calculateGrowth, growthCalculator, growthOptions } from './growth'
 
 import GrowthPlan from './GrowthPlan.vue'
-import ToolHeading from './ToolHeading.vue'
 import ToolSection from './ToolSection.vue'
 import ToolSegments from './ToolSegments.vue'
 
-defineProps<{ characterStore?: CharacterStore; back?: () => void }>()
+defineProps<{ title: string; back: () => void; characterStore?: CharacterStore }>()
 const modes = [['single', '单项计算'], ['budget', '综合计算']] as const
 const mode = ref<(typeof modes)[number][0]>('single')
 const categories = [
@@ -77,8 +77,8 @@ const outcome = computed(() => {
 </script>
 
 <template>
-  <div class="workbench-view growth-page">
-    <ToolHeading title="养成计算器" :back="back">
+  <div class="growth-page">
+    <ToolHeading :title="title" :back="back">
       <template #actions><ToolSegments :model-value="mode" label="计算方式" :options="modes" @update:model-value="chooseMode" /></template>
     </ToolHeading>
     <GrowthPlan v-if="planOpened" v-show="mode === 'budget'" :store="characterStore" />

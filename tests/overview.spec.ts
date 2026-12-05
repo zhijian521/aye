@@ -89,7 +89,7 @@ test('overview displays signed chart values, keyboard-readable data, and links t
   await expect(metrics.getByText('-300 币')).toBeVisible()
   await expect(metrics.getByText('300 币', { exact: true })).toBeVisible()
   await expect(view.getByRole('region', { name: '点卡口径' })).toContainText('不从实际净收益中扣除')
-  const account = view.getByRole('region', { name: '账号独立收支' })
+  const account = view.getByRole('region', { name: '经营收支' })
   await expect(account.getByRole('row', { name: '人民币 ¥9.55 ¥0.00 ¥9.55' })).toBeVisible()
   await expect(account.getByRole('row', { name: '梦幻币 0 币 390 币 -390 币' })).toBeVisible()
   await expect(view.getByRole('region', { name: '养成进度' })).toContainText('1 个未归档角色 · 1 / 1 项目标达标')

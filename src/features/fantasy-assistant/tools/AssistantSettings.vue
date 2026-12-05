@@ -3,8 +3,8 @@ import { ref } from 'vue'
 import { Button, PageHeading, SurfacePanel, Switch } from '../../../ui'
 import type { Alarms } from './alarms'
 
-const { alarms } = defineProps<{ alarms: Alarms }>()
-const emit = defineEmits<{ ledger: []; ocr: [] }>()
+const { alarms } = defineProps<{ title: string; alarms: Alarms }>()
+const emit = defineEmits<{ ledger: [] }>()
 const { voiceEnabled } = alarms
 const message = ref('')
 function changeVoice(enabled: boolean) {
@@ -14,15 +14,8 @@ function changeVoice(enabled: boolean) {
 </script>
 
 <template>
-  <div class="workbench-view mh-tool">
-    <PageHeading title="梦幻助手设置" />
-    <SurfacePanel as="section" class="mh-tool-panel" variant="quiet" aria-labelledby="assistant-ocr">
-      <h2 id="assistant-ocr">文字识别</h2>
-      <div class="settings-row">
-        <div><h3>本机 OCR</h3><p>在 Windows 桌面版测试截图识别和文字匹配。不上传截图。</p></div>
-        <Button @click="emit('ocr')">打开 OCR 与匹配</Button>
-      </div>
-    </SurfacePanel>
+  <div class="mh-tool">
+    <PageHeading :title="title" />
     <SurfacePanel as="section" class="mh-tool-panel" variant="quiet" aria-labelledby="assistant-voice">
       <h2 id="assistant-voice">提醒偏好</h2>
       <div class="settings-row">

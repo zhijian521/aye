@@ -22,6 +22,7 @@ fn main() {
             "start_window_capture",
             "read_window_capture",
             "stop_window_capture",
+            "set_maintenance_view",
             "open_maintenance_notices",
             "list_earnings_month",
             "list_quick_entries_for_day",

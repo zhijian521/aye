@@ -3,7 +3,8 @@ import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
 import { createRenderer, createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { AppShell, Button, Checkbox, CountBadge, Dialog, IconRail, MetricCard, ProfileHeader, RailFlyout, SelectField, ShortcutCard, SidebarToggle, SurfacePanel, Switch, Tabs, TextField, ZhijianIcons } from 'zhijian-ui'
+import { ActivityStrip, BarChart, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, QueueItem, SectionHeader, StatusRow } from 'zhijian-ui'
+import { AppShell, Button, Checkbox, CountBadge, Dialog, IconRail, Kbd, MetricCard, ProfileHeader, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, ZhijianIcons } from 'zhijian-ui'
 
 async function render(component, props) {
   return renderToString(createSSRApp({ render: () => h(component, props) }))
@@ -279,4 +280,86 @@ test('the UI build does not copy application public assets', async () => {
   const entries = await readdir(new URL('./', import.meta.resolve('zhijian-ui/style.css')))
   const nonFontEntries = entries.filter((name) => !name.endsWith('.woff2')).sort()
   assert.deepEqual(nonFontEntries, ['index.js', 'licenses', 'style.css', 'types'])
+})
+
+test('SegmentedControl exposes an independently named native radio group and keeps icon choices named', async () => {
+  const options = [{ value: 'chart', label: '图表', icon: ZhijianIcons.ActivityIcon }, { value: 'list', label: '列表', disabled: true }]
+  const control = (variant) => h(SegmentedControl, { label: '视图', modelValue: 'chart', options, presentation: 'icon', variant })
+  const html = await renderToString(createSSRApp({ render: () => h('main', [control(), control('dark')]) }))
+  assert.match(html, /class="segmented-control is-light"/)
+  assert.match(html, /class="segmented-control is-dark"/)
+  assert.match(html, /role="radiogroup" aria-label="视图"/)
+  assert.match(html, /<input(?=[^>]*type="radio")(?=[^>]*value="chart")(?=[^>]*aria-label="图表")(?=[^>]*\bchecked)[^>]*>/)
+  assert.match(html, /aria-label="列表"[^>]*disabled/)
+  const names = [...html.matchAll(/type="radio" name="([^"]+)"/g)].map((match) => match[1])
+  assert.equal(names.length, 4)
+  assert.equal(names[0], names[1])
+  assert.equal(names[2], names[3])
+  assert.notEqual(names[0], names[2])
+})
+
+test('status and keyboard labels render as text, and dashed outline is opt-in', async () => {
+  const html = await renderToString(createSSRApp({ render: () => h('main', [
+    h(StatusBadge, { tone: 'pending', dot: true }, () => '待确认'),
+    h(Kbd, null, () => 'Esc'),
+    h(Button, { variant: 'outline', outlineStyle: 'dashed' }, () => '打开队列'),
+  ]) }))
+  assert.match(html, /status-badge is-pending[^>]*>.*?status-dot[^>]*aria-hidden="true".*?待确认/)
+  assert.match(html, /<kbd[^>]*>.*?Esc.*?<\/kbd>/)
+  assert.match(html, /<button[^>]*class="zj-button is-outline is-md is-dashed"/)
+})
+
+
+test('structural components keep native semantics and name icon-only actions', async () => {
+  const html = await renderToString(createSSRApp({ render: () => h('section', [
+    h(SectionHeader, { as: 'h3', title: '工作流', description: '近期执行' }),
+    h(InlineNotice, { tone: 'warning' }, () => '需要复查'),
+    h(IconButton, { label: '通知，有未读', icon: ZhijianIcons.UpdatesIcon, disabled: true }, { indicator: () => h(IndicatorDot) }),
+    h(StatusRow, { as: 'li', title: '本地备份', status: '待复查', tone: 'warning' }, {
+      activity: () => h(ActivityStrip, { label: '最近两次运行', items: [
+        { id: '1', label: '异常', state: 'issue' }, { id: '2', label: '缺失', state: 'missing' },
+      ] }),
+    }),
+    h(MetricCard, { label: '净额', value: 6, unit: '元', comparison: { value: '-2 元', baseline: '较昨日', direction: 'down' } }),
+  ]) }))
+  assert.match(html, /<h3[^>]*>工作流<\/h3>/)
+  assert.doesNotMatch(html, /role="alert"/)
+  assert.match(html, /<button(?=[^>]*type="button")(?=[^>]*disabled)(?=[^>]*aria-label="通知，有未读")[^>]*>/)
+  assert.match(html, /indicator-dot[^>]*aria-hidden="true"/)
+  assert.match(html, /<li[^>]*class="status-row"/)
+  assert.match(html, /role="img" aria-label="最近两次运行：异常、缺失"/)
+  assert.match(html, /-2 元/)
+  assert.match(html, /较昨日/)
+})
+
+test('queue disclosures use unique controls and keep collapsed contents hidden', async () => {
+  const html = await renderToString(createSSRApp({ render: () => h('ul', [
+    h(QueueItem, { as: 'li', title: '初审', modelValue: false }, () => '复查备份数据'),
+    h(QueueItem, { as: 'li', title: '复审', modelValue: true }, () => '准备同步数据'),
+  ]) }))
+  const controls = [...html.matchAll(/aria-controls="([^"]+)"/g)].map((match) => match[1])
+  assert.equal(controls.length, 2)
+  assert.notEqual(controls[0], controls[1])
+  assert.ok(html.includes(`id="${controls[0]}" class="queue-content" style="display:none;"`))
+  assert.ok(html.includes(`id="${controls[1]}" class="queue-content"`))
+})
+
+test('public charts preserve exact values and keep malformed data distinct from zero', async () => {
+  const dots = await render(DotDistributionChart, { label: '运行分布', points: [
+    { id: 'a', label: '上午', actual: 2_000_000, planned: 1, current: true },
+    { id: 'b', label: '中午', actual: -3, planned: 0, event: '需要复查' },
+  ] })
+  assert.match(dots, /<td[^>]*>2000000<\/td>/)
+  assert.match(dots, /<td[^>]*>缺失<\/td><td[^>]*>0<\/td>/)
+  assert.match(dots, /需要复查/)
+  assert.ok([...dots.matchAll(/<i class="mark"/g)].length <= 14)
+  const bars = await render(BarChart, { label: '净额', points: [
+    { id: 'a', label: '上午', value: Number.MAX_VALUE }, { id: 'b', label: '中午', value: -Number.MAX_VALUE },
+    { id: 'c', label: '下午', value: 0 }, { id: 'd', label: '晚上', value: Infinity },
+  ] })
+  assert.match(bars, /--_zero:50%/)
+  assert.match(bars, /<td[^>]*>缺失<\/td>/)
+  assert.match(bars, /<td[^>]*>0<\/td>/)
+  assert.doesNotMatch(bars, /(?:NaN|Infinity)%/)
+  assert.match(await render(BarChart, { label: '净额', points: [] }), /暂无图表数据/)
 })

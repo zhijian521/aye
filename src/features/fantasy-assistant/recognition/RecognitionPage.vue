@@ -1,22 +1,19 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
+import { nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
 
 import type { WindowCapture } from '../../../contracts/window-capture'
 import type { OcrEngine, OcrLanguage, OcrResult } from '../../../contracts/ocr'
-import { Button, PageHeading, SelectField, SurfacePanel } from '../../../ui'
+import { Button, SelectField, SurfacePanel } from '../../../ui'
 import TaskCoordinate from './TaskCoordinate.vue'
 import WindowRecognition from './WindowRecognition.vue'
 import { matchText, parseMatchInput } from './match'
-import type { Scene, SourceLine } from './match'
+import type { SourceLine } from './match'
 
-const props = defineProps<{ title: string; back?: () => void; mode: 'ocr' | 'ghost' | 'announcement'; engine?: OcrEngine; capture?: WindowCapture }>()
+const props = defineProps<{ title: string; mode: 'ghost' | 'announcement'; engine?: OcrEngine; capture?: WindowCapture }>()
 const recognitionTimeoutMs = 20_000
 const maxBytes = 8 * 1024 * 1024
 const languages = [{ value: 'zh-Hans-CN', label: '简体中文' }, { value: 'en-US', label: '英语' }]
-const scenes = [{ value: 'character', label: '角色名称 / 等级' }, { value: 'announcement', label: '系统公告' }, { value: 'ghost', label: '大小鬼任务' }]
 const language = ref<OcrLanguage>('zh-Hans-CN')
-const selectedScene = ref<Scene>('character')
-const scene = computed(() => props.mode === 'ghost' || props.mode === 'announcement' ? props.mode : selectedScene.value)
 const file = shallowRef<File>()
 const result = shallowRef<OcrResult>()
 const busy = ref(false)
@@ -90,7 +87,7 @@ function analyze() {
   matchError.value = ''
   report.value = undefined
   try {
-    report.value = matchText(scene.value, sourceLines.value ?? parseMatchInput(text.value))
+    report.value = matchText(props.mode, sourceLines.value ?? parseMatchInput(text.value))
   } catch (error) {
     matchError.value = error instanceof SyntaxError ? '文字块 JSON 无效，请核对格式。'
       : error instanceof Error ? error.message : '无法读取输入。'
@@ -123,52 +120,47 @@ onBeforeUnmount(invalidate)
 </script>
 
 <template>
-  <div class="workbench-view recognition-page">
-    <PageHeading v-if="mode === 'ocr'" :title="title" description="主动选择单张本地图片；不上传、不保存原图。" />
-    <WindowRecognition v-else :title="title" :back="back" :capture="capture" :scene="mode" @review="review" />
-    <div v-show="mode === 'ocr' || toolsOpen" class="recognition-tools">
-      <SurfacePanel v-if="engine || mode === 'ocr'" as="section" variant="quiet" aria-label="截图文字识别" class="recognition-panel">
-        <p v-if="!engine">截图识别目前在 Windows 桌面版试用。在下方可以独立粘贴文字进行匹配。</p>
-        <template v-else>
-          <div class="recognition-controls">
+  <div class="recognition-page">
+    <WindowRecognition :title="title" :capture="capture" :scene="mode" @review="review" />
+    <div v-show="toolsOpen" class="recognition-tools">
+      <SurfacePanel v-if="engine" as="section" variant="quiet" aria-label="截图文字识别" class="recognition-panel">
+        <div class="recognition-controls">
+          <label class="zj-field">
+            <span class="zj-field-label">截图文件（PNG / JPEG，8 MiB 以内）</span>
+            <input class="zj-field-control" type="file" accept="image/png,image/jpeg" @change="choose">
+          </label>
+          <SelectField v-model="language" label="识别语言" :options="languages" :disabled="busy" />
+        </div>
+        <div class="recognition-actions">
+          <Button variant="primary" :loading="busy" :disabled="!file" @click="recognize">识别图片</Button>
+          <Button v-if="busy" @click="cancel">停止等待</Button>
+        </div>
+        <p v-if="ocrMessage" role="status">{{ ocrMessage }}</p>
+        <template v-if="result">
+          <p role="status">{{ result.engine }} · {{ result.language }} · {{ result.width }} × {{ result.height }} · {{ result.lines.length }} 行</p>
+          <p v-if="!result.lines.length">未识别到文字。</p>
+          <template v-else>
             <label class="zj-field">
-              <span class="zj-field-label">截图文件（PNG / JPEG，8 MiB 以内）</span>
-              <input class="zj-field-control" type="file" accept="image/png,image/jpeg" @change="choose">
+              <span class="zj-field-label">识别原文，可选择复制</span>
+              <textarea class="zj-field-control" rows="5" readonly :value="result.lines.map((line) => line.text).join('\n')" />
             </label>
-            <SelectField v-model="language" label="识别语言" :options="languages" :disabled="busy" />
-          </div>
-          <div class="recognition-actions">
-            <Button variant="primary" :loading="busy" :disabled="!file" @click="recognize">识别图片</Button>
-            <Button v-if="busy" @click="cancel">停止等待</Button>
-          </div>
-          <p v-if="ocrMessage" role="status">{{ ocrMessage }}</p>
-          <template v-if="result">
-            <p role="status">{{ result.engine }} · {{ result.language }} · {{ result.width }} × {{ result.height }} · {{ result.lines.length }} 行</p>
-            <p v-if="!result.lines.length">未识别到文字。</p>
-            <template v-else>
-              <label class="zj-field">
-                <span class="zj-field-label">识别原文，可选择复制</span>
-                <textarea class="zj-field-control" rows="5" readonly :value="result.lines.map((line) => line.text).join('\n')" />
-              </label>
-              <details>
-                <summary>文字块与原图坐标</summary>
-                <ul>
-                  <li v-for="line in result.lines" :key="line.id">
-                    {{ line.id }} · {{ line.text }}
-                    <small v-if="line.bounds">（{{ Math.round(line.bounds.x) }}, {{ Math.round(line.bounds.y) }}；{{ Math.round(line.bounds.width) }} × {{ Math.round(line.bounds.height) }}）</small>
-                  </li>
-                </ul>
-              </details>
-              <Button @click="useOcr">用识别文字匹配</Button>
-            </template>
+            <details>
+              <summary>文字块与原图坐标</summary>
+              <ul>
+                <li v-for="line in result.lines" :key="line.id">
+                  {{ line.id }} · {{ line.text }}
+                  <small v-if="line.bounds">（{{ Math.round(line.bounds.x) }}, {{ Math.round(line.bounds.y) }}；{{ Math.round(line.bounds.width) }} × {{ Math.round(line.bounds.height) }}）</small>
+                </li>
+              </ul>
+            </details>
+            <Button @click="useOcr">用识别文字匹配</Button>
           </template>
         </template>
       </SurfacePanel>
 
       <SurfacePanel as="section" variant="quiet" aria-label="文字匹配" class="recognition-panel">
-        <h2 ref="matchHeading" tabindex="-1">{{ mode === 'ocr' ? '独立文字匹配' : '手动匹配与原文' }}</h2>
+        <h2 ref="matchHeading" tabindex="-1">手动匹配与原文</h2>
         <form class="recognition-form" @submit.prevent="analyze">
-          <SelectField v-if="mode === 'ocr'" v-model="selectedScene" label="匹配场景" :options="scenes" @update:model-value="resetMatch" />
           <label class="zj-field">
             <span class="zj-field-label">原始文本或文字块 JSON</span>
             <textarea v-model="text" class="zj-field-control" rows="6" maxlength="16000" @input="editText" />

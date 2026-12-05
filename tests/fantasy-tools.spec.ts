@@ -5,7 +5,12 @@ import type { Page } from '@playwright/test'
 async function open(page: Page, label: string) {
   const nav = page.getByRole('navigation', { name: '梦幻助手二级导航' })
   if (!(await nav.isVisible())) await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' }).click()
-  await nav.getByRole('button', { name: label, exact: true }).click()
+  if (['活动日历', '养成计算器'].includes(label)) {
+    await nav.getByRole('button', { name: '工具箱', exact: true }).click()
+    await page.getByRole('region', { name: '工具箱', exact: true }).getByRole('button', { name: label, exact: true }).click()
+  } else {
+    await nav.getByRole('button', { name: label, exact: true }).click()
+  }
   return page.getByRole('region', { name: label, exact: true })
 }
 
@@ -27,7 +32,7 @@ test('calendar uses China dates, resolves month-boundary weekends and saves one 
   await calendar.getByRole('button', { name: '后一天' }).click()
   await expect(calendar.getByLabel('查看日期')).toHaveValue('2027-05-01')
   await page.reload()
-  const alarm = await open(page, '闹钟')
+  const alarm = await open(page, '定时提醒')
   const item = alarm.getByRole('listitem').filter({ hasText: '决战华山' })
   await expect(item).toHaveCount(1)
   await expect(item).toContainText('2027-04-30 19:30')
@@ -39,7 +44,7 @@ test('calendar uses China dates, resolves month-boundary weekends and saves one 
 test('daily alarm edited by keyboard fires outside its page and rolls to tomorrow', async ({ page }) => {
   await page.clock.install({ time: new Date('2027-05-01T04:00:00Z') })
   await page.goto('/')
-  const alarm = await open(page, '闹钟')
+  const alarm = await open(page, '定时提醒')
   await alarm.getByRole('button', { name: '新增闹钟' }).press('Enter')
   const dialog = page.getByRole('dialog', { name: '新增闹钟' })
   await expect(dialog.getByLabel('闹钟名称')).toBeFocused()
@@ -52,7 +57,7 @@ test('daily alarm edited by keyboard fires outside its page and rolls to tomorro
   await page.clock.fastForward(61_000)
   await expect(page.getByRole('status').filter({ hasText: '闹钟：每日任务' })).toBeVisible()
   await page.getByRole('button', { name: '关闭闹钟提醒横幅' }).click()
-  await open(page, '闹钟')
+  await open(page, '定时提醒')
   await expect(alarm.getByRole('listitem').filter({ hasText: '每日任务' })).toContainText('2027-05-02 12:01')
 })
 
@@ -78,7 +83,7 @@ test('calculator rejects invalid inputs, queries offline data and keeps tools us
   expect(await growth.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
   await growth.getByRole('button', { name: '单项计算' }).press('Enter')
   await expect(growth.getByLabel('飞升阶段')).toHaveValue('fly')
-  const resources = await open(page, '游戏资源')
+  const resources = await open(page, '游戏图鉴')
   await resources.getByLabel('资源分类').selectOption('门派')
   await resources.getByLabel('搜索名称或分类细节').fill('大唐官府')
   await expect(resources.getByRole('listitem')).toHaveCount(1)
@@ -86,9 +91,88 @@ test('calculator rejects invalid inputs, queries offline data and keeps tools us
   await resources.getByRole('button', { name: '大唐官府' }).press('Enter')
   await expect(page.getByRole('dialog', { name: '大唐官府' })).toContainText('门派')
   await page.keyboard.press('Escape')
-  const notices = await open(page, '维护公告')
-  await expect(notices.getByRole('link')).toHaveAttribute('href', 'https://xyq.163.com/news/update/')
-  await expect(notices.getByRole('link')).toHaveAttribute('rel', 'noopener noreferrer')
+})
+
+test('desktop maintenance docks inside the app, follows resize, and cleans up on close or failure', async ({ page, context }) => {
+  type Bounds = { x: number; y: number; width: number; height: number }
+  const requests: { type: string; bounds?: Bounds; close?: Bounds }[] = []
+  let fail = false
+  await page.exposeFunction('noticeTestInvoke', (cmd: string, args: { action?: typeof requests[number] }) => {
+    if (cmd === 'set_maintenance_view' && args.action) {
+      requests.push(args.action)
+      if (fail && args.action.type === 'show') throw new Error('notice-view-unavailable')
+    } else if (cmd === 'open_maintenance_notices') {
+      requests.push({ type: 'external' })
+    }
+    return []
+  })
+  await page.addInitScript(() => {
+    const host = window as unknown as { noticeTestInvoke: (cmd: string, args: unknown) => Promise<unknown> }
+    Object.assign(window, {
+      isTauri: true, __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+        transformCallback: () => 1, invoke: (cmd: string, args: unknown) => host.noticeTestInvoke(cmd, args) },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+    })
+  })
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const toolbox = await open(page, '工具箱')
+  const notice = toolbox.getByRole('button', { name: '维护公告', exact: true })
+  await notice.press('Enter')
+  const dialog = page.getByRole('dialog', { name: '维护公告' })
+  const close = dialog.getByRole('button', { name: '关闭弹窗' })
+  await expect(close).toBeFocused()
+  await expect(dialog.getByLabel('公告网页正文')).toHaveAttribute('tabindex', '0')
+  await expect(dialog.getByRole('button')).toHaveCount(1)
+  await expect(dialog.locator('header, footer')).toHaveCount(0)
+  const body = await dialog.getByLabel('公告网页正文').boundingBox()
+  const bounds = await dialog.boundingBox()
+  expect(body).not.toBeNull()
+  expect(bounds).not.toBeNull()
+  if (!body || !bounds) throw new Error('Expected visible notice bounds')
+  expect(bounds.x).toBeGreaterThan(0)
+  expect(bounds.y).toBeGreaterThan(0)
+  expect(bounds.x + bounds.width).toBeLessThan(700)
+  expect(bounds.y + bounds.height).toBeLessThan(600)
+  const closeBounds = await close.boundingBox()
+  if (!closeBounds) throw new Error('Expected a visible floating close control')
+  expect(requests.at(-1)).toEqual({ type: 'show', bounds: body, close: closeBounds })
+  const topInset = closeBounds.y - bounds.y
+  const rightInset = bounds.x + bounds.width - closeBounds.x - closeBounds.width
+  expect(topInset).toBeGreaterThan(0)
+  expect(rightInset).toBeCloseTo(topInset)
+  expect(body.y - bounds.y).toBeLessThan(16)
+  expect(closeBounds.y).toBeGreaterThan(body.y)
+  expect(body.x + body.width - closeBounds.x - closeBounds.width).toBeGreaterThanOrEqual(12)
+  expect(bounds.y + bounds.height - body.y - body.height).toBeCloseTo(body.y - bounds.y)
+  expect(context.pages()).toHaveLength(1)
+  await page.setViewportSize({ width: 850, height: 700 })
+  const latestLayout = () => requests.filter(({ type }) => type === 'show').at(-1)
+  await expect.poll(() => latestLayout()?.bounds?.width).toBeGreaterThan(body.width)
+  expect(latestLayout()?.close).toEqual(await close.boundingBox())
+  await page.keyboard.press('Tab')
+  await expect.poll(() => requests.at(-1)?.type).toBe('focus')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(notice).toBeFocused()
+  await expect.poll(() => requests.at(-1)?.type).toBe('hide')
+
+  await notice.press('Enter')
+  await expect(dialog.getByLabel('公告网页正文')).toHaveAttribute('tabindex', '0')
+  await close.click()
+  await expect(dialog).toBeHidden()
+  await expect(notice).toBeFocused()
+  await expect.poll(() => requests.at(-1)?.type).toBe('hide')
+
+  fail = true
+  await notice.press('Enter')
+  await expect(dialog.getByRole('alert')).toContainText('无法打开公告网页')
+  await dialog.getByRole('button', { name: '在系统浏览器查看' }).click()
+  await expect.poll(() => requests.at(-1)?.type).toBe('external')
+  await close.click()
+  await expect(notice).toBeFocused()
+  await expect.poll(() => requests.at(-1)?.type).toBe('hide')
 })
 
 test('growth plans hydrate role data, separate resource totals, and never persist trial edits', async ({ page }) => {

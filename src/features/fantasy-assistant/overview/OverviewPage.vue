@@ -134,7 +134,7 @@ refreshRecent()
 </script>
 
 <template>
-  <div class="workbench-view overview-page">
+  <div class="overview-page">
     <PageHeading title="总览" />
     <SurfacePanel v-if="!store" variant="quiet" class="overview-panel">
       <EmptyState title="本机经营统计" description="请在 Aye 桌面应用中查看已保存的收益账本与点卡数据。" />
@@ -154,7 +154,7 @@ refreshRecent()
         </SurfacePanel>
         <SurfacePanel v-if="economy" as="section" variant="quiet" class="overview-panel" aria-labelledby="overview-recent-title">
           <h2 id="overview-recent-title">近一个月</h2>
-          <p v-if="recentAccountError" role="alert">无法读取近期账号收支。</p>
+          <p v-if="recentAccountError" role="alert">无法读取近期经营收支。</p>
           <p v-else-if="!recentAccount" role="status">正在读取…</p>
           <dl v-else class="overview-strip">
             <div v-for="currency in (['coin', 'cny'] as const)" :key="currency">
@@ -168,7 +168,7 @@ refreshRecent()
           <h2 id="overview-shortcuts-title">快捷操作</h2>
           <div class="overview-shortcuts">
             <Button @click="emit('openLedger')">打开收益账本</Button>
-            <Button v-if="economy" @click="emit('openAccounts')">账号记账</Button>
+            <Button v-if="economy" @click="emit('openAccounts')">经营收支</Button>
             <Button v-if="economy" @click="emit('openWarehouse')">仓库</Button>
             <Button v-if="characters" @click="emit('openCharacters')">角色档案</Button>
           </div>
@@ -194,7 +194,7 @@ refreshRecent()
           <p v-else role="status">正在读取…</p>
         </SurfacePanel>
         <SurfacePanel v-if="goals && characters" as="section" variant="quiet" class="overview-panel" aria-label="养成进度">
-          <div class="overview-card-head"><h2>目标</h2><Button size="sm" @click="emit('openGoals')">打开目标</Button></div>
+          <div class="overview-card-head"><h2>养成目标</h2><Button size="sm" @click="emit('openGoals')">打开养成目标</Button></div>
           <p v-if="growthError" role="alert">无法读取角色或目标进度。</p>
           <template v-else-if="growth">
             <p>{{ growth.characters }} 个未归档角色 · {{ growth.complete }} / {{ growth.total }} 项目标达标</p>
@@ -205,7 +205,7 @@ refreshRecent()
         </SurfacePanel>
       </div>
       <SurfacePanel v-if="characters" as="section" variant="quiet" class="overview-panel" aria-labelledby="overview-team-title">
-        <div class="overview-card-head"><h2 id="overview-team-title">我的队伍</h2><Button size="sm" @click="emit('openCharacters')">管理角色</Button></div>
+        <div class="overview-card-head"><h2 id="overview-team-title">我的队伍</h2><Button size="sm" @click="emit('openCharacters')">打开角色档案</Button></div>
         <p v-if="growthError">无法读取角色。</p>
         <p v-else-if="!growth" role="status">正在读取角色…</p>
         <p v-else-if="!rosterByServer.size">暂无使用中的角色。</p>
@@ -260,10 +260,10 @@ refreshRecent()
           <p>本月 {{ loaded.completeSessions }} 条已结束记录。当前 {{ loaded.active }} 个角色仍在计时，不计入预估。点卡预估不视为已付支出，不从实际净收益中扣除。</p>
         </SurfacePanel>
       </template>
-      <SurfacePanel v-if="economy && isEarningsMonth(month)" as="section" class="overview-panel" variant="quiet" aria-label="账号独立收支">
-        <div class="overview-controls"><h2>账号独立收支</h2><Button @click="emit('openAccounts')">打开账号</Button></div>
-        <p v-if="accountError" role="alert">无法读取本月账号收支。</p>
-        <p v-else-if="!account" role="status">正在读取账号…</p>
+      <SurfacePanel v-if="economy && isEarningsMonth(month)" as="section" class="overview-panel" variant="quiet" aria-label="经营收支">
+        <div class="overview-controls"><h2>经营收支</h2><Button @click="emit('openAccounts')">打开经营收支</Button></div>
+        <p v-if="accountError" role="alert">无法读取本月经营收支。</p>
+        <p v-else-if="!account" role="status">正在读取经营收支…</p>
         <table v-else class="overview-table">
           <thead><tr><th scope="col">币种</th><th scope="col">净收入（扣手续费）</th><th scope="col">支出</th><th scope="col">净额</th></tr></thead>
           <tbody>

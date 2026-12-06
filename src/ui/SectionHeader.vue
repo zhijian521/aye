@@ -10,7 +10,10 @@ withDefaults(defineProps<{
 <template>
   <header class="section-header">
     <div class="section-copy">
-      <component :is="as" :id="headingId" class="section-title">{{ title }}</component>
+      <div class="section-title-line">
+        <component :is="as" :id="headingId" class="section-title">{{ title }}</component>
+        <slot name="badge" />
+      </div>
       <p v-if="description">{{ description }}</p>
     </div>
     <div v-if="$slots.actions" class="section-actions"><slot name="actions" /></div>
@@ -20,6 +23,7 @@ withDefaults(defineProps<{
 <style scoped>
 .section-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .section-copy { flex: 1 1 10rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.section-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 .section-title { margin: 0; font-size: var(--zj-section-heading-size, 16px); font-weight: 400; line-height: 1.35; }
 .section-copy p { margin: 4px 0 0; color: var(--zj-ui-muted, #47554d); font-size: 12px; }
 .section-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-inline-size: 100%; margin-inline-start: auto; min-block-size: 22px; }

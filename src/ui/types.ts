@@ -58,6 +58,12 @@ export interface ActivityMark {
   state: 'normal' | 'issue' | 'missing'
 }
 
+export interface MetricBreakdownItem {
+  id: string
+  label: string
+  value: string | number
+}
+
 export interface MetricComparison {
   value: string | number
   baseline: string
@@ -73,4 +79,15 @@ export interface DotDistributionPoint {
   planned: number | null
   current?: boolean
   event?: string
+}
+
+export interface DataTableColumn {
+  key: string
+  label: string
+  numeric?: boolean
+}
+
+export interface DataTableRow {
+  id: string | number
+  cells: Readonly<Record<string, string | number | null | undefined>>
 }

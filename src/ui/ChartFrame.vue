@@ -1,31 +1,18 @@
 <script setup lang="ts">
-import { onUpdated, ref, useTemplateRef, watch } from 'vue'
+import { useTemplateRef } from 'vue'
+import { useHorizontalOverflow } from './horizontal-overflow'
 
 withDefaults(defineProps<{
   label: string
   headers: readonly string[]
   rows: readonly { id: string; label: string; cells: readonly string[] }[]
+  annotation?: { label: string; event?: string }
   dataLabel?: string
   emptyLabel?: string
 }>(), { dataLabel: '查看图表数据', emptyLabel: '暂无图表数据' })
 
 const plot = useTemplateRef<HTMLElement>('plot')
-const scrollable = ref(false)
-
-function syncOverflow() {
-  const element = plot.value
-  scrollable.value = !!element && element.scrollWidth > element.clientWidth
-}
-
-watch(plot, (element, _previous, onCleanup) => {
-  syncOverflow()
-  const Observer = element?.ownerDocument.defaultView?.ResizeObserver
-  if (!element || !Observer) return
-  const observer = new Observer(syncOverflow)
-  observer.observe(element)
-  onCleanup(() => observer.disconnect())
-}, { flush: 'post' })
-onUpdated(syncOverflow)
+const scrollable = useHorizontalOverflow(plot)
 </script>
 
 <template>
@@ -38,6 +25,9 @@ onUpdated(syncOverflow)
           <div aria-hidden="true"><slot /></div>
         </div>
       </div>
+      <p v-if="annotation?.event" class="chart-annotation">
+        <span class="annotation-time">{{ annotation.label }}</span> {{ annotation.event }}
+      </p>
       <details class="chart-data">
         <summary>{{ dataLabel }}</summary>
         <table :aria-label="label">
@@ -77,6 +67,9 @@ onUpdated(syncOverflow)
 .chart-frame :deep(.chart-series) { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(var(--zj-chart-column-size, 28px), 1fr); }
 .chart-frame :deep(.chart-column) { display: grid; grid-template-rows: var(--_plot-height) auto; gap: 4px; min-inline-size: 0; text-align: center; }
 .chart-frame :deep(.chart-category) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline: 2px; }
+.chart-annotation { margin: 0; display: flex; align-items: baseline; gap: 6px; min-inline-size: 0; overflow-wrap: anywhere; }
+.annotation-time { flex: none; color: var(--zj-ink, #101011); }
+.annotation-time::before { content: ''; display: inline-block; inline-size: 6px; block-size: 6px; border-radius: 50%; background: var(--zj-chart-time-event, #ad6152); margin-inline-end: 5px; }
 .chart-data { border-block-start: 1px solid var(--_chart-edge); padding-block-start: 7px; }
 .chart-data summary { inline-size: fit-content; border-radius: 3px; cursor: pointer; }
 .chart-data summary:focus-visible { outline: 2px solid var(--zj-focus, #263e35); outline-offset: 2px; }
@@ -84,4 +77,5 @@ onUpdated(syncOverflow)
 .chart-data :is(th, td) { padding: 4px 7px; border-block-end: 1px solid var(--_chart-edge); text-align: start; font-weight: 400; overflow-wrap: anywhere; }
 .chart-data thead { color: var(--zj-ink, #101011); }
 .chart-empty { margin: 0; padding: 20px 0; text-align: center; }
+@media (forced-colors: active) { .annotation-time::before { background: CanvasText; forced-color-adjust: none; } }
 </style>

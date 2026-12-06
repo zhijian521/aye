@@ -3,7 +3,7 @@ import { Play, Plus, Square } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 
 import type { EarningsStore, PointCardMonth, PointCardRole, PointCardSession } from '../../contracts/earnings'
-import { Button, Dialog, SelectField, SurfacePanel, TextField } from '../../ui'
+import { Button, DateTimeField, Dialog, SelectField, SurfacePanel, TextField } from '../../ui'
 import MetricStrip from './MetricStrip.vue'
 import { useLedgerWrites } from './ledger-writes'
 import { compactCoins, dayChangePercent, estimateCardCost, isCalendarDay, isEarningsMonth, ledgerErrorMessage, MAX_POINT_CARD_MINUTES,
@@ -296,10 +296,7 @@ onUnmounted(() => { clearInterval(interval); loadSequence += 1; summarySequence 
           <form v-else-if="tray === 'backfill'" class="earnings-dialog-form" aria-label="补记点卡记录" novalidate @submit.prevent="backfill">
             <div class="earnings-fields">
               <SelectField v-model="roleId" label="补记角色" autofocus :options="options" :disabled="locked" />
-              <label class="zj-field earnings-date">
-                <span class="zj-field-label">补记日期</span>
-                <input v-model="date" class="zj-field-control" type="date" :max="today()" :disabled="locked" required />
-              </label>
+              <DateTimeField label="补记日期" v-model="date" type="date" :max="today()" :disabled="locked" required />
               <TextField v-model="minutes" label="在线分钟数" autocomplete="off" inputmode="numeric" :disabled="locked" required />
             </div>
             <div class="earnings-actions">
@@ -309,10 +306,7 @@ onUnmounted(() => { clearInterval(interval); loadSequence += 1; summarySequence 
           <div v-else-if="tray === 'history'">
             <p class="earnings-feedback">这里记录预计点卡成本，不计为已支付支出。</p>
             <div class="earnings-fields earnings-form">
-              <label class="zj-field earnings-date">
-                <span class="zj-field-label">点卡月份</span>
-                <input v-model="month" class="zj-field-control" type="month" :disabled="busy" />
-              </label>
+              <DateTimeField label="点卡月份" v-model="month" type="month" :disabled="busy" />
               <SelectField v-model="roleFilter" label="筛选点卡角色" :options="[{ value: '', label: '所有角色' }, ...options]" />
             </div>
             <p v-if="!isEarningsMonth(month)" class="earnings-feedback">请选择有效的点卡月份。</p>

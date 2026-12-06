@@ -32,9 +32,11 @@ const emit = defineEmits<{ activate: [node: DocumentNode] }>()
         <span class="tree-label">{{ node.label }}</span>
         <CountBadge v-if="node.count !== undefined" :count="node.count" />
       </button>
-      <DocumentTreeBranch v-if="node.children?.length && expanded.has(node.id)" class="zj-enter"
-        :nodes="node.children" :selected="selected" :expanded="expanded" :level="level + 1"
-        @activate="emit('activate', $event)" />
+      <Transition v-if="node.children?.length" name="zj-reveal" @before-leave="el => el.setAttribute('inert', '')" @before-enter="el => el.removeAttribute('inert')">
+        <div v-if="expanded.has(node.id)" class="zj-reveal">
+          <div class="zj-reveal-inner"><DocumentTreeBranch :nodes="node.children" :selected="selected" :expanded="expanded" :level="level + 1" @activate="emit('activate', $event)" /></div>
+        </div>
+      </Transition>
     </li>
   </ul>
 </template>
@@ -79,5 +81,5 @@ const emit = defineEmits<{ activate: [node: DocumentNode] }>()
 .tree-row .zj-icon { color: var(--zj-muted); width: 15px; height: 15px; }
 .tree-row:hover, .tree-row[aria-current] { background: #24242419; }
 .tree-row[aria-current] .zj-icon { color: var(--zj-ink); }
-.tree-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tree-label { flex: 1; line-height: 18px; transform: translateY(1px); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

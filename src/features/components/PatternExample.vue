@@ -5,12 +5,13 @@ import {
   ActivityStrip, Button, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart,
   QueueItem, SectionHeader, SegmentedControl, StatusRow, ZhijianIcons,
 } from '../../ui'
-import { sampleActivity, sampleCurrentTime, sampleDotPoints } from './examples'
+import { sampleActivity, sampleCurrentTime, sampleDotPoints, sampleEventId } from './examples'
 
 defineProps<{ kind: string }>()
 const revision = ref(1)
 const unread = ref(true)
-const expanded = ref(false)
+const queueFinishes = [{ variant: 'quiet', label: '浅底' }, { variant: 'raised', label: '浮起' }, { variant: 'glass', label: '反光' }] as const
+const details = ref({ quiet: false, raised: false, glass: false })
 const opened = ref(false)
 const range = ref('default')
 const recent = sampleActivity('111101-01111')
@@ -53,13 +54,16 @@ const dotPoints = computed(() => range.value === 'empty' ? [] : range.value === 
     </InlineNotice>
   </div>
   <div v-else-if="kind === 'QueueItem'" class="pattern-example compact">
-    <QueueItem v-model="expanded" title="检查同步范围" reference="RQ-021" time="8 分钟前">
-      新加入的资料可在确认范围后纳入下一次同步。
-      <template #actions>
-        <Button size="sm" variant="primary" @click="opened = !opened">{{ opened ? '隐藏详情' : '查看详情' }}</Button>
-      </template>
-      <div v-if="opened" role="status">本次示例包含文档和备份两个目录。</div>
-    </QueueItem>
+    <div v-for="finish in queueFinishes" :key="finish.variant" class="finish-example">
+      <span class="finish-label">{{ finish.label }}</span>
+      <QueueItem :variant="finish.variant" title="检查同步范围" summary="发现两个尚未纳入备份的目录。" reference="RQ-021" time="8 分钟前">
+        新加入的资料可在确认范围后纳入下一次同步。
+        <template #actions>
+          <Button size="sm" variant="primary" @click="details[finish.variant] = !details[finish.variant]">{{ details[finish.variant] ? '隐藏详情' : '查看详情' }}</Button>
+        </template>
+        <div v-if="details[finish.variant]" role="status">本次示例包含文档和备份两个目录。</div>
+      </QueueItem>
+    </div>
   </div>
   <div v-else-if="kind === 'ActivityStrip'" class="pattern-example compact">
     <div class="example-line"><span>最近 12 次运行</span><ActivityStrip label="从旧到新" :items="recent" /></div>
@@ -77,14 +81,16 @@ const dotPoints = computed(() => range.value === 'empty' ? [] : range.value === 
     <SegmentedControl v-model="range" label="图表数据场景" :options="ranges" />
     <div class="example-well chart-well">
       <IsometricBarChart v-if="kind === 'IsometricBarChart'" label="时段运行分布" :points="dotPoints"
-        actual-label="已运行" :current-marker="`当前 ${sampleCurrentTime}`" />
-      <DotDistributionChart v-else label="时段运行分布" :points="dotPoints" actual-label="已运行" :current-marker="`当前 ${sampleCurrentTime}`" />
+        actual-label="已运行" :current-marker="`当前 ${sampleCurrentTime}`" :highlighted-event-id="sampleEventId" />
+      <DotDistributionChart v-else label="时段运行分布" :points="dotPoints" actual-label="已运行" :current-marker="`当前 ${sampleCurrentTime}`" :highlighted-event-id="sampleEventId" />
     </div>
   </div>
 </template>
 
 <style scoped>
 .pattern-example { display: grid; gap: 12px; min-inline-size: 0; }
+.finish-example { display: grid; gap: 5px; }
+.finish-label { font-size: 12px; color: var(--zj-ui-muted); }
 .pattern-example.compact { inline-size: min(100%, 540px); }
 .pattern-example > p { margin: 0; color: var(--zj-ui-muted); font-size: 12px; }
 .example-line { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }

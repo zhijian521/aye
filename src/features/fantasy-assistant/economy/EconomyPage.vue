@@ -3,7 +3,7 @@ import { ArrowDownLeft, ArrowUpRight, Archive, History, Plus } from '@lucide/vue
 import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { AccountEntry, Currency, EconomyStore, PricePoint, StockChange, StockItem } from '../../../contracts/economy'
-import { Button, Dialog, PageHeading, SelectField, SurfacePanel, TextField } from '../../../ui'
+import { Button, DateTimeField, Dialog, PageHeading, SelectField, SurfacePanel, TextField } from '../../../ui'
 import { isCalendarDay, isEarningsMonth, positiveInteger, today } from '../earnings-ledger'
 import WarehouseInventory from './WarehouseInventory.vue'
 import LiquidPriceCard from './LiquidPriceCard.vue'
@@ -411,7 +411,7 @@ watch(locked, (value) => { if (props.embedded) emit('busy', value) })
       </Dialog>
       <Dialog v-if="mode === 'accounts'" v-model:open="accountHistory" title="收支历史" size="lg">
         <div class="economy-controls">
-          <label class="zj-field"><span class="zj-field-label">账目月份</span><input v-model="historyMonth" class="zj-field-control" type="month" autofocus /></label>
+          <DateTimeField label="账目月份" v-model="historyMonth" type="month" autofocus />
           <SelectField v-model="currencyFilter" label="查看币种" :options="[{ value: 'all', label: '全部币种' }, ...currencies]" />
           <TextField v-model="query" label="搜索物品" placeholder="搜索物品、分类或备注" inputmode="search" />
         </div>
@@ -455,7 +455,7 @@ watch(locked, (value) => { if (props.embedded) emit('busy', value) })
             <TextField v-model="form.category" label="分类" maxlength="40" :disabled="!!currentStock || fixedQuote" required />
             <TextField v-if="action === 'stock'" v-model="form.delta" label="库存增减（出库填负数）" inputmode="numeric" required />
             <template v-else>
-              <label class="zj-field"><span class="zj-field-label">记录日期</span><input v-model="form.day" class="zj-field-control" type="date" required /></label>
+              <DateTimeField label="记录日期" v-model="form.day" type="date" required />
               <SelectField v-model="form.currency" label="币种" :options="currencies" :disabled="fixedQuote" />
               <TextField v-model="form.amount" :label="editingQuote ? '单价' : '总金额（手续费前）'" :autofocus="fixedQuote" :inputmode="form.currency === 'cny' ? 'decimal' : 'numeric'" required />
               <TextField v-if="editingQuote" v-model="form.server" label="服务器" :disabled="fixedQuote" maxlength="60" required />

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Button, Dialog, SurfacePanel, TextField } from '../../../ui'
+import { Button, DateTimeField, Dialog, SurfacePanel, TextField } from '../../../ui'
 import ToolHeading from './ToolHeading.vue'
 import { activitySchedule, chinaDay, dayTime, shiftDay } from './calendar'
 import type { Alarms } from './alarms'
@@ -53,7 +53,7 @@ function add(item: ReturnType<typeof activitySchedule>[number]) {
     </ToolHeading>
     <SurfacePanel class="mh-tool-panel" variant="quiet">
       <div class="mh-tool-fields">
-        <label class="zj-field"><span class="zj-field-label">查看日期</span><input :value="selected" class="zj-field-control" type="date" @input="changeDay(($event.target as HTMLInputElement).value)" /></label>
+        <DateTimeField label="查看日期" :model-value="selected" type="date" @update:model-value="changeDay" />
         <TextField v-model="search" label="筛选活动" maxlength="60" />
       </div>
     </SurfacePanel>

@@ -41,7 +41,7 @@ watch([categoryStart, () => props.categoryId, () => props.navigationRequest], as
 <template>
   <div v-if="group" class="component-gallery">
     <div ref="categoryStart" class="category-start">
-      <PageHeading class="directory-heading" :title="group.label" :description="group.description">
+      <PageHeading :title="group.label" :description="group.description">
         <template #actions><span class="directory-count">{{ examples.length }} 项</span></template>
       </PageHeading>
       <nav v-if="examples.length > 1" :id="indexId" class="jump-index" aria-label="快速定位组件" tabindex="-1">
@@ -67,7 +67,6 @@ watch([categoryStart, () => props.categoryId, () => props.navigationRequest], as
 <style scoped>
 .component-gallery { display: grid; gap: 24px; min-inline-size: 0; max-inline-size: 1080px; margin-inline: auto; }
 .category-start { display: grid; gap: 14px; min-inline-size: 0; container-type: inline-size; }
-.directory-heading :deep(.heading-description) { display: block; margin: 5px 0 0; }
 .directory-count { color: var(--zj-ui-muted); white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; }
 .jump-index { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; scroll-margin-block-start: 12px; }
 .jump-index:focus-visible { outline: 2px solid var(--zj-focus); outline-offset: 4px; border-radius: 4px; }

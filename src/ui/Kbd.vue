@@ -11,7 +11,8 @@
   border-color: var(--zj-keycap-border, #42474640);
   border-radius: 5px;
   background: var(--zj-keycap-surface, #f3f7f44a);
-  box-shadow: 0 1px #42474626;
+  border-block-end: 2px solid var(--zj-keycap-edge, #65696780);
+  box-shadow: inset 0 1px #ffffff65, 0 1px 0 #3c403f65, 0 2px 2px #24262522;
   color: inherit;
   font: inherit;
   font-size: 11px;

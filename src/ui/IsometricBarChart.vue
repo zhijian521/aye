@@ -12,6 +12,7 @@ const props = withDefaults(defineProps<{
   plannedLabel?: string
   currentLabel?: string
   currentMarker?: string
+  highlightedEventId?: string
   eventLabel?: string
   missingLabel?: string
   dataLabel?: string
@@ -57,6 +58,7 @@ const ticks = computed(() => {
     ...point, tickLabel: point.tickLabel ?? (index % stride === 0 ? point.label : ''),
   })).filter(point => point.tickLabel)
 })
+const annotation = computed(() => props.points.find(point => point.id === props.highlightedEventId && point.event))
 const rows = computed(() => counts.value.map(({ id, label, actualValue, plannedValue, current, event }) => ({
   id, label, cells: [String(actualValue ?? props.missingLabel), String(plannedValue ?? props.missingLabel),
     current ? props.currentLabel : '—', event || '—'],
@@ -68,7 +70,7 @@ function normalizeCount(value: number | null) {
 </script>
 
 <template>
-  <ChartFrame class="isometric-chart" :label="label" :rows="rows" :data-label="dataLabel" :empty-label="emptyLabel"
+  <ChartFrame class="isometric-chart" :label="label" :annotation="annotation" :rows="rows" :data-label="dataLabel" :empty-label="emptyLabel"
     :headers="[categoryLabel, actualLabel, plannedLabel, currentLabel, eventLabel]">
     <template #legend>
       <div class="chart-legend">
@@ -123,12 +125,12 @@ function normalizeCount(value: number | null) {
 <style scoped>
 .isometric-chart {
   container-type: inline-size;
-  --_iso-edge: var(--zj-iso-edge, #bcc6ca);
+  --_iso-edge: var(--zj-iso-edge, #666f6c);
   --_iso-accent: var(--zj-chart-current-accent, #d3e778);
 }
 .iso-key {
-  inline-size: 8px; block-size: 8px; border: 1px solid var(--zj-chart-planned-edge, #7b878c);
-  background: var(--zj-iso-front, #f9fbfb);
+  inline-size: 8px; block-size: 8px; border: 1px solid var(--zj-chart-planned-edge, #646d69);
+  background: var(--zj-iso-front, #a1aaa6);
 }
 .planned-key { border-style: dashed; background: transparent; }
 .event-key { background: var(--zj-chart-time-event, #ad6152); }
@@ -140,16 +142,16 @@ function normalizeCount(value: number | null) {
   background: var(--zj-chart-reference-surface, #f2f4f5);
 }
 .iso-plot svg { display: block; inline-size: 100%; }
-.floor { fill: var(--zj-iso-floor, #e9edef); stroke: var(--_iso-edge); }
+.floor { fill: var(--zj-iso-floor, #afb5b2); stroke: var(--_iso-edge); }
 .floor-rule, .axis, .axis-tick path { fill: none; stroke: var(--_iso-edge); }
-.front { fill: var(--zj-iso-front, #f9fbfb); }
-.side { fill: var(--zj-iso-side, #c9d1d5); }
-.top { fill: var(--zj-iso-top, #e6ecef); }
+.front { fill: var(--zj-iso-front, #a1aaa6); }
+.side { fill: var(--zj-iso-side, #7b8581); }
+.top { fill: var(--zj-iso-top, #b8c1bc); }
 .event-top { fill: var(--zj-chart-time-event, #ad6152); }
 .iso-column path { stroke: var(--_iso-edge); stroke-width: .75; stroke-linejoin: round; }
-.iso-column .planned { stroke: var(--zj-chart-planned-edge, #7b878c); stroke-dasharray: 2 1.5; }
+.iso-column .planned { stroke: var(--zj-chart-planned-edge, #646d69); stroke-dasharray: 2 1.5; }
 .hatch-line { stroke: var(--_iso-edge); stroke-width: .75; }
-.iso-column .zero { fill: var(--zj-iso-top, #e6ecef); }
+.iso-column .zero { fill: var(--zj-iso-top, #b8c1bc); }
 .iso-column .missing { stroke: var(--zj-chart-time-event, #ad6152); }
 .axis-tick text { fill: var(--_chart-muted); font-size: 11px; }
 .now-rule { fill: none; stroke: var(--zj-chart-time-ink, #22272a); stroke-dasharray: 2.5 2.5; }

@@ -4,8 +4,7 @@ import { computed, onMounted, ref, shallowRef } from 'vue'
 import { characterMetricGroups } from '../../../contracts/characters'
 import type { CharacterProfile, CharacterStore } from '../../../contracts/characters'
 import type { ComboGoalItem, GoalDraft, GoalMetric, GoalRecord, GoalStore } from '../../../contracts/goals'
-import { Button, Checkbox, Dialog, PageHeading, SelectField, SurfacePanel, TextField } from '../../../ui'
-import GoalProgress from './GoalProgress.vue'
+import { Button, Checkbox, ConfirmDialog, Dialog, PageHeading, ProgressIndicator, SelectField, SurfacePanel, TextField } from '../../../ui'
 import { characterProgress, comboProgress, formatHundredths, parseHundredths } from './progress'
 
 const props = defineProps<{ title: string; store?: GoalStore; characterStore?: CharacterStore }>()
@@ -235,7 +234,7 @@ onMounted(refresh)
             </div>
           </header>
           <div class="goal-progress-layout">
-            <GoalProgress shape="ring" glass :percent="percent" :label="`${record.draft.name}总体进度`" />
+            <ProgressIndicator missing-label="待补录" shape="ring" caption="总体进度" :percent="percent" :label="`${record.draft.name}总体进度`" />
             <div v-if="record.draft.kind === 'manual'" class="goal-progress-detail">
               <p>手工累计：{{ formatHundredths(record.progressHundredths) }} / {{ formatHundredths(record.draft.targetHundredths) }} {{ record.draft.unit }}</p>
               <p v-if="record.draft.memberIds.length">关联：{{ record.draft.memberIds.map((id) => characters.find(({ draft }) => draft.id === id)?.draft.name ?? '不可用角色').join('、') }}</p>
@@ -245,8 +244,8 @@ onMounted(refresh)
               <ul class="goal-rows goal-member-list">
                 <li v-for="row in rule.rows" :key="row.id">
                   <span>{{ row.name }}</span>
-                  <GoalProgress :label="`${row.name}的进度`" :percent="row.percent" :value-text="row.value === null ? states[row.state] : `${row.value} / ${row.target}`" />
-                  <span>{{ row.value === null ? states[row.state] : `${row.value} / ${row.target}` }}</span>
+                  <ProgressIndicator :missing-label="states[row.state]" :label="`${row.name}的进度`" :percent="row.percent" :value-text="row.value === null ? states[row.state] : `${row.value} / ${row.target}`" />
+                  <span v-if="row.value !== null">{{ row.value }} / {{ row.target }}</span>
                 </li>
               </ul>
             </div>
@@ -257,8 +256,8 @@ onMounted(refresh)
                 <ul class="goal-rows goal-member-list">
                   <li v-for="(row, index) in group.rows" :key="index">
                     <span>{{ row.metric?.name ?? '等级' }}</span>
-                    <GoalProgress :label="`${group.name}的${row.metric?.name ?? '等级'}进度`" :percent="row.percent" :value-text="row.value === null ? states[row.state] : `${row.value} / ${row.target}`" />
-                    <span>{{ row.value === null ? states[row.state] : `${row.value} / ${row.target}` }}</span>
+                    <ProgressIndicator :missing-label="states[row.state]" :label="`${group.name}的${row.metric?.name ?? '等级'}进度`" :percent="row.percent" :value-text="row.value === null ? states[row.state] : `${row.value} / ${row.target}`" />
+                    <span v-if="row.value !== null">{{ row.value }} / {{ row.target }}</span>
                   </li>
                 </ul>
               </details>
@@ -312,14 +311,9 @@ onMounted(refresh)
           </li>
         </ul>
       </Dialog>
-      <Dialog v-model:open="removing" :title="removingAdjustmentId ? '删除进度记录' : '删除目标'" :dismissible="!working">
-        <p>{{ removingAdjustmentId ? '删除所选进度记录后会重算累计值。' : '删除会一并移除该目标的进度流水，不影响角色或收益账本。' }}</p>
-        <p v-if="error" role="alert">{{ error }}</p>
-        <template #footer>
-          <Button :disabled="working" autofocus @click="removing = false">取消</Button>
-          <Button variant="primary" :loading="working" @click="remove">确认删除</Button>
-        </template>
-      </Dialog>
+      <ConfirmDialog v-model:open="removing" :title="removingAdjustmentId ? '删除进度记录' : '删除目标'"
+        :description="removingAdjustmentId ? '删除所选进度记录后会重算累计值。' : '删除会一并移除该目标的进度流水，不影响角色或收益账本。'"
+        confirm-label="确认删除" :error="error" :busy="working" @confirm="remove" />
     </template>
   </div>
 </template>

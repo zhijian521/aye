@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import type { EarningsStore } from '../../contracts/earnings'
-import { Button, Dialog } from '../../ui'
+import { Button, Dialog, FileField } from '../../ui'
 import { ledgerErrorMessage } from './earnings-ledger'
 import { useLedgerWrites } from './ledger-writes'
 
@@ -10,8 +10,7 @@ const props = defineProps<{ store: EarningsStore }>()
 const emit = defineEmits<{ restored: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 const writes = useLedgerWrites(props.store)
-const file = ref<File>()
-const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
+const file = ref<File | null>(null)
 const confirmed = ref(false)
 const exporting = ref(false)
 const feedback = ref('')
@@ -23,16 +22,14 @@ const busy = computed(() => exporting.value || restoring.value)
 
 watch(open, (value) => {
   if (value) return
-  if (fileInput.value) fileInput.value.value = ''
-  file.value = undefined
+  file.value = null
   confirmed.value = false
   feedback.value = ''
   error.value = ''
 })
 
-function selectFile(event: Event) {
-  const input = event.currentTarget as HTMLInputElement
-  file.value = input.files?.[0]
+function selectFile(selected: File | null) {
+  file.value = selected
   confirmed.value = false
   error.value = ''
   feedback.value = ''
@@ -80,8 +77,7 @@ async function restoreBackup() {
     }
     await props.store.restoreBackup(text)
     emit('restored')
-    if (fileInput.value) fileInput.value.value = ''
-    file.value = undefined
+    file.value = null
     confirmed.value = false
     feedback.value = '已恢复备份，本机账本已刷新。'
   } catch (cause) {
@@ -101,11 +97,7 @@ async function restoreBackup() {
     <form class="earnings-form" @submit.prevent="restoreBackup">
       <p class="earnings-feedback">恢复会替换当前账本，不会合并。建议先导出当前账本，只接受 Aye 的备份文件。</p>
       <p v-if="!canRestore" class="earnings-feedback">请先处理未确认的记账、速记或点卡操作。</p>
-      <label class="zj-field">
-        <span class="zj-field-label">Aye 备份文件</span>
-        <input ref="fileInput" class="zj-field-control" type="file" accept=".json,application/json"
-          :disabled="busy || !canRestore" @change="selectFile" />
-      </label>
+      <FileField :model-value="file" label="Aye 备份文件" accept=".json,application/json" :disabled="busy || !canRestore" @update:model-value="selectFile" />
       <label class="earnings-feedback">
         <input v-model="confirmed" type="checkbox" :disabled="!file || busy || !canRestore" />
         我确认用此文件替换本机账本

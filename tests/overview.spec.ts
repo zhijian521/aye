@@ -76,7 +76,7 @@ test('overview displays signed chart values, keyboard-readable data, and links t
   for (const region of ['近一周', '近一个月', '快捷操作', '收益趋势', '我的队伍']) {
     await expect(view.getByRole('region', { name: region, exact: true })).toBeVisible()
   }
-  const monthPicker = view.getByLabel('统计月份')
+  const monthPicker = view.getByLabel('统计月份', { exact: true })
   const currentMonth = await monthPicker.inputValue()
   await expect(view.getByRole('region', { name: '近一周' }).getByText('速记净额')).toBeVisible()
   await expect(view.getByRole('region', { name: '近一个月' }).getByText('人民币', { exact: true })).toBeVisible()
@@ -96,7 +96,7 @@ test('overview displays signed chart values, keyboard-readable data, and links t
   await view.getByText('查看每日收支明细').press('Enter')
   await expect(view.getByRole('row', { name: '24 日 0 1,500 -1,500' })).toBeVisible()
   expect(await view.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
-  await view.getByLabel('统计月份').fill('2024-04')
+  await view.getByLabel('统计月份', { exact: true }).fill('2024-04')
   await expect(view.getByText('本月尚无账目。')).toBeVisible()
   await view.getByRole('button', { name: '打开收益账本' }).click()
   await expect(page.getByRole('region', { name: '收益账本', exact: true })).toBeVisible()

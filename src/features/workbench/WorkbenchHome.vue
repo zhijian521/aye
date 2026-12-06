@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MetricCard, PageHeading, ShortcutCard } from '../../ui'
+import { CountBadge, PageHeading, ShortcutCard } from '../../ui'
 import type { ShortcutItem } from '../../ui'
 
 defineProps<{
@@ -12,16 +12,15 @@ const emit = defineEmits<{ navigate: [page: string] }>()
 <template>
   <div>
     <PageHeading title="Aye" :description="description" />
-    <MetricCard class="module-count" label="工作台入口" :value="destinations.length" />
     <section class="module-section" aria-labelledby="module-section-title">
-      <h2 id="module-section-title">快捷入口</h2>
+      <div class="module-heading"><h2 id="module-section-title">快捷入口</h2><CountBadge :count="destinations.length" /></div>
       <ShortcutCard :items="destinations" @select="emit('navigate', $event)" />
     </section>
   </div>
 </template>
 
 <style scoped>
-.module-count { margin-block-start: 32px; }
+.module-heading { display: flex; align-items: center; gap: 8px; }
 .module-section { display: grid; gap: 14px; margin-block-start: 32px; }
 .module-section h2 { margin: 0; font-size: 19px; }
 </style>

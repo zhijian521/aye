@@ -2,13 +2,14 @@
 import { computed, ref, useId } from 'vue'
 import {
   ActionRow, Button, CountBadge, DocumentTree, EmptyState, IconRail, LoadingState,
-  Dialog, MetricCard, PageHeading, ProfileHeader, RailFlyout, ZhijianIcons, SearchField, ShortcutCard, SidebarNav, SidebarToggle, SurfacePanel, StatusBadge, Switch, Tabs, vTooltip,
+  Dialog, MetricBreakdown, MetricCard, PageHeading, ProfileHeader, RailFlyout, ZhijianIcons, SearchField, ShortcutCard, SidebarNav, SidebarToggle, SurfacePanel, StatusBadge, Switch, Tabs, vTooltip,
 } from '../../ui'
 import type { MetricComparison, NavigationGroup, NavigationItem, ShortcutItem, TabItem } from '../../ui'
 import { sampleDocuments } from './examples'
 import { isControlExample } from './catalog'
 import type { componentCatalog } from './catalog'
 import AppShellExample from './AppShellExample.vue'
+import FieldDataExample from './FieldDataExample.vue'
 import ControlExample from './ControlExample.vue'
 import OverviewPattern from './OverviewPattern.vue'
 import IsometricBarPattern from './IsometricBarPattern.vue'
@@ -17,6 +18,7 @@ import PatternExample from './PatternExample.vue'
 const { entry, anchorId } = defineProps<{ entry: (typeof componentCatalog)[number]; anchorId: string }>()
 const id = useId()
 
+const fieldDataExamples = new Set(['DateTimeField', 'TextareaField', 'FileField', 'Disclosure', 'ConfirmDialog', 'DataTable', 'ProgressIndicator'])
 const patternExamples = new Set([
   'IconButton', 'IndicatorDot', 'SectionHeader', 'InlineNotice', 'QueueItem', 'ActivityStrip', 'StatusRow',
   'DotDistributionChart', 'IsometricBarChart',
@@ -53,6 +55,8 @@ const folderQuery = ref('')
 const selectedNode = ref('references')
 const expandedNodes = ref<readonly string[]>(['workspace', 'notes'])
 const count = ref(3)
+const badgeFinishes = [{ variant: 'flat', label: '平面' }, { variant: 'raised', label: '立体' }] as const
+const badgeTones = [{ tone: 'neutral', text: '未开始' }, { tone: 'success', text: '已完成' }, { tone: 'pending', text: '待确认' }, { tone: 'warning', text: '需要留意' }, { tone: 'danger', text: '同步失败' }] as const
 const executions = ref<number | ''>(340)
 const metricValue = computed(() => Math.max(0, Number(executions.value)))
 const metricComparison = computed<MetricComparison>(() => {
@@ -85,6 +89,7 @@ function selectRailDemo(id: string) {
       <h3 class="gallery-label preview-label">交互预览</h3>
       <AppShellExample v-if="entry.id === 'AppShell'" />
       <ControlExample v-else-if="isControlExample(entry.id)" :kind="entry.id" />
+      <FieldDataExample v-else-if="fieldDataExamples.has(entry.id)" :kind="entry.id" />
       <PatternExample v-else-if="patternExamples.has(entry.id)" :kind="entry.id" />
       <div v-else-if="entry.id === 'IconRail'" class="rail-example">
         <IconRail :model-value="railSettings ? '' : demoSelection" :items="demoItems"
@@ -137,13 +142,15 @@ function selectRailDemo(id: string) {
       <Tabs v-else-if="entry.id === 'Tabs'" v-model="activeTab" :items="demoTabs" label="演示标签页" v-slot="{ active }">
         <p :key="active.id" class="zj-enter">{{ active.label }}面板</p>
       </Tabs>
+      <MetricBreakdown v-else-if="entry.id === 'MetricBreakdown'" class="compact-example" label="经营指标明细"
+        :items="[{ id: 'income', label: '已记录收入', value: '2,400 币' }, { id: 'net', label: '净收益', value: '−120 币' }, { id: 'time', label: '在线时长', value: '48 分' }]" />
       <div v-else-if="entry.id === 'MetricCard'" class="compact-example">
         <MetricCard label="运行次数" :value="metricValue" unit="次" :comparison="metricComparison" />
         <label class="demo-control">指标数值<input v-model.number="executions" type="number" min="0" /></label>
       </div>
       <div v-else-if="entry.id === 'CountBadge'" class="badge-example">
         <div class="badge-samples"><CountBadge :count="0" /><CountBadge :count="count" /><CountBadge :count="128" /></div>
-        <label class="demo-control">徽标数值<input v-model.number="count" type="number" min="0" /></label>
+        <label class="demo-control">徽标数值<input v-model.number="count" class="zj-field-control count-input" type="number" inputmode="numeric" min="0" /></label>
       </div>
       <PageHeading v-else-if="entry.id === 'PageHeading'" as="h2" title="项目概览" description="查看工作区动态与执行情况。" />
       <div v-else-if="entry.id === 'Dialog'">
@@ -189,12 +196,11 @@ function selectRailDemo(id: string) {
           <Button size="sm" @click="emptyFilter = true">应用筛选</Button>
         </div>
       </div>
-      <div v-else-if="entry.id === 'StatusBadge'" class="status-examples">
-        <StatusBadge dot>未开始</StatusBadge>
-        <StatusBadge tone="success" dot>已完成</StatusBadge>
-        <StatusBadge tone="pending" dot>待确认</StatusBadge>
-        <StatusBadge tone="warning" dot>需要留意</StatusBadge>
-        <StatusBadge tone="danger" dot>同步失败</StatusBadge>
+      <div v-else-if="entry.id === 'StatusBadge'" class="finish-list">
+        <div v-for="finish in badgeFinishes" :key="finish.variant" class="status-examples" role="group" :aria-label="finish.label">
+          <span class="finish-label">{{ finish.label }}</span>
+          <StatusBadge v-for="badge in badgeTones" :key="badge.tone" :variant="finish.variant" :tone="badge.tone" dot>{{ badge.text }}</StatusBadge>
+        </div>
       </div>
       <div v-else-if="entry.id === 'LoadingState'" class="compact-example">
         <div class="loading-demo-content">
@@ -230,6 +236,8 @@ import 'zhijian-ui/style.css'</code></pre>
 .gallery-label { margin: 0; color: #424d47; font-size: 12px; line-height: 1.4; }
 .component-preview { --zj-panel-padding: clamp(16px, 2vw, 24px); --zj-panel-radius: 14px; min-height: 166px; }
 .preview-label { padding-block-end: 12px; margin-block-end: 16px; border-block-end: 1px solid var(--zj-border); }
+.finish-list { display: grid; gap: 12px; }
+.finish-label { font-size: 12px; color: var(--zj-ui-muted); }
 .status-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .panel-examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: 12px; }
 .state-demo { display: grid; place-items: center; min-height: 116px; }
@@ -237,8 +245,10 @@ import 'zhijian-ui/style.css'</code></pre>
 .state-result p { margin: 0 0 12px; font-size: 12px; }
 .demo-load { justify-self: start; }
 .loading-demo-content { min-height: 88px; }
+.demo-control .count-input { inline-size: 100px; appearance: textfield; font-variant-numeric: tabular-nums; }
+.count-input::-webkit-inner-spin-button, .count-input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .demo-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: #343737; font-size: 13px; }
-.demo-control input[type='number'] { width: 100px; padding: 5px 8px; border: 1px solid var(--zj-border); border-radius: 6px; background: #ffffff40; }
+.demo-control input[type='number']:not(.count-input) { width: 100px; padding: 5px 8px; border: 1px solid var(--zj-border); border-radius: 6px; background: #ffffff40; }
 .toggle-example { display: flex; align-items: center; gap: 8px; }
 .profile-examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 152px), 1fr)); gap: 14px; }
 .rail-example { display: grid; grid-template-columns: 58px 1fr; align-items: start; gap: 18px; min-height: 178px; }

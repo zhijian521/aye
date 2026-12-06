@@ -1,3 +1,10 @@
+export { default as ConfirmDialog } from './ConfirmDialog.vue'
+export { default as DataTable } from './DataTable.vue'
+export { default as DateTimeField } from './DateTimeField.vue'
+export { default as Disclosure } from './Disclosure.vue'
+export { default as FileField } from './FileField.vue'
+export { default as ProgressIndicator } from './ProgressIndicator.vue'
+export { default as TextareaField } from './TextareaField.vue'
 export { default as Dialog } from './Dialog.vue'
 export { default as ActionRow } from './ActionRow.vue'
 export { default as EmptyState } from './EmptyState.vue'
@@ -10,6 +17,7 @@ export { default as CountBadge } from './CountBadge.vue'
 export { default as DocumentTree } from './DocumentTree.vue'
 export { default as IconRail } from './IconRail.vue'
 export { default as RailFlyout } from './RailFlyout.vue'
+export { default as MetricBreakdown } from './MetricBreakdown.vue'
 export { default as MetricCard } from './MetricCard.vue'
 export { default as ProfileHeader } from './ProfileHeader.vue'
 export { default as SearchField } from './SearchField.vue'
@@ -36,6 +44,6 @@ export { default as IsometricBarChart } from './IsometricBarChart.vue'
 export { vTooltip } from './tooltip'
 export * as ZhijianIcons from './icons'
 export type {
-  ActivityMark, DocumentNode, DotDistributionPoint, MetricComparison, NavigationGroup,
+  ActivityMark, DataTableColumn, DataTableRow, DocumentNode, DotDistributionPoint, MetricBreakdownItem, MetricComparison, NavigationGroup,
   NavigationItem, RailFlyoutMenu, SelectOption, SegmentOption, ShortcutItem, StatusTone, TabItem,
 } from './types'

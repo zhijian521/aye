@@ -3,7 +3,7 @@ import { nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
 
 import type { WindowCapture } from '../../../contracts/window-capture'
 import type { OcrEngine, OcrLanguage, OcrResult } from '../../../contracts/ocr'
-import { Button, SelectField, SurfacePanel } from '../../../ui'
+import { Button, Disclosure, FileField, SelectField, SurfacePanel, TextareaField } from '../../../ui'
 import TaskCoordinate from './TaskCoordinate.vue'
 import WindowRecognition from './WindowRecognition.vue'
 import { matchText, parseMatchInput } from './match'
@@ -14,7 +14,7 @@ const recognitionTimeoutMs = 20_000
 const maxBytes = 8 * 1024 * 1024
 const languages = [{ value: 'zh-Hans-CN', label: '简体中文' }, { value: 'en-US', label: '英语' }]
 const language = ref<OcrLanguage>('zh-Hans-CN')
-const file = shallowRef<File>()
+const file = shallowRef<File | null>(null)
 const result = shallowRef<OcrResult>()
 const busy = ref(false)
 const ocrMessage = ref('')
@@ -41,9 +41,9 @@ function invalidate() {
   clearTimeout(timer)
 }
 
-function choose(event: Event) {
+function choose(selected: File | null) {
   invalidate()
-  file.value = (event.currentTarget as HTMLInputElement).files?.[0]
+  file.value = selected
   result.value = undefined
   ocrMessage.value = ''
 }
@@ -125,10 +125,7 @@ onBeforeUnmount(invalidate)
     <div v-show="toolsOpen" class="recognition-tools">
       <SurfacePanel v-if="engine" as="section" variant="quiet" aria-label="截图文字识别" class="recognition-panel">
         <div class="recognition-controls">
-          <label class="zj-field">
-            <span class="zj-field-label">截图文件（PNG / JPEG，8 MiB 以内）</span>
-            <input class="zj-field-control" type="file" accept="image/png,image/jpeg" @change="choose">
-          </label>
+          <FileField :model-value="file" label="截图文件（PNG / JPEG，8 MiB 以内）" accept="image/png,image/jpeg" @update:model-value="choose" />
           <SelectField v-model="language" label="识别语言" :options="languages" :disabled="busy" />
         </div>
         <div class="recognition-actions">
@@ -140,19 +137,15 @@ onBeforeUnmount(invalidate)
           <p role="status">{{ result.engine }} · {{ result.language }} · {{ result.width }} × {{ result.height }} · {{ result.lines.length }} 行</p>
           <p v-if="!result.lines.length">未识别到文字。</p>
           <template v-else>
-            <label class="zj-field">
-              <span class="zj-field-label">识别原文，可选择复制</span>
-              <textarea class="zj-field-control" rows="5" readonly :value="result.lines.map((line) => line.text).join('\n')" />
-            </label>
-            <details>
-              <summary>文字块与原图坐标</summary>
+            <TextareaField label="识别原文，可选择复制" :rows="5" readonly :model-value="result.lines.map((line) => line.text).join('\n')" />
+            <Disclosure summary="文字块与原图坐标">
               <ul>
                 <li v-for="line in result.lines" :key="line.id">
                   {{ line.id }} · {{ line.text }}
                   <small v-if="line.bounds">（{{ Math.round(line.bounds.x) }}, {{ Math.round(line.bounds.y) }}；{{ Math.round(line.bounds.width) }} × {{ Math.round(line.bounds.height) }}）</small>
                 </li>
               </ul>
-            </details>
+            </Disclosure>
             <Button @click="useOcr">用识别文字匹配</Button>
           </template>
         </template>
@@ -161,10 +154,7 @@ onBeforeUnmount(invalidate)
       <SurfacePanel as="section" variant="quiet" aria-label="文字匹配" class="recognition-panel">
         <h2 ref="matchHeading" tabindex="-1">手动匹配与原文</h2>
         <form class="recognition-form" @submit.prevent="analyze">
-          <label class="zj-field">
-            <span class="zj-field-label">原始文本或文字块 JSON</span>
-            <textarea v-model="text" class="zj-field-control" rows="6" maxlength="16000" @input="editText" />
-          </label>
+          <TextareaField label="原始文本或文字块 JSON" v-model="text" :rows="6" maxlength="16000" @input="editText" />
           <div class="recognition-actions"><Button variant="primary" type="submit" :disabled="!text.trim()">匹配文字</Button></div>
         </form>
         <p v-if="matchError" role="alert">{{ matchError }}</p>
@@ -180,10 +170,9 @@ onBeforeUnmount(invalidate)
             </dl>
             <p v-for="message in candidate.uncertain" :key="message">{{ message }}</p>
             <TaskCoordinate v-if="candidate.position" :position="candidate.position" />
-            <details v-if="candidate.source?.length">
-              <summary>查看原文依据</summary>
+            <Disclosure v-if="candidate.source?.length" summary="查看原文依据">
               <ul><li v-for="line in candidate.source" :key="line.id">{{ line.id }} · {{ line.text }}</li></ul>
-            </details>
+            </Disclosure>
           </div>
         </template>
       </SurfacePanel>
@@ -202,7 +191,6 @@ onBeforeUnmount(invalidate)
 .recognition-form { display: grid; gap: 10px; }
 .recognition-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); align-items: end; gap: 12px; }
 .recognition-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.recognition-panel textarea { resize: vertical; min-block-size: 5rem; }
 .recognition-candidate { display: grid; gap: 8px; border-block-start: 1px solid var(--zj-border); padding-block-start: 10px; }
 .recognition-candidate dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; }
 .recognition-candidate dd { margin: 0; }

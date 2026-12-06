@@ -1,6 +1,6 @@
 <script setup lang="ts">
 withDefaults(defineProps<{
-  as?: 'div' | 'section' | 'article'
+  as?: 'div' | 'section' | 'article' | 'li'
   variant?: 'raised' | 'glass' | 'quiet'
   corners?: boolean | 'all'
 }>(), { as: 'div', variant: 'raised' })

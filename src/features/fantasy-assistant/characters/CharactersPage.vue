@@ -5,7 +5,7 @@ import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import { characterMetricGroups } from '../../../contracts/characters'
 import type { CharacterAsset, CharacterDraft, CharacterMetric, CharacterProfile, CharacterStore } from '../../../contracts/characters'
 import type { EconomyStore } from '../../../contracts/economy'
-import { Button, Checkbox, Dialog, PageHeading, SelectField, SurfacePanel, Tabs, TextField } from '../../../ui'
+import { Button, Checkbox, Dialog, PageHeading, SelectField, SurfacePanel, Tabs, TextField, TextareaField } from '../../../ui'
 import EconomyPage from '../economy/EconomyPage.vue'
 import CharacterEquipmentBoard from './CharacterEquipmentBoard.vue'
 import { equipmentSlot, metricIcon, portraitOptions, slotLabels } from './game-icons'
@@ -380,10 +380,7 @@ onMounted(load)
               <details>
                 <summary>从 OCR 原文试填</summary>
                 <div class="character-form character-details">
-                  <label class="zj-field">
-                    <span class="zj-field-label">角色截图识别原文</span>
-                    <textarea v-model="inputText" class="zj-field-control" rows="3" maxlength="16000" :disabled="saving" @input="resetCandidate" />
-                  </label>
+                  <TextareaField label="角色截图识别原文" v-model="inputText" :rows="3" maxlength="16000" :disabled="saving" @input="resetCandidate" />
                   <div class="character-actions"><Button :disabled="saving || !inputText.trim()" @click="analyzeCandidate">检查候选</Button></div>
                   <p v-if="candidateError" role="status">{{ candidateError }}</p>
                   <template v-if="candidate">
@@ -416,10 +413,7 @@ onMounted(load)
                   <label class="zj-field"><span class="zj-field-label">{{ group.label }}等级 {{ index + 1 }}</span><input v-model.number="row.level" class="zj-field-control" type="number" step="1" min="0" max="200" /></label>
                   <SelectField v-if="group.key === 'pets'" v-model="row.portrait" :label="`召唤兽头像 ${index + 1}`" :options="portraitOptions" placeholder="不指定头像" />
                   <TextField v-if="group.key === 'pets'" v-model="row.skillsInput" :label="`召唤兽技能 ${index + 1}`" description="用顿号或逗号分隔。" maxlength="2500" />
-                  <label class="zj-field">
-                    <span class="zj-field-label">{{ group.label }}详情 {{ index + 1 }}</span>
-                    <textarea v-model="row.details" class="zj-field-control" rows="2" maxlength="1000" />
-                  </label>
+                  <TextareaField :label="`${group.label}详情 ${index + 1}`" v-model="row.details" :rows="2" maxlength="1000" />
                   <Button :aria-label="`移除${group.label} ${index + 1}`" @click="form[group.key].splice(index, 1)">移除</Button>
                 </div>
                 <Button :disabled="form[group.key].length >= 30" @click="form[group.key].push(editAsset())">添加{{ group.label }}</Button>

@@ -2,7 +2,7 @@
 import { Coins, Download, History, NotebookPen, Package, Play } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
-import { Button, Dialog, EmptyState, PageHeading, SelectField, SurfacePanel, TextField, vTooltip } from '../../ui'
+import { Button, DateTimeField, Dialog, EmptyState, PageHeading, SelectField, SurfacePanel, TextField, vTooltip } from '../../ui'
 import type { EarningsEntry, EarningsStore, PointCardRole } from '../../contracts/earnings'
 import LedgerBackup from './LedgerBackup.vue'
 import LedgerCorrection from './LedgerCorrection.vue'
@@ -349,10 +349,7 @@ onUnmounted(() => {
         <h2 id="earnings-entry-title" ref="manualTitle" tabindex="-1">手工记账</h2>
         <form class="earnings-form" novalidate @submit.prevent="saveEntry">
           <div class="earnings-fields">
-            <label class="zj-field earnings-date">
-              <span class="zj-field-label">账目日期</span>
-              <input v-model="occurredOn" class="zj-field-control" type="date" required :disabled="Boolean(pending)" />
-            </label>
+            <DateTimeField label="账目日期" v-model="occurredOn" type="date" required :disabled="Boolean(pending)" />
             <SelectField v-model="direction" label="收支方向" :options="directions" :disabled="Boolean(pending)" />
             <TextField v-model="amount" label="金额（梦幻币）" inputmode="numeric" autocomplete="off" required :disabled="Boolean(pending)" />
             <TextField v-model="note" label="备注（选填）" autocomplete="off" :disabled="Boolean(pending)" />
@@ -370,10 +367,7 @@ onUnmounted(() => {
         @corrected="refreshCorrection(true)" @reload="refreshCorrection(false)" />
       <Dialog v-model:open="showHistory" title="收益流水" size="lg">
         <div class="earnings-history-controls">
-          <label class="zj-field earnings-date">
-            <span class="zj-field-label">账目月份</span>
-            <input v-model="month" class="zj-field-control" type="month" autofocus />
-          </label>
+          <DateTimeField label="账目月份" v-model="month" type="month" autofocus />
           <SelectField v-model="historyRole" label="筛选收益角色" :options="historyRoleOptions" />
           <TextField v-model="historyQuery" label="查找物品或备注" inputmode="search" />
         </div>

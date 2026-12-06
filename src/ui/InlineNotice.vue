@@ -24,8 +24,8 @@ const icons = { neutral: Info, success: CircleCheck, pending: Clock3, warning: T
   padding: 8px 10px;
   border: 1px solid var(--zj-border, #34423929);
   border-radius: var(--zj-control-radius-inner, 7px);
-  background: var(--_notice-surface, var(--zj-status-neutral-surface, #edf0ee));
-  color: var(--_notice-ink, var(--zj-status-neutral-ink, #464e4a));
+  background: color-mix(in srgb, var(--_notice-surface, var(--zj-status-neutral-surface, #edf0ee)) 28%, var(--zj-surface, #a8a8a8));
+  color: color-mix(in srgb, var(--_notice-ink, var(--zj-status-neutral-ink, #464e4a)) 82%, var(--zj-ink, #101011));
   font-size: 12px;
   line-height: 1.5;
 }

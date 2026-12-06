@@ -3,8 +3,8 @@ import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
 import { createRenderer, createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { ActivityStrip, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart, QueueItem, SectionHeader, StatusRow } from 'zhijian-ui'
-import { AppShell, Button, Checkbox, CountBadge, Dialog, IconRail, Kbd, MetricCard, ProfileHeader, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, ZhijianIcons } from 'zhijian-ui'
+import { ConfirmDialog, DataTable, DateTimeField, Disclosure, FileField, ProgressIndicator, TextareaField, ActivityStrip, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart, QueueItem, SectionHeader, StatusRow } from 'zhijian-ui'
+import { AppShell, Button, Checkbox, CountBadge, Dialog, IconRail, Kbd, MetricBreakdown, MetricCard, ProfileHeader, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, ZhijianIcons } from 'zhijian-ui'
 
 async function render(component, props) {
   return renderToString(createSSRApp({ render: () => h(component, props) }))
@@ -346,8 +346,8 @@ test('queue disclosures use unique controls and keep collapsed contents hidden',
   const controls = [...html.matchAll(/aria-controls="([^"]+)"/g)].map((match) => match[1])
   assert.equal(controls.length, 2)
   assert.notEqual(controls[0], controls[1])
-  assert.ok(html.includes(`id="${controls[0]}" class="queue-content" style="display:none;"`))
-  assert.ok(html.includes(`id="${controls[1]}" class="queue-content"`))
+  assert.ok(html.includes(`id="${controls[0]}" class="zj-reveal" inert aria-hidden="true" style="display:none;"`))
+  assert.ok(html.includes(`id="${controls[1]}" class="zj-reveal"`))
 })
 
 test('dot charts preserve exact values and keep malformed data distinct from zero', async () => {
@@ -387,4 +387,70 @@ test('isometric chart keeps its floor and depth inside the view box', async () =
   const [, start, end, depth] = floor.map(Number)
   assert.ok(start > 0)
   assert.ok(end + depth < 752)
+})
+
+test('metric breakdown preserves signed and zero values and queue summaries are always part of the trigger', async () => {
+  const readings = await render(MetricBreakdown, { label: 'Readings', items: [
+    { id: 'net', label: 'Net', value: -42 }, { id: 'cost', label: 'Cost', value: 0 },
+  ] })
+  assert.match(readings, /<dl[^>]*aria-label="Readings"/)
+  assert.match(readings, /<dt[^>]*>Net<\/dt><dd[^>]*>-42<\/dd>/)
+  assert.match(readings, /<dt[^>]*>Cost<\/dt><dd[^>]*>0<\/dd>/)
+  const queue = await render(QueueItem, { title: 'Sync', summary: 'Two copies' })
+  assert.match(queue, /aria-expanded="false"[^]*?Two copies<\/span><\/button>/)
+})
+
+test('both distribution views annotate only the selected event, retaining all events in the table', async () => {
+  const points = [{ id: 'a', label: '09:30', actual: 1, event: 'Review copy' }, { id: 'b', label: '10:00', actual: 0, event: 'Check logs' }]
+  for (const chart of [DotDistributionChart, IsometricBarChart]) {
+    const selected = await render(chart, { label: 'Runs', points, highlightedEventId: 'a' })
+    assert.match(selected, /class="chart-annotation"[^]*?09:30<\/span> Review copy<\/p>/)
+    assert.match(selected, /<td[^>]*>Check logs<\/td>/)
+    assert.doesNotMatch(await render(chart, { label: 'Runs', points, highlightedEventId: 'missing' }), /class="chart-annotation"/)
+  }
+})
+
+test('native fields expose their label, constraints and linked errors', async () => {
+  for (const type of ['date', 'month', 'time']) {
+    const html = await render(DateTimeField, { id: 'when', modelValue: '', label: 'When', type, required: true, error: 'Required' })
+    assert.match(html, /for="when"/)
+    assert.match(html, new RegExp(`type="${type}"`))
+    assert.match(html, /aria-invalid="true"/)
+    assert.match(html, /aria-describedby="([^"]+)"[^]*id="\1"[^>]*>Required/)
+  }
+  assert.match(await render(TextareaField, { label: 'Notes', modelValue: 'Two lines', readonly: true, rows: 5 }), /<textarea[^>]*readonly[^>]*rows="5"[^>]*>Two lines/)
+  assert.match(await render(FileField, { label: 'Backup', accept: '.json', modelValue: null }), /type="file"[^>]*accept="\.json"/)
+})
+
+test('disclosure, table and progress keep native semantics and distinguish missing values', async () => {
+  assert.match(await render(Disclosure, { summary: 'Details', open: true }), /<details[^>]*open[^>]*><summary[^>]*>.*Details/)
+  const props = { label: 'Balances', columns: [{ key: 'name', label: 'Name' }, { key: 'sum', label: 'Sum', numeric: true }] }
+  const rows = [-2, 0, null].map((sum, id) => ({ id, cells: { name: `Day ${id}`, sum } }))
+  const table = await render(DataTable, { ...props, rows })
+  assert.match(table, /scope="row"[^>]*>Day 0/)
+  for (const value of ['-2', '0', '—']) assert.match(table, new RegExp(`<td[^>]*class="numeric"[^>]*>${value}<`))
+  assert.match(await render(DataTable, { ...props, rows: [], emptyLabel: 'No rows' }), /colspan="2"[^>]*>No rows/)
+  const progress = percent => render(ProgressIndicator, { label: 'Completion', percent, shape: 'ring' })
+  const ticks = percent => render(ProgressIndicator, { label: 'Completion', percent, missingLabel: '待补录' })
+  assert.match(await ticks(null), />待补录<\/span>/)
+  assert.doesNotMatch(await ticks(0), /待补录/)
+  assert.equal((await ticks(0)).match(/class="tick"/g).length, 10)
+  assert.match(await progress(120), /aria-valuenow="100"/)
+  assert.match(await progress(0), /aria-valuenow="0"/)
+  assert.doesNotMatch(await progress(null), /aria-valuenow=/)
+  assert.match(await progress(null), /aria-valuetext="暂无数据"/)
+  assert.match(await render(ConfirmDialog, { open: false, title: 'Delete?', description: 'Cannot undo', busy: true, error: 'Retry' }), /role="alert"[^>]*>Retry/)
+})
+
+test('queue finishes preserve native list items and badge finishes preserve status text', async () => {
+  for (const variant of ['quiet', 'raised', 'glass']) {
+    const html = await render(QueueItem, { as: 'li', variant, title: 'Sync', modelValue: true })
+    assert.match(html, new RegExp(`<li[^>]*class="surface-panel is-${variant} queue-item"`))
+    assert.match(html, /aria-expanded="true"/)
+  }
+  for (const variant of ['flat', 'raised']) {
+    const badge = await renderToString(createSSRApp({ render: () => h(StatusBadge, { variant, dot: true, tone: 'warning' }, () => 'Review') }))
+    assert.match(badge, new RegExp(`status-badge is-warning is-${variant}`))
+    assert.match(badge, /status-dot[^>]*aria-hidden="true"[^>]*>.*Review/)
+  }
 })

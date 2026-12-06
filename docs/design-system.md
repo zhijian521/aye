@@ -33,11 +33,11 @@ const sidebarOpen = ref(true)
 
 | 能力 | 公共组件 |
 | --- | --- |
-| 基础控件 | `Button`、`IconButton`、`SegmentedControl`、`Kbd`、`Switch`、`SelectField`、`TextField`、`Checkbox` |
+| 基础控件 | `Button`、`IconButton`、`SegmentedControl`、`Kbd`、`Switch`、`SelectField`、`TextField`、`TextareaField`、`DateTimeField`、`FileField`、`Checkbox` |
 | 布局 | `AppShell`（`rail` / `sidebar` / `header` / 默认插槽；可控制侧栏挂载） |
 | 导航与身份 | `IconRail`、`RailFlyout`、`SidebarNav`、`SidebarToggle`、`ProfileHeader`、`Tabs`、`ZhijianIcons` |
-| 交互与数据展示 | `SearchField`、`DocumentTree`、`ActionRow`、`MetricCard`、`CountBadge` |
-| 结构与状态 | `PageHeading`、`SectionHeader`、`SurfacePanel`、`ShortcutCard`、`EmptyState`、`LoadingState`、`StatusBadge`、`InlineNotice`、`IndicatorDot` |
+| 交互与数据展示 | `SearchField`、`DocumentTree`、`ActionRow`、`MetricCard`、`MetricBreakdown`、`CountBadge`、`DataTable`、`ProgressIndicator` |
+| 结构与状态 | `PageHeading`、`SectionHeader`、`SurfacePanel`、`ShortcutCard`、`EmptyState`、`LoadingState`、`StatusBadge`、`InlineNotice`、`IndicatorDot`、`Disclosure`、`Dialog`、`ConfirmDialog` |
 | 队列与活动 | `QueueItem`、`StatusRow`、`ActivityStrip` |
 | 图表 | `DotDistributionChart`、`IsometricBarChart` |
 
@@ -59,7 +59,7 @@ const sidebarOpen = ref(true)
 
 `Dialog` 是可独立打包的原生模态外壳：通过 `v-model:open` 控制，`title` 提供可访问名称，可选 `description`、`size`（`sm` / `md` / `lg` / `viewport`）。`viewport` 在当前窗口内四周留边并填满可用高度，正文填充标题和页脚之间的区域。默认内容可滚动，`icon` 和 `footer` 可选。阅读场景可使用 `chrome="floating-close"` 隐藏标题栏及页脚，正文从上内边距开始，关闭按钮悬浮在正文右上角；`title` 和 `description` 仍供辅助技术读取。原生模态负责阻止背景交互及管理焦点；用 `autofocus` 指定首次聚焦。右上关闭、Esc 和点击遮罩都受 `dismissible` 约束，保存中可禁止意外关闭，保存成功由调用方更新 `open`。组件不提供业务验证，不访问 Tauri；业务弹窗使用同一外壳，不各自实现遮罩和焦点逻辑。
 
-`SurfacePanel` 默认无角标；`corners`（`true`）保留左上、左下双线角标，`corners="all"` 则显示四角。角标只作装饰，不遮挡操作。
+`SurfacePanel` 仅提供 `raised`、`glass` 和 `quiet` 三种材质。总览和实验图使用 `quiet`，不另铺高亮底色。默认无角标；`corners`（`true`）保留左上、左下双线角标，`corners="all"` 则显示四角。角标只作装饰，不遮挡操作。
 
 `ShortcutCard` 组合四角浮起面板与操作行，列数随卡片宽度调整。传入 `readonly ShortcutItem[]`，每项提供唯一 `id`、`label`，以及可选的 `icon` 和 `description`。点击或通过键盘激活时发出 `select`，参数为入口 ID，由调用方决定如何处理；卡片不依赖应用路由。
 
@@ -73,10 +73,13 @@ const sidebarOpen = ref(true)
 | --- | --- |
 | `Button` | `variant` 为 `primary`、`secondary`（默认）、`ghost` 或 `outline`；可用 `outline-style="dashed"` 将描边改为虚线。`size` 为 `md`（默认）或 `sm`。默认 `type="button"`，提交表单时显式传 `type="submit"`。`icon` 插槽可放装饰图标；只有图标时要提供 `aria-label`。`loading` 阻止再次点击或提交，但保留焦点；`disabled` 使用原生禁用。 |
 | `SegmentedControl` | 轻量的单选筛选或显示模式，不切换内容面板。传 `label`、`readonly SegmentOption[]`（唯一 `value`、`label`、可选 `icon`、`disabled`）和字符串 `v-model`。`presentation="icon"` 隐藏有图标选项的可见文字，但保留可访问名称；无图标的选项仍显示文字。支持原生方向键、表单 `name`；不同控件须用不同的 `name`，省略则自动生成。切换独立面板仍使用 `Tabs`。 |
-| `StatusBadge` | 用可见文字表达状态，`tone` 可选 `neutral`、`success`、`pending`、`warning`、`danger`。`dot` 或 `icon` 插槽只做辅助；装饰图标需设置 `aria-hidden`。不负责主动播报，不替代只显示数字的 `CountBadge`。 |
+| `StatusBadge` | 用可见文字表达状态，`tone` 可选 `neutral`、`success`、`pending`、`warning`、`danger`。`variant="flat"`（默认）保留低亮平面胶囊；`raised` 使用微凸底板和内凹打点。`dot` 或 `icon` 插槽只做辅助；装饰图标需设置 `aria-hidden`。不负责主动播报，不替代只显示数字的 `CountBadge`。 |
 | `Kbd` | 使用原生 `<kbd>`，通过默认插槽显示单个键。组合键由各键帽与分隔符组成，不注册快捷键。 |
 | `Switch` | 布尔 `v-model`，用于立即生效的开关。`label` 在两种状态下保持不变；可用 `description` 和 `disabled`。 |
 | `SelectField` | 字符串 `v-model`，选项类型为 `readonly SelectOption[]`（`value`、`label`、可选的 `disabled`）；每项使用唯一的 `value`。有 `placeholder` 时，用空字符串表示未选择。支持原生表单提交和键盘交互；忽略会把下拉变成多选或列表框的 `multiple`、`size` 属性。支持自定义原生选择器的浏览器显示 Aye 样式菜单，以细圆环和中心点标识选中项，打开和关闭带短淡入淡出与缩放，遵循系统减少动态效果设置；其他浏览器使用系统菜单。 |
+| `DateTimeField` | 字符串 `v-model`，`type` 取 `date`（默认）、`month` 或 `time`。键盘仍可在原生字段中输入；右侧按钮或 Alt+↓ 打开主题化的日历、月份网格或时间选择面板，Esc 取消并返回触发器。日期和月份网格的方向键跳过不满足步长的选项，翻页按钮停在范围边界；不生成时间戳、不转换时区。`min/max/required` 等传到输入框。 |
+| `TextareaField` | 字符串 `v-model`；`rows` 默认 3，支持 `readonly`、`maxlength`。和单行字段一样，`label`、`description`、`error` 与原生控件关联，不接管业务校验。 |
+| `FileField` | 单文件 `v-model`（`File \| null`），`accept` 限定选择提示。支持清除、原生表单与禁用；可见文件名与选择按钮上下居中；文件大小、内容检查、读取、解析和上传由宿主决定。 |
 | `TextField` | 字符串 `v-model`、可见 `label`，可选 `description` 和 `error`。错误文字会取代说明并关联输入框；校验规则由使用方决定。 |
 | `Checkbox` | 布尔 `v-model`，适合可独立勾选的表单选项；不会冒充即时生效的开关。 |
 
@@ -93,11 +96,16 @@ const sidebarOpen = ref(true)
 
 | 组件 | 使用约定 |
 | --- | --- |
-| `SectionHeader` | `title`、可选 `description`，默认生成 `h2`，用 `as` 改标题级别，可传 `headingId` 供容器引用。`actions` 插槽放次要操作，在窄容器可独立换行；不自带卡片表面。 |
+| `SectionHeader` | `title`、可选 `description`，默认生成 `h2`，用 `as` 改标题级别，可传 `headingId` 供容器引用。`badge` 插槽在标题旁放计数，不改变标题名称；`actions` 插槽放次要操作，在窄容器可独立换行；不自带卡片表面。 |
 | `InlineNotice` | 默认插槽为正文，可用 `tone` 与 `actions`。常驻提示不设 `alert`；动态反馈若需要播报，在具体更新文案上设置 `role="status"`。 |
 | `IconButton` / `IndicatorDot` | 图标按钮复用 `Button` 的 34 / 28 px 尺寸、禁用、加载和焦点；必须传 `label`。提醒点放在 `indicator` 插槽，或与可见状态文字并列。圆点不播报；例如未读时按钮标签应写成「通知，有未读消息」。 |
-| `QueueItem` | `title`、可选 `reference` 和 `time`，`v-model` 控制展开（也可不传，默认折叠）；默认插槽和 `actions` 分别接详情与操作。列表内用 `as="li"`。单项或互斥展开、审批及快捷键逻辑均由宿主决定。 |
+| `Disclosure` | `summary` 为触发文字，默认插槽放内容；可选 `v-model:open` 与原生 `details` 双向同步，默认关闭，不套卡片。使用旋转的灰阶箭头，支持的浏览器平滑收合，减少动画时即时切换。 |
+| `ConfirmDialog` | `v-model:open`、`title`、`description` 必填；`confirmLabel/cancelLabel` 配置文案。默认聚焦取消；`confirm` 只通知，不自动关闭。宿主在提交时设置 `busy` 锁定关闭和重复确认，失败设置 `error` 保留弹窗，成功后关闭。 |
+| `DataTable` | `label` 命名表格，`columns: readonly DataTableColumn[]` 按 `key` 取值，`numeric` 指定右对齐；`rows: readonly DataTableRow[]` 的 `id` 稳定，`cells` 按列键存已格式化字符串或数值。首列是行标题；0、负数原样显示，缺值显示「—」，空表可用 `emptyLabel` 说明。仅溢出时增加可键盘聚焦的滚动区域。 |
+| `ProgressIndicator` | `label` 命名进度，`percent` 限在 0–100，`null`/非有限值用 `missingLabel` 显示未知，零进度保留空刻度或 0% 读数；`valueText` 可提供带单位的读数。`shape` 为 `ticks`（默认）或 `ring`，`caption` 是环内短说明，`--zj-progress-fill` 可调强调色。 |
+| `QueueItem` | `title`、可选 `reference`、`time` 和常驻 `summary`；材质 `variant` 复用 `SurfacePanel` 的 `quiet`（默认）、`raised` 和 `glass`，展开不提亮卡面。箭头和详情同步过渡，收起立即移出键盘导航；减少动画时即时切换。摘要在折叠时也可读，`v-model` 控制展开（也可不传，默认折叠）；默认插槽和 `actions` 分别接详情与操作。列表内用 `as="li"`。单项或互斥展开、审批及快捷键逻辑均由宿主决定。 |
 | `ActivityStrip` / `StatusRow` | 活动条按输入顺序呈现；`ActivityMark` 的 `id` 唯一，`label` 应描述该刻度的含义，`state` 分正常、异常与缺失。状态行用可见 `status`，可加图标、描述和 `activity` 插槽；用 `--zj-status-row-badge-width` 可统一同一列表的状态列；列数据需要比较时仍使用表格。 |
+| `MetricBreakdown` | `label` 命名明细，`items: readonly MetricBreakdownItem[]` 接收稳定的 `id`、标签和已格式化的 `value`。使用原生 `dl/dt/dd`，保留零、负数、单位与缺失占位，不自行计算或换算。 |
 | `MetricCard` | 新增 `unit`、`comparison`（`value` / `baseline` / `direction` / 可选 `tone`），以及在已有面板内使用的 `variant="plain"`。比较文字应自带正负号或「增加／减少」含义，不依赖颜色和箭头。旧 `change` 保留，提供 `comparison` 时只显示新比较内容。 |
 
 ## 图表
@@ -106,6 +114,7 @@ const sidebarOpen = ref(true)
 - `IsometricBarChart`：复用 `DotDistributionPoint`，以立体实面、虚线轮廓分别绘制已发生与计划，图例说明两种柱形及当前时段、事件与缺失标记。支持 `tickLabel` 和 `currentMarker`，每张图只绘制第一个当前标记。柱高基于同一比例，精确比较请使用数据表。
 
 旧版 `BarChart` 和 `BarChartPoint` 不再导出。新图表接收非负的已发生／计划次数，不能直接替换旧版的有符号数值列。
+- `highlightedEventId` 可选：显示对应数据点的时间和事件短注释。未选中有效事件时不占空间；其余事件仍在精确数据表中。总览样板原位切换视图，时间范围独立；两种图表的对照保留在实验样板中。
 - 两种图表都可通过 `categoryLabel`、`dataLabel` 和 `emptyLabel` 调整文案。Tab 聚焦「查看图表数据」，Enter 或 Space 展开原生数据表；图形不要求逐个标记进入 Tab 顺序。绘图区仅在横向溢出时进入 Tab 顺序，可用左右方向键滚动；展开的表格可换行。
 - 可使用 `--zj-chart-height` 调整点阵图绘图区高度；两种图表共用同一数据表样式，并使用 `--zj-chart-time-ink`、`--zj-chart-time-event`、`--zj-chart-planned-edge` 和 `--zj-chart-current-accent` 调整深墨色、事件色、计划边线和当前标记。等距柱图与点阵图的独立示例使用同一条 24 小时时间轴：浅色实面是已发生，虚线框是计划，珊瑚色标出事件。语义色用 `--zj-status-*` 一起调整状态标签和内联提示；次要文案使用 `--zj-ui-muted` 保持灰绿背景上的可读性。
 

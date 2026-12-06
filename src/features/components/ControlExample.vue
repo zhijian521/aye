@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
-import { ArrowRight, ChartNoAxesColumn, Check, List, Plus, RotateCcw, Search } from '@lucide/vue'
+import { ArrowRight, ChartNoAxesColumn, Check, List, Plus, RefreshCw, Search } from '@lucide/vue'
 import { Button, Checkbox, IconButton, Kbd, SegmentedControl, SelectField, Switch, TextField } from '../../ui'
 import type { SegmentOption, SelectOption } from '../../ui'
 import type { ControlExampleId } from './catalog'
@@ -78,7 +78,7 @@ onUnmounted(() => clearTimeout(timer))
             <template #icon><Check class="zj-icon" aria-hidden="true" /></template>确认
           </Button>
           <Button size="sm" @click="status = '已取消示例'">取消</Button>
-          <IconButton variant="outline" size="sm" :icon="RotateCcw" label="刷新示例" @click="status = '已刷新示例'" />
+          <IconButton variant="secondary" size="sm" :icon="RefreshCw" label="刷新示例" @click="status = '已刷新示例'" />
           <IconButton size="sm" :icon="List" label="列表选项（不可用）" disabled />
         </div>
       </div>

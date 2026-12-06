@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Button, Dialog, PageHeading, SelectField, SurfacePanel, Switch, TextField } from '../../../ui'
+import { Button, ConfirmDialog, DateTimeField, Dialog, PageHeading, SelectField, SurfacePanel, Switch, TextField } from '../../../ui'
 import { chinaDay, chinaMoment } from './calendar'
 import type { Alarm, Alarms, Repeat } from './alarms'
 
@@ -81,19 +81,17 @@ function countdown(at: number) {
       </li>
     </ul>
     <SurfacePanel v-else class="mh-tool-panel" variant="quiet">没有闹钟。可在这里添加，也可从活动日历添加开场提醒。</SurfacePanel>
-    <Dialog v-model:open="open" :title="removing ? '删除闹钟' : editing ? '编辑闹钟' : '新增闹钟'">
+    <ConfirmDialog v-if="removing" v-model:open="open" title="删除闹钟" :description="`删除「${removing.name}」？`" confirm-label="确认删除" :error="message || error" @confirm="submit" />
+    <Dialog v-else v-model:open="open" :title="editing ? '编辑闹钟' : '新增闹钟'">
       <form class="mh-tool-stack" @submit.prevent="submit">
-        <p v-if="removing">删除「{{ removing.name }}」？</p>
-        <template v-else>
-          <TextField v-model="name" label="闹钟名称" maxlength="80" required autofocus />
-          <div class="mh-tool-fields">
-            <label class="zj-field"><span class="zj-field-label">日期（北京时间）</span><input v-model="day" class="zj-field-control" type="date" required /></label>
-            <label class="zj-field"><span class="zj-field-label">时间（北京时间）</span><input v-model="time" class="zj-field-control" type="time" required /></label>
-          </div>
-          <SelectField v-model="repeat" label="重复" :options="repeats" />
-        </template>
+        <TextField v-model="name" label="闹钟名称" maxlength="80" required autofocus />
+        <div class="mh-tool-fields">
+          <DateTimeField label="日期（北京时间）" v-model="day" type="date" required />
+          <DateTimeField label="时间（北京时间）" v-model="time" type="time" required />
+        </div>
+        <SelectField v-model="repeat" label="重复" :options="repeats" />
         <p v-if="message || error" role="alert">{{ message || error }}</p>
-        <div class="mh-tool-actions"><Button @click="open = false">取消</Button><Button variant="primary" type="submit">{{ removing ? '确认删除' : '保存闹钟' }}</Button></div>
+        <div class="mh-tool-actions"><Button @click="open = false">取消</Button><Button variant="primary" type="submit">保存闹钟</Button></div>
       </form>
     </Dialog>
   </div>

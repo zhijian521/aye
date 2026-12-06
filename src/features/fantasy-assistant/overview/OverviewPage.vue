@@ -5,7 +5,7 @@ import type { CharacterDraft, CharacterStore } from '../../../contracts/characte
 import type { AccountEntry, EconomyStore } from '../../../contracts/economy'
 import type { GoalStore } from '../../../contracts/goals'
 import type { EarningsEntry, EarningsStore, PointCardMonth } from '../../../contracts/earnings'
-import { Button, EmptyState, PageHeading, SurfacePanel } from '../../../ui'
+import { Button, DataTable, DateTimeField, Disclosure, EmptyState, MetricBreakdown, PageHeading, SurfacePanel } from '../../../ui'
 import { isEarningsMonth, ledgerErrorMessage, numberFormat, today } from '../earnings-ledger'
 import { accountTotals, formatMoney } from '../economy/money'
 import { characterProgress, comboProgress } from '../goals/progress'
@@ -16,6 +16,19 @@ const emit = defineEmits<{ openLedger: []; openAccounts: []; openGoals: []; open
 const month = ref(today().slice(0, 7))
 const loaded = shallowRef<ReturnType<typeof buildOverview>>()
 const account = shallowRef<ReturnType<typeof accountTotals>>()
+const dailyColumns = [{ key: 'day', label: '日期' }, { key: 'income', label: '收入（币）', numeric: true }, { key: 'expense', label: '支出（币）', numeric: true }, { key: 'net', label: '净额（币）', numeric: true }]
+const accountColumns = [{ key: 'currency', label: '币种' }, { key: 'income', label: '净收入（扣手续费）', numeric: true }, { key: 'expense', label: '支出', numeric: true }, { key: 'net', label: '净额', numeric: true }]
+const dailyRows = computed(() => (loaded.value?.days ?? []).map(row => ({ id: row.day, cells: {
+  day: `${row.day} 日`, income: numberFormat.format(row.income), expense: numberFormat.format(row.expense), net: numberFormat.format(row.net),
+} })))
+const accountRows = computed(() => {
+  const totals = account.value
+  if (!totals) return []
+  return (['coin', 'cny'] as const).map(currency => {
+    const { income, expense } = totals[currency]
+    return { id: currency, cells: { currency: currency === 'coin' ? '梦幻币' : '人民币', income: formatMoney(income, currency), expense: formatMoney(expense, currency), net: formatMoney(income - expense, currency) } }
+  })
+})
 const growth = shallowRef<{ total: number; complete: number; characters: number; activeGoals: string[]; roster: CharacterDraft[] }>()
 const week = shallowRef<ReturnType<typeof buildRecentWeek>>()
 const recentAccount = shallowRef<ReturnType<typeof accountTotals>>()
@@ -145,24 +158,26 @@ refreshRecent()
           <h2 id="overview-week-title">近一周</h2>
           <p v-if="recentWarning" role="alert">{{ recentWarning }}</p>
           <p v-else-if="!week" role="status">正在读取…</p>
-          <dl v-else class="overview-strip">
-            <div><dt>速记净额</dt><dd>{{ numberFormat.format(week.net) }} 币</dd></div>
-            <div><dt>已记录在线时长（按角色累计）</dt><dd>{{ Math.floor(week.seconds / 3600) }} 小时 {{ Math.floor(week.seconds / 60) % 60 }} 分</dd></div>
-            <div><dt>预计点卡消耗</dt><dd>{{ numberFormat.format(week.cost) }} 币</dd></div>
-            <div><dt>进行中目标</dt><dd>{{ growth ? `${growth.activeGoals.length} 项` : '—' }}</dd></div>
-          </dl>
+          <MetricBreakdown v-else label="近一周经营明细" :items="[
+            { id: 'net', label: '速记净额', value: `${numberFormat.format(week.net)} 币` },
+            { id: 'time', label: '已记录在线时长（按角色累计）', value: `${Math.floor(week.seconds / 3600)} 小时 ${Math.floor(week.seconds / 60) % 60} 分` },
+            { id: 'cost', label: '预计点卡消耗', value: `${numberFormat.format(week.cost)} 币` },
+            { id: 'goals', label: '进行中目标', value: growth ? `${growth.activeGoals.length} 项` : '—' },
+          ]" />
         </SurfacePanel>
         <SurfacePanel v-if="economy" as="section" variant="quiet" class="overview-panel" aria-labelledby="overview-recent-title">
           <h2 id="overview-recent-title">近一个月</h2>
           <p v-if="recentAccountError" role="alert">无法读取近期经营收支。</p>
           <p v-else-if="!recentAccount" role="status">正在读取…</p>
-          <dl v-else class="overview-strip">
+          <div v-else class="currency-readings">
             <div v-for="currency in (['coin', 'cny'] as const)" :key="currency">
-              <dt>{{ currency === 'coin' ? '梦幻币' : '人民币' }}</dt>
-              <dd><small>收入</small> {{ formatMoney(recentAccount[currency].income, currency) }}</dd>
-              <dd><small>支出</small> {{ formatMoney(recentAccount[currency].expense, currency) }}</dd>
+              <h3>{{ currency === 'coin' ? '梦幻币' : '人民币' }}</h3>
+              <MetricBreakdown :label="currency === 'coin' ? '梦幻币收支' : '人民币收支'" :items="[
+                { id: 'income', label: '收入', value: formatMoney(recentAccount[currency].income, currency) },
+                { id: 'expense', label: '支出', value: formatMoney(recentAccount[currency].expense, currency) },
+              ]" />
             </div>
-          </dl>
+          </div>
         </SurfacePanel>
         <SurfacePanel as="section" variant="quiet" class="overview-panel" aria-labelledby="overview-shortcuts-title">
           <h2 id="overview-shortcuts-title">快捷操作</h2>
@@ -188,7 +203,7 @@ refreshRecent()
                   <text :x="22 + index * 44" y="81" text-anchor="middle">{{ row.day.slice(5).replace('-', '/') }}</text>
                 </g>
               </svg>
-              <details><summary>近七天速记明细</summary><ul><li v-for="row in week.days" :key="row.day">{{ row.day }} · {{ numberFormat.format(row.value) }} 币</li></ul></details>
+              <Disclosure summary="近七天速记明细"><ul><li v-for="row in week.days" :key="row.day">{{ row.day }} · {{ numberFormat.format(row.value) }} 币</li></ul></Disclosure>
             </template>
           </template>
           <p v-else role="status">正在读取…</p>
@@ -217,10 +232,7 @@ refreshRecent()
         </div>
       </SurfacePanel>
       <div class="overview-controls">
-        <label class="zj-field">
-          <span class="zj-field-label">统计月份</span>
-          <input v-model="month" class="zj-field-control" type="month" />
-        </label>
+        <DateTimeField label="统计月份" v-model="month" type="month" />
         <Button :loading="loading" @click="reload">重新读取</Button>
       </div>
       <p v-if="warning" role="alert">{{ warning }}</p>
@@ -246,13 +258,9 @@ refreshRecent()
                 <text v-if="row.day === 1 || row.day % 5 === 0" :x="(row.day - .5) * 310 / loaded.days.length" y="137" text-anchor="middle">{{ row.day }}</text>
               </g>
             </svg>
-            <details>
-              <summary>查看每日收支明细</summary>
-              <table class="overview-table">
-                <thead><tr><th scope="col">日期</th><th scope="col">收入（币）</th><th scope="col">支出（币）</th><th scope="col">净额（币）</th></tr></thead>
-                <tbody><tr v-for="row in loaded.days" :key="row.day"><th scope="row">{{ row.day }} 日</th><td>{{ numberFormat.format(row.income) }}</td><td>{{ numberFormat.format(row.expense) }}</td><td>{{ numberFormat.format(row.net) }}</td></tr></tbody>
-              </table>
-            </details>
+            <Disclosure summary="查看每日收支明细">
+              <DataTable label="每日收支明细" :columns="dailyColumns" :rows="dailyRows" />
+            </Disclosure>
           </template>
         </SurfacePanel>
         <SurfacePanel as="section" variant="quiet" class="overview-panel" aria-label="点卡口径">
@@ -264,16 +272,7 @@ refreshRecent()
         <div class="overview-controls"><h2>经营收支</h2><Button @click="emit('openAccounts')">打开经营收支</Button></div>
         <p v-if="accountError" role="alert">无法读取本月经营收支。</p>
         <p v-else-if="!account" role="status">正在读取经营收支…</p>
-        <table v-else class="overview-table">
-          <thead><tr><th scope="col">币种</th><th scope="col">净收入（扣手续费）</th><th scope="col">支出</th><th scope="col">净额</th></tr></thead>
-          <tbody>
-            <tr v-for="currency in (['coin', 'cny'] as const)" :key="currency">
-              <th scope="row">{{ currency === 'coin' ? '梦幻币' : '人民币' }}</th>
-              <td>{{ formatMoney(account[currency].income, currency) }}</td><td>{{ formatMoney(account[currency].expense, currency) }}</td>
-              <td>{{ formatMoney(account[currency].income - account[currency].expense, currency) }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <DataTable v-else label="经营收支明细" :columns="accountColumns" :rows="accountRows" />
       </SurfacePanel>
     </template>
   </div>
@@ -290,9 +289,9 @@ refreshRecent()
 .overview-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .overview-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 10px; }
 .overview-periods, .overview-middle { display: grid; gap: 12px; }
-.overview-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 105px), 1fr)); gap: 8px; margin: 0; }
-.overview-strip dt, .overview-strip small, .overview-roster small { color: var(--zj-muted); }
-.overview-strip dd { margin: 3px 0 0; font-variant-numeric: tabular-nums; }
+.currency-readings { display: grid; gap: 8px; }
+.currency-readings h3 { margin: 0 0 4px; font-size: 12px; }
+.overview-roster small { color: var(--zj-muted); }
 .overview-shortcuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); gap: 7px; }
 .overview-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .overview-team { padding: 10px; border: 1px solid var(--zj-border); border-radius: var(--zj-radius); }
@@ -308,7 +307,4 @@ refreshRecent()
 .overview-baseline { stroke: var(--zj-muted); stroke-width: .5; }
 .overview-positive { fill: #30765f; }
 .overview-negative { fill: #a94a41; }
-.overview-table { table-layout: fixed; width: 100%; margin-block-start: 8px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.overview-table :is(th, td) { padding: 6px; border-block-end: 1px solid var(--zj-border); text-align: end; overflow-wrap: anywhere; font-weight: 400; }
-.overview-table th:first-child { text-align: start; }
 </style>

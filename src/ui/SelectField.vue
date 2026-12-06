@@ -26,18 +26,23 @@ const fieldId = useId()
 
 <style scoped>
 .select-control { display: grid; position: relative; min-inline-size: 0; }
-.select-control select { appearance: none; padding-inline-end: 32px; cursor: pointer; }
+.select-control select.zj-field-control { appearance: none; min-block-size: 35px; padding: 1px 26px 0; text-align: center; text-align-last: center; line-height: 1.35; cursor: pointer; }
 .select-control select:has(.select-placeholder:checked) { color: var(--zj-muted, #626463); }
 .select-control select:disabled { cursor: not-allowed; }
 .select-arrow { position: absolute; inset-inline-end: 10px; inset-block-start: 50%; translate: 0 -50%; inline-size: 14px; block-size: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: rotate var(--zj-motion-fast, 140ms) var(--zj-motion-ease, ease-out); }
 /* Keep the platform picker on engines that do not support styling native select popups. */
 @supports (appearance: base-select) and selector(::picker(select)) {
-  .select-control select, .select-control select::picker(select) { appearance: base-select; }
-  .select-control select { display: flex; align-items: center; }
+  .select-control select.zj-field-control, .select-control select::picker(select) { appearance: base-select; }
+  .select-control select { display: flex; align-items: center; justify-content: center; }
   .select-control select::picker-icon { display: none; }
   .select-control select:open { background-color: var(--zj-search-focus, #e9f1ed56); box-shadow: none; }
   .select-control select:open + .select-arrow { rotate: 180deg; }
   .select-control select::picker(select) {
+    max-block-size: min(15rem, 45dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #747c77 transparent;
     margin-block: 4px;
     padding: 4px;
     border: 0;
@@ -56,20 +61,19 @@ const fieldId = useId()
   @starting-style {
     .select-control select:open::picker(select) { opacity: 0; scale: .98; }
   }
-  .select-control option { align-items: center; min-block-size: 30px; padding: 4px 8px; border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }
+  .select-control option { position: relative; display: flex; align-items: center; justify-content: center; text-align: center; min-block-size: 30px; line-height: 1.35; padding: 1px 21px 0; border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }
   .select-control option:checked:not(:disabled) { background: var(--zj-glow, #cad3ce); }
-  .select-control option:not(:disabled):is(:hover, :focus-visible) { background: #e3e9e5; }
-  .select-control option:focus-visible { outline: none; }
+  .select-control option:not(:disabled):is(:hover, :focus-visible) { background: #a9afac; }
+  .select-control option:focus-visible { outline: 1px solid var(--zj-focus); outline-offset: -2px; }
   .select-control option:disabled { color: var(--zj-muted, #626463); }
   @supports selector(option::checkmark) {
     .select-control option::checkmark { display: none; }
     .select-control option::before {
       content: '';
-      flex: none;
+      position: absolute; inset-inline-start: 7px; inset-block-start: 50%; translate: 0 -50%;
       inline-size: 10px;
       block-size: 10px;
       box-sizing: border-box;
-      margin-inline-end: 8px;
       border: 1px solid currentColor;
       border-radius: 50%;
       color: #485d52;
@@ -79,7 +83,7 @@ const fieldId = useId()
     .select-control option:checked:not(:disabled)::before { visibility: visible; }
   }
   @media (forced-colors: active) {
-    .select-control select::picker(select) { border: 1px solid ButtonText; }
+    .select-control select::picker(select) { border: 1px solid ButtonText; scrollbar-color: auto; }
     .select-control option:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
   }
 }

@@ -1,7 +1,8 @@
 import { h, withDirectives } from 'vue'
-import { AppShell, Button, Checkbox, Dialog, DocumentTree, IconRail, Kbd, MetricCard, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, vTooltip, ZhijianIcons, type DocumentNode, type RailFlyoutMenu, type SegmentOption, type SelectOption, type ShortcutItem, type StatusTone } from 'zhijian-ui'
+import { AppShell, Button, Checkbox, Dialog, DocumentTree, IconRail, Kbd, MetricBreakdown, MetricCard, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, vTooltip, ZhijianIcons, type DocumentNode, type RailFlyoutMenu, type SegmentOption, type SelectOption, type ShortcutItem, type StatusTone } from 'zhijian-ui'
 import {
-  ActivityStrip, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart,
+  ConfirmDialog, DataTable, DateTimeField, Disclosure, FileField, ProgressIndicator, TextareaField,
+  type DataTableColumn, type DataTableRow, ActivityStrip, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart,
   QueueItem, SectionHeader, StatusRow,
   type ActivityMark, type DotDistributionPoint, type MetricComparison,
 } from 'zhijian-ui'
@@ -30,15 +31,22 @@ export function resetSidebar(shell: InstanceType<typeof AppShell>) {
 }
 
 export const examples = [
+  h(DateTimeField, { label: '月份', type: 'month', modelValue: '2026-12' }),
+  h(TextareaField, { label: '备注', rows: 3, modelValue: '', error: '请填写说明' }),
+  h(FileField, { label: '文件', accept: '.json', modelValue: null, 'onUpdate:modelValue': (file: File | null) => void file }),
+  h(Disclosure, { summary: '查看说明', open: false }, () => '详细说明'),
+  h(ConfirmDialog, { title: '确认清除', description: '只清除示例', open: true, busy: false, onConfirm: () => {} }),
+  h(DataTable, { label: '明细', columns: [{ key: 'net', label: '净额', numeric: true }] satisfies DataTableColumn[], rows: [{ id: 1, cells: { net: -8 } }] satisfies DataTableRow[] }),
+  h(ProgressIndicator, { label: '总体进度', percent: null, missingLabel: '待补录', shape: 'ring' }),
   h(ShortcutCard, { items: shortcuts, onSelect: (id: string) => id }),
   h(Dialog, { open: false, title: '阅读', size: 'viewport', chrome: 'floating-close' }),
   h(Dialog, { open: false, title: '编辑账目', size: 'lg', dismissible: false, 'onUpdate:open': (open: boolean) => void open }),
-  h(SurfacePanel, { corners: 'all' }),
+  h(SurfacePanel, { corners: 'all', variant: 'quiet' }),
   withDirectives(h('button', '完成'), [[vTooltip, '返回预览', tooltip]]),
   h(Button, { variant: 'primary', size: 'sm', type: 'submit', loading: true }),
   h(Button, { variant: 'outline', outlineStyle: 'dashed' }),
   h(SegmentedControl, { modelValue: 'chart', options: segments, label: '视图', variant: 'dark', presentation: 'icon', 'onUpdate:modelValue': (value: string) => value }),
-  h(StatusBadge, { tone: statusTone, dot: true }, () => '待确认'),
+  h(StatusBadge, { variant: 'raised', tone: statusTone, dot: true }, () => '待确认'),
   h(Kbd, null, () => 'Esc'),
   h(Switch, { modelValue: true, hideLabel: true, label: '自动刷新' }),
   h(Checkbox, { modelValue: false, label: '包含归档', disabled: true }),
@@ -49,17 +57,18 @@ export const examples = [
     sidebar: () => h('nav', 'Navigation'),
   }),
   h(Tabs, { items: [{ id: 'workflows', label: 'Workflows' }], modelValue: 'workflows', focusPanel: false }),
+  h(MetricBreakdown, { label: '经营指标', items: [{ id: 'net', label: '净收益', value: '-8 币' }] }),
   h(MetricCard, { label: 'Executions', value: 340, change: '204%' }),
   h(MetricCard, { label: '同步量', value: 12, unit: '项', variant: 'plain', comparison: { value: '-2 项', baseline: '较上一周期', direction: 'down' } satisfies MetricComparison }),
-  h(SectionHeader, { as: 'h3', title: '工作流', description: '近期任务' }, { actions: () => h(Button, null, () => '刷新') }),
+  h(SectionHeader, { as: 'h3', title: '工作流', description: '近期任务' }, { badge: () => h('span', '3'), actions: () => h(Button, null, () => '刷新') }),
   h(InlineNotice, { tone: 'pending' }, () => '同步尚未完成'),
   h(IconButton, { label: '通知，有未读', icon: ZhijianIcons.UpdatesIcon, onClick: (event: MouseEvent) => event }, { indicator: () => h(IndicatorDot, { tone: 'warning' }) }),
-  h(QueueItem, { as: 'li', title: '同步', reference: 'RQ-01', time: '12 分钟前', modelValue: true, 'onUpdate:modelValue': (value: boolean) => value }, () => '等待确认'),
+  h(QueueItem, { variant: 'glass', as: 'li', title: '同步', summary: '需要确认', reference: 'RQ-01', time: '12 分钟前', modelValue: true, 'onUpdate:modelValue': (value: boolean) => value }, () => '等待确认'),
   h(StatusRow, { as: 'li', title: '备份', status: '已完成', tone: 'success' }, {
     activity: () => h(ActivityStrip, { label: '从旧至新', items: [{ id: 'previous', label: '昨日缺失', state: 'missing' }] satisfies readonly ActivityMark[] }),
   }),
-  h(IsometricBarChart, { label: '立体运行分布', currentMarker: '当前', points: [{ id: 'a', label: '08:00', actual: 1, planned: 3, current: true }] satisfies readonly DotDistributionPoint[] }),
-  h(DotDistributionChart, { label: '运行分布', currentMarker: '当前 11:02', points: [{ id: 'm1', label: '周一', tickLabel: '一', actual: null, planned: 2, current: true }] satisfies readonly DotDistributionPoint[] }),
+  h(IsometricBarChart, { label: '立体运行分布', highlightedEventId: 'a', currentMarker: '当前', points: [{ id: 'a', label: '08:00', actual: 1, planned: 3, current: true }] satisfies readonly DotDistributionPoint[] }),
+  h(DotDistributionChart, { label: '运行分布', highlightedEventId: 'm1', currentMarker: '当前 11:02', points: [{ id: 'm1', label: '周一', tickLabel: '一', actual: null, planned: 2, current: true }] satisfies readonly DotDistributionPoint[] }),
   h(DocumentTree, { nodes, modelValue: 'demo' }),
   h(ZhijianIcons.WalletIcon, { class: 'zj-icon' }),
   h(RailFlyout, { menu: flyout, onSelect: (id: string) => id }, {

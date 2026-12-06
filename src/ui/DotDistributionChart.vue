@@ -13,6 +13,7 @@ const props = withDefaults(defineProps<{
   plannedLabel?: string
   currentLabel?: string
   currentMarker?: string
+  highlightedEventId?: string
   eventLabel?: string
   missingLabel?: string
   dataLabel?: string
@@ -37,6 +38,7 @@ const flags = computed(() => ({
   hasEvent: counts.value.some((point) => point.event),
   hasMissing: counts.value.some(({ actual, planned }) => actual === null || planned === null),
 }))
+const annotation = computed(() => props.points.find(point => point.id === props.highlightedEventId && point.event))
 const rows = computed(() => counts.value.map(({ id, label, actual, planned, current, event }) => {
   const actualValue = String(actual ?? props.missingLabel)
   const plannedValue = String(planned ?? props.missingLabel)
@@ -52,7 +54,7 @@ function normalizeCount(value: number | null) {
 </script>
 
 <template>
-  <ChartFrame class="dot-chart" :label="label" :rows="rows" :data-label="dataLabel" :empty-label="emptyLabel"
+  <ChartFrame class="dot-chart" :label="label" :annotation="annotation" :rows="rows" :data-label="dataLabel" :empty-label="emptyLabel"
     :headers="[categoryLabel, actualLabel, plannedLabel, currentLabel, eventLabel]">
     <template #legend>
       <div class="chart-legend">

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 import type { EarningsEntry, EarningsStore, PointCardRole } from '../../contracts/earnings'
-import { Button, Checkbox, Dialog, SelectField, TextField } from '../../ui'
+import { Button, Checkbox, DateTimeField, Dialog, SelectField, TextField } from '../../ui'
 import { allocateQuickCoins, createEarningsEntry, ledgerErrorMessage, MAX_EARNINGS_NOTE_LENGTH, MAX_SPLIT_ROLES, numberFormat, positiveInteger, validName } from './earnings-ledger'
 import { useLedgerWrites } from './ledger-writes'
 
@@ -95,10 +95,7 @@ function abandon() {
   <Dialog v-model:open="open" title="更正收益流水" description="修改这一笔已保存的账目，不更改固定物品单价。" :dismissible="!locked">
     <form v-if="open" class="earnings-form earnings-correction" @submit.prevent="save">
       <fieldset class="earnings-fields" :disabled="locked">
-        <label class="zj-field">
-          <span class="zj-field-label">发生日期</span>
-          <input v-model="date" class="zj-field-control" type="date" required autofocus />
-        </label>
+        <DateTimeField label="发生日期" v-model="date" type="date" required autofocus />
         <template v-if="quick">
           <TextField v-model="name" label="物品名称" maxlength="60" required />
           <TextField v-model="price" label="单价（梦幻币）" inputmode="numeric" required />

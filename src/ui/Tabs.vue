@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, useId, useTemplateRef } from 'vue'
+import { useSelectionIndicator } from './selection-indicator'
 import type { TabItem } from './types'
 
 const model = defineModel<string>({ required: true })
@@ -9,6 +10,8 @@ const props = withDefaults(defineProps<{
   focusPanel?: boolean
 }>(), { label: 'Sections', focusPanel: true })
 const prefix = useId()
+const track = useTemplateRef<HTMLElement>('track')
+const indicator = useSelectionIndicator(track, '[role="tab"]', '[aria-selected="true"]')
 const selected = computed(() => props.items.find((item) => item.id === model.value) ?? props.items[0])
 
 function selectByKey(event: KeyboardEvent, index: number) {
@@ -30,7 +33,8 @@ function selectByKey(event: KeyboardEvent, index: number) {
 
 <template>
   <div class="tabs">
-    <div class="tab-list" role="tablist" :aria-label="label">
+    <div ref="track" class="tab-list" :class="{ 'has-indicator': indicator }" role="tablist" :aria-label="label">
+      <span v-if="indicator" class="zj-selection-indicator tab-slider" :style="indicator" aria-hidden="true"></span>
       <button v-for="(item, index) in items" :id="`${prefix}-${item.id}`" :key="item.id" type="button" role="tab"
         :aria-selected="selected?.id === item.id" :aria-controls="`${prefix}-panel`"
         :tabindex="selected?.id === item.id ? 0 : -1" @click="model = item.id" @keydown="selectByKey($event, index)">
@@ -45,10 +49,11 @@ function selectByKey(event: KeyboardEvent, index: number) {
 </template>
 
 <style scoped>
-.tab-list { display: flex; flex-wrap: wrap; gap: 5px 22px; border-bottom: 1px solid var(--zj-border); box-shadow: var(--zj-rule); }
+.tab-list { position: relative; display: flex; flex-wrap: wrap; gap: 5px 8px; border-bottom: 1px solid var(--zj-border); box-shadow: var(--zj-rule); }
 .tab-list button {
   position: relative;
-  padding: 0 0 11px;
+  padding: 3px 1.125em 9px;
+  line-height: 1.2;
   border: 0;
   background: transparent;
   color: var(--zj-muted);
@@ -57,7 +62,7 @@ function selectByKey(event: KeyboardEvent, index: number) {
   transition: color var(--zj-motion-fast, 140ms) ease-out;
 }
 .tab-list button:hover, .tab-list button[aria-selected='true'] { color: var(--zj-ink); }
-.tab-list button[aria-selected='true']::after {
+.tab-slider::after, .tab-list:not(.has-indicator) button[aria-selected='true']::after {
   content: '';
   position: absolute;
   inset: auto 0 -2px;
@@ -65,13 +70,9 @@ function selectByKey(event: KeyboardEvent, index: number) {
   border-radius: 4px;
   background: linear-gradient(#d7d7d7, #a5a5a5);
   box-shadow: 0 1px 2px #24242440;
-  transform-origin: left center;
-  animation: tab-indicator var(--zj-motion-enter, 180ms) var(--zj-motion-ease, ease-out) both;
 }
-@keyframes tab-indicator {
-  from { opacity: .4; scale: .72 1; }
-  to { opacity: 1; scale: 1; }
+@media (forced-colors: active) {
+  .tab-slider::after, .tab-list:not(.has-indicator) button[aria-selected='true']::after { border-bottom: 2px solid Highlight; }
 }
-@media (prefers-reduced-motion: reduce) { .tab-list button[aria-selected='true']::after { animation: none; } }
-@media (max-width: 480px) { .tab-list { column-gap: 12px; } .tab-list button { font-size: 12px; } }
+@media (max-width: 480px) { .tab-list { column-gap: 4px; } .tab-list button { font-size: 12px; } }
 </style>

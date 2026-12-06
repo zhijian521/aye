@@ -74,16 +74,17 @@ onBeforeUnmount(() => {
 <style scoped>
 .zj-dialog {
   --_dialog-width: 30rem;
+  --_dialog-face: var(--zj-dialog-surface, var(--zj-select-menu, #b7b9b8));
   inline-size: min(var(--_dialog-width), calc(100% - 32px));
   max-inline-size: none;
   max-block-size: calc(100% - 32px);
   padding: 0;
   overflow: hidden;
-  border: 1px solid #f3fbf488;
+  border: 1px solid var(--zj-border, #24262522);
   border-radius: 16px;
   color: var(--zj-ink, #101011);
-  background: var(--zj-dialog-surface, #c0c8c2);
-  box-shadow: 0 10px 36px #20252166;
+  background: var(--_dialog-face);
+  box-shadow: inset 0 1px #ffffff3d, 0 10px 32px #20252150;
 }
 .is-sm { --_dialog-width: 24rem; }
 .is-lg { --_dialog-width: 47rem; }
@@ -118,7 +119,7 @@ onBeforeUnmount(() => {
   border-radius: 7px;
   background: transparent;
 }
-.zj-dialog-close:hover:not(:disabled) { background: #f0f5f26b; }
+.zj-dialog-close:hover:not(:disabled) { background: var(--zj-control-track, #222b2610); }
 .zj-dialog-close:disabled { opacity: .45; cursor: not-allowed; }
 .zj-dialog-body { min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 14px 16px; }
 .zj-dialog-footer { border-block-start: 1px solid var(--zj-border, #24262522); }
@@ -146,13 +147,13 @@ onBeforeUnmount(() => {
   inset-inline-end: var(--_dialog-close-inset);
   inline-size: var(--_dialog-close-size);
   block-size: var(--_dialog-close-size);
-  border: 1px solid #f3fbf4aa;
+  border: 1px solid var(--zj-border, #24262522);
   border-radius: 50%;
   color: var(--zj-ink, #101011);
-  background: var(--zj-dialog-surface, #c0c8c2);
+  background: var(--_dialog-face);
 }
 .is-floating-close .zj-dialog-close:focus-visible { outline-offset: -4px; }
-.is-floating-close .zj-dialog-close:hover:not(:disabled) { background: var(--zj-surface, #e2e6e3); }
+.is-floating-close .zj-dialog-close:hover:not(:disabled) { background: color-mix(in srgb, var(--_dialog-face) 92%, black); }
 @media (forced-colors: active) {
   .zj-dialog, .zj-dialog .zj-dialog-close { border: 1px solid ButtonText; }
 }

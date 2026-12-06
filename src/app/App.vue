@@ -1,6 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, h, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
+import AccountDialogs from '../features/account/AccountDialogs.vue'
+import ServiceSettings from '../features/account/ServiceSettings.vue'
+import { requestDesktopAccount } from '../desktop/account-service'
+import AccountSettings from '../features/account/AccountSettings.vue'
+import { createAccount } from '../features/account/account'
 import WindowControls from '../desktop/WindowControls.vue'
 import { isDesktopRuntime } from '../desktop/runtime'
 import { createAlarms } from '../features/fantasy-assistant/tools/alarms'
@@ -19,10 +24,27 @@ const maximized = ref(false)
 const sidebarOpen = ref(true)
 const shell = useTemplateRef('shell')
 const workspacePage = useTemplateRef<HTMLElement>('workspacePage')
-const profile = { name: '执剑', avatar: userAvatar }
+const account = createAccount({
+  device: desktop ? 'Aye 桌面' : 'Aye 网页',
+  sameOrigin: !desktop || import.meta.env.DEV,
+  transport: desktop ? requestDesktopAccount : undefined,
+})
+const { available: accountAvailable } = account
+const loginOpen = ref(false)
+const managing = ref(false)
+const profile = computed(() => ({ name: account.user.value?.nickname ?? '本地工作台', avatar: account.user.value?.avatar ?? userAvatar }))
+const profileLabel = computed(() => account.user.value ? `我的账号：${profile.value.name}` : '账号登录')
+function openProfile() {
+  if (account.user.value) {
+    sidebarOpen.value = true
+    activatePage('settings', 'account-profile')
+  } else loginOpen.value = true
+}
 
 const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId } = createWorkspacePages({
   desktop, navigate, sidebarOpen, alarms,
+  serviceSettings: () => h(ServiceSettings, { account }),
+  accountSettings: () => h(AccountSettings, { account, defaultAvatar: userAvatar, onLogin: () => { loginOpen.value = true }, onManage: () => { managing.value = true } }),
 })
 const page = ref<keyof typeof pages>('home')
 const activePage = computed<WorkspacePage>(() => pages[page.value])
@@ -159,7 +181,9 @@ onUnmounted(() => {
           <h2 v-if="page !== 'home'" class="workspace-sidebar-title">{{ activePage.entryLabel ?? activePage.label }}</h2>
           <component v-if="activePage.sidebar.render" :is="activePage.sidebar.render" :key="page" />
           <div v-else class="workspace-sidebar">
-            <ProfileHeader v-if="activePage.showProfile" v-bind="profile" description="个人工作台" />
+            <button v-if="activePage.showProfile" type="button" class="profile-entry" :aria-label="profileLabel" @click="openProfile">
+              <ProfileHeader v-bind="profile" :description="account.user.value ? '个人工作台 · 账号资料' : '未登录 · 点击登录'" />
+            </button>
             <SidebarNav :key="page" class="zj-enter" :label="activePage.sidebar.label" :model-value="selectedSidebarItem"
               :groups="activePage.sidebar.groups" @update:model-value="selectSidebarItem" />
           </div>
@@ -168,7 +192,9 @@ onUnmounted(() => {
       <template #header>
         <div class="workspace-toolbar">
           <SidebarToggle :expanded="sidebarOpen" expand-label="展开侧栏" collapse-label="收起侧栏" @toggle="sidebarOpen = !sidebarOpen" />
-          <ProfileHeader v-if="activePage.showProfile && !sidebarOpen" compact class="zj-enter" v-bind="profile" />
+          <button v-if="activePage.showProfile && !sidebarOpen" type="button" class="profile-entry compact zj-enter" :aria-label="profileLabel" @click="openProfile">
+            <ProfileHeader compact v-bind="profile" />
+          </button>
           <WindowControls v-if="desktop" v-model:maximized="maximized" />
         </div>
       </template>
@@ -181,6 +207,7 @@ onUnmounted(() => {
           <component :is="renderContent" />
         </div>
       </div>
+      <AccountDialogs v-model:open="loginOpen" v-model:managing="managing" :account="account" :available="accountAvailable" />
     </AppShell>
   </div>
 </template>

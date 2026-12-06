@@ -60,7 +60,9 @@ body { margin: 0; }
   padding-block-start: 2px;
 }
 .workbench:not(.is-desktop) .workspace-toolbar { margin-inline-start: var(--web-content-inset); }
-.workbench.is-desktop .workspace-toolbar { height: 30px; }
+.workbench.is-desktop .workspace-toolbar { --workspace-toolbar-panel-gap: var(--zj-shell-toolbar-gap, 6px); }
+/* Match the upper inset to the lower inset plus the gap before the content panel. */
+.workspace-toolbar:has(.profile-entry.compact) { padding-block: calc(var(--workspace-toolbar-panel-gap, 4.5px) + 2px) 2px; }
 .brand-mark { display: block; width: 24px; height: 24px; }
 
 @media (width > 760px) {
@@ -115,3 +117,10 @@ html:has(.workbench.is-desktop) { background: transparent; }
 
 .workspace-alarm-notice { position: sticky; inset-block-start: 0; z-index: 2; display: flex; gap: 8px; align-items: center; justify-content: space-between; background: var(--zj-surface); border-block-end: 1px solid var(--zj-border); padding: 8px 16px; overflow-wrap: anywhere; }
 .workspace-alarm-notice span { min-inline-size: 0; }
+
+.profile-entry { display: block; max-inline-size: 100%; min-inline-size: 0; padding: 3px 6px; border: 0; border-radius: 8px; background: transparent; color: inherit; text-align: start; cursor: pointer; }
+.profile-entry:hover { background: var(--zj-control-track); }
+.profile-entry .profile-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-entry.compact { max-inline-size: min(12rem, 40%); }
+/* Center the visible glyphs without moving the avatar or changing the button insets. */
+.profile-entry.compact .profile-copy strong { translate: 0 0.5px; }

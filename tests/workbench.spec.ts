@@ -41,14 +41,37 @@ for (const { desktop, padding } of [{ desktop: false, padding: 30 }, { desktop: 
   })
 }
 
+for (const desktop of [false, true]) {
+  test(`collapsed profile is vertically centered in the ${desktop ? 'desktop' : 'browser'} header`, async ({ page }) => {
+    await page.setViewportSize({ width: 700, height: 600 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    if (desktop) await useDesktopShell(page)
+    await page.goto('/')
+    await page.getByRole('button', { name: '收起侧栏' }).press('Enter')
+
+    const header = page.locator('.shell-header')
+    const profile = header.getByRole('button', { name: '账号登录' })
+    await expect(profile).toBeVisible()
+    await expect(page.getByRole('button', { name: '展开侧栏' })).toBeFocused()
+    const [headerBox, profileBox, panelBox] = await Promise.all([
+      header.boundingBox(), profile.boundingBox(), page.locator('.shell-main').boundingBox(),
+    ])
+    if (!headerBox || !profileBox || !panelBox) throw new Error('Expected the header, profile and content panel')
+    const topGap = profileBox.y - headerBox.y
+    const bottomGap = panelBox.y - profileBox.y - profileBox.height
+    expect(topGap).toBeGreaterThan(4)
+    expect(topGap).toBeCloseTo(bottomGap, 1)
+  })
+}
+
 test('page headings are slightly larger than sidebar titles and keep the description inline', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await rail(page).getByRole('button', { name: '设置', exact: true }).click()
   const sidebarTitle = page.locator('.workspace-sidebar-title')
-  const settings = page.getByRole('region', { name: '外观', exact: true })
-  const heading = settings.getByRole('heading', { name: '外观设置', level: 1 })
+  const settings = page.getByRole('region', { name: '通用', exact: true })
+  const heading = settings.getByRole('heading', { name: '通用设置', level: 1 })
   const description = settings.getByText('调整当前工作台的界面偏好。', { exact: true })
   await expect(sidebarTitle).toHaveCSS('font-size', '16px')
   await expect(heading).toHaveCSS('font-size', '18px')
@@ -151,10 +174,10 @@ test('all five entries show their content and keep rail, sidebar and home shortc
   await expect(gallery.getByRole('heading', { name: '按钮 · Button', exact: true })).toBeVisible()
 
   await primary.getByRole('button', { name: '设置' }).click()
-  const settings = page.getByRole('region', { name: '外观', exact: true })
+  const settings = page.getByRole('region', { name: '通用', exact: true })
   const sidebarTitle = sidebar.getByRole('heading', { name: '设置', exact: true })
   await expect(sidebarTitle).toBeVisible()
-  await expect(settings.getByRole('heading', { name: '外观设置' })).toBeVisible()
+  await expect(settings.getByRole('heading', { name: '通用设置' })).toBeVisible()
   const sidebarPreference = settings.getByRole('switch', { name: '展开二级侧栏' })
   await sidebarPreference.uncheck()
   await expect(sidebarTitle).toBeHidden()
@@ -164,7 +187,7 @@ test('all five entries show their content and keep rail, sidebar and home shortc
   await expect(sidebarPreference).not.toBeChecked()
   await page.getByRole('button', { name: '展开侧栏' }).click()
   await expect(sidebarPreference).toBeChecked()
-  await expect(page.getByRole('navigation', { name: '设置二级导航' }).getByRole('button', { name: '外观' }))
+  await expect(page.getByRole('navigation', { name: '设置二级导航' }).getByRole('button', { name: '通用' }))
     .toHaveAttribute('aria-current', 'page')
 
   await primary.getByRole('button', { name: '组件库' }).click()
@@ -455,7 +478,7 @@ test('collapsed rail skips brief pointer passes and fades a short flyout without
   expect((await settingsPanel.boundingBox())?.height).toBeLessThan(300)
 
   await settings.press('ArrowRight')
-  await expect(settingsPanel.getByRole('button', { name: '外观' })).toBeFocused()
+  await expect(settingsPanel.getByRole('button', { name: '通用' })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(settings).toBeFocused()
   await expect(settingsPanel).toHaveAttribute('inert')

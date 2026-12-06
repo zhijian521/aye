@@ -1,0 +1,179 @@
+use reqwest::{header, redirect, Client, Method, Url};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::time::Duration;
+
+pub struct AccountHttp(Client);
+
+impl AccountHttp {
+    pub fn new() -> Result<Self, reqwest::Error> {
+        Client::builder()
+            .use_native_tls()
+            .no_proxy()
+            .redirect(redirect::Policy::none())
+            .timeout(Duration::from_secs(15))
+            .build()
+            .map(Self)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AccountOperation {
+    Health,
+    Login,
+    Register,
+    Logout,
+    SaveProfile,
+    Users,
+    Invites,
+    Workspaces,
+    Audit,
+    CreateInvite,
+    RevokeInvite,
+    UpdateUser,
+}
+
+impl AccountOperation {
+    fn route(&self) -> (Method, &'static str, bool) {
+        use AccountOperation::*;
+        match self {
+            Health => (Method::GET, "health", false),
+            Login => (Method::POST, "login", false),
+            Register => (Method::POST, "register", false),
+            Logout => (Method::POST, "logout", true),
+            SaveProfile => (Method::PATCH, "me", true),
+            Users => (Method::GET, "admin/users", true),
+            Invites => (Method::GET, "admin/invites", true),
+            Workspaces => (Method::GET, "admin/workspaces", true),
+            Audit => (Method::GET, "admin/audit", true),
+            CreateInvite => (Method::POST, "admin/invites", true),
+            RevokeInvite => (Method::POST, "admin/revoke-invite", true),
+            UpdateUser => (Method::POST, "admin/update-user", true),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct AccountRequest {
+    origin: String,
+    operation: AccountOperation,
+    token: Option<String>,
+    body: Option<Value>,
+    page: Option<u32>,
+    search: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct AccountResponse {
+    status: u16,
+    data: Value,
+}
+
+fn endpoint(origin: &str, path: &str) -> Result<Url, &'static str> {
+    let url = Url::parse(origin).map_err(|_| "服务地址无效。")?;
+    let local_http =
+        url.scheme() == "http" && matches!(url.host_str(), Some("127.0.0.1" | "[::1]"));
+    if (!local_http && url.scheme() != "https")
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.path() != "/"
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err("请填写 HTTPS 服务地址；本机回环地址可使用 HTTP。");
+    }
+    url.join(&format!("/api/v1/{path}"))
+        .map_err(|_| "服务地址无效。")
+}
+
+#[tauri::command]
+pub async fn request_aye_account(
+    client: tauri::State<'_, AccountHttp>,
+    request: AccountRequest,
+) -> Result<AccountResponse, String> {
+    let (method, path, authenticated) = request.operation.route();
+    let mut url = endpoint(&request.origin, path)?;
+    if let Some(page) = request.page {
+        url.query_pairs_mut()
+            .append_pair("page", &page.to_string())
+            .append_pair("search", request.search.as_deref().unwrap_or(""));
+    }
+    let mut outgoing = client
+        .0
+        .request(method, url)
+        .header(header::ACCEPT, "application/json");
+    if authenticated {
+        let token = request
+            .token
+            .filter(|value| {
+                value.len() == 43
+                    && value
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+            })
+            .ok_or("请重新登录。")?;
+        outgoing = outgoing.bearer_auth(token);
+    }
+    if let Some(body) = request.body {
+        let body = body.to_string();
+        if body.len() > 42_000 {
+            return Err("请求内容过大。".into());
+        }
+        outgoing = outgoing
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(body);
+    }
+    let network_error = |_| "无法连接服务，请检查地址、网络和 HTTPS 证书。";
+    let mut response = outgoing.send().await.map_err(network_error)?;
+    let status = response.status();
+    if status.is_redirection()
+        || !response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.starts_with("application/json"))
+    {
+        return Err("未收到 Aye 服务响应，请检查服务地址。".into());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(network_error)? {
+        if bytes.len() + chunk.len() > 256 * 1024 {
+            return Err("服务响应过大。".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let data = serde_json::from_slice(&bytes).map_err(|_| "服务响应格式不正确。")?;
+    Ok(AccountResponse {
+        status: status.as_u16(),
+        data,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn account_endpoints_remain_on_the_selected_origin() {
+        assert_eq!(
+            endpoint("https://aye.example.org:8443", "health")
+                .unwrap()
+                .as_str(),
+            "https://aye.example.org:8443/api/v1/health"
+        );
+        assert!(endpoint("http://127.0.0.1:3100", "health").is_ok());
+        assert!(endpoint("http://[::1]:3100", "health").is_ok());
+        for invalid in [
+            "http://aye.example.org",
+            "file:///",
+            "https://user@aye.example.org",
+            "https://aye.example.org/other",
+            "https://aye.example.org/?a=b",
+            "https://aye.example.org/#other",
+        ] {
+            assert!(endpoint(invalid, "health").is_err(), "{invalid}");
+        }
+    }
+}

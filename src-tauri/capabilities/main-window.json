@@ -1,9 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "Allow window controls and local Fantasy Assistant commands only in the trusted main webview.",
+  "description": "Allow window controls, local tools and the Aye account client only in the trusted main webview.",
   "webviews": ["main"],
   "permissions": [
+    "allow-request-aye-account",
     "allow-list-characters",
     "allow-list-character-history",
     "allow-save-character",

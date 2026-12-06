@@ -1,0 +1,165 @@
+import { computed, ref, shallowRef } from 'vue'
+import type { AccountOperation, AccountServiceTransport } from '../../contracts/account-service'
+
+type Identity = { id: string; username: string; nickname: string; avatar: string | null; role: 'member' | 'admin' }
+export type Collection = 'users' | 'invites' | 'workspaces' | 'audit'
+export type AdminRecord = { id: string | number } & Record<string, string | number | null>
+export type UserChange = { id: string; action: 'enable' | 'disable' | 'revoke' }
+  | { id: string; action: 'edit'; nickname: string; note: string }
+
+const originKey = 'aye.account.service-origin'
+const operations = {
+  health: ['GET', 'health'], login: ['POST', 'login'], register: ['POST', 'register'],
+  logout: ['POST', 'logout'], saveProfile: ['PATCH', 'me'], users: ['GET', 'admin/users'],
+  invites: ['GET', 'admin/invites'], workspaces: ['GET', 'admin/workspaces'], audit: ['GET', 'admin/audit'],
+  createInvite: ['POST', 'admin/invites'], revokeInvite: ['POST', 'admin/revoke-invite'], updateUser: ['POST', 'admin/update-user'],
+} satisfies Record<AccountOperation, readonly [string, string]>
+
+function normalizeOrigin(input: string) {
+  const value = input.trim()
+  if (!value) return ''
+  if (!/^https?:\/\/[^/?#@\\\s]+\/?$/i.test(value)) throw new Error('请填写服务的根地址，不要附带路径、查询参数或账号信息。')
+  const url = URL.parse(value)
+  if (!url || (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(url.hostname)))) {
+    throw new Error('请使用 HTTPS 服务地址；本机回环地址可使用 HTTP。')
+  }
+  return url.origin
+}
+
+function readOrigin(input: string) {
+  try { return normalizeOrigin(input) }
+  catch { return '' }
+}
+
+function readIdentity(value: unknown): Identity {
+  const user = value as Partial<Identity> | null
+  if (!user || typeof user.id !== 'string' || typeof user.username !== 'string' || typeof user.nickname !== 'string'
+    || (user.role !== 'member' && user.role !== 'admin')) throw new Error('账号服务响应格式不正确。')
+  const avatar = typeof user.avatar === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(user.avatar)
+    && user.avatar.length < 42000 ? user.avatar : null
+  return { id: user.id, username: user.username, nickname: user.nickname, role: user.role, avatar }
+}
+
+const requestWeb: AccountServiceTransport = async ({ origin, operation, body, token, page, search }) => {
+  const [method, path] = operations[operation]
+  const query = page === undefined ? '' : `?${new URLSearchParams({ page: String(page), search: search ?? '' })}`
+  let response: Response
+  try {
+    response = await fetch(`${origin}/api/v1/${path}${query}`, {
+      method, credentials: 'omit', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000),
+      headers: {
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new Error('无法连接服务，请检查地址、网络和浏览器跨域配置。本地工作台仍可使用。')
+  }
+  if (!response.headers.get('Content-Type')?.includes('application/json')) throw new Error('未收到 Aye 服务响应，请检查服务地址。')
+  return { status: response.status, data: await response.json().catch(() => { throw new Error('服务响应格式不正确。') }) }
+}
+
+export function createAccount({ device, sameOrigin, transport }: { device: string; sameOrigin: boolean; transport?: AccountServiceTransport }) {
+  const user = shallowRef<Identity>()
+  const sessionNotice = ref('')
+  const defaultOrigin = readOrigin(import.meta.env.VITE_AYE_SERVICE_ORIGIN ?? '')
+  let savedOrigin = defaultOrigin
+  try { savedOrigin = readOrigin(localStorage.getItem(originKey) ?? defaultOrigin) }
+  catch { /* 本地存储不可用时仍可使用构建默认地址。 */ }
+  const serviceOrigin = ref(savedOrigin)
+  const available = computed(() => serviceOrigin.value ? !!transport || window.isSecureContext : sameOrigin && window.isSecureContext)
+  // 只持有窗口内存令牌。连接代次也阻止旧服务的迟到结果覆盖新会话。
+  let token = ''
+  let generation = 0
+
+  function clear() {
+    generation++
+    token = ''
+    user.value = undefined
+  }
+
+  function changeOrigin(origin: string) {
+    if (origin === serviceOrigin.value) return
+    const authenticated = !!token
+    clear()
+    sessionNotice.value = authenticated ? '已切换服务，请在新服务重新登录。' : ''
+    serviceOrigin.value = origin
+  }
+
+  window.addEventListener('storage', event => {
+    if (event.key === originKey || event.key === null) changeOrigin(readOrigin(event.newValue ?? defaultOrigin))
+  })
+
+  async function send<T>(request: Parameters<AccountServiceTransport>[0]) {
+    if (!request.origin && !sameOrigin) throw new Error('请先在「设置 → 通用」配置服务地址。')
+    const call = request.origin && transport ? transport : requestWeb
+    let response: Awaited<ReturnType<AccountServiceTransport>>
+    try { response = await call(request) }
+    catch (error) { throw new Error(typeof error === 'string' ? error : errorMessage(error)) }
+    return { status: response.status, data: response.data as T }
+  }
+
+  async function request<T>(operation: AccountOperation, { body, page, search }: { body?: unknown; page?: number; search?: string } = {}): Promise<T> {
+    const current = generation
+    const sentToken = operation === 'login' || operation === 'register' ? '' : token
+    const { status, data } = await send<T & { error?: string }>({ origin: serviceOrigin.value, operation, body, token: sentToken || undefined, page, search })
+    if (current !== generation) throw new Error('当前连接或会话已更改，请重试。')
+    if (status === 401 && sentToken) {
+      clear()
+      sessionNotice.value = '会话已失效，请重新登录。'
+    }
+    if (status < 200 || status >= 300) throw new Error(typeof data?.error === 'string' ? data.error : '请求失败，请稍后重试。')
+    return data
+  }
+
+  return {
+    user, sessionNotice, serviceOrigin, available, sameOrigin,
+    async testService(input: string) {
+      const origin = normalizeOrigin(input)
+      const { status, data } = await send<{ service?: string; apiVersion?: number; status?: string }>({ origin, operation: 'health' })
+      if (status !== 200 || data?.service !== 'aye' || data.apiVersion !== 1 || data.status !== 'ready') {
+        throw new Error('未检测到就绪的 Aye v1 服务，请检查地址和数据库迁移。')
+      }
+    },
+    setService(input: string) {
+      const origin = normalizeOrigin(input)
+      if (origin === serviceOrigin.value) return
+      try { localStorage.setItem(originKey, origin) }
+      catch { throw new Error('无法保存服务地址，请检查本地存储权限。') }
+      const previous = token ? { origin: serviceOrigin.value, operation: 'logout' as const, body: {}, token } : undefined
+      changeOrigin(origin)
+      // 只向旧地址发送撤销；新地址从不会收到旧令牌。
+      if (previous) void send(previous).catch(() => {})
+    },
+    async login(username: string, password: string) {
+      const session = await request<{ user: Identity; token: string }>('login', { body: { username, password, device, version: __AYE_VERSION__ } })
+      const identity = readIdentity(session?.user)
+      if (typeof session.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(session.token)) throw new Error('账号服务未返回有效会话。')
+      generation++
+      token = session.token
+      user.value = identity
+      sessionNotice.value = ''
+    },
+    async saveProfile(nickname: string, avatarRgb?: string | null) {
+      const result = await request<{ user: Identity }>('saveProfile', { body: { nickname, avatarRgb } })
+      user.value = readIdentity(result?.user)
+    },
+    register: (username: string, password: string, invite: string) => request('register', { body: { username, password, invite } }),
+    async logout() {
+      const current = generation
+      try { await request('logout', { body: {} }) }
+      catch { if (current === generation) sessionNotice.value = '已退出本机。未能确认服务端撤销，可请管理员撤销会话。' }
+      finally { if (current === generation) clear() }
+    },
+    list: (name: Collection, page: number, search: string) => request<{ items: AdminRecord[]; more: boolean }>(name, { page, search }),
+    createInvite: (batch: string) => request<{ codes: string[] }>('createInvite', { body: { batch, count: 1, days: 7 } }),
+    revokeInvite: (id: string) => request('revokeInvite', { body: { id } }),
+    updateUser: (change: UserChange) => request('updateUser', { body: change }),
+  }
+}
+
+export type Account = ReturnType<typeof createAccount>
+export function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : '操作失败，请重试。'
+}

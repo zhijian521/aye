@@ -1,0 +1,13 @@
+export type AccountOperation = 'health' | 'login' | 'register' | 'logout' | 'saveProfile'
+  | 'users' | 'invites' | 'workspaces' | 'audit' | 'createInvite' | 'revokeInvite' | 'updateUser'
+
+export interface AccountServiceRequest {
+  origin: string
+  operation: AccountOperation
+  token?: string
+  body?: unknown
+  page?: number
+  search?: string
+}
+
+export type AccountServiceTransport = (request: AccountServiceRequest) => Promise<{ status: number; data: unknown }>

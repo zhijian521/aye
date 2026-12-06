@@ -40,11 +40,13 @@ interface WorkspaceContext {
   navigate: (id: string) => void
   sidebarOpen: Ref<boolean>
   alarms: Alarms
+  accountSettings: () => VNode
+  serviceSettings: () => VNode
 }
 
 const homeItem = { id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon }
 const agentOverview = { id: 'agent', label: 'Agent 概览', icon: ZhijianIcons.AgentIcon }
-const appearanceItem = { id: 'settings', label: '外观', icon: ZhijianIcons.SettingsIcon }
+const generalItem = { id: 'settings', label: '通用', icon: ZhijianIcons.SettingsIcon }
 const earningsItem = { id: 'earnings', label: '收益账本', icon: ZhijianIcons.BookOpenIcon }
 const toolboxItem = { id: 'tools', label: '工具箱', icon: ZhijianIcons.ToolboxIcon }
 const maintenanceItem = { id: 'maintenance-notices', label: '维护公告', icon: ZhijianIcons.MegaphoneIcon }
@@ -77,7 +79,8 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
   { items: [{ id: 'settings', label: '助手设置', icon: ZhijianIcons.SettingsIcon }] },
 ]
 
-export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms }: WorkspaceContext) {
+export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms, accountSettings, serviceSettings }: WorkspaceContext) {
+  const preferences = ref('settings')
   const fantasyPage = ref(earningsItem.id)
   const backToToolbox = () => { fantasyPage.value = toolboxItem.id }
   type QuickReference = Awaited<ReturnType<typeof desktopEconomy.listPrices>>[number]
@@ -176,14 +179,15 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms }:
       content: ({ description }) => h(AgentPage, { description }),
     },
     settings: {
-      label: appearanceItem.label, icon: appearanceItem.icon, entry: 'settings', entryLabel: '设置', homeOrder: 3,
+      label: generalItem.label, icon: generalItem.icon, entry: 'settings', entryLabel: '设置', homeOrder: 3,
       description: '调整当前工作台的界面偏好。',
-      sidebar: { label: '设置二级导航', groups: [{ label: '工作台偏好', items: [appearanceItem] }] },
-      content: ({ description }) => h(SettingsPage, {
+      sidebar: { label: '设置二级导航', groups: [{ label: '工作台偏好', items: [generalItem, { id: 'account-profile', label: '账号', icon: ZhijianIcons.CharactersIcon }] }] },
+      subpage: { selected: preferences, resetOnEntry: generalItem.id },
+      content: ({ description }) => preferences.value === 'account-profile' ? accountSettings() : h(SettingsPage, {
         description,
         sidebarOpen: sidebarOpen.value,
         'onUpdate:sidebarOpen': (open) => { sidebarOpen.value = open },
-      }),
+      }, { default: serviceSettings }),
     },
   } satisfies Record<string, WorkspacePage>
 

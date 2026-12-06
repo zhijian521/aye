@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod account;
 mod characters;
 mod earnings;
 mod economy;
@@ -9,7 +10,9 @@ mod window_capture;
 
 fn main() {
     tauri::Builder::default()
+        .manage(account::AccountHttp::new().expect("could not initialize account HTTP client"))
         .invoke_handler(tauri::generate_handler![
+            account::request_aye_account,
             characters::list_characters,
             characters::list_character_history,
             characters::save_character,

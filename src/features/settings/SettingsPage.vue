@@ -7,11 +7,12 @@ const sidebarOpen = defineModel<boolean>('sidebarOpen', { required: true })
 
 <template>
   <div>
-    <PageHeading title="外观设置" :description="description" />
+    <PageHeading title="通用设置" :description="description" />
     <SurfacePanel as="section" class="settings-panel" variant="quiet" aria-labelledby="preferences-title">
       <h2 id="preferences-title">外观</h2>
       <Switch v-model="sidebarOpen" label="展开二级侧栏" description="此设置仅在当前会话生效。点击左侧一级入口可重新展开侧栏。" />
     </SurfacePanel>
+    <slot />
   </div>
 </template>
 

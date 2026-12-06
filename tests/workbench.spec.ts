@@ -1063,7 +1063,7 @@ test('new library components keep native editing, file clearing and safe keyboar
   await expect(calendar.getByRole('button', { name: '2026-12-05' })).toBeFocused()
   await calendar.getByRole('button', { name: '下个月' }).click()
   await expect(calendar.getByRole('button', { name: '下个月' })).toBeDisabled()
-  await expect(calendar.getByRole('button', { name: '2027-01-02' })).toBeEnabled()
+  await expect(calendar.getByRole('button', { name: '2027-01-02' })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(day).toHaveValue('2026-12-07')
   await expect(dates.getByRole('button', { name: '选择日期' })).toBeFocused()

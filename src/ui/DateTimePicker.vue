@@ -67,22 +67,21 @@ function adjacentPage(direction: number) {
 }
 const previousPage = computed(() => adjacentPage(-1))
 const nextPage = computed(() => adjacentPage(1))
-function showPage(value: string | undefined) {
+async function showPage(value: string | undefined, event?: MouseEvent) {
   if (!value) return
+  const pager = event?.currentTarget as HTMLButtonElement | undefined
   const [yy, mm] = value.split('-').map(Number)
   year.value = yy; month.value = mm
+  await nextTick()
+  if (!pager || pager.disabled) grid.value?.querySelector<HTMLButtonElement>(`[data-value="${value}"]`)?.focus()
 }
-async function navigate(event: KeyboardEvent, index: number) {
+function navigate(event: KeyboardEvent, index: number) {
   const stride = props.type === 'month' ? 3 : 7
   const delta = ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -stride, ArrowDown: stride } as Record<string, number>)[event.key]
   if (!delta) return
   event.preventDefault()
   const target = props.type === 'month' ? dateAt(year.value, index + 1 + delta, 1) : dateAt(year.value, month.value, index + 1 + delta)
-  const token = selectableAt(target, Math.sign(delta))
-  if (!token) return
-  showPage(token)
-  await nextTick()
-  grid.value?.querySelector<HTMLButtonElement>(`[data-value="${token}"]`)?.focus()
+  void showPage(selectableAt(target, Math.sign(delta)))
 }
 const time = props.value || props.min || `${pad(now.getHours())}:${pad(now.getMinutes())}`
 const hour = ref(time.slice(0, 2)), minute = ref(time.slice(3, 5)), second = ref(time.slice(6, 8) || '00')
@@ -108,9 +107,9 @@ const hours = options(24), minutes = options(60)
   </template>
   <template v-else>
     <div class="picker-heading">
-      <button type="button" :aria-label="type === 'month' ? '上一年' : '上个月'" :disabled="!previousPage" @click="showPage(previousPage)"><ChevronLeft /></button>
+      <button type="button" :aria-label="type === 'month' ? '上一年' : '上个月'" :disabled="!previousPage" @click="showPage(previousPage, $event)"><ChevronLeft /></button>
       <span aria-live="polite">{{ year }} 年{{ type === 'date' ? ` ${month} 月` : '' }}</span>
-      <button type="button" :aria-label="type === 'month' ? '下一年' : '下个月'" :disabled="!nextPage" @click="showPage(nextPage)"><ChevronRight /></button>
+      <button type="button" :aria-label="type === 'month' ? '下一年' : '下个月'" :disabled="!nextPage" @click="showPage(nextPage, $event)"><ChevronRight /></button>
     </div>
     <div ref="grid" class="picker-grid" :class="{ months: type === 'month' }">
       <template v-if="type === 'date'"><span v-for="w in week" :key="w" class="weekday" aria-hidden="true">{{ w }}</span></template>

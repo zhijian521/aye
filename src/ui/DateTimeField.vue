@@ -64,7 +64,7 @@ function choose(value: string) {
 </script>
 
 <template>
-  <FieldFrame :label="label" :description="description" :error="error" :attrs="$attrs" v-slot="{ control }">
+  <FieldFrame class="date-field" :label="label" :description="description" :error="error" :attrs="$attrs" v-slot="{ control }">
     <div class="date-control">
       <input ref="input" v-bind="control" :disabled="disabled" :readonly="readonly" v-model="model" class="zj-field-control" :type="type" @keydown.alt.down.prevent="toggle" />
       <button ref="trigger" class="picker-trigger" type="button" :disabled="disabled || readonly" :aria-label="`选择${label}`" aria-haspopup="dialog" :aria-expanded="open" :aria-controls="id" :popovertarget="id">
@@ -78,7 +78,8 @@ function choose(value: string) {
 </template>
 
 <style scoped>
-.date-control { position: relative; min-inline-size: 0; }
+.date-field { align-content: start; }
+.date-control { position: relative; display: grid; min-inline-size: 0; }
 .picker-trigger { position: absolute; inset-block: 3px; inset-inline-end: 3px; inline-size: 30px; display: grid; place-items: center; border: 0; border-radius: 6px; color: inherit; background: transparent; }
 .picker-trigger:hover:not(:disabled) { background: #343a3715; }
 .picker-trigger:focus-visible { outline: 2px solid var(--zj-focus); }

@@ -4,6 +4,7 @@ import type { Ref } from 'vue'
 import type { ProjectBoard, ProjectTodosApi, ProjectTodosCloudApi, TodoProject } from '../../contracts/project-todos'
 import { mirrorProjectBoard, projectBoardBytes, projectBoardLimit, readLocalProjectBoard } from './local-project-todos'
 import type { LocalProjectBoard } from './local-project-todos'
+import { inboxProjectId, needsPlanning, taskPlanContent } from './task-planning'
 
 interface Connection {
   owner: string
@@ -22,13 +23,18 @@ type SyncState =
 type DataSource = 'local' | 'cloud'
 const changedNotice = '清单在确认期间有更新，请重新比较后选择。'
 export const projectCapacityNotice = '本机清单超过云端 240 KiB 容量。可以继续在本机编辑，缩短任务说明后重试同步。'
+const planningUpgradeNotice = '当前账号服务需要更新后才能同步任务计划或收件箱。'
 const encoder = new TextEncoder()
 
 function contentOf(projects: TodoProject[]) {
   // MySQL 和 IndexedDB 返回的对象属性顺序可能不同。只比较清单内容及项目、任务的顺序。
   return JSON.stringify(projects.map(project => [
     project.id, project.title, project.archived,
-    project.tasks.map(task => [task.id, task.title, task.description, task.dueDate, task.completed]),
+    project.tasks.map(task => {
+      const fields = [task.id, task.title, task.description, task.dueDate, task.completed]
+      const plan = taskPlanContent(task.plan)
+      return plan ? [...fields, plan] : fields
+    }),
   ]))
 }
 
@@ -94,6 +100,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     for (let attempt = 0; attempt < 3 && isCurrent(current); attempt++) {
       const [local, cloud] = await readBoth()
       if (!isCurrent(current)) return
+      if (cloud.supportsPlanning !== true && needsPlanning(local.projects)) throw new Error(planningUpgradeNotice)
       const direction = await syncDirection(local, cloud, current.owner)
       if (!isCurrent(current)) return
       if (direction === 'conflict') {
@@ -178,6 +185,12 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
       if (local.revision !== snapshot.localRevision) {
         await refresh()
         return { status: 'conflict', board: readyBoard() }
+      }
+      const addsPlanning = ('projectId' in command && command.projectId === inboxProjectId)
+        || ('plan' in command && command.plan !== undefined) || 'destinationProjectId' in command
+      if (snapshot.cloud.supportsPlanning !== true && addsPlanning) {
+        state.value = { kind: 'offline', message: planningUpgradeNotice }
+        throw new Error('已切换到本机清单，请重试保存。')
       }
       const result = await cloudApi.save(revision, command).catch(async error => {
         // 响应丢失时服务端可能已经保存，先核对云端，再让用户重试原草稿。

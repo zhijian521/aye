@@ -1,9 +1,22 @@
+export interface TaskChecklistItem {
+  id: string
+  title: string
+  completed: boolean
+}
+
+export interface TaskPlan {
+  date: string | null
+  checklist: TaskChecklistItem[]
+  link: string | null
+}
+
 export interface ProjectTask {
   id: string
   title: string
   description: string
   dueDate: string | null
   completed: boolean
+  plan?: TaskPlan
 }
 
 export interface TodoProject {
@@ -16,6 +29,7 @@ export interface TodoProject {
 export interface ProjectBoard {
   revision: number
   projects: TodoProject[]
+  supportsPlanning?: true
 }
 
 export type MoveOffset = -1 | 1
@@ -24,8 +38,9 @@ export type ProjectTodoCommand =
   | { type: 'project.create' | 'project.rename'; id: string; title: string }
   | { type: 'project.reorder'; id: string; index: number }
   | { type: 'project.archive'; id: string; archived: boolean }
-  | { type: 'task.create'; projectId: string; id: string; title: string }
-  | { type: 'task.edit'; projectId: string; id: string; title: string; description: string; dueDate: string | null }
+  | { type: 'task.create'; projectId: string; id: string; title: string; plan?: TaskPlan }
+  | { type: 'task.edit'; projectId: string; id: string; title: string; description: string; dueDate: string | null;
+      plan?: TaskPlan | null; destinationProjectId?: string }
   | { type: 'task.move'; projectId: string; id: string; offset: MoveOffset }
   | { type: 'task.complete'; projectId: string; id: string; completed: boolean }
 

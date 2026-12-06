@@ -90,7 +90,7 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   assert.deepEqual(boards[0].board, boards[1].board)
   assert.equal(boards[0].board.projects.length, 1)
   assert.deepEqual((await board(session)).json(), boards[0].board)
-  assert.deepEqual((await board(token)).json(), { revision: 0, projects: [] })
+  assert.deepEqual((await board(token)).json(), { revision: 0, projects: [], supportsPlanning: true })
   const [expired] = await db.execute(
     'UPDATE aye_sessions SET expires_at=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE user_id=?',
     [user.id],

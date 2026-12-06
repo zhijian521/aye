@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { Button, InlineNotice, LoadingState, PageHeading, SurfacePanel } from '../../ui'
 import { projectCapacityNotice } from './project-todos-sync'
 import type { ProjectTodosSync } from './project-todos-sync'
+import { inboxProjectId } from './task-planning'
 
 const props = defineProps<{ sync: ProjectTodosSync }>()
 const state = computed(() => props.sync.state.value)
@@ -15,7 +16,8 @@ const versions = computed(() => {
     { source: 'local' as const, name: '本机数据', effect: '将本机清单同步到当前账号，替换云端清单。', projects: snapshot.local.projects },
     { source: 'cloud' as const, name: '云端数据', effect: '将云端清单下载到本机，替换本机清单。', projects: snapshot.cloud.projects },
   ].map(version => ({
-    ...version, tasks: version.projects.reduce((count, project) => count + project.tasks.length, 0),
+    ...version, projectCount: version.projects.filter(project => project.id !== inboxProjectId).length,
+    tasks: version.projects.reduce((count, project) => count + project.tasks.length, 0),
   }))
 })
 </script>
@@ -49,7 +51,7 @@ const versions = computed(() => {
         <SurfacePanel v-for="version in versions" :key="version.source" as="section" variant="quiet" class="sync-choice"
           :aria-label="version.name">
           <h2>{{ version.name }}</h2>
-          <p>{{ version.projects.length }} 个项目 · {{ version.tasks }} 项任务</p>
+          <p>{{ version.projectCount }} 个项目 · {{ version.tasks }} 项任务</p>
           <details v-if="version.projects.length">
             <summary>查看项目和任务</summary>
             <ul class="project-preview">
@@ -59,7 +61,12 @@ const versions = computed(() => {
                   <li v-for="task in project.tasks" :key="task.id">
                     {{ task.title }} · {{ task.completed ? '已完成' : '待完成' }}
                     <time v-if="task.dueDate" :datetime="task.dueDate"> · {{ task.dueDate }}</time>
+                    <time v-if="task.plan?.date" :datetime="task.plan.date"> · 计划 {{ task.plan.date }}</time>
                     <p v-if="task.description" class="task-description">{{ task.description }}</p>
+                    <ul v-if="task.plan?.checklist.length">
+                      <li v-for="item in task.plan.checklist" :key="item.id">{{ item.title }} · {{ item.completed ? '已完成' : '待完成' }}</li>
+                    </ul>
+                    <p v-if="task.plan?.link" class="task-description">{{ task.plan.link }}</p>
                   </li>
                 </ul>
               </li>

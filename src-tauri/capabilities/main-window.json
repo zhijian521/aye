@@ -28,6 +28,7 @@
     "allow-stop-window-capture",
     "allow-set-maintenance-view",
     "allow-open-maintenance-notices",
+    "allow-open-project-task-link",
     "allow-list-earnings-month",
     "allow-list-quick-entries-for-day",
     "allow-export-earnings-backup",

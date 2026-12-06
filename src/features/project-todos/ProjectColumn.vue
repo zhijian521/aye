@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { SortableKeyboardPlugin } from '@dnd-kit/dom/sortable'
 import { useSortable } from '@dnd-kit/vue/sortable'
-import { ChevronRight, Ellipsis, GripVertical, Pencil, Plus } from '@lucide/vue'
+import { ChevronRight, Ellipsis, GripVertical, Link2, Pencil, Plus } from '@lucide/vue'
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
 import { Button, Checkbox, IconButton, InlineNotice, RailFlyout } from '../../ui'
 import { createProjectTodoId } from './local-project-todos'
+import { planProgress } from './task-planning'
 
 const props = defineProps<{
   project: TodoProject
@@ -143,7 +144,12 @@ async function restoreProject() {
               <button class="task-title" type="button" aria-haspopup="dialog" :aria-disabled="busy" @click="!busy && emit('open-task', task)">
                 {{ task.title }}
               </button>
-              <time v-if="task.dueDate" :datetime="task.dueDate">{{ task.dueDate }}</time>
+              <div v-if="task.plan || task.dueDate" class="task-meta">
+                <span v-if="task.plan?.checklist.length" :aria-label="`检查项 ${planProgress(task)}`">{{ planProgress(task) }}</span>
+                <time v-if="task.plan?.date" :datetime="task.plan.date">计划 {{ task.plan.date }}</time>
+                <time v-if="task.dueDate" :datetime="task.dueDate">{{ task.dueDate }}</time>
+                <span v-if="task.plan?.link" class="task-link-icon" role="img" aria-label="有链接"><Link2 class="zj-icon" aria-hidden="true" /></span>
+              </div>
             </li>
           </ul>
         </component>
@@ -259,7 +265,8 @@ details .task-list { margin-block-start: 5px; }
 }
 .task-title:hover { text-decoration: underline; }
 .task-row.is-completed .task-title { color: var(--zj-muted, #383838); text-decoration: line-through; }
-.task-row time { grid-column: -2 / -1; padding-inline: 2px; color: var(--zj-muted, #383838); font-size: 11px; font-variant-numeric: tabular-nums; }
+.task-meta { grid-column: -2 / -1; display: flex; flex-wrap: wrap; gap: 4px 8px; padding-inline: 2px; color: var(--zj-muted, #383838); font-size: 11px; font-variant-numeric: tabular-nums; }
+.task-link-icon { display: inline-flex; align-items: center; --zj-icon-size: 12px; }
 .column-footer { display: grid; gap: 6px; padding: 8px 10px 10px; }
 .task-entry { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .task-entry input { flex: 1 0 8rem; min-inline-size: 0; max-inline-size: 100%; }

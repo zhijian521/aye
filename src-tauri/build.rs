@@ -25,6 +25,7 @@ fn main() {
             "stop_window_capture",
             "set_maintenance_view",
             "open_maintenance_notices",
+            "open_project_task_link",
             "list_earnings_month",
             "list_quick_entries_for_day",
             "export_earnings_backup",

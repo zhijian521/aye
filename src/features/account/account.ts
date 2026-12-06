@@ -1,6 +1,6 @@
 import { computed, ref, shallowRef } from 'vue'
 import type { AccountOperation, AccountServiceTransport } from '../../contracts/account-service'
-import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TodoProject } from '../../contracts/project-todos'
+import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TaskPlan, TodoProject } from '../../contracts/project-todos'
 
 type Identity = { id: string; username: string; nickname: string; avatar: string | null; role: 'member' | 'admin' }
 export type Collection = 'users' | 'invites' | 'workspaces' | 'audit'
@@ -42,13 +42,20 @@ function readIdentity(value: unknown): Identity {
   return { id: user.id, username: user.username, nickname: user.nickname, role: user.role, avatar }
 }
 
+function isTaskPlan(plan: TaskPlan | null) {
+  return plan && (plan.date === null || typeof plan.date === 'string') && (plan.link === null || typeof plan.link === 'string')
+    && Array.isArray(plan.checklist) && plan.checklist.every(item => item && typeof item.id === 'string'
+      && typeof item.title === 'string' && typeof item.completed === 'boolean')
+}
+
 function readProjectBoard(board: ProjectBoard | null): ProjectBoard {
   if (!board || !Number.isInteger(board.revision) || board.revision < 0 || !Array.isArray(board.projects)
     || board.projects.some(project => !project || typeof project.id !== 'string'
       || typeof project.title !== 'string' || typeof project.archived !== 'boolean' || !Array.isArray(project.tasks)
       || project.tasks.some(task => !task || typeof task.id !== 'string' || typeof task.title !== 'string'
         || typeof task.description !== 'string' || typeof task.completed !== 'boolean'
-        || (task.dueDate !== null && typeof task.dueDate !== 'string')))) {
+        || (task.dueDate !== null && typeof task.dueDate !== 'string')
+        || (task.plan !== undefined && !isTaskPlan(task.plan))))) {
     throw new Error('代办清单响应格式不正确。')
   }
   return board

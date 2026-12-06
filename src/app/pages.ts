@@ -7,6 +7,7 @@ import { desktopEarningsStore } from '../desktop/earnings-store'
 import { desktopGoalStore } from '../desktop/goal-store'
 import { desktopMaintenanceViewer } from '../desktop/maintenance'
 import { desktopOcr } from '../desktop/ocr'
+import { openDesktopTaskLink } from '../desktop/project-todos'
 import { desktopWindowCapture } from '../desktop/window-capture'
 import type { Account, Collection } from '../features/account/account'
 import ComponentIndex from '../features/components/ComponentIndex.vue'
@@ -145,6 +146,7 @@ export function createWorkspacePages({
           key: account.sessionId.value,
           title: label,
           sync: projectSync,
+          openExternal: desktop ? openDesktopTaskLink : undefined,
           onSyncSettings: openProjectSyncSettings,
         })
         : h(WorkbenchHome, { description, destinations: homeDestinations, onNavigate: navigate }),

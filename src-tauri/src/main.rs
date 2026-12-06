@@ -6,6 +6,7 @@ mod earnings;
 mod economy;
 mod maintenance;
 mod ocr;
+mod project_todos;
 mod window_capture;
 
 fn main() {
@@ -36,6 +37,7 @@ fn main() {
             window_capture::stop_window_capture,
             maintenance::set_maintenance_view,
             maintenance::open_maintenance_notices,
+            project_todos::open_project_task_link,
             earnings::list_earnings_month,
             earnings::list_quick_entries_for_day,
             earnings::backup::export_earnings_backup,

@@ -1,4 +1,5 @@
 import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, TodoProject } from '../../contracts/project-todos'
+import { inboxProjectId, inboxTitle, taskPlanContent } from './task-planning'
 
 const databaseName = 'aye.project-todos'
 const boardStore = 'boards'
@@ -56,21 +57,47 @@ async function withBoard<T>(mode: 'readonly' | 'readwrite', useBoard: (board: Lo
   }
 }
 
-function changeTask(project: TodoProject, command: Extract<ProjectTodoCommand, { projectId: string }>) {
+function findProject(projects: TodoProject[], id: string, createInbox = false) {
+  const existing = projects.find(project => project.id === id)
+  if (existing) return existing
+  if (id !== inboxProjectId || !createInbox) throw new Error('项目不存在。')
+  const inbox: TodoProject = { id, title: inboxTitle, archived: false, tasks: [] }
+  projects.push(inbox)
+  return inbox
+}
+
+function changeTask(projects: TodoProject[], command: Extract<ProjectTodoCommand, { projectId: string }>) {
+  const project = findProject(projects, command.projectId, command.type === 'task.create')
   if (project.archived) throw new Error('请先恢复项目，再编辑其中的任务。')
   const { tasks } = project
   const task = tasks.find(({ id }) => id === command.id)
   if (command.type === 'task.create') {
     if (task) return false
-    tasks.push({ id: command.id, title: command.title, description: '', dueDate: null, completed: false })
+    tasks.push({ id: command.id, title: command.title, description: '', dueDate: null, completed: false,
+      ...(command.plan && { plan: command.plan }) })
     return true
   }
   if (!task) throw new Error('任务不存在。')
   switch (command.type) {
-    case 'task.edit':
-      if (task.title === command.title && task.description === command.description && task.dueDate === command.dueDate) return false
-      Object.assign(task, { title: command.title, description: command.description, dueDate: command.dueDate })
+    case 'task.edit': {
+      const { title, description, dueDate } = command
+      const plan = command.plan === undefined ? task.plan : command.plan ?? undefined
+      const destination = command.destinationProjectId ?? project.id
+      if (title === task.title && description === task.description && dueDate === task.dueDate && destination === project.id
+        && JSON.stringify(taskPlanContent(task.plan)) === JSON.stringify(taskPlanContent(plan))) return false
+      if (destination !== project.id) {
+        const target = findProject(projects, destination, true)
+        if (target.archived) throw new Error('不能将任务移入已归档项目。')
+        if (target.tasks.some(item => item.id === task.id)) throw new Error('目标项目中已有同一任务。')
+        tasks.splice(tasks.indexOf(task), 1)
+        target.tasks.push(task)
+        if (project.id === inboxProjectId && !tasks.length) projects.splice(projects.indexOf(project), 1)
+      }
+      Object.assign(task, { title, description, dueDate })
+      if (plan) task.plan = plan
+      else delete task.plan
       return true
+    }
     case 'task.complete':
       if (task.completed === command.completed) return false
       task.completed = command.completed
@@ -89,14 +116,15 @@ function changeTask(project: TodoProject, command: Extract<ProjectTodoCommand, {
 }
 
 function changeProject(projects: TodoProject[], command: ProjectTodoCommand) {
-  const project = projects.find(({ id }) => id === ('projectId' in command ? command.projectId : command.id))
+  if ('projectId' in command) return changeTask(projects, command)
+  if (command.id === inboxProjectId) throw new Error('收件箱由清单管理。')
+  const project = projects.find(({ id }) => id === command.id)
   if (command.type === 'project.create') {
     if (project) return false
     projects.push({ id: command.id, title: command.title, archived: false, tasks: [] })
     return true
   }
   if (!project) throw new Error('项目不存在。')
-  if ('projectId' in command) return changeTask(project, command)
   switch (command.type) {
     case 'project.rename':
       if (project.title === command.title) return false
@@ -108,7 +136,7 @@ function changeProject(projects: TodoProject[], command: ProjectTodoCommand) {
       return true
     case 'project.reorder': {
       if (project.archived) throw new Error('请先恢复项目，再调整顺序。')
-      const positions = projects.flatMap((candidate, index) => candidate.archived ? [] : [index])
+      const positions = projects.flatMap((candidate, index) => candidate.archived || candidate.id === inboxProjectId ? [] : [index])
       if (!Number.isInteger(command.index) || command.index < 0 || command.index >= positions.length) {
         throw new Error('项目位置超出范围。')
       }

@@ -115,7 +115,7 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
   assert.equal(first.status, 'saved')
   assert.equal(first.board.revision, 1)
   assert.deepEqual((await save(memberToken, 0, create)).json(), first)
-  assert.deepEqual((await read(adminToken)).json(), { revision: 0, projects: [] })
+  assert.deepEqual((await read(adminToken)).json(), { revision: 0, projects: [], supportsPlanning: true })
   assert.equal((await save(adminToken, 0, { type: 'project.archive', id, archived: true })).statusCode, 404)
   const add = { type: 'task.create', projectId: id, id: taskId, title: '待办' }
   assert.equal((await save(adminToken, 0, add)).statusCode, 404)
@@ -137,6 +137,7 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
   assert.equal((await save(memberToken, 4, { type: 'project.archive', id, archived: false })).statusCode, 200)
   assert.deepEqual((await read(memberToken)).json(), {
     revision: 5,
+    supportsPlanning: true,
     projects: [
       {
         id,
@@ -188,7 +189,10 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
   assert.equal(stale.status, 'conflict')
   assert.deepEqual(stale.board, reordered.board)
   const replaced = (await save(memberToken, 10, replace)).json()
-  assert.deepEqual(replaced, { status: 'saved', board: { revision: 11, projects: [imported] } })
+  assert.deepEqual(replaced, {
+    status: 'saved',
+    board: { revision: 11, projects: [imported], supportsPlanning: true },
+  })
   const beforeNoops = writes
   const { id: importedTaskId, title: taskTitle, description, dueDate, completed } = imported.tasks[0]
   for (const unchanged of [
@@ -201,5 +205,57 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
     assert.deepEqual((await save(memberToken, 11, unchanged)).json(), replaced)
   }
   assert.equal(writes, beforeNoops)
-  assert.deepEqual((await read(adminToken)).json(), { revision: 0, projects: [] })
+  const inboxId = '00000000-0000-4000-8000-000000000001'
+  const entryId = randomUUID()
+  const capture = {
+    type: 'task.create',
+    projectId: inboxId,
+    id: entryId,
+    title: '待整理',
+    plan: {
+      date: '2026-12-06',
+      checklist: [{ id: randomUUID(), title: '运行检查', completed: true }],
+      link: 'https://example.org/spec',
+    },
+  }
+  assert.equal(
+    (await save(memberToken, 11, { ...capture, plan: { ...capture.plan, link: 'file:///private' } }))
+      .statusCode,
+    400,
+  )
+  const captured = (await save(memberToken, 11, capture)).json().board
+  assert.equal(captured.revision, 12)
+  assert.deepEqual(captured.projects.at(-1).tasks[0].plan, capture.plan)
+  assert.equal((await save(memberToken, 12, { type: 'project.reorder', id, index: 1 })).statusCode, 400)
+  assert.equal(
+    (await save(memberToken, 12, { type: 'project.archive', id: inboxId, archived: true })).statusCode,
+    400,
+  )
+  const relocate = {
+    type: 'task.edit',
+    projectId: inboxId,
+    id: entryId,
+    title: capture.title,
+    description: '',
+    dueDate: '2026-12-09',
+    destinationProjectId: id,
+  }
+  assert.equal((await save(memberToken, 11, relocate)).json().status, 'conflict')
+  const moved = (await save(memberToken, 12, relocate)).json().board
+  assert.equal(moved.revision, 13)
+  assert.deepEqual(
+    moved.projects.map((project) => project.id),
+    [id],
+  )
+  assert.deepEqual(moved.projects[0].tasks.at(-1), {
+    ...captured.projects.at(-1).tasks[0],
+    dueDate: relocate.dueDate,
+  })
+  assert.equal(
+    (await save(memberToken, 13, { ...relocate, projectId: id, plan: null }))
+      .json()
+      .board.projects[0].tasks.at(-1).plan,
+    undefined,
+  )
+  assert.deepEqual((await read(adminToken)).json(), { revision: 0, projects: [], supportsPlanning: true })
 })

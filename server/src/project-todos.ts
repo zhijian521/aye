@@ -8,19 +8,38 @@ import { ApiError } from './security.js'
 const id = z.uuid()
 const title = z.string().trim().min(1).max(80)
 const offset = z.union([z.literal(-1), z.literal(1)])
+const inboxProjectId = '00000000-0000-4000-8000-000000000001'
+const inboxTitle = '收件箱'
+const taskPlan = z.strictObject({
+  date: z.iso.date().nullable(),
+  checklist: z
+    .array(z.strictObject({ id, title, completed: z.boolean() }))
+    .max(30)
+    .refine(uniqueIds),
+  link: z
+    .string()
+    .max(1000)
+    .refine((value) => {
+      const url = URL.parse(value)
+      return /^https?:\/\/\S+$/i.test(value) && !!url?.hostname && !url.username && !url.password
+    })
+    .nullable(),
+})
 const taskSnapshot = z.strictObject({
   id,
   title,
   description: z.string().max(1500),
   dueDate: z.iso.date().nullable(),
   completed: z.boolean(),
+  plan: taskPlan.optional(),
 })
-const projectSnapshot = z.strictObject({
-  id,
-  title,
-  archived: z.boolean(),
-  tasks: z.array(taskSnapshot).refine(uniqueIds),
-})
+const projectSnapshot = z
+  .strictObject({ id, title, archived: z.boolean(), tasks: z.array(taskSnapshot).refine(uniqueIds) })
+  .refine(
+    (project) =>
+      project.id !== inboxProjectId ||
+      (project.title === inboxTitle && !project.archived && project.tasks.length > 0),
+  )
 
 function uniqueIds(items: { id: string }[]) {
   return new Set(items.map((item) => item.id)).size === items.length
@@ -32,10 +51,12 @@ const command = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('project.rename'), id, title }),
   z.strictObject({ type: z.literal('project.reorder'), id, index: z.number().int().nonnegative() }),
   z.strictObject({ type: z.literal('project.archive'), id, archived: z.boolean() }),
-  z.strictObject({ type: z.literal('task.create'), projectId: id, id, title }),
+  z.strictObject({ type: z.literal('task.create'), projectId: id, id, title, plan: taskPlan.optional() }),
   taskSnapshot.pick({ id: true, title: true, description: true, dueDate: true }).extend({
     type: z.literal('task.edit'),
     projectId: id,
+    plan: taskPlan.nullish(),
+    destinationProjectId: id.optional(),
   }),
   z.strictObject({ type: z.literal('task.complete'), projectId: id, id, completed: z.boolean() }),
   z.strictObject({ type: z.literal('task.move'), projectId: id, id, offset }),
@@ -86,25 +107,60 @@ function replayedCreation(projects: Project[], input: Command) {
   return project?.tasks.some((task) => task.id === input.id && task.title === input.title) ?? false
 }
 
-function changeTask(project: Project, input: Extract<Command, { projectId: string }>) {
+function findProject(projects: Project[], id: string, createInbox = false) {
+  const existing = projects.find((project) => project.id === id)
+  if (existing) return existing
+  if (id !== inboxProjectId || !createInbox) throw new ApiError(404, '项目不存在。')
+  const inbox: Project = { id, title: inboxTitle, archived: false, tasks: [] }
+  projects.push(inbox)
+  return inbox
+}
+
+function changeTask(projects: Project[], input: Extract<Command, { projectId: string }>) {
+  const project = findProject(projects, input.projectId, input.type === 'task.create')
   if (project.archived) throw new ApiError(409, '请先恢复项目，再编辑其中的任务。')
   const task = project.tasks.find(({ id }) => id === input.id)
   if (input.type === 'task.create') {
     if (task) throw new ApiError(409, '任务已添加，可打开任务详情编辑。')
-    project.tasks.push({ id: input.id, title: input.title, description: '', dueDate: null, completed: false })
+    project.tasks.push({
+      id: input.id,
+      title: input.title,
+      description: '',
+      dueDate: null,
+      completed: false,
+      ...(input.plan && { plan: input.plan }),
+    })
     return true
   }
   if (!task) throw new ApiError(404, '任务不存在。')
   switch (input.type) {
-    case 'task.edit':
+    case 'task.edit': {
+      const { title, description, dueDate } = input
+      const plan = input.plan === undefined ? task.plan : (input.plan ?? undefined)
+      const destination = input.destinationProjectId ?? project.id
       if (
-        task.title === input.title &&
-        task.description === input.description &&
-        task.dueDate === input.dueDate
+        title === task.title &&
+        description === task.description &&
+        dueDate === task.dueDate &&
+        destination === project.id &&
+        isDeepStrictEqual(plan, task.plan)
       )
         return false
-      Object.assign(task, { title: input.title, description: input.description, dueDate: input.dueDate })
+      if (destination !== project.id) {
+        const target = findProject(projects, destination, true)
+        if (target.archived) throw new ApiError(409, '不能将任务移入已归档项目。')
+        if (target.tasks.some((item) => item.id === task.id))
+          throw new ApiError(409, '目标项目中已有同一任务。')
+        project.tasks.splice(project.tasks.indexOf(task), 1)
+        target.tasks.push(task)
+        if (project.id === inboxProjectId && !project.tasks.length)
+          projects.splice(projects.indexOf(project), 1)
+      }
+      Object.assign(task, { title, description, dueDate })
+      if (plan) task.plan = plan
+      else delete task.plan
       return true
+    }
     case 'task.complete':
       if (task.completed === input.completed) return false
       task.completed = input.completed
@@ -115,14 +171,15 @@ function changeTask(project: Project, input: Extract<Command, { projectId: strin
 }
 
 function applyCommand(projects: Project[], input: Exclude<Command, { type: 'board.replace' }>) {
-  const project = projects.find(({ id }) => id === ('projectId' in input ? input.projectId : input.id))
+  if ('projectId' in input) return changeTask(projects, input)
+  if (input.id === inboxProjectId) throw new ApiError(400, '收件箱由清单管理。')
+  const project = projects.find(({ id }) => id === input.id)
   if (input.type === 'project.create') {
     if (project) throw new ApiError(409, '项目已创建，可打开项目设置编辑。')
     projects.push({ id: input.id, title: input.title, archived: false, tasks: [] })
     return true
   }
   if (!project) throw new ApiError(404, '项目不存在。')
-  if ('projectId' in input) return changeTask(project, input)
   switch (input.type) {
     case 'project.rename':
       if (project.title === input.title) return false
@@ -134,7 +191,9 @@ function applyCommand(projects: Project[], input: Exclude<Command, { type: 'boar
       return true
     case 'project.reorder': {
       if (project.archived) throw new ApiError(409, '请先恢复项目，再调整顺序。')
-      const slots = projects.flatMap((item, index) => (item.archived ? [] : [index]))
+      const slots = projects.flatMap((item, index) =>
+        item.archived || item.id === inboxProjectId ? [] : [index],
+      )
       if (input.index >= slots.length) throw new ApiError(400, '项目位置超出范围。')
       const ordered = slots.map((index) => projects[index])
       const from = ordered.indexOf(project)
@@ -157,13 +216,16 @@ export function registerProjectTodoRoutes(
   writeOwner: WriteOwner,
 ) {
   const path = `${prefix}/project-todos`
-  app.get(path, async (req) => readBoard(db, (await readOwner(req)).id))
+  app.get(path, async (req) => ({
+    ...(await readBoard(db, (await readOwner(req)).id)),
+    supportsPlanning: true,
+  }))
   app.post(path, { bodyLimit: maxMutationBytes }, async (req) => {
     // 复用用户锁串行化写入。锁定读确保看到等待期间提交的最新版本。
     return transaction(db, async (connection) => {
       const owner = await writeOwner(connection, req)
       const { revision, command } = mutation.parse(req.body)
-      const board = await readBoard(connection, owner.id, true)
+      const board = { ...(await readBoard(connection, owner.id, true)), supportsPlanning: true }
       if (replayedCreation(board.projects, command)) return { status: 'saved', board }
       if (board.revision !== revision) return { status: 'conflict', board }
       if (command.type === 'board.replace') {
@@ -171,7 +233,10 @@ export function registerProjectTodoRoutes(
         board.projects = command.projects
       } else if (!applyCommand(board.projects, command)) return { status: 'saved', board }
       board.revision++
-      if (Buffer.byteLength(JSON.stringify(board)) > maxResponseBytes)
+      if (
+        Buffer.byteLength(JSON.stringify({ revision: board.revision, projects: board.projects })) >
+        maxResponseBytes
+      )
         throw new ApiError(409, '项目板容量已满，可缩短已有任务说明后重试。')
       const projects = JSON.stringify(board.projects)
       await connection.execute(

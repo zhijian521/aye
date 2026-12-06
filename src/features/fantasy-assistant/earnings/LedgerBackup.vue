@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import type { EarningsStore } from '../../contracts/earnings'
-import { Button, Dialog, FileField } from '../../ui'
+import type { EarningsStore } from '../../../contracts/earnings'
+import { Button, Dialog, FileField } from '../../../ui'
 import { ledgerErrorMessage } from './earnings-ledger'
 import { useLedgerWrites } from './ledger-writes'
 

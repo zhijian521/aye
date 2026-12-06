@@ -4,7 +4,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { AccountEntry, Currency, EconomyStore, PricePoint, StockChange, StockItem } from '../../../contracts/economy'
 import { Button, DateTimeField, Dialog, PageHeading, SelectField, SurfacePanel, TextField } from '../../../ui'
-import { isCalendarDay, isEarningsMonth, positiveInteger, today } from '../earnings-ledger'
+import { isCalendarDay, isEarningsMonth, positiveInteger, today } from '../earnings/earnings-ledger'
 import WarehouseInventory from './WarehouseInventory.vue'
 import LiquidPriceCard from './LiquidPriceCard.vue'
 import { accountTotals, estimateLegacyConsignment, formatMoney, parseMoney, yuanInput } from './money'

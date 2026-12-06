@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import type { EarningsEntry, EarningsStore, PointCardRole } from '../../contracts/earnings'
-import { Button, Checkbox, DateTimeField, Dialog, SelectField, TextField } from '../../ui'
+import type { EarningsEntry, EarningsStore, PointCardRole } from '../../../contracts/earnings'
+import { Button, Checkbox, DateTimeField, Dialog, SelectField, TextField } from '../../../ui'
 import { allocateQuickCoins, createEarningsEntry, ledgerErrorMessage, MAX_EARNINGS_NOTE_LENGTH, MAX_SPLIT_ROLES, numberFormat, positiveInteger, validName } from './earnings-ledger'
 import { useLedgerWrites } from './ledger-writes'
 

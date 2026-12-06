@@ -2,17 +2,17 @@
 import { Coins, Download, History, NotebookPen, Package, Play } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
-import { Button, DateTimeField, Dialog, EmptyState, PageHeading, SelectField, SurfacePanel, TextField, vTooltip } from '../../ui'
-import type { EarningsEntry, EarningsStore, PointCardRole } from '../../contracts/earnings'
+import { Button, DateTimeField, Dialog, EmptyState, PageHeading, SelectField, SurfacePanel, TextField, vTooltip } from '../../../ui'
+import type { EarningsEntry, EarningsStore, PointCardRole } from '../../../contracts/earnings'
 import LedgerBackup from './LedgerBackup.vue'
 import LedgerCorrection from './LedgerCorrection.vue'
 import MetricStrip from './MetricStrip.vue'
 import PointCards from './PointCards.vue'
 import QuickEarnings from './QuickEarnings.vue'
-import type { PricePoint } from '../../contracts/economy'
+import type { PricePoint } from '../../../contracts/economy'
 import { allocateQuickCoins, compactCoins, createEarningsEntry, dayChangePercent, isEarningsMonth, ledgerErrorMessage, MAX_EARNINGS_NOTE_LENGTH, numberFormat, summarizeEarningsMonth, today } from './earnings-ledger'
 import { useLedgerWrites } from './ledger-writes'
-import { quickItemImage } from './quick-catalog'
+import { quickItemImage } from '../quick-catalog'
 
 const props = defineProps<{ store?: EarningsStore; reference?: PricePoint }>()
 const emit = defineEmits<{ clearReference: [] }>()

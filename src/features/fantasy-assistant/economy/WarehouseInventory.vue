@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 
 import type { AccountEntry, StockItem } from '../../../contracts/economy'
 import { Button, SurfacePanel, TextField } from '../../../ui'
-import { numberFormat } from '../earnings-ledger'
+import { numberFormat } from '../earnings/earnings-ledger'
 
 const props = defineProps<{ items: readonly StockItem[] }>()
 const emit = defineEmits<{ trade: [row: StockItem, direction: AccountEntry['direction']]; adjust: [row: StockItem] }>()

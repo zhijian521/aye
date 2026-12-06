@@ -1,5 +1,5 @@
 import type { AccountEntry, Currency } from '../../../contracts/economy'
-import { numberFormat } from '../earnings-ledger'
+import { numberFormat } from '../earnings/earnings-ledger'
 
 export function parseMoney(text: string, currency: Currency) {
   const input = text.trim()

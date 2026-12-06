@@ -1,6 +1,6 @@
 import { ref, shallowRef } from 'vue'
 
-import type { EarningsEntry, EarningsStore, PointCardChange, QuickItem } from '../../contracts/earnings'
+import type { EarningsEntry, EarningsStore, PointCardChange, QuickItem } from '../../../contracts/earnings'
 
 export type QuickWrite = { preset: QuickItem; entry?: EarningsEntry } | { preset?: undefined; entry: EarningsEntry }
 

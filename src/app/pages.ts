@@ -87,23 +87,20 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms, a
   const quickReference = shallowRef<QuickReference>()
   watch(fantasyPage, (selection) => { if (selection !== earningsItem.id) quickReference.value = undefined }, { flush: 'sync' })
   const components = useComponentDirectory()
-  const AgentPage = loadPreview(() => import('../features/agent/AgentPage.vue'))
-  const ComponentGallery = loadPreview(() => import('../features/components/ComponentGallery.vue'))
-  const ToolDirectory = loadPreview(() => import('../features/fantasy-assistant/tools/ToolDirectory.vue'))
-  const AlarmPage = loadPreview(() => import('../features/fantasy-assistant/tools/AlarmPage.vue'))
-  const CalendarPage = loadPreview(() => import('../features/fantasy-assistant/tools/CalendarPage.vue'))
-  const GrowthPage = loadPreview(() => import('../features/fantasy-assistant/tools/GrowthPage.vue'))
-  const ResourcesPage = loadPreview(() => import('../features/fantasy-assistant/tools/ResourcesPage.vue'))
-  const AssistantSettings = loadPreview(() => import('../features/fantasy-assistant/tools/AssistantSettings.vue'))
-  const EconomyPage = loadPreview(() => import('../features/fantasy-assistant/economy/EconomyPage.vue'))
-  const OverviewPage = loadPreview(() => import('../features/fantasy-assistant/overview/OverviewPage.vue'))
-  const GoalsPage = loadPreview(() => import('../features/fantasy-assistant/goals/GoalsPage.vue'))
-  const CharactersPage = loadPreview(() => import('../features/fantasy-assistant/characters/CharactersPage.vue'))
-  const RecognitionPage = loadPreview(() => import('../features/fantasy-assistant/recognition/RecognitionPage.vue'))
-  const EarningsPage = loadPreview(() => import('../features/fantasy-assistant/EarningsPage.vue'))
-  const LedgerPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('prototype') === 'ledger-preview'
-    ? loadPreview(() => import('../features/fantasy-assistant/LedgerPreview.vue'))
-    : undefined
+  const AgentPage = loadPage(() => import('../features/agent/AgentPage.vue'))
+  const ComponentGallery = loadPage(() => import('../features/components/ComponentGallery.vue'))
+  const ToolDirectory = loadPage(() => import('../features/fantasy-assistant/tools/ToolDirectory.vue'))
+  const AlarmPage = loadPage(() => import('../features/fantasy-assistant/tools/AlarmPage.vue'))
+  const CalendarPage = loadPage(() => import('../features/fantasy-assistant/tools/CalendarPage.vue'))
+  const GrowthPage = loadPage(() => import('../features/fantasy-assistant/tools/GrowthPage.vue'))
+  const ResourcesPage = loadPage(() => import('../features/fantasy-assistant/tools/ResourcesPage.vue'))
+  const AssistantSettings = loadPage(() => import('../features/fantasy-assistant/tools/AssistantSettings.vue'))
+  const EconomyPage = loadPage(() => import('../features/fantasy-assistant/economy/EconomyPage.vue'))
+  const OverviewPage = loadPage(() => import('../features/fantasy-assistant/overview/OverviewPage.vue'))
+  const GoalsPage = loadPage(() => import('../features/fantasy-assistant/goals/GoalsPage.vue'))
+  const CharactersPage = loadPage(() => import('../features/fantasy-assistant/characters/CharactersPage.vue'))
+  const RecognitionPage = loadPage(() => import('../features/fantasy-assistant/recognition/RecognitionPage.vue'))
+  const EarningsPage = loadPage(() => import('../features/fantasy-assistant/earnings/EarningsPage.vue'))
 
   const pages = {
     home: {
@@ -153,8 +150,8 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms, a
           onOpenWarehouse: () => { fantasyPage.value = 'warehouse' },
           onOpenCharacters: () => { fantasyPage.value = 'characters' },
         })
-        if (fantasyPage.value === 'goals') return h(GoalsPage, { title: label, store: desktop ? desktopGoalStore : undefined, characterStore: desktop ? desktopCharacterStore : undefined })
-        if (fantasyPage.value === 'characters') return h(CharactersPage, { title: label, store: desktop ? desktopCharacterStore : undefined, economy: desktop ? desktopEconomy : undefined })
+        if (selection === 'goals') return h(GoalsPage, { title: label, store: desktop ? desktopGoalStore : undefined, characterStore: desktop ? desktopCharacterStore : undefined })
+        if (selection === 'characters') return h(CharactersPage, { title: label, store: desktop ? desktopCharacterStore : undefined, economy: desktop ? desktopEconomy : undefined })
         if (selection === toolboxItem.id) return h(ToolDirectory, {
           title: label,
           items: toolboxItems,
@@ -162,14 +159,14 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms, a
           noticeViewer: desktop ? desktopMaintenanceViewer : undefined,
           onSelect: (id) => { fantasyPage.value = id },
         })
-        if (fantasyPage.value === 'ghost-hunt') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'ghost', engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined })
-        if (fantasyPage.value === 'game-reminders') return h(RecognitionPage, { key: fantasyPage.value, title: label, mode: 'announcement', engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined })
+        if (selection === 'ghost-hunt') return h(RecognitionPage, { key: selection, title: label, mode: 'ghost', engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined })
+        if (selection === 'game-reminders') return h(RecognitionPage, { key: selection, title: label, mode: 'announcement', engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined })
         if (selection === 'alarm') return h(AlarmPage, { title: label, alarms })
         if (selection === 'activity-calendar') return h(CalendarPage, { title: label, alarms, back: backToToolbox })
         if (selection === 'growth-calculator') return h(GrowthPage, { title: label, back: backToToolbox, characterStore: desktop ? desktopCharacterStore : undefined })
         if (selection === 'game-resources') return h(ResourcesPage, { title: label })
         if (selection === 'settings') return h(AssistantSettings, { title: label, alarms, onLedger: () => { fantasyPage.value = earningsItem.id } })
-        return LedgerPreview ? h(LedgerPreview) : h(EarningsPage, { store: desktop ? desktopEarningsStore : undefined, reference: quickReference.value, onClearReference: () => { quickReference.value = undefined } })
+        return h(EarningsPage, { store: desktop ? desktopEarningsStore : undefined, reference: quickReference.value, onClearReference: () => { quickReference.value = undefined } })
       },
     },
     agent: {
@@ -211,7 +208,7 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms, a
   return { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId }
 }
 
-function loadPreview<T extends Component>(loader: AsyncComponentLoader<T>) {
+function loadPage<T extends Component>(loader: AsyncComponentLoader<T>) {
   return defineAsyncComponent({
     loader,
     // 窄窗口在导航定位时需要已经渲染的内容来占位。

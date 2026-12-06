@@ -2,8 +2,8 @@
 import { Play, Plus, Square } from '@lucide/vue'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 
-import type { EarningsStore, PointCardMonth, PointCardRole, PointCardSession } from '../../contracts/earnings'
-import { Button, DateTimeField, Dialog, SelectField, SurfacePanel, TextField } from '../../ui'
+import type { EarningsStore, PointCardMonth, PointCardRole, PointCardSession } from '../../../contracts/earnings'
+import { Button, DateTimeField, Dialog, SelectField, SurfacePanel, TextField } from '../../../ui'
 import MetricStrip from './MetricStrip.vue'
 import { useLedgerWrites } from './ledger-writes'
 import { compactCoins, dayChangePercent, estimateCardCost, isCalendarDay, isEarningsMonth, ledgerErrorMessage, MAX_POINT_CARD_MINUTES,

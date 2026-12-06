@@ -4,7 +4,7 @@ import { computed } from 'vue'
 
 import type { PricePoint } from '../../../contracts/economy'
 import { Button, SurfacePanel, vTooltip } from '../../../ui'
-import { compactCoins } from '../earnings-ledger'
+import { compactCoins } from '../earnings/earnings-ledger'
 import { quickItemImage } from '../quick-catalog'
 import { formatMoney } from './money'
 import { sparkLinePoints } from './price-chart-path'

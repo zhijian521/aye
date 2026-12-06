@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
-import { SurfacePanel } from '../../ui'
+import { SurfacePanel } from '../../../ui'
 
 defineProps<{ title: string; icon?: Component; metrics: readonly { label: string; value: string; previous?: string; change?: string }[] }>()
 </script>

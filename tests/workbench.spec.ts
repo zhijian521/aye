@@ -503,7 +503,7 @@ test('narrow keyboard navigation reveals the loading state and content with redu
     await page.goto('/')
     await expect(page.locator('html')).toHaveCSS('scrollbar-width', 'none')
     await expect(page.getByRole('heading', { name: 'Aye' })).toBeVisible()
-    expect(requested.filter((url) => /(?:ComponentGallery|AgentPage|EarningsPage|LedgerPreview)-.*\.js$/.test(url))).toEqual([])
+    expect(requested.filter((url) => /(?:ComponentGallery|AgentPage|EarningsPage)-.*\.js$/.test(url))).toEqual([])
     await page.keyboard.press('Tab')
     await page.keyboard.press('Tab')
     await expect(rail(page).getByRole('button', { name: '组件库' })).toBeFocused()

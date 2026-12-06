@@ -2,14 +2,14 @@
 import { Coins, Package, PackagePlus, Plus, Search } from '@lucide/vue'
 import { computed, ref, shallowRef, watch } from 'vue'
 
-import type { PricePoint } from '../../contracts/economy'
-import type { EarningsEntry, EarningsStore, PointCardRole, QuickItem } from '../../contracts/earnings'
-import { Button, Dialog, SurfacePanel, TextField, vTooltip } from '../../ui'
+import type { PricePoint } from '../../../contracts/economy'
+import type { EarningsEntry, EarningsStore, PointCardRole, QuickItem } from '../../../contracts/earnings'
+import { Button, Dialog, SurfacePanel, TextField, vTooltip } from '../../../ui'
 import { compactCoins, createEarningsEntry, ledgerErrorMessage, MAX_SPLIT_ROLES, numberFormat, positiveInteger, today, validName } from './earnings-ledger'
 import { useLedgerWrites } from './ledger-writes'
 import type { QuickWrite } from './ledger-writes'
-import { fixedCatalog, variableCatalog } from './quick-catalog'
-import type { QuickCatalogItem } from './quick-catalog'
+import { fixedCatalog, variableCatalog } from '../quick-catalog'
+import type { QuickCatalogItem } from '../quick-catalog'
 
 interface Draft {
   kind: 'fixed' | 'variable' | 'custom'

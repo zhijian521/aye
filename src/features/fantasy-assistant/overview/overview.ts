@@ -1,5 +1,5 @@
 import type { EarningsEntry, PointCardMonth } from '../../../contracts/earnings'
-import { summarizeEarningsMonth } from '../earnings-ledger'
+import { summarizeEarningsMonth } from '../earnings/earnings-ledger'
 
 export function buildOverview(entries: readonly EarningsEntry[], cards: PointCardMonth, month: string) {
   const totals = summarizeEarningsMonth(entries, month)

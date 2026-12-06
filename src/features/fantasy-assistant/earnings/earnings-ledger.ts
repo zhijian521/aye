@@ -1,9 +1,7 @@
-import type { EarningsEntry } from '../../contracts/earnings'
-
-export type { EarningsEntry } from '../../contracts/earnings'
+import type { EarningsEntry } from '../../../contracts/earnings'
 
 export const MAX_EARNINGS_NOTE_LENGTH = 500
-export const MAX_EARNINGS_NAME_LENGTH = 60
+const MAX_EARNINGS_NAME_LENGTH = 60
 export const MAX_POINT_CARD_MINUTES = 1440
 export const POINTS_PER_HOUR = 6
 export const numberFormat = new Intl.NumberFormat('zh-CN')

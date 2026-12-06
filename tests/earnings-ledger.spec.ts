@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-import { createEarningsEntry, summarizeEarningsMonth } from '../src/features/fantasy-assistant/earnings-ledger'
-import type { EarningsEntry } from '../src/features/fantasy-assistant/earnings-ledger'
+import { createEarningsEntry, summarizeEarningsMonth } from '../src/features/fantasy-assistant/earnings/earnings-ledger'
+import type { EarningsEntry } from '../src/contracts/earnings'
 
 const draft = { id: 'entry-1', occurredOn: '2024-02-29', direction: 'income', amountCoinsText: '46000' }
 

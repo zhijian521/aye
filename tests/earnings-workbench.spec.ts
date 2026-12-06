@@ -31,8 +31,8 @@ async function openEarnings(page: Page) {
   await expect(earnings(page).getByRole('heading', { name: '收益账本', exact: true })).toBeVisible()
 }
 
-test('the production browser build never enables ledger writes or the old import prototype', async ({ page }) => {
-  await page.goto('/?prototype=ledger-preview')
+test('the browser build does not expose ledger writes or restore controls', async ({ page }) => {
+  await page.goto('/')
   await openEarnings(page)
   await expect(earnings(page).getByText('请在 Aye 桌面应用中记账')).toBeVisible()
   await expect(earnings(page).getByRole('button', { name: '保存记录' })).toHaveCount(0)

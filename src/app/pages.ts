@@ -38,7 +38,6 @@ interface PageContentContext {
 interface WorkspaceContext {
   desktop: boolean
   navigate: (id: string) => void
-  sidebarOpen: Ref<boolean>
   alarms: Alarms
   accountSettings: () => VNode
   serviceSettings: () => VNode
@@ -79,7 +78,7 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
   { items: [{ id: 'settings', label: '助手设置', icon: ZhijianIcons.SettingsIcon }] },
 ]
 
-export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms, accountSettings, serviceSettings }: WorkspaceContext) {
+export function createWorkspacePages({ desktop, navigate, alarms, accountSettings, serviceSettings }: WorkspaceContext) {
   const preferences = ref('settings')
   const fantasyPage = ref(earningsItem.id)
   const backToToolbox = () => { fantasyPage.value = toolboxItem.id }
@@ -177,13 +176,11 @@ export function createWorkspacePages({ desktop, navigate, sidebarOpen, alarms, a
     },
     settings: {
       label: generalItem.label, icon: generalItem.icon, entry: 'settings', entryLabel: '设置', homeOrder: 3,
-      description: '调整当前工作台的界面偏好。',
+      description: '配置工作台使用的在线服务。',
       sidebar: { label: '设置二级导航', groups: [{ label: '工作台偏好', items: [generalItem, { id: 'account-profile', label: '账号', icon: ZhijianIcons.CharactersIcon }] }] },
       subpage: { selected: preferences, resetOnEntry: generalItem.id },
       content: ({ description }) => preferences.value === 'account-profile' ? accountSettings() : h(SettingsPage, {
         description,
-        sidebarOpen: sidebarOpen.value,
-        'onUpdate:sidebarOpen': (open) => { sidebarOpen.value = open },
       }, { default: serviceSettings }),
     },
   } satisfies Record<string, WorkspacePage>

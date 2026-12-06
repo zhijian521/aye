@@ -42,7 +42,7 @@ function openProfile() {
 }
 
 const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId } = createWorkspacePages({
-  desktop, navigate, sidebarOpen, alarms,
+  desktop, navigate, alarms,
   serviceSettings: () => h(ServiceSettings, { account }),
   accountSettings: () => h(AccountSettings, { account, defaultAvatar: userAvatar, onLogin: () => { loginOpen.value = true }, onManage: () => { managing.value = true } }),
 })

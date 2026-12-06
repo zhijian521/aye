@@ -79,7 +79,7 @@ const sidebarOpen = ref(true)
 | `SelectField` | 字符串 `v-model`，选项类型为 `readonly SelectOption[]`（`value`、`label`、可选的 `disabled`）；每项使用唯一的 `value`。有 `placeholder` 时，用空字符串表示未选择。支持原生表单提交和键盘交互；忽略会把下拉变成多选或列表框的 `multiple`、`size` 属性。支持自定义原生选择器的浏览器显示 Aye 样式菜单，以细圆环和中心点标识选中项，打开和关闭带短淡入淡出与缩放，遵循系统减少动态效果设置；其他浏览器使用系统菜单。 |
 | `DateTimeField` | 字符串 `v-model`，`type` 取 `date`（默认）、`month` 或 `time`。键盘仍可在原生字段中输入；右侧按钮或 Alt+↓ 打开主题化的日历、月份网格或时间选择面板，Esc 取消并返回触发器。日期和月份网格的方向键跳过不满足步长的选项，翻页按钮停在范围边界；不生成时间戳、不转换时区。`min/max/required` 等传到输入框。 |
 | `TextareaField` | 字符串 `v-model`；`rows` 默认 3，支持 `readonly`、`maxlength`。和单行字段一样，`label`、`description`、`error` 与原生控件关联，不接管业务校验。 |
-| `FileField` | 单文件 `v-model`（`File \| null`），`accept` 限定选择提示。支持清除、原生表单与禁用；可见文件名与选择按钮上下居中；文件大小、内容检查、读取、解析和上传由宿主决定。 |
+| `FileField` | 单文件 `v-model`（`File \| null`），`accept` 限定选择提示。支持清除、原生表单与禁用；嵌入式选择按钮与只读文件名分区显示并垂直居中，长文件名省略，悬停可查看全名；文件大小、内容检查、读取、解析和上传由宿主决定。 |
 | `TextField` | 字符串 `v-model`、可见 `label`，可选 `description` 和 `error`。错误文字会取代说明并关联输入框；校验规则由使用方决定。 |
 | `Checkbox` | 布尔 `v-model`，适合可独立勾选的表单选项；不会冒充即时生效的开关。 |
 

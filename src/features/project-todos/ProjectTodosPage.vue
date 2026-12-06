@@ -33,7 +33,10 @@ const dragPlugins: DragDropProviderProps['plugins'] = defaults =>
 const props = defineProps<{ title: string; sync: ProjectTodosSync }>()
 const emit = defineEmits<{ syncSettings: [] }>()
 const syncState = computed(() => props.sync.state.value)
-const isLocal = computed(() => syncState.value.kind === 'local' || syncState.value.kind === 'capacity')
+const isLocal = computed(() => {
+  const { kind } = syncState.value
+  return kind === 'local' || kind === 'offline' || kind === 'capacity'
+})
 const api = computed(() => {
   if (isLocal.value) return localProjectTodos
   if (syncState.value.kind === 'ready') return props.sync.accountApi
@@ -217,11 +220,12 @@ async function moveTask(offset: MoveOffset) {
       {{ projectCapacityNotice }}
       <template #actions><Button size="sm" @click="sync.refresh()">重试同步</Button></template>
     </InlineNotice>
-    <InlineNotice v-else-if="syncState.kind === 'error'" role="alert" tone="warning">
+    <InlineNotice v-else-if="syncState.kind === 'offline' || syncState.kind === 'error'" role="alert" tone="warning">
       {{ syncState.message }}
+      <template v-if="syncState.kind === 'offline'">可继续在本机编辑，服务恢复后重试同步。</template>
       <template #actions><Button size="sm" @click="sync.refresh()">重试同步</Button></template>
     </InlineNotice>
-    <LoadingState v-else-if="loading && !board" label="正在读取代办清单…" />
+    <LoadingState v-if="loading && !board && api" label="正在读取代办清单…" />
     <InlineNotice v-else-if="loadError" role="alert" tone="warning">
       {{ loadError }}
       <template #actions><Button size="sm" @click="load">重新读取</Button></template>

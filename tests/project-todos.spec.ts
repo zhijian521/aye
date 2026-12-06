@@ -444,6 +444,61 @@ test('first sign-in uploads a local-only list and later conflicts require a fres
   expect(replacements).toEqual([0, 2, 5])
 })
 
+test('an older account service keeps local editing available until sync can recover', async ({ page }) => {
+  let available = false
+  let disconnected = false
+  const cloud: ProjectBoard = { revision: 0, projects: [] }
+  await page.route('**/api/v1/project-todos', route => {
+    if (disconnected) return route.abort('internetdisconnected')
+    if (!available) return route.fulfill({ status: 404, json: { error: 'Route unavailable' } })
+    if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
+    const { revision, command } = route.request().postDataJSON()
+    expect(revision).toBe(0)
+    expect(command.type).toBe('board.replace')
+    cloud.projects = command.projects
+    cloud.revision++
+    return route.fulfill({ json: { status: 'saved', board: cloud } })
+  })
+
+  await page.goto('/')
+  await signInForSync(page)
+  const navigation = page.getByRole('navigation', { name: '工作台二级导航' })
+  const entry = navigation.getByRole('button', { name: '代办清单', exact: true })
+  await entry.press('Enter')
+  const board = page.getByRole('region', { name: '代办清单', exact: true })
+  await expect(board.getByText(/当前账号服务不支持代办清单/)).toBeVisible()
+  await expect(board.getByText('本机保存')).toBeVisible()
+  await board.getByRole('button', { name: '新增', exact: true }).click()
+  const title = page.getByRole('dialog', { name: '新建项目' }).getByLabel('项目名称')
+  await title.fill('离线编辑的项目')
+  await title.press('Enter')
+  const local = board.getByRole('article', { name: '离线编辑的项目' })
+  await expect(local).toBeVisible()
+  await navigation.getByRole('button', { name: '首页', exact: true }).click()
+  await entry.press('Enter')
+  await expect(local).toBeVisible()
+  await expect(page.getByRole('button', { name: '我的账号：读者' })).toBeVisible()
+
+  available = true
+  await board.getByRole('button', { name: '重试同步' }).click()
+  await expect.poll(() => cloud.revision).toBe(1)
+  await expect(board.getByRole('button', { name: '新增', exact: true })).toBeEnabled()
+  await expect(board.getByText('本机保存')).toHaveCount(0)
+  await expect(local).toBeVisible()
+  expect(cloud.projects.map(project => project.title)).toEqual(['离线编辑的项目'])
+
+  disconnected = true
+  await board.getByRole('button', { name: '新增', exact: true }).click()
+  await title.fill('断网时暂存的项目')
+  await title.press('Enter')
+  await expect(board.getByText('本机保存')).toBeVisible()
+  await expect(title).toHaveValue('断网时暂存的项目')
+  await expect(page.getByRole('button', { name: '创建项目', exact: true })).toBeEnabled()
+  await title.press('Enter')
+  await expect(board.getByRole('article', { name: '断网时暂存的项目' })).toBeVisible()
+  expect(cloud.projects).toHaveLength(1)
+})
+
 test('an empty local board downloads the account list and keeps it after reload', async ({ page }) => {
   await page.route('**/api/v1/login', route => route.fulfill({
     json: { token: 'a'.repeat(43), user: { id: 'member', username: 'reader', nickname: '读者', role: 'member' } },
@@ -570,6 +625,8 @@ test('an existing oversized board can be shortened and synchronized while signed
     await expect(editor).toBeHidden()
   }
   await workspace.getByRole('button', { name: '重试同步' }).press('Enter')
+  await expect.poll(() => cloud.revision).toBe(1)
+  await expect(workspace.getByRole('button', { name: '新增', exact: true })).toBeEnabled()
   await expect(workspace.getByRole('alert')).toHaveCount(0)
   await expect(workspace.getByText('本机保存')).toHaveCount(0)
   await expect(column).toBeVisible()

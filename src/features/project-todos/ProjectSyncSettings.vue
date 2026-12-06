@@ -33,8 +33,9 @@ const versions = computed(() => {
       {{ projectCapacityNotice }} 编辑入口在「工作台 → 日常事务 → 代办清单」。
       <template #actions><Button size="sm" @click="sync.refresh()">重试同步</Button></template>
     </InlineNotice>
-    <InlineNotice v-else-if="state.kind === 'error'" role="alert" tone="warning">
+    <InlineNotice v-else-if="state.kind === 'offline' || state.kind === 'error'" role="alert" tone="warning">
       {{ state.message }}
+      <template v-if="state.kind === 'offline'">可在「工作台 → 日常事务 → 代办清单」继续编辑。</template>
       <template #actions><Button size="sm" @click="sync.refresh()">重试同步</Button></template>
     </InlineNotice>
     <template v-else>

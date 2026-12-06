@@ -14,6 +14,7 @@ type SyncState =
   | { kind: 'local' }
   | { kind: 'checking' }
   | { kind: 'capacity' }
+  | { kind: 'offline'; message: string }
   | { kind: 'ready'; cloud: ProjectBoard; localRevision: number }
   | { kind: 'conflict'; local: LocalProjectBoard; cloud: ProjectBoard; differentOwner: boolean; message?: string }
   | { kind: 'error'; message: string }
@@ -122,7 +123,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     if (pending?.connection === current) return pending.task
     state.value = { kind: 'checking' }
     const task = reconcile(current).catch(error => {
-      if (isCurrent(current)) state.value = { kind: 'error', message: errorMessage(error) }
+      if (isCurrent(current)) state.value = { kind: 'offline', message: errorMessage(error) }
     })
     pending = { connection: current, task }
     await task
@@ -178,7 +179,11 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
         await refresh()
         return { status: 'conflict', board: readyBoard() }
       }
-      const result = await cloudApi.save(revision, command)
+      const result = await cloudApi.save(revision, command).catch(async error => {
+        // 响应丢失时服务端可能已经保存，先核对云端，再让用户重试原草稿。
+        if (isCurrent(current) && state.value === snapshot) await refresh()
+        throw error
+      })
       if (!isCurrent(current)) throw new Error('当前会话已更改，请重试。')
       if (result.status === 'saved' && result.board.revision === snapshot.cloud.revision) return result
       try {

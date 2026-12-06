@@ -8,7 +8,7 @@
 | --- | --- |
 | `npm run dev` | Web 开发预览；账号 API 转发到本机服务，桌面能力不会模拟写入。 |
 | `npm run desktop:dev` | Windows 原生开发，前端固定使用 `127.0.0.1:1420`。首次可先运行 `cargo fetch --locked --manifest-path src-tauri/Cargo.toml`。 |
-| `npm run check` | 应用类型检查、导入边界、组件包构建、消费端类型与运行测试。 |
+| `npm run check` | 应用与 Playwright 用例类型检查、导入边界、组件包构建、消费端类型与运行测试。 |
 | `npm run test:workbench` | 构建并用 Playwright 测试生产 Web 预览；首次执行 `npx playwright install --only-shell chromium`。 |
 | `npm run build:frontend` / `npm run preview` | 构建工作台到 `dist/`，或预览已有的工作台产物。 |
 | `npm run build:lib` / `npm pack --dry-run` | 构建 `dist-lib/`，或检查组件包分发清单；`npm run build` 同时构建工作台和组件包。 |
@@ -21,7 +21,7 @@ EXE 默认在 `src-tauri/target/release/aye.exe`，安装器在同目录的 `bun
 
 ## 质量门禁
 
-- **提交前**：运行 `npm run check`、`npm run build:frontend`、`git diff --check`；桌面边界或打包有变化时，另外检查 Rust 格式、构建桌面正式版并完成 Windows 原生冒烟。涉及账号 API 时另跑服务端检查，MySQL 集成使用空测试库，不连接真实用户库。
+- **提交前**：运行 `npm run check`、`npm run build:frontend`、`git diff --check`。桌面边界或打包有变化时，另外检查 Rust 格式、构建桌面正式版并完成 Windows 原生冒烟。涉及服务端时运行 `npm --prefix server run check`，MySQL 集成使用独立空测试库。
 - **工作台与 UI**：改动导航、组件或页面交互时跑 `npm run test:workbench`，检查入口、选中状态、搜索、焦点、键盘、700×600 窄窗和减少动态效果。生产首屏不应加载组件示例、Agent 或账本页面的分块；打开后验证加载中和失败时仍可回首页。
 - **桌面冒烟**：检查透明外圈、标题栏拖动、双击、最小化、最大化／还原与关闭；还原状态拖动四边及四角可缩放，窗口最小为 700 × 600 逻辑像素。涉及权限时确认 Web 不暴露原生操作，远程公告弹窗不拥有主窗权限；检查公告位置、滚动、Esc 和焦点还原。涉及账号时用独立 WebView 配置及测试服务验证测试连接、登录退出、切服务重新登录和本机功能仍可用。账本与 OCR 验收见[梦幻助手维护指南](fantasy-assistant.md#验收重点)。
 - **组件包**：验证离线字体、罕见字回退、400 字重及两份 OFL 授权；用 `npm pack --dry-run` 确认没有打包工作台构建、Tauri 代码、服务端或游戏资源。
@@ -31,5 +31,6 @@ CI 的三项验证分别是前端／组件包与 Chromium 回归（同时查 Rus
 ## 发布约定
 
 1. 更新 `CHANGELOG.md`；变更版本时核对前端及 Cargo 锁文件、各自的版本清单和 Tauri 配置。服务端独立部署，不跟随桌面版本自动升级。
-2. Windows x64 完整构建后验证安装、启动、升级与卸载。保持应用标识 `com.zhijian.workbench` 不变，避免割裂既有安装和数据；早期 Reagle 使用不同的标识，不自动迁移。若重制 Windows 图标，从 `src/app/brand.svg` 生成，只同步 `icon.ico` 到 `src-tauri/icons/`。
-3. 发布时记录版本、对应 Git 提交和安装器 SHA-256 值；若分发组件包，记录包名与版本。不要提交构建产物、真实 `.env` 或用户库。提交、打 tag、部署和发布是不同动作。
+2. 对外分发 Web 构建或 Windows 安装包前，按[梦幻助手素材说明](fantasy-assistant.md#代码地图)核对实际打包的地图、角色与速记图片及其再分发授权。组件包以 `npm pack --dry-run` 的清单核对组件、文档及字体授权。
+3. Windows x64 完整构建后验证安装、启动、升级与卸载。保持应用标识 `com.zhijian.workbench` 不变，避免割裂既有安装和数据；早期 Reagle 使用不同的标识，不自动迁移。若重制 Windows 图标，从 `src/app/brand.svg` 生成，只同步 `icon.ico` 到 `src-tauri/icons/`。
+4. 发布时记录版本、对应 Git 提交和安装器 SHA-256 值；若分发组件包，记录包名与版本。不要提交构建产物、真实 `.env` 或用户库。提交、打 tag、部署和发布是不同动作。

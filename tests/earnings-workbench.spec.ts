@@ -253,7 +253,7 @@ test('the fixed and floating catalog drives an adjacent today ledger with role, 
   expect((await todayPanel.boundingBox())!.y).toBeGreaterThan((await quick.boundingBox())!.y)
   expect(await ledger.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
   await expect(ledger).toHaveCSS('scrollbar-width', 'none')
-  expect(await ledger.evaluate((element) => element.offsetWidth - element.clientWidth)).toBe(0)
+  expect(await ledger.evaluate((element) => (element as HTMLElement).offsetWidth - element.clientWidth)).toBe(0)
   await ledger.hover({ position: { x: 10, y: 10 } })
   await page.mouse.wheel(0, 240)
   await expect.poll(() => ledger.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)

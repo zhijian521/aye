@@ -184,7 +184,7 @@ test('切换用户管理和注册码时标题与表格在宽窄窗口保持对�
   }
 })
 
-test('管理菜单区分可用功能和规划，分页使用服务返回的下一页状态', async ({ page }) => {
+test('管理菜单只显示可用功能，分页使用服务返回的下一页状态', async ({ page }) => {
   await page.route('**/api/v1/login', route => route.fulfill({ json: {
     token: 'a'.repeat(43), user: { id: 'admin', username: 'owner', nickname: '管理员', role: 'admin' },
   } }))
@@ -207,9 +207,7 @@ test('管理菜单区分可用功能和规划，分页使用服务返回的下�
   const nav = page.getByRole('navigation', { name: '管理中心二级导航' })
   await expect(nav.getByRole('list', { name: '账号与访问' }).getByRole('button')).toHaveText(['用户管理', '注册码'])
   await expect(nav.getByRole('list', { name: '工作台与日志' }).getByRole('button')).toHaveText(['工作台元数据', '操作日志'])
-  const planned = nav.getByRole('list', { name: '功能规划' })
-  const titles = ['同步管理', '在线内容', 'Agent 管理', '服务运维']
-  await expect(planned.getByRole('button')).toHaveText(titles)
+  await expect(nav.getByRole('button')).toHaveCount(4)
   const filters = page.getByRole('search', { name: '筛选用户管理' })
   const searchbox = filters.getByRole('searchbox', { name: '搜索用户名、昵称或批次' })
   const view = filters.getByRole('button', { name: '搜索' })
@@ -263,12 +261,6 @@ test('管理菜单区分可用功能和规划，分页使用服务返回的下�
   await expect(searchbox).toHaveValue('')
   await expect(page.getByRole('cell', { name: '第一位用户' })).toBeVisible()
   await expect(first).toHaveAttribute('aria-current', 'page')
-  for (const title of titles) {
-    await planned.getByRole('button', { name: title, exact: true }).press('Enter')
-    await expect(page.getByRole('heading', { name: title, exact: true, level: 1 })).toBeVisible()
-    await expect(page.getByText('未开放', { exact: true })).toBeVisible()
-    await expect(pagination).toHaveCount(0)
-  }
   expect(requests).toEqual([
     '/api/v1/admin/users?page=1&search=', '/api/v1/admin/users?page=2&search=',
     '/api/v1/admin/users?page=1&search=reader', '/api/v1/admin/users?page=2&search=reader',

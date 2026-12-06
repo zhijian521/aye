@@ -56,7 +56,7 @@ const projectListItem = { id: 'project-todos', label: '代办清单', icon: Zhij
 const generalItem = { id: 'settings', label: '通用', icon: ZhijianIcons.SettingsIcon }
 export const projectSyncSettingsId = 'project-sync'
 const projectSyncItem = { id: projectSyncSettingsId, label: '清单同步', icon: ZhijianIcons.ActivityIcon }
-type AdminItem = NavigationItem & { description: string } & ({ id: Collection; planned?: false } | { planned: true; detail: string })
+type AdminItem = NavigationItem & { id: Collection; description: string }
 const adminUsers: AdminItem = { id: 'users', label: '用户管理', icon: ZhijianIcons.CharactersIcon, description: '管理用户资料、账号状态和会话' }
 const adminGroups: readonly { label: string; items: readonly AdminItem[] }[] = [
   { label: '账号与访问', items: [
@@ -66,12 +66,6 @@ const adminGroups: readonly { label: string; items: readonly AdminItem[] }[] = [
   { label: '工作台与日志', items: [
     { id: 'workspaces', label: '工作台元数据', icon: ZhijianIcons.WorkspaceIcon, description: '查看工作台归属与会话，不读取个人内容' },
     { id: 'audit', label: '操作日志', icon: ZhijianIcons.ReviewIcon, description: '查看登录、注册码和管理操作' },
-  ] },
-  { label: '功能规划', items: [
-    { id: 'sync-management', label: '同步管理', icon: ZhijianIcons.ActivityIcon, planned: true, description: '查看同步状态与异常', detail: '覆盖梦幻助手等模块的失败记录和冲突摘要，不展示玩家账本。' },
-    { id: 'online-content', label: '在线内容', icon: ZhijianIcons.LibraryIcon, planned: true, description: '查看内容用量与存储状态', detail: '覆盖备忘录、笔记和代办清单，默认不展示个人正文。' },
-    { id: 'agent-management', label: 'Agent 管理', icon: ZhijianIcons.AgentIcon, planned: true, description: '管理服务配置、权限与记忆策略', detail: '后台不展示密钥或用户的记忆正文。' },
-    { id: 'service-operations', label: '服务运维', icon: ZhijianIcons.ServersIcon, planned: true, description: '查看服务健康、版本与备份', detail: '集中展示运行状态、部署版本与备份结果。' },
   ] },
 ]
 const adminItems = adminGroups.flatMap(({ items }) => items)
@@ -120,7 +114,6 @@ export function createWorkspacePages({
   watch(fantasyPage, (selection) => { if (selection !== earningsItem.id) quickReference.value = undefined }, { flush: 'sync' })
   const components = useComponentDirectory()
   const AdminPage = loadPage(() => import('../features/account/AdminPanel.vue'))
-  const AdminPlaceholder = loadPage(() => import('../features/account/AdminPlaceholder.vue'))
   const AgentPage = loadPage(() => import('../features/agent/AgentPage.vue'))
   const ProjectTodosPage = loadPage(() => import('../features/project-todos/ProjectTodosPage.vue'))
   const ProjectSyncSettings = loadPage(() => import('../features/project-todos/ProjectSyncSettings.vue'))
@@ -227,11 +220,8 @@ export function createWorkspacePages({
       sidebar: { label: '管理中心二级导航', groups: adminGroups },
       subpage: { selected: adminPage, resetOnEntry: adminUsers.id },
       content: () => {
-        const item = adminItems.find(({ id }) => id === adminPage.value) ?? adminUsers
-        const { id, label: title, description, icon } = item
-        return item.planned
-          ? h(AdminPlaceholder, { key: id, title, description, detail: item.detail, icon })
-          : h(AdminPage, { key: id, account, view: item.id, title, description })
+        const { id, label: title, description } = adminItems.find(item => item.id === adminPage.value) ?? adminUsers
+        return h(AdminPage, { key: id, account, view: id, title, description })
       },
     },
     settings: {

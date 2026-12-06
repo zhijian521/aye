@@ -14,8 +14,17 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   t.after(() => db.end())
   const [tables] = await db.query('SHOW TABLES')
   assert.equal(tables.length, 0, '需要独立空库')
+  await Promise.all([migrateAccounts(db), migrateAccounts(db)])
+  const [versions] = await db.query('SELECT version FROM aye_schema_migrations ORDER BY version')
+  assert.deepEqual(
+    versions.map(({ version }) => version),
+    [1, 2, 3, 4],
+  )
+  // 模拟旧库已建索引，或 DDL 完成后尚未来得及记下版本。
+  await db.execute('DELETE FROM aye_schema_migrations WHERE version=3')
   await migrateAccounts(db)
-  await migrateAccounts(db)
+  const [recorded] = await db.query('SELECT version FROM aye_schema_migrations WHERE version=3')
+  assert.equal(recorded[0].version, 3)
   const password = secret()
   await db.execute("INSERT INTO aye_users(id,username,nickname,password_hash,role) VALUES(?,?,?,?,'admin')", [
     randomUUID(),

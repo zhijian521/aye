@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises'
-import { defineConfig, mergeConfig } from 'vite'
-import baseConfig from './vite.config'
+import vue from '@vitejs/plugin-vue'
+import { defineConfig } from 'vite'
 
-export default mergeConfig(baseConfig, defineConfig({
+export default defineConfig({
   base: './',
   publicDir: false,
-  plugins: [{
+  plugins: [vue(), {
     name: 'zhijian-ui-font-licenses',
     async generateBundle() {
       for (const name of ['Nunito-OFL.txt', 'Resource-Han-Rounded-OFL.txt']) {
@@ -29,4 +29,4 @@ export default mergeConfig(baseConfig, defineConfig({
       external: ['vue', '@lucide/vue'],
     },
   },
-}))
+})

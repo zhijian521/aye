@@ -30,7 +30,6 @@ const command = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('board.replace'), projects: z.array(projectSnapshot).refine(uniqueIds) }),
   z.strictObject({ type: z.literal('project.create'), id, title }),
   z.strictObject({ type: z.literal('project.rename'), id, title }),
-  z.strictObject({ type: z.literal('project.move'), id, offset }),
   z.strictObject({ type: z.literal('project.reorder'), id, index: z.number().int().nonnegative() }),
   z.strictObject({ type: z.literal('project.archive'), id, archived: z.boolean() }),
   z.strictObject({ type: z.literal('task.create'), projectId: id, id, title }),
@@ -46,19 +45,7 @@ const mutation = z.strictObject({ revision: z.number().int().min(0).max(0xffffff
 const maxResponseBytes = 240 * 1024
 const maxMutationBytes = 256 * 1024
 
-interface Task {
-  id: string
-  title: string
-  description: string
-  dueDate: string | null
-  completed: boolean
-}
-interface Project {
-  id: string
-  title: string
-  archived: boolean
-  tasks: Task[]
-}
+type Project = z.infer<typeof projectSnapshot>
 interface BoardRow extends RowDataPacket {
   revision: number
   projects: Project[] | string
@@ -145,8 +132,6 @@ function applyCommand(projects: Project[], input: Exclude<Command, { type: 'boar
       if (project.archived === input.archived) return false
       project.archived = input.archived
       return true
-    case 'project.move':
-      return move(projects, project, input.offset, (other) => other.archived === project.archived)
     case 'project.reorder': {
       if (project.archived) throw new ApiError(409, '请先恢复项目，再调整顺序。')
       const slots = projects.flatMap((item, index) => (item.archived ? [] : [index]))

@@ -494,7 +494,7 @@ test('collapsed rail skips brief pointer passes and fades a short flyout without
   })
   await settingsPanel.evaluate((panel) => {
     panel.addEventListener('transitionrun', (event) => {
-      if (event.target === panel && event.propertyName === 'opacity') {
+      if (event.target === panel && event instanceof TransitionEvent && event.propertyName === 'opacity') {
         panel.dataset.fade = panel.matches(':popover-open') ? 'in' : 'out'
       }
     })
@@ -1252,7 +1252,7 @@ test('queue finishes open independently and the count example retains arrow-key 
   await expect(panel.getByRole('button', { name: '查看详情' })).toBeVisible()
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await panel.evaluate(el => el.addEventListener('transitionrun', event => {
-    if (event.propertyName === 'grid-template-rows') el.dataset.slid = 'true'
+    if (event instanceof TransitionEvent && event.propertyName === 'grid-template-rows') el.dataset.slid = 'true'
   }))
   await toggle.press('Enter')
   await expect(panel).toHaveAttribute('inert', '')

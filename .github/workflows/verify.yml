@@ -19,8 +19,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: npx vite build
       - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run test:workbench
+      - run: npx playwright test
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 
   windows-ledger:
@@ -60,7 +61,10 @@ jobs:
       MYSQL_DATABASE: aye_ci_test
       MYSQL_USER: ci
       MYSQL_PASSWORD: ephemeral-ci-only
-      MYSQL_TLS: 'false'
+      MYSQL_TLS: 'true'
+      # 隔离容器使用 MySQL 自动生成的测试证书。
+      NODE_ENV: development
+      MYSQL_DEV_SKIP_CERT_VERIFY: 'true'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

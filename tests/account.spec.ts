@@ -3,6 +3,10 @@ import { expect, test } from '@playwright/test'
 const password = 'integration-test-only'
 const invite = 'i'.repeat(43)
 
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
+})
+
 test('窄窗口：注册码注册后可登录，普通用户看不到管理入口', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 720 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -22,7 +26,9 @@ test('窄窗口：注册码注册后可登录，普通用户看不到管理入�
   const admin = page.getByRole('button', { name: '管理中心', exact: true })
   await expect(admin).toHaveCount(0)
   await page.getByRole('button', { name: '账号登录' }).click()
-  const dialog = page.getByRole('dialog', { name: '工作台账号' })
+  const dialog = page.getByRole('dialog', { name: 'Aye App', exact: true })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).not.toHaveAttribute('aria-describedby')
   const mode = dialog.getByRole('radio', { name: '登录', exact: true })
   await expect(mode).toHaveCSS('opacity', '0')
   await expect(dialog.getByLabel('用户名', { exact: true }).locator('..')).toHaveCSS('display', 'grid')
@@ -64,8 +70,8 @@ test('管理员看到管理入口，401 后回到登录且不保留管理内容'
   await expect(page.getByText('没有匹配的记录')).toBeVisible()
   const navigation = page.getByRole('navigation', { name: '管理中心二级导航' })
   await navigation.getByRole('button', { name: '注册码', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: '工作台账号' })).toBeVisible()
-  await expect(page.getByRole('dialog', { name: '工作台账号' }).getByRole('status').filter({ hasText: '会话已失效' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Aye App', exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Aye App', exact: true }).getByRole('status').filter({ hasText: '会话已失效' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(admin).toHaveCount(0)
   await expect(navigation).toHaveCount(0)

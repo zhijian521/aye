@@ -75,7 +75,7 @@ export const examples = [
   h(DocumentTree, { nodes, modelValue: 'demo' }),
   h(ZhijianIcons.WalletIcon, { class: 'zj-icon' }),
   h(RailFlyout, { menu: flyout, onSelect: (id: string) => id }, {
-    default: ({ triggerAttrs, close }: FlyoutTrigger) => h('button', { ...triggerAttrs, onClick: close }, '工作台'),
+    default: ({ triggerAttrs, openMenu }: FlyoutTrigger) => h('button', { ...triggerAttrs, onClick: openMenu }, '工作台'),
   }),
   h(IconRail, {
     flyouts: { home: flyout }, settingsFlyout: flyout,

@@ -33,7 +33,7 @@ export const componentGroups: readonly CatalogGroup[] = [
   { id: 'navigation', section: 'basics', label: '布局导航', icon: ZhijianIcons.SidebarToggleIcon, description: '应用外壳、侧栏、标签页、分页与文件树。', items: [
     { id: 'AppShell', label: '三栏布局', icon: ZhijianIcons.SidebarToggleIcon, detail: '与桌面工作台一致：一级入口切换二级菜单，顶栏和内容面板左对齐，可直接收起侧栏。' },
     { id: 'IconRail', label: '图标栏', icon: ZhijianIcons.HomeIcon, detail: '试着点击图标，在同一位置切换工作区入口。' },
-    { id: 'RailFlyout', label: '浮出导航', icon: ZhijianIcons.SidebarToggleIcon, detail: '悬停或按右箭头查看分组导航，直接点击示例按钮则进入第一项。' },
+    { id: 'RailFlyout', label: '浮出导航', icon: ZhijianIcons.SidebarToggleIcon, detail: '悬停、点击或按右／下方向键打开分组导航。' },
     { id: 'SidebarNav', label: '分组导航', icon: ZhijianIcons.DashboardIcon, detail: '点击或用键盘选择分组中的条目，查看同一块底板在分组间的移动。' },
     { id: 'SidebarToggle', label: '侧栏开关', icon: ZhijianIcons.SidebarToggleIcon, detail: '悬停或用 Tab 键聚焦，查看统一提示；展开时深色竖条在左，收起时在右，操作名称同步切换。' },
     { id: 'Tabs', label: '标签页', icon: ZhijianIcons.SharedProjectsIcon, detail: '点击标签或用方向键切换，面板内容随当前标签变化。' },

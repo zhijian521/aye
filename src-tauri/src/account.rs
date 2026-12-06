@@ -32,6 +32,8 @@ pub enum AccountOperation {
     CreateInvite,
     RevokeInvite,
     UpdateUser,
+    ReadProjectTodos,
+    UpdateProjectTodos,
 }
 
 impl AccountOperation {
@@ -50,6 +52,8 @@ impl AccountOperation {
             CreateInvite => (Method::POST, "admin/invites", true),
             RevokeInvite => (Method::POST, "admin/revoke-invite", true),
             UpdateUser => (Method::POST, "admin/update-user", true),
+            ReadProjectTodos => (Method::GET, "project-todos", true),
+            UpdateProjectTodos => (Method::POST, "project-todos", true),
         }
     }
 }
@@ -128,7 +132,12 @@ pub async fn request_aye_account(
     }
     if let Some(body) = request.body {
         let body = body.to_string();
-        if body.len() > 42_000 {
+        let limit = if matches!(request.operation, AccountOperation::UpdateProjectTodos) {
+            256 * 1024
+        } else {
+            42_000
+        };
+        if body.len() > limit {
             return Err("请求内容过大。".into());
         }
         outgoing = outgoing

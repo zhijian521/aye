@@ -9,6 +9,7 @@ import { audit, rows, transaction, verifySchema } from './db.js'
 import { ApiError, digest, hashPassword, matches, password, secret, username } from './security.js'
 
 import { avatarPng, profileInput } from './profile.js'
+import { registerProjectTodoRoutes } from './project-todos.js'
 
 interface Identity extends RowDataPacket {
   id: string
@@ -184,6 +185,7 @@ export async function buildApp(db: Pool) {
       return { user: await identityWithAvatar(c, { ...me, nickname }) }
     })
   })
+  registerProjectTodoRoutes(app, db, prefix, actor, writeActor)
   registerAdminRoutes(
     app,
     db,

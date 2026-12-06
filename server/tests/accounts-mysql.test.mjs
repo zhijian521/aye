@@ -66,6 +66,22 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   assert.deepEqual((await login(username)).json().user, profile.json().user)
   assert.equal((await edit({ nickname: '新昵称' })).json().user.avatar, profile.json().user.avatar)
   assert.equal((await edit({ nickname: '新昵称', avatarRgb: null })).json().user.avatar, null)
+  const board = (token) =>
+    app.inject({ url: '/api/v1/project-todos', headers: { authorization: `Bearer ${token}` } })
+  const createProject = (title) =>
+    post(
+      'project-todos',
+      { revision: 0, command: { type: 'project.create', id: randomUUID(), title } },
+      session,
+    )
+  const boards = (await Promise.all([createProject('项目甲'), createProject('项目乙')])).map((response) =>
+    response.json(),
+  )
+  assert.deepEqual(boards.map(({ status }) => status).sort(), ['conflict', 'saved'])
+  assert.deepEqual(boards[0].board, boards[1].board)
+  assert.equal(boards[0].board.projects.length, 1)
+  assert.deepEqual((await board(session)).json(), boards[0].board)
+  assert.deepEqual((await board(token)).json(), { revision: 0, projects: [] })
   const [expired] = await db.execute(
     'UPDATE aye_sessions SET expires_at=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE user_id=?',
     [user.id],

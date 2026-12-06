@@ -13,6 +13,7 @@ import ComponentIndex from '../features/components/ComponentIndex.vue'
 import { componentNavigation, useComponentDirectory } from '../features/components/catalog'
 import SettingsPage from '../features/settings/SettingsPage.vue'
 import type { Alarms } from '../features/fantasy-assistant/tools/alarms'
+import type { ProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import WorkbenchHome from '../features/workbench/WorkbenchHome.vue'
 import { EmptyState, LoadingState, ZhijianIcons } from '../ui'
 import type { NavigationGroup, NavigationItem, ShortcutItem } from '../ui'
@@ -43,13 +44,18 @@ interface WorkspaceContext {
   navigate: (id: string) => void
   alarms: Alarms
   account: Account
+  projectSync: ProjectTodosSync
+  openProjectSyncSettings: () => void
   accountSettings: () => VNode
   serviceSettings: () => VNode
 }
 
 const homeItem = { id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon }
 const agentOverview = { id: 'agent', label: 'Agent 概览', icon: ZhijianIcons.AgentIcon }
+const projectListItem = { id: 'project-todos', label: '代办清单', icon: ZhijianIcons.DashboardIcon }
 const generalItem = { id: 'settings', label: '通用', icon: ZhijianIcons.SettingsIcon }
+export const projectSyncSettingsId = 'project-sync'
+const projectSyncItem = { id: projectSyncSettingsId, label: '清单同步', icon: ZhijianIcons.ActivityIcon }
 type AdminItem = NavigationItem & { description: string } & ({ id: Collection; planned?: false } | { planned: true; detail: string })
 const adminUsers: AdminItem = { id: 'users', label: '用户管理', icon: ZhijianIcons.CharactersIcon, description: '管理用户资料、账号状态和会话' }
 const adminGroups: readonly { label: string; items: readonly AdminItem[] }[] = [
@@ -63,7 +69,7 @@ const adminGroups: readonly { label: string; items: readonly AdminItem[] }[] = [
   ] },
   { label: '功能规划', items: [
     { id: 'sync-management', label: '同步管理', icon: ZhijianIcons.ActivityIcon, planned: true, description: '查看同步状态与异常', detail: '覆盖梦幻助手等模块的失败记录和冲突摘要，不展示玩家账本。' },
-    { id: 'online-content', label: '在线内容', icon: ZhijianIcons.LibraryIcon, planned: true, description: '查看内容用量与存储状态', detail: '覆盖备忘录、笔记和项目待办，默认不展示个人正文。' },
+    { id: 'online-content', label: '在线内容', icon: ZhijianIcons.LibraryIcon, planned: true, description: '查看内容用量与存储状态', detail: '覆盖备忘录、笔记和代办清单，默认不展示个人正文。' },
     { id: 'agent-management', label: 'Agent 管理', icon: ZhijianIcons.AgentIcon, planned: true, description: '管理服务配置、权限与记忆策略', detail: '后台不展示密钥或用户的记忆正文。' },
     { id: 'service-operations', label: '服务运维', icon: ZhijianIcons.ServersIcon, planned: true, description: '查看服务健康、版本与备份', detail: '集中展示运行状态、部署版本与备份结果。' },
   ] },
@@ -101,7 +107,10 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
   { items: [{ id: 'settings', label: '助手设置', icon: ZhijianIcons.SettingsIcon }] },
 ]
 
-export function createWorkspacePages({ desktop, navigate, alarms, account, accountSettings, serviceSettings }: WorkspaceContext) {
+export function createWorkspacePages({
+  desktop, navigate, alarms, account, accountSettings, serviceSettings, projectSync, openProjectSyncSettings,
+}: WorkspaceContext) {
+  const homePage = ref(homeItem.id)
   const preferences = ref('settings')
   const adminPage = ref<string>(adminUsers.id)
   const fantasyPage = ref(earningsItem.id)
@@ -113,6 +122,8 @@ export function createWorkspacePages({ desktop, navigate, alarms, account, accou
   const AdminPage = loadPage(() => import('../features/account/AdminPanel.vue'))
   const AdminPlaceholder = loadPage(() => import('../features/account/AdminPlaceholder.vue'))
   const AgentPage = loadPage(() => import('../features/agent/AgentPage.vue'))
+  const ProjectTodosPage = loadPage(() => import('../features/project-todos/ProjectTodosPage.vue'))
+  const ProjectSyncSettings = loadPage(() => import('../features/project-todos/ProjectSyncSettings.vue'))
   const ComponentGallery = loadPage(() => import('../features/components/ComponentGallery.vue'))
   const ToolDirectory = loadPage(() => import('../features/fantasy-assistant/tools/ToolDirectory.vue'))
   const AlarmPage = loadPage(() => import('../features/fantasy-assistant/tools/AlarmPage.vue'))
@@ -131,10 +142,19 @@ export function createWorkspacePages({ desktop, navigate, alarms, account, accou
     home: {
       label: homeItem.label, icon: homeItem.icon, entry: 'rail', entryLabel: '工作台', desktopKey: '1', showProfile: true,
       description: '从这里打开常用入口，集中访问你的工作内容。',
-      sidebar: { label: '工作台二级导航', groups: [{ label: '工作台', items: [homeItem] }] },
-      content: ({ description, homeDestinations }) => h(WorkbenchHome, {
-        description, destinations: homeDestinations, onNavigate: navigate,
-      }),
+      sidebar: {
+        label: '工作台二级导航',
+        groups: [{ label: '工作台', items: [homeItem] }, { label: '日常事务', items: [projectListItem] }],
+      },
+      subpage: { selected: homePage, resetOnEntry: homeItem.id },
+      content: ({ label, description, homeDestinations }) => homePage.value === projectListItem.id
+        ? h(ProjectTodosPage, {
+          key: account.sessionId.value,
+          title: label,
+          sync: projectSync,
+          onSyncSettings: openProjectSyncSettings,
+        })
+        : h(WorkbenchHome, { description, destinations: homeDestinations, onNavigate: navigate }),
     },
     components: {
       label: '组件库', icon: ZhijianIcons.WorkspaceIcon, entry: 'rail', homeOrder: 1, desktopKey: '2',
@@ -217,11 +237,15 @@ export function createWorkspacePages({ desktop, navigate, alarms, account, accou
     settings: {
       label: generalItem.label, icon: generalItem.icon, entry: 'settings', entryLabel: '设置', homeOrder: 3,
       description: '配置工作台使用的在线服务。',
-      sidebar: { label: '设置二级导航', groups: [{ label: '工作台偏好', items: [generalItem, { id: 'account-profile', label: '账号', icon: ZhijianIcons.CharactersIcon }] }] },
+      sidebar: { label: '设置二级导航', groups: [{ label: '工作台偏好', items: [
+        generalItem, { id: 'account-profile', label: '账号', icon: ZhijianIcons.CharactersIcon }, projectSyncItem,
+      ] }] },
       subpage: { selected: preferences, resetOnEntry: generalItem.id },
-      content: ({ description }) => preferences.value === 'account-profile' ? accountSettings() : h(SettingsPage, {
-        description,
-      }, { default: serviceSettings }),
+      content: ({ description }) => {
+        if (preferences.value === 'account-profile') return accountSettings()
+        if (preferences.value === projectSyncItem.id) return h(ProjectSyncSettings, { sync: projectSync })
+        return h(SettingsPage, { description }, { default: serviceSettings })
+      },
     },
   } satisfies Record<string, WorkspacePage>
 

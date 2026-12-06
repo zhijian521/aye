@@ -1,5 +1,6 @@
 import { computed, ref, shallowRef } from 'vue'
 import type { AccountOperation, AccountServiceTransport } from '../../contracts/account-service'
+import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TodoProject } from '../../contracts/project-todos'
 
 type Identity = { id: string; username: string; nickname: string; avatar: string | null; role: 'member' | 'admin' }
 export type Collection = 'users' | 'invites' | 'workspaces' | 'audit'
@@ -13,6 +14,7 @@ const operations = {
   logout: ['POST', 'logout'], saveProfile: ['PATCH', 'me'], users: ['GET', 'admin/users'],
   invites: ['GET', 'admin/invites'], workspaces: ['GET', 'admin/workspaces'], audit: ['GET', 'admin/audit'],
   createInvite: ['POST', 'admin/invites'], revokeInvite: ['POST', 'admin/revoke-invite'], updateUser: ['POST', 'admin/update-user'],
+  readProjectTodos: ['GET', 'project-todos'], updateProjectTodos: ['POST', 'project-todos'],
 } satisfies Record<AccountOperation, readonly [string, string]>
 
 function normalizeOrigin(input: string) {
@@ -38,6 +40,18 @@ function readIdentity(value: unknown): Identity {
   const avatar = typeof user.avatar === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(user.avatar)
     && user.avatar.length < 42000 ? user.avatar : null
   return { id: user.id, username: user.username, nickname: user.nickname, role: user.role, avatar }
+}
+
+function readProjectBoard(board: ProjectBoard | null): ProjectBoard {
+  if (!board || !Number.isInteger(board.revision) || board.revision < 0 || !Array.isArray(board.projects)
+    || board.projects.some(project => !project || typeof project.id !== 'string'
+      || typeof project.title !== 'string' || typeof project.archived !== 'boolean' || !Array.isArray(project.tasks)
+      || project.tasks.some(task => !task || typeof task.id !== 'string' || typeof task.title !== 'string'
+        || typeof task.description !== 'string' || typeof task.completed !== 'boolean'
+        || (task.dueDate !== null && typeof task.dueDate !== 'string')))) {
+    throw new Error('代办清单响应格式不正确。')
+  }
+  return board
 }
 
 const requestWeb: AccountServiceTransport = async ({ origin, operation, body, token, page, search, action }) => {
@@ -68,6 +82,7 @@ const requestWeb: AccountServiceTransport = async ({ origin, operation, body, to
 
 export function createAccount({ device, sameOrigin, transport }: { device: string; sameOrigin: boolean; transport?: AccountServiceTransport }) {
   const user = shallowRef<Identity>()
+  const sessionId = ref(0)
   const sessionNotice = ref('')
   const defaultOrigin = readOrigin(import.meta.env.VITE_AYE_SERVICE_ORIGIN ?? '')
   let savedOrigin = defaultOrigin
@@ -77,10 +92,9 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
   const available = computed(() => serviceOrigin.value ? !!transport || window.isSecureContext : sameOrigin && window.isSecureContext)
   // 只持有窗口内存令牌。连接代次也阻止旧服务的迟到结果覆盖新会话。
   let token = ''
-  let generation = 0
 
   function clear() {
-    generation++
+    sessionId.value++
     token = ''
     user.value = undefined
   }
@@ -107,20 +121,35 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
   }
 
   async function request<T>(operation: AccountOperation, { body, page, search, action }: Pick<Parameters<AccountServiceTransport>[0], 'body' | 'page' | 'search' | 'action'> = {}): Promise<T> {
-    const current = generation
+    const current = sessionId.value
     const sentToken = operation === 'login' || operation === 'register' ? '' : token
     const { status, data } = await send<T & { error?: string }>({ origin: serviceOrigin.value, operation, body, token: sentToken || undefined, page, search, action })
-    if (current !== generation) throw new Error('当前连接或会话已更改，请重试。')
+    if (current !== sessionId.value) throw new Error('当前连接或会话已更改，请重试。')
     if (status === 401 && sentToken) {
       clear()
       sessionNotice.value = '会话已失效，请重新登录。'
     }
+    if (status === 404 && operation === 'readProjectTodos') throw new Error('当前账号服务不支持代办清单，请更新服务后重试。')
     if (status < 200 || status >= 300) throw new Error(typeof data?.error === 'string' ? data.error : '请求失败，请稍后重试。')
     return data
   }
 
+  async function updateProjectTodos(revision: number, command: ProjectTodoCommand | { type: 'board.replace'; projects: TodoProject[] }) {
+    const result = await request<Awaited<ReturnType<ProjectTodosApi['save']>>>('updateProjectTodos', { body: { revision, command } })
+    if (result?.status !== 'saved' && result?.status !== 'conflict') throw new Error('代办清单响应格式不正确。')
+    return { status: result.status, board: readProjectBoard(result.board) }
+  }
+
+  const projectTodos: ProjectTodosCloudApi = {
+    async load() {
+      return readProjectBoard(await request('readProjectTodos'))
+    },
+    save: updateProjectTodos,
+    replace: (revision, projects) => updateProjectTodos(revision, { type: 'board.replace', projects }),
+  }
+
   return {
-    user, sessionNotice, serviceOrigin, available, sameOrigin,
+    user, sessionId, sessionNotice, serviceOrigin, available, sameOrigin, projectTodos,
     async testService(input: string) {
       const origin = normalizeOrigin(input)
       const { status, data } = await send<{ service?: string; apiVersion?: number; status?: string }>({ origin, operation: 'health' })
@@ -142,7 +171,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
       const session = await request<{ user: Identity; token: string }>('login', { body: { username, password, device, version: __AYE_VERSION__ } })
       const identity = readIdentity(session?.user)
       if (typeof session.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(session.token)) throw new Error('账号服务未返回有效会话。')
-      generation++
+      sessionId.value++
       token = session.token
       user.value = identity
       sessionNotice.value = ''
@@ -153,10 +182,10 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     },
     register: (username: string, password: string, invite: string) => request('register', { body: { username, password, invite } }),
     async logout() {
-      const current = generation
+      const current = sessionId.value
       try { await request('logout', { body: {} }) }
-      catch { if (current === generation) sessionNotice.value = '已退出本机。未能确认服务端撤销，可请管理员撤销会话。' }
-      finally { if (current === generation) clear() }
+      catch { if (current === sessionId.value) sessionNotice.value = '已退出本机。未能确认服务端撤销，可请管理员撤销会话。' }
+      finally { if (current === sessionId.value) clear() }
     },
     async list(name: Collection, page: number, search: string, action?: string) {
       const result = await request<{ items: AdminRecord[]; more: boolean; appliedAction?: string | null }>(name, { page, search, action })

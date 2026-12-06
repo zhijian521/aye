@@ -20,6 +20,8 @@ export async function migrateAccounts(db: Pool) {
   } catch (error) {
     if ((error as { code?: string }).code !== 'ER_DUP_KEYNAME') throw error
   }
+  const projectTodos = await readFile(new URL('../migrations/004_project_todos.sql', import.meta.url), 'utf8')
+  await db.query(projectTodos)
 }
 
 export async function createAdmin(db: Pool, user: string, password: string) {

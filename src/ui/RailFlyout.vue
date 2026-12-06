@@ -54,11 +54,11 @@ function beforeToggle(event: ToggleEvent) {
   if (panel.value) panel.value.inert = !open.value
   if (open.value) {
     window.addEventListener('resize', position)
-    window.addEventListener('scroll', position)
+    window.addEventListener('scroll', position, true)
   } else {
     clearLeaveTimer()
     window.removeEventListener('resize', position)
-    window.removeEventListener('scroll', position)
+    window.removeEventListener('scroll', position, true)
   }
 }
 
@@ -115,9 +115,14 @@ function triggerKeydown(event: KeyboardEvent) {
   } else if (panel.value?.showPopover && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
       (event.key === 'ArrowRight' || event.key === 'ArrowDown')) {
     event.preventDefault()
-    show(event.currentTarget as HTMLButtonElement)
-    if (open.value) panel.value?.querySelector('button')?.focus()
+    openMenu(event)
   }
+}
+
+function openMenu(event: MouseEvent | KeyboardEvent) {
+  if (!(event.currentTarget instanceof HTMLButtonElement)) return
+  show(event.currentTarget)
+  if (open.value) panel.value?.querySelector('button')?.focus()
 }
 
 const triggerAttrs = computed(() => props.menu ? {
@@ -140,7 +145,7 @@ onBeforeUnmount(close)
 </script>
 
 <template>
-  <slot :trigger-attrs="triggerAttrs" :close="close" />
+  <slot :trigger-attrs="triggerAttrs" :close="close" :open-menu="openMenu" />
   <div v-if="menu" :id="id" ref="panel" popover="auto" class="rail-flyout"
     @beforetoggle="beforeToggle" @pointerenter="clearLeaveTimer" @pointerleave="scheduleClose" @focusout="focusOut" @keydown.esc="escape">
     <h2 class="rail-flyout-title">{{ menu.title }}</h2>

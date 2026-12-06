@@ -39,6 +39,9 @@
     "check": "npm run typecheck && npm run test:architecture && npm run test:package"
   },
   "dependencies": {
+    "@dnd-kit/abstract": "^0.5.3",
+    "@dnd-kit/dom": "^0.5.3",
+    "@dnd-kit/vue": "^0.5.3",
     "@lucide/vue": "^1.87.0"
   },
   "peerDependencies": {

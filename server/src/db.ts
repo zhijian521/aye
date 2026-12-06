@@ -79,6 +79,7 @@ export async function verifySchema(db: Pool) {
     'SELECT id FROM aye_audit LIMIT 0',
     'SELECT image FROM aye_user_avatars LIMIT 0',
     'SELECT expires_at FROM aye_sessions FORCE INDEX (idx_aye_sessions_expiry) LIMIT 0',
+    'SELECT owner_id,revision,projects FROM aye_project_todos LIMIT 0',
   ])
     await db.query(sql)
 }

@@ -43,6 +43,17 @@ body { margin: 0; }
 }
 .workspace-page-content { padding: var(--workspace-page-padding); }
 .workspace-page:focus { outline: none; }
+.workspace-sync-conflict p { margin: 0; font-size: 13px; line-height: 1.5; }
+.shell-main:has(.project-todos-page),
+.workspace-page:has(> .workspace-page-content > .project-todos-page),
+.workspace-page-content:has(> .project-todos-page) {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+}
+.workspace-page:has(> .workspace-page-content > .project-todos-page),
+.workspace-page-content:has(> .project-todos-page) { flex: 1; }
+.workbench:not(.is-desktop) > .workspace:has(.project-todos-page) { min-block-size: calc(100dvh - 100px); }
 /* Animate the incoming page once; the scrollport and panel background never unmount. */
 @media (prefers-reduced-motion: no-preference) {
   .workspace-page-content { animation: workspace-page-enter var(--zj-motion-fast) ease-out; }
@@ -76,6 +87,7 @@ body { margin: 0; }
   .workbench:not(.is-desktop) .workspace { --zj-rail-width: 47px; }
   .workbench:not(.is-desktop) :is(.rail-upper, .rail-lower) { padding-inline: 4px; }
   .workspace-sidebar, .workspace-sidebar-title { padding-inline: 14px; }
+  .workbench:not(.is-desktop) > .workspace:has(.project-todos-page) { min-block-size: calc(100dvh - 36px); }
 }
 
 /* Native window overrides: retain the transparent gutter and frameless toolbar. */

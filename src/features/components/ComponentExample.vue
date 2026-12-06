@@ -102,8 +102,8 @@ function selectRailDemo(id: string) {
       </div>
       <div v-else-if="entry.id === 'RailFlyout'" class="compact-example">
         <RailFlyout :menu="{ title: '示例分组导航', groups: demoGroups, selected: demoSelection }" @select="demoSelection = $event">
-          <template #default="{ triggerAttrs, close }">
-            <Button v-bind="triggerAttrs" @click="close(); demoSelection = demoItems[0].id">示例导航</Button>
+          <template #default="{ triggerAttrs, openMenu }">
+            <Button v-bind="triggerAttrs" @click="openMenu">示例导航</Button>
           </template>
         </RailFlyout>
         <p class="demo-value" aria-live="polite">当前菜单 {{ demoName }}</p>

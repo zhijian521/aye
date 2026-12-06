@@ -1,5 +1,6 @@
 export type AccountOperation = 'health' | 'login' | 'register' | 'logout' | 'saveProfile'
   | 'users' | 'invites' | 'workspaces' | 'audit' | 'createInvite' | 'revokeInvite' | 'updateUser'
+  | 'readProjectTodos' | 'updateProjectTodos'
 
 export interface AccountServiceRequest {
   origin: string

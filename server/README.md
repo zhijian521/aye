@@ -40,6 +40,8 @@ JSON；失败统一为 `{ "error": "可展示的原因" }`。400 表示输入或
 | POST login | username、password、device、version → token、user |
 | GET me / POST logout | Bearer 会话 → user / ok |
 | PATCH me | 当前会话本人；nickname 必填，avatarRgb 可选：96×96 RGB 像素的 Base64，省略保留、null 清除 → user。login / me 返回头像 PNG data URI 或 null。 |
+| GET project-todos | 当前账号的项目板 → revision、projects，含归档项目。首次读取返回版本 0 和空列表。 |
+| POST project-todos | revision、command → status、board。仅修改当前账号的项目板。 |
 | GET admin/{users,invites,workspaces,audit} | page 从 1 开始，search 可选 → items、more，每页 25 条 |
 | GET admin/audit 的额外筛选 | 可选 `action`：`auth.login`、`invite.create`、`invite.redeem`、`invite.revoke`、`user.edit`、`user.enable`、`user.disable`、`user.revoke`；不传则查看全部，`search` 按操作者用户名匹配。响应另含 `appliedAction`，为实际应用的类型或 `null`。 |
 | POST admin/invites | batch、count (1–50)、days (1–90) → codes；仅本次响应含完整码 |
@@ -47,6 +49,26 @@ JSON；失败统一为 `{ "error": "可展示的原因" }`。400 表示输入或
 | POST admin/update-user | id、action；edit 另传 nickname、note。enable / disable / revoke 分别恢复、停用、撤销全部会话 |
 
 操作日志沿用现有审计表，不需要数据库迁移。部署新版后开始记录成功登录和注册码使用，不补写历史事件，也不记录失败登录、密码、会话令牌或完整注册码。创建、使用和撤销注册码的目标均为内部 ID。旧版账号服务仍可查看全部类型，但需更新服务才能按类型筛选。
+
+### 代办清单
+
+代办清单需要迁移 `004_project_todos.sql`。版本和项目列表按账号存储，管理 API 不提供读取入口。项目含 `id`、`title`、`archived`、`tasks`，任务含 `id`、`title`、`description`、`dueDate`、`completed`。列表顺序即展示顺序。
+
+| command.type | 其他字段 |
+| --- | --- |
+| board.replace | projects（完整项目列表，包含任务与归档状态） |
+| project.create / project.rename | id、title |
+| project.move | id、offset（-1 或 1） |
+| project.reorder | id、index（未归档项目中的目标位置，从 0 开始） |
+| project.archive | id、archived（false 恢复项目） |
+| task.create | projectId、id、title |
+| task.edit | projectId、id、title、description、dueDate（YYYY-MM-DD 或 null） |
+| task.complete | projectId、id、completed（false 恢复任务） |
+| task.move | projectId、id、offset（在同完成状态内上移或下移一位） |
+
+ID 使用 UUID。标题去除首尾空白，最多 80 字符，任务说明最多 1500 字符。归档项目中的任务可以查看，恢复项目后可编辑。保存成功返回 `status: "saved"`。版本冲突返回 `status: "conflict"` 和最新项目板，客户端可保留草稿供用户核对。重试创建时复用原 ID 和标题可避免重复添加。单账号项目板的 JSON 大小上限为 240 KiB。
+
+`board.replace` 在一次事务中替换当前登录账号的清单，必须携带所比较的云端版本，项目 ID 和同一项目内的任务 ID 均不可重复。客户端在首次上传本机清单或选择使用本机版本时调用。内容相同的保存会返回当前版本。代办清单 POST 请求上限为 256 KiB。本机清单也按 240 KiB 校验。已有超限的本机清单可以继续编辑，精简后可重试同步。
 
 ## 开发与验证
 

@@ -2,7 +2,7 @@
 import { computed, ref, useId } from 'vue'
 import {
   ActionRow, Button, CountBadge, DocumentTree, EmptyState, IconRail, LoadingState,
-  Dialog, MetricBreakdown, MetricCard, PageHeading, ProfileHeader, RailFlyout, ZhijianIcons, SearchField, ShortcutCard, SidebarNav, SidebarToggle, SurfacePanel, StatusBadge, Switch, Tabs, vTooltip,
+  Dialog, MetricBreakdown, MetricCard, PageHeading, Pagination, ProfileHeader, RailFlyout, ZhijianIcons, SearchField, ShortcutCard, SidebarNav, SidebarToggle, SurfacePanel, StatusBadge, Switch, Tabs, vTooltip,
 } from '../../ui'
 import type { MetricComparison, NavigationGroup, NavigationItem, ShortcutItem, TabItem } from '../../ui'
 import { sampleDocuments } from './examples'
@@ -47,6 +47,10 @@ const shortcutItems: readonly ShortcutItem[] = [
 const shortcutSelection = ref('')
 const shortcutName = computed(() => shortcutItems.find((item) => item.id === shortcutSelection.value)?.label)
 const activeTab = ref('overview')
+const demoPage = ref(1)
+const demoPageCount = 5
+const demoServerPage = ref(1)
+const demoServerPages = 3
 const demoSidebarOpen = ref(true)
 const railSettings = ref(false)
 const profileMenu = ref(false)
@@ -131,7 +135,7 @@ function selectRailDemo(id: string) {
         </div>
       </div>
       <div v-else-if="entry.id === 'SearchField'" class="example-fields">
-        <div class="example-field"><span>工作台 · 内凹搜索</span><SearchField v-model="query" label="内凹搜索" placeholder="输入关键词" /></div>
+        <div class="example-field"><span>工作台 · 内凹搜索</span><SearchField v-model="query" label="内凹搜索" placeholder="输入关键词" :maxlength="80" /></div>
         <div class="example-field"><span>可选 · 描边搜索</span><SearchField v-model="query" label="描边搜索" placeholder="输入关键词" variant="outline" /></div>
         <p class="demo-value" aria-live="polite">当前值 {{ query || '空' }}</p>
       </div>
@@ -142,6 +146,16 @@ function selectRailDemo(id: string) {
       <Tabs v-else-if="entry.id === 'Tabs'" v-model="activeTab" :items="demoTabs" label="演示标签页" v-slot="{ active }">
         <p :key="active.id" class="zj-enter">{{ active.label }}面板</p>
       </Tabs>
+      <div v-else-if="entry.id === 'Pagination'" class="finish-list">
+        <div class="example-field">
+          <span class="finish-label">默认尺寸 · 已知总页数</span>
+          <Pagination v-model="demoPage" label="演示完整分页" :page-count="demoPageCount" />
+        </div>
+        <div class="example-field">
+          <span class="finish-label">小尺寸 · 服务端分页</span>
+          <Pagination v-model="demoServerPage" size="sm" label="演示服务端分页" :has-next-page="demoServerPage < demoServerPages" />
+        </div>
+      </div>
       <MetricBreakdown v-else-if="entry.id === 'MetricBreakdown'" class="compact-example" label="经营指标明细"
         :items="[{ id: 'income', label: '已记录收入', value: '2,400 币' }, { id: 'net', label: '净收益', value: '−120 币' }, { id: 'time', label: '在线时长', value: '48 分' }]" />
       <div v-else-if="entry.id === 'MetricCard'" class="compact-example">

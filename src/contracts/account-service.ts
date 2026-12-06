@@ -8,6 +8,7 @@ export interface AccountServiceRequest {
   body?: unknown
   page?: number
   search?: string
+  action?: string
 }
 
 export type AccountServiceTransport = (request: AccountServiceRequest) => Promise<{ status: number; data: unknown }>

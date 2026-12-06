@@ -2,13 +2,11 @@
 import { ref, watch } from 'vue'
 import { Button, Dialog, InlineNotice, SegmentedControl, TextField, ZhijianIcons } from '../../ui'
 import { type Account, errorMessage } from './account'
-import AdminPanel from './AdminPanel.vue'
 
 const props = defineProps<{ account: Account; available: boolean }>()
 const account = props.account
-const { user, sessionNotice, serviceOrigin } = account
+const { sessionNotice, serviceOrigin } = account
 const open = defineModel<boolean>('open', { required: true })
-const managing = defineModel<boolean>('managing', { required: true })
 const mode = ref('login')
 const name = ref('')
 const password = ref('')
@@ -27,9 +25,6 @@ watch(mode, () => { password.value = invite.value = error.value = '' })
 watch(serviceOrigin, () => {
   name.value = password.value = invite.value = error.value = info.value = ''
   mode.value = 'login'
-})
-watch(user, value => {
-  if (!value && managing.value) { managing.value = false; open.value = true }
 })
 
 async function submit() {
@@ -65,7 +60,6 @@ async function submit() {
       <Button class="account-submit" type="submit" variant="primary" :loading="busy">{{ mode === 'login' ? '登录工作台' : '创建账号' }}</Button>
     </form>
   </Dialog>
-  <AdminPanel v-if="managing && user?.role === 'admin'" v-model:open="managing" :account="account" />
 </template>
 
 <style scoped>

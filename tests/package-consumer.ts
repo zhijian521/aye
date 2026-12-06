@@ -1,9 +1,9 @@
 import { h, withDirectives } from 'vue'
-import { AppShell, Button, Checkbox, Dialog, DocumentTree, IconRail, Kbd, MetricBreakdown, MetricCard, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, vTooltip, ZhijianIcons, type DocumentNode, type RailFlyoutMenu, type SegmentOption, type SelectOption, type ShortcutItem, type StatusTone } from 'zhijian-ui'
+import { AppShell, Button, Checkbox, Dialog, DocumentTree, IconRail, Kbd, MetricBreakdown, MetricCard, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, Pagination, vTooltip, ZhijianIcons, type DocumentNode, type RailFlyoutMenu, type SegmentOption, type SelectOption, type ShortcutItem, type StatusTone } from 'zhijian-ui'
 import {
   ConfirmDialog, DataTable, DateTimeField, Disclosure, FileField, ProgressIndicator, TextareaField,
   type DataTableColumn, type DataTableRow, ActivityStrip, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart,
-  QueueItem, SectionHeader, StatusRow,
+  QueueItem, SearchField, SectionHeader, StatusRow,
   type ActivityMark, type DotDistributionPoint, type MetricComparison,
 } from 'zhijian-ui'
 import 'zhijian-ui/style.css'
@@ -51,11 +51,14 @@ export const examples = [
   h(Switch, { modelValue: true, hideLabel: true, label: '自动刷新' }),
   h(Checkbox, { modelValue: false, label: '包含归档', disabled: true }),
   h(SelectField, { modelValue: 'compact', options: choices, label: '显示密度' }),
+  h(SearchField, { modelValue: '', label: '搜索记录', placeholder: '输入关键词', maxlength: 80 }),
   h(TextField, { modelValue: '', type: 'email', label: '邮箱', error: '请输入邮箱' }),
   h(AppShell, { headerPlacement: 'content', sidebarOpen: false, keepSidebarMounted: true }, {
     header: () => h(SidebarToggle, { expanded: false, expandLabel: '显示导航', onToggle: () => {} }),
     sidebar: () => h('nav', 'Navigation'),
   }),
+  h(Pagination, { label: '结果分页', modelValue: 2, pageCount: 8, 'onUpdate:modelValue': (page: number) => { void page } }),
+  h(Pagination, { label: '服务端分页', modelValue: 1, size: 'sm', hasNextPage: true, disabled: false }),
   h(Tabs, { items: [{ id: 'workflows', label: 'Workflows' }], modelValue: 'workflows', focusPanel: false }),
   h(MetricBreakdown, { label: '经营指标', items: [{ id: 'net', label: '净收益', value: '-8 币' }] }),
   h(MetricCard, { label: 'Executions', value: 340, change: '204%' }),

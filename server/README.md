@@ -9,7 +9,7 @@
 1. 运行 `npm ci`。没有 `.env` 时，复制[配置示例](.env.example)，填写专用数据库账号及连接信息，不覆盖现有配置。
 2. 在已备份的目标库上运行 `npm run admin:init`。它会先构建并显示目标主机和库名，再提示输入用户名、密码和确认密码；输入 `YES` 才建表并创建管理员。密码不回显，不写入 `.env`；同名账号不会被覆盖或提权。创建失败时，已成功执行的迁移保留，可修正后重试。
 3. 运行 `npm start`；默认监听 `127.0.0.1:3100`。服务器本机访问 `/health` 检查数据库和表是否就绪。
-4. 回到根目录另开终端运行 `npm run dev`，点击首页头像登录。管理员在「设置 → 账号」打开管理中心，可管理用户、注册码并查看工作台元数据和审计。联调代理沿用服务端 `PORT`（默认 3100），改端口后重启账号服务和前端开发服务。
+4. 回到根目录另开终端运行 `npm run dev`，点击首页头像登录。管理员登录后可从最左侧打开「管理中心」，使用「用户管理」「注册码」「工作台元数据」「操作日志」四个页面。联调代理沿用服务端 `PORT`（默认 3100），改端口后重启账号服务和前端开发服务。
 
 远程直连 MySQL 要使用 TLS；生产使用与证书匹配的域名。仅有 IP 时优先使用 SSH 隧道，或同机部署并通过回环访问。自签证书优先配置可信 CA；临时开发跳过证书验证仅用示例中的专用开关，不关闭全局 TLS 验证。
 
@@ -41,9 +41,12 @@ JSON；失败统一为 `{ "error": "可展示的原因" }`。400 表示输入或
 | GET me / POST logout | Bearer 会话 → user / ok |
 | PATCH me | 当前会话本人；nickname 必填，avatarRgb 可选：96×96 RGB 像素的 Base64，省略保留、null 清除 → user。login / me 返回头像 PNG data URI 或 null。 |
 | GET admin/{users,invites,workspaces,audit} | page 从 1 开始，search 可选 → items、more，每页 25 条 |
+| GET admin/audit 的额外筛选 | 可选 `action`：`auth.login`、`invite.create`、`invite.redeem`、`invite.revoke`、`user.edit`、`user.enable`、`user.disable`、`user.revoke`；不传则查看全部，`search` 按操作者用户名匹配。响应另含 `appliedAction`，为实际应用的类型或 `null`。 |
 | POST admin/invites | batch、count (1–50)、days (1–90) → codes；仅本次响应含完整码 |
 | POST admin/revoke-invite | id → ok；只允许撤销尚有效且未使用的码 |
 | POST admin/update-user | id、action；edit 另传 nickname、note。enable / disable / revoke 分别恢复、停用、撤销全部会话 |
+
+操作日志沿用现有审计表，不需要数据库迁移。部署新版后开始记录成功登录和注册码使用，不补写历史事件，也不记录失败登录、密码、会话令牌或完整注册码。创建、使用和撤销注册码的目标均为内部 ID。旧版账号服务仍可查看全部类型，但需更新服务才能按类型筛选。
 
 ## 开发与验证
 

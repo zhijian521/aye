@@ -92,8 +92,30 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   const [audit] = await db.execute('SELECT action FROM aye_audit ORDER BY id')
   assert.deepEqual(
     audit.map((row) => row.action),
-    ['invite.create', 'user.disable'],
+    [
+      'auth.login',
+      'invite.create',
+      'invite.redeem',
+      'auth.login',
+      'auth.login',
+      'auth.login',
+      'user.disable',
+    ],
   )
+  const readLog = (query) =>
+    app.inject({ url: `/api/v1/admin/audit?${query}`, headers: { authorization: `Bearer ${token}` } })
+  const created = (await readLog('action=invite.create')).json().items
+  const redeemed = (await readLog(`search=${username}&action=invite.redeem`)).json().items
+  assert.equal(created.length, 1)
+  assert.equal(redeemed.length, 1)
+  assert.equal(redeemed[0].username, username)
+  assert.equal(redeemed[0].target, created[0].target)
+  const logins = await readLog('action=auth.login')
+  assert.equal(logins.json().items.length, 4)
+  for (const value of [invite, password, token, session]) {
+    assert.ok(!logins.body.includes(value))
+    assert.ok(!JSON.stringify([...created, ...redeemed]).includes(value))
+  }
   const [workspaces] = await db.execute('SELECT owner_id FROM aye_workspaces')
   assert.deepEqual(
     workspaces.map((row) => row.owner_id),

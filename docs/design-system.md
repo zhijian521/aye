@@ -35,7 +35,7 @@ const sidebarOpen = ref(true)
 | --- | --- |
 | 基础控件 | `Button`、`IconButton`、`SegmentedControl`、`Kbd`、`Switch`、`SelectField`、`TextField`、`TextareaField`、`DateTimeField`、`FileField`、`Checkbox` |
 | 布局 | `AppShell`（`rail` / `sidebar` / `header` / 默认插槽；可控制侧栏挂载） |
-| 导航与身份 | `IconRail`、`RailFlyout`、`SidebarNav`、`SidebarToggle`、`ProfileHeader`、`Tabs`、`ZhijianIcons` |
+| 导航与身份 | `IconRail`、`RailFlyout`、`SidebarNav`、`SidebarToggle`、`ProfileHeader`、`Tabs`、`Pagination`、`ZhijianIcons` |
 | 交互与数据展示 | `SearchField`、`DocumentTree`、`ActionRow`、`MetricCard`、`MetricBreakdown`、`CountBadge`、`DataTable`、`ProgressIndicator` |
 | 结构与状态 | `PageHeading`、`SectionHeader`、`SurfacePanel`、`ShortcutCard`、`EmptyState`、`LoadingState`、`StatusBadge`、`InlineNotice`、`IndicatorDot`、`Disclosure`、`Dialog`、`ConfirmDialog` |
 | 队列与活动 | `QueueItem`、`StatusRow`、`ActivityStrip` |
@@ -44,6 +44,10 @@ const sidebarOpen = ref(true)
 `AppShell` 的 `headerPlacement` 默认是 `full`，顶栏保持跨列；桌面工作台和组件库预览使用 `content`，二级侧栏占满左列，顶栏和内容面板共用 `--zj-shell-content-inset`。`--zj-shell-height` 设置外壳最小高度；未设置时，窄视口按内容高度布局。可用 `--zj-sidebar-width` 调整侧栏宽度、`--zj-shell-toolbar-gap` 调整工具条到面板的间距。配合 `keepSidebarMounted` 可在保留菜单和搜索状态的同时实现收合过渡；收起的侧栏不可聚焦。`SidebarToggle` 通过 `expanded` 表达状态并发出 `toggle`。图标采用与二级导航共用的灰色窗框与近黑竖条：展开时竖条在左，收起时在右。允许用 `expandLabel` 和 `collapseLabel` 本地化操作名称，不依赖 Tauri。真实的窗口控制由桌面应用通过顶栏插槽接入。应用在切换分区并完成渲染后，可通过 `AppShell` 的模板 ref 调用 `scrollSidebarToTop()`，无须查询组件内部类名；未挂载侧栏时该方法不会执行滚动。
 
 `Tabs` 默认让选中面板进入 Tab 顺序，纯文本内容也能通过键盘到达。如果面板开头已经有键盘可达的控件，可传 `:focus-panel="false"` 直接让 Tab 到达该控件。
+
+`SearchField` 使用 `label` 作为输入框的可访问名称，`placeholder` 提供框内提示，`maxlength` 可选，用于限制输入长度。
+
+`Pagination` 使用「上一页、数字页码、下一页」布局，翻页箭头复用 `IconButton`，数字复用 `Button`。`size="md"`（默认）与 `size="sm"`（小尺寸）沿用按钮尺寸，窄容器下自动收紧，管理中心使用小尺寸。当前页以深灰按钮和 `aria-current="page"` 标记。数字 `v-model` 从第 1 页开始，由调用方加载或切分数据。已知总页数时传非负整数 `page-count`（0 按单个空白页处理），页数较多时保留首尾和当前页附近的页码，用省略号标记未展示区间。不知道总页数时只传 `has-next-page`，展示前面已知页和确认可到达的下一页，不猜测总页数。调用方负责在数据范围变化时重置或校正当前页。`label` 区分分页导航，页码更新通过状态区域播报；`disabled` 可用于锁定请求期间的操作，保留已有焦点。
 
 `ProfileHeader` 支持 `compact`、`actions` 和描述或邮件；`IconRail` 默认以 `aria-current="page"` 标记当前页；用于一级分区时可传 `currentKind="location"` 标记当前位置，`settingsActive` 也遵循这一设置。`select` 会在每次点选时触发，即使分区已经选中；`v-model` 仍用于绑定当前项。面向开发者的代码示例保留等宽字体，应用文案、按钮、输入和数字统一走圆体栈。正文、标题和强调文字统一使用 400；保留语义标签，但不使用浏览器默认粗体或合成粗体。
 

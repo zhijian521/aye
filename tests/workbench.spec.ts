@@ -64,6 +64,40 @@ for (const desktop of [false, true]) {
   })
 }
 
+test('desktop resize handles pass all eight directions and stay out of the maximized window', async ({ page }) => {
+  await useDesktopShell(page)
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const directions = ['North', 'East', 'South', 'West', 'NorthWest', 'NorthEast', 'SouthWest', 'SouthEast']
+  const calls = await page.evaluateHandle(() => {
+    const tauri = Reflect.get(window, '__TAURI_INTERNALS__')
+    const invoke = tauri.invoke
+    const resizeCalls: { label: string; value: string }[] = []
+    let maximized = false
+    tauri.invoke = async (command: string, args?: { label: string; value: string }) => {
+      if (command === 'plugin:window|is_maximized') return maximized
+      if (command === 'plugin:window|toggle_maximize') maximized = !maximized
+      if (command === 'plugin:window|start_resize_dragging' && args) resizeCalls.push(args)
+      return invoke(command, args)
+    }
+    return resizeCalls
+  })
+  const handles = page.locator('.window-resize-edge')
+  await expect(handles).toHaveCount(8)
+  await expect(handles.first()).toHaveCSS('cursor', 'ns-resize')
+  for (const direction of directions) await handles.and(page.locator(`[data-direction="${direction}"]`)).click()
+  expect(await calls.jsonValue()).toEqual(directions.map(value => ({ label: 'main', value })))
+
+  const maximize = page.getByRole('button', { name: '最大化' })
+  await maximize.press('Enter')
+  await expect(handles).toHaveCount(0)
+  const restore = page.getByRole('button', { name: '还原' })
+  await expect(restore).toBeFocused()
+  await restore.press('Enter')
+  await expect(handles).toHaveCount(8)
+})
+
 test('page headings are slightly larger than sidebar titles and keep the description inline', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -635,6 +669,52 @@ test('component directory groups the sidebar and jumps between continuously moun
   await charts.press('Enter')
   await expect(charts).toBeFocused()
   await expect(gallery.getByRole('heading', { name: '数据可视化', level: 1 })).toBeInViewport()
+})
+
+test('pagination gallery uses shared buttons and supports both sizes, keyboard and quiet motion', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await page.getByRole('link', { name: '分页', exact: true }).press('Enter')
+  const preview = componentPreview(page, '分页 · Pagination')
+  const known = preview.getByRole('navigation', { name: '演示完整分页' })
+  const unknown = preview.getByRole('navigation', { name: '演示服务端分页' })
+  const last = known.getByRole('button', { name: '第 5 页' })
+  for (const [pagination, size, dimension] of [[known, 'md', '34px'], [unknown, 'sm', '28px']] as const) {
+    const next = pagination.getByRole('button', { name: '下一页' })
+    const current = pagination.getByRole('button', { name: '第 1 页' })
+    await expect(next).toHaveClass(new RegExp(`\\bicon-button-${size}\\b`))
+    await expect(current).toHaveClass(/\bzj-button\b/)
+    await expect(current).toHaveClass(/\bis-primary\b/)
+    for (const button of [next, current]) {
+      await expect(button).toHaveCSS('width', dimension)
+      await expect(button).toHaveCSS('height', dimension)
+    }
+  }
+  await page.setViewportSize({ width: 375, height: 720 })
+  await expect(known.getByRole('button')).toHaveCount(7)
+  const narrowBoxes = await known.getByRole('button').evaluateAll(buttons => buttons.map(button => {
+    const { top, width, height } = button.getBoundingClientRect()
+    return [top, width, height]
+  }))
+  expect(new Set(narrowBoxes.map(([top]) => top)).size).toBe(1)
+  expect(narrowBoxes.every(([, width, height]) => width === height)).toBe(true)
+  await expect(last).toHaveCSS('transition-duration', '0s')
+  await last.press('Enter')
+  await expect(last).toBeFocused()
+  await expect(last).toHaveAttribute('aria-current', 'page')
+  await expect(known.getByRole('button', { name: '下一页' })).toBeDisabled()
+  await expect(known.getByRole('status')).toHaveText('第 5 页 / 共 5 页')
+  await known.getByRole('button', { name: '上一页' }).press('Enter')
+  await expect(known.getByRole('button', { name: '第 4 页' })).toHaveAttribute('aria-current', 'page')
+  await known.getByRole('button', { name: '第 1 页' }).press('Enter')
+  await expect(known.getByRole('button', { name: '上一页' })).toBeDisabled()
+  await expect(unknown.getByRole('button', { name: '第 3 页' })).toHaveCount(0)
+  await unknown.getByRole('button', { name: '下一页' }).press('Enter')
+  await expect(unknown.getByRole('button', { name: '第 3 页' })).toBeEnabled()
+  await expect(unknown.getByRole('status')).toHaveText('第 2 页')
+  expect(await preview.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(await preview.evaluate(el => el.clientWidth))
 })
 
 test('component gallery groups searchable controls and verifies native selection, focus and quiet motion', async ({ page }) => {

@@ -81,9 +81,10 @@ body { margin: 0; }
 /* Native window overrides: retain the transparent gutter and frameless toolbar. */
 html:has(.workbench.is-desktop) { background: transparent; }
 .workbench.is-desktop {
+  --workspace-window-inset: 10px;
   background: none;
   height: 100vh;
-  padding: 10px;
+  padding: var(--workspace-window-inset);
 }
 .workbench.is-desktop > .workspace {
   --zj-shell-height: 0px;

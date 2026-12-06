@@ -4,7 +4,7 @@ import test from 'node:test'
 import { createRenderer, createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { ConfirmDialog, DataTable, DateTimeField, Disclosure, FileField, ProgressIndicator, TextareaField, ActivityStrip, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart, QueueItem, SectionHeader, StatusRow } from 'zhijian-ui'
-import { AppShell, Button, Checkbox, CountBadge, Dialog, IconRail, Kbd, MetricBreakdown, MetricCard, ProfileHeader, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, ZhijianIcons } from 'zhijian-ui'
+import { AppShell, Button, Checkbox, CountBadge, Dialog, IconRail, Kbd, MetricBreakdown, MetricCard, ProfileHeader, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, Pagination, TextField, ZhijianIcons } from 'zhijian-ui'
 
 async function render(component, props) {
   return renderToString(createSSRApp({ render: () => h(component, props) }))
@@ -36,6 +36,21 @@ function findNode(node, predicate) {
     if (match) return match
   }
 }
+
+test('Pagination marks the current number, folds long ranges and does not invent server pages', async () => {
+  const numbers = html => [...html.matchAll(/<button[^>]*aria-label="第 (\d+) 页"/g)].map(([, page]) => Number(page))
+  const known = await render(Pagination, { modelValue: 14, label: 'Known pages', pageCount: 30 })
+  assert.match(known, /<nav[^>]*aria-label="Known pages"/)
+  assert.match(known, /<button(?=[^>]*aria-label="第 14 页")(?=[^>]*aria-current="page")/)
+  assert.deepEqual(numbers(known), [1, 13, 14, 15, 30])
+  assert.equal((known.match(/>…<\/span>/g) ?? []).length, 2)
+  const unknown = await render(Pagination, { modelValue: 2, label: 'Remote pages', hasNextPage: true })
+  assert.deepEqual(numbers(unknown), [1, 2, 3])
+  assert.doesNotMatch(unknown, /共 .* 页/)
+  const boundary = await render(Pagination, { modelValue: 1, label: 'Remote pages', hasNextPage: false })
+  assert.deepEqual(numbers(boundary), [1])
+  assert.match(boundary, /<button(?=[^>]*aria-label="下一页")(?=[^>]*aria-disabled="true")/)
+})
 
 test('Dialog names the native modal using its own heading and describes its disabled close control', async () => {
   const html = await render(Dialog, { open: false, title: '编辑账目', description: '修改记录', dismissible: false })

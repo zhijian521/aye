@@ -1,4 +1,4 @@
-import { defineAsyncComponent, h, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, h, ref, shallowRef, watch } from 'vue'
 import type { AsyncComponentLoader, Component, Ref, VNode } from 'vue'
 
 import { desktopCharacterStore } from '../desktop/character-store'
@@ -8,6 +8,7 @@ import { desktopGoalStore } from '../desktop/goal-store'
 import { desktopMaintenanceViewer } from '../desktop/maintenance'
 import { desktopOcr } from '../desktop/ocr'
 import { desktopWindowCapture } from '../desktop/window-capture'
+import type { Account, Collection } from '../features/account/account'
 import ComponentIndex from '../features/components/ComponentIndex.vue'
 import { componentNavigation, useComponentDirectory } from '../features/components/catalog'
 import SettingsPage from '../features/settings/SettingsPage.vue'
@@ -15,6 +16,7 @@ import type { Alarms } from '../features/fantasy-assistant/tools/alarms'
 import WorkbenchHome from '../features/workbench/WorkbenchHome.vue'
 import { EmptyState, LoadingState, ZhijianIcons } from '../ui'
 import type { NavigationGroup, NavigationItem, ShortcutItem } from '../ui'
+import AdminCenterIcon from './AdminCenterIcon.vue'
 import FantasyAssistantIcon from './FantasyAssistantIcon.vue'
 
 export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
@@ -24,6 +26,7 @@ export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
   homeOrder?: number
   desktopKey?: string
   showProfile?: boolean
+  available?: () => boolean
   sidebar: { label: string; groups: readonly NavigationGroup[]; render?: () => VNode }
   content: (context: PageContentContext) => VNode
   subpage?: { selected: Ref<string>; resetOnEntry?: string; childMenu?: { parentId: string; items: readonly NavigationItem[] } }
@@ -39,6 +42,7 @@ interface WorkspaceContext {
   desktop: boolean
   navigate: (id: string) => void
   alarms: Alarms
+  account: Account
   accountSettings: () => VNode
   serviceSettings: () => VNode
 }
@@ -46,6 +50,25 @@ interface WorkspaceContext {
 const homeItem = { id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon }
 const agentOverview = { id: 'agent', label: 'Agent 概览', icon: ZhijianIcons.AgentIcon }
 const generalItem = { id: 'settings', label: '通用', icon: ZhijianIcons.SettingsIcon }
+type AdminItem = NavigationItem & { description: string } & ({ id: Collection; planned?: false } | { planned: true; detail: string })
+const adminUsers: AdminItem = { id: 'users', label: '用户管理', icon: ZhijianIcons.CharactersIcon, description: '管理用户资料、账号状态和会话' }
+const adminGroups: readonly { label: string; items: readonly AdminItem[] }[] = [
+  { label: '账号与访问', items: [
+    adminUsers,
+    { id: 'invites', label: '注册码', icon: ZhijianIcons.ArchiveIcon, description: '生成、查看和撤销注册码' },
+  ] },
+  { label: '工作台与日志', items: [
+    { id: 'workspaces', label: '工作台元数据', icon: ZhijianIcons.WorkspaceIcon, description: '查看工作台归属与会话，不读取个人内容' },
+    { id: 'audit', label: '操作日志', icon: ZhijianIcons.ReviewIcon, description: '查看登录、注册码和管理操作' },
+  ] },
+  { label: '功能规划', items: [
+    { id: 'sync-management', label: '同步管理', icon: ZhijianIcons.ActivityIcon, planned: true, description: '查看同步状态与异常', detail: '覆盖梦幻助手等模块的失败记录和冲突摘要，不展示玩家账本。' },
+    { id: 'online-content', label: '在线内容', icon: ZhijianIcons.LibraryIcon, planned: true, description: '查看内容用量与存储状态', detail: '覆盖备忘录、笔记和项目待办，默认不展示个人正文。' },
+    { id: 'agent-management', label: 'Agent 管理', icon: ZhijianIcons.AgentIcon, planned: true, description: '管理服务配置、权限与记忆策略', detail: '后台不展示密钥或用户的记忆正文。' },
+    { id: 'service-operations', label: '服务运维', icon: ZhijianIcons.ServersIcon, planned: true, description: '查看服务健康、版本与备份', detail: '集中展示运行状态、部署版本与备份结果。' },
+  ] },
+]
+const adminItems = adminGroups.flatMap(({ items }) => items)
 const earningsItem = { id: 'earnings', label: '收益账本', icon: ZhijianIcons.BookOpenIcon }
 const toolboxItem = { id: 'tools', label: '工具箱', icon: ZhijianIcons.ToolboxIcon }
 const maintenanceItem = { id: 'maintenance-notices', label: '维护公告', icon: ZhijianIcons.MegaphoneIcon }
@@ -78,14 +101,17 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
   { items: [{ id: 'settings', label: '助手设置', icon: ZhijianIcons.SettingsIcon }] },
 ]
 
-export function createWorkspacePages({ desktop, navigate, alarms, accountSettings, serviceSettings }: WorkspaceContext) {
+export function createWorkspacePages({ desktop, navigate, alarms, account, accountSettings, serviceSettings }: WorkspaceContext) {
   const preferences = ref('settings')
+  const adminPage = ref<string>(adminUsers.id)
   const fantasyPage = ref(earningsItem.id)
   const backToToolbox = () => { fantasyPage.value = toolboxItem.id }
   type QuickReference = Awaited<ReturnType<typeof desktopEconomy.listPrices>>[number]
   const quickReference = shallowRef<QuickReference>()
   watch(fantasyPage, (selection) => { if (selection !== earningsItem.id) quickReference.value = undefined }, { flush: 'sync' })
   const components = useComponentDirectory()
+  const AdminPage = loadPage(() => import('../features/account/AdminPanel.vue'))
+  const AdminPlaceholder = loadPage(() => import('../features/account/AdminPlaceholder.vue'))
   const AgentPage = loadPage(() => import('../features/agent/AgentPage.vue'))
   const ComponentGallery = loadPage(() => import('../features/components/ComponentGallery.vue'))
   const ToolDirectory = loadPage(() => import('../features/fantasy-assistant/tools/ToolDirectory.vue'))
@@ -174,6 +200,20 @@ export function createWorkspacePages({ desktop, navigate, alarms, accountSetting
       sidebar: { label: 'Agent 二级导航', groups: [{ label: '工作区', items: [agentOverview] }] },
       content: ({ description }) => h(AgentPage, { description }),
     },
+    admin: {
+      label: '管理中心', icon: AdminCenterIcon, entry: 'rail',
+      available: () => account.user.value?.role === 'admin',
+      description: '管理账号、注册码和操作日志。',
+      sidebar: { label: '管理中心二级导航', groups: adminGroups },
+      subpage: { selected: adminPage, resetOnEntry: adminUsers.id },
+      content: () => {
+        const item = adminItems.find(({ id }) => id === adminPage.value) ?? adminUsers
+        const { id, label: title, description, icon } = item
+        return item.planned
+          ? h(AdminPlaceholder, { key: id, title, description, detail: item.detail, icon })
+          : h(AdminPage, { key: id, account, view: item.id, title, description })
+      },
+    },
     settings: {
       label: generalItem.label, icon: generalItem.icon, entry: 'settings', entryLabel: '设置', homeOrder: 3,
       description: '配置工作台使用的在线服务。',
@@ -189,7 +229,7 @@ export function createWorkspacePages({ desktop, navigate, alarms, accountSetting
     ...page,
     link: { id, label: page.entryLabel ?? page.label, icon: page.icon, description: page.description },
   }))
-  const railItems = entries.filter(({ entry }) => entry === 'rail').map(({ link }) => link)
+  const railItems = computed(() => entries.filter(({ entry, available }) => entry === 'rail' && (available?.() ?? true)).map(({ link }) => link))
   const settingsItem = entries.find(({ entry }) => entry === 'settings')?.link
   const homeDestinations = entries
     .flatMap(({ homeOrder, link }) => homeOrder === undefined ? [] : [{ homeOrder, link }])
@@ -199,7 +239,9 @@ export function createWorkspacePages({ desktop, navigate, alarms, accountSetting
   const desktopShortcuts = new Map(entries.flatMap(({ desktopKey, link }) => desktopKey ? [[desktopKey, link.id]] : []))
 
   function isPageId(id: string): id is keyof typeof pages {
-    return Object.hasOwn(pages, id)
+    if (!Object.hasOwn(pages, id)) return false
+    const page: WorkspacePage = pages[id as keyof typeof pages]
+    return page.available?.() ?? true
   }
 
   return { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId }

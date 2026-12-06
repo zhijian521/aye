@@ -2,7 +2,7 @@
 import { Search } from '@lucide/vue'
 
 const model = defineModel<string>({ required: true })
-withDefaults(defineProps<{ label: string; placeholder?: string; variant?: 'inset' | 'outline' }>(), {
+withDefaults(defineProps<{ label: string; placeholder?: string; maxlength?: number; variant?: 'inset' | 'outline' }>(), {
   placeholder: 'Search',
   variant: 'inset',
 })
@@ -11,7 +11,7 @@ withDefaults(defineProps<{ label: string; placeholder?: string; variant?: 'inset
 <template>
   <label class="search-field" :class="`is-${variant}`">
     <Search class="zj-icon" aria-hidden="true" />
-    <input v-model="model" type="search" :aria-label="label" :placeholder="placeholder" />
+    <input v-model="model" type="search" :aria-label="label" :placeholder="placeholder" :maxlength="maxlength" />
   </label>
 </template>
 

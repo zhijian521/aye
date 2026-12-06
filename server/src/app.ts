@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { z, ZodError } from 'zod'
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise'
 import { registerAdminRoutes } from './admin.js'
-import { rows, transaction, verifySchema } from './db.js'
+import { audit, rows, transaction, verifySchema } from './db.js'
 import { ApiError, digest, hashPassword, matches, password, secret, username } from './security.js'
 
 import { avatarPng, profileInput } from './profile.js'
@@ -133,6 +133,7 @@ export async function buildApp(db: Pool) {
       }
       await c.execute('INSERT INTO aye_workspaces(id,owner_id) VALUES(?,?)', [randomUUID(), id])
       await c.execute('UPDATE aye_invites SET redeemed_by=? WHERE id=?', [id, i.id])
+      await audit(c, id, 'invite.redeem', i.id)
       return { ok: true }
     })
   })
@@ -157,6 +158,7 @@ export async function buildApp(db: Pool) {
         [digest(token), u.id, data.device, data.version],
       )
       await c.execute('UPDATE aye_users SET last_login=UTC_TIMESTAMP() WHERE id=?', [u.id])
+      await audit(c, u.id, 'auth.login', u.id)
       return { token, user: await identityWithAvatar(c, user) }
     })
   })

@@ -5,7 +5,7 @@ import { errorMessage, type Account } from './account'
 import { prepareAvatar } from './avatar'
 
 const { account, defaultAvatar } = defineProps<{ account: Account; defaultAvatar: string }>()
-const emit = defineEmits<{ login: []; manage: [] }>()
+const emit = defineEmits<{ login: [] }>()
 const { user, sessionNotice } = account
 const formId = useId()
 const editing = ref(false)
@@ -102,7 +102,6 @@ async function logout() {
       <footer v-if="user" class="identity-footer">
         <p class="identity-meta">资料保存后会同步更新工作台头像和名称。</p>
         <div class="identity-actions">
-          <Button v-if="user.role === 'admin'" size="sm" :disabled="signingOut" @click="emit('manage')">管理</Button>
           <Button size="sm" variant="ghost" :loading="signingOut" @click="logout">退出登录</Button>
         </div>
       </footer>

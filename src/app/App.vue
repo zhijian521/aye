@@ -31,7 +31,6 @@ const account = createAccount({
 })
 const { available: accountAvailable } = account
 const loginOpen = ref(false)
-const managing = ref(false)
 const profile = computed(() => ({ name: account.user.value?.nickname ?? '本地工作台', avatar: account.user.value?.avatar ?? userAvatar }))
 const profileLabel = computed(() => account.user.value ? `我的账号：${profile.value.name}` : '账号登录')
 function openProfile() {
@@ -42,11 +41,17 @@ function openProfile() {
 }
 
 const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId } = createWorkspacePages({
-  desktop, navigate, alarms,
+  desktop, navigate, alarms, account,
   serviceSettings: () => h(ServiceSettings, { account }),
-  accountSettings: () => h(AccountSettings, { account, defaultAvatar: userAvatar, onLogin: () => { loginOpen.value = true }, onManage: () => { managing.value = true } }),
+  accountSettings: () => h(AccountSettings, { account, defaultAvatar: userAvatar, onLogin: () => { loginOpen.value = true } }),
 })
 const page = ref<keyof typeof pages>('home')
+const pageAvailable = computed(() => isPageId(page.value))
+watch(pageAvailable, available => {
+  if (available) return
+  activatePage('home')
+  if (!account.user.value) loginOpen.value = true
+})
 const activePage = computed<WorkspacePage>(() => pages[page.value])
 const selectedPageId = computed(() => activePage.value.subpage?.selected.value ?? page.value)
 const selectedChild = computed(() => {
@@ -63,7 +68,7 @@ const contentLabel = computed(() => {
 })
 const railFlyouts = computed<Readonly<Record<string, RailFlyoutMenu>> | undefined>(() => {
   if (sidebarOpen.value) return
-  return Object.fromEntries(Object.entries<WorkspacePage>(pages).map(([id, { label, entryLabel, sidebar }]) => [id, {
+  return Object.fromEntries(Object.entries<WorkspacePage>(pages).filter(([id]) => isPageId(id)).map(([id, { label, entryLabel, sidebar }]) => [id, {
     title: entryLabel ?? label,
     groups: sidebar.groups,
     selected: id === page.value ? selectedSidebarItem.value : undefined,
@@ -204,10 +209,10 @@ onUnmounted(() => {
           <Button aria-label="关闭闹钟提醒横幅" @click="alarmNotice = ''">关闭</Button>
         </div>
         <div :key="page" class="workspace-page-content" :class="{ 'fantasy-theme': page === 'fantasy-assistant' }">
-          <component :is="renderContent" />
+          <component v-if="pageAvailable" :is="renderContent" />
         </div>
       </div>
-      <AccountDialogs v-model:open="loginOpen" v-model:managing="managing" :account="account" :available="accountAvailable" />
+      <AccountDialogs v-model:open="loginOpen" :account="account" :available="accountAvailable" />
     </AppShell>
   </div>
 </template>

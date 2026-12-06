@@ -30,13 +30,14 @@ interface CatalogGroup extends NavigationItem {
 const directorySections = { basics: '基础组件', resources: '图表与资源' }
 
 export const componentGroups: readonly CatalogGroup[] = [
-  { id: 'navigation', section: 'basics', label: '布局导航', icon: ZhijianIcons.SidebarToggleIcon, description: '应用外壳、侧栏、标签页与文件树。', items: [
+  { id: 'navigation', section: 'basics', label: '布局导航', icon: ZhijianIcons.SidebarToggleIcon, description: '应用外壳、侧栏、标签页、分页与文件树。', items: [
     { id: 'AppShell', label: '三栏布局', icon: ZhijianIcons.SidebarToggleIcon, detail: '与桌面工作台一致：一级入口切换二级菜单，顶栏和内容面板左对齐，可直接收起侧栏。' },
     { id: 'IconRail', label: '图标栏', icon: ZhijianIcons.HomeIcon, detail: '试着点击图标，在同一位置切换工作区入口。' },
     { id: 'RailFlyout', label: '浮出导航', icon: ZhijianIcons.SidebarToggleIcon, detail: '悬停或按右箭头查看分组导航，直接点击示例按钮则进入第一项。' },
     { id: 'SidebarNav', label: '分组导航', icon: ZhijianIcons.DashboardIcon, detail: '点击或用键盘选择分组中的条目，查看同一块底板在分组间的移动。' },
     { id: 'SidebarToggle', label: '侧栏开关', icon: ZhijianIcons.SidebarToggleIcon, detail: '悬停或用 Tab 键聚焦，查看统一提示；展开时深色竖条在左，收起时在右，操作名称同步切换。' },
     { id: 'Tabs', label: '标签页', icon: ZhijianIcons.SharedProjectsIcon, detail: '点击标签或用方向键切换，面板内容随当前标签变化。' },
+    { id: 'Pagination', label: '分页', icon: ZhijianIcons.ReviewIcon, detail: '翻页箭头复用图标按钮，当前页用深灰底板标记。支持默认和小尺寸，总页数未知时只展示可到达的页码。' },
     { id: 'DocumentTree', label: '文件树', icon: ZhijianIcons.FolderOpenIcon, detail: '点击文件夹平滑展开或收起；减少动画时立即切换。输入关键词可过滤节点并显示其父级。' },
   ] },
   { id: 'controls', section: 'basics', label: '按钮表单', icon: ZhijianIcons.SharedProjectsIcon, description: '对照按钮样式，试用输入、选择与开关。', items: [

@@ -10,6 +10,20 @@ const pageSchema = z.object({
   page: z.coerce.number().int().min(1).max(100000).default(1),
   search: z.string().trim().max(80).default(''),
 })
+const auditQuerySchema = pageSchema.extend({
+  action: z
+    .enum([
+      'auth.login',
+      'invite.create',
+      'invite.redeem',
+      'invite.revoke',
+      'user.edit',
+      'user.enable',
+      'user.disable',
+      'user.revoke',
+    ])
+    .optional(),
+})
 const pageSize = 25
 
 export function registerAdminRoutes(
@@ -33,8 +47,6 @@ export function registerAdminRoutes(
                    (SELECT client_version FROM aye_sessions s WHERE s.user_id = u.id AND s.expires_at > UTC_TIMESTAMP() ORDER BY s.created_at DESC, s.digest LIMIT 1) AS client_version
                  FROM aye_workspaces w JOIN aye_users u ON u.id = w.owner_id
                  WHERE u.username LIKE ? ORDER BY w.created_at DESC, w.id`,
-    audit: `SELECT a.id, u.username, a.action, a.target, a.created_at FROM aye_audit a
-            JOIN aye_users u ON u.id = a.actor_id WHERE u.username LIKE ? ORDER BY a.id DESC`,
   }
   for (const [name, sql] of Object.entries(lists))
     app.get(`${prefix}/admin/${name}`, async (req) => {
@@ -48,6 +60,22 @@ export function registerAdminRoutes(
       )
       return { items: records.slice(0, pageSize), more: records.length > pageSize }
     })
+  app.get(`${prefix}/admin/audit`, async (req) => {
+    await requireAdmin(req)
+    const { page, search, action } = auditQuerySchema.parse(req.query)
+    const records = await rows(
+      db,
+      `SELECT a.id, u.username, a.action, a.target, a.created_at FROM aye_audit a
+       JOIN aye_users u ON u.id = a.actor_id WHERE u.username LIKE ?${action ? ' AND a.action = ?' : ''}
+       ORDER BY a.id DESC LIMIT ${pageSize + 1} OFFSET ${(page - 1) * pageSize}`,
+      action ? [`%${search}%`, action] : [`%${search}%`],
+    )
+    return {
+      items: records.slice(0, pageSize),
+      more: records.length > pageSize,
+      appliedAction: action ?? null,
+    }
+  })
   app.post(`${prefix}/admin/invites`, async (req) => {
     const user = await requireAdmin(req)
     const { count, days, batch } = z

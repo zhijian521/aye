@@ -40,9 +40,15 @@ function readIdentity(value: unknown): Identity {
   return { id: user.id, username: user.username, nickname: user.nickname, role: user.role, avatar }
 }
 
-const requestWeb: AccountServiceTransport = async ({ origin, operation, body, token, page, search }) => {
+const requestWeb: AccountServiceTransport = async ({ origin, operation, body, token, page, search, action }) => {
   const [method, path] = operations[operation]
-  const query = page === undefined ? '' : `?${new URLSearchParams({ page: String(page), search: search ?? '' })}`
+  const params = new URLSearchParams()
+  if (page !== undefined) {
+    params.set('page', String(page))
+    params.set('search', search ?? '')
+    if (operation === 'audit' && action) params.set('action', action)
+  }
+  const query = params.size ? `?${params}` : ''
   let response: Response
   try {
     response = await fetch(`${origin}/api/v1/${path}${query}`, {
@@ -100,10 +106,10 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     return { status: response.status, data: response.data as T }
   }
 
-  async function request<T>(operation: AccountOperation, { body, page, search }: { body?: unknown; page?: number; search?: string } = {}): Promise<T> {
+  async function request<T>(operation: AccountOperation, { body, page, search, action }: Pick<Parameters<AccountServiceTransport>[0], 'body' | 'page' | 'search' | 'action'> = {}): Promise<T> {
     const current = generation
     const sentToken = operation === 'login' || operation === 'register' ? '' : token
-    const { status, data } = await send<T & { error?: string }>({ origin: serviceOrigin.value, operation, body, token: sentToken || undefined, page, search })
+    const { status, data } = await send<T & { error?: string }>({ origin: serviceOrigin.value, operation, body, token: sentToken || undefined, page, search, action })
     if (current !== generation) throw new Error('当前连接或会话已更改，请重试。')
     if (status === 401 && sentToken) {
       clear()
@@ -152,7 +158,14 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
       catch { if (current === generation) sessionNotice.value = '已退出本机。未能确认服务端撤销，可请管理员撤销会话。' }
       finally { if (current === generation) clear() }
     },
-    list: (name: Collection, page: number, search: string) => request<{ items: AdminRecord[]; more: boolean }>(name, { page, search }),
+    async list(name: Collection, page: number, search: string, action?: string) {
+      const result = await request<{ items: AdminRecord[]; more: boolean; appliedAction?: string | null }>(name, { page, search, action })
+      // 旧版服务会忽略 action；不能把未筛选的记录当作筛选结果展示。
+      if (name === 'audit' && action && result.appliedAction !== action) {
+        throw new Error('当前账号服务不支持日志类型筛选，请更新服务或选择全部类型。')
+      }
+      return result
+    },
     createInvite: (batch: string) => request<{ codes: string[] }>('createInvite', { body: { batch, count: 1, days: 7 } }),
     revokeInvite: (id: string) => request('revokeInvite', { body: { id } }),
     updateUser: (change: UserChange) => request('updateUser', { body: change }),

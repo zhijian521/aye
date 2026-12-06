@@ -62,6 +62,7 @@ pub struct AccountRequest {
     body: Option<Value>,
     page: Option<u32>,
     search: Option<String>,
+    action: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -88,18 +89,27 @@ fn endpoint(origin: &str, path: &str) -> Result<Url, &'static str> {
         .map_err(|_| "服务地址无效。")
 }
 
+fn account_url(request: &AccountRequest, path: &str) -> Result<Url, &'static str> {
+    let mut url = endpoint(&request.origin, path)?;
+    if let Some(page) = request.page {
+        let mut query = url.query_pairs_mut();
+        query
+            .append_pair("page", &page.to_string())
+            .append_pair("search", request.search.as_deref().unwrap_or(""));
+        if let (AccountOperation::Audit, Some(action)) = (&request.operation, &request.action) {
+            query.append_pair("action", action);
+        }
+    }
+    Ok(url)
+}
+
 #[tauri::command]
 pub async fn request_aye_account(
     client: tauri::State<'_, AccountHttp>,
     request: AccountRequest,
 ) -> Result<AccountResponse, String> {
     let (method, path, authenticated) = request.operation.route();
-    let mut url = endpoint(&request.origin, path)?;
-    if let Some(page) = request.page {
-        url.query_pairs_mut()
-            .append_pair("page", &page.to_string())
-            .append_pair("search", request.search.as_deref().unwrap_or(""));
-    }
+    let url = account_url(&request, path)?;
     let mut outgoing = client
         .0
         .request(method, url)
@@ -154,6 +164,28 @@ pub async fn request_aye_account(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_audit_requests_forward_the_action_filter() {
+        let mut request = AccountRequest {
+            origin: "https://aye.example.org".into(),
+            operation: AccountOperation::Audit,
+            token: None,
+            body: None,
+            page: Some(2),
+            search: Some("reader & member".into()),
+            action: Some("invite.redeem".into()),
+        };
+        assert_eq!(
+            account_url(&request, "admin/audit").unwrap().as_str(),
+            "https://aye.example.org/api/v1/admin/audit?page=2&search=reader+%26+member&action=invite.redeem"
+        );
+        request.operation = AccountOperation::Users;
+        assert_eq!(
+            account_url(&request, "admin/users").unwrap().as_str(),
+            "https://aye.example.org/api/v1/admin/users?page=2&search=reader+%26+member"
+        );
+    }
 
     #[test]
     fn account_endpoints_remain_on_the_selected_origin() {

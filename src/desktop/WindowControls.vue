@@ -4,8 +4,13 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 
 import { vTooltip } from '../ui'
 
+type ResizeDirection = Parameters<ReturnType<typeof getCurrentWindow>['startResizeDragging']>[0]
+
 const appWindow = getCurrentWindow()
 const maximized = defineModel<boolean>('maximized', { required: true })
+const resizeDirections: readonly ResizeDirection[] = [
+  'North', 'East', 'South', 'West', 'NorthWest', 'NorthEast', 'SouthWest', 'SouthEast',
+]
 let unlisten: (() => void) | undefined
 let disposed = false
 let stateRequest = 0
@@ -25,6 +30,15 @@ function dragWindow(event: MouseEvent) {
   if (distance < 3) return
   clearDrag()
   void perform('startDragging')
+}
+
+async function resizeWindow(direction: ResizeDirection) {
+  if (maximized.value) return
+  try {
+    await appWindow.startResizeDragging(direction)
+  } catch (error) {
+    console.error('Could not start window resize', direction, error)
+  }
 }
 
 async function syncMaximized() {
@@ -67,6 +81,10 @@ async function perform(action: 'minimize' | 'toggleMaximize' | 'close' | 'startD
 </script>
 
 <template>
+  <template v-if="!maximized">
+    <div v-for="direction in resizeDirections" :key="direction" class="window-resize-edge"
+      :data-direction="direction" aria-hidden="true" @mousedown.left.prevent="resizeWindow(direction)"></div>
+  </template>
   <div class="window-drag-region" aria-hidden="true"
     @mousedown.left.prevent="prepareDrag" @mousemove="dragWindow" @mouseup="clearDrag" @mouseleave="clearDrag"
     @dblclick.left="perform('toggleMaximize')"></div>
@@ -91,6 +109,34 @@ async function perform(action: 'minimize' | 'toggleMaximize' | 'close' | 'startD
 </template>
 
 <style scoped>
+.window-resize-edge {
+  --edge: var(--workspace-window-inset, 10px);
+  position: fixed;
+  z-index: 10;
+  /* 全透明像素可能透传给桌面，保留极低透明度以接收 Windows 鼠标命中。 */
+  background: rgb(0 0 0 / 2%);
+  user-select: none;
+}
+.window-resize-edge:is([data-direction='North'], [data-direction='South']) {
+  inset-inline: var(--edge);
+  block-size: var(--edge);
+  cursor: ns-resize;
+}
+.window-resize-edge:is([data-direction='West'], [data-direction='East']) {
+  inset-block: var(--edge);
+  inline-size: var(--edge);
+  cursor: ew-resize;
+}
+.window-resize-edge:is([data-direction='NorthWest'], [data-direction='NorthEast'], [data-direction='SouthWest'], [data-direction='SouthEast']) {
+  inline-size: var(--edge);
+  block-size: var(--edge);
+}
+.window-resize-edge:is([data-direction='North'], [data-direction='NorthWest'], [data-direction='NorthEast']) { top: 0; }
+.window-resize-edge:is([data-direction='South'], [data-direction='SouthWest'], [data-direction='SouthEast']) { bottom: 0; }
+.window-resize-edge:is([data-direction='West'], [data-direction='NorthWest'], [data-direction='SouthWest']) { left: 0; }
+.window-resize-edge:is([data-direction='East'], [data-direction='NorthEast'], [data-direction='SouthEast']) { right: 0; }
+.window-resize-edge:is([data-direction='NorthWest'], [data-direction='SouthEast']) { cursor: nwse-resize; }
+.window-resize-edge:is([data-direction='NorthEast'], [data-direction='SouthWest']) { cursor: nesw-resize; }
 .window-drag-region { align-self: stretch; flex: 1; min-width: 0; user-select: none; }
 .window-controls { display: flex; flex: none; gap: 2px; }
 .window-controls button {

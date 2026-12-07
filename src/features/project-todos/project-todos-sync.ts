@@ -18,14 +18,15 @@ type SyncState =
   | { kind: 'capacity' }
   | { kind: 'offline'; message: string }
   | { kind: 'ready'; cloud: ProjectBoard; localRevision: number }
-  | { kind: 'conflict'; local: LocalProjectBoard; cloud: ProjectBoard; differentOwner: boolean; message?: string }
+  | { kind: 'conflict'; local: LocalProjectBoard; cloud: ProjectBoard; differentOwner: boolean; localUploadIssue?: string; message?: string }
   | { kind: 'error'; message: string }
 
 type DataSource = 'local' | 'cloud'
 const changedNotice = '清单在确认期间有更新，请重新比较后选择。'
+export const conflictNotice = '项目板已更新。请核对最新内容后重试。'
 export const projectCapacityNotice = '本机清单超过云端 240 KiB 容量。可以继续在本机编辑，缩短任务说明后重试同步。'
 const planningUpgradeNotice = '当前账号服务需要更新后才能同步任务计划或未移入项目的任务。'
-export const projectDetailsUpgradeNotice = '当前账号服务不支持项目说明和截止日期，请更新后重试。'
+const projectDetailsUpgradeNotice = '当前账号服务不支持项目说明和截止日期，请更新后重试。'
 const completionDateUpgradeNotice = '账号服务需要更新后才能同步本机清单的完成日期。'
 const encoder = new TextEncoder()
 
@@ -79,13 +80,18 @@ async function syncDirection(local: LocalProjectBoard, cloud: ProjectBoard, owne
   return 'conflict'
 }
 
-function requireSnapshotSupport(projects: TodoProject[], cloud: ProjectBoard) {
+function snapshotSupportIssue(projects: TodoProject[], cloud: ProjectBoard) {
+  if (cloud.supportsPlanning !== true && needsPlanning(projects)) return planningUpgradeNotice
   if (cloud.supportsProjectDetails !== true && projects.some(project => project.description || project.dueDate)) {
-    throw new Error(projectDetailsUpgradeNotice)
+    return projectDetailsUpgradeNotice
   }
   if (cloud.supportsTaskCompletionDate !== true && projects.some(project => project.tasks.some(task => task.completedOn))) {
-    throw new Error(completionDateUpgradeNotice)
+    return completionDateUpgradeNotice
   }
+}
+
+function exceedsUploadLimit(local: LocalProjectBoard, cloud: ProjectBoard) {
+  return projectBoardBytes({ revision: cloud.revision + 1, projects: local.projects }) > projectBoardLimit
 }
 
 function errorMessage(error: unknown) {
@@ -108,7 +114,10 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
 
   function showConflict(local: LocalProjectBoard, cloud: ProjectBoard, current: Connection, message?: string) {
     if (!isCurrent(current)) return
-    state.value = { kind: 'conflict', local, cloud, differentOwner: !!local.lastSync && local.lastSync.owner !== current.owner, message }
+    const localUploadIssue = snapshotSupportIssue(local.projects, cloud) ??
+      (exceedsUploadLimit(local, cloud) ? '本机清单超过云端 240 KiB 容量。' : undefined)
+    state.value = { kind: 'conflict', local, cloud, differentOwner: !!local.lastSync && local.lastSync.owner !== current.owner,
+      localUploadIssue, message }
   }
 
   async function mirror(current: Connection, localRevision: number, cloud: ProjectBoard) {
@@ -121,18 +130,10 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     return true
   }
 
-  function canUpload(local: LocalProjectBoard, cloud: ProjectBoard) {
-    if (projectBoardBytes({ revision: cloud.revision + 1, projects: local.projects }) <= projectBoardLimit) return true
-    state.value = { kind: 'capacity' }
-    return false
-  }
-
   async function reconcile(current: Connection) {
     for (let attempt = 0; attempt < 3 && isCurrent(current); attempt++) {
       const [local, cloud] = await readBoth()
       if (!isCurrent(current)) return
-      if (cloud.supportsPlanning !== true && needsPlanning(local.projects)) throw new Error(planningUpgradeNotice)
-      requireSnapshotSupport(local.projects, cloud)
       const direction = await syncDirection(local, cloud, current.owner)
       if (!isCurrent(current)) return
       if (direction === 'conflict') {
@@ -149,7 +150,12 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
         if (await mirror(current, local.revision, cloud)) return cloud
         continue
       }
-      if (!canUpload(local, cloud)) return
+      const issue = snapshotSupportIssue(local.projects, cloud)
+      if (issue) throw new Error(issue)
+      if (exceedsUploadLimit(local, cloud)) {
+        state.value = { kind: 'capacity' }
+        return
+      }
       const result = await cloudApi.replace(cloud.revision, local.projects)
       if (result.status === 'saved' && await mirror(current, local.revision, result.board)) return
     }
@@ -188,9 +194,9 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
         showConflict(local, cloud, current, changedNotice)
         return
       }
-      if (source === 'local') {
-        requireSnapshotSupport(local.projects, cloud)
-        if (!canUpload(local, cloud)) return
+      if (source === 'local' && (snapshotSupportIssue(local.projects, cloud) || exceedsUploadLimit(local, cloud))) {
+        showConflict(local, cloud, current)
+        return
       }
       const selected = source === 'local' ? await cloudApi.replace(cloud.revision, local.projects) : { status: 'saved', board: cloud }
       if (!isCurrent(current)) return
@@ -223,7 +229,8 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     // Legacy services can still apply these changes atomically using a revision-checked snapshot.
     const projects = structuredClone(board.projects)
     if (!applyProjectTodoCommand(projects, command)) return { status: 'saved' as const, board }
-    requireSnapshotSupport(projects, board)
+    const issue = snapshotSupportIssue(projects, board)
+    if (issue) throw new Error(issue)
     return cloudApi.replace(board.revision, projects)
   }
 
@@ -241,11 +248,12 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
       try {
         const base = snapshot.cloud
         let expected: TodoProject[] | undefined
-        if (revision === base.revision && previewsCloudWrite(command)) {
+        const previewWrite = previewsCloudWrite(command)
+        if (revision === base.revision && (previewWrite || command.type === 'task.create' || command.type === 'project.create')) {
           const projects = structuredClone(base.projects)
           if (applyProjectTodoCommand(projects, command)) expected = projects
         }
-        preview.value = expected ? { connection: current, base, projects: expected } : undefined
+        preview.value = previewWrite && expected ? { connection: current, base, projects: expected } : undefined
         return await saveAccount(current, snapshot, revision, command, expected)
       } finally {
         if (writingConnection.value === current) {

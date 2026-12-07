@@ -48,7 +48,7 @@ JSON；失败统一为 `{ "error": "可展示的原因" }`。400 表示输入或
 | GET me / POST logout | Bearer 会话 → user / ok |
 | PATCH me | 当前会话本人；nickname 必填，avatarRgb 可选：96×96 RGB 像素的 Base64，省略保留、null 清除 → user。login / me 返回头像 PNG data URI 或 null。 |
 | GET project-todos | 当前账号的项目板 → revision、projects，含归档项目。首次读取返回版本 0 和空列表。 |
-| POST project-todos | revision、command → status、board。仅修改当前账号的项目板。 |
+| POST project-todos | revision、command → status、board。HTTP 200 表示命令已保存，或需要根据返回的最新版本处理冲突。 |
 | GET admin/{users,invites,workspaces,audit} | page 从 1 开始，search 可选 → items、more，每页 25 条 |
 | GET admin/audit 的额外筛选 | 可选 `action`：`auth.login`、`invite.create`、`invite.redeem`、`invite.revoke`、`user.edit`、`user.enable`、`user.disable`、`user.revoke`；不传则查看全部，`search` 按操作者用户名匹配。响应另含 `appliedAction`，为实际应用的类型或 `null`。 |
 | POST admin/invites | batch、count (1–50)、days (1–90) → codes；仅本次响应含完整码 |
@@ -77,7 +77,12 @@ JSON；失败统一为 `{ "error": "可展示的原因" }`。400 表示输入或
 | task.delete | projectId、id；删除指定任务，删除收件箱最后一项后清除空容器 |
 | task.restore | projectId、id、task（原任务快照，ID 相同）、index（从 0 开始，超出末尾则追加）；已有同 ID 时不覆盖 |
 
-ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标题中的换行；任务说明最多 1500 字符。归档项目中的任务可以查看，恢复项目后可编辑。保存成功返回 `status: "saved"`。版本冲突返回 `status: "conflict"` 和最新项目板，客户端可保留草稿供用户核对。重试创建时复用原 ID 和相同的创建字段可避免重复添加；同 ID 但内容不同不会覆盖已有任务。单账号项目板的 JSON 大小上限为 240 KiB。
+ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标题中的换行；任务说明最多 1500 字符。归档项目及其中的任务可以查看，恢复项目后可编辑。
+
+- **HTTP 200**：保存成功及内容未变均返回 `status: "saved"` 和项目板。修订号不匹配时返回 `status: "conflict"` 和最新项目板，客户端保留草稿供用户核对。
+- **HTTP 409**：业务规则拒绝写入，例如项目已归档、清单超出 240 KiB，或在当前修订号下提交了内容不同的同 ID 创建命令。响应使用 `{ "error": "原因" }`。
+
+重试创建须使用原 ID 和相同创建字段。已保存的相同创建命令即使携带旧修订号，也返回当前项目板和 `status: "saved"`。客户端在创建回执丢失时先重新读取，只有下一修订号和预期清单完全一致时才按成功处理。
 
 支持在创建时直接写入说明和截止日的项目板声明 `supportsTaskCreateDetails: true`；旧服务仍接受带版本校验的完整快照。支持任务计划的响应在项目板中声明 `supportsPlanning: true`。`plan` 包含 `date`（计划处理日，格式同 `dueDate`）、`checklist`（最多 30 项，每项包含唯一 `id`、`title` 和 `completed`）及 `link`（HTTP 或 HTTPS 地址，最多 1000 字符，或 `null`）。编辑时省略 `plan` 会保留原计划，传 `null` 会清除计划。`destinationProjectId` 在同一版本写入中移动任务。保留 ID `00000000-0000-4000-8000-000000000001` 代表收件箱，在首次写入收件箱任务时创建；空收件箱不占用项目快照。项目级命令适用于普通项目。支持任务删除和撤销的项目板声明 `supportsTaskRemoval: true`，沿用原有数据库结构，无需新迁移。
 
@@ -91,4 +96,4 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 
 ## 开发与验证
 
-入口在 `src/main.ts`，账号路由在 `src/app.ts`，管理路由在 `src/admin.ts`。所有管理路由先验证服务端角色；管理变更和审计记录同事务。新增接口同步更新此表、前端调用及角色/错误用例。`npm run check` 运行格式、类型和测试；默认不读取开发 `.env`，不写真实数据库。集成用例仅在 `AYE_TEST_MYSQL=1` 时运行，且只接受 `127.0.0.1` 上的空库 `aye_ci_test`。CI 为该隔离库使用 TLS，以支持 MySQL 默认的账号认证。
+入口在 `src/main.ts`，账号路由在 `src/app.ts`，管理路由在 `src/admin.ts`。所有管理路由先验证服务端角色；管理变更和审计记录同事务。新增接口同步更新此表、前端调用及角色/错误用例。待办清单的 [命令用例](tests/fixtures/project-todo-commands.json) 同时用于本机写入和服务端接口测试。`npm run check` 运行格式、类型和测试；默认不读取开发 `.env`，不写真实数据库。集成用例仅在 `AYE_TEST_MYSQL=1` 时运行，且只接受 `127.0.0.1` 上的空库 `aye_ci_test`。CI 为该隔离库使用 TLS，以支持 MySQL 默认的账号认证。

@@ -8,12 +8,13 @@ import { inboxProjectId, localDate, localDateAfter, taskCaptureTitles, taskLink,
 
 const props = defineProps<{
   busy: boolean
+  supportsPlanning: boolean
   destinations: { value: string; label: string }[]
   save: (command: ProjectTodoCommand) => Promise<string>
 }>()
 type CaptureView = keyof typeof taskCaptureTitles
 type Draft = {
-  title: string; date?: string; dueDate: string; projectId: string; description: string; link: string
+  title: string; date?: string; dueDate?: string; projectId: string; description: string; link: string
   attempt?: { id: string; key: string }
 }
 const titleLabels = { today: '今天的任务标题', upcoming: '计划任务标题', inbox: '待办标题' }
@@ -21,10 +22,20 @@ const drafts = new Map<string, Draft>()
 const draftKey = ref('')
 const draft = ref<Draft>()
 const view = ref<CaptureView | 'project'>('today')
-const suggestedDate = ref('')
+const today = ref('')
 const plannedDate = computed({
-  get: () => draft.value?.date ?? suggestedDate.value,
+  get: () => {
+    if (draft.value?.date !== undefined) return draft.value.date
+    if (view.value === 'upcoming') return firstDay.value
+    // 老服务仍可向已有项目添加普通待办。
+    if (view.value === 'project' && !props.supportsPlanning) return ''
+    return today.value
+  },
   set: date => { if (draft.value) draft.value.date = date },
+})
+const dueDate = computed({
+  get: () => draft.value?.dueDate ?? (view.value === 'upcoming' ? '' : today.value),
+  set: date => { if (draft.value) draft.value.dueDate = date },
 })
 const projectName = computed(() => props.destinations.find(option => option.value === draft.value?.projectId)?.label)
 const firstDay = ref('')
@@ -48,8 +59,8 @@ function openCapture(target: CaptureView | 'project', projectId = inboxProjectId
   linkError.value = ''
   const now = new Date()
   setDateRange(now)
-  suggestedDate.value = target === 'upcoming' ? firstDay.value : target === 'today' ? localDate(now) : ''
-  draft.value = saved ?? reactive({ title: '', dueDate: '', projectId, description: '', link: '' })
+  today.value = localDate(now)
+  draft.value = saved ?? reactive({ title: '', projectId, description: '', link: '' })
   if (!saved) drafts.set(key, draft.value)
   open.value = true
 }
@@ -72,8 +83,9 @@ async function submit() {
   const current = draft.value
   const title = current?.title.trim()
   if (props.busy || !current || !title) return
-  const { dueDate, projectId } = current
+  const { projectId } = current
   const date = plannedDate.value
+  const deadline = dueDate.value
   if (target === 'upcoming') {
     setDateRange(new Date())
     if (!date || date < firstDay.value || date > lastDay.value) {
@@ -92,14 +104,15 @@ async function submit() {
   }
   const description = current.description.trim()
   const plan = taskPlan(date || null, [], link || null)
-  const key = JSON.stringify([title, projectId, plan, dueDate, description])
+  const key = JSON.stringify([title, projectId, plan, deadline, description])
   const id = current.attempt?.key === key ? current.attempt.id : createProjectTodoId()
   current.date = date
+  current.dueDate = deadline
   current.attempt = { id, key }
   error.value = ''
   linkError.value = ''
   const result = await props.save({ type: 'task.create', projectId, id, title,
-    ...(description && { description }), ...(dueDate && { dueDate }), ...(plan && { plan }) })
+    ...(description && { description }), ...(deadline && { dueDate: deadline }), ...(plan && { plan }) })
   if (drafts.get(captureKey) !== current) return
   if (result) {
     error.value = result
@@ -119,7 +132,7 @@ async function submit() {
       <div class="capture-dates">
         <DateTimeField v-model="plannedDate" label="计划处理日" :min="view === 'upcoming' ? firstDay : '0001-01-01'"
           :max="view === 'upcoming' ? lastDay : '9999-12-31'" :readonly="busy" :required="view === 'upcoming'" />
-        <DateTimeField v-model="draft.dueDate" label="截止日期（可选）" min="0001-01-01" max="9999-12-31" :readonly="busy" />
+        <DateTimeField v-model="dueDate" label="截止日期（可选）" min="0001-01-01" max="9999-12-31" :readonly="busy" />
       </div>
       <TextareaField v-model="draft.description" label="待办说明" :rows="3" maxlength="1500" placeholder="记录背景、要求或下一步" :readonly="busy" />
       <TextField v-model="draft.link" type="url" label="关联链接（可选）" placeholder="https://…" :maxlength="taskLinkLimit"

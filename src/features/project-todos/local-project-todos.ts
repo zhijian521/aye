@@ -36,15 +36,23 @@ function samePlan(left: TodoProject['tasks'][number]['plan'], right: TodoProject
   return JSON.stringify(taskPlanContent(left)) === JSON.stringify(taskPlanContent(right))
 }
 
+function replayedCreation(projects: TodoProject[], command: ProjectTodoCommand) {
+  if (command.type === 'project.create') {
+    const project = projects.find(item => item.id === command.id)
+    return !!project && project.title === command.title && (project.description ?? '') === (command.description ?? '')
+      && (project.dueDate ?? null) === (command.dueDate ?? null)
+  }
+  if (command.type !== 'task.create') return false
+  const project = projects.find(item => item.id === command.projectId)
+  const task = project?.tasks.find(item => item.id === command.id)
+  return !!task && task.title === command.title && task.description === (command.description ?? '')
+    && task.dueDate === (command.dueDate ?? null) && samePlan(task.plan, command.plan)
+}
+
 function appendCreatedTask(projects: TodoProject[], command: Extract<ProjectTodoCommand, { type: 'task.create' }>) {
   const project = findProject(projects, command.projectId, true)
   if (project.archived) throw new Error('请先恢复项目，再编辑其中的任务。')
-  const existing = project.tasks.find(task => task.id === command.id)
-  if (existing) {
-    if (existing.title === command.title && existing.description === (command.description ?? '')
-      && existing.dueDate === (command.dueDate ?? null) && samePlan(existing.plan, command.plan)) return false
-    throw new Error('任务已添加，可打开任务详情编辑。')
-  }
+  if (project.tasks.some(task => task.id === command.id)) throw new Error('任务已添加，可打开任务详情编辑。')
   project.tasks.push({ id: command.id, title: command.title, description: command.description ?? '', dueDate: command.dueDate ?? null,
     completed: false, ...(command.plan && { plan: command.plan }) })
   return true
@@ -131,16 +139,13 @@ function applyProjectDetails(project: TodoProject, details: ProjectDetails) {
 }
 
 export function applyProjectTodoCommand(projects: TodoProject[], command: ProjectTodoCommand) {
+  if (replayedCreation(projects, command)) return false
   if (command.type === 'task.create') return appendCreatedTask(projects, command)
   if ('projectId' in command) return changeTask(projects, command)
   if (command.id === inboxProjectId) throw new Error('未移入项目的任务由清单统一管理。')
   const project = projects.find(({ id }) => id === command.id)
   if (command.type === 'project.create') {
-    if (project) {
-      if (project.title === command.title && (project.description ?? '') === (command.description ?? '')
-        && (project.dueDate ?? null) === (command.dueDate ?? null)) return false
-      throw new Error('项目已创建，请在项目设置中编辑。')
-    }
+    if (project) throw new Error('项目已创建，可打开项目设置编辑。')
     const created = { id: command.id, title: command.title, archived: false, tasks: [] }
     applyProjectDetails(created, command)
     projects.push(created)
@@ -149,6 +154,7 @@ export function applyProjectTodoCommand(projects: TodoProject[], command: Projec
   if (!project) throw new Error('项目不存在。')
   switch (command.type) {
     case 'project.rename':
+      if (project.archived) throw new Error('请先恢复项目，再编辑项目。')
       if (project.title === command.title) return false
       project.title = command.title
       return true
@@ -187,23 +193,31 @@ function withBoard<T>(mode: 'readonly' | 'readwrite', useBoard: (board: LocalPro
   return withLocalTodoData<LocalProjectBoard, T>('local', { revision: 0, projects: [] }, mode, '本机清单', useBoard)
 }
 
+export function saveLocalProjectBoard(board: LocalProjectBoard, revision: number, command: ProjectTodoCommand) {
+  if (revision !== board.revision) {
+    return { status: replayedCreation(board.projects, command) ? 'saved' as const : 'conflict' as const, board }
+  }
+  const previousSize = projectBoardBytes(board)
+  if (command.type === 'task.complete' && command.completed && !command.completedOn) {
+    command = { ...command, completedOn: localDate() }
+  }
+  if (applyProjectTodoCommand(board.projects, command)) {
+    board.revision++
+    if (projectBoardBytes(board) > Math.max(previousSize, projectBoardLimit)) {
+      throw new Error('清单超过 240 KiB，缩短任务说明后可继续保存。')
+    }
+  }
+  return { status: 'saved' as const, board }
+}
+
 export const localProjectTodos: ProjectTodosApi = {
   load: () => withBoard('readonly', board => board),
   save: (revision, command) => withBoard('readwrite', (board, persist) => {
     // 在同一事务中读取版本并写入，避免多个窗口覆盖彼此的修改。
-    if (revision !== board.revision) return { status: 'conflict', board }
-    const previousSize = projectBoardBytes(board)
-    if (command.type === 'task.complete' && command.completed && !command.completedOn) {
-      command = { ...command, completedOn: localDate() }
-    }
-    if (applyProjectTodoCommand(board.projects, command)) {
-      board.revision++
-      if (projectBoardBytes(board) > Math.max(previousSize, projectBoardLimit)) {
-        throw new Error('清单超过 240 KiB，缩短任务说明后可继续保存。')
-      }
-      persist(board)
-    }
-    return { status: 'saved', board }
+    const previousRevision = board.revision
+    const result = saveLocalProjectBoard(board, revision, command)
+    if (board.revision !== previousRevision) persist(board)
+    return result
   }),
 }
 

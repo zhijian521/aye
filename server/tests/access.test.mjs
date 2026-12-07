@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { buildApp } from '../dist/app.js'
 import { digest } from '../dist/security.js'
@@ -415,5 +416,32 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
     supportsTaskReordering: true,
     supportsProjectDetails: true,
     supportsTaskCompletionDate: true,
+  })
+
+  await t.test('服务端执行与本机共用的待办命令用例', async () => {
+    const fixture = JSON.parse(
+      readFileSync(new URL('./fixtures/project-todo-commands.json', import.meta.url), 'utf8'),
+    )
+    boards.set('member-id', {
+      revision: fixture.initial.revision,
+      projects: JSON.stringify(fixture.initial.projects),
+    })
+    let lastBoard = (await read(memberToken)).json()
+    for (const step of fixture.steps) {
+      const response = await save(memberToken, step.revision, step.command)
+      if (step.error) {
+        assert.equal(response.statusCode, step.error.http, step.name)
+        assert.equal(response.json().error, step.error.message, step.name)
+      } else {
+        assert.equal(response.statusCode, 200, step.name)
+        const result = response.json()
+        assert.equal(result.status, step.status ?? 'saved', step.name)
+        assert.equal(result.board.revision, step.nextRevision, step.name)
+        if (result.board.revision === lastBoard.revision) assert.deepEqual(result.board, lastBoard, step.name)
+        lastBoard = result.board
+      }
+      assert.deepEqual((await read(memberToken)).json(), lastBoard, step.name)
+    }
+    assert.deepEqual(lastBoard.projects, fixture.finalProjects)
   })
 })

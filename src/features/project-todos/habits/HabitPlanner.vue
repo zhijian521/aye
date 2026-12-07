@@ -35,6 +35,7 @@ const visibleHabits = computed(() => managing.value
 const heading = computed(() => managing.value ? '周期目标' : upcoming.value ? '未来 7 天的习惯' : '今日习惯')
 const dialogTitle = computed(() => edit.value?.kind === 'record' ? '记录时长' : edit.value?.original ? '编辑习惯' : '新建习惯')
 let timer: ReturnType<typeof setInterval>
+let readId = 0
 
 watch(open, async isOpen => {
   const draft = edit.value
@@ -48,23 +49,42 @@ watch(open, async isOpen => {
   else emit('returnFocus')
 })
 
-async function load() {
-  loading.value = true
-  loadError.value = ''
-  try { habits.value = await readHabits() }
-  catch (cause) { loadError.value = message(cause) }
-  finally { loading.value = false }
+async function load(showLoading = true) {
+  const request = ++readId
+  if (showLoading) {
+    loading.value = true
+    loadError.value = ''
+  }
+  try {
+    const current = await readHabits()
+    if (request !== readId) return
+    habits.value = current
+    loadError.value = ''
+  } catch (cause) {
+    if (request !== readId) return
+    if (showLoading) loadError.value = message(cause)
+    else emit('failed', message(cause))
+  } finally {
+    if (showLoading && request === readId) loading.value = false
+  }
 }
 
 function refreshDate() { now.value = new Date() }
+
+function refreshOnFocus() {
+  refreshDate()
+  if (props.view && !busy.value && !loading.value) void load(false)
+}
+
 onMounted(() => {
   void load()
   timer = setInterval(refreshDate, 30_000)
-  window.addEventListener('focus', refreshDate)
+  window.addEventListener('focus', refreshOnFocus)
 })
 onUnmounted(() => {
+  ++readId
   clearInterval(timer)
-  window.removeEventListener('focus', refreshDate)
+  window.removeEventListener('focus', refreshOnFocus)
 })
 
 function showGoal(habit?: Habit) {
@@ -87,6 +107,7 @@ function message(cause: unknown) {
 
 async function update(change: Parameters<typeof changeHabit>[0], confirmation: string) {
   if (busy.value) return false
+  ++readId
   const inDialog = open.value
   if (inDialog) dialogError.value = ''
   function reportError(text: string) {
@@ -152,7 +173,7 @@ async function submit() {
     <LoadingState v-if="loading" label="正在读取习惯…" />
     <InlineNotice v-else-if="loadError" role="alert" tone="warning">
       {{ loadError }}
-      <template #actions><Button size="sm" @click="load">重新读取</Button></template>
+      <template #actions><Button size="sm" @click="load()">重新读取</Button></template>
     </InlineNotice>
     <EmptyState v-else-if="!visibleHabits.length" title="暂无习惯" />
     <TodoCardGrid v-else class="habit-grid">

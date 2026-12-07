@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { CalendarArrowDown, CalendarPlus } from '@lucide/vue'
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
-import { Checkbox, EmptyState, IconButton, SurfacePanel, vTooltip } from '../../ui'
+import { Button, Checkbox, Dialog, EmptyState, IconButton, SurfacePanel, vTooltip } from '../../ui'
 import TaskDeleteButton from './TaskDeleteButton.vue'
 import TodoCardGrid from './TodoCardGrid.vue'
 import { editTaskCommand, inboxProjectId, localDate, localDateAfter, planProgress, projectDisplayName, taskPlan } from './task-planning'
@@ -18,6 +18,7 @@ const props = defineProps<{
 const emit = defineEmits<{ openTask: [project: TodoProject, task: ProjectTask]; deleteTask: [project: TodoProject, task: ProjectTask]; returnFocus: [] }>()
 const agenda = useTemplateRef<HTMLElement>('agenda')
 const now = ref(new Date())
+const pendingPlan = shallowRef<{ projectId: string; taskId: string; title: string; from: string; trigger: EventTarget | null }>()
 let timer: ReturnType<typeof setInterval>
 
 const today = computed(() => localDate(now.value))
@@ -83,9 +84,8 @@ function taskKey(project: TodoProject, task: ProjectTask) {
   return `${project.id}:${task.id}`
 }
 
-async function runCardAction(event: MouseEvent, key: string, command: ProjectTodoCommand, confirmation?: string) {
+async function runCardAction(trigger: EventTarget | null, key: string, command: ProjectTodoCommand, confirmation?: string) {
   if (props.busy) return
-  const trigger = event.currentTarget
   const wasFocused = trigger === document.activeElement
   const cards = Array.from(agenda.value?.querySelectorAll<HTMLElement>('[data-task-key]') ?? [])
   const index = cards.findIndex(card => card.dataset.taskKey === key)
@@ -108,21 +108,50 @@ async function runCardAction(event: MouseEvent, key: string, command: ProjectTod
 }
 
 function complete(project: TodoProject, task: ProjectTask, event: MouseEvent) {
-  return runCardAction(event, taskKey(project, task), { type: 'task.complete', projectId: project.id, id: task.id, completed: !task.completed })
+  return runCardAction(event.currentTarget, taskKey(project, task),
+    { type: 'task.complete', projectId: project.id, id: task.id, completed: !task.completed })
 }
 
 function quickPlanAction(section: string, task: ProjectTask) {
   if (section === 'inbox' && (!task.plan?.date || task.plan.date > today.value) && (!task.dueDate || task.dueDate > today.value)) return '安排今天'
-  if (section === 'scheduled' && task.plan?.date && task.plan.date <= today.value && task.dueDate !== today.value) return '移到明天'
+  if (section === 'scheduled' && (task.plan?.date ? task.plan.date <= today.value : task.dueDate === today.value)) return '移到明天'
 }
 
 function quickPlan(section: string, project: TodoProject, task: ProjectTask, event: MouseEvent) {
+  midnightCheck()
   const action = quickPlanAction(section, task)
   if (!action || props.busy) return
-  const date = localDateAfter(action === '移到明天' ? 1 : 0)
-  return runCardAction(event, taskKey(project, task), { ...editTaskCommand(project.id, task),
+  const tomorrow = action === '移到明天'
+  if (tomorrow && task.dueDate === today.value) {
+    pendingPlan.value = { projectId: project.id, taskId: task.id, title: task.title, from: today.value, trigger: event.currentTarget }
+    return
+  }
+  return savePlan(event.currentTarget, project, task, tomorrow)
+}
+
+function closePlan() {
+  pendingPlan.value = undefined
+}
+
+async function confirmPlan(moveDeadline: boolean) {
+  const pending = pendingPlan.value
+  if (!pending || props.busy) return
+  closePlan()
+  await nextTick()
+  midnightCheck()
+  const project = props.projects.find(item => item.id === pending.projectId)
+  const task = project?.tasks.find(item => item.id === pending.taskId)
+  if (!project || project.archived || !task || task.completed || today.value !== pending.from || task.dueDate !== pending.from
+    || quickPlanAction('scheduled', task) !== '移到明天') return
+  await savePlan(pending.trigger, project, task, true, moveDeadline)
+}
+
+function savePlan(trigger: EventTarget | null, project: TodoProject, task: ProjectTask, tomorrow: boolean, moveDeadline = false) {
+  const date = tomorrow ? localDateAfter(1, now.value) : today.value
+  const dueDate = moveDeadline ? date : task.dueDate
+  return runCardAction(trigger, taskKey(project, task), { ...editTaskCommand(project.id, task, { dueDate }),
     plan: taskPlan(date, task.plan?.checklist ?? [], task.plan?.link ?? null) },
-  `已安排到${action === '移到明天' ? '明天' : '今天'}：${task.title}`)
+  moveDeadline ? `已将计划和截止日移到明天：${task.title}` : `已安排到${tomorrow ? '明天' : '今天'}：${task.title}`)
 }
 </script>
 
@@ -150,15 +179,25 @@ function quickPlan(section: string, project: TodoProject, task: ProjectTask, eve
               :label="`${quickPlanAction(section.id, task)}：${task.title}`" @click="quickPlan(section.id, project, task, $event)" />
             <TaskDeleteButton v-if="!project.archived" :title="task.title" :busy="busy" @request="emit('deleteTask', project, task)" />
           </div>
-          <div v-if="progress || task.completedOn || task.dueDate || (task.plan?.date && view !== 'today')" class="agenda-meta">
+          <div v-if="progress || task.completedOn || task.dueDate || task.plan?.date" class="agenda-meta">
             <span v-if="progress" :aria-label="`检查项 ${progress}`">{{ progress }}</span>
             <time v-if="task.completedOn" :datetime="task.completedOn">完成于 {{ task.completedOn }}</time>
             <time v-if="task.dueDate" :datetime="task.dueDate" :class="{ 'is-overdue': section.id === 'overdue' }">截止 {{ task.dueDate }}</time>
-            <time v-if="task.plan?.date && view !== 'today'" :datetime="task.plan.date">计划 {{ task.plan.date }}</time>
+            <time v-if="task.plan?.date" :datetime="task.plan.date">计划 {{ task.plan.date }}</time>
           </div>
         </SurfacePanel>
       </TodoCardGrid>
     </section>
+    <Dialog v-if="pendingPlan" :open="true" title="移到明天" :description="pendingPlan.title" size="sm" @update:open="closePlan">
+      <p class="plan-description">这项待办今天截止。可以只改计划处理日，也可以同时推迟截止日。</p>
+      <template #footer>
+        <div class="plan-actions">
+          <Button size="sm" autofocus @click="closePlan">取消</Button>
+          <Button size="sm" :disabled="busy" @click="confirmPlan(false)">只改计划日</Button>
+          <Button size="sm" variant="primary" :disabled="busy" @click="confirmPlan(true)">同时改截止日</Button>
+        </div>
+      </template>
+    </Dialog>
   </div>
 </template>
 
@@ -187,4 +226,6 @@ function quickPlan(section: string, project: TodoProject, task: ProjectTask, eve
 .agenda-plan-action { --zj-icon-size: 15px; color: var(--zj-muted); }
 .agenda-plan-action:is(:hover, :focus-visible) { color: var(--zj-ink); }
 .is-overdue { color: var(--zj-status-danger-ink, #772c31); }
+.plan-description { margin: 0; }
+.plan-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 </style>

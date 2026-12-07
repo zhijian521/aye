@@ -1,0 +1,276 @@
+{
+  "initial": {
+    "revision": 4,
+    "projects": [
+      {
+        "id": "00000000-0000-4000-8000-000000000011",
+        "title": "进行中",
+        "archived": false,
+        "tasks": [
+          {
+            "id": "00000000-0000-4000-8000-000000000021",
+            "title": "初稿",
+            "description": "说明",
+            "dueDate": "2026-12-20",
+            "completed": false,
+            "plan": {
+              "date": "2026-12-19",
+              "checklist": [],
+              "link": null
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000022",
+            "title": "校对",
+            "description": "",
+            "dueDate": null,
+            "completed": true,
+            "completedOn": "2026-12-07"
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000023",
+            "title": "收尾",
+            "description": "",
+            "dueDate": null,
+            "completed": false
+          }
+        ]
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000012",
+        "title": "交付",
+        "archived": false,
+        "tasks": []
+      }
+    ]
+  },
+  "steps": [
+    {
+      "name": "retry an identical project creation with an older revision",
+      "revision": 3,
+      "command": {
+        "type": "project.create",
+        "id": "00000000-0000-4000-8000-000000000012",
+        "title": "交付"
+      },
+      "nextRevision": 4
+    },
+    {
+      "name": "reject an existing ID with different creation fields",
+      "revision": 4,
+      "command": {
+        "type": "project.create",
+        "id": "00000000-0000-4000-8000-000000000012",
+        "title": "别名"
+      },
+      "nextRevision": 4,
+      "error": {
+        "http": 409,
+        "message": "项目已创建，可打开项目设置编辑。"
+      }
+    },
+    {
+      "name": "preserve the completed row while moving a pending row",
+      "revision": 4,
+      "command": {
+        "type": "task.reorder",
+        "projectId": "00000000-0000-4000-8000-000000000011",
+        "id": "00000000-0000-4000-8000-000000000021",
+        "index": 1
+      },
+      "nextRevision": 5
+    },
+    {
+      "name": "treat the same order as a no-op",
+      "revision": 5,
+      "command": {
+        "type": "task.reorder",
+        "projectId": "00000000-0000-4000-8000-000000000011",
+        "id": "00000000-0000-4000-8000-000000000021",
+        "index": 1
+      },
+      "nextRevision": 5
+    },
+    {
+      "name": "return the latest board for a stale edit",
+      "revision": 4,
+      "command": {
+        "type": "task.edit",
+        "projectId": "00000000-0000-4000-8000-000000000011",
+        "id": "00000000-0000-4000-8000-000000000021",
+        "title": "初稿",
+        "description": "",
+        "dueDate": null,
+        "plan": null
+      },
+      "nextRevision": 5,
+      "status": "conflict"
+    },
+    {
+      "name": "clear the notes, deadline and plan explicitly",
+      "revision": 5,
+      "command": {
+        "type": "task.edit",
+        "projectId": "00000000-0000-4000-8000-000000000011",
+        "id": "00000000-0000-4000-8000-000000000021",
+        "title": "初稿",
+        "description": "",
+        "dueDate": null,
+        "plan": null
+      },
+      "nextRevision": 6
+    },
+    {
+      "name": "archive the project",
+      "revision": 6,
+      "command": {
+        "type": "project.archive",
+        "id": "00000000-0000-4000-8000-000000000011",
+        "archived": true
+      },
+      "nextRevision": 7
+    },
+    {
+      "name": "reject edits to tasks in an archive",
+      "revision": 7,
+      "command": {
+        "type": "task.reorder",
+        "projectId": "00000000-0000-4000-8000-000000000011",
+        "id": "00000000-0000-4000-8000-000000000021",
+        "index": 0
+      },
+      "nextRevision": 7,
+      "error": {
+        "http": 409,
+        "message": "请先恢复项目，再编辑其中的任务。"
+      }
+    },
+    {
+      "name": "reject title-only editing of an archive",
+      "revision": 7,
+      "command": {
+        "type": "project.rename",
+        "id": "00000000-0000-4000-8000-000000000011",
+        "title": "归档后改名"
+      },
+      "nextRevision": 7,
+      "error": {
+        "http": 409,
+        "message": "请先恢复项目，再编辑项目。"
+      }
+    },
+    {
+      "name": "restore the project",
+      "revision": 7,
+      "command": {
+        "type": "project.archive",
+        "id": "00000000-0000-4000-8000-000000000011",
+        "archived": false
+      },
+      "nextRevision": 8
+    },
+    {
+      "name": "move the task in the same revision-checked edit",
+      "revision": 8,
+      "command": {
+        "type": "task.edit",
+        "projectId": "00000000-0000-4000-8000-000000000011",
+        "id": "00000000-0000-4000-8000-000000000021",
+        "title": "初稿",
+        "description": "",
+        "dueDate": null,
+        "plan": null,
+        "destinationProjectId": "00000000-0000-4000-8000-000000000012"
+      },
+      "nextRevision": 9
+    },
+    {
+      "name": "delete the moved task",
+      "revision": 9,
+      "command": {
+        "type": "task.delete",
+        "projectId": "00000000-0000-4000-8000-000000000012",
+        "id": "00000000-0000-4000-8000-000000000021"
+      },
+      "nextRevision": 10
+    },
+    {
+      "name": "undo deletion with the exact original data",
+      "revision": 10,
+      "command": {
+        "type": "task.restore",
+        "projectId": "00000000-0000-4000-8000-000000000012",
+        "id": "00000000-0000-4000-8000-000000000021",
+        "task": {
+          "id": "00000000-0000-4000-8000-000000000021",
+          "title": "初稿",
+          "description": "",
+          "dueDate": null,
+          "completed": false
+        },
+        "index": 0
+      },
+      "nextRevision": 11
+    },
+    {
+      "name": "reject a second restore without writing",
+      "revision": 11,
+      "command": {
+        "type": "task.restore",
+        "projectId": "00000000-0000-4000-8000-000000000012",
+        "id": "00000000-0000-4000-8000-000000000021",
+        "task": {
+          "id": "00000000-0000-4000-8000-000000000021",
+          "title": "初稿",
+          "description": "",
+          "dueDate": null,
+          "completed": false
+        },
+        "index": 0
+      },
+      "nextRevision": 11,
+      "error": {
+        "http": 409,
+        "message": "任务已存在，无需恢复。"
+      }
+    }
+  ],
+  "finalProjects": [
+    {
+      "id": "00000000-0000-4000-8000-000000000011",
+      "title": "进行中",
+      "archived": false,
+      "tasks": [
+        {
+          "id": "00000000-0000-4000-8000-000000000023",
+          "title": "收尾",
+          "description": "",
+          "dueDate": null,
+          "completed": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000022",
+          "title": "校对",
+          "description": "",
+          "dueDate": null,
+          "completed": true,
+          "completedOn": "2026-12-07"
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000012",
+      "title": "交付",
+      "archived": false,
+      "tasks": [
+        {
+          "id": "00000000-0000-4000-8000-000000000021",
+          "title": "初稿",
+          "description": "",
+          "dueDate": null,
+          "completed": false
+        }
+      ]
+    }
+  ]
+}

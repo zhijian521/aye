@@ -62,7 +62,10 @@ const versions = computed(() => {
           ? '本机清单曾与另一账号同步。请选择要在当前账号使用的清单。'
           : '本机与云端清单有冲突。请选择一份，用于本机和云端。' }}
         可先导出两份清单备查；导出文件含任务内容，当前不支持直接导入。
-        <template #actions><Button size="sm" :disabled="choosing" @click="exportVersions">导出两份清单</Button></template>
+        <template #actions>
+          <Button size="sm" :disabled="choosing" @click="sync.refresh()">重新核对</Button>
+          <Button size="sm" :disabled="choosing" @click="exportVersions">导出两份清单</Button>
+        </template>
       </InlineNotice>
       <InlineNotice v-if="state.message" role="alert" tone="warning">{{ state.message }}</InlineNotice>
       <div class="sync-choices">
@@ -94,7 +97,9 @@ const versions = computed(() => {
             </ul>
           </details>
           <p>{{ version.effect }}</p>
-          <Button variant="primary" size="sm" :disabled="choosing" @click="sync.choose(version.source)">使用{{ version.name }}</Button>
+          <p v-if="version.source === 'local' && state.localUploadIssue" class="sync-upload-issue">{{ state.localUploadIssue }}</p>
+          <Button variant="primary" size="sm" :disabled="choosing || (version.source === 'local' && !!state.localUploadIssue)"
+            @click="sync.choose(version.source)">使用{{ version.name }}</Button>
         </SurfacePanel>
       </div>
     </template>
@@ -112,4 +117,5 @@ const versions = computed(() => {
 .project-preview ul { padding-inline-start: 14px; }
 .project-preview li { margin-block-end: 4px; }
 .task-description { white-space: pre-wrap; }
+.sync-upload-issue { color: var(--zj-status-warning-ink); }
 </style>

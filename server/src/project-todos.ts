@@ -118,6 +118,15 @@ const mutation = z.strictObject({ revision: z.number().int().min(0).max(0xffffff
 // 给原生传输的 256 KiB 响应上限留出 JSON 包装的空间。
 const maxResponseBytes = 240 * 1024
 const maxMutationBytes = 256 * 1024
+const boardCapabilities = {
+  supportsPlanning: true,
+  supportsTaskCreateDetails: true,
+  supportsTaskRemoval: true,
+  supportsProjectRemoval: true,
+  supportsTaskReordering: true,
+  supportsProjectDetails: true,
+  supportsTaskCompletionDate: true,
+} as const
 
 type Project = z.infer<typeof projectSnapshot>
 interface BoardRow extends RowDataPacket {
@@ -291,6 +300,7 @@ function applyCommand(projects: Project[], input: Exclude<Command, { type: 'boar
   if (!project) throw new ApiError(404, '项目不存在。')
   switch (input.type) {
     case 'project.rename':
+      if (project.archived) throw new ApiError(409, '请先恢复项目，再编辑项目。')
       if (project.title === input.title) return false
       project.title = input.title
       return true
@@ -341,13 +351,7 @@ export function registerProjectTodoRoutes(
   const path = `${prefix}/project-todos`
   app.get(path, async (req) => ({
     ...(await readBoard(db, (await readOwner(req)).id)),
-    supportsPlanning: true,
-    supportsTaskCreateDetails: true,
-    supportsTaskRemoval: true,
-    supportsProjectRemoval: true,
-    supportsTaskReordering: true,
-    supportsProjectDetails: true,
-    supportsTaskCompletionDate: true,
+    ...boardCapabilities,
   }))
   app.post(path, { bodyLimit: maxMutationBytes }, async (req) => {
     // 复用用户锁串行化写入。锁定读确保看到等待期间提交的最新版本。
@@ -356,13 +360,7 @@ export function registerProjectTodoRoutes(
       const { revision, command } = mutation.parse(req.body)
       const board = {
         ...(await readBoard(connection, owner.id, true)),
-        supportsPlanning: true,
-        supportsTaskCreateDetails: true,
-        supportsTaskRemoval: true,
-        supportsProjectRemoval: true,
-        supportsTaskReordering: true,
-        supportsProjectDetails: true,
-        supportsTaskCompletionDate: true,
+        ...boardCapabilities,
       }
       if (replayedCreation(board.projects, command)) return { status: 'saved', board }
       if (board.revision !== revision) return { status: 'conflict', board }

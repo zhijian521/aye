@@ -258,7 +258,7 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   await page.route('**/api/v1/login', route => route.fulfill({
     json: { token, user: { id: 'member', username: 'reader', nickname: '读者', role: 'member' } },
   }))
-  let board: ProjectBoard = { revision: 0, projects: [], supportsTaskReordering: true, supportsProjectRemoval: true }
+  let board: ProjectBoard = { revision: 0, projects: [], supportsTaskCreateDetails: true, supportsTaskReordering: true, supportsProjectRemoval: true }
   let failNextCommand: ProjectTodoCommand['type'] | undefined
   const requests: { revision: number; command: ProjectTodoCommand }[] = []
   let reorderResponse: Promise<boolean> | undefined
@@ -304,7 +304,7 @@ test('project columns support keyboard edits, retries, ordering and archive on a
         project!.archived = command.archived
         break
       case 'task.create':
-        project!.tasks.push({ id: command.id, title: command.title, description: '', dueDate: null, completed: false })
+        project!.tasks.push({ id: command.id, title: command.title, description: '', dueDate: command.dueDate ?? null, completed: false })
         break
       case 'task.edit':
         Object.assign(task!, { title: command.title, description: command.description, dueDate: command.dueDate })
@@ -484,7 +484,6 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   await page.setViewportSize({ width: 360, height: 600 })
   expect((await plannedField.boundingBox())!.y).toBeGreaterThan((await projectField.boundingBox())!.y)
   expect((await task.boundingBox())!.width).toBeLessThanOrEqual(328)
-  await task.getByText('更多任务设置', { exact: true }).click()
   expect((await task.getByLabel('关联链接').boundingBox())!.y).toBeGreaterThan((await task.getByLabel('截止日期（可选）', { exact: true }).boundingBox())!.y)
   await page.setViewportSize({ width: 700, height: 600 })
   await task.getByRole('button', { name: '上移任务' }).press('Enter')
@@ -508,7 +507,7 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   await expect(task).toBeHidden()
   await expect(verify).toBeFocused()
   await expect(taskRows).toHaveText(['验证升级 校验回滚', '准备安装包 检查签名'])
-  await expect(project.locator('time')).toHaveText('2026-12-20')
+  await expect(project.locator('time[datetime="2026-12-20"]')).toHaveText('2026-12-20')
 
   const complete = project.getByRole('checkbox', { name: /^完成任务：验证升级/ })
   await expect(complete).toBeEnabled()
@@ -651,7 +650,7 @@ test('offline edits persist and choosing the cloud version replaces the local li
     expect(route.request().headers().authorization).toBe(`Bearer ${token}`)
     boardReads++
     return route.fulfill({ json: {
-      revision: 1, supportsPlanning: true, supportsTaskCompletionDate: true, projects: [
+      revision: 1, supportsPlanning: true, supportsProjectDetails: true, supportsTaskCompletionDate: true, projects: [
         { id: 'account-project', title: '账号项目', archived: false, tasks: [] },
         { id: '00000000-0000-4000-8000-000000000001', title: '收件箱', archived: false,
           tasks: [{ id: 'cloud-inbox-task', title: '云端待办任务', description: '', dueDate: null, completed: false }] },
@@ -685,7 +684,6 @@ test('offline edits persist and choosing the cloud version replaces the local li
   await expect(task).toBeVisible()
   await task.press('Enter')
   const taskDialog = page.getByRole('dialog', { name: '任务详情' })
-  await taskDialog.getByText('更多任务设置', { exact: true }).click()
   await taskDialog.getByLabel('任务说明').fill('离线保存的说明')
   await taskDialog.getByRole('button', { name: '保存' }).press('Enter')
   await expect(taskDialog).toBeHidden()
@@ -756,7 +754,7 @@ test('offline edits persist and choosing the cloud version replaces the local li
 test('first sign-in uploads a local-only list and later conflicts require a fresh choice', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  let cloud: ProjectBoard = { revision: 0, projects: [] }
+  let cloud: ProjectBoard = { revision: 0, supportsProjectDetails: true, projects: [] }
   const replacements: number[] = []
   await page.route('**/api/v1/login', route => route.fulfill({
     json: { token: 'a'.repeat(43), user: { id: 'member', username: 'reader', nickname: '读者', role: 'member' } },
@@ -768,11 +766,11 @@ test('first sign-in uploads a local-only list and later conflicts require a fres
     if (revision !== cloud.revision) return route.fulfill({ json: { status: 'conflict', board: cloud } })
     if (command.type === 'board.replace') {
       replacements.push(revision)
-      cloud = { revision: revision + 1, projects: command.projects }
+      cloud = { ...cloud, revision: revision + 1, projects: command.projects }
     } else {
       expect(command.type).toBe('project.create')
-      cloud = { revision: revision + 1, projects: [...cloud.projects,
-        { id: command.id, title: command.title, archived: false, tasks: [] }] }
+      cloud = { ...cloud, revision: revision + 1, projects: [...cloud.projects,
+        { id: command.id, title: command.title, dueDate: command.dueDate ?? undefined, archived: false, tasks: [] }] }
     }
     return route.fulfill({ json: { status: 'saved', board: cloud } })
   })
@@ -822,7 +820,7 @@ test('first sign-in uploads a local-only list and later conflicts require a fres
   await logout()
 
   await add('本机另有修改')
-  cloud = { revision: 4, projects: [...cloud.projects,
+  cloud = { ...cloud, revision: 4, projects: [...cloud.projects,
     { id: 'other-device', title: '云端另有修改', archived: false, tasks: [] }] }
   await login()
   await conflict.getByRole('button', { name: '前往设置' }).press('Enter')
@@ -864,7 +862,7 @@ test('first sign-in uploads a local-only list and later conflicts require a fres
   expect(await storedRevision()).toBe(beforeUnchanged)
   await renameLocal('本机项目', '临时修改')
   await renameLocal('临时修改', '本机项目')
-  cloud = { revision: 7, projects: cloud.projects.map((project, index) =>
+  cloud = { ...cloud, revision: 7, projects: cloud.projects.map((project, index) =>
     index === 0 ? { ...project, title: '这次只有云端改过' } : project,
   ) }
   await login()
@@ -873,10 +871,46 @@ test('first sign-in uploads a local-only list and later conflicts require a fres
   expect(replacements).toEqual([0, 2, 5])
 })
 
+test('an older service can download its version when it cannot accept the local version', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
+  const cloud: ProjectBoard = { revision: 3, projects: [{ id: randomUUID(), title: '旧服务项目', archived: false, tasks: [] }] }
+  let writes = 0
+  await page.route('**/api/v1/project-todos', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
+    writes++
+    return route.fulfill({ status: 500 })
+  })
+  await page.goto('/')
+  const entry = page.getByRole('button', { name: '待办清单', exact: true })
+  await entry.press('Enter')
+  await page.getByRole('radio', { name: '项目', exact: true }).press('Space')
+  await page.getByRole('button', { name: '新建项目', exact: true }).press('Enter')
+  const dialog = page.getByRole('dialog', { name: '新建项目', exact: true })
+  await dialog.getByLabel('项目名称').fill('本机带截止日的项目')
+  await expect(dialog.getByLabel('项目截止日期（可选）', { exact: true })).toHaveValue('2026-12-07')
+  await dialog.getByRole('button', { name: '创建项目' }).press('Enter')
+  await expect(dialog).toBeHidden()
+  await signInForSync(page)
+  await page.getByRole('dialog', { name: '待办清单数据冲突' }).getByRole('button', { name: '前往设置' }).press('Enter')
+  const settings = page.getByRole('region', { name: '清单同步', exact: true })
+  await expect(settings.getByText('当前账号服务不支持项目说明和截止日期，请更新后重试。')).toBeVisible()
+  await expect(settings.getByRole('button', { name: '使用本机数据' })).toBeDisabled()
+  await expect(settings.getByRole('button', { name: '导出两份清单' })).toBeEnabled()
+  await settings.getByRole('button', { name: '使用云端数据' }).press('Enter')
+  await expect(settings.getByRole('status')).toContainText('本机与云端清单已同步')
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '工作台', exact: true }).press('Enter')
+  await entry.press('Enter')
+  await expect(page.getByRole('article', { name: '旧服务项目' })).toBeVisible()
+  await expect(page.getByRole('article', { name: '本机带截止日的项目' })).toHaveCount(0)
+  expect(writes).toBe(0)
+})
+
 test('an older account service keeps local editing available until sync can recover', async ({ page }) => {
   let available = false
   let disconnected = false
-  const cloud: ProjectBoard = { revision: 0, projects: [] }
+  const cloud: ProjectBoard = { revision: 0, supportsProjectDetails: true, projects: [] }
   await page.route('**/api/v1/project-todos', route => {
     if (disconnected) return route.abort('internetdisconnected')
     if (!available) return route.fulfill({ status: 404, json: { error: 'Route unavailable' } })
@@ -957,17 +991,18 @@ test('an empty local board downloads the account list and keeps it after reload'
 
 test('a concurrent local write keeps the signed-in task draft available for retry', async ({ page, context }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  let cloud: ProjectBoard = { revision: 1, projects: [
+  let cloud: ProjectBoard = { revision: 1, supportsPlanning: true, supportsTaskCreateDetails: true, projects: [
     { id: randomUUID(), title: '共享项目', archived: false, tasks: [] },
   ] }
   await page.route('**/api/v1/project-todos', route => {
     if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
     const { revision, command } = route.request().postDataJSON()
     expect(revision).toBe(cloud.revision)
-    if (command.type === 'board.replace') cloud = { revision: revision + 1, projects: command.projects }
+    if (command.type === 'board.replace') cloud = { ...cloud, revision: revision + 1, projects: command.projects }
     else {
       expect(command.type).toBe('task.create')
-      cloud.projects[0].tasks.push({ id: command.id, title: command.title, description: '', dueDate: null, completed: false })
+      cloud.projects[0].tasks.push({ id: command.id, title: command.title, description: '', dueDate: command.dueDate ?? null,
+        plan: command.plan, completed: false })
       cloud.revision++
     }
     return route.fulfill({ json: { status: 'saved', board: cloud } })
@@ -1094,7 +1129,6 @@ test('today, the inbox and project cards edit the same task and preserve its pla
   await task.click()
   const editor = page.getByRole('dialog', { name: '任务详情' })
   await editor.getByLabel('计划处理日', { exact: true }).fill('2026-12-06')
-  await editor.getByText('更多任务设置', { exact: true }).click()
   await editor.getByLabel('截止日期（可选）', { exact: true }).fill('2026-12-08')
   const projectPicker = editor.getByLabel('所属项目')
   await expect(projectPicker.getByRole('option', { name: '待办', exact: true })).toBeAttached()
@@ -1159,7 +1193,7 @@ test('today, the inbox and project cards edit the same task and preserve its pla
   await signInForSync(page)
   await expect(board.getByRole('alert')).toContainText('当前账号服务需要更新后才能同步任务计划或未移入项目的任务。')
   expect(cloud.revision).toBe(0)
-  cloud = { ...cloud, supportsPlanning: true }
+  cloud = { ...cloud, supportsPlanning: true, supportsProjectDetails: true }
   const retry = board.getByRole('button', { name: '重试同步' })
   await retry.click()
   await expect(board.getByRole('alert')).toContainText('账号服务需要更新后才能同步本机清单的完成日期。')
@@ -1190,6 +1224,7 @@ test('creates plans within the upcoming date range and keeps keyboard focus when
     await expect(capture).toBeFocused()
     await expect(capture).toHaveValue('')
     await expect(date).toHaveValue('2026-12-07')
+    await expect(editor.getByLabel('截止日期（可选）', { exact: true })).toHaveValue('')
     await expect(date).toHaveAttribute('min', '2026-12-07')
     await expect(date).toHaveAttribute('max', '2026-12-13')
     await capture.fill(title)
@@ -1220,6 +1255,13 @@ test('quick scheduling in the todo inbox preserves task details', async ({ page 
   await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
   await page.getByRole('radio', { name: '待办', exact: true }).press('Space')
   await page.getByRole('button', { name: '新增待办', exact: true }).press('Enter')
+  const create = page.getByRole('dialog', { name: '新增待办' })
+  const plannedDate = create.getByLabel('计划处理日', { exact: true })
+  const dueDate = create.getByLabel('截止日期（可选）', { exact: true })
+  await expect(plannedDate).toHaveValue('2026-12-06')
+  await expect(dueDate).toHaveValue('2026-12-06')
+  await plannedDate.clear()
+  await dueDate.clear()
   const capture = page.getByRole('textbox', { name: '待办标题' })
   await capture.fill('准备周会')
   await capture.press('Enter')
@@ -1227,6 +1269,8 @@ test('quick scheduling in the todo inbox preserves task details', async ({ page 
   const editor = page.getByRole('dialog', { name: '任务详情' })
   await title.press('Enter')
   await editor.getByText('更多任务设置').click()
+  await expect(editor.getByLabel('计划处理日', { exact: true })).toHaveValue('')
+  await expect(editor.getByLabel('截止日期（可选）', { exact: true })).toHaveValue('')
   await editor.getByLabel('截止日期（可选）', { exact: true }).fill('2026-12-09')
   await editor.getByLabel('任务说明').fill('准备议程')
   await editor.getByRole('textbox', { name: '新检查项' }).fill('发会议邀请')
@@ -1250,6 +1294,44 @@ test('quick scheduling in the todo inbox preserves task details', async ({ page 
   await expect(editor.getByLabel('计划处理日', { exact: true })).toHaveValue('2026-12-06')
   await expect(editor.getByLabel('任务说明')).toHaveValue('准备议程')
   await expect(editor.getByRole('checkbox', { name: '发会议邀请' })).toBeVisible()
+})
+
+test('today deadlines stay visible and can move with the plan only when confirmed', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
+  await page.goto('/')
+  await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+  await page.getByRole('radio', { name: '今天', exact: true }).press('Space')
+  const scheduled = page.getByRole('region', { name: '今天要做', exact: true })
+  for (const [title, moveDeadline] of [['保留截止日', false], ['推迟截止日', true]] as const) {
+    await page.getByRole('button', { name: '新增待办', exact: true }).press('Enter')
+    const input = page.getByRole('textbox', { name: '今天的任务标题' })
+    await input.fill(title)
+    await input.press('Enter')
+    const card = scheduled.getByRole('listitem').filter({ has: page.getByRole('button', { name: title, exact: true }) })
+    await expect(card.getByText('计划 2026-12-07', { exact: true })).toBeVisible()
+    await expect(card.getByText('截止 2026-12-07', { exact: true })).toBeVisible()
+    const move = card.getByRole('button', { name: `移到明天：${title}`, exact: true })
+    const dialog = page.getByRole('dialog', { name: '移到明天', exact: true })
+    await move.press('Enter')
+    await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(move).toBeFocused()
+    await move.press('Enter')
+    await dialog.getByRole('button', { name: moveDeadline ? '同时改截止日' : '只改计划日' }).press('Enter')
+    await expect(dialog).toBeHidden()
+    if (moveDeadline) await expect(card).toHaveCount(0)
+    else {
+      await expect(card.getByText('计划 2026-12-08', { exact: true })).toBeVisible()
+      await expect(card.getByText('截止 2026-12-07', { exact: true })).toBeVisible()
+      await expect(card.getByRole('button', { name: title, exact: true })).toBeFocused()
+    }
+  }
+  await page.getByRole('radio', { name: '未来 7 天', exact: true }).press('Space')
+  const tomorrow = page.getByRole('region', { name: '2026-12-08', exact: true })
+  await expect(tomorrow.getByRole('listitem')).toHaveCount(2)
+  await expect(tomorrow.getByText('截止 2026-12-08', { exact: true })).toBeVisible()
 })
 
 test('keeps independent capture drafts, finds future tasks and restores a deleted task', async ({ page }) => {
@@ -1288,8 +1370,8 @@ test('keeps independent capture drafts, finds future tasks and restores a delete
   await task.click()
   const editor = page.getByRole('dialog', { name: '任务详情' })
   await editor.getByLabel('计划处理日', { exact: true }).fill('2026-12-12')
-  await editor.getByText('更多任务设置', { exact: true }).click()
   await editor.getByLabel('任务说明').fill('窄窗关键路径')
+  await editor.getByLabel('截止日期（可选）', { exact: true }).clear()
   await editor.getByRole('button', { name: '保存', exact: true }).click()
   await expect(editor).toBeHidden()
   await upcoming.press('Space')
@@ -1413,6 +1495,7 @@ async function signInForSync(page: Page) {
 test('keeps project capture drafts separate and confirms project deletion', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
   await page.goto('/')
   await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
   const addProject = page.getByRole('button', { name: '新建项目', exact: true })
@@ -1424,11 +1507,15 @@ test('keeps project capture drafts separate and confirms project deletion', asyn
   const addButtons = columns.map(column => column.getByRole('button', { name: '添加待办' }))
   for (const [index, name] of names.entries()) {
     await addProject.press('Enter')
+    await expect(dialog.getByLabel('项目截止日期（可选）', { exact: true })).toHaveValue('2026-12-07')
     await dialog.getByLabel('项目名称').fill(name)
     await dialog.getByLabel('项目名称').press('Enter')
     await expect(dialog).toBeHidden()
+    await expect(columns[index].getByText('截止 2026-12-07', { exact: true })).toBeVisible()
     await addButtons[index].press('Enter')
     await expect(input).toBeFocused()
+    await expect(capture.getByLabel('计划处理日', { exact: true })).toHaveValue('2026-12-07')
+    await expect(capture.getByLabel('截止日期（可选）', { exact: true })).toHaveValue('2026-12-07')
     await input.fill(`草稿 ${index + 1}`)
     await input.press('Escape')
     await expect(addButtons[index]).toBeFocused()
@@ -1452,6 +1539,8 @@ test('keeps project capture drafts separate and confirms project deletion', asyn
   const task = columns[1].getByRole('button', { name: '草稿 2', exact: true })
   await task.press('Enter')
   const editor = page.getByRole('dialog', { name: '任务详情' })
+  await expect(editor.getByLabel('计划处理日', { exact: true })).toHaveValue('2026-12-07')
+  await expect(editor.getByLabel('截止日期（可选）', { exact: true })).toHaveValue('2026-12-07')
   await editor.getByRole('button', { name: '删除待办' }).press('Enter')
   await page.getByRole('dialog', { name: '删除待办' }).getByRole('button', { name: '确认删除' }).press('Enter')
   const undo = page.locator('.message-item').getByRole('button', { name: '撤销删除', exact: true })
@@ -1535,19 +1624,24 @@ test('refreshes untouched capture dates across midnight without dropping explici
   const dialog = page.getByRole('dialog', { name: '新增待办' })
   const title = dialog.getByLabel('今天的任务标题')
   const date = dialog.getByLabel('计划处理日', { exact: true })
+  const deadline = dialog.getByLabel('截止日期（可选）', { exact: true })
   await create.press('Enter')
   await expect(date).toHaveValue('2026-12-07')
+  await expect(deadline).toHaveValue('2026-12-07')
   await title.fill('跨天草稿')
   await title.press('Escape')
   await page.clock.setFixedTime(new Date(2026, 11, 8, 0, 10))
   await create.press('Enter')
   await expect(title).toHaveValue('跨天草稿')
   await expect(date).toHaveValue('2026-12-08')
+  await expect(deadline).toHaveValue('2026-12-08')
   await date.fill('2026-12-12')
+  await deadline.clear()
   await title.press('Escape')
   await page.clock.setFixedTime(new Date(2026, 11, 9, 0, 10))
   await create.press('Enter')
   await expect(date).toHaveValue('2026-12-12')
+  await expect(deadline).toHaveValue('')
 })
 
 test('detailed capture stays atomic on a legacy planning service and preserves concurrent edits', async ({ page }) => {
@@ -1594,6 +1688,45 @@ test('detailed capture stays atomic on a legacy planning service and preserves c
   expect(attempts).toBe(2)
 })
 
+
+test('recovers lost project and task creation responses without sending duplicate commands', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
+  const cloud: ProjectBoard = { revision: 0, supportsPlanning: true, supportsProjectDetails: true, supportsTaskCreateDetails: true, projects: [] }
+  const writes: string[] = []
+  await page.route('**/api/v1/project-todos', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
+    const { command, revision } = route.request().postDataJSON() as { command: ProjectTodoCommand; revision: number }
+    expect(revision).toBe(cloud.revision)
+    writes.push(command.type)
+    if (command.type === 'project.create') {
+      cloud.projects.push({ id: command.id, title: command.title, dueDate: command.dueDate, archived: false, tasks: [] })
+    } else if (command.type === 'task.create') {
+      expect(command.projectId).toBe(cloud.projects[0].id)
+      cloud.projects[0].tasks.push({ id: command.id, title: command.title, description: command.description ?? '',
+        dueDate: command.dueDate ?? null, completed: false, plan: command.plan })
+    } else throw new Error(`Unexpected command: ${command.type}`)
+    cloud.revision++
+    return route.abort('connectionreset')
+  })
+  await page.goto('/')
+  await signInForSync(page)
+  await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+  await page.getByRole('radio', { name: '项目', exact: true }).press('Space')
+  await page.getByRole('button', { name: '新建项目', exact: true }).press('Enter')
+  const newProject = page.getByRole('dialog', { name: '新建项目', exact: true })
+  await newProject.getByLabel('项目名称').fill('云端已创建项目')
+  await newProject.getByRole('button', { name: '创建项目' }).press('Enter')
+  await expect(newProject).toBeHidden()
+  const project = page.getByRole('article', { name: '云端已创建项目' })
+  await project.getByRole('button', { name: '添加待办' }).press('Enter')
+  const task = page.getByRole('dialog', { name: '新增项目待办' })
+  await task.getByLabel('待办标题').fill('云端已创建待办')
+  await task.getByRole('button', { name: '保存待办' }).press('Enter')
+  await expect(task).toBeHidden()
+  await expect(project.getByRole('button', { name: '云端已创建待办', exact: true })).toBeVisible()
+  expect(writes).toEqual(['project.create', 'task.create'])
+  expect(cloud.revision).toBe(2)
+})
 
 test('signed-in edits and deletions update immediately while writes stay revision-checked', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
@@ -1891,7 +2024,7 @@ test('persists a local completion date and clears it when reopened', async ({ pa
   await expect(page.getByRole('button', { name: '关闭提示：已完成待办' })).toBeVisible()
   await page.reload()
   await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
-  const date = page.getByRole('region', { name: '已完成', exact: true }).locator('time[datetime="2026-12-07"]')
+  const date = page.getByRole('region', { name: '已完成', exact: true }).getByText('完成于 2026-12-07', { exact: true })
   await expect(date).toBeVisible()
   await page.getByRole('checkbox', { name: '恢复任务：本机待办' }).press('Space')
   await expect(page.getByRole('button', { name: '关闭提示：已恢复待办' })).toBeVisible()

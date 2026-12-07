@@ -3,27 +3,21 @@ import { Accessibility } from '@dnd-kit/dom'
 import { DragDropProvider } from '@dnd-kit/vue'
 import type { DragDropProviderProps, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/vue'
 import { isSortable } from '@dnd-kit/vue/sortable'
-import { ExternalLink, Plus, X } from '@lucide/vue'
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
+import { Plus, X } from '@lucide/vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
-import type { MoveOffset, ProjectBoard, ProjectTask, ProjectTodoCommand, TaskChecklistItem, TodoProject } from '../../contracts/project-todos'
-import { Button, Checkbox, ConfirmDialog, DateTimeField, Dialog, EmptyState, IconButton, InlineNotice, LoadingState, MessageHost, PageHeading, SearchField, SegmentedControl, SelectField, TextareaField, TextField } from '../../ui'
-import { applyProjectTodoCommand, createProjectTodoId, localProjectTodos } from './local-project-todos'
+import type { ProjectBoard, ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
+import { Button, ConfirmDialog, Dialog, EmptyState, IconButton, InlineNotice, LoadingState, MessageHost, PageHeading, SearchField, SegmentedControl } from '../../ui'
+import { applyProjectTodoCommand, localProjectTodos } from './local-project-todos'
 import HabitPlanner from './habits/HabitPlanner.vue'
 import ProjectColumn from './ProjectColumn.vue'
-import { isTodoReorder, previewsCloudWrite, projectCapacityNotice } from './project-todos-sync'
+import { conflictNotice, isTodoReorder, projectCapacityNotice } from './project-todos-sync'
 import type { ProjectTodosSync } from './project-todos-sync'
-import { editableProjectFields, editableTaskFields, mergeProjectFields, mergeTaskFields } from './task-editor'
 import TaskAgenda from './TaskAgenda.vue'
 import TaskCaptureDialog from './TaskCaptureDialog.vue'
-import { checklistLimit, inboxProjectId, inboxLabel, localDate, taskCaptureTitles, taskLink, taskLinkLimit, taskPlan, taskPlanContent } from './task-planning'
+import TodoEditorDialog from './TodoEditorDialog.vue'
+import { inboxProjectId, inboxLabel, localDate, taskCaptureTitles } from './task-planning'
 
-type Editor =
-  | ({ type: 'new' | 'project'; id: string } & ReturnType<typeof editableProjectFields>)
-  | { type: 'task'; projectId: string; destinationProjectId: string; id: string; title: string; description: string;
-      dueDate: string; plannedDate: string; checklist: TaskChecklistItem[]; link: string }
-
-const conflictNotice = '项目板已更新。请核对最新内容后重试。'
 const views = [
   { value: 'today', label: '今天' }, { value: 'upcoming', label: '未来 7 天' }, { value: 'inbox', label: inboxLabel },
   { value: 'projects', label: '项目' }, { value: 'habits', label: '习惯' },
@@ -98,6 +92,7 @@ function reselectView(event: Event) {
   if (searching.value && option instanceof HTMLInputElement && option.type === 'radio' && option.value === view.value) search.value = ''
 }
 const captureDialog = useTemplateRef('captureDialog')
+const editorDialog = useTemplateRef('editorDialog')
 const habitPlanner = useTemplateRef('habitPlanner')
 const createLabels = { ...taskCaptureTitles, projects: '新建项目', habits: '新建习惯' }
 const showCreate = computed(() => !searching.value && (view.value === 'habits' || (!!api.value && !!board.value)))
@@ -105,23 +100,17 @@ const createDisabled = computed(() => view.value === 'habits' ? !habitPlanner.va
 
 function createForView() {
   if (!showCreate.value || createDisabled.value) return
-  if (view.value === 'projects') newProject()
+  if (view.value === 'projects') editorDialog.value?.newProject()
   else if (view.value === 'habits') habitPlanner.value?.createGoal()
   else captureDialog.value?.show(view.value)
 }
 let undoMessageId: number | undefined
 const messageHost = useTemplateRef('messageHost')
-const canEditProjectDetails = computed(() => isLocal.value || board.value?.supportsProjectDetails === true)
 let loadId = 0
 const archiveOpen = ref(false)
 const loading = ref(false)
 const saving = ref(false)
 const loadError = ref('')
-const editor = ref<Editor>()
-const projectBaseline = shallowRef<ReturnType<typeof editableProjectFields>>()
-const taskBaseline = shallowRef<ReturnType<typeof editableTaskFields>>()
-const conflictingFields = ref<string[]>([])
-const reviewedChange = ref('')
 const removalTarget = shallowRef<{ projectId: string; id: string; title: string }>()
 const removalOpen = ref(false)
 const confirmRemovalError = ref('')
@@ -135,16 +124,9 @@ const projectRemovalDescription = computed(() => {
   const count = target.tasks.length
   return `删除「${target.title}」${count ? `及其中的 ${count} 条待办` : ''}？此操作不可撤销。`
 })
-const showMore = ref(false)
-const editorOpen = ref(false)
-const editorError = ref('')
-const linkError = ref('')
-const stepTitle = ref('')
-const formId = useId()
 const page = useTemplateRef<HTMLElement>('page')
 const track = useTemplateRef<HTMLElement>('track')
 const archiveList = useTemplateRef<HTMLElement>('archiveList')
-const editorForm = useTemplateRef<HTMLFormElement>('editorForm')
 const toolbar = useTemplateRef<HTMLElement>('toolbar')
 const searchBar = useTemplateRef<HTMLElement>('searchBar')
 
@@ -159,33 +141,7 @@ function clearSearch() {
 const projects = computed(() => visibleProjects.value.filter(project => !project.archived && project.id !== inboxProjectId))
 const archives = computed(() => board.value?.projects.filter(project => project.archived) ?? [])
 const activeDestinations = computed(() => [{ value: inboxProjectId, label: inboxLabel }, ...projects.value.map(({ id, title }) => ({ value: id, label: title }))])
-const destinations = computed(() => editProject.value?.archived
-  ? [...activeDestinations.value, { value: editProject.value.id, label: editProject.value.title }]
-  : activeDestinations.value)
-const editProject = computed(() => {
-  const draft = editor.value
-  const id = draft?.type === 'task' ? draft.projectId : draft?.id
-  return board.value?.projects.find(project => project.id === id)
-})
-const archivedEditor = computed(() => editProject.value?.archived ?? false)
-const editTask = computed(() => editProject.value?.tasks.find(task => task.id === editor.value?.id))
-const editableTasks = computed(() => editProject.value?.tasks.filter(task => task.completed === editTask.value?.completed) ?? [])
-const taskPosition = computed(() => editableTasks.value.findIndex(task => task.id === editor.value?.id))
 const busy = computed(() => loading.value || saving.value || props.sync.writing.value || !api.value || !board.value)
-const editorTitle = computed(() => editor.value?.type === 'task' ? '任务详情' : editor.value?.type === 'project' ? '项目设置' : '新建项目')
-const taskLinkInput = computed({
-  get: () => editor.value?.type === 'task' ? editor.value.link : '',
-  set: (link: string) => {
-    if (editor.value?.type === 'task') editor.value.link = link
-    linkError.value = ''
-  },
-})
-const savedLink = computed(() => {
-  const link = taskLink(editTask.value?.plan?.link)
-  if (editor.value?.type === 'task' && editor.value.link === link) return link
-})
-const checklistProgress = computed(() => editor.value?.type === 'task'
-  ? editor.value.checklist.filter(item => item.completed).length : 0)
 
 watch(props.sync.session, () => {
   localPreview.value = undefined
@@ -195,7 +151,6 @@ watch(props.sync.session, () => {
   removalOpen.value = false
   removalTarget.value = undefined
   undoMessageId = undefined
-  editorOpen.value = false
 })
 watch([isLocal, props.sync.session], ([local]) => {
   ++loadId
@@ -206,7 +161,7 @@ watch([isLocal, props.sync.session], ([local]) => {
 }, { immediate: true })
 let lastFocusRefresh = 0
 function refreshOnFocus() {
-  if (syncState.value.kind !== 'ready' || props.sync.writing.value || editorOpen.value || captureDialog.value?.isOpen || archiveOpen.value || removalOpen.value
+  if (syncState.value.kind !== 'ready' || props.sync.writing.value || editorDialog.value?.isOpen || captureDialog.value?.isOpen || archiveOpen.value || removalOpen.value
     || projectRemovalOpen.value || saving.value || Date.now() - lastFocusRefresh < 15_000) return
   lastFocusRefresh = Date.now()
   void props.sync.refresh()
@@ -364,167 +319,6 @@ async function reorderBoard(event: DragEndEvent) {
   }
 }
 
-async function openEditor(draft: Editor) {
-  editor.value = draft
-  conflictingFields.value = []
-  reviewedChange.value = ''
-  showMore.value = draft.type === 'task' && Boolean(draft.description || draft.dueDate || draft.checklist.length || draft.link || archivedEditor.value)
-  editorError.value = ''
-  linkError.value = ''
-  stepTitle.value = ''
-  editorOpen.value = true
-  await nextTick()
-  editorForm.value?.querySelector<HTMLElement>('.zj-field-control:not(:disabled)')?.focus()
-}
-
-function newProject() {
-  void openEditor({ type: 'new', id: createProjectTodoId(), title: '', description: '', dueDate: '' })
-}
-
-function openProject(project: TodoProject) {
-  const baseline = editableProjectFields(project)
-  projectBaseline.value = baseline
-  void openEditor({ type: 'project', id: project.id, ...baseline })
-}
-
-function openTask(project: TodoProject, task: ProjectTask) {
-  const baseline = editableTaskFields(task)
-  taskBaseline.value = baseline
-  void openEditor({ ...editableTaskFields(task), type: 'task', projectId: project.id, destinationProjectId: project.id, id: task.id })
-}
-
-function addChecklistItem() {
-  const draft = editor.value
-  const title = stepTitle.value.trim()
-  if (draft?.type !== 'task' || !title || busy.value || archivedEditor.value || draft.checklist.length >= checklistLimit) return
-  draft.checklist.push({ id: createProjectTodoId(), title, completed: false })
-  stepTitle.value = ''
-}
-
-function removeChecklistItem(index: number) {
-  if (editor.value?.type === 'task' && !busy.value && !archivedEditor.value) editor.value.checklist.splice(index, 1)
-}
-
-async function openSavedLink() {
-  if (!savedLink.value || !props.openExternal) return
-  linkError.value = ''
-  try { await props.openExternal(savedLink.value) }
-  catch { linkError.value = '无法打开系统浏览器。' }
-}
-
-function reviewChanges(conflicts: string[], fields: unknown[], overwrite: boolean) {
-  const review = JSON.stringify([board.value?.revision, ...fields])
-  if (conflicts.length && (!overwrite || reviewedChange.value !== review)) {
-    conflictingFields.value = conflicts
-    reviewedChange.value = review
-    editorError.value = conflictNotice
-    return false
-  }
-  conflictingFields.value = []
-  reviewedChange.value = ''
-  return true
-}
-
-async function submitEditor(overwrite = false) {
-  const draft = editor.value
-  if (!draft || busy.value || archivedEditor.value) return
-  const title = draft.title.trim()
-  if (!title) return
-  let command: ProjectTodoCommand
-  if (draft.type === 'task') {
-    const latest = editTask.value
-    const base = taskBaseline.value
-    if (!latest || !base) {
-      editorError.value = '此任务已被移动或删除。请关闭详情并在最新清单中确认。'
-      return
-    }
-    const link = draft.link.trim()
-    if (link && !taskLink(link)) {
-      showMore.value = true
-      linkError.value = '请输入完整的 HTTP 或 HTTPS 链接。'
-      return
-    }
-    if (stepTitle.value.trim()) addChecklistItem()
-    const { merged, conflicts } = mergeTaskFields(base, { ...draft, title, link }, editableTaskFields(latest))
-    if (!reviewChanges(conflicts, [merged, draft.destinationProjectId], overwrite)) return
-    const plan = taskPlan(merged.plannedDate || null, merged.checklist, merged.link || null)
-    const planChanged = JSON.stringify(taskPlanContent(plan ?? undefined)) !== JSON.stringify(taskPlanContent(latest.plan))
-    command = { type: 'task.edit', projectId: draft.projectId, id: draft.id, title: merged.title,
-      description: merged.description, dueDate: merged.dueDate || null, ...(planChanged && { plan }),
-      ...(draft.destinationProjectId !== draft.projectId && { destinationProjectId: draft.destinationProjectId }) }
-  } else if (draft.type === 'new') {
-    const description = draft.description.trim()
-    if (!canEditProjectDetails.value && (description || draft.dueDate)) {
-      editorError.value = '当前账号服务不支持项目说明和截止日期。'
-      return
-    }
-    command = { type: 'project.create', id: draft.id, title,
-      ...(description && { description }), ...(draft.dueDate && { dueDate: draft.dueDate }) }
-  } else {
-    const project = editProject.value
-    const base = projectBaseline.value
-    if (!project || !base) {
-      editorError.value = '项目不存在，请关闭设置并查看最新清单。'
-      return
-    }
-    const latest = editableProjectFields(project)
-    const { merged, conflicts } = mergeProjectFields(base, { title, description: draft.description.trim(), dueDate: draft.dueDate }, latest)
-    if (!reviewChanges(conflicts, [merged], overwrite)) return
-    const details = {
-      ...(merged.description !== latest.description && { description: merged.description }),
-      ...(merged.dueDate !== latest.dueDate && { dueDate: merged.dueDate || null }),
-    }
-    const hasDetails = Object.keys(details).length > 0
-    if (hasDetails && !canEditProjectDetails.value) {
-      editorError.value = '当前账号服务不支持项目说明和截止日期。'
-      return
-    }
-    command = hasDetails ? { type: 'project.edit', id: draft.id, title: merged.title, ...details }
-      : { type: 'project.rename', id: draft.id, title: merged.title }
-  }
-  const session = props.sync.session.value
-  const closeEarly = !isLocal.value && previewsCloudWrite(command)
-  const originalProject = projectBaseline.value
-  const originalTask = taskBaseline.value
-  const operation = save(command)
-  const closeEditor = async () => {
-    editorOpen.value = false
-    await nextTick()
-    if (document.activeElement === document.body) {
-      if (draft.type === 'task') focusRestoredTask(draft.destinationProjectId, draft.id)
-      else focusCurrentView()
-    }
-  }
-  if (closeEarly) await closeEditor()
-  const error = await operation
-  if (!active || props.sync.session.value !== session) return
-  if (error) {
-    if (!closeEarly) editorError.value = error
-    else showSaveFailure(error, '继续编辑', () => {
-      projectBaseline.value = originalProject
-      taskBaseline.value = originalTask
-      void openEditor(draft)
-      editorError.value = error
-    })
-    return
-  }
-  if (!closeEarly) await closeEditor()
-  if (draft.type === 'new') {
-    await nextTick()
-    revealProject(draft.id)
-  }
-}
-
-async function archiveProject() {
-  const project = editProject.value
-  if (!project || busy.value) return
-  editorError.value = await save({ type: 'project.archive', id: project.id, archived: true })
-  if (editorError.value) return
-  editorOpen.value = false
-  await nextTick()
-  focusBoard()
-}
-
 function requestProjectRemoval(project: TodoProject) {
   if (busy.value || project.id === inboxProjectId) return
   projectRemovalId.value = project.id
@@ -586,7 +380,7 @@ async function removeTask() {
   const operation = save({ type: 'task.delete', projectId: project.id, id: task.id })
   async function closeConfirmation() {
     removalOpen.value = false
-    editorOpen.value = false
+    editorDialog.value?.close()
     await nextTick()
     focusCurrentView()
   }
@@ -669,12 +463,6 @@ function setArchiveOpen(open: boolean) {
   if (!open && !archives.value.length) void nextTick(focusBoard)
 }
 
-async function moveTask(offset: MoveOffset) {
-  const draft = editor.value
-  const index = taskPosition.value + offset
-  if (draft?.type !== 'task' || busy.value || archivedEditor.value || index < 0 || index >= editableTasks.value.length) return
-  editorError.value = await save({ type: 'task.move', projectId: draft.projectId, id: draft.id, offset })
-}
 </script>
 
 <template>
@@ -720,16 +508,17 @@ async function moveTask(offset: MoveOffset) {
     </div>
     <div ref="content" class="todo-view-content">
       <TaskAgenda v-if="board && searching" key="search" view="search" :query="search" :projects="visibleProjects" :busy="busy" :save="saveFromList"
-        @open-task="openTask" @delete-task="requestRemoval" @return-focus="focusSearch" />
+        @open-task="(project, task) => editorDialog?.openTask(project, task)" @delete-task="requestRemoval" @return-focus="focusSearch" />
       <TaskAgenda v-else-if="board && (view === 'today' || view === 'inbox' || view === 'upcoming')" :key="view" :view="view" :projects="visibleProjects"
-        :busy="busy" :save="saveFromList" @open-task="openTask" @delete-task="requestRemoval" @return-focus="focusSelectedView" />
+        :busy="busy" :save="saveFromList" @open-task="(project, task) => editorDialog?.openTask(project, task)" @delete-task="requestRemoval"
+        @return-focus="focusSelectedView" />
       <DragDropProvider v-else-if="board && view === 'projects'" :plugins="dragPlugins" @dragEnd="reorderBoard">
         <EmptyState v-if="!projects.length" title="暂无项目" />
         <div v-else ref="track" class="project-track" role="region" aria-label="项目列表" tabindex="0">
           <ProjectColumn v-for="(project, index) in projects" :key="project.id" :project="project" :busy="busy"
             :sort-index="index" :can-reorder="projects.length > 1" :save="saveFromList"
-            @add="captureDialog?.showProject(project.id)" @edit="openProject(project)" @remove="requestProjectRemoval(project)"
-            @open-task="openTask(project, $event)" />
+            @add="captureDialog?.showProject(project.id)" @edit="editorDialog?.openProject(project)" @remove="requestProjectRemoval(project)"
+            @open-task="editorDialog?.openTask(project, $event)" />
         </div>
         <Button v-if="archives.length || archiveOpen" class="archive-trigger" size="sm" variant="ghost" aria-haspopup="dialog"
           @click="setArchiveOpen(true)">归档管理</Button>
@@ -739,7 +528,7 @@ async function moveTask(offset: MoveOffset) {
             <EmptyState v-if="!archives.length" title="暂无归档项目" />
             <div v-else class="project-track archive-track" role="region" aria-label="归档项目列表" tabindex="0">
               <ProjectColumn v-for="(project, index) in archives" :key="project.id" :project="project" :busy="busy"
-                :sort-index="index" :can-reorder="false" :save="saveFromList" @open-task="openTask(project, $event)" @restored="focusArchive" />
+                :sort-index="index" :can-reorder="false" :save="saveFromList" @open-task="editorDialog?.openTask(project, $event)" @restored="focusArchive" />
             </div>
           </div>
         </Dialog>
@@ -747,101 +536,13 @@ async function moveTask(offset: MoveOffset) {
       <HabitPlanner v-if="hasOpenedHabits" ref="habitPlanner" :view="habitView" @return-focus="focusSelectedView" @saved="notifySaved" @failed="messages.error($event)" />
     </div>
 
-    <TaskCaptureDialog ref="captureDialog" :busy="busy" :destinations="activeDestinations" :save="save" />
-    <Dialog v-if="editor" v-model:open="editorOpen" :title="editorTitle" :dismissible="!saving">
-      <form :id="formId" ref="editorForm" class="editor-form" @submit.prevent="submitEditor()">
-        <TextareaField v-if="editor.type === 'task'" v-model="editor.title" label="任务标题"
-          :rows="3" maxlength="80" required :readonly="busy || archivedEditor" />
-        <TextField v-else v-model="editor.title" label="项目名称"
-          maxlength="80" required :readonly="busy || archivedEditor" />
-        <template v-if="editor.type === 'task'">
-          <p v-if="editTask?.completedOn" class="task-completed-date">完成于 <time :datetime="editTask.completedOn">{{ editTask.completedOn }}</time></p>
-          <div class="task-field-pair">
-            <SelectField v-model="editor.destinationProjectId" label="所属项目" :options="destinations" :disabled="busy || archivedEditor" />
-            <DateTimeField v-model="editor.plannedDate" label="计划处理日" min="0001-01-01" max="9999-12-31" :readonly="busy || archivedEditor" />
-          </div>
-          <details class="task-more" :open="showMore" @toggle="showMore = ($event.currentTarget as HTMLDetailsElement).open">
-            <summary>更多任务设置</summary>
-            <div class="task-more-fields">
-              <TextareaField v-model="editor.description" label="任务说明" maxlength="1500" :readonly="busy || archivedEditor" />
-              <fieldset class="task-checklist">
-                <legend>检查项 <span v-if="editor.checklist.length">{{ checklistProgress }}/{{ editor.checklist.length }}</span></legend>
-                <ul v-if="editor.checklist.length">
-                  <li v-for="(item, index) in editor.checklist" :key="item.id">
-                    <Checkbox v-model="item.completed" :label="item.title" :disabled="busy || archivedEditor" />
-                    <IconButton v-if="!archivedEditor" :icon="X" size="sm" :label="`移除检查项：${item.title}`" :disabled="busy"
-                      @click="removeChecklistItem(index)" />
-                  </li>
-                </ul>
-                <div v-if="!archivedEditor && editor.checklist.length < checklistLimit" class="checklist-entry">
-                  <input v-model="stepTitle" class="zj-field-control" placeholder="添加一个步骤" aria-label="新检查项" maxlength="80"
-                    :readonly="busy" @keydown.enter.prevent="addChecklistItem" />
-                  <Button size="sm" :disabled="busy || !stepTitle.trim()" @click="addChecklistItem">添加检查项</Button>
-                </div>
-              </fieldset>
-              <div class="task-field-pair">
-                <DateTimeField v-model="editor.dueDate" label="截止日期（可选）" min="0001-01-01" max="9999-12-31" :readonly="busy || archivedEditor" />
-                <div class="task-link">
-                  <TextField v-model="taskLinkInput" type="url" label="关联链接" placeholder="https://…" autocomplete="off"
-                    :maxlength="taskLinkLimit" :readonly="busy || archivedEditor" :error="linkError" />
-                  <template v-if="savedLink">
-                    <Button v-if="openExternal" size="sm" variant="ghost" @click="openSavedLink">
-                      <template #icon><ExternalLink class="zj-icon" aria-hidden="true" /></template>打开链接
-                    </Button>
-                    <a v-else :href="savedLink" target="_blank" rel="noopener noreferrer">打开链接</a>
-                  </template>
-                </div>
-              </div>
-              <div v-if="!archivedEditor && editProject?.id !== inboxProjectId" class="editor-order" role="group" aria-label="任务顺序">
-                <Button size="sm" :aria-disabled="busy || taskPosition < 1" @click="moveTask(-1)">上移任务</Button>
-                <Button size="sm" :aria-disabled="busy || taskPosition >= editableTasks.length - 1" @click="moveTask(1)">下移任务</Button>
-              </div>
-            </div>
-          </details>
-        </template>
-        <template v-if="editor && editor.type !== 'task' && (canEditProjectDetails || editor.description || editor.dueDate)">
-          <TextareaField v-model="editor.description" label="项目说明（可选）" placeholder="记录项目目标或背景" maxlength="1500"
-            :readonly="busy || !canEditProjectDetails" />
-          <DateTimeField v-model="editor.dueDate" label="项目截止日期（可选）" min="0001-01-01" max="9999-12-31"
-            :readonly="busy || !canEditProjectDetails" />
-        </template>
-        <p v-if="editor && editor.type !== 'task' && !canEditProjectDetails" class="project-detail-availability">更新账号服务后，可填写项目说明和截止日期。</p>
-        <InlineNotice v-if="conflictingFields.length" role="alert" tone="warning">
-          另一端也修改了：{{ conflictingFields.join('、') }}。其余字段会保留最新内容。
-          <template #actions><Button size="sm" :disabled="busy" @click="submitEditor(true)">使用我的修改</Button></template>
-        </InlineNotice>
-        <InlineNotice v-if="editorError" role="alert" tone="warning">未保存 · {{ editorError }}</InlineNotice>
-        <details v-if="editorError === conflictNotice && editProject" class="latest-version" :open="conflictingFields.length > 0">
-          <summary>{{ isLocal ? '查看本机最新版本' : '查看服务端版本' }}</summary>
-          <dl v-if="editor?.type === 'task' && editTask">
-            <dt>标题</dt><dd>{{ editTask.title }}</dd>
-            <dt>说明</dt><dd>{{ editTask.description || '无' }}</dd>
-            <dt>计划处理日</dt><dd>{{ editTask.plan?.date || '无' }}</dd>
-            <dt>截止日期</dt><dd>{{ editTask.dueDate || '无' }}</dd>
-            <dt v-if="editTask.plan?.checklist.length">检查项</dt>
-            <dd v-if="editTask.plan?.checklist.length"><ul><li v-for="item in editTask.plan.checklist" :key="item.id">{{ item.title }} · {{ item.completed ? '已完成' : '待完成' }}</li></ul></dd>
-            <dt v-if="editTask.plan?.link">关联链接</dt><dd v-if="editTask.plan?.link">{{ editTask.plan.link }}</dd>
-            <dt>当前顺序</dt><dd>第 {{ taskPosition + 1 }} 项 · {{ editTask.completed ? '已完成' : '待完成' }}</dd>
-          </dl>
-          <dl v-else>
-            <dt>项目名称</dt><dd>{{ editProject.title }}</dd>
-            <dt>说明</dt><dd>{{ editProject.description || '无' }}</dd>
-            <dt>截止日期</dt><dd>{{ editProject.dueDate || '无' }}</dd>
-            <dt>状态</dt><dd>{{ editProject.archived ? '已归档' : '进行中' }}</dd>
-          </dl>
-        </details>
-      </form>
-      <template #footer>
-        <div v-if="editor" class="editor-actions">
-          <Button v-if="editor.type === 'task' && editProject && !archivedEditor && editTask" size="sm" variant="ghost"
-            :disabled="busy" @click="requestRemoval(editProject, editTask)">删除待办</Button>
-          <Button v-if="editor.type === 'project' && !archivedEditor" variant="ghost" :aria-disabled="busy" @click="archiveProject">归档项目</Button>
-          <Button class="editor-cancel" :aria-disabled="saving" @click="!saving && (editorOpen = false)">{{ archivedEditor ? '关闭' : '取消' }}</Button>
-          <Button v-if="!archivedEditor" type="submit" variant="primary" :form="formId"
-            :disabled="!editor.title.trim()" :aria-disabled="busy">{{ editor.type === 'new' ? '创建项目' : '保存' }}</Button>
-        </div>
-      </template>
-    </Dialog>
+    <TaskCaptureDialog ref="captureDialog" :busy="busy" :supports-planning="isLocal || board?.supportsPlanning === true"
+      :destinations="activeDestinations" :save="save" />
+    <TodoEditorDialog ref="editorDialog" :board="board" :session="sync.session.value" :active-destinations="activeDestinations"
+      :is-local="isLocal" :busy="busy" :saving="saving" :save="save" :open-external="openExternal"
+      @delete-task="requestRemoval" @reveal-project="revealProject" @restore-task-focus="focusRestoredTask"
+      @restore-view-focus="focusCurrentView" @archived="focusBoard" @save-failure="(error, retry) => showSaveFailure(error, '继续编辑', retry)" />
+
     <ConfirmDialog v-if="projectRemovalId" v-model:open="projectRemovalOpen" title="删除项目" :description="projectRemovalDescription"
       confirm-label="确认删除" :error="projectRemovalError" :busy="busy" @confirm="removeProject" />
     <ConfirmDialog v-if="removalTarget" v-model:open="removalOpen" title="删除待办"
@@ -886,29 +587,4 @@ async function moveTask(offset: MoveOffset) {
 }
 .archive-track { block-size: min(24rem, 45dvh); }
 .archive-trigger { align-self: flex-end; }
-.editor-form { display: grid; gap: 12px; }
-.task-completed-date, .project-detail-availability { margin: 0; color: var(--zj-muted); font-size: 12px; }
-.task-more { padding: 8px 10px; border: 1px solid var(--zj-border); border-radius: 7px; }
-.task-more summary { cursor: pointer; font-size: 13px; }
-.task-more-fields { display: grid; gap: 12px; margin-block-start: 10px; }
-.task-checklist { display: grid; gap: 8px; min-inline-size: 0; margin: 0; padding: 8px 10px 10px; border: 1px solid var(--zj-border); border-radius: 8px; }
-.task-checklist legend { font-size: 13px; padding-inline: 3px; }
-.task-checklist legend span { margin-inline-start: 5px; color: var(--zj-muted); }
-.task-checklist ul, .latest-version ul { list-style: none; margin: 0; padding: 0; }
-.task-checklist li { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-block-size: 28px; }
-.task-field-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 10px; align-items: start; }
-.task-field-pair > * { min-inline-size: 0; }
-.checklist-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.checklist-entry input { flex: 1 1 8rem; min-inline-size: 0; }
-.task-link { display: grid; gap: 4px; }
-.task-link > :is(a, button) { justify-self: start; }
-.task-link a { font-size: 12px; color: var(--zj-ink); }
-.editor-order, .editor-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.editor-cancel { margin-inline-start: auto; }
-.latest-version { padding: 8px 10px; border: 1px solid var(--zj-border); border-radius: 7px; font-size: 12px; }
-.latest-version summary { cursor: pointer; }
-.latest-version dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 10px; margin: 8px 0 0; }
-.latest-version dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-.editor-form :deep(button[aria-disabled='true']),
-.editor-actions :deep(button[aria-disabled='true']) { opacity: .5; }
 </style>

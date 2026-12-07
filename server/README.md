@@ -1,6 +1,6 @@
 # Aye 账号服务
 
-独立部署的 Node.js 24 / Fastify / MySQL（InnoDB）服务，提供注册码注册、会话、资料、管理和待办清单同步。注册时，创建账号、个人工作台元数据与核销注册码在同一事务中完成。数据归属见[架构说明](../docs/architecture.md#数据归属与权限)。
+独立部署的 Node.js 24 / Fastify / MySQL（InnoDB）服务，提供注册码注册、会话、资料、管理、待办清单同步和笔记文档同步。注册时，创建账号、个人工作台元数据与核销注册码在同一事务中完成。数据归属见[架构说明](../docs/architecture.md#数据归属与权限)。
 
 ## 本地联调
 
@@ -49,6 +49,8 @@ JSON；失败统一为 `{ "error": "可展示的原因" }`。400 表示输入或
 | PATCH me | 当前会话本人；nickname 必填，avatarRgb 可选：96×96 RGB 像素的 Base64，省略保留、null 清除 → user。login / me 返回头像 PNG data URI 或 null。 |
 | GET project-todos | 当前账号的项目板 → revision、projects，含归档项目。首次读取返回版本 0 和空列表。 |
 | POST project-todos | revision、command → status、board。HTTP 200 表示命令已保存，或需要根据返回的最新版本处理冲突。 |
+| GET / POST notes/catalog | 当前账号的笔记目录。GET 返回 `revision`、`entries`。POST 提交同样结构，返回 `status`、`catalog`。 |
+| GET / POST notes/body | GET 用 `?hash=` 查询正文，返回 `markdown`。POST 传 `hash`、`markdown` 暂存正文，返回 `status: "saved"`。 |
 | GET admin/{users,invites,workspaces,audit} | page 从 1 开始，search 可选 → items、more，每页 25 条 |
 | GET admin/audit 的额外筛选 | 可选 `action`：`auth.login`、`invite.create`、`invite.redeem`、`invite.revoke`、`user.edit`、`user.enable`、`user.disable`、`user.revoke`；不传则查看全部，`search` 按操作者用户名匹配。响应另含 `appliedAction`，为实际应用的类型或 `null`。 |
 | POST admin/invites | batch、count (1–50)、days (1–90) → codes；仅本次响应含完整码 |
@@ -93,6 +95,14 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 项目板声明 `supportsProjectDetails: true` 时支持项目说明和截止日期。项目说明最多 1500 字符；编辑时省略字段保留原值，空说明或 `dueDate: null` 清除对应字段。这些字段随项目快照保存，不需要数据库迁移。
 
 项目板声明 `supportsTaskCompletionDate: true` 时，`task.complete` 可在完成操作中传 `completedOn`（`YYYY-MM-DD`，客户端本地日期）。旧客户端省略该字段时以服务端 UTC 日期记录新的完成操作；重新打开任务会删除日期，重复完成不会覆盖原日期。旧快照中没有日期的已完成任务保持无日期。该字段随任务快照存储，无需迁移。
+
+### 笔记文档
+
+`005_notes.sql` 创建目录表，`006_note_bodies.sql` 创建正文表。两表都按登录账号隔离，管理接口不提供正文或目录读取。每次写入都在事务中重新检查会话。首次读取目录返回修订号 `0` 和空数组。
+
+每个目录节点包含 `id`、`parentId`、`kind`、`title`、`updatedAt`、`deletedAt` 和 `hash`。根节点的 `parentId` 为 `null`，文件夹的 `hash` 为 `null`，文档的 `hash` 是 UTF‑8 正文的 64 位小写十六进制 SHA‑256。`updatedAt` 和 `deletedAt` 使用毫秒时间戳，未删除时 `deletedAt` 为 `null`。最多 240 个节点（含回收站）、12 层文件夹和 96 KiB 单篇正文。
+
+客户端先提交缺少的正文，再带读取时的修订号提交目录。正文哈希已存在时可以重复提交。目录内容相同时返回 `status: "saved"` 和现有版本。修订号过期且内容不同时返回 HTTP 200、`status: "conflict"` 和最新目录。HTTP 409 表示有被引用的正文未暂存，或暂存空间已达账号上限。已引用正文保留，未引用正文满一天后可由清理任务移除。每个账号的正文与暂存一并计入 64 MiB 配额。
 
 ## 开发与验证
 

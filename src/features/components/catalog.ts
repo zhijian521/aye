@@ -39,7 +39,7 @@ export const componentGroups: readonly CatalogGroup[] = [
     { id: 'SidebarToggle', label: '侧栏开关', icon: ZhijianIcons.SidebarToggleIcon, detail: '悬停或用 Tab 键聚焦，查看统一提示；展开时深色竖条在左，收起时在右，操作名称同步切换。' },
     { id: 'Tabs', label: '标签页', icon: ZhijianIcons.SharedProjectsIcon, detail: '点击标签或用方向键切换，面板内容随当前标签变化。' },
     { id: 'Pagination', label: '分页', icon: ZhijianIcons.ReviewIcon, detail: '翻页箭头复用图标按钮，当前页用深灰底板标记。支持默认和小尺寸，总页数未知时只展示可到达的页码。' },
-    { id: 'DocumentTree', label: '文件树', icon: ZhijianIcons.FolderOpenIcon, detail: '点击文件夹平滑展开或收起；减少动画时立即切换。输入关键词可过滤节点并显示其父级。' },
+    { id: 'DocumentTree', label: '文件树', icon: ZhijianIcons.FolderOpenIcon, detail: '点击名称选中文档或文件夹，使用箭头展开子节点。搜索保留匹配节点及其父级。' },
   ] },
   { id: 'controls', section: 'basics', label: '按钮表单', icon: ZhijianIcons.SharedProjectsIcon, description: '对照按钮样式，试用输入、选择与开关。', items: [
     controlExamples.Button,

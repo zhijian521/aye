@@ -1,5 +1,5 @@
 import { h, withDirectives } from 'vue'
-import { ActionMenu, AppShell, Button, Checkbox, Dialog, DocumentTree, IconRail, Kbd, MetricBreakdown, MetricCard, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, Pagination, vTooltip, ZhijianIcons, type ActionMenuItem, type DocumentNode, type RailFlyoutMenu, type SegmentOption, type SelectOption, type ShortcutItem, type StatusTone } from 'zhijian-ui'
+import { ActionMenu, AppShell, Button, Checkbox, Dialog, DocumentTree, IconRail, Kbd, MetricBreakdown, MetricCard, PageHeading, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, Pagination, vTooltip, ZhijianIcons, type ActionMenuItem, type DocumentNode, type RailFlyoutMenu, type SegmentOption, type SelectOption, type ShortcutItem, type StatusTone } from 'zhijian-ui'
 import {
   ConfirmDialog, DataTable, DateTimeField, Disclosure, FileField, ProgressIndicator, TextareaField,
   type DataTableColumn, type DataTableRow, ActivityStrip, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart,
@@ -8,7 +8,11 @@ import {
 } from 'zhijian-ui'
 import 'zhijian-ui/style.css'
 
-const nodes: DocumentNode[] = [{ id: 'demo', label: 'Example' }]
+const nodes: DocumentNode[] = [
+  { id: 'demo', label: 'Example' },
+  { id: 'empty', label: '空文件夹', kind: 'folder' },
+  { id: 'note', label: '笔记', kind: 'document' },
+]
 
 const segments: readonly SegmentOption[] = [{ value: 'chart', label: '图表', icon: ZhijianIcons.ActivityIcon }]
 const statusTone: StatusTone = 'pending'
@@ -26,6 +30,8 @@ const tooltip: NonNullable<Parameters<NonNullable<typeof vTooltip.mounted>>[1]['
 
 type FlyoutTrigger = Parameters<NonNullable<InstanceType<typeof RailFlyout>['$slots']['default']>>[0]
 type ActionMenuTrigger = Parameters<NonNullable<InstanceType<typeof ActionMenu>['$slots']['default']>>[0]
+type PageHeadingDescription = NonNullable<InstanceType<typeof PageHeading>['$slots']['description']>
+const pageHeadingDescription: PageHeadingDescription = () => [h('nav', '根目录')]
 
 export function resetSidebar(shell: InstanceType<typeof AppShell>) {
   shell.scrollSidebarToTop()
@@ -43,6 +49,7 @@ export const examples = [
   h(Dialog, { open: false, title: '阅读', size: 'viewport', chrome: 'floating-close' }),
   h(Dialog, { open: false, title: '编辑账目', size: 'lg', dismissible: false, 'onUpdate:open': (open: boolean) => void open }),
   h(SurfacePanel, { corners: 'all', variant: 'quiet' }),
+  h(PageHeading, { title: '文档' }, { description: pageHeadingDescription }),
   withDirectives(h('button', '完成'), [[vTooltip, '返回预览', tooltip]]),
   h(Button, { variant: 'primary', size: 'sm', type: 'submit', loading: true }),
   h(Button, { variant: 'outline', outlineStyle: 'dashed' }),
@@ -74,7 +81,7 @@ export const examples = [
   }),
   h(IsometricBarChart, { label: '立体运行分布', highlightedEventId: 'a', currentMarker: '当前', points: [{ id: 'a', label: '08:00', actual: 1, planned: 3, current: true }] satisfies readonly DotDistributionPoint[] }),
   h(DotDistributionChart, { label: '运行分布', highlightedEventId: 'm1', currentMarker: '当前 11:02', points: [{ id: 'm1', label: '周一', tickLabel: '一', actual: null, planned: 2, current: true }] satisfies readonly DotDistributionPoint[] }),
-  h(DocumentTree, { nodes, modelValue: 'demo' }),
+  h(DocumentTree, { nodes, modelValue: 'demo', expanded: [], label: '目录', emptyText: '目录为空', noMatchesText: '无匹配结果' }),
   h(ZhijianIcons.WalletIcon, { class: 'zj-icon' }),
   h(RailFlyout, { menu: flyout, onSelect: (id: string) => id }, {
     default: ({ triggerAttrs, openMenu }: FlyoutTrigger) => h('button', { ...triggerAttrs, onClick: openMenu }, '工作台'),

@@ -34,6 +34,10 @@ pub enum AccountOperation {
     UpdateUser,
     ReadProjectTodos,
     UpdateProjectTodos,
+    ReadNotesCatalog,
+    ReadNoteBody,
+    StoreNoteBody,
+    UpdateNotesCatalog,
 }
 
 impl AccountOperation {
@@ -54,6 +58,10 @@ impl AccountOperation {
             UpdateUser => (Method::POST, "admin/update-user", true),
             ReadProjectTodos => (Method::GET, "project-todos", true),
             UpdateProjectTodos => (Method::POST, "project-todos", true),
+            ReadNotesCatalog => (Method::GET, "notes/catalog", true),
+            ReadNoteBody => (Method::GET, "notes/body", true),
+            StoreNoteBody => (Method::POST, "notes/body", true),
+            UpdateNotesCatalog => (Method::POST, "notes/catalog", true),
         }
     }
 }
@@ -67,6 +75,7 @@ pub struct AccountRequest {
     page: Option<u32>,
     search: Option<String>,
     action: Option<String>,
+    hash: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -95,6 +104,20 @@ fn endpoint(origin: &str, path: &str) -> Result<Url, &'static str> {
 
 fn account_url(request: &AccountRequest, path: &str) -> Result<Url, &'static str> {
     let mut url = endpoint(&request.origin, path)?;
+    if matches!(request.operation, AccountOperation::ReadNoteBody) {
+        let hash = request
+            .hash
+            .as_deref()
+            .filter(|value| {
+                value.len() == 64
+                    && value
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            })
+            .ok_or("文档校验值无效。")?;
+        url.query_pairs_mut().append_pair("hash", hash);
+        return Ok(url);
+    }
     if let Some(page) = request.page {
         let mut query = url.query_pairs_mut();
         query
@@ -114,6 +137,11 @@ pub async fn request_aye_account(
 ) -> Result<AccountResponse, String> {
     let (method, path, authenticated) = request.operation.route();
     let url = account_url(&request, path)?;
+    let response_limit = if matches!(request.operation, AccountOperation::ReadNoteBody) {
+        640 * 1024
+    } else {
+        256 * 1024
+    };
     let mut outgoing = client
         .0
         .request(method, url)
@@ -132,10 +160,12 @@ pub async fn request_aye_account(
     }
     if let Some(body) = request.body {
         let body = body.to_string();
-        let limit = if matches!(request.operation, AccountOperation::UpdateProjectTodos) {
-            256 * 1024
-        } else {
-            42_000
+        let limit = match request.operation {
+            AccountOperation::StoreNoteBody => 640 * 1024,
+            AccountOperation::UpdateProjectTodos | AccountOperation::UpdateNotesCatalog => {
+                256 * 1024
+            }
+            _ => 42_000,
         };
         if body.len() > limit {
             return Err("请求内容过大。".into());
@@ -158,7 +188,7 @@ pub async fn request_aye_account(
     }
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(network_error)? {
-        if bytes.len() + chunk.len() > 256 * 1024 {
+        if bytes.len() + chunk.len() > response_limit {
             return Err("服务响应过大。".into());
         }
         bytes.extend_from_slice(&chunk);
@@ -184,6 +214,7 @@ mod tests {
             page: Some(2),
             search: Some("reader & member".into()),
             action: Some("invite.redeem".into()),
+            hash: None,
         };
         assert_eq!(
             account_url(&request, "admin/audit").unwrap().as_str(),
@@ -194,6 +225,41 @@ mod tests {
             account_url(&request, "admin/users").unwrap().as_str(),
             "https://aye.example.org/api/v1/admin/users?page=2&search=reader+%26+member"
         );
+    }
+
+    #[test]
+    fn note_body_reads_use_the_scoped_hash_query() {
+        let mut request = AccountRequest {
+            origin: "http://127.0.0.1:3100".into(),
+            operation: AccountOperation::ReadNoteBody,
+            token: None,
+            body: None,
+            page: Some(2),
+            search: Some("ignored".into()),
+            action: None,
+            hash: Some("a1".repeat(32)),
+        };
+        let (method, path, authenticated) = request.operation.route();
+        assert_eq!(
+            (method, path, authenticated),
+            (Method::GET, "notes/body", true)
+        );
+        assert_eq!(
+            account_url(&request, path).unwrap().as_str(),
+            format!(
+                "http://127.0.0.1:3100/api/v1/notes/body?hash={}",
+                "a1".repeat(32)
+            )
+        );
+        for invalid in [
+            None,
+            Some("a".repeat(63)),
+            Some("A".repeat(64)),
+            Some("&key=x".into()),
+        ] {
+            request.hash = invalid;
+            assert!(account_url(&request, path).is_err());
+        }
     }
 
     #[test]

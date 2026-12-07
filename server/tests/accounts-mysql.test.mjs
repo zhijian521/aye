@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { migrateAccounts } from '../dist/admin-setup.js'
 import test from 'node:test'
 import { buildApp } from '../dist/app.js'
 import { openDatabase, pruneSessions } from '../dist/db.js'
+import { pruneNoteBodies } from '../dist/notes.js'
 import { hashPassword, secret } from '../dist/security.js'
 
 // 只接受显式启用的、无已有表的本机测试库，不删除数据，也不读取开发 .env。
@@ -18,7 +19,7 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   const [versions] = await db.query('SELECT version FROM aye_schema_migrations ORDER BY version')
   assert.deepEqual(
     versions.map(({ version }) => version),
-    [1, 2, 3, 4],
+    [1, 2, 3, 4, 5, 6],
   )
   // 模拟旧库已建索引，或 DDL 完成后尚未来得及记下版本。
   await db.execute('DELETE FROM aye_schema_migrations WHERE version=3')
@@ -101,6 +102,63 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     supportsProjectDetails: true,
     supportsTaskCompletionDate: true,
   })
+  const markdown = '# 独立测试\n\n正文'
+  const hash = createHash('sha256').update(markdown).digest('hex')
+  const note = {
+    id: randomUUID(),
+    kind: 'document',
+    title: '笔记',
+    parentId: null,
+    hash,
+    updatedAt: 1,
+    deletedAt: null,
+  }
+  const readNote = (name, identity) =>
+    app.inject({
+      url: `/api/v1/notes/${name}`,
+      headers: identity ? { authorization: `Bearer ${identity}` } : {},
+    })
+  const catalog = (revision, entries) => post('notes/catalog', { revision, entries }, session)
+  assert.equal((await readNote('catalog')).statusCode, 401)
+  assert.deepEqual((await readNote('catalog', session)).json(), { revision: 0, entries: [] })
+  assert.equal((await catalog(0, [note])).statusCode, 409)
+  assert.equal((await post('notes/body', { hash, markdown: 'wrong' }, session)).statusCode, 400)
+  assert.equal((await post('notes/body', { hash, markdown }, session)).statusCode, 200)
+  assert.equal((await post('notes/body', { hash, markdown }, session)).statusCode, 200)
+  assert.deepEqual((await readNote(`body?hash=${hash}`, session)).json(), { markdown })
+  assert.equal((await readNote(`body?hash=${hash}`, token)).statusCode, 404)
+  assert.equal((await post('notes/catalog', { revision: 0, entries: [note] }, token)).statusCode, 409)
+  assert.equal((await catalog(0, [{ ...note, id: '00000000-0000-0000-0000-000000000000' }])).statusCode, 400)
+  assert.equal((await catalog(0, [{ ...note, parentId: note.id }])).statusCode, 400)
+  const noteWrites = await Promise.all([catalog(0, [note]), catalog(0, [{ ...note, title: '另一版本' }])])
+  const noteResults = noteWrites.map((response) => response.json())
+  assert.deepEqual(noteResults.map((result) => result.status).sort(), ['conflict', 'saved'])
+  assert.deepEqual(noteResults[0].catalog, noteResults[1].catalog)
+  const savedCatalog = noteResults[0].catalog
+  assert.deepEqual((await catalog(0, savedCatalog.entries)).json(), {
+    status: 'saved',
+    catalog: savedCatalog,
+  })
+  assert.deepEqual((await readNote('catalog', token)).json(), { revision: 0, entries: [] })
+  assert.deepEqual((await readNote('catalog', session)).json(), savedCatalog)
+  await db.execute(
+    'UPDATE aye_note_bodies SET retained_at=CURRENT_TIMESTAMP-INTERVAL 2 DAY WHERE owner_id=?',
+    [user.id],
+  )
+  await pruneNoteBodies(db)
+  assert.deepEqual((await readNote(`body?hash=${hash}`, session)).json(), { markdown })
+  const removedCatalog = (await catalog(savedCatalog.revision, [])).json()
+  assert.equal(removedCatalog.status, 'saved')
+  assert.deepEqual(removedCatalog.catalog.entries, [])
+  assert.equal((await catalog(savedCatalog.revision, savedCatalog.entries)).json().status, 'conflict')
+  await pruneNoteBodies(db)
+  assert.equal((await readNote(`body?hash=${hash}`, session)).statusCode, 200)
+  await db.execute(
+    'UPDATE aye_note_bodies SET retained_at=CURRENT_TIMESTAMP-INTERVAL 2 DAY WHERE owner_id=?',
+    [user.id],
+  )
+  await pruneNoteBodies(db)
+  assert.equal((await readNote(`body?hash=${hash}`, session)).statusCode, 404)
   const [expired] = await db.execute(
     'UPDATE aye_sessions SET expires_at=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE user_id=?',
     [user.id],

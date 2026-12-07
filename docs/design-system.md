@@ -57,7 +57,7 @@ const sidebarOpen = ref(true)
 
 工作台右侧页面由外壳统一提供四边等宽的内容内边距（桌面 18 px、浏览器 30 px）；页面仅负责内部排版。
 
-`PageHeading` 默认使用 18 px 主标题和 12 px 说明，工作台二级侧栏标题保持 16 px。说明在主标题后按文字基线对齐，空间不足时自然换行；右侧操作区可独立换行。
+`PageHeading` 默认使用 18 px 主标题和 12 px 说明，工作台二级侧栏标题保持 16 px。说明在主标题后按文字基线对齐，空间不足时自然换行；右侧操作区可独立换行。可用 `description` 插槽放置面包屑等内容，沿用说明的字号和位置。
 
 工作台一级导航用 18 px 图标，二级菜单和浮出菜单沿用 16 px。双灰阶图标以圆头轮廓定形，用次级灰线分段或在图形内部铺一层灰面，不在图标外新增底板。二级菜单、搜索结果和浮出菜单沿用侧栏开关的灰色与近黑色；黑色用于主要轮廓，灰色用于辅线或内面，不随文字颜色或选中态变色。侧栏开关保留灰框和深色竖条，展开时竖条在左，收起时在右。深色一级栏使用近白主线与低对比内面。可用 `--zj-icon-detail` 和 `--zj-icon-outline` 分别覆盖主线与次级用色。首页快捷入口、工具箱和组件目录复用 `ZhijianIcons` 中相同的图形。梦幻助手保留书法「梦」字轮廓；顶部品牌标记、游戏素材、语义状态色和简单的操作箭头不随导航改色。
 
@@ -72,6 +72,8 @@ const sidebarOpen = ref(true)
 `Dialog` 是可独立打包的原生模态外壳：通过 `v-model:open` 控制，`title` 提供可访问名称，可选 `description`、`size`（`sm` / `md` / `lg` / `viewport`）。`viewport` 在当前窗口内四周留边并填满可用高度，正文填充标题和页脚之间的区域。默认内容可滚动，`icon` 和 `footer` 可选。阅读场景可使用 `chrome="floating-close"` 隐藏标题栏及页脚，正文从上内边距开始，关闭按钮悬浮在正文右上角；`title` 和 `description` 仍供辅助技术读取。原生模态负责阻止背景交互及管理焦点；用 `autofocus` 指定首次聚焦。右上关闭、Esc 和点击遮罩都受 `dismissible` 约束，保存中可禁止意外关闭，保存成功由调用方更新 `open`。组件不提供业务验证，不访问 Tauri；业务弹窗使用同一外壳，不各自实现遮罩和焦点逻辑。
 
 `SurfacePanel` 仅提供 `raised`、`glass` 和 `quiet` 三种材质。总览和实验图使用 `quiet`，不另铺高亮底色。默认无角标；`corners`（`true`）保留左上、左下双线角标，`corners="all"` 则显示四角。角标只作装饰，不遮挡操作。
+
+「今天要做」色样展示待办任务卡使用的无角标浮起面板。
 
 `ShortcutCard` 组合四角浮起面板与操作行，列数随卡片宽度调整。传入 `readonly ShortcutItem[]`，每项提供唯一 `id`、`label`，以及可选的 `icon` 和 `description`。点击或通过键盘激活时发出 `select`，参数为入口 ID，由调用方决定如何处理；卡片不依赖应用路由。
 
@@ -112,6 +114,7 @@ const sidebarOpen = ref(true)
 | `InlineNotice` | 默认插槽为正文，可用 `tone` 与 `actions`。常驻提示不设 `alert`；动态反馈若需要播报，在具体更新文案上设置 `role="status"`。 |
 | `MessageHost` | 用 `createMessageQueue()` 新建一个作用域内独立的队列，在同一作用域挂载一个 `<MessageHost :queue="message" />`。调用 `message.success(text)`、`info`、`warning`、`error` 或 `show(text, { tone, duration, action })`。默认显示 4.2 秒、最多 3 条，支持手动关闭，悬停或聚焦时暂停；`duration: 0` 保持显示至手动关闭或队列更新。短提示默认在窗口顶部居中、距顶 28px，可通过 `--zj-message-top` 覆盖。统一使用主题灰底，仅用图标颜色区分状态，边框保持中性。不抢焦点、不占布局，尊重减少动画设置。临时操作（如撤销）用 `action: { label, onClick }`；回调完成后可用消息 ID 调用 `dismiss(id)`。仅在原操作入口已移除、需要明确交接键盘焦点时，渲染后调用宿主的 `focusAction(id)`。表单错误和需要持续可见的处理入口仍用内联提示。 |
 | `IconButton` / `IndicatorDot` | 图标按钮复用 `Button` 的 34 / 28 px 尺寸、禁用、加载和焦点；必须传 `label`。提醒点放在 `indicator` 插槽，或与可见状态文字并列。圆点不播报；例如未读时按钮标签应写成「通知，有未读消息」。 |
+| `DocumentTree` | `nodes` 接收 `DocumentNode`，使用稳定 `id` 和 `label`。`kind` 可为 `folder` 或 `document`，可用 `children` 描述层级。文件夹的名称负责选中，独立箭头负责展开，空文件夹仍可选中。省略 `kind` 的旧节点保留点击名称同时选中和展开的行为。`v-model` 控制选中 ID，`v-model:expanded` 控制展开 ID，`query` 按标题筛选并展开匹配路径。`label`、`emptyText` 和 `noMatchesText` 可本地化。 |
 | `Disclosure` | `summary` 为触发文字，默认插槽放内容；可选 `v-model:open` 与原生 `details` 双向同步，默认关闭，不套卡片。使用旋转的灰阶箭头，支持的浏览器平滑收合，减少动画时即时切换。 |
 | `ConfirmDialog` | `v-model:open`、`title`、`description` 必填；`confirmLabel/cancelLabel` 配置文案。默认聚焦取消；`confirm` 只通知，不自动关闭。宿主在提交时设置 `busy` 锁定关闭和重复确认，失败设置 `error` 保留弹窗，成功后关闭。 |
 | `DataTable` | `label` 命名表格，`columns: readonly DataTableColumn[]` 按 `key` 取值，`numeric` 指定右对齐；`rows: readonly DataTableRow[]` 的 `id` 稳定，`cells` 按列键存已格式化字符串或数值。首列是行标题；0、负数原样显示，缺值显示「—」，空表可用 `emptyLabel` 说明。仅溢出时增加可键盘聚焦的滚动区域。 |

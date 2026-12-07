@@ -1,0 +1,55 @@
+<script setup lang="ts">
+import { ChevronRight } from '@lucide/vue'
+
+defineProps<{ folders: readonly { id: string; title: string }[] }>()
+const emit = defineEmits<{ navigate: [id: string] }>()
+</script>
+
+<template>
+  <nav class="notes-breadcrumb" aria-label="文档路径">
+    <ol>
+      <li><button type="button" @click="emit('navigate', '')">根目录</button></li>
+      <li v-for="folder in folders" :key="folder.id">
+        <ChevronRight class="zj-icon" aria-hidden="true" />
+        <button type="button" @click="emit('navigate', folder.id)">{{ folder.title }}</button>
+      </li>
+    </ol>
+  </nav>
+</template>
+
+<style scoped>
+.notes-breadcrumb {
+  min-inline-size: 0;
+}
+.notes-breadcrumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.notes-breadcrumb li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
+.notes-breadcrumb .zj-icon {
+  flex: none;
+  inline-size: 11px;
+  block-size: 11px;
+}
+.notes-breadcrumb button {
+  min-inline-size: 0;
+  border: 0;
+  border-radius: 3px;
+  padding: 2px 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.notes-breadcrumb button:hover { text-decoration: underline; }
+</style>

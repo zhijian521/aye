@@ -757,6 +757,14 @@ test('component gallery groups searchable controls and verifies native selection
   const outline = componentPreview(page, '按钮 · Button').getByRole('button', { name: '查看日志' })
   await expect(outline).toHaveCSS('border-top-style', 'dashed')
   await expect(outline).toHaveCSS('transition-duration', '0s')
+
+  await search.fill('SurfacePanel')
+  await nav.getByRole('button', { name: 'SurfacePanel', exact: true }).press('Enter')
+  const panels = componentPreview(page, '内容面板 · SurfacePanel').locator('.panel-examples > .surface-panel')
+  await expect(panels).toHaveText(['浮起面板', '反光面板', '浅底面板', '今天要做'])
+  const card = panels.filter({ hasText: '今天要做' })
+  await expect(card).toHaveClass(/\bis-raised\b/)
+  await expect(card.locator('button, input, time, svg')).toHaveCount(0)
 })
 
 test('component overview adapts its columns and keeps sample data and queue reachable by keyboard', async ({ page }) => {

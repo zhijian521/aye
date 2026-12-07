@@ -2,9 +2,10 @@ html { background: #a8a8a8; }
 html:has(.workbench:not(.is-desktop)) { scrollbar-width: none; }
 body { margin: 0; }
 .workbench {
+  --workspace-web-gutter: 50px;
   box-sizing: border-box;
   min-height: 100vh;
-  padding: 50px clamp(16px, 4.1vw, 72px);
+  padding: var(--workspace-web-gutter) clamp(16px, 4.1vw, 72px);
   background:
     radial-gradient(ellipse at 83% 0%, #aaa 0%, #a6a6a6 38%, #a8a8a800 75%),
     radial-gradient(ellipse at 24% 69%, #7f7f7f 0%, #8d8d8d 52%, #aaa 100%);
@@ -44,16 +45,23 @@ body { margin: 0; }
 .workspace-page-content { padding: var(--workspace-page-padding); }
 .workspace-page:focus { outline: none; }
 .workspace-sync-conflict p { margin: 0; font-size: 13px; line-height: 1.5; }
-.shell-main:has(.project-todos-page),
-.workspace-page:has(> .workspace-page-content > .project-todos-page),
-.workspace-page-content:has(> .project-todos-page) {
+.shell-main:has(:is(.project-todos-page, .notes-page)),
+.workspace-page:has(> .workspace-page-content > :is(.project-todos-page, .notes-page)),
+.workspace-page-content:has(> :is(.project-todos-page, .notes-page)) {
   display: flex;
   flex-direction: column;
   min-block-size: 0;
 }
-.workspace-page:has(> .workspace-page-content > .project-todos-page),
-.workspace-page-content:has(> .project-todos-page) { flex: 1; }
-.workbench:not(.is-desktop) > .workspace:has(.project-todos-page) { min-block-size: calc(100dvh - 100px); }
+.workspace-page:has(> .workspace-page-content > :is(.project-todos-page, .notes-page)),
+.workspace-page-content:has(> :is(.project-todos-page, .notes-page)) { flex: 1; }
+.workspace-page:has(> .workspace-page-content > .notes-page) { overflow: auto; }
+.workbench:not(.is-desktop) > .workspace:has(.project-todos-page) {
+  min-block-size: calc(100dvh - 2 * var(--workspace-web-gutter));
+}
+.workbench:not(.is-desktop) > .workspace:has(.notes-page) {
+  block-size: calc(100dvh - 2 * var(--workspace-web-gutter));
+  min-block-size: 0;
+}
 /* Animate the incoming page once; the scrollport and panel background never unmount. */
 @media (prefers-reduced-motion: no-preference) {
   .workspace-page-content { animation: workspace-page-enter var(--zj-motion-fast) ease-out; }
@@ -83,11 +91,10 @@ body { margin: 0; }
 }
 
 @media (max-width: 760px) {
-  .workbench:not(.is-desktop) { padding: 18px 12px; }
+  .workbench:not(.is-desktop) { --workspace-web-gutter: 18px; padding-inline: 12px; }
   .workbench:not(.is-desktop) .workspace { --zj-rail-width: 47px; }
   .workbench:not(.is-desktop) :is(.rail-upper, .rail-lower) { padding-inline: 4px; }
   .workspace-sidebar, .workspace-sidebar-title { padding-inline: 14px; }
-  .workbench:not(.is-desktop) > .workspace:has(.project-todos-page) { min-block-size: calc(100dvh - 36px); }
 }
 
 /* Native window overrides: retain the transparent gutter and frameless toolbar. */

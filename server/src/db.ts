@@ -54,9 +54,14 @@ export async function rows<T extends RowDataPacket = RowDataPacket>(
   const [result] = await db.execute<T[]>(sql, params)
   return result
 }
-export async function transaction<T>(db: Pool, fn: (c: PoolConnection) => Promise<T>) {
+export async function transaction<T>(
+  db: Pool,
+  fn: (c: PoolConnection) => Promise<T>,
+  isolation?: 'READ COMMITTED',
+) {
   const c = await db.getConnection()
   try {
+    if (isolation) await c.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED')
     await c.beginTransaction()
     const result = await fn(c)
     await c.commit()
@@ -80,6 +85,8 @@ export async function verifySchema(db: Pool) {
     'SELECT image FROM aye_user_avatars LIMIT 0',
     'SELECT expires_at FROM aye_sessions FORCE INDEX (idx_aye_sessions_expiry) LIMIT 0',
     'SELECT owner_id,revision,projects FROM aye_project_todos LIMIT 0',
+    'SELECT owner_id,revision,entries FROM aye_note_catalogs LIMIT 0',
+    'SELECT owner_id,hash,markdown,bytes,referenced,retained_at FROM aye_note_bodies LIMIT 0',
   ])
     await db.query(sql)
 }

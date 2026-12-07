@@ -1,0 +1,160 @@
+import { computed, ref, shallowRef, watch } from 'vue'
+import type { Ref } from 'vue'
+import type { NotesCloudApi, NotesEntry, NotesSession } from '../../contracts/notes'
+import type { DocumentNode } from '../../ui'
+import { bodyHash, descendants, isActive, maxBackupBytes, normalizedTitle, readBackup, sameEntry } from './notes-data'
+import { createNotesSync } from './notes-sync'
+import { emptyLibrary, readBackupSnapshot, readLibrary, replaceLibrary, writeEntry } from './notes-storage'
+import type { NotesLibrary } from './notes-storage'
+
+const preferencesKey = 'aye.notes.preferences'
+
+function readPreferences() {
+  try {
+    const data = JSON.parse(localStorage.getItem(preferencesKey) ?? '{}') as Record<string, unknown>
+    if (!data || typeof data !== 'object') return {}
+    return {
+      selected: typeof data.selected === 'string' ? data.selected : undefined,
+      expanded: Array.isArray(data.expanded) ? data.expanded.filter((value): value is string => typeof value === 'string').slice(0, 240) : undefined,
+      directoryOpen: typeof data.directoryOpen === 'boolean' ? data.directoryOpen : undefined,
+    }
+  } catch { return {} }
+}
+
+export function downloadNotesFile(name: string, data: string, type: string) {
+  const url = URL.createObjectURL(new Blob([data], { type }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+export function createNotesWorkspace(active: Readonly<Ref<boolean>>, session: Readonly<Ref<NotesSession | undefined>>, connect: (generation: number) => NotesCloudApi) {
+  const preferences = readPreferences()
+  const library = shallowRef<NotesLibrary>(emptyLibrary)
+  const loading = ref(true)
+  const error = ref('')
+  const selected = ref(preferences.selected ?? '')
+  const expanded = ref<readonly string[]>(preferences.expanded ?? [])
+  const directoryOpen = ref(preferences.directoryOpen ?? true)
+  const query = ref('')
+  const byId = computed(() => new Map(library.value.entries.map(item => [item.id, item])))
+  const live = computed(() => library.value.entries.filter(item => isActive(item, byId.value)))
+  const tree = computed(() => {
+    const children = new Map<string | null, NotesEntry[]>()
+    for (const entry of live.value) {
+      const siblings = children.get(entry.parentId) ?? []
+      siblings.push(entry)
+      children.set(entry.parentId, siblings)
+    }
+    function branch(parentId: string | null): DocumentNode[] {
+      return (children.get(parentId) ?? []).sort((a, b) => a.kind === b.kind ? a.title.localeCompare(b.title, 'zh-CN')
+        : a.kind === 'folder' ? -1 : 1).map(entry => ({
+        id: entry.id, label: entry.title, kind: entry.kind, ...(entry.kind === 'folder' && { children: branch(entry.id) }),
+      }))
+    }
+    return branch(null)
+  })
+  const current = computed(() => live.value.find(item => item.id === selected.value))
+  const trash = computed(() => library.value.entries.filter(entry => entry.deletedAt !== null).sort((a, b) => b.deletedAt! - a.deletedAt!))
+  const destination = computed(() => current.value?.kind === 'folder' ? current.value.id : current.value?.parentId ?? null)
+  const sync = createNotesSync(session, connect, publish)
+  let initialized = false
+  let pendingRead: Promise<void> | undefined
+  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('aye.notes') : undefined
+
+  function publish(next: NotesLibrary, broadcast = true) {
+    if (next.generation < library.value.generation) return
+    const changed = next.generation !== library.value.generation
+    library.value = next
+    if (changed && broadcast) channel?.postMessage(next.generation)
+  }
+
+  function refresh() {
+    if (pendingRead) return pendingRead
+    pendingRead = readLibrary().then(next => {
+      publish(next, false)
+      initialized = true
+      error.value = ''
+    }).catch(cause => { error.value = cause instanceof Error ? cause.message : '无法读取本机笔记。' })
+      .finally(() => { loading.value = false; pendingRead = undefined })
+    return pendingRead
+  }
+
+  function focus() {
+    if (active.value) void refresh().then(() => { if (initialized) return sync.sync() })
+  }
+
+  channel?.addEventListener('message', () => { if (active.value) void refresh() })
+  window.addEventListener('focus', focus)
+  window.addEventListener('online', focus)
+  watch(active, value => { if (value) focus() }, { immediate: true })
+  watch(session, () => { sync.reset(); focus() })
+  watch([selected, expanded, directoryOpen], () => {
+    try { localStorage.setItem(preferencesKey, JSON.stringify({ selected: selected.value, expanded: expanded.value, directoryOpen: directoryOpen.value })) }
+    catch { /* 笔记数据独立于显示偏好。 */ }
+  })
+
+  function paths(id: string | null) {
+    const result: NotesEntry[] = []
+    for (let next = id ? byId.value.get(id) : undefined; next; next = next.parentId ? byId.value.get(next.parentId) : undefined) result.unshift(next)
+    return result
+  }
+
+  function show(entry: NotesEntry) {
+    expanded.value = [...new Set([...expanded.value, ...paths(entry.parentId).map(item => item.id)])]
+    selected.value = entry.id
+    query.value = ''
+  }
+
+  function committed(next: NotesLibrary) {
+    publish(next)
+    sync.schedule()
+  }
+
+  async function create(kind: 'folder' | 'document', title: string, parentId: string | null, markdown = '') {
+    const common = { id: crypto.randomUUID(), parentId, title: normalizedTitle(title), updatedAt: Date.now(), deletedAt: null }
+    const entry: NotesEntry = kind === 'folder' ? { ...common, kind, hash: null } : { ...common, kind, hash: await bodyHash(markdown) }
+    committed(await writeEntry(entry, undefined, markdown))
+    show(entry)
+    return entry
+  }
+
+  async function change(entry: NotesEntry, fields: Partial<Pick<NotesEntry, 'title' | 'parentId' | 'deletedAt'>>) {
+    const next: NotesEntry = { ...entry, ...fields, updatedAt: Date.now() }
+    if (fields.title !== undefined) next.title = normalizedTitle(fields.title)
+    if (!sameEntry(entry, next)) committed(await writeEntry(next, entry))
+  }
+
+  async function removeForever(entry: NotesEntry) {
+    const snapshot = library.value
+    const removed = new Set([entry.id, ...descendants(snapshot.entries, entry.id).map(item => item.id)])
+    committed(await replaceLibrary(snapshot.generation, snapshot.entries.filter(item => !removed.has(item.id)), {}, snapshot.baseline))
+  }
+
+  function restore(entry: NotesEntry) {
+    const parent = entry.parentId ? byId.value.get(entry.parentId) : undefined
+    const original = parent && isActive(parent, byId.value)
+    return change(entry, { deletedAt: null, parentId: original ? entry.parentId : null })
+  }
+
+  async function exportBackup() {
+    const backup = await readBackupSnapshot()
+    downloadNotesFile(`aye-notes-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(backup), 'application/json')
+  }
+
+  async function restoreBackup(file: File) {
+    if (file.size > maxBackupBytes) throw new Error('备份文件过大。')
+    const snapshot = await readLibrary()
+    const restored = await readBackup(JSON.parse(await file.text()))
+    committed(await replaceLibrary(snapshot.generation, restored.entries, restored.bodies, snapshot.baseline))
+  }
+
+  return { library, loading, error, selected, expanded, directoryOpen, query, current, trash, tree, destination, live, byId, sync,
+    create, change, restore, removeForever, paths, show, refresh, committed, exportBackup, restoreBackup }
+}
+
+export type NotesWorkspace = ReturnType<typeof createNotesWorkspace>

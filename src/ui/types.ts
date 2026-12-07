@@ -27,6 +27,7 @@ export interface RailFlyoutMenu {
 export interface DocumentNode {
   id: string
   label: string
+  kind?: 'folder' | 'document'
   count?: number
   children?: readonly DocumentNode[]
 }

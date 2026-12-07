@@ -1,5 +1,6 @@
 import { computed, ref, shallowRef } from 'vue'
 import type { AccountOperation, AccountServiceTransport } from '../../contracts/account-service'
+import type { NotesCloudApi } from '../../contracts/notes'
 import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TaskPlan, TodoProject } from '../../contracts/project-todos'
 
 type Identity = { id: string; username: string; nickname: string; avatar: string | null; role: 'member' | 'admin' }
@@ -15,6 +16,8 @@ const operations = {
   invites: ['GET', 'admin/invites'], workspaces: ['GET', 'admin/workspaces'], audit: ['GET', 'admin/audit'],
   createInvite: ['POST', 'admin/invites'], revokeInvite: ['POST', 'admin/revoke-invite'], updateUser: ['POST', 'admin/update-user'],
   readProjectTodos: ['GET', 'project-todos'], updateProjectTodos: ['POST', 'project-todos'],
+  readNotesCatalog: ['GET', 'notes/catalog'], readNoteBody: ['GET', 'notes/body'],
+  storeNoteBody: ['POST', 'notes/body'], updateNotesCatalog: ['POST', 'notes/catalog'],
 } satisfies Record<AccountOperation, readonly [string, string]>
 
 function normalizeOrigin(input: string) {
@@ -65,7 +68,7 @@ function readProjectBoard(board: ProjectBoard | null): ProjectBoard {
   return board
 }
 
-const requestWeb: AccountServiceTransport = async ({ origin, operation, body, token, page, search, action }) => {
+const requestWeb: AccountServiceTransport = async ({ origin, operation, body, token, page, search, action, hash }) => {
   const [method, path] = operations[operation]
   const params = new URLSearchParams()
   if (page !== undefined) {
@@ -73,6 +76,7 @@ const requestWeb: AccountServiceTransport = async ({ origin, operation, body, to
     params.set('search', search ?? '')
     if (operation === 'audit' && action) params.set('action', action)
   }
+  if (operation === 'readNoteBody' && hash !== undefined) params.set('hash', hash)
   const query = params.size ? `?${params}` : ''
   let response: Response
   try {
@@ -131,16 +135,18 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     return { status: response.status, data: response.data as T }
   }
 
-  async function request<T>(operation: AccountOperation, { body, page, search, action }: Pick<Parameters<AccountServiceTransport>[0], 'body' | 'page' | 'search' | 'action'> = {}): Promise<T> {
+  async function request<T>(operation: AccountOperation, { body, page, search, action, hash }: Pick<Parameters<AccountServiceTransport>[0], 'body' | 'page' | 'search' | 'action' | 'hash'> = {}, expectedSession?: number): Promise<T> {
     const current = sessionId.value
+    if (expectedSession !== undefined && expectedSession !== current) throw new Error('当前连接或会话已更改，请重试。')
     const sentToken = operation === 'login' || operation === 'register' ? '' : token
-    const { status, data } = await send<T & { error?: string }>({ origin: serviceOrigin.value, operation, body, token: sentToken || undefined, page, search, action })
+    const { status, data } = await send<T & { error?: string }>({ origin: serviceOrigin.value, operation, body, token: sentToken || undefined, page, search, action, hash })
     if (current !== sessionId.value) throw new Error('当前连接或会话已更改，请重试。')
     if (status === 401 && sentToken) {
       clear()
       sessionNotice.value = '会话已失效，请重新登录。'
     }
     if (status === 404 && operation === 'readProjectTodos') throw new Error('当前账号服务不支持待办清单，请更新服务后重试。')
+    if (status === 404 && operation === 'readNotesCatalog') throw new Error('当前账号服务不支持笔记同步，请更新服务。')
     if (status < 200 || status >= 300) throw new Error(typeof data?.error === 'string' ? data.error : '请求失败，请稍后重试。')
     return data
   }
@@ -158,9 +164,17 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     save: updateProjectTodos,
     replace: (revision, projects) => updateProjectTodos(revision, { type: 'board.replace', projects }),
   }
+  function notes(generation: number): NotesCloudApi {
+    return {
+      readCatalog: () => request('readNotesCatalog', {}, generation),
+      readBody: hash => request('readNoteBody', { hash }, generation),
+      storeBody: (hash, markdown) => request('storeNoteBody', { body: { hash, markdown } }, generation),
+      saveCatalog: (revision, entries) => request('updateNotesCatalog', { body: { revision, entries } }, generation),
+    }
+  }
 
   return {
-    user, sessionId, sessionNotice, serviceOrigin, available, sameOrigin, projectTodos,
+    user, sessionId, sessionNotice, serviceOrigin, available, sameOrigin, projectTodos, notes,
     async testService(input: string) {
       const origin = normalizeOrigin(input)
       const { status, data } = await send<{ service?: string; apiVersion?: number; status?: string }>({ origin, operation: 'health' })

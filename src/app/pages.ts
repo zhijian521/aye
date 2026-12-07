@@ -14,6 +14,7 @@ import ComponentIndex from '../features/components/ComponentIndex.vue'
 import { componentNavigation, useComponentDirectory } from '../features/components/catalog'
 import SettingsPage from '../features/settings/SettingsPage.vue'
 import type { Alarms } from '../features/fantasy-assistant/tools/alarms'
+import { createNotesWorkspace } from '../features/notes/notes-workspace'
 import type { ProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import WorkbenchHome from '../features/workbench/WorkbenchHome.vue'
 import { EmptyState, LoadingState, ZhijianIcons } from '../ui'
@@ -54,6 +55,7 @@ interface WorkspaceContext {
 const homeItem = { id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon }
 const agentOverview = { id: 'agent', label: 'Agent 概览', icon: ZhijianIcons.AgentIcon }
 const projectListItem = { id: 'project-todos', label: '待办清单', icon: ZhijianIcons.DashboardIcon }
+const notesItem = { id: 'notes', label: '笔记文档', icon: ZhijianIcons.BookOpenIcon }
 const generalItem = { id: 'settings', label: '通用', icon: ZhijianIcons.SettingsIcon }
 export const projectSyncSettingsId = 'project-sync'
 const projectSyncItem = { id: projectSyncSettingsId, label: '清单同步', icon: ZhijianIcons.ActivityIcon }
@@ -106,6 +108,14 @@ export function createWorkspacePages({
   desktop, navigate, alarms, account, accountSettings, serviceSettings, projectSync, openProjectSyncSettings,
 }: WorkspaceContext) {
   const homePage = ref(homeItem.id)
+  const notesActive = computed(() => homePage.value === notesItem.id)
+  const notesWorkspace = createNotesWorkspace(notesActive, computed(() => {
+    const user = account.user.value
+    if (!user) return
+    // 会话代次参与依赖追踪，重新登录同一账号也会废弃旧会话的同步回执。
+    const origin = account.serviceOrigin.value || window.location.origin
+    return { owner: JSON.stringify([origin, user.id]), generation: account.sessionId.value }
+  }), account.notes)
   const preferences = ref('settings')
   const adminPage = ref<string>(adminUsers.id)
   const fantasyPage = ref(earningsItem.id)
@@ -118,6 +128,7 @@ export function createWorkspacePages({
   const AgentPage = loadPage(() => import('../features/agent/AgentPage.vue'))
   const ProjectTodosPage = loadPage(() => import('../features/project-todos/ProjectTodosPage.vue'))
   const ProjectSyncSettings = loadPage(() => import('../features/project-todos/ProjectSyncSettings.vue'))
+  const NotesPage = loadPage(() => import('../features/notes/NotesPage.vue'))
   const ComponentGallery = loadPage(() => import('../features/components/ComponentGallery.vue'))
   const ToolDirectory = loadPage(() => import('../features/fantasy-assistant/tools/ToolDirectory.vue'))
   const AlarmPage = loadPage(() => import('../features/fantasy-assistant/tools/AlarmPage.vue'))
@@ -138,18 +149,21 @@ export function createWorkspacePages({
       description: '从这里打开常用入口，集中访问你的工作内容。',
       sidebar: {
         label: '工作台二级导航',
-        groups: [{ label: '工作台', items: [homeItem] }, { label: '日常事务', items: [projectListItem] }],
+        groups: [{ label: '工作台', items: [homeItem] }, { label: '日常事务', items: [projectListItem, notesItem] }],
       },
       subpage: { selected: homePage, resetOnEntry: homeItem.id },
-      content: ({ label, description, homeDestinations }) => homePage.value === projectListItem.id
-        ? h(ProjectTodosPage, {
+      content: ({ label, description, homeDestinations }) => {
+        if (notesActive.value) return h(NotesPage, { workspace: notesWorkspace,
+          openExternal: desktop ? openDesktopTaskLink : undefined })
+        if (homePage.value === projectListItem.id) return h(ProjectTodosPage, {
           key: account.sessionId.value,
           title: label,
           sync: projectSync,
           openExternal: desktop ? openDesktopTaskLink : undefined,
           onSyncSettings: openProjectSyncSettings,
         })
-        : h(WorkbenchHome, { description, destinations: homeDestinations, onNavigate: navigate }),
+        return h(WorkbenchHome, { description, destinations: homeDestinations, onNavigate: navigate })
+      },
     },
     components: {
       label: '组件库', icon: ZhijianIcons.WorkspaceIcon, entry: 'rail', homeOrder: 1, desktopKey: '2',

@@ -83,11 +83,11 @@ const demoDialogOpen = ref(false)
 const demoViewportDialogOpen = ref(false)
 const demoDialogLocked = ref(false)
 const emptyFilter = ref(true)
-
 function selectRailDemo(id: string) {
   demoSelection.value = id
   railSettings.value = false
 }
+
 </script>
 
 <template>
@@ -155,7 +155,8 @@ function selectRailDemo(id: string) {
       </div>
       <div v-else-if="entry.id === 'DocumentTree'" class="compact-example">
         <SearchField v-model="folderQuery" label="筛选演示文件夹" placeholder="搜索文件夹" />
-        <DocumentTree v-model="selectedNode" v-model:expanded="expandedNodes" :nodes="sampleDocuments" :query="folderQuery" />
+        <DocumentTree v-model="selectedNode" v-model:expanded="expandedNodes" :nodes="sampleDocuments" :query="folderQuery"
+          label="个人资料文件树" empty-text="目录为空" no-matches-text="没有匹配的文件夹或文档" />
       </div>
       <Tabs v-else-if="entry.id === 'Tabs'" v-model="activeTab" :items="demoTabs" label="演示标签页" v-slot="{ active }">
         <p :key="active.id" class="zj-enter">{{ active.label }}面板</p>
@@ -180,7 +181,9 @@ function selectRailDemo(id: string) {
         <div class="badge-samples"><CountBadge :count="0" /><CountBadge :count="count" /><CountBadge :count="128" /></div>
         <label class="demo-control">徽标数值<input v-model.number="count" class="zj-field-control count-input" type="number" inputmode="numeric" min="0" /></label>
       </div>
-      <PageHeading v-else-if="entry.id === 'PageHeading'" as="h2" title="项目概览" description="查看工作区动态与执行情况。" />
+      <PageHeading v-else-if="entry.id === 'PageHeading'" as="h2" title="项目概览">
+        <template #description>查看工作区动态与执行情况。</template>
+      </PageHeading>
       <div v-else-if="entry.id === 'Dialog'">
         <div class="example-fields">
           <Button variant="primary" @click="demoDialogOpen = true">打开示例弹窗</Button>
@@ -200,6 +203,7 @@ function selectRailDemo(id: string) {
         <SurfacePanel corners="all">浮起面板</SurfacePanel>
         <SurfacePanel variant="glass">反光面板</SurfacePanel>
         <SurfacePanel variant="quiet">浅底面板</SurfacePanel>
+        <SurfacePanel variant="raised">今天要做</SurfacePanel>
       </div>
       <div v-else-if="entry.id === 'ShortcutCard'" class="shortcut-example">
         <ShortcutCard :items="shortcutItems" @select="shortcutSelection = $event" />

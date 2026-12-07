@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS aye_note_catalogs (
+  owner_id CHAR(36) PRIMARY KEY,
+  revision INT UNSIGNED NOT NULL,
+  entries JSON NOT NULL,
+  FOREIGN KEY (owner_id) REFERENCES aye_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { ChevronRight, FileText } from '@lucide/vue'
 import { FolderIcon, FolderOpenIcon } from './icons'
 import CountBadge from './CountBadge.vue'
 import type { DocumentNode } from './types'
@@ -8,6 +9,7 @@ const props = withDefaults(defineProps<{
   nodes: readonly DocumentNode[]
   selected: string
   expanded: ReadonlySet<string>
+  filtering: boolean
   level?: number
 }>(), { level: 0 })
 
@@ -16,25 +18,32 @@ const guideEndIndex = computed(() => {
   const selectedIndex = props.nodes.findIndex((node) => node.id === props.selected)
   return selectedIndex < 0 ? props.nodes.length - 1 : selectedIndex
 })
-const emit = defineEmits<{ activate: [node: DocumentNode] }>()
+const emit = defineEmits<{ activate: [node: DocumentNode]; toggle: [node: DocumentNode] }>()
 </script>
 
 <template>
-  <ul class="tree-branch">
+  <ul class="tree-branch" :class="{ 'is-indented': level > 0 && level <= 3 }">
     <li v-for="(node, index) in nodes" :key="node.id"
       :class="{ 'guide-line': index < guideEndIndex, 'guide-end': index === guideEndIndex }">
-      <button type="button" class="tree-row"
-        :aria-current="selected === node.id ? 'true' : undefined"
-        :aria-expanded="node.children?.length ? expanded.has(node.id) : undefined"
-        @click="emit('activate', node)">
-        <FolderOpenIcon v-if="expanded.has(node.id) && node.children?.length" class="zj-icon" aria-hidden="true" />
-        <FolderIcon v-else class="zj-icon" aria-hidden="true" />
-        <span class="tree-label">{{ node.label }}</span>
-        <CountBadge v-if="node.count !== undefined" :count="node.count" />
-      </button>
+      <div class="tree-item" :class="{ 'has-kind': node.kind }">
+        <button v-if="node.kind === 'folder' && node.children?.length && !filtering" type="button" class="expand-folder"
+          :aria-label="`${expanded.has(node.id) ? '收起' : '展开'} ${node.label}`" :aria-expanded="expanded.has(node.id)"
+          @click="emit('toggle', node)"><ChevronRight class="zj-icon" aria-hidden="true" /></button>
+        <button type="button" class="tree-row" :title="node.label"
+          :aria-current="selected === node.id ? 'true' : undefined"
+          :aria-expanded="!node.kind && node.children?.length ? expanded.has(node.id) : undefined"
+          @click="emit('activate', node)">
+          <FileText v-if="node.kind === 'document'" class="zj-icon" aria-hidden="true" />
+          <FolderOpenIcon v-else-if="expanded.has(node.id) && node.children?.length" class="zj-icon" aria-hidden="true" />
+          <FolderIcon v-else class="zj-icon" aria-hidden="true" />
+          <span class="tree-label">{{ node.label }}</span>
+          <CountBadge v-if="node.count !== undefined" :count="node.count" />
+        </button>
+      </div>
       <Transition v-if="node.children?.length" name="zj-reveal" @before-leave="el => el.setAttribute('inert', '')" @before-enter="el => el.removeAttribute('inert')">
         <div v-if="expanded.has(node.id)" class="zj-reveal">
-          <div class="zj-reveal-inner"><DocumentTreeBranch :nodes="node.children" :selected="selected" :expanded="expanded" :level="level + 1" @activate="emit('activate', $event)" /></div>
+          <div class="zj-reveal-inner"><DocumentTreeBranch :nodes="node.children" :selected="selected" :expanded="expanded" :filtering="filtering"
+            :level="level + 1" @activate="emit('activate', $event)" @toggle="emit('toggle', $event)" /></div>
         </div>
       </Transition>
     </li>
@@ -43,7 +52,7 @@ const emit = defineEmits<{ activate: [node: DocumentNode] }>()
 
 <style scoped>
 .tree-branch { --row-height: 25px; margin: 0; padding: 0; list-style: none; }
-.tree-branch .tree-branch { padding-left: 20px; }
+.tree-branch.is-indented { padding-inline-start: 20px; }
 .guide-line, .guide-end { --guide-top: -2px; position: relative; }
 .tree-branch > li:first-child { --guide-top: 5px; }
 .guide-line::before, .guide-end::before {
@@ -61,12 +70,18 @@ const emit = defineEmits<{ activate: [node: DocumentNode] }>()
   border-bottom: 1px solid #878787;
   border-bottom-left-radius: 6px;
 }
-.tree-branch > li:last-child > .tree-row { margin-bottom: 2.5px; }
+.tree-branch > li:last-child > .tree-item > .tree-row { margin-bottom: 2.5px; }
+.tree-item { display: flex; align-items: center; min-inline-size: 0; }
+.has-kind:not(:has(.expand-folder)) { padding-inline-start: 24px; }
+.expand-folder { display: grid; place-items: center; flex: 0 0 24px; min-block-size: 24px; padding: 0; border: 0; border-radius: 5px; background: none; }
+.expand-folder:hover { background: var(--zj-control-track); }
+.expand-folder[aria-expanded='true'] svg { rotate: 90deg; }
 .tree-row {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
+  min-inline-size: 0;
   min-height: var(--row-height);
   margin-block: 2px 4px;
   padding: 1px 3px 1px 9px;

@@ -10,7 +10,8 @@ withDefaults(defineProps<{
   <header class="page-heading">
     <div class="heading-copy">
       <component :is="as" class="heading-title">{{ title }}</component>
-      <p v-if="description" class="heading-description">{{ description }}</p>
+      <div v-if="$slots.description" class="heading-description heading-description-slot"><slot name="description" /></div>
+      <p v-else-if="description" class="heading-description">{{ description }}</p>
     </div>
     <div v-if="$slots.actions" class="heading-actions"><slot name="actions" /></div>
   </header>
@@ -35,5 +36,6 @@ withDefaults(defineProps<{
   font-size: var(--zj-heading-description-size, 12px);
   line-height: 1.5;
 }
+.heading-description-slot { display: inline-block; max-inline-size: calc(100% - var(--zj-heading-gap, 8px)); vertical-align: baseline; }
 .heading-actions { display: flex; flex-wrap: wrap; gap: 8px; min-inline-size: 0; margin-inline-start: auto; }
 </style>

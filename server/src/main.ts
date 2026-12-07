@@ -1,5 +1,6 @@
 import { buildApp } from './app.js'
 import { openDatabase, pruneSessions, verifySchema } from './db.js'
+import { pruneNoteBodies } from './notes.js'
 const db = openDatabase()
 try {
   await verifySchema(db)
@@ -13,8 +14,13 @@ let cleanupTimer: ReturnType<typeof setTimeout>
 let cleanup: Promise<void> = Promise.resolve()
 function scheduleCleanup() {
   cleanupTimer = setTimeout(() => {
-    cleanup = pruneSessions(db)
-      .catch((error: { code?: string }) => console.error('Session cleanup failed', error.code ?? 'internal'))
+    cleanup = Promise.allSettled([pruneSessions(db), pruneNoteBodies(db)])
+      .then((results) => {
+        for (const result of results) if (result.status === 'rejected') throw result.reason
+      })
+      .catch((error: { code?: string }) =>
+        console.error('Account data cleanup failed', error.code ?? 'internal'),
+      )
       .finally(() => {
         if (!stopping) scheduleCleanup()
       })

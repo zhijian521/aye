@@ -5,7 +5,13 @@ import type { DocumentNode } from './types'
 
 const selected = defineModel<string>({ default: '' })
 const expanded = defineModel<readonly string[]>('expanded', { default: () => [] })
-const props = defineProps<{ nodes: readonly DocumentNode[]; query?: string }>()
+const props = withDefaults(defineProps<{
+  nodes: readonly DocumentNode[]
+  query?: string
+  label?: string
+  emptyText?: string
+  noMatchesText?: string
+}>(), { label: 'Document folders', emptyText: 'No folders', noMatchesText: 'No matching folders' })
 const term = computed(() => props.query?.trim().toLocaleLowerCase() ?? '')
 
 function filterNodes(nodes: readonly DocumentNode[], query: string): DocumentNode[] {
@@ -35,19 +41,22 @@ const visibleExpanded = computed(() => {
 
 function activate(node: DocumentNode) {
   selected.value = node.id
-  if (node.children?.length && !term.value) {
-    expanded.value = visibleExpanded.value.has(node.id)
-      ? expanded.value.filter((id) => id !== node.id)
-      : [...expanded.value, node.id]
-  }
+  if (!node.kind && node.children?.length) toggle(node)
+}
+
+function toggle(node: DocumentNode) {
+  if (term.value) return
+  expanded.value = visibleExpanded.value.has(node.id)
+    ? expanded.value.filter((id) => id !== node.id)
+    : [...expanded.value, node.id]
 }
 </script>
 
 <template>
-  <section class="document-tree" aria-label="Document folders">
+  <section class="document-tree" :aria-label="label">
     <DocumentTreeBranch v-if="visibleNodes.length" :nodes="visibleNodes" :selected="selected"
-      :expanded="visibleExpanded" @activate="activate" />
-    <p v-else class="empty-tree" role="status">{{ term ? 'No matching folders' : 'No folders' }}</p>
+      :expanded="visibleExpanded" :filtering="!!term" @activate="activate" @toggle="toggle" />
+    <p v-else class="empty-tree" role="status">{{ term ? noMatchesText : emptyText }}</p>
   </section>
 </template>
 

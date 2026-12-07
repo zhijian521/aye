@@ -1,0 +1,147 @@
+import { syntaxTree } from '@codemirror/language'
+import { StateEffect, StateField } from '@codemirror/state'
+import type { EditorState, Range } from '@codemirror/state'
+import { Decoration, EditorView, WidgetType } from '@codemirror/view'
+import type { DecorationSet } from '@codemirror/view'
+
+import { renderMarkdown } from './markdown'
+import { maxBodyBytes } from './notes-data'
+
+const hidden = Decoration.replace({})
+const marks: Readonly<Record<string, Decoration>> = {
+  StrongEmphasis: Decoration.mark({ tagName: 'strong', class: 'cm-markdown-strong' }),
+  Emphasis: Decoration.mark({ tagName: 'em' }),
+  Strikethrough: Decoration.mark({ tagName: 'del' }),
+  InlineCode: Decoration.mark({ tagName: 'code', class: 'cm-markdown-inline-code' }),
+  Link: Decoration.mark({ class: 'cm-markdown-link' }),
+  Autolink: Decoration.mark({ class: 'cm-markdown-link' }),
+}
+const headingLines = Array.from({ length: 6 }, (_, index) => Decoration.line({
+  class: `cm-markdown-heading cm-markdown-heading-${index + 1}`,
+  attributes: { role: 'heading', 'aria-level': String(index + 1) },
+}))
+const quoteLine = Decoration.line({ class: 'cm-markdown-quote' })
+const codeLine = Decoration.line({ class: 'cm-markdown-code' })
+const fenceLine = Decoration.line({ class: 'cm-markdown-fence' })
+
+class TextMarker extends WidgetType {
+  constructor(private text: string) { super() }
+
+  toDOM() {
+    const span = document.createElement('span')
+    span.className = 'cm-markdown-marker'
+    span.textContent = this.text
+    return span
+  }
+}
+
+const bullet = Decoration.replace({ widget: new TextMarker('•') })
+const imageLabel = Decoration.replace({ widget: new TextMarker('图片 · ') })
+const focusChanged = StateEffect.define<boolean>()
+export const showMarkdownSource = StateEffect.define<boolean>()
+
+class TablePreview extends WidgetType {
+  constructor(private from: number, private source: string) { super() }
+
+  eq(other: TablePreview) { return other.from === this.from && other.source === this.source }
+
+  toDOM(view: EditorView) {
+    const wrapper = document.createElement('div')
+    wrapper.className = 'cm-markdown-table'
+    const preview = new DOMParser().parseFromString(renderMarkdown(this.source), 'text/html')
+    const table = preview.querySelector('table')
+    if (table) {
+      for (const link of table.querySelectorAll('a')) link.removeAttribute('href')
+      wrapper.append(table)
+    } else wrapper.textContent = this.source
+    const edit = document.createElement('button')
+    edit.type = 'button'
+    edit.className = 'cm-markdown-table-edit'
+    edit.textContent = '编辑表格'
+    edit.addEventListener('click', () => {
+      view.focus()
+      view.dispatch({ selection: { anchor: this.from }, effects: focusChanged.of(true), scrollIntoView: true })
+    })
+    wrapper.append(edit)
+    return wrapper
+  }
+}
+
+function decorations(state: EditorState, focused: boolean): DecorationSet {
+  const { doc, selection } = state
+  if (doc.length > maxBodyBytes) return Decoration.none
+  const ranges: Range<Decoration>[] = []
+  const styledLines = new Set<string>()
+  const activeLines = focused ? selection.ranges.map(range => ({
+    from: doc.lineAt(range.from).from,
+    to: doc.lineAt(range.to).to,
+  })) : []
+  const isEditing = (from: number, to: number) => activeLines.some(line => line.from <= to && line.to >= from)
+  function styleLines(kind: string, decoration: Decoration, from: number, to: number) {
+    const last = doc.lineAt(to).number
+    for (let number = doc.lineAt(from).number; number <= last; number++) {
+      const key = `${kind}:${number}`
+      if (styledLines.has(key)) continue
+      styledLines.add(key)
+      ranges.push(decoration.range(doc.line(number).from))
+    }
+  }
+  function hidePrefix(from: number, to: number) {
+    const spaces = doc.sliceString(to, doc.lineAt(to).to).match(/^[\t ]+/)?.[0].length ?? 0
+    ranges.push(hidden.range(from, to + spaces))
+  }
+
+  syntaxTree(state).iterate({ enter({ name, from, to, node }) {
+    if (to <= from) return
+    const heading = /^(?:ATX|Setext)Heading([1-6])$/.exec(name)
+    if (heading) styleLines('heading', headingLines[Number(heading[1]) - 1], from, from)
+    if (name === 'Blockquote') styleLines('quote', quoteLine, from, to)
+    if (name === 'CodeText') styleLines('code', codeLine, from, to)
+    if (name === 'CodeMark' && node.parent?.name === 'FencedCode') styleLines('fence', fenceLine, from, to)
+    const mark = marks[name]
+    if (mark) ranges.push(mark.range(from, to))
+    if (isEditing(from, to)) return
+
+    if (name === 'Table' && doc.lineAt(from).from === from && doc.lineAt(to).to === to) {
+      ranges.push(Decoration.replace({ block: true, widget: new TablePreview(from, doc.sliceString(from, to)) }).range(from, to))
+      return false
+    }
+    if (name === 'Link' || name === 'Image' || name === 'Autolink') {
+      const [opening, closing] = node.getChildren('LinkMark')
+      if (opening && closing && opening.from === from && doc.lineAt(from).number === doc.lineAt(to).number) {
+        ranges.push((name === 'Image' ? imageLabel : hidden).range(opening.from, opening.to))
+        ranges.push(hidden.range(closing.from, to))
+      }
+    }
+    if (name === 'EmphasisMark' || name === 'StrikethroughMark' || name === 'CodeMark') {
+      ranges.push(hidden.range(from, to))
+    }
+    if (name === 'HeaderMark') {
+      if (from === doc.lineAt(from).from) hidePrefix(from, to)
+      else ranges.push(hidden.range(from, to))
+    }
+    if (name === 'QuoteMark') hidePrefix(from, to)
+    if (name === 'ListMark' && node.parent?.parent?.name === 'BulletList') ranges.push(bullet.range(from, to))
+  } })
+  return Decoration.set(ranges, true)
+}
+
+const presentation = StateField.define<{ focused: boolean; source: boolean; decorations: DecorationSet }>({
+  create: state => ({ focused: false, source: false, decorations: decorations(state, false) }),
+  update(value, transaction) {
+    let { focused, source } = value
+    for (const effect of transaction.effects) {
+      if (effect.is(focusChanged)) focused = effect.value
+      if (effect.is(showMarkdownSource)) source = effect.value
+    }
+    if (source) return { focused, source, decorations: Decoration.none }
+    const { startState, state } = transaction
+    if (value.source || value.focused !== focused || transaction.docChanged || transaction.selection || syntaxTree(state) !== syntaxTree(startState)) {
+      return { focused, source, decorations: decorations(state, focused) }
+    }
+    return value
+  },
+  provide: field => EditorView.decorations.from(field, value => value.decorations),
+})
+
+export const liveMarkdown = [presentation, EditorView.focusChangeEffect.of((_, focused) => focusChanged.of(focused))]

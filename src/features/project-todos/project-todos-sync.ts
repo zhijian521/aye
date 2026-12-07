@@ -1,8 +1,8 @@
-import { ref, shallowRef, watch } from 'vue'
+import { readonly, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
-import type { ProjectBoard, ProjectTodosApi, ProjectTodosCloudApi, TodoProject } from '../../contracts/project-todos'
-import { mirrorProjectBoard, projectBoardBytes, projectBoardLimit, readLocalProjectBoard } from './local-project-todos'
+import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TodoProject } from '../../contracts/project-todos'
+import { appendCreatedTask, mirrorProjectBoard, projectBoardBytes, projectBoardLimit, readLocalProjectBoard } from './local-project-todos'
 import type { LocalProjectBoard } from './local-project-todos'
 import { inboxProjectId, needsPlanning, taskPlanContent } from './task-planning'
 
@@ -23,7 +23,7 @@ type SyncState =
 type DataSource = 'local' | 'cloud'
 const changedNotice = '清单在确认期间有更新，请重新比较后选择。'
 export const projectCapacityNotice = '本机清单超过云端 240 KiB 容量。可以继续在本机编辑，缩短任务说明后重试同步。'
-const planningUpgradeNotice = '当前账号服务需要更新后才能同步任务计划或收件箱。'
+const planningUpgradeNotice = '当前账号服务需要更新后才能同步任务计划或未移入项目的任务。'
 const encoder = new TextEncoder()
 
 function contentOf(projects: TodoProject[]) {
@@ -48,9 +48,9 @@ async function syncDirection(local: LocalProjectBoard, cloud: ProjectBoard, owne
   const localContent = contentOf(local.projects)
   const cloudContent = contentOf(cloud.projects)
   if (localContent === cloudContent) return 'same'
-  if (!local.projects.length) return 'cloud'
-  if (local.lastSync && local.lastSync.owner !== owner) return 'conflict'
-  if (!cloud.projects.length) return 'local'
+  if (local.lastSync && local.lastSync.owner !== owner) {
+    return local.projects.length ? 'conflict' : 'cloud'
+  }
   if (local.lastSync?.localRevision === local.revision) return 'cloud'
   if (local.lastSync?.cloudRevision === cloud.revision) return 'local'
   // 版本号会随保存递增，即使内容后来恢复到了上次同步的状态。
@@ -59,6 +59,9 @@ async function syncDirection(local: LocalProjectBoard, cloud: ProjectBoard, owne
     if (localFingerprint === local.lastSync.fingerprint) return 'cloud'
     if (cloudFingerprint === local.lastSync.fingerprint) return 'local'
   }
+  // Only bootstrap from the non-empty side if the boards have never been synchronized.
+  if (!local.lastSync && !local.projects.length) return 'cloud'
+  if (!local.lastSync && !cloud.projects.length) return 'local'
   return 'conflict'
 }
 
@@ -171,6 +174,16 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     return snapshot.cloud
   }
 
+  async function saveCloud(board: ProjectBoard, command: ProjectTodoCommand) {
+    if (command.type !== 'task.create' || board.supportsTaskCreateDetails === true
+      || (command.description === undefined && command.dueDate === undefined)) return cloudApi.save(board.revision, command)
+    // 老服务仍能在一次带版本校验的快照写入中保存说明和截止日，避免先创建空任务再补写详情。
+    const projects = board.projects.map(project => project.id === command.projectId
+      ? { ...project, tasks: [...project.tasks] } : project)
+    if (!appendCreatedTask(projects, command)) return { status: 'saved' as const, board }
+    return cloudApi.replace(board.revision, projects)
+  }
+
   const accountApi: ProjectTodosApi = {
     async load() {
       return readyBoard()
@@ -192,7 +205,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
         state.value = { kind: 'offline', message: planningUpgradeNotice }
         throw new Error('已切换到本机清单，请重试保存。')
       }
-      const result = await cloudApi.save(revision, command).catch(async error => {
+      const result = await saveCloud(snapshot.cloud, command).catch(async error => {
         // 响应丢失时服务端可能已经保存，先核对云端，再让用户重试原草稿。
         if (isCurrent(current) && state.value === snapshot) await refresh()
         throw error
@@ -218,7 +231,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     else state.value = { kind: 'local' }
   }, { immediate: true })
 
-  return { state, choosing, refresh, choose, accountApi }
+  return { state, choosing, session: readonly(connection), refresh, choose, accountApi }
 }
 
 export type ProjectTodosSync = ReturnType<typeof createProjectTodosSync>

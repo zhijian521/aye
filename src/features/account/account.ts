@@ -56,7 +56,7 @@ function readProjectBoard(board: ProjectBoard | null): ProjectBoard {
         || typeof task.description !== 'string' || typeof task.completed !== 'boolean'
         || (task.dueDate !== null && typeof task.dueDate !== 'string')
         || (task.plan !== undefined && !isTaskPlan(task.plan))))) {
-    throw new Error('代办清单响应格式不正确。')
+    throw new Error('待办清单响应格式不正确。')
   }
   return board
 }
@@ -136,14 +136,14 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
       clear()
       sessionNotice.value = '会话已失效，请重新登录。'
     }
-    if (status === 404 && operation === 'readProjectTodos') throw new Error('当前账号服务不支持代办清单，请更新服务后重试。')
+    if (status === 404 && operation === 'readProjectTodos') throw new Error('当前账号服务不支持待办清单，请更新服务后重试。')
     if (status < 200 || status >= 300) throw new Error(typeof data?.error === 'string' ? data.error : '请求失败，请稍后重试。')
     return data
   }
 
   async function updateProjectTodos(revision: number, command: ProjectTodoCommand | { type: 'board.replace'; projects: TodoProject[] }) {
     const result = await request<Awaited<ReturnType<ProjectTodosApi['save']>>>('updateProjectTodos', { body: { revision, command } })
-    if (result?.status !== 'saved' && result?.status !== 'conflict') throw new Error('代办清单响应格式不正确。')
+    if (result?.status !== 'saved' && result?.status !== 'conflict') throw new Error('待办清单响应格式不正确。')
     return { status: result.status, board: readProjectBoard(result.board) }
   }
 

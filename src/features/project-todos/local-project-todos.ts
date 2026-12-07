@@ -1,9 +1,7 @@
 import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, TodoProject } from '../../contracts/project-todos'
-import { inboxProjectId, inboxTitle, taskPlanContent } from './task-planning'
+import { withLocalTodoData } from './local-todo-storage'
+import { inboxProjectId, inboxStoredTitle, taskPlanContent } from './task-planning'
 
-const databaseName = 'aye.project-todos'
-const boardStore = 'boards'
-const localBoard = 'local'
 export const projectBoardLimit = 240 * 1024
 const encoder = new TextEncoder()
 
@@ -25,66 +23,55 @@ export function createProjectTodoId() {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
 }
 
-function openDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(databaseName, 1)
-    request.onupgradeneeded = () => { request.result.createObjectStore(boardStore) }
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(new Error('无法打开本机清单，请检查应用存储后重试。'))
-  })
-}
-
-async function withBoard<T>(mode: 'readonly' | 'readwrite', useBoard: (board: LocalProjectBoard, store: IDBObjectStore) => T): Promise<T> {
-  const database = await openDatabase()
-  try {
-    return await new Promise((resolve, reject) => {
-      const transaction = database.transaction(boardStore, mode)
-      const store = transaction.objectStore(boardStore)
-      const request = store.get(localBoard)
-      let result: T
-      request.onsuccess = () => {
-        try { result = useBoard(request.result ?? { revision: 0, projects: [] }, store) }
-        catch (error) {
-          reject(error)
-          transaction.abort()
-        }
-      }
-      transaction.oncomplete = () => resolve(result)
-      transaction.onabort = () => reject(new Error(mode === 'readonly' ? '读取本机清单失败，请重试。' : '保存本机清单失败，请重试。'))
-    })
-  } finally {
-    database.close()
-  }
-}
-
 function findProject(projects: TodoProject[], id: string, createInbox = false) {
   const existing = projects.find(project => project.id === id)
   if (existing) return existing
   if (id !== inboxProjectId || !createInbox) throw new Error('项目不存在。')
-  const inbox: TodoProject = { id, title: inboxTitle, archived: false, tasks: [] }
+  const inbox: TodoProject = { id, title: inboxStoredTitle, archived: false, tasks: [] }
   projects.push(inbox)
   return inbox
 }
 
-function changeTask(projects: TodoProject[], command: Extract<ProjectTodoCommand, { projectId: string }>) {
-  const project = findProject(projects, command.projectId, command.type === 'task.create')
+function samePlan(left: TodoProject['tasks'][number]['plan'], right: TodoProject['tasks'][number]['plan']) {
+  return JSON.stringify(taskPlanContent(left)) === JSON.stringify(taskPlanContent(right))
+}
+
+export function appendCreatedTask(projects: TodoProject[], command: Extract<ProjectTodoCommand, { type: 'task.create' }>) {
+  const project = findProject(projects, command.projectId, true)
+  if (project.archived) throw new Error('请先恢复项目，再编辑其中的任务。')
+  const existing = project.tasks.find(task => task.id === command.id)
+  if (existing) {
+    if (existing.title === command.title && existing.description === (command.description ?? '')
+      && existing.dueDate === (command.dueDate ?? null) && samePlan(existing.plan, command.plan)) return false
+    throw new Error('任务已添加，可打开任务详情编辑。')
+  }
+  project.tasks.push({ id: command.id, title: command.title, description: command.description ?? '', dueDate: command.dueDate ?? null,
+    completed: false, ...(command.plan && { plan: command.plan }) })
+  return true
+}
+
+function changeTask(projects: TodoProject[], command: Exclude<Extract<ProjectTodoCommand, { projectId: string }>, { type: 'task.create' }>) {
+  const project = findProject(projects, command.projectId, command.type === 'task.restore')
   if (project.archived) throw new Error('请先恢复项目，再编辑其中的任务。')
   const { tasks } = project
   const task = tasks.find(({ id }) => id === command.id)
-  if (command.type === 'task.create') {
-    if (task) return false
-    tasks.push({ id: command.id, title: command.title, description: '', dueDate: null, completed: false,
-      ...(command.plan && { plan: command.plan }) })
+  if (command.type === 'task.restore') {
+    if (task) throw new Error('任务已存在，无需恢复。')
+    tasks.splice(command.index, 0, command.task)
     return true
   }
   if (!task) throw new Error('任务不存在。')
   switch (command.type) {
+    case 'task.delete':
+      tasks.splice(tasks.indexOf(task), 1)
+      if (project.id === inboxProjectId && !tasks.length) projects.splice(projects.indexOf(project), 1)
+      return true
     case 'task.edit': {
       const { title, description, dueDate } = command
       const plan = command.plan === undefined ? task.plan : command.plan ?? undefined
       const destination = command.destinationProjectId ?? project.id
       if (title === task.title && description === task.description && dueDate === task.dueDate && destination === project.id
-        && JSON.stringify(taskPlanContent(task.plan)) === JSON.stringify(taskPlanContent(plan))) return false
+        && samePlan(task.plan, plan)) return false
       if (destination !== project.id) {
         const target = findProject(projects, destination, true)
         if (target.archived) throw new Error('不能将任务移入已归档项目。')
@@ -116,8 +103,9 @@ function changeTask(projects: TodoProject[], command: Extract<ProjectTodoCommand
 }
 
 function changeProject(projects: TodoProject[], command: ProjectTodoCommand) {
+  if (command.type === 'task.create') return appendCreatedTask(projects, command)
   if ('projectId' in command) return changeTask(projects, command)
-  if (command.id === inboxProjectId) throw new Error('收件箱由清单管理。')
+  if (command.id === inboxProjectId) throw new Error('未移入项目的任务由清单统一管理。')
   const project = projects.find(({ id }) => id === command.id)
   if (command.type === 'project.create') {
     if (project) return false
@@ -151,9 +139,13 @@ function changeProject(projects: TodoProject[], command: ProjectTodoCommand) {
   }
 }
 
+function withBoard<T>(mode: 'readonly' | 'readwrite', useBoard: (board: LocalProjectBoard, persist: (board: LocalProjectBoard) => void) => T) {
+  return withLocalTodoData<LocalProjectBoard, T>('local', { revision: 0, projects: [] }, mode, '本机清单', useBoard)
+}
+
 export const localProjectTodos: ProjectTodosApi = {
   load: () => withBoard('readonly', board => board),
-  save: (revision, command) => withBoard('readwrite', (board, store) => {
+  save: (revision, command) => withBoard('readwrite', (board, persist) => {
     // 在同一事务中读取版本并写入，避免多个窗口覆盖彼此的修改。
     if (revision !== board.revision) return { status: 'conflict', board }
     const previousSize = projectBoardBytes(board)
@@ -162,7 +154,7 @@ export const localProjectTodos: ProjectTodosApi = {
       if (projectBoardBytes(board) > Math.max(previousSize, projectBoardLimit)) {
         throw new Error('清单超过 240 KiB，缩短任务说明后可继续保存。')
       }
-      store.put(board, localBoard)
+      persist(board)
     }
     return { status: 'saved', board }
   }),
@@ -178,14 +170,14 @@ export function mirrorProjectBoard(
   fingerprint: string | undefined,
   isCurrent: () => boolean,
 ) {
-  return withBoard('readwrite', (board, store) => {
+  return withBoard('readwrite', (board, persist) => {
     if (!isCurrent() || board.revision !== expectedRevision) return
     const revision = board.revision + 1
     const next: LocalProjectBoard = {
       revision, projects: cloud.projects,
       lastSync: { owner, cloudRevision: cloud.revision, localRevision: revision, fingerprint },
     }
-    store.put(next, localBoard)
+    persist(next)
     return next
   })
 }

@@ -6,7 +6,6 @@ import { computed, nextTick, ref, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
 import { Button, Checkbox, IconButton, InlineNotice, RailFlyout } from '../../ui'
-import { createProjectTodoId } from './local-project-todos'
 import { planProgress } from './task-planning'
 
 const props = defineProps<{
@@ -15,22 +14,22 @@ const props = defineProps<{
   sortIndex: number
   canReorder: boolean
   save: (command: ProjectTodoCommand) => Promise<string>
+  draft?: string
+  submitDraft?: (projectId: string) => Promise<{ id?: string; error?: string } | undefined>
 }>()
-const emit = defineEmits<{ edit: []; 'open-task': [task: ProjectTask]; restored: [] }>()
+const emit = defineEmits<{ edit: []; 'open-task': [task: ProjectTask]; restored: []; 'update:draft': [title: string | undefined] }>()
 const column = useTemplateRef<HTMLElement>('column')
 const dragHandle = useTemplateRef<HTMLButtonElement>('dragHandle')
 const menuTrigger = useTemplateRef('menuTrigger')
 const entry = useTemplateRef<HTMLInputElement>('entry')
 const addTrigger = useTemplateRef('addTrigger')
-const adding = ref(false)
-const title = ref('')
+const title = computed({ get: () => props.draft ?? '', set: value => emit('update:draft', value) })
 const error = ref('')
-let draftId = ''
 const pending = computed(() => props.project.tasks.filter(task => !task.completed))
 const completed = computed(() => props.project.tasks.filter(task => task.completed))
 const groups = computed(() => [pending.value, completed.value])
 const actionItems = [
-  { id: 'add-task', label: '新增任务', icon: Plus },
+  { id: 'add-task', label: '快速添加', icon: Plus },
   { id: 'edit-project', label: '编辑项目', icon: Pencil },
 ]
 const actionMenu = computed(() => props.busy ? undefined : {
@@ -48,36 +47,34 @@ const { isDragging, isDropTarget } = useSortable({
 })
 
 async function startAdding() {
-  adding.value = true
+  if (props.draft === undefined) title.value = ''
   error.value = ''
   await nextTick()
   entry.value?.focus()
 }
 
 async function cancelAdding() {
-  adding.value = false
-  title.value = ''
-  draftId = ''
+  emit('update:draft', undefined)
   error.value = ''
   await nextTick()
   addTrigger.value?.$el.focus()
 }
 
-async function addTask() {
-  const taskTitle = title.value.trim()
-  if (props.busy || !taskTitle) return
-  draftId ||= createProjectTodoId()
-  error.value = await props.save({ type: 'task.create', projectId: props.project.id, id: draftId, title: taskTitle })
-  if (!error.value) {
-    const id = draftId
-    title.value = ''
-    draftId = ''
-    await nextTick()
+async function addTask(event: SubmitEvent) {
+  if (props.busy || !title.value.trim()) return
+  const input = entry.value
+  const active = document.activeElement
+  const result = await props.submitDraft?.(props.project.id)
+  if (!result || !input?.isConnected) return
+  error.value = result.error ?? ''
+  await nextTick()
+  if (!input.isConnected || (active !== document.activeElement && !(active === event.submitter && document.activeElement === document.body))) return
+  if (result.id) {
     const list = column.value?.querySelector('.task-scroll')
-    const row = list?.querySelector(`[data-task-id="${id}"]`)
+    const row = list?.querySelector(`[data-task-id="${CSS.escape(result.id)}"]`)
     if (list && row) list.scrollBy(0, Math.max(0, row.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom + 8))
   }
-  entry.value?.focus({ preventScroll: true })
+  input.focus({ preventScroll: true })
 }
 
 async function changeTask(task: ProjectTask, event: MouseEvent) {
@@ -160,7 +157,7 @@ async function restoreProject() {
       <Button v-if="project.archived" variant="secondary" size="sm" :aria-disabled="busy" @click="restoreProject">
         恢复项目
       </Button>
-      <form v-else-if="adding" class="task-entry" @submit.prevent="addTask" @keydown.esc.prevent.stop="!busy && cancelAdding()">
+      <form v-else-if="draft !== undefined" class="task-entry" @submit.prevent="addTask" @keydown.esc.prevent.stop="!busy && cancelAdding()">
         <input ref="entry" v-model="title" class="zj-field-control" maxlength="80" placeholder="输入标题，回车添加"
           aria-label="新任务标题" :readonly="busy" required />
         <Button size="sm" variant="primary" type="submit" :disabled="!title.trim()" :aria-disabled="busy">添加</Button>

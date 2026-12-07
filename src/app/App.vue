@@ -235,7 +235,7 @@ onUnmounted(() => {
         </div>
       </div>
       <AccountDialogs v-model:open="loginOpen" :account="account" :available="accountAvailable" />
-      <Dialog v-model:open="projectSyncOpen" class="workspace-sync-conflict" size="sm" title="代办清单数据冲突">
+      <Dialog v-model:open="projectSyncOpen" class="workspace-sync-conflict" size="sm" title="待办清单数据冲突">
         <p>{{ projectSyncState.kind === 'conflict' && projectSyncState.differentOwner
           ? '本机清单曾与另一账号同步，请到设置确认要在当前账号使用的清单。'
           : '本机与云端清单有冲突，请到设置查看两份内容，再选择使用哪一份。' }}</p>

@@ -4,11 +4,27 @@ import { computed } from 'vue'
 import { Button, InlineNotice, LoadingState, PageHeading, SurfacePanel } from '../../ui'
 import { projectCapacityNotice } from './project-todos-sync'
 import type { ProjectTodosSync } from './project-todos-sync'
-import { inboxProjectId } from './task-planning'
+import { inboxProjectId, projectDisplayName } from './task-planning'
 
 const props = defineProps<{ sync: ProjectTodosSync }>()
 const state = computed(() => props.sync.state.value)
 const choosing = computed(() => props.sync.choosing.value)
+function exportVersions() {
+  const snapshot = state.value
+  if (snapshot.kind !== 'conflict') return
+  const data = { format: 'aye-project-todos-conflict', version: 1, exportedAt: new Date().toISOString(),
+    local: { revision: snapshot.local.revision, projects: snapshot.local.projects },
+    cloud: { revision: snapshot.cloud.revision, projects: snapshot.cloud.projects } }
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `aye-todos-${data.exportedAt.slice(0, 10)}.json`
+  document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 const versions = computed(() => {
   const snapshot = state.value
   if (snapshot.kind !== 'conflict') return []
@@ -32,12 +48,12 @@ const versions = computed(() => {
       <template #actions><Button size="sm" @click="sync.refresh()">重新同步</Button></template>
     </InlineNotice>
     <InlineNotice v-else-if="state.kind === 'capacity'" role="alert" tone="warning">
-      {{ projectCapacityNotice }} 编辑入口在「工作台 → 日常事务 → 代办清单」。
+      {{ projectCapacityNotice }} 编辑入口在「工作台 → 日常事务 → 待办清单」。
       <template #actions><Button size="sm" @click="sync.refresh()">重试同步</Button></template>
     </InlineNotice>
     <InlineNotice v-else-if="state.kind === 'offline' || state.kind === 'error'" role="alert" tone="warning">
       {{ state.message }}
-      <template v-if="state.kind === 'offline'">可在「工作台 → 日常事务 → 代办清单」继续编辑。</template>
+      <template v-if="state.kind === 'offline'">可在「工作台 → 日常事务 → 待办清单」继续编辑。</template>
       <template #actions><Button size="sm" @click="sync.refresh()">重试同步</Button></template>
     </InlineNotice>
     <template v-else>
@@ -45,6 +61,8 @@ const versions = computed(() => {
         {{ state.differentOwner
           ? '本机清单曾与另一账号同步。请选择要在当前账号使用的清单。'
           : '本机与云端清单有冲突。请选择一份，用于本机和云端。' }}
+        可先导出两份清单备查；导出文件含任务内容，当前不支持直接导入。
+        <template #actions><Button size="sm" :disabled="choosing" @click="exportVersions">导出两份清单</Button></template>
       </InlineNotice>
       <InlineNotice v-if="state.message" role="alert" tone="warning">{{ state.message }}</InlineNotice>
       <div class="sync-choices">
@@ -56,7 +74,7 @@ const versions = computed(() => {
             <summary>查看项目和任务</summary>
             <ul class="project-preview">
               <li v-for="project in version.projects" :key="project.id">
-                <h3>{{ project.title }}<span v-if="project.archived"> · 已归档</span></h3>
+                <h3>{{ projectDisplayName(project) }}<span v-if="project.archived"> · 已归档</span></h3>
                 <ul v-if="project.tasks.length">
                   <li v-for="task in project.tasks" :key="task.id">
                     {{ task.title }} · {{ task.completed ? '已完成' : '待完成' }}

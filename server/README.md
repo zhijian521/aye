@@ -1,6 +1,6 @@
 # Aye 账号服务
 
-独立部署的 Node.js 24 / Fastify / MySQL（InnoDB）服务，提供注册码注册、会话、资料、管理和代办清单同步。注册时，创建账号、个人工作台元数据与核销注册码在同一事务中完成。数据归属见[架构说明](../docs/architecture.md#数据归属与权限)。
+独立部署的 Node.js 24 / Fastify / MySQL（InnoDB）服务，提供注册码注册、会话、资料、管理和待办清单同步。注册时，创建账号、个人工作台元数据与核销注册码在同一事务中完成。数据归属见[架构说明](../docs/architecture.md#数据归属与权限)。
 
 ## 本地联调
 
@@ -57,9 +57,9 @@ JSON；失败统一为 `{ "error": "可展示的原因" }`。400 表示输入或
 
 操作日志沿用现有审计表，不需要数据库迁移。部署新版后开始记录成功登录和注册码使用，不补写历史事件，也不记录失败登录、密码、会话令牌或完整注册码。创建、使用和撤销注册码的目标均为内部 ID。旧版账号服务仍可查看全部类型，但需更新服务才能按类型筛选。
 
-### 代办清单
+### 待办清单
 
-代办清单需要迁移 `004_project_todos.sql`。版本和项目列表按账号存储，管理 API 不提供读取入口。项目含 `id`、`title`、`archived`、`tasks`，任务含 `id`、`title`、`description`、`dueDate`、`completed`。列表顺序即展示顺序。
+待办清单需要迁移 `004_project_todos.sql`。版本和项目列表按账号存储，管理 API 不提供读取入口。项目含 `id`、`title`、`archived`、`tasks`，任务含 `id`、`title`、`description`、`dueDate`、`completed`。列表顺序即展示顺序。
 
 | command.type | 其他字段 |
 | --- | --- |
@@ -67,16 +67,18 @@ JSON；失败统一为 `{ "error": "可展示的原因" }`。400 表示输入或
 | project.create / project.rename | id、title |
 | project.reorder | id、index（未归档项目中的目标位置，从 0 开始，收件箱除外） |
 | project.archive | id、archived（false 恢复项目） |
-| task.create | projectId、id、title，可选 plan |
+| task.create | projectId、id、title，可选 description、dueDate、plan |
 | task.edit | projectId、id、title、description、dueDate（YYYY-MM-DD 或 null），可选 plan 和 destinationProjectId |
 | task.complete | projectId、id、completed（false 恢复任务） |
 | task.move | projectId、id、offset（在同完成状态内上移或下移一位） |
+| task.delete | projectId、id；删除指定任务，删除收件箱最后一项后清除空容器 |
+| task.restore | projectId、id、task（原任务快照，ID 相同）、index（从 0 开始，超出末尾则追加）；已有同 ID 时不覆盖 |
 
-ID 使用 UUID。标题去除首尾空白，最多 80 字符，任务说明最多 1500 字符。归档项目中的任务可以查看，恢复项目后可编辑。保存成功返回 `status: "saved"`。版本冲突返回 `status: "conflict"` 和最新项目板，客户端可保留草稿供用户核对。重试创建时复用原 ID 和标题可避免重复添加。单账号项目板的 JSON 大小上限为 240 KiB。
+ID 使用 UUID。标题去除首尾空白，最多 80 字符，任务说明最多 1500 字符。归档项目中的任务可以查看，恢复项目后可编辑。保存成功返回 `status: "saved"`。版本冲突返回 `status: "conflict"` 和最新项目板，客户端可保留草稿供用户核对。重试创建时复用原 ID 和相同的创建字段可避免重复添加；同 ID 但内容不同不会覆盖已有任务。单账号项目板的 JSON 大小上限为 240 KiB。
 
-支持任务计划的响应在项目板中声明 `supportsPlanning: true`。`plan` 包含 `date`（计划处理日，格式同 `dueDate`）、`checklist`（最多 30 项，每项包含唯一 `id`、`title` 和 `completed`）及 `link`（HTTP 或 HTTPS 地址，最多 1000 字符，或 `null`）。编辑时省略 `plan` 会保留原计划，传 `null` 会清除计划。`destinationProjectId` 在同一版本写入中移动任务。保留 ID `00000000-0000-4000-8000-000000000001` 代表收件箱，在首次写入收件箱任务时创建；空收件箱不占用项目快照。项目级命令适用于普通项目。
+支持在创建时直接写入说明和截止日的项目板声明 `supportsTaskCreateDetails: true`；旧服务仍接受带版本校验的完整快照。支持任务计划的响应在项目板中声明 `supportsPlanning: true`。`plan` 包含 `date`（计划处理日，格式同 `dueDate`）、`checklist`（最多 30 项，每项包含唯一 `id`、`title` 和 `completed`）及 `link`（HTTP 或 HTTPS 地址，最多 1000 字符，或 `null`）。编辑时省略 `plan` 会保留原计划，传 `null` 会清除计划。`destinationProjectId` 在同一版本写入中移动任务。保留 ID `00000000-0000-4000-8000-000000000001` 代表收件箱，在首次写入收件箱任务时创建；空收件箱不占用项目快照。项目级命令适用于普通项目。支持任务删除和撤销的项目板声明 `supportsTaskRemoval: true`，沿用原有数据库结构，无需新迁移。
 
-`board.replace` 在一次事务中替换当前登录账号的清单，必须携带所比较的云端版本，项目 ID 和同一项目内的任务 ID 均不可重复。客户端在首次上传本机清单或选择使用本机版本时调用。内容相同的保存会返回当前版本。代办清单 POST 请求上限为 256 KiB。本机清单也按 240 KiB 校验。已有超限的本机清单可以继续编辑，精简后可重试同步。
+`board.replace` 在一次事务中替换当前登录账号的清单，必须携带所比较的云端版本，项目 ID 和同一项目内的任务 ID 均不可重复。客户端在首次上传本机清单、选择使用本机版本或向旧版服务原子写入新增任务的完整详情时调用。内容相同的保存会返回当前版本。待办清单 POST 请求上限为 256 KiB。本机清单也按 240 KiB 校验。已有超限的本机清单可以继续编辑，精简后可重试同步。
 
 ## 开发与验证
 

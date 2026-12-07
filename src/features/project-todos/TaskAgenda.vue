@@ -1,29 +1,27 @@
 <script setup lang="ts">
-import { CalendarDays, Check, Inbox, Plus } from '@lucide/vue'
+import { CalendarArrowDown, CalendarPlus, Check } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
-import { Button, Checkbox, EmptyState, InlineNotice, SurfacePanel } from '../../ui'
-import { createProjectTodoId } from './local-project-todos'
-import { editTaskCommand, inboxProjectId, inboxTitle, localDate, planProgress, taskPlan } from './task-planning'
+import { Checkbox, EmptyState, IconButton, InlineNotice, SurfacePanel, vTooltip } from '../../ui'
+import TodoCardGrid from './TodoCardGrid.vue'
+import { editTaskCommand, inboxProjectId, localDate, localDateAfter, planProgress, projectDisplayName, taskPlan } from './task-planning'
 
 const props = defineProps<{
-  view: 'today' | 'inbox'
+  view: 'today' | 'inbox' | 'upcoming' | 'search'
+  query?: string
   projects: TodoProject[]
   busy: boolean
   save: (command: ProjectTodoCommand) => Promise<string>
 }>()
-const emit = defineEmits<{ openTask: [project: TodoProject, task: ProjectTask] }>()
-const entry = useTemplateRef<HTMLInputElement>('entry')
-const title = ref('')
+const emit = defineEmits<{ openTask: [project: TodoProject, task: ProjectTask]; returnFocus: [] }>()
+const agenda = useTemplateRef<HTMLElement>('agenda')
 const error = ref('')
 const feedback = ref('')
 const now = ref(new Date())
-let draftId: string | undefined
 let timer: ReturnType<typeof setInterval>
 
 const today = computed(() => localDate(now.value))
-const dateLabel = computed(() => new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(now.value))
 const midnightCheck = () => { now.value = new Date() }
 onMounted(() => {
   timer = setInterval(midnightCheck, 30_000)
@@ -34,24 +32,40 @@ onUnmounted(() => {
   window.removeEventListener('focus', midnightCheck)
 })
 
+type AgendaRow = { project: TodoProject; task: ProjectTask; progress: string | undefined }
 const sections = computed(() => {
-  const overdue = []
-  const scheduled = []
-  const inbox = []
-  const completed = []
+  const overdue: AgendaRow[] = []
+  const scheduled: AgendaRow[] = []
+  const inbox: AgendaRow[] = []
+  const completed: AgendaRow[] = []
+  const matches: AgendaRow[] = []
+  const upcoming = new Map<string, AgendaRow[]>()
+  const limit = localDateAfter(7, now.value)
+  const query = props.query?.trim().toLocaleLowerCase()
   for (const project of props.projects) {
-    if (project.archived || (props.view === 'inbox' && project.id !== inboxProjectId)) continue
+    if ((project.archived && props.view !== 'search') || (props.view === 'inbox' && project.id !== inboxProjectId)) continue
     for (const task of project.tasks) {
       const row = { project, task, progress: planProgress(task) }
-      if (props.view === 'inbox') {
+      if (props.view === 'search') {
+        if (query && [task.title, task.description].some(value => value.toLocaleLowerCase().includes(query))) matches.push(row)
+      } else if (props.view === 'inbox') {
         if (task.completed) completed.push(row)
         else inbox.push(row)
+      } else if (!task.completed && props.view === 'upcoming') {
+        const date = [task.plan?.date, task.dueDate].filter((value): value is string => !!value && value > today.value && value <= limit).sort()[0]
+        if (date) {
+          const rows = upcoming.get(date)
+          if (rows) rows.push(row)
+          else upcoming.set(date, [row])
+        }
       } else if (!task.completed) {
         if (task.dueDate && task.dueDate < today.value) overdue.push(row)
         else if (task.dueDate === today.value || (task.plan?.date && task.plan.date <= today.value)) scheduled.push(row)
       }
     }
   }
+  if (props.view === 'search') return matches.length ? [{ id: 'matches', label: '匹配的任务', rows: matches }] : []
+  if (props.view === 'upcoming') return [...upcoming.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, rows]) => ({ id: date, label: date, rows }))
   overdue.sort((a, b) => (a.task.dueDate ?? '').localeCompare(b.task.dueDate ?? ''))
   return (props.view === 'today'
     ? [{ id: 'overdue', label: '已逾期', rows: overdue }, { id: 'scheduled', label: '今天要做', rows: scheduled }]
@@ -59,114 +73,118 @@ const sections = computed(() => {
     .filter(section => section.rows.length)
 })
 
-async function addTask() {
-  const value = title.value.trim()
-  if (!value || props.busy) return
-  draftId ??= createProjectTodoId()
-  const date = props.view === 'today' ? localDate() : null
-  feedback.value = ''
-  error.value = await props.save({ type: 'task.create', projectId: inboxProjectId, id: draftId, title: value,
-    ...(date && { plan: { date, checklist: [], link: null } }) })
-  if (error.value) return
-  title.value = ''
-  draftId = undefined
-  feedback.value = `已添加：${value}`
-  entry.value?.focus()
+const empty = computed(() => ({
+  today: ['今天暂无任务', '添加一条任务，或在项目里选一个计划处理日。'],
+  inbox: ['暂无代办任务', '先记下任务，也可以之后再移入项目。'],
+  upcoming: ['未来 7 天暂无已安排的任务', '给任务设置计划日或截止日，就能在此查看近期安排。'],
+  search: ['没有匹配的任务', '试试其他标题或说明关键词。'],
+})[props.view])
+
+function taskKey(project: TodoProject, task: ProjectTask) {
+  return `${project.id}:${task.id}`
 }
 
-async function complete(project: TodoProject, task: ProjectTask, event: MouseEvent) {
+async function runCardAction(event: MouseEvent, key: string, command: ProjectTodoCommand, confirmation: string) {
   if (props.busy) return
   const trigger = event.currentTarget
+  const wasFocused = trigger === document.activeElement
+  const cards = Array.from(agenda.value?.querySelectorAll<HTMLElement>('[data-task-key]') ?? [])
+  const index = cards.findIndex(card => card.dataset.taskKey === key)
   feedback.value = ''
-  error.value = await props.save({ type: 'task.complete', projectId: project.id, id: task.id, completed: !task.completed })
-  if (error.value) return
-  feedback.value = task.completed ? `已恢复：${task.title}` : `已完成：${task.title}`
+  error.value = await props.save(command)
+  if (!error.value) feedback.value = confirmation
   await nextTick()
-  if (trigger instanceof HTMLElement && !trigger.isConnected && document.activeElement === document.body) entry.value?.focus()
+  // 某些操作会移除按钮或整张卡片。用户已移走焦点时，不抢回焦点。
+  if (!wasFocused || !(trigger instanceof HTMLElement) || trigger.isConnected || document.activeElement !== document.body || !agenda.value) return
+  const updated = agenda.value.querySelector<HTMLElement>(`[data-task-key="${CSS.escape(key)}"]`)
+  const closest = updated ?? cards.slice(index + 1).find(card => card.isConnected) ?? cards.slice(0, index).reverse().find(card => card.isConnected)
+  const selector = command.type === 'task.complete' ? 'input[type="checkbox"], .agenda-title' : '.agenda-title'
+  const target = closest?.querySelector<HTMLElement>(selector)
+  if (target) target.focus()
+  else emit('returnFocus')
 }
 
-async function scheduleTomorrow(project: TodoProject, task: ProjectTask, event: MouseEvent) {
-  if (props.busy) return
-  const trigger = event.currentTarget
-  const tomorrow = new Date()
-  tomorrow.setDate(tomorrow.getDate() + 1)
-  feedback.value = ''
-  error.value = await props.save({ ...editTaskCommand(project.id, task),
-    plan: taskPlan(localDate(tomorrow), task.plan?.checklist ?? [], task.plan?.link ?? null) })
-  if (error.value) return
-  feedback.value = `已安排到明天：${task.title}`
-  await nextTick()
-  if (trigger instanceof HTMLElement && !trigger.isConnected && document.activeElement === document.body) entry.value?.focus()
+function complete(project: TodoProject, task: ProjectTask, event: MouseEvent) {
+  return runCardAction(event, taskKey(project, task), { type: 'task.complete', projectId: project.id, id: task.id, completed: !task.completed },
+    task.completed ? `已恢复：${task.title}` : `已完成：${task.title}`)
+}
+
+function quickPlanAction(section: string, task: ProjectTask) {
+  if (section === 'inbox' && (!task.plan?.date || task.plan.date > today.value) && (!task.dueDate || task.dueDate > today.value)) return '安排今天'
+  if (section === 'scheduled' && task.plan?.date && task.plan.date <= today.value && task.dueDate !== today.value) return '移到明天'
+}
+
+function quickPlan(section: string, project: TodoProject, task: ProjectTask, event: MouseEvent) {
+  const action = quickPlanAction(section, task)
+  if (!action || props.busy) return
+  const date = localDateAfter(action === '移到明天' ? 1 : 0)
+  return runCardAction(event, taskKey(project, task), { ...editTaskCommand(project.id, task),
+    plan: taskPlan(date, task.plan?.checklist ?? [], task.plan?.link ?? null) },
+  `已安排到${action === '移到明天' ? '明天' : '今天'}：${task.title}`)
 }
 </script>
 
 <template>
-  <div class="task-agenda">
-    <SurfacePanel as="section" variant="quiet" class="agenda-entry" :aria-label="view === 'today' ? '安排今天' : '快速收集'">
-      <header class="agenda-heading">
-        <component :is="view === 'today' ? CalendarDays : Inbox" class="zj-icon" aria-hidden="true" />
-        <h2>{{ view === 'today' ? dateLabel : inboxTitle }}</h2>
-      </header>
-      <form class="quick-capture" @submit.prevent="addTask">
-        <input ref="entry" v-model="title" class="zj-field-control" maxlength="80"
-          :aria-label="view === 'today' ? '今天的任务标题' : '收件箱任务标题'"
-          :placeholder="view === 'today' ? '添加今天要做的事' : '记下一件待办'"
-          :readonly="busy" required @input="draftId = undefined" />
-        <Button type="submit" variant="primary" size="sm" :disabled="busy || !title.trim()">
-          <template #icon><Plus class="zj-icon" aria-hidden="true" /></template>
-          添加任务
-        </Button>
-      </form>
-      <InlineNotice v-if="error" role="alert" tone="warning">未保存 · {{ error }}</InlineNotice>
-      <p v-if="feedback" class="agenda-feedback" role="status"><Check class="zj-icon" aria-hidden="true" />{{ feedback }}</p>
-    </SurfacePanel>
+  <div ref="agenda" class="task-agenda">
+    <InlineNotice v-if="error" role="alert" tone="warning">未保存 · {{ error }}</InlineNotice>
+    <p v-if="feedback" class="agenda-feedback" role="status"><Check class="zj-icon" aria-hidden="true" />{{ feedback }}</p>
 
-    <EmptyState v-if="!sections.length" :title="view === 'today' ? '今天暂无待办' : '收件箱是空的'"
-      :description="view === 'today' ? '添加一条任务，或在项目里选一个计划处理日。' : '先记下标题，整理时再选所属项目。'" />
-    <SurfacePanel v-for="section in sections" :key="section.id" as="section" variant="quiet" class="agenda-section" :aria-label="section.label">
-      <h2>{{ section.label }} <span>{{ section.rows.length }}</span></h2>
-      <ul class="agenda-list">
-        <li v-for="{ project, task, progress } in section.rows" :key="`${project.id}:${task.id}`" class="agenda-row">
-          <Checkbox label="" :model-value="task.completed" :aria-disabled="busy"
-            :aria-label="`${task.completed ? '恢复' : '完成'}任务：${task.title}`" @click.prevent="complete(project, task, $event)" />
-          <div class="agenda-task">
-            <button class="agenda-title" type="button" aria-haspopup="dialog" :aria-disabled="busy"
-              @click="!busy && emit('openTask', project, task)">{{ task.title }}</button>
-            <span v-if="view === 'today'">{{ project.title }}</span>
+    <EmptyState v-if="!sections.length" :title="empty[0]" :description="empty[1]" />
+    <section v-for="section in sections" :key="section.id" class="agenda-section" :aria-label="section.label">
+      <header class="agenda-section-header">
+        <h2>{{ section.label }}</h2>
+        <span>{{ section.rows.length }}</span>
+      </header>
+      <TodoCardGrid as="ul" role="list">
+        <SurfacePanel v-for="{ project, task, progress } in section.rows" :key="`${project.id}:${task.id}`" as="li" class="agenda-card" :data-task-key="taskKey(project, task)">
+          <div class="agenda-card-heading">
+            <Checkbox v-if="!project.archived" label="" :model-value="task.completed" :aria-disabled="busy"
+              :aria-label="`${task.completed ? '恢复' : '完成'}任务：${task.title}`" @click.prevent="complete(project, task, $event)" />
+            <div class="agenda-task">
+              <button class="agenda-title" type="button" aria-haspopup="dialog" :aria-disabled="busy"
+                @click="!busy && emit('openTask', project, task)">{{ task.title }}</button>
+              <span v-if="view !== 'inbox'">{{ projectDisplayName(project) }}{{ project.archived ? ' · 已归档' : '' }}{{ task.completed ? ' · 已完成' : '' }}</span>
+            </div>
+            <IconButton v-if="quickPlanAction(section.id, task)" v-tooltip="quickPlanAction(section.id, task)"
+              class="agenda-plan-action" size="sm" variant="ghost" :aria-disabled="busy"
+              :icon="section.id === 'scheduled' ? CalendarArrowDown : CalendarPlus"
+              :label="`${quickPlanAction(section.id, task)}：${task.title}`" @click="quickPlan(section.id, project, task, $event)" />
           </div>
-          <div class="agenda-meta">
+          <div v-if="progress || task.dueDate || (task.plan?.date && view !== 'today')" class="agenda-meta">
             <span v-if="progress" :aria-label="`检查项 ${progress}`">{{ progress }}</span>
             <time v-if="task.dueDate" :datetime="task.dueDate" :class="{ 'is-overdue': section.id === 'overdue' }">截止 {{ task.dueDate }}</time>
-            <time v-if="task.plan?.date && view === 'inbox'" :datetime="task.plan.date">计划 {{ task.plan.date }}</time>
-            <Button v-if="section.id === 'scheduled' && task.plan?.date && task.plan.date <= today && task.dueDate !== today"
-              size="sm" variant="ghost" :aria-disabled="busy" @click="scheduleTomorrow(project, task, $event)">移到明天</Button>
+            <time v-if="task.plan?.date && view !== 'today'" :datetime="task.plan.date">计划 {{ task.plan.date }}</time>
           </div>
-        </li>
-      </ul>
-    </SurfacePanel>
+        </SurfacePanel>
+      </TodoCardGrid>
+    </section>
   </div>
 </template>
 
 <style scoped>
-.task-agenda { display: grid; align-content: start; gap: 12px; inline-size: min(100%, 58rem); min-inline-size: 0; }
-.agenda-entry, .agenda-section { --zj-panel-padding: clamp(12px, 2.5vw, 20px); display: grid; gap: 12px; min-inline-size: 0; }
-.agenda-heading, .agenda-feedback { display: flex; align-items: center; gap: 9px; }
-.agenda-heading .zj-icon { --zj-icon-size: 18px; color: var(--zj-muted); }
-.agenda-heading h2, .agenda-section h2 { font-size: 15px; font-weight: 400; margin: 0; }
-.agenda-section h2 span { margin-inline-start: 5px; color: var(--zj-muted); font-size: 12px; }
-.quick-capture { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
-.quick-capture input { min-inline-size: 0; }
+.task-agenda, .agenda-section { display: grid; align-content: start; gap: 12px; min-inline-size: 0; }
+.task-agenda { gap: 16px; }
+.agenda-feedback, .agenda-section-header { display: flex; align-items: center; gap: 8px; }
+.agenda-section h2 { font-size: 15px; font-weight: 400; margin: 0; }
+.agenda-section-header { padding-block-end: 6px; border-block-end: 1px solid var(--zj-border); }
+.agenda-section-header span {
+  padding: 1px 7px;
+  border-radius: 1rem;
+  background: var(--zj-border);
+  color: var(--zj-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .agenda-feedback { font-size: 12px; color: var(--zj-muted); margin: 0; overflow-wrap: anywhere; }
-.agenda-list { list-style: none; margin: 0; padding: 0; }
-.agenda-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding-block: 8px; border-block-start: 1px solid var(--zj-border); }
-.agenda-task { display: grid; gap: 2px; min-inline-size: 0; }
-.agenda-title { justify-self: start; text-align: start; border: 0; border-radius: 3px; padding: 3px 0; color: inherit; background: transparent; overflow-wrap: anywhere; }
+.agenda-card { --zj-panel-padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.agenda-card-heading { display: flex; align-items: start; gap: 8px; }
+.agenda-card-heading > label { flex: none; margin-block-start: 2px; }
+.agenda-task { display: grid; gap: 2px; min-inline-size: 0; overflow-wrap: anywhere; }
+.agenda-title { justify-self: start; text-align: start; border: 0; border-radius: 3px; padding: 1px 0; color: inherit; background: transparent; }
 .agenda-title:hover { text-decoration: underline; }
 .agenda-task span, .agenda-meta { color: var(--zj-muted); font-size: 12px; }
-.agenda-meta { display: flex; align-items: center; justify-content: end; gap: 4px 9px; flex-wrap: wrap; }
+.agenda-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-block-start: auto; padding-block-start: 6px; border-block-start: 1px solid var(--zj-border); }
+.agenda-plan-action { --zj-icon-size: 15px; margin-inline-start: auto; color: var(--zj-muted); }
+.agenda-plan-action:is(:hover, :focus-visible) { color: var(--zj-ink); }
 .is-overdue { color: var(--zj-status-danger-ink, #772c31); }
-@media (max-width: 540px) {
-  .agenda-row { grid-template-columns: auto minmax(0, 1fr); gap: 3px 8px; }
-  .agenda-meta { grid-column: 2; justify-content: start; }
-}
 </style>

@@ -53,7 +53,7 @@ interface WorkspaceContext {
 
 const homeItem = { id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon }
 const agentOverview = { id: 'agent', label: 'Agent 概览', icon: ZhijianIcons.AgentIcon }
-const projectListItem = { id: 'project-todos', label: '代办清单', icon: ZhijianIcons.DashboardIcon }
+const projectListItem = { id: 'project-todos', label: '待办清单', icon: ZhijianIcons.DashboardIcon }
 const generalItem = { id: 'settings', label: '通用', icon: ZhijianIcons.SettingsIcon }
 export const projectSyncSettingsId = 'project-sync'
 const projectSyncItem = { id: projectSyncSettingsId, label: '清单同步', icon: ZhijianIcons.ActivityIcon }

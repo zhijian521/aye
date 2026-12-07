@@ -51,7 +51,15 @@ const command = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('project.rename'), id, title }),
   z.strictObject({ type: z.literal('project.reorder'), id, index: z.number().int().nonnegative() }),
   z.strictObject({ type: z.literal('project.archive'), id, archived: z.boolean() }),
-  z.strictObject({ type: z.literal('task.create'), projectId: id, id, title, plan: taskPlan.optional() }),
+  z.strictObject({
+    type: z.literal('task.create'),
+    projectId: id,
+    id,
+    title,
+    description: taskSnapshot.shape.description.optional(),
+    dueDate: z.iso.date().optional(),
+    plan: taskPlan.optional(),
+  }),
   taskSnapshot.pick({ id: true, title: true, description: true, dueDate: true }).extend({
     type: z.literal('task.edit'),
     projectId: id,
@@ -60,6 +68,16 @@ const command = z.discriminatedUnion('type', [
   }),
   z.strictObject({ type: z.literal('task.complete'), projectId: id, id, completed: z.boolean() }),
   z.strictObject({ type: z.literal('task.move'), projectId: id, id, offset }),
+  z.strictObject({ type: z.literal('task.delete'), projectId: id, id }),
+  z
+    .strictObject({
+      type: z.literal('task.restore'),
+      projectId: id,
+      id,
+      task: taskSnapshot,
+      index: z.number().int().nonnegative(),
+    })
+    .refine((input) => input.task.id === input.id),
 ])
 const mutation = z.strictObject({ revision: z.number().int().min(0).max(0xffffffff), command })
 // 给原生传输的 256 KiB 响应上限留出 JSON 包装的空间。
@@ -104,7 +122,14 @@ function replayedCreation(projects: Project[], input: Command) {
     return projects.some((project) => project.id === input.id && project.title === input.title)
   if (input.type !== 'task.create') return false
   const project = projects.find(({ id }) => id === input.projectId)
-  return project?.tasks.some((task) => task.id === input.id && task.title === input.title) ?? false
+  const task = project?.tasks.find(({ id }) => id === input.id)
+  return (
+    !!task &&
+    task.title === input.title &&
+    task.description === (input.description ?? '') &&
+    task.dueDate === (input.dueDate ?? null) &&
+    isDeepStrictEqual(task.plan, input.plan)
+  )
 }
 
 function findProject(projects: Project[], id: string, createInbox = false) {
@@ -117,7 +142,11 @@ function findProject(projects: Project[], id: string, createInbox = false) {
 }
 
 function changeTask(projects: Project[], input: Extract<Command, { projectId: string }>) {
-  const project = findProject(projects, input.projectId, input.type === 'task.create')
+  const project = findProject(
+    projects,
+    input.projectId,
+    input.type === 'task.create' || input.type === 'task.restore',
+  )
   if (project.archived) throw new ApiError(409, '请先恢复项目，再编辑其中的任务。')
   const task = project.tasks.find(({ id }) => id === input.id)
   if (input.type === 'task.create') {
@@ -125,15 +154,25 @@ function changeTask(projects: Project[], input: Extract<Command, { projectId: st
     project.tasks.push({
       id: input.id,
       title: input.title,
-      description: '',
-      dueDate: null,
+      description: input.description ?? '',
+      dueDate: input.dueDate ?? null,
       completed: false,
       ...(input.plan && { plan: input.plan }),
     })
     return true
   }
+  if (input.type === 'task.restore') {
+    if (task) throw new ApiError(409, '任务已存在，无需恢复。')
+    project.tasks.splice(input.index, 0, input.task)
+    return true
+  }
   if (!task) throw new ApiError(404, '任务不存在。')
   switch (input.type) {
+    case 'task.delete':
+      project.tasks.splice(project.tasks.indexOf(task), 1)
+      if (project.id === inboxProjectId && !project.tasks.length)
+        projects.splice(projects.indexOf(project), 1)
+      return true
     case 'task.edit': {
       const { title, description, dueDate } = input
       const plan = input.plan === undefined ? task.plan : (input.plan ?? undefined)
@@ -219,13 +258,20 @@ export function registerProjectTodoRoutes(
   app.get(path, async (req) => ({
     ...(await readBoard(db, (await readOwner(req)).id)),
     supportsPlanning: true,
+    supportsTaskCreateDetails: true,
+    supportsTaskRemoval: true,
   }))
   app.post(path, { bodyLimit: maxMutationBytes }, async (req) => {
     // 复用用户锁串行化写入。锁定读确保看到等待期间提交的最新版本。
     return transaction(db, async (connection) => {
       const owner = await writeOwner(connection, req)
       const { revision, command } = mutation.parse(req.body)
-      const board = { ...(await readBoard(connection, owner.id, true)), supportsPlanning: true }
+      const board = {
+        ...(await readBoard(connection, owner.id, true)),
+        supportsPlanning: true,
+        supportsTaskCreateDetails: true,
+        supportsTaskRemoval: true,
+      }
       if (replayedCreation(board.projects, command)) return { status: 'saved', board }
       if (board.revision !== revision) return { status: 'conflict', board }
       if (command.type === 'board.replace') {

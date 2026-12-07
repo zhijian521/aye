@@ -10,6 +10,7 @@ const props = defineProps<{ habit: Habit; now: Date; busy: boolean; view: 'habit
 const emit = defineEmits<{ edit: []; record: []; removeRecord: [id: string] }>()
 const progress = computed(() => progressFor(props.habit, props.now))
 const unit = computed(() => unitNames[props.habit.unit])
+const outlook = computed(() => props.view === 'upcoming' ? upcomingHabitNote(props.habit.period, props.now) : undefined)
 const achieved = computed(() => !props.habit.paused && progress.value >= props.habit.target)
 
 function remove(event: MouseEvent, id: string) {
@@ -32,11 +33,11 @@ function remove(event: MouseEvent, id: string) {
       </div>
       <StatusBadge v-if="view !== 'upcoming' && achieved" class="habit-achieved" tone="success" dot>已达标</StatusBadge>
     </header>
-    <p v-if="view === 'upcoming'" class="habit-outlook">
+    <p v-if="outlook" class="habit-outlook">
       <CalendarDays class="zj-icon" aria-hidden="true" />
-      <span>{{ upcomingHabitNote(habit.period, now) }}</span>
+      <span>{{ outlook }}</span>
     </p>
-    <div v-else class="habit-progress-row" :class="{ 'is-achieved': achieved }">
+    <div v-if="view !== 'upcoming'" class="habit-progress-row" :class="{ 'is-achieved': achieved }">
       <div class="habit-progress">
         <div class="habit-readout">
           <span class="habit-count"><span class="habit-amount">{{ progress }}</span> / {{ habit.target }} {{ unit }}</span>
@@ -57,7 +58,7 @@ function remove(event: MouseEvent, id: string) {
       </template>
     </div>
     <Disclosure v-if="view === 'habits'" class="habit-history" :summary="`记录 · ${habit.records.length}`">
-      <p v-if="!habit.records.length">暂无记录。</p>
+      <p v-if="!habit.records.length">暂无记录</p>
       <ul v-else>
         <li v-for="entry in habit.records" :key="entry.id">
           <time :datetime="entry.date">{{ entry.date }}</time>

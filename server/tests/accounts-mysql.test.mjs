@@ -96,6 +96,10 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     supportsPlanning: true,
     supportsTaskCreateDetails: true,
     supportsTaskRemoval: true,
+    supportsProjectRemoval: true,
+    supportsTaskReordering: true,
+    supportsProjectDetails: true,
+    supportsTaskCompletionDate: true,
   })
   const [expired] = await db.execute(
     'UPDATE aye_sessions SET expires_at=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE user_id=?',

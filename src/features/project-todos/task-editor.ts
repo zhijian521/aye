@@ -1,4 +1,4 @@
-import type { ProjectTask } from '../../contracts/project-todos'
+import type { ProjectTask, TodoProject } from '../../contracts/project-todos'
 
 const fields = {
   title: '标题', description: '说明', dueDate: '截止日', plannedDate: '计划日', checklist: '检查项', link: '关联链接',
@@ -14,17 +14,29 @@ export function editableTaskFields(task: ProjectTask) {
 
 type EditableTaskFields = ReturnType<typeof editableTaskFields>
 
-export function mergeTaskFields(base: EditableTaskFields, draft: EditableTaskFields, latest: EditableTaskFields) {
+function mergeFields<T extends object>(base: T, draft: T, latest: T, labels: Record<keyof T, string>) {
   const conflicts: string[] = []
-  function merge<K extends keyof EditableTaskFields>(key: K): EditableTaskFields[K] {
-    const same = (a: EditableTaskFields[K], b: EditableTaskFields[K]) => JSON.stringify(a) === JSON.stringify(b)
+  function merge<K extends keyof T>(key: K): T[K] {
+    const same = (a: T[K], b: T[K]) => JSON.stringify(a) === JSON.stringify(b)
     if (same(draft[key], base[key])) return latest[key]
-    if (!same(latest[key], base[key]) && !same(draft[key], latest[key])) conflicts.push(fields[key])
+    if (!same(latest[key], base[key]) && !same(draft[key], latest[key])) conflicts.push(labels[key])
     return draft[key]
   }
-  const merged = {
-    title: merge('title'), description: merge('description'), dueDate: merge('dueDate'),
-    plannedDate: merge('plannedDate'), checklist: merge('checklist'), link: merge('link'),
-  }
+  const merged = { ...draft }
+  for (const key of Object.keys(labels) as (keyof T)[]) merged[key] = merge(key)
   return { merged, conflicts }
+}
+
+export function mergeTaskFields(base: EditableTaskFields, draft: EditableTaskFields, latest: EditableTaskFields) {
+  return mergeFields(base, draft, latest, fields)
+}
+
+export function editableProjectFields(project: TodoProject) {
+  return { title: project.title, description: project.description ?? '', dueDate: project.dueDate ?? '' }
+}
+
+type EditableProjectFields = ReturnType<typeof editableProjectFields>
+
+export function mergeProjectFields(base: EditableProjectFields, draft: EditableProjectFields, latest: EditableProjectFields) {
+  return mergeFields(base, draft, latest, { title: '项目名称', description: '项目说明', dueDate: '项目截止日期' })
 }

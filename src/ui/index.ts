@@ -17,6 +17,7 @@ export { default as CountBadge } from './CountBadge.vue'
 export { default as DocumentTree } from './DocumentTree.vue'
 export { default as IconRail } from './IconRail.vue'
 export { default as RailFlyout } from './RailFlyout.vue'
+export { default as ActionMenu } from './ActionMenu.vue'
 export { default as MetricBreakdown } from './MetricBreakdown.vue'
 export { default as MetricCard } from './MetricCard.vue'
 export { default as ProfileHeader } from './ProfileHeader.vue'
@@ -46,5 +47,9 @@ export { vTooltip } from './tooltip'
 export * as ZhijianIcons from './icons'
 export type {
   ActivityMark, DataTableColumn, DataTableRow, DocumentNode, DotDistributionPoint, MetricBreakdownItem, MetricComparison, NavigationGroup,
-  NavigationItem, RailFlyoutMenu, SelectOption, SegmentOption, ShortcutItem, StatusTone, TabItem,
+  ActionMenuItem, NavigationItem, RailFlyoutMenu, SelectOption, SegmentOption, ShortcutItem, StatusTone, TabItem,
 } from './types'
+
+export { default as MessageHost } from './MessageHost.vue'
+export { createMessageQueue } from './message'
+export type { MessageAction, MessageOptions, MessageQueue, MessageTone } from './message'

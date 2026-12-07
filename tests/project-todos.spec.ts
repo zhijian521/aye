@@ -1,9 +1,52 @@
 import { expect, test } from '@playwright/test'
 
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 
 import type { ProjectBoard, ProjectTodoCommand } from '../src/contracts/project-todos'
+
+async function expectDragFeedback(target: Locator, lifted: Locator, resting: { backgroundColor: string; borderColor: string }) {
+  await expect(target).toHaveClass(/is-drop-target/)
+  await expect(target).toHaveCSS('border-color', resting.borderColor)
+  await expect(target).not.toHaveCSS('background-color', resting.backgroundColor)
+  await expect(lifted).toHaveClass(/is-dragging/)
+  await expect(lifted).toHaveCSS('border-color', 'rgba(0, 0, 0, 0)')
+  await expect(lifted).toHaveCSS('outline-style', 'none')
+  await expect(lifted).not.toHaveCSS('box-shadow', 'none')
+}
+
+// Sample the actual position while dropping, not just the final DOM order.
+async function dropWithoutRebound(page: Page, lifted: Locator, axis: 'x' | 'y') {
+  const recording = await lifted.evaluateHandle((element, axis) => {
+    const positions: number[] = []
+    let frame = 0
+    const sample = () => {
+      positions.push(element.getBoundingClientRect()[axis])
+      frame = requestAnimationFrame(sample)
+    }
+    element.ownerDocument.addEventListener('pointerup', sample, { capture: true, once: true })
+    return { stop() { cancelAnimationFrame(frame); return positions } }
+  }, axis)
+  try {
+    await page.mouse.up()
+    await expect(lifted).not.toHaveAttribute('data-dnd-dragging', /.*/)
+    const positions = await recording.evaluate(recording => recording.stop())
+    const settled = (await lifted.boundingBox())![axis]
+    expect(positions.length).toBeGreaterThan(0)
+    const first = positions[0]
+    expect(Math.min(...positions)).toBeGreaterThanOrEqual(Math.min(first, settled) - 2)
+    expect(Math.max(...positions)).toBeLessThanOrEqual(Math.max(first, settled) + 2)
+  } finally {
+    await recording.dispose()
+  }
+}
+
+function restingAppearance(card: Locator) {
+  return card.evaluate(element => {
+    const { backgroundColor, borderColor } = getComputedStyle(element)
+    return { backgroundColor, borderColor }
+  })
+}
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -26,6 +69,10 @@ test('todo view controls and compact search reflow without shifting between view
   const newProject = header.getByRole('button', { name: '新建项目', exact: true })
   const action = header.locator('.todo-create-action')
   const geometry = () => Promise.all([header, headingCopy, searchField, views, action].map(locator => locator.boundingBox()))
+  const contentGap = () => workspace.locator('.empty-state').evaluate(element => {
+    const toolbar = element.closest('.project-todos-page')!.querySelector('.todo-toolbar')!
+    return element.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom
+  })
   await expect(newProject).toBeVisible()
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
 
@@ -53,16 +100,26 @@ test('todo view controls and compact search reflow without shifting between view
     }
     const projects = views.getByRole('radio', { name: '项目', exact: true })
     await projects.focus()
-    for (const [name, actionName] of [['习惯', '新建习惯'], ['今天', '新增待办'], ['未来 7 天', '新建计划'], ['代办', '新增待办'], ['项目', '新建项目']]) {
+    for (const [name, actionName, emptyTitle] of [
+      ['习惯', '新建习惯', '暂无习惯'],
+      ['今天', '新增待办', '今天暂无待办'],
+      ['未来 7 天', '新建计划', '暂无安排'],
+      ['待办', '新增待办', '暂无待办'],
+      ['项目', '新建项目', '暂无项目'],
+    ]) {
       const option = views.getByRole('radio', { name, exact: true })
       await page.keyboard.press('ArrowRight')
       await expect(option).toBeFocused()
       await expect(option).toBeChecked()
+      await expect(workspace.locator('.empty-state')).toHaveText(emptyTitle)
+      await expect.poll(contentGap).toBeGreaterThanOrEqual(20)
       await expect(header.getByRole('button')).toHaveCount(1)
       await expect(header.getByRole('button', { name: actionName, exact: true })).toBeEnabled()
       await expect.poll(geometry, { message: `Shared layout at ${width}px after switching to ${name}` }).toEqual(projectGeometry)
     }
-    await search.fill('没有匹配的任务')
+    await search.fill('不存在的标题')
+    await expect(workspace.locator('.empty-state')).toHaveText('无匹配结果')
+    await expect.poll(contentGap).toBeGreaterThanOrEqual(20)
     await expect(workspace.getByRole('button', { name: '清除搜索' })).toBeVisible()
     await expect(header.getByRole('button')).toHaveCount(0)
     await action.evaluate(button => button.focus())
@@ -86,6 +143,37 @@ test('todo view controls and compact search reflow without shifting between view
   await today.press('Space')
   await expect(search).toHaveValue('')
   await expect(today).toBeFocused()
+})
+
+test('only the incoming todo content animates and rapid switching respects reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+  await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+  await expect(page.getByText('暂无项目', { exact: true })).toBeVisible()
+  const views = page.getByRole('radiogroup', { name: '清单视图' })
+  const content = page.locator('.todo-view-content')
+  const toolbar = page.locator('.todo-toolbar')
+  const top = (await toolbar.boundingBox())!.y
+  const [first, second] = await content.evaluate(async panel => {
+    const select = (view: string) => document.querySelector<HTMLInputElement>(`.todo-toolbar input[value="${view}"]`)!.click()
+    select('today')
+    await Promise.resolve() // Vue patches the incoming content before the post-flush animation.
+    const [previous] = panel.getAnimations()
+    select('upcoming')
+    await Promise.resolve()
+    return [previous?.playState, panel.getAnimations().length]
+  })
+  expect(first).toBe('idle')
+  expect(second).toBe(1)
+  await expect(page.getByText('暂无安排', { exact: true })).toBeVisible()
+  await expect(page.getByText('今天暂无待办', { exact: true })).toHaveCount(0)
+  expect((await toolbar.boundingBox())!.y).toBe(top)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await views.getByRole('radio', { name: '项目', exact: true }).press('Space')
+  await expect(page.getByText('暂无项目', { exact: true })).toBeVisible()
+  await expect(views.getByRole('radio', { name: '项目', exact: true })).toBeFocused()
+  expect(await content.evaluate(panel => panel.getAnimations().length)).toBe(0)
 })
 
 test('agenda cards reflow with the content width and leave the project track horizontal', async ({ page }) => {
@@ -123,9 +211,9 @@ test('agenda cards reflow with the content width and leave the project track hor
   const cards = today.getByRole('listitem')
   await expect(cards).toHaveCount(3)
   // A legacy stored title never appears as the visible task source.
-  await expect(cards.first().getByText('代办', { exact: true })).toBeVisible()
+  await expect(cards.first().getByText('待办', { exact: true })).toBeVisible()
   await expect(cards.first().getByText('收件箱', { exact: true })).toHaveCount(0)
-  const title = cards.first().getByRole('button', { name: '卡片任务 1 · 2026-12-06' })
+  const title = cards.first().getByRole('button', { name: '卡片任务 1 · 2026-12-06', exact: true })
   await title.focus()
   const columns = (list: typeof cards) => list.evaluateAll(items => new Set(items.map(item => item.getBoundingClientRect().x)).size)
   await expect.poll(() => columns(cards)).toBe(1)
@@ -139,7 +227,7 @@ test('agenda cards reflow with the content width and leave the project track hor
   await page.getByRole('button', { name: '收起侧栏' }).press('Enter')
   await expect.poll(() => columns(cards)).toBeGreaterThanOrEqual(2)
 
-  for (const [view, group] of [['未来 7 天', '2026-12-07'], ['代办', '待整理']]) {
+  for (const [view, group] of [['未来 7 天', '2026-12-07'], ['待办', '待整理']]) {
     await select(view)
     const items = workspace.getByRole('region', { name: group }).getByRole('listitem')
     await expect(items.first()).toBeVisible()
@@ -154,6 +242,13 @@ test('agenda cards reflow with the content width and leave the project track hor
   const track = workspace.getByRole('region', { name: '项目列表' })
   await expect(track.getByRole('article')).toHaveCount(2)
   await expect(track).toHaveCSS('grid-auto-flow', 'column')
+  await page.setViewportSize({ width: 420, height: 720 })
+  await expect(track).toHaveCSS('scrollbar-width', 'none')
+  await expect.poll(() => track.evaluate(element => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0)
+  await track.focus()
+  await expect(track).toBeFocused()
+  await track.press('ArrowRight')
+  await expect.poll(() => track.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
 })
 
 test('project columns support keyboard edits, retries, ordering and archive on a narrow window', async ({ page }) => {
@@ -163,19 +258,30 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   await page.route('**/api/v1/login', route => route.fulfill({
     json: { token, user: { id: 'member', username: 'reader', nickname: '读者', role: 'member' } },
   }))
-  let board: ProjectBoard = { revision: 0, projects: [] }
-  let failNextSave = false
+  let board: ProjectBoard = { revision: 0, projects: [], supportsTaskReordering: true, supportsProjectRemoval: true }
+  let failNextCommand: ProjectTodoCommand['type'] | undefined
   const requests: { revision: number; command: ProjectTodoCommand }[] = []
+  let reorderResponse: Promise<boolean> | undefined
+  function holdReorder() {
+    let release!: (saved: boolean) => void
+    reorderResponse = new Promise(resolve => { release = resolve })
+    return release
+  }
   await page.route('**/api/v1/project-todos', async route => {
     expect(route.request().headers().authorization).toBe(`Bearer ${token}`)
     if (route.request().method() === 'GET') return route.fulfill({ json: board })
     const request = route.request().postDataJSON() as (typeof requests)[number]
     requests.push(request)
-    if (failNextSave) {
-      failNextSave = false
+    const { command, revision } = request
+    if (reorderResponse && (command.type === 'task.reorder' || command.type === 'project.reorder')) {
+      const held = reorderResponse
+      reorderResponse = undefined
+      if (!(await held)) return route.fulfill({ status: 500, json: { message: '暂时无法保存' } })
+    }
+    if (command.type === failNextCommand) {
+      failNextCommand = undefined
       return route.abort('internetdisconnected')
     }
-    const { command, revision } = request
     if (revision !== board.revision) return route.fulfill({ json: { status: 'conflict', board } })
     const project = board.projects.find(candidate => candidate.id === ('projectId' in command ? command.projectId : command.id))
     const task = project?.tasks.find(candidate => candidate.id === command.id)
@@ -191,6 +297,9 @@ test('project columns support keyboard edits, retries, ordering and archive on a
         board.projects.splice(command.index, 0, board.projects.splice(index, 1)[0])
         break
       }
+      case 'project.delete':
+        board.projects.splice(board.projects.indexOf(project!), 1)
+        break
       case 'project.archive':
         project!.archived = command.archived
         break
@@ -203,10 +312,11 @@ test('project columns support keyboard edits, retries, ordering and archive on a
       case 'task.complete':
         task!.completed = command.completed
         break
+      case 'task.reorder':
       case 'task.move': {
         const tasks = project!.tasks
         const index = tasks.indexOf(task!)
-        tasks.splice(index + command.offset, 0, tasks.splice(index, 1)[0])
+        tasks.splice(command.type === 'task.reorder' ? command.index : index + command.offset, 0, tasks.splice(index, 1)[0])
         break
       }
     }
@@ -255,44 +365,138 @@ test('project columns support keyboard edits, retries, ordering and archive on a
 
   const project = track.getByRole('article', { name: '工作台发布' })
   const menuButton = project.getByRole('button', { name: '项目操作：工作台发布' })
-  const menu = project.getByRole('navigation', { name: '项目操作：工作台发布' })
+  const menu = project.getByRole('group', { name: '项目操作：工作台发布' })
+  const menuSurface = project.locator('.compact-flyout')
+  const editAction = menu.getByRole('button', { name: '编辑项目' })
+  const addTask = project.getByRole('button', { name: '添加待办' })
+  await expect(project.locator('header').getByRole('button', { name: '添加待办' })).toBeVisible()
+  await expect(project.locator('.column-footer')).toHaveCount(0)
   await menuButton.hover()
   await expect(menu).toBeVisible()
-  await menu.getByRole('button', { name: '快速添加' }).click()
+  await expect(menu.getByRole('button')).toHaveText(['编辑项目', '删除项目'])
+  const compactBounds = (await menuSurface.boundingBox())!
+  expect(compactBounds.width).toBeLessThan(160)
+  expect(compactBounds.height).toBeLessThan(76)
+  expect(compactBounds.x).toBeGreaterThanOrEqual(8)
+  expect(compactBounds.x + compactBounds.width).toBeLessThanOrEqual(692)
+  await expect(menuSurface).toHaveCSS('transition-duration', '0s')
+  await editAction.hover()
+  await expect(menu).toBeVisible()
+  await menuButton.press('ArrowDown')
+  await expect(editAction).toBeFocused()
+  await editAction.press('Escape')
   await expect(menu).toBeHidden()
-  const taskInput = project.getByRole('textbox', { name: '新任务标题' })
+  await expect(menuButton).toBeFocused()
+  await addTask.press('Enter')
+  const capture = page.getByRole('dialog', { name: '新增项目待办' })
+  const taskInput = capture.getByRole('textbox', { name: '待办标题' })
+  const saveCapture = capture.getByRole('button', { name: '保存待办' })
   await expect(taskInput).toBeFocused()
-  failNextSave = true
+  await expect(project.locator('header').getByRole('textbox')).toHaveCount(0)
+  await expect(capture.getByLabel('所属项目')).toHaveCount(0)
+  failNextCommand = 'task.create'
   await taskInput.fill('准备安装包')
   await taskInput.press('Enter')
-  await expect(project.getByRole('alert')).toContainText('未保存')
-  await expect(taskInput).toHaveValue('准备安装包')
-  await taskInput.press('Enter')
-  await expect(taskInput).toHaveValue('')
+  await page.keyboard.insertText('检查签名')
+  const multiline = '准备安装包\n检查签名'
+  await expect(taskInput).toHaveValue(multiline)
+  expect(requests.filter(item => item.command.type === 'task.create')).toHaveLength(0)
+  await saveCapture.press('Enter')
+  await expect(capture.getByRole('alert')).toContainText('未保存')
+  await expect(taskInput).toHaveValue(multiline)
+  await saveCapture.press('Enter')
+  await expect(capture).toBeHidden()
   expect(requests.at(-1)?.command).toEqual(requests.at(-2)?.command)
-  await expect(taskInput).toBeFocused()
-  failNextSave = true
-  await taskInput.fill('检查版本')
-  await taskInput.press('Enter')
-  await expect(project.getByRole('alert')).toContainText('未保存')
-  await taskInput.fill('验证升级')
-  await taskInput.press('Enter')
+  await expect(addTask).toBeFocused()
+  await addTask.press('Enter')
   await expect(taskInput).toHaveValue('')
+  failNextCommand = 'task.create'
+  await taskInput.fill('检查版本')
+  await saveCapture.press('Enter')
+  await expect(capture.getByRole('alert')).toContainText('未保存')
+  await taskInput.fill('验证升级')
+  await saveCapture.press('Enter')
+  await expect(capture).toBeHidden()
   expect(requests.at(-1)?.command.id).not.toBe(requests.at(-2)?.command.id)
-  await taskInput.press('Escape')
-  await expect(project.getByRole('button', { name: '添加任务' })).toBeFocused()
+  await expect(addTask).toBeFocused()
 
-  const verify = project.getByRole('button', { name: '验证升级' })
+  const taskRows = project.locator('.task-title')
+  await expect(taskRows).toHaveText(['准备安装包 检查签名', '验证升级'])
+  const row = project.locator('.task-row').first()
+  const check = await row.locator('.check-box').boundingBox()
+  const text = await taskRows.first().boundingBox()
+  expect(Math.abs(check!.y + check!.height / 2 - (text!.y + 10.5))).toBeLessThan(3)
+  await expect(taskRows.first()).toHaveCSS('white-space', 'pre-wrap')
+  await expect(project.getByRole('button', { name: /^删除待办：/ })).toHaveCount(0)
+  const gripLabel = '拖动待办：验证升级'
+  const grip = project.getByRole('button', { name: gripLabel })
+  await grip.press('Space')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Space')
+  await expect(taskRows).toHaveText(['验证升级', '准备安装包 检查签名'])
+  await expect(grip).toBeFocused()
+  await expect(grip).toBeEnabled()
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await grip.scrollIntoViewIfNeeded()
+  const dragTaskDown = async () => {
+    const dropRow = project.locator('.task-row').last()
+    const before = await restingAppearance(dropRow)
+    const from = (await grip.boundingBox())!
+    const target = (await taskRows.last().boundingBox())!
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(from.x + from.width / 2, target.y + target.height / 2, { steps: 12 })
+    const lifted = project.getByRole('listitem').filter({ has: page.getByRole('button', { name: gripLabel }) })
+    await expectDragFeedback(dropRow, lifted, before)
+    await dropWithoutRebound(page, lifted, 'y')
+  }
+  const sortError = workspace.locator('.message-item').getByRole('button', { name: /^关闭提示：顺序未保存/ })
+  const reorderedTasks = ['准备安装包 检查签名', '验证升级']
+  for (const saved of [false, true]) {
+    const requestCount = requests.length
+    const release = holdReorder()
+    try {
+      await dragTaskDown()
+      await expect.poll(() => requests.length).toBe(requestCount + 1)
+      expect(requests.at(-1)?.command).toMatchObject({ type: 'task.reorder', index: 1 })
+      await expect(grip).toBeDisabled()
+      await expect(track.locator('[data-dnd-dragging], [data-dnd-placeholder]')).toHaveCount(0)
+      await expect(taskRows).toHaveText(reorderedTasks)
+      await expect(sortError).toHaveCount(0)
+    } finally { release(saved) }
+    await expect(grip).toBeEnabled()
+    await expect(taskRows).toHaveText(saved ? reorderedTasks : [...reorderedTasks].reverse())
+    if (!saved) await sortError.click()
+    expect(requests).toHaveLength(requestCount + 1)
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 700, height: 600 })
+
+  const verify = project.locator('.task-title').filter({ hasText: /^验证升级/ })
   await verify.press('Enter')
   const task = page.getByRole('dialog', { name: '任务详情' })
+  await expect(task.getByLabel('任务标题')).toBeFocused()
+  const projectField = task.getByLabel('所属项目', { exact: true })
+  const plannedField = task.getByLabel('计划处理日', { exact: true })
+  expect((await task.boundingBox())!.width).toBeLessThanOrEqual(482)
+  expect((await plannedField.boundingBox())!.y).toBeCloseTo((await projectField.boundingBox())!.y, 0)
+  await page.setViewportSize({ width: 360, height: 600 })
+  expect((await plannedField.boundingBox())!.y).toBeGreaterThan((await projectField.boundingBox())!.y)
+  expect((await task.boundingBox())!.width).toBeLessThanOrEqual(328)
   await task.getByText('更多任务设置', { exact: true }).click()
+  expect((await task.getByLabel('关联链接').boundingBox())!.y).toBeGreaterThan((await task.getByLabel('截止日期（可选）', { exact: true }).boundingBox())!.y)
+  await page.setViewportSize({ width: 700, height: 600 })
   await task.getByRole('button', { name: '上移任务' }).press('Enter')
   await expect(task.getByRole('button', { name: '上移任务' })).toBeDisabled()
+  await task.getByLabel('任务标题').fill('验证升级\n校验回滚')
   await task.getByLabel('任务说明').fill('检查已有数据')
   await task.getByLabel('截止日期（可选）', { exact: true }).fill('2026-12-20')
   board.projects[0].tasks[0].description = '另一台设备更新的说明'
   board = { ...board, revision: board.revision + 1 }
   await task.getByRole('button', { name: '保存' }).press('Enter')
+  await expect(task).toBeHidden()
+  await workspace.getByRole('button', { name: '继续编辑', exact: true }).press('Enter')
   await expect(task.getByRole('alert')).toContainText('项目板已更新')
   await expect(task.getByLabel('任务说明')).toHaveValue('检查已有数据')
   await task.locator('.latest-version summary').press('Enter')
@@ -303,56 +507,102 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   await task.getByRole('button', { name: '使用我的修改' }).click()
   await expect(task).toBeHidden()
   await expect(verify).toBeFocused()
-  await expect(project.getByRole('listitem').getByRole('button')).toHaveText(['验证升级', '准备安装包'])
+  await expect(taskRows).toHaveText(['验证升级 校验回滚', '准备安装包 检查签名'])
   await expect(project.locator('time')).toHaveText('2026-12-20')
 
-  await project.getByRole('checkbox', { name: '完成任务：验证升级' }).press('Space')
+  const complete = project.getByRole('checkbox', { name: /^完成任务：验证升级/ })
+  await expect(complete).toBeEnabled()
+  await complete.press('Space')
   const done = project.locator('summary')
   await expect(done).toHaveText('已完成 1 项')
   await expect(done).toBeFocused()
   await done.press('Enter')
-  await project.getByRole('checkbox', { name: '恢复任务：验证升级' }).press('Space')
+  const reopen = project.getByRole('checkbox', { name: /^恢复任务：验证升级/ })
+  await expect(reopen).toBeEnabled() // The optimistic move precedes the cloud write acknowledgement.
+  await reopen.press('Space')
   await expect(verify).toBeFocused()
   await expect(done).toHaveCount(0)
 
-  await page.setViewportSize({ width: 1500, height: 920 })
+  await page.setViewportSize({ width: 1260, height: 920 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   const handle = project.getByRole('button', { name: '拖动排序：工作台发布' })
-  const rightmost = track.getByRole('article', { name: '文档整理' })
+  await expect.poll(() => track.evaluate(element => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0)
+  const neighbor = track.getByRole('article', { name: '设计交付' })
   const pointerReorder = async () => {
+    const before = await restingAppearance(neighbor)
     const from = await handle.boundingBox()
-    const to = await rightmost.boundingBox()
+    const to = await neighbor.boundingBox()
     if (!from || !to) throw new Error('Project columns must be visible')
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
     await page.mouse.down()
     await page.mouse.move(to.x + from.width / 2, from.y + from.height / 2, { steps: 16 })
-    await page.mouse.up()
+    await expectDragFeedback(neighbor, project, before)
+    await dropWithoutRebound(page, project, 'x')
   }
-  failNextSave = true
-  await pointerReorder()
-  await expect(workspace.getByRole('alert')).toContainText('顺序未保存')
-  await expect(columns.getByRole('heading')).toHaveText(['工作台发布', '设计交付', '文档整理'])
-  await pointerReorder()
-  await expect(columns.getByRole('heading')).toHaveText(['设计交付', '文档整理', '工作台发布'])
+  await expect(handle).toBeEnabled()
+  const reorderedProjects = ['设计交付', '工作台发布', '文档整理']
+  for (const saved of [false, true]) {
+    const requestCount = requests.length
+    const release = holdReorder()
+    let settledScroll = 0
+    let settledX: number | undefined
+    try {
+      await pointerReorder()
+      await expect.poll(() => requests.length).toBe(requestCount + 1)
+      expect(requests.at(-1)?.command).toMatchObject({ type: 'project.reorder', index: 1 })
+      await expect(handle).toBeDisabled()
+      await expect(track.locator('[data-dnd-dragging], [data-dnd-placeholder]')).toHaveCount(0)
+      await expect(columns.getByRole('heading')).toHaveText(reorderedProjects)
+      await expect(sortError).toHaveCount(0)
+      settledScroll = await track.evaluate(element => element.scrollLeft)
+      settledX = (await project.boundingBox())?.x
+    } finally { release(saved) }
+    await expect(handle).toBeEnabled()
+    await expect(columns.getByRole('heading')).toHaveText(saved ? reorderedProjects : ['工作台发布', '设计交付', '文档整理'])
+    if (!saved) await sortError.click()
+    else {
+      expect(await track.evaluate(element => element.scrollLeft)).toBe(settledScroll)
+      expect((await project.boundingBox())?.x).toBe(settledX)
+    }
+    expect(requests).toHaveLength(requestCount + 1)
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const beforeCancel = requests.length
   await handle.press('Space')
   await page.keyboard.press('ArrowLeft')
-  await page.keyboard.press('Space')
-  await expect(columns.getByRole('heading')).toHaveText(['设计交付', '工作台发布', '文档整理'])
+  await page.keyboard.press('Escape')
+  await expect(track.locator('[data-dnd-dragging], [data-dnd-placeholder]')).toHaveCount(0)
+  await expect(columns.getByRole('heading')).toHaveText(reorderedProjects)
   await expect(handle).toBeFocused()
+  expect(requests).toHaveLength(beforeCancel)
+  const releaseKeyboard = holdReorder()
+  try {
+    await handle.press('Space')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('Space')
+    await expect(handle).toBeDisabled()
+    await expect(columns.getByRole('heading')).toHaveText(['工作台发布', '设计交付', '文档整理'])
+    await expect(handle).toBeFocused()
+  } finally { releaseKeyboard(true) }
+  await expect(handle).toBeEnabled()
   await menuButton.press('Enter')
-  await expect(menu.getByRole('button', { name: '快速添加' })).toBeFocused()
+  await expect(editAction).toBeFocused()
   await menu.getByRole('button', { name: '编辑项目' }).press('Enter')
   const settings = page.getByRole('dialog', { name: '项目设置' })
   await settings.getByLabel('项目名称').fill('桌面发布')
   await settings.getByRole('button', { name: '保存' }).press('Enter')
   const renamed = track.getByRole('article', { name: '桌面发布' })
-  await renamed.getByRole('button', { name: '项目操作：桌面发布' }).press('ArrowDown')
+  const renamedMenu = renamed.getByRole('button', { name: '项目操作：桌面发布' })
+  await expect(renamedMenu).toBeEnabled()
+  await renamedMenu.press('ArrowDown')
   await renamed.getByRole('button', { name: '编辑项目' }).press('Enter')
   await settings.getByRole('button', { name: '归档项目' }).press('Enter')
   await expect(renamed).toHaveCount(0)
   await workspace.getByRole('button', { name: '归档管理' }).press('Enter')
   const archiveDialog = page.getByRole('dialog', { name: '归档管理' })
   const archivedColumn = archiveDialog.getByRole('article', { name: '桌面发布' })
-  await archivedColumn.getByRole('button', { name: '验证升级' }).press('Enter')
+  await archivedColumn.getByRole('button', { name: /^验证升级/ }).press('Enter')
+  await expect(task.getByLabel('任务标题')).toHaveValue('验证升级\n校验回滚')
   await expect(task.getByLabel('任务说明')).toHaveValue('检查已有数据')
   await expect(task.getByRole('button', { name: '保存' })).toHaveCount(0)
   await task.getByRole('button', { name: '关闭', exact: true }).press('Enter')
@@ -363,8 +613,8 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   await home.press('Enter')
   await expect(page.getByRole('region', { name: '首页', exact: true })).toBeVisible()
   await entry.press('Enter')
-  await expect(renamed.getByRole('button', { name: '验证升级' })).toBeVisible()
-  await expect(columns.getByRole('heading')).toHaveText(['设计交付', '桌面发布', '文档整理'])
+  await expect(renamed.getByRole('button', { name: '验证升级 校验回滚', exact: true })).toBeVisible()
+  await expect(columns.getByRole('heading')).toHaveText(['桌面发布', '设计交付', '文档整理'])
   await page.setViewportSize({ width: 700, height: 600 })
   const size = await track.evaluate(el => ({
     board: el.clientWidth,
@@ -401,10 +651,10 @@ test('offline edits persist and choosing the cloud version replaces the local li
     expect(route.request().headers().authorization).toBe(`Bearer ${token}`)
     boardReads++
     return route.fulfill({ json: {
-      revision: 1, supportsPlanning: true, projects: [
+      revision: 1, supportsPlanning: true, supportsTaskCompletionDate: true, projects: [
         { id: 'account-project', title: '账号项目', archived: false, tasks: [] },
         { id: '00000000-0000-4000-8000-000000000001', title: '收件箱', archived: false,
-          tasks: [{ id: 'cloud-inbox-task', title: '云端代办任务', description: '', dueDate: null, completed: false }] },
+          tasks: [{ id: 'cloud-inbox-task', title: '云端待办任务', description: '', dueDate: null, completed: false }] },
       ],
     } })
   })
@@ -427,11 +677,11 @@ test('offline edits persist and choosing the cloud version replaces the local li
   await context.setOffline(true)
   await fillProject(page, '本机项目')
   const project = workspace.getByRole('article', { name: '本机项目' })
-  await project.getByRole('button', { name: '添加任务' }).press('Enter')
-  const taskInput = project.getByRole('textbox', { name: '新任务标题' })
-  await taskInput.fill('离线草稿')
-  await taskInput.press('Enter')
-  const task = project.getByRole('button', { name: '离线草稿' })
+  await project.getByRole('button', { name: '添加待办' }).press('Enter')
+  const capture = page.getByRole('dialog', { name: '新增项目待办' })
+  await capture.getByLabel('待办标题').fill('离线草稿')
+  await capture.getByRole('button', { name: '保存待办' }).press('Enter')
+  const task = project.getByRole('button', { name: '离线草稿', exact: true })
   await expect(task).toBeVisible()
   await task.press('Enter')
   const taskDialog = page.getByRole('dialog', { name: '任务详情' })
@@ -482,8 +732,8 @@ test('offline edits persist and choosing the cloud version replaces the local li
   expect(exported.cloud.projects[1].title).toBe('收件箱')
   const cloudVersion = settings.getByRole('region', { name: '云端数据', exact: true })
   await cloudVersion.locator('summary').press('Enter')
-  await expect(cloudVersion.getByRole('heading', { name: '代办', exact: true })).toBeVisible()
-  await expect(cloudVersion.getByText('云端代办任务 · 待完成', { exact: true })).toBeVisible()
+  await expect(cloudVersion.getByRole('heading', { name: '待办', exact: true })).toBeVisible()
+  await expect(cloudVersion.getByText('云端待办任务 · 待完成', { exact: true })).toBeVisible()
   const localVersion = settings.getByRole('region', { name: '本机数据', exact: true })
   await localVersion.locator('summary').press('Enter')
   await expect(localVersion.getByText('离线保存的说明')).toBeVisible()
@@ -727,27 +977,26 @@ test('a concurrent local write keeps the signed-in task draft available for retr
   await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
   const fillTask = async (tab: Page, title: string) => {
     const column = tab.getByRole('article', { name: '共享项目' })
-    await column.getByRole('button', { name: '添加任务' }).press('Enter')
-    const input = column.getByRole('textbox', { name: '新任务标题' })
-    await input.fill(title)
-    return input
+    await column.getByRole('button', { name: '添加待办' }).press('Enter')
+    const capture = tab.getByRole('dialog', { name: '新增项目待办' })
+    await capture.getByLabel('待办标题').fill(title)
+    return capture
   }
 
   const draft = await fillTask(page, '保留的草稿')
   const other = await context.newPage()
   await other.goto('/')
   await other.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
-  await (await fillTask(other, '另一窗口的任务')).press('Enter')
-  await expect(other.getByRole('button', { name: '另一窗口的任务' })).toBeVisible()
+  await (await fillTask(other, '另一窗口的任务')).getByRole('button', { name: '保存待办' }).press('Enter')
+  await expect(other.getByRole('button', { name: '另一窗口的任务', exact: true })).toBeVisible()
   await other.close()
 
-  await draft.press('Enter')
-  await expect(page.getByRole('button', { name: '另一窗口的任务' })).toBeVisible()
-  await expect(page.getByRole('alert')).toContainText('项目板已更新')
-  await expect(draft).toHaveValue('保留的草稿')
-  await expect(draft).toBeFocused()
-  await draft.press('Enter')
-  await expect(page.getByRole('button', { name: '保留的草稿' })).toBeVisible()
+  const saveDraft = draft.getByRole('button', { name: '保存待办' })
+  await saveDraft.press('Enter')
+  await expect(draft.getByRole('alert')).toContainText('项目板已更新')
+  await expect(draft.getByLabel('待办标题')).toHaveValue('保留的草稿')
+  await saveDraft.press('Enter')
+  await expect(page.getByRole('button', { name: '保留的草稿', exact: true })).toBeVisible()
   expect(cloud.projects[0].tasks.map(task => task.title)).toEqual(['另一窗口的任务', '保留的草稿'])
 })
 
@@ -785,11 +1034,12 @@ test('an existing oversized board can be shortened and synchronized while signed
   await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
   const workspace = page.getByRole('region', { name: '待办清单', exact: true })
   const column = workspace.getByRole('article', { name: project.title, exact: true })
-  await column.getByRole('button', { name: '添加任务' }).press('Enter')
-  const input = column.getByRole('textbox', { name: '新任务标题' })
+  await column.getByRole('button', { name: '添加待办' }).press('Enter')
+  const capture = page.getByRole('dialog', { name: '新增项目待办' })
+  const input = capture.getByLabel('待办标题')
   await input.fill('超过容量的新增任务')
-  await input.press('Enter')
-  await expect(column.getByRole('alert')).toContainText('清单超过 240 KiB')
+  await capture.getByRole('button', { name: '保存待办' }).press('Enter')
+  await expect(capture.getByRole('alert')).toContainText('清单超过 240 KiB')
   await input.press('Escape')
 
   await signInForSync(page)
@@ -822,7 +1072,7 @@ test('today, the inbox and project cards edit the same task and preserve its pla
   await entry.press('Enter')
   const board = page.getByRole('region', { name: '待办清单', exact: true })
   const tabs = board.getByRole('radiogroup', { name: '清单视图' })
-  const inbox = tabs.getByRole('radio', { name: '代办' })
+  const inbox = tabs.getByRole('radio', { name: '待办' })
   const today = tabs.getByRole('radio', { name: '今天' })
   const projects = tabs.getByRole('radio', { name: '项目' })
   await board.getByRole('button', { name: '新建项目', exact: true }).click()
@@ -834,7 +1084,7 @@ test('today, the inbox and project cards edit the same task and preserve its pla
   await expect(inbox).toBeFocused()
   const createInbox = board.getByRole('button', { name: '新增待办', exact: true })
   await createInbox.press('Enter')
-  const capture = board.getByRole('textbox', { name: '代办任务标题' })
+  const capture = board.getByRole('textbox', { name: '待办标题' })
   await expect(capture).toBeFocused()
   await capture.fill('验证安装包')
   await capture.press('Enter')
@@ -847,7 +1097,7 @@ test('today, the inbox and project cards edit the same task and preserve its pla
   await editor.getByText('更多任务设置', { exact: true }).click()
   await editor.getByLabel('截止日期（可选）', { exact: true }).fill('2026-12-08')
   const projectPicker = editor.getByLabel('所属项目')
-  await expect(projectPicker.getByRole('option', { name: '代办', exact: true })).toBeAttached()
+  await expect(projectPicker.getByRole('option', { name: '待办', exact: true })).toBeAttached()
   await projectPicker.selectOption({ label: '版本发布' })
   const check = editor.getByRole('textbox', { name: '新检查项' })
   await check.fill('运行测试')
@@ -910,8 +1160,14 @@ test('today, the inbox and project cards edit the same task and preserve its pla
   await expect(board.getByRole('alert')).toContainText('当前账号服务需要更新后才能同步任务计划或未移入项目的任务。')
   expect(cloud.revision).toBe(0)
   cloud = { ...cloud, supportsPlanning: true }
-  await board.getByRole('button', { name: '重试同步' }).click()
+  const retry = board.getByRole('button', { name: '重试同步' })
+  await retry.click()
+  await expect(board.getByRole('alert')).toContainText('账号服务需要更新后才能同步本机清单的完成日期。')
+  expect(cloud.revision).toBe(0)
+  cloud = { ...cloud, supportsTaskCompletionDate: true }
+  await retry.click()
   await expect.poll(() => cloud.revision).toBe(1)
+  expect(cloud.projects.flatMap(project => project.tasks).find(task => task.title === '今天快速新增')?.completedOn).toBe('2026-12-06')
   const uploaded = cloud.projects.find(project => project.title === '版本发布')?.tasks[0]
   expect(uploaded?.plan).toMatchObject({ date: '2026-12-07', link: 'https://example.org/release',
     checklist: [{ title: '运行测试', completed: true }, { title: '安装并启动', completed: false }] })
@@ -953,7 +1209,7 @@ test('creates plans within the upcoming date range and keeps keyboard focus when
   await expect(second).toBeFocused()
   await page.keyboard.press('Space')
   await expect(upcoming).toBeFocused()
-  await expect(page.getByText('未来 7 天暂无已安排的任务')).toBeVisible()
+  await expect(page.getByText('暂无安排', { exact: true })).toBeVisible()
 })
 
 test('quick scheduling in the todo inbox preserves task details', async ({ page }) => {
@@ -962,9 +1218,9 @@ test('quick scheduling in the todo inbox preserves task details', async ({ page 
   await page.clock.setFixedTime(new Date(2026, 11, 6, 12))
   await page.goto('/')
   await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
-  await page.getByRole('radio', { name: '代办', exact: true }).press('Space')
+  await page.getByRole('radio', { name: '待办', exact: true }).press('Space')
   await page.getByRole('button', { name: '新增待办', exact: true }).press('Enter')
-  const capture = page.getByRole('textbox', { name: '代办任务标题' })
+  const capture = page.getByRole('textbox', { name: '待办标题' })
   await capture.fill('准备周会')
   await capture.press('Enter')
   const title = page.getByRole('button', { name: '准备周会', exact: true })
@@ -1004,10 +1260,10 @@ test('keeps independent capture drafts, finds future tasks and restores a delete
   await page.goto('/')
   await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
   const today = page.getByRole('radio', { name: '今天', exact: true })
-  const inbox = page.getByRole('radio', { name: '代办', exact: true })
+  const inbox = page.getByRole('radio', { name: '待办', exact: true })
   const upcoming = page.getByRole('radio', { name: '未来 7 天', exact: true })
   const todayDraft = page.getByRole('textbox', { name: '今天的任务标题' })
-  const inboxDraft = page.getByRole('textbox', { name: '代办任务标题' })
+  const inboxDraft = page.getByRole('textbox', { name: '待办标题' })
   const createToday = page.getByRole('button', { name: '新增待办', exact: true })
   const createInbox = page.getByRole('button', { name: '新增待办', exact: true })
   await expect(today).toBeChecked()
@@ -1037,30 +1293,31 @@ test('keeps independent capture drafts, finds future tasks and restores a delete
   await editor.getByRole('button', { name: '保存', exact: true }).click()
   await expect(editor).toBeHidden()
   await upcoming.press('Space')
-  await expect(page.getByRole('region', { name: '2026-12-12' }).getByRole('button', { name: '安排浏览器验收' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '2026-12-12' }).getByRole('button', { name: '安排浏览器验收', exact: true })).toBeVisible()
   const search = page.getByRole('searchbox', { name: '搜索待办' })
   await search.fill('窄窗关键')
   await expect(task).toBeVisible()
   await task.click()
-  await editor.getByRole('button', { name: '删除任务' }).click()
-  await expect(editor.getByRole('button', { name: '确认删除' })).toBeFocused()
-  await editor.getByRole('button', { name: '确认删除' }).press('Enter')
+  await editor.getByRole('button', { name: '删除待办' }).click()
+  await expect(page.getByRole('dialog', { name: '删除待办' }).getByRole('button', { name: '取消' })).toBeFocused()
+  await page.getByRole('dialog', { name: '删除待办' }).getByRole('button', { name: '确认删除' }).press('Enter')
   await expect(task).toHaveCount(0)
-  const undo = page.getByRole('button', { name: '撤销删除' })
+  const undo = page.locator('.message-item').getByRole('button', { name: '撤销删除', exact: true })
   await expect(undo).toBeFocused()
   await undo.press('Enter')
   await expect(task).toBeFocused()
   await task.press('Enter')
-  await editor.getByRole('button', { name: '删除任务' }).press('Enter')
-  await editor.getByRole('button', { name: '确认删除' }).press('Enter')
+  await editor.getByRole('button', { name: '删除待办' }).press('Enter')
+  await page.getByRole('dialog', { name: '删除待办' }).getByRole('button', { name: '确认删除' }).press('Enter')
   await expect(undo).toBeFocused()
   await search.fill('不会匹配任何任务')
   await undo.press('Enter')
   await expect(search).toBeFocused()
   await expect(task).toHaveCount(0)
+  await expect(page.locator('.message-item').getByRole('button', { name: '关闭提示：已恢复「安排浏览器验收」', exact: true }).last()).toBeVisible()
   await page.getByRole('button', { name: '清除搜索' }).click()
   await expect(upcoming).toBeChecked()
-  await expect(page.getByRole('region', { name: '2026-12-12' }).getByRole('button', { name: '安排浏览器验收' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '2026-12-12' }).getByRole('button', { name: '安排浏览器验收', exact: true })).toBeVisible()
 })
 
 test('preserves an independently updated note when retrying a task title edit', async ({ page }) => {
@@ -1088,9 +1345,12 @@ test('preserves an independently updated note when retrying a task title edit', 
   cloud = { ...cloud, revision: cloud.revision + 1 }
   const save = editor.getByRole('button', { name: '保存', exact: true })
   await save.click()
+  await expect(editor).toBeHidden()
+  await page.getByRole('button', { name: '继续编辑', exact: true }).click()
   await expect(editor.getByRole('alert')).toContainText('项目板已更新')
   await save.click()
   await expect(editor).toBeHidden()
+  await expect(page.getByRole('button', { name: '关闭提示：已保存待办', exact: true })).toBeVisible()
   expect(writes).toHaveLength(1)
   expect(cloud.projects[0].tasks[0]).toMatchObject({ title: '本机改标题', description: '另一端只改了说明' })
 })
@@ -1116,7 +1376,7 @@ test('does not resurrect the last inbox task deleted while offline', async ({ pa
   await page.goto('/')
   await signInForSync(page)
   await page.getByRole('button', { name: '待办清单', exact: true }).click()
-  await page.getByRole('radio', { name: '代办' }).press('Space')
+  await page.getByRole('radio', { name: '待办' }).press('Space')
   await expect(page.getByRole('button', { name: task.title, exact: true })).toBeVisible()
   const settingsNav = page.getByRole('button', { name: '设置', exact: true })
   rejectReads = true
@@ -1128,13 +1388,13 @@ test('does not resurrect the last inbox task deleted while offline', async ({ pa
   await page.getByRole('button', { name: '待办清单', exact: true }).click()
   await page.getByRole('button', { name: task.title, exact: true }).click()
   const editor = page.getByRole('dialog', { name: '任务详情' })
-  await editor.getByRole('button', { name: '删除任务' }).click()
-  await editor.getByRole('button', { name: '确认删除' }).click()
-  await expect(page.getByText('暂无代办任务')).toBeVisible()
+  await editor.getByRole('button', { name: '删除待办' }).click()
+  await page.getByRole('dialog', { name: '删除待办' }).getByRole('button', { name: '确认删除' }).click()
+  await expect(page.getByText('暂无待办')).toBeVisible()
   rejectReads = false
   await page.getByRole('button', { name: '重试同步' }).click()
   await expect.poll(() => writes.length).toBe(1)
-  await expect(page.getByText('暂无代办任务')).toBeVisible()
+  await expect(page.getByText('暂无待办')).toBeVisible()
 })
 
 async function signInForSync(page: Page) {
@@ -1150,7 +1410,7 @@ async function signInForSync(page: Page) {
 }
 
 
-test('keeps project quick-entry drafts separate across view and search changes', async ({ page }) => {
+test('keeps project capture drafts separate and confirms project deletion', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -1159,41 +1419,65 @@ test('keeps project quick-entry drafts separate across view and search changes',
   const dialog = page.getByRole('dialog', { name: '新建项目' })
   const names = ['草稿项目甲', '草稿项目乙']
   const columns = names.map(name => page.getByRole('article', { name }))
-  const inputs = columns.map(column => column.getByRole('textbox', { name: '新任务标题' }))
+  const capture = page.getByRole('dialog', { name: '新增项目待办' })
+  const input = capture.getByLabel('待办标题')
+  const addButtons = columns.map(column => column.getByRole('button', { name: '添加待办' }))
   for (const [index, name] of names.entries()) {
     await addProject.press('Enter')
     await dialog.getByLabel('项目名称').fill(name)
     await dialog.getByLabel('项目名称').press('Enter')
     await expect(dialog).toBeHidden()
-    await columns[index].getByRole('button', { name: '添加任务' }).press('Enter')
-    await expect(inputs[index]).toBeFocused()
-    await inputs[index].fill(`草稿 ${index + 1}`)
+    await addButtons[index].press('Enter')
+    await expect(input).toBeFocused()
+    await input.fill(`草稿 ${index + 1}`)
+    await input.press('Escape')
+    await expect(addButtons[index]).toBeFocused()
   }
   await page.getByRole('radio', { name: '今天', exact: true }).press('Space')
   await page.getByRole('radio', { name: '项目', exact: true }).press('Space')
   const search = page.getByRole('searchbox', { name: '搜索待办' })
   await search.fill('草稿')
-  await expect(inputs[0]).toHaveCount(0)
+  await expect(capture).toBeHidden()
   await page.getByRole('button', { name: '清除搜索' }).press('Enter')
-  await expect(inputs[0]).toHaveValue('草稿 1')
-  await expect(inputs[1]).toHaveValue('草稿 2')
   await expect(search).toBeFocused()
-  await inputs[0].press('Escape')
-  await expect(columns[0].getByRole('button', { name: '添加任务' })).toBeFocused()
-  await inputs[1].press('Enter')
-  await expect(columns[1].getByRole('button', { name: '草稿 2', exact: true })).toBeVisible()
-  await expect(inputs[1]).toHaveValue('')
-  await expect(inputs[0]).toHaveCount(0)
+  await addButtons[0].press('Enter')
+  await expect(input).toHaveValue('草稿 1')
+  await input.press('Escape')
+  await addButtons[1].press('Enter')
+  await expect(input).toHaveValue('草稿 2')
+  await capture.getByRole('button', { name: '保存待办' }).press('Enter')
+  await expect(capture).toBeHidden()
+  await expect(addButtons[1]).toBeFocused()
 
   const task = columns[1].getByRole('button', { name: '草稿 2', exact: true })
   await task.press('Enter')
   const editor = page.getByRole('dialog', { name: '任务详情' })
-  await editor.getByRole('button', { name: '删除任务' }).press('Enter')
-  await editor.getByRole('button', { name: '确认删除' }).press('Enter')
-  const undo = page.getByRole('button', { name: '撤销删除' })
+  await editor.getByRole('button', { name: '删除待办' }).press('Enter')
+  await page.getByRole('dialog', { name: '删除待办' }).getByRole('button', { name: '确认删除' }).press('Enter')
+  const undo = page.locator('.message-item').getByRole('button', { name: '撤销删除', exact: true })
   await expect(undo).toBeFocused()
   await undo.press('Enter')
   await expect(task).toBeFocused()
+
+  const menu = columns[1].getByRole('button', { name: /^项目操作：/ })
+  const remove = columns[1].getByRole('button', { name: '删除项目' })
+  const confirmation = page.getByRole('dialog', { name: '删除项目' })
+  await menu.press('Enter')
+  await remove.press('Enter')
+  await expect(confirmation).toContainText('1 条待办')
+  await expect(confirmation.getByRole('button', { name: '取消' })).toBeFocused()
+  await confirmation.getByRole('button', { name: '取消' }).press('Enter')
+  await expect(menu).toBeFocused()
+  await menu.press('Enter')
+  await remove.press('Enter')
+  await confirmation.getByRole('button', { name: '确认删除' }).press('Enter')
+  await expect(confirmation).toBeHidden()
+  await expect(columns[1]).toHaveCount(0)
+  await expect(page.getByRole('radio', { name: '项目', exact: true })).toBeFocused()
+  await page.reload()
+  await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+  await expect(columns[0]).toBeVisible()
+  await expect(columns[1]).toHaveCount(0)
 })
 
 
@@ -1230,6 +1514,7 @@ test('adds a todo with project, dates, notes, and link in one local write', asyn
   await save.press('Enter')
   await expect(form).toBeHidden()
   await expect(create).toBeFocused()
+  await expect(page.getByRole('button', { name: '关闭提示：已新增待办', exact: true })).toBeVisible()
   await page.reload()
   await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
   await page.getByRole('button', { name: '核对发布说明', exact: true }).press('Enter')
@@ -1290,12 +1575,12 @@ test('detailed capture stays atomic on a legacy planning service and preserves c
   await page.goto('/')
   await signInForSync(page)
   await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
-  await page.getByRole('radio', { name: '代办', exact: true }).press('Space')
+  await page.getByRole('radio', { name: '待办', exact: true }).press('Space')
   const create = page.getByRole('button', { name: '新增待办', exact: true })
   await expect(create).toBeEnabled()
   await create.press('Enter')
   const form = page.getByRole('dialog', { name: '新增待办' })
-  const title = form.getByLabel('代办任务标题')
+  const title = form.getByLabel('待办标题')
   await title.fill('远程验收')
   await form.getByLabel('待办说明').fill('需要详细说明')
   await form.getByLabel('截止日期（可选）', { exact: true }).fill('2026-12-09')
@@ -1307,4 +1592,403 @@ test('detailed capture stays atomic on a legacy planning service and preserves c
   await expect(form).toBeHidden()
   await expect(page.getByRole('button', { name: '远程验收', exact: true })).toBeVisible()
   expect(attempts).toBe(2)
+})
+
+
+test('signed-in edits and deletions update immediately while writes stay revision-checked', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const task = { id: randomUUID(), title: '原待办', description: '', dueDate: null, completed: false }
+  const project = { id: randomUUID(), title: '原项目', archived: false, tasks: [task] }
+  let cloud: ProjectBoard = { revision: 1, supportsPlanning: true, supportsTaskRemoval: true, supportsProjectRemoval: true, projects: [project] }
+  const writes: { revision: number; command: ProjectTodoCommand }[] = []
+  const hold = () => {
+    let resolve!: (saved: boolean) => void
+    const promise = new Promise<boolean>(done => { resolve = done })
+    return { promise, resolve }
+  }
+  let response = hold()
+  await page.route('**/api/v1/project-todos', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
+    const write = route.request().postDataJSON() as (typeof writes)[number]
+    writes.push(write)
+    if (!(await response.promise)) return route.fulfill({ status: 500, json: { message: '暂时无法保存' } })
+    expect(write.revision).toBe(cloud.revision)
+    const { command } = write
+    if (command.type === 'task.edit') task.title = command.title
+    else if (command.type === 'project.rename') project.title = command.title
+    else if (command.type === 'task.delete') project.tasks = []
+    else if (command.type === 'project.delete') cloud.projects = []
+    else throw new Error(`Unexpected command: ${command.type}`)
+    cloud = { ...cloud, revision: cloud.revision + 1 }
+    return route.fulfill({ json: { status: 'saved', board: cloud } })
+  })
+  await page.goto('/')
+  await signInForSync(page)
+  const todos = page.getByRole('button', { name: '待办清单', exact: true })
+  await todos.press('Enter')
+  const taskEditor = page.getByRole('dialog', { name: '任务详情' })
+  const original = page.getByRole('button', { name: '原待办', exact: true })
+  const edited = page.getByRole('button', { name: '新待办', exact: true })
+  const saveTask = taskEditor.getByRole('button', { name: '保存', exact: true })
+  await original.press('Enter')
+  await taskEditor.getByLabel('任务标题').fill('新待办')
+  try {
+    await saveTask.press('Enter')
+    await expect(taskEditor).toBeHidden()
+    await expect(edited).toBeVisible()
+    await expect(original).toHaveCount(0)
+    await expect.poll(() => writes.at(-1)?.command.type).toBe('task.edit')
+    await expect(page.getByRole('button', { name: '关闭提示：已保存待办', exact: true })).toHaveCount(0)
+  } finally { response.resolve(false) }
+  await expect(original).toBeVisible()
+  await page.getByRole('button', { name: '继续编辑', exact: true }).press('Enter')
+  await expect(taskEditor.getByLabel('任务标题')).toHaveValue('新待办')
+  response = hold()
+  response.resolve(true)
+  await saveTask.press('Enter')
+  await expect(page.getByRole('button', { name: '关闭提示：已保存待办', exact: true })).toBeVisible()
+
+  const column = page.getByRole('article', { name: '新项目', exact: true })
+  const taskConfirm = page.getByRole('dialog', { name: '删除待办', exact: true })
+  const projectConfirm = page.getByRole('dialog', { name: '删除项目', exact: true })
+  await page.getByRole('button', { name: '项目操作：原项目' }).press('Enter')
+  await page.getByRole('button', { name: '编辑项目', exact: true }).press('Enter')
+  const projectEditor = page.getByRole('dialog', { name: '项目设置' })
+  await projectEditor.getByLabel('项目名称').fill('新项目')
+  response = hold()
+  try {
+    await projectEditor.getByRole('button', { name: '保存', exact: true }).press('Enter')
+    await expect(projectEditor).toBeHidden()
+    await expect(column).toBeVisible()
+    await expect.poll(() => writes.at(-1)?.command.type).toBe('project.rename')
+  } finally { response.resolve(true) }
+  await expect(edited).toBeEnabled()
+  await edited.press('Enter')
+  await taskEditor.getByRole('button', { name: '删除待办', exact: true }).press('Enter')
+  response = hold()
+  try {
+    await taskConfirm.getByRole('button', { name: '确认删除', exact: true }).press('Enter')
+    await expect(taskConfirm).toBeHidden()
+    await expect(taskEditor).toBeHidden()
+    await expect(edited).toHaveCount(0)
+    await expect.poll(() => writes.at(-1)?.command.type).toBe('task.delete')
+    await expect(page.getByRole('button', { name: '撤销删除', exact: true })).toHaveCount(0)
+    await page.getByRole('searchbox', { name: '搜索待办' }).focus()
+  } finally { response.resolve(true) }
+  await expect(page.getByRole('button', { name: '撤销删除', exact: true })).toBeVisible()
+  await expect(page.getByRole('searchbox', { name: '搜索待办' })).toBeFocused()
+  await column.getByRole('button', { name: '项目操作：新项目' }).press('Enter')
+  await column.getByRole('button', { name: '删除项目', exact: true }).press('Enter')
+  response = hold()
+  try {
+    await projectConfirm.getByRole('button', { name: '确认删除', exact: true }).press('Enter')
+    await expect(projectConfirm).toBeHidden()
+    await expect(column).toHaveCount(0)
+    await expect.poll(() => writes.at(-1)?.command.type).toBe('project.delete')
+  } finally { response.resolve(false) }
+  await expect(column).toBeVisible()
+  await page.getByRole('button', { name: '重新确认', exact: true }).press('Enter')
+  await expect(projectConfirm).toContainText('新项目')
+  response = hold()
+  response.resolve(true)
+  await projectConfirm.getByRole('button', { name: '确认删除', exact: true }).press('Enter')
+  await expect(page.getByRole('button', { name: '关闭提示：已删除项目', exact: true })).toBeVisible()
+  await expect(column).toHaveCount(0)
+  expect(writes.map(({ revision }) => revision)).toEqual([1, 1, 2, 3, 4, 4])
+})
+
+for (const outcome of ['committed', 'not committed', 'different board'] as const) {
+  test(`rechecks a task deletion whose response was lost: ${outcome}`, async ({ page }) => {
+    const task = { id: randomUUID(), title: '待核对的待办', description: '撤销时须保留的说明', dueDate: null, completed: false }
+    const project = { id: randomUUID(), title: '同步项目', archived: false, tasks: [task] }
+    const cloud: ProjectBoard = { revision: 1, supportsPlanning: true, supportsTaskRemoval: true, projects: [project] }
+    const writes: { revision: number; command: ProjectTodoCommand }[] = []
+    await page.route('**/api/v1/project-todos', route => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
+      const write = route.request().postDataJSON() as (typeof writes)[number]
+      writes.push(write)
+      if (write.command.type === 'task.delete') {
+        if (outcome !== 'not committed') {
+          cloud.revision++
+          project.tasks = []
+          if (outcome === 'different board') project.title = '另一端更新的项目'
+        }
+        return route.abort('connectionreset')
+      }
+      expect(write).toEqual({ revision: 2, command: { type: 'task.restore', projectId: project.id, id: task.id, task, index: 0 } })
+      cloud.revision++
+      project.tasks = [task]
+      return route.fulfill({ json: { status: 'saved', board: cloud } })
+    })
+    await page.goto('/')
+    await signInForSync(page)
+    await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+    await page.getByRole('radio', { name: '项目', exact: true }).check()
+    const title = page.getByRole('button', { name: task.title, exact: true })
+    await expect(title).toBeEnabled()
+    await title.press('Enter')
+    await page.getByRole('dialog', { name: '任务详情' }).getByRole('button', { name: '删除待办', exact: true }).press('Enter')
+    await page.getByRole('dialog', { name: '删除待办', exact: true }).getByRole('button', { name: '确认删除' }).press('Enter')
+    const undo = page.getByRole('button', { name: '撤销删除', exact: true })
+    const failure = page.getByRole('button', { name: /^关闭提示：未保存 ·/ })
+    if (outcome === 'committed') {
+      await expect(undo).toBeVisible()
+      await expect(title).toHaveCount(0)
+      await expect(failure).toHaveCount(0)
+      await undo.press('Enter')
+      await expect(title).toBeFocused()
+      await expect(undo).toHaveCount(0)
+      expect(writes.map(({ revision }) => revision)).toEqual([1, 2])
+    } else {
+      await expect(failure).toBeVisible()
+      await expect(undo).toHaveCount(0)
+      if (outcome === 'not committed') await expect(title).toBeEnabled()
+      else await expect(page.getByRole('article', { name: '另一端更新的项目' })).toBeVisible()
+      expect(writes.map(({ revision }) => revision)).toEqual([1])
+    }
+  })
+}
+
+for (const outcome of ['saved', 'failed'] as const) {
+  test(`keeps the pending cloud order when returning to todos: ${outcome}`, async ({ page }) => {
+    await page.setViewportSize({ width: 700, height: 600 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const first = { id: randomUUID(), title: '一号项目', archived: false, tasks: [] }
+    const second = { id: randomUUID(), title: '二号项目', archived: false, tasks: [] }
+    const cloud: ProjectBoard = { revision: 1, supportsPlanning: true, projects: [first, second] }
+    const writes: { revision: number; command: ProjectTodoCommand }[] = []
+    let releaseWrite!: () => void
+    let releaseRead!: () => void
+    let checking = false
+    let heldRead = false
+    const writeGate = new Promise<void>(resolve => { releaseWrite = resolve })
+    const readGate = new Promise<void>(resolve => { releaseRead = resolve })
+    await page.route('**/api/v1/project-todos', async route => {
+      if (route.request().method() === 'GET') {
+        if (checking) {
+          heldRead = true
+          await readGate
+        }
+        return route.fulfill({ json: cloud })
+      }
+      writes.push(route.request().postDataJSON())
+      await writeGate
+      if (outcome === 'failed') {
+        checking = true
+        return route.abort('connectionreset')
+      }
+      cloud.revision++
+      cloud.projects = [second, first]
+      return route.fulfill({ json: { status: 'saved', board: cloud } })
+    })
+    await page.goto('/')
+    await signInForSync(page)
+    const navigation = page.getByRole('navigation', { name: '工作台二级导航' })
+    const entry = navigation.getByRole('button', { name: '待办清单', exact: true })
+    const headings = page.getByRole('region', { name: '待办清单', exact: true }).getByRole('article').getByRole('heading')
+    const handle = page.getByRole('button', { name: `拖动排序：${first.title}`, exact: true })
+    const before = [first.title, second.title]
+    const after = [second.title, first.title]
+    await entry.press('Enter')
+    await page.getByRole('radio', { name: '项目', exact: true }).check()
+    await expect(handle).toBeEnabled()
+    try {
+      await handle.press('Space')
+      await page.keyboard.press('ArrowRight')
+      await page.keyboard.press('Space')
+      await expect.poll(() => writes.length).toBe(1)
+      expect(writes[0]).toEqual({ revision: 1, command: { type: 'project.reorder', id: first.id, index: 1 } })
+      await expect(headings).toHaveText(after)
+      await navigation.getByRole('button', { name: '首页', exact: true }).press('Enter')
+      await expect(page.getByRole('region', { name: '首页', exact: true })).toBeVisible()
+      await entry.press('Enter')
+      await expect(headings).toHaveText(after)
+      await expect(handle).toBeDisabled()
+      releaseWrite()
+      if (outcome === 'failed') {
+        await expect.poll(() => heldRead).toBe(true)
+        await expect(headings).toHaveText(after)
+      }
+    } finally {
+      releaseWrite()
+      releaseRead()
+    }
+    await expect(handle).toBeEnabled()
+    await expect(headings).toHaveText(outcome === 'saved' ? after : before)
+    const feedback = outcome === 'saved' ? /^关闭提示：已更新项目顺序$/ : /^关闭提示：顺序未保存 ·/
+    await expect(page.getByRole('button', { name: feedback })).toBeVisible()
+    expect(writes).toHaveLength(1)
+  })
+}
+
+for (const outcome of ['saved', 'conflict', 'failed'] as const) {
+  test(`updates the signed-in completion before the response and handles ${outcome}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
+    const projectId = '00000000-0000-4000-8000-000000000001'
+    const task = { id: randomUUID(), title: '同步待办', description: '', dueDate: null, completed: false }
+    const legacy = { ...task, id: randomUUID(), title: '旧版已完成待办', completed: true }
+    let cloud: ProjectBoard = { revision: 1, supportsPlanning: true, supportsTaskCompletionDate: true,
+      projects: [{ id: projectId, title: '收件箱', archived: false, tasks: [task, legacy] }] }
+    let command: ProjectTodoCommand | undefined
+    let release!: () => void
+    const response = new Promise<void>(resolve => { release = resolve })
+    await page.route('**/api/v1/project-todos', async route => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
+      command = route.request().postDataJSON().command
+      await response
+      if (outcome === 'failed') return route.fulfill({ status: 500, json: { message: '暂时无法保存' } })
+      if (outcome === 'saved') cloud.projects[0].tasks[0] = { ...task, completed: true, completedOn: '2026-12-07' }
+      cloud = { ...cloud, revision: 2 }
+      return route.fulfill({ json: { status: outcome, board: cloud } })
+    })
+    await page.goto('/')
+    await signInForSync(page)
+    await page.getByRole('button', { name: '待办清单', exact: true }).click()
+    await page.getByRole('radio', { name: '待办', exact: true }).press('Space')
+    const pending = page.getByRole('checkbox', { name: '完成任务：同步待办', exact: true })
+    const completed = page.getByRole('checkbox', { name: '恢复任务：同步待办', exact: true })
+    const completedSection = page.getByRole('region', { name: '已完成', exact: true })
+    const date = completedSection.locator('time[datetime="2026-12-07"]')
+    const success = page.getByRole('button', { name: '关闭提示：已完成待办', exact: true })
+    await expect(completedSection.getByRole('button', { name: legacy.title, exact: true })).toBeVisible()
+    await expect(completedSection.locator('time')).toHaveCount(0)
+    try {
+      await pending.press('Space')
+      await expect.poll(() => command).toEqual({ type: 'task.complete', projectId, id: task.id, completed: true, completedOn: '2026-12-07' })
+      await expect(completed).toBeChecked()
+      await expect(completed).toBeFocused()
+      await expect(date).toHaveText('完成于 2026-12-07')
+      await expect(success).toHaveCount(0)
+    } finally {
+      release()
+    }
+    if (outcome === 'saved') {
+      await expect(success).toBeVisible()
+      await expect(completed).toBeFocused()
+      await expect(date).toBeVisible()
+    } else {
+      await expect(pending).not.toBeChecked()
+      await expect(pending).toBeFocused()
+      await expect(date).toHaveCount(0)
+      await expect(page.getByRole('button', { name: /^关闭提示：未保存/ })).toBeVisible()
+      await expect(success).toHaveCount(0)
+    }
+  })
+}
+
+test('persists a local completion date and clears it when reopened', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
+  await page.goto('/')
+  await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+  await page.getByRole('radio', { name: '待办', exact: true }).press('Space')
+  await page.getByRole('button', { name: '新增待办', exact: true }).press('Enter')
+  await page.getByLabel('待办标题').fill('本机待办')
+  await page.getByLabel('待办标题').press('Enter')
+  await expect(page.getByRole('button', { name: '关闭提示：已新增待办' })).toBeVisible()
+  await page.getByRole('checkbox', { name: '完成任务：本机待办' }).press('Space')
+  await expect(page.getByRole('button', { name: '关闭提示：已完成待办' })).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+  const date = page.getByRole('region', { name: '已完成', exact: true }).locator('time[datetime="2026-12-07"]')
+  await expect(date).toBeVisible()
+  await page.getByRole('checkbox', { name: '恢复任务：本机待办' }).press('Space')
+  await expect(page.getByRole('button', { name: '关闭提示：已恢复待办' })).toBeVisible()
+  await expect(date).toHaveCount(0)
+})
+
+
+test('creates, reloads and edits project details without widening a narrow column', async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const nav = page.getByRole('button', { name: '待办清单', exact: true })
+  await nav.press('Enter')
+  await page.getByRole('button', { name: '新建项目', exact: true }).press('Enter')
+  const create = page.getByRole('dialog', { name: '新建项目', exact: true })
+  await expect(create.getByLabel('项目名称')).toBeFocused()
+  await create.getByLabel('项目名称').fill('验收计划')
+  await create.getByLabel('项目说明（可选）').fill('保留发布目标、检查范围和交接说明。')
+  await create.getByLabel('项目截止日期（可选）', { exact: true }).fill('2026-12-30')
+  await create.getByRole('button', { name: '创建项目', exact: true }).press('Enter')
+  await expect(create).toBeHidden()
+  const column = page.getByRole('article', { name: '验收计划', exact: true })
+  const description = column.getByText('保留发布目标、检查范围和交接说明。', { exact: true })
+  await expect(description).toBeVisible()
+  await expect(column.locator('time[datetime="2026-12-30"]')).toHaveText('截止 2026-12-30')
+  await page.reload()
+  await nav.press('Enter')
+  await expect(description).toBeVisible()
+  await column.getByRole('button', { name: '项目操作：验收计划', exact: true }).press('Enter')
+  await page.getByRole('button', { name: '编辑项目', exact: true }).press('Enter')
+  const settings = page.getByRole('dialog', { name: '项目设置', exact: true })
+  await expect(settings.getByLabel('项目说明（可选）')).toHaveValue('保留发布目标、检查范围和交接说明。')
+  await expect(settings.getByLabel('项目截止日期（可选）', { exact: true })).toHaveValue('2026-12-30')
+  await settings.getByLabel('项目说明（可选）').fill('调整交接说明')
+  await settings.getByLabel('项目截止日期（可选）', { exact: true }).clear()
+  await settings.getByRole('button', { name: '保存', exact: true }).press('Enter')
+  await expect(settings).toBeHidden()
+  await expect(column.getByText('调整交接说明', { exact: true })).toBeVisible()
+  await expect(column.locator('time')).toHaveCount(0)
+  expect(await column.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+})
+
+test('deletes and restores a completed inbox item on a legacy service without overwriting concurrent changes', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const inbox = { id: '00000000-0000-4000-8000-000000000001', title: '收件箱', archived: false,
+    tasks: [{ id: randomUUID(), title: '旧服务已完成待办', description: '应随撤销恢复的说明', dueDate: '2026-12-30', completed: true }] }
+  const project = { id: randomUUID(), title: '原项目名', archived: false, tasks: [] }
+  let cloud: ProjectBoard = { revision: 1, supportsPlanning: true, projects: [inbox, project] }
+  const commands: string[] = []
+  await page.route('**/api/v1/project-todos', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
+    const { revision, command } = route.request().postDataJSON()
+    commands.push(command.type)
+    if (revision !== cloud.revision) return route.fulfill({ json: { status: 'conflict', board: cloud } })
+    expect(command.type).toBe('board.replace')
+    cloud = { ...cloud, projects: command.projects, revision: cloud.revision + 1 }
+    return route.fulfill({ json: { status: 'saved', board: cloud } })
+  })
+  await page.goto('/')
+  await signInForSync(page)
+  await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+  await page.getByRole('radio', { name: '待办', exact: true }).press('Space')
+  await expect(page.getByRole('radio', { name: '代办', exact: true })).toHaveCount(0)
+  const remove = page.getByRole('button', { name: '删除待办：旧服务已完成待办' })
+  const dialog = page.getByRole('dialog', { name: '删除待办' })
+  const confirm = dialog.getByRole('button', { name: '确认删除' })
+  await expect(remove).toBeEnabled()
+  const agenda = page.locator('.task-agenda')
+  const agendaTop = () => agenda.evaluate(element => element.getBoundingClientRect().top)
+  const beforeDeletion = await agendaTop()
+  await remove.press('Enter')
+  await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(remove).toBeFocused()
+  expect(commands).toEqual([])
+  await remove.press('Enter')
+  cloud = { ...cloud, revision: 2, projects: [inbox, { ...project, title: '另一端已改名' }] }
+  await confirm.press('Enter')
+  await expect(dialog).toBeHidden()
+  await page.getByRole('button', { name: '重新确认', exact: true }).press('Enter')
+  await expect(dialog.getByRole('alert')).toContainText('项目板已更新')
+  await confirm.press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('暂无待办', { exact: true })).toBeVisible()
+  await expect.poll(() => cloud.projects.map(item => item.title)).toEqual(['另一端已改名'])
+  await expect.poll(agendaTop).toBe(beforeDeletion)
+  const toast = page.locator('.message-item').filter({ hasText: '已删除「旧服务已完成待办」' })
+  await expect(toast).toBeVisible()
+  const undo = toast.getByRole('button', { name: '撤销删除', exact: true })
+  await expect(page.getByRole('radio', { name: '待办', exact: true })).toBeFocused()
+  cloud = { ...cloud, revision: cloud.revision + 1 }
+  await undo.press('Enter')
+  await expect(page.locator('.message-item').getByRole('button', { name: /关闭提示：未恢复 · 项目板已更新/ })).toBeVisible()
+  await expect(undo).toBeFocused()
+  await undo.press('Enter')
+  await expect(page.getByRole('region', { name: '已完成', exact: true }).getByRole('button', { name: '旧服务已完成待办', exact: true })).toBeFocused()
+  expect(cloud.projects.find(item => item.id === inbox.id)).toEqual(inbox)
+  expect(commands).toEqual(['board.replace', 'board.replace', 'board.replace', 'board.replace'])
 })

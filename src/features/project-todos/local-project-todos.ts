@@ -1,6 +1,6 @@
-import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, TodoProject } from '../../contracts/project-todos'
+import type { ProjectBoard, ProjectDetails, ProjectTask, ProjectTodoCommand, ProjectTodosApi, TodoProject } from '../../contracts/project-todos'
 import { withLocalTodoData } from './local-todo-storage'
-import { inboxProjectId, inboxStoredTitle, taskPlanContent } from './task-planning'
+import { inboxProjectId, inboxStoredTitle, localDate, taskPlanContent } from './task-planning'
 
 export const projectBoardLimit = 240 * 1024
 const encoder = new TextEncoder()
@@ -36,7 +36,7 @@ function samePlan(left: TodoProject['tasks'][number]['plan'], right: TodoProject
   return JSON.stringify(taskPlanContent(left)) === JSON.stringify(taskPlanContent(right))
 }
 
-export function appendCreatedTask(projects: TodoProject[], command: Extract<ProjectTodoCommand, { type: 'task.create' }>) {
+function appendCreatedTask(projects: TodoProject[], command: Extract<ProjectTodoCommand, { type: 'task.create' }>) {
   const project = findProject(projects, command.projectId, true)
   if (project.archived) throw new Error('请先恢复项目，再编辑其中的任务。')
   const existing = project.tasks.find(task => task.id === command.id)
@@ -47,6 +47,14 @@ export function appendCreatedTask(projects: TodoProject[], command: Extract<Proj
   }
   project.tasks.push({ id: command.id, title: command.title, description: command.description ?? '', dueDate: command.dueDate ?? null,
     completed: false, ...(command.plan && { plan: command.plan }) })
+  return true
+}
+
+function applyTaskCompletion(task: ProjectTask, completed: boolean, completedOn?: string) {
+  if (task.completed === completed) return false
+  task.completed = completed
+  if (completed && completedOn) task.completedOn = completedOn
+  else delete task.completedOn
   return true
 }
 
@@ -86,9 +94,18 @@ function changeTask(projects: TodoProject[], command: Exclude<Extract<ProjectTod
       return true
     }
     case 'task.complete':
-      if (task.completed === command.completed) return false
-      task.completed = command.completed
+      return applyTaskCompletion(task, command.completed, command.completedOn)
+    case 'task.reorder': {
+      const slots = tasks.flatMap((item, index) => item.completed === task.completed ? [index] : [])
+      if (!Number.isInteger(command.index) || command.index < 0 || command.index >= slots.length) throw new Error('待办位置超出范围。')
+      const from = slots.indexOf(tasks.indexOf(task))
+      if (from === command.index) return false
+      const ordered = slots.map(index => tasks[index])
+      ordered.splice(from, 1)
+      ordered.splice(command.index, 0, task)
+      slots.forEach((slot, index) => { tasks[slot] = ordered[index] })
       return true
+    }
     case 'task.move': {
       const group = tasks.filter(candidate => candidate.completed === task.completed)
       const neighbor = group[group.indexOf(task) + command.offset]
@@ -102,14 +119,31 @@ function changeTask(projects: TodoProject[], command: Exclude<Extract<ProjectTod
   }
 }
 
-function changeProject(projects: TodoProject[], command: ProjectTodoCommand) {
+function applyProjectDetails(project: TodoProject, details: ProjectDetails) {
+  if (details.description !== undefined) {
+    if (details.description) project.description = details.description
+    else delete project.description
+  }
+  if (details.dueDate !== undefined) {
+    if (details.dueDate) project.dueDate = details.dueDate
+    else delete project.dueDate
+  }
+}
+
+export function applyProjectTodoCommand(projects: TodoProject[], command: ProjectTodoCommand) {
   if (command.type === 'task.create') return appendCreatedTask(projects, command)
   if ('projectId' in command) return changeTask(projects, command)
   if (command.id === inboxProjectId) throw new Error('未移入项目的任务由清单统一管理。')
   const project = projects.find(({ id }) => id === command.id)
   if (command.type === 'project.create') {
-    if (project) return false
-    projects.push({ id: command.id, title: command.title, archived: false, tasks: [] })
+    if (project) {
+      if (project.title === command.title && (project.description ?? '') === (command.description ?? '')
+        && (project.dueDate ?? null) === (command.dueDate ?? null)) return false
+      throw new Error('项目已创建，请在项目设置中编辑。')
+    }
+    const created = { id: command.id, title: command.title, archived: false, tasks: [] }
+    applyProjectDetails(created, command)
+    projects.push(created)
     return true
   }
   if (!project) throw new Error('项目不存在。')
@@ -117,6 +151,16 @@ function changeProject(projects: TodoProject[], command: ProjectTodoCommand) {
     case 'project.rename':
       if (project.title === command.title) return false
       project.title = command.title
+      return true
+    case 'project.edit':
+      if (project.archived) throw new Error('请先恢复项目，再编辑项目。')
+      if (project.title === command.title && (command.description ?? project.description ?? '') === (project.description ?? '')
+        && (command.dueDate === undefined || command.dueDate === (project.dueDate ?? null))) return false
+      project.title = command.title
+      applyProjectDetails(project, command)
+      return true
+    case 'project.delete':
+      projects.splice(projects.indexOf(project), 1)
       return true
     case 'project.archive':
       if (project.archived === command.archived) return false
@@ -149,7 +193,10 @@ export const localProjectTodos: ProjectTodosApi = {
     // 在同一事务中读取版本并写入，避免多个窗口覆盖彼此的修改。
     if (revision !== board.revision) return { status: 'conflict', board }
     const previousSize = projectBoardBytes(board)
-    if (changeProject(board.projects, command)) {
+    if (command.type === 'task.complete' && command.completed && !command.completedOn) {
+      command = { ...command, completedOn: localDate() }
+    }
+    if (applyProjectTodoCommand(board.projects, command)) {
       board.revision++
       if (projectBoardBytes(board) > Math.max(previousSize, projectBoardLimit)) {
         throw new Error('清单超过 240 KiB，缩短任务说明后可继续保存。')

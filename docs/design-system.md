@@ -39,9 +39,9 @@ const sidebarOpen = ref(true)
 | --- | --- |
 | 基础控件 | `Button`、`IconButton`、`SegmentedControl`、`Kbd`、`Switch`、`SelectField`、`TextField`、`TextareaField`、`DateTimeField`、`FileField`、`Checkbox` |
 | 布局 | `AppShell`（`rail` / `sidebar` / `header` / 默认插槽；可控制侧栏挂载） |
-| 导航与身份 | `IconRail`、`RailFlyout`、`SidebarNav`、`SidebarToggle`、`ProfileHeader`、`Tabs`、`Pagination`、`ZhijianIcons` |
+| 导航与身份 | `IconRail`、`RailFlyout`、`ActionMenu`、`SidebarNav`、`SidebarToggle`、`ProfileHeader`、`Tabs`、`Pagination`、`ZhijianIcons` |
 | 交互与数据展示 | `SearchField`、`DocumentTree`、`ActionRow`、`MetricCard`、`MetricBreakdown`、`CountBadge`、`DataTable`、`ProgressIndicator` |
-| 结构与状态 | `PageHeading`、`SectionHeader`、`SurfacePanel`、`ShortcutCard`、`EmptyState`、`LoadingState`、`StatusBadge`、`InlineNotice`、`IndicatorDot`、`Disclosure`、`Dialog`、`ConfirmDialog` |
+| 结构与状态 | `PageHeading`、`SectionHeader`、`SurfacePanel`、`ShortcutCard`、`EmptyState`、`LoadingState`、`StatusBadge`、`InlineNotice`、`MessageHost` / `createMessageQueue`、`IndicatorDot`、`Disclosure`、`Dialog`、`ConfirmDialog` |
 | 队列与活动 | `QueueItem`、`StatusRow`、`ActivityStrip` |
 | 图表 | `DotDistributionChart`、`IsometricBarChart` |
 
@@ -62,6 +62,8 @@ const sidebarOpen = ref(true)
 工作台一级导航用 18 px 图标，二级菜单和浮出菜单沿用 16 px。双灰阶图标以圆头轮廓定形，用次级灰线分段或在图形内部铺一层灰面，不在图标外新增底板。二级菜单、搜索结果和浮出菜单沿用侧栏开关的灰色与近黑色；黑色用于主要轮廓，灰色用于辅线或内面，不随文字颜色或选中态变色。侧栏开关保留灰框和深色竖条，展开时竖条在左，收起时在右。深色一级栏使用近白主线与低对比内面。可用 `--zj-icon-detail` 和 `--zj-icon-outline` 分别覆盖主线与次级用色。首页快捷入口、工具箱和组件目录复用 `ZhijianIcons` 中相同的图形。梦幻助手保留书法「梦」字轮廓；顶部品牌标记、游戏素材、语义状态色和简单的操作箭头不随导航改色。
 
 `RailFlyout` 是可复用的分组浮出导航。`menu` 接收标题、`NavigationGroup[]` 和可选的选中项；默认插槽将 `triggerAttrs` 绑定到真实按钮，直接点击时调用插槽提供的 `close` 并执行主操作。鼠标悬停或按右／下方向键打开，`Esc` 可退出并返回触发按钮，`select` 返回子项 ID。组件用原生 Popover 避免被父级裁切，不依赖工作台路由。浮层随内容自适应，最多占窗口高度的一半且不超过 25rem；标题固定，仅分组列表滚动。鼠标短暂停留才打开，离开有跨越间距的缓冲；显隐使用短淡入淡出并尊重减少动态效果设置。方向键不等待悬停延迟。`IconRail` 可通过按 ID 配置的 `flyouts` 及 `settingsFlyout` 直接使用，分别发出 `subselect` 和 `settings-subselect`；原有一级点击事件不变。`SidebarNav` 的 `select` 在再次选中当前项时也会触发。`NavigationGroup.label` 可省略，用于总览等独立入口；不渲染分组标题，也不改变列表语义。
+
+`ActionMenu` 是卡片等局部操作专用的紧凑浮层，不显示重复标题，也不替换 `RailFlyout`。传入可访问名称 `label` 和 `ActionMenuItem[]`（`id`、`label`，可选 `icon`）；默认插槽将 `triggerAttrs` 绑定到按钮，并在点击时调用 `openMenu`。鼠标悬停或按右／下方向键也可打开；点击或方向键打开后聚焦首项，可用 Tab 切换。按 Esc 或选中操作时回到触发按钮，`select` 返回操作 ID。浮层对齐按钮右侧，空间不足时向上展开；遵循减少动画设置。禁用时传入 `disabled`，同时禁用触发按钮。
 
 独立菜单按钮可绑定默认插槽的 `openMenu` 作为点击处理函数。点击或通过键盘激活按钮后，焦点移到第一项。
 
@@ -108,6 +110,7 @@ const sidebarOpen = ref(true)
 | --- | --- |
 | `SectionHeader` | `title`、可选 `description`，默认生成 `h2`，用 `as` 改标题级别，可传 `headingId` 供容器引用。`badge` 插槽在标题旁放计数，不改变标题名称；`actions` 插槽放次要操作，在窄容器可独立换行；不自带卡片表面。 |
 | `InlineNotice` | 默认插槽为正文，可用 `tone` 与 `actions`。常驻提示不设 `alert`；动态反馈若需要播报，在具体更新文案上设置 `role="status"`。 |
+| `MessageHost` | 用 `createMessageQueue()` 新建一个作用域内独立的队列，在同一作用域挂载一个 `<MessageHost :queue="message" />`。调用 `message.success(text)`、`info`、`warning`、`error` 或 `show(text, { tone, duration, action })`。默认显示 4.2 秒、最多 3 条，支持手动关闭，悬停或聚焦时暂停；`duration: 0` 保持显示至手动关闭或队列更新。短提示默认在窗口顶部居中、距顶 28px，可通过 `--zj-message-top` 覆盖。统一使用主题灰底，仅用图标颜色区分状态，边框保持中性。不抢焦点、不占布局，尊重减少动画设置。临时操作（如撤销）用 `action: { label, onClick }`；回调完成后可用消息 ID 调用 `dismiss(id)`。仅在原操作入口已移除、需要明确交接键盘焦点时，渲染后调用宿主的 `focusAction(id)`。表单错误和需要持续可见的处理入口仍用内联提示。 |
 | `IconButton` / `IndicatorDot` | 图标按钮复用 `Button` 的 34 / 28 px 尺寸、禁用、加载和焦点；必须传 `label`。提醒点放在 `indicator` 插槽，或与可见状态文字并列。圆点不播报；例如未读时按钮标签应写成「通知，有未读消息」。 |
 | `Disclosure` | `summary` 为触发文字，默认插槽放内容；可选 `v-model:open` 与原生 `details` 双向同步，默认关闭，不套卡片。使用旋转的灰阶箭头，支持的浏览器平滑收合，减少动画时即时切换。 |
 | `ConfirmDialog` | `v-model:open`、`title`、`description` 必填；`confirmLabel/cancelLabel` 配置文案。默认聚焦取消；`confirm` 只通知，不自动关闭。宿主在提交时设置 `busy` 锁定关闭和重复确认，失败设置 `error` 保留弹窗，成功后关闭。 |

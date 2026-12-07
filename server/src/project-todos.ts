@@ -25,20 +25,37 @@ const taskPlan = z.strictObject({
     })
     .nullable(),
 })
-const taskSnapshot = z.strictObject({
-  id,
-  title,
-  description: z.string().max(1500),
-  dueDate: z.iso.date().nullable(),
-  completed: z.boolean(),
-  plan: taskPlan.optional(),
-})
+const taskSnapshot = z
+  .strictObject({
+    id,
+    title,
+    description: z.string().max(1500),
+    dueDate: z.iso.date().nullable(),
+    completed: z.boolean(),
+    completedOn: z.iso.date().optional(),
+    plan: taskPlan.optional(),
+  })
+  .refine((task) => task.completed || task.completedOn === undefined, { path: ['completedOn'] })
+const projectDetails = {
+  description: z.string().trim().max(1500).optional(),
+  dueDate: z.iso.date().nullable().optional(),
+}
 const projectSnapshot = z
-  .strictObject({ id, title, archived: z.boolean(), tasks: z.array(taskSnapshot).refine(uniqueIds) })
+  .strictObject({
+    id,
+    title,
+    archived: z.boolean(),
+    tasks: z.array(taskSnapshot).refine(uniqueIds),
+    ...projectDetails,
+  })
   .refine(
     (project) =>
       project.id !== inboxProjectId ||
-      (project.title === inboxTitle && !project.archived && project.tasks.length > 0),
+      (project.title === inboxTitle &&
+        !project.archived &&
+        project.tasks.length > 0 &&
+        project.description === undefined &&
+        project.dueDate === undefined),
   )
 
 function uniqueIds(items: { id: string }[]) {
@@ -47,9 +64,11 @@ function uniqueIds(items: { id: string }[]) {
 
 const command = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('board.replace'), projects: z.array(projectSnapshot).refine(uniqueIds) }),
-  z.strictObject({ type: z.literal('project.create'), id, title }),
+  z.strictObject({ type: z.literal('project.create'), id, title, ...projectDetails }),
+  z.strictObject({ type: z.literal('project.edit'), id, title, ...projectDetails }),
   z.strictObject({ type: z.literal('project.rename'), id, title }),
   z.strictObject({ type: z.literal('project.reorder'), id, index: z.number().int().nonnegative() }),
+  z.strictObject({ type: z.literal('project.delete'), id }),
   z.strictObject({ type: z.literal('project.archive'), id, archived: z.boolean() }),
   z.strictObject({
     type: z.literal('task.create'),
@@ -60,13 +79,29 @@ const command = z.discriminatedUnion('type', [
     dueDate: z.iso.date().optional(),
     plan: taskPlan.optional(),
   }),
-  taskSnapshot.pick({ id: true, title: true, description: true, dueDate: true }).extend({
+  z.strictObject({
     type: z.literal('task.edit'),
     projectId: id,
+    id,
+    title,
+    description: taskSnapshot.shape.description,
+    dueDate: z.iso.date().nullable(),
     plan: taskPlan.nullish(),
     destinationProjectId: id.optional(),
   }),
-  z.strictObject({ type: z.literal('task.complete'), projectId: id, id, completed: z.boolean() }),
+  z.strictObject({
+    type: z.literal('task.complete'),
+    projectId: id,
+    id,
+    completed: z.boolean(),
+    completedOn: z.iso.date().optional(),
+  }),
+  z.strictObject({
+    type: z.literal('task.reorder'),
+    projectId: id,
+    id,
+    index: z.number().int().nonnegative(),
+  }),
   z.strictObject({ type: z.literal('task.move'), projectId: id, id, offset }),
   z.strictObject({ type: z.literal('task.delete'), projectId: id, id }),
   z
@@ -119,7 +154,13 @@ function move<T>(items: T[], item: T, by: -1 | 1, sameGroup: (candidate: T) => b
 
 function replayedCreation(projects: Project[], input: Command) {
   if (input.type === 'project.create')
-    return projects.some((project) => project.id === input.id && project.title === input.title)
+    return projects.some(
+      (project) =>
+        project.id === input.id &&
+        project.title === input.title &&
+        (project.description ?? '') === (input.description ?? '') &&
+        (project.dueDate ?? null) === (input.dueDate ?? null),
+    )
   if (input.type !== 'task.create') return false
   const project = projects.find(({ id }) => id === input.projectId)
   const task = project?.tasks.find(({ id }) => id === input.id)
@@ -203,9 +244,36 @@ function changeTask(projects: Project[], input: Extract<Command, { projectId: st
     case 'task.complete':
       if (task.completed === input.completed) return false
       task.completed = input.completed
+      if (input.completed) task.completedOn = input.completedOn ?? new Date().toISOString().slice(0, 10)
+      else delete task.completedOn
       return true
+    case 'task.reorder': {
+      const { tasks } = project
+      const slots = tasks.flatMap((item, index) => (item.completed === task.completed ? [index] : []))
+      if (input.index >= slots.length) throw new ApiError(400, '待办位置超出范围。')
+      const from = slots.indexOf(tasks.indexOf(task))
+      if (from === input.index) return false
+      const ordered = slots.map((index) => tasks[index])
+      ordered.splice(from, 1)
+      ordered.splice(input.index, 0, task)
+      slots.forEach((slot, index) => {
+        tasks[slot] = ordered[index]
+      })
+      return true
+    }
     case 'task.move':
       return move(project.tasks, task, input.offset, (other) => other.completed === task.completed)
+  }
+}
+
+function applyProjectDetails(project: Project, details: Pick<Project, 'description' | 'dueDate'>) {
+  if (details.description !== undefined) {
+    if (details.description) project.description = details.description
+    else delete project.description
+  }
+  if (details.dueDate !== undefined) {
+    if (details.dueDate) project.dueDate = details.dueDate
+    else delete project.dueDate
   }
 }
 
@@ -215,7 +283,9 @@ function applyCommand(projects: Project[], input: Exclude<Command, { type: 'boar
   const project = projects.find(({ id }) => id === input.id)
   if (input.type === 'project.create') {
     if (project) throw new ApiError(409, '项目已创建，可打开项目设置编辑。')
-    projects.push({ id: input.id, title: input.title, archived: false, tasks: [] })
+    const created = { id: input.id, title: input.title, archived: false, tasks: [] }
+    applyProjectDetails(created, input)
+    projects.push(created)
     return true
   }
   if (!project) throw new ApiError(404, '项目不存在。')
@@ -223,6 +293,20 @@ function applyCommand(projects: Project[], input: Exclude<Command, { type: 'boar
     case 'project.rename':
       if (project.title === input.title) return false
       project.title = input.title
+      return true
+    case 'project.edit':
+      if (project.archived) throw new ApiError(409, '请先恢复项目，再编辑项目。')
+      if (
+        project.title === input.title &&
+        (input.description ?? project.description ?? '') === (project.description ?? '') &&
+        (input.dueDate === undefined || input.dueDate === (project.dueDate ?? null))
+      )
+        return false
+      project.title = input.title
+      applyProjectDetails(project, input)
+      return true
+    case 'project.delete':
+      projects.splice(projects.indexOf(project), 1)
       return true
     case 'project.archive':
       if (project.archived === input.archived) return false
@@ -260,6 +344,10 @@ export function registerProjectTodoRoutes(
     supportsPlanning: true,
     supportsTaskCreateDetails: true,
     supportsTaskRemoval: true,
+    supportsProjectRemoval: true,
+    supportsTaskReordering: true,
+    supportsProjectDetails: true,
+    supportsTaskCompletionDate: true,
   }))
   app.post(path, { bodyLimit: maxMutationBytes }, async (req) => {
     // 复用用户锁串行化写入。锁定读确保看到等待期间提交的最新版本。
@@ -271,6 +359,10 @@ export function registerProjectTodoRoutes(
         supportsPlanning: true,
         supportsTaskCreateDetails: true,
         supportsTaskRemoval: true,
+        supportsProjectRemoval: true,
+        supportsTaskReordering: true,
+        supportsProjectDetails: true,
+        supportsTaskCompletionDate: true,
       }
       if (replayedCreation(board.projects, command)) return { status: 'saved', board }
       if (board.revision !== revision) return { status: 'conflict', board }

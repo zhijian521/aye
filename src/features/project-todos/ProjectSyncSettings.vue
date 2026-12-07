@@ -75,9 +75,12 @@ const versions = computed(() => {
             <ul class="project-preview">
               <li v-for="project in version.projects" :key="project.id">
                 <h3>{{ projectDisplayName(project) }}<span v-if="project.archived"> · 已归档</span></h3>
+                <p v-if="project.description" class="task-description">{{ project.description }}</p>
+                <time v-if="project.dueDate" :datetime="project.dueDate">项目截止 {{ project.dueDate }}</time>
                 <ul v-if="project.tasks.length">
                   <li v-for="task in project.tasks" :key="task.id">
                     {{ task.title }} · {{ task.completed ? '已完成' : '待完成' }}
+                    <time v-if="task.completedOn" :datetime="task.completedOn"> · 完成于 {{ task.completedOn }}</time>
                     <time v-if="task.dueDate" :datetime="task.dueDate"> · {{ task.dueDate }}</time>
                     <time v-if="task.plan?.date" :datetime="task.plan.date"> · 计划 {{ task.plan.date }}</time>
                     <p v-if="task.description" class="task-description">{{ task.description }}</p>

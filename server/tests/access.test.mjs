@@ -121,6 +121,10 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
     supportsPlanning: true,
     supportsTaskCreateDetails: true,
     supportsTaskRemoval: true,
+    supportsProjectRemoval: true,
+    supportsTaskReordering: true,
+    supportsProjectDetails: true,
+    supportsTaskCompletionDate: true,
   })
   assert.equal((await save(adminToken, 0, { type: 'project.archive', id, archived: true })).statusCode, 404)
   const add = { type: 'task.create', projectId: id, id: taskId, title: '待办' }
@@ -146,6 +150,10 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
     supportsPlanning: true,
     supportsTaskCreateDetails: true,
     supportsTaskRemoval: true,
+    supportsProjectRemoval: true,
+    supportsTaskReordering: true,
+    supportsProjectDetails: true,
+    supportsTaskCompletionDate: true,
     projects: [
       {
         id,
@@ -205,6 +213,10 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
       supportsPlanning: true,
       supportsTaskCreateDetails: true,
       supportsTaskRemoval: true,
+      supportsProjectRemoval: true,
+      supportsTaskReordering: true,
+      supportsProjectDetails: true,
+      supportsTaskCompletionDate: true,
     },
   })
   const beforeNoops = writes
@@ -302,11 +314,106 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
   assert.equal((await save(memberToken, 16, restore)).statusCode, 409)
   const emptyInbox = (await save(memberToken, 16, { ...remove, projectId: inboxId })).json().board
   assert.ok(emptyInbox.projects.every((project) => project.id !== inboxId))
+  const finish = {
+    type: 'task.complete',
+    projectId: id,
+    id: importedTaskId,
+    completed: true,
+    completedOn: '2026-12-07',
+  }
+  assert.equal((await save(memberToken, 17, { ...finish, completedOn: '2026-02-30' })).statusCode, 400)
+  const finished = (await save(memberToken, 17, finish)).json().board
+  assert.equal(finished.revision, 18)
+  assert.equal(finished.projects[0].tasks[0].completedOn, finish.completedOn)
+  assert.deepEqual((await read(memberToken)).json(), finished)
+  assert.deepEqual(
+    (await save(memberToken, 18, { ...finish, completedOn: '2026-12-08' })).json().board,
+    finished,
+  )
+  const reopened = (await save(memberToken, 18, { ...finish, completed: false })).json().board
+  assert.equal(reopened.revision, 19)
+  assert.deepEqual(reopened.projects[0].tasks[0], imported.tasks[0])
+  const project = {
+    ...create,
+    id: randomUUID(),
+    title: '验收计划',
+    description: '发布目标',
+    dueDate: '2026-12-30',
+  }
+  assert.equal((await save(memberToken, 19, { ...project, dueDate: '2026-02-30' })).statusCode, 400)
+  const withProject = (await save(memberToken, 19, project)).json().board
+  assert.deepEqual(withProject.projects.at(-1), {
+    id: project.id,
+    title: project.title,
+    archived: false,
+    tasks: [],
+    description: project.description,
+    dueDate: project.dueDate,
+  })
+  assert.deepEqual((await save(memberToken, 19, project)).json(), { status: 'saved', board: withProject })
+  assert.equal((await save(memberToken, 20, { ...project, description: '其他说明' })).statusCode, 409)
+  const projectEdit = { type: 'project.edit', id: project.id, title: project.title, dueDate: null }
+  assert.equal((await save(adminToken, 0, projectEdit)).statusCode, 404)
+  assert.deepEqual((await save(memberToken, 19, projectEdit)).json(), {
+    status: 'conflict',
+    board: withProject,
+  })
+  const modified = (await save(memberToken, 20, projectEdit)).json().board
+  assert.equal(modified.projects.at(-1).description, project.description)
+  assert.equal(modified.projects.at(-1).dueDate, undefined)
+  assert.deepEqual((await read(memberToken)).json(), modified)
+
+  const projectId = project.id
+  const multi = { type: 'task.create', projectId, id: taskId, title: '第一行\n第二行' }
+  const second = { ...multi, id: randomUUID(), title: '第二条' }
+  const third = { ...multi, id: randomUUID(), title: '第三条' }
+  const revision = modified.revision
+  for (const [index, item] of [multi, second, third].entries()) {
+    assert.equal((await save(memberToken, revision + index, item)).statusCode, 200)
+  }
+  const complete = { type: 'task.complete', projectId, id: second.id, completed: true }
+  const grouped = (await save(memberToken, revision + 3, complete)).json().board
+  const taskReorder = { type: 'task.reorder', projectId, id: multi.id, index: 1 }
+  assert.equal((await save(adminToken, 0, taskReorder)).statusCode, 404)
+  assert.equal((await save(memberToken, grouped.revision, { ...taskReorder, index: 2 })).statusCode, 400)
+  assert.deepEqual((await save(memberToken, grouped.revision - 1, taskReorder)).json(), {
+    status: 'conflict',
+    board: grouped,
+  })
+  const sorted = (await save(memberToken, grouped.revision, taskReorder)).json().board
+  assert.deepEqual(
+    sorted.projects.at(-1).tasks.map((task) => task.title),
+    [third.title, second.title, multi.title],
+  )
+  assert.equal((await save(memberToken, sorted.revision, taskReorder)).json().board.revision, sorted.revision)
+
+  const removeProject = { type: 'project.delete', id: projectId }
+  assert.equal((await save(adminToken, 0, removeProject)).statusCode, 404)
+  assert.equal(
+    (
+      await save(memberToken, sorted.revision, {
+        ...removeProject,
+        id: '00000000-0000-4000-8000-000000000001',
+      })
+    ).statusCode,
+    400,
+  )
+  assert.deepEqual((await save(memberToken, grouped.revision, removeProject)).json(), {
+    status: 'conflict',
+    board: sorted,
+  })
+  const removedProject = (await save(memberToken, sorted.revision, removeProject)).json().board
+  assert.deepEqual(removedProject.projects, sorted.projects.slice(0, -1))
+  assert.deepEqual((await read(memberToken)).json(), removedProject)
   assert.deepEqual((await read(adminToken)).json(), {
     revision: 0,
     projects: [],
     supportsPlanning: true,
     supportsTaskCreateDetails: true,
     supportsTaskRemoval: true,
+    supportsProjectRemoval: true,
+    supportsTaskReordering: true,
+    supportsProjectDetails: true,
+    supportsTaskCompletionDate: true,
   })
 })

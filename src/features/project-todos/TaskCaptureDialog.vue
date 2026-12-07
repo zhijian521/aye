@@ -16,53 +16,59 @@ type Draft = {
   title: string; date?: string; dueDate: string; projectId: string; description: string; link: string
   attempt?: { id: string; key: string }
 }
-const titleLabels = { today: '今天的任务标题', upcoming: '计划任务标题', inbox: '代办任务标题' }
-const drafts = new Map<CaptureView, Draft>()
+const titleLabels = { today: '今天的任务标题', upcoming: '计划任务标题', inbox: '待办标题' }
+const drafts = new Map<string, Draft>()
+const draftKey = ref('')
 const draft = ref<Draft>()
-const view = ref<CaptureView>('today')
+const view = ref<CaptureView | 'project'>('today')
 const suggestedDate = ref('')
 const plannedDate = computed({
   get: () => draft.value?.date ?? suggestedDate.value,
   set: date => { if (draft.value) draft.value.date = date },
 })
+const projectName = computed(() => props.destinations.find(option => option.value === draft.value?.projectId)?.label)
 const firstDay = ref('')
 const lastDay = ref('')
 const open = ref(false)
 const error = ref('')
 const linkError = ref('')
-const announcement = ref('')
 
 function setDateRange(now: Date) {
   firstDay.value = localDateAfter(1, now)
   lastDay.value = localDateAfter(7, now)
 }
 
-function show(target: CaptureView) {
+function openCapture(target: CaptureView | 'project', projectId = inboxProjectId) {
   if (props.busy) return
-  const saved = drafts.get(target)
+  const key = target === 'project' ? `project:${projectId}` : target
+  const saved = drafts.get(key)
+  draftKey.value = key
   view.value = target
   error.value = ''
   linkError.value = ''
-  announcement.value = ''
   const now = new Date()
   setDateRange(now)
   suggestedDate.value = target === 'upcoming' ? firstDay.value : target === 'today' ? localDate(now) : ''
-  draft.value = saved ?? reactive({ title: '', dueDate: '', projectId: inboxProjectId, description: '', link: '' })
-  if (!saved) drafts.set(target, draft.value)
+  draft.value = saved ?? reactive({ title: '', dueDate: '', projectId, description: '', link: '' })
+  if (!saved) drafts.set(key, draft.value)
   open.value = true
 }
+
+function show(target: CaptureView) { openCapture(target) }
+function showProject(projectId: string) { openCapture('project', projectId) }
+function discardProject(projectId: string) { drafts.delete(`project:${projectId}`) }
 
 function reset() {
   drafts.clear()
   draft.value = undefined
-  announcement.value = ''
   open.value = false
 }
 
-defineExpose({ show, reset, isOpen: open })
+defineExpose({ show, showProject, discardProject, reset, isOpen: open })
 
 async function submit() {
   const target = view.value
+  const captureKey = draftKey.value
   const current = draft.value
   const title = current?.title.trim()
   if (props.busy || !current || !title) return
@@ -94,22 +100,22 @@ async function submit() {
   linkError.value = ''
   const result = await props.save({ type: 'task.create', projectId, id, title,
     ...(description && { description }), ...(dueDate && { dueDate }), ...(plan && { plan }) })
-  if (drafts.get(target) !== current) return
+  if (drafts.get(captureKey) !== current) return
   if (result) {
     error.value = result
     return
   }
-  drafts.delete(target)
+  drafts.delete(captureKey)
   open.value = false
-  announcement.value = `已添加：${title}`
 }
 </script>
 
 <template>
-  <Dialog v-if="draft" v-model:open="open" :title="taskCaptureTitles[view]" :dismissible="!busy">
+  <Dialog v-if="draft" v-model:open="open" :title="view === 'project' ? '新增项目待办' : taskCaptureTitles[view]" :description="view === 'project' ? projectName : undefined" :dismissible="!busy">
     <form v-if="draft" class="capture-form" @submit.prevent="submit">
-      <TextField v-model="draft.title" :label="titleLabels[view]" maxlength="80" :readonly="busy" autofocus required />
-      <SelectField v-if="destinations.length > 1 || draft.projectId !== inboxProjectId" v-model="draft.projectId" label="所属项目" :options="destinations" :disabled="busy" required />
+      <TextareaField v-if="view === 'project'" v-model="draft.title" label="待办标题" :rows="3" maxlength="80" :readonly="busy" autofocus required />
+      <TextField v-else v-model="draft.title" :label="titleLabels[view]" maxlength="80" :readonly="busy" autofocus required />
+      <SelectField v-if="view !== 'project' && (destinations.length > 1 || draft.projectId !== inboxProjectId)" v-model="draft.projectId" label="所属项目" :options="destinations" :disabled="busy" required />
       <div class="capture-dates">
         <DateTimeField v-model="plannedDate" label="计划处理日" :min="view === 'upcoming' ? firstDay : '0001-01-01'"
           :max="view === 'upcoming' ? lastDay : '9999-12-31'" :readonly="busy" :required="view === 'upcoming'" />
@@ -125,12 +131,10 @@ async function submit() {
       </div>
     </form>
   </Dialog>
-  <p class="capture-announcement" role="status">{{ announcement }}</p>
 </template>
 
 <style scoped>
 .capture-form, .capture-dates { display: grid; gap: 12px; }
 .capture-dates { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
 .capture-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.capture-announcement { position: absolute; inline-size: 1px; block-size: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 </style>

@@ -1,8 +1,9 @@
-import { readonly, ref, shallowRef, watch } from 'vue'
+import { computed, readonly, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TodoProject } from '../../contracts/project-todos'
-import { appendCreatedTask, mirrorProjectBoard, projectBoardBytes, projectBoardLimit, readLocalProjectBoard } from './local-project-todos'
+import { createMessageQueue } from '../../ui/message'
+import { applyProjectTodoCommand, mirrorProjectBoard, projectBoardBytes, projectBoardLimit, readLocalProjectBoard } from './local-project-todos'
 import type { LocalProjectBoard } from './local-project-todos'
 import { inboxProjectId, needsPlanning, taskPlanContent } from './task-planning'
 
@@ -13,7 +14,7 @@ interface Connection {
 
 type SyncState =
   | { kind: 'local' }
-  | { kind: 'checking' }
+  | { kind: 'checking'; cloud?: ProjectBoard }
   | { kind: 'capacity' }
   | { kind: 'offline'; message: string }
   | { kind: 'ready'; cloud: ProjectBoard; localRevision: number }
@@ -24,7 +25,18 @@ type DataSource = 'local' | 'cloud'
 const changedNotice = '清单在确认期间有更新，请重新比较后选择。'
 export const projectCapacityNotice = '本机清单超过云端 240 KiB 容量。可以继续在本机编辑，缩短任务说明后重试同步。'
 const planningUpgradeNotice = '当前账号服务需要更新后才能同步任务计划或未移入项目的任务。'
+export const projectDetailsUpgradeNotice = '当前账号服务不支持项目说明和截止日期，请更新后重试。'
+const completionDateUpgradeNotice = '账号服务需要更新后才能同步本机清单的完成日期。'
 const encoder = new TextEncoder()
+
+export function isTodoReorder(command: ProjectTodoCommand) {
+  return command.type === 'project.reorder' || command.type === 'task.reorder'
+}
+
+export function previewsCloudWrite(command: ProjectTodoCommand) {
+  return isTodoReorder(command) || command.type === 'task.complete' || command.type === 'task.edit' || command.type === 'task.delete'
+    || command.type === 'project.edit' || command.type === 'project.rename' || command.type === 'project.delete'
+}
 
 function contentOf(projects: TodoProject[]) {
   // MySQL 和 IndexedDB 返回的对象属性顺序可能不同。只比较清单内容及项目、任务的顺序。
@@ -33,8 +45,10 @@ function contentOf(projects: TodoProject[]) {
     project.tasks.map(task => {
       const fields = [task.id, task.title, task.description, task.dueDate, task.completed]
       const plan = taskPlanContent(task.plan)
-      return plan ? [...fields, plan] : fields
+      // Preserve prior fingerprints for tasks without a completion date.
+      return task.completedOn ? [...fields, plan ?? null, task.completedOn] : plan ? [...fields, plan] : fields
     }),
+    ...(project.description || project.dueDate ? [[project.description ?? '', project.dueDate ?? null]] : []),
   ]))
 }
 
@@ -65,6 +79,15 @@ async function syncDirection(local: LocalProjectBoard, cloud: ProjectBoard, owne
   return 'conflict'
 }
 
+function requireSnapshotSupport(projects: TodoProject[], cloud: ProjectBoard) {
+  if (cloud.supportsProjectDetails !== true && projects.some(project => project.description || project.dueDate)) {
+    throw new Error(projectDetailsUpgradeNotice)
+  }
+  if (cloud.supportsTaskCompletionDate !== true && projects.some(project => project.tasks.some(task => task.completedOn))) {
+    throw new Error(completionDateUpgradeNotice)
+  }
+}
+
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : '清单同步失败，请重试。'
 }
@@ -73,7 +96,12 @@ function errorMessage(error: unknown) {
 export function createProjectTodosSync(connection: Readonly<Ref<Connection | undefined>>, cloudApi: ProjectTodosCloudApi) {
   const state = shallowRef<SyncState>({ kind: 'local' })
   const choosing = ref(false)
-  let pending: { connection: Connection; task: Promise<void> } | undefined
+  const writingConnection = shallowRef<Connection>()
+  const writing = computed(() => !!connection.value && writingConnection.value === connection.value)
+  const preview = shallowRef<{ connection: Connection; base: ProjectBoard; projects: TodoProject[] }>()
+  const writePreview = computed(() => preview.value?.connection === connection.value ? preview.value : undefined)
+  const messages = createMessageQueue()
+  let pending: { connection: Connection; task: Promise<ProjectBoard | undefined> } | undefined
 
   const isCurrent = (current: Connection) => connection.value === current
   const readBoth = () => Promise.all([readLocalProjectBoard(), cloudApi.load()])
@@ -104,6 +132,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
       const [local, cloud] = await readBoth()
       if (!isCurrent(current)) return
       if (cloud.supportsPlanning !== true && needsPlanning(local.projects)) throw new Error(planningUpgradeNotice)
+      requireSnapshotSupport(local.projects, cloud)
       const direction = await syncDirection(local, cloud, current.owner)
       if (!isCurrent(current)) return
       if (direction === 'conflict') {
@@ -114,10 +143,10 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
         && local.lastSync.cloudRevision === cloud.revision && local.lastSync.localRevision === local.revision
         && (local.lastSync.fingerprint || !crypto.subtle)) {
         state.value = { kind: 'ready', cloud, localRevision: local.revision }
-        return
+        return cloud
       }
       if (direction !== 'local') {
-        if (await mirror(current, local.revision, cloud)) return
+        if (await mirror(current, local.revision, cloud)) return cloud
         continue
       }
       if (!canUpload(local, cloud)) return
@@ -127,17 +156,24 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     if (isCurrent(current)) throw new Error('清单正在其他窗口更新，请重试同步。')
   }
 
-  async function refresh() {
+  async function reconcileConnection(keepBoard = true) {
     const current = connection.value
     if (!current) return
     if (pending?.connection === current) return pending.task
-    state.value = { kind: 'checking' }
+    const previous = state.value
+    state.value = { kind: 'checking', cloud: keepBoard && previous.kind === 'ready' ? previous.cloud : undefined }
     const task = reconcile(current).catch(error => {
       if (isCurrent(current)) state.value = { kind: 'offline', message: errorMessage(error) }
+      return undefined
     })
     pending = { connection: current, task }
-    await task
+    const observed = await task
     if (pending?.task === task) pending = undefined
+    return observed
+  }
+
+  async function refresh() {
+    if (!writing.value) await reconcileConnection()
   }
 
   async function choose(source: DataSource) {
@@ -152,7 +188,10 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
         showConflict(local, cloud, current, changedNotice)
         return
       }
-      if (source === 'local' && !canUpload(local, cloud)) return
+      if (source === 'local') {
+        requireSnapshotSupport(local.projects, cloud)
+        if (!canUpload(local, cloud)) return
+      }
       const selected = source === 'local' ? await cloudApi.replace(cloud.revision, local.projects) : { status: 'saved', board: cloud }
       if (!isCurrent(current)) return
       if (selected.status === 'saved' && await mirror(current, local.revision, selected.board)) return
@@ -175,12 +214,16 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
   }
 
   async function saveCloud(board: ProjectBoard, command: ProjectTodoCommand) {
-    if (command.type !== 'task.create' || board.supportsTaskCreateDetails === true
-      || (command.description === undefined && command.dueDate === undefined)) return cloudApi.save(board.revision, command)
-    // 老服务仍能在一次带版本校验的快照写入中保存说明和截止日，避免先创建空任务再补写详情。
-    const projects = board.projects.map(project => project.id === command.projectId
-      ? { ...project, tasks: [...project.tasks] } : project)
-    if (!appendCreatedTask(projects, command)) return { status: 'saved' as const, board }
+    const legacyCapture = command.type === 'task.create' && board.supportsTaskCreateDetails !== true
+      && (command.description !== undefined || command.dueDate !== undefined)
+    const legacyRemoval = (command.type === 'task.delete' || command.type === 'task.restore') && board.supportsTaskRemoval !== true
+    const legacyProjectRemoval = command.type === 'project.delete' && board.supportsProjectRemoval !== true
+    const legacyTaskReorder = command.type === 'task.reorder' && board.supportsTaskReordering !== true
+    if (!legacyCapture && !legacyRemoval && !legacyProjectRemoval && !legacyTaskReorder) return cloudApi.save(board.revision, command)
+    // Legacy services can still apply these changes atomically using a revision-checked snapshot.
+    const projects = structuredClone(board.projects)
+    if (!applyProjectTodoCommand(projects, command)) return { status: 'saved' as const, board }
+    requireSnapshotSupport(projects, board)
     return cloudApi.replace(board.revision, projects)
   }
 
@@ -192,46 +235,75 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
       const current = connection.value
       const snapshot = state.value
       if (!current || snapshot.kind !== 'ready') throw new Error('请先完成清单同步。')
-      const local = await readLocalProjectBoard()
-      if (!isCurrent(current) || state.value !== snapshot) throw new Error('清单已更改，请重试。')
-      if (revision !== snapshot.cloud.revision) return { status: 'conflict', board: snapshot.cloud }
-      if (local.revision !== snapshot.localRevision) {
-        await refresh()
-        return { status: 'conflict', board: readyBoard() }
-      }
-      const addsPlanning = ('projectId' in command && command.projectId === inboxProjectId)
-        || ('plan' in command && command.plan !== undefined) || 'destinationProjectId' in command
-      if (snapshot.cloud.supportsPlanning !== true && addsPlanning) {
-        state.value = { kind: 'offline', message: planningUpgradeNotice }
-        throw new Error('已切换到本机清单，请重试保存。')
-      }
-      const result = await saveCloud(snapshot.cloud, command).catch(async error => {
-        // 响应丢失时服务端可能已经保存，先核对云端，再让用户重试原草稿。
-        if (isCurrent(current) && state.value === snapshot) await refresh()
-        throw error
-      })
-      if (!isCurrent(current)) throw new Error('当前会话已更改，请重试。')
-      if (result.status === 'saved' && result.board.revision === snapshot.cloud.revision) return result
+      // The page can unmount during a write; the revision lock belongs to the account session.
+      if (writing.value) throw new Error('请等待当前操作完成。')
+      writingConnection.value = current
       try {
-        if (!(await mirror(current, local.revision, result.board)) && isCurrent(current)) {
-          await refresh()
-          const refreshed = state.value
-          if (refreshed.kind === 'ready') return { ...result, board: refreshed.cloud }
+        const base = snapshot.cloud
+        let expected: TodoProject[] | undefined
+        if (revision === base.revision && previewsCloudWrite(command)) {
+          const projects = structuredClone(base.projects)
+          if (applyProjectTodoCommand(projects, command)) expected = projects
         }
-      } catch {
-        if (isCurrent(current)) state.value = { kind: 'error', message: '更新本机清单失败，请重新同步。' }
+        preview.value = expected ? { connection: current, base, projects: expected } : undefined
+        return await saveAccount(current, snapshot, revision, command, expected)
+      } finally {
+        if (writingConnection.value === current) {
+          preview.value = undefined
+          writingConnection.value = undefined
+        }
       }
-      return result
     },
+  }
+
+  async function saveAccount(current: Connection, snapshot: Extract<SyncState, { kind: 'ready' }>, revision: number, command: ProjectTodoCommand, expected?: TodoProject[]): ReturnType<ProjectTodosApi['save']> {
+    const local = await readLocalProjectBoard()
+    if (!isCurrent(current) || state.value !== snapshot) throw new Error('清单已更改，请重试。')
+    if (revision !== snapshot.cloud.revision) return { status: 'conflict', board: snapshot.cloud }
+    if (local.revision !== snapshot.localRevision) {
+      await reconcileConnection()
+      return { status: 'conflict', board: readyBoard() }
+    }
+    const addsPlanning = ('projectId' in command && command.projectId === inboxProjectId && command.type !== 'task.delete')
+      || ('plan' in command && command.plan !== undefined) || 'destinationProjectId' in command
+    if (snapshot.cloud.supportsPlanning !== true && addsPlanning) {
+      state.value = { kind: 'offline', message: planningUpgradeNotice }
+      throw new Error('已切换到本机清单，请重试保存。')
+    }
+    let result: Awaited<ReturnType<ProjectTodosApi['save']>>
+    try {
+      result = await saveCloud(snapshot.cloud, command)
+    } catch (error) {
+      // 回执丢失时，只用重新读到并已同步的下一版本确认保存，不能重发写入或仅检查目标是否消失。
+      if (isCurrent(current) && state.value === snapshot) {
+        const observed = await reconcileConnection()
+        if (isCurrent(current) && expected && observed?.revision === revision + 1
+          && contentOf(observed.projects) === contentOf(expected)) return { status: 'saved', board: observed }
+      }
+      throw error
+    }
+    if (!isCurrent(current)) throw new Error('当前会话已更改，请重试。')
+    if (result.status === 'saved' && result.board.revision === snapshot.cloud.revision) return result
+    try {
+      if (!(await mirror(current, local.revision, result.board)) && isCurrent(current)) {
+        await reconcileConnection()
+        const refreshed = state.value
+        if (refreshed.kind === 'ready') return { ...result, board: refreshed.cloud }
+      }
+    } catch {
+      if (isCurrent(current)) state.value = { kind: 'error', message: '更新本机清单失败，请重新同步。' }
+    }
+    return result
   }
 
   watch(connection, current => {
     choosing.value = false
-    if (current) void refresh()
+    messages.clear()
+    if (current) void reconcileConnection(false)
     else state.value = { kind: 'local' }
   }, { immediate: true })
 
-  return { state, choosing, session: readonly(connection), refresh, choose, accountApi }
+  return { state, choosing, writing, writePreview, messages, session: readonly(connection), refresh, choose, accountApi }
 }
 
 export type ProjectTodosSync = ReturnType<typeof createProjectTodosSync>

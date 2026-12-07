@@ -8,8 +8,8 @@ import { habitPeriods, habitUnits, periodNames, unitNames } from './habits'
 import type { Habit, HabitGoal } from './habits'
 import { changeHabit, readHabits } from './local-habits'
 
-const props = defineProps<{ view: 'habits' | 'today' | 'upcoming' }>()
-const emit = defineEmits<{ returnFocus: [] }>()
+const props = defineProps<{ view: 'habits' | 'today' | 'upcoming' | null }>()
+const emit = defineEmits<{ returnFocus: []; saved: [text: string]; failed: [text: string] }>()
 const planner = useTemplateRef<HTMLElement>('planner')
 const periods = habitPeriods.map(value => ({ value, label: periodNames[value] }))
 const units = habitUnits.map(value => ({ value, label: unitNames[value] }))
@@ -17,8 +17,6 @@ const habits = shallowRef<Habit[]>([])
 const loading = ref(true)
 const busy = ref(false)
 const loadError = ref('')
-const error = ref('')
-const feedback = ref('')
 const now = ref(new Date())
 const open = ref(false)
 const edit = ref<{ kind: 'goal'; original?: { id: string; goal: HabitGoal }; goal: HabitGoal } | { kind: 'record'; habit: Habit }>()
@@ -89,22 +87,25 @@ function message(cause: unknown) {
 
 async function update(change: Parameters<typeof changeHabit>[0], confirmation: string) {
   if (busy.value) return false
-  const errorText = open.value ? dialogError : error
-  errorText.value = ''
-  feedback.value = ''
+  const inDialog = open.value
+  if (inDialog) dialogError.value = ''
+  function reportError(text: string) {
+    if (inDialog) dialogError.value = text
+    else emit('failed', text)
+  }
   busy.value = true
   try {
     const result = await changeHabit(change)
     habits.value = result.habits
     refreshDate()
     if (result.conflict) {
-      errorText.value = result.conflict
+      reportError(result.conflict)
       return false
     }
-    feedback.value = confirmation
+    emit('saved', confirmation)
     return true
   } catch (cause) {
-    errorText.value = message(cause)
+    reportError(message(cause))
     return false
   } finally {
     busy.value = false
@@ -143,24 +144,21 @@ async function submit() {
 </script>
 
 <template>
-  <section v-if="managing || visibleHabits.length || loadError" ref="planner" class="habit-planner" :aria-label="managing ? '习惯目标' : heading">
+  <section v-if="view && (managing || visibleHabits.length || loadError)" ref="planner" class="habit-planner" :aria-label="managing ? '习惯目标' : heading">
     <header class="habit-toolbar">
       <h2>{{ heading }}</h2>
-      <p v-if="managing">按日、周或月累计，周一开始新的一周。仅保存在本机。</p>
-      <p v-else-if="upcoming">提前查看周期目标；每周、每月的目标不限定完成日期。</p>
+      <span v-if="managing" class="habit-storage">仅本机保存</span>
     </header>
     <LoadingState v-if="loading" label="正在读取习惯…" />
     <InlineNotice v-else-if="loadError" role="alert" tone="warning">
       {{ loadError }}
       <template #actions><Button size="sm" @click="load">重新读取</Button></template>
     </InlineNotice>
-    <EmptyState v-else-if="!visibleHabits.length" title="还没有习惯" description="设置一个周期目标，完成后记下次数或分钟数。" />
+    <EmptyState v-else-if="!visibleHabits.length" title="暂无习惯" />
     <TodoCardGrid v-else class="habit-grid">
       <HabitCard v-for="habit in visibleHabits" :key="habit.id" :habit="habit" :now="now" :busy="busy" :view="view"
         @edit="showGoal(habit)" @record="record(habit)" @remove-record="id => update({ type: 'remove-record', id: habit.id, recordId: id }, '已移除记录')" />
     </TodoCardGrid>
-    <InlineNotice v-if="error" role="alert" tone="warning">{{ error }}</InlineNotice>
-    <p class="habit-announcement" role="status">{{ feedback }}</p>
   </section>
 
   <Dialog v-if="edit" v-model:open="open" :title="dialogTitle" :description="edit.kind === 'record' ? edit.habit.title : undefined" :dismissible="!busy">
@@ -186,9 +184,9 @@ async function submit() {
 
 <style scoped>
 .habit-planner { display: grid; align-content: start; gap: 12px; min-inline-size: 0; }
+.habit-toolbar { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
 .habit-toolbar h2 { margin: 0; font-size: 16px; font-weight: 400; }
-.habit-toolbar p { margin: 4px 0 0; color: var(--zj-muted); font-size: 12px; }
-.habit-announcement { position: absolute; inline-size: 1px; block-size: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.habit-storage { color: var(--zj-muted); font-size: 12px; }
 .habit-grid { --todo-card-min: 16rem; align-items: start; }
 .habit-form { display: grid; gap: 12px; }
 .habit-goal-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

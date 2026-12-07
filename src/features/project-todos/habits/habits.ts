@@ -33,9 +33,8 @@ export function upcomingHabitNote(period: HabitPeriod, now: Date) {
   last.setDate(last.getDate() + 7)
   const lastDate = localDate(last)
   const nextCycle = cycleFor(period, now).end
-  if (period === 'day') return `每天重复 · ${nextCycle} 至 ${lastDate}`
-  if (nextCycle <= lastDate) return `${nextCycle} 开始新一${period === 'week' ? '周' : '月'}`
-  return '目标继续进行，可在本周期内灵活安排。'
+  if (period === 'day') return `${nextCycle} 至 ${lastDate}`
+  if (nextCycle <= lastDate) return `下${period === 'week' ? '周' : '月'} · ${nextCycle}`
 }
 
 export function progressFor(habit: Habit, now: Date) {

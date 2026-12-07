@@ -16,10 +16,16 @@ export interface ProjectTask {
   description: string
   dueDate: string | null
   completed: boolean
+  completedOn?: string
   plan?: TaskPlan
 }
 
-export interface TodoProject {
+export interface ProjectDetails {
+  description?: string
+  dueDate?: string | null
+}
+
+export interface TodoProject extends ProjectDetails {
   id: string
   title: string
   archived: boolean
@@ -32,19 +38,27 @@ export interface ProjectBoard {
   supportsPlanning?: true
   supportsTaskCreateDetails?: true
   supportsTaskRemoval?: true
+  supportsProjectRemoval?: true
+  supportsTaskReordering?: true
+  supportsProjectDetails?: true
+  supportsTaskCompletionDate?: true
 }
 
 export type MoveOffset = -1 | 1
 
 export type ProjectTodoCommand =
-  | { type: 'project.create' | 'project.rename'; id: string; title: string }
+  | ({ type: 'project.create'; id: string; title: string } & ProjectDetails)
+  | ({ type: 'project.edit'; id: string; title: string } & ProjectDetails)
+  | { type: 'project.rename'; id: string; title: string }
   | { type: 'project.reorder'; id: string; index: number }
+  | { type: 'project.delete'; id: string }
   | { type: 'project.archive'; id: string; archived: boolean }
   | { type: 'task.create'; projectId: string; id: string; title: string; description?: string; dueDate?: string; plan?: TaskPlan }
   | { type: 'task.edit'; projectId: string; id: string; title: string; description: string; dueDate: string | null;
       plan?: TaskPlan | null; destinationProjectId?: string }
+  | { type: 'task.reorder'; projectId: string; id: string; index: number }
   | { type: 'task.move'; projectId: string; id: string; offset: MoveOffset }
-  | { type: 'task.complete'; projectId: string; id: string; completed: boolean }
+  | { type: 'task.complete'; projectId: string; id: string; completed: boolean; completedOn?: string }
   | { type: 'task.delete'; projectId: string; id: string }
   | { type: 'task.restore'; projectId: string; id: string; task: ProjectTask; index: number }
 

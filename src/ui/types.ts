@@ -7,6 +7,12 @@ export interface NavigationItem {
   count?: number
 }
 
+export interface ActionMenuItem {
+  id: string
+  label: string
+  icon?: Component
+}
+
 export interface NavigationGroup {
   label?: string
   items: readonly NavigationItem[]

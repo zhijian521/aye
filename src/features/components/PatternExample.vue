@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 
 import {
   ActivityStrip, Button, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart,
-  QueueItem, SectionHeader, SegmentedControl, StatusRow, ZhijianIcons,
+  MessageHost, QueueItem, SectionHeader, SegmentedControl, StatusRow, ZhijianIcons, createMessageQueue,
 } from '../../ui'
 import { sampleActivity, sampleCurrentTime, sampleDotPoints, sampleEventId } from './examples'
 
@@ -13,6 +13,15 @@ const unread = ref(true)
 const queueFinishes = [{ variant: 'quiet', label: '浅底' }, { variant: 'raised', label: '浮起' }, { variant: 'glass', label: '反光' }] as const
 const details = ref({ quiet: false, raised: false, glass: false })
 const opened = ref(false)
+const messages = createMessageQueue()
+function previewUndo() {
+  const id = messages.show('已移除示例', { tone: 'success', duration: 10_000, action: {
+    label: '撤销', onClick: () => {
+      if (id !== undefined) messages.dismiss(id)
+      messages.success('已恢复示例')
+    },
+  } })
+}
 const range = ref('default')
 const recent = sampleActivity('111101-01111')
 const ranges = [
@@ -52,6 +61,13 @@ const dotPoints = computed(() => range.value === 'empty' ? [] : range.value === 
       <span role="status">{{ opened ? '示例已确认。' : '有 1 项记录需要复查。' }}</span>
       <template #actions><Button size="sm" variant="outline" @click="opened = !opened">{{ opened ? '重置示例' : '确认示例' }}</Button></template>
     </InlineNotice>
+  </div>
+  <div v-else-if="kind === 'MessageHost'" class="pattern-example compact">
+    <Button size="sm" @click="messages.success('已保存示例')">显示成功提示</Button>
+    <Button size="sm" @click="messages.warning('请核对后重试')">显示警告提示</Button>
+    <Button size="sm" @click="messages.error('保存示例失败')">显示错误提示</Button>
+    <Button size="sm" @click="previewUndo">显示撤销提示</Button>
+    <MessageHost :queue="messages" />
   </div>
   <div v-else-if="kind === 'QueueItem'" class="pattern-example compact">
     <div v-for="finish in queueFinishes" :key="finish.variant" class="finish-example">

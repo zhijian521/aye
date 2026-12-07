@@ -3,7 +3,7 @@ import type { ProjectTask, ProjectTodoCommand, TaskPlan, TodoProject } from '../
 // 未归类任务保留在现有项目快照内，继续使用原有同步协议。
 export const inboxProjectId = '00000000-0000-4000-8000-000000000001'
 export const inboxStoredTitle = '收件箱' // 账号服务按保留 ID 与标题校验，不参与界面显示。
-export const inboxLabel = '代办'
+export const inboxLabel = '待办'
 export const taskCaptureTitles = { today: '新增待办', upcoming: '新建计划', inbox: '新增待办' } as const
 export const checklistLimit = 30
 export const taskLinkLimit = 1000

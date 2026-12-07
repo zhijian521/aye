@@ -1,9 +1,9 @@
 import { h, withDirectives } from 'vue'
-import { AppShell, Button, Checkbox, Dialog, DocumentTree, IconRail, Kbd, MetricBreakdown, MetricCard, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, Pagination, vTooltip, ZhijianIcons, type DocumentNode, type RailFlyoutMenu, type SegmentOption, type SelectOption, type ShortcutItem, type StatusTone } from 'zhijian-ui'
+import { ActionMenu, AppShell, Button, Checkbox, Dialog, DocumentTree, IconRail, Kbd, MetricBreakdown, MetricCard, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, Pagination, vTooltip, ZhijianIcons, type ActionMenuItem, type DocumentNode, type RailFlyoutMenu, type SegmentOption, type SelectOption, type ShortcutItem, type StatusTone } from 'zhijian-ui'
 import {
   ConfirmDialog, DataTable, DateTimeField, Disclosure, FileField, ProgressIndicator, TextareaField,
   type DataTableColumn, type DataTableRow, ActivityStrip, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart,
-  QueueItem, SearchField, SectionHeader, StatusRow,
+  MessageHost, QueueItem, SearchField, SectionHeader, StatusRow, createMessageQueue, type MessageAction, type MessageOptions,
   type ActivityMark, type DotDistributionPoint, type MetricComparison,
 } from 'zhijian-ui'
 import 'zhijian-ui/style.css'
@@ -25,6 +25,7 @@ const flyout: RailFlyoutMenu = {
 const tooltip: NonNullable<Parameters<NonNullable<typeof vTooltip.mounted>>[1]['arg']> = 'bottom'
 
 type FlyoutTrigger = Parameters<NonNullable<InstanceType<typeof RailFlyout>['$slots']['default']>>[0]
+type ActionMenuTrigger = Parameters<NonNullable<InstanceType<typeof ActionMenu>['$slots']['default']>>[0]
 
 export function resetSidebar(shell: InstanceType<typeof AppShell>) {
   shell.scrollSidebarToTop()
@@ -65,6 +66,7 @@ export const examples = [
   h(MetricCard, { label: '同步量', value: 12, unit: '项', variant: 'plain', comparison: { value: '-2 项', baseline: '较上一周期', direction: 'down' } satisfies MetricComparison }),
   h(SectionHeader, { as: 'h3', title: '工作流', description: '近期任务' }, { badge: () => h('span', '3'), actions: () => h(Button, null, () => '刷新') }),
   h(InlineNotice, { tone: 'pending' }, () => '同步尚未完成'),
+  h(MessageHost, { queue: createMessageQueue() }),
   h(IconButton, { label: '通知，有未读', icon: ZhijianIcons.UpdatesIcon, onClick: (event: MouseEvent) => event }, { indicator: () => h(IndicatorDot, { tone: 'warning' }) }),
   h(QueueItem, { variant: 'glass', as: 'li', title: '同步', summary: '需要确认', reference: 'RQ-01', time: '12 分钟前', modelValue: true, 'onUpdate:modelValue': (value: boolean) => value }, () => '等待确认'),
   h(StatusRow, { as: 'li', title: '备份', status: '已完成', tone: 'success' }, {
@@ -77,6 +79,9 @@ export const examples = [
   h(RailFlyout, { menu: flyout, onSelect: (id: string) => id }, {
     default: ({ triggerAttrs, openMenu }: FlyoutTrigger) => h('button', { ...triggerAttrs, onClick: openMenu }, '工作台'),
   }),
+  h(ActionMenu, { label: '卡片操作', items: [{ id: 'edit', label: '编辑' }] satisfies readonly ActionMenuItem[], onSelect: (id: string) => id }, {
+    default: ({ triggerAttrs, openMenu }: ActionMenuTrigger) => h('button', { ...triggerAttrs, onClick: openMenu }, '更多操作'),
+  }),
   h(IconRail, {
     flyouts: { home: flyout }, settingsFlyout: flyout,
     onSubselect: (id: string, childId: string) => [id, childId],
@@ -84,3 +89,9 @@ export const examples = [
     modelValue: 'home', currentKind: 'location', onSelect: (id: string) => id,
   }),
 ]
+
+const demoMessages = createMessageQueue()
+const messageAction: MessageAction = { label: '撤销', onClick: event => event.preventDefault() }
+const messageOptions: MessageOptions = { tone: 'warning', duration: 0, action: messageAction }
+const messageId = demoMessages.show('等待核对', messageOptions)
+if (messageId !== undefined) demoMessages.dismiss(messageId)

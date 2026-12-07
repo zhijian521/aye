@@ -52,9 +52,13 @@ function readProjectBoard(board: ProjectBoard | null): ProjectBoard {
   if (!board || !Number.isInteger(board.revision) || board.revision < 0 || !Array.isArray(board.projects)
     || board.projects.some(project => !project || typeof project.id !== 'string'
       || typeof project.title !== 'string' || typeof project.archived !== 'boolean' || !Array.isArray(project.tasks)
+      || (project.description !== undefined && typeof project.description !== 'string')
+      || (project.dueDate != null && (typeof project.dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(project.dueDate)))
       || project.tasks.some(task => !task || typeof task.id !== 'string' || typeof task.title !== 'string'
         || typeof task.description !== 'string' || typeof task.completed !== 'boolean'
         || (task.dueDate !== null && typeof task.dueDate !== 'string')
+        || (task.completedOn !== undefined && (!task.completed || typeof task.completedOn !== 'string'
+          || !/^\d{4}-\d{2}-\d{2}$/.test(task.completedOn)))
         || (task.plan !== undefined && !isTaskPlan(task.plan))))) {
     throw new Error('待办清单响应格式不正确。')
   }

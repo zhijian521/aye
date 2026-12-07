@@ -3,8 +3,8 @@ import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
 import { createRenderer, createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { ConfirmDialog, DataTable, DateTimeField, Disclosure, FileField, ProgressIndicator, TextareaField, ActivityStrip, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart, QueueItem, SectionHeader, StatusRow } from 'zhijian-ui'
-import { AppShell, Button, Checkbox, CountBadge, Dialog, IconRail, Kbd, MetricBreakdown, MetricCard, ProfileHeader, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, Pagination, TextField, ZhijianIcons } from 'zhijian-ui'
+import { ConfirmDialog, DataTable, DateTimeField, Disclosure, FileField, ProgressIndicator, TextareaField, ActivityStrip, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart, MessageHost, QueueItem, SectionHeader, StatusRow, createMessageQueue } from 'zhijian-ui'
+import { ActionMenu, AppShell, Button, Checkbox, CountBadge, Dialog, IconRail, Kbd, MetricBreakdown, MetricCard, ProfileHeader, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, Pagination, TextField, ZhijianIcons } from 'zhijian-ui'
 
 async function render(component, props) {
   return renderToString(createSSRApp({ render: () => h(component, props) }))
@@ -256,6 +256,18 @@ test('the grouped flyout ships a closed popover and binds the trigger to it', as
   assert.match(html, /<ul[^>]*aria-label="工作区"[^>]*>.*aria-current="page"/)
 })
 
+test('the compact action menu ships separately from grouped navigation', async () => {
+  const html = await renderToString(h(ActionMenu, {
+    label: '卡片操作', items: [{ id: 'edit', label: '编辑' }],
+  }, { default: ({ triggerAttrs }) => h('button', triggerAttrs, '更多') }))
+  const id = html.match(/aria-controls="([^"]+)"/)?.[1]
+  assert.ok(id)
+  assert.ok(html.includes(`id="${id}" popover="auto"`))
+  assert.match(html, /class="hover-flyout compact-flyout"/)
+  assert.match(html, /role="group" aria-label="卡片操作"/)
+  assert.doesNotMatch(html, /<h2|<nav/)
+})
+
 test('the icon rail emits select when the already-active item is activated again', () => {
   const selections = []
   const updates = []
@@ -468,4 +480,28 @@ test('queue finishes preserve native list items and badge finishes preserve stat
     assert.match(badge, new RegExp(`status-badge is-warning is-${variant}`))
     assert.match(badge, /status-dot[^>]*aria-hidden="true"[^>]*>.*Review/)
   }
+})
+
+
+test('renders a scoped message queue and keeps only three messages', async () => {
+  const messages = createMessageQueue()
+  const other = createMessageQueue()
+  for (const text of ['旧提示', '等待确认', '网络不可用', '已保存']) {
+    messages.show(text, { duration: 0, tone: 'warning' })
+  }
+  assert.deepEqual(messages.items.value.map(({ text }) => text), ['等待确认', '网络不可用', '已保存'])
+  assert.equal(other.items.value.length, 0)
+  const html = await render(MessageHost, { queue: messages })
+  assert.match(html, /role="status" aria-live="polite"/)
+  assert.match(html, /aria-label="关闭提示：已保存"/)
+  assert.doesNotMatch(html, /旧提示/)
+  messages.dismiss(messages.items.value[0].id)
+  assert.equal(messages.items.value.length, 2)
+  messages.clear()
+  assert.equal(messages.items.value.length, 0)
+  const id = messages.show('已移除', { duration: 0, action: { label: '撤销', onClick: () => messages.dismiss(id) } })
+  const actionable = await render(MessageHost, { queue: messages })
+  assert.match(actionable, /已移除 · 撤销/)
+  assert.match(actionable, /<button[^>]+class="[^"]*message-action[^"]*"[^>]*>.*撤销/)
+  messages.clear()
 })

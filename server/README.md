@@ -64,21 +64,30 @@ JSON；失败统一为 `{ "error": "可展示的原因" }`。400 表示输入或
 | command.type | 其他字段 |
 | --- | --- |
 | board.replace | projects（完整项目列表，包含任务与归档状态） |
-| project.create / project.rename | id、title |
+| project.create / project.edit | id、title，可选 description、dueDate（YYYY-MM-DD 或 null） |
+| project.rename | id、title（仅改名，兼容旧客户端） |
 | project.reorder | id、index（未归档项目中的目标位置，从 0 开始，收件箱除外） |
+| project.delete | id（永久删除项目及其中的所有任务，收件箱除外） |
 | project.archive | id、archived（false 恢复项目） |
 | task.create | projectId、id、title，可选 description、dueDate、plan |
 | task.edit | projectId、id、title、description、dueDate（YYYY-MM-DD 或 null），可选 plan 和 destinationProjectId |
 | task.complete | projectId、id、completed（false 恢复任务） |
+| task.reorder | projectId、id、index（同一项目、同完成状态内的目标位置，从 0 开始） |
 | task.move | projectId、id、offset（在同完成状态内上移或下移一位） |
 | task.delete | projectId、id；删除指定任务，删除收件箱最后一项后清除空容器 |
 | task.restore | projectId、id、task（原任务快照，ID 相同）、index（从 0 开始，超出末尾则追加）；已有同 ID 时不覆盖 |
 
-ID 使用 UUID。标题去除首尾空白，最多 80 字符，任务说明最多 1500 字符。归档项目中的任务可以查看，恢复项目后可编辑。保存成功返回 `status: "saved"`。版本冲突返回 `status: "conflict"` 和最新项目板，客户端可保留草稿供用户核对。重试创建时复用原 ID 和相同的创建字段可避免重复添加；同 ID 但内容不同不会覆盖已有任务。单账号项目板的 JSON 大小上限为 240 KiB。
+ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标题中的换行；任务说明最多 1500 字符。归档项目中的任务可以查看，恢复项目后可编辑。保存成功返回 `status: "saved"`。版本冲突返回 `status: "conflict"` 和最新项目板，客户端可保留草稿供用户核对。重试创建时复用原 ID 和相同的创建字段可避免重复添加；同 ID 但内容不同不会覆盖已有任务。单账号项目板的 JSON 大小上限为 240 KiB。
 
 支持在创建时直接写入说明和截止日的项目板声明 `supportsTaskCreateDetails: true`；旧服务仍接受带版本校验的完整快照。支持任务计划的响应在项目板中声明 `supportsPlanning: true`。`plan` 包含 `date`（计划处理日，格式同 `dueDate`）、`checklist`（最多 30 项，每项包含唯一 `id`、`title` 和 `completed`）及 `link`（HTTP 或 HTTPS 地址，最多 1000 字符，或 `null`）。编辑时省略 `plan` 会保留原计划，传 `null` 会清除计划。`destinationProjectId` 在同一版本写入中移动任务。保留 ID `00000000-0000-4000-8000-000000000001` 代表收件箱，在首次写入收件箱任务时创建；空收件箱不占用项目快照。项目级命令适用于普通项目。支持任务删除和撤销的项目板声明 `supportsTaskRemoval: true`，沿用原有数据库结构，无需新迁移。
 
-`board.replace` 在一次事务中替换当前登录账号的清单，必须携带所比较的云端版本，项目 ID 和同一项目内的任务 ID 均不可重复。客户端在首次上传本机清单、选择使用本机版本或向旧版服务原子写入新增任务的完整详情时调用。内容相同的保存会返回当前版本。待办清单 POST 请求上限为 256 KiB。本机清单也按 240 KiB 校验。已有超限的本机清单可以继续编辑，精简后可重试同步。
+`board.replace` 在一次事务中替换当前登录账号的清单，必须携带所比较的云端版本，项目 ID 和同一项目内的任务 ID 均不可重复。客户端在首次上传本机清单、选择使用本机版本，或旧版服务不支持相关录入、删除、撤销或排序命令时，用此接口完成原子写入。内容相同的保存会返回当前版本。待办清单 POST 请求上限为 256 KiB。本机清单也按 240 KiB 校验。已有超限的本机清单可以继续编辑，精简后可重试同步。
+
+项目板通过 `supportsProjectRemoval: true` 和 `supportsTaskReordering: true` 分别声明支持项目删除和拖拽排序命令；沿用原有数据库结构。
+
+项目板声明 `supportsProjectDetails: true` 时支持项目说明和截止日期。项目说明最多 1500 字符；编辑时省略字段保留原值，空说明或 `dueDate: null` 清除对应字段。这些字段随项目快照保存，不需要数据库迁移。
+
+项目板声明 `supportsTaskCompletionDate: true` 时，`task.complete` 可在完成操作中传 `completedOn`（`YYYY-MM-DD`，客户端本地日期）。旧客户端省略该字段时以服务端 UTC 日期记录新的完成操作；重新打开任务会删除日期，重复完成不会覆盖原日期。旧快照中没有日期的已完成任务保持无日期。该字段随任务快照存储，无需迁移。
 
 ## 开发与验证
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Archive, Code, Download, Ellipsis, Eye, FileText, FolderOpen, PanelRightClose, PanelRightOpen, Pencil, Plus, RefreshCw, Upload } from '@lucide/vue'
+import { Archive, Download, Eye, FileText, FolderOpen, Plus, RefreshCw, Upload } from '@lucide/vue'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 import type { NotesEntry } from '../../contracts/notes'
 import { ActionMenu, Button, ConfirmDialog, Dialog, EmptyState, FileField, IconButton, InlineNotice, LoadingState,
@@ -16,6 +16,7 @@ import type { NotesDraft } from './notes-storage'
 import { useNoteEditor } from './use-note-editor'
 
 const props = defineProps<{ workspace: NotesWorkspace; openExternal?: (url: string) => Promise<void> }>()
+const syncOpen = defineModel<boolean>('syncOpen', { required: true })
 const MarkdownEditor = defineAsyncComponent(() => import('./MarkdownEditor.vue'))
 const { current, selected, live, tree, loading, error, directoryOpen, destination, library, trash, sync } = props.workspace
 const { status: syncStatus, message: syncMessage, conflict } = sync
@@ -30,7 +31,6 @@ const directoryToggleLabel = computed(() => directoryVisible.value ? '收起目�
 const reading = ref(false)
 const sourceMode = ref(false)
 const trashOpen = ref(false)
-const syncOpen = ref(false)
 const draftsOpen = ref(false)
 const looseDrafts = ref<NotesDraft[]>([])
 const wantsFocus = ref(false)
@@ -49,7 +49,7 @@ const activeFolder = computed(() => current.value?.kind === 'folder' ? current.v
 const folderChildren = computed(() => live.value.filter(item => item.parentId === destination.value)
   .sort((a, b) => a.kind === b.kind ? a.title.localeCompare(b.title, 'zh-CN') : a.kind === 'folder' ? -1 : 1))
 const menu = computed(() => [
-  ...(current.value ? [{ id: 'rename', label: '重命名', icon: Pencil }, { id: 'move', label: '移动到…', icon: FolderOpen },
+  ...(current.value ? [{ id: 'rename', label: '重命名', icon: ZhijianIcons.PencilIcon }, { id: 'move', label: '移动到…', icon: FolderOpen },
     ...(current.value.kind === 'document' ? [
       { id: 'read', label: reading.value ? '继续编辑' : '阅读模式', icon: Eye, disabled: !documentReady.value },
       { id: 'export', label: '导出 Markdown', icon: Download, disabled: !documentReady.value },
@@ -58,6 +58,7 @@ const menu = computed(() => [
   { id: 'import', label: '导入 Markdown', icon: Upload }, { id: 'backup', label: '导出整库备份', icon: Download },
   { id: 'restore', label: '从备份恢复', icon: Upload }, { id: 'trash', label: '回收站', icon: Archive },
   { id: 'drafts', label: '本机草稿', icon: FileText },
+  ...(sync.session.value ? [{ id: 'sync', label: conflict.value ? '处理同步冲突' : '立即同步笔记', icon: RefreshCw }] : []),
 ])
 const folderChoices = computed(() => {
   const item = target.value
@@ -67,7 +68,6 @@ const folderChoices = computed(() => {
     .sort((a, b) => a.label.localeCompare(b.label, 'zh-CN'))]
 })
 const descriptions = { folder: '新建文件夹', rename: '重命名', move: '移动到文件夹', import: '导入 Markdown', restore: '从备份恢复' }
-const syncLabels = { local: '', syncing: '同步中', synced: '已同步', offline: '待同步', conflict: '同步冲突' }
 const previewTooLarge = computed(() => reading.value && new TextEncoder().encode(body.value).length > maxBodyBytes)
 const rendered = computed(() => reading.value && !previewTooLarge.value ? renderMarkdown(body.value) : '')
 const deleteDescription = computed(() => {
@@ -91,7 +91,10 @@ onMounted(() => {
   })
   resize.observe(pane.value)
 })
-onBeforeUnmount(() => resize?.disconnect())
+onBeforeUnmount(() => {
+  resize?.disconnect()
+  syncOpen.value = false
+})
 
 watch([openedId, editor, reading, wantsFocus], async () => {
   if (!wantsFocus.value || !editor.value || !documentReady.value || reading.value) return
@@ -222,6 +225,10 @@ function selectMenu(id: string) {
     await props.workspace.exportBackup()
   })
   else if (id === 'drafts') void perform(async () => { looseDrafts.value = await readDrafts(); draftsOpen.value = true })
+  else if (id === 'sync') {
+    if (conflict.value) syncOpen.value = true
+    else if (syncStatus.value !== 'syncing') void sync.sync()
+  }
   else if (id === 'rename' || id === 'move' || id === 'import' || id === 'restore') showAction(id)
 }
 
@@ -275,21 +282,17 @@ async function openLink(event: MouseEvent) {
         <NotesBreadcrumb :folders="path" @navigate="navigatePath" />
       </template>
       <template #actions>
-        <Button v-if="conflict" size="sm" variant="secondary" @click="syncOpen = true">处理同步冲突</Button>
-        <Button v-else-if="syncStatus !== 'local'" size="sm" variant="ghost" :disabled="syncStatus === 'syncing'"
-          aria-label="立即同步笔记" @click="sync.sync()">
-          <template #icon><RefreshCw class="zj-icon" aria-hidden="true" /></template>{{ syncLabels[syncStatus] }}
-        </Button>
         <Button v-if="documentReady && reading" size="sm" variant="secondary" @click="resumeEditing">继续编辑</Button>
-        <IconButton v-else-if="documentReady" v-tooltip:bottom="'源码'" class="source-toggle" :icon="Code" label="源码"
+        <IconButton v-else-if="documentReady" v-tooltip:bottom="'源码'" class="source-toggle" :icon="ZhijianIcons.CodeIcon" label="源码"
           size="sm" variant="secondary" :aria-pressed="sourceMode" @click="sourceMode = !sourceMode" />
-        <IconButton v-if="currentDocument" :icon="Pencil" label="重命名文档" size="sm" variant="secondary" @click="showAction('rename')" />
+        <IconButton v-if="currentDocument" :icon="ZhijianIcons.PencilIcon" label="重命名文档" size="sm" variant="secondary" @click="showAction('rename')" />
         <ActionMenu label="笔记操作" :items="menu" :disabled="busy || loading" @select="selectMenu">
           <template #default="{ triggerAttrs, openMenu }">
-            <IconButton v-bind="triggerAttrs" :icon="Ellipsis" label="笔记操作" size="sm" variant="secondary" :disabled="busy || loading" @click="openMenu" />
+            <IconButton v-bind="triggerAttrs" :icon="ZhijianIcons.MoreHorizontalIcon" label="笔记操作" size="sm"
+              variant="secondary" :disabled="busy || loading" @click="openMenu" />
           </template>
         </ActionMenu>
-        <IconButton v-tooltip:bottom="directoryToggleLabel" :icon="directoryVisible ? PanelRightClose : PanelRightOpen"
+        <IconButton v-tooltip:bottom="directoryToggleLabel" class="directory-toggle" :icon="ZhijianIcons.SidebarToggleIcon"
           :label="directoryToggleLabel" size="sm" variant="secondary" :aria-expanded="directoryVisible"
           :aria-controls="directoryId" :aria-haspopup="compact ? 'dialog' : undefined" @click="toggleDirectory" />
       </template>
@@ -362,9 +365,9 @@ async function openLink(event: MouseEvent) {
         </SurfacePanel>
       </div>
       <div v-if="!compact" class="notes-directory-track" :inert="!directoryOpen" :aria-hidden="!directoryOpen">
-        <aside :id="directoryId" class="notes-directory" aria-label="文档目录面板">
+        <SurfacePanel :id="directoryId" class="notes-directory" role="complementary" aria-label="文档目录面板">
           <NotesLibrary :workspace="workspace" @create="createFromDirectory" />
-        </aside>
+        </SurfacePanel>
       </div>
     </div>
 
@@ -417,6 +420,8 @@ async function openLink(event: MouseEvent) {
 
 <style scoped>
 .notes-page {
+  --zj-icon-outline: var(--zj-sidebar-icon-outline);
+  --zj-icon-detail: var(--zj-sidebar-icon-detail);
   --directory-width: clamp(13rem, 26cqi, 16rem);
   --directory-gap: 16px;
   --notes-paper-rule: #303b301f;
@@ -434,6 +439,7 @@ async function openLink(event: MouseEvent) {
 }
 .folder-page header { justify-content: space-between; }
 .source-toggle[aria-pressed='true'] { --zj-button-secondary-shadow: var(--zj-inset-shadow); }
+.directory-toggle[aria-expanded='true'] :deep(.zj-icon) { scale: -1 1; }
 .notes-layout {
   display: grid;
   flex: 1;
@@ -449,15 +455,15 @@ async function openLink(event: MouseEvent) {
   justify-items: end;
   min-inline-size: 0;
   overflow: clip;
+  overflow-clip-margin: 16px;
 }
 .notes-directory {
+  --zj-panel-padding: 0px;
   align-self: stretch;
   box-sizing: border-box;
   inline-size: var(--directory-width);
   max-block-size: 100%;
   overflow: hidden;
-  border-radius: 11px;
-  background: #ffffff24;
 }
 .notes-directory-track[inert] { opacity: 0; }
 .notes-directory-drawer.zj-dialog {
@@ -477,11 +483,15 @@ async function openLink(event: MouseEvent) {
   flex: 1;
   min-block-size: 0;
 }
-.writing-surface { grid-template: minmax(0, 1fr) / minmax(0, 1fr); overflow: hidden; }
+.writing-surface {
+  --notes-paper-padding: 12px clamp(14px, 2cqi, 22px);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  overflow: hidden;
+}
 .write-panel, .preview-panel { display: grid; min-inline-size: 0; min-block-size: 0; }
 .write-panel { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .preview-panel { overflow: auto; }
-.note-reading { min-inline-size: 0; padding: 22px var(--notes-paper-inset); font-size: 15px; line-height: 1.75; overflow-wrap: anywhere; }
+.note-reading { min-inline-size: 0; padding: var(--notes-paper-padding); font-size: 15px; line-height: 1.75; overflow-wrap: anywhere; }
 .note-reading :deep(h1), .note-reading :deep(h2), .note-reading :deep(h3) { line-height: 1.35; margin-block: 1.15em .4em; }
 .note-reading :deep(:first-child) { margin-block-start: 0; }
 .note-reading :deep(strong) { text-decoration: underline; text-decoration-color: var(--zj-focus); text-underline-offset: 3px; }

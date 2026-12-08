@@ -84,6 +84,11 @@ export const examples = [
   h(DotDistributionChart, { label: '运行分布', highlightedEventId: 'm1', currentMarker: '当前 11:02', points: [{ id: 'm1', label: '周一', tickLabel: '一', actual: null, planned: 2, current: true }] satisfies readonly DotDistributionPoint[] }),
   h(DocumentTree, { nodes, modelValue: 'demo', expanded: [], label: '目录', emptyText: '目录为空', noMatchesText: '无匹配结果' }),
   h(ZhijianIcons.WalletIcon, { class: 'zj-icon' }),
+  h(IconButton, { label: '源码', icon: ZhijianIcons.CodeIcon }),
+  h(IconButton, { label: '重命名', icon: ZhijianIcons.PencilIcon }),
+  h(IconButton, { label: '更多操作', icon: ZhijianIcons.MoreHorizontalIcon }),
+  h(IconButton, { label: '新建文档', icon: ZhijianIcons.FilePlusIcon }),
+  h(IconButton, { label: '新建文件夹', icon: ZhijianIcons.FolderPlusIcon }),
   h(RailFlyout, { menu: flyout, onSelect: (id: string) => id }, {
     default: ({ triggerAttrs, openMenu }: FlyoutTrigger) => h('button', { ...triggerAttrs, onClick: openMenu }, '工作台'),
   }),

@@ -9,13 +9,14 @@ interface IconLayers {
   shade?: string
   tint?: string | true
   solid?: string
+  strokeWidth?: number
 }
 
-function layeredIcon(name: string, ink: string, { detail, shade, tint, solid }: IconLayers = {}) {
+function layeredIcon(name: string, ink: string, { detail, shade, tint, solid, strokeWidth = lineWidth }: IconLayers = {}) {
   const layers = [
     tint ? { d: tint === true ? ink : tint, fill: shadeColor, 'fill-opacity': .36 } : undefined,
-    shade ? { d: shade, stroke: shadeColor, 'stroke-width': lineWidth } : undefined,
-    ink ? { d: detail ? `${ink} ${detail}` : ink, stroke: inkColor, 'stroke-width': lineWidth } : undefined,
+    shade ? { d: shade, stroke: shadeColor, 'stroke-width': strokeWidth } : undefined,
+    ink ? { d: detail ? `${ink} ${detail}` : ink, stroke: inkColor, 'stroke-width': strokeWidth } : undefined,
     solid ? { d: solid, fill: inkColor } : undefined,
   ].filter((layer) => layer !== undefined)
 
@@ -66,9 +67,36 @@ export const SettingsIcon = layeredIcon('SettingsIcon',
   },
 )
 
-export const FolderIcon = layeredIcon('FolderIcon',
-  'M3.5 17.5V6a1.5 1.5 0 0 1 1.5-1.5h4.3L12 7h7a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5ZM3.5 10H20.5',
+const folderFrame = 'M3.5 17.5V6a1.5 1.5 0 0 1 1.5-1.5h4.3L12 7h7a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5Z'
+
+export const FolderIcon = layeredIcon('FolderIcon', `${folderFrame}M3.5 10H20.5`,
   { tint: 'M3.5 10H20.5v7.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5Z' },
+)
+
+export const FolderPlusIcon = layeredIcon('FolderPlusIcon', folderFrame,
+  { tint: true, detail: 'M9.5 13h5M12 10.5v5' },
+)
+
+export const FilePlusIcon = layeredIcon('FilePlusIcon',
+  'M5.25 3.75H15l5.5 5.5v9.25a1.75 1.75 0 0 1-1.75 1.75H5.25a1.75 1.75 0 0 1-1.75-1.75v-13a1.75 1.75 0 0 1 1.75-1.75Z',
+  { tint: true, shade: 'M15 3.75v4a1.5 1.5 0 0 0 1.5 1.5h4', detail: 'M9.5 13.5h5M12 11v5' },
+)
+
+export const CodeIcon = layeredIcon('CodeIcon', 'm7.5 7.5-4.5 4.5 4.5 4.5m9-9 4.5 4.5-4.5 4.5',
+  { shade: 'm13.5 5.75-3 12.5' },
+)
+
+export const PencilIcon = layeredIcon('PencilIcon',
+  'm4.5 15.5 11-11a2.83 2.83 0 0 1 4 4l-11 11-5 1Z',
+  { tint: true, shade: 'm13.75 6.25 4 4' },
+)
+
+export const MoreHorizontalIcon = layeredIcon('MoreHorizontalIcon', '',
+  {
+    shade: 'M5.5 4.75h13A2.75 2.75 0 0 1 21.25 7.5v9a2.75 2.75 0 0 1-2.75 2.75h-13a2.75 2.75 0 0 1-2.75-2.75v-9A2.75 2.75 0 0 1 5.5 4.75Z',
+    strokeWidth: 2.2,
+    solid: 'M8.75 12a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 1 1 2.5 0Zm4.5 0a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 1 1 2.5 0Zm4.5 0a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 1 1 2.5 0Z',
+  },
 )
 
 export const FolderOpenIcon = layeredIcon('FolderOpenIcon',

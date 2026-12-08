@@ -93,6 +93,12 @@ test('the package renders components and exports icons', async () => {
   const split = await render(ZhijianIcons.StatusIcon, {})
   assert.match(split, /stroke="var\(--zj-icon-outline,/)
   assert.match(split, /stroke="var\(--zj-icon-detail,/)
+  for (const name of ['CodeIcon', 'PencilIcon', 'MoreHorizontalIcon', 'FilePlusIcon', 'FolderPlusIcon']) {
+    const glyph = await render(ZhijianIcons[name], {})
+    assert.match(glyph, /aria-hidden="true"/, name)
+    assert.match(glyph, /var\(--zj-icon-detail,/, name)
+    assert.match(glyph, /var\(--zj-icon-outline,/, name)
+  }
 })
 
 test('Button defaults to a non-submit action and exposes its loading and disabled states', async () => {

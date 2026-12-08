@@ -65,7 +65,7 @@ defineExpose({ focus: () => editor?.focus() })
 .markdown-editor :deep(.cm-content) {
   flex: 1 1 auto;
   min-inline-size: 0;
-  padding: 22px var(--notes-paper-inset);
+  padding: var(--notes-paper-padding);
 }
 .markdown-editor.is-source :deep(.cm-content) { padding-inline: 12px; font-family: ui-monospace, var(--zj-font); }
 .markdown-editor :deep(.cm-line) { padding-inline: 0; }

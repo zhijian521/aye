@@ -103,6 +103,11 @@ test('notes create, preview safely, switch, reload, search, move and recover fro
   const writing = notes(page).getByRole('region', { name: 'Markdown 编辑' })
   const panel = writing.locator('..')
   await expect(panel).toHaveClass(/\bsurface-panel\b.*\bis-raised\b/)
+  await expect(pane).toHaveClass(/\bsurface-panel\b.*\bis-raised\b/)
+  await expect(pane.locator(':scope > .panel-corner')).toHaveCount(0)
+  const paperPadding = await editor(page).evaluate(element => getComputedStyle(element).padding)
+  await expect(editor(page)).toHaveCSS('padding-top', '12px')
+  await expect(editor(page)).toHaveCSS('padding-left', /^(1[4-9]|2[0-2])(?:\.\d+)?px$/)
   await expect(panel.locator(':scope > svg.panel-corner')).toHaveCount(4)
   await expect(panel.locator(':scope > footer')).toHaveCount(0)
   await expect(notes(page).getByText('已保存到本机', { exact: true })).toHaveCount(0)
@@ -117,6 +122,8 @@ test('notes create, preview safely, switch, reload, search, move and recover fro
   await expect(selectedRow).toHaveCSS('background-color', 'rgba(36, 36, 36, 0.098)')
   await expect(directory).toHaveText('')
   await expect(directory).toHaveAccessibleName('收起目录')
+  const directoryIcon = directory.locator('svg[aria-hidden=true]')
+  await expect(directoryIcon).toHaveCSS('scale', '-1 1')
   const widthWithDirectory = (await writing.boundingBox())!.width
   expect((await pane.boundingBox())!.x).toBeGreaterThan((await writing.boundingBox())!.x)
   await expect.poll(() => pane.evaluate(element => Math.abs(
@@ -125,6 +132,7 @@ test('notes create, preview safely, switch, reload, search, move and recover fro
   await directory.press('Enter')
   await expect(directory).toHaveAttribute('aria-expanded', 'false')
   await expect(directory).toHaveAccessibleName('展开目录')
+  await expect(directoryIcon).toHaveCSS('scale', 'none')
   await expect(pane).toHaveCount(0)
   await expect(directory).toBeFocused()
   await expect.poll(async () => (await writing.boundingBox())!.width).toBeGreaterThan(widthWithDirectory)
@@ -139,6 +147,7 @@ test('notes create, preview safely, switch, reload, search, move and recover fro
   await action(page, '阅读模式')
   const preview = notes(page).getByRole('region', { name: 'Markdown 阅读' })
   await expect(preview.getByRole('heading', { name: '发布准备' })).toBeVisible()
+  await expect(preview.locator('article')).toHaveCSS('padding', paperPadding)
   await expect(preview.getByRole('table')).toBeVisible()
   await expect(preview.locator('img')).toHaveCount(0)
   await expect(preview.getByRole('link', { name: '网页' })).toHaveAttribute('rel', 'noopener noreferrer')
@@ -401,6 +410,14 @@ test('notes sync compares first-use libraries, merges independent edits and reso
   await login.getByRole('button', { name: '登录工作台' }).press('Enter')
   const conflict = notes(page).getByRole('dialog', { name: '笔记同步冲突' })
   await expect(conflict.getByText('本机和云端已有不同的笔记目录。')).toBeVisible()
+  await conflict.press('Escape')
+  const indicator = page.locator('.workspace-toolbar .workspace-sync')
+  const conflictAction = indicator.getByRole('button', { name: '同步待确认，处理笔记同步冲突' })
+  await conflictAction.press('Enter')
+  await expect(conflict).toBeVisible()
+  await conflict.press('Escape')
+  await expect(conflictAction).toBeFocused()
+  await conflictAction.press('Enter')
   await expect(conflict.getByText('本机文档', { exact: true })).toBeVisible()
   await expect(conflict.getByText('云端文档', { exact: true })).toBeVisible()
   await conflict.getByRole('button', { name: '查看本机目录中的本机文档' }).press('Enter')
@@ -408,6 +425,13 @@ test('notes sync compares first-use libraries, merges independent edits and reso
   await conflict.getByRole('button', { name: '选择云端目录' }).press('Enter')
   await conflict.getByRole('button', { name: '确认使用该目录' }).press('Enter')
   await expect(conflict).toBeHidden()
+  await expect(indicator.getByRole('status')).toHaveText('已同步')
+  await expect(notes(page).getByText('已同步', { exact: true })).toHaveCount(0)
+  await expect(indicator.getByRole('status')).toHaveText('')
+  const noChange = page.waitForResponse(response => response.request().method() === 'GET' && response.url().endsWith('/notes/catalog'))
+  await action(page, '立即同步笔记')
+  await noChange
+  await expect(indicator.getByRole('status')).toHaveText('')
   const cloudDocument = side(page).getByRole('button', { name: '云端文档', exact: true })
   await cloudDocument.press('Enter')
   await expect(editor(page)).toContainText('云端版本')
@@ -419,7 +443,7 @@ test('notes sync compares first-use libraries, merges independent edits and reso
   server = { revision: server.revision + 1, entries: [...server.entries, remote] }
   online = true
   loseReceipt = true
-  await notes(page).getByRole('button', { name: '立即同步笔记' }).press('Enter')
+  await action(page, '立即同步笔记')
   await expect(side(page).getByRole('button', { name: '在另一端新增', exact: true })).toBeVisible()
   expect(bodies.get(server.entries.find(item => item.id === initial.id)!.hash!)).toBe('离线修改云端文档')
 
@@ -430,7 +454,7 @@ test('notes sync compares first-use libraries, merges independent edits and reso
   server = { revision: server.revision + 1, entries: server.entries.map(item =>
     item.kind === 'document' && item.id === initial.id ? { ...item, hash: hash(cloudBody) } : item) }
   online = true
-  await notes(page).getByRole('button', { name: '立即同步笔记' }).press('Enter')
+  await action(page, '立即同步笔记')
   await conflict.getByRole('button', { name: '比较正文' }).press('Enter')
   await expect(conflict.getByText('冲突中的本机内容', { exact: true })).toBeVisible()
   await expect(conflict.getByText('冲突中的云端内容', { exact: true })).toBeVisible()
@@ -444,7 +468,7 @@ test('notes sync compares first-use libraries, merges independent edits and reso
   holdReceipt = () => delayed
   await edit(page, '等待保存回执')
   const captured = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/notes/catalog'))
-  await notes(page).getByRole('button', { name: '立即同步笔记' }).press('Enter')
+  await action(page, '立即同步笔记')
   await captured
   try { await edit(page, '等待期间的后续编辑') }
   finally { release() }
@@ -453,12 +477,10 @@ test('notes sync compares first-use libraries, merges independent edits and reso
 
   const folder: NotesEntry = { id: randomUUID(), parentId: null, title: '同步中的文件夹', updatedAt: 101, deletedAt: null, kind: 'folder', hash: null }
   server = { revision: server.revision + 1, entries: [folder, ...server.entries.map(item => item.id === initial.id ? { ...item, parentId: folder.id } : item)] }
-  const syncButton = notes(page).getByRole('button', { name: '立即同步笔记' })
-  await expect(syncButton).toBeEnabled()
-  await syncButton.press('Enter')
+  await action(page, '立即同步笔记')
   const folderButton = side(page).getByRole('button', { name: folder.title, exact: true })
   await folderButton.press('Enter')
-  await expect(syncButton).toHaveText('已同步')
+  await expect(indicator.getByRole('status')).toHaveText('已同步')
   online = false
   await action(page, '移入回收站')
   await page.getByRole('dialog', { name: '移入回收站' }).getByRole('button', { name: '移入回收站' }).press('Enter')
@@ -468,8 +490,7 @@ test('notes sync compares first-use libraries, merges independent edits and reso
   server = { revision: server.revision + 1, entries: server.entries.map(item =>
     item.id === initial.id && item.kind === 'document' ? { ...item, hash: hash(updated) } : item) }
   online = true
-  await expect(syncButton).toBeEnabled()
-  await syncButton.press('Enter')
+  await action(page, '立即同步笔记')
   await expect(conflict.getByText('一端删除了文件夹，另一端修改了其中的内容。', { exact: false })).toBeVisible()
   expect(server.entries.find(item => item.id === folder.id)?.deletedAt).toBeNull()
   await conflict.getByRole('button', { name: '选择云端目录' }).press('Enter')

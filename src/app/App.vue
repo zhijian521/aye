@@ -10,7 +10,6 @@ import WindowControls from '../desktop/WindowControls.vue'
 import { isDesktopRuntime } from '../desktop/runtime'
 import { createAlarms } from '../features/fantasy-assistant/tools/alarms'
 import { createHabitSync } from '../features/project-todos/habits/habit-sync'
-import TodoSyncIndicator from '../features/project-todos/TodoSyncIndicator.vue'
 import { createProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import { AppShell, Button, IconRail, ProfileHeader, SidebarNav, SidebarToggle } from '../ui'
 import type { RailFlyoutMenu } from '../ui'
@@ -18,6 +17,7 @@ import brandMark from './brand.svg'
 import { createWorkspacePages, projectSyncSettingsId } from './pages'
 import type { WorkspacePage } from './pages'
 import userAvatar from './user-avatar.png'
+import WorkspaceSyncIndicator from './WorkspaceSyncIndicator.vue'
 
 const desktop = isDesktopRuntime()
 const alarms = createAlarms()
@@ -53,7 +53,7 @@ function openProfile() {
   } else loginOpen.value = true
 }
 
-const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId } = createWorkspacePages({
+const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync, notesSyncOpen } = createWorkspacePages({
   desktop, navigate, alarms, account, projectSync, habitSync,
   serviceSettings: () => h(ServiceSettings, { account }),
   accountSettings: () => h(AccountSettings, { account, defaultAvatar: userAvatar, onLogin: () => { loginOpen.value = true } }),
@@ -232,7 +232,8 @@ onUnmounted(() => {
       <template #header>
         <div class="workspace-toolbar">
           <SidebarToggle :expanded="sidebarOpen" expand-label="展开侧栏" collapse-label="收起侧栏" @toggle="sidebarOpen = !sidebarOpen" />
-          <TodoSyncIndicator :projects="projectSync" :habits="habitSync" @open-settings="openProjectSyncSettings" />
+          <WorkspaceSyncIndicator :projects="projectSync" :habits="habitSync" :notes="page === 'home' && notesActive ? notesSync : undefined"
+            @open-settings="openProjectSyncSettings" @open-notes-conflict="notesSyncOpen = true" />
           <button v-if="activePage.showProfile && !sidebarOpen" type="button" class="profile-entry compact zj-enter" :aria-label="profileLabel" @click="openProfile">
             <ProfileHeader compact v-bind="profile" />
           </button>

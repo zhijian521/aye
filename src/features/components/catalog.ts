@@ -91,7 +91,7 @@ export const componentGroups: readonly CatalogGroup[] = [
     { id: 'IsometricBarPattern', label: '等距柱图实验', icon: ZhijianIcons.WorkspaceIcon, detail: '用同一组 24 小时数据对照等距柱状图和点阵分布图，比较两种图形的呈现方式。' },
   ] },
   { id: 'icons', section: 'resources', label: '图标资源', icon: ZhijianIcons.WorkspaceIcon, description: '浏览与一级、二级导航共用的双灰阶图标。', items: [
-    { id: 'ZhijianIcons', label: '双灰阶图标', icon: ZhijianIcons.WorkspaceIcon, detail: '项目公开导出的 SVG 图标，名称可用于在 Vue 组件中引用。' },
+    { id: 'ZhijianIcons', label: '双灰阶图标', icon: ZhijianIcons.WorkspaceIcon, detail: '包括导航、源码、编辑、更多和文件操作。可按图标名称在 Vue 组件中引用。' },
   ] },
 ]
 

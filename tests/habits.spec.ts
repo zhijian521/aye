@@ -383,7 +383,7 @@ test('imports habits and syncs check-ins and deletions across devices after reco
     await page.reload()
     await signInForHabits(page)
     await openHabits(page)
-    const syncStatus = page.locator('.todo-sync-content')
+    const syncStatus = page.locator('.workspace-sync-content')
     await expect(syncStatus).toHaveText('已同步')
     const importButton = page.getByRole('button', { name: '迁入本机习惯', exact: true })
     await expect(importButton).toHaveCount(0)
@@ -551,7 +551,7 @@ test('does not clear a deletion while another window can still commit an older h
     await confirmation.getByRole('button', { name: '确认删除' }).press('Enter')
     await checked
     await expect(other.getByText('暂无习惯', { exact: true })).toBeVisible()
-    await expect(other.locator('.todo-sync').getByRole('status')).not.toHaveText(/同步中|习惯未同步/)
+    await expect(other.locator('.workspace-sync').getByRole('status')).not.toHaveText(/同步中|习惯未同步/)
     expect(cloud.revision).toBe(0)
     release()
     await expect.poll(() => cloud.revision).toBe(1)

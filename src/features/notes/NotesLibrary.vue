@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { FolderPlus, FilePlus, House, Search } from '@lucide/vue'
+import { Search } from '@lucide/vue'
 import { computed } from 'vue'
-import { DocumentTree, IconButton, LoadingState, SearchField } from '../../ui'
+import { DocumentTree, IconButton, LoadingState, SearchField, ZhijianIcons } from '../../ui'
 import type { NotesWorkspace } from './notes-workspace'
 
 const props = defineProps<{ workspace: NotesWorkspace; inDrawer?: boolean }>()
@@ -25,10 +25,10 @@ function select(id: string) {
       <div class="library-heading">
         <h2 v-if="!inDrawer">文档目录</h2>
         <div class="library-actions">
-          <IconButton v-if="current" :icon="House" label="根目录" title="根目录" size="sm" @click="select('')" />
-          <IconButton :icon="FilePlus" label="新建文档" title="新建文档" size="sm" :disabled="loading || !!error"
+          <IconButton v-if="current" :icon="ZhijianIcons.HomeIcon" label="根目录" title="根目录" size="sm" @click="select('')" />
+          <IconButton :icon="ZhijianIcons.FilePlusIcon" label="新建文档" title="新建文档" size="sm" :disabled="loading || !!error"
             @click="emit('create', 'document')" />
-          <IconButton :icon="FolderPlus" label="新建文件夹" title="新建文件夹" size="sm" :disabled="loading || !!error"
+          <IconButton :icon="ZhijianIcons.FolderPlusIcon" label="新建文件夹" title="新建文件夹" size="sm" :disabled="loading || !!error"
             @click="emit('create', 'folder')" />
         </div>
       </div>

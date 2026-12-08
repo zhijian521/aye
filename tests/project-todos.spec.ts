@@ -2224,10 +2224,10 @@ test('refreshes completed tasks and project order in the background and keeps th
   } }))
   await page.goto('/')
   await signInForSync(page)
-  const status = page.locator('.todo-sync-content')
+  const status = page.locator('.workspace-sync-content')
   await expect(status).toHaveText('已同步')
   const toggle = page.getByRole('button', { name: '收起侧栏', exact: true })
-  await expect(toggle.locator('xpath=following-sibling::*[1]')).toHaveClass('todo-sync')
+  await expect(toggle.locator('xpath=following-sibling::*[1]')).toHaveClass('workspace-sync')
   const toggleBefore = await toggle.boundingBox()
   const centerY = async (target: typeof toggle) => {
     const box = await target.boundingBox()
@@ -2235,7 +2235,7 @@ test('refreshes completed tasks and project order in the background and keeps th
     return box!.y + box!.height / 2
   }
   expect(Math.abs(await centerY(toggle) - await centerY(status))).toBeLessThan(1)
-  expect(Math.abs(await centerY(status.locator('svg')) - await centerY(status.locator('.todo-sync-text')))).toBeLessThan(1)
+  expect(Math.abs(await centerY(status.locator('svg')) - await centerY(status.locator('.workspace-sync-text')))).toBeLessThan(1)
   await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
   await page.getByRole('radio', { name: '项目', exact: true }).press('Space')
   const workspace = page.getByRole('region', { name: '待办清单', exact: true })
@@ -2264,7 +2264,7 @@ test('keeps storage details in settings and stacks the sync cards in a narrow wi
   await expect(projects.getByRole('status')).toHaveText('本机保存')
   await expect(habits.getByRole('status')).toHaveText('本机保存')
   await expect(settings.getByRole('button', { name: /重新同步|同步习惯|迁入本机习惯/ })).toHaveCount(0)
-  await expect(page.locator('.todo-sync')).toHaveCount(0)
+  await expect(page.locator('.workspace-sync')).toHaveCount(0)
   const desktopProject = (await projects.boundingBox())!
   const desktopHabit = (await habits.boundingBox())!
   expect(desktopHabit.x).toBeGreaterThan(desktopProject.x + desktopProject.width)

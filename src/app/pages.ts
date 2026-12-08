@@ -111,6 +111,7 @@ export function createWorkspacePages({
 }: WorkspaceContext) {
   const homePage = ref(homeItem.id)
   const notesActive = computed(() => homePage.value === notesItem.id)
+  const notesSyncOpen = ref(false)
   const notesWorkspace = createNotesWorkspace(notesActive, computed(() => {
     const user = account.user.value
     if (!user) return
@@ -155,7 +156,8 @@ export function createWorkspacePages({
       },
       subpage: { selected: homePage, resetOnEntry: homeItem.id },
       content: ({ label, description, homeDestinations }) => {
-        if (notesActive.value) return h(NotesPage, { workspace: notesWorkspace,
+        if (notesActive.value) return h(NotesPage, { workspace: notesWorkspace, syncOpen: notesSyncOpen.value,
+          'onUpdate:syncOpen': (open: boolean) => { notesSyncOpen.value = open },
           openExternal: desktop ? openDesktopTaskLink : undefined })
         if (homePage.value === projectListItem.id || homePage.value === calendarItem.id) return h(ProjectTodosPage, {
           calendar: homePage.value === calendarItem.id,
@@ -277,7 +279,7 @@ export function createWorkspacePages({
     return page.available?.() ?? true
   }
 
-  return { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId }
+  return { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync: notesWorkspace.sync, notesSyncOpen }
 }
 
 function loadPage<T extends Component>(loader: AsyncComponentLoader<T>) {

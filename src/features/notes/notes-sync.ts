@@ -16,6 +16,7 @@ export type NotesConflictSide = 'local' | 'cloud'
 
 export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>, connect: (generation: number) => NotesCloudApi, publish: (library: NotesLibrary) => void) {
   const status = shallowRef<'local' | 'syncing' | 'synced' | 'offline' | 'conflict'>('local')
+  const lastSynced = shallowRef(0)
   const message = shallowRef('')
   const conflict = shallowRef<Conflict>()
   let running = false
@@ -33,6 +34,7 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
     conflict.value = undefined
     message.value = ''
     status.value = 'local'
+    lastSynced.value = 0
   }
 
   async function readRemoteBody(hash: string, current = session.value) {
@@ -170,6 +172,7 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
         if (!isCurrent()) return
         conflict.value = undefined
         status.value = 'synced'
+        lastSynced.value = Date.now()
         return
       }
       if (isCurrent()) throw new Error('目录在同步期间有更新，请稍后重试。')
@@ -198,5 +201,5 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
     return sync(typeof side === 'string' ? { snapshot, side } : { snapshot, documents: side })
   }
 
-  return { status, message, conflict, sync, resolve, reconsider, schedule, reset, readRemoteBody }
+  return { session, status, lastSynced, message, conflict, sync, resolve, reconsider, schedule, reset, readRemoteBody }
 }

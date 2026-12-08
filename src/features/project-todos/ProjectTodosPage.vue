@@ -9,6 +9,7 @@ import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch
 import type { ProjectBoard, ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
 import { Button, ConfirmDialog, Dialog, EmptyState, IconButton, InlineNotice, LoadingState, MessageHost, PageHeading, SearchField, SegmentedControl } from '../../ui'
 import { applyProjectTodoCommand, localProjectTodos } from './local-project-todos'
+import TodoCalendar from './calendar/TodoCalendar.vue'
 import HabitPlanner from './habits/HabitPlanner.vue'
 import type { HabitSync } from './habits/habit-sync'
 import ProjectColumn from './ProjectColumn.vue'
@@ -39,7 +40,7 @@ const dragAccessibility = Accessibility.configure({
 })
 const dragPlugins: DragDropProviderProps['plugins'] = defaults =>
   [...defaults.filter(plugin => plugin !== Accessibility), dragAccessibility]
-const props = defineProps<{ title: string; sync: ProjectTodosSync; habitSync: HabitSync; openExternal?: (url: string) => Promise<void> }>()
+const props = defineProps<{ title: string; calendar?: boolean; sync: ProjectTodosSync; habitSync: HabitSync; openExternal?: (url: string) => Promise<void> }>()
 const syncState = computed(() => props.sync.state.value)
 const isLocal = computed(() => {
   const { kind } = syncState.value
@@ -57,9 +58,9 @@ const board = computed(() => {
   if (state.kind === 'ready' || state.kind === 'checking') return state.cloud
 })
 const messages = props.sync.messages
-const localPreview = shallowRef<{ base: ProjectBoard; projects: TodoProject[] }>()
+const pagePreview = shallowRef<{ base: ProjectBoard; projects: TodoProject[] }>()
 const visibleProjects = computed(() => {
-  const pending = isLocal.value ? localPreview.value : cloudPreview.value
+  const pending = isLocal.value ? pagePreview.value : cloudPreview.value ?? pagePreview.value
   return pending && pending.base === board.value ? pending.projects : board.value?.projects ?? []
 })
 const view = ref(readView())
@@ -91,6 +92,7 @@ function reselectView(event: Event) {
   const option = event.target
   if (searching.value && option instanceof HTMLInputElement && option.type === 'radio' && option.value === view.value) search.value = ''
 }
+const todoCalendar = useTemplateRef('todoCalendar')
 const captureDialog = useTemplateRef('captureDialog')
 const editorDialog = useTemplateRef('editorDialog')
 const habitPlanner = useTemplateRef('habitPlanner')
@@ -142,9 +144,10 @@ const projects = computed(() => visibleProjects.value.filter(project => !project
 const archives = computed(() => board.value?.projects.filter(project => project.archived) ?? [])
 const activeDestinations = computed(() => [{ value: inboxProjectId, label: inboxLabel }, ...projects.value.map(({ id, title }) => ({ value: id, label: title }))])
 const busy = computed(() => loading.value || saving.value || props.sync.writing.value || !api.value || !board.value)
+const supportsPlanning = computed(() => isLocal.value || board.value?.supportsPlanning === true)
 
 watch(props.sync.session, () => {
-  localPreview.value = undefined
+  pagePreview.value = undefined
   captureDialog.value?.reset()
   projectRemovalId.value = undefined
   projectRemovalOpen.value = false
@@ -243,9 +246,13 @@ async function save(command: ProjectTodoCommand, successText?: string, failureLa
     command = { type: 'task.complete', projectId, id, completed, ...(completedOn && { completedOn }) }
   }
   try {
-    if (local && isTodoReorder(command)) {
+    // The account sync already previews edits and completion. Calendar capture keeps
+    // its dialog/draft until the write is acknowledged but can preview the new row.
+    const calendarPreview = props.calendar && (command.type === 'task.create'
+      || (local && (command.type === 'task.edit' || command.type === 'task.complete')))
+    if ((local && isTodoReorder(command)) || calendarPreview) {
       const projects = structuredClone(base.projects)
-      if (applyProjectTodoCommand(projects, command)) localPreview.value = { base, projects }
+      if (applyProjectTodoCommand(projects, command)) pagePreview.value = { base, projects }
     }
     const result = await current.save(base.revision, command)
     if (!sameSession()) return '当前会话已更改，请重试。'
@@ -267,7 +274,7 @@ async function save(command: ProjectTodoCommand, successText?: string, failureLa
     if ((active || acrossNavigation) && sameSession() && failureLabel) messages.error(`${failureLabel} · ${text}`)
     return text
   } finally {
-    localPreview.value = undefined
+    pagePreview.value = undefined
     saving.value = false
   }
 }
@@ -417,6 +424,7 @@ async function undoRemoval(entry: { projectId: string; index: number; task: Proj
 
 function focusRestoredTask(projectId: string, taskId: string) {
   if (!page.value) return
+  if (props.calendar) { todoCalendar.value?.focusTask(projectId, taskId); return }
   const agendaKey = CSS.escape(`${projectId}:${taskId}`)
   const agendaTitle = page.value.querySelector<HTMLButtonElement>(`[data-task-key="${agendaKey}"] .agenda-title`)
   const column = document.getElementById(`project-todos-${projectId}`)
@@ -430,7 +438,8 @@ function focusRestoredTask(projectId: string, taskId: string) {
 }
 
 function focusCurrentView() {
-  if (searching.value) focusSearch()
+  if (props.calendar) todoCalendar.value?.focusSelectedDay()
+  else if (searching.value) focusSearch()
   else focusSelectedView()
 }
 
@@ -456,9 +465,9 @@ function setArchiveOpen(open: boolean) {
 
 <template>
   <div ref="page" class="project-todos-page" tabindex="-1">
-    <MessageHost v-if="!archiveOpen" ref="messageHost" :queue="messages" />
-    <PageHeading :title="title">
-      <template #actions>
+    <MessageHost v-if="!archiveOpen && !todoCalendar?.listOpen" ref="messageHost" :queue="messages" />
+    <PageHeading :title="title" :description="calendar ? '查看待办计划、节假日与节气' : undefined">
+      <template v-if="!calendar" #actions>
         <Button class="todo-create-action" variant="primary" size="sm" aria-haspopup="dialog" :aria-disabled="createDisabled"
           :inert="!showCreate" @click="createForView">
           <template #icon><Plus class="zj-icon" aria-hidden="true" /></template>
@@ -467,51 +476,56 @@ function setArchiveOpen(open: boolean) {
       </template>
     </PageHeading>
 
-    <LoadingState v-if="loading && !board && api" label="正在读取待办清单…" />
+    <LoadingState v-if="!calendar && loading && !board && api" label="正在读取待办清单…" />
     <InlineNotice v-else-if="loadError" role="alert" tone="warning">
       {{ loadError }}
       <template #actions><Button size="sm" @click="load">重新读取</Button></template>
     </InlineNotice>
 
-    <div ref="toolbar" class="todo-toolbar">
-      <SegmentedControl :model-value="view" :options="views" label="清单视图"
-        @update:model-value="selectView" @click="reselectView" @keydown.space="reselectView" />
-      <div v-if="board" ref="searchBar" class="todo-search" :class="{ 'has-query': searching }" @keydown.esc.stop="clearSearch">
-        <SearchField class="todo-search-field" v-model="search" label="搜索待办" placeholder="搜索标题或说明" :maxlength="100" />
-        <IconButton v-if="searching" class="todo-search-clear" size="sm" label="清除搜索" title="清除搜索" :icon="X" @click="clearSearch" />
-      </div>
-    </div>
-    <div ref="content" class="todo-view-content">
-      <TaskAgenda v-if="board && searching" key="search" view="search" :query="search" :projects="visibleProjects" :busy="busy" :save="saveFromList"
-        @open-task="(project, task) => editorDialog?.openTask(project, task)" @delete-task="requestRemoval" @return-focus="focusSearch" />
-      <TaskAgenda v-else-if="board && (view === 'today' || view === 'inbox' || view === 'upcoming')" :key="view" :view="view" :projects="visibleProjects"
-        :busy="busy" :save="saveFromList" @open-task="(project, task) => editorDialog?.openTask(project, task)" @delete-task="requestRemoval"
-        @return-focus="focusSelectedView" />
-      <DragDropProvider v-else-if="board && view === 'projects'" :plugins="dragPlugins" @dragEnd="reorderBoard">
-        <EmptyState v-if="!projects.length" title="暂无项目" />
-        <div v-else ref="track" class="project-track" role="region" aria-label="项目列表" tabindex="0">
-          <ProjectColumn v-for="(project, index) in projects" :key="project.id" :project="project" :busy="busy"
-            :sort-index="index" :can-reorder="projects.length > 1" :save="saveFromList"
-            @add="captureDialog?.showProject(project.id)" @edit="editorDialog?.openProject(project)" @remove="requestProjectRemoval(project)"
-            @open-task="editorDialog?.openTask(project, $event)" />
+    <TodoCalendar v-if="calendar" ref="todoCalendar" :projects="visibleProjects" :busy="busy" :ready="!!board" :loading="loading || syncState.kind === 'checking'"
+      :supports-planning="supportsPlanning" :messages="messages" :save="saveFromList" @add="captureDialog?.showCalendarDay($event)"
+      @open-task="(project, task) => editorDialog?.openTask(project, task)" />
+    <template v-else>
+      <div ref="toolbar" class="todo-toolbar">
+        <SegmentedControl :model-value="view" :options="views" label="清单视图"
+          @update:model-value="selectView" @click="reselectView" @keydown.space="reselectView" />
+        <div v-if="board" ref="searchBar" class="todo-search" :class="{ 'has-query': searching }" @keydown.esc.stop="clearSearch">
+          <SearchField class="todo-search-field" v-model="search" label="搜索待办" placeholder="搜索标题或说明" :maxlength="100" />
+          <IconButton v-if="searching" class="todo-search-clear" size="sm" label="清除搜索" title="清除搜索" :icon="X" @click="clearSearch" />
         </div>
-        <Button v-if="archives.length || archiveOpen" class="archive-trigger" size="sm" variant="ghost" aria-haspopup="dialog"
-          @click="setArchiveOpen(true)">归档管理</Button>
-        <Dialog v-if="archives.length || archiveOpen" :open="archiveOpen" title="归档管理" size="lg" @update:open="setArchiveOpen">
-          <MessageHost v-if="archiveOpen" :queue="messages" />
-          <div ref="archiveList" tabindex="-1">
-            <EmptyState v-if="!archives.length" title="暂无归档项目" />
-            <div v-else class="project-track archive-track" role="region" aria-label="归档项目列表" tabindex="0">
-              <ProjectColumn v-for="(project, index) in archives" :key="project.id" :project="project" :busy="busy"
-                :sort-index="index" :can-reorder="false" :save="saveFromList" @open-task="editorDialog?.openTask(project, $event)" @restored="focusArchive" />
-            </div>
+      </div>
+      <div ref="content" class="todo-view-content">
+        <TaskAgenda v-if="board && searching" key="search" view="search" :query="search" :projects="visibleProjects" :busy="busy" :save="saveFromList"
+          @open-task="(project, task) => editorDialog?.openTask(project, task)" @delete-task="requestRemoval" @return-focus="focusSearch" />
+        <TaskAgenda v-else-if="board && (view === 'today' || view === 'inbox' || view === 'upcoming')" :key="view" :view="view" :projects="visibleProjects"
+          :busy="busy" :save="saveFromList" @open-task="(project, task) => editorDialog?.openTask(project, task)" @delete-task="requestRemoval"
+          @return-focus="focusSelectedView" />
+        <DragDropProvider v-else-if="board && view === 'projects'" :plugins="dragPlugins" @dragEnd="reorderBoard">
+          <EmptyState v-if="!projects.length" title="暂无项目" />
+          <div v-else ref="track" class="project-track" role="region" aria-label="项目列表" tabindex="0">
+            <ProjectColumn v-for="(project, index) in projects" :key="project.id" :project="project" :busy="busy"
+              :sort-index="index" :can-reorder="projects.length > 1" :save="saveFromList"
+              @add="captureDialog?.showProject(project.id)" @edit="editorDialog?.openProject(project)" @remove="requestProjectRemoval(project)"
+              @open-task="editorDialog?.openTask(project, $event)" />
           </div>
-        </Dialog>
-      </DragDropProvider>
-      <HabitPlanner v-if="hasOpenedHabits" ref="habitPlanner" :view="habitView" :sync="habitSync" @return-focus="focusSelectedView" @saved="notifySaved" @failed="messages.error($event)" />
-    </div>
+          <Button v-if="archives.length || archiveOpen" class="archive-trigger" size="sm" variant="ghost" aria-haspopup="dialog"
+            @click="setArchiveOpen(true)">归档管理</Button>
+          <Dialog v-if="archives.length || archiveOpen" :open="archiveOpen" title="归档管理" size="lg" @update:open="setArchiveOpen">
+            <MessageHost v-if="archiveOpen" :queue="messages" />
+            <div ref="archiveList" tabindex="-1">
+              <EmptyState v-if="!archives.length" title="暂无归档项目" />
+              <div v-else class="project-track archive-track" role="region" aria-label="归档项目列表" tabindex="0">
+                <ProjectColumn v-for="(project, index) in archives" :key="project.id" :project="project" :busy="busy"
+                  :sort-index="index" :can-reorder="false" :save="saveFromList" @open-task="editorDialog?.openTask(project, $event)" @restored="focusArchive" />
+              </div>
+            </div>
+          </Dialog>
+        </DragDropProvider>
+        <HabitPlanner v-if="hasOpenedHabits" ref="habitPlanner" :view="habitView" :sync="habitSync" @return-focus="focusSelectedView" @saved="notifySaved" @failed="messages.error($event)" />
+      </div>
+    </template>
 
-    <TaskCaptureDialog ref="captureDialog" :busy="busy" :supports-planning="isLocal || board?.supportsPlanning === true"
+    <TaskCaptureDialog ref="captureDialog" :busy="busy" :supports-planning="supportsPlanning"
       :destinations="activeDestinations" :save="save" />
     <TodoEditorDialog ref="editorDialog" :board="board" :session="sync.session.value" :active-destinations="activeDestinations"
       :is-local="isLocal" :busy="busy" :saving="saving" :save="save" :open-external="openExternal"

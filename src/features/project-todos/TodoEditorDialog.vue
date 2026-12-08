@@ -3,7 +3,7 @@ import { ExternalLink, X } from '@lucide/vue'
 import { computed, nextTick, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
 
 import type { MoveOffset, ProjectBoard, ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
-import { Button, Checkbox, DateTimeField, Dialog, IconButton, InlineNotice, SelectField, TextareaField, TextField } from '../../ui'
+import { Button, Checkbox, DateTimeField, Dialog, Disclosure, IconButton, InlineNotice, SelectField, TextareaField, TextField } from '../../ui'
 import { createProjectTodoId } from './local-project-todos'
 import { conflictNotice, previewsCloudWrite } from './project-todos-sync'
 import type { ProjectTodosSync } from './project-todos-sync'
@@ -77,7 +77,7 @@ async function openEditor(draft: Editor) {
   editor.value = draft
   conflictingFields.value = []
   reviewedChange.value = ''
-  showMore.value = draft.type === 'task' && Boolean(draft.description || draft.dueDate || draft.checklist.length || draft.link || archivedEditor.value)
+  showMore.value = false
   editorError.value = ''
   linkError.value = ''
   stepTitle.value = ''
@@ -131,6 +131,16 @@ function reviewChanges(conflicts: string[], fields: unknown[], overwrite: boolea
   conflictingFields.value = []
   reviewedChange.value = ''
   return true
+}
+
+function revealInvalidField(event: Event) {
+  const field = event.target
+  if (!(field instanceof HTMLInputElement)) return
+  const settings = field.closest<HTMLDetailsElement>('.task-more:not([open])')
+  if (!settings) return
+  // Native validation focuses the field before Vue can render the open state.
+  settings.open = true
+  showMore.value = true
 }
 
 function prepareTask(draft: TaskDraft, title: string, overwrite: boolean): ProjectTodoCommand | undefined {
@@ -258,7 +268,7 @@ async function moveTask(offset: MoveOffset) {
 
 <template>
   <Dialog v-if="editor" v-model:open="editorOpen" :title="editorTitle" :dismissible="!saving">
-    <form :id="formId" ref="editorForm" class="editor-form" @submit.prevent="submitEditor()">
+    <form :id="formId" ref="editorForm" class="editor-form" @invalid.capture="revealInvalidField" @submit.prevent="submitEditor()">
       <TextareaField v-if="editor.type === 'task'" v-model="editor.title" label="任务标题"
         :rows="3" maxlength="80" required :readonly="busy || archivedEditor" />
       <TextField v-else v-model="editor.title" label="项目名称"
@@ -269,8 +279,7 @@ async function moveTask(offset: MoveOffset) {
           <SelectField v-model="editor.destinationProjectId" label="所属项目" :options="destinations" :disabled="busy || archivedEditor" />
           <DateTimeField v-model="editor.plannedDate" label="计划处理日" min="0001-01-01" max="9999-12-31" :readonly="busy || archivedEditor" />
         </div>
-        <details class="task-more" :open="showMore" @toggle="showMore = ($event.currentTarget as HTMLDetailsElement).open">
-          <summary>更多任务设置</summary>
+        <Disclosure v-model:open="showMore" class="task-more" summary="更多任务设置">
           <div class="task-more-fields">
             <TextareaField v-model="editor.description" label="任务说明" maxlength="1500" :readonly="busy || archivedEditor" />
             <fieldset class="task-checklist">
@@ -306,7 +315,7 @@ async function moveTask(offset: MoveOffset) {
               <Button size="sm" :aria-disabled="busy || taskPosition >= editableTasks.length - 1" @click="moveTask(1)">下移任务</Button>
             </div>
           </div>
-        </details>
+        </Disclosure>
       </template>
       <template v-if="editor && editor.type !== 'task' && (canEditProjectDetails || editor.description || editor.dueDate)">
         <TextareaField v-model="editor.description" label="项目说明（可选）" placeholder="记录项目目标或背景" maxlength="1500"
@@ -356,9 +365,8 @@ async function moveTask(offset: MoveOffset) {
 <style scoped>
 .editor-form { display: grid; gap: 12px; }
 .task-completed-date, .project-detail-availability { margin: 0; color: var(--zj-muted); font-size: 12px; }
-.task-more { padding: 8px 10px; border: 1px solid var(--zj-border); border-radius: 7px; }
-.task-more summary { cursor: pointer; font-size: 13px; }
-.task-more-fields { display: grid; gap: 12px; margin-block-start: 10px; }
+.task-more { font-size: 13px; }
+.task-more-fields { display: grid; gap: 12px; }
 .task-checklist { display: grid; gap: 8px; min-inline-size: 0; margin: 0; padding: 8px 10px 10px; border: 1px solid var(--zj-border); border-radius: 8px; }
 .task-checklist legend { font-size: 13px; padding-inline: 3px; }
 .task-checklist legend span { margin-inline-start: 5px; color: var(--zj-muted); }

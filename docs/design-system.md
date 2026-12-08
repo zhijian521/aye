@@ -95,7 +95,7 @@ const sidebarOpen = ref(true)
 | `TextareaField` | 字符串 `v-model`；`rows` 默认 3，支持 `readonly`、`maxlength`。和单行字段一样，`label`、`description`、`error` 与原生控件关联，不接管业务校验。 |
 | `FileField` | 单文件 `v-model`（`File \| null`），`accept` 限定选择提示。支持清除、原生表单与禁用；嵌入式选择按钮与只读文件名分区显示并垂直居中，长文件名省略，悬停可查看全名；文件大小、内容检查、读取、解析和上传由宿主决定。 |
 | `TextField` | 字符串 `v-model`、可见 `label`，可选 `description` 和 `error`。错误文字会取代说明并关联输入框；校验规则由使用方决定。 |
-| `Checkbox` | 布尔 `v-model`，适合可独立勾选的表单选项；不会冒充即时生效的开关。 |
+| `Checkbox` | 布尔 `v-model`，适合可独立勾选的表单选项；不替代即时生效的开关。`size="md"`（默认）用于常规表单，`size="sm"` 使用 12 px 方框与标签字号，适合日历等紧凑列表；点击标签或按空格均可勾选。 |
 
 表单组件将 `id`、`name`、适用的原生校验属性和外部 ARIA 描述转发到实际控件。预览数据仅用于组件展示。
 

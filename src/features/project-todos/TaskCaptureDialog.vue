@@ -3,6 +3,7 @@ import { computed, reactive, ref } from 'vue'
 
 import type { ProjectTodoCommand } from '../../contracts/project-todos'
 import { Button, DateTimeField, Dialog, InlineNotice, SelectField, TextareaField, TextField } from '../../ui'
+import { dayLabel } from './calendar/calendar-model'
 import { createProjectTodoId } from './local-project-todos'
 import { inboxProjectId, localDate, localDateAfter, taskCaptureTitles, taskLink, taskLinkLimit, taskPlan } from './task-planning'
 
@@ -17,16 +18,21 @@ type Draft = {
   title: string; date?: string; dueDate?: string; projectId: string; description: string; link: string
   attempt?: { id: string; key: string }
 }
-const titleLabels = { today: '今天的任务标题', upcoming: '计划任务标题', inbox: '待办标题' }
+type CaptureTarget = CaptureView | 'project' | 'calendar'
+const titleLabels = { today: '今天的任务标题', upcoming: '计划任务标题', inbox: '待办标题', calendar: '待办标题' }
 const drafts = new Map<string, Draft>()
 const draftKey = ref('')
 const draft = ref<Draft>()
-const view = ref<CaptureView | 'project'>('today')
+const view = ref<CaptureTarget>('today')
+const calendarDate = ref('')
+const title = computed(() => view.value === 'project' ? '新增项目待办' : view.value === 'calendar' ? '新增待办' : taskCaptureTitles[view.value])
+const subtitle = computed(() => view.value === 'project' ? projectName.value : view.value === 'calendar' ? dayLabel(calendarDate.value) : undefined)
 const today = ref('')
 const plannedDate = computed({
   get: () => {
     if (draft.value?.date !== undefined) return draft.value.date
     if (view.value === 'upcoming') return firstDay.value
+    if (view.value === 'calendar') return calendarDate.value
     // 老服务仍可向已有项目添加普通待办。
     if (view.value === 'project' && !props.supportsPlanning) return ''
     return today.value
@@ -34,7 +40,7 @@ const plannedDate = computed({
   set: date => { if (draft.value) draft.value.date = date },
 })
 const dueDate = computed({
-  get: () => draft.value?.dueDate ?? (view.value === 'upcoming' ? '' : today.value),
+  get: () => draft.value?.dueDate ?? (view.value === 'upcoming' || view.value === 'calendar' ? '' : today.value),
   set: date => { if (draft.value) draft.value.dueDate = date },
 })
 const projectName = computed(() => props.destinations.find(option => option.value === draft.value?.projectId)?.label)
@@ -49,9 +55,10 @@ function setDateRange(now: Date) {
   lastDay.value = localDateAfter(7, now)
 }
 
-function openCapture(target: CaptureView | 'project', projectId = inboxProjectId) {
+function openCapture(target: CaptureTarget, projectId = inboxProjectId, date = '') {
   if (props.busy) return
-  const key = target === 'project' ? `project:${projectId}` : target
+  const key = target === 'project' ? `project:${projectId}` : target === 'calendar' ? `calendar:${date}` : target
+  calendarDate.value = date
   const saved = drafts.get(key)
   draftKey.value = key
   view.value = target
@@ -66,6 +73,7 @@ function openCapture(target: CaptureView | 'project', projectId = inboxProjectId
 }
 
 function show(target: CaptureView) { openCapture(target) }
+function showCalendarDay(date: string) { if (props.supportsPlanning) openCapture('calendar', inboxProjectId, date) }
 function showProject(projectId: string) { openCapture('project', projectId) }
 function discardProject(projectId: string) { drafts.delete(`project:${projectId}`) }
 
@@ -75,7 +83,7 @@ function reset() {
   open.value = false
 }
 
-defineExpose({ show, showProject, discardProject, reset, isOpen: open })
+defineExpose({ show, showCalendarDay, showProject, discardProject, reset, isOpen: open })
 
 async function submit() {
   const target = view.value
@@ -85,6 +93,7 @@ async function submit() {
   if (props.busy || !current || !title) return
   const { projectId } = current
   const date = plannedDate.value
+  if (target === 'calendar' && !date) return
   const deadline = dueDate.value
   if (target === 'upcoming') {
     setDateRange(new Date())
@@ -124,14 +133,14 @@ async function submit() {
 </script>
 
 <template>
-  <Dialog v-if="draft" v-model:open="open" :title="view === 'project' ? '新增项目待办' : taskCaptureTitles[view]" :description="view === 'project' ? projectName : undefined" :dismissible="!busy">
+  <Dialog v-if="draft" v-model:open="open" :title="title" :description="subtitle" :dismissible="!busy">
     <form v-if="draft" class="capture-form" @submit.prevent="submit">
       <TextareaField v-if="view === 'project'" v-model="draft.title" label="待办标题" :rows="3" maxlength="80" :readonly="busy" autofocus required />
       <TextField v-else v-model="draft.title" :label="titleLabels[view]" maxlength="80" :readonly="busy" autofocus required />
       <SelectField v-if="view !== 'project' && (destinations.length > 1 || draft.projectId !== inboxProjectId)" v-model="draft.projectId" label="所属项目" :options="destinations" :disabled="busy" required />
       <div class="capture-dates">
         <DateTimeField v-model="plannedDate" label="计划处理日" :min="view === 'upcoming' ? firstDay : '0001-01-01'"
-          :max="view === 'upcoming' ? lastDay : '9999-12-31'" :readonly="busy" :required="view === 'upcoming'" />
+          :max="view === 'upcoming' ? lastDay : '9999-12-31'" :readonly="busy" :required="view === 'upcoming' || view === 'calendar'" />
         <DateTimeField v-model="dueDate" label="截止日期（可选）" min="0001-01-01" max="9999-12-31" :readonly="busy" />
       </div>
       <TextareaField v-model="draft.description" label="待办说明" :rows="3" maxlength="1500" placeholder="记录背景、要求或下一步" :readonly="busy" />

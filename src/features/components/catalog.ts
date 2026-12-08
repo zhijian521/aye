@@ -12,7 +12,7 @@ const controlExamples = {
   Switch: { id: 'Switch', label: '开关', icon: ZhijianIcons.DashboardIcon, detail: '用于即时开启或关闭某项偏好，支持标签、说明和禁用状态。' },
   SelectField: { id: 'SelectField', label: '下拉选择', icon: ZhijianIcons.ExploreIcon, detail: '内凹风格的单选下拉框，支持占位、禁用选项和键盘导航。' },
   TextField: { id: 'TextField', label: '文本输入', icon: ZhijianIcons.WorkspaceIcon, detail: '带标签的内凹输入框，支持说明和错误提示。' },
-  Checkbox: { id: 'Checkbox', label: '复选框', icon: ZhijianIcons.SharedProjectsIcon, detail: '用于独立勾选表单或筛选项，支持键盘操作和禁用状态。' },
+  Checkbox: { id: 'Checkbox', label: '复选框', icon: ZhijianIcons.SharedProjectsIcon, detail: '用于独立勾选表单或筛选项，提供常规和小号尺寸，支持键盘操作和禁用状态。' },
 } as const satisfies Record<string, CatalogItem>
 
 export type ControlExampleId = keyof typeof controlExamples

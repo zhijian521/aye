@@ -1,0 +1,373 @@
+import { expect, test } from '@playwright/test'
+
+import type { ProjectTask, TodoProject } from '../src/contracts/project-todos'
+import { calendarLabels } from '../src/features/project-todos/calendar/calendar-labels'
+import { calendarEntries, daysInView, offsetMonth, weekdayIndex } from '../src/features/project-todos/calendar/calendar-model'
+
+test('calendar dates keep Monday-first boundaries and clamp month navigation', () => {
+  expect(offsetMonth('2028-01-31', 1)).toBe('2028-02-29')
+  expect(offsetMonth('2027-01-31', -1)).toBe('2026-12-31')
+  expect(daysInView('2026-12-31', 'week')).toEqual([
+    '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03',
+  ])
+  const days = daysInView('2026-08-08', 'month')
+  expect(days).toHaveLength(42)
+  expect(days[0]).toBe('2026-07-27')
+  expect(days.at(-1)).toBe('2026-09-06')
+  expect(weekdayIndex('2026-05-09')).toBe(5)
+})
+
+test('calendar projects one actionable entry per task and keeps deadlines separate', () => {
+  const task = (id: string, dueDate: string | null, date: string | null, completed = false): ProjectTask => ({
+    id, title: id, description: '', dueDate, plan: { date, checklist: [], link: null }, completed,
+  })
+  const tasks = [task('plan', '2026-12-11', '2026-12-09'), task('both', '2026-12-09', '2026-12-09'),
+    task('deadline', '2026-12-11', null), task('unscheduled', null, null), task('done', null, '2026-12-09', true)]
+  const projects: TodoProject[] = [
+    { id: 'active', title: 'Active', archived: false, tasks },
+    { id: 'archive', title: 'Archive', archived: true, tasks: [task('hidden', null, '2026-12-09')] },
+  ]
+  const entries = calendarEntries(projects, false)
+  expect(entries.get('2026-12-09')?.map(entry => entry.task.id)).toEqual(['plan', 'both'])
+  expect(entries.get('2026-12-11')?.map(entry => [entry.kind, entry.task.id])).toEqual([['task', 'deadline'], ['deadline', 'plan']])
+  expect(calendarEntries(projects, true).get('2026-12-09')?.at(-1)?.task.id).toBe('done')
+})
+
+test('calendar labels match published dates and never infer holidays from weekends', () => {
+  expect(calendarLabels('2025-02-01', true, true).holiday).toEqual({ name: '春节', kind: 'off' })
+  expect(calendarLabels('2026-05-09', true, true).holiday).toEqual({ name: '劳动节', kind: 'work' })
+  expect(calendarLabels('2027-01-31', true, true).holiday).toEqual({ name: '春节', kind: 'work' })
+  expect(calendarLabels('2026-05-10', true, true).holiday).toBeUndefined()
+  expect(calendarLabels('2028-10-01', true, true).holiday).toBeUndefined()
+  expect(calendarLabels('2026-04-05', true, true).term).toBeUndefined()
+  expect(calendarLabels('2026-04-05', false, true).term).toBe('清明')
+  expect(calendarLabels('2028-04-19', true, true).term).toBe('谷雨')
+})
+
+test('calendar and list share capture, edits, completion and the selected plan date', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 8, 6))
+  await page.addInitScript(() => localStorage.setItem('aye.project-todos.view', 'upcoming'))
+  await page.goto('/')
+  await page.getByRole('button', { name: '日历', exact: true }).click()
+  const calendar = page.getByRole('region', { name: '个人日历' })
+  const day = (date: string) => calendar.locator(`[data-day="${date}"]`)
+  await expect(page.getByRole('heading', { name: '日历', exact: true, level: 1 })).toBeVisible()
+  await expect(page.getByText('查看待办计划、节假日与节气')).toBeVisible()
+  await expect(calendar.getByRole('heading', { name: '2026年12月' })).toBeVisible()
+  await expect(day('2026-12-08')).toHaveAttribute('aria-current', 'date')
+  await expect(day('2026-12-08')).toHaveAttribute('aria-pressed', 'true')
+  await day('2026-12-08').press('ArrowRight')
+  await expect(day('2026-12-09')).toBeFocused()
+  await calendar.getByRole('radio', { name: '周', exact: true }).press('Space')
+  await expect(calendar.locator('.date-hit')).toHaveCount(7)
+  await expect(day('2026-12-09')).toHaveAttribute('aria-pressed', 'true')
+  await expect(calendar.getByRole('button', { name: '新增待办', exact: true })).not.toHaveAttribute('aria-disabled', 'true')
+  await calendar.getByRole('button', { name: '新增待办', exact: true }).click()
+  const capture = page.getByRole('dialog', { name: '新增待办' })
+  await expect(capture.getByLabel('计划处理日', { exact: true })).toHaveValue('2026-12-09')
+  await expect(capture.getByLabel('截止日期（可选）', { exact: true })).toHaveValue('')
+  await capture.getByLabel('待办标题').fill('校对周报')
+  await capture.getByLabel('截止日期（可选）', { exact: true }).fill('2026-12-11')
+  await capture.getByRole('button', { name: '保存待办' }).click()
+  await expect(calendar.getByRole('button', { name: '校对周报' })).toBeVisible()
+  await day('2026-12-11').click({ position: { x: 12, y: 12 } })
+  const deadlineCell = calendar.locator('.calendar-cell').filter({ has: page.locator('[data-day="2026-12-11"]') })
+  await expect(deadlineCell.locator('.calendar-task.deadline')).toContainText('校对周报')
+  await expect(deadlineCell.getByRole('checkbox', { name: /校对周报/ })).toHaveCount(0)
+
+  await page.getByRole('button', { name: '待办清单', exact: true }).click()
+  await page.getByRole('button', { name: '校对周报', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: '任务详情' })
+  await editor.getByLabel('计划处理日', { exact: true }).fill('2026-12-10')
+  await editor.getByRole('button', { name: '保存' }).click()
+  await expect(editor).not.toBeVisible()
+
+  await page.getByRole('button', { name: '日历', exact: true }).click()
+  await expect(day('2026-12-08')).toHaveAttribute('aria-pressed', 'true')
+  await day('2026-12-10').click({ position: { x: 12, y: 12 } })
+  const complete = calendar.getByRole('checkbox', { name: '待办完成状态：校对周报' })
+  await complete.focus()
+  await complete.press('Space')
+  await expect(complete).toHaveCount(0)
+  await expect(day('2026-12-10')).toBeFocused()
+  await calendar.getByRole('button', { name: '显示选项', exact: true }).press('Enter')
+  await calendar.getByRole('button', { name: '显示已完成待办' }).click()
+  await expect(complete).toBeChecked()
+  await calendar.getByRole('listitem').filter({ has: page.getByRole('checkbox', { name: '待办完成状态：校对周报' }) }).locator('.check-box').click()
+  await expect(complete).not.toBeChecked()
+  await expect(calendar.getByRole('button', { name: '校对周报', exact: true })).toBeVisible()
+})
+
+test('calendar keeps narrow layouts scrollable with no horizontal overflow or reduced-motion animation', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 4, 9, 6))
+  await page.goto('/')
+  await page.getByRole('button', { name: '日历', exact: true }).click()
+  const calendar = page.getByRole('region', { name: '个人日历' })
+  await expect(calendar.getByRole('button', { name: /2026年5月9日 周六，劳动节调休上班/ })).toBeVisible()
+  await expect(calendar.locator('.holiday-mark.mark-work')).toHaveText('班')
+  await expect(calendar.locator('.calendar-days')).toHaveCSS('animation-name', 'none')
+  const panel = calendar.locator('.calendar-board')
+  await expect(panel).toHaveClass(/surface-panel is-raised/)
+  await expect(panel.locator('.panel-corner')).toHaveCount(4)
+  await expect(calendar.getByRole('region', { name: /当天安排/ })).toHaveCount(0)
+  expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await calendar.getByRole('button', { name: '显示选项', exact: true }).press('Enter')
+  await calendar.getByRole('button', { name: '隐藏节假日与调休' }).click()
+  await expect(calendar.locator('.holiday-mark.mark-work')).toHaveCount(0)
+  await expect(calendar.getByRole('button', { name: '显示选项', exact: true })).toBeFocused()
+  await calendar.getByRole('button', { name: '新增待办', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '新增待办' }).getByLabel('计划处理日', { exact: true })).toHaveValue('2026-05-09')
+})
+
+for (const showCompleted of [false, true]) {
+  test(`calendar previews signed-in completion and rolls back when rejected (show completed: ${showCompleted})`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
+    const projectId = '00000000-0000-4000-8000-000000000001'
+    const task = { id: '00000000-0000-4000-8000-000000000003', title: '云端待办', description: '', completed: false, dueDate: '2026-12-08' }
+    const board = { revision: 1, supportsPlanning: true, supportsTaskCompletionDate: true,
+      projects: [{ id: projectId, title: '收件箱', archived: false, tasks: [task] }] }
+    let release!: () => void
+    const response = new Promise<void>(resolve => { release = resolve })
+    await page.route('**/api/v1/login', route => route.fulfill({
+      json: { token: 'a'.repeat(43), user: { id: 'member', username: 'reader', nickname: '读者', role: 'member' } },
+    }))
+    await page.route('**/api/v1/project-todos', async route => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: board })
+      expect(route.request().postDataJSON()).toEqual({ revision: 1, command: {
+        type: 'task.complete', projectId, id: task.id, completed: true, completedOn: '2026-12-08',
+      } })
+      await response
+      await route.fulfill({ status: 429, json: { error: '请求过于频繁，请稍后重试。' } })
+    })
+    await page.goto('/')
+    await page.getByRole('button', { name: '账号登录', exact: true }).click()
+    const login = page.getByRole('dialog', { name: 'Aye App', exact: true })
+    await login.getByLabel('用户名').fill('reader')
+    await login.getByLabel('密码').fill('test-password')
+    await login.getByRole('button', { name: '登录工作台' }).click()
+    await expect(login).toBeHidden()
+    await page.getByRole('button', { name: '日历', exact: true }).click()
+    const calendar = page.getByRole('region', { name: '个人日历' })
+    const completion = calendar.getByRole('checkbox', { name: '待办完成状态：云端待办' })
+    try {
+      await expect(completion).toHaveAttribute('aria-disabled', 'false')
+      if (showCompleted) {
+        await calendar.getByRole('button', { name: '显示选项', exact: true }).click()
+        await calendar.getByRole('button', { name: '显示已完成待办' }).click()
+        const indicator = calendar.getByRole('listitem').filter({ has: page.getByRole('checkbox', { name: '待办完成状态：云端待办' }) }).locator('.check-box')
+        await expect(indicator).toHaveCSS('width', '12px')
+        await expect(indicator.locator('..')).toHaveCSS('width', '18px')
+        await expect(indicator).toHaveCSS('border-radius', '2px')
+        await indicator.click()
+        await expect(completion).toBeChecked()
+        await expect(indicator.locator('svg')).toBeVisible()
+        await expect(completion).toBeFocused()
+      } else {
+        await completion.press('Space')
+        await expect(completion).toHaveCount(0)
+      }
+      await expect(page.getByRole('button', { name: /^关闭提示：未保存/ })).toHaveCount(0)
+    } finally {
+      release()
+    }
+    await expect(page.getByRole('button', { name: /^关闭提示：未保存/ })).toBeVisible()
+    await expect(completion).not.toBeChecked()
+    await expect(calendar.getByRole('listitem').filter({ has: page.getByRole('checkbox', { name: '待办完成状态：云端待办' }) }).locator('.check-box svg')).toBeHidden()
+  })
+}
+
+test('wide calendar offers an inline quick-add on adjacent dates without moving the toolbar', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
+  await page.goto('/')
+  await page.getByRole('button', { name: '日历', exact: true }).click()
+  const calendar = page.getByRole('region', { name: '个人日历' })
+  const layerButton = calendar.getByRole('button', { name: '显示选项', exact: true })
+  const panel = calendar.locator('.calendar-board')
+  const nav = page.getByRole('navigation', { name: '工作台二级导航' })
+  await expect(nav.getByRole('button')).toHaveText(['首页', '日历', '待办清单', '笔记文档'])
+  expect((await panel.boundingBox())!.width).toBeCloseTo((await calendar.boundingBox())!.width, 0)
+  const views = calendar.getByRole('radiogroup', { name: '日历视图' })
+  const viewBox = (await views.boundingBox())!
+  const previous = (await calendar.getByRole('button', { name: '上个月' }).boundingBox())!
+  const next = (await calendar.getByRole('button', { name: '下个月' }).boundingBox())!
+  const heading = (await calendar.getByRole('heading', { name: '2026年12月' }).boundingBox())!
+  const toolbarBefore = (await layerButton.boundingBox())!
+  expect(heading.x).toBeGreaterThan(viewBox.x + viewBox.width)
+  expect(previous.x).toBeGreaterThan(toolbarBefore.x + toolbarBefore.width)
+  expect(next.x).toBeGreaterThan(previous.x + previous.width)
+  expect(next.x + next.width).toBeCloseTo((await panel.boundingBox())!.x + (await panel.boundingBox())!.width, 0)
+  await calendar.getByRole('radio', { name: '周', exact: true }).press('Space')
+  expect(await layerButton.boundingBox()).toEqual(toolbarBefore)
+  expect(await views.boundingBox()).toEqual(viewBox)
+  await calendar.getByRole('radio', { name: '月', exact: true }).press('Space')
+  const day = calendar.locator('[data-day="2027-01-01"]')
+  const add = calendar.getByRole('button', { name: '2027年1月1日 周五新增待办' })
+  await expect(calendar.getByRole('button', { name: '新增待办', exact: true })).not.toHaveAttribute('aria-disabled', 'true')
+  await day.hover()
+  await expect(add).toHaveCSS('position', 'absolute')
+  await add.click()
+  const capture = page.getByRole('dialog', { name: '新增待办' })
+  await expect(capture.getByLabel('计划处理日', { exact: true })).toHaveValue('2027-01-01')
+  await capture.press('Escape')
+  await expect(calendar.getByRole('heading', { name: '2027年1月' })).toBeVisible()
+  await expect(day).toBeFocused()
+  await calendar.getByRole('button', { name: '今天', exact: true }).click()
+  await expect(calendar.locator('[aria-current="date"][aria-pressed="true"]')).toHaveAttribute('data-day', '2026-12-08')
+})
+
+test('calendar clamps task titles to two lines and scrolls dense date cells without growing the grid', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
+  await page.goto('/')
+  await page.getByRole('button', { name: '日历', exact: true }).click()
+  const calendar = page.getByRole('region', { name: '个人日历' })
+  const day = calendar.locator('[data-day="2026-12-08"]')
+  const cell = day.locator('..')
+  const before = (await cell.boundingBox())!.height
+  const longTitle = '整理本周会议资料和工作计划，确认所有需要跟进的事项并同步会议结论给参与同事和其他相关成员'
+  for (const title of [longTitle, '记录会议', '准备午餐', '安排锻炼', '修改计划', '复盘安排']) {
+    await calendar.getByRole('button', { name: '新增待办', exact: true }).click()
+    const capture = page.getByRole('dialog', { name: '新增待办' })
+    await capture.getByLabel('待办标题').fill(title)
+    await capture.getByRole('button', { name: '保存待办' }).click()
+    await expect(capture).toBeHidden()
+  }
+  const list = cell.getByRole('list', { name: '日期待办' })
+  const longTask = list.getByRole('button', { name: longTitle })
+  await expect(list.getByRole('listitem')).toHaveCount(6)
+  await expect(longTask).toHaveCSS('-webkit-line-clamp', '2')
+  await expect(longTask).toHaveCSS('font-size', '12px')
+  await expect(longTask).toHaveCSS('height', '36px')
+  await expect(longTask).toHaveAttribute('title', longTitle)
+  expect((await cell.boundingBox())!.height).toBeCloseTo(before, 0)
+  expect(await list.evaluate(element => element.scrollHeight > element.clientHeight && element.scrollWidth <= element.clientWidth)).toBe(true)
+  await expect(list.getByRole('button', { name: '复盘安排' })).not.toBeInViewport()
+  await list.hover()
+  await page.mouse.wheel(0, 300)
+  await expect(list.getByRole('button', { name: '复盘安排' })).toBeInViewport()
+  await list.getByRole('checkbox').first().focus()
+  await expect(longTask).toBeInViewport()
+  await page.keyboard.press('Tab')
+  await expect(longTask).toBeFocused()
+  await calendar.getByRole('radio', { name: '周', exact: true }).press('Space')
+  await expect(list.getByRole('listitem')).toHaveCount(6)
+  await expect(longTask).toHaveCSS('-webkit-line-clamp', '2')
+})
+
+test('very narrow calendar keeps the day list accessible and restores focus after editing', async ({ page }) => {
+  await page.setViewportSize({ width: 560, height: 600 })
+  await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
+  await page.goto('/')
+  await page.getByRole('button', { name: '日历', exact: true }).click()
+  const calendar = page.getByRole('region', { name: '个人日历' })
+  for (const title of ['待办 A', '待办 B', '待办 C']) {
+    await calendar.getByRole('button', { name: '新增待办', exact: true }).click()
+    const capture = page.getByRole('dialog', { name: '新增待办' })
+    await capture.getByLabel('待办标题').fill(title)
+    await capture.getByRole('button', { name: '保存待办' }).click()
+    await expect(capture).toBeHidden()
+  }
+  const more = calendar.getByRole('button', { name: '查看2026年12月8日 周二的全部待办' })
+  await expect(more).toHaveText('3 项')
+  await more.press('Enter')
+  const expanded = calendar.getByRole('dialog', { name: '2026年12月8日 周二' })
+  await expect(expanded.getByRole('listitem')).toHaveCount(3)
+  await expanded.getByRole('button', { name: '待办 C' }).click()
+  await expect(expanded).toBeHidden()
+  const edit = page.getByRole('dialog', { name: '任务详情' })
+  await expect(edit.getByLabel('任务标题')).toHaveValue('待办 C')
+  const details = edit.locator('details.task-more')
+  await expect(edit.getByLabel('任务说明')).toBeHidden()
+  for (const opening of [true, false]) {
+    const heights = await details.evaluate(async node => {
+      const samples = [node.getBoundingClientRect().height]
+      node.querySelector('summary')!.click()
+      const deadline = performance.now() + 250
+      do {
+        await new Promise(resolve => requestAnimationFrame(resolve))
+        samples.push(node.getBoundingClientRect().height)
+      } while (performance.now() < deadline)
+      return samples
+    })
+    const start = heights[0]
+    const end = heights.at(-1)!
+    expect(opening ? end - start : start - end).toBeGreaterThan(0)
+    expect(heights.some(height => height > Math.min(start, end) && height < Math.max(start, end))).toBe(true)
+  }
+  await expect(edit.getByLabel('任务说明')).toBeHidden()
+  await edit.press('Escape')
+  await expect(calendar.locator('[data-day="2026-12-08"]')).toBeFocused()
+})
+
+test('closing an emptied day list returns focus to that date', async ({ page }) => {
+  await page.setViewportSize({ width: 560, height: 600 })
+  await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
+  await page.goto('/')
+  await page.getByRole('button', { name: '日历', exact: true }).click()
+  const calendar = page.getByRole('region', { name: '个人日历' })
+  await calendar.getByRole('button', { name: '新增待办', exact: true }).click()
+  const capture = page.getByRole('dialog', { name: '新增待办' })
+  await capture.getByLabel('待办标题').fill('最后一条待办')
+  await capture.getByRole('button', { name: '保存待办' }).click()
+  await expect(capture).toBeHidden()
+
+  const date = calendar.locator('[data-day="2026-12-08"]')
+  const nextDay = calendar.locator('[data-day="2026-12-09"]')
+  await nextDay.press('Enter')
+  await expect(nextDay).toHaveAttribute('aria-pressed', 'true')
+  const more = calendar.getByRole('button', { name: '查看2026年12月8日 周二的全部待办' })
+  const expanded = calendar.getByRole('dialog', { name: '2026年12月8日 周二' })
+  await more.press('Enter')
+  await page.keyboard.press('Escape')
+  await expect(more).toBeFocused()
+  await more.press('Enter')
+  await expanded.getByRole('checkbox', { name: '待办完成状态：最后一条待办' }).press('Space')
+  await expect(expanded.getByText('暂无待办')).toBeVisible()
+  await expect(expanded.getByRole('button', { name: '关闭弹窗' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(more).toHaveCount(0)
+  await expect(date).toBeFocused()
+  await expect(date).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('calendar displays a distinct solar term and holiday on the same date', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2025, 9, 8, 12))
+  await page.goto('/')
+  await page.getByRole('button', { name: '日历', exact: true }).click()
+  const calendar = page.getByRole('region', { name: '个人日历' })
+  const caption = calendar.locator('[data-day="2025-10-08"]').locator('..').locator('.cell-caption')
+  await expect(caption.getByText('国庆节 / 中秋节')).toBeVisible()
+  await expect(caption.getByText('寒露')).toBeVisible()
+  await calendar.getByRole('button', { name: '显示选项' }).press('Enter')
+  await calendar.getByRole('button', { name: '隐藏节假日与调休' }).click()
+  await expect(caption.getByText('国庆节 / 中秋节')).toHaveCount(0)
+  await expect(caption.getByText('寒露')).toBeVisible()
+})
+
+test('calendar distinguishes date hover from a persistent recessed selection', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
+  await page.goto('/')
+  await page.getByRole('button', { name: '日历', exact: true }).click()
+  const calendar = page.getByRole('region', { name: '个人日历' })
+  const day = calendar.locator('[data-day="2026-12-09"]')
+  const cell = day.locator('..')
+  const color = () => cell.evaluate(node => getComputedStyle(node).backgroundColor)
+  const normal = await color()
+  await day.hover()
+  const hover = await color()
+  expect(hover).not.toBe(normal)
+  await day.click()
+  await expect(day).toHaveAttribute('aria-pressed', 'true')
+  const selected = await color()
+  expect(selected).not.toBe(hover)
+  await expect(cell).toHaveCSS('box-shadow', /inset/)
+  await calendar.getByRole('button', { name: '今天', exact: true }).hover()
+  expect(await color()).toBe(selected)
+  await day.press('ArrowRight')
+  await expect(calendar.locator('[data-day="2026-12-10"]')).toBeFocused()
+  await expect(day).toHaveAttribute('aria-pressed', 'false')
+})

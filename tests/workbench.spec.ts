@@ -1199,6 +1199,32 @@ test('secondary navigation glides across groups and stays aligned in the scrolle
 })
 
 
+test('checkbox gallery previews the small indicator with native keyboard and label activation', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await page.getByRole('searchbox', { name: '搜索组件' }).fill('Checkbox')
+  await page.getByRole('navigation', { name: '组件分类' }).getByRole('button', { name: 'Checkbox', exact: true }).press('Enter')
+  const preview = componentPreview(page, '复选框 · Checkbox')
+  const regular = preview.getByRole('checkbox', { name: '包含已归档项目' })
+  const small = preview.getByRole('checkbox', { name: '小号 · 包含已完成待办' })
+  const smallIndicator = small.locator('+ .check-box')
+  await expect(regular.locator('+ .check-box')).toHaveCSS('width', '17px')
+  await expect(smallIndicator).toHaveCSS('width', '12px')
+  await expect(preview.getByText('小号 · 包含已完成待办', { exact: true })).toHaveCSS('font-size', '12px')
+  await expect(smallIndicator).toHaveCSS('transition-duration', '0s')
+  await regular.focus()
+  await page.keyboard.press('Tab')
+  await expect(small).toBeFocused()
+  await expect(smallIndicator).toHaveCSS('outline-style', 'solid')
+  await page.keyboard.press('Space')
+  await expect(small).toBeChecked()
+  await preview.getByText('小号 · 包含已完成待办', { exact: true }).click()
+  await expect(small).not.toBeChecked()
+  await expect(regular).not.toBeChecked()
+})
+
 test('new library components keep native editing, file clearing and safe keyboard confirmation in a narrow window', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })

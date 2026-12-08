@@ -56,6 +56,7 @@ interface WorkspaceContext {
 const homeItem = { id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon }
 const agentOverview = { id: 'agent', label: 'Agent 概览', icon: ZhijianIcons.AgentIcon }
 const projectListItem = { id: 'project-todos', label: '待办清单', icon: ZhijianIcons.DashboardIcon }
+const calendarItem = { id: 'personal-calendar', label: '日历', icon: ZhijianIcons.CalendarIcon }
 const notesItem = { id: 'notes', label: '笔记文档', icon: ZhijianIcons.BookOpenIcon }
 const generalItem = { id: 'settings', label: '通用', icon: ZhijianIcons.SettingsIcon }
 export const projectSyncSettingsId = 'project-sync'
@@ -150,13 +151,14 @@ export function createWorkspacePages({
       description: '从这里打开常用入口，集中访问你的工作内容。',
       sidebar: {
         label: '工作台二级导航',
-        groups: [{ label: '工作台', items: [homeItem] }, { label: '日常事务', items: [projectListItem, notesItem] }],
+        groups: [{ label: '工作台', items: [homeItem] }, { label: '日常事务', items: [calendarItem, projectListItem, notesItem] }],
       },
       subpage: { selected: homePage, resetOnEntry: homeItem.id },
       content: ({ label, description, homeDestinations }) => {
         if (notesActive.value) return h(NotesPage, { workspace: notesWorkspace,
           openExternal: desktop ? openDesktopTaskLink : undefined })
-        if (homePage.value === projectListItem.id) return h(ProjectTodosPage, {
+        if (homePage.value === projectListItem.id || homePage.value === calendarItem.id) return h(ProjectTodosPage, {
+          calendar: homePage.value === calendarItem.id,
           key: account.sessionId.value,
           title: label,
           sync: projectSync,

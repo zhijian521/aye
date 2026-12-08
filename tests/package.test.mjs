@@ -129,7 +129,10 @@ test('Switch and Checkbox retain native input state, a visible label and form at
   assert.match(compact, /<label[^>]*is-compact.*<input[^>]*role="switch".*class="switch-label"[^>]*>Compact switch<\/span>/)
   const disabled = await render(Checkbox, { modelValue: false, label: 'Include archived', disabled: true })
   assert.match(disabled, /<input[^>]*type="checkbox" disabled.*Include archived/)
-  assert.doesNotMatch(disabled, /role="switch"| checked/)
+  assert.doesNotMatch(disabled, /role="switch"| checked|is-sm/)
+  const small = await render(Checkbox, { modelValue: true, label: 'Include completed', size: 'sm', name: 'completed' })
+  assert.match(small, /<label[^>]*is-sm[^>]*>.*<input[^>]*name="completed"[^>]*type="checkbox"[^>]*checked.*Include completed/)
+  assert.doesNotMatch(small, /<input[^>]*\ssize=/)
 })
 
 test('SelectField keeps native options, placeholder and form attributes', async () => {

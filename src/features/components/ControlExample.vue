@@ -9,6 +9,7 @@ const props = defineProps<{ kind: ControlExampleId }>()
 const compactActive = ref(false)
 const active = ref(false)
 const checked = ref(false)
+const smallChecked = ref(false)
 const selection = ref('')
 const projectName = ref('')
 const submitted = ref(false)
@@ -127,6 +128,7 @@ onUnmounted(() => clearTimeout(timer))
     <template v-else>
       <Checkbox v-model="checked" label="包含已归档项目" />
       <Checkbox :model-value="true" label="包含当前工作区" disabled />
+      <Checkbox v-model="smallChecked" size="sm" label="小号 · 包含已完成待办" />
       <p role="status">{{ checked ? '显示全部项目' : '仅显示活跃项目' }}</p>
     </template>
   </div>

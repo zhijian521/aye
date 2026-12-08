@@ -90,8 +90,9 @@ export const componentGroups: readonly CatalogGroup[] = [
     { id: 'OverviewPattern', label: '总览样板', icon: ZhijianIcons.DashboardIcon, detail: '用工作流示例演示指标、时间分布、状态列表与待处理队列如何组合。' },
     { id: 'IsometricBarPattern', label: '等距柱图实验', icon: ZhijianIcons.WorkspaceIcon, detail: '用同一组 24 小时数据对照等距柱状图和点阵分布图，比较两种图形的呈现方式。' },
   ] },
-  { id: 'icons', section: 'resources', label: '图标资源', icon: ZhijianIcons.WorkspaceIcon, description: '浏览与一级、二级导航共用的双灰阶图标。', items: [
-    { id: 'ZhijianIcons', label: '双灰阶图标', icon: ZhijianIcons.WorkspaceIcon, detail: '包括导航、源码、编辑、更多和文件操作。可按图标名称在 Vue 组件中引用。' },
+  { id: 'icons', section: 'resources', label: '图标资源', icon: ZhijianIcons.WorkspaceIcon, description: '查看项目使用的图标及其组件名。', items: [
+    { id: 'ZhijianIcons', label: '双灰阶图标', icon: ZhijianIcons.WorkspaceIcon, detail: '双灰阶图标、侧栏开关与面板角标。' },
+    { id: 'Lucide', label: '普通图标', icon: ZhijianIcons.ExploreIcon, detail: '项目使用的 Lucide 图标与控件内的单色图形。' },
   ] },
 ]
 

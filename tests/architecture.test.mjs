@@ -92,3 +92,16 @@ test('the boundary check detects type, lazy and re-export dependencies', () => {
     '../../app/pages', '@tauri-apps/api/core', '../other/state',
   ])
 })
+
+test('the component gallery lists every Lucide icon imported by the project', async () => {
+  const files = await readdir(src, { recursive: true, withFileTypes: true })
+  const sources = await Promise.all(files.filter(file => file.isFile() && ['.ts', '.vue'].includes(extname(file.name)))
+    .map(file => readFile(join(file.parentPath, file.name), 'utf8')))
+  const collectNames = declarations => new Set(declarations.flatMap(([, names]) =>
+    names.split(',').map(name => name.trim().split(/\s+as\s+/)[0]).filter(Boolean)))
+  const used = collectNames(sources.flatMap(source => [...source.matchAll(/import\s*\{([^{}]+)\}\s*from\s*['"]@lucide\/vue['"]/g)]))
+  const preview = await readFile(join(src, 'features/components/used-lucide-icons.ts'), 'utf8')
+  const listed = collectNames([...preview.matchAll(/export\s*\{([^{}]+)\}\s*from\s*['"]@lucide\/vue['"]/g)])
+  assert.ok(used.size > 0)
+  assert.deepEqual(listed, used)
+})

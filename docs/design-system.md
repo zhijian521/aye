@@ -63,6 +63,10 @@ const sidebarOpen = ref(true)
 
 笔记工具栏和目录操作从 `ZhijianIcons` 复用 `CodeIcon`、`PencilIcon`、`MoreHorizontalIcon`、`SidebarToggleIcon`、`HomeIcon`、`FilePlusIcon` 和 `FolderPlusIcon`。右侧目录开关将展开和收起的竖条位置镜像。
 
+「组件库 → 图标资源」按双灰阶和普通图标展示图形及可复制的组件名。侧栏开关的两种方向和面板角标列在双灰阶组，复选框勾线和下拉箭头列在普通图标组。双灰阶预览读取 `ZhijianIcons`，普通图标预览引用本项目使用的 Lucide 图标。增删 Lucide 图标时同步更新这份[预览清单](../src/features/components/used-lucide-icons.ts)。
+
+主题统一关闭按钮、操作菜单、导航链接、折叠标题和选项标签的文字选择。表单输入、正文、代码和图标组件名可继续选择复制。
+
 `RailFlyout` 是可复用的分组浮出导航。`menu` 接收标题、`NavigationGroup[]` 和可选的选中项；默认插槽将 `triggerAttrs` 绑定到真实按钮，直接点击时调用插槽提供的 `close` 并执行主操作。鼠标悬停或按右／下方向键打开，`Esc` 可退出并返回触发按钮，`select` 返回子项 ID。组件用原生 Popover 避免被父级裁切，不依赖工作台路由。浮层随内容自适应，最多占窗口高度的一半且不超过 25rem；标题固定，仅分组列表滚动。鼠标短暂停留才打开，离开有跨越间距的缓冲；显隐使用短淡入淡出并尊重减少动态效果设置。方向键不等待悬停延迟。`IconRail` 可通过按 ID 配置的 `flyouts` 及 `settingsFlyout` 直接使用，分别发出 `subselect` 和 `settings-subselect`；原有一级点击事件不变。`SidebarNav` 的 `select` 在再次选中当前项时也会触发。`NavigationGroup.label` 可省略，用于总览等独立入口；不渲染分组标题，也不改变列表语义。
 
 `ActionMenu` 是卡片等局部操作专用的紧凑浮层，不显示重复标题，也不替换 `RailFlyout`。传入可访问名称 `label` 和 `ActionMenuItem[]`（`id`、`label`，可选 `icon`）；默认插槽将 `triggerAttrs` 绑定到按钮，并在点击时调用 `openMenu`。鼠标悬停或按右／下方向键也可打开；点击或方向键打开后聚焦首项，可用 Tab 切换。按 Esc 或选中操作时回到触发按钮，`select` 返回操作 ID。浮层对齐按钮右侧，空间不足时向上展开；遵循减少动画设置。禁用时传入 `disabled`，同时禁用触发按钮。

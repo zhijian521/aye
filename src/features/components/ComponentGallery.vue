@@ -88,7 +88,7 @@ watch([categoryStart, () => props.categoryId, () => props.navigationRequest], as
   background-color: var(--zj-button-secondary-surface);
   color: var(--zj-ink);
 }
-.index-return { gap: 4px; padding-inline: 6px; color: var(--zj-ui-muted); }
+.index-return { gap: 4px; padding-inline: 6px; color: var(--zj-ui-muted); user-select: none; }
 .jump-link:hover, .index-return:hover { background-color: color-mix(in srgb, var(--zj-status-neutral-surface) 68%, transparent); }
 .directory-example + .directory-example { padding-block-start: 24px; border-block-start: 1px solid var(--zj-border); box-shadow: inset var(--zj-rule); }
 @container (max-width: 480px) { .jump-index { display: grid; gap: 6px; } }

@@ -12,6 +12,7 @@ import type { componentCatalog } from './catalog'
 import AppShellExample from './AppShellExample.vue'
 import FieldDataExample from './FieldDataExample.vue'
 import ControlExample from './ControlExample.vue'
+import IconExamples from './IconExamples.vue'
 import OverviewPattern from './OverviewPattern.vue'
 import IsometricBarPattern from './IsometricBarPattern.vue'
 import PatternExample from './PatternExample.vue'
@@ -25,6 +26,7 @@ const patternExamples = new Set([
   'DotDistributionChart', 'IsometricBarChart',
 ])
 const isPattern = computed(() => entry.categoryId === 'patterns')
+const isIconExample = computed(() => entry.categoryId === 'icons')
 const title = computed(() => isPattern.value ? entry.label : `${entry.label} · ${entry.id}`)
 
 const demoItems: readonly NavigationItem[] = [
@@ -95,8 +97,9 @@ function selectRailDemo(id: string) {
     <PageHeading :id="anchorId" as="h2" class="gallery-heading" :title="title" :description="entry.detail" tabindex="-1">
       <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     </PageHeading>
-    <SurfacePanel v-if="!isPattern" as="section" class="component-preview" variant="glass" :aria-label="`${title} · 交互预览`">
-      <h3 class="gallery-label preview-label">交互预览</h3>
+    <SurfacePanel v-if="!isPattern" as="section" class="component-preview" variant="glass"
+      :aria-label="isIconExample ? `${title} · 图标预览` : `${title} · 交互预览`">
+      <h3 v-if="!isIconExample" class="gallery-label preview-label">交互预览</h3>
       <AppShellExample v-if="entry.id === 'AppShell'" />
       <ControlExample v-else-if="isControlExample(entry.id)" :kind="entry.id" />
       <FieldDataExample v-else-if="fieldDataExamples.has(entry.id)" :kind="entry.id" />
@@ -243,12 +246,7 @@ function selectRailDemo(id: string) {
           {{ loadingPreview ? '完成加载' : '重新加载' }}
         </Button>
       </div>
-      <ul v-else class="icon-grid" aria-label="可复用图标">
-        <li v-for="(icon, name) in ZhijianIcons" :key="name">
-          <component :is="icon" class="zj-icon" />
-          <span>{{ name }}</span>
-        </li>
-      </ul>
+      <IconExamples v-else-if="isIconExample" :two-tone="entry.id === 'ZhijianIcons'" />
     </SurfacePanel>
     <OverviewPattern v-else-if="entry.id === 'OverviewPattern'" />
     <IsometricBarPattern v-else />
@@ -261,6 +259,7 @@ const message = createMessageQueue()
 // 在模板中挂载 &lt;MessageHost :queue="message" /&gt;
 message.success('已保存')
 message.show('已删除', { tone: 'success', action: { label: '撤销', onClick: () =&gt; message.success('已恢复') } })</code></pre>
+      <pre v-else-if="entry.id === 'Lucide'"><code>import { Search, Plus, ChevronRight } from '@lucide/vue'</code></pre>
       <pre v-else><code>import { {{ entry.id }} } from 'zhijian-ui'
 import 'zhijian-ui/style.css'</code></pre>
     </section>
@@ -302,10 +301,6 @@ import 'zhijian-ui/style.css'</code></pre>
 .badge-example { display: grid; gap: 15px; }
 .badge-samples { display: flex; align-items: center; gap: 12px; }
 .badge-samples > * { min-width: 24px; height: 24px; padding-inline: 6px; font-size: 12px; }
-.icon-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 106px), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
-.icon-grid li { display: grid; justify-items: center; align-content: center; gap: 7px; min-height: 68px; padding: 7px 3px; border: 1px solid var(--zj-border); border-radius: 7px; text-align: center; }
-.icon-grid .zj-icon { width: 23px; height: 23px; }
-.icon-grid span { font-size: 10px; overflow-wrap: anywhere; }
 .component-import { display: grid; gap: 8px; min-inline-size: 0; }
 .component-import pre { margin: 0; padding: 12px 16px; border: 1px solid var(--zj-border); border-radius: 10px; background: #eaf0eb59; color: #26342e; font-size: 12px; overflow-x: auto; }
 .component-import pre code { font-family: Consolas, monospace; }

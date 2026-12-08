@@ -561,6 +561,7 @@ function setArchiveOpen(open: boolean) {
 .todo-search-clear { --zj-icon-size: 13px; }
 .todo-search :deep(input::-webkit-search-cancel-button) { appearance: none; }
 .project-track {
+  --project-track-shadow-space: 18px;
   display: grid;
   flex: 1;
   grid-auto-flow: column;
@@ -569,11 +570,17 @@ function setArchiveOpen(open: boolean) {
   gap: 12px;
   min-block-size: 12rem;
   min-inline-size: 0;
-  padding-block: 1px 8px;
+  /* 给浮起面板的阴影留出空间，同时保持卡片与页面内容对齐。 */
+  margin-inline: -12px;
+  padding: 2px 12px var(--project-track-shadow-space);
   overflow: auto hidden;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
+.todo-view-content > .project-track {
+  margin-block-end: calc(-1 * var(--project-track-shadow-space));
+}
+.todo-view-content > .project-track:has(+ .archive-trigger) { --project-track-shadow-space: 12px; }
 .archive-track { block-size: min(24rem, 45dvh); }
 .archive-trigger { align-self: flex-end; }
 </style>

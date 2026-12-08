@@ -6,7 +6,7 @@ import { ChevronRight, MoveHorizontal, Pencil, Plus, SquareMenu, Trash2 } from '
 import { computed, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
-import { ActionMenu, Button, IconButton, vTooltip } from '../../ui'
+import { ActionMenu, Button, IconButton, SurfacePanel, vTooltip } from '../../ui'
 import ProjectTaskRow from './ProjectTaskRow.vue'
 
 const props = defineProps<{
@@ -17,7 +17,7 @@ const props = defineProps<{
   save: (command: ProjectTodoCommand) => Promise<string>
 }>()
 const emit = defineEmits<{ edit: []; remove: []; add: []; 'open-task': [task: ProjectTask]; restored: [] }>()
-const column = useTemplateRef<HTMLElement>('column')
+const column = useTemplateRef<InstanceType<typeof SurfacePanel>>('column')
 const dragHandle = useTemplateRef<HTMLButtonElement>('dragHandle')
 const pending = computed(() => props.project.tasks.filter(task => !task.completed))
 const completed = computed(() => props.project.tasks.filter(task => task.completed))
@@ -32,7 +32,7 @@ const { isDragging, isDropTarget } = useSortable({
   accept: 'project',
   modifiers: [RestrictToHorizontalAxis],
   index: () => props.sortIndex,
-  element: () => props.project.archived ? null : column.value,
+  element: () => props.project.archived ? null : column.value?.$el,
   handle: dragHandle,
   disabled: () => props.busy || !props.canReorder || props.project.archived,
   // 由服务端确认顺序，避免默认插件先改动 DOM。
@@ -53,7 +53,7 @@ async function restoreProject() {
 </script>
 
 <template>
-  <article :id="`project-todos-${project.id}`" ref="column" class="project-column"
+  <SurfacePanel :id="`project-todos-${project.id}`" ref="column" as="article" class="project-column"
     :class="{ 'is-dragging': isDragging, 'is-drop-target': isDropTarget && !isDragging }" :aria-labelledby="`project-title-${project.id}`">
     <header class="column-heading">
       <div class="column-title-row">
@@ -100,27 +100,24 @@ async function restoreProject() {
     <footer v-if="project.archived" class="column-footer">
       <Button variant="secondary" size="sm" :aria-disabled="busy" @click="restoreProject">恢复项目</Button>
     </footer>
-  </article>
+  </SurfacePanel>
 </template>
 
 <style scoped>
 .project-column {
+  --zj-panel-padding: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-inline-size: 0;
   min-block-size: 0;
   overflow: hidden;
-  border: 1px solid var(--zj-border);
-  border-radius: 12px;
-  background: var(--zj-panel, #d0d0d05e);
-  box-shadow: inset 0 1px #fff4;
 }
-.project-column.is-dragging {
+.project-column.is-raised.is-dragging {
   border-color: transparent;
   background: #c9cac9;
   box-shadow: inset 0 1px #fff5, 0 8px 20px -6px #23232350, 0 2px 6px #23232324;
 }
-.project-column.is-drop-target {
+.project-column.is-raised.is-drop-target {
   background: var(--zj-control-track);
   box-shadow: inset 0 4px 7px -5px #27292766;
 }
@@ -181,7 +178,7 @@ async function restoreProject() {
 .task-group summary::-webkit-details-marker { display: none; }
 .task-group summary .zj-icon { inline-size: 14px; block-size: 14px; }
 .task-group[open] summary .zj-icon { rotate: 90deg; }
-.task-list { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.task-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 details .task-list { margin-block-start: 5px; }
 .column-footer { display: grid; gap: 6px; padding: 8px 10px 10px; }
 </style>

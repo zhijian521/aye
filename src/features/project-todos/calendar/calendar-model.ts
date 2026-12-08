@@ -47,7 +47,7 @@ export function dayLabel(key: string) {
 
 export type CalendarEntry = { kind: 'task' | 'deadline'; project: TodoProject; task: ProjectTask }
 
-export function calendarEntries(projects: readonly TodoProject[], showCompleted: boolean) {
+export function calendarEntries(projects: readonly TodoProject[]) {
   const byDate = new Map<string, CalendarEntry[]>()
   function add(date: string | null | undefined, entry: CalendarEntry) {
     if (!date) return
@@ -58,7 +58,6 @@ export function calendarEntries(projects: readonly TodoProject[], showCompleted:
   for (const project of projects) {
     if (project.archived) continue
     for (const task of project.tasks) {
-      if (task.completed && !showCompleted) continue
       const planned = task.plan?.date
       add(planned || task.dueDate, { kind: 'task', project, task })
       if (planned && task.dueDate !== planned) add(task.dueDate, { kind: 'deadline', project, task })

@@ -46,8 +46,8 @@ for (const { name, start, end, work } of arrangements) {
   for (const date of work) holidays.set(date, { name, kind: 'work' })
 }
 
-export function calendarLabels(date: string, showHolidays: boolean, showTerms: boolean) {
-  const holiday = showHolidays ? holidays.get(date) : undefined
-  const term = showTerms ? solarTerms.get(date) : undefined
+export function calendarLabels(date: string) {
+  const holiday = holidays.get(date)
+  const term = solarTerms.get(date)
   return { holiday, term: term === '清明' && holiday?.name === '清明节' ? undefined : term }
 }

@@ -214,6 +214,8 @@ test('agenda cards reflow with the content width and leave the project track hor
   const today = workspace.getByRole('region', { name: '今天要做' })
   const cards = today.getByRole('listitem')
   await expect(cards).toHaveCount(3)
+  const agendaSurface = await restingAppearance(cards.first())
+  const agendaShadow = await cards.first().evaluate(element => getComputedStyle(element).boxShadow)
   // A legacy stored title never appears as the visible task source.
   await expect(cards.first().getByText('待办', { exact: true })).toBeVisible()
   await expect(cards.first().getByText('收件箱', { exact: true })).toHaveCount(0)
@@ -244,8 +246,19 @@ test('agenda cards reflow with the content width and leave the project track hor
   await workspace.getByRole('button', { name: '清除搜索' }).press('Enter')
   await select('项目')
   const track = workspace.getByRole('region', { name: '项目列表' })
-  await expect(track.getByRole('article')).toHaveCount(2)
+  const projects = track.getByRole('article')
+  await expect(projects).toHaveCount(2)
+  expect(await restingAppearance(projects.first())).toEqual(agendaSurface)
+  await expect(projects.first()).toHaveCSS('box-shadow', agendaShadow)
   await expect(track).toHaveCSS('grid-auto-flow', 'column')
+  for (const size of [{ width: 1280, height: 800 }, { width: 700, height: 600 }]) {
+    await page.setViewportSize(size)
+    const panel = (await workspace.boundingBox())!
+    const firstProject = (await projects.first().boundingBox())!
+    const sideInset = firstProject.x - panel.x
+    const bottomInset = panel.y + panel.height - firstProject.y - firstProject.height
+    expect(bottomInset).toBeCloseTo(sideInset, 0)
+  }
   await page.setViewportSize({ width: 420, height: 720 })
   await expect(track).toHaveCSS('scrollbar-width', 'none')
   await expect.poll(() => track.evaluate(element => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0)
@@ -426,7 +439,9 @@ test('project columns support keyboard edits, retries, ordering and archive on a
 
   const taskRows = project.locator('.task-title')
   await expect(taskRows).toHaveText(['准备安装包 检查签名', '验证升级'])
-  const row = project.locator('.task-row').first()
+  const row = project.getByRole('listitem').first()
+  await expect(row).toHaveClass(/surface-panel is-glass/)
+  await expect(row).toHaveCSS('background-image', /linear-gradient/)
   const check = await row.locator('.check-box').boundingBox()
   const text = await taskRows.first().boundingBox()
   expect(Math.abs(check!.y + check!.height / 2 - (text!.y + 10.5))).toBeLessThan(3)
@@ -524,6 +539,7 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   await done.press('Enter')
   const reopen = project.getByRole('checkbox', { name: /^恢复任务：验证升级/ })
   await expect(reopen).toBeEnabled() // The optimistic move precedes the cloud write acknowledgement.
+  await expect(project.locator('details').getByRole('listitem')).toHaveClass(/surface-panel is-glass/)
   await reopen.press('Space')
   await expect(verify).toBeFocused()
   await expect(done).toHaveCount(0)

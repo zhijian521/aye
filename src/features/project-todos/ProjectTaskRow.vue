@@ -6,7 +6,7 @@ import { GripVertical, Link2 } from '@lucide/vue'
 import { computed, nextTick, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand } from '../../contracts/project-todos'
-import { Checkbox } from '../../ui'
+import { Checkbox, SurfacePanel } from '../../ui'
 import { planProgress } from './task-planning'
 
 const props = defineProps<{
@@ -19,7 +19,8 @@ const props = defineProps<{
   save: (command: ProjectTodoCommand) => Promise<string>
 }>()
 const emit = defineEmits<{ open: [] }>()
-const row = useTemplateRef<HTMLLIElement>('row')
+const row = useTemplateRef<InstanceType<typeof SurfacePanel>>('row')
+const rowElement = computed<HTMLLIElement | undefined>(() => row.value?.$el)
 const handle = useTemplateRef<HTMLButtonElement>('handle')
 const group = computed(() => `tasks:${props.projectId}:${props.task.completed}`)
 const sortable = useSortable({
@@ -28,7 +29,7 @@ const sortable = useSortable({
   type: group,
   accept: group,
   index: () => props.index,
-  element: () => props.archived || !props.canReorder ? null : row.value,
+  element: () => props.archived || !props.canReorder ? null : rowElement.value,
   handle,
   data: () => ({ projectId: props.projectId, taskId: props.task.id }),
   disabled: () => props.archived || props.busy || !props.canReorder,
@@ -39,7 +40,7 @@ const { isDragging, isDropTarget } = sortable
 
 async function changeCompletion(event: MouseEvent) {
   if (props.busy) return
-  const list = row.value?.closest('.task-scroll')
+  const list = rowElement.value?.closest('.task-scroll')
   const { id, completed } = props.task
   const wasFocused = event.currentTarget === document.activeElement
   function restoreFocus() {
@@ -59,7 +60,7 @@ async function changeCompletion(event: MouseEvent) {
 </script>
 
 <template>
-  <li ref="row" :data-task-id="task.id" class="task-row"
+  <SurfacePanel ref="row" as="li" variant="glass" :data-task-id="task.id" class="task-row"
     :class="{ 'is-completed': task.completed, 'is-dragging': isDragging, 'is-drop-target': isDropTarget && !isDragging, 'is-archived': archived }">
     <Checkbox v-if="!archived" class="task-check" label="" :model-value="task.completed"
       :aria-label="`${task.completed ? '恢复' : '完成'}任务：${task.title}`"
@@ -76,29 +77,27 @@ async function changeCompletion(event: MouseEvent) {
       <time v-if="task.dueDate" :datetime="task.dueDate">{{ task.dueDate }}</time>
       <span v-if="task.plan?.link" class="task-link-icon" role="img" aria-label="有链接"><Link2 class="zj-icon" aria-hidden="true" /></span>
     </div>
-  </li>
+  </SurfacePanel>
 </template>
 
 <style scoped>
 .task-row {
+  --zj-panel-padding: 7px 8px;
+  --zj-panel-radius: var(--zj-control-radius-inner);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
   gap: 2px 7px;
   min-block-size: 36px;
-  padding: 7px 8px;
-  border: 1px solid var(--zj-border);
-  border-radius: 7px;
-  background: #ffffff34;
 }
 .task-row.is-archived { grid-template-columns: minmax(0, 1fr); }
-.task-row.is-dragging {
+.task-row.is-glass.is-dragging {
   border-color: transparent;
-  background: #d0d1d0;
+  --zj-panel-background: #d0d1d0;
   box-shadow: inset 0 1px #fff5, 0 4px 9px -2px #23232345;
 }
-.task-row.is-drop-target {
-  background: var(--zj-control-track);
+.task-row.is-glass.is-drop-target {
+  --zj-panel-background: var(--zj-control-track);
   box-shadow: inset 0 3px 5px -4px #27292766;
 }
 .task-check { margin-block-start: 1px; }

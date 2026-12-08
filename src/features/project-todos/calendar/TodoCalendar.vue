@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Check, ChevronLeft, ChevronRight, Plus, SlidersHorizontal } from '@lucide/vue'
+import { ChevronLeft, ChevronRight, Plus } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../../contracts/project-todos'
-import { ActionMenu, Button, Dialog, IconButton, MessageHost, SegmentedControl, SurfacePanel } from '../../../ui'
+import { Button, Dialog, IconButton, MessageHost, SegmentedControl, SurfacePanel } from '../../../ui'
 import type { MessageQueue } from '../../../ui'
 import { localDate } from '../task-planning'
 import CalendarTaskList from './CalendarTaskList.vue'
@@ -22,17 +22,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ add: [date: string]; openTask: [project: TodoProject, task: ProjectTask] }>()
 const views = [{ value: 'month', label: '月' }, { value: 'week', label: '周' }] as const
-const labels = { holidays: '节假日与调休', terms: '二十四节气', weekends: '周末底色', completed: '已完成待办' }
-const layers = ref({ holidays: true, terms: true, weekends: true, completed: false })
-const layerItems = computed(() => (Object.keys(labels) as (keyof typeof labels)[]).map(id => ({
-  id, label: `${layers.value[id] ? '隐藏' : '显示'}${labels[id]}`, icon: layers.value[id] ? Check : undefined,
-})))
-function toggleLayer(id: string) {
-  if (Object.hasOwn(labels, id)) {
-    const layer = id as keyof typeof labels
-    layers.value[layer] = !layers.value[layer]
-  }
-}
 
 const today = ref(localDate())
 const selected = ref(today.value)
@@ -58,10 +47,9 @@ onUnmounted(() => {
 })
 
 const dateKeys = computed(() => daysInView(selected.value, view.value))
-const entries = computed(() => calendarEntries(props.projects, layers.value.completed))
-const dayInfo = (date: string) => calendarLabels(date, layers.value.holidays, layers.value.terms)
+const entries = computed(() => calendarEntries(props.projects))
 const days = computed(() => dateKeys.value.map(date => {
-  const { holiday, term } = dayInfo(date)
+  const { holiday, term } = calendarLabels(date)
   return { date, holiday, term, entries: entries.value.get(date) ?? [], outside: view.value === 'month' && date.slice(0, 7) !== selected.value.slice(0, 7) }
 }))
 const expandedEntries = computed(() => entries.value.get(expandedDate.value) ?? [])
@@ -86,12 +74,12 @@ function selectToday() {
 }
 function add(date: string) {
   if (createDisabled.value) return
-  const previous = selected.value
   selected.value = date
-  if (view.value === 'month' && previous.slice(0, 7) !== date.slice(0, 7)) {
-    // A new month replaces the trigger; give the shared dialog a valid focus return target.
-    void nextTick(() => { focusSelectedDay(); emit('add', date) })
-  } else emit('add', date)
+  // The inline button can become hidden or be replaced while the dialog is open.
+  void nextTick(() => {
+    focusSelectedDay()
+    emit('add', date)
+  })
 }
 function focusSelectedDay() {
   root.value?.querySelector<HTMLButtonElement>(`[data-day="${selected.value}"]`)?.focus()
@@ -169,28 +157,19 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
         <h2 aria-live="polite" class="calendar-period" :title="periodLabel">{{ periodLabel }}</h2>
         <Button size="sm" variant="ghost" @click="selectToday">今天</Button>
       </div>
-      <div class="calendar-controls">
-        <IconButton v-if="ready && supportsPlanning" :icon="Plus" size="sm" variant="secondary" label="新增待办" title="为选中日期新增待办"
-          aria-haspopup="dialog" :aria-disabled="createDisabled" @click="add(selected)" />
-        <ActionMenu label="日历显示选项" :items="layerItems" @select="toggleLayer">
-          <template #default="{ triggerAttrs, openMenu }">
-            <IconButton v-bind="triggerAttrs" size="sm" variant="secondary" :icon="SlidersHorizontal" label="显示选项" @click="openMenu" />
-          </template>
-        </ActionMenu>
-        <div class="period-stepper">
-          <IconButton size="sm" variant="secondary" :icon="ChevronLeft" :label="view === 'month' ? '上个月' : '上一周'" @click="shiftPeriod(-1)" />
-          <IconButton size="sm" variant="secondary" :icon="ChevronRight" :label="view === 'month' ? '下个月' : '下一周'" @click="shiftPeriod(1)" />
-        </div>
+      <div class="period-stepper">
+        <IconButton size="sm" variant="secondary" :icon="ChevronLeft" :label="view === 'month' ? '上个月' : '上一周'" @click="shiftPeriod(-1)" />
+        <IconButton size="sm" variant="secondary" :icon="ChevronRight" :label="view === 'month' ? '下个月' : '下一周'" @click="shiftPeriod(1)" />
       </div>
     </header>
 
     <SurfacePanel variant="raised" corners="all" class="calendar-board" :class="`view-${view}`" :aria-busy="loading || undefined">
       <div class="weekday-strip" aria-hidden="true">
-        <span v-for="(day, index) in weekdays" :key="day" :class="{ weekend: layers.weekends && index >= 5 }">{{ day }}</span>
+        <span v-for="(day, index) in weekdays" :key="day" :class="{ weekend: index >= 5 }">{{ day }}</span>
       </div>
       <div :key="periodKey" class="calendar-days" role="group" :aria-label="`${view === 'month' ? '月历' : '周历'}日期`">
         <div v-for="(day, index) in days" :key="day.date" class="calendar-cell" :class="{
-          selected: selected === day.date, outside: day.outside, today: today === day.date, weekend: layers.weekends && index % 7 >= 5,
+          selected: selected === day.date, outside: day.outside, today: today === day.date, weekend: index % 7 >= 5,
         }">
           <button type="button" class="date-hit" :data-day="day.date" :tabindex="selected === day.date ? 0 : -1"
             :aria-current="today === day.date ? 'date' : undefined" :aria-pressed="selected === day.date"
@@ -242,30 +221,17 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
   gap: 12px;
   min-inline-size: 0;
 }
-.period-controls, .calendar-controls, .period-stepper { display: flex; align-items: center; gap: 6px; }
+.period-controls, .period-stepper { display: flex; align-items: center; }
 .calendar-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 14px; }
 .period-controls { min-inline-size: 0; gap: 4px 8px; }
 .period-controls > :not(.calendar-period) { flex: none; }
 .calendar-views { margin-inline-end: 4px; }
-.period-stepper {
-  position: relative;
-  margin-inline-start: 4px;
-  padding-inline-start: 11px;
-}
-.period-stepper::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: 0;
-  block-size: 18px;
-  border-inline-start: 1px solid var(--zj-border);
-  box-shadow: 1px 0 #ffffff28;
-}
+.period-stepper { justify-self: end; gap: 6px; }
 .calendar-toolbar :deep(.zj-button.is-ghost) {
   --_button-hover: var(--calendar-hover);
   --_button-press: var(--calendar-pressed);
 }
 .calendar-toolbar :deep(.zj-button.is-ghost:active:not(:disabled, [aria-disabled])) { translate: none; }
-.calendar-controls { justify-self: end; }
 .calendar-period { margin: 0; font-weight: 400; font-size: 15px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-board {
   display: flex;
@@ -350,17 +316,34 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
   opacity: 0;
 }
 .cell-add svg { inline-size: 13px; block-size: 13px; stroke-width: 1.6; }
-.calendar-cell:hover .cell-add, .calendar-cell:focus-within .cell-add { visibility: visible; opacity: 1; }
-.cell-add[aria-disabled='true'] { opacity: .55; cursor: not-allowed; }
+.calendar-cell:is(:hover, :focus-within) .cell-add { visibility: visible; opacity: var(--calendar-add-opacity, 1); }
+@media (hover: none) {
+  .calendar-cell.selected .cell-add { visibility: visible; opacity: var(--calendar-add-opacity, 1); }
+}
+.cell-add[aria-disabled='true'] { --calendar-add-opacity: .55; cursor: not-allowed; }
 .calendar-status { margin: 0; font-size: 11px; color: var(--zj-ui-muted); }
 @container todo-calendar (max-width: 26rem) {
   .calendar-toolbar { gap: 8px; }
   .period-controls { gap: 4px; }
   .calendar-views { margin-inline-end: 0; }
   .calendar-cell { min-block-size: 56px; padding-inline: 2px; }
-  .cell-add { display: none; }
+  .cell-add {
+    inset-block: auto 2px;
+    inset-inline-end: 2px;
+    inline-size: 18px;
+    block-size: 18px;
+  }
   .cell-tasks { display: none; }
-  .cell-count { display: inline-block; }
+  .cell-count {
+    display: inline-block;
+    max-inline-size: 100%;
+    margin-block-start: auto;
+    overflow: hidden;
+    padding-inline: 2px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cell-add ~ .cell-count { max-inline-size: calc(100% - 18px); }
 }
 @container todo-calendar (max-width: 22rem) {
   .calendar-toolbar { grid-template-columns: minmax(0, 1fr); }

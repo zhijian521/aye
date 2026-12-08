@@ -2,11 +2,11 @@
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers'
 import { SortableKeyboardPlugin } from '@dnd-kit/dom/sortable'
 import { useSortable } from '@dnd-kit/vue/sortable'
-import { ChevronRight, MoveHorizontal, Pencil, Plus, SquareMenu, Trash2 } from '@lucide/vue'
+import { ChevronRight, MoveHorizontal, Plus, Trash2 } from '@lucide/vue'
 import { computed, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
-import { ActionMenu, Button, IconButton, SurfacePanel, vTooltip } from '../../ui'
+import { ActionMenu, Button, IconButton, SurfacePanel, ZhijianIcons, vTooltip } from '../../ui'
 import ProjectTaskRow from './ProjectTaskRow.vue'
 
 const props = defineProps<{
@@ -23,7 +23,7 @@ const pending = computed(() => props.project.tasks.filter(task => !task.complete
 const completed = computed(() => props.project.tasks.filter(task => task.completed))
 const groups = computed(() => [pending.value, completed.value])
 const actionItems = [
-  { id: 'edit-project', label: '编辑项目', icon: Pencil },
+  { id: 'edit-project', label: '编辑项目', icon: ZhijianIcons.PencilIcon },
   { id: 'delete-project', label: '删除项目', icon: Trash2 },
 ]
 const { isDragging, isDropTarget } = useSortable({
@@ -75,7 +75,7 @@ async function restoreProject() {
           </button>
           <ActionMenu :label="`项目操作：${project.title}`" :items="actionItems" :disabled="busy" @select="selectAction">
             <template #default="{ triggerAttrs, openMenu }">
-              <IconButton v-bind="triggerAttrs" :icon="SquareMenu" size="sm"
+              <IconButton v-bind="triggerAttrs" :icon="ZhijianIcons.MoreHorizontalIcon" size="sm"
                 :label="`项目操作：${project.title}`" :disabled="busy" @click="openMenu" />
             </template>
           </ActionMenu>
@@ -143,7 +143,14 @@ async function restoreProject() {
 }
 .column-progress { display: flex; flex-wrap: wrap; gap: 3px 8px; font-size: 11px; color: var(--zj-muted, #383838); }
 .column-progress time { white-space: nowrap; }
-.column-actions { display: flex; flex: none; align-items: center; gap: 2px; }
+.column-actions {
+  --zj-icon-outline: var(--zj-sidebar-icon-outline);
+  --zj-icon-detail: var(--zj-sidebar-icon-detail);
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
 .column-actions :deep(.zj-icon) { inline-size: 15px; block-size: 15px; }
 .column-actions :deep(button[aria-disabled='true']) { opacity: .45; }
 .drag-handle {

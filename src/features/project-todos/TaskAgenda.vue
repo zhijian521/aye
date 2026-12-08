@@ -5,6 +5,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplat
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
 import { Button, Checkbox, Dialog, EmptyState, IconButton, SurfacePanel, vTooltip } from '../../ui'
 import TaskDeleteButton from './TaskDeleteButton.vue'
+import TaskDates from './TaskDates.vue'
 import TodoCardGrid from './TodoCardGrid.vue'
 import { editTaskCommand, inboxProjectId, localDate, localDateAfter, planProgress, projectDisplayName, taskPlan } from './task-planning'
 
@@ -181,9 +182,7 @@ function savePlan(trigger: EventTarget | null, project: TodoProject, task: Proje
           </div>
           <div v-if="progress || task.completedOn || task.dueDate || task.plan?.date" class="agenda-meta">
             <span v-if="progress" :aria-label="`检查项 ${progress}`">{{ progress }}</span>
-            <time v-if="task.completedOn" :datetime="task.completedOn">完成于 {{ task.completedOn }}</time>
-            <time v-if="task.dueDate" :datetime="task.dueDate" :class="{ 'is-overdue': section.id === 'overdue' }">截止 {{ task.dueDate }}</time>
-            <time v-if="task.plan?.date" :datetime="task.plan.date">计划 {{ task.plan.date }}</time>
+            <TaskDates :task="task" :overdue="section.id === 'overdue'" />
           </div>
         </SurfacePanel>
       </TodoCardGrid>
@@ -225,7 +224,6 @@ function savePlan(trigger: EventTarget | null, project: TodoProject, task: Proje
 .agenda-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-block-start: auto; padding-block-start: 6px; border-block-start: 1px solid var(--zj-border); }
 .agenda-plan-action { --zj-icon-size: 15px; color: var(--zj-muted); }
 .agenda-plan-action:is(:hover, :focus-visible) { color: var(--zj-ink); }
-.is-overdue { color: var(--zj-status-danger-ink, #772c31); }
 .plan-description { margin: 0; }
 .plan-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 </style>

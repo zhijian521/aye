@@ -93,6 +93,40 @@ test('calendar and list share capture, edits, completion and the selected plan d
   await expect(calendar.getByRole('button', { name: '校对周报', exact: true })).toBeVisible()
 })
 
+test('calendar tabs into the selected date before earlier tasks in wide and narrow windows', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
+  await page.goto('/')
+  await page.getByRole('button', { name: '日历', exact: true }).click()
+  const calendar = page.getByRole('region', { name: '个人日历' })
+  const today = calendar.locator('[data-day="2026-12-08"]')
+  const previous = calendar.locator('[data-day="2026-12-07"]')
+  await previous.press('Enter')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  const capture = page.getByRole('dialog', { name: '新增待办' })
+  await capture.getByLabel('待办标题').fill('先前日期的待办')
+  await capture.getByRole('button', { name: '保存待办' }).click()
+  await expect(capture).toBeHidden()
+  const checkbox = calendar.getByRole('checkbox', { name: '待办完成状态：先前日期的待办' })
+  await expect(checkbox).toBeVisible()
+
+  for (const width of [1280, 560]) {
+    await page.setViewportSize({ width, height: 800 })
+    await calendar.getByRole('button', { name: '今天', exact: true }).press('Enter')
+    await calendar.getByRole('button', { name: '下个月' }).press('Tab')
+    await expect(today).toBeFocused()
+    await page.keyboard.press('ArrowLeft')
+    await expect(previous).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(calendar.getByRole('button', { name: '2026年12月7日 周一新增待办' })).toBeFocused()
+    await page.keyboard.press('Tab')
+    const action = width === 1280 ? checkbox : calendar.getByRole('button', { name: '查看2026年12月7日 周一的全部待办' })
+    await expect(action).toBeFocused()
+  }
+})
+
 test('calendar keeps narrow layouts scrollable with no horizontal overflow or reduced-motion animation', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })

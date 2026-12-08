@@ -143,7 +143,7 @@ export function sameCatalog(left: NotesEntry[], right: NotesEntry[]) {
   return left.length === right.length && left.every(item => sameEntry(item, byId.get(item.id)))
 }
 
-export function hasFolderDeletionConflict(base: NotesEntry[], local: NotesEntry[], cloud: NotesEntry[]) {
+function hasFolderDeletionConflict(base: NotesEntry[], local: NotesEntry[], cloud: NotesEntry[]) {
   const baseline = new Map(base.map(item => [item.id, item]))
 
   function conflicts(deleting: NotesEntry[], editing: NotesEntry[]) {
@@ -164,7 +164,7 @@ export function hasFolderDeletionConflict(base: NotesEntry[], local: NotesEntry[
   return conflicts(local, cloud) || conflicts(cloud, local)
 }
 
-export function mergeEntries(base: NotesEntry[], local: NotesEntry[], cloud: NotesEntry[]) {
+function mergeEntries(base: NotesEntry[], local: NotesEntry[], cloud: NotesEntry[]) {
   const baseMap = new Map(base.map(item => [item.id, item]))
   const localMap = new Map(local.map(item => [item.id, item]))
   const cloudMap = new Map(cloud.map(item => [item.id, item]))
@@ -175,4 +175,57 @@ export function mergeEntries(base: NotesEntry[], local: NotesEntry[], cloud: Not
     const conflict = !sameEntry(mine, theirs) && !sameEntry(mine, previous) && !sameEntry(theirs, previous)
     return { id, mine, theirs, conflict, merged: sameEntry(mine, previous) ? theirs : mine }
   })
+}
+
+export type NotesConflictSide = 'local' | 'cloud'
+
+export type NotesMergeConflict = {
+  kind: 'library' | 'documents'
+  reason: string
+  rows: ReturnType<typeof mergeEntries>
+}
+
+export interface NotesMergeChoice {
+  side?: NotesConflictSide
+  documents?: Record<string, NotesConflictSide>
+}
+
+export function mergeCatalog({
+  local, cloud, base, differentOwner, choice,
+}: {
+  local: NotesEntry[]
+  cloud: NotesEntry[]
+  base?: NotesEntry[]
+  differentOwner: boolean
+  choice?: NotesMergeChoice
+}): { entries: NotesEntry[] } | NotesMergeConflict {
+  if (choice?.side) return { entries: choice.side === 'local' ? local : cloud }
+  if (sameCatalog(local, cloud)) return { entries: cloud }
+  if (!base) {
+    if (!local.length || (!differentOwner && !cloud.length)) return { entries: local.length ? local : cloud }
+    return {
+      kind: 'library',
+      reason: differentOwner ? '本机笔记曾与另一账号或服务同步。' : '本机和云端已有不同的笔记目录。',
+      rows: mergeEntries([], local, cloud),
+    }
+  }
+
+  const rows = mergeEntries(base, local, cloud)
+  if (hasFolderDeletionConflict(base, local, cloud)) {
+    return { kind: 'library', reason: '一端删除了文件夹，另一端修改了其中的内容。请选择要保留的目录。', rows }
+  }
+  if (rows.some(row => row.conflict && !choice?.documents?.[row.id])) {
+    return { kind: 'documents', reason: '这些文档或文件夹在两端均已修改。', rows }
+  }
+  const entries = rows.flatMap(row => {
+    const side = row.conflict ? choice?.documents?.[row.id] : undefined
+    const selected = side === 'local' ? row.mine : side === 'cloud' ? row.theirs : row.merged
+    return selected ? [selected] : []
+  })
+  try {
+    validateTree(entries)
+    return { entries }
+  } catch {
+    return { kind: 'library', reason: '两端的目录移动、删除或容量无法合并，请选择一份完整目录。', rows }
+  }
 }

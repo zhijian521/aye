@@ -64,6 +64,7 @@ export function createNotesWorkspace(active: Readonly<Ref<boolean>>, session: Re
   const sync = createNotesSync(session, connect, publish)
   let initialized = false
   let pendingRead: Promise<void> | undefined
+  let editorWrites: Promise<void> = Promise.resolve()
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('aye.notes') : undefined
 
   function publish(next: NotesLibrary, broadcast = true) {
@@ -85,7 +86,7 @@ export function createNotesWorkspace(active: Readonly<Ref<boolean>>, session: Re
   }
 
   function focus() {
-    if (active.value) void refresh().then(() => { if (initialized) return sync.sync() })
+    if (active.value) void refresh().then(() => { if (active.value && initialized) return sync.sync() })
   }
 
   channel?.addEventListener('message', () => { if (active.value) void refresh() })
@@ -113,6 +114,12 @@ export function createNotesWorkspace(active: Readonly<Ref<boolean>>, session: Re
   function committed(next: NotesLibrary) {
     publish(next)
     sync.schedule()
+  }
+
+  function queueEditorWrite<T>(write: () => Promise<T>) {
+    const result = editorWrites.then(write)
+    editorWrites = result.then(() => {}, () => {})
+    return result
   }
 
   async function create(kind: 'folder' | 'document', title: string, parentId: string | null, markdown = '') {
@@ -154,7 +161,8 @@ export function createNotesWorkspace(active: Readonly<Ref<boolean>>, session: Re
   }
 
   return { library, loading, error, selected, expanded, directoryOpen, query, current, trash, tree, destination, live, byId, sync,
-    create, change, restore, removeForever, paths, show, refresh, committed, exportBackup, restoreBackup }
+    create, change, restore, removeForever, paths, show, refresh, committed, exportBackup, restoreBackup,
+    queueEditorWrite, waitForEditorWrites: () => editorWrites }
 }
 
 export type NotesWorkspace = ReturnType<typeof createNotesWorkspace>

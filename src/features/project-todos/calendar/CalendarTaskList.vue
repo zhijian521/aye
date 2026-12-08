@@ -5,7 +5,7 @@ import { Checkbox } from '../../../ui'
 import { projectDisplayName } from '../task-planning'
 import type { CalendarEntry } from './calendar-model'
 
-const props = defineProps<{ entries: readonly CalendarEntry[]; date: string; busy: boolean; compact?: boolean }>()
+const props = defineProps<{ entries: readonly CalendarEntry[]; date: string; busy: boolean; compact?: boolean; skipTab?: boolean }>()
 const emit = defineEmits<{ openTask: [entry: CalendarEntry]; complete: [entry: CalendarEntry, completed: boolean] }>()
 const key = (entry: CalendarEntry) => `${entry.project.id}:${entry.task.id}`
 const isDeadline = (entry: CalendarEntry) => entry.task.dueDate === props.date
@@ -16,7 +16,7 @@ const isDeadline = (entry: CalendarEntry) => entry.task.dueDate === props.date
     <li v-for="entry in entries" :key="key(entry)" class="calendar-task"
       :class="{ done: entry.task.completed, deadline: isDeadline(entry) }">
       <div v-if="entry.kind === 'task'" class="task-check">
-        <Checkbox label="" size="sm" :model-value="entry.task.completed"
+        <Checkbox label="" size="sm" :model-value="entry.task.completed" :tabindex="skipTab ? -1 : undefined"
           :aria-label="`待办完成状态：${entry.task.title}`" :title="entry.task.completed ? '恢复待办' : '完成待办'" :aria-disabled="busy"
           @click="busy && $event.preventDefault()" @update:model-value="emit('complete', entry, $event)" />
       </div>
@@ -26,7 +26,7 @@ const isDeadline = (entry: CalendarEntry) => entry.task.dueDate === props.date
           <span class="sr-only">截止：</span>{{ entry.task.title }}
         </span>
         <button v-else type="button" class="task-title" :data-entry="key(entry)" :title="entry.task.title" :aria-disabled="busy"
-          aria-haspopup="dialog" @click="!busy && emit('openTask', entry)">{{ entry.task.title }}</button>
+          :tabindex="skipTab ? -1 : undefined" aria-haspopup="dialog" @click="!busy && emit('openTask', entry)">{{ entry.task.title }}</button>
         <p v-if="!compact" class="task-meta">
           <span v-if="isDeadline(entry)" class="deadline-icon">截止</span>
           <span>{{ projectDisplayName(entry.project) }}</span>

@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { Button, Dialog, InlineNotice, SelectField } from '../../ui'
 import type { NotesEntry } from '../../contracts/notes'
 import type { NotesWorkspace } from './notes-workspace'
-import type { NotesConflictSide } from './notes-sync'
+import type { NotesConflictSide } from './notes-data'
 import { readBody } from './notes-storage'
 
 const props = defineProps<{ workspace: NotesWorkspace }>()

@@ -1,18 +1,15 @@
 import { shallowRef } from 'vue'
 import type { Ref } from 'vue'
-import type { NotesCatalog, NotesCloudApi, NotesEntry, NotesSession } from '../../contracts/notes'
-import { bodyHash, hasFolderDeletionConflict, hashes, mergeEntries, readCatalog, sameCatalog, sortedEntries, validateTree } from './notes-data'
+import type { NotesCatalog, NotesCloudApi, NotesSession } from '../../contracts/notes'
+import { bodyHash, hashes, mergeCatalog, readCatalog, sameCatalog, sortedEntries } from './notes-data'
+import type { NotesConflictSide, NotesMergeChoice, NotesMergeConflict } from './notes-data'
 import type { NotesLibrary } from './notes-storage'
 import { readBody, readLibrary, replaceLibrary } from './notes-storage'
 
-interface Conflict {
-  kind: 'library' | 'documents'
-  reason: string
+interface Conflict extends NotesMergeConflict {
   local: NotesLibrary
   cloud: NotesCatalog
-  rows: ReturnType<typeof mergeEntries>
 }
-export type NotesConflictSide = 'local' | 'cloud'
 
 export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>, connect: (generation: number) => NotesCloudApi, publish: (library: NotesLibrary) => void) {
   const status = shallowRef<'local' | 'syncing' | 'synced' | 'offline' | 'conflict'>('local')
@@ -58,7 +55,7 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
     }
   }
 
-  async function sync(resolution?: { snapshot: Conflict; side?: NotesConflictSide; documents?: Record<string, NotesConflictSide> }) {
+  async function sync(resolution?: NotesMergeChoice & { snapshot: Conflict }) {
     const current = session.value
     clearTimeout(timer)
     if (!current) return
@@ -91,37 +88,17 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
           && accepted.local.baseline?.owner === local.baseline?.owner
           && accepted.local.baseline?.catalog.revision === local.baseline?.catalog.revision ? accepted.local : undefined
         const sameOwner = !!submitted || local.baseline?.owner === current.owner
-        const differentOwner = !!local.baseline && !sameOwner
-        const base = submitted?.entries ?? (sameOwner ? local.baseline?.catalog.entries ?? [] : [])
-        const rows = mergeEntries(base, local.entries, cloud.entries)
-        let entries: NotesEntry[]
-        if (decision?.side) entries = decision.side === 'local' ? local.entries : cloud.entries
-        else if (sameCatalog(local.entries, cloud.entries)) entries = cloud.entries
-        else if (local.entries.length && (differentOwner || !sameOwner && cloud.entries.length)) {
-          showConflict({ kind: 'library', reason: differentOwner ? '本机笔记曾与另一账号或服务同步。' : '本机和云端已有不同的笔记目录。',
-            local, cloud, rows })
+        const merged = mergeCatalog({
+          local: local.entries, cloud: cloud.entries,
+          base: submitted?.entries ?? (sameOwner ? local.baseline?.catalog.entries : undefined),
+          differentOwner: !!local.baseline && !sameOwner,
+          choice: decision,
+        })
+        if ('kind' in merged) {
+          showConflict({ ...merged, local, cloud })
           return
-        } else if (!sameOwner) entries = local.entries.length ? local.entries : cloud.entries
-        else {
-          if (hasFolderDeletionConflict(base, local.entries, cloud.entries)) {
-            showConflict({ kind: 'library', reason: '一端删除了文件夹，另一端修改了其中的内容。请选择要保留的目录。', local, cloud, rows })
-            return
-          }
-          if (rows.some(row => row.conflict && !decision?.documents?.[row.id])) {
-            showConflict({ kind: 'documents', reason: '这些文档或文件夹在两端均已修改。', local, cloud, rows })
-            return
-          }
-          entries = rows.flatMap(row => {
-            const side = row.conflict ? decision?.documents?.[row.id] : undefined
-            const selected = side === 'local' ? row.mine : side === 'cloud' ? row.theirs : row.merged
-            return selected ? [selected] : []
-          })
-          try { validateTree(entries) }
-          catch {
-            showConflict({ kind: 'library', reason: '两端的目录移动、删除或容量无法合并，请选择一份完整目录。', local, cloud, rows })
-            return
-          }
         }
+        const { entries } = merged
 
         const localHashes = new Set(hashes(local.entries))
         const remoteHashes = new Set(hashes(cloud.entries))

@@ -1,18 +1,14 @@
 <script setup lang="ts">
-import { Accessibility } from '@dnd-kit/dom'
-import { DragDropProvider } from '@dnd-kit/vue'
-import type { DragDropProviderProps, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/vue'
-import { isSortable } from '@dnd-kit/vue/sortable'
 import { Plus, X } from '@lucide/vue'
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import type { ProjectBoard, ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
-import { Button, ConfirmDialog, Dialog, EmptyState, IconButton, InlineNotice, LoadingState, MessageHost, PageHeading, SearchField, SegmentedControl } from '../../ui'
+import { Button, ConfirmDialog, IconButton, InlineNotice, LoadingState, MessageHost, PageHeading, SearchField, SegmentedControl } from '../../ui'
 import { applyProjectTodoCommand, localProjectTodos } from './local-project-todos'
 import TodoCalendar from './calendar/TodoCalendar.vue'
 import HabitPlanner from './habits/HabitPlanner.vue'
 import type { HabitSync } from './habits/habit-sync'
-import ProjectColumn from './ProjectColumn.vue'
+import ProjectBoardView from './ProjectBoard.vue'
 import { conflictNotice, isTodoReorder } from './project-todos-sync'
 import type { ProjectTodosSync } from './project-todos-sync'
 import TaskAgenda from './TaskAgenda.vue'
@@ -29,17 +25,6 @@ function readView() {
   try { return views.find(item => item.value === localStorage.getItem(viewKey))?.value ?? 'today' }
   catch { return 'today' }
 }
-const dragAccessibility = Accessibility.configure({
-  screenReaderInstructions: { draggable: '按空格拾取；项目用左右方向键，待办用上下方向键。再次按空格放下，按 Esc 取消。' },
-  announcements: {
-    dragstart: ({ operation: { source } }: DragStartEvent) => source?.type === 'project' ? '已拾取项目。' : '已拾取待办。',
-    dragover: ({ operation: { target } }: DragOverEvent) => isSortable(target)
-      ? `目标位置：第 ${target.index + 1} ${target.type === 'project' ? '列' : '项'}。` : undefined,
-    dragend: ({ canceled }: DragEndEvent) => canceled ? '已取消排序。' : '已放下。',
-  },
-})
-const dragPlugins: DragDropProviderProps['plugins'] = defaults =>
-  [...defaults.filter(plugin => plugin !== Accessibility), dragAccessibility]
 const props = defineProps<{ title: string; calendar?: boolean; sync: ProjectTodosSync; habitSync: HabitSync; openExternal?: (url: string) => Promise<void> }>()
 const syncState = computed(() => props.sync.state.value)
 const isLocal = computed(() => {
@@ -93,6 +78,7 @@ function reselectView(event: Event) {
   if (searching.value && option instanceof HTMLInputElement && option.type === 'radio' && option.value === view.value) search.value = ''
 }
 const todoCalendar = useTemplateRef('todoCalendar')
+const projectBoard = useTemplateRef('projectBoard')
 const captureDialog = useTemplateRef('captureDialog')
 const editorDialog = useTemplateRef('editorDialog')
 const habitPlanner = useTemplateRef('habitPlanner')
@@ -109,7 +95,6 @@ function createForView() {
 let undoMessageId: number | undefined
 const messageHost = useTemplateRef('messageHost')
 let loadId = 0
-const archiveOpen = ref(false)
 const loading = ref(false)
 const saving = ref(false)
 const loadError = ref('')
@@ -127,8 +112,6 @@ const projectRemovalDescription = computed(() => {
   return `删除「${target.title}」${count ? `及其中的 ${count} 条待办` : ''}？此操作不可撤销。`
 })
 const page = useTemplateRef<HTMLElement>('page')
-const track = useTemplateRef<HTMLElement>('track')
-const archiveList = useTemplateRef<HTMLElement>('archiveList')
 const toolbar = useTemplateRef<HTMLElement>('toolbar')
 const searchBar = useTemplateRef<HTMLElement>('searchBar')
 
@@ -279,41 +262,6 @@ async function save(command: ProjectTodoCommand, successText?: string, failureLa
   }
 }
 
-function revealProject(id: string) {
-  const element = track.value
-  const column = document.getElementById(`project-todos-${id}`)
-  if (!element || !column || !element.contains(column)) return
-  const next = element.scrollLeft + column.getBoundingClientRect().left - element.getBoundingClientRect().left
-  element.scrollTo({ left: next, behavior: 'instant' })
-}
-
-async function reorderBoard(event: DragEndEvent) {
-  const { source, target } = event.operation
-  if (event.canceled || busy.value || !isSortable(source) || !isSortable(target) || source.type !== target.type) return
-  const { id, handle } = source
-  const { index } = target
-  if (typeof id !== 'string' || source.index === index) return
-  let command: ProjectTodoCommand
-  if (source.type === 'project') command = { type: 'project.reorder', id, index }
-  else {
-    const { projectId, taskId } = source.data
-    if (typeof projectId !== 'string' || typeof taskId !== 'string') return
-    command = { type: 'task.reorder', projectId, id: taskId, index }
-  }
-  const wasFocused = document.activeElement === handle
-  const restoreFocus = () => {
-    if (wasFocused && handle instanceof HTMLElement && handle.isConnected && document.activeElement === document.body) {
-      handle.focus({ preventScroll: true })
-    }
-  }
-  const savingOrder = save(command, undefined, '顺序未保存')
-  await nextTick()
-  restoreFocus()
-  if (await savingOrder) {
-    await nextTick()
-    restoreFocus()
-  }
-}
 
 function requestProjectRemoval(project: TodoProject) {
   if (busy.value || project.id === inboxProjectId) return
@@ -427,12 +375,8 @@ function focusRestoredTask(projectId: string, taskId: string) {
   if (props.calendar) { todoCalendar.value?.focusTask(projectId, taskId); return }
   const agendaKey = CSS.escape(`${projectId}:${taskId}`)
   const agendaTitle = page.value.querySelector<HTMLButtonElement>(`[data-task-key="${agendaKey}"] .agenda-title`)
-  const column = document.getElementById(`project-todos-${projectId}`)
-  const projectTitle = page.value.contains(column)
-    ? column?.querySelector<HTMLButtonElement>(`[data-task-id="${CSS.escape(taskId)}"] .task-title`)
-    : undefined
-  const title = agendaTitle ?? projectTitle
-  if (title?.getClientRects().length && !title.closest('details:not([open])')) title.focus()
+  if (agendaTitle?.getClientRects().length) agendaTitle.focus()
+  else if (projectBoard.value?.focusTask(projectId, taskId)) return
   else if (searching.value) focusSearch()
   else focusSelectedView()
 }
@@ -451,21 +395,12 @@ function focusBoard() {
   page.value?.focus({ preventScroll: true })
 }
 
-async function focusArchive() {
-  await nextTick()
-  archiveList.value?.focus({ preventScroll: true })
-}
-
-function setArchiveOpen(open: boolean) {
-  archiveOpen.value = open
-  if (!open && !archives.value.length) void nextTick(focusBoard)
-}
 
 </script>
 
 <template>
   <div ref="page" class="project-todos-page" tabindex="-1">
-    <MessageHost v-if="!archiveOpen && !todoCalendar?.listOpen" ref="messageHost" :queue="messages" />
+    <MessageHost v-if="!projectBoard?.archiveOpen && !todoCalendar?.listOpen" ref="messageHost" :queue="messages" />
     <PageHeading :title="title" :description="calendar ? '查看待办计划、节假日与节气' : undefined">
       <template v-if="!calendar" #actions>
         <Button class="todo-create-action" variant="primary" size="sm" aria-haspopup="dialog" :aria-disabled="createDisabled"
@@ -500,27 +435,9 @@ function setArchiveOpen(open: boolean) {
         <TaskAgenda v-else-if="board && (view === 'today' || view === 'inbox' || view === 'upcoming')" :key="view" :view="view" :projects="visibleProjects"
           :busy="busy" :save="saveFromList" @open-task="(project, task) => editorDialog?.openTask(project, task)" @delete-task="requestRemoval"
           @return-focus="focusSelectedView" />
-        <DragDropProvider v-else-if="board && view === 'projects'" :plugins="dragPlugins" @dragEnd="reorderBoard">
-          <EmptyState v-if="!projects.length" title="暂无项目" />
-          <div v-else ref="track" class="project-track" role="region" aria-label="项目列表" tabindex="0">
-            <ProjectColumn v-for="(project, index) in projects" :key="project.id" :project="project" :busy="busy"
-              :sort-index="index" :can-reorder="projects.length > 1" :save="saveFromList"
-              @add="captureDialog?.showProject(project.id)" @edit="editorDialog?.openProject(project)" @remove="requestProjectRemoval(project)"
-              @open-task="editorDialog?.openTask(project, $event)" />
-          </div>
-          <Button v-if="archives.length || archiveOpen" class="archive-trigger" size="sm" variant="ghost" aria-haspopup="dialog"
-            @click="setArchiveOpen(true)">归档管理</Button>
-          <Dialog v-if="archives.length || archiveOpen" :open="archiveOpen" title="归档管理" size="lg" @update:open="setArchiveOpen">
-            <MessageHost v-if="archiveOpen" :queue="messages" />
-            <div ref="archiveList" tabindex="-1">
-              <EmptyState v-if="!archives.length" title="暂无归档项目" />
-              <div v-else class="project-track archive-track" role="region" aria-label="归档项目列表" tabindex="0">
-                <ProjectColumn v-for="(project, index) in archives" :key="project.id" :project="project" :busy="busy"
-                  :sort-index="index" :can-reorder="false" :save="saveFromList" @open-task="editorDialog?.openTask(project, $event)" @restored="focusArchive" />
-              </div>
-            </div>
-          </Dialog>
-        </DragDropProvider>
+        <ProjectBoardView v-else-if="board && view === 'projects'" ref="projectBoard" :projects="projects" :archives="archives"
+          :busy="busy" :messages="messages" :save="save" @add="captureDialog?.showProject($event)" @edit="editorDialog?.openProject($event)"
+          @remove="requestProjectRemoval" @open-task="(project, task) => editorDialog?.openTask(project, task)" @return-focus="focusBoard" />
         <HabitPlanner v-if="hasOpenedHabits" ref="habitPlanner" :view="habitView" :sync="habitSync" @return-focus="focusSelectedView" @saved="notifySaved" @failed="messages.error($event)" />
       </div>
     </template>
@@ -529,7 +446,7 @@ function setArchiveOpen(open: boolean) {
       :destinations="activeDestinations" :save="save" />
     <TodoEditorDialog ref="editorDialog" :board="board" :session="sync.session.value" :active-destinations="activeDestinations"
       :is-local="isLocal" :busy="busy" :saving="saving" :save="save" :open-external="openExternal"
-      @delete-task="requestRemoval" @reveal-project="revealProject" @restore-task-focus="focusRestoredTask"
+      @delete-task="requestRemoval" @reveal-project="projectBoard?.revealProject($event)" @restore-task-focus="focusRestoredTask"
       @restore-view-focus="focusCurrentView" @archived="focusBoard" @save-failure="(error, retry) => showSaveFailure(error, '继续编辑', retry)" />
 
     <ConfirmDialog v-if="projectRemovalId" v-model:open="projectRemovalOpen" title="删除项目" :description="projectRemovalDescription"
@@ -560,27 +477,4 @@ function setArchiveOpen(open: boolean) {
 .todo-search > button.todo-search-clear { position: absolute; inset-block-start: 50%; inset-inline-end: 4px; transform: translateY(-50%); }
 .todo-search-clear { --zj-icon-size: 13px; }
 .todo-search :deep(input::-webkit-search-cancel-button) { appearance: none; }
-.project-track {
-  --project-track-shadow-space: 18px;
-  display: grid;
-  flex: 1;
-  grid-auto-flow: column;
-  grid-auto-columns: min(100%, 20rem);
-  grid-template-rows: minmax(0, 1fr);
-  gap: 12px;
-  min-block-size: 12rem;
-  min-inline-size: 0;
-  /* 给浮起面板的阴影留出空间，同时保持卡片与页面内容对齐。 */
-  margin-inline: -12px;
-  padding: 2px 12px var(--project-track-shadow-space);
-  overflow: auto hidden;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-.todo-view-content > .project-track {
-  margin-block-end: calc(-1 * var(--project-track-shadow-space));
-}
-.todo-view-content > .project-track:has(+ .archive-trigger) { --project-track-shadow-space: 12px; }
-.archive-track { block-size: min(24rem, 45dvh); }
-.archive-trigger { align-self: flex-end; }
 </style>

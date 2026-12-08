@@ -189,9 +189,11 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
             <span v-if="day.term" class="cell-term">{{ day.term }}</span>
           </div>
           <CalendarTaskList v-if="day.entries.length" class="cell-tasks" compact :date="day.date" :entries="day.entries"
-            :busy="busy" @complete="(entry, completed) => complete(entry, completed, day.date)" @open-task="openTask" />
+            :busy="busy" :skip-tab="selected !== day.date"
+            @complete="(entry, completed) => complete(entry, completed, day.date)" @open-task="openTask" />
           <button v-if="day.entries.length" type="button" class="cell-count" :data-day-list="day.date"
-            :aria-label="`查看${dayLabel(day.date)}的全部待办`" aria-haspopup="dialog" @click="showDayList(day.date)">
+            :tabindex="selected === day.date ? 0 : -1" :aria-label="`查看${dayLabel(day.date)}的全部待办`"
+            aria-haspopup="dialog" @click="showDayList(day.date)">
             {{ day.entries.length }} 项
           </button>
         </div>

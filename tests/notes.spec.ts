@@ -2,12 +2,37 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { createHash, randomUUID } from 'node:crypto'
 import type { NotesCatalog, NotesEntry } from '../src/contracts/notes'
+import { mergeCatalog } from '../src/features/notes/notes-data'
 
 const notes = (page: Page) => page.getByRole('region', { name: '笔记工作区', exact: true })
 const editor = (page: Page) => notes(page).locator('[contenteditable][aria-label="Markdown 正文"]')
 const heading = (page: Page, name: string) => notes(page).getByRole('heading', { name, exact: true })
 const side = (page: Page) => page.getByRole('region', { name: '笔记目录', exact: true }).filter({ visible: true })
 const directoryToggle = (page: Page) => notes(page).getByRole('button', { name: /^(展开|收起)目录$/ })
+
+test('notes catalog merges independent changes and protects edits inside deleted folders', () => {
+  const folder: NotesEntry = { id: randomUUID(), kind: 'folder', parentId: null, title: '目录', hash: null, updatedAt: 1, deletedAt: null }
+  const document: NotesEntry = { ...folder, id: randomUUID(), kind: 'document', parentId: folder.id, title: '笔记', hash: 'a'.repeat(64) }
+  const base = [folder, document]
+  const cloud = [folder, { ...document, hash: 'b'.repeat(64) }]
+  const local = [{ ...folder, title: '新目录' }, document]
+  expect(mergeCatalog({ local, cloud, base, differentOwner: false })).toHaveProperty('entries',
+    expect.arrayContaining([local[0], cloud[1]]))
+  expect(mergeCatalog({ local: [{ ...folder, deletedAt: 2 }, document], cloud, base, differentOwner: false }))
+    .toMatchObject({ kind: 'library', reason: expect.stringContaining('删除了文件夹') })
+  const competing = [folder, { ...document, hash: 'c'.repeat(64) }]
+  expect(mergeCatalog({ local: competing, cloud, base, differentOwner: false })).toMatchObject({ kind: 'documents' })
+  expect(mergeCatalog({ local: competing, cloud, base, differentOwner: false, choice: { documents: { [document.id]: 'cloud' } } }))
+    .toHaveProperty('entries', expect.arrayContaining(cloud))
+  const otherFolder = { ...folder, id: randomUUID(), title: '另一目录' }
+  expect(mergeCatalog({
+    local: [{ ...folder, parentId: otherFolder.id }, otherFolder],
+    cloud: [folder, { ...otherFolder, parentId: folder.id }],
+    base: [folder, otherFolder],
+    differentOwner: false,
+  })).toMatchObject({ kind: 'library', reason: expect.stringContaining('无法合并') })
+})
+
 async function openNotes(page: Page) {
   await page.goto('/')
   await page.getByRole('button', { name: '笔记文档', exact: true }).press('Enter')
@@ -275,6 +300,23 @@ test('notes round-trip UTF-8 Markdown and a local backup in a narrow window', as
   await expect(editor(page).getByRole('heading', { name: '见面笔记' })).toBeVisible()
 })
 
+test('notes save the latest body when immediately leaving and returning to the page', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install()
+  await openNotes(page)
+  await notes(page).getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新建文档', exact: true }).press('Enter')
+  const navigation = page.getByRole('navigation', { name: '工作台二级导航' })
+  await editor(page).fill('切页前的最新正文')
+  await navigation.getByRole('button', { name: '日历', exact: true }).press('Enter')
+  await expect(notes(page)).toHaveCount(0)
+  await navigation.getByRole('button', { name: '笔记文档', exact: true }).press('Enter')
+  await expect(editor(page)).toContainText('切页前的最新正文')
+  await expect(notes(page).getByRole('button', { name: '恢复草稿' })).toHaveCount(0)
+  await openNotes(page)
+  await expect(editor(page)).toContainText('切页前的最新正文')
+})
+
 test('notes preserve unsaved drafts across reload and prevent silent multi-window overwrite', async ({ page, context }) => {
   await page.setViewportSize({ width: 1250, height: 780 })
   await openNotes(page)
@@ -497,6 +539,13 @@ test('notes sync compares first-use libraries, merges independent edits and reso
   await conflict.getByRole('button', { name: '确认使用该目录' }).press('Enter')
   await expect(conflict).toBeHidden()
   await expect(folderButton).toBeVisible()
+
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '设置', exact: true }).press('Enter')
+  await expect(notes(page)).toHaveCount(0)
+  const unexpectedRead = page.waitForRequest(request => request.url().endsWith('/notes/catalog'), { timeout: 750 })
+    .then(() => true, () => false)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  expect(await unexpectedRead).toBe(false)
 })
 
 test('a delayed notes response cannot replace the next account library', async ({ page }) => {

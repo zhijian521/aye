@@ -20,18 +20,13 @@ export function useNoteEditor(workspace: NotesWorkspace) {
   let opening = 0
   let draftTimer: ReturnType<typeof setTimeout> | undefined
   let saveTimer: ReturnType<typeof setTimeout> | undefined
-  let storage: Promise<unknown> = Promise.resolve()
   let recovering = false
 
   function message(error: unknown) {
     return error instanceof Error ? error.message : '未能保存。'
   }
 
-  function ordered<T>(run: () => Promise<T>) {
-    const task = storage.catch(() => {}).then(run)
-    storage = task
-    return task
-  }
+  const ordered = workspace.queueEditorWrite
 
   function protect(state: EditState) {
     if (!state.dirty) return Promise.resolve()
@@ -89,6 +84,9 @@ export function useNoteEditor(workspace: NotesWorkspace) {
 
   async function open() {
     const request = ++opening
+    // 刚返回页面时，上一实例的保存可能仍在写入本机。
+    if (!edit) await workspace.waitForEditorWrites()
+    if (request !== opening) return
     const next = workspace.current.value
     const previous = edit
     if (previous && next?.id === previous.draft.documentId && (previous.dirty || next.hash === previous.draft.baseHash)) return
@@ -188,7 +186,7 @@ export function useNoteEditor(workspace: NotesWorkspace) {
     clearTimeout(draftTimer)
     clearTimeout(saveTimer)
     ++opening
-    persistBeforeLeave()
+    void save()
     window.removeEventListener('pagehide', persistBeforeLeave)
   })
 

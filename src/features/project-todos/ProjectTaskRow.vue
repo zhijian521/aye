@@ -7,6 +7,7 @@ import { computed, nextTick, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand } from '../../contracts/project-todos'
 import { Checkbox, SurfacePanel } from '../../ui'
+import TaskDates from './TaskDates.vue'
 import { planProgress } from './task-planning'
 
 const props = defineProps<{
@@ -72,9 +73,7 @@ async function changeCompletion(event: MouseEvent) {
     </button>
     <div v-if="task.plan || task.dueDate || task.completedOn" class="task-meta">
       <span v-if="task.plan?.checklist.length" :aria-label="`检查项 ${planProgress(task)}`">{{ planProgress(task) }}</span>
-      <time v-if="task.completedOn" :datetime="task.completedOn">完成于 {{ task.completedOn }}</time>
-      <time v-if="task.plan?.date" :datetime="task.plan.date">计划 {{ task.plan.date }}</time>
-      <time v-if="task.dueDate" :datetime="task.dueDate">{{ task.dueDate }}</time>
+      <TaskDates :task="task" />
       <span v-if="task.plan?.link" class="task-link-icon" role="img" aria-label="有链接"><Link2 class="zj-icon" aria-hidden="true" /></span>
     </div>
   </SurfacePanel>

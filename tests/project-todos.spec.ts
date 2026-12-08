@@ -528,7 +528,7 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   await expect(task).toBeHidden()
   await expect(verify).toBeFocused()
   await expect(taskRows).toHaveText(['验证升级 校验回滚', '准备安装包 检查签名'])
-  await expect(project.locator('time[datetime="2026-12-20"]')).toHaveText('2026-12-20')
+  await expect(project.locator('time[datetime="2026-12-20"]')).toHaveText('截止 2026-12-20')
 
   const complete = project.getByRole('checkbox', { name: /^完成任务：验证升级/ })
   await expect(complete).toBeEnabled()
@@ -1373,8 +1373,8 @@ test('today deadlines stay visible and can move with the plan only when confirme
     await input.fill(title)
     await input.press('Enter')
     const card = scheduled.getByRole('listitem').filter({ has: page.getByRole('button', { name: title, exact: true }) })
-    await expect(card.getByText('计划 2026-12-07', { exact: true })).toBeVisible()
-    await expect(card.getByText('截止 2026-12-07', { exact: true })).toBeVisible()
+    await expect(card.getByText('计划与截止 2026-12-07', { exact: true })).toBeVisible()
+    await expect(card.locator('time[datetime="2026-12-07"]')).toHaveCount(1)
     const move = card.getByRole('button', { name: `移到明天：${title}`, exact: true })
     const dialog = page.getByRole('dialog', { name: '移到明天', exact: true })
     await move.press('Enter')
@@ -1394,7 +1394,7 @@ test('today deadlines stay visible and can move with the plan only when confirme
   await page.getByRole('radio', { name: '未来 7 天', exact: true }).press('Space')
   const tomorrow = page.getByRole('region', { name: '2026-12-08', exact: true })
   await expect(tomorrow.getByRole('listitem')).toHaveCount(2)
-  await expect(tomorrow.getByText('截止 2026-12-08', { exact: true })).toBeVisible()
+  await expect(tomorrow.getByText('计划与截止 2026-12-08', { exact: true })).toBeVisible()
 })
 
 test('keeps independent capture drafts, finds future tasks and restores a deleted task', async ({ page }) => {

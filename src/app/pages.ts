@@ -44,6 +44,7 @@ interface PageContentContext {
 
 interface WorkspaceContext {
   desktop: boolean
+  activePage: Readonly<Ref<string>>
   navigate: (id: string) => void
   alarms: Alarms
   account: Account
@@ -107,10 +108,10 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
 ]
 
 export function createWorkspacePages({
-  desktop, navigate, alarms, account, accountSettings, serviceSettings, projectSync, habitSync,
+  desktop, activePage, navigate, alarms, account, accountSettings, serviceSettings, projectSync, habitSync,
 }: WorkspaceContext) {
   const homePage = ref(homeItem.id)
-  const notesActive = computed(() => homePage.value === notesItem.id)
+  const notesActive = computed(() => activePage.value === homeItem.id && homePage.value === notesItem.id)
   const notesSyncOpen = ref(false)
   const notesWorkspace = createNotesWorkspace(notesActive, computed(() => {
     const user = account.user.value
@@ -281,6 +282,8 @@ export function createWorkspacePages({
 
   return { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync: notesWorkspace.sync, notesSyncOpen }
 }
+
+export type WorkspacePageId = keyof ReturnType<typeof createWorkspacePages>['pages']
 
 function loadPage<T extends Component>(loader: AsyncComponentLoader<T>) {
   return defineAsyncComponent({

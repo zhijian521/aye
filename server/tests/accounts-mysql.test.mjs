@@ -3,8 +3,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { migrateAccounts } from '../dist/admin-setup.js'
 import test from 'node:test'
 import { buildApp } from '../dist/app.js'
-import { openDatabase, pruneSessions } from '../dist/db.js'
-import { pruneNoteBodies } from '../dist/notes.js'
+import { openDatabase } from '../dist/db.js'
+import { pruneSessions } from '../dist/modules/account/maintenance.js'
+import { pruneNoteBodies } from '../dist/modules/notes/maintenance.js'
 import { hashPassword, secret } from '../dist/security.js'
 
 // 只接受显式启用的、无已有表的本机测试库，不删除数据，也不读取开发 .env。
@@ -19,7 +20,7 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   const [versions] = await db.query('SELECT version FROM aye_schema_migrations ORDER BY version')
   assert.deepEqual(
     versions.map(({ version }) => version),
-    [1, 2, 3, 4, 5, 6, 7],
+    [1, 2, 3, 4, 5, 6, 7, 8],
   )
   // 模拟旧库已建索引，或 DDL 完成后尚未来得及记下版本。
   await db.execute('DELETE FROM aye_schema_migrations WHERE version=3')
@@ -123,6 +124,98 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   assert.deepEqual(habitResults.map(({ status }) => status).sort(), ['conflict', 'saved'])
   assert.deepEqual((await readHabits(session)).json(), habitResults[0].board)
   assert.deepEqual((await readHabits(token)).json(), { revision: 0, habits: [] })
+
+  const readChanges = (query = '', auth = session) =>
+    app.inject({
+      url: `/api/v1/habits/changes${query}`,
+      headers: auth ? { authorization: `Bearer ${auth}` } : {},
+    })
+  const writeChanges = (revision, changes, auth = session) =>
+    post('habits/changes', { revision, changes }, auth)
+  const { id: habitId, records: oldRecords, ...goal } = (await readHabits(session)).json().habits[0]
+  const makeRecord = () => ({
+    type: 'record',
+    habitId,
+    recordId: randomUUID(),
+    value: { date: '2026-12-08', amount: 1 },
+  })
+  const record = makeRecord()
+  assert.equal((await readChanges('', null)).statusCode, 401)
+  assert.equal((await writeChanges(0, [record], null)).statusCode, 401)
+  assert.equal((await readChanges('?owner=member1')).statusCode, 400)
+  assert.equal((await readChanges('?offset=200')).statusCode, 400)
+  assert.equal((await writeChanges(0, [record], token)).statusCode, 400, 'admin cannot access member goal')
+  assert.equal((await writeChanges(1, [record, record])).statusCode, 400)
+  assert.equal(
+    (await writeChanges(1, [{ ...record, value: { ...record.value, amount: 2 } }])).statusCode,
+    400,
+  )
+  assert.deepEqual((await readChanges('?since=0')).json(), {
+    status: 'ready',
+    revision: 1,
+    reset: true,
+    nextOffset: null,
+    changes: [
+      { type: 'goal', habitId, value: { ...goal, position: 0 } },
+      { type: 'record', habitId, recordId: oldRecords[0].id, value: { date: oldRecords[0].date, amount: 1 } },
+    ],
+  })
+  assert.deepEqual((await writeChanges(1, [record])).json(), { status: 'saved', revision: 2 })
+  assert.deepEqual((await readChanges('?since=1')).json(), {
+    status: 'ready',
+    revision: 2,
+    reset: false,
+    nextOffset: null,
+    changes: [record],
+  })
+  const promoted = (await readHabits(session)).json()
+  assert.deepEqual(
+    promoted.habits[0].records.map(({ id }) => id),
+    [record.recordId, oldRecords[0].id],
+  )
+  const previous = { ...promoted.habits[0], records: promoted.habits[0].records.slice(0, 1) }
+  assert.equal((await post('habits', { revision: 2, habits: [previous] }, session)).json().status, 'saved')
+  assert.deepEqual((await readChanges('?since=2')).json().changes, [
+    { type: 'record', habitId, recordId: oldRecords[0].id, value: null },
+  ])
+  assert.deepEqual((await readChanges('?since=0')).json().reset, true)
+  assert.deepEqual((await readChanges('', token)).json(), {
+    status: 'ready',
+    revision: 0,
+    reset: true,
+    nextOffset: null,
+    changes: [],
+  })
+  const batch = Array.from({ length: 256 }, makeRecord)
+  assert.equal((await writeChanges(3, [...batch, makeRecord()])).statusCode, 400)
+  const competing = (await Promise.all([writeChanges(3, batch), writeChanges(3, batch)])).map((response) =>
+    response.json(),
+  )
+  assert.deepEqual(competing.map(({ status }) => status).sort(), ['conflict', 'saved'])
+  const firstPage = (await readChanges('?since=3')).json()
+  assert.equal(firstPage.changes.length, 200)
+  assert.equal(firstPage.nextOffset, 200)
+  const secondPage = (await readChanges('?since=3&through=4&offset=200')).json()
+  assert.equal(secondPage.changes.length, 56)
+  assert.equal(secondPage.nextOffset, null)
+  assert.equal(
+    new Set([...firstPage.changes, ...secondPage.changes].map(({ recordId }) => recordId)).size,
+    256,
+  )
+  assert.equal((await writeChanges(4, [makeRecord()])).json().status, 'saved')
+  assert.deepEqual((await readChanges('?since=3&through=4&offset=200')).json(), { status: 'conflict' })
+  for (let revision = 5; revision < 22; revision++) {
+    const response = await writeChanges(revision, Array.from({ length: 256 }, makeRecord))
+    assert.equal(response.json().status, 'saved', response.body)
+  }
+  assert.equal((await readHabits(session)).statusCode, 413)
+  assert.equal((await post('habits', { revision: 22, habits: [] }, session)).statusCode, 413)
+  assert.equal((await writeChanges(22, [{ type: 'goal', habitId, value: null }])).json().status, 'saved')
+  assert.deepEqual((await readHabits(session)).json(), { revision: 23, habits: [] })
+  assert.equal(
+    (await writeChanges(23, [{ type: 'goal', habitId, value: { ...goal, position: 0 } }])).statusCode,
+    400,
+  )
 
   const note = {
     id: randomUUID(),

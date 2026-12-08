@@ -1,6 +1,8 @@
 import { ref, shallowReadonly, readonly, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
+import { applyHabitDelta, diffHabitDelta, habitBatchSize, loadHabitDelta } from './habit-delta'
+import type { HabitDeltaBoard } from './habit-delta'
 import type { Habit, HabitBoard, HabitsCloudApi } from '../../../contracts/habits'
 import { mergeHabits, sameHabits } from './habit-merge'
 import { changeHabit, confirmHabitSync, importGuestHabits, prepareHabitSyncWrite, readHabitCopy } from './local-habits'
@@ -38,23 +40,48 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, con
 
   async function sync(current: Session) {
     const api = connect(current.session)
-    for (let attempt = 0; attempt < 3 && session.value === current; attempt++) {
-      const [snapshot, cloud] = await Promise.all([readHabitCopy(current.owner), api.load().then(validateBoard)])
-      if (session.value !== current) return
+    const isCurrent = () => session.value === current
+    attempts: for (let attempt = 0; attempt < 3 && isCurrent(); attempt++) {
+      const snapshot = await readHabitCopy(current.owner)
+      if (!isCurrent()) return
       publish(current, snapshot)
-      const merged = mergeHabits(snapshot.baseline ?? empty, snapshot.habits, cloud.habits, snapshot.deletedIds)
-      let confirmed = cloud
-      if (!sameHabits(merged, cloud.habits)) {
-        const prepared = await prepareHabitSyncWrite(current.owner, snapshot, cloud.revision, () => session.value === current)
-        if (!prepared || session.value !== current) continue
-        const result = await api.save(cloud.revision, merged)
-        if (session.value !== current) return
-        if (result.status === 'conflict') continue
-        if (result.status !== 'saved') throw new Error('习惯同步响应格式不正确。')
+      const base = snapshot.cloudPositions && snapshot.baseline && snapshot.cloudRevision !== undefined
+        ? { positions: snapshot.cloudPositions, habits: snapshot.baseline, revision: snapshot.cloudRevision } : undefined
+      const loaded = await loadHabitDelta(api.delta, base, isCurrent)
+      if (!isCurrent()) return
+      if (loaded === undefined) continue
+      const delta = loaded === 'unsupported' ? undefined : loaded
+      let confirmed: HabitBoard | HabitDeltaBoard = delta?.board ?? validateBoard(await api.load())
+      if (!isCurrent()) return
+      const merged = mergeHabits(snapshot.baseline ?? empty, snapshot.habits, confirmed.habits,
+        [...snapshot.deletedIds ?? [], ...delta?.removedGoals ?? []],
+        [...snapshot.removedCheckIns ?? [], ...delta?.removedCheckIns ?? []])
+      if (delta) {
+        let cloud = delta.board
+        const changes = diffHabitDelta(cloud, merged)
+        for (let index = 0; index < changes.length; index += habitBatchSize) {
+          const prepared = await prepareHabitSyncWrite(current.owner, snapshot, cloud.revision, isCurrent)
+          if (!prepared || !isCurrent()) continue attempts
+          const batch = changes.slice(index, index + habitBatchSize)
+          const result = await api.delta.write(cloud.revision, batch)
+          if (!isCurrent()) return
+          if (result?.status === 'conflict') continue attempts
+          if (result?.status !== 'saved' || result.revision !== cloud.revision + 1) throw new Error('习惯增量同步响应格式不正确。')
+          cloud = applyHabitDelta(cloud, batch, result.revision)
+        }
+        confirmed = cloud
+      } else if (!sameHabits(merged, confirmed.habits)) {
+        const prepared = await prepareHabitSyncWrite(current.owner, snapshot, confirmed.revision, isCurrent)
+        if (!prepared || !isCurrent()) continue
+        const result = await api.save(confirmed.revision, merged)
+        if (!isCurrent()) return
+        if (result?.status === 'conflict') continue
+        if (result?.status !== 'saved') throw new Error('习惯同步响应格式不正确。')
         confirmed = validateBoard(result.board)
       }
       const changed = snapshot.cloudRevision !== confirmed.revision || !sameHabits(snapshot.habits, confirmed.habits)
-      const confirmDeletions = !!snapshot.deletedIds?.length && confirmed.revision > (snapshot.pendingWriteRevision ?? -1)
+        || (!!snapshot.cloudPositions !== ('positions' in confirmed))
+      const confirmDeletions = !!(snapshot.deletedIds?.length || snapshot.removedCheckIns?.length) && confirmed.revision > (snapshot.pendingWriteRevision ?? -1)
       if (!changed && !confirmDeletions && state.value === 'ready') {
         if (!pending?.again) dirty.value = false
         return

@@ -1,9 +1,10 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyPluginAsync } from 'fastify'
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise'
 import { z } from 'zod'
-import { rows, transaction } from './db.js'
-import { ApiError } from './security.js'
+import type { AccessControl } from '../account/access.js'
+import { rows, transaction } from '../../db.js'
+import { ApiError } from '../../security.js'
 
 const id = z.uuid()
 const title = z.string().trim().min(1).max(80)
@@ -135,8 +136,6 @@ interface BoardRow extends RowDataPacket {
 }
 
 type Command = z.infer<typeof command>
-type ReadOwner = (req: FastifyRequest) => Promise<{ id: string }>
-type WriteOwner = (connection: PoolConnection, req: FastifyRequest) => Promise<{ id: string }>
 
 async function readBoard(db: Pool | PoolConnection, ownerId: string, forUpdate = false) {
   const [board] = await rows<BoardRow>(
@@ -341,14 +340,12 @@ function applyCommand(projects: Project[], input: Exclude<Command, { type: 'boar
   }
 }
 
-export function registerProjectTodoRoutes(
-  app: FastifyInstance,
-  db: Pool,
-  prefix: string,
-  readOwner: ReadOwner,
-  writeOwner: WriteOwner,
-) {
-  const path = `${prefix}/project-todos`
+export const projectTodoRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }> = async (
+  app,
+  { db, access },
+) => {
+  const { actor: readOwner, writeActor: writeOwner } = access
+  const path = '/project-todos'
   app.get(path, async (req) => ({
     ...(await readBoard(db, (await readOwner(req)).id)),
     ...boardCapabilities,

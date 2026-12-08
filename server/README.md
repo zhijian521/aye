@@ -1,6 +1,20 @@
 # Aye 账号服务
 
-独立部署的 Node.js 24 / Fastify / MySQL（InnoDB）服务，提供注册码注册、会话、资料、管理、待办清单、习惯与笔记文档同步。注册时，创建账号、个人工作台元数据与核销注册码在同一事务中完成。数据归属见[架构说明](../docs/architecture.md#数据归属与权限)。
+独立部署的 Node.js 24 / Fastify / MySQL（InnoDB）模块化单体，提供注册码注册、会话、资料、管理、待办清单、习惯与笔记文档同步。注册时，创建账号、个人工作台元数据与核销注册码在同一事务中完成。数据归属见[架构说明](../docs/architecture.md#数据归属与权限)。
+
+## 模块边界
+
+`src/app.ts` 只组装 Fastify、公共钩子、就绪检查和模块；`src/main.ts` 管启动、清理任务与退出。`src/modules/` 按业务划分：
+
+| 模块 | 职责 |
+| --- | --- |
+| `account` | 注册、登录、会话、资料及共享的鉴权接口。 |
+| `admin` | 用户、注册码、工作台元数据与审计；变更和审计同一事务。 |
+| `project-todos` | 待办命令、项目板、版本冲突与幂等。 |
+| `habits` | 目标、打卡、版本化增量和旧客户端兼容。 |
+| `notes` | 笔记目录、正文、配额和暂存清理。 |
+
+模块共享连接池、错误类型与账号鉴权，不直接调用其他业务的路由或存储实现。事务仍在同一个 MySQL 库内。新增业务先作为模块接入，不为拆分而增加 Redis 或进程；只有出现需要重启续跑、独立限流或重试的长任务时，再引入持久化作业和独立 Worker。不把内存定时清理当持久队列用。
 
 ## 本地联调
 
@@ -21,11 +35,19 @@
 ## 宝塔部署与升级
 
 - **运行**：Node 项目工作目录设为 `server/`，保留锁文件与 `migrations/`。安装依赖、构建、迁移后以 `npm start` 启动。生产 `.env` 单独管理并限制读取权限；服务目录不能作为静态网站根目录。
-- **反代**：Nginx 经 HTTPS 将 `/api/v1/` 转到 `http://127.0.0.1:3100`（或实际端口）；勿公开 Node 端口。如需部署网页，静态根目录指向仓库根的前端构建产物 `dist/`，不是 `server/dist/`。Nginx 用 `proxy_set_header X-Forwarded-For $remote_addr;` 覆盖客户端传入的头，同时设置 `TRUST_LOCAL_PROXY=true` 并重启服务，避免登录限流共享同一个代理 IP。本地直连保持 `false`。
+- **反代**：Nginx 经 HTTPS 将 `/api/v1/` 转到 `http://127.0.0.1:3100`（或 `.env` 中的 `PORT`；现有 Aye 宝塔站点配置为 `4015`，Node 项目与 Nginx 上游保持一致）；勿公开 Node 端口。如需部署网页，静态根目录指向仓库根的前端构建产物 `dist/`，不是 `server/dist/`。Nginx 用 `proxy_set_header X-Forwarded-For $remote_addr;` 覆盖客户端传入的头，同时设置 `TRUST_LOCAL_PROXY=true` 并重启服务，避免登录限流共享同一个代理 IP。本地直连保持 `false`。
 - **升级**：备份并验证可恢复，再依次执行 `npm ci`、`npm run build`、`npm run migrate`，重启后检查健康状态。迁移账号可按需授予建表权限，运行账号仅授权业务库所需操作。服务启动会验证表结构，并定期批量清理过期会话。
+- **发布检查**：在宝塔服务器的 `server/` 工作目录执行 `npm run deploy:check -- https://aye-api.yuwb.dev`。命令分别检查 `127.0.0.1:$PORT/api/v1/health` 和公网入口，失败退出非零。本机就绪但公网返回 502 时，先核对宝塔进程监听端口和 Nginx 上游。省略域名只检查本机。
+- **日志**：`AYE_LOG_LEVEL=info` 默认输出结构化请求日志；`X-Request-Id` 可用于查找同一次请求。日志不写令牌、查询参数、请求体或 SQL 错误正文。部署后可通过宝塔进程日志查看状态码、接口、耗时和失败类别。
 - **非交互运维**：构建后可分开运行 `npm run migrate` 与 `npm run admin:create -- <用户名>`。`npm run admin:reset -- <用户名>` 可重设已有管理员密码并撤销其会话。两个账号命令都从标准输入读取密码，不从命令参数读取。
 
 迁移按 `migrations/` 中的数字版本顺序执行，成功后记入 `aye_schema_migrations`。每个新 SQL 文件放一条可安全重试的语句，编号在已有迁移后追加。MySQL DDL 会独立提交，需能从语句成功、版本尚未记入的状态重试。
+
+### 008 迁移与回滚
+
+已有数据库也需要运行 `npm run migrate`：`007` 是旧习惯快照，`008_habit_items.sql` 新增逐条存储表。它不会清空或重建原表；首个增量写入才在事务内转换该账号的旧数据。发布前备份并保留旧版本构建；切换时只运行一个版本的 API，避免旧进程继续写已转换的账号。
+
+**一旦有账号完成转换，不要直接恢复不认识 `008` 的旧服务。** 优先前滚修复；必须降级时，需要把服务和数据库一并恢复到匹配的发布前备份（先保全升级后的新写入），不要手动删除 `008` 或覆盖快照。新版服务仍支持旧桌面客户端，升级桌面端不是服务部署的前置步骤。
 
 ## 客户端配置自建服务
 
@@ -49,7 +71,8 @@ JSON；失败统一为 `{ "error": "可展示的原因" }`。400 表示输入或
 | PATCH me | 当前会话本人；nickname 必填，avatarRgb 可选：96×96 RGB 像素的 Base64，省略保留、null 清除 → user。login / me 返回头像 PNG data URI 或 null。 |
 | GET project-todos | 当前账号的项目板 → revision、projects，含归档项目。首次读取返回版本 0 和空列表。 |
 | POST project-todos | revision、command → status、board。HTTP 200 表示命令已保存，或需要根据返回的最新版本处理冲突。 |
-| GET / POST habits | 当前账号的习惯目标和打卡；POST 提交 `revision`、`habits`，返回 `status`、`board`。 |
+| GET / POST habits | 兼容旧版的完整快照。POST 提交 `revision`、`habits`，返回 `status`、`board`。 |
+| GET / POST habits/changes | 当前账号的分页增量；GET 可带 `since`、`through`、`offset`，POST 带 `revision`、`changes`。 |
 | GET / POST notes/catalog | 当前账号的笔记目录。GET 返回 `revision`、`entries`。POST 提交同样结构，返回 `status`、`catalog`。 |
 | GET / POST notes/body | GET 用 `?hash=` 查询正文，返回 `markdown`。POST 传 `hash`、`markdown` 暂存正文，返回 `status: "saved"`。 |
 | GET admin/{users,invites,workspaces,audit} | page 从 1 开始，search 可选 → items、more，每页 25 条 |
@@ -99,7 +122,11 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 
 ### 习惯
 
-部署时先执行 `npm run migrate` 应用 `007_habits.sql`。`GET /api/v1/habits` 对没有数据的账号返回修订号 `0` 和空列表。`POST` 在事务中按会话锁定当前账号，修订号不一致时返回 `conflict` 和当前快照，不覆盖其他设备写入。习惯快照上限 240 KiB，包含目标、周期、暂停状态和带稳定 ID 的打卡记录。客户端会合并不同设备新增的打卡，且不会自动上传无归属的旧版记录。
+`GET /api/v1/habits/changes` 不带 `since` 时分页重建；带上一次确认的 `since` 时只返回更新后的条目。响应为 `{ status: "ready", revision, reset, changes, nextOffset }`。`reset: true` 表示从空白快照应用变更，不能对旧快照追加。翻页沿用同一个 `since`，并把第一页的 `revision` 作为 `through`、`nextOffset` 作为 `offset`。单页最多 200 条；`nextOffset: null` 表示结束。若分页期间修订号变化，返回 `{ status: "conflict" }`，客户端丢弃未完成的读取后重试。
+
+`POST /api/v1/habits/changes` 带客户端比较的云端 `revision` 和 1–256 条 `changes`。条目为 `{ type: "goal", habitId, value }` 或 `{ type: "record", habitId, recordId, value }`，其中 `value: null` 表示删除，目标删除会同时产生打卡删除。目标值包括 `title`、`period`、`unit`、`target`、`paused`、`position`；打卡值包括 `date`、`amount`。返回 `{ status: "saved" | "conflict", revision }`。每批原子写入；断网或丢回执后先读修订号再合并，不盲重放。保留删除标记，避免长期离线的设备复活已删除的数据。
+
+旧版 `/habits` 保留 240 KiB 快照上限。已转换的账号从相同数据重建快照；超过旧版容量时读写返回 413，不截断和覆盖。新版客户端仅在增量接口不存在（HTTP 404）时回退旧协议。离线仍可访问本机记录；卡片默认显示 30 条，按需继续展示。未归属的本机记录仍需用户确认迁入。项目待办和笔记的存储方式没有改变。
 
 ### 笔记文档
 
@@ -111,4 +138,4 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 
 ## 开发与验证
 
-入口在 `src/main.ts`，账号路由在 `src/app.ts`，管理路由在 `src/admin.ts`。所有管理路由先验证服务端角色；管理变更和审计记录同事务。新增接口同步更新此表、前端调用及角色/错误用例。待办清单的 [命令用例](tests/fixtures/project-todo-commands.json) 同时用于本机写入和服务端接口测试。`npm run check` 运行格式、类型和测试；默认不读取开发 `.env`，不写真实数据库。集成用例仅在 `AYE_TEST_MYSQL=1` 时运行，且只接受 `127.0.0.1` 上的空库 `aye_ci_test`。CI 为该隔离库使用 TLS，以支持 MySQL 默认的账号认证。
+入口在 `src/main.ts`，各模块路由在 `src/modules/<模块>/routes.ts`。所有管理路由先验证服务端角色；管理变更和审计记录同事务。新增接口同步更新此表、前端调用及角色/错误用例。待办清单的 [命令用例](tests/fixtures/project-todo-commands.json) 同时用于本机写入和服务端接口测试。`npm run check` 运行格式、类型和测试；默认不读取开发 `.env`，不写真实数据库。集成用例仅在 `AYE_TEST_MYSQL=1` 时运行，且只接受 `127.0.0.1` 上的空库 `aye_ci_test`。CI 为该隔离库使用 TLS，以支持 MySQL 默认的账号认证。

@@ -9,11 +9,12 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "node --env-file-if-exists=.env dist/main.js",
+    "deploy:check": "node --env-file-if-exists=.env scripts/check-deployment.mjs",
     "migrate": "node --env-file-if-exists=.env dist/ops.js migrate",
     "admin:create": "node --env-file-if-exists=.env dist/ops.js create",
     "admin:reset": "node --env-file-if-exists=.env dist/ops.js reset",
     "test": "npm run build && node --test tests/*.test.mjs",
-    "format:check": "prettier --check src tests",
+    "format:check": "prettier --check src scripts tests",
     "check": "npm run format:check && npm test",
     "preadmin:init": "npm run build",
     "admin:init": "node --env-file=.env dist/init-admin.js"

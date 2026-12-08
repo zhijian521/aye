@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyPluginAsync } from 'fastify'
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise'
 import { z } from 'zod'
-import { rows, transaction } from './db.js'
-import { ApiError } from './security.js'
+import type { AccessControl } from '../account/access.js'
+import { rows, transaction } from '../../db.js'
+import { ApiError } from '../../security.js'
 
 const bodyBytes = 96 * 1024
 const stagedBytes = 64 * 1024 * 1024
@@ -35,8 +36,6 @@ interface CatalogRow extends RowDataPacket {
   revision: number
   entries: Entry[] | string
 }
-type ReadOwner = (req: FastifyRequest) => Promise<{ id: string }>
-type WriteOwner = (connection: PoolConnection, req: FastifyRequest) => Promise<{ id: string }>
 
 async function readCatalog(db: Pool | PoolConnection, owner: string): Promise<Catalog> {
   const [stored] = await rows<CatalogRow>(
@@ -67,20 +66,12 @@ function validateTree(entries: Entry[]) {
   }
 }
 
-export async function pruneNoteBodies(db: Pool) {
-  await db.execute(
-    'DELETE FROM aye_note_bodies WHERE referenced=FALSE AND retained_at<CURRENT_TIMESTAMP-INTERVAL 1 DAY ORDER BY retained_at LIMIT 500',
-  )
-}
-
-export function registerNotesRoutes(
-  app: FastifyInstance,
-  db: Pool,
-  prefix: string,
-  readOwner: ReadOwner,
-  writeOwner: WriteOwner,
-) {
-  const path = `${prefix}/notes`
+export const noteRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }> = async (
+  app,
+  { db, access },
+) => {
+  const { actor: readOwner, writeActor: writeOwner } = access
+  const path = '/notes'
   app.get(`${path}/catalog`, async (req) => readCatalog(db, (await readOwner(req)).id))
   app.get(`${path}/body`, { config: bodyRate }, async (req) => {
     const owner = await readOwner(req)

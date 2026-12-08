@@ -19,6 +19,7 @@ const operations = {
   createInvite: ['POST', 'admin/invites'], revokeInvite: ['POST', 'admin/revoke-invite'], updateUser: ['POST', 'admin/update-user'],
   readProjectTodos: ['GET', 'project-todos'], updateProjectTodos: ['POST', 'project-todos'],
   readHabits: ['GET', 'habits'], updateHabits: ['POST', 'habits'],
+  readHabitChanges: ['GET', 'habits/changes'], updateHabitChanges: ['POST', 'habits/changes'],
   readNotesCatalog: ['GET', 'notes/catalog'], readNoteBody: ['GET', 'notes/body'],
   storeNoteBody: ['POST', 'notes/body'], updateNotesCatalog: ['POST', 'notes/catalog'],
 } satisfies Record<AccountOperation, readonly [string, string]>
@@ -71,13 +72,18 @@ function readProjectBoard(board: ProjectBoard | null): ProjectBoard {
   return board
 }
 
-const requestWeb: AccountServiceTransport = async ({ origin, operation, body, token, page, search, action, hash }) => {
+const requestWeb: AccountServiceTransport = async ({ origin, operation, body, token, page, search, action, hash, since, through, offset }) => {
   const [method, path] = operations[operation]
   const params = new URLSearchParams()
-  if (page !== undefined) {
+  if (page !== undefined && (operation === 'audit' || operation === 'users' || operation === 'workspaces' || operation === 'invites')) {
     params.set('page', String(page))
     params.set('search', search ?? '')
     if (operation === 'audit' && action) params.set('action', action)
+  }
+  if (operation === 'readHabitChanges') {
+    for (const [key, value] of Object.entries({ since, through, offset })) {
+      if (value !== undefined) params.set(key, String(value))
+    }
   }
   if (operation === 'readNoteBody' && hash !== undefined) params.set('hash', hash)
   const query = params.size ? `?${params}` : ''
@@ -143,11 +149,11 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     return { status: response.status, data: response.data as T }
   }
 
-  async function request<T>(operation: AccountOperation, { body, page, search, action, hash }: Pick<Parameters<AccountServiceTransport>[0], 'body' | 'page' | 'search' | 'action' | 'hash'> = {}, expectedSession?: number): Promise<T> {
+  async function request<T>(operation: AccountOperation, { body, page, search, action, hash, since, through, offset }: Pick<Parameters<AccountServiceTransport>[0], 'body' | 'page' | 'search' | 'action' | 'hash' | 'since' | 'through' | 'offset'> = {}, expectedSession?: number): Promise<T> {
     const current = sessionId.value
     if (expectedSession !== undefined && expectedSession !== current) throw new Error('当前连接或会话已更改，请重试。')
     const sentToken = operation === 'login' || operation === 'register' ? '' : token
-    const { status, data } = await send<T & { error?: string }>({ origin: serviceOrigin.value, operation, body, token: sentToken || undefined, page, search, action, hash })
+    const { status, data } = await send<T & { error?: string }>({ origin: serviceOrigin.value, operation, body, token: sentToken || undefined, page, search, action, hash, since, through, offset })
     if (current !== sessionId.value) throw new Error('当前连接或会话已更改，请重试。')
     if (status === 401 && sentToken) {
       clear()
@@ -175,6 +181,10 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
   }
   function habits(generation: number): HabitsCloudApi {
     return {
+      delta: {
+        read: query => request('readHabitChanges', query, generation),
+        write: (revision, changes) => request('updateHabitChanges', { body: { revision, changes } }, generation),
+      },
       load: () => request('readHabits', {}, generation),
       save: (revision, habits) => request('updateHabits', { body: { revision, habits } }, generation),
     }

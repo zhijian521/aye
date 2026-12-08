@@ -3,18 +3,27 @@ import type { Habit } from '../../../contracts/habits'
 const fields = ['title', 'period', 'unit', 'target', 'paused'] as const
 
 export function sameHabits(a: Habit[], b: Habit[]) {
-  const content = (list: Habit[]) => JSON.stringify(list.map(habit => [habit.id, ...fields.map(field => habit[field]),
-    habit.records.map(record => [record.id, record.date, record.amount])]))
-  return content(a) === content(b)
+  return a === b || a.length === b.length && a.every((left, i) => {
+    const right = b[i]
+    return left === right || left.id === right.id && fields.every(field => left[field] === right[field])
+      && (left.records === right.records || left.records.length === right.records.length && left.records.every((record, j) => {
+        const other = right.records[j]
+        return record === other || record.id === other.id && record.date === other.date && record.amount === other.amount
+      }))
+  })
 }
 
 /** Merge changed goal fields and immutable check-ins against the last shared copy. */
-export function mergeHabits(baseline: Habit[], local: Habit[], cloud: Habit[], deletedIds: string[] = []): Habit[] {
+export function mergeHabits(baseline: Habit[], local: Habit[], cloud: Habit[], deletedIds: string[] = [], removedCheckIns: string[] = []): Habit[] {
+  if (!deletedIds.length && !removedCheckIns.length && sameHabits(baseline, local)) return cloud
   const baseById = new Map(baseline.map(habit => [habit.id, habit]))
   const deleted = new Set(deletedIds)
-  const localById = new Map(local.filter(habit => !deleted.has(habit.id)).map(habit => [habit.id, habit]))
+  const deletedRecords = new Set(removedCheckIns)
+  const kept = (habit: Habit) => ({ ...habit, records: habit.records.filter(record => !deletedRecords.has(`${habit.id}/${record.id}`)) })
+  const localById = new Map(local.filter(habit => !deleted.has(habit.id)).map(habit => [habit.id, deletedRecords.size ? kept(habit) : habit]))
   // The deletion intent also covers creations whose cloud receipt was lost.
-  const merged = cloud.filter(remote => !deleted.has(remote.id) && (localById.has(remote.id) || !baseById.has(remote.id))).map(remote => {
+  const merged = cloud.filter(remote => !deleted.has(remote.id) && (localById.has(remote.id) || !baseById.has(remote.id))).map(item => {
+    const remote = deletedRecords.size ? kept(item) : item
     const own = localById.get(remote.id)
     if (!own) return remote
     localById.delete(remote.id)

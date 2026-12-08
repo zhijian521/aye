@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CalendarDays, Plus } from '@lucide/vue'
-import { computed } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 
 import { Button, Disclosure, IconButton, ProgressIndicator, StatusBadge, SurfacePanel } from '../../../ui'
 import { periodNames, progressFor, unitNames, upcomingHabitNote } from './habits'
@@ -12,6 +12,16 @@ const progress = computed(() => progressFor(props.habit, props.now))
 const unit = computed(() => unitNames[props.habit.unit])
 const outlook = computed(() => props.view === 'upcoming' ? upcomingHabitNote(props.habit.period, props.now) : undefined)
 const achieved = computed(() => !props.habit.paused && progress.value >= props.habit.target)
+
+const pageSize = 30
+const visibleCount = ref(pageSize)
+const history = ref<HTMLUListElement>()
+async function showMore() {
+  const first = visibleCount.value
+  visibleCount.value += pageSize
+  await nextTick()
+  history.value?.children[first]?.querySelector('button')?.focus({ preventScroll: true })
+}
 
 function remove(event: MouseEvent, id: string) {
   if (props.busy) return
@@ -59,14 +69,16 @@ function remove(event: MouseEvent, id: string) {
     </div>
     <Disclosure v-if="view === 'habits'" class="habit-history" :summary="`记录 · ${habit.records.length}`">
       <p v-if="!habit.records.length">暂无记录</p>
-      <ul v-else>
-        <li v-for="entry in habit.records" :key="entry.id">
+      <ul v-else ref="history">
+        <li v-for="entry in habit.records.slice(0, visibleCount)" :key="entry.id">
           <time :datetime="entry.date">{{ entry.date }}</time>
           <span>{{ entry.amount }} {{ unit }}</span>
           <Button size="sm" variant="ghost" :aria-disabled="busy" :aria-label="`移除记录：${entry.date}，${entry.amount} ${unit}`"
             @click="remove($event, entry.id)">移除</Button>
         </li>
       </ul>
+      <Button v-if="visibleCount < habit.records.length" size="sm" variant="ghost"
+        :aria-label="`查看更多记录：${habit.title}`" @click="showMore">更多记录</Button>
     </Disclosure>
   </SurfacePanel>
 </template>

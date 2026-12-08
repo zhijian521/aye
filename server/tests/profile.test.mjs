@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { inflateSync } from 'node:zlib'
-import { avatarPng, profileInput } from '../dist/profile.js'
+import { avatarPng, profileInput } from '../dist/modules/account/profile.js'
 import { buildApp } from '../dist/app.js'
 
 test('头像只接受定长像素，不接受外链或身份字段', () => {

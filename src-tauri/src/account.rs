@@ -36,6 +36,8 @@ pub enum AccountOperation {
     UpdateProjectTodos,
     ReadHabits,
     UpdateHabits,
+    ReadHabitChanges,
+    UpdateHabitChanges,
     ReadNotesCatalog,
     ReadNoteBody,
     StoreNoteBody,
@@ -62,6 +64,8 @@ impl AccountOperation {
             UpdateProjectTodos => (Method::POST, "project-todos", true),
             ReadHabits => (Method::GET, "habits", true),
             UpdateHabits => (Method::POST, "habits", true),
+            ReadHabitChanges => (Method::GET, "habits/changes", true),
+            UpdateHabitChanges => (Method::POST, "habits/changes", true),
             ReadNotesCatalog => (Method::GET, "notes/catalog", true),
             ReadNoteBody => (Method::GET, "notes/body", true),
             StoreNoteBody => (Method::POST, "notes/body", true),
@@ -80,6 +84,9 @@ pub struct AccountRequest {
     search: Option<String>,
     action: Option<String>,
     hash: Option<String>,
+    since: Option<u32>,
+    through: Option<u32>,
+    offset: Option<u32>,
 }
 
 #[derive(Serialize)]
@@ -122,7 +129,27 @@ fn account_url(request: &AccountRequest, path: &str) -> Result<Url, &'static str
         url.query_pairs_mut().append_pair("hash", hash);
         return Ok(url);
     }
-    if let Some(page) = request.page {
+    if matches!(request.operation, AccountOperation::ReadHabitChanges) {
+        for (key, value) in [
+            ("since", request.since),
+            ("through", request.through),
+            ("offset", request.offset),
+        ] {
+            if let Some(value) = value {
+                url.query_pairs_mut().append_pair(key, &value.to_string());
+            }
+        }
+        return Ok(url);
+    }
+    if let Some(page) = request.page.filter(|_| {
+        matches!(
+            request.operation,
+            AccountOperation::Users
+                | AccountOperation::Invites
+                | AccountOperation::Workspaces
+                | AccountOperation::Audit
+        )
+    }) {
         let mut query = url.query_pairs_mut();
         query
             .append_pair("page", &page.to_string())
@@ -184,6 +211,7 @@ pub async fn request_aye_account(
             AccountOperation::StoreNoteBody => 640 * 1024,
             AccountOperation::UpdateProjectTodos
             | AccountOperation::UpdateHabits
+            | AccountOperation::UpdateHabitChanges
             | AccountOperation::UpdateNotesCatalog => 256 * 1024,
             _ => 42_000,
         };
@@ -254,6 +282,9 @@ mod tests {
             search: Some("reader & member".into()),
             action: Some("invite.redeem".into()),
             hash: None,
+            since: None,
+            through: None,
+            offset: None,
         };
         assert_eq!(
             account_url(&request, "admin/audit").unwrap().as_str(),
@@ -279,6 +310,34 @@ mod tests {
     }
 
     #[test]
+    fn habit_change_queries_are_scoped_to_the_delta_read() {
+        let request: AccountRequest = serde_json::from_value(serde_json::json!({
+            "origin": "http://127.0.0.1:3100", "operation": "readHabitChanges",
+            "since": 0, "through": 7, "offset": 200, "page": 8, "search": "ignored"
+        }))
+        .unwrap();
+        let (method, path, authenticated) = request.operation.route();
+        assert_eq!(
+            (method, path, authenticated),
+            (Method::GET, "habits/changes", true)
+        );
+        assert_eq!(
+            account_url(&request, path).unwrap().as_str(),
+            "http://127.0.0.1:3100/api/v1/habits/changes?since=0&through=7&offset=200"
+        );
+        let request = AccountRequest {
+            operation: AccountOperation::UpdateHabitChanges,
+            ..request
+        };
+        let (method, path, authenticated) = request.operation.route();
+        assert_eq!(
+            (method, path, authenticated),
+            (Method::POST, "habits/changes", true)
+        );
+        assert_eq!(account_url(&request, path).unwrap().query(), None);
+    }
+
+    #[test]
     fn note_body_reads_use_the_scoped_hash_query() {
         let mut request = AccountRequest {
             origin: "http://127.0.0.1:3100".into(),
@@ -289,6 +348,9 @@ mod tests {
             search: Some("ignored".into()),
             action: None,
             hash: Some("a1".repeat(32)),
+            since: None,
+            through: None,
+            offset: None,
         };
         let (method, path, authenticated) = request.operation.route();
         assert_eq!(

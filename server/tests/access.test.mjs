@@ -474,6 +474,7 @@ test('习惯接口校验记录并按账号隔离，旧版本不覆盖另一设�
     execute,
     getConnection: async () => ({
       execute,
+      query: noop,
       beginTransaction: noop,
       commit: noop,
       rollback: noop,

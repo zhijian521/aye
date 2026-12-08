@@ -2170,7 +2170,9 @@ test('refreshes completed tasks and project order in the background and keeps th
   const other = { id: randomUUID(), title: '第二个项目', archived: false, tasks: [] }
   let cloud: ProjectBoard = { revision: 1, projects: [project, other] }
   await page.route('**/api/v1/project-todos', route => route.fulfill({ json: cloud }))
-  await page.route('**/api/v1/habits', route => route.fulfill({ json: { revision: 0, habits: [] } }))
+  await page.route('**/api/v1/habits/changes*', route => route.fulfill({ json: {
+    status: 'ready', revision: 0, reset: !new URL(route.request().url()).searchParams.has('since'), changes: [], nextOffset: null,
+  } }))
   await page.goto('/')
   await signInForSync(page)
   const status = page.locator('.todo-sync-content')

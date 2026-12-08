@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyPluginAsync } from 'fastify'
 import type { Pool, PoolConnection } from 'mysql2/promise'
 import { z } from 'zod'
+import type { AccessControl } from '../account/access.js'
 
-import { audit, rows, transaction } from './db.js'
-import { ApiError, digest, secret } from './security.js'
+import { audit, rows, transaction } from '../../db.js'
+import { ApiError, digest, secret } from '../../security.js'
 
 const pageSchema = z.object({
   page: z.coerce.number().int().min(1).max(100000).default(1),
@@ -26,13 +27,13 @@ const auditQuerySchema = pageSchema.extend({
 })
 const pageSize = 25
 
-export function registerAdminRoutes(
-  app: FastifyInstance,
-  db: Pool,
-  prefix: string,
-  requireAdmin: (req: FastifyRequest) => Promise<{ id: string }>,
-  requireWriteAdmin: (c: PoolConnection, req: FastifyRequest) => Promise<{ id: string }>,
-) {
+export const adminRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }> = async (
+  app,
+  { db, access },
+) => {
+  const requireAdmin = (req: Parameters<AccessControl['actor']>[0]) => access.actor(req, true)
+  const requireWriteAdmin = (connection: PoolConnection, req: Parameters<AccessControl['actor']>[0]) =>
+    access.writeActor(connection, req, true)
   const lists = {
     users: `SELECT u.id, u.username, u.nickname, u.role, u.enabled, u.note, u.last_login, u.created_at, i.batch
             FROM aye_users u LEFT JOIN aye_invites i ON i.redeemed_by = u.id
@@ -49,7 +50,7 @@ export function registerAdminRoutes(
                  WHERE u.username LIKE ? ORDER BY w.created_at DESC, w.id`,
   }
   for (const [name, sql] of Object.entries(lists))
-    app.get(`${prefix}/admin/${name}`, async (req) => {
+    app.get(`/admin/${name}`, async (req) => {
       await requireAdmin(req)
       const { page, search } = pageSchema.parse(req.query)
       const q = `%${search}%`
@@ -60,7 +61,7 @@ export function registerAdminRoutes(
       )
       return { items: records.slice(0, pageSize), more: records.length > pageSize }
     })
-  app.get(`${prefix}/admin/audit`, async (req) => {
+  app.get('/admin/audit', async (req) => {
     await requireAdmin(req)
     const { page, search, action } = auditQuerySchema.parse(req.query)
     const records = await rows(
@@ -76,7 +77,7 @@ export function registerAdminRoutes(
       appliedAction: action ?? null,
     }
   })
-  app.post(`${prefix}/admin/invites`, async (req) => {
+  app.post('/admin/invites', async (req) => {
     const user = await requireAdmin(req)
     const { count, days, batch } = z
       .object({
@@ -102,7 +103,7 @@ export function registerAdminRoutes(
       return { codes }
     })
   })
-  app.post(`${prefix}/admin/revoke-invite`, async (req) => {
+  app.post('/admin/revoke-invite', async (req) => {
     const u = await requireAdmin(req)
     const { id } = z.object({ id: z.uuid() }).strict().parse(req.body)
     return transaction(db, async (c) => {
@@ -118,7 +119,7 @@ export function registerAdminRoutes(
       return { ok: true }
     })
   })
-  app.post(`${prefix}/admin/update-user`, async (req) => {
+  app.post('/admin/update-user', async (req) => {
     const admin = await requireAdmin(req)
     const op = z
       .discriminatedUnion('action', [

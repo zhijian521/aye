@@ -11,7 +11,9 @@ interface HabitCopy {
   habits: Habit[]
   baseline?: Habit[]
   cloudRevision?: number
+  cloudPositions?: Record<string, number>
   deletedIds?: string[]
+  removedCheckIns?: string[]
   pendingWriteRevision?: number
 }
 interface HabitStorage { guest: HabitCopy; accounts: Record<string, HabitCopy> }
@@ -34,7 +36,7 @@ export function importGuestHabits(owner: string, isCurrent: () => boolean) {
     const data = Array.isArray(stored) ? { guest: { version: 0, habits: stored }, accounts: {} } : stored
     if (!isCurrent() || !data.guest.habits.length) return
     const copy = data.accounts[owner] ?? emptyCopy()
-    copy.habits = mergeHabits([], data.guest.habits, copy.habits, copy.deletedIds)
+    copy.habits = mergeHabits([], data.guest.habits, copy.habits, copy.deletedIds, copy.removedCheckIns)
     copy.version++
     data.accounts[owner] = copy
     data.guest = emptyCopy()
@@ -58,20 +60,27 @@ export function prepareHabitSyncWrite(owner: string, snapshot: HabitCopy, revisi
   })
 }
 
-export function confirmHabitSync(owner: string, snapshot: HabitCopy, board: { revision: number; habits: Habit[] }, isCurrent: () => boolean) {
+export function confirmHabitSync(owner: string, snapshot: HabitCopy, board: { revision: number; habits: Habit[]; positions?: Record<string, number> }, isCurrent: () => boolean) {
   return withHabits(owner, 'readwrite', (copy, save) => {
     if (!isCurrent() || (copy.cloudRevision ?? 0) > board.revision) return
-    const habits = copy.version === snapshot.version ? board.habits : mergeHabits(snapshot.habits, copy.habits, board.habits, copy.deletedIds)
+    const habits = copy.version === snapshot.version ? board.habits : mergeHabits(snapshot.habits, copy.habits, board.habits, copy.deletedIds, copy.removedCheckIns)
     if (board.revision > (copy.pendingWriteRevision ?? -1)) {
       delete copy.pendingWriteRevision
       const cloudIds = new Set(board.habits.map(habit => habit.id))
       const unconfirmed = copy.deletedIds?.filter(id => cloudIds.has(id))
       if (unconfirmed?.length) copy.deletedIds = unconfirmed
       else delete copy.deletedIds
+      if (copy.removedCheckIns?.length) {
+        const recorded = new Set(board.habits.flatMap(habit => habit.records.map(record => `${habit.id}/${record.id}`)))
+        copy.removedCheckIns = copy.removedCheckIns.filter(key => recorded.has(key))
+        if (!copy.removedCheckIns.length) delete copy.removedCheckIns
+      }
     }
     copy.habits = habits
     copy.baseline = board.habits
     copy.cloudRevision = board.revision
+    if (board.positions) copy.cloudPositions = board.positions
+    else delete copy.cloudPositions
     copy.version++
     save()
     return { copy, newerLocalWrite: !sameHabits(habits, board.habits) }
@@ -127,6 +136,8 @@ export function changeHabit(change: HabitChange, owner?: string) {
         if (!Number.isSafeInteger(change.amount) || change.amount < 1 || change.amount > max) throw new Error(`请输入 1–${max} 的整数。`)
         existing.records.unshift({ id: createProjectTodoId(), date: localDate(), amount: change.amount })
       } else {
+        if (!existing.records.some(record => record.id === change.recordId)) return { habits, version: copy.version }
+        if (owner && copy.pendingWriteRevision !== undefined) (copy.removedCheckIns ??= []).push(`${change.id}/${change.recordId}`)
         existing.records = existing.records.filter(record => record.id !== change.recordId)
       }
     }

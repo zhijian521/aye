@@ -1,7 +1,7 @@
 export type AccountOperation = 'health' | 'login' | 'register' | 'logout' | 'saveProfile'
   | 'users' | 'invites' | 'workspaces' | 'audit' | 'createInvite' | 'revokeInvite' | 'updateUser'
   | 'readProjectTodos' | 'updateProjectTodos'
-  | 'readHabits' | 'updateHabits'
+  | 'readHabits' | 'updateHabits' | 'readHabitChanges' | 'updateHabitChanges'
   | 'readNotesCatalog' | 'readNoteBody' | 'storeNoteBody' | 'updateNotesCatalog'
 
 export interface AccountServiceRequest {
@@ -13,6 +13,9 @@ export interface AccountServiceRequest {
   search?: string
   action?: string
   hash?: string
+  since?: number
+  through?: number
+  offset?: number
 }
 
 export type AccountServiceTransport = (request: AccountServiceRequest) => Promise<{ status: number; data: unknown }>

@@ -57,11 +57,11 @@ export async function rows<T extends RowDataPacket = RowDataPacket>(
 export async function transaction<T>(
   db: Pool,
   fn: (c: PoolConnection) => Promise<T>,
-  isolation?: 'READ COMMITTED',
+  isolation?: 'READ COMMITTED' | 'REPEATABLE READ',
 ) {
   const c = await db.getConnection()
   try {
-    if (isolation) await c.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED')
+    if (isolation) await c.query(`SET TRANSACTION ISOLATION LEVEL ${isolation}`)
     await c.beginTransaction()
     const result = await fn(c)
     await c.commit()
@@ -86,12 +86,9 @@ export async function verifySchema(db: Pool) {
     'SELECT expires_at FROM aye_sessions FORCE INDEX (idx_aye_sessions_expiry) LIMIT 0',
     'SELECT owner_id,revision,projects FROM aye_project_todos LIMIT 0',
     'SELECT owner_id,revision,habits FROM aye_habits LIMIT 0',
+    'SELECT owner_id,habit_id,record_id,revision,payload FROM aye_habit_items LIMIT 0',
     'SELECT owner_id,revision,entries FROM aye_note_catalogs LIMIT 0',
     'SELECT owner_id,hash,markdown,bytes,referenced,retained_at FROM aye_note_bodies LIMIT 0',
   ])
     await db.query(sql)
-}
-
-export async function pruneSessions(db: Pool) {
-  await db.execute('DELETE FROM aye_sessions WHERE expires_at<=UTC_TIMESTAMP() ORDER BY expires_at LIMIT 500')
 }

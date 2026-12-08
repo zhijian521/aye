@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import type { HabitBoard } from '../src/contracts/habits'
+import type { HabitBoard, HabitCloudChange } from '../src/contracts/habits'
 
 async function newHabit(page: Page, title: string, period: string, unit: string, target: string) {
   const trigger = page.getByRole('button', { name: '新建习惯', exact: true })
@@ -342,6 +342,7 @@ test('imports habits and syncs check-ins and deletions across devices after reco
       json: { token: 'a'.repeat(43), user: { id: 'reader', username: 'reader', nickname: '读者', role: 'member' } },
     }))
     await client.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
+    await client.route('**/api/v1/habits/changes*', route => route.fulfill({ status: 404, json: { error: 'Not found' } }))
     await client.route('**/api/v1/habits', route => {
       if (canDisconnect && offline) return route.abort('internetdisconnected')
       if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
@@ -469,6 +470,7 @@ test('a deleted habit stays deleted after reload when its creation receipt was l
     json: { token: 'a'.repeat(43), user: { id: 'reader', username: 'reader', nickname: '读者', role: 'member' } },
   }))
   await page.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
+  await page.route('**/api/v1/habits/changes*', route => route.fulfill({ status: 404, json: { error: 'Not found' } }))
   await page.route('**/api/v1/habits', route => {
     if (offline) return route.abort('internetdisconnected')
     if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
@@ -517,6 +519,7 @@ test('does not clear a deletion while another window can still commit an older h
     json: { token: 'a'.repeat(43), user: { id: 'reader', username: 'reader', nickname: '读者', role: 'member' } },
   }))
   await context.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
+  await context.route('**/api/v1/habits/changes*', route => route.fulfill({ status: 404, json: { error: 'Not found' } }))
   await context.route('**/api/v1/habits', async route => {
     if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
     const { revision, habits } = route.request().postDataJSON() as HabitBoard
@@ -556,4 +559,74 @@ test('does not clear a deletion while another window can still commit an older h
     await expect.poll(() => cloud).toEqual({ revision: 2, habits: [] })
     await expect(other.getByRole('button', { name: '拉伸', exact: true })).toHaveCount(0)
   } finally { release(); await other.close() }
+})
+
+test('habit delta pages retry as one revision and lost check-in receipts do not duplicate or restore records', async ({ page }) => {
+  const goalId = '00000000-0000-4000-8000-000000000010'
+  const goal: HabitCloudChange = { type: 'goal', habitId: goalId,
+    value: { title: '增量习惯', period: 'day', unit: 'times', target: 2, paused: false, position: 0 } }
+  const prior: HabitCloudChange[] = Array.from({ length: 201 }, (_, i) => ({ type: 'record', habitId: goalId,
+    recordId: `00000000-0000-4000-8001-${String(i).padStart(12, '0')}`, value: { date: '2026-01-01', amount: 1 } }))
+  const writes: HabitCloudChange[][] = []
+  const reads: URLSearchParams[] = []
+  const indexed = new Map<string, { revision: number; change: HabitCloudChange }>([['goal', { revision: 1, change: goal }], ...prior.map(change => [change.type === 'record' ? change.recordId : 'goal', { revision: 1, change }] as const)])
+  let revision = 1
+  let legacyCalls = 0
+  let changedDuringFirstPage = false
+  let loseReceipt = true
+  await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route('**/api/v1/login', route => route.fulfill({
+    json: { token: 'a'.repeat(43), user: { id: 'reader', username: 'reader', nickname: '读者', role: 'member' } },
+  }))
+  await page.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
+  await page.route('**/api/v1/habits', route => { legacyCalls++; return route.abort('failed') })
+  await page.route('**/api/v1/habits/changes*', async route => {
+    if (route.request().method() === 'POST') {
+      const input = route.request().postDataJSON() as { revision: number; changes: HabitCloudChange[] }
+      if (input.revision !== revision) return route.fulfill({ json: { status: 'conflict', revision } })
+      revision++
+      writes.push(input.changes)
+      for (const change of input.changes) indexed.set(change.type === 'goal' ? 'goal' : change.recordId, { revision, change })
+      if (loseReceipt) { loseReceipt = false; return route.abort('failed') }
+      return route.fulfill({ json: { status: 'saved', revision } })
+    }
+    const query = new URL(route.request().url()).searchParams
+    reads.push(query)
+    const offset = Number(query.get('offset') ?? '0')
+    if (offset && !changedDuringFirstPage) {
+      changedDuringFirstPage = true
+      revision++
+      const oldest = prior[0]
+      if (oldest.type === 'record') indexed.set(oldest.recordId, { revision, change: { ...oldest, value: null } })
+      return route.fulfill({ json: { status: 'conflict' } })
+    }
+    const items = [...indexed.values()].filter(entry => entry.revision > Number(query.get('since') ?? '0'))
+    return route.fulfill({ json: { status: 'ready', revision, reset: !query.has('since'),
+      changes: items.slice(offset, offset + 200).map(entry => entry.change), nextOffset: items.length > offset + 200 ? offset + 200 : null } })
+  })
+  await page.goto('/')
+  await signInForHabits(page)
+  await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+  await page.getByRole('radio', { name: '习惯', exact: true }).press('Space')
+  const card = page.getByRole('article', { name: '增量习惯', exact: true })
+  await expect(card.locator('summary')).toContainText('记录 · 200')
+  expect(reads.some(query => query.get('through') === '1' && query.get('offset') === '200')).toBe(true)
+  expect(reads.some(query => query.get('through') === '2' && query.get('offset') === '200')).toBe(true)
+  await card.locator('summary').press('Enter')
+  await expect(card.locator('li')).toHaveCount(30)
+  await card.getByRole('button', { name: '查看更多记录：增量习惯' }).press('Enter')
+  await expect(card.locator('li')).toHaveCount(60)
+  await expect(card.locator('li').nth(30).getByRole('button')).toBeFocused()
+  await card.getByRole('button', { name: '记 1 次：增量习惯' }).press('Enter')
+  await expect.poll(() => writes.length).toBe(1)
+  expect(writes[0]).toEqual([expect.objectContaining({ type: 'record', value: { date: '2026-12-08', amount: 1 } })])
+  await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '1 / 2 次')
+  await card.getByRole('button', { name: '移除记录：2026-12-08，1 次' }).press('Enter')
+  await expect.poll(() => writes.length).toBe(2)
+  expect(writes[1]).toEqual([{ ...writes[0][0], value: null }])
+  await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '0 / 2 次')
+  expect(reads.some(query => query.get('since') === '2')).toBe(true)
+  expect(legacyCalls).toBe(0)
 })

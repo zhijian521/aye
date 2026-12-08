@@ -391,6 +391,7 @@ test('notes sync compares first-use libraries, merges independent edits and reso
   })
   await openNotes(page)
   await notes(page).getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新建文档', exact: true }).press('Enter')
+  await expect(editor(page)).toBeFocused()
   await rename(page, '本机文档')
   await edit(page, '# 本机正文')
   await page.getByRole('button', { name: '账号登录', exact: true }).press('Enter')

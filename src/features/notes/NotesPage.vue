@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Archive, Code, Download, Ellipsis, Eye, FileText, FolderOpen, Pencil, Plus, RefreshCw, Upload } from '@lucide/vue'
+import { Archive, Code, Download, Ellipsis, Eye, FileText, FolderOpen, PanelRightClose, PanelRightOpen, Pencil, Plus, RefreshCw, Upload } from '@lucide/vue'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 import type { NotesEntry } from '../../contracts/notes'
 import { ActionMenu, Button, ConfirmDialog, Dialog, EmptyState, FileField, IconButton, InlineNotice, LoadingState,
-  PageHeading, SelectField, SidebarToggle, SurfacePanel, TextField, ZhijianIcons } from '../../ui'
+  PageHeading, SelectField, SurfacePanel, TextField, ZhijianIcons, vTooltip } from '../../ui'
 import NotesBreadcrumb from './NotesBreadcrumb.vue'
 import NotesLibrary from './NotesLibrary.vue'
 import NotesSyncDialog from './NotesSyncDialog.vue'
@@ -26,6 +26,7 @@ const compact = ref(true)
 const drawerOpen = ref(false)
 const directoryId = useId()
 const directoryVisible = computed(() => compact.value ? drawerOpen.value : directoryOpen.value)
+const directoryToggleLabel = computed(() => directoryVisible.value ? '收起目录' : '展开目录')
 const reading = ref(false)
 const sourceMode = ref(false)
 const trashOpen = ref(false)
@@ -280,18 +281,17 @@ async function openLink(event: MouseEvent) {
           <template #icon><RefreshCw class="zj-icon" aria-hidden="true" /></template>{{ syncLabels[syncStatus] }}
         </Button>
         <Button v-if="documentReady && reading" size="sm" variant="secondary" @click="resumeEditing">继续编辑</Button>
-        <Button v-else-if="documentReady" size="sm" :variant="sourceMode ? 'secondary' : 'ghost'"
-          :aria-pressed="sourceMode" @click="sourceMode = !sourceMode">
-          <template #icon><Code class="zj-icon" aria-hidden="true" /></template>源码
-        </Button>
-        <IconButton v-if="currentDocument" :icon="Pencil" label="重命名文档" size="sm" @click="showAction('rename')" />
+        <IconButton v-else-if="documentReady" v-tooltip:bottom="'源码'" class="source-toggle" :icon="Code" label="源码"
+          size="sm" variant="secondary" :aria-pressed="sourceMode" @click="sourceMode = !sourceMode" />
+        <IconButton v-if="currentDocument" :icon="Pencil" label="重命名文档" size="sm" variant="secondary" @click="showAction('rename')" />
         <ActionMenu label="笔记操作" :items="menu" :disabled="busy || loading" @select="selectMenu">
           <template #default="{ triggerAttrs, openMenu }">
-            <IconButton v-bind="triggerAttrs" :icon="Ellipsis" label="笔记操作" size="sm" :disabled="busy || loading" @click="openMenu" />
+            <IconButton v-bind="triggerAttrs" :icon="Ellipsis" label="笔记操作" size="sm" variant="secondary" :disabled="busy || loading" @click="openMenu" />
           </template>
         </ActionMenu>
-        <SidebarToggle class="directory-toggle" :expanded="directoryVisible" :aria-controls="directoryId"
-          expand-label="展开目录" collapse-label="收起目录" :aria-haspopup="compact ? 'dialog' : undefined" @toggle="toggleDirectory" />
+        <IconButton v-tooltip:bottom="directoryToggleLabel" :icon="directoryVisible ? PanelRightClose : PanelRightOpen"
+          :label="directoryToggleLabel" size="sm" variant="secondary" :aria-expanded="directoryVisible"
+          :aria-controls="directoryId" :aria-haspopup="compact ? 'dialog' : undefined" @click="toggleDirectory" />
       </template>
     </PageHeading>
     <InlineNotice v-if="notice || (syncMessage && syncStatus === 'offline')" tone="warning" role="status">{{ notice || syncMessage }}</InlineNotice>
@@ -433,8 +433,7 @@ async function openLink(event: MouseEvent) {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-inline-size: 0;
 }
 .folder-page header { justify-content: space-between; }
-.directory-toggle { align-self: center; }
-.directory-toggle :deep(.zj-icon) { scale: -1 1; }
+.source-toggle[aria-pressed='true'] { --zj-button-secondary-shadow: var(--zj-inset-shadow); }
 .notes-layout {
   display: grid;
   flex: 1;

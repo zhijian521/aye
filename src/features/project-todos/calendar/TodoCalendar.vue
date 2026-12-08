@@ -110,8 +110,9 @@ async function dismissDayList(open: boolean) {
   listOpen.value = open
   if (open) return
   await nextTick()
-  // Completing the last task can remove the dialog's opener while it is open.
-  if (document.activeElement !== document.body) return
+  // The browser may focus a different control if the original trigger disappeared.
+  const trigger = root.value?.querySelector<HTMLButtonElement>(`[data-day-list="${expandedDate.value}"]`)
+  if (trigger?.getClientRects().length) return
   selected.value = expandedDate.value
   await nextTick()
   focusSelectedDay()
@@ -169,16 +170,16 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
         <Button size="sm" variant="ghost" @click="selectToday">今天</Button>
       </div>
       <div class="calendar-controls">
-        <IconButton v-if="ready && supportsPlanning" :icon="Plus" size="sm" label="新增待办" title="为选中日期新增待办"
+        <IconButton v-if="ready && supportsPlanning" :icon="Plus" size="sm" variant="secondary" label="新增待办" title="为选中日期新增待办"
           aria-haspopup="dialog" :aria-disabled="createDisabled" @click="add(selected)" />
         <ActionMenu label="日历显示选项" :items="layerItems" @select="toggleLayer">
           <template #default="{ triggerAttrs, openMenu }">
-            <IconButton v-bind="triggerAttrs" size="sm" :icon="SlidersHorizontal" label="显示选项" @click="openMenu" />
+            <IconButton v-bind="triggerAttrs" size="sm" variant="secondary" :icon="SlidersHorizontal" label="显示选项" @click="openMenu" />
           </template>
         </ActionMenu>
         <div class="period-stepper">
-          <IconButton size="sm" :icon="ChevronLeft" :label="view === 'month' ? '上个月' : '上一周'" @click="shiftPeriod(-1)" />
-          <IconButton size="sm" :icon="ChevronRight" :label="view === 'month' ? '下个月' : '下一周'" @click="shiftPeriod(1)" />
+          <IconButton size="sm" variant="secondary" :icon="ChevronLeft" :label="view === 'month' ? '上个月' : '上一周'" @click="shiftPeriod(-1)" />
+          <IconButton size="sm" variant="secondary" :icon="ChevronRight" :label="view === 'month' ? '下个月' : '下一周'" @click="shiftPeriod(1)" />
         </div>
       </div>
     </header>
@@ -210,7 +211,7 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
           </div>
           <CalendarTaskList v-if="day.entries.length" class="cell-tasks" compact :date="day.date" :entries="day.entries"
             :busy="busy" @complete="(entry, completed) => complete(entry, completed, day.date)" @open-task="openTask" />
-          <button v-if="day.entries.length" type="button" class="cell-count"
+          <button v-if="day.entries.length" type="button" class="cell-count" :data-day-list="day.date"
             :aria-label="`查看${dayLabel(day.date)}的全部待办`" aria-haspopup="dialog" @click="showDayList(day.date)">
             {{ day.entries.length }} 项
           </button>
@@ -247,10 +248,17 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
 .period-controls > :not(.calendar-period) { flex: none; }
 .calendar-views { margin-inline-end: 4px; }
 .period-stepper {
-  gap: 1px;
-  border-radius: var(--zj-radius);
-  background: var(--zj-control-track);
-  box-shadow: var(--zj-inset-shadow);
+  position: relative;
+  margin-inline-start: 4px;
+  padding-inline-start: 11px;
+}
+.period-stepper::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  block-size: 18px;
+  border-inline-start: 1px solid var(--zj-border);
+  box-shadow: 1px 0 #ffffff28;
 }
 .calendar-toolbar :deep(.zj-button.is-ghost) {
   --_button-hover: var(--calendar-hover);

@@ -445,3 +445,72 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
     assert.deepEqual(lastBoard.projects, fixture.finalProjects)
   })
 })
+
+test('习惯接口校验记录并按账号隔离，旧版本不覆盖另一设备打卡', async (t) => {
+  const alice = 'a'.repeat(43)
+  const bob = 'b'.repeat(43)
+  const owners = new Map([
+    [digest(alice), { id: 'alice', role: 'member' }],
+    [digest(bob), { id: 'bob', role: 'admin' }],
+  ])
+  const boards = new Map()
+  let lockedReads = 0
+  const execute = async (sql, [key, revision, habits] = []) => {
+    if (sql.includes('FROM aye_sessions s JOIN aye_users')) return [owners.has(key) ? [owners.get(key)] : []]
+    if (sql.startsWith('SELECT user_id FROM aye_sessions'))
+      return [owners.has(key) ? [{ user_id: owners.get(key).id }] : []]
+    if (sql.includes('FROM aye_users WHERE id=')) return [[...owners.values()].filter(({ id }) => id === key)]
+    if (sql.startsWith('SELECT digest FROM aye_sessions')) return [owners.has(key) ? [{ digest: key }] : []]
+    if (sql.startsWith('SELECT revision,habits FROM aye_habits WHERE owner_id=')) {
+      if (sql.endsWith(' FOR UPDATE')) lockedReads++
+      return [boards.has(key) ? [boards.get(key)] : []]
+    }
+    assert.match(sql, /^INSERT INTO aye_habits/)
+    boards.set(key, { revision, habits })
+    return [{}]
+  }
+  const noop = () => {}
+  const app = await buildApp({
+    execute,
+    getConnection: async () => ({
+      execute,
+      beginTransaction: noop,
+      commit: noop,
+      rollback: noop,
+      release: noop,
+    }),
+  })
+  t.after(() => app.close())
+  const url = '/api/v1/habits'
+  const read = (token) => app.inject({ url, headers: token ? { authorization: `Bearer ${token}` } : {} })
+  const write = (token, payload) =>
+    app.inject({ method: 'POST', url, payload, headers: token ? { authorization: `Bearer ${token}` } : {} })
+  const entry = { id: randomUUID(), date: '2026-12-07', amount: 1 }
+  const goal = {
+    id: randomUUID(),
+    title: '跑步',
+    period: 'week',
+    unit: 'times',
+    target: 3,
+    paused: false,
+    records: [entry],
+  }
+  assert.equal((await read()).statusCode, 401)
+  assert.equal((await write(undefined, { revision: 0, habits: [goal] })).statusCode, 401)
+  assert.equal((await write(alice, { revision: 0, habits: [goal], owner: 'bob' })).statusCode, 400)
+  assert.equal(
+    (await write(alice, { revision: 0, habits: [{ ...goal, records: [entry, entry] }] })).statusCode,
+    400,
+  )
+  assert.deepEqual((await write(alice, { revision: 0, habits: [goal] })).json(), {
+    status: 'saved',
+    board: { revision: 1, habits: [goal] },
+  })
+  assert.deepEqual((await read(bob)).json(), { revision: 0, habits: [] })
+  assert.deepEqual((await write(alice, { revision: 0, habits: [] })).json(), {
+    status: 'conflict',
+    board: { revision: 1, habits: [goal] },
+  })
+  assert.deepEqual((await read(alice)).json(), { revision: 1, habits: [goal] })
+  assert.equal(lockedReads, 2)
+})

@@ -15,6 +15,7 @@ import { componentNavigation, useComponentDirectory } from '../features/componen
 import SettingsPage from '../features/settings/SettingsPage.vue'
 import type { Alarms } from '../features/fantasy-assistant/tools/alarms'
 import { createNotesWorkspace } from '../features/notes/notes-workspace'
+import type { HabitSync } from '../features/project-todos/habits/habit-sync'
 import type { ProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import WorkbenchHome from '../features/workbench/WorkbenchHome.vue'
 import { EmptyState, LoadingState, ZhijianIcons } from '../ui'
@@ -47,7 +48,7 @@ interface WorkspaceContext {
   alarms: Alarms
   account: Account
   projectSync: ProjectTodosSync
-  openProjectSyncSettings: () => void
+  habitSync: HabitSync
   accountSettings: () => VNode
   serviceSettings: () => VNode
 }
@@ -105,7 +106,7 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
 ]
 
 export function createWorkspacePages({
-  desktop, navigate, alarms, account, accountSettings, serviceSettings, projectSync, openProjectSyncSettings,
+  desktop, navigate, alarms, account, accountSettings, serviceSettings, projectSync, habitSync,
 }: WorkspaceContext) {
   const homePage = ref(homeItem.id)
   const notesActive = computed(() => homePage.value === notesItem.id)
@@ -159,8 +160,8 @@ export function createWorkspacePages({
           key: account.sessionId.value,
           title: label,
           sync: projectSync,
+          habitSync,
           openExternal: desktop ? openDesktopTaskLink : undefined,
-          onSyncSettings: openProjectSyncSettings,
         })
         return h(WorkbenchHome, { description, destinations: homeDestinations, onNavigate: navigate })
       },
@@ -249,7 +250,7 @@ export function createWorkspacePages({
       subpage: { selected: preferences, resetOnEntry: generalItem.id },
       content: ({ description }) => {
         if (preferences.value === 'account-profile') return accountSettings()
-        if (preferences.value === projectSyncItem.id) return h(ProjectSyncSettings, { sync: projectSync })
+        if (preferences.value === projectSyncItem.id) return h(ProjectSyncSettings, { sync: projectSync, habits: habitSync })
         return h(SettingsPage, { description }, { default: serviceSettings })
       },
     },

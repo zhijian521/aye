@@ -34,6 +34,8 @@ pub enum AccountOperation {
     UpdateUser,
     ReadProjectTodos,
     UpdateProjectTodos,
+    ReadHabits,
+    UpdateHabits,
     ReadNotesCatalog,
     ReadNoteBody,
     StoreNoteBody,
@@ -58,6 +60,8 @@ impl AccountOperation {
             UpdateUser => (Method::POST, "admin/update-user", true),
             ReadProjectTodos => (Method::GET, "project-todos", true),
             UpdateProjectTodos => (Method::POST, "project-todos", true),
+            ReadHabits => (Method::GET, "habits", true),
+            UpdateHabits => (Method::POST, "habits", true),
             ReadNotesCatalog => (Method::GET, "notes/catalog", true),
             ReadNoteBody => (Method::GET, "notes/body", true),
             StoreNoteBody => (Method::POST, "notes/body", true),
@@ -130,11 +134,27 @@ fn account_url(request: &AccountRequest, path: &str) -> Result<Url, &'static str
     Ok(url)
 }
 
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum AccountRequestError {
+    Message(&'static str),
+    Network {
+        kind: &'static str,
+        message: &'static str,
+    },
+}
+
+impl From<&'static str> for AccountRequestError {
+    fn from(message: &'static str) -> Self {
+        Self::Message(message)
+    }
+}
+
 #[tauri::command]
 pub async fn request_aye_account(
     client: tauri::State<'_, AccountHttp>,
     request: AccountRequest,
-) -> Result<AccountResponse, String> {
+) -> Result<AccountResponse, AccountRequestError> {
     let (method, path, authenticated) = request.operation.route();
     let url = account_url(&request, path)?;
     let response_limit = if matches!(request.operation, AccountOperation::ReadNoteBody) {
@@ -162,9 +182,9 @@ pub async fn request_aye_account(
         let body = body.to_string();
         let limit = match request.operation {
             AccountOperation::StoreNoteBody => 640 * 1024,
-            AccountOperation::UpdateProjectTodos | AccountOperation::UpdateNotesCatalog => {
-                256 * 1024
-            }
+            AccountOperation::UpdateProjectTodos
+            | AccountOperation::UpdateHabits
+            | AccountOperation::UpdateNotesCatalog => 256 * 1024,
             _ => 42_000,
         };
         if body.len() > limit {
@@ -174,9 +194,22 @@ pub async fn request_aye_account(
             .header(header::CONTENT_TYPE, "application/json")
             .body(body);
     }
-    let network_error = |_| "无法连接服务，请检查地址、网络和 HTTPS 证书。";
+    let network_error = |_| AccountRequestError::Network {
+        kind: "network",
+        message: "无法连接服务，请检查地址、网络和 HTTPS 证书。",
+    };
     let mut response = outgoing.send().await.map_err(network_error)?;
     let status = response.status();
+    let invalid_response = |message| {
+        if status.is_client_error() || status.is_server_error() {
+            Ok(AccountResponse {
+                status: status.as_u16(),
+                data: serde_json::json!({ "error": message }),
+            })
+        } else {
+            Err(AccountRequestError::Message(message))
+        }
+    };
     if status.is_redirection()
         || !response
             .headers()
@@ -184,16 +217,22 @@ pub async fn request_aye_account(
             .and_then(|value| value.to_str().ok())
             .is_some_and(|value| value.starts_with("application/json"))
     {
-        return Err("未收到 Aye 服务响应，请检查服务地址。".into());
+        return invalid_response("未收到 Aye 服务响应，请检查服务地址。");
     }
     let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(network_error)? {
-        if bytes.len() + chunk.len() > response_limit {
-            return Err("服务响应过大。".into());
+    loop {
+        match response.chunk().await {
+            Ok(None) => break,
+            Ok(Some(chunk)) if bytes.len() + chunk.len() <= response_limit => {
+                bytes.extend_from_slice(&chunk);
+            }
+            Ok(Some(_)) => return invalid_response("服务响应过大。"),
+            Err(_) => return invalid_response("无法读取服务响应。"),
         }
-        bytes.extend_from_slice(&chunk);
     }
-    let data = serde_json::from_slice(&bytes).map_err(|_| "服务响应格式不正确。")?;
+    let Ok(data) = serde_json::from_slice(&bytes) else {
+        return invalid_response("服务响应格式不正确。");
+    };
     Ok(AccountResponse {
         status: status.as_u16(),
         data,
@@ -224,6 +263,18 @@ mod tests {
         assert_eq!(
             account_url(&request, "admin/users").unwrap().as_str(),
             "https://aye.example.org/api/v1/admin/users?page=2&search=reader+%26+member"
+        );
+    }
+
+    #[test]
+    fn habit_sync_uses_only_authenticated_habit_routes() {
+        assert_eq!(
+            AccountOperation::ReadHabits.route(),
+            (Method::GET, "habits", true)
+        );
+        assert_eq!(
+            AccountOperation::UpdateHabits.route(),
+            (Method::POST, "habits", true)
         );
     }
 

@@ -221,6 +221,16 @@ export const localProjectTodos: ProjectTodosApi = {
   }),
 }
 
+/** When the network is lost, only append to the same account's unchanged mirrored board. */
+export function saveDisconnectedProjectCommand(owner: string, revision: number, command: ProjectTodoCommand, isCurrent: () => boolean) {
+  return withBoard('readwrite', (board, persist) => {
+    if (!isCurrent() || board.lastSync?.owner !== owner || board.revision !== revision) return
+    const result = saveLocalProjectBoard(board, revision, command)
+    if (board.revision !== revision) persist(board)
+    return { ...result, pendingSync: true as const }
+  })
+}
+
 export const readLocalProjectBoard = () => withBoard('readonly', board => board)
 
 /** 在同一事务中验证版本并更新本机清单及其云端同步记录。 */

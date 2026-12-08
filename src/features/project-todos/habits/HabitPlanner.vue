@@ -1,27 +1,30 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
-import { Button, Checkbox, Dialog, EmptyState, InlineNotice, LoadingState, SelectField, TextField } from '../../../ui'
+import { Button, Checkbox, ConfirmDialog, Dialog, EmptyState, InlineNotice, LoadingState, SelectField, TextField } from '../../../ui'
 import TodoCardGrid from '../TodoCardGrid.vue'
 import HabitCard from './HabitCard.vue'
 import { habitPeriods, habitUnits, periodNames, unitNames } from './habits'
 import type { Habit, HabitGoal } from './habits'
-import { changeHabit, readHabits } from './local-habits'
+import type { HabitChange } from './local-habits'
+import type { HabitSync } from './habit-sync'
 
-const props = defineProps<{ view: 'habits' | 'today' | 'upcoming' | null }>()
+const props = defineProps<{ view: 'habits' | 'today' | 'upcoming' | null; sync: HabitSync }>()
 const emit = defineEmits<{ returnFocus: []; saved: [text: string]; failed: [text: string] }>()
 const planner = useTemplateRef<HTMLElement>('planner')
 const periods = habitPeriods.map(value => ({ value, label: periodNames[value] }))
 const units = habitUnits.map(value => ({ value, label: unitNames[value] }))
-const habits = shallowRef<Habit[]>([])
-const loading = ref(true)
+const { habits, loading } = props.sync
 const busy = ref(false)
-const loadError = ref('')
+const loadError = computed(() => !props.sync.session.value ? props.sync.error.value : '')
 const now = ref(new Date())
 const open = ref(false)
 const edit = ref<{ kind: 'goal'; original?: { id: string; goal: HabitGoal }; goal: HabitGoal } | { kind: 'record'; habit: Habit }>()
 const quantity = ref('')
 const dialogError = ref('')
+const removalOpen = ref(false)
+const removalError = ref('')
+const removalTarget = computed(() => edit.value?.kind === 'goal' ? edit.value.original : undefined)
 const managing = computed(() => props.view === 'habits')
 const upcoming = computed(() => props.view === 'upcoming')
 const canCreate = computed(() => managing.value && !loading.value && !loadError.value && !busy.value)
@@ -32,10 +35,14 @@ defineExpose({ canCreate, createGoal })
 const visibleHabits = computed(() => managing.value
   ? [...habits.value].sort((a, b) => Number(a.paused) - Number(b.paused))
   : habits.value.filter(habit => !habit.paused))
-const heading = computed(() => managing.value ? '周期目标' : upcoming.value ? '未来 7 天的习惯' : '今日习惯')
+const heading = computed(() => upcoming.value ? '未来 7 天的习惯' : '今日习惯')
 const dialogTitle = computed(() => edit.value?.kind === 'record' ? '记录时长' : edit.value?.original ? '编辑习惯' : '新建习惯')
 let timer: ReturnType<typeof setInterval>
-let readId = 0
+watch(props.sync.session, () => {
+  removalOpen.value = false
+  open.value = false
+  edit.value = undefined
+})
 
 watch(open, async isOpen => {
   const draft = edit.value
@@ -49,40 +56,17 @@ watch(open, async isOpen => {
   else emit('returnFocus')
 })
 
-async function load(showLoading = true) {
-  const request = ++readId
-  if (showLoading) {
-    loading.value = true
-    loadError.value = ''
-  }
-  try {
-    const current = await readHabits()
-    if (request !== readId) return
-    habits.value = current
-    loadError.value = ''
-  } catch (cause) {
-    if (request !== readId) return
-    if (showLoading) loadError.value = message(cause)
-    else emit('failed', message(cause))
-  } finally {
-    if (showLoading && request === readId) loading.value = false
-  }
-}
-
 function refreshDate() { now.value = new Date() }
 
 function refreshOnFocus() {
   refreshDate()
-  if (props.view && !busy.value && !loading.value) void load(false)
 }
 
 onMounted(() => {
-  void load()
   timer = setInterval(refreshDate, 30_000)
   window.addEventListener('focus', refreshOnFocus)
 })
 onUnmounted(() => {
-  ++readId
   clearInterval(timer)
   window.removeEventListener('focus', refreshOnFocus)
 })
@@ -105,19 +89,19 @@ function message(cause: unknown) {
   return cause instanceof Error ? cause.message : '本机习惯保存失败，请重试。'
 }
 
-async function update(change: Parameters<typeof changeHabit>[0], confirmation: string) {
+async function update(change: HabitChange, confirmation: string) {
   if (busy.value) return false
-  ++readId
-  const inDialog = open.value
-  if (inDialog) dialogError.value = ''
+  const session = props.sync.session.value
+  const error = removalOpen.value ? removalError : open.value ? dialogError : undefined
+  if (error) error.value = ''
   function reportError(text: string) {
-    if (inDialog) dialogError.value = text
+    if (error) error.value = text
     else emit('failed', text)
   }
   busy.value = true
   try {
-    const result = await changeHabit(change)
-    habits.value = result.habits
+    const result = await props.sync.change(change)
+    if (session !== props.sync.session.value) return false
     refreshDate()
     if (result.conflict) {
       reportError(result.conflict)
@@ -126,7 +110,7 @@ async function update(change: Parameters<typeof changeHabit>[0], confirmation: s
     emit('saved', confirmation)
     return true
   } catch (cause) {
-    reportError(message(cause))
+    if (session === props.sync.session.value) reportError(message(cause))
     return false
   } finally {
     busy.value = false
@@ -140,6 +124,21 @@ function record(habit: Habit) {
     edit.value = { kind: 'record', habit }
     showDialog('')
   }
+}
+
+function requestRemoval() {
+  removalError.value = ''
+  removalOpen.value = true
+}
+
+async function removeHabit() {
+  const target = removalTarget.value
+  const session = props.sync.session.value
+  if (!target || !await update({ type: 'delete', id: target.id }, '已删除习惯')) return
+  removalOpen.value = false
+  // Let the nested dialog close before returning focus to the list.
+  await nextTick()
+  if (session === props.sync.session.value) open.value = false
 }
 
 async function submit() {
@@ -166,14 +165,11 @@ async function submit() {
 
 <template>
   <section v-if="view && (managing || visibleHabits.length || loadError)" ref="planner" class="habit-planner" :aria-label="managing ? '习惯目标' : heading">
-    <header class="habit-toolbar">
-      <h2>{{ heading }}</h2>
-      <span v-if="managing" class="habit-storage">仅本机保存</span>
-    </header>
+    <h2 v-if="!managing" class="habit-heading">{{ heading }}</h2>
     <LoadingState v-if="loading" label="正在读取习惯…" />
     <InlineNotice v-else-if="loadError" role="alert" tone="warning">
       {{ loadError }}
-      <template #actions><Button size="sm" @click="load()">重新读取</Button></template>
+      <template #actions><Button size="sm" @click="sync.refresh()">重新读取</Button></template>
     </InlineNotice>
     <EmptyState v-else-if="!visibleHabits.length" title="暂无习惯" />
     <TodoCardGrid v-else class="habit-grid">
@@ -196,20 +192,25 @@ async function submit() {
       <TextField v-else v-model="quantity" label="实际分钟数" inputmode="numeric" maxlength="4" autofocus required />
       <InlineNotice v-if="dialogError" role="alert" tone="warning">{{ dialogError }}</InlineNotice>
       <div class="habit-form-actions">
-        <Button size="sm" :disabled="busy" @click="open = false">取消</Button>
+        <Button v-if="removalTarget" class="habit-remove-action" size="sm" variant="ghost" aria-haspopup="dialog"
+          :disabled="busy" @click="requestRemoval">删除习惯</Button>
+        <Button class="habit-cancel-action" size="sm" :disabled="busy" @click="open = false">取消</Button>
         <Button size="sm" variant="primary" type="submit" :aria-disabled="busy">{{ edit.kind === 'record' ? '保存记录' : '保存习惯' }}</Button>
       </div>
     </form>
   </Dialog>
+  <ConfirmDialog v-if="removalTarget" v-model:open="removalOpen" title="删除习惯" confirm-label="确认删除"
+    :description="`确定删除「${removalTarget.goal.title}」？此习惯和全部打卡记录将一并删除，无法撤销。`"
+    :error="removalError" :busy="busy" @confirm="removeHabit" />
 </template>
 
 <style scoped>
 .habit-planner { display: grid; align-content: start; gap: 12px; min-inline-size: 0; }
-.habit-toolbar { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
-.habit-toolbar h2 { margin: 0; font-size: 16px; font-weight: 400; }
-.habit-storage { color: var(--zj-muted); font-size: 12px; }
+.habit-heading { margin: 0; font-size: 16px; font-weight: 400; }
 .habit-grid { --todo-card-min: 16rem; align-items: start; }
 .habit-form { display: grid; gap: 12px; }
 .habit-goal-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.habit-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.habit-form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.habit-remove-action { color: var(--zj-status-danger-ink); }
+.habit-cancel-action { margin-inline-start: auto; }
 </style>

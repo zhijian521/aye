@@ -1,5 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
+import { AccountHttpError, AccountNetworkError } from '../../contracts/account-service'
 import type { AccountOperation, AccountServiceTransport } from '../../contracts/account-service'
+import type { HabitsCloudApi } from '../../contracts/habits'
 import type { NotesCloudApi } from '../../contracts/notes'
 import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TaskPlan, TodoProject } from '../../contracts/project-todos'
 
@@ -16,6 +18,7 @@ const operations = {
   invites: ['GET', 'admin/invites'], workspaces: ['GET', 'admin/workspaces'], audit: ['GET', 'admin/audit'],
   createInvite: ['POST', 'admin/invites'], revokeInvite: ['POST', 'admin/revoke-invite'], updateUser: ['POST', 'admin/update-user'],
   readProjectTodos: ['GET', 'project-todos'], updateProjectTodos: ['POST', 'project-todos'],
+  readHabits: ['GET', 'habits'], updateHabits: ['POST', 'habits'],
   readNotesCatalog: ['GET', 'notes/catalog'], readNoteBody: ['GET', 'notes/body'],
   storeNoteBody: ['POST', 'notes/body'], updateNotesCatalog: ['POST', 'notes/catalog'],
 } satisfies Record<AccountOperation, readonly [string, string]>
@@ -81,7 +84,7 @@ const requestWeb: AccountServiceTransport = async ({ origin, operation, body, to
   let response: Response
   try {
     response = await fetch(`${origin}/api/v1/${path}${query}`, {
-      method, credentials: 'omit', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(15000),
+      method, credentials: 'omit', redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(15000),
       headers: {
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -89,10 +92,15 @@ const requestWeb: AccountServiceTransport = async ({ origin, operation, body, to
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    throw new Error('无法连接服务，请检查地址、网络和浏览器跨域配置。本地工作台仍可使用。')
+    throw new AccountNetworkError('无法连接服务，请检查地址、网络和浏览器跨域配置。本地工作台仍可使用。')
   }
-  if (!response.headers.get('Content-Type')?.includes('application/json')) throw new Error('未收到 Aye 服务响应，请检查服务地址。')
-  return { status: response.status, data: await response.json().catch(() => { throw new Error('服务响应格式不正确。') }) }
+  const invalidResponse = (message: string) => {
+    if (response.status >= 400) return { status: response.status, data: { error: message } }
+    throw new Error(message)
+  }
+  if (!response.headers.get('Content-Type')?.includes('application/json')) return invalidResponse('未收到 Aye 服务响应，请检查服务地址。')
+  try { return { status: response.status, data: await response.json() } }
+  catch { return invalidResponse('服务响应格式不正确。') }
 }
 
 export function createAccount({ device, sameOrigin, transport }: { device: string; sameOrigin: boolean; transport?: AccountServiceTransport }) {
@@ -131,7 +139,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     const call = request.origin && transport ? transport : requestWeb
     let response: Awaited<ReturnType<AccountServiceTransport>>
     try { response = await call(request) }
-    catch (error) { throw new Error(typeof error === 'string' ? error : errorMessage(error)) }
+    catch (error) { throw error instanceof Error ? error : new Error(typeof error === 'string' ? error : errorMessage(error)) }
     return { status: response.status, data: response.data as T }
   }
 
@@ -145,9 +153,10 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
       clear()
       sessionNotice.value = '会话已失效，请重新登录。'
     }
-    if (status === 404 && operation === 'readProjectTodos') throw new Error('当前账号服务不支持待办清单，请更新服务后重试。')
+    if (status === 404 && operation === 'readProjectTodos') throw new AccountHttpError(status, '当前账号服务不支持待办清单，请更新服务后重试。')
+    if (status === 404 && operation === 'readHabits') throw new Error('当前账号服务不支持习惯同步，请更新服务。')
     if (status === 404 && operation === 'readNotesCatalog') throw new Error('当前账号服务不支持笔记同步，请更新服务。')
-    if (status < 200 || status >= 300) throw new Error(typeof data?.error === 'string' ? data.error : '请求失败，请稍后重试。')
+    if (status < 200 || status >= 300) throw new AccountHttpError(status, typeof data?.error === 'string' ? data.error : '请求失败，请稍后重试。')
     return data
   }
 
@@ -164,6 +173,12 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     save: updateProjectTodos,
     replace: (revision, projects) => updateProjectTodos(revision, { type: 'board.replace', projects }),
   }
+  function habits(generation: number): HabitsCloudApi {
+    return {
+      load: () => request('readHabits', {}, generation),
+      save: (revision, habits) => request('updateHabits', { body: { revision, habits } }, generation),
+    }
+  }
   function notes(generation: number): NotesCloudApi {
     return {
       readCatalog: () => request('readNotesCatalog', {}, generation),
@@ -174,7 +189,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
   }
 
   return {
-    user, sessionId, sessionNotice, serviceOrigin, available, sameOrigin, projectTodos, notes,
+    user, sessionId, sessionNotice, serviceOrigin, available, sameOrigin, projectTodos, habits, notes,
     async testService(input: string) {
       const origin = normalizeOrigin(input)
       const { status, data } = await send<{ service?: string; apiVersion?: number; status?: string }>({ origin, operation: 'health' })

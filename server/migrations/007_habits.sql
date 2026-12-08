@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS aye_habits (
+  owner_id CHAR(36) PRIMARY KEY,
+  revision INT UNSIGNED NOT NULL,
+  habits JSON NOT NULL,
+  FOREIGN KEY (owner_id) REFERENCES aye_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

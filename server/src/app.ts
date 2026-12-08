@@ -10,6 +10,7 @@ import { ApiError, digest, hashPassword, matches, password, secret, username } f
 
 import { avatarPng, profileInput } from './profile.js'
 import { registerProjectTodoRoutes } from './project-todos.js'
+import { registerHabitRoutes } from './habits.js'
 import { registerNotesRoutes } from './notes.js'
 
 interface Identity extends RowDataPacket {
@@ -187,6 +188,7 @@ export async function buildApp(db: Pool) {
     })
   })
   registerProjectTodoRoutes(app, db, prefix, actor, writeActor)
+  registerHabitRoutes(app, db, prefix, actor, writeActor)
   registerNotesRoutes(app, db, prefix, actor, writeActor)
   registerAdminRoutes(
     app,

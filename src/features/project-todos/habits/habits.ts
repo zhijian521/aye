@@ -1,19 +1,9 @@
+import type { Habit, HabitPeriod } from '../../../contracts/habits'
+export type { Habit, HabitGoal, HabitPeriod, HabitRecord, HabitUnit } from '../../../contracts/habits'
 import { localDate } from '../task-planning'
 
 export const habitPeriods = ['day', 'week', 'month'] as const
 export const habitUnits = ['times', 'minutes'] as const
-export type HabitPeriod = typeof habitPeriods[number]
-export type HabitUnit = typeof habitUnits[number]
-export interface HabitGoal {
-  title: string
-  period: HabitPeriod
-  unit: HabitUnit
-  target: number
-  paused: boolean
-}
-export interface HabitRecord { id: string; date: string; amount: number }
-export interface Habit extends HabitGoal { id: string; records: HabitRecord[] }
-
 export const periodNames = { day: '每天', week: '每周', month: '每月' }
 export const unitNames = { times: '次', minutes: '分钟' }
 

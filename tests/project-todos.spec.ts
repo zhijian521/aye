@@ -333,13 +333,13 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   await expect(entry).toHaveAttribute('aria-current', 'page')
   const workspace = page.getByRole('region', { name: '待办清单', exact: true })
   await expect(workspace.getByRole('heading', { name: '待办清单', exact: true })).toBeVisible()
-  await expect(workspace.getByText('本机保存')).toBeVisible()
+  await expect(workspace.getByText('本机保存')).toHaveCount(0)
   await page.getByRole('button', { name: '账号登录', exact: true }).press('Enter')
   await page.getByLabel('用户名', { exact: true }).fill('reader')
   await page.getByLabel('密码', { exact: true }).fill('test-password')
   await page.getByRole('button', { name: '登录工作台' }).press('Enter')
   await expect(workspace.getByText('暂无项目', { exact: true })).toBeVisible()
-  await expect(workspace.getByText('本机保存')).toBeHidden()
+  await expect(workspace.getByText('本机保存')).toHaveCount(0)
 
   const newProject = workspace.getByRole('button', { name: '新建项目', exact: true })
   await expect(workspace.locator('.page-heading').getByRole('button')).toHaveCount(1)
@@ -528,6 +528,8 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   await expect.poll(() => track.evaluate(element => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0)
   const neighbor = track.getByRole('article', { name: '设计交付' })
   const pointerReorder = async () => {
+    // Let the resized track and restored focus settle before taking pointer coordinates.
+    await handle.click({ trial: true })
     const before = await restingAppearance(neighbor)
     const from = await handle.boundingBox()
     const to = await neighbor.boundingBox()
@@ -671,7 +673,7 @@ test('offline edits persist and choosing the cloud version replaces the local li
 
   await page.goto('/')
   const workspace = await openBoard(page)
-  await expect(workspace.getByText('本机保存')).toBeVisible()
+  await expect(workspace.getByText('本机保存')).toHaveCount(0)
   await expect(workspace.getByText('暂无项目', { exact: true })).toBeVisible()
   await context.setOffline(true)
   await fillProject(page, '本机项目')
@@ -718,8 +720,9 @@ test('offline edits persist and choosing the cloud version replaces the local li
   await page.getByLabel('用户名', { exact: true }).fill('reader')
   await page.getByLabel('密码', { exact: true }).fill('test-password')
   await page.getByRole('button', { name: '登录工作台' }).press('Enter')
-  const conflict = page.getByRole('dialog', { name: '待办清单数据冲突' })
-  await conflict.getByRole('button', { name: '前往设置' }).press('Enter')
+  await expect(page.getByRole('dialog', { name: '待办清单数据冲突' })).toHaveCount(0)
+  await expect(workspace.getByText('暂无项目', { exact: true })).toHaveCount(0)
+  await openSyncFromStatus(page, '同步待确认')
   const settings = page.getByRole('region', { name: '清单同步', exact: true })
   const [download] = await Promise.all([page.waitForEvent('download'), settings.getByRole('button', { name: '导出两份清单' }).click()])
   const stream = await download.createReadStream()
@@ -736,7 +739,7 @@ test('offline edits persist and choosing the cloud version replaces the local li
   await localVersion.locator('summary').press('Enter')
   await expect(localVersion.getByText('离线保存的说明')).toBeVisible()
   await settings.getByRole('button', { name: '使用云端数据' }).press('Enter')
-  await expect(settings.getByRole('status')).toContainText('本机与云端清单已同步')
+  await expect(projectSyncCard(page).getByRole('status')).toHaveText('已同步')
   expect(boardReads).toBe(2)
 
   await page.getByRole('navigation', { name: '设置二级导航' }).getByRole('button', { name: '账号', exact: true }).press('Enter')
@@ -745,7 +748,7 @@ test('offline edits persist and choosing the cloud version replaces the local li
   const rail = page.getByRole('navigation', { name: '一级导航', exact: true })
   await rail.getByRole('button', { name: '工作台', exact: true }).press('Enter')
   await openBoard(page)
-  await expect(workspace.getByText('本机保存')).toBeVisible()
+  await expect(workspace.getByText('本机保存')).toHaveCount(0)
   await expect(workspace.getByRole('article', { name: '账号项目' })).toBeVisible()
   await expect(project).toHaveCount(0)
   expect(boardReads).toBe(2)
@@ -777,7 +780,7 @@ test('first sign-in uploads a local-only list and later conflicts require a fres
   const workbench = page.getByRole('navigation', { name: '一级导航', exact: true }).getByRole('button', { name: '工作台', exact: true })
   const openBoard = () => page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
   const workspace = page.getByRole('region', { name: '待办清单', exact: true })
-  const conflict = page.getByRole('dialog', { name: '待办清单数据冲突' })
+  const conflict = syncStatusAction(page, '同步待确认')
   const login = async () => {
     await page.getByRole('button', { name: '账号登录', exact: true }).press('Enter')
     const dialog = page.getByRole('dialog', { name: 'Aye App', exact: true })
@@ -792,7 +795,7 @@ test('first sign-in uploads a local-only list and later conflicts require a fres
     await expect(page.getByRole('region', { name: '账号', exact: true }).getByText('未登录')).toBeVisible()
     await workbench.press('Enter')
     await openBoard()
-    await expect(workspace.getByText('本机保存')).toBeVisible()
+    await expect(workspace.getByText('本机保存')).toHaveCount(0)
   }
   const add = async (title: string) => {
     await workspace.getByRole('button', { name: '新建项目', exact: true }).press('Enter')
@@ -823,15 +826,15 @@ test('first sign-in uploads a local-only list and later conflicts require a fres
   cloud = { ...cloud, revision: 4, projects: [...cloud.projects,
     { id: 'other-device', title: '云端另有修改', archived: false, tasks: [] }] }
   await login()
-  await conflict.getByRole('button', { name: '前往设置' }).press('Enter')
+  await openSyncFromStatus(page, '同步待确认')
   const panel = page.getByRole('region', { name: '清单同步', exact: true })
   await expect(panel.getByRole('button', { name: '使用本机数据' })).toBeVisible()
   cloud = { ...cloud, revision: 5 }
   await panel.getByRole('button', { name: '使用本机数据' }).press('Enter')
-  await expect(panel.getByRole('alert')).toContainText('清单在确认期间有更新')
+  await expect(panel.getByRole('region', { name: '比较清单版本' }).getByRole('alert')).toContainText('清单在确认期间有更新')
   expect(replacements).toEqual([0, 2])
   await panel.getByRole('button', { name: '使用本机数据' }).press('Enter')
-  await expect(panel.getByRole('status')).toContainText('本机与云端清单已同步')
+  await expect(projectSyncCard(page).getByRole('status')).toHaveText('已同步')
   expect(replacements).toEqual([0, 2, 5])
   expect(cloud.projects.map(project => project.title)).toEqual(['本机项目', '登录后新增', '退出后新增', '本机另有修改'])
   await logout()
@@ -893,13 +896,13 @@ test('an older service can download its version when it cannot accept the local 
   await dialog.getByRole('button', { name: '创建项目' }).press('Enter')
   await expect(dialog).toBeHidden()
   await signInForSync(page)
-  await page.getByRole('dialog', { name: '待办清单数据冲突' }).getByRole('button', { name: '前往设置' }).press('Enter')
+  await openSyncFromStatus(page, '同步待确认')
   const settings = page.getByRole('region', { name: '清单同步', exact: true })
   await expect(settings.getByText('当前账号服务不支持项目说明和截止日期，请更新后重试。')).toBeVisible()
   await expect(settings.getByRole('button', { name: '使用本机数据' })).toBeDisabled()
   await expect(settings.getByRole('button', { name: '导出两份清单' })).toBeEnabled()
   await settings.getByRole('button', { name: '使用云端数据' }).press('Enter')
-  await expect(settings.getByRole('status')).toContainText('本机与云端清单已同步')
+  await expect(projectSyncCard(page).getByRole('status')).toHaveText('已同步')
   await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '工作台', exact: true }).press('Enter')
   await entry.press('Enter')
   await expect(page.getByRole('article', { name: '旧服务项目' })).toBeVisible()
@@ -916,7 +919,7 @@ test('an older account service keeps local editing available until sync can reco
     if (!available) return route.fulfill({ status: 404, json: { error: 'Route unavailable' } })
     if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
     const { revision, command } = route.request().postDataJSON()
-    expect(revision).toBe(0)
+    expect(revision).toBe(cloud.revision)
     expect(command.type).toBe('board.replace')
     cloud.projects = command.projects
     cloud.revision++
@@ -929,8 +932,9 @@ test('an older account service keeps local editing available until sync can reco
   const entry = navigation.getByRole('button', { name: '待办清单', exact: true })
   await entry.press('Enter')
   const board = page.getByRole('region', { name: '待办清单', exact: true })
-  await expect(board.getByText(/当前账号服务不支持待办清单/)).toBeVisible()
-  await expect(board.getByText('本机保存')).toBeVisible()
+  await expect(board.getByText(/当前账号服务不支持待办清单/)).toHaveCount(0)
+  await expect(syncStatusAction(page, '待办未同步')).toBeVisible()
+  await expect(board.getByText('本机保存')).toHaveCount(0)
   await board.getByRole('button', { name: '新建项目', exact: true }).click()
   const title = page.getByRole('dialog', { name: '新建项目' }).getByLabel('项目名称')
   await title.fill('离线编辑的项目')
@@ -942,9 +946,13 @@ test('an older account service keeps local editing available until sync can reco
   await expect(local).toBeVisible()
   await expect(page.getByRole('button', { name: '我的账号：读者' })).toBeVisible()
 
+  await openSyncFromStatus(page, '待办未同步')
+  await expect(projectSyncCard(page).getByRole('alert')).toContainText('当前账号服务不支持待办清单')
   available = true
-  await board.getByRole('button', { name: '重试同步' }).click()
+  await projectSyncCard(page).getByRole('button', { name: '重试同步' }).click()
   await expect.poll(() => cloud.revision).toBe(1)
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '工作台', exact: true }).press('Enter')
+  await entry.press('Enter')
   await expect(board.getByRole('button', { name: '新建项目', exact: true })).toBeEnabled()
   await expect(board.getByText('本机保存')).toHaveCount(0)
   await expect(local).toBeVisible()
@@ -954,12 +962,15 @@ test('an older account service keeps local editing available until sync can reco
   await board.getByRole('button', { name: '新建项目', exact: true }).click()
   await title.fill('断网时暂存的项目')
   await title.press('Enter')
-  await expect(board.getByText('本机保存')).toBeVisible()
-  await expect(title).toHaveValue('断网时暂存的项目')
-  await expect(page.getByRole('button', { name: '创建项目', exact: true })).toBeEnabled()
-  await title.press('Enter')
+  await expect(board.getByText('本机保存')).toHaveCount(0)
   await expect(board.getByRole('article', { name: '断网时暂存的项目' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '关闭提示：已新增项目' }).last()).toBeVisible()
+  await expect(syncStatusAction(page, '待办未同步')).toBeVisible()
   expect(cloud.projects).toHaveLength(1)
+  disconnected = false
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(() => cloud.projects.map(project => project.title)).toEqual(['离线编辑的项目', '断网时暂存的项目'])
+  await expect(board.getByText('本机保存')).toHaveCount(0)
 })
 
 test('an empty local board downloads the account list and keeps it after reload', async ({ page }) => {
@@ -985,7 +996,7 @@ test('an empty local board downloads the account list and keeps it after reload'
   await expect(page.getByRole('dialog', { name: '待办清单数据冲突' })).toHaveCount(0)
   await page.reload()
   await open.press('Enter')
-  await expect(page.getByText('本机保存')).toBeVisible()
+  await expect(page.getByText('本机保存')).toHaveCount(0)
   await expect(item).toBeVisible()
 })
 
@@ -1078,8 +1089,9 @@ test('an existing oversized board can be shortened and synchronized while signed
   await input.press('Escape')
 
   await signInForSync(page)
-  await expect(workspace.getByRole('alert')).toContainText('本机清单超过云端 240 KiB 容量')
-  await expect(workspace.getByText('本机保存')).toBeVisible()
+  await expect(workspace.getByText(/本机清单超过云端/)).toHaveCount(0)
+  await expect(syncStatusAction(page, '待办未同步')).toBeVisible()
+  await expect(workspace.getByText('本机保存')).toHaveCount(0)
   expect(cloud.projects).toEqual([])
   for (const name of ['任务 1', '任务 2']) {
     await column.getByRole('button', { name, exact: true }).press('Enter')
@@ -1088,8 +1100,12 @@ test('an existing oversized board can be shortened and synchronized while signed
     await editor.getByRole('button', { name: '保存' }).press('Enter')
     await expect(editor).toBeHidden()
   }
-  await workspace.getByRole('button', { name: '重试同步' }).press('Enter')
+  await openSyncFromStatus(page, '待办未同步')
+  await expect(projectSyncCard(page).getByRole('alert')).toContainText('本机清单超过云端 240 KiB 容量')
+  await projectSyncCard(page).getByRole('button', { name: '重试同步' }).press('Enter')
   await expect.poll(() => cloud.revision).toBe(1)
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '工作台', exact: true }).press('Enter')
+  await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
   await expect(workspace.getByRole('button', { name: '新建项目', exact: true })).toBeEnabled()
   await expect(workspace.getByRole('alert')).toHaveCount(0)
   await expect(workspace.getByText('本机保存')).toHaveCount(0)
@@ -1191,12 +1207,13 @@ test('today, the inbox and project cards edit the same task and preserve its pla
     return route.fulfill({ json: { status: 'saved', board: cloud } })
   })
   await signInForSync(page)
-  await expect(board.getByRole('alert')).toContainText('当前账号服务需要更新后才能同步任务计划或未移入项目的任务。')
+  await openSyncFromStatus(page, '待办未同步')
+  await expect(projectSyncCard(page).getByRole('alert')).toContainText('当前账号服务需要更新后才能同步任务计划或未移入项目的任务。')
   expect(cloud.revision).toBe(0)
   cloud = { ...cloud, supportsPlanning: true, supportsProjectDetails: true }
-  const retry = board.getByRole('button', { name: '重试同步' })
+  const retry = projectSyncCard(page).getByRole('button', { name: '重试同步' })
   await retry.click()
-  await expect(board.getByRole('alert')).toContainText('账号服务需要更新后才能同步本机清单的完成日期。')
+  await expect(projectSyncCard(page).getByRole('alert')).toContainText('账号服务需要更新后才能同步本机清单的完成日期。')
   expect(cloud.revision).toBe(0)
   cloud = { ...cloud, supportsTaskCompletionDate: true }
   await retry.click()
@@ -1465,7 +1482,7 @@ test('does not resurrect the last inbox task deleted while offline', async ({ pa
   await settingsNav.click()
   await page.getByRole('button', { name: '清单同步', exact: true }).click()
   await page.getByRole('button', { name: '重新同步' }).click()
-  await expect(page.getByRole('alert')).toContainText('继续编辑')
+  await expect(projectSyncCard(page).getByRole('alert')).toContainText('继续在本机编辑')
   await page.getByRole('button', { name: '工作台', exact: true }).click()
   await page.getByRole('button', { name: '待办清单', exact: true }).click()
   await page.getByRole('button', { name: task.title, exact: true }).click()
@@ -1473,11 +1490,29 @@ test('does not resurrect the last inbox task deleted while offline', async ({ pa
   await editor.getByRole('button', { name: '删除待办' }).click()
   await page.getByRole('dialog', { name: '删除待办' }).getByRole('button', { name: '确认删除' }).click()
   await expect(page.getByText('暂无待办')).toBeVisible()
+  await openSyncFromStatus(page, '待办未同步')
   rejectReads = false
-  await page.getByRole('button', { name: '重试同步' }).click()
+  await projectSyncCard(page).getByRole('button', { name: '重试同步' }).click()
   await expect.poll(() => writes.length).toBe(1)
+  await page.getByRole('button', { name: '工作台', exact: true }).click()
+  await page.getByRole('button', { name: '待办清单', exact: true }).click()
   await expect(page.getByText('暂无待办')).toBeVisible()
 })
+
+function projectSyncCard(page: Page) {
+  return page.getByRole('region', { name: '待办与项目', exact: true })
+}
+
+function syncStatusAction(page: Page, state: string) {
+  return page.getByRole('button', { name: `${state}，打开清单同步设置`, exact: true })
+}
+
+async function openSyncFromStatus(page: Page, state: string) {
+  const status = syncStatusAction(page, state)
+  await expect(status).toBeVisible()
+  await status.press('Enter')
+  await expect(page.getByRole('heading', { name: '清单同步', exact: true })).toBeVisible()
+}
 
 async function signInForSync(page: Page) {
   await page.route('**/api/v1/login', route => route.fulfill({
@@ -2125,3 +2160,132 @@ test('deletes and restores a completed inbox item on a legacy service without ov
   expect(cloud.projects.find(item => item.id === inbox.id)).toEqual(inbox)
   expect(commands).toEqual(['board.replace', 'board.replace', 'board.replace', 'board.replace'])
 })
+
+
+test('refreshes completed tasks and project order in the background and keeps the toolbar stable', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const task = { id: randomUUID(), title: '远端同步待办', description: '', dueDate: null, completed: false }
+  const project = { id: randomUUID(), title: '第一个项目', archived: false, tasks: [task] }
+  const other = { id: randomUUID(), title: '第二个项目', archived: false, tasks: [] }
+  let cloud: ProjectBoard = { revision: 1, projects: [project, other] }
+  await page.route('**/api/v1/project-todos', route => route.fulfill({ json: cloud }))
+  await page.route('**/api/v1/habits', route => route.fulfill({ json: { revision: 0, habits: [] } }))
+  await page.goto('/')
+  await signInForSync(page)
+  const status = page.locator('.todo-sync-content')
+  await expect(status).toHaveText('已同步')
+  const toggle = page.getByRole('button', { name: '收起侧栏', exact: true })
+  await expect(toggle.locator('xpath=following-sibling::*[1]')).toHaveClass('todo-sync')
+  const toggleBefore = await toggle.boundingBox()
+  const centerY = async (target: typeof toggle) => {
+    const box = await target.boundingBox()
+    expect(box).not.toBeNull()
+    return box!.y + box!.height / 2
+  }
+  expect(Math.abs(await centerY(toggle) - await centerY(status))).toBeLessThan(1)
+  expect(Math.abs(await centerY(status.locator('svg')) - await centerY(status.locator('.todo-sync-text')))).toBeLessThan(1)
+  await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+  await page.getByRole('radio', { name: '项目', exact: true }).press('Space')
+  const workspace = page.getByRole('region', { name: '待办清单', exact: true })
+  const headings = workspace.getByRole('article').getByRole('heading')
+  await expect(headings).toHaveText([project.title, other.title])
+  await expect(workspace.getByRole('checkbox', { name: `完成任务：${task.title}` })).toBeEnabled()
+  cloud = { revision: 2, projects: [other, { ...project, tasks: [{ ...task, completed: true, completedOn: '2026-12-07' }] }] }
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(headings).toHaveText([other.title, project.title])
+  await expect(workspace.getByText('已完成 1 项')).toBeVisible()
+  await expect(status).toHaveText('已同步')
+  expect(await toggle.boundingBox()).toEqual(toggleBefore)
+  await expect(status).toHaveCount(0, { timeout: 6_000 })
+  expect(await toggle.boundingBox()).toEqual(toggleBefore)
+})
+
+test('keeps storage details in settings and stacks the sync cards in a narrow window', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 720 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '设置', exact: true }).press('Enter')
+  await page.getByRole('button', { name: '清单同步', exact: true }).press('Enter')
+  const settings = page.getByRole('region', { name: '清单同步', exact: true })
+  const projects = projectSyncCard(page)
+  const habits = settings.getByRole('region', { name: '习惯与记录' })
+  await expect(projects.getByRole('status')).toHaveText('本机保存')
+  await expect(habits.getByRole('status')).toHaveText('本机保存')
+  await expect(settings.getByRole('button', { name: /重新同步|同步习惯|迁入本机习惯/ })).toHaveCount(0)
+  await expect(page.locator('.todo-sync')).toHaveCount(0)
+  const desktopProject = (await projects.boundingBox())!
+  const desktopHabit = (await habits.boundingBox())!
+  expect(desktopHabit.x).toBeGreaterThan(desktopProject.x + desktopProject.width)
+  expect(desktopHabit.y).toBeCloseTo(desktopProject.y, 0)
+
+  await page.setViewportSize({ width: 700, height: 600 })
+  const narrowProject = (await projects.boundingBox())!
+  const narrowHabit = (await habits.boundingBox())!
+  expect(narrowHabit.x).toBeCloseTo(narrowProject.x, 0)
+  expect(narrowHabit.y).toBeGreaterThan(narrowProject.y + narrowProject.height)
+  expect(await settings.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+})
+
+
+for (const outcome of ['rate limited', 'non-JSON rate limit', 'verification rate limited', 'disconnected'] as const) {
+  test(`handles a cloud completion that is ${outcome} without queuing rejected writes`, async ({ page }) => {
+    const projectId = '00000000-0000-4000-8000-000000000001'
+    const task = { id: randomUUID(), title: '测试同步待办', description: '', dueDate: null, completed: false }
+    let cloud: ProjectBoard = { revision: 1, supportsPlanning: true, supportsTaskCompletionDate: true,
+      projects: [{ id: projectId, title: '收件箱', archived: false, tasks: [task] }] }
+    const disconnected = outcome === 'disconnected'
+    let failedWrite = false
+    let recovered = false
+    const writes: ProjectTodoCommand['type'][] = []
+    await page.route('**/api/v1/project-todos', route => {
+      if (route.request().method() === 'GET') {
+        if (failedWrite && !recovered) {
+          if (disconnected) return route.abort('internetdisconnected')
+          return route.fulfill({ status: 429, json: { error: '请求过于频繁，请稍后重试。' } })
+        }
+        return route.fulfill({ json: cloud })
+      }
+      const { command } = route.request().postDataJSON()
+      writes.push(command.type)
+      if (!recovered) {
+        failedWrite = true
+        if (disconnected || outcome === 'verification rate limited') return route.abort('internetdisconnected')
+        if (outcome === 'non-JSON rate limit') return route.fulfill({ status: 429, body: 'Too Many Requests' })
+        return route.fulfill({ status: 429, json: { error: '请求过于频繁，请稍后重试。' } })
+      }
+      expect(command.type).toBe('board.replace')
+      cloud = { ...cloud, revision: 2, projects: command.projects }
+      return route.fulfill({ json: { status: 'saved', board: cloud } })
+    })
+    await page.goto('/')
+    await signInForSync(page)
+    const openInbox = async () => {
+      await page.getByRole('button', { name: '待办清单', exact: true }).click()
+      await page.getByRole('radio', { name: '待办', exact: true }).press('Space')
+    }
+    await openInbox()
+    const pending = page.getByRole('checkbox', { name: `完成任务：${task.title}`, exact: true })
+    const completed = page.getByRole('checkbox', { name: `恢复任务：${task.title}`, exact: true })
+    const success = page.getByRole('button', { name: '关闭提示：已完成待办', exact: true })
+    await pending.press('Space')
+    if (disconnected) {
+      await expect(success).toBeVisible()
+      await expect(completed).toBeChecked()
+    } else {
+      await expect(page.getByRole('button', { name: /^关闭提示：未保存/ })).toBeVisible()
+      await expect(success).toHaveCount(0)
+      await expect(completed).toHaveCount(0)
+    }
+
+    recovered = true
+    // Reloading forces a fresh cloud/local reconciliation without relying on polling intervals.
+    await page.reload()
+    await signInForSync(page)
+    await openInbox()
+    if (disconnected) await expect(completed).toBeChecked()
+    else await expect(pending).not.toBeChecked()
+    expect(writes).toEqual(disconnected ? ['task.complete', 'board.replace'] : ['task.complete'])
+    expect(cloud.projects[0].tasks[0].completed).toBe(disconnected)
+  })
+}

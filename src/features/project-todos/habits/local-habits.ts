@@ -1,14 +1,87 @@
 import { createProjectTodoId } from '../local-project-todos'
 import { withLocalTodoData } from '../local-todo-storage'
 import { localDate } from '../task-planning'
+import { mergeHabits, sameHabits } from './habit-merge'
 import { habitPeriods, habitUnits } from './habits'
 import type { Habit, HabitGoal } from './habits'
 
 const key = 'habits-v1'
+interface HabitCopy {
+  version: number
+  habits: Habit[]
+  baseline?: Habit[]
+  cloudRevision?: number
+  deletedIds?: string[]
+  pendingWriteRevision?: number
+}
+interface HabitStorage { guest: HabitCopy; accounts: Record<string, HabitCopy> }
+const emptyCopy = (): HabitCopy => ({ version: 0, habits: [] })
 
-type Change =
+function withHabits<T>(owner: string | undefined, mode: 'readonly' | 'readwrite', use: (copy: HabitCopy, save: () => void) => T) {
+  return withLocalTodoData<HabitStorage | Habit[], T>(key, { guest: emptyCopy(), accounts: {} }, mode, '本机习惯', (stored, persist) => {
+    const data = Array.isArray(stored) ? { guest: { version: 0, habits: stored }, accounts: {} } : stored
+    const copy = owner ? data.accounts[owner] ?? emptyCopy() : data.guest
+    return use(copy, () => {
+      if (owner) data.accounts[owner] = copy
+      persist(data)
+    })
+  })
+}
+
+/** Copy unowned records only after the user chooses the destination account. */
+export function importGuestHabits(owner: string, isCurrent: () => boolean) {
+  return withLocalTodoData<HabitStorage | Habit[], HabitCopy | undefined>(key, { guest: emptyCopy(), accounts: {} }, 'readwrite', '本机习惯', (stored, persist) => {
+    const data = Array.isArray(stored) ? { guest: { version: 0, habits: stored }, accounts: {} } : stored
+    if (!isCurrent() || !data.guest.habits.length) return
+    const copy = data.accounts[owner] ?? emptyCopy()
+    copy.habits = mergeHabits([], data.guest.habits, copy.habits, copy.deletedIds)
+    copy.version++
+    data.accounts[owner] = copy
+    data.guest = emptyCopy()
+    persist(data)
+    return copy
+  })
+}
+
+export const readHabitCopy = (owner?: string) => withHabits(owner, 'readonly', copy => copy)
+
+// Record the base revision before sending. Another window must not clear a deletion while
+// an older snapshot could still reach the cloud and re-create the habit at this revision.
+export function prepareHabitSyncWrite(owner: string, snapshot: HabitCopy, revision: number, isCurrent: () => boolean) {
+  return withHabits(owner, 'readwrite', (copy, save) => {
+    if (!isCurrent() || copy.version !== snapshot.version || (copy.cloudRevision ?? 0) > revision) return false
+    if (revision > (copy.pendingWriteRevision ?? -1)) {
+      copy.pendingWriteRevision = revision
+      save()
+    }
+    return true
+  })
+}
+
+export function confirmHabitSync(owner: string, snapshot: HabitCopy, board: { revision: number; habits: Habit[] }, isCurrent: () => boolean) {
+  return withHabits(owner, 'readwrite', (copy, save) => {
+    if (!isCurrent() || (copy.cloudRevision ?? 0) > board.revision) return
+    const habits = copy.version === snapshot.version ? board.habits : mergeHabits(snapshot.habits, copy.habits, board.habits, copy.deletedIds)
+    if (board.revision > (copy.pendingWriteRevision ?? -1)) {
+      delete copy.pendingWriteRevision
+      const cloudIds = new Set(board.habits.map(habit => habit.id))
+      const unconfirmed = copy.deletedIds?.filter(id => cloudIds.has(id))
+      if (unconfirmed?.length) copy.deletedIds = unconfirmed
+      else delete copy.deletedIds
+    }
+    copy.habits = habits
+    copy.baseline = board.habits
+    copy.cloudRevision = board.revision
+    copy.version++
+    save()
+    return { copy, newerLocalWrite: !sameHabits(habits, board.habits) }
+  })
+}
+
+export type HabitChange =
   | { type: 'create'; goal: HabitGoal }
   | { type: 'edit'; id: string; goal: HabitGoal; baseline: HabitGoal }
+  | { type: 'delete'; id: string }
   | { type: 'record'; id: string; amount: number }
   | { type: 'remove-record'; id: string; recordId: string }
 
@@ -20,14 +93,19 @@ function validateGoal(goal: HabitGoal) {
   if (!habitPeriods.includes(goal.period) || !habitUnits.includes(goal.unit)) throw new Error('请选择有效的周期和单位。')
 }
 
-export const readHabits = () => withLocalTodoData(key, new Array<Habit>(), 'readonly', '本机习惯', habits => habits)
-
-export function changeHabit(change: Change) {
-  return withLocalTodoData<Habit[], { habits: Habit[]; conflict?: string }>(key, [], 'readwrite', '本机习惯', (habits, persist) => {
+export function changeHabit(change: HabitChange, owner?: string) {
+  return withHabits<{ habits: Habit[]; version: number; conflict?: string }>(owner, 'readwrite', (copy, save) => {
+    // IndexedDB preserves object aliases. Never mutate the last shared baseline.
+    const habits = structuredClone(copy.habits)
     if (change.type === 'create') {
       const goal = { ...change.goal, title: change.goal.title.trim() }
       validateGoal(goal)
       habits.push({ ...goal, id: createProjectTodoId(), records: [] })
+    } else if (change.type === 'delete') {
+      const index = habits.findIndex(habit => habit.id === change.id)
+      if (index < 0) return { habits, version: copy.version }
+      habits.splice(index, 1)
+      if (owner) (copy.deletedIds ??= []).push(change.id)
     } else {
       const existing = habits.find(habit => habit.id === change.id)
       if (!existing) throw new Error('找不到该习惯，请重新打开。')
@@ -36,7 +114,7 @@ export function changeHabit(change: Change) {
         const goal = { ...change.goal, title: change.goal.title.trim() }
         const changed = editableFields.filter(field => goal[field] !== baseline[field])
         if (changed.some(field => existing[field] !== baseline[field] && existing[field] !== goal[field])) {
-          return { habits, conflict: '该习惯的同一项内容已在另一窗口修改。请取消并重新打开，核对后再保存。' }
+          return { habits, version: copy.version, conflict: '该习惯的同一项内容已在另一窗口修改。请取消并重新打开，核对后再保存。' }
         }
         // Preserve fields the user did not edit, including period, unit, and any new records.
         const value = <K extends typeof editableFields[number]>(field: K) => changed.includes(field) ? goal[field] : existing[field]
@@ -52,7 +130,9 @@ export function changeHabit(change: Change) {
         existing.records = existing.records.filter(record => record.id !== change.recordId)
       }
     }
-    persist(habits)
-    return { habits }
+    copy.habits = habits
+    copy.version++
+    save()
+    return { habits, version: copy.version }
   })
 }

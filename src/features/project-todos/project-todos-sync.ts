@@ -1,9 +1,10 @@
 import { computed, readonly, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
+import { AccountHttpError, AccountNetworkError } from '../../contracts/account-service'
 import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TodoProject } from '../../contracts/project-todos'
 import { createMessageQueue } from '../../ui/message'
-import { applyProjectTodoCommand, mirrorProjectBoard, projectBoardBytes, projectBoardLimit, readLocalProjectBoard } from './local-project-todos'
+import { applyProjectTodoCommand, mirrorProjectBoard, projectBoardBytes, projectBoardLimit, readLocalProjectBoard, saveDisconnectedProjectCommand } from './local-project-todos'
 import type { LocalProjectBoard } from './local-project-todos'
 import { inboxProjectId, needsPlanning, taskPlanContent } from './task-planning'
 
@@ -16,7 +17,7 @@ type SyncState =
   | { kind: 'local' }
   | { kind: 'checking'; cloud?: ProjectBoard }
   | { kind: 'capacity' }
-  | { kind: 'offline'; message: string }
+  | { kind: 'offline'; message: string; disconnected?: boolean }
   | { kind: 'ready'; cloud: ProjectBoard; localRevision: number }
   | { kind: 'conflict'; local: LocalProjectBoard; cloud: ProjectBoard; differentOwner: boolean; localUploadIssue?: string; message?: string }
   | { kind: 'error'; message: string }
@@ -102,6 +103,8 @@ function errorMessage(error: unknown) {
 export function createProjectTodosSync(connection: Readonly<Ref<Connection | undefined>>, cloudApi: ProjectTodosCloudApi) {
   const state = shallowRef<SyncState>({ kind: 'local' })
   const choosing = ref(false)
+  const lastSynced = ref(0)
+  let polling: Connection | undefined
   const writingConnection = shallowRef<Connection>()
   const writing = computed(() => !!connection.value && writingConnection.value === connection.value)
   const preview = shallowRef<{ connection: Connection; base: ProjectBoard; projects: TodoProject[] }>()
@@ -110,6 +113,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
   let pending: { connection: Connection; task: Promise<ProjectBoard | undefined> } | undefined
 
   const isCurrent = (current: Connection) => connection.value === current
+  const isDisconnected = () => state.value.kind === 'offline' && state.value.disconnected === true
   const readBoth = () => Promise.all([readLocalProjectBoard(), cloudApi.load()])
 
   function showConflict(local: LocalProjectBoard, cloud: ProjectBoard, current: Connection, message?: string) {
@@ -130,9 +134,9 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     return true
   }
 
-  async function reconcile(current: Connection) {
+  async function reconcile(current: Connection, firstRead?: Awaited<ReturnType<typeof readBoth>>) {
     for (let attempt = 0; attempt < 3 && isCurrent(current); attempt++) {
-      const [local, cloud] = await readBoth()
+      const [local, cloud] = (attempt === 0 && firstRead) || await readBoth()
       if (!isCurrent(current)) return
       const direction = await syncDirection(local, cloud, current.owner)
       if (!isCurrent(current)) return
@@ -162,14 +166,25 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     if (isCurrent(current)) throw new Error('清单正在其他窗口更新，请重试同步。')
   }
 
-  async function reconcileConnection(keepBoard = true) {
+  async function reconcileConnection({ keepBoard = true, announce = true, firstRead }: {
+    keepBoard?: boolean; announce?: boolean; firstRead?: Awaited<ReturnType<typeof readBoth>>
+  } = {}) {
     const current = connection.value
     if (!current) return
     if (pending?.connection === current) return pending.task
     const previous = state.value
     state.value = { kind: 'checking', cloud: keepBoard && previous.kind === 'ready' ? previous.cloud : undefined }
-    const task = reconcile(current).catch(error => {
-      if (isCurrent(current)) state.value = { kind: 'offline', message: errorMessage(error) }
+    const task = reconcile(current, firstRead).then(observed => {
+      if (announce && isCurrent(current) && state.value.kind === 'ready') lastSynced.value = Date.now()
+      return observed
+    }).catch(error => {
+      if (isCurrent(current)) {
+        const message = errorMessage(error)
+        // An older service with no todo endpoint still allows local editing; a refusal must not enable it.
+        state.value = error instanceof AccountHttpError && error.status !== 404
+          ? { kind: 'error', message }
+          : { kind: 'offline', message, disconnected: error instanceof AccountNetworkError }
+      }
       return undefined
     })
     pending = { connection: current, task }
@@ -180,6 +195,26 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
 
   async function refresh() {
     if (!writing.value) await reconcileConnection()
+  }
+
+  async function poll() {
+    const current = connection.value
+    const snapshot = state.value
+    if (!current || writing.value || pending?.connection === current || polling === current || choosing.value) return
+    if (snapshot.kind === 'conflict') return
+    if (snapshot.kind !== 'ready') return refresh()
+    polling = current
+    // Keep the board interactive on an unchanged background read; discard probes that overlap a write.
+    let changed = false
+    let firstRead: Awaited<ReturnType<typeof readBoth>> | undefined
+    try {
+      firstRead = await readBoth()
+      const [local, cloud] = firstRead
+      changed = local.revision !== snapshot.localRevision || cloud.revision !== snapshot.cloud.revision
+        || contentOf(cloud.projects) !== contentOf(snapshot.cloud.projects)
+    } catch { changed = true }
+    finally { if (polling === current) polling = undefined }
+    if (changed && isCurrent(current) && state.value === snapshot && !writing.value) await reconcileConnection({ firstRead })
   }
 
   async function choose(source: DataSource) {
@@ -200,7 +235,10 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
       }
       const selected = source === 'local' ? await cloudApi.replace(cloud.revision, local.projects) : { status: 'saved', board: cloud }
       if (!isCurrent(current)) return
-      if (selected.status === 'saved' && await mirror(current, local.revision, selected.board)) return
+      if (selected.status === 'saved' && await mirror(current, local.revision, selected.board)) {
+        lastSynced.value = Date.now()
+        return
+      }
       if (!isCurrent(current)) return
       const [updatedLocal, updatedCloud] = await readBoth()
       showConflict(updatedLocal, updatedCloud, current, changedNotice)
@@ -282,18 +320,29 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     try {
       result = await saveCloud(snapshot.cloud, command)
     } catch (error) {
+      if (error instanceof AccountHttpError && error.status >= 400 && error.status < 500) throw error
       // 回执丢失时，只用重新读到并已同步的下一版本确认保存，不能重发写入或仅检查目标是否消失。
       if (isCurrent(current) && state.value === snapshot) {
-        const observed = await reconcileConnection()
+        const observed = await reconcileConnection({ announce: false })
         if (isCurrent(current) && expected && observed?.revision === revision + 1
-          && contentOf(observed.projects) === contentOf(expected)) return { status: 'saved', board: observed }
+          && contentOf(observed.projects) === contentOf(expected)) {
+          lastSynced.value = Date.now()
+          return { status: 'saved', board: observed }
+        }
+        // Only defer when neither the write nor its verification could reach the service.
+        if (error instanceof AccountNetworkError && isDisconnected() && isCurrent(current)) {
+          const saved = await saveDisconnectedProjectCommand(current.owner, local.revision, command, () => isCurrent(current))
+          if (saved && isCurrent(current)) return saved
+        }
       }
       throw error
     }
     if (!isCurrent(current)) throw new Error('当前会话已更改，请重试。')
     if (result.status === 'saved' && result.board.revision === snapshot.cloud.revision) return result
     try {
-      if (!(await mirror(current, local.revision, result.board)) && isCurrent(current)) {
+      const mirrored = await mirror(current, local.revision, result.board)
+      if (mirrored && result.status === 'saved') lastSynced.value = Date.now()
+      if (!mirrored && isCurrent(current)) {
         await reconcileConnection()
         const refreshed = state.value
         if (refreshed.kind === 'ready') return { ...result, board: refreshed.cloud }
@@ -306,12 +355,13 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
 
   watch(connection, current => {
     choosing.value = false
+    lastSynced.value = 0
     messages.clear()
-    if (current) void reconcileConnection(false)
+    if (current) void reconcileConnection({ keepBoard: false })
     else state.value = { kind: 'local' }
   }, { immediate: true })
 
-  return { state, choosing, writing, writePreview, messages, session: readonly(connection), refresh, choose, accountApi }
+  return { state, choosing, writing, writePreview, messages, lastSynced: readonly(lastSynced), session: readonly(connection), refresh, poll, choose, accountApi }
 }
 
 export type ProjectTodosSync = ReturnType<typeof createProjectTodosSync>

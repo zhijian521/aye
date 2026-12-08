@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import type { HabitBoard } from '../src/contracts/habits'
 
 async function newHabit(page: Page, title: string, period: string, unit: string, target: string) {
   const trigger = page.getByRole('button', { name: '新建习惯', exact: true })
@@ -26,7 +27,8 @@ test('tracks daily minutes, weekly counts and monthly counts across local calend
   await page.getByRole('radio', { name: '习惯', exact: true }).press('Space')
   const manager = page.getByRole('region', { name: '习惯目标' })
   await expect(manager.locator('.empty-state')).toHaveText('暂无习惯')
-  await expect(manager.locator('header')).toHaveText('周期目标仅本机保存')
+  await expect(manager.getByRole('heading', { name: '周期目标', exact: true })).toHaveCount(0)
+  await expect(manager.getByText('仅本机保存', { exact: true })).toHaveCount(0)
 
   await newHabit(page, '锻炼', 'week', 'times', '3')
   await newHabit(page, '学习', 'day', 'minutes', '20')
@@ -262,4 +264,296 @@ test('refreshes habit progress from another window without losing keyboard focus
   await other.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(progress).toHaveAttribute('aria-valuetext', '1 / 3 次')
   await expect(title).toBeFocused()
+})
+
+async function requestHabitDeletion(page: Page, title: string) {
+  await page.getByRole('button', { name: title, exact: true }).press('Enter')
+  const editor = page.getByRole('dialog', { name: '编辑习惯', exact: true })
+  await editor.getByRole('button', { name: '删除习惯', exact: true }).press('Enter')
+  return page.getByRole('dialog', { name: '删除习惯', exact: true })
+}
+
+test('confirms deletion in the habit editor and restores focus in a narrow window', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+  const view = page.getByRole('radio', { name: '习惯', exact: true })
+  await view.press('Space')
+  const create = page.getByRole('button', { name: '新建习惯', exact: true })
+  await create.press('Enter')
+  const newDialog = page.getByRole('dialog', { name: '新建习惯' })
+  await expect(newDialog.getByRole('button', { name: '删除习惯' })).toHaveCount(0)
+  await newDialog.getByRole('button', { name: '取消', exact: true }).press('Enter')
+  await newHabit(page, '阅读', 'day', 'minutes', '20')
+  await newHabit(page, '晨跑', 'week', 'times', '3')
+  await page.getByRole('button', { name: '记 1 次：晨跑' }).press('Enter')
+  const run = page.getByRole('article', { name: '晨跑' })
+  await expect(run.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '1 / 3 次')
+
+  const confirmation = await requestHabitDeletion(page, '晨跑')
+  const editor = page.getByRole('dialog', { name: '编辑习惯' })
+  const cancel = confirmation.getByRole('button', { name: '取消', exact: true })
+  await expect(cancel).toBeFocused()
+  await expect(confirmation).toContainText('全部打卡记录将一并删除')
+  await cancel.press('Enter')
+  const remove = editor.getByRole('button', { name: '删除习惯', exact: true })
+  await expect(remove).toBeFocused()
+  await editor.getByLabel('习惯名称').clear() // Deletion must not require a valid unsaved draft.
+  await remove.press('Enter')
+  await expect(confirmation).toContainText('「晨跑」')
+  await confirmation.getByRole('button', { name: '确认删除' }).press('Enter')
+  await expect(editor).toBeHidden()
+  await expect(run).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '阅读', exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: '关闭提示：已删除习惯' })).toBeVisible()
+
+  await page.reload()
+  await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+  await page.getByRole('radio', { name: '今天', exact: true }).press('Space')
+  await expect(run).toHaveCount(0)
+  await expect(page.getByRole('article', { name: '阅读' })).toBeVisible()
+  await page.getByRole('radio', { name: '未来 7 天', exact: true }).press('Space')
+  await expect(run).toHaveCount(0)
+  await expect(page.getByRole('article', { name: '阅读' })).toBeVisible()
+  await view.press('Space')
+  await requestHabitDeletion(page, '阅读')
+  await confirmation.getByRole('button', { name: '确认删除' }).press('Enter')
+  await expect(page.getByText('暂无习惯', { exact: true })).toBeVisible()
+  await expect(view).toBeFocused()
+})
+
+async function signInForHabits(page: Page, user = 'reader') {
+  await page.getByRole('button', { name: '账号登录', exact: true }).press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Aye App', exact: true })
+  await dialog.getByLabel('用户名').fill(user)
+  await dialog.getByLabel('密码').fill('test-password')
+  await dialog.getByRole('button', { name: '登录工作台' }).press('Enter')
+  await expect(dialog).toBeHidden()
+}
+
+test('imports habits and syncs check-ins and deletions across devices after reconnect', async ({ page, browser }) => {
+  let cloud: HabitBoard = { revision: 0, habits: [] }
+  let offline = false
+  const configure = async (client: Page, canDisconnect = false) => {
+    await client.setViewportSize({ width: 700, height: 600 })
+    await client.emulateMedia({ reducedMotion: 'reduce' })
+    await client.route('**/api/v1/login', route => route.fulfill({
+      json: { token: 'a'.repeat(43), user: { id: 'reader', username: 'reader', nickname: '读者', role: 'member' } },
+    }))
+    await client.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
+    await client.route('**/api/v1/habits', route => {
+      if (canDisconnect && offline) return route.abort('internetdisconnected')
+      if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
+      const { revision, habits } = route.request().postDataJSON() as HabitBoard
+      if (revision !== cloud.revision) return route.fulfill({ json: { status: 'conflict', board: cloud } })
+      cloud = { revision: cloud.revision + 1, habits }
+      return route.fulfill({ json: { status: 'saved', board: cloud } })
+    })
+    await client.goto('/')
+  }
+  const openHabits = async (client: Page) => {
+    await client.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+    await client.getByRole('radio', { name: '习惯', exact: true }).press('Space')
+  }
+  const other = await browser.newPage()
+  try {
+    await configure(page, true)
+    await openHabits(page)
+    await newHabit(page, '骑车', 'week', 'times', '3')
+    const record = (client: Page) => client.getByRole('button', { name: '记 1 次：骑车' })
+    const progress = (client: Page) => client.getByRole('article', { name: '骑车' }).getByRole('progressbar')
+    await record(page).press('Enter')
+    await expect(progress(page)).toHaveAttribute('aria-valuetext', '1 / 3 次')
+    // Emulate the array stored by the old client, not just a new anonymous account.
+    await page.evaluate(() => new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('aye.project-todos', 1)
+      request.onerror = () => reject(request.error)
+      request.onsuccess = () => {
+        const db = request.result
+        const transaction = db.transaction('boards', 'readwrite')
+        const store = transaction.objectStore('boards')
+        const saved = store.get('habits-v1')
+        saved.onsuccess = () => { store.put(saved.result.guest.habits, 'habits-v1') }
+        transaction.oncomplete = () => { db.close(); resolve() }
+        transaction.onabort = () => { db.close(); reject(transaction.error) }
+      }
+    }))
+    await page.reload()
+    await signInForHabits(page)
+    await openHabits(page)
+    const syncStatus = page.locator('.todo-sync-content')
+    await expect(syncStatus).toHaveText('已同步')
+    const importButton = page.getByRole('button', { name: '迁入本机习惯', exact: true })
+    await expect(importButton).toHaveCount(0)
+    await page.getByRole('button', { name: '设置', exact: true }).press('Enter')
+    await page.getByRole('button', { name: '清单同步', exact: true }).press('Enter')
+    await expect(page.getByRole('region', { name: '习惯与记录' }).getByText('本机有 1 个未归入账号的习惯。')).toBeVisible()
+    await expect(importButton).toBeVisible()
+    expect(cloud.habits).toHaveLength(0)
+    await importButton.press('Enter')
+    await page.getByRole('dialog', { name: '迁入本机习惯' }).getByRole('button', { name: '迁入习惯' }).press('Enter')
+    await expect.poll(() => cloud.habits[0]?.records.length).toBe(1)
+    await expect(importButton).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: '习惯与记录' })).toBeFocused()
+    await page.getByRole('button', { name: '工作台', exact: true }).press('Enter')
+    await openHabits(page)
+
+    await configure(other)
+    await signInForHabits(other)
+    await openHabits(other)
+    await expect(progress(other)).toHaveAttribute('aria-valuetext', '1 / 3 次')
+    offline = true
+    await record(page).press('Enter')
+    await expect(progress(page)).toHaveAttribute('aria-valuetext', '2 / 3 次')
+    await expect(syncStatus).toHaveText('习惯未同步')
+    expect(cloud.habits[0].records).toHaveLength(1)
+    await record(other).press('Enter')
+    await expect.poll(() => cloud.habits[0].records.length).toBe(2)
+
+    offline = false
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await expect(progress(page)).toHaveAttribute('aria-valuetext', '3 / 3 次')
+    await expect(syncStatus).toHaveText('已同步')
+    expect(new Set(cloud.habits[0].records.map(record => record.id)).size).toBe(3)
+    await other.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(progress(other)).toHaveAttribute('aria-valuetext', '3 / 3 次')
+
+    await other.getByRole('article', { name: '骑车' }).locator('summary').press('Enter')
+    await other.getByRole('button', { name: /^移除记录：/ }).first().press('Enter')
+    await expect.poll(() => cloud.habits[0].records.length).toBe(2)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(progress(page)).toHaveAttribute('aria-valuetext', '2 / 3 次')
+    await page.reload()
+    await signInForHabits(page)
+    await openHabits(page)
+    await expect(progress(page)).toHaveAttribute('aria-valuetext', '2 / 3 次')
+
+    await newHabit(other, '散步', 'day', 'times', '2')
+    await expect.poll(() => cloud.habits.map(habit => habit.title)).toEqual(['骑车', '散步'])
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    const card = (client: Page, name: string) => client.getByRole('article', { name, exact: true })
+    await expect(card(page, '散步')).toBeVisible()
+    offline = true
+    // This device deletes 骑车 and edits 散步; the online device does the opposite.
+    const removeBike = await requestHabitDeletion(page, '骑车')
+    await removeBike.getByRole('button', { name: '确认删除' }).press('Enter')
+    await expect(card(page, '骑车')).toHaveCount(0)
+    await page.getByRole('button', { name: '记 1 次：散步' }).press('Enter')
+    await expect(card(page, '散步').getByRole('progressbar')).toHaveAttribute('aria-valuetext', '1 / 2 次')
+    await record(other).press('Enter')
+    await expect.poll(() => cloud.habits[0]?.records.length).toBe(3)
+    const removeWalk = await requestHabitDeletion(other, '散步')
+    await removeWalk.getByRole('button', { name: '确认删除' }).press('Enter')
+    await expect.poll(() => cloud.habits.map(habit => habit.title)).toEqual(['骑车'])
+
+    offline = false
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await expect.poll(() => cloud.habits).toEqual([])
+    await expect(card(page, '散步')).toHaveCount(0)
+    await other.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(card(other, '骑车')).toHaveCount(0)
+    await page.reload()
+    await signInForHabits(page)
+    await openHabits(page)
+    await expect(page.getByText('暂无习惯', { exact: true })).toBeVisible()
+  } finally { await other.close() }
+})
+
+
+test('a deleted habit stays deleted after reload when its creation receipt was lost', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  let cloud: HabitBoard = { revision: 0, habits: [] }
+  let offline = false
+  await page.route('**/api/v1/login', route => route.fulfill({
+    json: { token: 'a'.repeat(43), user: { id: 'reader', username: 'reader', nickname: '读者', role: 'member' } },
+  }))
+  await page.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
+  await page.route('**/api/v1/habits', route => {
+    if (offline) return route.abort('internetdisconnected')
+    if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
+    const { revision, habits } = route.request().postDataJSON() as HabitBoard
+    expect(revision).toBe(cloud.revision)
+    cloud = { revision: revision + 1, habits }
+    if (revision === 0) {
+      offline = true
+      return route.abort('connectionreset')
+    }
+    return route.fulfill({ json: { status: 'saved', board: cloud } })
+  })
+  const openHabits = async () => {
+    await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+    await page.getByRole('radio', { name: '习惯', exact: true }).press('Space')
+  }
+  await page.goto('/')
+  await signInForHabits(page)
+  await openHabits()
+  await newHabit(page, '登山', 'week', 'times', '2')
+  await expect.poll(() => cloud.habits.map(habit => habit.title)).toEqual(['登山'])
+  await expect(page.getByRole('button', { name: /习惯未同步/ })).toBeVisible()
+  const confirmation = await requestHabitDeletion(page, '登山')
+  await confirmation.getByRole('button', { name: '确认删除' }).press('Enter')
+  await expect(page.getByText('暂无习惯', { exact: true })).toBeVisible()
+
+  // Recreate the signed-in client from IndexedDB; the deletion must not depend on in-memory state.
+  await page.reload()
+  await signInForHabits(page)
+  await openHabits()
+  await expect(page.getByText('暂无习惯', { exact: true })).toBeVisible()
+  offline = false
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(() => cloud).toEqual({ revision: 2, habits: [] })
+  await expect(page.getByRole('button', { name: /习惯未同步/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '登山', exact: true })).toHaveCount(0)
+})
+
+
+test('does not clear a deletion while another window can still commit an older habit snapshot', async ({ page, context }) => {
+  let cloud: HabitBoard = { revision: 0, habits: [] }
+  let release!: () => void
+  const delayedWrite = new Promise<void>(resolve => { release = resolve })
+  let firstWriteStarted = false
+  await context.route('**/api/v1/login', route => route.fulfill({
+    json: { token: 'a'.repeat(43), user: { id: 'reader', username: 'reader', nickname: '读者', role: 'member' } },
+  }))
+  await context.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
+  await context.route('**/api/v1/habits', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
+    const { revision, habits } = route.request().postDataJSON() as HabitBoard
+    if (revision === 0) {
+      if (firstWriteStarted) return route.abort('connectionreset')
+      firstWriteStarted = true
+      await delayedWrite
+    }
+    if (cloud.revision !== revision) return route.fulfill({ json: { status: 'conflict', board: cloud } })
+    cloud = { revision: revision + 1, habits }
+    if (revision === 0) return route.abort('connectionreset')
+    return route.fulfill({ json: { status: 'saved', board: cloud } })
+  })
+  const openHabits = async (client: Page) => {
+    await client.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+    await client.getByRole('radio', { name: '习惯', exact: true }).press('Space')
+  }
+  const other = await context.newPage()
+  try {
+    await Promise.all([page.goto('/'), other.goto('/')])
+    await Promise.all([signInForHabits(page), signInForHabits(other)])
+    await Promise.all([openHabits(page), openHabits(other)])
+    await newHabit(page, '拉伸', 'day', 'times', '1')
+    await expect.poll(() => firstWriteStarted).toBe(true)
+    // Delay the write until the second window observes cloud revision 0 after deleting locally.
+    await other.evaluate(() => window.dispatchEvent(new Event('focus')))
+    const confirmation = await requestHabitDeletion(other, '拉伸')
+    const checked = other.waitForResponse(response => response.url().endsWith('/api/v1/habits') && response.request().method() === 'GET')
+    await confirmation.getByRole('button', { name: '确认删除' }).press('Enter')
+    await checked
+    await expect(other.getByText('暂无习惯', { exact: true })).toBeVisible()
+    await expect(other.locator('.todo-sync').getByRole('status')).not.toHaveText(/同步中|习惯未同步/)
+    expect(cloud.revision).toBe(0)
+    release()
+    await expect.poll(() => cloud.revision).toBe(1)
+    await other.evaluate(() => window.dispatchEvent(new Event('online')))
+    await expect.poll(() => cloud).toEqual({ revision: 2, habits: [] })
+    await expect(other.getByRole('button', { name: '拉伸', exact: true })).toHaveCount(0)
+  } finally { release(); await other.close() }
 })

@@ -9,8 +9,10 @@ import { createAccount } from '../features/account/account'
 import WindowControls from '../desktop/WindowControls.vue'
 import { isDesktopRuntime } from '../desktop/runtime'
 import { createAlarms } from '../features/fantasy-assistant/tools/alarms'
+import { createHabitSync } from '../features/project-todos/habits/habit-sync'
+import TodoSyncIndicator from '../features/project-todos/TodoSyncIndicator.vue'
 import { createProjectTodosSync } from '../features/project-todos/project-todos-sync'
-import { AppShell, Button, Dialog, IconRail, ProfileHeader, SidebarNav, SidebarToggle } from '../ui'
+import { AppShell, Button, IconRail, ProfileHeader, SidebarNav, SidebarToggle } from '../ui'
 import type { RailFlyoutMenu } from '../ui'
 import brandMark from './brand.svg'
 import { createWorkspacePages, projectSyncSettingsId } from './pages'
@@ -32,15 +34,16 @@ const account = createAccount({
 })
 const { available: accountAvailable } = account
 const loginOpen = ref(false)
-const projectSyncOpen = ref(false)
 const projectSyncOwner = computed(() => {
   const user = account.user.value
   return user ? JSON.stringify([account.serviceOrigin.value || window.location.origin, user.id]) : undefined
 })
-const projectSync = createProjectTodosSync(computed(() => {
+const todoSession = computed(() => {
   const owner = projectSyncOwner.value
   return owner ? { owner, session: account.sessionId.value } : undefined
-}), account.projectTodos)
+})
+const projectSync = createProjectTodosSync(todoSession, account.projectTodos)
+const habitSync = createHabitSync(todoSession, account.habits)
 const profile = computed(() => ({ name: account.user.value?.nickname ?? '本地工作台', avatar: account.user.value?.avatar ?? userAvatar }))
 const profileLabel = computed(() => account.user.value ? `我的账号：${profile.value.name}` : '账号登录')
 function openProfile() {
@@ -51,7 +54,7 @@ function openProfile() {
 }
 
 const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId } = createWorkspacePages({
-  desktop, navigate, alarms, account, projectSync, openProjectSyncSettings,
+  desktop, navigate, alarms, account, projectSync, habitSync,
   serviceSettings: () => h(ServiceSettings, { account }),
   accountSettings: () => h(AccountSettings, { account, defaultAvatar: userAvatar, onLogin: () => { loginOpen.value = true } }),
 })
@@ -64,10 +67,6 @@ watch(pageAvailable, available => {
 })
 const activePage = computed<WorkspacePage>(() => pages[page.value])
 const selectedPageId = computed(() => activePage.value.subpage?.selected.value ?? page.value)
-const projectSyncState = projectSync.state
-watch(() => projectSyncState.value.kind, kind => {
-  projectSyncOpen.value = kind === 'conflict' && !(page.value === 'settings' && selectedPageId.value === projectSyncSettingsId)
-})
 const selectedChild = computed(() => {
   const menu = activePage.value.subpage?.childMenu
   const item = menu?.items.find(({ id }) => id === selectedPageId.value)
@@ -131,7 +130,6 @@ function openSettings(childId?: string) {
 }
 
 async function openProjectSyncSettings() {
-  projectSyncOpen.value = false
   sidebarOpen.value = true
   activatePage('settings', projectSyncSettingsId)
   await nextTick()
@@ -178,13 +176,28 @@ function handleDesktopShortcut(event: KeyboardEvent) {
   navigate(id)
 }
 
+let todoSyncTimer: ReturnType<typeof setInterval> | undefined
+function refreshTodos() {
+  if (document.visibilityState === 'hidden') return
+  void projectSync.poll()
+  void habitSync.refresh()
+}
+
 onMounted(() => {
+  todoSyncTimer = setInterval(refreshTodos, 30_000)
+  window.addEventListener('focus', refreshTodos)
+  window.addEventListener('online', refreshTodos)
+  document.addEventListener('visibilitychange', refreshTodos)
   if (desktop) window.addEventListener('keydown', handleDesktopShortcut)
   alarms.tick()
   alarmTimer = setInterval(alarms.tick, 1_000)
   document.addEventListener('visibilitychange', alarms.tick)
 })
 onUnmounted(() => {
+  clearInterval(todoSyncTimer)
+  window.removeEventListener('focus', refreshTodos)
+  window.removeEventListener('online', refreshTodos)
+  document.removeEventListener('visibilitychange', refreshTodos)
   window.removeEventListener('keydown', handleDesktopShortcut)
   document.removeEventListener('visibilitychange', alarms.tick)
   clearInterval(alarmTimer)
@@ -219,6 +232,7 @@ onUnmounted(() => {
       <template #header>
         <div class="workspace-toolbar">
           <SidebarToggle :expanded="sidebarOpen" expand-label="展开侧栏" collapse-label="收起侧栏" @toggle="sidebarOpen = !sidebarOpen" />
+          <TodoSyncIndicator :projects="projectSync" :habits="habitSync" @open-settings="openProjectSyncSettings" />
           <button v-if="activePage.showProfile && !sidebarOpen" type="button" class="profile-entry compact zj-enter" :aria-label="profileLabel" @click="openProfile">
             <ProfileHeader compact v-bind="profile" />
           </button>
@@ -235,12 +249,6 @@ onUnmounted(() => {
         </div>
       </div>
       <AccountDialogs v-model:open="loginOpen" :account="account" :available="accountAvailable" />
-      <Dialog v-model:open="projectSyncOpen" class="workspace-sync-conflict" size="sm" title="待办清单数据冲突">
-        <p>{{ projectSyncState.kind === 'conflict' && projectSyncState.differentOwner
-          ? '本机清单曾与另一账号同步，请到设置确认要在当前账号使用的清单。'
-          : '本机与云端清单有冲突，请到设置查看两份内容，再选择使用哪一份。' }}</p>
-        <template #footer><Button variant="primary" @click="openProjectSyncSettings">前往设置</Button></template>
-      </Dialog>
     </AppShell>
   </div>
 </template>

@@ -64,7 +64,7 @@ export type ProjectTodoCommand =
 
 export interface ProjectTodosApi {
   load: () => Promise<ProjectBoard>
-  save: (revision: number, command: ProjectTodoCommand) => Promise<{ status: 'saved' | 'conflict'; board: ProjectBoard }>
+  save: (revision: number, command: ProjectTodoCommand) => Promise<{ status: 'saved' | 'conflict'; board: ProjectBoard; pendingSync?: true }>
 }
 
 export interface ProjectTodosCloudApi extends ProjectTodosApi {

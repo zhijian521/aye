@@ -4,14 +4,15 @@ import { DragDropProvider } from '@dnd-kit/vue'
 import type { DragDropProviderProps, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/vue'
 import { isSortable } from '@dnd-kit/vue/sortable'
 import { Plus, X } from '@lucide/vue'
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import type { ProjectBoard, ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
 import { Button, ConfirmDialog, Dialog, EmptyState, IconButton, InlineNotice, LoadingState, MessageHost, PageHeading, SearchField, SegmentedControl } from '../../ui'
 import { applyProjectTodoCommand, localProjectTodos } from './local-project-todos'
 import HabitPlanner from './habits/HabitPlanner.vue'
+import type { HabitSync } from './habits/habit-sync'
 import ProjectColumn from './ProjectColumn.vue'
-import { conflictNotice, isTodoReorder, projectCapacityNotice } from './project-todos-sync'
+import { conflictNotice, isTodoReorder } from './project-todos-sync'
 import type { ProjectTodosSync } from './project-todos-sync'
 import TaskAgenda from './TaskAgenda.vue'
 import TaskCaptureDialog from './TaskCaptureDialog.vue'
@@ -38,8 +39,7 @@ const dragAccessibility = Accessibility.configure({
 })
 const dragPlugins: DragDropProviderProps['plugins'] = defaults =>
   [...defaults.filter(plugin => plugin !== Accessibility), dragAccessibility]
-const props = defineProps<{ title: string; sync: ProjectTodosSync; openExternal?: (url: string) => Promise<void> }>()
-const emit = defineEmits<{ syncSettings: [] }>()
+const props = defineProps<{ title: string; sync: ProjectTodosSync; habitSync: HabitSync; openExternal?: (url: string) => Promise<void> }>()
 const syncState = computed(() => props.sync.state.value)
 const isLocal = computed(() => {
   const { kind } = syncState.value
@@ -159,21 +159,9 @@ watch([isLocal, props.sync.session], ([local]) => {
   loadError.value = ''
   if (local) void load()
 }, { immediate: true })
-let lastFocusRefresh = 0
-function refreshOnFocus() {
-  if (syncState.value.kind !== 'ready' || props.sync.writing.value || editorDialog.value?.isOpen || captureDialog.value?.isOpen || archiveOpen.value || removalOpen.value
-    || projectRemovalOpen.value || saving.value || Date.now() - lastFocusRefresh < 15_000) return
-  lastFocusRefresh = Date.now()
-  void props.sync.refresh()
-}
-onMounted(() => {
-  refreshOnFocus()
-  window.addEventListener('focus', refreshOnFocus)
-})
 let active = true
 onUnmounted(() => {
   active = false
-  window.removeEventListener('focus', refreshOnFocus)
   // Retry and undo actions refer to the dialogs or focus targets of this page instance.
   for (const item of messages.items.value) {
     if (item.action) messages.dismiss(item.id)
@@ -210,12 +198,11 @@ async function load() {
   }
 }
 
-function confirmation(command: ProjectTodoCommand, dated: boolean) {
+function confirmation(command: ProjectTodoCommand) {
   switch (command.type) {
     case 'task.create': return '已新增待办'
     case 'task.edit': return '已保存待办'
-    case 'task.complete': return command.completed
-      ? (dated ? '已完成待办' : '已完成待办 · 当前云端未记录完成日期') : '已恢复待办'
+    case 'task.complete': return command.completed ? '已完成待办' : '已恢复待办'
     case 'project.create': return '已新增项目'
     case 'project.edit':
     case 'project.rename': return '已保存项目'
@@ -262,15 +249,17 @@ async function save(command: ProjectTodoCommand, successText?: string, failureLa
     }
     const result = await current.save(base.revision, command)
     if (!sameSession()) return '当前会话已更改，请重试。'
-    if (local && isLocal.value) localBoard.value = result.board
+    if ((local || result.pendingSync) && isLocal.value) {
+      ++loadId
+      loading.value = false
+      loadError.value = ''
+      localBoard.value = result.board
+    }
     if (result.status === 'conflict') {
       if ((active || acrossNavigation) && failureLabel) messages.warning(`${failureLabel} · ${conflictNotice}`)
       return conflictNotice
     }
-    const savedCommand = command
-    const dated = savedCommand.type === 'task.complete' && result.board.projects.find(project => project.id === savedCommand.projectId)
-      ?.tasks.some(task => task.id === savedCommand.id && !!task.completedOn)
-    const text = successText ?? confirmation(savedCommand, !!dated)
+    const text = successText ?? confirmation(command)
     if (text) notifySaved(text, acrossNavigation)
     return ''
   } catch (error) {
@@ -468,7 +457,7 @@ function setArchiveOpen(open: boolean) {
 <template>
   <div ref="page" class="project-todos-page" tabindex="-1">
     <MessageHost v-if="!archiveOpen" ref="messageHost" :queue="messages" />
-    <PageHeading :title="title" :description="isLocal ? '本机保存' : undefined">
+    <PageHeading :title="title">
       <template #actions>
         <Button class="todo-create-action" variant="primary" size="sm" aria-haspopup="dialog" :aria-disabled="createDisabled"
           :inert="!showCreate" @click="createForView">
@@ -478,20 +467,6 @@ function setArchiveOpen(open: boolean) {
       </template>
     </PageHeading>
 
-    <LoadingState v-if="syncState.kind === 'checking' && !(sync.writing.value && board)" label="正在核对本机与云端清单…" />
-    <InlineNotice v-else-if="syncState.kind === 'conflict'" tone="warning">
-      请选择要使用的清单，完成同步后即可继续编辑。
-      <template #actions><Button size="sm" @click="emit('syncSettings')">前往设置</Button></template>
-    </InlineNotice>
-    <InlineNotice v-else-if="syncState.kind === 'capacity'" role="alert" tone="warning">
-      {{ projectCapacityNotice }}
-      <template #actions><Button size="sm" @click="sync.refresh()">重试同步</Button></template>
-    </InlineNotice>
-    <InlineNotice v-else-if="syncState.kind === 'offline' || syncState.kind === 'error'" role="alert" tone="warning">
-      {{ syncState.message }}
-      <template v-if="syncState.kind === 'offline'">可继续在本机编辑，服务恢复后重试同步。</template>
-      <template #actions><Button size="sm" @click="sync.refresh()">重试同步</Button></template>
-    </InlineNotice>
     <LoadingState v-if="loading && !board && api" label="正在读取待办清单…" />
     <InlineNotice v-else-if="loadError" role="alert" tone="warning">
       {{ loadError }}
@@ -533,7 +508,7 @@ function setArchiveOpen(open: boolean) {
           </div>
         </Dialog>
       </DragDropProvider>
-      <HabitPlanner v-if="hasOpenedHabits" ref="habitPlanner" :view="habitView" @return-focus="focusSelectedView" @saved="notifySaved" @failed="messages.error($event)" />
+      <HabitPlanner v-if="hasOpenedHabits" ref="habitPlanner" :view="habitView" :sync="habitSync" @return-focus="focusSelectedView" @saved="notifySaved" @failed="messages.error($event)" />
     </div>
 
     <TaskCaptureDialog ref="captureDialog" :busy="busy" :supports-planning="isLocal || board?.supportsPlanning === true"

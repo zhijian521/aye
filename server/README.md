@@ -1,6 +1,6 @@
 # Aye 账号服务
 
-独立部署的 Node.js 24 / Fastify / MySQL（InnoDB）服务，提供注册码注册、会话、资料、管理、待办清单同步和笔记文档同步。注册时，创建账号、个人工作台元数据与核销注册码在同一事务中完成。数据归属见[架构说明](../docs/architecture.md#数据归属与权限)。
+独立部署的 Node.js 24 / Fastify / MySQL（InnoDB）服务，提供注册码注册、会话、资料、管理、待办清单、习惯与笔记文档同步。注册时，创建账号、个人工作台元数据与核销注册码在同一事务中完成。数据归属见[架构说明](../docs/architecture.md#数据归属与权限)。
 
 ## 本地联调
 
@@ -49,6 +49,7 @@ JSON；失败统一为 `{ "error": "可展示的原因" }`。400 表示输入或
 | PATCH me | 当前会话本人；nickname 必填，avatarRgb 可选：96×96 RGB 像素的 Base64，省略保留、null 清除 → user。login / me 返回头像 PNG data URI 或 null。 |
 | GET project-todos | 当前账号的项目板 → revision、projects，含归档项目。首次读取返回版本 0 和空列表。 |
 | POST project-todos | revision、command → status、board。HTTP 200 表示命令已保存，或需要根据返回的最新版本处理冲突。 |
+| GET / POST habits | 当前账号的习惯目标和打卡；POST 提交 `revision`、`habits`，返回 `status`、`board`。 |
 | GET / POST notes/catalog | 当前账号的笔记目录。GET 返回 `revision`、`entries`。POST 提交同样结构，返回 `status`、`catalog`。 |
 | GET / POST notes/body | GET 用 `?hash=` 查询正文，返回 `markdown`。POST 传 `hash`、`markdown` 暂存正文，返回 `status: "saved"`。 |
 | GET admin/{users,invites,workspaces,audit} | page 从 1 开始，search 可选 → items、more，每页 25 条 |
@@ -95,6 +96,10 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 项目板声明 `supportsProjectDetails: true` 时支持项目说明和截止日期。项目说明最多 1500 字符；编辑时省略字段保留原值，空说明或 `dueDate: null` 清除对应字段。这些字段随项目快照保存，不需要数据库迁移。
 
 项目板声明 `supportsTaskCompletionDate: true` 时，`task.complete` 可在完成操作中传 `completedOn`（`YYYY-MM-DD`，客户端本地日期）。旧客户端省略该字段时以服务端 UTC 日期记录新的完成操作；重新打开任务会删除日期，重复完成不会覆盖原日期。旧快照中没有日期的已完成任务保持无日期。该字段随任务快照存储，无需迁移。
+
+### 习惯
+
+部署时先执行 `npm run migrate` 应用 `007_habits.sql`。`GET /api/v1/habits` 对没有数据的账号返回修订号 `0` 和空列表。`POST` 在事务中按会话锁定当前账号，修订号不一致时返回 `conflict` 和当前快照，不覆盖其他设备写入。习惯快照上限 240 KiB，包含目标、周期、暂停状态和带稳定 ID 的打卡记录。客户端会合并不同设备新增的打卡，且不会自动上传无归属的旧版记录。
 
 ### 笔记文档
 

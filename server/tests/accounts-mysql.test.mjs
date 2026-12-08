@@ -19,7 +19,7 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   const [versions] = await db.query('SELECT version FROM aye_schema_migrations ORDER BY version')
   assert.deepEqual(
     versions.map(({ version }) => version),
-    [1, 2, 3, 4, 5, 6],
+    [1, 2, 3, 4, 5, 6, 7],
   )
   // 模拟旧库已建索引，或 DDL 完成后尚未来得及记下版本。
   await db.execute('DELETE FROM aye_schema_migrations WHERE version=3')
@@ -104,6 +104,26 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   })
   const markdown = '# 独立测试\n\n正文'
   const hash = createHash('sha256').update(markdown).digest('hex')
+  const habit = {
+    id: randomUUID(),
+    title: '晨练',
+    period: 'week',
+    unit: 'times',
+    target: 3,
+    paused: false,
+    records: [{ id: randomUUID(), date: '2026-12-07', amount: 1 }],
+  }
+  const readHabits = (auth) =>
+    app.inject({ url: '/api/v1/habits', headers: { authorization: `Bearer ${auth}` } })
+  const habitWrites = await Promise.all([
+    post('habits', { revision: 0, habits: [habit] }, session),
+    post('habits', { revision: 0, habits: [{ ...habit, target: 4 }] }, session),
+  ])
+  const habitResults = habitWrites.map((response) => response.json())
+  assert.deepEqual(habitResults.map(({ status }) => status).sort(), ['conflict', 'saved'])
+  assert.deepEqual((await readHabits(session)).json(), habitResults[0].board)
+  assert.deepEqual((await readHabits(token)).json(), { revision: 0, habits: [] })
+
   const note = {
     id: randomUUID(),
     kind: 'document',

@@ -44,7 +44,6 @@ body { margin: 0; }
 }
 .workspace-page-content { padding: var(--workspace-page-padding); }
 .workspace-page:focus { outline: none; }
-.workspace-sync-conflict p { margin: 0; font-size: 13px; line-height: 1.5; }
 .shell-main:has(:is(.project-todos-page, .notes-page)),
 .workspace-page:has(> .workspace-page-content > :is(.project-todos-page, .notes-page)),
 .workspace-page-content:has(> :is(.project-todos-page, .notes-page)) {

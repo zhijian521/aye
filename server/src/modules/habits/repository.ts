@@ -131,7 +131,7 @@ export async function promoteRoot(
   await writeItems(connection, owner, root.revision, changesBetween([], root.legacy))
 }
 
-export async function validateChanges(connection: PoolConnection, owner: string, changes: HabitChange[]) {
+async function validateChanges(connection: PoolConnection, owner: string, changes: HabitChange[]) {
   const incoming = new Map(
     changes.filter((change) => change.type === 'goal').map(({ habitId, value }) => [habitId, value]),
   )
@@ -172,6 +172,7 @@ export async function saveItems(
   revision: number,
   changes: HabitChange[],
 ) {
+  await validateChanges(connection, owner, changes)
   for (const change of changes) {
     if (change.type === 'goal' && change.value === null) {
       await connection.execute(

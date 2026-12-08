@@ -20,7 +20,7 @@ async function showMore() {
   const first = visibleCount.value
   visibleCount.value += pageSize
   await nextTick()
-  history.value?.children[first]?.querySelector('button')?.focus({ preventScroll: true })
+  history.value?.children[first]?.querySelector('button')?.focus()
 }
 
 function remove(event: MouseEvent, id: string) {

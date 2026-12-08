@@ -1,7 +1,8 @@
 import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
 
-import { createAdmin, migrateAccounts } from './admin-setup.js'
+import { createAdmin } from './modules/admin/credentials.js'
+import { migrateDatabase } from './platform/migrations.js'
 import { openDatabase } from './db.js'
 import { password, username } from './security.js'
 
@@ -68,7 +69,7 @@ async function run() {
   try {
     const db = openDatabase()
     try {
-      await migrateAccounts(db)
+      await migrateDatabase(db)
       await createAdmin(db, name, pass)
     } finally {
       await db.end()

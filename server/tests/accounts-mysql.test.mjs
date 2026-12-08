@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
-import { migrateAccounts } from '../dist/admin-setup.js'
 import test from 'node:test'
 import { buildApp } from '../dist/app.js'
 import { openDatabase } from '../dist/db.js'
 import { pruneSessions } from '../dist/modules/account/maintenance.js'
+import { createAdmin, resetAdminPassword } from '../dist/modules/admin/credentials.js'
 import { pruneNoteBodies } from '../dist/modules/notes/maintenance.js'
+import { migrateDatabase } from '../dist/platform/migrations.js'
 import { hashPassword, secret } from '../dist/security.js'
 
 // 只接受显式启用的、无已有表的本机测试库，不删除数据，也不读取开发 .env。
@@ -16,7 +17,7 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   t.after(() => db.end())
   const [tables] = await db.query('SHOW TABLES')
   assert.equal(tables.length, 0, '需要独立空库')
-  await Promise.all([migrateAccounts(db), migrateAccounts(db)])
+  await Promise.all([migrateDatabase(db), migrateDatabase(db)])
   const [versions] = await db.query('SELECT version FROM aye_schema_migrations ORDER BY version')
   assert.deepEqual(
     versions.map(({ version }) => version),
@@ -24,7 +25,7 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   )
   // 模拟旧库已建索引，或 DDL 完成后尚未来得及记下版本。
   await db.execute('DELETE FROM aye_schema_migrations WHERE version=3')
-  await migrateAccounts(db)
+  await migrateDatabase(db)
   const [recorded] = await db.query('SELECT version FROM aye_schema_migrations WHERE version=3')
   assert.equal(recorded[0].version, 3)
   const password = secret()
@@ -217,6 +218,10 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     400,
   )
 
+  const staleLegacy = await post('habits', { revision: 23, habits: [habit] }, session)
+  assert.equal(staleLegacy.statusCode, 400, 'the legacy endpoint must respect goal tombstones too')
+  assert.deepEqual((await readHabits(session)).json(), { revision: 23, habits: [] })
+
   const note = {
     id: randomUUID(),
     kind: 'document',
@@ -327,4 +332,26 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     workspaces.map((row) => row.owner_id),
     [user.id],
   )
+
+  await t.test('运维创建和重置管理员；重置撤销旧会话', async () => {
+    const username = 'ops_fixture'
+    await createAdmin(db, username, password)
+    const signedIn = await login(username)
+    assert.equal(signedIn.statusCode, 200)
+    const original = signedIn.json()
+    assert.equal(original.user.role, 'admin')
+    await assert.rejects(createAdmin(db, username, secret()), { code: 'ER_DUP_ENTRY' })
+    const replacement = secret()
+    await resetAdminPassword(db, username, replacement)
+    const revoked = await app.inject({
+      url: '/api/v1/me',
+      headers: { authorization: `Bearer ${original.token}` },
+    })
+    assert.equal(revoked.statusCode, 401)
+    assert.equal((await login(username)).statusCode, 401)
+    assert.equal(
+      (await post('login', { username, password: replacement, device: 'ci', version: 'test' })).statusCode,
+      200,
+    )
+  })
 })

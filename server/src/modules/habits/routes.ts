@@ -14,7 +14,6 @@ import {
   readRoot,
   saveItems,
   saveLegacy,
-  validateChanges,
 } from './repository.js'
 import { changeBatch, changeQuery, mutation } from './schema.js'
 
@@ -88,7 +87,6 @@ export const habitRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }
         if (input.revision !== root.revision) return { status: 'conflict', revision: root.revision }
         const revision = nextRevision(root.revision)
         await promoteRoot(connection, id, root)
-        await validateChanges(connection, id, input.changes)
         await saveItems(connection, id, revision, input.changes)
         return { status: 'saved', revision }
       },

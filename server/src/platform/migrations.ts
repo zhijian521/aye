@@ -1,11 +1,8 @@
-import { randomUUID } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise'
+import { rows } from '../db.js'
 
-import { audit, rows, transaction } from './db.js'
-import { hashPassword } from './security.js'
-
-const migrationDirectory = new URL('../migrations/', import.meta.url)
+const migrationDirectory = new URL('../../migrations/', import.meta.url)
 const migrationLock = "SHA2(CONCAT('aye:schema:', DATABASE()), 256)"
 
 async function applyMigration(connection: PoolConnection, file: string) {
@@ -26,7 +23,7 @@ async function applyMigration(connection: PoolConnection, file: string) {
 }
 
 /** 按版本执行并记录迁移。连接级锁覆盖 MySQL 隐式提交的 DDL。 */
-export async function migrateAccounts(db: Pool) {
+export async function migrateDatabase(db: Pool) {
   const files = (await readdir(migrationDirectory))
     .filter((file) => file.endsWith('.sql'))
     .map((file) => {
@@ -48,7 +45,7 @@ export async function migrateAccounts(db: Pool) {
       `SELECT GET_LOCK(${migrationLock}, 30) AS acquired`,
     )
     locked = lock.acquired === 1
-    if (!locked) throw new Error('Another account migration is running')
+    if (!locked) throw new Error('Another database migration is running')
 
     await connection.query(`CREATE TABLE IF NOT EXISTS aye_schema_migrations (
       version INT UNSIGNED PRIMARY KEY
@@ -73,17 +70,4 @@ export async function migrateAccounts(db: Pool) {
       connection.release()
     }
   }
-}
-
-export async function createAdmin(db: Pool, user: string, password: string) {
-  const hash = await hashPassword(password)
-  const id = randomUUID()
-  await transaction(db, async (c) => {
-    await c.execute(
-      "INSERT INTO aye_users(id,username,nickname,role,password_hash) VALUES(?,?,?,'admin',?)",
-      [id, user, user, hash],
-    )
-    await c.execute('INSERT INTO aye_workspaces(id,owner_id) VALUES(?,?)', [randomUUID(), id])
-    await audit(c, id, 'admin.create', id)
-  })
 }

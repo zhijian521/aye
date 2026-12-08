@@ -9,7 +9,7 @@
 | `src/contracts/` | 前端模块和桌面适配器共用的 TypeScript 契约，不含运行时逻辑。 |
 | `src/desktop/`、`src-tauri/` | 前者封装 Tauri JS 调用与窗口控件，后者负责 Rust 命令、SQLite、窗口配置、权限与打包。 |
 | `src/ui/`、`src/lib.ts` | 独立 Vue 组件、图标、类型和主题；`lib.ts` 是 `zhijian-ui` 的构建入口。 |
-| `server/` | 独立部署的 Node/Fastify 服务。`src/app.ts` 组合平台与 `src/modules/` 的独立业务模块，`migrations/` 管已发布的数据库演进，`tests/` 独立验收。 |
+| `server/` | 独立部署的 Node/Fastify 服务。`src/app.ts` 组合平台与 `src/modules/` 的独立业务模块，`migrations/` 管已发布的数据库演进，`src/platform/migrations.ts` 按版本执行，`tests/` 独立验收。 |
 | `tests/`、`public/`、`scripts/` | 应用和组件包回归测试、随应用分发的静态资源、维护脚本。 |
 
 `app` 组合 `features`、`desktop` 和 `ui`；`features` 与 `desktop` 可依赖 `contracts` 和 `ui`。功能不直接引用其他功能的内部实现，由组合层接线；`ui` 不依赖应用、示例或 Tauri。Tauri JS API 只从 `desktop` 引入。`npm run test:architecture` 检查前端导入边界。服务端不导入前端运行时代码；客户端经 `/api/v1/` 使用服务，而不是直连 MySQL。

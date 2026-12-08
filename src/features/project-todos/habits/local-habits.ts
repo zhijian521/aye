@@ -19,28 +19,35 @@ interface HabitCopy {
 interface HabitStorage { guest: HabitCopy; accounts: Record<string, HabitCopy> }
 const emptyCopy = (): HabitCopy => ({ version: 0, habits: [] })
 
-function withHabits<T>(owner: string | undefined, mode: 'readonly' | 'readwrite', use: (copy: HabitCopy, save: () => void) => T) {
+function withHabitStorage<T>(mode: 'readonly' | 'readwrite', use: (data: HabitStorage, save: () => void) => T) {
   return withLocalTodoData<HabitStorage | Habit[], T>(key, { guest: emptyCopy(), accounts: {} }, mode, '本机习惯', (stored, persist) => {
     const data = Array.isArray(stored) ? { guest: { version: 0, habits: stored }, accounts: {} } : stored
-    const copy = owner ? data.accounts[owner] ?? emptyCopy() : data.guest
+    return use(data, () => persist(data))
+  })
+}
+
+const copyFor = (data: HabitStorage, owner?: string) => owner ? data.accounts[owner] ?? emptyCopy() : data.guest
+
+function withHabits<T>(owner: string | undefined, mode: 'readonly' | 'readwrite', use: (copy: HabitCopy, save: () => void) => T) {
+  return withHabitStorage(mode, (data, persist) => {
+    const copy = copyFor(data, owner)
     return use(copy, () => {
       if (owner) data.accounts[owner] = copy
-      persist(data)
+      persist()
     })
   })
 }
 
 /** Copy unowned records only after the user chooses the destination account. */
 export function importGuestHabits(owner: string, isCurrent: () => boolean) {
-  return withLocalTodoData<HabitStorage | Habit[], HabitCopy | undefined>(key, { guest: emptyCopy(), accounts: {} }, 'readwrite', '本机习惯', (stored, persist) => {
-    const data = Array.isArray(stored) ? { guest: { version: 0, habits: stored }, accounts: {} } : stored
+  return withHabitStorage('readwrite', (data, save) => {
     if (!isCurrent() || !data.guest.habits.length) return
-    const copy = data.accounts[owner] ?? emptyCopy()
+    const copy = copyFor(data, owner)
     copy.habits = mergeHabits([], data.guest.habits, copy.habits, copy.deletedIds, copy.removedCheckIns)
     copy.version++
     data.accounts[owner] = copy
     data.guest = emptyCopy()
-    persist(data)
+    save()
     return copy
   })
 }

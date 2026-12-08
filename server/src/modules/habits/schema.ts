@@ -10,10 +10,10 @@ const goal = z.strictObject({
   target: z.number().int().min(1).max(9999),
   paused: z.boolean(),
 })
-export const habit = goal
+const habit = goal
   .extend({ id: z.uuid(), records: z.array(record).refine(distinctIds) })
   .refine(({ unit, records }) => unit !== 'times' || records.every(({ amount }) => amount === 1))
-export const revision = z.number().int().min(0).max(0xffffffff)
+const revision = z.number().int().min(0).max(0xffffffff)
 export const mutation = z.strictObject({
   revision,
   habits: z.array(habit).refine(distinctIds),

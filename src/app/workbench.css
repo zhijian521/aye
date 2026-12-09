@@ -44,17 +44,17 @@ body { margin: 0; }
 }
 .workspace-page-content { padding: var(--workspace-page-padding); }
 .workspace-page:focus { outline: none; }
-.shell-main:has(:is(.project-todos-page, .notes-page)),
-.workspace-page:has(> .workspace-page-content > :is(.project-todos-page, .notes-page)),
-.workspace-page-content:has(> :is(.project-todos-page, .notes-page)) {
+.shell-main:has(:is(.project-todos-page, .notes-page, .workbench-dashboard)),
+.workspace-page:has(> .workspace-page-content > :is(.project-todos-page, .notes-page, .workbench-dashboard)),
+.workspace-page-content:has(> :is(.project-todos-page, .notes-page, .workbench-dashboard)) {
   display: flex;
   flex-direction: column;
   min-block-size: 0;
 }
-.workspace-page:has(> .workspace-page-content > :is(.project-todos-page, .notes-page)),
-.workspace-page-content:has(> :is(.project-todos-page, .notes-page)) { flex: 1; }
+.workspace-page:has(> .workspace-page-content > :is(.project-todos-page, .notes-page, .workbench-dashboard)),
+.workspace-page-content:has(> :is(.project-todos-page, .notes-page, .workbench-dashboard)) { flex: 1; }
 .workspace-page:has(> .workspace-page-content > .notes-page) { overflow: auto; }
-.workbench:not(.is-desktop) > .workspace:has(.project-todos-page) {
+.workbench:not(.is-desktop) > .workspace:has(:is(.project-todos-page, .workbench-dashboard)) {
   min-block-size: calc(100dvh - 2 * var(--workspace-web-gutter));
 }
 .workbench:not(.is-desktop) > .workspace:has(.notes-page) {

@@ -4,6 +4,7 @@ import { computed, h, nextTick, onMounted, onUnmounted, ref, useId, useTemplateR
 import AccountDialogs from '../features/account/AccountDialogs.vue'
 import ServiceSettings from '../features/account/ServiceSettings.vue'
 import { requestDesktopAccount } from '../desktop/account-service'
+import { openDesktopTaskLink } from '../desktop/project-todos'
 import AccountSettings from '../features/account/AccountSettings.vue'
 import { createAccount } from '../features/account/account'
 import WindowControls from '../desktop/WindowControls.vue'
@@ -92,7 +93,7 @@ const railFlyouts = computed<Readonly<Record<string, RailFlyoutMenu>> | undefine
   }]))
 })
 const renderContent = () => activePage.value.content({
-  label: contentLabel.value, description: activePage.value.description, homeDestinations,
+  label: contentLabel.value, description: activePage.value.description, displayName: account.user.value?.nickname, homeDestinations, openExternal: desktop ? openDesktopTaskLink : undefined,
 })
 
 function selectSidebarItem(id: string) {

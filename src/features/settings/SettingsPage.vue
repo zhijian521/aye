@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { PageHeading } from '../../ui'
+import SearchEngineSettings from './SearchEngineSettings.vue'
 
 defineProps<{ description: string }>()
 </script>
@@ -7,6 +8,7 @@ defineProps<{ description: string }>()
 <template>
   <div class="general-settings">
     <PageHeading title="通用设置" :description="description" />
+    <SearchEngineSettings />
     <slot />
   </div>
 </template>

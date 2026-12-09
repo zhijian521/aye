@@ -7,7 +7,6 @@ import { desktopEarningsStore } from '../desktop/earnings-store'
 import { desktopGoalStore } from '../desktop/goal-store'
 import { desktopMaintenanceViewer } from '../desktop/maintenance'
 import { desktopOcr } from '../desktop/ocr'
-import { openDesktopTaskLink } from '../desktop/project-todos'
 import { desktopWindowCapture } from '../desktop/window-capture'
 import type { Account, Collection } from '../features/account/account'
 import ComponentIndex from '../features/components/ComponentIndex.vue'
@@ -17,7 +16,11 @@ import type { Alarms } from '../features/fantasy-assistant/tools/alarms'
 import { createNotesWorkspace } from '../features/notes/notes-workspace'
 import type { HabitSync } from '../features/project-todos/habits/habit-sync'
 import type { ProjectTodosSync } from '../features/project-todos/project-todos-sync'
-import WorkbenchHome from '../features/workbench/WorkbenchHome.vue'
+import WorkbenchDashboard from '../features/workbench/WorkbenchDashboard.vue'
+import { localProjectTodos } from '../features/project-todos/local-project-todos'
+import { localDate } from '../features/project-todos/task-planning'
+import type { ProjectBoard, ProjectTask } from '../features/workbench/types'
+import { readSearchEngine } from '../features/settings/search-preferences'
 import { EmptyState, LoadingState, ZhijianIcons } from '../ui'
 import type { NavigationGroup, NavigationItem, ShortcutItem } from '../ui'
 import FantasyAssistantIcon from './FantasyAssistantIcon.vue'
@@ -38,7 +41,9 @@ export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
 interface PageContentContext {
   label: string
   description: string
+  displayName?: string
   homeDestinations: readonly ShortcutItem[]
+  openExternal?: (url: string) => Promise<void>
 }
 
 interface WorkspaceContext {
@@ -51,6 +56,7 @@ interface WorkspaceContext {
   habitSync: HabitSync
   accountSettings: () => VNode
   serviceSettings: () => VNode
+  openExternal?: (url: string) => Promise<void>
 }
 
 const homeItem = { id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon }
@@ -109,6 +115,14 @@ export function createWorkspacePages({
   desktop, activePage, navigate, alarms, account, accountSettings, serviceSettings, projectSync, habitSync,
 }: WorkspaceContext) {
   const homePage = ref(homeItem.id)
+  const openHomeDestination = (id: string) => {
+    if ([homeItem.id, calendarItem.id, projectListItem.id, notesItem.id].includes(id as typeof homeItem.id)) {
+      navigate('home')
+      homePage.value = id
+      return
+    }
+    navigate(id)
+  }
   const notesActive = computed(() => activePage.value === homeItem.id && homePage.value === notesItem.id)
   const notesSyncOpen = ref(false)
   const notesWorkspace = createNotesWorkspace(notesActive, computed(() => {
@@ -147,25 +161,55 @@ export function createWorkspacePages({
   const pages = {
     home: {
       label: homeItem.label, icon: homeItem.icon, entry: 'rail', entryLabel: '工作台', desktopKey: '1', showProfile: true,
-      description: '从这里打开常用入口，集中访问你的工作内容。',
+      description: '搜索、待办与最近打开的内容，都从这里开始。',
       sidebar: {
         label: '工作台二级导航',
         groups: [{ label: '工作台', items: [homeItem] }, { label: '日常事务', items: [calendarItem, projectListItem, notesItem] }],
       },
       subpage: { selected: homePage, resetOnEntry: homeItem.id },
-      content: ({ label, description, homeDestinations }) => {
+      content: ({ label, homeDestinations, openExternal, displayName }) => {
         if (notesActive.value) return h(NotesPage, { workspace: notesWorkspace, syncOpen: notesSyncOpen.value,
           'onUpdate:syncOpen': (open: boolean) => { notesSyncOpen.value = open },
-          openExternal: desktop ? openDesktopTaskLink : undefined })
+          openExternal })
         if (homePage.value === projectListItem.id || homePage.value === calendarItem.id) return h(ProjectTodosPage, {
           calendar: homePage.value === calendarItem.id,
           key: account.sessionId.value,
           title: label,
           sync: projectSync,
           habitSync,
-          openExternal: desktop ? openDesktopTaskLink : undefined,
+          openExternal,
         })
-        return h(WorkbenchHome, { description, destinations: homeDestinations, onNavigate: navigate })
+        const loadBoard = async (): Promise<ProjectBoard> => {
+          const current = projectSync.state.value
+          if (current.kind === 'ready') return current.cloud
+          if (current.kind === 'checking' && current.cloud) return current.cloud
+          return localProjectTodos.load()
+        }
+        const completeTask = async (projectId: string, task: ProjectTask, completed: boolean) => {
+          const current = projectSync.state.value
+          if (current.kind === 'checking' || current.kind === 'conflict' || current.kind === 'error') throw new Error('清单同步状态尚未就绪，请稍后重试。')
+          const api = current.kind === 'ready' ? projectSync.accountApi : localProjectTodos
+          const currentBoard = await loadBoard()
+          const result = await api.save(currentBoard.revision, { type: 'task.complete', projectId, id: task.id, completed, ...(completed ? { completedOn: localDate() } : {}) })
+          if (result.status === 'conflict') throw new Error('清单已更新，请重试。')
+          if (current.kind === 'ready') await projectSync.refresh()
+        }
+        const openNote = (id: string) => {
+          const entry = notesWorkspace.live.value.find(item => item.id === id)
+          if (!entry) return
+          navigate('home')
+          notesWorkspace.show(entry)
+          homePage.value = notesItem.id
+        }
+        const currentTodoState = projectSync.state.value
+        const boardSourceKey = currentTodoState.kind === 'ready' ? 'ready:' + currentTodoState.cloud.revision
+          : currentTodoState.kind === 'checking' && currentTodoState.cloud ? 'checking:' + currentTodoState.cloud.revision : currentTodoState.kind
+        return h(WorkbenchDashboard, {
+          destinations: homeDestinations, boardSourceKey, displayName,
+          notes: notesWorkspace.live.value.filter(item => item.kind === 'document').sort((a, b) => b.updatedAt - a.updatedAt),
+          loadBoard, completeTask, openNote, refreshNotes: notesWorkspace.refresh, openExternal, today: localDate(),
+          searchEngine: () => readSearchEngine().value, onNavigate: openHomeDestination,
+        })
       },
     },
     components: {

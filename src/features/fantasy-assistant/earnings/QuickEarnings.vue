@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Coins, Package, PackagePlus, Plus, Search } from '@lucide/vue'
+import { CoinsIcon, PackageIcon, PackagePlusIcon, PlusIcon, SearchIcon } from '../../../ui/icons'
 import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { PricePoint } from '../../../contracts/economy'
@@ -230,7 +230,7 @@ void loadItems()
       <div class="earnings-toolbar">
         <Button class="earnings-today-jump" size="sm" variant="ghost" @click="emit('today')">今日速记 · {{ dayCount }}</Button>
         <Button size="sm" variant="ghost" :disabled="locked || !items" @click="openDraft('custom', $event.currentTarget as HTMLElement)">
-          <template #icon><Plus class="zj-icon" aria-hidden="true" /></template>自定义物品
+          <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>自定义物品
         </Button>
       </div>
     </header>
@@ -257,7 +257,7 @@ void loadItems()
       </fieldset>
       <Button v-if="roles.length > 1 || splitMode" size="sm" variant="ghost" :disabled="locked" :aria-pressed="splitMode" @click="toggleSplit">多人分账</Button>
       <label class="earnings-search">
-        <Search class="zj-icon" aria-hidden="true" />
+        <SearchIcon class="zj-icon" aria-hidden="true" />
         <span class="earnings-sr-only">查找物品</span>
         <input v-model="search" class="zj-field-control" type="search" placeholder="查找物品" />
       </label>
@@ -287,7 +287,7 @@ void loadItems()
             @contextmenu="group.id === 'fixed' && items ? ($event.preventDefault(), openDraft('fixed', $event.currentTarget as HTMLElement, item)) : undefined">
             <span class="earnings-item-icon">
               <img v-if="item.image" :src="item.image" alt="" width="32" height="32" decoding="async" />
-              <Package v-else aria-hidden="true" :stroke-width="1.6" />
+              <PackageIcon v-else aria-hidden="true" width="16" height="16" />
             </span>
           </button>
           <button v-if="group.id === 'fixed'" type="button" class="earnings-price-chip" :aria-disabled="locked || !items || undefined"
@@ -305,7 +305,7 @@ void loadItems()
       <template #icon>
         <span class="earnings-item-icon" :class="{ 'has-image': draft?.item?.image }">
           <img v-if="draft?.item?.image" :src="draft.item.image" alt="" width="30" height="30" />
-          <PackagePlus v-else aria-hidden="true" :stroke-width="1.6" />
+          <PackagePlusIcon v-else aria-hidden="true" width="16" height="16" />
         </span>
       </template>
       <form v-if="draft" class="earnings-form earnings-dialog-form" novalidate @submit.prevent="saveDraft(draft.kind !== 'custom')">
@@ -323,7 +323,7 @@ void loadItems()
           <Button v-if="draft.kind === 'custom'" type="submit" variant="primary">保存物品</Button>
           <template v-else>
             <Button type="submit" variant="primary">
-              <template #icon><Coins class="zj-icon" aria-hidden="true" /></template>
+              <template #icon><CoinsIcon class="zj-icon" aria-hidden="true" /></template>
               记收入{{ amount ? ` +${numberFormat.format(amount)} 币` : '' }}
             </Button>
             <Button v-if="draft.kind === 'fixed'" @click="saveDraft(false)">只保存单价</Button>

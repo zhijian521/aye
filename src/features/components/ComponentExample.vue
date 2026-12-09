@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Archive, Pencil, SquareMenu } from '@lucide/vue'
+import { ArchiveIcon, MoreHorizontalIcon, PencilIcon } from '../../ui/icons'
 import { computed, ref, useId } from 'vue'
 import {
   ActionMenu, ActionRow, Button, CountBadge, DocumentTree, EmptyState, IconButton, IconRail, LoadingState,
@@ -40,8 +40,8 @@ const demoGroups: readonly NavigationGroup[] = [
   { label: '历史记录', items: demoItems.slice(2) },
 ]
 const demoActions: readonly ActionMenuItem[] = [
-  { id: 'edit', label: '编辑示例', icon: Pencil },
-  { id: 'archive', label: '归档示例', icon: Archive },
+  { id: 'edit', label: '编辑示例', icon: PencilIcon },
+  { id: 'archive', label: '归档示例', icon: ArchiveIcon },
 ]
 const demoAction = ref('')
 const demoTabs: readonly TabItem[] = demoItems.map(({ id, label }) => ({ id, label }))
@@ -120,7 +120,7 @@ function selectRailDemo(id: string) {
       <div v-else-if="entry.id === 'ActionMenu'" class="compact-example">
         <ActionMenu label="示例卡片操作" :items="demoActions" @select="demoAction = demoActions.find(item => item.id === $event)?.label ?? ''">
           <template #default="{ triggerAttrs, openMenu }">
-            <IconButton v-bind="triggerAttrs" :icon="SquareMenu" size="sm" label="打开示例操作" @click="openMenu" />
+            <IconButton v-bind="triggerAttrs" :icon="MoreHorizontalIcon" size="sm" label="打开示例操作" @click="openMenu" />
           </template>
         </ActionMenu>
         <p class="demo-value" aria-live="polite">{{ demoAction ? `已选择：${demoAction}` : '打开菜单查看操作' }}</p>
@@ -246,7 +246,7 @@ function selectRailDemo(id: string) {
           {{ loadingPreview ? '完成加载' : '重新加载' }}
         </Button>
       </div>
-      <IconExamples v-else-if="isIconExample" :two-tone="entry.id === 'ZhijianIcons'" />
+      <IconExamples v-else-if="isIconExample" />
     </SurfacePanel>
     <OverviewPattern v-else-if="entry.id === 'OverviewPattern'" />
     <IsometricBarPattern v-else />
@@ -259,7 +259,10 @@ const message = createMessageQueue()
 // 在模板中挂载 &lt;MessageHost :queue="message" /&gt;
 message.success('已保存')
 message.show('已删除', { tone: 'success', action: { label: '撤销', onClick: () =&gt; message.success('已恢复') } })</code></pre>
-      <pre v-else-if="entry.id === 'Lucide'"><code>import { Search, Plus, ChevronRight } from '@lucide/vue'</code></pre>
+      <pre v-else-if="isIconExample"><code>import { IconButton, ZhijianIcons } from 'zhijian-ui'
+import 'zhijian-ui/style.css'
+
+// 在模板中使用 &lt;IconButton :icon="ZhijianIcons.SearchIcon" label="搜索" /&gt;</code></pre>
       <pre v-else><code>import { {{ entry.id }} } from 'zhijian-ui'
 import 'zhijian-ui/style.css'</code></pre>
     </section>

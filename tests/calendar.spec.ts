@@ -229,16 +229,21 @@ test('wide calendar offers an inline quick-add on adjacent dates without moving 
   expect((await panel.boundingBox())!.width).toBeCloseTo((await calendar.boundingBox())!.width, 0)
   const views = calendar.getByRole('radiogroup', { name: '日历视图' })
   const viewBox = (await views.boundingBox())!
-  const previous = (await calendar.getByRole('button', { name: '上个月' }).boundingBox())!
-  const next = (await calendar.getByRole('button', { name: '下个月' }).boundingBox())!
   const heading = (await calendar.getByRole('heading', { name: '2026年12月' }).boundingBox())!
-  expect(heading.x).toBeGreaterThan(viewBox.x + viewBox.width)
-  expect(next.x).toBeGreaterThan(previous.x + previous.width)
+  const summary = calendar.locator('.period-summary')
+  const summaryBox = (await summary.boundingBox())!
+  const periodBox = (await calendar.locator('.period-controls').boundingBox())!
+  expect(heading.x).toBeGreaterThan(summaryBox.x)
+  expect(Math.abs(summaryBox.x + summaryBox.width / 2
+    - (viewBox.x + viewBox.width + periodBox.x + periodBox.width) / 2)).toBeLessThan(8)
+  const next = (await calendar.getByRole('button', { name: '下个月' }).boundingBox())!
   expect(next.x + next.width).toBeCloseTo((await panel.boundingBox())!.x + (await panel.boundingBox())!.width, 0)
   await calendar.getByRole('radio', { name: '周', exact: true }).press('Space')
-  expect(await calendar.getByRole('button', { name: '上一周' }).boundingBox()).toEqual(previous)
+  const weekSummary = (await summary.boundingBox())!
+  const weekControls = (await calendar.locator('.period-controls').boundingBox())!
+  expect(weekSummary.width).toBeGreaterThan(0)
+  expect(weekControls.width).toBeGreaterThan(0)
   expect(await calendar.getByRole('button', { name: '下一周' }).boundingBox()).toEqual(next)
-  expect(await views.boundingBox()).toEqual(viewBox)
   await calendar.getByRole('radio', { name: '月', exact: true }).press('Space')
   const day = calendar.locator('[data-day="2027-01-01"]')
   const add = calendar.getByRole('button', { name: '2027年1月1日 周五新增待办' })

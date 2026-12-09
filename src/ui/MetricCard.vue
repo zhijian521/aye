@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, Minus } from '@lucide/vue'
+import { ArrowDownIcon, ArrowUpIcon, MinusIcon } from './icons'
 
 import StatusBadge from './StatusBadge.vue'
 import type { MetricComparison } from './types'
@@ -12,7 +12,7 @@ withDefaults(defineProps<{
   comparison?: MetricComparison
   variant?: 'card' | 'plain'
 }>(), { variant: 'card' })
-const indicators = { up: ArrowUp, down: ArrowDown, flat: Minus }
+const indicators = { up: ArrowUpIcon, down: ArrowDownIcon, flat: MinusIcon }
 </script>
 
 <template>
@@ -21,7 +21,7 @@ const indicators = { up: ArrowUp, down: ArrowDown, flat: Minus }
     <div class="metric-summary">
       <strong>{{ value }}</strong>
       <span v-if="unit" class="metric-unit">{{ unit }}</span>
-      <span v-if="change && !comparison" class="metric-change"><ArrowUp class="zj-icon" aria-hidden="true" />{{ change }}</span>
+      <span v-if="change && !comparison" class="metric-change"><ArrowUpIcon class="zj-icon" aria-hidden="true" />{{ change }}</span>
       <slot name="summary" />
     </div>
     <div v-if="comparison" class="metric-comparison">
@@ -79,5 +79,5 @@ const indicators = { up: ArrowUp, down: ArrowDown, flat: Minus }
 .metric-card.is-plain { justify-content: start; row-gap: 6px; height: auto; min-block-size: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .is-plain .metric-label { color: var(--zj-ui-muted, #47554d); font-size: 12px; letter-spacing: 0; }
 .is-plain .metric-summary strong { color: var(--zj-metric-plain-ink, #1b2921); font-size: var(--zj-metric-number-size, 44px); line-height: 1; font-variant-numeric: tabular-nums; }
-.metric-change .zj-icon { width: 11px; height: 11px; stroke-width: 2.25; }
+.metric-change .zj-icon { width: 11px; height: 11px; --zj-icon-stroke-width: 2.25; }
 </style>

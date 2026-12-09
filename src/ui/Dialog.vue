@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { X } from '@lucide/vue'
+import { CloseIcon } from './icons'
 import { onBeforeUnmount, ref, useId, useTemplateRef, watchPostEffect } from 'vue'
 
 withDefaults(defineProps<{
@@ -62,7 +62,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <button type="button" class="zj-dialog-close" aria-label="关闭弹窗" :disabled="!dismissible" @click="open = false">
-          <X class="zj-icon" aria-hidden="true" />
+          <CloseIcon class="zj-icon" aria-hidden="true" />
         </button>
       </component>
       <div class="zj-dialog-body"><slot /></div>

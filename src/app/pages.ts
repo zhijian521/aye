@@ -20,7 +20,6 @@ import type { ProjectTodosSync } from '../features/project-todos/project-todos-s
 import WorkbenchHome from '../features/workbench/WorkbenchHome.vue'
 import { EmptyState, LoadingState, ZhijianIcons } from '../ui'
 import type { NavigationGroup, NavigationItem, ShortcutItem } from '../ui'
-import AdminCenterIcon from './AdminCenterIcon.vue'
 import FantasyAssistantIcon from './FantasyAssistantIcon.vue'
 
 export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
@@ -60,8 +59,7 @@ const projectListItem = { id: 'project-todos', label: '待办清单', icon: Zhij
 const calendarItem = { id: 'personal-calendar', label: '日历', icon: ZhijianIcons.CalendarIcon }
 const notesItem = { id: 'notes', label: '笔记文档', icon: ZhijianIcons.BookOpenIcon }
 const generalItem = { id: 'settings', label: '通用', icon: ZhijianIcons.SettingsIcon }
-export const projectSyncSettingsId = 'project-sync'
-const projectSyncItem = { id: projectSyncSettingsId, label: '清单同步', icon: ZhijianIcons.ActivityIcon }
+export const accountSettingsId = 'account-profile'
 type AdminItem = NavigationItem & { id: Collection; description: string }
 const adminUsers: AdminItem = { id: 'users', label: '用户管理', icon: ZhijianIcons.CharactersIcon, description: '管理用户资料、账号状态和会话' }
 const adminGroups: readonly { label: string; items: readonly AdminItem[] }[] = [
@@ -131,7 +129,6 @@ export function createWorkspacePages({
   const AdminPage = loadPage(() => import('../features/account/AdminPanel.vue'))
   const AgentPage = loadPage(() => import('../features/agent/AgentPage.vue'))
   const ProjectTodosPage = loadPage(() => import('../features/project-todos/ProjectTodosPage.vue'))
-  const ProjectSyncSettings = loadPage(() => import('../features/project-todos/ProjectSyncSettings.vue'))
   const NotesPage = loadPage(() => import('../features/notes/NotesPage.vue'))
   const ComponentGallery = loadPage(() => import('../features/components/ComponentGallery.vue'))
   const ToolDirectory = loadPage(() => import('../features/fantasy-assistant/tools/ToolDirectory.vue'))
@@ -236,7 +233,7 @@ export function createWorkspacePages({
       content: ({ description }) => h(AgentPage, { description }),
     },
     admin: {
-      label: '管理中心', icon: AdminCenterIcon, entry: 'rail',
+      label: '管理中心', icon: ZhijianIcons.ShieldCheckIcon, entry: 'rail',
       available: () => account.user.value?.role === 'admin',
       description: '管理账号、注册码和操作日志。',
       sidebar: { label: '管理中心二级导航', groups: adminGroups },
@@ -250,12 +247,11 @@ export function createWorkspacePages({
       label: generalItem.label, icon: generalItem.icon, entry: 'settings', entryLabel: '设置', homeOrder: 3,
       description: '配置工作台使用的在线服务。',
       sidebar: { label: '设置二级导航', groups: [{ label: '工作台偏好', items: [
-        generalItem, { id: 'account-profile', label: '账号', icon: ZhijianIcons.CharactersIcon }, projectSyncItem,
+        generalItem, { id: accountSettingsId, label: '账号', icon: ZhijianIcons.CharactersIcon },
       ] }] },
       subpage: { selected: preferences, resetOnEntry: generalItem.id },
       content: ({ description }) => {
-        if (preferences.value === 'account-profile') return accountSettings()
-        if (preferences.value === projectSyncItem.id) return h(ProjectSyncSettings, { sync: projectSync, habits: habitSync })
+        if (preferences.value === accountSettingsId) return accountSettings()
         return h(SettingsPage, { description }, { default: serviceSettings })
       },
     },

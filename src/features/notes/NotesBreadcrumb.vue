@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRight } from '@lucide/vue'
+import { ChevronRightIcon } from '../../ui/icons'
 
 defineProps<{ folders: readonly { id: string; title: string }[] }>()
 const emit = defineEmits<{ navigate: [id: string] }>()
@@ -10,7 +10,7 @@ const emit = defineEmits<{ navigate: [id: string] }>()
     <ol>
       <li><button type="button" @click="emit('navigate', '')">根目录</button></li>
       <li v-for="folder in folders" :key="folder.id">
-        <ChevronRight class="zj-icon" aria-hidden="true" />
+        <ChevronRightIcon class="zj-icon" aria-hidden="true" />
         <button type="button" @click="emit('navigate', folder.id)">{{ folder.title }}</button>
       </li>
     </ol>

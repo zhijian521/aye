@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown } from '@lucide/vue'
+import { ChevronDownIcon } from './icons'
 import { useId } from 'vue'
 import SurfacePanel from './SurfacePanel.vue'
 
@@ -13,7 +13,7 @@ const panelId = useId()
     <button type="button" class="queue-trigger" :aria-expanded="expanded" :aria-controls="panelId"
       @click="expanded = !expanded">
       <span v-if="reference || time" class="queue-meta"><span>{{ reference }}</span><span>{{ time }}</span></span>
-      <span class="queue-title">{{ title }}<ChevronDown class="zj-icon" aria-hidden="true" /></span>
+      <span class="queue-title">{{ title }}<ChevronDownIcon class="zj-icon" aria-hidden="true" /></span>
       <span v-if="summary" class="queue-summary">{{ summary }}</span>
     </button>
     <Transition name="zj-reveal">

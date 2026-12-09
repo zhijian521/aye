@@ -13,10 +13,11 @@ interface IconLayers {
 }
 
 function layeredIcon(name: string, ink: string, { detail, shade, tint, solid, strokeWidth = lineWidth }: IconLayers = {}) {
+  const weight = `var(--zj-icon-stroke-width, ${strokeWidth})`
   const layers = [
     tint ? { d: tint === true ? ink : tint, fill: shadeColor, 'fill-opacity': .36 } : undefined,
-    shade ? { d: shade, stroke: shadeColor, 'stroke-width': strokeWidth } : undefined,
-    ink ? { d: detail ? `${ink} ${detail}` : ink, stroke: inkColor, 'stroke-width': strokeWidth } : undefined,
+    shade ? { d: shade, stroke: shadeColor, 'stroke-width': weight } : undefined,
+    ink ? { d: detail ? `${ink} ${detail}` : ink, stroke: inkColor, 'stroke-width': weight } : undefined,
     solid ? { d: solid, fill: inkColor } : undefined,
   ].filter((layer) => layer !== undefined)
 
@@ -24,6 +25,8 @@ function layeredIcon(name: string, ink: string, { detail, shade, tint, solid, st
     name,
     setup: () => () => h('svg', {
       viewBox: '0 0 24 24',
+      width: '1em',
+      height: '1em',
       fill: 'none',
       'stroke-linecap': 'round',
       'stroke-linejoin': 'round',
@@ -77,9 +80,11 @@ export const FolderPlusIcon = layeredIcon('FolderPlusIcon', folderFrame,
   { tint: true, detail: 'M9.5 13h5M12 10.5v5' },
 )
 
-export const FilePlusIcon = layeredIcon('FilePlusIcon',
-  'M5.25 3.75H15l5.5 5.5v9.25a1.75 1.75 0 0 1-1.75 1.75H5.25a1.75 1.75 0 0 1-1.75-1.75v-13a1.75 1.75 0 0 1 1.75-1.75Z',
-  { tint: true, shade: 'M15 3.75v4a1.5 1.5 0 0 0 1.5 1.5h4', detail: 'M9.5 13.5h5M12 11v5' },
+const fileFrame = 'M5.25 3.75H15l5.5 5.5v9.25a1.75 1.75 0 0 1-1.75 1.75H5.25a1.75 1.75 0 0 1-1.75-1.75v-13a1.75 1.75 0 0 1 1.75-1.75Z'
+const fileFold = 'M15 3.75v4a1.5 1.5 0 0 0 1.5 1.5h4'
+
+export const FilePlusIcon = layeredIcon('FilePlusIcon', fileFrame,
+  { tint: true, shade: fileFold, detail: 'M8.25 13.75h6m-3-3v6' },
 )
 
 export const CodeIcon = layeredIcon('CodeIcon', 'm7.5 7.5-4.5 4.5 4.5 4.5m9-9 4.5 4.5-4.5 4.5',
@@ -161,7 +166,10 @@ export const UpdatesIcon = layeredIcon('UpdatesIcon',
 const clockInk = 'M12 3.25a8.75 8.75 0 0 1 0 17.5m0-13.5v5l3.25 2'
 const clockLayers = { shade: 'm8.5 4.1-.4.2M5.4 6.2l-.3.4M3.6 9.75l-.1.45m0 3.6.1.45m1.5 3.15.3.4m2.7 1.9.4.2' }
 
-export const AlarmClockIcon = layeredIcon('AlarmClockIcon', clockInk, clockLayers)
+export const AlarmClockIcon = layeredIcon('AlarmClockIcon',
+  'M19.5 12.75a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM12 8.5v4.5l2.75 1.5',
+  { shade: 'm4 6 3-2.75m10 0L20 6M7.5 19l-1.25 2m10.25-2 1.25 2' },
+)
 
 export const ToolboxIcon = layeredIcon('ToolboxIcon',
   'M4.5 8h15A1.5 1.5 0 0 1 21 9.5v9A1.5 1.5 0 0 1 19.5 20h-15A1.5 1.5 0 0 1 3 18.5v-9A1.5 1.5 0 0 1 4.5 8Zm3.5 0V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v3',
@@ -173,9 +181,11 @@ export const MegaphoneIcon = layeredIcon('MegaphoneIcon',
   { shade: 'M21 9l1.25-.75M21 15l1.25.75', tint: 'm10 8.5 8-4.5v16l-8-4.5Z' },
 )
 
-export const CalendarIcon = layeredIcon('CalendarIcon',
-  'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm2.5-2.5V7m9-4.5V7M3 9h18',
-  { tint: 'M5 5h14a2 2 0 0 1 2 2v2H3V7a2 2 0 0 1 2-2Z', solid: 'M10 12.5h4v4h-4Z' },
+const calendarFrame = 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm2.5-2.5V7m9-4.5V7M3 9h18'
+const calendarHeader = 'M5 5h14a2 2 0 0 1 2 2v2H3V7a2 2 0 0 1 2-2Z'
+
+export const CalendarIcon = layeredIcon('CalendarIcon', calendarFrame,
+  { tint: calendarHeader, solid: 'M10 12.5h4v4h-4Z' },
 )
 
 export const CalculatorIcon = layeredIcon('CalculatorIcon',
@@ -236,3 +246,110 @@ export const ServersIcon = layeredIcon('ServersIcon',
 )
 
 export const RecentIcon = layeredIcon('RecentIcon', clockInk, clockLayers)
+
+// Small, high-frequency actions use a single contour at the same 24-unit scale.
+const crossMark = 'm6 6 12 12m0-12L6 18'
+const checkMark = 'm5.5 12.25 4.25 4.25 8.75-9'
+const plusMark = 'M5 12h14M12 5v14'
+export const CheckIcon = layeredIcon('CheckIcon', checkMark)
+export const CloseIcon = layeredIcon('CloseIcon', crossMark)
+export const PlusIcon = layeredIcon('PlusIcon', plusMark)
+export const MinusIcon = layeredIcon('MinusIcon', 'M5.25 12h13.5')
+export const SquareIcon = layeredIcon('SquareIcon', 'M6.75 5.25h10.5a1.5 1.5 0 0 1 1.5 1.5v10.5a1.5 1.5 0 0 1-1.5 1.5H6.75a1.5 1.5 0 0 1-1.5-1.5V6.75a1.5 1.5 0 0 1 1.5-1.5Z')
+export const RestoreWindowIcon = layeredIcon('RestoreWindowIcon',
+  'M5.6 9.15h7.9a1.35 1.35 0 0 1 1.35 1.35v7.9a1.35 1.35 0 0 1-1.35 1.35H5.6a1.35 1.35 0 0 1-1.35-1.35v-7.9A1.35 1.35 0 0 1 5.6 9.15ZM9.4 6.9V5.6a1.35 1.35 0 0 1 1.35-1.35h7.65a1.35 1.35 0 0 1 1.35 1.35v7.65a1.35 1.35 0 0 1-1.35 1.35h-1.3',
+)
+export const ChevronLeftIcon = layeredIcon('ChevronLeftIcon', 'm14.5 6-6 6 6 6')
+export const ChevronRightIcon = layeredIcon('ChevronRightIcon', 'm9.5 6 6 6-6 6')
+export const ChevronDownIcon = layeredIcon('ChevronDownIcon', 'm6 9.5 6 6 6-6')
+export const ArrowRightIcon = layeredIcon('ArrowRightIcon', 'M4 12h15m-6-6 6 6-6 6')
+export const ArrowUpIcon = layeredIcon('ArrowUpIcon', 'M12 20V5m-6 6 6-6 6 6')
+export const ArrowDownIcon = layeredIcon('ArrowDownIcon', 'M12 4v15m-6-6 6 6 6-6')
+export const ArrowUpRightIcon = layeredIcon('ArrowUpRightIcon', 'm6 18 12-12M9.5 6H18v8.5')
+export const ArrowDownLeftIcon = layeredIcon('ArrowDownLeftIcon', 'M18 6 6 18m8.5 0H6V9.5')
+export const MoveHorizontalIcon = layeredIcon('MoveHorizontalIcon', 'M4 12h16m-12-4-4 4 4 4m8-8 4 4-4 4')
+export const SearchIcon = layeredIcon('SearchIcon', 'M16.5 10.25a6.25 6.25 0 1 1-12.5 0 6.25 6.25 0 0 1 12.5 0ZM15 15l4.75 4.75')
+export const PlayIcon = layeredIcon('PlayIcon', 'M7.75 4.75 20 12 7.75 19.25Z', { tint: true })
+export const GripIcon = layeredIcon('GripIcon', '', {
+  solid: 'M8 5h2v2H8Zm6 0h2v2h-2ZM8 11h2v2H8Zm6 0h2v2h-2ZM8 17h2v2H8Zm6 0h2v2h-2Z',
+})
+
+const statusRing = 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z'
+export const CircleCheckIcon = layeredIcon('CircleCheckIcon', 'm7.5 12.25 3 3 6-6.25', { shade: statusRing })
+export const CircleCloseIcon = layeredIcon('CircleCloseIcon', 'm9 9 6 6m0-6-6 6', { shade: statusRing })
+export const InfoIcon = layeredIcon('InfoIcon', 'M12 11.5v4.75', {
+  shade: statusRing, solid: 'M13.1 8a1.1 1.1 0 1 1-2.2 0 1.1 1.1 0 0 1 2.2 0Z',
+})
+export const WarningIcon = layeredIcon('WarningIcon', 'M12 9v4.5', {
+  shade: 'm10.7 4.2-7.6 13a1.5 1.5 0 0 0 1.3 2.3h15.2a1.5 1.5 0 0 0 1.3-2.3l-7.6-13a1.5 1.5 0 0 0-2.6 0Z',
+  solid: 'M13.1 16.5a1.1 1.1 0 1 1-2.2 0 1.1 1.1 0 0 1 2.2 0Z',
+})
+
+const cloudFrame = 'M7.25 19a4.75 4.75 0 0 1-.8-9.43 6 6 0 0 1 11.5-1.24A5.4 5.4 0 0 1 17 19Z'
+export const CloudIcon = layeredIcon('CloudIcon', cloudFrame, { tint: true })
+export const CloudCheckIcon = layeredIcon('CloudCheckIcon', 'm8.5 13.3 2.2 2.2 4.6-4.75', { shade: cloudFrame })
+export const CloudAlertIcon = layeredIcon('CloudAlertIcon', 'M12 9v4', {
+  shade: cloudFrame, solid: 'M13 16a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z',
+})
+export const RefreshIcon = layeredIcon('RefreshIcon', 'M20 4v5h-5M4 20v-5h5', {
+  shade: 'M4.25 9a8.25 8.25 0 0 1 13.6-3L20 9m-.25 6a8.25 8.25 0 0 1-13.6 3L4 15',
+})
+export const ResetIcon = layeredIcon('ResetIcon', 'M4 4.5v5h5', {
+  shade: 'm4 9.5 2.4-3A8.25 8.25 0 1 1 4.3 15',
+})
+export const HistoryIcon = layeredIcon('HistoryIcon', 'M4 4.5v5h5M12 8.25v4.25l3.25 1.75', {
+  shade: 'm4 9.5 2.4-3A8.25 8.25 0 1 1 4.3 15',
+})
+
+export const CalendarScheduleIcon = layeredIcon('CalendarScheduleIcon', 'M12 11.75v5.75m-2.75-2.75L12 17.5l2.75-2.75', { shade: calendarFrame, tint: calendarHeader })
+export const CalendarPlusIcon = layeredIcon('CalendarPlusIcon', 'M8.75 14.75h6.5M12 11.5V18', { shade: calendarFrame, tint: calendarHeader })
+export const CalendarCheckIcon = layeredIcon('CalendarCheckIcon', 'm8.25 14.5 2.5 2.5 5-5', { shade: calendarFrame, tint: calendarHeader })
+export const FileTextIcon = layeredIcon('FileTextIcon', 'M7.5 12h8m-8 4h6', { shade: `${fileFrame}${fileFold}` })
+export const NotebookIcon = layeredIcon('NotebookIcon',
+  'M7 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm2 4h6m-6 4h4',
+  { shade: 'M3 8h4m-4 4h4m-4 4h4', tint: 'M7 4h2v16H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z' },
+)
+export const ListIcon = layeredIcon('ListIcon', 'M9 6h11M9 12h11M9 18h11', {
+  solid: 'M4 5h2v2H4Zm0 6h2v2H4Zm0 6h2v2H4Z',
+})
+export const ChecklistIcon = layeredIcon('ChecklistIcon', 'm3 6 1.75 1.75L8 4.5M3.5 11h4v4h-4Zm0 7h4v4h-4Z', {
+  shade: 'M11.5 6h8.5m-8.5 7H20m-8.5 7H20',
+})
+export const ChartColumnIcon = layeredIcon('ChartColumnIcon', 'M4 18v-5h3.5v5Zm6-10h3.5v10H10Zm6-4h3.5v14H16Z', {
+  shade: 'M3 21h18', tint: 'M10 8h3.5v10H10Z',
+})
+
+const transferTray = 'M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16'
+export const DownloadIcon = layeredIcon('DownloadIcon', 'M12 4v11m-4-4 4 4 4-4', { shade: transferTray })
+export const UploadIcon = layeredIcon('UploadIcon', 'M12 15V4m-4 4 4-4 4 4', { shade: transferTray })
+export const ExternalLinkIcon = layeredIcon('ExternalLinkIcon', 'm10.5 13.5 9-9m-5.5 0h5.5V10', {
+  shade: 'M10.5 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4.5',
+})
+export const LinkIcon = layeredIcon('LinkIcon', 'm9.25 14.75 5.5-5.5', {
+  shade: 'm8 10-3 3a4.25 4.25 0 0 0 6 6l3-3M10 8l3-3a4.25 4.25 0 0 1 6 6l-3 3',
+})
+export const EyeIcon = layeredIcon('EyeIcon', 'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z', {
+  shade: 'M2.75 12c2.5-4.25 5.75-6.25 9.25-6.25s6.75 2 9.25 6.25c-2.5 4.25-5.75 6.25-9.25 6.25s-6.75-2-9.25-6.25Z',
+})
+export const UserIcon = layeredIcon('UserIcon', 'M16 7.75a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-11 12.5v-.5a5.25 5.25 0 0 1 5.25-5.25h3.5A5.25 5.25 0 0 1 19 19.75v.5', {
+  tint: 'M5 20.25v-.5a5.25 5.25 0 0 1 5.25-5.25h3.5A5.25 5.25 0 0 1 19 19.75v.5Z',
+})
+export const TrashIcon = layeredIcon('TrashIcon', 'M4 6.75h16M9 6.75V4h6v2.75m-5 3.75v6m4-6v6', {
+  shade: 'm6 6.75.9 12A1.5 1.5 0 0 0 8.4 20h7.2a1.5 1.5 0 0 0 1.5-1.25l.9-12',
+})
+export const ShieldCheckIcon = layeredIcon('ShieldCheckIcon', 'm8.4 11.9 2.5 2.5 4.8-4.8', {
+  shade: 'M12 3.5 4.7 6.4v5.2c0 4 2.4 6.7 7.3 9.1 4.9-2.4 7.3-5.1 7.3-9.1V6.4Z',
+  tint: 'M12 3.5 4.7 6.4v5.2c0 4 2.4 6.7 7.3 9.1Z',
+})
+
+const packageFrame = 'm12 3.25 8.25 4.5v8.5L12 20.75l-8.25-4.5v-8.5ZM3.75 7.75 12 12l8.25-4.25M12 12v8.75'
+export const PackageIcon = layeredIcon('PackageIcon', packageFrame, {
+  tint: 'M12 12l8.25-4.25v8.5L12 20.75Z', shade: 'm8 5.5 8.25 4.3v3.5',
+})
+export const PackagePlusIcon = layeredIcon('PackagePlusIcon', 'M17.5 14v7m-3.5-3.5h7', {
+  shade: 'M20.25 11V7.75L12 3.25l-8.25 4.5v8.5L12 20.75m0-7.75v-1L3.75 7.75M12 12l8.25-4.25m-12.25-2.25 8.25 4.3',
+})
+export const CoinsIcon = layeredIcon('CoinsIcon',
+  'M16 7.25c0 1.8-2.8 3.25-6.25 3.25S3.5 9.05 3.5 7.25 6.3 4 9.75 4 16 5.45 16 7.25ZM3.5 7.25v7.5C3.5 16.55 6.3 18 9.75 18M3.5 11c0 1.8 2.8 3.25 6.25 3.25',
+  { shade: 'M20.5 14c0 1.55-2.15 2.8-4.8 2.8s-4.8-1.25-4.8-2.8 2.15-2.8 4.8-2.8 4.8 1.25 4.8 2.8Zm-9.6 0v3.5c0 1.55 2.15 2.8 4.8 2.8s4.8-1.25 4.8-2.8V14' },
+)

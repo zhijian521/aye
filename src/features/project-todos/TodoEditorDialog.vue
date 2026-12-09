@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ExternalLink, X } from '@lucide/vue'
+import { CloseIcon, ExternalLinkIcon } from '../../ui/icons'
 import { computed, nextTick, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
 
 import type { MoveOffset, ProjectBoard, ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
@@ -287,7 +287,7 @@ async function moveTask(offset: MoveOffset) {
               <ul v-if="editor.checklist.length">
                 <li v-for="(item, index) in editor.checklist" :key="item.id">
                   <Checkbox v-model="item.completed" :label="item.title" :disabled="busy || archivedEditor" />
-                  <IconButton v-if="!archivedEditor" :icon="X" size="sm" :label="`移除检查项：${item.title}`" :disabled="busy"
+                  <IconButton v-if="!archivedEditor" :icon="CloseIcon" size="sm" :label="`移除检查项：${item.title}`" :disabled="busy"
                     @click="removeChecklistItem(index)" />
                 </li>
               </ul>
@@ -304,7 +304,7 @@ async function moveTask(offset: MoveOffset) {
                   :maxlength="taskLinkLimit" :readonly="busy || archivedEditor" :error="linkError" />
                 <template v-if="savedLink">
                   <Button v-if="openExternal" size="sm" variant="ghost" @click="openSavedLink">
-                    <template #icon><ExternalLink class="zj-icon" aria-hidden="true" /></template>打开链接
+                    <template #icon><ExternalLinkIcon class="zj-icon" aria-hidden="true" /></template>打开链接
                   </Button>
                   <a v-else :href="savedLink" target="_blank" rel="noopener noreferrer">打开链接</a>
                 </template>

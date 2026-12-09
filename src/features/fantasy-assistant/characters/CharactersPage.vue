@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Archive, History, Plus, UserRound } from '@lucide/vue'
+import { ArchiveIcon, HistoryIcon, PlusIcon, UserIcon } from '../../../ui/icons'
 import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 
 import { characterMetricGroups } from '../../../contracts/characters'
@@ -291,9 +291,9 @@ onMounted(load)
   <div class="character-page">
     <PageHeading :title="title">
       <template v-if="store" #actions>
-        <Button :disabled="loading || !!loadError || !profiles.length" aria-haspopup="dialog" @click="openHistory(profiles[0])"><template #icon><History class="zj-icon" /></template>历史</Button>
-        <Button v-if="economy" aria-haspopup="dialog" @click="warehouseOpen = true"><template #icon><Archive class="zj-icon" /></template>仓库</Button>
-        <Button variant="primary" :disabled="loading || !!loadError" aria-haspopup="dialog" @click="openEditor()"><template #icon><Plus class="zj-icon" /></template>添加角色档案</Button>
+        <Button :disabled="loading || !!loadError || !profiles.length" aria-haspopup="dialog" @click="openHistory(profiles[0])"><template #icon><HistoryIcon class="zj-icon" /></template>历史</Button>
+        <Button v-if="economy" aria-haspopup="dialog" @click="warehouseOpen = true"><template #icon><ArchiveIcon class="zj-icon" /></template>仓库</Button>
+        <Button variant="primary" :disabled="loading || !!loadError" aria-haspopup="dialog" @click="openEditor()"><template #icon><PlusIcon class="zj-icon" /></template>添加角色档案</Button>
       </template>
     </PageHeading>
     <SurfacePanel v-if="!store" as="section" variant="quiet" class="character-panel">请在 Aye 桌面应用中管理角色档案。</SurfacePanel>
@@ -305,7 +305,7 @@ onMounted(load)
       <div v-else class="character-layout">
         <SurfacePanel v-for="profile in profiles" :key="profile.draft.id" as="section" variant="quiet" class="character-panel" :aria-label="`${profile.draft.name}的角色档案`">
           <header class="character-head">
-            <span class="character-avatar"><UserRound :size="23" :stroke-width="1.5" aria-hidden="true" /></span>
+            <span class="character-avatar"><UserIcon aria-hidden="true" /></span>
             <div>
               <h2>{{ profile.draft.name }}</h2>
               <p>{{ [profile.draft.server, profile.draft.school, profile.draft.level === null ? '等级未录' : `${profile.draft.level} 级`, profile.draft.archived ? '已归档' : ''].filter(Boolean).join(' · ') }}</p>
@@ -475,6 +475,7 @@ onMounted(load)
 .character-head p { color: var(--zj-muted); font-size: 13px; }
 .character-head .character-actions { margin-inline-start: auto; }
 .character-avatar { display: grid; place-items: center; inline-size: 38px; block-size: 38px; border: 1px solid var(--zj-border); border-radius: var(--zj-radius); }
+.character-avatar svg { --zj-icon-stroke-width: 1.5; inline-size: 23px; block-size: 23px; }
 .character-pane { margin-block-start: 12px; }
 .character-pane h3 { margin: 8px 0 4px; font-size: 13px; }
 .character-metrics, .character-assets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Search } from '@lucide/vue'
+import { SearchIcon } from '../../ui/icons'
 import { computed } from 'vue'
 import { DocumentTree, IconButton, LoadingState, SearchField, ZhijianIcons } from '../../ui'
 import type { NotesWorkspace } from './notes-workspace'
@@ -46,7 +46,7 @@ function select(id: string) {
             </button>
           </li>
         </ul>
-        <p v-else class="tree-empty" role="status"><Search class="zj-icon" aria-hidden="true" />没有匹配的标题</p>
+        <p v-else class="tree-empty" role="status"><SearchIcon class="zj-icon" aria-hidden="true" />没有匹配的标题</p>
       </template>
       <DocumentTree v-else class="library-tree" :model-value="selected" v-model:expanded="expanded" :nodes="tree"
         label="文件夹和文档" empty-text="目录为空" no-matches-text="没有匹配的标题" @update:model-value="select" />

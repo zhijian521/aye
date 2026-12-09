@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Play, Plus, Square } from '@lucide/vue'
+import { PlayIcon, PlusIcon, SquareIcon } from '../../../ui/icons'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 
 import type { EarningsStore, PointCardMonth, PointCardRole, PointCardSession } from '../../../contracts/earnings'
@@ -244,7 +244,7 @@ onUnmounted(() => { clearInterval(interval); loadSequence += 1; summarySequence 
 
 <template>
   <div class="earnings-head-cards">
-    <MetricStrip title="今日在线" :icon="Play" :metrics="onlineMetrics" />
+    <MetricStrip title="今日在线" :icon="PlayIcon" :metrics="onlineMetrics" />
     <slot name="income" />
     <SurfacePanel as="section" variant="quiet" aria-labelledby="earnings-card-title">
       <header class="earnings-section-heading">
@@ -264,14 +264,14 @@ onUnmounted(() => { clearInterval(interval); loadSequence += 1; summarySequence 
         <div class="earnings-tiles" role="group" aria-label="角色上下线">
           <Button v-for="role in roles" :key="role.id" :variant="active.has(role.id) ? 'primary' : 'secondary'" :aria-disabled="locked || undefined"
             :aria-label="`${role.name}，${active.has(role.id) ? '下线' : '上线'}`" @click="toggleRole(role)">
-            <template #icon><component :is="active.has(role.id) ? Square : Play" class="zj-icon" aria-hidden="true" /></template>
+            <template #icon><component :is="active.has(role.id) ? SquareIcon : PlayIcon" class="zj-icon" aria-hidden="true" /></template>
             <span>{{ role.name }}</span>
             <span class="earnings-tile-value">
               {{ active.has(role.id) ? `下线 · ${durationLabel(Math.max(0, Math.floor((now - (active.get(role.id)?.startedAt ?? now)) / 1000)))}` : '上线' }}
             </span>
           </Button>
           <Button size="sm" variant="ghost" :disabled="locked" aria-haspopup="dialog" @click="showDialog('role')">
-            <template #icon><Plus class="zj-icon" aria-hidden="true" /></template>添加角色
+            <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>添加角色
           </Button>
         </div>
         <Dialog v-model:open="dialogOpen" :title="tray ? dialogTitles[tray] : '角色点卡'" :dismissible="!busy && !pending"

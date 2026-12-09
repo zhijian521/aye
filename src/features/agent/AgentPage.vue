@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bot } from '@lucide/vue'
+import { AgentIcon } from '../../ui/icons'
 
 import { PageHeading, SurfacePanel } from '../../ui'
 
@@ -10,7 +10,7 @@ defineProps<{ description: string }>()
   <div>
     <PageHeading title="Agent" :description="description" />
     <SurfacePanel as="section" variant="glass" class="agent-preview" aria-labelledby="agent-preview-title">
-      <div class="agent-mark" aria-hidden="true"><Bot class="zj-icon" /></div>
+      <div class="agent-mark" aria-hidden="true"><AgentIcon class="zj-icon" /></div>
       <div class="agent-copy">
         <p class="agent-status"><span aria-hidden="true"></span>尚未接入</p>
         <h2 id="agent-preview-title">专属 AI Agent</h2>

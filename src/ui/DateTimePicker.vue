@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight } from '@lucide/vue'
+import { ChevronLeftIcon, ChevronRightIcon } from './icons'
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import Button from './Button.vue'
 import SelectField from './SelectField.vue'
@@ -107,9 +107,9 @@ const hours = options(24), minutes = options(60)
   </template>
   <template v-else>
     <div class="picker-heading">
-      <button type="button" :aria-label="type === 'month' ? '上一年' : '上个月'" :disabled="!previousPage" @click="showPage(previousPage, $event)"><ChevronLeft /></button>
+      <button type="button" :aria-label="type === 'month' ? '上一年' : '上个月'" :disabled="!previousPage" @click="showPage(previousPage, $event)"><ChevronLeftIcon /></button>
       <span aria-live="polite">{{ year }} 年{{ type === 'date' ? ` ${month} 月` : '' }}</span>
-      <button type="button" :aria-label="type === 'month' ? '下一年' : '下个月'" :disabled="!nextPage" @click="showPage(nextPage, $event)"><ChevronRight /></button>
+      <button type="button" :aria-label="type === 'month' ? '下一年' : '下个月'" :disabled="!nextPage" @click="showPage(nextPage, $event)"><ChevronRightIcon /></button>
     </div>
     <div ref="grid" class="picker-grid" :class="{ months: type === 'month' }">
       <template v-if="type === 'date'"><span v-for="w in week" :key="w" class="weekday" aria-hidden="true">{{ w }}</span></template>

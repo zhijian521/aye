@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight, Check, Clock3, RefreshCw } from '@lucide/vue'
+import { ArrowRightIcon, CheckIcon, RecentIcon, RefreshIcon } from '../../ui/icons'
 import { computed, ref, useId, useTemplateRef } from 'vue'
 
 import {
@@ -27,10 +27,10 @@ const readings = computed(() => {
   ]
 })
 const workflows = [
-  { name: '资料索引', detail: '工作区 · 每 2 小时', icon: RefreshCw, status: '正常', tone: 'success', runs: '111111111011' },
-  { name: '本地备份', detail: '数据库 · 每日', icon: Clock3, status: '待确认', tone: 'pending', runs: '111111110011' },
-  { name: '条目校验', detail: '数据同步 · 手动', icon: Check, status: '需重试', tone: 'warning', runs: '11111111110-' },
-] as const satisfies readonly { name: string; detail: string; icon: typeof Check; status: string; tone: StatusTone; runs: string }[]
+  { name: '资料索引', detail: '工作区 · 每 2 小时', icon: RefreshIcon, status: '正常', tone: 'success', runs: '111111111011' },
+  { name: '本地备份', detail: '数据库 · 每日', icon: RecentIcon, status: '待确认', tone: 'pending', runs: '111111110011' },
+  { name: '条目校验', detail: '数据同步 · 手动', icon: CheckIcon, status: '需重试', tone: 'warning', runs: '11111111110-' },
+] as const satisfies readonly { name: string; detail: string; icon: typeof CheckIcon; status: string; tone: StatusTone; runs: string }[]
 const queue = [
   { id: 'RQ-014', age: '12 分钟', name: '确认同步冲突', summary: '两端同时编辑了同一条记录。', detail: '本地版本与远端版本不同，请核对后再决定保留哪一版。', guidance: '先对照两端的修改时间与内容，再确认是否需要合并。' },
   { id: 'RQ-013', age: '34 分钟', name: '检查备份范围', summary: '新增目录尚未纳入备份。', detail: '现有备份清单未覆盖新加入的资料目录。', guidance: '对照目录清单与备份范围，确认新目录是否需要保留副本。' },
@@ -70,7 +70,7 @@ function setExpanded(itemId: string, expanded: boolean) {
       <SectionHeader :heading-id="`${id}-runs`" title="运行分布">
         <template #actions>
           <SegmentedControl v-model="view" label="图表视图" :options="views" presentation="icon" />
-          <Button variant="outline" size="sm" @click="workflowList?.focus()">查看工作流<ArrowRight class="zj-icon" aria-hidden="true" /></Button>
+          <Button variant="outline" size="sm" @click="workflowList?.focus()">查看工作流<ArrowRightIcon class="zj-icon" aria-hidden="true" /></Button>
         </template>
       </SectionHeader>
       <div class="chart-layout">
@@ -107,7 +107,7 @@ function setExpanded(itemId: string, expanded: boolean) {
             {{ item.detail }}
             <template #actions>
               <Button variant="primary" size="sm" @click="inspect(item)">
-                查看详情<ArrowRight class="zj-icon" aria-hidden="true" />
+                查看详情<ArrowRightIcon class="zj-icon" aria-hidden="true" />
               </Button>
               <Button variant="secondary" size="sm" @click="toggleDeferred(item.id)">{{ deferred.has(item.id) ? '取消稍后处理' : '稍后处理' }}</Button>
             </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Plus, X } from '@lucide/vue'
+import { CloseIcon, PlusIcon } from '../../ui/icons'
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import type { ProjectBoard, ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
@@ -405,7 +405,7 @@ function focusBoard() {
       <template v-if="!calendar" #actions>
         <Button class="todo-create-action" variant="primary" size="sm" aria-haspopup="dialog" :aria-disabled="createDisabled"
           :inert="!showCreate" @click="createForView">
-          <template #icon><Plus class="zj-icon" aria-hidden="true" /></template>
+          <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>
           {{ createLabels[view] }}
         </Button>
       </template>
@@ -426,7 +426,7 @@ function focusBoard() {
           @update:model-value="selectView" @click="reselectView" @keydown.space="reselectView" />
         <div v-if="board" ref="searchBar" class="todo-search" :class="{ 'has-query': searching }" @keydown.esc.stop="clearSearch">
           <SearchField class="todo-search-field" v-model="search" label="搜索待办" placeholder="搜索标题或说明" :maxlength="100" />
-          <IconButton v-if="searching" class="todo-search-clear" size="sm" label="清除搜索" title="清除搜索" :icon="X" @click="clearSearch" />
+          <IconButton v-if="searching" class="todo-search-clear" size="sm" label="清除搜索" title="清除搜索" :icon="CloseIcon" @click="clearSearch" />
         </div>
       </div>
       <div ref="content" class="todo-view-content">

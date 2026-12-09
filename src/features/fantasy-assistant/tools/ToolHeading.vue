@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronLeft } from '@lucide/vue'
+import { ChevronLeftIcon } from '../../../ui/icons'
 import { Button, PageHeading } from '../../../ui'
 
 defineProps<{ title: string; description?: string; back: () => void }>()
@@ -8,7 +8,7 @@ defineProps<{ title: string; description?: string; back: () => void }>()
 <template>
   <div class="tool-heading">
     <Button class="tool-back" size="sm" aria-label="返回工具箱" @click="back">
-      <ChevronLeft class="zj-icon" aria-hidden="true" />
+      <ChevronLeftIcon class="zj-icon" aria-hidden="true" />
     </Button>
     <PageHeading class="tool-page-heading" :title="title" :description="description">
       <template v-if="$slots.actions" #actions><slot name="actions" /></template>

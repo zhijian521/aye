@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CalendarDays, Plus } from '@lucide/vue'
+import { CalendarIcon, PlusIcon } from '../../../ui/icons'
 import { computed, nextTick, ref } from 'vue'
 
 import { Button, Disclosure, IconButton, ProgressIndicator, StatusBadge, SurfacePanel } from '../../../ui'
@@ -44,7 +44,7 @@ function remove(event: MouseEvent, id: string) {
       <StatusBadge v-if="view !== 'upcoming' && achieved" class="habit-achieved" tone="success" dot>已达标</StatusBadge>
     </header>
     <p v-if="outlook" class="habit-outlook">
-      <CalendarDays class="zj-icon" aria-hidden="true" />
+      <CalendarIcon class="zj-icon" aria-hidden="true" />
       <span>{{ outlook }}</span>
     </p>
     <div v-if="view !== 'upcoming'" class="habit-progress-row" :class="{ 'is-achieved': achieved }">
@@ -58,11 +58,11 @@ function remove(event: MouseEvent, id: string) {
           :value-text="`${progress} / ${habit.target} ${unit}`" />
       </div>
       <template v-if="!habit.paused">
-        <IconButton v-if="habit.unit === 'times'" class="habit-record" :icon="Plus" size="sm" variant="primary"
+        <IconButton v-if="habit.unit === 'times'" class="habit-record" :icon="PlusIcon" size="sm" variant="primary"
           :label="`记 1 次：${habit.title}`" title="记 1 次" :aria-disabled="busy" @click="emit('record')" />
         <Button v-else class="habit-record" size="sm" variant="primary" :aria-disabled="busy"
           aria-haspopup="dialog" :aria-label="`记录时长：${habit.title}`" @click="emit('record')">
-          <template #icon><Plus class="zj-icon" aria-hidden="true" /></template>
+          <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>
           记录时长
         </Button>
       </template>

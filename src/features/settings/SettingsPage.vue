@@ -12,5 +12,5 @@ defineProps<{ description: string }>()
 </template>
 
 <style scoped>
-.general-settings { container: general-settings / inline-size; }
+.general-settings { container: general-settings / inline-size; display: grid; gap: 20px; min-inline-size: 0; max-inline-size: 68rem; }
 </style>

@@ -83,9 +83,9 @@ async function logout() {
 </script>
 
 <template>
-  <div>
-    <PageHeading title="账号" description="管理工作台的个人资料和登录状态。" />
-    <SurfacePanel as="section" variant="quiet" class="identity-card" aria-labelledby="account-card-title">
+  <div class="account-settings">
+    <PageHeading title="账号" description="管理个人资料、登录状态与清单同步。" />
+    <SurfacePanel as="section" variant="raised" class="identity-card" aria-labelledby="account-card-title">
       <header class="identity-heading">
         <h2 id="account-card-title">登录信息</h2>
         <StatusBadge variant="raised" :tone="user ? 'success' : 'neutral'">{{ user ? '已登录' : '未登录' }}</StatusBadge>
@@ -109,6 +109,8 @@ async function logout() {
         {{ saved ? '资料已保存。' : sessionNotice }}
       </InlineNotice>
     </SurfacePanel>
+
+    <slot v-if="user" name="sync" />
 
     <Dialog v-model:open="editing" class="profile-dialog" title="编辑资料" size="sm"
       description="修改工作台显示的头像和名称。" :dismissible="!saving">
@@ -141,7 +143,8 @@ async function logout() {
 </template>
 
 <style scoped>
-.identity-card { --zj-panel-padding: clamp(12px, 3vw, 20px); --zj-panel-quiet-background: #ffffff10; display: grid; gap: 14px; margin-block-start: 20px; }
+.account-settings { display: grid; gap: 20px; min-inline-size: 0; max-inline-size: 68rem; }
+.identity-card { display: grid; gap: 14px; }
 .identity-heading, .identity-main, .identity-footer, .identity-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .identity-heading, .identity-footer { justify-content: space-between; }
 .identity-heading h2 { margin: 0; font-size: 16px; font-weight: 400; }

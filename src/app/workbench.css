@@ -138,7 +138,16 @@ html:has(.workbench.is-desktop) { background: transparent; }
 .workspace-alarm-notice span { min-inline-size: 0; }
 
 .profile-entry { display: block; max-inline-size: 100%; min-inline-size: 0; padding: 3px 6px; border: 0; border-radius: 8px; background: transparent; color: inherit; text-align: start; cursor: pointer; }
-.profile-entry:hover { background: var(--zj-control-track); }
+.profile-entry:is(:hover, :focus-visible) { background: var(--zj-control-track); }
+.zhijian-ui .profile-entry:focus-visible { outline-color: transparent; }
+.profile-entry:focus-visible .profile-copy strong {
+  text-decoration: underline 1px;
+  text-decoration-color: var(--zj-focus);
+  text-underline-offset: 3px;
+}
+@media (forced-colors: active) {
+  .zhijian-ui .profile-entry:focus-visible { outline-color: Highlight; }
+}
 .profile-entry .profile-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-entry.compact { max-inline-size: min(12rem, 40%); }
 /* Center the visible glyphs without moving the avatar or changing the button insets. */

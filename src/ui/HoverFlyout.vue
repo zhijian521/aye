@@ -171,8 +171,7 @@ onBeforeUnmount(close)
   overflow: clip;
   border: 1px solid #eef7f078;
   border-radius: 13px;
-  background-color: var(--zj-rail-flyout-surface, #c5c9c7);
-  background-image: linear-gradient(160deg, #f6fcf83b, transparent 58%);
+  background: var(--zj-select-menu, #b7b9b8);
   color: var(--zj-ink, #101011);
   box-shadow: inset 0 1px #ffffff4d, 0 3px 7px #1d24202b, 0 10px 24px #1d242035;
   opacity: 0;
@@ -209,7 +208,6 @@ onBeforeUnmount(close)
   padding: 3px;
   border: 1px solid var(--zj-border, #24262522);
   border-radius: 9px;
-  background: var(--zj-select-menu, #b7b9b8);
   box-shadow: inset 0 1px #ffffff40, 0 4px 12px #20252140;
 }
 .hover-flyout-scroll {

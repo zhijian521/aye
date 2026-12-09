@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
-import { ArrowRight, ChartNoAxesColumn, Check, List, Plus, RefreshCw, Search } from '@lucide/vue'
+import { ArrowRightIcon, ChartColumnIcon, CheckIcon, ListIcon, PlusIcon, RefreshIcon, SearchIcon } from '../../ui/icons'
 import { Button, Checkbox, IconButton, Kbd, SegmentedControl, SelectField, Switch, TextField } from '../../ui'
 import type { SegmentOption, SelectOption } from '../../ui'
 import type { ControlExampleId } from './catalog'
@@ -24,8 +24,8 @@ const periods = [
   { value: 'month', label: '近 30 天', disabled: true },
 ] as const satisfies readonly SegmentOption[]
 const views = [
-  { value: 'chart', label: '图表', icon: ChartNoAxesColumn },
-  { value: 'list', label: '列表', icon: List },
+  { value: 'chart', label: '图表', icon: ChartColumnIcon },
+  { value: 'list', label: '列表', icon: ListIcon },
 ] as const satisfies readonly SegmentOption[]
 const displayOptions = [
   { value: 'comfortable', label: '舒适' },
@@ -60,27 +60,27 @@ onUnmounted(() => clearTimeout(timer))
         <span class="button-example-label">常规 · 34 px</span>
         <div class="control-actions">
           <Button variant="primary" :loading="pending" @click="previewSave">
-            <template #icon><Check class="zj-icon" aria-hidden="true" /></template>
+            <template #icon><CheckIcon class="zj-icon" aria-hidden="true" /></template>
             保存示例
           </Button>
-          <Button @click="status = '已新建示例'"><template #icon><Plus class="zj-icon" aria-hidden="true" /></template>新建</Button>
+          <Button @click="status = '已新建示例'"><template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>新建</Button>
           <Button variant="outline" outline-style="dashed" @click="status = '已打开示例日志'">
-            查看日志<ArrowRight class="zj-icon" aria-hidden="true" />
+            查看日志<ArrowRightIcon class="zj-icon" aria-hidden="true" />
           </Button>
           <Button variant="ghost" @click="status = '已重置示例'">重置</Button>
           <Button disabled>不可用</Button>
-          <IconButton variant="secondary" :icon="Search" label="搜索示例" @click="status = '已触发搜索示例'" />
+          <IconButton variant="secondary" :icon="SearchIcon" label="搜索示例" @click="status = '已触发搜索示例'" />
         </div>
       </div>
       <div class="button-example-row" role="group" aria-label="紧凑按钮">
         <span class="button-example-label">紧凑 · 28 px</span>
         <div class="control-actions">
           <Button variant="primary" size="sm" @click="status = '已确认示例'">
-            <template #icon><Check class="zj-icon" aria-hidden="true" /></template>确认
+            <template #icon><CheckIcon class="zj-icon" aria-hidden="true" /></template>确认
           </Button>
           <Button size="sm" @click="status = '已取消示例'">取消</Button>
-          <IconButton variant="secondary" size="sm" :icon="RefreshCw" label="刷新示例" @click="status = '已刷新示例'" />
-          <IconButton size="sm" :icon="List" label="列表选项（不可用）" disabled />
+          <IconButton variant="secondary" size="sm" :icon="RefreshIcon" label="刷新示例" @click="status = '已刷新示例'" />
+          <IconButton size="sm" :icon="ListIcon" label="列表选项（不可用）" disabled />
         </div>
       </div>
       <p role="status">{{ status }}</p>

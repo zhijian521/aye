@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CalendarArrowDown, CalendarPlus } from '@lucide/vue'
+import { CalendarPlusIcon, CalendarScheduleIcon } from '../../ui/icons'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
@@ -176,7 +176,7 @@ function savePlan(trigger: EventTarget | null, project: TodoProject, task: Proje
             </div>
             <IconButton v-if="quickPlanAction(section.id, task)" v-tooltip="quickPlanAction(section.id, task)"
               class="agenda-plan-action" size="sm" variant="ghost" :aria-disabled="busy"
-              :icon="section.id === 'scheduled' ? CalendarArrowDown : CalendarPlus"
+              :icon="section.id === 'scheduled' ? CalendarScheduleIcon : CalendarPlusIcon"
               :label="`${quickPlanAction(section.id, task)}：${task.title}`" @click="quickPlan(section.id, project, task, $event)" />
             <TaskDeleteButton v-if="!project.archived" :title="task.title" :busy="busy" @request="emit('deleteTask', project, task)" />
           </div>

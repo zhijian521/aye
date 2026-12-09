@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CircleCheck, CircleX, Info, TriangleAlert, X } from '@lucide/vue'
+import { CircleCheckIcon, CircleCloseIcon, CloseIcon, InfoIcon, WarningIcon } from './icons'
 import { useTemplateRef } from 'vue'
 
 import Button from './Button.vue'
@@ -7,7 +7,7 @@ import IconButton from './IconButton.vue'
 import type { MessageQueue } from './message'
 
 const props = defineProps<{ queue: MessageQueue }>()
-const icons = { info: Info, success: CircleCheck, warning: TriangleAlert, error: CircleX }
+const icons = { info: InfoIcon, success: CircleCheckIcon, warning: WarningIcon, error: CircleCloseIcon }
 const host = useTemplateRef<HTMLElement>('host')
 let actionReturnFocus: HTMLElement | undefined
 let focusedActionId: number | undefined
@@ -54,7 +54,7 @@ function resumeIfIdle(id: number, event: Event) {
         <component :is="icons[item.tone]" class="zj-icon message-icon" aria-hidden="true" />
         <span class="message-text" aria-hidden="true">{{ item.text }}</span>
         <Button v-if="item.action" class="message-action" size="sm" variant="ghost" @click="item.action.onClick($event)">{{ item.action.label }}</Button>
-        <IconButton class="message-close" :icon="X" size="sm" :label="`关闭提示：${item.text}`" @click="queue.dismiss(item.id)" />
+        <IconButton class="message-close" :icon="CloseIcon" size="sm" :label="`关闭提示：${item.text}`" @click="queue.dismiss(item.id)" />
       </div>
     </TransitionGroup>
   </div>

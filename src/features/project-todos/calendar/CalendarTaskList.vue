@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlarmClock } from '@lucide/vue'
+import { AlarmClockIcon } from '../../../ui/icons'
 
 import { Checkbox } from '../../../ui'
 import { projectDisplayName } from '../task-planning'
@@ -20,7 +20,7 @@ const isDeadline = (entry: CalendarEntry) => entry.task.dueDate === props.date
           :aria-label="`待办完成状态：${entry.task.title}`" :title="entry.task.completed ? '恢复待办' : '完成待办'" :aria-disabled="busy"
           @click="busy && $event.preventDefault()" @update:model-value="emit('complete', entry, $event)" />
       </div>
-      <AlarmClock v-else class="zj-icon deadline-icon" aria-hidden="true" />
+      <AlarmClockIcon v-else class="zj-icon deadline-icon" aria-hidden="true" />
       <div class="task-copy">
         <span v-if="entry.kind === 'deadline'" class="task-title" :title="`截止：${entry.task.title}`">
           <span class="sr-only">截止：</span>{{ entry.task.title }}

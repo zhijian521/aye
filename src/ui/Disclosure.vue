@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRight } from '@lucide/vue'
+import { ChevronRightIcon } from './icons'
 
 defineProps<{ summary: string }>()
 const open = defineModel<boolean>('open', { default: false })
@@ -7,7 +7,7 @@ const open = defineModel<boolean>('open', { default: false })
 
 <template>
   <details class="zj-disclosure" :open="open" @toggle="open = ($event.currentTarget as HTMLDetailsElement).open">
-    <summary><ChevronRight class="disclosure-chevron" aria-hidden="true" />{{ summary }}</summary>
+    <summary><ChevronRightIcon class="disclosure-chevron" aria-hidden="true" />{{ summary }}</summary>
     <div class="disclosure-body"><slot /></div>
   </details>
 </template>
@@ -16,7 +16,7 @@ const open = defineModel<boolean>('open', { default: false })
 .zj-disclosure { min-inline-size: 0; }
 summary { display: flex; align-items: center; gap: 5px; list-style: none; width: fit-content; max-width: 100%; padding-block: 4px; cursor: pointer; overflow-wrap: anywhere; border-radius: 3px; }
 summary::-webkit-details-marker { display: none; }
-.disclosure-chevron { flex: none; inline-size: 14px; block-size: 14px; color: var(--zj-ui-muted, #505755); stroke-width: 2; }
+.disclosure-chevron { flex: none; inline-size: 14px; block-size: 14px; color: var(--zj-ui-muted, #505755); --zj-icon-stroke-width: 2; }
 .zj-disclosure[open] .disclosure-chevron { rotate: 90deg; }
 @media (prefers-reduced-motion: no-preference) {
   .disclosure-chevron { transition: rotate var(--zj-motion-fast, 140ms) ease-out; }

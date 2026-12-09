@@ -36,9 +36,6 @@
     "build:frontend": "npm run typecheck && vite build",
     "check": "npm run typecheck && tsc -p tests/tsconfig.workbench.json && npm run test:architecture && npm run test:package"
   },
-  "dependencies": {
-    "@lucide/vue": "^1.87.0"
-  },
   "peerDependencies": {
     "vue": "^3.5.0"
   },

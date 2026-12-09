@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Plus, RotateCcw, Trash2 } from '@lucide/vue'
+import { PlusIcon, ResetIcon, TrashIcon } from '../../../ui/icons'
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import type { CharacterDraft, CharacterStore } from '../../../contracts/characters'
 import { Button, Dialog, SelectField, SurfacePanel, TextField } from '../../../ui'
@@ -75,7 +75,7 @@ onMounted(loadRoster)
     <SurfacePanel variant="quiet" class="plan-toolbar">
       <SelectField :model-value="member" label="计算角色" :options="roster.map(({ id, name }) => ({ value: id, label: name }))" @update:model-value="choose" />
       <TextField v-model="draft.ownedExp" label="现有经验（点）" inputmode="numeric" :error="layout.invalidOwned ? '现有经验需为有效的非负整数' : undefined" />
-      <Button size="sm" aria-label="恢复所选角色档案的当前等级" @click="resetOpen = true"><template #icon><RotateCcw class="zj-icon" aria-hidden="true" /></template>重置</Button>
+      <Button size="sm" aria-label="恢复所选角色档案的当前等级" @click="resetOpen = true"><template #icon><ResetIcon class="zj-icon" aria-hidden="true" /></template>重置</Button>
       <span class="plan-note">仅试算，不修改角色</span>
     </SurfacePanel>
     <ToolSection title="总消耗" aria-live="polite">
@@ -110,7 +110,7 @@ onMounted(loadRoster)
     <div class="plan-groups">
       <ToolSection v-for="group in groups" :key="group.id" :title="group.name">
         <template v-if="group.remove" #actions>
-          <Button size="sm" variant="ghost" :aria-label="`删除${group.name}计算卡片`" @click="removeSkill(group.id)"><Trash2 class="zj-icon" aria-hidden="true" /></Button>
+          <Button size="sm" variant="ghost" :aria-label="`删除${group.name}计算卡片`" @click="removeSkill(group.id)"><TrashIcon class="zj-icon" aria-hidden="true" /></Button>
         </template>
         <div class="plan-columns plan-note" aria-hidden="true"><span>项目</span><span>当前</span><span>目标</span></div>
         <div v-for="{ line, error: issue } in group.rows" :key="line.key" class="plan-item">
@@ -124,7 +124,7 @@ onMounted(loadRoster)
       </ToolSection>
       <div v-if="skills.length" class="plan-actions">
         <SelectField v-model="skill" :options="skills" placeholder="选择辅助技能" label="新增辅助技能计算" />
-        <Button size="sm" :disabled="!skill" @click="addSkill"><template #icon><Plus class="zj-icon" aria-hidden="true" /></template>新增</Button>
+        <Button size="sm" :disabled="!skill" @click="addSkill"><template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>新增</Button>
       </div>
     </div>
   </div>

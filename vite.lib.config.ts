@@ -26,7 +26,7 @@ export default defineConfig({
       cssFileName: 'style',
     },
     rollupOptions: {
-      external: ['vue', '@lucide/vue'],
+      external: ['vue'],
     },
   },
 })

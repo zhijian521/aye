@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CalendarDays, Clock3 } from '@lucide/vue'
+import { CalendarIcon, RecentIcon } from './icons'
 import { nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import FieldFrame from './FieldFrame.vue'
 import DateTimePicker from './DateTimePicker.vue'
@@ -68,7 +68,7 @@ function choose(value: string) {
     <div class="date-control">
       <input ref="input" v-bind="control" :disabled="disabled" :readonly="readonly" v-model="model" class="zj-field-control" :type="type" @keydown.alt.down.prevent="toggle" />
       <button ref="trigger" class="picker-trigger" type="button" :disabled="disabled || readonly" :aria-label="`选择${label}`" aria-haspopup="dialog" :aria-expanded="open" :aria-controls="id" :popovertarget="id">
-        <component :is="type === 'time' ? Clock3 : CalendarDays" class="zj-icon" aria-hidden="true" />
+        <component :is="type === 'time' ? RecentIcon : CalendarIcon" class="zj-icon" aria-hidden="true" />
       </button>
       <div ref="popup" :id="id" popover="auto" class="date-popup" role="dialog" :aria-label="`选择${label}`" @beforetoggle="open = $event.newState === 'open'" @toggle="focusPicker" @keydown.esc.prevent.stop="close">
         <DateTimePicker v-if="open && input" :field="input" :type="type" :value="model" :min="String($attrs.min ?? '')" :max="String($attrs.max ?? '')" :step="String($attrs.step ?? '')" @choose="choose" @cancel="close" />

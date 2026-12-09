@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDownLeft, ArrowUpRight, Archive, History, Plus } from '@lucide/vue'
+import { ArchiveIcon, ArrowDownLeftIcon, ArrowUpRightIcon, HistoryIcon, PlusIcon } from '../../../ui/icons'
 import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { AccountEntry, Currency, EconomyStore, PricePoint, StockChange, StockItem } from '../../../contracts/economy'
@@ -319,11 +319,11 @@ watch(locked, (value) => { if (props.embedded) emit('busy', value) })
   <div class="economy-page">
     <PageHeading v-if="!embedded" :title="title">
       <template v-if="store" #actions>
-        <Button v-if="mode === 'accounts'" aria-haspopup="dialog" @click="accountHistory = true"><template #icon><History class="zj-icon" /></template>历史</Button>
-        <Button v-if="mode === 'accounts'" aria-haspopup="dialog" @click="warehouseOpen = true"><template #icon><Archive class="zj-icon" /></template>仓库</Button>
+        <Button v-if="mode === 'accounts'" aria-haspopup="dialog" @click="accountHistory = true"><template #icon><HistoryIcon class="zj-icon" /></template>历史</Button>
+        <Button v-if="mode === 'accounts'" aria-haspopup="dialog" @click="warehouseOpen = true"><template #icon><ArchiveIcon class="zj-icon" /></template>仓库</Button>
         <Button variant="primary" :disabled="loading || !!warning" aria-haspopup="dialog"
           @click="start(mode === 'accounts' ? 'account' : mode === 'prices' ? 'price' : 'stock')">
-          <template #icon><Plus class="zj-icon" /></template>{{ mode === 'accounts' ? '记一笔' : mode === 'prices' ? '记录行情' : '新物品入库' }}
+          <template #icon><PlusIcon class="zj-icon" /></template>{{ mode === 'accounts' ? '记一笔' : mode === 'prices' ? '记录行情' : '新物品入库' }}
         </Button>
       </template>
     </PageHeading>
@@ -359,7 +359,7 @@ watch(locked, (value) => { if (props.embedded) emit('busy', value) })
             <h2 id="account-shortcuts">快捷记账</h2>
             <div class="economy-shortcuts">
               <button v-for="preset in shortcuts" :key="preset[0]" type="button" aria-haspopup="dialog" @click="startShortcut(preset)">
-                <component :is="preset[2] === 'income' ? ArrowDownLeft : ArrowUpRight" :size="18" aria-hidden="true" />
+                <component :is="preset[2] === 'income' ? ArrowDownLeftIcon : ArrowUpRightIcon" width="18" height="18" aria-hidden="true" />
                 <span>{{ preset[0] }}</span><small>{{ [preset[4], currencies.find(({ value }) => value === preset[3])?.label].filter(Boolean).join(' · ') }}</small>
               </button>
             </div>

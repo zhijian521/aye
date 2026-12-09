@@ -19,7 +19,10 @@ const layers = {
   ui: ['ui'],
 }
 
+const externalIconLibrary = /^(?:@lucide\/|lucide(?:-|\/|$)|@heroicons\/|@phosphor-icons\/|@iconify\/)/
+
 function boundaryError(source, target, specifier) {
+  if (externalIconLibrary.test(specifier)) return 'use the shared ZhijianIcons collection'
   const [layer, feature] = relative(src, source).split(sep)
   if (layer !== 'desktop' && /^@tauri-apps\//.test(specifier)) return 'Tauri API belongs in src/desktop'
   if (!target || !Object.hasOwn(layers, layer)) return
@@ -93,15 +96,8 @@ test('the boundary check detects type, lazy and re-export dependencies', () => {
   ])
 })
 
-test('the component gallery lists every Lucide icon imported by the project', async () => {
-  const files = await readdir(src, { recursive: true, withFileTypes: true })
-  const sources = await Promise.all(files.filter(file => file.isFile() && ['.ts', '.vue'].includes(extname(file.name)))
-    .map(file => readFile(join(file.parentPath, file.name), 'utf8')))
-  const collectNames = declarations => new Set(declarations.flatMap(([, names]) =>
-    names.split(',').map(name => name.trim().split(/\s+as\s+/)[0]).filter(Boolean)))
-  const used = collectNames(sources.flatMap(source => [...source.matchAll(/import\s*\{([^{}]+)\}\s*from\s*['"]@lucide\/vue['"]/g)]))
-  const preview = await readFile(join(src, 'features/components/used-lucide-icons.ts'), 'utf8')
-  const listed = collectNames([...preview.matchAll(/export\s*\{([^{}]+)\}\s*from\s*['"]@lucide\/vue['"]/g)])
-  assert.ok(used.size > 0)
-  assert.deepEqual(listed, used)
+test('the app and component package do not depend on a separate icon library', async () => {
+  const lock = JSON.parse(await readFile(join(root, 'package-lock.json'), 'utf8'))
+  const packages = Object.keys(lock.packages).map(path => path.split('node_modules/').at(-1))
+  assert.deepEqual(packages.filter(name => externalIconLibrary.test(name)), [])
 })

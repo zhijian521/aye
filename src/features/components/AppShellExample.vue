@@ -68,9 +68,9 @@ async function selectSection(id: string) {
             @toggle="sidebarOpen = !sidebarOpen" />
           <ProfileHeader v-if="sectionId === 'home' && !sidebarOpen" name="示例用户" compact />
           <span class="preview-window-controls" aria-hidden="true">
-            <svg viewBox="0 0 16 16"><path d="M3.5 8h9" /></svg>
-            <svg viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9" rx="1" /></svg>
-            <svg viewBox="0 0 16 16"><path d="m4 4 8 8m0-8-8 8" /></svg>
+            <ZhijianIcons.MinusIcon />
+            <ZhijianIcons.SquareIcon />
+            <ZhijianIcons.CloseIcon />
           </span>
         </div>
       </template>
@@ -102,7 +102,7 @@ async function selectSection(id: string) {
 }
 .preview-toolbar { display: flex; align-items: center; gap: 6px; min-height: 30px; padding-block-start: 2px; }
 .preview-window-controls { display: flex; flex: none; gap: 12px; margin-inline-start: auto; color: #343635; }
-.preview-window-controls svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; }
+.preview-window-controls svg { width: 12px; height: 12px; --zj-icon-stroke-width: 1.875; }
 .preview-sidebar { display: grid; gap: 12px; padding: 14px 10px; }
 .preview-empty { margin: 0; color: var(--zj-muted); font-size: 12px; }
 .preview-content { height: 100%; padding: clamp(10px, 4cqi, 22px); overflow: auto; }

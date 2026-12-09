@@ -93,11 +93,18 @@ test('the package renders components and exports icons', async () => {
   const split = await render(ZhijianIcons.StatusIcon, {})
   assert.match(split, /stroke="var\(--zj-icon-outline,/)
   assert.match(split, /stroke="var\(--zj-icon-detail,/)
-  for (const name of ['CodeIcon', 'PencilIcon', 'MoreHorizontalIcon', 'FilePlusIcon', 'FolderPlusIcon']) {
+  for (const name of ['CodeIcon', 'PencilIcon', 'MoreHorizontalIcon', 'FilePlusIcon', 'FolderPlusIcon', 'AlarmClockIcon', 'CalendarPlusIcon', 'CloudCheckIcon', 'ShieldCheckIcon', 'WarningIcon']) {
     const glyph = await render(ZhijianIcons[name], {})
     assert.match(glyph, /aria-hidden="true"/, name)
     assert.match(glyph, /var\(--zj-icon-detail,/, name)
     assert.match(glyph, /var\(--zj-icon-outline,/, name)
+  }
+  for (const name of ['SearchIcon', 'CloseIcon', 'CheckIcon', 'ChevronDownIcon', 'RestoreWindowIcon']) {
+    const glyph = await render(ZhijianIcons[name], {})
+    assert.match(glyph, /aria-hidden="true"/, name)
+    assert.match(glyph, /stroke-width="var\(--zj-icon-stroke-width,/, name)
+    assert.equal((glyph.match(/<path /g) ?? []).length, 1, name)
+    assert.doesNotMatch(glyph, /var\(--zj-icon-outline,/, name)
   }
 })
 

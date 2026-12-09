@@ -2,7 +2,7 @@
 import { RestrictToVerticalAxis } from '@dnd-kit/abstract/modifiers'
 import { SortableKeyboardPlugin } from '@dnd-kit/dom/sortable'
 import { useSortable } from '@dnd-kit/vue/sortable'
-import { GripVertical, Link2 } from '@lucide/vue'
+import { GripIcon, LinkIcon } from '../../ui/icons'
 import { computed, nextTick, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand } from '../../contracts/project-todos'
@@ -69,12 +69,12 @@ async function changeCompletion(event: MouseEvent) {
     <button class="task-title" type="button" aria-haspopup="dialog" :aria-disabled="busy" @click="!busy && emit('open')">{{ task.title }}</button>
     <button v-if="!archived && canReorder" ref="handle" class="task-drag" type="button" :aria-disabled="busy"
       :aria-label="`拖动待办：${task.title}`" aria-keyshortcuts="Space Enter" title="拖动排序，或用空格和上下方向键">
-      <GripVertical class="zj-icon" aria-hidden="true" />
+      <GripIcon class="zj-icon" aria-hidden="true" />
     </button>
     <div v-if="task.plan || task.dueDate || task.completedOn" class="task-meta">
       <span v-if="task.plan?.checklist.length" :aria-label="`检查项 ${planProgress(task)}`">{{ planProgress(task) }}</span>
       <TaskDates :task="task" />
-      <span v-if="task.plan?.link" class="task-link-icon" role="img" aria-label="有链接"><Link2 class="zj-icon" aria-hidden="true" /></span>
+      <span v-if="task.plan?.link" class="task-link-icon" role="img" aria-label="有链接"><LinkIcon class="zj-icon" aria-hidden="true" /></span>
     </div>
   </SurfacePanel>
 </template>

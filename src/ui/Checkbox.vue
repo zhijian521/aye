@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { CheckIcon } from './icons'
+
 defineOptions({ inheritAttrs: false })
 withDefaults(defineProps<{ label: string; size?: 'sm' | 'md'; disabled?: boolean }>(), { size: 'md' })
 const checked = defineModel<boolean>({ required: true })
@@ -8,7 +10,7 @@ const checked = defineModel<boolean>({ required: true })
   <label class="checkbox-field" :class="{ 'is-sm': size === 'sm', 'is-disabled': disabled }">
     <input v-bind="$attrs" class="zj-choice-input" v-model="checked" type="checkbox" :disabled="disabled" />
     <span class="check-box zj-choice-indicator" aria-hidden="true">
-      <svg viewBox="0 0 16 16"><path d="m3.8 8.1 2.7 2.8 5.7-6" /></svg>
+      <CheckIcon />
     </span>
     <span>{{ label }}</span>
   </label>
@@ -30,7 +32,7 @@ const checked = defineModel<boolean>({ required: true })
   color: #f0f4f2;
   transition: background-color var(--zj-motion-fast, 140ms) ease-out;
 }
-.check-box svg { visibility: hidden; inline-size: 14px; block-size: 14px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.check-box svg { visibility: hidden; inline-size: 14px; block-size: 14px; --zj-icon-detail: currentColor; --zj-icon-stroke-width: 2.45; }
 .is-sm .check-box { inline-size: 1em; block-size: 1em; border-radius: 2px; }
 .is-sm .check-box svg { inline-size: 10px; block-size: 10px; }
 input:checked + .check-box { background-color: #455953; }

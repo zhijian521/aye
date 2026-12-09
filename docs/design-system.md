@@ -59,17 +59,17 @@ const sidebarOpen = ref(true)
 
 `PageHeading` 默认使用 18 px 主标题和 12 px 说明，工作台二级侧栏标题保持 16 px。说明在主标题后按文字基线对齐，空间不足时自然换行；右侧操作区可独立换行。可用 `description` 插槽放置面包屑等内容，沿用说明的字号和位置。
 
-工作台一级导航用 18 px 图标，二级菜单和浮出菜单沿用 16 px。双灰阶图标以圆头轮廓定形，用次级灰线分段或在图形内部铺一层灰面，不在图标外新增底板。二级菜单、搜索结果和浮出菜单沿用侧栏开关的灰色与近黑色；黑色用于主要轮廓，灰色用于辅线或内面，不随文字颜色或选中态变色。侧栏开关保留灰框和深色竖条，展开时竖条在左，收起时在右。深色一级栏使用近白主线与低对比内面。可用 `--zj-icon-detail` 和 `--zj-icon-outline` 分别覆盖主线与次级用色。首页快捷入口、工具箱和组件目录复用 `ZhijianIcons` 中相同的图形。梦幻助手保留书法「梦」字轮廓；顶部品牌标记、游戏素材、语义状态色和简单的操作箭头不随导航改色。
+通用界面图标统一从 `ZhijianIcons` 取用。导航、文档、同步状态等图形以圆角轮廓搭配次级灰线或内填色，不另加底板；勾选、关闭、加减、翻页等小尺寸操作保留单线。工作台一级导航为 18 px，二级菜单和浮出菜单为 16 px。图标默认随 `currentColor`，次级色在此基础上降低不透明度，所以警告、删除、同步状态与深底按钮仍沿用各自的语义色。导航可用 `--zj-icon-detail` 和 `--zj-icon-outline` 分别覆盖主色与次级色，特殊尺寸可用 `--zj-icon-stroke-width` 微调线宽。独立 SVG 默认宽高为 `1em`，可用 CSS 或 `width` / `height` 调整。品牌、头像、梦幻助手书法「梦」和游戏素材，以及图表、面板角标不属于通用图标。
 
 笔记工具栏和目录操作从 `ZhijianIcons` 复用 `CodeIcon`、`PencilIcon`、`MoreHorizontalIcon`、`SidebarToggleIcon`、`HomeIcon`、`FilePlusIcon` 和 `FolderPlusIcon`。右侧目录开关将展开和收起的竖条位置镜像。
 
-「组件库 → 图标资源」按双灰阶和普通图标展示图形及可复制的组件名。侧栏开关的两种方向和面板角标列在双灰阶组，复选框勾线和下拉箭头列在普通图标组。双灰阶预览读取 `ZhijianIcons`，普通图标预览引用本项目使用的 Lucide 图标。增删 Lucide 图标时同步更新这份[预览清单](../src/features/components/used-lucide-icons.ts)。
+「组件库 → 图标资源」直接读取 `ZhijianIcons`，图标名可复制，每格只放一个图形。侧栏开关展开时竖条在左，收起时镜像到右，共用 `SidebarToggleIcon`。图库不重复展示 `SidebarToggle` 按钮，也不单列面板角标、复选框勾线和下拉选择箭头的控件预览。给图标按钮提供可访问名称，SVG 自身作为装饰隐藏。
 
 主题统一关闭按钮、操作菜单、导航链接、折叠标题和选项标签的文字选择。表单输入、正文、代码和图标组件名可继续选择复制。
 
 `RailFlyout` 是可复用的分组浮出导航。`menu` 接收标题、`NavigationGroup[]` 和可选的选中项；默认插槽将 `triggerAttrs` 绑定到真实按钮，直接点击时调用插槽提供的 `close` 并执行主操作。鼠标悬停或按右／下方向键打开，`Esc` 可退出并返回触发按钮，`select` 返回子项 ID。组件用原生 Popover 避免被父级裁切，不依赖工作台路由。浮层随内容自适应，最多占窗口高度的一半且不超过 25rem；标题固定，仅分组列表滚动。鼠标短暂停留才打开，离开有跨越间距的缓冲；显隐使用短淡入淡出并尊重减少动态效果设置。方向键不等待悬停延迟。`IconRail` 可通过按 ID 配置的 `flyouts` 及 `settingsFlyout` 直接使用，分别发出 `subselect` 和 `settings-subselect`；原有一级点击事件不变。`SidebarNav` 的 `select` 在再次选中当前项时也会触发。`NavigationGroup.label` 可省略，用于总览等独立入口；不渲染分组标题，也不改变列表语义。
 
-`ActionMenu` 是卡片等局部操作专用的紧凑浮层，不显示重复标题，也不替换 `RailFlyout`。传入可访问名称 `label` 和 `ActionMenuItem[]`（`id`、`label`，可选 `icon`）；默认插槽将 `triggerAttrs` 绑定到按钮，并在点击时调用 `openMenu`。鼠标悬停或按右／下方向键也可打开；点击或方向键打开后聚焦首项，可用 Tab 切换。按 Esc 或选中操作时回到触发按钮，`select` 返回操作 ID。浮层对齐按钮右侧，空间不足时向上展开；遵循减少动画设置。禁用时传入 `disabled`，同时禁用触发按钮。
+`ActionMenu` 是卡片等局部操作专用的紧凑浮层，不显示重复标题，也不替换 `RailFlyout`。两者共用 `--zj-select-menu` 灰色背景。传入可访问名称 `label` 和 `ActionMenuItem[]`（`id`、`label`，可选 `icon`）；默认插槽将 `triggerAttrs` 绑定到按钮，并在点击时调用 `openMenu`。鼠标悬停或按右／下方向键也可打开；点击或方向键打开后聚焦首项，可用 Tab 切换。按 Esc 或选中操作时回到触发按钮，`select` 返回操作 ID。浮层对齐按钮右侧，空间不足时向上展开；遵循减少动画设置。禁用时传入 `disabled`，同时禁用触发按钮。
 
 独立菜单按钮可绑定默认插槽的 `openMenu` 作为点击处理函数。点击或通过键盘激活按钮后，焦点移到第一项。
 

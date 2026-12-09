@@ -123,7 +123,7 @@ function select(id: string) {
   transition: background-color var(--zj-motion-fast, 140ms) ease-out,
     color var(--zj-motion-fast, 140ms) ease-out;
 }
-.rail-entry > .zj-icon, .rail-settings > .zj-icon { width: 18px; height: 18px; stroke-width: 1.65; }
+.rail-entry > .zj-icon, .rail-settings > .zj-icon { width: 18px; height: 18px; --zj-icon-stroke-width: 1.65; }
 :is(.rail-entry, .rail-settings):is(:hover, :focus-visible, [aria-current]) { color: var(--_rail-icon-active); }
 :is(.rail-entry, .rail-settings):focus-visible { z-index: 1; outline-color: var(--_rail-icon-active); }
 .rail-entry:hover:not([aria-current]) { background-color: #ffffff15; }

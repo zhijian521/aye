@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight, Plus } from '@lucide/vue'
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '../../../ui/icons'
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../../contracts/project-todos'
@@ -154,12 +154,14 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
     <header class="calendar-toolbar">
       <div class="period-controls">
         <SegmentedControl class="calendar-views" :model-value="view" :options="views" label="日历视图" @update:model-value="setView" />
-        <h2 aria-live="polite" class="calendar-period" :title="periodLabel">{{ periodLabel }}</h2>
-        <Button size="sm" variant="ghost" @click="selectToday">今天</Button>
+        <div class="period-summary">
+          <h2 aria-live="polite" class="calendar-period" :title="periodLabel">{{ periodLabel }}</h2>
+          <Button size="sm" variant="ghost" @click="selectToday">今天</Button>
+        </div>
       </div>
       <div class="period-stepper">
-        <IconButton size="sm" variant="secondary" :icon="ChevronLeft" :label="view === 'month' ? '上个月' : '上一周'" @click="shiftPeriod(-1)" />
-        <IconButton size="sm" variant="secondary" :icon="ChevronRight" :label="view === 'month' ? '下个月' : '下一周'" @click="shiftPeriod(1)" />
+        <IconButton size="sm" variant="secondary" :icon="ChevronLeftIcon" :label="view === 'month' ? '上个月' : '上一周'" @click="shiftPeriod(-1)" />
+        <IconButton size="sm" variant="secondary" :icon="ChevronRightIcon" :label="view === 'month' ? '下个月' : '下一周'" @click="shiftPeriod(1)" />
       </div>
     </header>
 
@@ -182,7 +184,7 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
           </div>
           <button v-if="ready && supportsPlanning" type="button" class="cell-add" :tabindex="selected === day.date ? 0 : -1"
             :aria-disabled="createDisabled" aria-haspopup="dialog" :aria-label="`${dayLabel(day.date)}新增待办`" @click="add(day.date)">
-            <Plus aria-hidden="true" />
+            <PlusIcon aria-hidden="true" />
           </button>
           <div class="cell-caption" aria-hidden="true">
             <span v-if="day.holiday">{{ day.holiday.name }}</span>
@@ -226,7 +228,8 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
 .period-controls, .period-stepper { display: flex; align-items: center; }
 .calendar-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 14px; }
 .period-controls { min-inline-size: 0; gap: 4px 8px; }
-.period-controls > :not(.calendar-period) { flex: none; }
+.period-controls > :not(.period-summary) { flex: none; }
+.period-summary { display: flex; flex: 1; align-items: center; justify-content: center; gap: 8px; min-inline-size: 0; }
 .calendar-views { margin-inline-end: 4px; }
 .period-stepper { justify-self: end; gap: 6px; }
 .calendar-toolbar :deep(.zj-button.is-ghost) {
@@ -317,7 +320,7 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
   visibility: hidden;
   opacity: 0;
 }
-.cell-add svg { inline-size: 13px; block-size: 13px; stroke-width: 1.6; }
+.cell-add svg { inline-size: 13px; block-size: 13px; --zj-icon-stroke-width: 1.6; }
 .calendar-cell:is(:hover, :focus-within) .cell-add { visibility: visible; opacity: var(--calendar-add-opacity, 1); }
 @media (hover: none) {
   .calendar-cell.selected .cell-add { visibility: visible; opacity: var(--calendar-add-opacity, 1); }

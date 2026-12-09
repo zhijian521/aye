@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Play, Square } from '@lucide/vue'
+import { PlayIcon, SquareIcon } from '../../../ui/icons'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import type { CaptureOffer, WindowCapture } from '../../../contracts/window-capture'
 import { Button, PageHeading, SelectField, Switch } from '../../../ui'
@@ -222,7 +222,7 @@ onBeforeUnmount(() => stop())
   <PageHeading :title="title">
     <template v-if="scene === 'ghost'" #actions>
       <Button variant="primary" :disabled="!selected" @click="toggle">
-        <template #icon><component :is="active || busy ? Square : Play" class="zj-icon" aria-hidden="true" /></template>
+        <template #icon><component :is="active || busy ? SquareIcon : PlayIcon" class="zj-icon" aria-hidden="true" /></template>
         {{ active ? '停止识别' : busy && selected ? '取消等待' : '开始识别' }}
       </Button>
     </template>
@@ -281,7 +281,7 @@ onBeforeUnmount(() => stop())
       <div class="capture-row">
         <span class="capture-badge" :class="{ 'is-live': active }" role="status">{{ status }}</span>
         <Button v-if="scene === 'announcement'" variant="primary" size="sm" :disabled="!selected && !busy" @click="toggle">
-          <template #icon><component :is="active || busy ? Square : Play" class="zj-icon" aria-hidden="true" /></template>
+          <template #icon><component :is="active || busy ? SquareIcon : PlayIcon" class="zj-icon" aria-hidden="true" /></template>
           {{ !capture ? '监听状态' : active ? '停止监听' : busy ? '取消等待' : '开始监听' }}
         </Button>
         <Button v-else-if="busy && !selected" size="sm" @click="toggle">取消等待</Button>

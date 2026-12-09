@@ -3,6 +3,7 @@ import { onMounted, onUnmounted } from 'vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 
 import { vTooltip } from '../ui'
+import { CloseIcon, MinusIcon, RestoreWindowIcon, SquareIcon } from '../ui/icons'
 
 type ResizeDirection = Parameters<ReturnType<typeof getCurrentWindow>['startResizeDragging']>[0]
 
@@ -90,20 +91,15 @@ async function perform(action: 'minimize' | 'toggleMaximize' | 'close' | 'startD
     @dblclick.left="perform('toggleMaximize')"></div>
   <div class="window-controls" role="group" aria-label="窗口控制">
     <button type="button" aria-label="最小化" v-tooltip:bottom="'最小化'" @click="perform('minimize')">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9" /></svg>
+      <MinusIcon />
     </button>
     <button type="button" :aria-label="maximized ? '还原' : '最大化'"
       v-tooltip:bottom="maximized ? '还原' : '最大化'" @click="perform('toggleMaximize')">
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <template v-if="maximized">
-          <path d="M6.25 4.65V3.7c0-.5.4-.9.9-.9h5.15c.5 0 .9.4.9.9v5.15c0 .5-.4.9-.9.9h-.95" />
-          <rect x="2.8" y="6.1" width="7.1" height="7.1" rx=".9" />
-        </template>
-        <rect v-else x="3.5" y="3.5" width="9" height="9" rx="1" />
-      </svg>
+      <RestoreWindowIcon v-if="maximized" />
+      <SquareIcon v-else />
     </button>
     <button class="window-close" type="button" aria-label="关闭窗口" v-tooltip:bottom="'关闭窗口'" @click="perform('close')">
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8" /></svg>
+      <CloseIcon />
     </button>
   </div>
 </template>
@@ -159,11 +155,7 @@ async function perform(action: 'minimize' | 'toggleMaximize' | 'close' | 'startD
 .window-controls svg {
   width: 14px;
   height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.25;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  --zj-icon-stroke-width: 1.875;
   pointer-events: none;
 }
 </style>

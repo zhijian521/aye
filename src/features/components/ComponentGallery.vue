@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUp, List } from '@lucide/vue'
+import { ArrowUpIcon, ListIcon } from '../../ui/icons'
 import { computed, nextTick, useId, useTemplateRef, watch } from 'vue'
 
 import { PageHeading } from '../../ui'
@@ -45,7 +45,7 @@ watch([categoryStart, () => props.categoryId, () => props.navigationRequest], as
         <template #actions><span class="directory-count">{{ examples.length }} 项</span></template>
       </PageHeading>
       <nav v-if="examples.length > 1" :id="indexId" class="jump-index" aria-label="快速定位组件" tabindex="-1">
-        <span class="jump-label"><List class="zj-icon" aria-hidden="true" />快速定位</span>
+        <span class="jump-label"><ListIcon class="zj-icon" aria-hidden="true" />快速定位</span>
         <ul class="jump-links">
           <li v-for="item in examples" :key="item.id">
             <a class="jump-link" :href="`#${anchorId(item.id)}`" @click.prevent="reveal(anchorId(item.id), true)">{{ item.label }}</a>
@@ -57,7 +57,7 @@ watch([categoryStart, () => props.categoryId, () => props.navigationRequest], as
       :anchor-id="anchorId(item.id)">
       <template v-if="examples.length > 1" #actions>
         <a class="index-return" :href="`#${indexId}`" @click.prevent="reveal(indexId, true)">
-          <ArrowUp class="zj-icon" aria-hidden="true" />回到索引
+          <ArrowUpIcon class="zj-icon" aria-hidden="true" />回到索引
         </a>
       </template>
     </ComponentExample>

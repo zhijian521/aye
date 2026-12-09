@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, h, nextTick, onMounted, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
 
 import AccountDialogs from '../features/account/AccountDialogs.vue'
 import ServiceSettings from '../features/account/ServiceSettings.vue'
@@ -10,11 +10,12 @@ import WindowControls from '../desktop/WindowControls.vue'
 import { isDesktopRuntime } from '../desktop/runtime'
 import { createAlarms } from '../features/fantasy-assistant/tools/alarms'
 import { createHabitSync } from '../features/project-todos/habits/habit-sync'
+import ProjectSyncSettings from '../features/project-todos/ProjectSyncSettings.vue'
 import { createProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import { AppShell, Button, IconRail, ProfileHeader, SidebarNav, SidebarToggle } from '../ui'
 import type { RailFlyoutMenu } from '../ui'
 import brandMark from './brand.svg'
-import { createWorkspacePages, projectSyncSettingsId } from './pages'
+import { accountSettingsId, createWorkspacePages } from './pages'
 import type { WorkspacePage, WorkspacePageId } from './pages'
 import userAvatar from './user-avatar.png'
 import WorkspaceSyncIndicator from './WorkspaceSyncIndicator.vue'
@@ -34,6 +35,7 @@ const account = createAccount({
 })
 const { available: accountAvailable } = account
 const loginOpen = ref(false)
+const accountSyncId = useId()
 const projectSyncOwner = computed(() => {
   const user = account.user.value
   return user ? JSON.stringify([account.serviceOrigin.value || window.location.origin, user.id]) : undefined
@@ -49,7 +51,7 @@ const profileLabel = computed(() => account.user.value ? `我的账号：${profi
 function openProfile() {
   if (account.user.value) {
     sidebarOpen.value = true
-    activatePage('settings', 'account-profile')
+    activatePage('settings', accountSettingsId)
   } else loginOpen.value = true
 }
 
@@ -57,7 +59,9 @@ const page = ref<WorkspacePageId>('home')
 const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync, notesSyncOpen } = createWorkspacePages({
   desktop, navigate, alarms, account, projectSync, habitSync, activePage: page,
   serviceSettings: () => h(ServiceSettings, { account }),
-  accountSettings: () => h(AccountSettings, { account, defaultAvatar: userAvatar, onLogin: () => { loginOpen.value = true } }),
+  accountSettings: () => h(AccountSettings, { account, defaultAvatar: userAvatar, onLogin: () => { loginOpen.value = true } }, {
+    sync: () => h(ProjectSyncSettings, { id: accountSyncId, sync: projectSync, habits: habitSync }),
+  }),
 })
 const pageAvailable = computed(() => isPageId(page.value))
 watch(pageAvailable, available => {
@@ -130,10 +134,13 @@ function openSettings(childId?: string) {
 }
 
 async function openProjectSyncSettings() {
+  if (!account.user.value) return
   sidebarOpen.value = true
-  activatePage('settings', projectSyncSettingsId)
+  activatePage('settings', accountSettingsId)
   await nextTick()
-  if (workspacePage.value) revealPage(workspacePage.value)
+  const section = document.getElementById(accountSyncId)
+  section?.scrollIntoView({ block: 'start' })
+  section?.focus({ preventScroll: true })
 }
 
 function revealPage(content: HTMLElement) {

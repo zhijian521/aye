@@ -91,8 +91,7 @@ export const componentGroups: readonly CatalogGroup[] = [
     { id: 'IsometricBarPattern', label: '等距柱图实验', icon: ZhijianIcons.WorkspaceIcon, detail: '用同一组 24 小时数据对照等距柱状图和点阵分布图，比较两种图形的呈现方式。' },
   ] },
   { id: 'icons', section: 'resources', label: '图标资源', icon: ZhijianIcons.WorkspaceIcon, description: '查看项目使用的图标及其组件名。', items: [
-    { id: 'ZhijianIcons', label: '双灰阶图标', icon: ZhijianIcons.WorkspaceIcon, detail: '双灰阶图标、侧栏开关与面板角标。' },
-    { id: 'Lucide', label: '普通图标', icon: ZhijianIcons.ExploreIcon, detail: '项目使用的 Lucide 图标与控件内的单色图形。' },
+    { id: 'ZhijianIcons', label: '双灰阶图标', icon: ZhijianIcons.WorkspaceIcon, detail: '应用的双灰阶图形与单线操作符号；侧栏两个方向共用同一图标。' },
   ] },
 ]
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight } from '@lucide/vue'
+import { ChevronLeftIcon, ChevronRightIcon } from './icons'
 import { computed } from 'vue'
 
 import Button from './Button.vue'
@@ -44,7 +44,7 @@ function goTo(target: number) {
 <template>
   <nav class="zj-pagination" :aria-label="label">
     <div class="page-strip" :class="`page-strip-${size}`">
-      <IconButton v-tooltip="'上一页'" class="page-arrow" label="上一页" :icon="ChevronLeft" :size="size" variant="secondary"
+      <IconButton v-tooltip="'上一页'" class="page-arrow" label="上一页" :icon="ChevronLeftIcon" :size="size" variant="secondary"
         :aria-disabled="previousDisabled || undefined" :tabindex="previousDisabled ? -1 : undefined" @click="goTo(current - 1)" />
       <template v-for="item in pages" :key="item">
         <Button v-if="typeof item === 'number'" class="page-number" :aria-label="`第 ${item} 页`" :size="size"
@@ -52,7 +52,7 @@ function goTo(target: number) {
           :aria-disabled="disabled || undefined" :tabindex="disabled ? -1 : undefined" @click="goTo(item)">{{ item }}</Button>
         <span v-else class="page-gap" aria-hidden="true">…</span>
       </template>
-      <IconButton v-tooltip="'下一页'" class="page-arrow" label="下一页" :icon="ChevronRight" :size="size" variant="secondary"
+      <IconButton v-tooltip="'下一页'" class="page-arrow" label="下一页" :icon="ChevronRightIcon" :size="size" variant="secondary"
         :aria-disabled="nextDisabled || undefined" :tabindex="nextDisabled ? -1 : undefined" @click="goTo(current + 1)" />
     </div>
     <span class="page-status" role="status">第 {{ current }} 页<template v-if="knownTotal !== undefined"> / 共 {{ knownTotal }} 页</template></span>

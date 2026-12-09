@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { History, PencilLine } from '@lucide/vue'
+import { HistoryIcon, PencilIcon } from '../../../ui/icons'
 import { computed } from 'vue'
 
 import type { PricePoint } from '../../../contracts/economy'
@@ -33,7 +33,7 @@ const price = computed(() => props.point.currency === 'coin' ? compactCoins(prop
       <img v-if="image" :src="image" alt="" width="28" height="28" loading="lazy" />
       <div class="market-heading"><h2>{{ point.name }}</h2><p>{{ point.category }} / {{ point.server }} · {{ point.currency === 'coin' ? '梦幻币' : '人民币' }}</p></div>
       <Button size="sm" variant="ghost" class="market-history" aria-haspopup="dialog" aria-label="历史" v-tooltip="'价格历史'" @click="emit('history')">
-        <template #icon><History class="zj-icon" aria-hidden="true" /></template>
+        <template #icon><HistoryIcon class="zj-icon" aria-hidden="true" /></template>
       </Button>
     </header>
     <div class="market-quote" :data-tone="change?.tone">
@@ -53,7 +53,7 @@ const price = computed(() => props.point.currency === 'coin' ? compactCoins(prop
         <Button v-if="point.currency === 'coin' && [...point.name].length <= 60" size="sm" variant="ghost" @click="emit('reference')">
           带入物品速记
         </Button>
-        <Button size="sm" aria-haspopup="dialog" @click="emit('record')"><template #icon><PencilLine class="zj-icon" aria-hidden="true" /></template>记价</Button>
+        <Button size="sm" aria-haspopup="dialog" @click="emit('record')"><template #icon><PencilIcon class="zj-icon" aria-hidden="true" /></template>记价</Button>
       </div>
     </footer>
   </SurfacePanel>

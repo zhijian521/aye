@@ -2,7 +2,7 @@
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers'
 import { SortableKeyboardPlugin } from '@dnd-kit/dom/sortable'
 import { useSortable } from '@dnd-kit/vue/sortable'
-import { ChevronRight, MoveHorizontal, Plus, Trash2 } from '@lucide/vue'
+import { ChevronRightIcon, MoveHorizontalIcon, PlusIcon, TrashIcon } from '../../ui/icons'
 import { computed, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
@@ -24,7 +24,7 @@ const completed = computed(() => props.project.tasks.filter(task => task.complet
 const groups = computed(() => [pending.value, completed.value])
 const actionItems = [
   { id: 'edit-project', label: '编辑项目', icon: ZhijianIcons.PencilIcon },
-  { id: 'delete-project', label: '删除项目', icon: Trash2 },
+  { id: 'delete-project', label: '删除项目', icon: TrashIcon },
 ]
 const { isDragging, isDropTarget } = useSortable({
   id: () => props.project.id,
@@ -66,12 +66,12 @@ async function restoreProject() {
           </div>
         </div>
         <div v-if="!project.archived" class="column-actions">
-          <IconButton v-tooltip:top="'添加待办'" :icon="Plus" size="sm" label="添加待办" aria-haspopup="dialog"
+          <IconButton v-tooltip:top="'添加待办'" :icon="PlusIcon" size="sm" label="添加待办" aria-haspopup="dialog"
             :aria-disabled="busy" @click="!busy && emit('add')" />
           <button ref="dragHandle" class="drag-handle" type="button" :aria-disabled="busy || !canReorder"
             :aria-label="`拖动排序：${project.title}`" aria-keyshortcuts="Space Enter"
             title="按空格拾取，使用左右方向键移动，再按空格放下">
-            <MoveHorizontal class="zj-icon" aria-hidden="true" />
+            <MoveHorizontalIcon class="zj-icon" aria-hidden="true" />
           </button>
           <ActionMenu :label="`项目操作：${project.title}`" :items="actionItems" :disabled="busy" @select="selectAction">
             <template #default="{ triggerAttrs, openMenu }">
@@ -87,7 +87,7 @@ async function restoreProject() {
       <template v-for="(tasks, index) in groups" :key="index">
         <component :is="index === 0 ? 'div' : 'details'" v-if="index === 0 || tasks.length > 0" class="task-group">
           <summary v-if="index === 1">
-            <ChevronRight class="zj-icon" aria-hidden="true" />已完成 {{ tasks.length }} 项
+            <ChevronRightIcon class="zj-icon" aria-hidden="true" />已完成 {{ tasks.length }} 项
           </summary>
           <ul v-if="tasks.length" class="task-list">
             <ProjectTaskRow v-for="(task, taskIndex) in tasks" :key="task.id" :task="task" :project-id="project.id"
@@ -144,8 +144,6 @@ async function restoreProject() {
 .column-progress { display: flex; flex-wrap: wrap; gap: 3px 8px; font-size: 11px; color: var(--zj-muted, #383838); }
 .column-progress time { white-space: nowrap; }
 .column-actions {
-  --zj-icon-outline: var(--zj-sidebar-icon-outline);
-  --zj-icon-detail: var(--zj-sidebar-icon-detail);
   display: flex;
   flex: none;
   align-items: center;

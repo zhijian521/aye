@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Cloud, CloudAlert, CloudCheck, RefreshCw } from '@lucide/vue'
+import { CloudAlertIcon, CloudCheckIcon, CloudIcon, RefreshIcon } from '../ui/icons'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import type { NotesWorkspace } from '../features/notes/notes-workspace'
 import type { HabitSync } from '../features/project-todos/habits/habit-sync'
@@ -44,9 +44,9 @@ const actionLabel = computed(() => {
 })
 const visibleLabel = computed(() => label.value || (actionFocused.value ? (props.notes ? '笔记同步' : '清单同步') : ''))
 const icon = computed(() => {
-  if (actionable.value) return CloudAlert
-  if (label.value === '已同步') return CloudCheck
-  return label.value === '同步中' ? RefreshCw : Cloud
+  if (actionable.value) return CloudAlertIcon
+  if (label.value === '已同步') return CloudCheckIcon
+  return label.value === '同步中' ? RefreshIcon : CloudIcon
 })
 
 function activate() {
@@ -68,7 +68,7 @@ function activate() {
           :aria-disabled="isButton && notes?.status.value === 'syncing' ? true : undefined"
           :title="isButton ? actionLabel : undefined"
           @focus="actionFocused = true" @blur="actionFocused = false" @click="activate">
-          <component :is="icon" :size="13" :stroke-width="1.5" aria-hidden="true" />
+          <component :is="icon" aria-hidden="true" />
           <span class="workspace-sync-text">{{ visibleLabel }}</span>
         </component>
       </span>
@@ -97,7 +97,7 @@ function activate() {
   white-space: nowrap;
 }
 button.workspace-sync-label:hover { background: #ffffff29; }
-.workspace-sync-content svg { display: block; flex: none; }
+.workspace-sync-content svg { --zj-icon-stroke-width: 1.5; display: block; flex: none; inline-size: 13px; block-size: 13px; }
 .workspace-sync-fade-enter-active, .workspace-sync-fade-leave-active { transition: opacity 150ms ease; }
 .workspace-sync-fade-enter-from, .workspace-sync-fade-leave-to { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {

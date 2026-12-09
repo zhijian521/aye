@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown } from '@lucide/vue'
+import { ChevronDownIcon } from './icons'
 
 defineProps<{ name: string; email?: string; description?: string; avatar?: string; menuOpen?: boolean; compact?: boolean }>()
 const emit = defineEmits<{ toggle: [] }>()
@@ -13,7 +13,7 @@ const emit = defineEmits<{ toggle: [] }>()
     </span>
     <div class="profile-copy">
       <button v-if="$slots.menu" type="button" :aria-expanded="!!menuOpen" @click="emit('toggle')">
-        {{ name }} <ChevronDown class="zj-icon chevron" aria-hidden="true" />
+        {{ name }} <ChevronDownIcon class="zj-icon chevron" aria-hidden="true" />
       </button>
       <strong v-else>{{ name }}</strong>
       <div v-if="description || email" class="profile-description">{{ description || email }}</div>

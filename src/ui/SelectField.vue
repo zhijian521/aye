@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useId } from 'vue'
+import { ChevronDownIcon } from './icons'
 import type { SelectOption } from './types'
 
 defineOptions({ inheritAttrs: false })
@@ -18,7 +19,7 @@ const fieldId = useId()
         <option v-if="placeholder" class="select-placeholder" value="" :selected="model === ''" disabled>{{ placeholder }}</option>
         <option v-for="option in options" :key="option.value" :value="option.value" :selected="model === option.value" :disabled="option.disabled">{{ option.label }}</option>
       </select>
-      <svg class="select-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+      <ChevronDownIcon class="select-arrow" />
     </div>
     <span v-if="description" :id="fieldId + '-description'" class="zj-field-message">{{ description }}</span>
   </div>
@@ -29,7 +30,7 @@ const fieldId = useId()
 .select-control select.zj-field-control { appearance: none; min-block-size: 35px; padding: 1px 26px 0; text-align: center; text-align-last: center; line-height: 1.35; cursor: pointer; }
 .select-control select:has(.select-placeholder:checked) { color: var(--zj-muted, #626463); }
 .select-control select:disabled { cursor: not-allowed; }
-.select-arrow { position: absolute; inset-inline-end: 10px; inset-block-start: 50%; translate: 0 -50%; inline-size: 14px; block-size: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: rotate var(--zj-motion-fast, 140ms) var(--zj-motion-ease, ease-out); }
+.select-arrow { position: absolute; inset-inline-end: 10px; inset-block-start: 50%; translate: 0 -50%; inline-size: 14px; block-size: 14px; --zj-icon-detail: currentColor; --zj-icon-stroke-width: 2.1; pointer-events: none; transition: rotate var(--zj-motion-fast, 140ms) var(--zj-motion-ease, ease-out); }
 /* Keep the platform picker on engines that do not support styling native select popups. */
 @supports (appearance: base-select) and selector(::picker(select)) {
   .select-control select.zj-field-control, .select-control select::picker(select) { appearance: base-select; }

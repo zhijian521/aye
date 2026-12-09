@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Archive, Download, Eye, FileText, FolderOpen, Plus, RefreshCw, Upload } from '@lucide/vue'
+import { ArchiveIcon, DownloadIcon, EyeIcon, FileTextIcon, FolderOpenIcon, PlusIcon, RefreshIcon, UploadIcon } from '../../ui/icons'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 import type { NotesEntry } from '../../contracts/notes'
 import { ActionMenu, Button, ConfirmDialog, Dialog, EmptyState, FileField, IconButton, InlineNotice, LoadingState,
@@ -49,16 +49,16 @@ const activeFolder = computed(() => current.value?.kind === 'folder' ? current.v
 const folderChildren = computed(() => live.value.filter(item => item.parentId === destination.value)
   .sort((a, b) => a.kind === b.kind ? a.title.localeCompare(b.title, 'zh-CN') : a.kind === 'folder' ? -1 : 1))
 const menu = computed(() => [
-  ...(current.value ? [{ id: 'rename', label: '重命名', icon: ZhijianIcons.PencilIcon }, { id: 'move', label: '移动到…', icon: FolderOpen },
+  ...(current.value ? [{ id: 'rename', label: '重命名', icon: ZhijianIcons.PencilIcon }, { id: 'move', label: '移动到…', icon: FolderOpenIcon },
     ...(current.value.kind === 'document' ? [
-      { id: 'read', label: reading.value ? '继续编辑' : '阅读模式', icon: Eye, disabled: !documentReady.value },
-      { id: 'export', label: '导出 Markdown', icon: Download, disabled: !documentReady.value },
+      { id: 'read', label: reading.value ? '继续编辑' : '阅读模式', icon: EyeIcon, disabled: !documentReady.value },
+      { id: 'export', label: '导出 Markdown', icon: DownloadIcon, disabled: !documentReady.value },
     ] : []),
-    { id: 'delete', label: '移入回收站', icon: Archive }] : []),
-  { id: 'import', label: '导入 Markdown', icon: Upload }, { id: 'backup', label: '导出整库备份', icon: Download },
-  { id: 'restore', label: '从备份恢复', icon: Upload }, { id: 'trash', label: '回收站', icon: Archive },
-  { id: 'drafts', label: '本机草稿', icon: FileText },
-  ...(sync.session.value ? [{ id: 'sync', label: conflict.value ? '处理同步冲突' : '立即同步笔记', icon: RefreshCw }] : []),
+    { id: 'delete', label: '移入回收站', icon: ArchiveIcon }] : []),
+  { id: 'import', label: '导入 Markdown', icon: UploadIcon }, { id: 'backup', label: '导出整库备份', icon: DownloadIcon },
+  { id: 'restore', label: '从备份恢复', icon: UploadIcon }, { id: 'trash', label: '回收站', icon: ArchiveIcon },
+  { id: 'drafts', label: '本机草稿', icon: FileTextIcon },
+  ...(sync.session.value ? [{ id: 'sync', label: conflict.value ? '处理同步冲突' : '立即同步笔记', icon: RefreshIcon }] : []),
 ])
 const folderChoices = computed(() => {
   const item = target.value
@@ -339,17 +339,17 @@ async function openLink(event: MouseEvent) {
         <SurfacePanel v-else as="section" variant="raised" corners="all" class="folder-page" aria-label="文件夹内容">
           <header>
             <div class="folder-title">
-              <component :is="activeFolder ? FolderOpen : FileText" class="zj-icon" aria-hidden="true" />
+              <component :is="activeFolder ? FolderOpenIcon : FileTextIcon" class="zj-icon" aria-hidden="true" />
               <h2>{{ activeFolder?.title ?? '根目录' }}</h2>
             </div>
             <Button v-if="folderChildren.length" size="sm" variant="primary" :disabled="busy" @click="perform(createDocument)">
-              <template #icon><Plus class="zj-icon" aria-hidden="true" /></template>新建文档
+              <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>新建文档
             </Button>
           </header>
           <ul v-if="folderChildren.length" class="folder-children">
             <li v-for="item in folderChildren" :key="item.id">
               <button type="button" @click="workspace.show(item)">
-                <component :is="item.kind === 'folder' ? FolderOpen : FileText" class="zj-icon" aria-hidden="true" />{{ item.title }}
+                <component :is="item.kind === 'folder' ? FolderOpenIcon : FileTextIcon" class="zj-icon" aria-hidden="true" />{{ item.title }}
               </button>
             </li>
           </ul>
@@ -357,7 +357,7 @@ async function openLink(event: MouseEvent) {
             <template #icon><ZhijianIcons.BookOpenIcon class="zj-icon" aria-hidden="true" /></template>
             <template #actions>
               <Button size="sm" variant="primary" :disabled="busy" @click="perform(createDocument)">
-                <template #icon><Plus class="zj-icon" aria-hidden="true" /></template>新建文档
+                <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>新建文档
               </Button>
               <Button size="sm" variant="ghost" :disabled="busy" @click="showAction('folder')">新建文件夹</Button>
             </template>
@@ -420,8 +420,6 @@ async function openLink(event: MouseEvent) {
 
 <style scoped>
 .notes-page {
-  --zj-icon-outline: var(--zj-sidebar-icon-outline);
-  --zj-icon-detail: var(--zj-sidebar-icon-detail);
   --directory-width: clamp(13rem, 26cqi, 16rem);
   --directory-gap: 16px;
   --notes-paper-rule: #303b301f;

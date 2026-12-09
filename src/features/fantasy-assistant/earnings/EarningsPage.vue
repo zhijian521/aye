@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Coins, Download, History, NotebookPen, Package, Play } from '@lucide/vue'
+import { CoinsIcon, DownloadIcon, HistoryIcon, NotebookIcon, PackageIcon, PlayIcon } from '../../../ui/icons'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { Button, DateTimeField, Dialog, EmptyState, PageHeading, SelectField, SurfacePanel, TextField, vTooltip } from '../../../ui'
@@ -279,16 +279,16 @@ onUnmounted(() => {
     <PageHeading title="收益账本" description="物品速记与角色点卡">
       <template v-if="store" #actions>
         <Button variant="ghost" aria-haspopup="dialog" @click="showBackup = true">
-          <template #icon><Download class="zj-icon" aria-hidden="true" /></template>备份与恢复
+          <template #icon><DownloadIcon class="zj-icon" aria-hidden="true" /></template>备份与恢复
         </Button>
         <Button variant="ghost" aria-haspopup="dialog" @click="showHistory = true">
-          <template #icon><History class="zj-icon" aria-hidden="true" /></template>历史流水
+          <template #icon><HistoryIcon class="zj-icon" aria-hidden="true" /></template>历史流水
         </Button>
         <Button variant="ghost" :aria-expanded="showManual" aria-controls="earnings-manual" @click="toggleManual">
-          <template #icon><NotebookPen class="zj-icon" aria-hidden="true" /></template>手工记账
+          <template #icon><NotebookIcon class="zj-icon" aria-hidden="true" /></template>手工记账
         </Button>
         <Button variant="primary" :disabled="pointCards?.locked ?? true" aria-haspopup="dialog" @click="pointCards?.showDialog('start')">
-          <template #icon><Play class="zj-icon" aria-hidden="true" /></template>上线
+          <template #icon><PlayIcon class="zj-icon" aria-hidden="true" /></template>上线
         </Button>
       </template>
     </PageHeading>
@@ -303,7 +303,7 @@ onUnmounted(() => {
       <LedgerBackup v-model:open="showBackup" :store="store" @restored="refreshAfterRestore" />
       <PointCards ref="pointCards" :key="restoredRevision" :store="store" @roles="roles = $event">
         <template #income>
-          <MetricStrip title="今日收益" :icon="Coins" :metrics="incomeMetrics" />
+          <MetricStrip title="今日收益" :icon="CoinsIcon" :metrics="incomeMetrics" />
         </template>
       </PointCards>
       <div class="earnings-desk">
@@ -329,7 +329,7 @@ onUnmounted(() => {
                 <span class="earnings-receipt-art">
                   <span class="earnings-item-icon">
                     <img v-if="receipt.image" :src="receipt.image" alt="" width="34" height="34" decoding="async" />
-                    <Package v-else aria-hidden="true" :stroke-width="1.6" />
+                    <PackageIcon v-else aria-hidden="true" width="16" height="16" />
                   </span>
                   <small>×{{ numberFormat.format(receipt.quantity) }}</small>
                 </span>

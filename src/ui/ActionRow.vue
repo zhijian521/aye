@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight } from '@lucide/vue'
+import { ArrowRightIcon } from './icons'
 
 withDefaults(defineProps<{ label: string; showArrow?: boolean }>(), { showArrow: true })
 </script>
@@ -8,7 +8,7 @@ withDefaults(defineProps<{ label: string; showArrow?: boolean }>(), { showArrow:
   <button type="button" class="action-row">
     <slot name="icon" />
     <span>{{ label }}</span>
-    <ArrowRight v-if="showArrow" class="zj-icon action-arrow" aria-hidden="true" />
+    <ArrowRightIcon v-if="showArrow" class="zj-icon action-arrow" aria-hidden="true" />
   </button>
 </template>
 

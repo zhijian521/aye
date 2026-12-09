@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { CircleCheck, CircleX, Clock3, Info, TriangleAlert } from '@lucide/vue'
+import { CircleCheckIcon, CircleCloseIcon, InfoIcon, RecentIcon, WarningIcon } from './icons'
 
 import type { StatusTone } from './types'
 
 withDefaults(defineProps<{ tone?: StatusTone }>(), { tone: 'neutral' })
-const icons = { neutral: Info, success: CircleCheck, pending: Clock3, warning: TriangleAlert, danger: CircleX }
+const icons = { neutral: InfoIcon, success: CircleCheckIcon, pending: RecentIcon, warning: WarningIcon, danger: CircleCloseIcon }
 </script>
 
 <template>

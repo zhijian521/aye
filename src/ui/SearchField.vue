@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Search } from '@lucide/vue'
+import { SearchIcon } from './icons'
 
 const model = defineModel<string>({ required: true })
 withDefaults(defineProps<{ label: string; placeholder?: string; maxlength?: number; variant?: 'inset' | 'outline' }>(), {
@@ -10,7 +10,7 @@ withDefaults(defineProps<{ label: string; placeholder?: string; maxlength?: numb
 
 <template>
   <label class="search-field" :class="`is-${variant}`">
-    <Search class="zj-icon" aria-hidden="true" />
+    <SearchIcon class="zj-icon" aria-hidden="true" />
     <input v-model="model" type="search" :aria-label="label" :placeholder="placeholder" :maxlength="maxlength" />
   </label>
 </template>

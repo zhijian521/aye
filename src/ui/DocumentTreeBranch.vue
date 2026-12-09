@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ChevronRight, FileText } from '@lucide/vue'
+import { ChevronRightIcon, FileTextIcon } from './icons'
 import { FolderIcon, FolderOpenIcon } from './icons'
 import CountBadge from './CountBadge.vue'
 import type { DocumentNode } from './types'
@@ -28,12 +28,12 @@ const emit = defineEmits<{ activate: [node: DocumentNode]; toggle: [node: Docume
       <div class="tree-item" :class="{ 'has-kind': node.kind }">
         <button v-if="node.kind === 'folder' && node.children?.length && !filtering" type="button" class="expand-folder"
           :aria-label="`${expanded.has(node.id) ? '收起' : '展开'} ${node.label}`" :aria-expanded="expanded.has(node.id)"
-          @click="emit('toggle', node)"><ChevronRight class="zj-icon" aria-hidden="true" /></button>
+          @click="emit('toggle', node)"><ChevronRightIcon class="zj-icon" aria-hidden="true" /></button>
         <button type="button" class="tree-row" :title="node.label"
           :aria-current="selected === node.id ? 'true' : undefined"
           :aria-expanded="!node.kind && node.children?.length ? expanded.has(node.id) : undefined"
           @click="emit('activate', node)">
-          <FileText v-if="node.kind === 'document'" class="zj-icon" aria-hidden="true" />
+          <FileTextIcon v-if="node.kind === 'document'" class="zj-icon" aria-hidden="true" />
           <FolderOpenIcon v-else-if="expanded.has(node.id) && node.children?.length" class="zj-icon" aria-hidden="true" />
           <FolderIcon v-else class="zj-icon" aria-hidden="true" />
           <span class="tree-label">{{ node.label }}</span>

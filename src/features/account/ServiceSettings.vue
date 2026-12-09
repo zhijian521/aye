@@ -41,9 +41,9 @@ function saveAddress() {
 
 <template>
   <div class="service-grid">
-    <SurfacePanel as="section" variant="quiet" class="service-card" aria-labelledby="service-title">
+    <SurfacePanel as="section" variant="raised" class="service-card" aria-labelledby="service-title">
       <header class="service-heading">
-        <span class="service-mark"><ZhijianIcons.ServersIcon /></span>
+        <span class="service-mark"><ZhijianIcons.ServersIcon aria-hidden="true" /></span>
         <div class="service-heading-copy">
           <h2 id="service-title">服务连接</h2>
           <p>设置登录、注册和账号管理使用的后台服务。</p>
@@ -68,7 +68,7 @@ function saveAddress() {
       </form>
     </SurfacePanel>
 
-    <SurfacePanel as="section" variant="quiet" class="service-card" aria-labelledby="connection-title">
+    <SurfacePanel as="section" variant="raised" class="service-card" aria-labelledby="connection-title">
       <header class="service-heading connection-heading">
         <div class="service-heading-copy">
           <h2 id="connection-title">当前配置</h2>
@@ -86,11 +86,10 @@ function saveAddress() {
 </template>
 
 <style scoped>
-.service-grid { display: grid; gap: 14px; margin-block-start: 20px; }
+.service-grid { display: grid; gap: 20px; }
 @container general-settings (min-width: 46rem) {
   .service-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); }
 }
-.service-card { --zj-panel-padding: clamp(12px, 3vw, 20px); --zj-panel-quiet-background: #ffffff10; }
 .service-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
 .service-mark { display: grid; flex: none; place-items: center; inline-size: 38px; block-size: 38px; border-radius: 10px; background: var(--zj-search-inset, #191a1a0d); box-shadow: inset 0 1px 2px #20252126, inset 0 -1px #ffffff24; }
 .service-mark svg { inline-size: 23px; block-size: 23px; }

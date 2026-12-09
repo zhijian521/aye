@@ -2,9 +2,8 @@
 import { CloseIcon, PlusIcon } from '../../ui/icons'
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
-import type { ProjectBoard, ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
+import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
 import { Button, ConfirmDialog, IconButton, InlineNotice, LoadingState, MessageHost, PageHeading, SearchField, SegmentedControl } from '../../ui'
-import { applyProjectTodoCommand, localProjectTodos } from './local-project-todos'
 import TodoCalendar from './calendar/TodoCalendar.vue'
 import HabitPlanner from './habits/HabitPlanner.vue'
 import type { HabitSync } from './habits/habit-sync'
@@ -14,7 +13,8 @@ import type { ProjectTodosSync } from './project-todos-sync'
 import TaskAgenda from './TaskAgenda.vue'
 import TaskCaptureDialog from './TaskCaptureDialog.vue'
 import TodoEditorDialog from './TodoEditorDialog.vue'
-import { inboxProjectId, inboxLabel, localDate, taskCaptureTitles } from './task-planning'
+import { inboxProjectId, inboxLabel, taskCaptureTitles } from './task-planning'
+import { useProjectBoard } from './use-project-board'
 
 const views = [
   { value: 'today', label: '今天' }, { value: 'upcoming', label: '未来 7 天' }, { value: 'inbox', label: inboxLabel },
@@ -25,30 +25,19 @@ function readView() {
   try { return views.find(item => item.value === localStorage.getItem(viewKey))?.value ?? 'today' }
   catch { return 'today' }
 }
-const props = defineProps<{ title: string; calendar?: boolean; sync: ProjectTodosSync; habitSync: HabitSync; openExternal?: (url: string) => Promise<void> }>()
-const syncState = computed(() => props.sync.state.value)
-const isLocal = computed(() => {
-  const { kind } = syncState.value
-  return kind === 'local' || kind === 'offline' || kind === 'capacity'
-})
-const api = computed(() => {
-  if (isLocal.value) return localProjectTodos
-  if (syncState.value.kind === 'ready') return props.sync.accountApi
-})
-const localBoard = shallowRef<ProjectBoard>()
-const cloudPreview = props.sync.writePreview
-const board = computed(() => {
-  if (isLocal.value) return localBoard.value
-  const state = syncState.value
-  if (state.kind === 'ready' || state.kind === 'checking') return state.cloud
-})
+const props = defineProps<{
+  title: string
+  calendar?: boolean
+  homeEntry?: 'today' | 'capture'
+  sync: ProjectTodosSync
+  habitSync: HabitSync
+  openExternal?: (url: string) => Promise<void>
+}>()
+const {
+  state: syncState, isLocal, api, board, visibleProjects, loading, loadError, saving, busy, load, save: saveCommand,
+} = useProjectBoard(props.sync, () => props.calendar ? 'calendar' : 'agenda')
 const messages = props.sync.messages
-const pagePreview = shallowRef<{ base: ProjectBoard; projects: TodoProject[] }>()
-const visibleProjects = computed(() => {
-  const pending = isLocal.value ? pagePreview.value : cloudPreview.value ?? pagePreview.value
-  return pending && pending.base === board.value ? pending.projects : board.value?.projects ?? []
-})
-const view = ref(readView())
+const view = ref(props.homeEntry ? 'today' : readView())
 watch(view, value => { try { localStorage.setItem(viewKey, value) } catch { /* Session state is still available. */ } })
 const search = ref('')
 const searching = computed(() => !!search.value.trim())
@@ -85,6 +74,14 @@ const habitPlanner = useTemplateRef('habitPlanner')
 const createLabels = { ...taskCaptureTitles, projects: '新建项目', habits: '新建习惯' }
 const showCreate = computed(() => !searching.value && (view.value === 'habits' || (!!api.value && !!board.value)))
 const createDisabled = computed(() => view.value === 'habits' ? !habitPlanner.value?.canCreate : busy.value)
+const createButton = useTemplateRef('createButton')
+let openedHomeCapture = false
+watch([busy, createButton, captureDialog], () => {
+  if (openedHomeCapture || props.homeEntry !== 'capture' || busy.value || !createButton.value || !captureDialog.value) return
+  openedHomeCapture = true
+  createButton.value.$el.focus()
+  captureDialog.value.show('today')
+}, { flush: 'post' })
 
 function createForView() {
   if (!showCreate.value || createDisabled.value) return
@@ -94,10 +91,6 @@ function createForView() {
 }
 let undoMessageId: number | undefined
 const messageHost = useTemplateRef('messageHost')
-let loadId = 0
-const loading = ref(false)
-const saving = ref(false)
-const loadError = ref('')
 const removalTarget = shallowRef<{ projectId: string; id: string; title: string }>()
 const removalOpen = ref(false)
 const confirmRemovalError = ref('')
@@ -126,11 +119,9 @@ function clearSearch() {
 const projects = computed(() => visibleProjects.value.filter(project => !project.archived && project.id !== inboxProjectId))
 const archives = computed(() => board.value?.projects.filter(project => project.archived) ?? [])
 const activeDestinations = computed(() => [{ value: inboxProjectId, label: inboxLabel }, ...projects.value.map(({ id, title }) => ({ value: id, label: title }))])
-const busy = computed(() => loading.value || saving.value || props.sync.writing.value || !api.value || !board.value)
 const supportsPlanning = computed(() => isLocal.value || board.value?.supportsPlanning === true)
 
 watch(props.sync.session, () => {
-  pagePreview.value = undefined
   captureDialog.value?.reset()
   projectRemovalId.value = undefined
   projectRemovalOpen.value = false
@@ -138,13 +129,6 @@ watch(props.sync.session, () => {
   removalTarget.value = undefined
   undoMessageId = undefined
 })
-watch([isLocal, props.sync.session], ([local]) => {
-  ++loadId
-  localBoard.value = undefined
-  loading.value = false
-  loadError.value = ''
-  if (local) void load()
-}, { immediate: true })
 let active = true
 onUnmounted(() => {
   active = false
@@ -161,27 +145,6 @@ function notifySaved(text: string, acrossNavigation = false) {
   void nextTick().then(() => nextTick()).then(() => {
     if ((active || acrossNavigation) && session === props.sync.session.value) messages.success(text)
   })
-}
-
-function message(error: unknown) {
-  return error instanceof Error ? error.message : '操作失败，请重试。'
-}
-
-async function load() {
-  if (!isLocal.value) return
-  const request = ++loadId
-  const session = props.sync.session.value
-  loading.value = true
-  loadError.value = ''
-  try {
-    const next = await localProjectTodos.load()
-    if (request !== loadId || !isLocal.value || props.sync.session.value !== session) return
-    localBoard.value = next
-  } catch (error) {
-    if (request === loadId && isLocal.value && props.sync.session.value === session) loadError.value = message(error)
-  } finally {
-    if (request === loadId) loading.value = false
-  }
 }
 
 function confirmation(command: ProjectTodoCommand) {
@@ -215,51 +178,20 @@ function saveFromList(command: ProjectTodoCommand, successText?: string) {
 }
 
 async function save(command: ProjectTodoCommand, successText?: string, failureLabel?: string) {
-  const current = api.value
-  const base = board.value
-  if (!current || busy.value || !base) return '请等待当前操作完成。'
+  if (busy.value) return '请等待当前操作完成。'
   const session = props.sync.session.value
-  const sameSession = () => session === props.sync.session.value
-  const local = current === localProjectTodos
-  const acrossNavigation = !local && isTodoReorder(command)
-  saving.value = true
-  if (command.type === 'task.complete') {
-    const { projectId, id, completed } = command
-    const completedOn = completed && (isLocal.value || base.supportsTaskCompletionDate === true) ? localDate() : undefined
-    command = { type: 'task.complete', projectId, id, completed, ...(completedOn && { completedOn }) }
-  }
-  try {
-    // The account sync already previews edits and completion. Calendar capture keeps
-    // its dialog/draft until the write is acknowledged but can preview the new row.
-    const calendarPreview = props.calendar && (command.type === 'task.create'
-      || (local && (command.type === 'task.edit' || command.type === 'task.complete')))
-    if ((local && isTodoReorder(command)) || calendarPreview) {
-      const projects = structuredClone(base.projects)
-      if (applyProjectTodoCommand(projects, command)) pagePreview.value = { base, projects }
-    }
-    const result = await current.save(base.revision, command)
-    if (!sameSession()) return '当前会话已更改，请重试。'
-    if ((local || result.pendingSync) && isLocal.value) {
-      ++loadId
-      loading.value = false
-      loadError.value = ''
-      localBoard.value = result.board
-    }
-    if (result.status === 'conflict') {
-      if ((active || acrossNavigation) && failureLabel) messages.warning(`${failureLabel} · ${conflictNotice}`)
-      return conflictNotice
-    }
+  const acrossNavigation = !isLocal.value && isTodoReorder(command)
+  const error = await saveCommand(command)
+  if (session !== props.sync.session.value) return error
+  if (!error) {
     const text = successText ?? confirmation(command)
     if (text) notifySaved(text, acrossNavigation)
-    return ''
-  } catch (error) {
-    const text = message(error)
-    if ((active || acrossNavigation) && sameSession() && failureLabel) messages.error(`${failureLabel} · ${text}`)
-    return text
-  } finally {
-    pagePreview.value = undefined
-    saving.value = false
+  } else if ((active || acrossNavigation) && failureLabel) {
+    const text = `${failureLabel} · ${error}`
+    if (error === conflictNotice) messages.warning(text)
+    else messages.error(text)
   }
+  return error
 }
 
 
@@ -403,7 +335,7 @@ function focusBoard() {
     <MessageHost v-if="!projectBoard?.archiveOpen && !todoCalendar?.listOpen" ref="messageHost" :queue="messages" />
     <PageHeading :title="title" :description="calendar ? '查看待办计划、节假日与节气' : undefined">
       <template v-if="!calendar" #actions>
-        <Button class="todo-create-action" variant="primary" size="sm" aria-haspopup="dialog" :aria-disabled="createDisabled"
+        <Button ref="createButton" class="todo-create-action" variant="primary" size="sm" aria-haspopup="dialog" :aria-disabled="createDisabled"
           :inert="!showCreate" @click="createForView">
           <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>
           {{ createLabels[view] }}

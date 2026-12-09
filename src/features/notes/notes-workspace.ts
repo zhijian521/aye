@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 import type { NotesCloudApi, NotesEntry, NotesSession } from '../../contracts/notes'
 import type { DocumentNode } from '../../ui'
@@ -32,7 +32,12 @@ export function downloadNotesFile(name: string, data: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function createNotesWorkspace(active: Readonly<Ref<boolean>>, session: Readonly<Ref<NotesSession | undefined>>, connect: (generation: number) => NotesCloudApi) {
+export function createNotesWorkspace(
+  active: Readonly<Ref<boolean>>,
+  session: Readonly<Ref<NotesSession | undefined>>,
+  connect: (generation: number) => NotesCloudApi,
+  previewActive: Readonly<Ref<boolean>>,
+) {
   const preferences = readPreferences()
   const library = shallowRef<NotesLibrary>(emptyLibrary)
   const loading = ref(true)
@@ -87,13 +92,19 @@ export function createNotesWorkspace(active: Readonly<Ref<boolean>>, session: Re
 
   function focus() {
     if (active.value) void refresh().then(() => { if (active.value && initialized) return sync.sync() })
+    else if (previewActive.value) void refresh()
   }
 
-  channel?.addEventListener('message', () => { if (active.value) void refresh() })
+  channel?.addEventListener('message', () => { if (active.value || previewActive.value) void refresh() })
   window.addEventListener('focus', focus)
   window.addEventListener('online', focus)
-  watch(active, value => { if (value) focus() }, { immediate: true })
+  watch([active, previewActive], focus, { immediate: true })
   watch(session, () => { sync.reset(); focus() })
+  onScopeDispose(() => {
+    channel?.close()
+    window.removeEventListener('focus', focus)
+    window.removeEventListener('online', focus)
+  })
   watch([selected, expanded, directoryOpen], () => {
     try { localStorage.setItem(preferencesKey, JSON.stringify({ selected: selected.value, expanded: expanded.value, directoryOpen: directoryOpen.value })) }
     catch { /* 笔记数据独立于显示偏好。 */ }

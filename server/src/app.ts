@@ -9,6 +9,7 @@ import { ApiError } from './security.js'
 import { createAccessControl } from './modules/account/access.js'
 import { accountRoutes } from './modules/account/routes.js'
 import { adminRoutes } from './modules/admin/routes.js'
+import { bookmarkRoutes } from './modules/bookmarks/routes.js'
 import { habitRoutes } from './modules/habits/routes.js'
 import { noteRoutes } from './modules/notes/routes.js'
 import { projectTodoRoutes } from './modules/project-todos/routes.js'
@@ -68,6 +69,7 @@ export async function buildApp(
   await app.register(projectTodoRoutes, options)
   await app.register(habitRoutes, options)
   await app.register(noteRoutes, options)
+  await app.register(bookmarkRoutes, options)
   await app.register(adminRoutes, options)
   return app
 }

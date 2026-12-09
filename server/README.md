@@ -11,6 +11,7 @@
 | `account` | 注册、登录、会话、资料及共享的鉴权接口。 |
 | `admin` | 用户、注册码、工作台元数据与审计；变更和审计同一事务。 |
 | `project-todos` | 待办命令、项目板、版本冲突与幂等。 |
+| `bookmarks` | 当前账号的首页书签和增量同步。 |
 | `habits` | 目标、打卡、版本化增量和旧客户端兼容。 |
 | `notes` | 笔记目录、正文、配额和暂存清理。 |
 
@@ -75,6 +76,8 @@ JSON；失败统一为 `{ "error": "可展示的原因" }`。400 表示输入或
 | GET / POST habits/changes | 当前账号的分页增量；GET 可带 `since`、`through`、`offset`，POST 带 `revision`、`changes`。 |
 | GET / POST notes/catalog | 当前账号的笔记目录。GET 返回 `revision`、`entries`。POST 提交同样结构，返回 `status`、`catalog`。 |
 | GET / POST notes/body | GET 用 `?hash=` 查询正文，返回 `markdown`。POST 传 `hash`、`markdown` 暂存正文，返回 `status: "saved"`。 |
+| GET / POST bookmarks | 返回当前账号的 `bookmarks`。POST 提交 `changes`，保存后返回最新列表。 |
+| GET bookmark-icon?host=example.com | 无需登录。依次尝试站点声明的图标、常见 favicon 路径和公共图标源。仅接受 HTTPS、解析到公网地址且通过图片格式和大小校验的资源，返回 `{ icon }` 图片 data URL 或 `null`。 |
 | GET admin/{users,invites,workspaces,audit} | page 从 1 开始，search 可选 → items、more，每页 25 条 |
 | GET admin/audit 的额外筛选 | 可选 `action`：`auth.login`、`invite.create`、`invite.redeem`、`invite.revoke`、`user.edit`、`user.enable`、`user.disable`、`user.revoke`；不传则查看全部，`search` 按操作者用户名匹配。响应另含 `appliedAction`，为实际应用的类型或 `null`。 |
 | POST admin/invites | batch、count (1–50)、days (1–90) → codes；仅本次响应含完整码 |
@@ -135,6 +138,14 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 每个目录节点包含 `id`、`parentId`、`kind`、`title`、`updatedAt`、`deletedAt` 和 `hash`。根节点的 `parentId` 为 `null`，文件夹的 `hash` 为 `null`，文档的 `hash` 是 UTF‑8 正文的 64 位小写十六进制 SHA‑256。`updatedAt` 和 `deletedAt` 使用毫秒时间戳，未删除时 `deletedAt` 为 `null`。最多 240 个节点（含回收站）、12 层文件夹和 96 KiB 单篇正文。
 
 客户端先提交缺少的正文，再带读取时的修订号提交目录。正文哈希已存在时可以重复提交。目录内容相同时返回 `status: "saved"` 和现有版本。修订号过期且内容不同时返回 HTTP 200、`status: "conflict"` 和最新目录。HTTP 409 表示有被引用的正文未暂存，或暂存空间已达账号上限。已引用正文保留，未引用正文满一天后可由清理任务移除。每个账号的正文与暂存一并计入 64 MiB 配额。
+
+### 首页书签
+
+升级账号服务前执行 `npm run migrate`。`009_bookmarks.sql` 创建按账号隔离的书签表，`010_bookmark_folders.sql` 增加旧客户端可选目录路径，`011_bookmark_order.sql` 保存账号书签顺序。读取和写入书签都需要 Bearer 会话，归属由服务端从会话确定。
+
+写入每批 1–50 项。新增格式为 `{ type: "add", bookmark: { id, title, url } }`，编辑为 `{ type: "edit", id, title, url }`，删除为 `{ type: "remove", id }`，移动为 `{ type: "move", id, beforeId }`。`beforeId` 为 `null` 时移到末尾。ID 为 UUID，名称最多 160 字符，网址最多 2048 字符，支持无账号信息的 HTTP 或 HTTPS。每个账号最多 1000 条有效书签，响应上限为 4 MiB。不同设备的新增按 ID 合并，已删除的书签不会因旧设备补传而恢复。超过云端容量时返回 409，该批改动不写入。
+
+图标接口只接收域名，向网站通过 HTTPS 请求 `/favicon.ico`，限制响应大小并按域名缓存。私网地址以及非图片响应会被过滤。
 
 ## 开发与验证
 

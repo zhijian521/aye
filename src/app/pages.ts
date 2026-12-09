@@ -17,9 +17,9 @@ import { createNotesWorkspace } from '../features/notes/notes-workspace'
 import type { HabitSync } from '../features/project-todos/habits/habit-sync'
 import type { ProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import WorkbenchDashboard from '../features/workbench/WorkbenchDashboard.vue'
-import { localProjectTodos } from '../features/project-todos/local-project-todos'
-import { localDate } from '../features/project-todos/task-planning'
-import type { ProjectBoard, ProjectTask } from '../features/workbench/types'
+import { useTodayTasks } from '../features/project-todos/use-today-tasks'
+import { useBookmarks } from '../features/workbench/use-bookmarks'
+import { createBookmarkIconLoader } from '../features/workbench/bookmark-icons'
 import { readSearchEngine } from '../features/settings/search-preferences'
 import { EmptyState, LoadingState, ZhijianIcons } from '../ui'
 import type { NavigationGroup, NavigationItem, ShortcutItem } from '../ui'
@@ -54,9 +54,10 @@ interface WorkspaceContext {
   account: Account
   projectSync: ProjectTodosSync
   habitSync: HabitSync
+  onOpenSync: () => void
+  onOpenBookmarks: () => void
   accountSettings: () => VNode
   serviceSettings: () => VNode
-  openExternal?: (url: string) => Promise<void>
 }
 
 const homeItem = { id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon }
@@ -66,6 +67,7 @@ const calendarItem = { id: 'personal-calendar', label: '日历', icon: ZhijianIc
 const notesItem = { id: 'notes', label: '笔记文档', icon: ZhijianIcons.BookOpenIcon }
 const generalItem = { id: 'settings', label: '通用', icon: ZhijianIcons.SettingsIcon }
 export const accountSettingsId = 'account-profile'
+export const bookmarkSettingsId = 'bookmark-settings'
 type AdminItem = NavigationItem & { id: Collection; description: string }
 const adminUsers: AdminItem = { id: 'users', label: '用户管理', icon: ZhijianIcons.CharactersIcon, description: '管理用户资料、账号状态和会话' }
 const adminGroups: readonly { label: string; items: readonly AdminItem[] }[] = [
@@ -112,17 +114,30 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
 ]
 
 export function createWorkspacePages({
-  desktop, activePage, navigate, alarms, account, accountSettings, serviceSettings, projectSync, habitSync,
+  desktop, activePage, navigate, alarms, account, accountSettings, serviceSettings, projectSync, habitSync, onOpenSync, onOpenBookmarks,
 }: WorkspaceContext) {
   const homePage = ref(homeItem.id)
-  const openHomeDestination = (id: string) => {
-    if ([homeItem.id, calendarItem.id, projectListItem.id, notesItem.id].includes(id as typeof homeItem.id)) {
-      navigate('home')
-      homePage.value = id
-      return
-    }
-    navigate(id)
+  const todoHomeEntry = ref<'today' | 'capture'>()
+  function openHomeTodo(entry: 'today' | 'capture') {
+    todoHomeEntry.value = entry
+    homePage.value = projectListItem.id
   }
+  watch([activePage, homePage], ([page, child]) => {
+    if (page !== homeItem.id || child !== projectListItem.id) todoHomeEntry.value = undefined
+  })
+  const homeActive = computed(() => activePage.value === homeItem.id && homePage.value === homeItem.id)
+  const homeTasks = useTodayTasks(projectSync, homeActive)
+  const bookmarks = useBookmarks(projectSync.session, account.bookmarks)
+  const homeSync = computed(() => homeActive.value ? {
+    session: projectSync.session.value?.session,
+    syncing: bookmarks.syncing.value,
+    error: bookmarks.error.value,
+    lastSynced: bookmarks.lastSynced.value,
+  } : undefined)
+  const bookmarkIcons = computed(() => {
+    const origin = account.serviceOrigin.value
+    return createBookmarkIconLoader(host => account.bookmarkIcon(host, origin))
+  })
   const notesActive = computed(() => activePage.value === homeItem.id && homePage.value === notesItem.id)
   const notesSyncOpen = ref(false)
   const notesWorkspace = createNotesWorkspace(notesActive, computed(() => {
@@ -131,7 +146,14 @@ export function createWorkspacePages({
     // 会话代次参与依赖追踪，重新登录同一账号也会废弃旧会话的同步回执。
     const origin = account.serviceOrigin.value || window.location.origin
     return { owner: JSON.stringify([origin, user.id]), generation: account.sessionId.value }
-  }), account.notes)
+  }), account.notes, homeActive)
+  const recentNotes = computed(() => notesWorkspace.live.value.filter(item => item.kind === 'document')
+    .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5))
+  function openNote(id?: string) {
+    const entry = id ? notesWorkspace.byId.value.get(id) : undefined
+    if (entry) notesWorkspace.show(entry)
+    homePage.value = notesItem.id
+  }
   const preferences = ref('settings')
   const adminPage = ref<string>(adminUsers.id)
   const fantasyPage = ref(earningsItem.id)
@@ -144,6 +166,7 @@ export function createWorkspacePages({
   const AgentPage = loadPage(() => import('../features/agent/AgentPage.vue'))
   const ProjectTodosPage = loadPage(() => import('../features/project-todos/ProjectTodosPage.vue'))
   const NotesPage = loadPage(() => import('../features/notes/NotesPage.vue'))
+  const BookmarkManager = loadPage(() => import('../features/workbench/BookmarkManager.vue'))
   const ComponentGallery = loadPage(() => import('../features/components/ComponentGallery.vue'))
   const ToolDirectory = loadPage(() => import('../features/fantasy-assistant/tools/ToolDirectory.vue'))
   const AlarmPage = loadPage(() => import('../features/fantasy-assistant/tools/AlarmPage.vue'))
@@ -175,40 +198,22 @@ export function createWorkspacePages({
           calendar: homePage.value === calendarItem.id,
           key: account.sessionId.value,
           title: label,
+          homeEntry: todoHomeEntry.value,
           sync: projectSync,
           habitSync,
           openExternal,
         })
-        const loadBoard = async (): Promise<ProjectBoard> => {
-          const current = projectSync.state.value
-          if (current.kind === 'ready') return current.cloud
-          if (current.kind === 'checking' && current.cloud) return current.cloud
-          return localProjectTodos.load()
-        }
-        const completeTask = async (projectId: string, task: ProjectTask, completed: boolean) => {
-          const current = projectSync.state.value
-          if (current.kind === 'checking' || current.kind === 'conflict' || current.kind === 'error') throw new Error('清单同步状态尚未就绪，请稍后重试。')
-          const api = current.kind === 'ready' ? projectSync.accountApi : localProjectTodos
-          const currentBoard = await loadBoard()
-          const result = await api.save(currentBoard.revision, { type: 'task.complete', projectId, id: task.id, completed, ...(completed ? { completedOn: localDate() } : {}) })
-          if (result.status === 'conflict') throw new Error('清单已更新，请重试。')
-          if (current.kind === 'ready') await projectSync.refresh()
-        }
-        const openNote = (id: string) => {
-          const entry = notesWorkspace.live.value.find(item => item.id === id)
-          if (!entry) return
-          navigate('home')
-          notesWorkspace.show(entry)
-          homePage.value = notesItem.id
-        }
-        const currentTodoState = projectSync.state.value
-        const boardSourceKey = currentTodoState.kind === 'ready' ? 'ready:' + currentTodoState.cloud.revision
-          : currentTodoState.kind === 'checking' && currentTodoState.cloud ? 'checking:' + currentTodoState.cloud.revision : currentTodoState.kind
         return h(WorkbenchDashboard, {
-          destinations: homeDestinations, boardSourceKey, displayName,
-          notes: notesWorkspace.live.value.filter(item => item.kind === 'document').sort((a, b) => b.updatedAt - a.updatedAt),
-          loadBoard, completeTask, openNote, refreshNotes: notesWorkspace.refresh, openExternal, today: localDate(),
-          searchEngine: () => readSearchEngine().value, onNavigate: openHomeDestination,
+          destinations: homeDestinations, displayName, openExternal, now: homeTasks.now.value,
+          tasks: homeTasks.rows.value, loadingTasks: homeTasks.loading.value, tasksBusy: homeTasks.busy.value,
+          taskLoadError: homeTasks.loadError.value, tasksUnavailable: homeTasks.unavailable.value,
+          completeTask: homeTasks.complete, retryTasks: homeTasks.load, onOpenTodos: openHomeTodo, onOpenSync,
+          notes: recentNotes.value, loadingNotes: notesWorkspace.loading.value, notesError: notesWorkspace.error.value,
+          retryNotes: notesWorkspace.refresh, onOpenNote: openNote,
+          bookmarks: bookmarks.items.value, bookmarksLoading: bookmarks.loading.value,
+          bookmarksError: bookmarks.error.value, editBookmark: bookmarks.edit, retryBookmarks: bookmarks.refresh,
+          loadBookmarkIcon: bookmarkIcons.value, onOpenBookmarks,
+          session: account.sessionId.value, searchEngine: readSearchEngine().value, onNavigate: navigate,
         })
       },
     },
@@ -289,14 +294,21 @@ export function createWorkspacePages({
     },
     settings: {
       label: generalItem.label, icon: generalItem.icon, entry: 'settings', entryLabel: '设置', homeOrder: 3,
-      description: '配置工作台使用的在线服务。',
+      description: '管理工作台偏好和在线服务。',
       sidebar: { label: '设置二级导航', groups: [{ label: '工作台偏好', items: [
         generalItem, { id: accountSettingsId, label: '账号', icon: ZhijianIcons.CharactersIcon },
       ] }] },
       subpage: { selected: preferences, resetOnEntry: generalItem.id },
       content: ({ description }) => {
         if (preferences.value === accountSettingsId) return accountSettings()
-        return h(SettingsPage, { description }, { default: serviceSettings })
+        return h(SettingsPage, { description }, {
+          default: () => [serviceSettings(), h(BookmarkManager, {
+            id: bookmarkSettingsId, key: account.sessionId.value, bookmarks: bookmarks.items.value,
+            loading: bookmarks.loading.value, syncing: bookmarks.syncing.value, syncError: bookmarks.error.value,
+            edit: bookmarks.edit, importList: bookmarks.importList, retry: bookmarks.refresh,
+            loadBookmarkIcon: bookmarkIcons.value,
+          })],
+        })
       },
     },
   } satisfies Record<string, WorkspacePage>
@@ -320,7 +332,7 @@ export function createWorkspacePages({
     return page.available?.() ?? true
   }
 
-  return { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync: notesWorkspace.sync, notesSyncOpen }
+  return { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync: notesWorkspace.sync, notesSyncOpen, homeSync }
 }
 
 export type WorkspacePageId = keyof ReturnType<typeof createWorkspacePages>['pages']

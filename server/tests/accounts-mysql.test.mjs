@@ -21,7 +21,7 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   const [versions] = await db.query('SELECT version FROM aye_schema_migrations ORDER BY version')
   assert.deepEqual(
     versions.map(({ version }) => version),
-    [1, 2, 3, 4, 5, 6, 7, 8],
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
   )
   // 模拟旧库已建索引，或 DDL 完成后尚未来得及记下版本。
   await db.execute('DELETE FROM aye_schema_migrations WHERE version=3')
@@ -78,6 +78,64 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   assert.deepEqual((await login(username)).json().user, profile.json().user)
   assert.equal((await edit({ nickname: '新昵称' })).json().user.avatar, profile.json().user.avatar)
   assert.equal((await edit({ nickname: '新昵称', avatarRgb: null })).json().user.avatar, null)
+  const readBookmarks = (auth) =>
+    app.inject({ url: '/api/v1/bookmarks', headers: auth ? { authorization: `Bearer ${auth}` } : {} })
+  const writeBookmarks = (changes, auth = session) => post('bookmarks', { changes }, auth)
+  const firstBookmark = {
+    id: randomUUID(),
+    title: '文档',
+    url: 'https://example.com/docs',
+    folderPath: ['书签栏', '工作', '文档'],
+  }
+  const secondBookmark = { id: randomUUID(), title: '主页', url: 'https://example.com/' }
+  const addBookmark = (bookmark) => ({ type: 'add', bookmark })
+  assert.equal((await readBookmarks()).statusCode, 401)
+  assert.equal((await writeBookmarks([addBookmark(firstBookmark)], '')).statusCode, 401)
+  assert.equal(
+    (await writeBookmarks([addBookmark({ ...firstBookmark, url: 'file:///local' })])).statusCode,
+    400,
+  )
+  assert.equal(
+    (await writeBookmarks([addBookmark({ ...firstBookmark, ownerId: 'operator' })])).statusCode,
+    400,
+  )
+  assert.equal(
+    (await writeBookmarks([addBookmark({ ...firstBookmark, folderPath: Array(13).fill('目录') })]))
+      .statusCode,
+    400,
+  )
+  const bookmarkWrites = await Promise.all(
+    [firstBookmark, secondBookmark].map((item) => writeBookmarks([addBookmark(item)])),
+  )
+  assert.deepEqual(
+    bookmarkWrites.map((reply) => reply.statusCode),
+    [200, 200],
+  )
+  assert.deepEqual(
+    new Set((await readBookmarks(session)).json().bookmarks),
+    new Set([firstBookmark, secondBookmark]),
+  )
+  assert.deepEqual((await readBookmarks(token)).json(), { bookmarks: [] })
+  const edited = { ...secondBookmark, title: '更新的主页', url: 'https://example.org/' }
+  const order = await writeBookmarks([
+    { type: 'edit', id: edited.id, title: edited.title, url: edited.url },
+    { type: 'move', id: edited.id, beforeId: firstBookmark.id },
+  ])
+  assert.deepEqual(order.json(), { bookmarks: [edited, firstBookmark] })
+  assert.deepEqual((await readBookmarks(session)).json(), order.json())
+  assert.deepEqual((await readBookmarks(token)).json(), { bookmarks: [] })
+  for (const host of ['127.0.0.1', 'intranet.local', 'example.com/path']) {
+    const response = await app.inject(`/api/v1/bookmark-icon?host=${encodeURIComponent(host)}`)
+    assert.equal(response.statusCode, 400)
+  }
+  await writeBookmarks([{ type: 'remove', id: firstBookmark.id }], token)
+  assert.ok((await readBookmarks(session)).json().bookmarks.some(({ id }) => id === firstBookmark.id))
+  assert.deepEqual((await writeBookmarks([{ type: 'remove', id: firstBookmark.id }])).json(), {
+    bookmarks: [edited],
+  })
+  assert.deepEqual((await writeBookmarks([addBookmark(firstBookmark), addBookmark(secondBookmark)])).json(), {
+    bookmarks: [edited],
+  })
   const board = (token) =>
     app.inject({ url: '/api/v1/project-todos', headers: { authorization: `Bearer ${token}` } })
   const createProject = (title) =>

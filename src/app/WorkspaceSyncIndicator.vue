@@ -5,24 +5,35 @@ import type { NotesWorkspace } from '../features/notes/notes-workspace'
 import type { HabitSync } from '../features/project-todos/habits/habit-sync'
 import type { ProjectTodosSync } from '../features/project-todos/project-todos-sync'
 
-const props = defineProps<{ projects: ProjectTodosSync; habits: HabitSync; notes?: NotesWorkspace['sync'] }>()
-const emit = defineEmits<{ openSettings: []; openNotesConflict: [] }>()
+const props = defineProps<{
+  projects: ProjectTodosSync
+  habits: HabitSync
+  notes?: NotesWorkspace['sync']
+  home?: { session?: number; syncing: boolean; error: string; lastSynced: number }
+}>()
+const emit = defineEmits<{ openSettings: []; openNotesConflict: []; openBookmarksSettings: [] }>()
 const recentlySynced = ref(false)
 const actionFocused = ref(false)
-const session = computed(() => props.notes ? props.notes.session.value : props.projects.session.value)
-const lastSynced = computed(() => props.notes ? props.notes.lastSynced.value
+const scope = computed(() => props.home ? 'home' : props.notes ? 'notes' : 'todos')
+const session = computed(() => props.home ? props.home.session : props.notes ? props.notes.session.value : props.projects.session.value)
+const lastSynced = computed(() => props.home ? props.home.lastSynced : props.notes ? props.notes.lastSynced.value
   : Math.max(props.projects.lastSynced.value, props.habits.lastSynced.value))
 let timer: ReturnType<typeof setTimeout> | undefined
-watch([lastSynced, () => props.notes], ([time]) => {
+watch([lastSynced, scope], ([time]) => {
   clearTimeout(timer)
   const remaining = 3_000 - (Date.now() - time)
   recentlySynced.value = time > 0 && remaining > 0
   if (recentlySynced.value) timer = setTimeout(() => { recentlySynced.value = false }, remaining)
 }, { immediate: true })
-watch([session, () => props.notes], () => { actionFocused.value = false })
+watch([session, scope], () => { actionFocused.value = false })
 onUnmounted(() => clearTimeout(timer))
 const label = computed(() => {
   if (!session.value) return ''
+  if (props.home) {
+    if (props.home.error) return '书签未同步'
+    if (props.home.syncing) return '同步中'
+    return recentlySynced.value ? '已同步' : ''
+  }
   if (props.notes) {
     if (props.notes.conflict.value) return '同步待确认'
     if (props.notes.status.value === 'offline') return '笔记未同步'
@@ -39,10 +50,11 @@ const label = computed(() => {
 const actionable = computed(() => !!label.value && label.value !== '已同步' && label.value !== '同步中')
 const isButton = computed(() => actionable.value || actionFocused.value)
 const actionLabel = computed(() => {
+  if (props.home) return '打开书签设置'
   if (!props.notes) return '打开清单同步设置'
   return props.notes.conflict.value ? '处理笔记同步冲突' : '立即同步笔记'
 })
-const visibleLabel = computed(() => label.value || (actionFocused.value ? (props.notes ? '笔记同步' : '清单同步') : ''))
+const visibleLabel = computed(() => label.value || (actionFocused.value ? (props.home ? '书签同步' : props.notes ? '笔记同步' : '清单同步') : ''))
 const icon = computed(() => {
   if (actionable.value) return CloudAlertIcon
   if (label.value === '已同步') return CloudCheckIcon
@@ -51,7 +63,8 @@ const icon = computed(() => {
 
 function activate() {
   if (!isButton.value) return
-  if (!props.notes) emit('openSettings')
+  if (props.home) emit('openBookmarksSettings')
+  else if (!props.notes) emit('openSettings')
   else if (props.notes.conflict.value) emit('openNotesConflict')
   else if (props.notes.status.value !== 'syncing') void props.notes.sync()
 }

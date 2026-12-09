@@ -89,6 +89,8 @@ export async function verifySchema(db: Pool) {
     'SELECT owner_id,habit_id,record_id,revision,payload FROM aye_habit_items LIMIT 0',
     'SELECT owner_id,revision,entries FROM aye_note_catalogs LIMIT 0',
     'SELECT owner_id,hash,markdown,bytes,referenced,retained_at FROM aye_note_bodies LIMIT 0',
+    'SELECT owner_id,id,title,url,created_at,deleted,folder_path FROM aye_bookmarks LIMIT 0',
+    'SELECT owner_id,bookmark_ids FROM aye_bookmark_orders LIMIT 0',
   ])
     await db.query(sql)
 }

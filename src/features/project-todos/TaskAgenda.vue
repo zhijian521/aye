@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { CalendarPlusIcon, CalendarScheduleIcon } from '../../ui/icons'
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, shallowRef, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
 import { Button, Checkbox, Dialog, EmptyState, IconButton, SurfacePanel, vTooltip } from '../../ui'
 import TaskDeleteButton from './TaskDeleteButton.vue'
 import TaskDates from './TaskDates.vue'
 import TodoCardGrid from './TodoCardGrid.vue'
-import { editTaskCommand, inboxProjectId, localDate, localDateAfter, planProgress, projectDisplayName, taskPlan } from './task-planning'
+import { editTaskCommand, inboxProjectId, localDate, localDateAfter, planProgress, projectDisplayName, taskPlan, todayTaskSection, useTaskClock } from './task-planning'
 
 const props = defineProps<{
   view: 'today' | 'inbox' | 'upcoming' | 'search'
@@ -18,20 +18,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ openTask: [project: TodoProject, task: ProjectTask]; deleteTask: [project: TodoProject, task: ProjectTask]; returnFocus: [] }>()
 const agenda = useTemplateRef<HTMLElement>('agenda')
-const now = ref(new Date())
+const now = useTaskClock()
 const pendingPlan = shallowRef<{ projectId: string; taskId: string; title: string; from: string; trigger: EventTarget | null }>()
-let timer: ReturnType<typeof setInterval>
-
 const today = computed(() => localDate(now.value))
-const midnightCheck = () => { now.value = new Date() }
-onMounted(() => {
-  timer = setInterval(midnightCheck, 30_000)
-  window.addEventListener('focus', midnightCheck)
-})
-onUnmounted(() => {
-  clearInterval(timer)
-  window.removeEventListener('focus', midnightCheck)
-})
 
 type AgendaRow = { project: TodoProject; task: ProjectTask; progress: string | undefined }
 const sections = computed(() => {
@@ -59,9 +48,10 @@ const sections = computed(() => {
           if (rows) rows.push(row)
           else upcoming.set(date, [row])
         }
-      } else if (!task.completed) {
-        if (task.dueDate && task.dueDate < today.value) overdue.push(row)
-        else if (task.dueDate === today.value || (task.plan?.date && task.plan.date <= today.value)) scheduled.push(row)
+      } else if (props.view === 'today') {
+        const section = todayTaskSection(task, today.value)
+        if (section === 'overdue') overdue.push(row)
+        else if (section === 'scheduled') scheduled.push(row)
       }
     }
   }
@@ -119,7 +109,7 @@ function quickPlanAction(section: string, task: ProjectTask) {
 }
 
 function quickPlan(section: string, project: TodoProject, task: ProjectTask, event: MouseEvent) {
-  midnightCheck()
+  now.value = new Date()
   const action = quickPlanAction(section, task)
   if (!action || props.busy) return
   const tomorrow = action === '移到明天'
@@ -139,7 +129,7 @@ async function confirmPlan(moveDeadline: boolean) {
   if (!pending || props.busy) return
   closePlan()
   await nextTick()
-  midnightCheck()
+  now.value = new Date()
   const project = props.projects.find(item => item.id === pending.projectId)
   const task = project?.tasks.find(item => item.id === pending.taskId)
   if (!project || project.archived || !task || task.completed || today.value !== pending.from || task.dueDate !== pending.from

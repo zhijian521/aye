@@ -42,6 +42,9 @@ pub enum AccountOperation {
     ReadNoteBody,
     StoreNoteBody,
     UpdateNotesCatalog,
+    ReadBookmarks,
+    UpdateBookmarks,
+    ReadBookmarkIcon,
 }
 
 impl AccountOperation {
@@ -70,6 +73,9 @@ impl AccountOperation {
             ReadNoteBody => (Method::GET, "notes/body", true),
             StoreNoteBody => (Method::POST, "notes/body", true),
             UpdateNotesCatalog => (Method::POST, "notes/catalog", true),
+            ReadBookmarks => (Method::GET, "bookmarks", true),
+            UpdateBookmarks => (Method::POST, "bookmarks", true),
+            ReadBookmarkIcon => (Method::GET, "bookmark-icon", false),
         }
     }
 }
@@ -87,6 +93,7 @@ pub struct AccountRequest {
     since: Option<u32>,
     through: Option<u32>,
     offset: Option<u32>,
+    host: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -115,6 +122,15 @@ fn endpoint(origin: &str, path: &str) -> Result<Url, &'static str> {
 
 fn account_url(request: &AccountRequest, path: &str) -> Result<Url, &'static str> {
     let mut url = endpoint(&request.origin, path)?;
+    if matches!(request.operation, AccountOperation::ReadBookmarkIcon) {
+        let host = request
+            .host
+            .as_deref()
+            .filter(|host| host.len() <= 253)
+            .ok_or("网站域名无效。")?;
+        url.query_pairs_mut().append_pair("host", host);
+        return Ok(url);
+    }
     if matches!(request.operation, AccountOperation::ReadNoteBody) {
         let hash = request
             .hash
@@ -184,10 +200,10 @@ pub async fn request_aye_account(
 ) -> Result<AccountResponse, AccountRequestError> {
     let (method, path, authenticated) = request.operation.route();
     let url = account_url(&request, path)?;
-    let response_limit = if matches!(request.operation, AccountOperation::ReadNoteBody) {
-        640 * 1024
-    } else {
-        256 * 1024
+    let response_limit = match request.operation {
+        AccountOperation::ReadNoteBody => 640 * 1024,
+        AccountOperation::ReadBookmarks | AccountOperation::UpdateBookmarks => 4 * 1024 * 1024,
+        _ => 256 * 1024,
     };
     let mut outgoing = client
         .0
@@ -209,6 +225,7 @@ pub async fn request_aye_account(
         let body = body.to_string();
         let limit = match request.operation {
             AccountOperation::StoreNoteBody => 640 * 1024,
+            AccountOperation::UpdateBookmarks => 512 * 1024,
             AccountOperation::UpdateProjectTodos
             | AccountOperation::UpdateHabits
             | AccountOperation::UpdateHabitChanges
@@ -285,6 +302,7 @@ mod tests {
             since: None,
             through: None,
             offset: None,
+            host: None,
         };
         assert_eq!(
             account_url(&request, "admin/audit").unwrap().as_str(),
@@ -294,6 +312,18 @@ mod tests {
         assert_eq!(
             account_url(&request, "admin/users").unwrap().as_str(),
             "https://aye.example.org/api/v1/admin/users?page=2&search=reader+%26+member"
+        );
+    }
+
+    #[test]
+    fn bookmarks_use_authenticated_account_routes() {
+        assert_eq!(
+            AccountOperation::ReadBookmarks.route(),
+            (Method::GET, "bookmarks", true)
+        );
+        assert_eq!(
+            AccountOperation::UpdateBookmarks.route(),
+            (Method::POST, "bookmarks", true)
         );
     }
 
@@ -351,6 +381,7 @@ mod tests {
             since: None,
             through: None,
             offset: None,
+            host: None,
         };
         let (method, path, authenticated) = request.operation.route();
         assert_eq!(

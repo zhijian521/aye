@@ -1,0 +1,102 @@
+import { computed, ref, shallowRef, watch } from 'vue'
+
+import type { ProjectBoard, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
+import { applyProjectTodoCommand, localProjectTodos } from './local-project-todos'
+import { conflictNotice, isTodoReorder, type ProjectTodosSync } from './project-todos-sync'
+import { localDate } from './task-planning'
+
+export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'calendar' | 'agenda') {
+  const state = sync.state
+  const isLocal = computed(() => ['local', 'offline', 'capacity'].includes(state.value.kind))
+  const api = computed(() => isLocal.value ? localProjectTodos : state.value.kind === 'ready' ? sync.accountApi : undefined)
+  const localBoard = shallowRef<ProjectBoard>()
+  const preview = shallowRef<{ base: ProjectBoard; projects: TodoProject[] }>()
+  const board = computed(() => {
+    if (isLocal.value) return localBoard.value
+    const snapshot = state.value
+    if (snapshot.kind === 'ready' || snapshot.kind === 'checking') return snapshot.cloud
+  })
+  const visibleProjects = computed(() => {
+    const pending = isLocal.value ? preview.value : sync.writePreview.value ?? preview.value
+    return pending && pending.base === board.value ? pending.projects : board.value?.projects ?? []
+  })
+  const loading = ref(false)
+  const loadError = ref('')
+  const saving = ref(false)
+  const busy = computed(() => loading.value || saving.value || sync.writing.value || !api.value || !board.value)
+  let loadId = 0
+  let writeId = 0
+
+  async function load() {
+    if (!isLocal.value) return
+    const request = ++loadId
+    const session = sync.session.value
+    const current = () => request === loadId && isLocal.value && sync.session.value === session
+    loading.value = true
+    loadError.value = ''
+    try {
+      const next = await localProjectTodos.load()
+      if (current()) localBoard.value = next
+    } catch (error) {
+      if (current()) loadError.value = error instanceof Error ? error.message : '无法读取本机待办。'
+    } finally {
+      if (request === loadId) loading.value = false
+    }
+  }
+
+  watch(sync.session, () => {
+    ++writeId
+    preview.value = undefined
+    saving.value = false
+  }, { flush: 'sync' })
+  watch([isLocal, sync.session], ([local]) => {
+    ++loadId
+    localBoard.value = undefined
+    loading.value = false
+    loadError.value = ''
+    if (local) void load()
+  }, { immediate: true })
+
+  async function save(command: ProjectTodoCommand) {
+    const target = api.value
+    const base = board.value
+    if (!target || !base || busy.value) return '请等待当前操作完成。'
+    const request = ++writeId
+    const session = sync.session.value
+    const sameSession = () => session === sync.session.value
+    const local = target === localProjectTodos
+    saving.value = true
+    try {
+      if (command.type === 'task.complete') {
+        const { projectId, id, completed } = command
+        const completedOn = completed && (local || base.supportsTaskCompletionDate === true) ? localDate() : undefined
+        command = { type: 'task.complete', projectId, id, completed, ...(completedOn && { completedOn }) }
+      }
+      const currentView = view()
+      const calendarPreview = currentView === 'calendar' && (command.type === 'task.create' || (local && command.type === 'task.edit'))
+      const localPreview = local && (isTodoReorder(command) || (command.type === 'task.complete' && currentView !== 'agenda'))
+      if (localPreview || calendarPreview) {
+        const projects = structuredClone(base.projects)
+        if (applyProjectTodoCommand(projects, command)) preview.value = { base, projects }
+      }
+      const result = await target.save(base.revision, command)
+      if (!sameSession()) return '当前会话已更改，请重试。'
+      if ((local || result.pendingSync) && isLocal.value) {
+        ++loadId
+        loading.value = false
+        loadError.value = ''
+        localBoard.value = result.board
+      }
+      return result.status === 'conflict' ? conflictNotice : ''
+    } catch (error) {
+      return error instanceof Error ? error.message : '操作失败，请重试。'
+    } finally {
+      if (request === writeId) {
+        preview.value = undefined
+        saving.value = false
+      }
+    }
+  }
+
+  return { state, isLocal, api, board, visibleProjects, loading, loadError, saving, busy, load, save }
+}

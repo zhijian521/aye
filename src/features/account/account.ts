@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import { AccountHttpError, AccountNetworkError } from '../../contracts/account-service'
 import type { AccountOperation, AccountServiceTransport } from '../../contracts/account-service'
+import type { Bookmark, BookmarksApi } from '../../contracts/bookmarks'
 import type { HabitsCloudApi } from '../../contracts/habits'
 import type { NotesCloudApi } from '../../contracts/notes'
 import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TaskPlan, TodoProject } from '../../contracts/project-todos'
@@ -22,6 +23,8 @@ const operations = {
   readHabitChanges: ['GET', 'habits/changes'], updateHabitChanges: ['POST', 'habits/changes'],
   readNotesCatalog: ['GET', 'notes/catalog'], readNoteBody: ['GET', 'notes/body'],
   storeNoteBody: ['POST', 'notes/body'], updateNotesCatalog: ['POST', 'notes/catalog'],
+  readBookmarks: ['GET', 'bookmarks'], updateBookmarks: ['POST', 'bookmarks'],
+  readBookmarkIcon: ['GET', 'bookmark-icon'],
 } satisfies Record<AccountOperation, readonly [string, string]>
 
 function normalizeOrigin(input: string) {
@@ -72,7 +75,7 @@ function readProjectBoard(board: ProjectBoard | null): ProjectBoard {
   return board
 }
 
-const requestWeb: AccountServiceTransport = async ({ origin, operation, body, token, page, search, action, hash, since, through, offset }) => {
+const requestWeb: AccountServiceTransport = async ({ origin, operation, body, token, page, search, action, hash, since, through, offset, host }) => {
   const [method, path] = operations[operation]
   const params = new URLSearchParams()
   if (page !== undefined && (operation === 'audit' || operation === 'users' || operation === 'workspaces' || operation === 'invites')) {
@@ -86,6 +89,7 @@ const requestWeb: AccountServiceTransport = async ({ origin, operation, body, to
     }
   }
   if (operation === 'readNoteBody' && hash !== undefined) params.set('hash', hash)
+  if (operation === 'readBookmarkIcon' && host) params.set('host', host)
   const query = params.size ? `?${params}` : ''
   let response: Response
   try {
@@ -198,8 +202,21 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     }
   }
 
+  function bookmarks(generation: number): BookmarksApi {
+    return {
+      load: async () => (await request<{ bookmarks: Bookmark[] }>('readBookmarks', {}, generation)).bookmarks,
+      save: async changes => (await request<{ bookmarks: Bookmark[] }>('updateBookmarks', { body: { changes } }, generation)).bookmarks,
+    }
+  }
+
+  async function bookmarkIcon(host: string, origin: string) {
+    const { status, data } = await send<{ icon?: unknown }>({ origin, operation: 'readBookmarkIcon', host })
+    if (status === 200 && typeof data?.icon === 'string' && data.icon.length <= 90_000
+      && /^data:image\/(?:png|x-icon|jpeg|gif|webp|svg\+xml);base64,[a-z\d+/]+=*$/i.test(data.icon)) return data.icon
+  }
+
   return {
-    user, sessionId, sessionNotice, serviceOrigin, available, sameOrigin, projectTodos, habits, notes,
+    user, sessionId, sessionNotice, serviceOrigin, available, sameOrigin, projectTodos, habits, notes, bookmarks, bookmarkIcon,
     async testService(input: string) {
       const origin = normalizeOrigin(input)
       const { status, data } = await send<{ service?: string; apiVersion?: number; status?: string }>({ origin, operation: 'health' })

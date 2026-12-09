@@ -1,3 +1,5 @@
+import { onMounted, onUnmounted, shallowRef } from 'vue'
+
 import type { ProjectTask, ProjectTodoCommand, TaskPlan, TodoProject } from '../../contracts/project-todos'
 
 // 未归类任务保留在现有项目快照内，继续使用原有同步协议。
@@ -10,6 +12,27 @@ export const taskLinkLimit = 1000
 
 export function projectDisplayName(project: Pick<TodoProject, 'id' | 'title'>) {
   return project.id === inboxProjectId ? inboxLabel : project.title
+}
+
+export function todayTaskSection(task: ProjectTask, today: string) {
+  if (task.completed) return
+  if (task.dueDate && task.dueDate < today) return 'overdue'
+  if (task.dueDate === today || (task.plan?.date && task.plan.date <= today)) return 'scheduled'
+}
+
+export function useTaskClock() {
+  const now = shallowRef(new Date())
+  const update = () => { now.value = new Date() }
+  let timer: ReturnType<typeof setInterval>
+  onMounted(() => {
+    timer = setInterval(update, 30_000)
+    window.addEventListener('focus', update)
+  })
+  onUnmounted(() => {
+    clearInterval(timer)
+    window.removeEventListener('focus', update)
+  })
+  return now
 }
 
 export function taskLink(value: string | null | undefined) {

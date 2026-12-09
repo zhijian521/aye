@@ -3,6 +3,8 @@ export type AccountOperation = 'health' | 'login' | 'register' | 'logout' | 'sav
   | 'readProjectTodos' | 'updateProjectTodos'
   | 'readHabits' | 'updateHabits' | 'readHabitChanges' | 'updateHabitChanges'
   | 'readNotesCatalog' | 'readNoteBody' | 'storeNoteBody' | 'updateNotesCatalog'
+  | 'readBookmarks' | 'updateBookmarks'
+  | 'readBookmarkIcon'
 
 export interface AccountServiceRequest {
   origin: string
@@ -16,6 +18,7 @@ export interface AccountServiceRequest {
   since?: number
   through?: number
   offset?: number
+  host?: string
 }
 
 export type AccountServiceTransport = (request: AccountServiceRequest) => Promise<{ status: number; data: unknown }>

@@ -106,7 +106,7 @@ test('page headings are slightly larger than sidebar titles and keep the descrip
   const sidebarTitle = page.locator('.workspace-sidebar-title')
   const settings = page.getByRole('region', { name: '通用', exact: true })
   const heading = settings.getByRole('heading', { name: '通用设置', level: 1 })
-  const description = settings.getByText('配置工作台使用的在线服务。', { exact: true })
+  const description = settings.getByText('管理工作台偏好和在线服务。', { exact: true })
   await expect(sidebarTitle).toHaveCSS('font-size', '16px')
   await expect(heading).toHaveCSS('font-size', '18px')
   await expect(description).toHaveCSS('font-size', '12px')

@@ -9,9 +9,9 @@ const props = defineProps<{
   projects: ProjectTodosSync
   habits: HabitSync
   notes?: NotesWorkspace['sync']
-  home?: { session?: number; syncing: boolean; error: string; lastSynced: number }
+  home?: { session?: number; syncing: boolean; error: string; lastSynced: number; retry: () => Promise<void> }
 }>()
-const emit = defineEmits<{ openSettings: []; openNotesConflict: []; openBookmarksSettings: [] }>()
+const emit = defineEmits<{ openSettings: []; openNotesConflict: [] }>()
 const recentlySynced = ref(false)
 const actionFocused = ref(false)
 const scope = computed(() => props.home ? 'home' : props.notes ? 'notes' : 'todos')
@@ -30,8 +30,8 @@ onUnmounted(() => clearTimeout(timer))
 const label = computed(() => {
   if (!session.value) return ''
   if (props.home) {
-    if (props.home.error) return '书签未同步'
     if (props.home.syncing) return '同步中'
+    if (props.home.error) return '书签未同步'
     return recentlySynced.value ? '已同步' : ''
   }
   if (props.notes) {
@@ -48,9 +48,10 @@ const label = computed(() => {
   return recentlySynced.value ? '已同步' : ''
 })
 const actionable = computed(() => !!label.value && label.value !== '已同步' && label.value !== '同步中')
+const actionPending = computed(() => label.value === '同步中' && !!(props.home || props.notes))
 const isButton = computed(() => actionable.value || actionFocused.value)
 const actionLabel = computed(() => {
-  if (props.home) return '打开书签设置'
+  if (props.home) return '重试书签同步'
   if (!props.notes) return '打开清单同步设置'
   return props.notes.conflict.value ? '处理笔记同步冲突' : '立即同步笔记'
 })
@@ -62,8 +63,8 @@ const icon = computed(() => {
 })
 
 function activate() {
-  if (!isButton.value) return
-  if (props.home) emit('openBookmarksSettings')
+  if (!isButton.value || actionPending.value) return
+  if (props.home) void props.home.retry()
   else if (!props.notes) emit('openSettings')
   else if (props.notes.conflict.value) emit('openNotesConflict')
   else if (props.notes.status.value !== 'syncing') void props.notes.sync()
@@ -78,7 +79,7 @@ function activate() {
         <component :is="isButton ? 'button' : 'span'" class="workspace-sync-label"
           :type="isButton ? 'button' : undefined" :aria-hidden="isButton ? undefined : true"
           :aria-label="isButton ? `${visibleLabel}，${actionLabel}` : undefined"
-          :aria-disabled="isButton && notes?.status.value === 'syncing' ? true : undefined"
+          :aria-disabled="isButton && actionPending ? true : undefined"
           :title="isButton ? actionLabel : undefined"
           @focus="actionFocused = true" @blur="actionFocused = false" @click="activate">
           <component :is="icon" aria-hidden="true" />

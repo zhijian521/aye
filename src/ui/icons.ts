@@ -325,6 +325,10 @@ export const UploadIcon = layeredIcon('UploadIcon', 'M12 15V4m-4 4 4-4 4 4', { s
 export const ExternalLinkIcon = layeredIcon('ExternalLinkIcon', 'm10.5 13.5 9-9m-5.5 0h5.5V10', {
   shade: 'M10.5 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4.5',
 })
+export const GlobeIcon = layeredIcon('GlobeIcon',
+  'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0Z',
+  { shade: 'M3.5 12h17M12 3.5c2.2 0 4 3.8 4 8.5s-1.8 8.5-4 8.5-4-3.8-4-8.5 1.8-8.5 4-8.5Z', strokeWidth: 1.65 },
+)
 export const LinkIcon = layeredIcon('LinkIcon', 'm9.25 14.75 5.5-5.5', {
   shade: 'm8 10-3 3a4.25 4.25 0 0 0 6 6l3-3M10 8l3-3a4.25 4.25 0 0 1 6 6l-3 3',
 })

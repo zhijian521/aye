@@ -16,7 +16,7 @@ import { createProjectTodosSync } from '../features/project-todos/project-todos-
 import { AppShell, Button, IconRail, ProfileHeader, SidebarNav, SidebarToggle } from '../ui'
 import type { RailFlyoutMenu } from '../ui'
 import brandMark from './brand.svg'
-import { accountSettingsId, bookmarkSettingsId, createWorkspacePages } from './pages'
+import { accountSettingsId, createWorkspacePages } from './pages'
 import type { WorkspacePage, WorkspacePageId } from './pages'
 import userAvatar from './user-avatar.png'
 import WorkspaceSyncIndicator from './WorkspaceSyncIndicator.vue'
@@ -60,7 +60,6 @@ const page = ref<WorkspacePageId>('home')
 const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync, notesSyncOpen, homeSync } = createWorkspacePages({
   desktop, navigate, alarms, account, projectSync, habitSync, activePage: page,
   onOpenSync: openProjectSyncSettings,
-  onOpenBookmarks: openBookmarkSettings,
   serviceSettings: () => h(ServiceSettings, { account }),
   accountSettings: () => h(AccountSettings, { account, defaultAvatar: userAvatar, onLogin: () => { loginOpen.value = true } }, {
     sync: () => h(ProjectSyncSettings, { id: accountSyncId, sync: projectSync, habits: habitSync }),
@@ -146,13 +145,6 @@ async function openProjectSyncSettings() {
   section?.focus({ preventScroll: true })
 }
 
-async function openBookmarkSettings() {
-  activatePage('settings')
-  await nextTick()
-  const section = document.getElementById(bookmarkSettingsId)
-  section?.scrollIntoView({ block: 'start' })
-  section?.focus({ preventScroll: true })
-}
 
 function revealPage(content: HTMLElement) {
   if (desktop) {
@@ -255,7 +247,7 @@ onUnmounted(() => {
             <ProfileHeader compact v-bind="profile" />
           </button>
           <WorkspaceSyncIndicator :projects="projectSync" :habits="habitSync" :notes="notesActive ? notesSync : undefined" :home="homeSync"
-            @open-settings="openProjectSyncSettings" @open-notes-conflict="notesSyncOpen = true" @open-bookmarks-settings="openBookmarkSettings" />
+            @open-settings="openProjectSyncSettings" @open-notes-conflict="notesSyncOpen = true" />
           <WindowControls v-if="desktop" v-model:maximized="maximized" />
         </div>
       </template>

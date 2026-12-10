@@ -55,7 +55,6 @@ interface WorkspaceContext {
   projectSync: ProjectTodosSync
   habitSync: HabitSync
   onOpenSync: () => void
-  onOpenBookmarks: () => void
   accountSettings: () => VNode
   serviceSettings: () => VNode
 }
@@ -67,7 +66,6 @@ const calendarItem = { id: 'personal-calendar', label: '日历', icon: ZhijianIc
 const notesItem = { id: 'notes', label: '笔记文档', icon: ZhijianIcons.BookOpenIcon }
 const generalItem = { id: 'settings', label: '通用', icon: ZhijianIcons.SettingsIcon }
 export const accountSettingsId = 'account-profile'
-export const bookmarkSettingsId = 'bookmark-settings'
 type AdminItem = NavigationItem & { id: Collection; description: string }
 const adminUsers: AdminItem = { id: 'users', label: '用户管理', icon: ZhijianIcons.CharactersIcon, description: '管理用户资料、账号状态和会话' }
 const adminGroups: readonly { label: string; items: readonly AdminItem[] }[] = [
@@ -114,7 +112,7 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
 ]
 
 export function createWorkspacePages({
-  desktop, activePage, navigate, alarms, account, accountSettings, serviceSettings, projectSync, habitSync, onOpenSync, onOpenBookmarks,
+  desktop, activePage, navigate, alarms, account, accountSettings, serviceSettings, projectSync, habitSync, onOpenSync,
 }: WorkspaceContext) {
   const homePage = ref(homeItem.id)
   const todoHomeEntry = ref<'today' | 'capture'>()
@@ -133,6 +131,7 @@ export function createWorkspacePages({
     syncing: bookmarks.syncing.value,
     error: bookmarks.error.value,
     lastSynced: bookmarks.lastSynced.value,
+    retry: bookmarks.refresh,
   } : undefined)
   const bookmarkIcons = computed(() => {
     const origin = account.serviceOrigin.value
@@ -166,7 +165,6 @@ export function createWorkspacePages({
   const AgentPage = loadPage(() => import('../features/agent/AgentPage.vue'))
   const ProjectTodosPage = loadPage(() => import('../features/project-todos/ProjectTodosPage.vue'))
   const NotesPage = loadPage(() => import('../features/notes/NotesPage.vue'))
-  const BookmarkManager = loadPage(() => import('../features/workbench/BookmarkManager.vue'))
   const ComponentGallery = loadPage(() => import('../features/components/ComponentGallery.vue'))
   const ToolDirectory = loadPage(() => import('../features/fantasy-assistant/tools/ToolDirectory.vue'))
   const AlarmPage = loadPage(() => import('../features/fantasy-assistant/tools/AlarmPage.vue'))
@@ -212,7 +210,7 @@ export function createWorkspacePages({
           retryNotes: notesWorkspace.refresh, onOpenNote: openNote,
           bookmarks: bookmarks.items.value, bookmarksLoading: bookmarks.loading.value,
           bookmarksError: bookmarks.error.value, editBookmark: bookmarks.edit, retryBookmarks: bookmarks.refresh,
-          loadBookmarkIcon: bookmarkIcons.value, onOpenBookmarks,
+          loadBookmarkIcon: bookmarkIcons.value, importBookmarks: bookmarks.importList,
           session: account.sessionId.value, searchEngine: readSearchEngine().value, onNavigate: navigate,
         })
       },
@@ -302,12 +300,7 @@ export function createWorkspacePages({
       content: ({ description }) => {
         if (preferences.value === accountSettingsId) return accountSettings()
         return h(SettingsPage, { description }, {
-          default: () => [serviceSettings(), h(BookmarkManager, {
-            id: bookmarkSettingsId, key: account.sessionId.value, bookmarks: bookmarks.items.value,
-            loading: bookmarks.loading.value, syncing: bookmarks.syncing.value, syncError: bookmarks.error.value,
-            edit: bookmarks.edit, importList: bookmarks.importList, retry: bookmarks.refresh,
-            loadBookmarkIcon: bookmarkIcons.value,
-          })],
+          default: () => [serviceSettings()],
         })
       },
     },

@@ -29,10 +29,36 @@ for (const { desktop, padding } of [{ desktop: false, padding: 30 }, { desktop: 
     if (desktop) await useDesktopShell(page)
     await page.goto('/')
     const content = page.locator('.workspace-page-content')
+    const dashboard = content.locator('.workbench-dashboard')
     await expect(content.getByRole('heading', { name: 'Aye', exact: true })).toBeVisible()
     await expect(content).toHaveCSS('padding', `${padding}px`)
 
+    await page.setViewportSize({ width: 1920, height: 1000 })
+    await expect(dashboard).toHaveCSS('padding-block-end', '20px')
+
+    for (const viewport of [{ width: 1280, height: 900 }, { width: 1920, height: 800 }]) {
+      await page.setViewportSize(viewport)
+      await expect(dashboard).toHaveCSS('padding', '0px')
+      const [contentBox, gridBox] = await Promise.all([
+        content.boundingBox(), dashboard.locator('.dashboard-grid').boundingBox(),
+      ])
+      if (!contentBox || !gridBox) throw new Error('Expected the home content and card grid')
+      expect(gridBox.x - contentBox.x).toBeCloseTo(padding, 1)
+      expect(contentBox.x + contentBox.width - gridBox.x - gridBox.width).toBeCloseTo(padding, 1)
+      expect(contentBox.y + contentBox.height - gridBox.y - gridBox.height).toBeCloseTo(padding, 1)
+    }
+
     await page.setViewportSize({ width: 700, height: 600 })
+    await expect(dashboard).toHaveCSS('padding', '0px')
+    if (desktop) {
+      const scrollport = page.getByRole('region', { name: '首页', exact: true })
+      await scrollport.evaluate(element => { element.scrollTop = element.scrollHeight })
+      const [scrollportBox, gridBox] = await Promise.all([
+        scrollport.boundingBox(), dashboard.locator('.dashboard-grid').boundingBox(),
+      ])
+      if (!scrollportBox || !gridBox) throw new Error('Expected the home scrollport and card grid')
+      expect(Math.abs(scrollportBox.y + scrollportBox.height - gridBox.y - gridBox.height - padding)).toBeLessThan(1)
+    }
     const gallery = rail(page).getByRole('button', { name: '组件库', exact: true })
     await gallery.press('Enter')
     await expect(content.getByRole('heading', { name: '布局导航', exact: true })).toBeVisible()
@@ -685,7 +711,7 @@ test('icon resources show the unified collection, one glyph per tile, with selec
   await expect(gallery.getByRole('heading', { name: '双灰阶图标 · ZhijianIcons' })).toBeVisible()
   await expect(gallery.getByRole('list', { name: '普通图标列表' })).toHaveCount(0)
   await expect(gallery.getByRole('navigation', { name: '快速定位组件' })).toHaveCount(0)
-  for (const name of ['FilePlusIcon', 'MoreHorizontalIcon', 'AlarmClockIcon', 'CalendarScheduleIcon', 'CloudCheckIcon', 'ChevronRightIcon']) {
+  for (const name of ['FilePlusIcon', 'MoreHorizontalIcon', 'AlarmClockIcon', 'CalendarScheduleIcon', 'CloudCheckIcon', 'ChevronRightIcon', 'GlobeIcon']) {
     await expect(icons.getByText(name, { exact: true })).toBeVisible()
   }
   const sidebarIcons = icons.getByRole('listitem').filter({ hasText: 'SidebarToggleIcon' })

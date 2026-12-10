@@ -1,11 +1,80 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test, type Page, type BrowserContext } from '@playwright/test'
+import { expect, test, type Locator, type Page, type BrowserContext } from '@playwright/test'
 
 import type { Bookmark, BookmarkChange } from '../src/contracts/bookmarks'
+import type { ProjectBoard, ProjectTask } from '../src/contracts/project-todos'
 
 const home = (page: Page) => page.getByRole('region', { name: '首页', exact: true })
 const navigation = (page: Page) => page.getByRole('navigation', { name: '工作台二级导航' })
 const bookmarks = (page: Page) => home(page).getByRole('region', { name: '我的书签' })
+
+async function dropBookmarkWithoutRebound(page: Page, tile: Locator, axis: 'x' | 'y') {
+  const recording = await tile.evaluateHandle((element, positionAxis) => {
+    const positions: number[] = []
+    let frame = 0
+    const sample = () => {
+      positions.push(element.getBoundingClientRect()[positionAxis])
+      frame = requestAnimationFrame(sample)
+    }
+    element.ownerDocument.addEventListener('pointerup', sample, { capture: true, once: true })
+    return { stop() { cancelAnimationFrame(frame); return positions } }
+  }, axis)
+  try {
+    await page.mouse.up()
+    await expect(tile.locator('..')).not.toHaveAttribute('data-dnd-dragging', /.*/)
+    await expect(tile.locator('..').locator('..').locator('[data-dnd-placeholder]')).toHaveCount(0)
+    const positions = await recording.evaluate(recording => recording.stop())
+    const settled = (await tile.boundingBox())![axis]
+    expect(positions.length).toBeGreaterThan(0)
+    expect(Math.min(...positions)).toBeGreaterThanOrEqual(Math.min(positions[0], settled) - 2)
+    expect(Math.max(...positions)).toBeLessThanOrEqual(Math.max(positions[0], settled) + 2)
+  } finally {
+    await recording.dispose()
+  }
+}
+
+test('home cards use compact icon actions and distribute quick links across wide cards', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+
+  const dashboard = home(page)
+  const dashboardBox = await dashboard.locator('.workbench-dashboard').boundingBox()
+  expect(dashboardBox).not.toBeNull()
+  expect(dashboardBox!.width).toBeLessThanOrEqual(1440)
+  const contentBox = await dashboard.locator('..').boundingBox()
+  expect(contentBox).not.toBeNull()
+  expect(Math.abs(dashboardBox!.x + dashboardBox!.width / 2 - (contentBox!.x + contentBox!.width / 2))).toBeLessThanOrEqual(1)
+  await expect(dashboard.locator('.brand-title')).toHaveCSS('font-size', '64px')
+  const search = dashboard.getByRole('search')
+  await expect(search).toHaveCSS('width', '840px')
+  await expect(search).toHaveCSS('height', '60px')
+  await expect(search.getByRole('searchbox')).toHaveCSS('font-size', '14px')
+  await expect(dashboard.locator('.workbench-dashboard')).toHaveCSS('padding-block-start', '20px')
+  await expect(dashboard.locator('.workbench-dashboard')).toHaveCSS('padding-block-end', '20px')
+  const searchAction = dashboard.getByRole('button', { name: '在浏览器中打开' })
+  await expect(searchAction.locator('svg')).toHaveAttribute('aria-hidden', 'true')
+  await expect(searchAction.locator('svg path')).toHaveCount(2)
+  const [searchBox, actionBox, gridBox] = await Promise.all([
+    search.boundingBox(), searchAction.boundingBox(), dashboard.locator('.dashboard-grid').boundingBox(),
+  ])
+  if (!searchBox || !actionBox || !gridBox) throw new Error('Expected the search form, action and card grid')
+  expect(actionBox.y + actionBox.height / 2).toBeCloseTo(searchBox.y + searchBox.height / 2, 1)
+  expect(gridBox.y - searchBox.y - searchBox.height).toBeCloseTo(70, 1)
+  expect(gridBox.height).toBeLessThan(460)
+  await expect(dashboard.getByRole('region', { name: '最近笔记' })).toBeVisible()
+  await expect(dashboard.getByRole('button', { name: '查看全部' })).toBeVisible()
+  await expect(bookmarks(page).getByRole('button', { name: '添加书签' })).toBeVisible()
+  await expect(dashboard.getByText(/项待处理|条书签/)).toHaveCount(0)
+
+  const shortcuts = dashboard.getByRole('region', { name: '快捷入口' }).locator('ul.item-list')
+  const columnCount = await shortcuts.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
+  expect(columnCount).toBeGreaterThan(1)
+
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(search).toHaveCSS('width', '720px')
+  await expect(search).toHaveCSS('height', '48px')
+})
 
 test('home and the agenda agree on today, with working capture and completion focus', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
@@ -32,14 +101,65 @@ test('home and the agenda agree on today, with working capture and completion fo
   await expect(agenda.getByRole('button', { name: '明天计划但今天截止', exact: true })).toBeVisible()
   await navigation(page).getByRole('button', { name: '首页', exact: true }).press('Enter')
   await expect(tasks.getByText('待办', { exact: true })).toBeVisible()
-  await tasks.getByRole('checkbox', { name: '明天计划但今天截止' }).press('Space')
-  await expect(tasks.getByRole('checkbox')).toHaveCount(0)
-  await expect(tasks.getByRole('button', { name: '查看全部' })).toBeFocused()
+  const completedTask = tasks.getByRole('checkbox', { name: '明天计划但今天截止' })
+  await expect(completedTask).not.toHaveAttribute('aria-disabled', 'true')
+  await completedTask.press('Space')
+  await expect(completedTask).toBeChecked()
+  await expect(completedTask).toBeFocused()
+  await expect(completedTask).not.toHaveAttribute('aria-disabled', 'true')
+  await completedTask.press('Space')
+  await expect(completedTask).not.toBeChecked()
+  await expect(completedTask).not.toHaveAttribute('aria-disabled', 'true')
+  await completedTask.press('Space')
+  await expect(completedTask).toBeChecked()
+  await expect(completedTask).not.toHaveAttribute('aria-disabled', 'true')
+  await page.reload()
+  await expect(completedTask).toBeChecked()
   await page.clock.setFixedTime(new Date(2026, 11, 10, 12))
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(home(page).locator('.daily-line')).toContainText('12月10日')
+  await expect(tasks.getByRole('checkbox')).toHaveCount(0)
   await tasks.getByRole('button', { name: '查看全部' }).press('Enter')
   await expect(agenda.getByText('今天暂无待办')).toBeVisible()
+})
+
+test('home includes all tasks completed today alongside the pending preview', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 9, 12))
+  const task = (title: string, fields: Partial<ProjectTask> = {}): ProjectTask => ({
+    id: randomUUID(), title, description: '', dueDate: null, completed: false, ...fields,
+  })
+  const board: ProjectBoard = {
+    revision: 1,
+    projects: [{ id: randomUUID(), title: '项目', archived: false, tasks: [
+      task('今天完成且没有计划日', { completed: true, completedOn: '2026-12-09' }),
+      ...Array.from({ length: 6 }, (_, index) => task(`待处理 ${index + 1}`, { dueDate: '2026-12-09' })),
+      task('今天完成且明天到期', { completed: true, completedOn: '2026-12-09', dueDate: '2026-12-10' }),
+      task('昨天完成但今天到期', { completed: true, completedOn: '2026-12-08', dueDate: '2026-12-09' }),
+      task('无完成日期', { completed: true, dueDate: '2026-12-09' }),
+    ] }],
+  }
+  await page.goto('/')
+  await page.evaluate(snapshot => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('aye.project-todos', 1)
+    open.onupgradeneeded = () => { open.result.createObjectStore('boards') }
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const transaction = db.transaction('boards', 'readwrite')
+      transaction.objectStore('boards').put(snapshot, 'local')
+      transaction.oncomplete = () => { db.close(); resolve() }
+      transaction.onabort = () => { db.close(); reject(transaction.error) }
+    }
+  }), board)
+  await page.reload()
+
+  const tasks = home(page).getByRole('region', { name: '今天待办' }).getByRole('checkbox')
+  await expect(tasks).toHaveCount(7)
+  await expect(tasks.nth(4)).toHaveAccessibleName('待处理 5')
+  await expect(tasks.nth(5)).toHaveAccessibleName('今天完成且没有计划日')
+  await expect(tasks.nth(5)).toBeChecked()
+  await expect(tasks.nth(6)).toHaveAccessibleName('今天完成且明天到期')
+  await expect(tasks.nth(6)).toBeChecked()
 })
 
 test('home refreshes recent note titles edited in another window', async ({ page, context }) => {
@@ -48,7 +168,7 @@ test('home refreshes recent note titles edited in another window', async ({ page
   await page.getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新建文档' }).press('Enter')
   await expect(page.getByRole('heading', { name: '无标题', exact: true })).toBeVisible()
   await navigation(page).getByRole('button', { name: '首页', exact: true }).press('Enter')
-  const recent = home(page).getByRole('region', { name: '最近编辑的笔记' })
+  const recent = home(page).getByRole('region', { name: '最近笔记' })
   await expect(recent.getByRole('button', { name: /^无标题/ })).toBeVisible()
   const other = await context.newPage()
   await other.goto('/')
@@ -61,11 +181,8 @@ test('home refreshes recent note titles edited in another window', async ({ page
   await expect(page.getByRole('heading', { name: '另一窗口的标题', exact: true })).toBeVisible()
 })
 
-const settings = (page: Page) => page.getByRole('region', { name: '书签', exact: true })
-const goHome = (page: Page) => page.getByRole('button', { name: '工作台', exact: true }).press('Enter')
-
 async function addBookmark(page: Page, title: string) {
-  const opener = settings(page).getByRole('button', { name: '添加书签' })
+  const opener = bookmarks(page).getByRole('button', { name: '添加书签' })
   await opener.press('Enter')
   const dialog = page.getByRole('dialog', { name: '添加书签' })
   const name = dialog.getByRole('textbox', { name: '书签名称' })
@@ -74,7 +191,7 @@ async function addBookmark(page: Page, title: string) {
   await name.fill(title)
   await dialog.getByRole('textbox', { name: '书签网址' }).fill('https://example.com/')
   await dialog.getByRole('button', { name: '保存', exact: true }).press('Enter')
-  await expect(name).toBeHidden()
+  await expect(dialog).toBeHidden()
   await expect(opener).toBeFocused()
 }
 
@@ -87,7 +204,7 @@ async function signIn(page: Page, username: string) {
   await expect(dialog).toBeHidden()
 }
 
-test('bookmark settings flatten imports and share the scrollable, sortable home grid', async ({ page }) => {
+test('home bookmarks import, open, edit, delete and reorder without a separate settings page', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let iconRequests = 0
@@ -98,8 +215,7 @@ test('bookmark settings flatten imports and share the scrollable, sortable home 
     return route.fulfill({ json: { icon: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==' } })
   })
   await page.goto('/')
-  await bookmarks(page).getByRole('button', { name: '书签设置' }).press('Enter')
-  const panel = settings(page)
+  const panel = bookmarks(page)
   const html = [
     '<!DOCTYPE NETSCAPE-Bookmark-file-1><TITLE>Bookmarks</TITLE>',
     '<DL><p><DT><H3>书签栏</H3><DL><p><DT><H3>资料</H3><DL><p><DT><H3>开发</H3><DL><p>',
@@ -107,43 +223,25 @@ test('bookmark settings flatten imports and share the scrollable, sortable home 
     '<DT><A HREF="chrome://settings/">浏览器设置</A></DL><p></DL><p></DL><p></DL><p>',
   ].join('\n')
   async function importHtml() {
-    await panel.getByRole('button', { name: '导入 HTML' }).press('Enter')
+    await panel.getByRole('button', { name: '添加书签' }).press('Enter')
+    const addDialog = page.getByRole('dialog', { name: '添加书签' })
+    await addDialog.getByRole('button', { name: '导入 HTML' }).press('Enter')
     const dialog = page.getByRole('dialog', { name: '导入 HTML 书签' })
-    await expect(dialog).toBeVisible()
     await dialog.getByLabel('HTML 书签文件').setInputFiles({
       name: 'bookmarks.html', mimeType: 'text/html', buffer: Buffer.from(html),
     })
     await dialog.getByRole('button', { name: '导入书签', exact: true }).press('Enter')
+    await expect(dialog).toBeHidden()
   }
   await importHtml()
-  await expect(panel.getByText('已导入 23 条书签，已跳过 1 条不支持的书签。')).toBeVisible()
-  await expect(panel.getByRole('listitem')).toHaveCount(23)
-  await expect(panel.getByText('开发', { exact: true })).toHaveCount(0)
-  const firstTile = panel.getByRole('listitem').first()
-  await expect(firstTile).toBeVisible()
-  await firstTile.scrollIntoViewIfNeeded()
-
-  await expect(firstTile.locator('.bookmark-mark img')).toBeVisible()
-  expect((await firstTile.boundingBox())!.width).toBeLessThan(260)
-  const settingsScrollMetrics = await panel.getByRole('list').evaluate(el => ({
-    overflows: el.scrollHeight > el.clientHeight,
-    scrollbarWidth: getComputedStyle(el).scrollbarWidth,
-  }))
-  expect(settingsScrollMetrics.overflows).toBe(true)
-  expect(settingsScrollMetrics.scrollbarWidth).toBe('none')
-  await importHtml()
-  await expect(panel.getByText('已导入 0 条书签，已跳过 23 条重复书签，已跳过 1 条不支持的书签。')).toBeVisible()
-  await panel.getByRole('button', { name: '编辑书签：指南 1', exact: true }).press('Enter')
-  const editDialog = page.getByRole('dialog', { name: '编辑书签' })
-  await expect(editDialog).toBeVisible()
-  await editDialog.getByRole('textbox', { name: '书签名称' }).fill('新名称')
-  await editDialog.getByRole('button', { name: '保存', exact: true }).press('Enter')
-  await expect(panel.getByText('新名称', { exact: true })).toBeVisible()
-  await goHome(page)
-  const list = bookmarks(page).getByRole('list', { name: '书签列表' })
+  await expect(home(page).getByText('已导入 23 条书签，已跳过 1 条不支持的书签。')).toBeVisible()
+  const list = panel.getByRole('list', { name: '书签列表' })
   await expect(list.getByRole('listitem')).toHaveCount(23)
-  await list.scrollIntoViewIfNeeded()
-  await expect(list.locator('img').first()).toBeVisible()
+  await expect(panel.getByText('开发', { exact: true })).toHaveCount(0)
+  const firstTile = list.getByRole('listitem').first()
+  await firstTile.scrollIntoViewIfNeeded()
+  await expect(firstTile.locator('.site-icon img')).toBeVisible()
+  expect((await firstTile.boundingBox())!.width).toBeLessThan(260)
   const scrollMetrics = await list.evaluate(el => ({
     overflows: el.scrollHeight > el.clientHeight,
     scrollbarWidth: getComputedStyle(el).scrollbarWidth,
@@ -152,27 +250,63 @@ test('bookmark settings flatten imports and share the scrollable, sortable home 
   expect(scrollMetrics.overflows).toBe(true)
   expect(scrollMetrics.scrollbarWidth).toBe('none')
   expect(scrollMetrics.bottomGap).toBeLessThan(24)
+  await importHtml()
+  await expect(home(page).getByText('已导入 0 条书签，已跳过 23 条重复书签，已跳过 1 条不支持的书签。')).toBeVisible()
+
+  const popupPromise = page.waitForEvent('popup')
+  await list.getByRole('button', { name: '指南 1', exact: true }).click()
+  const popup = await popupPromise
+  await expect.poll(() => popup.url()).toBe('https://example.com/guide/1')
+  await popup.close()
+  const keyboardPopupPromise = page.waitForEvent('popup')
+  await list.getByRole('button', { name: '指南 1', exact: true }).press('Enter')
+  const keyboardPopup = await keyboardPopupPromise
+  await expect.poll(() => keyboardPopup.url()).toBe('https://example.com/guide/1')
+  await keyboardPopup.close()
+
+  await list.getByRole('button', { name: '指南 1', exact: true }).click({ button: 'right' })
+  const menu = page.getByRole('menu', { name: '书签操作' })
+  await expect(menu).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitem', { name: '删除书签' })).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(menu.getByRole('menuitem', { name: '编辑书签' })).toBeFocused()
+  await menu.getByRole('menuitem', { name: '编辑书签' }).press('Enter')
+  const editDialog = page.getByRole('dialog', { name: '编辑书签' })
+  await editDialog.getByRole('textbox', { name: '书签名称' }).fill('新名称')
+  await editDialog.getByRole('button', { name: '保存', exact: true }).press('Enter')
+  await expect(editDialog).toBeHidden()
+  await expect(list.getByRole('button', { name: '新名称', exact: true })).toBeVisible()
+
   const first = list.getByRole('button', { name: '新名称', exact: true })
   const second = list.getByRole('button', { name: '指南 2', exact: true })
+  await expect(list.locator('.bookmark-drag-handle')).toHaveCount(0)
+  await expect(first).toHaveAttribute('data-bookmark-handle', '')
   await first.scrollIntoViewIfNeeded()
   const a = (await first.boundingBox())!
   const b = (await second.boundingBox())!
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
   await page.mouse.down()
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 })
-  await page.mouse.up()
+  await dropBookmarkWithoutRebound(page, first, Math.abs(b.x - a.x) > Math.abs(b.y - a.y) ? 'x' : 'y')
   await expect(list.getByRole('button').first()).toHaveText('指南 2')
   await page.reload()
   await expect(list.getByRole('button').first()).toHaveText('指南 2')
   await expect(list.locator('img').first()).toBeVisible()
   expect(iconRequests).toBe(1)
-  await bookmarks(page).getByRole('button', { name: '书签设置' }).press('Enter')
-  const handles = panel.getByRole('button', { name: /^排序：/ })
-  await expect(handles.first()).toHaveAccessibleName('排序：指南 2')
-  await handles.first().press('Space')
+  const sortableTile = list.getByRole('button', { name: '指南 2', exact: true })
+  await sortableTile.press('Space')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Space')
-  await expect(handles.first()).toHaveAccessibleName('排序：新名称')
+  await expect(list.getByRole('button').first()).toHaveText('新名称')
+
+  await list.getByRole('button', { name: '新名称', exact: true }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '删除书签' }).press('Enter')
+  const confirm = page.getByRole('dialog', { name: '删除书签' })
+  await confirm.getByRole('button', { name: '删除书签', exact: true }).press('Enter')
+  await expect(confirm).toBeHidden()
+  await expect(list.getByRole('button', { name: '新名称', exact: true })).toBeHidden()
+  await expect(list.locator('.bookmark-tile:focus')).toHaveCount(1)
 })
 
 test('bookmarks migrate once, sync on another device, replay after reconnect, and stay account scoped', async ({ page, browser }) => {
@@ -240,19 +374,19 @@ test('bookmarks migrate once, sync on another device, replay after reconnect, an
     await expect(bookmarks(other).getByRole('button', { name: '旧书签', exact: true })).toBeVisible()
     await expect(bookmarks(other).getByRole('button', { name: '跨设备目录书签', exact: true })).toBeVisible()
     await page.route('**/api/v1/bookmarks', route => route.abort())
-    await bookmarks(page).getByRole('button', { name: '书签设置' }).press('Enter')
     await addBookmark(page, '离线新增')
-    const sort = settings(page).getByRole('button', { name: '排序：离线新增' })
+    const sort = bookmarks(page).getByRole('button', { name: '离线新增', exact: true })
     await sort.press('Space')
     await page.keyboard.press('ArrowLeft')
     await page.keyboard.press('ArrowLeft')
     await page.keyboard.press('Space')
-    await expect(settings(page).getByRole('button', { name: /^排序：/ }).first()).toHaveAccessibleName('排序：离线新增')
-    await settings(page).getByRole('button', { name: '删除书签：旧书签' }).press('Enter')
-    await expect(settings(page).getByText('旧书签', { exact: true })).toBeHidden()
-    await expect(settings(page).getByRole('button', { name: '添加书签' })).toBeFocused()
-    await expect(settings(page).getByText('书签暂未同步，重连后会重试。')).toBeVisible()
-    await goHome(page)
+    await expect(bookmarks(page).getByRole('list').getByRole('button').first()).toHaveText('离线新增')
+    await bookmarks(page).getByRole('button', { name: '旧书签', exact: true }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '删除书签' }).press('Enter')
+    const deleteDialog = page.getByRole('dialog', { name: '删除书签' })
+    await deleteDialog.getByRole('button', { name: '删除书签', exact: true }).press('Enter')
+    await expect(bookmarks(page).getByRole('button', { name: '旧书签', exact: true })).toBeHidden()
+    await expect(bookmarks(page).getByText('书签暂未同步，重连后会重试。')).toBeVisible()
     await expect(original).toBeHidden()
     await expect(page.locator('.workspace-sync-text')).toHaveText('书签未同步')
     await page.unroute('**/api/v1/bookmarks')

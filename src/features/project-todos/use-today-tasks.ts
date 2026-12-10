@@ -5,6 +5,8 @@ import type { ProjectTodosSync } from './project-todos-sync'
 import { localDate, projectDisplayName, todayTaskSection, useTaskClock } from './task-planning'
 import { useProjectBoard } from './use-project-board'
 
+const sectionOrder = { overdue: 0, scheduled: 1, completed: 2 } as const
+
 export function useTodayTasks(sync: ProjectTodosSync, active: Readonly<Ref<boolean>>) {
   const { visibleProjects, loadError, board, loading, busy, load, save, state } = useProjectBoard(sync, () => 'home')
   const now = useTaskClock()
@@ -12,11 +14,12 @@ export function useTodayTasks(sync: ProjectTodosSync, active: Readonly<Ref<boole
   const rows = computed(() => {
     const today = localDate(now.value)
     return visibleProjects.value.filter(project => !project.archived).flatMap(project => project.tasks.flatMap(task => {
-      const section = todayTaskSection(task, today)
+      const section: keyof typeof sectionOrder | undefined = task.completed && task.completedOn === today
+        ? 'completed'
+        : todayTaskSection(task, today)
       return section ? [{ projectId: project.id, projectTitle: projectDisplayName(project), task, section }] : []
-    })).sort((a, b) => a.section === b.section
-      ? a.section === 'overdue' ? (a.task.dueDate ?? '').localeCompare(b.task.dueDate ?? '') : 0
-      : a.section === 'overdue' ? -1 : 1)
+    })).sort((a, b) => sectionOrder[a.section] - sectionOrder[b.section]
+      || (a.section === 'overdue' ? (a.task.dueDate ?? '').localeCompare(b.task.dueDate ?? '') : 0))
   })
   return {
     now, rows, busy, loadError, load,

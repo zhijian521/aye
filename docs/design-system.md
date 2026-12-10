@@ -63,6 +63,8 @@ const sidebarOpen = ref(true)
 
 笔记工具栏和目录操作从 `ZhijianIcons` 复用 `CodeIcon`、`PencilIcon`、`MoreHorizontalIcon`、`SidebarToggleIcon`、`HomeIcon`、`FilePlusIcon` 和 `FolderPlusIcon`。右侧目录开关将展开和收起的竖条位置镜像。
 
+`GlobeIcon` 用于在浏览器中打开网页或搜索结果，以深灰色圆形轮廓和浅灰色经纬线呈现。
+
 「组件库 → 图标资源」直接读取 `ZhijianIcons`，图标名可复制，每格只放一个图形。侧栏开关展开时竖条在左，收起时镜像到右，共用 `SidebarToggleIcon`。图库不重复展示 `SidebarToggle` 按钮，也不单列面板角标、复选框勾线和下拉选择箭头的控件预览。给图标按钮提供可访问名称，SVG 自身作为装饰隐藏。
 
 主题统一关闭按钮、操作菜单、导航链接、折叠标题和选项标签的文字选择。表单输入、正文、代码和图标组件名可继续选择复制。
@@ -75,7 +77,7 @@ const sidebarOpen = ref(true)
 
 `vTooltip` 可从 `zhijian-ui` 导入，在原生元素或单根按钮上使用，例如 `<Button v-tooltip:bottom="'关闭示例，不保存任何数据。'">完成</Button>`。普通提示共享同一款深灰浮层，适合补充名称或简短说明，不替代按钮的可访问名称，也不放链接、按钮或必须阅读的内容。默认优先在上方，支持 `top`、`bottom`、`left`、`right`，空间不足时自动换边。鼠标稍停或键盘聚焦后显示，支持把鼠标移入浮层阅读，也可用 Esc 关闭；尊重减少动态效果设置。侧栏收起时，有分组菜单的 `IconRail` 入口只打开 `RailFlyout`，不叠加普通提示。
 
-`Dialog` 是可独立打包的原生模态外壳：通过 `v-model:open` 控制，`title` 提供可访问名称，可选 `description`、`size`（`sm` / `md` / `lg` / `viewport`）。`viewport` 在当前窗口内四周留边并填满可用高度，正文填充标题和页脚之间的区域。默认内容可滚动，`icon` 和 `footer` 可选。阅读场景可使用 `chrome="floating-close"` 隐藏标题栏及页脚，正文从上内边距开始，关闭按钮悬浮在正文右上角；`title` 和 `description` 仍供辅助技术读取。原生模态负责阻止背景交互及管理焦点；用 `autofocus` 指定首次聚焦。右上关闭、Esc 和点击遮罩都受 `dismissible` 约束，保存中可禁止意外关闭，保存成功由调用方更新 `open`。组件不提供业务验证，不访问 Tauri；业务弹窗使用同一外壳，不各自实现遮罩和焦点逻辑。
+`Dialog` 是可独立打包的原生模态外壳：通过 `v-model:open` 控制，`title` 提供可访问名称，可选 `description`、`size`（`sm` / `md` / `lg` / `viewport`）。`viewport` 在当前窗口内四周留边并填满可用高度，正文填充标题和页脚之间的区域。默认内容可滚动，`icon` 和 `footer` 可选。阅读场景可使用 `chrome="floating-close"` 隐藏标题栏及页脚，正文从上内边距开始，关闭按钮悬浮在正文右上角；`title` 和 `description` 仍供辅助技术读取。原生模态负责阻止背景交互及管理焦点；用 `autofocus` 指定首次聚焦。右上关闭、Esc 和点击遮罩都受 `dismissible` 约束，保存中可禁止意外关闭，保存成功由调用方更新 `open`；原生关闭完成后发出 `closed` 事件。组件不提供业务验证，不访问 Tauri；业务弹窗使用同一外壳，不各自实现遮罩和焦点逻辑。
 
 `SurfacePanel` 仅提供 `raised`、`glass` 和 `quiet` 三种材质。总览和实验图使用 `quiet`，不另铺高亮底色。默认无角标；`corners`（`true`）保留左上、左下双线角标，`corners="all"` 则显示四角。角标只作装饰，不遮挡操作。
 
@@ -122,7 +124,7 @@ const sidebarOpen = ref(true)
 | `IconButton` / `IndicatorDot` | 图标按钮复用 `Button` 的 34 / 28 px 尺寸、禁用、加载和焦点；必须传 `label`。提醒点放在 `indicator` 插槽，或与可见状态文字并列。圆点不播报；例如未读时按钮标签应写成「通知，有未读消息」。 |
 | `DocumentTree` | `nodes` 接收 `DocumentNode`，使用稳定 `id` 和 `label`。`kind` 可为 `folder` 或 `document`，可用 `children` 描述层级。文件夹的名称负责选中，独立箭头负责展开，空文件夹仍可选中。省略 `kind` 的旧节点保留点击名称同时选中和展开的行为。`v-model` 控制选中 ID，`v-model:expanded` 控制展开 ID，`query` 按标题筛选并展开匹配路径。`label`、`emptyText` 和 `noMatchesText` 可本地化。 |
 | `Disclosure` | `summary` 为触发文字，默认插槽放内容；可选 `v-model:open` 与原生 `details` 双向同步，默认关闭，不套卡片。使用旋转的灰阶箭头，支持的浏览器平滑收合，减少动画时即时切换。 |
-| `ConfirmDialog` | `v-model:open`、`title`、`description` 必填；`confirmLabel/cancelLabel` 配置文案。默认聚焦取消；`confirm` 只通知，不自动关闭。宿主在提交时设置 `busy` 锁定关闭和重复确认，失败设置 `error` 保留弹窗，成功后关闭。 |
+| `ConfirmDialog` | `v-model:open`、`title`、`description` 必填；`confirmLabel/cancelLabel` 配置文案。默认聚焦取消；`confirm` 只通知，不自动关闭。宿主在提交时设置 `busy` 锁定关闭和重复确认，失败设置 `error` 保留弹窗，成功后关闭；`closed` 在底层原生弹窗关闭完成后转发。 |
 | `DataTable` | `label` 命名表格，`columns: readonly DataTableColumn[]` 按 `key` 取值，`numeric` 指定右对齐；`rows: readonly DataTableRow[]` 的 `id` 稳定，`cells` 按列键存已格式化字符串或数值。首列是行标题；0、负数原样显示，缺值显示「—」，空表可用 `emptyLabel` 说明。仅溢出时增加可键盘聚焦的滚动区域。 |
 | `ProgressIndicator` | `label` 命名进度，`percent` 限在 0–100，`null`/非有限值用 `missingLabel` 显示未知，零进度保留空刻度或 0% 读数；`valueText` 可提供带单位的读数。`shape` 为 `ticks`（默认）或 `ring`，`caption` 是环内短说明，`--zj-progress-fill` 可调强调色。 |
 | `QueueItem` | `title`、可选 `reference`、`time` 和常驻 `summary`；材质 `variant` 复用 `SurfacePanel` 的 `quiet`（默认）、`raised` 和 `glass`，展开不提亮卡面。箭头和详情同步过渡，收起立即移出键盘导航；减少动画时即时切换。摘要在折叠时也可读，`v-model` 控制展开（也可不传，默认折叠）；默认插槽和 `actions` 分别接详情与操作。列表内用 `as="li"`。单项或互斥展开、审批及快捷键逻辑均由宿主决定。 |

@@ -11,6 +11,7 @@ withDefaults(defineProps<{
 }>(), { size: 'md', chrome: 'standard', dismissible: true })
 
 const open = defineModel<boolean>('open', { required: true })
+const emit = defineEmits<{ closed: [] }>()
 const panel = useTemplateRef<HTMLDialogElement>('panel')
 const id = useId()
 let opener: HTMLElement | undefined
@@ -35,9 +36,10 @@ watchPostEffect(() => {
 })
 
 function nativeClose() {
-  if (panel.value?.open || !open.value) return
-  open.value = false
+  if (panel.value?.open) return
+  if (open.value) open.value = false
   restoreFocus()
+  emit('closed')
 }
 
 onBeforeUnmount(() => {

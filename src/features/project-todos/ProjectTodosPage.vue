@@ -304,7 +304,6 @@ async function undoRemoval(entry: { projectId: string; index: number; task: Proj
 }
 
 function focusRestoredTask(projectId: string, taskId: string) {
-  if (!page.value) return
   if (props.calendar) { todoCalendar.value?.focusTask(projectId, taskId); return }
   if (taskAgenda.value?.focusTask(projectId, taskId) || projectBoard.value?.focusTask(projectId, taskId)) return
   if (searching.value) focusSearch()

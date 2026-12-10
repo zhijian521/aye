@@ -144,6 +144,17 @@ function savePlan(trigger: EventTarget | null, project: TodoProject, task: Proje
     plan: taskPlan(date, task.plan?.checklist ?? [], task.plan?.link ?? null) },
   moveDeadline ? `已将计划和截止日移到明天：${task.title}` : `已安排到${tomorrow ? '明天' : '今天'}：${task.title}`)
 }
+
+/** 聚焦指定待办的标题按钮；待办不在当前视图或不可见时返回 false，由调用方决定退回位置。 */
+function focusTask(projectId: string, taskId: string) {
+  const key = CSS.escape(`${projectId}:${taskId}`)
+  const title = agenda.value?.querySelector<HTMLButtonElement>(`[data-task-key="${key}"] .agenda-title`)
+  if (!title?.getClientRects().length) return false
+  title.focus()
+  return true
+}
+
+defineExpose({ focusTask })
 </script>
 
 <template>

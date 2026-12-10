@@ -68,6 +68,7 @@ function reselectView(event: Event) {
 }
 const todoCalendar = useTemplateRef('todoCalendar')
 const projectBoard = useTemplateRef('projectBoard')
+const taskAgenda = useTemplateRef('taskAgenda')
 const captureDialog = useTemplateRef('captureDialog')
 const editorDialog = useTemplateRef('editorDialog')
 const habitPlanner = useTemplateRef('habitPlanner')
@@ -305,11 +306,8 @@ async function undoRemoval(entry: { projectId: string; index: number; task: Proj
 function focusRestoredTask(projectId: string, taskId: string) {
   if (!page.value) return
   if (props.calendar) { todoCalendar.value?.focusTask(projectId, taskId); return }
-  const agendaKey = CSS.escape(`${projectId}:${taskId}`)
-  const agendaTitle = page.value.querySelector<HTMLButtonElement>(`[data-task-key="${agendaKey}"] .agenda-title`)
-  if (agendaTitle?.getClientRects().length) agendaTitle.focus()
-  else if (projectBoard.value?.focusTask(projectId, taskId)) return
-  else if (searching.value) focusSearch()
+  if (taskAgenda.value?.focusTask(projectId, taskId) || projectBoard.value?.focusTask(projectId, taskId)) return
+  if (searching.value) focusSearch()
   else focusSelectedView()
 }
 
@@ -362,9 +360,9 @@ function focusBoard() {
         </div>
       </div>
       <div ref="content" class="todo-view-content">
-        <TaskAgenda v-if="board && searching" key="search" view="search" :query="search" :projects="visibleProjects" :busy="busy" :save="saveFromList"
+        <TaskAgenda v-if="board && searching" ref="taskAgenda" key="search" view="search" :query="search" :projects="visibleProjects" :busy="busy" :save="saveFromList"
           @open-task="(project, task) => editorDialog?.openTask(project, task)" @delete-task="requestRemoval" @return-focus="focusSearch" />
-        <TaskAgenda v-else-if="board && (view === 'today' || view === 'inbox' || view === 'upcoming')" :key="view" :view="view" :projects="visibleProjects"
+        <TaskAgenda ref="taskAgenda" v-else-if="board && (view === 'today' || view === 'inbox' || view === 'upcoming')" :key="view" :view="view" :projects="visibleProjects"
           :busy="busy" :save="saveFromList" @open-task="(project, task) => editorDialog?.openTask(project, task)" @delete-task="requestRemoval"
           @return-focus="focusSelectedView" />
         <ProjectBoardView v-else-if="board && view === 'projects'" ref="projectBoard" :projects="projects" :archives="archives"

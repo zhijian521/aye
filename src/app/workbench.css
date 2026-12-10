@@ -62,14 +62,6 @@ body { margin: 0; }
   block-size: calc(100dvh - 2 * var(--workspace-web-gutter));
   min-block-size: 0;
 }
-/* Animate the incoming page once; the scrollport and panel background never unmount. */
-@media (prefers-reduced-motion: no-preference) {
-  .workspace-page-content { animation: workspace-page-enter var(--zj-motion-fast) ease-out; }
-}
-@keyframes workspace-page-enter {
-  from { opacity: .82; }
-  to { opacity: 1; }
-}
 .workbench:not(.is-desktop) > .workspace > .shell-window > .shell-main { margin-inline-start: var(--web-content-inset); }
 .workspace-toolbar {
   display: flex;

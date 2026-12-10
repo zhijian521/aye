@@ -24,6 +24,7 @@ const { body, openedId, bodyError, loadingBody, draftConflict, recovery, change,
 const pane = useTemplateRef<HTMLElement>('pane')
 const editor = useTemplateRef('editor')
 const compact = ref(true)
+const layoutReady = ref(false)
 const drawerOpen = ref(false)
 const directoryId = useId()
 const directoryVisible = computed(() => compact.value ? drawerOpen.value : directoryOpen.value)
@@ -77,22 +78,34 @@ const deleteDescription = computed(() => {
   return `「${item.title}」${count ? `及其中的 ${count} 个文件夹或文档` : ''}${permanent ? '将永久删除。' : '将移入回收站，可稍后恢复。'}`
 })
 let resize: ResizeObserver | undefined
+let layoutReadyFrame: number | undefined
 
 watch(conflict, value => { if (value) syncOpen.value = true })
 onMounted(() => {
   if (conflict.value) syncOpen.value = true
   if (!pane.value) return
+  compact.value = pane.value.getBoundingClientRect().width < 700
+  let initialLayoutObserved = false
   resize = new ResizeObserver(([entry]) => {
     compact.value = entry.contentRect.width < 700
     if (!compact.value && drawerOpen.value) {
       directoryOpen.value = true
       drawerOpen.value = false
     }
+    if (!initialLayoutObserved) {
+      initialLayoutObserved = true
+      void nextTick(() => {
+        if (!pane.value || layoutReady.value) return
+        pane.value.getBoundingClientRect()
+        layoutReadyFrame = requestAnimationFrame(() => { layoutReady.value = true })
+      })
+    }
   })
   resize.observe(pane.value)
 })
 onBeforeUnmount(() => {
   resize?.disconnect()
+  if (layoutReadyFrame !== undefined) cancelAnimationFrame(layoutReadyFrame)
   syncOpen.value = false
 })
 
@@ -316,7 +329,7 @@ async function openLink(event: MouseEvent) {
         </template>
       </InlineNotice>
     </template>
-    <div class="notes-layout" :class="{ 'is-wide': !compact, 'has-directory': !compact && directoryOpen }">
+    <div class="notes-layout" :class="{ 'is-wide': !compact, 'has-directory': !compact && directoryOpen, 'is-layout-ready': layoutReady }">
       <div class="notes-content">
         <LoadingState v-if="loading" label="正在读取本机笔记…" />
         <InlineNotice v-else-if="error" tone="warning" role="alert">
@@ -515,8 +528,8 @@ async function openLink(event: MouseEvent) {
 .recovery-list li span { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .notes-layout.is-wide { transition: grid-template-columns var(--zj-motion-enter) var(--zj-motion-ease); }
-  .notes-directory-track { transition: opacity var(--zj-motion-enter) var(--zj-motion-ease); }
+  .notes-layout.is-layout-ready.is-wide { transition: grid-template-columns var(--zj-motion-enter) var(--zj-motion-ease); }
+  .notes-layout.is-layout-ready .notes-directory-track { transition: opacity var(--zj-motion-enter) var(--zj-motion-ease); }
   @supports (transition-behavior: allow-discrete) {
     .notes-directory-drawer {
       opacity: 0;

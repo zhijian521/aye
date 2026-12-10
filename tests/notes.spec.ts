@@ -258,6 +258,37 @@ test('notes expand the directory smoothly and keep long documents inside the ava
   await expect.poll(fits).toBeLessThan(1)
 })
 
+test('entering notes does not animate the initial directory layout', async ({ page }) => {
+  await page.setViewportSize({ width: 1320, height: 820 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+  await page.evaluate(() => {
+    const transitions: string[] = []
+    document.addEventListener('transitionrun', event => {
+      const target = event.target
+      if (target instanceof Element && target.matches('.notes-layout, .notes-directory-track')) {
+        transitions.push(`${target.className}:${(event as TransitionEvent).propertyName}`)
+      }
+    }, true)
+    Object.assign(window, { __notesEntryTransitions: transitions })
+  })
+
+  await page.getByRole('button', { name: '笔记文档', exact: true }).press('Enter')
+  await expect(notes(page)).toBeVisible()
+  await expect(notes(page).locator('.notes-layout')).toHaveClass(/\bis-layout-ready\b/)
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, '__notesEntryTransitions') as string[]))
+    .toEqual([])
+  await expect(page.locator('.workspace-page-content')).toHaveCSS('animation-name', 'none')
+
+  const directory = directoryToggle(page)
+  await directory.press('Enter')
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
+  const properties = await page.evaluate(() => document.querySelector('.notes-layout')!.getAnimations().map(animation =>
+    animation instanceof CSSTransition ? animation.transitionProperty : ''))
+  expect(properties).toContain('grid-template-columns')
+})
+
 test('notes round-trip UTF-8 Markdown and a local backup in a narrow window', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })

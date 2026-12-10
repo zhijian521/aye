@@ -3,7 +3,6 @@
   --mh-tool-radius: var(--zj-radius);
   --mh-tool-border: var(--zj-border);
   --mh-tool-muted: var(--zj-muted);
-  --zj-panel-quiet-background: #ffffff19;
   --mh-tool-highlight: color-mix(in srgb, var(--zj-ink) 7%, transparent);
   --mh-map-likely-edge: #fff0ab;
   --mh-map-likely-fill: #c444337a;

@@ -240,14 +240,20 @@ test('home bookmarks import, open, edit, delete and reorder without a separate s
   await expect(panel.getByText('开发', { exact: true })).toHaveCount(0)
   const firstTile = list.getByRole('listitem').first()
   await firstTile.scrollIntoViewIfNeeded()
-  await expect(firstTile.locator('.site-icon img')).toBeVisible()
+  const icon = firstTile.locator('.site-icon img')
+  await expect(icon).toBeVisible()
+  await expect(icon).toHaveCSS('width', '24px')
+  await expect(icon).toHaveCSS('height', '24px')
+  await expect(icon).toHaveCSS('border-radius', '5px')
   expect((await firstTile.boundingBox())!.width).toBeLessThan(260)
   const scrollMetrics = await list.evaluate(el => ({
     overflows: el.scrollHeight > el.clientHeight,
+    overflowsInline: el.scrollWidth > el.clientWidth,
     scrollbarWidth: getComputedStyle(el).scrollbarWidth,
     bottomGap: el.parentElement!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
   }))
   expect(scrollMetrics.overflows).toBe(true)
+  expect(scrollMetrics.overflowsInline).toBe(false)
   expect(scrollMetrics.scrollbarWidth).toBe('none')
   expect(scrollMetrics.bottomGap).toBeLessThan(24)
   await importHtml()
@@ -273,15 +279,17 @@ test('home bookmarks import, open, edit, delete and reorder without a separate s
   await expect(menu.getByRole('menuitem', { name: '编辑书签' })).toBeFocused()
   await menu.getByRole('menuitem', { name: '编辑书签' }).press('Enter')
   const editDialog = page.getByRole('dialog', { name: '编辑书签' })
-  await editDialog.getByRole('textbox', { name: '书签名称' }).fill('新名称')
+  const editedTitle = '常用开发文档'
+  await editDialog.getByRole('textbox', { name: '书签名称' }).fill(editedTitle)
   await editDialog.getByRole('button', { name: '保存', exact: true }).press('Enter')
   await expect(editDialog).toBeHidden()
-  await expect(list.getByRole('button', { name: '新名称', exact: true })).toBeVisible()
+  await expect(list.getByRole('button', { name: editedTitle, exact: true })).toBeVisible()
 
-  const first = list.getByRole('button', { name: '新名称', exact: true })
+  const first = list.getByRole('button', { name: editedTitle, exact: true })
   const second = list.getByRole('button', { name: '指南 2', exact: true })
   await expect(list.locator('.bookmark-drag-handle')).toHaveCount(0)
   await expect(first).toHaveAttribute('data-bookmark-handle', '')
+  await expect.poll(() => first.locator('span').last().evaluate(label => label.scrollWidth <= label.clientWidth)).toBe(true)
   await first.scrollIntoViewIfNeeded()
   const a = (await first.boundingBox())!
   const b = (await second.boundingBox())!
@@ -298,14 +306,14 @@ test('home bookmarks import, open, edit, delete and reorder without a separate s
   await sortableTile.press('Space')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Space')
-  await expect(list.getByRole('button').first()).toHaveText('新名称')
+  await expect(list.getByRole('button').first()).toHaveText(editedTitle)
 
-  await list.getByRole('button', { name: '新名称', exact: true }).click({ button: 'right' })
+  await list.getByRole('button', { name: editedTitle, exact: true }).click({ button: 'right' })
   await page.getByRole('menuitem', { name: '删除书签' }).press('Enter')
   const confirm = page.getByRole('dialog', { name: '删除书签' })
   await confirm.getByRole('button', { name: '删除书签', exact: true }).press('Enter')
   await expect(confirm).toBeHidden()
-  await expect(list.getByRole('button', { name: '新名称', exact: true })).toBeHidden()
+  await expect(list.getByRole('button', { name: editedTitle, exact: true })).toBeHidden()
   await expect(list.locator('.bookmark-tile:focus')).toHaveCount(1)
 })
 

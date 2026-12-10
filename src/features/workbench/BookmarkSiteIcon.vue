@@ -42,4 +42,5 @@ onUnmounted(() => { observer?.disconnect(); version++ })
 <style scoped>
 .site-icon { display: grid; flex: none; place-items: center; inline-size: 24px; block-size: 24px; }
 .site-icon :is(img, svg) { inline-size: 100%; block-size: 100%; object-fit: contain; }
+.site-icon img { border-radius: 5px; }
 </style>

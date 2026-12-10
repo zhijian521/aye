@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { rows, transaction } from '../../db.js'
 import { ApiError } from '../../security.js'
 import type { AccessControl } from '../account/access.js'
-import { iconHostname, siteIcon } from './favicon.js'
+import { createSiteIconLookup, iconHostname } from './favicon.js'
 
 const id = z.uuid()
 const url = z
@@ -69,10 +69,12 @@ async function readBookmarks(db: Pool | PoolConnection, owner: string) {
   }))
 }
 
-export const bookmarkRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }> = async (
-  app,
-  { db, access },
-) => {
+export const bookmarkRoutes: FastifyPluginAsync<{
+  db: Pool
+  access: AccessControl
+  bookmarkDnsOverHttps: boolean
+}> = async (app, { db, access, bookmarkDnsOverHttps }) => {
+  const siteIcon = createSiteIconLookup(bookmarkDnsOverHttps)
   app.get(
     '/bookmark-icon',
     { config: { rateLimit: { max: 120, timeWindow: '1 minute', groupId: 'bookmark-icons' } } },

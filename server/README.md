@@ -27,6 +27,8 @@
 
 另开终端从仓库根目录运行 `npm run dev` 或 `npm run desktop:dev`。清空「设置 → 通用 → 服务连接」的自定义地址后，开发客户端通过同源代理访问本地 API。代理读取 `server/.env` 的 `PORT`，改端口后重启两边。用已打包的桌面版联调时，显式填写本机回环地址，如 `http://127.0.0.1:3100`。
 
+本地 DNS 无法正确解析书签图标的域名时，在 `server/.env` 设置 `AYE_BOOKMARK_DNS_OVER_HTTPS=true` 后重启 API。该选项默认关闭，开启后使用 Google DNS over HTTPS 解析图标来源域名，仍然只连接通过校验的公网 IP。
+
 ### 首次初始化测试库
 
 在确认目标后运行 `npm run admin:init`。它会构建并显示库名和主机，确认用户名与密码后输入 `YES` 进行迁移并创建管理员。命令隐藏密码输入并保留现有同名账号。创建失败时可在修正问题后重试，已完成的迁移会保留。
@@ -77,7 +79,7 @@ JSON；失败统一为 `{ "error": "可展示的原因" }`。400 表示输入或
 | GET / POST notes/catalog | 当前账号的笔记目录。GET 返回 `revision`、`entries`。POST 提交同样结构，返回 `status`、`catalog`。 |
 | GET / POST notes/body | GET 用 `?hash=` 查询正文，返回 `markdown`。POST 传 `hash`、`markdown` 暂存正文，返回 `status: "saved"`。 |
 | GET / POST bookmarks | 返回当前账号的 `bookmarks`。POST 提交 `changes`，保存后返回最新列表。 |
-| GET bookmark-icon?host=example.com | 无需登录。依次尝试站点声明的图标、常见 favicon 路径和公共图标源。仅接受 HTTPS、解析到公网地址且通过图片格式和大小校验的资源，返回 `{ icon }` 图片 data URL 或 `null`。 |
+| GET bookmark-icon?host=example.com | 无需登录。依次尝试站点声明的图标、Web App Manifest、常见 favicon 路径和公共图标源；支持有限次 HTTPS 重定向及 IPv4/IPv6 地址回退。仅接受 HTTPS、解析到公网地址且通过图片格式和大小校验的资源，返回 `{ icon }` 图片 data URL 或 `null`。 |
 | GET admin/{users,invites,workspaces,audit} | page 从 1 开始，search 可选 → items、more，每页 25 条 |
 | GET admin/audit 的额外筛选 | 可选 `action`：`auth.login`、`invite.create`、`invite.redeem`、`invite.revoke`、`user.edit`、`user.enable`、`user.disable`、`user.revoke`；不传则查看全部，`search` 按操作者用户名匹配。响应另含 `appliedAction`，为实际应用的类型或 `null`。 |
 | POST admin/invites | batch、count (1–50)、days (1–90) → codes；仅本次响应含完整码 |
@@ -145,7 +147,7 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 
 写入每批 1–50 项。新增格式为 `{ type: "add", bookmark: { id, title, url } }`，编辑为 `{ type: "edit", id, title, url }`，删除为 `{ type: "remove", id }`，移动为 `{ type: "move", id, beforeId }`。`beforeId` 为 `null` 时移到末尾。ID 为 UUID，名称最多 160 字符，网址最多 2048 字符，支持无账号信息的 HTTP 或 HTTPS。每个账号最多 1000 条有效书签，响应上限为 4 MiB。不同设备的新增按 ID 合并，已删除的书签不会因旧设备补传而恢复。超过云端容量时返回 409，该批改动不写入。
 
-图标接口只接收域名，向网站通过 HTTPS 请求 `/favicon.ico`，限制响应大小并按域名缓存。私网地址以及非图片响应会被过滤。
+图标接口只接收域名，向网站通过 HTTPS 请求 `/favicon.ico`、首页声明的图标或 Manifest 图标，限制响应大小并按域名缓存。服务端会跟随有限次 HTTPS 重定向，并在多个公网 IPv4/IPv6 地址之间回退；私网地址以及非图片响应会被过滤。
 
 ## 开发与验证
 

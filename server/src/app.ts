@@ -69,7 +69,7 @@ export async function buildApp(
   await app.register(projectTodoRoutes, options)
   await app.register(habitRoutes, options)
   await app.register(noteRoutes, options)
-  await app.register(bookmarkRoutes, options)
+  await app.register(bookmarkRoutes, { ...options, bookmarkDnsOverHttps: config.bookmarkDnsOverHttps })
   await app.register(adminRoutes, options)
   return app
 }

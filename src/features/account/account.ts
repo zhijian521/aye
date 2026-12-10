@@ -212,7 +212,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
   async function bookmarkIcon(host: string, origin: string) {
     const { status, data } = await send<{ icon?: unknown }>({ origin, operation: 'readBookmarkIcon', host })
     if (status === 200 && typeof data?.icon === 'string' && data.icon.length <= 90_000
-      && /^data:image\/(?:png|x-icon|jpeg|gif|webp|svg\+xml);base64,[a-z\d+/]+=*$/i.test(data.icon)) return data.icon
+      && /^data:image\/(?:png|x-icon|jpeg|gif|webp|bmp|avif|svg\+xml);base64,[a-z\d+/]+=*$/i.test(data.icon)) return data.icon
   }
 
   return {

@@ -1,11 +1,15 @@
 <script setup lang="ts">
+import { Accessibility, KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
+import { DragDropProvider } from '@dnd-kit/vue'
+import type { DragDropProviderProps, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/vue'
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '../../../ui/icons'
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../../contracts/project-todos'
 import { Button, Dialog, IconButton, MessageHost, SegmentedControl, SurfacePanel } from '../../../ui'
 import type { MessageQueue } from '../../../ui'
-import { localDate } from '../task-planning'
+import { localDate, rescheduleTaskCommand } from '../task-planning'
+import CalendarDateDropTarget from './CalendarDateDropTarget.vue'
 import CalendarTaskList from './CalendarTaskList.vue'
 import { calendarLabels } from './calendar-labels'
 import { calendarEntries, dayLabel, daysInView, offsetDay, offsetMonth, weekdayIndex, weekdays } from './calendar-model'
@@ -18,9 +22,34 @@ const props = defineProps<{
   loading: boolean
   messages: MessageQueue
   supportsPlanning: boolean
-  save: (command: ProjectTodoCommand) => Promise<string>
+  save: (command: ProjectTodoCommand, successText?: string) => Promise<string>
 }>()
 const emit = defineEmits<{ add: [date: string]; openTask: [project: TodoProject, task: ProjectTask] }>()
+const dragAccessibility = Accessibility.configure({
+  screenReaderInstructions: { draggable: '聚焦待办标题后按 Shift 加空格拾取待办，使用方向键选择日期，再按空格放下，按 Esc 取消。' },
+  announcements: {
+    dragstart: ({ operation: { source } }: DragStartEvent) => source ? `已拾取待办：${source.data.taskTitle ?? ''}。` : undefined,
+    dragover: ({ operation: { target } }: DragOverEvent) => target?.type === 'calendar-date' && typeof target.data.date === 'string'
+      ? `目标日期：${dayLabel(target.data.date)}。` : undefined,
+    dragend: ({ canceled }: DragEndEvent) => canceled ? '已取消调整日期。' : '已放下待办。',
+  },
+})
+const dragPlugins: DragDropProviderProps['plugins'] = defaults =>
+  [...defaults.filter(plugin => plugin !== Accessibility), dragAccessibility]
+const keyboardSensor = KeyboardSensor.configure({
+  keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Tab'], up: ['ArrowUp'], down: ['ArrowDown'],
+    left: ['ArrowLeft'], right: ['ArrowRight'] },
+  preventActivation: (event, source) => event.target !== source.element
+    && !(event.shiftKey && event.target instanceof Element && Boolean(event.target.closest('.task-title'))),
+})
+const calendarTaskDragDelay = 300
+const pointerSensor = PointerSensor.configure({
+  activationConstraints: [new PointerActivationConstraints.Delay({ value: calendarTaskDragDelay, tolerance: 8 })],
+  preventActivation: (event, source) => event.target instanceof Element
+    && Boolean(source.element?.querySelector('.task-check')?.contains(event.target)),
+})
+const dragSensors: DragDropProviderProps['sensors'] = defaults =>
+  [...defaults.filter(sensor => sensor !== KeyboardSensor && sensor !== PointerSensor), keyboardSensor, pointerSensor]
 const views = [{ value: 'month', label: '月' }, { value: 'week', label: '周' }] as const
 
 const today = ref(localDate())
@@ -128,6 +157,27 @@ function selectDay(date: string) {
   selected.value = date
   void nextTick(focusSelectedDay)
 }
+async function reschedule(event: DragEndEvent) {
+  const { source, target } = event.operation
+  if (event.canceled || !source || props.busy || !props.ready || !target || target.type !== 'calendar-date') return
+  const { projectId, taskId } = source.data
+  const date = target.data.date
+  if (typeof projectId !== 'string' || typeof taskId !== 'string' || typeof date !== 'string') return
+  const project = props.projects.find(item => item.id === projectId)
+  const task = project?.tasks.find(item => item.id === taskId)
+  if (!project || !task || (task.plan?.date && !props.supportsPlanning) || (task.plan?.date || task.dueDate) === date) return
+
+  const restoreFocus = Boolean((source.handle ?? source.element)?.contains(document.activeElement))
+  try {
+    await props.save(rescheduleTaskCommand(project.id, task, date), '已调整待办日期')
+  } finally {
+    if (restoreFocus) {
+      await nextTick()
+      focusTask(project.id, task.id)
+    }
+  }
+}
+
 async function complete(entry: CalendarEntry, completed: boolean, date: string) {
   if (props.busy) return
   const hadFocus = root.value?.contains(document.activeElement) && document.activeElement?.matches('.task-check input')
@@ -150,7 +200,8 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
 </script>
 
 <template>
-  <section ref="root" class="todo-calendar" aria-label="个人日历">
+  <DragDropProvider :plugins="dragPlugins" :sensors="dragSensors" @dragEnd="reschedule">
+    <section ref="root" class="todo-calendar" aria-label="个人日历">
     <header class="calendar-toolbar">
       <div class="period-controls">
         <SegmentedControl class="calendar-views" :model-value="view" :options="views" label="日历视图" @update:model-value="setView" />
@@ -170,9 +221,8 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
         <span v-for="(day, index) in weekdays" :key="day" :class="{ weekend: index >= 5 }">{{ day }}</span>
       </div>
       <div :key="periodKey" class="calendar-days" role="group" :aria-label="`${view === 'month' ? '月历' : '周历'}日期`">
-        <div v-for="(day, index) in days" :key="day.date" class="calendar-cell" :class="{
-          selected: selected === day.date, outside: day.outside, today: today === day.date, weekend: index % 7 >= 5,
-        }">
+        <CalendarDateDropTarget v-for="(day, index) in days" :key="day.date" :date="day.date" :disabled="busy || !ready"
+          :class="{ selected: selected === day.date, outside: day.outside, today: today === day.date, weekend: index % 7 >= 5 }">
           <button type="button" class="date-hit" :data-day="day.date" :tabindex="selected === day.date ? 0 : -1"
             :aria-current="today === day.date ? 'date' : undefined" :aria-pressed="selected === day.date"
             :aria-label="[dayLabel(day.date), day.holiday && `${day.holiday.name}${day.holiday.kind === 'off' ? '放假' : '调休上班'}`,
@@ -191,14 +241,14 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
             <span v-if="day.term" class="cell-term">{{ day.term }}</span>
           </div>
           <CalendarTaskList v-if="day.entries.length" class="cell-tasks" compact :date="day.date" :entries="day.entries"
-            :busy="busy" :skip-tab="selected !== day.date"
+            :busy="busy" :skip-tab="selected !== day.date" :draggable="ready" :supports-planning="supportsPlanning"
             @complete="(entry, completed) => complete(entry, completed, day.date)" @open-task="openTask" />
           <button v-if="day.entries.length" type="button" class="cell-count" :data-day-list="day.date"
             :tabindex="selected === day.date ? 0 : -1" :aria-label="`查看${dayLabel(day.date)}的全部待办`"
             aria-haspopup="dialog" @click="showDayList(day.date)">
             {{ day.entries.length }} 项
           </button>
-        </div>
+        </CalendarDateDropTarget>
       </div>
     </SurfacePanel>
     <p v-if="loading && !ready" class="calendar-status" role="status">正在读取待办…</p>
@@ -209,7 +259,8 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
         @complete="(entry, completed) => complete(entry, completed, expandedDate)" @open-task="openTask" />
       <p v-else class="calendar-status">暂无待办</p>
     </Dialog>
-  </section>
+    </section>
+  </DragDropProvider>
 </template>
 
 <style scoped>
@@ -268,6 +319,7 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
 .calendar-cell:not(.selected):hover { --day-face: var(--calendar-hover); }
 .calendar-cell:has(.date-hit:active) { --day-face: var(--calendar-pressed); box-shadow: var(--zj-inset-shadow); }
 .calendar-cell.selected { --day-face: var(--calendar-selected); color: var(--zj-ink); box-shadow: var(--zj-inset-shadow); }
+.calendar-cell.is-drop-target { outline: 2px solid var(--zj-button-primary-surface); outline-offset: -2px; }
 .date-hit { position: absolute; inset: 0; inline-size: 100%; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
 .date-hit:focus-visible { outline-offset: -2px; }
 .cell-date { display: flex; align-items: center; flex: none; gap: 3px; font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
@@ -355,6 +407,9 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
 }
 @media (prefers-reduced-motion: no-preference) {
   .calendar-days { animation: calendar-reveal var(--zj-motion-fast) ease-out; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .calendar-cell { transition: none; }
 }
 @keyframes calendar-reveal { from { opacity: .78; } to { opacity: 1; } }
 @media (forced-colors: active) {

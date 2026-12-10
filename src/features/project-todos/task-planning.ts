@@ -62,6 +62,14 @@ export function editTaskCommand(projectId: string, task: ProjectTask, changes: P
   return { type: 'task.edit', projectId, id, title, description, dueDate } satisfies ProjectTodoCommand
 }
 
+/** 按日历显示日期改期：有计划日时只改计划日；否则改截止日，命令不带 plan，服务端会保留原有检查清单和链接。 */
+export function rescheduleTaskCommand(projectId: string, task: ProjectTask, date: string) {
+  if (task.plan?.date) {
+    return { ...editTaskCommand(projectId, task), plan: { ...task.plan, date } } satisfies ProjectTodoCommand
+  }
+  return editTaskCommand(projectId, task, { dueDate: date })
+}
+
 export function taskPlanContent(plan: TaskPlan | undefined) {
   return plan && [plan.date, plan.checklist.map(item => [item.id, item.title, item.completed]), plan.link]
 }

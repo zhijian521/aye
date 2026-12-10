@@ -3,37 +3,68 @@ import { AlarmClockIcon } from '../../../ui/icons'
 
 import { Checkbox } from '../../../ui'
 import { projectDisplayName } from '../task-planning'
+import CalendarDraggableTask from './CalendarDraggableTask.vue'
 import type { CalendarEntry } from './calendar-model'
 
-const props = defineProps<{ entries: readonly CalendarEntry[]; date: string; busy: boolean; compact?: boolean; skipTab?: boolean }>()
+const props = defineProps<{
+  entries: readonly CalendarEntry[]
+  date: string
+  busy: boolean
+  compact?: boolean
+  skipTab?: boolean
+  draggable?: boolean
+  supportsPlanning?: boolean
+}>()
 const emit = defineEmits<{ openTask: [entry: CalendarEntry]; complete: [entry: CalendarEntry, completed: boolean] }>()
 const key = (entry: CalendarEntry) => `${entry.project.id}:${entry.task.id}`
 const isDeadline = (entry: CalendarEntry) => entry.task.dueDate === props.date
+const canDrag = (entry: CalendarEntry) => entry.kind === 'task' && props.draggable
+  && (!entry.task.plan?.date || props.supportsPlanning)
+function openTask(entry: CalendarEntry) {
+  if (!props.busy) emit('openTask', entry)
+}
 </script>
 
 <template>
   <ul class="calendar-tasks" :class="{ compact }" aria-label="日期待办">
-    <li v-for="entry in entries" :key="key(entry)" class="calendar-task"
-      :class="{ done: entry.task.completed, deadline: isDeadline(entry) }">
-      <div v-if="entry.kind === 'task'" class="task-check">
-        <Checkbox label="" size="sm" :model-value="entry.task.completed" :tabindex="skipTab ? -1 : undefined"
-          :aria-label="`待办完成状态：${entry.task.title}`" :title="entry.task.completed ? '恢复待办' : '完成待办'" :aria-disabled="busy"
-          @click="busy && $event.preventDefault()" @update:model-value="emit('complete', entry, $event)" />
-      </div>
-      <AlarmClockIcon v-else class="zj-icon deadline-icon" aria-hidden="true" />
-      <div class="task-copy">
-        <span v-if="entry.kind === 'deadline'" class="task-title" :title="`截止：${entry.task.title}`">
-          <span class="sr-only">截止：</span>{{ entry.task.title }}
-        </span>
-        <button v-else type="button" class="task-title" :data-entry="key(entry)" :title="entry.task.title" :aria-disabled="busy"
-          :tabindex="skipTab ? -1 : undefined" aria-haspopup="dialog" @click="!busy && emit('openTask', entry)">{{ entry.task.title }}</button>
-        <p v-if="!compact" class="task-meta">
-          <span v-if="isDeadline(entry)" class="deadline-icon">截止</span>
-          <span>{{ projectDisplayName(entry.project) }}</span>
-          <time v-if="entry.task.completedOn" :datetime="entry.task.completedOn">完成于 {{ entry.task.completedOn }}</time>
-        </p>
-      </div>
-    </li>
+    <template v-for="entry in entries" :key="key(entry)">
+      <component :is="canDrag(entry) ? CalendarDraggableTask : 'li'"
+        v-bind="canDrag(entry) ? { id: `calendar-task:${key(entry)}`, projectId: entry.project.id,
+          taskId: entry.task.id, taskTitle: entry.task.title, disabled: busy } : {}"
+        class="calendar-task" :class="{ done: entry.kind === 'task' && entry.task.completed,
+          deadline: entry.kind === 'deadline' || isDeadline(entry) }">
+        <template v-if="entry.kind === 'task'">
+          <div class="task-check">
+            <Checkbox label="" size="sm" :model-value="entry.task.completed" :tabindex="skipTab ? -1 : undefined"
+              :aria-label="`待办完成状态：${entry.task.title}`" :title="entry.task.completed ? '恢复待办' : '完成待办'" :aria-disabled="busy"
+              @click="busy && $event.preventDefault()" @update:model-value="emit('complete', entry, $event)" />
+          </div>
+          <div class="task-copy">
+            <button type="button" class="task-title" :data-entry="key(entry)" :title="entry.task.title" :aria-disabled="busy"
+              :tabindex="skipTab ? -1 : undefined" aria-haspopup="dialog" aria-keyshortcuts="Shift+Space"
+              @click="openTask(entry)">{{ entry.task.title }}</button>
+            <p v-if="!compact" class="task-meta">
+              <span v-if="isDeadline(entry)" class="deadline-icon">截止</span>
+              <span>{{ projectDisplayName(entry.project) }}</span>
+              <time v-if="entry.task.completedOn" :datetime="entry.task.completedOn">完成于 {{ entry.task.completedOn }}</time>
+            </p>
+          </div>
+        </template>
+        <template v-else>
+          <AlarmClockIcon class="zj-icon deadline-icon" aria-hidden="true" />
+          <div class="task-copy">
+            <span class="task-title" :title="`截止：${entry.task.title}`">
+              <span class="sr-only">截止：</span>{{ entry.task.title }}
+            </span>
+            <p v-if="!compact" class="task-meta">
+              <span class="deadline-icon">截止</span>
+              <span>{{ projectDisplayName(entry.project) }}</span>
+              <time v-if="entry.task.completedOn" :datetime="entry.task.completedOn">完成于 {{ entry.task.completedOn }}</time>
+            </p>
+          </div>
+        </template>
+      </component>
+    </template>
   </ul>
 </template>
 
@@ -48,11 +79,12 @@ const isDeadline = (entry: CalendarEntry) => entry.task.dueDate === props.date
   padding: 5px 6px;
   border-radius: 5px;
   background-color: var(--zj-control-track);
-  transition: background-color var(--zj-motion-fast) ease-out;
+  transition: background-color var(--zj-motion-fast) ease-out, opacity var(--zj-motion-fast) ease-out;
 }
 .calendar-task.deadline { background-color: color-mix(in srgb, var(--zj-status-warning-ink) 13%, transparent); }
 .calendar-task:has(button.task-title:not([aria-disabled='true']):hover) { background-color: var(--calendar-hover); }
 .calendar-task:has(button.task-title:not([aria-disabled='true']):active) { background-color: var(--calendar-pressed); }
+.calendar-task.is-dragging { opacity: .45; }
 .task-check { inline-size: 20px; block-size: 21px; }
 .task-check :deep(.checkbox-field) {
   display: grid;
@@ -89,6 +121,9 @@ button.task-title:hover { text-decoration: underline; }
 .task-meta { display: flex; flex-wrap: wrap; gap: 2px 6px; margin: 0; color: var(--zj-ui-muted); font-size: 11px; }
 .deadline-icon { color: var(--zj-status-warning-ink); }
 .calendar-task > .deadline-icon { inline-size: 14px; block-size: 14px; margin: 3px 0 0; }
+.calendar-task.is-draggable { cursor: grab; user-select: none; }
+.calendar-task.is-draggable:active { cursor: grabbing; }
+.calendar-task.is-draggable:focus-visible { outline: 2px solid var(--zj-button-primary-surface); outline-offset: 1px; }
 .compact { align-content: start; gap: 2px; }
 .compact .calendar-task { grid-template-columns: 18px minmax(0, 1fr); gap: 2px; padding: 1px 3px 1px 1px; }
 .compact .task-check { inline-size: 18px; block-size: 18px; }
@@ -103,4 +138,5 @@ button.task-title:hover { text-decoration: underline; }
   line-height: 18px;
 }
 .compact .task-title:focus-visible { outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .calendar-task { transition: none; } }
 </style>

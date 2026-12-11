@@ -180,6 +180,9 @@ test('calendar keyboard rescheduling moves by day or week and keeps task focus',
   await page.keyboard.press('Space')
   await expect(target.getByRole('button', { name: '键盘拖动待办', exact: true })).toBeFocused()
   await expect(calendar.locator('[data-drop-date="2026-12-08"]').getByRole('button', { name: '键盘拖动待办', exact: true })).toHaveCount(0)
+  await expect(target.locator('[data-day]')).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Shift+Tab')
+  await expect(target.getByRole('checkbox', { name: '待办完成状态：键盘拖动待办' })).toBeFocused()
   await expect(editor).toBeHidden()
 })
 

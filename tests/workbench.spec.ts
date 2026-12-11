@@ -967,7 +967,7 @@ test('message previews dismiss without shifting or stealing keyboard focus in a 
   await expect(success).toBeVisible()
   const before = await success.boundingBox()
   await success.press('Enter')
-  const toast = preview.getByRole('button', { name: '关闭提示：已保存示例' })
+  const toast = preview.getByRole('button', { name: '关闭消息示例：已保存示例' })
   await expect(toast).toBeVisible()
   await expect(preview.locator('.message-host')).toHaveCSS('top', '28px')
   const successItem = preview.locator('.message-item[data-tone="success"]')
@@ -984,7 +984,7 @@ test('message previews dismiss without shifting or stealing keyboard focus in a 
 
   const warning = preview.getByRole('button', { name: '显示警告提示' })
   await warning.press('Enter')
-  const warningToast = preview.getByRole('button', { name: '关闭提示：请核对后重试' })
+  const warningToast = preview.getByRole('button', { name: '关闭消息示例：请核对后重试' })
   await expect(warningToast).toBeVisible()
   const warningItem = preview.locator('.message-item[data-tone="warning"]')
   await expect(warningItem).toHaveCSS('background-color', 'rgb(168, 168, 168)')
@@ -997,7 +997,7 @@ test('message previews dismiss without shifting or stealing keyboard focus in a 
   const errorItem = preview.locator('.message-item[data-tone="error"]')
   await expect(errorItem).toHaveCSS('background-color', 'rgb(168, 168, 168)')
   await expect(errorItem.locator('.message-icon')).toHaveCSS('color', 'rgb(114, 46, 57)')
-  await errorItem.getByRole('button', { name: '关闭提示：保存示例失败' }).press('Enter')
+  await errorItem.getByRole('button', { name: '关闭消息示例：保存示例失败' }).press('Enter')
 
   const triggerUndo = preview.getByRole('button', { name: '显示撤销提示' })
   await triggerUndo.press('Enter')
@@ -1006,7 +1006,7 @@ test('message previews dismiss without shifting or stealing keyboard focus in a 
   await expect(triggerUndo).toBeFocused()
   await undo.press('Enter')
   await expect(undo).toHaveCount(0)
-  await expect(preview.getByRole('button', { name: '关闭提示：已恢复示例' })).toBeVisible()
+  await expect(preview.getByRole('button', { name: '关闭消息示例：已恢复示例' })).toBeVisible()
 })
 
 test('library charts expose exact counts and compare the same timeline by keyboard', async ({ page }) => {
@@ -1353,10 +1353,10 @@ test('new library components keep native editing, file clearing and safe keyboar
   await expect(note.getByText('5 / 120 字')).toBeVisible()
   const files = await show('FileField', '文件选择')
   const input = files.getByLabel('示例文件', { exact: true })
-  const choose = files.getByText('选择文件', { exact: true })
+  const choose = files.getByText('选取示例', { exact: true })
   const name = `${'long-file-name-'.repeat(16)}sample.txt`
   const attachment = { name, mimeType: 'text/plain', buffer: Buffer.from('sample') }
-  await expect(files.getByText('未选择文件')).toBeVisible()
+  await expect(files.getByText('未选取示例文件')).toBeVisible()
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), input.press('Enter')])
   await chooser.setFiles(attachment)
   const filename = files.getByTitle(name)
@@ -1371,7 +1371,7 @@ test('new library components keep native editing, file clearing and safe keyboar
   await expect(input).toBeFocused()
   await expect(choose).toHaveCSS('outline-style', 'solid')
   await expect(input).toHaveValue('')
-  await expect(files.getByText('未选择文件')).toBeVisible()
+  await expect(files.getByText('未选取示例文件')).toBeVisible()
   const [mouseChooser] = await Promise.all([page.waitForEvent('filechooser'), input.click()])
   await mouseChooser.setFiles(attachment)
   await expect(files.getByRole('button', { name: '清除示例文件' })).toBeVisible()
@@ -1384,7 +1384,7 @@ test('new library components keep native editing, file clearing and safe keyboar
   const confirm = await show('ConfirmDialog', '确认弹窗')
   const opener = confirm.getByRole('button', { name: '打开确认弹窗' })
   await opener.press('Enter')
-  await expect(confirm.getByRole('button', { name: '取消' })).toBeFocused()
+  await expect(confirm.getByRole('button', { name: '保留示例' })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(opener).toBeFocused()
   await opener.press('Enter')

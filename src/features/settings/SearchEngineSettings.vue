@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '../../localization'
 import { SegmentedControl, SurfacePanel, ZhijianIcons } from '../../ui'
 import type { SegmentOption } from '../../ui'
 import { readSearchEngine, setSearchEngine, type SearchEngine } from './search-preferences'
@@ -17,9 +18,9 @@ const options: SegmentOption[] = [
   <SurfacePanel as="section" variant="raised" class="search-settings" aria-labelledby="search-settings-title">
     <header class="settings-heading">
       <span class="settings-mark"><ZhijianIcons.SearchIcon aria-hidden="true" /></span>
-      <div><h2 id="search-settings-title">搜索引擎</h2><p>选择工作台搜索框使用的网页搜索服务。</p></div>
+      <div><h2 id="search-settings-title">{{ t('settings.searchEngine') }}</h2><p>{{ t('settings.searchEngineHint') }}</p></div>
     </header>
-    <SegmentedControl v-model="selected" label="默认搜索引擎" :options="options" />
+    <SegmentedControl v-model="selected" :label="t('settings.defaultSearchEngine')" :options="options" />
   </SurfacePanel>
 </template>
 

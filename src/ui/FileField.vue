@@ -4,7 +4,10 @@ import Button from './Button.vue'
 import FieldFrame from './FieldFrame.vue'
 
 defineOptions({ inheritAttrs: false })
-defineProps<{ label: string; accept?: string; disabled?: boolean; description?: string; error?: string }>()
+defineProps<{
+  label: string; accept?: string; disabled?: boolean; description?: string; error?: string
+  chooseLabel?: string; emptyLabel?: string; clearLabel?: string; clearAriaLabel?: string
+}>()
 const model = defineModel<File | null>({ required: true })
 const input = useTemplateRef<HTMLInputElement>('input')
 watchEffect(() => {
@@ -35,11 +38,11 @@ onBeforeUnmount(() => input.value?.form?.removeEventListener('reset', reset))
         <span class="file-picker">
           <input ref="input" v-bind="control" type="file" :multiple="false" :accept="accept" :disabled="disabled" class="file-native"
             @change="model = ($event.currentTarget as HTMLInputElement).files?.[0] ?? null" />
-          <span class="file-action" aria-hidden="true">选择文件</span>
+          <span class="file-action" aria-hidden="true">{{ chooseLabel ?? '选择文件' }}</span>
         </span>
-        <span class="file-name" :class="{ 'is-empty': !model }" :title="model?.name" aria-hidden="true">{{ model?.name ?? '未选择文件' }}</span>
+        <span class="file-name" :class="{ 'is-empty': !model }" :title="model?.name" aria-hidden="true">{{ model?.name ?? emptyLabel ?? '未选择文件' }}</span>
       </div>
-      <Button v-if="model" size="sm" :disabled="disabled" :aria-label="`清除${label}`" @click="clear">清除</Button>
+      <Button v-if="model" size="sm" :disabled="disabled" :aria-label="clearAriaLabel ?? `清除${label}`" @click="clear">{{ clearLabel ?? '清除' }}</Button>
     </div>
   </FieldFrame>
 </template>

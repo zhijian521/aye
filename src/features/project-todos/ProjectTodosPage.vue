@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dismissMessageLabel } from '../../localization'
 import { CloseIcon, PlusIcon } from '../../ui/icons'
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
@@ -329,7 +330,7 @@ function focusBoard() {
 
 <template>
   <div ref="page" class="project-todos-page" tabindex="-1">
-    <MessageHost v-if="!projectBoard?.archiveOpen && !todoCalendar?.listOpen" ref="messageHost" :queue="messages" />
+    <MessageHost v-if="!projectBoard?.archiveOpen && !todoCalendar?.listOpen" ref="messageHost" :queue="messages" :dismiss-label="dismissMessageLabel" />
     <PageHeading :title="title" :description="calendar ? '查看待办计划、节假日与节气' : undefined">
       <template v-if="!calendar" #actions>
         <Button ref="createButton" class="todo-create-action" variant="primary" size="sm" aria-haspopup="dialog" :aria-disabled="createDisabled"

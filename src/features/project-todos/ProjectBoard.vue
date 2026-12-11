@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dismissMessageLabel } from '../../localization'
 import { Accessibility, KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
 import { DragDropProvider } from '@dnd-kit/vue'
 import type { DragDropProviderProps, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/vue'
@@ -169,7 +170,7 @@ defineExpose({ archiveOpen, revealProject, focusTask })
     <Button v-if="archives.length || archiveOpen" class="archive-trigger" size="sm" variant="ghost" aria-haspopup="dialog"
       @click="setArchiveOpen(true)">归档管理</Button>
     <Dialog v-if="archives.length || archiveOpen" :open="archiveOpen" title="归档管理" size="lg" @update:open="setArchiveOpen">
-      <MessageHost v-if="archiveOpen" :queue="messages" />
+      <MessageHost v-if="archiveOpen" :queue="messages" :dismiss-label="dismissMessageLabel" />
       <div ref="archiveList" tabindex="-1">
         <EmptyState v-if="!archives.length" title="暂无归档项目" />
         <div v-else class="project-track archive-track" role="region" aria-label="归档项目列表" tabindex="0">

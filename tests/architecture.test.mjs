@@ -12,10 +12,11 @@ const configPath = join(root, 'tsconfig.json')
 const config = ts.readConfigFile(configPath, ts.sys.readFile)
 const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
 const layers = {
-  app: ['app', 'desktop', 'features', 'ui'],
-  desktop: ['desktop', 'contracts', 'ui'],
-  features: ['features', 'contracts', 'ui'],
+  app: ['app', 'desktop', 'features', 'localization', 'ui'],
+  desktop: ['desktop', 'contracts', 'localization', 'ui'],
+  features: ['features', 'contracts', 'localization', 'ui'],
   contracts: ['contracts'],
+  localization: ['localization'],
   ui: ['ui'],
 }
 
@@ -24,6 +25,7 @@ const externalIconLibrary = /^(?:@lucide\/|lucide(?:-|\/|$)|@heroicons\/|@phosph
 function boundaryError(source, target, specifier) {
   if (externalIconLibrary.test(specifier)) return 'use the shared ZhijianIcons collection'
   const [layer, feature] = relative(src, source).split(sep)
+  if (layer !== 'localization' && /^(?:vue-i18n|@intlify\/)/.test(specifier)) return 'Vue I18n belongs in src/localization'
   if (layer !== 'desktop' && /^@tauri-apps\//.test(specifier)) return 'Tauri API belongs in src/desktop'
   if (!target || !Object.hasOwn(layers, layer)) return
 

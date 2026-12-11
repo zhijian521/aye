@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../localization'
 import { CloudAlertIcon, CloudCheckIcon, CloudIcon, RefreshIcon } from '../ui/icons'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import type { NotesWorkspace } from '../features/notes/notes-workspace'
@@ -27,42 +28,43 @@ watch([lastSynced, scope], ([time]) => {
 }, { immediate: true })
 watch([session, scope], () => { actionFocused.value = false })
 onUnmounted(() => clearTimeout(timer))
-const label = computed(() => {
+const status = computed(() => {
   if (!session.value) return ''
   if (props.home) {
-    if (props.home.conflicts) return '书签待确认'
-    if (props.home.syncing) return '同步中'
-    if (props.home.error) return '书签未同步'
-    return recentlySynced.value ? '已同步' : ''
+    if (props.home.conflicts) return 'bookmarkConflict'
+    if (props.home.syncing) return 'syncing'
+    if (props.home.error) return 'bookmarksOffline'
+    return recentlySynced.value ? 'done' : ''
   }
   if (props.notes) {
-    if (props.notes.conflict.value) return '同步待确认'
-    if (props.notes.status.value === 'offline') return '笔记未同步'
-    if (props.notes.status.value === 'syncing') return '同步中'
-    return recentlySynced.value ? '已同步' : ''
+    if (props.notes.conflict.value) return 'conflict'
+    if (props.notes.status.value === 'offline') return 'notesOffline'
+    if (props.notes.status.value === 'syncing') return 'syncing'
+    return recentlySynced.value ? 'done' : ''
   }
   const { kind } = props.projects.state.value
-  if (kind === 'conflict') return '同步待确认'
-  if (kind === 'offline' || kind === 'capacity' || kind === 'error') return '待办未同步'
-  if (props.habits.state.value === 'offline') return '习惯未同步'
-  if (kind === 'checking' || props.projects.writing.value || props.habits.state.value === 'checking' || props.habits.dirty.value) return '同步中'
-  return recentlySynced.value ? '已同步' : ''
+  if (kind === 'conflict') return 'conflict'
+  if (kind === 'offline' || kind === 'capacity' || kind === 'error') return 'tasksOffline'
+  if (props.habits.state.value === 'offline') return 'habitsOffline'
+  if (kind === 'checking' || props.projects.writing.value || props.habits.state.value === 'checking' || props.habits.dirty.value) return 'syncing'
+  return recentlySynced.value ? 'done' : ''
 })
+const label = computed(() => status.value ? t(`sync.${status.value}`) : '')
 const bookmarkConflict = computed(() => !!props.home?.conflicts)
-const attention = computed(() => !!label.value && label.value !== '已同步' && label.value !== '同步中')
+const attention = computed(() => !!label.value && status.value !== 'done' && status.value !== 'syncing')
 const actionable = computed(() => attention.value && !bookmarkConflict.value)
-const actionDisabled = computed(() => bookmarkConflict.value || (label.value === '同步中' && !!(props.home || props.notes)))
+const actionDisabled = computed(() => bookmarkConflict.value || (status.value === 'syncing' && !!(props.home || props.notes)))
 const isButton = computed(() => actionable.value || actionFocused.value)
 const actionLabel = computed(() => {
-  if (props.home) return '重试书签同步'
-  if (!props.notes) return '打开清单同步设置'
-  return props.notes.conflict.value ? '处理笔记同步冲突' : '立即同步笔记'
+  if (props.home) return t('sync.retryBookmarks')
+  if (!props.notes) return t('sync.openSettings')
+  return t(props.notes.conflict.value ? 'sync.reviewNotes' : 'sync.syncNotesNow')
 })
-const visibleLabel = computed(() => label.value || (actionFocused.value ? (props.home ? '书签同步' : props.notes ? '笔记同步' : '清单同步') : ''))
+const visibleLabel = computed(() => label.value || (actionFocused.value ? t(props.home ? 'sync.bookmarks' : props.notes ? 'sync.notes' : 'sync.tasks') : ''))
 const icon = computed(() => {
   if (attention.value) return CloudAlertIcon
-  if (label.value === '已同步') return CloudCheckIcon
-  return label.value === '同步中' ? RefreshIcon : CloudIcon
+  if (status.value === 'done') return CloudCheckIcon
+  return status.value === 'syncing' ? RefreshIcon : CloudIcon
 })
 
 function activate() {
@@ -81,7 +83,7 @@ function activate() {
       <span v-if="visibleLabel" class="workspace-sync-content">
         <component :is="isButton ? 'button' : 'span'" class="workspace-sync-label"
           :type="isButton ? 'button' : undefined" :aria-hidden="isButton ? undefined : true"
-          :aria-label="isButton ? `${visibleLabel}，${actionLabel}` : undefined"
+          :aria-label="isButton ? t('sync.actionLabel', { status: visibleLabel, action: actionLabel }) : undefined"
           :aria-disabled="isButton && actionDisabled ? true : undefined"
           :title="isButton ? actionLabel : undefined"
           @focus="actionFocused = true" @blur="actionFocused = false" @click="activate">
@@ -96,11 +98,14 @@ function activate() {
 <style scoped>
 .workspace-sync { display: flex; align-items: center; inline-size: 6.25rem; flex: 0 1 6.25rem; min-inline-size: 0; color: var(--zj-muted); }
 .workspace-sync-announcement { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.workspace-sync-content { display: flex; }
+.workspace-sync-content { display: flex; min-inline-size: 0; }
+.workspace-sync-text { overflow: hidden; text-overflow: ellipsis; }
+:global(html[lang="en-US"] .workspace-sync) { inline-size: 8.5rem; flex-basis: 8.5rem; }
 .workspace-sync-label {
   display: flex;
   align-items: center;
   gap: 4px;
+  min-inline-size: 0;
   min-block-size: 24px;
   padding: 0 3px;
   border: 0;

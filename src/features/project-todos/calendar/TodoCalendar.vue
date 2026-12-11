@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dismissMessageLabel } from '../../../localization'
 import { Accessibility, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
 import { DragDropProvider } from '@dnd-kit/vue'
 import type { DragDropProviderProps, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/vue'
@@ -307,7 +308,7 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
     <p v-if="loading && !ready" class="calendar-status" role="status">正在读取待办…</p>
     <p v-else-if="ready && !supportsPlanning" class="calendar-status">当前服务不支持待办排期</p>
     <Dialog v-if="expandedDate" :open="listOpen" :title="dayLabel(expandedDate)" @update:open="dismissDayList">
-      <MessageHost v-if="listOpen" :queue="messages" />
+      <MessageHost v-if="listOpen" :queue="messages" :dismiss-label="dismissMessageLabel" />
       <CalendarTaskList v-if="expandedEntries.length" :entries="expandedEntries" :date="expandedDate" :busy="busy"
         @complete="(entry, completed) => complete(entry, completed, expandedDate)" @open-task="openTask" />
       <p v-else class="calendar-status">暂无待办</p>

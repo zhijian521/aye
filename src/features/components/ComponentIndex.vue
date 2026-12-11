@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
+import { t } from '../../localization'
 import { SearchField, SidebarNav } from '../../ui'
 import { componentNavigation, searchComponents } from './catalog'
 
@@ -9,7 +10,7 @@ const emit = defineEmits<{ selectCategory: [id: string]; selectExample: [id: str
 const query = ref('')
 const searching = computed(() => Boolean(query.value.trim()))
 const results = computed(() => searching.value ? searchComponents(query.value) : [])
-const groups = computed(() => searching.value ? results.value : componentNavigation)
+const groups = computed(() => searching.value ? results.value : componentNavigation.value)
 const activeId = computed(() => searching.value ? '' : props.categoryId)
 
 function select(id: string) {
@@ -19,11 +20,11 @@ function select(id: string) {
 </script>
 
 <template>
-  <section class="component-index" aria-label="组件目录">
-    <SearchField v-model="query" label="搜索组件" placeholder="搜索组件" />
+  <section class="component-index" :aria-label="t('nav.componentDirectory')">
+    <SearchField v-model="query" :label="t('nav.componentSearch')" :placeholder="t('nav.componentSearch')" />
     <SidebarNav v-if="groups.length" :key="searching ? 'results' : 'categories'" :model-value="activeId"
-      class="component-index-list" label="组件分类" :groups="groups" @select="select" />
-    <p v-else class="no-components" role="status">没有匹配的组件</p>
+      class="component-index-list" :label="t('nav.componentCategories')" :groups="groups" @select="select" />
+    <p v-else class="no-components" role="status">{{ t('nav.componentEmpty') }}</p>
   </section>
 </template>
 

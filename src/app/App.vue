@@ -13,6 +13,7 @@ import { createAlarms } from '../features/fantasy-assistant/tools/alarms'
 import { createHabitSync } from '../features/project-todos/habits/habit-sync'
 import ProjectSyncSettings from '../features/project-todos/ProjectSyncSettings.vue'
 import { createProjectTodosSync } from '../features/project-todos/project-todos-sync'
+import { t } from '../localization'
 import { AppShell, Button, IconRail, ProfileHeader, SidebarNav, SidebarToggle } from '../ui'
 import type { RailFlyoutMenu } from '../ui'
 import brandMark from './brand.svg'
@@ -47,8 +48,8 @@ const todoSession = computed(() => {
 })
 const projectSync = createProjectTodosSync(todoSession, account.projectTodos)
 const habitSync = createHabitSync(todoSession, account.habits)
-const profile = computed(() => ({ name: account.user.value?.nickname ?? '本地工作台', avatar: account.user.value?.avatar ?? userAvatar }))
-const profileLabel = computed(() => account.user.value ? `我的账号：${profile.value.name}` : '账号登录')
+const profile = computed(() => ({ name: account.user.value?.nickname ?? t('shell.localProfile'), avatar: account.user.value?.avatar ?? userAvatar }))
+const profileLabel = computed(() => account.user.value ? t('shell.myAccount', { name: profile.value.name }) : t('shell.signIn'))
 function openProfile() {
   if (account.user.value) {
     sidebarOpen.value = true
@@ -96,6 +97,9 @@ const railFlyouts = computed<Readonly<Record<string, RailFlyoutMenu>> | undefine
     selected: id === page.value ? selectedSidebarItem.value : undefined,
   }]))
 })
+// Pages outside the first translation pass keep their Chinese reading language.
+const contentLanguage = computed(() => (page.value === 'home' && selectedPageId.value === 'home') ||
+  (page.value === 'settings' && selectedPageId.value !== accountSettingsId) ? undefined : 'zh-CN')
 const renderContent = () => activePage.value.content({
   label: contentLabel.value, description: activePage.value.description, displayName: account.user.value?.nickname, homeDestinations, openExternal: desktop ? openDesktopTaskLink : undefined,
 })
@@ -228,7 +232,7 @@ onUnmounted(() => {
   <div class="workbench" :class="{ 'is-desktop': desktop, 'is-maximized': maximized }">
     <AppShell ref="shell" class="workspace" :header-placement="desktop ? 'content' : 'full'" :sidebar-open="sidebarOpen" keep-sidebar-mounted>
       <template #rail>
-        <IconRail :model-value="page" :items="railItems" navigation-label="一级导航" current-kind="location"
+        <IconRail :model-value="page" :items="railItems" :navigation-label="t('nav.primary')" current-kind="location"
           primary-caption="AYE - ZHIJIAN" :settings-caption="settingsItem ? 'PREFERENCES' : undefined" :show-settings="Boolean(settingsItem)"
           :settings-label="settingsItem?.label" :settings-active="page === settingsItem?.id"
           :flyouts="railFlyouts" :settings-flyout="settingsItem ? railFlyouts?.[settingsItem.id] : undefined"
@@ -242,7 +246,7 @@ onUnmounted(() => {
           <component v-if="activePage.sidebar.render" :is="activePage.sidebar.render" :key="page" />
           <div v-else class="workspace-sidebar">
             <button v-if="activePage.showProfile" type="button" class="profile-entry" :aria-label="profileLabel" @click="openProfile">
-              <ProfileHeader v-bind="profile" :description="account.user.value ? '个人工作台 · 账号资料' : '未登录 · 点击登录'" />
+              <ProfileHeader v-bind="profile" :description="t(account.user.value ? 'shell.profile' : 'shell.guest')" />
             </button>
             <SidebarNav :key="page" class="zj-enter" :label="activePage.sidebar.label" :model-value="selectedSidebarItem"
               :groups="activePage.sidebar.groups" @update:model-value="selectSidebarItem" />
@@ -251,7 +255,7 @@ onUnmounted(() => {
       </template>
       <template #header>
         <div class="workspace-toolbar">
-          <SidebarToggle :expanded="sidebarOpen" expand-label="展开侧栏" collapse-label="收起侧栏" @toggle="sidebarOpen = !sidebarOpen" />
+          <SidebarToggle :expanded="sidebarOpen" :expand-label="t('shell.expandSidebar')" :collapse-label="t('shell.collapseSidebar')" @toggle="sidebarOpen = !sidebarOpen" />
           <button v-if="activePage.showProfile && !sidebarOpen" type="button" class="profile-entry compact zj-enter" :aria-label="profileLabel" @click="openProfile">
             <ProfileHeader compact v-bind="profile" />
           </button>
@@ -263,9 +267,9 @@ onUnmounted(() => {
       <div ref="workspacePage" class="workspace-page" role="region" :aria-label="contentLabel" tabindex="-1">
         <div v-if="alarmNotice" class="workspace-alarm-notice">
           <span role="status">{{ alarmNotice }}</span>
-          <Button aria-label="关闭闹钟提醒横幅" @click="alarmNotice = ''">关闭</Button>
+          <Button :aria-label="t('shell.dismissAlarm')" @click="alarmNotice = ''">{{ t('common.close') }}</Button>
         </div>
-        <div :key="page" class="workspace-page-content" :class="{ 'fantasy-theme': page === 'fantasy-assistant' }">
+        <div :key="page" :lang="contentLanguage" class="workspace-page-content" :class="{ 'fantasy-theme': page === 'fantasy-assistant' }">
           <component v-if="pageAvailable" :is="renderContent" />
         </div>
       </div>

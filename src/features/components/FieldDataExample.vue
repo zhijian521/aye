@@ -20,11 +20,11 @@ const rows = [{ id: 'am', cells: { period: '上午', count: 16, change: '+4' } }
     <DateTimeField v-model="day" label="日期" min="2026-12-01" max="2027-01-31" step="2" description="每隔两天可选一次" /><DateTimeField v-model="month" type="month" label="月份" /><DateTimeField v-model="time" type="time" label="时间" />
   </div>
   <TextareaField v-else-if="kind === 'TextareaField'" v-model="note" label="示例备注" maxlength="120" :description="`${note.length} / 120 字`" />
-  <FileField v-else-if="kind === 'FileField'" v-model="file" label="示例文件" description="只显示本地选择，不会上传。" />
+  <FileField v-else-if="kind === 'FileField'" v-model="file" label="示例文件" choose-label="选取示例" empty-label="未选取示例文件" clear-aria-label="清除示例文件" description="只显示本地选择，不会上传。" />
   <Disclosure v-else-if="kind === 'Disclosure'" summary="查看统计口径">仅统计当前范围内已完成的记录。</Disclosure>
   <template v-else-if="kind === 'ConfirmDialog'">
     <Button @click="confirmed = false; open = true">打开确认弹窗</Button>
-    <ConfirmDialog v-model:open="open" title="清除示例记录" description="仅演示确认操作，不会删除本机记录。" confirm-label="确认清除" @confirm="confirmed = true; open = false" />
+    <ConfirmDialog v-model:open="open" title="清除示例记录" description="仅演示确认操作，不会删除本机记录。" confirm-label="确认清除" cancel-label="保留示例" @confirm="confirmed = true; open = false" />
     <p v-if="confirmed" role="status">已确认示例操作。</p>
   </template>
   <DataTable v-else-if="kind === 'DataTable'" label="示例时段统计" :columns="columns" :rows="rows" />

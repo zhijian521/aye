@@ -67,7 +67,7 @@ const dotPoints = computed(() => range.value === 'empty' ? [] : range.value === 
     <Button size="sm" @click="messages.warning('请核对后重试')">显示警告提示</Button>
     <Button size="sm" @click="messages.error('保存示例失败')">显示错误提示</Button>
     <Button size="sm" @click="previewUndo">显示撤销提示</Button>
-    <MessageHost :queue="messages" />
+    <MessageHost :queue="messages" :dismiss-label="text => `关闭消息示例：${text}`" />
   </div>
   <div v-else-if="kind === 'QueueItem'" class="pattern-example compact">
     <div v-for="finish in queueFinishes" :key="finish.variant" class="finish-example">

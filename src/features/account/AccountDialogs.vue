@@ -46,7 +46,7 @@ async function submit() {
 </script>
 
 <template>
-  <Dialog class="account-dialog" v-model:open="open" size="sm" title="Aye App" :dismissible="!busy">
+  <Dialog lang="zh-CN" class="account-dialog" v-model:open="open" size="sm" title="Aye App" :dismissible="!busy">
     <template #icon><ZhijianIcons.CharactersIcon class="identity-mark" aria-hidden="true" /></template>
     <InlineNotice v-if="!available">尚未连接账号服务。请在「设置 → 通用 → 服务连接」配置地址，或继续离线使用。</InlineNotice>
     <form v-else class="account-form" @submit.prevent="submit">

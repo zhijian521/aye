@@ -5,6 +5,8 @@ import { bookmarkTitleLimit, bookmarkUrl, bookmarkUrlLimit } from '../../contrac
 import type { Bookmark, BookmarkChange } from '../../contracts/bookmarks'
 import type { NotesEntry } from '../../contracts/notes'
 import type { ProjectTask } from '../../contracts/project-todos'
+import { activeLocale, t } from '../../localization'
+import { dailyLineKeys } from '../../localization/daily-lines'
 import type { ShortcutItem } from '../../ui'
 import { Button, Checkbox, ConfirmDialog, Dialog, EmptyState, FileField, IconButton, InlineNotice, LoadingState, SearchField, SurfacePanel, TextField, ZhijianIcons } from '../../ui'
 import { ArrowRightIcon, PencilIcon, PlusIcon, TrashIcon, WorkspaceIcon } from '../../ui/icons'
@@ -53,7 +55,13 @@ const bookmarkFormTitle = ref('')
 const bookmarkFormUrl = ref('')
 const bookmarkFile = ref<File | null>(null)
 const bookmarkFormError = ref('')
-const bookmarkImportNotice = ref('')
+const importSummary = ref<{ added: number; duplicates: number; skipped: number }>()
+const bookmarkImportNotice = computed(() => {
+  if (!importSummary.value) return ''
+  const { added, duplicates, skipped } = importSummary.value
+  return [t('home.importAdded', { count: added }, added), duplicates ? t('home.importDuplicates', { count: duplicates }, duplicates) : '',
+    skipped ? t('home.importUnsupported', { count: skipped }, skipped) : ''].filter(Boolean).join(t('home.importSeparator')) + t('home.importEnd')
+})
 const bookmarkFormBusy = ref(false)
 const bookmarkToDelete = ref<Bookmark>()
 const deleteDialogOpen = ref(false)
@@ -73,61 +81,24 @@ const todayTasks = computed(() => [
   ...props.tasks.filter(row => !row.task.completed).slice(0, 5),
   ...props.tasks.filter(row => row.task.completed),
 ])
-const noteDateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric' })
-const todayFormat = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })
-const todayLabel = computed(() => todayFormat.format(props.now))
+const noteDateFormat = computed(() => new Intl.DateTimeFormat(activeLocale.value, { month: 'numeric', day: 'numeric' }))
+const todayFormat = computed(() => new Intl.DateTimeFormat(activeLocale.value, { month: 'long', day: 'numeric', weekday: 'long' }))
+const todayLabel = computed(() => todayFormat.value.format(props.now))
 const greeting = computed(() => {
   const hour = props.now.getHours()
-  return hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好'
+  const greeting = t(hour < 11 ? 'home.morning' : hour < 14 ? 'home.noon' : hour < 18 ? 'home.afternoon' : 'home.evening')
+  return props.displayName ? t('home.namedGreeting', { greeting, name: props.displayName }) : t('home.greeting', { greeting })
 })
-const dailyLines = [
-  '记得适当吃一点，才有力气继续减肥。',
-  '喝口水，给自己一点喘息。',
-  '今天也可以只完成一件重要的小事。',
-  '慢慢来，今天也会有小小的进展。',
-  '先喝口咖啡，再决定要不要和世界讲道理。',
-  '窗外有光的话，记得抬头看看。',
-  '不必把今天塞满，留一点空白也很好。',
-  '摸鱼之前先喝水，做一条自律的鱼。',
-  '出门走一小段，顺便给脑袋透透气。',
-  '复杂的事，先从最简单的那一步开始。',
-  '今天的烦恼，先交给一杯热茶保管。',
-  '如果不知道从哪开始，就先把桌面收一收。',
-  '伸个懒腰，给肩膀放两分钟假。',
-  '脑袋加载中，建议配一块饼干。',
-  '有些答案，散步的时候会自己冒出来。',
-  '把想法记下来，脑袋就能少开一个标签页。',
-  '天气不归你管，但今天穿什么袜子可以。',
-  '做了一半也算做了，不算白忙。',
-  '给喜欢的歌留一点时间，不用顺便做别的。',
-  '今天的任务里，也可以有一项叫好好吃饭。',
-  '有空就看看树，它们从来不催进度。',
-  '先做五分钟，五分钟以后再决定。',
-  '如果灵感没到，先给它留张空椅子。',
-  '再忙也记得眨眨眼，屏幕不会跑。',
-  '一杯水见底了，起身去接一杯吧。',
-  '路上闻到好闻的味道，可以多站一会儿。',
-  '先把难题写下来，它就没那么神秘了。',
-  '今天也给自己留一点发呆的时间。',
-  '看到好看的云就拍一张，不用等下次。',
-  '要是被卡住了，换个地方坐坐也行。',
-  '做完一件事就歇一会儿，不用马上找下一件。',
-  '待办可以明天再做，热乎的饭记得趁热吃。',
-  '忙完抬头看看，天说不定已经换了颜色。',
-  '在喜欢的杯子里倒杯水，今天就有件小好事。',
-  '晚一点回消息也没关系，先把这口饭吃完。',
-  '下班路上绕个小弯，看看平常没注意的街角。',
-]
 const dailyLine = computed(() => {
   const now = props.now
   const day = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000
-  return dailyLines[((day % dailyLines.length) + dailyLines.length) % dailyLines.length]
+  return t(dailyLineKeys[((day % dailyLineKeys.length) + dailyLineKeys.length) % dailyLineKeys.length])
 })
 
 async function visit(value: string) {
   linkError.value = ''
   try { await openWebLink(value) }
-  catch (cause) { linkError.value = cause instanceof Error ? cause.message : '无法打开浏览器，请重试。' }
+  catch (cause) { linkError.value = cause instanceof Error ? cause.message : t('home.browserError') }
 }
 
 function beginBookmarkPointer(event: PointerEvent) {
@@ -165,7 +136,7 @@ function activateBookmark(event: MouseEvent, url: string) {
 
 async function openWebLink(value: string) {
   const url = bookmarkUrl(value)
-  if (!url) throw new Error('请输入有效的 HTTP 或 HTTPS 网址。')
+  if (!url) throw new Error(t('home.invalidUrl'))
   if (props.openExternal) await props.openExternal(url)
   else window.open(url, '_blank', 'noopener,noreferrer')
 }
@@ -189,7 +160,7 @@ function showBookmarkForm(mode: 'add' | 'edit' | 'import', bookmark?: Bookmark) 
   bookmarkFormUrl.value = bookmark?.url ?? ''
   bookmarkFile.value = null
   bookmarkFormError.value = ''
-  bookmarkImportNotice.value = ''
+  importSummary.value = undefined
 }
 
 async function submitBookmarkForm() {
@@ -207,12 +178,11 @@ async function submitBookmarkForm() {
       const added = await props.importBookmarks(bookmarks)
       if (props.session !== session || bookmarkSessionGeneration !== generation) return
       const duplicates = bookmarks.length - added
-      bookmarkImportNotice.value = [`已导入 ${added} 条书签`, duplicates ? `已跳过 ${duplicates} 条重复书签` : '',
-        skipped ? `已跳过 ${skipped} 条不支持的书签` : ''].filter(Boolean).join('，') + '。'
+      importSummary.value = { added, duplicates, skipped }
     } else {
       const title = bookmarkFormTitle.value.trim()
       const url = bookmarkUrl(bookmarkFormUrl.value)
-      if (!title || !url) throw new Error(!title ? '请填写书签名称。' : '请输入有效的 HTTP 或 HTTPS 网址。')
+      if (!title || !url) throw new Error(!title ? t('home.missingBookmarkTitle') : t('home.invalidUrl'))
       const change: BookmarkChange = mode === 'add'
         ? { type: 'add', bookmark: { id: crypto.randomUUID(), title, url } }
         : { type: 'edit', id: editingBookmark.value!.id, title, url }
@@ -222,7 +192,7 @@ async function submitBookmarkForm() {
     bookmarkFormMode.value = undefined
   } catch (cause) {
     if (props.session === session && bookmarkSessionGeneration === generation) {
-      bookmarkFormError.value = cause instanceof Error ? cause.message : '书签操作失败，请重试。'
+      bookmarkFormError.value = cause instanceof Error ? cause.message : t('home.bookmarkError')
     }
   } finally {
     if (bookmarkSessionGeneration === generation) bookmarkFormBusy.value = false
@@ -256,7 +226,7 @@ async function deleteBookmark() {
     deleteDialogOpen.value = false
     bookmarkToDelete.value = undefined
   } catch (cause) {
-    if (bookmarkSessionGeneration === generation) deleteError.value = cause instanceof Error ? cause.message : '无法删除书签，请重试。'
+    if (bookmarkSessionGeneration === generation) deleteError.value = cause instanceof Error ? cause.message : t('home.bookmarkDeleteError')
   } finally {
     if (bookmarkSessionGeneration === generation) deleteBusy.value = false
   }
@@ -344,7 +314,7 @@ async function reorderBookmark(id: string, beforeId: string | null) {
   bookmarkSorting.value = true
   try { await props.editBookmark({ type: 'move', id, beforeId }) }
   catch (cause) {
-    if (props.session === session) bookmarkError.value = cause instanceof Error ? cause.message : '无法保存书签顺序，请重试。'
+    if (props.session === session) bookmarkError.value = cause instanceof Error ? cause.message : t('home.bookmarkSortError')
     throw cause
   } finally {
     if (props.session === session) bookmarkSorting.value = false
@@ -366,7 +336,7 @@ async function toggleTask(row: (typeof todayTasks.value)[number]) {
     const next = { ...taskCompletionOverrides.value }
     delete next[key]
     taskCompletionOverrides.value = next
-    taskError.value = `未保存 · ${error}`
+    taskError.value = error
   }
   await nextTick()
   if (!error) {
@@ -409,7 +379,7 @@ watch(() => props.session, () => {
   bookmarkFormMode.value = undefined
   bookmarkFormBusy.value = false
   bookmarkFormError.value = ''
-  bookmarkImportNotice.value = ''
+  importSummary.value = undefined
   bookmarkFile.value = null
   bookmarkToDelete.value = undefined
   deleteDialogOpen.value = false
@@ -421,15 +391,15 @@ watch(() => props.session, () => {
 
 <template>
   <div class="workbench-dashboard">
-    <section class="search-hero" aria-label="Aye 工作台搜索">
+    <section class="search-hero" :aria-label="t('home.searchRegion')">
       <h1 class="brand-title">Aye</h1>
       <p class="search-caption">
         <span class="brand-signature">AYE · ZHIJIAN</span>
-        <span class="daily-line">{{ todayLabel }} · {{ greeting }}<template v-if="displayName">，{{ displayName }}</template>！ {{ dailyLine }}</span>
+        <span class="daily-line">{{ todayLabel }} · {{ greeting }} {{ dailyLine }}</span>
       </p>
       <form class="search-form" role="search" @submit.prevent="searchWeb">
-        <SearchField v-model="query" class="home-search-field" label="搜索网页或输入网址" placeholder="搜索网页，或输入网址…" />
-        <Button class="search-submit" type="submit" variant="ghost" aria-label="在浏览器中打开" title="在浏览器中打开">
+        <SearchField v-model="query" class="home-search-field" :label="t('home.search')" :placeholder="t('home.searchPlaceholder')" />
+        <Button class="search-submit" type="submit" variant="ghost" :aria-label="t('home.openBrowser')" :title="t('home.openBrowser')">
           <template #icon><ZhijianIcons.GlobeIcon class="zj-icon" /></template>
         </Button>
       </form>
@@ -441,18 +411,18 @@ watch(() => props.session, () => {
         <header class="card-heading">
           <span class="section-mark"><ZhijianIcons.ChecklistIcon /></span>
           <div class="card-copy">
-            <h2 id="todo-title">今天待办</h2>
+            <h2 id="todo-title">{{ t('home.todayTasks') }}</h2>
           </div>
-          <IconButton class="card-action view-todos" size="sm" label="查看全部" :icon="ZhijianIcons.ArrowRightIcon"
+          <IconButton class="card-action view-todos" size="sm" :label="t('home.viewAll')" :icon="ZhijianIcons.ArrowRightIcon"
             @click="emit('openTodos', 'today')" />
         </header>
         <div ref="taskCard" class="card-content">
-          <LoadingState v-if="loadingTasks" label="正在读取待办…" :rows="1" />
+          <LoadingState v-if="loadingTasks" :label="t('home.loadingTasks')" :rows="1" />
           <InlineNotice v-else-if="taskLoadError || tasksUnavailable" tone="warning" role="status">
-            {{ taskLoadError || '清单等待同步，请在账号设置中处理。' }}
+            {{ taskLoadError || t('home.tasksNeedSync') }}
             <template #actions>
-              <Button v-if="taskLoadError" size="sm" @click="retryTasks">重新读取</Button>
-              <Button v-else size="sm" @click="emit('openSync')">打开同步设置</Button>
+              <Button v-if="taskLoadError" size="sm" @click="retryTasks">{{ t('common.reload') }}</Button>
+              <Button v-else size="sm" @click="emit('openSync')">{{ t('home.openSync') }}</Button>
             </template>
           </InlineNotice>
           <ul v-else-if="todayTasks.length" class="item-list today-task-list">
@@ -463,14 +433,14 @@ watch(() => props.session, () => {
               <span class="item-meta project-name" :title="row.projectTitle">{{ row.projectTitle }}</span>
             </li>
           </ul>
-          <EmptyState v-else class="card-empty" title="今天暂无待办">
+          <EmptyState v-else class="card-empty" :title="t('home.noTasks')">
             <template #actions>
               <Button size="sm" variant="ghost" aria-haspopup="dialog" @click="emit('openTodos', 'capture')">
-                <template #icon><ZhijianIcons.PlusIcon class="zj-icon" /></template>新增待办
+                <template #icon><ZhijianIcons.PlusIcon class="zj-icon" /></template>{{ t('home.addTask') }}
               </Button>
             </template>
           </EmptyState>
-          <InlineNotice v-if="taskError" tone="warning" role="status">{{ taskError }}</InlineNotice>
+          <InlineNotice v-if="taskError" tone="warning" role="status">{{ t('home.taskSaveError', { error: taskError }) }}</InlineNotice>
         </div>
       </SurfacePanel>
 
@@ -478,15 +448,15 @@ watch(() => props.session, () => {
         <header class="card-heading">
           <span class="section-mark"><ZhijianIcons.NotebookIcon /></span>
           <div class="card-copy">
-            <h2 id="notes-title">最近笔记</h2>
+            <h2 id="notes-title">{{ t('home.recentNotes') }}</h2>
           </div>
-          <IconButton class="card-action" size="sm" label="全部笔记" :icon="ZhijianIcons.ArrowRightIcon"
+          <IconButton class="card-action" size="sm" :label="t('home.allNotes')" :icon="ZhijianIcons.ArrowRightIcon"
             @click="emit('openNote')" />
         </header>
-        <LoadingState v-if="loadingNotes" label="正在读取笔记…" :rows="1" />
+        <LoadingState v-if="loadingNotes" :label="t('home.loadingNotes')" :rows="1" />
         <InlineNotice v-else-if="notesError" tone="warning" role="status">
           {{ notesError }}
-          <template #actions><Button size="sm" @click="retryNotes">重新读取</Button></template>
+          <template #actions><Button size="sm" @click="retryNotes">{{ t('common.reload') }}</Button></template>
         </InlineNotice>
         <ul v-else-if="notes.length" class="item-list">
           <li v-for="note in notes" :key="note.id" class="dashboard-item">
@@ -498,35 +468,35 @@ watch(() => props.session, () => {
             </button>
           </li>
         </ul>
-        <EmptyState v-else class="card-empty" title="暂无最近笔记" />
+        <EmptyState v-else class="card-empty" :title="t('home.noNotes')" />
       </SurfacePanel>
 
       <SurfacePanel as="section" class="dashboard-card bookmark-card" aria-labelledby="bookmark-title">
         <header class="card-heading">
           <span class="section-mark"><ZhijianIcons.LibraryIcon /></span>
           <div class="card-copy">
-            <h2 id="bookmark-title">我的书签</h2>
+            <h2 id="bookmark-title">{{ t('home.bookmarks') }}</h2>
           </div>
-          <IconButton class="card-action" size="sm" label="添加书签" :icon="PlusIcon"
+          <IconButton class="card-action" size="sm" :label="t('home.addBookmark')" :icon="PlusIcon"
             @click="showBookmarkForm('add')" />
         </header>
         <InlineNotice v-if="bookmarkConflicts" tone="warning" role="status">
-          {{ bookmarksError }}有 {{ bookmarkConflicts }} 项本机修改未同步。
+          {{ bookmarksError }}{{ t('home.bookmarkConflicts', { count: bookmarkConflicts }, bookmarkConflicts) }}
           <template #actions>
-            <Button size="sm" @click="resolveBookmarkConflicts('retry')">重新提交</Button>
-            <Button size="sm" @click="resolveBookmarkConflicts('discard')">放弃本机修改</Button>
+            <Button size="sm" @click="resolveBookmarkConflicts('retry')">{{ t('home.retryBookmarks') }}</Button>
+            <Button size="sm" @click="resolveBookmarkConflicts('discard')">{{ t('home.discardBookmarkChanges') }}</Button>
           </template>
         </InlineNotice>
         <InlineNotice v-else-if="bookmarksError" tone="warning" role="status">
           {{ bookmarksError }}
-          <template #actions><Button size="sm" @click="retryBookmarks">重试</Button></template>
+          <template #actions><Button size="sm" @click="retryBookmarks">{{ t('common.retry') }}</Button></template>
         </InlineNotice>
         <InlineNotice v-if="bookmarkError" tone="warning" role="status">{{ bookmarkError }}</InlineNotice>
-        <LoadingState v-if="bookmarksLoading" label="正在读取书签…" :rows="1" />
+        <LoadingState v-if="bookmarksLoading" :label="t('home.loadingBookmarks')" :rows="1" />
         <BookmarkList v-else-if="bookmarks.length" compact :bookmarks="bookmarks" :disabled="bookmarkSorting" :move="reorderBookmark">
           <template #default="{ bookmark }">
             <button class="bookmark-tile" type="button" :title="bookmark.title" data-bookmark-handle
-              :data-bookmark-url="bookmark.url" :aria-description="`按住拖动排序：${bookmark.title}；按 Enter 打开`"
+              :data-bookmark-url="bookmark.url" :aria-description="t('home.bookmarkTileHint', { title: bookmark.title })"
               @click="activateBookmark($event, bookmark.url)"
               @contextmenu="openBookmarkMenu($event, bookmark)" @keydown="handleBookmarkKeydown($event, bookmark)">
               <BookmarkSiteIcon :url="bookmark.url" :load="loadBookmarkIcon" />
@@ -534,14 +504,14 @@ watch(() => props.session, () => {
             </button>
           </template>
         </BookmarkList>
-        <EmptyState v-else class="card-empty" title="暂无书签" />
+        <EmptyState v-else class="card-empty" :title="t('home.noBookmarks')" />
       </SurfacePanel>
 
       <SurfacePanel as="section" class="dashboard-card" aria-labelledby="shortcuts-title">
         <header class="card-heading">
           <span class="section-mark"><WorkspaceIcon /></span>
           <div class="card-copy">
-            <h2 id="shortcuts-title">快捷入口</h2>
+            <h2 id="shortcuts-title">{{ t('home.shortcuts') }}</h2>
           </div>
         </header>
         <ul class="item-list compact-list">
@@ -556,35 +526,37 @@ watch(() => props.session, () => {
       </SurfacePanel>
     </div>
 
-    <Dialog :open="!!bookmarkFormMode" :title="bookmarkFormMode === 'edit' ? '编辑书签' : bookmarkFormMode === 'import' ? '导入 HTML 书签' : '添加书签'"
+    <Dialog :open="!!bookmarkFormMode" :close-label="t('common.closeDialog')" :title="t(bookmarkFormMode === 'edit' ? 'home.editBookmark' : bookmarkFormMode === 'import' ? 'home.importHtmlBookmarks' : 'home.addBookmark')"
       size="sm" :dismissible="!bookmarkFormBusy" @update:open="!$event && (bookmarkFormMode = undefined)">
       <form v-if="bookmarkFormMode" class="bookmark-editor" novalidate @submit.prevent="submitBookmarkForm">
-        <FileField v-if="bookmarkFormMode === 'import'" v-model="bookmarkFile" label="HTML 书签文件" accept=".html,.htm,text/html" :disabled="bookmarkFormBusy" autofocus />
+        <FileField v-if="bookmarkFormMode === 'import'" v-model="bookmarkFile" :label="t('home.bookmarkFile')" accept=".html,.htm,text/html" :disabled="bookmarkFormBusy" autofocus
+          :choose-label="t('common.chooseFile')" :empty-label="t('common.noFile')" :clear-label="t('common.clear')"
+          :clear-aria-label="t('common.clearField', { label: t('home.bookmarkFile') })" />
         <template v-else>
-          <TextField v-model="bookmarkFormTitle" label="书签名称" :maxlength="bookmarkTitleLimit" :disabled="bookmarkFormBusy" required autofocus />
-          <TextField v-model="bookmarkFormUrl" label="书签网址" type="url" :maxlength="bookmarkUrlLimit" placeholder="https://…" :disabled="bookmarkFormBusy" required />
+          <TextField v-model="bookmarkFormTitle" :label="t('home.bookmarkTitle')" :maxlength="bookmarkTitleLimit" :disabled="bookmarkFormBusy" required autofocus />
+          <TextField v-model="bookmarkFormUrl" :label="t('home.bookmarkUrl')" type="url" :maxlength="bookmarkUrlLimit" placeholder="https://…" :disabled="bookmarkFormBusy" required />
         </template>
         <InlineNotice v-if="bookmarkFormError" tone="warning" role="alert">{{ bookmarkFormError }}</InlineNotice>
         <div class="bookmark-form-actions">
-          <Button v-if="bookmarkFormMode === 'add'" size="sm" variant="ghost" :disabled="bookmarkFormBusy" @click="showBookmarkForm('import')">导入 HTML</Button>
-          <Button v-else-if="bookmarkFormMode === 'import'" size="sm" variant="ghost" :disabled="bookmarkFormBusy" @click="showBookmarkForm('add')">返回添加</Button>
-          <Button size="sm" :disabled="bookmarkFormBusy" @click="bookmarkFormMode = undefined">取消</Button>
+          <Button v-if="bookmarkFormMode === 'add'" size="sm" variant="ghost" :disabled="bookmarkFormBusy" @click="showBookmarkForm('import')">{{ t('home.importHtml') }}</Button>
+          <Button v-else-if="bookmarkFormMode === 'import'" size="sm" variant="ghost" :disabled="bookmarkFormBusy" @click="showBookmarkForm('add')">{{ t('home.backToAdd') }}</Button>
+          <Button size="sm" :disabled="bookmarkFormBusy" @click="bookmarkFormMode = undefined">{{ t('common.cancel') }}</Button>
           <Button type="submit" size="sm" variant="primary" :disabled="bookmarkFormMode === 'import' && !bookmarkFile" :loading="bookmarkFormBusy">
-            {{ bookmarkFormMode === 'import' ? '导入书签' : '保存' }}
+            {{ t(bookmarkFormMode === 'import' ? 'home.importBookmarks' : 'common.save') }}
           </Button>
         </div>
       </form>
     </Dialog>
-    <ConfirmDialog v-model:open="deleteDialogOpen" title="删除书签" description="删除后会从工作台和已同步设备中移除。"
-      confirm-label="删除书签" :busy="deleteBusy" :error="deleteError" @confirm="deleteBookmark" @closed="restoreBookmarkFocus" />
+    <ConfirmDialog v-model:open="deleteDialogOpen" :close-label="t('common.closeDialog')" :cancel-label="t('common.cancel')" :title="t('home.deleteBookmark')" :description="t('home.deleteBookmarkHint')"
+      :confirm-label="t('home.deleteBookmark')" :busy="deleteBusy" :error="deleteError" @confirm="deleteBookmark" @closed="restoreBookmarkFocus" />
     <Teleport to="body">
-      <div v-if="contextMenu" ref="contextMenuElement" class="bookmark-context-menu zhijian-ui" role="menu" aria-label="书签操作" @keydown="handleBookmarkMenuKeydown"
+      <div v-if="contextMenu" ref="contextMenuElement" class="bookmark-context-menu zhijian-ui" role="menu" :aria-label="t('home.bookmarkActions')" @keydown="handleBookmarkMenuKeydown"
       :style="{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }">
       <button type="button" role="menuitem" @click="editFromMenu(contextMenu.bookmark)">
-        <PencilIcon class="zj-icon" aria-hidden="true" /><span>编辑书签</span>
+        <PencilIcon class="zj-icon" aria-hidden="true" /><span>{{ t('home.editBookmark') }}</span>
       </button>
       <button type="button" role="menuitem" @click="requestBookmarkDelete(contextMenu.bookmark)">
-        <TrashIcon class="zj-icon" aria-hidden="true" /><span>删除书签</span>
+        <TrashIcon class="zj-icon" aria-hidden="true" /><span>{{ t('home.deleteBookmark') }}</span>
       </button>
       </div>
     </Teleport>

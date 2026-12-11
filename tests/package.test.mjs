@@ -58,6 +58,29 @@ test('Dialog names the native modal using its own heading and describes its disa
   assert.match(html, /<button[^>]*aria-label="关闭弹窗"[^>]*disabled/)
 })
 
+test('localizable components accept host copy without requiring an i18n provider', async () => {
+  const dialog = await render(Dialog, { open: false, title: 'Editor', closeLabel: 'Close editor' })
+  assert.match(dialog, /aria-label="Close editor"/)
+  const confirm = await render(ConfirmDialog, { open: false, title: 'Remove backup?', description: 'This cannot be undone', closeLabel: 'Close confirmation', cancelLabel: 'Keep it' })
+  assert.match(confirm, /aria-label="Close confirmation"/)
+  assert.match(confirm, />Keep it</)
+  const field = { label: 'Backup file', chooseLabel: 'Browse', emptyLabel: 'No backup', clearLabel: 'Remove', clearAriaLabel: 'Remove backup' }
+  const empty = await render(FileField, { ...field, modelValue: null })
+  assert.match(empty, />Browse</)
+  assert.match(empty, />No backup</)
+  const selected = await render(FileField, { ...field, modelValue: new File(['{}'], 'backup.json') })
+  assert.match(selected, /aria-label="Remove backup"/)
+  assert.match(selected, />Remove</)
+  const defaults = await render(FileField, { label: '备份', modelValue: null })
+  assert.match(defaults, />选择文件</)
+  assert.match(defaults, />未选择文件</)
+  const queue = createMessageQueue()
+  queue.show('Saved', { duration: 0 })
+  const message = await render(MessageHost, { queue, dismissLabel: text => `Dismiss: ${text}` })
+  assert.match(message, /aria-label="Dismiss: Saved"/)
+  queue.clear()
+})
+
 test('SurfacePanel preserves the original two corners and can render all four', async () => {
   const corners = (html) => [...html.matchAll(/panel-corner corner-([\w-]+)[^>]*aria-hidden="true"/g)].map((match) => match[1])
   assert.deepEqual(corners(await render(SurfacePanel)), [])

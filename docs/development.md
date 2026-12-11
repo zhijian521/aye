@@ -8,7 +8,7 @@
 | --- | --- |
 | `npm run dev` | Web 开发预览；账号 API 转发到本机服务，桌面能力不会模拟写入。 |
 | `npm run desktop:dev` | Windows 原生开发，前端固定使用 `127.0.0.1:1420`。首次可先运行 `cargo fetch --locked --manifest-path src-tauri/Cargo.toml`。 |
-| `npm run check` | 应用与 Playwright 用例类型检查、导入边界、组件包构建、消费端类型与运行测试。 |
+| `npm run check` | 应用与 Playwright 用例类型检查、导入边界、翻译键与占位符一致性、组件包构建、消费端类型与运行测试。 |
 | `npm run test:workbench` | 构建并用 Playwright 测试生产 Web 预览；首次执行 `npx playwright install --only-shell chromium`。 |
 | `npm run build:frontend` / `npm run preview` | 构建工作台到 `dist/`，或预览已有的工作台产物。 |
 | `npm run build:lib` / `npm pack --dry-run` | 构建 `dist-lib/`，或检查组件包分发清单；`npm run build` 同时构建工作台和组件包。 |
@@ -46,6 +46,12 @@ EXE 默认在 `src-tauri/target/release/aye.exe`，安装器在同目录的 `bun
 - **先排查重挂载和重排。** 同页选项卡、目录或筛选变更时，不要用选中项 ID 作为整页、标题栏、工具栏或滚动容器的组件标识。只给确实需要重置状态的内容绑定标识，例如每篇笔记独立的编辑器撤销历史。
 - **固定公共区域。** 为可选操作和异步状态保留位置；长标题、路径在自己的区域截断或滚动。快操作不展示占位；较慢时在原面板内提示（笔记正文使用 150 ms 阈值），不替换外壳、不挤动旁边的区域。不要让旧正文继续可编辑，也不要让过期回执覆盖最新选择。
 - **动画不是补丁。** 同页连续操作优先原位更新；若确需过渡，只作用于新内容，不动画化标题、布局尺寸或滚动位置，且遵循「减少动态效果」。回归检查慢响应、快速来回切换、长短标题、窄窗口和键盘焦点。
+
+## 界面本地化
+
+- 「设置 → 通用 → 界面语言」支持简体中文、English 和跟随系统。默认简体中文；跟随系统按 WebView 的首个受支持语言回退匹配（`zh-*`、`en-*`），无匹配仍为简体中文。偏好只在本机保存，语言资源随应用发布，不依赖账号或 API。
+- 应用词条集中在 `src/localization/messages/`，业务使用类型化 `t()`，新词条同步维护两份词表和插值占位符。页面 ID、命令、存储键不使用翻译文字，Vue 的列表也按稳定 ID 复用。组件库只通过 props 接收文案，不依赖 Vue I18n。
+- 日期和数字在显示层按当前语言格式化；API、日期键、用户内容和本机数据保持原样。当前覆盖外壳导航、首页与通用设置；业务页、账号表单和组件示例正文分期迁移。切换测试见 [localization.spec.ts](../tests/localization.spec.ts)，检查键盘焦点、窄窗、加载失败和重新载入后的语言。
 
 ## 个人日历数据
 

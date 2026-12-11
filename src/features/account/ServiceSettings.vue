@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { t } from '../../localization'
 import { Button, InlineNotice, StatusBadge, SurfacePanel, TextField, ZhijianIcons } from '../../ui'
 import { errorMessage, type Account } from './account'
 
@@ -7,10 +8,10 @@ const { account } = defineProps<{ account: Account }>()
 const { serviceOrigin, user } = account
 const draft = ref(serviceOrigin.value)
 const testing = ref(false)
-const feedback = ref<{ tone: 'success' | 'danger'; text: string }>()
+const feedback = ref<{ tone: 'success'; key: 'service.tested' | 'service.addressSaved' | 'service.addressSavedSignIn' } | { tone: 'danger'; text: string }>()
 const changed = computed(() => draft.value.trim() !== serviceOrigin.value)
-const connection = computed(() => serviceOrigin.value ? '自建服务' : account.sameOrigin ? '当前站点' : '离线模式')
-const activeAddress = computed(() => serviceOrigin.value || (account.sameOrigin ? window.location.origin : '未配置服务地址'))
+const connection = computed(() => t(serviceOrigin.value ? 'service.custom' : account.sameOrigin ? 'service.sameOrigin' : 'service.offline'))
+const activeAddress = computed(() => serviceOrigin.value || (account.sameOrigin ? window.location.origin : t('service.noAddress')))
 
 watch(draft, () => { feedback.value = undefined }, { flush: 'sync' })
 watch(serviceOrigin, origin => { draft.value = origin })
@@ -22,7 +23,7 @@ async function testConnection() {
   feedback.value = undefined
   try {
     await account.testService(address)
-    if (draft.value === address) feedback.value = { tone: 'success', text: '已连接到 Aye v1。测试不会保存地址。' }
+    if (draft.value === address) feedback.value = { tone: 'success', key: 'service.tested' }
   } catch (cause) {
     if (draft.value === address) feedback.value = { tone: 'danger', text: errorMessage(cause) }
   } finally { testing.value = false }
@@ -34,7 +35,7 @@ function saveAddress() {
     const signedIn = !!user.value
     account.setService(draft.value)
     draft.value = serviceOrigin.value
-    feedback.value = { tone: 'success', text: signedIn && !user.value ? '地址已保存，请在新服务重新登录。' : '服务地址已保存。' }
+    feedback.value = { tone: 'success', key: signedIn && !user.value ? 'service.addressSavedSignIn' : 'service.addressSaved' }
   } catch (cause) { feedback.value = { tone: 'danger', text: errorMessage(cause) } }
 }
 </script>
@@ -45,25 +46,25 @@ function saveAddress() {
       <header class="service-heading">
         <span class="service-mark"><ZhijianIcons.ServersIcon aria-hidden="true" /></span>
         <div class="service-heading-copy">
-          <h2 id="service-title">服务连接</h2>
-          <p>设置登录、注册和账号管理使用的后台服务。</p>
+          <h2 id="service-title">{{ t('service.title') }}</h2>
+          <p>{{ t('service.hint') }}</p>
         </div>
       </header>
       <form class="service-form" @submit.prevent="saveAddress">
-        <TextField v-model="draft" label="服务地址" placeholder="https://aye.example.com" inputmode="url" autocomplete="off"
+        <TextField v-model="draft" :label="t('service.address')" placeholder="https://aye.example.com" inputmode="url" autocomplete="off"
           spellcheck="false" maxlength="300" :disabled="testing"
-          :description="`填写信任的服务根地址，无需 /api/v1。${account.sameOrigin ? '留空使用当前站点。' : '留空则离线使用。'}`" />
+          :description="t(account.sameOrigin ? 'service.addressHintSameOrigin' : 'service.addressHintOffline')" />
         <div class="service-footer">
-          <p v-if="user">切换服务地址后需要重新登录。</p>
+          <p v-if="user">{{ t('service.signInAgain') }}</p>
           <div class="service-actions">
             <Button variant="outline" :loading="testing" :disabled="!draft.trim() && !account.sameOrigin" @click="testConnection">
-              {{ testing ? '正在测试…' : '测试连接' }}
+              {{ t(testing ? 'service.testing' : 'service.test') }}
             </Button>
-            <Button type="submit" variant="primary" :disabled="testing || !changed">保存地址</Button>
+            <Button type="submit" variant="primary" :disabled="testing || !changed">{{ t('service.save') }}</Button>
           </div>
         </div>
         <InlineNotice v-if="feedback" :role="feedback.tone === 'danger' ? 'alert' : 'status'" :tone="feedback.tone">
-          {{ feedback.text }}
+          {{ feedback.tone === 'success' ? t(feedback.key) : feedback.text }}
         </InlineNotice>
       </form>
     </SurfacePanel>
@@ -71,16 +72,16 @@ function saveAddress() {
     <SurfacePanel as="section" variant="raised" class="service-card" aria-labelledby="connection-title">
       <header class="service-heading connection-heading">
         <div class="service-heading-copy">
-          <h2 id="connection-title">当前配置</h2>
-          <p>保存地址后才会切换服务。</p>
+          <h2 id="connection-title">{{ t('service.current') }}</h2>
+          <p>{{ t('service.currentHint') }}</p>
         </div>
         <StatusBadge variant="raised">{{ connection }}</StatusBadge>
       </header>
       <dl class="connection-details">
-        <dt>生效地址</dt>
+        <dt>{{ t('service.addressInUse') }}</dt>
         <dd>{{ activeAddress }}</dd>
       </dl>
-      <p>{{ serviceOrigin || account.sameOrigin ? '本机功能不受服务切换影响。' : '配置服务后可登录，本机功能仍可离线使用。' }}</p>
+      <p>{{ t(serviceOrigin || account.sameOrigin ? 'service.localUnaffected' : 'service.offlineHint') }}</p>
     </SurfacePanel>
   </div>
 </template>

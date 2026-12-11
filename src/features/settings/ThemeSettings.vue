@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
+import { t } from '../../localization'
 import { SectionHeader, SurfacePanel, ZhijianIcons } from '../../ui'
 import { findPalette, palettes } from './theme-catalog'
 import { selectedTheme, setTheme } from './theme-preferences'
@@ -10,15 +11,15 @@ const active = computed(() => findPalette(selectedTheme.value) ?? palettes[0])
 
 <template>
   <SurfacePanel as="section" variant="raised" class="theme-settings" :aria-labelledby="id">
-    <SectionHeader :heading-id="id" title="外观主题" description="切换后即时生效，仅保存在本机。">
+    <SectionHeader :heading-id="id" :title="t('settings.theme')" :description="t('settings.themeHint')">
       <template #actions>
-        <span class="active-caption">当前 · {{ active.no }} {{ active.label }}</span>
+        <span class="active-caption">{{ t('settings.activeTheme', { number: active.no, theme: t(`settings.theme.${active.id}.label`) }) }}</span>
       </template>
     </SectionHeader>
     <div class="theme-grid" role="radiogroup" :aria-labelledby="id">
       <label v-for="theme in palettes" :key="theme.id" class="theme-label">
         <input class="zj-choice-input" type="radio" :name="id" :checked="selectedTheme === theme.id"
-          :aria-label="theme.no + ' ' + theme.label" :aria-describedby="id + '-' + theme.id" @change="setTheme(theme.id)">
+          :aria-label="theme.no + ' ' + t(`settings.theme.${theme.id}.label`)" :aria-describedby="id + '-' + theme.id" @change="setTheme(theme.id)">
         <span class="theme-tile zj-choice-indicator">
           <span class="theme-swatch zhijian-ui" :data-aye-swatch="theme.id" :data-aye-mode="theme.mode" aria-hidden="true">
             <span class="swatch-rail"><i></i><i></i><i></i></span>
@@ -26,10 +27,10 @@ const active = computed(() => findPalette(selectedTheme.value) ?? palettes[0])
               <span class="swatch-shelf"><i></i><i></i></span>
             </span>
           </span>
-          <span class="theme-caption"><span class="plate-no">{{ theme.no }}</span><span>{{ theme.label }}</span>
+          <span class="theme-caption"><span class="plate-no">{{ theme.no }}</span><span>{{ t(`settings.theme.${theme.id}.label`) }}</span>
             <ZhijianIcons.CheckIcon v-if="selectedTheme === theme.id" aria-hidden="true" class="active-check" />
           </span>
-          <span class="theme-detail" :id="id + '-' + theme.id">{{ theme.description }}</span>
+          <span class="theme-detail" :id="id + '-' + theme.id">{{ t(`settings.theme.${theme.id}.description`) }}</span>
         </span>
       </label>
     </div>

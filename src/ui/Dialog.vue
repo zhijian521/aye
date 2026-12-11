@@ -8,7 +8,8 @@ withDefaults(defineProps<{
   size?: 'sm' | 'md' | 'lg' | 'viewport'
   chrome?: 'standard' | 'floating-close'
   dismissible?: boolean
-}>(), { size: 'md', chrome: 'standard', dismissible: true })
+  closeLabel?: string
+}>(), { size: 'md', chrome: 'standard', dismissible: true, closeLabel: '关闭弹窗' })
 
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ closed: [] }>()
@@ -63,7 +64,7 @@ onBeforeUnmount(() => {
             <p v-if="description" :id="`${id}-description`" class="zj-dialog-description">{{ description }}</p>
           </div>
         </div>
-        <button type="button" class="zj-dialog-close" aria-label="关闭弹窗" :disabled="!dismissible" @click="open = false">
+        <button type="button" class="zj-dialog-close" :aria-label="closeLabel" :disabled="!dismissible" @click="open = false">
           <CloseIcon class="zj-icon" aria-hidden="true" />
         </button>
       </component>

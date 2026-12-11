@@ -21,7 +21,7 @@ function select(id: string) {
 <template>
   <nav ref="track" class="sidebar-nav" :class="{ 'has-indicator': indicator }" :aria-label="label">
     <span v-if="indicator" class="zj-selection-indicator sidebar-slider" :style="indicator" aria-hidden="true"></span>
-    <div v-for="group in groups" :key="group.label ?? group.items[0]?.id" class="nav-group">
+    <div v-for="(group, index) in groups" :key="group.items[0]?.id ?? index" class="nav-group">
       <div v-if="group.label" class="group-label">{{ group.label }}</div>
       <ul :aria-label="group.label">
         <li v-for="item in group.items" :key="item.id">

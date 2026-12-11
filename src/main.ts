@@ -4,6 +4,7 @@ import './app/theme.css'
 import { findPalette } from './features/settings/theme-catalog'
 import { selectedTheme } from './features/settings/theme-preferences'
 import App from './app/App.vue'
+import { i18n, initializeLanguage } from './localization'
 
 // Apply the persisted palette before the first render; switching only changes CSS.
 watch(selectedTheme, (theme) => {
@@ -12,4 +13,4 @@ watch(selectedTheme, (theme) => {
   root.dataset.ayeMode = findPalette(theme)?.mode ?? 'light'
 }, { immediate: true, flush: 'sync' })
 
-createApp(App).mount('#app')
+void initializeLanguage().then(() => { createApp(App).use(i18n).mount('#app') })

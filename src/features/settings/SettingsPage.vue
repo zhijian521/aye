@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { t } from '../../localization'
+import LanguageSettings from './LanguageSettings.vue'
 import { PageHeading } from '../../ui'
 import SearchEngineSettings from './SearchEngineSettings.vue'
 import ThemeSettings from './ThemeSettings.vue'
@@ -8,7 +10,8 @@ defineProps<{ description: string }>()
 
 <template>
   <div class="general-settings">
-    <PageHeading title="通用设置" :description="description" />
+    <PageHeading :title="t('settings.general')" :description="description" />
+    <LanguageSettings />
     <ThemeSettings />
     <SearchEngineSettings />
     <slot />

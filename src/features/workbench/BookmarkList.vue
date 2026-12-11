@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { Accessibility, KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
 import { DragDropProvider } from '@dnd-kit/vue'
-import type { DragDropProviderProps, DragEndEvent } from '@dnd-kit/vue'
+import type { DragDropProviderProps, DragEndEvent, DragStartEvent } from '@dnd-kit/vue'
 import { isSortable } from '@dnd-kit/vue/sortable'
 import { computed, nextTick, ref } from 'vue'
 
+import { t } from '../../localization'
 import type { Bookmark } from '../../contracts/bookmarks'
 import SortableBookmark from './SortableBookmark.vue'
 
@@ -17,7 +18,14 @@ const props = defineProps<{
 const optimisticBookmarks = ref<readonly Bookmark[]>()
 const displayedBookmarks = computed(() => optimisticBookmarks.value ?? props.bookmarks)
 const accessibility = Accessibility.configure({
-  screenReaderInstructions: { draggable: '按空格拾取书签，用方向键移动，再按空格放下，按 Esc 取消。' },
+  screenReaderInstructions: { get draggable() { return t('home.bookmarkKeyboard') } },
+  announcements: {
+    dragstart: ({ operation }: DragStartEvent) => {
+      const item = displayedBookmarks.value.find(bookmark => bookmark.id === operation.source?.id)
+      return item ? t('home.bookmarkDragStart', { title: item.title }) : undefined
+    },
+    dragend: ({ canceled }: DragEndEvent) => t(canceled ? 'home.bookmarkDragCancel' : 'home.bookmarkDragDrop'),
+  },
 })
 const plugins: DragDropProviderProps['plugins'] = defaults => [...defaults.filter(plugin => plugin !== Accessibility), accessibility]
 const keyboard = KeyboardSensor.configure({
@@ -65,7 +73,7 @@ async function drop(event: DragEndEvent) {
 
 <template>
   <DragDropProvider :plugins="plugins" :sensors="sensors" @drag-end="drop">
-    <ul class="bookmark-list" :class="{ 'is-compact': compact }" aria-label="书签列表">
+    <ul class="bookmark-list" :class="{ 'is-compact': compact }" :aria-label="t('home.bookmarkList')">
       <SortableBookmark v-for="(item, index) in displayedBookmarks" :id="item.id" :key="item.id" :index="index"
         :disabled="!!disabled || displayedBookmarks.length < 2">
         <slot :bookmark="item" :index="index" />

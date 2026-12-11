@@ -6,6 +6,7 @@
 | --- | --- |
 | `src/main.ts`、`src/app/` | Web 与 WebView 入口；应用外壳、导航、焦点、快捷键和依赖接线。 |
 | `src/features/` | 业务页面、状态和用例；`components/` 仅放组件库示例，不向业务提供数据。 |
+| `src/localization/` | 应用语言偏好、词表与格式化入口；可被组合层、业务和桌面 UI 使用，不依赖任何业务或 `src/ui`。 |
 | `src/contracts/` | 前端与桌面适配器共用的类型契约，不含运行时逻辑。 |
 | `src/desktop/`、`src-tauri/` | 分别封装 WebView 原生调用，以及 Rust 命令、SQLite、窗口权限和打包。 |
 | `src/ui/`、`src/lib.ts` | 可独立使用的 Vue 组件、主题、图标、类型与组件包入口。 |

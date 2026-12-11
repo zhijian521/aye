@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../localization'
 import { onMounted, onUnmounted } from 'vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 
@@ -89,16 +90,16 @@ async function perform(action: 'minimize' | 'toggleMaximize' | 'close' | 'startD
   <div class="window-drag-region" aria-hidden="true"
     @mousedown.left.prevent="prepareDrag" @mousemove="dragWindow" @mouseup="clearDrag" @mouseleave="clearDrag"
     @dblclick.left="perform('toggleMaximize')"></div>
-  <div class="window-controls" role="group" aria-label="窗口控制">
-    <button type="button" aria-label="最小化" v-tooltip:bottom="'最小化'" @click="perform('minimize')">
+  <div class="window-controls" role="group" :aria-label="t('window.controls')">
+    <button type="button" :aria-label="t('window.minimize')" v-tooltip:bottom="t('window.minimize')" @click="perform('minimize')">
       <MinusIcon />
     </button>
-    <button type="button" :aria-label="maximized ? '还原' : '最大化'"
-      v-tooltip:bottom="maximized ? '还原' : '最大化'" @click="perform('toggleMaximize')">
+    <button type="button" :aria-label="t(maximized ? 'window.restore' : 'window.maximize')"
+      v-tooltip:bottom="t(maximized ? 'window.restore' : 'window.maximize')" @click="perform('toggleMaximize')">
       <RestoreWindowIcon v-if="maximized" />
       <SquareIcon v-else />
     </button>
-    <button class="window-close" type="button" aria-label="关闭窗口" v-tooltip:bottom="'关闭窗口'" @click="perform('close')">
+    <button class="window-close" type="button" :aria-label="t('window.close')" v-tooltip:bottom="t('window.close')" @click="perform('close')">
       <CloseIcon />
     </button>
   </div>

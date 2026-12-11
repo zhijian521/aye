@@ -1,4 +1,6 @@
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
+
+import { t } from '../../localization'
 
 import { ZhijianIcons } from '../../ui'
 import type { NavigationGroup, NavigationItem } from '../../ui'
@@ -22,12 +24,15 @@ export function isControlExample(id: string): id is ControlExampleId {
 }
 
 interface CatalogGroup extends NavigationItem {
+  id: keyof typeof categoryLabels
   section: keyof typeof directorySections
   description: string
   items: readonly CatalogItem[]
 }
 
-const directorySections = { basics: '基础组件', resources: '图表与资源' }
+const directorySections = { basics: 'nav.componentBasics', resources: 'nav.componentResources' } as const
+const categoryLabels = { navigation: 'nav.componentNavigation', controls: 'nav.componentControls', content: 'nav.componentContent',
+  feedback: 'nav.componentFeedback', charts: 'nav.componentCharts', patterns: 'nav.componentPatterns', icons: 'nav.componentIcons' } as const
 
 export const componentGroups: readonly CatalogGroup[] = [
   { id: 'navigation', section: 'basics', label: '布局导航', icon: ZhijianIcons.SidebarToggleIcon, description: '应用外壳、侧栏、标签页、分页与文件树。', items: [
@@ -97,16 +102,16 @@ export const componentGroups: readonly CatalogGroup[] = [
 
 export const componentCatalog = componentGroups.flatMap(group => group.items.map(item => ({ ...item, categoryId: group.id })))
 
-export const componentNavigation: readonly NavigationGroup[] = Object.entries(directorySections).map(([section, label]) => ({
-  label,
-  items: componentGroups.filter(group => group.section === section).map(({ id, label, icon }) => ({ id, label, icon })),
-}))
+export const componentNavigation = computed<readonly NavigationGroup[]>(() => Object.entries(directorySections).map(([section, label]) => ({
+  label: t(label),
+  items: componentGroups.filter(group => group.section === section).map(({ id, icon }) => ({ id, label: t(categoryLabels[id]), icon })),
+})))
 
 export function searchComponents(query: string) {
   const term = query.trim().toLowerCase()
-  return componentGroups.map(({ label, items }) => ({
-    label,
-    items: items.filter(item => `${item.id} ${item.label} ${label}`.toLowerCase().includes(term))
+  return componentGroups.map(({ id, label, items }) => ({
+    label: t(categoryLabels[id]),
+    items: items.filter(item => `${item.id} ${item.label} ${label} ${t(categoryLabels[id])}`.toLowerCase().includes(term))
       .map(({ id, icon }) => ({ id, label: id, icon })),
   })).filter(({ items }) => items.length)
 }
@@ -117,7 +122,7 @@ export interface ComponentLocation {
 }
 
 export function useComponentDirectory() {
-  const category = ref(componentGroups[0].id)
+  const category = ref<string>(componentGroups[0].id)
   const navigationRequest = shallowRef<ComponentLocation>()
 
   function selectCategory(id: string) {

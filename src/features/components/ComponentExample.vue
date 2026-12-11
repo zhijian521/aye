@@ -192,7 +192,7 @@ function selectRailDemo(id: string) {
           <Button variant="primary" @click="demoDialogOpen = true">打开示例弹窗</Button>
           <Button @click="demoViewportDialogOpen = true">打开近全窗弹窗</Button>
         </div>
-        <Dialog v-model:open="demoViewportDialogOpen" title="近全窗弹窗" size="viewport" chrome="floating-close">
+        <Dialog v-model:open="demoViewportDialogOpen" title="近全窗弹窗" close-label="关闭阅读预览" size="viewport" chrome="floating-close">
           <p>正文从弹窗顶部开始，右上角悬浮关闭，不占用标题栏空间。</p>
         </Dialog>
         <Dialog v-model:open="demoDialogOpen" title="编辑示例" description="按 Esc 关闭，或者开启保护后试一下。" :dismissible="!demoDialogLocked">

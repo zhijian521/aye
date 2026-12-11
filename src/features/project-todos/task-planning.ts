@@ -14,6 +14,7 @@ export function projectDisplayName(project: Pick<TodoProject, 'id' | 'title'>) {
   return project.id === inboxProjectId ? t('todos.inbox') : project.title
 }
 
+// 待办视图与首页共用归类规则。已过截止日的未完成任务优先归入逾期。
 export function todayTaskSection(task: ProjectTask, today: string) {
   if (task.completed) return
   if (task.dueDate && task.dueDate < today) return 'overdue'

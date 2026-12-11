@@ -1,6 +1,6 @@
 # Aye 账号服务
 
-独立部署的 Node.js 24 / Fastify / MySQL（InnoDB）模块化单体，提供注册码注册、会话、资料、管理、待办清单、习惯与笔记文档同步。注册时，创建账号、个人工作台元数据与核销注册码在同一事务中完成。数据归属见[架构说明](../docs/architecture.md#数据归属与权限)。
+独立部署的 Node.js 24 / Fastify / MySQL（InnoDB）模块化单体，提供注册码注册、会话、资料与管理，以及待办清单、习惯、笔记与书签同步。注册时，创建账号、个人工作台元数据与核销注册码在同一事务中完成。数据归属见[架构说明](../docs/architecture.md#数据归属与权限)。
 
 ## 模块边界
 
@@ -23,9 +23,9 @@
 
 ### 使用现有测试数据库
 
-将 `server/.env` 指向测试数据库，可以使用远程测试库。运行 `npm run build` 后执行 `npm start`。修改接口后重新构建并重启本地进程即可。服务默认监听 `127.0.0.1:3100`，访问 `/api/v1/health` 检查是否就绪。
+将 `server/.env` 指向已初始化的测试库（可使用远程测试库）。运行 `npm run build`；若测试库尚有未应用的迁移，先确认目标库与备份，再运行 `npm run migrate`。最后执行 `npm start` 启动。默认通过 `http://127.0.0.1:3100/api/v1/health` 检查就绪状态；修改接口后重新构建并重启。
 
-另开终端从仓库根目录运行 `npm run dev` 或 `npm run desktop:dev`。清空「设置 → 通用 → 服务连接」的自定义地址后，开发客户端通过同源代理访问本地 API。代理读取 `server/.env` 的 `PORT`，改端口后重启两边。用已打包的桌面版联调时，显式填写本机回环地址，如 `http://127.0.0.1:3100`。
+另开终端从仓库根目录运行 `npm run dev` 或 `npm run desktop:dev`。清空「设置 → 通用 → 服务连接」的自定义地址后，开发客户端通过同源代理访问本地 API。代理优先读取启动环境的 `PORT`，其次是 `server/.env` 的 `PORT`；改端口后重启两边并确认配置一致。用已打包的桌面版联调时，显式填写本机回环地址，如 `http://127.0.0.1:3100`。
 
 本地 DNS 无法正确解析书签图标的域名时，在 `server/.env` 设置 `AYE_BOOKMARK_DNS_OVER_HTTPS=true` 后重启 API。该选项默认关闭，开启后使用 Google DNS over HTTPS 解析图标来源域名，仍然只连接通过校验的公网 IP。
 
@@ -33,13 +33,13 @@
 
 在确认目标后运行 `npm run admin:init`。它会构建并显示库名和主机，确认用户名与密码后输入 `YES` 进行迁移并创建管理员。命令隐藏密码输入并保留现有同名账号。创建失败时可在修正问题后重试，已完成的迁移会保留。
 
-远程直连 MySQL 要使用 TLS；生产使用与证书匹配的域名。仅有 IP 时优先使用 SSH 隧道，或同机部署并通过回环访问。自签证书优先配置可信 CA；临时开发跳过证书验证仅用示例中的专用开关，不关闭全局 TLS 验证。
+远程直连 MySQL 开启 `MYSQL_TLS=true`，生产使用与证书匹配的域名。自签证书优先通过 `MYSQL_CA_FILE` 指定可信 CA；仅有 IP 时可用 SSH 隧道，或同机通过回环访问。临时联调必须保留 TLS；仅 `NODE_ENV=development` 时可使用 `MYSQL_DEV_SKIP_CERT_VERIFY=true`，不关闭全局 TLS 验证。
 
 ## 宝塔部署与升级
 
-- **运行**：Node 项目工作目录设为 `server/`，保留锁文件与 `migrations/`。安装依赖、构建、迁移后以 `npm start` 启动。生产 `.env` 单独管理并限制读取权限；服务目录不能作为静态网站根目录。
-- **反代**：Nginx 经 HTTPS 将 `/api/v1/` 转到 `http://127.0.0.1:3100`（或 `.env` 中的 `PORT`；现有 Aye 宝塔站点配置为 `4015`，Node 项目与 Nginx 上游保持一致）；勿公开 Node 端口。如需部署网页，静态根目录指向仓库根的前端构建产物 `dist/`，不是 `server/dist/`。Nginx 用 `proxy_set_header X-Forwarded-For $remote_addr;` 覆盖客户端传入的头，同时设置 `TRUST_LOCAL_PROXY=true` 并重启服务，避免登录限流共享同一个代理 IP。本地直连保持 `false`。
-- **升级**：备份并验证可恢复，再依次执行 `npm ci`、`npm run build`、`npm run migrate`，重启后检查健康状态。迁移账号可按需授予建表权限，运行账号仅授权业务库所需操作。服务启动会验证表结构，并定期批量清理过期会话。
+- **工作目录**：宝塔 Node 项目指向 `server/`，保留锁文件与 `migrations/`。生产 `.env` 单独管理并限制读取权限；服务目录不能作为静态网站根目录。
+- **反代**：Nginx 经 HTTPS 将 `/api/v1/` 转到 `http://127.0.0.1:3100`（示例；以服务实际监听的 `PORT` 为准，Node 项目与 Nginx 上游必须一致）；勿公开 Node 端口。如需部署网页，静态根目录指向仓库根的前端构建产物 `dist/`，不是 `server/dist/`。Nginx 用 `proxy_set_header X-Forwarded-For $remote_addr;` 覆盖客户端传入的头，同时设置 `TRUST_LOCAL_PROXY=true` 并重启服务，避免登录限流共享同一个代理 IP。本地直连保持 `false`。
+- **启动与升级**：已有库先备份并验证可恢复，再依次执行 `npm ci`、`npm run build`、`npm run migrate`，最后用 `npm start` 启动或在宝塔重启，检查健康状态。迁移账号可按需授予建表权限，运行账号仅授权业务库所需操作。服务启动会验证表结构，并定期批量清理过期会话。
 - **发布检查**：在宝塔服务器的 `server/` 工作目录执行 `npm run deploy:check -- https://aye-api.yuwb.dev`。命令分别检查 `127.0.0.1:$PORT/api/v1/health` 和公网入口，失败退出非零。本机就绪但公网返回 502 时，先核对宝塔进程监听端口和 Nginx 上游。省略域名只检查本机。
 - **日志**：`AYE_LOG_LEVEL=info` 默认输出结构化请求日志；`X-Request-Id` 可用于查找同一次请求。日志不写令牌、查询参数、请求体或 SQL 错误正文。部署后可通过宝塔进程日志查看状态码、接口、耗时和失败类别。
 - **非交互运维**：构建后可分开运行 `npm run migrate` 与 `npm run admin:create -- <用户名>`。`npm run admin:reset -- <用户名>` 可重设已有管理员密码并撤销其会话。两个账号命令都从标准输入读取密码，不从命令参数读取。
@@ -131,7 +131,7 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 
 `POST /api/v1/habits/changes` 带客户端比较的云端 `revision` 和 1–256 条 `changes`。条目为 `{ type: "goal", habitId, value }` 或 `{ type: "record", habitId, recordId, value }`，其中 `value: null` 表示删除，目标删除会同时产生打卡删除。目标值包括 `title`、`period`、`unit`、`target`、`paused`、`position`；打卡值包括 `date`、`amount`。返回 `{ status: "saved" | "conflict", revision }`。每批原子写入；断网或丢回执后先读修订号再合并，不盲重放。保留删除标记，避免长期离线的设备复活已删除的数据。
 
-旧版 `/habits` 保留 240 KiB 快照上限。已转换的账号从相同数据重建快照；超过旧版容量时读写返回 413，不截断和覆盖。已转换账号的两种写入接口都拒绝恢复已删除的习惯；普通的新增、编辑和打卡仍使用原协议。新版客户端仅在增量接口不存在（HTTP 404）时回退旧协议。离线仍可访问本机记录；卡片默认显示 30 条，按需继续展示。未归属的本机记录仍需用户确认迁入。项目待办和笔记的存储方式没有改变。
+旧版 `/habits` 保留 240 KiB 快照上限。已转换的账号从相同数据重建快照；超过旧版容量时读写返回 413，不截断和覆盖。已转换账号的两种写入接口都拒绝恢复已删除的习惯；普通的新增、编辑和打卡仍使用原协议。新版客户端仅在增量接口不存在（HTTP 404）时回退旧协议。
 
 ### 笔记文档
 

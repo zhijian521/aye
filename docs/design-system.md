@@ -6,7 +6,7 @@
 
 - [`src/ui/theme.css`](../src/ui/theme.css) 提供组件库的默认灰阶与语义变量，组件只消费 `--zj-*`，不感知 Aye 的主题 ID 或设置状态。
 - [`src/app/theme.css`](../src/app/theme.css) 将[色板](../src/app/theme-palettes.css)映射为组件角色，用 `html[data-aye-theme]` 将配色映射到每个 `.zhijian-ui`。业务模块不用为每个主题维护 CSS。设置预览复用同一色板；显式挂到 `body` 的浮层仍需 `.zhijian-ui` 容器。桌面窗口的透明外圈不随主题着色。
-- 「设置 → 通用 → 外观主题」提供八套配色，原岩灰作为默认主题排在第一张卡片；其余先亮色、后暗色，连续编号。切换即时生效，仅保存在本机。已移除或无法识别的主题会回退原岩灰。
+- 「设置 → 通用 → 外观主题」将默认的原岩灰排在第一张；其余先亮色、后暗色，连续编号。切换即时生效，仅保存在本机。已移除或无法识别的主题会回退原岩灰。
 - 增删主题：同步修改 [theme-catalog.ts](../src/features/settings/theme-catalog.ts) 的编号、ID 和明暗标记，以及色板文件的同名条目。编号是显示顺序，可重排；已保存主题的 ID 保持稳定。原岩灰直接复用组件库默认变量，不另建色板。前景、辅助文字、主按钮及选中图标检查对比度；深色模式单独调整状态色和原生表单控件，桌面透明区域不着色。
 
 | 用途 | 变量 |
@@ -50,23 +50,15 @@ const sidebarOpen = ref(true)
 
 `SurfacePanel` 的静态面板（`variant="quiet"`）可通过作用域内的 `--zj-panel-quiet-background` 统一设置背景，例如在模块根容器设置 `--zj-panel-quiet-background: var(--zj-surface)`；无需逐个卡片指定颜色。
 
-| 能力 | 公共组件 |
-| --- | --- |
-| 基础控件 | `Button`、`IconButton`、`SegmentedControl`、`Kbd`、`Switch`、`SelectField`、`TextField`、`TextareaField`、`DateTimeField`、`FileField`、`Checkbox` |
-| 布局 | `AppShell`（`rail` / `sidebar` / `header` / 默认插槽；可控制侧栏挂载） |
-| 导航与身份 | `IconRail`、`RailFlyout`、`ActionMenu`、`SidebarNav`、`SidebarToggle`、`ProfileHeader`、`Tabs`、`Pagination`、`ZhijianIcons` |
-| 交互与数据展示 | `SearchField`、`DocumentTree`、`ActionRow`、`MetricCard`、`MetricBreakdown`、`CountBadge`、`DataTable`、`ProgressIndicator` |
-| 结构与状态 | `PageHeading`、`SectionHeader`、`SurfacePanel`、`ShortcutCard`、`EmptyState`、`LoadingState`、`StatusBadge`、`InlineNotice`、`MessageHost` / `createMessageQueue`、`IndicatorDot`、`Disclosure`、`Dialog`、`ConfirmDialog` |
-| 队列与活动 | `QueueItem`、`StatusRow`、`ActivityStrip` |
-| 图表 | `DotDistributionChart`、`IsometricBarChart` |
+组件公开导出以仓库中的 [`src/ui/index.ts`](../src/ui/index.ts) 为准；用法见下文和应用内示例。
 
-`AppShell` 的 `headerPlacement` 默认是 `full`，顶栏保持跨列；桌面工作台和组件库预览使用 `content`，二级侧栏占满左列，顶栏和内容面板共用 `--zj-shell-content-inset`。`--zj-shell-height` 设置外壳最小高度；未设置时，窄视口按内容高度布局。可用 `--zj-sidebar-width` 调整侧栏宽度、`--zj-shell-toolbar-gap` 调整工具条到面板的间距。配合 `keepSidebarMounted` 可在保留菜单和搜索状态的同时实现收合过渡；收起的侧栏不可聚焦。`SidebarToggle` 通过 `expanded` 表达状态并发出 `toggle`。图标采用与二级导航共用的灰色窗框与近黑竖条：展开时竖条在左，收起时在右。允许用 `expandLabel` 和 `collapseLabel` 本地化操作名称，不依赖 Tauri。真实的窗口控制由桌面应用通过顶栏插槽接入。应用在切换分区并完成渲染后，可通过 `AppShell` 的模板 ref 调用 `scrollSidebarToTop()`，无须查询组件内部类名；未挂载侧栏时该方法不会执行滚动。
+`AppShell` 的 `headerPlacement` 默认是 `full`，顶栏保持跨列；桌面工作台和组件库预览使用 `content`，二级侧栏占满左列，顶栏和内容面板共用 `--zj-shell-content-inset`。`--zj-shell-height` 设置外壳最小高度；未设置时，窄视口按内容高度布局。可用 `--zj-sidebar-width` 调整侧栏宽度、`--zj-shell-toolbar-gap` 调整工具条到面板的间距。配合 `keepSidebarMounted` 可在保留菜单和搜索状态的同时实现收合过渡；收起的侧栏不可聚焦。`SidebarToggle` 通过 `expanded` 表达状态并发出 `toggle`。允许用 `expandLabel` 和 `collapseLabel` 本地化操作名称，不依赖 Tauri。真实的窗口控制由桌面应用通过顶栏插槽接入。应用在切换分区并完成渲染后，可通过 `AppShell` 的模板 ref 调用 `scrollSidebarToTop()`，无须查询组件内部类名；未挂载侧栏时该方法不会执行滚动。
 
 `Tabs` 默认让选中面板进入 Tab 顺序，纯文本内容也能通过键盘到达。如果面板开头已经有键盘可达的控件，可传 `:focus-panel="false"` 直接让 Tab 到达该控件。
 
 `SearchField` 使用 `label` 作为输入框的可访问名称，`placeholder` 提供框内提示，`maxlength` 可选，用于限制输入长度。
 
-`Pagination` 使用「上一页、数字页码、下一页」布局，翻页箭头复用 `IconButton`，数字复用 `Button`。`size="md"`（默认）与 `size="sm"`（小尺寸）沿用按钮尺寸，窄容器下自动收紧，管理中心使用小尺寸。当前页以深灰按钮和 `aria-current="page"` 标记。数字 `v-model` 从第 1 页开始，由调用方加载或切分数据。已知总页数时传非负整数 `page-count`（0 按单个空白页处理），页数较多时保留首尾和当前页附近的页码，用省略号标记未展示区间。不知道总页数时只传 `has-next-page`，展示前面已知页和确认可到达的下一页，不猜测总页数。调用方负责在数据范围变化时重置或校正当前页。`label` 区分分页导航，页码更新通过状态区域播报；`disabled` 可用于锁定请求期间的操作，保留已有焦点。
+`Pagination` 使用「上一页、数字页码、下一页」布局，翻页箭头复用 `IconButton`，数字复用 `Button`。`size="md"`（默认）与 `size="sm"`（小尺寸）沿用按钮尺寸，窄容器下自动收紧。当前页以深灰按钮和 `aria-current="page"` 标记。数字 `v-model` 从第 1 页开始，由调用方加载或切分数据。已知总页数时传非负整数 `page-count`（0 按单个空白页处理），页数较多时保留首尾和当前页附近的页码，用省略号标记未展示区间。不知道总页数时只传 `has-next-page`，展示前面已知页和确认可到达的下一页，不猜测总页数。调用方负责在数据范围变化时重置或校正当前页。`label` 区分分页导航，页码更新通过状态区域播报；`disabled` 可用于锁定请求期间的操作，保留已有焦点。
 
 `ProfileHeader` 支持 `compact`、`actions` 和描述或邮件；`IconRail` 默认以 `aria-current="page"` 标记当前页；用于一级分区时可传 `currentKind="location"` 标记当前位置，`settingsActive` 也遵循这一设置。`select` 会在每次点选时触发，即使分区已经选中；`v-model` 仍用于绑定当前项。面向开发者的代码示例保留等宽字体，应用文案、按钮、输入和数字统一走圆体栈。正文、标题和强调文字统一使用 400；保留语义标签，但不使用浏览器默认粗体或合成粗体。
 
@@ -74,13 +66,9 @@ const sidebarOpen = ref(true)
 
 `PageHeading` 默认使用 18 px 主标题和 12 px 说明，工作台二级侧栏标题保持 16 px。说明在主标题后按文字基线对齐，空间不足时自然换行；右侧操作区可独立换行。可用 `description` 插槽放置面包屑等内容，沿用说明的字号和位置。
 
-通用界面图标统一从 `ZhijianIcons` 取用。导航、文档、同步状态等图形以圆角轮廓搭配次级灰线或内填色，不另加底板；勾选、关闭、加减、翻页等小尺寸操作保留单线。工作台一级导航为 18 px，二级菜单和浮出菜单为 16 px。图标默认随 `currentColor`，次级色在此基础上降低不透明度，所以警告、删除、同步状态与深底按钮仍沿用各自的语义色。导航可用 `--zj-icon-detail` 和 `--zj-icon-outline` 分别覆盖主色与次级色，特殊尺寸可用 `--zj-icon-stroke-width` 微调线宽。独立 SVG 默认宽高为 `1em`，可用 CSS 或 `width` / `height` 调整。品牌、头像、梦幻助手书法「梦」和游戏素材，以及图表、面板角标不属于通用图标。
+通用图标使用 `ZhijianIcons`，默认 `1em` 并继承 `currentColor`，次级线条或填色降低不透明度；小尺寸操作可用单线图标。导航可用 `--zj-icon-detail` / `--zj-icon-outline` 调整双色，必要时用 `--zj-icon-stroke-width` 调线宽。图标按钮要有可访问名称，内部 SVG 作为装饰隐藏。品牌、头像和游戏素材不属于通用图标。
 
-笔记工具栏和目录操作从 `ZhijianIcons` 复用 `CodeIcon`、`PencilIcon`、`MoreHorizontalIcon`、`SidebarToggleIcon`、`HomeIcon`、`FilePlusIcon` 和 `FolderPlusIcon`。右侧目录开关将展开和收起的竖条位置镜像。
-
-`GlobeIcon` 用于在浏览器中打开网页或搜索结果，以深灰色圆形轮廓和浅灰色经纬线呈现。
-
-「组件库 → 图标资源」直接读取 `ZhijianIcons`，图标名可复制，每格只放一个图形。侧栏开关展开时竖条在左，收起时镜像到右，共用 `SidebarToggleIcon`。图库不重复展示 `SidebarToggle` 按钮，也不单列面板角标、复选框勾线和下拉选择箭头的控件预览。给图标按钮提供可访问名称，SVG 自身作为装饰隐藏。
+「组件库 → 图标资源」每格展示一个图形，侧栏双向共用 `SidebarToggleIcon`，不重复列按钮或控件内部的装饰（角标、勾线、下拉箭头）。
 
 主题统一关闭按钮、操作菜单、导航链接、折叠标题和选项标签的文字选择。表单输入、正文、代码和图标组件名可继续选择复制。
 
@@ -88,15 +76,11 @@ const sidebarOpen = ref(true)
 
 `ActionMenu` 是卡片等局部操作专用的紧凑浮层，不显示重复标题，也不替换 `RailFlyout`。两者共用 `--zj-select-menu` 灰色背景。传入可访问名称 `label` 和 `ActionMenuItem[]`（`id`、`label`，可选 `icon`）；默认插槽将 `triggerAttrs` 绑定到按钮，并在点击时调用 `openMenu`。鼠标悬停或按右／下方向键也可打开；点击或方向键打开后聚焦首项，可用 Tab 切换。按 Esc 或选中操作时回到触发按钮，`select` 返回操作 ID。浮层对齐按钮右侧，空间不足时向上展开；遵循减少动画设置。禁用时传入 `disabled`，同时禁用触发按钮。
 
-独立菜单按钮可绑定默认插槽的 `openMenu` 作为点击处理函数。点击或通过键盘激活按钮后，焦点移到第一项。
-
 `vTooltip` 可从 `zhijian-ui` 导入，在原生元素或单根按钮上使用，例如 `<Button v-tooltip:bottom="'关闭示例，不保存任何数据。'">完成</Button>`。普通提示共享同一款深灰浮层，适合补充名称或简短说明，不替代按钮的可访问名称，也不放链接、按钮或必须阅读的内容。默认优先在上方，支持 `top`、`bottom`、`left`、`right`，空间不足时自动换边。鼠标稍停或键盘聚焦后显示，支持把鼠标移入浮层阅读，也可用 Esc 关闭；尊重减少动态效果设置。侧栏收起时，有分组菜单的 `IconRail` 入口只打开 `RailFlyout`，不叠加普通提示。
 
 `Dialog` 是可独立打包的原生模态外壳：通过 `v-model:open` 控制，`title` 提供可访问名称，可选 `description`、`size`（`sm` / `md` / `lg` / `viewport`）。`viewport` 在当前窗口内四周留边并填满可用高度，正文填充标题和页脚之间的区域。默认内容可滚动，`icon` 和 `footer` 可选。阅读场景可使用 `chrome="floating-close"` 隐藏标题栏及页脚，正文从上内边距开始，关闭按钮悬浮在正文右上角；`title` 和 `description` 仍供辅助技术读取。原生模态负责阻止背景交互及管理焦点；用 `autofocus` 指定首次聚焦。右上关闭、Esc 和点击遮罩都受 `dismissible` 约束，保存中可禁止意外关闭，保存成功由调用方更新 `open`；原生关闭完成后发出 `closed` 事件。组件不提供业务验证，不访问 Tauri；业务弹窗使用同一外壳，不各自实现遮罩和焦点逻辑。
 
-`SurfacePanel` 仅提供 `raised`、`glass` 和 `quiet` 三种材质。总览和实验图使用 `quiet`，不另铺高亮底色。默认无角标；`corners`（`true`）保留左上、左下双线角标，`corners="all"` 则显示四角。角标只作装饰，不遮挡操作。
-
-「今天要做」色样展示待办任务卡使用的无角标浮起面板。
+`SurfacePanel` 仅提供 `raised`、`glass` 和 `quiet` 三种材质。默认无角标；`corners`（`true`）保留左上、左下双线角标，`corners="all"` 则显示四角。角标只作装饰，不遮挡操作。
 
 `ShortcutCard` 组合四角浮起面板与操作行，列数随卡片宽度调整。传入 `readonly ShortcutItem[]`，每项提供唯一 `id`、`label`，以及可选的 `icon` 和 `description`。点击或通过键盘激活时发出 `select`，参数为入口 ID，由调用方决定如何处理；卡片不依赖应用路由。
 
@@ -163,18 +147,10 @@ const sidebarOpen = ref(true)
 - 预览按用途分组，支持中文名、组件名和分类搜索。窄窗口目录独立滚动，不将预览推到整个菜单之后。单组件页统一标题、预览和导入信息；组合样板是示例，不展示不存在的包导出。样板使用可独立运行的假数据，不访问桌面 API 或业务存储。
 - 检查 700 px 窄窗口、宽窗口、键盘焦点和减少动态效果。区分「控件间对齐」与「布局需要换行」；换行后仍保留相同的阅读顺序。新增颜色必须在当前各套主题的表面上检查文字与焦点对比。
 
-
 ## 离线字体资产
 
 - 英文／数字：Nunito Variable，使用锁定的 `@fontsource-variable/nunito` 正体 WOFF2，项目只使用 400 字重。升级依赖后核对 `src/ui/fonts/fonts.css` 中的子集范围及授权文本。
 - 中文：**Zhijian Rounded SC**，由 [Resource Han Rounded v0.990](https://github.com/CyanoHao/Resource-Han-Rounded/releases/tag/v0.990) 的简体字 `RHR-CN-0.990.7z` 派生，仅保留 GB 2312 字符及可用的标点，仅提供常规（400）字重。未覆盖的字回退到 Microsoft YaHei 或系统字体。中文字体文件约 1.16 MB。
 - 两套字体均按 SIL OFL 1.1 分发。授权正本在 `public/licenses/`，Vite 随应用与组件包复制；运行时不访问字体 CDN。
 
-仅在维护中文字体资产时需要 Python。先下载并核对原始 `.7z`（SHA-256：`e7005f7b4a7a0b8352d32c4a1358ff47564eb73be7fdb2db00d9f792755e9dc7`），从中解出原始 `ResourceHanRoundedCN-Regular.ttf`，然后运行：
-
-```powershell
-python -m pip install fonttools==4.63.0 brotli==1.2.1
-python scripts/subset-rounded-font.py <包含原始 Regular 字体的目录>
-```
-
-生成物写入 `src/ui/fonts/`，用修改后名称区分上游，保留授权与署名。不要将原始大字体、压缩包或系统商业字体提交入库。
+中文 WOFF2 已存放在 `src/ui/fonts/`，开发与构建直接使用，无需 Python。原始压缩包的 SHA-256 为 `e7005f7b4a7a0b8352d32c4a1358ff47564eb73be7fdb2db00d9f792755e9dc7`，源字体为 `ResourceHanRoundedCN-Regular.ttf`。替换字体时保留授权与署名，并用修改后的名称区分上游；不要提交原始大字体、压缩包或系统商业字体。

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Accessibility, KeyboardSensor } from '@dnd-kit/dom'
+import { Accessibility, KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
 import { DragDropProvider } from '@dnd-kit/vue'
 import type { DragDropProviderProps, DragEndEvent } from '@dnd-kit/vue'
 import { isSortable } from '@dnd-kit/vue/sortable'
@@ -24,7 +24,12 @@ const keyboard = KeyboardSensor.configure({
   keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Tab'], up: ['ArrowUp'],
     down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'] },
 })
-const sensors: DragDropProviderProps['sensors'] = defaults => [...defaults.filter(sensor => sensor !== KeyboardSensor), keyboard]
+const bookmarkDragDelay = 300
+const pointer = PointerSensor.configure({
+  activationConstraints: [new PointerActivationConstraints.Delay({ value: bookmarkDragDelay, tolerance: 8 })],
+})
+const sensors: DragDropProviderProps['sensors'] = defaults =>
+  [...defaults.filter(sensor => sensor !== KeyboardSensor && sensor !== PointerSensor), keyboard, pointer]
 
 async function drop(event: DragEndEvent) {
   const { source, target } = event.operation

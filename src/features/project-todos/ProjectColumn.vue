@@ -2,7 +2,7 @@
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers'
 import { SortableKeyboardPlugin } from '@dnd-kit/dom/sortable'
 import { useSortable } from '@dnd-kit/vue/sortable'
-import { ChevronRightIcon, MoveHorizontalIcon, PlusIcon, TrashIcon } from '../../ui/icons'
+import { ChevronRightIcon, PlusIcon, TrashIcon } from '../../ui/icons'
 import { computed, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
@@ -18,7 +18,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ edit: []; remove: []; add: []; 'open-task': [task: ProjectTask]; restored: [] }>()
 const column = useTemplateRef<InstanceType<typeof SurfacePanel>>('column')
-const dragHandle = useTemplateRef<HTMLButtonElement>('dragHandle')
 const pending = computed(() => props.project.tasks.filter(task => !task.completed))
 const completed = computed(() => props.project.tasks.filter(task => task.completed))
 const groups = computed(() => [pending.value, completed.value])
@@ -33,7 +32,7 @@ const { isDragging, isDropTarget } = useSortable({
   modifiers: [RestrictToHorizontalAxis],
   index: () => props.sortIndex,
   element: () => props.project.archived ? null : column.value?.$el,
-  handle: dragHandle,
+  // 长按整列拖动；键盘拾取由看板传感器限定在列标题上。
   disabled: () => props.busy || !props.canReorder || props.project.archived,
   // 由服务端确认顺序，避免默认插件先改动 DOM。
   plugins: [SortableKeyboardPlugin],
@@ -53,12 +52,15 @@ async function restoreProject() {
 </script>
 
 <template>
-  <SurfacePanel :id="`project-todos-${project.id}`" ref="column" as="article" class="project-column"
+  <SurfacePanel :id="`project-todos-${project.id}`" ref="column" as="article" role="article" class="project-column"
     :class="{ 'is-dragging': isDragging, 'is-drop-target': isDropTarget && !isDragging }" :aria-labelledby="`project-title-${project.id}`">
     <header class="column-heading">
       <div class="column-title-row">
         <div class="column-copy">
-          <h2 :id="`project-title-${project.id}`">{{ project.title }}</h2>
+          <h2 :id="`project-title-${project.id}`" class="column-drag-title"
+            :tabindex="!project.archived && canReorder ? 0 : undefined"
+            :aria-roledescription="!project.archived && canReorder ? '可拖动项目' : undefined"
+            :aria-keyshortcuts="!project.archived && canReorder ? 'Space' : undefined">{{ project.title }}</h2>
           <p v-if="project.description" class="column-description" :title="project.description">{{ project.description }}</p>
           <div class="column-progress">
             <span>{{ completed.length }}/{{ project.tasks.length }} 项已完成</span>
@@ -68,11 +70,6 @@ async function restoreProject() {
         <div v-if="!project.archived" class="column-actions">
           <IconButton v-tooltip:top="'添加待办'" :icon="PlusIcon" size="sm" label="添加待办" aria-haspopup="dialog"
             :aria-disabled="busy" @click="!busy && emit('add')" />
-          <button ref="dragHandle" class="drag-handle" type="button" :aria-disabled="busy || !canReorder"
-            :aria-label="`拖动排序：${project.title}`" aria-keyshortcuts="Space Enter"
-            title="按空格拾取，使用左右方向键移动，再按空格放下">
-            <MoveHorizontalIcon class="zj-icon" aria-hidden="true" />
-          </button>
           <ActionMenu :label="`项目操作：${project.title}`" :items="actionItems" :disabled="busy" @select="selectAction">
             <template #default="{ triggerAttrs, openMenu }">
               <IconButton v-bind="triggerAttrs" :icon="ZhijianIcons.MoreHorizontalIcon" size="sm"
@@ -151,23 +148,10 @@ async function restoreProject() {
 }
 .column-actions :deep(.zj-icon) { inline-size: 15px; block-size: 15px; }
 .column-actions :deep(button[aria-disabled='true']) { opacity: .45; }
-.drag-handle {
-  display: grid;
-  place-items: center;
-  inline-size: var(--zj-control-height-sm, 28px);
-  block-size: var(--zj-control-height-sm, 28px);
-  padding: 0;
-  border: 0;
-  border-radius: var(--zj-radius, 10px);
-  color: inherit;
-  background: transparent;
-  cursor: grab;
-  touch-action: none;
-}
-.drag-handle[aria-disabled='true'] { cursor: default; }
-.drag-handle:hover:not([aria-disabled='true']),
-.is-drop-target .drag-handle { background: var(--zj-control-track); }
-.is-dragging .drag-handle { cursor: grabbing; }
+.column-heading { user-select: none; }
+.column-drag-title { border-radius: 4px; }
+.column-drag-title:focus-visible { outline: 2px solid var(--zj-button-primary-surface); outline-offset: 2px; }
+.is-dragging .column-heading { cursor: grabbing; }
 .task-scroll { overflow: hidden auto; overscroll-behavior-y: contain; scrollbar-width: thin; padding: 10px; }
 .column-empty { margin: 4px 2px; color: var(--zj-muted, #383838); font-size: 12px; }
 .task-group + details { margin-block-start: 8px; }

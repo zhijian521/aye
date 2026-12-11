@@ -2,8 +2,8 @@
 import { RestrictToVerticalAxis } from '@dnd-kit/abstract/modifiers'
 import { SortableKeyboardPlugin } from '@dnd-kit/dom/sortable'
 import { useSortable } from '@dnd-kit/vue/sortable'
-import { GripIcon, LinkIcon } from '../../ui/icons'
-import { computed, nextTick, useTemplateRef } from 'vue'
+import { LinkIcon } from '../../ui/icons'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand } from '../../contracts/project-todos'
 import { Checkbox, SurfacePanel } from '../../ui'
@@ -22,7 +22,6 @@ const props = defineProps<{
 const emit = defineEmits<{ open: [] }>()
 const row = useTemplateRef<InstanceType<typeof SurfacePanel>>('row')
 const rowElement = computed<HTMLLIElement | undefined>(() => row.value?.$el)
-const handle = useTemplateRef<HTMLButtonElement>('handle')
 const group = computed(() => `tasks:${props.projectId}:${props.task.completed}`)
 const sortable = useSortable({
   id: () => `task:${props.projectId}:${props.task.id}`,
@@ -31,16 +30,25 @@ const sortable = useSortable({
   accept: group,
   index: () => props.index,
   element: () => props.archived || !props.canReorder ? null : rowElement.value,
-  handle,
   data: () => ({ projectId: props.projectId, taskId: props.task.id }),
   disabled: () => props.archived || props.busy || !props.canReorder,
   modifiers: [RestrictToVerticalAxis],
   plugins: [SortableKeyboardPlugin],
 })
 const { isDragging, isDropTarget } = sortable
+// 长按拖动结束后松手会产生一次点击：拖动刚结束时短暂忽略，由标题和勾选框自行判断。
+// 不在行上挂捕获监听，避免影响子按钮自身的 Vue 事件处理。
+const justDragged = ref(false)
+watch(isDragging, dragging => {
+  if (dragging) justDragged.value = true
+  else setTimeout(() => { justDragged.value = false })
+})
+function openTitle() {
+  if (!props.busy && !justDragged.value) emit('open')
+}
 
 async function changeCompletion(event: MouseEvent) {
-  if (props.busy) return
+  if (props.busy || justDragged.value) return
   const list = rowElement.value?.closest('.task-scroll')
   const { id, completed } = props.task
   const wasFocused = event.currentTarget === document.activeElement
@@ -61,16 +69,13 @@ async function changeCompletion(event: MouseEvent) {
 </script>
 
 <template>
-  <SurfacePanel ref="row" as="li" variant="glass" :data-task-id="task.id" class="task-row"
-    :class="{ 'is-completed': task.completed, 'is-dragging': isDragging, 'is-drop-target': isDropTarget && !isDragging, 'is-archived': archived }">
+  <SurfacePanel ref="row" as="li" role="listitem" variant="glass" :data-task-id="task.id" class="task-row"
+    :class="{ 'is-completed': task.completed, 'is-dragging': isDragging, 'is-drop-target': isDropTarget && !isDragging, 'is-archived': archived, 'is-draggable': !archived && canReorder }"
+    :aria-roledescription="!archived && canReorder ? '可拖动待办' : undefined">
     <Checkbox v-if="!archived" class="task-check" label="" :model-value="task.completed"
       :aria-label="`${task.completed ? '恢复' : '完成'}任务：${task.title}`"
       :aria-disabled="busy" @click.prevent="changeCompletion" />
-    <button class="task-title" type="button" aria-haspopup="dialog" :aria-disabled="busy" @click="!busy && emit('open')">{{ task.title }}</button>
-    <button v-if="!archived && canReorder" ref="handle" class="task-drag" type="button" :aria-disabled="busy"
-      :aria-label="`拖动待办：${task.title}`" aria-keyshortcuts="Space Enter" title="拖动排序，或用空格和上下方向键">
-      <GripIcon class="zj-icon" aria-hidden="true" />
-    </button>
+    <button class="task-title" type="button" aria-haspopup="dialog" :aria-disabled="busy" @click="openTitle">{{ task.title }}</button>
     <div v-if="task.plan || task.dueDate || task.completedOn" class="task-meta">
       <span v-if="task.plan?.checklist.length" :aria-label="`检查项 ${planProgress(task)}`">{{ planProgress(task) }}</span>
       <TaskDates :task="task" />
@@ -84,7 +89,7 @@ async function changeCompletion(event: MouseEvent) {
   --zj-panel-padding: 7px 8px;
   --zj-panel-radius: var(--zj-control-radius-inner);
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
   gap: 2px 7px;
   min-block-size: 36px;
@@ -118,23 +123,8 @@ async function changeCompletion(event: MouseEvent) {
 }
 .task-title:hover { text-decoration: underline; }
 .is-completed .task-title { color: var(--zj-muted, #383838); text-decoration: line-through; }
-.task-drag {
-  display: grid;
-  place-items: center;
-  inline-size: 24px;
-  block-size: 24px;
-  margin-block: -1px -2px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--zj-muted, #626463);
-  cursor: grab;
-  touch-action: none;
-}
-.task-drag:hover,
-.is-drop-target .task-drag { background: var(--zj-control-track); color: var(--zj-ink); }
-.is-dragging .task-drag { cursor: grabbing; }
+.task-row.is-draggable { user-select: none; -webkit-touch-callout: none; }
+.task-row.is-dragging, .task-row.is-dragging .task-title { cursor: grabbing; }
 .task-meta { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px 8px; padding-inline: 2px; color: var(--zj-muted, #383838); font-size: 11px; font-variant-numeric: tabular-nums; }
 .is-archived .task-meta { grid-column: 1; }
 .task-link-icon { display: inline-flex; align-items: center; }

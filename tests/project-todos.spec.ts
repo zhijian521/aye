@@ -450,9 +450,9 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   expect(Math.abs(check!.y + check!.height / 2 - (text!.y + 10.5))).toBeLessThan(3)
   await expect(taskRows.first()).toHaveCSS('white-space', 'pre-wrap')
   await expect(project.getByRole('button', { name: /^删除待办：/ })).toHaveCount(0)
-  const gripLabel = '拖动待办：验证升级'
-  const grip = project.getByRole('button', { name: gripLabel })
-  await grip.press('Space')
+  const grip = project.locator('.task-title').filter({ hasText: /^验证升级/ })
+  await grip.focus()
+  await page.keyboard.press('Shift+Space')
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('Space')
   await expect(taskRows).toHaveText(['验证升级', '准备安装包 检查签名'])
@@ -468,8 +468,9 @@ test('project columns support keyboard edits, retries, ordering and archive on a
     const target = (await taskRows.last().boundingBox())!
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
     await page.mouse.down()
+    await page.waitForTimeout(350)
     await page.mouse.move(from.x + from.width / 2, target.y + target.height / 2, { steps: 12 })
-    const lifted = project.getByRole('listitem').filter({ has: page.getByRole('button', { name: gripLabel }) })
+    const lifted = project.getByRole('listitem').filter({ has: page.locator('.task-title', { hasText: /^验证升级/ }) })
     await expectDragFeedback(dropRow, lifted, before)
     await dropWithoutRebound(page, lifted, 'y')
   }
@@ -549,7 +550,8 @@ test('project columns support keyboard edits, retries, ordering and archive on a
 
   await page.setViewportSize({ width: 1260, height: 920 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  const handle = project.getByRole('button', { name: '拖动排序：工作台发布' })
+  const handle = project.getByRole('heading', { name: '工作台发布', exact: true })
+  const projectBusy = project.getByRole('button', { name: '添加待办' })
   await expect.poll(() => track.evaluate(element => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0)
   const neighbor = track.getByRole('article', { name: '设计交付' })
   const pointerReorder = async () => {
@@ -561,11 +563,12 @@ test('project columns support keyboard edits, retries, ordering and archive on a
     if (!from || !to) throw new Error('Project columns must be visible')
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
     await page.mouse.down()
+    await page.waitForTimeout(350)
     await page.mouse.move(to.x + from.width / 2, from.y + from.height / 2, { steps: 16 })
     await expectDragFeedback(neighbor, project, before)
     await dropWithoutRebound(page, project, 'x')
   }
-  await expect(handle).toBeEnabled()
+  await expect(projectBusy).toBeEnabled()
   const reorderedProjects = ['设计交付', '工作台发布', '文档整理']
   for (const saved of [false, true]) {
     const requestCount = requests.length
@@ -576,14 +579,14 @@ test('project columns support keyboard edits, retries, ordering and archive on a
       await pointerReorder()
       await expect.poll(() => requests.length).toBe(requestCount + 1)
       expect(requests.at(-1)?.command).toMatchObject({ type: 'project.reorder', index: 1 })
-      await expect(handle).toBeDisabled()
+      await expect(projectBusy).toBeDisabled()
       await expect(track.locator('[data-dnd-dragging], [data-dnd-placeholder]')).toHaveCount(0)
       await expect(columns.getByRole('heading')).toHaveText(reorderedProjects)
       await expect(sortError).toHaveCount(0)
       settledScroll = await track.evaluate(element => element.scrollLeft)
       settledX = (await project.boundingBox())?.x
     } finally { release(saved) }
-    await expect(handle).toBeEnabled()
+    await expect(projectBusy).toBeEnabled()
     await expect(columns.getByRole('heading')).toHaveText(saved ? reorderedProjects : ['工作台发布', '设计交付', '文档整理'])
     if (!saved) await sortError.click()
     else {
@@ -606,11 +609,11 @@ test('project columns support keyboard edits, retries, ordering and archive on a
     await handle.press('Space')
     await page.keyboard.press('ArrowLeft')
     await page.keyboard.press('Space')
-    await expect(handle).toBeDisabled()
+    await expect(projectBusy).toBeDisabled()
     await expect(columns.getByRole('heading')).toHaveText(['工作台发布', '设计交付', '文档整理'])
     await expect(handle).toBeFocused()
   } finally { releaseKeyboard(true) }
-  await expect(handle).toBeEnabled()
+  await expect(projectBusy).toBeEnabled()
   await menuButton.press('Enter')
   await expect(editAction).toBeFocused()
   await menu.getByRole('button', { name: '编辑项目' }).press('Enter')
@@ -2009,12 +2012,14 @@ for (const outcome of ['saved', 'failed'] as const) {
     const navigation = page.getByRole('navigation', { name: '工作台二级导航' })
     const entry = navigation.getByRole('button', { name: '待办清单', exact: true })
     const headings = page.getByRole('region', { name: '待办清单', exact: true }).getByRole('article').getByRole('heading')
-    const handle = page.getByRole('button', { name: `拖动排序：${first.title}`, exact: true })
+    const firstColumn = page.getByRole('article', { name: first.title, exact: true })
+    const handle = firstColumn.getByRole('heading', { name: first.title, exact: true })
+    const busyIndicator = firstColumn.getByRole('button', { name: '添加待办' })
     const before = [first.title, second.title]
     const after = [second.title, first.title]
     await entry.press('Enter')
     await page.getByRole('radio', { name: '项目', exact: true }).check()
-    await expect(handle).toBeEnabled()
+    await expect(busyIndicator).toBeEnabled()
     try {
       await handle.press('Space')
       await page.keyboard.press('ArrowRight')
@@ -2026,7 +2031,7 @@ for (const outcome of ['saved', 'failed'] as const) {
       await expect(page.getByRole('region', { name: '首页', exact: true })).toBeVisible()
       await entry.press('Enter')
       await expect(headings).toHaveText(after)
-      await expect(handle).toBeDisabled()
+      await expect(busyIndicator).toBeDisabled()
       releaseWrite()
       if (outcome === 'failed') {
         await expect.poll(() => heldRead).toBe(true)
@@ -2036,7 +2041,7 @@ for (const outcome of ['saved', 'failed'] as const) {
       releaseWrite()
       releaseRead()
     }
-    await expect(handle).toBeEnabled()
+    await expect(busyIndicator).toBeEnabled()
     await expect(headings).toHaveText(outcome === 'saved' ? after : before)
     const feedback = outcome === 'saved' ? /^关闭提示：已更新项目顺序$/ : /^关闭提示：顺序未保存 ·/
     await expect(page.getByRole('button', { name: feedback })).toBeVisible()

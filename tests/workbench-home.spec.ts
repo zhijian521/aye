@@ -295,6 +295,7 @@ test('home bookmarks import, open, edit, delete and reorder without a separate s
   const b = (await second.boundingBox())!
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
   await page.mouse.down()
+  await page.waitForTimeout(350)
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 })
   await dropBookmarkWithoutRebound(page, first, Math.abs(b.x - a.x) > Math.abs(b.y - a.y) ? 'x' : 'y')
   await expect(list.getByRole('button').first()).toHaveText('指南 2')

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Accessibility } from '@dnd-kit/dom'
+import { Accessibility, KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
 import { DragDropProvider } from '@dnd-kit/vue'
 import type { DragDropProviderProps, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/vue'
 import { isSortable } from '@dnd-kit/vue/sortable'
@@ -21,6 +21,25 @@ const dragAccessibility = Accessibility.configure({
 })
 const dragPlugins: DragDropProviderProps['plugins'] = defaults =>
   [...defaults.filter(plugin => plugin !== Accessibility), dragAccessibility]
+const boardDragDelay = 300
+const pointerSensor = PointerSensor.configure({
+  activationConstraints: [new PointerActivationConstraints.Delay({ value: boardDragDelay, tolerance: 8 })],
+  preventActivation: event => event.target instanceof Element
+    && Boolean(event.target.closest('.task-check, .column-actions, summary')),
+})
+// 项目在列标题上按空格拾取；待办在标题上按 Shift+空格拾取，单按空格仍打开详情。
+const keyboardSensor = KeyboardSensor.configure({
+  keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Tab'], up: ['ArrowUp'], down: ['ArrowDown'],
+    left: ['ArrowLeft'], right: ['ArrowRight'] },
+  preventActivation: (event, source) => {
+    const target = event.target instanceof Element ? event.target : null
+    if (!target) return true
+    if (source.type === 'project') return !target.matches('.column-drag-title')
+    return !(event.shiftKey && target.matches('.task-title'))
+  },
+})
+const dragSensors: DragDropProviderProps['sensors'] = defaults =>
+  [...defaults.filter(sensor => sensor !== PointerSensor && sensor !== KeyboardSensor), keyboardSensor, pointerSensor]
 const props = defineProps<{
   projects: readonly TodoProject[]
   archives: readonly TodoProject[]
@@ -51,10 +70,41 @@ function revealProject(id: string) {
   element.scrollTo({ left: next, behavior: 'instant' })
 }
 
+// 没有单独的拖动把手，记住拾取时的焦点元素，放下后恢复。
+let dragFocus: Element | undefined
+function rememberDragFocus(event: DragStartEvent) {
+  const active = document.activeElement
+  const sourceElement = event.operation.source?.element
+  // 键盘拾取时库可能已把焦点移到被拖动的行或列上，此时改为记住其中的标题。
+  if (active instanceof HTMLElement && active === sourceElement) {
+    dragFocus = active.querySelector<HTMLElement>('.task-title, .column-drag-title') ?? active
+  } else {
+    dragFocus = active instanceof HTMLElement && active !== document.body ? active : undefined
+  }
+}
+
 async function reorderBoard(event: DragEndEvent) {
   const { source, target } = event.operation
+  if (event.canceled) {
+    const focused = dragFocus
+    dragFocus = undefined
+    await nextTick()
+    const sourceElement = event.operation.source?.element
+    const restoreCanceled = () => {
+      const active = document.activeElement
+      const displaced = !active || active === document.body || !active.isConnected || active === sourceElement
+      if (focused instanceof HTMLElement && focused.isConnected && displaced && active !== focused) focused.focus({ preventScroll: true })
+    }
+    restoreCanceled()
+    // 拖动库取消后也会把焦点交给整行或整列，下一帧再交还一次。
+    requestAnimationFrame(() => requestAnimationFrame(restoreCanceled))
+    return
+  }
   if (event.canceled || props.busy || !isSortable(source) || !isSortable(target) || source.type !== target.type) return
-  const { id, handle } = source
+  const { id } = source
+  const remembered = dragFocus
+  const handle = remembered ?? source.handle
+  dragFocus = undefined
   const { index } = target
   if (typeof id !== 'string' || source.index === index) return
   let command: ProjectTodoCommand
@@ -64,19 +114,24 @@ async function reorderBoard(event: DragEndEvent) {
     if (typeof projectId !== 'string' || typeof taskId !== 'string') return
     command = { type: 'task.reorder', projectId, id: taskId, index }
   }
-  const wasFocused = document.activeElement === handle
+  const wasFocused = remembered !== undefined || document.activeElement === handle
+  const sourceElement = source.element
   const restoreFocus = () => {
-    if (wasFocused && handle instanceof HTMLElement && handle.isConnected && document.activeElement === document.body) {
+    const active = document.activeElement
+    // 键盘拖动时库会把焦点移到被拖动的行或列上；放下后交还给拾取时的元素。
+    const displaced = !active || active === document.body || !active.isConnected || active === sourceElement
+    if (wasFocused && displaced && handle instanceof HTMLElement && handle.isConnected && active !== handle) {
       handle.focus({ preventScroll: true })
     }
   }
   const savingOrder = props.save(command, undefined, '顺序未保存')
   await nextTick()
   restoreFocus()
-  if (await savingOrder) {
-    await nextTick()
-    restoreFocus()
-  }
+  // 拖动库会在放下动画结束后把焦点交给整行或整列，下一帧再交还一次。
+  requestAnimationFrame(() => requestAnimationFrame(restoreFocus))
+  await savingOrder
+  await nextTick()
+  restoreFocus()
 }
 
 function focusTask(projectId: string, taskId: string) {
@@ -102,7 +157,7 @@ defineExpose({ archiveOpen, revealProject, focusTask })
 </script>
 
 <template>
-  <DragDropProvider :plugins="dragPlugins" @dragEnd="reorderBoard">
+  <DragDropProvider :plugins="dragPlugins" :sensors="dragSensors" @dragStart="rememberDragFocus" @dragEnd="reorderBoard">
     <EmptyState v-if="!projects.length" title="暂无项目" />
     <div v-else ref="track" class="project-track" role="region" aria-label="项目列表" tabindex="0">
       <ProjectColumn v-for="(project, index) in projects" :key="project.id" :project="project" :busy="busy"

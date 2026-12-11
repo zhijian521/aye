@@ -62,7 +62,8 @@ const deletedBookmarkId = ref<string>()
 const contextMenu = ref<{ bookmark: Bookmark; x: number; y: number }>()
 const contextMenuElement = useTemplateRef<HTMLElement>('contextMenuElement')
 let contextMenuOpener: HTMLElement | undefined
-let bookmarkPointer: { tile: HTMLButtonElement; pointerId: number; x: number; y: number; moved: boolean } | undefined
+const bookmarkHoldDelay = 300
+let bookmarkPointer: { tile: HTMLButtonElement; pointerId: number; x: number; y: number; startedAt: number; moved: boolean } | undefined
 let bookmarkSessionGeneration = 0
 const taskCard = useTemplateRef<HTMLElement>('taskCard')
 function taskKey(row: { projectId: string; task: ProjectTask }) { return `${row.projectId}:${row.task.id}` }
@@ -132,7 +133,7 @@ async function visit(value: string) {
 function beginBookmarkPointer(event: PointerEvent) {
   const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-bookmark-handle]') : null
   if (!event.isPrimary || event.button !== 0 || !target) return
-  bookmarkPointer = { tile: target, pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
+  bookmarkPointer = { tile: target, pointerId: event.pointerId, x: event.clientX, y: event.clientY, startedAt: event.timeStamp, moved: false }
 }
 
 function trackBookmarkPointer(event: PointerEvent) {
@@ -148,7 +149,8 @@ function finishBookmarkPointer(event: PointerEvent) {
   const bounds = pointer.tile.getBoundingClientRect()
   const releasedInside = event.clientX >= bounds.left && event.clientX <= bounds.right
     && event.clientY >= bounds.top && event.clientY <= bounds.bottom
-  if (!pointer.moved && releasedInside) {
+  const held = event.timeStamp - pointer.startedAt >= bookmarkHoldDelay
+  if (!pointer.moved && !held && releasedInside) {
     void visit(pointer.tile.dataset.bookmarkUrl ?? '')
   }
 }

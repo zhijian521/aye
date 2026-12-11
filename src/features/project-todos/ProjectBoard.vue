@@ -76,10 +76,11 @@ function rememberDragFocus(event: DragStartEvent) {
   const active = document.activeElement
   const sourceElement = event.operation.source?.element
   // 键盘拾取时库可能已把焦点移到被拖动的行或列上，此时改为记住其中的标题。
+  // 只记住被拖动元素内部的焦点，避免指针拖动后把焦点拉回无关的旧元素。
   if (active instanceof HTMLElement && active === sourceElement) {
     dragFocus = active.querySelector<HTMLElement>('.task-title, .column-drag-title') ?? active
   } else {
-    dragFocus = active instanceof HTMLElement && active !== document.body ? active : undefined
+    dragFocus = active instanceof HTMLElement && sourceElement?.contains(active) ? active : undefined
   }
 }
 
@@ -100,7 +101,7 @@ async function reorderBoard(event: DragEndEvent) {
     requestAnimationFrame(() => requestAnimationFrame(restoreCanceled))
     return
   }
-  if (event.canceled || props.busy || !isSortable(source) || !isSortable(target) || source.type !== target.type) return
+  if (props.busy || !isSortable(source) || !isSortable(target) || source.type !== target.type) return
   const { id } = source
   const remembered = dragFocus
   const handle = remembered ?? source.handle

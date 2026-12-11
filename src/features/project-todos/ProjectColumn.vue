@@ -59,7 +59,6 @@ async function restoreProject() {
         <div class="column-copy">
           <h2 :id="`project-title-${project.id}`" class="column-drag-title"
             :tabindex="!project.archived && canReorder ? 0 : undefined"
-            :aria-roledescription="!project.archived && canReorder ? '可拖动项目' : undefined"
             :aria-keyshortcuts="!project.archived && canReorder ? 'Space' : undefined">{{ project.title }}</h2>
           <p v-if="project.description" class="column-description" :title="project.description">{{ project.description }}</p>
           <div class="column-progress">

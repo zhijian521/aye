@@ -32,6 +32,7 @@ test('expands shared task and note data to the consumers and both sides of the A
   const notes = selectChecks(['src/features/notes/notes-data.ts', 'src/contracts/notes.ts'])
   assert.deepEqual(notes.web, ['home-notes', 'notes'])
   assert.equal(notes.server, true)
+  assert.deepEqual(selectChecks(['server/src/modules/notes/routes.ts']).web, ['home-notes', 'notes'])
 })
 
 test('docs and infrastructure select different gates and unknown paths fall back safely', () => {
@@ -43,6 +44,19 @@ test('docs and infrastructure select different gates and unknown paths fall back
   assert.equal(native.web, 'full')
   assert.equal(native.windows, true)
   assert.equal(native.server, false)
+
+  for (const path of ['.github/workflows/verify.yml', 'scripts/test-scopes.mjs']) {
+    const infrastructure = selectChecks([path])
+    assert.equal(infrastructure.web, 'full', path)
+    assert.equal(infrastructure.server && infrastructure.windows, true, path)
+  }
+
+  for (const path of ['server/src/security.ts', 'server/src/modules/admin/credentials.ts', 'server/migrations/012_example.sql']) {
+    const shared = selectChecks([path])
+    assert.equal(shared.web, 'full', path)
+    assert.equal(shared.server, true, path)
+  }
+  assert.equal(selectChecks(['src/features/settings/theme-preferences.ts']).web, 'full')
 
   const unknown = selectChecks(['unclassified.txt'])
   assert.equal(unknown.web, 'full')

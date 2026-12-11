@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
+import { appendFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
@@ -50,7 +51,15 @@ function showPlan(plan) {
   console.log(checks.length ? `将执行 ${checks.join('、')}` : '没有需要运行的自动化测试')
 }
 
-function checkChanged(base, dryRun) {
+function writeGitHubOutputs({ web, source, package: componentPackage, server, windows }) {
+  const path = process.env.GITHUB_OUTPUT
+  if (!path) throw new Error('缺少 GITHUB_OUTPUT')
+  const browser = web.length > 0
+  const frontend = browser || source || componentPackage
+  appendFileSync(path, `frontend=${frontend}\nbrowser=${browser}\nserver=${server}\nwindows=${windows}\n`)
+}
+
+function checkChanged({ base, 'dry-run': dryRun, 'github-output': githubOutput, 'frontend-only': frontendOnly }) {
   let plan
   try {
     const { comparison, paths } = scopedPaths(base)
@@ -61,6 +70,7 @@ function checkChanged(base, dryRun) {
     plan = selectChecks(['无法确定的 Git 改动范围'])
   }
   showPlan(plan)
+  if (githubOutput) writeGitHubOutputs(plan)
   if (dryRun) return
 
   const { web, source, package: componentPackage, server, windows } = plan
@@ -73,6 +83,7 @@ function checkChanged(base, dryRun) {
     if (componentPackage) npm(['run', 'test:package'])
     if (web.length) playwright(web)
   }
+  if (frontendOnly) return
   if (server) npm(['--prefix', 'server', 'run', 'check'], { AYE_TEST_MYSQL: '0' })
   if (windows) {
     const manifest = ['--manifest-path', 'src-tauri/Cargo.toml']
@@ -92,8 +103,16 @@ try {
     console.log(`浏览器模块 ${positionals.join(', ')}`)
     playwright(positionals, values)
   } else if (mode === 'changed') {
-    const { values } = parseArgs({ args, options: { base: { type: 'string' }, 'dry-run': { type: 'boolean' } } })
-    checkChanged(values.base, values['dry-run'])
+    const { values } = parseArgs({
+      args,
+      options: {
+        base: { type: 'string' },
+        'dry-run': { type: 'boolean' },
+        'frontend-only': { type: 'boolean' },
+        'github-output': { type: 'boolean' },
+      },
+    })
+    checkChanged(values)
   } else {
     throw new Error('请运行 npm run test:module 或 npm run test:changed')
   }

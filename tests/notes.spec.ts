@@ -19,7 +19,7 @@ test('notes catalog merges independent changes and protects edits inside deleted
   expect(mergeCatalog({ local, cloud, base, differentOwner: false })).toHaveProperty('entries',
     expect.arrayContaining([local[0], cloud[1]]))
   expect(mergeCatalog({ local: [{ ...folder, deletedAt: 2 }, document], cloud, base, differentOwner: false }))
-    .toMatchObject({ kind: 'library', reason: expect.stringContaining('删除了文件夹') })
+    .toMatchObject({ kind: 'library', reason: 'notes.conflictFolderDeletion' })
   const competing = [folder, { ...document, hash: 'c'.repeat(64) }]
   expect(mergeCatalog({ local: competing, cloud, base, differentOwner: false })).toMatchObject({ kind: 'documents' })
   expect(mergeCatalog({ local: competing, cloud, base, differentOwner: false, choice: { documents: { [document.id]: 'cloud' } } }))
@@ -30,7 +30,7 @@ test('notes catalog merges independent changes and protects edits inside deleted
     cloud: [folder, { ...otherFolder, parentId: folder.id }],
     base: [folder, otherFolder],
     differentOwner: false,
-  })).toMatchObject({ kind: 'library', reason: expect.stringContaining('无法合并') })
+  })).toMatchObject({ kind: 'library', reason: 'notes.conflictMerge' })
 })
 
 async function openNotes(page: Page) {

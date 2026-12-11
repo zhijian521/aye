@@ -1,3 +1,4 @@
+import { t } from '../../localization'
 import { shallowRef } from 'vue'
 import type { Ref } from 'vue'
 import type { NotesCatalog, NotesCloudApi, NotesSession } from '../../contracts/notes'
@@ -35,10 +36,10 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
   }
 
   async function readRemoteBody(hash: string, current = session.value) {
-    if (!current) throw new Error('请重新登录后查看云端正文。')
+    if (!current) throw new Error(t('notes.syncSignIn'))
     const { markdown } = await connect(current.generation).readBody(hash)
-    if (typeof markdown !== 'string' || await bodyHash(markdown) !== hash) throw new Error('云端正文校验失败。')
-    if (session.value !== current) throw new Error('账号或服务已切换，请重新同步。')
+    if (typeof markdown !== 'string' || await bodyHash(markdown) !== hash) throw new Error(t('notes.cloudIntegrity'))
+    if (session.value !== current) throw new Error(t('notes.syncAccountChanged'))
     return markdown
   }
 
@@ -80,7 +81,7 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
         if (decision && (decision.snapshot.local.generation !== local.generation || decision.snapshot.cloud.revision !== cloud.revision)) {
           decision = undefined
           resolution = undefined
-          message.value = '比较期间目录已更新，请核对最新版本。'
+          message.value = t('notes.comparisonStale')
         }
 
         // 已提交的本机快照可以识别等待回执时产生的后续编辑。
@@ -120,7 +121,7 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
           try {
             const result = await remote.saveCatalog(cloud.revision, sortedEntries(entries))
             if (result.status === 'conflict') continue
-            if (result.status !== 'saved') throw new Error('云端保存结果不正确。')
+            if (result.status !== 'saved') throw new Error(t('notes.cloudSaveMismatch'))
             confirmed = readCatalog(result.catalog)
           } catch (error) {
             if (!isCurrent()) return
@@ -128,7 +129,7 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
             if (observed.revision !== cloud.revision + 1 || !sameCatalog(entries, observed.entries)) throw error
             confirmed = observed
           }
-          if (!sameCatalog(entries, confirmed.entries)) throw new Error('云端没有返回已提交的文档目录。')
+          if (!sameCatalog(entries, confirmed.entries)) throw new Error(t('notes.cloudCatalogMismatch'))
           accepted = { local, catalog: confirmed }
         }
         if (!isCurrent()) return
@@ -152,11 +153,11 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
         lastSynced.value = Date.now()
         return
       }
-      if (isCurrent()) throw new Error('目录在同步期间有更新，请稍后重试。')
+      if (isCurrent()) throw new Error(t('notes.syncCatalogChanged'))
     } catch (error) {
       if (isCurrent()) {
         status.value = conflict.value ? 'conflict' : 'offline'
-        message.value = error instanceof Error ? error.message : '笔记同步失败。'
+        message.value = error instanceof Error ? error.message : t('notes.syncFailed')
       }
     } finally {
       running = false

@@ -1,6 +1,7 @@
 export { default as ConfirmDialog } from './ConfirmDialog.vue'
 export { default as DataTable } from './DataTable.vue'
 export { default as DateTimeField } from './DateTimeField.vue'
+export type { DatePickerLabels } from './date-time-field-types'
 export { default as Disclosure } from './Disclosure.vue'
 export { default as FileField } from './FileField.vue'
 export { default as ProgressIndicator } from './ProgressIndicator.vue'

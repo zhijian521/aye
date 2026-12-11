@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ref, shallowRef } from 'vue'
+import { activeLocale, t } from '../../localization'
+import { datePickerLabels } from '../../localization/date-picker'
+import { computed, ref, shallowRef } from 'vue'
 import { Button, ConfirmDialog, DataTable, DateTimeField, Disclosure, FileField, ProgressIndicator, TextareaField } from '../../ui'
 
 defineProps<{ kind: string }>()
@@ -11,26 +13,27 @@ const file = shallowRef<File | null>(null)
 const open = ref(false)
 const confirmed = ref(false)
 const percent = ref(65)
-const columns = [{ key: 'period', label: '时段' }, { key: 'count', label: '次数', numeric: true }, { key: 'change', label: '变化', numeric: true }]
-const rows = [{ id: 'am', cells: { period: '上午', count: 16, change: '+4' } }, { id: 'pm', cells: { period: '下午', count: 0, change: -2 } }]
+const columns = computed(() => [{ key: 'period', label: t('components.field.period') }, { key: 'count', label: t('components.field.count'), numeric: true }, { key: 'change', label: t('components.field.change'), numeric: true }])
+const rows = computed(() => [{ id: 'am', cells: { period: t('components.field.am'), count: 16, change: '+4' } }, { id: 'pm', cells: { period: t('components.field.pm'), count: 0, change: -2 } }])
 </script>
 
 <template>
   <div v-if="kind === 'DateTimeField'" class="date-fields">
-    <DateTimeField v-model="day" label="日期" min="2026-12-01" max="2027-01-31" step="2" description="每隔两天可选一次" /><DateTimeField v-model="month" type="month" label="月份" /><DateTimeField v-model="time" type="time" label="时间" />
+    <DateTimeField v-model="day" :label="t('components.field.date')" :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('components.field.date') })" min="2026-12-01" max="2027-01-31" step="2" :description="t('components.field.everyOtherDay')" /><DateTimeField v-model="month" type="month" :label="t('components.field.month')" :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('components.field.month') })" /><DateTimeField v-model="time" type="time" :label="t('components.field.time')" :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('components.field.time') })" />
   </div>
-  <TextareaField v-else-if="kind === 'TextareaField'" v-model="note" label="示例备注" maxlength="120" :description="`${note.length} / 120 字`" />
-  <FileField v-else-if="kind === 'FileField'" v-model="file" label="示例文件" choose-label="选取示例" empty-label="未选取示例文件" clear-aria-label="清除示例文件" description="只显示本地选择，不会上传。" />
-  <Disclosure v-else-if="kind === 'Disclosure'" summary="查看统计口径">仅统计当前范围内已完成的记录。</Disclosure>
+  <TextareaField v-else-if="kind === 'TextareaField'" v-model="note" :label="t('components.field.notes')" maxlength="120" :description="t('components.field.characterCount', { count: note.length })" />
+  <FileField v-else-if="kind === 'FileField'" v-model="file" :label="t('components.field.file')" :choose-label="t('components.field.chooseFile')" :empty-label="t('components.field.noFile')" :clear-label="t('common.clear')" :clear-aria-label="t('components.field.clearFile')" :description="t('components.field.fileDescription')" />
+  <Disclosure v-else-if="kind === 'Disclosure'" :summary="t('components.field.showCriteria')">{{ t('components.field.criteria') }}</Disclosure>
   <template v-else-if="kind === 'ConfirmDialog'">
-    <Button @click="confirmed = false; open = true">打开确认弹窗</Button>
-    <ConfirmDialog v-model:open="open" title="清除示例记录" description="仅演示确认操作，不会删除本机记录。" confirm-label="确认清除" cancel-label="保留示例" @confirm="confirmed = true; open = false" />
-    <p v-if="confirmed" role="status">已确认示例操作。</p>
+    <Button @click="confirmed = false; open = true">{{ t('components.field.openConfirm') }}</Button>
+    <ConfirmDialog v-model:open="open" :close-label="t('common.closeDialog')" :title="t('components.field.clearTitle')" :description="t('components.field.clearDescription')" :confirm-label="t('components.field.confirmClear')" :cancel-label="t('components.field.keepSample')" @confirm="confirmed = true; open = false" />
+    <p v-if="confirmed" role="status">{{ t('components.field.confirmed') }}</p>
   </template>
-  <DataTable v-else-if="kind === 'DataTable'" label="示例时段统计" :columns="columns" :rows="rows" />
+  <DataTable v-else-if="kind === 'DataTable'" :label="t('components.field.table')" :columns="columns" :rows="rows"
+    :empty-label="t('common.noData')" :scroll-label="t('components.field.scrollTable', { label: t('components.field.table') })" />
   <div v-else class="progress-demo">
-    <ProgressIndicator shape="ring" label="示例总体进度" :percent="percent" />
-    <div><ProgressIndicator label="示例刻度进度" :percent="percent" /><label>调整进度 <input v-model.number="percent" type="range" min="0" max="100" /></label></div>
+    <ProgressIndicator shape="ring" :label="t('components.field.progress')" :percent="percent" />
+    <div><ProgressIndicator :label="t('components.field.segmentedProgress')" :percent="percent" /><label>{{ t('components.field.adjustProgress') }} <input v-model.number="percent" type="range" min="0" max="100" /></label></div>
   </div>
 </template>
 

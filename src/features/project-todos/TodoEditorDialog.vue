@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import { activeLocale, formatDateKey, t } from '../../localization'
 import { CloseIcon, ExternalLinkIcon } from '../../ui/icons'
 import { computed, nextTick, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
 
 import type { MoveOffset, ProjectBoard, ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
 import { Button, Checkbox, DateTimeField, Dialog, Disclosure, IconButton, InlineNotice, SelectField, TextareaField, TextField } from '../../ui'
 import { createProjectTodoId } from './local-project-todos'
+import type { MessageKey } from '../../localization'
+import { datePickerLabels } from '../../localization/date-picker'
+import { displayTodoError } from './todo-copy'
 import { conflictNotice, previewsCloudWrite } from './project-todos-sync'
 import type { ProjectTodosSync } from './project-todos-sync'
 import { editableProjectFields, editableTaskFields, mergeProjectFields, mergeTaskFields } from './task-editor'
@@ -36,7 +40,7 @@ const emit = defineEmits<{
 }>()
 
 const editor = ref<Editor>()
-const conflictingFields = ref<string[]>([])
+const conflictingFields = ref<MessageKey[]>([])
 const reviewedChange = ref('')
 const showMore = ref(false)
 const editorOpen = ref(false)
@@ -58,7 +62,7 @@ const archivedEditor = computed(() => editProject.value?.archived ?? false)
 const editTask = computed(() => editProject.value?.tasks.find(task => task.id === editor.value?.id))
 const editableTasks = computed(() => editProject.value?.tasks.filter(task => task.completed === editTask.value?.completed) ?? [])
 const taskPosition = computed(() => editableTasks.value.findIndex(task => task.id === editor.value?.id))
-const editorTitle = computed(() => editor.value?.type === 'task' ? '任务详情' : editor.value?.type === 'project' ? '项目设置' : '新建项目')
+const editorTitle = computed(() => editor.value?.type === 'task' ? t('todos.details') : editor.value?.type === 'project' ? t('todos.projectSettings') : t('todos.addProject'))
 const taskLinkInput = computed({
   get: () => editor.value?.type === 'task' ? editor.value.link : '',
   set: (link: string) => {
@@ -117,10 +121,10 @@ async function openSavedLink() {
   if (!savedLink.value || !props.openExternal) return
   linkError.value = ''
   try { await props.openExternal(savedLink.value) }
-  catch { linkError.value = '无法打开系统浏览器。' }
+  catch { linkError.value = t('todos.browserError') }
 }
 
-function reviewChanges(conflicts: string[], fields: unknown[], overwrite: boolean) {
+function reviewChanges(conflicts: MessageKey[], fields: unknown[], overwrite: boolean) {
   const review = JSON.stringify([props.board?.revision, ...fields])
   if (conflicts.length && (!overwrite || reviewedChange.value !== review)) {
     conflictingFields.value = conflicts
@@ -146,13 +150,13 @@ function revealInvalidField(event: Event) {
 function prepareTask(draft: TaskDraft, title: string, overwrite: boolean): ProjectTodoCommand | undefined {
   const latest = editTask.value
   if (!latest) {
-    editorError.value = '此任务已被移动或删除。请关闭详情并在最新清单中确认。'
+    editorError.value = t('todos.taskMoved')
     return
   }
   const link = draft.link.trim()
   if (link && !taskLink(link)) {
     showMore.value = true
-    linkError.value = '请输入完整的 HTTP 或 HTTPS 链接。'
+    linkError.value = t('todos.invalidLink')
     return
   }
   if (stepTitle.value.trim()) addChecklistItem()
@@ -171,7 +175,7 @@ function prepareProject(draft: Exclude<Editor, TaskDraft>, title: string, overwr
   const description = draft.description.trim()
   if (draft.type === 'new') {
     if (!canEditProjectDetails.value && (description || draft.dueDate)) {
-      editorError.value = '当前账号服务不支持项目说明和截止日期。'
+      editorError.value = t('todos.projectDetailsUnsupported')
       return
     }
     return { type: 'project.create', id: draft.id, title,
@@ -179,7 +183,7 @@ function prepareProject(draft: Exclude<Editor, TaskDraft>, title: string, overwr
   }
   const project = editProject.value
   if (!project) {
-    editorError.value = '项目不存在，请关闭设置并查看最新清单。'
+    editorError.value = t('todos.projectGone')
     return
   }
   const latest = editableProjectFields(project)
@@ -191,7 +195,7 @@ function prepareProject(draft: Exclude<Editor, TaskDraft>, title: string, overwr
   }
   if (Object.keys(details).length === 0) return { type: 'project.rename', id: draft.id, title: merged.title }
   if (!canEditProjectDetails.value) {
-    editorError.value = '当前账号服务不支持项目说明和截止日期。'
+    editorError.value = t('todos.projectDetailsUnsupported')
     return
   }
   return { type: 'project.edit', id: draft.id, title: merged.title, ...details }
@@ -267,96 +271,99 @@ async function moveTask(offset: MoveOffset) {
 </script>
 
 <template>
-  <Dialog v-if="editor" v-model:open="editorOpen" :title="editorTitle" :dismissible="!saving">
+  <Dialog :close-label="t('common.closeDialog')" v-if="editor" v-model:open="editorOpen" :title="editorTitle" :dismissible="!saving">
     <form :id="formId" ref="editorForm" class="editor-form" @invalid.capture="revealInvalidField" @submit.prevent="submitEditor()">
-      <TextareaField v-if="editor.type === 'task'" v-model="editor.title" label="任务标题"
+      <TextareaField v-if="editor.type === 'task'" v-model="editor.title" :label="t('todos.editorTitle')"
         :rows="3" maxlength="80" required :readonly="busy || archivedEditor" />
-      <TextField v-else v-model="editor.title" label="项目名称"
+      <TextField v-else v-model="editor.title" :label="t('todos.projectName')"
         maxlength="80" required :readonly="busy || archivedEditor" />
       <template v-if="editor.type === 'task'">
-        <p v-if="editTask?.completedOn" class="task-completed-date">完成于 <time :datetime="editTask.completedOn">{{ editTask.completedOn }}</time></p>
+        <p v-if="editTask?.completedOn" class="task-completed-date"><time :datetime="editTask.completedOn">{{ t('todos.completedOn', { date: formatDateKey(editTask.completedOn) }) }}</time></p>
         <div class="task-field-pair">
-          <SelectField v-model="editor.destinationProjectId" label="所属项目" :options="destinations" :disabled="busy || archivedEditor" />
-          <DateTimeField v-model="editor.plannedDate" label="计划处理日" min="0001-01-01" max="9999-12-31" :readonly="busy || archivedEditor" />
+          <SelectField v-model="editor.destinationProjectId" :label="t('todos.projectField')" :options="destinations" :disabled="busy || archivedEditor" />
+          <DateTimeField v-model="editor.plannedDate" :label="t('todos.plannedDate')"
+            :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('todos.plannedDate') })" min="0001-01-01" max="9999-12-31" :readonly="busy || archivedEditor" />
         </div>
-        <Disclosure v-model:open="showMore" class="task-more" summary="更多任务设置">
+        <Disclosure v-model:open="showMore" class="task-more" :summary="t('todos.moreSettings')">
           <div class="task-more-fields">
-            <TextareaField v-model="editor.description" label="任务说明" maxlength="1500" :readonly="busy || archivedEditor" />
+            <TextareaField v-model="editor.description" :label="t('todos.editorDescription')" maxlength="1500" :readonly="busy || archivedEditor" />
             <fieldset class="task-checklist">
-              <legend>检查项 <span v-if="editor.checklist.length">{{ checklistProgress }}/{{ editor.checklist.length }}</span></legend>
+              <legend>{{ t('todos.checklist') }} <span v-if="editor.checklist.length">{{ checklistProgress }}/{{ editor.checklist.length }}</span></legend>
               <ul v-if="editor.checklist.length">
                 <li v-for="(item, index) in editor.checklist" :key="item.id">
                   <Checkbox v-model="item.completed" :label="item.title" :disabled="busy || archivedEditor" />
-                  <IconButton v-if="!archivedEditor" :icon="CloseIcon" size="sm" :label="`移除检查项：${item.title}`" :disabled="busy"
+                  <IconButton v-if="!archivedEditor" :icon="CloseIcon" size="sm" :label="t('todos.removeCheck', { title: item.title })" :disabled="busy"
                     @click="removeChecklistItem(index)" />
                 </li>
               </ul>
               <div v-if="!archivedEditor && editor.checklist.length < checklistLimit" class="checklist-entry">
-                <input v-model="stepTitle" class="zj-field-control" placeholder="添加一个步骤" aria-label="新检查项" maxlength="80"
+                <input v-model="stepTitle" class="zj-field-control" :placeholder="t('todos.addStep')" :aria-label="t('todos.newCheck')" maxlength="80"
                   :readonly="busy" @keydown.enter.prevent="addChecklistItem" />
-                <Button size="sm" :disabled="busy || !stepTitle.trim()" @click="addChecklistItem">添加检查项</Button>
+                <Button size="sm" :disabled="busy || !stepTitle.trim()" @click="addChecklistItem">{{ t('todos.addCheck') }}</Button>
               </div>
             </fieldset>
             <div class="task-field-pair">
-              <DateTimeField v-model="editor.dueDate" label="截止日期（可选）" min="0001-01-01" max="9999-12-31" :readonly="busy || archivedEditor" />
+              <DateTimeField v-model="editor.dueDate" :label="t('todos.dueOptional')"
+                :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('todos.dueOptional') })" min="0001-01-01" max="9999-12-31" :readonly="busy || archivedEditor" />
               <div class="task-link">
-                <TextField v-model="taskLinkInput" type="url" label="关联链接" placeholder="https://…" autocomplete="off"
+                <TextField v-model="taskLinkInput" type="url" :label="t('todos.link')" placeholder="https://…" autocomplete="off"
                   :maxlength="taskLinkLimit" :readonly="busy || archivedEditor" :error="linkError" />
                 <template v-if="savedLink">
                   <Button v-if="openExternal" size="sm" variant="ghost" @click="openSavedLink">
-                    <template #icon><ExternalLinkIcon class="zj-icon" aria-hidden="true" /></template>打开链接
+                    <template #icon><ExternalLinkIcon class="zj-icon" aria-hidden="true" /></template>{{ t('todos.openLink') }}
                   </Button>
-                  <a v-else :href="savedLink" target="_blank" rel="noopener noreferrer">打开链接</a>
+                  <a v-else :href="savedLink" target="_blank" rel="noopener noreferrer">{{ t('todos.openLink') }}</a>
                 </template>
               </div>
             </div>
-            <div v-if="!archivedEditor && editProject?.id !== inboxProjectId" class="editor-order" role="group" aria-label="任务顺序">
-              <Button size="sm" :aria-disabled="busy || taskPosition < 1" @click="moveTask(-1)">上移任务</Button>
-              <Button size="sm" :aria-disabled="busy || taskPosition >= editableTasks.length - 1" @click="moveTask(1)">下移任务</Button>
+            <div v-if="!archivedEditor && editProject?.id !== inboxProjectId" class="editor-order" role="group" :aria-label="t('todos.order')">
+              <Button size="sm" :aria-disabled="busy || taskPosition < 1" @click="moveTask(-1)">{{ t('todos.moveUp') }}</Button>
+              <Button size="sm" :aria-disabled="busy || taskPosition >= editableTasks.length - 1" @click="moveTask(1)">{{ t('todos.moveDown') }}</Button>
             </div>
           </div>
         </Disclosure>
       </template>
       <template v-if="editor && editor.type !== 'task' && (canEditProjectDetails || editor.description || editor.dueDate)">
-        <TextareaField v-model="editor.description" label="项目说明（可选）" placeholder="记录项目目标或背景" maxlength="1500"
+        <TextareaField v-model="editor.description" :label="t('todos.projectDescriptionOptional')" :placeholder="t('todos.projectDescriptionPlaceholder')" maxlength="1500"
           :readonly="busy || !canEditProjectDetails" />
-        <DateTimeField v-model="editor.dueDate" label="项目截止日期（可选）" min="0001-01-01" max="9999-12-31"
+        <DateTimeField v-model="editor.dueDate" :label="t('todos.projectDueOptional')"
+          :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('todos.projectDueOptional') })" min="0001-01-01" max="9999-12-31"
           :readonly="busy || !canEditProjectDetails" />
       </template>
-      <p v-if="editor && editor.type !== 'task' && !canEditProjectDetails" class="project-detail-availability">更新账号服务后，可填写项目说明和截止日期。</p>
+      <p v-if="editor && editor.type !== 'task' && !canEditProjectDetails" class="project-detail-availability">{{ t('todos.projectDetailsUpdate') }}</p>
       <InlineNotice v-if="conflictingFields.length" role="alert" tone="warning">
-        另一端也修改了：{{ conflictingFields.join('、') }}。其余字段会保留最新内容。
-        <template #actions><Button size="sm" :disabled="busy" @click="submitEditor(true)">使用我的修改</Button></template>
+        {{ t('todos.fieldsChanged', { fields: conflictingFields.map(key => t(key)).join(t('common.listSeparator')) }) }}
+        <template #actions><Button size="sm" :disabled="busy" @click="submitEditor(true)">{{ t('todos.useMyChanges') }}</Button></template>
       </InlineNotice>
-      <InlineNotice v-if="editorError" role="alert" tone="warning">未保存 · {{ editorError }}</InlineNotice>
+      <InlineNotice v-if="editorError" role="alert" tone="warning">{{ t('common.notSavedDetail', { error: displayTodoError(editorError) }) }}</InlineNotice>
       <details v-if="editorError === conflictNotice && editProject" class="latest-version" :open="conflictingFields.length > 0">
-        <summary>{{ isLocal ? '查看本机最新版本' : '查看服务端版本' }}</summary>
+        <summary>{{ isLocal ? t('todos.viewLatestLocal') : t('todos.viewLatestCloud') }}</summary>
         <dl v-if="editor?.type === 'task' && editTask">
-          <dt>标题</dt><dd>{{ editTask.title }}</dd>
-          <dt>说明</dt><dd>{{ editTask.description || '无' }}</dd>
-          <dt>计划处理日</dt><dd>{{ editTask.plan?.date || '无' }}</dd>
-          <dt>截止日期</dt><dd>{{ editTask.dueDate || '无' }}</dd>
-          <dt v-if="editTask.plan?.checklist.length">检查项</dt>
-          <dd v-if="editTask.plan?.checklist.length"><ul><li v-for="item in editTask.plan.checklist" :key="item.id">{{ item.title }} · {{ item.completed ? '已完成' : '待完成' }}</li></ul></dd>
-          <dt v-if="editTask.plan?.link">关联链接</dt><dd v-if="editTask.plan?.link">{{ editTask.plan.link }}</dd>
-          <dt>当前顺序</dt><dd>第 {{ taskPosition + 1 }} 项 · {{ editTask.completed ? '已完成' : '待完成' }}</dd>
+          <dt>{{ t('todos.fieldTitle') }}</dt><dd>{{ editTask.title }}</dd>
+          <dt>{{ t('todos.fieldDescription') }}</dt><dd>{{ editTask.description || t('common.none') }}</dd>
+          <dt>{{ t('todos.plannedDate') }}</dt><dd>{{ editTask.plan?.date || t('common.none') }}</dd>
+          <dt>{{ t('todos.dueDate') }}</dt><dd>{{ editTask.dueDate ? formatDateKey(editTask.dueDate) : t('common.none') }}</dd>
+          <dt v-if="editTask.plan?.checklist.length">{{ t('todos.checklist') }}</dt>
+          <dd v-if="editTask.plan?.checklist.length"><ul><li v-for="item in editTask.plan.checklist" :key="item.id">{{ item.title }} · {{ item.completed ? t('todos.completed') : t('todos.pending') }}</li></ul></dd>
+          <dt v-if="editTask.plan?.link">{{ t('todos.link') }}</dt><dd v-if="editTask.plan?.link">{{ editTask.plan.link }}</dd>
+          <dt>{{ t('todos.currentOrder') }}</dt><dd>{{ t('todos.position', { position: taskPosition + 1, status: t(editTask.completed ? 'todos.completed' : 'todos.pending') }) }}</dd>
         </dl>
         <dl v-else>
-          <dt>项目名称</dt><dd>{{ editProject.title }}</dd>
-          <dt>说明</dt><dd>{{ editProject.description || '无' }}</dd>
-          <dt>截止日期</dt><dd>{{ editProject.dueDate || '无' }}</dd>
-          <dt>状态</dt><dd>{{ editProject.archived ? '已归档' : '进行中' }}</dd>
+          <dt>{{ t('todos.projectName') }}</dt><dd>{{ editProject.title }}</dd>
+          <dt>{{ t('todos.fieldDescription') }}</dt><dd>{{ editProject.description || t('common.none') }}</dd>
+          <dt>{{ t('todos.dueDate') }}</dt><dd>{{ editProject.dueDate || t('common.none') }}</dd>
+          <dt>{{ t('todos.status') }}</dt><dd>{{ editProject.archived ? t('todos.archived') : t('todos.active') }}</dd>
         </dl>
       </details>
     </form>
     <template #footer>
       <div v-if="editor" class="editor-actions">
         <Button v-if="editor.type === 'task' && editProject && !archivedEditor && editTask" size="sm" variant="ghost"
-          :disabled="busy" @click="emit('deleteTask', editProject, editTask)">删除待办</Button>
-        <Button v-if="editor.type === 'project' && !archivedEditor" variant="ghost" :aria-disabled="busy" @click="archiveProject">归档项目</Button>
-        <Button class="editor-cancel" :aria-disabled="saving" @click="!saving && (editorOpen = false)">{{ archivedEditor ? '关闭' : '取消' }}</Button>
+          :disabled="busy" @click="emit('deleteTask', editProject, editTask)">{{ t('todos.delete') }}</Button>
+        <Button v-if="editor.type === 'project' && !archivedEditor" variant="ghost" :aria-disabled="busy" @click="archiveProject">{{ t('todos.archiveProject') }}</Button>
+        <Button class="editor-cancel" :aria-disabled="saving" @click="!saving && (editorOpen = false)">{{ archivedEditor ? t('common.close') : t('common.cancel') }}</Button>
         <Button v-if="!archivedEditor" type="submit" variant="primary" :form="formId"
-          :disabled="!editor.title.trim()" :aria-disabled="busy">{{ editor.type === 'new' ? '创建项目' : '保存' }}</Button>
+          :disabled="!editor.title.trim()" :aria-disabled="busy">{{ editor.type === 'new' ? t('todos.createProject') : t('common.save') }}</Button>
       </div>
     </template>
   </Dialog>

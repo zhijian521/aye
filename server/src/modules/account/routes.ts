@@ -29,7 +29,7 @@ export const accountRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl
         'SELECT id FROM aye_invites WHERE digest=? AND revoked=0 AND redeemed_by IS NULL AND expires_at>UTC_TIMESTAMP() FOR UPDATE',
         [digest(data.invite)],
       )
-      if (!i) throw new ApiError(400, '注册码无效或已使用')
+      if (!i) throw new ApiError(400, '注册码无效或已使用', 'invite_invalid')
       const id = randomUUID()
       try {
         await c.execute('INSERT INTO aye_users(id,username,nickname,password_hash) VALUES(?,?,?,?)', [
@@ -39,7 +39,8 @@ export const accountRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl
           hash,
         ])
       } catch (e) {
-        if ((e as { code: string }).code === 'ER_DUP_ENTRY') throw new ApiError(409, '用户名不可用')
+        if ((e as { code: string }).code === 'ER_DUP_ENTRY')
+          throw new ApiError(409, '用户名不可用', 'username_unavailable')
         throw e
       }
       await c.execute('INSERT INTO aye_workspaces(id,owner_id) VALUES(?,?)', [randomUUID(), id])
@@ -55,14 +56,14 @@ export const accountRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl
       .parse(req.body)
     const [u] = await rows(db, 'SELECT id,password_hash FROM aye_users WHERE username=?', [data.username])
     if (!(await matches(data.password, u?.password_hash ?? dummy)) || !u)
-      throw new ApiError(401, '账号或密码不正确')
+      throw new ApiError(401, '账号或密码不正确', 'invalid_credentials')
     return transaction(db, async (c) => {
       const [user] = await rows<Identity>(
         c,
         'SELECT id,username,nickname,role FROM aye_users WHERE id=? AND password_hash=? AND enabled=1 FOR UPDATE',
         [u.id, u.password_hash],
       )
-      if (!user) throw new ApiError(401, '账号不可用')
+      if (!user) throw new ApiError(401, '账号不可用', 'account_unavailable')
       const token = secret()
       await c.execute(
         'INSERT INTO aye_sessions(digest,user_id,device,client_version,expires_at) VALUES(?,?,?,?,UTC_TIMESTAMP()+INTERVAL 1 DAY)',

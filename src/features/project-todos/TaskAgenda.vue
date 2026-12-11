@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../localization'
 import { CalendarPlusIcon, CalendarScheduleIcon } from '../../ui/icons'
 import { computed, nextTick, shallowRef, useTemplateRef } from 'vue'
 
@@ -56,21 +57,16 @@ const sections = computed(() => {
       }
     }
   }
-  if (props.view === 'search') return matches.length ? [{ id: 'matches', label: '匹配的任务', rows: matches }] : []
+  if (props.view === 'search') return matches.length ? [{ id: 'matches', label: t('todos.matches'), rows: matches }] : []
   if (props.view === 'upcoming') return [...upcoming.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, rows]) => ({ id: date, label: date, rows }))
   overdue.sort((a, b) => (a.task.dueDate ?? '').localeCompare(b.task.dueDate ?? ''))
   return (props.view === 'today'
-    ? [{ id: 'overdue', label: '已逾期', rows: overdue }, { id: 'scheduled', label: '今天要做', rows: scheduled }]
-    : [{ id: 'inbox', label: '待整理', rows: inbox }, { id: 'completed', label: '已完成', rows: completed }])
+    ? [{ id: 'overdue', label: t('todos.overdue'), rows: overdue }, { id: 'scheduled', label: t('todos.todaySection'), rows: scheduled }]
+    : [{ id: 'inbox', label: t('todos.unsorted'), rows: inbox }, { id: 'completed', label: t('todos.completed'), rows: completed }])
     .filter(section => section.rows.length)
 })
 
-const emptyTitles = {
-  today: '今天暂无待办',
-  inbox: '暂无待办',
-  upcoming: '暂无安排',
-  search: '无匹配结果',
-}
+const emptyTitleKeys = { today: 'todos.emptyToday', inbox: 'todos.empty', upcoming: 'todos.emptyUpcoming', search: 'todos.emptySearch' } as const
 
 function taskKey(project: TodoProject, task: ProjectTask) {
   return `${project.id}:${task.id}`
@@ -107,15 +103,15 @@ function complete(project: TodoProject, task: ProjectTask, event: MouseEvent) {
 function quickPlanAction(section: string, task: ProjectTask) {
   // 快捷改期总会写入计划日；旧服务不支持排期时不提供。
   if (!props.supportsPlanning) return
-  if (section === 'inbox' && (!task.plan?.date || task.plan.date > today.value) && (!task.dueDate || task.dueDate > today.value)) return '安排今天'
-  if (section === 'scheduled' && (task.plan?.date ? task.plan.date <= today.value : task.dueDate === today.value)) return '移到明天'
+  if (section === 'inbox' && (!task.plan?.date || task.plan.date > today.value) && (!task.dueDate || task.dueDate > today.value)) return 'today'
+  if (section === 'scheduled' && (task.plan?.date ? task.plan.date <= today.value : task.dueDate === today.value)) return 'tomorrow'
 }
 
 function quickPlan(section: string, project: TodoProject, task: ProjectTask, event: MouseEvent) {
   now.value = new Date()
   const action = quickPlanAction(section, task)
   if (!action || props.busy) return
-  const tomorrow = action === '移到明天'
+  const tomorrow = action === 'tomorrow'
   if (tomorrow && task.dueDate === today.value) {
     pendingPlan.value = { projectId: project.id, taskId: task.id, title: task.title, from: today.value, trigger: event.currentTarget }
     return
@@ -136,7 +132,7 @@ async function confirmPlan(moveDeadline: boolean) {
   const project = props.projects.find(item => item.id === pending.projectId)
   const task = project?.tasks.find(item => item.id === pending.taskId)
   if (!project || project.archived || !task || task.completed || today.value !== pending.from || task.dueDate !== pending.from
-    || quickPlanAction('scheduled', task) !== '移到明天') return
+    || quickPlanAction('scheduled', task) !== 'tomorrow') return
   await savePlan(pending.trigger, project, task, true, moveDeadline)
 }
 
@@ -145,7 +141,7 @@ function savePlan(trigger: EventTarget | null, project: TodoProject, task: Proje
   const dueDate = moveDeadline ? date : task.dueDate
   return runCardAction(trigger, taskKey(project, task), { ...editTaskCommand(project.id, task, { dueDate }),
     plan: taskPlan(date, task.plan?.checklist ?? [], task.plan?.link ?? null) },
-  moveDeadline ? `已将计划和截止日移到明天：${task.title}` : `已安排到${tomorrow ? '明天' : '今天'}：${task.title}`)
+  t(moveDeadline ? 'todos.planAndDeadlineTomorrow' : tomorrow ? 'todos.plannedTomorrow' : 'todos.plannedToday', { title: task.title }))
 }
 
 /** 聚焦指定待办的标题按钮；待办不在当前视图或不可见时返回 false，由调用方决定退回位置。 */
@@ -162,7 +158,7 @@ defineExpose({ focusTask })
 
 <template>
   <div ref="agenda" class="task-agenda">
-    <EmptyState v-if="!sections.length" :title="emptyTitles[view]" />
+    <EmptyState v-if="!sections.length" :title="t(emptyTitleKeys[view])" />
     <section v-for="section in sections" :key="section.id" class="agenda-section" :aria-label="section.label">
       <header class="agenda-section-header">
         <h2>{{ section.label }}</h2>
@@ -172,32 +168,32 @@ defineExpose({ focusTask })
         <SurfacePanel v-for="{ project, task, progress } in section.rows" :key="`${project.id}:${task.id}`" as="li" class="agenda-card" :data-task-key="taskKey(project, task)">
           <div class="agenda-card-heading">
             <Checkbox v-if="!project.archived" label="" :model-value="task.completed" :aria-disabled="busy"
-              :aria-label="`${task.completed ? '恢复' : '完成'}任务：${task.title}`" @click.prevent="complete(project, task, $event)" />
+              :aria-label="t(task.completed ? 'todos.reopenLabel' : 'todos.completeLabel', { title: task.title })" @click.prevent="complete(project, task, $event)" />
             <div class="agenda-task">
               <button class="agenda-title" type="button" aria-haspopup="dialog" :aria-disabled="busy"
                 @click="!busy && emit('openTask', project, task)">{{ task.title }}</button>
-              <span v-if="view !== 'inbox'">{{ projectDisplayName(project) }}{{ project.archived ? ' · 已归档' : '' }}{{ task.completed ? ' · 已完成' : '' }}</span>
+              <span v-if="view !== 'inbox'">{{ projectDisplayName(project) }}<template v-if="project.archived"> · {{ t('todos.archived') }}</template><template v-if="task.completed"> · {{ t('todos.completed') }}</template></span>
             </div>
-            <IconButton v-if="quickPlanAction(section.id, task)" v-tooltip="quickPlanAction(section.id, task)"
+            <IconButton v-if="quickPlanAction(section.id, task)" v-tooltip="t(section.id === 'scheduled' ? 'todos.planTomorrow' : 'todos.planToday')"
               class="agenda-plan-action" size="sm" variant="ghost" :aria-disabled="busy"
               :icon="section.id === 'scheduled' ? CalendarScheduleIcon : CalendarPlusIcon"
-              :label="`${quickPlanAction(section.id, task)}：${task.title}`" @click="quickPlan(section.id, project, task, $event)" />
+              :label="t(quickPlanAction(section.id, task) === 'tomorrow' ? 'todos.planTomorrowLabel' : 'todos.planTodayLabel', { title: task.title })" @click="quickPlan(section.id, project, task, $event)" />
             <TaskDeleteButton v-if="!project.archived" :title="task.title" :busy="busy" @request="emit('deleteTask', project, task)" />
           </div>
           <div v-if="progress || task.completedOn || task.dueDate || task.plan?.date" class="agenda-meta">
-            <span v-if="progress" :aria-label="`检查项 ${progress}`">{{ progress }}</span>
+            <span v-if="progress" :aria-label="t('todos.checklistProgress', { progress })">{{ progress }}</span>
             <TaskDates :task="task" :overdue="section.id === 'overdue'" />
           </div>
         </SurfacePanel>
       </TodoCardGrid>
     </section>
-    <Dialog v-if="pendingPlan" :open="true" title="移到明天" :description="pendingPlan.title" size="sm" @update:open="closePlan">
-      <p class="plan-description">这项待办今天截止。可以只改计划处理日，也可以同时推迟截止日。</p>
+    <Dialog :close-label="t('common.closeDialog')" v-if="pendingPlan" :open="true" :title="t('todos.planTomorrow')" :description="pendingPlan.title" size="sm" @update:open="closePlan">
+      <p class="plan-description">{{ t('todos.deadlineWarning') }}</p>
       <template #footer>
         <div class="plan-actions">
-          <Button size="sm" autofocus @click="closePlan">取消</Button>
-          <Button size="sm" :disabled="busy" @click="confirmPlan(false)">只改计划日</Button>
-          <Button size="sm" variant="primary" :disabled="busy" @click="confirmPlan(true)">同时改截止日</Button>
+          <Button size="sm" autofocus @click="closePlan">{{ t('common.cancel') }}</Button>
+          <Button size="sm" :disabled="busy" @click="confirmPlan(false)">{{ t('todos.planOnly') }}</Button>
+          <Button size="sm" variant="primary" :disabled="busy" @click="confirmPlan(true)">{{ t('todos.planAndDeadline') }}</Button>
         </div>
       </template>
     </Dialog>

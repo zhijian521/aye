@@ -52,14 +52,14 @@ async function readCatalog(db: Pool | PoolConnection, owner: string): Promise<Ca
 
 function validateTree(entries: Entry[]) {
   const byId = new Map(entries.map((item) => [item.id, item]))
-  if (byId.size !== entries.length) throw new ApiError(400, '文档目录含重复 ID。')
+  if (byId.size !== entries.length) throw new ApiError(400, '文档目录含重复 ID。', 'note_duplicate_ids')
   for (const item of entries) {
     const visited = new Set([item.id])
     let parentId = item.parentId
     while (parentId) {
       const parent = byId.get(parentId)
       if (parent?.kind !== 'folder' || visited.has(parentId) || visited.size > 12)
-        throw new ApiError(400, '文件夹关系无效或嵌套过深。')
+        throw new ApiError(400, '文件夹关系无效或嵌套过深。', 'note_invalid_tree')
       visited.add(parentId)
       parentId = parent.parentId
     }
@@ -80,15 +80,15 @@ export const noteRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }>
       owner.id,
       input.hash,
     ])
-    if (!stored) throw new ApiError(404, '文档正文不存在，请重新同步。')
+    if (!stored) throw new ApiError(404, '文档正文不存在，请重新同步。', 'note_body_missing')
     return { markdown: stored.markdown as string }
   })
   app.post(`${path}/body`, { bodyLimit: 640 * 1024, config: bodyRate }, async (req) => {
     const input = body.parse(req.body)
     const bytes = Buffer.byteLength(input.markdown)
-    if (bytes > bodyBytes) throw new ApiError(413, '单篇 Markdown 超过 96 KiB。')
+    if (bytes > bodyBytes) throw new ApiError(413, '单篇 Markdown 超过 96 KiB。', 'note_body_too_large')
     if (createHash('sha256').update(input.markdown).digest('hex') !== input.hash)
-      throw new ApiError(400, '文档内容校验失败。')
+      throw new ApiError(400, '文档内容校验失败。', 'note_body_invalid')
     return transaction(
       db,
       async (connection) => {
@@ -117,7 +117,7 @@ export const noteRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }>
           [owner.id],
         )
         if (Number(usage.bytes) + bytes + 256 > stagedBytes)
-          throw new ApiError(409, '笔记暂存空间已满，请稍后重试。')
+          throw new ApiError(409, '笔记暂存空间已满，请稍后重试。', 'note_staging_full')
         await connection.execute(
           'INSERT INTO aye_note_bodies(owner_id,hash,markdown,bytes) VALUES(?,?,?,?)',
           [owner.id, input.hash, input.markdown, bytes],
@@ -132,7 +132,8 @@ export const noteRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }>
     validateTree(input.entries)
     const entries = input.entries.sort((a, b) => a.id.localeCompare(b.id))
     const json = JSON.stringify(entries)
-    if (Buffer.byteLength(json) > catalogBytes) throw new ApiError(413, '笔记目录超过容量。')
+    if (Buffer.byteLength(json) > catalogBytes)
+      throw new ApiError(413, '笔记目录超过容量。', 'note_catalog_full')
     return transaction(
       db,
       async (connection) => {
@@ -149,7 +150,8 @@ export const noteRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }>
             `SELECT hash FROM aye_note_bodies WHERE owner_id=? AND hash IN (${added.map(() => '?').join(',')}) FOR UPDATE`,
             [owner.id, ...added],
           )
-          if (stored.length !== added.length) throw new ApiError(409, '部分正文尚未上传，请重试同步。')
+          if (stored.length !== added.length)
+            throw new ApiError(409, '部分正文尚未上传，请重试同步。', 'note_upload_incomplete')
           await connection.execute(
             `UPDATE aye_note_bodies SET referenced=TRUE WHERE owner_id=? AND hash IN (${added.map(() => '?').join(',')})`,
             [owner.id, ...added],

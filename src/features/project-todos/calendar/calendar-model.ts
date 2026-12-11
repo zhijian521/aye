@@ -1,10 +1,12 @@
+import { computed } from 'vue'
+import { activeLocale } from '../../../localization'
 import type { ProjectTask, TodoProject } from '../../../contracts/project-todos'
 import { localDate } from '../task-planning'
 
-export const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'] as const
+const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'] as const
 export type CalendarView = 'month' | 'week'
 
-function dateFromKey(key: string) {
+export function dateFromKey(key: string) {
   const [year, month, day] = key.split('-').map(Number)
   // Calendar dates have no time zone; use local noon for date arithmetic, not UTC parsing.
   const date = new Date(2000, 0, 1, 12)
@@ -40,7 +42,14 @@ export function daysInView(selected: string, view: CalendarView) {
   return Array.from({ length: count }, (_, index) => offsetDay(first, index))
 }
 
+const fullDateFormat = computed(() => new Intl.DateTimeFormat(activeLocale.value, { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }))
+export function weekdayLabel(key: string) {
+  return activeLocale.value === 'zh-CN' ? weekdays[weekdayIndex(key)] : weekdayFormat.value.format(dateFromKey(key))
+}
+const weekdayFormat = computed(() => new Intl.DateTimeFormat(activeLocale.value, { weekday: 'short' }))
+
 export function dayLabel(key: string) {
+  if (activeLocale.value !== 'zh-CN') return fullDateFormat.value.format(dateFromKey(key))
   const [year, month, day] = key.split('-').map(Number)
   return `${year}年${month}月${day}日 ${weekdays[weekdayIndex(key)]}`
 }

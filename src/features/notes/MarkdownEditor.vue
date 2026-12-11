@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { activeLocale, t } from '../../localization'
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
@@ -7,18 +8,22 @@ import { search, searchKeymap } from '@codemirror/search'
 import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers, placeholder } from '@codemirror/view'
 
-import { liveMarkdown, showMarkdownSource } from './live-markdown'
+import { editorPhrases } from './editor-phrases'
+import { liveMarkdown, refreshMarkdownLanguage, showMarkdownSource } from './live-markdown'
 
 const props = defineProps<{ source: string; sourceMode: boolean }>()
 const emit = defineEmits<{ change: [source: string] }>()
 const host = useTemplateRef<HTMLElement>('host')
 let editor: EditorView | undefined
 const sourceExtensions = new Compartment()
+const languageExtensions = new Compartment()
+function editorLanguage() {
+  return [EditorState.phrases.of(editorPhrases()), placeholder(t('notes.placeholder')), EditorView.contentAttributes.of({ 'aria-label': t('notes.body'), spellcheck: 'false' })]
+}
 
 const extensions = [
   history(), search(), keymap.of([...searchKeymap, ...historyKeymap, ...markdownKeymap, ...defaultKeymap]), markdownLanguage, pasteURLAsLink,
-  liveMarkdown, drawSelection(), EditorView.lineWrapping, placeholder('输入正文…'),
-  EditorView.contentAttributes.of({ 'aria-label': 'Markdown 正文', spellcheck: 'false' }),
+  liveMarkdown, drawSelection(), EditorView.lineWrapping,
   EditorView.theme({
     '&': { color: 'var(--zj-ink)' },
     '.cm-content, .cm-gutters': { fontFamily: 'var(--zj-font)', fontSize: '15px', lineHeight: '1.75', fontWeight: '400' },
@@ -35,7 +40,7 @@ function sourceAppearance(enabled: boolean) {
 }
 
 function createState(doc: string) {
-  const state = EditorState.create({ doc, extensions: [...extensions, sourceExtensions.of(sourceAppearance(props.sourceMode))] })
+  const state = EditorState.create({ doc, extensions: [...extensions, languageExtensions.of(editorLanguage()), sourceExtensions.of(sourceAppearance(props.sourceMode))] })
   return props.sourceMode ? state.update({ effects: showMarkdownSource.of(true) }).state : state
 }
 
@@ -49,6 +54,22 @@ watch(() => props.source, source => {
 })
 watch(() => props.sourceMode, enabled => {
   editor?.dispatch({ effects: [showMarkdownSource.of(enabled), sourceExtensions.reconfigure(sourceAppearance(enabled))] })
+})
+watch(activeLocale, () => {
+  if (!editor) return
+  // CodeMirror rebuilds the search panel when phrases change. Restore the same control and caret.
+  const focused = editor.root.activeElement
+  const control = focused instanceof HTMLElement && editor.dom.contains(focused) && focused.closest('.cm-search')
+    ? focused.getAttribute('name') : null
+  const start = focused instanceof HTMLInputElement ? focused.selectionStart : null
+  const end = focused instanceof HTMLInputElement ? focused.selectionEnd : null
+  editor.dispatch({ effects: [languageExtensions.reconfigure(editorLanguage()), refreshMarkdownLanguage.of(null)] })
+  if (!control) return
+  // The Replace input and button share the same name.
+  const next = [...editor.dom.querySelectorAll<HTMLElement>('.cm-search [name]')]
+    .find(element => element.tagName === focused?.tagName && element.getAttribute('name') === control)
+  next?.focus({ preventScroll: true })
+  if (next instanceof HTMLInputElement && start !== null && end !== null) next.setSelectionRange(start, end)
 })
 onBeforeUnmount(() => editor?.destroy())
 defineExpose({ focus: () => editor?.focus() })

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../../localization'
 import { AlarmClockIcon } from '../../../ui/icons'
 
 import { Checkbox } from '../../../ui'
@@ -31,7 +32,7 @@ function openTask(entry: CalendarEntry) {
 </script>
 
 <template>
-  <ul class="calendar-tasks" :class="{ compact }" aria-label="日期待办">
+  <ul class="calendar-tasks" :class="{ compact }" :aria-label="t('calendar.dayTasks')">
     <template v-for="entry in entries" :key="key(entry)">
       <component :is="canDrag(entry) ? CalendarDraggableTask : 'li'"
         v-bind="canDrag(entry) ? { id: `calendar-task:${key(entry)}`, projectId: entry.project.id,
@@ -41,7 +42,7 @@ function openTask(entry: CalendarEntry) {
         <template v-if="entry.kind === 'task'">
           <div class="task-check">
             <Checkbox label="" size="sm" :model-value="entry.task.completed" :tabindex="skipTab ? -1 : undefined"
-              :aria-label="`待办完成状态：${entry.task.title}`" :title="entry.task.completed ? '恢复待办' : '完成待办'" :aria-disabled="busy"
+              :aria-label="t('calendar.completionLabel', { title: entry.task.title })" :title="entry.task.completed ? t('calendar.reopen') : t('calendar.complete')" :aria-disabled="busy"
               @click="busy && $event.preventDefault()" @update:model-value="emit('complete', entry, $event)" />
           </div>
           <div class="task-copy">
@@ -50,22 +51,22 @@ function openTask(entry: CalendarEntry) {
               @keydown="canDrag(entry) && emit('taskKey', $event, entry)" @blur="emit('taskBlur')"
               @click="openTask(entry)">{{ entry.task.title }}</button>
             <p v-if="!compact" class="task-meta">
-              <span v-if="isDeadline(entry)" class="deadline-icon">截止</span>
+              <span v-if="isDeadline(entry)" class="deadline-icon">{{ t('calendar.due') }}</span>
               <span>{{ projectDisplayName(entry.project) }}</span>
-              <time v-if="entry.task.completedOn" :datetime="entry.task.completedOn">完成于 {{ entry.task.completedOn }}</time>
+              <time v-if="entry.task.completedOn" :datetime="entry.task.completedOn">{{ t('todos.completedOn', { date: entry.task.completedOn }) }}</time>
             </p>
           </div>
         </template>
         <template v-else>
           <AlarmClockIcon class="zj-icon deadline-icon" aria-hidden="true" />
           <div class="task-copy">
-            <span class="task-title" :title="`截止：${entry.task.title}`">
-              <span class="sr-only">截止：</span>{{ entry.task.title }}
+            <span class="task-title" :title="t('calendar.dueTitle', { title: entry.task.title })">
+              <span class="sr-only">{{ t('calendar.duePrefix') }}</span>{{ entry.task.title }}
             </span>
             <p v-if="!compact" class="task-meta">
-              <span class="deadline-icon">截止</span>
+              <span class="deadline-icon">{{ t('calendar.due') }}</span>
               <span>{{ projectDisplayName(entry.project) }}</span>
-              <time v-if="entry.task.completedOn" :datetime="entry.task.completedOn">完成于 {{ entry.task.completedOn }}</time>
+              <time v-if="entry.task.completedOn" :datetime="entry.task.completedOn">{{ t('todos.completedOn', { date: entry.task.completedOn }) }}</time>
             </p>
           </div>
         </template>

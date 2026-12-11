@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { t } from '../../../localization'
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
 import { Button, Checkbox, ConfirmDialog, Dialog, EmptyState, InlineNotice, LoadingState, SelectField, TextField } from '../../../ui'
 import TodoCardGrid from '../TodoCardGrid.vue'
 import HabitCard from './HabitCard.vue'
-import { habitPeriods, habitUnits, periodNames, unitNames } from './habits'
+import { habitPeriods, habitUnits, habitPeriodLabel, habitUnitLabel } from './habits'
 import type { Habit, HabitGoal } from './habits'
 import type { HabitChange } from './local-habits'
 import type { HabitSync } from './habit-sync'
@@ -12,8 +13,8 @@ import type { HabitSync } from './habit-sync'
 const props = defineProps<{ view: 'habits' | 'today' | 'upcoming' | null; sync: HabitSync }>()
 const emit = defineEmits<{ returnFocus: []; saved: [text: string]; failed: [text: string] }>()
 const planner = useTemplateRef<HTMLElement>('planner')
-const periods = habitPeriods.map(value => ({ value, label: periodNames[value] }))
-const units = habitUnits.map(value => ({ value, label: unitNames[value] }))
+const periods = computed(() => habitPeriods.map(value => ({ value, label: habitPeriodLabel(value) })))
+const units = computed(() => habitUnits.map(value => ({ value, label: habitUnitLabel(value) })))
 const { habits, loading } = props.sync
 const busy = ref(false)
 const loadError = computed(() => !props.sync.session.value ? props.sync.error.value : '')
@@ -35,8 +36,8 @@ defineExpose({ canCreate, createGoal })
 const visibleHabits = computed(() => managing.value
   ? [...habits.value].sort((a, b) => Number(a.paused) - Number(b.paused))
   : habits.value.filter(habit => !habit.paused))
-const heading = computed(() => upcoming.value ? '未来 7 天的习惯' : '今日习惯')
-const dialogTitle = computed(() => edit.value?.kind === 'record' ? '记录时长' : edit.value?.original ? '编辑习惯' : '新建习惯')
+const heading = computed(() => upcoming.value ? t('habits.upcoming') : t('habits.today'))
+const dialogTitle = computed(() => edit.value?.kind === 'record' ? t('habits.recordDuration') : edit.value?.original ? t('habits.edit') : t('habits.add'))
 let timer: ReturnType<typeof setInterval>
 watch(props.sync.session, () => {
   removalOpen.value = false
@@ -86,7 +87,7 @@ function showDialog(value: string) {
 }
 
 function message(cause: unknown) {
-  return cause instanceof Error ? cause.message : '本机习惯保存失败，请重试。'
+  return cause instanceof Error ? cause.message : t('habits.localSaveError')
 }
 
 async function update(change: HabitChange, confirmation: string) {
@@ -119,7 +120,7 @@ async function update(change: HabitChange, confirmation: string) {
 
 function record(habit: Habit) {
   if (busy.value) return
-  if (habit.unit === 'times') void update({ type: 'record', id: habit.id, amount: 1 }, `${habit.title} · 已记 1 次`)
+  if (habit.unit === 'times') void update({ type: 'record', id: habit.id, amount: 1 }, t('habits.recordedTimes', { title: habit.title }))
   else {
     edit.value = { kind: 'record', habit }
     showDialog('')
@@ -134,7 +135,7 @@ function requestRemoval() {
 async function removeHabit() {
   const target = removalTarget.value
   const session = props.sync.session.value
-  if (!target || !await update({ type: 'delete', id: target.id }, '已删除习惯')) return
+  if (!target || !await update({ type: 'delete', id: target.id }, t('habits.deleted'))) return
   removalOpen.value = false
   // Let the nested dialog close before returning focus to the list.
   await nextTick()
@@ -147,60 +148,60 @@ async function submit() {
   const amount = Number(quantity.value)
   const max = draft.kind === 'record' ? 1440 : 9999
   if (!/^\d+$/.test(quantity.value) || amount < 1 || amount > max) {
-    dialogError.value = `请输入 1–${max} 的整数。`
+    dialogError.value = t('habits.invalidAmount', { max })
     return
   }
   if (draft.kind === 'record') {
-    if (await update({ type: 'record', id: draft.habit.id, amount }, `${draft.habit.title} · 已记 ${amount} 分钟`)) open.value = false
+    if (await update({ type: 'record', id: draft.habit.id, amount }, t('habits.recordedMinutes', { title: draft.habit.title, amount }, amount))) open.value = false
     return
   }
   const goal = { ...draft.goal, target: amount }
   const { original } = draft
   const saved = await update(original
     ? { type: 'edit', id: original.id, baseline: original.goal, goal }
-    : { type: 'create', goal }, '已保存习惯')
+    : { type: 'create', goal }, t('habits.saved'))
   if (saved) open.value = false
 }
 </script>
 
 <template>
-  <section v-if="view && (managing || visibleHabits.length || loadError)" ref="planner" class="habit-planner" :aria-label="managing ? '习惯目标' : heading">
+  <section v-if="view && (managing || visibleHabits.length || loadError)" ref="planner" class="habit-planner" :aria-label="managing ? t('habits.goals') : heading">
     <h2 v-if="!managing" class="habit-heading">{{ heading }}</h2>
-    <LoadingState v-if="loading" label="正在读取习惯…" />
+    <LoadingState v-if="loading" :label="t('habits.loading')" />
     <InlineNotice v-else-if="loadError" role="alert" tone="warning">
       {{ loadError }}
-      <template #actions><Button size="sm" @click="sync.refresh()">重新读取</Button></template>
+      <template #actions><Button size="sm" @click="sync.refresh()">{{ t('common.reload') }}</Button></template>
     </InlineNotice>
-    <EmptyState v-else-if="!visibleHabits.length" title="暂无习惯" />
+    <EmptyState v-else-if="!visibleHabits.length" :title="t('habits.empty')" />
     <TodoCardGrid v-else class="habit-grid">
       <HabitCard v-for="habit in visibleHabits" :key="habit.id" :habit="habit" :now="now" :busy="busy" :view="view"
-        @edit="showGoal(habit)" @record="record(habit)" @remove-record="id => update({ type: 'remove-record', id: habit.id, recordId: id }, '已移除记录')" />
+        @edit="showGoal(habit)" @record="record(habit)" @remove-record="id => update({ type: 'remove-record', id: habit.id, recordId: id }, t('habits.removedRecord'))" />
     </TodoCardGrid>
   </section>
 
-  <Dialog v-if="edit" v-model:open="open" :title="dialogTitle" :description="edit.kind === 'record' ? edit.habit.title : undefined" :dismissible="!busy">
+  <Dialog :close-label="t('common.closeDialog')" v-if="edit" v-model:open="open" :title="dialogTitle" :description="edit.kind === 'record' ? edit.habit.title : undefined" :dismissible="!busy">
     <form class="habit-form" @submit.prevent="submit">
       <template v-if="edit.kind === 'goal'">
-        <TextField v-model="edit.goal.title" label="习惯名称" maxlength="80" autofocus required />
+        <TextField v-model="edit.goal.title" :label="t('habits.name')" maxlength="80" autofocus required />
         <div v-if="!edit.original" class="habit-goal-fields">
-          <SelectField v-model="edit.goal.period" label="周期" :options="periods" />
-          <SelectField v-model="edit.goal.unit" label="记录单位" :options="units" />
+          <SelectField v-model="edit.goal.period" :label="t('habits.period')" :options="periods" />
+          <SelectField v-model="edit.goal.unit" :label="t('habits.unit')" :options="units" />
         </div>
-        <TextField v-model="quantity" :label="`周期目标（${unitNames[edit.goal.unit]}）`" inputmode="numeric" maxlength="4" required />
-        <Checkbox v-if="edit.original" v-model="edit.goal.paused" label="暂停此习惯（保留记录）" />
+        <TextField v-model="quantity" :label="t('habits.target', { unit: habitUnitLabel(edit.goal.unit) })" inputmode="numeric" maxlength="4" required />
+        <Checkbox v-if="edit.original" v-model="edit.goal.paused" :label="t('habits.pause')" />
       </template>
-      <TextField v-else v-model="quantity" label="实际分钟数" inputmode="numeric" maxlength="4" autofocus required />
+      <TextField v-else v-model="quantity" :label="t('habits.actualMinutes')" inputmode="numeric" maxlength="4" autofocus required />
       <InlineNotice v-if="dialogError" role="alert" tone="warning">{{ dialogError }}</InlineNotice>
       <div class="habit-form-actions">
         <Button v-if="removalTarget" class="habit-remove-action" size="sm" variant="ghost" aria-haspopup="dialog"
-          :disabled="busy" @click="requestRemoval">删除习惯</Button>
-        <Button class="habit-cancel-action" size="sm" :disabled="busy" @click="open = false">取消</Button>
-        <Button size="sm" variant="primary" type="submit" :aria-disabled="busy">{{ edit.kind === 'record' ? '保存记录' : '保存习惯' }}</Button>
+          :disabled="busy" @click="requestRemoval">{{ t('habits.delete') }}</Button>
+        <Button class="habit-cancel-action" size="sm" :disabled="busy" @click="open = false">{{ t('common.cancel') }}</Button>
+        <Button size="sm" variant="primary" type="submit" :aria-disabled="busy">{{ edit.kind === 'record' ? t('habits.saveRecord') : t('habits.saveHabit') }}</Button>
       </div>
     </form>
   </Dialog>
-  <ConfirmDialog v-if="removalTarget" v-model:open="removalOpen" title="删除习惯" confirm-label="确认删除"
-    :description="`确定删除「${removalTarget.goal.title}」？此习惯和全部打卡记录将一并删除，无法撤销。`"
+  <ConfirmDialog :close-label="t('common.closeDialog')" :cancel-label="t('common.cancel')" v-if="removalTarget" v-model:open="removalOpen" :title="t('habits.delete')" :confirm-label="t('common.confirmDelete')"
+    :description="t('habits.deleteDescription', { title: removalTarget.goal.title })"
     :error="removalError" :busy="busy" @confirm="removeHabit" />
 </template>
 

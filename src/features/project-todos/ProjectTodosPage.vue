@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { dismissMessageLabel } from '../../localization'
+import { dismissMessageLabel, t } from '../../localization'
 import { CloseIcon, PlusIcon } from '../../ui/icons'
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
@@ -14,16 +14,18 @@ import type { ProjectTodosSync } from './project-todos-sync'
 import TaskAgenda from './TaskAgenda.vue'
 import TaskCaptureDialog from './TaskCaptureDialog.vue'
 import TodoEditorDialog from './TodoEditorDialog.vue'
-import { inboxProjectId, inboxLabel, taskCaptureTitles } from './task-planning'
+import { inboxProjectId, taskCaptureTitleKeys } from './task-planning'
+import { displayTodoError } from './todo-copy'
 import { useProjectBoard } from './use-project-board'
 
-const views = [
-  { value: 'today', label: '今天' }, { value: 'upcoming', label: '未来 7 天' }, { value: 'inbox', label: inboxLabel },
-  { value: 'projects', label: '项目' }, { value: 'habits', label: '习惯' },
+const viewOptions = [
+  { value: 'today', label: 'todos.today' }, { value: 'upcoming', label: 'todos.upcoming' }, { value: 'inbox', label: 'todos.inbox' },
+  { value: 'projects', label: 'todos.projects' }, { value: 'habits', label: 'todos.habits' },
 ] as const
+const views = computed(() => viewOptions.map(({ value, label }) => ({ value, label: t(label) })))
 const viewKey = 'aye.project-todos.view'
 function readView() {
-  try { return views.find(item => item.value === localStorage.getItem(viewKey))?.value ?? 'today' }
+  try { return viewOptions.find(item => item.value === localStorage.getItem(viewKey))?.value ?? 'today' }
   catch { return 'today' }
 }
 const props = defineProps<{
@@ -58,7 +60,7 @@ watch(contentView, (_current, _previous, cleanup) => {
   if (animation) cleanup(() => animation.cancel())
 }, { flush: 'post' })
 function selectView(value: string) {
-  const selected = views.find(item => item.value === value)
+  const selected = viewOptions.find(item => item.value === value)
   if (!selected) return
   view.value = selected.value
   search.value = ''
@@ -73,7 +75,7 @@ const taskAgenda = useTemplateRef('taskAgenda')
 const captureDialog = useTemplateRef('captureDialog')
 const editorDialog = useTemplateRef('editorDialog')
 const habitPlanner = useTemplateRef('habitPlanner')
-const createLabels = { ...taskCaptureTitles, projects: '新建项目', habits: '新建习惯' }
+const createLabelKeys = { ...taskCaptureTitleKeys, projects: 'todos.addProject', habits: 'habits.add' } as const
 const showCreate = computed(() => !searching.value && (view.value === 'habits' || (!!api.value && !!board.value)))
 const createDisabled = computed(() => view.value === 'habits' ? !habitPlanner.value?.canCreate : busy.value)
 const createButton = useTemplateRef('createButton')
@@ -102,9 +104,9 @@ const projectRemovalError = ref('')
 const projectRemovalTarget = computed(() => board.value?.projects.find(project => project.id === projectRemovalId.value))
 const projectRemovalDescription = computed(() => {
   const target = projectRemovalTarget.value
-  if (!target) return '此项目已不存在。'
+  if (!target) return t('todos.projectMissing')
   const count = target.tasks.length
-  return `删除「${target.title}」${count ? `及其中的 ${count} 条待办` : ''}？此操作不可撤销。`
+  return count ? t('todos.projectDeleteWithTasks', { title: target.title, count }, count) : t('todos.projectDeleteDescription', { title: target.title })
 })
 const page = useTemplateRef<HTMLElement>('page')
 const toolbar = useTemplateRef<HTMLElement>('toolbar')
@@ -120,7 +122,7 @@ function clearSearch() {
 }
 const projects = computed(() => visibleProjects.value.filter(project => !project.archived && project.id !== inboxProjectId))
 const archives = computed(() => board.value?.projects.filter(project => project.archived) ?? [])
-const activeDestinations = computed(() => [{ value: inboxProjectId, label: inboxLabel }, ...projects.value.map(({ id, title }) => ({ value: id, label: title }))])
+const activeDestinations = computed(() => [{ value: inboxProjectId, label: t('todos.inbox') }, ...projects.value.map(({ id, title }) => ({ value: id, label: title }))])
 const supportsPlanning = computed(() => isLocal.value || board.value?.supportsPlanning === true)
 
 watch(props.sync.session, () => {
@@ -151,21 +153,21 @@ function notifySaved(text: string, acrossNavigation = false) {
 
 function confirmation(command: ProjectTodoCommand) {
   switch (command.type) {
-    case 'task.create': return '已新增待办'
-    case 'task.edit': return '已保存待办'
-    case 'task.complete': return command.completed ? '已完成待办' : '已恢复待办'
-    case 'project.create': return '已新增项目'
+    case 'task.create': return t('todos.created')
+    case 'task.edit': return t('todos.saved')
+    case 'task.complete': return command.completed ? t('todos.completedToast') : t('todos.reopened')
+    case 'project.create': return t('todos.projectCreated')
     case 'project.edit':
-    case 'project.rename': return '已保存项目'
-    case 'project.archive': return command.archived ? '已归档项目' : '已恢复项目'
-    case 'project.reorder': return '已更新项目顺序'
-    case 'project.delete': return '已删除项目'
-    case 'task.reorder': return '已更新待办顺序'
+    case 'project.rename': return t('todos.projectSaved')
+    case 'project.archive': return command.archived ? t('todos.projectArchived') : t('todos.projectRestored')
+    case 'project.reorder': return t('todos.projectReordered')
+    case 'project.delete': return t('todos.projectDeleted')
+    case 'task.reorder': return t('todos.reordered')
   }
 }
 
 function showSaveFailure(error: string, label: string, retry: () => void) {
-  const id = messages.show(`未保存 · ${error}`, {
+  const id = messages.show(t('common.notSavedDetail', { error: displayTodoError(error) }), {
     tone: error === conflictNotice ? 'warning' : 'error', duration: 0,
     action: { label, onClick: () => {
       if (busy.value) return
@@ -176,11 +178,11 @@ function showSaveFailure(error: string, label: string, retry: () => void) {
 }
 
 function saveFromList(command: ProjectTodoCommand, successText?: string) {
-  return save(command, successText, '未保存')
+  return save(command, successText, t('common.notSaved'))
 }
 
 async function save(command: ProjectTodoCommand, successText?: string, failureLabel?: string) {
-  if (busy.value) return '请等待当前操作完成。'
+  if (busy.value) return t('common.operationPending')
   const session = props.sync.session.value
   const acrossNavigation = !isLocal.value && isTodoReorder(command)
   const error = await saveCommand(command)
@@ -189,7 +191,7 @@ async function save(command: ProjectTodoCommand, successText?: string, failureLa
     const text = successText ?? confirmation(command)
     if (text) notifySaved(text, acrossNavigation)
   } else if ((active || acrossNavigation) && failureLabel) {
-    const text = `${failureLabel} · ${error}`
+    const text = `${failureLabel} · ${displayTodoError(error)}`
     if (error === conflictNotice) messages.warning(text)
     else messages.error(text)
   }
@@ -220,7 +222,7 @@ async function removeProject() {
   if (!active || props.sync.session.value !== session) return
   if (error) {
     if (!closeEarly) projectRemovalError.value = error
-    else showSaveFailure(error, '重新确认', () => {
+    else showSaveFailure(error, t('todos.confirmAgain'), () => {
       projectRemovalId.value = id
       projectRemovalError.value = error
       projectRemovalOpen.value = true
@@ -244,12 +246,12 @@ async function removeTask() {
   const project = board.value?.projects.find(item => item.id === target.projectId)
   const task = project?.tasks.find(item => item.id === target.id)
   if (!project || !task || project.archived) {
-    confirmRemovalError.value = '此待办已不在原位置，或项目已归档。请关闭确认框后查看最新清单。'
+    confirmRemovalError.value = t('todos.deleteMoved')
     return
   }
   if (task.title !== target.title) {
     removalTarget.value = { ...target, title: task.title }
-    confirmRemovalError.value = '待办标题已更新，请核对后再确认删除。'
+    confirmRemovalError.value = t('todos.deleteChanged')
     return
   }
   const index = project.tasks.indexOf(task)
@@ -273,15 +275,15 @@ async function removeTask() {
       removalOpen.value = true
     }
     if (!closeEarly) restoreConfirmation()
-    else showSaveFailure(error, '重新确认', restoreConfirmation)
+    else showSaveFailure(error, t('todos.confirmAgain'), restoreConfirmation)
     return
   }
   if (!closeEarly) await closeConfirmation()
   if (undoMessageId !== undefined) messages.dismiss(undoMessageId)
   const entry = { projectId: project.id, index, task }
-  const id = messages.show(`已删除「${task.title}」`, {
+  const id = messages.show(t('todos.deletedTitle', { title: task.title }), {
     tone: 'success', duration: 10_000,
-    action: { label: '撤销删除', onClick: event => { if (id === undoMessageId) void undoRemoval(entry, event) } },
+    action: { label: t('todos.undoDelete'), onClick: event => { if (id === undoMessageId) void undoRemoval(entry, event) } },
   })
   undoMessageId = id
   await nextTick()
@@ -294,14 +296,14 @@ async function undoRemoval(entry: { projectId: string; index: number; task: Proj
   const id = undoMessageId
   const session = props.sync.session.value
   const trigger = event.currentTarget
-  const error = await save({ type: 'task.restore', ...entry, id: entry.task.id }, undefined, '未恢复')
+  const error = await save({ type: 'task.restore', ...entry, id: entry.task.id }, undefined, t('todos.notRestored'))
   if (error) return
   await nextTick()
   if (!active || props.sync.session.value !== session || undoMessageId !== id) return
   if (document.activeElement === trigger) focusRestoredTask(entry.projectId, entry.task.id)
   if (id !== undefined) messages.dismiss(id)
   undoMessageId = undefined
-  notifySaved(`已恢复「${entry.task.title}」`)
+  notifySaved(t('todos.restoredTitle', { title: entry.task.title }))
 }
 
 function focusRestoredTask(projectId: string, taskId: string) {
@@ -331,20 +333,20 @@ function focusBoard() {
 <template>
   <div ref="page" class="project-todos-page" tabindex="-1">
     <MessageHost v-if="!projectBoard?.archiveOpen && !todoCalendar?.listOpen" ref="messageHost" :queue="messages" :dismiss-label="dismissMessageLabel" />
-    <PageHeading :title="title" :description="calendar ? '查看待办计划、节假日与节气' : undefined">
+    <PageHeading :title="title" :description="calendar ? t('calendar.description') : undefined">
       <template v-if="!calendar" #actions>
         <Button ref="createButton" class="todo-create-action" variant="primary" size="sm" aria-haspopup="dialog" :aria-disabled="createDisabled"
           :inert="!showCreate" @click="createForView">
           <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>
-          {{ createLabels[view] }}
+          {{ t(createLabelKeys[view]) }}
         </Button>
       </template>
     </PageHeading>
 
-    <LoadingState v-if="!calendar && loading && !board && api" label="正在读取待办清单…" />
+    <LoadingState v-if="!calendar && loading && !board && api" :label="t('todos.loading')" />
     <InlineNotice v-else-if="loadError" role="alert" tone="warning">
-      {{ loadError }}
-      <template #actions><Button size="sm" @click="load">重新读取</Button></template>
+      {{ displayTodoError(loadError) }}
+      <template #actions><Button size="sm" @click="load">{{ t('common.reload') }}</Button></template>
     </InlineNotice>
 
     <TodoCalendar v-if="calendar" ref="todoCalendar" :projects="visibleProjects" :busy="busy" :ready="!!board" :loading="loading || syncState.kind === 'checking'"
@@ -352,11 +354,11 @@ function focusBoard() {
       @open-task="(project, task) => editorDialog?.openTask(project, task)" />
     <template v-else>
       <div ref="toolbar" class="todo-toolbar">
-        <SegmentedControl :model-value="view" :options="views" label="清单视图"
+        <SegmentedControl :model-value="view" :options="views" :label="t('todos.view')"
           @update:model-value="selectView" @click="reselectView" @keydown.space="reselectView" />
         <div v-if="board" ref="searchBar" class="todo-search" :class="{ 'has-query': searching }" @keydown.esc.stop="clearSearch">
-          <SearchField class="todo-search-field" v-model="search" label="搜索待办" placeholder="搜索标题或说明" :maxlength="100" />
-          <IconButton v-if="searching" class="todo-search-clear" size="sm" label="清除搜索" title="清除搜索" :icon="CloseIcon" @click="clearSearch" />
+          <SearchField class="todo-search-field" v-model="search" :label="t('todos.search')" :placeholder="t('todos.searchPlaceholder')" :maxlength="100" />
+          <IconButton v-if="searching" class="todo-search-clear" size="sm" :label="t('common.clearSearch')" :title="t('common.clearSearch')" :icon="CloseIcon" @click="clearSearch" />
         </div>
       </div>
       <div ref="content" class="todo-view-content">
@@ -377,13 +379,13 @@ function focusBoard() {
     <TodoEditorDialog ref="editorDialog" :board="board" :session="sync.session.value" :active-destinations="activeDestinations"
       :is-local="isLocal" :busy="busy" :saving="saving" :save="save" :open-external="openExternal"
       @delete-task="requestRemoval" @reveal-project="projectBoard?.revealProject($event)" @restore-task-focus="focusRestoredTask"
-      @restore-view-focus="focusCurrentView" @archived="focusBoard" @save-failure="(error, retry) => showSaveFailure(error, '继续编辑', retry)" />
+      @restore-view-focus="focusCurrentView" @archived="focusBoard" @save-failure="(error, retry) => showSaveFailure(error, t('todos.continueEditing'), retry)" />
 
-    <ConfirmDialog v-if="projectRemovalId" v-model:open="projectRemovalOpen" title="删除项目" :description="projectRemovalDescription"
-      confirm-label="确认删除" :error="projectRemovalError" :busy="busy" @confirm="removeProject" />
-    <ConfirmDialog v-if="removalTarget" v-model:open="removalOpen" title="删除待办"
-      :description="`删除「${removalTarget.title}」？删除后可在浮层提示里撤销。`"
-      confirm-label="确认删除" :error="confirmRemovalError" :busy="saving" @confirm="removeTask" />
+    <ConfirmDialog :close-label="t('common.closeDialog')" :cancel-label="t('common.cancel')" v-if="projectRemovalId" v-model:open="projectRemovalOpen" :title="t('todos.projectDelete')" :description="projectRemovalDescription"
+      :confirm-label="t('common.confirmDelete')" :error="displayTodoError(projectRemovalError)" :busy="busy" @confirm="removeProject" />
+    <ConfirmDialog :close-label="t('common.closeDialog')" :cancel-label="t('common.cancel')" v-if="removalTarget" v-model:open="removalOpen" :title="t('todos.delete')"
+      :description="t('todos.deleteDescription', { title: removalTarget.title })"
+      :confirm-label="t('common.confirmDelete')" :error="displayTodoError(confirmRemovalError)" :busy="saving" @confirm="removeTask" />
   </div>
 </template>
 

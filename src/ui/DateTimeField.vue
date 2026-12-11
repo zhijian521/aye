@@ -3,9 +3,10 @@ import { CalendarIcon, RecentIcon } from './icons'
 import { nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import FieldFrame from './FieldFrame.vue'
 import DateTimePicker from './DateTimePicker.vue'
+import type { DatePickerLabels } from './date-time-field-types'
 
 defineOptions({ inheritAttrs: false })
-const props = withDefaults(defineProps<{ label: string; type?: 'date' | 'month' | 'time'; disabled?: boolean; readonly?: boolean; description?: string; error?: string }>(), { type: 'date' })
+const props = withDefaults(defineProps<{ label: string; type?: 'date' | 'month' | 'time'; disabled?: boolean; readonly?: boolean; description?: string; error?: string; pickerLabel?: string; pickerLocale?: string; pickerLabels?: DatePickerLabels }>(), { type: 'date' })
 const model = defineModel<string>({ required: true })
 const id = useId()
 const input = useTemplateRef<HTMLInputElement>('input')
@@ -67,11 +68,11 @@ function choose(value: string) {
   <FieldFrame class="date-field" :label="label" :description="description" :error="error" :attrs="$attrs" v-slot="{ control }">
     <div class="date-control">
       <input ref="input" v-bind="control" :disabled="disabled" :readonly="readonly" v-model="model" class="zj-field-control" :type="type" @keydown.alt.down.prevent="toggle" />
-      <button ref="trigger" class="picker-trigger" type="button" :disabled="disabled || readonly" :aria-label="`选择${label}`" aria-haspopup="dialog" :aria-expanded="open" :aria-controls="id" :popovertarget="id">
+      <button ref="trigger" class="picker-trigger" type="button" :disabled="disabled || readonly" :aria-label="pickerLabel ?? `选择${label}`" aria-haspopup="dialog" :aria-expanded="open" :aria-controls="id" :popovertarget="id">
         <component :is="type === 'time' ? RecentIcon : CalendarIcon" class="zj-icon" aria-hidden="true" />
       </button>
-      <div ref="popup" :id="id" popover="auto" class="date-popup" role="dialog" :aria-label="`选择${label}`" @beforetoggle="open = $event.newState === 'open'" @toggle="focusPicker" @keydown.esc.prevent.stop="close">
-        <DateTimePicker v-if="open && input" :field="input" :type="type" :value="model" :min="String($attrs.min ?? '')" :max="String($attrs.max ?? '')" :step="String($attrs.step ?? '')" @choose="choose" @cancel="close" />
+      <div ref="popup" :id="id" popover="auto" class="date-popup" role="dialog" :aria-label="pickerLabel ?? `选择${label}`" @beforetoggle="open = $event.newState === 'open'" @toggle="focusPicker" @keydown.esc.prevent.stop="close">
+        <DateTimePicker v-if="open && input" :field="input" :type="type" :value="model" :locale="pickerLocale" :labels="pickerLabels" :min="String($attrs.min ?? '')" :max="String($attrs.max ?? '')" :step="String($attrs.step ?? '')" @choose="choose" @cancel="close" />
       </div>
     </div>
   </FieldFrame>

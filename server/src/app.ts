@@ -49,13 +49,17 @@ export async function buildApp(
     reply.header('Cache-Control', 'no-store')
   })
   app.setErrorHandler((err, req, reply) => {
-    if (err instanceof ApiError) return reply.code(err.status).send({ error: err.message })
-    if (err instanceof ZodError) return reply.code(400).send({ error: '输入格式不正确' })
+    if (err instanceof ApiError) return reply.code(err.status).send({ error: err.message, code: err.code })
+    if (err instanceof ZodError)
+      return reply.code(400).send({ error: '输入格式不正确', code: 'invalid_input' })
     const code = (err as { statusCode?: number }).statusCode
     if (code && code >= 400 && code < 500)
-      return reply.code(code).send({ error: code === 429 ? '请求过于频繁，请稍后再试' : '请求无效' })
+      return reply.code(code).send({
+        error: code === 429 ? '请求过于频繁，请稍后再试' : '请求无效',
+        code: code === 429 ? 'rate_limited' : code === 413 ? 'payload_too_large' : 'invalid_request',
+      })
     req.log.error({ route: routeName(req), failure: failureCode(err) }, 'request failed')
-    reply.code(503).send({ error: '服务暂不可用' })
+    reply.code(503).send({ error: '服务暂不可用', code: 'service_unavailable' })
   })
   const prefix = '/api/v1'
   const health = async () => {

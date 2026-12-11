@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../localization'
 import { RestrictToVerticalAxis } from '@dnd-kit/abstract/modifiers'
 import { SortableKeyboardPlugin } from '@dnd-kit/dom/sortable'
 import { useSortable } from '@dnd-kit/vue/sortable'
@@ -71,15 +72,15 @@ async function changeCompletion(event: MouseEvent) {
 <template>
   <SurfacePanel ref="row" as="li" role="listitem" variant="glass" :data-task-id="task.id" class="task-row"
     :class="{ 'is-completed': task.completed, 'is-dragging': isDragging, 'is-drop-target': isDropTarget && !isDragging, 'is-archived': archived, 'is-draggable': !archived && canReorder }"
-    :aria-roledescription="!archived && canReorder ? '可拖动待办' : undefined">
+    :aria-roledescription="!archived && canReorder ? t('todos.draggable') : undefined">
     <Checkbox v-if="!archived" class="task-check" label="" :model-value="task.completed"
-      :aria-label="`${task.completed ? '恢复' : '完成'}任务：${task.title}`"
+      :aria-label="t(task.completed ? 'todos.reopenLabel' : 'todos.completeLabel', { title: task.title })"
       :aria-disabled="busy" @click.prevent="changeCompletion" />
     <button class="task-title" type="button" aria-haspopup="dialog" :aria-disabled="busy" @click="openTitle">{{ task.title }}</button>
     <div v-if="task.plan || task.dueDate || task.completedOn" class="task-meta">
-      <span v-if="task.plan?.checklist.length" :aria-label="`检查项 ${planProgress(task)}`">{{ planProgress(task) }}</span>
+      <span v-if="task.plan?.checklist.length" :aria-label="t('todos.checklistProgress', { progress: planProgress(task) ?? '' })">{{ planProgress(task) }}</span>
       <TaskDates :task="task" />
-      <span v-if="task.plan?.link" class="task-link-icon" role="img" aria-label="有链接"><LinkIcon class="zj-icon" aria-hidden="true" /></span>
+      <span v-if="task.plan?.link" class="task-link-icon" role="img" :aria-label="t('todos.hasLink')"><LinkIcon class="zj-icon" aria-hidden="true" /></span>
     </div>
   </SurfacePanel>
 </template>

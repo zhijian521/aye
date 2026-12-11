@@ -204,7 +204,9 @@ async function signIn(page: Page, username: string) {
   await expect(dialog).toBeHidden()
 }
 
-test('home bookmarks import, open, edit, delete and reorder without a separate settings page', async ({ page }) => {
+test('home bookmarks import, open, edit, delete and reorder without a separate settings page', async ({ page, context }) => {
+  // Initial popup navigation is routed on the context, not the opener page.
+  await context.route('https://example.com/guide/**', route => route.fulfill({ status: 200, body: 'Bookmark destination' }))
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let iconRequests = 0

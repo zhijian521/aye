@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../localization'
 import { AgentIcon } from '../../ui/icons'
 
 import { PageHeading, SurfacePanel } from '../../ui'
@@ -12,9 +13,9 @@ defineProps<{ description: string }>()
     <SurfacePanel as="section" variant="glass" class="agent-preview" aria-labelledby="agent-preview-title">
       <div class="agent-mark" aria-hidden="true"><AgentIcon class="zj-icon" /></div>
       <div class="agent-copy">
-        <p class="agent-status"><span aria-hidden="true"></span>尚未接入</p>
-        <h2 id="agent-preview-title">专属 AI Agent</h2>
-        <p>拟基于 OpenCode 构建。当前仅预留入口，尚未启用对话或任务执行。</p>
+        <p class="agent-status"><span aria-hidden="true"></span>{{ t('agent.notConnected') }}</p>
+        <h2 id="agent-preview-title">{{ t('agent.heading') }}</h2>
+        <p>{{ t('agent.preview') }}</p>
       </div>
     </SurfacePanel>
   </div>

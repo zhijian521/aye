@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../localization'
 import { computed, ref, useId, watch } from 'vue'
 import { Button, Dialog, FileField, InlineNotice, PageHeading, StatusBadge, SurfacePanel, TextField, ZhijianIcons } from '../../ui'
 import { errorMessage, type Account } from './account'
@@ -84,58 +85,59 @@ async function logout() {
 
 <template>
   <div class="account-settings">
-    <PageHeading title="账号" description="管理个人资料、登录状态与数据同步。" />
+    <PageHeading :title="t('account.heading')" :description="t('account.description')" />
     <SurfacePanel as="section" variant="raised" class="identity-card" aria-labelledby="account-card-title">
       <header class="identity-heading">
-        <h2 id="account-card-title">登录信息</h2>
-        <StatusBadge variant="raised" :tone="user ? 'success' : 'neutral'">{{ user ? '已登录' : '未登录' }}</StatusBadge>
+        <h2 id="account-card-title">{{ t('account.loginInfo') }}</h2>
+        <StatusBadge variant="raised" :tone="user ? 'success' : 'neutral'">{{ user ? t('account.signedIn') : t('account.signedOut') }}</StatusBadge>
       </header>
       <div class="identity-main">
         <img class="identity-avatar" :src="currentAvatar" alt="" />
         <div class="identity-copy">
-          <p class="identity-name">{{ user?.nickname ?? '本地工作台' }}</p>
-          <p class="identity-meta">{{ user ? `@${user.username} · ${user.role === 'admin' ? '管理员' : '成员'}` : '无需登录，也能使用本机功能。' }}</p>
+          <p class="identity-name">{{ user?.nickname ?? t('account.localWorkspace') }}</p>
+          <p class="identity-meta">{{ user ? `@${user.username} · ${t(user.role === 'admin' ? 'account.admin' : 'account.member')}` : t('account.localAccess') }}</p>
         </div>
-        <Button v-if="user" class="identity-action" variant="primary" :disabled="signingOut" @click="edit">编辑资料</Button>
-        <Button v-else class="identity-action" variant="primary" @click="emit('login')">账号登录</Button>
+        <Button v-if="user" class="identity-action" variant="primary" :disabled="signingOut" @click="edit">{{ t('account.editProfile') }}</Button>
+        <Button v-else class="identity-action" variant="primary" @click="emit('login')">{{ t('account.accountLogin') }}</Button>
       </div>
       <footer v-if="user" class="identity-footer">
-        <p class="identity-meta">资料保存后会同步更新工作台头像和名称。</p>
+        <p class="identity-meta">{{ t('account.profileNote') }}</p>
         <div class="identity-actions">
-          <Button size="sm" variant="ghost" :loading="signingOut" @click="logout">退出登录</Button>
+          <Button size="sm" variant="ghost" :loading="signingOut" @click="logout">{{ t('account.signOut') }}</Button>
         </div>
       </footer>
       <InlineNotice v-if="saved || sessionNotice" role="status" :tone="saved ? 'success' : 'neutral'">
-        {{ saved ? '资料已保存。' : sessionNotice }}
+        {{ saved ? t('account.profileSaved') : sessionNotice }}
       </InlineNotice>
     </SurfacePanel>
 
     <slot v-if="user" name="sync" />
 
-    <Dialog v-model:open="editing" class="profile-dialog" title="编辑资料" size="sm"
-      description="修改工作台显示的头像和名称。" :dismissible="!saving">
+    <Dialog :close-label="t('common.closeDialog')" v-model:open="editing" class="profile-dialog" :title="t('account.editProfile')" size="sm"
+      :description="t('account.profileDescription')" :dismissible="!saving">
       <template #icon><ZhijianIcons.CharactersIcon class="editor-mark" /></template>
       <form :id="formId" class="profile-form" @submit.prevent="save">
         <div class="avatar-editor">
-          <img class="editor-avatar" :src="previewAvatar" alt="头像预览" />
+          <img class="editor-avatar" :src="previewAvatar" :alt="t('account.avatarPreview')" />
           <div class="avatar-preview-copy">
-            <p>头像预览</p>
-            <p class="identity-meta" role="status">{{ converting ? '正在处理图片…' : avatar === null ? '保存后使用默认头像。' : avatar ? '保存后应用新头像。' : '选图后自动居中裁切。' }}</p>
+            <p>{{ t('account.avatarPreview') }}</p>
+            <p class="identity-meta" role="status">{{ converting ? t('account.processingAvatar') : avatar === null ? t('account.usesDefaultAvatar') : avatar ? t('account.usesNewAvatar') : t('account.avatarCrop') }}</p>
           </div>
         </div>
-        <FileField v-model="file" label="更换头像" accept="image/jpeg,image/png,image/webp" :disabled="saving"
-          description="支持 JPG、PNG、WebP，最大 4 MB。" :error="fileError || undefined" />
+        <FileField v-model="file" :label="t('account.changeAvatar')" :choose-label="t('common.chooseFile')" :empty-label="t('common.noFile')"
+          :clear-label="t('common.clear')" :clear-aria-label="t('common.clearField', { label: t('account.changeAvatar') })" accept="image/jpeg,image/png,image/webp" :disabled="saving"
+          :description="t('account.avatarFormats')" :error="fileError || undefined" />
         <Button v-if="user?.avatar || file" class="reset-avatar" size="sm" variant="ghost" :disabled="saving || avatar === null" @click="resetAvatar">
-          恢复默认头像
+          {{ t('account.resetAvatar') }}
         </Button>
-        <TextField v-model="name" label="显示名称" description="仅修改显示名称，不影响登录用户名。"
+        <TextField v-model="name" :label="t('account.displayName')" :description="t('account.profileNameNote')"
           required maxlength="80" autofocus :disabled="saving" @input="saveError = ''" />
         <InlineNotice v-if="saveError" role="alert" tone="danger">{{ saveError }}</InlineNotice>
       </form>
       <template #footer>
         <div class="identity-actions">
-          <Button variant="ghost" :disabled="saving" @click="editing = false">取消</Button>
-          <Button :form="formId" type="submit" variant="primary" :loading="saving" :disabled="!canSave">保存资料</Button>
+          <Button variant="ghost" :disabled="saving" @click="editing = false">{{ t('common.cancel') }}</Button>
+          <Button :form="formId" type="submit" variant="primary" :loading="saving" :disabled="!canSave">{{ t('account.saveProfile') }}</Button>
         </div>
       </template>
     </Dialog>

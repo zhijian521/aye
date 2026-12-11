@@ -38,12 +38,12 @@ export function resetSidebar(shell: InstanceType<typeof AppShell>) {
 }
 
 export const examples = [
-  h(DateTimeField, { label: '月份', type: 'month', modelValue: '2026-12' }),
+  h(DateTimeField, { label: 'Month', type: 'month', modelValue: '2026-12', pickerLocale: 'en-US', pickerLabel: 'Choose month', pickerLabels: { previousYear: 'Previous year', timeHeading: 'Choose a time', hour: 'Hour', confirm: 'Apply' } }),
   h(TextareaField, { label: '备注', rows: 3, modelValue: '', error: '请填写说明' }),
   h(FileField, { label: '文件', accept: '.json', chooseLabel: 'Browse', emptyLabel: 'None', clearLabel: 'Remove', clearAriaLabel: 'Remove file', modelValue: null, 'onUpdate:modelValue': (file: File | null) => void file }),
   h(Disclosure, { summary: '查看说明', open: false }, () => '详细说明'),
   h(ConfirmDialog, { title: '确认清除', description: '只清除示例', closeLabel: '关闭确认弹窗', cancelLabel: '保留示例', open: true, busy: false, onConfirm: () => {} }),
-  h(DataTable, { label: '明细', columns: [{ key: 'net', label: '净额', numeric: true }] satisfies DataTableColumn[], rows: [{ id: 1, cells: { net: -8 } }] satisfies DataTableRow[] }),
+  h(DataTable, { label: '明细', scrollLabel: 'Horizontally scrollable breakdown', columns: [{ key: 'net', label: '净额', numeric: true }] satisfies DataTableColumn[], rows: [{ id: 1, cells: { net: -8 } }] satisfies DataTableRow[] }),
   h(ProgressIndicator, { label: '总体进度', percent: null, missingLabel: '待补录', shape: 'ring' }),
   h(ShortcutCard, { items: shortcuts, onSelect: (id: string) => id }),
   h(Dialog, { open: false, title: '阅读', size: 'viewport', chrome: 'floating-close', closeLabel: '退出阅读' }),
@@ -67,7 +67,7 @@ export const examples = [
     sidebar: () => h('nav', 'Navigation'),
   }),
   h(Pagination, { label: '结果分页', modelValue: 2, pageCount: 8, 'onUpdate:modelValue': (page: number) => { void page } }),
-  h(Pagination, { label: '服务端分页', modelValue: 1, size: 'sm', hasNextPage: true, disabled: false }),
+  h(Pagination, { label: '服务端分页', modelValue: 1, size: 'sm', hasNextPage: true, disabled: false, nextLabel: 'Next page', pageLabel: (page, total) => total ? `${page}/${total}` : `Page ${page}` }),
   h(Tabs, { items: [{ id: 'workflows', label: 'Workflows' }], modelValue: 'workflows', focusPanel: false }),
   h(MetricBreakdown, { label: '经营指标', items: [{ id: 'net', label: '净收益', value: '-8 币' }] }),
   h(MetricCard, { label: 'Executions', value: 340, change: '204%' }),
@@ -82,7 +82,7 @@ export const examples = [
   }),
   h(IsometricBarChart, { label: '立体运行分布', highlightedEventId: 'a', currentMarker: '当前', points: [{ id: 'a', label: '08:00', actual: 1, planned: 3, current: true }] satisfies readonly DotDistributionPoint[] }),
   h(DotDistributionChart, { label: '运行分布', highlightedEventId: 'm1', currentMarker: '当前 11:02', points: [{ id: 'm1', label: '周一', tickLabel: '一', actual: null, planned: 2, current: true }] satisfies readonly DotDistributionPoint[] }),
-  h(DocumentTree, { nodes, modelValue: 'demo', expanded: [], label: '目录', emptyText: '目录为空', noMatchesText: '无匹配结果' }),
+  h(DocumentTree, { nodes, modelValue: 'demo', expanded: [], toggleLabel: (label, expanded) => `${expanded ? 'Collapse' : 'Expand'} ${label}`, label: '目录', emptyText: '目录为空', noMatchesText: '无匹配结果' }),
   h(ZhijianIcons.WalletIcon, { class: 'zj-icon' }),
   h(ZhijianIcons.CloudCheckIcon, { class: 'zj-icon' }),
   h(IconButton, { label: '搜索', icon: ZhijianIcons.SearchIcon }),

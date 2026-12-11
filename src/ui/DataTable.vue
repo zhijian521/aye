@@ -3,13 +3,13 @@ import { useTemplateRef } from 'vue'
 import { useHorizontalOverflow } from './horizontal-overflow'
 import type { DataTableColumn, DataTableRow } from './types'
 
-defineProps<{ label: string; columns: readonly DataTableColumn[]; rows: readonly DataTableRow[]; emptyLabel?: string }>()
+defineProps<{ label: string; columns: readonly DataTableColumn[]; rows: readonly DataTableRow[]; emptyLabel?: string; scrollLabel?: string }>()
 const viewport = useTemplateRef<HTMLElement>('viewport')
 const scrollable = useHorizontalOverflow(viewport)
 </script>
 
 <template>
-  <div ref="viewport" class="table-scroll" :tabindex="scrollable ? 0 : undefined" :role="scrollable ? 'region' : undefined" :aria-label="scrollable ? `${label}，可横向滚动` : undefined">
+  <div ref="viewport" class="table-scroll" :tabindex="scrollable ? 0 : undefined" :role="scrollable ? 'region' : undefined" :aria-label="scrollable ? scrollLabel ?? `${label}，可横向滚动` : undefined">
     <table :aria-label="label">
       <thead><tr><th v-for="column in columns" :key="column.key" scope="col" :class="{ numeric: column.numeric }">{{ column.label }}</th></tr></thead>
       <tbody>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { dismissMessageLabel } from '../../../localization'
+import { activeLocale, dismissMessageLabel, t } from '../../../localization'
 import { Accessibility, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
 import { DragDropProvider } from '@dnd-kit/vue'
 import type { DragDropProviderProps, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/vue'
@@ -13,7 +13,7 @@ import { localDate, rescheduleTaskCommand } from '../task-planning'
 import CalendarDateDropTarget from './CalendarDateDropTarget.vue'
 import CalendarTaskList from './CalendarTaskList.vue'
 import { calendarLabels } from './calendar-labels'
-import { calendarEntries, dayLabel, daysInView, offsetDay, offsetMonth, weekdayIndex, weekdays } from './calendar-model'
+import { calendarEntries, dateFromKey, dayLabel, daysInView, offsetDay, offsetMonth, weekdayIndex, weekdayLabel } from './calendar-model'
 import type { CalendarEntry, CalendarView } from './calendar-model'
 
 const props = defineProps<{
@@ -27,12 +27,12 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ add: [date: string]; openTask: [project: TodoProject, task: ProjectTask] }>()
 const dragAccessibility = Accessibility.configure({
-  screenReaderInstructions: { draggable: '聚焦待办标题后按 Shift 加空格拾取待办，使用方向键选择日期，再按空格放下，按 Esc 取消。' },
+  screenReaderInstructions: { get draggable() { return t('calendar.dragInstructions') } },
   announcements: {
-    dragstart: ({ operation: { source } }: DragStartEvent) => source ? `已拾取待办：${source.data.taskTitle ?? ''}。` : undefined,
+    dragstart: ({ operation: { source } }: DragStartEvent) => source ? t('calendar.dragStart', { title: source.data.taskTitle ?? '' }) : undefined,
     dragover: ({ operation: { target } }: DragOverEvent) => target?.type === 'calendar-date' && typeof target.data.date === 'string'
-      ? `目标日期：${dayLabel(target.data.date)}。` : undefined,
-    dragend: ({ canceled }: DragEndEvent) => canceled ? '已取消调整日期。' : '已放下待办。',
+      ? t('calendar.dragDate', { date: dayLabel(target.data.date) }) : undefined,
+    dragend: ({ canceled }: DragEndEvent) => canceled ? t('calendar.dragCancel') : t('calendar.dragDrop'),
   },
 })
 const dragPlugins: DragDropProviderProps['plugins'] = defaults =>
@@ -45,7 +45,7 @@ const pointerSensor = PointerSensor.configure({
 })
 // Keyboard rescheduling works on calendar dates rather than pixel coordinates.
 const dragSensors: DragDropProviderProps['sensors'] = [pointerSensor]
-const views = [{ value: 'month', label: '月' }, { value: 'week', label: '周' }] as const
+const views = computed(() => [{ value: 'month', label: t('calendar.month') }, { value: 'week', label: t('calendar.week') }])
 
 const today = ref(localDate())
 const selected = ref(today.value)
@@ -89,7 +89,12 @@ watch([entries, () => props.busy || !props.ready, () => props.supportsPlanning],
 })
 const expandedEntries = computed(() => entries.value.get(expandedDate.value) ?? [])
 const periodKey = computed(() => `${view.value}:${dateKeys.value[0]}:${dateKeys.value.at(-1)}`)
+const monthFormat = computed(() => new Intl.DateTimeFormat(activeLocale.value, { year: 'numeric', month: 'long' }))
+const weekFormat = computed(() => new Intl.DateTimeFormat(activeLocale.value, { year: 'numeric', month: 'short', day: 'numeric' }))
 const periodLabel = computed(() => {
+  if (activeLocale.value !== 'zh-CN') return view.value === 'month'
+    ? monthFormat.value.format(dateFromKey(selected.value))
+    : weekFormat.value.formatRange(dateFromKey(dateKeys.value[0]), dateFromKey(dateKeys.value[6]))
   const [year, month] = selected.value.split('-').map(Number)
   if (view.value === 'month') return `${year}年${month}月`
   const [firstYear, firstMonth, firstDay] = dateKeys.value[0].split('-').map(Number)
@@ -166,7 +171,7 @@ function selectDay(date: string) {
 function cancelKeyboardMove() {
   if (!keyboardMove.value) return
   keyboardMove.value = undefined
-  moveAnnouncement.value = '已取消调整日期。'
+  moveAnnouncement.value = t('calendar.dragCancel')
 }
 
 function onTaskKey(event: KeyboardEvent, entry: CalendarEntry, date: string) {
@@ -177,7 +182,7 @@ function onTaskKey(event: KeyboardEvent, entry: CalendarEntry, date: string) {
     event.preventDefault()
     if (event.repeat) return
     keyboardMove.value = { sourceDate: date, targetDate: date, projectId: entry.project.id, taskId: entry.task.id }
-    moveAnnouncement.value = '已拾取待办：' + entry.task.title + '。使用方向键选择日期，按空格放下，按 Esc 取消。'
+    moveAnnouncement.value = t('calendar.keyboardStart', { title: entry.task.title })
     return
   }
   if (event.key === 'Escape') {
@@ -190,12 +195,12 @@ function onTaskKey(event: KeyboardEvent, entry: CalendarEntry, date: string) {
     const target = offsetDay(move.targetDate, arrowDays[event.key as keyof typeof arrowDays])
     if (!dateKeys.value.includes(target)) return
     move.targetDate = target
-    moveAnnouncement.value = '目标日期：' + dayLabel(target) + '。'
+    moveAnnouncement.value = t('calendar.dragDate', { date: dayLabel(target) })
   } else if (event.key === ' ' || event.key === 'Enter') {
     event.preventDefault()
     if (event.repeat || event.shiftKey) return
     keyboardMove.value = undefined
-    moveAnnouncement.value = move.sourceDate === move.targetDate ? '待办日期未变更。' : '已放下待办。'
+    moveAnnouncement.value = move.sourceDate === move.targetDate ? t('calendar.unchanged') : t('calendar.dragDrop')
     if (move.sourceDate !== move.targetDate) void rescheduleTask(move.projectId, move.taskId, move.targetDate, event.currentTarget as HTMLElement)
   }
 }
@@ -222,7 +227,7 @@ async function rescheduleTask(projectId: string, taskId: string, date: string, o
     focusTask(projectId, taskId)
     ownedFocus = document.activeElement
   }
-  const saving = props.save(rescheduleTaskCommand(projectId, task, date), '已调整待办日期')
+  const saving = props.save(rescheduleTaskCommand(projectId, task, date), t('calendar.rescheduled'))
   await nextTick()
   restoreFocus()
   await saving
@@ -253,40 +258,40 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
 
 <template>
   <DragDropProvider :plugins="dragPlugins" :sensors="dragSensors" @dragEnd="reschedule">
-    <section ref="root" class="todo-calendar" aria-label="个人日历" @pointerdown.capture="cancelKeyboardMove">
+    <section ref="root" class="todo-calendar" :aria-label="t('calendar.name')" @pointerdown.capture="cancelKeyboardMove">
     <span class="calendar-announcement" role="status">{{ moveAnnouncement }}</span>
     <header class="calendar-toolbar">
       <div class="period-controls">
-        <SegmentedControl class="calendar-views" :model-value="view" :options="views" label="日历视图" @update:model-value="setView" />
+        <SegmentedControl class="calendar-views" :model-value="view" :options="views" :label="t('calendar.view')" @update:model-value="setView" />
         <div class="period-summary">
           <h2 aria-live="polite" class="calendar-period" :title="periodLabel">{{ periodLabel }}</h2>
-          <Button size="sm" variant="ghost" @click="selectToday">今天</Button>
+          <Button size="sm" variant="ghost" @click="selectToday">{{ t('todos.today') }}</Button>
         </div>
       </div>
       <div class="period-stepper">
-        <IconButton size="sm" variant="secondary" :icon="ChevronLeftIcon" :label="view === 'month' ? '上个月' : '上一周'" @click="shiftPeriod(-1)" />
-        <IconButton size="sm" variant="secondary" :icon="ChevronRightIcon" :label="view === 'month' ? '下个月' : '下一周'" @click="shiftPeriod(1)" />
+        <IconButton size="sm" variant="secondary" :icon="ChevronLeftIcon" :label="view === 'month' ? t('calendar.prevMonth') : t('calendar.prevWeek')" @click="shiftPeriod(-1)" />
+        <IconButton size="sm" variant="secondary" :icon="ChevronRightIcon" :label="view === 'month' ? t('calendar.nextMonth') : t('calendar.nextWeek')" @click="shiftPeriod(1)" />
       </div>
     </header>
 
     <SurfacePanel variant="raised" corners="all" class="calendar-board" :class="`view-${view}`" :aria-busy="loading || undefined">
       <div class="weekday-strip" aria-hidden="true">
-        <span v-for="(day, index) in weekdays" :key="day" :class="{ weekend: index >= 5 }">{{ day }}</span>
+        <span v-for="(date, index) in dateKeys.slice(0, 7)" :key="index" :class="{ weekend: index >= 5 }">{{ weekdayLabel(date) }}</span>
       </div>
-      <div :key="periodKey" class="calendar-days" role="group" :aria-label="`${view === 'month' ? '月历' : '周历'}日期`">
+      <div :key="periodKey" class="calendar-days" role="group" :aria-label="t(view === 'month' ? 'calendar.monthDates' : 'calendar.weekDates')">
         <CalendarDateDropTarget v-for="(day, index) in days" :key="day.date" :date="day.date" :disabled="busy || !ready"
           :class="{ 'is-drop-target': keyboardMove?.targetDate === day.date, selected: selected === day.date, outside: day.outside, today: today === day.date, weekend: index % 7 >= 5 }">
           <button type="button" class="date-hit" :data-day="day.date" :tabindex="selected === day.date ? 0 : -1"
             :aria-current="today === day.date ? 'date' : undefined" :aria-pressed="selected === day.date"
-            :aria-label="[dayLabel(day.date), day.holiday && `${day.holiday.name}${day.holiday.kind === 'off' ? '放假' : '调休上班'}`,
-              day.term, day.entries.length ? `${day.entries.length} 项安排` : undefined].filter(Boolean).join('，')"
+            :aria-label="[dayLabel(day.date), day.holiday && t(day.holiday.kind === 'off' ? 'calendar.holidayOff' : 'calendar.holidayWork', { name: day.holiday.name }),
+              day.term, day.entries.length ? t('calendar.agendaCount', { count: day.entries.length }, day.entries.length) : undefined].filter(Boolean).join(t('calendar.readoutSeparator'))"
             @click="selectDay(day.date)" @keydown="onDayKey($event, day.date)" />
           <div class="cell-date" aria-hidden="true">
             <time :datetime="day.date">{{ Number(day.date.slice(-2)) }}</time>
-            <span v-if="day.holiday" class="holiday-mark" :class="`mark-${day.holiday.kind}`">{{ day.holiday.kind === 'off' ? '休' : '班' }}</span>
+            <span v-if="day.holiday" class="holiday-mark" :class="`mark-${day.holiday.kind}`">{{ day.holiday.kind === 'off' ? t('calendar.restMark') : t('calendar.workMark') }}</span>
           </div>
           <button v-if="ready && supportsPlanning" type="button" class="cell-add" :tabindex="selected === day.date ? 0 : -1"
-            :aria-disabled="createDisabled" aria-haspopup="dialog" :aria-label="`${dayLabel(day.date)}新增待办`" @click="add(day.date)">
+            :aria-disabled="createDisabled" aria-haspopup="dialog" :aria-label="t('calendar.addOn', { date: dayLabel(day.date) })" @click="add(day.date)">
             <PlusIcon aria-hidden="true" />
           </button>
           <div class="cell-caption" aria-hidden="true">
@@ -298,20 +303,20 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
             @complete="(entry, completed) => complete(entry, completed, day.date)" @open-task="openTask"
             @task-key="(event, entry) => onTaskKey(event, entry, day.date)" @task-blur="cancelKeyboardMove" />
           <button v-if="day.entries.length" type="button" class="cell-count" :data-day-list="day.date"
-            :tabindex="selected === day.date ? 0 : -1" :aria-label="`查看${dayLabel(day.date)}的全部待办`"
+            :tabindex="selected === day.date ? 0 : -1" :aria-label="t('calendar.showDay', { date: dayLabel(day.date) })"
             aria-haspopup="dialog" @click="showDayList(day.date)">
-            {{ day.entries.length }} 项
+            {{ t('calendar.count', { count: day.entries.length }, day.entries.length) }}
           </button>
         </CalendarDateDropTarget>
       </div>
     </SurfacePanel>
-    <p v-if="loading && !ready" class="calendar-status" role="status">正在读取待办…</p>
-    <p v-else-if="ready && !supportsPlanning" class="calendar-status">当前服务不支持待办排期</p>
-    <Dialog v-if="expandedDate" :open="listOpen" :title="dayLabel(expandedDate)" @update:open="dismissDayList">
+    <p v-if="loading && !ready" class="calendar-status" role="status">{{ t('calendar.loading') }}</p>
+    <p v-else-if="ready && !supportsPlanning" class="calendar-status">{{ t('calendar.unsupported') }}</p>
+    <Dialog :close-label="t('common.closeDialog')" v-if="expandedDate" :open="listOpen" :title="dayLabel(expandedDate)" @update:open="dismissDayList">
       <MessageHost v-if="listOpen" :queue="messages" :dismiss-label="dismissMessageLabel" />
       <CalendarTaskList v-if="expandedEntries.length" :entries="expandedEntries" :date="expandedDate" :busy="busy"
         @complete="(entry, completed) => complete(entry, completed, expandedDate)" @open-task="openTask" />
-      <p v-else class="calendar-status">暂无待办</p>
+      <p v-else class="calendar-status">{{ t('todos.empty') }}</p>
     </Dialog>
     </section>
   </DragDropProvider>

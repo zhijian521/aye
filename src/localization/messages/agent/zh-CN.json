@@ -1,0 +1,5 @@
+{
+  "agent.heading": "专属 AI Agent",
+  "agent.notConnected": "尚未接入",
+  "agent.preview": "拟基于 OpenCode 构建。当前仅预留入口，尚未启用对话或任务执行。"
+}

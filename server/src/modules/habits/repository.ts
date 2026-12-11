@@ -57,7 +57,7 @@ export async function legacyBoard(
   )
   const board = { revision: root.revision, habits: materialize(items.map(changeFromRow)) }
   if (items.length === 5200 || Buffer.byteLength(JSON.stringify(board)) > capacity)
-    throw new ApiError(413, '习惯历史超过旧版客户端容量，请更新 Aye 后同步。')
+    throw new ApiError(413, '习惯历史超过旧版客户端容量，请更新 Aye 后同步。', 'habit_upgrade_required')
   return board
 }
 
@@ -146,7 +146,7 @@ async function validateChanges(connection: PoolConnection, owner: string, change
   for (const change of changes) {
     const { habitId } = change
     const key = change.type === 'record' ? `${habitId}/${change.recordId}` : habitId
-    if (seen.has(key)) throw new ApiError(400, '习惯增量含重复条目。')
+    if (seen.has(key)) throw new ApiError(400, '习惯增量含重复条目。', 'habit_duplicate_change')
     seen.add(key)
     const previous = stored.get(habitId)
     if (change.type === 'goal') {
@@ -156,12 +156,12 @@ async function validateChanges(connection: PoolConnection, owner: string, change
         ((stored.has(habitId) && !previous) ||
           (previous && (value.unit !== previous.unit || value.period !== previous.period)))
       )
-        throw new ApiError(400, '无法恢复已删除的习惯或更改其周期和单位。')
+        throw new ApiError(400, '无法恢复已删除的习惯或更改其周期和单位。', 'habit_change_forbidden')
     } else {
       const goal = incoming.has(habitId) ? incoming.get(habitId) : previous
       const { value } = change
       if (!goal || (value && goal.unit === 'times' && value.amount !== 1))
-        throw new ApiError(400, '习惯不存在或打卡单位不匹配。')
+        throw new ApiError(400, '习惯不存在或打卡单位不匹配。', 'habit_entry_invalid')
     }
   }
 }

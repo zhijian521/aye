@@ -47,7 +47,7 @@ test('the eight retained palettes match live surfaces and can revert without rem
     all.add(colors.canvas)
     await tile.click()
     await expect(page.locator('html')).toHaveAttribute('data-aye-theme', palette.id)
-    await expect(settings(page).getByRole('radio', { name: palette.no + ' ' + palette.label })).toBeChecked()
+    await expect(settings(page).locator('.theme-label').filter({ has: page.locator('[data-aye-swatch="' + palette.id + '"]') }).getByRole('radio')).toBeChecked()
     await expect(shell).toHaveCSS('color-scheme', palette.mode)
     await expect(page.locator('html')).toHaveCSS('background-color', colors.frame)
     await expect(main).toHaveCSS('background-color', colors.canvas)

@@ -1,3 +1,4 @@
+import { t } from '../../localization'
 import type { ProjectBoard, ProjectDetails, ProjectTask, ProjectTodoCommand, ProjectTodosApi, TodoProject } from '../../contracts/project-todos'
 import { withLocalTodoData } from './local-todo-storage'
 import { inboxProjectId, inboxStoredTitle, localDate, taskPlanContent } from './task-planning'
@@ -26,7 +27,7 @@ export function createProjectTodoId() {
 function findProject(projects: TodoProject[], id: string, createInbox = false) {
   const existing = projects.find(project => project.id === id)
   if (existing) return existing
-  if (id !== inboxProjectId || !createInbox) throw new Error('项目不存在。')
+  if (id !== inboxProjectId || !createInbox) throw new Error(t('errors.project_not_found'))
   const inbox: TodoProject = { id, title: inboxStoredTitle, archived: false, tasks: [] }
   projects.push(inbox)
   return inbox
@@ -51,8 +52,8 @@ function replayedCreation(projects: TodoProject[], command: ProjectTodoCommand) 
 
 function appendCreatedTask(projects: TodoProject[], command: Extract<ProjectTodoCommand, { type: 'task.create' }>) {
   const project = findProject(projects, command.projectId, true)
-  if (project.archived) throw new Error('请先恢复项目，再编辑其中的任务。')
-  if (project.tasks.some(task => task.id === command.id)) throw new Error('任务已添加，可打开任务详情编辑。')
+  if (project.archived) throw new Error(t('errors.project_archived_tasks'))
+  if (project.tasks.some(task => task.id === command.id)) throw new Error(t('errors.task_already_added'))
   project.tasks.push({ id: command.id, title: command.title, description: command.description ?? '', dueDate: command.dueDate ?? null,
     completed: false, ...(command.plan && { plan: command.plan }) })
   return true
@@ -68,15 +69,15 @@ function applyTaskCompletion(task: ProjectTask, completed: boolean, completedOn?
 
 function changeTask(projects: TodoProject[], command: Exclude<Extract<ProjectTodoCommand, { projectId: string }>, { type: 'task.create' }>) {
   const project = findProject(projects, command.projectId, command.type === 'task.restore')
-  if (project.archived) throw new Error('请先恢复项目，再编辑其中的任务。')
+  if (project.archived) throw new Error(t('errors.project_archived_tasks'))
   const { tasks } = project
   const task = tasks.find(({ id }) => id === command.id)
   if (command.type === 'task.restore') {
-    if (task) throw new Error('任务已存在，无需恢复。')
+    if (task) throw new Error(t('errors.task_already_exists'))
     tasks.splice(command.index, 0, command.task)
     return true
   }
-  if (!task) throw new Error('任务不存在。')
+  if (!task) throw new Error(t('errors.task_not_found'))
   switch (command.type) {
     case 'task.delete':
       tasks.splice(tasks.indexOf(task), 1)
@@ -90,8 +91,8 @@ function changeTask(projects: TodoProject[], command: Exclude<Extract<ProjectTod
         && samePlan(task.plan, plan)) return false
       if (destination !== project.id) {
         const target = findProject(projects, destination, true)
-        if (target.archived) throw new Error('不能将任务移入已归档项目。')
-        if (target.tasks.some(item => item.id === task.id)) throw new Error('目标项目中已有同一任务。')
+        if (target.archived) throw new Error(t('errors.project_archived_target'))
+        if (target.tasks.some(item => item.id === task.id)) throw new Error(t('errors.task_already_in_project'))
         tasks.splice(tasks.indexOf(task), 1)
         target.tasks.push(task)
         if (project.id === inboxProjectId && !tasks.length) projects.splice(projects.indexOf(project), 1)
@@ -105,7 +106,7 @@ function changeTask(projects: TodoProject[], command: Exclude<Extract<ProjectTod
       return applyTaskCompletion(task, command.completed, command.completedOn)
     case 'task.reorder': {
       const slots = tasks.flatMap((item, index) => item.completed === task.completed ? [index] : [])
-      if (!Number.isInteger(command.index) || command.index < 0 || command.index >= slots.length) throw new Error('待办位置超出范围。')
+      if (!Number.isInteger(command.index) || command.index < 0 || command.index >= slots.length) throw new Error(t('errors.task_position_invalid'))
       const from = slots.indexOf(tasks.indexOf(task))
       if (from === command.index) return false
       const ordered = slots.map(index => tasks[index])
@@ -142,24 +143,24 @@ export function applyProjectTodoCommand(projects: TodoProject[], command: Projec
   if (replayedCreation(projects, command)) return false
   if (command.type === 'task.create') return appendCreatedTask(projects, command)
   if ('projectId' in command) return changeTask(projects, command)
-  if (command.id === inboxProjectId) throw new Error('未移入项目的任务由清单统一管理。')
+  if (command.id === inboxProjectId) throw new Error(t('errors.inbox_managed'))
   const project = projects.find(({ id }) => id === command.id)
   if (command.type === 'project.create') {
-    if (project) throw new Error('项目已创建，可打开项目设置编辑。')
+    if (project) throw new Error(t('errors.project_already_exists'))
     const created = { id: command.id, title: command.title, archived: false, tasks: [] }
     applyProjectDetails(created, command)
     projects.push(created)
     return true
   }
-  if (!project) throw new Error('项目不存在。')
+  if (!project) throw new Error(t('errors.project_not_found'))
   switch (command.type) {
     case 'project.rename':
-      if (project.archived) throw new Error('请先恢复项目，再编辑项目。')
+      if (project.archived) throw new Error(t('errors.project_archived_edit'))
       if (project.title === command.title) return false
       project.title = command.title
       return true
     case 'project.edit':
-      if (project.archived) throw new Error('请先恢复项目，再编辑项目。')
+      if (project.archived) throw new Error(t('errors.project_archived_edit'))
       if (project.title === command.title && (command.description ?? project.description ?? '') === (project.description ?? '')
         && (command.dueDate === undefined || command.dueDate === (project.dueDate ?? null))) return false
       project.title = command.title
@@ -173,10 +174,10 @@ export function applyProjectTodoCommand(projects: TodoProject[], command: Projec
       project.archived = command.archived
       return true
     case 'project.reorder': {
-      if (project.archived) throw new Error('请先恢复项目，再调整顺序。')
+      if (project.archived) throw new Error(t('errors.project_archived_reorder'))
       const positions = projects.flatMap((candidate, index) => candidate.archived || candidate.id === inboxProjectId ? [] : [index])
       if (!Number.isInteger(command.index) || command.index < 0 || command.index >= positions.length) {
-        throw new Error('项目位置超出范围。')
+        throw new Error(t('errors.project_position_invalid'))
       }
       const ordered = positions.map(index => projects[index])
       const from = ordered.indexOf(project)
@@ -190,7 +191,7 @@ export function applyProjectTodoCommand(projects: TodoProject[], command: Projec
 }
 
 function withBoard<T>(mode: 'readonly' | 'readwrite', useBoard: (board: LocalProjectBoard, persist: (board: LocalProjectBoard) => void) => T) {
-  return withLocalTodoData<LocalProjectBoard, T>('local', { revision: 0, projects: [] }, mode, '本机清单', useBoard)
+  return withLocalTodoData<LocalProjectBoard, T>('local', { revision: 0, projects: [] }, mode, useBoard)
 }
 
 export function saveLocalProjectBoard(board: LocalProjectBoard, revision: number, command: ProjectTodoCommand) {
@@ -204,7 +205,7 @@ export function saveLocalProjectBoard(board: LocalProjectBoard, revision: number
   if (applyProjectTodoCommand(board.projects, command)) {
     board.revision++
     if (projectBoardBytes(board) > Math.max(previousSize, projectBoardLimit)) {
-      throw new Error('清单超过 240 KiB，缩短任务说明后可继续保存。')
+      throw new Error(t('todos.localCapacity'))
     }
   }
   return { status: 'saved' as const, board }

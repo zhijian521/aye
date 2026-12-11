@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../localization'
 import { RestrictToHorizontalAxis } from '@dnd-kit/abstract/modifiers'
 import { SortableKeyboardPlugin } from '@dnd-kit/dom/sortable'
 import { useSortable } from '@dnd-kit/vue/sortable'
@@ -21,10 +22,10 @@ const column = useTemplateRef<InstanceType<typeof SurfacePanel>>('column')
 const pending = computed(() => props.project.tasks.filter(task => !task.completed))
 const completed = computed(() => props.project.tasks.filter(task => task.completed))
 const groups = computed(() => [pending.value, completed.value])
-const actionItems = [
-  { id: 'edit-project', label: '编辑项目', icon: ZhijianIcons.PencilIcon },
-  { id: 'delete-project', label: '删除项目', icon: TrashIcon },
-]
+const actionItems = computed(() => [
+  { id: 'edit-project', label: t('todos.projectEdit'), icon: ZhijianIcons.PencilIcon },
+  { id: 'delete-project', label: t('todos.projectDelete'), icon: TrashIcon },
+])
 const { isDragging, isDropTarget } = useSortable({
   id: () => props.project.id,
   type: 'project',
@@ -62,28 +63,28 @@ async function restoreProject() {
             :aria-keyshortcuts="!project.archived && canReorder ? 'Space' : undefined">{{ project.title }}</h2>
           <p v-if="project.description" class="column-description" :title="project.description">{{ project.description }}</p>
           <div class="column-progress">
-            <span>{{ completed.length }}/{{ project.tasks.length }} 项已完成</span>
-            <time v-if="project.dueDate" :datetime="project.dueDate">截止 {{ project.dueDate }}</time>
+            <span>{{ t('todos.projectProgress', { done: completed.length, total: project.tasks.length }) }}</span>
+            <time v-if="project.dueDate" :datetime="project.dueDate">{{ t('todos.dueOn', { date: project.dueDate }) }}</time>
           </div>
         </div>
         <div v-if="!project.archived" class="column-actions">
-          <IconButton v-tooltip:top="'添加待办'" :icon="PlusIcon" size="sm" label="添加待办" aria-haspopup="dialog"
+          <IconButton v-tooltip:top="t('todos.addToProject')" :icon="PlusIcon" size="sm" :label="t('todos.addToProject')" aria-haspopup="dialog"
             :aria-disabled="busy" @click="!busy && emit('add')" />
-          <ActionMenu :label="`项目操作：${project.title}`" :items="actionItems" :disabled="busy" @select="selectAction">
+          <ActionMenu :label="t('todos.projectActions', { title: project.title })" :items="actionItems" :disabled="busy" @select="selectAction">
             <template #default="{ triggerAttrs, openMenu }">
               <IconButton v-bind="triggerAttrs" :icon="ZhijianIcons.MoreHorizontalIcon" size="sm"
-                :label="`项目操作：${project.title}`" :disabled="busy" @click="openMenu" />
+                :label="t('todos.projectActions', { title: project.title })" :disabled="busy" @click="openMenu" />
             </template>
           </ActionMenu>
         </div>
       </div>
     </header>
     <div class="task-scroll">
-      <p v-if="!project.tasks.length" class="column-empty">暂无任务</p>
+      <p v-if="!project.tasks.length" class="column-empty">{{ t('todos.projectEmpty') }}</p>
       <template v-for="(tasks, index) in groups" :key="index">
         <component :is="index === 0 ? 'div' : 'details'" v-if="index === 0 || tasks.length > 0" class="task-group">
           <summary v-if="index === 1">
-            <ChevronRightIcon class="zj-icon" aria-hidden="true" />已完成 {{ tasks.length }} 项
+            <ChevronRightIcon class="zj-icon" aria-hidden="true" />{{ t('todos.projectDoneCount', { count: tasks.length }) }}
           </summary>
           <ul v-if="tasks.length" class="task-list">
             <ProjectTaskRow v-for="(task, taskIndex) in tasks" :key="task.id" :task="task" :project-id="project.id"
@@ -94,7 +95,7 @@ async function restoreProject() {
       </template>
     </div>
     <footer v-if="project.archived" class="column-footer">
-      <Button variant="secondary" size="sm" :aria-disabled="busy" @click="restoreProject">恢复项目</Button>
+      <Button variant="secondary" size="sm" :aria-disabled="busy" @click="restoreProject">{{ t('todos.restoreProject') }}</Button>
     </footer>
   </SurfacePanel>
 </template>

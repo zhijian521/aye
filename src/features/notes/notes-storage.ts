@@ -1,3 +1,4 @@
+import { t } from '../../localization'
 import { openDB } from 'idb'
 import type { DBSchema } from 'idb'
 import type { NotesCatalog, NotesEntry } from '../../contracts/notes'
@@ -50,7 +51,7 @@ export async function readLibrary() {
 
 export async function readBody(hash: string) {
   const markdown = await (await openNotes()).get('bodies', hash)
-  if (markdown === undefined) throw new Error('找不到该文档的本机正文。')
+  if (markdown === undefined) throw new Error(t('notes.bodyMissing'))
   return markdown
 }
 
@@ -62,7 +63,7 @@ export async function readBackupSnapshot(): Promise<NotesBackup> {
   await tx.done
   const bodies: Record<string, string> = {}
   for (const [hash, markdown] of values) {
-    if (markdown === undefined) throw new Error('找不到该文档的本机正文。')
+    if (markdown === undefined) throw new Error(t('notes.bodyMissing'))
     bodies[hash] = markdown
   }
   return { format: 'aye-notes', version: 1, entries, bodies }
@@ -111,7 +112,7 @@ async function updateLibrary(change: (current: NotesLibrary) => NotesLibrary, bo
     const wanted = new Set(hashes(entries))
     for (const hash of wanted) {
       if (Object.hasOwn(bodies, hash)) await bodyStore.put(bodies[hash], hash)
-      else if (await bodyStore.getKey(hash) === undefined) throw new Error('文档正文缺失，目录尚未保存。')
+      else if (await bodyStore.getKey(hash) === undefined) throw new Error(t('notes.catalogBodyMissing'))
     }
     for (const hash of hashes(current.entries)) {
       if (!wanted.has(hash)) await bodyStore.delete(hash)
@@ -121,7 +122,7 @@ async function updateLibrary(change: (current: NotesLibrary) => NotesLibrary, bo
       if (persisted?.markdown === draft.markdown) await tx.objectStore('drafts').delete(draft.id)
     }
     await libraryStore.put(next, key)
-    if (canCommit && !canCommit()) throw new Error('本机目录或账号已更新，请重试。')
+    if (canCommit && !canCommit()) throw new Error(t('notes.catalogChanged'))
     await tx.done
     return next
   } catch (error) {
@@ -134,7 +135,7 @@ async function updateLibrary(change: (current: NotesLibrary) => NotesLibrary, bo
 export function replaceLibrary(generation: number, entries: NotesEntry[], bodies: Record<string, string>, baseline?: NotesLibrary['baseline'],
   isCurrent = () => true) {
   return updateLibrary(current => {
-    if (!isCurrent() || current.generation !== generation) throw new Error('本机目录或账号已更新，请重试。')
+    if (!isCurrent() || current.generation !== generation) throw new Error(t('notes.catalogChanged'))
     return { ...current, entries, baseline }
   }, bodies, undefined, isCurrent)
 }
@@ -142,11 +143,11 @@ export function replaceLibrary(generation: number, entries: NotesEntry[], bodies
 export function writeEntry(entry: NotesEntry, original: NotesEntry | undefined, markdown?: string) {
   return updateLibrary(current => {
     const item = current.entries.find(candidate => candidate.id === entry.id)
-    if (!sameEntry(item, original)) throw new Error('该节点已在另一窗口修改，请重新打开后重试。')
+    if (!sameEntry(item, original)) throw new Error(t('notes.nodeChanged'))
     const byId = new Map(current.entries.map(candidate => [candidate.id, candidate]))
     const parent = entry.parentId ? byId.get(entry.parentId) : undefined
     if (entry.parentId && (parent?.kind !== 'folder' || !isActive(parent, byId)))
-      throw new Error('目标文件夹已移除或在回收站中。')
+      throw new Error(t('notes.folderGone'))
     return { ...current, entries: [...current.entries.filter(candidate => candidate.id !== entry.id), entry] }
   }, markdown !== undefined && entry.hash ? { [entry.hash]: markdown } : {})
 }
@@ -158,9 +159,9 @@ export function saveDraftContent(draft: NotesDraft, hash: string) {
     const byId = new Map(current.entries.map(entry => [entry.id, entry]))
     const entry = byId.get(draft.documentId)
     if (entry?.kind !== 'document' || !isActive(entry, byId))
-      throw new DraftConflict('文档已移入回收站或删除，草稿可以另存。')
+      throw new DraftConflict(t('notes.draftDocumentGone'))
     if (entry.hash !== draft.baseHash && entry.hash !== hash)
-      throw new DraftConflict('另一窗口或云端已更新正文，草稿可以另存。')
+      throw new DraftConflict(t('notes.draftDocumentChanged'))
     return { ...current, entries: current.entries.map(item =>
       item.id === entry.id && entry.hash !== hash ? { ...entry, hash, updatedAt: Date.now() } : item) }
   }, { [hash]: draft.markdown }, draft)

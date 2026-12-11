@@ -1,39 +1,40 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { t } from '../../localization'
 import { AppShell, IconRail, PageHeading, ProfileHeader, SearchField, SidebarNav, SidebarToggle, ZhijianIcons } from '../../ui'
 import type { NavigationItem } from '../../ui'
 
-const sections = {
+const sections = computed(() => ({
   home: {
-    label: '工作台', icon: ZhijianIcons.HomeIcon,
-    items: [{ id: 'overview', label: '首页', icon: ZhijianIcons.HomeIcon, description: '从这里打开常用入口。' }],
+    label: t('components.shell.workbench'), icon: ZhijianIcons.HomeIcon,
+    items: [{ id: 'overview', label: t('components.shell.home'), icon: ZhijianIcons.HomeIcon, description: t('components.shell.homeDescription') }],
   },
   library: {
-    label: '组件库', icon: ZhijianIcons.WorkspaceIcon,
+    label: t('components.shell.library'), icon: ZhijianIcons.WorkspaceIcon,
     items: [
-      { id: 'layouts', label: '布局', icon: ZhijianIcons.SidebarToggleIcon, description: '组合侧栏、顶部工具条和内容面板。' },
-      { id: 'inputs', label: '输入', icon: ZhijianIcons.ExploreIcon, description: '用于搜索和筛选的输入组件。' },
+      { id: 'layouts', label: t('components.shell.layout'), icon: ZhijianIcons.SidebarToggleIcon, description: t('components.shell.layoutDescription') },
+      { id: 'inputs', label: t('components.shell.inputs'), icon: ZhijianIcons.ExploreIcon, description: t('components.shell.inputsDescription') },
     ],
   },
   settings: {
-    label: '设置', icon: ZhijianIcons.SettingsIcon,
-    items: [{ id: 'appearance', label: '外观', icon: ZhijianIcons.SettingsIcon, description: '调整工作台的界面偏好。' }],
+    label: t('components.shell.settings'), icon: ZhijianIcons.SettingsIcon,
+    items: [{ id: 'appearance', label: t('components.shell.appearance'), icon: ZhijianIcons.SettingsIcon, description: t('components.shell.appearanceDescription') }],
   },
-} as const
-const railItems: readonly NavigationItem[] = [
-  { id: 'home', ...sections.home },
-  { id: 'library', ...sections.library },
-]
-const sectionId = ref<keyof typeof sections>('library')
-const selected = ref<string>(sections.library.items[0].id)
+} as const))
+const railItems = computed<readonly NavigationItem[]>(() => [
+  { id: 'home', ...sections.value.home },
+  { id: 'library', ...sections.value.library },
+])
+const sectionId = ref<keyof typeof sections.value>('library')
+const selected = ref<string>(sections.value.library.items[0].id)
 const sidebarOpen = ref(true)
 const shell = useTemplateRef('previewShell')
 const query = ref('')
-const section = computed(() => sections[sectionId.value])
+const section = computed(() => sections.value[sectionId.value])
 const page = computed(() => section.value.items.find((item) => item.id === selected.value) ?? section.value.items[0])
 const groups = computed(() => {
-  const term = sectionId.value === 'library' ? query.value.trim() : ''
-  const items = section.value.items.filter(({ label }) => label.includes(term))
+  const term = sectionId.value === 'library' ? query.value.trim().toLowerCase() : ''
+  const items = section.value.items.filter(({ label }) => label.toLowerCase().includes(term))
   return items.length ? [{ label: section.value.label, items }] : []
 })
 
@@ -41,7 +42,7 @@ async function selectSection(id: string) {
   if (id !== 'home' && id !== 'library' && id !== 'settings') return
   if (sectionId.value !== id) {
     sectionId.value = id
-    selected.value = sections[id].items[0].id
+    selected.value = sections.value[id].items[0].id
     query.value = ''
     sidebarOpen.value = true
     await nextTick()
@@ -56,17 +57,17 @@ async function selectSection(id: string) {
   <div class="shell-example-frame">
     <AppShell ref="previewShell" class="shell-example" header-placement="content" content-tag="div" :sidebar-open="sidebarOpen" keep-sidebar-mounted>
       <template #rail>
-        <IconRail :model-value="sectionId" :items="railItems" navigation-label="预览一级导航" current-kind="location"
-          show-settings settings-label="预览设置" :settings-active="sectionId === 'settings'"
+        <IconRail :model-value="sectionId" :items="railItems" :navigation-label="t('components.shell.mainNav')" current-kind="location"
+          show-settings :settings-label="t('components.shell.settingsButton')" :settings-active="sectionId === 'settings'"
           @select="selectSection" @settings="selectSection('settings')">
           <template #brand><ZhijianIcons.WorkspaceIcon class="zj-icon" aria-hidden="true" /></template>
         </IconRail>
       </template>
       <template #header>
         <div class="preview-toolbar">
-          <SidebarToggle :expanded="sidebarOpen" expand-label="展开预览侧栏" collapse-label="收起预览侧栏"
+          <SidebarToggle :expanded="sidebarOpen" :expand-label="t('components.shell.expand')" :collapse-label="t('components.shell.collapse')"
             @toggle="sidebarOpen = !sidebarOpen" />
-          <ProfileHeader v-if="sectionId === 'home' && !sidebarOpen" name="示例用户" compact />
+          <ProfileHeader v-if="sectionId === 'home' && !sidebarOpen" :name="t('components.shell.user')" compact />
           <span class="preview-window-controls" aria-hidden="true">
             <ZhijianIcons.MinusIcon />
             <ZhijianIcons.SquareIcon />
@@ -76,10 +77,10 @@ async function selectSection(id: string) {
       </template>
       <template #sidebar>
         <div class="preview-sidebar">
-          <ProfileHeader v-if="sectionId === 'home'" name="示例用户" description="个人工作台" />
-          <SearchField v-else-if="sectionId === 'library'" v-model="query" label="筛选预览组件" placeholder="搜索组件" />
-          <SidebarNav v-if="groups.length" v-model="selected" :groups="groups" label="预览二级导航" />
-          <p v-else class="preview-empty" role="status">没有匹配项</p>
+          <ProfileHeader v-if="sectionId === 'home'" :name="t('components.shell.user')" :description="t('components.shell.workspace')" />
+          <SearchField v-else-if="sectionId === 'library'" v-model="query" :label="t('components.shell.filter')" :placeholder="t('components.shell.search')" />
+          <SidebarNav v-if="groups.length" v-model="selected" :groups="groups" :label="t('components.shell.sidebar')" />
+          <p v-else class="preview-empty" role="status">{{ t('components.shell.empty') }}</p>
         </div>
       </template>
       <div class="preview-content" aria-live="polite">

@@ -1,3 +1,4 @@
+import { t } from '../../../localization'
 import { ref, shallowReadonly, readonly, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
@@ -15,7 +16,7 @@ const empty: Habit[] = []
 function validateBoard(board: HabitBoard) {
   if (!Number.isSafeInteger(board?.revision) || board.revision < 0 || !Array.isArray(board.habits)
     || board.habits.some(habit => !habit || typeof habit.id !== 'string' || !Array.isArray(habit.records))) {
-    throw new Error('习惯同步响应格式不正确。')
+    throw new Error(t('habits.invalidSync'))
   }
   return board
 }
@@ -66,7 +67,7 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, con
           const result = await api.delta.write(cloud.revision, batch)
           if (!isCurrent()) return
           if (result?.status === 'conflict') continue attempts
-          if (result?.status !== 'saved' || result.revision !== cloud.revision + 1) throw new Error('习惯增量同步响应格式不正确。')
+          if (result?.status !== 'saved' || result.revision !== cloud.revision + 1) throw new Error(t('habits.invalidDelta'))
           cloud = applyHabitDelta(cloud, batch, result.revision)
         }
         confirmed = cloud
@@ -76,7 +77,7 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, con
         const result = await api.save(confirmed.revision, merged)
         if (!isCurrent()) return
         if (result?.status === 'conflict') continue
-        if (result?.status !== 'saved') throw new Error('习惯同步响应格式不正确。')
+        if (result?.status !== 'saved') throw new Error(t('habits.invalidSync'))
         confirmed = validateBoard(result.board)
       }
       const changed = snapshot.cloudRevision !== confirmed.revision || !sameHabits(snapshot.habits, confirmed.habits)
@@ -99,7 +100,7 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, con
       if (!pending?.again) dirty.value = false
       return
     }
-    if (session.value === current) throw new Error('习惯在其他窗口持续更新，将自动重试。')
+    if (session.value === current) throw new Error(t('habits.concurrentUpdate'))
   }
 
   async function refresh(afterEdit = false) {
@@ -111,7 +112,7 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, con
         publish(current, await readHabitCopy())
         if (!session.value) error.value = ''
       } catch (cause) {
-        if (!session.value) error.value = cause instanceof Error ? cause.message : '读取本机习惯失败。'
+        if (!session.value) error.value = cause instanceof Error ? cause.message : t('habits.loadFailed')
       }
       return
     }
@@ -121,7 +122,7 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, con
     }
     const run = { current, again: false, task: sync(current).catch(cause => {
       if (session.value !== current) return
-      error.value = cause instanceof Error ? cause.message : '无法同步习惯，稍后重试。'
+      error.value = cause instanceof Error ? cause.message : t('habits.syncFailed')
       state.value = 'offline'
     }) }
     pending = run
@@ -134,9 +135,9 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, con
   async function change(command: HabitChange) {
     const current = session.value
     await ready
-    if (current !== session.value || loading.value || (!current && error.value)) throw new Error('无法读取当前习惯数据。')
+    if (current !== session.value || loading.value || (!current && error.value)) throw new Error(t('habits.currentUnavailable'))
     const updated = await changeHabit(command, current?.owner)
-    if (current !== session.value) throw new Error('当前账号已切换，请检查习惯。')
+    if (current !== session.value) throw new Error(t('habits.accountChanged'))
     publish(current, updated)
     if (!updated.conflict && current) {
       dirty.value = true
@@ -175,7 +176,7 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, con
         publish(current, copy)
       } catch (cause) {
         if (session.value === current) {
-          error.value = cause instanceof Error ? cause.message : '读取本机习惯失败。'
+          error.value = cause instanceof Error ? cause.message : t('habits.loadFailed')
           state.value = current ? 'offline' : 'local'
         }
       } finally {

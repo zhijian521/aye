@@ -1,3 +1,4 @@
+import { t } from '../../localization'
 import { computed, readonly, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
@@ -23,12 +24,11 @@ type SyncState =
   | { kind: 'error'; message: string }
 
 type DataSource = 'local' | 'cloud'
-const changedNotice = '清单在确认期间有更新，请重新比较后选择。'
+const changedNotice = 'syncSettings.changedDuringReview'
 export const conflictNotice = '项目板已更新。请核对最新内容后重试。'
-export const projectCapacityNotice = '本机清单超过云端 240 KiB 容量。可以继续在本机编辑，缩短任务说明后重试同步。'
-const planningUpgradeNotice = '当前账号服务需要更新后才能同步任务计划或未移入项目的任务。'
-const projectDetailsUpgradeNotice = '当前账号服务不支持项目说明和截止日期，请更新后重试。'
-const completionDateUpgradeNotice = '账号服务需要更新后才能同步本机清单的完成日期。'
+const planningUpgradeNotice = 'syncSettings.planningUpgrade'
+const projectDetailsUpgradeNotice = 'syncSettings.projectDetailsUpgrade'
+const completionDateUpgradeNotice = 'syncSettings.completionDateUpgrade'
 const encoder = new TextEncoder()
 
 export function isTodoReorder(command: ProjectTodoCommand) {
@@ -82,12 +82,12 @@ async function syncDirection(local: LocalProjectBoard, cloud: ProjectBoard, owne
 }
 
 function snapshotSupportIssue(projects: TodoProject[], cloud: ProjectBoard) {
-  if (cloud.supportsPlanning !== true && needsPlanning(projects)) return planningUpgradeNotice
+  if (cloud.supportsPlanning !== true && needsPlanning(projects)) return t(planningUpgradeNotice)
   if (cloud.supportsProjectDetails !== true && projects.some(project => project.description || project.dueDate)) {
-    return projectDetailsUpgradeNotice
+    return t(projectDetailsUpgradeNotice)
   }
   if (cloud.supportsTaskCompletionDate !== true && projects.some(project => project.tasks.some(task => task.completedOn))) {
-    return completionDateUpgradeNotice
+    return t(completionDateUpgradeNotice)
   }
 }
 
@@ -96,7 +96,7 @@ function exceedsUploadLimit(local: LocalProjectBoard, cloud: ProjectBoard) {
 }
 
 function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : '清单同步失败，请重试。'
+  return error instanceof Error ? error.message : t('syncSettings.failedToSync')
 }
 
 /** 在账号会话期间核对清单，并在云端写入后更新本机副本。 */
@@ -119,7 +119,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
   function showConflict(local: LocalProjectBoard, cloud: ProjectBoard, current: Connection, message?: string) {
     if (!isCurrent(current)) return
     const localUploadIssue = snapshotSupportIssue(local.projects, cloud) ??
-      (exceedsUploadLimit(local, cloud) ? '本机清单超过云端 240 KiB 容量。' : undefined)
+      (exceedsUploadLimit(local, cloud) ? t('syncSettings.capacityShort') : undefined)
     state.value = { kind: 'conflict', local, cloud, differentOwner: !!local.lastSync && local.lastSync.owner !== current.owner,
       localUploadIssue, message }
   }
@@ -163,7 +163,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
       const result = await cloudApi.replace(cloud.revision, local.projects)
       if (result.status === 'saved' && await mirror(current, local.revision, result.board)) return
     }
-    if (isCurrent(current)) throw new Error('清单正在其他窗口更新，请重试同步。')
+    if (isCurrent(current)) throw new Error(t('syncSettings.concurrentUpdate'))
   }
 
   async function reconcileConnection({ keepBoard = true, announce = true, firstRead }: {
@@ -226,7 +226,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
       const [local, cloud] = await readBoth()
       if (!isCurrent(current)) return
       if (local.revision !== conflict.local.revision || cloud.revision !== conflict.cloud.revision) {
-        showConflict(local, cloud, current, changedNotice)
+        showConflict(local, cloud, current, t(changedNotice))
         return
       }
       if (source === 'local' && (snapshotSupportIssue(local.projects, cloud) || exceedsUploadLimit(local, cloud))) {
@@ -241,7 +241,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
       }
       if (!isCurrent(current)) return
       const [updatedLocal, updatedCloud] = await readBoth()
-      showConflict(updatedLocal, updatedCloud, current, changedNotice)
+      showConflict(updatedLocal, updatedCloud, current, t(changedNotice))
     } catch (error) {
       if (isCurrent(current)) state.value = { ...conflict, message: errorMessage(error) }
     } finally {
@@ -252,7 +252,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
   function readyBoard() {
     const snapshot = state.value
     if (snapshot.kind !== 'ready') {
-      throw new Error(snapshot.kind === 'conflict' ? '请先在设置中处理清单冲突。' : '请先完成清单同步。')
+      throw new Error(snapshot.kind === 'conflict' ? t('syncSettings.resolveFirst') : t('syncSettings.syncFirst'))
     }
     return snapshot.cloud
   }
@@ -279,9 +279,9 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     async save(revision, command) {
       const current = connection.value
       const snapshot = state.value
-      if (!current || snapshot.kind !== 'ready') throw new Error('请先完成清单同步。')
+      if (!current || snapshot.kind !== 'ready') throw new Error(t('syncSettings.syncFirst'))
       // The page can unmount during a write; the revision lock belongs to the account session.
-      if (writing.value) throw new Error('请等待当前操作完成。')
+      if (writing.value) throw new Error(t('common.operationPending'))
       writingConnection.value = current
       try {
         const base = snapshot.cloud
@@ -304,7 +304,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
 
   async function saveAccount(current: Connection, snapshot: Extract<SyncState, { kind: 'ready' }>, revision: number, command: ProjectTodoCommand, expected?: TodoProject[]): ReturnType<ProjectTodosApi['save']> {
     const local = await readLocalProjectBoard()
-    if (!isCurrent(current) || state.value !== snapshot) throw new Error('清单已更改，请重试。')
+    if (!isCurrent(current) || state.value !== snapshot) throw new Error(t('syncSettings.listChanged'))
     if (revision !== snapshot.cloud.revision) return { status: 'conflict', board: snapshot.cloud }
     if (local.revision !== snapshot.localRevision) {
       await reconcileConnection()
@@ -313,8 +313,8 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     const addsPlanning = ('projectId' in command && command.projectId === inboxProjectId && command.type !== 'task.delete')
       || ('plan' in command && command.plan !== undefined) || 'destinationProjectId' in command
     if (snapshot.cloud.supportsPlanning !== true && addsPlanning) {
-      state.value = { kind: 'offline', message: planningUpgradeNotice }
-      throw new Error('已切换到本机清单，请重试保存。')
+      state.value = { kind: 'offline', message: t(planningUpgradeNotice) }
+      throw new Error(t('syncSettings.localFallback'))
     }
     let result: Awaited<ReturnType<ProjectTodosApi['save']>>
     try {
@@ -337,7 +337,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
       }
       throw error
     }
-    if (!isCurrent(current)) throw new Error('当前会话已更改，请重试。')
+    if (!isCurrent(current)) throw new Error(t('todos.sessionChanged'))
     if (result.status === 'saved' && result.board.revision === snapshot.cloud.revision) return result
     try {
       const mirrored = await mirror(current, local.revision, result.board)
@@ -348,7 +348,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
         if (refreshed.kind === 'ready') return { ...result, board: refreshed.cloud }
       }
     } catch {
-      if (isCurrent(current)) state.value = { kind: 'error', message: '更新本机清单失败，请重新同步。' }
+      if (isCurrent(current)) state.value = { kind: 'error', message: t('syncSettings.localUpdateFailed') }
     }
     return result
   }

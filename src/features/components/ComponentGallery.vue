@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../localization'
 import { ArrowUpIcon, ListIcon } from '../../ui/icons'
 import { computed, nextTick, useId, useTemplateRef, watch } from 'vue'
 
@@ -42,10 +43,10 @@ watch([categoryStart, () => props.categoryId, () => props.navigationRequest], as
   <div v-if="group" class="component-gallery">
     <div ref="categoryStart" class="category-start">
       <PageHeading :title="group.label" :description="group.description">
-        <template #actions><span class="directory-count">{{ examples.length }} 项</span></template>
+        <template #actions><span class="directory-count">{{ t('components.count', { count: examples.length }, examples.length) }}</span></template>
       </PageHeading>
-      <nav v-if="examples.length > 1" :id="indexId" class="jump-index" aria-label="快速定位组件" tabindex="-1">
-        <span class="jump-label"><ListIcon class="zj-icon" aria-hidden="true" />快速定位</span>
+      <nav v-if="examples.length > 1" :id="indexId" class="jump-index" :aria-label="t('components.jump')" tabindex="-1">
+        <span class="jump-label"><ListIcon class="zj-icon" aria-hidden="true" />{{ t('components.jumpShort') }}</span>
         <ul class="jump-links">
           <li v-for="item in examples" :key="item.id">
             <a class="jump-link" :href="`#${anchorId(item.id)}`" @click.prevent="reveal(anchorId(item.id), true)">{{ item.label }}</a>
@@ -57,7 +58,7 @@ watch([categoryStart, () => props.categoryId, () => props.navigationRequest], as
       :anchor-id="anchorId(item.id)">
       <template v-if="examples.length > 1" #actions>
         <a class="index-return" :href="`#${indexId}`" @click.prevent="reveal(indexId, true)">
-          <ArrowUpIcon class="zj-icon" aria-hidden="true" />回到索引
+          <ArrowUpIcon class="zj-icon" aria-hidden="true" />{{ t('components.backToIndex') }}
         </a>
       </template>
     </ComponentExample>

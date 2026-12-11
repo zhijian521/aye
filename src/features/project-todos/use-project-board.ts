@@ -1,3 +1,4 @@
+import { t } from '../../localization'
 import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { ProjectBoard, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
@@ -38,7 +39,7 @@ export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'ca
       const next = await localProjectTodos.load()
       if (current()) localBoard.value = next
     } catch (error) {
-      if (current()) loadError.value = error instanceof Error ? error.message : '无法读取本机待办。'
+      if (current()) loadError.value = error instanceof Error ? error.message : t('todos.localReadError')
     } finally {
       if (request === loadId) loading.value = false
     }
@@ -60,7 +61,7 @@ export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'ca
   async function save(command: ProjectTodoCommand) {
     const target = api.value
     const base = board.value
-    if (!target || !base || busy.value) return '请等待当前操作完成。'
+    if (!target || !base || busy.value) return t('common.operationPending')
     const request = ++writeId
     const session = sync.session.value
     const sameSession = () => session === sync.session.value
@@ -80,7 +81,7 @@ export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'ca
         if (applyProjectTodoCommand(projects, command)) preview.value = { base, projects }
       }
       const result = await target.save(base.revision, command)
-      if (!sameSession()) return '当前会话已更改，请重试。'
+      if (!sameSession()) return t('todos.sessionChanged')
       if ((local || result.pendingSync) && isLocal.value) {
         ++loadId
         loading.value = false
@@ -89,7 +90,7 @@ export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'ca
       }
       return result.status === 'conflict' ? conflictNotice : ''
     } catch (error) {
-      return error instanceof Error ? error.message : '操作失败，请重试。'
+      return error instanceof Error ? error.message : t('todos.operationFailed')
     } finally {
       if (request === writeId) {
         preview.value = undefined

@@ -452,6 +452,7 @@ mod tests {
     use super::*;
     use std::{
         path::PathBuf,
+        sync::atomic::{AtomicUsize, Ordering},
         time::{SystemTime, UNIX_EPOCH},
     };
 
@@ -459,12 +460,14 @@ mod tests {
 
     impl TestDb {
         fn new() -> Self {
+            static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
+            let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
             let stamp = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
                 .as_nanos();
-            let dir =
-                std::env::temp_dir().join(format!("aye-earnings-{}-{stamp}", std::process::id()));
+            let dir = std::env::temp_dir()
+                .join(format!("aye-earnings-{}-{stamp}-{id}", std::process::id()));
             fs::create_dir(&dir).unwrap();
             Self(dir.join(FILE_NAME))
         }

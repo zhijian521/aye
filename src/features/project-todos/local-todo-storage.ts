@@ -1,3 +1,5 @@
+import { t } from '../../localization'
+
 const databaseName = 'aye.project-todos'
 const boardStore = 'boards'
 
@@ -6,7 +8,7 @@ function openDatabase(): Promise<IDBDatabase> {
     const request = indexedDB.open(databaseName, 1)
     request.onupgradeneeded = () => { request.result.createObjectStore(boardStore) }
     request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(new Error('无法打开本机清单，请检查应用存储后重试。'))
+    request.onerror = () => reject(new Error(t('todos.localOpenFailed')))
   })
 }
 
@@ -14,7 +16,6 @@ export async function withLocalTodoData<Data, Result>(
   key: string,
   initial: Data,
   mode: 'readonly' | 'readwrite',
-  label: string,
   useData: (data: Data, persist: (data: Data) => void) => Result,
 ): Promise<Result> {
   const database = await openDatabase()
@@ -32,7 +33,7 @@ export async function withLocalTodoData<Data, Result>(
         }
       }
       transaction.oncomplete = () => resolve(result)
-      transaction.onabort = () => reject(new Error(`${mode === 'readonly' ? '读取' : '保存'}${label}失败，请重试。`))
+      transaction.onabort = () => reject(new Error(t(mode === 'readonly' ? 'todos.localReadError' : 'todos.localWriteFailed')))
     })
   } finally {
     database.close()

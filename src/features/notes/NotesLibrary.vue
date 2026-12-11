@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { documentTreeToggleLabel, t } from '../../localization'
 import { SearchIcon } from '../../ui/icons'
 import { computed } from 'vue'
 import { DocumentTree, IconButton, LoadingState, SearchField, ZhijianIcons } from '../../ui'
@@ -20,36 +21,36 @@ function select(id: string) {
 </script>
 
 <template>
-  <section class="notes-library" aria-label="笔记目录">
+  <section class="notes-library" :aria-label="t('notes.library')">
     <header class="library-header">
       <div class="library-heading">
-        <h2 v-if="!inDrawer">文档目录</h2>
+        <h2 v-if="!inDrawer">{{ t('notes.directory') }}</h2>
         <div class="library-actions">
-          <IconButton v-if="current" :icon="ZhijianIcons.HomeIcon" label="根目录" title="根目录" size="sm" @click="select('')" />
-          <IconButton :icon="ZhijianIcons.FilePlusIcon" label="新建文档" title="新建文档" size="sm" :disabled="loading || !!error"
+          <IconButton v-if="current" :icon="ZhijianIcons.HomeIcon" :label="t('notes.root')" :title="t('notes.root')" size="sm" @click="select('')" />
+          <IconButton :icon="ZhijianIcons.FilePlusIcon" :label="t('notes.newDoc')" :title="t('notes.newDoc')" size="sm" :disabled="loading || !!error"
             @click="emit('create', 'document')" />
-          <IconButton :icon="ZhijianIcons.FolderPlusIcon" label="新建文件夹" title="新建文件夹" size="sm" :disabled="loading || !!error"
+          <IconButton :icon="ZhijianIcons.FolderPlusIcon" :label="t('notes.newFolder')" :title="t('notes.newFolder')" size="sm" :disabled="loading || !!error"
             @click="emit('create', 'folder')" />
         </div>
       </div>
-      <SearchField v-model="query" label="搜索文档标题" placeholder="搜索标题" :maxlength="80" />
+      <SearchField v-model="query" :label="t('notes.searchTitle')" :placeholder="t('notes.searchPlaceholder')" :maxlength="80" />
     </header>
     <div class="library-entries">
-      <LoadingState v-if="loading" label="正在读取目录…" />
+      <LoadingState v-if="loading" :label="t('notes.loadingLibrary')" />
       <p v-else-if="error" class="tree-empty">{{ error }}</p>
       <template v-else-if="search">
         <ul v-if="matches.length" class="search-results">
           <li v-for="item in matches" :key="item.id">
             <button type="button" @click="select(item.id)">
               <span>{{ item.title }}</span>
-              <small>{{ workspace.paths(item.parentId).map(parent => parent.title).join(' / ') || '根目录' }}</small>
+              <small>{{ workspace.paths(item.parentId).map(parent => parent.title).join(' / ') || t('notes.root') }}</small>
             </button>
           </li>
         </ul>
-        <p v-else class="tree-empty" role="status"><SearchIcon class="zj-icon" aria-hidden="true" />没有匹配的标题</p>
+        <p v-else class="tree-empty" role="status"><SearchIcon class="zj-icon" aria-hidden="true" />{{ t('notes.noMatchingTitles') }}</p>
       </template>
-      <DocumentTree v-else class="library-tree" :model-value="selected" v-model:expanded="expanded" :nodes="tree"
-        label="文件夹和文档" empty-text="目录为空" no-matches-text="没有匹配的标题" @update:model-value="select" />
+      <DocumentTree v-else class="library-tree" :model-value="selected" v-model:expanded="expanded" :nodes="tree" :toggle-label="documentTreeToggleLabel"
+        :label="t('notes.tree')" :empty-text="t('notes.emptyDirectory')" :no-matches-text="t('notes.noMatchingTitles')" @update:model-value="select" />
     </div>
   </section>
 </template>

@@ -1,11 +1,13 @@
-import type { Habit, HabitPeriod } from '../../../contracts/habits'
+import { t } from '../../../localization'
+import type { Habit, HabitPeriod, HabitUnit } from '../../../contracts/habits'
 export type { Habit, HabitGoal, HabitPeriod, HabitRecord, HabitUnit } from '../../../contracts/habits'
 import { localDate } from '../task-planning'
 
 export const habitPeriods = ['day', 'week', 'month'] as const
 export const habitUnits = ['times', 'minutes'] as const
-export const periodNames = { day: '每天', week: '每周', month: '每月' }
-export const unitNames = { times: '次', minutes: '分钟' }
+export const habitPeriodLabel = (period: HabitPeriod) => t(`habits.period.${period}`)
+export const habitUnitLabel = (unit: HabitUnit) => t(`habits.unit.${unit}`)
+export const habitAmount = (unit: HabitUnit, count: number) => t(`habits.amount.${unit}`, { count }, count)
 
 export function cycleFor(period: HabitPeriod, now: Date) {
   const start = new Date(now)
@@ -23,8 +25,8 @@ export function upcomingHabitNote(period: HabitPeriod, now: Date) {
   last.setDate(last.getDate() + 7)
   const lastDate = localDate(last)
   const nextCycle = cycleFor(period, now).end
-  if (period === 'day') return `${nextCycle} 至 ${lastDate}`
-  if (nextCycle <= lastDate) return `下${period === 'week' ? '周' : '月'} · ${nextCycle}`
+  if (period === 'day') return t('habits.range', { start: nextCycle, end: lastDate })
+  if (nextCycle <= lastDate) return t(period === 'week' ? 'habits.nextWeek' : 'habits.nextMonth', { date: nextCycle })
 }
 
 export function progressFor(habit: Habit, now: Date) {

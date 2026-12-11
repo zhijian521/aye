@@ -1,3 +1,5 @@
+import { t } from '../../localization'
+import type { MessageKey } from '../../localization'
 import type { NotesCatalog, NotesEntry } from '../../contracts/notes'
 
 export const maxEntries = 240
@@ -16,22 +18,22 @@ export interface NotesBackup {
 
 export function normalizedTitle(title: string) {
   const value = title.trim()
-  if (!value || value.length > 80) throw new Error('请输入 1–80 个字符的名称。')
+  if (!value || value.length > 80) throw new Error(t('notes.invalidName'))
   return value
 }
 
 export async function bodyHash(markdown: string) {
   const bytes = encoder.encode(markdown)
-  if (bytes.length > maxBodyBytes) throw new Error('单篇 Markdown 超过 96 KiB。')
+  if (bytes.length > maxBodyBytes) throw new Error(t('notes.markdownTooLarge'))
   if (new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes) !== markdown)
-    throw new Error('正文含无效的 Unicode 字符。')
-  if (!crypto.subtle) throw new Error('请在本机或 HTTPS 页面编辑文档。')
+    throw new Error(t('notes.invalidUnicode'))
+  if (!crypto.subtle) throw new Error(t('notes.secureContext'))
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
   return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
 function record(input: unknown): Record<string, unknown> {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('笔记数据格式不正确。')
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error(t('notes.invalidData'))
   return input as Record<string, unknown>
 }
 
@@ -40,16 +42,16 @@ function validDate(date: unknown): date is number {
 }
 
 export function validateTree(entries: NotesEntry[]) {
-  if (entries.length > maxEntries) throw new Error('目录最多容纳 240 个文件夹和文档，含回收站。')
+  if (entries.length > maxEntries) throw new Error(t('notes.tooManyItems'))
   const byId = new Map(entries.map(entry => [entry.id, entry]))
-  if (byId.size !== entries.length) throw new Error('目录含重复 ID。')
+  if (byId.size !== entries.length) throw new Error(t('notes.duplicateId'))
   for (const entry of entries) {
     const visited = new Set([entry.id])
     let parentId = entry.parentId
     while (parentId) {
       const parent = byId.get(parentId)
       if (parent?.kind !== 'folder' || visited.has(parentId) || visited.size > 12) {
-        throw new Error('文件夹关系无效或嵌套过深。')
+        throw new Error(t('notes.invalidHierarchy'))
       }
       visited.add(parentId)
       parentId = parent.parentId
@@ -62,17 +64,17 @@ export function sortedEntries(entries: readonly NotesEntry[]) {
 }
 
 function readEntries(input: unknown): NotesEntry[] {
-  if (!Array.isArray(input) || input.length > maxEntries) throw new Error('笔记目录格式或容量不正确。')
+  if (!Array.isArray(input) || input.length > maxEntries) throw new Error(t('notes.invalidCatalog'))
   const entries = input.map((value: unknown): NotesEntry => {
     const { id, parentId, kind, title, updatedAt, deletedAt, hash } = record(value)
     if (typeof id !== 'string' || !idPattern.test(id) || (parentId !== null && (typeof parentId !== 'string' || !idPattern.test(parentId)))
       || typeof title !== 'string' || !validDate(updatedAt) || (deletedAt !== null && !validDate(deletedAt))) {
-      throw new Error('笔记节点格式不正确。')
+      throw new Error(t('notes.invalidNode'))
     }
     const common = { id, parentId, title: normalizedTitle(title), updatedAt, deletedAt }
     if (kind === 'folder' && hash === null) return { ...common, kind, hash }
     if (kind === 'document' && typeof hash === 'string' && hashPattern.test(hash)) return { ...common, kind, hash }
-    throw new Error('笔记节点类型或正文校验值不正确。')
+    throw new Error(t('notes.invalidNodeType'))
   })
   validateTree(entries)
   return sortedEntries(entries)
@@ -81,7 +83,7 @@ function readEntries(input: unknown): NotesEntry[] {
 export function readCatalog(input: unknown): NotesCatalog {
   const { revision, entries } = record(input)
   if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0 || revision > 0xffffffff) {
-    throw new Error('云端目录版本无效。')
+    throw new Error(t('notes.invalidCloudVersion'))
   }
   return { revision, entries: readEntries(entries) }
 }
@@ -92,13 +94,13 @@ export function hashes(entries: readonly NotesEntry[]) {
 
 export async function readBackup(input: unknown): Promise<NotesBackup> {
   const { format, version, entries, bodies } = record(input)
-  if (format !== 'aye-notes' || version !== 1) throw new Error('无法识别该笔记备份。')
+  if (format !== 'aye-notes' || version !== 1) throw new Error(t('notes.invalidBackup'))
   const restored = readEntries(entries)
   const data = record(bodies)
   const verified: Record<string, string> = {}
   for (const hash of hashes(restored)) {
     const markdown = data[hash]
-    if (typeof markdown !== 'string' || await bodyHash(markdown) !== hash) throw new Error('备份正文缺失或已损坏。')
+    if (typeof markdown !== 'string' || await bodyHash(markdown) !== hash) throw new Error(t('notes.invalidBackupBody'))
     verified[hash] = markdown
   }
   return { format, version, entries: restored, bodies: verified }
@@ -181,7 +183,7 @@ export type NotesConflictSide = 'local' | 'cloud'
 
 export type NotesMergeConflict = {
   kind: 'library' | 'documents'
-  reason: string
+  reason: MessageKey
   rows: ReturnType<typeof mergeEntries>
 }
 
@@ -205,17 +207,17 @@ export function mergeCatalog({
     if (!local.length || (!differentOwner && !cloud.length)) return { entries: local.length ? local : cloud }
     return {
       kind: 'library',
-      reason: differentOwner ? '本机笔记曾与另一账号或服务同步。' : '本机和云端已有不同的笔记目录。',
+      reason: differentOwner ? 'notes.conflictOwner' : 'notes.conflictCatalog',
       rows: mergeEntries([], local, cloud),
     }
   }
 
   const rows = mergeEntries(base, local, cloud)
   if (hasFolderDeletionConflict(base, local, cloud)) {
-    return { kind: 'library', reason: '一端删除了文件夹，另一端修改了其中的内容。请选择要保留的目录。', rows }
+    return { kind: 'library', reason: 'notes.conflictFolderDeletion', rows }
   }
   if (rows.some(row => row.conflict && !choice?.documents?.[row.id])) {
-    return { kind: 'documents', reason: '这些文档或文件夹在两端均已修改。', rows }
+    return { kind: 'documents', reason: 'notes.conflictEntries', rows }
   }
   const entries = rows.flatMap(row => {
     const side = row.conflict ? choice?.documents?.[row.id] : undefined
@@ -226,6 +228,6 @@ export function mergeCatalog({
     validateTree(entries)
     return { entries }
   } catch {
-    return { kind: 'library', reason: '两端的目录移动、删除或容量无法合并，请选择一份完整目录。', rows }
+    return { kind: 'library', reason: 'notes.conflictMerge', rows }
   }
 }

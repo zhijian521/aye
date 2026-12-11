@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, useTemplateRef, watchPostEffect } from 'vue'
+import { t, type MessageKey } from '../../../localization'
 
 import type { MaintenanceViewer } from '../../../contracts/maintenance'
 import { Button, Dialog } from '../../../ui'
@@ -10,11 +11,11 @@ const props = defineProps<{ title: string; viewer?: MaintenanceViewer }>()
 const open = defineModel<boolean>('open', { required: true })
 const host = useTemplateRef<HTMLElement>('host')
 const ready = ref(false)
-const error = ref('')
+const error = ref<MessageKey>()
 let layoutQueue = Promise.resolve()
 
-async function perform(action: () => Promise<void>, message: string) {
-  error.value = ''
+async function perform(action: () => Promise<void>, message: MessageKey) {
+  error.value = undefined
   try { await action() }
   catch { if (open.value) error.value = message }
 }
@@ -29,7 +30,7 @@ watchPostEffect((onCleanup) => {
   let layoutPending = false
   let stopKeyboard: (() => void) | undefined
   ready.value = false
-  error.value = ''
+  error.value = undefined
 
   const requestLayout = () => {
     if (layoutPending || disposed) return
@@ -45,7 +46,7 @@ watchPostEffect((onCleanup) => {
       } catch {
         if (!disposed) {
           ready.value = false
-          error.value = '无法打开公告网页，可以在系统浏览器查看。'
+          error.value = 'fantasy.maintenance.openFailed'
         }
       }
     })
@@ -76,21 +77,21 @@ watchPostEffect((onCleanup) => {
 </script>
 
 <template>
-  <Dialog v-model:open="open" :title="title" description="网易梦幻西游官网" size="viewport" chrome="floating-close">
+  <Dialog v-model:open="open" :close-label="t('common.closeDialog')" :title="title" :description="t('fantasy.maintenance.source')" size="viewport" chrome="floating-close">
     <div v-if="open && viewer" ref="host" class="notice-browser" :tabindex="ready ? 0 : -1"
-      role="group" aria-label="公告网页正文" @focus="ready && perform(viewer.focus, '无法聚焦公告网页。')">
+      role="group" :aria-label="t('fantasy.maintenance.body')" @focus="ready && perform(viewer.focus, 'fantasy.maintenance.focusFailed')">
       <div v-if="error" class="notice-message">
-        <p role="alert">{{ error }}</p>
-        <Button v-if="!ready" size="sm" @click="perform(viewer.openExternal, '无法打开系统浏览器，请稍后重试。')">
-          在系统浏览器查看
+        <p role="alert">{{ t(error) }}</p>
+        <Button v-if="!ready" size="sm" @click="perform(viewer.openExternal, 'fantasy.maintenance.browserFailed')">
+          {{ t('fantasy.maintenance.openBrowser') }}
         </Button>
       </div>
-      <p v-else-if="!ready" role="status">正在打开公告网页…</p>
+      <p v-else-if="!ready" role="status">{{ t('fantasy.maintenance.loading') }}</p>
     </div>
     <div v-else-if="open" class="notice-browser">
       <div class="notice-message">
-        <p>网页预览不包含桌面浏览器组件。</p>
-        <a :href="MAINTENANCE_URL" target="_blank" rel="noopener noreferrer">在新标签页查看官网公告</a>
+        <p>{{ t('fantasy.maintenance.noDesktop') }}</p>
+        <a :href="MAINTENANCE_URL" target="_blank" rel="noopener noreferrer">{{ t('fantasy.maintenance.openTab') }}</a>
       </div>
     </div>
   </Dialog>

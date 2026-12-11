@@ -13,7 +13,7 @@ import { createAlarms } from '../features/fantasy-assistant/tools/alarms'
 import { createHabitSync } from '../features/project-todos/habits/habit-sync'
 import ProjectSyncSettings from '../features/project-todos/ProjectSyncSettings.vue'
 import { createProjectTodosSync } from '../features/project-todos/project-todos-sync'
-import { t } from '../localization'
+import { activeLocale, t } from '../localization'
 import { AppShell, Button, IconRail, ProfileHeader, SidebarNav, SidebarToggle } from '../ui'
 import type { RailFlyoutMenu } from '../ui'
 import brandMark from './brand.svg'
@@ -24,7 +24,10 @@ import WorkspaceSyncIndicator from './WorkspaceSyncIndicator.vue'
 
 const desktop = isDesktopRuntime()
 const alarms = createAlarms()
-const alarmNotice = alarms.notice
+const alarmListFormat = computed(() => new Intl.ListFormat(activeLocale.value))
+const alarmNotice = computed(() => alarms.notice.value.length
+  ? t('shell.alarmNotice', { names: alarmListFormat.value.format(alarms.notice.value) }) : '')
+function dismissAlarm() { alarms.notice.value = [] }
 let alarmTimer: ReturnType<typeof setInterval> | undefined
 const maximized = ref(false)
 const sidebarOpen = ref(true)
@@ -97,9 +100,9 @@ const railFlyouts = computed<Readonly<Record<string, RailFlyoutMenu>> | undefine
     selected: id === page.value ? selectedSidebarItem.value : undefined,
   }]))
 })
-// Pages outside the first translation pass keep their Chinese reading language.
-const contentLanguage = computed(() => (page.value === 'home' && selectedPageId.value === 'home') ||
-  (page.value === 'settings' && selectedPageId.value !== accountSettingsId) ? undefined : 'zh-CN')
+// Game pages still using Chinese copy retain their original reading language.
+const translatedFantasyPages = new Set(['alarm', 'activity-calendar', 'tools', 'settings'])
+const contentLanguage = computed(() => page.value === 'fantasy-assistant' && !translatedFantasyPages.has(selectedPageId.value) ? 'zh-CN' : undefined)
 const renderContent = () => activePage.value.content({
   label: contentLabel.value, description: activePage.value.description, displayName: account.user.value?.nickname, homeDestinations, openExternal: desktop ? openDesktopTaskLink : undefined,
 })
@@ -267,7 +270,7 @@ onUnmounted(() => {
       <div ref="workspacePage" class="workspace-page" role="region" :aria-label="contentLabel" tabindex="-1">
         <div v-if="alarmNotice" class="workspace-alarm-notice">
           <span role="status">{{ alarmNotice }}</span>
-          <Button :aria-label="t('shell.dismissAlarm')" @click="alarmNotice = ''">{{ t('common.close') }}</Button>
+          <Button :aria-label="t('shell.dismissAlarm')" @click="dismissAlarm">{{ t('common.close') }}</Button>
         </div>
         <div :key="page" :lang="contentLanguage" class="workspace-page-content" :class="{ 'fantasy-theme': page === 'fantasy-assistant' }">
           <component v-if="pageAvailable" :is="renderContent" />

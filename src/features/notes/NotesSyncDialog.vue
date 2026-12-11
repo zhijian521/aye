@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { t } from '../../localization'
 import { computed, ref, watch } from 'vue'
 import { Button, Dialog, InlineNotice, SelectField } from '../../ui'
 import type { NotesEntry } from '../../contracts/notes'
 import type { NotesWorkspace } from './notes-workspace'
 import type { NotesConflictSide } from './notes-data'
+import { titleWithSuffix } from './note-title'
 import { readBody } from './notes-storage'
 
 const props = defineProps<{ workspace: NotesWorkspace }>()
@@ -16,7 +18,7 @@ const loading = ref(false)
 const confirmation = ref<NotesConflictSide>()
 const rows = computed(() => conflict.value?.rows.filter(item => item.conflict) ?? [])
 const canResolve = computed(() => rows.value.every(item => choices.value[item.id]))
-const options = [{ value: '', label: '选择版本' }, { value: 'local', label: '使用本机版' }, { value: 'cloud', label: '使用云端版' }]
+const options = computed(() => [{ value: '', label: t('notes.chooseVersion') }, { value: 'local', label: t('notes.useLocal') }, { value: 'cloud', label: t('notes.useCloud') }])
 let compareRequest = 0
 watch(conflict, () => {
   ++compareRequest
@@ -36,12 +38,12 @@ async function compare(id: string, mine?: NotesEntry, theirs?: NotesEntry) {
   comparison.value = undefined
   try {
     const [left, right] = await Promise.all([
-      mine?.hash ? readBody(mine.hash) : Promise.resolve(mine ? '文件夹' : '该版本没有此节点。'),
-      theirs?.hash ? props.workspace.sync.readRemoteBody(theirs.hash) : Promise.resolve(theirs ? '文件夹' : '该版本没有此节点。'),
+      mine?.hash ? readBody(mine.hash) : Promise.resolve(mine ? t('notes.folder') : t('notes.missingFromVersion')),
+      theirs?.hash ? props.workspace.sync.readRemoteBody(theirs.hash) : Promise.resolve(theirs ? t('notes.folder') : t('notes.missingFromVersion')),
     ])
     if (request === compareRequest) comparison.value = { id, mine: left, theirs: right }
   } catch (cause) {
-    if (request === compareRequest) comparisonError.value = cause instanceof Error ? cause.message : '无法读取正文。'
+    if (request === compareRequest) comparisonError.value = cause instanceof Error ? cause.message : t('notes.readFailed')
   } finally {
     if (request === compareRequest) loading.value = false
   }
@@ -49,7 +51,7 @@ async function compare(id: string, mine?: NotesEntry, theirs?: NotesEntry) {
 
 async function exportLocal() {
   try { await props.workspace.exportBackup() }
-  catch (cause) { comparisonError.value = cause instanceof Error ? cause.message : '无法导出备份。' }
+  catch (cause) { comparisonError.value = cause instanceof Error ? cause.message : t('notes.backupFailed') }
 }
 
 async function copyLocal(item: NotesEntry) {
@@ -57,15 +59,15 @@ async function copyLocal(item: NotesEntry) {
   loading.value = true
   comparisonError.value = ''
   try {
-    await props.workspace.create('document', item.title.slice(0, 74) + '（副本）', null, await readBody(item.hash))
+    await props.workspace.create('document', titleWithSuffix(item.title, t('notes.copySuffix')), null, await readBody(item.hash))
     await props.workspace.sync.reconsider()
   } catch (cause) {
-    comparisonError.value = cause instanceof Error ? cause.message : '无法另存副本。'
+    comparisonError.value = cause instanceof Error ? cause.message : t('notes.copyFailed')
   } finally { loading.value = false }
 }
 
 function pathLabel(entries: NotesEntry[], entry: NotesEntry | undefined) {
-  if (!entry) return '无此节点'
+  if (!entry) return t('notes.noItem')
   const parts = [entry.title]
   let next = entry.parentId
   while (next) {
@@ -74,65 +76,65 @@ function pathLabel(entries: NotesEntry[], entry: NotesEntry | undefined) {
     parts.unshift(folder.title)
     next = folder.parentId
   }
-  return parts.join(' / ') + (entry.deletedAt !== null ? '（回收站）' : '')
+  return parts.join(' / ') + (entry.deletedAt !== null ? t('notes.trashSuffix') : '')
 }
 </script>
 
 <template>
-  <Dialog v-model:open="open" title="笔记同步冲突" size="lg" :dismissible="status !== 'syncing'">
+  <Dialog :close-label="t('common.closeDialog')" v-model:open="open" :title="t('notes.syncConflict')" size="lg" :dismissible="status !== 'syncing'">
     <div v-if="conflict" class="sync-dialog">
-      <p>{{ conflict.reason }}</p>
+      <p>{{ t(conflict.reason) }}</p>
       <InlineNotice v-if="message || comparisonError" tone="warning" role="alert">{{ comparisonError || message }}</InlineNotice>
       <div v-if="conflict.kind === 'library'" class="versions">
-        <section v-for="version in [{ key: 'local' as const, name: '本机目录', entries: conflict.local.entries },
-          { key: 'cloud' as const, name: '云端目录', entries: conflict.cloud.entries }]" :key="version.key">
-          <h3>{{ version.name }} · {{ version.entries.length }} 项</h3>
+        <section v-for="version in [{ key: 'local' as const, name: t('notes.localDirectory'), entries: conflict.local.entries },
+          { key: 'cloud' as const, name: t('notes.cloudDirectory'), entries: conflict.cloud.entries }]" :key="version.key">
+          <h3>{{ t('notes.versionCount', { version: version.name, count: version.entries.length }, version.entries.length) }}</h3>
           <ul><li v-for="item in version.entries" :key="item.id">
             <span>{{ pathLabel(version.entries, item) }}</span>
             <Button v-if="item.hash" size="sm" variant="ghost" :disabled="status === 'syncing' || loading"
-              :aria-label="`查看${version.name}中的${item.title}`"
+              :aria-label="t('notes.viewBodyLabel', { version: version.name, title: item.title })"
               @click="compare(item.id, conflict.local.entries.find(entry => entry.id === item.id), conflict.cloud.entries.find(entry => entry.id === item.id))">
-              查看正文
+              {{ t('notes.viewBody') }}
             </Button>
           </li></ul>
-          <Button size="sm" :disabled="status === 'syncing'" @click="confirmation = version.key">选择{{ version.name }}</Button>
+          <Button size="sm" :disabled="status === 'syncing'" @click="confirmation = version.key">{{ t('notes.chooseDirectory', { version: version.name }) }}</Button>
         </section>
       </div>
       <ul v-else class="conflict-rows">
         <li v-for="row in rows" :key="row.id">
           <div class="conflict-row">
             <div class="row-label">
-              <div>本机 {{ pathLabel(conflict.local.entries, row.mine) }}</div>
-              <div>云端 {{ pathLabel(conflict.cloud.entries, row.theirs) }}</div>
+              <div>{{ t('notes.localPath', { path: pathLabel(conflict.local.entries, row.mine) }) }}</div>
+              <div>{{ t('notes.cloudPath', { path: pathLabel(conflict.cloud.entries, row.theirs) }) }}</div>
             </div>
             <Button v-if="row.mine?.hash || row.theirs?.hash" size="sm" :disabled="status === 'syncing' || loading"
-              @click="compare(row.id, row.mine, row.theirs)">比较正文</Button>
+              @click="compare(row.id, row.mine, row.theirs)">{{ t('notes.compare') }}</Button>
             <Button v-if="row.mine?.hash" size="sm" :disabled="status === 'syncing' || loading"
-              @click="copyLocal(row.mine)">另存本机副本</Button>
-            <SelectField :model-value="choices[row.id] ?? ''" :label="`为${row.mine?.title ?? row.theirs?.title}选择版本`"
+              @click="copyLocal(row.mine)">{{ t('notes.copyLocal') }}</Button>
+            <SelectField :model-value="choices[row.id] ?? ''" :label="t('notes.chooseVersionFor', { title: row.mine?.title ?? row.theirs?.title ?? '' })"
               :options="options" :disabled="status === 'syncing'"
               @update:model-value="value => { if (value === 'local' || value === 'cloud') choices[row.id] = value; else delete choices[row.id] }" />
           </div>
         </li>
       </ul>
       <div v-if="comparison" class="versions comparison">
-        <section><h3>本机正文</h3><pre>{{ comparison.mine }}</pre></section>
-        <section><h3>云端正文</h3><pre>{{ comparison.theirs }}</pre></section>
+        <section><h3>{{ t('notes.localBody') }}</h3><pre>{{ comparison.mine }}</pre></section>
+        <section><h3>{{ t('notes.cloudBody') }}</h3><pre>{{ comparison.theirs }}</pre></section>
       </div>
       <InlineNotice v-if="confirmation" tone="warning">
-        将以{{ confirmation === 'local' ? '本机' : '云端' }}目录替换另一端。可以先取消并导出本机备份。
+        {{ t(confirmation === 'local' ? 'notes.useLocalDirectory' : 'notes.useCloudDirectory') }}
         <template #actions>
-          <Button size="sm" :disabled="status === 'syncing'" @click="confirmation = undefined">返回比较</Button>
-          <Button size="sm" variant="primary" :disabled="status === 'syncing'" @click="workspace.sync.resolve(confirmation)">确认使用该目录</Button>
+          <Button size="sm" :disabled="status === 'syncing'" @click="confirmation = undefined">{{ t('notes.backToCompare') }}</Button>
+          <Button size="sm" variant="primary" :disabled="status === 'syncing'" @click="workspace.sync.resolve(confirmation)">{{ t('notes.confirmDirectory') }}</Button>
         </template>
       </InlineNotice>
     </div>
     <template #footer>
       <div class="sync-actions">
-        <Button size="sm" :disabled="status === 'syncing'" @click="open = false">稍后处理</Button>
-        <Button v-if="conflict" size="sm" :disabled="status === 'syncing'" @click="exportLocal">导出本机备份</Button>
+        <Button size="sm" :disabled="status === 'syncing'" @click="open = false">{{ t('notes.resolveLater') }}</Button>
+        <Button v-if="conflict" size="sm" :disabled="status === 'syncing'" @click="exportLocal">{{ t('notes.exportLocal') }}</Button>
         <Button v-if="conflict?.kind === 'documents'" size="sm" variant="primary" :disabled="!canResolve || status === 'syncing' || loading"
-          @click="workspace.sync.resolve(choices)">应用所选版本</Button>
+          @click="workspace.sync.resolve(choices)">{{ t('notes.applyVersions') }}</Button>
       </div>
     </template>
   </Dialog>

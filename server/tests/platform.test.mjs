@@ -28,6 +28,7 @@ test('structured request logs exclude query, body, headers, and database error d
     },
   })
   assert.equal(request.statusCode, 503)
+  assert.equal(request.json().code, 'service_unavailable')
   const id = request.headers['x-request-id']
   assert.match(id, /^[a-f0-9-]{36}$/)
   const unmatched = await app.inject({ url: '/not-for-log-path' })
@@ -38,6 +39,10 @@ test('structured request logs exclude query, body, headers, and database error d
     payload: { value: 'not-for-log-body' },
   })
   assert.equal(rejected.statusCode, 400)
+  assert.equal(rejected.json().code, 'invalid_input')
+  const protectedRequest = await app.inject({ url: '/api/v1/admin/users' })
+  assert.equal(protectedRequest.statusCode, 401)
+  assert.deepEqual(protectedRequest.json(), { error: '请重新登录', code: 'sign_in_required' })
   const output = chunks.join('')
   assert.doesNotMatch(output, /not-for-log/)
   const entries = output

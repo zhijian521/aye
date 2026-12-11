@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { t, type MessageKey } from '../../../localization'
 import { Button, PageHeading, SurfacePanel, Switch } from '../../../ui'
 import type { Alarms } from './alarms'
 
 const { alarms } = defineProps<{ title: string; alarms: Alarms }>()
 const emit = defineEmits<{ ledger: [] }>()
 const { voiceEnabled } = alarms
-const message = ref('')
+const message = ref<MessageKey>()
 function changeVoice(enabled: boolean) {
-  message.value = alarms.setVoice(enabled) ? '' : '无法保存语音偏好。'
-  if (enabled && !message.value && !alarms.voicePreview()) message.value = '当前运行环境不支持语音。'
+  message.value = alarms.setVoice(enabled) ? undefined : 'fantasy.settings.voiceWriteError'
+  if (enabled && !message.value && !alarms.voicePreview()) message.value = 'fantasy.settings.voiceUnavailable'
 }
 </script>
 
@@ -17,18 +18,18 @@ function changeVoice(enabled: boolean) {
   <div class="mh-tool">
     <PageHeading :title="title" />
     <SurfacePanel as="section" class="mh-tool-panel" variant="quiet" aria-labelledby="assistant-voice">
-      <h2 id="assistant-voice">提醒偏好</h2>
+      <h2 id="assistant-voice">{{ t('fantasy.settings.preferences') }}</h2>
       <div class="settings-row">
-        <div><h3>闹钟与公告语音播报</h3><p>仅在 Aye 开启且系统语音可用时生效；关闭后仍显示提醒横幅。</p></div>
-        <Switch label="语音播报" :model-value="voiceEnabled" @update:model-value="changeVoice" />
+        <div><h3>{{ t('fantasy.settings.voiceTitle') }}</h3><p>{{ t('fantasy.settings.voiceDescription') }}</p></div>
+        <Switch :label="t('fantasy.settings.voice')" :model-value="voiceEnabled" @update:model-value="changeVoice" />
       </div>
-      <p v-if="message" role="alert">{{ message }}</p>
+      <p v-if="message" role="alert">{{ t(message) }}</p>
     </SurfacePanel>
     <SurfacePanel as="section" class="mh-tool-panel" variant="quiet" aria-labelledby="assistant-data">
-      <h2 id="assistant-data">数据</h2>
+      <h2 id="assistant-data">{{ t('fantasy.settings.data') }}</h2>
       <div class="settings-row">
-        <div><h3>本机收益数据</h3><p>收益账本支持独立备份和恢复，备份不含其他助手模块。</p></div>
-        <Button @click="emit('ledger')">前往收益账本</Button>
+        <div><h3>{{ t('fantasy.settings.ledger') }}</h3><p>{{ t('fantasy.settings.ledgerDescription') }}</p></div>
+        <Button @click="emit('ledger')">{{ t('fantasy.settings.openLedger') }}</Button>
       </div>
     </SurfacePanel>
   </div>

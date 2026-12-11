@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../../localization'
 import { useDraggable } from '@dnd-kit/vue'
 import { ref, watch } from 'vue'
 
@@ -31,8 +32,8 @@ function suppressPostDragClick(event: MouseEvent) {
 
 <template>
   <li ref="row" role="listitem" tabindex="-1"
-    :aria-label="disabled ? undefined : `调整待办日期：${taskTitle}`"
-    :aria-roledescription="disabled ? '待办' : '可拖动待办'" :data-calendar-task="taskId"
+    :aria-label="disabled ? undefined : t('calendar.reschedule', { title: taskTitle })"
+    :aria-roledescription="disabled ? t('calendar.task') : t('todos.draggable')" :data-calendar-task="taskId"
     :class="{ 'is-dragging': isDragging, 'is-draggable': !disabled }" @pointerdown.capture="resetClickSuppression"
     @click.capture="suppressPostDragClick">
     <slot />

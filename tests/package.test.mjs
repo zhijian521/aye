@@ -484,6 +484,7 @@ test('native fields expose their label, constraints and linked errors', async ()
     assert.match(html, /aria-invalid="true"/)
     assert.match(html, /aria-describedby="([^"]+)"[^]*id="\1"[^>]*>Required/)
   }
+  assert.match(await render(DateTimeField, { label: 'When', modelValue: '', pickerLocale: 'en-US', pickerLabel: 'Choose date' }), /aria-label="Choose date"/)
   assert.match(await render(TextareaField, { label: 'Notes', modelValue: 'Two lines', readonly: true, rows: 5 }), /<textarea[^>]*readonly[^>]*rows="5"[^>]*>Two lines/)
   assert.match(await render(FileField, { label: 'Backup', accept: '.json', modelValue: null }), /type="file"[^>]*accept="\.json"/)
 })
@@ -543,4 +544,14 @@ test('renders a scoped message queue and keeps only three messages', async () =>
   assert.match(actionable, /已移除 · 撤销/)
   assert.match(actionable, /<button[^>]+class="[^"]*message-action[^"]*"[^>]*>.*撤销/)
   messages.clear()
+})
+
+
+test('pagination accepts custom accessible labels without changing page state', async () => {
+  const html = await render(Pagination, { label: 'Results', modelValue: 2, pageCount: 4,
+    previousLabel: 'Previous page', nextLabel: 'Next page', pageLabel: (page, total) => total ? `Page ${page} of ${total}` : `Page ${page}` })
+  assert.match(html, /aria-label="Previous page"/)
+  assert.match(html, /aria-label="Next page"/)
+  assert.match(html, /aria-label="Page 2"/)
+  assert.match(html, /role="status"[^>]*>Page 2 of 4/)
 })

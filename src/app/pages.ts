@@ -70,15 +70,15 @@ const notesItem = { id: notesPageId, get label() { return t('nav.notes') }, icon
 const generalItem = { id: 'settings', get label() { return t('nav.general') }, icon: ZhijianIcons.SettingsIcon }
 export const accountSettingsId = 'account-profile'
 type AdminItem = NavigationItem & { id: Collection; description: string }
-const adminUsers: AdminItem = { id: 'users', get label() { return t('nav.users') }, icon: ZhijianIcons.CharactersIcon, description: '管理用户资料、账号状态和会话' }
+const adminUsers: AdminItem = { id: 'users', get label() { return t('nav.users') }, icon: ZhijianIcons.CharactersIcon, get description() { return t('admin.usersDescription') } }
 const adminGroups: readonly { label: string; items: readonly AdminItem[] }[] = [
   { get label() { return t('nav.access') }, items: [
     adminUsers,
-    { id: 'invites', get label() { return t('nav.invites') }, icon: ZhijianIcons.ArchiveIcon, description: '生成、查看和撤销注册码' },
+    { id: 'invites', get label() { return t('nav.invites') }, icon: ZhijianIcons.ArchiveIcon, get description() { return t('admin.invitesDescription') } },
   ] },
   { get label() { return t('nav.logGroup') }, items: [
-    { id: 'workspaces', get label() { return t('nav.workspaces') }, icon: ZhijianIcons.WorkspaceIcon, description: '查看工作台归属与会话，不读取个人内容' },
-    { id: 'audit', get label() { return t('nav.audit') }, icon: ZhijianIcons.ReviewIcon, description: '查看登录、注册码和管理操作' },
+    { id: 'workspaces', get label() { return t('nav.workspaces') }, icon: ZhijianIcons.WorkspaceIcon, get description() { return t('admin.workspacesDescription') } },
+    { id: 'audit', get label() { return t('nav.audit') }, icon: ZhijianIcons.ReviewIcon, get description() { return t('admin.auditDescription') } },
   ] },
 ]
 const adminItems = adminGroups.flatMap(({ items }) => items)

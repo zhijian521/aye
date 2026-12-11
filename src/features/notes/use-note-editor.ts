@@ -1,3 +1,5 @@
+import { titleWithSuffix } from './note-title'
+import { t } from '../../localization'
 import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { bodyHash } from './notes-data'
 import { discardDraft, DraftConflict, forkRecoveredDraft, readBody, readDrafts, saveDraftContent, writeDraft } from './notes-storage'
@@ -24,7 +26,7 @@ export function useNoteEditor(workspace: NotesWorkspace) {
   let recovering = false
 
   function message(error: unknown) {
-    return error instanceof Error ? error.message : '未能保存。'
+    return error instanceof Error ? error.message : t('notes.notSaved')
   }
 
   const ordered = workspace.queueEditorWrite
@@ -33,7 +35,7 @@ export function useNoteEditor(workspace: NotesWorkspace) {
     if (!state.dirty) return Promise.resolve()
     return ordered(() => writeDraft({ ...state.draft })).catch(error => {
       if (edit === state) {
-        bodyError.value = `本机草稿写入失败。可以导出当前内容。 ${message(error)}`
+        bodyError.value = t('notes.draftWriteFailed', { error: message(error) })
         draftConflict.value = false
       }
       throw error
@@ -146,7 +148,7 @@ export function useNoteEditor(workspace: NotesWorkspace) {
       edit = { draft: fork, dirty: true }
       body.value = fork.markdown
       draftConflict.value = fork.baseHash !== workspace.current.value?.hash
-      bodyError.value = draftConflict.value ? '正文已更新。可导出草稿或另存副本。' : ''
+      bodyError.value = draftConflict.value ? t('notes.contentUpdated') : ''
       recovery.value = [
         ...(previous.dirty ? [{ ...previous.draft }] : []),
         ...recovery.value.filter(item => item.id !== draft.id && item.id !== previous.draft.id),
@@ -154,7 +156,7 @@ export function useNoteEditor(workspace: NotesWorkspace) {
     } catch (error) {
       if (edit === previous) {
         draftConflict.value = false
-        bodyError.value = `无法恢复草稿。${message(error)}`
+        bodyError.value = t('notes.draftRecoveryFailed', { error: message(error) })
       }
     } finally {
       recovering = false
@@ -169,7 +171,7 @@ export function useNoteEditor(workspace: NotesWorkspace) {
   async function keepCopy() {
     const original = edit
     if (!original) return
-    const title = (workspace.current.value?.title ?? original.draft.title).slice(0, 74) + '（副本）'
+    const title = titleWithSuffix(workspace.current.value?.title ?? original.draft.title, t('notes.copySuffix'))
     await protect(original)
     const markdown = original.draft.markdown
     await workspace.create('document', title, workspace.destination.value, markdown)

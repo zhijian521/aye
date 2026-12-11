@@ -11,6 +11,7 @@ const props = withDefaults(defineProps<{
   expanded: ReadonlySet<string>
   filtering: boolean
   level?: number
+  toggleLabel?: (label: string, expanded: boolean) => string
 }>(), { level: 0 })
 
 const guideEndIndex = computed(() => {
@@ -27,7 +28,7 @@ const emit = defineEmits<{ activate: [node: DocumentNode]; toggle: [node: Docume
       :class="{ 'guide-line': index < guideEndIndex, 'guide-end': index === guideEndIndex }">
       <div class="tree-item" :class="{ 'has-kind': node.kind }">
         <button v-if="node.kind === 'folder' && node.children?.length && !filtering" type="button" class="expand-folder"
-          :aria-label="`${expanded.has(node.id) ? '收起' : '展开'} ${node.label}`" :aria-expanded="expanded.has(node.id)"
+          :aria-label="toggleLabel?.(node.label, expanded.has(node.id)) ?? `${expanded.has(node.id) ? '收起' : '展开'} ${node.label}`" :aria-expanded="expanded.has(node.id)"
           @click="emit('toggle', node)"><ChevronRightIcon class="zj-icon" aria-hidden="true" /></button>
         <button type="button" class="tree-row" :title="node.label"
           :aria-current="selected === node.id ? 'true' : undefined"
@@ -43,7 +44,7 @@ const emit = defineEmits<{ activate: [node: DocumentNode]; toggle: [node: Docume
       <Transition v-if="node.children?.length" name="zj-reveal" @before-leave="el => el.setAttribute('inert', '')" @before-enter="el => el.removeAttribute('inert')">
         <div v-if="expanded.has(node.id)" class="zj-reveal">
           <div class="zj-reveal-inner"><DocumentTreeBranch :nodes="node.children" :selected="selected" :expanded="expanded" :filtering="filtering"
-            :level="level + 1" @activate="emit('activate', $event)" @toggle="emit('toggle', $event)" /></div>
+            :level="level + 1" :toggle-label="toggleLabel" @activate="emit('activate', $event)" @toggle="emit('toggle', $event)" /></div>
         </div>
       </Transition>
     </li>

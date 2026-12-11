@@ -113,7 +113,7 @@ export const adminRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }
         'SELECT id FROM aye_invites WHERE id=? AND redeemed_by IS NULL AND revoked=0 AND expires_at>UTC_TIMESTAMP() FOR UPDATE',
         [id],
       )
-      if (!i) throw new ApiError(409, '注册码当前不可撤销')
+      if (!i) throw new ApiError(409, '注册码当前不可撤销', 'invite_not_revocable')
       await c.execute('UPDATE aye_invites SET revoked=1 WHERE id=?', [id])
       await audit(c, u.id, 'invite.revoke', id)
       return { ok: true }
@@ -137,8 +137,8 @@ export const adminRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }
     return transaction(db, async (c) => {
       await requireWriteAdmin(c, req)
       const [target] = await rows(c, 'SELECT role FROM aye_users WHERE id=? FOR UPDATE', [op.id])
-      if (!target) throw new ApiError(404, '用户不存在')
-      if (target.role === 'admin') throw new ApiError(403, '管理员账户仅限服务器维护')
+      if (!target) throw new ApiError(404, '用户不存在', 'user_not_found')
+      if (target.role === 'admin') throw new ApiError(403, '管理员账户仅限服务器维护', 'admin_server_only')
       if (op.action === 'edit')
         await c.execute('UPDATE aye_users SET nickname=?,note=? WHERE id=?', [op.nickname, op.note, op.id])
       else if (op.action !== 'revoke')

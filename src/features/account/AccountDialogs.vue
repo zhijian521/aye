@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { t } from '../../localization'
+import { computed, ref, watch } from 'vue'
 import { Button, Dialog, InlineNotice, SegmentedControl, TextField, ZhijianIcons } from '../../ui'
 import { type Account, errorMessage } from './account'
 
@@ -14,7 +15,7 @@ const invite = ref('')
 const busy = ref(false)
 const error = ref('')
 const info = ref('')
-const modes = [{ value: 'login', label: '登录' }, { value: 'register', label: '注册码注册' }]
+const modes = computed(() => [{ value: 'login', label: t('account.login') }, { value: 'register', label: t('account.register') }])
 
 watch(open, visible => {
   if (visible) return
@@ -30,12 +31,13 @@ watch(serviceOrigin, () => {
 async function submit() {
   if (busy.value) return
   busy.value = true
-  error.value = info.value = sessionNotice.value = ''
+  error.value = info.value = ''
+  account.clearSessionNotice()
   try {
     if (mode.value === 'register') {
       await account.register(name.value, password.value, invite.value)
       mode.value = 'login'
-      info.value = '注册成功，请使用刚创建的账号登录。'
+      info.value = t('account.registered')
     } else {
       await account.login(name.value, password.value)
       open.value = false
@@ -46,18 +48,18 @@ async function submit() {
 </script>
 
 <template>
-  <Dialog lang="zh-CN" class="account-dialog" v-model:open="open" size="sm" title="Aye App" :dismissible="!busy">
+  <Dialog :close-label="t('common.closeDialog')" class="account-dialog" v-model:open="open" size="sm" title="Aye App" :dismissible="!busy">
     <template #icon><ZhijianIcons.CharactersIcon class="identity-mark" aria-hidden="true" /></template>
-    <InlineNotice v-if="!available">尚未连接账号服务。请在「设置 → 通用 → 服务连接」配置地址，或继续离线使用。</InlineNotice>
+    <InlineNotice v-if="!available">{{ t('account.noServer') }}</InlineNotice>
     <form v-else class="account-form" @submit.prevent="submit">
-      <p v-if="serviceOrigin" class="account-target">当前服务：{{ serviceOrigin }}</p>
-      <SegmentedControl class="account-modes" v-model="mode" label="账号操作" :options="modes" :disabled="busy" />
+      <p v-if="serviceOrigin" class="account-target">{{ t('account.currentServer', { origin: serviceOrigin }) }}</p>
+      <SegmentedControl class="account-modes" v-model="mode" :label="t('account.action')" :options="modes" :disabled="busy" />
       <InlineNotice v-if="info || sessionNotice" role="status">{{ info || sessionNotice }}</InlineNotice>
-      <TextField v-model="name" label="用户名" autocomplete="username" required minlength="3" maxlength="48" placeholder="输入用户名" :description="mode === 'register' ? '3–48 位，支持字母、数字、点、下划线和连字符。' : undefined" :disabled="busy" />
-      <TextField v-model="password" type="password" label="密码" placeholder="输入密码" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" required minlength="12" maxlength="128" :description="mode === 'register' ? '至少 12 位字符。' : undefined" :disabled="busy" />
-      <TextField v-if="mode === 'register'" v-model="invite" label="注册码" placeholder="输入管理员提供的注册码" autocomplete="off" required minlength="43" maxlength="43" :disabled="busy" />
+      <TextField v-model="name" :label="t('account.username')" autocomplete="username" required minlength="3" maxlength="48" :placeholder="t('account.usernamePlaceholder')" :description="mode === 'register' ? t('account.usernameFormat') : undefined" :disabled="busy" />
+      <TextField v-model="password" type="password" :label="t('account.password')" :placeholder="t('account.passwordPlaceholder')" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" required minlength="12" maxlength="128" :description="mode === 'register' ? t('account.passwordFormat') : undefined" :disabled="busy" />
+      <TextField v-if="mode === 'register'" v-model="invite" :label="t('account.inviteCode')" :placeholder="t('account.invitePlaceholder')" autocomplete="off" required minlength="43" maxlength="43" :disabled="busy" />
       <InlineNotice v-if="error" role="alert" tone="danger">{{ error }}</InlineNotice>
-      <Button class="account-submit" type="submit" variant="primary" :loading="busy">{{ mode === 'login' ? '登录工作台' : '创建账号' }}</Button>
+      <Button class="account-submit" type="submit" variant="primary" :loading="busy">{{ mode === 'login' ? t('account.signIn') : t('account.create') }}</Button>
     </form>
   </Dialog>
 </template>

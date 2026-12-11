@@ -1,4 +1,5 @@
-import { ref, shallowRef } from 'vue'
+import { t } from '../../../localization'
+import { computed, ref, shallowRef } from 'vue'
 
 const storageKey = 'aye.fantasy.alarms.v1'
 const voiceKey = 'aye.fantasy.alarm-voice.v1'
@@ -29,8 +30,9 @@ export function speakAssistantText(text: string) {
 export function createAlarms() {
   const voiceEnabled = ref(false)
   try { voiceEnabled.value = localStorage.getItem(voiceKey) === 'true' } catch { /* 默认静音。 */ }
-  const error = ref('')
-  const notice = ref('')
+  const errorKey = ref<'fantasy.alarms.readError' | 'fantasy.alarms.writeError'>()
+  const error = computed(() => errorKey.value ? t(errorKey.value) : '')
+  const notice = shallowRef<string[]>([])
   const now = ref(Date.now())
   const records = shallowRef<Alarm[]>([])
   try {
@@ -39,19 +41,19 @@ export function createAlarms() {
       || new Set(saved.map(({ id }) => id)).size !== saved.length) throw new Error()
     records.value = saved
   } catch {
-    error.value = '无法读取本机闹钟。原数据未修改；如需重新开始，请先清除应用站点中的闹钟偏好。'
+    errorKey.value = 'fantasy.alarms.readError'
   }
-  const canWrite = !error.value
+  const canWrite = !errorKey.value
 
   function persist(next: Alarm[]) {
     if (!canWrite) return false
     try {
       localStorage.setItem(storageKey, JSON.stringify(next))
       records.value = next
-      error.value = ''
+      errorKey.value = undefined
       return true
     } catch {
-      error.value = '无法保存闹钟；已有记录未修改。'
+      errorKey.value = 'fantasy.alarms.writeError'
       return false
     }
   }
@@ -85,8 +87,8 @@ export function createAlarms() {
     })
     // 先保存下一次到期时间，再发提醒，以免重启重播同一条。
     if (!persist(next) || !recent.length) return
-    notice.value = `闹钟：${recent.map(({ name }) => name).join('、')}`
-    if (voiceEnabled.value) speakAssistantText(notice.value)
+    notice.value = recent.map(({ name }) => name)
+    if (voiceEnabled.value) speakAssistantText(`闹钟：${notice.value.join('、')}`)
   }
 
   return { records, now, notice, error, save, tick, voiceEnabled, setVoice, voicePreview: () => speakAssistantText('梦幻助手闹钟语音已开启。'), remove: (id: string) => persist(records.value.filter((alarm) => alarm.id !== id)) }

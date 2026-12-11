@@ -1,3 +1,4 @@
+import { t } from '../../../localization'
 import { AccountHttpError } from '../../../contracts/account-service'
 import type { Habit, HabitBoard, HabitCloudChange, HabitDeltaApi, HabitGoal } from '../../../contracts/habits'
 import { sameHabits } from './habit-merge'
@@ -7,7 +8,7 @@ export const habitBatchSize = 256
 const goalFields = ['title', 'period', 'unit', 'target', 'paused'] as const
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const uint = (value: number) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff
-const invalid = () => new Error('习惯增量同步响应格式不正确。')
+const invalid = () => new Error(t('habits.invalidDelta'))
 
 function validChange(change: HabitCloudChange) {
   if (!change || typeof change.habitId !== 'string' || !uuid.test(change.habitId)) return false

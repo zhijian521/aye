@@ -126,9 +126,10 @@ export const bookmarkRoutes: FastifyPluginAsync<{
           }
         }
         const bookmarks = await readBookmarks(connection, owner.id)
-        if (bookmarks.length > 1000) throw new ApiError(409, '云端最多保留 1000 条书签，请删除一些后重试。')
+        if (bookmarks.length > 1000)
+          throw new ApiError(409, '云端最多保留 1000 条书签，请删除一些后重试。', 'bookmark_count_limit')
         if (Buffer.byteLength(JSON.stringify({ bookmarks })) > 4 * 1024 * 1024)
-          throw new ApiError(409, '云端书签超过容量，请删除一些后重试。')
+          throw new ApiError(409, '云端书签超过容量，请删除一些后重试。', 'bookmark_storage_full')
         return { bookmarks }
       },
       'READ COMMITTED',

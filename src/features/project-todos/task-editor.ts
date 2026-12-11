@@ -1,7 +1,8 @@
+import type { MessageKey } from '../../localization'
 import type { ProjectTask, TodoProject } from '../../contracts/project-todos'
 
 const fields = {
-  title: '标题', description: '说明', dueDate: '截止日', plannedDate: '计划日', checklist: '检查项', link: '关联链接',
+  title: 'todos.fieldTitle', description: 'todos.fieldDescription', dueDate: 'todos.fieldDue', plannedDate: 'todos.fieldPlan', checklist: 'todos.checklist', link: 'todos.link',
 } as const
 
 export function editableTaskFields(task: ProjectTask) {
@@ -14,8 +15,8 @@ export function editableTaskFields(task: ProjectTask) {
 
 type EditableTaskFields = ReturnType<typeof editableTaskFields>
 
-function mergeFields<T extends object>(base: T, draft: T, latest: T, labels: Record<keyof T, string>) {
-  const conflicts: string[] = []
+function mergeFields<T extends object>(base: T, draft: T, latest: T, labels: Record<keyof T, MessageKey>) {
+  const conflicts: MessageKey[] = []
   function merge<K extends keyof T>(key: K): T[K] {
     const same = (a: T[K], b: T[K]) => JSON.stringify(a) === JSON.stringify(b)
     if (same(draft[key], base[key])) return latest[key]
@@ -38,5 +39,5 @@ export function editableProjectFields(project: TodoProject) {
 type EditableProjectFields = ReturnType<typeof editableProjectFields>
 
 export function mergeProjectFields(base: EditableProjectFields, draft: EditableProjectFields, latest: EditableProjectFields) {
-  return mergeFields(base, draft, latest, { title: '项目名称', description: '项目说明', dueDate: '项目截止日期' })
+  return mergeFields(base, draft, latest, { title: 'todos.projectName', description: 'todos.fieldProjectDescription', dueDate: 'todos.fieldProjectDue' })
 }

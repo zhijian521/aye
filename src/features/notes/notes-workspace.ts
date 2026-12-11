@@ -1,3 +1,4 @@
+import { t } from '../../localization'
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 import type { NotesCloudApi, NotesEntry, NotesSession } from '../../contracts/notes'
@@ -85,7 +86,7 @@ export function createNotesWorkspace(
       publish(next, false)
       initialized = true
       error.value = ''
-    }).catch(cause => { error.value = cause instanceof Error ? cause.message : '无法读取本机笔记。' })
+    }).catch(cause => { error.value = cause instanceof Error ? cause.message : t('notes.localReadError') })
       .finally(() => { loading.value = false; pendingRead = undefined })
     return pendingRead
   }
@@ -165,7 +166,7 @@ export function createNotesWorkspace(
   }
 
   async function restoreBackup(file: File) {
-    if (file.size > maxBackupBytes) throw new Error('备份文件过大。')
+    if (file.size > maxBackupBytes) throw new Error(t('notes.backupTooLarge'))
     const snapshot = await readLibrary()
     const restored = await readBackup(JSON.parse(await file.text()))
     committed(await replaceLibrary(snapshot.generation, restored.entries, restored.bodies, snapshot.baseline))

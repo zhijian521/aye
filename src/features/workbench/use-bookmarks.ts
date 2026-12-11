@@ -1,3 +1,4 @@
+import { t } from '../../localization'
 import { openDB } from 'idb'
 import type { DBSchema } from 'idb'
 import { onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
@@ -190,8 +191,8 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, connec
         } catch (cause) {
           if (!active || session.value !== current) return
           error.value = cause instanceof AccountHttpError && cause.status === 404
-            ? '当前服务需要更新才能同步书签。书签已保存在本机。'
-            : cause instanceof AccountHttpError && cause.status === 409 ? cause.message : '书签暂未同步，重连后会重试。'
+            ? t('home.bookmarkSyncUnsupported')
+            : cause instanceof AccountHttpError && cause.status === 409 ? cause.message : t('home.bookmarkSyncOffline')
         } finally {
           if (pendingSync?.session === current) pendingSync = undefined
           if (active && session.value === current) syncing.value = false
@@ -201,7 +202,7 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, connec
       await work
     } catch {
       if (active && session.value === current) {
-        error.value = '无法读取本机书签，请重试。'
+        error.value = t('home.bookmarkReadFailed')
         loading.value = false
       }
     }
@@ -218,7 +219,7 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, connec
   async function editList(changes: BookmarkChange[], importing = false) {
     const current = session.value
     const owner = current?.owner ?? guest
-    if (loading.value || !active) throw new Error('请等待书签读取完成。')
+    if (loading.value || !active) throw new Error(t('home.bookmarkWait'))
     let added = 0
     await changeCache(owner, cache => {
       const bookmarks = applyChanges(cache.bookmarks, [...cache.conflicts ?? [], ...cache.pending])
@@ -235,7 +236,7 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, connec
       })
       if (!accepted.length) return cache
       if (added && bookmarks.length + added > bookmarkLimit) {
-        throw new Error(`导入或新增后最多可保留 ${bookmarkLimit} 条书签，请先清理一部分书签。`)
+        throw new Error(t('home.bookmarkLimit', { max: bookmarkLimit }))
       }
       if (!current) return { ...cache, bookmarks: applyChanges(cache.bookmarks, accepted) }
       // These items do not exist on the server yet; syncing edits to them would silently do nothing.
@@ -276,7 +277,7 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, connec
       if (pendingSync?.session === current) await pendingSync.work
       if (active && current === session.value) await refresh()
     } catch {
-      if (active && current === session.value) error.value = '无法处理本机书签修改，请重试。'
+      if (active && current === session.value) error.value = t('home.bookmarkEditFailed')
     }
   }
 
@@ -293,7 +294,7 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, connec
       if (active && current === session.value) void refresh()
     } catch {
       if (active && current === session.value) {
-        error.value = '无法读取本机书签，请重试。'
+        error.value = t('home.bookmarkReadFailed')
         loading.value = false
       }
     }

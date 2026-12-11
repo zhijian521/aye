@@ -11,6 +11,7 @@ const props = withDefaults(defineProps<{
   label?: string
   emptyText?: string
   noMatchesText?: string
+  toggleLabel?: (label: string, expanded: boolean) => string
 }>(), { label: 'Document folders', emptyText: 'No folders', noMatchesText: 'No matching folders' })
 const term = computed(() => props.query?.trim().toLocaleLowerCase() ?? '')
 
@@ -55,7 +56,7 @@ function toggle(node: DocumentNode) {
 <template>
   <section class="document-tree" :aria-label="label">
     <DocumentTreeBranch v-if="visibleNodes.length" :nodes="visibleNodes" :selected="selected"
-      :expanded="visibleExpanded" :filtering="!!term" @activate="activate" @toggle="toggle" />
+      :expanded="visibleExpanded" :filtering="!!term" :toggle-label="toggleLabel" @activate="activate" @toggle="toggle" />
     <p v-else class="empty-tree" role="status">{{ term ? noMatchesText : emptyText }}</p>
   </section>
 </template>

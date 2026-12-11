@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateKey, formatDateTime, t } from '../../localization'
 import { ChevronRightIcon, CloudIcon } from '../../ui/icons'
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 
@@ -6,7 +7,6 @@ import { Button, ConfirmDialog, StatusBadge, SurfacePanel } from '../../ui'
 import type { StatusTone } from '../../ui'
 import type { Ref } from 'vue'
 import type { HabitSync } from './habits/habit-sync'
-import { projectCapacityNotice } from './project-todos-sync'
 import type { ProjectTodosSync } from './project-todos-sync'
 import { inboxProjectId, projectDisplayName } from './task-planning'
 
@@ -28,7 +28,6 @@ const refreshing = ref(false)
 const importOpen = ref(false)
 const importBusy = ref(false)
 const importError = ref('')
-const dateTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
 
 const habitOffline = computed(() => props.habits.state.value === 'offline')
 const todosSyncing = computed(() => props.sync.writing.value || state.value.kind === 'checking'
@@ -38,33 +37,32 @@ const notesConflict = computed(() => !!props.notes?.conflict.value)
 const syncing = computed(() => refreshing.value || todosSyncing.value || notesStatus.value === 'syncing' || !!props.bookmarks?.syncing)
 const lastSynced = computed(() => Math.max(props.sync.lastSynced.value, props.habits.lastSynced.value,
   props.notes?.lastSynced.value ?? 0, props.bookmarks?.lastSynced ?? 0))
-const syncLabels = { conflict: '待确认', syncing: '同步中', failed: '未同步', synced: '已同步', waiting: '等待同步' } as const
+type SyncStatus = 'conflict' | 'syncing' | 'failed' | 'synced' | 'waiting'
 const syncTones: Record<SyncStatus, StatusTone> = { conflict: 'warning', syncing: 'pending', failed: 'warning', synced: 'success', waiting: 'neutral' }
-type SyncStatus = keyof typeof syncLabels
 interface SyncRow { id: string; name: string; status: SyncStatus; detail?: string }
 const rows = computed(() => {
   const project = state.value
   const todos = project.kind === 'conflict' ? 'conflict'
     : ['offline', 'capacity', 'error'].includes(project.kind) || habitOffline.value ? 'failed'
     : todosSyncing.value ? 'syncing' : project.kind === 'ready' && props.habits.state.value === 'ready' ? 'synced' : 'waiting'
-  const list: SyncRow[] = [{ id: 'todos', name: '清单与习惯', status: todos }]
-  if (props.notes) list.push({ id: 'notes', name: '笔记', status: notesConflict.value ? 'conflict'
+  const list: SyncRow[] = [{ id: 'todos', name: t('syncSettings.tasksAndHabits'), status: todos }]
+  if (props.notes) list.push({ id: 'notes', name: t('syncSettings.notes'), status: notesConflict.value ? 'conflict'
     : notesStatus.value === 'offline' ? 'failed' : notesStatus.value === 'syncing' ? 'syncing'
     : notesStatus.value === 'synced' ? 'synced' : 'waiting',
-    detail: notesStatus.value === 'offline' ? props.notes.message.value || '笔记未能同步，请稍后重试。' : undefined })
+    detail: notesStatus.value === 'offline' ? props.notes.message.value || t('syncSettings.notesFailed') : undefined })
   const bookmarks = props.bookmarks
-  if (bookmarks) list.push({ id: 'bookmarks', name: '书签', status: bookmarks.conflicts ? 'conflict' : bookmarks.syncing ? 'syncing'
+  if (bookmarks) list.push({ id: 'bookmarks', name: t('syncSettings.bookmarks'), status: bookmarks.conflicts ? 'conflict' : bookmarks.syncing ? 'syncing'
     : bookmarks.error ? 'failed' : bookmarks.lastSynced ? 'synced' : 'waiting',
-    detail: bookmarks.conflicts ? '请在工作台首页处理未同步的本机书签。' : bookmarks.syncing ? undefined : bookmarks.error || undefined })
+    detail: bookmarks.conflicts ? t('syncSettings.bookmarkConflict') : bookmarks.syncing ? undefined : bookmarks.error || undefined })
   return list
 })
 const issues = computed(() => {
   const messages: string[] = []
   const project = state.value
-  if (project.kind === 'capacity') messages.push(projectCapacityNotice)
-  if (project.kind === 'offline') messages.push(`${project.message} 可继续在本机编辑。`)
+  if (project.kind === 'capacity') messages.push(t('syncSettings.capacity'))
+  if (project.kind === 'offline') messages.push(t('syncSettings.offlineDetail', { error: project.message }))
   if (project.kind === 'error') messages.push(project.message)
-  if (habitOffline.value) messages.push(props.habits.error.value || '习惯与打卡未能同步，请稍后重试。')
+  if (habitOffline.value) messages.push(props.habits.error.value || t('syncSettings.habitsFailed'))
   return messages
 })
 const status = computed<SyncStatus>(() => {
@@ -73,8 +71,8 @@ const status = computed<SyncStatus>(() => {
   if (rows.value.some(row => row.status === 'failed')) return 'failed'
   return rows.value.every(row => row.status === 'synced') ? 'synced' : 'waiting'
 })
-const refreshLabel = computed(() => state.value.kind === 'conflict' ? '重新核对'
-  : rows.value.some(row => row.status === 'failed') ? '重试同步' : '重新同步')
+const refreshLabel = computed(() => state.value.kind === 'conflict' ? t('syncSettings.review')
+  : rows.value.some(row => row.status === 'failed') ? t('syncSettings.retry') : t('syncSettings.refresh'))
 
 watch(props.habits.session, () => {
   importOpen.value = false
@@ -107,7 +105,7 @@ async function importLocal() {
     await nextTick()
     syncHeading.value?.focus({ preventScroll: true })
   } catch (cause) {
-    if (props.habits.session.value === current) importError.value = cause instanceof Error ? cause.message : '无法迁入本机习惯，请重试。'
+    if (props.habits.session.value === current) importError.value = cause instanceof Error ? cause.message : t('syncSettings.importFailed')
   } finally {
     if (props.habits.session.value === current) importBusy.value = false
   }
@@ -133,8 +131,8 @@ const versions = computed(() => {
   const snapshot = state.value
   if (snapshot.kind !== 'conflict') return []
   return [
-    { source: 'local' as const, name: '本机数据', effect: '将本机清单同步到当前账号，替换云端清单。', projects: snapshot.local.projects },
-    { source: 'cloud' as const, name: '云端数据', effect: '将云端清单下载到本机，替换本机清单。', projects: snapshot.cloud.projects },
+    { source: 'local' as const, name: t('syncSettings.localData'), effect: t('syncSettings.replaceCloud'), projects: snapshot.local.projects },
+    { source: 'cloud' as const, name: t('syncSettings.cloudData'), effect: t('syncSettings.replaceLocal'), projects: snapshot.cloud.projects },
   ].map(version => ({
     ...version, projectCount: version.projects.filter(project => project.id !== inboxProjectId).length,
     tasks: version.projects.reduce((count, project) => count + project.tasks.length, 0),
@@ -148,17 +146,17 @@ const versions = computed(() => {
       <header class="sync-card-header">
         <span class="sync-card-icon"><CloudIcon aria-hidden="true" /></span>
         <div class="sync-card-copy">
-          <h2 :id="headingId" ref="syncHeading" tabindex="-1">数据同步</h2>
-          <p>同步待办、项目、习惯、打卡记录、笔记和书签。</p>
+          <h2 :id="headingId" ref="syncHeading" tabindex="-1">{{ t('syncSettings.heading') }}</h2>
+          <p>{{ t('syncSettings.description') }}</p>
         </div>
-        <StatusBadge dot variant="raised" :tone="syncTones[status]" role="status">{{ syncLabels[status] }}</StatusBadge>
+        <StatusBadge dot variant="raised" :tone="syncTones[status]" role="status">{{ t(`syncSettings.${status}`) }}</StatusBadge>
       </header>
-      <ul class="sync-rows" aria-label="各项同步状态">
+      <ul class="sync-rows" :aria-label="t('syncSettings.statuses')">
         <li v-for="row in rows" :key="row.id">
           <span>{{ row.name }}</span>
-          <span class="sync-row-state">{{ syncLabels[row.status] }}</span>
+          <span class="sync-row-state">{{ t(`syncSettings.${row.status}`) }}</span>
           <Button v-if="row.id === 'notes' && notesConflict" size="sm" variant="ghost" aria-haspopup="dialog"
-            @click="emit('openNotesConflict')">处理笔记冲突</Button>
+            @click="emit('openNotesConflict')">{{ t('syncSettings.resolveNotes') }}</Button>
           <p v-if="row.detail" class="sync-row-detail">{{ row.detail }}</p>
         </li>
       </ul>
@@ -167,49 +165,49 @@ const versions = computed(() => {
       </div>
       <footer class="sync-card-footer">
         <span v-if="lastSynced" class="sync-time">
-          最近一次成功 <time :datetime="new Date(lastSynced).toISOString()">{{ dateTime.format(lastSynced) }}</time>
+          {{ t('syncSettings.lastSynced') }} <time :datetime="new Date(lastSynced).toISOString()">{{ formatDateTime(new Date(lastSynced).toISOString()) }}</time>
         </span>
         <Button size="sm" :loading="refreshing" :disabled="choosing || (syncing && !refreshing)" @click="refreshAll">{{ refreshLabel }}</Button>
       </footer>
       <div v-if="habits.guestCount.value" class="sync-import">
-        <p>本机有 {{ habits.guestCount.value }} 个未归入账号的习惯。</p>
-        <Button size="sm" variant="ghost" aria-haspopup="dialog" @click="importError = ''; importOpen = true">迁入本机习惯</Button>
+        <p>{{ t('syncSettings.localHabits', { count: habits.guestCount.value }, habits.guestCount.value) }}</p>
+        <Button size="sm" variant="ghost" aria-haspopup="dialog" @click="importError = ''; importOpen = true">{{ t('syncSettings.importHabits') }}</Button>
       </div>
     </SurfacePanel>
 
     <section v-if="state.kind === 'conflict'" class="sync-conflict" aria-labelledby="sync-conflict-heading">
       <header class="sync-conflict-header">
         <div>
-          <h3 id="sync-conflict-heading">比较清单版本</h3>
+          <h3 id="sync-conflict-heading">{{ t('syncSettings.compare') }}</h3>
           <p>{{ state.differentOwner
-            ? '本机的待办和项目曾与另一账号同步。请选择当前账号要保留的版本。'
-            : '本机与云端的待办和项目有冲突。请选择一份，用于本机和云端。' }}</p>
-          <p>可以先导出两份清单备查。导出文件含任务内容，目前不支持直接导入。</p>
+            ? t('syncSettings.otherAccount')
+            : t('syncSettings.chooseVersion') }}</p>
+          <p>{{ t('syncSettings.exportNote') }}</p>
         </div>
-        <Button size="sm" :disabled="choosing" @click="exportVersions">导出两份清单</Button>
+        <Button size="sm" :disabled="choosing" @click="exportVersions">{{ t('syncSettings.exportLists') }}</Button>
       </header>
       <p v-if="state.message" class="sync-upload-issue" role="alert">{{ state.message }}</p>
       <div class="sync-choices">
         <SurfacePanel v-for="version in versions" :key="version.source" as="section" variant="raised" class="sync-choice"
           :aria-label="version.name">
           <h4>{{ version.name }}</h4>
-          <p>{{ version.projectCount }} 个项目 · {{ version.tasks }} 项任务</p>
+          <p>{{ t('syncSettings.projectCount', { count: version.projectCount }, version.projectCount) }} · {{ t('syncSettings.taskCount', { count: version.tasks }, version.tasks) }}</p>
           <details v-if="version.projects.length">
-            <summary><ChevronRightIcon aria-hidden="true" />查看项目和任务</summary>
+            <summary><ChevronRightIcon aria-hidden="true" />{{ t('syncSettings.showProjects') }}</summary>
             <ul class="project-preview">
               <li v-for="project in version.projects" :key="project.id">
-                <h5>{{ projectDisplayName(project) }}<span v-if="project.archived"> · 已归档</span></h5>
+                <h5>{{ projectDisplayName(project) }}<span v-if="project.archived"> · {{ t('todos.archived') }}</span></h5>
                 <p v-if="project.description" class="task-description">{{ project.description }}</p>
-                <time v-if="project.dueDate" :datetime="project.dueDate">项目截止 {{ project.dueDate }}</time>
+                <time v-if="project.dueDate" :datetime="project.dueDate">{{ t('syncSettings.projectDue', { date: formatDateKey(project.dueDate) }) }}</time>
                 <ul v-if="project.tasks.length">
                   <li v-for="task in project.tasks" :key="task.id">
-                    {{ task.title }} · {{ task.completed ? '已完成' : '待完成' }}
-                    <time v-if="task.completedOn" :datetime="task.completedOn"> · 完成于 {{ task.completedOn }}</time>
-                    <time v-if="task.dueDate" :datetime="task.dueDate"> · {{ task.dueDate }}</time>
-                    <time v-if="task.plan?.date" :datetime="task.plan.date"> · 计划 {{ task.plan.date }}</time>
+                    {{ task.title }} · {{ task.completed ? t('todos.completed') : t('todos.pending') }}
+                    <time v-if="task.completedOn" :datetime="task.completedOn"> · {{ t('todos.completedOn', { date: formatDateKey(task.completedOn) }) }}</time>
+                    <time v-if="task.dueDate" :datetime="task.dueDate"> · {{ formatDateKey(task.dueDate) }}</time>
+                    <time v-if="task.plan?.date" :datetime="task.plan.date"> · {{ t('todos.plannedOn', { date: formatDateKey(task.plan.date) }) }}</time>
                     <p v-if="task.description" class="task-description">{{ task.description }}</p>
                     <ul v-if="task.plan?.checklist.length">
-                      <li v-for="item in task.plan.checklist" :key="item.id">{{ item.title }} · {{ item.completed ? '已完成' : '待完成' }}</li>
+                      <li v-for="item in task.plan.checklist" :key="item.id">{{ item.title }} · {{ item.completed ? t('todos.completed') : t('todos.pending') }}</li>
                     </ul>
                     <p v-if="task.plan?.link" class="task-description">{{ task.plan.link }}</p>
                   </li>
@@ -220,13 +218,13 @@ const versions = computed(() => {
           <p>{{ version.effect }}</p>
           <p v-if="version.source === 'local' && state.localUploadIssue" class="sync-upload-issue">{{ state.localUploadIssue }}</p>
           <Button variant="primary" size="sm" :disabled="choosing || (version.source === 'local' && !!state.localUploadIssue)"
-            @click="sync.choose(version.source)">使用{{ version.name }}</Button>
+            @click="sync.choose(version.source)">{{ t('syncSettings.useVersion', { version: version.name }) }}</Button>
         </SurfacePanel>
       </div>
     </section>
 
-    <ConfirmDialog v-model:open="importOpen" title="迁入本机习惯" confirm-label="迁入习惯"
-      description="将本机习惯目标和打卡记录迁入当前账号，并同步到此账号的其他设备。"
+    <ConfirmDialog :close-label="t('common.closeDialog')" :cancel-label="t('common.cancel')" v-model:open="importOpen" :title="t('syncSettings.importHabits')" :confirm-label="t('syncSettings.confirmImport')"
+      :description="t('syncSettings.importDescription')"
       :error="importError" :busy="importBusy" @confirm="importLocal" />
   </section>
 </template>

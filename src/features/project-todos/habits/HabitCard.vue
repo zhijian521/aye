@@ -1,15 +1,16 @@
 <script setup lang="ts">
+import { formatDateKey, t } from '../../../localization'
 import { CalendarIcon, PlusIcon } from '../../../ui/icons'
 import { computed, nextTick, ref } from 'vue'
 
 import { Button, Disclosure, IconButton, ProgressIndicator, StatusBadge, SurfacePanel } from '../../../ui'
-import { periodNames, progressFor, unitNames, upcomingHabitNote } from './habits'
+import { habitAmount, habitPeriodLabel, progressFor, upcomingHabitNote } from './habits'
 import type { Habit } from './habits'
 
 const props = defineProps<{ habit: Habit; now: Date; busy: boolean; view: 'habits' | 'today' | 'upcoming' }>()
 const emit = defineEmits<{ edit: []; record: []; removeRecord: [id: string] }>()
 const progress = computed(() => progressFor(props.habit, props.now))
-const unit = computed(() => unitNames[props.habit.unit])
+const target = computed(() => habitAmount(props.habit.unit, props.habit.target))
 const outlook = computed(() => props.view === 'upcoming' ? upcomingHabitNote(props.habit.period, props.now) : undefined)
 const achieved = computed(() => !props.habit.paused && progress.value >= props.habit.target)
 
@@ -37,11 +38,11 @@ function remove(event: MouseEvent, id: string) {
       <div class="habit-heading">
         <h3>
           <button type="button" class="habit-title" aria-haspopup="dialog" :aria-disabled="busy"
-            title="编辑习惯" @click="emit('edit')">{{ habit.title }}</button>
+            :title="t('habits.edit')" @click="emit('edit')">{{ habit.title }}</button>
         </h3>
-        <p class="habit-goal">{{ periodNames[habit.period] }} {{ habit.target }} {{ unit }}</p>
+        <p class="habit-goal">{{ t('habits.goal', { period: habitPeriodLabel(habit.period), amount: target }) }}</p>
       </div>
-      <StatusBadge v-if="view !== 'upcoming' && achieved" class="habit-achieved" tone="success" dot>已达标</StatusBadge>
+      <StatusBadge v-if="view !== 'upcoming' && achieved" class="habit-achieved" tone="success" dot>{{ t('habits.achieved') }}</StatusBadge>
     </header>
     <p v-if="outlook" class="habit-outlook">
       <CalendarIcon class="zj-icon" aria-hidden="true" />
@@ -50,35 +51,35 @@ function remove(event: MouseEvent, id: string) {
     <div v-if="view !== 'upcoming'" class="habit-progress-row" :class="{ 'is-achieved': achieved }">
       <div class="habit-progress">
         <div class="habit-readout">
-          <span class="habit-count"><span class="habit-amount">{{ progress }}</span> / {{ habit.target }} {{ unit }}</span>
-          <span v-if="habit.paused">已暂停</span>
-          <span v-else-if="!achieved">还差 {{ habit.target - progress }} {{ unit }}</span>
+          <span class="habit-count"><span class="habit-amount">{{ progress }}</span> / {{ target }}</span>
+          <span v-if="habit.paused">{{ t('habits.paused') }}</span>
+          <span v-else-if="!achieved">{{ t('habits.remaining', { amount: habitAmount(habit.unit, habit.target - progress) }) }}</span>
         </div>
-        <ProgressIndicator :percent="progress / habit.target * 100" :label="`${habit.title} · 本周期进度`"
-          :value-text="`${progress} / ${habit.target} ${unit}`" />
+        <ProgressIndicator :percent="progress / habit.target * 100" :label="t('habits.progress', { title: habit.title })"
+          :value-text="`${progress} / ${target}`" />
       </div>
       <template v-if="!habit.paused">
         <IconButton v-if="habit.unit === 'times'" class="habit-record" :icon="PlusIcon" size="sm" variant="primary"
-          :label="`记 1 次：${habit.title}`" title="记 1 次" :aria-disabled="busy" @click="emit('record')" />
+          :label="t('habits.recordOneLabel', { title: habit.title })" :title="t('habits.recordOne')" :aria-disabled="busy" @click="emit('record')" />
         <Button v-else class="habit-record" size="sm" variant="primary" :aria-disabled="busy"
-          aria-haspopup="dialog" :aria-label="`记录时长：${habit.title}`" @click="emit('record')">
+          aria-haspopup="dialog" :aria-label="t('habits.recordDurationLabel', { title: habit.title })" @click="emit('record')">
           <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>
-          记录时长
+          {{ t('habits.recordDuration') }}
         </Button>
       </template>
     </div>
-    <Disclosure v-if="view === 'habits'" class="habit-history" :summary="`记录 · ${habit.records.length}`">
-      <p v-if="!habit.records.length">暂无记录</p>
+    <Disclosure v-if="view === 'habits'" class="habit-history" :summary="t('habits.history', { count: habit.records.length })">
+      <p v-if="!habit.records.length">{{ t('habits.emptyRecords') }}</p>
       <ul v-else ref="history">
         <li v-for="entry in habit.records.slice(0, visibleCount)" :key="entry.id">
-          <time :datetime="entry.date">{{ entry.date }}</time>
-          <span>{{ entry.amount }} {{ unit }}</span>
-          <Button size="sm" variant="ghost" :aria-disabled="busy" :aria-label="`移除记录：${entry.date}，${entry.amount} ${unit}`"
-            @click="remove($event, entry.id)">移除</Button>
+          <time :datetime="entry.date">{{ formatDateKey(entry.date) }}</time>
+          <span>{{ habitAmount(habit.unit, entry.amount) }}</span>
+          <Button size="sm" variant="ghost" :aria-disabled="busy" :aria-label="t('habits.removeLabel', { date: entry.date, amount: habitAmount(habit.unit, entry.amount) })"
+            @click="remove($event, entry.id)">{{ t('common.remove') }}</Button>
         </li>
       </ul>
       <Button v-if="visibleCount < habit.records.length" size="sm" variant="ghost"
-        :aria-label="`查看更多记录：${habit.title}`" @click="showMore">更多记录</Button>
+        :aria-label="t('habits.moreLabel', { title: habit.title })" @click="showMore">{{ t('habits.more') }}</Button>
     </Disclosure>
   </SurfacePanel>
 </template>

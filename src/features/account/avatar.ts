@@ -1,15 +1,16 @@
+import { t } from '../../localization'
 // 与服务端头像协议一致：居中裁切为 96×96，丢弃透明通道及原文件元数据。
 export async function prepareAvatar(file: File) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 4 * 1024 * 1024) {
-    throw new Error('请选择不超过 4 MB 的 JPG、PNG 或 WebP 图片。')
+    throw new Error(t('account.avatarInvalid'))
   }
-  const bitmap = await createImageBitmap(file).catch(() => { throw new Error('无法读取这张图片，请重新选择。') })
+  const bitmap = await createImageBitmap(file).catch(() => { throw new Error(t('account.avatarReadFailed')) })
   try {
     const canvas = document.createElement('canvas')
     const side = 96
     canvas.width = canvas.height = side
     const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('当前环境无法处理头像。')
+    if (!ctx) throw new Error(t('account.avatarUnsupported'))
     const crop = Math.min(bitmap.width, bitmap.height)
     ctx.fillStyle = '#d3d5d3'
     ctx.fillRect(0, 0, side, side)

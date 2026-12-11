@@ -1,3 +1,5 @@
+import { serviceErrorKey, serviceErrorText } from './service-errors'
+import { t } from '../../localization'
 import { computed, ref, shallowRef } from 'vue'
 import { AccountHttpError, AccountNetworkError } from '../../contracts/account-service'
 import type { AccountOperation, AccountServiceTransport } from '../../contracts/account-service'
@@ -30,10 +32,10 @@ const operations = {
 function normalizeOrigin(input: string) {
   const value = input.trim()
   if (!value) return ''
-  if (!/^https?:\/\/[^/?#@\\\s]+\/?$/i.test(value)) throw new Error('请填写服务的根地址，不要附带路径、查询参数或账号信息。')
+  if (!/^https?:\/\/[^/?#@\\\s]+\/?$/i.test(value)) throw new Error(t('account.invalidOrigin'))
   const url = URL.parse(value)
   if (!url || (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(url.hostname)))) {
-    throw new Error('请使用 HTTPS 服务地址；本机回环地址可使用 HTTP。')
+    throw new Error(t('account.requireHttps'))
   }
   return url.origin
 }
@@ -46,7 +48,7 @@ function readOrigin(input: string) {
 function readIdentity(value: unknown): Identity {
   const user = value as Partial<Identity> | null
   if (!user || typeof user.id !== 'string' || typeof user.username !== 'string' || typeof user.nickname !== 'string'
-    || (user.role !== 'member' && user.role !== 'admin')) throw new Error('账号服务响应格式不正确。')
+    || (user.role !== 'member' && user.role !== 'admin')) throw new Error(t('account.invalidUser'))
   const avatar = typeof user.avatar === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(user.avatar)
     && user.avatar.length < 42000 ? user.avatar : null
   return { id: user.id, username: user.username, nickname: user.nickname, role: user.role, avatar }
@@ -70,7 +72,7 @@ function readProjectBoard(board: ProjectBoard | null): ProjectBoard {
         || (task.completedOn !== undefined && (!task.completed || typeof task.completedOn !== 'string'
           || !/^\d{4}-\d{2}-\d{2}$/.test(task.completedOn)))
         || (task.plan !== undefined && !isTaskPlan(task.plan))))) {
-    throw new Error('待办清单响应格式不正确。')
+    throw new Error(t('account.invalidTasks'))
   }
   return board
 }
@@ -102,21 +104,23 @@ const requestWeb: AccountServiceTransport = async ({ origin, operation, body, to
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    throw new AccountNetworkError('无法连接服务，请检查地址、网络和浏览器跨域配置。本地工作台仍可使用。')
+    throw new AccountNetworkError(t('account.networkError'))
   }
-  const invalidResponse = (message: string) => {
-    if (response.status >= 400) return { status: response.status, data: { error: message } }
-    throw new Error(message)
+  const invalidResponse = (code: 'not_aye' | 'invalid_response') => {
+    if (response.status >= 400) return { status: response.status, data: { code } }
+    throw new Error(t(code === 'not_aye' ? 'account.notAye' : 'account.invalidResponse'))
   }
-  if (!response.headers.get('Content-Type')?.includes('application/json')) return invalidResponse('未收到 Aye 服务响应，请检查服务地址。')
+  if (!response.headers.get('Content-Type')?.includes('application/json')) return invalidResponse('not_aye')
   try { return { status: response.status, data: await response.json() } }
-  catch { return invalidResponse('服务响应格式不正确。') }
+  catch { return invalidResponse('invalid_response') }
 }
 
 export function createAccount({ device, sameOrigin, transport }: { device: string; sameOrigin: boolean; transport?: AccountServiceTransport }) {
   const user = shallowRef<Identity>()
   const sessionId = ref(0)
-  const sessionNotice = ref('')
+  const sessionNoticeKey = ref<'account.serverChanged' | 'account.sessionExpired' | 'account.signOutUnconfirmed'>()
+  const sessionNotice = computed(() => sessionNoticeKey.value ? t(sessionNoticeKey.value) : '')
+  const clearSessionNotice = () => { sessionNoticeKey.value = undefined }
   const defaultOrigin = readOrigin(import.meta.env.VITE_AYE_SERVICE_ORIGIN ?? '')
   let savedOrigin = defaultOrigin
   try { savedOrigin = readOrigin(localStorage.getItem(originKey) ?? defaultOrigin) }
@@ -136,7 +140,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     if (origin === serviceOrigin.value) return
     const authenticated = !!token
     clear()
-    sessionNotice.value = authenticated ? '已切换服务，请在新服务重新登录。' : ''
+    sessionNoticeKey.value = authenticated ? 'account.serverChanged' : undefined
     serviceOrigin.value = origin
   }
 
@@ -145,34 +149,38 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
   })
 
   async function send<T>(request: Parameters<AccountServiceTransport>[0]) {
-    if (!request.origin && !sameOrigin) throw new Error('请先在「设置 → 通用」配置服务地址。')
+    if (!request.origin && !sameOrigin) throw new Error(t('account.configureServer'))
     const call = request.origin && transport ? transport : requestWeb
     let response: Awaited<ReturnType<AccountServiceTransport>>
     try { response = await call(request) }
-    catch (error) { throw error instanceof Error ? error : new Error(typeof error === 'string' ? error : errorMessage(error)) }
+    catch (error) {
+      if (error instanceof Error) throw error
+      const key = error && typeof error === 'object' && 'code' in error ? serviceErrorKey(error.code) : undefined
+      throw new Error(t(key ?? 'account.requestFailed'))
+    }
     return { status: response.status, data: response.data as T }
   }
 
   async function request<T>(operation: AccountOperation, { body, page, search, action, hash, since, through, offset }: Pick<Parameters<AccountServiceTransport>[0], 'body' | 'page' | 'search' | 'action' | 'hash' | 'since' | 'through' | 'offset'> = {}, expectedSession?: number): Promise<T> {
     const current = sessionId.value
-    if (expectedSession !== undefined && expectedSession !== current) throw new Error('当前连接或会话已更改，请重试。')
+    if (expectedSession !== undefined && expectedSession !== current) throw new Error(t('account.sessionChanged'))
     const sentToken = operation === 'login' || operation === 'register' ? '' : token
-    const { status, data } = await send<T & { error?: string }>({ origin: serviceOrigin.value, operation, body, token: sentToken || undefined, page, search, action, hash, since, through, offset })
-    if (current !== sessionId.value) throw new Error('当前连接或会话已更改，请重试。')
+    const { status, data } = await send<T & { code?: unknown; error?: unknown }>({ origin: serviceOrigin.value, operation, body, token: sentToken || undefined, page, search, action, hash, since, through, offset })
+    if (current !== sessionId.value) throw new Error(t('account.sessionChanged'))
     if (status === 401 && sentToken) {
       clear()
-      sessionNotice.value = '会话已失效，请重新登录。'
+      sessionNoticeKey.value = 'account.sessionExpired'
     }
-    if (status === 404 && operation === 'readProjectTodos') throw new AccountHttpError(status, '当前账号服务不支持待办清单，请更新服务后重试。')
-    if (status === 404 && operation === 'readHabits') throw new Error('当前账号服务不支持习惯同步，请更新服务。')
-    if (status === 404 && operation === 'readNotesCatalog') throw new Error('当前账号服务不支持笔记同步，请更新服务。')
-    if (status < 200 || status >= 300) throw new AccountHttpError(status, typeof data?.error === 'string' ? data.error : '请求失败，请稍后重试。')
+    if (status === 404 && operation === 'readProjectTodos') throw new AccountHttpError(status, t('account.tasksUnsupported'))
+    if (status === 404 && operation === 'readHabits') throw new Error(t('account.habitsUnsupported'))
+    if (status === 404 && operation === 'readNotesCatalog') throw new Error(t('account.notesUnsupported'))
+    if (status < 200 || status >= 300) throw new AccountHttpError(status, serviceErrorText(status, operation, data))
     return data
   }
 
   async function updateProjectTodos(revision: number, command: ProjectTodoCommand | { type: 'board.replace'; projects: TodoProject[] }) {
     const result = await request<Awaited<ReturnType<ProjectTodosApi['save']>>>('updateProjectTodos', { body: { revision, command } })
-    if (result?.status !== 'saved' && result?.status !== 'conflict') throw new Error('待办清单响应格式不正确。')
+    if (result?.status !== 'saved' && result?.status !== 'conflict') throw new Error(t('account.invalidTasks'))
     return { status: result.status, board: readProjectBoard(result.board) }
   }
 
@@ -216,19 +224,19 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
   }
 
   return {
-    user, sessionId, sessionNotice, serviceOrigin, available, sameOrigin, projectTodos, habits, notes, bookmarks, bookmarkIcon,
+    user, sessionId, sessionNotice, clearSessionNotice, serviceOrigin, available, sameOrigin, projectTodos, habits, notes, bookmarks, bookmarkIcon,
     async testService(input: string) {
       const origin = normalizeOrigin(input)
       const { status, data } = await send<{ service?: string; apiVersion?: number; status?: string }>({ origin, operation: 'health' })
       if (status !== 200 || data?.service !== 'aye' || data.apiVersion !== 1 || data.status !== 'ready') {
-        throw new Error('未检测到就绪的 Aye v1 服务，请检查地址和数据库迁移。')
+        throw new Error(t('account.serverNotReady'))
       }
     },
     setService(input: string) {
       const origin = normalizeOrigin(input)
       if (origin === serviceOrigin.value) return
       try { localStorage.setItem(originKey, origin) }
-      catch { throw new Error('无法保存服务地址，请检查本地存储权限。') }
+      catch { throw new Error(t('account.originSaveFailed')) }
       const previous = token ? { origin: serviceOrigin.value, operation: 'logout' as const, body: {}, token } : undefined
       changeOrigin(origin)
       // 只向旧地址发送撤销；新地址从不会收到旧令牌。
@@ -237,11 +245,11 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     async login(username: string, password: string) {
       const session = await request<{ user: Identity; token: string }>('login', { body: { username, password, device, version: __AYE_VERSION__ } })
       const identity = readIdentity(session?.user)
-      if (typeof session.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(session.token)) throw new Error('账号服务未返回有效会话。')
+      if (typeof session.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(session.token)) throw new Error(t('account.invalidSession'))
       sessionId.value++
       token = session.token
       user.value = identity
-      sessionNotice.value = ''
+      clearSessionNotice()
     },
     async saveProfile(nickname: string, avatarRgb?: string | null) {
       const result = await request<{ user: Identity }>('saveProfile', { body: { nickname, avatarRgb } })
@@ -251,14 +259,14 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     async logout() {
       const current = sessionId.value
       try { await request('logout', { body: {} }) }
-      catch { if (current === sessionId.value) sessionNotice.value = '已退出本机。未能确认服务端撤销，可请管理员撤销会话。' }
+      catch { if (current === sessionId.value) sessionNoticeKey.value = 'account.signOutUnconfirmed' }
       finally { if (current === sessionId.value) clear() }
     },
     async list(name: Collection, page: number, search: string, action?: string) {
       const result = await request<{ items: AdminRecord[]; more: boolean; appliedAction?: string | null }>(name, { page, search, action })
       // 旧版服务会忽略 action；不能把未筛选的记录当作筛选结果展示。
       if (name === 'audit' && action && result.appliedAction !== action) {
-        throw new Error('当前账号服务不支持日志类型筛选，请更新服务或选择全部类型。')
+        throw new Error(t('account.auditFilterUnsupported'))
       }
       return result
     },
@@ -270,5 +278,5 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
 
 export type Account = ReturnType<typeof createAccount>
 export function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : '操作失败，请重试。'
+  return error instanceof Error ? error.message : t('todos.operationFailed')
 }

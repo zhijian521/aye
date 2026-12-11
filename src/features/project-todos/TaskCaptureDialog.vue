@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import { activeLocale, t } from '../../localization'
 import { computed, reactive, ref } from 'vue'
 
 import type { ProjectTodoCommand } from '../../contracts/project-todos'
 import { Button, DateTimeField, Dialog, InlineNotice, SelectField, TextareaField, TextField } from '../../ui'
+import { datePickerLabels } from '../../localization/date-picker'
+import { displayTodoError } from './todo-copy'
 import { dayLabel } from './calendar/calendar-model'
 import { createProjectTodoId } from './local-project-todos'
-import { inboxProjectId, localDate, localDateAfter, taskCaptureTitles, taskLink, taskLinkLimit, taskPlan } from './task-planning'
+import { inboxProjectId, localDate, localDateAfter, taskCaptureTitleKeys, taskLink, taskLinkLimit, taskPlan } from './task-planning'
 
 const props = defineProps<{
   busy: boolean
@@ -13,19 +16,19 @@ const props = defineProps<{
   destinations: { value: string; label: string }[]
   save: (command: ProjectTodoCommand) => Promise<string>
 }>()
-type CaptureView = keyof typeof taskCaptureTitles
+type CaptureView = keyof typeof taskCaptureTitleKeys
 type Draft = {
   title: string; date?: string; dueDate?: string; projectId: string; description: string; link: string
   attempt?: { id: string; key: string }
 }
 type CaptureTarget = CaptureView | 'project' | 'calendar'
-const titleLabels = { today: '今天的任务标题', upcoming: '计划任务标题', inbox: '待办标题', calendar: '待办标题' }
+const titleLabelKeys = { today: 'todos.todayTitle', upcoming: 'todos.planTitle', inbox: 'todos.taskTitle', calendar: 'todos.taskTitle' } as const
 const drafts = new Map<string, Draft>()
 const draftKey = ref('')
 const draft = ref<Draft>()
 const view = ref<CaptureTarget>('today')
 const calendarDate = ref('')
-const title = computed(() => view.value === 'project' ? '新增项目待办' : view.value === 'calendar' ? '新增待办' : taskCaptureTitles[view.value])
+const title = computed(() => view.value === 'project' ? t('todos.addProjectTask') : view.value === 'calendar' ? t('todos.addTask') : t(taskCaptureTitleKeys[view.value]))
 const subtitle = computed(() => view.value === 'project' ? projectName.value : view.value === 'calendar' ? dayLabel(calendarDate.value) : undefined)
 const today = ref('')
 const plannedDate = computed({
@@ -98,17 +101,17 @@ async function submit() {
   if (target === 'upcoming') {
     setDateRange(new Date())
     if (!date || date < firstDay.value || date > lastDay.value) {
-      error.value = '请选择未来 7 天内的日期。'
+      error.value = t('todos.outsideWeek')
       return
     }
   }
   if (!props.destinations.some(option => option.value === projectId)) {
-    error.value = '所选项目已归档或不存在，请重新选择。'
+    error.value = t('todos.invalidProject')
     return
   }
   const link = current.link.trim()
   if (link && !taskLink(link)) {
-    linkError.value = '请输入完整的 HTTP 或 HTTPS 链接。'
+    linkError.value = t('todos.invalidLink')
     return
   }
   const description = current.description.trim()
@@ -133,23 +136,25 @@ async function submit() {
 </script>
 
 <template>
-  <Dialog v-if="draft" v-model:open="open" :title="title" :description="subtitle" :dismissible="!busy">
+  <Dialog :close-label="t('common.closeDialog')" v-if="draft" v-model:open="open" :title="title" :description="subtitle" :dismissible="!busy">
     <form v-if="draft" class="capture-form" @submit.prevent="submit">
-      <TextareaField v-if="view === 'project'" v-model="draft.title" label="待办标题" :rows="3" maxlength="80" :readonly="busy" autofocus required />
-      <TextField v-else v-model="draft.title" :label="titleLabels[view]" maxlength="80" :readonly="busy" autofocus required />
-      <SelectField v-if="view !== 'project' && (destinations.length > 1 || draft.projectId !== inboxProjectId)" v-model="draft.projectId" label="所属项目" :options="destinations" :disabled="busy" required />
+      <TextareaField v-if="view === 'project'" v-model="draft.title" :label="t('todos.taskTitle')" :rows="3" maxlength="80" :readonly="busy" autofocus required />
+      <TextField v-else v-model="draft.title" :label="t(titleLabelKeys[view])" maxlength="80" :readonly="busy" autofocus required />
+      <SelectField v-if="view !== 'project' && (destinations.length > 1 || draft.projectId !== inboxProjectId)" v-model="draft.projectId" :label="t('todos.projectField')" :options="destinations" :disabled="busy" required />
       <div class="capture-dates">
-        <DateTimeField v-model="plannedDate" label="计划处理日" :min="view === 'upcoming' ? firstDay : '0001-01-01'"
+        <DateTimeField v-model="plannedDate" :label="t('todos.plannedDate')"
+            :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('todos.plannedDate') })" :min="view === 'upcoming' ? firstDay : '0001-01-01'"
           :max="view === 'upcoming' ? lastDay : '9999-12-31'" :readonly="busy" :required="view === 'upcoming' || view === 'calendar'" />
-        <DateTimeField v-model="dueDate" label="截止日期（可选）" min="0001-01-01" max="9999-12-31" :readonly="busy" />
+        <DateTimeField v-model="dueDate" :label="t('todos.dueOptional')"
+            :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('todos.dueOptional') })" min="0001-01-01" max="9999-12-31" :readonly="busy" />
       </div>
-      <TextareaField v-model="draft.description" label="待办说明" :rows="3" maxlength="1500" placeholder="记录背景、要求或下一步" :readonly="busy" />
-      <TextField v-model="draft.link" type="url" label="关联链接（可选）" placeholder="https://…" :maxlength="taskLinkLimit"
+      <TextareaField v-model="draft.description" :label="t('todos.description')" :rows="3" maxlength="1500" :placeholder="t('todos.descriptionPlaceholder')" :readonly="busy" />
+      <TextField v-model="draft.link" type="url" :label="t('todos.linkOptional')" placeholder="https://…" :maxlength="taskLinkLimit"
         :readonly="busy" :error="linkError" @update:model-value="linkError = ''" />
-      <InlineNotice v-if="error" role="alert" tone="warning">未保存 · {{ error }}</InlineNotice>
+      <InlineNotice v-if="error" role="alert" tone="warning">{{ t('common.notSavedDetail', { error: displayTodoError(error) }) }}</InlineNotice>
       <div class="capture-actions">
-        <Button size="sm" :disabled="busy" @click="open = false">取消</Button>
-        <Button size="sm" variant="primary" type="submit" :aria-disabled="busy || !draft.title.trim()">保存待办</Button>
+        <Button size="sm" :disabled="busy" @click="open = false">{{ t('common.cancel') }}</Button>
+        <Button size="sm" variant="primary" type="submit" :aria-disabled="busy || !draft.title.trim()">{{ t('todos.saveTask') }}</Button>
       </div>
     </form>
   </Dialog>

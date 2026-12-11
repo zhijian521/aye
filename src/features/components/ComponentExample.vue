@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { documentTreeToggleLabel, t } from '../../localization'
+import { paginationLabels } from '../../localization/pagination'
 import { ArchiveIcon, MoreHorizontalIcon, PencilIcon } from '../../ui/icons'
 import { computed, ref, useId } from 'vue'
 import {
@@ -29,31 +31,32 @@ const isPattern = computed(() => entry.categoryId === 'patterns')
 const isIconExample = computed(() => entry.categoryId === 'icons')
 const title = computed(() => isPattern.value ? entry.label : `${entry.label} · ${entry.id}`)
 
-const demoItems: readonly NavigationItem[] = [
-  { id: 'overview', label: '概览', icon: ZhijianIcons.HomeIcon, count: 0 },
-  { id: 'activity', label: '动态', icon: ZhijianIcons.ActivityIcon, count: 3 },
-  { id: 'archive', label: '归档', icon: ZhijianIcons.ArchiveIcon },
-]
-const demoGroups: readonly NavigationGroup[] = [
-  { items: demoItems.slice(0, 1) },
-  { label: '工作区', items: demoItems.slice(1, 2) },
-  { label: '历史记录', items: demoItems.slice(2) },
-]
-const demoActions: readonly ActionMenuItem[] = [
-  { id: 'edit', label: '编辑示例', icon: PencilIcon },
-  { id: 'archive', label: '归档示例', icon: ArchiveIcon },
-]
+const demoItems = computed<readonly NavigationItem[]>(() => [
+  { id: 'overview', label: t('components.demo.overview'), icon: ZhijianIcons.HomeIcon, count: 0 },
+  { id: 'activity', label: t('components.demo.activity'), icon: ZhijianIcons.ActivityIcon, count: 3 },
+  { id: 'archive', label: t('components.demo.archive'), icon: ZhijianIcons.ArchiveIcon },
+])
+const demoGroups = computed<readonly NavigationGroup[]>(() => [
+  { items: demoItems.value.slice(0, 1) },
+  { label: t('components.demo.workspace'), items: demoItems.value.slice(1, 2) },
+  { label: t('components.demo.history'), items: demoItems.value.slice(2) },
+])
+const demoActions = computed<readonly ActionMenuItem[]>(() => [
+  { id: 'edit', label: t('components.demo.edit'), icon: PencilIcon },
+  { id: 'archive', label: t('components.demo.archiveAction'), icon: ArchiveIcon },
+])
 const demoAction = ref('')
-const demoTabs: readonly TabItem[] = demoItems.map(({ id, label }) => ({ id, label }))
+const demoActionName = computed(() => demoActions.value.find(item => item.id === demoAction.value)?.label)
+const demoTabs = computed<readonly TabItem[]>(() => demoItems.value.map(({ id, label }) => ({ id, label })))
 const demoSelection = ref('overview')
-const demoName = computed(() => demoItems.find((item) => item.id === demoSelection.value)?.label ?? '')
-const shortcutItems: readonly ShortcutItem[] = [
-  { id: 'overview', label: '概览', icon: ZhijianIcons.HomeIcon, description: '查看工作区常用信息。' },
-  { id: 'activity', label: '动态', icon: ZhijianIcons.ActivityIcon, description: '查看最近的变更与活动。' },
-  { id: 'archive', label: '归档', icon: ZhijianIcons.ArchiveIcon, description: '浏览已归档的内容。' },
-]
+const demoName = computed(() => demoItems.value.find((item) => item.id === demoSelection.value)?.label ?? '')
+const shortcutItems = computed<readonly ShortcutItem[]>(() => [
+  { id: 'overview', label: t('components.demo.overview'), icon: ZhijianIcons.HomeIcon, description: t('components.demo.overviewHint') },
+  { id: 'activity', label: t('components.demo.activity'), icon: ZhijianIcons.ActivityIcon, description: t('components.demo.activityHint') },
+  { id: 'archive', label: t('components.demo.archive'), icon: ZhijianIcons.ArchiveIcon, description: t('components.demo.archiveHint') },
+])
 const shortcutSelection = ref('')
-const shortcutName = computed(() => shortcutItems.find((item) => item.id === shortcutSelection.value)?.label)
+const shortcutName = computed(() => shortcutItems.value.find((item) => item.id === shortcutSelection.value)?.label)
 const activeTab = ref('overview')
 const demoPage = ref(1)
 const demoPageCount = 5
@@ -67,15 +70,15 @@ const folderQuery = ref('')
 const selectedNode = ref('references')
 const expandedNodes = ref<readonly string[]>(['workspace', 'notes'])
 const count = ref(3)
-const badgeFinishes = [{ variant: 'flat', label: '平面' }, { variant: 'raised', label: '立体' }] as const
-const badgeTones = [{ tone: 'neutral', text: '未开始' }, { tone: 'success', text: '已完成' }, { tone: 'pending', text: '待确认' }, { tone: 'warning', text: '需要留意' }, { tone: 'danger', text: '同步失败' }] as const
+const badgeFinishes = computed(() => [{ variant: 'flat', label: t('components.demo.flat') }, { variant: 'raised', label: t('components.demo.raised') }] as const)
+const badgeTones = computed(() => [{ tone: 'neutral', text: t('components.demo.notStarted') }, { tone: 'success', text: t('components.demo.completed') }, { tone: 'pending', text: t('components.demo.pending') }, { tone: 'warning', text: t('components.demo.warning') }, { tone: 'danger', text: t('components.demo.failed') }] as const)
 const executions = ref<number | ''>(340)
 const metricValue = computed(() => Math.max(0, Number(executions.value)))
 const metricComparison = computed<MetricComparison>(() => {
   const difference = metricValue.value - 280
   return {
-    value: `${difference > 0 ? '+' : ''}${difference} 次`,
-    baseline: '较上周期的 280 次',
+    value: t('components.demo.comparison', { value: `${difference > 0 ? '+' : ''}${difference}` }),
+    baseline: t('components.demo.baseline'),
     direction: difference === 0 ? 'flat' : difference > 0 ? 'up' : 'down',
   }
 })
@@ -93,142 +96,143 @@ function selectRailDemo(id: string) {
 </script>
 
 <template>
-  <article class="gallery-entry" :aria-label="`${title} 示例`">
+  <article class="gallery-entry" :aria-label="t('components.example', { title })">
     <PageHeading :id="anchorId" as="h2" class="gallery-heading" :title="title" :description="entry.detail" tabindex="-1">
       <template v-if="$slots.actions" #actions><slot name="actions" /></template>
     </PageHeading>
     <SurfacePanel v-if="!isPattern" as="section" class="component-preview" variant="glass"
-      :aria-label="isIconExample ? `${title} · 图标预览` : `${title} · 交互预览`">
-      <h3 v-if="!isIconExample" class="gallery-label preview-label">交互预览</h3>
+      :aria-label="`${title} · ${t(isIconExample ? 'components.iconPreview' : 'components.preview')}`">
+      <h3 v-if="!isIconExample" class="gallery-label preview-label">{{ t('components.preview') }}</h3>
+      <div class="demo-content">
       <AppShellExample v-if="entry.id === 'AppShell'" />
       <ControlExample v-else-if="isControlExample(entry.id)" :kind="entry.id" />
       <FieldDataExample v-else-if="fieldDataExamples.has(entry.id)" :kind="entry.id" />
       <PatternExample v-else-if="patternExamples.has(entry.id)" :kind="entry.id" />
       <div v-else-if="entry.id === 'IconRail'" class="rail-example">
         <IconRail :model-value="railSettings ? '' : demoSelection" :items="demoItems"
-          current-kind="location" navigation-label="演示一级导航" show-settings settings-label="设置" :settings-active="railSettings" @select="selectRailDemo" @settings="railSettings = !railSettings" />
-        <p aria-live="polite">{{ railSettings ? '设置' : demoName }}</p>
+          current-kind="location" :navigation-label="t('components.demo.primaryNav')" show-settings :settings-label="t('components.demo.settings')" :settings-active="railSettings" @select="selectRailDemo" @settings="railSettings = !railSettings" />
+        <p aria-live="polite">{{ railSettings ? t('components.demo.settings') : demoName }}</p>
       </div>
       <div v-else-if="entry.id === 'RailFlyout'" class="compact-example">
-        <RailFlyout :menu="{ title: '示例分组导航', groups: demoGroups, selected: demoSelection }" @select="demoSelection = $event">
+        <RailFlyout :menu="{ title: t('components.demo.groupNav'), groups: demoGroups, selected: demoSelection }" @select="demoSelection = $event">
           <template #default="{ triggerAttrs, openMenu }">
-            <Button v-bind="triggerAttrs" @click="openMenu">示例导航</Button>
+            <Button v-bind="triggerAttrs" @click="openMenu">{{ t('components.demo.openNavigation') }}</Button>
           </template>
         </RailFlyout>
-        <p class="demo-value" aria-live="polite">当前菜单 {{ demoName }}</p>
+        <p class="demo-value" aria-live="polite">{{ t('components.demo.selectedNav', { label: demoName }) }}</p>
       </div>
       <div v-else-if="entry.id === 'ActionMenu'" class="compact-example">
-        <ActionMenu label="示例卡片操作" :items="demoActions" @select="demoAction = demoActions.find(item => item.id === $event)?.label ?? ''">
+        <ActionMenu :label="t('components.demo.cardActions')" :items="demoActions" @select="demoAction = $event">
           <template #default="{ triggerAttrs, openMenu }">
-            <IconButton v-bind="triggerAttrs" :icon="MoreHorizontalIcon" size="sm" label="打开示例操作" @click="openMenu" />
+            <IconButton v-bind="triggerAttrs" :icon="MoreHorizontalIcon" size="sm" :label="t('components.demo.openActions')" @click="openMenu" />
           </template>
         </ActionMenu>
-        <p class="demo-value" aria-live="polite">{{ demoAction ? `已选择：${demoAction}` : '打开菜单查看操作' }}</p>
+        <p class="demo-value" aria-live="polite">{{ demoActionName ? t('components.demo.selectedAction', { label: demoActionName }) : t('components.demo.openActionsHint') }}</p>
       </div>
       <div v-else-if="entry.id === 'SidebarNav'" class="compact-example">
-        <SidebarNav v-model="demoSelection" :groups="demoGroups" />
-        <p class="demo-value" aria-live="polite">当前菜单 {{ demoName }}</p>
+        <SidebarNav v-model="demoSelection" :groups="demoGroups" :label="t('components.demo.groupNav')" />
+        <p class="demo-value" aria-live="polite">{{ t('components.demo.selectedNav', { label: demoName }) }}</p>
       </div>
       <div v-else-if="entry.id === 'SidebarToggle'" class="toggle-example">
-        <SidebarToggle :expanded="demoSidebarOpen" expand-label="展开示例侧栏" collapse-label="收起示例侧栏"
+        <SidebarToggle :expanded="demoSidebarOpen" :expand-label="t('components.demo.expandSidebar')" :collapse-label="t('components.demo.collapseSidebar')"
           @toggle="demoSidebarOpen = !demoSidebarOpen" />
-        <p class="demo-value" role="status">{{ demoSidebarOpen ? '侧栏已展开' : '侧栏已收起' }}</p>
+        <p class="demo-value" role="status">{{ demoSidebarOpen ? t('components.demo.sidebarExpanded') : t('components.demo.sidebarCollapsed') }}</p>
       </div>
       <div v-else-if="entry.id === 'ProfileHeader'" class="profile-examples">
         <div class="example-field">
-          <span>工作台侧栏</span>
-          <ProfileHeader name="示例用户" description="个人工作台" />
+          <span>{{ t('components.demo.workspaceSidebar') }}</span>
+          <ProfileHeader :name="t('components.demo.user')" :description="t('components.demo.personalWorkspace')" />
         </div>
         <div class="example-field">
-          <span>收起后的紧凑资料</span>
-          <ProfileHeader name="示例用户" compact />
+          <span>{{ t('components.demo.compactProfile') }}</span>
+          <ProfileHeader :name="t('components.demo.user')" compact />
         </div>
         <div class="example-field">
-          <span>可选账号菜单</span>
-          <ProfileHeader name="示例用户" email="demo@example.com" :menu-open="profileMenu"
+          <span>{{ t('components.demo.accountMenu') }}</span>
+          <ProfileHeader :name="t('components.demo.user')" email="demo@example.com" :menu-open="profileMenu"
             @toggle="profileMenu = !profileMenu" @keydown.esc="profileMenu = false">
             <template #menu><div v-if="profileMenu" class="account-example">demo@example.com</div></template>
           </ProfileHeader>
         </div>
       </div>
       <div v-else-if="entry.id === 'SearchField'" class="example-fields">
-        <div class="example-field"><span>工作台 · 内凹搜索</span><SearchField v-model="query" label="内凹搜索" placeholder="输入关键词" :maxlength="80" /></div>
-        <div class="example-field"><span>可选 · 描边搜索</span><SearchField v-model="query" label="描边搜索" placeholder="输入关键词" variant="outline" /></div>
-        <p class="demo-value" aria-live="polite">当前值 {{ query || '空' }}</p>
+        <div class="example-field"><span>{{ t('components.demo.insetSearchExample') }}</span><SearchField v-model="query" :label="t('components.demo.insetSearch')" :placeholder="t('components.demo.searchPlaceholder')" :maxlength="80" /></div>
+        <div class="example-field"><span>{{ t('components.demo.outlineSearchExample') }}</span><SearchField v-model="query" :label="t('components.demo.outlineSearch')" :placeholder="t('components.demo.searchPlaceholder')" variant="outline" /></div>
+        <p class="demo-value" aria-live="polite">{{ t('components.demo.currentValue', { value: query || t('components.demo.blank') }) }}</p>
       </div>
       <div v-else-if="entry.id === 'DocumentTree'" class="compact-example">
-        <SearchField v-model="folderQuery" label="筛选演示文件夹" placeholder="搜索文件夹" />
+        <SearchField v-model="folderQuery" :label="t('components.demo.filterFolders')" :placeholder="t('components.demo.searchFolders')" />
         <DocumentTree v-model="selectedNode" v-model:expanded="expandedNodes" :nodes="sampleDocuments" :query="folderQuery"
-          label="个人资料文件树" empty-text="目录为空" no-matches-text="没有匹配的文件夹或文档" />
+          :label="t('components.demo.documentTree')" :empty-text="t('components.demo.emptyDirectory')" :no-matches-text="t('components.demo.noMatchingFiles')" :toggle-label="documentTreeToggleLabel" />
       </div>
-      <Tabs v-else-if="entry.id === 'Tabs'" v-model="activeTab" :items="demoTabs" label="演示标签页" v-slot="{ active }">
-        <p :key="active.id" class="zj-enter">{{ active.label }}面板</p>
+      <Tabs v-else-if="entry.id === 'Tabs'" v-model="activeTab" :items="demoTabs" :label="t('components.demo.tabs')" v-slot="{ active }">
+        <p :key="active.id" class="zj-enter">{{ t('components.demo.tabPanel', { label: active.label }) }}</p>
       </Tabs>
       <div v-else-if="entry.id === 'Pagination'" class="finish-list">
         <div class="example-field">
-          <span class="finish-label">默认尺寸 · 已知总页数</span>
-          <Pagination v-model="demoPage" label="演示完整分页" :page-count="demoPageCount" />
+          <span class="finish-label">{{ t('components.demo.knownPageSize') }}</span>
+          <Pagination v-model="demoPage" :label="t('components.demo.knownPagination')" :page-count="demoPageCount" v-bind="paginationLabels" />
         </div>
         <div class="example-field">
-          <span class="finish-label">小尺寸 · 服务端分页</span>
-          <Pagination v-model="demoServerPage" size="sm" label="演示服务端分页" :has-next-page="demoServerPage < demoServerPages" />
+          <span class="finish-label">{{ t('components.demo.serverPageSize') }}</span>
+          <Pagination v-model="demoServerPage" size="sm" :label="t('components.demo.serverPagination')" :has-next-page="demoServerPage < demoServerPages" v-bind="paginationLabels" />
         </div>
       </div>
-      <MetricBreakdown v-else-if="entry.id === 'MetricBreakdown'" class="compact-example" label="经营指标明细"
-        :items="[{ id: 'income', label: '已记录收入', value: '2,400 币' }, { id: 'net', label: '净收益', value: '−120 币' }, { id: 'time', label: '在线时长', value: '48 分' }]" />
+      <MetricBreakdown v-else-if="entry.id === 'MetricBreakdown'" class="compact-example" :label="t('components.demo.businessMetrics')"
+        :items="[{ id: 'income', label: t('components.demo.income'), value: t('components.demo.sampleIncome') }, { id: 'net', label: t('components.demo.net'), value: t('components.demo.sampleNet') }, { id: 'time', label: t('components.demo.onlineTime'), value: t('components.demo.sampleTime') }]" />
       <div v-else-if="entry.id === 'MetricCard'" class="compact-example">
-        <MetricCard label="运行次数" :value="metricValue" unit="次" :comparison="metricComparison" />
-        <label class="demo-control">指标数值<input v-model.number="executions" type="number" min="0" /></label>
+        <MetricCard :label="t('components.demo.runs')" :value="metricValue" :unit="t('components.demo.runUnit')" :comparison="metricComparison" />
+        <label class="demo-control">{{ t('components.demo.metricInput') }}<input v-model.number="executions" type="number" min="0" /></label>
       </div>
       <div v-else-if="entry.id === 'CountBadge'" class="badge-example">
         <div class="badge-samples"><CountBadge :count="0" /><CountBadge :count="count" /><CountBadge :count="128" /></div>
-        <label class="demo-control">徽标数值<input v-model.number="count" class="zj-field-control count-input" type="number" inputmode="numeric" min="0" /></label>
+        <label class="demo-control">{{ t('components.demo.badgeInput') }}<input v-model.number="count" class="zj-field-control count-input" type="number" inputmode="numeric" min="0" /></label>
       </div>
-      <PageHeading v-else-if="entry.id === 'PageHeading'" as="h2" title="项目概览">
-        <template #description>查看工作区动态与执行情况。</template>
+      <PageHeading v-else-if="entry.id === 'PageHeading'" as="h2" :title="t('components.demo.projectOverview')">
+        <template #description>{{ t('components.demo.projectHint') }}</template>
       </PageHeading>
       <div v-else-if="entry.id === 'Dialog'">
         <div class="example-fields">
-          <Button variant="primary" @click="demoDialogOpen = true">打开示例弹窗</Button>
-          <Button @click="demoViewportDialogOpen = true">打开近全窗弹窗</Button>
+          <Button variant="primary" @click="demoDialogOpen = true">{{ t('components.demo.openDialog') }}</Button>
+          <Button @click="demoViewportDialogOpen = true">{{ t('components.demo.openViewport') }}</Button>
         </div>
-        <Dialog v-model:open="demoViewportDialogOpen" title="近全窗弹窗" close-label="关闭阅读预览" size="viewport" chrome="floating-close">
-          <p>正文从弹窗顶部开始，右上角悬浮关闭，不占用标题栏空间。</p>
+        <Dialog v-model:open="demoViewportDialogOpen" :title="t('components.demo.viewportDialog')" :close-label="t('components.demo.closeReading')" size="viewport" chrome="floating-close">
+          <p>{{ t('components.demo.viewportHint') }}</p>
         </Dialog>
-        <Dialog v-model:open="demoDialogOpen" title="编辑示例" description="按 Esc 关闭，或者开启保护后试一下。" :dismissible="!demoDialogLocked">
-          <Switch v-model="demoDialogLocked" label="阻止意外关闭" />
+        <Dialog v-model:open="demoDialogOpen" :title="t('components.demo.edit')" :description="t('components.demo.dialogHint')" :close-label="t('common.closeDialog')" :dismissible="!demoDialogLocked">
+          <Switch v-model="demoDialogLocked" :label="t('components.demo.preventClose')" />
           <template #footer>
-            <Button v-tooltip="'关闭弹窗并返回组件预览，不保存任何数据。'" @click="demoDialogOpen = false">完成</Button>
+            <Button v-tooltip="t('components.demo.closeDialogHint')" @click="demoDialogOpen = false">{{ t('components.demo.done') }}</Button>
           </template>
         </Dialog>
       </div>
       <div v-else-if="entry.id === 'SurfacePanel'" class="panel-examples">
-        <SurfacePanel corners="all">浮起面板</SurfacePanel>
-        <SurfacePanel variant="glass">反光面板</SurfacePanel>
-        <SurfacePanel variant="quiet">浅底面板</SurfacePanel>
-        <SurfacePanel variant="raised">今天要做</SurfacePanel>
+        <SurfacePanel corners="all">{{ t('components.demo.raisedPanel') }}</SurfacePanel>
+        <SurfacePanel variant="glass">{{ t('components.demo.glassPanel') }}</SurfacePanel>
+        <SurfacePanel variant="quiet">{{ t('components.demo.quietPanel') }}</SurfacePanel>
+        <SurfacePanel variant="raised">{{ t('components.demo.todayPanel') }}</SurfacePanel>
       </div>
       <div v-else-if="entry.id === 'ShortcutCard'" class="shortcut-example">
         <ShortcutCard :items="shortcutItems" @select="shortcutSelection = $event" />
-        <p class="demo-value" role="status">{{ shortcutName ? `已触发：${shortcutName}` : '点击任一入口试用。' }}</p>
+        <p class="demo-value" role="status">{{ shortcutName ? t('components.demo.triggered', { label: shortcutName }) : t('components.demo.shortcutHint') }}</p>
       </div>
       <div v-else-if="entry.id === 'ActionRow'" class="compact-example">
-        <ActionRow :label="actionExpanded ? '收起报告' : '查看报告'" :aria-expanded="actionExpanded"
+        <ActionRow :label="actionExpanded ? t('components.demo.hideReport') : t('components.demo.showReport')" :aria-expanded="actionExpanded"
           :aria-controls="`${id}-report`" @click="actionExpanded = !actionExpanded" />
         <Transition name="zj-reveal">
           <div v-show="actionExpanded" :id="`${id}-report`" class="zj-reveal" :inert="!actionExpanded">
-            <div class="zj-reveal-inner"><SurfacePanel variant="quiet">本期共有 340 次工作流执行。</SurfacePanel></div>
+            <div class="zj-reveal-inner"><SurfacePanel variant="quiet">{{ t('components.demo.report') }}</SurfacePanel></div>
           </div>
         </Transition>
       </div>
       <div v-else-if="entry.id === 'EmptyState'" class="state-demo">
-        <EmptyState v-if="emptyFilter" class="zj-enter" title="没有匹配的文件" description="清除筛选可以查看现有文件。">
+        <EmptyState v-if="emptyFilter" class="zj-enter" :title="t('components.demo.noFiles')" :description="t('components.demo.clearFilterHint')">
           <template #icon><ZhijianIcons.FolderOpenIcon class="zj-icon" aria-hidden="true" /></template>
-          <template #actions><Button size="sm" @click="emptyFilter = false">清除筛选</Button></template>
+          <template #actions><Button size="sm" @click="emptyFilter = false">{{ t('components.demo.clearFilter') }}</Button></template>
         </EmptyState>
         <div v-else class="state-result zj-enter">
-          <p role="status">已找到 5 个文件。</p>
-          <Button size="sm" @click="emptyFilter = true">应用筛选</Button>
+          <p role="status">{{ t('components.demo.filesFound') }}</p>
+          <Button size="sm" @click="emptyFilter = true">{{ t('components.demo.applyFilter') }}</Button>
         </div>
       </div>
       <div v-else-if="entry.id === 'StatusBadge'" class="finish-list">
@@ -239,30 +243,31 @@ function selectRailDemo(id: string) {
       </div>
       <div v-else-if="entry.id === 'LoadingState'" class="compact-example">
         <div class="loading-demo-content">
-          <LoadingState v-if="loadingPreview" label="正在加载工作流" :rows="4" />
-          <SurfacePanel v-else class="zj-enter" variant="quiet" role="status">已加载 3 条工作流。</SurfacePanel>
+          <LoadingState v-if="loadingPreview" :label="t('components.demo.loadingWorkflows')" :rows="4" />
+          <SurfacePanel v-else class="zj-enter" variant="quiet" role="status">{{ t('components.demo.workflowsLoaded') }}</SurfacePanel>
         </div>
         <Button size="sm" class="demo-load" @click="loadingPreview = !loadingPreview">
-          {{ loadingPreview ? '完成加载' : '重新加载' }}
+          {{ loadingPreview ? t('components.demo.finishLoading') : t('components.demo.reload') }}
         </Button>
       </div>
       <IconExamples v-else-if="isIconExample" />
+      </div>
     </SurfacePanel>
     <OverviewPattern v-else-if="entry.id === 'OverviewPattern'" />
     <IsometricBarPattern v-else />
     <section v-if="!isPattern" class="component-import" :aria-labelledby="`${id}-import`">
-      <h3 :id="`${id}-import`" class="gallery-label">项目中使用</h3>
+      <h3 :id="`${id}-import`" class="gallery-label">{{ t('components.usage') }}</h3>
       <pre v-if="entry.id === 'MessageHost'"><code>import { MessageHost, createMessageQueue } from 'zhijian-ui'
 import 'zhijian-ui/style.css'
 
 const message = createMessageQueue()
-// 在模板中挂载 &lt;MessageHost :queue="message" /&gt;
-message.success('已保存')
-message.show('已删除', { tone: 'success', action: { label: '撤销', onClick: () =&gt; message.success('已恢复') } })</code></pre>
+// {{ t('components.demo.mountInTemplate') }} &lt;MessageHost :queue="message" /&gt;
+message.success('{{ t('components.demo.exampleSaved') }}')
+message.show('{{ t('components.demo.exampleDeleted') }}', { tone: 'success', action: { label: '{{ t('components.demo.undo') }}', onClick: () =&gt; message.success('{{ t('components.demo.exampleRestored') }}') } })</code></pre>
       <pre v-else-if="isIconExample"><code>import { IconButton, ZhijianIcons } from 'zhijian-ui'
 import 'zhijian-ui/style.css'
 
-// 在模板中使用 &lt;IconButton :icon="ZhijianIcons.SearchIcon" label="搜索" /&gt;</code></pre>
+// {{ t('components.demo.useInTemplate') }} &lt;IconButton :icon="ZhijianIcons.SearchIcon" label="{{ t('common.search') }}" /&gt;</code></pre>
       <pre v-else><code>import { {{ entry.id }} } from 'zhijian-ui'
 import 'zhijian-ui/style.css'</code></pre>
     </section>
@@ -270,6 +275,7 @@ import 'zhijian-ui/style.css'</code></pre>
 </template>
 
 <style scoped>
+.demo-content { display: contents; }
 .gallery-entry { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .gallery-heading { scroll-margin-block-start: 12px; }
 .gallery-heading:focus-visible { outline: 2px solid var(--zj-focus); outline-offset: 4px; border-radius: 4px; }

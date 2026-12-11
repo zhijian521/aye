@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
+import { t, type MessageKey } from '../../localization'
 import { ArrowRightIcon, ChartColumnIcon, CheckIcon, ListIcon, PlusIcon, RefreshIcon, SearchIcon } from '../../ui/icons'
 import { Button, Checkbox, IconButton, Kbd, SegmentedControl, SelectField, Switch, TextField } from '../../ui'
 import type { SegmentOption, SelectOption } from '../../ui'
@@ -13,41 +14,43 @@ const smallChecked = ref(false)
 const selection = ref('')
 const projectName = ref('')
 const submitted = ref(false)
+const validatedName = ref('')
 const pending = ref(false)
-const status = ref('尚未操作')
+const status = ref<MessageKey>('components.controls.idle')
 const period = ref('today')
 const darkPeriod = ref('today')
 const view = ref('chart')
-const periods = [
-  { value: 'today', label: '今日' },
-  { value: 'week', label: '近 7 天' },
-  { value: 'month', label: '近 30 天', disabled: true },
-] as const satisfies readonly SegmentOption[]
-const views = [
-  { value: 'chart', label: '图表', icon: ChartColumnIcon },
-  { value: 'list', label: '列表', icon: ListIcon },
-] as const satisfies readonly SegmentOption[]
-const displayOptions = [
-  { value: 'comfortable', label: '舒适' },
-  { value: 'compact', label: '紧凑' },
-  { value: 'custom', label: '自定义（不可用）', disabled: true },
-] as const satisfies readonly SelectOption[]
-const displayLabel = computed(() => displayOptions.find(({ value }) => value === selection.value)?.label ?? '未选择')
-const fieldError = computed(() => submitted.value && !projectName.value.trim() ? '请输入工作区名称。' : undefined)
+const periods = computed(() => [
+  { value: 'today', label: t('components.controls.today') },
+  { value: 'week', label: t('components.controls.week') },
+  { value: 'month', label: t('components.controls.month'), disabled: true },
+] as const satisfies readonly SegmentOption[])
+const views = computed(() => [
+  { value: 'chart', label: t('components.controls.chart'), icon: ChartColumnIcon },
+  { value: 'list', label: t('components.controls.list'), icon: ListIcon },
+] as const satisfies readonly SegmentOption[])
+const displayOptions = computed(() => [
+  { value: 'comfortable', label: t('components.controls.comfortable') },
+  { value: 'compact', label: t('components.controls.compact') },
+  { value: 'custom', label: t('components.controls.custom'), disabled: true },
+] as const satisfies readonly SelectOption[])
+const displayLabel = computed(() => displayOptions.value.find(({ value }) => value === selection.value)?.label ?? t('components.controls.unselected'))
+const fieldError = computed(() => submitted.value && !projectName.value.trim() ? t('components.controls.nameRequired') : undefined)
 let timer: ReturnType<typeof setTimeout> | undefined
 
 function previewSave() {
   pending.value = true
-  status.value = '正在保存示例…'
+  status.value = 'components.controls.saving'
   timer = setTimeout(() => {
     pending.value = false
-    status.value = '示例已保存'
+    status.value = 'components.controls.saved'
   }, 750)
 }
 
 function validate() {
   submitted.value = true
-  status.value = fieldError.value ? '名称未通过校验' : `名称已确认：${projectName.value.trim()}`
+  validatedName.value = projectName.value.trim()
+  status.value = fieldError.value ? 'components.controls.nameRejected' : 'components.controls.nameAccepted'
 }
 
 onUnmounted(() => clearTimeout(timer))
@@ -56,80 +59,80 @@ onUnmounted(() => clearTimeout(timer))
 <template>
   <div class="control-example">
     <template v-if="props.kind === 'Button'">
-      <div class="button-example-row" role="group" aria-label="常规按钮">
-        <span class="button-example-label">常规 · 34 px</span>
+      <div class="button-example-row" role="group" :aria-label="t('components.controls.regularGroup')">
+        <span class="button-example-label">{{ t('components.controls.regularSize') }}</span>
         <div class="control-actions">
           <Button variant="primary" :loading="pending" @click="previewSave">
             <template #icon><CheckIcon class="zj-icon" aria-hidden="true" /></template>
-            保存示例
+            {{ t('components.controls.save') }}
           </Button>
-          <Button @click="status = '已新建示例'"><template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>新建</Button>
-          <Button variant="outline" outline-style="dashed" @click="status = '已打开示例日志'">
-            查看日志<ArrowRightIcon class="zj-icon" aria-hidden="true" />
+          <Button @click="status = 'components.controls.created'"><template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>{{ t('components.controls.new') }}</Button>
+          <Button variant="outline" outline-style="dashed" @click="status = 'components.controls.logOpened'">
+            {{ t('components.controls.log') }}<ArrowRightIcon class="zj-icon" aria-hidden="true" />
           </Button>
-          <Button variant="ghost" @click="status = '已重置示例'">重置</Button>
-          <Button disabled>不可用</Button>
-          <IconButton variant="secondary" :icon="SearchIcon" label="搜索示例" @click="status = '已触发搜索示例'" />
+          <Button variant="ghost" @click="status = 'components.controls.resetDone'">{{ t('components.controls.reset') }}</Button>
+          <Button disabled>{{ t('components.controls.disabled') }}</Button>
+          <IconButton variant="secondary" :icon="SearchIcon" :label="t('components.controls.search')" @click="status = 'components.controls.searchDone'" />
         </div>
       </div>
-      <div class="button-example-row" role="group" aria-label="紧凑按钮">
-        <span class="button-example-label">紧凑 · 28 px</span>
+      <div class="button-example-row" role="group" :aria-label="t('components.controls.compactGroup')">
+        <span class="button-example-label">{{ t('components.controls.compactSize') }}</span>
         <div class="control-actions">
-          <Button variant="primary" size="sm" @click="status = '已确认示例'">
-            <template #icon><CheckIcon class="zj-icon" aria-hidden="true" /></template>确认
+          <Button variant="primary" size="sm" @click="status = 'components.controls.confirmed'">
+            <template #icon><CheckIcon class="zj-icon" aria-hidden="true" /></template>{{ t('components.controls.confirm') }}
           </Button>
-          <Button size="sm" @click="status = '已取消示例'">取消</Button>
-          <IconButton variant="secondary" size="sm" :icon="RefreshIcon" label="刷新示例" @click="status = '已刷新示例'" />
-          <IconButton size="sm" :icon="ListIcon" label="列表选项（不可用）" disabled />
+          <Button size="sm" @click="status = 'components.controls.cancelled'">{{ t('components.controls.cancel') }}</Button>
+          <IconButton variant="secondary" size="sm" :icon="RefreshIcon" :label="t('components.controls.refresh')" @click="status = 'components.controls.refreshed'" />
+          <IconButton size="sm" :icon="ListIcon" :label="t('components.controls.listDisabled')" disabled />
         </div>
       </div>
-      <p role="status">{{ status }}</p>
+      <p role="status">{{ t(status, status === 'components.controls.nameAccepted' ? { name: validatedName } : undefined) }}</p>
     </template>
     <template v-else-if="props.kind === 'SegmentedControl'">
       <div class="segment-examples">
         <div class="button-example-row">
-          <span class="button-example-label">浅色 · 次按钮</span>
+          <span class="button-example-label">{{ t('components.controls.lightVariants') }}</span>
           <div class="control-actions">
-            <SegmentedControl v-model="period" label="统计范围" :options="periods" />
-            <SegmentedControl v-model="view" label="显示模式" :options="views" presentation="icon" />
+            <SegmentedControl v-model="period" :label="t('components.controls.range')" :options="periods" />
+            <SegmentedControl v-model="view" :label="t('components.controls.view')" :options="views" presentation="icon" />
           </div>
         </div>
         <div class="button-example-row">
-          <span class="button-example-label">深色 · 主按钮</span>
-          <SegmentedControl v-model="darkPeriod" class="dark-segment-example" label="深色统计范围" :options="periods" variant="dark" />
+          <span class="button-example-label">{{ t('components.controls.darkVariants') }}</span>
+          <SegmentedControl v-model="darkPeriod" class="dark-segment-example" :label="t('components.controls.darkRange')" :options="periods" variant="dark" />
         </div>
       </div>
       <p role="status">{{ periods.find(({ value }) => value === period)?.label }} · {{ views.find(({ value }) => value === view)?.label }}</p>
     </template>
     <template v-else-if="props.kind === 'Kbd'">
-      <div class="control-actions"><Kbd>Esc</Kbd><span>关闭</span></div>
-      <div class="control-actions"><Kbd>Ctrl</Kbd><span>+</span><Kbd>K</Kbd><span>搜索</span></div>
-      <p>仅展示键位，示例不会执行快捷键。</p>
+      <div class="control-actions"><Kbd>Esc</Kbd><span>{{ t('components.controls.close') }}</span></div>
+      <div class="control-actions"><Kbd>Ctrl</Kbd><span>+</span><Kbd>K</Kbd><span>{{ t('components.controls.searchAction') }}</span></div>
+      <p>{{ t('components.controls.kbdHelp') }}</p>
     </template>
     <template v-else-if="props.kind === 'Switch'">
-      <Switch v-model="active" label="自动刷新" description="开启后自动更新工作区内容。" />
-      <Switch :model-value="true" label="随系统启动" disabled />
-      <div class="control-actions"><span aria-hidden="true">紧凑开关</span><Switch v-model="compactActive" label="紧凑开关" hide-label /></div>
-      <p role="status">自动刷新：{{ active ? '已开启' : '已关闭' }}</p>
+      <Switch v-model="active" :label="t('components.controls.autoRefresh')" :description="t('components.controls.autoRefreshDescription')" />
+      <Switch :model-value="true" :label="t('components.controls.launch')" disabled />
+      <div class="control-actions"><span aria-hidden="true">{{ t('components.controls.compactSwitch') }}</span><Switch v-model="compactActive" :label="t('components.controls.compactSwitch')" hide-label /></div>
+      <p role="status">{{ t(active ? 'components.controls.isOn' : 'components.controls.isOff') }}</p>
     </template>
     <template v-else-if="props.kind === 'SelectField'">
-      <SelectField v-model="selection" label="显示密度" :options="displayOptions" placeholder="请选择"
-        description="展开后试试方向键选择，也可以用 Esc 关闭。" />
-      <p role="status">当前选项：{{ displayLabel }}</p>
+      <SelectField v-model="selection" :label="t('components.controls.density')" :options="displayOptions" :placeholder="t('components.controls.select')"
+        :description="t('components.controls.selectHelp')" />
+      <p role="status">{{ t('components.controls.currentOption', { option: displayLabel }) }}</p>
     </template>
     <template v-else-if="props.kind === 'TextField'">
       <form class="control-form" @submit.prevent="validate">
-        <TextField v-model="projectName" name="workspace" label="工作区名称" autocomplete="off" maxlength="30"
-          placeholder="例如：个人工作台" description="最多输入 30 个字符。" :error="fieldError" />
-        <Button variant="primary" type="submit" size="sm">验证名称</Button>
+        <TextField v-model="projectName" name="workspace" :label="t('components.controls.workspaceName')" autocomplete="off" maxlength="30"
+          :placeholder="t('components.controls.namePlaceholder')" :description="t('components.controls.nameLength')" :error="fieldError" />
+        <Button variant="primary" type="submit" size="sm">{{ t('components.controls.validate') }}</Button>
       </form>
-      <p role="status">{{ status }}</p>
+      <p role="status">{{ t(status, status === 'components.controls.nameAccepted' ? { name: validatedName } : undefined) }}</p>
     </template>
     <template v-else>
-      <Checkbox v-model="checked" label="包含已归档项目" />
-      <Checkbox :model-value="true" label="包含当前工作区" disabled />
-      <Checkbox v-model="smallChecked" size="sm" label="小号 · 包含已完成待办" />
-      <p role="status">{{ checked ? '显示全部项目' : '仅显示活跃项目' }}</p>
+      <Checkbox v-model="checked" :label="t('components.controls.includeArchived')" />
+      <Checkbox :model-value="true" :label="t('components.controls.includeWorkspace')" disabled />
+      <Checkbox v-model="smallChecked" size="sm" :label="t('components.controls.includeCompleted')" />
+      <p role="status">{{ checked ? t('components.controls.allProjects') : t('components.controls.activeProjects') }}</p>
     </template>
   </div>
 </template>

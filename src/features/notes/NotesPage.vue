@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { activeLocale, t } from '../../localization'
 import { ArchiveIcon, DownloadIcon, EyeIcon, FileTextIcon, FolderOpenIcon, PlusIcon, RefreshIcon, UploadIcon } from '../../ui/icons'
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 import type { NotesEntry } from '../../contracts/notes'
 import { ActionMenu, Button, ConfirmDialog, Dialog, EmptyState, FileField, IconButton, InlineNotice, LoadingState,
   PageHeading, SelectField, SurfacePanel, TextField, ZhijianIcons, vTooltip } from '../../ui'
+import { titleWithSuffix } from './note-title'
 import NotesBreadcrumb from './NotesBreadcrumb.vue'
 import NotesLibrary from './NotesLibrary.vue'
 import NotesSyncDialog from './NotesSyncDialog.vue'
@@ -28,7 +30,7 @@ const layoutReady = ref(false)
 const drawerOpen = ref(false)
 const directoryId = useId()
 const directoryVisible = computed(() => compact.value ? drawerOpen.value : directoryOpen.value)
-const directoryToggleLabel = computed(() => directoryVisible.value ? '收起目录' : '展开目录')
+const directoryToggleLabel = computed(() => directoryVisible.value ? t('notes.hideDirectory') : t('notes.showDirectory'))
 const reading = ref(false)
 const sourceMode = ref(false)
 const trashOpen = ref(false)
@@ -59,32 +61,34 @@ const activeFolder = computed(() => current.value?.kind === 'folder' ? current.v
 const folderChildren = computed(() => live.value.filter(item => item.parentId === destination.value)
   .sort((a, b) => a.kind === b.kind ? a.title.localeCompare(b.title, 'zh-CN') : a.kind === 'folder' ? -1 : 1))
 const menu = computed(() => [
-  ...(current.value ? [{ id: 'rename', label: '重命名', icon: ZhijianIcons.PencilIcon }, { id: 'move', label: '移动到…', icon: FolderOpenIcon },
+  ...(current.value ? [{ id: 'rename', label: t('notes.rename'), icon: ZhijianIcons.PencilIcon }, { id: 'move', label: t('notes.move'), icon: FolderOpenIcon },
     ...(current.value.kind === 'document' ? [
-      { id: 'read', label: reading.value ? '继续编辑' : '阅读模式', icon: EyeIcon, disabled: !documentReady.value },
-      { id: 'export', label: '导出 Markdown', icon: DownloadIcon, disabled: !documentReady.value },
+      { id: 'read', label: reading.value ? t('notes.backToEdit') : t('notes.readMode'), icon: EyeIcon, disabled: !documentReady.value },
+      { id: 'export', label: t('notes.exportMarkdown'), icon: DownloadIcon, disabled: !documentReady.value },
     ] : []),
-    { id: 'delete', label: '移入回收站', icon: ArchiveIcon }] : []),
-  { id: 'import', label: '导入 Markdown', icon: UploadIcon }, { id: 'backup', label: '导出整库备份', icon: DownloadIcon },
-  { id: 'restore', label: '从备份恢复', icon: UploadIcon }, { id: 'trash', label: '回收站', icon: ArchiveIcon },
-  { id: 'drafts', label: '本机草稿', icon: FileTextIcon },
-  ...(sync.session.value ? [{ id: 'sync', label: conflict.value ? '处理同步冲突' : '立即同步笔记', icon: RefreshIcon }] : []),
+    { id: 'delete', label: t('notes.trashAction'), icon: ArchiveIcon }] : []),
+  { id: 'import', label: t('notes.importMarkdown'), icon: UploadIcon }, { id: 'backup', label: t('notes.backup'), icon: DownloadIcon },
+  { id: 'restore', label: t('notes.restoreBackup'), icon: UploadIcon }, { id: 'trash', label: t('notes.trash'), icon: ArchiveIcon },
+  { id: 'drafts', label: t('notes.drafts'), icon: FileTextIcon },
+  ...(sync.session.value ? [{ id: 'sync', label: conflict.value ? t('notes.resolveSync') : t('notes.syncNow'), icon: RefreshIcon }] : []),
 ])
 const folderChoices = computed(() => {
   const item = target.value
   const excluded = new Set(item ? [item.id, ...descendants(library.value.entries, item.id).map(child => child.id)] : [])
-  return [{ value: '', label: '根目录' }, ...live.value.filter(node => node.kind === 'folder' && !excluded.has(node.id))
+  return [{ value: '', label: t('notes.root') }, ...live.value.filter(node => node.kind === 'folder' && !excluded.has(node.id))
     .map(node => ({ value: node.id, label: props.workspace.paths(node.id).map(parent => parent.title).join(' / ') }))
     .sort((a, b) => a.label.localeCompare(b.label, 'zh-CN'))]
 })
-const descriptions = { folder: '新建文件夹', rename: '重命名', move: '移动到文件夹', import: '导入 Markdown', restore: '从备份恢复' }
+const actionTitleKeys = { folder: 'notes.newFolder', rename: 'notes.rename', move: 'notes.moveToFolder', import: 'notes.importMarkdown', restore: 'notes.restoreBackup' } as const
 const previewTooLarge = computed(() => reading.value && new TextEncoder().encode(body.value).length > maxBodyBytes)
 const rendered = computed(() => reading.value && !previewTooLarge.value ? renderMarkdown(body.value) : '')
 const deleteDescription = computed(() => {
   if (!deleting.value) return ''
   const { item, permanent } = deleting.value
   const count = descendants(library.value.entries, item.id).length
-  return `「${item.title}」${count ? `及其中的 ${count} 个文件夹或文档` : ''}${permanent ? '将永久删除。' : '将移入回收站，可稍后恢复。'}`
+  return count
+    ? t(permanent ? 'notes.permanentWithItems' : 'notes.trashWithItems', { title: item.title, count }, count)
+    : t(permanent ? 'notes.permanentDescription' : 'notes.trashDescription', { title: item.title })
 })
 let resize: ResizeObserver | undefined
 let layoutReadyFrame: number | undefined
@@ -126,7 +130,7 @@ watch([openedId, editor, reading, wantsFocus], async () => {
 })
 
 function errorText(cause: unknown) {
-  return cause instanceof Error ? cause.message : '操作失败，请重试。'
+  return cause instanceof Error ? cause.message : t('todos.operationFailed')
 }
 
 async function perform(run: () => Promise<void>, inDialog = false) {
@@ -143,8 +147,8 @@ async function perform(run: () => Promise<void>, inDialog = false) {
 
 function untitled() {
   const titles = new Set(folderChildren.value.map(item => item.title))
-  let title = '无标题'
-  for (let index = 2; titles.has(title); index++) title = `无标题 ${index}`
+  let title = t('notes.untitled')
+  for (let index = 2; titles.has(title); index++) title = t('notes.untitledNumber', { number: index })
   return title
 }
 
@@ -200,12 +204,12 @@ async function submitAction() {
     if (action.value === 'folder') await props.workspace.create('folder', value.value, destination.value)
     if (action.value === 'rename' && item) {
       const latest = props.workspace.byId.value.get(item.id)
-      if (!latest || latest.title !== item.title) throw new Error('名称已在另一窗口修改，请重新打开。')
+      if (!latest || latest.title !== item.title) throw new Error(t('notes.renamedElsewhere'))
       await props.workspace.change(latest, { title: value.value })
     }
     if (action.value === 'move' && item) {
       const latest = props.workspace.byId.value.get(item.id)
-      if (!latest || latest.parentId !== item.parentId) throw new Error('文件夹位置已修改，请重新打开。')
+      if (!latest || latest.parentId !== item.parentId) throw new Error(t('notes.movedElsewhere'))
       await props.workspace.change(latest, { parentId: value.value || null })
       if (value.value) {
         const parent = props.workspace.byId.value.get(value.value)
@@ -214,18 +218,18 @@ async function submitAction() {
     }
     if (action.value === 'import') {
       const source = file.value
-      if (!source || !/\.(md|markdown)$/i.test(source.name)) throw new Error('请选择 Markdown 文件。')
-      if (source.size > maxBodyBytes) throw new Error('单篇 Markdown 超过 96 KiB。')
+      if (!source || !/\.(md|markdown)$/i.test(source.name)) throw new Error(t('notes.chooseMarkdown'))
+      if (source.size > maxBodyBytes) throw new Error(t('notes.markdownTooLarge'))
       const markdown = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await source.arrayBuffer())
-      const title = source.name.replace(/\.(md|markdown)$/i, '').trim().slice(0, 80) || '无标题'
+      const title = source.name.replace(/\.(md|markdown)$/i, '').trim().slice(0, 80) || t('notes.untitled')
       await props.workspace.create('document', title, destination.value, markdown)
       reading.value = false
     }
     if (action.value === 'restore') {
       const source = file.value
-      if (!source) throw new Error('请选择笔记备份文件。')
-      if (source.size > maxBackupBytes) throw new Error('备份文件过大。')
-      if (documentReady.value && !await save()) throw new Error('请先保存或导出当前草稿。')
+      if (!source) throw new Error(t('notes.chooseBackup'))
+      if (source.size > maxBackupBytes) throw new Error(t('notes.backupTooLarge'))
+      if (documentReady.value && !await save()) throw new Error(t('notes.saveOrExportFirst'))
       await props.workspace.restoreBackup(source)
       selected.value = ''
     }
@@ -233,9 +237,9 @@ async function submitAction() {
   }, true)
 }
 
-function exportMarkdown(markdown = body.value, title = current.value?.title ?? '无标题') {
+function exportMarkdown(markdown = body.value, title = current.value?.title ?? t('notes.untitled')) {
   const safeName = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/g, '')
-  downloadNotesFile((safeName || '无标题') + '.md', markdown, 'text/markdown;charset=utf-8')
+  downloadNotesFile((safeName || t('notes.untitled')) + '.md', markdown, 'text/markdown;charset=utf-8')
 }
 
 function selectMenu(id: string) {
@@ -249,7 +253,7 @@ function selectMenu(id: string) {
   }
   else if (id === 'export') exportMarkdown()
   else if (id === 'backup') void perform(async () => {
-    if (documentReady.value && !await save()) throw new Error('请先保存或导出当前草稿。')
+    if (documentReady.value && !await save()) throw new Error(t('notes.saveOrExportFirst'))
     await props.workspace.exportBackup()
   })
   else if (id === 'drafts') void perform(async () => { looseDrafts.value = await readDrafts(); draftsOpen.value = true })
@@ -264,11 +268,11 @@ async function remove() {
   const removal = deleting.value
   if (!removal) return
   await perform(async () => {
-    if (documentReady.value && !await save()) throw new Error('请先保存或导出当前草稿。')
+    if (documentReady.value && !await save()) throw new Error(t('notes.saveOrExportFirst'))
     const item = props.workspace.byId.value.get(removal.item.id)
-    if (!item) throw new Error('节点已删除，请重新读取目录。')
+    if (!item) throw new Error(t('notes.nodeGone'))
     if (removal.permanent) {
-      if (item.deletedAt === null) throw new Error('节点已从回收站恢复。')
+      if (item.deletedAt === null) throw new Error(t('notes.nodeRestored'))
       await props.workspace.removeForever(item)
     } else {
       await props.workspace.change(item, { deletedAt: Date.now() })
@@ -280,7 +284,7 @@ async function remove() {
 
 async function recoverCopy(draft: NotesDraft) {
   await perform(async () => {
-    await props.workspace.create('document', draft.title.slice(0, 74) + '（草稿）', destination.value, draft.markdown)
+    await props.workspace.create('document', titleWithSuffix(draft.title, t('notes.draftSuffix')), destination.value, draft.markdown)
     await discardDraft(draft.id)
     looseDrafts.value = looseDrafts.value.filter(item => item.id !== draft.id)
     draftsOpen.value = false
@@ -304,21 +308,21 @@ async function openLink(event: MouseEvent) {
 </script>
 
 <template>
-  <section ref="pane" class="notes-page" aria-label="笔记工作区" @keydown="keyboard">
-    <PageHeading class="notes-heading" :title="currentDocument?.title ?? '笔记文档'" description="新建、整理和编辑 Markdown 文档。">
+  <section ref="pane" class="notes-page" :aria-label="t('notes.workspace')" @keydown="keyboard">
+    <PageHeading class="notes-heading" :title="currentDocument?.title ?? t('notes.heading')" :description="t('notes.description')">
       <template v-if="currentDocument" #description>
         <NotesBreadcrumb :folders="path" @navigate="navigatePath" />
       </template>
       <template #actions>
         <div class="document-actions" :class="{ 'is-placeholder': !currentDocument }" :inert="!currentDocument">
-          <Button v-if="reading" size="sm" variant="secondary" :disabled="!documentReady" @click="resumeEditing">继续编辑</Button>
-          <IconButton v-else v-tooltip:bottom="'源码'" class="source-toggle" :icon="ZhijianIcons.CodeIcon" label="源码"
+          <Button v-if="reading" size="sm" variant="secondary" :disabled="!documentReady" @click="resumeEditing">{{ t('notes.backToEdit') }}</Button>
+          <IconButton v-else v-tooltip:bottom="t('notes.source')" class="source-toggle" :icon="ZhijianIcons.CodeIcon" :label="t('notes.source')"
             size="sm" variant="secondary" :aria-pressed="sourceMode" @click="sourceMode = !sourceMode" />
-          <IconButton :icon="ZhijianIcons.PencilIcon" label="重命名文档" size="sm" variant="secondary" @click="showAction('rename')" />
+          <IconButton :icon="ZhijianIcons.PencilIcon" :label="t('notes.renameDoc')" size="sm" variant="secondary" @click="showAction('rename')" />
         </div>
-        <ActionMenu label="笔记操作" :items="menu" :disabled="busy || loading" @select="selectMenu">
+        <ActionMenu :label="t('notes.actions')" :items="menu" :disabled="busy || loading" @select="selectMenu">
           <template #default="{ triggerAttrs, openMenu }">
-            <IconButton v-bind="triggerAttrs" :icon="ZhijianIcons.MoreHorizontalIcon" label="笔记操作" size="sm"
+            <IconButton v-bind="triggerAttrs" :icon="ZhijianIcons.MoreHorizontalIcon" :label="t('notes.actions')" size="sm"
               variant="secondary" :disabled="busy || loading" @click="openMenu" />
           </template>
         </ActionMenu>
@@ -332,40 +336,40 @@ async function openLink(event: MouseEvent) {
       <div class="notes-content">
         <SurfacePanel as="section" variant="raised" corners="all" class="notes-surface"
           :class="currentDocument ? 'writing-surface' : 'folder-page'"
-          :aria-label="currentDocument ? '文档内容' : '文件夹内容'">
-          <LoadingState v-if="loading" class="notes-surface-status" label="正在读取本机笔记…" />
+          :aria-label="currentDocument ? t('notes.documentContent') : t('notes.folderContent')">
+          <LoadingState v-if="loading" class="notes-surface-status" :label="t('notes.loading')" />
           <InlineNotice v-else-if="error" tone="warning" role="alert">
             {{ error }}
-            <template #actions><Button size="sm" @click="workspace.refresh()">重新读取</Button></template>
+            <template #actions><Button size="sm" @click="workspace.refresh()">{{ t('common.reload') }}</Button></template>
           </InlineNotice>
           <template v-else-if="currentDocument">
             <div v-if="ownsBodyState && (bodyError || recovery.length)" class="note-body-notices">
               <InlineNotice v-if="bodyError" tone="warning" role="alert">
                 {{ bodyError }}
                 <template #actions>
-                  <Button v-if="documentReady" size="sm" @click="save()">重试保存</Button>
-                  <Button v-if="documentReady && draftConflict" size="sm" @click="perform(keepCopy)">另存副本</Button>
-                  <Button v-if="documentReady" size="sm" @click="exportMarkdown()">导出当前内容</Button>
+                  <Button v-if="documentReady" size="sm" @click="save()">{{ t('notes.retrySave') }}</Button>
+                  <Button v-if="documentReady && draftConflict" size="sm" @click="perform(keepCopy)">{{ t('notes.keepCopy') }}</Button>
+                  <Button v-if="documentReady" size="sm" @click="exportMarkdown()">{{ t('notes.exportCurrent') }}</Button>
                 </template>
               </InlineNotice>
               <InlineNotice v-for="draft in recovery" :key="draft.id" tone="warning">
-                发现可恢复的本机草稿 · {{ new Date(draft.updatedAt).toLocaleString('zh-CN') }}
+                {{ t('notes.recoverableDraft', { date: new Date(draft.updatedAt).toLocaleString(activeLocale) }) }}
                 <template #actions>
-                  <Button size="sm" @click="recoverAndEdit(draft)">恢复草稿</Button>
-                  <Button size="sm" variant="ghost" @click="exportMarkdown(draft.markdown, draft.title)">导出草稿</Button>
-                  <Button size="sm" variant="ghost" @click="perform(() => discard(draft))">清除此草稿</Button>
+                  <Button size="sm" @click="recoverAndEdit(draft)">{{ t('notes.recoverDraft') }}</Button>
+                  <Button size="sm" variant="ghost" @click="exportMarkdown(draft.markdown, draft.title)">{{ t('notes.exportDraft') }}</Button>
+                  <Button size="sm" variant="ghost" @click="perform(() => discard(draft))">{{ t('notes.clearDraft') }}</Button>
                 </template>
               </InlineNotice>
             </div>
-            <p v-if="pendingBody && showBodyLoading" class="notes-surface-status" role="status">正在读取正文…</p>
+            <p v-if="pendingBody && showBodyLoading" class="notes-surface-status" role="status">{{ t('notes.loadingBody') }}</p>
             <template v-if="documentReady">
-              <section v-show="!reading" class="write-panel" aria-label="Markdown 编辑">
+              <section v-show="!reading" class="write-panel" :aria-label="t('notes.editorRegion')">
                 <MarkdownEditor :key="openedId" ref="editor" :source="body" :source-mode="sourceMode" @change="change" />
               </section>
-              <section v-if="reading" class="preview-panel" aria-label="Markdown 阅读">
-                <p v-if="previewTooLarge" class="empty-preview">正文超过 96 KiB。可在编辑区继续整理或导出当前内容。</p>
+              <section v-if="reading" class="preview-panel" :aria-label="t('notes.readingRegion')">
+                <p v-if="previewTooLarge" class="empty-preview">{{ t('notes.bodyTooLarge') }}</p>
                 <article v-else-if="body.trim()" class="note-reading" @click="openLink" v-html="rendered" />
-                <p v-else class="empty-preview">还没有正文</p>
+                <p v-else class="empty-preview">{{ t('notes.emptyBody') }}</p>
               </section>
             </template>
           </template>
@@ -373,10 +377,10 @@ async function openLink(event: MouseEvent) {
             <header>
               <div class="folder-title">
                 <component :is="activeFolder ? FolderOpenIcon : FileTextIcon" class="zj-icon" aria-hidden="true" />
-                <h2>{{ activeFolder?.title ?? '根目录' }}</h2>
+                <h2>{{ activeFolder?.title ?? t('notes.root') }}</h2>
               </div>
               <Button v-if="folderChildren.length" size="sm" variant="primary" :disabled="busy" @click="perform(createDocument)">
-                <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>新建文档
+                <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>{{ t('notes.newDoc') }}
               </Button>
             </header>
             <ul v-if="folderChildren.length" class="folder-children">
@@ -386,67 +390,68 @@ async function openLink(event: MouseEvent) {
                 </button>
               </li>
             </ul>
-            <EmptyState v-else class="folder-empty" :title="tree.length ? '此文件夹为空' : '还没有文档'">
+            <EmptyState v-else class="folder-empty" :title="tree.length ? t('notes.emptyFolder') : t('notes.emptyLibrary')">
               <template #icon><ZhijianIcons.BookOpenIcon class="zj-icon" aria-hidden="true" /></template>
               <template #actions>
                 <Button size="sm" variant="primary" :disabled="busy" @click="perform(createDocument)">
-                  <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>新建文档
+                  <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>{{ t('notes.newDoc') }}
                 </Button>
-                <Button size="sm" variant="ghost" :disabled="busy" @click="showAction('folder')">新建文件夹</Button>
+                <Button size="sm" variant="ghost" :disabled="busy" @click="showAction('folder')">{{ t('notes.newFolder') }}</Button>
               </template>
             </EmptyState>
           </template>
         </SurfacePanel>
       </div>
       <div v-if="!compact" class="notes-directory-track" :inert="!directoryOpen" :aria-hidden="!directoryOpen">
-        <SurfacePanel :id="directoryId" class="notes-directory" role="complementary" aria-label="文档目录面板">
+        <SurfacePanel :id="directoryId" class="notes-directory" role="complementary" :aria-label="t('notes.directoryPanel')">
           <NotesLibrary :workspace="workspace" @create="createFromDirectory" />
         </SurfacePanel>
       </div>
     </div>
 
-    <Dialog v-if="compact" :id="directoryId" v-model:open="drawerOpen" title="文档目录" size="sm" class="notes-directory-drawer">
+    <Dialog :close-label="t('common.closeDialog')" v-if="compact" :id="directoryId" v-model:open="drawerOpen" :title="t('notes.directory')" size="sm" class="notes-directory-drawer">
       <NotesLibrary in-drawer :workspace="workspace" @navigate="drawerOpen = false" @create="createFromDirectory" />
     </Dialog>
-    <Dialog v-if="action" :open="true" :title="descriptions[action]" size="sm" :dismissible="!busy"
+    <Dialog :close-label="t('common.closeDialog')" v-if="action" :open="true" :title="t(actionTitleKeys[action])" size="sm" :dismissible="!busy"
       @update:open="open => { if (!open) action = undefined }">
       <form class="notes-form" @submit.prevent="submitAction">
-        <TextField v-if="action === 'folder' || action === 'rename'" v-model="value" label="名称" maxlength="80" required autofocus />
-        <SelectField v-else-if="action === 'move'" v-model="value" label="目标文件夹" :options="folderChoices" />
+        <TextField v-if="action === 'folder' || action === 'rename'" v-model="value" :label="t('notes.name')" maxlength="80" required autofocus />
+        <SelectField v-else-if="action === 'move'" v-model="value" :label="t('notes.targetFolder')" :options="folderChoices" />
         <template v-else>
-          <p v-if="action === 'restore'">将替换本机目录和已保存正文。已连接账号时，该变更将参与下一次同步。建议先导出当前备份。</p>
-          <FileField v-model="file" label="选择文件" :accept="action === 'import' ? '.md,.markdown' : '.json'" :disabled="busy" />
+          <p v-if="action === 'restore'">{{ t('notes.restoreWarning') }}</p>
+          <FileField v-model="file" :label="t('common.chooseFile')" :choose-label="t('common.chooseFile')" :empty-label="t('common.noFile')"
+            :clear-label="t('common.clear')" :clear-aria-label="t('common.clearField', { label: t('common.chooseFile') })" :accept="action === 'import' ? '.md,.markdown' : '.json'" :disabled="busy" />
         </template>
         <InlineNotice v-if="actionError" tone="warning" role="alert">{{ actionError }}</InlineNotice>
         <div class="form-actions">
-          <Button size="sm" :disabled="busy" @click="action = undefined">取消</Button>
-          <Button type="submit" size="sm" variant="primary" :disabled="busy">{{ action === 'restore' ? '替换本机笔记' : '确认' }}</Button>
+          <Button size="sm" :disabled="busy" @click="action = undefined">{{ t('common.cancel') }}</Button>
+          <Button type="submit" size="sm" variant="primary" :disabled="busy">{{ action === 'restore' ? t('notes.replaceLibrary') : t('common.confirm') }}</Button>
         </div>
       </form>
     </Dialog>
-    <Dialog v-model:open="trashOpen" title="笔记回收站" :dismissible="!busy">
+    <Dialog :close-label="t('common.closeDialog')" v-model:open="trashOpen" :title="t('notes.trashDialog')" :dismissible="!busy">
       <ul v-if="trash.length" class="recovery-list">
         <li v-for="item in trash" :key="item.id">
           <span>{{ item.title }}</span>
-          <Button size="sm" :disabled="busy" @click="perform(() => workspace.restore(item), true)">恢复</Button>
-          <Button size="sm" variant="ghost" :disabled="busy" @click="actionError = ''; deleting = { item, permanent: true }">永久删除</Button>
+          <Button size="sm" :disabled="busy" @click="perform(() => workspace.restore(item), true)">{{ t('common.restore') }}</Button>
+          <Button size="sm" variant="ghost" :disabled="busy" @click="actionError = ''; deleting = { item, permanent: true }">{{ t('notes.permanentDelete') }}</Button>
         </li>
       </ul>
-      <EmptyState v-else title="回收站为空" />
+      <EmptyState v-else :title="t('notes.emptyTrash')" />
       <InlineNotice v-if="actionError && !deleting" tone="warning" role="alert">{{ actionError }}</InlineNotice>
     </Dialog>
-    <ConfirmDialog v-if="deleting" :open="true" :title="deleting.permanent ? '永久删除' : '移入回收站'" :description="deleteDescription"
-      :confirm-label="deleting.permanent ? '永久删除' : '移入回收站'" :error="actionError" :busy="busy"
+    <ConfirmDialog :close-label="t('common.closeDialog')" :cancel-label="t('common.cancel')" v-if="deleting" :open="true" :title="deleting.permanent ? t('notes.permanentDelete') : t('notes.trashAction')" :description="deleteDescription"
+      :confirm-label="deleting.permanent ? t('notes.permanentDelete') : t('notes.trashAction')" :error="actionError" :busy="busy"
       @update:open="open => { if (!open) deleting = undefined }" @confirm="remove" />
-    <Dialog v-model:open="draftsOpen" title="本机草稿" :dismissible="!busy">
+    <Dialog :close-label="t('common.closeDialog')" v-model:open="draftsOpen" :title="t('notes.drafts')" :dismissible="!busy">
       <ul v-if="looseDrafts.length" class="recovery-list">
         <li v-for="draft in looseDrafts" :key="draft.id">
           <span>{{ draft.title }}</span>
-          <Button size="sm" :disabled="busy" @click="recoverCopy(draft)">恢复为副本</Button>
-          <Button size="sm" variant="ghost" @click="exportMarkdown(draft.markdown, draft.title)">导出</Button>
+          <Button size="sm" :disabled="busy" @click="recoverCopy(draft)">{{ t('notes.restoreCopy') }}</Button>
+          <Button size="sm" variant="ghost" @click="exportMarkdown(draft.markdown, draft.title)">{{ t('common.export') }}</Button>
         </li>
       </ul>
-      <EmptyState v-else title="没有待恢复的草稿" />
+      <EmptyState v-else :title="t('notes.emptyDrafts')" />
     </Dialog>
     <NotesSyncDialog v-model:open="syncOpen" :workspace="workspace" />
   </section>

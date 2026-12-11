@@ -184,7 +184,7 @@ function replayedCreation(projects: Project[], input: Command) {
 function findProject(projects: Project[], id: string, createInbox = false) {
   const existing = projects.find((project) => project.id === id)
   if (existing) return existing
-  if (id !== inboxProjectId || !createInbox) throw new ApiError(404, '项目不存在。')
+  if (id !== inboxProjectId || !createInbox) throw new ApiError(404, '项目不存在。', 'project_not_found')
   const inbox: Project = { id, title: inboxTitle, archived: false, tasks: [] }
   projects.push(inbox)
   return inbox
@@ -196,10 +196,10 @@ function changeTask(projects: Project[], input: Extract<Command, { projectId: st
     input.projectId,
     input.type === 'task.create' || input.type === 'task.restore',
   )
-  if (project.archived) throw new ApiError(409, '请先恢复项目，再编辑其中的任务。')
+  if (project.archived) throw new ApiError(409, '请先恢复项目，再编辑其中的任务。', 'project_archived_tasks')
   const task = project.tasks.find(({ id }) => id === input.id)
   if (input.type === 'task.create') {
-    if (task) throw new ApiError(409, '任务已添加，可打开任务详情编辑。')
+    if (task) throw new ApiError(409, '任务已添加，可打开任务详情编辑。', 'task_already_added')
     project.tasks.push({
       id: input.id,
       title: input.title,
@@ -211,11 +211,11 @@ function changeTask(projects: Project[], input: Extract<Command, { projectId: st
     return true
   }
   if (input.type === 'task.restore') {
-    if (task) throw new ApiError(409, '任务已存在，无需恢复。')
+    if (task) throw new ApiError(409, '任务已存在，无需恢复。', 'task_already_exists')
     project.tasks.splice(input.index, 0, input.task)
     return true
   }
-  if (!task) throw new ApiError(404, '任务不存在。')
+  if (!task) throw new ApiError(404, '任务不存在。', 'task_not_found')
   switch (input.type) {
     case 'task.delete':
       project.tasks.splice(project.tasks.indexOf(task), 1)
@@ -236,9 +236,9 @@ function changeTask(projects: Project[], input: Extract<Command, { projectId: st
         return false
       if (destination !== project.id) {
         const target = findProject(projects, destination, true)
-        if (target.archived) throw new ApiError(409, '不能将任务移入已归档项目。')
+        if (target.archived) throw new ApiError(409, '不能将任务移入已归档项目。', 'project_archived_target')
         if (target.tasks.some((item) => item.id === task.id))
-          throw new ApiError(409, '目标项目中已有同一任务。')
+          throw new ApiError(409, '目标项目中已有同一任务。', 'task_already_in_project')
         project.tasks.splice(project.tasks.indexOf(task), 1)
         target.tasks.push(task)
         if (project.id === inboxProjectId && !project.tasks.length)
@@ -258,7 +258,7 @@ function changeTask(projects: Project[], input: Extract<Command, { projectId: st
     case 'task.reorder': {
       const { tasks } = project
       const slots = tasks.flatMap((item, index) => (item.completed === task.completed ? [index] : []))
-      if (input.index >= slots.length) throw new ApiError(400, '待办位置超出范围。')
+      if (input.index >= slots.length) throw new ApiError(400, '待办位置超出范围。', 'task_position_invalid')
       const from = slots.indexOf(tasks.indexOf(task))
       if (from === input.index) return false
       const ordered = slots.map((index) => tasks[index])
@@ -287,24 +287,24 @@ function applyProjectDetails(project: Project, details: Pick<Project, 'descripti
 
 function applyCommand(projects: Project[], input: Exclude<Command, { type: 'board.replace' }>) {
   if ('projectId' in input) return changeTask(projects, input)
-  if (input.id === inboxProjectId) throw new ApiError(400, '收件箱由清单管理。')
+  if (input.id === inboxProjectId) throw new ApiError(400, '收件箱由清单管理。', 'inbox_managed')
   const project = projects.find(({ id }) => id === input.id)
   if (input.type === 'project.create') {
-    if (project) throw new ApiError(409, '项目已创建，可打开项目设置编辑。')
+    if (project) throw new ApiError(409, '项目已创建，可打开项目设置编辑。', 'project_already_exists')
     const created = { id: input.id, title: input.title, archived: false, tasks: [] }
     applyProjectDetails(created, input)
     projects.push(created)
     return true
   }
-  if (!project) throw new ApiError(404, '项目不存在。')
+  if (!project) throw new ApiError(404, '项目不存在。', 'project_not_found')
   switch (input.type) {
     case 'project.rename':
-      if (project.archived) throw new ApiError(409, '请先恢复项目，再编辑项目。')
+      if (project.archived) throw new ApiError(409, '请先恢复项目，再编辑项目。', 'project_archived_edit')
       if (project.title === input.title) return false
       project.title = input.title
       return true
     case 'project.edit':
-      if (project.archived) throw new ApiError(409, '请先恢复项目，再编辑项目。')
+      if (project.archived) throw new ApiError(409, '请先恢复项目，再编辑项目。', 'project_archived_edit')
       if (
         project.title === input.title &&
         (input.description ?? project.description ?? '') === (project.description ?? '') &&
@@ -322,11 +322,12 @@ function applyCommand(projects: Project[], input: Exclude<Command, { type: 'boar
       project.archived = input.archived
       return true
     case 'project.reorder': {
-      if (project.archived) throw new ApiError(409, '请先恢复项目，再调整顺序。')
+      if (project.archived) throw new ApiError(409, '请先恢复项目，再调整顺序。', 'project_archived_reorder')
       const slots = projects.flatMap((item, index) =>
         item.archived || item.id === inboxProjectId ? [] : [index],
       )
-      if (input.index >= slots.length) throw new ApiError(400, '项目位置超出范围。')
+      if (input.index >= slots.length)
+        throw new ApiError(400, '项目位置超出范围。', 'project_position_invalid')
       const ordered = slots.map((index) => projects[index])
       const from = ordered.indexOf(project)
       if (from === input.index) return false
@@ -370,7 +371,7 @@ export const projectTodoRoutes: FastifyPluginAsync<{ db: Pool; access: AccessCon
         Buffer.byteLength(JSON.stringify({ revision: board.revision, projects: board.projects })) >
         maxResponseBytes
       )
-        throw new ApiError(409, '项目板容量已满，可缩短已有任务说明后重试。')
+        throw new ApiError(409, '项目板容量已满，可缩短已有任务说明后重试。', 'task_list_full')
       const projects = JSON.stringify(board.projects)
       await connection.execute(
         `INSERT INTO aye_project_todos(owner_id,revision,projects) VALUES(?,?,?)

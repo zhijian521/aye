@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatDateTime, t } from '../../localization'
+import { paginationLabels } from '../../localization/pagination'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { Button, Dialog, EmptyState, InlineNotice, LoadingState, PageHeading, Pagination, SearchField, SelectField, SurfacePanel, TextField } from '../../ui'
 import { errorMessage, type Account, type AdminRecord, type Collection, type UserChange } from './account'
@@ -6,38 +8,46 @@ import { errorMessage, type Account, type AdminRecord, type Collection, type Use
 const props = defineProps<{ account: Account; view: Collection; title: string; description: string }>()
 const searchForm = useTemplateRef<HTMLFormElement>('searchForm')
 const inviteResult = useTemplateRef<HTMLElement>('inviteResult')
-const inviteStates: Record<string, string> = { available: '可用', used: '已使用', revoked: '已撤销', expired: '已过期' }
-const logActions: Record<string, string> = {
-  'auth.login': '登录成功',
-  'invite.create': '创建注册码',
-  'invite.redeem': '使用注册码',
-  'invite.revoke': '撤销注册码',
-  'user.edit': '编辑用户',
-  'user.enable': '恢复用户',
-  'user.disable': '停用用户',
-  'user.revoke': '撤销会话',
-}
-const logOptions = [{ value: '', label: '全部类型' }, ...Object.entries(logActions).map(([value, label]) => ({ value, label }))]
+const inviteStates = { available: 'admin.inviteAvailable', used: 'admin.inviteUsed', revoked: 'admin.inviteRevoked', expired: 'admin.inviteExpired' } as const
+const logActions = {
+  'auth.login': 'admin.loginSuccess',
+  'invite.create': 'admin.inviteCreate',
+  'invite.redeem': 'admin.inviteRedeem',
+  'invite.revoke': 'admin.inviteRevoke',
+  'user.edit': 'admin.userEdit',
+  'user.enable': 'admin.userEnable',
+  'user.disable': 'admin.userDisable',
+  'user.revoke': 'admin.userRevoke',
+} as const
+const logOptions = computed(() => [{ value: '', label: t('admin.allEvents') }, ...Object.entries(logActions).map(([value, label]) => ({ value, label: t(label) }))])
 function cell(row: AdminRecord, key: string) {
-  if (key === 'action' && typeof row.action === 'string') return logActions[row.action] ?? row.action
-  if (key === 'enabled') return row.enabled ? '启用' : '停用'
-  if (key === 'status') return inviteStates[String(row.status)] ?? '未知状态'
-  return row[key] ?? '—'
+  if (key === 'action' && typeof row.action === 'string') {
+    const action = Object.hasOwn(logActions, row.action) ? logActions[row.action as keyof typeof logActions] : undefined
+    return action ? t(action) : row.action
+  }
+  if (key === 'enabled') return t(row.enabled ? 'admin.enabled' : 'admin.disabledStatus')
+  if (key === 'status') {
+    const status = String(row.status)
+    return t(Object.hasOwn(inviteStates, status) ? inviteStates[status as keyof typeof inviteStates] : 'admin.unknownStatus')
+  }
+  const value = row[key]
+  if ((key === 'created_at' || key === 'expires_at') && typeof value === 'string') return formatDateTime(value)
+  return value ?? '—'
 }
 
-const columns = {
-  users: [['username', '用户名'], ['nickname', '昵称'], ['enabled', '状态'], ['note', '备注']],
-  invites: [['suffix', '尾号'], ['batch', '批次'], ['status', '状态'], ['expires_at', '有效至'], ['redeemed_by', '使用者']],
-  workspaces: [['username', '所有者'], ['created_at', '创建时间'], ['sessions', '有效会话'], ['client_version', '客户端版本']],
-  audit: [['created_at', '时间'], ['username', '操作者'], ['action', '操作类型'], ['target', '目标 ID']],
-}
-const searchPlaceholders = {
-  users: '搜索用户名、昵称或批次',
-  invites: '搜索注册码批次',
-  workspaces: '搜索所有者用户名',
-  audit: '搜索操作者用户名',
-}
-const searchPlaceholder = computed(() => searchPlaceholders[props.view])
+const columnKeys = {
+  users: [['username', 'account.username'], ['nickname', 'admin.nickname'], ['enabled', 'admin.status'], ['note', 'admin.note']],
+  invites: [['suffix', 'admin.suffix'], ['batch', 'admin.batch'], ['status', 'admin.status'], ['expires_at', 'admin.expiresAt'], ['redeemed_by', 'admin.redeemedBy']],
+  workspaces: [['username', 'admin.owner'], ['created_at', 'admin.createdAt'], ['sessions', 'admin.sessions'], ['client_version', 'admin.clientVersion']],
+  audit: [['created_at', 'admin.time'], ['username', 'admin.actor'], ['action', 'admin.event'], ['target', 'admin.targetId']],
+} as const
+const searchPlaceholderKeys = {
+  users: 'admin.findUsers',
+  invites: 'admin.findInvites',
+  workspaces: 'admin.findWorkspaces',
+  audit: 'admin.findAudit',
+} as const
+const searchPlaceholder = computed(() => t(searchPlaceholderKeys[props.view]))
 const query = ref('')
 const search = ref('')
 const logType = ref('')
@@ -58,8 +68,8 @@ const nickname = ref('')
 const note = ref('')
 const confirming = ref(false)
 const creating = ref(false)
-const labels = { edit: '编辑用户', enable: '恢复用户', disable: '停用用户', revoke: '撤销全部会话', 'revoke-invite': '撤销注册码' }
-const actionTitle = computed(() => labels[action.value])
+const actionKeys = { edit: 'admin.userEdit', enable: 'admin.userEnable', disable: 'admin.userDisable', revoke: 'admin.revokeAll', 'revoke-invite': 'admin.inviteRevoke' } as const
+const actionTitle = computed(() => t(actionKeys[action.value]))
 
 watch([page, search, appliedLogType, refresh], async (_, __, onCleanup) => {
   let current = true
@@ -145,61 +155,62 @@ async function saveChange() {
   <div class="admin-page">
     <PageHeading class="admin-heading" :title="title" :description="description">
       <template v-if="view === 'invites'" #actions>
-        <Button variant="primary" @click="startInvite">生成注册码</Button>
+        <Button variant="primary" @click="startInvite">{{ t('admin.generate') }}</Button>
       </template>
     </PageHeading>
     <SurfacePanel variant="quiet" class="admin-body">
-      <form ref="searchForm" class="admin-tools" role="search" :aria-label="`筛选${title}`" @submit.prevent="find" @reset.prevent="resetSearch">
+      <form ref="searchForm" class="admin-tools" role="search" :aria-label="t('admin.filter', { title })" @submit.prevent="find" @reset.prevent="resetSearch">
         <SearchField v-model="query" class="admin-search" :label="searchPlaceholder" :placeholder="searchPlaceholder" :maxlength="80" />
-        <SelectField v-if="view === 'audit'" v-model="logType" class="log-type" label="日志类型" :options="logOptions" />
+        <SelectField v-if="view === 'audit'" v-model="logType" class="log-type" :label="t('admin.logType')" :options="logOptions" />
         <div class="actions filter-actions">
-          <Button type="submit" variant="primary" :disabled="saving">搜索</Button>
-          <Button type="reset" :disabled="saving">重置</Button>
+          <Button type="submit" variant="primary" :disabled="saving">{{ t('common.search') }}</Button>
+          <Button type="reset" :disabled="saving">{{ t('common.reset') }}</Button>
         </div>
       </form>
-      <InlineNotice v-if="listError" role="alert" tone="danger">{{ listError }}<template #actions><Button size="sm" @click="refresh++">重试</Button></template></InlineNotice>
-      <LoadingState v-else-if="loading" label="正在读取…" />
-      <EmptyState v-else-if="!rows.length" class="admin-empty" role="status" title="没有匹配的记录" />
-      <div v-else class="records" tabindex="0" role="region" :aria-label="`${title}列表，可横向滚动`">
-        <table :aria-label="`${title}列表`"><thead><tr>
-          <th v-for="[key, label] in columns[view]" :key="key" scope="col">{{ label }}</th>
-          <th v-if="view === 'users' || view === 'invites'" scope="col">操作</th>
+      <InlineNotice v-if="listError" role="alert" tone="danger">{{ listError }}<template #actions><Button size="sm" @click="refresh++">{{ t('common.retry') }}</Button></template></InlineNotice>
+      <LoadingState v-else-if="loading" :label="t('common.loading')" />
+      <EmptyState v-else-if="!rows.length" class="admin-empty" role="status" :title="t('admin.empty')" />
+      <div v-else class="records" tabindex="0" role="region" :aria-label="t('admin.scrollList', { title })">
+        <table :aria-label="t('admin.list', { title })"><thead><tr>
+          <th v-for="[key, label] in columnKeys[view]" :key="key" scope="col">{{ t(label) }}</th>
+          <th v-if="view === 'users' || view === 'invites'" scope="col">{{ t('admin.actions') }}</th>
         </tr></thead><tbody><tr v-for="row in rows" :key="row.id">
-          <td v-for="[key] in columns[view]" :key="key">{{ cell(row, key) }}</td>
+          <td v-for="[key] in columnKeys[view]" :key="key">{{ cell(row, key) }}</td>
           <td v-if="view === 'users'">
             <div v-if="row.role !== 'admin'" class="actions">
-              <Button size="sm" @click="begin(row, 'edit')">编辑</Button>
-              <Button size="sm" @click="begin(row, row.enabled ? 'disable' : 'enable')">{{ row.enabled ? '停用' : '恢复' }}</Button>
-              <Button size="sm" @click="begin(row, 'revoke')">撤销会话</Button>
-            </div><span v-else>仅服务器维护</span>
+              <Button size="sm" @click="begin(row, 'edit')">{{ t('common.edit') }}</Button>
+              <Button size="sm" @click="begin(row, row.enabled ? 'disable' : 'enable')">{{ row.enabled ? t('admin.disabled') : t('common.restore') }}</Button>
+              <Button size="sm" @click="begin(row, 'revoke')">{{ t('admin.userRevoke') }}</Button>
+            </div><span v-else>{{ t('admin.managedServer') }}</span>
           </td>
-          <td v-if="view === 'invites'"><Button v-if="row.status === 'available'" size="sm" :disabled="saving" @click="begin(row, 'revoke-invite')">撤销</Button><span v-else>—</span></td>
+          <td v-if="view === 'invites'"><Button v-if="row.status === 'available'" size="sm" :disabled="saving" @click="begin(row, 'revoke-invite')">{{ t('admin.revoke') }}</Button><span v-else>—</span></td>
         </tr></tbody></table>
       </div>
-      <Pagination v-model="page" class="pager" size="sm" :label="`${title}分页`" :has-next-page="more" :disabled="loading || saving" />
+      <Pagination v-model="page" class="pager" size="sm" :label="t('admin.pagination', { title })" v-bind="paginationLabels"
+        :has-next-page="more" :disabled="loading || saving" />
     </SurfacePanel>
-    <Dialog v-if="view === 'invites'" v-model:open="creating" :title="codes.length ? '注册码已生成' : '生成注册码'"
-      :description="codes.length ? '完整注册码仅显示这一次，请复制并妥善保存。' : '每次生成一个，有效期 7 天。'"
+    <Dialog :close-label="t('common.closeDialog')" v-if="view === 'invites'" v-model:open="creating" :title="codes.length ? t('admin.inviteGenerated') : t('admin.generate')"
+      :description="codes.length ? t('admin.inviteOnce') : t('admin.inviteExpiry')"
       size="sm" :dismissible="!saving && !codes.length">
       <div v-if="codes.length" class="admin-body">
-        <div ref="inviteResult" tabindex="-1" role="group" aria-label="新生成的注册码"><code v-for="code in codes" class="invite-code" :key="code">{{ code }}</code></div>
-        <div class="actions dialog-actions"><Button variant="primary" @click="finishInvite">已保存</Button></div>
+        <div ref="inviteResult" tabindex="-1" role="group" :aria-label="t('admin.newInviteCode')"><code v-for="code in codes" class="invite-code" :key="code">{{ code }}</code></div>
+        <div class="actions dialog-actions"><Button variant="primary" @click="finishInvite">{{ t('admin.acknowledge') }}</Button></div>
       </div>
       <form v-else class="admin-body" @submit.prevent="generateInvite">
-        <TextField v-model="batch" required maxlength="80" label="新注册码批次" autofocus :disabled="saving" />
+        <TextField v-model="batch" required maxlength="80" :label="t('admin.newBatch')" autofocus :disabled="saving" />
         <InlineNotice v-if="actionError" role="alert" tone="danger">{{ actionError }}</InlineNotice>
         <div class="actions dialog-actions">
-          <Button :disabled="saving" @click="creating = false">取消</Button>
-          <Button type="submit" variant="primary" :loading="saving" :disabled="!batch.trim()">确认生成</Button>
+          <Button :disabled="saving" @click="creating = false">{{ t('common.cancel') }}</Button>
+          <Button type="submit" variant="primary" :loading="saving" :disabled="!batch.trim()">{{ t('admin.confirmGenerate') }}</Button>
         </div>
       </form>
     </Dialog>
-    <Dialog v-model:open="confirming" :title="actionTitle" :description="`操作对象：${target?.username ?? target?.suffix ?? ''}`" size="sm" :dismissible="!saving">
+    <Dialog :close-label="t('common.closeDialog')" v-model:open="confirming" :title="actionTitle" :description="t('admin.operationTarget', { name: String(target?.username ?? target?.suffix ?? '') })" size="sm" :dismissible="!saving">
       <form class="admin-body" @submit.prevent="saveChange">
-        <template v-if="action === 'edit'"><TextField v-model="nickname" label="昵称" required maxlength="80" /><TextField v-model="note" label="管理员备注" maxlength="240" /></template>
-        <p v-else>{{ action === 'disable' || action === 'revoke' ? '此用户现有的登录会话将立即失效。' : action === 'enable' ? '此用户将可重新登录。' : '撤销后，这个注册码不能再用于注册。' }}</p>
+        <template v-if="action === 'edit'"><TextField v-model="nickname" :label="t('admin.nickname')" required maxlength="80" /><TextField v-model="note" :label="t('admin.adminNote')" maxlength="240" /></template>
+        <p v-else>{{ action === 'disable' || action === 'revoke' ? t('admin.revocationWarning') : action === 'enable' ? t('admin.enableNote') : t('admin.inviteRevocationWarning') }}</p>
         <InlineNotice v-if="actionError" role="alert" tone="danger">{{ actionError }}</InlineNotice>
-        <div class="actions dialog-actions"><Button autofocus :disabled="saving" @click="confirming = false">取消</Button><Button type="submit" variant="primary" :loading="saving">确认{{ actionTitle }}</Button></div>
+        <div class="actions dialog-actions"><Button autofocus :disabled="saving" @click="confirming = false">{{ t('common.cancel') }}</Button><Button type="submit" variant="primary" :loading="saving">{{ t('admin.confirmAction', { action: actionTitle }) }}</Button></div>
       </form>
     </Dialog>
   </div>

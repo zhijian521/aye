@@ -1,3 +1,4 @@
+import { t } from '../../localization'
 import MarkdownIt from 'markdown-it'
 
 const parser = new MarkdownIt({ html: false, linkify: false, breaks: false })
@@ -16,7 +17,7 @@ parser.renderer.rules.link_open = (tokens, index, options, env, self) => {
 }
 parser.renderer.rules.image = (tokens, index) => {
   const description = tokens[index].content.trim()
-  return parser.utils.escapeHtml(description ? `[图片：${description}]` : '[图片]')
+  return parser.utils.escapeHtml(description ? t('notes.imageDescription', { description }) : t('notes.imagePlaceholder'))
 }
 
 // 渲染器禁用原始 HTML 和图片，所有可点击链接限于 HTTP(S)。

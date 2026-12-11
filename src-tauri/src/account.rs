@@ -103,7 +103,7 @@ pub struct AccountResponse {
 }
 
 fn endpoint(origin: &str, path: &str) -> Result<Url, &'static str> {
-    let url = Url::parse(origin).map_err(|_| "服务地址无效。")?;
+    let url = Url::parse(origin).map_err(|_| "invalid_origin")?;
     let local_http =
         url.scheme() == "http" && matches!(url.host_str(), Some("127.0.0.1" | "[::1]"));
     if (!local_http && url.scheme() != "https")
@@ -114,10 +114,10 @@ fn endpoint(origin: &str, path: &str) -> Result<Url, &'static str> {
         || url.query().is_some()
         || url.fragment().is_some()
     {
-        return Err("请填写 HTTPS 服务地址；本机回环地址可使用 HTTP。");
+        return Err("https_required");
     }
     url.join(&format!("/api/v1/{path}"))
-        .map_err(|_| "服务地址无效。")
+        .map_err(|_| "invalid_origin")
 }
 
 fn account_url(request: &AccountRequest, path: &str) -> Result<Url, &'static str> {
@@ -127,7 +127,7 @@ fn account_url(request: &AccountRequest, path: &str) -> Result<Url, &'static str
             .host
             .as_deref()
             .filter(|host| host.len() <= 253)
-            .ok_or("网站域名无效。")?;
+            .ok_or("bookmark_host_invalid")?;
         url.query_pairs_mut().append_pair("host", host);
         return Ok(url);
     }
@@ -141,7 +141,7 @@ fn account_url(request: &AccountRequest, path: &str) -> Result<Url, &'static str
                         .bytes()
                         .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
             })
-            .ok_or("文档校验值无效。")?;
+            .ok_or("note_hash_invalid")?;
         url.query_pairs_mut().append_pair("hash", hash);
         return Ok(url);
     }
@@ -178,18 +178,13 @@ fn account_url(request: &AccountRequest, path: &str) -> Result<Url, &'static str
 }
 
 #[derive(Serialize)]
-#[serde(untagged)]
-pub enum AccountRequestError {
-    Message(&'static str),
-    Network {
-        kind: &'static str,
-        message: &'static str,
-    },
+pub struct AccountRequestError {
+    code: &'static str,
 }
 
 impl From<&'static str> for AccountRequestError {
-    fn from(message: &'static str) -> Self {
-        Self::Message(message)
+    fn from(code: &'static str) -> Self {
+        Self { code }
     }
 }
 
@@ -218,7 +213,7 @@ pub async fn request_aye_account(
                         .bytes()
                         .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
             })
-            .ok_or("请重新登录。")?;
+            .ok_or("sign_in_required")?;
         outgoing = outgoing.bearer_auth(token);
     }
     if let Some(body) = request.body {
@@ -233,26 +228,23 @@ pub async fn request_aye_account(
             _ => 42_000,
         };
         if body.len() > limit {
-            return Err("请求内容过大。".into());
+            return Err("payload_too_large".into());
         }
         outgoing = outgoing
             .header(header::CONTENT_TYPE, "application/json")
             .body(body);
     }
-    let network_error = |_| AccountRequestError::Network {
-        kind: "network",
-        message: "无法连接服务，请检查地址、网络和 HTTPS 证书。",
-    };
+    let network_error = |_| AccountRequestError::from("network");
     let mut response = outgoing.send().await.map_err(network_error)?;
     let status = response.status();
-    let invalid_response = |message| {
+    let invalid_response = |code| {
         if status.is_client_error() || status.is_server_error() {
             Ok(AccountResponse {
                 status: status.as_u16(),
-                data: serde_json::json!({ "error": message }),
+                data: serde_json::json!({ "code": code }),
             })
         } else {
-            Err(AccountRequestError::Message(message))
+            Err(AccountRequestError::from(code))
         }
     };
     if status.is_redirection()
@@ -262,7 +254,7 @@ pub async fn request_aye_account(
             .and_then(|value| value.to_str().ok())
             .is_some_and(|value| value.starts_with("application/json"))
     {
-        return invalid_response("未收到 Aye 服务响应，请检查服务地址。");
+        return invalid_response("not_aye");
     }
     let mut bytes = Vec::new();
     loop {
@@ -271,12 +263,12 @@ pub async fn request_aye_account(
             Ok(Some(chunk)) if bytes.len() + chunk.len() <= response_limit => {
                 bytes.extend_from_slice(&chunk);
             }
-            Ok(Some(_)) => return invalid_response("服务响应过大。"),
-            Err(_) => return invalid_response("无法读取服务响应。"),
+            Ok(Some(_)) => return invalid_response("response_too_large"),
+            Err(_) => return invalid_response("response_unreadable"),
         }
     }
     let Ok(data) = serde_json::from_slice(&bytes) else {
-        return invalid_response("服务响应格式不正确。");
+        return invalid_response("invalid_response");
     };
     Ok(AccountResponse {
         status: status.as_u16(),

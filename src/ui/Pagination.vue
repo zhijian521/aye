@@ -12,7 +12,10 @@ const props = withDefaults(defineProps<{
   hasNextPage?: boolean
   disabled?: boolean
   size?: 'md' | 'sm'
-}>(), { size: 'md' })
+  previousLabel?: string
+  nextLabel?: string
+  pageLabel?: (page: number, total?: number) => string
+}>(), { size: 'md', previousLabel: '上一页', nextLabel: '下一页' })
 const page = defineModel<number>({ required: true })
 const visibleLimit = 7
 
@@ -44,18 +47,18 @@ function goTo(target: number) {
 <template>
   <nav class="zj-pagination" :aria-label="label">
     <div class="page-strip" :class="`page-strip-${size}`">
-      <IconButton v-tooltip="'上一页'" class="page-arrow" label="上一页" :icon="ChevronLeftIcon" :size="size" variant="secondary"
+      <IconButton v-tooltip="previousLabel" class="page-arrow" :label="previousLabel" :icon="ChevronLeftIcon" :size="size" variant="secondary"
         :aria-disabled="previousDisabled || undefined" :tabindex="previousDisabled ? -1 : undefined" @click="goTo(current - 1)" />
       <template v-for="item in pages" :key="item">
-        <Button v-if="typeof item === 'number'" class="page-number" :aria-label="`第 ${item} 页`" :size="size"
+        <Button v-if="typeof item === 'number'" class="page-number" :aria-label="pageLabel?.(item) ?? `第 ${item} 页`" :size="size"
           :variant="item === current ? 'primary' : 'secondary'" :aria-current="item === current ? 'page' : undefined"
           :aria-disabled="disabled || undefined" :tabindex="disabled ? -1 : undefined" @click="goTo(item)">{{ item }}</Button>
         <span v-else class="page-gap" aria-hidden="true">…</span>
       </template>
-      <IconButton v-tooltip="'下一页'" class="page-arrow" label="下一页" :icon="ChevronRightIcon" :size="size" variant="secondary"
+      <IconButton v-tooltip="nextLabel" class="page-arrow" :label="nextLabel" :icon="ChevronRightIcon" :size="size" variant="secondary"
         :aria-disabled="nextDisabled || undefined" :tabindex="nextDisabled ? -1 : undefined" @click="goTo(current + 1)" />
     </div>
-    <span class="page-status" role="status">第 {{ current }} 页<template v-if="knownTotal !== undefined"> / 共 {{ knownTotal }} 页</template></span>
+    <span class="page-status" role="status">{{ pageLabel?.(current, knownTotal) ?? `第 ${current} 页${knownTotal === undefined ? '' : ` / 共 ${knownTotal} 页`}` }}</span>
   </nav>
 </template>
 

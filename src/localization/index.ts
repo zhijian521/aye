@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
-import zhCN from './messages/zh-CN.json'
-import type enUS from './messages/en-US.json'
+import zhCN from './messages/zh-CN'
+import type enUS from './messages/en-US'
 
 type MessageSchema = typeof zhCN
 export type MessageKey = keyof MessageSchema
@@ -48,12 +48,33 @@ export const languageLoading = computed(() => loading.value)
 export const languageLoadFailed = computed(() => failed.value)
 let request = 0
 type LocaleModule = { default: MessageSchema & Record<Exclude<keyof typeof enUS, MessageKey>, never> }
-const loaders = { 'en-US': () => import('./messages/en-US.json') } satisfies Record<Exclude<Locale, typeof defaultLocale>, () => Promise<LocaleModule>>
+// One async entry per language keeps the switch atomic even with feature-level dictionaries.
+const loaders = { 'en-US': () => import('./messages/en-US') } satisfies Record<Exclude<Locale, typeof defaultLocale>, () => Promise<LocaleModule>>
 
 export function t(key: MessageKey, values?: Record<string, string | number>, plural?: number) {
   if (plural !== undefined) return global.t(key, values ?? {}, plural)
   return values ? global.t(key, values) : global.t(key)
 }
+
+const dateStyle = computed(() => new Intl.DateTimeFormat(activeLocale.value, { dateStyle: 'medium', timeZone: 'UTC' }))
+const dateTimeStyle = computed(() => new Intl.DateTimeFormat(activeLocale.value, { dateStyle: 'medium', timeStyle: 'short' }))
+
+export function formatDateKey(key: string) {
+  // A stored calendar day is not an instant: UTC avoids crossing into another day when formatting.
+  if (activeLocale.value === 'zh-CN') return key
+  const day = new Date(`${key}T00:00:00Z`)
+  return Number.isFinite(day.getTime()) ? dateStyle.value.format(day) : key
+}
+
+const wallClockStyle = computed(() => new Intl.DateTimeFormat(activeLocale.value, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }))
+
+export function formatDateTime(value: string) {
+  const wallClock = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(value)
+  const date = new Date(wallClock ? value.replace(' ', 'T') + 'Z' : value)
+  return Number.isFinite(date.getTime()) ? (wallClock ? wallClockStyle : dateTimeStyle).value.format(date) : value
+}
+
+export const documentTreeToggleLabel = (label: string, expanded: boolean) => t(expanded ? 'common.collapseItem' : 'common.expandItem', { label })
 
 export const dismissMessageLabel = (text: string) => t('common.dismissMessage', { text })
 

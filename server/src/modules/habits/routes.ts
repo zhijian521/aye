@@ -43,7 +43,7 @@ export const habitRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }
         const revision = nextRevision(current.revision)
         const board = { revision, habits: input.habits }
         if (Buffer.byteLength(JSON.stringify(board)) > capacity)
-          throw new ApiError(413, '习惯记录超过旧版同步容量，已保留在本机。')
+          throw new ApiError(413, '习惯记录超过旧版同步容量，已保留在本机。', 'habit_snapshot_too_large')
         if (root.legacy) await saveLegacy(connection, id, board)
         else {
           const changes = changesBetween(current.habits, input.habits)
@@ -96,6 +96,6 @@ export const habitRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }
 }
 
 function nextRevision(revision: number) {
-  if (revision === 0xffffffff) throw new ApiError(409, '习惯同步修订号已达上限。')
+  if (revision === 0xffffffff) throw new ApiError(409, '习惯同步修订号已达上限。', 'habit_revision_limit')
   return revision + 1
 }

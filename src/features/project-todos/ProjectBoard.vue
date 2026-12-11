@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { dismissMessageLabel } from '../../localization'
+import { dismissMessageLabel, t } from '../../localization'
 import { Accessibility, KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
 import { DragDropProvider } from '@dnd-kit/vue'
 import type { DragDropProviderProps, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/vue'
@@ -12,12 +12,12 @@ import type { MessageQueue } from '../../ui'
 import ProjectColumn from './ProjectColumn.vue'
 
 const dragAccessibility = Accessibility.configure({
-  screenReaderInstructions: { draggable: '按空格拾取；项目用左右方向键，待办用上下方向键。再次按空格放下，按 Esc 取消。' },
+  screenReaderInstructions: { get draggable() { return t('todos.boardDragInstructions') } },
   announcements: {
-    dragstart: ({ operation: { source } }: DragStartEvent) => source?.type === 'project' ? '已拾取项目。' : '已拾取待办。',
+    dragstart: ({ operation: { source } }: DragStartEvent) => source?.type === 'project' ? t('todos.boardDragProject') : t('todos.boardDragTask'),
     dragover: ({ operation: { target } }: DragOverEvent) => isSortable(target)
-      ? `目标位置：第 ${target.index + 1} ${target.type === 'project' ? '列' : '项'}。` : undefined,
-    dragend: ({ canceled }: DragEndEvent) => canceled ? '已取消排序。' : '已放下。',
+      ? t(target.type === 'project' ? 'todos.boardDragColumn' : 'todos.boardDragRow', { position: target.index + 1 }) : undefined,
+    dragend: ({ canceled }: DragEndEvent) => canceled ? t('todos.boardDragCancel') : t('todos.boardDragDrop'),
   },
 })
 const dragPlugins: DragDropProviderProps['plugins'] = defaults =>
@@ -60,7 +60,7 @@ const archiveList = useTemplateRef<HTMLElement>('archiveList')
 const archiveOpen = ref(false)
 
 function saveFromList(command: ProjectTodoCommand) {
-  return props.save(command, undefined, '未保存')
+  return props.save(command, undefined, t('common.notSaved'))
 }
 
 function revealProject(id: string) {
@@ -126,7 +126,7 @@ async function reorderBoard(event: DragEndEvent) {
       handle.focus({ preventScroll: true })
     }
   }
-  const savingOrder = props.save(command, undefined, '顺序未保存')
+  const savingOrder = props.save(command, undefined, t('todos.orderNotSaved'))
   await nextTick()
   restoreFocus()
   // 拖动库会在放下动画结束后把焦点交给整行或整列，下一帧再交还一次。
@@ -160,20 +160,20 @@ defineExpose({ archiveOpen, revealProject, focusTask })
 
 <template>
   <DragDropProvider :plugins="dragPlugins" :sensors="dragSensors" @dragStart="rememberDragFocus" @dragEnd="reorderBoard">
-    <EmptyState v-if="!projects.length" title="暂无项目" />
-    <div v-else ref="track" class="project-track" role="region" aria-label="项目列表" tabindex="0">
+    <EmptyState v-if="!projects.length" :title="t('todos.noProjects')" />
+    <div v-else ref="track" class="project-track" role="region" :aria-label="t('todos.projectList')" tabindex="0">
       <ProjectColumn v-for="(project, index) in projects" :key="project.id" :project="project" :busy="busy"
         :sort-index="index" :can-reorder="projects.length > 1" :save="saveFromList"
         @add="emit('add', project.id)" @edit="emit('edit', project)" @remove="emit('remove', project)"
         @open-task="emit('openTask', project, $event)" />
     </div>
     <Button v-if="archives.length || archiveOpen" class="archive-trigger" size="sm" variant="ghost" aria-haspopup="dialog"
-      @click="setArchiveOpen(true)">归档管理</Button>
-    <Dialog v-if="archives.length || archiveOpen" :open="archiveOpen" title="归档管理" size="lg" @update:open="setArchiveOpen">
+      @click="setArchiveOpen(true)">{{ t('todos.archives') }}</Button>
+    <Dialog :close-label="t('common.closeDialog')" v-if="archives.length || archiveOpen" :open="archiveOpen" :title="t('todos.archives')" size="lg" @update:open="setArchiveOpen">
       <MessageHost v-if="archiveOpen" :queue="messages" :dismiss-label="dismissMessageLabel" />
       <div ref="archiveList" tabindex="-1">
-        <EmptyState v-if="!archives.length" title="暂无归档项目" />
-        <div v-else class="project-track archive-track" role="region" aria-label="归档项目列表" tabindex="0">
+        <EmptyState v-if="!archives.length" :title="t('todos.noArchives')" />
+        <div v-else class="project-track archive-track" role="region" :aria-label="t('todos.archiveList')" tabindex="0">
           <ProjectColumn v-for="(project, index) in archives" :key="project.id" :project="project" :busy="busy"
             :sort-index="index" :can-reorder="false" :save="saveFromList" @open-task="emit('openTask', project, $event)" @restored="focusArchive" />
         </div>

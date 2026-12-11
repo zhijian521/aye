@@ -3,8 +3,9 @@ import { ChevronLeftIcon, ChevronRightIcon } from './icons'
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import Button from './Button.vue'
 import SelectField from './SelectField.vue'
+import type { DatePickerLabels } from './date-time-field-types'
 
-const props = defineProps<{ field: HTMLInputElement; type: 'date' | 'month' | 'time'; value: string; min: string; max: string; step: string }>()
+const props = defineProps<{ field: HTMLInputElement; type: 'date' | 'month' | 'time'; value: string; min: string; max: string; step: string; locale?: string; labels?: DatePickerLabels }>()
 const emit = defineEmits<{ choose: [value: string]; cancel: [] }>()
 const pad = (n: number) => String(n).padStart(2, '0')
 const now = new Date()
@@ -14,7 +15,18 @@ const initial = props.type === 'time' ? today : props.value || (props.min && fal
 const [y, m] = initial.split('-').map(Number)
 const year = ref(y)
 const month = ref(m)
-const week = ['一', '二', '三', '四', '五', '六', '日']
+const localized = computed(() => props.locale && props.locale !== 'zh-CN')
+const week = computed(() => {
+  if (!localized.value) return ['一', '二', '三', '四', '五', '六', '日']
+  const format = new Intl.DateTimeFormat(props.locale, { weekday: 'short', timeZone: 'UTC' })
+  return Array.from({ length: 7 }, (_, index) => format.format(dateAt(2024, 1, index + 1)))
+})
+const monthFormat = computed(() => new Intl.DateTimeFormat(props.locale, { month: 'short', timeZone: 'UTC', calendar: 'gregory' }))
+const periodLabel = computed(() => {
+  if (!localized.value) return `${year.value} 年${props.type === 'date' ? ` ${month.value} 月` : ''}`
+  return new Intl.DateTimeFormat(props.locale, { year: 'numeric', ...(props.type === 'date' && { month: 'long' }),
+    timeZone: 'UTC', calendar: 'gregory' }).format(dateAt(year.value, month.value, 1))
+})
 const grid = useTemplateRef<HTMLElement>('grid')
 function dateAt(y: number, m: number, d: number) {
   const date = new Date(0)
@@ -35,7 +47,7 @@ function allowed(value: string) {
 }
 const cells = computed(() => Array.from({ length: props.type === 'month' ? 12 : dateAt(year.value, month.value + 1, 0).getUTCDate() }, (_, i) => {
   const value = props.type === 'month' ? `${String(year.value).padStart(4, '0')}-${pad(i + 1)}` : `${period.value}-${pad(i + 1)}`
-  return { value, label: props.type === 'month' ? `${i + 1} 月` : String(i + 1), disabled: !allowed(value) }
+  return { value, label: props.type === 'month' ? localized.value ? monthFormat.value.format(dateAt(year.value, i + 1, 1)) : `${i + 1} 月` : String(i + 1), disabled: !allowed(value) }
 }))
 const focusedCell = ref('')
 const preferred = computed(() => cells.value.find(c => !c.disabled && c.value === focusedCell.value)?.value ?? cells.value.find(c => !c.disabled && c.value === props.value)?.value ?? cells.value.find(c => !c.disabled && c.value === fallback)?.value ?? cells.value.find(c => !c.disabled)?.value)
@@ -95,21 +107,21 @@ const hours = options(24), minutes = options(60)
 
 <template>
   <template v-if="type === 'time'">
-    <div class="picker-heading">选择时间 <span>24 小时制</span></div>
+    <div class="picker-heading">{{ labels?.timeHeading ?? '选择时间' }} <span>{{ labels?.timeFormat ?? '24 小时制' }}</span></div>
     <div class="time-columns">
-      <SelectField v-model="hour" label="时" :options="hours" data-initial />
-      <SelectField v-model="minute" label="分" :options="minutes" />
-      <SelectField v-if="seconds" v-model="second" label="秒" :options="minutes" />
+      <SelectField v-model="hour" :label="labels?.hour ?? '时'" :options="hours" data-initial />
+      <SelectField v-model="minute" :label="labels?.minute ?? '分'" :options="minutes" />
+      <SelectField v-if="seconds" v-model="second" :label="labels?.second ?? '秒'" :options="minutes" />
     </div>
-    <label v-if="fractions" class="fraction" @keydown.enter.prevent>小数秒 <input v-model="fraction" maxlength="3" inputmode="numeric" placeholder="000" /></label>
-    <p v-if="!allowed(timeValue)" class="time-hint">请选择符合范围和步长的时间。</p>
-    <div class="picker-footer"><Button size="sm" variant="ghost" @click="emit('cancel')">取消</Button><Button size="sm" variant="primary" :disabled="!allowed(timeValue)" @click="emit('choose', timeValue)">确定</Button></div>
+    <label v-if="fractions" class="fraction" @keydown.enter.prevent>{{ labels?.fraction ?? '小数秒' }} <input v-model="fraction" maxlength="3" inputmode="numeric" placeholder="000" /></label>
+    <p v-if="!allowed(timeValue)" class="time-hint">{{ labels?.invalidTime ?? '请选择符合范围和步长的时间。' }}</p>
+    <div class="picker-footer"><Button size="sm" variant="ghost" @click="emit('cancel')">{{ labels?.cancel ?? '取消' }}</Button><Button size="sm" variant="primary" :disabled="!allowed(timeValue)" @click="emit('choose', timeValue)">{{ labels?.confirm ?? '确定' }}</Button></div>
   </template>
   <template v-else>
     <div class="picker-heading">
-      <button type="button" :aria-label="type === 'month' ? '上一年' : '上个月'" :disabled="!previousPage" @click="showPage(previousPage, $event)"><ChevronLeftIcon /></button>
-      <span aria-live="polite">{{ year }} 年{{ type === 'date' ? ` ${month} 月` : '' }}</span>
-      <button type="button" :aria-label="type === 'month' ? '下一年' : '下个月'" :disabled="!nextPage" @click="showPage(nextPage, $event)"><ChevronRightIcon /></button>
+      <button type="button" :aria-label="type === 'month' ? labels?.previousYear ?? '上一年' : labels?.previousMonth ?? '上个月'" :disabled="!previousPage" @click="showPage(previousPage, $event)"><ChevronLeftIcon /></button>
+      <span aria-live="polite">{{ periodLabel }}</span>
+      <button type="button" :aria-label="type === 'month' ? labels?.nextYear ?? '下一年' : labels?.nextMonth ?? '下个月'" :disabled="!nextPage" @click="showPage(nextPage, $event)"><ChevronRightIcon /></button>
     </div>
     <div ref="grid" class="picker-grid" :class="{ months: type === 'month' }">
       <template v-if="type === 'date'"><span v-for="w in week" :key="w" class="weekday" aria-hidden="true">{{ w }}</span></template>

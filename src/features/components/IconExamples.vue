@@ -1,23 +1,24 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
+import { computed, type Component } from 'vue'
+import { t } from '../../localization'
 
 import { ZhijianIcons } from '../../ui'
 
 type IconPreview = { name: string; icon: Component; label?: string; orientation?: 'mirrored' }
 
-const icons = Object.entries(ZhijianIcons)
+const icons = computed(() => Object.entries(ZhijianIcons)
   .sort(([left], [right]) => left.localeCompare(right, 'en'))
   .flatMap<IconPreview>(([name, icon]) => {
     if (name === 'SidebarToggleIcon') return [
-      { name, icon, label: '侧栏展开' },
-      { name, icon, label: '侧栏收起', orientation: 'mirrored' },
+      { name, icon, label: t('components.icons.expanded') },
+      { name, icon, label: t('components.icons.collapsed'), orientation: 'mirrored' },
     ]
     return [{ name, icon }]
-  })
+  }))
 </script>
 
 <template>
-  <ul class="icon-grid" aria-label="双灰阶图标列表">
+  <ul class="icon-grid" :aria-label="t('components.icons.list')">
     <li v-for="{ name, icon, label, orientation } in icons" :key="`${name}:${orientation ?? ''}`">
       <component :is="icon" class="zj-icon" :class="orientation" aria-hidden="true" />
       <span v-if="label" class="icon-label">{{ label }}</span>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { t } from '../../../localization'
 
 import type { MaintenanceViewer } from '../../../contracts/maintenance'
 import { PageHeading, ShortcutCard } from '../../../ui'
@@ -14,7 +15,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ select: [id: string] }>()
 const noticeOpen = ref(false)
-const noticeTitle = computed(() => props.items.find(({ id }) => id === props.noticeId)?.label ?? '维护公告')
+const noticeTitle = computed(() => props.items.find(({ id }) => id === props.noticeId)?.label ?? t('nav.maintenance'))
 
 function selectTool(id: string) {
   if (id === props.noticeId) noticeOpen.value = true

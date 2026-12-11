@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '../../localization'
 import { ChevronRightIcon } from '../../ui/icons'
 
 defineProps<{ folders: readonly { id: string; title: string }[] }>()
@@ -6,9 +7,9 @@ const emit = defineEmits<{ navigate: [id: string] }>()
 </script>
 
 <template>
-  <nav class="notes-breadcrumb" aria-label="文档路径">
+  <nav class="notes-breadcrumb" :aria-label="t('notes.path')">
     <ol>
-      <li><button type="button" @click="emit('navigate', '')">根目录</button></li>
+      <li><button type="button" @click="emit('navigate', '')">{{ t('notes.root') }}</button></li>
       <li v-for="folder in folders" :key="folder.id">
         <ChevronRightIcon class="zj-icon" aria-hidden="true" />
         <button type="button" @click="emit('navigate', folder.id)">{{ folder.title }}</button>

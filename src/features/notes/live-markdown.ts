@@ -1,3 +1,4 @@
+import { t } from '../../localization'
 import { syntaxTree } from '@codemirror/language'
 import { StateEffect, StateField } from '@codemirror/state'
 import type { EditorState, Range } from '@codemirror/state'
@@ -27,6 +28,8 @@ const fenceLine = Decoration.line({ class: 'cm-markdown-fence' })
 class TextMarker extends WidgetType {
   constructor(private text: string) { super() }
 
+  eq(other: TextMarker) { return other.text === this.text }
+
   toDOM() {
     const span = document.createElement('span')
     span.className = 'cm-markdown-marker'
@@ -36,14 +39,15 @@ class TextMarker extends WidgetType {
 }
 
 const bullet = Decoration.replace({ widget: new TextMarker('•') })
-const imageLabel = Decoration.replace({ widget: new TextMarker('图片 · ') })
+const imageMarker = () => Decoration.replace({ widget: new TextMarker(`${t('notes.imageLabel')} · `) })
+export const refreshMarkdownLanguage = StateEffect.define<null>()
 const focusChanged = StateEffect.define<boolean>()
 export const showMarkdownSource = StateEffect.define<boolean>()
 
 class TablePreview extends WidgetType {
-  constructor(private from: number, private source: string) { super() }
+  constructor(private from: number, private source: string, private editLabel: string) { super() }
 
-  eq(other: TablePreview) { return other.from === this.from && other.source === this.source }
+  eq(other: TablePreview) { return other.from === this.from && other.source === this.source && other.editLabel === this.editLabel }
 
   toDOM(view: EditorView) {
     const wrapper = document.createElement('div')
@@ -57,7 +61,7 @@ class TablePreview extends WidgetType {
     const edit = document.createElement('button')
     edit.type = 'button'
     edit.className = 'cm-markdown-table-edit'
-    edit.textContent = '编辑表格'
+    edit.textContent = this.editLabel
     edit.addEventListener('click', () => {
       view.focus()
       view.dispatch({ selection: { anchor: this.from }, effects: focusChanged.of(true), scrollIntoView: true })
@@ -103,13 +107,13 @@ function decorations(state: EditorState, focused: boolean): DecorationSet {
     if (isEditing(from, to)) return
 
     if (name === 'Table' && doc.lineAt(from).from === from && doc.lineAt(to).to === to) {
-      ranges.push(Decoration.replace({ block: true, widget: new TablePreview(from, doc.sliceString(from, to)) }).range(from, to))
+      ranges.push(Decoration.replace({ block: true, widget: new TablePreview(from, doc.sliceString(from, to), t('notes.editTable')) }).range(from, to))
       return false
     }
     if (name === 'Link' || name === 'Image' || name === 'Autolink') {
       const [opening, closing] = node.getChildren('LinkMark')
       if (opening && closing && opening.from === from && doc.lineAt(from).number === doc.lineAt(to).number) {
-        ranges.push((name === 'Image' ? imageLabel : hidden).range(opening.from, opening.to))
+        ranges.push((name === 'Image' ? imageMarker() : hidden).range(opening.from, opening.to))
         ranges.push(hidden.range(closing.from, to))
       }
     }
@@ -136,7 +140,7 @@ const presentation = StateField.define<{ focused: boolean; source: boolean; deco
     }
     if (source) return { focused, source, decorations: Decoration.none }
     const { startState, state } = transaction
-    if (value.source || value.focused !== focused || transaction.docChanged || transaction.selection || syntaxTree(state) !== syntaxTree(startState)) {
+    if (value.source || value.focused !== focused || transaction.docChanged || transaction.effects.some(effect => effect.is(refreshMarkdownLanguage)) || transaction.selection || syntaxTree(state) !== syntaxTree(startState)) {
       return { focused, source, decorations: decorations(state, focused) }
     }
     return value

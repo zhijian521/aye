@@ -33,12 +33,12 @@ const label = computed(() => props.expanded ? props.collapseLabel : props.expand
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #535453;
+  color: var(--zj-muted, #535453);
   transition: background-color var(--zj-motion-fast, 140ms) ease-out, color var(--zj-motion-fast, 140ms) ease-out;
 }
 .sidebar-toggle .zj-icon { width: 17px; height: 17px; }
 .sidebar-toggle .mirrored { scale: -1 1; }
-.sidebar-toggle:hover { background: #ffffff32; color: #141414; }
-.sidebar-toggle:active { background: #25282718; }
+.sidebar-toggle:hover { background: var(--zj-menu-hover, #ffffff32); color: var(--zj-ink, #141414); }
+.sidebar-toggle:active { background: var(--zj-row-hover, #25282718); }
 .sidebar-toggle:focus-visible { outline-offset: -2px; }
 </style>

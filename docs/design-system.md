@@ -2,6 +2,21 @@
 
 工作台保留灰阶浮雕、黑色图标栏、透明留白和细线窗口图标。业务页面优先组合现有组件；不需要为每个模块复制一套按钮、颜色或交互。
 
+## 主题与布局变量
+
+- [`src/ui/theme.css`](../src/ui/theme.css) 提供组件库的默认灰阶与语义变量，组件只消费 `--zj-*`，不感知 Aye 的主题 ID 或设置状态。
+- [`src/app/theme.css`](../src/app/theme.css) 将[色板](../src/app/theme-palettes.css)映射为组件角色，用 `html[data-aye-theme]` 将配色映射到每个 `.zhijian-ui`。业务模块不用为每个主题维护 CSS。设置预览复用同一色板；显式挂到 `body` 的浮层仍需 `.zhijian-ui` 容器。桌面窗口的透明外圈不随主题着色。
+- 「设置 → 通用 → 外观主题」提供八套配色，原岩灰作为默认主题排在第一张卡片；其余先亮色、后暗色，连续编号。切换即时生效，仅保存在本机。已移除或无法识别的主题会回退原岩灰。
+- 增删主题：同步修改 [theme-catalog.ts](../src/features/settings/theme-catalog.ts) 的编号、ID 和明暗标记，以及色板文件的同名条目。编号是显示顺序，可重排；已保存主题的 ID 保持稳定。原岩灰直接复用组件库默认变量，不另建色板。前景、辅助文字、主按钮及选中图标检查对比度；深色模式单独调整状态色和原生表单控件，桌面透明区域不着色。
+
+| 用途 | 变量 |
+| --- | --- |
+| 表面层级 | `--zj-surface`（外壳、浮起面板、消息）、`--zj-main-surface`（内容底面）、`--zj-select-menu`（弹窗、菜单）、`--zj-panel-quiet-background`（低浮层） |
+| 阅读与交互 | `--zj-ink`、`--zj-muted`、`--zj-border`、`--zj-focus`、`--zj-row-hover`、`--zj-menu-hover`、`--zj-glow`、`--zj-control-on` |
+| 密度 | `--zj-space-xs` 到 `--zj-space-xl`（4 / 8 / 12 / 16 / 20 px）、`--zj-text-caption` / `--zj-text-control` / `--zj-text-body` / `--zj-text-section`（12 / 13 / 14 / 15 px）、`--zj-radius`、`--zj-control-height` |
+
+页面优先组合 `PageHeading`、`SurfacePanel` 和共享控件，再按内容决定实际宽度、断点等布局约束。不把单个页面的特殊几何值拉进全局主题。状态语义、图表数据和品牌素材用独立色值或语义变量，不跟随主题强调色变化。
+
 ## Vue 组件库
 
 ### 安装组件包
@@ -120,7 +135,7 @@ const sidebarOpen = ref(true)
 | --- | --- |
 | `SectionHeader` | `title`、可选 `description`，默认生成 `h2`，用 `as` 改标题级别，可传 `headingId` 供容器引用。`badge` 插槽在标题旁放计数，不改变标题名称；`actions` 插槽放次要操作，在窄容器可独立换行；不自带卡片表面。 |
 | `InlineNotice` | 默认插槽为正文，可用 `tone` 与 `actions`。常驻提示不设 `alert`；动态反馈若需要播报，在具体更新文案上设置 `role="status"`。 |
-| `MessageHost` | 用 `createMessageQueue()` 新建一个作用域内独立的队列，在同一作用域挂载一个 `<MessageHost :queue="message" />`。调用 `message.success(text)`、`info`、`warning`、`error` 或 `show(text, { tone, duration, action })`。默认显示 4.2 秒、最多 3 条，支持手动关闭，悬停或聚焦时暂停；`duration: 0` 保持显示至手动关闭或队列更新。短提示默认在窗口顶部居中、距顶 28px，可通过 `--zj-message-top` 覆盖。统一使用主题灰底，仅用图标颜色区分状态，边框保持中性。不抢焦点、不占布局，尊重减少动画设置。临时操作（如撤销）用 `action: { label, onClick }`；回调完成后可用消息 ID 调用 `dismiss(id)`。仅在原操作入口已移除、需要明确交接键盘焦点时，渲染后调用宿主的 `focusAction(id)`。表单错误和需要持续可见的处理入口仍用内联提示。 |
+| `MessageHost` | 用 `createMessageQueue()` 新建一个作用域内独立的队列，在同一作用域挂载一个 `<MessageHost :queue="message" />`。调用 `message.success(text)`、`info`、`warning`、`error` 或 `show(text, { tone, duration, action })`。默认显示 4.2 秒、最多 3 条，支持手动关闭，悬停或聚焦时暂停；`duration: 0` 保持显示至手动关闭或队列更新。短提示默认在窗口顶部居中、距顶 28px，可通过 `--zj-message-top` 覆盖。统一使用当前主题的面板底色，仅用图标颜色区分状态，边框保持中性。不抢焦点、不占布局，尊重减少动画设置。临时操作（如撤销）用 `action: { label, onClick }`；回调完成后可用消息 ID 调用 `dismiss(id)`。仅在原操作入口已移除、需要明确交接键盘焦点时，渲染后调用宿主的 `focusAction(id)`。表单错误和需要持续可见的处理入口仍用内联提示。 |
 | `IconButton` / `IndicatorDot` | 图标按钮复用 `Button` 的 34 / 28 px 尺寸、禁用、加载和焦点；必须传 `label`。提醒点放在 `indicator` 插槽，或与可见状态文字并列。圆点不播报；例如未读时按钮标签应写成「通知，有未读消息」。 |
 | `DocumentTree` | `nodes` 接收 `DocumentNode`，使用稳定 `id` 和 `label`。`kind` 可为 `folder` 或 `document`，可用 `children` 描述层级。文件夹的名称负责选中，独立箭头负责展开，空文件夹仍可选中。省略 `kind` 的旧节点保留点击名称同时选中和展开的行为。`v-model` 控制选中 ID，`v-model:expanded` 控制展开 ID，`query` 按标题筛选并展开匹配路径。`label`、`emptyText` 和 `noMatchesText` 可本地化。 |
 | `Disclosure` | `summary` 为触发文字，默认插槽放内容；可选 `v-model:open` 与原生 `details` 双向同步，默认关闭，不套卡片。使用旋转的灰阶箭头，支持的浏览器平滑收合，减少动画时即时切换。 |
@@ -140,13 +155,13 @@ const sidebarOpen = ref(true)
 旧版 `BarChart` 和 `BarChartPoint` 不再导出。新图表接收非负的已发生／计划次数，不能直接替换旧版的有符号数值列。
 - `highlightedEventId` 可选：显示对应数据点的时间和事件短注释。未选中有效事件时不占空间；其余事件仍在精确数据表中。总览样板原位切换视图，时间范围独立；两种图表的对照保留在实验样板中。
 - 两种图表都可通过 `categoryLabel`、`dataLabel` 和 `emptyLabel` 调整文案。Tab 聚焦「查看图表数据」，Enter 或 Space 展开原生数据表；图形不要求逐个标记进入 Tab 顺序。绘图区仅在横向溢出时进入 Tab 顺序，可用左右方向键滚动；展开的表格可换行。
-- 可使用 `--zj-chart-height` 调整点阵图绘图区高度；两种图表共用同一数据表样式，并使用 `--zj-chart-time-ink`、`--zj-chart-time-event`、`--zj-chart-planned-edge` 和 `--zj-chart-current-accent` 调整深墨色、事件色、计划边线和当前标记。等距柱图与点阵图的独立示例使用同一条 24 小时时间轴：浅色实面是已发生，虚线框是计划，珊瑚色标出事件。语义色用 `--zj-status-*` 一起调整状态标签和内联提示；次要文案使用 `--zj-ui-muted` 保持灰绿背景上的可读性。
+- 可使用 `--zj-chart-height` 调整点阵图绘图区高度；两种图表共用同一数据表样式，并使用 `--zj-chart-time-ink`、`--zj-chart-time-event`、`--zj-chart-planned-edge` 和 `--zj-chart-current-accent` 调整时间线墨色、事件色、计划边线和当前标记。当前时间标签的底色和文字可用 `--zj-chart-time-label-surface` 和 `--zj-chart-time-label-ink` 配对调整，不影响时间线及点阵。等距柱图与点阵图的独立示例使用同一条 24 小时时间轴：浅色实面是已发生，虚线框是计划，珊瑚色标出事件。语义色用 `--zj-status-*` 一起调整状态标签和内联提示；次要文案使用 `--zj-ui-muted` 保持灰绿背景上的可读性。
 
 ## 组件库验收
 
 - 基础交互件共享控件高度（34 / 28 px）、内圆角和主题焦点色。用字号、留白和表面层级区分主次，不靠加粗；状态颜色与文字配对。避免用动画掩盖选中、加载和错误状态。
 - 预览按用途分组，支持中文名、组件名和分类搜索。窄窗口目录独立滚动，不将预览推到整个菜单之后。单组件页统一标题、预览和导入信息；组合样板是示例，不展示不存在的包导出。样板使用可独立运行的假数据，不访问桌面 API 或业务存储。
-- 检查 700 px 窄窗口、宽窗口、键盘焦点和减少动态效果。区分「控件间对齐」与「布局需要换行」；换行后仍保留相同的阅读顺序。新增颜色必须在 Aye 浅灰绿背景上检查文字与焦点对比。
+- 检查 700 px 窄窗口、宽窗口、键盘焦点和减少动态效果。区分「控件间对齐」与「布局需要换行」；换行后仍保留相同的阅读顺序。新增颜色必须在当前各套主题的表面上检查文字与焦点对比。
 
 
 ## 离线字体资产

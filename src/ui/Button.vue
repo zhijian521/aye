@@ -48,8 +48,8 @@ const emit = defineEmits<{ click: [event: MouseEvent] }>()
 .is-sm { min-block-size: var(--zj-control-height-sm, 28px); padding-inline: 9px; font-size: 12px; }
 .is-primary {
   --_button-face: var(--zj-button-primary-surface, #424746);
-  --_button-hover: #505654;
-  --_button-press: #393e3c;
+  --_button-hover: var(--zj-button-primary-hover, #505654);
+  --_button-press: var(--zj-button-primary-pressed, #393e3c);
   --_button-light: var(--zj-button-primary-light, linear-gradient(180deg, #ffffff17, transparent 65%));
   --_button-shadow: var(--zj-button-primary-shadow, inset 0 1px 1px #f2fbf236, 0 1px 2px #20232146, 0 3px 5px -3px #20232169);
   --_button-pressed-shadow: inset 0 2px 4px #171a1970;
@@ -57,19 +57,19 @@ const emit = defineEmits<{ click: [event: MouseEvent] }>()
 }
 .is-secondary {
   --_button-face: var(--zj-button-secondary-surface, #d9ddda6b);
-  --_button-hover: #e8eeea91;
-  --_button-press: #b4bdb8;
+  --_button-hover: var(--zj-button-secondary-hover, #e8eeea91);
+  --_button-press: var(--zj-button-secondary-pressed, #b4bdb8);
   --_button-light: var(--zj-button-secondary-light, linear-gradient(180deg, #ffffff25, transparent 80%));
   --_button-shadow: var(--zj-button-secondary-shadow, inset 0 1px 1px #ffffff60, 0 1px 2px #272a292e, 0 3px 5px -4px #272a2959);
 }
 .is-outline {
-  --_button-hover: #edf3ef70;
+  --_button-hover: var(--zj-menu-hover, #edf3ef70);
   --_button-press: #24262510;
   --_padding-block: 4px;
   border: 1px solid var(--zj-outline-edge, #36463b55);
 }
 .is-outline.is-dashed { border-style: dashed; }
-.is-ghost { --_button-hover: #f0f5f23d; --_button-press: #272a2910; }
+.is-ghost { --_button-hover: var(--zj-menu-hover, #f0f5f23d); --_button-press: #272a2910; }
 .zj-button:hover:not(:disabled, [aria-disabled]) { background-color: var(--_button-hover); }
 .zj-button:active:not(:disabled, [aria-disabled]) {
   translate: 0 1px;

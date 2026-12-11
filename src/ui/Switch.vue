@@ -38,7 +38,7 @@ const descriptionId = useId()
   padding-inline: 3px;
   border: 1px solid transparent;
   border-radius: 999px;
-  background-color: #737575;
+  background-color: var(--zj-control-off, #737575);
   box-shadow: inset 0 1px 3px #20222272, 0 1px #ffffff40;
   transition: background-color var(--zj-motion-fast, 140ms) ease-out;
 }
@@ -48,11 +48,11 @@ const descriptionId = useId()
   inline-size: 13px;
   block-size: 13px;
   border-radius: 50%;
-  background: linear-gradient(145deg, #e5e7e6, #b6bdb9);
+  background: var(--zj-control-handle, linear-gradient(145deg, #e5e7e6, #b6bdb9));
   box-shadow: 0 1px 2px #191b1a75, inset 0 1px #ffffff85;
   transition: transform var(--zj-motion-fast, 140ms) var(--zj-motion-ease, ease-out);
 }
-input:checked + .switch-track { background-color: #455953; }
+input:checked + .switch-track { background-color: var(--zj-control-on, #455953); }
 input:checked + .switch-track::before { transform: translateX(15px); }
 input:checked:dir(rtl) + .switch-track::before { transform: translateX(-15px); }
 .switch-label { overflow-wrap: anywhere; }

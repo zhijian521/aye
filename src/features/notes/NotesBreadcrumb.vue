@@ -23,8 +23,9 @@ const emit = defineEmits<{ navigate: [id: string] }>()
 }
 .notes-breadcrumb ol {
   display: flex;
-  flex-wrap: wrap;
-  gap: 2px 6px;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -32,6 +33,7 @@ const emit = defineEmits<{ navigate: [id: string] }>()
 .notes-breadcrumb li {
   display: flex;
   align-items: center;
+  flex: none;
   gap: 6px;
   min-inline-size: 0;
 }
@@ -48,8 +50,9 @@ const emit = defineEmits<{ navigate: [id: string] }>()
   background: transparent;
   color: inherit;
   text-align: start;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   cursor: pointer;
 }
+.notes-breadcrumb button:focus-visible { outline-offset: -1px; }
 .notes-breadcrumb button:hover { text-decoration: underline; }
 </style>

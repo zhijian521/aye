@@ -158,7 +158,7 @@ onBeforeUnmount(close)
 <style scoped>
 .hover-flyout {
   --flyout-duration: var(--zj-motion-fast, 140ms);
-  --zj-muted: #494949;
+  --zj-muted: var(--zj-heading-muted, #494949);
   display: none;
   grid-template-rows: auto minmax(0, 1fr);
   position: fixed;
@@ -208,7 +208,7 @@ onBeforeUnmount(close)
   padding: 3px;
   border: 1px solid var(--zj-border, #24262522);
   border-radius: 9px;
-  box-shadow: inset 0 1px #ffffff40, 0 4px 12px #20252140;
+  box-shadow: var(--zj-popup-shadow, inset 0 1px #ffffff40, 0 4px 12px #20252140);
 }
 .hover-flyout-scroll {
   overflow: auto;

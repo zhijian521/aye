@@ -1,0 +1,112 @@
+@import './theme-palettes.css';
+
+/* Aye presets. Values live here; component geometry and gray defaults live in ui/theme.css. */
+:root {
+  --aye-web-surface: #a8a8a8;
+  --aye-web-backdrop:
+    radial-gradient(ellipse at 83% 0%, #aaa 0%, #a6a6a6 38%, #a8a8a800 75%),
+    radial-gradient(ellipse at 24% 69%, #7f7f7f 0%, #8d8d8d 52%, #aaa 100%);
+}
+
+:root[data-aye-theme]:not([data-aye-theme='stone']) {
+  --aye-web-surface: var(--aye-frame);
+  --aye-web-backdrop:
+    radial-gradient(ellipse at 83% 0%, var(--aye-frame), transparent 75%),
+    radial-gradient(ellipse at 24% 69%, color-mix(in srgb, var(--aye-canvas) 68%, var(--aye-rail)), var(--aye-frame));
+}
+
+/* The default swatch also stays light inside dark themes. */
+:root[data-aye-theme='stone'] .zhijian-ui:not([data-aye-swatch]),
+.zhijian-ui[data-aye-swatch='stone'] { color-scheme: light; }
+
+/* Resolve the roles on each UI scope, including nested examples and the teleported bookmark menu.
+   Swatches own their palette so the gray preset can still be previewed while another theme is active. */
+:root[data-aye-theme]:not([data-aye-theme='stone']) .zhijian-ui:not([data-aye-swatch]),
+.zhijian-ui[data-aye-swatch]:not([data-aye-swatch='stone']) {
+  color-scheme: light;
+  --aye-glint: color-mix(in srgb, var(--aye-overlay) 81%, var(--aye-rail-key));
+  --aye-nav-wash: 39%;
+  --zj-rail-current-ink: var(--aye-key-ink);
+  --zj-button-primary-ink: #fffbf5;
+  --zj-rail-caption: var(--aye-muted);
+  --zj-surface: var(--aye-frame);
+  --zj-main-surface: var(--aye-canvas);
+  --zj-select-menu: var(--aye-overlay);
+  --zj-ink: var(--aye-ink);
+  --zj-muted: var(--aye-muted);
+  --zj-ui-muted: var(--aye-muted);
+  --zj-heading-muted: var(--aye-muted);
+  --zj-display-ink: color-mix(in srgb, var(--aye-ink) 65%, var(--aye-accent));
+  --zj-display-muted: var(--aye-muted);
+  --zj-focus: var(--aye-accent);
+  --zj-accent: var(--aye-glint);
+  --zj-sidebar-icon-outline: var(--aye-muted);
+  --zj-sidebar-icon-detail: var(--aye-ink);
+  --zj-border: color-mix(in srgb, var(--aye-ink) 16%, transparent);
+  --zj-glow: linear-gradient(105deg, var(--aye-frame), color-mix(in srgb, var(--aye-rail-key) var(--aye-nav-wash), var(--aye-frame)));
+  --zj-nav-selected-edge: color-mix(in srgb, var(--aye-glint) 68%, transparent);
+  --zj-rail-dark:
+    radial-gradient(85% 42% at 57% 8%, color-mix(in srgb, var(--aye-rail) 88%, var(--aye-rail-key)), var(--aye-rail) 87%) padding-box,
+    linear-gradient(155deg, var(--aye-rail), color-mix(in srgb, var(--aye-rail) 86%, black)) border-box;
+  --zj-rail-selected: linear-gradient(color-mix(in srgb, var(--aye-rail-key) 96%, white), var(--aye-rail-key));
+  --zj-rail-hover: color-mix(in srgb, var(--aye-rail) 64%, var(--aye-rail-key));
+  --zj-panel-glass: linear-gradient(150deg, color-mix(in srgb, var(--aye-glint) 55%, transparent), transparent);
+  --zj-panel-quiet-background: color-mix(in srgb, var(--aye-glint) 23%, transparent);
+  --zj-inverse-surface: var(--aye-rail);
+  --zj-backdrop: color-mix(in srgb, var(--aye-rail) 60%, transparent);
+  --zj-drag-surface: var(--aye-overlay);
+  --zj-drag-item-surface: color-mix(in srgb, var(--aye-overlay) 70%, var(--aye-glint));
+  --zj-row-hover: color-mix(in srgb, var(--aye-accent) 13%, transparent);
+  --zj-menu-hover: color-mix(in srgb, var(--aye-glint) 57%, transparent);
+  --zj-option-hover: color-mix(in srgb, var(--aye-overlay) 81%, var(--aye-accent));
+  --zj-tab-marker: linear-gradient(var(--aye-glint), var(--aye-rail-key));
+  --zj-control-track: color-mix(in srgb, var(--aye-ink) 8%, transparent);
+  --zj-control-on: var(--aye-accent);
+  --zj-control-off: color-mix(in srgb, var(--aye-canvas) 44%, var(--aye-muted));
+  --zj-control-handle: linear-gradient(145deg, var(--aye-glint), var(--aye-overlay));
+  --zj-search-inset: color-mix(in srgb, var(--aye-accent) 11%, transparent);
+  --zj-search-focus: color-mix(in srgb, var(--aye-glint) 69%, transparent);
+  --zj-search-quiet: color-mix(in srgb, var(--aye-glint) 38%, transparent);
+  --zj-button-primary-surface: var(--aye-accent);
+  --zj-button-primary-hover: color-mix(in srgb, var(--aye-accent) 91%, white);
+  --zj-button-primary-pressed: color-mix(in srgb, var(--aye-accent) 86%, black);
+  --zj-button-secondary-surface: color-mix(in srgb, var(--aye-glint) 42%, transparent);
+  --zj-button-secondary-hover: color-mix(in srgb, var(--aye-glint) 67%, transparent);
+  --zj-button-secondary-pressed: var(--aye-frame);
+  --zj-outline-edge: color-mix(in srgb, var(--aye-accent) 54%, transparent);
+}
+
+/* Dark plates keep the accent bright, its legend dark, and input/overlay surfaces dark.
+   Native form controls adopt dark chrome only inside the UI, not in the transparent desktop gutter. */
+:root[data-aye-theme][data-aye-mode='dark'] .zhijian-ui:not([data-aye-swatch]),
+.zhijian-ui[data-aye-swatch][data-aye-mode='dark'] {
+  color-scheme: dark;
+  --aye-nav-wash: 16%;
+  --aye-glint: color-mix(in srgb, var(--aye-overlay) 87%, var(--aye-accent));
+  --zj-button-primary-ink: #14141a;
+  --zj-menu-hover: color-mix(in srgb, var(--aye-accent) 12%, transparent);
+  --zj-search-focus: color-mix(in srgb, var(--aye-overlay) 86%, var(--aye-accent));
+  --zj-panel-quiet-background: color-mix(in srgb, var(--aye-ink) 6%, transparent);
+  --zj-control-handle: linear-gradient(145deg, var(--aye-ink), var(--aye-muted));
+  --zj-control-track: color-mix(in srgb, var(--aye-ink) 11%, transparent);
+  --zj-keycap-surface: var(--aye-overlay);
+  --zj-panel-raised-shadow: inset 0 1px 0 rgb(255 255 255 / 8%), 0 4px 12px rgb(0 0 0 / 22%);
+  --zj-button-secondary-shadow: inset 0 1px rgb(255 255 255 / 10%), 0 2px 4px rgb(0 0 0 / 25%);
+  --zj-inset-shadow: inset 0 1px 3px rgb(0 0 0 / 38%), 0 1px rgb(255 255 255 / 6%);
+  --zj-status-neutral-ink: #d4dce2;
+  --zj-status-neutral-surface: #363e43;
+  --zj-status-success-ink: #ade2bc;
+  --zj-status-success-surface: #243f32;
+  --zj-status-pending-ink: #dae69e;
+  --zj-status-pending-surface: #38402b;
+  --zj-status-warning-ink: #f3cd8a;
+  --zj-status-warning-surface: #483a29;
+  --zj-status-danger-ink: #ffb8b6;
+  --zj-status-danger-surface: #492e37;
+  --zj-chart-time-ink: var(--aye-ink);
+  --zj-chart-time-label-surface: var(--zj-inverse-surface);
+  --zj-chart-time-event: #ffc1a7;
+  --zj-chart-issue: #ffb8a5;
+  --zj-metric-plain-ink: var(--aye-ink);
+  --zj-display-shadow: 0 1px 1px rgb(0 0 0 / 60%);
+}

@@ -20,7 +20,7 @@ const syncOpen = defineModel<boolean>('syncOpen', { required: true })
 const MarkdownEditor = defineAsyncComponent(() => import('./MarkdownEditor.vue'))
 const { current, selected, live, tree, loading, error, directoryOpen, destination, library, trash, sync } = props.workspace
 const { status: syncStatus, message: syncMessage, conflict } = sync
-const { body, openedId, bodyError, loadingBody, draftConflict, recovery, change, save, recover, discard, keepCopy } = useNoteEditor(props.workspace)
+const { body, openedId, bodyOwner, bodyError, loadingBody, draftConflict, recovery, change, save, recover, discard, keepCopy } = useNoteEditor(props.workspace)
 const pane = useTemplateRef<HTMLElement>('pane')
 const editor = useTemplateRef('editor')
 const compact = ref(true)
@@ -46,6 +46,15 @@ const deleting = ref<{ item: NotesEntry; permanent: boolean }>()
 const documentReady = computed(() => current.value?.kind === 'document' && openedId.value === current.value.id)
 const path = computed(() => props.workspace.paths(current.value?.parentId ?? null))
 const currentDocument = computed(() => !loading.value && !error.value && current.value?.kind === 'document' ? current.value : undefined)
+const ownsBodyState = computed(() => currentDocument.value?.id === bodyOwner.value)
+const pendingBody = computed(() => !!currentDocument.value && (!ownsBodyState.value || loadingBody.value))
+const showBodyLoading = ref(false)
+watch(() => pendingBody.value ? currentDocument.value?.id : undefined, (id, _, onCleanup) => {
+  showBodyLoading.value = false
+  if (!id) return
+  const timer = setTimeout(() => { showBodyLoading.value = true }, 150)
+  onCleanup(() => clearTimeout(timer))
+}, { immediate: true })
 const activeFolder = computed(() => current.value?.kind === 'folder' ? current.value : undefined)
 const folderChildren = computed(() => live.value.filter(item => item.parentId === destination.value)
   .sort((a, b) => a.kind === b.kind ? a.title.localeCompare(b.title, 'zh-CN') : a.kind === 'folder' ? -1 : 1))
@@ -296,15 +305,17 @@ async function openLink(event: MouseEvent) {
 
 <template>
   <section ref="pane" class="notes-page" aria-label="笔记工作区" @keydown="keyboard">
-    <PageHeading :title="currentDocument?.title ?? '笔记文档'" description="新建、整理和编辑 Markdown 文档。">
+    <PageHeading class="notes-heading" :title="currentDocument?.title ?? '笔记文档'" description="新建、整理和编辑 Markdown 文档。">
       <template v-if="currentDocument" #description>
         <NotesBreadcrumb :folders="path" @navigate="navigatePath" />
       </template>
       <template #actions>
-        <Button v-if="documentReady && reading" size="sm" variant="secondary" @click="resumeEditing">继续编辑</Button>
-        <IconButton v-else-if="documentReady" v-tooltip:bottom="'源码'" class="source-toggle" :icon="ZhijianIcons.CodeIcon" label="源码"
-          size="sm" variant="secondary" :aria-pressed="sourceMode" @click="sourceMode = !sourceMode" />
-        <IconButton v-if="currentDocument" :icon="ZhijianIcons.PencilIcon" label="重命名文档" size="sm" variant="secondary" @click="showAction('rename')" />
+        <div class="document-actions" :class="{ 'is-placeholder': !currentDocument }" :inert="!currentDocument">
+          <Button v-if="reading" size="sm" variant="secondary" :disabled="!documentReady" @click="resumeEditing">继续编辑</Button>
+          <IconButton v-else v-tooltip:bottom="'源码'" class="source-toggle" :icon="ZhijianIcons.CodeIcon" label="源码"
+            size="sm" variant="secondary" :aria-pressed="sourceMode" @click="sourceMode = !sourceMode" />
+          <IconButton :icon="ZhijianIcons.PencilIcon" label="重命名文档" size="sm" variant="secondary" @click="showAction('rename')" />
+        </div>
         <ActionMenu label="笔记操作" :items="menu" :disabled="busy || loading" @select="selectMenu">
           <template #default="{ triggerAttrs, openMenu }">
             <IconButton v-bind="triggerAttrs" :icon="ZhijianIcons.MoreHorizontalIcon" label="笔记操作" size="sm"
@@ -317,70 +328,74 @@ async function openLink(event: MouseEvent) {
       </template>
     </PageHeading>
     <InlineNotice v-if="notice || (syncMessage && syncStatus === 'offline')" tone="warning" role="status">{{ notice || syncMessage }}</InlineNotice>
-    <template v-if="currentDocument">
-      <InlineNotice v-if="bodyError" tone="warning" role="alert">
-        {{ bodyError }}
-        <template #actions>
-          <Button v-if="documentReady" size="sm" @click="save()">重试保存</Button>
-          <Button v-if="documentReady && draftConflict" size="sm" @click="perform(keepCopy)">另存副本</Button>
-          <Button v-if="documentReady" size="sm" @click="exportMarkdown()">导出当前内容</Button>
-        </template>
-      </InlineNotice>
-      <InlineNotice v-for="draft in recovery" :key="draft.id" tone="warning">
-        发现可恢复的本机草稿 · {{ new Date(draft.updatedAt).toLocaleString('zh-CN') }}
-        <template #actions>
-          <Button size="sm" @click="recoverAndEdit(draft)">恢复草稿</Button>
-          <Button size="sm" variant="ghost" @click="exportMarkdown(draft.markdown, draft.title)">导出草稿</Button>
-          <Button size="sm" variant="ghost" @click="perform(() => discard(draft))">清除此草稿</Button>
-        </template>
-      </InlineNotice>
-    </template>
     <div class="notes-layout" :class="{ 'is-wide': !compact, 'has-directory': !compact && directoryOpen, 'is-layout-ready': layoutReady }">
       <div class="notes-content">
-        <LoadingState v-if="loading" label="正在读取本机笔记…" />
-        <InlineNotice v-else-if="error" tone="warning" role="alert">
-          {{ error }}
-          <template #actions><Button size="sm" @click="workspace.refresh()">重新读取</Button></template>
-        </InlineNotice>
-        <template v-else-if="current?.kind === 'document'">
-          <LoadingState v-if="loadingBody" label="正在读取正文…" />
-          <SurfacePanel v-else-if="documentReady" variant="raised" corners="all" class="writing-surface">
-            <section v-show="!reading" class="write-panel" aria-label="Markdown 编辑">
-              <MarkdownEditor :key="openedId" ref="editor" :source="body" :source-mode="sourceMode" @change="change" />
-            </section>
-            <section v-if="reading" class="preview-panel" aria-label="Markdown 阅读">
-              <p v-if="previewTooLarge" class="empty-preview">正文超过 96 KiB。可在编辑区继续整理或导出当前内容。</p>
-              <article v-else-if="body.trim()" class="note-reading" @click="openLink" v-html="rendered" />
-              <p v-else class="empty-preview">还没有正文</p>
-            </section>
-          </SurfacePanel>
-        </template>
-        <SurfacePanel v-else as="section" variant="raised" corners="all" class="folder-page" aria-label="文件夹内容">
-          <header>
-            <div class="folder-title">
-              <component :is="activeFolder ? FolderOpenIcon : FileTextIcon" class="zj-icon" aria-hidden="true" />
-              <h2>{{ activeFolder?.title ?? '根目录' }}</h2>
+        <SurfacePanel as="section" variant="raised" corners="all" class="notes-surface"
+          :class="currentDocument ? 'writing-surface' : 'folder-page'"
+          :aria-label="currentDocument ? '文档内容' : '文件夹内容'">
+          <LoadingState v-if="loading" class="notes-surface-status" label="正在读取本机笔记…" />
+          <InlineNotice v-else-if="error" tone="warning" role="alert">
+            {{ error }}
+            <template #actions><Button size="sm" @click="workspace.refresh()">重新读取</Button></template>
+          </InlineNotice>
+          <template v-else-if="currentDocument">
+            <div v-if="ownsBodyState && (bodyError || recovery.length)" class="note-body-notices">
+              <InlineNotice v-if="bodyError" tone="warning" role="alert">
+                {{ bodyError }}
+                <template #actions>
+                  <Button v-if="documentReady" size="sm" @click="save()">重试保存</Button>
+                  <Button v-if="documentReady && draftConflict" size="sm" @click="perform(keepCopy)">另存副本</Button>
+                  <Button v-if="documentReady" size="sm" @click="exportMarkdown()">导出当前内容</Button>
+                </template>
+              </InlineNotice>
+              <InlineNotice v-for="draft in recovery" :key="draft.id" tone="warning">
+                发现可恢复的本机草稿 · {{ new Date(draft.updatedAt).toLocaleString('zh-CN') }}
+                <template #actions>
+                  <Button size="sm" @click="recoverAndEdit(draft)">恢复草稿</Button>
+                  <Button size="sm" variant="ghost" @click="exportMarkdown(draft.markdown, draft.title)">导出草稿</Button>
+                  <Button size="sm" variant="ghost" @click="perform(() => discard(draft))">清除此草稿</Button>
+                </template>
+              </InlineNotice>
             </div>
-            <Button v-if="folderChildren.length" size="sm" variant="primary" :disabled="busy" @click="perform(createDocument)">
-              <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>新建文档
-            </Button>
-          </header>
-          <ul v-if="folderChildren.length" class="folder-children">
-            <li v-for="item in folderChildren" :key="item.id">
-              <button type="button" @click="workspace.show(item)">
-                <component :is="item.kind === 'folder' ? FolderOpenIcon : FileTextIcon" class="zj-icon" aria-hidden="true" />{{ item.title }}
-              </button>
-            </li>
-          </ul>
-          <EmptyState v-else class="folder-empty" :title="tree.length ? '此文件夹为空' : '还没有文档'">
-            <template #icon><ZhijianIcons.BookOpenIcon class="zj-icon" aria-hidden="true" /></template>
-            <template #actions>
-              <Button size="sm" variant="primary" :disabled="busy" @click="perform(createDocument)">
+            <p v-if="pendingBody && showBodyLoading" class="notes-surface-status" role="status">正在读取正文…</p>
+            <template v-if="documentReady">
+              <section v-show="!reading" class="write-panel" aria-label="Markdown 编辑">
+                <MarkdownEditor :key="openedId" ref="editor" :source="body" :source-mode="sourceMode" @change="change" />
+              </section>
+              <section v-if="reading" class="preview-panel" aria-label="Markdown 阅读">
+                <p v-if="previewTooLarge" class="empty-preview">正文超过 96 KiB。可在编辑区继续整理或导出当前内容。</p>
+                <article v-else-if="body.trim()" class="note-reading" @click="openLink" v-html="rendered" />
+                <p v-else class="empty-preview">还没有正文</p>
+              </section>
+            </template>
+          </template>
+          <template v-else>
+            <header>
+              <div class="folder-title">
+                <component :is="activeFolder ? FolderOpenIcon : FileTextIcon" class="zj-icon" aria-hidden="true" />
+                <h2>{{ activeFolder?.title ?? '根目录' }}</h2>
+              </div>
+              <Button v-if="folderChildren.length" size="sm" variant="primary" :disabled="busy" @click="perform(createDocument)">
                 <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>新建文档
               </Button>
-              <Button size="sm" variant="ghost" :disabled="busy" @click="showAction('folder')">新建文件夹</Button>
-            </template>
-          </EmptyState>
+            </header>
+            <ul v-if="folderChildren.length" class="folder-children">
+              <li v-for="item in folderChildren" :key="item.id">
+                <button type="button" @click="workspace.show(item)">
+                  <component :is="item.kind === 'folder' ? FolderOpenIcon : FileTextIcon" class="zj-icon" aria-hidden="true" />{{ item.title }}
+                </button>
+              </li>
+            </ul>
+            <EmptyState v-else class="folder-empty" :title="tree.length ? '此文件夹为空' : '还没有文档'">
+              <template #icon><ZhijianIcons.BookOpenIcon class="zj-icon" aria-hidden="true" /></template>
+              <template #actions>
+                <Button size="sm" variant="primary" :disabled="busy" @click="perform(createDocument)">
+                  <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>新建文档
+                </Button>
+                <Button size="sm" variant="ghost" :disabled="busy" @click="showAction('folder')">新建文件夹</Button>
+              </template>
+            </EmptyState>
+          </template>
         </SurfacePanel>
       </div>
       <div v-if="!compact" class="notes-directory-track" :inert="!directoryOpen" :aria-hidden="!directoryOpen">
@@ -441,7 +456,7 @@ async function openLink(event: MouseEvent) {
 .notes-page {
   --directory-width: clamp(13rem, 26cqi, 16rem);
   --directory-gap: 16px;
-  --notes-paper-rule: #303b301f;
+  --notes-paper-rule: var(--zj-border);
   --notes-paper-inset: clamp(18px, 4cqi, 38px);
   display: flex;
   flex: 1;
@@ -450,6 +465,18 @@ async function openLink(event: MouseEvent) {
   min-inline-size: 0;
   min-block-size: 0;
   container-type: inline-size;
+}
+.notes-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.notes-heading :deep(.heading-copy) { display: flex; align-items: center; gap: var(--zj-heading-gap, 8px); align-self: center; }
+.notes-heading :deep(.heading-title) {
+  min-inline-size: 0; max-inline-size: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.notes-heading :deep(.heading-description) { flex: 1; min-inline-size: 0; max-inline-size: none; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.notes-heading :deep(.heading-actions), .document-actions { display: flex; flex-wrap: nowrap; gap: 8px; }
+.document-actions.is-placeholder { visibility: hidden; }
+@container (width < 35rem) {
+  .notes-heading :deep(.heading-copy) { display: grid; grid-template-rows: 22.5px 18px; gap: 2px; }
+  .notes-heading :deep(.heading-title) { max-inline-size: 100%; }
 }
 .folder-page header, .folder-title, .form-actions {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-inline-size: 0;
@@ -493,7 +520,7 @@ async function openLink(event: MouseEvent) {
 .notes-directory-drawer :deep(.zj-dialog-frame) { block-size: 100%; max-block-size: 100%; }
 .notes-directory-drawer :deep(.zj-dialog-body) { flex: 1; padding: 0; overflow: hidden; }
 .folder-title h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
-.writing-surface, .folder-page {
+.notes-surface {
   --zj-panel-padding: 0px;
   --zj-panel-radius: 11px;
   display: grid;
@@ -502,10 +529,13 @@ async function openLink(event: MouseEvent) {
 }
 .writing-surface {
   --notes-paper-padding: 12px clamp(14px, 2cqi, 22px);
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   overflow: hidden;
 }
-.write-panel, .preview-panel { display: grid; min-inline-size: 0; min-block-size: 0; }
+.note-body-notices { display: grid; gap: 8px; grid-row: 1; max-block-size: 8rem; overflow: auto; padding: var(--notes-paper-padding); }
+.notes-surface-status { align-self: start; margin: 0; color: var(--zj-ui-muted); }
+.writing-surface .notes-surface-status { grid-row: 2; padding: var(--notes-paper-padding); font-size: 12px; }
+.write-panel, .preview-panel { grid-row: 2; display: grid; min-inline-size: 0; min-block-size: 0; }
 .write-panel { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .preview-panel { overflow: auto; }
 .note-reading { min-inline-size: 0; padding: var(--notes-paper-padding); font-size: 15px; line-height: 1.75; overflow-wrap: anywhere; }

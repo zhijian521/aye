@@ -58,7 +58,7 @@ onBeforeUnmount(() => input.value?.form?.removeEventListener('reset', reset))
   padding-inline-end: 10px;
   border-radius: var(--zj-radius, 10px);
   background: var(--zj-search-inset, #191a1a0d);
-  box-shadow: inset 0 1px 2px #27272724, inset 0 -1px #ffffff24;
+  box-shadow: var(--zj-field-shadow, inset 0 1px 2px #27272724, inset 0 -1px #ffffff24);
   font-size: 13px;
   line-height: 1.35;
 }
@@ -78,7 +78,7 @@ onBeforeUnmount(() => input.value?.form?.removeEventListener('reset', reset))
   font-size: 12px;
   white-space: nowrap;
 }
-.file-native:hover:not(:disabled) + .file-action { background-color: #d9ddda91; }
+.file-native:hover:not(:disabled) + .file-action { background-color: var(--zj-button-secondary-hover, #d9ddda91); }
 .file-native:active:not(:disabled) + .file-action { box-shadow: inset 0 1px 3px #24282630; }
 .file-native:focus-visible + .file-action { outline: 2px solid var(--zj-focus, #263e35); outline-offset: -2px; }
 .file-name {

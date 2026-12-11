@@ -402,6 +402,82 @@ test('notes preserve unsaved drafts across reload and prevent silent multi-windo
   await expect(editor(page)).toContainText('第一个窗口还在编辑')
 })
 
+test('selecting notes keeps the header, surface and directory steady during a slow body read', async ({ page }) => {
+  await page.setViewportSize({ width: 1320, height: 820 })
+  await openNotes(page)
+  const folder: NotesEntry = { id: randomUUID(), parentId: null, title: '示例文件夹', kind: 'folder', hash: null, updatedAt: 1, deletedAt: null }
+  const short = '短文档内容'
+  const slow = '延迟返回的正文'
+  const shortHash = createHash('sha256').update(short).digest('hex')
+  const slowHash = createHash('sha256').update(slow).digest('hex')
+  const longTitle = '特别长的测试标题'.repeat(8)
+  const entries: NotesEntry[] = [folder,
+    { ...folder, id: randomUUID(), parentId: folder.id, kind: 'document', title: '短标题', hash: shortHash },
+    { ...folder, id: randomUUID(), parentId: folder.id, kind: 'document', title: longTitle, hash: slowHash },
+  ]
+  await action(page, '从备份恢复')
+  const restore = page.getByRole('dialog', { name: '从备份恢复' })
+  const backup = { format: 'aye-notes', version: 1, entries, bodies: { [shortHash]: short, [slowHash]: slow } }
+  await restore.locator('input[type=file]').setInputFiles({ name: 'switch.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
+  await restore.getByRole('button', { name: '替换本机笔记' }).press('Enter')
+  await expect(restore).toBeHidden()
+  await openLibrary(page)
+  await side(page).getByRole('button', { name: '展开 示例文件夹', exact: true }).click()
+  const row = (name: string) => side(page).getByRole('button', { name, exact: true })
+  await row('短标题').press('Enter')
+  await expect(editor(page)).toContainText(short)
+  const stable = await notes(page).evaluateHandle(root => {
+    const nodes = ['.notes-heading .heading-title', '.directory-toggle', '.notes-surface', '.notes-directory-track'].map(selector => root.querySelector(selector)!)
+    const position = () => {
+      const origin = root.getBoundingClientRect()
+      return nodes.map(node => {
+        const { x, y, height } = node.getBoundingClientRect()
+        return [x - origin.x, y - origin.y, height]
+      })
+    }
+    const initial = position()
+    return () => nodes.every(node => root.contains(node)) && position().every((rect, i) => rect.every((value, j) => Math.abs(value - initial[i][j]) < 1))
+  })
+  // Hold only the target's native body-read completion; do not delay Vue or the directory.
+  const held = await page.evaluateHandle(hash => {
+    const get = IDBObjectStore.prototype.get
+    let pending: IDBRequest | undefined
+    IDBObjectStore.prototype.get = function (key) {
+      const request = get.call(this, key)
+      if (this.name === 'bodies' && key === hash) request.addEventListener('success', event => {
+        event.stopImmediatePropagation()
+        pending = request
+      }, { once: true })
+      return request
+    }
+    return { restore: () => { IDBObjectStore.prototype.get = get; pending?.dispatchEvent(new Event('success')) } }
+  }, slowHash)
+  const loading = notes(page).getByRole('status').filter({ hasText: '正在读取正文…' })
+  try {
+    await row(longTitle).click()
+    await expect(heading(page, longTitle)).toBeVisible()
+    await expect(loading).toBeVisible()
+    await expect(editor(page)).toHaveCount(0)
+    expect(await stable.evaluate(unchanged => unchanged())).toBe(true)
+
+    await row(folder.title).press('Enter')
+    await expect(notes(page).getByRole('region', { name: '文件夹内容', exact: true }).getByRole('heading', { name: folder.title })).toBeVisible()
+    await expect(row(folder.title)).toBeFocused()
+    await expect(loading).toHaveCount(0)
+    expect(await stable.evaluate(unchanged => unchanged())).toBe(true)
+    await row('短标题').press('Enter')
+    await expect(editor(page)).toContainText(short)
+  } finally {
+    await held.evaluate(probe => probe.restore())
+    await held.dispose()
+  }
+  await expect(editor(page)).toContainText(short)
+  await expect(row('短标题')).toBeFocused()
+  await expect(loading).toHaveCount(0)
+  expect(await stable.evaluate(unchanged => unchanged())).toBe(true)
+  await stable.dispose()
+})
+
 test('the deepest supported document remains visible and selectable in the right drawer', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -426,10 +502,14 @@ test('the deepest supported document remains visible and selectable in the right
   for (let depth = 1; depth <= 12; depth++) {
     await side(page).getByRole('button', { name: `展开 目录 ${depth}`, exact: true }).click()
   }
+  const surface = notes(page).locator('.notes-surface')
+  const original = (await surface.boundingBox())!
   const document = side(page).getByRole('button', { name: '最深层文档', exact: true })
   await expect.poll(() => document.locator('.tree-label').evaluate(label => label.clientWidth)).toBeGreaterThan(60)
   await document.click()
   await expect(editor(page)).toContainText(text)
+  expect((await surface.boundingBox())!.y).toBeCloseTo(original.y, 0)
+  expect(await notes(page).evaluate(pane => pane.scrollWidth <= pane.clientWidth)).toBe(true)
 })
 
 test('notes sync compares first-use libraries, merges independent edits and resolves a document conflict', async ({ page }) => {

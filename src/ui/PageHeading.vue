@@ -18,7 +18,7 @@ withDefaults(defineProps<{
 </template>
 
 <style scoped>
-.page-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.page-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--zj-space-sm, 8px) var(--zj-space-lg, 16px); }
 .heading-copy { flex: 1 1 15rem; min-inline-size: 0; overflow-wrap: anywhere; }
 .heading-title {
   display: inline-block;
@@ -31,11 +31,11 @@ withDefaults(defineProps<{
 .heading-description {
   display: inline;
   margin: 0;
-  margin-inline-start: var(--zj-heading-gap, 8px);
+  margin-inline-start: var(--zj-heading-gap, var(--zj-space-sm, 8px));
   color: var(--zj-heading-muted, color-mix(in srgb, currentColor 82%, transparent));
-  font-size: var(--zj-heading-description-size, 12px);
+  font-size: var(--zj-heading-description-size, var(--zj-text-caption, 12px));
   line-height: 1.5;
 }
-.heading-description-slot { display: inline-block; max-inline-size: calc(100% - var(--zj-heading-gap, 8px)); vertical-align: baseline; }
-.heading-actions { display: flex; flex-wrap: wrap; gap: 8px; min-inline-size: 0; margin-inline-start: auto; }
+.heading-description-slot { display: inline-block; max-inline-size: calc(100% - var(--zj-heading-gap, var(--zj-space-sm, 8px))); vertical-align: baseline; }
+.heading-actions { display: flex; flex-wrap: wrap; gap: var(--zj-space-sm, 8px); min-inline-size: 0; margin-inline-start: auto; }
 </style>

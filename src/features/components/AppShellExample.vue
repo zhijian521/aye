@@ -97,11 +97,11 @@ async function selectSection(id: string) {
   --zj-shell-content-inset: 9px;
   --zj-shell-toolbar-gap: 4px;
   --zj-sidebar-width: clamp(112px, 33cqi, 190px);
-  --zj-gutter-shadow: 0 2px 6px -2px #24242450;
-  --zj-rail-shadow: 0 2px 6px -2px #24242450;
+  --zj-gutter-shadow: var(--zj-compact-shadow);
+  --zj-rail-shadow: var(--zj-compact-shadow);
 }
 .preview-toolbar { display: flex; align-items: center; gap: 6px; min-height: 30px; padding-block-start: 2px; }
-.preview-window-controls { display: flex; flex: none; gap: 12px; margin-inline-start: auto; color: #343635; }
+.preview-window-controls { display: flex; flex: none; gap: 12px; margin-inline-start: auto; color: var(--zj-display-muted); }
 .preview-window-controls svg { width: 12px; height: 12px; --zj-icon-stroke-width: 1.875; }
 .preview-sidebar { display: grid; gap: 12px; padding: 14px 10px; }
 .preview-empty { margin: 0; color: var(--zj-muted); font-size: 12px; }

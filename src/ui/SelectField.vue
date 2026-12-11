@@ -43,7 +43,7 @@ const fieldId = useId()
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
-    scrollbar-color: #747c77 transparent;
+    scrollbar-color: var(--zj-muted, #747c77) transparent;
     margin-block: 4px;
     padding: 4px;
     border: 0;
@@ -64,7 +64,7 @@ const fieldId = useId()
   }
   .select-control option { position: relative; display: flex; align-items: center; justify-content: center; text-align: center; min-block-size: 30px; line-height: 1.35; padding: 1px 21px 0; border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }
   .select-control option:checked:not(:disabled) { background: var(--zj-glow, #cad3ce); }
-  .select-control option:not(:disabled):is(:hover, :focus-visible) { background: #a9afac; }
+  .select-control option:not(:disabled):is(:hover, :focus-visible) { background: var(--zj-option-hover, #a9afac); }
   .select-control option:focus-visible { outline: 1px solid var(--zj-focus); outline-offset: -2px; }
   .select-control option:disabled { color: var(--zj-muted, #626463); }
   @supports selector(option::checkmark) {
@@ -77,7 +77,7 @@ const fieldId = useId()
       box-sizing: border-box;
       border: 1px solid currentColor;
       border-radius: 50%;
-      color: #485d52;
+      color: var(--zj-control-on, #485d52);
       background: radial-gradient(circle, currentColor 0 1.5px, transparent 2px);
       visibility: hidden;
     }

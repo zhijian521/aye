@@ -1,10 +1,11 @@
 @import './fonts/fonts.css';
 
+/* A self-contained default palette for both Aye and standalone consumers. */
 .zhijian-ui {
   --zj-font: 'Nunito Variable', 'Zhijian Rounded SC', 'Microsoft YaHei', system-ui, sans-serif;
   --zj-ink: #101011;
-  --zj-muted: #626463;
-  --zj-ui-muted: #425047;
+  --zj-muted: #323635;
+  --zj-ui-muted: #303b34;
   --zj-sidebar-icon-outline: #565656;
   --zj-sidebar-icon-detail: #171717;
   --zj-status-neutral-surface: #edf0ee;
@@ -21,7 +22,29 @@
   --zj-chart-time-ink: #22272a;
   --zj-chart-time-event: #ad6152;
   --zj-chart-reference-surface: transparent;
+  /* Shell, layers and contrast */
   --zj-surface: #a8a8a8;
+  --zj-main-surface: #a3a3a3;
+  --zj-select-menu: #b7b9b8;
+  --zj-heading-muted: #3b3d3b;
+  --zj-display-ink: #242625;
+  --zj-display-muted: #303332;
+  --zj-rail-dark: radial-gradient(85% 42% at 57% 8%, #363638 0%, #2f2f31 39%, #242426 87%) padding-box,
+    linear-gradient(155deg, #373739 6%, #262628 38%, #232325 84%) border-box;
+  --zj-rail-selected: linear-gradient(180deg, #606060 0%, #525253 45%, #424244 100%);
+  --zj-rail-hover: #3e3e40;
+  --zj-panel-glass: linear-gradient(150deg, #ffffff2e, #bcbfbd35);
+  --zj-inverse-surface: #3d4340;
+  --zj-inverse-ink: #f2f6f3;
+  --zj-backdrop: #20262274;
+  --zj-compact-shadow: 0 2px 6px -2px #24242450;
+  --zj-popup-shadow: inset 0 1px #ffffff40, 0 4px 12px #20252140;
+  --zj-panel-raised-shadow: inset 0 1px 1px #eaf2ec0d, inset 0 -1px 1px #f4f7f40f,
+    -5px 3px 11px #282c281b, 0 13px 20px -6px #282c281d;
+  --zj-drag-surface: #c9cac9;
+  --zj-drag-item-surface: #d0d1d0;
+  --zj-drag-shadow: inset 0 1px #fff5, 0 8px 20px -6px #23232350, 0 2px 6px #23232324;
+  --zj-drop-shadow: inset 0 4px 7px -5px #27292766;
   --zj-rule: 0 1px #ffffff28;
   --zj-border: #24262522;
   --zj-edge: #ffffff30;
@@ -29,18 +52,46 @@
   --zj-accent: #d6e6df;
   --zj-glow: linear-gradient(105deg, #a6a6a6, #b9bdbc 54%, #cad3ce);
   --zj-focus: #263e35;
+  /* Controls and density */
+  --zj-row-hover: #24242419;
+  --zj-menu-hover: #ffffff33;
+  --zj-option-hover: #a9afac;
+  --zj-nav-selected-edge: #eff6f37a #e9f2ed70 #f0f7f478 #ebf3ef55;
+  --zj-tab-marker: linear-gradient(#d7d7d7, #a5a5a5);
+  --zj-search-inset: #191a1a0d;
+  --zj-search-focus: #e9f1ed56;
+  --zj-search-quiet: #ffffff38;
+  --zj-field-shadow: inset 0 1px 2px #27272724, inset 0 -1px #ffffff24;
+  --zj-control-on: #455953;
+  --zj-control-off: #737575;
+  --zj-control-handle: linear-gradient(145deg, #e5e7e6, #b6bdb9);
   --zj-radius: 10px;
+  --zj-radius-shell: 18px;
+  --zj-space-xs: 4px;
+  --zj-space-sm: 8px;
+  --zj-space-md: 12px;
+  --zj-space-lg: 16px;
+  --zj-space-xl: 20px;
+  --zj-text-caption: 12px;
+  --zj-text-control: 13px;
+  --zj-text-body: 14px;
+  --zj-text-section: 15px;
   --zj-control-height: 34px;
   --zj-control-height-sm: 28px;
   --zj-control-radius-inner: 7px;
   --zj-control-track: #222b2610;
   --zj-button-primary-surface: #424746;
+  --zj-button-primary-hover: #505654;
+  --zj-button-primary-pressed: #393e3c;
   --zj-button-primary-ink: #f1f4f2;
   --zj-button-primary-light: linear-gradient(180deg, #ffffff17, transparent 65%);
   --zj-button-primary-shadow: inset 0 1px 1px #f2fbf236, 0 1px 2px #20232146, 0 3px 5px -3px #20232169;
   --zj-button-secondary-surface: #d9ddda6b;
+  --zj-button-secondary-hover: #e8eeea91;
+  --zj-button-secondary-pressed: #b4bdb8;
   --zj-button-secondary-light: linear-gradient(180deg, #ffffff25, transparent 80%);
   --zj-button-secondary-shadow: inset 0 1px 1px #ffffff60, 0 1px 2px #272a292e, 0 3px 5px -4px #272a2959;
+  --zj-outline-edge: #36463b55;
   --zj-inset-shadow: inset 0 1px 2px #27272726, inset -1px 0 1px #27272722,
     inset 0 -1px 1px #f5f8f432, -1px 1px 1px #f4f6f436;
   --zj-motion-fast: 140ms;
@@ -52,7 +103,7 @@
   font-weight: 400;
   font-synthesis: none;
   color: var(--zj-ink);
-  font-size: 14px;
+  font-size: var(--zj-text-body);
   line-height: 1.35;
 }
 
@@ -91,9 +142,9 @@
 .zhijian-ui .zj-choice-input:focus-visible + .zj-choice-indicator { outline: 2px solid var(--zj-focus); outline-offset: 2px; }
 /* Recessed fields use a surface change instead of an outer focus ring. */
 .zhijian-ui .zj-field { display: grid; gap: 5px; min-inline-size: 0; }
-.zhijian-ui .zj-field-label { justify-self: start; font-size: 13px; overflow-wrap: anywhere; }
-.zhijian-ui .zj-field-message { color: var(--zj-muted); font-size: 12px; overflow-wrap: anywhere; }
-.zhijian-ui .zj-field-message.is-error { color: #6e252b; }
+.zhijian-ui .zj-field-label { justify-self: start; font-size: var(--zj-text-control); overflow-wrap: anywhere; }
+.zhijian-ui .zj-field-message { color: var(--zj-muted); font-size: var(--zj-text-caption); overflow-wrap: anywhere; }
+.zhijian-ui .zj-field-message.is-error { color: var(--zj-status-danger-ink); }
 .zhijian-ui .zj-field-control {
   inline-size: 100%;
   min-inline-size: 0;
@@ -101,21 +152,21 @@
   border: 0;
   border-radius: var(--zj-radius);
   padding: 6px 10px;
-  background-color: var(--zj-search-inset, #191a1a0d);
-  box-shadow: inset 0 1px 2px #27272724, inset 0 -1px #ffffff24;
-  font-size: 13px;
+  background-color: var(--zj-search-inset);
+  box-shadow: var(--zj-field-shadow);
+  font-size: var(--zj-text-control);
   line-height: 1.35;
   transition: background-color var(--zj-motion-fast) ease-out, box-shadow var(--zj-motion-fast) ease-out;
 }
 .zhijian-ui .zj-field-control:focus {
   outline: none;
-  background-color: var(--zj-search-focus, #e9f1ed56);
+  background-color: var(--zj-search-focus);
   box-shadow: none;
 }
 .zhijian-ui .zj-field-control::placeholder { color: var(--zj-muted); opacity: 1; }
 .zhijian-ui .zj-field-control:disabled { opacity: .58; cursor: not-allowed; }
 .zhijian-ui .zj-field-control[aria-invalid='true'] { background-color: #6e252b23; }
-.zhijian-ui .zj-field-control[aria-invalid='true']:focus { background-color: #f4d0d573; }
+.zhijian-ui .zj-field-control[aria-invalid='true']:focus { background-color: var(--zj-status-danger-surface); }
 @media (forced-colors: active) {
   .zhijian-ui .zj-field-control { border: 1px solid ButtonText; }
   .zhijian-ui .zj-field-control:focus-visible { outline: 2px solid Highlight; }
@@ -169,8 +220,8 @@
   overflow: visible;
   border: 1px solid #a7bdb34d;
   border-radius: 8px;
-  background: #3d4340;
-  color: #f2f6f3;
+  background: var(--zj-inverse-surface, #3d4340);
+  color: var(--zj-inverse-ink, #f2f6f3);
   box-shadow: inset 0 1px #ffffff16, 0 3px 9px #171d1940, 0 1px 2px #171d1948;
   font: 400 12px/1.4 var(--zj-font, 'Nunito Variable', 'Zhijian Rounded SC', 'Microsoft YaHei', sans-serif);
   letter-spacing: .015em;

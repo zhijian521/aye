@@ -1,4 +1,4 @@
-html { background: #a8a8a8; }
+html { background: var(--aye-web-surface); }
 html:has(.workbench:not(.is-desktop)) { scrollbar-width: none; }
 body { margin: 0; }
 .workbench {
@@ -6,9 +6,7 @@ body { margin: 0; }
   box-sizing: border-box;
   min-height: 100vh;
   padding: var(--workspace-web-gutter) clamp(16px, 4.1vw, 72px);
-  background:
-    radial-gradient(ellipse at 83% 0%, #aaa 0%, #a6a6a6 38%, #a8a8a800 75%),
-    radial-gradient(ellipse at 24% 69%, #7f7f7f 0%, #8d8d8d 52%, #aaa 100%);
+  background: var(--aye-web-backdrop);
 }
 .workspace {
   --zj-sidebar-width: 224px;
@@ -66,7 +64,7 @@ body { margin: 0; }
 .workspace-toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--zj-space-sm);
   min-height: 30px;
   padding-block-start: 2px;
 }
@@ -100,13 +98,13 @@ html:has(.workbench.is-desktop) { background: transparent; }
 .workbench.is-desktop > .workspace {
   --zj-shell-height: 0px;
   --workspace-page-padding: 18px;
-  gap: 12px;
+  gap: var(--zj-space-md);
   height: 100%;
   max-width: none;
 }
-.workbench.is-desktop > .workspace > .shell-rail { --zj-rail-shadow: 0 2px 6px -2px #24242450; }
+.workbench.is-desktop > .workspace > .shell-rail { --zj-rail-shadow: var(--zj-compact-shadow); }
 .workbench.is-desktop > .workspace > .shell-window.has-header {
-  box-shadow: inset 0 1px 1px #ffffff30, 0 2px 6px -2px #24242450;
+  box-shadow: inset 0 1px 1px #ffffff30, var(--zj-compact-shadow);
 }
 /* Remove the outer inset when maximized; keep the panel radii and internal spacing. */
 .workbench.is-desktop.is-maximized { padding: 0; }

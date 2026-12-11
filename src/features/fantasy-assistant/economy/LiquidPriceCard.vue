@@ -72,8 +72,8 @@ const price = computed(() => props.point.currency === 'coin' ? compactCoins(prop
 .market-quote > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
 .market-price { font-size: 18px; }
 .market-change { font-size: 12px; color: var(--zj-muted); }
-.market-quote[data-tone='up'] { --quote-color: #863a32; }
-.market-quote[data-tone='down'] { --quote-color: #2d624e; }
+.market-quote[data-tone='up'] { --quote-color: var(--zj-status-danger-ink); }
+.market-quote[data-tone='down'] { --quote-color: var(--zj-status-success-ink); }
 .market-change, .market-spark { color: var(--quote-color, var(--zj-muted)); }
 .market-spark { inline-size: 58px; flex: 0 1 58px; }
 .market-spark polyline { fill: none; stroke: currentColor; stroke-width: 1.4; }

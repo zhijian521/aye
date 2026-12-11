@@ -63,7 +63,7 @@ function toggle(node: DocumentNode) {
 <style scoped>
 .document-tree {
   border: 1px solid var(--zj-border);
-  border-top-color: #2426251c;
+  border-top-color: var(--zj-border, #2426251c);
   border-radius: var(--zj-radius);
   padding: 6px 6px 0;
 }

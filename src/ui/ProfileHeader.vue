@@ -33,8 +33,8 @@ const emit = defineEmits<{ toggle: [] }>()
   flex: none;
   overflow: hidden;
   border-radius: 50%;
-  background: #292929;
-  color: #e4e4e4;
+  background: var(--zj-inverse-surface, #292929);
+  color: var(--zj-inverse-ink, #e4e4e4);
   box-shadow: 0 4px 6px #1a1a1a56;
 }
 .profile-actions { display: flex; flex: none; margin-inline-start: auto; }

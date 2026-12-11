@@ -24,19 +24,19 @@ withDefaults(defineProps<{
 .surface-panel {
   position: var(--zj-panel-position, relative);
   min-width: 0;
-  padding: var(--zj-panel-padding, 16px);
+  padding: var(--zj-panel-padding, var(--zj-space-lg, 16px));
   border: 1px solid transparent;
   border-radius: var(--zj-panel-radius, var(--zj-radius, 10px));
 }
 .surface-panel.is-raised {
   border-color: #edf3ef0f #edf3ef08 #edf3ef13 #edf3ef0a;
   background: var(--zj-panel-background, var(--zj-surface, #a8a8a8));
-  box-shadow: var(--zj-panel-shadow, inset 0 1px 1px #eaf2ec0d, inset 0 -1px 1px #f4f7f40f,
-    -5px 3px 11px #282c281b, 0 13px 20px -6px #282c281d);
+  box-shadow: var(--zj-panel-shadow, var(--zj-panel-raised-shadow, inset 0 1px 1px #eaf2ec0d, inset 0 -1px 1px #f4f7f40f,
+    -5px 3px 11px #282c281b, 0 13px 20px -6px #282c281d));
 }
 .surface-panel.is-glass {
   border-color: #ffffff57;
-  background: var(--zj-panel-background, linear-gradient(150deg, #ffffff2e, #bcbfbd35));
+  background: var(--zj-panel-background, var(--zj-panel-glass, linear-gradient(150deg, #ffffff2e, #bcbfbd35)));
   box-shadow: inset 0 1px 1px #ffffff40, 0 8px 17px #27272717;
 }
 .surface-panel.is-quiet { border-color: var(--zj-border); background: var(--zj-panel-quiet-background, #ffffff19); box-shadow: none; }

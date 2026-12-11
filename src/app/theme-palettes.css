@@ -1,0 +1,92 @@
+/* Alternate palettes; Stone uses the standalone defaults in ui/theme.css. */
+
+/* 宣纸朱印 */
+[data-aye-theme='seal'], [data-aye-swatch='seal'] {
+  --aye-frame: #e9ddc9;
+  --aye-canvas: #f5eee0;
+  --aye-overlay: #f7f1e7;
+  --aye-rail: #26231f;
+  --aye-rail-key: #da5439;
+  --aye-accent: #9d3325;
+  --aye-ink: #29221d;
+  --aye-muted: #5d5046;
+  --aye-key-ink: #14141a;
+}
+
+/* 活版铅字 */
+[data-aye-theme='letterpress'], [data-aye-swatch='letterpress'] {
+  --aye-frame: #d9d7d5;
+  --aye-canvas: #ecebe6;
+  --aye-overlay: #f2f0ed;
+  --aye-rail: #242126;
+  --aye-rail-key: #c63766;
+  --aye-accent: #91224b;
+  --aye-ink: #242024;
+  --aye-muted: #534c54;
+  --aye-key-ink: #fffbf5;
+}
+
+/* 航海图志 */
+[data-aye-theme='atlas'], [data-aye-swatch='atlas'] {
+  --aye-frame: #c6c9af;
+  --aye-canvas: #e4e3cb;
+  --aye-overlay: #edeed9;
+  --aye-rail: #233c43;
+  --aye-rail-key: #62b3a1;
+  --aye-accent: #285c58;
+  --aye-ink: #242d29;
+  --aye-muted: #424a3e;
+  --aye-key-ink: #14141a;
+}
+
+/* 雨青金缮 */
+[data-aye-theme='kintsugi'], [data-aye-swatch='kintsugi'] {
+  --aye-frame: #b6c6cb;
+  --aye-canvas: #d1dfe0;
+  --aye-overlay: #e1ebea;
+  --aye-rail: #293f4c;
+  --aye-rail-key: #d5a452;
+  --aye-accent: #815327;
+  --aye-ink: #233239;
+  --aye-muted: #394c53;
+  --aye-key-ink: #14141a;
+}
+
+/* 黑漆螺钿 */
+[data-aye-theme='nacre'], [data-aye-swatch='nacre'] {
+  --aye-frame: #232a2b;
+  --aye-canvas: #151b1c;
+  --aye-overlay: #303a3a;
+  --aye-rail: #0e1419;
+  --aye-rail-key: #87dac2;
+  --aye-accent: #d8b6eb;
+  --aye-ink: #f3efe7;
+  --aye-muted: #bdcac6;
+  --aye-key-ink: #14141a;
+}
+
+/* 黑曜钠灯 */
+[data-aye-theme='sodium'], [data-aye-swatch='sodium'] {
+  --aye-frame: #29292a;
+  --aye-canvas: #19191b;
+  --aye-overlay: #343435;
+  --aye-rail: #101012;
+  --aye-rail-key: #fdc247;
+  --aye-accent: #f1b851;
+  --aye-ink: #f5eee1;
+  --aye-muted: #c3bdb2;
+  --aye-key-ink: #14141a;
+}
+
+/* 午夜西瓜 */
+[data-aye-theme='melon'], [data-aye-swatch='melon'] {
+  --aye-frame: #432937;
+  --aye-canvas: #2c1926;
+  --aye-overlay: #553347;
+  --aye-rail: #21131e;
+  --aye-rail-key: #bae672;
+  --aye-accent: #ff9baf;
+  --aye-ink: #fce9e7;
+  --aye-muted: #d9b9c7;
+  --aye-key-ink: #14141a;
+}

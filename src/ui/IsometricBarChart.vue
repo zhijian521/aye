@@ -160,7 +160,8 @@ function normalizeCount(value: number | null) {
 .now-marker {
   position: absolute; inset-block-start: 6px; margin-left: 4px; max-inline-size: calc(50% - 4px);
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px;
-  border-radius: 10px; background: var(--zj-chart-time-ink, #22272a); color: #f3f5f4;
+  border-radius: 10px; background: var(--zj-chart-time-label-surface, var(--zj-chart-time-ink, #22272a));
+  color: var(--zj-chart-time-label-ink, #f3f5f4);
   font-size: 10px; line-height: 14px; white-space: nowrap;
 }
 .now-marker.is-end { margin-left: -4px; transform: translateX(-100%); }

@@ -24,12 +24,12 @@ const options: SegmentOption[] = [
 </template>
 
 <style scoped>
-.search-settings { display: grid; gap: 16px; }
+.search-settings { display: grid; gap: var(--zj-space-lg); }
 .settings-heading { display: flex; align-items: center; gap: 11px; min-width: 0; }
-.settings-mark { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--zj-search-inset, #191a1a0d); box-shadow: inset 0 1px 2px #20252126, inset 0 -1px #ffffff24; }
+.settings-mark { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: var(--zj-radius); background: var(--zj-search-inset); box-shadow: var(--zj-field-shadow); }
 .settings-mark svg { width: 21px; height: 21px; }
-.settings-heading h2 { margin: 0 0 3px; font-size: 15px; font-weight: 400; }
-.settings-heading p { margin: 0; color: var(--zj-muted); font-size: 12px; }
+.settings-heading h2 { margin: 0 0 3px; font-size: var(--zj-text-section); font-weight: 400; }
+.settings-heading p { margin: 0; color: var(--zj-muted); font-size: var(--zj-text-caption); }
 .search-settings :deep(.segmented-control) { justify-self: start; max-width: 100%; }
 @media (max-width: 480px) { .settings-heading { align-items: flex-start; } }
 </style>

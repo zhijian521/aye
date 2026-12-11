@@ -578,7 +578,7 @@ watch(() => props.session, () => {
     <ConfirmDialog v-model:open="deleteDialogOpen" title="删除书签" description="删除后会从工作台和已同步设备中移除。"
       confirm-label="删除书签" :busy="deleteBusy" :error="deleteError" @confirm="deleteBookmark" @closed="restoreBookmarkFocus" />
     <Teleport to="body">
-      <div v-if="contextMenu" ref="contextMenuElement" class="bookmark-context-menu" role="menu" aria-label="书签操作" @keydown="handleBookmarkMenuKeydown"
+      <div v-if="contextMenu" ref="contextMenuElement" class="bookmark-context-menu zhijian-ui" role="menu" aria-label="书签操作" @keydown="handleBookmarkMenuKeydown"
       :style="{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }">
       <button type="button" role="menuitem" @click="editFromMenu(contextMenu.bookmark)">
         <PencilIcon class="zj-icon" aria-hidden="true" /><span>编辑书签</span>
@@ -610,11 +610,11 @@ watch(() => props.session, () => {
 }
 .brand-title {
   margin: 0;
-  color: #242625;
+  color: var(--zj-display-ink);
   font-size: 64px;
   line-height: 1.08;
   letter-spacing: -.055em;
-  text-shadow: 0 1px 0 #ffffff6b, 0 -1px 1px #25292735;
+  text-shadow: var(--zj-display-shadow, 0 1px 0 #ffffff6b, 0 -1px 1px #25292735);
 }
 .search-caption {
   display: grid;
@@ -622,10 +622,10 @@ watch(() => props.session, () => {
   gap: 7px;
   min-inline-size: 0;
   margin: 0 0 8px;
-  color: #303332;
+  color: var(--zj-display-muted);
   font-size: 11px;
   line-height: 1.5;
-  text-shadow: 0 1px 0 #ffffff40;
+  text-shadow: var(--zj-display-shadow, 0 1px 0 #ffffff40);
   overflow-wrap: anywhere;
 }
 .brand-signature {
@@ -789,9 +789,9 @@ watch(() => props.session, () => {
 .bookmark-editor { display: grid; gap: 12px; }
 .bookmark-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
 .bookmark-import-notice { margin-block-start: 4px; }
-.bookmark-context-menu { position: fixed; z-index: 1000; display: grid; min-inline-size: 9.75rem; gap: 3px; padding: 5px; border: 1px solid var(--zj-border, #8d918e); border-radius: 10px; color: var(--zj-ink, #101011); background: var(--zj-select-menu, #b7b9b8); box-shadow: inset 0 1px #ffffff3d, 0 6px 18px #20252148; box-sizing: border-box; font-family: var(--zj-font, Nunito, "Microsoft YaHei", sans-serif); }
+.bookmark-context-menu { position: fixed; z-index: 1000; display: grid; min-inline-size: 9.75rem; gap: 3px; padding: 5px; border: 1px solid var(--zj-border, #8d918e); border-radius: var(--zj-radius); color: var(--zj-ink); background: var(--zj-select-menu); box-shadow: var(--zj-popup-shadow); box-sizing: border-box; font-family: var(--zj-font, Nunito, "Microsoft YaHei", sans-serif); }
 .bookmark-context-menu button { display: flex; align-items: center; gap: 8px; min-block-size: 30px; padding: 4px 8px; border: 0; border-radius: 6px; color: inherit; background: transparent; text-align: start; font: inherit; font-size: 12px; cursor: pointer; }
-.bookmark-context-menu button:hover, .bookmark-context-menu button:focus-visible { background: #ffffff42; }
+.bookmark-context-menu button:hover, .bookmark-context-menu button:focus-visible { background: var(--zj-menu-hover); }
 .bookmark-context-menu button .zj-icon { inline-size: 14px; block-size: 14px; }
 @media (prefers-reduced-motion: reduce) { .bookmark-context-menu button { transition: none; } }
 @media (prefers-reduced-motion: no-preference) {

@@ -96,7 +96,7 @@ async function drop(event: DragEndEvent) {
 }
 .bookmark-list::-webkit-scrollbar { display: none; }
 .bookmark-list > li { min-inline-size: 0; border-radius: var(--zj-control-radius-inner); transition: background-color 140ms ease-out, box-shadow 140ms ease-out, opacity 140ms ease-out; }
-.bookmark-list > li.is-dragging { z-index: 1; background: #c9cac9; box-shadow: inset 0 1px #fff5, 0 8px 20px -6px #23232350, 0 2px 6px #23232324; }
-.bookmark-list > li.is-drop-target { background: var(--zj-control-track); box-shadow: inset 0 4px 7px -5px #27292766; }
+.bookmark-list > li.is-dragging { z-index: 1; background: var(--zj-drag-surface); box-shadow: var(--zj-drag-shadow); }
+.bookmark-list > li.is-drop-target { background: var(--zj-control-track); box-shadow: var(--zj-drop-shadow); }
 @media (prefers-reduced-motion: reduce) { .bookmark-list > li { transition: none; } }
 </style>

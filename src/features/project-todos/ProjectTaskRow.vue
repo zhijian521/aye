@@ -97,7 +97,7 @@ async function changeCompletion(event: MouseEvent) {
 .task-row.is-archived { grid-template-columns: minmax(0, 1fr); }
 .task-row.is-glass.is-dragging {
   border-color: transparent;
-  --zj-panel-background: #d0d1d0;
+  --zj-panel-background: var(--zj-drag-item-surface);
   box-shadow: inset 0 1px #fff5, 0 4px 9px -2px #23232345;
 }
 .task-row.is-glass.is-drop-target {

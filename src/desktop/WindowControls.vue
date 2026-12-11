@@ -143,11 +143,11 @@ async function perform(action: 'minimize' | 'toggleMaximize' | 'close' | 'startD
   padding: 0;
   border: 1px solid transparent;
   border-radius: 6px;
-  color: #343635;
+  color: var(--zj-display-muted, #343635);
   background: transparent;
   transition: background-color var(--zj-motion-fast, 140ms) ease-out, border-color var(--zj-motion-fast, 140ms) ease-out;
 }
-.window-controls button:hover { border-color: #ffffff38; background: #ffffff32; }
+.window-controls button:hover { border-color: #ffffff38; background: var(--zj-menu-hover, #ffffff32); }
 .window-controls button:active { background: #25282718; }
 .window-controls .window-close:hover { border-color: #a63138; color: #fff; background: #a63138; }
 .window-controls .window-close:active { background: #842329; }

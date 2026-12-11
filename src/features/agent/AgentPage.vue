@@ -37,14 +37,14 @@ defineProps<{ description: string }>()
   block-size: 46px;
   border: 1px solid #ffffff30;
   border-radius: 10px;
-  background: linear-gradient(#555956, #383d3a);
-  color: #f2f6f3;
+  background: var(--zj-rail-selected);
+  color: var(--zj-rail-current-ink, var(--zj-inverse-ink));
   box-shadow: inset 0 1px #ffffff24, 0 2px 6px #292d2933;
 }
 .agent-mark .zj-icon { inline-size: 23px; block-size: 23px; }
 .agent-copy { flex: 1 1 13rem; min-inline-size: 0; }
 .agent-copy h2 { margin: 3px 0 4px; font-size: 17px; }
-.agent-copy p { margin: 0; color: #393e3b; font-size: 13px; overflow-wrap: anywhere; }
+.agent-copy p { margin: 0; color: var(--zj-heading-muted); font-size: 13px; overflow-wrap: anywhere; }
 .agent-status { display: flex; align-items: center; gap: 6px; }
 .agent-status > span { inline-size: 5px; block-size: 5px; border-radius: 50%; background: currentColor; }
 </style>

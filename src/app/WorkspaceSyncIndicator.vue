@@ -113,7 +113,7 @@ function activate() {
   line-height: 1;
   white-space: nowrap;
 }
-button.workspace-sync-label:hover { background: #ffffff29; }
+button.workspace-sync-label:hover { background: var(--zj-menu-hover); }
 .workspace-sync-content svg { --zj-icon-stroke-width: 1.5; display: block; flex: none; inline-size: 13px; block-size: 13px; }
 .workspace-sync-fade-enter-active, .workspace-sync-fade-leave-active { transition: opacity 150ms ease; }
 .workspace-sync-fade-enter-from, .workspace-sync-fade-leave-to { opacity: 0; }

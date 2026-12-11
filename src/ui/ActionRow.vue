@@ -26,8 +26,8 @@ withDefaults(defineProps<{ label: string; showArrow?: boolean }>(), { showArrow:
   text-align: start;
   transition: background-color var(--zj-motion-fast, 140ms) ease-out;
 }
-.action-row:hover { background-color: #ffffff24; }
-.action-row:active { background-color: #24242412; }
+.action-row:hover { background-color: var(--zj-menu-hover, #ffffff24); }
+.action-row:active { background-color: var(--zj-control-track, #24242412); }
 .action-row .action-arrow {
   width: 12px;
   height: 12px;

@@ -61,7 +61,7 @@ function select(id: string) {
 .library-heading { justify-content: space-between; }
 .library-actions { margin-inline-start: auto; }
 .library-heading h2 { margin: 0; font-size: 14px; }
-.library-header :deep(.search-field) { height: 32px; --zj-inset-shadow: none; --zj-search-inset: #ffffff38; }
+.library-header :deep(.search-field) { height: 32px; --zj-inset-shadow: none; --zj-search-inset: var(--zj-search-quiet); }
 .library-entries { min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 8px 10px; }
 .library-tree { border: 0; padding: 0; }
 .search-results { display: grid; gap: 2px; padding: 0; margin: 0; list-style: none; }

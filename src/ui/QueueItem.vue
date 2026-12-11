@@ -45,7 +45,7 @@ const panelId = useId()
   text-align: start;
   overflow-wrap: anywhere;
 }
-.queue-trigger:hover { background: #3038350c; }
+.queue-trigger:hover { background: var(--zj-control-track, #3038350c); }
 .queue-trigger:focus-visible { outline-offset: -2px; }
 .queue-meta { display: flex; justify-content: space-between; gap: 4px 8px; color: var(--zj-ui-muted, #47554d); font-size: 11px; font-variant-numeric: tabular-nums; }
 .queue-summary { color: var(--zj-ui-muted, #505759); font-size: 12px; line-height: 1.45; }

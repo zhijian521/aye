@@ -20,7 +20,7 @@ const value = computed(() => props.percent === null || !Number.isFinite(props.pe
 </template>
 
 <style scoped>
-.progress-indicator { --fill: var(--zj-progress-fill, #485550); --track: var(--zj-border, #24262522); min-inline-size: 0; }
+.progress-indicator { --fill: var(--zj-progress-fill, var(--zj-control-on, #485550)); --track: var(--zj-border, #24262522); min-inline-size: 0; }
 .ring { position: relative; display: grid; place-items: center; inline-size: 68px; }
 .ring svg { display: block; width: 100%; fill: none; stroke: var(--track); stroke-width: 5; }
 .ring-track { filter: drop-shadow(0 1px 0 #ffffff42); }

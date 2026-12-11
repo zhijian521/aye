@@ -93,7 +93,7 @@ onBeforeUnmount(() => {
 .is-viewport { --_dialog-width: 100%; }
 .is-viewport .zj-dialog-frame { block-size: calc(100dvh - 34px); }
 .is-viewport .zj-dialog-body { flex: 1; display: flex; }
-.zj-dialog::backdrop { background: #20262274; }
+.zj-dialog::backdrop { background: var(--zj-backdrop, #20262274); }
 .zj-dialog-frame {
   display: flex;
   flex-direction: column;

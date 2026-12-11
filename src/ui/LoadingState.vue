@@ -23,7 +23,7 @@ const rowCount = computed(() => Number.isFinite(props.rows) ? Math.max(1, Math.m
   height: 11px;
   overflow: hidden;
   border-radius: 5px;
-  background: #24242418;
+  background: var(--zj-row-hover, #24242418);
   box-shadow: inset 0 1px 1px #24242418;
 }
 .loading-line:nth-child(3n + 2) { width: 76%; }

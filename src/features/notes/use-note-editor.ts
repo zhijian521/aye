@@ -12,6 +12,7 @@ interface EditState {
 export function useNoteEditor(workspace: NotesWorkspace) {
   const body = ref('')
   const openedId = ref('')
+  const bodyOwner = ref('')
   const loadingBody = ref(false)
   const draftConflict = ref(false)
   const bodyError = ref('')
@@ -102,6 +103,7 @@ export function useNoteEditor(workspace: NotesWorkspace) {
     }
     if (request !== opening) return
     edit = undefined
+    bodyOwner.value = next?.kind === 'document' ? next.id : ''
     body.value = ''
     bodyError.value = ''
     recovery.value = []
@@ -190,5 +192,5 @@ export function useNoteEditor(workspace: NotesWorkspace) {
     window.removeEventListener('pagehide', persistBeforeLeave)
   })
 
-  return { body, openedId, bodyError, loadingBody, draftConflict, recovery, change, save, recover, discard, keepCopy }
+  return { body, openedId, bodyOwner, bodyError, loadingBody, draftConflict, recovery, change, save, recover, discard, keepCopy }
 }

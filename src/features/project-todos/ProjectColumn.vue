@@ -110,12 +110,12 @@ async function restoreProject() {
 }
 .project-column.is-raised.is-dragging {
   border-color: transparent;
-  background: #c9cac9;
-  box-shadow: inset 0 1px #fff5, 0 8px 20px -6px #23232350, 0 2px 6px #23232324;
+  background: var(--zj-drag-surface);
+  box-shadow: var(--zj-drag-shadow);
 }
 .project-column.is-raised.is-drop-target {
   background: var(--zj-control-track);
-  box-shadow: inset 0 4px 7px -5px #27292766;
+  box-shadow: var(--zj-drop-shadow);
 }
 .column-heading {
   display: grid;

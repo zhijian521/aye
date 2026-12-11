@@ -68,7 +68,7 @@ function selectByKey(event: KeyboardEvent, index: number) {
   inset: auto 0 -2px;
   height: 4px;
   border-radius: 4px;
-  background: linear-gradient(#d7d7d7, #a5a5a5);
+  background: var(--zj-tab-marker, linear-gradient(#d7d7d7, #a5a5a5));
   box-shadow: 0 1px 2px #24242440;
 }
 @media (forced-colors: active) {

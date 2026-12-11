@@ -148,7 +148,7 @@ async function logout() {
 .identity-heading, .identity-main, .identity-footer, .identity-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .identity-heading, .identity-footer { justify-content: space-between; }
 .identity-heading h2 { margin: 0; font-size: 16px; font-weight: 400; }
-.identity-main, .avatar-editor { background: var(--zj-search-inset, #191a1a0d); box-shadow: inset 0 1px 2px #20252126, inset 0 -1px #ffffff24; }
+.identity-main, .avatar-editor { background: var(--zj-search-inset); box-shadow: var(--zj-field-shadow); }
 .identity-main { padding: clamp(10px, 2.5vw, 16px); border-radius: var(--zj-radius, 10px); }
 .identity-avatar, .editor-avatar { display: block; flex: none; object-fit: cover; aspect-ratio: 1; border-radius: 50%; background: var(--zj-surface); box-shadow: 0 2px 5px #20252138; }
 .identity-avatar { inline-size: 50px; }

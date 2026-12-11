@@ -94,7 +94,7 @@ const emit = defineEmits<{ activate: [node: DocumentNode]; toggle: [node: Docume
   transition: background-color var(--zj-motion-fast, 140ms) ease-out, color var(--zj-motion-fast, 140ms) ease-out;
 }
 .tree-row .zj-icon { color: var(--zj-muted); width: 15px; height: 15px; }
-.tree-row:hover, .tree-row[aria-current] { background: #24242419; }
+.tree-row:hover, .tree-row[aria-current] { background: var(--zj-row-hover, #24242419); }
 .tree-row[aria-current] .zj-icon { color: var(--zj-ink); }
 .tree-label { flex: 1; line-height: 18px; transform: translateY(1px); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

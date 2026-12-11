@@ -39,7 +39,7 @@ const emit = defineEmits<{ select: [id: string] }>()
   text-align: start;
   cursor: pointer;
 }
-.action-menu button:hover { background: #ffffff33; }
+.action-menu button:hover { background: var(--zj-menu-hover, #ffffff33); }
 .action-menu button:focus-visible { outline-offset: -2px; }
 .action-menu button .zj-icon { inline-size: 14px; block-size: 14px; }
 .action-menu button span { min-inline-size: 0; overflow-wrap: anywhere; }

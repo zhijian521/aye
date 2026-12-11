@@ -91,7 +91,7 @@ function saveAddress() {
   .service-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); }
 }
 .service-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
-.service-mark { display: grid; flex: none; place-items: center; inline-size: 38px; block-size: 38px; border-radius: 10px; background: var(--zj-search-inset, #191a1a0d); box-shadow: inset 0 1px 2px #20252126, inset 0 -1px #ffffff24; }
+.service-mark { display: grid; flex: none; place-items: center; inline-size: 38px; block-size: 38px; border-radius: 10px; background: var(--zj-search-inset); box-shadow: var(--zj-field-shadow); }
 .service-mark svg { inline-size: 23px; block-size: 23px; }
 .service-heading-copy { flex: 1 1 11rem; min-inline-size: 0; }
 .service-heading h2 { margin: 0 0 2px; font-size: 16px; font-weight: 400; }
@@ -104,8 +104,8 @@ function saveAddress() {
   margin: 14px 0 10px;
   padding: 10px 12px;
   border-radius: var(--zj-radius, 10px);
-  background: var(--zj-search-inset, #191a1a0d);
-  box-shadow: inset 0 1px 2px #20252126, inset 0 -1px #ffffff24;
+  background: var(--zj-search-inset);
+  box-shadow: var(--zj-field-shadow);
 }
 .connection-details dt { color: var(--zj-heading-muted, #3b3d3b); font-size: 12px; }
 .connection-details dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }

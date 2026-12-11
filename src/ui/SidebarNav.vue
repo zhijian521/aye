@@ -60,13 +60,13 @@ ul { margin: 0; padding: 0; list-style: none; }
   letter-spacing: -.2px;
 }
 .nav-item .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-item:hover:not([aria-current]) { background-color: #ffffff19; }
+.nav-item:hover:not([aria-current]) { background-color: var(--zj-panel-quiet-background, #ffffff19); }
 .nav-item:focus-visible { z-index: 1; }
 .nav-item[aria-current] { --zj-badge-surface: #ffffff61; }
 .sidebar-slider, .sidebar-nav:not(.has-indicator) .nav-item[aria-current] {
   border-radius: var(--zj-radius, 10px);
-  border: 1px solid #e9f2ed59;
-  border-color: #eff6f37a #e9f2ed70 #f0f7f478 #ebf3ef55;
+  border: 1px solid transparent;
+  border-color: var(--zj-nav-selected-edge, #eff6f37a #e9f2ed70 #f0f7f478 #ebf3ef55);
   background:
     linear-gradient(180deg, #242a2907, #242a2910 8%, transparent 24%, transparent 90%, #eef8f118),
     var(--zj-glow, linear-gradient(105deg, #a9abaa, #c5ccca));

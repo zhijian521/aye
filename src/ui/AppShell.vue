@@ -51,7 +51,7 @@ defineExpose({ scrollSidebarToTop })
   flex: 1;
   min-width: 0;
   background: var(--zj-surface);
-  border-radius: 18px;
+  border-radius: var(--zj-radius-shell, 18px);
   box-shadow: inset 0 1px 1px #ffffff30, var(--zj-gutter-shadow, 0 22px 50px #24242435);
   overflow: hidden;
 }

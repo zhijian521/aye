@@ -128,8 +128,8 @@ const hours = options(24), minutes = options(60)
 .picker-grid.months { grid-template-columns: repeat(3,minmax(0,1fr)); }
 .picker-grid button { min-block-size: 28px; font-size: 12px; }
 .weekday { padding-block: 4px; text-align: center; color: var(--zj-ui-muted); font-size: 11px; }
-button:not(:disabled):hover { background: #30383518; }
-button[aria-pressed=true], button[aria-pressed=true]:hover { background: #414744; color: #f2f4f2; }
+button:not(:disabled):hover { background: var(--zj-row-hover, #30383518); }
+button[aria-pressed=true], button[aria-pressed=true]:hover { background: var(--zj-button-primary-surface, #414744); color: var(--zj-button-primary-ink, #f2f4f2); }
 button:focus-visible { outline: 2px solid var(--zj-focus); outline-offset: -2px; }
 button:disabled { opacity: .45; }
 .time-columns { display: grid; grid-template-columns: repeat(auto-fit,minmax(60px,1fr)); gap: 8px; margin-block: 12px; }

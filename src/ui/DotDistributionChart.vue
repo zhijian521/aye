@@ -135,7 +135,7 @@ function normalizeCount(value: number | null) {
   position: absolute; inset-block-start: 0; inset-inline-start: 50%;
   display: inline-flex; align-items: center; gap: 4px; inline-size: max-content; max-inline-size: 50cqi;
   padding: 2px 6px; border-radius: 10px;
-  color: #f3f5f4; background: var(--_dot-ink); font-size: 10px; line-height: 14px; white-space: nowrap;
+  color: var(--zj-chart-time-label-ink, #f3f5f4); background: var(--zj-chart-time-label-surface, var(--_dot-ink)); font-size: 10px; line-height: 14px; white-space: nowrap;
 }
 .current-marker span { overflow: hidden; text-overflow: ellipsis; }
 .current-marker::before { content: ''; flex: none; inline-size: 5px; block-size: 5px; border-radius: 50%; background: var(--_now-accent); }

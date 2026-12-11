@@ -57,7 +57,7 @@ const indicators = { up: ArrowUpIcon, down: ArrowDownIcon, flat: MinusIcon }
   font-size: clamp(42px, 8vw, 65px);
   line-height: .92;
   font-weight: 400;
-  color: #383a39;
+  color: var(--zj-display-ink, #383a39);
   letter-spacing: -2px;
 }
 .metric-change {

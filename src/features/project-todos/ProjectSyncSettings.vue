@@ -244,8 +244,8 @@ const versions = computed(() => {
   inline-size: 38px;
   block-size: 38px;
   border-radius: 10px;
-  background: var(--zj-search-inset, #191a1a0d);
-  box-shadow: inset 0 1px 2px #20252126, inset 0 -1px #ffffff24;
+  background: var(--zj-search-inset);
+  box-shadow: var(--zj-field-shadow);
 }
 .sync-card-icon svg { inline-size: 23px; block-size: 23px; }
 .sync-card-copy h2 { margin: 0 0 2px; font-size: 16px; font-weight: 400; }

@@ -21,10 +21,10 @@ withDefaults(defineProps<{
 </template>
 
 <style scoped>
-.section-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.section-header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--zj-space-sm, 8px) var(--zj-space-lg, 16px); }
 .section-copy { flex: 1 1 10rem; min-inline-size: 0; overflow-wrap: anywhere; }
 .section-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 .section-title { margin: 0; font-size: var(--zj-section-heading-size, 16px); font-weight: 400; line-height: 1.35; }
-.section-copy p { margin: 4px 0 0; color: var(--zj-ui-muted, #47554d); font-size: 12px; }
+.section-copy p { margin: var(--zj-space-xs, 4px) 0 0; color: var(--zj-ui-muted, #47554d); font-size: var(--zj-text-caption, 12px); }
 .section-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-inline-size: 100%; margin-inline-start: auto; min-block-size: 22px; }
 </style>

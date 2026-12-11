@@ -81,7 +81,7 @@ function choose(value: string) {
 .date-field { align-content: start; }
 .date-control { position: relative; display: grid; min-inline-size: 0; }
 .picker-trigger { position: absolute; inset-block: 3px; inset-inline-end: 3px; inline-size: 30px; display: grid; place-items: center; border: 0; border-radius: 6px; color: inherit; background: transparent; }
-.picker-trigger:hover:not(:disabled) { background: #343a3715; }
+.picker-trigger:hover:not(:disabled) { background: var(--zj-control-track, #343a3715); }
 .picker-trigger:focus-visible { outline: 2px solid var(--zj-focus); }
 .date-control input { padding-inline-end: 38px; }
 .date-control input::-webkit-calendar-picker-indicator { display: none; }

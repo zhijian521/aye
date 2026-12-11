@@ -37,6 +37,7 @@ const dragAccessibility = Accessibility.configure({
 })
 const dragPlugins: DragDropProviderProps['plugins'] = defaults =>
   [...defaults.filter(plugin => plugin !== Accessibility), dragAccessibility]
+// 留出点击打开待办的时间，按住条目 300 毫秒后启动拖动。
 const calendarTaskDragDelay = 300
 const pointerSensor = PointerSensor.configure({
   activationConstraints: [new PointerActivationConstraints.Delay({ value: calendarTaskDragDelay, tolerance: 8 })],

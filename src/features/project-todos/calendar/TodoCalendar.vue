@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Accessibility, KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
+import { Accessibility, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
 import { DragDropProvider } from '@dnd-kit/vue'
 import type { DragDropProviderProps, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/vue'
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '../../../ui/icons'
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../../contracts/project-todos'
 import { Button, Dialog, IconButton, MessageHost, SegmentedControl, SurfacePanel } from '../../../ui'
@@ -36,20 +36,14 @@ const dragAccessibility = Accessibility.configure({
 })
 const dragPlugins: DragDropProviderProps['plugins'] = defaults =>
   [...defaults.filter(plugin => plugin !== Accessibility), dragAccessibility]
-const keyboardSensor = KeyboardSensor.configure({
-  keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Tab'], up: ['ArrowUp'], down: ['ArrowDown'],
-    left: ['ArrowLeft'], right: ['ArrowRight'] },
-  preventActivation: (event, source) => event.target !== source.element
-    && !(event.shiftKey && event.target instanceof Element && Boolean(event.target.closest('.task-title'))),
-})
 const calendarTaskDragDelay = 300
 const pointerSensor = PointerSensor.configure({
   activationConstraints: [new PointerActivationConstraints.Delay({ value: calendarTaskDragDelay, tolerance: 8 })],
   preventActivation: (event, source) => event.target instanceof Element
     && Boolean(source.element?.querySelector('.task-check')?.contains(event.target)),
 })
-const dragSensors: DragDropProviderProps['sensors'] = defaults =>
-  [...defaults.filter(sensor => sensor !== KeyboardSensor && sensor !== PointerSensor), keyboardSensor, pointerSensor]
+// Keyboard rescheduling works on calendar dates rather than pixel coordinates.
+const dragSensors: DragDropProviderProps['sensors'] = [pointerSensor]
 const views = [{ value: 'month', label: '月' }, { value: 'week', label: '周' }] as const
 
 const today = ref(localDate())
@@ -58,6 +52,9 @@ const view = ref<CalendarView>('month')
 const root = useTemplateRef<HTMLElement>('root')
 const expandedDate = ref('')
 const listOpen = ref(false)
+const keyboardMove = ref<{ sourceDate: string; targetDate: string; projectId: string; taskId: string }>()
+const moveAnnouncement = ref('')
+const arrowDays = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 } as const
 let timer: ReturnType<typeof setTimeout>
 function updateToday() {
   clearTimeout(timer)
@@ -81,6 +78,14 @@ const days = computed(() => dateKeys.value.map(date => {
   const { holiday, term } = calendarLabels(date)
   return { date, holiday, term, entries: entries.value.get(date) ?? [], outside: view.value === 'month' && date.slice(0, 7) !== selected.value.slice(0, 7) }
 }))
+watch([view, selected], cancelKeyboardMove)
+watch([entries, () => props.busy || !props.ready, () => props.supportsPlanning], () => {
+  const move = keyboardMove.value
+  if (!move) return
+  const source = entries.value.get(move.sourceDate)?.find(entry => entry.kind === 'task'
+    && entry.project.id === move.projectId && entry.task.id === move.taskId)
+  if (!source || props.busy || !props.ready || (source.task.plan?.date && !props.supportsPlanning)) cancelKeyboardMove()
+})
 const expandedEntries = computed(() => entries.value.get(expandedDate.value) ?? [])
 const periodKey = computed(() => `${view.value}:${dateKeys.value[0]}:${dateKeys.value.at(-1)}`)
 const periodLabel = computed(() => {
@@ -145,7 +150,7 @@ async function openTask(entry: CalendarEntry) {
 }
 function onDayKey(event: KeyboardEvent, date: string) {
   if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
-  const deltas: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -weekdayIndex(date), End: 6 - weekdayIndex(date) }
+  const deltas: Record<string, number> = { ...arrowDays, Home: -weekdayIndex(date), End: 6 - weekdayIndex(date) }
   if (Object.hasOwn(deltas, event.key)) selected.value = offsetDay(date, deltas[event.key])
   else if (event.key === 'PageUp' || event.key === 'PageDown') shiftPeriod(event.key === 'PageUp' ? -1 : 1)
   else return
@@ -157,25 +162,71 @@ function selectDay(date: string) {
   selected.value = date
   void nextTick(focusSelectedDay)
 }
-async function reschedule(event: DragEndEvent) {
+function cancelKeyboardMove() {
+  if (!keyboardMove.value) return
+  keyboardMove.value = undefined
+  moveAnnouncement.value = '已取消调整日期。'
+}
+
+function onTaskKey(event: KeyboardEvent, entry: CalendarEntry, date: string) {
+  if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || props.busy || !props.ready) return
+  const move = keyboardMove.value
+  if (!move) {
+    if (event.key !== ' ' || !event.shiftKey) return
+    event.preventDefault()
+    if (event.repeat) return
+    keyboardMove.value = { sourceDate: date, targetDate: date, projectId: entry.project.id, taskId: entry.task.id }
+    moveAnnouncement.value = '已拾取待办：' + entry.task.title + '。使用方向键选择日期，按空格放下，按 Esc 取消。'
+    return
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    cancelKeyboardMove()
+  } else if (event.key === 'Tab') {
+    cancelKeyboardMove()
+  } else if (!event.shiftKey && Object.hasOwn(arrowDays, event.key)) {
+    event.preventDefault()
+    const target = offsetDay(move.targetDate, arrowDays[event.key as keyof typeof arrowDays])
+    if (!dateKeys.value.includes(target)) return
+    move.targetDate = target
+    moveAnnouncement.value = '目标日期：' + dayLabel(target) + '。'
+  } else if (event.key === ' ' || event.key === 'Enter') {
+    event.preventDefault()
+    if (event.repeat || event.shiftKey) return
+    keyboardMove.value = undefined
+    moveAnnouncement.value = move.sourceDate === move.targetDate ? '待办日期未变更。' : '已放下待办。'
+    if (move.sourceDate !== move.targetDate) void rescheduleTask(move.projectId, move.taskId, move.targetDate, event.currentTarget as HTMLElement)
+  }
+}
+
+function reschedule(event: DragEndEvent) {
   const { source, target } = event.operation
   if (event.canceled || !source || props.busy || !props.ready || !target || target.type !== 'calendar-date') return
   const { projectId, taskId } = source.data
   const date = target.data.date
   if (typeof projectId !== 'string' || typeof taskId !== 'string' || typeof date !== 'string') return
+  const origin = document.activeElement
+  void rescheduleTask(projectId, taskId, date, origin instanceof HTMLElement && source.element?.contains(origin) ? origin : undefined)
+}
+
+async function rescheduleTask(projectId: string, taskId: string, date: string, origin?: HTMLElement) {
   const project = props.projects.find(item => item.id === projectId)
   const task = project?.tasks.find(item => item.id === taskId)
   if (!project || !task || (task.plan?.date && !props.supportsPlanning) || (task.plan?.date || task.dueDate) === date) return
 
-  const restoreFocus = Boolean((source.handle ?? source.element)?.contains(document.activeElement))
-  try {
-    await props.save(rescheduleTaskCommand(project.id, task, date), '已调整待办日期')
-  } finally {
-    if (restoreFocus) {
-      await nextTick()
-      focusTask(project.id, task.id)
-    }
+  let ownedFocus: Element | null = origin ?? null
+  function restoreFocus() {
+    const active = document.activeElement
+    if (!ownedFocus || !root.value || (active !== ownedFocus && (active !== document.body || ownedFocus.isConnected))) return
+    focusTask(projectId, taskId)
+    ownedFocus = document.activeElement
   }
+  const saving = props.save(rescheduleTaskCommand(projectId, task, date), '已调整待办日期')
+  await nextTick()
+  restoreFocus()
+  await saving
+  await nextTick()
+  restoreFocus()
 }
 
 async function complete(entry: CalendarEntry, completed: boolean, date: string) {
@@ -201,7 +252,8 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
 
 <template>
   <DragDropProvider :plugins="dragPlugins" :sensors="dragSensors" @dragEnd="reschedule">
-    <section ref="root" class="todo-calendar" aria-label="个人日历">
+    <section ref="root" class="todo-calendar" aria-label="个人日历" @pointerdown.capture="cancelKeyboardMove">
+    <span class="calendar-announcement" role="status">{{ moveAnnouncement }}</span>
     <header class="calendar-toolbar">
       <div class="period-controls">
         <SegmentedControl class="calendar-views" :model-value="view" :options="views" label="日历视图" @update:model-value="setView" />
@@ -222,7 +274,7 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
       </div>
       <div :key="periodKey" class="calendar-days" role="group" :aria-label="`${view === 'month' ? '月历' : '周历'}日期`">
         <CalendarDateDropTarget v-for="(day, index) in days" :key="day.date" :date="day.date" :disabled="busy || !ready"
-          :class="{ selected: selected === day.date, outside: day.outside, today: today === day.date, weekend: index % 7 >= 5 }">
+          :class="{ 'is-drop-target': keyboardMove?.targetDate === day.date, selected: selected === day.date, outside: day.outside, today: today === day.date, weekend: index % 7 >= 5 }">
           <button type="button" class="date-hit" :data-day="day.date" :tabindex="selected === day.date ? 0 : -1"
             :aria-current="today === day.date ? 'date' : undefined" :aria-pressed="selected === day.date"
             :aria-label="[dayLabel(day.date), day.holiday && `${day.holiday.name}${day.holiday.kind === 'off' ? '放假' : '调休上班'}`,
@@ -242,7 +294,8 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
           </div>
           <CalendarTaskList v-if="day.entries.length" class="cell-tasks" compact :date="day.date" :entries="day.entries"
             :busy="busy" :skip-tab="selected !== day.date" :draggable="ready" :supports-planning="supportsPlanning"
-            @complete="(entry, completed) => complete(entry, completed, day.date)" @open-task="openTask" />
+            @complete="(entry, completed) => complete(entry, completed, day.date)" @open-task="openTask"
+            @task-key="(event, entry) => onTaskKey(event, entry, day.date)" @task-blur="cancelKeyboardMove" />
           <button v-if="day.entries.length" type="button" class="cell-count" :data-day-list="day.date"
             :tabindex="selected === day.date ? 0 : -1" :aria-label="`查看${dayLabel(day.date)}的全部待办`"
             aria-haspopup="dialog" @click="showDayList(day.date)">
@@ -276,6 +329,7 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
   gap: 12px;
   min-inline-size: 0;
 }
+.calendar-announcement { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .period-controls, .period-stepper { display: flex; align-items: center; }
 .calendar-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 14px; }
 .period-controls { min-inline-size: 0; gap: 4px 8px; }

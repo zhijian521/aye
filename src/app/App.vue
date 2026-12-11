@@ -16,7 +16,7 @@ import { createProjectTodosSync } from '../features/project-todos/project-todos-
 import { AppShell, Button, IconRail, ProfileHeader, SidebarNav, SidebarToggle } from '../ui'
 import type { RailFlyoutMenu } from '../ui'
 import brandMark from './brand.svg'
-import { accountSettingsId, createWorkspacePages } from './pages'
+import { accountSettingsId, createWorkspacePages, notesPageId } from './pages'
 import type { WorkspacePage, WorkspacePageId } from './pages'
 import userAvatar from './user-avatar.png'
 import WorkspaceSyncIndicator from './WorkspaceSyncIndicator.vue'
@@ -64,7 +64,7 @@ const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPa
   accountSettings: () => h(AccountSettings, { account, defaultAvatar: userAvatar, onLogin: () => { loginOpen.value = true } }, {
     sync: () => h(ProjectSyncSettings, {
       id: accountSyncId, sync: projectSync, habits: habitSync, notes: notesSync, bookmarks: bookmarkSync.value,
-      onOpenNotesConflict: () => { notesSyncOpen.value = true },
+      onOpenNotesConflict: openNotesConflict,
     }),
   }),
 })
@@ -136,6 +136,12 @@ async function selectRail(id: string, childId?: string) {
 
 function openSettings(childId?: string) {
   if (settingsItem) void selectRail(settingsItem.id, childId)
+}
+
+function openNotesConflict() {
+  if (!notesSync.conflict.value) return
+  activatePage('home', notesPageId)
+  notesSyncOpen.value = true
 }
 
 async function openProjectSyncSettings() {
@@ -250,7 +256,7 @@ onUnmounted(() => {
             <ProfileHeader compact v-bind="profile" />
           </button>
           <WorkspaceSyncIndicator :projects="projectSync" :habits="habitSync" :notes="notesActive ? notesSync : undefined" :home="homeSync"
-            @open-settings="openProjectSyncSettings" @open-notes-conflict="notesSyncOpen = true" />
+            @open-settings="openProjectSyncSettings" @open-notes-conflict="openNotesConflict" />
           <WindowControls v-if="desktop" v-model:maximized="maximized" />
         </div>
       </template>

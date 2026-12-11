@@ -15,7 +15,12 @@ const props = defineProps<{
   draggable?: boolean
   supportsPlanning?: boolean
 }>()
-const emit = defineEmits<{ openTask: [entry: CalendarEntry]; complete: [entry: CalendarEntry, completed: boolean] }>()
+const emit = defineEmits<{
+  openTask: [entry: CalendarEntry]
+  complete: [entry: CalendarEntry, completed: boolean]
+  taskKey: [event: KeyboardEvent, entry: CalendarEntry]
+  taskBlur: []
+}>()
 const key = (entry: CalendarEntry) => `${entry.project.id}:${entry.task.id}`
 const isDeadline = (entry: CalendarEntry) => entry.task.dueDate === props.date
 const canDrag = (entry: CalendarEntry) => entry.kind === 'task' && props.draggable
@@ -41,7 +46,8 @@ function openTask(entry: CalendarEntry) {
           </div>
           <div class="task-copy">
             <button type="button" class="task-title" :data-entry="key(entry)" :title="entry.task.title" :aria-disabled="busy"
-              :tabindex="skipTab ? -1 : undefined" aria-haspopup="dialog" aria-keyshortcuts="Shift+Space"
+              :tabindex="skipTab ? -1 : undefined" aria-haspopup="dialog" :aria-keyshortcuts="canDrag(entry) && !busy ? 'Shift+Space' : undefined"
+              @keydown="canDrag(entry) && emit('taskKey', $event, entry)" @blur="emit('taskBlur')"
               @click="openTask(entry)">{{ entry.task.title }}</button>
             <p v-if="!compact" class="task-meta">
               <span v-if="isDeadline(entry)" class="deadline-icon">截止</span>

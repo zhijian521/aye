@@ -511,7 +511,7 @@ watch(() => props.session, () => {
             @click="showBookmarkForm('add')" />
         </header>
         <InlineNotice v-if="bookmarkConflicts" tone="warning" role="status">
-          {{ bookmarksError || '云端书签容量已满。' }}有 {{ bookmarkConflicts }} 项本机修改未同步，删除一些书签后可重新提交。
+          {{ bookmarksError }}有 {{ bookmarkConflicts }} 项本机修改未同步。
           <template #actions>
             <Button size="sm" @click="resolveBookmarkConflicts('retry')">重新提交</Button>
             <Button size="sm" @click="resolveBookmarkConflicts('discard')">放弃本机修改</Button>

@@ -53,6 +53,8 @@ function restingAppearance(card: Locator) {
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/notes/catalog', route => route.fulfill({ json: { revision: 0, entries: [] } }))
+  await page.route('**/api/v1/bookmarks', route => route.fulfill({ json: { bookmarks: [] } }))
   await page.route('**/api/v1/habits/changes*', route => route.fulfill({ json: {
     status: 'ready', revision: 0, reset: !new URL(route.request().url()).searchParams.has('since'), changes: [], nextOffset: null,
   } }))
@@ -770,7 +772,7 @@ test('offline edits persist and choosing the cloud version replaces the local li
   await localVersion.locator('summary').press('Enter')
   await expect(localVersion.getByText('离线保存的说明')).toBeVisible()
   await settings.getByRole('button', { name: '使用云端数据' }).press('Enter')
-  await expect(checklistSyncPanel(page).getByRole('status')).toHaveText('已同步')
+  await expect(checklistSyncPanel(page).getByRole('listitem').filter({ hasText: '清单与习惯' })).toContainText('已同步')
   expect(boardReads).toBe(2)
 
   await page.getByRole('button', { name: '退出登录' }).press('Enter')
@@ -864,7 +866,7 @@ test('first sign-in uploads a local-only list and later conflicts require a fres
   await expect(panel.getByRole('region', { name: '比较清单版本' }).getByRole('alert')).toContainText('清单在确认期间有更新')
   expect(replacements).toEqual([0, 2])
   await panel.getByRole('button', { name: '使用本机数据' }).press('Enter')
-  await expect(checklistSyncPanel(page).getByRole('status')).toHaveText('已同步')
+  await expect(checklistSyncPanel(page).getByRole('listitem').filter({ hasText: '清单与习惯' })).toContainText('已同步')
   expect(replacements).toEqual([0, 2, 5])
   expect(cloud.projects.map(project => project.title)).toEqual(['本机项目', '登录后新增', '退出后新增', '本机另有修改'])
   await logout()
@@ -932,7 +934,7 @@ test('an older service can download its version when it cannot accept the local 
   await expect(settings.getByRole('button', { name: '使用本机数据' })).toBeDisabled()
   await expect(settings.getByRole('button', { name: '导出两份清单' })).toBeEnabled()
   await settings.getByRole('button', { name: '使用云端数据' }).press('Enter')
-  await expect(checklistSyncPanel(page).getByRole('status')).toHaveText('已同步')
+  await expect(checklistSyncPanel(page).getByRole('listitem').filter({ hasText: '清单与习惯' })).toContainText('已同步')
   await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '工作台', exact: true }).press('Enter')
   await entry.press('Enter')
   await expect(page.getByRole('article', { name: '旧服务项目' })).toBeVisible()
@@ -2264,12 +2266,15 @@ test('refreshes completed tasks and project order in the background and keeps th
   expect(await compactToggle.boundingBox()).toEqual(toggleBefore)
 })
 
-test('shows a single raised checklist sync panel after sign-in and retries both data sets', async ({ page }) => {
+test('the raised account sync panel reports partial failure and retries all data sets', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 720 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let projectReads = 0
   let habitReads = 0
   let habitAvailable = false
+  let notesAvailable = false
+  let notesReads = 0
+  let bookmarksReads = 0
   await page.route('**/api/v1/project-todos', route => {
     projectReads++
     return route.fulfill({ json: { revision: 0, projects: [] } })
@@ -2279,6 +2284,15 @@ test('shows a single raised checklist sync panel after sign-in and retries both 
     return habitAvailable ? route.fulfill({ json: {
       status: 'ready', revision: 0, reset: !new URL(route.request().url()).searchParams.has('since'), changes: [], nextOffset: null,
     } }) : route.fulfill({ status: 503, json: { error: '习惯服务暂时不可用' } })
+  })
+  await page.route('**/api/v1/notes/catalog', route => {
+    notesReads++
+    return notesAvailable ? route.fulfill({ json: { revision: 0, entries: [] } })
+      : route.fulfill({ status: 503, json: { error: '笔记服务暂时不可用' } })
+  })
+  await page.route('**/api/v1/bookmarks', route => {
+    bookmarksReads++
+    return route.fulfill({ json: { bookmarks: [] } })
   })
   await page.route('**/api/v1/logout', route => route.fulfill({ json: { ok: true } }))
   await page.goto('/')
@@ -2315,14 +2329,25 @@ test('shows a single raised checklist sync panel after sign-in and retries both 
   expect(syncBox.y).toBeGreaterThan(identityBox.y + identityBox.height)
   expect(await settings.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
 
-  const beforeRetry = [projectReads, habitReads]
+  const beforeRetry = [projectReads, habitReads, notesReads, bookmarksReads]
   habitAvailable = true
+  const rows = settings.getByRole('list', { name: '各项同步状态' })
+  const notesRow = rows.getByRole('listitem').filter({ has: page.getByText('笔记', { exact: true }) })
   await settings.getByRole('button', { name: '重试同步' }).press('Enter')
-  await expect(settings.getByRole('status')).toHaveText('已同步')
+  await expect(rows.getByRole('listitem').filter({ hasText: '清单与习惯' })).toContainText('已同步')
+  await expect(notesRow.getByText('未同步', { exact: true })).toBeVisible()
+  await expect(settings.getByRole('status')).toHaveText('未同步')
   await expect(settings.getByRole('alert')).toHaveCount(0)
-  await expect(settings.getByRole('button', { name: '重新同步' })).toBeFocused()
   expect(projectReads).toBeGreaterThan(beforeRetry[0])
   expect(habitReads).toBeGreaterThan(beforeRetry[1])
+  expect(notesReads).toBeGreaterThan(beforeRetry[2])
+  expect(bookmarksReads).toBeGreaterThan(beforeRetry[3])
+
+  notesAvailable = true
+  await settings.getByRole('button', { name: '重试同步' }).press('Enter')
+  await expect(notesRow.getByText('已同步', { exact: true })).toBeVisible()
+  await expect(settings.getByRole('status')).toHaveText('已同步')
+  await expect(settings.getByRole('button', { name: '重新同步' })).toBeFocused()
 
   await account.getByRole('button', { name: '退出登录' }).press('Enter')
   await expect(account.getByText('未登录', { exact: true })).toBeVisible()

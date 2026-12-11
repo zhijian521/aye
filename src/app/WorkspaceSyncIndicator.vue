@@ -9,7 +9,7 @@ const props = defineProps<{
   projects: ProjectTodosSync
   habits: HabitSync
   notes?: NotesWorkspace['sync']
-  home?: { session?: number; syncing: boolean; error: string; lastSynced: number; retry: () => Promise<void> }
+  home?: { session?: number; syncing: boolean; error: string; conflicts: number; lastSynced: number; retry: () => Promise<void> }
 }>()
 const emit = defineEmits<{ openSettings: []; openNotesConflict: [] }>()
 const recentlySynced = ref(false)
@@ -30,6 +30,7 @@ onUnmounted(() => clearTimeout(timer))
 const label = computed(() => {
   if (!session.value) return ''
   if (props.home) {
+    if (props.home.conflicts) return '书签待确认'
     if (props.home.syncing) return '同步中'
     if (props.home.error) return '书签未同步'
     return recentlySynced.value ? '已同步' : ''
@@ -47,8 +48,10 @@ const label = computed(() => {
   if (kind === 'checking' || props.projects.writing.value || props.habits.state.value === 'checking' || props.habits.dirty.value) return '同步中'
   return recentlySynced.value ? '已同步' : ''
 })
-const actionable = computed(() => !!label.value && label.value !== '已同步' && label.value !== '同步中')
-const actionPending = computed(() => label.value === '同步中' && !!(props.home || props.notes))
+const bookmarkConflict = computed(() => !!props.home?.conflicts)
+const attention = computed(() => !!label.value && label.value !== '已同步' && label.value !== '同步中')
+const actionable = computed(() => attention.value && !bookmarkConflict.value)
+const actionDisabled = computed(() => bookmarkConflict.value || (label.value === '同步中' && !!(props.home || props.notes)))
 const isButton = computed(() => actionable.value || actionFocused.value)
 const actionLabel = computed(() => {
   if (props.home) return '重试书签同步'
@@ -57,13 +60,13 @@ const actionLabel = computed(() => {
 })
 const visibleLabel = computed(() => label.value || (actionFocused.value ? (props.home ? '书签同步' : props.notes ? '笔记同步' : '清单同步') : ''))
 const icon = computed(() => {
-  if (actionable.value) return CloudAlertIcon
+  if (attention.value) return CloudAlertIcon
   if (label.value === '已同步') return CloudCheckIcon
   return label.value === '同步中' ? RefreshIcon : CloudIcon
 })
 
 function activate() {
-  if (!isButton.value || actionPending.value) return
+  if (!isButton.value || actionDisabled.value) return
   if (props.home) void props.home.retry()
   else if (!props.notes) emit('openSettings')
   else if (props.notes.conflict.value) emit('openNotesConflict')
@@ -79,7 +82,7 @@ function activate() {
         <component :is="isButton ? 'button' : 'span'" class="workspace-sync-label"
           :type="isButton ? 'button' : undefined" :aria-hidden="isButton ? undefined : true"
           :aria-label="isButton ? `${visibleLabel}，${actionLabel}` : undefined"
-          :aria-disabled="isButton && actionPending ? true : undefined"
+          :aria-disabled="isButton && actionDisabled ? true : undefined"
           :title="isButton ? actionLabel : undefined"
           @focus="actionFocused = true" @blur="actionFocused = false" @click="activate">
           <component :is="icon" aria-hidden="true" />

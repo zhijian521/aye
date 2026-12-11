@@ -67,6 +67,14 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, connec
   let active = true
   let pendingSync: { session: Session; work: Promise<void> } | undefined
   let readId = 0
+  let localSyncQueue = Promise.resolve()
+
+  function withSyncLock(owner: string, work: () => Promise<void>) {
+    if (navigator.locks) return navigator.locks.request(`aye.bookmarks:${owner}`, work)
+    const result = localSyncQueue.then(work)
+    localSyncQueue = result.catch(() => {})
+    return result
+  }
 
   function open() {
     return database ??= openDB<BookmarkDatabase>('aye.bookmarks', 1, {
@@ -151,6 +159,7 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, connec
       }
       if (!isCurrent()) return
       await changeCache(owner, latest => ({
+        ...latest,
         bookmarks,
         pending: recoveredRemovals
           ? latest.pending.filter(change => !recoveredRemovals.has(changeId(change)))
@@ -172,13 +181,12 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, connec
       syncing.value = true
       const work = (async () => {
         try {
-          if (navigator.locks) await navigator.locks.request(`aye.bookmarks:${current.owner}`, () => sync(current))
-          else await sync(current)
-          if (active && session.value === current) {
-            await read()
-            error.value = ''
-            lastSynced.value = Date.now()
-          }
+          await withSyncLock(current.owner, () => sync(current))
+          if (!active || session.value !== current) return
+          await read()
+          if (!active || session.value !== current) return
+          error.value = ''
+          if (!conflicts.value) lastSynced.value = Date.now()
         } catch (cause) {
           if (!active || session.value !== current) return
           error.value = cause instanceof AccountHttpError && cause.status === 404
@@ -229,9 +237,19 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, connec
       if (added && bookmarks.length + added > bookmarkLimit) {
         throw new Error(`导入或新增后最多可保留 ${bookmarkLimit} 条书签，请先清理一部分书签。`)
       }
-      return current
-        ? { ...cache, pending: [...cache.pending, ...accepted] }
-        : { ...cache, bookmarks: applyChanges(cache.bookmarks, accepted) }
+      if (!current) return { ...cache, bookmarks: applyChanges(cache.bookmarks, accepted) }
+      // These items do not exist on the server yet; syncing edits to them would silently do nothing.
+      const cloudIds = new Set(cache.bookmarks.map(bookmark => bookmark.id))
+      const stagedAdds = new Set(cache.conflicts?.flatMap(change =>
+        change.type === 'add' && !cloudIds.has(change.bookmark.id) ? [change.bookmark.id] : []))
+      const staged = [...cache.conflicts ?? []]
+      const pending = [...cache.pending]
+      for (const change of accepted) {
+        if (stagedAdds.has(changeId(change)) || (change.type === 'move' && change.beforeId && stagedAdds.has(change.beforeId))) {
+          staged.push(change)
+        } else pending.push(change)
+      }
+      return { ...cache, conflicts: staged, pending }
     })
     if (!active || current !== session.value) return added
     await read()
@@ -245,15 +263,21 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, connec
 
   async function resolveConflicts(mode: 'retry' | 'discard') {
     const current = session.value
-    if (!active || loading.value) return
-    await changeCache(current?.owner ?? guest, cache => cache.conflicts?.length
-      ? { ...cache, conflicts: [], pending: mode === 'retry' ? [...cache.conflicts, ...cache.pending] : cache.pending }
-      : cache)
-    if (!active || current !== session.value) return
-    await read()
-    const inFlight = current && pendingSync?.session === current ? pendingSync.work : undefined
-    await inFlight
-    if (active && current === session.value) await refresh()
+    if (!current || !active || loading.value) return
+    try {
+      // A response settles a prefix of pending. Do not prepend the retry list while a batch is in flight.
+      await withSyncLock(current.owner, async () => {
+        if (!active || current !== session.value) return
+        await changeCache(current.owner, cache => cache.conflicts?.length
+          ? { ...cache, conflicts: [], pending: mode === 'retry' ? [...cache.conflicts, ...cache.pending] : cache.pending }
+          : cache)
+      })
+      if (!active || current !== session.value) return
+      if (pendingSync?.session === current) await pendingSync.work
+      if (active && current === session.value) await refresh()
+    } catch {
+      if (active && current === session.value) error.value = '无法处理本机书签修改，请重试。'
+    }
   }
 
   async function switchList(current = session.value) {

@@ -63,7 +63,8 @@ const homeItem = { id: 'home', label: '首页', icon: ZhijianIcons.HomeIcon }
 const agentOverview = { id: 'agent', label: 'Agent 概览', icon: ZhijianIcons.AgentIcon }
 const projectListItem = { id: 'project-todos', label: '待办清单', icon: ZhijianIcons.DashboardIcon }
 const calendarItem = { id: 'personal-calendar', label: '日历', icon: ZhijianIcons.CalendarIcon }
-const notesItem = { id: 'notes', label: '笔记文档', icon: ZhijianIcons.BookOpenIcon }
+export const notesPageId = 'notes'
+const notesItem = { id: notesPageId, label: '笔记文档', icon: ZhijianIcons.BookOpenIcon }
 const generalItem = { id: 'settings', label: '通用', icon: ZhijianIcons.SettingsIcon }
 export const accountSettingsId = 'account-profile'
 type AdminItem = NavigationItem & { id: Collection; description: string }
@@ -126,20 +127,15 @@ export function createWorkspacePages({
   const homeActive = computed(() => activePage.value === homeItem.id && homePage.value === homeItem.id)
   const homeTasks = useTodayTasks(projectSync, homeActive)
   const bookmarks = useBookmarks(projectSync.session, account.bookmarks)
-  const homeSync = computed(() => homeActive.value ? {
-    session: projectSync.session.value?.session,
-    syncing: bookmarks.syncing.value,
-    error: bookmarks.error.value,
-    lastSynced: bookmarks.lastSynced.value,
-    retry: bookmarks.refresh,
-  } : undefined)
   const bookmarkSync = computed(() => ({
     session: projectSync.session.value?.session,
     syncing: bookmarks.syncing.value,
     error: bookmarks.error.value,
+    conflicts: bookmarks.conflicts.value,
     lastSynced: bookmarks.lastSynced.value,
     retry: bookmarks.refresh,
   }))
+  const homeSync = computed(() => homeActive.value ? bookmarkSync.value : undefined)
   const bookmarkIcons = computed(() => {
     const origin = account.serviceOrigin.value
     return createBookmarkIconLoader(host => account.bookmarkIcon(host, origin))

@@ -22,7 +22,7 @@ function resetClickSuppression() {
 }
 
 function suppressPostDragClick(event: MouseEvent) {
-  if (!suppressClick.value) return
+  if (!suppressClick.value || event.detail === 0) return
   suppressClick.value = false
   event.preventDefault()
   event.stopImmediatePropagation()

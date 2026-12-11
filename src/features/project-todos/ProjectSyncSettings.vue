@@ -10,7 +10,7 @@ import { projectCapacityNotice } from './project-todos-sync'
 import type { ProjectTodosSync } from './project-todos-sync'
 import { inboxProjectId, projectDisplayName } from './task-planning'
 
-interface BookmarkSyncState { session?: number; syncing: boolean; error: string; lastSynced: number; retry: () => Promise<void> }
+interface BookmarkSyncState { session?: number; syncing: boolean; error: string; conflicts: number; lastSynced: number; retry: () => Promise<void> }
 interface NotesSyncState {
   status: Readonly<Ref<'local' | 'syncing' | 'synced' | 'offline' | 'conflict'>>
   conflict: Readonly<Ref<unknown>>
@@ -38,19 +38,24 @@ const notesConflict = computed(() => !!props.notes?.conflict.value)
 const syncing = computed(() => refreshing.value || todosSyncing.value || notesStatus.value === 'syncing' || !!props.bookmarks?.syncing)
 const lastSynced = computed(() => Math.max(props.sync.lastSynced.value, props.habits.lastSynced.value,
   props.notes?.lastSynced.value ?? 0, props.bookmarks?.lastSynced ?? 0))
+const syncLabels = { conflict: '待确认', syncing: '同步中', failed: '未同步', synced: '已同步', waiting: '等待同步' } as const
+const syncTones: Record<SyncStatus, StatusTone> = { conflict: 'warning', syncing: 'pending', failed: 'warning', synced: 'success', waiting: 'neutral' }
+type SyncStatus = keyof typeof syncLabels
+interface SyncRow { id: string; name: string; status: SyncStatus; detail?: string }
 const rows = computed(() => {
   const project = state.value
-  const todos = project.kind === 'conflict' ? '待确认'
-    : ['offline', 'capacity', 'error'].includes(project.kind) || habitOffline.value ? '未同步'
-    : todosSyncing.value ? '同步中' : project.kind === 'ready' && props.habits.state.value === 'ready' ? '已同步' : '等待同步'
-  const list: { id: string; name: string; label: string; detail?: string }[] = [{ id: 'todos', name: '清单与习惯', label: todos }]
-  if (props.notes) list.push({ id: 'notes', name: '笔记', label: notesConflict.value ? '待确认'
-    : notesStatus.value === 'offline' ? '未同步' : notesStatus.value === 'syncing' ? '同步中'
-    : notesStatus.value === 'synced' ? '已同步' : '等待同步',
+  const todos = project.kind === 'conflict' ? 'conflict'
+    : ['offline', 'capacity', 'error'].includes(project.kind) || habitOffline.value ? 'failed'
+    : todosSyncing.value ? 'syncing' : project.kind === 'ready' && props.habits.state.value === 'ready' ? 'synced' : 'waiting'
+  const list: SyncRow[] = [{ id: 'todos', name: '清单与习惯', status: todos }]
+  if (props.notes) list.push({ id: 'notes', name: '笔记', status: notesConflict.value ? 'conflict'
+    : notesStatus.value === 'offline' ? 'failed' : notesStatus.value === 'syncing' ? 'syncing'
+    : notesStatus.value === 'synced' ? 'synced' : 'waiting',
     detail: notesStatus.value === 'offline' ? props.notes.message.value || '笔记未能同步，请稍后重试。' : undefined })
-  if (props.bookmarks) list.push({ id: 'bookmarks', name: '书签', label: props.bookmarks.syncing ? '同步中'
-    : props.bookmarks.error ? '未同步' : props.bookmarks.lastSynced ? '已同步' : '等待同步',
-    detail: props.bookmarks.syncing ? undefined : props.bookmarks.error || undefined })
+  const bookmarks = props.bookmarks
+  if (bookmarks) list.push({ id: 'bookmarks', name: '书签', status: bookmarks.conflicts ? 'conflict' : bookmarks.syncing ? 'syncing'
+    : bookmarks.error ? 'failed' : bookmarks.lastSynced ? 'synced' : 'waiting',
+    detail: bookmarks.conflicts ? '请在工作台首页处理未同步的本机书签。' : bookmarks.syncing ? undefined : bookmarks.error || undefined })
   return list
 })
 const issues = computed(() => {
@@ -62,15 +67,14 @@ const issues = computed(() => {
   if (habitOffline.value) messages.push(props.habits.error.value || '习惯与打卡未能同步，请稍后重试。')
   return messages
 })
-const status = computed<{ label: string; tone: StatusTone }>(() => {
-  if (state.value.kind === 'conflict' || notesConflict.value) return { label: '待确认', tone: 'warning' }
-  if (refreshing.value) return { label: '同步中', tone: 'pending' }
-  if (syncing.value) return { label: '同步中', tone: 'pending' }
-  if (issues.value.length) return { label: '未同步', tone: 'warning' }
-  if (state.value.kind === 'ready' && props.habits.state.value === 'ready') return { label: '已同步', tone: 'success' }
-  return { label: '等待同步', tone: 'neutral' }
+const status = computed<SyncStatus>(() => {
+  if (rows.value.some(row => row.status === 'conflict')) return 'conflict'
+  if (syncing.value) return 'syncing'
+  if (rows.value.some(row => row.status === 'failed')) return 'failed'
+  return rows.value.every(row => row.status === 'synced') ? 'synced' : 'waiting'
 })
-const refreshLabel = computed(() => state.value.kind === 'conflict' ? '重新核对' : issues.value.length ? '重试同步' : '重新同步')
+const refreshLabel = computed(() => state.value.kind === 'conflict' ? '重新核对'
+  : rows.value.some(row => row.status === 'failed') ? '重试同步' : '重新同步')
 
 watch(props.habits.session, () => {
   importOpen.value = false
@@ -147,12 +151,12 @@ const versions = computed(() => {
           <h2 :id="headingId" ref="syncHeading" tabindex="-1">数据同步</h2>
           <p>同步待办、项目、习惯、打卡记录、笔记和书签。</p>
         </div>
-        <StatusBadge dot variant="raised" :tone="status.tone" role="status">{{ status.label }}</StatusBadge>
+        <StatusBadge dot variant="raised" :tone="syncTones[status]" role="status">{{ syncLabels[status] }}</StatusBadge>
       </header>
       <ul class="sync-rows" aria-label="各项同步状态">
         <li v-for="row in rows" :key="row.id">
           <span>{{ row.name }}</span>
-          <span class="sync-row-state">{{ row.label }}</span>
+          <span class="sync-row-state">{{ syncLabels[row.status] }}</span>
           <Button v-if="row.id === 'notes' && notesConflict" size="sm" variant="ghost" aria-haspopup="dialog"
             @click="emit('openNotesConflict')">处理笔记冲突</Button>
           <p v-if="row.detail" class="sync-row-detail">{{ row.detail }}</p>
@@ -163,7 +167,7 @@ const versions = computed(() => {
       </div>
       <footer class="sync-card-footer">
         <span v-if="lastSynced" class="sync-time">
-          最近同步 <time :datetime="new Date(lastSynced).toISOString()">{{ dateTime.format(lastSynced) }}</time>
+          最近一次成功 <time :datetime="new Date(lastSynced).toISOString()">{{ dateTime.format(lastSynced) }}</time>
         </span>
         <Button size="sm" :loading="refreshing" :disabled="choosing || (syncing && !refreshing)" @click="refreshAll">{{ refreshLabel }}</Button>
       </footer>

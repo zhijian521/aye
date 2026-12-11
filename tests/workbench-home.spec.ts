@@ -417,7 +417,9 @@ test('bookmarks migrate once, sync on another device, replay after reconnect, an
   }
 })
 
-test('bookmark capacity conflicts stop auto retry and wait for the user to resubmit or discard', async ({ page }) => {
+test('bookmark capacity conflicts survive cloud writes, reload and polling until resolved', async ({ page }) => {
+  const old: Bookmark = { id: randomUUID(), title: '云端旧书签', url: 'https://example.com/old' }
+  let remote = [old]
   let posts = 0
   await page.route('**/api/v1/login', route => {
     const { username } = route.request().postDataJSON() as { username: string }
@@ -426,32 +428,88 @@ test('bookmark capacity conflicts stop auto retry and wait for the user to resub
     } })
   })
   await page.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
-  await page.route('**/api/v1/habits**', route => route.fulfill({ status: 404, json: { error: '旧习惯接口' } }))
+  await page.route('**/api/v1/habits/changes*', route => route.fulfill({ json: {
+    status: 'ready', revision: 0, reset: !new URL(route.request().url()).searchParams.has('since'), changes: [], nextOffset: null,
+  } }))
+  await page.route('**/api/v1/notes/catalog', route => route.fulfill({ json: { revision: 0, entries: [] } }))
   await page.route('**/api/v1/bookmarks', route => {
-    if (route.request().method() !== 'POST') return route.fulfill({ json: { bookmarks: [] } })
+    if (route.request().method() !== 'POST') return route.fulfill({ json: { bookmarks: remote } })
     posts++
-    return route.fulfill({ status: 409, json: { error: '云端最多保留 1000 条书签，请删除一些后重试。' } })
+    const { changes } = route.request().postDataJSON() as { changes: BookmarkChange[] }
+    const next = new Map(remote.map(item => [item.id, item]))
+    for (const change of changes) {
+      if (change.type === 'remove') next.delete(change.id)
+      if (change.type === 'add') next.set(change.bookmark.id, change.bookmark)
+      if (change.type === 'edit') {
+        const item = next.get(change.id)
+        if (item) next.set(item.id, { ...item, title: change.title, url: change.url })
+      }
+    }
+    if (next.size > 1) return route.fulfill({ status: 409, json: { error: '书签容量已满，请删除一些后重试。' } })
+    remote = [...next.values()]
+    return route.fulfill({ json: { bookmarks: remote } })
   })
   await page.goto('/')
   await signIn(page, 'carol')
-  await addBookmark(page, '超额书签')
   const panel = bookmarks(page)
-  const notice = panel.getByText('有 1 项本机修改未同步')
+  const notice = panel.getByText(/有 [0-9]+ 项本机修改未同步/)
+  const indicator = page.locator('.workspace-toolbar .workspace-sync').getByRole('status')
+  const oldTile = panel.getByRole('button', { name: old.title, exact: true })
+  const staged = panel.getByRole('button', { name: '超额书签', exact: true })
+  const edited = panel.getByRole('button', { name: '改名后的书签', exact: true })
+  await expect(oldTile).toBeVisible()
+  await addBookmark(page, '超额书签')
   await expect(notice).toBeVisible()
-  await expect(panel.getByRole('button', { name: '超额书签', exact: true })).toBeVisible()
-  await expect.poll(() => posts).toBe(1)
-
-  // 冲突变更已移出同步队列，轮询不应再次提交。
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await page.waitForTimeout(500)
+  await expect(staged).toBeVisible()
   expect(posts).toBe(1)
 
-  await panel.getByRole('button', { name: '重新提交' }).click()
-  await expect.poll(() => posts).toBe(2)
-  await expect(notice).toBeVisible()
+  // 只读轮询不会重试冲突，也不会把冲突误报为同步成功。
+  const rechecked = page.waitForResponse(response => response.url().endsWith('/api/v1/bookmarks') && response.request().method() === 'GET')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await rechecked
+  await expect(indicator).toHaveText('书签待确认')
+  expect(posts).toBe(1)
 
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '设置', exact: true }).press('Enter')
+  await page.getByRole('navigation', { name: '设置二级导航' }).getByRole('button', { name: '账号', exact: true }).press('Enter')
+  const syncSettings = page.getByRole('region', { name: '数据同步', exact: true })
+  await syncSettings.getByRole('button', { name: '重新同步' }).press('Enter')
+  const syncRows = syncSettings.getByRole('list', { name: '各项同步状态' })
+  await expect(syncRows.getByRole('listitem').filter({ hasText: '清单与习惯' })).toContainText('已同步')
+  await expect(syncRows.getByRole('listitem').filter({ hasText: '笔记' })).toContainText('已同步')
+  await expect(syncRows.getByRole('listitem').filter({ hasText: '书签' })).toContainText('待确认')
+  await expect(syncSettings.getByRole('status')).toHaveText('待确认')
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '工作台', exact: true }).press('Enter')
+
+  await staged.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '编辑书签' }).press('Enter')
+  const edit = page.getByRole('dialog', { name: '编辑书签' })
+  await edit.getByRole('textbox', { name: '书签名称' }).fill('改名后的书签')
+  await edit.getByRole('button', { name: '保存', exact: true }).press('Enter')
+  await expect(edited).toBeVisible()
+
+  await oldTile.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '删除书签' }).press('Enter')
+  await page.getByRole('dialog', { name: '删除书签' }).getByRole('button', { name: '删除书签', exact: true }).press('Enter')
+  await expect.poll(() => remote.length).toBe(0)
+  expect(posts).toBe(2)
+  await expect(notice).toBeVisible()
+  await expect(edited).toBeVisible()
+
+  await page.reload()
+  await signIn(page, 'carol')
+  await expect(notice).toBeVisible()
+  await expect(edited).toBeVisible()
+  await expect(indicator).toHaveText('书签待确认')
+  await panel.getByRole('button', { name: '重新提交' }).click()
+  await expect.poll(() => remote.map(item => item.title)).toEqual(['改名后的书签'])
+  await expect(notice).toBeHidden()
+  await expect(indicator).toHaveText('已同步')
+
+  await addBookmark(page, '不再保留的书签')
+  await expect(notice).toBeVisible()
   await panel.getByRole('button', { name: '放弃本机修改' }).click()
   await expect(notice).toBeHidden()
-  await expect(panel.getByRole('button', { name: '超额书签', exact: true })).toBeHidden()
-  expect(posts).toBe(2)
+  await expect(panel.getByRole('button', { name: '不再保留的书签', exact: true })).toBeHidden()
+  expect(posts).toBe(4)
 })

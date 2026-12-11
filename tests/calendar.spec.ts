@@ -202,7 +202,8 @@ test('legacy account service allows dragging a deadline-only task', async ({ pag
   await expect(calendar.locator('[data-drop-date="2026-12-10"]').getByRole('button', { name: '旧服务待办', exact: true })).toBeVisible()
 })
 
-test('calendar keyboard drag moves a task to an adjacent date', async ({ page }) => {
+test('calendar keyboard rescheduling moves by day or week and keeps task focus', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await page.addInitScript(() => localStorage.setItem('aye.project-todos.view', 'upcoming'))
   await page.goto('/')
@@ -217,12 +218,34 @@ test('calendar keyboard drag moves a task to an adjacent date', async ({ page })
 
   const task = calendar.getByRole('listitem', { name: '调整待办日期：键盘拖动待办' })
   const title = task.getByRole('button', { name: '键盘拖动待办', exact: true })
+  const target = calendar.locator('[data-drop-date="2026-12-09"]')
+  const editor = page.getByRole('dialog', { name: '任务详情' })
   await title.focus()
   await page.keyboard.press('Shift+Space')
-  for (let step = 0; step < 15; step++) await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await expect(target).toHaveClass(/is-drop-target/)
+  await expect(calendar.locator('.calendar-announcement')).toHaveText('目标日期：2026年12月9日 周三。')
+  await page.keyboard.press('ArrowDown')
+  await expect(calendar.locator('[data-drop-date="2026-12-16"]')).toHaveClass(/is-drop-target/)
+  await page.keyboard.press('Escape')
+  await expect(calendar.locator('.is-drop-target')).toHaveCount(0)
+  await expect(title).toBeFocused()
+  await expect(target.getByRole('button', { name: '键盘拖动待办', exact: true })).toHaveCount(0)
+
+  await page.clock.setSystemTime(new Date(2026, 11, 8, 12, 0, 1))
+  for (const key of ['Enter', 'Space']) {
+    await page.keyboard.press(key)
+    await expect(editor, key).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(title).toBeFocused()
+  }
+
+  await page.keyboard.press('Shift+Space')
+  await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Space')
-  await expect(calendar.locator('[data-drop-date="2026-12-09"]').getByRole('button', { name: '键盘拖动待办', exact: true })).toBeVisible()
+  await expect(target.getByRole('button', { name: '键盘拖动待办', exact: true })).toBeFocused()
   await expect(calendar.locator('[data-drop-date="2026-12-08"]').getByRole('button', { name: '键盘拖动待办', exact: true })).toHaveCount(0)
+  await expect(editor).toBeHidden()
 })
 
 test('calendar tabs into the selected date before earlier tasks in wide and narrow windows', async ({ page }) => {

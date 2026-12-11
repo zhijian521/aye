@@ -9,9 +9,14 @@ test('feature-local files only select their own tests', () => {
     ['src/localization/messages/calendar/en-US.json', 'calendar'],
     ['src/features/project-todos/habits/HabitPlanner.vue', 'habits'],
     ['src/features/project-todos/ProjectColumn.vue', 'todos'],
+    ['src/features/project-todos/TaskDeleteButton.vue', 'todo-agenda'],
     ['src/features/project-todos/use-today-tasks.ts', 'home-tasks'],
     ['src/features/notes/NotesPage.vue', 'notes'],
     ['src/features/workbench/SortableBookmark.vue', 'bookmarks'],
+    ['src/features/workbench/BookmarkCard.vue', 'bookmarks'],
+    ['tests/note-catalog.spec.ts', 'notes'],
+    ['playwright.notes.config.ts', 'notes'],
+    ['tests/habit-contract.spec.ts', 'habits'],
   ]) {
     const plan = selectChecks([path])
     assert.deepEqual(plan.web, [module], path)
@@ -27,18 +32,100 @@ test('expands shared task and note data to the consumers and both sides of the A
   assert.equal(contract.windows, false)
 
   for (const path of [
-    'src/features/project-todos/task-planning.ts', 'tests/task-dates.spec.ts', 'playwright.dates.config.ts',
+    'tests/task-dates.spec.ts', 'playwright.dates.config.ts',
   ]) {
     const dateTests = selectChecks([path])
     assert.deepEqual(dateTests.web, ['calendar', 'home-tasks', 'todos'], path)
     assert.equal(dateTests.source, true, path)
     assert.equal(dateTests.server || dateTests.windows, false, path)
   }
+  const taskPlanning = selectChecks(['src/features/project-todos/task-planning.ts'])
+  assert.deepEqual(taskPlanning.web, ['calendar', 'habits', 'home-tasks', 'todos'])
+  assert.equal(taskPlanning.source, true)
+  assert.equal(taskPlanning.server || taskPlanning.windows, false)
+
+  const agenda = selectChecks(['src/features/project-todos/TaskAgenda.vue'])
+  assert.deepEqual(agenda.web, ['home-tasks', 'todo-agenda'])
+  assert.equal(agenda.source, true)
+  assert.equal(agenda.server || agenda.windows || agenda.package, false)
+  assert.deepEqual(selectChecks(['src/features/project-todos/TodoCardGrid.vue']).web, ['habits', 'todo-agenda'])
+  for (const sharedForm of ['TaskCaptureDialog.vue', 'TodoEditorDialog.vue']) {
+    assert.deepEqual(selectChecks([`src/features/project-todos/${sharedForm}`]).web, ['calendar', 'home-tasks', 'todos'])
+  }
 
   const notes = selectChecks(['src/features/notes/notes-data.ts', 'src/contracts/notes.ts'])
   assert.deepEqual(notes.web, ['home-notes', 'notes'])
   assert.equal(notes.server, true)
   assert.deepEqual(selectChecks(['server/src/modules/notes/routes.ts']).web, ['home-notes', 'notes'])
+  const bookmarkIcons = selectChecks(['server/src/modules/bookmarks/favicon.ts'])
+  assert.deepEqual(bookmarkIcons.web, ['bookmarks'])
+  assert.equal(bookmarkIcons.server, true)
+})
+
+test('habit protocol changes select both the browser and server checks', () => {
+  for (const path of [
+    'src/contracts/habits.ts',
+    'server/src/modules/habits/routes.ts',
+    'server/src/modules/habits/schema.ts',
+    'server/src/modules/habits/changes.ts',
+    'server/src/modules/habits/repository.ts',
+    'server/tests/fixtures/habit-delta.json',
+    'server/tests/habit-contract.test.mjs',
+  ]) {
+    const plan = selectChecks([path])
+    assert.deepEqual(plan.web, ['habits'], path)
+    assert.equal(plan.server, true, path)
+    assert.equal(plan.windows || plan.package, false, path)
+  }
+})
+
+test('workbench pages select their direct browser consumers', () => {
+  for (const [path, modules] of [
+    ['src/features/account/AccountDialogs.vue', ['account']],
+    ['src/features/account/AdminPanel.vue', ['admin']],
+    ['src/features/account/ServiceSettings.vue', ['account', 'settings']],
+    ['src/features/settings/SettingsPage.vue', ['settings']],
+    ['src/features/settings/search-preferences.ts', ['home', 'settings']],
+    ['src/features/settings/LanguageSettings.vue', ['localization', 'settings']],
+    ['src/features/components/catalog.ts', ['components']],
+    ['src/features/agent/AgentPage.vue', ['agent']],
+    ['src/localization/messages/component-previews/en-US.json', ['components']],
+    ['src/localization/messages/agent/en-US.json', ['agent']],
+    ['src/localization/messages/admin/en-US.json', ['admin']],
+    ['src/localization/pagination.ts', ['admin', 'components']],
+    ['tests/account.spec.ts', ['account', 'admin', 'settings']],
+  ]) {
+    const plan = selectChecks([path])
+    assert.deepEqual(plan.web, modules, path)
+    assert.equal(plan.source, true, path)
+    assert.equal(plan.server || plan.windows || plan.package, false, path)
+  }
+
+  const adminApi = selectChecks(['server/src/modules/admin/routes.ts'])
+  assert.deepEqual(adminApi.web, ['account', 'admin'])
+  assert.equal(adminApi.server, true)
+  for (const path of ['src/app/pages.ts', 'src/ui/index.ts', 'src/features/account/account.ts', 'src/localization/index.ts', 'tests/localization.spec.ts']) {
+    assert.equal(selectChecks([path]).web, 'full', path)
+  }
+})
+
+test('workbench test tags keep unrelated navigation, admin and gallery cases out of local runs', () => {
+  const matches = (module, title) => new RegExp(playwrightGrep([module])).test(title)
+  const signIn = 'account.spec.ts member cannot open admin @account @admin'
+  const admin = 'account.spec.ts admin audit pagination @admin'
+  const search = 'workbench-home.spec.ts search preference @home @settings'
+  const gallery = 'workbench.spec.ts gallery controls @components'
+  const agent = 'workbench.spec.ts Agent keyboard entry @agent @shell'
+  const fantasy = 'workbench.spec.ts fantasy navigation'
+  assert.equal(matches('account', signIn), true)
+  assert.equal(matches('account', admin), false)
+  assert.equal(matches('admin', signIn) && matches('admin', admin), true)
+  assert.equal(matches('settings', search) && matches('home', search), true)
+  assert.equal(matches('settings', 'theme.spec.ts palette settings'), true)
+  assert.equal(matches('components', gallery), true)
+  assert.equal(matches('components', agent) || matches('shell', gallery), false)
+  assert.equal(matches('agent', agent) && matches('shell', agent), true)
+  assert.equal(matches('agent', fantasy) || matches('components', fantasy), false)
 })
 
 test('docs and infrastructure select different gates and unknown paths fall back safely', () => {
@@ -83,6 +170,28 @@ test('test selectors match whole module tags and include the API isolation check
   assert.doesNotMatch('task-dates.spec.ts calendar grid dates @calendar', todos)
   assert.match('task-dates.spec.ts today classification @todos @home-tasks', new RegExp(playwrightGrep(['home-tasks'])))
   assert.match('localization.spec.ts English week view @calendar', calendar)
+
+  const agenda = new RegExp(playwrightGrep(['todo-agenda']))
+  const agendaCase = 'project-todos.spec.ts completes the upcoming task @todo-agenda'
+  const projectCase = 'project-todos.spec.ts reorders the project board'
+  const contractCase = 'project-todo-contract.spec.ts validates shared commands'
+  assert.match(agendaCase, agenda)
+  assert.match(agendaCase, todos)
+  assert.doesNotMatch(projectCase, agenda)
+  assert.match(projectCase, todos)
+  assert.doesNotMatch(contractCase, agenda)
+  assert.match(contractCase, todos)
+  assert.match('test-environment.spec.ts isolates API', agenda)
+
+  const homeTasks = new RegExp(playwrightGrep(['home-tasks']))
+  const homeNotes = new RegExp(playwrightGrep(['home-notes']))
+  const todayPreview = 'workbench-home.spec.ts today preview @home @home-tasks'
+  const notesPreview = 'workbench-home.spec.ts recent notes @home @home-notes'
+  assert.match(todayPreview, homeTasks)
+  assert.doesNotMatch(notesPreview, homeTasks)
+  assert.match(notesPreview, homeNotes)
+  assert.doesNotMatch(todayPreview, homeNotes)
+  assert.doesNotMatch('notes.spec.ts opens the editor', homeNotes)
   assert.match('test-environment.spec.ts isolates API', calendar)
   assert.throws(() => playwrightGrep(['calender']), /未知模块/)
 })

@@ -11,5 +11,9 @@
 在仓库根目录运行 `npm run test:dates`，可快速验证日期网格、任务落点、改期命令、今日归类和节假日数据。用例在 [task-dates.spec.ts](../../tests/task-dates.spec.ts)，无需启动 Vite、本地服务或安装 Chromium。
 
 - 改日历布局、拖拽或键盘交互时，运行 `npm run test:module -- calendar`，覆盖日期规则和[页面回归](../../tests/calendar.spec.ts)。
-- 改共用日期规则时，先跑 `npm run test:dates`，再运行 `npm run test:changed`。对 `task-planning.ts` 的改动会补跑日历、[待办契约](../../tests/project-todo-contract.spec.ts)和[首页今日待办](../../tests/workbench-home.spec.ts)等关联用例。
+- 改共用日期规则时，先跑 `npm run test:dates`，再运行 `npm run test:changed`。对 `task-planning.ts` 的改动会补跑日历、[待办契约](../../tests/project-todo-contract.spec.ts)、[首页今日待办](../../tests/workbench-home.spec.ts)和[习惯周期](../../tests/habits.spec.ts)等关联用例。
 - 改字段、同步命令或服务端校验时，同步检查[待办服务接口](../../server/README.md#待办清单)和两端共用的[命令样例](../../server/tests/fixtures/project-todo-commands.json)。
+
+## 日历交互验收
+
+默认选中今天，月／周切换保留选择，检查跨月／年与日格滚动或数量入口。日格新增只预填计划日。长按任务约 300 ms 可拖动改期，检查清单同步与失败回退。键盘用 Tab 进入日格、方向键换日；聚焦任务后按 Shift+空格拾取，左右按天、上下按周，空格放下、Esc 取消并保留焦点。未拾取时 Enter 或空格仍可打开详情。

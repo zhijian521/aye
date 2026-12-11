@@ -1,0 +1,120 @@
+{
+  "base": {
+    "revision": 4,
+    "habits": [
+      {
+        "id": "10000000-0000-4000-8000-000000000001",
+        "title": "Read",
+        "period": "week",
+        "unit": "minutes",
+        "target": 60,
+        "paused": false,
+        "records": [
+          {
+            "id": "20000000-0000-4000-8000-000000000001",
+            "date": "2026-12-01",
+            "amount": 20
+          }
+        ]
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000003",
+        "title": "Stretch",
+        "period": "day",
+        "unit": "times",
+        "target": 1,
+        "paused": true,
+        "records": []
+      }
+    ],
+    "positions": {
+      "10000000-0000-4000-8000-000000000001": 0,
+      "10000000-0000-4000-8000-000000000003": 1
+    }
+  },
+  "desired": [
+    {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "title": "Read",
+      "period": "week",
+      "unit": "minutes",
+      "target": 90,
+      "paused": false,
+      "records": [
+        {
+          "id": "20000000-0000-4000-8000-000000000002",
+          "date": "2026-12-02",
+          "amount": 30
+        }
+      ]
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "title": "Walk",
+      "period": "day",
+      "unit": "times",
+      "target": 1,
+      "paused": false,
+      "records": []
+    }
+  ],
+  "query": {
+    "since": 4,
+    "offset": 0
+  },
+  "batch": {
+    "revision": 4,
+    "changes": [
+      {
+        "type": "goal",
+        "habitId": "10000000-0000-4000-8000-000000000001",
+        "value": {
+          "title": "Read",
+          "period": "week",
+          "unit": "minutes",
+          "target": 90,
+          "paused": false,
+          "position": 0
+        }
+      },
+      {
+        "type": "record",
+        "habitId": "10000000-0000-4000-8000-000000000001",
+        "recordId": "20000000-0000-4000-8000-000000000002",
+        "value": {
+          "date": "2026-12-02",
+          "amount": 30
+        }
+      },
+      {
+        "type": "record",
+        "habitId": "10000000-0000-4000-8000-000000000001",
+        "recordId": "20000000-0000-4000-8000-000000000001",
+        "value": null
+      },
+      {
+        "type": "goal",
+        "habitId": "10000000-0000-4000-8000-000000000002",
+        "value": {
+          "title": "Walk",
+          "period": "day",
+          "unit": "times",
+          "target": 1,
+          "paused": false,
+          "position": 2
+        }
+      },
+      {
+        "type": "goal",
+        "habitId": "10000000-0000-4000-8000-000000000003",
+        "value": null
+      }
+    ]
+  },
+  "page": {
+    "status": "ready",
+    "revision": 5,
+    "reset": false,
+    "nextOffset": null
+  }
+}

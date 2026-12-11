@@ -1,18 +1,23 @@
 # 模块索引
 
-在仓库根目录运行 `npm run test:module -- <模块>`。首次安装浏览器使用 `npx playwright install --only-shell chromium`。可一次传多个模块，例如 `npm run test:module -- calendar todos`。加 `--list` 只列出用例。日期规则可直接运行 `npm run test:dates`，见[日历与待办日期规则](task-dates.md)。按 Git 改动选测和生产回归见[质量门禁](../development.md#质量门禁)。
+在仓库根目录运行 `npm run test:module -- <模块>`。首次安装浏览器使用 `npx playwright install --only-shell chromium`。可一次传多个模块，例如 `npm run test:module -- calendar todos`。加 `--list` 只列出用例。日期和笔记目录逻辑可以直接运行 `npm run test:dates`、`npm run test:notes`。按 Git 改动选测和生产回归见[质量门禁](../development.md#质量门禁)。
 
 | 功能与测试模块 | 代码入口 | 数据与扩大测试范围的条件 |
 | --- | --- | --- |
 | 个人日历 `calendar` | [日历视图](../../src/features/project-todos/calendar/)；[用例](../../tests/calendar.spec.ts) | 共用待办的本机与云端项目板。改动计划日、截止日或完成语义时，按[日期规则](task-dates.md)补测待办契约和首页今日待办。节假日数据见[开发指南](../development.md#个人日历数据)。 |
-| 待办与项目 `todos` | [待办功能](../../src/features/project-todos/)；[页面用例](../../tests/project-todos.spec.ts)、[命令契约](../../tests/project-todo-contract.spec.ts) | 改[共用日期和完成规则](task-dates.md)时，加日历和首页。改账号归属、命令或持久化时，检查[待办服务接口](../../server/README.md#待办清单)。 |
-| 习惯 `habits` | [习惯功能](../../src/features/project-todos/habits/)；[用例](../../tests/habits.spec.ts) | 本机缓存按服务和账号隔离。改打卡增量、离线合并或首次迁入时，加[习惯接口](../../server/README.md#习惯)与同步回归。 |
-| 笔记文档 `notes` | [笔记功能](../../src/features/notes/)；[用例](../../tests/notes.spec.ts) | 利用 IndexedDB 存放目录、正文与草稿。改最近笔记所读的数据时，加首页用例；改云端协议时，加笔记服务端用例。行为与限制见[笔记文档](../notes.md)。 |
-| 首页 `home` | [工作台首页](../../src/features/workbench/WorkbenchDashboard.vue)；[用例](../../tests/workbench-home.spec.ts) | 工作台组合层提供今日待办、最近笔记和书签。改动相应组件或数据时，加该功能回归。 |
-| 书签 `bookmarks` | [书签列表](../../src/features/workbench/BookmarkList.vue)、[同步与缓存](../../src/features/workbench/use-bookmarks.ts)；首页用例的 `@bookmarks` | 导入、编辑、排序和图标展示在本功能内。改云端增量、账号隔离或图标获取协议时，加[书签服务端检查](../../server/README.md#首页书签)。 |
-| 账号与通用设置 `account`、`settings` | [账号](../../src/features/account/)、[设置](../../src/features/settings/)；[账号用例](../../tests/account.spec.ts)、[主题用例](../../tests/theme.spec.ts) | 登录会话和服务连接供各同步功能使用。改身份边界、切换服务或公共主题时，扩展到账户同步、多个页面与原生接线。 |
-| 组件库与应用外壳 `components`、`shell` | [组件源码](../../src/ui/)、[演示](../../src/features/components/)、[应用外壳](../../src/app/)；[工作台用例](../../tests/workbench.spec.ts) | 共用导航、焦点与公共控件用例。改组件公共接口时执行组件包验证；改导航或全局主题时执行生产 Web 回归。设计与组件 API 见[设计系统](../design-system.md)。 |
-| 本地化 `localization` | [字典](../../src/localization/messages/)；[浏览器用例](../../tests/localization.spec.ts)、[词条约束](../../tests/localization.test.mjs) | 功能词条按模块归属；通用格式或语言加载改动需要覆盖其它功能，分块和桌面 CSP 在生产回归验证。 |
+| 待办与项目 `todos` | [维护与验收](todos.md) | 改共用日期和完成规则时，加日历和首页今日待办。改命令或云端持久化时，加两端契约验收。 |
+| 待办日程 `todo-agenda` | [日程回归](todos.md#日程回归) | 验证今天、未来 7 天、收件箱和搜索。改日程组件时联跑首页今日待办。 |
+| 习惯 `habits` | [维护与验收](habits.md) | 改打卡增量或云端校验时，两端用例共用请求样例。改离线合并或迁入时检查同步与账号隔离。 |
+| 笔记文档 `notes` | [编辑、同步与验收](../notes.md) | 改首页最近笔记所读的数据时，加首页用例。改云端协议时，加笔记服务端用例。 |
+| 首页 `home` | [工作台首页](../../src/features/workbench/WorkbenchDashboard.vue)；[用例](../../tests/workbench-home.spec.ts) | 验证首页布局和两项预览。可单跑今日待办 `home-tasks` 或最近笔记 `home-notes`。书签见下一行。 |
+| 书签 `bookmarks` | [维护与验收](bookmarks.md) | 改云端增量、账号隔离或图标协议时，加书签服务端检查。 |
+| 通用设置 `settings` | [设置与验收](workbench.md#通用设置) | 搜索引擎联测首页，语言选择联测本地化，服务连接联测账号。全局主题偏好走生产回归。 |
+| 账号 `account` | [账号与会话](workbench.md#账号) | 登录会话供各同步功能使用。改会话、服务域或 API 操作映射时扩大到同步消费者和服务端。 |
+| 管理中心 `admin` | [管理页面与 API](workbench.md#管理中心) | 页面和专用词条跑管理中心用例。管理路由联跑账号和服务端，公共鉴权影响所有在线功能。 |
+| 组件库 `components` | [目录、示例与组件包](workbench.md#组件库) | 示例改动按组件库选测。可分发组件的 API 改动加跑组件包与工作台生产回归。 |
+| 应用外壳 `shell` | [导航、焦点与窗口](workbench.md#应用外壳) | 本地选测覆盖通用交互。改组合层时加跑生产回归，改原生桥接时加跑 Windows 验证。 |
+| Agent `agent` | [Agent 入口](workbench.md#agent) | 预留页独立选测。改一级入口、导航或焦点恢复时联测外壳。 |
+| 本地化 `localization` | [词表、语言加载与生产验证](workbench.md#本地化) | 功能词条按模块归属。公共词表、语言加载和共享格式化走生产回归，分页文案联测管理中心和组件库。 |
 | 梦幻助手 `fantasy` | [业务代码](../../src/features/fantasy-assistant/)；[维护指南](../fantasy-assistant.md) | 浏览器模式用于功能页面和桥接模拟；改 SQLite、截图或 OCR 时在 Windows 补跑原生测试。 |
 | 账号服务、原生与打包 | [服务端模块](../../server/src/modules/)、[桌面桥接](../../src/desktop/)、[Tauri](../../src-tauri/) | 按[服务端验证与 API](../../server/README.md#开发与验证)和[原生门禁](../development.md#质量门禁)运行。数据迁移、会话权限与 IPC 协议需要两端验证。 |
 

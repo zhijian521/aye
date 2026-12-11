@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
 })
 
-test('窄窗口：注册码注册后可登录，普通用户看不到管理入口', async ({ page }) => {
+test('窄窗口：注册码注册后可登录，普通用户看不到管理入口', { tag: ['@account', '@admin'] }, async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 720 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/api/v1/register', async route => {
@@ -59,7 +59,7 @@ test('窄窗口：注册码注册后可登录，普通用户看不到管理入�
   await expect(page.getByRole('button', { name: '账号登录' })).toBeVisible()
 })
 
-test('管理员看到管理入口，401 后回到登录且不保留管理内容', async ({ page }) => {
+test('管理员看到管理入口，401 后回到登录且不保留管理内容', { tag: ['@account', '@admin'] }, async ({ page }) => {
   const token = 'a'.repeat(43)
   await page.route('**/api/v1/login', route => route.fulfill({ json: { token, user: { id: 'two', username: 'owner', nickname: '管理员', role: 'admin' } } }))
   await page.route('**/api/v1/admin/users?**', route => {
@@ -85,7 +85,7 @@ test('管理员看到管理入口，401 后回到登录且不保留管理内容'
   await expect(page.getByRole('region', { name: '首页', exact: true })).toBeFocused()
 })
 
-test('管理员确认编辑后刷新列表，注册码仅在生成后显示一次', async ({ page }) => {
+test('管理员确认编辑后刷新列表，注册码仅在生成后显示一次', { tag: '@admin' }, async ({ page }) => {
   const id = '00000000-0000-4000-8000-000000000001'
   let nickname = '读者'
   await page.route('**/api/v1/login', route => route.fulfill({ json: {
@@ -142,7 +142,7 @@ test('管理员确认编辑后刷新列表，注册码仅在生成后显示一�
   await expect(page.getByText(invite, { exact: true })).toHaveCount(0)
 })
 
-test('切换用户管理和注册码时标题与表格在宽窄窗口保持对齐', async ({ page }) => {
+test('切换用户管理和注册码时标题与表格在宽窄窗口保持对齐', { tag: '@admin' }, async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/api/v1/login', route => route.fulfill({ json: {
@@ -191,7 +191,7 @@ test('切换用户管理和注册码时标题与表格在宽窄窗口保持对�
   }
 })
 
-test('管理菜单只显示可用功能，分页使用服务返回的下一页状态', async ({ page }) => {
+test('管理菜单只显示可用功能，分页使用服务返回的下一页状态', { tag: '@admin' }, async ({ page }) => {
   await page.route('**/api/v1/login', route => route.fulfill({ json: {
     token: 'a'.repeat(43), user: { id: 'admin', username: 'owner', nickname: '管理员', role: 'admin' },
   } }))
@@ -275,7 +275,7 @@ test('管理菜单只显示可用功能，分页使用服务返回的下一页�
   ])
 })
 
-test('窄窗口：收起侧栏时可用键盘访问工作台元数据和操作日志', async ({ page }) => {
+test('窄窗口：收起侧栏时可用键盘访问工作台元数据和操作日志', { tag: '@admin' }, async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 720 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/api/v1/login', route => route.fulfill({ json: {
@@ -319,7 +319,7 @@ test('窄窗口：收起侧栏时可用键盘访问工作台元数据和操作�
   await expect(page.getByRole('button', { name: '生成注册码' })).toHaveCount(0)
 })
 
-test('操作日志可按类型与操作者一起搜索，翻页保留条件，重置恢复全部类型', async ({ page }) => {
+test('操作日志可按类型与操作者一起搜索，翻页保留条件，重置恢复全部类型', { tag: '@admin' }, async ({ page }) => {
   const user = { id: 'admin', username: 'owner', nickname: '管理员', role: 'admin' }
   await page.route('**/api/v1/login', route => route.fulfill({ json: { token: 'a'.repeat(43), user } }))
   await page.route('**/api/v1/admin/users?**', route => route.fulfill({ json: { items: [], more: false } }))
@@ -373,7 +373,7 @@ test('操作日志可按类型与操作者一起搜索，翻页保留条件，�
   await expect(table.getByRole('cell', { name: '登录成功' })).toBeVisible()
 })
 
-test('资料弹窗支持取消、重试、保存及恢复默认头像，工作台只显示已保存资料', async ({ page }) => {
+test('资料弹窗支持取消、重试、保存及恢复默认头像，工作台只显示已保存资料', { tag: '@account' }, async ({ page }) => {
   const user = { id: 'member', username: 'reader', nickname: '读者', role: 'member', avatar: null }
   await page.route('**/api/v1/login', route => route.fulfill({ json: { token: 's'.repeat(43), user } }))
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM401EOAAPvAcwYNtoKAAAAAElFTkSuQmCC'
@@ -450,7 +450,7 @@ test('资料弹窗支持取消、重试、保存及恢复默认头像，工作�
   expect(saves).toBe(2)
 })
 
-test('通用设置卡片随右侧内容宽度并排或堆叠，调整宽度不丢失焦点', async ({ page }) => {
+test('通用设置卡片随右侧内容宽度并排或堆叠，调整宽度不丢失焦点', { tag: '@settings' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 820 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -482,7 +482,7 @@ test('通用设置卡片随右侧内容宽度并排或堆叠，调整宽度不�
   await expect(address).toBeFocused()
 })
 
-test('自建服务：测试不保存地址，切换只向旧服务撤销，重载保留所选地址', async ({ page }) => {
+test('自建服务：测试不保存地址，切换只向旧服务撤销，重载保留所选地址', { tag: ['@account', '@settings'] }, async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 780 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const origin = 'https://aye.example.test'

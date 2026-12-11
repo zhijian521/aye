@@ -76,7 +76,29 @@ test('home cards use compact icon actions and distribute quick links across wide
   await expect(search).toHaveCSS('height', '48px')
 })
 
-test('home and the agenda agree on today, with working capture and completion focus', { tag: ['@home', '@home-tasks'] }, async ({ page }) => {
+test('home search uses the selected provider and keeps the preference after reload', { tag: ['@home', '@settings'] }, async ({ page, context }) => {
+  const destination = 'https://duckduckgo.com/?q=notes%20and%20tasks'
+  await context.route('https://duckduckgo.com/**', route => route.fulfill({ body: 'Search result' }))
+  await page.goto('/')
+  const rail = page.getByRole('navigation', { name: '一级导航', exact: true })
+  await rail.getByRole('button', { name: '设置', exact: true }).press('Enter')
+  const provider = page.getByRole('region', { name: '搜索引擎' }).getByRole('radio', { name: 'DuckDuckGo' })
+  await provider.check()
+  await expect(provider).toBeChecked()
+  await rail.getByRole('button', { name: '工作台', exact: true }).press('Enter')
+
+  const search = home(page).getByRole('searchbox', { name: '搜索网页或输入网址' })
+  await search.fill('notes and tasks')
+  const [popup] = await Promise.all([context.waitForEvent('page'), search.press('Enter')])
+  await expect(popup).toHaveURL(destination)
+  await popup.close()
+
+  await page.reload()
+  await rail.getByRole('button', { name: '设置', exact: true }).press('Enter')
+  await expect(provider).toBeChecked()
+})
+
+test('home and the agenda agree on today, with working capture and completion focus', { tag: ['@home', '@home-tasks', '@todo-agenda'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' })
   await page.clock.setFixedTime(new Date(2026, 11, 9, 12))

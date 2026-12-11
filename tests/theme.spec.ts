@@ -87,7 +87,7 @@ test('each plate has readable surface text, action labels and selected rail glyp
   }
 })
 
-test('dark theme keeps Agent and chart markers readable against their own surfaces', async ({ page }) => {
+test('dark theme keeps Agent and chart markers readable against their own surfaces', { tag: ['@agent', '@components'] }, async ({ page }) => {
   await page.addInitScript(key => localStorage.setItem(key, 'nacre'), storageKey)
   await page.goto('/')
   const rail = primaryNav(page)

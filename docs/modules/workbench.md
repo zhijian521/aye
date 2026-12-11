@@ -1,0 +1,39 @@
+# 工作台共享功能
+
+在仓库根目录用 `npm run test:module -- <模块>` 验证当前功能。提交前用 `npm run test:changed -- --dry-run` 查看自动选测范围，具体门禁见[开发指南](../development.md#质量门禁)。
+
+## 通用设置
+
+- [设置页](../../src/features/settings/SettingsPage.vue)组合语言、外观和搜索引擎。[页面接线](../../src/app/pages.ts)通过插槽接入[服务连接](../../src/features/account/ServiceSettings.vue)。
+- 运行 `npm run test:module -- settings`，覆盖[主题与窄窗焦点](../../tests/theme.spec.ts)、[服务地址](../../tests/account.spec.ts)、[语言偏好](../../tests/localization.spec.ts)和[首页搜索联动](../../tests/workbench-home.spec.ts)。语言和外观保存在当前客户端，搜索偏好由首页消费。
+- 改搜索设置时联测 `home`，改语言选择时联测 `localization`。修改全局主题偏好或色板时，用 `npm run test:workbench` 验证各页面、弹窗和挂到 `body` 的浮层。
+
+## 账号
+
+- [账号状态与操作](../../src/features/account/account.ts)负责会话、资料与在线服务切换。[登录注册](../../src/features/account/AccountDialogs.vue)和[个人资料](../../src/features/account/AccountSettings.vue)使用同一份状态。[Web 与桌面操作契约](../../src/contracts/account-service.ts)和[服务端接口](../../server/README.md#接口约定)随 API 一起维护。
+- 运行 `npm run test:module -- account`，覆盖注册、登录、资料修改、服务切换及权限入口。修改共用会话或 API 操作时，按消费者补测管理中心、待办、习惯、笔记与书签，并运行服务端检查。涉及桌面操作映射时加 Windows 检查。
+
+## 管理中心
+
+- [管理页面](../../src/features/account/AdminPanel.vue)负责用户、注册码、工作台元数据和操作日志。导航与入口可见性由[页面接线](../../src/app/pages.ts)管理，[服务端管理路由](../../server/src/modules/admin/routes.ts)独立验证会话和角色。
+- 运行 `npm run test:module -- admin`，覆盖普通用户入口限制、会话失效、管理操作、日志筛选与分页及窄窗键盘访问。[管理 API](../../server/README.md#接口约定)包含账号停用和会话撤销，因此选测同时验证账号和[服务端权限与路由](../../server/tests/access.test.mjs)。改持久化时，按[服务端验证](../../server/README.md#开发与验证)使用隔离的 MySQL 测试库。
+
+## 组件库
+
+- [演示目录](../../src/features/components/catalog.ts)管理分类、搜索与跳转，[组件页](../../src/features/components/ComponentGallery.vue)展示交互示例。[可分发组件](../../src/ui/)及其[导出](../../src/lib.ts)由[设计系统](../design-system.md)记录。
+- 运行 `npm run test:module -- components`，覆盖目录、图标、控件、图表、组合样板、焦点和减少动画。改可分发组件时，运行 `npm run test:package` 验证发布产物与消费端，并按质量门禁覆盖工作台使用方。改示例只需选测示例及相关场景。
+
+## 应用外壳
+
+- [应用根组件](../../src/app/App.vue)和[页面接线](../../src/app/pages.ts)管理一级入口、二级导航、焦点和快捷键。[桌面窗口控件](../../src/desktop/WindowControls.vue)管理原生交互。
+- 运行 `npm run test:module -- shell`，覆盖导航、折叠、浮出导航、焦点和模拟窗口。涉及懒加载或恢复提示时用 `npm run test:workbench` 验证生产分块。原生窗口或权限变更按 [Windows 门禁](../development.md#质量门禁)验证。
+
+## Agent
+
+- [Agent 预留页](../../src/features/agent/AgentPage.vue)及其[词表](../../src/localization/messages/agent/)目前只有入口和未接入状态。
+- 运行 `npm run test:module -- agent`，覆盖窄窗键盘进入、焦点、连接状态和暗色主题。改导航接线时联测 `shell`。
+
+## 本地化
+
+- [运行时](../../src/localization/index.ts)负责语言切换、加载及回退，[功能词表](../../src/localization/messages/)配对维护。新增键、占位符或词表注册后运行 `npm run test:localization`。
+- 运行 `npm run test:module -- localization` 验证语言切换、跟随系统和各功能英文页面。只改某个功能词条时可以用该功能的选测入口。改全局语言加载、公共词表或格式规则时用 `npm run test:workbench` 验证生产资源与桌面 CSP。

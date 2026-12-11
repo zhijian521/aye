@@ -151,7 +151,7 @@ test('todo view controls and compact search reflow without shifting between view
   await expect(today).toBeFocused()
 })
 
-test('only the incoming todo content animates and rapid switching respects reduced motion', async ({ page }) => {
+test('only the incoming todo content animates and rapid switching respects reduced motion', { tag: '@todo-agenda' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
@@ -182,7 +182,7 @@ test('only the incoming todo content animates and rapid switching respects reduc
   expect(await content.evaluate(panel => panel.getAnimations().length)).toBe(0)
 })
 
-test('agenda cards reflow with the content width and leave the project track horizontal', async ({ page }) => {
+test('agenda cards reflow with the content width and leave the project track horizontal', { tag: '@todo-agenda' }, async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 720 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 6, 12))
@@ -1144,7 +1144,7 @@ test('an existing oversized board can be shortened and synchronized while signed
   expect(cloud.projects[0].tasks[0].description).toBe('')
 })
 
-test('today, the inbox and project cards edit the same task and preserve its plan after reload', async ({ page }) => {
+test('today, the inbox and project cards edit the same task and preserve its plan after reload', { tag: '@todo-agenda' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 6, 12))
@@ -1257,7 +1257,7 @@ test('today, the inbox and project cards edit the same task and preserve its pla
     checklist: [{ title: '运行测试', completed: true }, { title: '安装并启动', completed: false }] })
 })
 
-test('creates plans within the upcoming date range and keeps keyboard focus when completing them', async ({ page }) => {
+test('creates plans within the upcoming date range and keeps keyboard focus when completing them', { tag: '@todo-agenda' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 6, 12))
@@ -1297,7 +1297,7 @@ test('creates plans within the upcoming date range and keeps keyboard focus when
   await expect(page.getByText('暂无安排', { exact: true })).toBeVisible()
 })
 
-test('quick scheduling in the todo inbox preserves task details', async ({ page }) => {
+test('quick scheduling in the todo inbox preserves task details', { tag: '@todo-agenda' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 6, 12))
@@ -1364,7 +1364,7 @@ test('quick scheduling in the todo inbox preserves task details', async ({ page 
   await expect(editor.getByRole('checkbox', { name: '发会议邀请' })).toBeVisible()
 })
 
-test('today deadlines stay visible and can move with the plan only when confirmed', async ({ page }) => {
+test('today deadlines stay visible and can move with the plan only when confirmed', { tag: '@todo-agenda' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
@@ -1402,7 +1402,7 @@ test('today deadlines stay visible and can move with the plan only when confirme
   await expect(tomorrow.getByText('计划与截止 2026-12-08', { exact: true })).toBeVisible()
 })
 
-test('keeps independent capture drafts, finds future tasks and restores a deleted task', async ({ page }) => {
+test('keeps independent capture drafts, finds future tasks and restores a deleted task', { tag: '@todo-agenda' }, async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('aye.project-todos.view', 'today'))
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -2050,7 +2050,7 @@ for (const outcome of ['saved', 'failed'] as const) {
 }
 
 for (const outcome of ['saved', 'conflict', 'failed'] as const) {
-  test(`updates the signed-in completion before the response and handles ${outcome}`, async ({ page }) => {
+  test(`updates the signed-in completion before the response and handles ${outcome}`, { tag: '@todo-agenda' }, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
     const projectId = '00000000-0000-4000-8000-000000000001'
@@ -2105,7 +2105,7 @@ for (const outcome of ['saved', 'conflict', 'failed'] as const) {
   })
 }
 
-test('persists a local completion date and clears it when reopened', async ({ page }) => {
+test('persists a local completion date and clears it when reopened', { tag: '@todo-agenda' }, async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
   await page.goto('/')
   await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
@@ -2161,7 +2161,7 @@ test('creates, reloads and edits project details without widening a narrow colum
   expect(await column.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
 })
 
-test('deletes and restores a completed inbox item on a legacy service without overwriting concurrent changes', async ({ page }) => {
+test('deletes and restores a completed inbox item on a legacy service without overwriting concurrent changes', { tag: '@todo-agenda' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const inbox = { id: '00000000-0000-4000-8000-000000000001', title: '收件箱', archived: false,

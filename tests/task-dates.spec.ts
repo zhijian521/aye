@@ -69,7 +69,7 @@ test('calendar labels match published dates and never infer holidays from weeken
   expect(calendarLabels('2028-04-19').term).toBe('谷雨')
 })
 
-test('today tasks prioritize overdue deadlines and exclude future or completed tasks', { tag: ['@todos', '@home-tasks'] }, () => {
+test('today tasks prioritize overdue deadlines and exclude future or completed tasks', { tag: ['@todos', '@todo-agenda', '@home-tasks'] }, () => {
   const today = '2026-12-10'
   const task: ProjectTask = {
     id: 'task', title: '计划任务', description: '', dueDate: '2026-12-11', completed: false,

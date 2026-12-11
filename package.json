@@ -28,6 +28,7 @@
     "test:localization": "node --test tests/localization.test.mjs",
     "test:workbench": "npm run build:frontend -- --mode e2e && playwright test",
     "test:dates": "playwright test --config playwright.dates.config.ts",
+    "test:notes": "playwright test --config playwright.notes.config.ts",
     "test:module": "node scripts/test.mjs module",
     "test:changed": "node scripts/test.mjs changed",
     "test:scopes": "node --check scripts/test.mjs && node --test tests/test-scopes.test.mjs",

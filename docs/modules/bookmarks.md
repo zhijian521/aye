@@ -1,0 +1,14 @@
+# 首页书签
+
+| 维护入口 | 位置 |
+| --- | --- |
+| 卡片和操作 | [书签卡片](../../src/features/workbench/BookmarkCard.vue)负责交互和表单，[书签列表](../../src/features/workbench/BookmarkList.vue)负责排序和紧凑布局，[导入解析](../../src/features/workbench/bookmark-import.ts)将多层 HTML 文件夹平铺。 |
+| 本机与云端 | [书签存储和同步](../../src/features/workbench/use-bookmarks.ts)写入 `aye.bookmarks`；访客本机使用，登录后按服务和账号同步增量。 |
+| 图标 | [站点图标](../../src/features/workbench/BookmarkSiteIcon.vue)、[本机图标缓存](../../src/features/workbench/bookmark-icons.ts)使用 `aye.bookmark-icons`，缓存按站点读取。 |
+| 云端接口 | [书签与图标接口](../../server/README.md#首页书签) |
+
+## 验收
+
+- 运行 `npm run test:module -- bookmarks`。查看[首页书签用例](../../tests/workbench-home.spec.ts)与[英文界面用例](../../tests/localization.spec.ts)中的 `@bookmarks` 标签。
+- 导入多级 HTML 后检查去重和跳过提示，书签平铺填满卡片并可滚动。检查图标回退和缓存、鼠标及键盘打开、菜单焦点，以及编辑和删除。约 300 ms 长按触发拖动，并保留键盘排序和正常点击。
+- 检查跨端同步、账号隔离、断网编辑和重连补传。云端拒绝的新增应保留待确认数据，修改后用最新内容重试。改云端协议、账号权限或图标接口时，加跑[服务端检查](../../server/README.md#开发与验证)。

@@ -23,7 +23,7 @@ function useDesktopShell(page: Page) {
 }
 
 for (const { desktop, padding } of [{ desktop: false, padding: 30 }, { desktop: true, padding: 18 }]) {
-  test(`content keeps equal insets in the ${desktop ? 'desktop' : 'browser'} shell`, async ({ page }) => {
+  test(`content keeps equal insets in the ${desktop ? 'desktop' : 'browser'} shell`, { tag: '@shell' }, async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 800 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     if (desktop) await useDesktopShell(page)
@@ -68,7 +68,7 @@ for (const { desktop, padding } of [{ desktop: false, padding: 30 }, { desktop: 
 }
 
 for (const desktop of [false, true]) {
-  test(`collapsed profile is vertically centered in the ${desktop ? 'desktop' : 'browser'} header`, async ({ page }) => {
+  test(`collapsed profile is vertically centered in the ${desktop ? 'desktop' : 'browser'} header`, { tag: '@shell' }, async ({ page }) => {
     await page.setViewportSize({ width: 700, height: 600 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     if (desktop) await useDesktopShell(page)
@@ -90,7 +90,7 @@ for (const desktop of [false, true]) {
   })
 }
 
-test('desktop resize handles pass all eight directions and stay out of the maximized window', async ({ page }) => {
+test('desktop resize handles pass all eight directions and stay out of the maximized window', { tag: '@shell' }, async ({ page }) => {
   await useDesktopShell(page)
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -124,7 +124,7 @@ test('desktop resize handles pass all eight directions and stay out of the maxim
   await expect(handles).toHaveCount(8)
 })
 
-test('page headings are slightly larger than sidebar titles and keep the description inline', async ({ page }) => {
+test('page headings are slightly larger than sidebar titles and keep the description inline', { tag: ['@settings', '@shell'] }, async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -146,7 +146,7 @@ test('page headings are slightly larger than sidebar titles and keep the descrip
   }
 })
 
-test('all five entries show their content and keep rail, sidebar and home shortcuts in sync', async ({ page }) => {
+test('all five entries show their content and keep rail, sidebar and home shortcuts in sync', { tag: '@shell' }, async ({ page }) => {
   const primary = rail(page)
   await page.goto('/')
   const home = page.getByRole('region', { name: '首页', exact: true })
@@ -330,7 +330,7 @@ test('fantasy assistant lists each page once and keeps its ledger default', asyn
   await expect(menu.getByRole('button', { name: '收益账本' })).toHaveAttribute('aria-current', 'page')
 })
 
-test('the Agent placeholder opens by keyboard and keeps the sidebar collapsed', async ({ page }) => {
+test('the Agent placeholder opens by keyboard and keeps the sidebar collapsed', { tag: ['@agent', '@shell'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -343,12 +343,14 @@ test('the Agent placeholder opens by keyboard and keeps the sidebar collapsed', 
   await page.keyboard.press('Enter')
   const agent = page.getByRole('region', { name: 'Agent 概览', exact: true })
   await expect(agent.getByRole('heading', { name: 'Agent', exact: true })).toBeInViewport()
+  await expect(agent.getByRole('heading', { name: '专属 AI Agent', exact: true })).toBeVisible()
+  await expect(agent.getByText('尚未接入', { exact: true })).toBeVisible()
   await expect(agent).toBeFocused()
   await expect(entry).toHaveAttribute('aria-current', 'location')
   await expect(page.getByRole('button', { name: '展开侧栏' })).toBeVisible()
 })
 
-test('ordinary tooltips stay readable on hover or keyboard focus without replacing navigation', async ({ page }) => {
+test('ordinary tooltips stay readable on hover or keyboard focus without replacing navigation', { tag: '@shell' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -391,7 +393,7 @@ test('ordinary tooltips stay readable on hover or keyboard focus without replaci
   await expect(sidebarMark).toHaveCSS('scale', 'none')
 })
 
-test('collapsed rail shows grouped flyouts, navigates directly and remains collapsed', async ({ page }) => {
+test('collapsed rail shows grouped flyouts, navigates directly and remains collapsed', { tag: '@shell' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -505,7 +507,7 @@ test('collapsed rail shows grouped flyouts, navigates directly and remains colla
   await expect(page.getByRole('heading', { name: '收益账本', exact: true })).toBeVisible()
 })
 
-test('collapsed rail skips brief pointer passes and fades a short flyout without blocking focus', async ({ page }) => {
+test('collapsed rail skips brief pointer passes and fades a short flyout without blocking focus', { tag: '@shell' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
@@ -548,7 +550,7 @@ test('collapsed rail skips brief pointer passes and fades a short flyout without
   await expect(settingsPanel).toBeHidden()
 })
 
-test('narrow keyboard navigation reveals the loading state and content with reduced motion', { tag: '@production' }, async ({ page }) => {
+test('narrow keyboard navigation reveals the loading state and content with reduced motion', { tag: ['@production', '@shell'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const requested: string[] = []
@@ -583,7 +585,7 @@ test('narrow keyboard navigation reveals the loading state and content with redu
   }
 })
 
-test('a failed page chunk leaves navigation usable and shows a recovery message', { tag: '@production' }, async ({ page }) => {
+test('a failed page chunk leaves navigation usable and shows a recovery message', { tag: ['@production', '@shell'] }, async ({ page }) => {
   await page.route(/AgentPage-.*\.js$/, (route) => route.fulfill({ status: 503 }))
   await page.goto('/')
   await rail(page).getByRole('button', { name: 'Agent', exact: true }).click()
@@ -594,7 +596,7 @@ test('a failed page chunk leaves navigation usable and shows a recovery message'
   await expect(page.getByRole('heading', { name: '布局导航' })).toBeVisible()
 })
 
-test('the reusable modal traps focus, blocks implicit dismissal when locked and restores its opener', async ({ page }) => {
+test('the reusable modal traps focus, blocks implicit dismissal when locked and restores its opener', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -625,7 +627,7 @@ test('the reusable modal traps focus, blocks implicit dismissal when locked and 
   await expect(trigger).toBeFocused()
 })
 
-test('component directory groups the sidebar and jumps between continuously mounted examples', async ({ page }) => {
+test('component directory groups the sidebar and jumps between continuously mounted examples', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await useDesktopShell(page)
@@ -699,7 +701,7 @@ test('component directory groups the sidebar and jumps between continuously moun
   await expect(gallery.getByRole('heading', { name: '数据可视化', level: 1 })).toBeInViewport()
 })
 
-test('icon resources show the unified collection, one glyph per tile, with selectable names', async ({ page }) => {
+test('icon resources show the unified collection, one glyph per tile, with selectable names', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -727,7 +729,7 @@ test('icon resources show the unified collection, one glyph per tile, with selec
   expect(await gallery.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(await gallery.evaluate(element => element.clientWidth))
 })
 
-test('control labels ignore text selection while editable values remain selectable', async ({ page }) => {
+test('control labels ignore text selection while editable values remain selectable', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -750,7 +752,7 @@ test('control labels ignore text selection while editable values remain selectab
   expect(await search.evaluate(input => (input as HTMLInputElement).selectionStart)).toBe(0)
 })
 
-test('pagination gallery uses shared buttons and supports both sizes, keyboard and quiet motion', async ({ page }) => {
+test('pagination gallery uses shared buttons and supports both sizes, keyboard and quiet motion', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -796,7 +798,7 @@ test('pagination gallery uses shared buttons and supports both sizes, keyboard a
   expect(await preview.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(await preview.evaluate(el => el.clientWidth))
 })
 
-test('component gallery groups searchable controls and verifies native selection, focus and quiet motion', async ({ page }) => {
+test('component gallery groups searchable controls and verifies native selection, focus and quiet motion', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -846,7 +848,7 @@ test('component gallery groups searchable controls and verifies native selection
   await expect(card.locator('button, input, time, svg')).toHaveCount(0)
 })
 
-test('component overview adapts its columns and keeps sample data and queue reachable by keyboard', async ({ page }) => {
+test('component overview adapts its columns and keeps sample data and queue reachable by keyboard', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 1260, height: 900 })
   await page.goto('/')
   await rail(page).getByRole('button', { name: '组件库' }).click()
@@ -917,7 +919,7 @@ test('component overview adapts its columns and keeps sample data and queue reac
 })
 
 
-test('component gallery shows aligned actions, and notification state is not conveyed by color alone', async ({ page }) => {
+test('component gallery shows aligned actions, and notification state is not conveyed by color alone', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -954,7 +956,7 @@ test('component gallery shows aligned actions, and notification state is not con
   await expect(noticePreview.getByRole('button', { name: '重置示例' })).toBeFocused()
 })
 
-test('message previews dismiss without shifting or stealing keyboard focus in a narrow window', async ({ page }) => {
+test('message previews dismiss without shifting or stealing keyboard focus in a narrow window', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install()
@@ -1009,7 +1011,7 @@ test('message previews dismiss without shifting or stealing keyboard focus in a 
   await expect(preview.getByRole('button', { name: '关闭消息示例：已恢复示例' })).toBeVisible()
 })
 
-test('library charts expose exact counts and compare the same timeline by keyboard', async ({ page }) => {
+test('library charts expose exact counts and compare the same timeline by keyboard', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.goto('/')
   await rail(page).getByRole('button', { name: '组件库' }).click()
@@ -1051,7 +1053,7 @@ test('library charts expose exact counts and compare the same timeline by keyboa
 })
 
 
-test('chart gallery shows point tooltips and a standalone isometric example', async ({ page }) => {
+test('chart gallery shows point tooltips and a standalone isometric example', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await useDesktopShell(page)
@@ -1102,7 +1104,7 @@ test('chart gallery shows point tooltips and a standalone isometric example', as
   await expect(figure.getByText('暂无图表数据')).toBeVisible()
 })
 
-test('the dot chart stacks vertically at desktop sizes and only adds a tab stop when it overflows', async ({ page }) => {
+test('the dot chart stacks vertically at desktop sizes and only adds a tab stop when it overflows', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await useDesktopShell(page)
@@ -1159,7 +1161,7 @@ test('the dot chart stacks vertically at desktop sizes and only adds a tab stop 
   await expect(summary).toBeFocused()
 })
 
-test('regular and compact buttons optically center labels without shifting icons', async ({ page }) => {
+test('regular and compact buttons optically center labels without shifting icons', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.goto('/')
   await rail(page).getByRole('button', { name: '组件库' }).click()
@@ -1183,7 +1185,7 @@ test('regular and compact buttons optically center labels without shifting icons
   await expect(preview.getByRole('status')).toHaveText('已刷新示例')
 })
 
-test('one slider follows selected items on both axes and respects reduced motion', async ({ page }) => {
+test('one slider follows selected items on both axes and respects reduced motion', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
@@ -1238,7 +1240,7 @@ test('one slider follows selected items on both axes and respects reduced motion
 })
 
 
-test('secondary navigation glides across groups and stays aligned in the scrolled catalog', async ({ page }) => {
+test('secondary navigation glides across groups and stays aligned in the scrolled catalog', { tag: ['@components', '@shell'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
@@ -1278,7 +1280,7 @@ test('secondary navigation glides across groups and stays aligned in the scrolle
 })
 
 
-test('checkbox gallery previews the small indicator with native keyboard and label activation', async ({ page }) => {
+test('checkbox gallery previews the small indicator with native keyboard and label activation', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -1304,7 +1306,7 @@ test('checkbox gallery previews the small indicator with native keyboard and lab
   await expect(regular).not.toBeChecked()
 })
 
-test('new library components keep native editing, file clearing and safe keyboard confirmation in a narrow window', async ({ page }) => {
+test('new library components keep native editing, file clearing and safe keyboard confirmation in a narrow window', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -1399,7 +1401,7 @@ test('new library components keep native editing, file clearing and safe keyboar
 })
 
 
-test('queue finishes open independently and the count example retains arrow-key editing without an outer focus ring', async ({ page }) => {
+test('queue finishes open independently and the count example retains arrow-key editing without an outer focus ring', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')

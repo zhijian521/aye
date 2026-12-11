@@ -19,7 +19,7 @@ async function readSystemFromPage(page: Page, languages: string[]) {
   }, languages)
 }
 
-test('changes language by keyboard in place, persists it and keeps English usable with the desktop CSP', { tag: '@production' }, async ({ page, context }) => {
+test('changes language by keyboard in place, persists it and keeps English usable with the desktop CSP', { tag: ['@production', '@settings'] }, async ({ page, context }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => {
@@ -96,7 +96,7 @@ test('changes language by keyboard in place, persists it and keeps English usabl
   expect(await readPreference(page)).toBe('zh-CN')
 })
 
-test('follows supported system languages without reloading or remounting grouped navigation', async ({ page }) => {
+test('follows supported system languages without reloading or remounting grouped navigation', { tag: '@settings' }, async ({ page }) => {
   await page.addInitScript(({ key }) => {
     localStorage.setItem(key, 'system')
     Object.defineProperty(navigator, 'languages', { configurable: true, get: () => ['fr-FR', 'en-GB'] })
@@ -119,7 +119,7 @@ test('follows supported system languages without reloading or remounting grouped
   expect(await readPreference(page)).toBe('system')
 })
 
-test('falls back for an unknown preference or when the language chunk cannot load', async ({ page }) => {
+test('falls back for an unknown preference or when the language chunk cannot load', { tag: '@settings' }, async ({ page }) => {
   await page.addInitScript(key => localStorage.setItem(key, 'it-IT'), storageKey)
   await page.route(englishResource, route => route.abort())
   await page.goto('/')
@@ -231,7 +231,7 @@ test('following the system updates an open note editor without remounting it or 
   await expect(account).not.toHaveAttribute('lang', 'zh-CN')
 })
 
-test('English sign-in, account settings and admin pagination keep user and service data intact', async ({ page }) => {
+test('English sign-in, account settings and admin pagination keep user and service data intact', { tag: ['@account', '@admin'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.addInitScript(key => localStorage.setItem(key, 'en-US'), storageKey)
   const user = { id: 'account', username: 'owner', nickname: '管理员', role: 'admin' }
@@ -297,7 +297,7 @@ test('English bookmark import and account errors do not show Chinese protocol te
   await expect(account.getByRole('alert')).toHaveText('Incorrect username or password.')
 })
 
-test('English component search opens the localized time picker without changing its sample value', async ({ page }) => {
+test('English component search opens the localized time picker without changing its sample value', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(key => localStorage.setItem(key, 'en-US'), storageKey)
@@ -316,7 +316,7 @@ test('English component search opens the localized time picker without changing 
   await expect(example.locator('input[type=time]')).toHaveValue('09:30')
 })
 
-test('English control and shell previews use localized labels and preserve input', async ({ page }) => {
+test('English control and shell previews use localized labels and preserve input', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(key => localStorage.setItem(key, 'en-US'), storageKey)
@@ -343,7 +343,7 @@ test('English control and shell previews use localized labels and preserve input
   await expect(preview.getByRole('button', { name: 'Layout' })).toHaveCount(0)
 })
 
-test('English component examples localize nested folder controls, page status and toast actions', async ({ page }) => {
+test('English component examples localize nested folder controls, page status and toast actions', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(key => localStorage.setItem(key, 'en-US'), storageKey)
@@ -378,7 +378,7 @@ test('English component examples localize nested folder controls, page status an
   await expect(messages.getByRole('button', { name: 'Dismiss example message: Example restored' })).toBeVisible()
 })
 
-test('switching the system language updates open chart data and queue actions in place', async ({ page }) => {
+test('switching the system language updates open chart data and queue actions in place', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(key => {

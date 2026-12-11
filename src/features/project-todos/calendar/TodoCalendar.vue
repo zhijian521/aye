@@ -201,7 +201,12 @@ function onTaskKey(event: KeyboardEvent, entry: CalendarEntry, date: string) {
     if (event.repeat || event.shiftKey) return
     keyboardMove.value = undefined
     moveAnnouncement.value = move.sourceDate === move.targetDate ? t('calendar.unchanged') : t('calendar.dragDrop')
-    if (move.sourceDate !== move.targetDate) void rescheduleTask(move.projectId, move.taskId, move.targetDate, event.currentTarget as HTMLElement)
+    if (move.sourceDate !== move.targetDate) {
+      void rescheduleTask(move.projectId, move.taskId, move.targetDate, {
+        origin: event.currentTarget as HTMLElement,
+        selectSavedDate: true,
+      })
+    }
   }
 }
 
@@ -212,26 +217,36 @@ function reschedule(event: DragEndEvent) {
   const date = target.data.date
   if (typeof projectId !== 'string' || typeof taskId !== 'string' || typeof date !== 'string') return
   const origin = document.activeElement
-  void rescheduleTask(projectId, taskId, date, origin instanceof HTMLElement && source.element?.contains(origin) ? origin : undefined)
+  void rescheduleTask(projectId, taskId, date, {
+    origin: origin instanceof HTMLElement && source.element?.contains(origin) ? origin : undefined,
+  })
 }
 
-async function rescheduleTask(projectId: string, taskId: string, date: string, origin?: HTMLElement) {
+async function rescheduleTask(projectId: string, taskId: string, date: string,
+  { origin, selectSavedDate = false }: { origin?: HTMLElement; selectSavedDate?: boolean }) {
   const project = props.projects.find(item => item.id === projectId)
   const task = project?.tasks.find(item => item.id === taskId)
   if (!project || !task || (task.plan?.date && !props.supportsPlanning) || (task.plan?.date || task.dueDate) === date) return
 
   let ownedFocus: Element | null = origin ?? null
-  function restoreFocus() {
+  function ownsFocus() {
     const active = document.activeElement
-    if (!ownedFocus || !root.value || (active !== ownedFocus && (active !== document.body || ownedFocus.isConnected))) return
+    return ownedFocus && root.value && (active === ownedFocus || (active === document.body && !ownedFocus.isConnected))
+  }
+  function restoreFocus() {
+    if (!ownsFocus()) return
     focusTask(projectId, taskId)
     ownedFocus = document.activeElement
   }
   const saving = props.save(rescheduleTaskCommand(projectId, task, date), t('calendar.rescheduled'))
   await nextTick()
   restoreFocus()
-  await saving
+  const error = await saving
   await nextTick()
+  if (selectSavedDate && !error && ownsFocus() && selected.value !== date && dateKeys.value.includes(date)) {
+    selected.value = date
+    await nextTick()
+  }
   restoreFocus()
 }
 

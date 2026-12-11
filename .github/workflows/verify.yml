@@ -12,14 +12,21 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: npm
+      - name: Report affected checks
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          AYE_PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
+        run: npm run test:changed -- --dry-run --base "$AYE_PULL_REQUEST_BASE"
       - run: npm ci
       - run: npm run check
-      - run: npx vite build
+      - run: npx vite build --mode e2e
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npx playwright test
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check

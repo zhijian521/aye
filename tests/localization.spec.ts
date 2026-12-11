@@ -19,7 +19,7 @@ async function readSystemFromPage(page: Page, languages: string[]) {
   }, languages)
 }
 
-test('changes language by keyboard in place, persists it and keeps English usable with the desktop CSP', async ({ page, context }) => {
+test('changes language by keyboard in place, persists it and keeps English usable with the desktop CSP', { tag: '@production' }, async ({ page, context }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => {
@@ -132,7 +132,7 @@ test('falls back for an unknown preference or when the language chunk cannot loa
   expect(await readPreference(page)).toBe('it-IT')
 })
 
-test('English tasks, calendar and habits work in a narrow window without translating user content', async ({ page }) => {
+test('English tasks, calendar and habits work in a narrow window without translating user content', { tag: ['@calendar', '@todos', '@habits'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
@@ -184,7 +184,7 @@ test('English tasks, calendar and habits work in a narrow window without transla
   expect(warnings).toEqual([])
 })
 
-test('following the system updates an open note editor without remounting it or changing its contents', async ({ page }) => {
+test('following the system updates an open note editor without remounting it or changing its contents', { tag: '@notes' }, async ({ page }) => {
   await page.addInitScript(key => {
     localStorage.setItem(key, 'system')
     Object.defineProperty(navigator, 'languages', { configurable: true, get: () => ['en-US'] })
@@ -271,7 +271,7 @@ test('English sign-in, account settings and admin pagination keep user and servi
 })
 
 
-test('English bookmark import and account errors do not show Chinese protocol text', async ({ page }) => {
+test('English bookmark import and account errors do not show Chinese protocol text', { tag: ['@bookmarks', '@account'] }, async ({ page }) => {
   await page.addInitScript(key => localStorage.setItem(key, 'en-US'), storageKey)
   let coded = true
   await page.route('**/api/v1/login', route => route.fulfill({ status: 401, json: {

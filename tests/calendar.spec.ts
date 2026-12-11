@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 
+import { mockIdleWorkspace } from './fixtures/account'
+
 import type { ProjectTask, TodoProject } from '../src/contracts/project-todos'
 import { calendarLabels } from '../src/features/project-todos/calendar/calendar-labels'
 import { calendarEntries, daysInView, offsetMonth, weekdayIndex } from '../src/features/project-todos/calendar/calendar-model'
@@ -162,6 +164,7 @@ test('calendar long press moves a planned task and keeps its deadline', async ({
 test('legacy account service allows dragging a deadline-only task', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
+  await mockIdleWorkspace(page)
   const projectId = '00000000-0000-4000-8000-000000000010'
   const taskId = '00000000-0000-4000-8000-000000000011'
   let board = { revision: 1, projects: [{ id: projectId, title: '旧版项目', archived: false, tasks: [
@@ -192,6 +195,7 @@ test('legacy account service allows dragging a deadline-only task', async ({ pag
 
   const calendar = page.getByRole('region', { name: '个人日历' })
   const task = calendar.getByRole('listitem', { name: '调整待办日期：旧服务待办' })
+  await expect(task).toBeVisible()
   const from = (await task.boundingBox())!
   const to = (await calendar.locator('[data-drop-date="2026-12-10"]').boundingBox())!
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
@@ -320,6 +324,7 @@ test('calendar keeps narrow layouts scrollable with no horizontal overflow or re
 
 test('calendar previews signed-in completion and rolls back when rejected', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
+  await mockIdleWorkspace(page)
   const projectId = '00000000-0000-4000-8000-000000000001'
   const task = { id: '00000000-0000-4000-8000-000000000003', title: '云端待办', description: '', completed: false, dueDate: '2026-12-08' }
   const board = { revision: 1, supportsPlanning: true, supportsTaskCompletionDate: true,

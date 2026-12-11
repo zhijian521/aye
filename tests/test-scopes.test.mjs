@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { playwrightGrep, selectChecks } from '../scripts/test-scopes.mjs'
+
+test('feature-local files only select their own tests', () => {
+  for (const [path, module] of [
+    ['src/features/project-todos/calendar/TodoCalendar.vue', 'calendar'],
+    ['src/localization/messages/calendar/en-US.json', 'calendar'],
+    ['src/features/project-todos/habits/HabitPlanner.vue', 'habits'],
+    ['src/features/project-todos/ProjectColumn.vue', 'todos'],
+    ['src/features/project-todos/use-today-tasks.ts', 'home-tasks'],
+    ['src/features/notes/NotesPage.vue', 'notes'],
+    ['src/features/workbench/SortableBookmark.vue', 'bookmarks'],
+  ]) {
+    const plan = selectChecks([path])
+    assert.deepEqual(plan.web, [module], path)
+    assert.equal(plan.source, true, path)
+    assert.equal(plan.server || plan.windows || plan.package, false, path)
+  }
+})
+
+test('expands shared task and note data to the consumers and both sides of the API', () => {
+  const tasks = selectChecks([
+    'src/features/project-todos/task-planning.ts',
+    'server/tests/fixtures/project-todo-commands.json',
+  ])
+  assert.deepEqual(tasks.web, ['calendar', 'home-tasks', 'todos'])
+  assert.equal(tasks.server, true)
+  assert.equal(tasks.windows, false)
+
+  const notes = selectChecks(['src/features/notes/notes-data.ts', 'src/contracts/notes.ts'])
+  assert.deepEqual(notes.web, ['home-notes', 'notes'])
+  assert.equal(notes.server, true)
+})
+
+test('docs and infrastructure select different gates and unknown paths fall back safely', () => {
+  const docs = selectChecks(['docs/modules/README.md', 'AGENTS.md', 'server/README.md'])
+  assert.deepEqual(docs.web, [])
+  assert.equal(docs.source || docs.server || docs.windows || docs.package, false)
+
+  const native = selectChecks(['src-tauri/src/main.rs', 'src/ui/Button.vue'])
+  assert.equal(native.web, 'full')
+  assert.equal(native.windows, true)
+  assert.equal(native.server, false)
+
+  const unknown = selectChecks(['unclassified.txt'])
+  assert.equal(unknown.web, 'full')
+  assert.equal(unknown.server && unknown.windows && unknown.reasons[0].unknown, true)
+})
+
+test('test selectors match whole module tags and include the API isolation check', () => {
+  const home = new RegExp(playwrightGrep(['home']))
+  assert.match('workbench-home.spec.ts home layout @home', home)
+  assert.doesNotMatch('workbench-home.spec.ts today choices @home-tasks', home)
+  assert.doesNotMatch('workbench-home.spec.ts bookmark layout @bookmarks', home)
+  const calendar = new RegExp(playwrightGrep(['calendar']))
+  assert.match('calendar.spec.ts renders day cells', calendar)
+  assert.match('localization.spec.ts English week view @calendar', calendar)
+  assert.match('test-environment.spec.ts isolates API', calendar)
+  assert.throws(() => playwrightGrep(['calender']), /未知模块/)
+})

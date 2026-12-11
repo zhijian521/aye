@@ -57,12 +57,15 @@ function openProfile() {
 }
 
 const page = ref<WorkspacePageId>('home')
-const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync, notesSyncOpen, homeSync } = createWorkspacePages({
+const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync, notesSyncOpen, homeSync, bookmarkSync } = createWorkspacePages({
   desktop, navigate, alarms, account, projectSync, habitSync, activePage: page,
   onOpenSync: openProjectSyncSettings,
   serviceSettings: () => h(ServiceSettings, { account }),
   accountSettings: () => h(AccountSettings, { account, defaultAvatar: userAvatar, onLogin: () => { loginOpen.value = true } }, {
-    sync: () => h(ProjectSyncSettings, { id: accountSyncId, sync: projectSync, habits: habitSync }),
+    sync: () => h(ProjectSyncSettings, {
+      id: accountSyncId, sync: projectSync, habits: habitSync, notes: notesSync, bookmarks: bookmarkSync.value,
+      onOpenNotesConflict: () => { notesSyncOpen.value = true },
+    }),
   }),
 })
 const pageAvailable = computed(() => isPageId(page.value))

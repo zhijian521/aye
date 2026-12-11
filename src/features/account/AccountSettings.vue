@@ -84,7 +84,7 @@ async function logout() {
 
 <template>
   <div class="account-settings">
-    <PageHeading title="账号" description="管理个人资料、登录状态与清单同步。" />
+    <PageHeading title="账号" description="管理个人资料、登录状态与数据同步。" />
     <SurfacePanel as="section" variant="raised" class="identity-card" aria-labelledby="account-card-title">
       <header class="identity-heading">
         <h2 id="account-card-title">登录信息</h2>

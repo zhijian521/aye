@@ -754,7 +754,7 @@ test('offline edits persist and choosing the cloud version replaces the local li
   await expect(page.getByRole('dialog', { name: '待办清单数据冲突' })).toHaveCount(0)
   await expect(workspace.getByText('暂无项目', { exact: true })).toHaveCount(0)
   await openSyncFromStatus(page, '同步待确认')
-  const settings = page.getByRole('region', { name: '清单同步', exact: true })
+  const settings = page.getByRole('region', { name: '数据同步', exact: true })
   const [download] = await Promise.all([page.waitForEvent('download'), settings.getByRole('button', { name: '导出两份清单' }).click()])
   const stream = await download.createReadStream()
   const chunks: Buffer[] = []
@@ -857,7 +857,7 @@ test('first sign-in uploads a local-only list and later conflicts require a fres
     { id: 'other-device', title: '云端另有修改', archived: false, tasks: [] }] }
   await login()
   await openSyncFromStatus(page, '同步待确认')
-  const panel = page.getByRole('region', { name: '清单同步', exact: true })
+  const panel = page.getByRole('region', { name: '数据同步', exact: true })
   await expect(panel.getByRole('button', { name: '使用本机数据' })).toBeVisible()
   cloud = { ...cloud, revision: 5 }
   await panel.getByRole('button', { name: '使用本机数据' }).press('Enter')
@@ -927,7 +927,7 @@ test('an older service can download its version when it cannot accept the local 
   await expect(dialog).toBeHidden()
   await signInForSync(page)
   await openSyncFromStatus(page, '同步待确认')
-  const settings = page.getByRole('region', { name: '清单同步', exact: true })
+  const settings = page.getByRole('region', { name: '数据同步', exact: true })
   await expect(settings.getByText('当前账号服务不支持项目说明和截止日期，请更新后重试。')).toBeVisible()
   await expect(settings.getByRole('button', { name: '使用本机数据' })).toBeDisabled()
   await expect(settings.getByRole('button', { name: '导出两份清单' })).toBeEnabled()
@@ -1552,7 +1552,7 @@ test('does not resurrect the last inbox task deleted while offline', async ({ pa
 })
 
 function checklistSyncPanel(page: Page) {
-  return page.getByRole('region', { name: '清单同步', exact: true })
+  return page.getByRole('region', { name: '数据同步', exact: true })
 }
 
 function syncStatusAction(page: Page, state: string) {
@@ -1564,7 +1564,7 @@ async function openSyncFromStatus(page: Page, state: string) {
   await expect(status).toBeVisible()
   await status.press('Enter')
   const account = page.getByRole('region', { name: '账号', exact: true })
-  const sync = account.getByRole('region', { name: '清单同步', exact: true })
+  const sync = account.getByRole('region', { name: '数据同步', exact: true })
   await expect(sync).toBeVisible()
   await expect(sync).toBeFocused()
 }
@@ -2287,7 +2287,7 @@ test('shows a single raised checklist sync panel after sign-in and retries both 
   await expect(settingsNav.getByRole('button')).toHaveText(['通用', '账号'])
   await settingsNav.getByRole('button', { name: '账号', exact: true }).press('Enter')
   const account = page.getByRole('region', { name: '账号', exact: true })
-  const settings = account.getByRole('region', { name: '清单同步', exact: true })
+  const settings = account.getByRole('region', { name: '数据同步', exact: true })
   await expect(account.getByText('未登录', { exact: true })).toBeVisible()
   await expect(settings).toHaveCount(0)
   await expect(page.locator('.workspace-sync')).toHaveCount(0)

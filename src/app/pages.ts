@@ -133,6 +133,13 @@ export function createWorkspacePages({
     lastSynced: bookmarks.lastSynced.value,
     retry: bookmarks.refresh,
   } : undefined)
+  const bookmarkSync = computed(() => ({
+    session: projectSync.session.value?.session,
+    syncing: bookmarks.syncing.value,
+    error: bookmarks.error.value,
+    lastSynced: bookmarks.lastSynced.value,
+    retry: bookmarks.refresh,
+  }))
   const bookmarkIcons = computed(() => {
     const origin = account.serviceOrigin.value
     return createBookmarkIconLoader(host => account.bookmarkIcon(host, origin))
@@ -326,7 +333,7 @@ export function createWorkspacePages({
     return page.available?.() ?? true
   }
 
-  return { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync: notesWorkspace.sync, notesSyncOpen, homeSync }
+  return { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync: notesWorkspace.sync, notesSyncOpen, homeSync, bookmarkSync }
 }
 
 export type WorkspacePageId = keyof ReturnType<typeof createWorkspacePages>['pages']

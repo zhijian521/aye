@@ -4,12 +4,22 @@ import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 
 import { Button, ConfirmDialog, StatusBadge, SurfacePanel } from '../../ui'
 import type { StatusTone } from '../../ui'
+import type { Ref } from 'vue'
 import type { HabitSync } from './habits/habit-sync'
 import { projectCapacityNotice } from './project-todos-sync'
 import type { ProjectTodosSync } from './project-todos-sync'
 import { inboxProjectId, projectDisplayName } from './task-planning'
 
-const props = defineProps<{ sync: ProjectTodosSync; habits: HabitSync }>()
+interface BookmarkSyncState { session?: number; syncing: boolean; error: string; lastSynced: number; retry: () => Promise<void> }
+interface NotesSyncState {
+  status: Readonly<Ref<'local' | 'syncing' | 'synced' | 'offline' | 'conflict'>>
+  conflict: Readonly<Ref<unknown>>
+  lastSynced: Readonly<Ref<number>>
+  message: Readonly<Ref<string>>
+  sync: () => Promise<void>
+}
+const props = defineProps<{ sync: ProjectTodosSync; habits: HabitSync; notes?: NotesSyncState; bookmarks?: BookmarkSyncState }>()
+const emit = defineEmits<{ openNotesConflict: [] }>()
 const headingId = useId()
 const state = computed(() => props.sync.state.value)
 const choosing = computed(() => props.sync.choosing.value)
@@ -21,9 +31,28 @@ const importError = ref('')
 const dateTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
 
 const habitOffline = computed(() => props.habits.state.value === 'offline')
-const syncing = computed(() => refreshing.value || props.sync.writing.value || state.value.kind === 'checking'
+const todosSyncing = computed(() => props.sync.writing.value || state.value.kind === 'checking'
   || props.habits.state.value === 'checking' || (!habitOffline.value && props.habits.dirty.value))
-const lastSynced = computed(() => Math.max(props.sync.lastSynced.value, props.habits.lastSynced.value))
+const notesStatus = computed(() => props.notes?.status.value)
+const notesConflict = computed(() => !!props.notes?.conflict.value)
+const syncing = computed(() => refreshing.value || todosSyncing.value || notesStatus.value === 'syncing' || !!props.bookmarks?.syncing)
+const lastSynced = computed(() => Math.max(props.sync.lastSynced.value, props.habits.lastSynced.value,
+  props.notes?.lastSynced.value ?? 0, props.bookmarks?.lastSynced ?? 0))
+const rows = computed(() => {
+  const project = state.value
+  const todos = project.kind === 'conflict' ? '待确认'
+    : ['offline', 'capacity', 'error'].includes(project.kind) || habitOffline.value ? '未同步'
+    : todosSyncing.value ? '同步中' : project.kind === 'ready' && props.habits.state.value === 'ready' ? '已同步' : '等待同步'
+  const list: { id: string; name: string; label: string; detail?: string }[] = [{ id: 'todos', name: '清单与习惯', label: todos }]
+  if (props.notes) list.push({ id: 'notes', name: '笔记', label: notesConflict.value ? '待确认'
+    : notesStatus.value === 'offline' ? '未同步' : notesStatus.value === 'syncing' ? '同步中'
+    : notesStatus.value === 'synced' ? '已同步' : '等待同步',
+    detail: notesStatus.value === 'offline' ? props.notes.message.value || '笔记未能同步，请稍后重试。' : undefined })
+  if (props.bookmarks) list.push({ id: 'bookmarks', name: '书签', label: props.bookmarks.syncing ? '同步中'
+    : props.bookmarks.error ? '未同步' : props.bookmarks.lastSynced ? '已同步' : '等待同步',
+    detail: props.bookmarks.syncing ? undefined : props.bookmarks.error || undefined })
+  return list
+})
 const issues = computed(() => {
   const messages: string[] = []
   const project = state.value
@@ -34,7 +63,7 @@ const issues = computed(() => {
   return messages
 })
 const status = computed<{ label: string; tone: StatusTone }>(() => {
-  if (state.value.kind === 'conflict') return { label: '待确认', tone: 'warning' }
+  if (state.value.kind === 'conflict' || notesConflict.value) return { label: '待确认', tone: 'warning' }
   if (refreshing.value) return { label: '同步中', tone: 'pending' }
   if (syncing.value) return { label: '同步中', tone: 'pending' }
   if (issues.value.length) return { label: '未同步', tone: 'warning' }
@@ -55,7 +84,8 @@ async function refreshAll() {
   const current = props.habits.session.value
   refreshing.value = true
   try {
-    await Promise.all([props.sync.refresh(), props.habits.refresh()])
+    await Promise.all([props.sync.refresh(), props.habits.refresh(),
+      notesConflict.value ? undefined : props.notes?.sync(), props.bookmarks?.retry()])
   } finally {
     if (props.habits.session.value === current) refreshing.value = false
   }
@@ -114,11 +144,20 @@ const versions = computed(() => {
       <header class="sync-card-header">
         <span class="sync-card-icon"><CloudIcon aria-hidden="true" /></span>
         <div class="sync-card-copy">
-          <h2 :id="headingId" ref="syncHeading" tabindex="-1">清单同步</h2>
-          <p>同步待办、项目、习惯和打卡记录。</p>
+          <h2 :id="headingId" ref="syncHeading" tabindex="-1">数据同步</h2>
+          <p>同步待办、项目、习惯、打卡记录、笔记和书签。</p>
         </div>
         <StatusBadge dot variant="raised" :tone="status.tone" role="status">{{ status.label }}</StatusBadge>
       </header>
+      <ul class="sync-rows" aria-label="各项同步状态">
+        <li v-for="row in rows" :key="row.id">
+          <span>{{ row.name }}</span>
+          <span class="sync-row-state">{{ row.label }}</span>
+          <Button v-if="row.id === 'notes' && notesConflict" size="sm" variant="ghost" aria-haspopup="dialog"
+            @click="emit('openNotesConflict')">处理笔记冲突</Button>
+          <p v-if="row.detail" class="sync-row-detail">{{ row.detail }}</p>
+        </li>
+      </ul>
       <div v-if="issues.length && !refreshing" class="sync-issues" role="alert">
         <p v-for="issue in issues" :key="issue">{{ issue }}</p>
       </div>
@@ -210,6 +249,11 @@ const versions = computed(() => {
 .sync-card p, .sync-conflict p, .sync-choice h5 { margin: 0; font-size: 12px; line-height: 1.6; font-weight: 400; overflow-wrap: anywhere; }
 .sync-card p, .sync-conflict-header p { color: var(--zj-heading-muted, #3b3d3b); }
 .sync-issues { display: grid; gap: 4px; }
+.sync-rows { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 12px; }
+.sync-rows li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-inline-size: 0; }
+.sync-row-state { color: var(--zj-muted); }
+.sync-rows button { margin-inline-start: auto; }
+.sync-rows .sync-row-detail { flex-basis: 100%; color: var(--zj-status-warning-ink); }
 .sync-issues p, .sync-upload-issue { color: var(--zj-status-warning-ink); }
 .sync-card-footer, .sync-import {
   display: flex;

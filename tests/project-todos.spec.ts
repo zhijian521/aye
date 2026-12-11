@@ -4,6 +4,7 @@ import type { Locator, Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 
 import type { ProjectBoard, ProjectTodoCommand } from '../src/contracts/project-todos'
+import { mockIdleWorkspace } from './fixtures/account'
 
 function moreTaskSettings(editor: Locator) {
   return editor.locator('summary').filter({ hasText: /^更多任务设置$/ })
@@ -53,11 +54,7 @@ function restingAppearance(card: Locator) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/v1/notes/catalog', route => route.fulfill({ json: { revision: 0, entries: [] } }))
-  await page.route('**/api/v1/bookmarks', route => route.fulfill({ json: { bookmarks: [] } }))
-  await page.route('**/api/v1/habits/changes*', route => route.fulfill({ json: {
-    status: 'ready', revision: 0, reset: !new URL(route.request().url()).searchParams.has('since'), changes: [], nextOffset: null,
-  } }))
+  await mockIdleWorkspace(page)
   await page.addInitScript(() => {
     if (!localStorage.getItem('aye.project-todos.view')) localStorage.setItem('aye.project-todos.view', 'projects')
   })

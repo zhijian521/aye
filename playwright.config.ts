@@ -7,9 +7,10 @@ const origin = `http://127.0.0.1:${port}`
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
+  grepInvert: dev ? /@production\b/ : undefined,
   use: { baseURL: origin, browserName: 'chromium' },
   webServer: {
-    command: `npm run ${dev ? 'dev' : 'preview'} -- --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `npm run ${dev ? 'dev' : 'preview'} -- --mode e2e --host 127.0.0.1 --port ${port} --strictPort`,
     url: origin,
   },
 })

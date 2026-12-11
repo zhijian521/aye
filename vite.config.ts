@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 import vue from '@vitejs/plugin-vue'
-import { defineConfig } from 'vite'
+import { defineConfig, type Connect, type Plugin } from 'vite'
 
 import { version } from './package.json'
 
@@ -14,16 +14,34 @@ function accountProxy() {
   return { '^/api/v1/': `http://127.0.0.1:${apiPort}` }
 }
 
-export default defineConfig(({ command, isPreview }) => ({
-  define: { __AYE_VERSION__: JSON.stringify(version) },
-  plugins: [vue()],
-  optimizeDeps: { entries: ['index.html'] },
-  server: {
-    proxy: command === 'serve' && !isPreview ? accountProxy() : undefined,
-    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/server/**'] },
-    watch: {
-      // Rust builds can replace locked executables while the dev server runs.
-      ignored: ['**/src-tauri/target/**', '**/src-tauri/gen/**', '**/dist-lib/**', '**/server/**'],
+function isolatedTestApi(): Plugin {
+  const register = ({ middlewares }: { middlewares: Connect.Server }) => {
+    middlewares.use('/api/v1', (request, response) => {
+      const path = request.originalUrl?.split('?')[0]
+      response.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8' })
+      response.end(JSON.stringify({ code: 'e2e_unmocked_request', error: `未模拟的测试请求：${request.method} ${path}` }))
+    })
+  }
+  return { name: 'aye-isolated-test-api', configureServer: register, configurePreviewServer: register }
+}
+
+export default defineConfig(({ command, isPreview, mode }) => {
+  const testing = mode === 'e2e'
+  return {
+    define: {
+      __AYE_VERSION__: JSON.stringify(version),
+      ...(testing && { 'import.meta.env.VITE_AYE_SERVICE_ORIGIN': JSON.stringify('') }),
     },
-  },
-}))
+    plugins: [vue(), ...(testing ? [isolatedTestApi()] : [])],
+    build: testing ? { outDir: 'dist-e2e' } : undefined,
+    optimizeDeps: { entries: ['index.html'] },
+    server: {
+      proxy: command === 'serve' && !isPreview && !testing ? accountProxy() : undefined,
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/server/**'] },
+      watch: {
+        // Rust builds can replace locked executables while the dev server runs.
+        ignored: ['**/src-tauri/target/**', '**/src-tauri/gen/**', '**/dist-lib/**', '**/dist-e2e/**', '**/server/**'],
+      },
+    },
+  }
+})

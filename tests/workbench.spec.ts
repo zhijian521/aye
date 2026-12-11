@@ -548,7 +548,7 @@ test('collapsed rail skips brief pointer passes and fades a short flyout without
   await expect(settingsPanel).toBeHidden()
 })
 
-test('narrow keyboard navigation reveals the loading state and content with reduced motion', async ({ page }) => {
+test('narrow keyboard navigation reveals the loading state and content with reduced motion', { tag: '@production' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const requested: string[] = []
@@ -583,7 +583,7 @@ test('narrow keyboard navigation reveals the loading state and content with redu
   }
 })
 
-test('a failed page chunk leaves navigation usable and shows a recovery message', async ({ page }) => {
+test('a failed page chunk leaves navigation usable and shows a recovery message', { tag: '@production' }, async ({ page }) => {
   await page.route(/AgentPage-.*\.js$/, (route) => route.fulfill({ status: 503 }))
   await page.goto('/')
   await rail(page).getByRole('button', { name: 'Agent', exact: true }).click()

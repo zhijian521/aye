@@ -33,7 +33,7 @@ async function dropBookmarkWithoutRebound(page: Page, tile: Locator, axis: 'x' |
   }
 }
 
-test('home cards use compact icon actions and distribute quick links across wide cards', async ({ page }) => {
+test('home cards use compact icon actions and distribute quick links across wide cards', { tag: '@home' }, async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1000 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -76,7 +76,7 @@ test('home cards use compact icon actions and distribute quick links across wide
   await expect(search).toHaveCSS('height', '48px')
 })
 
-test('home and the agenda agree on today, with working capture and completion focus', async ({ page }) => {
+test('home and the agenda agree on today, with working capture and completion focus', { tag: ['@home', '@home-tasks'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' })
   await page.clock.setFixedTime(new Date(2026, 11, 9, 12))
@@ -123,7 +123,7 @@ test('home and the agenda agree on today, with working capture and completion fo
   await expect(agenda.getByText('今天暂无待办')).toBeVisible()
 })
 
-test('home includes all tasks completed today alongside the pending preview', async ({ page }) => {
+test('home includes all tasks completed today alongside the pending preview', { tag: ['@home', '@home-tasks'] }, async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 9, 12))
   const task = (title: string, fields: Partial<ProjectTask> = {}): ProjectTask => ({
     id: randomUUID(), title, description: '', dueDate: null, completed: false, ...fields,
@@ -162,7 +162,7 @@ test('home includes all tasks completed today alongside the pending preview', as
   await expect(tasks.nth(6)).toBeChecked()
 })
 
-test('home refreshes recent note titles edited in another window', async ({ page, context }) => {
+test('home refreshes recent note titles edited in another window', { tag: ['@home', '@home-notes'] }, async ({ page, context }) => {
   await page.goto('/')
   await navigation(page).getByRole('button', { name: '笔记文档' }).press('Enter')
   await page.getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新建文档' }).press('Enter')
@@ -204,7 +204,7 @@ async function signIn(page: Page, username: string) {
   await expect(dialog).toBeHidden()
 }
 
-test('home bookmarks import, open, edit, delete and reorder without a separate settings page', async ({ page, context }) => {
+test('home bookmarks import, open, edit, delete and reorder without a separate settings page', { tag: '@bookmarks' }, async ({ page, context }) => {
   // Initial popup navigation is routed on the context, not the opener page.
   await context.route('https://example.com/guide/**', route => route.fulfill({ status: 200, body: 'Bookmark destination' }))
   await page.setViewportSize({ width: 700, height: 600 })
@@ -320,7 +320,7 @@ test('home bookmarks import, open, edit, delete and reorder without a separate s
   await expect(list.locator('.bookmark-tile:focus')).toHaveCount(1)
 })
 
-test('bookmarks migrate once, sync on another device, replay after reconnect, and stay account scoped', async ({ page, browser }) => {
+test('bookmarks migrate once, sync on another device, replay after reconnect, and stay account scoped', { tag: '@bookmarks' }, async ({ page, browser }) => {
   const remote = new Map<string, Map<string, Bookmark>>()
   const nested: Bookmark = {
     id: randomUUID(), title: '跨设备目录书签', url: 'https://example.com/nested', folderPath: ['工具', '参考'],
@@ -419,7 +419,7 @@ test('bookmarks migrate once, sync on another device, replay after reconnect, an
   }
 })
 
-test('bookmark capacity conflicts survive cloud writes, reload and polling until resolved', async ({ page }) => {
+test('bookmark capacity conflicts survive cloud writes, reload and polling until resolved', { tag: '@bookmarks' }, async ({ page }) => {
   const old: Bookmark = { id: randomUUID(), title: '云端旧书签', url: 'https://example.com/old' }
   let remote = [old]
   let posts = 0

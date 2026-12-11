@@ -8,8 +8,11 @@
 | --- | --- |
 | `npm run dev` | Web 开发预览；账号 API 转发到本机服务，桌面能力不会模拟写入。 |
 | `npm run desktop:dev` | Windows 原生开发，前端固定使用 `127.0.0.1:1420`。首次可先运行 `cargo fetch --locked --manifest-path src-tauri/Cargo.toml`。 |
-| `npm run check` | 应用与 Playwright 用例类型检查、导入边界、翻译键与占位符一致性、组件包构建、消费端类型与运行测试。 |
-| `npm run test:workbench` | 构建并用 Playwright 测试生产 Web 预览；首次执行 `npx playwright install --only-shell chromium`。 |
+| `npm run test:module -- calendar` | 用独立的 Vite 开发模式跑指定[模块](modules/README.md)。可传多个模块，`--list` 只列用例。 |
+| `npm run test:changed` | 按 Git 改动选择前端、组件包、服务端或 Windows 检查；`--dry-run` 先看选测原因。 |
+| `npm run check:source` | 应用和测试类型、模块导入边界、选测规则、中英文键与占位符检查。 |
+| `npm run check` | 源码检查、组件包构建与消费端验证。 |
+| `npm run test:workbench` | 用生产构建运行完整 Playwright 回归；首次执行 `npx playwright install --only-shell chromium`。 |
 | `npm run build:frontend` / `npm run preview` | 构建工作台到 `dist/`，或预览已有的工作台产物。 |
 | `npm run build:lib` / `npm pack --dry-run` | 构建 `dist-lib/`，或检查组件包分发清单；`npm run build` 同时构建工作台和组件包。 |
 | `npm --prefix server run check` | 服务端格式、类型与测试；先独立运行 `npm --prefix server ci`。数据库集成用例默认跳过。 |
@@ -21,16 +24,19 @@ EXE 默认在 `src-tauri/target/release/aye.exe`，安装器在同目录的 `bun
 
 ## 质量门禁
 
-提交前运行 `npm run check`、`npm run build:frontend` 和 `git diff --check`。再按改动范围验证：
+本地提交前运行 `git diff --check` 和 `git diff --cached --check`，再运行 `npm run test:changed`。它按当前 `HEAD` 与工作区选测，包括暂存及未跟踪文件。验证已提交的分支改动可加 `--base origin/main`，从共同祖先比较。先用 `--dry-run` 查看原因；遇到未登记路径或 Git 比较失败时走全量。仅文档改动检查格式与链接。
 
 | 范围 | 额外检查 |
 | --- | --- |
-| 页面、主题或交互 | `npm run test:workbench`；检查键盘焦点、700 × 600 窄窗和「减少动态效果」。卡片按容器宽度换列，收合侧栏后不溢出、阅读顺序不变。重页面不进入首页首屏分块；加载或失败时仍可返回首页。 |
+| 功能内页面或交互 | `npm run test:module -- <模块>` 用于开发迭代，提交前通过 `test:changed` 加跑源码检查及相关消费者用例。检查键盘焦点、700 × 600 窄窗和「减少动态效果」。 |
+| 公共 UI、导航、主题或生产分块 | 运行源码检查、组件包及生产 Web 回归。重页面保持懒加载；检查失败恢复、窄窗收合和键盘阅读顺序。 |
 | 组件包 | 检查 400 字重、离线字体和罕见字回退。用 `npm pack --dry-run` 确认两份字体授权齐全，且不包含工作台构建、原生代码或游戏素材。公共 API 的变更同步更新示例、类型用例和[设计系统](design-system.md)。 |
 | Windows 原生或打包 | 检查 Rust 格式、测试与正式构建。原生冒烟覆盖标题栏拖动与双击、缩放、最小化／最大化／关闭、透明边缘；远程公告另查权限、滚动与 Esc 焦点还原。账号联调用隔离配置；账本和 OCR 见[验收指南](fantasy-assistant.md#验收重点)。 |
 | 服务端与 API | `npm --prefix server run check`；涉及持久化变更时按[服务端验证](../server/README.md#开发与验证)使用隔离的空测试库。 |
 
-[CI](../.github/workflows/verify.yml) 验证前端与 Chromium 回归、Rust 格式与 Windows 测试、服务端与 MySQL 集成；不发布产物，也不替代原生手测。
+自动化使用独立的 Vite `e2e` 模式，生产回归的产物写到 `dist-e2e/`。未模拟的同源 API 请求返回带路径的 `503`，已配置的默认服务地址和联调代理均与测试隔离。测试登录后，按需模拟后台读取的笔记、书签和习惯。确实依赖生产构建的用例加 `@production`，由完整回归运行。
+
+[CI](../.github/workflows/verify.yml) 在 PR 摘要中列出相对目标分支的选测计划。功能内改动运行源码检查和对应的浏览器用例；仅文档改动只记录选测结果。影响公共契约、服务端鉴权、数据库迁移或原生代码的路径按规则扩大范围。选测工具、工作流或未登记的路径改动会触发全量。推送 `main`、推送标签或手动运行 Verify 时，执行完整的前端生产回归、Windows 原生检查和服务端 MySQL 检查。发布另外完成原生手测。
 
 ### 关键交互的回归点
 
@@ -54,7 +60,7 @@ EXE 默认在 `src-tauri/target/release/aye.exe`，安装器在同目录的 `bun
 - 日期和数字在显示层按当前语言格式化；API、日期键、用户内容和本机数据保持原样。个人清单日期键以 UTC 格式化，避免跨日；梦幻助手排期和闹钟固定使用北京时间。
 - 当前覆盖外壳、首页、通用及账号设置、管理后台、待办／项目／习惯、个人日历、笔记（含查找／替换）和 Agent 入口。组件目录、交互示例、图表及组合样板也支持切换。梦幻助手暂停继续本地化，保留已有翻译；游戏活动名、官网内容和实际语音播报不随界面语言切换。原生日期输入与文件对话框的系统控件文案由 WebView／操作系统决定。
 - API 或桌面 IPC 的错误按稳定 `code` 本地化，不根据中文文本猜译。旧 API 只有 `error` 时，中文保留原文，英文按 HTTP 状态和操作回退。新增错误码同步更新服务端测试和客户端语言映射。
-- 生产回归使用 `npm run test:workbench`；PowerShell 下验证 Vite 开发入口可运行 `$env:AYE_E2E_DEV = '1'; npx playwright test tests/localization.spec.ts`（完成后清除该环境变量）。[本地化用例](../tests/localization.spec.ts)覆盖键盘焦点、窄窗、资源加载失败和重载偏好。
+- 用 `npm run test:module -- localization` 快速验证语言切换，生产回归使用 `npm run test:workbench`。[本地化用例](../tests/localization.spec.ts)覆盖键盘焦点、窄窗、资源加载失败和重载偏好。
 
 ## 个人日历数据
 

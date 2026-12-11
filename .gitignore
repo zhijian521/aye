@@ -10,5 +10,6 @@ dist-lib/
 __pycache__/
 *.tsbuildinfo
 test-results/
+test-results-dates/
 playwright-report/
 .workbuddy/

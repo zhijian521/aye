@@ -1,0 +1,15 @@
+# 日历与待办日期规则
+
+日历、待办和首页共享项目任务。日期字段使用 `YYYY-MM-DD`；「今天」按设备本地日期计算。字段定义在[待办契约](../../src/contracts/project-todos.ts)。
+
+| 改动内容 | 代码入口 | 当前规则 |
+| --- | --- | --- |
+| 日历落点与跨月计算 | [calendar-model.ts](../../src/features/project-todos/calendar/calendar-model.ts) | 优先显示 `plan.date` 的任务条目，无计划日时用 `dueDate`。两者不同且都有值时，截止日额外显示提醒。无日期待办和已归档项目不进入日历，`completedOn` 不改变日历落点。 |
+| 日历新增与改期 | [TodoCalendar.vue](../../src/features/project-todos/calendar/TodoCalendar.vue)、[task-planning.ts](../../src/features/project-todos/task-planning.ts) | 在日格新增只预填计划日。拖拽和键盘通过同一个改期命令保存。有计划日只改 `plan.date`，保留截止日、检查清单和链接。无计划日只改 `dueDate`，命令省略 `plan`，以保留已有计划内容。 |
+| 今日待办 | [task-planning.ts](../../src/features/project-todos/task-planning.ts)、[TaskAgenda.vue](../../src/features/project-todos/TaskAgenda.vue)、[use-today-tasks.ts](../../src/features/project-todos/use-today-tasks.ts) | 待办列表和首页共用 `todayTaskSection`。未完成任务先判断截止日是否早于今天，再判断是否今天截止或计划日已到。首页还单独显示 `completedOn` 为今天的已完成任务。 |
+
+在仓库根目录运行 `npm run test:dates`，可快速验证日期网格、任务落点、改期命令、今日归类和节假日数据。用例在 [task-dates.spec.ts](../../tests/task-dates.spec.ts)，无需启动 Vite、本地服务或安装 Chromium。
+
+- 改日历布局、拖拽或键盘交互时，运行 `npm run test:module -- calendar`，覆盖日期规则和[页面回归](../../tests/calendar.spec.ts)。
+- 改共用日期规则时，先跑 `npm run test:dates`，再运行 `npm run test:changed`。对 `task-planning.ts` 的改动会补跑日历、[待办契约](../../tests/project-todo-contract.spec.ts)和[首页今日待办](../../tests/workbench-home.spec.ts)等关联用例。
+- 改字段、同步命令或服务端校验时，同步检查[待办服务接口](../../server/README.md#待办清单)和两端共用的[命令样例](../../server/tests/fixtures/project-todo-commands.json)。

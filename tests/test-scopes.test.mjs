@@ -21,13 +21,19 @@ test('feature-local files only select their own tests', () => {
 })
 
 test('expands shared task and note data to the consumers and both sides of the API', () => {
-  const tasks = selectChecks([
-    'src/features/project-todos/task-planning.ts',
-    'server/tests/fixtures/project-todo-commands.json',
-  ])
-  assert.deepEqual(tasks.web, ['calendar', 'home-tasks', 'todos'])
-  assert.equal(tasks.server, true)
-  assert.equal(tasks.windows, false)
+  const contract = selectChecks(['server/tests/fixtures/project-todo-commands.json'])
+  assert.deepEqual(contract.web, ['calendar', 'home-tasks', 'todos'])
+  assert.equal(contract.server, true)
+  assert.equal(contract.windows, false)
+
+  for (const path of [
+    'src/features/project-todos/task-planning.ts', 'tests/task-dates.spec.ts', 'playwright.dates.config.ts',
+  ]) {
+    const dateTests = selectChecks([path])
+    assert.deepEqual(dateTests.web, ['calendar', 'home-tasks', 'todos'], path)
+    assert.equal(dateTests.source, true, path)
+    assert.equal(dateTests.server || dateTests.windows, false, path)
+  }
 
   const notes = selectChecks(['src/features/notes/notes-data.ts', 'src/contracts/notes.ts'])
   assert.deepEqual(notes.web, ['home-notes', 'notes'])
@@ -70,6 +76,12 @@ test('test selectors match whole module tags and include the API isolation check
   assert.doesNotMatch('workbench-home.spec.ts bookmark layout @bookmarks', home)
   const calendar = new RegExp(playwrightGrep(['calendar']))
   assert.match('calendar.spec.ts renders day cells', calendar)
+  assert.match('task-dates.spec.ts calendar grid dates @calendar', calendar)
+  assert.doesNotMatch('task-dates.spec.ts today classification @todos @home-tasks', calendar)
+  const todos = new RegExp(playwrightGrep(['todos']))
+  assert.match('task-dates.spec.ts task planning @todos', todos)
+  assert.doesNotMatch('task-dates.spec.ts calendar grid dates @calendar', todos)
+  assert.match('task-dates.spec.ts today classification @todos @home-tasks', new RegExp(playwrightGrep(['home-tasks'])))
   assert.match('localization.spec.ts English week view @calendar', calendar)
   assert.match('test-environment.spec.ts isolates API', calendar)
   assert.throws(() => playwrightGrep(['calender']), /未知模块/)

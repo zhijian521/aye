@@ -57,6 +57,7 @@ const rules = [
   [/^server\/src\/modules\/(?:account|admin)\//, ['server', 'web:full']],
   [/^server\/src\/(?:app|db|main|security|platform\/(?:config|migrations))\.ts$|^server\/migrations\//, ['server', 'web:full']],
   [/^server\//, ['server']],
+  [/^(?:tests\/task-dates\.spec\.ts|playwright\.dates\.config\.ts)$/, ['web:calendar', 'web:todos', 'web:home-tasks']],
   [/^tests\/workbench-home\.spec\.ts$/, ['web:home', 'web:bookmarks']],
   [/^\.github\/workflows\/|^scripts\/test(?:-scopes)?\.mjs$|^tests\/test-scopes\.test\.mjs$/, fullChecks],
   [/^tests\/(architecture\.test\.mjs|localization\.test\.mjs|tsconfig\.workbench\.json)$/, ['source']],

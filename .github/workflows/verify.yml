@@ -1,12 +1,49 @@
 name: Verify
 
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['**']
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      frontend: ${{ steps.plan.outputs.frontend }}
+      browser: ${{ steps.plan.outputs.browser }}
+      server: ${{ steps.plan.outputs.server }}
+      windows: ${{ steps.plan.outputs.windows }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: github.event_name == 'pull_request'
+        with:
+          node-version: '22'
+      - name: Plan verification
+        id: plan
+        env:
+          AYE_PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == 'pull_request' ]]; then
+            npm run test:changed -- --dry-run --github-output --base "$AYE_PULL_REQUEST_BASE" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            printf '%s\n' frontend=true browser=true server=true windows=true >> "$GITHUB_OUTPUT"
+          fi
+
   checks:
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.frontend != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -18,20 +55,24 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - name: Report affected checks
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+        if: needs.scope.result != 'success' || needs.scope.outputs.browser != 'false'
+      - name: Run affected frontend checks
+        if: github.event_name == 'pull_request' && needs.scope.result == 'success'
         env:
           AYE_PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
-        run: npm run test:changed -- --dry-run --base "$AYE_PULL_REQUEST_BASE"
-      - run: npm ci
-      - run: npm run check
-      - run: npx vite build --mode e2e
-      - run: npx playwright install --with-deps --only-shell chromium
-      - run: npx playwright test
-      - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+        run: npm run test:changed -- --frontend-only --base "$AYE_PULL_REQUEST_BASE"
+      - name: Run full frontend checks
+        if: github.event_name != 'pull_request' || needs.scope.result != 'success'
+        run: |
+          npm run check
+          npx vite build --mode e2e
+          npx playwright test
 
   windows-ledger:
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.windows != 'false') }}
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -43,10 +84,13 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
       - run: npm run build:frontend
       - run: cargo test --manifest-path src-tauri/Cargo.toml --release --locked
 
   server:
+    needs: scope
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.server != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:

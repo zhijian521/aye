@@ -171,6 +171,12 @@ function resumeEditing() {
   reading.value = false
 }
 
+async function recoverAndEdit(draft: NotesDraft) {
+  // 正文替换完成后再回到编辑区，避免焦点落在旧内容上。
+  await recover(draft)
+  resumeEditing()
+}
+
 function showAction(kind: NonNullable<typeof action.value>) {
   target.value = current.value
   value.value = kind === 'rename' ? target.value?.title ?? '' : kind === 'move' ? target.value?.parentId ?? '' : ''
@@ -323,7 +329,7 @@ async function openLink(event: MouseEvent) {
       <InlineNotice v-for="draft in recovery" :key="draft.id" tone="warning">
         发现可恢复的本机草稿 · {{ new Date(draft.updatedAt).toLocaleString('zh-CN') }}
         <template #actions>
-          <Button size="sm" @click="recover(draft); resumeEditing()">恢复草稿</Button>
+          <Button size="sm" @click="recoverAndEdit(draft)">恢复草稿</Button>
           <Button size="sm" variant="ghost" @click="exportMarkdown(draft.markdown, draft.title)">导出草稿</Button>
           <Button size="sm" variant="ghost" @click="perform(() => discard(draft))">清除此草稿</Button>
         </template>

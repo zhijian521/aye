@@ -415,3 +415,42 @@ test('bookmarks migrate once, sync on another device, replay after reconnect, an
     await second.close()
   }
 })
+
+test('bookmark capacity conflicts stop auto retry and wait for the user to resubmit or discard', async ({ page }) => {
+  let posts = 0
+  await page.route('**/api/v1/login', route => {
+    const { username } = route.request().postDataJSON() as { username: string }
+    return route.fulfill({ json: {
+      token: username[0].repeat(43), user: { id: username, username, nickname: username, role: 'member' },
+    } })
+  })
+  await page.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
+  await page.route('**/api/v1/habits**', route => route.fulfill({ status: 404, json: { error: '旧习惯接口' } }))
+  await page.route('**/api/v1/bookmarks', route => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: { bookmarks: [] } })
+    posts++
+    return route.fulfill({ status: 409, json: { error: '云端最多保留 1000 条书签，请删除一些后重试。' } })
+  })
+  await page.goto('/')
+  await signIn(page, 'carol')
+  await addBookmark(page, '超额书签')
+  const panel = bookmarks(page)
+  const notice = panel.getByText('有 1 项本机修改未同步')
+  await expect(notice).toBeVisible()
+  await expect(panel.getByRole('button', { name: '超额书签', exact: true })).toBeVisible()
+  await expect.poll(() => posts).toBe(1)
+
+  // 冲突变更已移出同步队列，轮询不应再次提交。
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.waitForTimeout(500)
+  expect(posts).toBe(1)
+
+  await panel.getByRole('button', { name: '重新提交' }).click()
+  await expect.poll(() => posts).toBe(2)
+  await expect(notice).toBeVisible()
+
+  await panel.getByRole('button', { name: '放弃本机修改' }).click()
+  await expect(notice).toBeHidden()
+  await expect(panel.getByRole('button', { name: '超额书签', exact: true })).toBeHidden()
+  expect(posts).toBe(2)
+})

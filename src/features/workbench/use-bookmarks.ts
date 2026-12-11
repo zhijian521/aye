@@ -8,7 +8,8 @@ import { bookmarkLimit, bookmarkTitleLimit, bookmarkUrl } from '../../contracts/
 import type { Bookmark, BookmarkChange, BookmarksApi } from '../../contracts/bookmarks'
 
 interface Session { owner: string; session: number }
-interface BookmarkCache { bookmarks: Bookmark[]; pending: BookmarkChange[] }
+// conflicts：被云端拒绝（409 容量超限）的本机变更，不再自动重试，等待用户确认。
+interface BookmarkCache { bookmarks: Bookmark[]; pending: BookmarkChange[]; conflicts?: BookmarkChange[] }
 interface BookmarkDatabase extends DBSchema {
   lists: { key: string; value: BookmarkCache }
 }
@@ -59,6 +60,7 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, connec
   const syncing = ref(false)
   const error = ref('')
   const lastSynced = ref(0)
+  const conflicts = ref(0)
   let database: ReturnType<typeof openDB<BookmarkDatabase>> | undefined
   let channel: BroadcastChannel | undefined
   let timer: ReturnType<typeof setInterval>
@@ -105,7 +107,8 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, connec
     const owner = session.value?.owner ?? guest
     const cache = await (await open()).get('lists', owner)
     if (active && id === readId && owner === (session.value?.owner ?? guest)) {
-      items.value = cache ? applyChanges(cache.bookmarks, cache.pending) : []
+      items.value = cache ? applyChanges(cache.bookmarks, [...cache.conflicts ?? [], ...cache.pending]) : []
+      conflicts.value = cache?.conflicts?.length ?? 0
       loading.value = false
     }
   }
@@ -134,7 +137,12 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, connec
         const cloudIds = new Set(cloud.map(item => item.id))
         const removals = cache.pending.filter(change => change.type === 'remove' && cloudIds.has(change.id)).slice(0, batchSize)
         if (!removals.length) {
-          await changeCache(owner, latest => ({ ...latest, bookmarks: cloud }))
+          // 重试无法解决容量冲突：移出同步队列，保留给用户确认，避免每次轮询重复撞 409。
+          await changeCache(owner, latest => ({
+            bookmarks: cloud,
+            pending: [],
+            conflicts: [...latest.conflicts ?? [], ...latest.pending],
+          }))
           await read()
           throw error
         }
@@ -205,7 +213,7 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, connec
     if (loading.value || !active) throw new Error('请等待书签读取完成。')
     let added = 0
     await changeCache(owner, cache => {
-      const bookmarks = applyChanges(cache.bookmarks, cache.pending)
+      const bookmarks = applyChanges(cache.bookmarks, [...cache.conflicts ?? [], ...cache.pending])
       const urls = new Set(importing ? bookmarks.map(bookmarkKey) : [])
       const accepted = changes.filter(change => {
         if (change.type !== 'add') return true
@@ -235,8 +243,22 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, connec
     return added
   }
 
+  async function resolveConflicts(mode: 'retry' | 'discard') {
+    const current = session.value
+    if (!active || loading.value) return
+    await changeCache(current?.owner ?? guest, cache => cache.conflicts?.length
+      ? { ...cache, conflicts: [], pending: mode === 'retry' ? [...cache.conflicts, ...cache.pending] : cache.pending }
+      : cache)
+    if (!active || current !== session.value) return
+    await read()
+    const inFlight = current && pendingSync?.session === current ? pendingSync.work : undefined
+    await inFlight
+    if (active && current === session.value) await refresh()
+  }
+
   async function switchList(current = session.value) {
     ++readId
+    conflicts.value = 0
     loading.value = true
     syncing.value = false
     error.value = ''
@@ -275,7 +297,7 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, connec
     channel?.close()
     void database?.then(db => db.close(), () => {})
   })
-  return { items, loading, syncing, error, lastSynced, edit, importList, refresh: () => loading.value ? switchList() : refresh() }
+  return { items, loading, syncing, error, lastSynced, conflicts, resolveConflicts, edit, importList, refresh: () => loading.value ? switchList() : refresh() }
 }
 
 function bookmarkKey(bookmark: Bookmark) {

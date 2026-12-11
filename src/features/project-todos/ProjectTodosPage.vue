@@ -359,10 +359,10 @@ function focusBoard() {
         </div>
       </div>
       <div ref="content" class="todo-view-content">
-        <TaskAgenda v-if="board && searching" ref="taskAgenda" key="search" view="search" :query="search" :projects="visibleProjects" :busy="busy" :save="saveFromList"
+        <TaskAgenda v-if="board && searching" ref="taskAgenda" key="search" view="search" :query="search" :projects="visibleProjects" :busy="busy" :supports-planning="supportsPlanning" :save="saveFromList"
           @open-task="(project, task) => editorDialog?.openTask(project, task)" @delete-task="requestRemoval" @return-focus="focusSearch" />
         <TaskAgenda ref="taskAgenda" v-else-if="board && (view === 'today' || view === 'inbox' || view === 'upcoming')" :key="view" :view="view" :projects="visibleProjects"
-          :busy="busy" :save="saveFromList" @open-task="(project, task) => editorDialog?.openTask(project, task)" @delete-task="requestRemoval"
+          :busy="busy" :supports-planning="supportsPlanning" :save="saveFromList" @open-task="(project, task) => editorDialog?.openTask(project, task)" @delete-task="requestRemoval"
           @return-focus="focusSelectedView" />
         <ProjectBoardView v-else-if="board && view === 'projects'" ref="projectBoard" :projects="projects" :archives="archives"
           :busy="busy" :messages="messages" :save="save" @add="captureDialog?.showProject($event)" @edit="editorDialog?.openProject($event)"

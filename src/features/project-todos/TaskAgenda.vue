@@ -14,6 +14,7 @@ const props = defineProps<{
   query?: string
   projects: TodoProject[]
   busy: boolean
+  supportsPlanning: boolean
   save: (command: ProjectTodoCommand, successText?: string) => Promise<string>
 }>()
 const emit = defineEmits<{ openTask: [project: TodoProject, task: ProjectTask]; deleteTask: [project: TodoProject, task: ProjectTask]; returnFocus: [] }>()
@@ -104,6 +105,8 @@ function complete(project: TodoProject, task: ProjectTask, event: MouseEvent) {
 }
 
 function quickPlanAction(section: string, task: ProjectTask) {
+  // 快捷改期总会写入计划日；旧服务不支持排期时不提供。
+  if (!props.supportsPlanning) return
   if (section === 'inbox' && (!task.plan?.date || task.plan.date > today.value) && (!task.dueDate || task.dueDate > today.value)) return '安排今天'
   if (section === 'scheduled' && (task.plan?.date ? task.plan.date <= today.value : task.dueDate === today.value)) return '移到明天'
 }

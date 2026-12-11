@@ -210,6 +210,7 @@ export function createWorkspacePages({
           retryNotes: notesWorkspace.refresh, onOpenNote: openNote,
           bookmarks: bookmarks.items.value, bookmarksLoading: bookmarks.loading.value,
           bookmarksError: bookmarks.error.value, editBookmark: bookmarks.edit, retryBookmarks: bookmarks.refresh,
+          bookmarkConflicts: bookmarks.conflicts.value, resolveBookmarkConflicts: bookmarks.resolveConflicts,
           loadBookmarkIcon: bookmarkIcons.value, importBookmarks: bookmarks.importList,
           session: account.sessionId.value, searchEngine: readSearchEngine().value, onNavigate: navigate,
         })

@@ -1,11 +1,11 @@
 # 模块索引
 
-在仓库根目录运行 `npm run test:module -- <模块>`。首次安装浏览器使用 `npx playwright install --only-shell chromium`。可一次传多个模块，例如 `npm run test:module -- calendar todos`。加 `--list` 只列出用例。按 Git 改动选测和生产回归见[质量门禁](../development.md#质量门禁)。
+在仓库根目录运行 `npm run test:module -- <模块>`。首次安装浏览器使用 `npx playwright install --only-shell chromium`。可一次传多个模块，例如 `npm run test:module -- calendar todos`。加 `--list` 只列出用例。日期规则可直接运行 `npm run test:dates`，见[日历与待办日期规则](task-dates.md)。按 Git 改动选测和生产回归见[质量门禁](../development.md#质量门禁)。
 
 | 功能与测试模块 | 代码入口 | 数据与扩大测试范围的条件 |
 | --- | --- | --- |
-| 个人日历 `calendar` | [日历视图](../../src/features/project-todos/calendar/)；[用例](../../tests/calendar.spec.ts) | 共用待办的本机与云端项目板。改动处理日、截止日或完成语义时，加待办契约和首页今日待办用例。节假日数据见[开发指南](../development.md#个人日历数据)。 |
-| 待办与项目 `todos` | [待办功能](../../src/features/project-todos/)；[页面用例](../../tests/project-todos.spec.ts)、[命令契约](../../tests/project-todo-contract.spec.ts) | 改共用日期和完成规则时，加日历和首页。改账号归属、命令或持久化时，检查[待办服务接口](../../server/README.md#待办清单)。 |
+| 个人日历 `calendar` | [日历视图](../../src/features/project-todos/calendar/)；[用例](../../tests/calendar.spec.ts) | 共用待办的本机与云端项目板。改动计划日、截止日或完成语义时，按[日期规则](task-dates.md)补测待办契约和首页今日待办。节假日数据见[开发指南](../development.md#个人日历数据)。 |
+| 待办与项目 `todos` | [待办功能](../../src/features/project-todos/)；[页面用例](../../tests/project-todos.spec.ts)、[命令契约](../../tests/project-todo-contract.spec.ts) | 改[共用日期和完成规则](task-dates.md)时，加日历和首页。改账号归属、命令或持久化时，检查[待办服务接口](../../server/README.md#待办清单)。 |
 | 习惯 `habits` | [习惯功能](../../src/features/project-todos/habits/)；[用例](../../tests/habits.spec.ts) | 本机缓存按服务和账号隔离。改打卡增量、离线合并或首次迁入时，加[习惯接口](../../server/README.md#习惯)与同步回归。 |
 | 笔记文档 `notes` | [笔记功能](../../src/features/notes/)；[用例](../../tests/notes.spec.ts) | 利用 IndexedDB 存放目录、正文与草稿。改最近笔记所读的数据时，加首页用例；改云端协议时，加笔记服务端用例。行为与限制见[笔记文档](../notes.md)。 |
 | 首页 `home` | [工作台首页](../../src/features/workbench/WorkbenchDashboard.vue)；[用例](../../tests/workbench-home.spec.ts) | 工作台组合层提供今日待办、最近笔记和书签。改动相应组件或数据时，加该功能回归。 |

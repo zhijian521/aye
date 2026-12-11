@@ -8,6 +8,7 @@
 | --- | --- |
 | `npm run dev` | Web 开发预览；账号 API 转发到本机服务，桌面能力不会模拟写入。 |
 | `npm run desktop:dev` | Windows 原生开发，前端固定使用 `127.0.0.1:1420`。首次可先运行 `cargo fetch --locked --manifest-path src-tauri/Cargo.toml`。 |
+| `npm run test:dates` | 只运行[日历与待办日期规则](modules/task-dates.md)，无需启动 Vite 或安装浏览器。 |
 | `npm run test:module -- calendar` | 用独立的 Vite 开发模式跑指定[模块](modules/README.md)。可传多个模块，`--list` 只列用例。 |
 | `npm run test:changed` | 按 Git 改动选择前端、组件包、服务端或 Windows 检查；`--dry-run` 先看选测原因。 |
 | `npm run check:source` | 应用和测试类型、模块导入边界、选测规则、中英文键与占位符检查。 |
@@ -34,7 +35,7 @@ EXE 默认在 `src-tauri/target/release/aye.exe`，安装器在同目录的 `bun
 | Windows 原生或打包 | 检查 Rust 格式、测试与正式构建。原生冒烟覆盖标题栏拖动与双击、缩放、最小化／最大化／关闭、透明边缘；远程公告另查权限、滚动与 Esc 焦点还原。账号联调用隔离配置；账本和 OCR 见[验收指南](fantasy-assistant.md#验收重点)。 |
 | 服务端与 API | `npm --prefix server run check`；涉及持久化变更时按[服务端验证](../server/README.md#开发与验证)使用隔离的空测试库。 |
 
-自动化使用独立的 Vite `e2e` 模式，生产回归的产物写到 `dist-e2e/`。未模拟的同源 API 请求返回带路径的 `503`，已配置的默认服务地址和联调代理均与测试隔离。测试登录后，按需模拟后台读取的笔记、书签和习惯。确实依赖生产构建的用例加 `@production`，由完整回归运行。
+浏览器回归使用独立的 Vite `e2e` 模式，生产回归的产物写到 `dist-e2e/`。未模拟的同源 API 请求返回带路径的 `503`，已配置的默认服务地址和联调代理均与测试隔离。测试登录后，按需模拟后台读取的笔记、书签和习惯。确实依赖生产构建的用例加 `@production`，由完整回归运行。
 
 [CI](../.github/workflows/verify.yml) 在 PR 摘要中列出相对目标分支的选测计划。功能内改动运行源码检查和对应的浏览器用例；仅文档改动只记录选测结果。影响公共契约、服务端鉴权、数据库迁移或原生代码的路径按规则扩大范围。选测工具、工作流或未登记的路径改动会触发全量。推送 `main`、推送标签或手动运行 Verify 时，执行完整的前端生产回归、Windows 原生检查和服务端 MySQL 检查。发布另外完成原生手测。
 
@@ -64,7 +65,7 @@ EXE 默认在 `src-tauri/target/release/aye.exe`，安装器在同目录的 `bun
 
 ## 个人日历数据
 
-- 日历是待办清单的日期视图，使用同一个本机／账号同步实例和新增、编辑弹窗。计划日优先，无计划日时用截止日；计划和截止日不同时只在截止当天显示提醒，完成日期不影响落点。无日期待办和已归档项目不进入日历。
+- 日历是待办清单的日期视图，与待办共用本机和账号同步实例。投影、改期及今日待办的规则见[日历与待办日期规则](modules/task-dates.md)。
 - [日历标签数据](../src/features/project-todos/calendar/calendar-labels.ts) 随前端发布，可离线使用：覆盖年份与来源见数据文件。补充年份时以国务院办公厅年度放假通知和香港天文台公历农历对照表（UTC+8）为准，并更新回归用例；没有数据时不推算「休」「班」或节气。
 
 ## 发布约定

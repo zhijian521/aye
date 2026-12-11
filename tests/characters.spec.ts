@@ -60,13 +60,13 @@ test('character editing reviews OCR candidates and saves versioned records in a 
   await editor.getByRole('button', { name: '添加召唤兽' }).click()
   await editor.getByLabel('召唤兽名称 1').fill('合成召唤兽')
   await editor.getByLabel('召唤兽等级 1').fill('180')
-  await editor.getByLabel('召唤兽头像 1').selectOption('pet-2001')
+  await editor.getByLabel('召唤兽头像 1').selectOption('pet-12071')
   await editor.getByLabel('召唤兽详情 1').fill('成长：1.250')
-  await editor.getByLabel('召唤兽技能 1').fill('必杀、连击，必杀')
+  await editor.getByLabel('召唤兽技能 1').fill('必杀、连击，必杀、欣欣向荣、泡泡相伴（法）')
   await editor.getByRole('button', { name: '保存角色档案' }).click()
   await expect(editor).not.toBeVisible()
   await expect(section.getByRole('region', { name: '少侠的角色档案' })).toContainText('175 级')
-  expect(records[0].draft).toMatchObject({ name: '少侠', level: 175, metrics: [{ name: '速度', value: 123 }], equipment: [{ name: '合成灵饰', slot: 'ring', level: 100 }], pets: [{ name: '合成召唤兽', details: '成长：1.250', portrait: 'pet-2001', level: 180, skills: ['必杀', '连击'] }] })
+  expect(records[0].draft).toMatchObject({ name: '少侠', level: 175, metrics: [{ name: '速度', value: 123 }], equipment: [{ name: '合成灵饰', slot: 'ring', level: 100 }], pets: [{ name: '合成召唤兽', details: '成长：1.250', portrait: 'pet-12071', level: 180, skills: ['必杀', '连击', '欣欣向荣', '泡泡相伴（法）'] }] })
   const profile = section.getByRole('region', { name: '少侠的角色档案' })
   await expect(profile.getByRole('tabpanel')).toContainText('123')
   await profile.getByRole('tab', { name: '装备', exact: true }).click()
@@ -93,7 +93,14 @@ test('character editing reviews OCR candidates and saves versioned records in a 
   await expect(profile.getByRole('tab', { name: '召唤兽', exact: true })).toBeFocused()
   await expect(profile.getByRole('img', { name: '必杀' })).toHaveAttribute('src', /pet-basic\//)
   const pet = profile.getByRole('button', { name: '查看 合成召唤兽 的详情' })
-  await expect(pet.locator('.pet-portrait img')).toHaveAttribute('src', /pet-2001\.webp$/)
+  for (const [image, path] of [
+    [pet.locator('.pet-portrait img'), '/pet-portrait/pet-12039.png'],
+    [profile.getByRole('img', { name: '欣欣向荣', exact: true }), '/pet-basic/pet-basic-349.png'],
+    [profile.getByRole('img', { name: '泡泡相伴（法）', exact: true }), '/pet-special/pet-special-488.png'],
+  ] as const) {
+    await expect(image).toHaveAttribute('src', `/game/icons${path}`)
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+  }
   await expect(pet.getByText('1.250')).toBeVisible()
   await profile.getByRole('tab', { name: '属性', exact: true }).click()
   await section.getByRole('button', { name: '分享档案' }).click()

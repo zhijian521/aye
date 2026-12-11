@@ -24,8 +24,10 @@ const storyIcons = indexedIcons('story', skills.story)
 const petIcons = new Map(petPortraits.icons.flatMap(({ id, aliases, img }) =>
   [id, ...(aliases ?? [])].map(key => [key, urls(`pet-portrait/${img}`)])))
 export const portraitOptions = petPortraits.icons.map(({ id, name }) => ({ value: id, label: name }))
-const petSkillIcons = new Map(petSkills.icons.flatMap(({ name, displayName, categoryId, img }) =>
-  [[name, urls(`pet-${categoryId}/${img}`)], [displayName, urls(`pet-${categoryId}/${img}`)]]))
+const petSkillIcons = new Map(petSkills.icons.flatMap(({ name, displayName, categoryId, img, iconDir }) => {
+  const icon = urls(`${iconDir ?? `pet-${categoryId}`}/${img}`)
+  return [[name, icon], [displayName, icon]]
+}))
 
 function indexedIcons(prefix: 'skill' | 'story', names: string[]) {
   return new Map(names.map((name, index) => [name, urls(`${prefix}/${prefix}-${String(index + 1).padStart(2, '0')}.webp`)]))

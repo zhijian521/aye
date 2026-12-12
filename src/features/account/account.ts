@@ -12,6 +12,7 @@ import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosClo
 type Identity = { id: string; username: string; nickname: string; avatar: string | null; role: 'member' | 'admin' }
 
 const originKey = 'aye.account.service-origin'
+const workspaceOwnerKey = 'aye.account.workspace-owner'
 const operations = {
   health: ['GET', 'health'], login: ['POST', 'login'], register: ['POST', 'register'],
   logout: ['POST', 'logout'], saveProfile: ['PATCH', 'me'], users: ['GET', 'admin/users'],
@@ -124,8 +125,28 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
   catch { /* 本地存储不可用时仍可使用构建默认地址。 */ }
   const serviceOrigin = ref(savedOrigin)
   const available = computed(() => serviceOrigin.value ? !!transport || window.isSecureContext : sameOrigin && window.isSecureContext)
+  const workspaceOrigin = computed(() => serviceOrigin.value || window.location.origin)
+  const lastWorkspaceUser = shallowRef({ origin: workspaceOrigin.value, id: readWorkspaceUser(workspaceOrigin.value) })
+  const workspaceOwner = computed(() => {
+    const origin = workspaceOrigin.value
+    const remembered = lastWorkspaceUser.value
+    const id = user.value?.id ?? (remembered.origin === origin ? remembered.id : null)
+    if (id !== null) return JSON.stringify([origin, id])
+  })
   // 只持有窗口内存令牌。连接代次也阻止旧服务的迟到结果覆盖新会话。
   let token = ''
+
+  function readWorkspaceUser(origin: string) {
+    try { return localStorage.getItem(`${workspaceOwnerKey}:${origin}`) }
+    catch { return null }
+  }
+
+  function rememberWorkspaceUser(id: string) {
+    const origin = workspaceOrigin.value
+    lastWorkspaceUser.value = { origin, id }
+    try { localStorage.setItem(`${workspaceOwnerKey}:${origin}`, id) }
+    catch { /* 本地存储不可用时仍可在当前窗口继续使用副本。 */ }
+  }
 
   function clear() {
     sessionId.value++
@@ -139,6 +160,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     clear()
     sessionNoticeKey.value = authenticated ? 'account.serverChanged' : undefined
     serviceOrigin.value = origin
+    lastWorkspaceUser.value = { origin: workspaceOrigin.value, id: readWorkspaceUser(workspaceOrigin.value) }
   }
 
   window.addEventListener('storage', event => {
@@ -221,7 +243,8 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
   }
 
   return {
-    user, sessionId, sessionNotice, clearSessionNotice, serviceOrigin, available, sameOrigin, projectTodos, habits, notes, bookmarks, bookmarkIcon,
+    user, sessionId, sessionNotice, clearSessionNotice, serviceOrigin, available, sameOrigin, workspaceOwner,
+    projectTodos, habits, notes, bookmarks, bookmarkIcon,
     async testService(input: string) {
       const origin = normalizeOrigin(input)
       const { status, data } = await send<{ service?: string; apiVersion?: number; status?: string }>({ origin, operation: 'health' })
@@ -246,6 +269,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
       sessionId.value++
       token = session.token
       user.value = identity
+      rememberWorkspaceUser(identity.id)
       clearSessionNotice()
     },
     async saveProfile(nickname: string, avatarRgb?: string | null) {

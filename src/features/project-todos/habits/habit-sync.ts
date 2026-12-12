@@ -21,7 +21,7 @@ function validateBoard(board: HabitBoard) {
   return board
 }
 
-export function createHabitSync(session: Readonly<Ref<Session | undefined>>, connect: (generation: number) => HabitsCloudApi) {
+export function createHabitSync(session: Readonly<Ref<Session | undefined>>, localOwner: Readonly<Ref<string | undefined>>, connect: (generation: number) => HabitsCloudApi) {
   const habits = shallowRef<Habit[]>(empty)
   const state = ref<State>('local')
   const error = ref('')
@@ -33,8 +33,8 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, con
   let ready: Promise<void> = Promise.resolve()
   let pending: { current: Session; task: Promise<void>; again: boolean } | undefined
 
-  function publish(current: Session | undefined, copy: { habits: Habit[]; version: number }) {
-    if (session.value !== current || copy.version < version) return
+  function publish(copy: { habits: Habit[]; version: number }) {
+    if (copy.version < version) return
     version = copy.version
     if (!sameHabits(habits.value, copy.habits)) habits.value = copy.habits
   }
@@ -45,7 +45,7 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, con
     attempts: for (let attempt = 0; attempt < 3 && isCurrent(); attempt++) {
       const snapshot = await readHabitCopy(current.owner)
       if (!isCurrent()) return
-      publish(current, snapshot)
+      publish(snapshot)
       const base = snapshot.cloudPositions && snapshot.baseline && snapshot.cloudRevision !== undefined
         ? { positions: snapshot.cloudPositions, habits: snapshot.baseline, revision: snapshot.cloudRevision } : undefined
       const loaded = await loadHabitDelta(api.delta, base, isCurrent)
@@ -90,7 +90,8 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, con
       if (changed || confirmDeletions) {
         const written = await confirmHabitSync(current.owner, snapshot, confirmed, () => session.value === current)
         if (!written) continue
-        publish(current, written.copy)
+        if (!isCurrent()) return
+        publish(written.copy)
         if (written.newerLocalWrite) continue
       }
       if (session.value !== current) return
@@ -105,14 +106,18 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, con
 
   async function refresh(afterEdit = false) {
     const current = session.value
+    const owner = localOwner.value
+    const isCurrent = () => session.value === current && localOwner.value === owner
     await ready
-    if (session.value !== current || loading.value) return
+    if (!isCurrent() || loading.value) return
     if (!current) {
       try {
-        publish(current, await readHabitCopy())
-        if (!session.value) error.value = ''
+        const copy = await readHabitCopy(owner)
+        if (!isCurrent()) return
+        publish(copy)
+        error.value = ''
       } catch (cause) {
-        if (!session.value) error.value = cause instanceof Error ? cause.message : t('habits.loadFailed')
+        if (isCurrent()) error.value = cause instanceof Error ? cause.message : t('habits.loadFailed')
       }
       return
     }
@@ -134,11 +139,13 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, con
 
   async function change(command: HabitChange) {
     const current = session.value
+    const owner = localOwner.value
+    const isCurrent = () => session.value === current && localOwner.value === owner
     await ready
-    if (current !== session.value || loading.value || (!current && error.value)) throw new Error(t('habits.currentUnavailable'))
-    const updated = await changeHabit(command, current?.owner)
-    if (current !== session.value) throw new Error(t('habits.accountChanged'))
-    publish(current, updated)
+    if (!isCurrent() || loading.value || (!current && error.value)) throw new Error(t('habits.currentUnavailable'))
+    const updated = await changeHabit(command, owner)
+    if (!isCurrent()) throw new Error(t('habits.accountChanged'))
+    publish(updated)
     if (!updated.conflict && current) {
       dirty.value = true
       void refresh(true)
@@ -153,15 +160,18 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, con
     if (session.value !== current) return
     guestCount.value = 0
     if (!copy) return
-    publish(current, copy)
+    publish(copy)
     dirty.value = true
     void refresh(true)
   }
 
-  watch(session, current => {
+  watch([session, localOwner], ([current, owner], previous) => {
+    const isCurrent = () => session.value === current && localOwner.value === owner
     version = -1
-    habits.value = empty
-    loading.value = true
+    if (owner !== previous[1]) {
+      habits.value = empty
+      loading.value = true
+    }
     error.value = ''
     lastSynced.value = 0
     dirty.value = false
@@ -169,22 +179,22 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, con
     state.value = current ? 'checking' : 'local'
     ready = (async () => {
       try {
-        const [copy, guest] = await Promise.all([readHabitCopy(current?.owner), current ? readHabitCopy() : undefined])
-        if (session.value !== current) return
+        const [copy, guest] = await Promise.all([readHabitCopy(owner), current ? readHabitCopy() : undefined])
+        if (!isCurrent()) return
         if (guest) guestCount.value = guest.habits.length
         if (current) dirty.value = !sameHabits(copy.habits, copy.baseline ?? empty)
-        publish(current, copy)
+        publish(copy)
       } catch (cause) {
-        if (session.value === current) {
+        if (isCurrent()) {
           error.value = cause instanceof Error ? cause.message : t('habits.loadFailed')
           state.value = current ? 'offline' : 'local'
         }
       } finally {
-        if (session.value === current) loading.value = false
+        if (isCurrent()) loading.value = false
       }
     })()
-    void ready.then(() => { if (current && session.value === current && !error.value) void refresh() })
-  }, { immediate: true, flush: 'sync' })
+    void ready.then(() => { if (current && isCurrent() && !error.value) void refresh() })
+  }, { immediate: true })
 
   return { session, habits: shallowReadonly(habits), state: readonly(state), error: readonly(error), loading: readonly(loading),
     lastSynced: readonly(lastSynced), dirty: readonly(dirty), guestCount: readonly(guestCount), importLocal, change, refresh }

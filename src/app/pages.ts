@@ -129,7 +129,7 @@ export function createWorkspacePages({
   })
   const homeActive = computed(() => activePage.value === homeItem.id && homePage.value === homeItem.id)
   const homeTasks = useTodayTasks(projectSync, homeActive)
-  const bookmarks = useBookmarks(projectSync.session, account.bookmarks)
+  const bookmarks = useBookmarks(projectSync.session, account.workspaceOwner, account.bookmarks)
   const bookmarkSync = computed(() => ({
     session: projectSync.session.value?.session,
     syncing: bookmarks.syncing.value,
@@ -146,11 +146,8 @@ export function createWorkspacePages({
   const notesActive = computed(() => activePage.value === homeItem.id && homePage.value === notesItem.id)
   const notesSyncOpen = ref(false)
   const notesWorkspace = createNotesWorkspace(notesActive, computed(() => {
-    const user = account.user.value
-    if (!user) return
-    // 会话代次参与依赖追踪，重新登录同一账号也会废弃旧会话的同步回执。
-    const origin = account.serviceOrigin.value || window.location.origin
-    return { owner: JSON.stringify([origin, user.id]), generation: account.sessionId.value }
+    const session = projectSync.session.value
+    if (session) return { owner: session.owner, generation: session.session }
   }), account.notes, homeActive)
   const recentNotes = computed(() => notesWorkspace.live.value.filter(item => item.kind === 'document')
     .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5))

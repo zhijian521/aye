@@ -357,6 +357,7 @@ test('bookmarks migrate once, sync on another device, replay after reconnect, an
       } })
     })
     await context.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
+    await context.route('**/api/v1/logout', route => route.fulfill({ json: { ok: true } }))
     await context.route('**/api/v1/habits**', route => route.fulfill({ status: 404, json: { error: '旧习惯接口' } }))
     await context.route('**/api/v1/bookmarks', route => {
       const owner = route.request().headers().authorization?.slice(7, 8) ?? ''
@@ -431,11 +432,33 @@ test('bookmarks migrate once, sync on another device, replay after reconnect, an
     await expect(bookmarks(other).getByRole('list').getByRole('button').first()).toHaveText('离线新增')
     await expect(bookmarks(other).getByRole('button', { name: '旧书签', exact: true })).toBeHidden()
 
+    await page.getByRole('button', { name: '我的账号：alice' }).press('Enter')
+    await page.getByRole('button', { name: '退出登录' }).press('Enter')
+    await expect(page.getByRole('region', { name: '账号', exact: true }).getByText('未登录', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: '工作台', exact: true }).press('Enter')
+    await expect(sort).toBeVisible()
+    await sort.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '编辑书签' }).press('Enter')
+    const edit = page.getByRole('dialog', { name: '编辑书签' })
+    await edit.getByRole('textbox', { name: '书签名称' }).fill('退出后改名')
+    await edit.getByRole('button', { name: '保存', exact: true }).press('Enter')
+    const renamed = bookmarks(page).getByRole('button', { name: '退出后改名', exact: true })
+    await expect(renamed).toBeVisible()
     await page.reload()
-    await expect(bookmarks(page).getByText('暂无书签')).toBeVisible()
+    await expect(renamed).toBeVisible()
+    expect([...remote.get('a')!.values()].map(item => item.title)).toEqual(['离线新增', '跨设备目录书签'])
+
     await signIn(page, 'bob')
     await expect.poll(() => remote.get('b')?.size).toBe(0)
-    await expect(bookmarks(page).getByRole('button', { name: '离线新增', exact: true })).toBeHidden()
+    await expect(renamed).toBeHidden()
+    await page.getByRole('button', { name: '我的账号：bob' }).press('Enter')
+    await page.getByRole('button', { name: '退出登录' }).press('Enter')
+    await expect(page.getByRole('region', { name: '账号', exact: true }).getByText('未登录', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: '工作台', exact: true }).press('Enter')
+    await expect(bookmarks(page).getByText('暂无书签')).toBeVisible()
+    await signIn(page, 'alice')
+    await expect.poll(() => [...remote.get('a')!.values()].map(item => item.title)).toEqual(['退出后改名', '跨设备目录书签'])
+    await expect(renamed).toBeVisible()
   } finally {
     await second.close()
   }

@@ -41,16 +41,12 @@ const account = createAccount({
 const { available: accountAvailable } = account
 const loginOpen = ref(false)
 const accountSyncId = useId()
-const projectSyncOwner = computed(() => {
-  const user = account.user.value
-  return user ? JSON.stringify([account.serviceOrigin.value || window.location.origin, user.id]) : undefined
-})
 const todoSession = computed(() => {
-  const owner = projectSyncOwner.value
-  return owner ? { owner, session: account.sessionId.value } : undefined
+  const owner = account.workspaceOwner.value
+  if (account.user.value && owner) return { owner, session: account.sessionId.value }
 })
 const projectSync = createProjectTodosSync(todoSession, account.projectTodos)
-const habitSync = createHabitSync(todoSession, account.habits)
+const habitSync = createHabitSync(todoSession, account.workspaceOwner, account.habits)
 const profile = computed(() => ({ name: account.user.value?.nickname ?? t('shell.localProfile'), avatar: account.user.value?.avatar ?? userAvatar }))
 const profileLabel = computed(() => account.user.value ? t('shell.myAccount', { name: profile.value.name }) : t('shell.signIn'))
 function openProfile() {

@@ -332,6 +332,75 @@ async function signInForHabits(page: Page, user = 'reader') {
   await expect(dialog).toBeHidden()
 }
 
+test('keeps editing the account habits after sign-out and uploads them on the next sign-in', async ({ page }) => {
+  let cloud: HabitBoard = { revision: 0, habits: [] }
+  let habitRequests = 0
+  let expired = false
+  await page.route('**/api/v1/login', route => route.fulfill({
+    json: { token: 'a'.repeat(43), user: { id: 'reader', username: 'reader', nickname: '读者', role: 'member' } },
+  }))
+  await page.route('**/api/v1/logout', route => route.fulfill({ json: { ok: true } }))
+  await page.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
+  await page.route('**/api/v1/habits/changes*', route => route.fulfill({ status: 404, json: { error: 'Not found' } }))
+  await page.route('**/api/v1/habits', route => {
+    habitRequests++
+    if (expired) return route.fulfill({ status: 401, json: { code: 'session_expired' } })
+    if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
+    const { revision, habits } = route.request().postDataJSON() as HabitBoard
+    if (revision !== cloud.revision) return route.fulfill({ json: { status: 'conflict', board: cloud } })
+    cloud = { revision: cloud.revision + 1, habits }
+    return route.fulfill({ json: { status: 'saved', board: cloud } })
+  })
+  const openHabits = async () => {
+    await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+    await page.getByRole('radio', { name: '习惯', exact: true }).press('Space')
+  }
+  const card = page.getByRole('article', { name: '骑车', exact: true })
+  const progress = card.getByRole('progressbar')
+  const record = card.getByRole('button', { name: '记 1 次：骑车' })
+
+  await page.goto('/')
+  await openHabits()
+  await newHabit(page, '访客习惯', 'week', 'times', '3')
+  await signInForHabits(page)
+  await expect(page.getByRole('article', { name: '访客习惯' })).toBeHidden()
+  await newHabit(page, '骑车', 'week', 'times', '3')
+  await expect.poll(() => cloud.habits.map(habit => habit.title)).toEqual(['骑车'])
+  await expect(page.locator('.workspace-sync-content')).toHaveText('已同步')
+
+  await page.getByRole('button', { name: '我的账号：读者' }).press('Enter')
+  await page.getByRole('button', { name: '退出登录' }).press('Enter')
+  await expect(page.getByRole('region', { name: '账号', exact: true }).getByText('未登录', { exact: true })).toBeVisible()
+  const requestsAtSignOut = habitRequests
+  await page.getByRole('button', { name: '工作台', exact: true }).press('Enter')
+  await openHabits()
+  await expect(progress).toHaveAttribute('aria-valuetext', '0 / 3 次')
+  await record.press('Enter')
+  await expect(progress).toHaveAttribute('aria-valuetext', '1 / 3 次')
+  await page.reload()
+  await openHabits()
+  await expect(progress).toHaveAttribute('aria-valuetext', '1 / 3 次')
+  await expect(page.getByRole('article', { name: '访客习惯' })).toBeHidden()
+  expect(habitRequests).toBe(requestsAtSignOut)
+  expect(cloud.habits[0].records).toHaveLength(0)
+
+  await signInForHabits(page)
+  await expect.poll(() => cloud.habits[0]?.records.length).toBe(1)
+  await expect(progress).toHaveAttribute('aria-valuetext', '1 / 3 次')
+  await expect(page.locator('.workspace-sync-content')).toHaveText('已同步')
+
+  expired = true
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByRole('button', { name: '账号登录', exact: true })).toBeVisible()
+  await expect(progress).toHaveAttribute('aria-valuetext', '1 / 3 次')
+  await record.press('Enter')
+  await expect(progress).toHaveAttribute('aria-valuetext', '2 / 3 次')
+  expect(cloud.habits[0].records).toHaveLength(1)
+  expired = false
+  await signInForHabits(page)
+  await expect.poll(() => cloud.habits[0]?.records.length).toBe(2)
+})
+
 test('imports habits and syncs check-ins and deletions across devices after reconnect', async ({ page, browser }) => {
   let cloud: HabitBoard = { revision: 0, habits: [] }
   let offline = false

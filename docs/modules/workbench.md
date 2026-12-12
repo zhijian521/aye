@@ -11,6 +11,7 @@
 ## 账号
 
 - [账号状态与操作](../../src/features/account/account.ts)负责会话、资料与在线服务切换。[登录注册](../../src/features/account/AccountDialogs.vue)和[个人资料](../../src/features/account/AccountSettings.vue)使用同一份状态。[Web 与桌面操作契约](../../src/contracts/account-service.ts)和[服务端接口](../../server/README.md#接口约定)随 API 一起维护。
+- 退出登录或重开应用后，习惯和书签沿用当前服务最近一次登录账号的本机副本。重新登录同一账号时补传本机改动。换账号后使用新账号的副本，未迁入的访客习惯仍单独保存。
 - 运行 `npm run test:module -- account`，覆盖注册、登录、资料修改、服务切换及权限入口。修改共用会话或 API 操作时，按消费者补测管理中心、待办、习惯、笔记与书签，并运行服务端检查。涉及桌面操作映射时加 Windows 检查。
 
 ## 管理中心

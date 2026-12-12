@@ -1,91 +1,23 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef } from 'vue'
+import { nextTick, ref, shallowRef, useTemplateRef } from 'vue'
 
 import type { WindowCapture } from '../../../contracts/window-capture'
-import type { OcrEngine, OcrLanguage, OcrResult } from '../../../contracts/ocr'
-import { Button, Disclosure, FileField, SelectField, SurfacePanel, TextareaField } from '../../../ui'
-import TaskCoordinate from './TaskCoordinate.vue'
+import type { OcrEngine } from '../../../contracts/ocr'
+import { Button, Disclosure, SurfacePanel, TextareaField } from '../../../ui'
+import ScreenshotOcr from './ScreenshotOcr.vue'
 import WindowRecognition from './WindowRecognition.vue'
-import { matchText, parseMatchInput } from './match'
-import type { SourceLine } from './match'
+import { matchText, parseMatchInput, type SourceLine } from './match'
 
 const props = defineProps<{ title: string; mode: 'ghost' | 'announcement'; engine?: OcrEngine; capture?: WindowCapture }>()
-const recognitionTimeoutMs = 20_000
-const maxBytes = 8 * 1024 * 1024
-const languages = [{ value: 'zh-Hans-CN', label: '简体中文' }, { value: 'en-US', label: '英语' }]
-const language = ref<OcrLanguage>('zh-Hans-CN')
-const file = shallowRef<File | null>(null)
-const result = shallowRef<OcrResult>()
-const busy = ref(false)
-const ocrMessage = ref('')
 const matchHeading = useTemplateRef('matchHeading')
 const toolsOpen = ref(false)
 const matchError = ref('')
 const text = ref('')
 const sourceLines = shallowRef<readonly SourceLine[]>()
 const report = shallowRef<ReturnType<typeof matchText>>()
-let run = 0
-let timer: ReturnType<typeof setTimeout> | undefined
-
-const errorMessages: Readonly<Record<string, string>> = {
-  'unsupported': '当前平台未提供离线 OCR。仍可粘贴文字试用匹配。',
-  'invalid-image': '无法读取这张图片，请使用有效的 PNG 或 JPEG。',
-  'image-too-large': '图片超出文件或像素上限，请先裁剪后重试。',
-  'language-unavailable': '系统没有对应的 OCR 语言能力。可在 Windows 语言设置中安装，或换用其他可用语言。',
-  'busy': '上一张图片仍在识别，请稍后再试。',
-}
-
-function invalidate() {
-  run += 1
-  busy.value = false
-  clearTimeout(timer)
-}
-
-function choose(selected: File | null) {
-  invalidate()
-  file.value = selected
-  result.value = undefined
-  ocrMessage.value = ''
-}
-
-async function recognize() {
-  const input = file.value
-  const engine = props.engine
-  if (!engine || !input || busy.value) return
-  if (input.size > maxBytes) {
-    ocrMessage.value = errorMessages['image-too-large']
-    return
-  }
-  const request = ++run
-  const selectedLanguage = language.value
-  busy.value = true
-  result.value = undefined
-  ocrMessage.value = ''
-  timer = setTimeout(() => {
-    invalidate()
-    ocrMessage.value = '等待超时，已停止接收结果。可以稍后重试。'
-  }, recognitionTimeoutMs)
-  try {
-    const bytes = new Uint8Array(await input.arrayBuffer())
-    if (request !== run) return
-    const response = await engine.recognize(bytes, selectedLanguage)
-    if (request === run) result.value = response
-  } catch (error) {
-    if (request === run) ocrMessage.value = typeof error === 'string' && errorMessages[error]
-      ? errorMessages[error] : '识别失败，请换一张图片后重试。'
-  } finally {
-    if (request === run) invalidate()
-  }
-}
-
-function cancel() {
-  invalidate()
-  ocrMessage.value = '已停止等待，不使用这次识别结果。'
-}
 
 function analyze() {
-  matchError.value = ''
-  report.value = undefined
+  resetMatch()
   try {
     report.value = matchText(props.mode, sourceLines.value ?? parseMatchInput(text.value))
   } catch (error) {
@@ -102,10 +34,6 @@ function review(lines: readonly SourceLine[]) {
   void nextTick(() => matchHeading.value?.focus())
 }
 
-function useOcr() {
-  if (result.value) review(result.value.lines)
-}
-
 function resetMatch() {
   report.value = undefined
   matchError.value = ''
@@ -115,43 +43,15 @@ function editText() {
   sourceLines.value = undefined
   resetMatch()
 }
-
-onBeforeUnmount(invalidate)
 </script>
 
 <template>
   <div class="recognition-page">
     <WindowRecognition :title="title" :capture="capture" :scene="mode" @review="review" />
-    <div v-show="toolsOpen" class="recognition-tools">
-      <SurfacePanel v-if="engine" as="section" variant="quiet" aria-label="截图文字识别" class="recognition-panel">
-        <div class="recognition-controls">
-          <FileField :model-value="file" label="截图文件（PNG / JPEG，8 MiB 以内）" accept="image/png,image/jpeg" @update:model-value="choose" />
-          <SelectField v-model="language" label="识别语言" :options="languages" :disabled="busy" />
-        </div>
-        <div class="recognition-actions">
-          <Button variant="primary" :loading="busy" :disabled="!file" @click="recognize">识别图片</Button>
-          <Button v-if="busy" @click="cancel">停止等待</Button>
-        </div>
-        <p v-if="ocrMessage" role="status">{{ ocrMessage }}</p>
-        <template v-if="result">
-          <p role="status">{{ result.engine }} · {{ result.language }} · {{ result.width }} × {{ result.height }} · {{ result.lines.length }} 行</p>
-          <p v-if="!result.lines.length">未识别到文字。</p>
-          <template v-else>
-            <TextareaField label="识别原文，可选择复制" :rows="5" readonly :model-value="result.lines.map((line) => line.text).join('\n')" />
-            <Disclosure summary="文字块与原图坐标">
-              <ul>
-                <li v-for="line in result.lines" :key="line.id">
-                  {{ line.id }} · {{ line.text }}
-                  <small v-if="line.bounds">（{{ Math.round(line.bounds.x) }}, {{ Math.round(line.bounds.y) }}；{{ Math.round(line.bounds.width) }} × {{ Math.round(line.bounds.height) }}）</small>
-                </li>
-              </ul>
-            </Disclosure>
-            <Button @click="useOcr">用识别文字匹配</Button>
-          </template>
-        </template>
-      </SurfacePanel>
+    <div v-if="mode === 'announcement' && toolsOpen" class="recognition-tools">
+      <ScreenshotOcr v-if="engine" :engine="engine" @review="review" />
 
-      <SurfacePanel as="section" variant="quiet" aria-label="文字匹配" class="recognition-panel">
+      <SurfacePanel as="section" variant="glass" aria-label="文字匹配" class="recognition-panel">
         <h2 ref="matchHeading" tabindex="-1">手动匹配与原文</h2>
         <form class="recognition-form" @submit.prevent="analyze">
           <TextareaField label="原始文本或文字块 JSON" v-model="text" :rows="6" maxlength="16000" @input="editText" />
@@ -169,7 +69,6 @@ onBeforeUnmount(invalidate)
               </template>
             </dl>
             <p v-for="message in candidate.uncertain" :key="message">{{ message }}</p>
-            <TaskCoordinate v-if="candidate.position" :position="candidate.position" />
             <Disclosure v-if="candidate.source?.length" summary="查看原文依据">
               <ul><li v-for="line in candidate.source" :key="line.id">{{ line.id }} · {{ line.text }}</li></ul>
             </Disclosure>
@@ -182,6 +81,7 @@ onBeforeUnmount(invalidate)
 
 <style scoped>
 .recognition-page { display: grid; gap: 12px; container: recognition / inline-size; }
+.recognition-page > * { min-inline-size: 0; }
 .recognition-tools { display: grid; gap: 12px; }
 .recognition-panel { display: grid; gap: 12px; padding: 16px; overflow-wrap: anywhere; }
 .recognition-panel :is(h2, h3, p, dl, ul) { margin: 0; }
@@ -189,7 +89,6 @@ onBeforeUnmount(invalidate)
 .recognition-panel h3 { font-size: 15px; }
 .recognition-panel :is(h2, h3) { font-weight: 400; }
 .recognition-form { display: grid; gap: 10px; }
-.recognition-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); align-items: end; gap: 12px; }
 .recognition-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .recognition-candidate { display: grid; gap: 8px; border-block-start: 1px solid var(--zj-border); padding-block-start: 10px; }
 .recognition-candidate dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; }

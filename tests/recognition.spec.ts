@@ -45,12 +45,155 @@ test('reports announcement destinations, not introductory maps, and ignores non-
   ])
 })
 
+test('ghost hunt tests task text offline and replaces stale or unavailable maps', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route('**/game/maps/boyuedong.webp', route => route.fulfill({ status: 404 }))
+  await page.goto('/')
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' }).click()
+  await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '捉鬼助手' }).click()
+  const ghost = page.getByRole('region', { name: '捉鬼助手', exact: true })
+  const maps = ghost.getByRole('region', { name: '任务地图' })
+  const settings = ghost.getByRole('region', { name: '识别设置' })
+  const heading = ghost.locator('header').filter({ has: page.getByRole('heading', { name: '捉鬼助手', exact: true }) })
+  const text = settings.getByRole('textbox', { name: '测试文本' })
+  const match = settings.getByRole('button', { name: '测试识别' })
+  const refresh = heading.getByRole('button', { name: '列出窗口' })
+  const start = heading.getByRole('button', { name: '开始识别' })
+  const testMode = settings.getByRole('switch', { name: '测试模式' })
+  await expect(maps).toHaveClass(/is-glass/)
+  await expect(settings).toHaveClass(/is-glass/)
+  await expect(settings.getByRole('status')).toHaveClass(/is-raised/)
+  await expect(ghost.getByRole('button', { name: '截图与原文' })).toHaveCount(0)
+  await expect(testMode).not.toBeChecked()
+  await expect(text).toHaveCount(0)
+  await expect(match).toHaveCount(0)
+  await testMode.press('Space')
+  await expect(testMode).toBeChecked()
+  await expect(text).toHaveValue('钟馗抓鬼：去建邺城（204，107）附近抓鬼。')
+  await expect(heading.getByRole('button')).toHaveText(['刷新', '开始识别'])
+  await expect(settings.getByRole('button', { name: /列出窗口|开始识别/ })).toHaveCount(0)
+  for (const width of [1340, 700]) {
+    await page.setViewportSize({ width, height: 600 })
+    const refreshBox = (await refresh.boundingBox())!
+    const startBox = (await start.boundingBox())!
+    const headingBox = (await heading.boundingBox())!
+    expect(refreshBox.x + refreshBox.width).toBeLessThan(startBox.x)
+    expect(refreshBox.y).toBeCloseTo(startBox.y, 0)
+    expect(startBox.x + startBox.width).toBeCloseTo(headingBox.x + headingBox.width, 0)
+    expect(await ghost.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  }
+  expect((await text.boundingBox())?.y).toBeGreaterThan((await settings.getByRole('switch', { name: '高概率区域' }).boundingBox())!.y)
+  await match.press('Enter')
+  await expect(maps.getByRole('status')).toHaveText('测试结果')
+  await expect(maps.getByRole('img', { name: '建邺城地图' })).toBeVisible()
+  await testMode.press('Space')
+  await expect(testMode).toBeFocused()
+  await expect(text).toHaveCount(0)
+  await expect(match).toHaveCount(0)
+  await expect(maps.getByRole('status')).toHaveCount(0)
+  await expect(maps.getByRole('img')).toHaveCount(0)
+  await testMode.press('Space')
+  await expect(text).toHaveValue('钟馗抓鬼：去建邺城（204，107）附近抓鬼。')
+  await text.clear()
+  await expect(match).toBeDisabled()
+  await text.fill('钟馗抓鬼：去建邺204，107附近抓鬼。\n降服千年厉鬼：去碗子山的（60，141）处。')
+  await match.press('Enter')
+  await expect(maps.getByText('小鬼', { exact: true })).toHaveClass(/is-raised/)
+  await expect(maps.getByText('大鬼', { exact: true })).toHaveClass(/is-raised/)
+  await expect(ghost.getByRole('img', { name: '建邺城地图' })).toBeVisible()
+  await expect(ghost.getByRole('img', { name: '碗子山地图' })).toBeVisible()
+  await expect(ghost.getByText('坐标 204, 107 · 官方 ±50')).toBeVisible()
+  await expect(ghost.getByText('坐标 60, 141 · 精确点')).toBeVisible()
+  await text.fill('钟馗抓鬼：去波月洞30，60附近抓鬼。')
+  await expect(ghost.getByRole('img', { name: '建邺城地图' })).toHaveCount(0)
+  await match.press('Enter')
+  await expect(ghost.getByText('坐标示意，非游戏地图', { exact: false })).toBeVisible()
+  await text.fill('钟馗抓鬼：去碗子山600，45附近抓鬼。')
+  await match.press('Enter')
+  await expect(ghost.getByText('提示点超出地图坐标域，请核对')).toBeVisible()
+  await expect(ghost.getByRole('img', { name: /地图/ })).toHaveCount(0)
+  await text.fill('没有任务的文字')
+  await match.press('Enter')
+  await expect(maps.getByText('未从测试文本中识别到捉鬼任务。')).toBeVisible()
+  await text.fill('[{')
+  await match.press('Enter')
+  await expect(settings.getByRole('alert')).toBeVisible()
+  await testMode.press('Space')
+  await expect(settings.getByRole('alert')).toHaveCount(0)
+  expect(await ghost.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+})
+
+test('game reminders share glass panels, a header toolbar and animated disclosures across window sizes', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' }).click()
+  await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '游戏提醒' }).click()
+  const reminder = page.getByRole('region', { name: '游戏提醒', exact: true })
+  const heading = reminder.locator('header').filter({ has: page.getByRole('heading', { name: '游戏提醒', exact: true }) })
+  const recent = reminder.getByRole('region', { name: '最近提醒' })
+  const settings = reminder.getByRole('region', { name: '监听设置' })
+  const refresh = heading.getByRole('button', { name: '列出窗口' })
+  const start = heading.getByRole('button', { name: '开始监听' })
+  await expect(heading.getByRole('button')).toHaveText(['刷新', '开始监听'])
+  await expect(recent).toHaveClass(/is-glass/)
+  await expect(settings).toHaveClass(/is-glass/)
+  await expect(settings.getByRole('status')).toHaveClass(/is-raised/)
+  await expect(settings.getByText('封妖', { exact: true })).toHaveClass(/is-raised/)
+  await expect(settings.getByRole('button', { name: /列出窗口|开始监听/ })).toHaveCount(0)
+  await expect(settings.getByLabel('目标窗口')).toBeVisible()
+  await expect(settings.getByLabel('目标窗口')).toBeDisabled()
+  await expect(refresh).toBeDisabled()
+  await expect(start).toBeDisabled()
+  for (const width of [1340, 700]) {
+    await page.setViewportSize({ width, height: 600 })
+    const refreshBox = (await refresh.boundingBox())!
+    const startBox = (await start.boundingBox())!
+    const headingBox = (await heading.boundingBox())!
+    const recentBox = (await recent.boundingBox())!
+    const settingsBox = (await settings.boundingBox())!
+    expect(refreshBox.x + refreshBox.width).toBeLessThan(startBox.x)
+    expect(refreshBox.y).toBeCloseTo(startBox.y, 0)
+    expect(startBox.x + startBox.width).toBeCloseTo(headingBox.x + headingBox.width, 0)
+    if (width === 1340) expect(recentBox.x + recentBox.width).toBeLessThan(settingsBox.x)
+    else expect(recentBox.y + recentBox.height).toBeLessThan(settingsBox.y)
+    expect(await reminder.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  }
+  const folds = [
+    { summary: '识别详情', content: recent.getByText('暂无识别记录。') },
+    { summary: '使用说明', content: settings.getByText('先在游戏中弹出独立聊天窗口，再刷新、选择并开启监听。', { exact: false }) },
+    { summary: '封妖地图', content: settings.getByRole('group', { name: '封妖地图' }) },
+  ]
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    await page.emulateMedia({ reducedMotion })
+    for (const { summary, content } of folds) {
+      const trigger = reminder.locator('summary', { hasText: summary })
+      const disclosure = reminder.locator('details').filter({ has: page.getByText(summary, { exact: true }) })
+      await expect(disclosure).toHaveClass(/zj-disclosure/)
+      await expect(content).not.toBeVisible()
+      await trigger.press('Enter')
+      await expect(content).toBeVisible()
+      await expect(trigger).toBeFocused()
+      const transition = await trigger.locator('svg').evaluate(element => getComputedStyle(element).transitionDuration)
+      if (reducedMotion === 'reduce') expect(transition).toBe('0s')
+      else expect(parseFloat(transition)).toBeGreaterThan(0)
+      await trigger.press('Space')
+      await expect(content).not.toBeVisible()
+      await expect(trigger).toBeFocused()
+    }
+  }
+})
+
 test('watching requires a user-selected target, deduplicates repeated results and stops on navigation', async ({ page }) => {
   const releases: number[] = []
   const captures: number[] = []
+  const spoken: string[] = []
+  await page.exposeFunction('reminderVoiceTest', (text: string) => { spoken.push(text) })
   let currentSession = 12
   let noTask = false
   await page.exposeFunction('windowCaptureTest', (command: string, args: { offer?: number; session?: number } = {}) => {
+    if (command === 'recognize_screenshot') return { engine: 'Test OCR', language: 'zh-Hans-CN', width: 800, height: 600,
+      lines: [{ id: 'screenshot', text: '[系统]二十八星宿降临花果山。' }] }
     if (command === 'list_capture_windows') return [{ id: 7, title: '合成游戏窗口' }]
     if (command === 'start_window_capture' && args.offer === 7) return ++currentSession
     if (command === 'read_window_capture') {
@@ -62,7 +205,13 @@ test('watching requires a user-selected target, deduplicates repeated results an
     if (command === 'stop_window_capture') releases.push(args.session!)
   })
   await page.addInitScript(() => {
-    const host = window as unknown as { windowCaptureTest: (cmd: string, payload: unknown) => Promise<unknown> }
+    const host = window as unknown as {
+      windowCaptureTest: (cmd: string, payload: unknown) => Promise<unknown>
+      reminderVoiceTest: (text: string) => Promise<void>
+    }
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
+      speak: (utterance: SpeechSynthesisUtterance) => { void host.reminderVoiceTest(utterance.text) },
+    } })
     Object.assign(window, {
       isTauri: true, __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } }, transformCallback: () => 1,
         invoke: (cmd: string, payload: unknown) => host.windowCaptureTest(cmd, payload) }, __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
@@ -74,9 +223,14 @@ test('watching requires a user-selected target, deduplicates repeated results an
   const menu = page.getByRole('navigation', { name: '梦幻助手二级导航' })
   await menu.getByRole('button', { name: '游戏提醒' }).click()
   const capture = page.getByRole('region', { name: '窗口监听' })
+  const reminder = page.getByRole('region', { name: '游戏提醒', exact: true })
+  const reminderHeading = reminder.locator('header').filter({ has: page.getByRole('heading', { name: '游戏提醒', exact: true }) })
   await expect(capture.getByRole('region', { name: '最近提醒' })).toBeVisible()
-  const start = capture.getByRole('region', { name: '监听设置' }).getByRole('button', { name: '开始监听' })
+  const start = reminderHeading.getByRole('button', { name: '开始监听' })
   await expect(start).toBeDisabled()
+  await capture.getByRole('button', { name: '试听' }).press('Enter')
+  await expect.poll(() => spoken).toEqual(['游戏提醒语音播报试听。'])
+  await capture.getByRole('switch', { name: '语音播报' }).press('Space')
   const filters = capture.getByRole('region', { name: '提醒类型' })
   await expect(filters.locator('img[src$="reminder-fengyao.webp"]')).toBeVisible()
   const stars = filters.getByRole('switch', { name: '二十八星宿提醒' })
@@ -84,18 +238,31 @@ test('watching requires a user-selected target, deduplicates repeated results an
   await stars.press('Space')
   await expect(stars).toBeChecked()
   await stars.press('Space')
-  await filters.getByText('封妖地图 · 全部地图').press('Enter')
+  const mapFilter = filters.locator('summary', { hasText: '封妖地图' })
+  await expect(mapFilter).toHaveText('封妖地图')
+  await mapFilter.press('Enter')
+  await expect(filters.getByRole('button', { name: '全部地图' })).toHaveCount(0)
   await filters.getByRole('checkbox', { name: '建邺城' }).press('Space')
   await expect(filters.getByText('封妖地图 · 已选 1 个')).toBeVisible()
-  await capture.getByRole('button', { name: '列出窗口' }).click()
+  await filters.getByText('封妖地图 · 已选 1 个').press('Space')
+  await expect(filters.getByRole('checkbox', { name: '建邺城' })).not.toBeVisible()
+  await filters.getByText('封妖地图 · 已选 1 个').press('Enter')
+  await expect(filters.getByRole('checkbox', { name: '建邺城' })).toBeChecked()
+  await reminderHeading.getByRole('button', { name: '列出窗口' }).press('Enter')
   await capture.getByLabel('目标窗口').selectOption('7')
   await expect(start).toBeEnabled()
   expect(captures).toEqual([])
-  await start.click()
+  await reminderHeading.getByRole('button', { name: '刷新窗口列表' }).focus()
+  await page.keyboard.press('Tab')
+  await expect(start).toBeFocused()
+  await start.press('Enter')
   const result = capture.getByRole('listitem', { name: '封妖 · 建邺城' })
   await expect(result).toHaveCount(1)
+  await expect(result.getByText('封妖', { exact: true })).toHaveClass(/is-raised/)
+  await expect.poll(() => spoken).toEqual(['游戏提醒语音播报试听。', '封妖，建邺城'])
   await page.clock.fastForward(4_100)
   await expect.poll(() => captures.length).toBe(2)
+  expect(spoken).toHaveLength(2)
   await expect(result).toHaveCount(1)
   await expect(capture.getByRole('listitem', { name: '星宿 · 花果山' })).toHaveCount(0)
   await expect(result.getByText('[系统]少侠', { exact: false })).not.toBeVisible()
@@ -103,10 +270,21 @@ test('watching requires a user-selected target, deduplicates repeated results an
   await expect(result.getByText('[系统]少侠', { exact: false })).toBeVisible()
   await result.getByRole('button', { name: '查看原文与候选' }).click()
   const matching = page.getByRole('region', { name: '文字匹配' })
+  await expect(matching).toHaveClass(/is-glass/)
   await expect(matching).toContainText('找到候选')
   await expect(matching.getByRole('heading', { name: '手动匹配与原文' })).toBeFocused()
   await matching.getByText('查看原文依据').press('Enter')
   await expect(matching.getByText('挖塌了妖怪的房子', { exact: false }).first()).toBeVisible()
+  const screenshot = page.getByRole('region', { name: '截图文字识别' })
+  await expect(screenshot).toHaveClass(/is-glass/)
+  await screenshot.getByLabel('截图文件（PNG / JPEG，8 MiB 以内）').setInputFiles({
+    name: 'task.png', mimeType: 'image/png', buffer: Buffer.from('test image'),
+  })
+  await screenshot.getByRole('button', { name: '识别图片' }).press('Enter')
+  await expect(screenshot.getByRole('status')).toContainText('Test OCR')
+  await screenshot.getByRole('button', { name: '用识别文字匹配' }).press('Enter')
+  await expect(matching).toContainText('花果山')
+  await expect(matching.getByRole('heading', { name: '手动匹配与原文' })).toBeFocused()
   await matching.getByLabel('原始文本或文字块 JSON').fill('[{')
   await matching.getByRole('button', { name: '匹配文字' }).press('Enter')
   await expect(matching.getByRole('alert')).toContainText('文字块 JSON 无效')
@@ -119,11 +297,26 @@ test('watching requires a user-selected target, deduplicates repeated results an
 
   const ghost = page.getByRole('region', { name: '捉鬼助手', exact: true })
   const maps = ghost.getByRole('region', { name: '任务地图' })
-  const startGhost = ghost.getByRole('button', { name: '开始识别' })
+  const heading = ghost.locator('header').filter({ has: page.getByRole('heading', { name: '捉鬼助手', exact: true }) })
+  const refreshGhost = heading.getByRole('button', { name: '列出窗口' })
+  const startGhost = heading.getByRole('button', { name: '开始识别' })
+  const testGhost = ghost.getByRole('button', { name: '测试识别' })
+  const testMode = ghost.getByRole('switch', { name: '测试模式' })
+  await testMode.press('Space')
+  await testGhost.press('Enter')
+  await expect(maps.getByRole('status')).toHaveText('测试结果')
   await expect(startGhost).toBeDisabled()
-  await ghost.getByRole('button', { name: '列出窗口' }).press('Enter')
+  await refreshGhost.press('Enter')
   await ghost.getByLabel('监听窗口').selectOption('7')
+  await heading.getByRole('button', { name: '刷新窗口列表' }).focus()
+  await page.keyboard.press('Tab')
+  await expect(startGhost).toBeFocused()
   await startGhost.press('Enter')
+  await expect(heading.getByRole('button', { name: '刷新窗口列表' })).toBeDisabled()
+  await expect(testMode).not.toBeChecked()
+  await expect(testMode).toBeDisabled()
+  await expect(testGhost).toHaveCount(0)
+  await expect(maps.getByText('测试结果')).toHaveCount(0)
   const oldMap = maps.getByRole('img', { name: '建邺城地图' })
   await expect(oldMap).toHaveAttribute('src', /game\/maps\/jianyecheng\.webp$/)
   await expect.poll(() => oldMap.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
@@ -133,8 +326,7 @@ test('watching requires a user-selected target, deduplicates repeated results an
   await ghost.getByRole('switch', { name: '高概率区域' }).press('Space')
   await expect(maps.getByText('高概率区域', { exact: true })).toHaveCount(0)
   await expect(maps.getByText('官方 ±50', { exact: true })).toBeVisible()
-  await ghost.getByText('识别原文', { exact: true }).press('Enter')
-  await expect(ghost.getByText(/钟馗抓鬼/)).toBeVisible()
+  await expect(ghost.getByText('识别原文', { exact: true })).toHaveCount(0)
   noTask = true
   await page.clock.fastForward(4_100)
   await expect(maps.getByText('等待识别任务栏')).toBeVisible()
@@ -142,6 +334,9 @@ test('watching requires a user-selected target, deduplicates repeated results an
   await ghost.getByRole('button', { name: '停止识别' }).press('Enter')
   await expect.poll(() => releases).toEqual([13, 14])
   await expect(ghost.getByRole('button', { name: '列出窗口' })).toBeFocused()
+  await expect(ghost.getByRole('region', { name: '截图文字识别' })).toHaveCount(0)
+  await expect(startGhost).toBeDisabled()
   await menu.getByRole('button', { name: '游戏提醒' }).click()
   await expect(capture.getByText('封妖地图 · 已选 1 个')).toBeVisible()
+  await expect(capture.getByRole('switch', { name: '语音播报' })).toBeChecked()
 })

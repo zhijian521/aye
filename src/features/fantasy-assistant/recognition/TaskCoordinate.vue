@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ghostRange, ghostTolerance, hasLikelyGhostRange } from './ghost-range'
 import type { MatchPosition } from './match'
 
 const { position, highProbability } = defineProps<{ position: MatchPosition; highProbability?: boolean }>()
 const mapUrl = import.meta.env.BASE_URL + 'game/maps/'
+const imageFailed = ref(false)
+const hasImage = computed(() => Boolean(position.image) && !imageFailed.value)
+watch(() => position.image, () => { imageFailed.value = false })
 const marker = computed(() => ({
   left: `${position.x / position.maxX * 100}%`,
   bottom: `${position.y / position.maxY * 100}%`,
@@ -20,15 +23,15 @@ const likelyRange = computed(() => highProbability && hasLikelyGhostRange(positi
 
 <template>
   <figure class="task-coordinate">
-    <div class="coordinate-stage" :class="{ 'is-schematic': !position.image }">
-      <img v-if="position.image" :src="mapUrl + position.image" :alt="`${position.map}地图`" draggable="false">
+    <div class="coordinate-stage" :class="{ 'is-schematic': !hasImage }">
+      <img v-if="hasImage" :src="mapUrl + position.image" :alt="`${position.map}地图`" draggable="false" @error="imageFailed = true">
       <span v-if="range" class="coordinate-range" :style="range" aria-hidden="true"></span>
       <span v-if="likelyRange" class="coordinate-range coordinate-likely" :style="likelyRange" aria-hidden="true"></span>
       <span v-if="position.precision !== 'whole'" class="coordinate-marker" :style="marker" aria-hidden="true"></span>
     </div>
     <figcaption>
       {{ position.precision === 'whole' ? '该地图没有可靠坐标，请在整层查找。' : `坐标 ${position.x}, ${position.y}${position.precision === 'range' ? ` · 官方 ±${ghostTolerance}` : ' · 精确点'}` }}
-      <span v-if="!position.image"> · 坐标示意，非游戏地图</span>
+      <span v-if="!hasImage"> · 坐标示意，非游戏地图</span>
     </figcaption>
   </figure>
 </template>

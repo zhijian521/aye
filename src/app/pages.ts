@@ -266,7 +266,7 @@ export function createWorkspacePages({
           noticeViewer: desktop ? desktopMaintenanceViewer : undefined,
           onSelect: (id) => { fantasyPage.value = id },
         })
-        if (selection === 'ghost-hunt') return h(RecognitionPage, { key: selection, title: label, mode: 'ghost', engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined })
+        if (selection === 'ghost-hunt') return h(RecognitionPage, { key: selection, title: label, mode: 'ghost', capture: desktop ? desktopWindowCapture : undefined })
         if (selection === 'game-reminders') return h(RecognitionPage, { key: selection, title: label, mode: 'announcement', engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined })
         if (selection === 'alarm') return h(AlarmPage, { title: label, alarms })
         if (selection === 'activity-calendar') return h(CalendarPage, { title: label, alarms, back: backToToolbox })

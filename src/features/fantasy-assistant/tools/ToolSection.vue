@@ -2,12 +2,12 @@
 import { useId } from 'vue'
 import { SurfacePanel } from '../../../ui'
 
-defineProps<{ title: string; hint?: string }>()
+withDefaults(defineProps<{ title: string; hint?: string; variant?: 'raised' | 'glass' | 'quiet' }>(), { variant: 'quiet' })
 const heading = useId()
 </script>
 
 <template>
-  <SurfacePanel as="section" variant="quiet" class="tool-section" :aria-labelledby="heading">
+  <SurfacePanel as="section" :variant="variant" class="tool-section" :aria-labelledby="heading">
     <header class="tool-section-heading">
       <h2 :id="heading">{{ title }}</h2>
       <span v-if="hint">{{ hint }}</span>

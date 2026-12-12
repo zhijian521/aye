@@ -1,18 +1,20 @@
 <script setup lang="ts">
-import { PlayIcon, SquareIcon } from '../../../ui/icons'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+
 import type { CaptureOffer, WindowCapture } from '../../../contracts/window-capture'
-import { Button, PageHeading, SelectField, Switch } from '../../../ui'
+import { PlayIcon, SquareIcon } from '../../../ui/icons'
+import { t } from '../../../localization'
+import { Button, Disclosure, PageHeading, SelectField, StatusBadge, Switch, TextareaField } from '../../../ui'
 import ToolMultiPicker from '../tools/ToolMultiPicker.vue'
 import ToolSection from '../tools/ToolSection.vue'
 import { speakAssistantText } from '../tools/alarms'
 import TaskCoordinate from './TaskCoordinate.vue'
 import fengyaoMaps from './fengyao-maps.json'
 import { hasLikelyGhostRange } from './ghost-range'
-import { matchText } from './match'
+import { matchText, parseMatchInput } from './match'
 import type { SourceLine } from './match'
 
-const { capture, scene } = defineProps<{ title: string; capture?: WindowCapture; scene: 'announcement' | 'ghost' }>()
+const { title, capture, scene } = defineProps<{ title: string; capture?: WindowCapture; scene: 'announcement' | 'ghost' }>()
 const emit = defineEmits<{ review: [lines: readonly SourceLine[]] }>()
 const intervalMs = 4_000
 const timeoutMs = 18_000
@@ -20,7 +22,7 @@ const duplicateMs = 120_000
 const maxHistory = 3
 const errors: Record<string, string> = {
   'capture-target-gone': '目标窗口已关闭、隐藏或更名。请刷新窗口列表后重新选择。',
-  'capture-unavailable': '捕获不到窗口画面。请恢复窗口；如仍无法读取，请使用截图文件或粘贴文字。',
+  'capture-unavailable': '捕获不到窗口画面。请恢复窗口后重试。',
   'capture-stopped': '监听会话已结束。',
   'language-unavailable': 'Windows 没有可用的简体中文 OCR，请到语言设置检查。',
   'image-too-large': '窗口尺寸超过 OCR 上限，请缩小窗口后重试。',
@@ -71,11 +73,24 @@ if (scene === 'announcement') {
 const voiceError = ref('')
 const scan = shallowRef<{ at: number; lines: readonly SourceLine[] }>()
 const taskMaps = shallowRef<ReturnType<typeof matchText>['candidates']>([])
-const hasLikelyRange = computed(() => highProbability.value && taskMaps.value.some(({ position }) => position && hasLikelyGhostRange(position)))
-const hasRange = computed(() => taskMaps.value.some(({ position }) => position?.precision === 'range'))
+const testEnabled = ref(false)
+const testText = ref('钟馗抓鬼：去建邺城（204，107）附近抓鬼。')
+const testReport = shallowRef<ReturnType<typeof matchText>>()
+const testError = ref(false)
+const visibleTasks = computed(() => {
+  const candidates = testReport.value?.candidates ?? taskMaps.value
+  return [...new Map(candidates.map(task => [task.kind, task])).values()]
+})
+const hasLikelyRange = computed(() => highProbability.value && visibleTasks.value.some(({ position }) => position && hasLikelyGhostRange(position)))
+const hasRange = computed(() => visibleTasks.value.some(({ position }) => position?.precision === 'range'))
 interface Hit { key: string; at: number; kind: string; summary: string; warning: string; lines: readonly SourceLine[] }
 const history = shallowRef<Hit[]>([])
 const status = computed(() => !capture ? scene === 'ghost' ? '浏览器预览里读不到屏幕' : '请在桌面应用中使用' : active.value ? (scene === 'ghost' ? '识别中' : '监听中') : busy.value ? '请稍候' : '未开始')
+const actionLabel = computed(() => {
+  if (busy.value) return '取消等待'
+  if (scene === 'ghost') return active.value ? '停止识别' : '开始识别'
+  return active.value ? '停止监听' : '开始监听'
+})
 const timeText = (at: number) => new Date(at).toLocaleTimeString('zh-CN')
 const seen = new Map<string, number>()
 let session: number | undefined
@@ -84,7 +99,22 @@ let interval: ReturnType<typeof setTimeout> | undefined
 let timeout: ReturnType<typeof setTimeout> | undefined
 
 function explain(error: unknown) {
-  return typeof error === 'string' && errors[error] ? errors[error] : '窗口识别失败，可改用截图文件或粘贴文字。'
+  return typeof error === 'string' && errors[error] ? errors[error] : '窗口识别失败，请刷新窗口列表后重试。'
+}
+
+function clearTest() {
+  testReport.value = undefined
+  testError.value = false
+}
+
+function runTest() {
+  if (!testEnabled.value || active.value || busy.value || !testText.value.trim()) return
+  clearTest()
+  try {
+    testReport.value = matchText('ghost', parseMatchInput(testText.value))
+  } catch {
+    testError.value = true
+  }
 }
 
 async function list() {
@@ -127,7 +157,6 @@ function stop(reason = scene === 'ghost' ? '识别已停止。' : '监听已停�
   }
   if (scene === 'ghost') {
     taskMaps.value = []
-    scan.value = undefined
   }
   message.value = reason
 }
@@ -135,6 +164,8 @@ function stop(reason = scene === 'ghost' ? '识别已停止。' : '监听已停�
 async function start() {
   const offer = windows.value.find(({ id }) => String(id) === selected.value)
   if (!capture || !offer || busy.value || active.value) return
+  clearTest()
+  testEnabled.value = false
   const token = ++generation
   busy.value = true
   target.value = offer.title
@@ -171,13 +202,13 @@ async function sample(token: number, id: number) {
     if (token !== generation) return
     const at = Date.now()
     const matches = matchText(scene, frame.lines)
-    scan.value = { at, lines: frame.lines }
     message.value = ''
     if (scene === 'ghost') {
       // 每种任务仅展示这次扫描的最新候选，不在失效时继续画旧坐标。
-      taskMaps.value = [...new Map(matches.candidates.map((task) => [task.kind, task])).values()]
+      taskMaps.value = matches.candidates
       return
     }
+    scan.value = { at, lines: frame.lines }
     for (const [key, last] of seen) if (at - last > duplicateMs) seen.delete(key)
     const fresh: Hit[] = []
     for (const candidate of matches.candidates) {
@@ -220,37 +251,40 @@ onBeforeUnmount(() => stop())
 
 <template>
   <PageHeading :title="title">
-    <template v-if="scene === 'ghost'" #actions>
-      <Button variant="primary" :disabled="!selected" @click="toggle">
+    <template #actions>
+      <Button ref="refreshButton" size="sm" :disabled="!capture || active || busy"
+        :aria-label="windows.length ? '刷新窗口列表' : '列出窗口'" @click="list">刷新</Button>
+      <Button variant="primary" size="sm" :disabled="!selected && !busy" @click="toggle">
         <template #icon><component :is="active || busy ? SquareIcon : PlayIcon" class="zj-icon" aria-hidden="true" /></template>
-        {{ active ? '停止识别' : busy && selected ? '取消等待' : '开始识别' }}
+        {{ actionLabel }}
       </Button>
     </template>
   </PageHeading>
-  <section aria-label="窗口监听" class="window-recognition" :class="{ 'is-ghost': scene === 'ghost' }">
-    <ToolSection v-if="scene === 'ghost'" title="任务地图" class="capture-panel">
-      <template v-if="hasRange" #actions>
+  <section aria-label="窗口监听" class="window-recognition">
+    <ToolSection v-if="scene === 'ghost'" title="任务地图" variant="glass" class="capture-panel">
+      <template v-if="hasRange || testReport" #actions>
         <div class="map-legend" aria-label="地图图例">
-          <small><i aria-hidden="true"></i>官方 ±50</small>
-          <small v-if="hasLikelyRange" class="map-likely"><i aria-hidden="true"></i>高概率区域</small>
+          <StatusBadge v-if="testReport" variant="raised" tone="warning" role="status" dot>{{ t('fantasy.ghost.testResult') }}</StatusBadge>
+          <StatusBadge v-if="hasRange" variant="raised"><template #icon><i aria-hidden="true"></i></template>官方 ±50</StatusBadge>
+          <StatusBadge v-if="hasLikelyRange" variant="raised" class="map-likely"><template #icon><i aria-hidden="true"></i></template>高概率区域</StatusBadge>
         </div>
       </template>
-      <div v-for="task in taskMaps" :key="task.kind" class="map-item">
-        <div class="map-title"><span class="capture-badge">{{ task.kind }}</span><span>{{ task.fields.find(({ label }) => label === '地图')?.value || '地图待确认' }}</span></div>
+      <div v-for="task in visibleTasks" :key="task.kind" class="map-item">
+        <div class="map-title"><StatusBadge variant="raised">{{ task.kind }}</StatusBadge><span>{{ task.fields.find(({ label }) => label === '地图')?.value || '地图待确认' }}</span></div>
         <TaskCoordinate v-if="task.position" :position="task.position" :high-probability="highProbability" />
         <p v-if="task.uncertain.length" class="capture-note">{{ task.uncertain.join('；') }}</p>
       </div>
-      <div v-if="!taskMaps.length" class="map-empty">
-        <p>{{ active ? '等待识别任务栏' : '还没有读到任务' }}</p>
+      <div v-if="!visibleTasks.length" class="map-empty">
+        <p>{{ testReport ? t('fantasy.ghost.testEmpty') : active ? '等待识别任务栏' : '还没有读到任务' }}</p>
       </div>
     </ToolSection>
-    <ToolSection v-else title="最近提醒" class="capture-panel">
+    <ToolSection v-else title="最近提醒" variant="glass" class="capture-panel">
       <ol v-if="history.length" class="reminder-history" aria-label="最近识别候选">
         <li v-for="hit in history" :key="hit.key" class="reminder-entry" :aria-label="`${hit.kind} · ${hit.summary}`">
           <img class="reminder-portrait" :src="iconBase + reminderTypes.get(hit.kind)!.portrait" alt="" draggable="false">
           <details>
             <summary class="reminder-summary">
-              <span>{{ reminderTypes.get(hit.kind)?.label ?? hit.kind }}</span>
+              <StatusBadge variant="raised" :tone="hit.warning ? 'warning' : 'neutral'">{{ reminderTypes.get(hit.kind)?.label ?? hit.kind }}</StatusBadge>
               <time :datetime="new Date(hit.at).toISOString()">{{ timeText(hit.at) }}</time>
               <span class="reminder-place">{{ hit.summary || '查看公告' }}</span>
             </summary>
@@ -261,30 +295,21 @@ onBeforeUnmount(() => stop())
         </li>
       </ol>
       <p v-else class="capture-empty">{{ active ? '等待匹配的系统公告' : '暂无提醒' }}</p>
-      <details class="capture-detail">
-        <summary>识别详情</summary>
-        <template v-if="scan">
+      <Disclosure summary="识别详情" class="capture-detail">
+        <div v-if="scan" class="capture-detail-content">
           <p class="capture-note">最近读取 {{ timeText(scan.at) }} · {{ scan.lines.length }} 行</p>
           <p v-if="scan.lines.length" class="transcript">{{ scan.lines.map(({ text }) => text).join('\n') }}</p>
-        </template>
+        </div>
         <p v-else class="capture-note">暂无识别记录。</p>
-      </details>
+      </Disclosure>
     </ToolSection>
 
-    <ToolSection class="capture-panel" :title="scene === 'ghost' ? '识别设置' : '监听设置'">
-      <div class="capture-window">
-        <SelectField v-if="scene === 'ghost' || windows.length" v-model="selected" :label="scene === 'ghost' ? '监听窗口' : '目标窗口'" :options="options"
-          :placeholder="scene === 'ghost' ? '请选择游戏窗口' : '请选择独立聊天窗口'" :disabled="!windows.length || active || busy" />
-        <small v-else class="capture-note">请先在游戏中弹出独立聊天窗口</small>
-        <Button ref="refreshButton" size="sm" :disabled="!capture || active || busy" :aria-label="windows.length ? '刷新窗口列表' : '列出窗口'" @click="list">刷新</Button>
-      </div>
+    <ToolSection class="capture-panel" :title="scene === 'ghost' ? '识别设置' : '监听设置'" variant="glass">
+      <SelectField v-model="selected" :label="scene === 'ghost' ? '监听窗口' : '目标窗口'" :options="options"
+        :placeholder="scene === 'ghost' ? '请选择游戏窗口' : '请选择独立聊天窗口'" :disabled="!windows.length || active || busy"
+        :description="scene === 'announcement' ? '请先在游戏中弹出独立聊天窗口' : undefined" />
       <div class="capture-row">
-        <span class="capture-badge" :class="{ 'is-live': active }" role="status">{{ status }}</span>
-        <Button v-if="scene === 'announcement'" variant="primary" size="sm" :disabled="!selected && !busy" @click="toggle">
-          <template #icon><component :is="active || busy ? SquareIcon : PlayIcon" class="zj-icon" aria-hidden="true" /></template>
-          {{ !capture ? '监听状态' : active ? '停止监听' : busy ? '取消等待' : '开始监听' }}
-        </Button>
-        <Button v-else-if="busy && !selected" size="sm" @click="toggle">取消等待</Button>
+        <StatusBadge variant="raised" :tone="active ? 'success' : busy ? 'pending' : 'neutral'" role="status" dot>{{ status }}</StatusBadge>
       </div>
       <p v-if="message && capture" class="capture-note" role="status">{{ message }}</p>
       <small v-if="active" class="capture-note">目标：{{ target }}</small>
@@ -302,28 +327,30 @@ onBeforeUnmount(() => stop())
           <div v-for="[kind, { label, portrait, detail }] in reminderTypes" :key="kind" class="reminder-item">
             <div class="reminder-type">
               <img class="reminder-portrait" :src="iconBase + portrait" alt="" draggable="false">
-              <span class="reminder-copy">{{ label ?? kind }}<small>{{ detail }}</small></span>
+              <span class="reminder-copy"><StatusBadge variant="raised" :tone="enabledReminders[kind] ? 'success' : 'neutral'">{{ label ?? kind }}</StatusBadge><small>{{ detail }}</small></span>
               <Switch hide-label v-model="enabledReminders[kind]" :label="`${label ?? kind}提醒`" :disabled="!capture" />
             </div>
             <ToolMultiPicker v-if="kind === '封妖'" v-model="selectedScenes" class="reminder-picker" label="封妖地图" :options="sceneNames" :disabled="!capture" />
           </div>
         </section>
-        <details class="capture-detail">
-          <summary>使用说明</summary>
+        <Disclosure summary="使用说明" class="capture-detail">
           <p class="capture-note">先在游戏中弹出独立聊天窗口，再刷新、选择并开启监听。只识别所选窗口中的系统公告；离开页面后停止。</p>
-        </details>
+        </Disclosure>
       </template>
       <template v-else>
         <div class="capture-row capture-line">
           <span>高概率区域</span><Switch hide-label v-model="highProbability" label="高概率区域" />
         </div>
+        <div class="capture-row capture-line">
+          <span>{{ t('fantasy.ghost.testMode') }}</span><Switch hide-label v-model="testEnabled" :label="t('fantasy.ghost.testMode')"
+            :disabled="active || busy" @update:model-value="clearTest" />
+        </div>
+        <form v-if="testEnabled" class="ghost-test" @submit.prevent="runTest">
+          <TextareaField v-model="testText" :label="t('fantasy.ghost.testText')" :rows="3" maxlength="16000" @update:model-value="clearTest" />
+          <Button type="submit" size="sm" :disabled="active || busy || !testText.trim()">{{ t('fantasy.ghost.testRun') }}</Button>
+          <p v-if="testError" class="capture-note" role="alert">{{ t('fantasy.ghost.testInvalid') }}</p>
+        </form>
         <p class="capture-note">识别时请保持游戏任务栏可见。离开页面后停止识别。</p>
-        <details v-if="scan" class="capture-detail">
-          <summary>识别原文</summary>
-          <p class="capture-note">最近读取 {{ timeText(scan.at) }} · {{ scan.lines.length }} 行</p>
-          <p v-if="scan.lines.length" class="transcript">{{ scan.lines.map(({ text }) => text).join('\n') }}</p>
-          <Button v-if="scan.lines.length" size="sm" @click="emit('review', scan.lines)">查看原文与候选</Button>
-        </details>
       </template>
     </ToolSection>
   </section>
@@ -335,21 +362,20 @@ onBeforeUnmount(() => stop())
 .capture-panel :is(h2, h3, p, ol) { margin: 0; }
 .capture-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
 .capture-actions { display: flex; align-items: center; gap: 8px; }
-.capture-window { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
-.capture-window > small { align-self: center; }
+.ghost-test { display: grid; justify-items: start; gap: 6px; }
+.ghost-test > :first-child { justify-self: stretch; }
 .capture-note, .capture-empty, .map-empty small { color: var(--zj-muted); font-size: 12px; }
-.capture-empty { display: grid; place-items: center; min-block-size: 78px; text-align: center; }
-.capture-badge { justify-self: start; padding: 3px 8px; border-radius: 999px; background: color-mix(in srgb, var(--zj-ink) 8%, transparent); font-size: 12px; }
-.capture-badge.is-live { background: color-mix(in srgb, var(--zj-accent) 55%, transparent); color: var(--zj-accent-ink, var(--zj-ink)); }
+.capture-empty { display: grid; place-items: center; min-block-size: clamp(240px, 50dvh, 480px); padding: 12px; text-align: center; }
 .capture-line, .capture-detail, .reminder-types, .map-item + .map-item { padding-block-start: 10px; border-block-start: 1px solid var(--zj-border); }
-.capture-detail summary, .reminder-summary { cursor: pointer; }
-.capture-detail[open] > :not(summary), .reminder-entry details[open] > :not(summary) { margin-block-start: 8px; }
+.capture-detail-content { display: grid; gap: 8px; }
+.reminder-summary { cursor: pointer; }
+.reminder-entry details[open] > :not(summary) { margin-block-start: 8px; }
 .transcript { padding: 8px; border-radius: 6px; background: color-mix(in srgb, var(--zj-ink) 7%, transparent); font-size: 12px; white-space: pre-wrap; max-block-size: 12rem; overflow: auto; scrollbar-width: none; }
 .reminder-history { padding: 0; list-style: none; }
 .reminder-entry, .reminder-type { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px; padding-block: 6px; }
 .reminder-entry + .reminder-entry, .reminder-item + .reminder-item { border-block-start: 1px solid var(--zj-border); }
 .reminder-type { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
-.reminder-copy { display: grid; gap: 2px; }
+.reminder-copy { display: grid; justify-items: start; gap: 4px; min-inline-size: 0; }
 .reminder-copy small { color: var(--zj-muted); font-size: 12px; }
 .reminder-types { padding-block-start: 0; }
 .reminder-picker { margin: 0 0 8px 40px; }
@@ -359,12 +385,10 @@ onBeforeUnmount(() => stop())
 .reminder-place { display: block; margin-inline-start: 16px; font-size: 13px; }
 .map-title, .map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .map-item { display: grid; gap: 8px; min-width: 0; }
-.map-legend small { display: inline-flex; align-items: center; gap: 5px; }
-.map-legend i { inline-size: 12px; block-size: 10px; border-radius: 2px; border: 1px solid #b32c4a; background: #b32c4a55; }
+.map-legend i { flex: none; inline-size: 12px; block-size: 10px; border-radius: 2px; border: 1px solid #b32c4a; background: #b32c4a55; }
 .map-likely i { border-color: var(--mh-map-likely-edge, #fff0ab); background: var(--mh-map-likely-fill, #c444337a); }
 .map-empty { display: grid; align-content: center; justify-items: center; gap: 6px; min-block-size: clamp(240px, 50dvh, 480px); padding: 12px; border-radius: 8px; text-align: center; }
 @container recognition (min-width: 650px) {
-  .window-recognition { grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); }
-  .window-recognition.is-ghost { grid-template-columns: minmax(0, 1fr) minmax(252px, 30%); }
+  .window-recognition { grid-template-columns: minmax(0, 1fr) minmax(252px, 30%); }
 }
 </style>

@@ -17,6 +17,12 @@ Aye 按自身的数据结构、界面和权限实现梦幻助手。旧版 `mh-to
 
 游戏图鉴和角色页通过 `game-asset-catalog.ts` 共用装备、武器、灵饰、召唤兽头像及各类技能的本地图片清单。图鉴按资源 ID、名称、别名、分类和等级检索，缺图项仍可查看名称与分组。门派、召唤兽和部分技能的条目与分组由 `tools/resources.json` 提供。图鉴的浏览器验收在 [fantasy-tools.spec.ts](../tests/fantasy-tools.spec.ts)，角色取图改动还跑 `characters.spec.ts`。
 
+捉鬼助手通过选窗连续识别任务，刷新与开始识别按钮依次位于标题栏右侧。设置里的测试文本默认隐藏，打开「测试模式」后可以单独验证 `match.ts` 的任务解析和 `TaskCoordinate.vue` 的地图展示。测试结果有独立标签，关闭测试模式时清除；打开实时识别时关闭测试模式并清除结果。游戏提醒的截图识别界面和请求状态分别由 `recognition/ScreenshotOcr.vue` 和 `recognition/use-screenshot-ocr.ts` 负责，接受 `OcrEngine` 并输出统一的文字行。更换前端端口实现见 `src/desktop/ocr.ts` 与 `src/desktop/window-capture.ts`。使用同一套新原生引擎时，在原生 OCR 层替换识别实现，保留 `OcrResult` 契约。验收见 [recognition.spec.ts](../tests/recognition.spec.ts)。
+
+游戏提醒与捉鬼助手共用标题栏的刷新、开始／停止操作，以及反光面板和立体状态标签。目标窗口选择框常驻设置面板，刷新不会切换整块表单。提醒类型与命中结果也使用立体标签；原文核对和截图 OCR 保留在按需打开的反光面板中。回归同时覆盖窗口布局、键盘顺序、提醒去重、地图筛选和语音偏好。
+
+「识别详情」「使用说明」和「封妖地图」统一复用组件库 `Disclosure` 的箭头与收合过渡；开启减少动态效果时即时切换。封妖地图收合后保留筛选及已选数量，键盘 Enter／空格均可操作。
+
 视觉调整先看功能目录的 `theme.css`（`.fantasy-theme`）；业务页面复用 `src/ui` 的基础控件。静态素材的出处和授权边界分别见[速记图标](../src/features/fantasy-assistant/item-icons/README.md)、[角色图标](../public/game/icons/README.md)和[地图](../public/game/maps/README.md)。本项目的分发许可不自动覆盖游戏素材。
 
 ## 本机数据与备份

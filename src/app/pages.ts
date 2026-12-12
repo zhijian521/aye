@@ -33,7 +33,6 @@ export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
   entryLabel?: string
   homeOrder?: number
   desktopKey?: string
-  showProfile?: boolean
   available?: () => boolean
   sidebar: { label: string; groups: readonly NavigationGroup[]; render?: () => VNode }
   content: (context: PageContentContext) => VNode
@@ -184,7 +183,7 @@ export function createWorkspacePages({
 
   const pages = {
     home: {
-      get label() { return homeItem.label }, icon: homeItem.icon, entry: 'rail', get entryLabel() { return t('nav.workbench') }, desktopKey: '1', showProfile: true,
+      get label() { return homeItem.label }, icon: homeItem.icon, entry: 'rail', get entryLabel() { return t('nav.workbench') }, desktopKey: '1',
       get description() { return t('nav.workbenchDescription') },
       sidebar: {
         get label() { return t('nav.workbenchNav') },

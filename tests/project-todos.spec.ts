@@ -1573,7 +1573,7 @@ async function signInForSync(page: Page) {
   await page.route('**/api/v1/login', route => route.fulfill({
     json: { token: 'a'.repeat(43), user: { id: 'member', username: 'reader', nickname: '读者', role: 'member' } },
   }))
-  await page.getByRole('button', { name: '账号登录', exact: true }).press('Enter')
+  await page.getByRole('button', { name: '账号登录', exact: true }).and(page.locator('.profile-entry')).press('Enter')
   const dialog = page.getByRole('dialog', { name: 'Aye App', exact: true })
   await dialog.getByLabel('用户名').fill('reader')
   await dialog.getByLabel('密码').fill('test-password')
@@ -2228,10 +2228,27 @@ test('refreshes completed tasks and project order in the background and keeps th
   const project = { id: randomUUID(), title: '第一个项目', archived: false, tasks: [task] }
   const other = { id: randomUUID(), title: '第二个项目', archived: false, tasks: [] }
   let cloud: ProjectBoard = { revision: 1, projects: [project, other] }
-  await page.route('**/api/v1/project-todos', route => route.fulfill({ json: cloud }))
+  let releaseInitialRead = () => {}
+  const initialRead = new Promise<void>(resolve => { releaseInitialRead = resolve })
+  await page.route('**/api/v1/project-todos', async route => {
+    await initialRead
+    await route.fulfill({ json: cloud })
+  })
+  await page.route('**/api/v1/habits/changes*', route => route.fulfill({ status: 404, json: { error: 'Not found' } }))
+  await page.route('**/api/v1/habits', route => route.fulfill({ json: { revision: 0, habits: [] } }))
   await page.goto('/')
-  await signInForSync(page)
-  await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+  const check = page.waitForRequest(request => request.method() === 'GET' && request.url().endsWith('/project-todos'))
+  const announcement = page.locator('.workspace-toolbar .workspace-sync').getByRole('status')
+  try {
+    await signInForSync(page)
+    await check
+    for (const name of ['日历', '待办清单']) {
+      await page.getByRole('button', { name, exact: true }).press('Enter')
+      await expect(announcement).toHaveText('')
+    }
+  } finally {
+    releaseInitialRead()
+  }
   const status = page.locator('.workspace-sync-content')
   await expect(status).toHaveText('已同步')
   const toggle = page.getByRole('button', { name: '收起侧栏', exact: true })

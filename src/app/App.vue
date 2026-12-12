@@ -14,12 +14,13 @@ import { createHabitSync } from '../features/project-todos/habits/habit-sync'
 import ProjectSyncSettings from '../features/project-todos/ProjectSyncSettings.vue'
 import { createProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import { activeLocale, t } from '../localization'
-import { AppShell, Button, IconRail, ProfileHeader, SidebarNav, SidebarToggle } from '../ui'
+import { AppShell, Button, IconRail, SidebarNav, SidebarToggle } from '../ui'
 import type { RailFlyoutMenu } from '../ui'
 import brandMark from './brand.svg'
 import { accountSettingsId, createWorkspacePages, notesPageId } from './pages'
 import type { WorkspacePage, WorkspacePageId } from './pages'
 import userAvatar from './user-avatar.png'
+import WorkspaceProfileEntry from './WorkspaceProfileEntry.vue'
 import WorkspaceSyncIndicator from './WorkspaceSyncIndicator.vue'
 
 const desktop = isDesktopRuntime()
@@ -47,13 +48,15 @@ const todoSession = computed(() => {
 })
 const projectSync = createProjectTodosSync(todoSession, account.projectTodos)
 const habitSync = createHabitSync(todoSession, account.workspaceOwner, account.habits)
-const profile = computed(() => ({ name: account.user.value?.nickname ?? t('shell.localProfile'), avatar: account.user.value?.avatar ?? userAvatar }))
-const profileLabel = computed(() => account.user.value ? t('shell.myAccount', { name: profile.value.name }) : t('shell.signIn'))
-function openProfile() {
-  if (account.user.value) {
-    sidebarOpen.value = true
-    activatePage('settings', accountSettingsId)
-  } else loginOpen.value = true
+async function openProfile() {
+  if (!account.user.value) {
+    loginOpen.value = true
+    return
+  }
+  sidebarOpen.value = true
+  activatePage('settings', accountSettingsId)
+  await nextTick()
+  workspacePage.value?.focus({ preventScroll: true })
 }
 
 const page = ref<WorkspacePageId>('home')
@@ -241,12 +244,10 @@ onUnmounted(() => {
       </template>
       <template #sidebar>
         <div class="workspace-sidebar-frame">
+          <WorkspaceProfileEntry class="workspace-sidebar-profile" :user="account.user.value" @activate="openProfile" />
           <h2 v-if="page !== 'home'" class="workspace-sidebar-title">{{ activePage.entryLabel ?? activePage.label }}</h2>
           <component v-if="activePage.sidebar.render" :is="activePage.sidebar.render" :key="page" />
           <div v-else class="workspace-sidebar">
-            <button v-if="activePage.showProfile" type="button" class="profile-entry" :aria-label="profileLabel" @click="openProfile">
-              <ProfileHeader v-bind="profile" :description="t(account.user.value ? 'shell.profile' : 'shell.guest')" />
-            </button>
             <SidebarNav :key="page" class="zj-enter" :label="activePage.sidebar.label" :model-value="selectedSidebarItem"
               :groups="activePage.sidebar.groups" @update:model-value="selectSidebarItem" />
           </div>
@@ -255,9 +256,7 @@ onUnmounted(() => {
       <template #header>
         <div class="workspace-toolbar">
           <SidebarToggle :expanded="sidebarOpen" :expand-label="t('shell.expandSidebar')" :collapse-label="t('shell.collapseSidebar')" @toggle="sidebarOpen = !sidebarOpen" />
-          <button v-if="activePage.showProfile && !sidebarOpen" type="button" class="profile-entry compact zj-enter" :aria-label="profileLabel" @click="openProfile">
-            <ProfileHeader compact v-bind="profile" />
-          </button>
+          <WorkspaceProfileEntry v-if="!sidebarOpen" compact :user="account.user.value" @activate="openProfile" />
           <WorkspaceSyncIndicator :projects="projectSync" :habits="habitSync" :notes="notesActive ? notesSync : undefined" :home="homeSync"
             @open-settings="openProjectSyncSettings" @open-notes-conflict="openNotesConflict" />
           <WindowControls v-if="desktop" v-model:maximized="maximized" />

@@ -90,6 +90,120 @@ for (const desktop of [false, true]) {
   })
 }
 
+test('each secondary navigation shares the guest profile above the menu and after the collapsed toggle', { tag: '@shell' }, async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const sidebar = page.locator('.workspace > .shell-window > .shell-sidebar')
+  const header = page.locator('.workspace > .shell-window > .shell-header')
+  const sidebarProfile = sidebar.getByRole('button', { name: '账号登录', exact: true })
+  const compactProfile = header.getByRole('button', { name: '账号登录', exact: true })
+  const expand = header.getByRole('button', { name: '展开侧栏', exact: true })
+  const collapse = header.getByRole('button', { name: '收起侧栏', exact: true })
+  for (const [entry, label] of [
+    ['工作台', '工作台二级导航'], ['组件库', '组件分类'], ['梦幻助手', '梦幻助手二级导航'],
+    ['Agent', 'Agent 二级导航'], ['设置', '设置二级导航'],
+  ]) {
+    await rail(page).getByRole('button', { name: entry, exact: true }).press('Enter')
+    const nav = sidebar.getByRole('navigation', { name: label, exact: true })
+    await expect(nav).toBeVisible()
+    await expect(sidebarProfile).toHaveText('本地工作台未登录 · 点击登录')
+    await expect(sidebarProfile.locator('img')).toBeVisible()
+    expect((await sidebarProfile.boundingBox())!.y).toBeLessThan((await nav.boundingBox())!.y)
+    await expect(compactProfile).toHaveCount(0)
+
+    await collapse.press('Enter')
+    await expect(expand).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(compactProfile).toBeFocused()
+    await expect(compactProfile).toHaveText('本地工作台')
+    await expect(sidebarProfile).toHaveCount(0)
+    await expand.press('Enter')
+    await expect(sidebarProfile).toBeVisible()
+  }
+})
+
+test('the shared profile opens login from a collapsed page and exposes the signed-in account everywhere', { tag: ['@shell', '@account', '@admin'] }, async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 660 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const avatar = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM401EOAAPvAcwYNtoKAAAAAElFTkSuQmCC'
+  const user = { id: 'admin', username: 'owner', nickname: '工作台管理员', role: 'admin', avatar }
+  await page.route('**/api/v1/login', route => route.fulfill({ json: { token: 'a'.repeat(43), user } }))
+  await page.route('**/api/v1/admin/users?**', route => route.fulfill({ json: { items: [], more: false } }))
+  await page.goto('/')
+
+  await rail(page).getByRole('button', { name: '组件库', exact: true }).press('Enter')
+  const header = page.locator('.workspace > .shell-window > .shell-header')
+  const collapse = header.getByRole('button', { name: '收起侧栏', exact: true })
+  const guest = header.getByRole('button', { name: '账号登录', exact: true })
+  await collapse.press('Enter')
+  await guest.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Aye App', exact: true })
+  await expect(dialog).toBeVisible()
+  await dialog.press('Escape')
+  await expect(guest).toBeFocused()
+  await guest.press('Enter')
+  await dialog.getByLabel('用户名', { exact: true }).fill(user.username)
+  await dialog.getByLabel('密码', { exact: true }).fill('fixture-password')
+  await dialog.getByRole('button', { name: '登录工作台' }).press('Enter')
+
+  const label = { name: `我的账号：${user.nickname}`, exact: true }
+  const compactProfile = header.getByRole('button', label)
+  await expect(compactProfile).toHaveText(user.nickname)
+  await expect(compactProfile.locator('img')).toHaveAttribute('src', avatar)
+  await header.getByRole('button', { name: '展开侧栏', exact: true }).press('Enter')
+  await rail(page).getByRole('button', { name: '管理中心', exact: true }).press('Enter')
+  const sidebar = page.locator('.workspace > .shell-window > .shell-sidebar')
+  await expect(sidebar.getByRole('navigation', { name: '管理中心二级导航', exact: true })).toBeVisible()
+  await expect(sidebar.getByRole('button', label)).toHaveText(`${user.nickname}个人工作台 · 账号资料`)
+  await expect(sidebar.getByRole('button', label).locator('img')).toHaveAttribute('src', avatar)
+
+  await collapse.press('Enter')
+  await compactProfile.press('Enter')
+  const account = page.getByRole('region', { name: '账号', exact: true })
+  await expect(account).toBeFocused()
+  await expect(sidebar.getByRole('navigation', { name: '设置二级导航', exact: true })).toBeVisible()
+  await expect(sidebar.getByRole('button', label)).toBeVisible()
+  await expect(compactProfile).toHaveCount(0)
+})
+
+test('desktop sidebar animates toggling, but settles immediately when the window width returns', { tag: '@shell' }, async ({ page }) => {
+  await useDesktopShell(page)
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+  const shell = page.locator('.workspace > .shell-window')
+  await expect(shell).toHaveCSS('grid-template-columns', /^224px /)
+
+  const resizeTracks = await shell.evaluateHandle(element => {
+    const tracks: string[] = []
+    window.addEventListener('resize', () => {
+      tracks.push(getComputedStyle(element).gridTemplateColumns.split(' ')[0])
+    })
+    return tracks
+  })
+  await page.setViewportSize({ width: 700, height: 600 })
+  await expect.poll(() => resizeTracks.jsonValue()).toEqual(['166px'])
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await expect.poll(() => resizeTracks.jsonValue()).toEqual(['166px', '224px'])
+
+  const transitions = await shell.evaluateHandle(element => {
+    const widths: string[] = []
+    element.addEventListener('transitionend', event => {
+      if (event.target === element) widths.push(getComputedStyle(element).gridTemplateColumns.split(' ')[0])
+    })
+    return widths
+  })
+  const collapse = page.getByRole('button', { name: '收起侧栏' })
+  const expand = page.getByRole('button', { name: '展开侧栏' })
+  await collapse.press('Enter')
+  await expect(expand).toBeFocused()
+  await expect.poll(() => transitions.jsonValue()).toEqual(['0px'])
+  await expand.press('Enter')
+  await expect(collapse).toBeFocused()
+  await expect.poll(() => transitions.jsonValue()).toEqual(['0px', '224px'])
+})
+
 test('desktop resize handles pass all eight directions and stay out of the maximized window', { tag: '@shell' }, async ({ page }) => {
   await useDesktopShell(page)
   await page.setViewportSize({ width: 700, height: 600 })
@@ -1237,6 +1351,40 @@ test('one slider follows selected items on both axes and respects reduced motion
   await expect(today).toBeFocused()
   await expect.poll(async () => Math.abs((await slider.boundingBox())!.x - (await today.locator('+ span').boundingBox())!.x)).toBeLessThan(.5)
   await expect.poll(async () => Math.abs((await railSlider.boundingBox())!.y - (await componentGallery.boundingBox())!.y)).toBeLessThan(.5)
+})
+
+
+test('secondary navigation highlight stays aligned without animating when the desktop viewport returns', { tag: ['@components', '@shell'] }, async ({ page }) => {
+  await useDesktopShell(page)
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+  await rail(page).getByRole('button', { name: '组件库' }).press('Enter')
+  const catalog = page.getByRole('navigation', { name: '组件分类' })
+  const slider = catalog.locator('.sidebar-slider')
+  const selected = catalog.getByRole('button', { name: '布局导航', exact: true })
+  await expect(selected).toHaveAttribute('aria-current', 'page')
+  const transitions = await slider.evaluateHandle(element => {
+    const properties: string[] = []
+    element.addEventListener('transitionrun', event => properties.push((event as TransitionEvent).propertyName))
+    return properties
+  })
+  const originalWidth = (await selected.boundingBox())!.width
+
+  for (const viewport of [{ width: 700, height: 600 }, { width: 1100, height: 800 }]) {
+    await page.setViewportSize(viewport)
+    await expect(selected).toHaveAttribute('aria-current', 'page')
+    await expect.poll(async () => {
+      const item = (await selected.boundingBox())!
+      return viewport.width === 1100 ? Math.abs(item.width - originalWidth) < .5 : item.width < originalWidth - 10
+    }).toBe(true)
+    await expect.poll(async () => {
+      const item = (await selected.boundingBox())!
+      const highlight = (await slider.boundingBox())!
+      return Math.max(Math.abs(item.y - highlight.y), Math.abs(item.width - highlight.width))
+    }).toBeLessThan(.5)
+    expect(await transitions.jsonValue()).toEqual([])
+  }
 })
 
 

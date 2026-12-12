@@ -14,6 +14,7 @@ interface Conflict extends NotesMergeConflict {
 
 export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>, connect: (generation: number) => NotesCloudApi, publish: (library: NotesLibrary) => void) {
   const status = shallowRef<'local' | 'syncing' | 'synced' | 'offline' | 'conflict'>('local')
+  const applyingChanges = shallowRef(false)
   const lastSynced = shallowRef(0)
   const message = shallowRef('')
   const conflict = shallowRef<Conflict>()
@@ -32,6 +33,7 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
     conflict.value = undefined
     message.value = ''
     status.value = 'local'
+    applyingChanges.value = false
     lastSynced.value = 0
   }
 
@@ -69,9 +71,9 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
     status.value = 'syncing'
     message.value = ''
     const isCurrent = () => session.value === current
-    const remote = connect(current.generation)
     let accepted: { local: NotesLibrary; catalog: NotesCatalog } | undefined
     try {
+      const remote = connect(current.generation)
       for (let attempt = 0; attempt < 3 && isCurrent(); attempt++) {
         const local = await readLibrary()
         if (!isCurrent()) return
@@ -100,6 +102,9 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
           return
         }
         const { entries } = merged
+        const uploadCatalog = !sameCatalog(entries, cloud.entries)
+        if (uploadCatalog || !sameCatalog(entries, local.entries)) applyingChanges.value = true
+
 
         const localHashes = new Set(hashes(local.entries))
         const remoteHashes = new Set(hashes(cloud.entries))
@@ -111,7 +116,7 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
         if ((await readLibrary()).generation !== local.generation) continue
         if (!isCurrent()) return
         let confirmed = cloud
-        if (!sameCatalog(entries, cloud.entries)) {
+        if (uploadCatalog) {
           await transfer(needed.filter(hash => !remoteHashes.has(hash)), async hash => {
             const markdown = await readBody(hash)
             if (isCurrent()) await remote.storeBody(hash, markdown)
@@ -150,7 +155,6 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
         if (!isCurrent()) return
         conflict.value = undefined
         status.value = 'synced'
-        lastSynced.value = Date.now()
         return
       }
       if (isCurrent()) throw new Error(t('notes.syncCatalogChanged'))
@@ -160,6 +164,8 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
         message.value = error instanceof Error ? error.message : t('notes.syncFailed')
       }
     } finally {
+      if (isCurrent() && applyingChanges.value && status.value === 'synced') lastSynced.value = Date.now()
+      applyingChanges.value = false
       running = false
       if (requested) {
         requested = false
@@ -179,5 +185,5 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
     return sync(typeof side === 'string' ? { snapshot, side } : { snapshot, documents: side })
   }
 
-  return { session, status, lastSynced, message, conflict, sync, resolve, reconsider, schedule, reset, readRemoteBody }
+  return { session, status, applyingChanges, lastSynced, message, conflict, sync, resolve, reconsider, schedule, reset, readRemoteBody }
 }

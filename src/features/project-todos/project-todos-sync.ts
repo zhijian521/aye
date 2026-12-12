@@ -107,6 +107,8 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
   let polling: Connection | undefined
   const writingConnection = shallowRef<Connection>()
   const writing = computed(() => !!connection.value && writingConnection.value === connection.value)
+  const applyingConnection = shallowRef<Connection>()
+  const applyingChanges = computed(() => !!connection.value && applyingConnection.value === connection.value)
   const preview = shallowRef<{ connection: Connection; base: ProjectBoard; projects: TodoProject[] }>()
   const writePreview = computed(() => preview.value?.connection === connection.value ? preview.value : undefined)
   const messages = createMessageQueue()
@@ -151,6 +153,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
         return cloud
       }
       if (direction !== 'local') {
+        if (direction === 'cloud') applyingConnection.value = current
         if (await mirror(current, local.revision, cloud)) return cloud
         continue
       }
@@ -160,6 +163,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
         state.value = { kind: 'capacity' }
         return
       }
+      applyingConnection.value = current
       const result = await cloudApi.replace(cloud.revision, local.projects)
       if (result.status === 'saved' && await mirror(current, local.revision, result.board)) return
     }
@@ -175,7 +179,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     const previous = state.value
     state.value = { kind: 'checking', cloud: keepBoard && previous.kind === 'ready' ? previous.cloud : undefined }
     const task = reconcile(current, firstRead).then(observed => {
-      if (announce && isCurrent(current) && state.value.kind === 'ready') lastSynced.value = Date.now()
+      if (announce && isCurrent(current) && applyingChanges.value && state.value.kind === 'ready') lastSynced.value = Date.now()
       return observed
     }).catch(error => {
       if (isCurrent(current)) {
@@ -186,6 +190,8 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
           : { kind: 'offline', message, disconnected: error instanceof AccountNetworkError }
       }
       return undefined
+    }).finally(() => {
+      if (applyingConnection.value === current) applyingConnection.value = undefined
     })
     pending = { connection: current, task }
     const observed = await task
@@ -361,7 +367,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     else state.value = { kind: 'local' }
   }, { immediate: true })
 
-  return { state, choosing, writing, writePreview, messages, lastSynced: readonly(lastSynced), session: readonly(connection), refresh, poll, choose, accountApi }
+  return { state, choosing, writing, applyingChanges, writePreview, messages, lastSynced: readonly(lastSynced), session: readonly(connection), refresh, poll, choose, accountApi }
 }
 
 export type ProjectTodosSync = ReturnType<typeof createProjectTodosSync>

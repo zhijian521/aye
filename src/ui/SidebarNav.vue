@@ -10,7 +10,7 @@ withDefaults(defineProps<{ groups: readonly NavigationGroup[]; label?: string }>
 const emit = defineEmits<{ select: [id: string] }>()
 
 const track = useTemplateRef<HTMLElement>('track')
-const indicator = useSelectionIndicator(track, '.nav-item, .nav-group', '.nav-item[aria-current]')
+const indicator = useSelectionIndicator(track, '.nav-item, .nav-group', '.nav-item[aria-current]', model)
 
 function select(id: string) {
   model.value = id

@@ -54,6 +54,7 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, loc
       const delta = loaded === 'unsupported' ? undefined : loaded
       let confirmed: HabitBoard | HabitDeltaBoard = delta?.board ?? validateBoard(await api.load())
       if (!isCurrent()) return
+      const loadedRevision = confirmed.revision
       const merged = mergeHabits(snapshot.baseline ?? empty, snapshot.habits, confirmed.habits,
         [...snapshot.deletedIds ?? [], ...delta?.removedGoals ?? []],
         [...snapshot.removedCheckIns ?? [], ...delta?.removedCheckIns ?? []])
@@ -80,7 +81,8 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, loc
         if (result?.status !== 'saved') throw new Error(t('habits.invalidSync'))
         confirmed = validateBoard(result.board)
       }
-      const changed = snapshot.cloudRevision !== confirmed.revision || !sameHabits(snapshot.habits, confirmed.habits)
+      const contentChanged = !sameHabits(snapshot.habits, confirmed.habits)
+      const changed = snapshot.cloudRevision !== confirmed.revision || contentChanged
         || (!!snapshot.cloudPositions !== ('positions' in confirmed))
       const confirmDeletions = !!(snapshot.deletedIds?.length || snapshot.removedCheckIns?.length) && confirmed.revision > (snapshot.pendingWriteRevision ?? -1)
       if (!changed && !confirmDeletions && state.value === 'ready') {
@@ -97,7 +99,7 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, loc
       if (session.value !== current) return
       state.value = 'ready'
       error.value = ''
-      lastSynced.value = Date.now()
+      if (contentChanged || confirmed.revision !== loadedRevision || confirmDeletions) lastSynced.value = Date.now()
       if (!pending?.again) dirty.value = false
       return
     }

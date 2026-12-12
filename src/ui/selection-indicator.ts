@@ -1,10 +1,16 @@
 import { onUpdated, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
-export function useSelectionIndicator(track: Readonly<Ref<HTMLElement | null>>, targets: string, selected: string) {
-  const indicator = shallowRef<{ width: string; height: string; transform: string }>()
+export function useSelectionIndicator(
+  track: Readonly<Ref<HTMLElement | null>>,
+  targets: string,
+  selected: string,
+  animateOnSelectionChange?: Readonly<Ref<string>>,
+) {
+  const indicator = shallowRef<{ width: string; height: string; transform: string; transitionProperty?: string }>()
   let observer: ResizeObserver | undefined
   let observed = new Set<Element>()
+  let previousSelection: string | undefined
 
   function sync() {
     const container = track.value
@@ -25,9 +31,12 @@ export function useSelectionIndicator(track: Readonly<Ref<HTMLElement | null>>, 
     const left = bounds.left - origin.left - container.clientLeft + container.scrollLeft
     const top = bounds.top - origin.top - container.clientTop + container.scrollTop
     const next = { width: `${bounds.width}px`, height: `${bounds.height}px`, transform: `translate(${left}px, ${top}px)` }
+    const selection = animateOnSelectionChange?.value
+    const sameSelection = animateOnSelectionChange && previousSelection === selection
+    previousSelection = selection
     const current = indicator.value
     if (current?.width !== next.width || current.height !== next.height || current.transform !== next.transform) {
-      indicator.value = next
+      indicator.value = sameSelection ? { ...next, transitionProperty: 'none' } : next
     }
   }
 

@@ -574,6 +574,7 @@ test('notes sync compares first-use libraries, merges independent edits and reso
   let online = true
   let loseReceipt = false
   let holdReceipt: (() => Promise<void>) | undefined
+  let holdCatalogRead: Promise<void> | undefined
   const initial = note('云端文档', '# 云端版本')
   let server: NotesCatalog = { revision: 1, entries: [initial] }
   const bodies = new Map([[initial.hash!, '# 云端版本']])
@@ -592,7 +593,10 @@ test('notes sync compares first-use libraries, merges independent edits and reso
       bodies.set(contentHash, markdown)
       return route.fulfill({ json: { status: 'saved' } })
     }
-    if (request.method() === 'GET') return route.fulfill({ json: server })
+    if (request.method() === 'GET') {
+      await holdCatalogRead
+      return route.fulfill({ json: server })
+    }
     const update = request.postDataJSON() as NotesCatalog
     expect(update.revision).toBe(server.revision)
     server = { revision: server.revision + 1, entries: update.entries }
@@ -640,9 +644,26 @@ test('notes sync compares first-use libraries, merges independent edits and reso
   await expect(indicator.getByRole('status')).toHaveText('已同步')
   await expect(notes(page).getByText('已同步', { exact: true })).toHaveCount(0)
   await expect(indicator.getByRole('status')).toHaveText('')
+  const navigation = page.getByRole('navigation', { name: '工作台二级导航' })
+  await navigation.getByRole('button', { name: '日历', exact: true }).press('Enter')
+  await navigation.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+  let releaseCatalogRead = () => {}
+  holdCatalogRead = new Promise<void>(resolve => { releaseCatalogRead = resolve })
+  const catalogRead = page.waitForRequest(request => request.method() === 'GET' && request.url().endsWith('/notes/catalog'))
   const noChange = page.waitForResponse(response => response.request().method() === 'GET' && response.url().endsWith('/notes/catalog'))
-  await action(page, '立即同步笔记')
+  try {
+    await navigation.getByRole('button', { name: '笔记文档', exact: true }).press('Enter')
+    await catalogRead
+    await expect(indicator.getByRole('status')).toHaveText('')
+    await expect(indicator.locator('.workspace-sync-content')).toHaveCount(0)
+  } finally {
+    holdCatalogRead = undefined
+    releaseCatalogRead()
+  }
   await noChange
+  const manualCheck = page.waitForResponse(response => response.request().method() === 'GET' && response.url().endsWith('/notes/catalog'))
+  await action(page, '立即同步笔记')
+  await manualCheck
   await expect(indicator.getByRole('status')).toHaveText('')
   const cloudDocument = side(page).getByRole('button', { name: '云端文档', exact: true })
   await cloudDocument.press('Enter')
@@ -682,7 +703,10 @@ test('notes sync compares first-use libraries, merges independent edits and reso
   const captured = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/notes/catalog'))
   await action(page, '立即同步笔记')
   await captured
-  try { await edit(page, '等待期间的后续编辑') }
+  try {
+    await expect(indicator.getByRole('status')).toHaveText('同步中')
+    await edit(page, '等待期间的后续编辑')
+  }
   finally { release() }
   await expect.poll(() => bodies.get(server.entries.find(item => item.id === initial.id)!.hash!)).toBe('等待期间的后续编辑')
   await expect(conflict).toBeHidden()

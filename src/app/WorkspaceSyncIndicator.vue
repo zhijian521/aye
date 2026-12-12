@@ -39,21 +39,21 @@ const status = computed(() => {
   if (props.notes) {
     if (props.notes.conflict.value) return 'conflict'
     if (props.notes.status.value === 'offline') return 'notesOffline'
-    if (props.notes.status.value === 'syncing') return 'syncing'
+    if (props.notes.applyingChanges.value) return 'syncing'
     return recentlySynced.value ? 'done' : ''
   }
   const { kind } = props.projects.state.value
   if (kind === 'conflict') return 'conflict'
   if (kind === 'offline' || kind === 'capacity' || kind === 'error') return 'tasksOffline'
   if (props.habits.state.value === 'offline') return 'habitsOffline'
-  if (kind === 'checking' || props.projects.writing.value || props.habits.state.value === 'checking' || props.habits.dirty.value) return 'syncing'
+  if (props.projects.writing.value || props.projects.applyingChanges.value || props.habits.dirty.value) return 'syncing'
   return recentlySynced.value ? 'done' : ''
 })
 const label = computed(() => status.value ? t(`sync.${status.value}`) : '')
 const bookmarkConflict = computed(() => !!props.home?.conflicts)
 const attention = computed(() => !!label.value && status.value !== 'done' && status.value !== 'syncing')
 const actionable = computed(() => attention.value && !bookmarkConflict.value)
-const actionDisabled = computed(() => bookmarkConflict.value || (status.value === 'syncing' && !!(props.home || props.notes)))
+const actionDisabled = computed(() => bookmarkConflict.value || !!props.home?.syncing || props.notes?.status.value === 'syncing')
 const isButton = computed(() => actionable.value || actionFocused.value)
 const actionLabel = computed(() => {
   if (props.home) return t('sync.retryBookmarks')
@@ -72,7 +72,7 @@ function activate() {
   if (props.home) void props.home.retry()
   else if (!props.notes) emit('openSettings')
   else if (props.notes.conflict.value) emit('openNotesConflict')
-  else if (props.notes.status.value !== 'syncing') void props.notes.sync()
+  else void props.notes.sync()
 }
 </script>
 

@@ -37,6 +37,12 @@ defineExpose({ scrollSidebarToTop })
 </template>
 
 <style scoped>
+@property --_zj-shell-sidebar-open {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
 .app-shell {
   display: flex;
   gap: var(--zj-shell-gap, 8px);
@@ -72,10 +78,11 @@ defineExpose({ scrollSidebarToTop })
 
 /* Content-column toolbar: the toolbar and panel use one inset, independent of the sidebar. */
 .shell-window.has-content-header {
-  grid-template-columns: var(--zj-shell-sidebar-track, 0px) minmax(0, 1fr);
-  transition: grid-template-columns var(--zj-motion-enter) var(--zj-motion-ease);
+  /* Animate the open state so a viewport resize can apply the new width immediately. */
+  grid-template-columns: calc(var(--zj-sidebar-width, 276px) * var(--_zj-shell-sidebar-open, 0)) minmax(0, 1fr);
+  transition: --_zj-shell-sidebar-open var(--zj-motion-enter) var(--zj-motion-ease);
 }
-.shell-window.has-content-header.sidebar-open { --zj-shell-sidebar-track: var(--zj-sidebar-width, 276px); }
+.shell-window.has-content-header.sidebar-open { --_zj-shell-sidebar-open: 1; }
 .has-content-header > .shell-header {
   grid-area: 1 / 2 / 2 / 3;
   margin-inline: var(--zj-shell-content-inset, 12px);

@@ -19,11 +19,11 @@ function npm(args, overrides) {
   run(process.execPath, [cli, ...args], overrides)
 }
 
-function playwright(modules, { list = false } = {}) {
+function playwright(modules, { list = false, production = false } = {}) {
   const args = ['node_modules/@playwright/test/cli.js', 'test']
   if (modules !== 'full') args.push('--grep', playwrightGrep(modules))
   if (list) args.push('--list')
-  run(process.execPath, args, { AYE_E2E_DEV: modules === 'full' ? '0' : '1' })
+  run(process.execPath, args, { AYE_E2E_DEV: production ? '0' : '1' })
 }
 
 function git(args) {
@@ -39,13 +39,13 @@ function scopedPaths(base) {
   return { comparison, paths: (tracked + staged + untracked).split('\0').filter(Boolean) }
 }
 
-function showPlan(plan) {
+function showPlan(plan, production) {
   for (const { path, checks, unknown } of plan.reasons) {
     console.log(`  ${path} → ${checks.join(', ') || '仅文档'}${unknown ? '（路径未登记，使用全量检查）' : ''}`)
   }
   const { web, source, package: componentPackage, server, windows } = plan
   const checks = [
-    web === 'full' ? '完整前端与生产回归' : web.length && `浏览器模块 ${web.join(', ')}`,
+    web === 'full' ? '完整前端与生产回归' : web.length && `浏览器模块 ${web.join(', ')}（${production ? '生产构建' : '开发模式'}）`,
     source && '前端源码与测试类型检查', componentPackage && web !== 'full' && '组件包', server && '服务端', windows && 'Windows 原生',
   ].filter(Boolean)
   console.log(checks.length ? `将执行 ${checks.join('、')}` : '没有需要运行的自动化测试')
@@ -59,7 +59,7 @@ function writeGitHubOutputs({ web, source, package: componentPackage, server, wi
   appendFileSync(path, `frontend=${frontend}\nbrowser=${browser}\nserver=${server}\nwindows=${windows}\n`)
 }
 
-function checkChanged({ base, 'dry-run': dryRun, 'github-output': githubOutput, 'frontend-only': frontendOnly }) {
+function checkChanged({ base, 'dry-run': dryRun, 'github-output': githubOutput, 'frontend-only': frontendOnly, production }) {
   let plan
   try {
     const { comparison, paths } = scopedPaths(base)
@@ -69,19 +69,21 @@ function checkChanged({ base, 'dry-run': dryRun, 'github-output': githubOutput, 
     console.warn(`无法可靠取得改动范围，将执行全量检查。${error.stderr?.toString().trim() ?? error.message}`)
     plan = selectChecks(['无法确定的 Git 改动范围'])
   }
-  showPlan(plan)
+  showPlan(plan, production)
   if (githubOutput) writeGitHubOutputs(plan)
   if (dryRun) return
 
   const { web, source, package: componentPackage, server, windows } = plan
   if (web === 'full') {
     npm(['run', 'check'])
-    run(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--mode', 'e2e'])
-    playwright(web)
   } else {
     if (source) npm(['run', 'check:source'])
     if (componentPackage) npm(['run', 'test:package'])
-    if (web.length) playwright(web)
+  }
+  if (web.length) {
+    const productionBrowser = production || web === 'full'
+    if (productionBrowser) run(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--mode', 'e2e'])
+    playwright(web, { production: productionBrowser })
   }
   if (frontendOnly) return
   if (server) npm(['--prefix', 'server', 'run', 'check'], { AYE_TEST_MYSQL: '0' })
@@ -110,6 +112,7 @@ try {
         'dry-run': { type: 'boolean' },
         'frontend-only': { type: 'boolean' },
         'github-output': { type: 'boolean' },
+        production: { type: 'boolean' },
       },
     })
     checkChanged(values)

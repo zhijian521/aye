@@ -89,10 +89,23 @@ test('expands shared task and note data to the consumers and both sides of the A
   const notes = selectChecks(['src/features/notes/notes-data.ts', 'src/contracts/notes.ts'])
   assert.deepEqual(notes.web, ['home-notes', 'notes'])
   assert.equal(notes.server, true)
-  assert.deepEqual(selectChecks(['server/src/modules/notes/routes.ts']).web, ['home-notes', 'notes'])
   const bookmarkIcons = selectChecks(['server/src/modules/bookmarks/favicon.ts'])
   assert.deepEqual(bookmarkIcons.web, ['bookmarks'])
   assert.equal(bookmarkIcons.server, true)
+})
+
+test('todo and note server module files select their client consumers', () => {
+  for (const [path, modules] of [
+    ['server/src/modules/project-todos/routes.ts', ['calendar', 'home-tasks', 'todos']],
+    ['server/src/modules/project-todos/repository.ts', ['calendar', 'home-tasks', 'todos']],
+    ['server/src/modules/notes/routes.ts', ['home-notes', 'notes']],
+    ['server/src/modules/notes/maintenance.ts', ['home-notes', 'notes']],
+  ]) {
+    const plan = selectChecks([path])
+    assert.deepEqual(plan.web, modules, path)
+    assert.equal(plan.source && plan.server, true, path)
+    assert.equal(plan.windows || plan.package, false, path)
+  }
 })
 
 test('habit protocol changes select both the browser and server checks', () => {

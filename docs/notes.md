@@ -21,6 +21,8 @@
 
 ## 维护与验收
 
+- 其他应用页面可引入[阅读组件](../src/shared/markdown/MarkdownDocument.vue)并传入 `source`。桌面链接交由宿主处理时，传入 `handleLinks` 并监听 `openLink`。编辑器可复用 [Markdown 主题样式](../src/shared/markdown/markdown.css)及[语言与高亮](../src/shared/markdown/highlighting.ts)。
+- 验证配色随主题切换，JavaScript、TypeScript、JSX、TSX、JSON、HTML、CSS、Shell 和 Python 代码有高亮。窄窗用键盘聚焦并横向滚动代码块或宽表格，核对「复制代码」所得文本。
 - 运行 `npm run test:notes` 验证[目录合并](../tests/note-catalog.spec.ts)，无需启动 Vite 或安装 Chromium。运行 `npm run test:module -- notes` 验证[页面和同步](../tests/notes.spec.ts)。
 - 长短标题和文件夹切换遵循[同页切换规范](development.md#同页切换避免闪动)；验收窄窗目录、焦点恢复、编辑／源码切换和原样导出。检查快速离页保存、草稿恢复、备份还原、双窗口编辑、首次同步和同文档冲突。
 - 改笔记目录、标题、存储或同步时，选测追加[首页最近笔记](../tests/workbench-home.spec.ts)，也可用 `npm run test:module -- home-notes` 单独验证这段联动。改服务端路由或公共契约时同时验证[笔记接口](../server/README.md#笔记文档)。

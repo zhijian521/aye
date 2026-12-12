@@ -196,6 +196,82 @@ test('notes create, preview safely, switch, reload, search, move and recover fro
   await expect(side(page).getByRole('button', { name: '第二篇', exact: true })).toHaveCount(0)
 })
 
+test('notes style Markdown across editing modes and keep reader overflow inside each block', async ({ page, context }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await openNotes(page)
+  await notes(page).getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新建文档', exact: true }).press('Enter')
+
+  const code = `const label = "${'示例'.repeat(80)}"\n\n\tconsole.log(label)\n`
+  const cells = Array.from({ length: 12 }, (_, index) => `列 ${index + 1}`)
+  const source = [
+    '# 语法示例',
+    '段落带有 `inline` 代码。',
+    '> 引用正文',
+    `\`\`\`js\n${code}\`\`\``,
+    ['| ' + cells.join(' | ') + ' |', '| ' + cells.map(() => '---:').join(' | ') + ' |'].join('\n'),
+    '```py\nreturn True\n```',
+    '```custom\n未知语言\n```',
+  ].join('\n\n')
+  await edit(page, source)
+  const liveKeyword = editor(page).locator('.md-keyword').getByText('const', { exact: true })
+  await expect(liveKeyword).toBeVisible()
+  const lightKeyword = await liveKeyword.evaluate(element => getComputedStyle(element).color)
+  const liveTable = editor(page).getByRole('region', { name: '表格内容', exact: true })
+  const editTable = editor(page).getByRole('button', { name: '编辑表格' })
+  const buttonLeft = (await editTable.boundingBox())!.x
+  await liveTable.press('End')
+  await liveTable.press('ArrowRight')
+  await expect(liveTable).toBeFocused()
+  await expect.poll(() => liveTable.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+  expect((await editTable.boundingBox())!.x).toBe(buttonLeft)
+  await editTable.press('Enter')
+  await expect(editor(page)).toBeFocused()
+  await expect(liveTable).toHaveCount(0)
+  const sourceToggle = notes(page).getByRole('button', { name: '源码', exact: true })
+  await sourceToggle.press('Enter')
+  await expect(editor(page)).toContainText('```js')
+  await expect(liveKeyword).toHaveCSS('color', lightKeyword)
+
+  await action(page, '阅读模式')
+  const reader = notes(page).getByRole('region', { name: 'Markdown 阅读' })
+  const previewCode = reader.getByRole('region', { name: 'JavaScript', exact: true })
+  const previewKeyword = previewCode.getByText('const', { exact: true })
+  await expect(previewKeyword).toHaveCSS('color', lightKeyword)
+  const python = reader.getByRole('region', { name: 'Python', exact: true })
+  await expect(python.getByText('return', { exact: true })).toHaveCSS('color', lightKeyword)
+  await expect(reader.getByRole('region', { name: 'custom', exact: true })).toContainText('未知语言')
+  const table = reader.getByRole('region', { name: '表格内容', exact: true })
+  await expect(table.getByRole('columnheader', { name: '列 1', exact: true })).toHaveCSS('text-align', 'right')
+  for (const block of [previewCode, table]) {
+    await expect.poll(() => block.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
+    await block.press('ArrowRight')
+    await expect(block).toBeFocused()
+    await expect.poll(() => block.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
+  }
+  expect(await reader.evaluate(element => element.scrollWidth - element.clientWidth)).toBe(0)
+
+  const copy = reader.getByRole('button', { name: '复制代码', exact: true }).first()
+  await copy.press('Enter')
+  await expect(copy).toBeFocused()
+  await expect(reader.getByRole('status')).toHaveText('已复制')
+  expect(await previewCode.locator('code').textContent()).toBe(code)
+  const copied = await page.evaluate(() => navigator.clipboard.readText())
+  expect(copied.replace(/\r\n/g, '\n')).toBe(code)
+
+  const navigation = page.getByRole('navigation', { name: '一级导航', exact: true })
+  await navigation.getByRole('button', { name: '设置', exact: true }).click()
+  await page.locator('[data-aye-swatch="nacre"]').click()
+  await navigation.getByRole('button', { name: '工作台', exact: true }).press('Enter')
+  const notesPage = page.getByRole('button', { name: '笔记文档', exact: true })
+  if (!(await notes(page).isVisible())) await notesPage.press('Enter')
+  await expect(notes(page)).toBeVisible()
+  if (!(await reader.isVisible())) await action(page, '阅读模式')
+  await expect(reader).toHaveCSS('color-scheme', 'dark')
+  await expect(previewKeyword).not.toHaveCSS('color', lightKeyword)
+})
+
 test('notes expand the directory smoothly and keep long documents inside the available space', async ({ page }) => {
   await page.setViewportSize({ width: 1320, height: 820 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })

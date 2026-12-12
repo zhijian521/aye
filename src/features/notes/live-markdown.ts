@@ -5,7 +5,7 @@ import type { EditorState, Range } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import type { DecorationSet } from '@codemirror/view'
 
-import { renderMarkdown } from './markdown'
+import { renderMarkdown } from '../../shared/markdown/render'
 import { maxBodyBytes } from './notes-data'
 
 const hidden = Decoration.replace({})
@@ -14,8 +14,8 @@ const marks: Readonly<Record<string, Decoration>> = {
   Emphasis: Decoration.mark({ tagName: 'em' }),
   Strikethrough: Decoration.mark({ tagName: 'del' }),
   InlineCode: Decoration.mark({ tagName: 'code', class: 'cm-markdown-inline-code' }),
-  Link: Decoration.mark({ class: 'cm-markdown-link' }),
-  Autolink: Decoration.mark({ class: 'cm-markdown-link' }),
+  Link: Decoration.mark({ class: 'md-link' }),
+  Autolink: Decoration.mark({ class: 'md-link' }),
 }
 const headingLines = Array.from({ length: 6 }, (_, index) => Decoration.line({
   class: `cm-markdown-heading cm-markdown-heading-${index + 1}`,
@@ -24,6 +24,8 @@ const headingLines = Array.from({ length: 6 }, (_, index) => Decoration.line({
 const quoteLine = Decoration.line({ class: 'cm-markdown-quote' })
 const codeLine = Decoration.line({ class: 'cm-markdown-code' })
 const fenceLine = Decoration.line({ class: 'cm-markdown-fence' })
+const codeStart = Decoration.line({ class: 'cm-markdown-code-start' })
+const codeEnd = Decoration.line({ class: 'cm-markdown-code-end' })
 
 class TextMarker extends WidgetType {
   constructor(private text: string) { super() }
@@ -32,7 +34,7 @@ class TextMarker extends WidgetType {
 
   toDOM() {
     const span = document.createElement('span')
-    span.className = 'cm-markdown-marker'
+    span.className = 'md-marker'
     span.textContent = this.text
     return span
   }
@@ -52,8 +54,12 @@ class TablePreview extends WidgetType {
   toDOM(view: EditorView) {
     const wrapper = document.createElement('div')
     wrapper.className = 'cm-markdown-table'
-    const preview = new DOMParser().parseFromString(renderMarkdown(this.source), 'text/html')
-    const table = preview.querySelector('table')
+    const rendered = renderMarkdown(this.source, {
+      imageLabel: description => description ? t('markdown.imageDescription', { description }) : t('markdown.imagePlaceholder'),
+      tableLabel: t('markdown.table'),
+    })
+    const preview = new DOMParser().parseFromString(rendered, 'text/html')
+    const table = preview.querySelector('.md-table-scroll')
     if (table) {
       for (const link of table.querySelectorAll('a')) link.removeAttribute('href')
       wrapper.append(table)
@@ -100,7 +106,11 @@ function decorations(state: EditorState, focused: boolean): DecorationSet {
     const heading = /^(?:ATX|Setext)Heading([1-6])$/.exec(name)
     if (heading) styleLines('heading', headingLines[Number(heading[1]) - 1], from, from)
     if (name === 'Blockquote') styleLines('quote', quoteLine, from, to)
-    if (name === 'CodeText') styleLines('code', codeLine, from, to)
+    if (name === 'FencedCode' || name === 'CodeBlock') {
+      styleLines('code', codeLine, from, to)
+      styleLines('code-start', codeStart, from, from)
+      styleLines('code-end', codeEnd, to, to)
+    }
     if (name === 'CodeMark' && node.parent?.name === 'FencedCode') styleLines('fence', fenceLine, from, to)
     const mark = marks[name]
     if (mark) ranges.push(mark.range(from, to))

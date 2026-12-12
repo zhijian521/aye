@@ -39,6 +39,8 @@ test('feature-local files only select their own tests', () => {
     ['src/features/project-todos/TaskDeleteButton.vue', 'todo-agenda'],
     ['src/features/project-todos/use-today-tasks.ts', 'home-tasks'],
     ['src/features/notes/NotesPage.vue', 'notes'],
+    ['src/shared/markdown/MarkdownDocument.vue', 'notes'],
+    ['src/shared/markdown/highlighting.ts', 'notes'],
     ['src/features/workbench/SortableBookmark.vue', 'bookmarks'],
     ['src/features/workbench/BookmarkCard.vue', 'bookmarks'],
     ['tests/note-catalog.spec.ts', 'notes'],

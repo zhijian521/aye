@@ -2,12 +2,14 @@
 import { activeLocale, t } from '../../localization'
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
-import { markdownKeymap, markdownLanguage, pasteURLAsLink } from '@codemirror/lang-markdown'
+import { syntaxHighlighting } from '@codemirror/language'
+import { markdown, markdownKeymap, markdownLanguage, pasteURLAsLink } from '@codemirror/lang-markdown'
 import { search, searchKeymap } from '@codemirror/search'
 import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers, placeholder } from '@codemirror/view'
 
+import { codeHighlighting, codeLanguage, sourceHighlighting } from '../../shared/markdown/highlighting'
+import '../../shared/markdown/markdown.css'
 import { editorPhrases } from './editor-phrases'
 import { liveMarkdown, refreshMarkdownLanguage, showMarkdownSource } from './live-markdown'
 
@@ -22,21 +24,25 @@ function editorLanguage() {
 }
 
 const extensions = [
-  history(), search(), keymap.of([...searchKeymap, ...historyKeymap, ...markdownKeymap, ...defaultKeymap]), markdownLanguage, pasteURLAsLink,
+  history(), search(), keymap.of([...searchKeymap, ...historyKeymap, ...markdownKeymap, ...defaultKeymap]), pasteURLAsLink,
+  markdown({ base: markdownLanguage, codeLanguages: info => codeLanguage(info).language,
+    addKeymap: false, completeHTMLTags: false, pasteURLAsLink: false }),
+  syntaxHighlighting(codeHighlighting),
   liveMarkdown, drawSelection(), EditorView.lineWrapping,
   EditorView.theme({
-    '&': { color: 'var(--zj-ink)' },
-    '.cm-content, .cm-gutters': { fontFamily: 'var(--zj-font)', fontSize: '15px', lineHeight: '1.75', fontWeight: '400' },
-    '.cm-scroller': { fontFamily: 'var(--zj-font)' },
-    '.cm-gutters': { border: 'none', background: 'var(--zj-control-track)', color: 'var(--zj-muted)' },
-    '.cm-activeLine': { background: 'var(--zj-control-track)' },
+    '&': { color: 'var(--md-ink)' },
+    '.cm-content, .cm-gutters': { fontFamily: 'var(--md-font)', fontSize: 'var(--md-text)', lineHeight: 'var(--md-leading)', fontWeight: '400' },
+    '.cm-scroller': { fontFamily: 'var(--md-font)' },
+    '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--md-ink)' },
+    '.cm-gutters': { border: 'none', background: 'var(--md-surface)', color: 'var(--md-muted)' },
+    '.cm-activeLine': { background: 'var(--md-surface)' },
     '&.cm-focused': { outline: 'none' },
   }),
   EditorView.updateListener.of(update => { if (update.docChanged) emit('change', update.state.doc.toString()) }),
 ]
 
 function sourceAppearance(enabled: boolean) {
-  return enabled ? [lineNumbers(), highlightActiveLine(), syntaxHighlighting(defaultHighlightStyle)] : []
+  return enabled ? [lineNumbers(), highlightActiveLine(), syntaxHighlighting(sourceHighlighting)] : []
 }
 
 function createState(doc: string) {
@@ -75,7 +81,7 @@ onBeforeUnmount(() => editor?.destroy())
 defineExpose({ focus: () => editor?.focus() })
 </script>
 
-<template><div ref="host" class="markdown-editor" :class="{ 'is-source': sourceMode }" /></template>
+<template><div ref="host" class="markdown-editor markdown-theme" :class="{ 'is-source': sourceMode }" /></template>
 
 <style scoped>
 .markdown-editor { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; }
@@ -85,33 +91,56 @@ defineExpose({ focus: () => editor?.focus() })
 }
 .markdown-editor :deep(.cm-content) {
   flex: 1 1 auto;
+  max-inline-size: var(--md-measure);
+  margin-inline: auto;
   min-inline-size: 0;
   padding: var(--notes-paper-padding);
 }
-.markdown-editor.is-source :deep(.cm-content) { padding-inline: 12px; font-family: ui-monospace, var(--zj-font); }
+.markdown-editor.is-source :deep(.cm-content) {
+  max-inline-size: none;
+  margin-inline: 0;
+  padding-inline: 12px;
+  font-family: var(--md-mono);
+}
 .markdown-editor :deep(.cm-line) { padding-inline: 0; }
 .markdown-editor :deep(.cm-markdown-heading) { line-height: 1.4; padding-block: .24em; }
-.markdown-editor :deep(.cm-markdown-heading-1) { font-size: 25px; }
-.markdown-editor :deep(.cm-markdown-heading-2) { font-size: 21px; }
-.markdown-editor :deep(.cm-markdown-heading-3) { font-size: 18px; }
+.markdown-editor :deep(.cm-markdown-heading-1) { font-size: var(--md-h1); }
+.markdown-editor :deep(.cm-markdown-heading-2) { font-size: var(--md-h2); }
+.markdown-editor :deep(.cm-markdown-heading-3) { font-size: var(--md-h3); }
 .markdown-editor :deep(.cm-markdown-heading-4),
 .markdown-editor :deep(.cm-markdown-heading-5),
-.markdown-editor :deep(.cm-markdown-heading-6) { font-size: 16px; }
-.markdown-editor :deep(.cm-markdown-strong) { text-decoration: underline; text-decoration-color: var(--zj-focus); text-underline-offset: 3px; }
-.markdown-editor :deep(.cm-markdown-link) { color: var(--zj-focus); text-decoration: underline; text-underline-offset: 3px; }
-.markdown-editor :deep(.cm-markdown-marker) { color: var(--zj-muted); }
-.markdown-editor :deep(.cm-markdown-quote) { border-inline-start: 3px solid var(--zj-border); padding-inline-start: 10px; }
-.markdown-editor :deep(.cm-markdown-inline-code), .markdown-editor :deep(.cm-markdown-code), .markdown-editor :deep(.cm-markdown-fence) {
-  background: var(--zj-control-track);
-  font-family: ui-monospace, var(--zj-font);
+.markdown-editor :deep(.cm-markdown-heading-6) { font-size: var(--md-h4); }
+.markdown-editor :deep(.md-link) { text-decoration: underline; }
+.markdown-editor :deep(.cm-markdown-quote) {
+  padding-inline-start: 10px;
+  border-inline-start: 3px solid var(--md-link);
+  background: var(--md-surface);
 }
-.markdown-editor :deep(.cm-markdown-code), .markdown-editor :deep(.cm-markdown-fence) { padding-inline: 8px; }
-.markdown-editor :deep(.cm-markdown-fence) { color: var(--zj-muted); font-size: 12px; }
-.markdown-editor :deep(.cm-markdown-inline-code) { border-radius: 3px; }
-.markdown-editor :deep(.cm-markdown-table) { display: grid; gap: 4px; overflow: auto; white-space: normal; padding-block: 4px; }
-.markdown-editor :deep(.cm-markdown-table table) { inline-size: max-content; max-inline-size: 100%; border-collapse: collapse; }
-.markdown-editor :deep(.cm-markdown-table :is(th, td)) { padding: 5px 10px; border: 1px solid var(--notes-paper-rule); overflow-wrap: anywhere; }
-.markdown-editor :deep(.cm-markdown-table th) { background: var(--zj-control-track); }
+.markdown-editor :deep(.cm-markdown-code), .markdown-editor :deep(.cm-markdown-fence) {
+  padding-inline: 10px;
+  border-inline: 1px solid var(--md-rule);
+  background: var(--md-surface);
+  font: 400 var(--md-code-size) / var(--md-code-leading) var(--md-mono);
+}
+.markdown-editor :deep(.cm-markdown-fence) { color: var(--md-muted); }
+.markdown-editor :deep(.cm-markdown-code-start) {
+  border-block-start: 1px solid var(--md-rule);
+  border-start-start-radius: var(--md-radius);
+  border-start-end-radius: var(--md-radius);
+}
+.markdown-editor :deep(.cm-markdown-code-end) {
+  border-block-end: 1px solid var(--md-rule);
+  border-end-start-radius: var(--md-radius);
+  border-end-end-radius: var(--md-radius);
+}
+.markdown-editor :deep(.cm-markdown-table) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  white-space: normal;
+  padding-block: 4px;
+}
+.markdown-editor :deep(.cm-markdown-table :is(th, td)) { overflow-wrap: anywhere; }
 .markdown-editor :deep(.cm-markdown-table-edit) {
   justify-self: start;
   padding: 2px 4px;

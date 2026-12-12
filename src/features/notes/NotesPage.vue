@@ -12,13 +12,13 @@ import NotesSyncDialog from './NotesSyncDialog.vue'
 import { descendants, maxBackupBytes, maxBodyBytes } from './notes-data'
 import { downloadNotesFile } from './notes-workspace'
 import type { NotesWorkspace } from './notes-workspace'
-import { renderMarkdown } from './markdown'
 import { discardDraft, readDrafts } from './notes-storage'
 import type { NotesDraft } from './notes-storage'
 import { useNoteEditor } from './use-note-editor'
 
 const props = defineProps<{ workspace: NotesWorkspace; openExternal?: (url: string) => Promise<void> }>()
 const syncOpen = defineModel<boolean>('syncOpen', { required: true })
+const MarkdownDocument = defineAsyncComponent(() => import('../../shared/markdown/MarkdownDocument.vue'))
 const MarkdownEditor = defineAsyncComponent(() => import('./MarkdownEditor.vue'))
 const { current, selected, live, tree, loading, error, directoryOpen, destination, library, trash, sync } = props.workspace
 const { status: syncStatus, message: syncMessage, conflict } = sync
@@ -81,7 +81,6 @@ const folderChoices = computed(() => {
 })
 const actionTitleKeys = { folder: 'notes.newFolder', rename: 'notes.rename', move: 'notes.moveToFolder', import: 'notes.importMarkdown', restore: 'notes.restoreBackup' } as const
 const previewTooLarge = computed(() => reading.value && new TextEncoder().encode(body.value).length > maxBodyBytes)
-const rendered = computed(() => reading.value && !previewTooLarge.value ? renderMarkdown(body.value) : '')
 const deleteDescription = computed(() => {
   if (!deleting.value) return ''
   const { item, permanent } = deleting.value
@@ -298,12 +297,9 @@ function keyboard(event: KeyboardEvent) {
   }
 }
 
-async function openLink(event: MouseEvent) {
-  if (!props.openExternal || !(event.target instanceof Element)) return
-  const link = event.target.closest('a')
-  if (!link) return
-  event.preventDefault()
-  await perform(() => props.openExternal!(link.href))
+async function openLink(url: string) {
+  const openExternal = props.openExternal
+  if (openExternal) await perform(() => openExternal(url))
 }
 </script>
 
@@ -368,7 +364,8 @@ async function openLink(event: MouseEvent) {
               </section>
               <section v-if="reading" class="preview-panel" :aria-label="t('notes.readingRegion')">
                 <p v-if="previewTooLarge" class="empty-preview">{{ t('notes.bodyTooLarge') }}</p>
-                <article v-else-if="body.trim()" class="note-reading" @click="openLink" v-html="rendered" />
+                <MarkdownDocument v-else-if="body.trim()" class="note-reading" :source="body"
+                  :handle-links="!!openExternal" @open-link="openLink" />
                 <p v-else class="empty-preview">{{ t('notes.emptyBody') }}</p>
               </section>
             </template>
@@ -543,15 +540,7 @@ async function openLink(event: MouseEvent) {
 .write-panel, .preview-panel { grid-row: 2; display: grid; min-inline-size: 0; min-block-size: 0; }
 .write-panel { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .preview-panel { overflow: auto; }
-.note-reading { min-inline-size: 0; padding: var(--notes-paper-padding); font-size: 15px; line-height: 1.75; overflow-wrap: anywhere; }
-.note-reading :deep(h1), .note-reading :deep(h2), .note-reading :deep(h3) { line-height: 1.35; margin-block: 1.15em .4em; }
-.note-reading :deep(:first-child) { margin-block-start: 0; }
-.note-reading :deep(strong) { text-decoration: underline; text-decoration-color: var(--zj-focus); text-underline-offset: 3px; }
-.note-reading :deep(pre) { overflow: auto; padding: 10px; background: var(--zj-control-track); border-radius: 6px; }
-.note-reading :deep(blockquote) { margin-inline: 0; padding-inline-start: 12px; border-inline-start: 3px solid var(--zj-border); }
-.note-reading :deep(table) { display: block; border-collapse: collapse; overflow: auto; }
-.note-reading :deep(td), .note-reading :deep(th) { padding: 4px 8px; border: 1px solid var(--zj-border); text-align: start; }
-.note-reading :deep(a) { color: var(--zj-focus); text-underline-offset: 3px; }
+.note-reading { --md-padding: var(--notes-paper-padding); }
 .empty-preview { margin: 16px; color: var(--zj-muted); font-size: 13px; }
 .folder-page { --zj-panel-padding: 16px var(--notes-paper-inset); grid-template-rows: auto minmax(0, 1fr); overflow: auto; gap: 12px; }
 .folder-page header { border-block-end: 1px solid var(--notes-paper-rule); padding-block-end: 12px; }

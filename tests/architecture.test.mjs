@@ -12,9 +12,10 @@ const configPath = join(root, 'tsconfig.json')
 const config = ts.readConfigFile(configPath, ts.sys.readFile)
 const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, root)
 const layers = {
-  app: ['app', 'desktop', 'features', 'localization', 'ui'],
+  app: ['app', 'desktop', 'features', 'localization', 'shared', 'ui'],
   desktop: ['desktop', 'contracts', 'localization', 'ui'],
-  features: ['features', 'contracts', 'localization', 'ui'],
+  features: ['features', 'contracts', 'localization', 'shared', 'ui'],
+  shared: ['shared', 'localization', 'ui'],
   contracts: ['contracts'],
   localization: ['localization'],
   ui: ['ui'],
@@ -96,6 +97,13 @@ test('the boundary check detects type, lazy and re-export dependencies', () => {
   assert.deepEqual(importsOf(source, contents).filter((specifier) => boundaryError(source, targetOf(source, specifier), specifier)), [
     '../../app/pages', '@tauri-apps/api/core', '../other/state',
   ])
+})
+
+test('shared Markdown is available to features and cannot import them or enter the UI package', () => {
+  const markdown = join(src, 'shared', 'markdown', 'render.ts')
+  assert.equal(boundaryError(join(src, 'features', 'notes', 'NotesPage.vue'), markdown, '../../shared/markdown/render'), undefined)
+  assert.match(boundaryError(markdown, join(src, 'features', 'notes', 'notes-data.ts'), '../../features/notes/notes-data'), /cannot depend/)
+  assert.match(boundaryError(join(src, 'ui', 'index.ts'), markdown, '../shared/markdown/render'), /cannot depend/)
 })
 
 test('the app and component package do not depend on a separate icon library', async () => {

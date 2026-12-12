@@ -1,5 +1,14 @@
 /* Alternate palettes; Stone uses the standalone defaults in ui/theme.css. */
 
+/* Miniatures must not inherit optional finishes from the active workspace. */
+:where([data-aye-swatch]) {
+  --aye-key-light: initial;
+  --aye-nav-tint: initial;
+  --aye-panel-shadow: initial;
+  --aye-canvas-finish: initial;
+  --aye-home-finish: initial;
+}
+
 /* 宣纸朱印 */
 [data-aye-theme='seal'], [data-aye-swatch='seal'] {
   --aye-frame: #e9ddc9;
@@ -8,7 +17,7 @@
   --aye-rail: #26231f;
   --aye-rail-key: #da5439;
   --aye-accent: #9d3325;
-  --aye-ink: #29221d;
+  --aye-ink: #37302a;
   --aye-muted: #5d5046;
   --aye-key-ink: #14141a;
 }
@@ -21,7 +30,7 @@
   --aye-rail: #242126;
   --aye-rail-key: #c63766;
   --aye-accent: #91224b;
-  --aye-ink: #242024;
+  --aye-ink: #322e32;
   --aye-muted: #534c54;
   --aye-key-ink: #fffbf5;
 }
@@ -48,8 +57,133 @@
   --aye-rail-key: #d5a452;
   --aye-accent: #815327;
   --aye-ink: #233239;
-  --aye-muted: #394c53;
+  --aye-muted: #36484f;
   --aye-key-ink: #14141a;
+}
+
+/* 薄荷初晴 */
+[data-aye-theme='mint'], [data-aye-swatch='mint'] {
+  --aye-frame: #cce3da;
+  --aye-canvas: #e4f0e9;
+  --aye-canvas-finish: linear-gradient(132deg, #dbeccf, transparent 27%, transparent 72%, #d0e9e6);
+  --aye-overlay: #edf5f0;
+  --aye-rail: #154541;
+  --aye-rail-key: #7dceaf;
+  --aye-key-light: #c3e49c;
+  --aye-nav-tint: #9ad8bd;
+  --aye-accent: #076756;
+  --aye-ink: #1c3c36;
+  --aye-muted: #375a52;
+  --aye-key-ink: #103e33;
+  --aye-panel-shadow: inset 0 1px #ffffffb3, 0 5px 14px -5px #1d72552b;
+}
+
+/* 云白钴蓝 */
+[data-aye-theme='cobalt'], [data-aye-swatch='cobalt'] {
+  --aye-frame: #e8edf3;
+  --aye-canvas: #d4dfe9;
+  --aye-overlay: #f0f4f8;
+  --aye-rail: #132b4b;
+  --aye-rail-key: #174ba9;
+  --aye-key-light: #2966cb;
+  --aye-nav-tint: #b5ceef;
+  --aye-accent: #174da7;
+  --aye-ink: #2c4057;
+  --aye-muted: #4b5e74;
+  --aye-key-ink: #ffffff;
+  --aye-panel-shadow: 0 0 0 1px #143c7210, 0 2px 5px #102e5510;
+}
+
+/* 杏桃花信 */
+[data-aye-theme='apricot'], [data-aye-swatch='apricot'] {
+  --aye-frame: #ecd7d2;
+  --aye-canvas: #f5ebe1;
+  --aye-canvas-finish: linear-gradient(158deg, #f2dfc0, transparent 24%, transparent 73%, #ecd6dc);
+  --aye-overlay: #f8efea;
+  --aye-rail: #54313f;
+  --aye-rail-key: #df918d;
+  --aye-key-light: #efc79f;
+  --aye-nav-tint: #edb9ae;
+  --aye-accent: #973f54;
+  --aye-ink: #4a3037;
+  --aye-muted: #694854;
+  --aye-key-ink: #522335;
+  --aye-panel-shadow: inset 0 1px #fffbf4d9, 0 6px 18px -6px #8b40452e;
+}
+
+/* 雾中鸢尾 */
+[data-aye-theme='iris'], [data-aye-swatch='iris'] {
+  --aye-frame: #dcd9eb;
+  --aye-canvas: #eeedf6;
+  --aye-canvas-finish: linear-gradient(115deg, #d8e7f1, transparent 38%, #eae1ef);
+  --aye-overlay: #f1eff8;
+  --aye-rail: #363552;
+  --aye-rail-key: #b8aff4;
+  --aye-key-light: #bddce9;
+  --aye-nav-tint: #bec6ec;
+  --aye-accent: #5a4994;
+  --aye-ink: #393452;
+  --aye-muted: #514d68;
+  --aye-key-ink: #252443;
+  --aye-panel-shadow: inset 0 1px #ffffffbf, 0 4px 16px -6px #45378336;
+}
+
+/* 青花听雨 */
+[data-aye-theme='porcelain'], [data-aye-swatch='porcelain'] {
+  --aye-frame: #c3d5db;
+  --aye-canvas: #e5ebe9;
+  --aye-canvas-finish: linear-gradient(225deg, #ccdee8, transparent 35%);
+  --aye-home-finish:
+    linear-gradient(225deg, transparent, var(--aye-canvas) 30%),
+    repeating-radial-gradient(ellipse at 100% 0%, #36639629 0 1px, transparent 1px 6px, #36639629 6px 7px, transparent 7px 22px),
+    linear-gradient(225deg, #abc6db, transparent 35%);
+  --aye-overlay: #e7eeee;
+  --aye-rail: #192f51;
+  --aye-rail-key: #a54035;
+  --aye-key-light: #b34e43;
+  --aye-nav-tint: #91b5d6;
+  --aye-accent: #235087;
+  --aye-ink: #20354a;
+  --aye-muted: #3e5364;
+  --aye-key-ink: #fff9eb;
+  --aye-panel-shadow: inset 0 1px #f3ffff99, 0 1px 0 #345c8240, 0 4px 10px -4px #274f7238;
+}
+
+/* 竹影煎茶 */
+[data-aye-theme='bamboo'], [data-aye-swatch='bamboo'] {
+  --aye-frame: #d5ddc9;
+  --aye-canvas: #ecedda;
+  --aye-canvas-finish: linear-gradient(135deg, #dae4c5, transparent 36%);
+  --aye-home-finish:
+    linear-gradient(135deg, transparent, var(--aye-canvas) 30%),
+    linear-gradient(114deg, #778f6229 7%, transparent 7.2% 10%, #778f6224 10.2% 12%, transparent 12.2%),
+    linear-gradient(106deg, #93a97157 13%, transparent 13.2% 16%, #879e691c 16.2% 18%, transparent 18.2%);
+  --aye-overlay: #edf0e3;
+  --aye-rail: #283f31;
+  --aye-rail-key: #d6b06c;
+  --aye-key-light: #edda94;
+  --aye-nav-tint: #afc59b;
+  --aye-accent: #386042;
+  --aye-ink: #303d30;
+  --aye-muted: #4c5946;
+  --aye-key-ink: #30371d;
+  --aye-panel-shadow: inset 0 1px #ffffed99, 0 4px 12px -4px #354a2c35;
+}
+
+/* 燕麦橙光 */
+[data-aye-theme='oat'], [data-aye-swatch='oat'] {
+  --aye-frame: #eae7df;
+  --aye-canvas: #d8d5cd;
+  --aye-overlay: #f1efe9;
+  --aye-rail: #292a2c;
+  --aye-rail-key: #ec8849;
+  --aye-key-light: #f5ab66;
+  --aye-nav-tint: #efc5a3;
+  --aye-accent: #964319;
+  --aye-ink: #383736;
+  --aye-muted: #60594f;
+  --aye-key-ink: #30241d;
+  --aye-panel-shadow: 0 0 0 1px #44352212, 0 2px 3px #493c2914;
 }
 
 /* 黑漆螺钿 */
@@ -60,8 +194,8 @@
   --aye-rail: #0e1419;
   --aye-rail-key: #87dac2;
   --aye-accent: #d8b6eb;
-  --aye-ink: #f3efe7;
-  --aye-muted: #bdcac6;
+  --aye-ink: #dfded7;
+  --aye-muted: #adbeb9;
   --aye-key-ink: #14141a;
 }
 
@@ -71,10 +205,10 @@
   --aye-canvas: #19191b;
   --aye-overlay: #343435;
   --aye-rail: #101012;
-  --aye-rail-key: #fdc247;
+  --aye-rail-key: #eab14b;
   --aye-accent: #f1b851;
-  --aye-ink: #f5eee1;
-  --aye-muted: #c3bdb2;
+  --aye-ink: #e1dacf;
+  --aye-muted: #bab5aa;
   --aye-key-ink: #14141a;
 }
 
@@ -84,9 +218,172 @@
   --aye-canvas: #2c1926;
   --aye-overlay: #553347;
   --aye-rail: #21131e;
-  --aye-rail-key: #bae672;
+  --aye-rail-key: #adce70;
   --aye-accent: #ff9baf;
-  --aye-ink: #fce9e7;
+  --aye-ink: #ecd9d9;
   --aye-muted: #d9b9c7;
   --aye-key-ink: #14141a;
+}
+
+/* 极光脉冲 */
+[data-aye-theme='aurora'], [data-aye-swatch='aurora'] {
+  --aye-frame: #18263f;
+  --aye-canvas: #10182c;
+  --aye-canvas-finish:
+    linear-gradient(152deg, #483d9191, transparent 25%),
+    linear-gradient(213deg, #06566380, transparent 27%);
+  --aye-overlay: #223451;
+  --aye-rail: #090e23;
+  --aye-rail-key: #56c8cc;
+  --aye-key-light: #9b96e7;
+  --aye-nav-tint: #274c65;
+  --aye-accent: #73cbd9;
+  --aye-ink: #cddbeb;
+  --aye-muted: #9eafca;
+  --aye-key-ink: #0b1833;
+  --aye-panel-shadow: inset 0 1px #77e1ff3d, 0 0 0 1px #9ca6ff12, 0 6px 18px -4px #04071c80;
+}
+
+/* 孔雀鎏金 */
+[data-aye-theme='malachite'], [data-aye-swatch='malachite'] {
+  --aye-frame: #153a32;
+  --aye-canvas: #0d2522;
+  --aye-canvas-finish: linear-gradient(142deg, #194336, transparent 39%, #0b1b1c);
+  --aye-overlay: #214a40;
+  --aye-rail: #091e1c;
+  --aye-rail-key: #d3b274;
+  --aye-key-light: #ebd49f;
+  --aye-nav-tint: #34594a;
+  --aye-accent: #dbbf88;
+  --aye-ink: #e5e4d7;
+  --aye-muted: #acc2b8;
+  --aye-key-ink: #162f27;
+  --aye-panel-shadow: inset 0 1px #fbe4ab33, 0 5px 14px -4px #02171080;
+}
+
+/* 碳黑竞速 */
+[data-aye-theme='carbon'], [data-aye-swatch='carbon'] {
+  --aye-frame: #252629;
+  --aye-canvas: #191a1d;
+  --aye-canvas-finish:
+    linear-gradient(120deg, var(--aye-canvas) 64%, transparent 100%),
+    repeating-linear-gradient(120deg, #ffffff08 0 1px, transparent 1px 6px);
+  --aye-overlay: #323337;
+  --aye-rail: #0c0d0f;
+  --aye-rail-key: #eb6453;
+  --aye-key-light: #ef916d;
+  --aye-nav-tint: #553431;
+  --aye-accent: #ed8575;
+  --aye-ink: #d5d7dc;
+  --aye-muted: #abaeb7;
+  --aye-key-ink: #210f0e;
+  --aye-panel-shadow: inset 0 1px #ffffff1f, 0 1px 0 #0009, 0 3px 6px #0003;
+}
+
+/* 暮色可可 */
+[data-aye-theme='cocoa'], [data-aye-swatch='cocoa'] {
+  --aye-frame: #403231;
+  --aye-canvas: #281f21;
+  --aye-canvas-finish: linear-gradient(155deg, #3c2a28, transparent 35%, #221d25);
+  --aye-overlay: #513f3d;
+  --aye-rail: #20191d;
+  --aye-rail-key: #e0a182;
+  --aye-key-light: #eac5a9;
+  --aye-nav-tint: #644b41;
+  --aye-accent: #e4b395;
+  --aye-ink: #ebdfd5;
+  --aye-muted: #cfb8ad;
+  --aye-key-ink: #37201e;
+  --aye-panel-shadow: inset 0 1px #ffdac526, 0 6px 18px -4px #140b0f8c;
+}
+
+/* 朱墙琉璃 */
+[data-aye-theme='vermilion'], [data-aye-swatch='vermilion'] {
+  --aye-frame: #49282c;
+  --aye-canvas: #301d24;
+  --aye-canvas-finish: linear-gradient(160deg, #642c2a, transparent 42%, #241e28);
+  --aye-home-finish:
+    linear-gradient(180deg, #dbb17155 1px, transparent 1px 5px, #dbb17124 5px 6px, transparent 6px),
+    var(--aye-canvas-finish);
+  --aye-overlay: #5c3638;
+  --aye-rail: #251b22;
+  --aye-rail-key: #de9a50;
+  --aye-key-light: #f0cc8b;
+  --aye-nav-tint: #863e34;
+  --aye-accent: #eabe7d;
+  --aye-ink: #ead9c5;
+  --aye-muted: #d3b5a5;
+  --aye-key-ink: #482321;
+  --aye-panel-shadow: inset 0 1px #e8b1614d, 0 1px 0 #100c11a8, 0 4px 12px #21121850;
+}
+
+/* 敦煌岩彩 */
+[data-aye-theme='dunhuang'], [data-aye-swatch='dunhuang'] {
+  --aye-frame: #243d42;
+  --aye-canvas: #162d35;
+  --aye-canvas-finish: linear-gradient(215deg, #314941, transparent 38%);
+  --aye-home-finish:
+    linear-gradient(215deg, transparent, var(--aye-canvas) 33%),
+    radial-gradient(ellipse 66% 56% at 110% -19%, #9e5942 55%, #d29f61 55.3% 56%, #45594e 56.3% 61%, #a78754 61.3% 61.6%, #2a5856 62%, transparent 92%);
+  --aye-overlay: #304b50;
+  --aye-rail: #16272d;
+  --aye-rail-key: #de865e;
+  --aye-key-light: #e6bb7c;
+  --aye-nav-tint: #395e5a;
+  --aye-accent: #eda67c;
+  --aye-ink: #e2e0cf;
+  --aye-muted: #b3c9c3;
+  --aye-key-ink: #392421;
+  --aye-panel-shadow: inset 0 1px #89c8ba44, 0 4px 12px -3px #07161b7a;
+}
+
+/* 北境霜蓝 */
+[data-aye-theme='frost'], [data-aye-swatch='frost'] {
+  --aye-frame: #303c50;
+  --aye-canvas: #232d3d;
+  --aye-overlay: #3a485d;
+  --aye-rail: #1a2332;
+  --aye-rail-key: #82b7db;
+  --aye-key-light: #a5d9cf;
+  --aye-nav-tint: #435a74;
+  --aye-accent: #9bc8ee;
+  --aye-ink: #dbe3eb;
+  --aye-muted: #b7c7d9;
+  --aye-key-ink: #1a3045;
+  --aye-panel-shadow: inset 0 1px #b3cbdf30, 0 2px 5px #1320324d;
+}
+
+/* 暮紫霞光 */
+[data-aye-theme='dusk'], [data-aye-swatch='dusk'] {
+  --aye-frame: #392f49;
+  --aye-canvas: #241e34;
+  --aye-canvas-finish:
+    linear-gradient(157deg, #94566a99, transparent 27%),
+    linear-gradient(205deg, #56488794, transparent 35%);
+  --aye-overlay: #483d59;
+  --aye-rail: #1d172b;
+  --aye-rail-key: #bb9ddb;
+  --aye-key-light: #f0b49e;
+  --aye-nav-tint: #61486a;
+  --aye-accent: #d1abe8;
+  --aye-ink: #e3daeb;
+  --aye-muted: #c4b6d3;
+  --aye-key-ink: #31213e;
+  --aye-panel-shadow: inset 0 1px #f8d6fc33, 0 4px 16px -4px #170e2466;
+}
+
+/* 青柠石墨 */
+[data-aye-theme='lime'], [data-aye-swatch='lime'] {
+  --aye-frame: #2a302f;
+  --aye-canvas: #1d2121;
+  --aye-overlay: #38413e;
+  --aye-rail: #131817;
+  --aye-rail-key: #b4cd63;
+  --aye-key-light: #d1df82;
+  --aye-nav-tint: #485433;
+  --aye-accent: #bfd677;
+  --aye-ink: #d5dcd9;
+  --aye-muted: #adbcb6;
+  --aye-key-ink: #232e1b;
+  --aye-panel-shadow: 0 0 0 1px #a7c6b519, 0 2px 4px #0a111038;
 }

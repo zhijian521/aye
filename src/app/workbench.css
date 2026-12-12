@@ -41,6 +41,10 @@ body { margin: 0; }
   padding-top: 0;
 }
 .workspace-page-content { padding: var(--workspace-page-padding); }
+.workbench > .workspace > .shell-window > .shell-main { background-image: var(--aye-canvas-finish, none); }
+.workbench > .workspace > .shell-window > .shell-main:has(.workbench-dashboard) {
+  background-image: var(--aye-home-finish, var(--aye-canvas-finish, none));
+}
 .workspace-page:focus { outline: none; }
 .shell-main:has(:is(.project-todos-page, .notes-page, .workbench-dashboard)),
 .workspace-page:has(> .workspace-page-content > :is(.project-todos-page, .notes-page, .workbench-dashboard)),

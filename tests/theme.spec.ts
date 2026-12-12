@@ -19,7 +19,7 @@ function luminance(color: string) {
     (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4), 0)
 }
 
-test('the eight retained palettes match live surfaces and can revert without remounting', async ({ page }) => {
+test('all palettes match live surfaces and can revert without remounting', async ({ page }) => {
   await page.goto('/')
   await openSettings(page)
   const shell = page.locator('.workspace')
@@ -27,13 +27,16 @@ test('the eight retained palettes match live surfaces and can revert without rem
   const main = shell.locator('.shell-main')
   const rail = shell.locator('.rail-nav')
   const gray = await rail.evaluate(el => getComputedStyle(el).backgroundImage)
-  await expect(settings(page).getByRole('radiogroup', { name: '外观主题' }).getByRole('radio')).toHaveCount(8)
+  const light = ['stone', 'seal', 'letterpress', 'atlas', 'kintsugi', 'mint', 'cobalt', 'apricot', 'iris', 'porcelain', 'bamboo', 'oat']
+  const dark = ['nacre', 'sodium', 'melon', 'aurora', 'malachite', 'carbon', 'cocoa', 'vermilion', 'dunhuang', 'frost', 'dusk', 'lime']
+  const ids = [...light, ...dark]
+  await expect(settings(page).getByRole('radiogroup', { name: '外观主题' }).getByRole('radio')).toHaveCount(ids.length)
   const swatches = settings(page).locator('.theme-swatch')
-  await expect(settings(page).locator('.plate-no')).toHaveText(['01', '02', '03', '04', '05', '06', '07', '08'])
+  await expect(settings(page).locator('.plate-no')).toHaveText(ids.map((_, i) => String(i + 1).padStart(2, '0')))
   expect(await swatches.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-aye-swatch'))))
-    .toEqual(['stone', 'seal', 'letterpress', 'atlas', 'kintsugi', 'nacre', 'sodium', 'melon'])
+    .toEqual(ids)
   expect(await swatches.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-aye-mode'))))
-    .toEqual(['light', 'light', 'light', 'light', 'light', 'dark', 'dark', 'dark'])
+    .toEqual([...light.map(() => 'light'), ...dark.map(() => 'dark')])
   const stone = settings(page).getByRole('radio', { name: '01 原岩灰' })
   await expect(stone).toBeChecked()
   const all = new Set<string>()
@@ -42,7 +45,10 @@ test('the eight retained palettes match live surfaces and can revert without rem
     const colors = await tile.evaluate(el => ({
       frame: getComputedStyle(el).backgroundColor,
       canvas: getComputedStyle(el.querySelector('.swatch-canvas')!).backgroundColor,
+      finish: getComputedStyle(el.querySelector('.swatch-canvas')!).backgroundImage,
+      homeOnly: Boolean(getComputedStyle(el).getPropertyValue('--aye-home-finish')),
       rail: getComputedStyle(el.querySelector('.swatch-rail')!).backgroundImage,
+      key: getComputedStyle(el.querySelector('.swatch-rail i')!).backgroundImage,
     }))
     all.add(colors.canvas)
     await tile.click()
@@ -51,39 +57,83 @@ test('the eight retained palettes match live surfaces and can revert without rem
     await expect(shell).toHaveCSS('color-scheme', palette.mode)
     await expect(page.locator('html')).toHaveCSS('background-color', colors.frame)
     await expect(main).toHaveCSS('background-color', colors.canvas)
+    if (colors.homeOnly) await expect(main).not.toHaveCSS('background-image', colors.finish)
+    else await expect(main).toHaveCSS('background-image', colors.finish)
     await expect(settings(page)).toHaveCSS('background-color', colors.frame)
     await expect(rail).toHaveCSS('background-image', colors.rail)
+    await expect(shell.locator('.rail-settings')).toHaveCSS('background-image', colors.key)
     expect(await instance?.evaluate(element => element.isConnected)).toBe(true)
   }
-  expect(all.size).toBe(8)
+  expect(all.size).toBe(ids.length)
   await page.reload()
-  await expect(page.locator('html')).toHaveAttribute('data-aye-theme', 'melon')
+  await expect(page.locator('html')).toHaveAttribute('data-aye-theme', 'lime')
   await openSettings(page)
-  await expect(settings(page).getByRole('radio', { name: '08 午夜西瓜' })).toBeChecked()
+  await expect(settings(page).getByRole('radio', { name: '24 青柠石墨' })).toBeChecked()
   const stoneSwatch = settings(page).locator('[data-aye-swatch="stone"]')
   await expect(stoneSwatch).toHaveCSS('color-scheme', 'light')
   await expect(stoneSwatch).toHaveCSS('background-color', 'rgb(168, 168, 168)')
+  await expect(stoneSwatch.locator('.swatch-canvas')).toHaveCSS('background-image', 'none')
   await stoneSwatch.click()
   await expect(stone).toBeChecked()
   await expect(main).toHaveCSS('background-color', 'rgb(163, 163, 163)')
   await expect(rail).toHaveCSS('background-image', gray)
 })
 
-test('each plate has readable surface text, action labels and selected rail glyphs', async ({ page }) => {
+test('the decorative preview matches the dashboard and clears behind note controls', async ({ page }) => {
   await page.goto('/')
   await openSettings(page)
-  const samples = await settings(page).locator('.theme-swatch').evaluateAll(nodes => nodes.flatMap(el => {
-    const color = (token: string) => getComputedStyle(el).getPropertyValue('--' + token).trim()
-    const keyInk = color('zj-rail-current-ink')
-    return [
-      ...['zj-main-surface', 'zj-surface', 'zj-select-menu'].flatMap(bg => ['zj-ink', 'zj-muted'].map(fg => [color(fg), color(bg)])),
-      [color('zj-button-primary-ink'), color('zj-button-primary-surface')],
-      ...(keyInk ? [[keyInk, color('aye-rail-key')]] : []),
-    ]
-  }))
-  for (const [fg, bg] of samples) {
+  const tile = settings(page).locator('[data-aye-swatch="dunhuang"] .swatch-canvas')
+  const finish = await tile.evaluate(el => getComputedStyle(el).backgroundImage)
+  expect(finish).toContain('radial-gradient')
+  await tile.click()
+  await primaryNav(page).getByRole('button', { name: '工作台', exact: true }).click()
+  const main = page.locator('.workspace .shell-main')
+  await expect(main).toHaveCSS('background-image', finish)
+  await page.getByRole('button', { name: '笔记文档', exact: true }).click()
+  await expect(page.getByRole('region', { name: '笔记工作区' })).toBeVisible()
+  await expect(main).not.toHaveCSS('background-image', /radial-gradient/)
+  await expect(page.locator('html')).toHaveAttribute('data-aye-theme', 'dunhuang')
+})
+
+test('each palette keeps text, code comments, button states and rail glyphs readable', async ({ page }) => {
+  await page.goto('/')
+  await openSettings(page)
+  const samples = await settings(page).locator('.theme-swatch').evaluateAll(nodes => {
+    // Resolve color-mix() and composite the translucent code block over the note paper.
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+    return nodes.flatMap(el => {
+      const style = getComputedStyle(el)
+      function paint(...tokens: string[]) {
+        ctx.clearRect(0, 0, 1, 1)
+        for (const token of tokens) {
+          const color = style.getPropertyValue('--' + token).trim()
+          if (!CSS.supports('color', color)) throw new Error(`Invalid ${token}: ${color}`)
+          ctx.fillStyle = color
+          ctx.fillRect(0, 0, 1, 1)
+        }
+        const [red, green, blue] = ctx.getImageData(0, 0, 1, 1).data
+        return `rgb(${red}, ${green}, ${blue})`
+      }
+      const sample = (ink: string, surface: string, minimum = 4.5, base?: string) => ({
+        theme: el.getAttribute('data-aye-swatch'), ink, surface, minimum,
+        fg: paint(ink), bg: base ? paint(base, surface) : paint(surface),
+      })
+      const pairs = ['zj-main-surface', 'zj-surface', 'zj-select-menu'].flatMap(bg => [
+        sample('zj-ink', bg), sample('zj-muted', bg), sample('zj-focus', bg, 3),
+      ])
+      pairs.push(sample('zj-muted', 'zj-control-track', 4.5, 'zj-surface'))
+      for (const state of ['surface', 'hover', 'pressed']) {
+        pairs.push(sample('zj-button-primary-ink', 'zj-button-primary-' + state))
+      }
+      if (style.getPropertyValue('--zj-rail-current-ink')) pairs.push(sample('zj-rail-current-ink', 'aye-rail-key'))
+      if (style.getPropertyValue('--aye-key-light')) pairs.push(sample('zj-rail-current-ink', 'aye-key-light'))
+      if (style.getPropertyValue('--aye-nav-tint')) pairs.push(sample('zj-ink', 'aye-nav-tint'))
+      return pairs
+    })
+  })
+  for (const { theme, ink, surface, fg, bg, minimum } of samples) {
     const lum = [luminance(fg), luminance(bg)]
-    expect((Math.max(...lum) + .05) / (Math.min(...lum) + .05), fg + ' on ' + bg).toBeGreaterThanOrEqual(4.5)
+    expect.soft((Math.max(...lum) + .05) / (Math.min(...lum) + .05), `${theme}: ${ink} on ${surface}`).toBeGreaterThanOrEqual(minimum)
   }
 })
 
@@ -132,6 +182,12 @@ test('retired preferences fall back; keyboard preview fits the narrow, reduced-m
   const tile = settings(page).locator('label:has(input:checked) .theme-tile')
   await expect(tile).toHaveCSS('outline-style', 'solid')
   await expect(tile).toHaveCSS('transition-duration', '0s')
+  await next.press('ArrowLeft')
+  await stone.press('ArrowLeft')
+  const last = settings(page).getByRole('radio', { name: '24 青柠石墨' })
+  await expect(last).toBeFocused()
+  await expect(last).toBeChecked()
+  await expect(tile).toBeInViewport()
   expect(await settings(page).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 

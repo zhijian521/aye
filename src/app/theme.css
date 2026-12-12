@@ -43,12 +43,14 @@
   --zj-sidebar-icon-outline: var(--aye-muted);
   --zj-sidebar-icon-detail: var(--aye-ink);
   --zj-border: color-mix(in srgb, var(--aye-ink) 16%, transparent);
-  --zj-glow: linear-gradient(105deg, var(--aye-frame), color-mix(in srgb, var(--aye-rail-key) var(--aye-nav-wash), var(--aye-frame)));
+  --zj-glow: linear-gradient(105deg, var(--aye-frame),
+    var(--aye-nav-tint, color-mix(in srgb, var(--aye-rail-key) var(--aye-nav-wash), var(--aye-frame))));
   --zj-nav-selected-edge: color-mix(in srgb, var(--aye-glint) 68%, transparent);
   --zj-rail-dark:
     radial-gradient(85% 42% at 57% 8%, color-mix(in srgb, var(--aye-rail) 88%, var(--aye-rail-key)), var(--aye-rail) 87%) padding-box,
     linear-gradient(155deg, var(--aye-rail), color-mix(in srgb, var(--aye-rail) 86%, black)) border-box;
-  --zj-rail-selected: linear-gradient(color-mix(in srgb, var(--aye-rail-key) 96%, white), var(--aye-rail-key));
+  --zj-rail-selected: linear-gradient(var(--aye-key-light, color-mix(in srgb, var(--aye-rail-key) 96%, white)), var(--aye-rail-key));
+  --zj-panel-shadow: var(--aye-panel-shadow, var(--zj-panel-raised-shadow));
   --zj-rail-hover: color-mix(in srgb, var(--aye-rail) 64%, var(--aye-rail-key));
   --zj-panel-glass: linear-gradient(150deg, color-mix(in srgb, var(--aye-glint) 55%, transparent), transparent);
   --zj-panel-quiet-background: color-mix(in srgb, var(--aye-glint) 23%, transparent);

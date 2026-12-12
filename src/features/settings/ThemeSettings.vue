@@ -56,7 +56,18 @@ const active = computed(() => findPalette(selectedTheme.value) ?? palettes[0])
 .swatch-rail { display: grid; place-content: start center; gap: 5px; padding-block: 8px; background: var(--zj-rail-dark); border-radius: 4px; }
 .swatch-rail i { inline-size: 7px; height: 2px; justify-self: center; background: var(--zj-inverse-ink); opacity: .62; }
 .swatch-rail i:first-child { inline-size: 10px; height: 8px; border-radius: 2px; background: var(--zj-rail-selected); opacity: 1; }
-.swatch-canvas { display: grid; grid-template-rows: auto 4px minmax(0,1fr); align-content: center; justify-items: center; gap: 3px; min-width: 0; border-radius: 4px; padding: 4px 7px; background: var(--zj-main-surface); }
+.swatch-canvas {
+  display: grid;
+  grid-template-rows: auto 4px minmax(0, 1fr);
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+  border-radius: 4px;
+  padding: 4px 7px;
+  background-color: var(--zj-main-surface);
+  background-image: var(--aye-home-finish, var(--aye-canvas-finish, none));
+}
 .swatch-word { font-size: 16px; line-height: 1; letter-spacing: -.05em; color: var(--zj-display-ink); }
 .swatch-rule { width: 69%; border-radius: 2px; background: var(--zj-button-primary-surface); }
 .swatch-shelf { display: grid; width: 100%; gap: 4px; grid-template-columns: 1fr .8fr; padding-block-start: 4px; }

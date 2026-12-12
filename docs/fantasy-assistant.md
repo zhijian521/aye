@@ -15,6 +15,8 @@ Aye 按自身的数据结构、界面和权限实现梦幻助手。旧版 `mh-to
 | `recognition/` | 单图 OCR、纯文本匹配、捉鬼提示和游戏提醒；地图规则不属于通用 OCR。 |
 | `tools/` | 活动日历、闹钟、养成计算、游戏图鉴、官方维护公告和助手设置。 |
 
+游戏图鉴和角色页通过 `game-asset-catalog.ts` 共用装备、武器、灵饰、召唤兽头像及各类技能的本地图片清单。图鉴按资源 ID、名称、别名、分类和等级检索，缺图项仍可查看名称与分组。门派、召唤兽和部分技能的条目与分组由 `tools/resources.json` 提供。图鉴的浏览器验收在 [fantasy-tools.spec.ts](../tests/fantasy-tools.spec.ts)，角色取图改动还跑 `characters.spec.ts`。
+
 视觉调整先看功能目录的 `theme.css`（`.fantasy-theme`）；业务页面复用 `src/ui` 的基础控件。静态素材的出处和授权边界分别见[速记图标](../src/features/fantasy-assistant/item-icons/README.md)、[角色图标](../public/game/icons/README.md)和[地图](../public/game/maps/README.md)。本项目的分发许可不自动覆盖游戏素材。
 
 ## 本机数据与备份

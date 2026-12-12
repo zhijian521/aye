@@ -94,9 +94,9 @@ test('character editing reviews OCR candidates and saves versioned records in a 
   await expect(profile.getByRole('img', { name: '必杀' })).toHaveAttribute('src', /pet-basic\//)
   const pet = profile.getByRole('button', { name: '查看 合成召唤兽 的详情' })
   for (const [image, path] of [
-    [pet.locator('.pet-portrait img'), '/pet-portrait/pet-12039.png'],
-    [profile.getByRole('img', { name: '欣欣向荣', exact: true }), '/pet-basic/pet-basic-349.png'],
-    [profile.getByRole('img', { name: '泡泡相伴（法）', exact: true }), '/pet-special/pet-special-488.png'],
+    [pet.locator('.pet-portrait img'), '/pet-portrait/pet-12071.png'],
+    [profile.getByRole('img', { name: '欣欣向荣', exact: true }), '/pet-special/pet-special-449.png'],
+    [profile.getByRole('img', { name: '泡泡相伴（法）', exact: true }), '/pet-special/pet-special-489.png'],
   ] as const) {
     await expect(image).toHaveAttribute('src', `/game/icons${path}`)
     await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)

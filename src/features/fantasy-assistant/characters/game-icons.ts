@@ -1,12 +1,6 @@
 import type { CharacterAsset, CharacterMetric } from '../../../contracts/characters'
 import characterRules from './icon-catalog/character-rules.json'
-import gear from './icon-catalog/gear-icons.json'
-import accessories from './icon-catalog/lingshi-icons.json'
-import weapons from './icon-catalog/weapon-icons.json'
-import school from './icon-catalog/school-icons.json'
-import skills from './icon-catalog/skills.json'
-import petPortraits from './icon-catalog/pet-portraits.json'
-import petSkills from './icon-catalog/pet-skills.json'
+import { equipmentIcons, gameIconUrl as urls, lifeSkillIcons, petPortraitIcons, petSkillIcons, schoolSkillIcons, storySkillIcons } from '../game-asset-catalog'
 
 export const slotLabels: Record<string, string> = {
   weapon: '武器', helmet: '头', armor: '衣服', necklace: '项链', belt: '腰带', shoes: '鞋子',
@@ -16,31 +10,21 @@ export const gearSlots = characterRules.gear.slots.map(({ name, ...slot }) => ({
   ...slot, name, id: Object.entries(slotLabels).find(([, label]) => label === name)?.[0] ?? name,
 })).sort((a, b) => a.row - b.row || a.col - b.col)
 
-const urls = (file: string) => `${import.meta.env.BASE_URL}game/icons/${file}`
 const compact = (value: string) => value.normalize('NFKC').replace(/\s/g, '')
-const schoolIcons = new Map(school.groups.skill.map(({ name, id }) => [name, urls(`school/${id}.webp`)]))
-const lifeIcons = indexedIcons('skill', skills.life)
-const storyIcons = indexedIcons('story', skills.story)
-const petIcons = new Map(petPortraits.icons.flatMap(({ id, aliases, img }) =>
-  [id, ...(aliases ?? [])].map(key => [key, urls(`pet-portrait/${img}`)])))
-export const portraitOptions = petPortraits.icons.map(({ id, name }) => ({ value: id, label: name }))
-const petSkillIcons = new Map(petSkills.icons.flatMap(({ name, displayName, categoryId, img, iconDir }) => {
-  const icon = urls(`${iconDir ?? `pet-${categoryId}`}/${img}`)
-  return [[name, icon], [displayName, icon]]
-}))
-
-function indexedIcons(prefix: 'skill' | 'story', names: string[]) {
-  return new Map(names.map((name, index) => [name, urls(`${prefix}/${prefix}-${String(index + 1).padStart(2, '0')}.webp`)]))
-}
+const petIcons = new Map(petPortraitIcons.flatMap(({ id, aliases, image }) =>
+  [id, ...(aliases ?? [])].map(key => [key, image])))
+export const portraitOptions = petPortraitIcons.map(({ id, name }) => ({ value: id, label: name }))
+const petSkillImages = new Map(petSkillIcons.flatMap(({ name, displayName, image }) =>
+  image ? [[name, image], [displayName, image]] as const : []))
 
 export function metricIcon(row: CharacterMetric) {
-  if (row.group === 'school-skills') return schoolIcons.get(row.name)
-  if (row.group === 'life-skills') return lifeIcons.get(row.name)
-  if (row.group === 'story-skills') return storyIcons.get(row.name)
+  if (row.group === 'school-skills') return schoolSkillIcons.get(row.name)
+  if (row.group === 'life-skills') return lifeSkillIcons.get(row.name)
+  if (row.group === 'story-skills') return storySkillIcons.get(row.name)
 }
 
 export const petIcon = (pet: CharacterAsset) => pet.portrait ? petIcons.get(pet.portrait) : undefined
-export const petSkillIcon = (name: string) => petSkillIcons.get(name)
+export const petSkillIcon = (name: string) => petSkillImages.get(name)
 export function equipmentSlot(asset: CharacterAsset) {
   if (asset.slot && slotLabels[asset.slot]) return slotLabels[asset.slot]
   // 上次验收导入的玉魄部位在详情里，读取它不改写档案。
@@ -48,17 +32,8 @@ export function equipmentSlot(asset: CharacterAsset) {
   if (Object.values(slotLabels).includes(name)) return name
 }
 
-type EquipmentEntry = { group: string; name: string; img: string; level: number; family: string }
-const equipment = [
-  ...equipmentEntries('gear', gear.groups), ...equipmentEntries('weapon', weapons.groups),
-  ...equipmentEntries('lingshi', accessories.groups),
-]
-const gearCandidates = new Map(gearSlots.map(slot => [slot.id, equipment.filter(entry => slot.id === 'weapon'
+const gearCandidates = new Map(gearSlots.map(slot => [slot.id, equipmentIcons.filter(entry => slot.id === 'weapon'
   ? entry.family === 'weapon' : slot.groups.some(group => group.id === entry.group))]))
-
-function equipmentEntries(family: string, groups: Record<string, Omit<EquipmentEntry, 'family' | 'group'>[]>) {
-  return Object.entries(groups).flatMap(([group, entries]) => entries.map(entry => ({ ...entry, group, family })))
-}
 
 // 沿用旧版装备识图：先匹配名称和部位，再按类型、性别取 60 级示意图。
 export function equipmentIcon(slot: typeof gearSlots[number], asset?: CharacterAsset) {
@@ -72,5 +47,5 @@ export function equipmentIcon(slot: typeof gearSlots[number], asset?: CharacterA
   const exact = candidates.filter(entry => compact(entry.name) === compact(asset.name))
   const match = (exact.length === 1 ? exact[0] : exact.find(entry => entry.group === group))
     ?? candidates.find(entry => entry.level === 60 && entry.group === group)
-  return urls(match ? `${match.family}/${match.img}` : slot.icon)
+  return match?.image ?? urls(slot.icon)
 }

@@ -1,80 +1,154 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { Button, Dialog, PageHeading, SelectField, SurfacePanel, TextField } from '../../../ui'
-import resources from './resources.json'
+import { computed, ref, watch } from 'vue'
+import { t } from '../../../localization'
+import { paginationLabels } from '../../../localization/pagination'
+import { Dialog, PageHeading, Pagination, SelectField, TextField } from '../../../ui'
+import ResourceCard from './ResourceCard.vue'
+import ResourceImage from './ResourceImage.vue'
+import { categoryNames, matchesResource, normalizeResourceSearch, resourceCatalog, type GameResource, type ResourceCategory } from './resource-catalog'
 
-const equipmentKinds: Record<string, string> = {
-  toukui: '头盔', fachai: '发钗', kaijia: '铠甲', nvyi: '女衣', xiezi: '鞋子', xianglian: '项链', yaodai: '腰带',
-  jiezhi: '戒指', ershi: '耳饰', peishi: '配饰', shouzhuo: '手镯',
-}
-const catalog = resources.map(([kind, name, detail], id) => {
-  const [code, levelText = ''] = detail.split(' · ')
-  const level = /^(\d+) 级$/.exec(levelText)?.[1] ?? ''
-  const group = code === name ? '' : equipmentKinds[code] ?? code
-  return { id, kind, name, detail: [group, levelText].filter(Boolean).join(' · '), group, level }
-})
-const category = ref('')
+defineProps<{ title: string }>()
+
+const category = ref('gear')
 const group = ref('')
 const level = ref('')
 const search = ref('')
-const picked = ref<typeof catalog[number]>()
+const picked = ref<GameResource>()
 const open = ref(false)
-const batchSize = 40
-const limit = ref(batchSize)
-const options = (values: string[], label: string) => [{ value: '', label }, ...[...new Set(values.filter(Boolean))].map((value) => ({ value, label: value }))]
-const categories = options(catalog.map(({ kind }) => kind), '全部')
-const categoryItems = computed(() => catalog.filter(({ kind }) => !category.value || category.value === kind))
-const groups = computed(() => options(categoryItems.value.map((item) => item.group), '全部分组'))
-const levels = computed(() => options(categoryItems.value.map((item) => item.level).sort((a, b) => Number(a) - Number(b)), '全部等级'))
-const match = computed(() => {
-  const key = search.value.trim().normalize('NFKC').toLowerCase()
-  return categoryItems.value.filter((item) => (!group.value || group.value === item.group) && (!level.value || level.value === item.level)
-    && (!key || `${item.name} ${item.detail}`.normalize('NFKC').toLowerCase().includes(key)))
+const pageSize = 40
+const page = ref(1)
+const categoryLabel = (value: ResourceCategory) => t(`fantasy.resources.category.${value}`)
+const categories = computed(() => [
+  { value: '', label: t('fantasy.resources.allCategories') },
+  ...Object.keys(categoryNames).map(value => ({ value, label: categoryLabel(value as ResourceCategory) })),
+])
+const categoryItems = computed(() => resourceCatalog.filter(item => !category.value || category.value === item.category))
+const groups = computed(() => [
+  { value: '', label: t('fantasy.resources.allGroups') },
+  ...[...new Set(categoryItems.value.map(item => item.group).filter(Boolean))].map(value => ({ value, label: value })),
+])
+const levels = computed(() => {
+  const values = categoryItems.value
+    .filter(item => !group.value || item.group === group.value)
+    .flatMap(item => item.level === undefined ? [] : [item.level, item.levelMax ?? item.level])
+  return [
+    { value: '', label: t('fantasy.resources.allLevels') },
+    ...[...new Set(values)].sort((a, b) => a - b).map(value => ({
+      value: String(value), label: t('fantasy.resources.levelValue', { value }),
+    })),
+  ]
 })
+const match = computed(() => {
+  const key = normalizeResourceSearch(search.value)
+  return categoryItems.value.filter(item => matchesResource(item, key, group.value, level.value))
+})
+const pageCount = computed(() => Math.ceil(match.value.length / pageSize))
 const sections = computed(() => {
-  const result = new Map<string, typeof catalog>()
-  for (const item of match.value.slice(0, limit.value)) {
-    const section = result.get(item.kind) ?? []
+  const result = new Map<ResourceCategory, GameResource[]>()
+  const start = (page.value - 1) * pageSize
+  for (const item of match.value.slice(start, start + pageSize)) {
+    const section = result.get(item.category) ?? []
     section.push(item)
-    result.set(item.kind, section)
+    result.set(item.category, section)
   }
   return result
 })
 
-defineProps<{ title: string }>()
+watch([search, category, group, level], () => { page.value = 1 })
+
+function details(item: GameResource) {
+  const { level, levelMax } = item
+  const levelText = level === undefined ? '' : levelMax !== undefined && levelMax > level
+    ? t('fantasy.resources.levelRange', { start: level, end: levelMax })
+    : t('fantasy.resources.levelValue', { value: level })
+  return [item.group, levelText].filter(Boolean).join(' · ')
+}
+
+function chooseCategory() {
+  group.value = ''
+  level.value = ''
+}
+
+function chooseGroup() {
+  if (!levels.value.some(option => option.value === level.value)) level.value = ''
+}
+
+function preview(item: GameResource) {
+  picked.value = item
+  open.value = true
+}
 </script>
 
 <template>
   <div class="mh-tool">
-    <PageHeading :title="title" description="装备、灵饰、召唤兽、门派与技能图鉴。" />
-    <SurfacePanel class="mh-tool-panel" variant="quiet">
-      <div class="mh-tool-fields">
-        <TextField v-model="search" label="搜索名称或分类细节" maxlength="80" @update:model-value="limit = batchSize" />
-        <SelectField v-model="category" label="资源分类" :options="categories" @update:model-value="group = ''; level = ''; limit = batchSize" />
-        <SelectField v-if="groups.length > 1" v-model="group" label="分组" :options="groups" @update:model-value="limit = batchSize" />
-        <SelectField v-if="levels.length > 1" v-model="level" label="等级" :options="levels" @update:model-value="limit = batchSize" />
-      </div>
-      <p role="status">{{ match.length }} 条匹配</p>
-    </SurfacePanel>
-    <SurfacePanel v-for="[kind, items] in sections" :key="kind" as="section" :aria-label="kind" class="mh-tool-panel" variant="quiet">
-      <h2>{{ kind }}</h2>
+    <PageHeading :title="title" />
+    <div class="resource-filters">
+      <TextField v-model="search" :label="t('fantasy.resources.search')" :placeholder="t('fantasy.resources.search')" maxlength="80" />
+      <SelectField v-model="category" :label="t('fantasy.resources.categoryLabel')" :options="categories" @update:model-value="chooseCategory" />
+      <SelectField v-if="groups.length > 1" v-model="group" :label="t('fantasy.resources.group')" :options="groups" @update:model-value="chooseGroup" />
+      <SelectField v-if="levels.length > 1" v-model="level" :label="t('fantasy.resources.level')" :options="levels" />
+    </div>
+    <section v-for="[kind, items] in sections" :key="kind" :aria-label="categoryLabel(kind)" class="resource-section">
+      <h2>{{ categoryLabel(kind) }}</h2>
       <ul class="resource-cards mh-tool-list">
         <li v-for="item in items" :key="item.id">
-          <button type="button" aria-haspopup="dialog" @click="picked = item; open = true"><span>{{ item.name }}</span><small v-if="item.detail">{{ item.detail }}</small></button>
+          <ResourceCard :name="item.name" :image="item.image" :detail="details(item)" @open="preview(item)" />
         </li>
       </ul>
-    </SurfacePanel>
-    <p v-if="!match.length">未找到相关资源。</p>
-    <div v-if="limit < match.length" class="mh-tool-actions"><Button @click="limit += batchSize">显示更多（剩 {{ match.length - limit }} 条）</Button></div>
-    <Dialog v-model:open="open" :title="picked?.name || '资源详情'" :description="picked?.kind">
-      <p>{{ picked?.detail || '本地图鉴仅收录此条目的名称与分类。' }}</p>
+    </section>
+    <p v-if="!match.length" class="resource-empty">{{ t('fantasy.resources.empty') }}</p>
+    <div class="resource-footer">
+      <p class="resource-count" role="status">{{ t('fantasy.resources.count', { count: match.length }) }}</p>
+      <Pagination v-if="pageCount > 1" v-model="page" size="sm"
+        :label="t('fantasy.resources.pagination')" :page-count="pageCount" v-bind="paginationLabels" />
+    </div>
+    <Dialog v-model:open="open" size="sm" :title="picked?.name || t('fantasy.resources.preview')"
+      :description="picked ? categoryLabel(picked.category) : undefined" :close-label="t('fantasy.resources.closePreview')">
+      <div v-if="picked" class="resource-preview">
+        <ResourceImage :src="picked.image" :name="picked.name" preview />
+        <p v-if="details(picked)">{{ details(picked) }}</p>
+        <p v-if="picked.aliases?.length">{{ t('fantasy.resources.aliases', { names: picked.aliases.join('、') }) }}</p>
+      </div>
     </Dialog>
   </div>
 </template>
 <style src="./tools.css" scoped></style>
 
 <style scoped>
-.resource-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 128px), 1fr)); gap: 7px; }
-.resource-cards button { display: grid; gap: 4px; align-content: start; inline-size: 100%; block-size: 100%; padding: 8px; border: 1px solid var(--zj-border); border-radius: var(--zj-radius); background: transparent; color: inherit; cursor: pointer; text-align: start; }
-.resource-cards button:hover { background: #ffffff25; }
+.resource-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.resource-filters > * {
+  flex: none;
+  inline-size: min(100%, 9rem);
+}
+.resource-filters > :first-child { inline-size: min(100%, 16rem); }
+.resource-filters :deep(.zj-field-label) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.resource-count, .resource-empty { margin: 0; font-size: 12px; color: var(--zj-muted); }
+.resource-footer {
+  --zj-pagination-align: end;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.resource-section { display: grid; gap: 8px; padding-block: 4px; }
+.resource-section h2 { margin: 0; font-size: 15px; font-weight: 400; }
+.resource-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));
+  grid-auto-rows: 1fr;
+  gap: 10px;
+}
+.resource-preview { display: grid; gap: 8px; }
+.resource-preview p { margin: 0; color: var(--zj-muted); overflow-wrap: anywhere; }
 </style>

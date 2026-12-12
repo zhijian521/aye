@@ -4,7 +4,15 @@ import type { Pool, PoolConnection } from 'mysql2/promise'
 import { z } from 'zod'
 import { audit, rows, transaction } from '../../db.js'
 import { ApiError, digest, hashPassword, matches, password, secret, username } from '../../security.js'
-import { sessionDigest, type AccessControl, type Identity } from './access.js'
+import {
+  browserSessionId,
+  idleDays,
+  lifetimeDays,
+  sessionCookie,
+  sessionDigest,
+  type AccessControl,
+  type Identity,
+} from './access.js'
 import { avatarPng, profileInput } from './profile.js'
 
 const credentials = z.object({ username, password }).strict()
@@ -50,14 +58,14 @@ export const accountRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl
     })
   })
   const dummy = await hashPassword(secret())
-  app.post('/login', authLimit, async (req) => {
+  app.post('/login', authLimit, async (req, reply) => {
     const data = credentials
       .extend({ device: z.string().trim().min(1).max(80), version: z.string().max(32) })
       .parse(req.body)
     const [u] = await rows(db, 'SELECT id,password_hash FROM aye_users WHERE username=?', [data.username])
     if (!(await matches(data.password, u?.password_hash ?? dummy)) || !u)
       throw new ApiError(401, '账号或密码不正确', 'invalid_credentials')
-    return transaction(db, async (c) => {
+    const session = await transaction(db, async (c) => {
       const [user] = await rows<Identity>(
         c,
         'SELECT id,username,nickname,role FROM aye_users WHERE id=? AND password_hash=? AND enabled=1 FOR UPDATE',
@@ -66,16 +74,27 @@ export const accountRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl
       if (!user) throw new ApiError(401, '账号不可用', 'account_unavailable')
       const token = secret()
       await c.execute(
-        'INSERT INTO aye_sessions(digest,user_id,device,client_version,expires_at) VALUES(?,?,?,?,UTC_TIMESTAMP()+INTERVAL 1 DAY)',
+        `INSERT INTO aye_sessions(digest,user_id,device,client_version,created_at,expires_at)
+         VALUES(?,?,?,?,UTC_TIMESTAMP(),UTC_TIMESTAMP()+INTERVAL ${idleDays} DAY)`,
         [digest(token), u.id, data.device, data.version],
       )
       await c.execute('UPDATE aye_users SET last_login=UTC_TIMESTAMP() WHERE id=?', [u.id])
       await audit(c, u.id, 'auth.login', u.id)
       return { token, user: await identityWithAvatar(c, user) }
     })
+    if (req.headers['x-aye-session'] === 'cookie' && req.headers['sec-fetch-site'] === 'same-origin') {
+      reply.header(
+        'Set-Cookie',
+        `${sessionCookie}=${session.token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${lifetimeDays * 86400}`,
+      )
+      return { user: session.user, browserSession: browserSessionId(session.token), rolling: true }
+    }
+    return { ...session, rolling: true }
   })
-  app.post('/logout', async (req) => {
+  app.post('/logout', async (req, reply) => {
     await db.execute('DELETE FROM aye_sessions WHERE digest=?', [sessionDigest(req)])
+    if (req.headers.authorization?.startsWith('Aye '))
+      reply.header('Set-Cookie', `${sessionCookie}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`)
     return { ok: true }
   })
   app.get('/me', async (req) => ({ user: await identityWithAvatar(db, await actor(req)) }))

@@ -1,10 +1,197 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { mockIdleWorkspace } from './fixtures/account'
 
 const password = 'integration-test-only'
 const invite = 'i'.repeat(43)
+const reader = { id: 'one', username: 'reader', nickname: '读者', role: 'member' }
+const browserSession = 'f'.repeat(64)
+const sessionKey = 'aye.account.session'
+
+async function loginReader(page: Page) {
+  await page.goto('/')
+  await page.getByRole('button', { name: '账号登录' }).click()
+  await page.getByLabel('用户名', { exact: true }).fill('reader')
+  await page.getByLabel('密码', { exact: true }).fill(password)
+  await page.getByRole('button', { name: '登录工作台' }).click()
+  await expect(page.getByRole('button', { name: '我的账号：读者' })).toBeVisible()
+}
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
+})
+
+test('同源登录重载后验证会话，仅真实操作续期，退出后继续保留本机归属', { tag: '@account' }, async ({ page }) => {
+  await mockIdleWorkspace(page)
+  const token = 's'.repeat(43)
+  const checks: string[] = []
+  const sync: string[] = []
+  await page.route('**/api/v1/login', async route => {
+    expect(route.request().headers()['x-aye-session']).toBe('cookie')
+    await route.fulfill({
+      headers: { 'Set-Cookie': `__Host-aye-session=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000` },
+      json: { user: reader, browserSession, rolling: true },
+    })
+  })
+  await page.route('**/api/v1/me', async route => {
+    const headers = await route.request().allHeaders()
+    expect(headers.authorization).toBe(`Aye ${browserSession}`)
+    expect(headers.cookie).toContain(`__Host-aye-session=${token}`)
+    checks.push(headers['x-aye-activity'] ?? 'restore')
+    await route.fulfill({ json: { user: reader } })
+  })
+  await page.route('**/api/v1/project-todos', route => {
+    sync.push(route.request().headers()['x-aye-activity'] ?? 'background')
+    return route.fulfill({ json: { revision: 0, projects: [] } })
+  })
+  await page.route('**/api/v1/logout', route => {
+    expect(route.request().headers().authorization).toBe(`Aye ${browserSession}`)
+    return route.fulfill({ json: { ok: true } })
+  })
+  await page.clock.install()
+  await loginReader(page)
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, document.cookie]))).not.toContain(token)
+  await page.reload()
+  const profile = page.getByRole('button', { name: '我的账号：读者' })
+  await expect(profile).toBeVisible()
+  await expect.poll(() => sync.length).toBeGreaterThan(0)
+  const count = sync.length
+  await page.clock.fastForward(90_000)
+  await expect.poll(() => sync.length).toBeGreaterThan(count)
+  await page.evaluate(() => window.dispatchEvent(new Event('keydown')))
+  expect(checks).toEqual(['restore'])
+  expect(new Set(sync)).toEqual(new Set(['background']))
+  await page.keyboard.press('Tab')
+  await expect.poll(() => checks).toEqual(['restore', 'active'])
+  await profile.click()
+  await page.getByRole('button', { name: '退出登录' }).click()
+  await expect(page.getByText('未登录', { exact: true })).toBeVisible()
+  expect(await page.evaluate(key => localStorage.getItem(key), sessionKey)).toBeNull()
+  expect(await page.evaluate(() => localStorage.getItem(`aye.account.workspace-owner:${location.origin}`))).toBe(reader.id)
+  await page.reload()
+  await expect(page.getByRole('button', { name: '账号登录' })).toBeVisible()
+  expect(checks).toEqual(['restore', 'active'])
+})
+
+test('离线启动重连后再同步，失效会话只清理一次', { tag: '@account' }, async ({ page }) => {
+  await mockIdleWorkspace(page)
+  let attempts = 0
+  let synced = false
+  let resume = () => {}
+  const pending = new Promise<void>(resolve => { resume = resolve })
+  await page.route('**/api/v1/login', route => route.fulfill({ json: { user: reader, browserSession, rolling: true } }))
+  await page.route('**/api/v1/me', async route => {
+    attempts++
+    if (attempts === 1) return route.abort('internetdisconnected')
+    if (attempts === 2) {
+      await pending
+      return route.fulfill({ json: { user: reader } })
+    }
+    if (attempts === 3) {
+      expect(route.request().headers()['x-aye-activity']).toBe('active')
+      return route.fulfill({ json: { user: reader } })
+    }
+    return route.fulfill({ status: 401, json: { code: 'session_expired' } })
+  })
+  await loginReader(page)
+  await page.route('**/api/v1/project-todos', route => {
+    synced = true
+    return route.fulfill({ json: { revision: 0, projects: [] } })
+  })
+  await page.reload()
+  await expect.poll(() => attempts).toBe(1)
+  await expect(page.getByRole('button', { name: '账号登录' })).toBeVisible()
+  expect(synced).toBe(false)
+  expect(await page.evaluate(key => localStorage.getItem(key), sessionKey)).toContain(browserSession)
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(() => attempts).toBe(2)
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  resume()
+  await expect(page.getByRole('button', { name: '我的账号：读者' })).toBeVisible()
+  await expect.poll(() => attempts).toBe(3)
+  await expect.poll(() => synced).toBe(true)
+  await page.reload()
+  await expect.poll(() => page.evaluate(key => localStorage.getItem(key), sessionKey)).toBeNull()
+  await page.getByRole('button', { name: '账号登录' }).click()
+  await expect(page.getByText('会话已失效，请重新登录。')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: '账号登录' })).toBeVisible()
+  expect(attempts).toBe(4)
+})
+
+test('一个标签页退出时，另一个标签页等待撤销完成再登录', { tag: '@account' }, async ({ page, context }) => {
+  const second = await context.newPage()
+  const events: string[] = []
+  const replacement = 'b'.repeat(64)
+  let finishLogout = () => {}
+  const pending = new Promise<void>(resolve => { finishLogout = resolve })
+  await page.route('**/api/v1/login', route => route.fulfill({ json: { user: reader, browserSession, rolling: true } }))
+  await page.route('**/api/v1/logout', async route => {
+    events.push('logout')
+    await pending
+    events.push('revoked')
+    await route.fulfill({ json: { ok: true } })
+  })
+  await second.route('**/api/v1/login', route => {
+    events.push('login')
+    return route.fulfill({ json: { user: reader, browserSession: replacement, rolling: true } })
+  })
+  await loginReader(page)
+  await page.getByRole('button', { name: '我的账号：读者' }).click()
+  await page.getByRole('button', { name: '退出登录' }).click()
+  await expect.poll(() => events).toEqual(['logout'])
+  const login = loginReader(second)
+  await expect.poll(() => page.evaluate(async key => (await navigator.locks.query()).pending?.some(lock => lock.name === key), sessionKey)).toBe(true)
+  finishLogout()
+  await login
+  expect(events).toEqual(['logout', 'revoked', 'login'])
+  expect(await page.evaluate(key => localStorage.getItem(key), sessionKey)).toContain(replacement)
+})
+
+test('桌面仅向原服务发送加密凭据，切换服务后忽略迟到的验证结果', { tag: '@account' }, async ({ page }) => {
+  const origin = 'https://aye.example.test'
+  const protectedToken = [49, 82, 28, 50]
+  const operations: string[] = []
+  let resume = () => {}
+  const pending = new Promise<void>(resolve => { resume = resolve })
+  await page.exposeFunction('accountRequest', async (request: { operation: string; origin: string; protectedToken?: number[] }) => {
+    expect(request.origin).toBe(origin)
+    operations.push(request.operation)
+    if (request.operation === 'login') return { status: 200, data: { user: reader, protectedToken, rolling: true } }
+    expect(request.protectedToken).toEqual(protectedToken)
+    if (request.operation === 'me') {
+      await pending
+      return { status: 200, data: { user: reader } }
+    }
+    if (request.operation === 'logout') return { status: 200, data: { ok: true } }
+    return { status: 503, data: {} }
+  })
+  await page.addInitScript(origin => {
+    if (!localStorage.getItem('aye.account.service-origin')) localStorage.setItem('aye.account.service-origin', origin)
+    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      transformCallback: () => 1,
+      invoke: async (command: string, args: { request: unknown }) => {
+        if (command === 'request_aye_account') return Reflect.get(window, 'accountRequest')(args.request)
+        return command === 'plugin:event|listen' ? 1 : false
+      },
+    } })
+  }, origin)
+  await loginReader(page)
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), sessionKey)).toEqual({ origin, protectedToken })
+  await page.reload()
+  await expect.poll(() => operations).toContain('me')
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '设置', exact: true }).click()
+  await page.getByLabel('服务地址', { exact: true }).fill('https://new.example.test')
+  await page.getByRole('button', { name: '保存地址' }).click()
+  await expect.poll(() => operations).toContain('logout')
+  resume()
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '工作台', exact: true }).click()
+  await expect(page.getByRole('button', { name: '账号登录' })).toBeVisible()
+  expect(await page.evaluate(key => localStorage.getItem(key), sessionKey)).toBeNull()
+  await page.reload()
+  await expect(page.getByRole('button', { name: '账号登录' })).toBeVisible()
+  expect(operations.filter(op => op === 'me')).toHaveLength(1)
 })
 
 test('窄窗口：注册码注册后可登录，普通用户看不到管理入口', { tag: ['@account', '@admin'] }, async ({ page }) => {
@@ -55,6 +242,7 @@ test('窄窗口：注册码注册后可登录，普通用户看不到管理入�
   await expect(page.getByRole('heading', { name: '账号', exact: true })).toBeVisible()
   await expect(admin).toHaveCount(0)
   expect(adminRequests).toEqual([])
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain('s'.repeat(43))
   await page.reload()
   await expect(page.getByRole('button', { name: '账号登录' })).toBeVisible()
 })

@@ -65,14 +65,21 @@
 
 API 错误沿用原有 HTTP 状态和 `{ error }` 文案，并附带稳定 `code`（如 `invalid_credentials`、`session_expired`、`rate_limited`）。客户端按 `code` 本地化，不能用 `error` 的文字判断行为。旧服务没有 `code` 时，英文界面按操作及 HTTP 状态显示通用提示；中文保留原有说明。此变更无需数据库迁移，不改变业务冲突响应或重试规则。
 
-JSON；失败统一为 `{ "error": "可展示的原因" }`。400 表示输入或注册码无效，401 表示登录失败/会话失效，403 表示角色不允许，409 表示状态冲突，429 表示限流。会话有效期一天；客户端仅在窗口内存持有。显式退出会请求撤销，关闭窗口不保证服务端收到撤销请求。
+JSON 请求失败时返回 `{ "error": "可展示的原因", "code": "错误码" }`。400 表示输入或注册码无效，401 表示登录失败或会话失效，403 表示角色不允许，409 表示状态冲突，429 表示限流。
+
+会话连续 7 天未使用即失效，单次登录最长 30 天。服务端以 UTC 计算，到达任一截止时间后均需重新登录。复用 `aye_sessions.created_at` 和 `expires_at`，升级后已有会话沿用原截止时间，仍有效时可按新规则续期。
+
+- 已认证请求携带 `X-Aye-Activity: active` 时，服务端把截止时间更新到「本次操作后 7 天」和「登录后 30 天」中较早的时间。工作台在可见窗口内响应点击、按键或滚轮，每分钟至多发送一次主动 `GET me`。重启校验、重连及定时同步均省略该标记。
+- Windows 桌面通过原生桥接使用 `Authorization: Bearer <token>`，由 DPAPI 按当前 Windows 用户和服务地址保护凭据。跨域网页的 Bearer 令牌保存在窗口内存中。
+- 同源网页登录发送 `X-Aye-Session: cookie`。服务端校验 `Sec-Fetch-Site: same-origin` 后写入 `__Host-aye-session`（Secure、HttpOnly、SameSite=Strict、Path=/，最长 30 天）。后续请求须同时携带此 Cookie、同源请求元数据和 `Authorization: Aye <browserSession>`。反向代理需透传这些请求头和 `Set-Cookie`。旧标签页的会话标识不能与新账号的 Cookie 配对。
+- 客户端重启后通过 `GET me` 验证凭据，再恢复同步。显式退出或切换地址时清除本机凭据并向原服务请求撤销。已失效的会话返回 401，网络故障可在重连后重试。
 
 | 操作 | 输入 / 输出 |
 | --- | --- |
 | GET health | 无需登录 → service、apiVersion、status；就绪检查，不返回配置。 |
 | POST register | username、password、invite → ok |
-| POST login | username、password、device、version → token、user |
-| GET me / POST logout | Bearer 会话 → user / ok |
+| POST login | username、password、device、version → user、rolling=true 及 token 或同源网页的 browserSession |
+| GET me / POST logout | 当前会话 → user / ok |
 | PATCH me | 当前会话本人；nickname 必填，avatarRgb 可选：96×96 RGB 像素的 Base64，省略保留、null 清除 → user。login / me 返回头像 PNG data URI 或 null。 |
 | GET project-todos | 当前账号的项目板 → revision、projects，含归档项目。首次读取返回版本 0 和空列表。 |
 | POST project-todos | revision、command → status、board。HTTP 200 表示命令已保存，或需要根据返回的最新版本处理冲突。 |

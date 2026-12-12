@@ -1,8 +1,79 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildApp } from '../dist/app.js'
+import { digest, hashPassword, secret } from '../dist/security.js'
 
 const webOrigin = 'https://workbench.example.test'
+
+test('same-origin sessions require the active cookie and its matching handle, and can be revoked', async (t) => {
+  const password = secret()
+  const passwordHash = await hashPassword(password)
+  const user = { id: 'one', username: 'reader', nickname: 'Reader', role: 'member' }
+  let session
+  let renewals = 0
+  const execute = async (sql, [key]) => {
+    if (sql.startsWith('SELECT id,password_hash')) return [[{ id: user.id, password_hash: passwordHash }]]
+    if (sql.startsWith('SELECT id,username')) return [[user]]
+    if (sql.startsWith('INSERT INTO aye_sessions')) session = key
+    if (sql.startsWith('SELECT image')) return [[]]
+    if (sql.includes('FROM aye_sessions s JOIN')) return [session === key ? [user] : []]
+    if (sql.startsWith('UPDATE aye_sessions ')) {
+      assert.equal(key, session)
+      renewals++
+    }
+    if (sql.startsWith('DELETE FROM aye_sessions') && key === session) session = undefined
+    return [{}]
+  }
+  const noop = () => {}
+  const app = await buildApp({
+    execute,
+    getConnection: async () => ({
+      execute,
+      beginTransaction: noop,
+      commit: noop,
+      rollback: noop,
+      release: noop,
+    }),
+  })
+  t.after(() => app.close())
+  const login = (site) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/v1/login',
+      headers: { 'sec-fetch-site': site, 'x-aye-session': 'cookie' },
+      payload: { username: user.username, password, device: 'browser', version: 'test' },
+    })
+  const other = await login('cross-site')
+  assert.equal(other.headers['set-cookie'], undefined)
+  assert.equal(digest(other.json().token), session)
+  const response = await login('same-origin')
+  assert.equal(response.statusCode, 200)
+  assert.equal(response.json().token, undefined)
+  const cookie = response.headers['set-cookie']
+  assert.match(
+    cookie,
+    /^__Host-aye-session=[\w-]{43}; Path=\/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000$/,
+  )
+  const headers = {
+    'sec-fetch-site': 'same-origin',
+    cookie: cookie.split(';')[0],
+    authorization: `Aye ${response.json().browserSession}`,
+  }
+  const me = (overrides) => app.inject({ url: '/api/v1/me', headers: { ...headers, ...overrides } })
+  assert.equal((await me({ authorization: '' })).statusCode, 401)
+  assert.equal((await me({ cookie: '' })).statusCode, 401)
+  assert.equal((await me({ authorization: `Aye ${'0'.repeat(64)}` })).statusCode, 401)
+  assert.equal((await me({ 'sec-fetch-site': 'cross-site' })).statusCode, 401)
+  assert.equal((await me({ 'x-aye-activity': 'background' })).statusCode, 200)
+  assert.equal((await me()).statusCode, 200)
+  assert.equal(renewals, 0)
+  assert.equal((await me({ 'x-aye-activity': 'active' })).statusCode, 200)
+  assert.equal(renewals, 1)
+  const logout = await app.inject({ method: 'POST', url: '/api/v1/logout', headers })
+  assert.equal(logout.statusCode, 200)
+  assert.match(logout.headers['set-cookie'], /Max-Age=0/)
+  assert.equal((await me()).statusCode, 401)
+})
 
 test('connection probe exposes readiness and permits only configured web origins', async (t) => {
   const before = process.env.AYE_WEB_ORIGINS
@@ -30,11 +101,12 @@ test('connection probe exposes readiness and permits only configured web origins
     headers: {
       origin: webOrigin,
       'access-control-request-method': 'PATCH',
-      'access-control-request-headers': 'Authorization, Content-Type',
+      'access-control-request-headers': 'Authorization, Content-Type, X-Aye-Activity',
     },
   })
   assert.equal(preflight.statusCode, 204)
   assert.match(preflight.headers['access-control-allow-headers'], /Authorization/i)
+  assert.match(preflight.headers['access-control-allow-headers'], /X-Aye-Activity/i)
   const other = await app.inject({ url, headers: { origin: 'https://other.example.test' } })
   assert.equal(other.headers['access-control-allow-origin'], undefined)
   missingTable = true

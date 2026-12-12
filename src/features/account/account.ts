@@ -1,21 +1,23 @@
 import { serviceErrorKey, serviceErrorText } from './service-errors'
+import { forgetSession, readSession, saveSession, sessionKey, storedCredential, watchSessionActivity, type Credential } from './session'
 import { createAdminApi } from './admin/admin-api'
 import { t } from '../../localization'
 import { computed, ref, shallowRef } from 'vue'
 import { AccountHttpError, AccountNetworkError } from '../../contracts/account-service'
-import type { AccountOperation, AccountServiceTransport } from '../../contracts/account-service'
+import type { AccountOperation, AccountServiceRequest, AccountServiceTransport } from '../../contracts/account-service'
 import type { Bookmark, BookmarksApi } from '../../contracts/bookmarks'
 import type { HabitsCloudApi } from '../../contracts/habits'
 import type { NotesCloudApi } from '../../contracts/notes'
 import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TaskPlan, TodoProject } from '../../contracts/project-todos'
 
 type Identity = { id: string; username: string; nickname: string; avatar: string | null; role: 'member' | 'admin' }
+type RequestOptions = Pick<AccountServiceRequest, 'body' | 'page' | 'search' | 'action' | 'hash' | 'since' | 'through' | 'offset' | 'active'>
 
 const originKey = 'aye.account.service-origin'
 const workspaceOwnerKey = 'aye.account.workspace-owner'
 const operations = {
   health: ['GET', 'health'], login: ['POST', 'login'], register: ['POST', 'register'],
-  logout: ['POST', 'logout'], saveProfile: ['PATCH', 'me'], users: ['GET', 'admin/users'],
+  logout: ['POST', 'logout'], me: ['GET', 'me'], saveProfile: ['PATCH', 'me'], users: ['GET', 'admin/users'],
   invites: ['GET', 'admin/invites'], workspaces: ['GET', 'admin/workspaces'], audit: ['GET', 'admin/audit'],
   createInvite: ['POST', 'admin/invites'], revokeInvite: ['POST', 'admin/revoke-invite'], updateUser: ['POST', 'admin/update-user'],
   readProjectTodos: ['GET', 'project-todos'], updateProjectTodos: ['POST', 'project-todos'],
@@ -75,8 +77,9 @@ function readProjectBoard(board: ProjectBoard | null): ProjectBoard {
   return board
 }
 
-const requestWeb: AccountServiceTransport = async ({ origin, operation, body, token, page, search, action, hash, since, through, offset, host }) => {
+const requestWeb: AccountServiceTransport = async ({ origin, operation, body, token, browserSession, active, page, search, action, hash, since, through, offset, host }) => {
   const [method, path] = operations[operation]
+  const cookieLogin = operation === 'login' && (!origin || origin === window.location.origin)
   const params = new URLSearchParams()
   if (page !== undefined && (operation === 'audit' || operation === 'users' || operation === 'workspaces' || operation === 'invites')) {
     params.set('page', String(page))
@@ -93,14 +96,20 @@ const requestWeb: AccountServiceTransport = async ({ origin, operation, body, to
   const query = params.size ? `?${params}` : ''
   let response: Response
   try {
-    response = await fetch(`${origin}/api/v1/${path}${query}`, {
-      method, credentials: 'omit', redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(15000),
+    const send = () => fetch(`${origin}/api/v1/${path}${query}`, {
+      method, credentials: cookieLogin || browserSession ? 'same-origin' : 'omit', redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(15000),
       headers: {
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(cookieLogin ? { 'X-Aye-Session': 'cookie' } : {}),
+        ...(active ? { 'X-Aye-Activity': 'active' } : {}),
+        ...(browserSession ? { Authorization: `Aye ${browserSession}` } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
+    // 同源登录和退出都会改写同一个 Cookie，跨标签页按顺序等待响应头。
+    const changesCookie = cookieLogin || (operation === 'logout' && browserSession)
+    response = changesCookie && navigator.locks ? await navigator.locks.request(sessionKey, send) : await send()
   } catch {
     throw new AccountNetworkError(t('account.networkError'))
   }
@@ -133,8 +142,11 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     const id = user.value?.id ?? (remembered.origin === origin ? remembered.id : null)
     if (id !== null) return JSON.stringify([origin, id])
   })
-  // 只持有窗口内存令牌。连接代次也阻止旧服务的迟到结果覆盖新会话。
-  let token = ''
+  const native = () => !!(serviceOrigin.value && transport)
+  let credential: Credential | undefined = available.value ? readSession(workspaceOrigin.value, native()) : undefined
+  let rolling = !!credential
+  let checking: { generation: number; active: boolean } | undefined
+  let nextActivity = 0
 
   function readWorkspaceUser(origin: string) {
     try { return localStorage.getItem(`${workspaceOwnerKey}:${origin}`) }
@@ -149,22 +161,27 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
   }
 
   function clear() {
+    if (credential) forgetSession(workspaceOrigin.value, credential)
     sessionId.value++
-    token = ''
+    credential = undefined
+    rolling = false
+    nextActivity = 0
     user.value = undefined
   }
 
   function changeOrigin(origin: string) {
     if (origin === serviceOrigin.value) return
-    const authenticated = !!token
+    const authenticated = !!credential
     clear()
     sessionNoticeKey.value = authenticated ? 'account.serverChanged' : undefined
     serviceOrigin.value = origin
     lastWorkspaceUser.value = { origin: workspaceOrigin.value, id: readWorkspaceUser(workspaceOrigin.value) }
   }
 
-  window.addEventListener('storage', event => {
+  watchSessionActivity(checkSession, event => {
     if (event.key === originKey || event.key === null) changeOrigin(readOrigin(event.newValue ?? defaultOrigin))
+    if (credential && (event.key === null || (event.key === sessionKey
+      && event.oldValue === JSON.stringify({ origin: workspaceOrigin.value, ...credential })))) clear()
   })
 
   async function send<T>(request: Parameters<AccountServiceTransport>[0]) {
@@ -180,13 +197,13 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     return { status: response.status, data: response.data as T }
   }
 
-  async function request<T>(operation: AccountOperation, { body, page, search, action, hash, since, through, offset }: Pick<Parameters<AccountServiceTransport>[0], 'body' | 'page' | 'search' | 'action' | 'hash' | 'since' | 'through' | 'offset'> = {}, expectedSession?: number): Promise<T> {
+  async function request<T>(operation: AccountOperation, options: RequestOptions = {}, expectedSession?: number): Promise<T> {
     const current = sessionId.value
     if (expectedSession !== undefined && expectedSession !== current) throw new Error(t('account.sessionChanged'))
-    const sentToken = operation === 'login' || operation === 'register' ? '' : token
-    const { status, data } = await send<T & { code?: unknown; error?: unknown }>({ origin: serviceOrigin.value, operation, body, token: sentToken || undefined, page, search, action, hash, since, through, offset })
+    const auth = operation === 'login' || operation === 'register' ? undefined : credential
+    const { status, data } = await send<T & { code?: unknown; error?: unknown }>({ ...options, origin: serviceOrigin.value, operation, ...auth })
     if (current !== sessionId.value) throw new Error(t('account.sessionChanged'))
-    if (status === 401 && sentToken) {
+    if (status === 401 && auth) {
       clear()
       sessionNoticeKey.value = 'account.sessionExpired'
     }
@@ -195,6 +212,36 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     if (status === 404 && operation === 'readNotesCatalog') throw new Error(t('account.notesUnsupported'))
     if (status < 200 || status >= 300) throw new AccountHttpError(status, serviceErrorText(status, operation, data))
     return data
+  }
+
+  function signIn(identity: Identity) {
+    sessionId.value++
+    user.value = identity
+    rememberWorkspaceUser(identity.id)
+    clearSessionNotice()
+  }
+
+  async function checkSession(active: boolean) {
+    const current = sessionId.value
+    if (!credential || !rolling) return
+    if (active ? Date.now() < nextActivity : user.value) return
+    if (checking?.generation === current) {
+      if (active) checking.active = true
+      return
+    }
+    const pending = { generation: current, active }
+    checking = pending
+    if (active) nextActivity = Date.now() + 60_000
+    try {
+      const result = await request<{ user: Identity }>('me', { active })
+      if (current !== sessionId.value || user.value) return
+      signIn(readIdentity(result?.user))
+      if (!active && pending.active) void checkSession(true)
+    } catch {
+      // 401 已由 request 清理。断网或服务暂不可用时保留凭据，重连再校验。
+    } finally {
+      if (checking === pending) checking = undefined
+    }
   }
 
   async function updateProjectTodos(revision: number, command: ProjectTodoCommand | { type: 'board.replace'; projects: TodoProject[] }) {
@@ -257,20 +304,23 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
       if (origin === serviceOrigin.value) return
       try { localStorage.setItem(originKey, origin) }
       catch { throw new Error(t('account.originSaveFailed')) }
-      const previous = token ? { origin: serviceOrigin.value, operation: 'logout' as const, body: {}, token } : undefined
+      const previous = credential ? { origin: serviceOrigin.value, operation: 'logout' as const, body: {}, ...credential } : undefined
       changeOrigin(origin)
       // 只向旧地址发送撤销；新地址从不会收到旧令牌。
       if (previous) void send(previous).catch(() => {})
     },
     async login(username: string, password: string) {
-      const session = await request<{ user: Identity; token: string }>('login', { body: { username, password, device, version: __AYE_VERSION__ } })
+      if (credential && !user.value) clear()
+      const session = await request<{ user: Identity; token?: string; rolling?: boolean }>('login', { body: { username, password, device, version: __AYE_VERSION__ } })
       const identity = readIdentity(session?.user)
-      if (typeof session.token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(session.token)) throw new Error(t('account.invalidSession'))
-      sessionId.value++
-      token = session.token
-      user.value = identity
-      rememberWorkspaceUser(identity.id)
-      clearSessionNotice()
+      const persistent = storedCredential(session, native(), workspaceOrigin.value)
+      if (persistent) credential = persistent
+      else if (typeof session.token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(session.token)) credential = { token: session.token }
+      else throw new Error(t('account.invalidSession'))
+      rolling = session.rolling === true
+      if (rolling && persistent) saveSession(workspaceOrigin.value, persistent)
+      nextActivity = Date.now() + 60_000
+      signIn(identity)
     },
     async saveProfile(nickname: string, avatarRgb?: string | null) {
       const result = await request<{ user: Identity }>('saveProfile', { body: { nickname, avatarRgb } })
@@ -278,10 +328,13 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     },
     register: (username: string, password: string, invite: string) => request('register', { body: { username, password, invite } }),
     async logout() {
+      const previous = { origin: serviceOrigin.value, operation: 'logout' as const, body: {}, ...credential }
+      clear()
       const current = sessionId.value
-      try { await request('logout', { body: {} }) }
-      catch { if (current === sessionId.value) sessionNoticeKey.value = 'account.signOutUnconfirmed' }
-      finally { if (current === sessionId.value) clear() }
+      const response = await send(previous).catch(() => undefined)
+      if (current === sessionId.value && response?.status !== 200 && response?.status !== 401) {
+        sessionNoticeKey.value = 'account.signOutUnconfirmed'
+      }
     },
     admin: createAdminApi(request),
   }

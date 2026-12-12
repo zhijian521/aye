@@ -7,7 +7,7 @@ import { pruneSessions } from '../dist/modules/account/maintenance.js'
 import { createAdmin, resetAdminPassword } from '../dist/modules/admin/credentials.js'
 import { pruneNoteBodies } from '../dist/modules/notes/maintenance.js'
 import { migrateDatabase } from '../dist/platform/migrations.js'
-import { hashPassword, secret } from '../dist/security.js'
+import { digest, hashPassword, secret } from '../dist/security.js'
 
 // 只接受显式启用的、无已有表的本机测试库，不删除数据，也不读取开发 .env。
 test('注册核销、并发竞争、管理审计与撤销会话', { skip: process.env.AYE_TEST_MYSQL !== '1' }, async (t) => {
@@ -56,23 +56,53 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   assert.deepEqual(race.map((r) => r.statusCode).sort(), [200, 400])
   const username = race[0].statusCode === 200 ? 'member1' : 'member2'
   const { user, token: session } = (await login(username)).json()
+  const sessionKey = digest(session)
+  async function validity() {
+    const [[record]] = await db.execute(
+      `SELECT TIMESTAMPDIFF(SECOND,created_at,expires_at) AS duration,
+       TIMESTAMPDIFF(SECOND,UTC_TIMESTAMP(),expires_at) AS remaining FROM aye_sessions WHERE digest=?`,
+      [sessionKey],
+    )
+    return record
+  }
+  assert.equal((await validity()).duration, 7 * 86400)
   const me = () =>
-    app.inject({ method: 'GET', url: '/api/v1/me', headers: { authorization: `Bearer ${session}` } })
+    app.inject({
+      method: 'GET',
+      url: '/api/v1/me',
+      headers: { authorization: `Bearer ${session}`, 'x-aye-activity': 'active' },
+    })
+  await db.execute(
+    'UPDATE aye_sessions SET created_at=UTC_TIMESTAMP()-INTERVAL 6 DAY, expires_at=UTC_TIMESTAMP()+INTERVAL 1 DAY WHERE digest=?',
+    [sessionKey],
+  )
+  const poll = await app.inject({
+    url: '/api/v1/me',
+    headers: { authorization: `Bearer ${session}` },
+  })
+  assert.equal(poll.statusCode, 200)
+  assert.equal((await validity()).duration, 7 * 86400)
   assert.equal((await me()).json().user.role, 'member')
+  assert.ok((await validity()).remaining >= 7 * 86400 - 5)
   const edit = (payload) =>
     app.inject({
       method: 'PATCH',
       url: '/api/v1/me',
       payload,
-      headers: { authorization: `Bearer ${session}` },
+      headers: { authorization: `Bearer ${session}`, 'x-aye-activity': 'active' },
     })
   assert.equal((await edit({ nickname: '读者', role: 'admin' })).statusCode, 400)
   assert.equal((await edit({ nickname: '读者', id: 'operator' })).statusCode, 400)
+  await db.execute(
+    'UPDATE aye_sessions SET created_at=UTC_TIMESTAMP()-INTERVAL 29 DAY, expires_at=UTC_TIMESTAMP()+INTERVAL 1 HOUR WHERE digest=?',
+    [sessionKey],
+  )
   const profile = await edit({
     nickname: '读者',
     avatarRgb: Buffer.alloc(96 * 96 * 3, 10).toString('base64'),
   })
   assert.equal(profile.statusCode, 200)
+  assert.equal((await validity()).duration, 30 * 86400)
   assert.match(profile.json().user.avatar, /^data:image\/png;base64,/)
   assert.deepEqual((await me()).json(), profile.json())
   assert.deepEqual((await login(username)).json().user, profile.json().user)
@@ -335,6 +365,18 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   )
   await pruneNoteBodies(db)
   assert.equal((await readNote(`body?hash=${hash}`, session)).statusCode, 404)
+  await db.execute('UPDATE aye_sessions SET created_at=UTC_TIMESTAMP()-INTERVAL 30 DAY WHERE digest=?', [
+    sessionKey,
+  ])
+  assert.equal((await me()).statusCode, 401)
+  assert.equal((await edit({ nickname: '过期' })).statusCode, 401)
+  await db.execute(
+    'UPDATE aye_sessions SET created_at=UTC_TIMESTAMP()-INTERVAL 7 DAY,expires_at=UTC_TIMESTAMP() WHERE digest=?',
+    [sessionKey],
+  )
+  assert.equal((await me()).statusCode, 401)
+  assert.equal((await edit({ nickname: '过期' })).statusCode, 401)
+  assert.equal((await validity()).duration, 7 * 86400)
   const [expired] = await db.execute(
     'UPDATE aye_sessions SET expires_at=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE user_id=?',
     [user.id],

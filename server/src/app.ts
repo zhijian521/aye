@@ -42,7 +42,7 @@ export async function buildApp(
     await app.register(cors, {
       origin: origins,
       methods: ['GET', 'POST', 'PATCH'],
-      allowedHeaders: ['Authorization', 'Content-Type'],
+      allowedHeaders: ['Authorization', 'Content-Type', 'X-Aye-Activity'],
     })
   await app.register(rateLimit, { max: 180, timeWindow: '1 minute' })
   app.addHook('onRequest', async (_req, reply) => {

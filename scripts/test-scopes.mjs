@@ -39,7 +39,7 @@ const rules = [
   [/^src\/shared\/markdown\//, ['web:notes']],
   [/^src\/features\/workbench\/(?:[Bb]ookmark|SortableBookmark|use-bookmarks)/, ['web:bookmarks']],
   [/^src\/features\/workbench\//, ['web:home', 'web:bookmarks']],
-  [/^src\/features\/account\/(?:account|service-errors)\.ts$/, ['web:full']],
+  [/^src\/features\/account\/(?:account|session|service-errors)\.ts$/, ['web:full']],
   [/^src\/features\/account\/(?:admin\/|AdminPanel\.vue$)/, ['web:admin']],
   [/^src\/features\/account\/ServiceSettings\.vue$/, ['web:account', 'web:settings']],
   [/^src\/features\/account\//, ['web:account']],

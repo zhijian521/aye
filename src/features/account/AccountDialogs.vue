@@ -23,6 +23,7 @@ watch(open, visible => {
   mode.value = 'login'
 })
 watch(mode, () => { password.value = invite.value = error.value = '' })
+watch(account.user, user => { if (user) open.value = false })
 watch(serviceOrigin, () => {
   name.value = password.value = invite.value = error.value = info.value = ''
   mode.value = 'login'

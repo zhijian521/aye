@@ -12,7 +12,7 @@
 | 首页 `home` | [工作台首页](../../src/features/workbench/WorkbenchDashboard.vue)；[用例](../../tests/workbench-home.spec.ts) | 验证首页布局和两项预览。可单跑今日待办 `home-tasks` 或最近笔记 `home-notes`。书签见下一行。 |
 | 书签 `bookmarks` | [维护与验收](bookmarks.md) | 改云端增量、账号隔离或图标协议时，加书签服务端检查。 |
 | 通用设置 `settings` | [设置与验收](workbench.md#通用设置) | 搜索引擎联测首页，语言选择联测本地化，服务连接联测账号。全局主题偏好走生产回归。 |
-| 账号 `account` | [账号与会话](workbench.md#账号) | 登录会话供各同步功能使用。改会话、服务域或 API 操作映射时扩大到同步消费者和服务端。 |
+| 账号 `account` | [账号与会话](workbench.md#账号)、[凭据与活动监听](../../src/features/account/session.ts) | 登录会话供各同步功能使用。改会话、服务域或 API 操作映射时扩大到同步消费者和服务端。 |
 | 管理中心 `admin` | [管理页面、客户端和服务端](workbench.md#管理中心) | 页面和专用词条跑管理中心用例。服务端快测用 `npm --prefix server run test:admin`。管理路由联跑账号和服务端，公共鉴权影响所有在线功能。 |
 | 组件库 `components` | [目录、示例与组件包](workbench.md#组件库) | 示例改动按组件库选测。可分发组件的 API 改动加跑组件包与工作台生产回归。 |
 | 应用外壳 `shell` | [导航、焦点与窗口](workbench.md#应用外壳) | 本地选测覆盖通用交互。改组合层时加跑生产回归，改原生桥接时加跑 Windows 验证。 |

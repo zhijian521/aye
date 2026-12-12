@@ -3,6 +3,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::Duration;
 
+#[cfg(windows)]
+mod credential;
+
 pub struct AccountHttp(Client);
 
 impl AccountHttp {
@@ -24,6 +27,7 @@ pub enum AccountOperation {
     Login,
     Register,
     Logout,
+    Me,
     SaveProfile,
     Users,
     Invites,
@@ -55,6 +59,7 @@ impl AccountOperation {
             Login => (Method::POST, "login", false),
             Register => (Method::POST, "register", false),
             Logout => (Method::POST, "logout", true),
+            Me => (Method::GET, "me", true),
             SaveProfile => (Method::PATCH, "me", true),
             Users => (Method::GET, "admin/users", true),
             Invites => (Method::GET, "admin/invites", true),
@@ -81,10 +86,14 @@ impl AccountOperation {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AccountRequest {
     origin: String,
     operation: AccountOperation,
     token: Option<String>,
+    protected_token: Option<Vec<u8>>,
+    #[serde(default)]
+    active: bool,
     body: Option<Value>,
     page: Option<u32>,
     search: Option<String>,
@@ -188,6 +197,26 @@ impl From<&'static str> for AccountRequestError {
     }
 }
 
+fn valid_token(value: &str) -> bool {
+    value.len() == 43
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+}
+
+#[cfg(windows)]
+fn protect_login(data: &mut Value, origin: &str) -> Result<(), &'static str> {
+    let token = data
+        .get("token")
+        .and_then(Value::as_str)
+        .filter(|token| valid_token(token))
+        .ok_or("invalid_response")?;
+    let protected = credential::protect(token, origin).ok_or("request_failed")?;
+    data.as_object_mut().unwrap().remove("token");
+    data["protectedToken"] = Value::from(protected);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn request_aye_account(
     client: tauri::State<'_, AccountHttp>,
@@ -205,16 +234,23 @@ pub async fn request_aye_account(
         .request(method, url)
         .header(header::ACCEPT, "application/json");
     if authenticated {
-        let token = request
-            .token
-            .filter(|value| {
-                value.len() == 43
-                    && value
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
-            })
-            .ok_or("sign_in_required")?;
+        let token = match request.protected_token {
+            #[cfg(windows)]
+            Some(bytes) => credential::unprotect(&bytes, &request.origin),
+            #[cfg(not(windows))]
+            Some(_) => None,
+            None => request.token,
+        };
+        let Some(token) = token.filter(|value| valid_token(value)) else {
+            return Ok(AccountResponse {
+                status: 401,
+                data: serde_json::json!({"code": "sign_in_required"}),
+            });
+        };
         outgoing = outgoing.bearer_auth(token);
+        if request.active {
+            outgoing = outgoing.header("X-Aye-Activity", "active");
+        }
     }
     if let Some(body) = request.body {
         let body = body.to_string();
@@ -267,9 +303,13 @@ pub async fn request_aye_account(
             Err(_) => return invalid_response("response_unreadable"),
         }
     }
-    let Ok(data) = serde_json::from_slice(&bytes) else {
+    let Ok(mut data) = serde_json::from_slice::<Value>(&bytes) else {
         return invalid_response("invalid_response");
     };
+    #[cfg(windows)]
+    if matches!(request.operation, AccountOperation::Login) && status.is_success() {
+        protect_login(&mut data, &request.origin)?;
+    }
     Ok(AccountResponse {
         status: status.as_u16(),
         data,
@@ -280,12 +320,33 @@ pub async fn request_aye_account(
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    #[test]
+    fn login_only_returns_a_protected_credential_for_session_restoration() {
+        let origin = "https://aye.example.org";
+        let mut data = serde_json::json!({"token": "s".repeat(43), "rolling": true});
+        protect_login(&mut data, origin).unwrap();
+        assert!(data.get("token").is_none());
+        let request: AccountRequest = serde_json::from_value(serde_json::json!({
+            "origin": origin, "operation": "me", "active": true, "protectedToken": data["protectedToken"]
+        })).unwrap();
+        assert_eq!(request.operation.route(), (Method::GET, "me", true));
+        assert!(request.active);
+        assert_eq!(
+            credential::unprotect(&request.protected_token.unwrap(), origin),
+            Some("s".repeat(43))
+        );
+        assert!(protect_login(&mut data, origin).is_err());
+    }
+
     #[test]
     fn only_audit_requests_forward_the_action_filter() {
         let mut request = AccountRequest {
             origin: "https://aye.example.org".into(),
             operation: AccountOperation::Audit,
             token: None,
+            protected_token: None,
+            active: false,
             body: None,
             page: Some(2),
             search: Some("reader & member".into()),
@@ -365,6 +426,8 @@ mod tests {
             origin: "http://127.0.0.1:3100".into(),
             operation: AccountOperation::ReadNoteBody,
             token: None,
+            protected_token: None,
+            active: false,
             body: None,
             page: Some(2),
             search: Some("ignored".into()),

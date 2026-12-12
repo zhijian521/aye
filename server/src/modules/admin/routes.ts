@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { FastifyPluginAsync } from 'fastify'
 import type { Pool, PoolConnection } from 'mysql2/promise'
 import { z } from 'zod'
-import type { AccessControl } from '../account/access.js'
+import { validSession, type AccessControl } from '../account/access.js'
 
 import { audit, rows, transaction } from '../../db.js'
 import { ApiError, digest, secret } from '../../security.js'
@@ -49,8 +49,8 @@ export const adminRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }
               FROM aye_invites i LEFT JOIN aye_users u ON u.id = i.redeemed_by
               WHERE i.batch LIKE ? ORDER BY i.created_at DESC, i.id`,
     workspaces: `SELECT w.id, u.username, w.created_at, u.last_login,
-                   (SELECT COUNT(*) FROM aye_sessions s WHERE s.user_id = u.id AND s.expires_at > UTC_TIMESTAMP()) AS sessions,
-                   (SELECT client_version FROM aye_sessions s WHERE s.user_id = u.id AND s.expires_at > UTC_TIMESTAMP() ORDER BY s.created_at DESC, s.digest LIMIT 1) AS client_version
+                   (SELECT COUNT(*) FROM aye_sessions s WHERE s.user_id = u.id AND ${validSession}) AS sessions,
+                   (SELECT client_version FROM aye_sessions s WHERE s.user_id = u.id AND ${validSession} ORDER BY s.created_at DESC, s.digest LIMIT 1) AS client_version
                  FROM aye_workspaces w JOIN aye_users u ON u.id = w.owner_id
                  WHERE u.username LIKE ? ORDER BY w.created_at DESC, w.id`,
   }

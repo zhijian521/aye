@@ -1,4 +1,4 @@
-export type AccountOperation = 'health' | 'login' | 'register' | 'logout' | 'saveProfile'
+export type AccountOperation = 'health' | 'login' | 'register' | 'logout' | 'me' | 'saveProfile'
   | 'users' | 'invites' | 'workspaces' | 'audit' | 'createInvite' | 'revokeInvite' | 'updateUser'
   | 'readProjectTodos' | 'updateProjectTodos'
   | 'readHabits' | 'updateHabits' | 'readHabitChanges' | 'updateHabitChanges'
@@ -10,6 +10,9 @@ export interface AccountServiceRequest {
   origin: string
   operation: AccountOperation
   token?: string
+  protectedToken?: number[]
+  browserSession?: string
+  active?: boolean
   body?: unknown
   page?: number
   search?: string

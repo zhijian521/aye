@@ -156,7 +156,7 @@ test('workbench pages select their direct browser consumers', () => {
   const adminTests = selectChecks(['server/tests/admin.test.mjs'])
   assert.deepEqual(adminTests.web, [])
   assert.equal(adminTests.server, true)
-  for (const path of ['src/app/pages.ts', 'src/ui/index.ts', 'src/features/account/account.ts', 'src/localization/index.ts', 'tests/localization.spec.ts']) {
+  for (const path of ['src/app/pages.ts', 'src/ui/index.ts', 'src/features/account/account.ts', 'src/features/account/session.ts', 'src/localization/index.ts', 'tests/localization.spec.ts']) {
     assert.equal(selectChecks([path]).web, 'full', path)
   }
 })

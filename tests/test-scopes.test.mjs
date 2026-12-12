@@ -1,7 +1,34 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 
-import { playwrightGrep, selectChecks } from '../scripts/test-scopes.mjs'
+import { moduleTests, playwrightGrep, selectChecks } from '../scripts/test-scopes.mjs'
+
+function* businessTestTitles(suites, parents = []) {
+  for (const suite of suites) {
+    const titlePath = [...parents, suite.title]
+    for (const spec of suite.specs) {
+      if (spec.file !== 'test-environment.spec.ts' && spec.tests.some(test => test.expectedStatus === 'passed')) {
+        yield [...titlePath, spec.title, ...spec.tags.map(tag => `@${tag}`)].join(' ')
+      }
+    }
+    yield* businessTestTitles(suite.suites ?? [], titlePath)
+  }
+}
+
+test('every browser module selects a runnable business test from the Playwright catalog', () => {
+  const output = execFileSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--list', '--reporter=json'], {
+    cwd: new URL('../', import.meta.url),
+    encoding: 'utf8',
+    env: { ...process.env, AYE_E2E_DEV: '1' },
+  })
+  const titles = [...businessTestTitles(JSON.parse(output).suites)]
+  const missing = Object.keys(moduleTests).filter(module => {
+    const grep = new RegExp(playwrightGrep([module]))
+    return !titles.some(title => grep.test(title))
+  })
+  assert.deepEqual(missing, [], '以下模块未匹配可在开发模式运行的业务用例，请检查测试文件名或模块标签')
+})
 
 test('feature-local files only select their own tests', () => {
   for (const [path, module] of [
@@ -35,14 +62,20 @@ test('expands shared task and note data to the consumers and both sides of the A
     'tests/task-dates.spec.ts', 'playwright.dates.config.ts',
   ]) {
     const dateTests = selectChecks([path])
-    assert.deepEqual(dateTests.web, ['calendar', 'home-tasks', 'todos'], path)
+    assert.deepEqual(dateTests.web, ['calendar', 'home-tasks', 'todo-agenda', 'todos'], path)
     assert.equal(dateTests.source, true, path)
     assert.equal(dateTests.server || dateTests.windows, false, path)
   }
-  const taskPlanning = selectChecks(['src/features/project-todos/task-planning.ts'])
-  assert.deepEqual(taskPlanning.web, ['calendar', 'habits', 'home-tasks', 'todos'])
-  assert.equal(taskPlanning.source, true)
-  assert.equal(taskPlanning.server || taskPlanning.windows, false)
+  for (const [file, modules] of [
+    ['task-planning.ts', ['calendar', 'habits', 'home-tasks', 'todo-agenda', 'todos']],
+    ['local-todo-storage.ts', ['calendar', 'habits', 'home-tasks', 'todos']],
+  ]) {
+    const path = `src/features/project-todos/${file}`
+    const shared = selectChecks([path])
+    assert.deepEqual(shared.web, modules, path)
+    assert.equal(shared.source, true, path)
+    assert.equal(shared.server || shared.windows, false, path)
+  }
 
   const agenda = selectChecks(['src/features/project-todos/TaskAgenda.vue'])
   assert.deepEqual(agenda.web, ['home-tasks', 'todo-agenda'])
@@ -82,7 +115,8 @@ test('habit protocol changes select both the browser and server checks', () => {
 test('workbench pages select their direct browser consumers', () => {
   for (const [path, modules] of [
     ['src/features/account/AccountDialogs.vue', ['account']],
-    ['src/features/account/AdminPanel.vue', ['admin']],
+    ['src/features/account/admin/AdminPanel.vue', ['admin']],
+    ['src/features/account/admin/admin-api.ts', ['admin']],
     ['src/features/account/ServiceSettings.vue', ['account', 'settings']],
     ['src/features/settings/SettingsPage.vue', ['settings']],
     ['src/features/settings/search-preferences.ts', ['home', 'settings']],
@@ -104,6 +138,9 @@ test('workbench pages select their direct browser consumers', () => {
   const adminApi = selectChecks(['server/src/modules/admin/routes.ts'])
   assert.deepEqual(adminApi.web, ['account', 'admin'])
   assert.equal(adminApi.server, true)
+  const adminTests = selectChecks(['server/tests/admin.test.mjs'])
+  assert.deepEqual(adminTests.web, [])
+  assert.equal(adminTests.server, true)
   for (const path of ['src/app/pages.ts', 'src/ui/index.ts', 'src/features/account/account.ts', 'src/localization/index.ts', 'tests/localization.spec.ts']) {
     assert.equal(selectChecks([path]).web, 'full', path)
   }
@@ -118,6 +155,7 @@ test('workbench test tags keep unrelated navigation, admin and gallery cases out
   const agent = 'workbench.spec.ts Agent keyboard entry @agent @shell'
   const fantasy = 'workbench.spec.ts fantasy navigation'
   assert.equal(matches('account', signIn), true)
+  assert.equal(matches('account', 'project-todos.spec.ts retries all data sets @account'), true)
   assert.equal(matches('account', admin), false)
   assert.equal(matches('admin', signIn) && matches('admin', admin), true)
   assert.equal(matches('settings', search) && matches('home', search), true)
@@ -144,7 +182,7 @@ test('docs and infrastructure select different gates and unknown paths fall back
     assert.equal(infrastructure.server && infrastructure.windows, true, path)
   }
 
-  for (const path of ['server/src/security.ts', 'server/src/modules/admin/credentials.ts', 'server/migrations/012_example.sql']) {
+  for (const path of ['server/src/security.ts', 'server/src/modules/account/access.ts', 'server/src/modules/admin/credentials.ts', 'server/migrations/012_example.sql']) {
     const shared = selectChecks([path])
     assert.equal(shared.web, 'full', path)
     assert.equal(shared.server, true, path)

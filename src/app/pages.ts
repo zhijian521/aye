@@ -8,7 +8,8 @@ import { desktopGoalStore } from '../desktop/goal-store'
 import { desktopMaintenanceViewer } from '../desktop/maintenance'
 import { desktopOcr } from '../desktop/ocr'
 import { desktopWindowCapture } from '../desktop/window-capture'
-import type { Account, Collection } from '../features/account/account'
+import type { Account } from '../features/account/account'
+import type { AdminCollection } from '../features/account/admin/admin-api'
 import ComponentIndex from '../features/components/ComponentIndex.vue'
 import { componentNavigation, useComponentDirectory } from '../features/components/catalog'
 import SettingsPage from '../features/settings/SettingsPage.vue'
@@ -69,7 +70,7 @@ export const notesPageId = 'notes'
 const notesItem = { id: notesPageId, get label() { return t('nav.notes') }, icon: ZhijianIcons.BookOpenIcon }
 const generalItem = { id: 'settings', get label() { return t('nav.general') }, icon: ZhijianIcons.SettingsIcon }
 export const accountSettingsId = 'account-profile'
-type AdminItem = NavigationItem & { id: Collection; description: string }
+type AdminItem = NavigationItem & { id: AdminCollection; description: string }
 const adminUsers: AdminItem = { id: 'users', get label() { return t('nav.users') }, icon: ZhijianIcons.CharactersIcon, get description() { return t('admin.usersDescription') } }
 const adminGroups: readonly { label: string; items: readonly AdminItem[] }[] = [
   { get label() { return t('nav.access') }, items: [
@@ -166,7 +167,7 @@ export function createWorkspacePages({
   const quickReference = shallowRef<QuickReference>()
   watch(fantasyPage, (selection) => { if (selection !== earningsItem.id) quickReference.value = undefined }, { flush: 'sync' })
   const components = useComponentDirectory()
-  const AdminPage = loadPage(() => import('../features/account/AdminPanel.vue'))
+  const AdminPage = loadPage(() => import('../features/account/admin/AdminPanel.vue'))
   const AgentPage = loadPage(() => import('../features/agent/AgentPage.vue'))
   const ProjectTodosPage = loadPage(() => import('../features/project-todos/ProjectTodosPage.vue'))
   const NotesPage = loadPage(() => import('../features/notes/NotesPage.vue'))
@@ -293,7 +294,7 @@ export function createWorkspacePages({
       subpage: { selected: adminPage, resetOnEntry: adminUsers.id },
       content: () => {
         const { id, label: title, description } = adminItems.find(item => item.id === adminPage.value) ?? adminUsers
-        return h(AdminPage, { key: id, account, view: id, title, description })
+        return h(AdminPage, { key: id, admin: account.admin, view: id, title, description })
       },
     },
     settings: {

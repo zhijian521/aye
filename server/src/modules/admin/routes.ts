@@ -27,6 +27,11 @@ const auditQuerySchema = pageSchema.extend({
 })
 const pageSize = 25
 
+async function readPage(db: Pool, sql: string, params: string[], page: number) {
+  const records = await rows(db, `${sql} LIMIT ${pageSize + 1} OFFSET ${(page - 1) * pageSize}`, params)
+  return { items: records.slice(0, pageSize), more: records.length > pageSize }
+}
+
 export const adminRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }> = async (
   app,
   { db, access },
@@ -54,28 +59,20 @@ export const adminRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }
       await requireAdmin(req)
       const { page, search } = pageSchema.parse(req.query)
       const q = `%${search}%`
-      const records = await rows(
-        db,
-        `${sql} LIMIT ${pageSize + 1} OFFSET ${(page - 1) * pageSize}`,
-        name === 'users' ? [q, q, q] : [q],
-      )
-      return { items: records.slice(0, pageSize), more: records.length > pageSize }
+      return readPage(db, sql, name === 'users' ? [q, q, q] : [q], page)
     })
   app.get('/admin/audit', async (req) => {
     await requireAdmin(req)
     const { page, search, action } = auditQuerySchema.parse(req.query)
-    const records = await rows(
+    const result = await readPage(
       db,
       `SELECT a.id, u.username, a.action, a.target, a.created_at FROM aye_audit a
        JOIN aye_users u ON u.id = a.actor_id WHERE u.username LIKE ?${action ? ' AND a.action = ?' : ''}
-       ORDER BY a.id DESC LIMIT ${pageSize + 1} OFFSET ${(page - 1) * pageSize}`,
+       ORDER BY a.id DESC`,
       action ? [`%${search}%`, action] : [`%${search}%`],
+      page,
     )
-    return {
-      items: records.slice(0, pageSize),
-      more: records.length > pageSize,
-      appliedAction: action ?? null,
-    }
+    return { ...result, appliedAction: action ?? null }
   })
   app.post('/admin/invites', async (req) => {
     const user = await requireAdmin(req)

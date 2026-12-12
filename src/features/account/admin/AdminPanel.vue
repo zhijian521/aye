@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { formatDateTime, t } from '../../localization'
-import { paginationLabels } from '../../localization/pagination'
+import { formatDateTime, t } from '../../../localization'
+import { paginationLabels } from '../../../localization/pagination'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
-import { Button, Dialog, EmptyState, InlineNotice, LoadingState, PageHeading, Pagination, SearchField, SelectField, SurfacePanel, TextField } from '../../ui'
-import { errorMessage, type Account, type AdminRecord, type Collection, type UserChange } from './account'
+import { Button, Dialog, EmptyState, InlineNotice, LoadingState, PageHeading, Pagination, SearchField, SelectField, SurfacePanel, TextField } from '../../../ui'
+import { errorMessage } from '../account'
+import type { AdminApi, AdminCollection, AdminRecord, UserChange } from './admin-api'
 
-const props = defineProps<{ account: Account; view: Collection; title: string; description: string }>()
+const props = defineProps<{ admin: AdminApi; view: AdminCollection; title: string; description: string }>()
 const searchForm = useTemplateRef<HTMLFormElement>('searchForm')
 const inviteResult = useTemplateRef<HTMLElement>('inviteResult')
 const inviteStates = { available: 'admin.inviteAvailable', used: 'admin.inviteUsed', revoked: 'admin.inviteRevoked', expired: 'admin.inviteExpired' } as const
@@ -79,7 +80,7 @@ watch([page, search, appliedLogType, refresh], async (_, __, onCleanup) => {
   listError.value = ''
   rows.value = []
   try {
-    const result = await props.account.list(props.view, page.value, search.value, appliedLogType.value || undefined)
+    const result = await props.admin.list(props.view, page.value, search.value, appliedLogType.value || undefined)
     if (current) { rows.value = result.items; more.value = result.more }
   } catch (cause) { if (current) listError.value = errorMessage(cause) }
   finally { if (current) loading.value = false }
@@ -124,7 +125,7 @@ async function generateInvite() {
   saving.value = true
   actionError.value = ''
   try {
-    codes.value = (await props.account.createInvite(batch.value.trim())).codes
+    codes.value = (await props.admin.createInvite(batch.value.trim())).codes
     refresh.value++
     await nextTick()
     inviteResult.value?.focus()
@@ -138,9 +139,9 @@ async function saveChange() {
   actionError.value = ''
   try {
     const id = String(target.value.id)
-    if (action.value === 'revoke-invite') await props.account.revokeInvite(id)
-    else if (action.value === 'edit') await props.account.updateUser({ id, action: 'edit', nickname: nickname.value, note: note.value })
-    else await props.account.updateUser({ id, action: action.value })
+    if (action.value === 'revoke-invite') await props.admin.revokeInvite(id)
+    else if (action.value === 'edit') await props.admin.updateUser({ id, action: 'edit', nickname: nickname.value, note: note.value })
+    else await props.admin.updateUser({ id, action: action.value })
     confirming.value = false
     refresh.value++
     await nextTick()

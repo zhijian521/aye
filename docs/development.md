@@ -12,12 +12,13 @@
 | `npm run test:dates` | 只运行[日历与待办日期规则](modules/task-dates.md)，无需启动 Vite 或安装浏览器。 |
 | `npm run test:module -- calendar` | 用独立的 Vite 开发模式跑指定[模块](modules/README.md)。可传多个模块，`--list` 只列用例。 |
 | `npm run test:changed` | 按 Git 改动选择前端、组件包、服务端或 Windows 检查；`--dry-run` 先看选测原因。 |
-| `npm run check:source` | 应用和测试类型、模块导入边界、选测规则、中英文键与占位符检查。 |
+| `npm run check:source` | 应用和测试类型、模块导入边界、选测规则、模块业务用例登记、中英文键与占位符检查。 |
 | `npm run check` | 源码检查、组件包构建与消费端验证。 |
 | `npm run test:workbench` | 用生产构建运行完整 Playwright 回归；首次执行 `npx playwright install --only-shell chromium`。 |
 | `npm run build:frontend` / `npm run preview` | 构建工作台到 `dist/`，或预览已有的工作台产物。 |
 | `npm run build:lib` / `npm pack --dry-run` | 构建 `dist-lib/`，或检查组件包分发清单；`npm run build` 同时构建工作台和组件包。 |
 | `npm --prefix server run check` | 服务端格式、类型与测试；先独立运行 `npm --prefix server ci`。数据库集成用例默认跳过。 |
+| `npm --prefix server run test:admin` | 只跑管理 API 的权限、筛选和分页用例，使用注入请求和模拟数据库。 |
 | `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check` | Rust 格式检查。 |
 | `cargo test --manifest-path src-tauri/Cargo.toml --release --locked` | Windows 原生单元与存储回归，包括账本升级、备份和账号连接参数。 |
 | `npm run desktop:build -- -- --locked` | 使用锁文件构建 Windows 桌面正式版与 NSIS 安装器。 |
@@ -27,6 +28,8 @@ EXE 默认在 `src-tauri/target/release/aye.exe`，安装器在同目录的 `bun
 ## 质量门禁
 
 本地提交前运行 `git diff --check` 和 `git diff --cached --check`，再运行 `npm run test:changed`。它按当前 `HEAD` 与工作区选测，包括暂存及未跟踪文件。验证已提交的分支改动可加 `--base origin/main`，从共同祖先比较。先用 `--dry-run` 查看原因；遇到未登记路径或 Git 比较失败时走全量。仅文档改动检查格式与链接。
+
+功能交付和整体审查使用[代码与交互审查指南](review.md)，并按下表选取验证范围。
 
 | 范围 | 额外检查 |
 | --- | --- |
@@ -39,6 +42,26 @@ EXE 默认在 `src-tauri/target/release/aye.exe`，安装器在同目录的 `bun
 浏览器回归使用独立的 Vite `e2e` 模式，生产回归的产物写到 `dist-e2e/`。未模拟的同源 API 请求返回带路径的 `503`，已配置的默认服务地址和联调代理均与测试隔离。测试登录后，按需模拟后台读取的笔记、书签和习惯。确实依赖生产构建的用例加 `@production`，由完整回归运行。
 
 [CI](../.github/workflows/verify.yml) 在 PR 摘要中列出相对目标分支的选测计划。功能内改动运行源码检查和对应的浏览器用例；仅文档改动只记录选测结果。影响公共契约、服务端鉴权、数据库迁移或原生代码的路径按规则扩大范围。选测工具、工作流或未登记的路径改动会触发全量。推送 `main`、推送标签或手动运行 Verify 时，执行完整的前端生产回归、Windows 原生检查和服务端 MySQL 检查。发布另外完成原生手测。
+
+### 功能改动与测试同步
+
+1. 从[模块索引](modules/README.md)定位业务代码和测试入口。新增功能、修改现有行为或修复缺陷时，在同一提交或 PR 中更新既有用例，或为所属模块新增回归用例。用最低能验证变化的测试层级，规则用单元测试，接口用契约或服务端测试，页面交互用浏览器测试。纯文档、格式调整或行为不变的重构复用原有检查，在提交或 PR 说明中记录验证结果。
+2. 整份测试文件归属一个模块时，在[选测规则](../scripts/test-scopes.mjs)登记文件名。混合文件按场景添加模块标签，跨模块场景标注涉及的模块。新增模块入口或调整共享依赖、公共契约时，同步更新模块索引和改动路径映射，并在[选测规则用例](../tests/test-scopes.test.mjs)中验证受影响的模块。接口、存储或权限契约变化时，补测实际使用方和服务端或原生实现。
+3. 浏览器用例用 `npm run test:module -- <模块> --list` 确认能找到本次改动的业务用例，再运行模块测试。依赖生产构建的 `@production` 用例使用 `npm run test:workbench`。提交前用 `npm run test:changed -- --dry-run` 核对代码路径会触发预期检查，再按质量门禁执行。
+
+`npm run test:scopes` 会通过 Playwright 在开发模式列出用例，验证每个已登记的浏览器模块都匹配到至少一条可运行的业务用例。公共测试环境用例不计入。CI 通过 `check:source` 执行此检查，具体改动的行为覆盖仍需在审查时逐项核对。
+
+### 模块选测与耗时基线
+
+用 `npm run test:changed -- --dry-run` 核对具体差异的选测范围，再用模块入口做日常迭代。以下是 Windows 本机依赖已安装、各命令顺序运行的一次基线，单位为墙钟秒数。`check:source` 三类改动均执行一次，实测约 22 秒。
+
+| 改动路径 | 交付选测范围 | 本地基线 |
+| --- | --- | --- |
+| `src/features/settings/SettingsPage.vue` | 设置浏览器用例 | 16.4 秒，13 项 |
+| `server/src/modules/admin/routes.ts` | 账号、管理中心和服务端 | 浏览器 20.3 秒，13 项。服务端 7.6 秒，19 项通过，MySQL 集成跳过。 |
+| `src/features/project-todos/task-planning.ts` | 日历、习惯、待办、待办日程和首页今日待办 | 日期快测 2.2 秒，6 项。补齐待办日程前的浏览器基线为 82.1 秒，76 项。 |
+
+改日期纯规则时先跑 `npm run test:dates`，改管理路由时先跑 `npm --prefix server run test:admin`。两条快测都能在本机迭代时直接使用。交付前按选测计划补齐页面消费者和服务端验证，真实 MySQL 验证仍由现有 CI 执行。
 
 ### 关键交互的回归点
 

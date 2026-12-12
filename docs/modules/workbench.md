@@ -15,8 +15,8 @@
 
 ## 管理中心
 
-- [管理页面](../../src/features/account/AdminPanel.vue)负责用户、注册码、工作台元数据和操作日志。导航与入口可见性由[页面接线](../../src/app/pages.ts)管理，[服务端管理路由](../../server/src/modules/admin/routes.ts)独立验证会话和角色。
-- 运行 `npm run test:module -- admin`，覆盖普通用户入口限制、会话失效、管理操作、日志筛选与分页及窄窗键盘访问。[管理 API](../../server/README.md#接口约定)包含账号停用和会话撤销，因此选测同时验证账号和[服务端权限与路由](../../server/tests/access.test.mjs)。改持久化时，按[服务端验证](../../server/README.md#开发与验证)使用隔离的 MySQL 测试库。
+- [管理子模块](../../src/features/account/admin/)维护用户、注册码、工作台元数据和操作日志页面，以及管理请求和旧版日志筛选兼容。[页面接线](../../src/app/pages.ts)负责导航、入口可见性和接入管理 API。会话和传输仍由[账号模块](../../src/features/account/account.ts)提供，[服务端路由](../../server/src/modules/admin/routes.ts)负责权限与数据操作。
+- 只改管理页面或管理客户端时，运行 `npm run test:module -- admin`。涉及服务端路由时，先跑 `npm --prefix server run test:admin`，覆盖角色、日志筛选和分页边界，再按自动选测跑账号、管理中心和服务端。改共用会话或鉴权会扩大到完整前端和服务端。改持久化时，按[服务端验证](../../server/README.md#开发与验证)使用隔离的 MySQL 测试库。
 
 ## 组件库
 

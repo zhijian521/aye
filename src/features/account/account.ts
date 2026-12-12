@@ -1,4 +1,5 @@
 import { serviceErrorKey, serviceErrorText } from './service-errors'
+import { createAdminApi } from './admin/admin-api'
 import { t } from '../../localization'
 import { computed, ref, shallowRef } from 'vue'
 import { AccountHttpError, AccountNetworkError } from '../../contracts/account-service'
@@ -9,10 +10,6 @@ import type { NotesCloudApi } from '../../contracts/notes'
 import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TaskPlan, TodoProject } from '../../contracts/project-todos'
 
 type Identity = { id: string; username: string; nickname: string; avatar: string | null; role: 'member' | 'admin' }
-export type Collection = 'users' | 'invites' | 'workspaces' | 'audit'
-export type AdminRecord = { id: string | number } & Record<string, string | number | null>
-export type UserChange = { id: string; action: 'enable' | 'disable' | 'revoke' }
-  | { id: string; action: 'edit'; nickname: string; note: string }
 
 const originKey = 'aye.account.service-origin'
 const operations = {
@@ -262,17 +259,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
       catch { if (current === sessionId.value) sessionNoticeKey.value = 'account.signOutUnconfirmed' }
       finally { if (current === sessionId.value) clear() }
     },
-    async list(name: Collection, page: number, search: string, action?: string) {
-      const result = await request<{ items: AdminRecord[]; more: boolean; appliedAction?: string | null }>(name, { page, search, action })
-      // 旧版服务会忽略 action；不能把未筛选的记录当作筛选结果展示。
-      if (name === 'audit' && action && result.appliedAction !== action) {
-        throw new Error(t('account.auditFilterUnsupported'))
-      }
-      return result
-    },
-    createInvite: (batch: string) => request<{ codes: string[] }>('createInvite', { body: { batch, count: 1, days: 7 } }),
-    revokeInvite: (id: string) => request('revokeInvite', { body: { id } }),
-    updateUser: (change: UserChange) => request('updateUser', { body: change }),
+    admin: createAdminApi(request),
   }
 }
 

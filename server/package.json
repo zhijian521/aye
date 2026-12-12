@@ -14,6 +14,7 @@
     "admin:create": "node --env-file-if-exists=.env dist/ops.js create",
     "admin:reset": "node --env-file-if-exists=.env dist/ops.js reset",
     "test": "npm run build && node --test tests/*.test.mjs",
+    "test:admin": "npm run build && node --test tests/admin.test.mjs",
     "format:check": "prettier --check src scripts tests",
     "check": "npm run format:check && npm test",
     "preadmin:init": "npm run build",

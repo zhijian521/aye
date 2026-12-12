@@ -2264,7 +2264,7 @@ test('refreshes completed tasks and project order in the background and keeps th
   expect(await compactToggle.boundingBox()).toEqual(toggleBefore)
 })
 
-test('the raised account sync panel reports partial failure and retries all data sets', async ({ page }) => {
+test('the raised account sync panel reports partial failure and retries all data sets', { tag: '@account' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 720 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let projectReads = 0

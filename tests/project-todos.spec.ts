@@ -2164,6 +2164,7 @@ test('creates, reloads and edits project details without widening a narrow colum
 test('deletes and restores a completed inbox item on a legacy service without overwriting concurrent changes', { tag: '@todo-agenda' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'nacre'))
   const inbox = { id: '00000000-0000-4000-8000-000000000001', title: '收件箱', archived: false,
     tasks: [{ id: randomUUID(), title: '旧服务已完成待办', description: '应随撤销恢复的说明', dueDate: '2026-12-30', completed: true }] }
   const project = { id: randomUUID(), title: '原项目名', archived: false, tasks: [] }
@@ -2194,6 +2195,8 @@ test('deletes and restores a completed inbox item on a legacy service without ov
   await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(remove).toBeFocused()
+  await expect(remove).toHaveCSS('color', 'rgb(255, 184, 182)')
+  await expect(remove.locator('path[stroke]').first()).toHaveCSS('stroke', /\/ 0\.72\)$/)
   expect(commands).toEqual([])
   await remove.press('Enter')
   cloud = { ...cloud, revision: 2, projects: [inbox, { ...project, title: '另一端已改名' }] }

@@ -126,7 +126,7 @@ button.task-title { cursor: pointer; }
 button.task-title:hover { text-decoration: underline; }
 .done .task-title { text-decoration: line-through; }
 .task-meta { display: flex; flex-wrap: wrap; gap: 2px 6px; margin: 0; color: var(--zj-ui-muted); font-size: 11px; }
-.deadline-icon { color: var(--zj-status-warning-ink); }
+.deadline-icon { --zj-icon-accent: initial; color: var(--zj-status-warning-ink); }
 .calendar-task > .deadline-icon { inline-size: 14px; block-size: 14px; margin: 3px 0 0; }
 .calendar-task.is-draggable { cursor: grab; user-select: none; }
 .calendar-task.is-draggable:active { cursor: grabbing; }

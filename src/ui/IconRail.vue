@@ -73,8 +73,8 @@ function select(id: string) {
 
 <style scoped>
 .rail {
-  --_rail-icon: #d0d0d4;
-  --_rail-icon-active: #fafafa;
+  --_rail-icon: var(--zj-rail-icon, #d0d0d4);
+  --_rail-icon-active: var(--zj-rail-icon-active, #fafafa);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -123,7 +123,13 @@ function select(id: string) {
   transition: background-color var(--zj-motion-fast, 140ms) ease-out,
     color var(--zj-motion-fast, 140ms) ease-out;
 }
-.rail-entry > .zj-icon, .rail-settings > .zj-icon { width: 18px; height: 18px; --zj-icon-stroke-width: 1.65; }
+.rail-entry > .zj-icon, .rail-settings > .zj-icon {
+  width: 18px;
+  height: 18px;
+  --zj-icon-stroke-width: 1.65;
+  --zj-icon-accent: var(--zj-rail-icon-outline);
+}
+:is(.rail-entry, .rail-settings)[aria-current] > .zj-icon { --zj-icon-accent: var(--zj-rail-current-icon-outline); }
 :is(.rail-entry, .rail-settings):is(:hover, :focus-visible, [aria-current]) { color: var(--_rail-icon-active); }
 :is(.rail-entry, .rail-settings)[aria-current] { color: var(--zj-rail-current-ink, var(--_rail-icon-active)); }
 :is(.rail-entry, .rail-settings):focus-visible { z-index: 1; outline-color: var(--_rail-icon-active); }

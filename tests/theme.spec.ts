@@ -11,6 +11,15 @@ async function openSettings(page: Page) {
   await expect(settings(page)).toBeVisible()
 }
 
+function iconColors(icon: Locator, layers: ['stroke', 'fill'] | ['fill', 'stroke']) {
+  return icon.evaluate((el, properties) => properties.map(property =>
+    getComputedStyle(el.querySelector(`path[${property}]`)!).getPropertyValue(property)), layers)
+}
+
+function toggleIconColors(page: Page) {
+  return iconColors(page.locator('.workspace .sidebar-toggle svg'), ['stroke', 'fill'])
+}
+
 function luminance(color: string) {
   const bytes = color.startsWith('#') ? color.match(/[a-f0-9]{2}/gi)?.map((pair) => parseInt(pair, 16)) : color.match(/^rgb\((\d+), (\d+), (\d+)\)$/)?.slice(1).map(Number)
   if (bytes?.length !== 3) throw new Error(`Expected a solid sRGB color: ${color}`)
@@ -40,6 +49,10 @@ test('all palettes match live surfaces and can revert without remounting', async
   const stone = settings(page).getByRole('radio', { name: '01 原岩灰' })
   await expect(stone).toBeChecked()
   const all = new Set<string>()
+  const iconTones = new Set<string>()
+  const railSettings = shell.locator('.rail-settings svg')
+  const readRailColors = () => iconColors(railSettings, ['fill', 'stroke'])
+  const defaultRail = await readRailColors()
   for (const palette of palettes) {
     const tile = settings(page).locator('[data-aye-swatch="' + palette.id + '"]')
     const colors = await tile.evaluate(el => ({
@@ -62,9 +75,16 @@ test('all palettes match live surfaces and can revert without remounting', async
     await expect(settings(page)).toHaveCSS('background-color', colors.frame)
     await expect(rail).toHaveCSS('background-image', colors.rail)
     await expect(shell.locator('.rail-settings')).toHaveCSS('background-image', colors.key)
+    const tones = await toggleIconColors(page)
+    const selectedTones = await readRailColors()
+    expect(tones[0], palette.id).not.toBe(tones[1])
+    expect(selectedTones[0], palette.id).not.toBe(selectedTones[1])
+    if (palette.id !== 'stone') expect(selectedTones, palette.id).not.toEqual(defaultRail)
+    iconTones.add(tones.join(','))
     expect(await instance?.evaluate(element => element.isConnected)).toBe(true)
   }
   expect(all.size).toBe(ids.length)
+  expect(iconTones.size).toBe(ids.length)
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-aye-theme', 'lime')
   await openSettings(page)
@@ -73,10 +93,14 @@ test('all palettes match live surfaces and can revert without remounting', async
   await expect(stoneSwatch).toHaveCSS('color-scheme', 'light')
   await expect(stoneSwatch).toHaveCSS('background-color', 'rgb(168, 168, 168)')
   await expect(stoneSwatch.locator('.swatch-canvas')).toHaveCSS('background-image', 'none')
+  const fantasyShade = primaryNav(page).getByRole('button', { name: '梦幻助手', exact: true }).locator('stop').first()
+  await expect(fantasyShade).toHaveCSS('stop-color', /\/ 0\.82\)$/)
   await stoneSwatch.click()
   await expect(stone).toBeChecked()
   await expect(main).toHaveCSS('background-color', 'rgb(163, 163, 163)')
   await expect(rail).toHaveCSS('background-image', gray)
+  expect(await toggleIconColors(page)).toEqual(['rgb(86, 86, 86)', 'rgb(23, 23, 23)'])
+  expect(await readRailColors()).toEqual(defaultRail)
 })
 
 test('the decorative preview matches the dashboard and clears behind note controls', async ({ page }) => {
@@ -93,6 +117,43 @@ test('the decorative preview matches the dashboard and clears behind note contro
   await expect(page.getByRole('region', { name: '笔记工作区' })).toBeVisible()
   await expect(main).not.toHaveCSS('background-image', /radial-gradient/)
   await expect(page.locator('html')).toHaveAttribute('data-aye-theme', 'dunhuang')
+})
+
+test('home icons and note tools pick up the palette across light and dark themes', { tag: ['@home', '@notes'] }, async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const rail = primaryNav(page)
+  const home = page.getByRole('region', { name: '首页', exact: true })
+  const cardIcons = home.locator('.section-mark svg path[stroke]')
+  const searchIcon = home.locator('.search-submit svg path[stroke]').first()
+  const readColors = (paths: Locator) => paths.evaluateAll(elements => elements.map(el => getComputedStyle(el).stroke))
+  const stone = await readColors(cardIcons)
+  expect(stone.length).toBeGreaterThan(4)
+  const searchStone = await readColors(searchIcon)
+  const variants = new Set([stone.join(',')])
+
+  for (const theme of ['seal', 'nacre', 'stone']) {
+    await openSettings(page)
+    await settings(page).locator(`[data-aye-swatch="${theme}"]`).click()
+    await rail.getByRole('button', { name: '工作台', exact: true }).press('Enter')
+    await expect(home).toBeVisible()
+    const colors = await readColors(cardIcons)
+    const search = await readColors(searchIcon)
+    if (theme === 'stone') {
+      expect(colors).toEqual(stone)
+      expect(search).toEqual(searchStone)
+      continue
+    }
+    expect(colors).not.toEqual(stone)
+    expect(search).not.toEqual(searchStone)
+    variants.add(colors.join(','))
+    await page.getByRole('button', { name: '笔记文档', exact: true }).press('Enter')
+    const directoryToggle = page.locator('.notes-page .directory-toggle svg path[stroke]')
+    await expect(directoryToggle).toBeVisible()
+    await expect(directoryToggle).toHaveCSS('stroke', /color\(srgb /)
+  }
+  expect(variants.size).toBe(3)
 })
 
 test('each palette keeps text, code comments, button states and rail glyphs readable', async ({ page }) => {
@@ -124,10 +185,22 @@ test('each palette keeps text, code comments, button states and rail glyphs read
       pairs.push(sample('zj-muted', 'zj-control-track', 4.5, 'zj-surface'))
       for (const state of ['surface', 'hover', 'pressed']) {
         pairs.push(sample('zj-button-primary-ink', 'zj-button-primary-' + state))
+        if (style.getPropertyValue('--zj-icon-on-primary')) pairs.push(sample('zj-icon-on-primary', 'zj-button-primary-' + state, 3))
       }
       if (style.getPropertyValue('--zj-rail-current-ink')) pairs.push(sample('zj-rail-current-ink', 'aye-rail-key'))
       if (style.getPropertyValue('--aye-key-light')) pairs.push(sample('zj-rail-current-ink', 'aye-key-light'))
       if (style.getPropertyValue('--aye-nav-tint')) pairs.push(sample('zj-ink', 'aye-nav-tint'))
+      if (el.getAttribute('data-aye-swatch') !== 'stone') {
+        for (const ink of ['zj-sidebar-icon-outline', 'zj-sidebar-icon-detail']) {
+          for (const bg of ['zj-surface', 'zj-main-surface', 'zj-select-menu']) pairs.push(sample(ink, bg, 3))
+          if (style.getPropertyValue('--aye-nav-tint')) pairs.push(sample(ink, 'aye-nav-tint', 3))
+        }
+        for (const ink of ['zj-rail-icon', 'zj-rail-icon-active', 'zj-rail-icon-outline']) {
+          pairs.push(sample(ink, 'aye-rail', 3), sample(ink, 'zj-rail-hover', 3))
+        }
+        pairs.push(sample('zj-rail-current-icon-outline', 'aye-rail-key', 3))
+        if (style.getPropertyValue('--aye-key-light')) pairs.push(sample('zj-rail-current-icon-outline', 'aye-key-light', 3))
+      }
       return pairs
     })
   })
@@ -175,10 +248,12 @@ test('retired preferences fall back; keyboard preview fits the narrow, reduced-m
   await expect(page.locator('html')).toHaveAttribute('data-aye-theme', 'stone')
   const stone = settings(page).getByRole('radio', { name: '01 原岩灰' })
   await expect(stone).toBeChecked()
+  const baseIcon = await toggleIconColors(page)
   await stone.press('ArrowRight')
   const next = settings(page).getByRole('radio', { name: '02 宣纸朱印' })
   await expect(next).toBeFocused()
   await expect(next).toBeChecked()
+  expect(await toggleIconColors(page)).not.toEqual(baseIcon)
   const tile = settings(page).locator('label:has(input:checked) .theme-tile')
   await expect(tile).toHaveCSS('outline-style', 'solid')
   await expect(tile).toHaveCSS('transition-duration', '0s')
@@ -187,6 +262,7 @@ test('retired preferences fall back; keyboard preview fits the narrow, reduced-m
   const last = settings(page).getByRole('radio', { name: '24 青柠石墨' })
   await expect(last).toBeFocused()
   await expect(last).toBeChecked()
+  expect(await toggleIconColors(page)).not.toEqual(baseIcon)
   await expect(tile).toBeInViewport()
   expect(await settings(page).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
@@ -233,8 +309,19 @@ test('storage errors do not prevent switching themes or using flyouts', async ({
   await expect(page.locator('html')).toHaveAttribute('data-aye-theme', 'stone')
   await settings(page).getByText('宣纸朱印', { exact: true }).click()
   await expect(page.locator('.shell-main')).toHaveCSS('background-color', 'rgb(245, 238, 224)')
+  const tones = await toggleIconColors(page)
   await page.getByRole('button', { name: '收起侧栏' }).click()
+  expect(await toggleIconColors(page)).toEqual(tones)
   const rail = primaryNav(page)
   await rail.getByRole('button', { name: '梦幻助手', exact: true }).hover()
-  await expect(rail.locator('.hover-flyout:popover-open')).toHaveCSS('background-color', 'rgb(247, 241, 231)')
+  const flyout = rail.locator('.hover-flyout:popover-open')
+  await expect(flyout).toHaveCSS('background-color', 'rgb(247, 241, 231)')
+  expect(await iconColors(flyout.locator('.nav-item svg').last(), ['fill', 'stroke'])).toEqual(tones)
+
+  await rail.getByRole('button', { name: '组件库', exact: true }).press('Enter')
+  await page.getByRole('button', { name: '展开侧栏' }).press('Enter')
+  await page.getByRole('navigation', { name: '组件分类' }).getByRole('button', { name: '图标资源' }).press('Enter')
+  const gallery = page.getByRole('list', { name: '双灰阶图标列表' })
+  const toggle = gallery.getByRole('listitem').filter({ hasText: 'SidebarToggleIcon' }).first().locator('svg')
+  expect(await iconColors(toggle, ['stroke', 'fill'])).toEqual(tones)
 })

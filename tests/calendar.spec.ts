@@ -4,7 +4,10 @@ import { mockIdleWorkspace } from './fixtures/account'
 
 test('calendar and list share capture, edits, completion and the selected plan date', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 8, 6))
-  await page.addInitScript(() => localStorage.setItem('aye.project-todos.view', 'upcoming'))
+  await page.addInitScript(() => {
+    localStorage.setItem('aye.project-todos.view', 'upcoming')
+    localStorage.setItem('aye.settings.theme', 'nacre')
+  })
   await page.goto('/')
   await page.getByRole('button', { name: '日历', exact: true }).click()
   const calendar = page.getByRole('region', { name: '个人日历' })
@@ -32,6 +35,9 @@ test('calendar and list share capture, edits, completion and the selected plan d
   const deadlineCell = calendar.locator('.calendar-cell').filter({ has: page.locator('[data-day="2026-12-11"]') })
   await expect(deadlineCell.locator('.calendar-task.deadline')).toContainText('校对周报')
   await expect(deadlineCell.getByRole('checkbox', { name: /校对周报/ })).toHaveCount(0)
+  const deadlineIcon = deadlineCell.locator('.deadline-icon')
+  await expect(deadlineIcon).toHaveCSS('color', 'rgb(243, 205, 138)')
+  await expect(deadlineIcon.locator('path[stroke]').first()).toHaveCSS('stroke', /\/ 0\.72\)$/)
 
   await page.getByRole('button', { name: '待办清单', exact: true }).click()
   await page.getByRole('button', { name: '校对周报', exact: true }).click()

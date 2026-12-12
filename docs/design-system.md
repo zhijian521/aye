@@ -70,6 +70,10 @@ const sidebarOpen = ref(true)
 
 「组件库 → 图标资源」每格展示一个图形，侧栏双向共用 `SidebarToggleIcon`，不重复列按钮或控件内部的装饰（角标、勾线、下拉箭头）。
 
+工作台的 01 原岩灰沿用默认灰阶。其他主题在二级导航、侧栏收合按钮和图标资源页共用 `--zj-sidebar-icon-outline` 与 `--zj-sidebar-icon-detail`。一级导航的深底配色用 `--zj-rail-icon`、`--zj-rail-icon-active` 与 `--zj-rail-icon-outline`，选中色块上的图标用 `--zj-rail-current-ink` 与 `--zj-rail-current-icon-outline`。
+
+首页和工具栏等内容区的通用图标用 `--zj-icon-accent` 为次级描边与填色取色，主笔画继承所在控件的文字色。主按钮通过 `--zj-icon-on-primary` 保持字形与按钮底色的对比，通知图标沿用状态色。
+
 主题统一关闭按钮、操作菜单、导航链接、折叠标题和选项标签的文字选择。表单输入、正文、代码和图标组件名可继续选择复制。
 
 `RailFlyout` 是可复用的分组浮出导航。`menu` 接收标题、`NavigationGroup[]` 和可选的选中项；默认插槽将 `triggerAttrs` 绑定到真实按钮，直接点击时调用插槽提供的 `close` 并执行主操作。鼠标悬停或按右／下方向键打开，`Esc` 可退出并返回触发按钮，`select` 返回子项 ID。组件用原生 Popover 避免被父级裁切，不依赖工作台路由。浮层随内容自适应，最多占窗口高度的一半且不超过 25rem；标题固定，仅分组列表滚动。鼠标短暂停留才打开，离开有跨越间距的缓冲；显隐使用短淡入淡出并尊重减少动态效果设置。方向键不等待悬停延迟。`IconRail` 可通过按 ID 配置的 `flyouts` 及 `settingsFlyout` 直接使用，分别发出 `subselect` 和 `settings-subselect`；原有一级点击事件不变。`SidebarNav` 的 `select` 在再次选中当前项时也会触发。`NavigationGroup.label` 可省略，用于总览等独立入口；不渲染分组标题，也不改变列表语义。

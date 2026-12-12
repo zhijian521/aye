@@ -17,7 +17,11 @@
 
 /* The default swatch also stays light inside dark themes. */
 :root[data-aye-theme='stone'] .zhijian-ui:not([data-aye-swatch]),
-.zhijian-ui[data-aye-swatch='stone'] { color-scheme: light; }
+.zhijian-ui[data-aye-swatch='stone'] {
+  color-scheme: light;
+  --zj-icon-accent: initial;
+  --zj-icon-on-primary: initial;
+}
 
 /* Resolve the roles on each UI scope, including nested examples and the teleported bookmark menu.
    Swatches own their palette so the gray preset can still be previewed while another theme is active. */
@@ -27,7 +31,12 @@
   --aye-glint: color-mix(in srgb, var(--aye-overlay) 81%, var(--aye-rail-key));
   --aye-nav-wash: 39%;
   --zj-rail-current-ink: var(--aye-key-ink);
+  --zj-rail-icon: color-mix(in srgb, #fff 80%, var(--aye-rail-key));
+  --zj-rail-icon-active: color-mix(in srgb, #fff 91%, var(--aye-rail-key));
+  --zj-rail-icon-outline: color-mix(in srgb, #fff 54%, var(--aye-rail-key));
+  --zj-rail-current-icon-outline: color-mix(in srgb, var(--aye-key-ink) 85%, var(--aye-rail-key));
   --zj-button-primary-ink: #fffbf5;
+  --zj-icon-on-primary: color-mix(in srgb, var(--zj-button-primary-ink) 86%, var(--aye-accent));
   --zj-rail-caption: var(--aye-muted);
   --zj-surface: var(--aye-frame);
   --zj-main-surface: var(--aye-canvas);
@@ -40,8 +49,9 @@
   --zj-display-muted: var(--aye-muted);
   --zj-focus: var(--aye-accent);
   --zj-accent: var(--aye-glint);
-  --zj-sidebar-icon-outline: var(--aye-muted);
-  --zj-sidebar-icon-detail: var(--aye-ink);
+  --zj-icon-accent: color-mix(in srgb, currentColor 40%, var(--aye-accent));
+  --zj-sidebar-icon-outline: color-mix(in srgb, var(--aye-accent) 80%, var(--aye-muted));
+  --zj-sidebar-icon-detail: color-mix(in srgb, var(--aye-ink) 65%, var(--aye-accent));
   --zj-border: color-mix(in srgb, var(--aye-ink) 16%, transparent);
   --zj-glow: linear-gradient(105deg, var(--aye-frame),
     var(--aye-nav-tint, color-mix(in srgb, var(--aye-rail-key) var(--aye-nav-wash), var(--aye-frame))));

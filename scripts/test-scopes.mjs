@@ -80,7 +80,7 @@ const rules = [
   [/^tests\/account\.spec\.ts$/, ['web:account', 'web:admin', 'web:settings']],
   [/^tests\/localization\.spec\.ts$/, ['web:full']],
   [/^tests\/workbench-home\.spec\.ts$/, ['web:home', 'web:home-tasks', 'web:home-notes', 'web:todo-agenda', 'web:bookmarks', 'web:settings']],
-  [/^tests\/theme\.spec\.ts$/, ['web:settings', 'web:agent', 'web:components']],
+  [/^tests\/theme\.spec\.ts$/, ['web:settings', 'web:agent', 'web:components', 'web:home', 'web:notes']],
   [/^\.github\/workflows\/|^scripts\/test(?:-scopes)?\.mjs$|^tests\/test-scopes\.test\.mjs$/, fullChecks],
   [/^tests\/(architecture\.test\.mjs|localization\.test\.mjs|tsconfig\.workbench\.json)$/, ['source']],
   [/^tests\/package(?:-consumer\.ts|\.test\.mjs)$|^tests\/tsconfig\.json$|^vite\.lib\.config\.ts$|^style\.css\.d\.ts$/, ['package']],

@@ -2,7 +2,7 @@ import { defineComponent, h } from 'vue'
 
 const lineWidth = 1.8
 const inkColor = 'var(--zj-icon-detail, currentColor)'
-const shadeColor = 'var(--zj-icon-outline, color-mix(in srgb, currentColor 72%, transparent))'
+const shadeColor = 'var(--zj-icon-outline, var(--zj-icon-accent, color-mix(in srgb, currentColor 72%, transparent)))'
 
 interface IconLayers {
   detail?: string

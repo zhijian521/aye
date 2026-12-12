@@ -32,6 +32,7 @@ defineProps<{ description: string }>()
   margin-block-start: 24px;
 }
 .agent-mark {
+  --zj-icon-accent: var(--zj-rail-current-icon-outline);
   display: grid;
   place-items: center;
   inline-size: 46px;

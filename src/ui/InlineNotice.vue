@@ -33,7 +33,12 @@ const icons = { neutral: InfoIcon, success: CircleCheckIcon, pending: RecentIcon
 .is-pending { --_notice-surface: var(--zj-status-pending-surface, #e8edcd); --_notice-ink: var(--zj-status-pending-ink, #3c4b1f); }
 .is-warning { --_notice-surface: var(--zj-status-warning-surface, #f4e9d6); --_notice-ink: var(--zj-status-warning-ink, #654519); }
 .is-danger { --_notice-surface: var(--zj-status-danger-surface, #f4e1e2); --_notice-ink: var(--zj-status-danger-ink, #722e39); }
-.notice-icon { inline-size: 15px; block-size: 15px; margin-block-start: 2px; }
+.notice-icon {
+  --zj-icon-accent: initial;
+  inline-size: 15px;
+  block-size: 15px;
+  margin-block-start: 2px;
+}
 .notice-content { overflow-wrap: anywhere; }
 .notice-actions { display: flex; flex-wrap: wrap; gap: 6px; grid-column: 2; }
 </style>

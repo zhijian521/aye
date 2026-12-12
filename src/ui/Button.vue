@@ -47,6 +47,7 @@ const emit = defineEmits<{ click: [event: MouseEvent] }>()
 }
 .is-sm { min-block-size: var(--zj-control-height-sm, 28px); padding-inline: 9px; font-size: 12px; }
 .is-primary {
+  --zj-icon-accent: var(--zj-icon-on-primary);
   --_button-face: var(--zj-button-primary-surface, #424746);
   --_button-hover: var(--zj-button-primary-hover, #505654);
   --_button-press: var(--zj-button-primary-pressed, #393e3c);

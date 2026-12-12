@@ -96,7 +96,7 @@ function resumeIfIdle(id: number, event: Event) {
 .message-item[data-tone='success'] { --_message-accent: var(--zj-status-success-ink, #28513a); }
 .message-item[data-tone='warning'] { --_message-accent: var(--zj-status-warning-ink, #654519); }
 .message-item[data-tone='error'] { --_message-accent: var(--zj-status-danger-ink, #722e39); }
-.message-icon { inline-size: 16px; block-size: 16px; color: var(--_message-accent); }
+.message-icon { --zj-icon-accent: initial; inline-size: 16px; block-size: 16px; color: var(--_message-accent); }
 .message-text { overflow-wrap: anywhere; }
 .message-item.has-action { grid-template-columns: auto minmax(0, 1fr) auto auto; }
 .message-action { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

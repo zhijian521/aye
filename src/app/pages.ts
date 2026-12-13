@@ -30,7 +30,7 @@ import FantasyAssistantIcon from './FantasyAssistantIcon.vue'
 
 export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
   description: string
-  entry: 'rail' | 'settings'
+  entry: 'rail' | 'settings' | 'hidden'
   entryLabel?: string
   homeOrder?: number
   desktopKey?: string
@@ -220,7 +220,7 @@ export function createWorkspacePages({
       },
     },
     components: {
-      get label() { return t('nav.components') }, icon: ZhijianIcons.WorkspaceIcon, entry: 'rail', homeOrder: 1, desktopKey: '2',
+      get label() { return t('nav.components') }, icon: ZhijianIcons.WorkspaceIcon, entry: 'hidden',
       get description() { return t('nav.componentDescription') },
       sidebar: {
         get label() { return t('nav.componentCategories') }, get groups() { return componentNavigation.value },
@@ -275,7 +275,6 @@ export function createWorkspacePages({
         if (selection === 'game-resources') return h(ResourcesPage, { title: label })
         if (selection === 'settings') return h(AssistantSettings, {
           title: label, alarms, desktopBackup: desktop ? desktopAssistantBackup : undefined,
-          ocr: desktop ? desktopOcr : undefined,
         })
         return h(EarningsPage, { store: desktop ? desktopEarningsStore : undefined, reference: quickReference.value, onClearReference: () => { quickReference.value = undefined } })
       },

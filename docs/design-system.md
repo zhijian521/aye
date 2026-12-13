@@ -23,7 +23,7 @@
 
 在仓库根目录运行 `npm run build:lib` 和 `npm pack`。在 Vue 3.5+ 项目中运行 `npm install <组件包文件.tgz>`，从 `zhijian-ui` 导入组件，并在应用入口导入一次 `zhijian-ui/style.css`。归档内的 `dist-lib/licenses/` 保存两套离线字体的授权文本。
 
-应用内「组件库」提供可搜索的交互示例和接入代码。
+在一级导航顶部连续点击 Aye 图标五次，即可打开应用内「组件库」，查看可搜索的交互示例和接入代码。
 
 ```vue
 <script setup lang="ts">

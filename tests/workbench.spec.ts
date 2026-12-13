@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { galleryTrigger, openComponentGallery } from './fixtures/component-gallery'
+
 function rail(page: Page) {
   return page.getByRole('navigation', { name: '一级导航', exact: true })
 }
@@ -59,8 +61,7 @@ for (const { desktop, padding } of [{ desktop: false, padding: 30 }, { desktop: 
       if (!scrollportBox || !gridBox) throw new Error('Expected the home scrollport and card grid')
       expect(Math.abs(scrollportBox.y + scrollportBox.height - gridBox.y - gridBox.height - padding)).toBeLessThan(1)
     }
-    const gallery = rail(page).getByRole('button', { name: '组件库', exact: true })
-    await gallery.press('Enter')
+    await openComponentGallery(page, 'Enter')
     await expect(content.getByRole('heading', { name: '布局导航', exact: true })).toBeVisible()
     await expect(content).toHaveCSS('padding', `${padding}px`)
     await expect(content.locator('.component-gallery')).toHaveCSS('padding', '0px')
@@ -90,6 +91,30 @@ for (const desktop of [false, true]) {
   })
 }
 
+test('the hidden gallery opens on the fifth consecutive brand activation', { tag: ['@shell', '@components'] }, async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await useDesktopShell(page)
+  await page.clock.install()
+  await page.goto('/')
+  await expect(rail(page).getByRole('button', { name: '组件库' })).toHaveCount(0)
+  await page.keyboard.press('Control+2')
+  await expect(page.getByRole('region', { name: '首页', exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: '收起侧栏' }).press('Enter')
+  const trigger = galleryTrigger(page)
+  const gallery = page.getByRole('region', { name: '组件库', exact: true })
+  for (let count = 0; count < 4; count++) await trigger.click()
+  await expect(gallery).toHaveCount(0)
+  await page.clock.fastForward(1600)
+  for (let count = 0; count < 4; count++) await trigger.click()
+  await expect(gallery).toHaveCount(0)
+  await trigger.click()
+  await expect(gallery).toBeFocused()
+  await expect(gallery.getByRole('heading', { name: '布局导航', exact: true })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: '组件分类' })).toBeVisible()
+})
+
 test('each secondary navigation shares the guest profile above the menu and after the collapsed toggle', { tag: '@shell' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -104,7 +129,8 @@ test('each secondary navigation shares the guest profile above the menu and afte
     ['工作台', '工作台二级导航'], ['组件库', '组件分类'], ['梦幻助手', '梦幻助手二级导航'],
     ['Agent', 'Agent 二级导航'], ['设置', '设置二级导航'],
   ]) {
-    await rail(page).getByRole('button', { name: entry, exact: true }).press('Enter')
+    if (entry === '组件库') await openComponentGallery(page, 'Enter')
+    else await rail(page).getByRole('button', { name: entry, exact: true }).press('Enter')
     const nav = sidebar.getByRole('navigation', { name: label, exact: true })
     await expect(nav).toBeVisible()
     await expect(sidebarProfile).toHaveText('本地工作台未登录 · 点击登录')
@@ -132,7 +158,7 @@ test('the shared profile opens login from a collapsed page and exposes the signe
   await page.route('**/api/v1/admin/users?**', route => route.fulfill({ json: { items: [], more: false } }))
   await page.goto('/')
 
-  await rail(page).getByRole('button', { name: '组件库', exact: true }).press('Enter')
+  await openComponentGallery(page, 'Enter')
   const header = page.locator('.workspace > .shell-window > .shell-header')
   const collapse = header.getByRole('button', { name: '收起侧栏', exact: true })
   const guest = header.getByRole('button', { name: '账号登录', exact: true })
@@ -260,7 +286,7 @@ test('page headings are slightly larger than sidebar titles and keep the descrip
   }
 })
 
-test('all five entries show their content and keep rail, sidebar and home shortcuts in sync', { tag: '@shell' }, async ({ page }) => {
+test('public entries keep rail, sidebar and home shortcuts in sync', { tag: '@shell' }, async ({ page }) => {
   const primary = rail(page)
   await page.goto('/')
   const home = page.getByRole('region', { name: '首页', exact: true })
@@ -269,13 +295,13 @@ test('all five entries show their content and keep rail, sidebar and home shortc
   const shortcuts = home.getByRole('region', { name: '快捷入口' })
   await expect(home.getByRole('heading', { name: 'Aye' })).toBeVisible()
   const buttons = primary.getByRole('button')
-  const labels = ['工作台', '组件库', '梦幻助手', 'Agent', '设置']
+  const labels = ['Aye', '工作台', '梦幻助手', 'Agent', '设置']
   await expect(buttons).toHaveCount(labels.length)
   for (const [index, label] of labels.entries()) {
     await expect(buttons.nth(index)).toHaveAccessibleName(label)
   }
   const icons = primary.locator('button > svg.zj-icon[aria-hidden="true"]')
-  await expect(icons).toHaveCount(labels.length)
+  await expect(icons).toHaveCount(labels.length - 1)
   for (const icon of await icons.all()) {
     await expect(icon).toHaveCSS('width', '18px')
   }
@@ -296,7 +322,7 @@ test('all five entries show their content and keep rail, sidebar and home shortc
   await expect(primary.getByRole('button', { name: '工作台' })).toHaveAttribute('aria-current', 'location')
   await expect(page.getByRole('navigation', { name: '工作台二级导航' }).getByRole('button', { name: '首页' }))
     .toHaveAttribute('aria-current', 'page')
-  await expect(shortcuts.getByRole('button')).toHaveText(['梦幻助手', '组件库', 'Agent', '设置'])
+  await expect(shortcuts.getByRole('button')).toHaveText(['梦幻助手', 'Agent', '设置'])
   const shortcutIcon = shortcuts.getByRole('button', { name: '梦幻助手' }).locator('svg[viewBox="0 0 1024 1024"]')
   await expect(shortcutIcon.locator('path')).toHaveAttribute('d', (await fantasyIcon.locator('path').getAttribute('d'))!)
   await assistant.hover()
@@ -336,7 +362,7 @@ test('all five entries show their content and keep rail, sidebar and home shortc
     .toHaveAttribute('aria-current', 'page')
   await primary.getByRole('button', { name: '工作台' }).click()
 
-  await primary.getByRole('button', { name: '组件库' }).click()
+  await openComponentGallery(page)
   await expect(sidebar.getByRole('heading', { name: '组件库', exact: true })).toBeVisible()
   const gallery = page.getByRole('region', { name: '组件库', exact: true })
   await expect(gallery.getByRole('heading', { name: '布局导航' })).toBeVisible()
@@ -363,7 +389,7 @@ test('all five entries show their content and keep rail, sidebar and home shortc
   await expect(page.getByRole('navigation', { name: '设置二级导航' }).getByRole('button', { name: '通用' }))
     .toHaveAttribute('aria-current', 'page')
 
-  await primary.getByRole('button', { name: '组件库' }).click()
+  await openComponentGallery(page)
   await expect(gallery.getByRole('heading', { name: '按钮 · Button', exact: true })).toBeVisible()
   await primary.getByRole('button', { name: '工作台' }).click()
   await expect(home).toBeFocused()
@@ -516,7 +542,6 @@ test('collapsed rail shows grouped flyouts, navigates directly and remains colla
   await page.goto('/')
   const primary = rail(page)
   const assistant = primary.getByRole('button', { name: '梦幻助手', exact: true })
-  const components = primary.getByRole('button', { name: '组件库', exact: true })
   const collapsed = page.getByRole('button', { name: '展开侧栏' })
   const popup = primary.getByRole('navigation', { name: '梦幻助手', exact: true })
   await expect(assistant).not.toHaveAttribute('aria-expanded')
@@ -593,19 +618,6 @@ test('collapsed rail shows grouped flyouts, navigates directly and remains colla
   await page.keyboard.press('Escape')
   await calendar.getByRole('button', { name: '返回工具箱' }).press('Enter')
   await expect(toolbox).toBeFocused()
-  await expect(collapsed).toBeVisible()
-
-  await components.press('ArrowRight')
-  const componentPopup = primary.getByRole('navigation', { name: '组件库', exact: true })
-  await expect(componentPopup.getByRole('list', { name: '基础组件' }).getByRole('button', { name: '布局导航', exact: true })).toBeFocused()
-  await expect(componentPopup.getByRole('list', { name: '图表与资源' }).getByRole('button')).toHaveCount(3)
-  await page.keyboard.press('Escape')
-  await expect(componentPopup).toHaveCount(0)
-  await expect(components).toBeFocused()
-  await page.keyboard.press('ArrowDown')
-  await componentPopup.getByRole('button', { name: '按钮表单', exact: true }).press('Enter')
-  await expect(page.getByRole('heading', { name: '按钮表单', level: 1 })).toBeVisible()
-  await expect(page.getByRole('region', { name: '组件库', exact: true }).getByRole('heading', { name: '按钮 · Button', exact: true })).toBeVisible()
   await expect(collapsed).toBeVisible()
 
   await page.mouse.move(650, 530)
@@ -685,9 +697,8 @@ test('narrow keyboard navigation reveals the loading state and content with redu
     await expect(page.getByRole('heading', { name: 'Aye' })).toBeVisible()
     expect(requested.filter((url) => /(?:ComponentGallery|AgentPage|EarningsPage|ProjectTodosPage)-.*\.js$/.test(url))).toEqual([])
     await page.keyboard.press('Tab')
-    await page.keyboard.press('Tab')
-    await expect(rail(page).getByRole('button', { name: '组件库' })).toBeFocused()
-    await page.keyboard.press('Enter')
+    await expect(galleryTrigger(page)).toBeFocused()
+    await openComponentGallery(page, 'Enter')
     const gallery = page.getByRole('region', { name: '组件库', exact: true })
     const loading = gallery.getByRole('status').filter({ hasText: '正在加载页面' })
     await expect(gallery).toBeFocused()
@@ -709,7 +720,7 @@ test('a failed page chunk leaves navigation usable and shows a recovery message'
   await expect(page.getByRole('alert')).toContainText('页面加载失败')
   await rail(page).getByRole('button', { name: '工作台' }).click()
   await expect(page.getByRole('heading', { name: 'Aye' })).toBeVisible()
-  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await openComponentGallery(page)
   await expect(page.getByRole('heading', { name: '布局导航' })).toBeVisible()
 })
 
@@ -717,7 +728,7 @@ test('the reusable modal traps focus, blocks implicit dismissal when locked and 
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await openComponentGallery(page)
   await page.getByRole('searchbox', { name: '搜索组件' }).fill('Dialog')
   await page.getByRole('navigation', { name: '组件分类' }).getByRole('button', { name: 'Dialog', exact: true }).click()
   const trigger = page.getByRole('button', { name: '打开示例弹窗' })
@@ -749,7 +760,7 @@ test('component directory groups the sidebar and jumps between continuously moun
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await useDesktopShell(page)
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await openComponentGallery(page)
 
   const catalog = page.getByRole('navigation', { name: '组件分类' })
   const core = catalog.getByRole('list', { name: '基础组件', exact: true })
@@ -822,7 +833,7 @@ test('icon resources show the unified collection, one glyph per tile, with selec
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).press('Enter')
+  await openComponentGallery(page, 'Enter')
   const catalog = page.getByRole('navigation', { name: '组件分类' })
   await catalog.getByRole('button', { name: '图标资源', exact: true }).press('Enter')
   const gallery = page.getByRole('region', { name: '组件库', exact: true })
@@ -850,7 +861,7 @@ test('control labels ignore text selection while editable values remain selectab
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).press('Enter')
+  await openComponentGallery(page, 'Enter')
   const catalog = page.getByRole('navigation', { name: '组件分类' })
   const category = catalog.getByRole('button', { name: '按钮表单', exact: true })
   await category.dblclick()
@@ -873,7 +884,7 @@ test('pagination gallery uses shared buttons and supports both sizes, keyboard a
   await page.setViewportSize({ width: 1200, height: 800 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await openComponentGallery(page)
   await page.getByRole('link', { name: '分页', exact: true }).press('Enter')
   const preview = componentPreview(page, '分页 · Pagination')
   const known = preview.getByRole('navigation', { name: '演示完整分页' })
@@ -919,7 +930,7 @@ test('component gallery groups searchable controls and verifies native selection
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await openComponentGallery(page)
   const search = page.getByRole('searchbox', { name: '搜索组件' })
   const nav = page.getByRole('navigation', { name: '组件分类' })
   await expect(nav).toHaveCSS('overflow-y', 'auto')
@@ -968,7 +979,7 @@ test('component gallery groups searchable controls and verifies native selection
 test('component overview adapts its columns and keeps sample data and queue reachable by keyboard', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 1260, height: 900 })
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await openComponentGallery(page)
   await page.getByRole('searchbox', { name: '搜索组件' }).fill('总览样板')
   await page.getByRole('button', { name: 'OverviewPattern' }).click()
   const gallery = page.getByRole('region', { name: '组件库', exact: true })
@@ -1040,7 +1051,7 @@ test('component gallery shows aligned actions, and notification state is not con
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await openComponentGallery(page)
   const search = page.getByRole('searchbox', { name: '搜索组件' })
   const nav = page.getByRole('navigation', { name: '组件分类' })
   const preview = componentPreview(page, '图标按钮 · IconButton')
@@ -1078,7 +1089,7 @@ test('message previews dismiss without shifting or stealing keyboard focus in a 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install()
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await openComponentGallery(page)
   await page.getByRole('searchbox', { name: '搜索组件' }).fill('消息提示')
   await page.getByRole('navigation', { name: '组件分类' }).getByRole('button', { name: 'MessageHost' }).click()
   const preview = componentPreview(page, '消息提示 · MessageHost')
@@ -1131,7 +1142,7 @@ test('message previews dismiss without shifting or stealing keyboard focus in a 
 test('library charts expose exact counts and compare the same timeline by keyboard', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await openComponentGallery(page)
   const search = page.getByRole('searchbox', { name: '搜索组件' })
   const nav = page.getByRole('navigation', { name: '组件分类' })
   await search.fill('点阵分布图')
@@ -1175,7 +1186,7 @@ test('chart gallery shows point tooltips and a standalone isometric example', { 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await useDesktopShell(page)
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await openComponentGallery(page)
   const search = page.getByRole('searchbox', { name: '搜索组件' })
   const preview = componentPreview(page, '点阵分布图 · DotDistributionChart')
   await search.fill('点阵分布图')
@@ -1226,7 +1237,7 @@ test('the dot chart stacks vertically at desktop sizes and only adds a tab stop 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await useDesktopShell(page)
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await openComponentGallery(page)
   const search = page.getByRole('searchbox', { name: '搜索组件' })
   await search.fill('点阵分布图')
   await page.getByRole('button', { name: 'DotDistributionChart' }).click()
@@ -1281,7 +1292,7 @@ test('the dot chart stacks vertically at desktop sizes and only adds a tab stop 
 test('regular and compact buttons optically center labels without shifting icons', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await openComponentGallery(page)
   await page.getByRole('searchbox', { name: '搜索组件' }).fill('Button')
   await page.getByRole('navigation', { name: '组件分类' }).getByRole('button', { name: 'Button', exact: true }).click()
   const preview = componentPreview(page, '按钮 · Button')
@@ -1308,17 +1319,18 @@ test('one slider follows selected items on both axes and respects reduced motion
   await page.goto('/')
   const primary = rail(page)
   const railSlider = primary.locator('.rail-slider')
-  const componentGallery = primary.getByRole('button', { name: '组件库' })
+  const assistant = primary.getByRole('button', { name: '梦幻助手', exact: true })
   await expect(railSlider).toBeVisible()
   await railSlider.evaluate((element) => element.dataset.testMarker = 'same-slider')
   const railStart = await railSlider.boundingBox()
-  await componentGallery.press('Enter')
-  await expect(componentGallery).toHaveAttribute('aria-current', 'location')
+  await assistant.press('Enter')
+  await expect(assistant).toHaveAttribute('aria-current', 'location')
   await expect(railSlider).toHaveAttribute('data-test-marker', 'same-slider')
   await expect(railSlider).toHaveCSS('transition-duration', '0.24s')
-  await expect.poll(async () => Math.abs((await railSlider.boundingBox())!.y - (await componentGallery.boundingBox())!.y)).toBeLessThan(.5)
+  await expect.poll(async () => Math.abs((await railSlider.boundingBox())!.y - (await assistant.boundingBox())!.y)).toBeLessThan(.5)
   expect((await railSlider.boundingBox())!.y).toBeGreaterThan(railStart!.y)
 
+  await openComponentGallery(page)
   const search = page.getByRole('searchbox', { name: '搜索组件' })
   await search.fill('分段切换')
   await page.getByRole('button', { name: 'SegmentedControl', exact: true }).click()
@@ -1349,11 +1361,12 @@ test('one slider follows selected items on both axes and respects reduced motion
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(slider).toHaveCSS('transition-duration', '0s')
-  await expect(railSlider).toHaveCSS('transition-duration', '0s')
   await week.press('ArrowLeft')
   await expect(today).toBeFocused()
   await expect.poll(async () => Math.abs((await slider.boundingBox())!.x - (await today.locator('+ span').boundingBox())!.x)).toBeLessThan(.5)
-  await expect.poll(async () => Math.abs((await railSlider.boundingBox())!.y - (await componentGallery.boundingBox())!.y)).toBeLessThan(.5)
+  await expect(railSlider).toBeHidden()
+  await assistant.press('Enter')
+  await expect(railSlider).toHaveCSS('transition-duration', '0s')
 })
 
 
@@ -1362,7 +1375,7 @@ test('secondary navigation highlight stays aligned without animating when the de
   await page.setViewportSize({ width: 1100, height: 800 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).press('Enter')
+  await openComponentGallery(page, 'Enter')
   const catalog = page.getByRole('navigation', { name: '组件分类' })
   const slider = catalog.locator('.sidebar-slider')
   const selected = catalog.getByRole('button', { name: '布局导航', exact: true })
@@ -1395,7 +1408,7 @@ test('secondary navigation glides across groups and stays aligned in the scrolle
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).press('Enter')
+  await openComponentGallery(page, 'Enter')
   const catalog = page.getByRole('navigation', { name: '组件分类' })
   const slider = catalog.locator('.sidebar-slider')
   const initial = catalog.getByRole('button', { name: '布局导航', exact: true })
@@ -1435,7 +1448,7 @@ test('checkbox gallery previews the small indicator with native keyboard and lab
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await openComponentGallery(page)
   await page.getByRole('searchbox', { name: '搜索组件' }).fill('Checkbox')
   await page.getByRole('navigation', { name: '组件分类' }).getByRole('button', { name: 'Checkbox', exact: true }).press('Enter')
   const preview = componentPreview(page, '复选框 · Checkbox')
@@ -1461,7 +1474,7 @@ test('new library components keep native editing, file clearing and safe keyboar
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await openComponentGallery(page)
   const search = page.getByRole('searchbox', { name: '搜索组件' })
   const nav = page.getByRole('navigation', { name: '组件分类' })
   async function show(id: string, label: string) {
@@ -1570,7 +1583,7 @@ test('queue finishes open independently and the count example retains arrow-key 
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  await rail(page).getByRole('button', { name: '组件库' }).click()
+  await openComponentGallery(page)
   const search = page.getByRole('searchbox', { name: '搜索组件' })
   const nav = page.getByRole('navigation', { name: '组件分类' })
   await search.fill('QueueItem')

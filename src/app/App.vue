@@ -125,6 +125,24 @@ function navigate(id: string) {
   activatePage(id)
 }
 
+let brandActivations = 0
+let lastBrandActivation = 0
+
+function resetBrandActivations() { brandActivations = 0 }
+
+function activateBrand() {
+  const now = performance.now()
+  if (now - lastBrandActivation > 1500) resetBrandActivations()
+  lastBrandActivation = now
+  if (++brandActivations !== 5) return
+  resetBrandActivations()
+  navigate('components')
+}
+
+function preventBrandKeyRepeat(event: KeyboardEvent) {
+  if (event.repeat) event.preventDefault()
+}
+
 async function selectRail(id: string, childId?: string) {
   if (!isPageId(id)) return
   if (sidebarOpen.value) {
@@ -241,7 +259,12 @@ onUnmounted(() => {
           :settings-label="settingsItem?.label" :settings-active="page === settingsItem?.id"
           :flyouts="railFlyouts" :settings-flyout="settingsItem ? railFlyouts?.[settingsItem.id] : undefined"
           @select="selectRail" @subselect="selectRail" @settings="openSettings()" @settings-subselect="openSettings">
-          <template #brand><img :src="brandMark" class="brand-mark" alt="Aye" width="24" height="24" /></template>
+          <template #brand>
+            <button type="button" class="workspace-brand" aria-label="Aye" @click="activateBrand"
+              @blur="resetBrandActivations" @keydown.enter="preventBrandKeyRepeat">
+              <img :src="brandMark" class="brand-mark" alt="" width="24" height="24" draggable="false" />
+            </button>
+          </template>
         </IconRail>
       </template>
       <template #sidebar>

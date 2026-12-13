@@ -9,6 +9,21 @@
   --aye-home-finish: initial;
 }
 
+/* 雾蓝暖灰 */
+[data-aye-theme='mist'], [data-aye-swatch='mist'] {
+  --aye-frame: #ece8e5;
+  --aye-canvas: #e0d8d5;
+  --aye-overlay: #f3efeb;
+  --aye-rail: #232531;
+  --aye-rail-key: #585c67;
+  --aye-key-light: #616068;
+  --aye-nav-tint: #e1ecee;
+  --aye-accent: #424f5d;
+  --aye-ink: #26262c;
+  --aye-muted: #5e5956;
+  --aye-key-ink: #fffbf5;
+}
+
 /* 宣纸朱印 */
 [data-aye-theme='seal'], [data-aye-swatch='seal'] {
   --aye-frame: #e9ddc9;

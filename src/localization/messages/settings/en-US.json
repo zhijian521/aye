@@ -56,6 +56,8 @@
   "settings.theme.sodium.label": "Obsidian and Sodium",
   "settings.theme.stone.description": "Default · classic gray relief",
   "settings.theme.stone.label": "Stone Gray",
+  "settings.theme.mist.description": "Warm gray with a mist-blue highlight and slate rail",
+  "settings.theme.mist.label": "Mist Blue & Warm Gray",
   "settings.theme.vermilion.description": "Vermilion / plum / glazed gold",
   "settings.theme.vermilion.label": "Palace Red",
   "settings.themeHint": "Changes apply immediately on this device."

@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
+import { openComponentGallery } from './fixtures/component-gallery'
+
 import { palettes } from '../src/features/settings/theme-catalog'
 
 const storageKey = 'aye.settings.theme'
@@ -36,7 +38,7 @@ test('all palettes match live surfaces and can revert without remounting', async
   const main = shell.locator('.shell-main')
   const rail = shell.locator('.rail-nav')
   const gray = await rail.evaluate(el => getComputedStyle(el).backgroundImage)
-  const light = ['stone', 'seal', 'letterpress', 'atlas', 'kintsugi', 'mint', 'cobalt', 'apricot', 'iris', 'porcelain', 'bamboo', 'oat']
+  const light = ['stone', 'mist', 'seal', 'letterpress', 'atlas', 'kintsugi', 'mint', 'cobalt', 'apricot', 'iris', 'porcelain', 'bamboo', 'oat']
   const dark = ['nacre', 'sodium', 'melon', 'aurora', 'malachite', 'carbon', 'cocoa', 'vermilion', 'dunhuang', 'frost', 'dusk', 'lime']
   const ids = [...light, ...dark]
   await expect(settings(page).getByRole('radiogroup', { name: '外观主题' }).getByRole('radio')).toHaveCount(ids.length)
@@ -88,7 +90,7 @@ test('all palettes match live surfaces and can revert without remounting', async
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-aye-theme', 'lime')
   await openSettings(page)
-  await expect(settings(page).getByRole('radio', { name: '24 青柠石墨' })).toBeChecked()
+  await expect(settings(page).getByRole('radio', { name: '25 青柠石墨' })).toBeChecked()
   const stoneSwatch = settings(page).locator('[data-aye-swatch="stone"]')
   await expect(stoneSwatch).toHaveCSS('color-scheme', 'light')
   await expect(stoneSwatch).toHaveCSS('background-color', 'rgb(168, 168, 168)')
@@ -227,7 +229,7 @@ test('dark theme keeps Agent and chart markers readable against their own surfac
   await rail.getByRole('button', { name: 'Agent', exact: true }).click()
   await assertContrast(page.locator('.agent-mark'), '--aye-rail-key', 3)
 
-  await rail.getByRole('button', { name: '组件库', exact: true }).click()
+  await openComponentGallery(page)
   const search = page.getByRole('searchbox', { name: '搜索组件' })
   for (const [name, id, selector] of [
     ['点阵分布图', 'DotDistributionChart', '.current-marker'],
@@ -240,7 +242,9 @@ test('dark theme keeps Agent and chart markers readable against their own surfac
 })
 
 test('retired preferences fall back; keyboard preview fits the narrow, reduced-motion shell', async ({ page }) => {
-  await page.addInitScript(key => localStorage.setItem(key, 'desert-orbit'), storageKey)
+  await page.addInitScript(key => {
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, 'desert-orbit')
+  }, storageKey)
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -250,16 +254,21 @@ test('retired preferences fall back; keyboard preview fits the narrow, reduced-m
   await expect(stone).toBeChecked()
   const baseIcon = await toggleIconColors(page)
   await stone.press('ArrowRight')
-  const next = settings(page).getByRole('radio', { name: '02 宣纸朱印' })
+  const next = settings(page).getByRole('radio', { name: '02 雾蓝暖灰' })
   await expect(next).toBeFocused()
   await expect(next).toBeChecked()
   expect(await toggleIconColors(page)).not.toEqual(baseIcon)
   const tile = settings(page).locator('label:has(input:checked) .theme-tile')
   await expect(tile).toHaveCSS('outline-style', 'solid')
   await expect(tile).toHaveCSS('transition-duration', '0s')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-aye-theme', 'mist')
+  await expect(page.locator('.shell-main')).toHaveCSS('background-color', 'rgb(224, 216, 213)')
+  await openSettings(page)
+  await expect(next).toBeChecked()
   await next.press('ArrowLeft')
   await stone.press('ArrowLeft')
-  const last = settings(page).getByRole('radio', { name: '24 青柠石墨' })
+  const last = settings(page).getByRole('radio', { name: '25 青柠石墨' })
   await expect(last).toBeFocused()
   await expect(last).toBeChecked()
   expect(await toggleIconColors(page)).not.toEqual(baseIcon)
@@ -318,8 +327,7 @@ test('storage errors do not prevent switching themes or using flyouts', async ({
   await expect(flyout).toHaveCSS('background-color', 'rgb(247, 241, 231)')
   expect(await iconColors(flyout.locator('.nav-item svg').last(), ['fill', 'stroke'])).toEqual(tones)
 
-  await rail.getByRole('button', { name: '组件库', exact: true }).press('Enter')
-  await page.getByRole('button', { name: '展开侧栏' }).press('Enter')
+  await openComponentGallery(page, 'Enter')
   await page.getByRole('navigation', { name: '组件分类' }).getByRole('button', { name: '图标资源' }).press('Enter')
   const gallery = page.getByRole('list', { name: '双灰阶图标列表' })
   const toggle = gallery.getByRole('listitem').filter({ hasText: 'SidebarToggleIcon' }).first().locator('svg')

@@ -56,6 +56,8 @@
   "settings.theme.sodium.label": "黑曜钠灯",
   "settings.theme.stone.description": "默认 · 经典灰阶与浮雕",
   "settings.theme.stone.label": "原岩灰",
+  "settings.theme.mist.description": "暖灰底色 · 雾蓝高亮与深蓝灰侧栏",
+  "settings.theme.mist.label": "雾蓝暖灰",
   "settings.theme.vermilion.description": "宫墙红 / 墨紫 / 琉璃金",
   "settings.theme.vermilion.label": "朱墙琉璃",
   "settings.themeHint": "切换后即时生效，仅保存在本机。"

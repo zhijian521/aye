@@ -200,9 +200,9 @@ function soon(item: Alarm) {
     <p v-if="error || (!open && message)" role="alert">{{ error || message }}</p>
     <ul v-if="rows.length" class="mh-tool-cards mh-tool-list" :aria-label="t('fantasy.alarms.list')">
       <li v-for="item in rows" :key="item.id">
-        <SurfacePanel as="article" variant="glass" class="mh-tool-panel alarm-card">
+        <SurfacePanel as="article" variant="glass" class="mh-tool-panel mh-tool-card">
           <header class="mh-tool-head">
-            <time class="alarm-time" :datetime="new Date(item.at).toISOString()">{{ cardTime(item) }}</time>
+            <time class="mh-tool-time alarm-time" :datetime="new Date(item.at).toISOString()">{{ cardTime(item) }}</time>
             <Switch :label="t('fantasy.alarms.enableName', { name: displayName(item) })" hide-label
               :model-value="item.enabled" @update:model-value="toggle(item)" @change="syncSwitch($event, item.id)" />
           </header>
@@ -271,9 +271,7 @@ function soon(item: Alarm) {
 <style src="./tools.css" scoped></style>
 
 <style scoped>
-.alarm-time { font-size: 25px; font-variant-numeric: tabular-nums; }
-.alarm-card { padding: 12px; gap: 8px; }
-.alarm-card small { overflow-wrap: anywhere; }
+.alarm-time { font-size: 25px; }
 .alarm-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .alarm-empty p { margin: 0; }
 .alarm-form, .alarm-when { display: grid; gap: 10px; }

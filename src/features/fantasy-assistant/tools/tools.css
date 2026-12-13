@@ -12,12 +12,13 @@
 .mh-tool-metrics dd { margin: 4px 0 0; font-size: 19px; font-variant-numeric: tabular-nums; }
 .mh-tool-lines { list-style: none; padding: 0; margin: 0; }
 .mh-tool-lines li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-block-size: 36px; padding: 7px 0; border-block-end: 1px solid var(--zj-border); }
-.mh-tool-time { display: inline-block; margin-inline-end: 10px; font-variant-numeric: tabular-nums; }
+.mh-tool-time { font-variant-numeric: tabular-nums; }
 .mh-tool-list { padding: 0; margin: 0; list-style: none; }
 .mh-tool-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 225px), 1fr)); gap: 10px; }
 .mh-tool-cards .mh-tool-panel { block-size: 100%; align-content: start; }
+.mh-tool-card { padding: 12px; gap: 8px; }
 .mh-tool-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
-.mh-tool-head h3, .mh-tool-group-title { margin: 0; font-size: 15px; font-weight: 400; }
+.mh-tool-card h3, .mh-tool-group-title { margin: 0; font-size: 15px; font-weight: 400; }
 .mh-tool-group-title small { margin-inline-start: 5px; color: var(--zj-muted); }
 .mh-tool-split { display: grid; gap: 12px; align-items: start; }
 .mh-tool { container: tools / inline-size; }

@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { openComponentGallery } from './fixtures/component-gallery'
+
 const englishResource = /\/(?:assets\/en-US-[^/]+\.js|messages\/en-US\.ts)(?:\?.*)?$/
 const storageKey = 'aye.settings.language'
 const root = (page: Page) => page.locator('html')
@@ -302,7 +304,7 @@ test('English component search opens the localized time picker without changing 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(key => localStorage.setItem(key, 'en-US'), storageKey)
   await page.goto('/')
-  await rail(page).getByRole('button', { name: 'Components', exact: true }).click()
+  await openComponentGallery(page)
   await page.getByRole('searchbox', { name: 'Search components' }).fill('Date and time field')
   await page.getByRole('button', { name: 'DateTimeField', exact: true }).click()
   const example = page.getByRole('article', { name: 'Date and time field · DateTimeField example' })
@@ -321,7 +323,7 @@ test('English control and shell previews use localized labels and preserve input
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(key => localStorage.setItem(key, 'en-US'), storageKey)
   await page.goto('/')
-  await rail(page).getByRole('button', { name: 'Components', exact: true }).click()
+  await openComponentGallery(page)
   const search = page.getByRole('searchbox', { name: 'Search components', exact: true })
   await search.fill('TextField')
   await page.getByRole('button', { name: 'TextField', exact: true }).click()
@@ -348,7 +350,7 @@ test('English component examples localize nested folder controls, page status an
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(key => localStorage.setItem(key, 'en-US'), storageKey)
   await page.goto('/')
-  await rail(page).getByRole('button', { name: 'Components', exact: true }).click()
+  await openComponentGallery(page)
   const search = page.getByRole('searchbox', { name: 'Search components' })
   async function openExample(id: string) {
     await search.fill(id)
@@ -388,7 +390,7 @@ test('switching the system language updates open chart data and queue actions in
   const warnings: string[] = []
   page.on('console', message => { if (message.text().includes('[intlify]')) warnings.push(message.text()) })
   await page.goto('/')
-  await rail(page).getByRole('button', { name: 'Components', exact: true }).click()
+  await openComponentGallery(page)
   await page.getByRole('searchbox', { name: 'Search components' }).fill('OverviewPattern')
   await page.getByRole('button', { name: 'OverviewPattern', exact: true }).click()
   const example = page.locator('.overview-pattern')

@@ -1,5 +1,5 @@
 const lightThemes = [
-  'stone', 'seal', 'letterpress', 'atlas', 'kintsugi', 'mint',
+  'stone', 'mist', 'seal', 'letterpress', 'atlas', 'kintsugi', 'mint',
   'cobalt', 'apricot', 'iris', 'porcelain', 'bamboo', 'oat',
 ] as const
 const darkThemes = [

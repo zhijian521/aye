@@ -77,16 +77,16 @@ function add(item: Slot) {
     <section v-for="group in groups.filter(({ cards }) => cards.length)" :key="group.id" class="mh-tool-stack" :aria-label="group.label">
       <h2 class="mh-tool-group-title calendar-group-title">{{ group.label }} <StatusBadge>{{ group.cards.length }}</StatusBadge></h2>
       <div class="mh-tool-cards">
-        <SurfacePanel v-for="slots in group.cards" :key="slots[0].activityId" as="article" variant="quiet" class="mh-tool-panel calendar-card">
+        <SurfacePanel v-for="slots in group.cards" :key="slots[0].activityId" as="article" variant="glass" class="mh-tool-panel mh-tool-card calendar-card">
           <header class="mh-tool-head">
-            <h3 lang="zh-CN">{{ slots[0].name }}</h3>
+            <p class="mh-tool-time calendar-card-time">{{ timeText(slots.find(({ at }) => at > alarms.now.value) ?? slots[0]) }}</p>
             <StatusBadge v-if="slots[0].approximate" variant="raised" tone="warning">{{ t('fantasy.calendar.uncertain') }}</StatusBadge>
           </header>
-          <p class="mh-tool-time calendar-card-time">{{ timeText(slots.find(({ at }) => at > alarms.now.value) ?? slots[0]) }}</p>
-          <div class="mh-tool-head">
+          <h3 lang="zh-CN">{{ slots[0].name }}</h3>
+          <footer class="mh-tool-head">
             <small>{{ t('fantasy.calendar.count', { count: slots.length }, slots.length) }}</small>
-            <Button size="sm" aria-haspopup="dialog" :aria-label="t('fantasy.calendar.viewSessions', { name: slots[0].name })" @click="showReminder(slots)">{{ t('fantasy.calendar.reminders') }}</Button>
-          </div>
+            <Button size="sm" variant="ghost" aria-haspopup="dialog" :aria-label="t('fantasy.calendar.viewSessions', { name: slots[0].name })" @click="showReminder(slots)">{{ t('fantasy.calendar.reminders') }}</Button>
+          </footer>
         </SurfacePanel>
       </div>
     </section>
@@ -123,8 +123,7 @@ function add(item: Slot) {
 .calendar-navigation, .calendar-group-title { display: flex; align-items: center; gap: 6px; }
 .calendar-navigation { margin-inline-start: auto; }
 .calendar-arrow { inline-size: var(--zj-control-height); padding-inline: 0; }
-.calendar-card { gap: 10px; grid-template-rows: 1fr auto auto; }
-.calendar-card > header { align-self: start; }
+.calendar-card { grid-template-rows: auto 1fr auto; }
 .calendar-card-time { font-size: 19px; }
 .calendar-empty, .calendar-feedback { color: var(--zj-muted); }
 .calendar-feedback { min-block-size: 1.4em; margin: 6px 0 0; }

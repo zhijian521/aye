@@ -216,7 +216,8 @@ onMounted(() => {
   document.addEventListener('visibilitychange', refreshTodos)
   if (desktop) window.addEventListener('keydown', handleDesktopShortcut)
   alarms.tick()
-  alarmTimer = setInterval(alarms.tick, 1_000)
+  alarmTimer = setInterval(alarms.tick, 15_000)
+  window.addEventListener('focus', alarms.tick)
   document.addEventListener('visibilitychange', alarms.tick)
 })
 onUnmounted(() => {
@@ -225,6 +226,7 @@ onUnmounted(() => {
   window.removeEventListener('online', refreshTodos)
   document.removeEventListener('visibilitychange', refreshTodos)
   window.removeEventListener('keydown', handleDesktopShortcut)
+  window.removeEventListener('focus', alarms.tick)
   document.removeEventListener('visibilitychange', alarms.tick)
   clearInterval(alarmTimer)
 })

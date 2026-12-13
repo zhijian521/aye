@@ -13,6 +13,7 @@ const checked = ref(false)
 const smallChecked = ref(false)
 const selection = ref('')
 const projectName = ref('')
+const samplePrice = ref('128.50')
 const submitted = ref(false)
 const validatedName = ref('')
 const pending = ref(false)
@@ -127,6 +128,9 @@ onUnmounted(() => clearTimeout(timer))
         <Button variant="primary" type="submit" size="sm">{{ t('components.controls.validate') }}</Button>
       </form>
       <p role="status">{{ t(status, status === 'components.controls.nameAccepted' ? { name: validatedName } : undefined) }}</p>
+      <div class="price-example">
+        <TextField v-model="samplePrice" presentation="large" :label="t('components.controls.unitPrice')" inputmode="decimal" />
+      </div>
     </template>
     <template v-else>
       <Checkbox v-model="checked" :label="t('components.controls.includeArchived')" />
@@ -146,5 +150,6 @@ onUnmounted(() => clearTimeout(timer))
 .control-actions { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
 .control-example :is(.zj-field, .control-form) { inline-size: min(100%, 320px); }
 .control-form { display: grid; justify-items: start; gap: 10px; }
+.price-example { inline-size: 100%; }
 .control-example p { margin: 0; color: var(--zj-muted); font-size: 12px; overflow-wrap: anywhere; }
 </style>

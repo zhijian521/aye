@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useId } from 'vue'
 
-const props = defineProps<{ label: string; description?: string; error?: string; attrs: Record<string, unknown> }>()
+const props = defineProps<{ label: string; description?: string; error?: string; presentation?: 'large'; attrs: Record<string, unknown> }>()
 const id = useId()
 function controlAttrs() {
   return {
@@ -13,7 +13,7 @@ function controlAttrs() {
 </script>
 
 <template>
-  <div class="zj-field">
+  <div class="zj-field" :class="{ 'zj-field--large': presentation === 'large' }">
     <label class="zj-field-label" :for="String(attrs.id ?? `${id}-control`)">{{ label }}</label>
     <slot :control="controlAttrs()" />
     <span v-if="error || description" :id="id" class="zj-field-message" :class="{ 'is-error': error }">{{ error || description }}</span>

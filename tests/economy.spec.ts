@@ -116,6 +116,8 @@ test('warehouse trades persist their snapshot and prices stay in a separate ledg
   await price.getByLabel('项目名称').fill('宝石')
   await price.getByLabel('分类').fill('材料')
   await price.getByLabel('服务器').fill('合成测试服')
+  await expect(price.getByLabel('记录日期', { exact: true })).toHaveCSS('min-block-size', '48px')
+  await expect(price.getByLabel('单价')).toHaveCSS('text-align', 'center')
   await price.getByLabel('单价').fill('11')
   await price.getByRole('button', { name: '保存记录' }).click()
   const priceCard = page.getByRole('article').filter({ has: page.getByRole('heading', { name: '宝石' }) })

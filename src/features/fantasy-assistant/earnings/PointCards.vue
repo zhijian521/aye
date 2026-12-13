@@ -290,7 +290,8 @@ onUnmounted(() => { clearInterval(interval); loadSequence += 1; summarySequence 
             <div class="earnings-actions"><Button type="submit" variant="primary" :disabled="locked">保存角色</Button></div>
           </form>
           <form v-else-if="tray === 'price'" class="earnings-dialog-form" aria-label="设置点卡单价" novalidate @submit.prevent="setPrice">
-            <TextField v-model="price" label="点卡单价（梦幻币 / 点）" autofocus autocomplete="off" inputmode="numeric" :disabled="locked" required />
+            <TextField v-model="price" presentation="large" label="点卡单价（梦幻币 / 点）"
+              autofocus autocomplete="off" inputmode="numeric" :disabled="locked" required />
             <div class="earnings-actions"><Button type="submit" variant="primary" :disabled="locked">保存点卡单价</Button></div>
           </form>
           <form v-else-if="tray === 'backfill'" class="earnings-dialog-form" aria-label="补记点卡记录" novalidate @submit.prevent="backfill">

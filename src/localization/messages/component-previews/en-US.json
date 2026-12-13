@@ -62,6 +62,7 @@
   "components.controls.view": "Display mode",
   "components.controls.week": "Past 7 days",
   "components.controls.workspaceName": "Workspace name",
+  "components.controls.unitPrice": "Unit price (CNY)",
   "components.demo.accountMenu": "Optional account menu",
   "components.demo.activity": "Activity",
   "components.demo.activityHint": "See recent changes and activity.",

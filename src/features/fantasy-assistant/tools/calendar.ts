@@ -22,10 +22,23 @@ export function shiftDay(day: string, offset: number) {
   return isoDay(dayTime(day) + offset * dayMs)
 }
 
+export function chinaWeekday(day: string) {
+  const time = dayTime(day)
+  return Number.isFinite(time) ? new Date(time).getUTCDay() : NaN
+}
+
 export function chinaMoment(day: string, time: string) {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return NaN
   const [hour, minute] = time.split(':').map(Number)
   return dayTime(day) + (hour * 60 + minute) * 60_000 - chinaOffset
+}
+
+export function nextChinaHourlyMoment(minute: number, now = Date.now()) {
+  if (!Number.isInteger(minute) || minute < 0 || minute > 59 || !Number.isFinite(now)) return NaN
+  const midnight = chinaMoment(chinaDay(now), '00:00')
+  const hourStart = midnight + Math.floor((now - midnight) / hourMs) * hourMs
+  const next = hourStart + minute * 60_000
+  return next > now ? next : next + hourMs
 }
 
 interface MonthWeek { weeks: readonly number[]; weekdays: readonly number[]; anchorWeekday?: number }

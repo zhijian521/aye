@@ -19,7 +19,13 @@ const rows = computed(() => [{ id: 'am', cells: { period: t('components.field.am
 
 <template>
   <div v-if="kind === 'DateTimeField'" class="date-fields">
-    <DateTimeField v-model="day" :label="t('components.field.date')" :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('components.field.date') })" min="2026-12-01" max="2027-01-31" step="2" :description="t('components.field.everyOtherDay')" /><DateTimeField v-model="month" type="month" :label="t('components.field.month')" :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('components.field.month') })" /><DateTimeField v-model="time" type="time" :label="t('components.field.time')" :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('components.field.time') })" />
+    <DateTimeField v-model="day" presentation="large" :label="t('components.field.date')" :picker-locale="activeLocale"
+      :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('components.field.date') })"
+      min="2026-12-01" max="2027-01-31" step="2" :description="t('components.field.everyOtherDay')" />
+    <DateTimeField v-model="month" type="month" :label="t('components.field.month')" :picker-locale="activeLocale"
+      :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('components.field.month') })" />
+    <DateTimeField v-model="time" type="time" presentation="large" :label="t('components.field.time')" :picker-locale="activeLocale"
+      :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('components.field.time') })" />
   </div>
   <TextareaField v-else-if="kind === 'TextareaField'" v-model="note" :label="t('components.field.notes')" maxlength="120" :description="t('components.field.characterCount', { count: note.length })" />
   <FileField v-else-if="kind === 'FileField'" v-model="file" :label="t('components.field.file')" :choose-label="t('components.field.chooseFile')" :empty-label="t('components.field.noFile')" :clear-label="t('common.clear')" :clear-aria-label="t('components.field.clearFile')" :description="t('components.field.fileDescription')" />
@@ -38,7 +44,7 @@ const rows = computed(() => [{ id: 'am', cells: { period: t('components.field.am
 </template>
 
 <style scoped>
-.date-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 10px; }
+.date-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 14px; }
 .progress-demo { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
 .progress-demo label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block-start: 8px; font-size: 12px; }
 .progress-demo input { accent-color: var(--zj-focus); }

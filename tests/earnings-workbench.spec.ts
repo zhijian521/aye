@@ -198,6 +198,7 @@ test('the fixed and floating catalog drives an adjacent today ledger with role, 
   await tile.click()
   const dialog = page.getByRole('dialog', { name: '金刚石' })
   await expect(dialog.getByLabel('单价（梦幻币）')).toBeFocused()
+  await expect(dialog.getByLabel('单价（梦幻币）')).toHaveCSS('min-block-size', '48px')
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(tile).toBeFocused()

@@ -45,7 +45,10 @@ function changeDay(day: string) {
 function add(item: Slot) {
   if (sources.value.has(item.id)) return
   clearMessage()
-  if (alarms.save({ id: crypto.randomUUID(), name: item.name, at: item.at, repeat: 'once', enabled: true, source: item.id })) {
+  if (alarms.save({
+    id: crypto.randomUUID(), name: item.name, at: item.at, time: item.start, date: chinaDay(item.at),
+    weekdays: [], repeat: 'once', enabled: true, source: item.id,
+  })) {
     added.value = item
   } else addFailed.value = true
 }

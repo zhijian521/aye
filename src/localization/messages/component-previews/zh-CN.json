@@ -62,6 +62,7 @@
   "components.controls.view": "显示模式",
   "components.controls.week": "近 7 天",
   "components.controls.workspaceName": "工作区名称",
+  "components.controls.unitPrice": "单价（元）",
   "components.demo.accountMenu": "可选账号菜单",
   "components.demo.activity": "动态",
   "components.demo.activityHint": "查看最近的变更与活动。",

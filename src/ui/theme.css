@@ -158,6 +158,18 @@
   line-height: 1.35;
   transition: background-color var(--zj-motion-fast) ease-out, box-shadow var(--zj-motion-fast) ease-out;
 }
+.zhijian-ui .zj-field--large {
+  inline-size: min(100%, 13rem);
+  margin-inline: auto;
+  text-align: center;
+}
+.zhijian-ui .zj-field--large .zj-field-label { justify-self: center; }
+.zhijian-ui .zj-field--large .zj-field-control {
+  min-block-size: 3rem;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
 .zhijian-ui .zj-field-control:focus {
   outline: none;
   background-color: var(--zj-search-focus);

@@ -39,6 +39,7 @@ export function resetSidebar(shell: InstanceType<typeof AppShell>) {
 
 export const examples = [
   h(DateTimeField, { label: 'Month', type: 'month', modelValue: '2026-12', pickerLocale: 'en-US', pickerLabel: 'Choose month', pickerLabels: { previousYear: 'Previous year', timeHeading: 'Choose a time', hour: 'Hour', confirm: 'Apply' } }),
+  h(DateTimeField, { label: 'Time', type: 'time', modelValue: '07:30', presentation: 'large' }),
   h(TextareaField, { label: '备注', rows: 3, modelValue: '', error: '请填写说明' }),
   h(FileField, { label: '文件', accept: '.json', chooseLabel: 'Browse', emptyLabel: 'None', clearLabel: 'Remove', clearAriaLabel: 'Remove file', modelValue: null, 'onUpdate:modelValue': (file: File | null) => void file }),
   h(Disclosure, { summary: '查看说明', open: false }, () => '详细说明'),
@@ -62,6 +63,7 @@ export const examples = [
   h(SelectField, { modelValue: 'compact', options: choices, label: '显示密度' }),
   h(SearchField, { modelValue: '', label: '搜索记录', placeholder: '输入关键词', maxlength: 80 }),
   h(TextField, { modelValue: '', type: 'email', label: '邮箱', error: '请输入邮箱' }),
+  h(TextField, { modelValue: '128.50', label: 'Unit price', presentation: 'large', inputmode: 'decimal' }),
   h(AppShell, { headerPlacement: 'content', sidebarOpen: false, keepSidebarMounted: true }, {
     header: () => h(SidebarToggle, { expanded: false, expandLabel: '显示导航', onToggle: () => {} }),
     sidebar: () => h('nav', 'Navigation'),

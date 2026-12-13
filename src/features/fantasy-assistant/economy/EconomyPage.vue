@@ -455,9 +455,15 @@ watch(locked, (value) => { if (props.embedded) emit('busy', value) })
             <TextField v-model="form.category" label="分类" maxlength="40" :disabled="!!currentStock || fixedQuote" required />
             <TextField v-if="action === 'stock'" v-model="form.delta" label="库存增减（出库填负数）" inputmode="numeric" required />
             <template v-else>
-              <DateTimeField label="记录日期" v-model="form.day" type="date" required />
+              <div v-if="editingQuote" class="economy-quote-fields">
+                <TextField v-model="form.amount" label="单价" presentation="large" :autofocus="fixedQuote"
+                  :inputmode="form.currency === 'cny' ? 'decimal' : 'numeric'" required />
+                <DateTimeField v-model="form.day" label="记录日期" type="date" presentation="large" required />
+              </div>
+              <DateTimeField v-else v-model="form.day" label="记录日期" type="date" required />
               <SelectField v-model="form.currency" label="币种" :options="currencies" :disabled="fixedQuote" />
-              <TextField v-model="form.amount" :label="editingQuote ? '单价' : '总金额（手续费前）'" :autofocus="fixedQuote" :inputmode="form.currency === 'cny' ? 'decimal' : 'numeric'" required />
+              <TextField v-if="!editingQuote" v-model="form.amount" label="总金额（手续费前）"
+                :inputmode="form.currency === 'cny' ? 'decimal' : 'numeric'" required />
               <TextField v-if="editingQuote" v-model="form.server" label="服务器" :disabled="fixedQuote" maxlength="60" required />
               <TextField v-if="action === 'account' && form.stockId !== '-'" v-model="form.quantity" label="交易数量" inputmode="numeric" required />
               <TextField v-if="action === 'account'" v-model="form.channel" label="渠道（可填藏宝阁）" maxlength="60" />
@@ -498,6 +504,7 @@ watch(locked, (value) => { if (props.embedded) emit('busy', value) })
 .economy-controls, .economy-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .economy-cards, .economy-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px; }
 .economy-fields { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.economy-quote-fields { display: grid; grid-column: 1 / -1; gap: 10px; }
 .economy-fee-reference { grid-column: 1 / -1; }
 .economy-fee-reference .economy-panel { margin-block-start: 8px; }
 .economy-fields p { align-self: end; }

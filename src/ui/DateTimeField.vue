@@ -6,7 +6,18 @@ import DateTimePicker from './DateTimePicker.vue'
 import type { DatePickerLabels } from './date-time-field-types'
 
 defineOptions({ inheritAttrs: false })
-const props = withDefaults(defineProps<{ label: string; type?: 'date' | 'month' | 'time'; disabled?: boolean; readonly?: boolean; description?: string; error?: string; pickerLabel?: string; pickerLocale?: string; pickerLabels?: DatePickerLabels }>(), { type: 'date' })
+const props = withDefaults(defineProps<{
+  label: string
+  type?: 'date' | 'month' | 'time'
+  presentation?: 'large'
+  disabled?: boolean
+  readonly?: boolean
+  description?: string
+  error?: string
+  pickerLabel?: string
+  pickerLocale?: string
+  pickerLabels?: DatePickerLabels
+}>(), { type: 'date' })
 const model = defineModel<string>({ required: true })
 const id = useId()
 const input = useTemplateRef<HTMLInputElement>('input')
@@ -65,7 +76,8 @@ function choose(value: string) {
 </script>
 
 <template>
-  <FieldFrame class="date-field" :label="label" :description="description" :error="error" :attrs="$attrs" v-slot="{ control }">
+  <FieldFrame class="date-field" :label="label" :description="description" :error="error" :presentation="presentation"
+    :attrs="$attrs" v-slot="{ control }">
     <div class="date-control">
       <input ref="input" v-bind="control" :disabled="disabled" :readonly="readonly" v-model="model" class="zj-field-control" :type="type" @keydown.alt.down.prevent="toggle" />
       <button ref="trigger" class="picker-trigger" type="button" :disabled="disabled || readonly" :aria-label="pickerLabel ?? `选择${label}`" aria-haspopup="dialog" :aria-expanded="open" :aria-controls="id" :popovertarget="id">
@@ -85,6 +97,8 @@ function choose(value: string) {
 .picker-trigger:hover:not(:disabled) { background: var(--zj-control-track, #343a3715); }
 .picker-trigger:focus-visible { outline: 2px solid var(--zj-focus); }
 .date-control input { padding-inline-end: 38px; }
+.date-field.zj-field--large input { padding-inline: min(36px, 17%); }
+.date-field.zj-field--large input::-webkit-datetime-edit { display: block; text-align: center; }
 .date-control input::-webkit-calendar-picker-indicator { display: none; }
 .date-popup { position: fixed; inset: auto; margin: 0; inline-size: min(264px, calc(100vw - 16px)); max-block-size: calc(100dvh - 16px); box-sizing: border-box; overflow: auto; padding: 12px; border: 1px solid var(--zj-border, #24262522); border-radius: 12px; color: var(--zj-ink, #101011); background: var(--zj-select-menu, #b7b9b8); box-shadow: inset 0 1px #ffffff50, 0 6px 18px #24262532; }
 @supports not selector(:popover-open) { .picker-trigger, .date-popup { display: none; } .date-control input::-webkit-calendar-picker-indicator { display: block; } }

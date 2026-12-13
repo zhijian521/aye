@@ -311,7 +311,9 @@ void loadItems()
       <form v-if="draft" class="earnings-form earnings-dialog-form" novalidate @submit.prevent="saveDraft(draft.kind !== 'custom')">
         <div class="earnings-fields">
           <TextField v-if="draft.kind === 'custom' || draft.item?.id === 'catalog-200'" v-model="name" label="物品名称" autofocus autocomplete="off" :disabled="locked" />
-          <TextField v-model="price" :autofocus="draft.kind !== 'custom' && draft.item?.id !== 'catalog-200'" :label="draft.item?.id === 'catalog-99' ? '金额（梦幻币）' : '单价（梦幻币）'" inputmode="numeric" autocomplete="off" :disabled="locked" />
+          <TextField v-model="price" presentation="large" :autofocus="draft.kind !== 'custom' && draft.item?.id !== 'catalog-200'"
+            :label="draft.item?.id === 'catalog-99' ? '金额（梦幻币）' : '单价（梦幻币）'"
+            inputmode="numeric" autocomplete="off" :disabled="locked" />
           <TextField v-if="draft.kind !== 'custom' && draft.item?.id !== 'catalog-99'" v-model="quantity" label="数量" inputmode="numeric" autocomplete="off" :disabled="locked" />
         </div>
         <p v-if="error" class="earnings-feedback" role="alert">{{ error }}</p>
@@ -334,3 +336,7 @@ void loadItems()
     </Dialog>
   </SurfacePanel>
 </template>
+
+<style scoped>
+.earnings-fields > .zj-field--large { grid-column: 1 / -1; }
+</style>

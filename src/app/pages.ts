@@ -15,6 +15,7 @@ import ComponentIndex from '../features/components/ComponentIndex.vue'
 import { componentNavigation, useComponentDirectory } from '../features/components/catalog'
 import SettingsPage from '../features/settings/SettingsPage.vue'
 import type { Alarms } from '../features/fantasy-assistant/tools/alarms'
+import { useWindowRecognition } from '../features/fantasy-assistant/recognition/window-recognition'
 import { createNotesWorkspace } from '../features/notes/notes-workspace'
 import type { HabitSync } from '../features/project-todos/habits/habit-sync'
 import type { ProjectTodosSync } from '../features/project-todos/project-todos-sync'
@@ -70,6 +71,7 @@ export const notesPageId = 'notes'
 const notesItem = { id: notesPageId, get label() { return t('nav.notes') }, icon: ZhijianIcons.BookOpenIcon }
 const generalItem = { id: 'settings', get label() { return t('nav.general') }, icon: ZhijianIcons.SettingsIcon }
 export const accountSettingsId = 'account-profile'
+export const gameRemindersPageId = 'game-reminders'
 type AdminItem = NavigationItem & { id: AdminCollection; description: string }
 const adminUsers: AdminItem = { id: 'users', get label() { return t('nav.users') }, icon: ZhijianIcons.CharactersIcon, get description() { return t('admin.usersDescription') } }
 const adminGroups: readonly { label: string; items: readonly AdminItem[] }[] = [
@@ -105,7 +107,7 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
   ] },
   { get label() { return t('nav.dailies') }, items: [
     { id: 'ghost-hunt', get label() { return t('nav.ghostHunt') }, icon: ZhijianIcons.MapPinIcon },
-    { id: 'game-reminders', get label() { return t('nav.gameReminders') }, icon: ZhijianIcons.UpdatesIcon },
+    { id: gameRemindersPageId, get label() { return t('nav.gameReminders') }, icon: ZhijianIcons.UpdatesIcon },
     { id: 'alarm', get label() { return t('nav.alarm') }, icon: ZhijianIcons.AlarmClockIcon },
   ] },
   { get label() { return t('nav.resources') }, items: [
@@ -118,6 +120,7 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
 export function createWorkspacePages({
   desktop, activePage, navigate, alarms, account, accountSettings, serviceSettings, projectSync, habitSync, onOpenSync,
 }: WorkspaceContext) {
+  const gameReminders = useWindowRecognition(desktop ? desktopWindowCapture : undefined, 'announcement')
   const homePage = ref(homeItem.id)
   const todoHomeEntry = ref<'today' | 'capture'>()
   function openHomeTodo(entry: 'today' | 'capture') {
@@ -159,6 +162,9 @@ export function createWorkspacePages({
   const preferences = ref('settings')
   const adminPage = ref<string>(adminUsers.id)
   const fantasyPage = ref(earningsItem.id)
+  watch([activePage, fantasyPage], ([page, child]) => {
+    if (page === 'fantasy-assistant' && child === gameRemindersPageId) gameReminders.loadPreferences()
+  })
   const backToToolbox = () => { fantasyPage.value = toolboxItem.id }
   type QuickReference = Awaited<ReturnType<typeof desktopEconomy.listPrices>>[number]
   const quickReference = shallowRef<QuickReference>()
@@ -267,8 +273,8 @@ export function createWorkspacePages({
           openNotice: desktop ? openDesktopMaintenanceNotices : undefined,
           onSelect: (id) => { fantasyPage.value = id },
         })
-        if (selection === 'ghost-hunt') return h(RecognitionPage, { key: selection, title: label, mode: 'ghost', capture: desktop ? desktopWindowCapture : undefined })
-        if (selection === 'game-reminders') return h(RecognitionPage, { key: selection, title: label, mode: 'announcement', engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined })
+        if (selection === 'ghost-hunt') return h(RecognitionPage, { key: selection, title: label, mode: 'ghost', capture: desktop ? desktopWindowCapture : undefined, gameReminders })
+        if (selection === 'game-reminders') return h(RecognitionPage, { key: selection, title: label, mode: 'announcement', engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined, gameReminders })
         if (selection === 'alarm') return h(AlarmPage, { title: label, alarms })
         if (selection === 'activity-calendar') return h(CalendarPage, { title: label, alarms, back: backToToolbox })
         if (selection === 'growth-calculator') return h(GrowthPage, { title: label, back: backToToolbox, characterStore: desktop ? desktopCharacterStore : undefined })
@@ -331,7 +337,7 @@ export function createWorkspacePages({
     return page.available?.() ?? true
   }
 
-  return { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync: notesWorkspace.sync, notesSyncOpen, homeSync, bookmarkSync }
+  return { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync: notesWorkspace.sync, notesSyncOpen, homeSync, bookmarkSync, gameReminders }
 }
 
 export type WorkspacePageId = keyof ReturnType<typeof createWorkspacePages>['pages']

@@ -1,42 +1,37 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 
-import type { CaptureOffer, WindowCapture } from '../../../contracts/window-capture'
+import type { WindowCapture } from '../../../contracts/window-capture'
 import { PlayIcon, SquareIcon } from '../../../ui/icons'
 import { t } from '../../../localization'
-import { Button, Disclosure, PageHeading, SelectField, StatusBadge, Switch, TextareaField } from '../../../ui'
+import { Button, ConfirmDialog, Disclosure, PageHeading, SelectField, StatusBadge, Switch, TextareaField } from '../../../ui'
+import { speakAssistantText } from '../tools/alarms'
 import ToolMultiPicker from '../tools/ToolMultiPicker.vue'
 import ToolSection from '../tools/ToolSection.vue'
-import { speakAssistantText } from '../tools/alarms'
 import TaskCoordinate from './TaskCoordinate.vue'
 import { hasLikelyGhostRange } from './ghost-range'
-import { defaultReminders, reminderKey, reminderPreferences, sceneNames } from './reminder-preferences'
+import { sceneNames } from './reminder-preferences'
 import { matchLiveGhost, matchText, parseMatchInput } from './match'
 import type { SourceLine } from './match'
+import { useWindowRecognition, type WindowRecognitionState } from './window-recognition'
 
-const { title, capture, scene } = defineProps<{ title: string; capture?: WindowCapture; scene: 'announcement' | 'ghost' }>()
+const { title, capture, scene, gameReminders } = defineProps<{
+  title: string
+  capture?: WindowCapture
+  scene: 'announcement' | 'ghost'
+  gameReminders: WindowRecognitionState
+}>()
 const emit = defineEmits<{ review: [lines: readonly SourceLine[]] }>()
-const busyRetryMs = 40
-const timeoutMs = 18_000
-const maxHistory = 3
-const errors: Record<string, string> = {
-  'capture-target-gone': '目标窗口已关闭、隐藏或更名。请刷新窗口列表后重新选择。',
-  'capture-minimized': '目标窗口已最小化。请从任务栏还原后再开始。',
-  'capture-unavailable': '捕获不到窗口画面。请恢复窗口后重试。',
-  'capture-stopped': '监听会话已结束。',
-  'image-too-large': '窗口尺寸超过 OCR 上限，请缩小窗口后重试。',
-  'unsupported': '当前系统不支持选择和读取窗口。',
-  'busy': '另一张截图正在处理，请稍后重试。',
-}
-const windows = shallowRef<CaptureOffer[]>([])
-const options = computed(() => windows.value.map(({ id, title }) => ({ value: String(id), label: `${title} · #${id}` })))
-const selected = ref('')
-const selectedLabel = computed(() => options.value.find(({ value }) => value === selected.value)?.label)
-const target = ref('')
+const isGhost = scene === 'ghost'
+const recognition = isGhost ? useWindowRecognition(capture, scene) : gameReminders
+const {
+  windows, options, selected, selectedLabel, target, message, busy, active,
+  enabledReminders, selectedScenes, voiceEnabled, preferencesError, scan, timing, history,
+  list, start, stop,
+} = recognition
 const refreshButton = useTemplateRef<InstanceType<typeof Button>>('refreshButton')
-const message = ref('')
-const busy = ref(false)
-const active = ref(false)
+const confirmSwitch = ref(false)
+const switching = ref(false)
 const reminderTypes = new Map([
   ['封妖', { portrait: 'reminder/reminder-fengyao.webp', detail: '按所选地图提醒封妖公告' }],
   ['妖王', { portrait: 'pet-portrait/pet-2087.webp', detail: '挖宝触发的妖王刷新' }],
@@ -45,43 +40,19 @@ const reminderTypes = new Map([
   ['星宿', { label: '二十八星宿', portrait: 'pet-portrait/pet-2061.webp', detail: '星宿现身公告' }],
   ['幼儿园', { label: '宝宝幼儿园', portrait: 'pet-portrait/pet-2041.webp', detail: '挖宝放出的宝宝及所在地图' }],
 ])
-const reminderLabels = { fengyao: '封妖', yaowang: '妖王', yecha: '梦魇夜叉', yiguan: '衣冠古丘', stars: '星宿', nursery: '幼儿园' }
 const iconBase = import.meta.env.BASE_URL + 'game/icons/'
-const enabledReminders = ref<Record<string, boolean>>({ ...defaultReminders })
-const selectedScenes = ref<string[]>([])
-const voiceEnabled = ref(false)
-const preferencesError = ref('')
-const highProbability = ref(true)
-if (scene === 'announcement') {
-  try {
-    const saved = reminderPreferences(JSON.parse(localStorage.getItem(reminderKey) ?? 'null'))
-    voiceEnabled.value = saved.voice
-    enabledReminders.value = saved.enabled
-    selectedScenes.value = saved.scenes
-  } catch { preferencesError.value = '无法读取提醒设置。' }
-  watch([enabledReminders, selectedScenes, voiceEnabled], () => {
-    try {
-      localStorage.setItem(reminderKey, JSON.stringify({ enabled: enabledReminders.value, scenes: selectedScenes.value, voice: voiceEnabled.value }))
-      preferencesError.value = ''
-    } catch { preferencesError.value = '无法保存提醒设置。' }
-  }, { deep: true })
-}
 const voiceError = ref('')
-const scan = shallowRef<{ at: number; lines: readonly SourceLine[] }>()
-const timing = shallowRef<{ completed: number; duration: number; interval?: number }>()
-const taskMaps = shallowRef<ReturnType<typeof matchText>['candidates']>([])
+const highProbability = ref(true)
 const testEnabled = ref(false)
 const testText = ref('钟馗抓鬼：去建邺城（204，107）附近抓鬼。')
 const testReport = shallowRef<ReturnType<typeof matchText>>()
 const testError = ref(false)
 const visibleTasks = computed(() => {
-  const candidates = testReport.value?.candidates ?? taskMaps.value
+  const candidates = testReport.value?.candidates ?? (isGhost && scan.value ? matchLiveGhost(scan.value.lines) : [])
   return [...new Map(candidates.map(task => [task.kind, task])).values()]
 })
 const hasLikelyRange = computed(() => highProbability.value && visibleTasks.value.some(({ position }) => position && hasLikelyGhostRange(position)))
 const hasRange = computed(() => visibleTasks.value.some(({ position }) => position?.precision === 'range'))
-interface Hit { key: string; at: number; kind: string; summary: string; lines: readonly SourceLine[] }
-const history = shallowRef<Hit[]>([])
 const status = computed(() => !capture ? scene === 'ghost' ? '浏览器预览里读不到屏幕' : '请在桌面应用中使用' : active.value ? (scene === 'ghost' ? '识别中' : '监听中') : busy.value ? '请稍候' : '未开始')
 const actionLabel = computed(() => {
   if (busy.value) return '取消等待'
@@ -89,16 +60,6 @@ const actionLabel = computed(() => {
   return active.value ? '停止监听' : '开始监听'
 })
 const timeText = (at: number) => new Date(at).toLocaleTimeString('zh-CN')
-let session: number | undefined
-let generation = 0
-let retry: ReturnType<typeof setTimeout> | undefined
-let timeout: ReturnType<typeof setTimeout> | undefined
-
-function explain(error: unknown) {
-  if (error === 'vulkan-unavailable') return t('fantasy.ocr.vulkanUnavailable')
-  return typeof error === 'string' && errors[error] ? errors[error] : '窗口识别失败，请刷新窗口列表后重试。'
-}
-
 function clearTest() {
   testReport.value = undefined
   testError.value = false
@@ -114,159 +75,61 @@ function runTest() {
   }
 }
 
-async function list() {
-  if (!capture || active.value || busy.value) return
-  const token = ++generation
-  busy.value = true
-  timeout = setTimeout(() => stop('窗口列表超时。'), timeoutMs)
-  selected.value = ''
-  try {
-    const result = await capture.list()
-    if (token !== generation) return
-    windows.value = result
-    const chat = result.find(({ title }) => title.trim() === '聊天窗口' || (/聊天窗口|独立聊天/.test(title) && /梦幻西游|mhtab/i.test(title)))
-    const game = result.find(({ title }) => /^梦幻西游\s*ONLINE/i.test(title) && !/独立聊天|聊天窗口/.test(title))
-    const recommended = scene === 'announcement' ? chat ?? game : game
-    selected.value = recommended ? String(recommended.id) : ''
-    message.value = recommended ? '' : result.length ? '请选择一个窗口。' : '未找到可选窗口。'
-  } catch (error) {
-    if (token === generation) message.value = explain(error)
-  } finally {
-    if (token === generation) {
-      clearTimeout(timeout)
-      busy.value = false
-    }
-  }
-}
-
-function release(id: number) {
-  void capture?.stop(id).catch(() => {})
-}
-
-function stop(reason = scene === 'ghost' ? '识别已停止。' : '监听已停止。') {
-  generation++
-  clearTimeout(retry)
-  clearTimeout(timeout)
-  active.value = false
-  busy.value = false
-  const old = session
-  session = undefined
-  if (old !== undefined) {
-    selected.value = ''
-    windows.value = []
-    release(old)
-  }
-  if (scene === 'ghost') {
-    taskMaps.value = []
-  }
-  message.value = reason
-}
-
-async function start() {
-  const offer = windows.value.find(({ id }) => String(id) === selected.value)
-  if (!capture || !offer || busy.value || active.value) return
-  clearTest()
-  testEnabled.value = false
-  const token = ++generation
-  busy.value = true
-  target.value = offer.title
-  message.value = '正在启用所选窗口…'
-  timeout = setTimeout(() => stop('启动超时，已停止等待。'), timeoutMs)
-  try {
-    const id = await capture.start(offer.id)
-    if (token !== generation) return release(id)
-    clearTimeout(timeout)
-    history.value = []
-    scan.value = undefined
-    timing.value = undefined
-    taskMaps.value = []
-    session = id
-    busy.value = false
-    active.value = true
-    void sample(token, id)
-  } catch (error) {
-    if (token === generation) stop(explain(error))
-  }
-}
-
-function toggle() {
-  if (!active.value && !busy.value) return void start()
-  stop()
-  void nextTick(() => refreshButton.value?.$el.focus())
-}
-
-async function sample(token: number, id: number) {
-  if (!capture) return
-  const started = performance.now()
-  let wasBusy = false
-  timeout = setTimeout(() => stop('窗口识别超时，已停止接收结果。'), timeoutMs)
-  try {
-    const frame = await capture.read(id, scene)
-    if (token !== generation) return
-    const completed = performance.now()
-    const previous = timing.value?.completed
-    timing.value = {
-      completed,
-      duration: Math.round(completed - started),
-      interval: previous === undefined ? undefined : Math.round(completed - previous),
-    }
-    const at = Date.now()
-    message.value = ''
-    if (scene === 'ghost') {
-      // 每种任务仅展示这次扫描的最新候选，不在失效时继续画旧坐标。
-      taskMaps.value = matchLiveGhost(frame.lines)
-      return
-    }
-    scan.value = { at, lines: frame.lines }
-    const fresh: Hit[] = []
-    for (const hit of frame.announcements ?? []) {
-      const kind = reminderLabels[hit.kind]
-      if (!enabledReminders.value[kind]) continue
-      if (kind === '封妖' && selectedScenes.value.length && !selectedScenes.value.includes(hit.scene)) continue
-      fresh.push({ key: hit.id, at: hit.at, kind, summary: [hit.scene, hit.coordinates].filter(Boolean).join(' · '),
-        lines: [{ id: hit.id, text: hit.text }] })
-    }
-    if (fresh.length) {
-      if (voiceEnabled.value) {
-        for (const hit of fresh) {
-          speakAssistantText(`${hit.kind}，${hit.summary}`)
-        }
-      }
-      history.value = [...fresh.reverse(), ...history.value].slice(0, maxHistory)
-    }
-  } catch (error) {
-    if (token !== generation) return
-    if (error !== 'busy') return stop(explain(error))
-    wasBusy = true
-    message.value = '监听中 · 离线 OCR 忙，稍后重试。'
-  } finally {
-    if (token === generation) {
-      clearTimeout(timeout)
-      if (wasBusy) retry = setTimeout(() => void sample(token, id), busyRetryMs)
-      else void sample(token, id)
-    }
-  }
-}
-
 function previewVoice() {
   voiceError.value = speakAssistantText('游戏提醒语音播报试听。') ? '' : '当前运行环境不支持语音。'
 }
 
-onMounted(() => void list())
-onBeforeUnmount(() => stop())
+async function startGhost() {
+  clearTest()
+  testEnabled.value = false
+  await start()
+}
+
+function toggle() {
+  if (active.value || busy.value) {
+    void stop()
+    void nextTick(() => refreshButton.value?.$el.focus())
+    return
+  }
+  if (!isGhost) { void start(); return }
+  if (gameReminders.active.value || gameReminders.starting.value) {
+    confirmSwitch.value = true
+    return
+  }
+  void startGhost()
+}
+
+async function switchToGhost() {
+  switching.value = true
+  try {
+    await gameReminders.stop(t('fantasy.capture.switched'))
+    await startGhost()
+  } finally {
+    switching.value = false
+    confirmSwitch.value = false
+  }
+}
+
+onMounted(() => {
+  if (!active.value && !busy.value && !windows.value.length && !message.value) void list()
+})
 </script>
 
 <template>
   <PageHeading :title="title">
     <template #actions>
       <Button ref="refreshButton" size="sm" :disabled="!capture || active || busy"
-        :aria-label="windows.length ? '刷新窗口列表' : '列出窗口'" @click="list">刷新</Button>
+        :aria-label="windows.length ? '刷新窗口列表' : '列出窗口'" @click="list()">刷新</Button>
       <Button variant="primary" size="sm" :disabled="!selected && !busy" @click="toggle">
         <template #icon><component :is="active || busy ? SquareIcon : PlayIcon" class="zj-icon" aria-hidden="true" /></template>
         {{ actionLabel }}
       </Button>
     </template>
   </PageHeading>
+  <ConfirmDialog v-if="isGhost" v-model:open="confirmSwitch" :busy="switching"
+    :title="t('fantasy.capture.switchTitle')" :description="t('fantasy.capture.switchDescription')"
+    :confirm-label="t('fantasy.capture.switchConfirm')" :cancel-label="t('common.cancel')"
+    :close-label="t('common.closeDialog')" @confirm="switchToGhost" />
   <section aria-label="窗口监听" class="window-recognition">
     <ToolSection v-if="scene === 'ghost'" title="任务地图" variant="glass" class="capture-panel">
       <template v-if="hasRange || testReport" #actions>
@@ -345,7 +208,7 @@ onBeforeUnmount(() => stop())
           </div>
         </section>
         <Disclosure summary="使用说明" class="capture-detail">
-          <p class="capture-note">优先选择游戏的独立聊天窗口。弹出聊天窗口后可刷新列表。离开页面后停止监听。</p>
+          <p class="capture-note">{{ t('fantasy.capture.windowHelp') }}</p>
         </Disclosure>
       </template>
       <template v-else>
@@ -361,7 +224,7 @@ onBeforeUnmount(() => stop())
           <Button type="submit" size="sm" :disabled="active || busy || !testText.trim()">{{ t('fantasy.ghost.testRun') }}</Button>
           <p v-if="testError" class="capture-note" role="alert">{{ t('fantasy.ghost.testInvalid') }}</p>
         </form>
-        <p class="capture-note">识别时请保持游戏任务栏可见。离开页面后停止识别。</p>
+        <p class="capture-note">识别时请保持游戏任务栏可见。离开梦幻助手或关闭此页面后停止识别。</p>
       </template>
     </ToolSection>
   </section>

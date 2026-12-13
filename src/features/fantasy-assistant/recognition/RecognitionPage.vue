@@ -7,8 +7,15 @@ import { Button, Disclosure, SurfacePanel, TextareaField } from '../../../ui'
 import ScreenshotOcr from './ScreenshotOcr.vue'
 import WindowRecognition from './WindowRecognition.vue'
 import { matchText, parseMatchInput, type SourceLine } from './match'
+import type { WindowRecognitionState } from './window-recognition'
 
-const props = defineProps<{ title: string; mode: 'ghost' | 'announcement'; engine?: OcrEngine; capture?: WindowCapture }>()
+const props = defineProps<{
+  title: string
+  mode: 'ghost' | 'announcement'
+  engine?: OcrEngine
+  capture?: WindowCapture
+  gameReminders: WindowRecognitionState
+}>()
 const matchHeading = useTemplateRef('matchHeading')
 const toolsOpen = ref(false)
 const matchError = ref('')
@@ -47,7 +54,7 @@ function editText() {
 
 <template>
   <div class="recognition-page">
-    <WindowRecognition :title="title" :capture="capture" :scene="mode" @review="review" />
+    <WindowRecognition :title="title" :capture="capture" :scene="mode" :game-reminders="gameReminders" @review="review" />
     <div v-if="mode === 'announcement' && toolsOpen" class="recognition-tools">
       <ScreenshotOcr v-if="engine" :engine="engine" @review="review" />
 

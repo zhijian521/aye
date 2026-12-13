@@ -66,6 +66,8 @@ body { margin: 0; }
   min-height: 30px;
   padding-block-start: 2px;
 }
+.workspace-reminder-listening { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-inline-start: auto; }
+.workspace-reminder-notice { color: var(--zj-status-success-ink); font-size: var(--zj-text-caption); }
 .workbench:not(.is-desktop) .workspace-toolbar { margin-inline-start: var(--web-content-inset); }
 .workbench.is-desktop .workspace-toolbar { --workspace-toolbar-panel-gap: var(--zj-shell-toolbar-gap, 6px); }
 /* Match the upper inset to the lower inset plus the gap before the content panel. */

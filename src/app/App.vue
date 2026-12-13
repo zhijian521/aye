@@ -14,7 +14,7 @@ import { createHabitSync } from '../features/project-todos/habits/habit-sync'
 import ProjectSyncSettings from '../features/project-todos/ProjectSyncSettings.vue'
 import { createProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import { activeLocale, t } from '../localization'
-import { AppShell, Button, IconRail, SidebarNav, SidebarToggle } from '../ui'
+import { AppShell, Button, IconRail, SidebarNav, SidebarToggle, StatusBadge } from '../ui'
 import type { RailFlyoutMenu } from '../ui'
 import brandMark from './brand.svg'
 import { accountSettingsId, createWorkspacePages, notesPageId } from './pages'
@@ -60,7 +60,7 @@ async function openProfile() {
 }
 
 const page = ref<WorkspacePageId>('home')
-const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync, notesSyncOpen, homeSync, bookmarkSync } = createWorkspacePages({
+const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync, notesSyncOpen, homeSync, bookmarkSync, gameReminders } = createWorkspacePages({
   desktop, navigate, alarms, account, projectSync, habitSync, activePage: page,
   onOpenSync: openProjectSyncSettings,
   serviceSettings: () => h(ServiceSettings, { account }),
@@ -282,6 +282,22 @@ onUnmounted(() => {
         <div class="workspace-toolbar">
           <SidebarToggle :expanded="sidebarOpen" :expand-label="t('shell.expandSidebar')" :collapse-label="t('shell.collapseSidebar')" @toggle="sidebarOpen = !sidebarOpen" />
           <WorkspaceProfileEntry v-if="!sidebarOpen" compact :user="account.user.value" @activate="openProfile" />
+          <div v-if="gameReminders.active.value" class="workspace-reminder-listening">
+            <StatusBadge tone="success" variant="raised" dot>{{ t('fantasy.capture.backgroundListening') }}</StatusBadge>
+            <span v-if="gameReminders.notice.value" role="status" class="workspace-reminder-notice">
+              {{ gameReminders.notice.value.kind }} · {{ gameReminders.notice.value.summary }}
+            </span>
+            <Button v-if="gameReminders.notice.value" size="sm" variant="ghost"
+              :aria-label="t('fantasy.capture.dismissNotice')" @click="gameReminders.dismissNotice()">
+              {{ t('common.close') }}
+            </Button>
+            <Button size="sm" variant="ghost" :aria-label="t('fantasy.capture.stopBackground')" @click="gameReminders.stop()">
+              {{ t('fantasy.capture.stopBackground') }}
+            </Button>
+          </div>
+          <StatusBadge v-else-if="gameReminders.failure.value" tone="warning" variant="raised" role="status">
+            {{ gameReminders.failure.value }}
+          </StatusBadge>
           <WorkspaceSyncIndicator :projects="projectSync" :habits="habitSync" :notes="notesActive ? notesSync : undefined" :home="homeSync"
             @open-settings="openProjectSyncSettings" @open-notes-conflict="openNotesConflict" />
           <WindowControls v-if="desktop" v-model:maximized="maximized" />

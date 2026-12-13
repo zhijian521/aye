@@ -1,8 +1,8 @@
 import { t } from '../../../localization'
 import { computed, ref, shallowRef } from 'vue'
 
-const storageKey = 'aye.fantasy.alarms.v1'
-const voiceKey = 'aye.fantasy.alarm-voice.v1'
+export const alarmStorageKey = 'aye.fantasy.alarms.v1'
+export const alarmVoiceKey = 'aye.fantasy.alarm-voice.v1'
 const minuteMs = 60_000
 const maxAlarms = 100
 const intervals = { once: 0, daily: 86_400_000, weekly: 604_800_000 }
@@ -19,6 +19,12 @@ function valid(alarm: unknown): alarm is Alarm {
     && (item.source === undefined || (typeof item.source === 'string' && item.source.length <= 100))
 }
 
+export function parseAlarms(saved: unknown): Alarm[] {
+  if (!Array.isArray(saved) || saved.length > maxAlarms || !saved.every(valid)
+    || new Set(saved.map(({ id }) => id)).size !== saved.length) throw new Error('invalid-backup')
+  return saved.map(({ id, name, at, repeat, enabled, source }) => ({ id, name, at, repeat, enabled, source }))
+}
+
 export function speakAssistantText(text: string) {
   if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return false
   const announcement = new SpeechSynthesisUtterance(text.slice(0, 160))
@@ -29,26 +35,39 @@ export function speakAssistantText(text: string) {
 
 export function createAlarms() {
   const voiceEnabled = ref(false)
-  try { voiceEnabled.value = localStorage.getItem(voiceKey) === 'true' } catch { /* 默认静音。 */ }
+  try { voiceEnabled.value = localStorage.getItem(alarmVoiceKey) === 'true' } catch { /* 默认静音。 */ }
   const errorKey = ref<'fantasy.alarms.readError' | 'fantasy.alarms.writeError'>()
   const error = computed(() => errorKey.value ? t(errorKey.value) : '')
   const notice = shallowRef<string[]>([])
   const now = ref(Date.now())
   const records = shallowRef<Alarm[]>([])
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
-    if (!Array.isArray(saved) || saved.length > maxAlarms || !saved.every(valid)
-      || new Set(saved.map(({ id }) => id)).size !== saved.length) throw new Error()
-    records.value = saved
+    records.value = parseAlarms(JSON.parse(localStorage.getItem(alarmStorageKey) ?? '[]'))
   } catch {
     errorKey.value = 'fantasy.alarms.readError'
   }
-  const canWrite = !errorKey.value
+  let canWrite = !errorKey.value
+  let restorePending = false
+
+  async function restorePreferences(saved: Alarm[], voice: boolean, write: () => Promise<void>) {
+    if (restorePending) throw new Error('storage-unavailable')
+    restorePending = true
+    try {
+      await write()
+      records.value = saved
+      voiceEnabled.value = voice
+      notice.value = []
+      canWrite = true
+      errorKey.value = undefined
+    } finally {
+      restorePending = false
+    }
+  }
 
   function persist(next: Alarm[]) {
-    if (!canWrite) return false
+    if (!canWrite || restorePending) return false
     try {
-      localStorage.setItem(storageKey, JSON.stringify(next))
+      localStorage.setItem(alarmStorageKey, JSON.stringify(next))
       records.value = next
       errorKey.value = undefined
       return true
@@ -68,8 +87,9 @@ export function createAlarms() {
 
 
   function setVoice(enabled: boolean) {
+    if (restorePending) return false
     try {
-      localStorage.setItem(voiceKey, String(enabled))
+      localStorage.setItem(alarmVoiceKey, String(enabled))
       voiceEnabled.value = enabled
       return true
     } catch { return false }
@@ -77,6 +97,7 @@ export function createAlarms() {
 
   function tick() {
     now.value = Date.now()
+    if (restorePending) return
     const due = records.value.filter(({ enabled, at }) => enabled && at <= now.value)
     if (!due.length) return
     const recent = due.filter(({ at, repeat }) => (now.value - at) % (intervals[repeat] || Infinity) < minuteMs)
@@ -91,7 +112,9 @@ export function createAlarms() {
     if (voiceEnabled.value) speakAssistantText(`闹钟：${notice.value.join('、')}`)
   }
 
-  return { records, now, notice, error, save, tick, voiceEnabled, setVoice, voicePreview: () => speakAssistantText('梦幻助手闹钟语音已开启。'), remove: (id: string) => persist(records.value.filter((alarm) => alarm.id !== id)) }
+  return { records, now, notice, error, save, tick, voiceEnabled, setVoice, restorePreferences,
+    voicePreview: () => speakAssistantText('梦幻助手闹钟语音已开启。'),
+    remove: (id: string) => persist(records.value.filter((alarm) => alarm.id !== id)) }
 }
 
 export type Alarms = ReturnType<typeof createAlarms>

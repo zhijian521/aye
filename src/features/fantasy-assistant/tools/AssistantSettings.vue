@@ -1,43 +1,54 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, useId } from 'vue'
 import { t, type MessageKey } from '../../../localization'
-import { Button, PageHeading, SurfacePanel, Switch } from '../../../ui'
+import { InlineNotice, PageHeading, SectionHeader, SurfacePanel, Switch } from '../../../ui'
+import type { DesktopAssistantBackup } from '../../../contracts/assistant-backup'
+import AssistantBackup from './AssistantBackup.vue'
 import type { Alarms } from './alarms'
 
-const { alarms } = defineProps<{ title: string; alarms: Alarms }>()
-const emit = defineEmits<{ ledger: [] }>()
+const { alarms, desktopBackup } = defineProps<{ title: string; alarms: Alarms; desktopBackup?: DesktopAssistantBackup }>()
 const { voiceEnabled } = alarms
-const message = ref<MessageKey>()
+const remindersId = useId()
+const message = ref<Extract<MessageKey, 'fantasy.settings.voiceWriteError' | 'fantasy.settings.voiceUnavailable'>>()
+
 function changeVoice(enabled: boolean) {
   message.value = alarms.setVoice(enabled) ? undefined : 'fantasy.settings.voiceWriteError'
   if (enabled && !message.value && !alarms.voicePreview()) message.value = 'fantasy.settings.voiceUnavailable'
 }
+
+function syncVoiceControl(event: Event) {
+  if (event.currentTarget instanceof HTMLInputElement) event.currentTarget.checked = voiceEnabled.value
+}
 </script>
 
 <template>
-  <div class="mh-tool">
+  <div class="assistant-settings">
     <PageHeading :title="title" />
-    <SurfacePanel as="section" class="mh-tool-panel" variant="quiet" aria-labelledby="assistant-voice">
-      <h2 id="assistant-voice">{{ t('fantasy.settings.preferences') }}</h2>
-      <div class="settings-row">
-        <div><h3>{{ t('fantasy.settings.voiceTitle') }}</h3><p>{{ t('fantasy.settings.voiceDescription') }}</p></div>
-        <Switch :label="t('fantasy.settings.voice')" :model-value="voiceEnabled" @update:model-value="changeVoice" />
-      </div>
-      <p v-if="message" role="alert">{{ t(message) }}</p>
+    <SurfacePanel as="section" class="settings-panel" variant="raised" :aria-labelledby="remindersId">
+      <SectionHeader :heading-id="remindersId" :title="t('fantasy.settings.preferences')" :description="t('fantasy.settings.voiceDescription')">
+        <template #actions>
+          <Switch :label="t('fantasy.settings.voice')" :model-value="voiceEnabled"
+            @update:model-value="changeVoice" @change="syncVoiceControl" />
+        </template>
+      </SectionHeader>
+      <InlineNotice v-if="message" :tone="message === 'fantasy.settings.voiceWriteError' ? 'danger' : 'warning'" role="status">
+        {{ t(message) }}
+      </InlineNotice>
     </SurfacePanel>
-    <SurfacePanel as="section" class="mh-tool-panel" variant="quiet" aria-labelledby="assistant-data">
-      <h2 id="assistant-data">{{ t('fantasy.settings.data') }}</h2>
-      <div class="settings-row">
-        <div><h3>{{ t('fantasy.settings.ledger') }}</h3><p>{{ t('fantasy.settings.ledgerDescription') }}</p></div>
-        <Button @click="emit('ledger')">{{ t('fantasy.settings.openLedger') }}</Button>
-      </div>
-    </SurfacePanel>
+    <AssistantBackup :alarms="alarms" :desktop-backup="desktopBackup" @imported="message = undefined" />
   </div>
 </template>
-<style src="./tools.css" scoped></style>
 
 <style scoped>
-.settings-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; padding-block: 9px 0; border-block-start: 1px solid var(--zj-border); }
-.settings-row h3 { margin: 0 0 5px; font-size: 14px; }
-.settings-row p { color: var(--zj-muted); font-size: 13px; }
+.assistant-settings {
+  display: grid;
+  gap: var(--zj-space-xl);
+  min-inline-size: 0;
+  max-inline-size: 68rem;
+}
+.settings-panel {
+  display: grid;
+  gap: var(--zj-space-md);
+  --zj-section-heading-size: var(--zj-text-section);
+}
 </style>

@@ -151,7 +151,7 @@ fn validate(draft: &CharacterDraft) -> Result<()> {
     Ok(())
 }
 
-fn open(path: &Path) -> Result<Connection> {
+pub(crate) fn open(path: &Path) -> Result<Connection> {
     let mut db = Connection::open(path)?;
     db.pragma_update(None, "foreign_keys", true)?;
     db.busy_timeout(Duration::from_secs(3))?;
@@ -196,6 +196,22 @@ fn open(path: &Path) -> Result<Connection> {
     }
     tx.commit()?;
     Ok(db)
+}
+
+pub(crate) fn validate_backup_profile(
+    id: &str,
+    revision: i64,
+    saved_at: &str,
+    draft: &str,
+) -> bool {
+    let Ok(draft) = serde_json::from_str::<CharacterDraft>(draft) else {
+        return false;
+    };
+    draft.id == id
+        && (1..=i64::from(u32::MAX)).contains(&revision)
+        && !saved_at.is_empty()
+        && saved_at.len() <= 40
+        && validate(&draft).is_ok()
 }
 
 fn profile(row: &Row<'_>) -> rusqlite::Result<Profile> {

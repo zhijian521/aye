@@ -1,25 +1,41 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { t } from '../../../localization'
 
-import type { MaintenanceViewer } from '../../../contracts/maintenance'
-import { PageHeading, ShortcutCard } from '../../../ui'
+import { PageHeading, ShortcutCard, StatusBadge } from '../../../ui'
 import type { ShortcutItem } from '../../../ui'
-import MaintenanceDialog from './MaintenanceDialog.vue'
+
+const noticeUrl = 'https://xyq.163.com/news/update/'
 
 const props = defineProps<{
   title: string
   items: readonly ShortcutItem[]
   noticeId: string
-  noticeViewer?: MaintenanceViewer
+  openNotice?: () => Promise<void>
 }>()
 const emit = defineEmits<{ select: [id: string] }>()
-const noticeOpen = ref(false)
-const noticeTitle = computed(() => props.items.find(({ id }) => id === props.noticeId)?.label ?? t('nav.maintenance'))
+const noticeFailed = ref(false)
+let opening = false
 
-function selectTool(id: string) {
-  if (id === props.noticeId) noticeOpen.value = true
-  else emit('select', id)
+async function selectTool(id: string) {
+  if (id !== props.noticeId) {
+    emit('select', id)
+    return
+  }
+  if (!props.openNotice) {
+    window.open(noticeUrl, '_blank', 'noopener,noreferrer')
+    return
+  }
+  if (opening) return
+  opening = true
+  noticeFailed.value = false
+  try {
+    await props.openNotice()
+  } catch {
+    noticeFailed.value = true
+  } finally {
+    opening = false
+  }
 }
 </script>
 
@@ -27,8 +43,13 @@ function selectTool(id: string) {
   <div class="mh-tool">
     <PageHeading :title="title" />
     <ShortcutCard :items="items" @select="selectTool" />
-    <MaintenanceDialog v-model:open="noticeOpen" :title="noticeTitle" :viewer="noticeViewer" />
+    <StatusBadge v-if="noticeFailed" class="notice-error" tone="danger" variant="raised" role="alert">
+      {{ t('fantasy.maintenance.browserFailed') }}
+    </StatusBadge>
   </div>
 </template>
 
 <style src="./tools.css" scoped></style>
+<style scoped>
+.notice-error { justify-self: start; }
+</style>

@@ -420,12 +420,15 @@ test('fantasy assistant lists each page once and keeps its ledger default', asyn
   const tools = ['维护公告', '活动日历', '养成计算器']
   await expect(toolbox.getByRole('button')).toHaveText(tools)
   const notice = toolbox.getByRole('button', { name: '维护公告', exact: true })
+  const noticeUrl = 'https://xyq.163.com/news/update/'
+  await page.context().route(noticeUrl, (route) => route.fulfill({ body: 'Official notices' }))
+  const popup = page.context().waitForEvent('page')
   await notice.press('Enter')
-  const dialog = page.getByRole('dialog', { name: '维护公告' })
-  await expect(dialog.getByRole('link')).toHaveAttribute('href', 'https://xyq.163.com/news/update/')
-  await expect(dialog.getByRole('link')).toHaveAttribute('rel', 'noopener noreferrer')
-  await dialog.getByRole('button', { name: '关闭弹窗' }).press('Enter')
-  await expect(dialog).toBeHidden()
+  const notices = await popup
+  await expect(notices).toHaveURL(noticeUrl)
+  expect(await notices.evaluate(() => window.opener)).toBeNull()
+  await notices.close()
+  await expect(toolbox).toBeVisible()
   await expect(notice).toBeFocused()
   for (const name of tools.slice(1)) {
     await toolbox.getByRole('button', { name, exact: true }).press('Enter')

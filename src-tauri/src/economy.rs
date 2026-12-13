@@ -109,7 +109,7 @@ fn fact(id: &str, day: &str, name: &str, category: &str) -> bool {
         && label(category, true, 40)
 }
 
-fn open(path: &Path) -> Result<Connection> {
+pub(crate) fn open(path: &Path) -> Result<Connection> {
     let mut db = Connection::open(path)?;
     db.busy_timeout(Duration::from_secs(3))?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -210,7 +210,7 @@ fn update_stock(db: &Connection, id: &str, name: &str, category: &str, delta: i6
     Ok(())
 }
 
-fn record(db: &mut Connection, entry: &AccountEntry) -> Result<()> {
+fn validate_entry(entry: &AccountEntry) -> Result<()> {
     if !fact(&entry.id, &entry.day, &entry.name, &entry.category)
         || !label(&entry.channel, false, 60)
         || !label(&entry.note, false, 500)
@@ -221,9 +221,17 @@ fn record(db: &mut Connection, entry: &AccountEntry) -> Result<()> {
                 (&entry.direction, &entry.currency),
                 (Direction::Income, Currency::Cny)
             ))
+        || entry.stock.as_ref().is_some_and(|trade| {
+            !super::earnings::valid_id(&trade.id) || !(1..=MAX_STOCK).contains(&trade.quantity)
+        })
     {
         return Err(EconomyError::InvalidInput);
     }
+    Ok(())
+}
+
+fn record(db: &mut Connection, entry: &AccountEntry) -> Result<()> {
+    validate_entry(entry)?;
     let payload = encode(entry)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     if duplicate(
@@ -235,9 +243,6 @@ fn record(db: &mut Connection, entry: &AccountEntry) -> Result<()> {
         return Ok(());
     }
     if let Some(trade) = &entry.stock {
-        if !(1..=MAX_STOCK).contains(&trade.quantity) {
-            return Err(EconomyError::InvalidInput);
-        }
         let delta = match entry.direction {
             Direction::Income => -trade.quantity,
             Direction::Expense => trade.quantity,
@@ -261,6 +266,33 @@ fn validate_price(point: &PricePoint) -> Result<()> {
         return Err(EconomyError::InvalidInput);
     }
     Ok(())
+}
+
+pub(crate) fn validate_backup_entry(id: &str, day: &str, payload: &str) -> bool {
+    serde_json::from_str::<AccountEntry>(payload)
+        .is_ok_and(|entry| entry.id == id && entry.day == day && validate_entry(&entry).is_ok())
+}
+
+pub(crate) fn validate_backup_price(id: &str, day: &str, payload: &str) -> bool {
+    serde_json::from_str::<PricePoint>(payload)
+        .is_ok_and(|point| point.id == id && point.day == day && validate_price(&point).is_ok())
+}
+
+pub(crate) fn validate_backup_stock(id: &str, name: &str, category: &str, quantity: i64) -> bool {
+    super::earnings::valid_id(id)
+        && label(name, true, 80)
+        && label(category, true, 40)
+        && (0..=MAX_STOCK).contains(&quantity)
+}
+
+pub(crate) fn validate_backup_stock_change(id: &str, payload: &str) -> bool {
+    serde_json::from_str::<StockChange>(payload).is_ok_and(|change| {
+        change.id == id
+            && super::earnings::valid_id(id)
+            && validate_backup_stock(&change.item_id, &change.name, &change.category, 0)
+            && change.delta != 0
+            && (-MAX_STOCK..=MAX_STOCK).contains(&change.delta)
+    })
 }
 
 fn record_price(db: &mut Connection, point: &PricePoint) -> Result<()> {

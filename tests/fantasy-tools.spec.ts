@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import type { CharacterDraft } from '../src/contracts/characters'
 import type { Page } from '@playwright/test'
 
@@ -15,22 +16,45 @@ async function open(page: Page, label: string) {
 }
 
 test('calendar uses China dates, resolves month-boundary weekends and saves one occurrence', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date('2027-04-29T16:30:00Z'))
   await page.goto('/')
   const calendar = await open(page, '活动日历')
-  await expect(calendar.getByLabel('查看日期', { exact: true })).toHaveValue('2027-04-30')
-  await calendar.getByLabel('筛选活动').fill('决战华山')
-  await calendar.getByRole('button', { name: '查看决战华山场次' }).click()
+  const date = calendar.getByLabel('查看日期', { exact: true })
+  await expect(date).toHaveValue('2027-04-30')
+  await expect(calendar.getByRole('textbox', { name: '筛选活动' })).toHaveCount(0)
+  await expect(calendar.getByRole('article').filter({ has: page.getByRole('heading', { name: '星辰碎片', exact: true }) })
+    .getByText('随机／待核对')).toHaveClass(/\bis-raised\b/)
+  const sessions = calendar.getByRole('button', { name: '查看决战华山场次' })
+  await sessions.press('Enter')
   const reminder = page.getByRole('dialog', { name: '决战华山' })
   await reminder.getByRole('button', { name: '提醒 19:30 决战华山' }).click()
-  await expect(reminder.getByRole('button', { name: '已添加 19:30 决战华山' })).toBeDisabled()
+  const added = reminder.getByRole('button', { name: '已添加 19:30 决战华山' })
+  await expect(added).toBeDisabled()
+  await expect(added).toBeFocused()
+  await added.press('Enter')
   await page.keyboard.press('Escape')
-  await calendar.getByLabel('筛选活动').fill('地煞星')
+  await expect(sessions).toBeFocused()
   await calendar.getByRole('button', { name: '查看地煞星场次' }).press('Enter')
-  await expect(page.getByRole('dialog', { name: '地煞星' }).getByText('23:30–次日 00:30')).toBeVisible()
+  const multiSession = page.getByRole('dialog', { name: '地煞星' })
+  const cards = multiSession.getByRole('listitem')
+  await expect(cards).toHaveCount(8)
+  await expect(cards.last()).toContainText('23:30–次日 00:30')
+  const positions = await cards.evaluateAll((items) => items.slice(0, 2).map((item) => {
+    const { x, y } = item.getBoundingClientRect()
+    return { x, y }
+  }))
+  expect(positions[1].y).toBe(positions[0].y)
+  expect(positions[1].x).toBeGreaterThan(positions[0].x)
   await page.keyboard.press('Escape')
-  await calendar.getByRole('button', { name: '后一天' }).click()
-  await expect(calendar.getByLabel('查看日期', { exact: true })).toHaveValue('2027-05-01')
+  await calendar.getByRole('button', { name: '后一天' }).press('Enter')
+  await expect(date).toHaveValue('2027-05-01')
+  await date.fill('')
+  await expect(calendar.getByRole('status')).toHaveText('请选择有效日期。')
+  await calendar.getByRole('button', { name: '今天', exact: true }).press('Enter')
+  await expect(date).toHaveValue('2027-04-30')
+  expect(await calendar.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
   await page.reload()
   const alarm = await open(page, '定时提醒')
   const item = alarm.getByRole('listitem').filter({ hasText: '决战华山' })
@@ -39,6 +63,17 @@ test('calendar uses China dates, resolves month-boundary weekends and saves one 
   await item.getByRole('button', { name: '删除 决战华山' }).click()
   await page.getByRole('dialog').getByRole('button', { name: '确认删除' }).click()
   await expect(item).toHaveCount(0)
+})
+
+test('calendar omits the three retired activities on days when they used to be scheduled', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-04-27T04:00:00Z'))
+  await page.goto('/')
+  const calendar = await open(page, '活动日历')
+  await expect(calendar.getByRole('heading', { name: '卡牌风云赛' })).toBeVisible()
+  await expect(calendar.getByRole('heading', { name: /小龟快跑|幻境寻宝/ })).toHaveCount(0)
+  await calendar.getByRole('button', { name: '后一天' }).press('Enter')
+  await expect(calendar.getByRole('heading', { name: '天下美食' })).toBeVisible()
+  await expect(calendar.getByRole('heading', { name: '乾坤盘对抗赛' })).toHaveCount(0)
 })
 
 test('daily alarm edited by keyboard fires outside its page and rolls to tomorrow', async ({ page }) => {
@@ -61,28 +96,200 @@ test('daily alarm edited by keyboard fires outside its page and rolls to tomorro
   await expect(alarm.getByRole('listitem').filter({ hasText: '每日任务' })).toContainText('2027-05-02 12:01')
 })
 
+test('assistant settings keeps keyboard focus when saving fails and preserves the saved voice preference', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(window, 'speechSynthesis')
+  })
+  await page.goto('/')
+  const settings = await open(page, '助手设置')
+  const reminders = settings.getByRole('region', { name: '提醒偏好' })
+  const voice = reminders.getByRole('switch', { name: '语音播报' })
+  await expect(settings.getByRole('region', { name: '本机收益数据' })).toHaveCount(0)
+  await expect(voice).not.toBeChecked()
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'aye.fantasy.alarm-voice.v1') throw new DOMException('Storage is full', 'QuotaExceededError')
+      setItem.call(this, key, value)
+    }
+  })
+  await voice.press('Space')
+  await expect(reminders.getByRole('status')).toHaveText('无法保存语音偏好。')
+  await expect(voice).not.toBeChecked()
+  await expect(voice).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(settings.getByRole('button', { name: '导出助手数据' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(settings.getByRole('button', { name: '导入助手数据' })).toBeFocused()
+  expect(await settings.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+
+  await page.reload()
+  await open(page, '助手设置')
+  await voice.press('Space')
+  await expect(voice).toBeChecked()
+  await expect(reminders.getByRole('status')).toHaveText('当前运行环境不支持语音。')
+  await page.reload()
+  await open(page, '助手设置')
+  await expect(voice).toBeChecked()
+  await voice.press('Space')
+  await expect(voice).not.toBeChecked()
+  await expect(reminders.getByRole('status')).toHaveCount(0)
+})
+
+test('assistant backup downloads local reminders and restores only after confirmation', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date('2027-05-01T04:00:00Z'))
+  await page.goto('/')
+  const alarms = await open(page, '定时提醒')
+  await alarms.getByRole('button', { name: '新增闹钟' }).press('Enter')
+  const editor = page.getByRole('dialog', { name: '新增闹钟' })
+  await editor.getByLabel('闹钟名称').fill('备份中的提醒')
+  await editor.getByLabel('时间（北京时间）', { exact: true }).fill('12:10')
+  await editor.getByRole('button', { name: '保存闹钟' }).press('Enter')
+  const settings = await open(page, '助手设置')
+  const data = settings.getByRole('region', { name: '助手数据', exact: true })
+  const exported = page.waitForEvent('download')
+  await data.getByRole('button', { name: '导出助手数据' }).press('Enter')
+  const download = await exported
+  expect(download.suggestedFilename()).toBe('aye-assistant-2027-05-01.json')
+  const contents = await readFile(await download.path())
+  expect(JSON.parse(contents.toString())).toMatchObject({
+    format: 'aye-assistant', version: 1, desktop: null, local: { alarms: [{ name: '备份中的提醒' }] },
+  })
+  await open(page, '定时提醒')
+  await alarms.getByRole('button', { name: '删除 备份中的提醒' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '确认删除' }).click()
+  await expect(alarms.getByRole('listitem')).toHaveCount(0)
+
+  await open(page, '助手设置')
+  const opener = data.getByRole('button', { name: '导入助手数据' })
+  const dialog = page.getByRole('dialog', { name: '导入助手数据' })
+  const file = dialog.getByLabel('助手备份文件', { exact: true })
+  const confirm = dialog.getByRole('button', { name: '替换并导入' })
+  await opener.press('Enter')
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await file.setInputFiles({ name: 'earnings.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"aye-earnings"}') })
+  await expect(dialog.getByRole('alert')).toContainText('这不是有效的 Aye 助手备份')
+  await expect(confirm).toBeDisabled()
+  await file.setInputFiles({ name: 'assistant.json', mimeType: 'application/json', buffer: contents })
+  await expect(dialog.getByRole('status')).toContainText('替换本机的定时提醒')
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('aye.fantasy.alarms.v1') ?? '[]'))).toEqual([])
+  await dialog.getByRole('button', { name: '取消', exact: true }).press('Enter')
+  await expect(opener).toBeFocused()
+  await opener.press('Enter')
+  await expect(confirm).toBeDisabled()
+  await file.setInputFiles({ name: 'assistant.json', mimeType: 'application/json', buffer: contents })
+  await expect(confirm).toBeEnabled()
+  await confirm.press('Enter')
+  await expect(data.getByRole('status')).toHaveText('助手数据已导入。')
+  await expect(opener).toBeFocused()
+  await open(page, '定时提醒')
+  await expect(alarms.getByRole('listitem')).toContainText('备份中的提醒')
+})
+
+test('desktop assistant backup rolls back local preferences when native restore fails and can retry', async ({ page }) => {
+  const snapshot = { version: 1, profiles: [], history: [], goals: [], adjustments: [], entries: [], prices: [], stock: [], stockChanges: [] }
+  const restores: unknown[] = []
+  let fail = true
+  await page.exposeFunction('backupTestInvoke', (command: string, args?: { backup: string }) => {
+    if (command === 'export_assistant_backup') return JSON.stringify(snapshot)
+    if (command === 'restore_assistant_backup') {
+      restores.push(JSON.parse(args!.backup))
+      if (fail) throw new Error('storage-unavailable')
+    }
+    return []
+  })
+  await page.addInitScript(() => {
+    localStorage.setItem('aye.fantasy.alarm-voice.v1', 'false')
+    const host = window as unknown as { backupTestInvoke: (cmd: string, args: unknown) => Promise<unknown> }
+    Object.assign(window, {
+      isTauri: true, __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } }, transformCallback: () => 1,
+        invoke: (cmd: string, args: unknown) => host.backupTestInvoke(cmd, args),
+      }, __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+    })
+  })
+  await page.goto('/')
+  const settings = await open(page, '助手设置')
+  const data = settings.getByRole('region', { name: '助手数据', exact: true })
+  const exported = page.waitForEvent('download')
+  await data.getByRole('button', { name: '导出助手数据' }).press('Enter')
+  const backup = JSON.parse(await readFile(await (await exported).path(), 'utf8'))
+  expect(backup.desktop).toEqual(snapshot)
+  backup.local.voice = true
+  await data.getByRole('button', { name: '导入助手数据' }).press('Enter')
+  const dialog = page.getByRole('dialog', { name: '导入助手数据' })
+  await dialog.getByLabel('助手备份文件', { exact: true }).setInputFiles({
+    name: 'assistant.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)),
+  })
+  await expect(dialog.getByRole('status')).toContainText('替换本机的角色档案')
+  const confirm = dialog.getByRole('button', { name: '替换并导入' })
+  await confirm.press('Enter')
+  await expect(dialog.getByRole('alert')).toHaveText('无法导入助手数据，请重试。')
+  expect(await page.evaluate(() => localStorage.getItem('aye.fantasy.alarm-voice.v1'))).toBe('false')
+  expect(restores).toEqual([snapshot])
+
+  fail = false
+  await confirm.press('Enter')
+  await expect(data.getByRole('status')).toHaveText('助手数据已导入。')
+  await expect(settings.getByRole('switch', { name: '语音播报' })).toBeChecked()
+  expect(restores).toEqual([snapshot, snapshot])
+})
+
 test('calculator rejects invalid inputs and keeps tools usable in reduced motion', async ({ page }) => {
-  await page.setViewportSize({ width: 710, height: 650 })
+  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const growth = await open(page, '养成计算器')
-  await expect(growth.getByRole('group', { name: '计算项目' }).getByRole('button', { name: '等级经验' })).toHaveAttribute('aria-pressed', 'true')
-  await growth.getByLabel('当前等级').fill('-1')
-  await expect(growth.getByRole('alert')).toContainText('当前等级必须')
+  const projects = growth.getByRole('radiogroup', { name: '计算项目' })
+  const modes = growth.getByRole('radiogroup', { name: '计算方式' })
+  await expect(projects.getByRole('radio', { name: '等级经验' })).toBeChecked()
+  const current = growth.getByLabel('当前等级')
+  await current.fill('-1')
+  await expect(current).toHaveAccessibleDescription('当前等级必须为 0 至 175 的整数。')
+  await expect(current).toHaveAttribute('aria-invalid', 'true')
   await growth.getByLabel('当前等级').fill('0')
   await growth.getByLabel('目标等级').fill('1')
   await expect(growth.getByRole('definition')).toHaveText('40')
-  await expect(growth.getByRole('group', { name: '计算类别' }).getByRole('button')).toHaveText(['人物', '技能', '修炼', '召唤兽'])
-  await growth.getByRole('group', { name: '计算项目' }).getByRole('button', { name: '转门派' }).press('Enter')
+  const categories = growth.getByRole('radiogroup', { name: '计算类别' })
+  await categories.getByRole('radio', { name: '人物', exact: true }).press('ArrowRight')
+  await expect(categories.getByRole('radio', { name: '技能' })).toBeChecked()
+  await expect(projects.getByRole('radio', { name: '师门技能' })).toBeChecked()
+  await categories.getByRole('radio', { name: '技能' }).press('ArrowLeft')
+  await projects.getByRole('radio', { name: '转门派' }).press('Space')
   await expect(growth.getByLabel('飞升阶段')).toHaveValue('nofly')
   await expect(growth.getByLabel('飞升后已有潜能果', { exact: false })).toHaveCount(0)
   await growth.getByLabel('飞升阶段').selectOption('fly')
-  await expect(growth.getByLabel('飞升后已有潜能果', { exact: false })).toBeVisible()
-  await growth.getByRole('button', { name: '综合计算' }).click()
+  const fruits = growth.getByLabel('飞升后已有潜能果')
+  const level = growth.getByLabel('人物等级', { exact: true })
+  const result = growth.getByRole('region', { name: '计算结果' })
+  await level.fill('100')
+  await fruits.fill('')
+  await expect(level).toHaveAccessibleDescription('人物等级必须为 129 至 175 的整数。')
+  await expect(result.getByRole('definition')).toHaveCount(0)
+  await level.fill('129')
+  await expect(fruits).toHaveAccessibleDescription('请填写飞升后已有潜能果。')
+  await expect(result.getByRole('definition')).toHaveCount(0)
+  await fruits.fill('0')
+  await expect(result.getByText('需补潜能果')).toBeVisible()
+  await fruits.fill('10')
+  await categories.getByRole('radio', { name: '人物', exact: true }).press('ArrowRight')
+  await categories.getByRole('radio', { name: '技能' }).press('ArrowLeft')
+  await expect(projects.getByRole('radio', { name: '转门派' })).toBeChecked()
+  await expect(growth.getByLabel('飞升阶段')).toHaveValue('fly')
+  await expect(fruits).toHaveValue('10')
+  await expect(level).toHaveValue('129')
+  await modes.getByRole('radio', { name: '单项计算' }).press('ArrowRight')
+  await expect(modes.getByRole('radio', { name: '综合计算' })).toBeChecked()
+  await expect(growth.getByLabel('飞升阶段')).toBeHidden()
   await expect(growth.getByText('先在角色页添加角色，即可带入养成数据。')).toBeVisible()
   expect(await growth.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
-  await growth.getByRole('button', { name: '单项计算' }).press('Enter')
+  await modes.getByRole('radio', { name: '综合计算' }).press('ArrowLeft')
   await expect(growth.getByLabel('飞升阶段')).toHaveValue('fly')
+  await expect(growth.getByText('先在角色页添加角色，即可带入养成数据。')).toBeHidden()
 })
 
 test('resource catalog filters, previews local icons and restores keyboard focus in a narrow window', async ({ page }) => {
@@ -214,89 +421,45 @@ test('resource catalog previews portraits and skill icons from the local assets'
   }
 })
 
-test('desktop maintenance docks inside the app, follows resize, and cleans up on close or failure', async ({ page, context }) => {
-  type Bounds = { x: number; y: number; width: number; height: number }
-  const requests: { type: string; bounds?: Bounds; close?: Bounds }[] = []
+test('desktop maintenance opens the system browser directly and can retry after a failure', async ({ page, context }) => {
+  const requests: string[] = []
   let fail = false
-  await page.exposeFunction('noticeTestInvoke', (cmd: string, args: { action?: typeof requests[number] }) => {
-    if (cmd === 'set_maintenance_view' && args.action) {
-      requests.push(args.action)
-      if (fail && args.action.type === 'show') throw new Error('notice-view-unavailable')
-    } else if (cmd === 'open_maintenance_notices') {
-      requests.push({ type: 'external' })
-    }
+  await page.exposeFunction('noticeTestInvoke', (cmd: string) => {
+    if (cmd.includes('maintenance')) requests.push(cmd)
+    if (cmd === 'open_maintenance_notices' && fail) throw new Error('browser-open-failed')
     return []
   })
   await page.addInitScript(() => {
-    const host = window as unknown as { noticeTestInvoke: (cmd: string, args: unknown) => Promise<unknown> }
+    const host = window as unknown as { noticeTestInvoke: (cmd: string) => Promise<unknown> }
     Object.assign(window, {
       isTauri: true, __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
-        transformCallback: () => 1, invoke: (cmd: string, args: unknown) => host.noticeTestInvoke(cmd, args) },
+        transformCallback: () => 1, invoke: (cmd: string) => host.noticeTestInvoke(cmd) },
       __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
     })
   })
-  await page.setViewportSize({ width: 700, height: 600 })
-  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const toolbox = await open(page, '工具箱')
   const notice = toolbox.getByRole('button', { name: '维护公告', exact: true })
   await notice.press('Enter')
-  const dialog = page.getByRole('dialog', { name: '维护公告' })
-  const close = dialog.getByRole('button', { name: '关闭弹窗' })
-  await expect(close).toBeFocused()
-  await expect(dialog.getByLabel('公告网页正文')).toHaveAttribute('tabindex', '0')
-  await expect(dialog.getByRole('button')).toHaveCount(1)
-  await expect(dialog.locator('header, footer')).toHaveCount(0)
-  const body = await dialog.getByLabel('公告网页正文').boundingBox()
-  const bounds = await dialog.boundingBox()
-  expect(body).not.toBeNull()
-  expect(bounds).not.toBeNull()
-  if (!body || !bounds) throw new Error('Expected visible notice bounds')
-  expect(bounds.x).toBeGreaterThan(0)
-  expect(bounds.y).toBeGreaterThan(0)
-  expect(bounds.x + bounds.width).toBeLessThan(700)
-  expect(bounds.y + bounds.height).toBeLessThan(600)
-  const closeBounds = await close.boundingBox()
-  if (!closeBounds) throw new Error('Expected a visible floating close control')
-  expect(requests.at(-1)).toEqual({ type: 'show', bounds: body, close: closeBounds })
-  const topInset = closeBounds.y - bounds.y
-  const rightInset = bounds.x + bounds.width - closeBounds.x - closeBounds.width
-  expect(topInset).toBeGreaterThan(0)
-  expect(rightInset).toBeCloseTo(topInset)
-  expect(body.y - bounds.y).toBeLessThan(16)
-  expect(closeBounds.y).toBeGreaterThan(body.y)
-  expect(body.x + body.width - closeBounds.x - closeBounds.width).toBeGreaterThanOrEqual(12)
-  expect(bounds.y + bounds.height - body.y - body.height).toBeCloseTo(body.y - bounds.y)
+  await expect.poll(() => requests).toEqual(['open_maintenance_notices'])
+  await expect(page.getByRole('dialog', { name: '维护公告' })).toHaveCount(0)
+  await expect(notice).toBeFocused()
   expect(context.pages()).toHaveLength(1)
-  await page.setViewportSize({ width: 850, height: 700 })
-  const latestLayout = () => requests.filter(({ type }) => type === 'show').at(-1)
-  await expect.poll(() => latestLayout()?.bounds?.width).toBeGreaterThan(body.width)
-  expect(latestLayout()?.close).toEqual(await close.boundingBox())
-  await page.keyboard.press('Tab')
-  await expect.poll(() => requests.at(-1)?.type).toBe('focus')
-  await page.keyboard.press('Escape')
-  await expect(dialog).toBeHidden()
-  await expect(notice).toBeFocused()
-  await expect.poll(() => requests.at(-1)?.type).toBe('hide')
-
-  await notice.press('Enter')
-  await expect(dialog.getByLabel('公告网页正文')).toHaveAttribute('tabindex', '0')
-  await close.click()
-  await expect(dialog).toBeHidden()
-  await expect(notice).toBeFocused()
-  await expect.poll(() => requests.at(-1)?.type).toBe('hide')
 
   fail = true
   await notice.press('Enter')
-  await expect(dialog.getByRole('alert')).toContainText('无法打开公告网页')
-  await dialog.getByRole('button', { name: '在系统浏览器查看' }).click()
-  await expect.poll(() => requests.at(-1)?.type).toBe('external')
-  await close.click()
+  await expect(toolbox.getByRole('alert')).toHaveText('无法打开系统浏览器，请稍后重试。')
   await expect(notice).toBeFocused()
-  await expect.poll(() => requests.at(-1)?.type).toBe('hide')
+
+  fail = false
+  await notice.press('Enter')
+  await expect.poll(() => requests).toEqual(Array(3).fill('open_maintenance_notices'))
+  await expect(toolbox.getByRole('alert')).toHaveCount(0)
 })
 
 test('growth plans hydrate role data, separate resource totals, and never persist trial edits', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   const writes: string[] = []
   const base: CharacterDraft = {
     id: 'sample', name: '测试角色甲', server: '', school: '大唐官府', level: 120, archived: false,
@@ -305,7 +468,7 @@ test('growth plans hydrate role data, separate resource totals, and never persis
     equipment: [], pets: [{ name: '测试召唤兽', level: 10, details: '' }],
   }
   await page.exposeFunction('planTestInvoke', (cmd: string) => {
-    if (cmd === 'list_characters') return [base, { ...base, id: 'sample-b', name: '测试角色乙', level: 130, metrics: [], pets: [] }].map((draft) => ({ draft, revision: 1, savedAt: '2026-11-02T10:00:00Z' }))
+    if (cmd === 'list_characters') return [base, { ...base, id: 'sample-b', name: '测试角色乙', level: 180, metrics: [], pets: [] }].map((draft) => ({ draft, revision: 1, savedAt: '2026-11-02T10:00:00Z' }))
     if (cmd.startsWith('save_')) writes.push(cmd)
     return []
   })
@@ -318,7 +481,9 @@ test('growth plans hydrate role data, separate resource totals, and never persis
   })
   await page.goto('/')
   const growth = await open(page, '养成计算器')
-  await growth.getByRole('button', { name: '综合计算' }).press('Enter')
+  const modes = growth.getByRole('radiogroup', { name: '计算方式' })
+  await modes.getByRole('radio', { name: '综合计算' }).press('Space')
+  await expect(growth.getByText('仅试算，不修改角色')).toHaveCount(0)
   await expect(growth.getByLabel('人物等级当前')).toHaveValue('120')
   await expect(growth.getByLabel('现有经验（点）')).toHaveValue('20')
   await growth.getByLabel('为官之道目标').fill('51')
@@ -328,14 +493,45 @@ test('growth plans hydrate role data, separate resource totals, and never persis
   await expect(summary.locator('.plan-amounts dt')).toHaveText(['人物经验', '梦幻币', '修炼经验', '召唤兽经验', '资材'])
   await summary.getByText('消耗明细').press('Enter')
   await expect(summary.getByText('为官之道 50 → 51').first()).toBeVisible()
-  await growth.getByLabel('人物等级目标').fill('100')
-  await expect(summary.getByRole('alert')).toContainText('暂不汇总')
+  const roleTarget = growth.getByLabel('人物等级目标')
+  await roleTarget.fill('100')
+  await expect(roleTarget).toHaveAccessibleDescription('目标不能低于当前值。')
+  await expect(summary.getByRole('status')).toContainText('1 个项目的输入无效')
+  await expect(summary.getByText('为官之道 50 → 51').first()).toBeVisible()
+  const ownedExp = growth.getByLabel('现有经验（点）')
+  await expect(summary.getByText(/还需.*点/)).toBeVisible()
+  await ownedExp.fill('不详')
+  await expect(ownedExp).toHaveAttribute('aria-invalid', 'true')
+  await expect(summary.getByText('人物经验', { exact: true })).toBeVisible()
+  await expect(summary.getByText(/还需.*点/)).toHaveCount(0)
+  await ownedExp.fill('20')
   await growth.getByLabel('计算角色').selectOption('sample-b')
-  await expect(growth.getByLabel('人物等级当前')).toHaveValue('130')
+  await expect(growth.getByLabel('人物等级当前')).toHaveValue('180')
+  await expect(growth.getByLabel('人物等级当前')).toHaveAccessibleDescription('请输入 0 至 175 的整数。')
+  await growth.getByLabel('乾元丹目标').fill('1')
+  await expect(summary.locator('.plan-amounts dt')).toHaveText(['人物经验', '梦幻币'])
+  await expect(summary.getByRole('status')).toContainText('1 个项目的输入无效')
+  expect(await growth.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
   await growth.getByLabel('计算角色').selectOption('sample')
   await expect(growth.getByLabel('人物等级目标')).toHaveValue('100')
-  await growth.getByLabel('新增辅助技能计算').selectOption({ label: '冥想' })
-  await growth.getByRole('button', { name: '新增', exact: true }).press('Enter')
+  await modes.getByRole('radio', { name: '综合计算' }).press('ArrowLeft')
+  await expect(growth.getByLabel('人物等级目标')).toBeHidden()
+  await modes.getByRole('radio', { name: '单项计算' }).press('ArrowRight')
+  await expect(growth.getByLabel('人物等级目标')).toHaveValue('100')
+  const skill = growth.getByLabel('新增辅助技能计算')
+  const add = growth.getByRole('button', { name: '新增', exact: true })
+  const narrowSkill = (await skill.boundingBox())!
+  const narrowAdd = (await add.boundingBox())!
+  expect(narrowAdd.y).toBeCloseTo(narrowSkill.y, 0)
+  expect(narrowAdd.height).toBeCloseTo(narrowSkill.height, 0)
+  const narrowRoleWidth = (await growth.getByLabel('计算角色').boundingBox())!.width
+  const narrowExpWidth = (await ownedExp.boundingBox())!.width
+  await page.setViewportSize({ width: 1250, height: 800 })
+  expect((await skill.boundingBox())!.width).toBeCloseTo(narrowSkill.width, 0)
+  expect((await growth.getByLabel('计算角色').boundingBox())!.width).toBeCloseTo(narrowRoleWidth, 0)
+  expect((await ownedExp.boundingBox())!.width).toBeCloseTo(narrowExpWidth, 0)
+  await skill.selectOption({ label: '冥想' })
+  await add.press('Enter')
   await expect(growth.getByLabel('冥想目标')).toBeVisible()
   await growth.getByRole('button', { name: '恢复所选角色档案的当前等级' }).press('Enter')
   await page.getByRole('dialog', { name: '重置当前角色的试算？' }).getByRole('button', { name: '重置' }).press('Enter')

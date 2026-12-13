@@ -141,6 +141,27 @@ fn valid_target(target: u32, metric: Option<&GoalMetric>) -> bool {
     }
 }
 
+pub(crate) fn validate_backup_goal(id: &str, draft: &str) -> Option<bool> {
+    let draft: GoalDraft = serde_json::from_str(draft).ok()?;
+    (draft.identity().0 == id && draft.validate().is_ok())
+        .then_some(matches!(draft, GoalDraft::Manual { .. }))
+}
+
+pub(crate) fn validate_backup_adjustment(id: &str, payload: &str) -> bool {
+    let Ok(adjustment) = serde_json::from_str::<Adjustment>(payload) else {
+        return false;
+    };
+    adjustment.id == id && valid_adjustment(&adjustment)
+}
+
+fn valid_adjustment(adjustment: &Adjustment) -> bool {
+    valid_id(&adjustment.id)
+        && adjustment.delta_hundredths != 0
+        && (-MAX_HUNDREDTHS..=MAX_HUNDREDTHS).contains(&adjustment.delta_hundredths)
+        && adjustment.note.chars().count() <= 250
+        && !adjustment.note.contains('\0')
+}
+
 fn encode(value: &impl Serialize) -> Result<String> {
     serde_json::to_string(value).map_err(|_| CharacterError::InvalidInput)
 }
@@ -226,13 +247,7 @@ fn create(db: &mut Connection, draft: GoalDraft) -> Result<GoalRecord> {
 }
 
 fn adjust(db: &mut Connection, goal_id: &str, adjustment: Adjustment) -> Result<GoalRecord> {
-    if !valid_id(goal_id)
-        || !valid_id(&adjustment.id)
-        || adjustment.delta_hundredths == 0
-        || !(-MAX_HUNDREDTHS..=MAX_HUNDREDTHS).contains(&adjustment.delta_hundredths)
-        || adjustment.note.chars().count() > 250
-        || adjustment.note.contains('\0')
-    {
+    if !valid_id(goal_id) || !valid_adjustment(&adjustment) {
         return Err(CharacterError::InvalidInput);
     }
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;

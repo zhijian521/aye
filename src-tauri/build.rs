@@ -2,6 +2,8 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "request_aye_account",
+            "export_assistant_backup",
+            "restore_assistant_backup",
             "list_characters",
             "list_character_history",
             "save_character",
@@ -23,7 +25,6 @@ fn main() {
             "start_window_capture",
             "read_window_capture",
             "stop_window_capture",
-            "set_maintenance_view",
             "open_maintenance_notices",
             "open_project_task_link",
             "list_earnings_month",

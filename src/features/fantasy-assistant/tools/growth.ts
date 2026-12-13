@@ -17,6 +17,11 @@ export const growthOptions = [
 
 interface Input { label: string; min: number; max: number; optional?: boolean }
 type Result = [label: string, value: number | string]
+export class GrowthInputError extends Error {
+  constructor(readonly index: number, message: string) {
+    super(message)
+  }
+}
 const sum = (values: readonly number[], start: number, end: number) => values.slice(start, end).reduce((a, b) => a + b, 0)
 const range = (max: number, min = 0, unit = '等级'): Input[] => [{ label: `当前${unit}`, min, max }, { label: `目标${unit}`, min, max }]
 const large = 1_000_000_000_000_000
@@ -24,7 +29,7 @@ const expCost = (exp: number): Result => ['所需经验', exp]
 const coinCost = (cash: number): Result => ['所需梦幻币', cash]
 const withCash = (table: { exp: number[]; cash: number[] }, a: number, b: number): Result[] => [expCost(sum(table.exp, a, b)), coinCost(sum(table.cash, a, b))]
 
-export function growthCalculator(option: string): { fields: Input[]; results: (values: number[]) => Result[]; ordered?: boolean } {
+export function growthCalculator(option: string, ascended = false): { fields: Input[]; results: (values: number[]) => Result[]; ordered?: boolean } {
   const [kind, id] = option.split('-')
   if (kind === 'cultivation') {
     const type = cultivation.types.find((item) => String(item.id) === id)!
@@ -68,20 +73,26 @@ export function growthCalculator(option: string): { fields: Input[]; results: (v
     } }
     case 'dan': return { fields: range(qianYuanDan.cap, 0, '乾元丹数量'), ordered: true, results: ([a, b]) => withCash(qianYuanDan, a, b) }
     case 'fruit': return { fields: range(qianNengGuo.cap, 0, '潜能果数量'), ordered: true, results: ([a, b]) => [expCost(sum(qianNengGuo.exp, a + 1, b + 1) * 10_000)] }
-    case 'transfer': return { fields: [{ label: '人物等级', min: menpai.min, max: menpai.max }, { label: '人物总经验', min: 0, max: large }, { label: '飞升后已有潜能果（未飞升留空）', min: 0, max: qianNengGuo.cap, optional: true }], results: ([level, total, owned]) => {
-      const exp = Math.min(1_000_000_000, Math.floor(120 * level ** 3 + menpai.levelExp[level - menpai.min] / 5 + total / 50))
-      if (owned === undefined) return [expCost(exp)]
-      if (level < 129) throw new Error('已飞升角色的转门派计算要求至少 129 级。')
-      let count = 0
-      let remaining = exp
-      while (remaining > 0 && count < owned) remaining -= expForFruit(owned - count++)
-      if (remaining > 0) {
-        remaining = exp
-        count = 0
-        while (remaining > 0 && count < qianNengGuo.cap) remaining -= expForFruit(++count)
-      }
-      return [expCost(exp), ['潜能果数量', count], ['需补潜能果', Math.max(0, count - owned)]]
-    } }
+    case 'transfer': {
+      const fields: Input[] = [
+        { label: '人物等级', min: ascended ? 129 : menpai.min, max: menpai.max },
+        { label: '人物总经验', min: 0, max: large },
+      ]
+      if (ascended) fields.push({ label: '飞升后已有潜能果', min: 0, max: qianNengGuo.cap })
+      return { fields, results: ([level, total, owned]) => {
+        const exp = Math.min(1_000_000_000, Math.floor(120 * level ** 3 + menpai.levelExp[level - menpai.min] / 5 + total / 50))
+        if (!ascended) return [expCost(exp)]
+        let count = 0
+        let remaining = exp
+        while (remaining > 0 && count < owned) remaining -= expForFruit(owned - count++)
+        if (remaining > 0) {
+          remaining = exp
+          count = 0
+          while (remaining > 0 && count < qianNengGuo.cap) remaining -= expForFruit(++count)
+        }
+        return [expCost(exp), ['潜能果数量', count], ['需补潜能果', Math.max(0, count - owned)]]
+      } }
+    }
     case 'convention': return { fields: [{ label: '人物等级', min: 0, max: role.cap }], results: ([level]) => [
       ['师门技能上限参考', level > 19 ? Math.floor(level * 4 / 5 - 10) : '不适用'], ['携带梦幻币上限', Math.min(level ** 2 * 2000 + 10_000, 30_000_000)],
     ] }
@@ -93,11 +104,16 @@ export function growthCalculator(option: string): { fields: Input[]; results: (v
 export function calculateGrowth(calculator: ReturnType<typeof growthCalculator>, entries: readonly string[]) {
   const numbers = calculator.fields.map(({ label, min, max, optional }, index) => {
     const input = entries[index]?.trim() ?? ''
-    if (optional && !input) return undefined
+    if (!input) {
+      if (optional) return undefined
+      throw new GrowthInputError(index, `请填写${label}。`)
+    }
     const value = Number(input)
-    if (!/^\d+$/.test(input) || !Number.isSafeInteger(value) || value < min || value > max) throw new Error(`${label}必须为 ${min} 至 ${max} 的整数。`)
+    if (!/^\d+$/.test(input) || !Number.isSafeInteger(value) || value < min || value > max) {
+      throw new GrowthInputError(index, `${label}必须为 ${min} 至 ${max} 的整数。`)
+    }
     return value
   })
-  if (calculator.ordered && numbers[1]! <= numbers[0]!) throw new Error('目标必须大于当前值。')
+  if (calculator.ordered && numbers[1]! <= numbers[0]!) throw new GrowthInputError(1, '目标必须大于当前值。')
   return calculator.results(numbers as number[])
 }

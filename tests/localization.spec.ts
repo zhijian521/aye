@@ -415,7 +415,7 @@ test('switching the system language updates open chart data and queue actions in
   expect(warnings).toEqual([])
 })
 
-test('English fantasy events save and fire a Beijing-time alarm without translating the event name', async ({ page }) => {
+test('English fantasy events save and fire a Beijing-time alarm without translating the event name', { tag: '@fantasy' }, async ({ page }) => {
   await page.addInitScript(key => localStorage.setItem(key, 'en-US'), storageKey)
   const start = new Date('2027-04-29T16:30:00Z')
   await page.clock.install({ time: start })
@@ -424,15 +424,11 @@ test('English fantasy events save and fire a Beijing-time alarm without translat
   const nav = page.getByRole('navigation', { name: 'Fantasy Assistant navigation' })
   await nav.getByRole('button', { name: 'Toolbox', exact: true }).click()
   const toolbox = page.getByRole('region', { name: 'Toolbox', exact: true })
-  await toolbox.getByRole('button', { name: 'Maintenance notices', exact: true }).click()
-  const notice = page.getByRole('dialog', { name: 'Maintenance notices' })
-  await expect(notice.getByRole('link', { name: 'Open the official notices in a new tab' })).toBeVisible()
-  await notice.getByRole('button', { name: 'Close dialog' }).click()
+  await expect(toolbox.getByRole('button', { name: 'Maintenance notices', exact: true })).toBeVisible()
   await toolbox.getByRole('button', { name: 'Events calendar', exact: true }).click()
   const calendar = page.getByRole('region', { name: 'Events calendar', exact: true })
   await expect(calendar.getByRole('button', { name: 'Back to toolbox' })).toBeVisible()
   await expect(calendar.getByLabel('Schedule date', { exact: true })).toHaveValue('2027-04-30')
-  await calendar.getByRole('textbox', { name: 'Filter activities' }).fill('决战华山')
   await calendar.getByRole('button', { name: 'View sessions for 决战华山' }).press('Enter')
   const sessions = page.getByRole('dialog', { name: '决战华山' })
   await sessions.getByRole('button', { name: 'Remind me about 决战华山 at 19:30' }).press('Enter')

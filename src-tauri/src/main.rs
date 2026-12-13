@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod account;
+mod assistant_backup;
 mod characters;
 mod earnings;
 mod economy;
@@ -14,6 +15,8 @@ fn main() {
         .manage(account::AccountHttp::new().expect("could not initialize account HTTP client"))
         .invoke_handler(tauri::generate_handler![
             account::request_aye_account,
+            assistant_backup::export_assistant_backup,
+            assistant_backup::restore_assistant_backup,
             characters::list_characters,
             characters::list_character_history,
             characters::save_character,
@@ -35,7 +38,6 @@ fn main() {
             window_capture::start_window_capture,
             window_capture::read_window_capture,
             window_capture::stop_window_capture,
-            maintenance::set_maintenance_view,
             maintenance::open_maintenance_notices,
             project_todos::open_project_task_link,
             earnings::list_earnings_month,

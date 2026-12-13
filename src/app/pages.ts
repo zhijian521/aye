@@ -2,10 +2,11 @@ import { computed, defineAsyncComponent, h, ref, shallowRef, watch } from 'vue'
 import type { AsyncComponentLoader, Component, Ref, VNode } from 'vue'
 
 import { desktopCharacterStore } from '../desktop/character-store'
+import { desktopAssistantBackup } from '../desktop/assistant-backup'
 import { desktopEconomy } from '../desktop/economy-store'
 import { desktopEarningsStore } from '../desktop/earnings-store'
 import { desktopGoalStore } from '../desktop/goal-store'
-import { desktopMaintenanceViewer } from '../desktop/maintenance'
+import { openDesktopMaintenanceNotices } from '../desktop/maintenance'
 import { desktopOcr } from '../desktop/ocr'
 import { desktopWindowCapture } from '../desktop/window-capture'
 import type { Account } from '../features/account/account'
@@ -263,7 +264,7 @@ export function createWorkspacePages({
           title: label,
           items: toolboxItems,
           noticeId: maintenanceItem.id,
-          noticeViewer: desktop ? desktopMaintenanceViewer : undefined,
+          openNotice: desktop ? openDesktopMaintenanceNotices : undefined,
           onSelect: (id) => { fantasyPage.value = id },
         })
         if (selection === 'ghost-hunt') return h(RecognitionPage, { key: selection, title: label, mode: 'ghost', capture: desktop ? desktopWindowCapture : undefined })
@@ -272,7 +273,9 @@ export function createWorkspacePages({
         if (selection === 'activity-calendar') return h(CalendarPage, { title: label, alarms, back: backToToolbox })
         if (selection === 'growth-calculator') return h(GrowthPage, { title: label, back: backToToolbox, characterStore: desktop ? desktopCharacterStore : undefined })
         if (selection === 'game-resources') return h(ResourcesPage, { title: label })
-        if (selection === 'settings') return h(AssistantSettings, { title: label, alarms, onLedger: () => { fantasyPage.value = earningsItem.id } })
+        if (selection === 'settings') return h(AssistantSettings, {
+          title: label, alarms, desktopBackup: desktop ? desktopAssistantBackup : undefined,
+        })
         return h(EarningsPage, { store: desktop ? desktopEarningsStore : undefined, reference: quickReference.value, onClearReference: () => { quickReference.value = undefined } })
       },
     },

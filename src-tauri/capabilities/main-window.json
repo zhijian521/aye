@@ -5,6 +5,8 @@
   "webviews": ["main"],
   "permissions": [
     "allow-request-aye-account",
+    "allow-export-assistant-backup",
+    "allow-restore-assistant-backup",
     "allow-list-characters",
     "allow-list-character-history",
     "allow-save-character",
@@ -26,7 +28,6 @@
     "allow-start-window-capture",
     "allow-read-window-capture",
     "allow-stop-window-capture",
-    "allow-set-maintenance-view",
     "allow-open-maintenance-notices",
     "allow-open-project-task-link",
     "allow-list-earnings-month",

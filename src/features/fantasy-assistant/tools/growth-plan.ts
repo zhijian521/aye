@@ -49,11 +49,14 @@ const costKeys: Readonly<Record<string, readonly ResourceKey[]>> = {
   role: ['experience'], fruit: ['experience'],
 }
 
-function calculateLine(line: PlanLine): { costs: Costs; error?: string } {
+function calculateLine(line: PlanLine): { costs: Costs; invalidFrom?: boolean; invalidTo?: boolean; error?: string } {
   const valid = (level: string) => /^\d+$/.test(level.trim()) && Number(level) >= line.min && Number(level) <= line.max
-  if (!valid(line.from) || !valid(line.to) || Number(line.to) < Number(line.from)) {
-    return { costs: {}, error: `等级需满足 ${line.min} ≤ 当前 ≤ 目标 ≤ ${line.max}` }
+  const invalidFrom = !valid(line.from)
+  const invalidTo = !valid(line.to)
+  if (invalidFrom || invalidTo) return {
+    costs: {}, invalidFrom, invalidTo, error: `请输入 ${line.min} 至 ${line.max} 的整数。`,
   }
+  if (Number(line.to) < Number(line.from)) return { costs: {}, invalidTo: true, error: '目标不能低于当前值。' }
   if (Number(line.to) === Number(line.from)) return { costs: {} }
   const keys = costKeys[line.option] ?? costKeys[line.option.split('-')[0]]
   const values = calculateGrowth(growthCalculator(line.option), [line.from, line.to])
@@ -72,5 +75,7 @@ export function summarizePlan(lines: readonly PlanLine[], existingExp: string) {
     return { key, label, kind, value, sources }
   }).filter(({ value }) => value > 0)
   const experience = totals.find(({ key }) => key === 'experience')?.value ?? 0
-  return { rows, totals, invalidOwned, errorCount: rows.filter(({ error }) => error).length + Number(invalidOwned), remainingExp: Math.max(0, experience - owned) }
+  const skipped = rows.filter(({ error }) => error).length
+  const remainingExp = invalidOwned ? undefined : Math.max(0, experience - owned)
+  return { rows, totals, invalidOwned, skipped, remainingExp }
 }

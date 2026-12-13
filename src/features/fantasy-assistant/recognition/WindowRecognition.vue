@@ -9,8 +9,8 @@ import ToolMultiPicker from '../tools/ToolMultiPicker.vue'
 import ToolSection from '../tools/ToolSection.vue'
 import { speakAssistantText } from '../tools/alarms'
 import TaskCoordinate from './TaskCoordinate.vue'
-import fengyaoMaps from './fengyao-maps.json'
 import { hasLikelyGhostRange } from './ghost-range'
+import { defaultReminders, reminderKey, reminderPreferences, sceneNames } from './reminder-preferences'
 import { matchText, parseMatchInput } from './match'
 import type { SourceLine } from './match'
 
@@ -46,22 +46,17 @@ const reminderTypes = new Map([
   ['幼儿园', { label: '宝宝幼儿园', portrait: 'pet-portrait/pet-2041.webp', detail: '挖宝放出的宝宝及所在地图' }],
 ])
 const iconBase = import.meta.env.BASE_URL + 'game/icons/'
-const reminderKey = 'aye.fantasy.reminder-preferences.v1'
-const sceneNames = fengyaoMaps.scenes.map(({ name }) => name)
-const defaults = Object.fromEntries([...reminderTypes.keys()].map((kind) => [kind, kind === '封妖']))
-const enabledReminders = ref(defaults)
+const enabledReminders = ref<Record<string, boolean>>({ ...defaultReminders })
 const selectedScenes = ref<string[]>([])
 const voiceEnabled = ref(false)
 const preferencesError = ref('')
 const highProbability = ref(true)
 if (scene === 'announcement') {
   try {
-    const saved = JSON.parse(localStorage.getItem(reminderKey) ?? 'null')
-    if (saved && typeof saved === 'object') {
-      voiceEnabled.value = saved.voice === true
-      enabledReminders.value = Object.fromEntries(Object.entries(defaults).map(([kind, enabled]) => [kind, typeof saved.enabled?.[kind] === 'boolean' ? saved.enabled[kind] : enabled]))
-      if (Array.isArray(saved.scenes)) selectedScenes.value = sceneNames.filter((name) => saved.scenes.includes(name))
-    }
+    const saved = reminderPreferences(JSON.parse(localStorage.getItem(reminderKey) ?? 'null'))
+    voiceEnabled.value = saved.voice
+    enabledReminders.value = saved.enabled
+    selectedScenes.value = saved.scenes
   } catch { preferencesError.value = '无法读取提醒设置。' }
   watch([enabledReminders, selectedScenes, voiceEnabled], () => {
     try {

@@ -191,6 +191,13 @@ test('docs and infrastructure select different gates and unknown paths fall back
   assert.equal(native.windows, true)
   assert.equal(native.server, false)
 
+  const reminderMaps = selectChecks(['src/features/fantasy-assistant/recognition/fengyao-maps.json'])
+  assert.deepEqual(reminderMaps.web, ['fantasy'])
+  assert.equal(reminderMaps.windows, true)
+  const ocrWorker = selectChecks(['tools/chat-ocr/resources.json', 'tools/chat-ocr/check-resources.mjs'])
+  assert.equal(ocrWorker.windows, true)
+  assert.equal(ocrWorker.server, false)
+
   for (const path of ['.github/workflows/verify.yml', 'scripts/test-scopes.mjs']) {
     const infrastructure = selectChecks([path])
     assert.equal(infrastructure.web, 'full', path)

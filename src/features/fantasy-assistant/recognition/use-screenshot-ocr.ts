@@ -10,6 +10,7 @@ const errors: Readonly<Record<string, string>> = {
   'image-too-large': '图片超出文件或像素上限，请先裁剪后重试。',
   'language-unavailable': '系统没有对应的 OCR 语言能力。可在 Windows 语言设置中安装，或换用其他可用语言。',
   busy: '上一张图片仍在识别，请稍后再试。',
+  'vulkan-unavailable': 'Vulkan OCR 暂不可用，请检查显卡驱动和识别资源。',
 }
 
 export function useScreenshotOcr(getEngine: () => OcrEngine | undefined) {

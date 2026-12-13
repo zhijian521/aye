@@ -4,7 +4,7 @@ import { ChevronDownIcon } from './icons'
 import type { SelectOption } from './types'
 
 defineOptions({ inheritAttrs: false })
-defineProps<{ label: string; options: readonly SelectOption[]; placeholder?: string; description?: string; disabled?: boolean }>()
+defineProps<{ label: string; options: readonly SelectOption[]; placeholder?: string; description?: string; disabled?: boolean; truncate?: boolean }>()
 const model = defineModel<string>({ required: true })
 const fieldId = useId()
 </script>
@@ -13,9 +13,12 @@ const fieldId = useId()
   <div class="zj-field">
     <label class="zj-field-label" :for="String($attrs.id ?? fieldId)">{{ label }}</label>
     <div class="select-control">
-      <select v-bind="$attrs" :id="String($attrs.id ?? fieldId)" v-model="model" class="zj-field-control" :disabled="disabled"
+      <select v-bind="$attrs" :id="String($attrs.id ?? fieldId)" v-model="model" class="zj-field-control" :class="{ 'select-truncate': truncate }" :disabled="disabled"
         :multiple="false" :size="undefined"
         :aria-describedby="[description ? fieldId + '-description' : undefined, $attrs['aria-describedby']].filter(Boolean).join(' ') || undefined">
+        <button v-if="truncate" class="select-value-button" type="button" tabindex="-1">
+          <component :is="'selectedcontent'" class="select-value" />
+        </button>
         <option v-if="placeholder" class="select-placeholder" value="" :selected="model === ''" disabled>{{ placeholder }}</option>
         <option v-for="option in options" :key="option.value" :value="option.value" :selected="model === option.value" :disabled="option.disabled">{{ option.label }}</option>
       </select>
@@ -30,11 +33,26 @@ const fieldId = useId()
 .select-control select.zj-field-control { appearance: none; min-block-size: 35px; padding: 1px 26px 0; text-align: center; text-align-last: center; line-height: 1.35; cursor: pointer; }
 .select-control select:has(.select-placeholder:checked) { color: var(--zj-muted, #626463); }
 .select-control select:disabled { cursor: not-allowed; }
+.select-control select.select-truncate { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.select-value-button { display: none; }
 .select-arrow { position: absolute; inset-inline-end: 10px; inset-block-start: 50%; translate: 0 -50%; inline-size: 14px; block-size: 14px; --zj-icon-detail: currentColor; --zj-icon-stroke-width: 2.1; pointer-events: none; transition: rotate var(--zj-motion-fast, 140ms) var(--zj-motion-ease, ease-out); }
 /* Keep the platform picker on engines that do not support styling native select popups. */
 @supports (appearance: base-select) and selector(::picker(select)) {
   .select-control select.zj-field-control, .select-control select::picker(select) { appearance: base-select; }
   .select-control select { display: flex; align-items: center; justify-content: center; }
+  .select-value-button {
+    display: block;
+    inline-size: 100%;
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: center;
+  }
+  .select-value { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .select-truncate option { white-space: normal; }
   .select-control select::picker-icon { display: none; }
   .select-control select:open { background-color: var(--zj-search-focus, #e9f1ed56); box-shadow: none; }
   .select-control select:open + .select-arrow { rotate: 180deg; }

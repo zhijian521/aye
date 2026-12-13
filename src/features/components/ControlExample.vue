@@ -117,7 +117,7 @@ onUnmounted(() => clearTimeout(timer))
       <p role="status">{{ t(active ? 'components.controls.isOn' : 'components.controls.isOff') }}</p>
     </template>
     <template v-else-if="props.kind === 'SelectField'">
-      <SelectField v-model="selection" :label="t('components.controls.density')" :options="displayOptions" :placeholder="t('components.controls.select')"
+      <SelectField v-model="selection" truncate :label="t('components.controls.density')" :options="displayOptions" :placeholder="t('components.controls.select')"
         :description="t('components.controls.selectHelp')" />
       <p role="status">{{ t('components.controls.currentOption', { option: displayLabel }) }}</p>
     </template>

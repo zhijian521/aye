@@ -1,5 +1,5 @@
 use crate::ocr::{recognize_from, OcrError, OcrResult};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     sync::Mutex,
     time::{Duration, Instant},
@@ -11,6 +11,13 @@ pub struct CaptureOffer {
     title: String,
 }
 
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RecognitionMode {
+    Ghost,
+    Announcement,
+}
+
 #[derive(Clone, PartialEq)]
 struct Target {
     window: usize,
@@ -19,12 +26,12 @@ struct Target {
     title: String,
 }
 
-#[derive(Clone)]
 struct Session {
     id: u32,
     target: Target,
-    last_sample: Option<Instant>,
     expires: Instant,
+    source: platform::FrameReader,
+    reminders: crate::reminders::Tracker,
 }
 
 #[derive(Default)]
@@ -41,7 +48,6 @@ static STATE: Mutex<CaptureState> = Mutex::new(CaptureState {
 });
 const MAX_WINDOWS: usize = 120;
 const LEASE: Duration = Duration::from_secs(60);
-const MIN_SAMPLE_INTERVAL: Duration = Duration::from_secs(2);
 
 impl CaptureState {
     fn next_id(&mut self) -> Result<u32, OcrError> {
@@ -57,15 +63,12 @@ impl CaptureState {
     }
 
     fn sample(&mut self, id: u32) -> Result<Target, OcrError> {
-        let last = self.current(id)?.last_sample;
         let now = Instant::now();
-        if last.is_some_and(|last| now.duration_since(last) < MIN_SAMPLE_INTERVAL) {
-            return Err(OcrError::Busy);
-        }
-        let Some(session) = self.active.as_mut() else {
-            return Err(OcrError::CaptureStopped);
-        };
-        session.last_sample = Some(now);
+        let session = self
+            .active
+            .as_mut()
+            .filter(|session| session.id == id && session.expires > now)
+            .ok_or(OcrError::CaptureStopped)?;
         session.expires = now + LEASE;
         Ok(session.target.clone())
     }
@@ -105,12 +108,14 @@ pub fn start_window_capture(offer: u32) -> Result<u32, OcrError> {
         .ok_or(OcrError::CaptureTargetGone)?;
     platform::validate(&target)?;
     let id = state.next_id()?;
+    let source = platform::FrameReader::start(target.clone())?;
     state.offers.clear();
     state.active = Some(Session {
         id,
         target,
-        last_sample: None,
         expires: Instant::now() + LEASE,
+        source,
+        reminders: Default::default(),
     });
     Ok(id)
 }
@@ -129,40 +134,58 @@ pub fn stop_window_capture(session: u32) -> Result<(), OcrError> {
 }
 
 #[tauri::command]
-pub async fn read_window_capture(session: u32) -> Result<OcrResult, OcrError> {
+pub async fn read_window_capture(
+    app: tauri::AppHandle,
+    session: u32,
+    mode: Option<RecognitionMode>,
+) -> Result<OcrResult, OcrError> {
     let target = STATE
         .lock()
         .map_err(|_| OcrError::Failed)?
         .sample(session)?;
-    let output = recognize_from(
-        move || {
-            STATE
-                .lock()
-                .map_err(|_| OcrError::Failed)?
-                .current(session)?;
-            platform::capture(&target)
-        },
-        "zh-Hans-CN",
-    )
+    let output = recognize_from(move || {
+        let source = STATE
+            .lock()
+            .map_err(|_| OcrError::Failed)?
+            .current(session)?
+            .source
+            .clone();
+        platform::recognize(&app, &target, mode, source)
+    })
     .await;
     // 会话撤销或过期时，不把晚到的内容送往页面。
-    STATE
-        .lock()
-        .map_err(|_| OcrError::Failed)?
-        .current(session)?;
-    output
+    let mut state = STATE.lock().map_err(|_| OcrError::Failed)?;
+    state.current(session)?;
+    let mut output = output?;
+    if matches!(mode, Some(RecognitionMode::Announcement)) {
+        let active = state.active.as_mut().ok_or(OcrError::CaptureStopped)?;
+        output.announcements = Some(active.reminders.read(&output.lines));
+    }
+    Ok(output)
 }
 
 #[cfg(not(windows))]
 mod platform {
     use super::*;
+    #[derive(Clone)]
+    pub(super) struct FrameReader;
+    impl FrameReader {
+        pub(super) fn start(_: Target) -> Result<Self, OcrError> {
+            Err(OcrError::Unsupported)
+        }
+    }
     pub(super) fn list() -> Result<Vec<Target>, OcrError> {
         Err(OcrError::Unsupported)
     }
     pub(super) fn validate(_: &Target) -> Result<(), OcrError> {
         Err(OcrError::Unsupported)
     }
-    pub(super) fn capture(_: &Target) -> Result<Vec<u8>, OcrError> {
+    pub(super) fn recognize(
+        _: &tauri::AppHandle,
+        _: &Target,
+        _: Option<RecognitionMode>,
+        _: FrameReader,
+    ) -> Result<OcrResult, OcrError> {
         Err(OcrError::Unsupported)
     }
 }
@@ -170,7 +193,9 @@ mod platform {
 #[cfg(windows)]
 mod platform {
     use super::*;
-    use std::{ffi::c_void, mem::size_of, ptr::null_mut};
+    use crate::game_ocr::{self, Frame};
+    use crate::graphics_capture::{Apartment, GraphicsCapture};
+    use std::{ffi::c_void, mem::size_of, ptr::null_mut, sync::mpsc};
     use windows::{
         core::BOOL,
         Win32::{
@@ -178,12 +203,13 @@ mod platform {
             Graphics::{
                 Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED},
                 Gdi::{
-                    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GdiFlush,
-                    SelectObject, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, HBITMAP, HDC,
-                    HGDIOBJ,
+                    BitBlt, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GdiFlush,
+                    GetDC, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS,
+                    HBITMAP, HDC, HGDIOBJ, SRCCOPY,
                 },
             },
             Storage::Xps::{PrintWindow, PW_CLIENTONLY},
+            UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
             UI::WindowsAndMessaging::{
                 EnumWindows, GetClientRect, GetWindowDisplayAffinity, GetWindowTextW,
                 GetWindowThreadProcessId, IsIconic, IsWindowVisible,
@@ -260,7 +286,7 @@ mod platform {
         // 不回退到屏幕截取，也不尝试读取受系统保护的窗口。
         unsafe {
             if IsIconic(hwnd).as_bool() {
-                return Err(OcrError::CaptureUnavailable);
+                return Err(OcrError::CaptureMinimized);
             }
             if GetWindowDisplayAffinity(hwnd, &mut affinity).is_err() || affinity != 0 {
                 return Err(OcrError::CaptureUnavailable);
@@ -288,7 +314,96 @@ mod platform {
         }
     }
 
-    pub(super) fn capture(target: &Target) -> Result<Vec<u8>, OcrError> {
+    enum CaptureSource {
+        Pending,
+        Graphics(GraphicsCapture),
+        Client,
+    }
+
+    impl CaptureSource {
+        fn read(&mut self, target: &Target, hwnd: HWND) -> Result<Frame, OcrError> {
+            if matches!(self, Self::Pending) {
+                *self = match GraphicsCapture::open(hwnd) {
+                    Ok(Some(source)) => Self::Graphics(source),
+                    Ok(None) | Err(OcrError::CaptureUnavailable) => Self::Client,
+                    Err(error) => return Err(error),
+                };
+            }
+            if let Self::Graphics(source) = self {
+                match source.read() {
+                    Err(OcrError::CaptureUnavailable) => *self = Self::Client,
+                    result => return result,
+                }
+            }
+            capture_client(target)
+        }
+    }
+
+    type FrameRequest = mpsc::SyncSender<Result<Frame, OcrError>>;
+
+    #[derive(Clone)]
+    pub(super) struct FrameReader(mpsc::SyncSender<FrameRequest>);
+
+    impl FrameReader {
+        pub(super) fn start(target: Target) -> Result<Self, OcrError> {
+            let (request, pending) = mpsc::sync_channel::<FrameRequest>(1);
+            std::thread::Builder::new()
+                .name("game-window-capture".into())
+                .spawn(move || {
+                    // The worker owns the COM apartment and all capture objects.
+                    let apartment = Apartment::enter().ok();
+                    let mut source = if apartment.is_some() {
+                        CaptureSource::Pending
+                    } else {
+                        CaptureSource::Client
+                    };
+                    let hwnd = HWND(target.window as *mut c_void);
+                    while let Ok(reply) = pending.recv_timeout(LEASE) {
+                        let frame = validate(&target).and_then(|()| source.read(&target, hwnd));
+                        let finished = !matches!(frame, Ok(_) | Err(OcrError::Busy));
+                        if reply.send(frame).is_err() || finished {
+                            break;
+                        }
+                    }
+                })
+                .map_err(|_| OcrError::Failed)?;
+            Ok(Self(request))
+        }
+
+        fn read(self) -> Result<Frame, OcrError> {
+            let (reply, result) = mpsc::sync_channel(1);
+            self.0.send(reply).map_err(|_| OcrError::CaptureStopped)?;
+            drop(self);
+            result.recv().map_err(|_| OcrError::CaptureStopped)?
+        }
+    }
+
+    pub(super) fn recognize(
+        app: &tauri::AppHandle,
+        target: &Target,
+        mode: Option<RecognitionMode>,
+        source: FrameReader,
+    ) -> Result<OcrResult, OcrError> {
+        let hwnd = HWND(target.window as *mut c_void);
+        let frame = source.read()?;
+        validate(target)?;
+        if !has_visible_detail(&frame.bgra) {
+            return Err(OcrError::CaptureUnavailable);
+        }
+        let task_dpi = matches!(mode, Some(RecognitionMode::Ghost)).then(|| {
+            use windows::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST};
+            let mut x = 120;
+            let mut y = 120;
+            unsafe {
+                let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+                let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y);
+            }
+            x
+        });
+        game_ocr::recognize(app, frame, task_dpi)
+    }
+
+    fn capture_client(target: &Target) -> Result<Frame, OcrError> {
         validate(target)?;
         let hwnd = HWND(target.window as *mut c_void);
         let mut rect = RECT::default();
@@ -334,37 +449,63 @@ mod platform {
             return Err(OcrError::CaptureUnavailable);
         }
         drawing.previous = previous;
-        // SAFETY: The DIB is owned by this worker and sized above; the worker never touches another window's DC.
-        let pixels = unsafe {
-            std::ptr::write_bytes(bits.cast::<u8>(), 0, size);
-            if !PrintWindow(hwnd, dc, PW_CLIENTONLY).as_bool() || !GdiFlush().as_bool() {
-                return Err(OcrError::CaptureUnavailable);
-            }
-            std::slice::from_raw_parts(bits.cast::<u8>(), size)
+        // SAFETY: The DIB belongs to this worker. Flush GDI before accessing its pixels.
+        let mut pixels = unsafe {
+            capture_pixels(bits, size, || {
+                PrintWindow(hwnd, dc, PW_CLIENTONLY).as_bool()
+            })
         };
-        validate(target)?;
-        if !pixels.chunks_exact(4).any(|p| p[..3] != pixels[..3]) {
-            return Err(OcrError::CaptureUnavailable);
+        if pixels.is_none() {
+            validate(target)?;
+            // Some renderers decline PrintWindow but expose pixels through their client DC.
+            pixels = unsafe { capture_pixels(bits, size, || copy_client(hwnd, dc, width, height)) };
         }
-        Ok(bmp(&info.bmiHeader, pixels))
+        validate(target)?;
+        Ok(Frame {
+            width: width as u32,
+            height: height as u32,
+            bgra: pixels.ok_or(OcrError::CaptureUnavailable)?.to_vec(),
+        })
     }
 
-    fn bmp(header: &BITMAPINFOHEADER, pixels: &[u8]) -> Vec<u8> {
-        const HEADER_BYTES: u32 = 54;
-        let mut output = Vec::with_capacity(HEADER_BYTES as usize + pixels.len());
-        output.extend(b"BM");
-        output.extend((HEADER_BYTES + pixels.len() as u32).to_le_bytes());
-        output.extend(0_u32.to_le_bytes());
-        output.extend(HEADER_BYTES.to_le_bytes());
-        output.extend(header.biSize.to_le_bytes());
-        output.extend(header.biWidth.to_le_bytes());
-        output.extend(header.biHeight.to_le_bytes());
-        output.extend(header.biPlanes.to_le_bytes());
-        output.extend(header.biBitCount.to_le_bytes());
-        output.extend(0_u32.to_le_bytes());
-        output.extend(header.biSizeImage.to_le_bytes());
-        output.extend([0; 16]);
-        output.extend(pixels);
-        output
+    // The caller owns a writable DIB of `size` bytes for the duration of both attempts.
+    unsafe fn capture_pixels<'a>(
+        bits: *mut c_void,
+        size: usize,
+        draw: impl FnOnce() -> bool,
+    ) -> Option<&'a [u8]> {
+        unsafe { std::ptr::write_bytes(bits.cast::<u8>(), 0, size) };
+        let drawn = draw();
+        let flushed = unsafe { GdiFlush().as_bool() };
+        if !drawn || !flushed {
+            return None;
+        }
+        let pixels = unsafe { std::slice::from_raw_parts(bits.cast::<u8>(), size) };
+        has_visible_detail(pixels).then_some(pixels)
+    }
+
+    fn copy_client(hwnd: HWND, dc: HDC, width: i32, height: i32) -> bool {
+        // SAFETY: Acquire and release the selected window's client DC on this worker.
+        unsafe {
+            let source = GetDC(Some(hwnd));
+            if source.is_invalid() {
+                return false;
+            }
+            let copied = BitBlt(dc, 0, 0, width, height, Some(source), 0, 0, SRCCOPY).is_ok();
+            let _ = ReleaseDC(Some(hwnd), source);
+            copied
+        }
+    }
+
+    fn has_visible_detail(pixels: &[u8]) -> bool {
+        pixels.chunks_exact(4).any(|p| p[..3] != pixels[..3])
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn capture_frames_require_visible_color_variation() {
+        assert!(!has_visible_detail(&[0, 0, 0, 0, 0, 0, 0, 255]));
+        assert!(!has_visible_detail(&[255; 8]));
+        assert!(has_visible_detail(&[0, 0, 0, 0, 0, 0, 1, 0]));
     }
 }

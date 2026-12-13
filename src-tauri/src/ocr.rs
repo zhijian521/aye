@@ -8,7 +8,7 @@ use tauri::{
 const MAX_FILE_BYTES: usize = 8 * 1024 * 1024;
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum OcrError {
     #[cfg(not(windows))]
@@ -16,34 +16,40 @@ pub enum OcrError {
     InvalidImage,
     ImageTooLarge,
     LanguageUnavailable,
+    #[cfg(windows)]
+    VulkanUnavailable,
     Busy,
     Failed,
     CaptureTargetGone,
+    #[cfg(windows)]
+    CaptureMinimized,
     CaptureUnavailable,
     CaptureStopped,
 }
 
 #[derive(Serialize)]
 pub struct OcrResult {
-    engine: &'static str,
-    language: String,
-    width: u32,
-    height: u32,
-    lines: Vec<Line>,
+    pub(crate) engine: &'static str,
+    pub(crate) language: String,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) lines: Vec<Line>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) announcements: Option<Vec<crate::reminders::SpawnAlert>>,
 }
 
 #[derive(Serialize)]
-struct Line {
-    id: String,
-    text: String,
-    bounds: Option<Bounds>,
+pub(crate) struct Line {
+    pub(crate) id: String,
+    pub(crate) text: String,
+    pub(crate) bounds: Option<Bounds>,
 }
 #[derive(Serialize)]
-struct Bounds {
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
+pub(crate) struct Bounds {
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) width: f32,
+    pub(crate) height: f32,
 }
 
 struct OcrSlot;
@@ -53,7 +59,7 @@ impl Drop for OcrSlot {
     }
 }
 
-fn request_input(request: Request<'_>) -> Result<(Vec<u8>, &'static str), OcrError> {
+fn request_input(request: &Request<'_>) -> Result<(Vec<u8>, &'static str), OcrError> {
     let language = match request
         .headers()
         .get("x-aye-ocr-language")
@@ -76,14 +82,25 @@ fn request_input(request: Request<'_>) -> Result<(Vec<u8>, &'static str), OcrErr
 }
 
 #[tauri::command]
-pub async fn recognize_screenshot(request: Request<'_>) -> Result<OcrResult, OcrError> {
-    let (bytes, language) = request_input(request)?;
-    recognize_from(move || Ok(bytes), language).await
+pub async fn recognize_screenshot(
+    app: tauri::AppHandle,
+    request: Request<'_>,
+) -> Result<OcrResult, OcrError> {
+    let (bytes, language) = request_input(&request)?;
+    #[cfg(windows)]
+    if language == "zh-Hans-CN" {
+        return recognize_from(move || {
+            crate::game_ocr::recognize_screenshot(&app, bytes, language)
+        })
+        .await;
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+    recognize_from(move || recognize(bytes, language)).await
 }
 
 pub async fn recognize_from(
-    input: impl FnOnce() -> Result<Vec<u8>, OcrError> + Send + 'static,
-    language: &'static str,
+    recognize: impl FnOnce() -> Result<OcrResult, OcrError> + Send + 'static,
 ) -> Result<OcrResult, OcrError> {
     if RUNNING.swap(true, Ordering::AcqRel) {
         return Err(OcrError::Busy);
@@ -91,7 +108,7 @@ pub async fn recognize_from(
     let slot = OcrSlot;
     spawn_blocking(move || {
         let _slot = slot;
-        recognize(input()?, language)
+        recognize()
     })
     .await
     .map_err(|_| OcrError::Failed)?
@@ -192,5 +209,6 @@ fn recognize(bytes: Vec<u8>, language: &str) -> Result<OcrResult, OcrError> {
         width,
         height,
         lines,
+        announcements: None,
     })
 }

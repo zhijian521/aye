@@ -1,0 +1,11 @@
+[
+  "chat-ocr.exe",
+  "ch_PP-OCRv3_det_infer.bin",
+  "ch_PP-OCRv3_det_infer.param",
+  "ch_PP-OCRv3_rec_infer.bin",
+  "ch_PP-OCRv3_rec_infer.param",
+  "ch_ppocr_mobile_v2.0_cls_infer.bin",
+  "ch_ppocr_mobile_v2.0_cls_infer.param",
+  "NOTICES.txt",
+  "vcomp140.dll"
+]

@@ -18,7 +18,7 @@
 | 应用外壳 `shell` | [导航、焦点与窗口](workbench.md#应用外壳) | 本地选测覆盖通用交互。改组合层时加跑生产回归，改原生桥接时加跑 Windows 验证。 |
 | Agent `agent` | [Agent 入口](workbench.md#agent) | 预留页独立选测。改一级入口、导航或焦点恢复时联测外壳。 |
 | 本地化 `localization` | [词表、语言加载与生产验证](workbench.md#本地化) | 功能词条按模块归属。公共词表、语言加载和共享格式化走生产回归，分页文案联测管理中心和组件库。 |
-| 梦幻助手 `fantasy` | [业务代码](../../src/features/fantasy-assistant/)、[助手数据备份命令](../../src-tauri/src/assistant_backup.rs)、[维护指南](../fantasy-assistant.md) | 浏览器模式用于功能页面和桥接模拟。改 SQLite、截图或 OCR 时在 Windows 补跑原生测试。 |
+| 梦幻助手 `fantasy` | [业务代码](../../src/features/fantasy-assistant/)、[助手数据备份命令](../../src-tauri/src/assistant_backup.rs)、[原生窗口捕获](../../src-tauri/src/window_capture.rs)、[OCR 工作进程](../../tools/chat-ocr/README.md)、[维护指南](../fantasy-assistant.md) | 浏览器模式用于功能页面和桥接模拟。改 SQLite、截图、封妖地图规则或 OCR 时在 Windows 补跑原生测试。 |
 | 账号服务、原生与打包 | [服务端模块](../../server/src/modules/)、[桌面桥接](../../src/desktop/)、[Tauri](../../src-tauri/) | 按[服务端验证与 API](../../server/README.md#开发与验证)和[原生门禁](../development.md#质量门禁)运行。数据迁移、会话权限与 IPC 协议需要两端验证。 |
 
 新增或修改功能时，按[功能改动与测试同步](../development.md#功能改动与测试同步)更新所属模块用例。新增模块入口或调整依赖时，同步维护本索引和选测规则。

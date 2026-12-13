@@ -10,6 +10,7 @@ export interface OcrResult {
   width: number
   height: number
   lines: OcrLine[]
+  announcements?: { id: string; kind: 'fengyao' | 'yaowang' | 'yecha' | 'yiguan' | 'stars' | 'nursery'; scene: string; coordinates?: string | null; text: string; at: number }[]
 }
 export interface OcrEngine {
   recognize(bytes: Uint8Array, language: OcrLanguage): Promise<OcrResult>

@@ -5,9 +5,16 @@ mod assistant_backup;
 mod characters;
 mod earnings;
 mod economy;
+#[cfg(windows)]
+mod game_ocr;
+#[cfg(windows)]
+mod graphics_capture;
 mod maintenance;
 mod ocr;
 mod project_todos;
+mod reminders;
+#[cfg(windows)]
+mod vulkan_ocr;
 mod window_capture;
 
 fn main() {

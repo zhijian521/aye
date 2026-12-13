@@ -7,6 +7,7 @@
     "beforeDevCommand": "npm run dev -- --host 127.0.0.1 --port 1420 --strictPort",
     "devUrl": "http://127.0.0.1:1420",
     "beforeBuildCommand": "npm run build:frontend",
+    "beforeBundleCommand": "node tools/chat-ocr/check-resources.mjs",
     "frontendDist": "../dist"
   },
   "app": {
@@ -33,6 +34,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "resources": ["models/**/*"],
     "icon": ["icons/icon.ico"]
   }
 }

@@ -1,4 +1,6 @@
-import { maps } from './maps'
+import type { OcrLine } from '../../../contracts/ocr'
+import { parseGhostTasks } from './ghost-parse'
+import { maps, type GhostMap } from './maps'
 
 export interface SourceLine { id: string; text: string }
 export type Scene = 'character' | 'announcement' | 'ghost'
@@ -18,6 +20,25 @@ const normalize = (text: string) => text.normalize('NFKC').replace(/[，、]/g, 
 const mapLookup = new Map(maps.flatMap((map) => [map.name, ...map.aliases].map((name) => [name, map] as const)))
 const places = [...mapLookup.keys()].sort((a, b) => b.length - a.length)
 const field = (label: string, value: string, source: readonly SourceLine[]): MatchField => ({ label, value, source })
+const ghostMaps = maps.filter((map): map is GhostMap => map.maxX !== undefined && map.maxY !== undefined)
+
+export function matchLiveGhost(lines: readonly OcrLine[]): MatchCandidate[] {
+  const report = parseGhostTasks(lines.map((line, index) => ({ text: line.text, y: line.bounds?.y ?? index })), ghostMaps)
+  if (!report.tasks.length) return ghost(lines)
+  return report.tasks.map(({ kind, map, mapText, x, y, reveal, raw }) => {
+    const source = [{ id: kind, text: raw }]
+    const fields = [field('地图', map?.name ?? mapText, source), field('坐标', `${x}, ${y}`, source)]
+    const whole = x === 0 && y === 0 && map?.noCoord
+    const valid = map && x >= 0 && y >= 0 && x <= map.maxX && y <= map.maxY
+      && (whole || x || y)
+    const position: MatchPosition | undefined = valid ? {
+      x, y, maxX: map.maxX, maxY: map.maxY, map: map.name, image: map.image,
+      precision: whole ? 'whole' : reveal === 'exact' || reveal === 'silent' ? 'point' : 'range',
+    } : undefined
+    const uncertain = position ? [] : ['未能确认地图、范围或坐标，请核对任务栏']
+    return { kind: kind === 'small' ? '小鬼' : '大鬼', source, fields, uncertain, position }
+  })
+}
 
 export function parseMatchInput(input: string): SourceLine[] {
   if (input.length > maxText) throw new Error('输入最多 16,000 个字符。')

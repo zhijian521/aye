@@ -14,3 +14,4 @@ test-results-dates/
 test-results-notes/
 playwright-report/
 .workbuddy/
+src-tauri/models/chat-ncnn/

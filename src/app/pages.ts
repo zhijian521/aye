@@ -275,6 +275,7 @@ export function createWorkspacePages({
         if (selection === 'game-resources') return h(ResourcesPage, { title: label })
         if (selection === 'settings') return h(AssistantSettings, {
           title: label, alarms, desktopBackup: desktop ? desktopAssistantBackup : undefined,
+          ocr: desktop ? desktopOcr : undefined,
         })
         return h(EarningsPage, { store: desktop ? desktopEarningsStore : undefined, reference: quickReference.value, onClearReference: () => { quickReference.value = undefined } })
       },

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import type { CaptureOffer, WindowCapture } from '../../../contracts/window-capture'
 import { PlayIcon, SquareIcon } from '../../../ui/icons'
@@ -11,20 +11,19 @@ import { speakAssistantText } from '../tools/alarms'
 import TaskCoordinate from './TaskCoordinate.vue'
 import { hasLikelyGhostRange } from './ghost-range'
 import { defaultReminders, reminderKey, reminderPreferences, sceneNames } from './reminder-preferences'
-import { matchText, parseMatchInput } from './match'
+import { matchLiveGhost, matchText, parseMatchInput } from './match'
 import type { SourceLine } from './match'
 
 const { title, capture, scene } = defineProps<{ title: string; capture?: WindowCapture; scene: 'announcement' | 'ghost' }>()
 const emit = defineEmits<{ review: [lines: readonly SourceLine[]] }>()
-const intervalMs = 4_000
+const busyRetryMs = 40
 const timeoutMs = 18_000
-const duplicateMs = 120_000
 const maxHistory = 3
 const errors: Record<string, string> = {
   'capture-target-gone': '目标窗口已关闭、隐藏或更名。请刷新窗口列表后重新选择。',
+  'capture-minimized': '目标窗口已最小化。请从任务栏还原后再开始。',
   'capture-unavailable': '捕获不到窗口画面。请恢复窗口后重试。',
   'capture-stopped': '监听会话已结束。',
-  'language-unavailable': 'Windows 没有可用的简体中文 OCR，请到语言设置检查。',
   'image-too-large': '窗口尺寸超过 OCR 上限，请缩小窗口后重试。',
   'unsupported': '当前系统不支持选择和读取窗口。',
   'busy': '另一张截图正在处理，请稍后重试。',
@@ -32,9 +31,10 @@ const errors: Record<string, string> = {
 const windows = shallowRef<CaptureOffer[]>([])
 const options = computed(() => windows.value.map(({ id, title }) => ({ value: String(id), label: `${title} · #${id}` })))
 const selected = ref('')
+const selectedLabel = computed(() => options.value.find(({ value }) => value === selected.value)?.label)
 const target = ref('')
 const refreshButton = useTemplateRef<InstanceType<typeof Button>>('refreshButton')
-const message = ref('先列出窗口并明确选择目标，监听不会自动开启。')
+const message = ref('')
 const busy = ref(false)
 const active = ref(false)
 const reminderTypes = new Map([
@@ -45,6 +45,7 @@ const reminderTypes = new Map([
   ['星宿', { label: '二十八星宿', portrait: 'pet-portrait/pet-2061.webp', detail: '星宿现身公告' }],
   ['幼儿园', { label: '宝宝幼儿园', portrait: 'pet-portrait/pet-2041.webp', detail: '挖宝放出的宝宝及所在地图' }],
 ])
+const reminderLabels = { fengyao: '封妖', yaowang: '妖王', yecha: '梦魇夜叉', yiguan: '衣冠古丘', stars: '星宿', nursery: '幼儿园' }
 const iconBase = import.meta.env.BASE_URL + 'game/icons/'
 const enabledReminders = ref<Record<string, boolean>>({ ...defaultReminders })
 const selectedScenes = ref<string[]>([])
@@ -67,6 +68,7 @@ if (scene === 'announcement') {
 }
 const voiceError = ref('')
 const scan = shallowRef<{ at: number; lines: readonly SourceLine[] }>()
+const timing = shallowRef<{ completed: number; duration: number; interval?: number }>()
 const taskMaps = shallowRef<ReturnType<typeof matchText>['candidates']>([])
 const testEnabled = ref(false)
 const testText = ref('钟馗抓鬼：去建邺城（204，107）附近抓鬼。')
@@ -78,7 +80,7 @@ const visibleTasks = computed(() => {
 })
 const hasLikelyRange = computed(() => highProbability.value && visibleTasks.value.some(({ position }) => position && hasLikelyGhostRange(position)))
 const hasRange = computed(() => visibleTasks.value.some(({ position }) => position?.precision === 'range'))
-interface Hit { key: string; at: number; kind: string; summary: string; warning: string; lines: readonly SourceLine[] }
+interface Hit { key: string; at: number; kind: string; summary: string; lines: readonly SourceLine[] }
 const history = shallowRef<Hit[]>([])
 const status = computed(() => !capture ? scene === 'ghost' ? '浏览器预览里读不到屏幕' : '请在桌面应用中使用' : active.value ? (scene === 'ghost' ? '识别中' : '监听中') : busy.value ? '请稍候' : '未开始')
 const actionLabel = computed(() => {
@@ -87,13 +89,13 @@ const actionLabel = computed(() => {
   return active.value ? '停止监听' : '开始监听'
 })
 const timeText = (at: number) => new Date(at).toLocaleTimeString('zh-CN')
-const seen = new Map<string, number>()
 let session: number | undefined
 let generation = 0
-let interval: ReturnType<typeof setTimeout> | undefined
+let retry: ReturnType<typeof setTimeout> | undefined
 let timeout: ReturnType<typeof setTimeout> | undefined
 
 function explain(error: unknown) {
+  if (error === 'vulkan-unavailable') return t('fantasy.ocr.vulkanUnavailable')
   return typeof error === 'string' && errors[error] ? errors[error] : '窗口识别失败，请刷新窗口列表后重试。'
 }
 
@@ -122,7 +124,11 @@ async function list() {
     const result = await capture.list()
     if (token !== generation) return
     windows.value = result
-    message.value = result.length ? '请选择一个窗口。' : '未找到可选窗口。'
+    const chat = result.find(({ title }) => title.trim() === '聊天窗口' || (/聊天窗口|独立聊天/.test(title) && /梦幻西游|mhtab/i.test(title)))
+    const game = result.find(({ title }) => /^梦幻西游\s*ONLINE/i.test(title) && !/独立聊天|聊天窗口/.test(title))
+    const recommended = scene === 'announcement' ? chat ?? game : game
+    selected.value = recommended ? String(recommended.id) : ''
+    message.value = recommended ? '' : result.length ? '请选择一个窗口。' : '未找到可选窗口。'
   } catch (error) {
     if (token === generation) message.value = explain(error)
   } finally {
@@ -139,7 +145,7 @@ function release(id: number) {
 
 function stop(reason = scene === 'ghost' ? '识别已停止。' : '监听已停止。') {
   generation++
-  clearTimeout(interval)
+  clearTimeout(retry)
   clearTimeout(timeout)
   active.value = false
   busy.value = false
@@ -172,8 +178,8 @@ async function start() {
     clearTimeout(timeout)
     history.value = []
     scan.value = undefined
+    timing.value = undefined
     taskMaps.value = []
-    seen.clear()
     session = id
     busy.value = false
     active.value = true
@@ -191,48 +197,53 @@ function toggle() {
 
 async function sample(token: number, id: number) {
   if (!capture) return
+  const started = performance.now()
+  let wasBusy = false
   timeout = setTimeout(() => stop('窗口识别超时，已停止接收结果。'), timeoutMs)
   try {
-    const frame = await capture.read(id)
+    const frame = await capture.read(id, scene)
     if (token !== generation) return
+    const completed = performance.now()
+    const previous = timing.value?.completed
+    timing.value = {
+      completed,
+      duration: Math.round(completed - started),
+      interval: previous === undefined ? undefined : Math.round(completed - previous),
+    }
     const at = Date.now()
-    const matches = matchText(scene, frame.lines)
     message.value = ''
     if (scene === 'ghost') {
       // 每种任务仅展示这次扫描的最新候选，不在失效时继续画旧坐标。
-      taskMaps.value = matches.candidates
+      taskMaps.value = matchLiveGhost(frame.lines)
       return
     }
     scan.value = { at, lines: frame.lines }
-    for (const [key, last] of seen) if (at - last > duplicateMs) seen.delete(key)
     const fresh: Hit[] = []
-    for (const candidate of matches.candidates) {
-      if (!enabledReminders.value[candidate.kind]) continue
-      if (candidate.kind === '封妖' && selectedScenes.value.length && !candidate.fields.some(({ label, value }) => label === '地图' && selectedScenes.value.includes(value))) continue
-      const summary = candidate.fields.map(({ value }) => value).join(' · ')
-      const warning = candidate.uncertain.join('；')
-      const fingerprint = candidate.source.map(({ text }) => text).join(' ').normalize('NFKC').replace(/\s+/g, '')
-      if (seen.has(fingerprint)) {
-        seen.set(fingerprint, at)
-        continue
-      }
-      if (seen.size >= 120) seen.delete(seen.keys().next().value!)
-      seen.set(fingerprint, at)
-      fresh.push({ key: `${at}:${fingerprint}`, at, kind: candidate.kind, summary, warning, lines: candidate.source })
+    for (const hit of frame.announcements ?? []) {
+      const kind = reminderLabels[hit.kind]
+      if (!enabledReminders.value[kind]) continue
+      if (kind === '封妖' && selectedScenes.value.length && !selectedScenes.value.includes(hit.scene)) continue
+      fresh.push({ key: hit.id, at: hit.at, kind, summary: [hit.scene, hit.coordinates].filter(Boolean).join(' · '),
+        lines: [{ id: hit.id, text: hit.text }] })
     }
     if (fresh.length) {
+      if (voiceEnabled.value) {
+        for (const hit of fresh) {
+          speakAssistantText(`${hit.kind}，${hit.summary}`)
+        }
+      }
       history.value = [...fresh.reverse(), ...history.value].slice(0, maxHistory)
-      const first = fresh.find(({ warning }) => !warning)
-      if (first && voiceEnabled.value) speakAssistantText(`${first.kind}，${first.summary}`)
     }
   } catch (error) {
     if (token !== generation) return
     if (error !== 'busy') return stop(explain(error))
+    wasBusy = true
     message.value = '监听中 · 离线 OCR 忙，稍后重试。'
   } finally {
     if (token === generation) {
       clearTimeout(timeout)
-      interval = setTimeout(() => void sample(token, id), intervalMs)
+      if (wasBusy) retry = setTimeout(() => void sample(token, id), busyRetryMs)
+      else void sample(token, id)
     }
   }
 }
@@ -241,6 +252,7 @@ function previewVoice() {
   voiceError.value = speakAssistantText('游戏提醒语音播报试听。') ? '' : '当前运行环境不支持语音。'
 }
 
+onMounted(() => void list())
 onBeforeUnmount(() => stop())
 </script>
 
@@ -279,12 +291,11 @@ onBeforeUnmount(() => stop())
           <img class="reminder-portrait" :src="iconBase + reminderTypes.get(hit.kind)!.portrait" alt="" draggable="false">
           <details>
             <summary class="reminder-summary">
-              <StatusBadge variant="raised" :tone="hit.warning ? 'warning' : 'neutral'">{{ reminderTypes.get(hit.kind)?.label ?? hit.kind }}</StatusBadge>
+              <StatusBadge variant="raised">{{ reminderTypes.get(hit.kind)?.label ?? hit.kind }}</StatusBadge>
               <time :datetime="new Date(hit.at).toISOString()">{{ timeText(hit.at) }}</time>
               <span class="reminder-place">{{ hit.summary || '查看公告' }}</span>
             </summary>
             <p class="transcript">{{ hit.lines.map(({ text }) => text).join('\n') }}</p>
-            <p v-if="hit.warning" class="capture-note">{{ hit.warning }}</p>
             <Button size="sm" @click="emit('review', hit.lines)">查看原文与候选</Button>
           </details>
         </li>
@@ -300,14 +311,19 @@ onBeforeUnmount(() => stop())
     </ToolSection>
 
     <ToolSection class="capture-panel" :title="scene === 'ghost' ? '识别设置' : '监听设置'" variant="glass">
-      <SelectField v-model="selected" :label="scene === 'ghost' ? '监听窗口' : '目标窗口'" :options="options"
+      <SelectField v-model="selected" truncate :title="selectedLabel"
+        :label="scene === 'ghost' ? '监听窗口' : '目标窗口'" :options="options"
         :placeholder="scene === 'ghost' ? '请选择游戏窗口' : '请选择独立聊天窗口'" :disabled="!windows.length || active || busy"
         :description="scene === 'announcement' ? '请先在游戏中弹出独立聊天窗口' : undefined" />
       <div class="capture-row">
         <StatusBadge variant="raised" :tone="active ? 'success' : busy ? 'pending' : 'neutral'" role="status" dot>{{ status }}</StatusBadge>
       </div>
       <p v-if="message && capture" class="capture-note" role="status">{{ message }}</p>
-      <small v-if="active" class="capture-note">目标：{{ target }}</small>
+      <small v-if="active" class="capture-note capture-target" :title="target">目标：{{ target }}</small>
+      <div v-if="active" class="capture-timing capture-note">
+        <span>{{ t('fantasy.ocr.duration', { value: timing ? `${timing.duration} ms` : '—' }) }}</span>
+        <span>{{ t('fantasy.ocr.interval', { value: timing?.interval === undefined ? '—' : `${timing.interval} ms` }) }}</span>
+      </div>
 
       <template v-if="scene === 'announcement'">
         <div class="capture-row capture-line">
@@ -329,7 +345,7 @@ onBeforeUnmount(() => stop())
           </div>
         </section>
         <Disclosure summary="使用说明" class="capture-detail">
-          <p class="capture-note">先在游戏中弹出独立聊天窗口，再刷新、选择并开启监听。只识别所选窗口中的系统公告；离开页面后停止。</p>
+          <p class="capture-note">优先选择游戏的独立聊天窗口。弹出聊天窗口后可刷新列表。离开页面后停止监听。</p>
         </Disclosure>
       </template>
       <template v-else>
@@ -355,7 +371,15 @@ onBeforeUnmount(() => stop())
 .window-recognition { display: grid; align-items: start; gap: 12px; overflow-wrap: anywhere; }
 .capture-panel { --mh-tool-section-padding: 16px; --mh-tool-section-gap: 14px; }
 .capture-panel :is(h2, h3, p, ol) { margin: 0; }
+.capture-target {
+  display: block;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .capture-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.capture-timing { display: flex; flex-wrap: wrap; column-gap: 12px; font-variant-numeric: tabular-nums; }
 .capture-actions { display: flex; align-items: center; gap: 8px; }
 .ghost-test { display: grid; justify-items: start; gap: 6px; }
 .ghost-test > :first-child { justify-self: stretch; }

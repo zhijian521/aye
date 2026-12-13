@@ -60,7 +60,7 @@ export const examples = [
   h(Switch, { modelValue: true, hideLabel: true, label: '自动刷新' }),
   h(Checkbox, { modelValue: false, label: '包含归档', disabled: true }),
   h(Checkbox, { modelValue: false, label: '包含已完成待办', size: 'sm', 'onUpdate:modelValue': (value: boolean) => value }),
-  h(SelectField, { modelValue: 'compact', options: choices, label: '显示密度' }),
+  h(SelectField, { modelValue: 'compact', options: choices, label: '显示密度', truncate: true }),
   h(SearchField, { modelValue: '', label: '搜索记录', placeholder: '输入关键词', maxlength: 80 }),
   h(TextField, { modelValue: '', type: 'email', label: '邮箱', error: '请输入邮箱' }),
   h(TextField, { modelValue: '128.50', label: 'Unit price', presentation: 'large', inputmode: 'decimal' }),

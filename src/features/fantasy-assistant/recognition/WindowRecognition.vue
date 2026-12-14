@@ -5,11 +5,12 @@ import type { WindowCapture } from '../../../contracts/window-capture'
 import { PlayIcon, SquareIcon } from '../../../ui/icons'
 import { t } from '../../../localization'
 import { Button, ConfirmDialog, Disclosure, PageHeading, SelectField, StatusBadge, Switch, TextareaField } from '../../../ui'
-import { speakAssistantText } from '../tools/alarms'
 import ToolMultiPicker from '../tools/ToolMultiPicker.vue'
 import ToolSection from '../tools/ToolSection.vue'
+import RecognitionTranscript from './RecognitionTranscript.vue'
 import TaskCoordinate from './TaskCoordinate.vue'
 import { hasLikelyGhostRange } from './ghost-range'
+import { readGhostTestMode } from './ghost-test-mode'
 import { sceneNames } from './reminder-preferences'
 import { matchLiveGhost, matchText, parseMatchInput } from './match'
 import type { SourceLine } from './match'
@@ -26,7 +27,7 @@ const isGhost = scene === 'ghost'
 const recognition = isGhost ? useWindowRecognition(capture, scene) : gameReminders
 const {
   windows, options, selected, selectedLabel, target, message, busy, active,
-  enabledReminders, selectedScenes, voiceEnabled, preferencesError, scan, timing, history,
+  enabledReminders, selectedScenes, voiceEnabled, preferencesError, scan, history,
   list, start, stop,
 } = recognition
 const refreshButton = useTemplateRef<InstanceType<typeof Button>>('refreshButton')
@@ -41,9 +42,8 @@ const reminderTypes = new Map([
   ['幼儿园', { label: '宝宝幼儿园', portrait: 'pet-portrait/pet-2041.webp', detail: '挖宝放出的宝宝及所在地图' }],
 ])
 const iconBase = import.meta.env.BASE_URL + 'game/icons/'
-const voiceError = ref('')
 const highProbability = ref(true)
-const testEnabled = ref(false)
+const testEnabled = isGhost && readGhostTestMode()
 const testText = ref('钟馗抓鬼：去建邺城（204，107）附近抓鬼。')
 const testReport = shallowRef<ReturnType<typeof matchText>>()
 const testError = ref(false)
@@ -66,7 +66,7 @@ function clearTest() {
 }
 
 function runTest() {
-  if (!testEnabled.value || active.value || busy.value || !testText.value.trim()) return
+  if (!testEnabled || active.value || busy.value || !testText.value.trim()) return
   clearTest()
   try {
     testReport.value = matchText('ghost', parseMatchInput(testText.value))
@@ -75,13 +75,8 @@ function runTest() {
   }
 }
 
-function previewVoice() {
-  voiceError.value = speakAssistantText('游戏提醒语音播报试听。') ? '' : '当前运行环境不支持语音。'
-}
-
 async function startGhost() {
   clearTest()
-  testEnabled.value = false
   await start()
 }
 
@@ -147,6 +142,7 @@ onMounted(() => {
       <div v-if="!visibleTasks.length" class="map-empty">
         <p>{{ testReport ? t('fantasy.ghost.testEmpty') : active ? '等待识别任务栏' : '还没有读到任务' }}</p>
       </div>
+      <RecognitionTranscript :recognition="recognition" />
     </ToolSection>
     <ToolSection v-else title="最近提醒" variant="glass" class="capture-panel">
       <ol v-if="history.length" class="reminder-history" aria-label="最近识别候选">
@@ -164,13 +160,7 @@ onMounted(() => {
         </li>
       </ol>
       <p v-else class="capture-empty">{{ active ? '等待匹配的系统公告' : '暂无提醒' }}</p>
-      <Disclosure summary="识别详情" class="capture-detail">
-        <div v-if="scan" class="capture-detail-content">
-          <p class="capture-note">最近读取 {{ timeText(scan.at) }} · {{ scan.lines.length }} 行</p>
-          <p v-if="scan.lines.length" class="transcript">{{ scan.lines.map(({ text }) => text).join('\n') }}</p>
-        </div>
-        <p v-else class="capture-note">暂无识别记录。</p>
-      </Disclosure>
+      <RecognitionTranscript :recognition="recognition" />
     </ToolSection>
 
     <ToolSection class="capture-panel" :title="scene === 'ghost' ? '识别设置' : '监听设置'" variant="glass">
@@ -183,20 +173,13 @@ onMounted(() => {
       </div>
       <p v-if="message && capture" class="capture-note" role="status">{{ message }}</p>
       <small v-if="active" class="capture-note capture-target" :title="target">目标：{{ target }}</small>
-      <div v-if="active" class="capture-timing capture-note">
-        <span>{{ t('fantasy.ocr.duration', { value: timing ? `${timing.duration} ms` : '—' }) }}</span>
-        <span>{{ t('fantasy.ocr.interval', { value: timing?.interval === undefined ? '—' : `${timing.interval} ms` }) }}</span>
-      </div>
 
       <template v-if="scene === 'announcement'">
         <div class="capture-row capture-line">
           <span>语音播报</span>
-          <div class="capture-actions">
-            <Button size="sm" :disabled="!capture" @click="previewVoice">试听</Button>
-            <Switch hide-label v-model="voiceEnabled" label="语音播报" :disabled="!capture" />
-          </div>
+          <Switch hide-label v-model="voiceEnabled" label="语音播报" :disabled="!capture" />
         </div>
-        <p v-if="voiceError || preferencesError" role="alert" class="capture-note">{{ voiceError || preferencesError }}</p>
+        <p v-if="preferencesError" role="alert" class="capture-note">{{ preferencesError }}</p>
         <section class="reminder-types" aria-label="提醒类型">
           <div v-for="[kind, { label, portrait, detail }] in reminderTypes" :key="kind" class="reminder-item">
             <div class="reminder-type">
@@ -215,13 +198,9 @@ onMounted(() => {
         <div class="capture-row capture-line">
           <span>高概率区域</span><Switch hide-label v-model="highProbability" label="高概率区域" />
         </div>
-        <div class="capture-row capture-line">
-          <span>{{ t('fantasy.ghost.testMode') }}</span><Switch hide-label v-model="testEnabled" :label="t('fantasy.ghost.testMode')"
-            :disabled="active || busy" @update:model-value="clearTest" />
-        </div>
-        <form v-if="testEnabled" class="ghost-test" @submit.prevent="runTest">
+        <form v-if="testEnabled && !active" class="ghost-test capture-line" @submit.prevent="runTest">
           <TextareaField v-model="testText" :label="t('fantasy.ghost.testText')" :rows="3" maxlength="16000" @update:model-value="clearTest" />
-          <Button type="submit" size="sm" :disabled="active || busy || !testText.trim()">{{ t('fantasy.ghost.testRun') }}</Button>
+          <Button type="submit" size="sm" :disabled="busy || !testText.trim()">{{ t('fantasy.ghost.testRun') }}</Button>
           <p v-if="testError" class="capture-note" role="alert">{{ t('fantasy.ghost.testInvalid') }}</p>
         </form>
         <p class="capture-note">识别时请保持游戏任务栏可见。离开梦幻助手或关闭此页面后停止识别。</p>
@@ -242,14 +221,11 @@ onMounted(() => {
   text-overflow: ellipsis;
 }
 .capture-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
-.capture-timing { display: flex; flex-wrap: wrap; column-gap: 12px; font-variant-numeric: tabular-nums; }
-.capture-actions { display: flex; align-items: center; gap: 8px; }
 .ghost-test { display: grid; justify-items: start; gap: 6px; }
 .ghost-test > :first-child { justify-self: stretch; }
 .capture-note, .capture-empty, .map-empty small { color: var(--zj-muted); font-size: 12px; }
 .capture-empty { display: grid; place-items: center; min-block-size: clamp(240px, 50dvh, 480px); padding: 12px; text-align: center; }
 .capture-line, .capture-detail, .reminder-types, .map-item + .map-item { padding-block-start: 10px; border-block-start: 1px solid var(--zj-border); }
-.capture-detail-content { display: grid; gap: 8px; }
 .reminder-summary { cursor: pointer; }
 .reminder-entry details[open] > :not(summary) { margin-block-start: 8px; }
 .transcript { padding: 8px; border-radius: 6px; background: color-mix(in srgb, var(--zj-ink) 7%, transparent); font-size: 12px; white-space: pre-wrap; max-block-size: 12rem; overflow: auto; scrollbar-width: none; }

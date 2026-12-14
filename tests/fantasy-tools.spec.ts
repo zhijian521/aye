@@ -240,6 +240,29 @@ test('hourly alarms catch the latest slot on wake and keep the saved switch stat
   await expect(enabled).toBeFocused()
 })
 
+test('assistant settings pair controls on wide screens and keep backup full width', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  const settings = await open(page, '助手设置')
+  const panels = ['提醒偏好', '助手测试', '助手数据'].map(name => settings.getByRole('region', { name, exact: true }))
+  const bounds = () => Promise.all(panels.map(panel => panel.evaluate(el => el.getBoundingClientRect().toJSON())))
+  const [preferences, tools, backup] = await bounds()
+  expect(tools.top).toBe(preferences.top)
+  expect(tools.left).toBeGreaterThan(preferences.right)
+  expect(tools.width).toBeCloseTo(preferences.width, 0)
+  expect(backup.top).toBeGreaterThan(tools.bottom)
+  expect(backup.left).toBe(preferences.left)
+  expect(backup.right).toBe(tools.right)
+
+  await page.setViewportSize({ width: 700, height: 600 })
+  const [first, second, third] = await bounds()
+  expect(second.top).toBeGreaterThan(first.bottom)
+  expect(third.top).toBeGreaterThan(second.bottom)
+  expect(first.width).toBe(third.width)
+  expect(second.width).toBe(third.width)
+})
+
 test('assistant settings keeps keyboard focus when saving fails and preserves the saved voice preference', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -255,7 +278,7 @@ test('assistant settings keeps keyboard focus when saving fails and preserves th
   await page.evaluate(() => {
     const setItem = Storage.prototype.setItem
     Storage.prototype.setItem = function (key, value) {
-      if (key === 'aye.fantasy.alarm-voice.v1') throw new DOMException('Storage is full', 'QuotaExceededError')
+      if (key === 'aye.fantasy.alarm-voice.v1' || key === 'aye.fantasy.ghost-test-mode.v1') throw new DOMException('Storage is full', 'QuotaExceededError')
       setItem.call(this, key, value)
     }
   })
@@ -263,6 +286,19 @@ test('assistant settings keeps keyboard focus when saving fails and preserves th
   await expect(reminders.getByRole('status')).toHaveText('无法保存语音偏好。')
   await expect(voice).not.toBeChecked()
   await expect(voice).toBeFocused()
+  const tests = settings.getByRole('region', { name: '助手测试' })
+  const preview = tests.getByRole('button', { name: '语音试听' })
+  const ghostTest = tests.getByRole('switch', { name: '捉鬼测试模式' })
+  await page.keyboard.press('Tab')
+  await expect(preview).toBeFocused()
+  await preview.press('Enter')
+  await expect(tests.getByRole('status')).toHaveText('当前运行环境不支持语音。')
+  await page.keyboard.press('Tab')
+  await expect(ghostTest).toBeFocused()
+  await ghostTest.press('Space')
+  await expect(tests.getByRole('status')).toHaveText('无法保存捉鬼测试模式。')
+  await expect(ghostTest).not.toBeChecked()
+  await expect(ghostTest).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(settings.getByRole('button', { name: '导出助手数据' })).toBeFocused()
   await page.keyboard.press('Tab')

@@ -17,7 +17,9 @@ Aye 按自身的数据结构、界面和权限实现梦幻助手。识别模块�
 
 游戏图鉴和角色页通过 `game-asset-catalog.ts` 共用装备、武器、灵饰、召唤兽头像及各类技能的本地图片清单。图鉴按资源 ID、名称、别名、分类和等级检索，缺图项仍可查看名称与分组。门派、召唤兽和部分技能的条目与分组由 `tools/resources.json` 提供。图鉴的浏览器验收在 [fantasy-tools.spec.ts](../tests/fantasy-tools.spec.ts)，角色取图改动还跑 `characters.spec.ts`。
 
-捉鬼助手通过选窗连续识别任务，刷新与开始识别按钮依次位于标题栏右侧。设置里的测试文本默认隐藏，打开「测试模式」后可以单独验证 `match.ts` 的任务解析和 `TaskCoordinate.vue` 的地图展示。测试结果有独立标签，关闭测试模式时清除；打开实时识别时关闭测试模式并清除结果。游戏提醒的截图识别界面和请求状态分别由 `recognition/ScreenshotOcr.vue` 和 `recognition/use-screenshot-ocr.ts` 负责，接受 `OcrEngine` 并输出统一的文字行。更换前端端口实现见 `src/desktop/ocr.ts` 与 `src/desktop/window-capture.ts`。使用同一套新原生引擎时，在原生 OCR 层替换识别实现，保留 `OcrResult` 契约。验收见 [recognition.spec.ts](../tests/recognition.spec.ts)。
+「助手设置 → 助手测试」提供语音试听和捉鬼测试模式。试听不改变定时提醒或游戏提醒的播报开关。捉鬼测试模式默认关闭，偏好保存在本机，不随助手数据备份。开启后回到捉鬼助手即可用测试文本验证 `match.ts` 和 `TaskCoordinate.vue`。启动实时识别时清空测试结果并隐藏表单；停止后按偏好恢复表单。
+
+游戏提醒的截图识别界面和请求状态分别由 `recognition/ScreenshotOcr.vue` 和 `recognition/use-screenshot-ocr.ts` 负责，接受 `OcrEngine` 并输出统一的文字行。更换前端端口实现见 `src/desktop/ocr.ts` 与 `src/desktop/window-capture.ts`。原生 OCR 引擎变更时保留 `OcrResult` 契约。验收见 [recognition.spec.ts](../tests/recognition.spec.ts)。
 
 视觉调整先看功能目录的 `theme.css`（`.fantasy-theme`）；业务页面复用 `src/ui` 的基础控件。静态素材的出处和授权边界分别见[速记图标](../src/features/fantasy-assistant/item-icons/README.md)、[角色图标](../public/game/icons/README.md)和[地图](../public/game/maps/README.md)。本项目的分发许可不自动覆盖游戏素材。
 
@@ -30,9 +32,9 @@ Aye 按自身的数据结构、界面和权限实现梦幻助手。识别模块�
 | 游戏提醒 | [应用组合层](../src/app/pages.ts)创建，提醒页与[顶栏](../src/app/App.vue)共享 | 离开页面仍在监听。顶栏可关闭当前通知，也可单独停止监听。返回提醒页复用原会话，不重新启动。 |
 | 捉鬼助手 | [识别组件](../src/features/fantasy-assistant/recognition/WindowRecognition.vue)创建 | 离开页面时释放。若游戏提醒正在启动或监听，先请求确认；取消保留提醒，确认则等待提醒停止后再启动捉鬼。 |
 
-两个实时助手和简体中文截图统一使用 ncnn / Vulkan。「游戏提醒 → 截图文字识别」可上传 PNG 或 JPEG，查看识别原文。实时监听在上一轮返回后立即读取下一帧，OCR 忙时等待 40 毫秒重试。设置面板显示从发出请求到收到结果的耗时，以及最近两次成功结果之间的间隔，首轮间隔显示为「—」。安装或打包 Vulkan 工作进程用[资源准备说明](../tools/chat-ocr/README.md)。
+两个实时助手和简体中文截图统一使用 ncnn / Vulkan。「游戏提醒 → 截图文字识别」可上传 PNG 或 JPEG，查看识别原文。实时监听在上一轮返回后立即读取下一帧，OCR 忙时等待 40 毫秒重试。安装或打包 Vulkan 工作进程用[资源准备说明](../tools/chat-ocr/README.md)。
 
-「识别详情」「使用说明」和「封妖地图」统一复用组件库 `Disclosure` 的箭头与收合过渡；开启减少动态效果时即时切换。封妖地图收合后保留筛选及已选数量，键盘 Enter／空格均可操作。
+任务地图和最近提醒下方共用[识别文字](../src/features/fantasy-assistant/recognition/RecognitionTranscript.vue)，默认收起。展开查看最新帧原文、读取时间、行数、请求耗时和两次成功结果的间隔，首轮间隔显示为「—」。原文不受任务解析或提醒筛选影响。「识别文字」「使用说明」和「封妖地图」统一复用 `Disclosure`，支持 Enter／空格和减少动态效果。
 
 ## 本机数据与备份
 

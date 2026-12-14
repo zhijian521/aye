@@ -11,8 +11,8 @@ import { accountTotals, estimateLegacyConsignment, formatMoney, parseMoney, yuan
 
 type Mode = 'accounts' | 'prices' | 'warehouse'
 type Action = 'account' | 'price' | 'stock' | 'correct-price' | 'delete-price'
-const props = defineProps<{ title: string; mode: Mode; store?: EconomyStore; embedded?: boolean }>()
-const emit = defineEmits<{ reference: [row: PricePoint]; busy: [locked: boolean] }>()
+const props = defineProps<{ title: string; mode: Mode; store?: EconomyStore }>()
+const emit = defineEmits<{ reference: [row: PricePoint] }>()
 const month = ref(today().slice(0, 7))
 const account = shallowRef<AccountEntry[]>([])
 const prices = shallowRef<PricePoint[]>([])
@@ -312,12 +312,11 @@ function abandon() {
 
 watch(month, load, { immediate: true })
 watch([accountHistory, historyMonth], loadAccountHistory)
-watch(locked, (value) => { if (props.embedded) emit('busy', value) })
 </script>
 
 <template>
   <div class="economy-page">
-    <PageHeading v-if="!embedded" :title="title">
+    <PageHeading :title="title">
       <template v-if="store" #actions>
         <Button v-if="mode === 'accounts'" aria-haspopup="dialog" @click="accountHistory = true"><template #icon><HistoryIcon class="zj-icon" /></template>历史</Button>
         <Button v-if="mode === 'accounts'" aria-haspopup="dialog" @click="warehouseOpen = true"><template #icon><ArchiveIcon class="zj-icon" /></template>仓库</Button>
@@ -329,9 +328,6 @@ watch(locked, (value) => { if (props.embedded) emit('busy', value) })
     </PageHeading>
     <SurfacePanel v-if="!store" as="section" variant="quiet" class="economy-panel">请在 Aye 桌面应用中管理{{ title }}。</SurfacePanel>
     <template v-else>
-      <div v-if="embedded" class="economy-controls">
-        <Button variant="primary" :disabled="loading || !!warning" @click="start('stock')">新物品入库</Button>
-      </div>
       <div v-if="mode === 'prices'" class="economy-controls">
         <TextField v-model="query" label="搜索物品" placeholder="搜索物品、分类或备注" inputmode="search" />
         <SelectField v-model="category" label="分类" :options="categoryOptions" />

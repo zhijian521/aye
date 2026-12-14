@@ -2,7 +2,7 @@ import { onBeforeUnmount, ref, shallowRef } from 'vue'
 
 import type { OcrEngine, OcrLanguage, OcrResult } from '../../../contracts/ocr'
 
-const maxBytes = 8 * 1024 * 1024
+export const maxScreenshotBytes = 8 * 1024 * 1024
 const timeoutMs = 20_000
 const errors: Readonly<Record<string, string>> = {
   unsupported: '当前平台未提供离线 OCR。仍可粘贴文字试用匹配。',
@@ -13,9 +13,12 @@ const errors: Readonly<Record<string, string>> = {
   'vulkan-unavailable': 'Vulkan OCR 暂不可用，请检查显卡驱动和识别资源。',
 }
 
-export function useScreenshotOcr(getEngine: () => OcrEngine | undefined) {
+export function useScreenshotOcr<T extends OcrResult = OcrResult>(
+  getEngine: () => OcrEngine | undefined,
+  process?: (response: OcrResult, file: File, engine: OcrEngine) => Promise<T>,
+) {
   const file = shallowRef<File | null>(null)
-  const result = shallowRef<OcrResult>()
+  const result = shallowRef<T | OcrResult>()
   const busy = ref(false)
   const message = ref('')
   let run = 0
@@ -38,7 +41,7 @@ export function useScreenshotOcr(getEngine: () => OcrEngine | undefined) {
     const input = file.value
     const engine = getEngine()
     if (!engine || !input || busy.value) return
-    if (input.size > maxBytes) {
+    if (input.size > maxScreenshotBytes) {
       message.value = errors['image-too-large']
       return
     }
@@ -54,7 +57,9 @@ export function useScreenshotOcr(getEngine: () => OcrEngine | undefined) {
       const bytes = new Uint8Array(await input.arrayBuffer())
       if (request !== run) return
       const response = await engine.recognize(bytes, language)
-      if (request === run) result.value = response
+      if (request !== run) return
+      const output = process ? await process(response, input, engine) : response
+      if (request === run) result.value = output
     } catch (error) {
       if (request === run) {
         const code = typeof error === 'string' ? error : ''

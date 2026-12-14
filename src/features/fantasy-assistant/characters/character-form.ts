@@ -15,7 +15,7 @@ type EditableDraft = Omit<CharacterDraft, 'level' | 'metrics' | 'equipment' | 'p
 export function createForm(draft?: CharacterDraft): EditableDraft {
   if (!draft) return {
     id: crypto.randomUUID(), name: '', server: '', school: '', guild: '', gameId: '', level: null,
-    metrics: [], equipment: [], pets: [], archived: false,
+    metrics: [], equipment: [], pets: [],
   }
   return {
     ...draft, gameId: draft.gameId ?? '', guild: draft.guild ?? '',
@@ -63,6 +63,7 @@ export function validateForm(form: EditableDraft, original?: CharacterDraft): Fo
     for (const [assetIndex, item] of assets[pane].entries()) {
       const focus = { pane, assetIndex }
       if (!item.name) return { error: t('fantasy.roster.required'), ...focus }
+      if (Array.from(item.details).length > 1000) return { error: t('fantasy.assets.detailsLimit'), ...focus }
       if (item.level != null && (!Number.isInteger(item.level) || item.level < 0 || item.level > 200)) {
         return { error: t('fantasy.roster.assetLevel'), ...focus }
       }

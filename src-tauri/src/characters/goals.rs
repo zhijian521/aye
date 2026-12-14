@@ -279,7 +279,7 @@ fn create(db: &mut Connection, draft: GoalDraft) -> Result<GoalRecord> {
     }
     for member in members {
         let character = super::find_profile(&tx, member)?;
-        if !character.is_some_and(|item| !item.draft.archived) {
+        if character.is_none() {
             return Err(CharacterError::InvalidInput);
         }
     }
@@ -487,7 +487,7 @@ mod tests {
         let mut db = super::super::open(Path::new(":memory:")).unwrap();
         let character = serde_json::from_value(serde_json::json!({
             "id": "member", "name": "角色", "server": "", "school": "", "level": 100,
-            "metrics": [], "equipment": [], "pets": [], "archived": false,
+            "metrics": [], "equipment": [], "pets": [],
         }))
         .unwrap();
         super::super::save(&mut db, character, 0).unwrap();

@@ -44,7 +44,18 @@ pub struct CharacterDraft {
     metrics: Vec<Metric>,
     equipment: Vec<Asset>,
     pets: Vec<Asset>,
-    archived: bool,
+    // 兼容旧档案、成长快照和备份。归档标记不再写出，也不参与版本比对。
+    #[serde(
+        default,
+        rename = "archived",
+        skip_serializing,
+        deserialize_with = "ignore_archive"
+    )]
+    legacy_archive: (),
+}
+
+fn ignore_archive<'de, D: serde::Deserializer<'de>>(input: D) -> std::result::Result<(), D::Error> {
+    bool::deserialize(input).map(drop)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -349,7 +360,7 @@ fn save_in_transaction(
     })
 }
 
-fn remove_archived(db: &mut Connection, id: &str, expected_revision: u32) -> Result<()> {
+fn remove_profile(db: &mut Connection, id: &str, expected_revision: u32) -> Result<()> {
     if !valid_id(id) || expected_revision == 0 {
         return Err(CharacterError::InvalidInput);
     }
@@ -361,16 +372,8 @@ fn remove_archived(db: &mut Connection, id: &str, expected_revision: u32) -> Res
         .map_err(|_| CharacterError::StorageUnavailable)?;
     // 和点卡关联、目标写入互斥，检查完成后才删除两个表中的记录。
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let current = tx
-        .query_row(
-            "SELECT revision, saved_at, draft FROM character_profiles WHERE id=?1",
-            [id],
-            profile,
-        )
-        .optional()?;
-    if !current
-        .is_some_and(|p| p.draft.id == id && p.revision == expected_revision && p.draft.archived)
-    {
+    let current = find_profile(&tx, id)?;
+    if !current.is_some_and(|p| p.draft.id == id && p.revision == expected_revision) {
         return Err(CharacterError::RevisionConflict);
     }
     if goals::references(&tx, id)?
@@ -427,12 +430,8 @@ pub async fn save_character(
 }
 
 #[tauri::command]
-pub async fn remove_archived_character(
-    app: AppHandle,
-    id: String,
-    expected_revision: u32,
-) -> Result<()> {
-    with_db(app, move |db| remove_archived(db, &id, expected_revision)).await
+pub async fn remove_character(app: AppHandle, id: String, expected_revision: u32) -> Result<()> {
+    with_db(app, move |db| remove_profile(db, &id, expected_revision)).await
 }
 
 #[cfg(test)]
@@ -451,7 +450,7 @@ mod tests {
             metrics: Vec::new(),
             equipment: Vec::new(),
             pets: Vec::new(),
-            archived: false,
+            legacy_archive: (),
         }
     }
 
@@ -481,21 +480,36 @@ mod tests {
     }
 
     #[test]
-    fn archive_survives_reopen_and_removal_checks_references_and_revision() {
+    fn old_archive_flags_do_not_hide_profiles_or_change_revisions() {
+        let role = draft(Some(99));
+        let mut raw = serde_json::to_value(&role).unwrap();
+        assert!(raw.get("archived").is_none());
+        for archived in [true, false] {
+            raw["archived"] = serde_json::json!(archived);
+            let loaded: CharacterDraft = serde_json::from_value(raw.clone()).unwrap();
+            assert_eq!(loaded, role);
+            assert!(serde_json::to_value(loaded)
+                .unwrap()
+                .get("archived")
+                .is_none());
+        }
+    }
+
+    #[test]
+    fn direct_removal_checks_references_and_revision_after_reopen() {
         let dir = std::env::temp_dir().join(format!("aye-roster-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         let path = dir.join("characters.sqlite3");
-        let remove = |rev| remove_archived(&mut open(&path).unwrap(), "one", rev);
+        let remove = |rev| remove_profile(&mut open(&path).unwrap(), "one", rev);
         let mut db = open(&path).unwrap();
         let mut role = save(&mut db, draft(None), 0).unwrap().draft;
-        assert_eq!(remove(1), Err(CharacterError::RevisionConflict));
+        assert_eq!(remove(0), Err(CharacterError::InvalidInput));
         role.guild = Some("帮".repeat(61));
         assert_eq!(
             save(&mut db, role.clone(), 1),
             Err(CharacterError::InvalidInput)
         );
         role.guild = Some(" 云间 ".into());
-        role.archived = true;
         save(&mut db, role, 1).unwrap();
         drop(db);
         let db = open(&path).unwrap();

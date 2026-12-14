@@ -651,7 +651,7 @@ test('growth plans hydrate role data, separate resource totals, and never persis
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const writes: string[] = []
   const base: CharacterDraft = {
-    id: 'sample', name: '测试角色甲', server: '', school: '大唐官府', level: 120, archived: false,
+    id: 'sample', name: '测试角色甲', server: '', school: '大唐官府', level: 120,
     metrics: [{ group: 'attributes', name: '人物经验', value: 20 }, { group: 'school-skills', name: '为官之道', value: 50 },
       { group: 'life-skills', name: '强身术', value: 5 }, { group: 'training', name: '攻击修炼', value: 3 }],
     equipment: [], pets: [{ name: '测试召唤兽', level: 10, details: '' }],

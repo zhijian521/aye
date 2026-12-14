@@ -7,10 +7,6 @@ import { metricKey } from './metrics'
 type Value = string | number | null | undefined
 export type GrowthRow = { label: string; before: Value; after: Value; delta?: number }
 
-export function profileStatus(draft: CharacterDraft) {
-  return t(draft.archived ? 'fantasy.roster.archivedState' : 'fantasy.roster.active')
-}
-
 export function assetText(item: CharacterAsset) {
   const portrait = item.portrait && (portraitName(item.portrait) ?? t('fantasy.assets.unknown'))
   return [item.name, assetSummary(item), portrait, item.details].filter(Boolean).join(' · ')
@@ -40,7 +36,6 @@ export function compareProfiles(before: CharacterDraft, after: CharacterDraft) {
     add(t(`fantasy.roster.${field}`), before[field], after[field])
   }
   add(t('fantasy.growth.level'), before.level, after.level)
-  add(t('fantasy.roster.status'), profileStatus(before), profileStatus(after))
   const first = new Map(before.metrics.map(row => [metricKey(row), row]))
   const last = new Map(after.metrics.map(row => [metricKey(row), row]))
   for (const key of new Set([...first.keys(), ...last.keys()])) {

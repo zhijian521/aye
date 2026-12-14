@@ -12,9 +12,9 @@ export const metricPanes = {
 } satisfies Record<Group, string>
 
 const attributeSections = rules.attributes.map(({ labels }) => [...labels])
-attributeSections[0].push('人物经验')
+export const experienceFields = ['人物经验', '升级所需经验'].map(name => ({ group: 'attributes', name } as const))
 const catalog = {
-  attributes: attributeSections.flat(),
+  attributes: [...attributeSections.flat(), ...experienceFields.map(field => field.name)],
   training: rules.trainings[0].rows.map(row => row.name),
   'pet-training': rules.trainings[1].rows.map(row => row.name),
   'life-skills': skills.life,

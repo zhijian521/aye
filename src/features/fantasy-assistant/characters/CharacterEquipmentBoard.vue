@@ -5,6 +5,7 @@ import type { CharacterAsset } from '../../../contracts/characters'
 import { t } from '../../../localization'
 import CharacterIcon from './CharacterIcon.vue'
 import { vTooltip } from '../../../ui'
+import CharacterGearPreview from './CharacterGearPreview.vue'
 import { gearBrief } from './asset-readouts'
 import { equipmentIcon, equipmentSlot, gearSlots } from './game-icons'
 
@@ -25,14 +26,16 @@ const other = computed(() => {
 <template>
   <ul class="gear-board" :aria-label="t('fantasy.assets.slots')">
     <li v-for="cell in cells" :key="cell.id" :style="{ gridColumn: cell.col, gridRow: cell.row }">
-      <button type="button" class="gear-slot" :class="{ empty: !cell.asset }" aria-haspopup="dialog"
-        :aria-label="cell.asset ? t('fantasy.assets.inspect', { slot: cell.name, name: cell.asset.name }) : t('fantasy.assets.enter', { slot: cell.name })"
-        v-tooltip="cell.asset ? `${cell.name} · ${cell.asset.name}` : cell.name"
-        @click="cell.asset ? emit('inspect', cell.asset) : emit('add', cell.id)">
-        <span class="gear-part">{{ cell.name }}</span>
-        <span class="gear-icon"><CharacterIcon :src="cell.image" :fallback="cell.name.slice(-1)" width="46" height="46" /></span>
-        <span class="gear-name">{{ cell.asset?.name ?? t('fantasy.assets.vacant') }}</span>
-      </button>
+      <CharacterGearPreview v-slot="{ triggerAttrs }" :asset="cell.asset">
+        <button v-bind="triggerAttrs" type="button" class="gear-slot" :class="{ empty: !cell.asset }" aria-haspopup="dialog"
+          :aria-label="cell.asset ? t('fantasy.assets.inspect', { slot: cell.name, name: cell.asset.name }) : t('fantasy.assets.enter', { slot: cell.name })"
+          v-tooltip="cell.asset ? undefined : cell.name"
+          @click="cell.asset ? emit('inspect', cell.asset) : emit('add', cell.id)">
+          <span class="gear-part">{{ cell.name }}</span>
+          <span class="gear-icon"><CharacterIcon :src="cell.image" :fallback="cell.name.slice(-1)" width="46" height="46" /></span>
+          <span class="gear-name">{{ cell.asset?.name ?? t('fantasy.assets.vacant') }}</span>
+        </button>
+      </CharacterGearPreview>
     </li>
     <li class="gear-stage">
       <div class="stage-frame" aria-hidden="true"><span v-for="index in 4" :key="index" /></div>
@@ -51,18 +54,20 @@ const other = computed(() => {
   </ul>
   <div v-if="other.length" class="gear-other">
     <span>{{ t('fantasy.assets.other') }}</span>
-    <button v-for="(asset, index) in other" :key="index" type="button" class="gear-slot" aria-haspopup="dialog" @click="emit('inspect', asset)">{{ asset.name }}</button>
+    <CharacterGearPreview v-for="(asset, index) in other" :key="index" v-slot="{ triggerAttrs }" :asset="asset">
+      <button v-bind="triggerAttrs" type="button" class="gear-slot" aria-haspopup="dialog" @click="emit('inspect', asset)">{{ asset.name }}</button>
+    </CharacterGearPreview>
   </div>
 </template>
 
 <style scoped>
 .gear-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0; margin: 0; list-style: none; }
 .gear-slot { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; align-items: center; gap: 3px; inline-size: 100%; block-size: 100%; min-inline-size: 0; min-block-size: 96px; padding: 7px; border: 0; border-radius: var(--zj-radius); background: var(--mh-tool-highlight); box-shadow: var(--zj-inset-shadow); color: inherit; font: inherit; font-size: 12px; }
-.gear-slot:hover { background: var(--zj-menu-hover); }
+.gear-slot:is(:hover, :focus-visible) .gear-part { color: var(--zj-focus); }
 .gear-slot:focus-visible { outline: 2px solid var(--zj-focus); }
 .gear-icon { display: grid; place-items: center; font-size: 20px; min-block-size: 46px; }
 .gear-slot :deep(img) { max-inline-size: 100%; object-fit: contain; }
-.gear-slot.empty .gear-icon { opacity: .45; }
+.gear-slot.empty:not(:hover, :focus-visible) .gear-icon { opacity: .45; }
 .gear-part, .empty .gear-name, .dim, .gear-other > span { color: var(--zj-muted); }
 .gear-name { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gear-stage { position: relative; display: grid; place-items: center; grid-area: 2 / 2 / 4 / 4; padding: 6px; min-inline-size: 0; }

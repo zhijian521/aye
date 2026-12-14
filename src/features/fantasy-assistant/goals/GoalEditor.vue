@@ -25,9 +25,8 @@ const metricKey = ref('')
 const invalid = ref('')
 const modes = computed(goalModes)
 const manual = computed(() => ['manual', 'money', 'gear'].includes(mode.value))
-const roster = computed(() => props.characters.filter(p => !p.draft.archived))
-const rosterOptions = computed(() => roster.value.map(({ draft }) => ({ value: draft.id, label: props.labels.get(draft.id) ?? draft.name })))
-const selected = computed(() => roster.value.filter(p => members.value.includes(p.draft.id)))
+const rosterOptions = computed(() => props.characters.map(({ draft }) => ({ value: draft.id, label: props.labels.get(draft.id) ?? draft.name })))
+const selected = computed(() => props.characters.filter(p => members.value.includes(p.draft.id)))
 const options = computed(() => metricChoices(selected.value))
 const metric = computed(() => mode.value === 'metric' ? options.value.find(o => o.value === metricKey.value)?.metric : null)
 const current = computed(() => {
@@ -42,7 +41,7 @@ const current = computed(() => {
 const newItem = (index: number) => ({ characterId: rosterOptions.value[index]?.value ?? rosterOptions.value[0]?.value ?? '',
   metricKey: rosterOptions.value[index] ? ':level' : '', target: '' })
 const combo = ref([newItem(0), newItem(1)])
-const comboOptions = computed(() => new Map(roster.value.filter(p => combo.value.some(item => item.characterId === p.draft.id)).map(profile => [profile.draft.id, [
+const comboOptions = computed(() => new Map(props.characters.filter(p => combo.value.some(item => item.characterId === p.draft.id)).map(profile => [profile.draft.id, [
   { value: ':level', metric: null, label: t('fantasy.goals.rank') }, ...metricChoices([profile]),
 ]])))
 
@@ -112,20 +111,20 @@ function save() {
         <TextField v-model="name" :label="t('fantasy.goals.name')" maxlength="60" autofocus required />
         <SelectField v-model="mode" :label="t('fantasy.goals.source')" :options="modes" @update:model-value="invalid = ''" />
         <div v-if="mode === 'combo'" class="wide" role="group" :aria-label="t('fantasy.goals.items')">
-          <span v-if="!roster.length">{{ t('fantasy.goals.noRoles') }}</span>
+          <span v-if="!characters.length">{{ t('fantasy.goals.noRoles') }}</span>
           <div v-for="(item, i) in combo" :key="i" class="item">
             <SelectField v-model="item.characterId" :label="t('fantasy.goals.roleN', { n: i + 1 })" :options="rosterOptions" required truncate @update:model-value="changeMember(i)" />
             <SelectField v-model="item.metricKey" :label="t('fantasy.goals.metricN', { n: i + 1 })" :options="itemOptions(i)" :placeholder="t('fantasy.goals.choose')" required truncate />
             <TextField v-model="item.target" :label="t('fantasy.goals.targetN', { n: i + 1 })" inputmode="numeric" maxlength="9" required />
             <IconButton :icon="TrashIcon" :disabled="combo.length <= 2" :label="t('fantasy.goals.removeN', { n: i + 1 })" @click="combo.splice(i, 1)" />
           </div>
-          <Button :disabled="!roster.length || combo.length >= 150" @click="combo.push(newItem(combo.length)); changeMember(combo.length - 1)"><template #icon><PlusIcon class="zj-icon" /></template>{{ t('fantasy.goals.addItem') }}</Button>
+          <Button :disabled="!characters.length || combo.length >= 150" @click="combo.push(newItem(combo.length)); changeMember(combo.length - 1)"><template #icon><PlusIcon class="zj-icon" /></template>{{ t('fantasy.goals.addItem') }}</Button>
         </div>
         <template v-else>
           <div class="wide" role="group" :aria-label="t('fantasy.goals.members')">
             <span class="zj-field-label">{{ t(manual ? 'fantasy.goals.optional' : 'fantasy.goals.participants') }}</span>
             <div class="members">
-              <span v-if="!roster.length">{{ t('fantasy.goals.noRoles') }}</span>
+              <span v-if="!characters.length">{{ t('fantasy.goals.noRoles') }}</span>
               <Checkbox v-for="role in rosterOptions" :key="role.value" :model-value="members.includes(role.value)" :label="role.label" @update:model-value="toggle(role.value, $event)" />
             </div>
           </div>

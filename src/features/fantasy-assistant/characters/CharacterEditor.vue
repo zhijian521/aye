@@ -1,35 +1,52 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, useId } from 'vue'
+import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 
 import type { CharacterProfile, CharacterStore } from '../../../contracts/characters'
 import type { OcrEngine } from '../../../contracts/ocr'
 import { t } from '../../../localization'
-import { Button, Dialog, Tabs, TextField } from '../../../ui'
-import { PlusIcon } from '../../../ui/icons'
+import { Button, Dialog, IconButton, SurfacePanel, Tabs, TextField } from '../../../ui'
+import { MinusIcon, PlusIcon } from '../../../ui/icons'
+import CharacterAssetPicker from './CharacterAssetPicker.vue'
 import CharacterAssetEditor from './CharacterAssetEditor.vue'
-import CharacterMetricReview from './CharacterMetricReview.vue'
+import CharacterExperience from './CharacterExperience.vue'
+import CharacterImport from './CharacterImport.vue'
 import CharacterMetrics from './CharacterMetrics.vue'
-import { editAsset, type AssetGroup } from './assets'
+import { editAsset, type EditableAsset, type AssetGroup } from './assets'
 import { createForm, validateForm } from './character-form'
-import type { Change } from './metric-review'
-import { metricPanes, setMetric, type MetricKey } from './metrics'
+import type { AssetImport } from './ocr/asset-panels'
+import type { MetricImport } from './ocr/metric-import'
+import { experienceFields, metricKey, metricLimit, metricPanes, setMetric, type MetricKey } from './metrics'
 import { schoolNames } from './schools'
 
 const props = defineProps<{ store: CharacterStore; engine?: OcrEngine; panes: { id: string; label: string }[] }>()
 const emit = defineEmits<{ saved: [profile: CharacterProfile] }>()
 const original = shallowRef<CharacterProfile>()
 const editing = ref(false)
+const quick = shallowRef<MetricKey>()
+const selectedIndex = ref({ equipment: 0, pets: 0 })
 const editorPane = ref('attrs')
 const form = ref(createForm())
 const editorForm = ref<HTMLFormElement>()
 const editorId = useId()
 const saving = ref(false)
 const saveError = ref('')
+const importer = ref<InstanceType<typeof CharacterImport>>()
 const metricBoard = ref<InstanceType<typeof CharacterMetrics>>()
 const assetGroup = computed<AssetGroup>(() => editorPane.value === 'pets' ? 'pets' : 'equipment')
 const hasMetrics = computed(() => Object.values(metricPanes).some(p => p === editorPane.value))
 
+const index = computed(() => selectedIndex.value[assetGroup.value])
+const activeAsset = computed(() => form.value[assetGroup.value][index.value])
+const quickExperience = computed(() => quick.value && metricKey(quick.value) === metricKey(experienceFields[0]))
+const quickValue = computed({
+  get: () => String(form.value.metrics.find(row => quick.value && metricKey(row) === metricKey(quick.value))?.value ?? ''),
+  set: value => { if (quick.value) setMetric(form.value.metrics, quick.value, value) },
+})
+watch([editorPane, index], () => editorForm.value?.querySelector('.draft-card')?.scrollTo(0, 0), { flush: 'post' })
+
 function openEditor(profile?: CharacterProfile, pane = 'attrs') {
+  selectedIndex.value = { equipment: 0, pets: 0 }
+  quick.value = undefined
   editorPane.value = pane
   original.value = profile
   form.value = createForm(profile?.draft)
@@ -39,17 +56,27 @@ function openEditor(profile?: CharacterProfile, pane = 'attrs') {
 
 function editItem(profile: CharacterProfile, pane: AssetGroup, index: number) {
   openEditor(profile, pane)
-  void focusEditRow(`asset-${index}`)
+  void selectAsset(index)
+}
+
+function isBlankAsset(row: EditableAsset) {
+  return !row.name && !row.details && !row.portrait && !row.skillsInput && (row.level == null || row.level === '')
 }
 
 async function addAsset(group: AssetGroup, slot = '') {
   const rows = form.value[group]
+  // Switching between vacant slots should not leave a stack of required blank items.
+  if (slot && activeAsset.value && isBlankAsset(activeAsset.value)) {
+    activeAsset.value.slot = slot
+    await selectAsset(index.value)
+    return
+  }
   if (rows.length >= 30) {
     saveError.value = t('fantasy.assets.limit')
     return
   }
   rows.push({ ...editAsset(), slot })
-  await focusEditRow(`asset-${rows.length - 1}`)
+  await selectAsset(rows.length - 1)
 }
 
 function startAsset(profile: CharacterProfile, group: AssetGroup, slot = '') {
@@ -57,36 +84,73 @@ function startAsset(profile: CharacterProfile, group: AssetGroup, slot = '') {
   void addAsset(group, slot)
 }
 
-async function editMetric(profile: CharacterProfile, row: MetricKey) {
+function editMetric(profile: CharacterProfile, row: MetricKey) {
   openEditor(profile, metricPanes[row.group])
-  await nextTick()
-  metricBoard.value?.focusField(row)
+  quick.value = row
 }
 
-async function focusEditRow(key: string) {
+async function fullEditor() {
+  const row = quick.value
+  quick.value = undefined
   await nextTick()
-  editorForm.value?.querySelector<HTMLElement>(`[data-edit-row="${key}"] input`)?.focus()
+  if (row) metricBoard.value?.focusField(row)
 }
 
-function applyChanges(changes: Change[]) {
-  for (const change of changes) {
-    if (change.field) setMetric(form.value.metrics, change.field, change.after)
-    else if (change.key === 'name') form.value.name = String(change.after)
-    else if (change.key === 'level') form.value.level = Number(change.after)
+async function selectAsset(i: number) {
+  selectedIndex.value[assetGroup.value] = i
+  await nextTick()
+  editorForm.value?.querySelector<HTMLInputElement>('.asset-row input')?.focus()
+}
+
+function removeAsset() {
+  const rows = form.value[assetGroup.value]
+  rows.splice(index.value, 1)
+  selectedIndex.value[assetGroup.value] = Math.max(0, Math.min(index.value, rows.length - 1))
+  void nextTick(() => editorForm.value?.querySelector<HTMLElement>('.asset-picker [aria-pressed="true"], .add-asset')?.focus())
+}
+
+function importAsset({ group, asset }: AssetImport) {
+  const rows = form.value[group]
+  const imported = editAsset(asset, group)
+  // 连续粘贴同一张图只定位原条目，不覆盖手工修改的数据。
+  const same = rows.findIndex(row => row.name === imported.name && row.slot === imported.slot && row.level === imported.level
+    && row.details === imported.details && row.portrait === imported.portrait && row.skillsInput === imported.skillsInput)
+  const empty = same >= 0 ? same : rows.findIndex(row => isBlankAsset(row) && (!row.slot || row.slot === imported.slot))
+  if (empty < 0 && rows.length >= 30) {
+    saveError.value = t('fantasy.assets.limit')
+    return
   }
+  const index = empty < 0 ? rows.length : empty
+  if (same < 0) rows[index] = imported
+  editorPane.value = group
+  saveError.value = ''
+  void selectAsset(index)
+}
+
+function applyChanges({ basics, metrics, pane }: MetricImport) {
+  Object.assign(form.value, basics)
+  for (const field of metrics) setMetric(form.value.metrics, field, field.value)
+  editorPane.value = pane
   saveError.value = ''
 }
 
 async function save() {
-  if (saving.value) return
+  if (saving.value || importer.value?.busy) return
   const result = validateForm(form.value, original.value?.draft)
   if ('error' in result) {
     saveError.value = result.error
+    const invalid = result.metric && metricKey(result.metric)
+    if (quick.value && invalid && (metricKey(quick.value) === invalid || (quickExperience.value && invalid === metricKey(experienceFields[1])))) {
+      const inputs = editorForm.value?.querySelectorAll('input')
+      inputs?.[quickExperience.value && invalid === metricKey(experienceFields[1]) ? 1 : 0]?.focus()
+      return
+    }
+    quick.value = undefined
     if (result.pane) editorPane.value = result.pane
     await nextTick()
     if (result.metric) metricBoard.value?.focusField(result.metric)
     if (result.field) editorForm.value?.querySelector<HTMLInputElement>(`input[name="${result.field}"]`)?.focus()
-    if (result.assetIndex !== undefined) await focusEditRow(`asset-${result.assetIndex}`)
+    if (result.assetIndex !== undefined) await selectAsset(result.assetIndex)
     return
   }
   saveError.value = ''
@@ -108,56 +172,91 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
 </script>
 
 <template>
-  <Dialog class="character-editor" v-model:open="editing" :title="t(original ? 'fantasy.roster.editTitle' : 'fantasy.roster.add')" size="lg" :dismissible="!saving">
-    <form :id="editorId" ref="editorForm" class="character-form" novalidate @submit.prevent="save">
-      <Tabs v-model="editorPane" :items="panes" :label="t('fantasy.roster.editorSections')" :focus-panel="false">
-        <div class="character-form character-pane">
-          <div v-if="editorPane === 'attrs'" class="character-fields character-basics">
-            <TextField v-model="form.name" name="name" :label="t('fantasy.roster.name')" maxlength="60" required autofocus :disabled="saving" />
-            <TextField v-model="form.server" :label="t('fantasy.roster.server')" maxlength="60" :disabled="saving" />
-            <TextField v-model="form.gameId" name="gameId" :label="t('fantasy.roster.gameId')" :placeholder="t('fantasy.roster.idHint')" inputmode="numeric" :disabled="saving" />
-            <TextField v-model="form.school" :label="t('fantasy.roster.school')" list="mh-schools" maxlength="60" :disabled="saving" />
-            <datalist id="mh-schools"><option v-for="name in schoolNames" :key="name" :value="name" /></datalist>
-            <TextField v-model="form.guild" :label="t('fantasy.roster.guild')" maxlength="60" :disabled="saving" />
-            <label class="zj-field">
-              <span class="zj-field-label">{{ t('fantasy.roster.level') }}</span>
-              <input v-model.number="form.level" name="level" class="zj-field-control" type="number" min="1" max="200" step="1" :disabled="saving" />
-            </label>
+  <Dialog v-model:open="editing" :class="quick ? 'quick-editor' : 'character-editor'" :size="quick ? 'sm' : 'lg'" :dismissible="!saving"
+    :title="quick ? t('fantasy.metrics.quick', { name: quick.name }) : t(original ? 'fantasy.roster.editTitle' : 'fantasy.roster.add')">
+    <form v-if="editing" :id="editorId" ref="editorForm" novalidate @submit.prevent="save">
+      <CharacterExperience v-if="quickExperience" :metrics="form.metrics" :disabled="saving" editing autofocus />
+      <div v-else-if="quick" class="quick-field">
+        <IconButton variant="secondary" size="sm" :icon="MinusIcon" :label="t('fantasy.metrics.minus')" :disabled="saving || !(Number(quickValue) > 0)" @click="quickValue = String(Number(quickValue) - 1)" />
+        <TextField v-model="quickValue" autofocus inputmode="numeric" :label="quick.name" presentation="large" :disabled="saving" />
+        <IconButton variant="secondary" size="sm" :icon="PlusIcon" :label="t('fantasy.metrics.plus')" :disabled="saving || !(Number(quickValue) < metricLimit(quick))" @click="quickValue = String(Number(quickValue) + 1)" />
+      </div>
+      <div v-else class="character-form">
+        <label class="game-id">{{ t('fantasy.roster.gameId') }}
+          <input v-model="form.gameId" name="gameId" class="zj-field-control" :placeholder="t('fantasy.roster.idHint')" inputmode="numeric" :disabled="saving" />
+        </label>
+        <Tabs v-model="editorPane" class="editor-tabs character-tabs" :items="panes" :label="t('fantasy.roster.editorSections')" :focus-panel="false">
+          <div class="capture-column">
+            <CharacterAssetPicker v-if="!hasMetrics" :group="assetGroup" :rows="form[assetGroup]" :selected="index" :disabled="saving"
+              @select="selectAsset" @add="addAsset(assetGroup, $event)" />
+            <CharacterImport ref="importer" :draft="form" :engine="engine" :disabled="saving" @apply="applyChanges" @asset="importAsset" />
           </div>
-          <CharacterMetricReview v-if="editing && hasMetrics" :draft="form" :engine="engine" :disabled="saving" @apply="applyChanges" />
-          <CharacterMetrics v-if="hasMetrics" ref="metricBoard" editing :pane="editorPane" :school="form.school" :metrics="form.metrics" :disabled="saving" />
-          <template v-else>
-            <CharacterAssetEditor v-for="(row, index) in form[assetGroup]" :key="`${assetGroup}-${index}`"
-              :row="row" :group="assetGroup" :n="index + 1" :data-edit-row="`asset-${index}`" :disabled="saving"
-              @remove="form[assetGroup].splice(index, 1)" />
-            <Button class="add-asset" :disabled="saving || form[assetGroup].length >= 30" @click="addAsset(assetGroup)">
-              <template #icon><PlusIcon class="zj-icon" /></template>{{ t(assetGroup === 'pets' ? 'fantasy.assets.addPet' : 'fantasy.assets.addGear') }}
-            </Button>
-          </template>
-        </div>
-      </Tabs>
+          <SurfacePanel variant="raised" class="draft-card">
+            <div v-if="editorPane === 'attrs'" class="character-basics">
+              <TextField v-model="form.name" name="name" :label="t('fantasy.roster.name')" :placeholder="t('fantasy.roster.name')" maxlength="60" required autofocus :disabled="saving" />
+              <input v-model.number="form.level" name="level" class="zj-field-control" type="number" min="1" max="200" step="1" :aria-label="t('fantasy.roster.level')" :placeholder="t('fantasy.roster.shortLevel')" :disabled="saving" />
+              <TextField v-model="form.school" :label="t('fantasy.roster.school')" :placeholder="t('fantasy.roster.school')" list="mh-schools" maxlength="60" :disabled="saving" />
+              <datalist id="mh-schools"><option v-for="name in schoolNames" :key="name" :value="name" /></datalist>
+              <TextField v-model="form.server" :label="t('fantasy.roster.server')" :placeholder="t('fantasy.roster.server')" maxlength="60" :disabled="saving" />
+              <TextField v-model="form.guild" :label="t('fantasy.roster.guild')" :placeholder="t('fantasy.roster.guild')" maxlength="60" :disabled="saving" />
+            </div>
+            <CharacterMetrics v-if="hasMetrics" ref="metricBoard" editing :pane="editorPane" :school="form.school" :metrics="form.metrics" :disabled="saving" />
+            <CharacterAssetEditor v-else-if="activeAsset" :row="activeAsset" :group="assetGroup" :n="index + 1" :disabled="saving" @remove="removeAsset" />
+            <p v-else class="no-asset">{{ t('fantasy.roster.noRecords', { section: t(assetGroup === 'pets' ? 'fantasy.roster.pets' : 'fantasy.roster.equipment') }) }}</p>
+          </SurfacePanel>
+        </Tabs>
+      </div>
     </form>
     <template #footer>
-      <div class="character-actions editor-actions">
+      <div class="editor-actions">
         <span v-if="saveError" role="alert">{{ saveError }}</span>
+        <Button v-if="quick" variant="ghost" size="sm" :disabled="saving" @click="fullEditor">{{ t('fantasy.metrics.full') }}</Button>
         <Button :disabled="saving" @click="editing = false">{{ t('common.cancel') }}</Button>
-        <Button variant="primary" type="submit" :form="editorId" :loading="saving">{{ t('fantasy.roster.save') }}</Button>
+        <Button variant="primary" type="submit" :form="editorId" :disabled="importer?.busy" :loading="saving">{{ t(quick ? 'common.save' : 'fantasy.roster.save') }}</Button>
       </div>
     </template>
   </Dialog>
 </template>
 
 <style scoped>
-.editor-actions { justify-content: end; }
-.editor-actions [role="alert"] { flex: 1 1 200px; font-size: 13px; color: var(--zj-status-danger-ink); }
-.character-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.character-form { display: grid; gap: 12px; overflow-wrap: anywhere; container: character-form / inline-size; }
-.character-basics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-@container character-form (max-width: 530px) { .character-basics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container character-form (max-width: 330px) { .character-basics { grid-template-columns: minmax(0, 1fr); } }
-.character-pane { margin-block-start: 12px; }
+.character-editor.is-lg { --_dialog-width: 53rem; }
 .character-editor :deep(.zj-dialog-frame) { block-size: min(740px, calc(100dvh - 34px)); }
 .character-editor :deep(.zj-dialog-body) { flex: 1; }
-.character-fields { display: grid; gap: 8px; align-items: end; }
-.add-asset { justify-self: start; }
+.character-editor form, .character-form { block-size: 100%; }
+.character-form { position: relative; container: character-form / inline-size; overflow-wrap: anywhere; }
+.editor-tabs { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; block-size: 100%; }
+.editor-tabs :deep(.tab-list) { max-inline-size: calc(100% - 180px); }
+.editor-tabs :deep([role="tabpanel"]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 16px; }
+.game-id { display: flex; align-items: center; gap: 8px; position: absolute; inset: 0 0 auto auto; font-size: 13px; }
+.game-id input { inline-size: 106px; min-block-size: 32px; text-align: center; }
+.capture-column { display: flex; flex-direction: column; min-height: 0; gap: 12px; overflow: auto; padding: 3px; }
+.capture-column, .draft-card { overscroll-behavior: contain; }
+.draft-card { overflow: auto; container: draft / inline-size; }
+.no-asset { display: grid; place-items: center; min-block-size: 100%; margin: 0; color: var(--zj-muted); font-size: 13px; }
+.character-basics { display: grid; grid-template-columns: 1fr 1fr 66px 1fr 1fr; gap: 8px; margin-block-end: 18px; }
+.character-basics > :not(input) { grid-column: span 2; }
+.character-basics > :nth-last-child(2) { grid-column: 1 / 4; }
+.character-basics > :last-child { grid-column: 4 / 6; }
+.character-basics :deep(.zj-field-label) { position: absolute; clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; }
+.character-basics :deep(input) { min-block-size: 31px; font-size: 13px; }
+.character-basics input[type="number"] { text-align: center; padding-inline: 2px; }
+.editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; justify-content: end; }
+.editor-actions [role="alert"] { flex: 1 1 200px; font-size: 13px; color: var(--zj-status-danger-ink); }
+.editor-actions > :first-child:nth-last-child(3) { margin-inline-end: auto; }
+.quick-editor form { container: metrics / inline-size; }
+.quick-field { display: flex; gap: 8px; align-items: end; justify-content: center; }
+.quick-field > button { margin-block-end: 7px; }
+.quick-field :deep(input) { color: var(--zj-focus); }
+@container character-form (max-width: 710px) {
+  .editor-tabs :deep(.tab-list button) { padding-inline: 6px; }
+  .editor-tabs :deep([role="tabpanel"]) { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); gap: 10px; }
+}
+@container character-form (max-width: 580px) {
+  .game-id { position: static; margin-block-end: 8px; }
+  .editor-tabs { block-size: auto; display: block; }
+  .editor-tabs :deep(.tab-list) { max-inline-size: 100%; }
+  .editor-tabs :deep([role="tabpanel"]) { display: flex; flex-direction: column; padding-block: 10px; }
+  .capture-column, .draft-card { overflow: visible; }
+  .draft-card { padding: 12px; }
+}
 </style>

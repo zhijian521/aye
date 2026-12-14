@@ -40,15 +40,15 @@ body { margin: 0; }
   background-image: var(--aye-home-finish, var(--aye-canvas-finish, none));
 }
 .workspace-page:focus { outline: none; }
-.shell-main:has(:is(.project-todos-page, .notes-page, .workbench-dashboard)),
-.workspace-page:has(> .workspace-page-content > :is(.project-todos-page, .notes-page, .workbench-dashboard)),
-.workspace-page-content:has(> :is(.project-todos-page, .notes-page, .workbench-dashboard)) {
+.shell-main:has(:is(.project-todos-page, .notes-page, .workbench-dashboard, .character-page)),
+.workspace-page:has(> .workspace-page-content > :is(.project-todos-page, .notes-page, .workbench-dashboard, .character-page)),
+.workspace-page-content:has(> :is(.project-todos-page, .notes-page, .workbench-dashboard, .character-page)) {
   display: flex;
   flex-direction: column;
   min-block-size: 0;
 }
-.workspace-page:has(> .workspace-page-content > :is(.project-todos-page, .notes-page, .workbench-dashboard)),
-.workspace-page-content:has(> :is(.project-todos-page, .notes-page, .workbench-dashboard)) { flex: 1; }
+.workspace-page:has(> .workspace-page-content > :is(.project-todos-page, .notes-page, .workbench-dashboard, .character-page)),
+.workspace-page-content:has(> :is(.project-todos-page, .notes-page, .workbench-dashboard, .character-page)) { flex: 1; }
 .workspace-page-content:has(> .workbench-dashboard) { flex: 1 0 auto; }
 .workspace-page:has(> .workspace-page-content > .notes-page) { overflow: auto; }
 .workbench:not(.is-desktop) > .workspace:has(:is(.project-todos-page, .workbench-dashboard)) {

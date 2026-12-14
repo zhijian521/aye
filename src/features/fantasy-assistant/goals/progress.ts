@@ -23,8 +23,8 @@ function progressRow(profile: CharacterProfile | undefined, target: number, metr
   const name = draft?.name ?? '不可用角色'
   const recorded = metric ? draft?.metrics.find(row => row.group === metric.group && row.name === metric.name) : undefined
   const applicable = metric?.group !== 'school-skills' || (schoolHasSkill(draft?.school ?? '', metric.name) ?? !!recorded)
-  if (!draft || draft.archived || !applicable) {
-    const reason = !draft ? 'missing' : draft.archived ? 'archived' : 'notApplicable'
+  if (!draft || !applicable) {
+    const reason = !draft ? 'missing' : 'notApplicable'
     return { name, target, value: null, percent: null, state: 'inactive' as const, reason } as const
   }
   const value = metric ? recorded?.value ?? null : draft.level

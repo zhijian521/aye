@@ -1,9 +1,15 @@
-import type { OcrLine } from '../../../contracts/ocr'
-import { matchText, parseMatchInput } from '../recognition/match'
-import { metricKey, metricLimit, metricNames, metricPanes, type Group, type MetricInput, type MetricKey } from './metrics'
+import type { CharacterDraft, CharacterMetric } from '../../../../contracts/characters'
+import type { OcrLine } from '../../../../contracts/ocr'
+import { matchText, parseMatchInput } from '../../recognition/match'
+import { schoolNames } from '../schools'
+import { metricLimit, metricNames, metricPanes, type Group, type MetricKey } from '../metrics'
 
-export type ReviewDraft = { name: string; server: string; gameId: string; level: number | null | ''; school: string; metrics: MetricInput[] }
-export type Change = { key: string; name: string; before?: string | number; after: string | number; field?: MetricKey }
+type Identity = Pick<CharacterDraft, 'name' | 'school' | 'server' | 'gameId'>
+export interface MetricImport {
+  basics: Partial<Pick<CharacterDraft, 'name' | 'school' | 'guild' | 'level'>>
+  metrics: CharacterMetric[]
+  pane: string
+}
 
 // 只拼接同一行的文字块，避免把相邻行的数字当成当前字段的值。
 export function screenshotText(lines: readonly OcrLine[]) {
@@ -20,9 +26,9 @@ export function screenshotText(lines: readonly OcrLine[]) {
 const aliases = new Map([['法术伤害', '法伤'], ['法术防御', '法防']])
 const compact = (text: string) => text.normalize('NFKC').replace(/\s/g, '')
 
-function identityConflict(lines: readonly { text: string }[], draft: ReviewDraft) {
+function identityConflict(lines: readonly { text: string }[], draft: Identity) {
   const server = compact(draft.server)
-  const id = compact(draft.gameId).replace(/^0+/, '')
+  const id = compact(draft.gameId ?? '').replace(/^0+/, '')
   for (const { text } of lines) {
     const normalized = text.normalize('NFKC')
     for (const match of normalized.matchAll(/(?:^|[\s,;])(?:游戏\s*|角色\s*|人物\s*)?ID\s*:?\s*(\d+)(?=$|[\s,;])/gi)) {
@@ -35,22 +41,28 @@ function identityConflict(lines: readonly { text: string }[], draft: ReviewDraft
   return false
 }
 
-export function reviewMetrics(input: string, draft: ReviewDraft) {
+export function parseMetrics(input: string, draft: Identity, pane?: string): MetricImport | 'unmatched' | 'mismatch' {
   const lines = parseMatchInput(input)
-  const changes: Change[] = []
+  const basics: MetricImport['basics'] = {}
   const identity = matchText('character', lines.filter(line => /^(?:角色名|昵称|名称|(?:角色)?等级|\d{1,3}级$)/.test(line.text.normalize('NFKC').replace(/\s/g, ''))))
   const names = new Set(identity.candidates[0]?.fields.filter(field => field.label === '名称').map(field => field.value))
-  if (names.size > 1) return []
+  if (names.size > 1) return 'unmatched'
   if (identity.status === 'matched') {
     const fields = identity.candidates[0].fields
-    const name = fields.find(field => field.label === '名称')!.value
-    const level = Number(fields.find(field => field.label === '等级')!.value)
-    if (name !== draft.name) changes.push({ key: 'name', name: '名称', before: draft.name || undefined, after: name })
-    if (level !== draft.level) changes.push({ key: 'level', name: '等级', before: draft.level || undefined, after: level })
+    basics.name = fields.find(field => field.label === '名称')!.value
+    basics.level = Number(fields.find(field => field.label === '等级')!.value)
   }
+  const schools = new Set(lines.map(line => /^门派:(.+)$/.exec(compact(line.text))?.[1]).filter(name => name && schoolNames.includes(name)))
+  if (schools.size > 1) return 'unmatched'
+  const [school] = schools
+  if ((school && draft.school.trim() && school !== draft.school.trim()) || identityConflict(lines, draft)
+    || (draft.name.trim() && names.size && !names.has(draft.name.trim()))) return 'mismatch'
+  if (school) basics.school = school
+  const guilds = new Set(lines.map(line => /^帮派:(.{1,60})$/.exec(compact(line.text))?.[1]).filter(Boolean))
+  if (guilds.size === 1) basics.guild = [...guilds][0]
   const known = new Map<string, MetricKey>()
   for (const group of Object.keys(metricPanes) as Group[]) {
-    for (const name of metricNames(group, draft.school)) known.set(name, { group, name })
+    for (const name of metricNames(group, school || draft.school)) known.set(name, { group, name })
   }
   const values = new Map<string, Set<number>>()
   // 先识别完整字段边界，再解析读数。数字后可紧接下一项，不能从其他中文词语中截取后缀。
@@ -58,6 +70,7 @@ export function reviewMetrics(input: string, draft: ReviewDraft) {
   const pattern = new RegExp(`(?:^|[,;]|(?<=\\d|级))(${labels})(?:等级)?:?([\\d,]+?)(?:级)?(?=$|[,;](?!\\d)|修炼经验|${labels})`, 'gu')
   for (const { text } of lines) {
     const normalized = text.normalize('NFKC').replace(/(?<=\d)\s+(?=\d)/g, '|').replace(/\s/g, '')
+      .replace(/^(?:人物)?经验:?(\d{1,9})\/(\d{1,9})$/, '人物经验:$1;升级所需经验:$2')
       .replace(/(修炼|控制力|育兽术)(?:等级)?:?(\d+)\/(\d+)(?:修炼经验:?\d+\/\d+)?/g,
         (_, label, level, max) => Number(level) <= Number(max) ? label + ':' + level + ';' : ';')
     if (/^(?:角色名|昵称|名称|帮派|服务器|区服|(?:游戏|角色|人物)?ID)/i.test(normalized)) continue
@@ -71,14 +84,19 @@ export function reviewMetrics(input: string, draft: ReviewDraft) {
       values.get(name)!.add(value)
     }
   }
+  const metrics: CharacterMetric[] = []
+  const counts = new Map<string, number>()
   for (const [name, candidates] of values) {
     if (candidates.size !== 1) continue
     const field = known.get(name)!
-    const key = metricKey(field)
-    const before = draft.metrics.find(item => metricKey(item) === key)?.value
-    const [after] = candidates
-    if (String(before) !== String(after)) changes.push({ key, name, field, before, after })
+    if (pane && metricPanes[field.group] !== pane) continue
+    const [value] = candidates
+    metrics.push({ ...field, value })
+    const tab = metricPanes[field.group]
+    counts.set(tab, (counts.get(tab) ?? 0) + 1)
   }
-  const mismatch = identityConflict(lines, draft) || (!!draft.name.trim() && names.size > 0 && !names.has(draft.name.trim()))
-  return changes.map(change => ({ ...change, checked: !mismatch }))
+  if (!metrics.length && !Object.keys(basics).length) return 'unmatched'
+  // 截图优先使用面板类型；原文或局部截图按有效读数最多的分区跳转。
+  const primary = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0]
+  return { basics, metrics, pane: pane ?? primary ?? 'attrs' }
 }

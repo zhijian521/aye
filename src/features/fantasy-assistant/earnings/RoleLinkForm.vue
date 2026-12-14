@@ -16,7 +16,7 @@ const profiles = computed(() => data.value?.profiles ?? [])
 const links = computed(() => new Map(data.value?.roleLinks?.map(link => [link.roleId, link.characterId])))
 const previous = computed(() => links.value.get(roleId.value))
 const active = computed(() => previous.value && data.value?.sessions.some(row => row.roleId === roleId.value && row.seconds === null))
-const available = computed(() => profiles.value.filter(p => !p.archived && !data.value?.roleLinks?.some(link => link.characterId === p.id)))
+const available = computed(() => profiles.value.filter(p => !data.value?.roleLinks?.some(link => link.characterId === p.id)))
 const selected = computed(() => available.value.find(p => p.id === characterId.value))
 const unlinking = computed(() => !!previous.value && characterId.value === '!')
 const choices = computed(() => [

@@ -124,7 +124,7 @@ async function refreshGrowth() {
   try {
     const [records, profiles] = await Promise.all([props.goals.list(), props.characters.list()])
     if (request !== growthSequence) return
-    const roster = profiles.filter(({ draft }) => !draft.archived).map(({ draft }) => draft)
+    const roster = profiles.map(({ draft }) => draft)
     const activeGoals = records.filter(record => !goalProgress(record, profiles).completed).map(({ draft }) => draft.name)
     growth.value = { total: records.length, characters: roster.length, complete: records.length - activeGoals.length, activeGoals, roster }
   } catch { if (request === growthSequence) growthError.value = true }
@@ -211,7 +211,7 @@ refreshRecent()
           <div class="overview-card-head"><h2>养成目标</h2><Button size="sm" @click="emit('openGoals')">打开养成目标</Button></div>
           <p v-if="growthError" role="alert">无法读取角色或目标进度。</p>
           <template v-else-if="growth">
-            <p>{{ growth.characters }} 个未归档角色 · {{ growth.complete }} / {{ growth.total }} 项目标达标</p>
+            <p>{{ growth.characters }} 个角色 · {{ growth.complete }} / {{ growth.total }} 项目标达标</p>
             <ul v-if="growth.activeGoals.length" class="overview-roster"><li v-for="(name, index) in growth.activeGoals.slice(0, 5)" :key="index">{{ name }}</li></ul>
             <p v-else>暂无进行中的目标。</p>
           </template>
@@ -222,7 +222,7 @@ refreshRecent()
         <div class="overview-card-head"><h2 id="overview-team-title">我的队伍</h2><Button size="sm" @click="emit('openCharacters')">打开角色档案</Button></div>
         <p v-if="growthError">无法读取角色。</p>
         <p v-else-if="!growth" role="status">正在读取角色…</p>
-        <p v-else-if="!rosterByServer.size">暂无使用中的角色。</p>
+        <p v-else-if="!rosterByServer.size">暂无角色</p>
         <div v-else class="overview-metrics" aria-label="按服务器展示角色">
           <section v-for="[server, members] in rosterByServer" :key="server" class="overview-team">
             <h3>{{ server }}</h3>

@@ -32,7 +32,6 @@ export interface LedgerProfile {
   id: string
   name: string
   server: string
-  archived: boolean
   revision: number
 }
 

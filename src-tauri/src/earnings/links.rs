@@ -27,7 +27,6 @@ pub struct Profile {
     id: String,
     name: String,
     server: String,
-    archived: bool,
     revision: u32,
 }
 
@@ -50,7 +49,7 @@ pub(super) fn attach(db: &Connection) -> Result<()> {
 
 pub(super) fn profiles(db: &Connection) -> Result<Vec<Profile>> {
     let mut stmt = db.prepare(
-        "SELECT id, revision, draft ->> 'name', draft ->> 'server', draft ->> 'archived'
+        "SELECT id, revision, draft ->> 'name', draft ->> 'server'
         FROM roster.character_profiles ORDER BY saved_at DESC, id",
     )?;
     let rows = stmt.query_map([], |row| {
@@ -59,7 +58,6 @@ pub(super) fn profiles(db: &Connection) -> Result<Vec<Profile>> {
             revision: row.get(1)?,
             name: row.get(2)?,
             server: row.get(3)?,
-            archived: row.get(4)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -100,8 +98,9 @@ fn current(db: &Connection, id: &str) -> Result<Option<String>> {
 pub(super) fn check_role(db: &Connection, role_id: &str) -> Result<()> {
     if let Some(character) = current(db, role_id)? {
         let usable: bool = db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM roster.character_profiles WHERE id=?1 AND draft ->> 'archived' = 0)",
-            [character], |r| r.get(0),
+            "SELECT EXISTS(SELECT 1 FROM roster.character_profiles WHERE id=?1)",
+            [character],
+            |r| r.get(0),
         )?;
         if !usable {
             return Err(LedgerError::ProfileUnavailable);
@@ -191,7 +190,7 @@ pub(super) fn link(db: &Connection, request: &LinkRequest) -> Result<()> {
     }
     let target = profiles(db)?
         .into_iter()
-        .find(|p| p.id == *character_id && !p.archived && p.revision == *revision)
+        .find(|p| p.id == *character_id && p.revision == *revision)
         .ok_or(LedgerError::ProfileUnavailable)?;
     if *create {
         let label = if target.server.is_empty() {

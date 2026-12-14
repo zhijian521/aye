@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue'
 
-const props = defineProps<{ enabled: boolean; variant: 'navigation' | 'compact' }>()
+const props = defineProps<{ enabled: boolean; variant: 'navigation' | 'compact' | 'detail' }>()
 
 const panel = useTemplateRef<HTMLElement>('panel')
 const scroller = useTemplateRef<HTMLElement>('scroller')
@@ -37,7 +37,8 @@ function position() {
     : anchor.right + gap + offsetWidth <= right ? anchor.right + gap : anchor.left - gap - offsetWidth
   const above = anchor.top - gap - offsetHeight
   const below = anchor.bottom + gap
-  const top = compact ? (below + offsetHeight > bottom && above >= viewportInset ? above : below) : anchor.top
+  const top = props.variant === 'detail' ? anchor.top + (anchor.height - offsetHeight) / 2
+    : compact ? (below + offsetHeight > bottom && above >= viewportInset ? above : below) : anchor.top
   popup.style.left = `${Math.max(viewportInset, Math.min(left, right - offsetWidth))}px`
   popup.style.top = `${Math.max(viewportInset, Math.min(top, bottom - offsetHeight))}px`
 }
@@ -70,6 +71,8 @@ function show(anchor: HTMLButtonElement) {
   clearLeaveTimer()
   if (!open.value) {
     popup.showPopover()
+    // 详情仅在展开后渲染，等插槽挂载后再按实际高度定位。
+    if (props.variant === 'detail') void nextTick(position)
     if (scroller.value) scroller.value.scrollTop = 0
   }
   position()
@@ -124,7 +127,19 @@ function openMenu(event: MouseEvent | KeyboardEvent) {
   if (open.value) panel.value?.querySelector('button')?.focus()
 }
 
-const triggerAttrs = computed(() => props.enabled ? {
+function previewOnFocus(event: FocusEvent) {
+  if (event.currentTarget instanceof HTMLButtonElement && event.currentTarget.matches(':focus-visible')) show(event.currentTarget)
+}
+
+const triggerAttrs = computed(() => !props.enabled ? {} : props.variant === 'detail' ? {
+  'aria-describedby': open.value ? id : undefined,
+  onPointerenter: pointerEnter,
+  onPointerleave: scheduleClose,
+  onFocus: previewOnFocus,
+  onBlur: close,
+  onClick: close,
+  onKeydown: (event: KeyboardEvent) => { if (event.key === 'Escape') escape(event) },
+} : {
   'aria-expanded': open.value,
   'aria-controls': id,
   'aria-keyshortcuts': 'ArrowRight ArrowDown',
@@ -132,7 +147,7 @@ const triggerAttrs = computed(() => props.enabled ? {
   onPointerleave: scheduleClose,
   onFocusout: focusOut,
   onKeydown: triggerKeydown,
-} : {})
+})
 
 function closeAndFocus() {
   close()
@@ -146,11 +161,12 @@ onBeforeUnmount(close)
 <template>
   <slot :trigger-attrs="triggerAttrs" :close="close" :open-menu="openMenu" />
   <div v-if="enabled" :id="id" ref="panel" popover="auto" class="hover-flyout"
-    :class="variant === 'compact' ? 'compact-flyout' : 'rail-flyout'"
+    :role="variant === 'detail' ? 'tooltip' : undefined"
+    :class="variant === 'navigation' ? 'rail-flyout' : variant + '-flyout'"
     @beforetoggle="beforeToggle" @pointerenter="clearLeaveTimer" @pointerleave="scheduleClose" @focusout="focusOut" @keydown.esc="escape">
     <slot v-if="$slots.heading" name="heading" />
     <div ref="scroller" class="hover-flyout-scroll" :class="{ 'rail-flyout-scroll': variant === 'navigation' }">
-      <slot name="content" :close="close" :close-and-focus="closeAndFocus" />
+      <slot v-if="variant !== 'detail' || open" name="content" :close="close" :close-and-focus="closeAndFocus" />
     </div>
   </div>
 </template>
@@ -198,6 +214,15 @@ onBeforeUnmount(close)
 }
 @media (prefers-reduced-motion: reduce) {
   .hover-flyout { transition: none; }
+}
+.detail-flyout {
+  grid-template-rows: minmax(0, 1fr);
+  inline-size: min(19rem, calc(100vw - 16px));
+  max-block-size: min(30rem, calc(100dvh - 16px));
+  padding: 14px;
+  border-color: var(--zj-border);
+  border-radius: var(--zj-radius);
+  box-shadow: var(--zj-popup-shadow);
 }
 .compact-flyout {
   --flyout-offset: translateY(-3px);

@@ -27,7 +27,7 @@ fn main() {
             characters::list_characters,
             characters::list_character_history,
             characters::save_character,
-            characters::remove_archived_character,
+            characters::remove_character,
             characters::goals::list_goals,
             characters::goals::create_goal,
             characters::goals::growth::update_goal_progress,

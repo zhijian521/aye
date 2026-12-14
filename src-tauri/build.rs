@@ -7,7 +7,7 @@ fn main() {
             "list_characters",
             "list_character_history",
             "save_character",
-            "remove_archived_character",
+            "remove_character",
             "list_goals",
             "create_goal",
             "update_goal_progress",

@@ -49,7 +49,7 @@ test('overview displays signed chart values, keyboard-readable data, and links t
       { currency: 'cny', direction: 'income', amount: 1005, fee: 50 },
       { currency: 'coin', direction: 'expense', amount: 390, fee: 0 },
     ]
-    if (command === 'list_characters') return [{ draft: { id: 'r', level: 100, name: '少侠', archived: false } }]
+    if (command === 'list_characters') return [{ draft: { id: 'r', level: 100, name: '少侠' } }]
     if (command === 'list_goals') return [{ draft: { kind: 'character', metric: null, memberIds: ['r'], target: 100 } }]
     return []
   })
@@ -92,7 +92,7 @@ test('overview displays signed chart values, keyboard-readable data, and links t
   const account = view.getByRole('region', { name: '经营收支' })
   await expect(account.getByRole('row', { name: '人民币 ¥9.55 ¥0.00 ¥9.55' })).toBeVisible()
   await expect(account.getByRole('row', { name: '梦幻币 0 币 390 币 -390 币' })).toBeVisible()
-  await expect(view.getByRole('region', { name: '养成进度' })).toContainText('1 个未归档角色 · 1 / 1 项目标达标')
+  await expect(view.getByRole('region', { name: '养成进度' })).toContainText('1 个角色 · 1 / 1 项目标达标')
   await view.getByText('查看每日收支明细').press('Enter')
   await expect(view.getByRole('row', { name: '24 日 0 1,500 -1,500' })).toBeVisible()
   expect(await view.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)

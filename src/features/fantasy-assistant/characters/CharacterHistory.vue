@@ -4,7 +4,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { characterMetricGroups, type CharacterDraft, type CharacterProfile, type CharacterStore } from '../../../contracts/characters'
 import { formatDateTime, t } from '../../../localization'
 import { Button, Disclosure, SelectField } from '../../../ui'
-import { assetText, compareProfiles, profileStatus } from './growth-history'
+import { assetText, compareProfiles } from './growth-history'
 import { profileLabel } from './roster'
 
 const props = defineProps<{ roles: CharacterDraft[]; initial: string; store: CharacterStore }>()
@@ -45,7 +45,7 @@ watch([role, retry], async ([id], _, onCleanup) => {
 
 function summary(draft: CharacterDraft) {
   return [draft.name, draft.server, draft.school, draft.guild, draft.gameId && `ID ${draft.gameId}`,
-    draft.level == null ? t('fantasy.roster.noLevel') : t('fantasy.roster.levelValue', { level: draft.level }), profileStatus(draft)].filter(Boolean).join(' · ')
+    draft.level == null ? t('fantasy.roster.noLevel') : t('fantasy.roster.levelValue', { level: draft.level })].filter(Boolean).join(' · ')
 }
 </script>
 

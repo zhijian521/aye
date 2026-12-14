@@ -2,14 +2,14 @@
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 
 import type { CharacterAsset, CharacterProfile, CharacterStore } from '../../../contracts/characters'
-import type { EconomyStore } from '../../../contracts/economy'
 import { t } from '../../../localization'
-import { Button, ConfirmDialog, createMessageQueue, Dialog, MessageHost, PageHeading, SurfacePanel, Tabs } from '../../../ui'
-import { ArchiveIcon, PlusIcon } from '../../../ui/icons'
-import EconomyPage from '../economy/EconomyPage.vue'
+import { Button, ConfirmDialog, createMessageQueue, Dialog, EmptyState, MessageHost, PageHeading, SurfacePanel, Tabs } from '../../../ui'
+import { PlusIcon } from '../../../ui/icons'
 import CharacterHeader from './CharacterHeader.vue'
 import CharacterRoster from './CharacterRoster.vue'
 import { lastCharacter, profileLabel, rememberCharacter } from './roster'
+import CharacterGearDetails from './CharacterGearDetails.vue'
+import { petDetails } from './asset-readouts'
 import CharacterEquipmentBoard from './CharacterEquipmentBoard.vue'
 import CharacterEditor from './CharacterEditor.vue'
 import CharacterHistory from './CharacterHistory.vue'
@@ -19,20 +19,21 @@ import CharacterPetCard from './CharacterPetCard.vue'
 import type { OcrEngine } from '../../../contracts/ocr'
 import CharacterMetrics from './CharacterMetrics.vue'
 
-const props = defineProps<{ title: string; store?: CharacterStore; engine?: OcrEngine; economy?: EconomyStore }>()
+const props = defineProps<{ title: string; store?: CharacterStore; engine?: OcrEngine }>()
 const profiles = shallowRef<CharacterProfile[]>([])
 const roles = computed(() => profiles.value.map(p => p.draft))
 const selected = ref('')
 const profile = computed(() => profiles.value.find(p => p.draft.id === selected.value))
 const messages = createMessageQueue()
 const confirmOpen = ref(false)
-const removing = ref(false)
 const actionError = ref('')
 const page = ref<HTMLElement>()
 watch(selected, rememberCharacter)
-const warehouseOpen = ref(false)
-const warehouseBusy = ref(false)
 const cardPanes = ref<Record<string, string>>({})
+const activePane = computed(() => cardPanes.value[selected.value] || 'attrs')
+watch([selected, activePane], () => {
+  page.value?.querySelector('.profile-tabs [role="tabpanel"]')?.scrollTo(0, 0)
+}, { flush: 'post' })
 const editor = ref<InstanceType<typeof CharacterEditor>>()
 const loading = ref(false)
 const loadError = ref('')
@@ -54,7 +55,7 @@ async function load() {
   try {
     profiles.value = await props.store.list()
     const previous = lastCharacter()
-    selected.value = roles.value.find(role => role.id === previous)?.id ?? roles.value.find(role => !role.archived)?.id ?? roles.value[0]?.id ?? ''
+    selected.value = roles.value.find(role => role.id === previous)?.id ?? roles.value[0]?.id ?? ''
   } catch {
     loadError.value = t('fantasy.link.readError')
   } finally {
@@ -84,29 +85,23 @@ async function editSelectedAsset() {
   editor.value?.editItem(profile, pane, profile.draft[pane].indexOf(asset))
 }
 
-function requestAction(remove: boolean) {
-  removing.value = remove
+function requestRemoval() {
   actionError.value = ''
   confirmOpen.value = true
 }
 
-async function changeStatus() {
+async function removeCharacter() {
   if (!props.store || !profile.value || saving.value) return
   const { draft, revision } = profile.value
   saving.value = true
   actionError.value = ''
   try {
-    if (removing.value) {
-      await props.store.removeArchived(draft.id, revision)
-      profiles.value = profiles.value.filter(p => p.draft.id !== draft.id)
-      delete cardPanes.value[draft.id]
-      selected.value = roles.value.find(r => r.archived)?.id ?? roles.value[0]?.id ?? ''
-      messages.success(t('fantasy.roster.removed'))
-    } else {
-      const saved = await props.store.save({ ...draft, archived: !draft.archived }, revision)
-      profiles.value = profiles.value.map(p => p.draft.id === draft.id ? saved : p)
-      messages.success(t(saved.draft.archived ? 'fantasy.roster.archived' : 'fantasy.roster.restored'))
-    }
+    await props.store.remove(draft.id, revision)
+    const index = profiles.value.findIndex(p => p.draft.id === draft.id)
+    profiles.value = profiles.value.filter(p => p.draft.id !== draft.id)
+    delete cardPanes.value[draft.id]
+    selected.value = roles.value[index]?.id ?? roles.value.at(-1)?.id ?? ''
+    messages.success(t('fantasy.roster.removed'))
     confirmOpen.value = false
     await nextTick()
     focusAfterAction()
@@ -128,25 +123,24 @@ onMounted(load)
 </script>
 
 <template>
-  <div ref="page" class="character-page">
+  <div ref="page" class="character-page" :class="{ 'has-profile': profile }">
     <MessageHost :queue="messages" />
     <PageHeading :title="title">
       <template v-if="store" #actions>
-        <Button v-if="economy" aria-haspopup="dialog" @click="warehouseOpen = true"><template #icon><ArchiveIcon class="zj-icon" /></template>{{ t('fantasy.roster.warehouse') }}</Button>
-        <Button class="add-character" variant="primary" :disabled="loading || !!loadError" aria-haspopup="dialog" @click="editor?.openEditor()"><template #icon><PlusIcon class="zj-icon" /></template>{{ t('fantasy.roster.add') }}</Button>
+        <Button class="add-character" :title="t('fantasy.roster.add')" variant="primary" :disabled="loading || !!loadError" aria-haspopup="dialog" @click="editor?.openEditor()"><template #icon><PlusIcon class="zj-icon" /></template>{{ t('fantasy.roster.character') }}</Button>
       </template>
     </PageHeading>
-    <SurfacePanel v-if="!store" as="section" variant="quiet" class="character-panel">{{ t('fantasy.roster.desktop') }}</SurfacePanel>
+    <EmptyState v-if="!store" class="empty-page" :title="t('fantasy.roster.desktop')" />
     <template v-else>
       <p v-if="loadError" role="alert">{{ loadError }} <Button size="sm" @click="load">{{ t('common.retry') }}</Button></p>
       <p v-else-if="loading" role="status">{{ t('fantasy.link.loading') }}</p>
-      <SurfacePanel v-else-if="!profile" variant="quiet" class="character-panel">{{ t('fantasy.roster.empty') }}</SurfacePanel>
+      <EmptyState v-else-if="!profile" class="empty-page" role="status" :title="t('fantasy.roster.empty')" />
       <template v-else>
         <CharacterRoster v-model="selected" :roles="roles" />
         <SurfacePanel as="section" variant="raised" class="character-panel" :aria-label="t('fantasy.roster.region', { name: profile.draft.name })">
           <CharacterHeader :draft="profile.draft" @edit="editor?.openEditor(profile)" @history="historyOpen = true" @share="shareOpen = true"
-            @archive="requestAction(false)" @remove="requestAction(true)" />
-          <Tabs :model-value="cardPanes[selected] || 'attrs'" :items="panes" :label="t('fantasy.roster.sections', { name: profile.draft.name })"
+            @remove="requestRemoval" />
+          <Tabs class="profile-tabs character-tabs" :model-value="activePane" :items="panes" :label="t('fantasy.roster.sections', { name: profile.draft.name })"
             @update:model-value="cardPanes[selected] = $event">
             <template #default="{ active }">
               <div class="character-pane">
@@ -169,19 +163,16 @@ onMounted(load)
           </Tabs>
         </SurfacePanel>
         <ConfirmDialog v-model:open="confirmOpen" :busy="saving" :error="actionError" :cancel-label="t('common.cancel')"
-          :title="t(removing ? 'fantasy.roster.removeTitle' : profile.draft.archived ? 'fantasy.roster.restoreTitle' : 'fantasy.roster.archiveTitle', { name: profileLabel(profile.draft, roles) })"
-          :description="t(removing ? 'fantasy.roster.removeHint' : profile.draft.archived ? 'fantasy.roster.restoreHint' : 'fantasy.roster.archiveHint')"
-          :confirm-label="t(removing ? 'common.confirmDelete' : profile.draft.archived ? 'fantasy.roster.restore' : 'fantasy.roster.archive')"
-          @confirm="changeStatus" @closed="focusAfterAction" />
+          :title="t('fantasy.roster.removeTitle', { name: profileLabel(profile.draft, roles) })"
+          :description="t('fantasy.roster.removeHint')" :confirm-label="t('common.confirmDelete')"
+          @confirm="removeCharacter" @closed="focusAfterAction" />
       </template>
 
-      <Dialog v-if="economy" v-model:open="warehouseOpen" :title="t('fantasy.roster.warehouse')" :dismissible="!warehouseBusy" size="lg">
-        <EconomyPage v-if="warehouseOpen" mode="warehouse" :title="t('fantasy.roster.warehouse')" :store="economy" embedded @busy="warehouseBusy = $event" />
-      </Dialog>
       <Dialog v-model:open="assetOpen" :title="selectedAsset?.asset.name ?? t('fantasy.assets.item')">
-        <template v-if="selectedAsset">
+        <CharacterGearDetails v-if="selectedAsset?.pane === 'equipment'" :asset="selectedAsset.asset" />
+        <template v-else-if="selectedAsset">
           <p v-if="assetSummary(selectedAsset.asset)">{{ assetSummary(selectedAsset.asset) }}</p>
-          <p v-if="selectedAsset.asset.details" class="asset-detail">{{ selectedAsset.asset.details }}</p>
+          <p v-if="selectedAsset.asset.details" class="asset-detail">{{ petDetails(selectedAsset.asset.details) }}</p>
           <p v-else>{{ t('fantasy.assets.empty') }}</p>
         </template>
         <template #footer><Button @click="editSelectedAsset">{{ t('fantasy.assets.edit') }}</Button></template>
@@ -197,18 +188,87 @@ onMounted(load)
 </template>
 
 <style scoped>
-.character-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; container: character-page / inline-size; }
+.character-page { flex: 1; min-block-size: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); gap: 14px; container: character-page / inline-size; }
+.empty-page { place-self: center; }
+.character-page.has-profile { grid-template-rows: auto auto minmax(0, 1fr); }
+.has-profile .character-panel { grid-template-rows: auto minmax(0, 1fr); }
+.profile-tabs { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(96px, 1fr); }
+.profile-tabs :deep([role="tabpanel"]) { overflow: auto; overscroll-behavior: contain; margin-inline: -4px; padding: 12px 4px 4px; }
 .character-panel { display: grid; gap: 12px; overflow-wrap: anywhere; padding: 16px; grid-template-columns: minmax(0, 1fr); }
 @container character-page (max-width: 550px) {
   .character-page :deep(.heading-copy) { flex-basis: 8rem; }
   .character-panel :deep(.tab-list button) { padding-inline: 8px; }
 }
+.character-page :deep(.character-tabs .tab-list) {
+  isolation: isolate;
+  width: fit-content;
+  padding: 3px;
+  gap: 2px;
+  border: 0;
+  border-radius: var(--zj-radius);
+  background: var(--zj-control-track);
+  box-shadow: var(--zj-inset-shadow);
+}
+.character-page :deep(.character-tabs .tab-list button) { isolation: isolate; flex: 1; padding-block: 5px; font-size: 13px; border-radius: var(--zj-control-radius-inner); }
+.character-page :deep(.character-tabs .tab-slider) { z-index: -1; }
+.character-page :deep(.character-tabs .tab-list button:focus-visible) { outline-offset: -2px; }
+.character-page :deep(.character-tabs .tab-list:not(.has-indicator) button::after) { z-index: -1; }
+.character-page :deep(.character-tabs .tab-slider::after),
+.character-page :deep(.character-tabs .tab-list:not(.has-indicator) button[aria-selected='true']::after) {
+  inset: 0;
+  height: auto;
+  background: var(--zj-control-selected, var(--zj-button-secondary-surface));
+  border-radius: var(--zj-control-radius-inner);
+  box-shadow: var(--zj-control-selected-shadow, var(--zj-button-secondary-shadow));
+}
 .character-panel :is(h2, p) { margin: 0; }
-.character-pane { margin-block-start: 12px; }
+.character-pane :deep(:is(button.reading, .pet-slip, .pet-board, .gear-slot)) {
+  background: var(--zj-panel-quiet-background);
+  box-shadow: var(--zj-rule);
+  transition: background-color var(--zj-motion-fast), box-shadow var(--zj-motion-fast);
+}
+.character-pane :deep(:is(.value, .pet-value)) {
+  min-inline-size: 3.6em;
+  padding: 1px 6px;
+  border-radius: var(--zj-radius);
+  text-align: center;
+  background: var(--zj-button-secondary-surface);
+  box-shadow: var(--zj-button-secondary-shadow);
+}
+.character-pane :deep(:is(button.reading, .gear-slot, .pet-board):is(:hover, :focus-visible)) {
+  background: var(--zj-menu-hover);
+  box-shadow: var(--zj-button-secondary-shadow);
+}
+.character-pane :deep(:is(button.reading, .gear-slot, .pet-board):active) { box-shadow: var(--zj-inset-shadow); }
+.character-pane :deep(button.reading:focus-visible) { outline: 2px solid var(--zj-focus); }
+.character-pane :deep(.character-value) {
+  color: var(--zj-focus);
+  font-size: calc(1em + 2px);
+  font-weight: 500;
+  /* Nunito 仅注册了 400，按读数局部指定可变字重。 */
+  font-variation-settings: 'wght' 500;
+}
 .character-editor :deep(.zj-dialog-frame) { block-size: min(740px, calc(100dvh - 34px)); }
 .character-editor :deep(.zj-dialog-body) { flex: 1; }
 .character-assets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 305px), 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
 .character-assets > li { min-inline-size: 0; }
 .add-pet { margin-block-end: 10px; }
 .asset-detail { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  .character-pane :deep(:is(button.reading, .pet-slip, .pet-board, .gear-slot)) { transition: none; }
+}
+</style>
+
+<style>
+/* WebView2 的标准 thin 会覆盖自定义滑块，并在 Windows 显示上下箭头。 */
+.character-page :is(.profile-tabs > [role="tabpanel"], .character-editor :is(.zj-dialog-body, .capture-column, .draft-card, .tiles, textarea)) {
+  &::-webkit-scrollbar { width: 5px; height: 5px; }
+  &::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  &::-webkit-scrollbar-track, &::-webkit-scrollbar-corner { background: transparent; }
+  &::-webkit-scrollbar-thumb { background: var(--zj-focus); border-radius: 99px; }
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--zj-focus) transparent;
+  }
+}
 </style>

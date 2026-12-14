@@ -48,7 +48,7 @@ async function loadRoster() {
   loading.value = true
   error.value = ''
   try {
-    roster.value = (await store.list()).map(({ draft }) => draft).filter(({ archived }) => !archived)
+    roster.value = (await store.list()).map(({ draft }) => draft)
     if (roster.value.length) choose(roster.value[0].id)
   } catch { error.value = '无法读取角色档案。' }
   finally { loading.value = false }

@@ -11,7 +11,7 @@ export function detailField(details: string, label: string) {
   return line?.slice(label.length + 1).trim() ?? ''
 }
 
-function detailRows(details: string, label: string): DetailRow[] {
+export function detailRows(details: string, label: string): DetailRow[] {
   try {
     const rows: unknown = JSON.parse(detailField(details, label))
     if (!Array.isArray(rows)) return []
@@ -21,11 +21,27 @@ function detailRows(details: string, label: string): DetailRow[] {
   }
 }
 
-export function petCardStats(pet: CharacterAsset) {
-  const rows = detailRows(pet.details, '属性')
-  const growth = detailField(pet.details, '成长')
+// 只取气血最后一段上限，保留魔法、经验和备注中的斜杠。
+export function petHealth(value: string) {
+  return /^(?:\d+\s*[/／]\s*){1,2}(\d+)$/.exec(value.trim())?.[1] ?? value
+}
+
+export function petDetails(details: string) {
+  return details.split('\n').map(line => {
+    const match = /^(\s*气血\s*[:：]\s*)(.*)$/.exec(line)
+    if (match) return match[1] + petHealth(match[2])
+    if (/^属性[:：]/.test(line)) {
+      const rows = detailRows(line, '属性')
+      if (rows.length) return rows.map(row => row.label + '：' + (row.label === '气血' ? petHealth(row.value) : row.value)).join('\n')
+    }
+    return line
+  }).join('\n')
+}
+
+export function petCardStats(details: string) {
+  const growth = detailField(details, '成长')
   const stats = [
-    ...characterRules.pets.cardAttributes.map(label => ({ label, value: detailField(pet.details, label) || rows.find(row => row.label === label)?.value || '' })),
+    ...characterRules.pets.cardAttributes.map(label => ({ label, value: detailField(details, label) })),
     { label: characterRules.pets.growthLabel, value: growth },
   ]
   return stats.some(s => s.value) ? stats : []

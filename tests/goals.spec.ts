@@ -4,8 +4,8 @@ import type { CharacterProfile } from '../src/contracts/characters'
 import type { GoalAdjustment, GoalDraft, GoalGrowthUpdate, GoalRecord } from '../src/contracts/goals'
 import { characterProgress, comboProgress, parseHundredths } from '../src/features/fantasy-assistant/goals/progress'
 
-const profile = (id: string, level: number | null, archived = false): CharacterProfile => ({
-  draft: { id, name: `角色 ${id}`, server: '', school: '', level, archived, metrics: [], equipment: [], pets: [] },
+const profile = (id: string, level: number | null): CharacterProfile => ({
+  draft: { id, name: `角色 ${id}`, server: '', school: '', level, metrics: [], equipment: [], pets: [] },
   revision: 1, savedAt: '2026-11-02T10:00:00Z',
 })
 
@@ -20,7 +20,7 @@ test('manual goal input is exact and a missing character metric never counts as 
   const unsure = characterProgress(goal, [profile('a', 175), profile('b', null), profile('new', 175)])
   expect(unsure).toMatchObject({ met: 1, applicable: 2, completed: false })
   expect(unsure.rows.map(({ id, state }) => [id, state])).toEqual([['a', 'met'], ['b', 'unknown']])
-  expect(characterProgress(goal, [profile('a', 175, true), profile('b', 175, true)]).completed).toBe(false)
+  expect(characterProgress(goal, []).completed).toBe(false)
   expect(characterProgress(goal, [profile('a', 175), profile('b', 175)]).completed).toBe(true)
   expect(characterProgress(goal, [profile('a', 175), profile('b', 140)])).toMatchObject({ met: 1, percent: 90 })
   const combo = { ...goal, kind: 'combo' as const, items: [
@@ -243,16 +243,16 @@ test('money and equipment use independent balances, dated logs and recomputed co
   await expect(section.getByText('装备：0 / 2 件')).toBeVisible()
 })
 
-test('combined goals exclude missing and archived members without summing different measures', () => {
+test('combined goals exclude missing members without summing different measures', () => {
   const draft = { id: 'mix', kind: 'combo' as const, name: '进度', memberIds: ['a', 'b', 'c'], items: [
     { characterId: 'a', metric: null, target: 109 },
     { characterId: 'a', metric: { group: 'training' as const, name: '攻击修炼' }, target: 15 },
     { characterId: 'b', metric: null, target: 110 }, { characterId: 'c', metric: null, target: 110 },
   ] }
-  const progress = comboProgress(draft, [profile('a', 120), profile('b', 150, true)])
-  expect(progress).toMatchObject({ applicable: 2, met: 1, percent: 50, completed: false })
+  const progress = comboProgress(draft, [profile('a', 120), profile('b', 150)])
+  expect(progress).toMatchObject({ applicable: 3, met: 2, percent: 67, completed: false })
   expect(progress.groups[0].rows[0]).toMatchObject({ value: 120, percent: 100 })
-  expect(progress.groups[1]).toMatchObject({ applicable: 0, rows: [{ reason: 'archived' }] })
+  expect(progress.groups[1]).toMatchObject({ applicable: 1, rows: [{ state: 'met' }] })
   expect(progress.groups[2]).toMatchObject({ applicable: 0, rows: [{ reason: 'missing' }] })
   expect(comboProgress(draft, [])).toMatchObject({ applicable: 0, completed: false, percent: 0 })
 })

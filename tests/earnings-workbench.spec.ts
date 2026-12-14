@@ -310,7 +310,7 @@ test('daily cards compare real ledger entries and split online time at the local
 
 test('point cards start independently per role and keep backfill separate from earnings', async ({ page }) => {
   const roles: PointCardRole[] = []
-  const profiles = ['角色甲', '角色乙'].map((name, index) => ({ id: `p${index}`, name, revision: 1, server: '', archived: false }))
+  const profiles = ['角色甲', '角色乙'].map((name, index) => ({ id: `p${index}`, name, revision: 1, server: '' }))
   const roleLinks: { roleId: string; characterId: string }[] = []
   const sessions = new Map<string, PointCardSession>()
   let price = 15000
@@ -397,8 +397,8 @@ test('point cards start independently per role and keep backfill separate from e
 })
 
 
-test('linking a legacy role distinguishes servers, retries the same link and preserves an archived timer', async ({ page }) => {
-  const profiles = ['甲区', '乙区'].map((server, i) => ({ id: `p${i}`, name: '青禾', server, revision: 3, archived: false }))
+test('linking a legacy role distinguishes servers, retries the same link and preserves a timer if the profile goes missing', async ({ page }) => {
+  const profiles = ['甲区', '乙区'].map((server, i) => ({ id: `p${i}`, name: '青禾', server, revision: 3 }))
   const attempts: PointCardChange[] = []
   let running = true
   await mockDesktop(page, (cmd, { change }) => {
@@ -433,14 +433,14 @@ test('linking a legacy role distinguishes servers, retries the same link and pre
   await dialog.getByLabel('账本角色', { exact: true }).selectOption('r1')
   await expect(dialog).toContainText('请先结束该角色的计时')
   await page.keyboard.press('Escape')
-  profiles[1].archived = true
+  profiles.splice(1, 1)
   await page.reload()
   await openEarnings(page)
   await expect(earnings(page).getByRole('radio', { name: /青禾/ })).toHaveCount(0)
-  await earnings(page).getByRole('button', { name: /青禾 · 乙区 · 已归档，下线/ }).click()
-  await expect(earnings(page).getByRole('button', { name: /已归档，上线/ })).toBeDisabled()
+  await earnings(page).getByRole('button', { name: /旧号 · 待核对，下线/ }).click()
+  await expect(earnings(page).getByRole('button', { name: /待核对，上线/ })).toBeDisabled()
   expect(attempts[2]).toEqual({ type: 'stop', id: 's1' })
-  profiles[0].archived = true
+  profiles.length = 0
   await openLink.click()
   await dialog.getByLabel('账本角色', { exact: true }).selectOption('r1')
   await dialog.getByLabel('角色档案', { exact: true }).selectOption({ label: '解除当前关联' })
@@ -453,7 +453,7 @@ test('linking a legacy role distinguishes servers, retries the same link and pre
 test('ledger labels separate unlinked aliases, unavailable profiles and temporary read errors', async ({ page }) => {
   let failed = true
   await mockDesktop(page, cmd => cmd === 'list_point_cards' ? {
-    profiles: failed ? null : [{ id: 'p', name: '青禾', server: '', revision: 1, archived: false }],
+    profiles: failed ? null : [{ id: 'p', name: '青禾', server: '', revision: 1 }],
     roles: [{ id: 'old', name: '青禾' }, { id: 'new', name: '青禾 #2' }, { id: 'other', name: '白露' }],
     roleLinks: [{ roleId: 'new', characterId: 'p' }, { roleId: 'other', characterId: 'missing' }], sessions: [], unitCoins: 15000,
   } : [])

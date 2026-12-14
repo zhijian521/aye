@@ -6,6 +6,7 @@ import { Disclosure, IconButton, SelectField, TextareaField, TextField } from '.
 import { TrashIcon } from '../../../ui/icons'
 import { petSkillIcons } from '../game-asset-catalog'
 import { skillNames, type AssetGroup, type EditableAsset } from './assets'
+import CharacterAssetStats from './CharacterAssetStats.vue'
 import CharacterIcon from './CharacterIcon.vue'
 import { equipmentIcon, gearOptions, gearSlots, petIcon, petSkillIcon, portraitName, portraitOptions } from './game-icons'
 
@@ -78,12 +79,13 @@ function choose(name: string, level?: number) {
         </div>
       </template>
     </Disclosure>
+    <CharacterAssetStats :row="row" :pet="pet" />
     <TextareaField :placeholder="t(pet ? 'fantasy.assets.petHint' : 'fantasy.assets.gearHint')" v-model="row.details" :label="t('fantasy.assets.details', { label, n })" :rows="2" maxlength="1000" />
   </fieldset>
 </template>
 
 <style scoped>
-.asset-row { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; margin: 0; background: var(--zj-panel-quiet-background); border-radius: var(--zj-radius); border: none; }
+.asset-row { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 0; margin: 0; border-radius: var(--zj-radius); border: none; }
 .fields { display: grid; align-items: end; gap: 8px; grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, .8fr) auto; }
 .icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--zj-radius); box-shadow: var(--zj-inset-shadow); }
 .selected-skills { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -93,10 +95,10 @@ button:hover, button[aria-pressed=true] { background: var(--zj-menu-hover); }
 button[aria-pressed=true] { box-shadow: var(--zj-inset-shadow); }
 button:focus-visible { outline: 2px solid var(--zj-focus); }
 small { margin-inline-start: auto; color: var(--zj-muted); }
-@container character-form (max-width: 595px) {
-  .fields { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .fields > button { grid-area: 1 / 3; }
+@container draft (max-width: 595px) {
+  .fields { grid-template-columns: auto minmax(0, 1fr) 96px; }
+  .fields > button { grid-area: 1 / 3; justify-self: end; }
   .fields > :nth-child(3) { grid-column: span 2; }
-  .fields > label { max-width: 110px; }
+  .fields > label { grid-column: 3; }
 }
 </style>

@@ -83,9 +83,7 @@ fn update(db: &mut Connection, goal_id: &str, updates: Vec<GrowthUpdate>) -> Res
         {
             return Err(CharacterError::InvalidInput);
         }
-        let current = find_profile(&tx, id)?
-            .filter(|p| !p.draft.archived)
-            .ok_or(CharacterError::RevisionConflict)?;
+        let current = find_profile(&tx, id)?.ok_or(CharacterError::RevisionConflict)?;
         let mut draft = current.draft.clone();
         let mut fields = HashSet::new();
         for change in &update.changes {
@@ -126,7 +124,7 @@ mod tests {
         for id in ["a", "b"] {
             let draft = from_value(
                 json!({"id":id,"name":"清溪","server":id,"school":"方寸山","level":109,
-                "metrics":[],"pets":[],"equipment":[],"archived":false}),
+                "metrics":[],"pets":[],"equipment":[]}),
             )
             .unwrap();
             save(&mut db, draft, 0).unwrap();
@@ -253,7 +251,7 @@ mod tests {
     }
 
     #[test]
-    fn single_goal_rejects_unrelated_members_archives_and_inapplicable_skills() {
+    fn single_goal_rejects_unrelated_members_stale_revisions_and_inapplicable_skills() {
         let mut db = fixture();
         let goal = from_value(json!({"kind":"character","id":"solo","name":"等级","target":115,"metric":null,"memberIds":["a"]})).unwrap();
         super::super::create(&mut db, goal).unwrap();
@@ -261,12 +259,7 @@ mod tests {
             update(&mut db, "solo", vec![level("b", 115)]),
             Err(CharacterError::InvalidInput)
         );
-        let mut archived = update(&mut db, "solo", vec![level("a", 115)])
-            .unwrap()
-            .remove(0)
-            .draft;
-        archived.archived = true;
-        save(&mut db, archived, 2).unwrap();
+        update(&mut db, "solo", vec![level("a", 115)]).unwrap();
         assert_eq!(
             update(&mut db, "solo", vec![level("a", 116)]),
             Err(CharacterError::RevisionConflict)

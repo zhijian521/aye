@@ -11,8 +11,7 @@ export function ledgerRoles(data: PointCardMonth): PointCardRole[] {
     const profile = profiles.find(p => p.id === id)
     if (!data.profiles) return { id: role.id, name: role.name, unavailable: true }
     if (!profile) return { id: role.id, name: `${role.name} · ${t('fantasy.link.missing')}`, unavailable: true }
-    const name = profileLabel(profile, profiles)
-    return profile.archived ? { id: role.id, name: `${name} · ${t('fantasy.link.archived')}`, unavailable: true } : { id: role.id, name }
+    return { id: role.id, name: profileLabel(profile, profiles) }
   })
   // 档案名可能与未关联的账本别名相同，最终列表中的每个操作入口都要能区分。
   const linkedNames = new Set(rows.filter(row => links.has(row.id)).map(row => row.name))

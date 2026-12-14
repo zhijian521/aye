@@ -10,7 +10,7 @@
     "allow-list-characters",
     "allow-list-character-history",
     "allow-save-character",
-    "allow-remove-archived-character",
+    "allow-remove-character",
     "allow-list-goals",
     "allow-create-goal",
     "allow-update-goal-progress",

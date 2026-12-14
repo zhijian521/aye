@@ -33,7 +33,6 @@ export interface CharacterDraft {
   metrics: CharacterMetric[]
   equipment: CharacterAsset[]
   pets: CharacterAsset[]
-  archived: boolean
 }
 
 export interface CharacterProfile {
@@ -46,5 +45,5 @@ export interface CharacterStore {
   list(): Promise<CharacterProfile[]>
   history(id: string): Promise<CharacterProfile[]>
   save(draft: CharacterDraft, expectedRevision: number): Promise<CharacterProfile>
-  removeArchived(id: string, expectedRevision: number): Promise<void>
+  remove(id: string, expectedRevision: number): Promise<void>
 }

@@ -557,7 +557,7 @@ mod tests {
         assert!(links::list(&db).unwrap().is_empty());
         links::attach(&db).unwrap();
         for (id, server) in [("p1", "甲区"), ("p2", "乙区"), ("p3", "乙区")] {
-            let draft = serde_json::json!({"id":id,"name":"青禾","server":server,"archived":false,"school":"","level":100,"metrics":[],"equipment":[],"pets":[]});
+            let draft = serde_json::json!({"id":id,"name":"青禾","server":server,"school":"","level":100,"metrics":[],"equipment":[],"pets":[]});
             db.execute(
                 "INSERT INTO roster.character_profiles VALUES (?1,1,'2026-12-14',?2)",
                 params![id, draft.to_string()],
@@ -610,7 +610,9 @@ mod tests {
         change_cards(&mut db, &add, 0).unwrap();
         change_cards(&mut db, &add, 0).unwrap();
         change_cards(&mut db, &link("r4", "p3", true, None, 1), 0).unwrap();
-        db.execute_batch("UPDATE roster.character_profiles SET draft=json_set(draft,'$.name','青竹','$.archived',json('true')), revision=2 WHERE id='p1';").unwrap();
+        // 模拟恢复不完整的档案库：保留旧计时，禁止新开计时和分账。
+        db.execute_batch("DELETE FROM roster.character_profiles WHERE id='p1';")
+            .unwrap();
         change_cards(&mut db, &CardChange::Stop { id: "timer".into() }, 61_000).unwrap();
         assert_eq!(
             change_cards(

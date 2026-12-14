@@ -43,7 +43,7 @@
 
 1. 在 `src/features/<id>/` 按实际职责组织页面、状态和规则。只有能独立使用的展示组件才进入 `src/ui`。
 2. 在 `src/app/pages.ts` 的 `createWorkspacePages` 登记稳定 ID、名称、图标和内容。导航、首页快捷入口和桌面快捷键据此生成。首页同步加载，重页面用 `loadPage`；子页明确重进时保留还是重置状态。页面选择仅保存在当前会话，不提供深链接或历史栈。
-3. 定义输入、输出和错误契约，再由组合层注入适配器。区分空、加载、失败和原生能力不可用，不用演示数据代替正式存储。Agent 目前仅预留入口，未接入会话或记忆。
+3. 定义输入、输出和错误契约，再由组合层注入适配器。区分空、加载、失败和原生能力不可用，不用演示数据代替正式存储。[Agent](modules/workbench.md#agent) 已提供 Windows 本机引擎自检，尚未接入会话或记忆。
 4. 新增原生命令时在 Rust 端验证输入，按命令和窗口最小授权。账号 API 变更同时核对[操作契约](../src/contracts/account-service.ts)、[Web 调用](../src/features/account/account.ts)、[桌面桥接](../src/desktop/account-service.ts)、[Rust 映射](../src-tauri/src/account.rs)和[服务端接口](../server/README.md#接口约定)，不增加通用网络或文件代理。
 5. 登记功能词表、[模块索引](modules/README.md)和选测映射，按[质量门禁](development.md#质量门禁)验证页面、契约与权限。
 

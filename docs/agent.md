@@ -2,7 +2,7 @@
 
 **目标**　打开 Aye 就能聊天，在同一处选择项目写代码，或授权助手把一句话变成真正的待办。日常可以在多个中转站和 API Key 之间切换，不用重启 Aye。首次安装的用户也能在应用内备齐引擎。
 
-**状态**　2026-12-14 的设计基线。当前 [Agent 页面](../src/features/agent/AgentPage.vue)只有未接入提示，[旧词表](../src/localization/messages/agent/zh-CN.json)还提到 OpenCode。后文描述目标行为，具体进度以[开发计划](agent-plan.md)为准。先做 Windows x64 桌面个人版，保持现有 `agent` 入口和导航 ID。网页端说明桌面能力不可用，不提供模拟助手。
+**状态**　2026-12-14 已完成 [A01 本机引擎自检](modules/workbench.md#agent)，尚未接入模型服务和对话。后文描述目标行为，具体进度以[开发计划](agent-plan.md)为准。先做 Windows x64 桌面个人版，保持现有 `agent` 入口和导航 ID。网页端说明桌面能力不可用，不提供模拟助手。
 
 ## 先交付什么
 

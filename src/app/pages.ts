@@ -1,6 +1,7 @@
 import { computed, defineAsyncComponent, h, ref, shallowRef, watch } from 'vue'
 import type { AsyncComponentLoader, Component, Ref, VNode } from 'vue'
 
+import { desktopAgentEngine } from '../desktop/agent-engine'
 import { desktopCharacterStore } from '../desktop/character-store'
 import { desktopAssistantBackup } from '../desktop/assistant-backup'
 import { desktopEconomy } from '../desktop/economy-store'
@@ -289,7 +290,7 @@ export function createWorkspacePages({
       get label() { return agentOverview.label }, icon: agentOverview.icon, entry: 'rail', entryLabel: 'Agent', homeOrder: 2,
       get description() { return t('nav.agentDescription') },
       sidebar: { get label() { return t('nav.agentNav') }, groups: [{ get label() { return t('nav.agentWorkspace') }, items: [agentOverview] }] },
-      content: ({ description }) => h(AgentPage, { description }),
+      content: ({ description }) => h(AgentPage, { description, engine: desktop ? desktopAgentEngine : undefined }),
     },
     admin: {
       get label() { return t('nav.admin') }, icon: ZhijianIcons.ShieldCheckIcon, entry: 'rail',

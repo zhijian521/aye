@@ -5,6 +5,8 @@
   "webviews": ["main"],
   "permissions": [
     "allow-request-aye-account",
+    "allow-check-agent-engine",
+    "allow-choose-agent-engine",
     "allow-export-assistant-backup",
     "allow-restore-assistant-backup",
     "allow-list-characters",

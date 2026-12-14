@@ -332,8 +332,8 @@ test('public entries keep rail, sidebar and home shortcuts in sync', { tag: '@sh
   const agent = page.getByRole('region', { name: 'Agent 概览', exact: true })
   await expect(primary.getByRole('button', { name: 'Agent', exact: true })).toHaveAttribute('aria-current', 'location')
   await expect(agent.getByRole('heading', { name: 'Agent', exact: true })).toBeVisible()
-  await expect(agent.getByText('尚未接入', { exact: true })).toBeVisible()
-  await expect(agent.getByText('拟基于 OpenCode 构建。', { exact: false })).toBeVisible()
+  await expect(agent.getByText('需要桌面版', { exact: true })).toBeVisible()
+  await expect(agent.getByRole('status')).toContainText('Windows 桌面版')
   await expect(agent).toBeFocused()
   await expect(page.getByRole('navigation', { name: 'Agent 二级导航' }).getByRole('button', { name: 'Agent 概览' }))
     .toHaveAttribute('aria-current', 'page')
@@ -473,7 +473,7 @@ test('fantasy assistant lists each page once and keeps its ledger default', asyn
   await expect(menu.getByRole('button', { name: '收益账本' })).toHaveAttribute('aria-current', 'page')
 })
 
-test('the Agent placeholder opens by keyboard and keeps the sidebar collapsed', { tag: ['@agent', '@shell'] }, async ({ page }) => {
+test('the Agent engine panel opens by keyboard and keeps the sidebar collapsed', { tag: ['@agent', '@shell'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -486,8 +486,9 @@ test('the Agent placeholder opens by keyboard and keeps the sidebar collapsed', 
   await page.keyboard.press('Enter')
   const agent = page.getByRole('region', { name: 'Agent 概览', exact: true })
   await expect(agent.getByRole('heading', { name: 'Agent', exact: true })).toBeInViewport()
-  await expect(agent.getByRole('heading', { name: '专属 AI Agent', exact: true })).toBeVisible()
-  await expect(agent.getByText('尚未接入', { exact: true })).toBeVisible()
+  await expect(agent.getByRole('heading', { name: 'Codex 引擎', exact: true })).toBeVisible()
+  await expect(agent.getByText('需要桌面版', { exact: true })).toBeVisible()
+  await expect(agent.getByRole('button')).toHaveCount(0)
   await expect(agent).toBeFocused()
   await expect(entry).toHaveAttribute('aria-current', 'location')
   await expect(page.getByRole('button', { name: '展开侧栏' })).toBeVisible()

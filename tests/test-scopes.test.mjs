@@ -138,6 +138,7 @@ test('workbench pages select their direct browser consumers', () => {
     ['src/features/settings/LanguageSettings.vue', ['localization', 'settings']],
     ['src/features/components/catalog.ts', ['components']],
     ['src/features/agent/AgentPage.vue', ['agent']],
+    ['tests/agent.spec.ts', ['agent']],
     ['src/localization/messages/component-previews/en-US.json', ['components']],
     ['src/localization/messages/agent/en-US.json', ['agent']],
     ['src/localization/messages/admin/en-US.json', ['admin']],
@@ -148,6 +149,13 @@ test('workbench pages select their direct browser consumers', () => {
     assert.deepEqual(plan.web, modules, path)
     assert.equal(plan.source, true, path)
     assert.equal(plan.server || plan.windows || plan.package, false, path)
+  }
+
+  for (const path of ['src/contracts/agent-engine.ts', 'src/desktop/agent-engine.ts']) {
+    const plan = selectChecks([path])
+    assert.deepEqual(plan.web, ['agent'], path)
+    assert.equal(plan.windows, true, path)
+    assert.equal(plan.server, false, path)
   }
 
   const adminApi = selectChecks(['server/src/modules/admin/routes.ts'])

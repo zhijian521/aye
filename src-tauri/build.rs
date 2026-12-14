@@ -2,6 +2,8 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "request_aye_account",
+            "check_agent_engine",
+            "choose_agent_engine",
             "export_assistant_backup",
             "restore_assistant_backup",
             "list_characters",

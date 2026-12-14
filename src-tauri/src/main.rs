@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod account;
+mod agent;
 mod assistant_backup;
 mod characters;
 mod earnings;
@@ -19,9 +20,12 @@ mod window_capture;
 
 fn main() {
     tauri::Builder::default()
+        .manage(agent::EngineSelection::default())
         .manage(account::AccountHttp::new().expect("could not initialize account HTTP client"))
         .invoke_handler(tauri::generate_handler![
             account::request_aye_account,
+            agent::check_agent_engine,
+            agent::choose_agent_engine,
             assistant_backup::export_assistant_backup,
             assistant_backup::restore_assistant_backup,
             characters::list_characters,

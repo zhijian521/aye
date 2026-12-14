@@ -35,8 +35,11 @@
 
 ## Agent
 
-- [Agent 预留页](../../src/features/agent/AgentPage.vue)及其[词表](../../src/localization/messages/agent/)目前只有入口和未接入状态。
-- 运行 `npm run test:module -- agent`，覆盖窄窗键盘进入、焦点、连接状态和暗色主题。改导航接线时联测 `shell`。
+- 进入 [Agent 页面](../../src/features/agent/AgentPage.vue)时，Windows 桌面版自动检查本机引擎。网页版显示桌面要求。自检不配置模型、不发消息。可手动选择本机 `codex.exe`，选择只在本次 Aye 进程内有效。取消保留原结果，恢复自动查找会清除手动选择。
+- [组合层](../../src/app/pages.ts)注入[桌面适配器](../../src/desktop/agent-engine.ts)。[契约](../../src/contracts/agent-engine.ts)只提供选择、重新检查和恢复自动查找。[原生命令](../../src-tauri/src/agent.rs)不接收前端路径或命令行。错误码对应[中英文词表](../../src/localization/messages/agent/)。
+- [Windows 选择和签名校验](../../src-tauri/src/agent/windows.rs)按 PATH 查找直接安装的程序和 npm Windows x64 原生包，跳过脚本。只运行通过系统签名校验且签名者为 `OpenAI OpCo, LLC` 的本地 `codex.exe`。离线无法验证信任链时不会启动，更新证书或程序后再试。
+- [握手](../../src-tauri/src/agent/probe.rs)在独立临时目录中检查版本、启动 App Server、验证初始化响应并关闭标准输入。自检关闭插件和应用功能，限制 Git 协议，并用 Windows Job 将版本检查和握手分别限制在单个进程内。自检时限 10 秒，退出或超时后回收测试进程。系统延迟释放空目录时会在后台重试清理。握手成功仅表示当前协议可用。运行期间不会修改官方客户端的设置。
+- `npm run test:module -- agent` 覆盖[页面与模拟桥接](../../tests/agent.spec.ts)、窄窗键盘、焦点和暗色主题。改导航时联测 `shell`。在 Windows 运行 `cargo test --manifest-path src-tauri/Cargo.toml --release --locked agent::` 验证异常情况。安装了签名版 Codex 后用 `cargo test --manifest-path src-tauri/Cargo.toml --release --locked local_codex_handshake -- --ignored --nocapture` 实测。仅在该测试中可用 `AYE_TEST_CODEX_EXE` 指定原生程序的绝对路径。真实界面另查选择、取消、重试、错误文件、中文路径与焦点。
 
 ## 本地化
 

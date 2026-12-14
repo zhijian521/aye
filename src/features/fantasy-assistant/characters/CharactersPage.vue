@@ -137,7 +137,7 @@ onMounted(load)
       <EmptyState v-else-if="!profile" class="empty-page" role="status" :title="t('fantasy.roster.empty')" />
       <template v-else>
         <CharacterRoster v-model="selected" :roles="roles" />
-        <SurfacePanel as="section" variant="raised" class="character-panel" :aria-label="t('fantasy.roster.region', { name: profile.draft.name })">
+        <SurfacePanel as="section" variant="glass" class="character-panel" :aria-label="t('fantasy.roster.region', { name: profile.draft.name })">
           <CharacterHeader :draft="profile.draft" @edit="editor?.openEditor(profile)" @history="historyOpen = true" @share="shareOpen = true"
             @remove="requestRemoval" />
           <Tabs class="profile-tabs character-tabs" :model-value="activePane" :items="panes" :label="t('fantasy.roster.sections', { name: profile.draft.name })"

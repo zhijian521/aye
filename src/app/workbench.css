@@ -39,6 +39,24 @@ body { margin: 0; }
 .workbench > .workspace > .shell-window > .shell-main:has(.workbench-dashboard) {
   background-image: var(--aye-home-finish, var(--aye-canvas-finish, none));
 }
+/* Keep clipping the rounded shell without trapping the web alarm layer in a scroll container. */
+.workbench:not(.is-desktop) > .workspace > .shell-window { overflow: clip; }
+.workspace-alarm-layer {
+  position: sticky;
+  z-index: 100;
+  inset-block-start: 0;
+  block-size: 0;
+  flex: none;
+  pointer-events: none;
+}
+.workspace-alarm-stack {
+  --workspace-alarm-inset: 14px;
+  position: absolute;
+  inset-block-start: var(--workspace-alarm-inset);
+  inset-inline: var(--workspace-alarm-inset);
+}
+.workspace-alarm-layer .workspace-alarm-stack > .workspace-alarm-notice { position: relative; inset: auto; }
+.workspace-alarm-notice:has(.message-item) + .workspace-alarm-notice:has(.message-item) { margin-block-start: 7px; }
 .workspace-page:focus { outline: none; }
 .shell-main:has(:is(.project-todos-page, .notes-page, .workbench-dashboard, .character-page)),
 .workspace-page:has(> .workspace-page-content > :is(.project-todos-page, .notes-page, .workbench-dashboard, .character-page)),
@@ -126,6 +144,3 @@ html:has(.workbench.is-desktop) { background: transparent; }
   .workbench > .workspace > .shell-rail .rail-caption { display: none; }
   .workbench > .workspace > .shell-rail .rail-lower { flex: none; }
 }
-
-.workspace-alarm-notice { position: sticky; inset-block-start: 0; z-index: 2; display: flex; gap: 8px; align-items: center; justify-content: space-between; background: var(--zj-surface); border-block-end: 1px solid var(--zj-border); padding: 8px 16px; overflow-wrap: anywhere; }
-.workspace-alarm-notice span { min-inline-size: 0; }

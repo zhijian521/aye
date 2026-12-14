@@ -156,7 +156,7 @@ test('character editing fills the draft from text and saves versioned records in
   expect(await history.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
 })
 
-test('profile fills the workspace and scrolls below the fixed actions and tabs', async ({ page }) => {
+test('reflective profile fills the workspace and scrolls below the fixed actions and tabs', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await mockCharacters(page, [{
     draft: { id: 'p', name: '清溪', server: '紫禁城', school: '大唐官府', level: 109,
@@ -165,6 +165,7 @@ test('profile fills the workspace and scrolls below the fixed actions and tabs',
   }])
   const section = await openRoster(page)
   const panel = section.getByRole('region', { name: '清溪的角色档案' })
+  await expect(panel).toHaveClass(/\bis-glass\b/)
   const edit = panel.getByRole('button', { name: '编辑', exact: true })
   const tabs = panel.getByRole('tablist')
   const body = panel.getByRole('tabpanel')

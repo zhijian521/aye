@@ -111,6 +111,8 @@
   "components.pattern.saveError": "Could not save the example",
   "components.pattern.saved": "Example saved",
   "components.pattern.searchTriggered": " · Search example triggered",
+  "components.pattern.alarmMessage": "Alarm: Daily tasks",
+  "components.pattern.showAlarm": "Preview alarm reminder",
   "components.pattern.showError": "Show error message",
   "components.pattern.showSuccess": "Show success message",
   "components.pattern.showUndo": "Show undo message",

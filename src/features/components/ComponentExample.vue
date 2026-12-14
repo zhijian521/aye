@@ -263,7 +263,11 @@ import 'zhijian-ui/style.css'
 const message = createMessageQueue()
 // {{ t('components.demo.mountInTemplate') }} &lt;MessageHost :queue="message" /&gt;
 message.success('{{ t('components.demo.exampleSaved') }}')
-message.show('{{ t('components.demo.exampleDeleted') }}', { tone: 'success', action: { label: '{{ t('components.demo.undo') }}', onClick: () =&gt; message.success('{{ t('components.demo.exampleRestored') }}') } })</code></pre>
+message.show('{{ t('components.demo.exampleDeleted') }}', { tone: 'success', action: { label: '{{ t('components.demo.undo') }}', onClick: () =&gt; message.success('{{ t('components.demo.exampleRestored') }}') } })
+
+// {{ t('components.demo.mountInTemplate') }} &lt;MessageHost :queue="reminders" placement="top-end" /&gt;
+const reminders = createMessageQueue()
+reminders.show('{{ t('components.pattern.alarmMessage') }}', { duration: 0 })</code></pre>
       <pre v-else-if="isIconExample"><code>import { IconButton, ZhijianIcons } from 'zhijian-ui'
 import 'zhijian-ui/style.css'
 

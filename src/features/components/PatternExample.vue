@@ -15,6 +15,7 @@ const queueFinishes = computed(() => [{ variant: 'quiet', label: t('components.p
 const details = ref({ quiet: false, raised: false, glass: false })
 const opened = ref(false)
 const messages = createMessageQueue()
+const alarmMessages = createMessageQueue()
 function previewUndo() {
   const id = messages.show(t('components.pattern.removed'), { tone: 'success', duration: 10_000, action: {
     label: t('components.pattern.undo'), onClick: () => {
@@ -22,6 +23,10 @@ function previewUndo() {
       messages.success(t('components.pattern.restored'))
     },
   } })
+}
+function previewAlarm() {
+  alarmMessages.clear()
+  alarmMessages.show(t('components.pattern.alarmMessage'), { duration: 0 })
 }
 const range = ref('default')
 const recent = computed(() => sampleActivity('111101-01111'))
@@ -68,7 +73,12 @@ const dotPoints = computed(() => range.value === 'empty' ? [] : range.value === 
     <Button size="sm" @click="messages.warning(t('components.pattern.retry'))">{{ t('components.pattern.showWarning') }}</Button>
     <Button size="sm" @click="messages.error(t('components.pattern.saveError'))">{{ t('components.pattern.showError') }}</Button>
     <Button size="sm" @click="previewUndo">{{ t('components.pattern.showUndo') }}</Button>
+    <Button size="sm" @click="previewAlarm">{{ t('components.pattern.showAlarm') }}</Button>
     <MessageHost :queue="messages" :dismiss-label="text => t('components.pattern.dismiss', { text })" />
+    <Teleport to="#workspace-alarm-stack">
+      <MessageHost class="workspace-alarm-notice" :queue="alarmMessages" placement="top-end" :icon="ZhijianIcons.AlarmClockIcon"
+        :dismiss-label="text => t('components.pattern.dismiss', { text })" />
+    </Teleport>
   </div>
   <div v-else-if="kind === 'QueueItem'" class="pattern-example compact">
     <div v-for="finish in queueFinishes" :key="finish.variant" class="finish-example">

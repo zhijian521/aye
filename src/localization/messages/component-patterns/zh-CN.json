@@ -111,6 +111,8 @@
   "components.pattern.saveError": "保存示例失败",
   "components.pattern.saved": "已保存示例",
   "components.pattern.searchTriggered": " · 已触发搜索示例",
+  "components.pattern.alarmMessage": "闹钟：每日任务",
+  "components.pattern.showAlarm": "试播闹钟提醒",
   "components.pattern.showError": "显示错误提示",
   "components.pattern.showSuccess": "显示成功提示",
   "components.pattern.showUndo": "显示撤销提示",

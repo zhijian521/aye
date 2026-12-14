@@ -77,6 +77,7 @@ export const examples = [
   h(SectionHeader, { as: 'h3', title: '工作流', description: '近期任务' }, { badge: () => h('span', '3'), actions: () => h(Button, null, () => '刷新') }),
   h(InlineNotice, { tone: 'pending' }, () => '同步尚未完成'),
   h(MessageHost, { queue: createMessageQueue(), dismissLabel: (text: string) => `Dismiss: ${text}` }),
+  h(MessageHost, { queue: createMessageQueue(), placement: 'top-end', icon: ZhijianIcons.AlarmClockIcon, onDismiss: (_id: number) => {} }),
   h(IconButton, { label: '通知，有未读', icon: ZhijianIcons.UpdatesIcon, onClick: (event: MouseEvent) => event }, { indicator: () => h(IndicatorDot, { tone: 'warning' }) }),
   h(QueueItem, { variant: 'glass', as: 'li', title: '同步', summary: '需要确认', reference: 'RQ-01', time: '12 分钟前', modelValue: true, 'onUpdate:modelValue': (value: boolean) => value }, () => '等待确认'),
   h(StatusRow, { as: 'li', title: '备份', status: '已完成', tone: 'success' }, {

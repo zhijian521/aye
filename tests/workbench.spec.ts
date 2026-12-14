@@ -1099,7 +1099,7 @@ test('message previews dismiss without shifting or stealing keyboard focus in a 
   await success.press('Enter')
   const toast = preview.getByRole('button', { name: '关闭消息示例：已保存示例' })
   await expect(toast).toBeVisible()
-  await expect(preview.locator('.message-host')).toHaveCSS('top', '28px')
+  await expect(preview.locator('.message-host:not(.is-top-end)')).toHaveCSS('top', '28px')
   const successItem = preview.locator('.message-item[data-tone="success"]')
   await expect(successItem).toHaveCSS('background-color', 'rgb(168, 168, 168)')
   await expect(successItem.locator('.message-icon')).toHaveCSS('color', 'rgb(40, 81, 58)')
@@ -1137,6 +1137,48 @@ test('message previews dismiss without shifting or stealing keyboard focus in a 
   await undo.press('Enter')
   await expect(undo).toHaveCount(0)
   await expect(preview.getByRole('button', { name: '关闭消息示例：已恢复示例' })).toBeVisible()
+
+  const showAlarm = preview.getByRole('button', { name: '试播闹钟提醒' })
+  await showAlarm.focus()
+  const triggerBounds = await showAlarm.boundingBox()
+  await showAlarm.press('Enter')
+  const closeAlarm = page.getByRole('button', { name: '关闭消息示例：闹钟：每日任务' })
+  await expect(closeAlarm).toBeInViewport()
+  const alarmBounds = (await page.locator('.workspace-alarm-stack .message-item').boundingBox())!
+  const panel = (await page.locator('.workspace > .shell-window > .shell-main').boundingBox())!
+  expect(panel.x + panel.width - (alarmBounds.x + alarmBounds.width)).toBeCloseTo(14, 0)
+  expect(alarmBounds.y - Math.max(0, panel.y)).toBeCloseTo(14, 0)
+  expect(alarmBounds.height).toBeCloseTo(50, 0)
+  expect(await showAlarm.boundingBox()).toEqual(triggerBounds)
+  await expect(showAlarm).toBeFocused()
+  await page.clock.fastForward(10_000)
+  await expect(closeAlarm).toBeVisible()
+  await closeAlarm.press('Enter')
+  await expect(closeAlarm).toHaveCount(0)
+})
+
+test('alarm preview keeps equal content-panel insets in the desktop shell', { tag: '@components' }, async ({ page }) => {
+  await page.setViewportSize({ width: 880, height: 680 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await useDesktopShell(page)
+  await page.goto('/')
+  await openComponentGallery(page)
+  await page.getByRole('searchbox', { name: '搜索组件' }).fill('消息提示')
+  await page.getByRole('navigation', { name: '组件分类' }).getByRole('button', { name: 'MessageHost' }).click()
+  await componentPreview(page, '消息提示 · MessageHost').getByRole('button', { name: '试播闹钟提醒' }).click()
+
+  const panel = page.locator('.workspace > .shell-window > .shell-main')
+  const card = page.locator('.workspace-alarm-stack .message-item')
+  for (const width of [880, 700]) {
+    await page.setViewportSize({ width, height: 680 })
+    await expect(card).toBeInViewport()
+    const panelBounds = (await panel.boundingBox())!
+    const cardBounds = (await card.boundingBox())!
+    expect(cardBounds.y - panelBounds.y).toBeCloseTo(14, 0)
+    expect(panelBounds.x + panelBounds.width - (cardBounds.x + cardBounds.width)).toBeCloseTo(14, 0)
+  }
+  await card.getByRole('button', { name: '关闭消息示例：闹钟：每日任务' }).click()
+  await expect(card).toHaveCount(0)
 })
 
 test('library charts expose exact counts and compare the same timeline by keyboard', { tag: '@components' }, async ({ page }) => {

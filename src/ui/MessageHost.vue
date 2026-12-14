@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import { CircleCheckIcon, CircleCloseIcon, CloseIcon, InfoIcon, WarningIcon } from './icons'
 import { useTemplateRef } from 'vue'
+import type { Component } from 'vue'
 
 import Button from './Button.vue'
 import IconButton from './IconButton.vue'
 import type { MessageQueue } from './message'
 
-const props = defineProps<{ queue: MessageQueue; dismissLabel?: (text: string) => string }>()
+const props = defineProps<{
+  queue: MessageQueue
+  placement?: 'top-center' | 'top-end'
+  icon?: Component
+  dismissLabel?: (text: string) => string
+}>()
+const emit = defineEmits<{ dismiss: [id: number] }>()
 const icons = { info: InfoIcon, success: CircleCheckIcon, warning: WarningIcon, error: CircleCloseIcon }
 const host = useTemplateRef<HTMLElement>('host')
 let actionReturnFocus: HTMLElement | undefined
@@ -40,10 +47,15 @@ function resumeIfIdle(id: number, event: Event) {
   if (event.type === 'pointerleave' && item.contains(document.activeElement)) return
   props.queue.resume(id)
 }
+
+function dismiss(id: number) {
+  props.queue.dismiss(id)
+  emit('dismiss', id)
+}
 </script>
 
 <template>
-  <div ref="host" class="message-host">
+  <div ref="host" class="message-host" :class="{ 'is-top-end': placement === 'top-end' }">
     <div class="message-announcer" role="status" aria-live="polite" aria-atomic="false" aria-relevant="additions text">
       <span v-for="item in queue.items.value" :key="item.id">{{ item.action ? `${item.text} · ${item.action.label}` : item.text }}</span>
     </div>
@@ -51,10 +63,10 @@ function resumeIfIdle(id: number, event: Event) {
       <div v-for="item in queue.items.value" :key="item.id" class="message-item" :class="{ 'has-action': item.action }" :data-message-id="item.id" :data-tone="item.tone"
         @pointerenter="queue.pause(item.id)" @pointerleave="resumeIfIdle(item.id, $event)"
         @focusin="queue.pause(item.id)" @focusout="resumeIfIdle(item.id, $event)">
-        <component :is="icons[item.tone]" class="zj-icon message-icon" aria-hidden="true" />
+        <component :is="icon ?? icons[item.tone]" class="zj-icon message-icon" aria-hidden="true" />
         <span class="message-text" aria-hidden="true">{{ item.text }}</span>
         <Button v-if="item.action" class="message-action" size="sm" variant="ghost" @click="item.action.onClick($event)">{{ item.action.label }}</Button>
-        <IconButton class="message-close" :icon="CloseIcon" size="sm" :label="dismissLabel?.(item.text) ?? `关闭提示：${item.text}`" @click="queue.dismiss(item.id)" />
+        <IconButton class="message-close" :icon="CloseIcon" size="sm" :label="dismissLabel?.(item.text) ?? `关闭提示：${item.text}`" @click="dismiss(item.id)" />
       </div>
     </TransitionGroup>
   </div>
@@ -64,11 +76,16 @@ function resumeIfIdle(id: number, event: Event) {
 .message-host {
   position: fixed;
   z-index: var(--zj-message-z-index, 100);
-  inset: var(--zj-message-top, 28px) 12px auto;
+  inset: var(--zj-message-top, var(--_message-top, 28px)) 12px auto;
   pointer-events: none;
 }
 .message-announcer { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .message-stack { display: grid; justify-items: center; gap: 7px; }
+.message-host.is-top-end {
+  --_message-top: 64px;
+  inset-inline-end: 36px;
+}
+.is-top-end .message-stack { justify-items: end; }
 .message-item {
   --_message-accent: var(--zj-status-neutral-ink, #464e4a);
   display: grid;
@@ -93,6 +110,7 @@ function resumeIfIdle(id: number, event: Event) {
   line-height: 1.4;
   pointer-events: auto;
 }
+.is-top-end .message-item { padding-block: 10px; }
 .message-item[data-tone='success'] { --_message-accent: var(--zj-status-success-ink, #28513a); }
 .message-item[data-tone='warning'] { --_message-accent: var(--zj-status-warning-ink, #654519); }
 .message-item[data-tone='error'] { --_message-accent: var(--zj-status-danger-ink, #722e39); }
@@ -101,10 +119,12 @@ function resumeIfIdle(id: number, event: Event) {
 .message-item.has-action { grid-template-columns: auto minmax(0, 1fr) auto auto; }
 .message-action { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .message-close { --zj-icon-size: 12px; color: inherit; }
-.message-enter-active, .message-leave-active, .message-move { transition: opacity 160ms ease, transform 160ms ease; }
-.message-enter-from, .message-leave-to { opacity: 0; transform: translateY(-5px); }
 .message-leave-active { pointer-events: none; }
-@media (prefers-reduced-motion: reduce) {
-  .message-enter-active, .message-leave-active, .message-move { transition: none; }
+.is-top-end .message-leave-active { position: absolute; inset-inline-end: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .message-enter-active, .message-leave-active, .message-move { transition: opacity 160ms ease, transform 160ms ease; }
+  .message-enter-from, .message-leave-to { opacity: 0; transform: translateY(-5px); }
+  .is-top-end .message-enter-from, .is-top-end .message-leave-to { transform: translateX(8px); }
+  .is-top-end:dir(rtl) .message-enter-from, .is-top-end:dir(rtl) .message-leave-to { transform: translateX(-8px); }
 }
 </style>

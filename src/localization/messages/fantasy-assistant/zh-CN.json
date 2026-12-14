@@ -404,7 +404,7 @@
   "fantasy.capture.windowHelp": "优先选择游戏的独立聊天窗口。弹出聊天窗口后可刷新列表。游戏提醒会在切换工作台页面时继续监听。",
   "fantasy.ocr.vulkanUnavailable": "Vulkan OCR 无法启动或识别失败。",
   "fantasy.settings.voice": "语音播报",
-  "fantasy.settings.voiceDescription": "定时提醒的语音播报需要 Aye 保持开启且系统语音可用。关闭语音后仍会显示提醒横幅。",
+  "fantasy.settings.voiceDescription": "定时提醒的语音播报需要 Aye 保持开启且系统语音可用。关闭语音后仍会在右上角显示提醒。",
   "fantasy.settings.voiceUnavailable": "当前运行环境不支持语音。",
   "fantasy.settings.voiceWriteError": "无法保存语音偏好。",
   "fantasy.tools.back": "返回工具箱"

@@ -14,7 +14,7 @@ import { createHabitSync } from '../features/project-todos/habits/habit-sync'
 import ProjectSyncSettings from '../features/project-todos/ProjectSyncSettings.vue'
 import { createProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import { activeLocale, t } from '../localization'
-import { AppShell, Button, IconRail, SidebarNav, SidebarToggle, StatusBadge } from '../ui'
+import { AppShell, Button, IconRail, MessageHost, SidebarNav, SidebarToggle, StatusBadge, ZhijianIcons, createMessageQueue } from '../ui'
 import type { RailFlyoutMenu } from '../ui'
 import brandMark from './brand.svg'
 import { accountSettingsId, createWorkspacePages, notesPageId } from './pages'
@@ -25,15 +25,23 @@ import WorkspaceSyncIndicator from './WorkspaceSyncIndicator.vue'
 
 const desktop = isDesktopRuntime()
 const alarms = createAlarms()
+const alarmMessages = createMessageQueue()
 const alarmListFormat = computed(() => new Intl.ListFormat(activeLocale.value))
 const alarmNotice = computed(() => alarms.notice.value.length
   ? t('shell.alarmNotice', { names: alarmListFormat.value.format(alarms.notice.value) }) : '')
-function dismissAlarm() { alarms.notice.value = [] }
+watch([alarms.notice, alarmNotice], ([, notice]) => {
+  alarmMessages.clear()
+  if (notice) alarmMessages.show(notice, { duration: 0 })
+})
 let alarmTimer: ReturnType<typeof setInterval> | undefined
 const maximized = ref(false)
 const sidebarOpen = ref(true)
 const shell = useTemplateRef('shell')
 const workspacePage = useTemplateRef<HTMLElement>('workspacePage')
+function dismissAlarm() {
+  alarms.notice.value = []
+  workspacePage.value?.focus({ preventScroll: true })
+}
 const account = createAccount({
   device: desktop ? 'Aye 桌面' : 'Aye 网页',
   sameOrigin: !desktop || import.meta.env.DEV,
@@ -303,11 +311,13 @@ onUnmounted(() => {
           <WindowControls v-if="desktop" v-model:maximized="maximized" />
         </div>
       </template>
-      <div ref="workspacePage" class="workspace-page" role="region" :aria-label="contentLabel" tabindex="-1">
-        <div v-if="alarmNotice" class="workspace-alarm-notice">
-          <span role="status">{{ alarmNotice }}</span>
-          <Button :aria-label="t('shell.dismissAlarm')" @click="dismissAlarm">{{ t('common.close') }}</Button>
+      <div class="workspace-alarm-layer">
+        <div id="workspace-alarm-stack" class="workspace-alarm-stack">
+          <MessageHost class="workspace-alarm-notice" :queue="alarmMessages" placement="top-end"
+            :icon="ZhijianIcons.AlarmClockIcon" :dismiss-label="() => t('shell.dismissAlarm')" @dismiss="dismissAlarm" />
         </div>
+      </div>
+      <div ref="workspacePage" class="workspace-page" role="region" :aria-label="contentLabel" tabindex="-1">
         <div :key="page" :lang="contentLanguage" class="workspace-page-content" :class="{ 'fantasy-theme': page === 'fantasy-assistant' }">
           <component v-if="pageAvailable" :is="renderContent" />
         </div>

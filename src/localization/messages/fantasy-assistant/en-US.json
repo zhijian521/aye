@@ -404,7 +404,7 @@
   "fantasy.capture.windowHelp": "Choose the game’s separate chat window when available. Refresh the list after opening it. Game reminders keep listening while you switch workbench pages.",
   "fantasy.ocr.vulkanUnavailable": "Vulkan OCR failed to start or recognize the image.",
   "fantasy.settings.voice": "Spoken reminders",
-  "fantasy.settings.voiceDescription": "Alarms are spoken while Aye is open and system speech is available. Banners still appear when speech is off.",
+  "fantasy.settings.voiceDescription": "Alarms are spoken while Aye is open and system speech is available. Reminders still appear in the top-right corner when speech is off.",
   "fantasy.settings.voiceUnavailable": "Speech is not available in this environment.",
   "fantasy.settings.voiceWriteError": "Could not save your speech preference.",
   "fantasy.tools.back": "Back to toolbox"

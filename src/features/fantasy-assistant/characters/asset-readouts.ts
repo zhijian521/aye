@@ -58,7 +58,7 @@ export function gearBrief(equipment: CharacterAsset[]) {
       const plain = labels.map(label => ({ label, value: detailField(details, label) })).filter(row => row.value)
       return [...plain, ...detailRows(details, key).filter(row => !plain.some(field => field.label === row.label))]
     }
-    return { name, category, effects: fields('特殊', ['特技', '特效', '套装', '套装效果']), conditions: fields('状态', ['锻炼', '精炼', '灵尘']) }
+    return { name, category, effects: fields('特殊', ['特技', '特效', '套装', '套装效果']), conditions: fields('状态', ['锻炼', '锻炼等级', '精炼', '精炼等级', '灵尘', '灵尘等级']) }
   })
   function effects(label: string): BriefItem[] {
     const names = new Set(slots.flatMap(({ category, effects }) => {

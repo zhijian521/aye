@@ -15,6 +15,7 @@ const props = defineProps<{
   draft: Pick<CharacterDraft, 'name' | 'school' | 'server' | 'gameId'>
   engine?: OcrEngine
   disabled: boolean
+  pets?: boolean
 }>()
 const emit = defineEmits<{ apply: [data: MetricImport]; asset: [data: AssetImport] }>()
 const { file, busy, result, message, choose, recognize, cancel } = useScreenshotOcr(() => props.engine,
@@ -67,7 +68,9 @@ defineExpose({ busy })
 
 <template>
   <section class="import-panel" :class="{ idle: !file && !open && !error }">
-    <ScreenshotInput v-if="engine" :file="file" :disabled="disabled" @choose="readImage" />
+    <ScreenshotInput v-if="engine" :file="file" :disabled="disabled" @choose="readImage">
+      <small v-if="pets">{{ t('fantasy.assets.petImport') }}</small>
+    </ScreenshotInput>
     <div v-if="file" class="actions">
       <template v-if="busy">
         <span role="status">{{ t('fantasy.metrics.reading') }}</span>
@@ -93,7 +96,10 @@ defineExpose({ busy })
 .idle :deep(.paste-area) { block-size: 100%; flex-direction: column; gap: 14px; }
 .import-panel :deep(.paste-area) { background: transparent; box-shadow: none; border: 1px dashed var(--zj-border); }
 .import-panel :deep(.paste-area:hover) { background: var(--zj-panel-quiet-background); border-color: var(--zj-focus); }
-.import-panel :deep(.pick) { background: var(--zj-button-secondary-surface); box-shadow: var(--zj-button-secondary-shadow); border-radius: var(--zj-radius); padding: 6px 9px; }
+.import-panel :deep(.pick) { background: var(--zj-button-secondary-surface); box-shadow: var(--zj-button-secondary-shadow); border-radius: 99px; padding: 6px 10px; }
+.idle:has(.screenshot-input) { grid-template-rows: 1fr; position: relative; }
+.idle:has(.screenshot-input) .zj-disclosure { position: absolute; bottom: 6px; left: 8px; color: var(--zj-muted); font-size: 11px; }
+.idle:has(.screenshot-input) :deep(.paste-area) { min-height: 148px; }
 .import-panel p { margin: 0; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 </style>

@@ -36,7 +36,7 @@ function paste(event: ClipboardEvent) {
   // 切换分区时焦点可能临时回到 body，仍允许在当前弹窗连续粘贴。
   if (event.target === document.body) {
     if (document.querySelectorAll('dialog:modal').length !== 1 || !dialog.matches(':modal')) return
-  } else if (!dialog.contains(event.target)) return
+  } else if (!(event.target instanceof Element) || event.target.closest('dialog[open]') !== dialog) return
   const image = Array.from(event.clipboardData.files).find(file => file.type.startsWith('image/'))
   if (!image) return
   event.preventDefault()
@@ -56,6 +56,7 @@ onBeforeUnmount(() => document.removeEventListener('paste', paste))
       <span v-else-if="file">{{ file.name }}</span>
       <template v-else>
         <span class="shortcut"><Kbd>Ctrl</Kbd> + <Kbd>V</Kbd> {{ t('fantasy.metrics.paste') }}</span>
+        <slot />
         <span class="pick"><UploadIcon class="zj-icon" aria-hidden="true" />{{ t('fantasy.metrics.pick') }}</span>
       </template>
     </button>

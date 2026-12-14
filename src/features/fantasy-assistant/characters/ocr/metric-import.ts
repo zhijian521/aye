@@ -2,6 +2,7 @@ import type { CharacterDraft, CharacterMetric } from '../../../../contracts/char
 import type { OcrLine } from '../../../../contracts/ocr'
 import { matchText, parseMatchInput } from '../../recognition/match'
 import { schoolNames } from '../schools'
+import { experiencePoints } from './panels'
 import { metricLimit, metricNames, metricPanes, type Group, type MetricKey } from '../metrics'
 
 type Identity = Pick<CharacterDraft, 'name' | 'school' | 'server' | 'gameId'>
@@ -70,7 +71,14 @@ export function parseMetrics(input: string, draft: Identity, pane?: string): Met
   const pattern = new RegExp(`(?:^|[,;]|(?<=\\d|级))(${labels})(?:等级)?:?([\\d,]+?)(?:级)?(?=$|[,;](?!\\d)|修炼经验|${labels})`, 'gu')
   for (const { text } of lines) {
     const normalized = text.normalize('NFKC').replace(/(?<=\d)\s+(?=\d)/g, '|').replace(/\s/g, '')
-      .replace(/^(?:人物)?经验:?(\d{1,9})\/(\d{1,9})$/, '人物经验:$1;升级所需经验:$2')
+      .replace(/^((?:人物)?经验|升级所需经验):?([\d,.万亿]+)(?:\/([\d,.万亿]+))?$/,
+        (_, label, first, second) => {
+          const value = experiencePoints(first)
+          if (!value) return ''
+          if (!second) return (label === '升级所需经验' ? label : '人物经验') + ':' + value
+          const required = experiencePoints(second)
+          return required && label !== '升级所需经验' ? '人物经验:' + value + ';升级所需经验:' + required : ''
+        })
       .replace(/(修炼|控制力|育兽术)(?:等级)?:?(\d+)\/(\d+)(?:修炼经验:?\d+\/\d+)?/g,
         (_, label, level, max) => Number(level) <= Number(max) ? label + ':' + level + ';' : ';')
     if (/^(?:角色名|昵称|名称|帮派|服务器|区服|(?:游戏|角色|人物)?ID)/i.test(normalized)) continue

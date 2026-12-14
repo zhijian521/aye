@@ -17,7 +17,8 @@ const stats = computed(() => petCardStats(details.value))
 </script>
 
 <template>
-  <button type="button" class="pet-board" aria-haspopup="dialog" :aria-label="t('fantasy.assets.inspectPet', { name: pet.name })" @click="emit('inspect')">
+  <button type="button" class="pet-board" aria-haspopup="dialog"
+    :aria-label="t('fantasy.assets.edit', { label: t('fantasy.roster.pets'), name: pet.name })" @click="emit('inspect')">
     <span class="pet-heading">
       <span class="pet-portrait" v-tooltip="[pet.name, details].filter(Boolean).join('\n')">
         <CharacterIcon :src="image" :fallback="Array.from(pet.name)[0]" width="56" height="56" />

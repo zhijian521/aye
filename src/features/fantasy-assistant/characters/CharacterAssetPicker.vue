@@ -1,39 +1,59 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { t } from '../../../localization'
-import { Button, vTooltip } from '../../../ui'
-import { PlusIcon } from '../../../ui/icons'
-import CharacterGearPreview from './CharacterGearPreview.vue'
-import { cleanAsset, type AssetGroup, type EditableAsset } from './assets'
-import CharacterIcon from './CharacterIcon.vue'
-import rules from './icon-catalog/character-rules.json' with { type: 'json' }
-import { equipmentIcon, gearSlots, petIcon } from './game-icons'
+import { computed, ref } from 'vue'
 
-const props = defineProps<{ group: AssetGroup; rows: EditableAsset[]; selected: number; disabled: boolean }>()
-const emit = defineEmits<{ add: [slot?: string]; select: [index: number] }>()
+import type { EconomyStore } from '../../../contracts/economy'
+import { t } from '../../../localization'
+import { Button, IconButton, vTooltip } from '../../../ui'
+import { ArchiveIcon, PlusIcon } from '../../../ui/icons'
+import CharacterGearPreview from './CharacterGearPreview.vue'
+import CharacterIcon from './CharacterIcon.vue'
+import CharacterStockPicker from './CharacterStockPicker.vue'
+import { cleanAsset, type AssetGroup, type EditableAsset } from './assets'
+import { equipmentIcon, gearSlots, petIcon } from './game-icons'
+import rules from './icon-catalog/character-rules.json' with { type: 'json' }
+import type { AssetImport } from './ocr/asset-panels'
+
+const props = defineProps<{
+  group: AssetGroup
+  rows: EditableAsset[]
+  selected: number
+  disabled: boolean
+  listStock?: EconomyStore['listStock']
+}>()
+const emit = defineEmits<{ add: [slot?: string]; select: [index: number]; import: [item: AssetImport] }>()
+const stockOpen = ref(false)
 const pets = computed(() => props.group === 'pets')
-const label = computed(() => t(pets.value ? 'fantasy.roster.pets' : 'fantasy.roster.equipment'))
 const orderedSlots = rules.gear.slots.map(({ name }) => gearSlots.find(slot => slot.name === name)!)
-const cells = computed(() => {
-  const slots = pets.value ? [] : orderedSlots.map(slot => {
-    const index = props.rows.findIndex(row => row.slot === slot.id)
+const slots = computed(() => {
+  if (pets.value) return []
+  // 卡片按部位显示最后一件，同部位其余装备在下方单独选择。
+  const indexes = new Map(props.rows.map((row, index) => [row.slot, index]))
+  return orderedSlots.map(slot => {
+    const index = indexes.get(slot.id) ?? -1
     const row = props.rows[index]
     return { index, slot: slot.id, name: row?.name || slot.name, image: equipmentIcon(slot, row) }
   })
-  // 未指定部位和同部位的其他装备也必须可选。
-  const occupied = new Set(slots.map(cell => cell.index))
-  return [...slots, ...props.rows.flatMap((row, index) => occupied.has(index) ? [] : [{
-    index, slot: '', name: row.name || `${label.value} ${index + 1}`, image: pets.value ? petIcon(row) : undefined,
+})
+const title = computed(() => pets.value
+  ? t('fantasy.assets.count', { label: t('fantasy.roster.pets'), n: props.rows.length })
+  : t('fantasy.assets.equipSlots', { n: slots.value.filter(cell => cell.index >= 0).length, total: slots.value.length }))
+const cells = computed(() => {
+  const occupied = new Set(slots.value.map(cell => cell.index))
+  const label = t(pets.value ? 'fantasy.roster.pets' : 'fantasy.roster.equipment')
+  return [...slots.value, ...props.rows.flatMap((row, index) => occupied.has(index) ? [] : [{
+    index, slot: '', name: row.name || `${label} ${index + 1}`, image: pets.value ? petIcon(row) : undefined,
   }])]
 })
 </script>
 
 <template>
-  <section class="asset-picker">
+  <section class="asset-picker" :class="{ pets }">
     <div class="picker-title">
-      <span>{{ t('fantasy.assets.count', { label, n: rows.length }) }}</span>
-      <Button size="sm" class="add-asset" :disabled="disabled || rows.length >= 30" @click="emit('add')">
-        <template #icon><PlusIcon class="zj-icon" /></template>{{ t(pets ? 'fantasy.assets.addPet' : 'fantasy.assets.addGear') }}
+      <span>{{ title }}</span>
+      <IconButton v-if="!pets" class="add-asset" size="sm" :icon="PlusIcon" :label="t('fantasy.assets.addGear')"
+        :disabled="disabled || rows.length >= 30" @click="emit('add')" />
+      <Button v-if="listStock" size="sm" aria-haspopup="dialog" :disabled="disabled" @click="stockOpen = true">
+        <template #icon><ArchiveIcon class="zj-icon" /></template>{{ t('nav.warehouse') }}
       </Button>
     </div>
     <div class="tiles">
@@ -42,24 +62,57 @@ const cells = computed(() => {
         <button v-bind="triggerAttrs" type="button" v-tooltip="pets || cell.index < 0 ? cell.name : undefined" :aria-pressed="cell.index === selected"
           :aria-label="cell.index < 0 ? t('fantasy.assets.enter', { slot: cell.name }) : cell.name" :class="{ vacant: cell.index < 0 }"
           :disabled="disabled || (cell.index < 0 && rows.length >= 30)" @click="cell.index < 0 ? emit('add', cell.slot) : emit('select', cell.index)">
-          <CharacterIcon :src="cell.image" :fallback="Array.from(cell.name)[0]" width="34" height="34" />
-          <span v-if="pets || !cell.slot">{{ cell.name }}</span>
+          <span class="tile-image"><CharacterIcon :src="cell.image" :fallback="Array.from(cell.name)[0]" width="46" height="46" /></span>
+          <span v-if="pets || !cell.slot" class="caption">{{ cell.name }}</span>
         </button>
       </CharacterGearPreview>
+      <button v-if="pets" class="add-asset" type="button" :disabled="disabled || rows.length >= 30"
+        :aria-label="t('fantasy.assets.addPet')" @click="emit('add')">
+        <span class="tile-image"><PlusIcon class="zj-icon" /></span><span class="caption">{{ t('fantasy.assets.new') }}</span>
+      </button>
     </div>
+    <CharacterStockPicker v-if="stockOpen && listStock" :group="group" :list-stock="listStock" :slot="rows[selected]?.slot"
+      @close="stockOpen = false" @choose="emit('import', $event)" />
   </section>
 </template>
 
 <style scoped>
-.asset-picker { display: grid; gap: 8px; border-block-end: 1px solid var(--zj-border); box-shadow: var(--zj-rule); padding-block-end: 10px; }
-.picker-title { display: flex; justify-content: space-between; align-items: center; gap: 5px; font-size: 13px; }
-.tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; max-block-size: 155px; overflow: auto; padding: 3px; }
-.tiles button { display: grid; justify-items: center; align-content: center; gap: 4px; min-block-size: 46px; padding: 4px; background: transparent; border: 0; border-radius: var(--zj-radius); font-size: 12px; transition: background-color var(--zj-motion-fast); }
+.asset-picker { display: grid; gap: 12px; min-width: 0; font-size: 12px; }
+.asset-picker:not(.pets) { border-bottom: 1px solid var(--zj-border); padding-bottom: 14px; }
+.picker-title { display: flex; align-items: center; gap: 5px; white-space: pre; }
+.picker-title [aria-haspopup=dialog] { margin-inline-start: auto; }
+.picker-title button { border-radius: 99px; }
+.tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 9px 5px; max-block-size: 165px; overflow: auto; padding: 3px 0; }
+.asset-picker:not(.pets) .tiles { row-gap: 19px; }
+.tiles button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  min-width: 0;
+  padding: 0;
+  gap: 12px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--zj-radius);
+  color: inherit;
+}
+.tile-image { position: relative; display: grid; place-items: center; width: min(100%, 48px); aspect-ratio: 1; font-size: 21px; }
+.tile-image :deep(img) { width: 100%; height: 100%; object-fit: contain; }
+.pets .tile-image { width: min(100%, 52px); border-radius: 35%; background: var(--zj-panel-quiet-background); box-shadow: var(--zj-rule); }
+.pets .tile-image :deep(img) { border-radius: inherit; }
+.tile-image::after {
+  content: '';
+  position: absolute;
+  bottom: -6px;
+  width: 22px;
+  height: 2px;
+  border-radius: 2px;
+}
+button[aria-pressed=true] .tile-image::after { background: var(--zj-ink); }
 .tiles button:hover { background: var(--zj-menu-hover); }
-.tiles button[aria-pressed=true] { background: var(--zj-control-track); box-shadow: var(--zj-inset-shadow); color: var(--zj-focus); }
-.tiles button:focus-visible { outline: 2px solid var(--zj-focus); }
-.tiles :deep(img) { max-inline-size: 100%; object-fit: contain; border-radius: 5px; }
-.tiles .vacant:not(:hover, :focus-visible) :deep(img) { opacity: .55; }
-.tiles button > span { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { .tiles button { transition: none; } }
+.tiles button:focus-visible { outline: 2px solid var(--zj-focus); outline-offset: -2px; }
+.add-asset .tile-image { border: 1px dashed var(--zj-border); background: transparent; box-shadow: none; }
+.add-asset .zj-icon { width: 20px; height: 20px; }
+.vacant:not(:hover, :focus-visible) { opacity: .45; }
+.caption { font-size: 11px; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 </style>

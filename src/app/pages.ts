@@ -265,7 +265,10 @@ export function createWorkspacePages({
           onOpenCharacters: () => { fantasyPage.value = 'characters' },
         })
         if (selection === 'goals') return h(GoalsPage, { title: label, store: desktop ? desktopGoalStore : undefined, characterStore: desktop ? desktopCharacterStore : undefined })
-        if (selection === 'characters') return h(CharactersPage, { title: label, engine: desktop ? desktopOcr : undefined, store: desktop ? desktopCharacterStore : undefined })
+        if (selection === 'characters') return h(CharactersPage, {
+          title: label, engine: desktop ? desktopOcr : undefined, store: desktop ? desktopCharacterStore : undefined,
+          listStock: desktop ? desktopEconomy.listStock : undefined,
+        })
         if (selection === toolboxItem.id) return h(ToolDirectory, {
           title: label,
           items: toolboxItems,

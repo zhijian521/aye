@@ -2,13 +2,15 @@
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 
 import type { CharacterProfile, CharacterStore } from '../../../contracts/characters'
+import type { EconomyStore } from '../../../contracts/economy'
 import type { OcrEngine } from '../../../contracts/ocr'
 import { t } from '../../../localization'
 import { Button, Dialog, IconButton, SurfacePanel, Tabs, TextField } from '../../../ui'
-import { MinusIcon, PlusIcon } from '../../../ui/icons'
+import { CheckIcon, MinusIcon, PlusIcon } from '../../../ui/icons'
 import CharacterAssetPicker from './CharacterAssetPicker.vue'
 import CharacterAssetEditor from './CharacterAssetEditor.vue'
 import CharacterExperience from './CharacterExperience.vue'
+import CharacterHeader from './CharacterHeader.vue'
 import CharacterImport from './CharacterImport.vue'
 import CharacterMetrics from './CharacterMetrics.vue'
 import { editAsset, type EditableAsset, type AssetGroup } from './assets'
@@ -18,7 +20,7 @@ import type { MetricImport } from './ocr/metric-import'
 import { experienceFields, metricKey, metricLimit, metricPanes, setMetric, type MetricKey } from './metrics'
 import { schoolNames } from './schools'
 
-const props = defineProps<{ store: CharacterStore; engine?: OcrEngine; panes: { id: string; label: string }[] }>()
+const props = defineProps<{ store: CharacterStore; engine?: OcrEngine; listStock?: EconomyStore['listStock']; panes: { id: string; label: string }[] }>()
 const emit = defineEmits<{ saved: [profile: CharacterProfile] }>()
 const original = shallowRef<CharacterProfile>()
 const editing = ref(false)
@@ -35,6 +37,10 @@ const metricBoard = ref<InstanceType<typeof CharacterMetrics>>()
 const assetGroup = computed<AssetGroup>(() => editorPane.value === 'pets' ? 'pets' : 'equipment')
 const hasMetrics = computed(() => Object.values(metricPanes).some(p => p === editorPane.value))
 
+const title = computed(() => {
+  if (quick.value) return t('fantasy.metrics.quick', { name: quick.value.name })
+  return original.value ? t('fantasy.roster.editTitle', { name: original.value.draft.name }) : t('fantasy.roster.add')
+})
 const index = computed(() => selectedIndex.value[assetGroup.value])
 const activeAsset = computed(() => form.value[assetGroup.value][index.value])
 const quickExperience = computed(() => quick.value && metricKey(quick.value) === metricKey(experienceFields[0]))
@@ -42,7 +48,7 @@ const quickValue = computed({
   get: () => String(form.value.metrics.find(row => quick.value && metricKey(row) === metricKey(quick.value))?.value ?? ''),
   set: value => { if (quick.value) setMetric(form.value.metrics, quick.value, value) },
 })
-watch([editorPane, index], () => editorForm.value?.querySelector('.draft-card')?.scrollTo(0, 0), { flush: 'post' })
+watch([editorPane, index], () => editorForm.value?.querySelector('.asset-scroll, .draft-card:not(.asset-panel)')?.scrollTo(0, 0), { flush: 'post' })
 
 function openEditor(profile?: CharacterProfile, pane = 'attrs') {
   selectedIndex.value = { equipment: 0, pets: 0 }
@@ -66,9 +72,10 @@ function isBlankAsset(row: EditableAsset) {
 async function addAsset(group: AssetGroup, slot = '') {
   const rows = form.value[group]
   // Switching between vacant slots should not leave a stack of required blank items.
-  if (slot && activeAsset.value && isBlankAsset(activeAsset.value)) {
-    activeAsset.value.slot = slot
-    await selectAsset(index.value)
+  const empty = rows.findIndex(isBlankAsset)
+  if (empty >= 0) {
+    if (slot) rows[empty].slot = slot
+    await selectAsset(empty)
     return
   }
   if (rows.length >= 30) {
@@ -99,7 +106,8 @@ async function fullEditor() {
 async function selectAsset(i: number) {
   selectedIndex.value[assetGroup.value] = i
   await nextTick()
-  editorForm.value?.querySelector<HTMLInputElement>('.asset-row input')?.focus()
+  editorForm.value?.querySelector('.tiles [aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  editorForm.value?.querySelector<HTMLInputElement>('.asset-name')?.focus()
 }
 
 function removeAsset() {
@@ -173,7 +181,7 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
 
 <template>
   <Dialog v-model:open="editing" :class="quick ? 'quick-editor' : 'character-editor'" :size="quick ? 'sm' : 'lg'" :dismissible="!saving"
-    :title="quick ? t('fantasy.metrics.quick', { name: quick.name }) : t(original ? 'fantasy.roster.editTitle' : 'fantasy.roster.add')">
+    :title="title">
     <form v-if="editing" :id="editorId" ref="editorForm" novalidate @submit.prevent="save">
       <CharacterExperience v-if="quickExperience" :metrics="form.metrics" :disabled="saving" editing autofocus />
       <div v-else-if="quick" class="quick-field">
@@ -182,16 +190,16 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
         <IconButton variant="secondary" size="sm" :icon="PlusIcon" :label="t('fantasy.metrics.plus')" :disabled="saving || !(Number(quickValue) < metricLimit(quick))" @click="quickValue = String(Number(quickValue) + 1)" />
       </div>
       <div v-else class="character-form">
-        <label class="game-id">{{ t('fantasy.roster.gameId') }}
+        <label v-if="editorPane === 'attrs'" class="game-id">{{ t('fantasy.roster.gameId') }}
           <input v-model="form.gameId" name="gameId" class="zj-field-control" :placeholder="t('fantasy.roster.idHint')" inputmode="numeric" :disabled="saving" />
         </label>
         <Tabs v-model="editorPane" class="editor-tabs character-tabs" :items="panes" :label="t('fantasy.roster.editorSections')" :focus-panel="false">
           <div class="capture-column">
             <CharacterAssetPicker v-if="!hasMetrics" :group="assetGroup" :rows="form[assetGroup]" :selected="index" :disabled="saving"
-              @select="selectAsset" @add="addAsset(assetGroup, $event)" />
-            <CharacterImport ref="importer" :draft="form" :engine="engine" :disabled="saving" @apply="applyChanges" @asset="importAsset" />
+              :list-stock="listStock" @import="importAsset" @select="selectAsset" @add="addAsset(assetGroup, $event)" />
+            <CharacterImport ref="importer" :pets="editorPane === 'pets'" :draft="form" :engine="engine" :disabled="saving" @apply="applyChanges" @asset="importAsset" />
           </div>
-          <SurfacePanel variant="raised" class="draft-card">
+          <SurfacePanel variant="glass" class="draft-card" :class="{ 'asset-panel': !hasMetrics }">
             <div v-if="editorPane === 'attrs'" class="character-basics">
               <TextField v-model="form.name" name="name" :label="t('fantasy.roster.name')" :placeholder="t('fantasy.roster.name')" maxlength="60" required autofocus :disabled="saving" />
               <input v-model.number="form.level" name="level" class="zj-field-control" type="number" min="1" max="200" step="1" :aria-label="t('fantasy.roster.level')" :placeholder="t('fantasy.roster.shortLevel')" :disabled="saving" />
@@ -200,8 +208,9 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
               <TextField v-model="form.server" :label="t('fantasy.roster.server')" :placeholder="t('fantasy.roster.server')" maxlength="60" :disabled="saving" />
               <TextField v-model="form.guild" :label="t('fantasy.roster.guild')" :placeholder="t('fantasy.roster.guild')" maxlength="60" :disabled="saving" />
             </div>
+            <CharacterHeader v-else-if="hasMetrics" :draft="form" preview />
             <CharacterMetrics v-if="hasMetrics" ref="metricBoard" editing :pane="editorPane" :school="form.school" :metrics="form.metrics" :disabled="saving" />
-            <CharacterAssetEditor v-else-if="activeAsset" :row="activeAsset" :group="assetGroup" :n="index + 1" :disabled="saving" @remove="removeAsset" />
+            <CharacterAssetEditor v-else-if="activeAsset" :key="assetGroup" :row="activeAsset" :group="assetGroup" :n="index + 1" :disabled="saving" @remove="removeAsset" />
             <p v-else class="no-asset">{{ t('fantasy.roster.noRecords', { section: t(assetGroup === 'pets' ? 'fantasy.roster.pets' : 'fantasy.roster.equipment') }) }}</p>
           </SurfacePanel>
         </Tabs>
@@ -211,27 +220,36 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
       <div class="editor-actions">
         <span v-if="saveError" role="alert">{{ saveError }}</span>
         <Button v-if="quick" variant="ghost" size="sm" :disabled="saving" @click="fullEditor">{{ t('fantasy.metrics.full') }}</Button>
-        <Button :disabled="saving" @click="editing = false">{{ t('common.cancel') }}</Button>
-        <Button variant="primary" type="submit" :form="editorId" :disabled="importer?.busy" :loading="saving">{{ t(quick ? 'common.save' : 'fantasy.roster.save') }}</Button>
+        <Button size="sm" :disabled="saving" @click="editing = false">{{ t('common.cancel') }}</Button>
+        <Button variant="primary" size="sm" type="submit" :form="editorId" :disabled="importer?.busy" :loading="saving"
+          :aria-label="quick ? undefined : t('fantasy.roster.save')">
+          <template #icon><CheckIcon class="zj-icon" /></template>{{ t('common.save') }}
+        </Button>
       </div>
     </template>
   </Dialog>
 </template>
 
 <style scoped>
-.character-editor.is-lg { --_dialog-width: 53rem; }
-.character-editor :deep(.zj-dialog-frame) { block-size: min(740px, calc(100dvh - 34px)); }
-.character-editor :deep(.zj-dialog-body) { flex: 1; }
+.character-editor.is-lg { --_dialog-width: 50rem; }
+.character-editor > :deep(.zj-dialog-frame) { block-size: min(740px, calc(100dvh - 34px)); }
+.character-editor > :deep(.zj-dialog-frame > .zj-dialog-body) { flex: 1; }
+.character-editor :deep(.zj-dialog-header), .character-editor :deep(.zj-dialog-footer) { padding-block: 11px; align-items: center; }
+.character-editor :deep(.zj-dialog-close) { border-radius: 50%; box-shadow: var(--zj-button-secondary-shadow); }
+.character-editor :deep(.zj-dialog-title) { font-size: 14px; }
 .character-editor form, .character-form { block-size: 100%; }
 .character-form { position: relative; container: character-form / inline-size; overflow-wrap: anywhere; }
 .editor-tabs { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; block-size: 100%; }
-.editor-tabs :deep(.tab-list) { max-inline-size: calc(100% - 180px); }
+.editor-tabs :deep(.tab-list) { inline-size: calc(50% - 8px); border-radius: 99px; }
+.editor-tabs :deep(.tab-list button), .editor-tabs :deep(.tab-slider::after) { border-radius: 99px; }
 .editor-tabs :deep([role="tabpanel"]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 16px; }
 .game-id { display: flex; align-items: center; gap: 8px; position: absolute; inset: 0 0 auto auto; font-size: 13px; }
 .game-id input { inline-size: 106px; min-block-size: 32px; text-align: center; }
-.capture-column { display: flex; flex-direction: column; min-height: 0; gap: 12px; overflow: auto; padding: 3px; }
+.capture-column { display: flex; flex-direction: column; min-height: 0; gap: 12px; overflow: auto; padding: 2px; }
 .capture-column, .draft-card { overscroll-behavior: contain; }
-.draft-card { overflow: auto; container: draft / inline-size; }
+.draft-card { --zj-panel-radius: 22px; overflow: auto; container: draft / inline-size; }
+.asset-panel { --zj-panel-padding: 0; min-block-size: 0; overflow: hidden; }
+.editor-actions :deep(.zj-button) { border-radius: 99px; }
 .no-asset { display: grid; place-items: center; min-block-size: 100%; margin: 0; color: var(--zj-muted); font-size: 13px; }
 .character-basics { display: grid; grid-template-columns: 1fr 1fr 66px 1fr 1fr; gap: 8px; margin-block-end: 18px; }
 .character-basics > :not(input) { grid-column: span 2; }
@@ -248,15 +266,17 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
 .quick-field > button { margin-block-end: 7px; }
 .quick-field :deep(input) { color: var(--zj-focus); }
 @container character-form (max-width: 710px) {
-  .editor-tabs :deep(.tab-list button) { padding-inline: 6px; }
+  .editor-tabs :deep(.tab-list) { inline-size: calc((100% - 10px) * 4 / 9); }
+  .editor-tabs :deep(.tab-list button) { padding-inline: 4px; }
   .editor-tabs :deep([role="tabpanel"]) { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); gap: 10px; }
 }
 @container character-form (max-width: 580px) {
   .game-id { position: static; margin-block-end: 8px; }
   .editor-tabs { block-size: auto; display: block; }
-  .editor-tabs :deep(.tab-list) { max-inline-size: 100%; }
+  .editor-tabs :deep(.tab-list) { inline-size: 100%; }
   .editor-tabs :deep([role="tabpanel"]) { display: flex; flex-direction: column; padding-block: 10px; }
-  .capture-column, .draft-card { overflow: visible; }
-  .draft-card { padding: 12px; }
+  .capture-column, .draft-card:not(.asset-panel) { overflow: visible; }
+  .draft-card:not(.asset-panel) { padding: 12px; }
+  .asset-panel { block-size: min(620px, 72dvh); }
 }
 </style>

@@ -17,9 +17,21 @@ export function rowsOf(lines: readonly OcrLine[]) {
   return rows.map(row => row.sort((a, b) => a.x - b.x))
 }
 
+// 原始整数与旧版的「3,777.2万」统一换算成经验点数。按位补零避免浮点取整误差。
+export function experiencePoints(value: string) {
+  const match = /^(\d{1,9}|\d{1,3}(?:,\d{3}){1,2})(?:\.(\d{1,8}))?([万亿]?)$/.exec(value)
+  if (!match) return
+  const [, integer, fraction = '', unit] = match
+  const digits = unit === '亿' ? 8 : unit === '万' ? 4 : 0
+  if (fraction.length > digits) return
+  const points = Number(integer.replaceAll(',', '') + fraction.padEnd(digits, '0'))
+  if (points <= 999_999_999) return String(points)
+}
+
 // 经验条的斜杠常被吞掉或变成 1。仅在亮色字形中找到唯一向左倾斜的分隔符时拆分。
 function experience(box: Block, image: ImageData) {
-  if (/^\d{1,9}\/\d{1,9}$/.test(box.text)) return box.text.split('/')
+  const parts = box.text.split('/').map(experiencePoints)
+  if (parts.length <= 2 && parts.every(part => part != null)) return parts
   if (!/^\d{10,19}$/.test(box.text)) return
   const runs: { start: number; end: number; top: number; bottom: number; upper: number; lower: number }[] = []
   for (let x = Math.max(0, box.x); x < Math.min(image.width, box.x + box.width); x++) {
@@ -79,7 +91,9 @@ export function attributes(rows: Block[][], image: ImageData) {
       } else if (label === '经验' || label === '人物经验') {
         const amount = experience(inline ? { ...block, text: value } : next, image)
         if (amount) amount.forEach((part, index) => fields.push(experienceFields[index].name + ':' + part))
-        else if (/^\d{1,9}$/.test(value)) fields.push('人物经验:' + value)
+      } else if (label === '升级所需经验') {
+        const required = experiencePoints(value)
+        if (required) fields.push(label + ':' + required)
       } else if (['气血', '魔法', '活力', '体力'].includes(label)) {
         const limit = resource(value)
         if (limit) fields.push(`${label}:${limit}`)

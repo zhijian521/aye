@@ -1,7 +1,7 @@
 import type { CharacterDraft } from '../../../contracts/characters'
 import { t } from '../../../localization'
 import { cleanAsset, editAsset, type EditableAsset } from './assets'
-import { metricKey, metricLimit, metricNames, metricPanes, type MetricInput, type MetricKey } from './metrics'
+import { metricKey, metricLimit, metricPanes, type MetricInput, type MetricKey } from './metrics'
 
 type EditableDraft = Omit<CharacterDraft, 'level' | 'metrics' | 'equipment' | 'pets'> & {
   level: number | null | ''
@@ -19,7 +19,7 @@ export function createForm(draft?: CharacterDraft): EditableDraft {
   }
   return {
     ...draft, gameId: draft.gameId ?? '', guild: draft.guild ?? '',
-    metrics: draft.metrics.map(row => ({ ...row, custom: !metricNames(row.group, draft.school).includes(row.name) })),
+    metrics: draft.metrics.map(row => ({ ...row })),
     equipment: draft.equipment.map(item => editAsset(item)), pets: draft.pets.map(item => editAsset(item, 'pets')),
   }
 }
@@ -43,9 +43,11 @@ export function validateForm(form: EditableDraft, original?: CharacterDraft): Fo
   if (level !== null && (!Number.isInteger(level) || level < 1 || level > 200)) {
     return { error: t('fantasy.roster.invalidLevel'), pane: 'attrs', field: 'level' }
   }
-  if (form.metrics.length > 150) return { error: t('fantasy.metrics.limit') }
+  // 辅助技能行保留空输入，便于连续编辑。保存时清空表示移除，显式的 0 仍保留。
+  const metrics = form.metrics.filter(row => row.value !== '' || row.custom || metricPanes[row.group] !== 'assist')
+  if (metrics.length > 150) return { error: t('fantasy.metrics.limit') }
   const seen = new Set<string>()
-  for (const metric of form.metrics) {
+  for (const metric of metrics) {
     const key = metricKey(metric)
     const focus = { pane: metricPanes[metric.group], metric }
     if (!metric.name.trim()) return { error: t('fantasy.roster.required'), ...focus }
@@ -75,6 +77,6 @@ export function validateForm(form: EditableDraft, original?: CharacterDraft): Fo
   return { draft: {
     ...form, ...assets, level, gameId: gameId || undefined, guild: form.guild.trim() || undefined,
     name: form.name.trim(), server: form.server.trim(), school: form.school.trim(),
-    metrics: form.metrics.map(({ group, name, value }) => ({ group, name: name.trim(), value: Number(value) })),
+    metrics: metrics.map(({ group, name, value }) => ({ group, name: name.trim(), value: Number(value) })),
   } }
 }

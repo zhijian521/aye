@@ -28,7 +28,7 @@ const other = computed(() => {
     <li v-for="cell in cells" :key="cell.id" :style="{ gridColumn: cell.col, gridRow: cell.row }">
       <CharacterGearPreview v-slot="{ triggerAttrs }" :asset="cell.asset">
         <button v-bind="triggerAttrs" type="button" class="gear-slot" :class="{ empty: !cell.asset }" aria-haspopup="dialog"
-          :aria-label="cell.asset ? t('fantasy.assets.inspect', { slot: cell.name, name: cell.asset.name }) : t('fantasy.assets.enter', { slot: cell.name })"
+          :aria-label="cell.asset ? t('fantasy.assets.edit', { label: cell.name, name: cell.asset.name }) : t('fantasy.assets.enter', { slot: cell.name })"
           v-tooltip="cell.asset ? undefined : cell.name"
           @click="cell.asset ? emit('inspect', cell.asset) : emit('add', cell.id)">
           <span class="gear-part">{{ cell.name }}</span>
@@ -55,7 +55,9 @@ const other = computed(() => {
   <div v-if="other.length" class="gear-other">
     <span>{{ t('fantasy.assets.other') }}</span>
     <CharacterGearPreview v-for="(asset, index) in other" :key="index" v-slot="{ triggerAttrs }" :asset="asset">
-      <button v-bind="triggerAttrs" type="button" class="gear-slot" aria-haspopup="dialog" @click="emit('inspect', asset)">{{ asset.name }}</button>
+      <button v-bind="triggerAttrs" type="button" class="gear-slot" aria-haspopup="dialog"
+        :aria-label="t('fantasy.assets.edit', { label: t('fantasy.roster.equipment'), name: asset.name })"
+        @click="emit('inspect', asset)">{{ asset.name }}</button>
     </CharacterGearPreview>
   </div>
 </template>

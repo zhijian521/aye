@@ -6,6 +6,7 @@ async function mockCharacters(page: Page, records: CharacterProfile[], ocr?: () 
   const referenced = new Set<string>()
   await page.exposeFunction('characterTestInvoke', async (cmd: string, payload?: { id?: string; draft?: CharacterDraft; expectedRevision?: number }) => {
     if (cmd === 'list_point_cards') return { roles: [], sessions: [], unitCoins: 15000 }
+    if (cmd === 'list_stock_items') return [{ id: 'ring', category: '灵饰', name: '金麟绕', quantity: 2 }]
     if (cmd === 'recognize_screenshot' && ocr) return {
       engine: 'mock', language: 'zh-Hans-CN', width: 600, height: 800,
       lines: (await ocr()).flatMap((row, y) => row.map((text, x) => ({ text, id: [x, y].join('-'),
@@ -93,6 +94,7 @@ test('character editing fills the draft from text and saves versioned records in
   await editor.getByRole('button', { name: '添加召唤兽' }).click()
   await editor.getByLabel('召唤兽名称 1').fill('合成召唤兽')
   await editor.getByLabel('召唤兽等级 1').fill('180')
+  await editor.getByText('更多信息', { exact: true }).click()
   await editor.getByLabel('召唤兽头像 1').selectOption('pet-12071')
   await editor.getByLabel('召唤兽详情 1').fill('成长：1.250')
   await editor.getByLabel('召唤兽技能 1').fill('必杀、连击，必杀、欣欣向荣、泡泡相伴（法）')
@@ -108,24 +110,22 @@ test('character editing fills the draft from text and saves versioned records in
   await expect(gear.getByLabel('装备摘要')).toContainText('宝石')
   const jade = gear.getByRole('button', { name: '录入玉魄·阳' })
   await jade.press('Enter')
-  await expect(page.getByRole('dialog', { name: '编辑角色档案' }).getByLabel('部位 2', { exact: true })).toHaveValue('jade-yang')
+  await expect(page.getByRole('dialog', { name: /修改角色 ·/ }).getByLabel('部位 2', { exact: true })).toHaveValue('jade-yang')
   await page.keyboard.press('Escape')
   await expect(jade).toBeFocused()
-  const ring = gear.getByRole('button', { name: '查看戒指：合成灵饰' })
+  const ring = gear.getByRole('button', { name: '修改戒指：合成灵饰' })
   await expect(ring.locator('img')).toHaveAttribute('src', /lingshi\//)
   await expect.poll(() => ring.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
   await ring.press('Enter')
-  const item = page.getByRole('dialog', { name: '合成灵饰' })
-  await expect(item).toContainText('100 级')
-  await item.getByRole('button', { name: '编辑此项' }).press('Enter')
-  const itemEditor = page.getByRole('dialog', { name: '编辑角色档案' })
+  const itemEditor = page.getByRole('dialog', { name: /修改角色 ·/ })
   await expect(itemEditor.getByLabel('装备名称 1')).toBeFocused()
+  await expect(itemEditor.getByLabel('装备等级 1')).toHaveValue('100')
   await page.keyboard.press('Escape')
   await expect(ring).toBeFocused()
   await profile.getByRole('tab', { name: '装备', exact: true }).press('ArrowRight')
   await expect(profile.getByRole('tab', { name: '召唤兽', exact: true })).toBeFocused()
   await expect(profile.getByRole('img', { name: '必杀' })).toHaveAttribute('src', /pet-basic\//)
-  const pet = profile.getByRole('button', { name: '查看 合成召唤兽 的详情' })
+  const pet = profile.getByRole('button', { name: '修改召唤兽：合成召唤兽' })
   for (const [image, path] of [
     [pet.locator('.pet-portrait img'), '/pet-portrait/pet-12071.png'],
     [profile.getByRole('img', { name: '欣欣向荣', exact: true }), '/pet-special/pet-special-449.png'],
@@ -135,7 +135,7 @@ test('character editing fills the draft from text and saves versioned records in
     await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
   }
   await expect(pet.getByText('1.250')).toBeVisible()
-  await expect(pet.getByText('1.250')).toHaveCSS('font-weight', '500')
+  await expect(pet.getByText('1.250')).toHaveCSS('font-weight', '400')
   await profile.getByRole('tab', { name: '属性', exact: true }).click()
   await section.getByRole('button', { name: '分享档案' }).click()
   const share = page.getByRole('dialog', { name: '分享角色档案' })
@@ -145,7 +145,7 @@ test('character editing fills the draft from text and saves versioned records in
   expect((await download).suggestedFilename()).toBe('aye-character.png')
   await share.press('Escape')
   await section.getByRole('button', { name: '编辑', exact: true }).press('Enter')
-  const edit = page.getByRole('dialog', { name: '编辑角色档案' })
+  const edit = page.getByRole('dialog', { name: /修改角色 ·/ })
   await edit.getByLabel('等级（可留空）').fill('')
   await edit.getByRole('button', { name: '保存角色档案' }).click()
   await expect(section.getByRole('region', { name: '少侠的角色档案' })).toContainText('等级未录')
@@ -156,35 +156,100 @@ test('character editing fills the draft from text and saves versioned records in
   expect(await history.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
 })
 
-test('reflective profile fills the workspace and scrolls below the fixed actions and tabs', async ({ page }) => {
+test('character avatars use school emblems and recover from missing icons when the school changes', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await mockCharacters(page, [{
-    draft: { id: 'p', name: '清溪', server: '紫禁城', school: '大唐官府', level: 109,
-      metrics: [{ group: 'attributes', name: '速度', value: 0 }], equipment: [], pets: [] },
+  await page.route('**/game/icons/school/school-longgong.png', route => route.abort())
+  await mockCharacters(page, ['龙宫', ' 凌波城 ', '未知门派', ''].map((school, index) => ({
+    draft: { id: `p${index}`, name: `清溪${index}`, server: '', school, level: 130, metrics: [], equipment: [], pets: [] },
     revision: 1, savedAt: '2026-12-14T10:00:00Z',
-  }])
+  })))
   const section = await openRoster(page)
-  const panel = section.getByRole('region', { name: '清溪的角色档案' })
-  await expect(panel).toHaveClass(/\bis-glass\b/)
-  const edit = panel.getByRole('button', { name: '编辑', exact: true })
-  const tabs = panel.getByRole('tablist')
-  const body = panel.getByRole('tabpanel')
-  await expect(edit).toBeVisible()
-  await expect(body.getByText('0', { exact: true })).toHaveCSS('font-weight', '500')
-  await expect(body.getByText('—', { exact: true }).first()).toHaveCSS('font-weight', '400')
-  for (const viewport of [{ width: 1400, height: 900 }, { width: 700, height: 600 }]) {
+  const avatars = section.locator('.character-head .avatar')
+  await expect(avatars).toHaveText(['清', '', '清', '清'])
+  await expect(avatars.nth(1).locator('img')).toHaveAttribute('src', '/game/icons/school/school-lingbocheng.png')
+
+  const edit = section.getByRole('button', { name: '编辑', exact: true }).first()
+  await edit.press('Enter')
+  const editor = page.getByRole('dialog', { name: /修改角色 ·/ })
+  await editor.getByLabel('门派', { exact: true }).fill('大唐官府')
+  await editor.getByRole('button', { name: '保存角色档案' }).click()
+  await expect(edit).toBeFocused()
+  const image = avatars.first().locator('img')
+  await expect(image).toHaveAttribute('src', '/game/icons/school/school-datang.png')
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+})
+
+test('character cards fit standard attributes, align tabs and scroll extra records independently', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const extraRecords = Array.from({ length: 25 }, (_, index) => ({
+    group: 'attributes' as const, name: `记录${index + 1}`, value: index, custom: true,
+  }))
+  await mockCharacters(page, ['紫禁城', '长安城', '长安城'].map((server, i) => ({
+    draft: { id: `p${i}`, name: '清溪', server, school: '大唐官府', level: 109,
+      metrics: [
+        { group: 'attributes', name: '速度', value: i },
+        { group: 'attributes', name: '人物经验', value: 987654321 },
+        { group: 'attributes', name: '升级所需经验', value: 123456789 },
+        ...(i === 2 ? extraRecords : []),
+      ], equipment: [], pets: [] },
+    revision: 1, savedAt: '2026-12-14T10:00:00Z',
+  })))
+  const section = await openRoster(page)
+  const cards = section.locator('.character-card')
+  const first = section.getByRole('region', { name: '清溪 · 紫禁城的角色档案' })
+  const second = section.getByRole('region', { name: '清溪 · 长安城 · p1的角色档案' })
+  const third = section.getByRole('region', { name: '清溪 · 长安城 · p2的角色档案' })
+  await expect(cards).toHaveCount(3)
+  await expect(first).toHaveClass(/\bis-glass\b/)
+  await expect(second.getByRole('button', { name: '编辑', exact: true })).toBeVisible()
+  await expect(first.getByRole('tab', { name: '属性' })).toHaveAttribute('aria-selected', 'true')
+  const experience = first.getByRole('button', { name: /人物经验/ })
+  await expect(experience).toContainText('98765.43万')
+  await expect(experience).toContainText('12345.68万')
+  await experience.locator('.amounts').hover()
+  await expect(page.getByRole('tooltip')).toContainText('987654321 / 123456789')
+  await experience.press('Enter')
+  const quick = page.getByRole('dialog', { name: '快速修改 · 人物经验' })
+  await expect(quick.getByLabel('当前经验')).toHaveValue('987654321')
+  await quick.press('Escape')
+  await expect(experience).toBeFocused()
+
+  for (const viewport of [{ width: 1800, height: 900 }, { width: 700, height: 600 }]) {
     await page.setViewportSize(viewport)
-    await expect.poll(() => panel.evaluate(el => {
-      const parent = el.parentElement!
-      return Math.abs(el.getBoundingClientRect().bottom - parent.getBoundingClientRect().bottom)
-    })).toBeLessThan(1)
-    await expect.poll(() => section.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
-    const button = (await edit.boundingBox())!
-    const header = (await panel.locator('header').boundingBox())!
-    expect(Math.abs(button.x + button.width - header.x - header.width)).toBeLessThan(1)
+    await expect.poll(() => section.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await expect.poll(() => cards.evaluateAll(elements => elements.every(el => {
+      const { width, height } = el.getBoundingClientRect()
+      return width > 0 && width <= 376 && height === 640
+    }))).toBe(true)
+    const panel = first.getByRole('tabpanel')
+    expect(await panel.evaluate(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true)
+    const tabs = (await first.getByRole('tablist').boundingBox())!
+    const metrics = (await panel.locator('.metrics').boundingBox())!
+    expect(tabs.x).toBeCloseTo(metrics.x)
+    expect(tabs.width).toBeCloseTo(metrics.width)
+    const centers = await experience.locator('.heading, .track, .amounts').evaluateAll(parts => parts.map(part => {
+      const { y, height } = part.getBoundingClientRect()
+      return y + height / 2
+    }))
+    expect(centers).toHaveLength(3)
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(1)
+    await expect(experience.locator('.track')).toBeVisible()
   }
+
+  await first.getByRole('tab', { name: '属性' }).press('ArrowRight')
+  await expect(first.getByRole('tab', { name: '师门' })).toBeFocused()
+  await second.getByRole('tab', { name: '辅助' }).click()
+  await expect(first.getByRole('tab', { name: '师门' })).toHaveAttribute('aria-selected', 'true')
+  await expect(second.getByRole('tab', { name: '辅助' })).toHaveAttribute('aria-selected', 'true')
+  await expect(third.getByRole('tab', { name: '属性' })).toHaveAttribute('aria-selected', 'true')
+
+  const edit = second.getByRole('button', { name: '编辑', exact: true })
   await edit.click()
-  const editor = page.getByRole('dialog', { name: '编辑角色档案' })
+  const editor = page.getByRole('dialog', { name: /修改角色 ·/ })
+  await expect(editor.getByRole('tab', { name: '辅助' })).toHaveAttribute('aria-selected', 'true')
+  await editor.getByRole('tab', { name: '属性' }).click()
+  expect(await editor.locator('.experience').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   const scrollbar = await editor.locator('.draft-card').evaluate(el => ({
     scrollable: el.scrollHeight > el.clientHeight,
     arrow: getComputedStyle(el, '::-webkit-scrollbar-button').display,
@@ -194,13 +259,64 @@ test('reflective profile fills the workspace and scrolls below the fixed actions
   }))
   expect(scrollbar).toMatchObject({ scrollable: true, arrow: 'none', track: 'rgba(0, 0, 0, 0)', thumb: scrollbar.accent })
   await editor.press('Escape')
-  const position = await tabs.boundingBox()
+  await expect(edit).toBeFocused()
+  const thirdTabs = third.getByRole('tablist')
+  const tabOffset = await thirdTabs.evaluate(el => el.getBoundingClientRect().top - el.closest('.character-card')!.getBoundingClientRect().top)
+  const body = third.getByRole('tabpanel')
   await body.press('End')
   await expect.poll(() => body.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
-  expect(await tabs.boundingBox()).toEqual(position)
-  await panel.getByRole('tab', { name: '师门' }).click()
+  expect(await thirdTabs.evaluate(el => el.getBoundingClientRect().top - el.closest('.character-card')!.getBoundingClientRect().top)).toBe(tabOffset)
+  await third.getByRole('tab', { name: '师门' }).click()
+  expect(await page.evaluate(() => localStorage.getItem('aye.fantasy.selectedCharacter'))).toBe('p2')
   await expect.poll(() => body.evaluate(el => el.scrollTop)).toBe(0)
-  expect(await tabs.boundingBox()).toEqual(position)
+  expect(await thirdTabs.evaluate(el => el.getBoundingClientRect().top - el.closest('.character-card')!.getBoundingClientRect().top)).toBe(tabOffset)
+  await openRoster(page)
+  await expect(thirdTabs).toBeInViewport()
+})
+
+test('skills use two columns and the active editor keeps assist groups, zeros and custom records', async ({ page }) => {
+  const records: CharacterProfile[] = [{ revision: 1, savedAt: '2026-12-14T00:00:00Z', draft: {
+    id: 'skills', name: '清溪', server: '长安城', school: '五庄观', level: 109, pets: [], equipment: [],
+    metrics: [
+      { group: 'life-skills', name: '强身术', value: 90 },
+      { group: 'life-skills', name: '打造技巧', value: 10 },
+      { group: 'story-skills', name: '打坐', value: 1 },
+      { group: 'life-skills', name: '旧技能', value: 39 },
+    ],
+  } }]
+  await mockCharacters(page, records)
+  await page.setViewportSize({ width: 700, height: 600 })
+  const section = await openRoster(page)
+  for (const name of ['师门', '辅助']) {
+    await section.getByRole('tab', { name }).click()
+    const rows = section.locator('.reading')
+    const first = (await rows.first().boundingBox())!
+    const second = (await rows.nth(1).boundingBox())!
+    expect(first.y).toBe(second.y)
+    expect(first.x).toBeLessThan(second.x)
+  }
+  await section.getByRole('button', { name: '编辑', exact: true }).click()
+  const editor = page.getByRole('dialog')
+  await expect(editor.locator('.character-head')).toContainText('五庄观')
+  await editor.getByLabel('强身术', { exact: true }).fill('0')
+  await editor.getByLabel('打造技巧', { exact: true }).fill('')
+  await editor.getByRole('button', { name: '移除打坐' }).click()
+  const add = editor.getByRole('button', { name: '新增剧情技能' })
+  await expect(add).toBeFocused()
+  await add.press('Enter')
+  const select = editor.getByLabel('剧情技能名称 1')
+  await expect(select).toBeFocused()
+  await select.selectOption('变化之术')
+  await editor.getByLabel('变化之术', { exact: true }).fill('3')
+  await editor.getByRole('button', { name: '新增生活技能' }).click()
+  await expect(editor.getByLabel('生活技能名称 3').locator('option[value="强身术"]')).toHaveCount(0)
+  await editor.getByRole('button', { name: '保存角色档案' }).click()
+  await expect(editor).toBeHidden()
+  expect(records[0].draft.metrics).toEqual([
+    { group: 'life-skills', name: '强身术', value: 0 },
+    { group: 'life-skills', name: '旧技能', value: 39 },
+    { group: 'story-skills', name: '变化之术', value: 3 },
+  ])
 })
 
 test('quick editing, hover previews and asset switching keep a single draft until save', async ({ page }) => {
@@ -221,16 +337,16 @@ test('quick editing, hover previews and asset switching keep a single draft unti
   await quick.getByRole('button', { name: '保存' }).click()
   await expect(section.getByRole('button', { name: '修改速度，当前 1' })).toBeFocused()
   await section.getByRole('tab', { name: '装备' }).click()
-  const ring = section.getByRole('button', { name: '查看戒指：金麟绕' })
+  const ring = section.getByRole('button', { name: '修改戒指：金麟绕' })
   await ring.hover()
   await expect(page.getByRole('tooltip')).toContainText('备注：保留')
-  await section.getByRole('button', { name: '编辑', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '编辑角色档案' })
+  await ring.click()
+  const dialog = page.getByRole('dialog', { name: /修改角色 ·/ })
+  await expect(dialog.getByRole('tab', { name: '装备' })).toHaveAttribute('aria-selected', 'true')
   const left = (await dialog.locator('.paste-area').boundingBox())!
   const right = (await dialog.locator('.draft-card').boundingBox())!
   expect(left.x + left.width).toBeLessThan(right.x)
-  await dialog.getByRole('tab', { name: '装备' }).click()
-  await dialog.getByLabel('防御', { exact: true }).fill('+30')
+  await dialog.locator('[data-section="base"]').getByLabel('防御', { exact: true }).fill('+30')
   await dialog.getByRole('button', { name: '录入项链' }).click()
   await dialog.getByLabel('装备名称 2').fill('云链')
   await dialog.getByLabel('灵力', { exact: true }).fill('+20')
@@ -239,7 +355,137 @@ test('quick editing, hover previews and asset switching keep a single draft unti
   expect(records[0].draft.equipment).toHaveLength(1)
   await dialog.getByRole('button', { name: '保存角色档案' }).click()
   await expect(dialog).toBeHidden()
+  await expect(ring).toBeFocused()
   expect(records[0].draft.equipment[1]).toMatchObject({ name: '云链', slot: 'necklace', details: '灵力：+20' })
+})
+
+test('card shortcuts edit the selected character and distinguish duplicate gear and pets', async ({ page }) => {
+  const records: CharacterProfile[] = ['青竹', '清溪'].map((name, i) => ({
+    draft: { id: `p${i}`, name, school: '', server: '', level: 109, metrics: [],
+      equipment: [90, 100].map(level => ({ slot: 'ring', name: '金麟绕', level, details: '' })),
+      pets: [105, 110].map(level => ({ name: '青鸟', level, details: '' })) },
+    revision: 1, savedAt: '2026-12-14T00:00:00Z',
+  }))
+  await mockCharacters(page, records)
+  const section = await openRoster(page)
+  const card = section.getByRole('region', { name: '清溪的角色档案' })
+  const editor = page.getByRole('dialog', { name: /修改角色 ·/ })
+  await card.getByRole('tab', { name: '装备' }).click()
+  await card.getByRole('button', { name: '修改戒指：金麟绕' }).click()
+  await expect(editor.getByLabel('装备名称 2')).toBeFocused()
+  await expect(editor.getByLabel('装备等级 2')).toHaveValue('100')
+  await editor.getByLabel('装备等级 2').fill('120')
+  await editor.getByRole('button', { name: '保存角色档案' }).click()
+  await expect(editor).toBeHidden()
+  expect(records[0].draft).toMatchObject({ id: 'p1', equipment: [{ level: 90 }, { level: 120 }] })
+
+  const other = card.getByRole('button', { name: '修改装备：金麟绕' })
+  await other.click()
+  await expect(editor.getByLabel('装备名称 1')).toBeFocused()
+  await expect(editor.getByLabel('装备等级 1')).toHaveValue('90')
+  await editor.getByLabel('装备等级 1').fill('130')
+  await editor.getByRole('button', { name: '取消' }).click()
+  await expect(other).toBeFocused()
+
+  await card.getByRole('tab', { name: '召唤兽' }).click()
+  const pet = card.getByRole('button', { name: '修改召唤兽：青鸟' }).nth(1)
+  await pet.press('Enter')
+  await expect(editor.getByRole('tab', { name: '召唤兽' })).toHaveAttribute('aria-selected', 'true')
+  await expect(editor.getByLabel('召唤兽名称 2')).toBeFocused()
+  await expect(editor.getByLabel('召唤兽等级 2')).toHaveValue('110')
+  await editor.getByLabel('召唤兽等级 2').fill('115')
+  await editor.getByRole('button', { name: '保存角色档案' }).click()
+  await expect(pet).toBeFocused()
+  expect(records).toHaveLength(4)
+  expect(records[0].draft).toMatchObject({ id: 'p1', pets: [{ level: 105 }, { level: 115 }], equipment: [{ level: 90 }, { level: 120 }] })
+})
+
+test('asset editor keeps the group controls pinned, edits individual legacy rows and imports stock into the draft', async ({ page }) => {
+  const details = [
+    '类别：头盔',
+    '属性：[{"label":"防御","value":"+80"},{"label":"防御","value":"+16","group":"gem","gain":true}]',
+    '特殊：[{"label":"套装","value":"碎星诀","tone":"seal"}]',
+    '状态：[{"label":"锻炼等级","value":"6"},{"label":"耐久度","value":"633"}]',
+    '备注：保留',
+  ].join('\n')
+  const records: CharacterProfile[] = [{ revision: 1, savedAt: '2026-12-14T00:00:00Z', draft: {
+    id: 'assets', name: '听雨', school: '', server: '', level: 109, metrics: [],
+    equipment: [{ slot: 'helmet', name: '水晶帽', level: 60, details }],
+    pets: [{ name: '青鸟', level: 139, details: '属性：[{"label":"气血","value":"300/2895"}]\n参战等级：95\n攻击资质：1480' }],
+  } }]
+  await mockCharacters(page, records)
+  const section = await openRoster(page)
+  await section.getByRole('tab', { name: '装备' }).click()
+  await section.getByRole('button', { name: '修改头：水晶帽' }).click()
+  const editor = page.getByRole('dialog', { name: '修改角色 · 听雨' })
+  await expect(editor.getByText('装备 1 / 12')).toBeVisible()
+  await expect(editor.getByLabel('类型', { exact: true })).toHaveValue('头盔')
+  await expect(editor.getByLabel('锻炼等级', { exact: true })).toHaveValue('6')
+  const gem = editor.locator('[data-section="gem"]')
+  await gem.getByLabel('防御', { exact: true }).fill('+20')
+  await editor.getByLabel('套装', { exact: true }).fill('碎星诀 · 改')
+  await editor.getByRole('button', { name: '移除耐久度行' }).click()
+  await page.setViewportSize({ width: 700, height: 600 })
+  const add = editor.getByRole('button', { name: '添加宝石行' })
+  const position = await add.boundingBox()
+  await add.click()
+  await expect(gem.getByLabel('伤害', { exact: true })).toBeFocused()
+  await gem.getByLabel('宝石属性名').last().selectOption('命中')
+  await gem.getByLabel('命中', { exact: true }).fill('+150')
+  await editor.getByLabel('备注', { exact: true }).fill('保留备注')
+  expect(await add.boundingBox()).toEqual(position)
+  expect(await editor.locator('.asset-scroll').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await editor.getByRole('button', { name: '仓库' }).click()
+  await page.getByRole('dialog', { name: '仓库' }).getByRole('button', { name: /金麟绕/ }).click()
+  await expect(editor.getByLabel('装备名称 2')).toHaveValue('金麟绕')
+  await expect(editor.getByLabel('装备等级 2')).toHaveValue('100')
+  await editor.getByRole('tab', { name: '召唤兽' }).click()
+  await expect(editor.getByLabel('参战等级')).toHaveValue('95')
+  await expect(editor.getByLabel('气血', { exact: true })).toHaveValue('2895')
+  await editor.getByLabel('气血', { exact: true }).fill('2900')
+  await editor.getByLabel('参战等级').fill('100')
+  await editor.getByLabel('攻击资质').fill('1490')
+  expect(records).toHaveLength(1)
+  await editor.getByRole('button', { name: '保存角色档案' }).click()
+  await expect(editor).toBeHidden()
+  const saved = records[0].draft
+  expect(saved.equipment[1]).toMatchObject({ name: '金麟绕', slot: 'ring', level: 100 })
+  expect(saved.equipment[0].details).toContain('{"label":"防御","value":"+80"},{"label":"防御","value":"+20","group":"gem","gain":true}')
+  expect(saved.equipment[0].details).toContain('{"label":"命中","group":"gem","value":"+150"}')
+  expect(saved.equipment[0].details).toContain('特殊：[{"label":"套装","value":"碎星诀 · 改","tone":"seal"}]')
+  expect(saved.equipment[0].details).toContain('状态：[{"label":"锻炼等级","value":"6"}]\n备注：保留备注')
+  expect(saved.pets[0].details).toBe('属性：[{"label":"气血","value":"2900"}]\n参战等级：100\n攻击资质：1490')
+  expect(records[1].draft.equipment[0].details).toBe(details)
+})
+
+test('jade fields and equipment summaries round trip full labels without blank duplicates', async ({ page }) => {
+  const records: CharacterProfile[] = [{ revision: 1, savedAt: '2026-12-14T00:00:00Z', draft: {
+    id: 'gear', name: '听雨', school: '', server: '', level: 109, metrics: [], pets: [],
+    equipment: [{ slot: 'helmet', name: '水晶帽', details: '锻炼等级：6' },
+      { slot: 'ring', name: '芙蓉戒', details: '精炼等级：5' }],
+  } }]
+  await mockCharacters(page, records)
+  const section = await openRoster(page)
+  await section.getByRole('tab', { name: '装备' }).click()
+  const brief = section.getByLabel('装备摘要')
+  await expect(brief).toContainText('头6')
+  await expect(brief).toContainText('戒5')
+  await section.getByRole('button', { name: '录入玉魄·阳' }).click()
+  const editor = page.getByRole('dialog')
+  await editor.getByRole('button', { name: '水晶帽' }).click()
+  await editor.getByRole('button', { name: '录入玉魄·阴' }).click()
+  await editor.getByLabel('装备名称 3').fill('玉魄')
+  await expect(editor.locator('[data-section="base"] button[aria-label]')).toHaveCount(0)
+  await editor.getByLabel('奇袭法术', { exact: true }).fill('测试法术')
+  await editor.getByText('更多信息', { exact: true }).click()
+  const raw = editor.getByLabel('装备详情 3')
+  await raw.fill((await raw.inputValue()) + '\n灵尘等级：8')
+  await editor.getByRole('button', { name: '保存角色档案' }).click()
+  await expect(editor).toBeHidden()
+  expect(records[0].draft.equipment).toHaveLength(3)
+  await expect(brief).toContainText('阴8')
+  await section.getByRole('button', { name: '修改玉魄·阴：玉魄' }).click()
+  await expect(editor.getByLabel('奇袭法术', { exact: true })).toHaveValue('测试法术')
 })
 
 test('profile hides unrecorded assists, shows maximum pet HP and groups equipment on hover and focus', async ({ page }) => {
@@ -262,37 +508,49 @@ test('profile hides unrecorded assists, shows maximum pet HP and groups equipmen
   await expect(panel.getByRole('button', { name: '修改强身术，当前 0' })).toBeVisible()
   await expect(panel.getByText('剧情技能')).toHaveCount(0)
   await section.getByRole('tab', { name: '召唤兽' }).click()
-  const pet = panel.getByRole('button', { name: '查看 青鸟 的详情' })
+  const pet = panel.getByRole('button', { name: '修改召唤兽：青鸟' })
   await expect(pet.getByText('3500', { exact: true })).toBeVisible()
   await pet.click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog).toContainText('气血：3500')
-  await expect(dialog).toContainText('魔法：150/300')
+  const dialog = page.getByRole('dialog', { name: /修改角色 ·/ })
+  await expect(dialog.getByLabel('召唤兽名称 1')).toBeFocused()
+  await expect(dialog.getByLabel('气血', { exact: true })).toHaveValue('3500')
+  await expect(dialog.getByLabel('魔法', { exact: true })).toHaveValue('150/300')
   await dialog.press('Escape')
+  await expect(pet).toBeFocused()
   await section.getByRole('tab', { name: '装备' }).click()
-  const gear = panel.getByRole('button', { name: '查看衣服：蝉翼金丝甲' })
+  const gear = panel.getByRole('button', { name: '修改衣服：蝉翼金丝甲' })
   const tip = page.getByRole('tooltip')
   await gear.hover()
   await expect(tip.locator('dt')).toHaveText(['基础', '附加', '特技', '特效', '套装效果', '锻炼', '镶嵌宝石', '开运孔数', '状态'])
   await expect(tip.locator('.skill')).toContainText('罗汉金钟')
+  await expect(tip.locator('.suit')).toContainText('变身术之夜罗刹')
   await expect(tip.locator('.status')).toContainText('142')
   const bounds = (await tip.boundingBox())!
   expect(bounds.x).toBeGreaterThanOrEqual(0)
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(600)
   await gear.click()
-  await expect(dialog.locator('.suit')).toContainText('变身术之夜罗刹')
+  await expect(dialog.getByLabel('装备名称 1')).toHaveValue('蝉翼金丝甲')
   await expect(tip).toHaveCount(0)
   await dialog.press('Escape')
-  const bracelet = panel.getByRole('button', { name: '查看手镯：墨影扣' })
+  const bracelet = panel.getByRole('button', { name: '修改手镯：墨影扣' })
   await bracelet.focus()
   await expect(tip.locator('.extra .item')).toHaveCount(2)
   await expect(tip.locator('small')).toHaveText(['[+24]', '[+12]'])
   await bracelet.press('Escape')
   await expect(tip).toHaveCount(0)
   await expect(bracelet).toBeFocused()
+  await bracelet.press('Enter')
+  await expect(dialog.getByRole('heading', { name: '精炼', exact: true })).toBeVisible()
+  const bonus = dialog.getByLabel('防御强化值')
+  await expect(bonus).toHaveCount(2)
+  await bonus.nth(1).fill('+15')
+  await expect(dialog.getByLabel('装备详情 2')).toHaveValue('抵抗封印等级：+23\n防御：+21 [+24]\n防御：+10 [+15]\n精炼：3')
+  await dialog.getByRole('button', { name: '保存角色档案' }).click()
+  await bracelet.hover()
+  await expect(tip.locator('small')).toHaveText(['[+24]', '[+15]'])
 })
 
-test('roster keeps identity across rapid switching, cancellation, reopen and guarded deletion', async ({ page }) => {
+test('individual profile cards keep identity across editing, cancellation and guarded deletion', async ({ page }) => {
   const records: CharacterProfile[] = ['紫禁城', '长安城', '长安城'].map((server, i) => ({
     draft: { id: `p${i}`, name: '清溪', server, school: '大唐官府', level: 175 - i,
       metrics: [{ group: 'attributes', name: '速度', value: 700 + i }], equipment: [], pets: [] },
@@ -300,29 +558,16 @@ test('roster keeps identity across rapid switching, cancellation, reopen and gua
   }))
   const referenced = await mockCharacters(page, records)
   const section = await openRoster(page)
-  const first = section.getByRole('radio', { name: '清溪 · 紫禁城' })
-  const second = section.getByRole('radio', { name: '清溪 · 长安城 · p1' })
-  const panel = section.getByRole('region', { name: '清溪的角色档案' })
-  await expect(first).toBeChecked()
-  const roster = section.getByRole('radiogroup', { name: '切换角色' })
-  await expect(roster).toHaveClass(/segmented-control/)
-  await expect(section.getByRole('radiogroup')).toHaveCount(1)
+  const first = section.getByRole('region', { name: '清溪 · 紫禁城的角色档案' })
+  const second = section.getByRole('region', { name: '清溪 · 长安城 · p1的角色档案' })
+  await expect(section.locator('.character-card')).toHaveCount(3)
   await expect(section.getByRole('button', { name: /仓库|归档角色|恢复角色/ })).toHaveCount(0)
-  const original = await panel.elementHandle()
-  await first.press('ArrowRight')
-  await expect(second).toBeFocused()
-  await panel.getByRole('tab', { name: '师门' }).click()
-  await section.getByRole('radiogroup', { name: '切换角色' }).evaluate(group => {
-    const inputs = group.querySelectorAll('input')
-    for (const i of [2, 0, 1, 2, 0]) inputs[i].click()
-  })
-  await expect(panel.getByRole('tabpanel')).toContainText('700')
-  await expect(panel.getByRole('tabpanel')).not.toContainText('702')
-  await second.check()
-  await expect(panel.getByRole('tab', { name: '师门' })).toHaveAttribute('aria-selected', 'true')
+  const original = await second.elementHandle()
+  await first.getByRole('tab', { name: '师门' }).click()
+  await expect(second.getByRole('tab', { name: '属性' })).toHaveAttribute('aria-selected', 'true')
   expect(await original!.evaluate(el => el.isConnected)).toBe(true)
-  const editor = page.getByRole('dialog', { name: '编辑角色档案' })
-  const edit = panel.getByRole('button', { name: '编辑', exact: true })
+  const editor = page.getByRole('dialog', { name: /修改角色 ·/ })
+  const edit = second.getByRole('button', { name: '编辑', exact: true })
   await edit.press('Enter')
   await editor.getByLabel('角色名称', { exact: true }).fill('取消修改')
   await editor.getByRole('button', { name: '取消', exact: true }).click()
@@ -342,7 +587,7 @@ test('roster keeps identity across rapid switching, cancellation, reopen and gua
   await editor.getByLabel('帮派').fill(' 云间 ')
   await editor.getByLabel('角色名称', { exact: true }).fill('晴川')
   await save.click()
-  const renamed = section.getByRole('region', { name: '晴川的角色档案' })
+  const renamed = section.getByRole('region', { name: '晴川 · 长安城的角色档案' })
   await expect(renamed).toContainText('云间 · ID 12345678901234567890')
   expect(records[0].draft).toMatchObject({ id: 'p1', name: '晴川', guild: '云间', gameId: '12345678901234567890' })
   const dialog = page.getByRole('dialog')
@@ -354,7 +599,7 @@ test('roster keeps identity across rapid switching, cancellation, reopen and gua
   await expect(remove).toBeFocused()
   await page.setViewportSize({ width: 700, height: 600 })
   await openRoster(page)
-  await expect(section.getByRole('radio', { name: '晴川 · 长安城' })).toBeChecked()
+  await expect(section.locator('.character-card')).toHaveCount(3)
   await expect(renamed).toContainText('云间')
   expect(await section.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   referenced.add('p1')
@@ -373,16 +618,16 @@ test('roster keeps identity across rapid switching, cancellation, reopen and gua
   await remove.click()
   await dialog.getByRole('button', { name: '确认删除' }).click()
   await expect(renamed).not.toBeVisible()
-  await expect(panel).toBeVisible()
+  await expect(section.locator('.character-card')).toHaveCount(2)
   expect(records.map(p => p.draft.id)).toEqual(['p0', 'p2'])
-  await expect(first).toBeChecked()
   for (const count of [2, 1]) {
-    await expect(roster.getByRole('radio')).toHaveCount(count)
-    await panel.getByRole('button', { name: '删除角色' }).press('Enter')
+    const card = section.locator('.character-card').first()
+    await expect(section.locator('.character-card')).toHaveCount(count)
+    await card.getByRole('button', { name: '删除角色' }).press('Enter')
     await dialog.getByRole('button', { name: '确认删除' }).click()
   }
   await expect(section.getByRole('button', { name: '角色', exact: true })).toBeFocused()
-  await expect(section.locator('.surface-panel, .roster-track')).toHaveCount(0)
+  await expect(section.locator('.character-card')).toHaveCount(0)
   const empty = section.getByText('暂无角色', { exact: true })
   await expect(empty).toBeVisible()
   const box = (await empty.boundingBox())!
@@ -414,6 +659,15 @@ test('the editor accepts pasted screenshots without extra clicks and leaves text
     document.activeElement!.dispatchEvent(event)
     return event.defaultPrevented
   }, width)
+  await editor.getByRole('tab', { name: '装备' }).click()
+  await editor.getByRole('button', { name: '仓库' }).click()
+  const stock = page.getByRole('dialog', { name: '仓库' })
+  await stock.getByLabel('搜索图鉴').focus()
+  expect((await stock.boundingBox())!.height).toBeLessThan((await editor.boundingBox())!.height)
+  expect(await paste(320)).toBe(false)
+  await stock.press('Escape')
+  await editor.getByRole('tab', { name: '属性' }).click()
+  await name.focus()
   expect(await paste(0)).toBe(false)
   expect(await paste(320)).toBe(true)
   const preview = editor.getByRole('img', { name: '角色截图预览' })
@@ -472,6 +726,11 @@ test('panel layout pairs levels, preserves resources and isolates pet and equipm
     await expect(editor.getByLabel(key, { exact: true })).toHaveValue(value)
   }
   await expect(editor.locator('.experience')).toContainText('50%')
+  rows = [['人物属性'], ['经验', '3,777.2万 / 0.42亿']]
+  await scan()
+  await expect(editor.getByLabel('当前经验')).toHaveValue('37772000')
+  await expect(editor.getByLabel('升级所需经验')).toHaveValue('42000000')
+  await editor.getByLabel('升级所需经验').fill('240000')
   await editor.getByLabel('当前经验').fill('300000')
   await expect(editor.locator('.experience')).toContainText('100%')
   await editor.getByLabel('游戏 ID').fill('12345678901234567890')
@@ -513,18 +772,19 @@ test('panel layout pairs levels, preserves resources and isolates pet and equipm
   expect(records[0].draft.metrics.some(m => m.value === 2150)).toBe(false)
   expect(records[0].draft.name).toBe('青·竹')
   const experience = section.getByRole('button', { name: /人物经验/ })
-  await expect(experience).toContainText('300000')
-  await expect(experience).toContainText('240000')
+  await expect(experience).toContainText('30万')
+  await expect(experience).toContainText('24万')
   await experience.press('Enter')
   const quick = page.getByRole('dialog', { name: '快速修改 · 人物经验' })
   await expect(quick.getByLabel('当前经验')).toBeFocused()
+  await expect(quick.getByLabel('当前经验')).toHaveValue('300000')
   await quick.getByLabel('当前经验').fill('0')
   await expect(quick.locator('.percent')).toHaveText('0%')
   await quick.getByLabel('升级所需经验').fill('0')
   await expect(quick.locator('.percent')).toHaveCount(0)
   await quick.getByLabel('升级所需经验').fill('600000')
   await quick.getByRole('button', { name: '保存', exact: true }).click()
-  await expect(experience).toContainText('600000')
+  await expect(experience).toContainText('60万')
   await expect(experience).toContainText('0%')
 })
 
@@ -537,7 +797,7 @@ test('profile metric imports guard identity, preserve zero, and feed the calcula
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const section = await openRoster(page)
-  const editor = page.getByRole('dialog', { name: '编辑角色档案' })
+  const editor = page.getByRole('dialog', { name: /修改角色 ·/ })
   const speed = section.getByRole('button', { name: '修改速度，当前 610' })
   await speed.press('Enter')
   await page.getByRole('dialog', { name: '快速修改 · 速度' }).getByRole('button', { name: '完整编辑' }).click()
@@ -592,6 +852,8 @@ test('profile metric imports guard identity, preserve zero, and feed the calcula
   await editor.getByRole('tab', { name: '辅助' }).click()
   await expect(editor.getByLabel('强身术', { exact: true })).toHaveValue('120')
   await editor.getByLabel('强身术', { exact: true }).fill('90')
+  await editor.getByRole('button', { name: '新增剧情技能' }).click()
+  await editor.getByLabel('剧情技能名称 1').selectOption('变化之术')
   await editor.getByLabel('变化之术', { exact: true }).fill('3')
   await editor.getByRole('tab', { name: '师门' }).click()
   const schoolSkill = editor.getByLabel('为官之道', { exact: true })
@@ -638,7 +900,7 @@ test('slot catalog and pet skills keep previous snapshots independent even when 
   const section = await openRoster(page)
   await section.getByRole('tab', { name: '装备' }).click()
   await section.getByRole('button', { name: '录入戒指' }).press('Enter')
-  const dialog = page.getByRole('dialog', { name: '编辑角色档案' })
+  const dialog = page.getByRole('dialog', { name: /修改角色 ·/ })
   await dialog.getByText('从部位图鉴选择').press('Enter')
   await dialog.getByLabel('搜索图鉴').fill('金麟绕')
   await dialog.getByLabel('搜索图鉴').press('Enter')
@@ -647,9 +909,10 @@ test('slot catalog and pet skills keep previous snapshots independent even when 
   await expect(dialog.getByText('从部位图鉴选择')).toBeFocused()
   await expect(dialog.getByLabel('装备名称 1')).toHaveValue('金麟绕')
   await expect(dialog.getByLabel('装备等级 1')).toHaveValue('100')
+  await dialog.getByText('更多信息', { exact: true }).click()
   await dialog.getByLabel('装备详情 1').fill('特效：简易\n精炼：6')
   await dialog.getByRole('button', { name: '保存角色档案' }).click()
-  const ring = section.getByRole('button', { name: '查看戒指：金麟绕' })
+  const ring = section.getByRole('button', { name: '修改戒指：金麟绕' })
   await expect(ring.getByText('金麟绕')).toBeVisible()
   await expect(ring.locator('img')).toHaveCount(0)
   await expect(section.getByLabel('装备摘要')).toContainText('戒6')
@@ -658,20 +921,35 @@ test('slot catalog and pet skills keep previous snapshots independent even when 
   await section.getByRole('button', { name: '添加召唤兽' }).press('Enter')
   await expect(dialog.getByLabel('召唤兽名称 1')).toBeFocused()
   await dialog.getByLabel('召唤兽名称 1').fill('戒指')
+  await dialog.getByText('更多信息', { exact: true }).click()
   await dialog.getByLabel('召唤兽详情 1').fill('气血：3500\n成长:1.250')
   await dialog.getByLabel('召唤兽头像 1').selectOption('pet-12071')
   await dialog.getByText('从技能图鉴选择').click()
   await dialog.getByLabel('搜索图鉴').fill('必杀')
   await dialog.getByRole('button', { name: '必杀', exact: true }).click()
   await expect(dialog.getByLabel('召唤兽技能 1')).toHaveValue('必杀')
-  await dialog.getByRole('button', { name: '移除技能 必杀' }).click()
+  await dialog.getByRole('button', { name: '替换技能 必杀' }).click()
+  const picker = page.getByRole('dialog', { name: '替换技能 必杀' })
+  await picker.getByLabel('搜索图鉴').fill('连击')
+  await picker.getByRole('button', { name: '连击', exact: true }).click()
+  await expect(dialog.getByLabel('召唤兽技能 1')).toHaveValue('连击')
+  await dialog.getByRole('button', { name: '移除技能 连击' }).click()
   await expect(dialog.getByLabel('召唤兽技能 1')).toHaveValue('')
+  const avatar = dialog.getByRole('button', { name: '选择召唤兽头像' })
+  await avatar.click()
+  const portraits = page.getByRole('dialog', { name: '选择召唤兽头像' })
+  await portraits.press('Escape')
+  await expect(avatar).toBeFocused()
+  await avatar.click()
+  await portraits.getByLabel('搜索图鉴').fill('兔子怪')
+  await portraits.getByRole('button', { name: '兔子怪', exact: true }).click()
+  await expect(dialog.getByLabel('召唤兽头像 1')).toHaveValue('pet-2001')
   await dialog.getByLabel('召唤兽技能 1').fill('必杀、临时技能、必杀')
   await dialog.getByRole('tab', { name: '属性' }).click()
   await dialog.getByLabel('等级（可留空）').fill('95')
   await dialog.getByLabel('速度', { exact: true }).fill('')
   await dialog.getByRole('button', { name: '保存角色档案' }).click()
-  const pet = section.getByRole('button', { name: '查看 戒指 的详情' })
+  const pet = section.getByRole('button', { name: '修改召唤兽：戒指' })
   await expect(pet.getByText('必杀', { exact: true })).toBeVisible()
   await expect(pet.getByText('临时技能')).toBeVisible()
   await expect(pet.getByText('3500')).toBeVisible()

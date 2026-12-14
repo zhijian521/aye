@@ -5,6 +5,7 @@ import { characterMetricGroups } from '../../../contracts/characters'
 import { t } from '../../../localization'
 import { Button, IconButton, SelectField, TextField } from '../../../ui'
 import { PlusIcon, TrashIcon } from '../../../ui/icons'
+import CharacterAssistFields from './CharacterAssistFields.vue'
 import CharacterExperience from './CharacterExperience.vue'
 import { metricIcon } from './game-icons'
 import { experienceFields, metricKey, metricNames, metricPanes, metricSections, setMetric, type MetricInput, type MetricKey } from './metrics'
@@ -15,7 +16,8 @@ const board = useTemplateRef<HTMLElement>('board')
 const groups = computed(() => characterMetricGroups.filter(g => metricPanes[g.value] === props.pane))
 const attributeTitles = computed(() => [t('fantasy.metrics.resources'), t('fantasy.metrics.reputation'), t('fantasy.metrics.battle'), t('fantasy.metrics.points'), t('fantasy.metrics.potential')])
 const sections = computed(() => {
-  const recordedOnly = !props.editing && props.pane === 'assist'
+  if (props.editing && props.pane === 'assist') return []
+  const recordedOnly = props.pane === 'assist'
   const values = new Map(props.metrics.map(m => [metricKey(m), m.value]))
   return groups.value.flatMap(({ value: group, label }) => metricSections(group, props.school).map((names, i) => ({
     group, wide: group === 'attributes' && i === attributeTitles.value.length - 1, title: group === 'attributes' ? attributeTitles.value[i] : label,
@@ -44,7 +46,13 @@ defineExpose({ focusField })
 
 <template>
   <div ref="board" class="metrics" :class="{ 'is-editing': editing }" :data-pane="pane">
-    <p v-if="!sections.length && !extras.length" class="empty">{{ t('fantasy.roster.noRecords', { section: t('fantasy.roster.assist') }) }}</p>
+    <template v-if="editing && pane === 'assist'">
+      <section v-for="{ value, label } in groups" :key="value" class="metric-section">
+        <h3>{{ label }}</h3>
+        <CharacterAssistFields :group="value" :label="label" :metrics="metrics" :disabled="disabled" />
+      </section>
+    </template>
+    <p v-else-if="!sections.length && !extras.length" class="empty">{{ t('fantasy.roster.noRecords', { section: t('fantasy.roster.assist') }) }}</p>
     <section v-for="section in sections" :key="section.title" class="metric-section" :class="{ wide: section.wide }">
       <h3>{{ section.title }}</h3>
       <p v-if="!section.rows.length" class="empty">{{ t('fantasy.metrics.noSchool') }}</p>
@@ -54,7 +62,7 @@ defineExpose({ focusField })
           :aria-label="editing ? undefined : t('fantasy.metrics.edit', { name: field.name, value: field.value ?? t('fantasy.metrics.missing') })"
           @click="!editing && emit('edit', field)">
           <img v-if="field.icon" :src="field.icon" alt="" width="25" height="25" />
-          <span>{{ field.name }}</span>
+          <span class="metric-name" :title="field.name">{{ field.name }}</span>
           <input v-if="editing" class="zj-field-control" :class="{ long: String(field.value ?? '').length > 5 }" :data-metric="metricKey(field)" type="text" inputmode="numeric" :aria-label="field.name"
             :disabled="disabled" :value="field.value ?? ''" placeholder="—"
             @input="setMetric(metrics, field, ($event.target as HTMLInputElement).value)" />
@@ -95,11 +103,29 @@ defineExpose({ focusField })
 .metric-section.wide, .extras, .add { grid-column: 1 / -1; }
 .metric-section.wide .metric-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .metric-section h3 { margin: 0; color: var(--zj-muted); font-size: 13px; font-weight: 400; }
-.metrics[data-pane="assist"]:not(.is-editing) .metric-rows { grid-template-columns: repeat(auto-fill, minmax(min(100%, 178px), 1fr)); }
 .metric-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 178px), 1fr)); gap: 6px 10px; }
 .reading { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 35px; padding: 5px 8px; border: 0; border-radius: var(--zj-radius); font-size: 13px; color: var(--zj-ink); text-align: start; overflow-wrap: anywhere; }
 .reading img { flex: none; border-radius: 5px; }
 button.reading { flex-wrap: wrap; row-gap: 2px; }
+.metrics[data-pane="attrs"]:not(.is-editing) {
+  column-gap: 12px;
+  & .metric-section { gap: 8px; }
+  & .metric-rows { gap: 4px 12px; }
+  & .reading { min-height: 29px; padding-block: 3px; line-height: 1.2; }
+}
+.metrics:is([data-pane="assist"], [data-pane="school"]):not(.is-editing) .metric-section:not(.extras) {
+  & .metric-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  & .reading { flex-wrap: nowrap; min-height: 42px; gap: 6px; }
+  & .metric-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .value { flex: none; }
+}
+.metrics[data-pane="school"].is-editing .metric-rows { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.metrics[data-pane="training"] .reading, .metrics[data-pane="school"].is-editing .reading { min-height: 40px; }
+.metrics[data-pane="attrs"].is-editing {
+  gap: 12px;
+  & .metric-section { gap: 6px; }
+  & .reading { min-height: 31px; }
+}
 .value, .reading input { margin-inline-start: auto; text-align: center; font-variant-numeric: tabular-nums; }
 .empty, .missing { color: var(--zj-muted); font-size: 13px; }
 .empty { margin: 0; }
@@ -107,6 +133,9 @@ button.reading { flex-wrap: wrap; row-gap: 2px; }
 label.reading { padding: 0 2px; transition: background-color var(--zj-motion-fast); }
 label.reading:is(:hover, :focus-within) { background: var(--zj-panel-quiet-background); }
 .reading input.zj-field-control { flex: none; inline-size: 60px; min-block-size: 30px; padding: 4px; color: var(--zj-focus); }
+@container metrics (max-width: 292px) {
+  .metrics:is([data-pane="assist"], [data-pane="school"]):not(.is-editing) .metric-section:not(.extras) .metric-rows { grid-template-columns: minmax(0, 1fr); }
+}
 @container metrics (max-width: 335px) {
   .reading { font-size: 12px; gap: 4px; }
   .reading input.zj-field-control { inline-size: 51px; }

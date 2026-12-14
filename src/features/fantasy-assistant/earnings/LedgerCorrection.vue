@@ -104,7 +104,7 @@ function abandon() {
             <summary>归属角色（{{ roleIds.length }} 人）</summary>
             <div class="earnings-actions">
               <Checkbox v-for="role in roles" :key="role.id" :label="role.name" :model-value="roleIds.includes(role.id)"
-                :disabled="roleIds.length >= MAX_SPLIT_ROLES && !roleIds.includes(role.id)" @update:model-value="toggleRole(role.id, $event)" />
+                :disabled="(role.unavailable || roleIds.length >= MAX_SPLIT_ROLES) && !roleIds.includes(role.id)" @update:model-value="toggleRole(role.id, $event)" />
             </div>
           </details>
           <p v-if="preview.length">{{ preview.map((share) => `${roleLabel(share.id)}：${numberFormat.format(share.amountCoins)} 币`).join(' · ') }}</p>

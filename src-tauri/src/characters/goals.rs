@@ -1,3 +1,5 @@
+pub mod growth;
+
 use std::collections::HashSet;
 
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
@@ -11,6 +13,13 @@ const MAX_GOALS: i64 = 100;
 const MAX_ADJUSTMENTS: usize = 200;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ManualCategory {
+    Money,
+    Gear,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
     rename_all = "lowercase",
@@ -22,6 +31,8 @@ pub enum GoalDraft {
         id: String,
         name: String,
         member_ids: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        category: Option<ManualCategory>,
         unit: String,
         target_hundredths: i64,
     },
@@ -61,6 +72,8 @@ pub struct Adjustment {
     id: String,
     delta_hundredths: i64,
     note: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    occurred_on: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -107,10 +120,18 @@ impl GoalDraft {
         }
         let valid = match self {
             Self::Manual {
+                category,
                 unit,
                 target_hundredths,
                 ..
-            } => label(unit, true) && (1..=MAX_HUNDREDTHS).contains(target_hundredths),
+            } => {
+                let unit_valid = match category {
+                    Some(ManualCategory::Gear) => unit == "件",
+                    Some(ManualCategory::Money) => matches!(unit.as_str(), "元" | "万"),
+                    None => label(unit, true),
+                };
+                unit_valid && (1..=MAX_HUNDREDTHS).contains(target_hundredths)
+            }
             Self::Character { target, metric, .. } => {
                 !members.is_empty() && valid_target(*target, metric.as_ref())
             }
@@ -132,6 +153,21 @@ impl GoalDraft {
         }
         Ok(())
     }
+}
+
+pub(super) fn references(db: &Connection, id: &str) -> Result<bool> {
+    let mut statement = db.prepare("SELECT draft FROM goals")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let goal: GoalDraft = serde_json::from_str(&row.get::<_, String>(0)?)
+            .map_err(|_| CharacterError::StorageUnavailable)?;
+        goal.validate()
+            .map_err(|_| CharacterError::StorageUnavailable)?;
+        if goal.identity().2.iter().any(|member| member == id) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn valid_target(target: u32, metric: Option<&GoalMetric>) -> bool {
@@ -158,6 +194,10 @@ fn valid_adjustment(adjustment: &Adjustment) -> bool {
     valid_id(&adjustment.id)
         && adjustment.delta_hundredths != 0
         && (-MAX_HUNDREDTHS..=MAX_HUNDREDTHS).contains(&adjustment.delta_hundredths)
+        && adjustment
+            .occurred_on
+            .as_deref()
+            .is_none_or(crate::earnings::valid_day)
         && adjustment.note.chars().count() <= 250
         && !adjustment.note.contains('\0')
 }
@@ -218,18 +258,27 @@ fn create(db: &mut Connection, draft: GoalDraft) -> Result<GoalRecord> {
             Err(CharacterError::RevisionConflict)
         };
     }
+    // 只限制新建目标，旧目标的读取、恢复和幂等重试不受新上限影响。
+    let exceeds = |metric: &Option<GoalMetric>, target: u32| {
+        metric
+            .as_ref()
+            .is_some_and(|m| target > super::metrics::limit(&m.group, &m.name))
+    };
+    if match &draft {
+        GoalDraft::Character { metric, target, .. } => exceeds(metric, *target),
+        GoalDraft::Combo { items, .. } => {
+            items.iter().any(|item| exceeds(&item.metric, item.target))
+        }
+        GoalDraft::Manual { .. } => false,
+    } {
+        return Err(CharacterError::InvalidInput);
+    }
     let count = tx.query_row("SELECT COUNT(*) FROM goals", [], |row| row.get::<_, i64>(0))?;
     if count >= MAX_GOALS {
         return Err(CharacterError::LimitReached);
     }
     for member in members {
-        let character = tx
-            .query_row(
-                "SELECT revision, saved_at, draft FROM character_profiles WHERE id = ?1",
-                [member],
-                super::profile,
-            )
-            .optional()?;
+        let character = super::find_profile(&tx, member)?;
         if !character.is_some_and(|item| !item.draft.archived) {
             return Err(CharacterError::InvalidInput);
         }
@@ -356,6 +405,7 @@ mod tests {
             id: "goal".into(),
             name: "目标".into(),
             member_ids: vec![],
+            category: Some(ManualCategory::Gear),
             unit: "件".into(),
             target_hundredths: 300,
         };
@@ -366,11 +416,13 @@ mod tests {
         let first = Adjustment {
             id: "a".into(),
             delta_hundredths: 105,
+            occurred_on: Some("2026-12-14".into()),
             note: "".into(),
         };
         let second = Adjustment {
             id: "b".into(),
             delta_hundredths: -220,
+            occurred_on: Some("2026-12-14".into()),
             note: "".into(),
         };
         assert_eq!(
@@ -402,6 +454,32 @@ mod tests {
                 .unwrap(),
             0
         );
+    }
+
+    #[test]
+    fn money_goals_preserve_dated_logs_and_read_legacy_payloads() {
+        let mut db = super::super::open(Path::new(":memory:")).unwrap();
+        let legacy = r#"{"kind":"manual","id":"old","name":"旧目标","memberIds":[],"unit":"件","targetHundredths":100}"#;
+        assert_eq!(validate_backup_goal("old", legacy), Some(true));
+        assert!(validate_backup_adjustment(
+            "a",
+            r#"{"id":"a","deltaHundredths":100,"note":""}"#
+        ));
+        let mut draft = serde_json::json!({"kind":"manual", "category":"money", "id":"save", "name":"存钱", "memberIds":[], "unit":"件", "targetHundredths":300});
+        assert_eq!(validate_backup_goal("save", &draft.to_string()), None);
+        draft["unit"] = "万".into();
+        create(&mut db, serde_json::from_value(draft).unwrap()).unwrap();
+        let mut row = Adjustment {
+            id: "a".into(),
+            occurred_on: Some("2026-02-29".into()),
+            note: "入账".into(),
+            delta_hundredths: 320,
+        };
+        assert!(!validate_backup_adjustment("a", &encode(&row).unwrap()));
+        assert!(adjust(&mut db, "save", row.clone()).is_err());
+        row.occurred_on = Some("2026-02-28".into());
+        adjust(&mut db, "save", row.clone()).unwrap();
+        assert_eq!(list(&db).unwrap()[0].adjustments, vec![row]);
     }
 
     #[test]

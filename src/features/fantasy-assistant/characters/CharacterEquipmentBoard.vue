@@ -2,6 +2,8 @@
 import { computed } from 'vue'
 
 import type { CharacterAsset } from '../../../contracts/characters'
+import { t } from '../../../localization'
+import CharacterIcon from './CharacterIcon.vue'
 import { vTooltip } from '../../../ui'
 import { gearBrief } from './asset-readouts'
 import { equipmentIcon, equipmentSlot, gearSlots } from './game-icons'
@@ -21,20 +23,20 @@ const other = computed(() => {
 </script>
 
 <template>
-  <ul class="gear-board" aria-label="装备部位">
+  <ul class="gear-board" :aria-label="t('fantasy.assets.slots')">
     <li v-for="cell in cells" :key="cell.id" :style="{ gridColumn: cell.col, gridRow: cell.row }">
       <button type="button" class="gear-slot" :class="{ empty: !cell.asset }" aria-haspopup="dialog"
-        :aria-label="cell.asset ? `查看${cell.name}：${cell.asset.name}` : `录入${cell.name}`"
+        :aria-label="cell.asset ? t('fantasy.assets.inspect', { slot: cell.name, name: cell.asset.name }) : t('fantasy.assets.enter', { slot: cell.name })"
         v-tooltip="cell.asset ? `${cell.name} · ${cell.asset.name}` : cell.name"
         @click="cell.asset ? emit('inspect', cell.asset) : emit('add', cell.id)">
         <span class="gear-part">{{ cell.name }}</span>
-        <img :src="cell.image" alt="" loading="lazy" width="56" height="56" />
-        <span class="gear-name">{{ cell.asset?.name ?? '未装备' }}</span>
+        <span class="gear-icon"><CharacterIcon :src="cell.image" :fallback="cell.name.slice(-1)" width="46" height="46" /></span>
+        <span class="gear-name">{{ cell.asset?.name ?? t('fantasy.assets.vacant') }}</span>
       </button>
     </li>
     <li class="gear-stage">
       <div class="stage-frame" aria-hidden="true"><span v-for="index in 4" :key="index" /></div>
-      <dl class="stage-brief" aria-label="装备摘要">
+      <dl class="stage-brief" :aria-label="t('fantasy.assets.brief')">
         <div v-for="(group, index) in brief" :key="index" class="brief-group">
           <div v-for="row in group" :key="row.label" class="brief-row">
             <dt>{{ row.label }}</dt>
@@ -48,17 +50,19 @@ const other = computed(() => {
     </li>
   </ul>
   <div v-if="other.length" class="gear-other">
-    <span>其他装备</span>
+    <span>{{ t('fantasy.assets.other') }}</span>
     <button v-for="(asset, index) in other" :key="index" type="button" class="gear-slot" aria-haspopup="dialog" @click="emit('inspect', asset)">{{ asset.name }}</button>
   </div>
 </template>
 
 <style scoped>
-.gear-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 0; margin: 0; list-style: none; }
-.gear-slot { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; align-items: center; gap: 3px; inline-size: 100%; block-size: 100%; min-inline-size: 0; min-block-size: 89px; padding: 4px; border: 0; border-radius: var(--zj-radius); background: #323d361c; box-shadow: inset 0 1px #323d361c, 0 1px #f0f5f250; color: inherit; font: inherit; font-size: 12px; }
-.gear-slot:hover { background: #f0f5f250; }
-.gear-slot img { max-inline-size: 100%; object-fit: contain; }
-.gear-slot.empty img { opacity: .45; }
+.gear-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0; margin: 0; list-style: none; }
+.gear-slot { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; align-items: center; gap: 3px; inline-size: 100%; block-size: 100%; min-inline-size: 0; min-block-size: 96px; padding: 7px; border: 0; border-radius: var(--zj-radius); background: var(--mh-tool-highlight); box-shadow: var(--zj-inset-shadow); color: inherit; font: inherit; font-size: 12px; }
+.gear-slot:hover { background: var(--zj-menu-hover); }
+.gear-slot:focus-visible { outline: 2px solid var(--zj-focus); }
+.gear-icon { display: grid; place-items: center; font-size: 20px; min-block-size: 46px; }
+.gear-slot :deep(img) { max-inline-size: 100%; object-fit: contain; }
+.gear-slot.empty .gear-icon { opacity: .45; }
 .gear-part, .empty .gear-name, .dim, .gear-other > span { color: var(--zj-muted); }
 .gear-name { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gear-stage { position: relative; display: grid; place-items: center; grid-area: 2 / 2 / 4 / 4; padding: 6px; min-inline-size: 0; }
@@ -75,7 +79,7 @@ const other = computed(() => {
 .brief-row dt { color: var(--zj-muted); }
 .brief-row dd { display: flex; flex-wrap: wrap; gap: 2px 4px; margin: 0; overflow-wrap: anywhere; }
 .brief-row .brief-tags { display: grid; grid-template-columns: repeat(var(--brief-columns), minmax(0, 1fr)); gap: 2px; }
-.brief-tags span { padding: 0 1px; background: #323d361c; border-radius: 4px; text-align: center; }
+.brief-tags span { padding: 0 1px; background: var(--mh-tool-highlight); border-radius: 4px; text-align: center; }
 .gear-other { display: grid; gap: 6px; margin-block-start: 8px; }
 .gear-other button { min-block-size: 32px; }
 </style>

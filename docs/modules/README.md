@@ -27,7 +27,7 @@
 | `components` | [组件库示例](workbench.md#组件库) | 改公开 API 加跑组件包与生产 Web 回归。 |
 | `agent` | [Agent 预留页](workbench.md#agent) | 改入口、导航或焦点恢复时联测外壳。 |
 | `localization` | [本地化](workbench.md#本地化) | 功能词条按模块验收，公共词表、语言加载和共享格式化走生产回归。 |
-| `fantasy` | [梦幻助手](../fantasy-assistant.md) · [跨页提醒](../fantasy-assistant.md#窗口识别与跨页提醒) | 浏览器只验证页面和模拟桥接；SQLite、截图、封妖地图规则或 OCR 另在 Windows 验证。 |
+| `fantasy` | [梦幻助手](../fantasy-assistant.md) · [重构计划](../fantasy-assistant-plan.md) · [跨页提醒](../fantasy-assistant.md#窗口识别与跨页提醒) | 浏览器只验证页面和模拟桥接；SQLite、截图、封妖地图规则或 OCR 另在 Windows 验证。 |
 
 ## 其他验证入口
 

@@ -310,15 +310,22 @@ test('daily cards compare real ledger entries and split online time at the local
 
 test('point cards start independently per role and keep backfill separate from earnings', async ({ page }) => {
   const roles: PointCardRole[] = []
+  const profiles = ['角色甲', '角色乙'].map((name, index) => ({ id: `p${index}`, name, revision: 1, server: '', archived: false }))
+  const roleLinks: { roleId: string; characterId: string }[] = []
   const sessions = new Map<string, PointCardSession>()
   let price = 15000
   await mockDesktop(page, (cmd, { month, change }) => {
     if (cmd === 'list_earnings_month' || cmd === 'list_quick_items' || cmd === 'list_quick_entries_for_day') return []
-    if (cmd === 'list_point_cards') return { roles, unitCoins: price, sessions: [...sessions.values()].filter((row) => row.seconds === null || row.occurredOn.slice(0, 7) === month) }
+    if (cmd === 'list_point_cards') return { roles, profiles, roleLinks, unitCoins: price, sessions: [...sessions.values()].filter((row) => row.seconds === null || row.occurredOn.slice(0, 7) === month) }
     if (cmd === 'change_point_cards' && change) {
       switch (change.type) {
         case 'set-price': price = change.unitCoins; break
-        case 'add-role': roles.push({ id: change.id, name: change.name }); break
+        case 'link-role': {
+          const { roleId, characterId } = change.request
+          roles.push({ id: roleId, name: profiles.find(p => p.id === characterId)!.name })
+          roleLinks.push({ roleId, characterId })
+          break
+        }
         case 'start': sessions.set(change.id, { id: change.id, roleId: change.roleId, occurredOn: change.occurredOn,
           startedAt: Date.now() - 600000, seconds: null, unitCoins: price, costCoins: null }); break
         case 'stop': {
@@ -338,10 +345,11 @@ test('point cards start independently per role and keep backfill separate from e
   const ledger = earnings(page)
   const pointCards = ledger.getByRole('region', { name: '角色记录' })
   for (const name of ['角色甲', '角色乙']) {
-    await pointCards.getByRole('button', { name: '添加角色', exact: true }).click()
-    const add = page.getByRole('dialog', { name: '添加角色' })
-    await add.getByLabel('点卡角色名称').fill(name)
-    await add.getByRole('button', { name: '保存角色', exact: true }).click()
+    await pointCards.getByRole('button', { name: '关联档案', exact: true }).click()
+    const add = page.getByRole('dialog', { name: '关联档案' })
+    if (roles.length) await add.getByLabel('账本角色', { exact: true }).selectOption('+')
+    await add.getByLabel('角色档案', { exact: true }).selectOption({ label: name })
+    await add.getByRole('button', { name: '确认关联', exact: true }).click()
     await expect(pointCards.getByRole('button', { name: `${name}，上线` })).toBeVisible()
   }
   const firstStop = pointCards.getByRole('button', { name: '角色甲，下线' })
@@ -389,6 +397,79 @@ test('point cards start independently per role and keep backfill separate from e
 })
 
 
+test('linking a legacy role distinguishes servers, retries the same link and preserves an archived timer', async ({ page }) => {
+  const profiles = ['甲区', '乙区'].map((server, i) => ({ id: `p${i}`, name: '青禾', server, revision: 3, archived: false }))
+  const attempts: PointCardChange[] = []
+  let running = true
+  await mockDesktop(page, (cmd, { change }) => {
+    if (cmd === 'list_point_cards') return {
+      profiles, roles: [{ id: 'r1', name: '旧号' }], usage: { r1: 3 }, unitCoins: 15000,
+      roleLinks: attempts.length ? [{ roleId: 'r1', characterId: 'p1' }] : [],
+      sessions: running ? [{ id: 's1', roleId: 'r1', occurredOn: '2026-12-14', startedAt: Date.now(), seconds: null, unitCoins: 15000, costCoins: null }] : [],
+    }
+    if (cmd === 'change_point_cards' && change) {
+      attempts.push(change)
+      if (attempts.length === 1) throw new Error('lost reply')
+      if (change.type === 'stop') running = false
+    }
+    return []
+  })
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await openEarnings(page)
+  const openLink = earnings(page).getByRole('button', { name: '关联档案' })
+  await openLink.press('Enter')
+  const dialog = page.getByRole('dialog', { name: '关联档案' })
+  await dialog.getByLabel('账本角色', { exact: true }).selectOption('r1')
+  await expect(dialog).toContainText('3 条计时和收益记录')
+  await dialog.getByLabel('角色档案', { exact: true }).selectOption({ label: '青禾 · 乙区' })
+  await dialog.getByRole('button', { name: '确认关联' }).press('Enter')
+  await dialog.getByRole('button', { name: '重试点卡保存' }).click()
+  await expect(dialog).toBeHidden()
+  expect(attempts).toEqual(Array(2).fill({ type: 'link-role', request: { roleId: 'r1', characterId: 'p1', revision: 3, create: false } }))
+  await expect(earnings(page).getByRole('radio', { name: '青禾 · 乙区' })).toBeAttached()
+  await openLink.click()
+  await dialog.getByLabel('账本角色', { exact: true }).selectOption('r1')
+  await expect(dialog).toContainText('请先结束该角色的计时')
+  await page.keyboard.press('Escape')
+  profiles[1].archived = true
+  await page.reload()
+  await openEarnings(page)
+  await expect(earnings(page).getByRole('radio', { name: /青禾/ })).toHaveCount(0)
+  await earnings(page).getByRole('button', { name: /青禾 · 乙区 · 已归档，下线/ }).click()
+  await expect(earnings(page).getByRole('button', { name: /已归档，上线/ })).toBeDisabled()
+  expect(attempts[2]).toEqual({ type: 'stop', id: 's1' })
+  profiles[0].archived = true
+  await openLink.click()
+  await dialog.getByLabel('账本角色', { exact: true }).selectOption('r1')
+  await dialog.getByLabel('角色档案', { exact: true }).selectOption({ label: '解除当前关联' })
+  await expect(dialog).toContainText('仍保留在原账本角色下')
+  await dialog.getByRole('button', { name: '确认解除关联' }).click()
+  await expect(dialog).toBeHidden()
+  expect(attempts[3]).toEqual({ type: 'unlink-role', roleId: 'r1', previous: 'p1' })
+})
+
+test('ledger labels separate unlinked aliases, unavailable profiles and temporary read errors', async ({ page }) => {
+  let failed = true
+  await mockDesktop(page, cmd => cmd === 'list_point_cards' ? {
+    profiles: failed ? null : [{ id: 'p', name: '青禾', server: '', revision: 1, archived: false }],
+    roles: [{ id: 'old', name: '青禾' }, { id: 'new', name: '青禾 #2' }, { id: 'other', name: '白露' }],
+    roleLinks: [{ roleId: 'new', characterId: 'p' }, { roleId: 'other', characterId: 'missing' }], sessions: [], unitCoins: 15000,
+  } : [])
+  await page.goto('/')
+  await openEarnings(page)
+  const desk = earnings(page)
+  await expect(desk.getByText('无法读取角色档案。')).toBeVisible()
+  await expect(desk.getByRole('button', { name: /待核对/ })).toHaveCount(0)
+  failed = false
+  await desk.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(desk.getByRole('button', { name: '青禾 · 待关联，上线' })).toBeEnabled()
+  await expect(desk.getByRole('button', { name: '青禾，上线', exact: true })).toBeEnabled()
+  await expect(desk.getByRole('radio', { name: '青禾 · 待关联' })).toBeAttached()
+  await expect(desk.getByRole('button', { name: '白露 · 待核对，上线' })).toBeDisabled()
+})
+
 test('locked quick entry stays open on workspace shortcuts and retries the combined command', async ({ page }) => {
   const attempts: Request[] = []
   const priceOnly: Request[] = []
@@ -422,7 +503,7 @@ test('locked quick entry stays open on workspace shortcuts and retries the combi
 })
 
 test('ledger backup downloads locally and confirms replacement before refreshing the read model', async ({ page }) => {
-  const backup = JSON.stringify({ format: 'aye-earnings', version: 1 })
+  const backup = JSON.stringify({ format: 'aye-earnings', version: 1, pointCards: { sessions: [] } })
   const submitted: string[] = []
   let restored = false
   await mockDesktop(page, (cmd, args) => {
@@ -446,10 +527,18 @@ test('ledger backup downloads locally and confirms replacement before refreshing
   const download = page.waitForEvent('download')
   await dialog.getByRole('button', { name: '导出 Aye 备份' }).click()
   expect((await download).suggestedFilename()).toMatch(/^aye-earnings-.*\.json$/)
-  await dialog.getByLabel('Aye 备份文件').setInputFiles({ name: 'ledger.json', mimeType: 'application/json', buffer: Buffer.from(backup) })
+  const linked = { format: 'aye-earnings', version: 3, pointCards: { sessions: [{ seconds: null }] }, roleLinks: [{ roleId: 'r', characterId: 'p' }] }
+  const file = dialog.getByLabel('Aye 备份文件', { exact: true })
+  await file.setInputFiles({ name: 'linked.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(linked)) })
+  await expect(dialog).toContainText('1 个进行中的计时、1 个关联')
+  const confirmation = dialog.getByRole('checkbox', { name: '我确认用此文件替换本机账本' })
+  await confirmation.check()
+  await file.setInputFiles({ name: 'ledger.json', mimeType: 'application/json', buffer: Buffer.from(backup) })
+  await expect(dialog).toContainText('恢复后需重新关联')
+  await expect(confirmation).not.toBeChecked()
   const restore = dialog.getByRole('button', { name: '恢复备份' })
   await expect(restore).toBeDisabled()
-  await dialog.getByRole('checkbox', { name: '我确认用此文件替换本机账本' }).check()
+  await confirmation.check()
   await restore.click()
   await expect(dialog.getByRole('status')).toContainText('已恢复备份')
   await dialog.getByRole('button', { name: '关闭弹窗' }).click()

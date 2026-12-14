@@ -1,4 +1,4 @@
-import type { CharacterMetric } from './characters'
+import type { CharacterMetric, CharacterProfile } from './characters'
 
 interface GoalBase {
   id: string
@@ -18,7 +18,7 @@ export interface ComboGoalItem {
 }
 
 export type GoalDraft = GoalBase & (
-  | { kind: 'manual'; unit: string; targetHundredths: number }
+  | { kind: 'manual'; category?: 'money' | 'gear'; unit: string; targetHundredths: number }
   | { kind: 'character'; target: number; metric: GoalMetric | null }
   | { kind: 'combo'; items: ComboGoalItem[] }
 )
@@ -27,6 +27,7 @@ export interface GoalAdjustment {
   id: string
   deltaHundredths: number
   note: string
+  occurredOn?: string
 }
 
 export interface GoalRecord {
@@ -35,7 +36,14 @@ export interface GoalRecord {
   adjustments: GoalAdjustment[]
 }
 
+export interface GoalGrowthUpdate {
+  characterId: string
+  expectedRevision: number
+  changes: { metric: GoalMetric | null; value: number }[]
+}
+
 export interface GoalStore {
+  updateProgress(goalId: string, updates: GoalGrowthUpdate[]): Promise<CharacterProfile[]>
   list(): Promise<GoalRecord[]>
   create(draft: GoalDraft): Promise<GoalRecord>
   adjust(goalId: string, adjustment: GoalAdjustment): Promise<GoalRecord>

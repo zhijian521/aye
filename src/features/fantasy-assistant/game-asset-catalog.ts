@@ -4,7 +4,7 @@ import weapons from './characters/icon-catalog/weapon-icons.json'
 import petSkills from './characters/icon-catalog/pet-skills.json'
 import petPortraits from './characters/icon-catalog/pet-portraits.json'
 import school from './characters/icon-catalog/school-icons.json'
-import skills from './characters/icon-catalog/skills.json'
+import skills from './characters/icon-catalog/skills.json' with { type: 'json' }
 
 export const gameIconUrl = (file: string) => `${import.meta.env.BASE_URL}game/icons/${file}`
 

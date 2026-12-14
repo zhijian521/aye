@@ -1,4 +1,4 @@
-import data from './level-costs.json'
+import data from './level-costs.json' with { type: 'json' }
 
 const { role, schoolSkill, petLevel, qianYuanDan, qianNengGuo, lifeSkill, cultivation, gem, petScene, menpai } = data
 const attack = cultivation.types.find(({ id }) => id === 1)!

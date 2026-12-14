@@ -8,7 +8,7 @@ import type { EarningsEntry, EarningsStore, PointCardMonth } from '../../../cont
 import { Button, DataTable, DateTimeField, Disclosure, EmptyState, MetricBreakdown, PageHeading, SurfacePanel } from '../../../ui'
 import { isEarningsMonth, ledgerErrorMessage, numberFormat, today } from '../earnings/earnings-ledger'
 import { accountTotals, formatMoney } from '../economy/money'
-import { characterProgress, comboProgress } from '../goals/progress'
+import { goalProgress } from '../goals/progress'
 import { buildOverview, buildRecentWeek, recentOverviewRanges } from './overview'
 
 const props = defineProps<{ store?: EarningsStore; economy?: EconomyStore; goals?: GoalStore; characters?: CharacterStore }>()
@@ -125,8 +125,7 @@ async function refreshGrowth() {
     const [records, profiles] = await Promise.all([props.goals.list(), props.characters.list()])
     if (request !== growthSequence) return
     const roster = profiles.filter(({ draft }) => !draft.archived).map(({ draft }) => draft)
-    const activeGoals = records.filter(({ draft, progressHundredths }) => draft.kind === 'manual'
-      ? progressHundredths < draft.targetHundredths : !(draft.kind === 'combo' ? comboProgress(draft, profiles) : characterProgress(draft, profiles)).completed).map(({ draft }) => draft.name)
+    const activeGoals = records.filter(record => !goalProgress(record, profiles).completed).map(({ draft }) => draft.name)
     growth.value = { total: records.length, characters: roster.length, complete: records.length - activeGoals.length, activeGoals, roster }
   } catch { if (request === growthSequence) growthError.value = true }
 }

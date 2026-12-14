@@ -25,6 +25,20 @@ export interface QuickItem {
 export interface PointCardRole {
   readonly id: string
   readonly name: string
+  readonly unavailable?: boolean
+}
+
+export interface LedgerProfile {
+  id: string
+  name: string
+  server: string
+  archived: boolean
+  revision: number
+}
+
+export interface RoleLink {
+  roleId: string
+  characterId: string
 }
 
 export interface PointCardSession {
@@ -38,13 +52,17 @@ export interface PointCardSession {
 }
 
 export interface PointCardMonth {
+  readonly profiles?: readonly LedgerProfile[] | null
+  readonly roleLinks?: readonly RoleLink[]
+  readonly usage?: Readonly<Record<string, number>> | null
   readonly roles: readonly PointCardRole[]
   readonly unitCoins: number
   readonly sessions: readonly PointCardSession[]
 }
 
 export type PointCardChange =
-  | { type: 'add-role'; id: string; name: string }
+  | { type: 'unlink-role'; roleId: string; previous: string }
+  | { type: 'link-role'; request: RoleLink & { revision: number; previous?: string; create: boolean } }
   | { type: 'set-price'; unitCoins: number }
   | { type: 'start'; id: string; roleId: string; occurredOn: string }
   | { type: 'stop'; id: string }
@@ -57,7 +75,7 @@ export interface EarningsStore {
   correctEntry(replacement: EarningsEntry): Promise<EarningsEntry>
   listQuickItems(): Promise<readonly QuickItem[]>
   saveQuickItem(item: QuickItem): Promise<void>
-  listPointCards(month: string): Promise<PointCardMonth>
+  listPointCards(month: string, includeUsage?: boolean): Promise<PointCardMonth>
   changePointCards(change: PointCardChange): Promise<void>
   exportBackup(): Promise<string>
   restoreBackup(backup: string): Promise<void>

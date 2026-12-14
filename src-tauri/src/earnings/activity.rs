@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
 use super::{
-    month_parts, use_ledger, valid_day, valid_id, valid_name, LedgerError, Result, MAX_COINS,
+    links, month_parts, use_ledger, valid_day, valid_id, valid_name, LedgerError, Result, MAX_COINS,
 };
 
 const DEFAULT_CARD_PRICE: i64 = 15_000;
@@ -66,9 +66,12 @@ pub struct CardMonth {
     deny_unknown_fields
 )]
 pub enum CardChange {
-    AddRole {
-        id: String,
-        name: String,
+    UnlinkRole {
+        role_id: String,
+        previous: String,
+    },
+    LinkRole {
+        request: links::LinkRequest,
     },
     SetPrice {
         unit_coins: i64,
@@ -175,9 +178,8 @@ fn card_price(db: &Connection) -> Result<i64> {
     )?)
 }
 
-fn list_cards(db: &mut Connection, month: &str) -> Result<CardMonth> {
-    let tx = db.transaction()?;
-    read_cards(&tx, &format!("{month}-01"), &format!("{month}-31"))
+fn list_cards(db: &Connection, month: &str) -> Result<CardMonth> {
+    read_cards(db, &format!("{month}-01"), &format!("{month}-31"))
 }
 
 pub(super) fn read_cards(db: &Connection, start: &str, end: &str) -> Result<CardMonth> {
@@ -273,34 +275,16 @@ fn cost(seconds: i64, unit_coins: i64) -> Result<i64> {
         .ok_or(LedgerError::InvalidInput)
 }
 
-fn change_cards(db: &mut Connection, change: &CardChange, now: i64) -> Result<()> {
+pub(super) fn change_cards(db: &mut Connection, change: &CardChange, now: i64) -> Result<()> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     match change {
+        CardChange::LinkRole { request } => links::link(&tx, request)?,
+        CardChange::UnlinkRole { role_id, previous } => links::unlink(&tx, role_id, previous)?,
         CardChange::SetPrice { unit_coins } if (1..=MAX_CARD_PRICE).contains(unit_coins) => {
             tx.execute(
                 "UPDATE point_card_settings SET unit_coins = ?1 WHERE id = 1",
                 [unit_coins],
             )?;
-        }
-        CardChange::AddRole { id, name } if valid_id(id) && valid_name(name) => {
-            let existing: Option<String> = tx
-                .query_row(
-                    "SELECT name FROM point_card_roles WHERE id = ?1",
-                    [id],
-                    |row| row.get(0),
-                )
-                .optional()?;
-            if let Some(existing) = existing {
-                if existing != *name {
-                    return Err(LedgerError::EntryConflict);
-                }
-            } else if tx.execute(
-                "INSERT INTO point_card_roles VALUES (?1, ?2) ON CONFLICT(name) DO NOTHING",
-                params![id, name],
-            )? == 0
-            {
-                return Err(LedgerError::NameTaken);
-            }
         }
         CardChange::Start {
             id,
@@ -395,6 +379,7 @@ fn insert_session(
     if !known_role {
         return Err(LedgerError::InvalidInput);
     }
+    links::check_role(db, role_id)?;
     let inserted = db.execute("INSERT INTO point_card_sessions(id, role_id, occurred_on, started_at, seconds, unit_coins, cost_coins)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(role_id) WHERE seconds IS NULL DO NOTHING",
         params![id, role_id, day, started_at, seconds, unit_coins, cost_coins])?;
@@ -414,17 +399,55 @@ pub async fn save_quick_item(app: AppHandle, item: QuickItem) -> Result<()> {
     use_ledger(app, move |db| save_item(db, &item)).await
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CardView {
+    #[serde(flatten)]
+    month: CardMonth,
+    role_links: Vec<links::RoleLink>,
+    profiles: Option<Vec<links::Profile>>,
+    usage: Option<std::collections::HashMap<String, i64>>,
+}
+
 #[tauri::command]
-pub async fn list_point_cards(app: AppHandle, month: String) -> Result<CardMonth> {
+pub async fn list_point_cards(
+    app: AppHandle,
+    month: String,
+    include_usage: Option<bool>,
+) -> Result<CardView> {
     if month_parts(&month).is_none() {
         return Err(LedgerError::InvalidInput);
     }
-    use_ledger(app, move |db| list_cards(db, &month)).await
+    use_ledger(app, move |db| {
+        let attached = links::attach(db).is_ok();
+        let tx = db.transaction()?;
+        Ok(CardView {
+            month: list_cards(&tx, &month)?,
+            role_links: links::list(&tx)?,
+            profiles: if attached {
+                links::profiles(&tx).ok()
+            } else {
+                None
+            },
+            usage: if include_usage == Some(true) {
+                Some(links::usage(&tx)?)
+            } else {
+                None
+            },
+        })
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn change_point_cards(app: AppHandle, change: CardChange) -> Result<()> {
     use_ledger(app, move |db| {
+        if matches!(
+            change,
+            CardChange::LinkRole { .. } | CardChange::Start { .. } | CardChange::Backfill { .. }
+        ) {
+            links::attach(db)?;
+        }
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| LedgerError::ClockError)?;
@@ -463,14 +486,11 @@ mod tests {
     #[test]
     fn times_each_role_independently_and_replays_without_changing_snapshots() {
         let mut db = open(Path::new(":memory:")).unwrap();
-        for id in ["one", "two"] {
-            let add = CardChange::AddRole {
-                id: id.into(),
-                name: id.into(),
-            };
-            change_cards(&mut db, &add, 0).unwrap();
-            change_cards(&mut db, &add, 1).unwrap();
-        }
+        db.execute(
+            "INSERT INTO point_card_roles VALUES ('one','one'),('two','two')",
+            [],
+        )
+        .unwrap();
         let start = |id: &str, role: &str| CardChange::Start {
             id: id.into(),
             role_id: role.into(),
@@ -525,15 +545,8 @@ mod tests {
                 minutes,
                 unit_coins,
             };
-        change_cards(
-            &mut db,
-            &CardChange::AddRole {
-                id: "role".into(),
-                name: "角色".into(),
-            },
-            0,
-        )
-        .unwrap();
+        db.execute("INSERT INTO point_card_roles VALUES ('role','角色')", [])
+            .unwrap();
         for invalid in [
             backfill("2026-02-29", "role", 1, 5),
             backfill("2024-02-29", "unknown", 1, 5),

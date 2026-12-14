@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, useId } from 'vue'
 import type { CharacterDraft, CharacterStore } from '../../../contracts/characters'
+import { profileLabel } from '../characters/roster'
 import { Button, Dialog, Disclosure, InlineNotice, SelectField, SurfacePanel, TextField } from '../../../ui'
 import { PlusIcon, ResetIcon, TrashIcon } from '../../../ui/icons'
 import { growthOptions } from './growth'
@@ -81,7 +82,7 @@ onMounted(loadRoster)
   <div v-else class="plan">
     <SurfacePanel variant="glass" class="plan-toolbar">
       <div class="plan-actions plan-controls">
-        <SelectField :model-value="member" label="计算角色" :options="roster.map(({ id, name }) => ({ value: id, label: name }))" @update:model-value="choose" />
+        <SelectField :model-value="member" label="计算角色" :options="roster.map(role => ({ value: role.id, label: profileLabel(role, roster) }))" @update:model-value="choose" />
         <TextField v-model="draft.ownedExp" label="现有经验（点）" inputmode="numeric"
           :aria-invalid="layout.invalidOwned || undefined" :aria-describedby="layout.invalidOwned ? ownedExpMessageId : undefined" />
         <Button size="sm" aria-label="恢复所选角色档案的当前等级" @click="resetOpen = true"><template #icon><ResetIcon class="zj-icon" aria-hidden="true" /></template>重置</Button>

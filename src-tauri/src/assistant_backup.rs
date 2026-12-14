@@ -57,7 +57,7 @@ fn snapshot(db: &Connection) -> Result<Snapshot> {
     let paired = |r: &Row<'_>| Ok((r.get(0)?, r.get(1)?));
     let triple = |r: &Row<'_>| Ok((r.get(0)?, r.get(1)?, r.get(2)?));
     Ok(Snapshot {
-        version: 1,
+        version: 2,
         profiles: rows(
             db,
             "SELECT id, revision, saved_at, draft FROM character_profiles ORDER BY id",
@@ -105,7 +105,7 @@ fn validate(data: &Snapshot) -> Result<()> {
         .iter()
         .map(|(id, revision, _, _)| (id, revision))
         .collect();
-    if data.version != 1
+    if !matches!(data.version, 1 | 2)
         || data.profiles.len() > 100
         || data.goals.len() > 100
         || data
@@ -298,6 +298,7 @@ mod tests {
         let id = "role";
         let draft = json!({
             "id": id, "name": "Role", "server": "", "school": "", "level": 100,
+            "guild": "Test Guild", "gameId": "12345678901234567890",
             "metrics": [], "equipment": [], "pets": [], "archived": false
         });
         let profile = (

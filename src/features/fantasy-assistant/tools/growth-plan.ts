@@ -1,4 +1,5 @@
 import type { CharacterDraft } from '../../../contracts/characters'
+import { schoolHasSkill } from '../characters/schools'
 import { calculateGrowth, growthCalculator, growthOptions } from './growth'
 
 export const planGroups = ['师门', '辅助', '任务修炼', '召唤兽修炼', '人物', '召唤兽升级'] as const
@@ -31,7 +32,7 @@ export function newPlan(character: CharacterDraft) {
   for (const { group, name, value } of character.metrics) {
     const id = `${group}:${name}`
     const option = growth.get(name)
-    if (group === 'school-skills') lines.push(planLine(id, '师门', name, 'school', value))
+    if (group === 'school-skills' && schoolHasSkill(character.school, name) !== false) lines.push(planLine(id, '师门', name, 'school', value))
     if (group === 'life-skills' && option?.startsWith('life-')) lines.push(planLine(id, '辅助', name, option, value))
     if (group === 'training' && option?.startsWith('cultivation-')) lines.push(planLine(id, '任务修炼', name, option, value))
     if (group === 'pet-training' && ['攻击控制力', '法术控制力', '防御控制力', '抗法控制力'].includes(name)) {

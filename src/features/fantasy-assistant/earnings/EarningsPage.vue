@@ -20,6 +20,7 @@ const directions = [{ value: 'income', label: '收入' }, { value: 'expense', la
 const day = ref(today())
 const occurredOn = ref(day.value)
 const roles = shallowRef<readonly PointCardRole[]>([])
+const availableRoles = computed(() => roles.value.filter(role => !role.unavailable))
 const roleNames = computed(() => new Map(roles.value.map((role) => [role.id, role.name])))
 const showHistory = ref(false)
 const writes = useLedgerWrites(props.store)
@@ -307,7 +308,7 @@ onUnmounted(() => {
         </template>
       </PointCards>
       <div class="earnings-desk">
-        <QuickEarnings :key="restoredRevision" :store="store" :roles="roles" :day-count="receipts.length" :reference="reference"
+        <QuickEarnings :key="restoredRevision" :store="store" :roles="availableRoles" :day-count="receipts.length" :reference="reference"
           @clear-reference="emit('clearReference')" @recorded="refreshQuick" @verify="refreshQuick" @today="todayTitle?.focus()" />
         <SurfacePanel as="section" variant="quiet" class="earnings-today" aria-labelledby="earnings-today-title">
           <header class="earnings-section-heading">

@@ -1,4 +1,5 @@
 import type { EarningsEntry } from '../../../contracts/earnings'
+import { t } from '../../../localization'
 
 export const MAX_EARNINGS_NOTE_LENGTH = 500
 const MAX_EARNINGS_NAME_LENGTH = 60
@@ -43,6 +44,7 @@ export function estimateCardCost(seconds: number, unitCoins: number) {
 }
 
 export function ledgerErrorMessage(error: unknown) {
+  if (error === 'link-conflict' || error === 'profile-unavailable') return t('fantasy.link.conflict')
   if (error === 'invalid-backup') return '不是有效的 Aye 账本备份，原账本未修改。'
   if (error === 'backup-too-large') return '备份超出 16 MiB，未进行操作。'
   if (error === 'unsupported-schema') return '账本由其他版本创建，当前版本无法打开；原有数据未被覆盖。'

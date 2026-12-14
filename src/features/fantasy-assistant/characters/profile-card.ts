@@ -1,83 +1,111 @@
-import { characterMetricGroups } from '../../../contracts/characters'
-import type { CharacterAsset, CharacterDraft } from '../../../contracts/characters'
+import { characterMetricGroups, type CharacterDraft } from '../../../contracts/characters'
+import { t } from '../../../localization'
+import { assetSummary } from './assets'
+import { equipmentIcon, gearSlots, metricIcon, petIcon } from './game-icons'
 
-export const equipmentSlots = [
-  { value: 'weapon', label: '武器' }, { value: 'helmet', label: '头盔／发钗' }, { value: 'armor', label: '衣服' },
-  { value: 'necklace', label: '项链' }, { value: 'belt', label: '腰带' }, { value: 'shoes', label: '鞋子' },
-  { value: 'jade-yin', label: '玉魄·阴' }, { value: 'jade-yang', label: '玉魄·阳' },
-  { value: 'ring', label: '灵饰 · 戒指' }, { value: 'earring', label: '灵饰 · 耳饰' }, { value: 'bracelet', label: '灵饰 · 手镯' }, { value: 'pendant', label: '灵饰 · 佩饰' },
-] as const
+interface Cell { text: string; icon?: string }
+interface Section { title: string; columns: number; cells: Cell[] }
 
-export const standardMetrics = {
-  attributes: ['气血', '魔法', '活力', '体力', '人气', '帮贡', '门贡', '命中', '伤害', '防御', '速度', '法伤', '法防', '体质', '魔力', '力量', '耐力', '敏捷', '乾元丹', '潜能果'],
-  training: ['攻击修炼', '防御修炼', '法术修炼', '抗法修炼', '猎术修炼'],
-  'pet-training': ['攻击控制力', '防御控制力', '法术控制力', '抗法控制力'],
-  'life-skills': ['强身术', '强壮', '神速', '冥想', '烹饪技巧', '中药医理', '打造技巧', '裁缝技巧', '炼金术'],
-} as const
-
-export function assetSummary(asset: CharacterAsset) {
-  return [equipmentSlots.find(({ value }) => value === asset.slot)?.label, asset.level == null ? '' : `${asset.level} 级`,
-    asset.skills?.length ? asset.skills.join('、') : ''].filter(Boolean).join(' · ')
-}
-
-function lines(context: CanvasRenderingContext2D, text: string, available: number) {
-  return text.split(/\r?\n/).flatMap((paragraph) => {
-    const wrapped: string[] = []
-    let row = ''
-    for (const char of paragraph) {
-      if (row && context.measureText(row + char).width > available) {
-        wrapped.push(row)
-        row = ''
-      }
-      row += char
-    }
-    return [...wrapped, row]
+// Only the fields below can enter the image. Do not pass private details to icon matching.
+function sections(draft: CharacterDraft): Section[] {
+  const metrics = characterMetricGroups.map(group => ({
+    title: group.label, columns: 3,
+    cells: draft.metrics.filter(m => m.group === group.value).map(m => ({ text: `${m.name}  ${m.value}`, icon: metricIcon(m) })),
+  }))
+  const gear = draft.equipment.map(({ name, slot, level }) => {
+    const part = gearSlots.find(s => s.id === slot)
+    const item = { name, slot, level, details: '' }
+    return { text: [name, assetSummary(item)].filter(Boolean).join(' · '), icon: part && equipmentIcon(part, item) }
   })
+  const pets = draft.pets.map(pet => ({ text: [pet.name, assetSummary(pet)].filter(Boolean).join(' · '), icon: petIcon(pet) }))
+  return [...metrics, { title: t('fantasy.roster.equipment'), columns: 2, cells: gear },
+    { title: t('fantasy.roster.pets'), columns: 1, cells: pets }].filter(section => section.cells.length)
 }
 
-export async function renderProfileCard(draft: CharacterDraft, includeServer: boolean) {
-  const width = 720
+function wrap(context: CanvasRenderingContext2D, text: string, available: number) {
+  const lines: string[] = []
+  let line = ''
+  for (const char of text) {
+    if (line && context.measureText(line + char).width > available) {
+      lines.push(line)
+      line = ''
+    }
+    line += char
+  }
+  return [...lines, line]
+}
+
+export async function renderProfileCard(draft: CharacterDraft, includeServer: boolean, style: CSSStyleDeclaration) {
+  const width = 840
   const padding = 36
+  const inner = width - padding * 2
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('2d')
   if (!context) throw new Error('canvas-unavailable')
-  await document.fonts.load('400 24px "Zhijian Rounded SC"')
-  const fitRows: { text: string; font: string; height: number; color: string }[] = []
-  const add = (text: string, size = 19, color = '#243433') => {
-    const font = `400 ${size}px "Zhijian Rounded SC", "Microsoft YaHei UI", sans-serif`
-    context.font = font
-    for (const line of lines(context, text, width - 2 * padding)) fitRows.push({ text: line, font, height: Math.ceil(size * 1.55), color })
+  const ctx = context
+  const color = (name: string) => style.getPropertyValue(`--zj-${name}`).trim()
+  const font = (size: number) => `400 ${size}px ${color('font')}`
+  const groups = sections(draft)
+  const icons = new Map<string, HTMLImageElement>()
+  const paths = new Set(groups.flatMap(group => group.cells.map(c => c.icon)))
+  await Promise.all([document.fonts.ready, ...Array.from(paths, async path => {
+    if (!path) return
+    const image = new Image()
+    image.src = path
+    try {
+      await image.decode()
+      icons.set(path, image)
+    } catch { /* The label is always printed. */ }
+  })])
+
+  const draws: (() => void)[] = []
+  function text(value: string, x: number, y: number, size: number, maxWidth: number, tone = 'ink') {
+    const face = font(size)
+    ctx.font = face
+    const lines = wrap(ctx, value, maxWidth)
+    const step = Math.ceil(size * 1.4)
+    draws.push(() => {
+      ctx.font = face
+      ctx.fillStyle = color(tone)
+      lines.forEach((line, i) => ctx.fillText(line, x, y + step * i + step / 2))
+    })
+    return lines.length * step
   }
-  add('AYE  /  梦幻助手  /  角色档案', 16, '#426c62')
-  add(draft.name, 36)
-  add([includeServer && draft.server, draft.school, draft.level === null ? '等级未录' : `${draft.level} 级`].filter(Boolean).join(' · '), 19, '#426c62')
-  for (const group of characterMetricGroups) {
-    const metrics = draft.metrics.filter(({ group: id }) => id === group.value)
-    if (!metrics.length) continue
-    add(`　
-${group.label}`, 23, '#426c62')
-    add(metrics.map(({ name, value }) => `${name} ${value}`).join('　·　'))
-  }
-  for (const [label, assets] of [['装备／灵饰', draft.equipment], ['召唤兽', draft.pets]] as const) {
-    if (!assets.length) continue
-    add(`　
-${label}`, 23, '#426c62')
-    for (const asset of assets) add([asset.name, assetSummary(asset)].filter(Boolean).join(' · '))
+  let y = padding
+  y += text(t('fantasy.share.brand'), padding, y, 18, inner, 'muted') + 12
+  y += text(draft.name, padding, y, 41, inner) + 4
+  const level = draft.level == null ? t('fantasy.roster.noLevel') : t('fantasy.roster.levelValue', { level: draft.level })
+  y += text([draft.school, level, includeServer && draft.server].filter(Boolean).join('  ·  '), padding, y, 23, inner, 'muted')
+  for (const { title, cells, columns } of groups) {
+    y += 28
+    y += text(title, padding, y, 24, inner, 'muted') + 10
+    const w = (inner + 10) / columns - 10
+    for (let i = 0; i < cells.length; i += columns) {
+      const top = y
+      let height = 58
+      cells.slice(i, i + columns).forEach((cell, column) => {
+        const x = padding + column * (w + 10)
+        const image = cell.icon && icons.get(cell.icon)
+        const inset = image ? 62 : 16
+        draws.push(() => {
+          ctx.fillStyle = color('panel-quiet-background')
+          ctx.beginPath()
+          ctx.roundRect(x, top, w, height, 12)
+          ctx.fill()
+          if (image) ctx.drawImage(image, x + 12, top + 10, 38, 38)
+        })
+        height = Math.max(height, 28 + text(cell.text, x + inset, top + 14, 21, w - inset - 14))
+      })
+      y += height + 10
+      if (y > 14_000 - padding) throw new Error('card-too-long')
+    }
   }
   canvas.width = width
-  canvas.height = fitRows.reduce((height, row) => height + row.height, 2 * padding)
-  if (canvas.height > 14_000) throw new Error('card-too-long')
-  context.fillStyle = '#f4f2e9'
-  context.fillRect(0, 0, width, canvas.height)
-  context.fillStyle = '#467564'
-  context.fillRect(0, 0, width, 6)
-  context.textBaseline = 'top'
-  let top = padding
-  for (const row of fitRows) {
-    context.fillStyle = row.color
-    context.font = row.font
-    context.fillText(row.text, padding, top)
-    top += row.height
-  }
-  return new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('png-unavailable')), 'image/png'))
+  canvas.height = y + padding
+  ctx.fillStyle = color('surface')
+  ctx.fillRect(0, 0, width, canvas.height)
+  ctx.textBaseline = 'middle'
+  draws.forEach(draw => draw())
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(file => file ? resolve(file) : reject(new Error('png-unavailable')), 'image/png'))
+  return { canvas, blob }
 }

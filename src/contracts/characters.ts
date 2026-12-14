@@ -26,6 +26,8 @@ export interface CharacterDraft {
   id: string
   name: string
   server: string
+  gameId?: string
+  guild?: string
   school: string
   level: number | null
   metrics: CharacterMetric[]
@@ -44,4 +46,5 @@ export interface CharacterStore {
   list(): Promise<CharacterProfile[]>
   history(id: string): Promise<CharacterProfile[]>
   save(draft: CharacterDraft, expectedRevision: number): Promise<CharacterProfile>
+  removeArchived(id: string, expectedRevision: number): Promise<void>
 }

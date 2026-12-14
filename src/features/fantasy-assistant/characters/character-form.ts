@@ -1,0 +1,79 @@
+import type { CharacterDraft } from '../../../contracts/characters'
+import { t } from '../../../localization'
+import { cleanAsset, editAsset, type EditableAsset } from './assets'
+import { metricKey, metricLimit, metricNames, metricPanes, type MetricInput, type MetricKey } from './metrics'
+
+type EditableDraft = Omit<CharacterDraft, 'level' | 'metrics' | 'equipment' | 'pets'> & {
+  level: number | null | ''
+  guild: string
+  gameId: string
+  metrics: MetricInput[]
+  equipment: EditableAsset[]
+  pets: EditableAsset[]
+}
+
+export function createForm(draft?: CharacterDraft): EditableDraft {
+  if (!draft) return {
+    id: crypto.randomUUID(), name: '', server: '', school: '', guild: '', gameId: '', level: null,
+    metrics: [], equipment: [], pets: [], archived: false,
+  }
+  return {
+    ...draft, gameId: draft.gameId ?? '', guild: draft.guild ?? '',
+    metrics: draft.metrics.map(row => ({ ...row, custom: !metricNames(row.group, draft.school).includes(row.name) })),
+    equipment: draft.equipment.map(item => editAsset(item)), pets: draft.pets.map(item => editAsset(item, 'pets')),
+  }
+}
+
+type FormResult = { draft: CharacterDraft } | {
+  error: string
+  pane?: string
+  metric?: MetricKey
+  field?: 'gameId' | 'name' | 'level'
+  assetIndex?: number
+}
+
+export function validateForm(form: EditableDraft, original?: CharacterDraft): FormResult {
+  if (!form.name.trim()) return { error: t('fantasy.roster.required'), pane: 'attrs', field: 'name' }
+  const rawId = form.gameId.trim()
+  const gameId = rawId.replace(/^0+/, '')
+  if (rawId && !/^[1-9][0-9]{0,19}$/.test(gameId)) {
+    return { error: t('fantasy.roster.invalidId'), pane: 'attrs', field: 'gameId' }
+  }
+  const level = form.level === '' ? null : form.level
+  if (level !== null && (!Number.isInteger(level) || level < 1 || level > 200)) {
+    return { error: t('fantasy.roster.invalidLevel'), pane: 'attrs', field: 'level' }
+  }
+  if (form.metrics.length > 150) return { error: t('fantasy.metrics.limit') }
+  const seen = new Set<string>()
+  for (const metric of form.metrics) {
+    const key = metricKey(metric)
+    const focus = { pane: metricPanes[metric.group], metric }
+    if (!metric.name.trim()) return { error: t('fantasy.roster.required'), ...focus }
+    if (seen.has(key)) return { error: t('fantasy.roster.duplicateMetric'), ...focus }
+    seen.add(key)
+    const limit = metricLimit(metric)
+    const value = Number(metric.value)
+    const changedAboveLimit = value > limit && !original?.metrics.some(old => metricKey(old) === key && old.value === value)
+    if (!/^\d{1,9}$/.test(String(metric.value)) || changedAboveLimit) {
+      return { error: t('fantasy.metrics.invalid', { name: metric.name, limit }), ...focus }
+    }
+  }
+  const assets = { equipment: form.equipment.map(cleanAsset), pets: form.pets.map(cleanAsset) }
+  for (const pane of ['equipment', 'pets'] as const) {
+    for (const [assetIndex, item] of assets[pane].entries()) {
+      const focus = { pane, assetIndex }
+      if (!item.name) return { error: t('fantasy.roster.required'), ...focus }
+      if (item.level != null && (!Number.isInteger(item.level) || item.level < 0 || item.level > 200)) {
+        return { error: t('fantasy.roster.assetLevel'), ...focus }
+      }
+      if (item.skills && (item.skills.length > 40 || item.skills.some(skill => [...skill].length > 60))) {
+        return { error: t('fantasy.roster.skillLimit'), ...focus }
+      }
+    }
+  }
+  return { draft: {
+    ...form, ...assets, level, gameId: gameId || undefined, guild: form.guild.trim() || undefined,
+    name: form.name.trim(), server: form.server.trim(), school: form.school.trim(),
+    metrics: form.metrics.map(({ group, name, value }) => ({ group, name: name.trim(), value: Number(value) })),
+  } }
+}

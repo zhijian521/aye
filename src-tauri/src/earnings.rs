@@ -1,5 +1,6 @@
 pub mod activity;
 pub mod backup;
+mod links;
 
 use std::{collections::HashSet, fs, path::Path, time::Duration};
 
@@ -8,7 +9,18 @@ use serde::{Deserialize, Serialize};
 use tauri::{async_runtime::spawn_blocking, AppHandle, Manager};
 
 const FILE_NAME: &str = "earnings.sqlite3";
-const SCHEMA_VERSION: i64 = 5;
+const SCHEMA_VERSION: i64 = 6;
+
+pub(crate) fn attach_for_roster_check(db: &Connection, directory: &Path) -> Result<()> {
+    let path = directory.join(FILE_NAME);
+    // 旧库先走正常升级，无法读取的库不能被当成「无关联」。
+    drop(open(&path)?);
+    db.execute(
+        "ATTACH DATABASE ?1 AS ledger",
+        [path.to_str().ok_or(LedgerError::StorageUnavailable)?],
+    )?;
+    Ok(())
+}
 const MAX_SPLIT_ROLES: usize = 20;
 const MAX_COINS: i64 = 9_007_199_254_740_991;
 
@@ -63,6 +75,8 @@ pub enum LedgerError {
     EntryConflict,
     NameTaken,
     RoleActive,
+    LinkConflict,
+    ProfileUnavailable,
     ClockError,
     InvalidBackup,
     BackupTooLarge,
@@ -164,7 +178,7 @@ fn open(path: &Path) -> Result<Connection> {
     let version = db.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))?;
     match version {
         SCHEMA_VERSION => return Ok(db),
-        0..=4 => {}
+        0..=5 => {}
         _ => return Err(LedgerError::UnsupportedSchema),
     }
 
@@ -205,6 +219,14 @@ fn open(path: &Path) -> Result<Connection> {
         tx.execute_batch(
             "ALTER TABLE earnings_entries ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;
             ALTER TABLE earnings_entries ADD COLUMN split_role_ids TEXT NOT NULL DEFAULT '[]';",
+        )?;
+    }
+    if locked_version < 6 {
+        tx.execute_batch(
+            "CREATE TABLE point_card_role_links (
+            role_id TEXT PRIMARY KEY NOT NULL REFERENCES point_card_roles(id) ON DELETE CASCADE,
+            character_id TEXT NOT NULL UNIQUE
+        ) STRICT;",
         )?;
         tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     }
@@ -298,6 +320,7 @@ fn save_with_preset(
     }
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     if insert_entry(&tx, entry, preset.map(activity::QuickItem::id))? {
+        links::check_new_roles(&tx, entry.quick.as_ref(), None)?;
         if let Some(preset) = preset {
             activity::upsert_item(&tx, preset)?;
         }
@@ -391,6 +414,7 @@ fn correct(db: &mut Connection, mut replacement: Entry) -> Result<Entry> {
         return Err(LedgerError::EntryConflict);
     }
     let quick = replacement.quick.as_ref();
+    links::check_new_roles(&tx, quick, original.quick.as_ref())?;
     let split = checked_split(&tx, quick)?;
     tx.execute("UPDATE earnings_entries SET occurred_on = ?2, direction = ?3, amount_coins = ?4, note = ?5,
         quick_name = ?6, quick_unit_coins = ?7, quick_quantity = ?8, quick_role_id = ?9, revision = ?10, split_role_ids = ?11 WHERE id = ?1",
@@ -403,7 +427,13 @@ fn correct(db: &mut Connection, mut replacement: Entry) -> Result<Entry> {
 
 #[tauri::command]
 pub async fn correct_earnings_entry(app: AppHandle, replacement: Entry) -> Result<Entry> {
-    use_ledger(app, move |db| correct(db, replacement)).await
+    use_ledger(app, move |db| {
+        if replacement.quick.is_some() {
+            links::attach(db)?;
+        }
+        correct(db, replacement)
+    })
+    .await
 }
 
 async fn use_ledger<T: Send + 'static>(
@@ -444,7 +474,13 @@ pub async fn save_earnings_entry(
     entry: Entry,
     preset: Option<activity::QuickItem>,
 ) -> Result<()> {
-    use_ledger(app, move |db| save_with_preset(db, &entry, preset.as_ref())).await
+    use_ledger(app, move |db| {
+        if entry.quick.is_some() {
+            links::attach(db)?;
+        }
+        save_with_preset(db, &entry, preset.as_ref())
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -503,6 +539,114 @@ mod tests {
             }),
             ..entry(id, date, unit_coins)
         }
+    }
+
+    #[test]
+    fn upgrades_v5_links_by_id_and_keeps_old_sessions_and_receipts() {
+        use activity::{change_cards, CardChange};
+        let path = TestDb::new();
+        let db = open(&path.0).unwrap();
+        db.execute_batch("DROP TABLE point_card_role_links; PRAGMA user_version=5;
+            INSERT INTO point_card_roles VALUES ('r1','青禾'),('r2','旧号');
+            INSERT INTO point_card_sessions VALUES ('timer','r1','2026-12-14',1000,NULL,15000,NULL);").unwrap();
+        let mut old = quick_entry("split", "2026-12-14", "Gem", 101);
+        old.quick.as_mut().unwrap().split_role_ids = vec!["r2".into(), "r1".into()];
+        insert_entry(&db, &old, None).unwrap();
+        drop(db);
+        let mut db = open(&path.0).unwrap();
+        assert!(links::list(&db).unwrap().is_empty());
+        links::attach(&db).unwrap();
+        for (id, server) in [("p1", "甲区"), ("p2", "乙区"), ("p3", "乙区")] {
+            let draft = serde_json::json!({"id":id,"name":"青禾","server":server,"archived":false,"school":"","level":100,"metrics":[],"equipment":[],"pets":[]});
+            db.execute(
+                "INSERT INTO roster.character_profiles VALUES (?1,1,'2026-12-14',?2)",
+                params![id, draft.to_string()],
+            )
+            .unwrap();
+        }
+        let link = |role: &str, profile: &str, create: bool, previous: Option<&str>, rev: u32| {
+            CardChange::LinkRole {
+                request: links::LinkRequest {
+                    role_id: role.into(),
+                    character_id: profile.into(),
+                    revision: rev,
+                    previous: previous.map(String::from),
+                    create,
+                },
+            }
+        };
+        let first = link("r1", "p1", false, None, 1);
+        change_cards(&mut db, &first, 0).unwrap();
+        change_cards(&mut db, &first, 0).unwrap();
+        assert_eq!(links::usage(&db).unwrap()["r1"], 2);
+        let unlink = CardChange::UnlinkRole {
+            role_id: "r1".into(),
+            previous: "p1".into(),
+        };
+        assert_eq!(
+            change_cards(&mut db, &unlink, 0),
+            Err(LedgerError::RoleActive)
+        );
+        assert_eq!(
+            change_cards(&mut db, &link("r2", "p1", false, None, 1), 0),
+            Err(LedgerError::LinkConflict)
+        );
+        assert_eq!(
+            change_cards(&mut db, &link("r1", "p2", false, None, 1), 0),
+            Err(LedgerError::LinkConflict)
+        );
+        assert_eq!(
+            change_cards(&mut db, &link("r1", "p2", false, Some("p1"), 1), 0),
+            Err(LedgerError::RoleActive)
+        );
+        assert_eq!(
+            change_cards(&mut db, &link("r3", "p2", true, None, 2), 0),
+            Err(LedgerError::ProfileUnavailable)
+        );
+        db.execute_batch("CREATE TRIGGER fail_link BEFORE INSERT ON point_card_role_links BEGIN SELECT RAISE(ABORT,'test'); END;").unwrap();
+        let add = link("r3", "p2", true, None, 1);
+        assert!(change_cards(&mut db, &add, 0).is_err());
+        db.execute_batch("DROP TRIGGER fail_link;").unwrap();
+        change_cards(&mut db, &add, 0).unwrap();
+        change_cards(&mut db, &add, 0).unwrap();
+        change_cards(&mut db, &link("r4", "p3", true, None, 1), 0).unwrap();
+        db.execute_batch("UPDATE roster.character_profiles SET draft=json_set(draft,'$.name','青竹','$.archived',json('true')), revision=2 WHERE id='p1';").unwrap();
+        change_cards(&mut db, &CardChange::Stop { id: "timer".into() }, 61_000).unwrap();
+        assert_eq!(
+            change_cards(
+                &mut db,
+                &CardChange::Start {
+                    id: "new".into(),
+                    role_id: "r1".into(),
+                    occurred_on: "2026-12-14".into()
+                },
+                62000
+            ),
+            Err(LedgerError::ProfileUnavailable)
+        );
+        let mut new = old.clone();
+        new.id = "blocked".into();
+        assert_eq!(save(&mut db, &new), Err(LedgerError::ProfileUnavailable));
+        save(&mut db, &old).unwrap();
+        drop(db);
+        let mut db = open(&path.0).unwrap();
+        links::attach(&db).unwrap();
+        assert_eq!(links::list(&db).unwrap().len(), 3);
+        change_cards(&mut db, &unlink, 0).unwrap();
+        change_cards(&mut db, &unlink, 0).unwrap();
+        assert_eq!(links::list(&db).unwrap().len(), 2);
+        assert_eq!(list_month(&db, "2026-12"), Ok(vec![old]));
+        assert_eq!(
+            db.query_row(
+                "SELECT seconds FROM point_card_sessions WHERE id='timer'",
+                [],
+                |row| row.get::<_, i64>(0)
+            )
+            .unwrap(),
+            60
+        );
+        drop(db);
+        fs::remove_file(path.0.with_file_name("characters.sqlite3")).unwrap();
     }
 
     #[test]
@@ -708,7 +852,8 @@ mod tests {
         let existing = quick_entry("from-v3", "2024-02-29", "Gem", 40);
         save(&mut db, &existing).unwrap();
         db.execute_batch(
-            "ALTER TABLE earnings_entries DROP COLUMN quick_preset_id;
+            "DROP TABLE point_card_role_links;
+             ALTER TABLE earnings_entries DROP COLUMN quick_preset_id;
              ALTER TABLE earnings_entries DROP COLUMN split_role_ids;
              ALTER TABLE earnings_entries DROP COLUMN revision; PRAGMA user_version = 3;",
         )

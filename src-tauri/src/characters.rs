@@ -1,4 +1,5 @@
 pub mod goals;
+mod metrics;
 
 use std::{collections::HashSet, fs, path::Path, time::Duration};
 
@@ -16,6 +17,7 @@ pub enum CharacterError {
     StorageUnavailable,
     UnsupportedSchema,
     RevisionConflict,
+    CharacterReferenced,
     LimitReached,
 }
 
@@ -33,6 +35,10 @@ pub struct CharacterDraft {
     id: String,
     name: String,
     server: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    game_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    guild: Option<String>,
     school: String,
     level: Option<u16>,
     metrics: Vec<Metric>,
@@ -118,6 +124,15 @@ fn validate(draft: &CharacterDraft) -> Result<()> {
     if !valid_id(&draft.id)
         || !label(&draft.name, true)
         || !label(&draft.server, false)
+        || draft
+            .guild
+            .as_deref()
+            .is_some_and(|guild| !label(guild, true))
+        || draft.game_id.as_deref().is_some_and(|id| {
+            !(1..=20).contains(&id.len())
+                || id.starts_with('0')
+                || !id.bytes().all(|c| c.is_ascii_digit())
+        })
         || !label(&draft.school, false)
         || draft.level.is_some_and(|n| !(1..=200).contains(&n))
         || draft.metrics.len() > 150
@@ -244,24 +259,50 @@ fn history(db: &Connection, id: &str) -> Result<Vec<Profile>> {
 }
 
 fn save(db: &mut Connection, draft: CharacterDraft, expected_revision: u32) -> Result<Profile> {
-    validate(&draft)?;
+    let mut draft = draft;
+    draft.guild = draft
+        .guild
+        .map(|guild| guild.trim().to_owned())
+        .filter(|guild| !guild.is_empty());
+    if let Some(raw) = draft.game_id.take() {
+        let raw = raw.trim();
+        if !raw.is_empty() {
+            draft.game_id = Some(raw.trim_start_matches('0').to_owned());
+        }
+    }
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let existing = tx
+    let existing = find_profile(&tx, &draft.id)?;
+    let saved = save_in_transaction(&tx, draft, expected_revision, existing)?;
+    tx.commit()?;
+    Ok(saved)
+}
+
+fn find_profile(db: &Connection, id: &str) -> Result<Option<Profile>> {
+    Ok(db
         .query_row(
             "SELECT revision, saved_at, draft FROM character_profiles WHERE id = ?1",
-            [&draft.id],
+            [id],
             profile,
         )
-        .optional()?;
+        .optional()?)
+}
+
+fn save_in_transaction(
+    tx: &rusqlite::Transaction<'_>,
+    draft: CharacterDraft,
+    expected_revision: u32,
+    existing: Option<Profile>,
+) -> Result<Profile> {
+    validate(&draft)?;
     let revision = expected_revision
         .checked_add(1)
         .ok_or(CharacterError::InvalidInput)?;
-    match existing {
+    match &existing {
         Some(current) => {
             if (current.revision == expected_revision || current.revision == revision)
                 && current.draft == draft
             {
-                return Ok(current);
+                return Ok(current.clone());
             }
             if current.revision != expected_revision {
                 return Err(CharacterError::RevisionConflict);
@@ -279,6 +320,16 @@ fn save(db: &mut Connection, draft: CharacterDraft, expected_revision: u32) -> R
             }
         }
     }
+    // 旧档案可原样保留超限读数，新增或改动的指标受当前目录约束。
+    for row in &draft.metrics {
+        if row.value > metrics::limit(&row.group, &row.name)
+            && !existing
+                .as_ref()
+                .is_some_and(|p| p.draft.metrics.contains(row))
+        {
+            return Err(CharacterError::InvalidInput);
+        }
+    }
     let saved_at: String =
         tx.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now')", [], |r| {
             r.get(0)
@@ -291,12 +342,50 @@ fn save(db: &mut Connection, draft: CharacterDraft, expected_revision: u32) -> R
         "INSERT INTO character_history (id, revision, saved_at, draft) VALUES (?1, ?2, ?3, ?4)",
         params![draft.id, revision, saved_at, encoded],
     )?;
-    tx.commit()?;
     Ok(Profile {
         draft,
         revision,
         saved_at,
     })
+}
+
+fn remove_archived(db: &mut Connection, id: &str, expected_revision: u32) -> Result<()> {
+    if !valid_id(id) || expected_revision == 0 {
+        return Err(CharacterError::InvalidInput);
+    }
+    let directory = db
+        .path()
+        .and_then(|p| Path::new(p).parent())
+        .ok_or(CharacterError::StorageUnavailable)?;
+    crate::earnings::attach_for_roster_check(db, directory)
+        .map_err(|_| CharacterError::StorageUnavailable)?;
+    // 和点卡关联、目标写入互斥，检查完成后才删除两个表中的记录。
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let current = tx
+        .query_row(
+            "SELECT revision, saved_at, draft FROM character_profiles WHERE id=?1",
+            [id],
+            profile,
+        )
+        .optional()?;
+    if !current
+        .is_some_and(|p| p.draft.id == id && p.revision == expected_revision && p.draft.archived)
+    {
+        return Err(CharacterError::RevisionConflict);
+    }
+    if goals::references(&tx, id)?
+        || tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM ledger.point_card_role_links WHERE character_id=?1)",
+            [id],
+            |row| row.get::<_, bool>(0),
+        )?
+    {
+        return Err(CharacterError::CharacterReferenced);
+    }
+    tx.execute("DELETE FROM character_history WHERE id=?1", [id])?;
+    tx.execute("DELETE FROM character_profiles WHERE id=?1", [id])?;
+    tx.commit()?;
+    Ok(())
 }
 
 async fn with_db<T: Send + 'static>(
@@ -337,6 +426,15 @@ pub async fn save_character(
     with_db(app, move |db| save(db, draft, expected_revision)).await
 }
 
+#[tauri::command]
+pub async fn remove_archived_character(
+    app: AppHandle,
+    id: String,
+    expected_revision: u32,
+) -> Result<()> {
+    with_db(app, move |db| remove_archived(db, &id, expected_revision)).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -346,12 +444,103 @@ mod tests {
             id: "one".into(),
             name: "少侠".into(),
             server: "".into(),
+            game_id: None,
+            guild: None,
             school: "".into(),
             level,
             metrics: Vec::new(),
             equipment: Vec::new(),
             pets: Vec::new(),
             archived: false,
+        }
+    }
+
+    #[test]
+    fn legacy_readings_can_be_preserved_or_corrected_but_not_increased() {
+        let mut db = open(Path::new(":memory:")).unwrap();
+        let mut d = draft(None);
+        d.metrics.push(Metric {
+            group: MetricGroup::Training,
+            name: "攻击修炼".into(),
+            value: 26,
+        });
+        assert_eq!(
+            save(&mut db, d.clone(), 0),
+            Err(CharacterError::InvalidInput)
+        );
+        db.execute("INSERT INTO character_profiles (id, revision, saved_at, draft) VALUES ('one', 1, '2026-01-01', ?1)",[serde_json::to_string(&d).unwrap()]).unwrap();
+        d.name = "新名称".into();
+        save(&mut db, d.clone(), 1).unwrap();
+        d.metrics[0].value = 27;
+        assert_eq!(
+            save(&mut db, d.clone(), 2),
+            Err(CharacterError::InvalidInput)
+        );
+        d.metrics[0].value = 25;
+        save(&mut db, d, 2).unwrap();
+    }
+
+    #[test]
+    fn archive_survives_reopen_and_removal_checks_references_and_revision() {
+        let dir = std::env::temp_dir().join(format!("aye-roster-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("characters.sqlite3");
+        let remove = |rev| remove_archived(&mut open(&path).unwrap(), "one", rev);
+        let mut db = open(&path).unwrap();
+        let mut role = save(&mut db, draft(None), 0).unwrap().draft;
+        assert_eq!(remove(1), Err(CharacterError::RevisionConflict));
+        role.guild = Some("帮".repeat(61));
+        assert_eq!(
+            save(&mut db, role.clone(), 1),
+            Err(CharacterError::InvalidInput)
+        );
+        role.guild = Some(" 云间 ".into());
+        role.archived = true;
+        save(&mut db, role, 1).unwrap();
+        drop(db);
+        let db = open(&path).unwrap();
+        let versions = history(&db, "one").unwrap();
+        assert_eq!(versions[1].draft.guild, None);
+        assert_eq!(versions[0].draft.guild.as_deref(), Some("云间"));
+        assert_eq!(remove(1), Err(CharacterError::RevisionConflict));
+        db.execute("INSERT INTO goals VALUES ('g', ?1)", [r#"{"kind":"manual","id":"g","name":"Goal","memberIds":["one"],"unit":"a","targetHundredths":100}"#]).unwrap();
+        assert_eq!(remove(2), Err(CharacterError::CharacterReferenced));
+        db.execute("DELETE FROM goals", []).unwrap();
+        let ledger_path = dir.join("earnings.sqlite3");
+        let ledger = Connection::open(&ledger_path).unwrap();
+        ledger.execute_batch("INSERT INTO point_card_roles VALUES ('r','R'); INSERT INTO point_card_role_links VALUES ('r','one');").unwrap();
+        assert_eq!(remove(2), Err(CharacterError::CharacterReferenced));
+        ledger
+            .execute("DELETE FROM point_card_role_links", [])
+            .unwrap();
+        ledger.pragma_update(None, "user_version", 999).unwrap();
+        assert_eq!(remove(2), Err(CharacterError::StorageUnavailable));
+        ledger.pragma_update(None, "user_version", 6).unwrap();
+        db.execute_batch("CREATE TRIGGER fail_delete BEFORE DELETE ON character_profiles BEGIN SELECT RAISE(ABORT, 'test'); END;").unwrap();
+        assert_eq!(remove(2), Err(CharacterError::StorageUnavailable));
+        assert_eq!(history(&db, "one").unwrap(), versions);
+        db.execute_batch("DROP TRIGGER fail_delete").unwrap();
+        remove(2).unwrap();
+        assert!(list(&db).unwrap().is_empty());
+        assert!(history(&db, "one").unwrap().is_empty());
+        drop(db);
+        drop(ledger);
+        fs::remove_file(path).unwrap();
+        fs::remove_file(ledger_path).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn game_id_is_optional_and_stays_a_decimal_string() {
+        let mut db = open(Path::new(":memory:")).unwrap();
+        let mut role = draft(Some(100));
+        role.game_id = Some(" 0012345678901234567890 ".into());
+        let saved = save(&mut db, role, 0).unwrap();
+        assert_eq!(saved.draft.game_id.as_deref(), Some("12345678901234567890"));
+        for invalid in ["000", "1e8", "123456789012345678901"] {
+            let mut role = saved.draft.clone();
+            role.game_id = Some(invalid.into());
+            assert_eq!(save(&mut db, role, 1), Err(CharacterError::InvalidInput));
         }
     }
 

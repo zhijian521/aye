@@ -4,14 +4,13 @@ import { alarmStorageKey, alarmVoiceKey, parseAlarms } from './alarms'
 import type { Alarms } from './alarms'
 
 const format = 'aye-assistant'
-const version = 1
 const limit = 16 * 1024 * 1024
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 
 function parseBackup(text: string) {
   const backup: unknown = JSON.parse(text)
-  if (!object(backup) || backup.format !== format || backup.version !== version || !object(backup.local)
-    || !(backup.desktop === null || (object(backup.desktop) && backup.desktop.version === version))) {
+  if (!object(backup) || backup.format !== format || (backup.version !== 1 && backup.version !== 2) || !object(backup.local)
+    || !(backup.desktop === null ? backup.version === 1 : object(backup.desktop) && backup.desktop.version === backup.version)) {
     throw new Error('invalid-backup')
   }
   const { alarms, voice, reminders } = backup.local
@@ -34,6 +33,7 @@ export async function downloadAssistantBackup(desktop?: DesktopAssistantBackup) 
     reminders: reminderPreferences(JSON.parse(localStorage.getItem(reminderKey) ?? 'null')),
   }
   const snapshot: unknown = desktop ? JSON.parse(await desktop.exportBackup()) : null
+  const version = object(snapshot) ? snapshot.version : 1
   const blob = new Blob([JSON.stringify({ format, version, local, desktop: snapshot })], { type: 'application/json' })
   if (blob.size > limit) throw new Error('backup-too-large')
   const url = URL.createObjectURL(blob)

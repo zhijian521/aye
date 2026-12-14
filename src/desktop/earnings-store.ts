@@ -21,8 +21,8 @@ export const desktopEarningsStore: EarningsStore = {
   saveQuickItem(item) {
     return invoke('save_quick_item', { item })
   },
-  listPointCards(month) {
-    return invoke('list_point_cards', { month })
+  listPointCards(month, includeUsage) {
+    return invoke('list_point_cards', { month, includeUsage })
   },
   changePointCards(change) {
     return invoke('change_point_cards', { change })

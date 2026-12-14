@@ -16,7 +16,9 @@
 
 ## 日程回归
 
-运行 `npm run test:module -- todo-agenda`，覆盖今天、未来 7 天、收件箱和搜索的排版、改期、完成／回退、删除与焦点恢复。[待办页面用例](../../tests/project-todos.spec.ts)中的 `@todo-agenda` 也随完整待办模块运行。
+运行 `npm run test:module -- todo-agenda`，覆盖「今天」「未来 7 天」「待办」和搜索的排版、改期、完成／回退、删除与焦点恢复。[待办页面用例](../../tests/project-todos.spec.ts)中的 `@todo-agenda` 也随完整待办模块运行。
+
+界面上的「待办」对应内部 `inbox`。保留项目的 ID 与存储标题「收件箱」参与服务端校验；修改显示名称只改词条，不改[存储契约](../../src/features/project-todos/task-planning.ts)。
 
 只改 [TaskAgenda.vue](../../src/features/project-todos/TaskAgenda.vue) 时，自动选测日程和首页今日待办。只改首页今日待办时，可运行 `npm run test:module -- home-tasks`。改[共用卡片网格](../../src/features/project-todos/TodoCardGrid.vue)时，验证日程和习惯两处布局。
 

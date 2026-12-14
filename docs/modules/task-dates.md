@@ -14,6 +14,10 @@
 - 改共用日期规则时，先跑 `npm run test:dates`，再运行 `npm run test:changed`。对 `task-planning.ts` 的改动会补跑日历、[待办契约](../../tests/project-todo-contract.spec.ts)、[待办日程](todos.md#日程回归)、[首页今日待办](../../tests/workbench-home.spec.ts)和[习惯周期](../../tests/habits.spec.ts)的用例。
 - 改字段、同步命令或服务端校验时，同步检查[待办服务接口](../../server/README.md#待办清单)和两端共用的[命令样例](../../server/tests/fixtures/project-todo-commands.json)。
 
+## 个人日历数据
+
+[日历标签](../../src/features/project-todos/calendar/calendar-labels.ts)随前端离线发布，年份和来源见文件注释。新增年份时按国务院办公厅放假通知和香港天文台公历农历对照表（UTC+8）核对，并更新[日期用例](../../tests/task-dates.spec.ts)。普通周末不等于法定放假；无数据时不推算「休」「班」或节气。设备的本地「今天」与格式化固定日期键是两个步骤，不要用 UTC 时间截断代替本地日期。
+
 ## 日历交互验收
 
 默认选中今天，月／周切换保留选择，检查跨月／年与日格滚动或数量入口。日格新增只预填计划日。长按任务约 300 ms 可拖动改期，检查清单同步与失败回退。键盘用 Tab 进入日格、方向键换日；聚焦任务后按 Shift+空格拾取，左右按天、上下按周，空格放下、Esc 取消并保留焦点。未拾取时 Enter 或空格仍可打开详情。

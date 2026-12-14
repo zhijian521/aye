@@ -2,7 +2,7 @@
 
 ## 目录与依赖
 
-各功能的代码、数据依赖与回归入口见[模块索引](modules/README.md)。
+从 [main.ts](../src/main.ts) 进入 [App.vue](../src/app/App.vue)，由 [pages.ts](../src/app/pages.ts) 组装导航、功能页面和数据适配器。查具体功能与回归入口见[模块索引](modules/README.md)。
 
 | 路径 | 职责 |
 | --- | --- |
@@ -10,13 +10,30 @@
 | `src/features/` | 业务页面、状态和用例；`components/` 仅放组件库示例，不向业务提供数据。 |
 | `src/shared/markdown/` | 应用内复用的 Markdown 阅读组件、排版和语法高亮。业务模块可使用它，组件包独立发布。 |
 | `src/localization/` | 应用语言偏好、词表与格式化入口；可被组合层、业务和桌面 UI 使用，不依赖任何业务或 `src/ui`。 |
-| `src/contracts/` | 前端与桌面适配器共用的类型契约，不含运行时逻辑。 |
+| `src/contracts/` | 客户端与桌面适配器共用的类型、错误类、常量和无副作用的校验规则，如[账号操作](../src/contracts/account-service.ts)和[书签地址校验](../src/contracts/bookmarks.ts)。不访问网络或存储。 |
 | `src/desktop/`、`src-tauri/` | 分别封装 WebView 原生调用，以及 Rust 命令、SQLite、窗口权限和打包。 |
 | `src/ui/`、`src/lib.ts` | 可独立使用的 Vue 组件、主题、图标、类型与组件包入口。 |
 | `server/` | 独立安装和部署的 API；客户端经 `/api/v1/` 访问，不直连 MySQL。 |
-| `tests/`、`public/`、`docs/` | 分别存放前端回归测试、随应用分发的静态资源和项目文档。 |
+| `tests/`、`scripts/`、`.github/workflows/` | 前端与包测试、按改动选测的规则与执行器、CI 调度。 |
+| `public/`、`tools/chat-ocr/` | 分别存放随应用分发的静态资源、Windows OCR 工作进程的构建与资源检查工具。 |
 
-`app` 组合业务、桌面适配器和组件；业务不反向依赖 `app`，也不直接引用其他功能的内部实现。`ui` 不依赖应用或 Tauri，Tauri JS API 只从 `desktop` 引入。`npm run test:architecture` 检查前端导入边界。
+### 导入边界
+
+| 导入方 | 允许引用的其他 `src` 层 |
+| --- | --- |
+| `app` | `desktop`、`features`、`localization`、`shared`、`ui` |
+| `features/<id>` | `contracts`、`localization`、`shared`、`ui`；不得直接导入另一个功能目录 |
+| `desktop` | `contracts`、`localization`、`ui` |
+| `shared` | `localization`、`ui` |
+| `contracts`、`localization`、`ui` | 各自只引用本层，不互相依赖 |
+
+[架构测试](../tests/architecture.test.mjs)也检查类型导入、动态导入和再导出。Tauri JS API 仅在 `desktop` 引入，Vue I18n 仅在 `localization` 引入。用 `npm run test:architecture` 单独验证。
+
+### 状态的生命周期
+
+- 页面内的临时状态随页面释放，例如捉鬼识别。跨页服务由组合层创建并注入，例如游戏提醒、定时提醒、项目板和笔记工作区。切换页面不应重复创建监听器或重新打开同一份存储。
+- 首页用组合层提供的今日待办与最近笔记，日历和待办共用项目板。跨模块复用数据时传入所需状态和操作，不在展示页复制业务规则或发起第二套同步。
+- 新增长时任务时明确谁启动、在哪里停止、切页是否保留、如何丢弃过期结果。切换账号或服务必须重新核对会话，不能把当前本机副本当作在线身份。
 
 ## 后端模块化单体
 
@@ -27,7 +44,8 @@
 1. 在 `src/features/<id>/` 按实际职责组织页面、状态和规则。只有能独立使用的展示组件才进入 `src/ui`。
 2. 在 `src/app/pages.ts` 的 `createWorkspacePages` 登记稳定 ID、名称、图标和内容。导航、首页快捷入口和桌面快捷键据此生成。首页同步加载，重页面用 `loadPage`；子页明确重进时保留还是重置状态。页面选择仅保存在当前会话，不提供深链接或历史栈。
 3. 定义输入、输出和错误契约，再由组合层注入适配器。区分空、加载、失败和原生能力不可用，不用演示数据代替正式存储。Agent 目前仅预留入口，未接入会话或记忆。
-4. 新增原生命令时在 Rust 端验证输入，按命令和窗口最小授权。新增 API 时同步维护 Web 调用、Rust 操作映射、服务端校验和权限测试，不增加通用网络或文件代理。按[质量门禁](development.md#质量门禁)验收。
+4. 新增原生命令时在 Rust 端验证输入，按命令和窗口最小授权。账号 API 变更同时核对[操作契约](../src/contracts/account-service.ts)、[Web 调用](../src/features/account/account.ts)、[桌面桥接](../src/desktop/account-service.ts)、[Rust 映射](../src-tauri/src/account.rs)和[服务端接口](../server/README.md#接口约定)，不增加通用网络或文件代理。
+5. 登记功能词表、[模块索引](modules/README.md)和选测映射，按[质量门禁](development.md#质量门禁)验证页面、契约与权限。
 
 ## 数据归属与权限
 
@@ -40,6 +58,6 @@
 | 梦幻助手 | 桌面 SQLite 按业务分库，不随账号上传。备份范围见[梦幻助手维护指南](fantasy-assistant.md#本机数据与备份)。 |
 | 账号与配置 | 账号资料、注册码、会话、工作台元数据和审计存于服务端。会话连续 7 天未使用或登录满 30 天失效。Windows 使用绑定服务地址的 DPAPI 密文，同源网页使用 HttpOnly Cookie 和配对标识，跨域网页使用内存令牌。切换服务需重新登录。服务地址与本机偏好保存在本机。 |
 
-新数据域先明确本机与账号归属、离线行为及恢复方式。服务端须按账号隔离；重试写入保持幂等，冲突未确认前保留两端数据。
+**退出不等于清空本机。** [账号模块](../src/features/account/account.ts)按服务地址记住最近使用者。习惯和书签在退出、会话过期或离线启动后仍可使用该账号的本机副本，恢复同一账号的有效会话后再同步。不要把这一规则套到共用一份本机清单的待办或使用目录合并的笔记。新数据域先明确归属、离线行为和恢复方式；重试写入保持幂等，冲突未确认前保留两端数据。
 
 主 WebView 只加载本地应用；维护公告在系统浏览器中打开固定的官网地址。账号请求走专用命令，管理员权限由服务端验证。不要把密钥、令牌或用户数据写进源码、前端构建变量或日志。

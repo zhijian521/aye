@@ -23,7 +23,7 @@
   "components.Dialog.label": "弹窗",
   "components.Disclosure.detail": "原生折叠区保留键盘操作，不额外绘制卡片底板。",
   "components.Disclosure.label": "折叠区",
-  "components.DocumentTree.detail": "点击名称选中文档或文件夹，使用箭头展开子节点。搜索保留匹配节点及其父级。",
+  "components.DocumentTree.detail": "点击名称选中文档或文件夹，使用箭头展开子节点。长标题会省略显示，悬停可查看全文；搜索保留匹配节点及其父级。",
   "components.DocumentTree.label": "文件树",
   "components.DotDistributionChart.detail": "显示已发生与计划次数、当前时段及事件。悬停任意时段查看原始次数，也可展开数据表。",
   "components.DotDistributionChart.label": "点阵分布图",

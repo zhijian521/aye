@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { documentTreeToggleLabel, t } from '../../localization'
-import { SearchIcon } from '../../ui/icons'
 import { computed } from 'vue'
+import { documentTreeToggleLabel, t } from '../../localization'
+import { FileTextIcon, FolderIcon, SearchIcon } from '../../ui/icons'
 import { DocumentTree, IconButton, LoadingState, SearchField, ZhijianIcons } from '../../ui'
 import type { NotesWorkspace } from './notes-workspace'
 
@@ -42,8 +42,11 @@ function select(id: string) {
         <ul v-if="matches.length" class="search-results">
           <li v-for="item in matches" :key="item.id">
             <button type="button" @click="select(item.id)">
-              <span>{{ item.title }}</span>
-              <small>{{ workspace.paths(item.parentId).map(parent => parent.title).join(' / ') || t('notes.root') }}</small>
+              <component :is="item.kind === 'folder' ? FolderIcon : FileTextIcon" class="zj-icon search-result-icon" aria-hidden="true" />
+              <span class="search-result-copy">
+                <span>{{ item.title }}</span>
+                <small>{{ workspace.paths(item.parentId).map(parent => parent.title).join(' / ') || t('notes.root') }}</small>
+              </span>
             </button>
           </li>
         </ul>
@@ -66,8 +69,23 @@ function select(id: string) {
 .library-entries { min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 8px 10px; }
 .library-tree { border: 0; padding: 0; }
 .search-results { display: grid; gap: 2px; padding: 0; margin: 0; list-style: none; }
-.search-results button { display: grid; inline-size: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; text-align: start; overflow-wrap: anywhere; }
+.search-results button {
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr);
+  align-items: start;
+  gap: 2px 8px;
+  inline-size: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: start;
+}
 .search-results button:hover { background: var(--zj-control-track); }
+.search-result-icon { margin-block-start: 2px; color: var(--zj-muted); inline-size: 15px; block-size: 15px; }
+.search-result-copy, .search-result-copy > span { min-inline-size: 0; overflow-wrap: anywhere; }
+.search-result-copy { display: grid; }
 .search-results small, .tree-empty { color: var(--zj-muted); font-size: 12px; }
+.search-results small { min-inline-size: 0; line-height: 1.4; }
 .tree-empty { display: flex; align-items: center; gap: 6px; margin: 0; padding: 7px; }
 </style>

@@ -139,7 +139,7 @@
   "notes.root": "根目录",
   "notes.saveOrExportFirst": "请先保存或导出当前草稿。",
   "notes.searchPlaceholder": "搜索标题",
-  "notes.searchTitle": "搜索文档标题",
+  "notes.searchTitle": "搜索文件夹和文档标题",
   "notes.secureContext": "请在本机或 HTTPS 页面编辑文档。",
   "notes.showDirectory": "展开目录",
   "notes.source": "源码",

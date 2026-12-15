@@ -139,7 +139,7 @@
   "notes.root": "Root folder",
   "notes.saveOrExportFirst": "Save or export the current draft first.",
   "notes.searchPlaceholder": "Search titles",
-  "notes.searchTitle": "Search document titles",
+  "notes.searchTitle": "Search folder and document titles",
   "notes.secureContext": "Edit documents locally or on an HTTPS page.",
   "notes.showDirectory": "Show directory",
   "notes.source": "Source",

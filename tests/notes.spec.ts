@@ -165,7 +165,7 @@ test('notes create, preview safely, switch, reload, search, move and recover fro
   await expect(editor(page)).toContainText('发布准备')
   await openNotes(page)
   await expect(heading(page, '发布说明')).toBeVisible()
-  const search = side(page).getByRole('searchbox', { name: '搜索文档标题' })
+  const search = side(page).getByRole('searchbox', { name: '搜索文件夹和文档标题' })
   await search.fill('第二')
   await expect(side(page).getByRole('button', { name: '第二篇 研发目录' })).toBeVisible()
   await side(page).getByRole('button', { name: '第二篇 研发目录' }).press('Enter')

@@ -5,9 +5,10 @@ import type { ActivityMark, DocumentNode, DotDistributionPoint } from '../../ui'
 // Catalog fixtures stay local to the component gallery, never the workspace.
 export const sampleDocuments = computed<readonly DocumentNode[]>(() => [
   { id: 'workspace', label: t('components.demo.personalFiles'), children: [
-    { id: 'notes', label: t('components.demo.notesFolder'), kind: 'folder', count: 2, children: [
+    { id: 'notes', label: t('components.demo.notesFolder'), kind: 'folder', count: 3, children: [
       { id: 'reading', label: t('components.demo.reading'), kind: 'document' },
       { id: 'ideas', label: t('components.demo.ideas'), kind: 'document' },
+      { id: 'long-title', label: t('components.demo.longDocumentTitle'), kind: 'document' },
     ] },
     { id: 'references', label: t('components.demo.references'), kind: 'document' },
     { id: 'archive', label: t('components.demo.archivedFolder'), kind: 'folder' },

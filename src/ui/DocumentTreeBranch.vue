@@ -52,7 +52,7 @@ const emit = defineEmits<{ activate: [node: DocumentNode]; toggle: [node: Docume
 </template>
 
 <style scoped>
-.tree-branch { --row-height: 25px; margin: 0; padding: 0; list-style: none; }
+.tree-branch { --row-height: 28px; margin: 0; padding: 0; list-style: none; }
 .tree-branch.is-indented { padding-inline-start: 20px; }
 .guide-line, .guide-end { --guide-top: -2px; position: relative; }
 .tree-branch > li:first-child { --guide-top: 5px; }
@@ -74,28 +74,27 @@ const emit = defineEmits<{ activate: [node: DocumentNode]; toggle: [node: Docume
 .tree-branch > li:last-child > .tree-item > .tree-row { margin-bottom: 2.5px; }
 .tree-item { display: flex; align-items: center; min-inline-size: 0; }
 .has-kind:not(:has(.expand-folder)) { padding-inline-start: 24px; }
-.expand-folder { display: grid; place-items: center; flex: 0 0 24px; min-block-size: 24px; padding: 0; border: 0; border-radius: 5px; background: none; }
+.expand-folder { display: grid; place-items: center; flex: 0 0 28px; min-block-size: 28px; padding: 0; border: 0; border-radius: 5px; background: none; }
 .expand-folder:hover { background: var(--zj-control-track); }
 .expand-folder[aria-expanded='true'] svg { rotate: 90deg; }
 .tree-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
+  inline-size: 100%;
   min-inline-size: 0;
-  min-height: var(--row-height);
+  min-block-size: var(--row-height);
   margin-block: 2px 4px;
   padding: 1px 3px 1px 9px;
   border: 0;
   border-radius: 6px;
   background: none;
-  text-align: left;
-  font-size: 12.5px;
-  letter-spacing: -.2px;
+  text-align: start;
+  font-size: var(--zj-text-control, 13px);
   transition: background-color var(--zj-motion-fast, 140ms) ease-out, color var(--zj-motion-fast, 140ms) ease-out;
 }
-.tree-row .zj-icon { color: var(--zj-muted); width: 15px; height: 15px; }
+.tree-row .zj-icon { color: var(--zj-muted); inline-size: 15px; block-size: 15px; }
 .tree-row:hover, .tree-row[aria-current] { background: var(--zj-row-hover, #24242419); }
 .tree-row[aria-current] .zj-icon { color: var(--zj-ink); }
-.tree-label { flex: 1; line-height: 18px; transform: translateY(1px); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tree-label { flex: 1; line-height: 18px; transform: translateY(1px); min-inline-size: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

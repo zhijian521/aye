@@ -329,14 +329,17 @@ test('public entries keep rail, sidebar and home shortcuts in sync', { tag: '@sh
   await expect(fantasyDetail).toHaveCSS('stop-color', activeInk)
 
   await shortcuts.getByRole('button', { name: 'Agent', exact: true }).click()
-  const agent = page.getByRole('region', { name: 'Agent 概览', exact: true })
+  const agent = page.getByRole('region', { name: 'Agent 设置', exact: true })
   await expect(primary.getByRole('button', { name: 'Agent', exact: true })).toHaveAttribute('aria-current', 'location')
-  await expect(agent.getByRole('heading', { name: 'Agent', exact: true })).toBeVisible()
-  await expect(agent.getByText('尚未接入', { exact: true })).toBeVisible()
-  await expect(agent.getByText('拟基于 OpenCode 构建。', { exact: false })).toBeVisible()
+  await expect(sidebar.getByRole('heading', { name: 'Aye Agent', exact: true })).toBeVisible()
+  await expect(agent.getByRole('heading', { name: 'Agent 设置', exact: true })).toBeVisible()
+  await expect(agent.getByText('需要桌面版', { exact: true })).toBeVisible()
+  await expect(agent.getByRole('status')).toContainText('Windows 桌面版')
   await expect(agent).toBeFocused()
-  await expect(page.getByRole('navigation', { name: 'Agent 二级导航' }).getByRole('button', { name: 'Agent 概览' }))
+  await expect(page.getByRole('navigation', { name: 'Agent 二级导航' }).getByRole('button', { name: 'Agent 设置' }))
     .toHaveAttribute('aria-current', 'page')
+  await page.getByRole('navigation', { name: 'Agent 二级导航' }).getByRole('button', { name: '对话', exact: true }).click()
+  await expect(page.getByRole('region', { name: '对话', exact: true })).toContainText('请打开 Windows 桌面版 Aye')
   await primary.getByRole('button', { name: '工作台' }).click()
 
   await shortcuts.getByRole('button', { name: '梦幻助手' }).click()
@@ -473,7 +476,7 @@ test('fantasy assistant lists each page once and keeps its ledger default', asyn
   await expect(menu.getByRole('button', { name: '收益账本' })).toHaveAttribute('aria-current', 'page')
 })
 
-test('the Agent placeholder opens by keyboard and keeps the sidebar collapsed', { tag: ['@agent', '@shell'] }, async ({ page }) => {
+test('the Agent engine panel opens by keyboard and keeps the sidebar collapsed', { tag: ['@agent', '@shell'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -484,13 +487,18 @@ test('the Agent placeholder opens by keyboard and keeps the sidebar collapsed', 
   const entry = primary.getByRole('button', { name: 'Agent', exact: true })
   await expect(entry).toBeFocused()
   await page.keyboard.press('Enter')
-  const agent = page.getByRole('region', { name: 'Agent 概览', exact: true })
-  await expect(agent.getByRole('heading', { name: 'Agent', exact: true })).toBeInViewport()
-  await expect(agent.getByRole('heading', { name: '专属 AI Agent', exact: true })).toBeVisible()
-  await expect(agent.getByText('尚未接入', { exact: true })).toBeVisible()
+  const agent = page.getByRole('region', { name: 'Agent 设置', exact: true })
+  await expect(agent.getByRole('heading', { name: 'Agent 设置', exact: true })).toBeInViewport()
+  await expect(agent.getByRole('heading', { name: 'Codex 引擎', exact: true })).toBeVisible()
+  await expect(agent.getByText('需要桌面版', { exact: true })).toBeVisible()
+  await expect(agent.getByRole('button')).toHaveCount(0)
   await expect(agent).toBeFocused()
   await expect(entry).toHaveAttribute('aria-current', 'location')
   await expect(page.getByRole('button', { name: '展开侧栏' })).toBeVisible()
+  await entry.hover()
+  await expect(primary.getByRole('heading', { name: 'Aye Agent', exact: true })).toBeVisible()
+  await expect(primary.getByRole('navigation', { name: 'Aye Agent' }).getByRole('button', { name: 'Agent 设置' }))
+    .toHaveAttribute('aria-current', 'page')
 })
 
 test('ordinary tooltips stay readable on hover or keyboard focus without replacing navigation', { tag: '@shell' }, async ({ page }) => {
@@ -1314,6 +1322,11 @@ test('the dot chart stacks vertically at desktop sizes and only adds a tab stop 
   await preview.getByRole('figure', { name: '时段运行分布' }).evaluate(el => el.style.setProperty('--zj-dot-column-size', '14px'))
   await page.setViewportSize({ width: 700, height: 600 })
   await expect.poll(() => plot.evaluate(el => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0)
+  expect(await plot.evaluate(el => ({
+    height: getComputedStyle(el, '::-webkit-scrollbar').height,
+    buttons: getComputedStyle(el, '::-webkit-scrollbar-button').display,
+    style: getComputedStyle(el).scrollbarWidth,
+  }))).toEqual({ height: '6px', buttons: 'none', style: 'auto' })
   await expect(plot).toHaveAttribute('tabindex', '0')
   await preview.getByRole('radio', { name: '常规数据' }).press('Tab')
   await expect(region).toBeFocused()

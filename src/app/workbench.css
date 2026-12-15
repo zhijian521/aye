@@ -135,6 +135,7 @@ html:has(.workbench.is-desktop) { background: transparent; }
   scrollbar-width: none;
 }
 .is-desktop .workspace-sidebar-frame { padding-block-start: 20px; }
+.is-desktop .workspace-page-content:has(> .agent-workspace.is-chat) { box-sizing: border-box; block-size: 100%; }
 
 @media (max-width: 760px) {
   .workbench.is-desktop > .workspace { --zj-shell-content-inset: 9px; --zj-sidebar-width: 166px; }

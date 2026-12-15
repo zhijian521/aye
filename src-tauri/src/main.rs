@@ -1,8 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod account;
+mod agent;
 mod assistant_backup;
 mod characters;
+#[cfg(windows)]
+mod dpapi;
 mod earnings;
 mod economy;
 #[cfg(windows)]
@@ -18,10 +21,44 @@ mod vulkan_ocr;
 mod window_capture;
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder
+        .manage(agent::provider::ProviderState::default())
+        .manage(agent::chat::ChatState::default());
+    builder
+        .manage(agent::EngineSelection::default())
         .manage(account::AccountHttp::new().expect("could not initialize account HTTP client"))
         .invoke_handler(tauri::generate_handler![
             account::request_aye_account,
+            agent::check_agent_engine,
+            agent::choose_agent_engine,
+            #[cfg(windows)]
+            agent::provider::open_agent_provider,
+            #[cfg(windows)]
+            agent::provider::close_agent_provider,
+            #[cfg(windows)]
+            agent::provider::enter_agent_key,
+            #[cfg(windows)]
+            agent::provider::test_agent_provider,
+            #[cfg(windows)]
+            agent::provider::save_agent_provider,
+            #[cfg(windows)]
+            agent::provider::manage_agent_provider,
+            #[cfg(windows)]
+            agent::provider::list_agent_models,
+            #[cfg(windows)]
+            agent::chat::send_agent_message,
+            #[cfg(windows)]
+            agent::chat::list_agent_chats,
+            #[cfg(windows)]
+            agent::chat::manage_agent_chat,
+            #[cfg(windows)]
+            agent::chat::read_agent_chat,
+            #[cfg(windows)]
+            agent::chat::stop_agent_turn,
+            #[cfg(windows)]
+            agent::chat::close_agent_chat,
             assistant_backup::export_assistant_backup,
             assistant_backup::restore_assistant_backup,
             characters::list_characters,

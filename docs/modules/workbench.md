@@ -12,6 +12,7 @@
 
 - [账号状态与操作](../../src/features/account/account.ts)负责会话、资料与在线服务切换。[登录注册](../../src/features/account/AccountDialogs.vue)和[个人资料](../../src/features/account/AccountSettings.vue)使用同一份状态。[Web 与桌面操作契约](../../src/contracts/account-service.ts)和[服务端接口](../../server/README.md#接口约定)随 API 一起维护。
 - [会话凭据与活动监听](../../src/features/account/session.ts)用于启动校验和前台操作续期。连续 7 天未操作或登录满 30 天时会话失效。后台同步、自动重连和启动校验均不续期。Windows 的[凭据保护](../../src-tauri/src/account/credential.rs)和同源网页的 HttpOnly Cookie 支持重启后恢复登录，跨域网页和旧版服务使用窗口会话。
+- 桌面开发版的同源登录由原生端经 Vite 代理发送。旧 Cookie 会话可继续恢复，首次访问账号的模型服务配置时按提示退出再登录。原生端依据成功的登录或会话校验结果确认身份，退出与会话过期时作废，改动时联测 Agent。[账号客户端](../../src-tauri/src/account.rs)
 - 检查重启恢复、离线启动、过期后重新登录、显式退出和切换服务。区分[本机数据归属](../architecture.md#数据归属与权限)和有效会话；显式退出后不得自动恢复已清除的凭据。
 - [账号入口](../../src/app/WorkspaceProfileEntry.vue)在侧栏展开时位于顶部，收起后移到顶栏。未登录打开登录框，已登录进入「设置 → 账号」。[数据同步](../../src/features/project-todos/ProjectSyncSettings.vue)汇总清单、习惯、笔记和书签；[顶栏状态](../../src/app/WorkspaceSyncIndicator.vue)按上下文显示，首页对应书签，笔记页对应笔记，其余使用清单与习惯状态。
 - 运行 `npm run test:module -- account`，覆盖注册、登录、资料修改、服务切换及权限入口。修改共用会话或 API 操作时，按消费者补测管理中心、待办、习惯、笔记与书签，并运行服务端检查。涉及桌面操作映射时加 Windows 检查。
@@ -35,8 +36,31 @@
 
 ## Agent
 
-- [Agent 预留页](../../src/features/agent/AgentPage.vue)及其[词表](../../src/localization/messages/agent/)目前只有入口和未接入状态。
-- 运行 `npm run test:module -- agent`，覆盖窄窗键盘进入、焦点、连接状态和暗色主题。改导航接线时联测 `shell`。
+- Windows 桌面版进入 Agent 默认打开「对话」，自动检查本机引擎。首次点击「配置模型服务」直达表单，保存后点「开始对话」。点击「引擎与服务」或「Aye Agent」侧栏里的「Agent 设置」可重新检查或手动选择本机 `codex.exe`。选择在本次 Aye 进程内有效，取消保留原结果，恢复自动查找会清除手动选择。网页版显示桌面要求。[Agent 页面](../../src/features/agent/AgentPage.vue)
+- 新增 Agent 设置时，沿用主设置的单列布局，以 `SurfacePanel` 的 `raised` 样式呈现卡片，并用 `SectionHeader` 排列卡片标题、说明和操作。[主设置](../../src/features/settings/SettingsPage.vue)
+- 「工程开发」「个人助手」「引擎管理」「记忆与扩展」「用量与诊断」目前为占位入口。[开发计划](../agent-plan.md)
+- 桌面对话记录直接显示在工作区背景上，输入框位于底部。长对话在消息列表内滚动，使用细滚动条。点击当前模型可展开模型、服务商、Key 别名和推理强度。其他应用页面可以通过插槽提供附件和配置控件。[共享对话输入框](../../src/shared/chat/ChatComposer.vue)
+- [组合层](../../src/app/pages.ts)注入[桌面适配器](../../src/desktop/agent-engine.ts)。[契约](../../src/contracts/agent-engine.ts)只提供选择、重新检查和恢复自动查找。[原生命令](../../src-tauri/src/agent.rs)不接收前端路径或命令行。错误码对应[中英文词表](../../src/localization/messages/agent/)。
+- [Windows 选择和签名校验](../../src-tauri/src/agent/windows.rs)先按 PATH 查找直接安装的程序和 npm Windows x64 原生包，跳过脚本。找不到可信程序时，查询当前用户注册的 `OpenAI.Codex_2p2nqsd0c76g0` 主包，检查安装目录中的 `app/resources/codex.exe`。只运行通过系统签名校验且签名者为 `OpenAI OpCo, LLC` 的本地 `codex.exe`。离线无法验证信任链时不会启动，更新证书或程序后再试。
+- 验证桌面包自动查找时，从普通终端运行下方握手测试，确认 PATH 中没有 Codex 目录且未指定 `AYE_TEST_CODEX_EXE`。Codex 自带的终端环境可能临时添加引擎目录。
+- [握手](../../src-tauri/src/agent/probe.rs)在独立临时目录中检查版本、启动 App Server、验证初始化响应并关闭标准输入。自检关闭插件和应用功能，限制 Git 协议，并用 Windows Job 将版本检查和握手分别限制在单个进程内。自检时限 10 秒，退出或超时后回收测试进程。系统延迟释放空目录时会在后台重试清理。握手成功仅表示当前协议可用。运行期间不会修改官方客户端的设置。
+- 「服务商管理」填写服务名称、API 基础地址和 Key 别名。在「录入密钥」打开的 Windows 窗口核对地址并输入密钥。手填模型 ID 或点击「获取模型列表」请求当前地址的 `GET /models`。按服务支持情况选择推理强度或保留模型默认值。点击「保存配置」后本机持久化。离开 Agent 或切换账号会丢弃未保存的改动。[配置面板](../../src/features/agent/ProviderPanel.vue) · [契约](../../src/contracts/agent-provider.ts) · [桌面适配器](../../src/desktop/agent-provider.ts)
+- 首个服务自动设为默认。点击「新增服务商」或「新增密钥」保存备用项。选择服务和密钥后点「设为默认服务和密钥」切换。支持重命名、更换密钥、停用和删除。停用或删除默认项后需要手动重选，仍可查阅历史。更换地址需要重新录入密钥，确认保存时清除该服务原地址下的全部密钥。回复期间可新增服务商、添加备用密钥或更改默认项。停用、替换或删除服务凭据会中止同一所有者使用该凭据的任务。更换地址会中止该服务的所有回复。已发送的请求可能计费。
+- 「导入与导出」按服务迁移名称、地址、模型与推理强度。导入生成新服务草稿，核对地址、绑定密钥后保存。[文件格式与校验](../../src/features/agent/provider-settings.ts)
+- 访客独立保存。登录后按 Aye 服务地址与稳定账号 ID 分区。本机 `agent.sqlite3` 分表保存服务和凭据。旧库原位追加字段，保留服务和密钥 ID、已有对话修订号。按服务编辑版本检查写入，重命名和添加备用密钥可保留对话修订号。Windows DPAPI 独立绑定所有者、服务、凭据与地址，页面只获得引用。关闭编辑会话时清理临时密文并取消正在进行的测试。[原生命令](../../src-tauri/src/agent/provider.rs) · [输入窗口](../../src-tauri/src/agent/key_dialog.rs) · [存储](../../src-tauri/src/agent/provider/store.rs)
+- 点击「测试连接」才会向已展示的目标发送固定的非流式 Responses 请求，可能产生费用。基础地址如 `https://api.openai.com/v1`，程序自动追加 `/responses`。远程站验证 HTTPS，仅回环允许 HTTP。测试限时 20 秒，拒绝重定向，按密钥记录最近测试时间、结果和成功时的延迟。用回环模拟站验证失败路径，真机另查原生录入、取消、保存并重启后再次测试。[连接实现](../../src-tauri/src/agent/provider/connection.rs) · [原生用例](../../src-tauri/src/agent/provider/tests.rs)
+- `npm run test:module -- agent` 覆盖[页面与模拟桥接](../../tests/agent.spec.ts)、窄窗键盘、焦点和暗色主题。改导航时联测 `shell`。在 Windows 运行 `cargo test --manifest-path src-tauri/Cargo.toml --release --locked agent::` 验证异常情况。安装了签名版 Codex 后用 `cargo test --manifest-path src-tauri/Cargo.toml --release --locked local_codex_handshake -- --ignored --nocapture` 实测。仅在该测试中可用 `AYE_TEST_CODEX_EXE` 指定原生程序的绝对路径。真实界面另查选择、取消、重试、错误文件、中文路径与焦点。
+
+- 输入区可选择服务商、Key 别名、模型和推理强度。更改全局默认值用于新对话，已发送的对话各自保留选择。同站换密钥、模型或强度从下一轮生效，密钥失效时需手动重选。生成期间选择新服务可预约下轮切换，当前回复结束后再确认。[会话选择](../../src/features/agent/ChatSettings.vue)
+- 在已有对话中换站时，先核对目标地址。选择「携带历史继续」可在同一窗口追问。选择「仅带已确认摘要」前先在本地填写允许分享的内容，发送时以输入框里的文字创建独立对话。「新对话」按目标站恢复独立草稿。点击发送前可取消换站。失败后可以返回原对话，核对目标站是否已接收和计费。[换站弹窗](../../src/features/agent/ChatTransfer.vue)
+- 「会话管理」打开抽屉，可搜索标题、分组、模型和服务地址，按分组筛选，编辑标题和分组。归档移出最近列表，在「已归档」中恢复。确认删除会同时清除本机会话、历史分支和附带文件副本。删除先核对所有者、最近请求和编辑版本，文件被占用时重新读取列表会重试。标题和分组由 DPAPI 保护。[会话管理](../../src/features/agent/ChatLibrary.vue)
+- 回复完成后使用[共享 Markdown](../../src/shared/markdown/MarkdownDocument.vue) 排版并高亮代码。支持复制单个代码块和完整回复，外部链接交给系统浏览器。普通生成期间可切到其他会话独立发送和停止，后台完成后在列表显示未读。同一会话同时只运行一轮。长对话按会话恢复阅读位置，也可点击「回到最新消息」。
+- 每轮结束显示服务地址、模型和 Token 输入、输出与合计。悬停查看缓存和推理用量。按线程与轮次匹配 `thread/tokenUsage/updated` 的 `last`，用累计值增量核对。上轮累计值缺失、引擎沿用旧数据或本轮用量异常时显示「用量未知」。历史按引擎轮次 ID 关联回执，凭据撤销后丢弃未决回复。当前对话模式禁用工具调用。[并发和撤销测试](../../src-tauri/src/agent/chat/tests.rs)
+- 使用「添加附件」选择 UTF-8 文本或代码（每个最多 64 KiB）、PNG 或 JPEG（每张最多 1 MiB、4,194,304 像素），每次最多 4 个。逐项显示文件名、目标地址和可用性。含附件的对话换站时使用本地摘要或新对话，待发附件保留在原站草稿中。点击「检测图片能力」向当前服务发送一张生成的色块并核对答案，可能产生费用。检测结果绑定当前编辑会话、服务版本、密钥和模型。重开后含图片的历史可直接阅读，追问前重新检测。[附件界面](../../src/features/agent/ChatAttachments.vue) · [输入校验](../../src-tauri/src/agent/chat/attachments.rs) · [模型检测](../../src-tauri/src/agent/provider/connection.rs)
+- 按 Enter 发送，Shift + Enter 换行。发送可能产生费用。切页期间继续接收回复，向上滚动后保留阅读位置。停止或失败时保留已返回的文字，失败时恢复输入草稿，下一次发送开启新线程。使用「新对话」和「历史对话」切换，草稿在当前窗口内按会话保存，未发送的新对话按服务与地址区分。退出或切换 Aye 账号、服务域后清空草稿。[聊天面板](../../src/features/agent/ChatPanel.vue) · [跨页状态](../../src/features/agent/chat.ts)
+- 重启后打开原服务仍启用且地址匹配的最近未归档对话，恢复最近一轮的选择。读取历史使用无模型凭据的 `thread/read`，只显示用户和助手文本。用户发送追问时才恢复线程。原服务被停用、删除或更改地址时，旧对话只读。旧库仅为能匹配原服务 ID 和修订号的历史补齐配置。历史缺失时可重新读取或新建对话。访客与登录账号分别保存，本机 `agent.sqlite3` 记录映射、时间、每轮服务地址和凭据 ID、模型、推理强度与 DPAPI 保护的标题，原始正文由 Codex 保存在应用本机数据目录 `agent-chats/<UUID>` 下。[本机索引和消息提取](../../src-tauri/src/agent/chat/history.rs)
+- 组合层向桌面版注入历史列表、读取、发送、停止和关闭操作。宿主核对所有者、服务和密钥启用状态、编辑版本与修订号，按会话分配独立 `CODEX_HOME`。每轮发送时固定配置，配置变化后启动新进程，同站成功轮次可延续原线程。闲置 10 分钟后回收进程，下次追问用 `thread/resume` 继续。跨站携带历史限已完成的纯文本对话。宿主检查线程空闲状态、轮次和工具项，用 `thread/fork` 从最后一轮分支，核对父线程和完整对话，再记录分支。目标站成功回复后才切换当前线程，失败保留原映射。宿主检查空工作目录、服务、模型、权限、工作区根、指令来源和 MCP。收到工具请求或权限校验失败时中止。[契约](../../src/contracts/agent-chat.ts) · [桌面适配器](../../src/desktop/agent-chat.ts) · [进程管理](../../src-tauri/src/agent/chat.rs) · [协议处理](../../src-tauri/src/agent/chat/engine.rs)
+- Windows 安装签名版 Codex 后运行 `cargo test --manifest-path src-tauri/Cargo.toml --release --locked local_codex_ -- --ignored --nocapture`。对话用例使用合成凭据，两个回环模拟站等待并发首轮到达后再回复，按 A → B → A 检查请求地址、凭据匹配、模型、强度、工具清单和上下文隔离，覆盖文本和图片附件、进程重启后读回、同站换密钥、跨站带历史往返、原分支独立续聊、逐轮用量、摘要隔离、拒绝请求、中断和断流。桌面验收时用授权服务发送一轮，点击「新对话」，再从「历史对话」选回，重启 Aye 确认原消息只有一份并追问，另测停止。[原生用例](../../src-tauri/src/agent/chat/engine/tests.rs)
 
 ## 本地化
 

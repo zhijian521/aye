@@ -1,6 +1,9 @@
 import { computed, defineAsyncComponent, h, ref, shallowRef, watch } from 'vue'
 import type { AsyncComponentLoader, Component, Ref, VNode } from 'vue'
 
+import { desktopAgentChat } from '../desktop/agent-chat'
+import { desktopAgentEngine } from '../desktop/agent-engine'
+import { desktopAgentProvider } from '../desktop/agent-provider'
 import { desktopCharacterStore } from '../desktop/character-store'
 import { desktopAssistantBackup } from '../desktop/assistant-backup'
 import { desktopEconomy } from '../desktop/economy-store'
@@ -10,6 +13,7 @@ import { openDesktopMaintenanceNotices } from '../desktop/maintenance'
 import { desktopOcr } from '../desktop/ocr'
 import { desktopWindowCapture } from '../desktop/window-capture'
 import type { Account } from '../features/account/account'
+import { createAgentChat } from '../features/agent/chat'
 import type { AdminCollection } from '../features/account/admin/admin-api'
 import ComponentIndex from '../features/components/ComponentIndex.vue'
 import { componentNavigation, useComponentDirectory } from '../features/components/catalog'
@@ -36,7 +40,7 @@ export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
   homeOrder?: number
   desktopKey?: string
   available?: () => boolean
-  sidebar: { label: string; groups: readonly NavigationGroup[]; render?: () => VNode }
+  sidebar: { label: string; title?: string; groups: readonly NavigationGroup[]; render?: () => VNode }
   content: (context: PageContentContext) => VNode
   subpage?: { selected: Ref<string>; resetOnEntry?: string; childMenu?: { parentId: string; items: readonly NavigationItem[] } }
 }
@@ -64,7 +68,14 @@ interface WorkspaceContext {
 
 // Read translated labels in render effects; navigation and subpage identity always use IDs.
 const homeItem = { id: 'home', get label() { return t('nav.home') }, icon: ZhijianIcons.HomeIcon }
-const agentOverview = { id: 'agent', get label() { return t('nav.agentOverview') }, icon: ZhijianIcons.AgentIcon }
+const agentSettings = { id: 'agent', get label() { return t('nav.agentSettings') }, icon: ZhijianIcons.SettingsIcon }
+const agentChat = { id: 'agent-chat', get label() { return t('agent.chat.title') }, icon: ZhijianIcons.AgentIcon }
+const agentServices = { id: 'agent-providers', get label() { return t('agent.services') }, icon: ZhijianIcons.ServersIcon }
+const agentDevelopment = { id: 'agent-development', get label() { return t('agent.nav.development') }, icon: ZhijianIcons.CodeIcon }
+const agentAssistant = { id: 'agent-assistant', get label() { return t('agent.nav.assistant') }, icon: ZhijianIcons.ChecklistIcon }
+const agentEngines = { id: 'agent-engines', get label() { return t('agent.nav.engines') }, icon: ZhijianIcons.PackageIcon }
+const agentExtensions = { id: 'agent-extensions', get label() { return t('agent.nav.extensions') }, icon: ZhijianIcons.ToolboxIcon }
+const agentDiagnostics = { id: 'agent-diagnostics', get label() { return t('agent.nav.diagnostics') }, icon: ZhijianIcons.ChartColumnIcon }
 const projectListItem = { id: 'project-todos', get label() { return t('nav.tasks') }, icon: ZhijianIcons.DashboardIcon }
 const calendarItem = { id: 'personal-calendar', get label() { return t('nav.calendar') }, icon: ZhijianIcons.CalendarIcon }
 export const notesPageId = 'notes'
@@ -121,6 +132,10 @@ export function createWorkspacePages({
   desktop, activePage, navigate, alarms, account, accountSettings, serviceSettings, projectSync, habitSync, onOpenSync,
 }: WorkspaceContext) {
   const gameReminders = useWindowRecognition(desktop ? desktopWindowCapture : undefined, 'announcement')
+  const chat = desktop ? createAgentChat(desktopAgentChat) : undefined
+  const agentEntry = desktop ? agentChat.id : agentSettings.id
+  const agentPage = ref(agentEntry)
+  if (chat) watch([account.sessionId, account.serviceOrigin, () => account.user.value?.id], chat.reset, { flush: 'sync' })
   const homePage = ref(homeItem.id)
   const todoHomeEntry = ref<'today' | 'capture'>()
   function openHomeTodo(entry: 'today' | 'capture') {
@@ -289,10 +304,26 @@ export function createWorkspacePages({
       },
     },
     agent: {
-      get label() { return agentOverview.label }, icon: agentOverview.icon, entry: 'rail', entryLabel: 'Agent', homeOrder: 2,
+      get label() { return agentSettings.label }, icon: agentChat.icon, entry: 'rail', entryLabel: 'Agent', homeOrder: 2,
       get description() { return t('nav.agentDescription') },
-      sidebar: { get label() { return t('nav.agentNav') }, groups: [{ get label() { return t('nav.agentWorkspace') }, items: [agentOverview] }] },
-      content: ({ description }) => h(AgentPage, { description }),
+      sidebar: { title: 'Aye Agent', get label() { return t('nav.agentNav') }, groups: [
+        { get label() { return t('nav.agentWorkspace') }, items: [agentChat, agentDevelopment, agentAssistant] },
+        { get label() { return t('nav.settings') }, items: [agentSettings, ...(desktop ? [agentServices] : []), agentEngines, agentExtensions, agentDiagnostics] },
+      ] },
+      subpage: { selected: agentPage, resetOnEntry: agentEntry },
+      content: ({ label, description, openExternal }) => h(AgentPage, {
+        settingsTitle: agentSettings.label, description, chat, openExternal, engine: desktop ? desktopAgentEngine : undefined,
+        showChat: agentPage.value === agentChat.id,
+        showServices: agentPage.value === agentServices.id,
+        placeholderTitle: [agentDevelopment, agentAssistant, agentEngines, agentExtensions, agentDiagnostics]
+          .some(item => item.id === agentPage.value) ? label : undefined,
+        onChat: () => { agentPage.value = agentChat.id },
+        onServices: () => { agentPage.value = agentServices.id },
+        onSetup: () => { agentPage.value = agentSettings.id },
+        provider: desktop ? desktopAgentProvider : undefined,
+        account: account.user.value ? { origin: account.serviceOrigin.value || window.location.origin, userId: account.user.value.id } : null,
+        session: account.sessionId.value,
+      }),
     },
     admin: {
       get label() { return t('nav.admin') }, icon: ZhijianIcons.ShieldCheckIcon, entry: 'rail',

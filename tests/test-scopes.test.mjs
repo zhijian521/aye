@@ -39,8 +39,6 @@ test('feature-local files only select their own tests', () => {
     ['src/features/project-todos/TaskDeleteButton.vue', 'todo-agenda'],
     ['src/features/project-todos/use-today-tasks.ts', 'home-tasks'],
     ['src/features/notes/NotesPage.vue', 'notes'],
-    ['src/shared/markdown/MarkdownDocument.vue', 'notes'],
-    ['src/shared/markdown/highlighting.ts', 'notes'],
     ['src/features/workbench/SortableBookmark.vue', 'bookmarks'],
     ['src/features/workbench/BookmarkCard.vue', 'bookmarks'],
     ['tests/note-catalog.spec.ts', 'notes'],
@@ -138,6 +136,18 @@ test('workbench pages select their direct browser consumers', () => {
     ['src/features/settings/LanguageSettings.vue', ['localization', 'settings']],
     ['src/features/components/catalog.ts', ['components']],
     ['src/features/agent/AgentPage.vue', ['agent']],
+    ['src/features/agent/chat.ts', ['agent']],
+    ['src/features/agent/ChatPanel.vue', ['agent']],
+    ['src/features/agent/ChatSettings.vue', ['agent']],
+    ['src/features/agent/ChatTransfer.vue', ['agent']],
+    ['src/features/agent/ChatLibrary.vue', ['agent']],
+    ['src/features/agent/ChatAttachments.vue', ['agent']],
+    ['src/shared/chat/ChatComposer.vue', ['agent']],
+    ['src/shared/markdown/MarkdownDocument.vue', ['agent', 'notes']],
+    ['src/shared/markdown/highlighting.ts', ['agent', 'notes']],
+    ['src/features/agent/ProviderPanel.vue', ['agent']],
+    ['src/features/agent/provider-settings.ts', ['agent']],
+    ['tests/agent.spec.ts', ['agent']],
     ['src/localization/messages/component-previews/en-US.json', ['components']],
     ['src/localization/messages/agent/en-US.json', ['agent']],
     ['src/localization/messages/admin/en-US.json', ['admin']],
@@ -148,6 +158,31 @@ test('workbench pages select their direct browser consumers', () => {
     assert.deepEqual(plan.web, modules, path)
     assert.equal(plan.source, true, path)
     assert.equal(plan.server || plan.windows || plan.package, false, path)
+  }
+
+  for (const path of [
+    'src/contracts/agent-engine.ts',
+    'src/desktop/agent-engine.ts',
+    'src/contracts/agent-provider.ts',
+    'src/contracts/agent-chat.ts',
+    'src/desktop/agent-chat.ts',
+    'src-tauri/src/agent/chat.rs',
+    'src-tauri/src/agent/chat/tests.rs',
+    'src-tauri/src/agent/chat/engine/tests.rs',
+    'src-tauri/src/agent/chat/engine.rs',
+    'src-tauri/src/agent/chat/history.rs',
+    'src-tauri/src/agent/chat/attachments.rs',
+    'src/desktop/agent-provider.ts',
+    'src-tauri/src/agent/provider/store.rs',
+    'src-tauri/src/agent/provider/connection.rs',
+    'src-tauri/src/agent/key-dialog.rc',
+    'src-tauri/src/agent/windows.rs',
+    'src-tauri/src/agent/probe.rs',
+  ]) {
+    const plan = selectChecks([path])
+    assert.deepEqual(plan.web, ['agent'], path)
+    assert.equal(plan.windows, true, path)
+    assert.equal(plan.server, false, path)
   }
 
   const adminApi = selectChecks(['server/src/modules/admin/routes.ts'])

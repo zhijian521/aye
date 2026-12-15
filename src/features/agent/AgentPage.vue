@@ -1,52 +1,234 @@
 <script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+
+import { agentEngineError, type AgentEngine, type AgentEngineError, type AgentEngineInfo } from '../../contracts/agent-engine'
+import type { AgentAccount, AgentProvider, ProviderCatalog, SavedProvider } from '../../contracts/agent-provider'
 import { t } from '../../localization'
-import { AgentIcon } from '../../ui/icons'
+import { Button, EmptyState, PageHeading, SectionHeader, StatusBadge, SurfacePanel, ZhijianIcons } from '../../ui'
+import ProviderPanel from './ProviderPanel.vue'
+import ChatPanel from './ChatPanel.vue'
+import type { ChatSession } from './chat'
 
-import { PageHeading, SurfacePanel } from '../../ui'
+const props = defineProps<{
+  settingsTitle: string
+  placeholderTitle?: string
+  description: string
+  openExternal?: (url: string) => Promise<void>
+  engine?: AgentEngine
+  provider?: AgentProvider
+  chat?: ChatSession
+  showChat: boolean
+  showServices: boolean
+  account: AgentAccount | null
+  session: number
+}>()
+const emit = defineEmits<{ chat: []; setup: []; services: [] }>()
+const info = ref<AgentEngineInfo>()
+const target = ref<SavedProvider | null>(null)
+const editId = ref('')
+const dirty = ref(false)
+const running = computed(() => !!props.chat?.state.running.size)
+const showSettings = computed(() => !props.showChat && !props.showServices && !props.placeholderTitle)
+const workspace = useTemplateRef<HTMLElement>('workspace')
 
-defineProps<{ description: string }>()
+async function setup(focusProvider: boolean) {
+  if (!focusProvider) return emit('setup')
+  emit('services')
+  await nextTick()
+  workspace.value?.querySelector<HTMLInputElement>('.agent-provider input')?.focus()
+}
+
+function updateTarget(id: string, provider: SavedProvider | null, changed: boolean, catalog?: ProviderCatalog) {
+  if (editId.value && id !== editId.value) props.chat?.detach(editId.value)
+  editId.value = id
+  dirty.value = changed
+  target.value = provider
+  if (catalog) props.chat?.bind(catalog)
+}
+const error = ref<AgentEngineError | undefined>(props.engine ? undefined : 'unsupported')
+const checking = ref(!!props.engine)
+const choosing = ref(false)
+const retryButton = useTemplateRef<InstanceType<typeof Button>>('retryButton')
+const canCheck = computed(() => !!props.engine && error.value !== 'unsupported')
+let request = 0
+
+const status = computed(() => {
+  if (checking.value) return t('agent.checking')
+  if (error.value === 'unsupported') return t('agent.desktop')
+  if (error.value === 'missing') return t('agent.notFound')
+  return error.value ? t('agent.problem') : t('agent.ready')
+})
+const detail = computed(() => {
+  if (checking.value) return t('agent.checkDetail')
+  return error.value ? t(`agent.${error.value}`) : t('agent.readyDetail')
+})
+
+onMounted(() => { void check() })
+onBeforeUnmount(() => props.chat?.detach(editId.value))
+
+async function check(reset = false) {
+  if (!props.engine) return
+  if (reset) {
+    retryButton.value?.$el.focus({ preventScroll: true })
+    info.value = undefined
+  }
+  const current = ++request
+  checking.value = true
+  error.value = undefined
+  try {
+    const result = await props.engine.check(reset)
+    if (current === request) info.value = result
+  } catch (reason) {
+    if (current !== request) return
+    info.value = undefined
+    error.value = agentEngineError(reason)
+  } finally {
+    if (current === request) checking.value = false
+  }
+}
+
+async function choose() {
+  if (!props.engine || choosing.value) return
+  choosing.value = true
+  try {
+    if (await props.engine.choose()) {
+      info.value = undefined
+      void check()
+    }
+  } catch {
+    ++request
+    checking.value = false
+    error.value = 'dialog'
+  } finally {
+    choosing.value = false
+  }
+}
 </script>
 
 <template>
-  <div>
-    <PageHeading title="Agent" :description="description" />
-    <SurfacePanel as="section" variant="glass" class="agent-preview" aria-labelledby="agent-preview-title">
-      <div class="agent-mark" aria-hidden="true"><AgentIcon class="zj-icon" /></div>
-      <div class="agent-copy">
-        <p class="agent-status"><span aria-hidden="true"></span>{{ t('agent.notConnected') }}</p>
-        <h2 id="agent-preview-title">{{ t('agent.heading') }}</h2>
-        <p>{{ t('agent.preview') }}</p>
-      </div>
+  <div ref="workspace" class="agent-workspace" :class="{ 'agent-settings': showSettings || placeholderTitle, 'is-chat': showChat && chat }">
+    <PageHeading v-show="!showChat || !chat" :title="placeholderTitle ?? (showSettings ? settingsTitle : 'Agent')" :description="placeholderTitle ? undefined : description">
+      <template v-if="chat && !placeholderTitle" #actions>
+        <Button size="sm" :variant="target && !dirty ? 'primary' : 'secondary'" @click="emit('chat')">
+          {{ t('agent.chat.open') }}
+        </Button>
+      </template>
+    </PageHeading>
+    <SurfacePanel v-if="placeholderTitle" variant="raised">
+      <EmptyState :title="t('agent.nav.placeholder')" />
     </SurfacePanel>
+    <SurfacePanel v-if="showChat && !chat" as="section" variant="glass" class="agent-engine">
+      <header class="engine-header"><h2>{{ t('agent.chat.title') }}</h2></header>
+      <p role="status" class="engine-detail">{{ t('agent.chat.desktop') }}</p>
+    </SurfacePanel>
+    <ChatPanel v-if="chat" v-show="showChat" :visible="showChat" :chat="chat" :api="provider" :edit-id="editId" :dirty="dirty"
+      :ready="!!info && !choosing && !checking" :checking="checking || choosing" :engine-status="status" :open-external="openExternal" @setup="setup" />
+    <SurfacePanel v-show="showSettings" as="section" variant="raised" class="agent-engine" aria-labelledby="engine-title">
+      <SectionHeader heading-id="engine-title" :title="t('agent.title')">
+        <template #badge>
+          <StatusBadge dot :tone="!canCheck ? 'neutral' : checking ? 'pending' : error ? 'warning' : 'success'">
+            {{ status }}
+          </StatusBadge>
+        </template>
+      </SectionHeader>
+      <p role="status" class="engine-detail">{{ detail }}</p>
+      <template v-if="canCheck">
+        <dl class="engine-info">
+          <dt>{{ t('agent.version') }}</dt>
+          <dd>{{ info?.version ?? '—' }}</dd>
+          <dt>{{ t('agent.source') }}</dt>
+          <dd>{{ info ? t(info.manual ? 'agent.selected' : 'agent.detected') : '—' }}</dd>
+          <dt>{{ t('agent.path') }}</dt>
+          <dd class="engine-path">{{ info?.path ?? '—' }}</dd>
+        </dl>
+        <div class="engine-actions">
+          <Button v-if="info?.manual || error" class="engine-auto" variant="ghost" size="sm" :disabled="choosing || checking || running" @click="check(true)">
+            {{ t('agent.detect') }}
+          </Button>
+          <Button ref="retryButton" :loading="checking" :disabled="choosing" @click="check()">
+            <template #icon><ZhijianIcons.RefreshIcon class="zj-icon" /></template>
+            {{ t('agent.retry') }}
+          </Button>
+          <Button variant="primary" :loading="choosing" :disabled="running" @click="choose">
+            <template #icon><ZhijianIcons.FolderOpenIcon class="zj-icon" /></template>
+            {{ t(info ? 'agent.change' : 'agent.choose') }}
+          </Button>
+        </div>
+      </template>
+      <p v-if="canCheck" class="engine-privacy">{{ t('agent.privacy') }}</p>
+    </SurfacePanel>
+    <SurfacePanel v-if="provider && error !== 'unsupported'" v-show="showSettings" as="section" variant="raised" class="agent-summary" aria-labelledby="agent-model-title">
+      <SectionHeader heading-id="agent-model-title" :title="t('agent.model')"
+        :description="target ? [target.name, target.model, target.alias].join(' · ') : t('agent.unconfigured')">
+        <template #actions><Button @click="emit('services')">{{ t('agent.services') }}</Button></template>
+      </SectionHeader>
+    </SurfacePanel>
+    <ProviderPanel v-if="provider && error !== 'unsupported'" v-show="showServices" :provider="provider" :account="account" :session="session"
+      :running="running" :has-chat="!!(chat?.state.turns.length || chat?.state.draft)" @target="updateTarget" @chat="emit('chat')" />
   </div>
 </template>
 
 <style scoped>
-.agent-preview {
-  --zj-panel-padding: clamp(16px, 3vw, 28px);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px 18px;
-  max-inline-size: 42rem;
-  margin-block-start: 24px;
-}
-.agent-mark {
-  --zj-icon-accent: var(--zj-rail-current-icon-outline);
+.agent-workspace {
   display: grid;
-  place-items: center;
-  inline-size: 46px;
-  block-size: 46px;
-  border: 1px solid #ffffff30;
-  border-radius: 10px;
-  background: var(--zj-rail-selected);
-  color: var(--zj-rail-current-ink, var(--zj-inverse-ink));
-  box-shadow: inset 0 1px #ffffff24, 0 2px 6px #292d2933;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+  align-items: start;
+  gap: 20px;
+  max-inline-size: 76rem;
 }
-.agent-mark .zj-icon { inline-size: 23px; block-size: 23px; }
-.agent-copy { flex: 1 1 13rem; min-inline-size: 0; }
-.agent-copy h2 { margin: 3px 0 4px; font-size: 17px; }
-.agent-copy p { margin: 0; color: var(--zj-heading-muted); font-size: 13px; overflow-wrap: anywhere; }
-.agent-status { display: flex; align-items: center; gap: 6px; }
-.agent-status > span { inline-size: 5px; block-size: 5px; border-radius: 50%; background: currentColor; }
+.agent-workspace:not(.agent-settings) { --zj-panel-padding: clamp(16px, 3vw, 24px); }
+.agent-workspace.is-chat {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  block-size: 100%;
+  max-inline-size: 60rem;
+  margin-inline: auto;
+  gap: 0;
+}
+.agent-settings {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--zj-space-xl);
+  min-inline-size: 0;
+  max-inline-size: 68rem;
+}
+.agent-workspace > :first-child { grid-column: 1 / -1; }
+.agent-settings .agent-engine { display: grid; gap: var(--zj-space-md); }
+.engine-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--zj-space-sm);
+  justify-content: flex-end;
+}
+.engine-header h2 {
+  margin: 0 4px;
+  font-size: 17px;
+  font-weight: 400;
+}
+.engine-detail, .engine-privacy {
+  max-inline-size: 42rem;
+  margin: 0;
+  color: var(--zj-heading-muted);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.engine-header + .engine-detail { margin-block-start: 14px; }
+.engine-privacy { font-size: 12px; }
+.engine-info {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: var(--zj-space-md) var(--zj-space-xl);
+  margin: 0;
+  padding-block: var(--zj-space-lg);
+  border-block: 1px solid var(--zj-border);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.engine-info dt { color: var(--zj-heading-muted); }
+.engine-info dd { margin: 0; }
+.engine-path { user-select: text; }
+.engine-auto { margin-inline-end: auto; }
 </style>

@@ -60,7 +60,7 @@ const scrollable = useHorizontalOverflow(plot)
   font-variant-numeric: tabular-nums;
 }
 .chart-visual { display: grid; gap: 8px; min-inline-size: 0; }
-.chart-plot { overflow-x: auto; scrollbar-width: thin; border-radius: 3px; }
+.chart-plot { overflow-x: auto; scrollbar-width: var(--zj-scrollbar-width, thin); border-radius: 3px; }
 .chart-plot:focus-visible { outline: 2px solid var(--zj-focus, #263e35); outline-offset: 2px; }
 .chart-frame :deep(.chart-legend) { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
 .chart-frame :deep(.chart-legend-item) { display: inline-flex; align-items: center; gap: 5px; }

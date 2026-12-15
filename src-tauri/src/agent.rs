@@ -8,6 +8,8 @@ mod key_dialog;
 #[cfg(windows)]
 mod probe;
 #[cfg(windows)]
+pub mod projects;
+#[cfg(windows)]
 pub mod provider;
 #[cfg(windows)]
 mod windows;

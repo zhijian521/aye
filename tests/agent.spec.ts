@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test'
 import type { AgentEngineInfo } from '../src/contracts/agent-engine'
 import type { AgentMessage, ChatChange } from '../src/contracts/agent-chat'
 import type { AgentAccount, ProviderDraft, SavedProvider, Service, ProviderSelection } from '../src/contracts/agent-provider'
+import type { ProjectWork, WorkDecision, WorkInput } from '../src/contracts/agent-projects'
 
 const installed: AgentEngineInfo = { version: '0.177.4', path: 'C:\\Program Files\\Codex\\codex.exe', manual: false }
 const selected: AgentEngineInfo = { version: '0.178.0', path: 'D:\\本机 工具\\Codex\\codex.exe', manual: true }
@@ -23,8 +24,10 @@ async function openAgent(page: Page, check: (reset: boolean) => Promise<AgentEng
           if (command === 'check_agent_engine') return Reflect.get(window, 'checkEngine')(params.reset)
           const bridge = Reflect.get(window, 'providerRequest')
           if (command === 'list_agent_chats') return (bridge && await bridge(command, params)) ?? []
+          if (command === 'list_agent_project_work') return (bridge && await bridge(command, params)) ?? []
           if (bridge && (command.includes('_agent_') || command === 'request_aye_account')) return bridge(command, params)
           if (command === 'open_agent_provider') return { editId: 'guest', provider: null, services: [] }
+          if (command === 'list_agent_projects') return { projects: [], services: [] }
           return command === 'plugin:event|listen' ? 1 : false
         },
       },
@@ -62,7 +65,7 @@ test('planned Agent sections open placeholders from both sidebar states', async 
   const names = ['工程开发', '个人助手', '引擎管理', '记忆与扩展', '用量与诊断']
   await expect(sidebar.getByRole('list', { name: '工作区' }).getByRole('button')).toHaveText(['对话', ...names.slice(0, 2)])
   await expect(sidebar.getByRole('list', { name: '设置' }).getByRole('button')).toHaveText(['Agent 设置', '服务商管理', ...names.slice(2)])
-  for (const name of names) {
+  for (const name of names.slice(1)) {
     const entry = sidebar.getByRole('button', { name, exact: true })
     await entry.press('Enter')
     const content = page.getByRole('region', { name, exact: true })
@@ -78,6 +81,195 @@ test('planned Agent sections open placeholders from both sidebar states', async 
   await flyout.getByRole('button', { name: '工程开发' }).click()
   await expect(page.getByRole('region', { name: '工程开发', exact: true })).toBeFocused()
   await expect(page.getByRole('button', { name: '展开侧栏' })).toBeVisible()
+})
+
+test('projects inspect local Git status, remember a default service and remove only the saved entry', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const displayPath = 'D:\\本机工程\\示例'
+  const project = { id: 'project', path: '\\\\?\\' + displayPath, serviceId: null as string | null }
+  const services = [
+    { id: 'service', name: '测试服务', enabled: true },
+    { id: 'disabled', name: '停用服务', enabled: false },
+  ]
+  let selected = false
+  let picks = 0
+  const calls: string[] = []
+  await page.exposeFunction('providerRequest', (command: string, params: { projectId?: string; action?: { type: string; serviceId: string } }) => {
+    if (command === 'open_agent_provider') return { editId: 'guest', provider: null, services: [] }
+    calls.push(command)
+    if (command === 'list_agent_projects') return { projects: selected ? [project] : [], services }
+    if (command === 'choose_agent_project') {
+      if (++picks === 1) return null
+      selected = true
+      return project
+    }
+    if (command === 'read_agent_project') {
+      expect(params.projectId).toBe(project.id)
+      return { state: 'changes', changes: [{ path: 'src/main.ts', staged: true, working: true, untracked: false }], truncated: false }
+    }
+    if (command === 'manage_agent_project') {
+      expect(params.projectId).toBe(project.id)
+      if (params.action?.type === 'forget') selected = false
+      if (params.action?.type === 'setService') project.serviceId = params.action.serviceId
+      return { projects: selected ? [project] : [], services }
+    }
+  })
+  await openAgent(page, async () => installed)
+  const development = page.getByRole('button', { name: '工程开发', exact: true })
+  await development.press('Enter')
+  const panel = page.getByRole('region', { name: '本机项目' })
+  const choose = panel.getByRole('button', { name: '选择目录' })
+  await expect(panel.getByText('还没有保存的项目。')).toBeVisible()
+  await choose.press('Enter')
+  await expect.poll(() => picks).toBe(1)
+  await expect(choose).toBeFocused()
+  await expect(panel.getByText('还没有保存的项目。')).toBeVisible()
+  await choose.press('Enter')
+  await expect(panel.getByText(displayPath, { exact: true })).toBeVisible()
+  await expect(panel.getByText('src/main.ts')).toBeVisible()
+  await expect(panel.getByText('已暂存', { exact: true })).toBeVisible()
+  await expect(panel.getByText('未暂存', { exact: true })).toBeVisible()
+  const service = panel.getByLabel('项目默认服务')
+  await expect(service.locator('option[value="disabled"]')).toBeDisabled()
+  await service.selectOption('service')
+  await expect.poll(() => project.serviceId).toBe('service')
+  await page.getByRole('button', { name: '对话', exact: true }).press('Enter')
+  await development.press('Enter')
+  await expect(panel.getByLabel('项目默认服务')).toHaveValue('service')
+  await panel.getByRole('button', { name: '移出列表' }).press('Enter')
+  await expect(choose).toBeFocused()
+  await expect(panel.getByText('还没有保存的项目。')).toBeVisible()
+  expect(calls).not.toContain('send_agent_message')
+})
+
+test('project scans discard a previous account result after switching to the guest workspace', async ({ page }) => {
+  const origin = 'https://aye.example'
+  const user = { id: 'one', username: 'reader', nickname: '读者', role: 'member' }
+  await page.addInitScript(origin => {
+    localStorage.setItem('aye.account.service-origin', origin)
+    localStorage.setItem('aye.account.session', JSON.stringify({ origin, protectedToken: [1, 2] }))
+  }, origin)
+  let finishScan!: (result: unknown) => void
+  const oldScan = new Promise(resolve => { finishScan = resolve })
+  const project = { id: 'account-project', path: 'D:/账号工程', serviceId: null }
+  const guest = { id: 'guest-project', path: 'D:/访客工程', serviceId: null }
+  await page.exposeFunction('providerRequest', (command: string, args: ProviderRequest & { projectId?: string }) => {
+    if (command === 'request_aye_account') {
+      return args.request.operation === 'me' ? { status: 200, data: { user } } : { status: 503, data: {} }
+    }
+    if (command === 'open_agent_provider') return catalog('editor', null)
+    if (command === 'list_agent_projects') return { projects: [args.account ? project : guest], services: [] }
+    if (command === 'read_agent_project') {
+      return args.projectId === project.id ? oldScan : { state: 'unavailable', reason: 'notGit' }
+    }
+  })
+  await openAgent(page, async () => installed)
+  await page.getByRole('button', { name: '工程开发', exact: true }).press('Enter')
+  const panel = page.getByRole('region', { name: '本机项目' })
+  await expect(panel.getByText(project.path)).toBeVisible()
+  await expect(panel.getByRole('button', { name: '刷新改动' })).toHaveAttribute('aria-disabled', 'true')
+  await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', {
+    key: 'aye.account.service-origin', newValue: 'https://new.example',
+  })))
+  await expect(panel.getByText(guest.path)).toBeVisible()
+  finishScan({ state: 'changes', changes: [{ path: 'old-account.txt', working: true }], truncated: false })
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await expect(panel).not.toContainText('old-account.txt')
+  await expect(panel).not.toContainText(project.path)
+  await expect(panel.getByText('此目录没有独立的 Git 仓库。')).toBeVisible()
+})
+
+test('project tasks return to their own approvals and show the applied edit and actual test receipt', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const projects = [
+    { id: 'one', path: 'D:/工程 A', serviceId: null },
+    { id: 'two', path: 'D:/工程 B', serviceId: null },
+  ]
+  const work: ProjectWork[] = []
+  const decisions: string[] = []
+  await page.exposeFunction('providerRequest', (command: string, args: ProviderRequest & {
+    input: WorkInput; workId: string; decision: WorkDecision; approval: string | null
+  }) => {
+    if (command === 'open_agent_provider') return catalog('editor', null)
+    if (command === 'list_agent_projects') return { projects, services: [] }
+    if (command === 'list_agent_project_work') return work
+    if (command === 'read_agent_project') return { state: 'changes', changes: [], truncated: false }
+    if (command === 'start_agent_project_work') {
+      const id = 'work-' + args.input.projectId
+      const result: ProjectWork = {
+        ...args.input, id, directory: projects.find(item => item.id === args.input.projectId)?.path ?? '',
+        service: '测试站', model: 'fixture', status: 'awaitingEdit',
+        approval: id + '-edit', expires: 9999999999,
+        edits: [{ path: 'number.txt', before: '0', after: '1', state: 'pending' }],
+        steps: ['修复预期数值，再运行验证。'], failure: null, checkResult: null,
+      }
+      work.push(result)
+      return result
+    }
+    if (command === 'decide_agent_project_work') {
+      const selected = work.find(item => item.id === args.workId)
+      if (!selected || args.approval !== selected.approval) throw Error('unexpected approval')
+      decisions.push(args.approval + '-' + args.decision)
+      if (args.decision === 'reconcile') {
+        selected.edits[0].state = 'changed'
+        return {
+          ...selected,
+          edits: [{ ...selected.edits[0], recoveryText: 'result=0\nuser edit stays\n' }],
+        }
+      }
+      if (args.decision === 'deny') {
+        selected.status = 'denied'
+        selected.approval = null
+      } else if (selected.status === 'awaitingEdit') {
+        selected.status = 'awaitingCheck'
+        selected.approval = selected.id + '-check'
+        selected.edits[0].state = 'applied'
+      } else {
+        selected.status = 'completed'
+        selected.approval = null
+        selected.checkResult = { exitCode: 0, output: 'passed', detail: 'sample-test-pass' }
+      }
+      return selected
+    }
+  })
+  await openAgent(page, async () => installed)
+  const development = page.getByRole('button', { name: '工程开发', exact: true })
+  await development.press('Enter')
+  const panel = page.getByRole('region', { name: '工程任务' })
+  async function launch(objective: string) {
+    await panel.getByLabel('任务说明').fill(objective)
+    await panel.getByLabel('允许读取与编辑的文件').fill('number.txt')
+    await panel.getByLabel('本地验证').selectOption('wasm')
+    await panel.getByLabel('要验证的文件').fill('number.txt')
+    await panel.getByLabel('测试模块的相对路径').fill('test.wasm')
+    await panel.getByRole('button', { name: '生成修改计划' }).press('Enter')
+    await expect(panel.getByRole('heading', { name: objective })).toBeVisible()
+  }
+  await launch('工程 A 的任务')
+  await expect(panel.getByText('修复预期数值，再运行验证。')).toBeVisible()
+  await page.getByLabel('已保存项目').selectOption('two')
+  await launch('工程 B 的任务')
+  await page.getByRole('button', { name: '对话', exact: true }).press('Enter')
+  await development.press('Enter')
+  await panel.getByLabel('工程会话').selectOption('work-one')
+  await expect(panel.getByText('D:/工程 A · 测试站 · fixture')).toBeVisible()
+  await panel.getByRole('button', { name: '拒绝', exact: true }).press('Enter')
+  await expect(panel.getByText('已拒绝', { exact: true })).toBeVisible()
+  await expect(panel.locator('.work-title')).toBeFocused()
+  await panel.getByLabel('工程会话').selectOption('work-two')
+  await panel.getByRole('button', { name: '允许写入一次', exact: true }).press('Enter')
+  await expect(panel.getByText('待审批验证', { exact: true })).toBeVisible()
+  await expect(panel.getByText('测试模块的相对路径 · test.wasm')).toBeVisible()
+  await panel.getByRole('button', { name: '允许运行一次验证', exact: true }).press('Enter')
+  await expect(panel.getByText('验证通过 · 退出码 0')).toBeVisible()
+  await expect(panel.getByText('sample-test-pass')).toBeVisible()
+  expect(decisions).toEqual(['work-one-edit-deny', 'work-two-edit-allow', 'work-two-check-allow'])
+  await panel.getByRole('button', { name: '重新核对文件' }).press('Enter')
+  await panel.locator('summary').filter({ hasText: '文件内容有变化' }).click()
+  await panel.getByText('查看写入前的完整原文').click()
+  await expect(panel.locator('pre').filter({ hasText: 'user edit stays' })).toBeVisible()
 })
 
 test('the engine check distinguishes model setup and keeps the selection on cancel', async ({ page }) => {

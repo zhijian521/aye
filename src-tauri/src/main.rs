@@ -25,6 +25,7 @@ fn main() {
     #[cfg(windows)]
     let builder = builder
         .manage(agent::provider::ProviderState::default())
+        .manage(agent::projects::ProjectState::default())
         .manage(agent::chat::ChatState::default());
     builder
         .manage(agent::EngineSelection::default())
@@ -59,6 +60,20 @@ fn main() {
             agent::chat::stop_agent_turn,
             #[cfg(windows)]
             agent::chat::close_agent_chat,
+            #[cfg(windows)]
+            agent::projects::list_agent_projects,
+            #[cfg(windows)]
+            agent::projects::choose_agent_project,
+            #[cfg(windows)]
+            agent::projects::read_agent_project,
+            #[cfg(windows)]
+            agent::projects::manage_agent_project,
+            #[cfg(windows)]
+            agent::projects::work::start_agent_project_work,
+            #[cfg(windows)]
+            agent::projects::work::list_agent_project_work,
+            #[cfg(windows)]
+            agent::projects::work::decide_agent_project_work,
             assistant_backup::export_assistant_backup,
             assistant_backup::restore_assistant_backup,
             characters::list_characters,

@@ -3,6 +3,7 @@ import type { AsyncComponentLoader, Component, Ref, VNode } from 'vue'
 
 import { desktopAgentChat } from '../desktop/agent-chat'
 import { desktopAgentEngine } from '../desktop/agent-engine'
+import { desktopAgentProjects } from '../desktop/agent-projects'
 import { desktopAgentProvider } from '../desktop/agent-provider'
 import { desktopCharacterStore } from '../desktop/character-store'
 import { desktopAssistantBackup } from '../desktop/assistant-backup'
@@ -315,7 +316,9 @@ export function createWorkspacePages({
         settingsTitle: agentSettings.label, description, chat, openExternal, engine: desktop ? desktopAgentEngine : undefined,
         showChat: agentPage.value === agentChat.id,
         showServices: agentPage.value === agentServices.id,
-        placeholderTitle: [agentDevelopment, agentAssistant, agentEngines, agentExtensions, agentDiagnostics]
+        showProjects: agentPage.value === agentDevelopment.id,
+        projects: desktop ? desktopAgentProjects : undefined,
+        placeholderTitle: [agentAssistant, agentEngines, agentExtensions, agentDiagnostics]
           .some(item => item.id === agentPage.value) ? label : undefined,
         onChat: () => { agentPage.value = agentChat.id },
         onServices: () => { agentPage.value = agentServices.id },

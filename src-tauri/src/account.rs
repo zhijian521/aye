@@ -52,6 +52,33 @@ impl AccountHttp {
     }
 
     #[cfg(windows)]
+    pub fn session_generation(&self) -> Option<u64> {
+        Some(self.session.lock().ok()?.generation)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn with_current_session<T>(
+        &self,
+        generation: u64,
+        identity: Option<(&str, &str)>,
+        operation: impl FnOnce() -> T,
+    ) -> Option<T> {
+        let session = self.session.lock().ok()?;
+        if generation != session.generation
+            || identity.is_some_and(|expected| {
+                session
+                    .identity
+                    .as_ref()
+                    .map(|(origin, user)| (origin.as_str(), user.as_str()))
+                    != Some(expected)
+            })
+        {
+            return None;
+        }
+        Some(operation())
+    }
+
+    #[cfg(windows)]
     pub fn verified_session(&self, origin: &str, user_id: &str) -> Option<u64> {
         let session = self.session.lock().ok()?;
         let (service, user) = session.identity.as_ref()?;
@@ -425,6 +452,18 @@ mod tests {
             .unwrap()
             .confirm(1, origin.into(), &me);
         assert_eq!(client.verified_session(origin, "one"), Some(1));
+        assert_eq!(
+            client.with_current_session(1, Some((origin, "one")), || 42),
+            Some(42)
+        );
+        assert_eq!(
+            client.with_current_session(0, Some((origin, "one")), || panic!("expired")),
+            None::<()>
+        );
+        assert_eq!(
+            client.with_current_session(1, Some((origin, "two")), || panic!("wrong account")),
+            None::<()>
+        );
     }
 
     #[cfg(windows)]

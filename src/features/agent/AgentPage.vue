@@ -2,11 +2,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 
 import { agentEngineError, type AgentEngine, type AgentEngineError, type AgentEngineInfo } from '../../contracts/agent-engine'
+import type { AgentProjects } from '../../contracts/agent-projects'
 import type { AgentAccount, AgentProvider, ProviderCatalog, SavedProvider } from '../../contracts/agent-provider'
 import { t } from '../../localization'
 import { Button, EmptyState, PageHeading, SectionHeader, StatusBadge, SurfacePanel, ZhijianIcons } from '../../ui'
 import ProviderPanel from './ProviderPanel.vue'
 import ChatPanel from './ChatPanel.vue'
+import ProjectPanel from './ProjectPanel.vue'
 import type { ChatSession } from './chat'
 
 const props = defineProps<{
@@ -19,6 +21,8 @@ const props = defineProps<{
   chat?: ChatSession
   showChat: boolean
   showServices: boolean
+  showProjects: boolean
+  projects?: AgentProjects
   account: AgentAccount | null
   session: number
 }>()
@@ -28,7 +32,7 @@ const target = ref<SavedProvider | null>(null)
 const editId = ref('')
 const dirty = ref(false)
 const running = computed(() => !!props.chat?.state.running.size)
-const showSettings = computed(() => !props.showChat && !props.showServices && !props.placeholderTitle)
+const showSettings = computed(() => !props.showChat && !props.showServices && !props.showProjects && !props.placeholderTitle)
 const workspace = useTemplateRef<HTMLElement>('workspace')
 
 async function setup(focusProvider: boolean) {
@@ -106,14 +110,15 @@ async function choose() {
 </script>
 
 <template>
-  <div ref="workspace" class="agent-workspace" :class="{ 'agent-settings': showSettings || placeholderTitle, 'is-chat': showChat && chat }">
-    <PageHeading v-show="!showChat || !chat" :title="placeholderTitle ?? (showSettings ? settingsTitle : 'Agent')" :description="placeholderTitle ? undefined : description">
-      <template v-if="chat && !placeholderTitle" #actions>
+  <div ref="workspace" class="agent-workspace" :class="{ 'agent-settings': showSettings || showProjects || placeholderTitle, 'is-chat': showChat && chat }">
+    <PageHeading v-show="!showChat || !chat" :title="placeholderTitle ?? (showProjects ? t('agent.nav.development') : showSettings ? settingsTitle : 'Agent')" :description="placeholderTitle || showProjects ? undefined : description">
+      <template v-if="chat && !placeholderTitle && !showProjects" #actions>
         <Button size="sm" :variant="target && !dirty ? 'primary' : 'secondary'" @click="emit('chat')">
           {{ t('agent.chat.open') }}
         </Button>
       </template>
     </PageHeading>
+    <ProjectPanel v-if="showProjects" :api="error === 'unsupported' ? undefined : projects" :account="account" :session="session" />
     <SurfacePanel v-if="placeholderTitle" variant="raised">
       <EmptyState :title="t('agent.nav.placeholder')" />
     </SurfacePanel>

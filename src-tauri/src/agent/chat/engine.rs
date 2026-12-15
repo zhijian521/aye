@@ -27,6 +27,26 @@ const MAX_LINE: u64 = 8 * 1024 * 1024;
 const MAX_HISTORY: u64 = 16 * 1024 * 1024;
 const MAX_REPLY: usize = 512 * 1024;
 
+pub(in crate::agent) async fn propose_project_changes(
+    selected: Option<PathBuf>,
+    mut target: ChatTarget,
+    prompt: &str,
+) -> Result<String> {
+    let workspace = tempfile::Builder::new()
+        .prefix("aye-project-plan-")
+        .tempdir()
+        .map_err(|_| Error::Engine)?;
+    target.storage.db = workspace.path().join("unused.sqlite3");
+    let result = async {
+        let mut engine = Engine::start(Uuid::new_v4(), selected, &target, None, false).await?;
+        let turn = engine.begin(prompt, &[]).await?;
+        engine.stream(&turn, |_| Ok(())).await
+    }
+    .await;
+    probe::clean_home(workspace).await;
+    result
+}
+
 #[cfg(test)]
 mod tests;
 

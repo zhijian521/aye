@@ -6,7 +6,35 @@ use std::time::Duration;
 #[cfg(windows)]
 mod credential;
 
-pub struct AccountHttp(Client);
+#[cfg(windows)]
+#[derive(Default)]
+struct VerifiedSession {
+    generation: u64,
+    identity: Option<(String, String)>,
+}
+
+#[cfg(windows)]
+impl VerifiedSession {
+    fn invalidate(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.identity = None;
+    }
+
+    fn confirm(&mut self, generation: u64, origin: String, data: &Value) {
+        if generation == self.generation {
+            self.identity = data["user"]["id"]
+                .as_str()
+                .filter(|id| !id.is_empty())
+                .map(|id| (origin, id.to_owned()));
+        }
+    }
+}
+
+pub struct AccountHttp {
+    client: Client,
+    #[cfg(windows)]
+    session: std::sync::Mutex<VerifiedSession>,
+}
 
 impl AccountHttp {
     pub fn new() -> Result<Self, reqwest::Error> {
@@ -16,7 +44,18 @@ impl AccountHttp {
             .redirect(redirect::Policy::none())
             .timeout(Duration::from_secs(15))
             .build()
-            .map(Self)
+            .map(|client| Self {
+                client,
+                #[cfg(windows)]
+                session: Default::default(),
+            })
+    }
+
+    #[cfg(windows)]
+    pub fn verified_session(&self, origin: &str, user_id: &str) -> Option<u64> {
+        let session = self.session.lock().ok()?;
+        let (service, user) = session.identity.as_ref()?;
+        (service == origin && user == user_id).then_some(session.generation)
     }
 }
 
@@ -224,13 +263,24 @@ pub async fn request_aye_account(
 ) -> Result<AccountResponse, AccountRequestError> {
     let (method, path, authenticated) = request.operation.route();
     let url = account_url(&request, path)?;
+    #[cfg(windows)]
+    let generation = {
+        let mut session = client.session.lock().map_err(|_| "request_failed")?;
+        if matches!(
+            request.operation,
+            AccountOperation::Login | AccountOperation::Logout
+        ) {
+            session.invalidate();
+        }
+        session.generation
+    };
     let response_limit = match request.operation {
         AccountOperation::ReadNoteBody => 640 * 1024,
         AccountOperation::ReadBookmarks | AccountOperation::UpdateBookmarks => 4 * 1024 * 1024,
         _ => 256 * 1024,
     };
     let mut outgoing = client
-        .0
+        .client
         .request(method, url)
         .header(header::ACCEPT, "application/json");
     if authenticated {
@@ -273,6 +323,18 @@ pub async fn request_aye_account(
     let network_error = |_| AccountRequestError::from("network");
     let mut response = outgoing.send().await.map_err(network_error)?;
     let status = response.status();
+    #[cfg(windows)]
+    if authenticated && status == 401 {
+        let mut session = client.session.lock().map_err(|_| "request_failed")?;
+        if session.generation == generation
+            && session
+                .identity
+                .as_ref()
+                .is_none_or(|(service, _)| service == &request.origin)
+        {
+            session.invalidate();
+        }
+    }
     let invalid_response = |code| {
         if status.is_client_error() || status.is_server_error() {
             Ok(AccountResponse {
@@ -310,6 +372,19 @@ pub async fn request_aye_account(
     if matches!(request.operation, AccountOperation::Login) && status.is_success() {
         protect_login(&mut data, &request.origin)?;
     }
+    #[cfg(windows)]
+    if status.is_success()
+        && matches!(
+            request.operation,
+            AccountOperation::Login | AccountOperation::Me
+        )
+    {
+        client
+            .session
+            .lock()
+            .map_err(|_| "request_failed")?
+            .confirm(generation, request.origin, &data);
+    }
     Ok(AccountResponse {
         status: status.as_u16(),
         data,
@@ -319,6 +394,38 @@ pub async fn request_aye_account(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn verified_identity_is_bound_to_service_and_session_generation() {
+        let client = AccountHttp::new().unwrap();
+        let origin = "https://aye.example";
+        let me = serde_json::json!({ "user": { "id": "one" } });
+        client
+            .session
+            .lock()
+            .unwrap()
+            .confirm(0, origin.into(), &me);
+        assert_eq!(client.verified_session(origin, "one"), Some(0));
+        assert_eq!(client.verified_session(origin, "two"), None);
+        assert_eq!(
+            client.verified_session("https://other.example", "one"),
+            None
+        );
+        client.session.lock().unwrap().invalidate();
+        client
+            .session
+            .lock()
+            .unwrap()
+            .confirm(0, origin.into(), &me);
+        assert_eq!(client.verified_session(origin, "one"), None);
+        client
+            .session
+            .lock()
+            .unwrap()
+            .confirm(1, origin.into(), &me);
+        assert_eq!(client.verified_session(origin, "one"), Some(1));
+    }
 
     #[cfg(windows)]
     #[test]

@@ -17,7 +17,7 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_VERSION_BYTES: u64 = 1024;
 const MAX_HANDSHAKE_BYTES: u64 = 64 * 1024;
 
-fn isolated_command(exe: &Path, home: &Path) -> Command {
+pub(super) fn isolated_command(exe: &Path, home: &Path) -> Command {
     let mut cmd = Command::new(exe);
     cmd.current_dir(home)
         .creation_flags(0x08000000) // CREATE_NO_WINDOW
@@ -53,7 +53,7 @@ fn parse_version(bytes: &[u8]) -> Result<Version, EngineError> {
         .ok_or(EngineError::Incompatible)
 }
 
-async fn read_version(cmd: &mut Command) -> Result<Version, EngineError> {
+pub(super) async fn read_version(cmd: &mut Command) -> Result<Version, EngineError> {
     let (mut child, _job) = super::windows::start_probe(cmd)?;
     let mut bytes = Vec::new();
     child
@@ -130,7 +130,7 @@ pub(super) async fn probe(selected: Option<PathBuf>) -> Result<EngineInfo, Engin
 }
 
 // Windows 可能延迟释放工作目录或其中的文件。重试期间只持有本次自检创建的目录。
-async fn clean_home(mut home: tempfile::TempDir) {
+pub(super) async fn clean_home(mut home: tempfile::TempDir) {
     for delay in [50, 150, 400, 800, 1600] {
         if std::fs::remove_dir_all(home.path()).is_ok() || !home.path().exists() {
             home.disable_cleanup(true);

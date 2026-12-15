@@ -142,8 +142,10 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     const id = user.value?.id ?? (remembered.origin === origin ? remembered.id : null)
     if (id !== null) return JSON.stringify([origin, id])
   })
-  const native = () => !!(serviceOrigin.value && transport)
+  // 桌面开发版也由原生端核验身份，仍通过 Vite 代理访问本机服务。
+  const native = () => !!(transport && (serviceOrigin.value || sameOrigin))
   let credential: Credential | undefined = available.value ? readSession(workspaceOrigin.value, native()) : undefined
+  if (!credential && native() && !serviceOrigin.value) credential = readSession(workspaceOrigin.value, false)
   let rolling = !!credential
   let checking: { generation: number; active: boolean } | undefined
   let nextActivity = 0
@@ -186,10 +188,12 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
 
   async function send<T>(request: Parameters<AccountServiceTransport>[0]) {
     if (!request.origin && !sameOrigin) throw new Error(t('account.configureServer'))
-    const call = request.origin && transport ? transport : requestWeb
     let response: Awaited<ReturnType<AccountServiceTransport>>
-    try { response = await call(request) }
-    catch (error) {
+    try {
+      response = transport && !request.browserSession
+        ? await transport({ ...request, origin: request.origin || window.location.origin })
+        : await requestWeb(request)
+    } catch (error) {
       if (error instanceof Error) throw error
       const key = error && typeof error === 'object' && 'code' in error ? serviceErrorKey(error.code) : undefined
       throw new Error(t(key ?? 'account.requestFailed'))

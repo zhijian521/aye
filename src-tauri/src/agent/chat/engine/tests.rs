@@ -1,0 +1,271 @@
+use super::*;
+use crate::agent::provider::Binding;
+use std::{
+    io::{BufRead, BufReader as Reader, Read, Write},
+    net::TcpListener,
+    thread,
+};
+
+#[test]
+fn isolation_requires_an_empty_environment_and_the_expected_service() {
+    let cwd = Path::new("empty");
+    let result = json!({
+        "modelProvider":"aye", "model":"demo", "cwd":cwd, "runtimeWorkspaceRoots":[], "instructionSources":[],
+        "sandbox":{"type":"readOnly","networkAccess":false}, "approvalPolicy":"never",
+        "thread":{"id":"thread", "ephemeral":false, "modelProvider":"aye", "cwd":cwd}
+    });
+    assert!(check_thread(&result, cwd, "demo").is_ok());
+    for key in [
+        "runtimeWorkspaceRoots",
+        "instructionSources",
+        "approvalPolicy",
+        "sandbox",
+        "model",
+        "modelProvider",
+        "cwd",
+    ] {
+        let mut unsafe_result = result.clone();
+        unsafe_result[key] = json!(["unexpected"]);
+        assert_eq!(
+            check_thread(&unsafe_result, cwd, "demo"),
+            Err(Error::Isolation)
+        );
+    }
+}
+
+#[test]
+fn reconciles_final_items_and_ignores_duplicates_and_unrelated_turns() {
+    let mut reply = Reply::default();
+    let mut events = vec![];
+    let mut apply = |method: &str, params: Value| {
+        reply.apply(
+            &json!({"method":method,"params":params}),
+            "th",
+            "t",
+            &mut |update| {
+                events.push(update);
+                Ok(())
+            },
+        )
+    };
+    for turn in ["other", "t", "t"] {
+        apply(
+            "item/agentMessage/delta",
+            json!({"threadId":"th","turnId":turn,"itemId":"msg","delta":"hi"}),
+        )
+        .unwrap();
+    }
+    for _ in 0..2 {
+        apply("item/completed",json!({"threadId":"th","turnId":"t","item":{"id":"msg","type":"agentMessage","text":"hi"}})).unwrap();
+    }
+    let result = apply(
+        "turn/completed",
+        json!({"threadId":"th","turn":{"id":"t","status":"completed"}}),
+    );
+    assert_eq!(result, Ok(Some("hi".to_owned())));
+    assert_eq!(events.len(), 3);
+    assert!(events[2].replace);
+    assert_eq!(events[2].sequence, 3);
+}
+
+#[test]
+fn refuses_tool_events_and_classifies_stream_failures_without_remote_text() {
+    let mut reply = Reply::default();
+    for kind in ["commandExecution", "fileChange", "mcpToolCall", "unknown"] {
+        let msg = json!({"method":"item/started","params":{"threadId":"th","turnId":"t","item":{"type":kind}}});
+        assert_eq!(
+            reply.apply(&msg, "th", "t", &mut |_| panic!()),
+            Err(Error::Isolation)
+        );
+    }
+    for (code, expected) in [
+        (401, Error::Authentication),
+        (429, Error::RateLimited),
+        (500, Error::Disconnected),
+    ] {
+        let error = json!({"message":"private", "codexErrorInfo":{"httpConnectionFailed":{"httpStatusCode":code}}});
+        let msg = json!({"method":"turn/completed","params":{"threadId":"th","turn":{"id":"t","status":"failed","error":error}}});
+        assert_eq!(
+            reply.apply(&msg, "th", "t", &mut |_| panic!()),
+            Err(expected)
+        );
+    }
+}
+
+fn fake_site(listener: TcpListener) {
+    for index in 0..4 {
+        let (stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(4)))
+            .unwrap();
+        let mut request = Reader::new(stream);
+        let mut lines = request.by_ref().lines().map(|line| line.unwrap());
+        assert!(lines.next().unwrap().starts_with("POST /v1/responses "));
+        let headers: Vec<_> = lines
+            .take_while(|line| !line.is_empty())
+            .map(|line| line.to_ascii_lowercase())
+            .collect();
+        assert!(headers
+            .iter()
+            .any(|line| line == "authorization: bearer synthetic-test-key"));
+        let size: usize = headers
+            .iter()
+            .find_map(|line| line.strip_prefix("content-length: "))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let mut bytes = vec![0; size];
+        request.read_exact(&mut bytes).unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert!(body["stream"] == true && body["model"] == "aye-test");
+        assert!(body["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|tool| tool["name"] == "message_user"));
+        let input = body["input"].to_string();
+        assert!(
+            !input.contains("<cwd>")
+                && !input.contains("synthetic-test-key")
+                && !input.contains("AGENTS.md")
+        );
+        assert!(input.contains("aye-question-0"));
+        if matches!(index, 1 | 2) {
+            assert!(input.contains("aye-answer-0"));
+        }
+        if index == 3 {
+            assert!(!input.contains("aye-answer-0"));
+        }
+        let mut response = request.into_inner();
+        write!(
+            response,
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
+        let rid = format!("resp_{index}");
+        let mid = format!("msg_{index}");
+        let answer = format!("aye-answer-{index}");
+        let mut item = json!({"type":"message","role":"assistant","id":mid,"status":"in_progress","content":[]});
+        let mut send = |event: Value| {
+            write!(
+                response,
+                "event: {}\ndata: {event}\n\n",
+                event["type"].as_str().unwrap()
+            )
+            .unwrap();
+        };
+        send(json!({"type":"response.created","response":{"id":rid}}));
+        send(json!({"type":"response.output_item.added","item":item}));
+        send(
+            json!({"type":"response.output_text.delta","item_id":mid,"content_index":0,"output_index":0,"delta":answer}),
+        );
+        if index == 2 {
+            let _ = response.read(&mut [0u8; 1]);
+            continue;
+        }
+        if index == 3 {
+            break;
+        } // Drop the stream without a completion event.
+        item["status"] = json!("completed");
+        item["content"] = json!([{"type":"output_text","text":answer,"annotations":[]}]);
+        send(json!({"type":"response.output_item.done","item":item}));
+        send(
+            json!({"type":"response.completed","response":{"status":"completed","id":rid,"output":[item]}}),
+        );
+    }
+}
+
+#[test]
+#[ignore = "Requires a signed local Windows Codex installation, contacts only a loopback fixture"]
+fn local_codex_chat() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let target = ChatTarget {
+        storage: ChatStorage {
+            db: dir.path().join("agent.sqlite3"),
+            owner: "guest".into(),
+        },
+        binding: Binding {
+            account: None,
+            provider_id: "demo".into(),
+            revision: 1,
+        },
+        base_url: format!("http://{}/v1", listener.local_addr().unwrap()),
+        key: zeroize::Zeroizing::new(b"synthetic-test-key".to_vec()),
+        model: "aye-test".into(),
+    };
+    let site = listener.try_clone().unwrap();
+    let server = thread::spawn(move || fake_site(site));
+    tauri::async_runtime::block_on(timeout_test(target));
+    server.join().unwrap();
+    listener.set_nonblocking(true).unwrap();
+    assert!(listener.accept().is_err());
+}
+
+async fn timeout_test(target: ChatTarget) {
+    timeout(Duration::from_secs(25), async {
+        let mut engine = Engine::start(None, &target, None).await.unwrap();
+        let request = crate::agent::chat::Request {
+            chat_id: Uuid::new_v4().to_string(),
+            request_id: Uuid::new_v4().to_string(),
+            text: "aye-question-0".into(),
+            continuing: false,
+            edit_id: "demo".into(),
+            revision: 1,
+        };
+        history::record(
+            &target.storage,
+            &request,
+            &target.binding,
+            &engine.thread,
+            &engine.directory,
+        )
+        .unwrap();
+        for index in 0..2 {
+            if index == 1 {
+                drop(engine);
+                let mut entry = history::lookup(&target.storage, &request.chat_id)
+                    .unwrap()
+                    .unwrap();
+                let restored = Engine::read_history(None, &target.storage, &entry)
+                    .await
+                    .unwrap();
+                assert_eq!(restored.len(), 1);
+                let json = serde_json::to_value(restored).unwrap();
+                assert!(json[0]["question"] == request.text && json[0]["answer"] == "aye-answer-0");
+                engine = Engine::start(None, &target, Some(&entry)).await.unwrap();
+                entry.directory = Uuid::new_v4();
+                assert!(matches!(
+                    Engine::read_history(None, &target.storage, &entry).await,
+                    Err(Error::HistoryMissing)
+                ));
+            }
+            let turn = engine
+                .begin(&format!("aye-question-{index}"))
+                .await
+                .unwrap();
+            let mut deltas = 0;
+            let result = engine
+                .stream(&turn, |update| {
+                    if !update.replace {
+                        deltas += 1;
+                    }
+                    Ok(())
+                })
+                .await
+                .unwrap();
+            assert!(deltas > 0 && result == format!("aye-answer-{index}"));
+        }
+        let turn = engine.begin("aye-question-2").await.unwrap();
+        let result = engine.stream(&turn, |_| Err(Error::Stopped)).await;
+        assert_eq!(result, Err(Error::Stopped));
+        assert!(engine.interrupt(&turn).await);
+        drop(engine);
+        let mut fresh = Engine::start(None, &target, None).await.unwrap();
+        let turn = fresh.begin("aye-question-0").await.unwrap();
+        let result = fresh.stream(&turn, |_| Ok(())).await;
+        assert_eq!(result, Err(Error::Disconnected));
+    })
+    .await
+    .unwrap();
+}

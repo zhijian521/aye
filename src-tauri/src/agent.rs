@@ -2,7 +2,13 @@ use serde::Serialize;
 use std::{path::PathBuf, sync::Mutex};
 
 #[cfg(windows)]
+pub mod chat;
+#[cfg(windows)]
+mod key_dialog;
+#[cfg(windows)]
 mod probe;
+#[cfg(windows)]
+pub mod provider;
 #[cfg(windows)]
 mod windows;
 

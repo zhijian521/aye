@@ -1,9 +1,24 @@
 fn main() {
-    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
-        tauri_build::AppManifest::new().commands(&[
+    println!("cargo:rerun-if-changed=src/agent/key-dialog.rc");
+    let attributes = tauri_build::Attributes::new().windows_attributes(
+        tauri_build::WindowsAttributes::new()
+            .append_rc_content(include_str!("src/agent/key-dialog.rc")),
+    );
+    tauri_build::try_build(
+        attributes.app_manifest(tauri_build::AppManifest::new().commands(&[
             "request_aye_account",
             "check_agent_engine",
             "choose_agent_engine",
+            "open_agent_provider",
+            "close_agent_provider",
+            "enter_agent_key",
+            "test_agent_provider",
+            "save_agent_provider",
+            "send_agent_message",
+            "list_agent_chats",
+            "read_agent_chat",
+            "stop_agent_turn",
+            "close_agent_chat",
             "export_assistant_backup",
             "restore_assistant_backup",
             "list_characters",
@@ -41,7 +56,7 @@ fn main() {
             "save_quick_item",
             "list_point_cards",
             "change_point_cards",
-        ]),
-    ))
+        ])),
+    )
     .expect("could not build the Aye permission manifest");
 }

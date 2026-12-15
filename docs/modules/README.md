@@ -22,10 +22,10 @@
 | --- | --- | --- |
 | `shell` | [导航、焦点与窗口](workbench.md#应用外壳) | 组合层改动跑生产回归，原生桥接另做 Windows 验证。 |
 | `settings` | [通用设置](workbench.md#通用设置) | 搜索引擎联测首页，语言联测本地化，服务连接联测账号，全局主题跑生产回归。 |
-| `account` | [账号与会话](workbench.md#账号) | 改会话、服务域或 API 操作映射时，补测同步消费者和服务端。 |
+| `account` | [账号与会话](workbench.md#账号) | 改会话、服务域或 API 操作映射时，补测同步消费者、Agent 所有者隔离和服务端。 |
 | `admin` | [管理中心](workbench.md#管理中心) | 路由联测账号和服务端，公共鉴权影响所有在线功能。 |
 | `components` | [组件库示例](workbench.md#组件库) | 改公开 API 加跑组件包与生产 Web 回归。 |
-| `agent` | [引擎自检](workbench.md#agent) · [产品与技术方案](../agent.md) · [开发计划](../agent-plan.md) | 页面跑 [Agent 用例](../../tests/agent.spec.ts)，导航和焦点联测外壳。引擎桥接、签名和进程回收在 Windows 验证。 |
+| `agent` | [引擎、模型服务与对话历史](workbench.md#agent) · [产品与技术方案](../agent.md) · [开发计划](../agent-plan.md) | 页面联测外壳焦点和账号切换。Windows 验证发现、签名、握手、凭据隔离、流式中断与重启续聊。[页面](../../tests/agent.spec.ts) · [模型服务](../../src-tauri/src/agent/provider/tests.rs) · [历史存储](../../src-tauri/src/agent/chat/history.rs) · [引擎与模拟站](../../src-tauri/src/agent/chat/engine/tests.rs) |
 | `localization` | [本地化](workbench.md#本地化) | 功能词条按模块验收，公共词表、语言加载和共享格式化走生产回归。 |
 | `fantasy` | [梦幻助手](../fantasy-assistant.md) · [重构计划](../fantasy-assistant-plan.md) · [跨页提醒](../fantasy-assistant.md#窗口识别与跨页提醒) | 浏览器只验证页面和模拟桥接；SQLite、截图、封妖地图规则或 OCR 另在 Windows 验证。 |
 

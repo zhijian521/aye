@@ -337,6 +337,8 @@ test('public entries keep rail, sidebar and home shortcuts in sync', { tag: '@sh
   await expect(agent).toBeFocused()
   await expect(page.getByRole('navigation', { name: 'Agent 二级导航' }).getByRole('button', { name: 'Agent 概览' }))
     .toHaveAttribute('aria-current', 'page')
+  await page.getByRole('navigation', { name: 'Agent 二级导航' }).getByRole('button', { name: '对话', exact: true }).click()
+  await expect(page.getByRole('region', { name: '对话', exact: true })).toContainText('请打开 Windows 桌面版 Aye')
   await primary.getByRole('button', { name: '工作台' }).click()
 
   await shortcuts.getByRole('button', { name: '梦幻助手' }).click()

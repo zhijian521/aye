@@ -1,6 +1,7 @@
 use super::EngineError;
 use ::windows::{
     core::{w, HSTRING, PCWSTR, PWSTR},
+    Management::Deployment::{PackageManager, PackageTypes},
     Win32::{
         Foundation::{HANDLE, HWND},
         Security::{
@@ -25,7 +26,7 @@ use ::windows::{
 };
 use std::{
     env,
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     fs::{File, OpenOptions},
     mem::size_of,
     os::windows::{
@@ -36,7 +37,7 @@ use std::{
     path::{Component, Path, PathBuf, Prefix},
 };
 
-// 自检只需一个进程。禁止为插件刷新等操作启动子进程，超时或 Aye 退出时由系统收尾。
+// 自检和纯文本对话各限一个进程。禁止启动子进程，超时或 Aye 退出时由系统收尾。
 pub(super) fn start_probe(
     cmd: &mut tokio::process::Command,
 ) -> Result<(tokio::process::Child, OwnedHandle), EngineError> {
@@ -178,20 +179,63 @@ pub(super) fn verified_file(path: &Path) -> Result<(PathBuf, File), EngineError>
     Ok((path, file))
 }
 
-pub(super) fn discover() -> Result<(PathBuf, File), EngineError> {
-    let mut last = EngineError::Missing;
-    let path = env::var_os("PATH").unwrap_or_default();
-    for dir in env::split_paths(&path) {
+// 桌面版 Codex 的引擎目录带版本号，通常只有从 Codex 启动的进程才会继承该 PATH。
+fn codex_package_roots() -> ::windows::core::Result<Vec<PathBuf>> {
+    let packages = PackageManager::new()?
+        .FindPackagesByUserSecurityIdPackageFamilyNameWithPackageTypes(
+            &HSTRING::new(), // 当前 Windows 用户
+            &HSTRING::from("OpenAI.Codex_2p2nqsd0c76g0"),
+            PackageTypes::Main,
+        )?;
+    Ok(packages
+        .First()?
+        .filter_map(|package| package.InstalledPath().ok())
+        .map(|path| PathBuf::from(path.to_os_string()))
+        .collect())
+}
+
+fn discover_in(
+    path: &OsStr,
+    package_roots: impl FnOnce() -> Vec<PathBuf>,
+) -> Result<(PathBuf, File), EngineError> {
+    let on_path = env::split_paths(path).flat_map(|dir| {
         let npm = dir.join("node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe");
-        for candidate in [dir.join("codex.exe"), npm] {
-            if !local_executable(&candidate) || !candidate.is_file() {
-                continue;
-            }
-            match verified_file(&candidate) {
-                Ok(file) => return Ok(file),
-                Err(error) => last = error,
-            }
+        [dir.join("codex.exe"), npm]
+    });
+    let packaged = std::iter::once_with(package_roots)
+        .flatten()
+        .map(|root| root.join("app/resources/codex.exe"));
+    let mut last = EngineError::Missing;
+    for candidate in on_path.chain(packaged) {
+        if !local_executable(&candidate) || !candidate.is_file() {
+            continue;
+        }
+        match verified_file(&candidate) {
+            Ok(file) => return Ok(file),
+            Err(error) => last = error,
         }
     }
     Err(last)
+}
+
+pub(super) fn discover() -> Result<(PathBuf, File), EngineError> {
+    let path = env::var_os("PATH").unwrap_or_default();
+    discover_in(&path, || codex_package_roots().unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checks_the_packaged_engine_without_a_path_entry_and_requires_a_signature() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("应用目录/Codex 1.2.3");
+        let resources = root.join("app/resources");
+        std::fs::create_dir_all(&resources).unwrap();
+        let discover = || discover_in(OsStr::new(""), || vec![root.clone()]).unwrap_err();
+        assert_eq!(discover(), EngineError::Missing);
+        std::fs::write(resources.join("codex.exe"), b"unsigned").unwrap();
+        assert_eq!(discover(), EngineError::Untrusted);
+    }
 }

@@ -194,6 +194,50 @@ test('桌面仅向原服务发送加密凭据，切换服务后忽略迟到的�
   expect(operations.filter(op => op === 'me')).toHaveLength(1)
 })
 
+test('桌面开发代理恢复旧网页会话，再用原生会话登录并重启', { tag: '@account' }, async ({ page, baseURL }) => {
+  test.skip(process.env.AYE_E2E_DEV !== '1', '只有开发版桌面提供同源代理')
+  const operations: string[] = []
+  const protectedToken = [16, 20, 39]
+  await page.exposeFunction('nativeAccount', (request: { operation: string; origin: string; protectedToken?: number[] }) => {
+    expect(request.origin).toBe(baseURL)
+    operations.push(request.operation)
+    if (request.operation === 'login') return { status: 200, data: { user: reader, protectedToken, rolling: true } }
+    if (request.operation === 'me') {
+      expect(request.protectedToken).toEqual(protectedToken)
+      return { status: 200, data: { user: reader } }
+    }
+    return { status: 503, data: {} }
+  })
+  await page.addInitScript(({ sessionKey, browserSession }) => {
+    if (!sessionStorage.getItem('legacy')) {
+      localStorage.setItem(sessionKey, JSON.stringify({ origin: location.origin, browserSession }))
+      sessionStorage.setItem('legacy', '1')
+    }
+    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      transformCallback: () => 1,
+      invoke: async (command: string, args: { request: unknown }) => {
+        if (command === 'request_aye_account') return Reflect.get(window, 'nativeAccount')(args.request)
+        return command === 'plugin:event|listen' ? 1 : false
+      },
+    } })
+  }, { sessionKey, browserSession })
+  await mockIdleWorkspace(page)
+  await page.route('**/api/v1/me', route => route.fulfill({ json: { user: reader } }))
+  await page.route('**/api/v1/logout', route => route.fulfill({ json: { ok: true } }))
+  await page.goto('/')
+  await page.getByRole('button', { name: '我的账号：读者' }).click()
+  await page.getByRole('button', { name: '退出登录' }).click()
+  await expect(page.getByText('未登录', { exact: true })).toBeVisible()
+  expect(operations).not.toContain('me')
+  await loginReader(page)
+  expect(operations).toContain('login')
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), sessionKey)).toEqual({ origin: baseURL, protectedToken })
+  await page.reload()
+  await expect(page.getByRole('button', { name: '我的账号：读者' })).toBeVisible()
+  expect(operations).toContain('me')
+})
+
 test('窄窗口：注册码注册后可登录，普通用户看不到管理入口', { tag: ['@account', '@admin'] }, async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 720 })
   await page.emulateMedia({ reducedMotion: 'reduce' })

@@ -4594,6 +4594,7 @@ dependencies = [
 name = "zhijian-workbench"
 version = "0.1.2"
 dependencies = [
+ "futures-util",
  "image",
  "reqwest",
  "rusqlite",
@@ -4604,7 +4605,9 @@ dependencies = [
  "tauri-build",
  "tempfile",
  "tokio",
+ "uuid",
  "windows",
+ "zeroize",
 ]
 
 [[package]]

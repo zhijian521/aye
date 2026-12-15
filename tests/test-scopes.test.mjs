@@ -138,6 +138,8 @@ test('workbench pages select their direct browser consumers', () => {
     ['src/features/settings/LanguageSettings.vue', ['localization', 'settings']],
     ['src/features/components/catalog.ts', ['components']],
     ['src/features/agent/AgentPage.vue', ['agent']],
+    ['src/features/agent/chat.ts', ['agent']],
+    ['src/features/agent/ChatPanel.vue', ['agent']],
     ['tests/agent.spec.ts', ['agent']],
     ['src/localization/messages/component-previews/en-US.json', ['components']],
     ['src/localization/messages/agent/en-US.json', ['agent']],
@@ -151,7 +153,20 @@ test('workbench pages select their direct browser consumers', () => {
     assert.equal(plan.server || plan.windows || plan.package, false, path)
   }
 
-  for (const path of ['src/contracts/agent-engine.ts', 'src/desktop/agent-engine.ts']) {
+  for (const path of [
+    'src/contracts/agent-engine.ts',
+    'src/desktop/agent-engine.ts',
+    'src/contracts/agent-provider.ts',
+    'src/contracts/agent-chat.ts',
+    'src/desktop/agent-chat.ts',
+    'src-tauri/src/agent/chat/engine.rs',
+    'src-tauri/src/agent/chat/history.rs',
+    'src/desktop/agent-provider.ts',
+    'src-tauri/src/agent/provider/store.rs',
+    'src-tauri/src/agent/key-dialog.rc',
+    'src-tauri/src/agent/windows.rs',
+    'src-tauri/src/agent/probe.rs',
+  ]) {
     const plan = selectChecks([path])
     assert.deepEqual(plan.web, ['agent'], path)
     assert.equal(plan.windows, true, path)

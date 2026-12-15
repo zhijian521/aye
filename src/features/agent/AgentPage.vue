@@ -1,12 +1,45 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 
 import { agentEngineError, type AgentEngine, type AgentEngineError, type AgentEngineInfo } from '../../contracts/agent-engine'
+import type { AgentAccount, AgentProvider, SavedProvider } from '../../contracts/agent-provider'
 import { t } from '../../localization'
 import { Button, PageHeading, StatusBadge, SurfacePanel, ZhijianIcons } from '../../ui'
+import ProviderPanel from './ProviderPanel.vue'
+import ChatPanel from './ChatPanel.vue'
+import type { ChatSession } from './chat'
 
-const props = defineProps<{ description: string; engine?: AgentEngine }>()
+const props = defineProps<{
+  description: string
+  engine?: AgentEngine
+  provider?: AgentProvider
+  chat?: ChatSession
+  showChat: boolean
+  account: AgentAccount | null
+  session: number
+}>()
+const emit = defineEmits<{ chat: []; setup: [] }>()
 const info = ref<AgentEngineInfo>()
+const target = ref<SavedProvider | null>(null)
+const editId = ref('')
+const dirty = ref(false)
+const running = computed(() => !!props.chat?.state.active)
+const workspace = useTemplateRef<HTMLElement>('workspace')
+
+async function setup(focusProvider: boolean) {
+  emit('setup')
+  if (!focusProvider) return
+  await nextTick()
+  workspace.value?.querySelector<HTMLInputElement>('.agent-provider input')?.focus()
+}
+
+function updateTarget(id: string, provider: SavedProvider | null, changed: boolean) {
+  if (editId.value && id !== editId.value) props.chat?.detach(editId.value)
+  editId.value = id
+  dirty.value = changed
+  target.value = provider
+  if (id) props.chat?.bind(provider, id)
+}
 const error = ref<AgentEngineError | undefined>(props.engine ? undefined : 'unsupported')
 const checking = ref(!!props.engine)
 const choosing = ref(false)
@@ -26,6 +59,7 @@ const detail = computed(() => {
 })
 
 onMounted(() => { void check() })
+onBeforeUnmount(() => props.chat?.detach(editId.value))
 
 async function check(reset = false) {
   if (!props.engine) return
@@ -67,9 +101,25 @@ async function choose() {
 </script>
 
 <template>
-  <div>
-    <PageHeading title="Agent" :description="description" />
-    <SurfacePanel as="section" variant="glass" class="agent-engine" aria-labelledby="engine-title">
+  <div ref="workspace" class="agent-workspace">
+    <PageHeading title="Agent" :description="description">
+      <template v-if="chat" #actions>
+        <Button v-if="showChat" size="sm" @click="emit('setup')">
+          <template #icon><ZhijianIcons.SettingsIcon class="zj-icon" /></template>
+          {{ t('agent.chat.setup') }}
+        </Button>
+        <Button v-else size="sm" :variant="target && !dirty ? 'primary' : 'secondary'" @click="emit('chat')">
+          {{ t('agent.chat.open') }}
+        </Button>
+      </template>
+    </PageHeading>
+    <SurfacePanel v-if="showChat && !chat" as="section" variant="glass" class="agent-engine">
+      <header class="engine-header"><h2>{{ t('agent.chat.title') }}</h2></header>
+      <p role="status" class="engine-detail">{{ t('agent.chat.desktop') }}</p>
+    </SurfacePanel>
+    <ChatPanel v-if="chat" v-show="showChat" :visible="showChat" :chat="chat" :provider="target" :edit-id="editId" :dirty="dirty"
+      :ready="!!info && !choosing && !checking" :checking="checking || choosing" :engine-status="status" @setup="setup" />
+    <SurfacePanel v-show="!showChat" as="section" variant="glass" class="agent-engine" aria-labelledby="engine-title">
       <header class="engine-header">
         <div class="agent-mark" aria-hidden="true"><ZhijianIcons.AgentIcon class="zj-icon" /></div>
         <h2 id="engine-title">{{ t('agent.title') }}</h2>
@@ -86,34 +136,39 @@ async function choose() {
           <dd>{{ info ? t(info.manual ? 'agent.selected' : 'agent.detected') : '—' }}</dd>
           <dt>{{ t('agent.path') }}</dt>
           <dd class="engine-path">{{ info?.path ?? '—' }}</dd>
-          <dt>{{ t('agent.model') }}</dt>
-          <dd>{{ t('agent.unconfigured') }}</dd>
         </dl>
         <div class="engine-actions">
-          <Button v-if="info?.manual || error" class="engine-auto" variant="ghost" size="sm" :disabled="choosing || checking" @click="check(true)">
+          <Button v-if="info?.manual || error" class="engine-auto" variant="ghost" size="sm" :disabled="choosing || checking || running" @click="check(true)">
             {{ t('agent.detect') }}
           </Button>
           <Button ref="retryButton" :loading="checking" :disabled="choosing" @click="check()">
             <template #icon><ZhijianIcons.RefreshIcon class="zj-icon" /></template>
             {{ t('agent.retry') }}
           </Button>
-          <Button variant="primary" :loading="choosing" @click="choose">
+          <Button variant="primary" :loading="choosing" :disabled="running" @click="choose">
             <template #icon><ZhijianIcons.FolderOpenIcon class="zj-icon" /></template>
             {{ t(info ? 'agent.change' : 'agent.choose') }}
           </Button>
         </div>
       </template>
+      <p v-if="canCheck" class="engine-privacy">{{ t('agent.privacy') }}</p>
     </SurfacePanel>
-    <p v-if="canCheck" class="engine-privacy">{{ t('agent.privacy') }}</p>
+    <ProviderPanel v-if="provider && error !== 'unsupported'" v-show="!showChat" :provider="provider" :account="account" :session="session"
+      :running="running" :has-chat="!!(chat?.state.turns.length || chat?.state.draft)" @target="updateTarget" @chat="emit('chat')" />
   </div>
 </template>
 
 <style scoped>
-.agent-engine {
+.agent-workspace {
   --zj-panel-padding: clamp(16px, 3vw, 24px);
-  max-inline-size: 42rem;
-  margin-block-start: 24px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+  align-items: start;
+  gap: 20px;
+  max-inline-size: 76rem;
 }
+.agent-workspace > :first-child { grid-column: 1 / -1; }
+.agent-engine:only-of-type { max-inline-size: 42rem; }
 .engine-header, .engine-actions {
   display: flex;
   align-items: center;

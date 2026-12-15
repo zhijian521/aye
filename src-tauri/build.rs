@@ -14,6 +14,8 @@ fn main() {
             "enter_agent_key",
             "test_agent_provider",
             "save_agent_provider",
+            "manage_agent_provider",
+            "list_agent_models",
             "send_agent_message",
             "list_agent_chats",
             "read_agent_chat",

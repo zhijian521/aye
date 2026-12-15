@@ -12,6 +12,8 @@
     "allow-enter-agent-key",
     "allow-test-agent-provider",
     "allow-save-agent-provider",
+    "allow-manage-agent-provider",
+    "allow-list-agent-models",
     "allow-send-agent-message",
     "allow-list-agent-chats",
     "allow-read-agent-chat",

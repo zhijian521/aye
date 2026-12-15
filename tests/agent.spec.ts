@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 
 import type { AgentEngineInfo } from '../src/contracts/agent-engine'
 import type { AgentMessage } from '../src/contracts/agent-chat'
-import type { AgentAccount, ProviderDraft, SavedProvider } from '../src/contracts/agent-provider'
+import type { AgentAccount, ProviderDraft, SavedProvider, Service, ProviderSelection } from '../src/contracts/agent-provider'
 
 const installed: AgentEngineInfo = { version: '0.177.4', path: 'C:\\Program Files\\Codex\\codex.exe', manual: false }
 const selected: AgentEngineInfo = { version: '0.178.0', path: 'D:\\本机 工具\\Codex\\codex.exe', manual: true }
@@ -23,7 +23,7 @@ async function openAgent(page: Page, check: (reset: boolean) => Promise<AgentEng
           const bridge = Reflect.get(window, 'providerRequest')
           if (command === 'list_agent_chats') return (bridge && await bridge(command, params)) ?? []
           if (bridge && (command.includes('_agent_') || command === 'request_aye_account')) return bridge(command, params)
-          if (command === 'open_agent_provider') return { editId: 'guest', provider: null }
+          if (command === 'open_agent_provider') return { editId: 'guest', provider: null, services: [] }
           return command === 'plugin:event|listen' ? 1 : false
         },
       },
@@ -63,7 +63,7 @@ test('the engine check distinguishes model setup and keeps the selection on canc
     return manual ? selected : installed
   }, () => { manual = ++picks > 1; return manual })
   await expect(panel.getByText('引擎可用', { exact: true })).toBeVisible()
-  await expect(page.locator('.agent-provider').getByText('尚未配置', { exact: true })).toBeVisible()
+  await expect(page.locator('.agent-summary').getByText('尚未配置', { exact: true })).toBeVisible()
   const change = panel.getByRole('button', { name: '更换程序' })
   await change.focus()
   await page.keyboard.press('Enter')
@@ -140,7 +140,24 @@ test('English layout wraps a long local path without horizontal scrolling', asyn
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
+async function openServices(page: Page) {
+  await page.getByRole('navigation', { name: 'Agent 二级导航' }).getByRole('button', { name: '服务商管理' }).click()
+  return page.locator('.agent-provider')
+}
+
+function service(saved: SavedProvider): Service {
+  return { ...saved, version: 1, enabled: true, keys: [
+    { id: saved.credentialId, alias: saved.alias, enabled: true, testedAt: null, latency: null },
+  ] }
+}
+
+function catalog(editId: string, provider: SavedProvider | null) {
+  return { editId, provider, services: provider ? [service(provider)] : [] }
+}
+
 interface ProviderRequest {
+  selection: ProviderSelection
+  action: string
   account: AgentAccount | null
   editId: string
   credentialId: string
@@ -161,7 +178,7 @@ test('model service validates locally, tests on demand and reopens with an opaqu
   let tests = 0
   await page.exposeFunction('providerRequest', (command: string, args: ProviderRequest) => {
     switch (command) {
-      case 'open_agent_provider': return { editId: 'guest', provider: saved }
+      case 'open_agent_provider': return catalog('guest', saved)
       case 'enter_agent_key': return ++entries === 1 ? null : 'opaque'
       case 'test_agent_provider': {
         expect(args.credentialId).toBe('opaque')
@@ -171,18 +188,18 @@ test('model service validates locally, tests on demand and reopens with an opaqu
       }
       case 'save_agent_provider': {
         saved = { ...args.draft, id: 'service', credentialId: args.credentialId, revision: 1 }
-        return saved
+        return { ...saved, catalog: catalog('guest', saved) }
       }
     }
   })
   const engine = await openEngine(page, async () => { throw 'missing' })
   await expect(engine).toContainText('未找到引擎')
-  const panel = page.locator('.agent-provider')
+  const panel = await openServices(page)
   const url = panel.getByLabel('API 基础地址')
   const enter = panel.getByRole('button', { name: '录入密钥' })
   const connect = panel.getByRole('button', { name: '测试连接' })
   const save = panel.getByRole('button', { name: '保存配置' })
-  await expect(panel.locator('input')).toHaveCount(4)
+  await expect(panel.locator('input:not([type=file])')).toHaveCount(4)
   await panel.getByLabel('服务名称').fill(current.name)
   await panel.getByLabel('模型 ID').fill(current.model)
   await panel.getByLabel('Key 别名').fill(current.alias)
@@ -211,7 +228,7 @@ test('model service validates locally, tests on demand and reopens with an opaqu
   await expect(page.locator('.agent-chat')).toContainText('未找到引擎')
   await page.reload()
   await page.getByRole('button', { name: 'Agent', exact: true }).first().click()
-  await page.getByRole('button', { name: '引擎与服务' }).click()
+  await openServices(page)
   await expect(panel.getByLabel('Key 别名')).toHaveValue(current.alias)
   await expect(connect).toBeEnabled()
   expect(tests).toBe(1)
@@ -232,14 +249,14 @@ test('connection errors stay local to the draft, have safe messages and allow re
   ]
   let index = 0
   await page.exposeFunction('providerRequest', (command: string) => {
-    if (command === 'open_agent_provider') return { editId: 'edit', provider: current }
+    if (command === 'open_agent_provider') return catalog('edit', current)
     if (command === 'test_agent_provider') {
       if (index < failures.length) throw failures[index++][0]
       return 0
     }
   })
-  await openEngine(page, async () => installed)
-  const panel = page.locator('.agent-provider')
+  await openAgent(page, async () => installed)
+  const panel = await openServices(page)
   const connect = panel.getByRole('button', { name: '测试连接' })
   for (const [, message] of failures) {
     await connect.click()
@@ -268,15 +285,15 @@ test('switching Aye service closes the account editor and ignores a late test re
       return args.request.operation === 'me' ? { status: 200, data: { user } } : { status: 503, data: {} }
     }
     if (command === 'open_agent_provider') {
-      if (!args.account) return { editId: 'guest', provider: null }
+      if (!args.account) return catalog('guest', null)
       expect(args.account).toEqual({ userId: user.id, origin })
-      return { editId: 'account', provider: current }
+      return catalog('account', current)
     }
     if (command === 'test_agent_provider') return pending
     if (command === 'close_agent_provider') closed.push(args.editId)
   })
-  await openEngine(page, async () => installed)
-  const panel = page.locator('.agent-provider')
+  await openAgent(page, async () => installed)
+  const panel = await openServices(page)
   await expect(panel.getByLabel('服务名称')).toHaveValue(current.name)
   await panel.getByRole('button', { name: '测试连接' }).click()
   await expect(panel).toContainText('正在测试')
@@ -302,7 +319,8 @@ async function openChat(page: Page) {
     Object.assign(window, { chat, providerRequest: (command: string, args: {
       request: typeof requests[number]; requestId: string; chatId: string; updates: { onmessage: (data: unknown) => void }
     }) => {
-      if (command === 'open_agent_provider') return { editId: 'editor', provider: saved }
+      if (command === 'open_agent_provider') return { editId: 'editor', provider: saved, services: [{ ...saved, version: 1, enabled: true,
+        keys: [{ id: saved.credentialId, alias: saved.alias, enabled: true, testedAt: null, latency: null }] }] }
       if (command === 'stop_agent_turn') chat.stopped = args.requestId
       if (command === 'close_agent_chat') chat.closed = args.chatId
       if (command === 'send_agent_message') {
@@ -379,7 +397,7 @@ test('chat waits for stop confirmation, preserves partial output and restores a 
   await expect(panel).not.toContainText('private detail')
   await expect(input).toHaveValue('下一次')
   await expect(send).toBeEnabled()
-  await page.getByRole('button', { name: '引擎与服务' }).click()
+  await openServices(page)
   await page.locator('.agent-provider').getByLabel('模型 ID').fill('new-model')
   await page.getByRole('button', { name: '返回对话' }).click()
   await expect(send).toBeDisabled()
@@ -414,9 +432,10 @@ test('recent history opens without sending, switches safely and continues the se
   const reads: string[] = []
   let finishB: () => void = () => {}
   await page.exposeFunction('providerRequest', async (command: string, args: { chatId: string; request: AgentMessage }) => {
-    if (command === 'open_agent_provider') return { editId: 'editor', provider: current }
-    if (command === 'list_agent_chats') return ['old', 'a', 'b', 'missing'].map(id => ({
-      id, title: '标题'.repeat(20) + id, updated: Date.now(), revision: id === 'old' ? 0 : 1,
+    if (command === 'open_agent_provider') return catalog('editor', current)
+    if (command === 'list_agent_chats') return ['other', 'old', 'a', 'b', 'missing'].map(id => ({
+      profile: id === 'old' ? null : { baseUrl: current.baseUrl, credentialId: current.credentialId, model: current.model },
+      id, providerId: id === 'other' ? 'other' : current.id, title: '标题'.repeat(20) + id, updated: Date.now(), revision: id === 'old' ? 0 : 1,
     }))
     if (command === 'read_agent_chat') {
       reads.push(args.chatId)
@@ -450,8 +469,11 @@ test('recent history opens without sending, switches safely and continues the se
   await input.press('Enter')
   await expect(panel.locator('.answer')).toHaveText(['回答 a', '新回复'])
   expect(calls).toHaveLength(1)
-  expect(calls[0]).toMatchObject({ chatId: 'a', continuing: true, revision: 1, text: '继续甲' })
+  expect(calls[0]).toMatchObject({ chatId: 'a', providerId: current.id, continuing: true, revision: 1, text: '继续甲' })
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await history.selectOption('other')
+  await expect(panel.locator('.answer')).toHaveText('回答 other')
+  await expect(input).toBeDisabled()
   await history.selectOption('old')
   await expect(panel.locator('.answer')).toHaveText('回答 old')
   await expect(panel).toContainText('之前的服务配置')
@@ -471,7 +493,7 @@ test('a reply finishing off page refreshes history with the new editor and keeps
   const lists: string[] = []
   let finish: (text: string) => void = () => {}
   await page.exposeFunction('providerRequest', (command: string, args: { editId: string }) => {
-    if (command === 'open_agent_provider') return { editId: String(++editor), provider: current }
+    if (command === 'open_agent_provider') return catalog(String(++editor), current)
     if (command === 'list_agent_chats') {
       lists.push(args.editId)
       return []
@@ -493,4 +515,314 @@ test('a reply finishing off page refreshes history with the new editor and keeps
   await expect(panel.locator('.answer')).toHaveText('后台回复')
   await expect(input).toBeEditable()
   await expect.poll(() => lists).toEqual(['1', '2'])
+})
+
+test('new provider fetches models with its own key, then becomes the explicit chat default', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const a = service(current)
+  const b = service({ ...current, id: 'second', name: '备用站', alias: '备用', model: 'model-b',
+    credentialId: 'second-key', baseUrl: 'https://second.example/v1', effort: 'high' })
+  const calls: string[] = []
+  await page.exposeFunction('providerRequest', (command: string, args: ProviderRequest) => {
+    if (command === 'open_agent_provider') return catalog('editor', current)
+    if (command === 'enter_agent_key') {
+      expect(args.selection).toBeNull()
+      expect(args.draft.baseUrl).toBe(b.baseUrl)
+      return b.credentialId
+    }
+    if (command === 'list_agent_models') {
+      expect(args.credentialId).toBe(b.credentialId)
+      expect(args.draft.model).toBe('')
+      return ['model-a', b.model]
+    }
+    if (command === 'save_agent_provider') {
+      expect(args.selection).toBeNull()
+      expect(args.draft).toMatchObject({ model: 'model-b', effort: 'high', alias: '备用' })
+      return { ...b, catalog: { editId: 'editor', provider: a, services: [a, b] } }
+    }
+    if (command === 'manage_agent_provider') {
+      expect(args.selection).toEqual({ id: b.id, keyId: b.credentialId, version: 1 })
+      calls.push(args.action)
+      return { editId: 'editor', provider: b, services: [a, b] }
+    }
+  })
+  await openAgent(page, async () => installed)
+  const panel = await openServices(page)
+  await panel.getByRole('button', { name: '新增服务商' }).click()
+  await expect(panel.getByLabel('服务名称')).toBeFocused()
+  await panel.getByLabel('服务名称').fill(b.name)
+  await panel.getByLabel('API 基础地址').fill(b.baseUrl)
+  await panel.getByLabel('Key 别名').fill(b.alias)
+  await panel.getByRole('button', { name: '录入密钥' }).click()
+  await panel.getByRole('button', { name: '获取模型列表' }).click()
+  await panel.getByLabel('可用模型').selectOption(b.model)
+  await panel.getByLabel('推理强度').selectOption('high')
+  await panel.getByRole('button', { name: '保存配置' }).click()
+  await expect(panel.getByLabel('已存密钥')).toHaveValue(b.credentialId)
+  await expect(page.locator('.agent-chat')).toContainText(current.model)
+  expect(calls).toEqual([])
+  await panel.getByRole('button', { name: '设为默认服务和密钥' }).click()
+  await panel.getByRole('button', { name: '开始对话' }).click()
+  await expect(page.locator('.agent-chat')).toContainText(b.model)
+  expect(calls).toEqual(['default'])
+  await openServices(page)
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
+
+test('a second key can be added, disabled and removed without replacing the first', async ({ page }) => {
+  const provider = service(current)
+  const backup = { id: 'backup', alias: '备用', enabled: true, testedAt: Date.now(), latency: 81 }
+  const actions: string[] = []
+  await page.exposeFunction('providerRequest', (command: string, args: ProviderRequest) => {
+    if (command === 'open_agent_provider') return catalog('editor', current)
+    if (command === 'enter_agent_key') {
+      expect(args.selection).toEqual({ id: provider.id, version: 1, keyId: '' })
+      return backup.id
+    }
+    if (command === 'save_agent_provider') {
+      expect(args.selection.keyId).toBe('')
+      provider.version++
+      provider.keys.push(backup)
+      return { ...current, alias: backup.alias, credentialId: backup.id, catalog: { editId: 'editor', provider: current, services: [provider] } }
+    }
+    if (command === 'manage_agent_provider') {
+      expect(args.selection).toEqual({ id: provider.id, version: provider.version, keyId: backup.id })
+      provider.version++
+      actions.push(args.action)
+      if (args.action === 'toggleKey') backup.enabled = false
+      if (args.action === 'deleteKey') provider.keys.pop()
+      return { editId: 'editor', provider: current, services: [provider] }
+    }
+  })
+  await openAgent(page, async () => installed)
+  const panel = await openServices(page)
+  await panel.getByRole('button', { name: '新增密钥' }).click()
+  await expect(panel.getByLabel('Key 别名')).toBeFocused()
+  await panel.getByLabel('Key 别名').fill(backup.alias)
+  await panel.getByRole('button', { name: '录入密钥' }).click()
+  await panel.getByRole('button', { name: '保存配置' }).click()
+  await expect(panel).toContainText('81 毫秒')
+  await panel.getByRole('button', { name: '停用密钥' }).click()
+  await expect(panel.getByRole('button', { name: '测试连接' })).toBeDisabled()
+  await panel.getByRole('button', { name: '删除密钥' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '取消' }).click()
+  expect(actions).toEqual(['toggleKey'])
+  await panel.getByRole('button', { name: '删除密钥' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /删除/ }).click()
+  await expect(panel.getByLabel('已存密钥')).toHaveValue(current.credentialId)
+  await expect(panel.getByRole('button', { name: '开始对话' })).toBeEnabled()
+  expect(actions).toEqual(['toggleKey', 'deleteKey'])
+})
+
+test('portable settings export only service fields and import into an unbound draft', async ({ page }) => {
+  await page.exposeFunction('providerRequest', (command: string) => {
+    if (command === 'open_agent_provider') return catalog('editor', current)
+  })
+  await openAgent(page, async () => installed)
+  const panel = await openServices(page)
+  await panel.getByText('导入与导出', { exact: true }).click()
+  const downloading = page.waitForEvent('download')
+  await panel.getByRole('button', { name: '导出当前服务' }).click()
+  const stream = await (await downloading).createReadStream()
+  const chunks: Buffer[] = []
+  for await (const chunk of stream) chunks.push(chunk)
+  const bytes = Buffer.concat(chunks)
+  expect(JSON.parse(bytes.toString())).toEqual({ version: 1, name: current.name, baseUrl: current.baseUrl, model: current.model })
+  const input = panel.locator('input[type=file]')
+  const file = { name: 'provider.json', mimeType: 'application/json', buffer: bytes }
+  await input.setInputFiles({ ...file, buffer: Buffer.from(JSON.stringify({ ...JSON.parse(bytes.toString()), credentialId: 'extra' })) })
+  await expect(panel.getByRole('alert')).toContainText('配置文件格式有误')
+  await input.setInputFiles(file)
+  await expect(panel.getByLabel('Key 别名')).toHaveValue('')
+  await expect(panel.getByRole('button', { name: '保存配置' })).toBeDisabled()
+  await expect(panel.getByRole('button', { name: '测试连接' })).toBeDisabled()
+  await panel.getByRole('button', { name: '还原' }).click()
+  await expect(panel.getByLabel('Key 别名')).toHaveValue(current.alias)
+})
+
+test('disabling the default retains read-only history until a provider is explicitly chosen', async ({ page }) => {
+  const provider = service(current)
+  const actions: string[] = []
+  await page.exposeFunction('providerRequest', (command: string, args: ProviderRequest) => {
+    if (command === 'open_agent_provider') return catalog('editor', current)
+    if (command === 'list_agent_chats') return [{ id: 'a', title: '历史', providerId: current.id, updated: Date.now(), revision: 1,
+      profile: { baseUrl: current.baseUrl, credentialId: current.credentialId, model: current.model } }]
+    if (command === 'read_agent_chat') return [{ id: 'turn', question: '之前的问题', answer: '之前的回复' }]
+    if (command === 'manage_agent_provider') {
+      actions.push(args.action)
+      if (args.action === 'toggle') provider.enabled = !provider.enabled
+      provider.version++
+      return { editId: 'editor', provider: args.action === 'default' ? current : null, services: [provider] }
+    }
+  })
+  await openAgent(page, async () => installed)
+  const chat = page.locator('.agent-chat')
+  await expect(chat.locator('.answer')).toHaveText('之前的回复')
+  const panel = await openServices(page)
+  await panel.getByRole('button', { name: '停用服务商' }).click()
+  await expect(panel.getByRole('button', { name: '测试连接' })).toBeDisabled()
+  await page.getByRole('button', { name: '返回对话' }).click()
+  await chat.getByLabel('历史对话').selectOption('a')
+  await expect(chat.locator('.answer')).toHaveText('之前的回复')
+  await expect(chat.getByLabel('消息', { exact: true })).toBeDisabled()
+  await openServices(page)
+  await panel.getByRole('button', { name: '启用服务商' }).click()
+  await panel.getByRole('button', { name: '设为默认服务和密钥' }).click()
+  await page.getByRole('button', { name: '返回对话' }).click()
+  await expect(chat.getByLabel('消息', { exact: true })).toBeEditable()
+  await expect(chat.locator('.answer')).toHaveText('之前的回复')
+  expect(actions).toEqual(['toggle', 'toggle', 'default'])
+})
+
+test('a running chat keeps its key and model when a new key becomes the default', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  const a = service(current)
+  const calls: AgentMessage[] = []
+  let finish!: (text: string) => void
+  const saved = { ...current, credentialId: 'spare', alias: '备用' }
+  const entries: { id: string; title: string; updated: number; providerId: string; revision: number; profile: object }[] = []
+  let active = current
+  await page.exposeFunction('providerRequest', (command: string, args: ProviderRequest & { request: AgentMessage; chatId: string }) => {
+    if (command === 'open_agent_provider') return { editId: 'editor', provider: active, services: [a] }
+    if (command === 'list_agent_chats') return entries
+    if (command === 'read_agent_chat') return [{ id: 't', question: '原问题', answer: '原回复' }]
+    if (command === 'send_agent_message') {
+      const req = args.request
+      calls.push(req)
+      if (!req.continuing) entries.unshift({ id: req.chatId, updated: Date.now(), title: req.text, providerId: a.id,
+        revision: req.revision, profile: { ...req.choice, baseUrl: a.baseUrl } })
+      if (calls.length === 1) return new Promise<string>(resolve => { finish = resolve })
+      return '回复 ' + calls.length
+    }
+    if (command === 'enter_agent_key') return saved.credentialId
+    if (command === 'save_agent_provider') {
+      a.keys.push({ id: saved.credentialId, alias: saved.alias, enabled: true, testedAt: null, latency: null })
+      a.version++
+      return { ...saved, catalog: { editId: 'editor', provider: current, services: [a] } }
+    }
+    if (command === 'manage_agent_provider') {
+      expect(args.action).toBe('default')
+      Object.assign(a, saved, { revision: 2, version: 3 })
+      active = { ...saved, revision: 2 }
+      return { editId: 'editor', provider: active, services: [a] }
+    }
+  })
+  await openAgent(page, async () => installed)
+  const chat = page.locator('.agent-chat')
+  const input = chat.getByLabel('消息', { exact: true })
+  const model = chat.getByLabel('模型 ID')
+  const key = chat.getByLabel('Key 别名')
+  const effort = chat.getByLabel('推理强度')
+  await model.fill('custom-a')
+  await effort.selectOption('high')
+  await input.fill('原问题')
+  await input.press('Enter')
+  await expect(model).toBeDisabled()
+  await expect(key).toBeDisabled()
+  const panel = await openServices(page)
+  await panel.getByRole('button', { name: '新增密钥' }).click()
+  await panel.getByLabel('Key 别名').fill(saved.alias)
+  await panel.getByRole('button', { name: '录入密钥' }).click()
+  await panel.getByRole('button', { name: '保存配置' }).click()
+  await panel.getByRole('button', { name: '设为默认服务和密钥' }).click()
+  await page.getByRole('button', { name: '返回对话' }).click()
+  await expect(chat).toContainText('正在回复')
+  finish('原回复')
+  await expect(chat.locator('.answer')).toHaveText('原回复')
+  await expect(key).toHaveValue(current.credentialId)
+  await expect(model).toHaveValue('custom-a')
+  await input.fill('草稿')
+  await chat.getByRole('button', { name: '新对话' }).click()
+  await expect(key).toHaveValue(saved.credentialId)
+  await expect(model).toHaveValue(current.model)
+  await expect(effort).toHaveValue('auto')
+  await input.fill('新问题')
+  await input.press('Enter')
+  await expect(chat.locator('.answer')).toHaveText('回复 2')
+  await chat.getByLabel('历史对话').selectOption(calls[0].chatId)
+  await expect(input).toHaveValue('草稿')
+  await expect(key).toHaveValue(current.credentialId)
+  await expect(model).toHaveValue('custom-a')
+  await expect(effort).toHaveValue('high')
+  await input.press('Enter')
+  await expect(chat.locator('.answer').last()).toHaveText('回复 3')
+  expect(calls[0].choice).toMatchObject({ credentialId: current.credentialId, model: 'custom-a', effort: 'high', version: 1 })
+  expect(calls[1].choice).toMatchObject({ credentialId: saved.credentialId, version: 3 })
+  expect(calls[2]).toMatchObject({ chatId: calls[0].chatId, continuing: true, revision: 2,
+    choice: { credentialId: current.credentialId, model: 'custom-a', effort: 'high', version: 3 } })
+  expect(await chat.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
+
+test('history restores its own choices, same-site switching is explicit and a new site starts empty', async ({ page }) => {
+  const a = service(current)
+  const b = service({ ...current, id: 'second', credentialId: 'b-key', baseUrl: 'https://second.example/v1',
+    name: '第二站', alias: '第二站密钥', model: 'model-b', effort: 'high' })
+  const calls: AgentMessage[] = []
+  a.keys.push({ id: 'spare', alias: '备用', enabled: true, testedAt: null, latency: null })
+  let finishModels!: (items: string[]) => void
+  await page.exposeFunction('providerRequest', (command: string, args: { request: AgentMessage; chatId: string }) => {
+    if (command === 'open_agent_provider') return { editId: 'editor', provider: b, services: [a, b] }
+    if (command === 'list_agent_chats') return [
+      { id: 'first', title: '原会话', providerId: a.id, revision: 1, updated: Date.now(),
+        profile: { baseUrl: a.baseUrl, credentialId: a.credentialId, model: 'previous', effort: 'low' } },
+      { id: 'removed', title: '已撤销', providerId: a.id, revision: 1, updated: Date.now(),
+        profile: { baseUrl: a.baseUrl, credentialId: 'removed', model: 'old' } },
+    ]
+    if (command === 'list_agent_models') return new Promise<string[]>(resolve => { finishModels = resolve })
+    if (command === 'read_agent_chat') return [{ id: 'turn', question: '原问题', answer: '原回复' }]
+    if (command === 'send_agent_message') {
+      calls.push(args.request)
+      return '新回复'
+    }
+  })
+  await openAgent(page, async () => installed)
+  const chat = page.locator('.agent-chat')
+  const input = chat.getByLabel('消息', { exact: true })
+  const model = chat.getByLabel('模型 ID')
+  const site = chat.getByLabel('服务商', { exact: true })
+  await expect(chat.locator('.answer')).toHaveText('原回复')
+  await expect(site).toHaveValue(a.id)
+  await expect(model).toHaveValue('previous')
+  await chat.getByRole('button', { name: '获取模型列表' }).click()
+  await chat.getByLabel('Key 别名').selectOption('spare')
+  finishModels(['late-model'])
+  await model.fill('model-a2')
+  await expect(chat.locator('datalist option')).toHaveCount(0)
+  await input.fill('继续')
+  await input.press('Enter')
+  await expect(chat.locator('.answer').last()).toHaveText('新回复')
+  expect(calls[0]).toMatchObject({ providerId: a.id, chatId: 'first', continuing: true,
+    choice: { credentialId: 'spare', model: 'model-a2', effort: 'low' } })
+  await input.fill('原站草稿')
+  await site.selectOption(b.id)
+  const confirm = page.getByRole('dialog')
+  await expect(confirm).toContainText(b.baseUrl)
+  await confirm.getByRole('button', { name: '取消' }).click()
+  await expect(site).toHaveValue(a.id)
+  await expect(input).toHaveValue('原站草稿')
+  await site.selectOption(b.id)
+  await confirm.getByRole('button', { name: '新对话' }).click()
+  await expect(chat.getByRole('log')).toBeHidden()
+  await expect(input).toHaveValue('')
+  await expect(model).toHaveValue('model-b')
+  expect(calls).toHaveLength(1)
+  await input.fill('独立问题')
+  await site.selectOption(a.id)
+  await expect(input).toHaveValue('')
+  await input.fill('另一份草稿')
+  await site.selectOption(b.id)
+  await expect(input).toHaveValue('独立问题')
+  await input.press('Enter')
+  await expect(chat.locator('.answer')).toHaveText('新回复')
+  expect(calls[1]).toMatchObject({ providerId: b.id, continuing: false, choice: { credentialId: 'b-key', model: 'model-b', effort: 'high' } })
+  expect(calls[1].chatId).not.toBe('first')
+  await chat.getByLabel('历史对话').selectOption('first')
+  await expect(input).toHaveValue('原站草稿')
+  await chat.getByLabel('历史对话').selectOption('removed')
+  await expect(chat).toContainText('请为这段对话选择可用的密钥')
+  await input.fill('等待重选')
+  await expect(chat.getByRole('button', { name: '发送' })).toBeDisabled()
+  await chat.getByLabel('Key 别名').selectOption(a.credentialId)
+  await expect(chat.getByRole('button', { name: '发送' })).toBeEnabled()
 })

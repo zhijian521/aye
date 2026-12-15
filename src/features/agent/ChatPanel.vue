@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, useTemplateRef, watch } from 'vue'
 
-import type { SavedProvider } from '../../contracts/agent-provider'
+import type { AgentProvider } from '../../contracts/agent-provider'
 import { formatDateTime, t } from '../../localization'
 import { Button, InlineNotice, SelectField, SurfacePanel, TextareaField, ZhijianIcons } from '../../ui'
 import type { ChatSession } from './chat'
+import ChatSettings from './ChatSettings.vue'
 
 const props = defineProps<{
   chat: ChatSession
-  provider: SavedProvider | null
+  api?: AgentProvider
   visible: boolean
   checking: boolean
   engineStatus: string
@@ -17,7 +18,7 @@ const props = defineProps<{
   dirty: boolean
 }>()
 const emit = defineEmits<{ setup: [focusProvider: boolean] }>()
-const { state } = props.chat
+const { state, service, key, canSubmit } = props.chat
 const log = useTemplateRef<HTMLElement>('log')
 const composer = useTemplateRef<HTMLElement>('composer')
 const options = computed(() => state.chats.map(chat => ({
@@ -25,9 +26,10 @@ const options = computed(() => state.chats.map(chat => ({
   label: [chat.title || t('agent.chat.untitled'), formatDateTime(new Date(chat.updated).toISOString())].join(' · '),
 })))
 const selected = computed(() => state.chats.find(entry => entry.id === state.current))
-const previousConfig = computed(() => !!selected.value && selected.value.revision !== props.provider?.revision)
-const canSend = computed(() => props.ready && props.provider && !props.dirty && !!props.editId
-  && !!state.draft.trim() && !state.active && !state.loading && !state.loadError && !previousConfig.value)
+const previousConfig = computed(() => !!state.current && !service.value)
+const hasServices = computed(() => state.services.some(item => item.enabled && item.keys.some(key => key.enabled)))
+const canSend = computed(() => props.ready && canSubmit.value && !props.dirty && !!props.editId
+  && !!state.draft.trim() && !state.active && !state.loading && !state.loadError)
 const last = computed(() => state.turns.at(-1))
 
 function follow() {
@@ -87,22 +89,22 @@ function stop() {
   <SurfacePanel as="section" variant="glass" class="agent-chat" aria-labelledby="chat-title">
     <header>
       <h2 id="chat-title">{{ t('agent.chat.title') }}</h2>
-      <span v-if="provider">{{ provider.name }} · {{ provider.model }} · {{ provider.alias }}</span>
-      <Button v-if="provider" size="sm" :disabled="!!state.active" @click="newChat">
+      <span v-if="service && state.choice">{{ [service.name, state.choice.model, key?.alias].filter(Boolean).join(' · ') }}</span>
+      <Button v-if="hasServices" size="sm" :disabled="!!state.active" @click="newChat">
         <template #icon><ZhijianIcons.PlusIcon class="zj-icon" /></template>
         {{ t('agent.chat.fresh') }}
       </Button>
     </header>
-    <p v-if="provider" class="address">{{ provider.baseUrl }}</p>
-    <div v-if="!provider || !ready || dirty" class="setup">
+    <p v-if="state.choice" class="address">{{ state.choice.baseUrl }}</p>
+    <div v-if="!hasServices || !ready || dirty" class="setup">
       <p>{{ t('agent.title') }} · {{ engineStatus }}</p>
-      <p v-if="!provider">{{ t(editId ? 'agent.chat.configure' : 'agent.chat.checkService') }}</p>
+      <p v-if="!hasServices">{{ t(editId ? 'agent.chat.configure' : 'agent.chat.checkService') }}</p>
       <p v-else-if="dirty">{{ t('agent.chat.saveFirst') }}</p>
-      <Button v-if="!provider || !checking || dirty" variant="primary" @click="emit('setup', !provider || dirty)">
-        {{ t(!provider || dirty ? 'agent.chat.configureButton' : 'agent.chat.engineButton') }}
+      <Button v-if="!hasServices || !checking || dirty" variant="primary" @click="emit('setup', !hasServices || dirty)">
+        {{ t(!hasServices || dirty ? 'agent.chat.configureButton' : 'agent.chat.engineButton') }}
       </Button>
     </div>
-    <div v-if="provider" class="history">
+    <div v-if="hasServices || options.length" class="history">
       <SelectField :label="t('agent.chat.history')" :options="options" :disabled="!!state.active || !options.length" truncate
         :placeholder="t(options.length || state.loading ? 'agent.chat.fresh' : 'agent.chat.empty')" :model-value="selected?.id ?? ''" @update:model-value="chat.select" />
     </div>
@@ -123,12 +125,13 @@ function stop() {
       </article>
     </div>
     <div ref="composer" class="composer">
-      <TextareaField v-model="state.draft" :label="t('agent.chat.input')" :readonly="!!state.active" :disabled="!provider || state.loading || previousConfig || !!state.loadError" maxlength="16000"
+      <ChatSettings v-if="hasServices" :chat="chat" :api="api" :edit-id="editId" :dirty="dirty" />
+      <TextareaField v-model="state.draft" :label="t('agent.chat.input')" :readonly="!!state.active" :disabled="!service || state.loading || previousConfig || !!state.loadError" maxlength="16000"
         :rows="2" :placeholder="t('agent.chat.placeholder')" @keydown="keydown" />
       <div class="actions">
         <p role="status">
           <template v-if="state.active">{{ t(state.stopping ? 'agent.chat.stopping' : 'agent.chat.receiving') }}</template>
-          <template v-else-if="provider && !state.loadError && !previousConfig">{{ t(last?.error ? 'agent.chat.nextFresh' : 'agent.chat.hint') }}</template>
+          <template v-else-if="service && !state.loadError && !previousConfig">{{ t(last?.error ? 'agent.chat.nextFresh' : 'agent.chat.hint') }}</template>
         </p>
         <Button v-if="state.active" :loading="state.stopping" @click="stop">
           <template #icon><ZhijianIcons.SquareIcon class="zj-icon" /></template>
@@ -174,7 +177,7 @@ article + article { margin-block-start: 18px; }
   background: var(--zj-rail-selected);
   color: var(--zj-rail-current-ink, var(--zj-inverse-ink));
 }
-.composer { display: grid; gap: 10px; margin-top: 14px; }
+.composer { container-type: inline-size; display: grid; gap: 10px; margin-top: 14px; }
 .actions { justify-content: flex-end; }
 .actions p { flex: 1 1 12rem; }
 </style>

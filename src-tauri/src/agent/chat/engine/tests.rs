@@ -1,5 +1,5 @@
 use super::*;
-use crate::agent::provider::Binding;
+use crate::agent::provider::{Binding, ChatChoice, ChatProfile};
 use std::{
     io::{BufRead, BufReader as Reader, Read, Write},
     net::TcpListener,
@@ -92,8 +92,9 @@ fn refuses_tool_events_and_classifies_stream_failures_without_remote_text() {
     }
 }
 
-fn fake_site(listener: TcpListener) {
-    for index in 0..4 {
+fn fake_site(listener: TcpListener, second_site: bool) {
+    let count = if second_site { 1 } else { 4 };
+    for index in 0..count {
         let (stream, _) = listener.accept().unwrap();
         stream
             .set_read_timeout(Some(Duration::from_secs(4)))
@@ -105,9 +106,18 @@ fn fake_site(listener: TcpListener) {
             .take_while(|line| !line.is_empty())
             .map(|line| line.to_ascii_lowercase())
             .collect();
-        assert!(headers
-            .iter()
-            .any(|line| line == "authorization: bearer synthetic-test-key"));
+        let (authorization, model, effort) = if second_site {
+            ("authorization: bearer synthetic-b", "aye-b", "medium")
+        } else if index == 0 {
+            (
+                "authorization: bearer synthetic-test-key",
+                "aye-test",
+                "high",
+            )
+        } else {
+            ("authorization: bearer synthetic-spare", "aye-spare", "low")
+        };
+        assert!(headers.iter().any(|line| line == authorization));
         let size: usize = headers
             .iter()
             .find_map(|line| line.strip_prefix("content-length: "))
@@ -117,7 +127,8 @@ fn fake_site(listener: TcpListener) {
         let mut bytes = vec![0; size];
         request.read_exact(&mut bytes).unwrap();
         let body: Value = serde_json::from_slice(&bytes).unwrap();
-        assert!(body["stream"] == true && body["model"] == "aye-test");
+        assert!(body["stream"] == true && body["model"] == model);
+        assert_eq!(body["reasoning"]["effort"], effort);
         assert!(body["tools"]
             .as_array()
             .unwrap()
@@ -129,7 +140,9 @@ fn fake_site(listener: TcpListener) {
                 && !input.contains("synthetic-test-key")
                 && !input.contains("AGENTS.md")
         );
-        assert!(input.contains("aye-question-0"));
+        assert_eq!(input.contains("aye-question-0"), !second_site);
+        assert_eq!(input.contains("other-site-question"), second_site);
+        assert!(!input.contains("other-site-answer"));
         if matches!(index, 1 | 2) {
             assert!(input.contains("aye-answer-0"));
         }
@@ -144,7 +157,11 @@ fn fake_site(listener: TcpListener) {
         .unwrap();
         let rid = format!("resp_{index}");
         let mid = format!("msg_{index}");
-        let answer = format!("aye-answer-{index}");
+        let answer = if second_site {
+            "other-site-answer".to_owned()
+        } else {
+            format!("aye-answer-{index}")
+        };
         let mut item = json!({"type":"message","role":"assistant","id":mid,"status":"in_progress","content":[]});
         let mut send = |event: Value| {
             write!(
@@ -189,20 +206,28 @@ fn local_codex_chat() {
             account: None,
             provider_id: "demo".into(),
             revision: 1,
+            profile: ChatProfile {
+                credential_id: "demo-key".into(),
+                base_url: format!("http://{}/v1", listener.local_addr().unwrap()),
+                model: "aye-test".into(),
+                effort: Some("high".into()),
+            },
         },
-        base_url: format!("http://{}/v1", listener.local_addr().unwrap()),
         key: zeroize::Zeroizing::new(b"synthetic-test-key".to_vec()),
-        model: "aye-test".into(),
     };
+    let other = TcpListener::bind("127.0.0.1:0").unwrap();
+    let other_url = format!("http://{}/v1", other.local_addr().unwrap());
+    let second = thread::spawn(move || fake_site(other, true));
     let site = listener.try_clone().unwrap();
-    let server = thread::spawn(move || fake_site(site));
-    tauri::async_runtime::block_on(timeout_test(target));
+    let server = thread::spawn(move || fake_site(site, false));
+    tauri::async_runtime::block_on(timeout_test(target, other_url));
+    second.join().unwrap();
     server.join().unwrap();
     listener.set_nonblocking(true).unwrap();
     assert!(listener.accept().is_err());
 }
 
-async fn timeout_test(target: ChatTarget) {
+async fn timeout_test(mut target: ChatTarget, other_url: String) {
     timeout(Duration::from_secs(25), async {
         let mut engine = Engine::start(None, &target, None).await.unwrap();
         let request = crate::agent::chat::Request {
@@ -211,7 +236,14 @@ async fn timeout_test(target: ChatTarget) {
             text: "aye-question-0".into(),
             continuing: false,
             edit_id: "demo".into(),
+            provider_id: "demo".into(),
             revision: 1,
+            choice: ChatChoice {
+                version: 1,
+                credential_id: "demo-key".into(),
+                model: "aye-test".into(),
+                effort: Some("high".into()),
+            },
         };
         history::record(
             &target.storage,
@@ -224,6 +256,28 @@ async fn timeout_test(target: ChatTarget) {
         for index in 0..2 {
             if index == 1 {
                 drop(engine);
+                let other = ChatTarget {
+                    storage: target.storage.clone(),
+                    binding: Binding {
+                        account: None,
+                        provider_id: "second".into(),
+                        revision: 1,
+                        profile: ChatProfile {
+                            credential_id: "other-key".into(),
+                            base_url: other_url.clone(),
+                            model: "aye-b".into(),
+                            effort: Some("medium".into()),
+                        },
+                    },
+                    key: zeroize::Zeroizing::new(b"synthetic-b".to_vec()),
+                };
+                let mut second = Engine::start(None, &other, None).await.unwrap();
+                let turn = second.begin("other-site-question").await.unwrap();
+                assert_eq!(
+                    second.stream(&turn, |_| Ok(())).await.unwrap(),
+                    "other-site-answer"
+                );
+                drop(second);
                 let mut entry = history::lookup(&target.storage, &request.chat_id)
                     .unwrap()
                     .unwrap();
@@ -233,6 +287,12 @@ async fn timeout_test(target: ChatTarget) {
                 assert_eq!(restored.len(), 1);
                 let json = serde_json::to_value(restored).unwrap();
                 assert!(json[0]["question"] == request.text && json[0]["answer"] == "aye-answer-0");
+                target.binding.profile.credential_id = "spare".into();
+                target.binding.profile.model = "aye-spare".into();
+                target.binding.profile.effort = Some("low".into());
+                target.key = zeroize::Zeroizing::new(b"synthetic-spare".to_vec());
+                assert!(entry.matches(&target.binding));
+                assert!(!entry.matches(&other.binding));
                 engine = Engine::start(None, &target, Some(&entry)).await.unwrap();
                 entry.directory = Uuid::new_v4();
                 assert!(matches!(

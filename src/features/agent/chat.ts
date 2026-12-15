@@ -1,11 +1,24 @@
-import { reactive } from 'vue'
+import { computed, reactive } from 'vue'
 
-import { chatError, type AgentChat, type ChatError, type ChatSummary, type ChatTurn } from '../../contracts/agent-chat'
-import type { SavedProvider } from '../../contracts/agent-provider'
+import { chatError, type AgentChat, type ChatError, type ChatProfile, type ChatSummary, type ChatTurn } from '../../contracts/agent-chat'
+import type { ProviderCatalog, SavedProvider, Service } from '../../contracts/agent-provider'
+
+type Selection = ChatProfile & { providerId: string }
+
+function fromService(service: SavedProvider): Selection {
+  const { id, baseUrl, credentialId, model, effort } = service
+  return { providerId: id, baseUrl, credentialId, model, effort }
+}
+
+function fromHistory(entry: ChatSummary): Selection | undefined {
+  if (entry.profile) return { providerId: entry.providerId, ...entry.profile }
+}
 
 export function createAgentChat(bridge: AgentChat) {
   const state = reactive({
     draft: '',
+    services: [] as Service[],
+    choice: undefined as Selection | undefined,
     turns: [] as ChatTurn[],
     chats: [] as ChatSummary[],
     current: '',
@@ -18,16 +31,30 @@ export function createAgentChat(bridge: AgentChat) {
     scrollTop: 0,
     follow: true,
   })
-  const drafts = new Map<string, string>()
-  let target: SavedProvider | undefined
+  const drafts = new Map<string, { text: string; choice?: Selection }>()
+  const service = computed(() => state.services.find(item => item.enabled
+    && item.id === state.choice?.providerId && item.baseUrl === state.choice.baseUrl))
+  const key = computed(() => service.value?.keys.find(item => item.enabled && item.id === state.choice?.credentialId))
+  const canSubmit = computed(() => !!key.value && !!state.choice?.model.trim() && state.choice.model.length <= 160)
+  let defaultService: SavedProvider | null = null
+  let explicit = false
   let editor = ''
   let generation = 0
   let initialized = false
 
-  function clearView(id: string) {
+  function draftKey(id: string, choice?: Selection) {
+    return id || (choice ? 'new:' + choice.providerId + ':' + choice.baseUrl : '')
+  }
+
+  function clearView(id: string, target = defaultService) {
     state.current = id
     state.turns = []
-    state.draft = drafts.get(id) ?? ''
+    const entry = state.chats.find(chat => chat.id === id)
+    const initial = entry ? fromHistory(entry) : !id && target ? fromService(target) : undefined
+    const draft = drafts.get(draftKey(id, initial))
+    state.draft = draft?.text ?? ''
+    explicit = !!id || !!draft?.choice
+    state.choice = draft?.choice ?? initial
     state.loadError = undefined
     state.scrollTop = 0
     state.follow = true
@@ -38,7 +65,8 @@ export function createAgentChat(bridge: AgentChat) {
     ++generation
     if (state.current) void bridge.close(state.current).catch(() => {})
     initialized = false
-    target = undefined
+    defaultService = null
+    state.services = []
     editor = ''
     drafts.clear()
     state.chats = []
@@ -49,18 +77,20 @@ export function createAgentChat(bridge: AgentChat) {
     clearView('')
   }
 
-  async function select(id: string) {
-    if (!target || !editor || state.active) return
+  async function select(id: string, target = defaultService) {
+    if (!editor || state.active) return
     const current = ++generation
-    if (state.draft) drafts.set(state.current, state.draft)
-    else drafts.delete(state.current)
+    const previous = draftKey(state.current, state.choice)
+    if (state.draft || (state.current && state.choice)) {
+      drafts.set(previous, { text: state.draft, choice: state.choice && { ...state.choice } })
+    } else drafts.delete(previous)
     if (state.current && state.current !== id) void bridge.close(state.current).catch(() => {})
-    clearView(id)
+    clearView(id, target)
     initialized = true
     if (!id) return
     state.loading = true
     try {
-      const turns = await bridge.read(editor, target.revision, id)
+      const turns = await bridge.read(editor, defaultService?.revision ?? 0, id)
       if (current === generation) state.turns = turns
     } catch (reason) {
       if (current === generation) state.loadError = chatError(reason)
@@ -70,7 +100,7 @@ export function createAgentChat(bridge: AgentChat) {
   }
 
   async function load(refreshOnly = false) {
-    if (!target || !editor || state.active) return
+    if (!editor || state.active) return
     const current = ++generation
     state.refreshFailed = false
     if (!refreshOnly) {
@@ -78,11 +108,12 @@ export function createAgentChat(bridge: AgentChat) {
       state.loadError = undefined
     }
     try {
-      const entries = await bridge.list(editor, target.revision)
+      const entries = await bridge.list(editor, defaultService?.revision ?? 0)
       if (current !== generation) return
       state.chats = entries
       if (refreshOnly) return
-      const latest = entries.find(chat => chat.revision === target?.revision)
+      const latest = entries.find(chat => chat.profile && state.services.some(item =>
+        item.enabled && item.id === chat.providerId && item.baseUrl === chat.profile?.baseUrl))
       await select(state.current || latest?.id || '')
     } catch (reason) {
       if (current !== generation) return
@@ -99,25 +130,47 @@ export function createAgentChat(bridge: AgentChat) {
     editor = ''
   }
 
-  function bind(provider: SavedProvider | null, editId: string) {
-    if (target && (target.id !== provider?.id || target.revision !== provider.revision)) reset()
-    target = provider ?? undefined
-    if (editor === editId && (state.loading || initialized)) return
-    editor = editId
-    if (provider) void load(initialized && !state.loading && !state.loadError)
+  function bind(catalog: ProviderCatalog) {
+    const changed = defaultService?.id !== catalog.provider?.id || defaultService?.revision !== catalog.provider?.revision
+    defaultService = catalog.provider
+    state.services = catalog.services
+    if (!explicit && !state.current && !state.draft) {
+      state.choice = defaultService ? fromService(defaultService) : undefined
+    }
+    if (editor === catalog.editId && (initialized || state.loading) && !(changed && state.loading)) return
+    editor = catalog.editId
+    void load(initialized && !state.loading && !state.loadError)
+  }
+
+  function configure(settings: Partial<Pick<ChatProfile, 'model' | 'effort' | 'credentialId'>>) {
+    if (!state.choice || state.active || state.loading) return
+    explicit = true
+    Object.assign(state.choice, settings)
+  }
+
+  function chooseService(id: string) {
+    const next = state.services.find(item => item.id === id && item.enabled)
+    if (!next || !editor || state.active || state.loading) return
+    void select('', next)
+    explicit = true
   }
 
   async function send(editId: string) {
     const question = state.draft.trim()
-    if (!target || editId !== editor || !question || state.active || state.loading || state.loadError) return
+    const target = service.value
+    if (!target || !state.choice || !canSubmit.value || !editor || editId !== editor || !question
+      || state.active || state.loading || state.loadError) return
+    const choice = { ...state.choice, model: state.choice.model.trim() }
     ++generation
     const previous = state.turns.at(-1)
     const continuing = !!state.current && !previous?.error
     if (!continuing) {
-      drafts.delete(state.current)
+      drafts.delete(draftKey(state.current, choice))
       if (state.current) void bridge.close(state.current).catch(() => {})
       clearView(crypto.randomUUID())
     }
+    explicit = true
+    state.choice = choice
     const chatId = state.current
     const requestId = crypto.randomUUID()
     const revision = target.revision
@@ -130,7 +183,10 @@ export function createAgentChat(bridge: AgentChat) {
     const parts: string[] = []
     let sequence = 0
     try {
-      const answer = await bridge.send({ editId, revision, chatId, requestId, continuing, text: question }, update => {
+      const answer = await bridge.send({
+        editId, providerId: target.id, revision, chatId, requestId, continuing, text: question,
+        choice: { version: target.version, credentialId: choice.credentialId, model: choice.model, effort: choice.effort },
+      }, update => {
         if (requestId !== state.active || update.sequence <= sequence) return
         sequence = update.sequence
         parts[update.index] = update.replace ? update.text : (parts[update.index] ?? '') + update.text
@@ -167,7 +223,7 @@ export function createAgentChat(bridge: AgentChat) {
     }
   }
 
-  return { state, bind, detach, select, load, send, stop, reset }
+  return { state, service, key, canSubmit, bind, detach, select, chooseService, configure, load, send, stop, reset }
 }
 
 export type ChatSession = ReturnType<typeof createAgentChat>

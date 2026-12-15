@@ -12,30 +12,21 @@ fn network(error: reqwest::Error) -> Error {
     }
 }
 
-// Only this fixed, bounded Responses request may use the credential. Never relay
-// provider text (including errors or echoed headers) across the desktop bridge.
-pub(super) async fn test(draft: &Draft, key: Zeroizing<Vec<u8>>, timeout: Duration) -> Result<u64> {
-    let url =
-        Url::parse(&format!("{}/responses", draft.base_url)).map_err(|_| Error::InvalidUrl)?;
-    let client = Client::builder()
+fn client(timeout: Duration) -> Result<Client> {
+    Client::builder()
         .use_native_tls()
         .no_proxy()
         .redirect(redirect::Policy::none())
         .retry(retry::never())
         .timeout(timeout)
         .build()
-        .map_err(network)?;
-    let body = serde_json::json!({
-        "model": draft.model, "input": "Reply with OK.", "max_output_tokens": 64,
-        "store": false, "stream": false,
-    });
-    let started = Instant::now();
-    let mut response = client
-        .post(url)
-        .bearer_auth(std::str::from_utf8(&key).map_err(|_| Error::InvalidKey)?)
-        .header(header::CONTENT_TYPE, "application/json")
+        .map_err(network)
+}
+
+async fn send(request: reqwest::RequestBuilder, key: &[u8]) -> Result<(u16, Value)> {
+    let mut response = request
+        .bearer_auth(std::str::from_utf8(key).map_err(|_| Error::InvalidKey)?)
         .header(header::ACCEPT, "application/json")
-        .body(body.to_string())
         .send()
         .await
         .map_err(network)?;
@@ -56,6 +47,58 @@ pub(super) async fn test(draft: &Draft, key: Zeroizing<Vec<u8>>, timeout: Durati
         bytes.extend_from_slice(&chunk);
     }
     let data: Value = serde_json::from_slice(&bytes).map_err(|_| Error::Incompatible)?;
+    Ok((status, data))
+}
+
+// Return model IDs only. Ignore metadata and error bodies from third-party services.
+pub(super) async fn models(draft: &Draft, key: Zeroizing<Vec<u8>>) -> Result<Vec<String>> {
+    let request = client(Duration::from_secs(15))?.get(format!("{}/models", draft.base_url));
+    let (status, data) = send(request, &key).await.map_err(|err| match err {
+        Error::Incompatible => Error::ModelsUnavailable,
+        other => other,
+    })?;
+    if status != 200 || !data["error"].is_null() {
+        return Err(Error::ModelsUnavailable);
+    }
+    let secret = std::str::from_utf8(&key).map_err(|_| Error::InvalidKey)?;
+    let mut ids: Vec<String> = data["data"]
+        .as_array()
+        .ok_or(Error::ModelsUnavailable)?
+        .iter()
+        .filter_map(|item| item["id"].as_str())
+        .filter(|id| {
+            !id.is_empty()
+                && id.len() <= 160
+                && !id.contains(secret)
+                && id.bytes().all(|c| c.is_ascii_graphic())
+        })
+        .take(512)
+        .map(str::to_owned)
+        .collect();
+    ids.sort();
+    ids.dedup();
+    if ids.is_empty() {
+        return Err(Error::ModelsUnavailable);
+    }
+    Ok(ids)
+}
+
+pub(super) async fn test(draft: &Draft, key: Zeroizing<Vec<u8>>, timeout: Duration) -> Result<u64> {
+    let url =
+        Url::parse(&format!("{}/responses", draft.base_url)).map_err(|_| Error::InvalidUrl)?;
+    let mut body = serde_json::json!({
+        "model": draft.model, "input": "Reply with OK.", "max_output_tokens": 64,
+        "store": false, "stream": false,
+    });
+    if let Some(effort) = &draft.effort {
+        body["reasoning"] = serde_json::json!({"effort":effort});
+    }
+    let request = client(timeout)?
+        .post(url)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(body.to_string());
+    let started = Instant::now();
+    let (status, data) = send(request, &key).await?;
     validate_response(status, &data)?;
     Ok(started.elapsed().as_millis() as u64)
 }

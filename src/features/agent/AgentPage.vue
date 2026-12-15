@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 
 import { agentEngineError, type AgentEngine, type AgentEngineError, type AgentEngineInfo } from '../../contracts/agent-engine'
-import type { AgentAccount, AgentProvider, SavedProvider } from '../../contracts/agent-provider'
+import type { AgentAccount, AgentProvider, ProviderCatalog, SavedProvider } from '../../contracts/agent-provider'
 import { t } from '../../localization'
 import { Button, PageHeading, StatusBadge, SurfacePanel, ZhijianIcons } from '../../ui'
 import ProviderPanel from './ProviderPanel.vue'
@@ -15,10 +15,11 @@ const props = defineProps<{
   provider?: AgentProvider
   chat?: ChatSession
   showChat: boolean
+  showServices: boolean
   account: AgentAccount | null
   session: number
 }>()
-const emit = defineEmits<{ chat: []; setup: [] }>()
+const emit = defineEmits<{ chat: []; setup: []; services: [] }>()
 const info = ref<AgentEngineInfo>()
 const target = ref<SavedProvider | null>(null)
 const editId = ref('')
@@ -27,18 +28,18 @@ const running = computed(() => !!props.chat?.state.active)
 const workspace = useTemplateRef<HTMLElement>('workspace')
 
 async function setup(focusProvider: boolean) {
-  emit('setup')
-  if (!focusProvider) return
+  if (!focusProvider) return emit('setup')
+  emit('services')
   await nextTick()
   workspace.value?.querySelector<HTMLInputElement>('.agent-provider input')?.focus()
 }
 
-function updateTarget(id: string, provider: SavedProvider | null, changed: boolean) {
+function updateTarget(id: string, provider: SavedProvider | null, changed: boolean, catalog?: ProviderCatalog) {
   if (editId.value && id !== editId.value) props.chat?.detach(editId.value)
   editId.value = id
   dirty.value = changed
   target.value = provider
-  if (id) props.chat?.bind(provider, id)
+  if (catalog) props.chat?.bind(catalog)
 }
 const error = ref<AgentEngineError | undefined>(props.engine ? undefined : 'unsupported')
 const checking = ref(!!props.engine)
@@ -117,9 +118,9 @@ async function choose() {
       <header class="engine-header"><h2>{{ t('agent.chat.title') }}</h2></header>
       <p role="status" class="engine-detail">{{ t('agent.chat.desktop') }}</p>
     </SurfacePanel>
-    <ChatPanel v-if="chat" v-show="showChat" :visible="showChat" :chat="chat" :provider="target" :edit-id="editId" :dirty="dirty"
+    <ChatPanel v-if="chat" v-show="showChat" :visible="showChat" :chat="chat" :api="provider" :edit-id="editId" :dirty="dirty"
       :ready="!!info && !choosing && !checking" :checking="checking || choosing" :engine-status="status" @setup="setup" />
-    <SurfacePanel v-show="!showChat" as="section" variant="glass" class="agent-engine" aria-labelledby="engine-title">
+    <SurfacePanel v-show="!showChat && !showServices" as="section" variant="glass" class="agent-engine" aria-labelledby="engine-title">
       <header class="engine-header">
         <div class="agent-mark" aria-hidden="true"><ZhijianIcons.AgentIcon class="zj-icon" /></div>
         <h2 id="engine-title">{{ t('agent.title') }}</h2>
@@ -153,7 +154,12 @@ async function choose() {
       </template>
       <p v-if="canCheck" class="engine-privacy">{{ t('agent.privacy') }}</p>
     </SurfacePanel>
-    <ProviderPanel v-if="provider && error !== 'unsupported'" v-show="!showChat" :provider="provider" :account="account" :session="session"
+    <SurfacePanel v-if="provider && error !== 'unsupported'" v-show="!showChat && !showServices" as="section" variant="glass" class="agent-summary">
+      <h2>{{ t('agent.model') }}</h2>
+      <p>{{ target ? [target.name, target.model, target.alias].join(' · ') : t('agent.unconfigured') }}</p>
+      <Button @click="emit('services')">{{ t('agent.services') }}</Button>
+    </SurfacePanel>
+    <ProviderPanel v-if="provider && error !== 'unsupported'" v-show="showServices" :provider="provider" :account="account" :session="session"
       :running="running" :has-chat="!!(chat?.state.turns.length || chat?.state.draft)" @target="updateTarget" @chat="emit('chat')" />
   </div>
 </template>
@@ -168,6 +174,9 @@ async function choose() {
   max-inline-size: 76rem;
 }
 .agent-workspace > :first-child { grid-column: 1 / -1; }
+.agent-summary { display: grid; justify-items: start; gap: 14px; overflow-wrap: anywhere; }
+.agent-summary h2 { margin: 0; font-size: 17px; font-weight: 400; }
+.agent-summary p { margin: 0; color: var(--zj-heading-muted); font-size: 13px; }
 .agent-engine:only-of-type { max-inline-size: 42rem; }
 .engine-header, .engine-actions {
   display: flex;

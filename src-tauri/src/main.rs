@@ -44,6 +44,10 @@ fn main() {
             #[cfg(windows)]
             agent::provider::save_agent_provider,
             #[cfg(windows)]
+            agent::provider::manage_agent_provider,
+            #[cfg(windows)]
+            agent::provider::list_agent_models,
+            #[cfg(windows)]
             agent::chat::send_agent_message,
             #[cfg(windows)]
             agent::chat::list_agent_chats,

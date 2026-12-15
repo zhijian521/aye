@@ -1,5 +1,8 @@
 use super::{Binding, Error, Request, Result};
-use crate::{agent::provider::ChatStorage, dpapi::dpapi};
+use crate::{
+    agent::provider::{ChatProfile, ChatStorage},
+    dpapi::dpapi,
+};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use serde_json::Value;
@@ -13,7 +16,10 @@ impl From<rusqlite::Error> for Error {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Summary {
+    provider_id: String,
+    profile: Option<ChatProfile>,
     id: String,
     title: String,
     updated: i64,
@@ -24,12 +30,13 @@ pub(super) struct Entry {
     pub directory: Uuid,
     pub thread: String,
     provider: String,
-    revision: u32,
+    base_url: Option<String>,
 }
 
 impl Entry {
     pub fn matches(&self, binding: &Binding) -> bool {
-        self.provider == binding.provider_id && self.revision == binding.revision
+        self.provider == binding.provider_id
+            && self.base_url.as_ref() == Some(&binding.profile.base_url)
     }
 }
 
@@ -42,6 +49,11 @@ pub(super) fn home(storage: &ChatStorage, directory: Uuid) -> PathBuf {
 
 fn open(storage: &ChatStorage) -> Result<Connection> {
     let db = Connection::open(&storage.db)?;
+    schema(&db)?;
+    Ok(db)
+}
+
+fn schema(db: &Connection) -> Result<()> {
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS agent_chats (
            owner TEXT NOT NULL, id TEXT NOT NULL, title BLOB NOT NULL,
@@ -49,9 +61,30 @@ fn open(storage: &ChatStorage) -> Result<Connection> {
            directory TEXT NOT NULL UNIQUE, thread TEXT NOT NULL UNIQUE,
            PRIMARY KEY(owner, id)
          );
-         CREATE INDEX IF NOT EXISTS agent_chat_activity ON agent_chats(owner, updated DESC);",
+         CREATE INDEX IF NOT EXISTS agent_chat_activity ON agent_chats(owner, updated DESC);
+         CREATE TABLE IF NOT EXISTS agent_chat_routes (
+           owner TEXT NOT NULL, chat_id TEXT NOT NULL, request_id TEXT NOT NULL,
+           base_url TEXT NOT NULL, credential_id TEXT NOT NULL, model TEXT NOT NULL, effort TEXT,
+           PRIMARY KEY(owner,chat_id,request_id)
+         );
+         CREATE INDEX IF NOT EXISTS agent_route_activity ON agent_chat_routes(owner,chat_id);",
     )?;
-    Ok(db)
+    Ok(())
+}
+
+// Capture pre-B02 bindings before any change to the catalog. Older revisions
+// without an exact match stay read-only. The empty request ID marks a legacy row.
+pub(in crate::agent) fn upgrade_history(db: &mut Connection, owner: &str) -> Result<()> {
+    schema(db)?;
+    db.execute(
+        "INSERT INTO agent_chat_routes(owner,chat_id,request_id,base_url,credential_id,model,effort)
+         SELECT h.owner,h.id,'',p.base_url,p.credential_id,p.model,p.effort
+         FROM agent_chats h JOIN providers p ON p.owner=h.owner AND p.id=h.provider AND p.revision=h.revision
+         WHERE h.owner=?1 AND p.credential_id<>'' AND NOT EXISTS (
+            SELECT 1 FROM agent_chat_routes r WHERE r.owner=h.owner AND r.chat_id=h.id)",
+        [owner],
+    )?;
+    Ok(())
 }
 
 fn context(owner: &str, id: &str) -> String {
@@ -60,7 +93,12 @@ fn context(owner: &str, id: &str) -> String {
 
 pub(super) fn list(storage: &ChatStorage) -> Result<Vec<Summary>> {
     let db = open(storage)?;
-    let mut query = db.prepare("SELECT id,title,updated,revision FROM agent_chats WHERE owner=?1 ORDER BY updated DESC,rowid DESC")?;
+    let mut query = db.prepare(
+        "SELECT h.id,h.title,h.updated,h.revision,h.provider,r.base_url,r.credential_id,r.model,r.effort
+         FROM agent_chats h LEFT JOIN agent_chat_routes r ON r.rowid=(
+           SELECT max(rowid) FROM agent_chat_routes WHERE owner=h.owner AND chat_id=h.id)
+         WHERE h.owner=?1 ORDER BY h.updated DESC,h.rowid DESC",
+    )?;
     let mut rows = query.query([&storage.owner])?;
     let mut chats = Vec::new();
     while let Some(row) = rows.next()? {
@@ -74,6 +112,16 @@ pub(super) fn list(storage: &ChatStorage) -> Result<Vec<Summary>> {
             title,
             updated: row.get(2)?,
             revision: row.get(3)?,
+            provider_id: row.get(4)?,
+            profile: match row.get(5)? {
+                Some(base_url) => Some(ChatProfile {
+                    base_url,
+                    credential_id: row.get(6)?,
+                    model: row.get(7)?,
+                    effort: row.get(8)?,
+                }),
+                None => None,
+            },
         });
     }
     Ok(chats)
@@ -84,7 +132,9 @@ pub(super) fn lookup(storage: &ChatStorage, id: &str) -> Result<Option<Entry>> {
     let db = open(storage)?;
     let row = db
         .query_row(
-            "SELECT directory,thread,provider,revision FROM agent_chats WHERE owner=?1 AND id=?2",
+            "SELECT directory,thread,provider,
+                (SELECT base_url FROM agent_chat_routes WHERE owner=?1 AND chat_id=?2 ORDER BY rowid DESC LIMIT 1)
+             FROM agent_chats WHERE owner=?1 AND id=?2",
             params![storage.owner, id],
             |row| {
                 Ok((
@@ -96,18 +146,18 @@ pub(super) fn lookup(storage: &ChatStorage, id: &str) -> Result<Option<Entry>> {
             },
         )
         .optional()?;
-    row.map(|(directory, thread, provider, revision)| {
+    row.map(|(directory, thread, provider, base_url)| {
         Ok(Entry {
             directory: Uuid::parse_str(&directory).map_err(|_| Error::HistoryFailed)?,
             thread,
             provider,
-            revision,
+            base_url,
         })
     })
     .transpose()
 }
 
-// Keep just the thread reference and a protected title. Codex owns the transcript.
+// Record the non-secret route with each submitted request. Codex owns the transcript.
 pub(super) fn record(
     storage: &ChatStorage,
     request: &Request,
@@ -115,17 +165,21 @@ pub(super) fn record(
     thread: &str,
     directory: &Uuid,
 ) -> Result<()> {
-    let db = open(storage)?;
+    let mut db = open(storage)?;
+    let tx = db.transaction()?;
+    let profile = &binding.profile;
     let changed = if request.continuing {
-        db.execute(
-            "UPDATE agent_chats SET updated=CAST(unixepoch('subsec')*1000 AS INTEGER)
-             WHERE owner=?1 AND id=?2 AND thread=?3 AND provider=?4 AND revision=?5",
+        tx.execute(
+            "UPDATE agent_chats SET updated=CAST(unixepoch('subsec')*1000 AS INTEGER), revision=?5
+             WHERE owner=?1 AND id=?2 AND thread=?3 AND provider=?4 AND
+               (SELECT base_url FROM agent_chat_routes WHERE owner=?1 AND chat_id=?2 ORDER BY rowid DESC LIMIT 1)=?6",
             params![
                 storage.owner,
                 request.chat_id,
                 thread,
                 binding.provider_id,
-                binding.revision
+                binding.revision,
+                profile.base_url,
             ],
         )?
     } else {
@@ -143,7 +197,7 @@ pub(super) fn record(
             true,
         )
         .ok_or(Error::HistoryFailed)?;
-        db.execute(
+        tx.execute(
             "INSERT INTO agent_chats (owner,id,title,updated,provider,revision,directory,thread)
              VALUES (?1,?2,?3,CAST(unixepoch('subsec')*1000 AS INTEGER),?4,?5,?6,?7)",
             params![
@@ -160,6 +214,13 @@ pub(super) fn record(
     if changed != 1 {
         return Err(Error::Stale);
     }
+    tx.execute(
+        "INSERT INTO agent_chat_routes(owner,chat_id,request_id,base_url,credential_id,model,effort)
+         VALUES (?1,?2,?3,?4,?5,?6,?7)",
+        params![storage.owner, request.chat_id, request.request_id, profile.base_url,
+            profile.credential_id, profile.model, profile.effort],
+    )?;
+    tx.commit()?;
     Ok(())
 }
 
@@ -234,6 +295,13 @@ mod tests {
         };
         let mut request = Request {
             edit_id: "editor".into(),
+            choice: crate::agent::provider::ChatChoice {
+                version: 1,
+                credential_id: "first".into(),
+                model: "model".into(),
+                effort: None,
+            },
+            provider_id: "demo".into(),
             revision: 1,
             chat_id: Uuid::new_v4().to_string(),
             request_id: Uuid::new_v4().to_string(),
@@ -242,6 +310,12 @@ mod tests {
         };
         let mut binding = Binding {
             account: None,
+            profile: ChatProfile {
+                base_url: "https://a.example".into(),
+                credential_id: "first".into(),
+                model: "model".into(),
+                effort: None,
+            },
             provider_id: "demo".into(),
             revision: 1,
         };
@@ -256,10 +330,27 @@ mod tests {
             .unwrap();
         assert!(!encrypted.windows(5).any(|chunk| chunk == b"first"));
         request.continuing = true;
+        request.request_id = Uuid::new_v4().to_string();
+        binding.revision += 1;
+        binding.profile.credential_id = "second".into();
+        binding.profile.model = "next".into();
+        binding.profile.effort = Some("medium".into());
+        assert!(entry.matches(&binding));
         request.text = "follow up".into();
         record(&storage, &request, &binding, "thread", &directory).unwrap();
         let entries = list(&storage).unwrap();
         assert_eq!(entries.len(), 1);
+        assert!(entries[0].profile.as_ref() == Some(&binding.profile));
+        let db = open(&storage).unwrap();
+        let first: String = db
+            .query_row(
+                "SELECT credential_id FROM agent_chat_routes ORDER BY rowid LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(first, "first");
+        assert_eq!(entries[0].provider_id, binding.provider_id);
         assert_eq!(entries[0].title, "first message 标题");
         assert!(entries[0].updated > 0);
         for owner in [
@@ -279,7 +370,7 @@ mod tests {
                 Err(Error::Stale)
             );
         }
-        binding.revision += 1;
+        binding.profile.base_url = "https://b.example".into();
         assert!(!entry.matches(&binding));
         assert_eq!(
             record(&storage, &request, &binding, "thread", &directory),
@@ -297,7 +388,7 @@ mod tests {
             directory: Uuid::new_v4(),
             thread: "thread".into(),
             provider: "demo".into(),
-            revision: 1,
+            base_url: None,
         };
         let mut thread = json!({
             "id":"thread", "ephemeral":false, "modelProvider":"aye", "turns":[

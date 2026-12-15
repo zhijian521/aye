@@ -3,11 +3,14 @@ export interface AgentAccount {
   userId: string
 }
 
+export const reasoningEfforts = ['low', 'medium', 'high', 'xhigh'] as const
+
 export interface ProviderDraft {
   name: string
   baseUrl: string
   model: string
   alias: string
+  effort?: typeof reasoningEfforts[number]
 }
 
 export interface SavedProvider extends ProviderDraft {
@@ -16,18 +19,40 @@ export interface SavedProvider extends ProviderDraft {
   credentialId: string
 }
 
+export interface Service extends SavedProvider {
+  version: number
+  enabled: boolean
+  keys: { id: string; alias: string; enabled: boolean; testedAt: number | null; latency: number | null }[]
+}
+
+export interface ProviderCatalog {
+  editId: string
+  provider: SavedProvider | null
+  services: Service[]
+}
+
+export interface ProviderSelection {
+  id: string
+  version: number
+  keyId: string
+}
+
+export type ProviderAction = 'default' | 'toggle' | 'delete' | 'toggleKey' | 'deleteKey'
+
 export interface AgentProvider {
-  open(account: AgentAccount | null): Promise<{ editId: string; provider: SavedProvider | null }>
+  open(account: AgentAccount | null): Promise<ProviderCatalog>
   close(editId: string): Promise<void>
-  enter(editId: string, draft: ProviderDraft, english: boolean): Promise<string | null>
-  test(editId: string, draft: ProviderDraft, credentialId: string): Promise<number>
-  save(editId: string, draft: ProviderDraft, credentialId: string): Promise<SavedProvider>
+  enter(editId: string, draft: ProviderDraft, english: boolean, selection: ProviderSelection | null): Promise<string | null>
+  test(editId: string, draft: ProviderDraft, credentialId: string, selection: ProviderSelection | null): Promise<number>
+  models(editId: string, draft: ProviderDraft, credentialId: string, selection: ProviderSelection | null): Promise<string[]>
+  save(editId: string, draft: ProviderDraft, credentialId: string, selection: ProviderSelection | null): Promise<SavedProvider & { catalog: ProviderCatalog }>
+  manage(editId: string, selection: ProviderSelection, action: ProviderAction): Promise<ProviderCatalog>
 }
 
 const errors = [
   'invalidUrl', 'invalidInput', 'keyDialog', 'invalidKey', 'keyRequired', 'storage', 'stale', 'signInRequired',
   'timeout', 'network', 'authentication', 'rateLimited', 'redirect', 'unavailable',
-  'incompatible', 'modelUnavailable', 'incomplete',
+  'incompatible', 'modelUnavailable', 'incomplete', 'modelsUnavailable', 'duplicateAlias', 'badImport',
 ] as const
 export type ProviderError = typeof errors[number] | 'failed'
 

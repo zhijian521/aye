@@ -70,6 +70,7 @@ interface WorkspaceContext {
 const homeItem = { id: 'home', get label() { return t('nav.home') }, icon: ZhijianIcons.HomeIcon }
 const agentOverview = { id: 'agent', get label() { return t('nav.agentOverview') }, icon: ZhijianIcons.SettingsIcon }
 const agentChat = { id: 'agent-chat', get label() { return t('agent.chat.title') }, icon: ZhijianIcons.AgentIcon }
+const agentServices = { id: 'agent-providers', get label() { return t('agent.services') }, icon: ZhijianIcons.ServersIcon }
 const projectListItem = { id: 'project-todos', get label() { return t('nav.tasks') }, icon: ZhijianIcons.DashboardIcon }
 const calendarItem = { id: 'personal-calendar', get label() { return t('nav.calendar') }, icon: ZhijianIcons.CalendarIcon }
 export const notesPageId = 'notes'
@@ -299,13 +300,15 @@ export function createWorkspacePages({
       get description() { return t('nav.agentDescription') },
       sidebar: { get label() { return t('nav.agentNav') }, groups: [{
         get label() { return t('nav.agentWorkspace') },
-        items: desktop ? [agentChat, agentOverview] : [agentOverview, agentChat],
+        items: desktop ? [agentChat, agentServices, agentOverview] : [agentOverview, agentChat],
       }] },
       subpage: { selected: agentPage, resetOnEntry: agentEntry },
       content: ({ description }) => h(AgentPage, {
         description, chat, engine: desktop ? desktopAgentEngine : undefined,
         showChat: agentPage.value === agentChat.id,
+        showServices: agentPage.value === agentServices.id,
         onChat: () => { agentPage.value = agentChat.id },
+        onServices: () => { agentPage.value = agentServices.id },
         onSetup: () => { agentPage.value = agentOverview.id },
         provider: desktop ? desktopAgentProvider : undefined,
         account: account.user.value ? { origin: account.serviceOrigin.value || window.location.origin, userId: account.user.value.id } : null,

@@ -1,5 +1,5 @@
 use super::{
-    provider::{Binding, ChatTarget, ProviderState},
+    provider::{Binding, ChatChoice, ChatTarget, ProviderState},
     EngineSelection,
 };
 use crate::account::AccountHttp;
@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 mod engine;
 mod history;
+pub(super) use history::upgrade_history;
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,7 +48,9 @@ pub struct Update {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
     edit_id: String,
+    provider_id: String,
     revision: u32,
+    choice: ChatChoice,
     chat_id: String,
     request_id: String,
     continuing: bool,
@@ -188,7 +191,13 @@ pub async fn send_agent_message(
         return Err(Error::Stale);
     }
     let target = providers
-        .chat_target(&request.edit_id, request.revision, &client)
+        .chat_target(
+            &request.edit_id,
+            &request.provider_id,
+            request.revision,
+            &request.choice,
+            &client,
+        )
         .map_err(|_| Error::Stale)?;
     let selected = selection.0.lock().map_err(|_| Error::Engine)?.clone();
     let (stop, cancel) = oneshot::channel();

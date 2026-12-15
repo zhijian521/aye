@@ -23,6 +23,8 @@ pub enum Error {
     KeyDialog,
     KeyRequired,
     InvalidKey,
+    DuplicateAlias,
+    ModelsUnavailable,
     Timeout,
     Network,
     Authentication,
@@ -36,22 +38,25 @@ pub enum Error {
 
 pub(super) type Result<T> = std::result::Result<T, Error>;
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Draft {
     name: String,
     base_url: String,
     model: String,
     alias: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    effort: Option<String>,
 }
 
 impl Draft {
-    fn validate(mut self) -> Result<Self> {
-        for (field, limit) in [
-            (&mut self.name, 80),
-            (&mut self.model, 160),
-            (&mut self.alias, 80),
-        ] {
+    fn validate(self) -> Result<Self> {
+        self.validate_fields(false)
+    }
+
+    fn validate_fields(mut self, allow_empty_model: bool) -> Result<Self> {
+        let model_optional = allow_empty_model && self.model.trim().is_empty();
+        for (field, limit) in [(&mut self.name, 80), (&mut self.alias, 80)] {
             *field = field.trim().to_owned();
             if field.is_empty()
                 || field.encode_utf16().count() > limit
@@ -59,6 +64,20 @@ impl Draft {
             {
                 return Err(Error::InvalidInput);
             }
+        }
+        self.model = self.model.trim().to_owned();
+        if !model_optional
+            && (self.model.is_empty()
+                || self.model.encode_utf16().count() > 160
+                || self.model.contains(char::is_control))
+        {
+            return Err(Error::InvalidInput);
+        }
+        if !matches!(
+            self.effort.as_deref(),
+            None | Some("low" | "medium" | "high" | "xhigh")
+        ) {
+            return Err(Error::InvalidInput);
         }
         let raw = self.base_url.trim();
         let authority = raw
@@ -106,13 +125,32 @@ impl Account {
     }
 }
 
+#[derive(Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Selection {
+    id: String,
+    version: u32,
+    key_id: String,
+}
+
+#[derive(Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Action {
+    Default,
+    Toggle,
+    Delete,
+    ToggleKey,
+    DeleteKey,
+}
+
 struct Editor {
     id: String,
     path: PathBuf,
     account: Option<(Account, u64)>,
     owner: String,
     saved: Option<Provider>,
-    pending: Option<Provider>,
+    pending: Option<(Option<Selection>, Provider)>,
+    tested: Option<(String, Draft, store::TestResult)>,
     testing: Option<tokio::task::AbortHandle>,
 }
 
@@ -125,18 +163,48 @@ impl Drop for Editor {
 }
 
 impl Editor {
-    fn resolve(&self, draft: Draft, credential_id: &str) -> Result<Provider> {
-        let draft = draft.validate()?;
-        let mut provider = self
-            .pending
-            .iter()
-            .chain(&self.saved)
-            .find(|p| p.credential_id == credential_id && p.draft.base_url == draft.base_url)
-            .cloned()
-            .ok_or(Error::KeyRequired)?;
-        provider.revision = self.saved.as_ref().map_or(0, |p| p.revision);
+    fn resolve(
+        &self,
+        draft: Draft,
+        credential_id: &str,
+        selection: Option<&Selection>,
+    ) -> Result<Provider> {
+        let mut provider =
+            if let Some((_, pending)) = self.pending.as_ref().filter(|(bound, p)| {
+                bound.as_ref() == selection && p.credential_id == credential_id
+            }) {
+                if let Some(selection) = selection {
+                    store::check_enabled(&store::open(&self.path)?, &self.owner, selection)?;
+                }
+                pending.clone()
+            } else {
+                let selection = selection
+                    .filter(|s| s.key_id == credential_id)
+                    .ok_or(Error::KeyRequired)?;
+                store::selected(&store::open(&self.path)?, &self.owner, selection)?
+            };
+        if provider.draft.base_url != draft.base_url {
+            return Err(Error::KeyRequired);
+        }
         provider.draft = draft;
         Ok(provider)
+    }
+
+    fn refresh(&mut self) -> Result<Opened> {
+        let mut db = store::open(&self.path)?;
+        super::chat::upgrade_history(&mut db, &self.owner).map_err(|_| Error::Storage)?;
+        let tx = db.transaction()?;
+        let provider = store::load(&tx, &self.owner)?;
+        let services = store::list(&tx, &self.owner)?;
+        tx.commit()?;
+        self.saved = provider.clone();
+        self.pending = None;
+        self.tested = None;
+        Ok(Opened {
+            edit_id: self.id.clone(),
+            provider,
+            services,
+        })
     }
 }
 
@@ -147,21 +215,28 @@ impl ProviderState {
     pub(super) fn chat_target(
         &self,
         id: &str,
+        provider_id: &str,
         revision: u32,
+        choice: &ChatChoice,
         client: &AccountHttp,
     ) -> Result<ChatTarget> {
         self.with(id, client, |editor| {
-            let saved = editor.saved.as_ref().ok_or(Error::Stale)?;
-            let current =
-                store::load(&store::open(&editor.path)?, &editor.owner)?.ok_or(Error::Stale)?;
-            if saved.id != current.id
-                || current.revision != revision
-                || saved.revision != revision
-                || saved.credential_id != current.credential_id
-            {
+            let selection = Selection {
+                id: provider_id.to_owned(),
+                key_id: choice.credential_id.clone(),
+                version: choice.version,
+            };
+            let current = store::selected(&store::open(&editor.path)?, &editor.owner, &selection)?;
+            if current.revision != revision {
                 return Err(Error::Stale);
             }
-            let draft = current.draft.clone().validate()?;
+            let draft = Draft {
+                model: choice.model.clone(),
+                effort: choice.effort.clone(),
+                ..current.draft.clone()
+            }
+            .validate()?;
+            let key = current.open_key(&editor.owner)?;
             Ok(ChatTarget {
                 storage: ChatStorage {
                     db: editor.path.clone(),
@@ -169,12 +244,16 @@ impl ProviderState {
                 },
                 binding: Binding {
                     account: editor.account.clone(),
-                    provider_id: current.id.clone(),
+                    provider_id: current.id,
                     revision,
+                    profile: ChatProfile {
+                        credential_id: current.credential_id,
+                        base_url: draft.base_url,
+                        model: draft.model,
+                        effort: draft.effort,
+                    },
                 },
-                key: current.open_key(&editor.owner)?,
-                base_url: draft.base_url,
-                model: draft.model,
+                key,
             })
         })
     }
@@ -186,7 +265,7 @@ impl ProviderState {
         client: &AccountHttp,
     ) -> Result<ChatStorage> {
         self.with(id, client, |editor| {
-            if editor.saved.as_ref().map(|saved| saved.revision) != Some(revision) {
+            if editor.saved.as_ref().map_or(0, |saved| saved.revision) != revision {
                 return Err(Error::Stale);
             }
             Ok(ChatStorage {
@@ -213,11 +292,31 @@ impl ProviderState {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct ChatChoice {
+    pub version: u32,
+    pub credential_id: String,
+    pub model: String,
+    pub effort: Option<String>,
+}
+
+#[derive(PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ChatProfile {
+    pub credential_id: String,
+    pub base_url: String,
+    pub model: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+}
+
 #[derive(PartialEq)]
 pub(super) struct Binding {
     pub account: Option<(Account, u64)>,
     pub provider_id: String,
     pub revision: u32,
+    pub profile: ChatProfile,
 }
 
 impl Binding {
@@ -238,8 +337,6 @@ pub(super) struct ChatTarget {
     pub storage: ChatStorage,
     pub binding: Binding,
     pub key: zeroize::Zeroizing<Vec<u8>>,
-    pub base_url: String,
-    pub model: String,
 }
 
 #[derive(Serialize)]
@@ -247,6 +344,7 @@ pub(super) struct ChatTarget {
 pub struct Opened {
     edit_id: String,
     provider: Option<Provider>,
+    services: Vec<store::Service>,
 }
 
 #[tauri::command]
@@ -272,18 +370,19 @@ pub fn open_agent_provider(
         .map_err(|_| Error::Storage)?;
     fs::create_dir_all(&directory).map_err(|_| Error::Storage)?;
     let path = directory.join("agent.sqlite3");
-    let provider = store::load(&store::open(&path)?, &owner)?;
-    let edit_id = Uuid::new_v4().to_string();
-    *active = Some(Editor {
-        id: edit_id.clone(),
+    let mut editor = Editor {
+        id: Uuid::new_v4().to_string(),
         owner,
         account,
         path,
-        saved: provider.clone(),
+        saved: None,
         pending: None,
+        tested: None,
         testing: None,
-    });
-    Ok(Opened { edit_id, provider })
+    };
+    let opened = editor.refresh()?;
+    *active = Some(editor);
+    Ok(opened)
 }
 
 #[tauri::command]
@@ -303,8 +402,9 @@ pub async fn enter_agent_key(
     edit_id: String,
     draft: Draft,
     english: bool,
+    selection: Option<Selection>,
 ) -> Result<Option<String>> {
-    let draft = draft.validate()?;
+    let draft = draft.validate_fields(true)?;
     let address = draft.base_url.clone();
     state.with(&edit_id, &client, |_| Ok(()))?;
     let parent = window.hwnd().map_err(|_| Error::KeyDialog)?.0 as isize;
@@ -314,14 +414,14 @@ pub async fn enter_agent_key(
             .map_err(|_| Error::KeyDialog)??;
     let Some(key) = key else { return Ok(None) };
     state.with(&edit_id, &client, |editor| {
-        let id = editor
-            .saved
+        let id = selection
             .as_ref()
-            .map(|p| p.id.clone())
+            .map(|s| s.id.clone())
             .unwrap_or_else(|| Uuid::new_v4().to_string());
         let pending = Provider::bind(&editor.owner, id, draft, &key)?;
         let credential_id = pending.credential_id.clone();
-        editor.pending = Some(pending);
+        editor.pending = Some((selection, pending));
+        editor.tested = None;
         Ok(Some(credential_id))
     })
 }
@@ -333,16 +433,58 @@ pub async fn test_agent_provider(
     edit_id: String,
     draft: Draft,
     credential_id: String,
+    selection: Option<Selection>,
 ) -> Result<u64> {
+    let (provider, task) = state.with(&edit_id, &client, |editor| {
+        if editor.testing.is_some() {
+            return Err(Error::Stale);
+        }
+        let provider = editor.resolve(draft.validate()?, &credential_id, selection.as_ref())?;
+        let key = provider.open_key(&editor.owner)?;
+        let input = provider.draft.clone();
+        let task =
+            tokio::spawn(
+                async move { connection::test(&input, key, Duration::from_secs(20)).await },
+            );
+        editor.testing = Some(task.abort_handle());
+        Ok((provider, task))
+    })?;
+    let result = task.await.unwrap_or(Err(Error::Stale));
+    state.with(&edit_id, &client, |editor| {
+        editor.testing = None;
+        let tested = store::TestResult::now(result.as_ref().ok().copied())?;
+        if let Some(selection) = selection.as_ref().filter(|s| s.key_id == credential_id) {
+            let db = store::open(&editor.path)?;
+            let saved = store::selected(&db, &editor.owner, selection)?;
+            if saved.draft == provider.draft {
+                store::tested(&db, &editor.owner, &saved, &tested)?;
+            }
+        }
+        editor.tested = Some((credential_id, provider.draft, tested));
+        result
+    })
+}
+
+#[tauri::command]
+pub async fn list_agent_models(
+    state: State<'_, ProviderState>,
+    client: State<'_, AccountHttp>,
+    edit_id: String,
+    draft: Draft,
+    credential_id: String,
+    selection: Option<Selection>,
+) -> Result<Vec<String>> {
     let task = state.with(&edit_id, &client, |editor| {
         if editor.testing.is_some() {
             return Err(Error::Stale);
         }
-        let provider = editor.resolve(draft, &credential_id)?;
+        let provider = editor.resolve(
+            draft.validate_fields(true)?,
+            &credential_id,
+            selection.as_ref(),
+        )?;
         let key = provider.open_key(&editor.owner)?;
-        let task = tokio::spawn(async move {
-            connection::test(&provider.draft, key, Duration::from_secs(20)).await
-        });
+        let task = tokio::spawn(async move { connection::models(&provider.draft, key).await });
         editor.testing = Some(task.abort_handle());
         Ok(task)
     })?;
@@ -353,6 +495,13 @@ pub async fn test_agent_provider(
     })
 }
 
+#[derive(Serialize)]
+pub struct Saved {
+    #[serde(flatten)]
+    saved: Provider,
+    catalog: Opened,
+}
+
 #[tauri::command]
 pub async fn save_agent_provider(
     state: State<'_, ProviderState>,
@@ -360,13 +509,46 @@ pub async fn save_agent_provider(
     edit_id: String,
     draft: Draft,
     credential_id: String,
-) -> Result<Provider> {
+    selection: Option<Selection>,
+) -> Result<Saved> {
     state.with(&edit_id, &client, |editor| {
-        let provider = editor.resolve(draft, &credential_id)?;
+        if editor.testing.is_some() {
+            return Err(Error::Stale);
+        }
+        let provider = editor.resolve(draft.validate()?, &credential_id, selection.as_ref())?;
         provider.open_key(&editor.owner)?;
-        let saved = store::save(&mut store::open(&editor.path)?, &editor.owner, provider)?;
-        editor.saved = Some(saved.clone());
-        editor.pending = None;
-        Ok(saved)
+        let mut db = store::open(&editor.path)?;
+        let tested = editor
+            .tested
+            .as_ref()
+            .filter(|(id, input, _)| *id == credential_id && *input == provider.draft)
+            .map(|(_, _, result)| result);
+        let saved = store::save(&mut db, &editor.owner, provider, selection.as_ref(), tested)?;
+        Ok(Saved {
+            saved,
+            catalog: editor.refresh()?,
+        })
+    })
+}
+
+#[tauri::command]
+pub fn manage_agent_provider(
+    state: State<'_, ProviderState>,
+    client: State<'_, AccountHttp>,
+    edit_id: String,
+    selection: Selection,
+    action: Action,
+) -> Result<Opened> {
+    state.with(&edit_id, &client, |editor| {
+        if editor.testing.is_some() {
+            return Err(Error::Stale);
+        }
+        store::manage(
+            &mut store::open(&editor.path)?,
+            &editor.owner,
+            &selection,
+            action,
+        )?;
+        editor.refresh()
     })
 }

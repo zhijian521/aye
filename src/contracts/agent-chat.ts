@@ -1,6 +1,17 @@
+import type { ProviderDraft } from './agent-provider'
+
+export interface ChatProfile {
+  baseUrl: string
+  credentialId: string
+  model: string
+  effort?: ProviderDraft['effort']
+}
+
 export interface AgentMessage {
   editId: string
+  providerId: string
   revision: number
+  choice: Omit<ChatProfile, 'baseUrl'> & { version: number }
   chatId: string
   requestId: string
   continuing: boolean
@@ -23,6 +34,8 @@ export interface AgentChat {
 }
 
 export interface ChatSummary {
+  providerId: string
+  profile: ChatProfile | null
   id: string
   title: string
   updated: number

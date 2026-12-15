@@ -37,6 +37,7 @@ pub(super) struct Engine {
     scratch: Option<tempfile::TempDir>,
     pub directory: Uuid,
     pub thread: String,
+    effort: Option<String>,
     next_id: u64,
 }
 
@@ -155,7 +156,9 @@ impl Engine {
             .stdin(Stdio::piped())
             .args(["app-server", "--listen", "stdio://"]);
         // Always rebuild the managed config, including for credential-free reads.
-        let endpoint = setup.map_or("http://127.0.0.1:1/v1", |target| target.base_url.as_str());
+        let endpoint = setup.map_or("http://127.0.0.1:1/v1", |target| {
+            target.binding.profile.base_url.as_str()
+        });
         fs::write(home.join("config.toml"), config(endpoint)).map_err(|_| Error::Engine)?;
         if let Some(target) = setup {
             cmd.env(
@@ -172,6 +175,7 @@ impl Engine {
             scratch: Some(scratch),
             directory,
             thread: String::new(),
+            effort: setup.and_then(|target| target.binding.profile.effort.clone()),
             next_id: 1,
         };
         let init = engine
@@ -229,8 +233,9 @@ impl Engine {
             return Err(Error::HistoryMissing);
         }
         let mut engine = Self::launch(selected, &target.storage, directory, Some(target)).await?;
+        let model = &target.binding.profile.model;
         let mut params = json!({
-            "modelProvider":"aye", "model":target.model,
+            "modelProvider":"aye", "model":model,
             "cwd":work, "sandbox":"read-only", "approvalPolicy":"never",
             "baseInstructions":"You are a conversational assistant.",
             "developerInstructions":"Reply in plain text. Do not call tools or access files."
@@ -252,7 +257,7 @@ impl Engine {
             params["allowProviderModelFallback"] = json!(false);
             engine.call("thread/start", params).await?
         };
-        engine.thread = check_thread(&result, &work, &target.model)?;
+        engine.thread = check_thread(&result, &work, model)?;
         if existing.is_some_and(|entry| entry.thread != engine.thread) {
             return Err(Error::HistoryMissing);
         }
@@ -325,7 +330,7 @@ impl Engine {
             .call(
                 "turn/start",
                 json!({
-                    "threadId":self.thread, "environments":[], "input":[{"type":"text","text":text}]
+                    "threadId":self.thread, "environments":[], "effort":self.effort, "input":[{"type":"text","text":text}]
                 }),
             )
             .await?;

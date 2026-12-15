@@ -5,7 +5,9 @@ import type { AgentProvider } from '../contracts/agent-provider'
 export const desktopAgentProvider: AgentProvider = {
   open: account => invoke('open_agent_provider', { account }),
   close: editId => invoke('close_agent_provider', { editId }),
-  enter: (editId, draft, english) => invoke('enter_agent_key', { editId, draft, english }),
-  test: (editId, draft, credentialId) => invoke('test_agent_provider', { editId, draft, credentialId }),
-  save: (editId, draft, credentialId) => invoke('save_agent_provider', { editId, draft, credentialId }),
+  enter: (editId, draft, english, selection) => invoke('enter_agent_key', { editId, draft, english, selection }),
+  test: (editId, draft, credentialId, selection) => invoke('test_agent_provider', { editId, draft, credentialId, selection }),
+  models: (editId, draft, credentialId, selection) => invoke('list_agent_models', { editId, draft, credentialId, selection }),
+  save: (editId, draft, credentialId, selection) => invoke('save_agent_provider', { editId, draft, credentialId, selection }),
+  manage: (editId, selection, action) => invoke('manage_agent_provider', { editId, selection, action }),
 }

@@ -373,6 +373,7 @@ watch(() => props.session, () => {
 .today-task-list { max-block-size: 15rem; overflow: auto; }
 .task-item { padding-inline: 10px; gap: 8px; }
 .task-item > label { flex: 1; min-inline-size: 0; min-block-size: 42px; padding-block: 6px; }
+.task-item > :deep(.checkbox-field.is-sm) { font-size: 13px; }
 .task-item.is-completed :deep(.checkbox-field > span:last-child) { text-decoration: line-through; }
 .project-name { max-inline-size: 32%; }
 

@@ -406,7 +406,10 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
   /* Dense lists scroll inside the day instead of setting the height of the whole week. */
   contain: size;
   overflow: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
+.cell-tasks::-webkit-scrollbar { display: none; }
 .cell-count, .cell-add {
   border: 0;
   color: var(--zj-ui-muted);

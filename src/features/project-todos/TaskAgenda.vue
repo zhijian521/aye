@@ -222,6 +222,9 @@ defineExpose({ focusTask })
 .agenda-title:hover { text-decoration: underline; }
 .agenda-task span, .agenda-meta { color: var(--zj-muted); font-size: 12px; }
 .agenda-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-block-start: auto; padding-block-start: 6px; border-block-start: 1px solid var(--zj-border); }
+.agenda-meta :deep(time) { font-variant-numeric: tabular-nums; }
+.agenda-meta :deep(.agenda-date-due) { color: var(--zj-ink); font-size: 13px; }
+.agenda-meta :deep(.agenda-date-due.is-overdue) { color: var(--zj-status-danger-ink, #772c31); }
 .agenda-plan-action { --zj-icon-size: 15px; color: var(--zj-muted); }
 .agenda-plan-action:is(:hover, :focus-visible) { color: var(--zj-ink); }
 .plan-description { margin: 0; }

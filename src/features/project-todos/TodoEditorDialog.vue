@@ -279,10 +279,12 @@ async function moveTask(offset: MoveOffset) {
         maxlength="80" required :readonly="busy || archivedEditor" />
       <template v-if="editor.type === 'task'">
         <p v-if="editTask?.completedOn" class="task-completed-date"><time :datetime="editTask.completedOn">{{ t('todos.completedOn', { date: formatDateKey(editTask.completedOn) }) }}</time></p>
-        <div class="task-field-pair">
-          <SelectField v-model="editor.destinationProjectId" :label="t('todos.projectField')" :options="destinations" :disabled="busy || archivedEditor" />
+        <SelectField v-model="editor.destinationProjectId" :label="t('todos.projectField')" :options="destinations" :disabled="busy || archivedEditor" />
+        <div class="task-date-pair">
           <DateTimeField v-model="editor.plannedDate" :label="t('todos.plannedDate')"
             :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('todos.plannedDate') })" min="0001-01-01" max="9999-12-31" :readonly="busy || archivedEditor" />
+          <DateTimeField v-model="editor.dueDate" :label="t('todos.dueOptional')"
+            :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('todos.dueOptional') })" min="0001-01-01" max="9999-12-31" :readonly="busy || archivedEditor" />
         </div>
         <Disclosure v-model:open="showMore" class="task-more" :summary="t('todos.moreSettings')">
           <div class="task-more-fields">
@@ -303,8 +305,6 @@ async function moveTask(offset: MoveOffset) {
               </div>
             </fieldset>
             <div class="task-field-pair">
-              <DateTimeField v-model="editor.dueDate" :label="t('todos.dueOptional')"
-                :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('todos.dueOptional') })" min="0001-01-01" max="9999-12-31" :readonly="busy || archivedEditor" />
               <div class="task-link">
                 <TextField v-model="taskLinkInput" type="url" :label="t('todos.link')" placeholder="https://…" autocomplete="off"
                   :maxlength="taskLinkLimit" :readonly="busy || archivedEditor" :error="linkError" />
@@ -379,8 +379,8 @@ async function moveTask(offset: MoveOffset) {
 .task-checklist legend span { margin-inline-start: 5px; color: var(--zj-muted); }
 .task-checklist ul, .latest-version ul { list-style: none; margin: 0; padding: 0; }
 .task-checklist li { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-block-size: 28px; }
-.task-field-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 10px; align-items: start; }
-.task-field-pair > * { min-inline-size: 0; }
+.task-field-pair, .task-date-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 10px; align-items: start; }
+.task-field-pair > *, .task-date-pair > * { min-inline-size: 0; }
 .checklist-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .checklist-entry input { flex: 1 1 8rem; min-inline-size: 0; }
 .task-link { display: grid; gap: 4px; }

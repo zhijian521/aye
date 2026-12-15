@@ -123,6 +123,7 @@ test('home and the agenda agree on today, with working capture and completion fo
   await expect(agenda.getByRole('button', { name: '明天计划但今天截止', exact: true })).toBeVisible()
   await navigation(page).getByRole('button', { name: '首页', exact: true }).press('Enter')
   await expect(tasks.getByText('待办', { exact: true })).toBeVisible()
+  await expect(tasks.locator('.task-item .checkbox-field')).toHaveCSS('font-size', '13px')
   const completedTask = tasks.getByRole('checkbox', { name: '明天计划但今天截止' })
   await expect(completedTask).not.toHaveAttribute('aria-disabled', 'true')
   await completedTask.press('Space')

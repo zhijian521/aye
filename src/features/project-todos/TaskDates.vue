@@ -6,10 +6,14 @@ defineProps<{ task: Pick<ProjectTask, 'plan' | 'dueDate' | 'completedOn'>; overd
 </script>
 
 <template>
-  <time v-if="task.completedOn" :datetime="task.completedOn">{{ t('todos.completedOn', { date: formatDateKey(task.completedOn) }) }}</time>
-  <time v-if="task.plan?.date && task.plan.date !== task.dueDate" :datetime="task.plan.date">{{ t('todos.plannedOn', { date: formatDateKey(task.plan.date) }) }}</time>
-  <time v-if="task.dueDate" :datetime="task.dueDate" :class="{ 'is-overdue': overdue }">
+  <time v-if="task.dueDate" class="agenda-date-due" :datetime="task.dueDate" :class="{ 'is-overdue': overdue }">
     {{ t(task.plan?.date === task.dueDate ? 'todos.plannedAndDueOn' : 'todos.dueOn', { date: formatDateKey(task.dueDate) }) }}
+  </time>
+  <time v-if="task.plan?.date && task.plan.date !== task.dueDate" class="agenda-date-planned" :datetime="task.plan.date">
+    {{ t('todos.plannedOn', { date: formatDateKey(task.plan.date) }) }}
+  </time>
+  <time v-if="task.completedOn" class="agenda-date-completed" :datetime="task.completedOn">
+    {{ t('todos.completedOn', { date: formatDateKey(task.completedOn) }) }}
   </time>
 </template>
 

@@ -134,14 +134,14 @@ button.task-title:hover { text-decoration: underline; }
 .compact { align-content: start; gap: 2px; }
 .compact .calendar-task { grid-template-columns: 18px minmax(0, 1fr); gap: 2px; padding: 1px 3px 1px 1px; }
 .compact .task-check { inline-size: 18px; block-size: 18px; }
-.compact .calendar-task > .deadline-icon { inline-size: 10px; block-size: 10px; justify-self: center; margin: 4px 0 0; }
+.compact .calendar-task > .deadline-icon { inline-size: 13px; block-size: 13px; justify-self: center; margin: 2px 0 0; }
 .compact .task-title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   inline-size: 100%;
   overflow: hidden;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 18px;
 }
 .compact .task-title:focus-visible { outline-offset: -2px; }

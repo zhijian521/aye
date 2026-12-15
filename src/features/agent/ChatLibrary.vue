@@ -3,10 +3,11 @@ import { computed, ref, useId, watch } from 'vue'
 
 import { chatError, type ChatChange, type ChatError, type ChatSummary } from '../../contracts/agent-chat'
 import { formatDateTime, t } from '../../localization'
-import { Button, ConfirmDialog, Dialog, InlineNotice, SearchField, SelectField, TextField, ZhijianIcons } from '../../ui'
+import { Button, ConfirmDialog, Dialog, IconButton, InlineNotice, SearchField, SelectField, TextField, ZhijianIcons } from '../../ui'
 import type { ChatSession } from './chat'
 
 const props = defineProps<{ chat: ChatSession; editId: string; locked: boolean }>()
+const emit = defineEmits<{ select: [] }>()
 const { state } = props.chat
 const open = ref(false)
 const query = ref('')
@@ -56,15 +57,15 @@ async function apply(item: ChatSummary, change: ChatChange) {
 
 function select(item: ChatSummary) {
   open.value = false
+  emit('select')
   if (item.id !== state.current) void props.chat.select(item.id)
 }
 </script>
 
 <template>
-  <Button :disabled="locked || !editId" @click="open = true">
-    <template #icon><ZhijianIcons.FolderOpenIcon class="zj-icon" /></template>
-    {{ t('agent.library.open') }}<span v-if="state.unread.size">{{ t('agent.library.unreadCount', { count: state.unread.size }) }}</span>
-  </Button>
+  <IconButton size="sm" :icon="ZhijianIcons.FolderOpenIcon" :label="state.unread.size
+    ? t('agent.library.open') + ' · ' + t('agent.library.unreadCount', { count: state.unread.size })
+    : t('agent.library.open')" :title="t('agent.library.open')" :disabled="locked || !editId" @click="open = true" />
   <Dialog v-if="open" v-model:open="open" class="chat-library" :title="t('agent.library.open')" :dismissible="!state.managing"
     :close-label="t('common.closeDialog')">
     <div class="filters">

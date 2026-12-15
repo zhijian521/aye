@@ -3,7 +3,7 @@ import { ActionMenu, AppShell, Button, Checkbox, Dialog, DocumentTree, IconRail,
 import {
   ConfirmDialog, DataTable, DateTimeField, Disclosure, FileField, ProgressIndicator, TextareaField,
   type DataTableColumn, type DataTableRow, ActivityStrip, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart,
-  MessageHost, QueueItem, SearchField, SectionHeader, StatusRow, createMessageQueue, type MessageAction, type MessageOptions,
+  MessageHost, QueueItem, SearchField, SectionHeader, SidebarNav, StatusRow, createMessageQueue, type MessageAction, type MessageOptions,
   type ActivityMark, type DotDistributionPoint, type MetricComparison,
 } from 'zhijian-ui'
 import 'zhijian-ui/style.css'
@@ -32,6 +32,10 @@ type FlyoutTrigger = Parameters<NonNullable<InstanceType<typeof RailFlyout>['$sl
 type ActionMenuTrigger = Parameters<NonNullable<InstanceType<typeof ActionMenu>['$slots']['default']>>[0]
 type PageHeadingDescription = NonNullable<InstanceType<typeof PageHeading>['$slots']['description']>
 const pageHeadingDescription: PageHeadingDescription = () => [h('nav', '根目录')]
+const sidebarItemChildren: NonNullable<InstanceType<typeof SidebarNav>['$slots']['item-children']> =
+  ({ id }) => [h('ul', [h('li', id.toUpperCase())])]
+const sidebarItemActions: NonNullable<InstanceType<typeof SidebarNav>['$slots']['item-actions']> =
+  ({ id }) => [h('button', { type: 'button', 'aria-label': id.toUpperCase() })]
 
 export function resetSidebar(shell: InstanceType<typeof AppShell>) {
   shell.scrollSidebarToTop()
@@ -98,6 +102,7 @@ export const examples = [
   h(RailFlyout, { menu: flyout, onSelect: (id: string) => id }, {
     default: ({ triggerAttrs, openMenu }: FlyoutTrigger) => h('button', { ...triggerAttrs, onClick: openMenu }, '工作台'),
   }),
+  h(SidebarNav, { groups: flyout.groups, modelValue: 'overview' }, { 'item-actions': sidebarItemActions, 'item-children': sidebarItemChildren }),
   h(ActionMenu, { label: '卡片操作', items: [{ id: 'edit', label: '编辑' }] satisfies readonly ActionMenuItem[], onSelect: (id: string) => id }, {
     default: ({ triggerAttrs, openMenu }: ActionMenuTrigger) => h('button', { ...triggerAttrs, onClick: openMenu }, '更多操作'),
   }),

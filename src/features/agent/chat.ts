@@ -1,4 +1,4 @@
-import { computed, reactive } from 'vue'
+import { computed, reactive, ref } from 'vue'
 
 import { chatError, type AgentChat, type ChatAttachment, type ChatChange, type ChatError, type ChatProfile, type ChatSummary, type ChatTurn } from '../../contracts/agent-chat'
 import type { ProviderCatalog, SavedProvider, Service } from '../../contracts/agent-provider'
@@ -79,7 +79,9 @@ export function createAgentChat(bridge: AgentChat) {
   const canFork = computed(() => state.head != null && !state.hasAttachments && !!state.turns.length && state.turns.every(turn => !turn.error))
   let defaultService: SavedProvider | null = null
   let explicit = false
-  let editor = ''
+  const editorId = ref('')
+  const focusRequest = ref(0)
+  const switchingLocked = computed(() => state.managing || (!!state.active && !!(state.transfer || state.destination)))
   let generation = 0
   let initialized = false
   const sessions = new Map<string, string>()
@@ -124,7 +126,7 @@ export function createAgentChat(bridge: AgentChat) {
     initialized = false
     defaultService = null
     state.services = []
-    editor = ''
+    editorId.value = ''
     ++refreshId
     drafts.clear()
     positions.clear()
@@ -138,7 +140,7 @@ export function createAgentChat(bridge: AgentChat) {
   }
 
   async function select(id: string, target = defaultService) {
-    if (!editor || state.managing || (state.active && (state.transfer || state.destination))) return
+    if (!editorId.value || switchingLocked.value) return
     cancelTransfer()
     const current = ++generation
     const previous = draftKey(state.current, state.choice)
@@ -160,7 +162,7 @@ export function createAgentChat(bridge: AgentChat) {
     }
     state.loading = true
     try {
-      const turns = await bridge.read(editor, defaultService?.revision ?? 0, id)
+      const turns = await bridge.read(editorId.value, defaultService?.revision ?? 0, id)
       if (current === generation) {
         state.turns = turns
         state.unread.delete(id)
@@ -172,8 +174,14 @@ export function createAgentChat(bridge: AgentChat) {
     }
   }
 
+  function startNew() {
+    if (!editorId.value || switchingLocked.value) return
+    void select('')
+    ++focusRequest.value
+  }
+
   async function load(refreshOnly = false) {
-    if (!editor || (state.active && !refreshOnly)) return
+    if (!editorId.value || (state.active && !refreshOnly)) return
     const current = refreshOnly ? generation : ++generation
     const refresh = ++refreshId
     state.refreshFailed = false
@@ -182,7 +190,7 @@ export function createAgentChat(bridge: AgentChat) {
       state.loadError = undefined
     }
     try {
-      const entries = await bridge.list(editor, defaultService?.revision ?? 0)
+      const entries = await bridge.list(editorId.value, defaultService?.revision ?? 0)
       if (refresh !== refreshId || (!refreshOnly && current !== generation)) return
       for (const entry of entries) pending.delete(entry.id)
       state.stored = entries
@@ -211,8 +219,8 @@ export function createAgentChat(bridge: AgentChat) {
   }
 
   async function manage(entry: ChatSummary, change: ChatChange) {
-    if (!editor || state.managing || running.has(entry.id)) throw 'busy'
-    const id = editor
+    if (!editorId.value || state.managing || running.has(entry.id)) throw 'busy'
+    const id = editorId.value
     state.managing = true
     let cleanupFailed = false
     try {
@@ -220,7 +228,7 @@ export function createAgentChat(bridge: AgentChat) {
         if (pending.has(entry.id)) {
           if (change.action !== 'delete') throw 'busy'
           const entries = await bridge.list(id, defaultService?.revision ?? 0)
-          if (editor !== id) return
+          if (editorId.value !== id) return
           if (entries.some(row => row.id === entry.id)) {
             await load(true)
             throw 'stale'
@@ -233,7 +241,7 @@ export function createAgentChat(bridge: AgentChat) {
         if (error !== 'cleanupFailed') throw error
         cleanupFailed = true
       }
-      if (editor !== id) return
+      if (editorId.value !== id) return
       if (change.action === 'delete') {
         drafts.delete(entry.id)
         positions.delete(entry.id)
@@ -245,7 +253,7 @@ export function createAgentChat(bridge: AgentChat) {
       await load(true)
       if (cleanupFailed) throw 'cleanupFailed'
     } finally {
-      if (id === editor) state.managing = false
+      if (id === editorId.value) state.managing = false
     }
   }
 
@@ -256,12 +264,12 @@ export function createAgentChat(bridge: AgentChat) {
   }
 
   function detach(editId: string) {
-    if (editId !== editor) return
+    if (editId !== editorId.value) return
     ++generation
     ++refreshId
     state.vision = ''
     state.managing = false
-    editor = ''
+    editorId.value = ''
   }
 
   function bind(catalog: ProviderCatalog) {
@@ -282,8 +290,8 @@ export function createAgentChat(bridge: AgentChat) {
     if (!explicit && !state.current && !state.draft && !state.files.length) {
       state.choice = defaultService ? fromService(defaultService) : undefined
     }
-    if (editor === catalog.editId && (initialized || state.loading) && !(changed && state.loading)) return
-    editor = catalog.editId
+    if (editorId.value === catalog.editId && (initialized || state.loading) && !(changed && state.loading)) return
+    editorId.value = catalog.editId
     void load(initialized && !state.loading && !state.loadError)
   }
 
@@ -295,7 +303,7 @@ export function createAgentChat(bridge: AgentChat) {
 
   function chooseService(id: string) {
     const next = state.services.find(item => item.id === id && item.enabled)
-    if (!next || !editor || state.transfer || state.loading) return
+    if (!next || !editorId.value || state.transfer || state.loading) return
     if (state.current) {
       state.destination = service.value?.id === id ? undefined : next
       return
@@ -315,7 +323,7 @@ export function createAgentChat(bridge: AgentChat) {
 
   function confirmTransfer(mode: Transfer['mode'] | 'fresh', summary = '') {
     const next = state.destination
-    if (!editor || !next || state.active || state.loading || state.transfer) return
+    if (!editorId.value || !next || state.active || state.loading || state.transfer) return
     if (mode === 'fresh') {
       void select('', next)
       explicit = true
@@ -332,7 +340,7 @@ export function createAgentChat(bridge: AgentChat) {
   async function send(editId: string) {
     const question = state.draft.trim()
     const target = service.value
-    if (!target || !state.choice || !canSubmit.value || !editor || editId !== editor || !question
+    if (!target || !state.choice || !canSubmit.value || !editorId.value || editId !== editorId.value || !question
       || state.active || state.loading || state.loadError) return
     const choice = { ...state.choice, model: state.choice.model.trim() }
     const vision = state.vision
@@ -445,7 +453,7 @@ export function createAgentChat(bridge: AgentChat) {
     }
   }
 
-  return { state, temporary, service, key, current, receiving, canSubmit, canFork, imageTarget, needsImages, manage, hasDraft, bind, detach, select, chooseService, confirmTransfer, cancelTransfer,
+  return { state, editorId, focusRequest, switchingLocked, startNew, temporary, service, key, current, receiving, canSubmit, canFork, imageTarget, needsImages, manage, hasDraft, bind, detach, select, chooseService, confirmTransfer, cancelTransfer,
     configure, load, send, stop, reset }
 }
 

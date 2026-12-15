@@ -8,7 +8,7 @@ use tauri::{AppHandle, Manager, State, WebviewWindow};
 use uuid::Uuid;
 
 mod connection;
-mod store;
+pub(super) mod store;
 #[cfg(test)]
 mod tests;
 
@@ -41,12 +41,12 @@ pub(super) type Result<T> = std::result::Result<T, Error>;
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Draft {
-    name: String,
-    base_url: String,
-    model: String,
+    pub(super) name: String,
+    pub(super) base_url: String,
+    pub(super) model: String,
     alias: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    effort: Option<String>,
+    pub(super) effort: Option<String>,
 }
 
 impl Draft {
@@ -118,7 +118,11 @@ pub struct Account {
 }
 
 impl Account {
-    fn verified_session(&self, client: &AccountHttp) -> Result<u64> {
+    pub(super) fn identity(&self) -> (&str, &str) {
+        (&self.origin, &self.user_id)
+    }
+
+    pub(super) fn verified_session(&self, client: &AccountHttp) -> Result<u64> {
         client
             .verified_session(&self.origin, &self.user_id)
             .ok_or(Error::SignInRequired)
@@ -355,6 +359,22 @@ pub struct Opened {
     services: Vec<store::Service>,
 }
 
+pub(super) fn agent_storage(app: &AppHandle, account: Option<&Account>) -> Result<ChatStorage> {
+    let owner = account.map_or_else(
+        || "guest".to_owned(),
+        |account| serde_json::json!([account.origin, account.user_id]).to_string(),
+    );
+    let directory = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|_| Error::Storage)?;
+    fs::create_dir_all(&directory).map_err(|_| Error::Storage)?;
+    Ok(ChatStorage {
+        db: directory.join("agent.sqlite3"),
+        owner,
+    })
+}
+
 #[tauri::command]
 pub fn open_agent_provider(
     app: AppHandle,
@@ -364,25 +384,18 @@ pub fn open_agent_provider(
 ) -> Result<Opened> {
     let mut active = state.0.lock().map_err(|_| Error::Storage)?;
     *active = None;
-    let (owner, account) = match account {
-        Some(account) => {
+    let storage = agent_storage(&app, account.as_ref())?;
+    let account = account
+        .map(|account| -> Result<_> {
             let generation = account.verified_session(&client)?;
-            let owner = serde_json::json!([account.origin, account.user_id]).to_string();
-            (owner, Some((account, generation)))
-        }
-        None => ("guest".to_owned(), None),
-    };
-    let directory = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|_| Error::Storage)?;
-    fs::create_dir_all(&directory).map_err(|_| Error::Storage)?;
-    let path = directory.join("agent.sqlite3");
+            Ok((account, generation))
+        })
+        .transpose()?;
     let mut editor = Editor {
         id: Uuid::new_v4().to_string(),
-        owner,
+        owner: storage.owner,
         account,
-        path,
+        path: storage.db,
         saved: None,
         pending: None,
         tested: None,

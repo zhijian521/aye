@@ -24,6 +24,7 @@ mod engine;
 mod history;
 #[cfg(test)]
 mod tests;
+pub(super) use engine::propose_project_changes;
 pub(super) use history::upgrade_history;
 
 #[derive(Debug, Copy, Clone, PartialEq, Serialize, Deserialize)]

@@ -4,9 +4,15 @@ import type { Page } from '@playwright/test'
 import type { AgentEngineInfo } from '../src/contracts/agent-engine'
 import type { AgentMessage, ChatChange } from '../src/contracts/agent-chat'
 import type { AgentAccount, ProviderDraft, SavedProvider, Service, ProviderSelection } from '../src/contracts/agent-provider'
+import type { ProjectWork, WorkDecision, WorkInput } from '../src/contracts/agent-projects'
 
 const installed: AgentEngineInfo = { version: '0.177.4', path: 'C:\\Program Files\\Codex\\codex.exe', manual: false }
 const selected: AgentEngineInfo = { version: '0.178.0', path: 'D:\\本机 工具\\Codex\\codex.exe', manual: true }
+
+const agentSidebar = (page: Page) => page.getByRole('navigation', { name: /^(Agent 二级导航|Agent navigation)$/ })
+const chatHistory = (page: Page) => agentSidebar(page).getByRole('list', { name: '历史对话' })
+const newChat = (page: Page) => agentSidebar(page).getByRole('button', { name: '新对话', exact: true })
+const selectChat = (page: Page, id: string) => chatHistory(page).locator(`[data-session-id="${id}"]`).click()
 
 async function openAgent(page: Page, check: (reset: boolean) => Promise<AgentEngineInfo>, choose = () => true) {
   await page.exposeFunction('checkEngine', check)
@@ -23,6 +29,8 @@ async function openAgent(page: Page, check: (reset: boolean) => Promise<AgentEng
           if (command === 'check_agent_engine') return Reflect.get(window, 'checkEngine')(params.reset)
           const bridge = Reflect.get(window, 'providerRequest')
           if (command === 'list_agent_chats') return (bridge && await bridge(command, params)) ?? []
+          if (command === 'list_agent_project_work') return (bridge && await bridge(command, params)) ?? []
+          if (command === 'list_agent_projects') return (bridge && await bridge(command, params)) ?? { projects: [], services: [] }
           if (bridge && (command.includes('_agent_') || command === 'request_aye_account')) return bridge(command, params)
           if (command === 'open_agent_provider') return { editId: 'guest', provider: null, services: [] }
           return command === 'plugin:event|listen' ? 1 : false
@@ -36,7 +44,7 @@ async function openAgent(page: Page, check: (reset: boolean) => Promise<AgentEng
 
 async function openEngine(page: Page, check: (reset: boolean) => Promise<AgentEngineInfo>, choose = () => true) {
   await openAgent(page, check, choose)
-  await page.getByRole('button', { name: /引擎与服务|Engine and service/ }).click()
+  await agentSidebar(page).getByRole('button', { name: /Agent 设置|Agent settings/ }).click()
   return page.locator('.agent-engine')
 }
 
@@ -54,15 +62,26 @@ test('chat is the desktop entry before setup and links directly to the service f
   await expect(panel).toBeVisible()
 })
 
-test('planned Agent sections open placeholders from both sidebar states', async ({ page }) => {
+test('Agent workspace and settings open from expanded and collapsed navigation', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openAgent(page, async () => installed)
   const sidebar = page.getByRole('navigation', { name: 'Agent 二级导航' })
   const names = ['工程开发', '个人助手', '引擎管理', '记忆与扩展', '用量与诊断']
-  await expect(sidebar.getByRole('list', { name: '工作区' }).getByRole('button')).toHaveText(['对话', ...names.slice(0, 2)])
+  for (const name of ['对话', ...names.slice(0, 2)]) {
+    await expect(sidebar.getByRole('button', { name, exact: true })).toBeVisible()
+    await expect(sidebar.getByRole('button', { name: '折叠或展开' + name, exact: true })).toHaveAttribute('aria-expanded', 'true')
+  }
   await expect(sidebar.getByRole('list', { name: '设置' }).getByRole('button')).toHaveText(['Agent 设置', '服务商管理', ...names.slice(2)])
-  for (const name of names) {
+  const assistant = sidebar.getByRole('button', { name: '个人助手', exact: true })
+  await assistant.press('Enter')
+  const assistantPage = page.getByRole('region', { name: '个人助手', exact: true })
+  await expect(assistantPage.getByRole('heading', { level: 1, name: '个人助手' })).toBeInViewport()
+  await expect(assistantPage).toContainText('暂无助手会话')
+  await expect(sidebar.getByRole('list', { name: '助手会话' })).toHaveText('暂无助手会话')
+  await expect(assistant).toBeFocused()
+  await expect(assistant).toHaveAttribute('aria-current', 'page')
+  for (const name of names.slice(2)) {
     const entry = sidebar.getByRole('button', { name, exact: true })
     await entry.press('Enter')
     const content = page.getByRole('region', { name, exact: true })
@@ -72,12 +91,314 @@ test('planned Agent sections open placeholders from both sidebar states', async 
     await expect(entry).toBeFocused()
     await expect(entry).toHaveAttribute('aria-current', 'page')
   }
+  const assistantToggle = sidebar.getByRole('button', { name: '折叠或展开个人助手' })
+  await assistantToggle.press('Enter')
+  await expect(sidebar.getByRole('list', { name: '助手会话' })).toHaveCount(0)
+  await expect(sidebar.getByRole('list', { name: '工程会话' })).toBeVisible()
+  await expect(assistantToggle).toBeFocused()
   await page.getByRole('button', { name: '收起侧栏' }).click()
   await page.getByRole('button', { name: 'Agent', exact: true }).hover()
   const flyout = page.getByRole('navigation', { name: 'Aye Agent', exact: true })
   await flyout.getByRole('button', { name: '工程开发' }).click()
   await expect(page.getByRole('region', { name: '工程开发', exact: true })).toBeFocused()
   await expect(page.getByRole('button', { name: '展开侧栏' })).toBeVisible()
+})
+
+test('projects inspect local Git status, remember a default service and remove only the saved entry', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const displayPath = 'D:\\本机工程\\示例'
+  const project = { id: 'project', path: '\\\\?\\' + displayPath, serviceId: null as string | null }
+  const services = [
+    { id: 'service', name: '测试服务', enabled: true },
+    { id: 'disabled', name: '停用服务', enabled: false },
+  ]
+  let selected = false
+  let picks = 0
+  const calls: string[] = []
+  await page.exposeFunction('providerRequest', (command: string, params: { projectId?: string; action?: { type: string; serviceId: string } }) => {
+    if (command === 'open_agent_provider') return { editId: 'guest', provider: null, services: [] }
+    calls.push(command)
+    if (command === 'list_agent_projects') return { projects: selected ? [project] : [], services }
+    if (command === 'choose_agent_project') {
+      if (++picks === 1) return null
+      selected = true
+      return project
+    }
+    if (command === 'read_agent_project') {
+      expect(params.projectId).toBe(project.id)
+      return { state: 'changes', changes: [{ path: 'src/main.ts', staged: true, working: true, untracked: false }], truncated: false }
+    }
+    if (command === 'manage_agent_project') {
+      expect(params.projectId).toBe(project.id)
+      if (params.action?.type === 'forget') selected = false
+      if (params.action?.type === 'setService') project.serviceId = params.action.serviceId
+      return { projects: selected ? [project] : [], services }
+    }
+  })
+  await openAgent(page, async () => installed)
+  const development = page.getByRole('button', { name: '工程开发', exact: true })
+  await development.press('Enter')
+  const panel = page.getByRole('region', { name: '本机项目' })
+  const choose = agentSidebar(page).getByRole('button', { name: '添加工程目录' })
+  await expect(panel.getByText('还没有保存的项目。')).toBeVisible()
+  await choose.press('Enter')
+  await expect.poll(() => picks).toBe(1)
+  await expect(choose).toBeFocused()
+  await expect(panel.getByText('还没有保存的项目。')).toBeVisible()
+  await choose.press('Enter')
+  await expect(agentSidebar(page).getByRole('button', { name: '示例', exact: true })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: '任务说明' })).toBeFocused()
+  await page.locator('.project-details > summary').click()
+  await expect(panel.getByText(displayPath, { exact: true })).toBeVisible()
+  await expect(panel.getByText('src/main.ts')).toBeVisible()
+  await expect(panel.getByText('已暂存', { exact: true })).toBeVisible()
+  await expect(panel.getByText('未暂存', { exact: true })).toBeVisible()
+  const service = panel.getByLabel('项目默认服务')
+  await expect(service.locator('option[value="disabled"]')).toBeDisabled()
+  await service.selectOption('service')
+  await expect.poll(() => project.serviceId).toBe('service')
+  await page.getByRole('button', { name: '对话', exact: true }).press('Enter')
+  await development.press('Enter')
+  await expect(panel.getByLabel('项目默认服务')).toHaveValue('service')
+  await panel.getByRole('button', { name: '移出列表' }).press('Enter')
+  await expect(panel.getByRole('button', { name: '选择目录' })).toBeFocused()
+  await expect(panel.getByText('还没有保存的项目。')).toBeVisible()
+  expect(calls).not.toContain('send_agent_message')
+})
+
+test('project scans discard a previous account result after switching to the guest workspace', async ({ page }) => {
+  const origin = 'https://aye.example'
+  const user = { id: 'one', username: 'reader', nickname: '读者', role: 'member' }
+  await page.addInitScript(origin => {
+    localStorage.setItem('aye.account.service-origin', origin)
+    localStorage.setItem('aye.account.session', JSON.stringify({ origin, protectedToken: [1, 2] }))
+  }, origin)
+  let finishScan!: (result: unknown) => void
+  const oldScan = new Promise(resolve => { finishScan = resolve })
+  const project = { id: 'account-project', path: 'D:/账号工程', serviceId: null }
+  const guest = { id: 'guest-project', path: 'D:/访客工程', serviceId: null }
+  await page.exposeFunction('providerRequest', (command: string, args: ProviderRequest & { projectId?: string }) => {
+    if (command === 'request_aye_account') {
+      return args.request.operation === 'me' ? { status: 200, data: { user } } : { status: 503, data: {} }
+    }
+    if (command === 'open_agent_provider') return catalog('editor', null)
+    if (command === 'list_agent_projects') return { projects: [args.account ? project : guest], services: [] }
+    if (command === 'read_agent_project') {
+      return args.projectId === project.id ? oldScan : { state: 'unavailable', reason: 'notGit' }
+    }
+  })
+  await openAgent(page, async () => installed)
+  await page.getByRole('button', { name: '工程开发', exact: true }).press('Enter')
+  await page.locator('.project-details > summary').click()
+  const panel = page.getByRole('region', { name: '本机项目' })
+  await expect(panel.getByText(project.path)).toBeVisible()
+  await expect(panel.getByRole('button', { name: '刷新改动' })).toHaveAttribute('aria-disabled', 'true')
+  await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', {
+    key: 'aye.account.service-origin', newValue: 'https://new.example',
+  })))
+  await expect(panel.getByText(guest.path)).toBeVisible()
+  finishScan({ state: 'changes', changes: [{ path: 'old-account.txt', working: true }], truncated: false })
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await expect(panel).not.toContainText('old-account.txt')
+  await expect(panel).not.toContainText(project.path)
+  await expect(panel.getByText('此目录没有独立的 Git 仓库。')).toBeVisible()
+})
+
+test('project tasks return to their own approvals and show the applied edit and actual test receipt', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const projects = [
+    { id: 'one', path: 'D:/工程 A', serviceId: null },
+    { id: 'two', path: 'D:/工程 B', serviceId: null },
+  ]
+  const work: ProjectWork[] = []
+  const decisions: string[] = []
+  await page.exposeFunction('providerRequest', (command: string, args: ProviderRequest & {
+    input: WorkInput; workId: string; decision: WorkDecision; approval: string | null
+  }) => {
+    if (command === 'open_agent_provider') return catalog('editor', null)
+    if (command === 'list_agent_projects') return { projects, services: [] }
+    if (command === 'list_agent_project_work') return work
+    if (command === 'read_agent_project') return { state: 'changes', changes: [], truncated: false }
+    if (command === 'start_agent_project_work') {
+      const id = 'work-' + args.input.projectId
+      const result: ProjectWork = {
+        ...args.input, id, directory: projects.find(item => item.id === args.input.projectId)?.path ?? '',
+        service: '测试站', model: 'fixture', status: 'awaitingEdit',
+        approval: id + '-edit', expires: 9999999999,
+        edits: [{ path: 'number.txt', before: '0', after: '1', state: 'pending' }],
+        steps: ['修复预期数值，再运行验证。'], failure: null, checkResult: null,
+      }
+      work.push(result)
+      return result
+    }
+    if (command === 'decide_agent_project_work') {
+      const selected = work.find(item => item.id === args.workId)
+      if (!selected || args.approval !== selected.approval) throw Error('unexpected approval')
+      decisions.push(args.approval + '-' + args.decision)
+      if (args.decision === 'reconcile') {
+        selected.edits[0].state = 'changed'
+        return {
+          ...selected,
+          edits: [{ ...selected.edits[0], recoveryText: 'result=0\nuser edit stays\n' }],
+        }
+      }
+      if (args.decision === 'deny') {
+        selected.status = 'denied'
+        selected.approval = null
+      } else if (selected.status === 'awaitingEdit') {
+        selected.status = 'awaitingCheck'
+        selected.approval = selected.id + '-check'
+        selected.edits[0].state = 'applied'
+      } else {
+        selected.status = 'completed'
+        selected.approval = null
+        selected.checkResult = { exitCode: 0, output: 'passed', detail: 'sample-test-pass' }
+      }
+      return selected
+    }
+  })
+  await openAgent(page, async () => installed)
+  const development = page.getByRole('button', { name: '工程开发', exact: true })
+  await development.press('Enter')
+  const panel = page.locator('.project-work')
+  const sidebar = page.getByRole('navigation', { name: 'Agent 二级导航' })
+  const sessions = sidebar.getByRole('list', { name: '工程会话' })
+  const first = sessions.getByRole('button', { name: /^工程 A 的任务/ })
+  const second = sessions.getByRole('button', { name: /^工程 B 的任务/ })
+  async function launch(objective: string) {
+    const input = panel.getByLabel('任务说明')
+    await expect(input).toBeInViewport()
+    await input.fill(objective)
+    await expect(panel.getByRole('button', { name: '生成修改计划' })).toBeDisabled()
+    await panel.getByRole('button', { name: '文件与验证' }).click()
+    await panel.getByLabel('允许读取与编辑的文件').fill('number.txt')
+    await panel.getByLabel('本地验证').selectOption('wasm')
+    await panel.getByLabel('要验证的文件').fill('number.txt')
+    await panel.getByLabel('测试模块的相对路径').fill('test.wasm')
+    await expect(panel.getByRole('button', { name: '生成修改计划' })).toBeInViewport()
+    await panel.getByRole('button', { name: '生成修改计划' }).press('Enter')
+    await expect(panel.getByRole('heading', { name: objective })).toBeVisible()
+  }
+  await launch('工程 A 的任务')
+  await expect(first).toHaveAttribute('aria-current', 'true')
+  await expect(panel.getByText('修复预期数值，再运行验证。')).toBeVisible()
+  await sessions.getByRole('button', { name: '新建工程任务 · 工程 B' }).press('Enter')
+  await expect(panel.getByLabel('任务说明')).toBeFocused()
+  await launch('工程 B 的任务')
+  await expect(second).toHaveAttribute('aria-current', 'true')
+  await page.getByRole('button', { name: '对话', exact: true }).press('Enter')
+  await expect(sessions).toBeVisible()
+  await first.press('Enter')
+  await expect(first).toBeFocused()
+  await expect(first).toHaveAttribute('aria-current', 'true')
+  await expect(panel.getByRole('heading', { name: '工程 A 的任务' })).toBeInViewport()
+  await expect(panel.getByText('D:/工程 A · 测试站 · fixture')).toBeVisible()
+  await panel.getByRole('button', { name: '拒绝', exact: true }).press('Enter')
+  await expect(panel.getByText('已拒绝', { exact: true })).toBeVisible()
+  await expect(panel.locator('.work-title')).toBeFocused()
+  const projectB = sessions.getByRole('button', { name: '工程 B', exact: true })
+  await projectB.press('Enter')
+  await expect(second).toHaveCount(0)
+  await projectB.press('Enter')
+  await second.press('Enter')
+  await expect(second).toHaveAttribute('aria-current', 'true')
+  await panel.getByRole('button', { name: '允许写入一次', exact: true }).press('Enter')
+  await expect(panel.getByText('待审批验证', { exact: true })).toBeVisible()
+  await expect(panel.getByText('测试模块的相对路径 · test.wasm')).toBeVisible()
+  await panel.getByRole('button', { name: '允许运行一次验证', exact: true }).press('Enter')
+  await expect(panel.getByText('验证通过 · 退出码 0')).toBeVisible()
+  await expect(panel.getByText('sample-test-pass')).toBeVisible()
+  expect(decisions).toEqual(['work-one-edit-deny', 'work-two-edit-allow', 'work-two-check-allow'])
+  await panel.getByRole('button', { name: '重新核对文件' }).press('Enter')
+  await panel.locator('summary').filter({ hasText: '文件内容有变化' }).click()
+  await panel.getByText('查看写入前的完整原文').click()
+  await expect(panel.locator('pre').filter({ hasText: 'user edit stays' })).toBeVisible()
+})
+
+test('starting a fresh task in the same project clears the draft and keeps a late receipt in the sidebar', async ({ page }) => {
+  const project = { id: 'project', path: 'D:/工程', serviceId: null }
+  const task: ProjectWork = {
+    id: 'first-work', projectId: project.id, objective: '第一个任务', directory: project.path,
+    paths: ['number.txt'], check: { type: 'none' }, service: '测试站', model: 'fixture',
+    status: 'denied', approval: null, expires: 0, steps: [], edits: [], failure: null, checkResult: null,
+  }
+  let finish: (() => void) | undefined
+  let saved: ProjectWork[] = []
+  await page.exposeFunction('providerRequest', (command: string) => {
+    if (command === 'open_agent_provider') return catalog('editor', null)
+    if (command === 'list_agent_projects') return { projects: [project], services: [] }
+    if (command === 'list_agent_project_work') return saved
+    if (command === 'read_agent_project') return { state: 'changes', changes: [], truncated: false }
+    if (command === 'start_agent_project_work') {
+      return new Promise<ProjectWork>(resolve => {
+        finish = () => {
+          saved = [task]
+          resolve(task)
+        }
+      })
+    }
+  })
+  await openAgent(page, async () => installed)
+  const addTask = agentSidebar(page).getByRole('button', { name: '新建工程任务 · 工程' })
+  await addTask.press('Enter')
+  const objective = page.getByRole('textbox', { name: '任务说明' })
+  await objective.fill(task.objective)
+  const options = page.getByRole('button', { name: '文件与验证' })
+  const paths = page.getByRole('textbox', { name: '允许读取与编辑的文件' })
+  await options.click()
+  await paths.fill('number.txt')
+  const send = page.getByRole('button', { name: '生成修改计划' })
+  await send.press('Enter')
+  await expect.poll(() => !!finish).toBe(true)
+  await addTask.press('Enter')
+  await expect(objective).toBeFocused()
+  await expect(objective).toHaveValue('')
+  await expect(options).toHaveAttribute('aria-expanded', 'false')
+  await options.click()
+  await expect(paths).toHaveValue('')
+  await objective.fill('第二个任务')
+  finish?.()
+  await expect(agentSidebar(page).getByRole('button', { name: /^第一个任务/ })).toBeVisible()
+  await expect(objective).toHaveValue('第二个任务')
+})
+
+test('reopening engineering discards the old list response and schedules a single refresh', async ({ page }) => {
+  await page.clock.install()
+  const task: ProjectWork = {
+    id: 'current-work', projectId: 'project', objective: '当前任务', directory: 'D:/示例',
+    paths: ['number.txt'], check: { type: 'none' }, service: '测试站', model: 'fixture',
+    status: 'denied', approval: null, expires: 0, steps: [], edits: [], failure: null, checkResult: null,
+  }
+  let requests = 0
+  let finishFirst!: (result: ProjectWork[]) => void
+  await page.exposeFunction('providerRequest', (command: string) => {
+    if (command === 'open_agent_provider') return catalog('editor', null)
+    if (command === 'list_agent_projects') return { projects: [], services: [] }
+    if (command === 'list_agent_project_work') {
+      if (++requests === 1) return new Promise<ProjectWork[]>(resolve => { finishFirst = resolve })
+      return [task]
+    }
+  })
+  await openAgent(page, async () => installed)
+  const sidebar = page.getByRole('navigation', { name: 'Agent 二级导航' })
+  const development = sidebar.getByRole('button', { name: '工程开发', exact: true })
+  await development.press('Enter')
+  await expect.poll(() => requests).toBe(1)
+  await page.getByRole('button', { name: '对话', exact: true }).press('Enter')
+  const toggleEngineering = sidebar.getByRole('button', { name: '折叠或展开工程开发' })
+  await toggleEngineering.press('Enter')
+  await toggleEngineering.press('Enter')
+  await expect(sidebar.getByRole('button', { name: /^当前任务/ })).toBeVisible()
+  finishFirst([{ ...task, id: 'old-work', objective: '旧任务' }])
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await expect(sidebar.getByRole('button', { name: /^旧任务/ })).toHaveCount(0)
+  await page.clock.fastForward(3100)
+  await expect.poll(() => requests).toBe(3)
+  await toggleEngineering.press('Enter')
+  await page.clock.fastForward(3100)
+  expect(requests).toBe(3)
 })
 
 test('the engine check distinguishes model setup and keeps the selection on cancel', async ({ page }) => {
@@ -391,12 +712,15 @@ test('the chat composer sits below an unframed transcript and reveals model cont
   const composer = panel.locator('.chat-composer')
   const options = composer.getByRole('button', { name: '模型与服务选项' })
   const model = composer.getByLabel('模型 ID')
+  const hint = panel.getByText('对话保存在本机，发送可能产生费用。')
   await expect(panel).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(composer).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(send).toBeInViewport()
   await expect(model).toBeHidden()
+  await expect(hint).toBeHidden()
   await options.press('Enter')
   await expect(options).toHaveAttribute('aria-expanded', 'true')
+  await expect(hint).toBeVisible()
   await model.fill('example-model')
   await model.press('Escape')
   await expect(options).toBeFocused()
@@ -404,7 +728,7 @@ test('the chat composer sits below an unframed transcript and reveals model cont
   await expect(model).toBeHidden()
   await input.fill('在占位页之间切换时保留草稿')
   const sidebar = page.getByRole('navigation', { name: 'Agent 二级导航' })
-  await sidebar.getByRole('button', { name: '工程开发' }).click()
+  await sidebar.getByRole('button', { name: '工程开发', exact: true }).click()
   await sidebar.getByRole('button', { name: '对话', exact: true }).click()
   await expect(input).toHaveValue('在占位页之间切换时保留草稿')
   await expect(send).toBeInViewport()
@@ -455,7 +779,6 @@ test('chat keeps a single streaming reply across page switches and reconciles th
 
 test('concurrent first replies route updates, stops, and usage to their own chats', async ({ page }) => {
   const { panel, input } = await openChat(page)
-  await expect(panel).toContainText('当前对话未启用工具调用')
   await input.fill('第一段')
   await input.press('Enter')
   await page.evaluate(() => {
@@ -463,7 +786,7 @@ test('concurrent first replies route updates, stops, and usage to their own chat
     chat.first = { ...chat }
     chat.update(1, '第一段回复')
   })
-  await panel.getByRole('button', { name: '新对话' }).click()
+  await newChat(page).click()
   await expect(input).toBeEditable()
   await input.fill('第二段')
   await input.press('Enter')
@@ -471,11 +794,10 @@ test('concurrent first replies route updates, stops, and usage to their own chat
   await expect(panel.locator('.answer')).toHaveText('第二段回复')
   const ids = await page.evaluate(() => Reflect.get(window, 'chat').requests.map((r: AgentMessage) => r.chatId))
   expect(new Set(ids).size).toBe(2)
-  const history = panel.getByLabel('历史对话')
-  await history.selectOption(ids[0])
+  await selectChat(page, ids[0])
   await expect(panel.locator('.answer')).toHaveText('第一段回复')
   await panel.getByRole('button', { name: '停止生成' }).click()
-  await history.selectOption(ids[1])
+  await selectChat(page, ids[1])
   await expect(panel.getByRole('button', { name: '停止生成' })).toBeEnabled()
   await page.evaluate(() => {
     const chat = Reflect.get(window, 'chat')
@@ -486,7 +808,7 @@ test('concurrent first replies route updates, stops, and usage to their own chat
   await expect(panel.locator('.answer')).toHaveText('第二段完成')
   await expect(panel.locator('.receipt')).toContainText(current.baseUrl + ' · ' + current.model)
   await expect(panel.locator('.receipt')).toContainText('输入 27 · 输出 3 · 共 30 Token')
-  await history.selectOption(ids[0])
+  await selectChat(page, ids[0])
   await expect(panel).toContainText('已停止生成')
   await expect(panel.locator('.receipt')).toContainText('用量未知')
   await expect(panel.locator('.answer')).toHaveText('第一段回复')
@@ -509,7 +831,7 @@ test('switching account scope closes every live reply and ignores late success a
     const chat = Reflect.get(window, 'chat')
     chat.first = { ...chat }
   })
-  await panel.getByRole('button', { name: '新对话' }).click()
+  await newChat(page).click()
   await input.fill('第二段')
   await input.press('Enter')
   await expect(panel).toContainText('正在回复')
@@ -525,7 +847,7 @@ test('switching account scope closes every live reply and ignores late success a
   })
   await expect(panel.getByRole('log')).toBeHidden()
   await expect(panel).not.toContainText('迟到')
-  await expect(panel.getByLabel('历史对话')).toBeDisabled()
+  await expect(chatHistory(page).locator('[data-session-id]')).toHaveCount(0)
   await expect(input).toHaveValue('')
 })
 
@@ -636,8 +958,7 @@ test('recent history opens without sending, switches safely and continues the se
   await openAgent(page, async () => installed)
   const panel = page.locator('.agent-chat')
   const input = panel.getByLabel('消息', { exact: true })
-  const history = panel.getByLabel('历史对话')
-  const fresh = panel.getByRole('button', { name: '新对话' })
+  const fresh = newChat(page)
   await expect(panel.locator('.answer')).toHaveText('回答 a')
   await page.reload()
   await page.getByRole('button', { name: 'Agent', exact: true }).first().click()
@@ -645,9 +966,9 @@ test('recent history opens without sending, switches safely and continues the se
   expect(reads).toEqual(['a', 'a'])
   expect(calls).toHaveLength(0)
   await input.fill('继续甲')
-  await history.selectOption('b')
+  await selectChat(page, 'b')
   await expect(input).toBeDisabled()
-  await history.selectOption('a')
+  await selectChat(page, 'a')
   await expect(input).toHaveValue('继续甲')
   await expect(panel.locator('.answer')).toHaveText('回答 a')
   finishB()
@@ -656,14 +977,14 @@ test('recent history opens without sending, switches safely and continues the se
   expect(calls).toHaveLength(1)
   expect(calls[0]).toMatchObject({ chatId: 'a', providerId: current.id, continuing: true, revision: 1, text: '继续甲' })
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-  await history.selectOption('other')
+  await selectChat(page, 'other')
   await expect(panel.locator('.answer')).toHaveText('回答 other')
   await expect(input).toBeDisabled()
-  await history.selectOption('old')
+  await selectChat(page, 'old')
   await expect(panel.locator('.answer')).toHaveText('回答 old')
   await expect(panel).toContainText('之前的服务配置')
   await expect(input).toBeDisabled()
-  await history.selectOption('missing')
+  await selectChat(page, 'missing')
   await expect(panel.getByRole('alert')).toContainText('找不到对应的 Codex 历史记录')
   await expect(input).toBeDisabled()
   await fresh.click()
@@ -688,7 +1009,7 @@ test('a reply finishing off page refreshes history with the new editor and keeps
   await openAgent(page, async () => installed)
   const panel = page.locator('.agent-chat')
   const input = panel.getByLabel('消息', { exact: true })
-  await expect(panel.getByLabel('历史对话')).toBeDisabled()
+  await expect(chatHistory(page).locator('[data-session-id]')).toHaveCount(0)
   await input.fill('后台生成')
   await panel.getByRole('button', { name: '发送' }).click()
   await expect(panel).toContainText('正在回复')
@@ -848,7 +1169,7 @@ test('disabling the default retains read-only history until a provider is explic
   await panel.getByRole('button', { name: '停用服务商' }).click()
   await expect(panel.getByRole('button', { name: '测试连接' })).toBeDisabled()
   await page.getByRole('button', { name: '返回对话' }).click()
-  await chat.getByLabel('历史对话').selectOption('a')
+  await selectChat(page, 'a')
   await expect(chat.locator('.answer')).toHaveText('之前的回复')
   await expect(chat.getByLabel('消息', { exact: true })).toBeDisabled()
   await openServices(page)
@@ -920,14 +1241,14 @@ test('a running chat keeps its key and model when a new key becomes the default'
   await expect(key).toHaveValue(current.credentialId)
   await expect(model).toHaveValue('custom-a')
   await input.fill('草稿')
-  await chat.getByRole('button', { name: '新对话' }).click()
+  await newChat(page).click()
   await expect(key).toHaveValue(saved.credentialId)
   await expect(model).toHaveValue(current.model)
   await expect(effort).toHaveValue('auto')
   await input.fill('新问题')
   await input.press('Enter')
   await expect(chat.locator('.answer')).toHaveText('回复 2')
-  await chat.getByLabel('历史对话').selectOption(calls[0].chatId)
+  await selectChat(page, calls[0].chatId)
   await expect(input).toHaveValue('草稿')
   await expect(key).toHaveValue(current.credentialId)
   await expect(model).toHaveValue('custom-a')
@@ -1005,9 +1326,9 @@ test('history restores its own choices, same-site switching is explicit and a ne
   await expect(chat.locator('.answer')).toHaveText('新回复')
   expect(calls[1]).toMatchObject({ providerId: b.id, continuing: false, choice: { credentialId: 'b-key', model: 'model-b', effort: 'high' } })
   expect(calls[1].chatId).not.toBe('first')
-  await chat.getByLabel('历史对话').selectOption('first')
+  await selectChat(page, 'first')
   await expect(input).toHaveValue('原站草稿')
-  await chat.getByLabel('历史对话').selectOption('removed')
+  await selectChat(page, 'removed')
   await expect(chat).toContainText('请为这段对话选择可用的密钥')
   await input.fill('等待重选')
   await expect(chat.getByRole('button', { name: '发送' })).toBeDisabled()
@@ -1101,7 +1422,7 @@ test('summary starts an independent thread with only the reviewed text, preservi
   expect(requests[0].chatId).not.toBe('original')
   expect(requests[0].forkFrom).toBeUndefined()
   expect(JSON.stringify(requests)).not.toMatch(/原站|head-a/)
-  await chat.getByLabel('历史对话').selectOption('original')
+  await selectChat(page, 'original')
   await expect(input).toHaveValue('留在原站')
   await expect(chat.locator('.answer')).toHaveText('原站回复')
 })
@@ -1185,11 +1506,10 @@ async function openLibrary(page: Page) {
   })
   await openAgent(page, async () => installed)
   const chat = page.locator('.agent-chat')
-  const history = chat.getByLabel('历史对话')
   const input = chat.getByLabel('消息', { exact: true })
-  const library = chat.getByRole('button', { name: /会话管理/ })
+  const library = agentSidebar(page).getByRole('button', { name: /会话管理/ })
   await expect(chat.locator('.question')).toHaveText('alpha')
-  return { chat, input, history, library, changes, finish: () => finish() }
+  return { chat, input, library, changes, finish: () => finish() }
 }
 
 test('the transcript is the only page scroll area and uses a narrow scrollbar without arrows', async ({ page }) => {
@@ -1198,7 +1518,7 @@ test('the transcript is the only page scroll area and uses a narrow scrollbar wi
   const pageRegion = page.getByRole('main').getByRole('region', { name: '对话', exact: true }).first()
   const log = chat.getByRole('log')
   const composer = chat.locator('.chat-composer')
-  const heading = chat.getByRole('heading', { name: '对话', exact: true })
+  const heading = chat.getByRole('heading', { name: 'alpha', exact: true })
   const documentOverflow = () => page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)
 
   for (const [width, height] of [[700, 600], [1440, 900]]) {
@@ -1291,30 +1611,50 @@ test('chat library searches, groups, archives and confirms deletion in the narro
   await expect(chat.getByRole('log')).toBeHidden()
 })
 
-test('chat library restores scroll and drafts while a hidden reply marks only its own chat unread', async ({ page }) => {
-  const { chat, history, input, library, finish } = await openLibrary(page)
+test('sidebar chat sessions restore scroll, drafts and unread state without losing focus', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { chat, input, library, finish } = await openLibrary(page)
+  const sessions = page.getByRole('navigation', { name: 'Agent 二级导航' }).getByRole('list', { name: '历史对话' })
+  const alpha = sessions.getByRole('button', { name: /^alpha/ })
+  const beta = sessions.getByRole('button', { name: /^beta/ })
   const log = chat.getByRole('log')
   await log.evaluate(el => { el.scrollTop = 126; el.dispatchEvent(new Event('scroll')) })
   await expect(chat.getByRole('button', { name: '回到最新消息' })).toBeVisible()
   await input.fill('已存草稿')
-  await history.selectOption('beta')
+  await beta.press('Enter')
+  await expect(beta).toHaveAttribute('aria-current', 'true')
+  await expect(beta).toBeFocused()
   await expect(chat.locator('.answer')).toHaveText('其他会话')
-  await history.selectOption('alpha')
+  await alpha.press('Enter')
   await expect(input).toHaveValue('已存草稿')
   await expect.poll(() => log.evaluate(el => el.scrollTop)).toBe(126)
   await input.fill('追问')
   await input.press('Enter')
   await expect(chat).toContainText('正在回复')
-  await history.selectOption('beta')
+  await expect(alpha).toContainText('正在回复')
+  await beta.press('Enter')
   await expect(chat.locator('.answer')).toHaveText('其他会话')
   await input.fill('其他会话草稿')
   finish()
-  await expect(library).toContainText('1 条未读')
+  await expect(library).toHaveAccessibleName(/1 条未读/)
+  await expect(alpha).toContainText('未读')
+  await expect(beta).not.toContainText('未读')
   await expect(input).toHaveValue('其他会话草稿')
   await expect(chat.locator('.answer')).toHaveText('其他会话')
-  await history.selectOption('alpha')
+  await alpha.press('Enter')
   await expect(chat.locator('.answer').last()).toHaveText('后台完成')
-  await expect(library).not.toContainText('未读')
+  await expect(chat.getByRole('heading', { name: 'alpha', exact: true })).toBeVisible()
+  await expect(chat.getByRole('combobox', { name: '历史对话' })).toHaveCount(0)
+  await expect(chat.getByRole('button', { name: '引擎与服务' })).toHaveCount(0)
+  await expect(library).toHaveAccessibleName('会话管理')
+  await expect(alpha).not.toContainText('未读')
+  await expect(alpha).toBeFocused()
+  await newChat(page).press('Enter')
+  await expect(input).toBeFocused()
+  await expect(chat.locator('.answer')).toHaveCount(0)
+  await expect(input).toBeEmpty()
+  await beta.press('Enter')
+  await expect(input).toHaveValue('其他会话草稿')
 })
 
 test('chat Markdown keeps remote images inert and copies code and the complete answer', async ({ page }) => {

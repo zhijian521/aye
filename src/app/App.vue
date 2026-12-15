@@ -113,6 +113,8 @@ const contentLanguage = computed(() => page.value === 'fantasy-assistant' && !tr
 const renderContent = () => activePage.value.content({
   label: contentLabel.value, description: activePage.value.description, displayName: account.user.value?.nickname, homeDestinations, openExternal: desktop ? openDesktopTaskLink : undefined,
 })
+const renderSidebarItemChildren = ({ id }: { id: string }) => activePage.value.sidebar.renderItemChildren?.(id)
+const renderSidebarItemActions = ({ id }: { id: string }) => activePage.value.sidebar.renderItemActions?.(id)
 
 function selectSidebarItem(id: string) {
   const { subpage } = activePage.value
@@ -282,7 +284,14 @@ onUnmounted(() => {
           <component v-if="activePage.sidebar.render" :is="activePage.sidebar.render" :key="page" />
           <div v-else class="workspace-sidebar">
             <SidebarNav :key="page" class="zj-enter" :label="activePage.sidebar.label" :model-value="selectedSidebarItem"
-              :groups="activePage.sidebar.groups" @update:model-value="selectSidebarItem" />
+              :groups="activePage.sidebar.groups" @update:model-value="selectSidebarItem">
+              <template v-if="activePage.sidebar.renderItemActions" #item-actions="{ id }">
+                <component :is="renderSidebarItemActions" :id="id" />
+              </template>
+              <template v-if="activePage.sidebar.renderItemChildren" #item-children="{ id }">
+                <component :is="renderSidebarItemChildren" :id="id" />
+              </template>
+            </SidebarNav>
           </div>
         </div>
       </template>

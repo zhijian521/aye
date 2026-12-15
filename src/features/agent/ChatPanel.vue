@@ -2,12 +2,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 
 import type { AgentProvider } from '../../contracts/agent-provider'
-import { formatDateTime, t } from '../../localization'
-import { Button, InlineNotice, SelectField, ZhijianIcons } from '../../ui'
+import { t } from '../../localization'
+import { Button, InlineNotice, ZhijianIcons } from '../../ui'
 import ChatComposer from '../../shared/chat/ChatComposer.vue'
 import MarkdownDocument from '../../shared/markdown/MarkdownDocument.vue'
 import ChatAttachments from './ChatAttachments.vue'
-import ChatLibrary from './ChatLibrary.vue'
 import type { ChatSession } from './chat'
 import ChatSettings from './ChatSettings.vue'
 import ChatTransfer from './ChatTransfer.vue'
@@ -24,8 +23,7 @@ const props = defineProps<{
   dirty: boolean
 }>()
 const emit = defineEmits<{ setup: [focusProvider: boolean] }>()
-const { state, service, key, canSubmit, current: selected, receiving } = props.chat
-const switchingLocked = computed(() => state.managing || (!!state.active && !!(state.transfer || state.destination)))
+const { state, service, canSubmit, current: selected, receiving, switchingLocked, focusRequest } = props.chat
 const background = computed(() => [...state.running.keys()].filter(id => id !== state.current))
 const copied = ref('')
 const copyFailed = ref(false)
@@ -61,10 +59,6 @@ const modelOptionsId = useId()
 const optionsOpen = ref(false)
 const modelButton = useTemplateRef<InstanceType<typeof Button>>('modelButton')
 const modelLabel = computed(() => state.choice?.model.trim() || t('agent.chat.modelOptions'))
-const options = computed(() => state.chats.filter(chat => !chat.archived || chat.id === state.current).map(chat => ({
-  value: chat.id,
-  label: [state.running.has(chat.id) ? t('agent.chat.receiving') : '', state.unread.has(chat.id) ? t('agent.library.unread') : '', chat.group, chat.title || t('agent.chat.untitled'), formatDateTime(new Date(chat.updated).toISOString())].filter(Boolean).join(' · '),
-})))
 const previousConfig = computed(() => !!state.current && !service.value)
 const hasServices = computed(() => state.services.some(item => item.enabled && item.keys.some(key => key.enabled)))
 const canSend = computed(() => props.ready && canSubmit.value && !state.destination && !props.dirty && !!props.editId
@@ -108,11 +102,9 @@ watch(() => props.visible, visible => {
 watch([last, () => last.value?.answer, () => state.active], follow, { flush: 'post' })
 watch([() => props.visible, () => state.current, () => state.loading], restore, { flush: 'post' })
 
-async function newChat() {
-  await props.chat.select('')
-  await nextTick()
-  composer.value?.focus()
-}
+watch(focusRequest, () => {
+  if (props.visible) composer.value?.focus()
+}, { flush: 'post' })
 
 function send() {
   if (!canSend.value) return
@@ -128,18 +120,8 @@ function closeOptions() {
 <template>
   <section class="agent-chat" aria-labelledby="chat-title">
     <header class="chat-header">
-      <h1 id="chat-title">{{ t('agent.chat.title') }}</h1>
-      <span v-if="service && state.choice">{{ [service.name, key?.alias].filter(Boolean).join(' · ') }}</span>
-      <Button v-if="hasServices" size="sm" :disabled="switchingLocked" @click="newChat">
-        <template #icon><ZhijianIcons.PlusIcon class="zj-icon" /></template>
-        {{ t('agent.chat.fresh') }}
-      </Button>
-      <Button size="sm" variant="ghost" @click="emit('setup', false)">
-        <template #icon><ZhijianIcons.SettingsIcon class="zj-icon" /></template>
-        {{ t('agent.chat.setup') }}
-      </Button>
+      <h1 id="chat-title">{{ selected?.title || t('agent.chat.title') }}</h1>
     </header>
-    <p v-if="state.choice" class="address">{{ state.choice.baseUrl }} · {{ t('agent.chat.toolsOff') }}</p>
     <div v-if="!hasServices || !ready || dirty" class="setup">
       <p>{{ t('agent.title') }} · {{ engineStatus }}</p>
       <p v-if="!hasServices">{{ t(editId ? 'agent.chat.configure' : 'agent.chat.checkService') }}</p>
@@ -147,11 +129,6 @@ function closeOptions() {
       <Button v-if="!hasServices || !checking || dirty" variant="primary" @click="emit('setup', !hasServices || dirty)">
         {{ t(!hasServices || dirty ? 'agent.chat.configureButton' : 'agent.chat.engineButton') }}
       </Button>
-    </div>
-    <div v-if="hasServices || state.chats.length" class="history">
-      <SelectField :label="t('agent.chat.history')" :options="options" :disabled="switchingLocked || !options.length" truncate
-        :placeholder="t(options.length || state.loading ? 'agent.chat.fresh' : 'agent.chat.empty')" :model-value="selected?.id ?? ''" @update:model-value="chat.select" />
-      <ChatLibrary v-if="visible" :chat="chat" :edit-id="editId" :locked="switchingLocked || state.loading" />
     </div>
     <InlineNotice v-if="selected?.archived">{{ t('agent.library.archivedHint') }}</InlineNotice>
     <InlineNotice v-if="background.length" role="status">
@@ -210,10 +187,12 @@ function closeOptions() {
         </template>
         <div v-if="hasServices" v-show="optionsOpen" :id="modelOptionsId" class="model-options" @keydown.esc.stop="closeOptions">
           <ChatSettings :chat="chat" :api="api" :edit-id="editId" :dirty="dirty" />
+          <p>{{ t('agent.chat.toolsOff') }}</p>
+          <p>{{ t('agent.chat.hint') }}</p>
         </div>
       </ChatComposer>
-      <p v-if="receiving || (service && !state.loadError)" class="composer-status" role="status">
-        {{ t(receiving ? (state.stopping ? 'agent.chat.stopping' : 'agent.chat.receiving') : (last?.error ? 'agent.chat.nextFresh' : 'agent.chat.hint')) }}
+      <p v-if="receiving || (service && !state.loadError && last?.error)" class="composer-status" role="status">
+        {{ t(receiving ? (state.stopping ? 'agent.chat.stopping' : 'agent.chat.receiving') : 'agent.chat.nextFresh') }}
       </p>
       <InlineNotice v-if="state.stopFailed" tone="warning" role="alert">{{ t('agent.chat.stopFailed') }}</InlineNotice>
     </div>
@@ -225,12 +204,10 @@ function closeOptions() {
 .agent-chat { display: flex; flex: 1; flex-direction: column; min-inline-size: 0; min-block-size: 0; overflow-wrap: anywhere; }
 .chat-header { display: flex; align-items: center; flex-wrap: wrap; gap: 4px var(--zj-space-sm); }
 .chat-header h1 { margin: 0; font-size: var(--zj-heading-size, 18px); font-weight: 400; }
-.chat-header .zj-button:first-of-type { margin-inline-start: auto; }
 .setup { display: grid; justify-items: start; gap: 8px; margin-block-start: 14px; }
-.history, .inline-notice { margin-block-start: 14px; }
-p, header span { margin: 0; font-size: 12px; color: var(--zj-heading-muted); line-height: 1.6; }
-.address { margin-top: 4px; }
-.address, .receipt { user-select: text; }
+.inline-notice { margin-block-start: 14px; }
+p { margin: 0; font-size: 12px; color: var(--zj-heading-muted); line-height: 1.6; }
+.receipt { user-select: text; }
 .messages {
   /* Keep Markdown's absolutely positioned screen-reader status inside the transcript. */
   position: relative;
@@ -243,8 +220,6 @@ p, header span { margin: 0; font-size: 12px; color: var(--zj-heading-muted); lin
   scrollbar-gutter: stable;
   overflow-anchor: none;
 }
-.history { display: flex; gap: 8px; align-items: end; }
-.history :deep(.zj-field) { flex: 1; min-inline-size: 0; }
 .turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .copy { justify-self: start; }
 .answer.markdown-document { --md-padding: 0; --md-measure: 100%; --md-text: 14px; white-space: normal; }

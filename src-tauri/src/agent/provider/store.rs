@@ -134,11 +134,20 @@ fn read_provider(row: &rusqlite::Row<'_>) -> rusqlite::Result<Provider> {
 }
 
 pub fn load(db: &Connection, owner: &str) -> Result<Option<Provider>> {
+    load_for_project(db, owner, None)
+}
+
+pub(in crate::agent) fn load_for_project(
+    db: &Connection,
+    owner: &str,
+    id: Option<&str>,
+) -> Result<Option<Provider>> {
     Ok(db.query_row(
         "SELECT p.id,p.revision,p.name,p.base_url,p.model,c.id,c.alias,c.sealed,p.effort
          FROM providers p JOIN credentials c ON c.owner=p.owner AND c.provider_id=p.id AND c.id=p.credential_id
-         WHERE p.owner=?1 AND p.is_default=1 AND p.enabled=1 AND c.enabled=1",
-        [owner], read_provider,
+         WHERE p.owner=?1 AND ((?2 IS NULL AND p.is_default=1) OR p.id=?2)
+         AND p.enabled=1 AND c.enabled=1",
+        params![owner, id], read_provider,
     ).optional()?)
 }
 

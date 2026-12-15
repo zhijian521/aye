@@ -114,6 +114,99 @@ fn refuses_tool_events_and_classifies_stream_failures_without_remote_text() {
 
 const LONG_CHAT: usize = 32;
 
+#[test]
+#[ignore = "Requires signed Codex, uses a loopback model service and synthetic files"]
+fn local_codex_project_plan() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let fixture = tempfile::tempdir().unwrap();
+    let expected = r#"{"steps":["Update the sample"],"edits":[]}"#;
+    let server = thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut request = Reader::new(stream);
+        let mut lines = request.by_ref().lines().map(|line| line.unwrap());
+        assert!(lines.next().unwrap().starts_with("POST /v1/responses "));
+        let headers: Vec<_> = lines
+            .take_while(|line| !line.is_empty())
+            .map(|line| line.to_ascii_lowercase())
+            .collect();
+        assert!(headers
+            .iter()
+            .any(|line| line == "authorization: bearer synthetic-project-key"));
+        let size = headers
+            .iter()
+            .find_map(|line| line.strip_prefix("content-length: "))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let mut bytes = vec![0; size];
+        request.read_exact(&mut bytes).unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        let incoming = body["input"].to_string();
+        assert!(incoming.contains("AUTHORIZED-FIXTURE-TEXT"));
+        assert!(!incoming.contains("OUTSIDE-FIXTURE-TEXT"));
+        assert!(!incoming.contains("synthetic-project-key"));
+        assert!(body["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|tool| tool["name"] == "message_user"));
+        let mut response = request.into_inner();
+        write!(
+            response,
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
+        let item = json!({"type":"message","role":"assistant","id":"plan","status":"completed","content":[{"type":"output_text","text":expected,"annotations":[]}]});
+        for event in [
+            json!({"type":"response.created","response":{"id":"plan-response"}}),
+            json!({"type":"response.output_item.done","item":item}),
+            json!({"type":"response.completed","response":{"status":"completed","id":"plan-response","output":[item]}}),
+        ] {
+            write!(
+                response,
+                "event: {}\ndata: {event}\n\n",
+                event["type"].as_str().unwrap()
+            )
+            .unwrap();
+        }
+    });
+    fs::write(fixture.path().join("outside.txt"), "OUTSIDE-FIXTURE-TEXT").unwrap();
+    let target = ChatTarget {
+        images: false,
+        storage: ChatStorage {
+            db: fixture.path().join("agent.sqlite3"),
+            owner: "guest".into(),
+        },
+        binding: Binding {
+            account: None,
+            provider_id: "sample".into(),
+            revision: 1,
+            profile: ChatProfile {
+                credential_id: "sample-key".into(),
+                base_url,
+                model: "aye-test".into(),
+                effort: None,
+            },
+        },
+        key: zeroize::Zeroizing::new(b"synthetic-project-key".to_vec()),
+    };
+    let answer = tauri::async_runtime::block_on(async {
+        timeout(
+            Duration::from_secs(35),
+            propose_project_changes(None, target, "AUTHORIZED-FIXTURE-TEXT"),
+        )
+        .await
+    })
+    .unwrap()
+    .unwrap();
+    assert_eq!(answer, expected);
+    server.join().unwrap();
+}
+
 fn fake_site(listener: TcpListener, second_site: bool, paired: std::sync::Arc<std::sync::Barrier>) {
     let count = if second_site { 4 } else { 5 + LONG_CHAT };
     for index in 0..count {

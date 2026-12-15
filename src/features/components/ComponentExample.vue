@@ -49,6 +49,7 @@ const demoAction = ref('')
 const demoActionName = computed(() => demoActions.value.find(item => item.id === demoAction.value)?.label)
 const demoTabs = computed<readonly TabItem[]>(() => demoItems.value.map(({ id, label }) => ({ id, label })))
 const demoSelection = ref('overview')
+const demoDetails = ref(false)
 const demoName = computed(() => demoItems.value.find((item) => item.id === demoSelection.value)?.label ?? '')
 const shortcutItems = computed<readonly ShortcutItem[]>(() => [
   { id: 'overview', label: t('components.demo.overview'), icon: ZhijianIcons.HomeIcon, description: t('components.demo.overviewHint') },
@@ -130,7 +131,17 @@ function selectRailDemo(id: string) {
         <p class="demo-value" aria-live="polite">{{ demoActionName ? t('components.demo.selectedAction', { label: demoActionName }) : t('components.demo.openActionsHint') }}</p>
       </div>
       <div v-else-if="entry.id === 'SidebarNav'" class="compact-example">
-        <SidebarNav v-model="demoSelection" :groups="demoGroups" :label="t('components.demo.groupNav')" />
+        <SidebarNav v-model="demoSelection" :groups="demoGroups" :label="t('components.demo.groupNav')">
+          <template #item-actions="{ id }">
+            <IconButton v-if="id === 'activity'" size="sm" :icon="ZhijianIcons.ChevronDownIcon"
+              :label="t('components.demo.activityHint')" :aria-expanded="demoDetails" @click="demoDetails = !demoDetails" />
+          </template>
+          <template #item-children="{ id }">
+            <ul v-if="id === 'activity' && demoDetails" class="demo-nav-children">
+              <li>{{ t('components.demo.activityHint') }}</li>
+            </ul>
+          </template>
+        </SidebarNav>
         <p class="demo-value" aria-live="polite">{{ t('components.demo.selectedNav', { label: demoName }) }}</p>
       </div>
       <div v-else-if="entry.id === 'SidebarToggle'" class="toggle-example">
@@ -305,6 +316,7 @@ import 'zhijian-ui/style.css'</code></pre>
 .rail-example { display: grid; grid-template-columns: 58px 1fr; align-items: start; gap: 18px; min-height: 178px; }
 .rail-example .rail { height: 100%; }
 .rail-example p, .demo-value { margin: 0; color: var(--zj-heading-muted); }
+.demo-nav-children { margin: 0 0 8px; padding-inline-start: 2em; color: var(--zj-muted); font-size: 12px; }
 .shortcut-example { display: grid; gap: 12px; }
 .compact-example { display: grid; gap: 12px; width: min(100%, 420px); }
 .account-example { width: max-content; max-width: 100%; margin-top: 8px; padding: 7px 9px; border: 1px solid var(--zj-border); border-radius: 6px; background: var(--zj-search-quiet); overflow-wrap: anywhere; }

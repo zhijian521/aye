@@ -18,6 +18,7 @@ fn main() {
             "list_agent_models",
             "send_agent_message",
             "list_agent_chats",
+            "manage_agent_chat",
             "read_agent_chat",
             "stop_agent_turn",
             "close_agent_chat",

@@ -58,9 +58,8 @@ const dirty = computed(() => {
 const locked = computed(() => !!busy.value || service.value?.enabled === false || key.value?.enabled === false)
 const canEnter = computed(() => !locked.value && !!(baseUrl.value && form.value.name.trim() && form.value.alias.trim()))
 const ready = computed(() => canEnter.value && !!credentialId.value && !!form.value.model.trim())
-const canManage = computed(() => !busy.value && !props.running && !dirty.value)
+const canManage = computed(() => !busy.value && !dirty.value)
 const canSetDefault = computed(() => !locked.value && !dirty.value && !!key.value)
-const waitSave = computed(() => props.running && !!service.value && (!!key.value || addressChanged.value))
 const invalidUrl = computed(() => !!form.value.baseUrl.trim() && !baseUrl.value)
 const keyStatus = computed(() => {
   if (credentialId.value) return credentialId.value === key.value?.id ? 'bound' : 'entered'
@@ -292,10 +291,10 @@ async function run(action: 'enter' | 'test' | 'models' | 'save') {
           {{ t(busy === 'test' ? 'agent.testing' : 'agent.test') }}
         </Button>
         <Button v-if="isDefault && !dirty && !hasChat" variant="primary" :disabled="!!busy" @click="emit('chat')">{{ t('agent.chat.start') }}</Button>
-        <Button v-else-if="dirty || !service || !key" variant="primary" :loading="busy === 'save'" :disabled="waitSave || (!ready && busy !== 'save')"
+        <Button v-else-if="dirty || !service || !key" variant="primary" :loading="busy === 'save'" :disabled="!ready && busy !== 'save'"
           @click="addressChanged ? confirming = 'address' : run('save')">{{ t('agent.save') }}</Button>
       </div>
-      <p v-if="waitSave && dirty">{{ t('agent.chat.waitSave') }}</p>
+      <p v-if="running && service">{{ t('agent.chat.revokeHint') }}</p>
       <p v-else-if="hasChat && (addressChanged || (pending && key))">{{ t('agent.chat.resetOnSave') }}</p>
       <p v-else-if="hasChat && !dirty && service">{{ t('agent.switchHint') }}</p>
       <div v-if="service" class="key-row">

@@ -154,6 +154,7 @@ fn rotation_is_atomic_and_stale_editors_cannot_overwrite_a_newer_revision() {
         pending: Some((Some(selection.clone()), next.clone())),
         tested: None,
         testing: None,
+        vision: None,
     };
     assert!(matches!(
         editor.resolve(next.draft.clone(), &saved.credential_id, Some(&selection)),
@@ -498,6 +499,66 @@ fn adding_and_rotating_spare_keys_preserves_primary_and_rolls_back_alias_conflic
 }
 
 #[test]
+fn image_probe_sends_only_a_generated_swatch_and_requires_the_right_color() {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    for success in [true, false] {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/v1", listener.local_addr().unwrap());
+        let server = thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut input = BufReader::new(stream);
+            let mut lines = input.by_ref().lines().map(|line| line.unwrap());
+            assert!(lines.next().unwrap().starts_with("POST /v1/responses "));
+            let headers: Vec<_> = lines
+                .take_while(|line| !line.is_empty())
+                .map(|s| s.to_ascii_lowercase())
+                .collect();
+            let size: usize = headers
+                .iter()
+                .find_map(|s| s.strip_prefix("content-length: "))
+                .unwrap()
+                .parse()
+                .unwrap();
+            let mut bytes = vec![0; size];
+            input.read_exact(&mut bytes).unwrap();
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            let parts = body["input"][0]["content"].as_array().unwrap();
+            assert_eq!(parts.len(), 2);
+            let png = parts[1]["image_url"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("data:image/png;base64,")
+                .unwrap();
+            let image = image::load_from_memory(&STANDARD.decode(png).unwrap())
+                .unwrap()
+                .to_rgb8();
+            assert_eq!(image.dimensions(), (64, 64));
+            let color = match image.get_pixel(0, 0).0 {
+                [255, 0, 0] => "red",
+                [0, 255, 0] => "green",
+                [0, 0, 255] => "blue",
+                [255, 255, 0] => "yellow",
+                _ => panic!(),
+            };
+            let answer = if success { color } else { "unknown" };
+            let reply=json!({"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":answer}]}]}).to_string();
+            write!(
+                input.get_mut(),
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+                reply.len()
+            )
+            .unwrap();
+        });
+        let result = tauri::async_runtime::block_on(connection::test_image(
+            &draft(&base),
+            Zeroizing::new(b"synthetic".to_vec()),
+        ));
+        server.join().unwrap();
+        assert_eq!(result.is_ok(), success);
+    }
+}
+
+#[test]
 fn models_request_is_explicit_and_only_returns_unique_ids() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}/v1", listener.local_addr().unwrap());
@@ -550,6 +611,7 @@ fn chat_resolves_explicit_keys_and_freezes_each_request_across_default_changes()
         pending: None,
         tested: None,
         testing: None,
+        vision: None,
     };
     editor.refresh().unwrap();
     let state = ProviderState(Mutex::new(Some(editor)));
@@ -560,10 +622,29 @@ fn chat_resolves_explicit_keys_and_freezes_each_request_across_default_changes()
         model: "custom".into(),
         effort: Some("medium".into()),
     };
-    let resolve =
-        |id: &str, choice: &ChatChoice| state.chat_target("editor", id, 1, choice, &client);
+    let resolve = |id: &str, choice: &ChatChoice| {
+        state.chat_target("editor", id, 1, choice, &client, |target| target)
+    };
     assert!(matches!(resolve(&b.id, &choice), Err(Error::Stale)));
     let frozen = resolve(&a.id, &choice).unwrap();
+    assert!(!frozen.images);
+    state
+        .with("editor", &client, |editor| {
+            editor.vision = Some((
+                Selection {
+                    id: a.id.clone(),
+                    version: 1,
+                    key_id: a.credential_id.clone(),
+                },
+                choice.model.clone(),
+            ));
+            Ok(())
+        })
+        .unwrap();
+    assert!(resolve(&a.id, &choice).unwrap().images);
+    choice.model = "another".into();
+    assert!(!resolve(&a.id, &choice).unwrap().images);
+    choice.model = "custom".into();
     let pick = Selection {
         id: b.id.clone(),
         version: 1,
@@ -574,6 +655,7 @@ fn chat_resolves_explicit_keys_and_freezes_each_request_across_default_changes()
     assert!(matches!(resolve(&a.id, &choice), Err(Error::Stale)));
     choice.version = 2;
     let resumed = resolve(&a.id, &choice).unwrap();
+    assert!(!resumed.images);
     assert!(resumed.binding == frozen.binding);
     assert_eq!(frozen.binding.profile.model, "custom");
     assert_eq!(frozen.binding.profile.base_url, "https://a.example");

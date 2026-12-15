@@ -4594,6 +4594,7 @@ dependencies = [
 name = "zhijian-workbench"
 version = "0.1.2"
 dependencies = [
+ "base64 0.23.1",
  "futures-util",
  "image",
  "reqwest",

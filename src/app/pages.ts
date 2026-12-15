@@ -303,8 +303,8 @@ export function createWorkspacePages({
         items: desktop ? [agentChat, agentServices, agentOverview] : [agentOverview, agentChat],
       }] },
       subpage: { selected: agentPage, resetOnEntry: agentEntry },
-      content: ({ description }) => h(AgentPage, {
-        description, chat, engine: desktop ? desktopAgentEngine : undefined,
+      content: ({ description, openExternal }) => h(AgentPage, {
+        description, chat, openExternal, engine: desktop ? desktopAgentEngine : undefined,
         showChat: agentPage.value === agentChat.id,
         showServices: agentPage.value === agentServices.id,
         onChat: () => { agentPage.value = agentChat.id },

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import type { AgentEngineInfo } from '../src/contracts/agent-engine'
-import type { AgentMessage } from '../src/contracts/agent-chat'
+import type { AgentMessage, ChatChange } from '../src/contracts/agent-chat'
 import type { AgentAccount, ProviderDraft, SavedProvider, Service, ProviderSelection } from '../src/contracts/agent-provider'
 
 const installed: AgentEngineInfo = { version: '0.177.4', path: 'C:\\Program Files\\Codex\\codex.exe', manual: false }
@@ -19,6 +19,7 @@ async function openAgent(page: Page, check: (reset: boolean) => Promise<AgentEng
         transformCallback: () => 1,
         invoke: async (command: string, params: { reset: boolean }) => {
           if (command === 'choose_agent_engine') return Reflect.get(window, 'chooseEngine')()
+          if (command === 'open_project_task_link') return Reflect.set(window, 'openedLink', Reflect.get(params, 'url'))
           if (command === 'check_agent_engine') return Reflect.get(window, 'checkEngine')(params.reset)
           const bridge = Reflect.get(window, 'providerRequest')
           if (command === 'list_agent_chats') return (bridge && await bridge(command, params)) ?? []
@@ -373,6 +374,113 @@ test('chat keeps a single streaming reply across page switches and reconciles th
   await page.evaluate(() => Reflect.get(window, 'chat').resolve('<b>纯文本</b>'))
   await expect(panel.locator('.answer')).toHaveText(['第一段完成', '<b>纯文本</b>'])
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
+
+test('concurrent first replies route updates, stops, and usage to their own chats', async ({ page }) => {
+  const { panel, input } = await openChat(page)
+  await expect(panel).toContainText('当前对话未启用工具调用')
+  await input.fill('第一段')
+  await input.press('Enter')
+  await page.evaluate(() => {
+    const chat = Reflect.get(window, 'chat')
+    chat.first = { ...chat }
+    chat.update(1, '第一段回复')
+  })
+  await panel.getByRole('button', { name: '新对话' }).click()
+  await expect(input).toBeEditable()
+  await input.fill('第二段')
+  await input.press('Enter')
+  await page.evaluate(() => Reflect.get(window, 'chat').update(1, '第二段回复'))
+  await expect(panel.locator('.answer')).toHaveText('第二段回复')
+  const ids = await page.evaluate(() => Reflect.get(window, 'chat').requests.map((r: AgentMessage) => r.chatId))
+  expect(new Set(ids).size).toBe(2)
+  const history = panel.getByLabel('历史对话')
+  await history.selectOption(ids[0])
+  await expect(panel.locator('.answer')).toHaveText('第一段回复')
+  await panel.getByRole('button', { name: '停止生成' }).click()
+  await history.selectOption(ids[1])
+  await expect(panel.getByRole('button', { name: '停止生成' })).toBeEnabled()
+  await page.evaluate(() => {
+    const chat = Reflect.get(window, 'chat')
+    if (chat.stopped !== chat.requests[0].requestId) throw new Error('wrong stop target')
+    chat.first.reject('stopped')
+    chat.resolve({ answer: '第二段完成', usage: { inputTokens: 27, cachedInputTokens: 7, outputTokens: 3, reasoningOutputTokens: 1, totalTokens: 30 } })
+  })
+  await expect(panel.locator('.answer')).toHaveText('第二段完成')
+  await expect(panel.locator('.receipt')).toContainText(current.baseUrl + ' · ' + current.model)
+  await expect(panel.locator('.receipt')).toContainText('输入 27 · 输出 3 · 共 30 Token')
+  await history.selectOption(ids[0])
+  await expect(panel).toContainText('已停止生成')
+  await expect(panel.locator('.receipt')).toContainText('用量未知')
+  await expect(panel.locator('.answer')).toHaveText('第一段回复')
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
+
+test('switching account scope closes every live reply and ignores late success and failure', async ({ page }) => {
+  const { panel, input } = await openChat(page)
+  await page.evaluate(() => {
+    const closed: string[] = []
+    const handle = Reflect.get(window, 'providerRequest')
+    Object.assign(window, { closedChats: closed, providerRequest: (command: string, args: { chatId: string }) => {
+      if (command === 'close_agent_chat') closed.push(args.chatId)
+      return handle(command, args)
+    } })
+  })
+  await input.fill('第一段')
+  await input.press('Enter')
+  await page.evaluate(() => {
+    const chat = Reflect.get(window, 'chat')
+    chat.first = { ...chat }
+  })
+  await panel.getByRole('button', { name: '新对话' }).click()
+  await input.fill('第二段')
+  await input.press('Enter')
+  await expect(panel).toContainText('正在回复')
+  await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', {
+    key: 'aye.account.service-origin', newValue: 'https://next.example',
+  })))
+  await expect.poll(() => page.evaluate(() => new Set(Reflect.get(window, 'closedChats')).size)).toBe(2)
+  await page.evaluate(() => {
+    const chat = Reflect.get(window, 'chat')
+    chat.first.update(2, '迟到内容')
+    chat.first.resolve('迟到结果')
+    chat.reject('timeout')
+  })
+  await expect(panel.getByRole('log')).toBeHidden()
+  await expect(panel).not.toContainText('迟到')
+  await expect(panel.getByLabel('历史对话')).toBeDisabled()
+  await expect(input).toHaveValue('')
+})
+
+test('disabling a key during a reply discards its late result and restores the question', async ({ page }) => {
+  let finish!: (text: string) => void
+  const item = service(current)
+  await page.exposeFunction('providerRequest', (command: string, args: ProviderRequest) => {
+    if (command === 'open_agent_provider') return catalog('editor', current)
+    if (command === 'send_agent_message') return new Promise<string>(resolve => { finish = resolve })
+    if (command === 'manage_agent_provider') {
+      expect(args.action).toBe('toggleKey')
+      item.keys[0].enabled = false
+      item.credentialId = ''
+      item.version++
+      return { editId: 'editor', provider: null, services: [item] }
+    }
+  })
+  await openAgent(page, async () => installed)
+  const chat = page.locator('.agent-chat')
+  const input = chat.getByLabel('消息', { exact: true })
+  await input.fill('仅等待本轮')
+  await input.press('Enter')
+  await expect(chat).toContainText('正在回复')
+  const panel = await openServices(page)
+  await panel.getByRole('button', { name: '停用密钥' }).click()
+  await expect(panel.getByRole('button', { name: '启用密钥' })).toBeVisible()
+  finish('已撤销的回复')
+  await page.getByRole('button', { name: '返回对话' }).click()
+  await expect(chat).toContainText('本轮已停止')
+  await expect(chat).not.toContainText('已撤销的回复')
+  await expect(input).toHaveValue('仅等待本轮')
+  await expect(chat.getByRole('button', { name: '发送' })).toBeDisabled()
 })
 
 test('chat waits for stop confirmation, preserves partial output and restores a failed draft', async ({ page }) => {
@@ -825,4 +933,304 @@ test('history restores its own choices, same-site switching is explicit and a ne
   await expect(chat.getByRole('button', { name: '发送' })).toBeDisabled()
   await chat.getByLabel('Key 别名').selectOption(a.credentialId)
   await expect(chat.getByRole('button', { name: '发送' })).toBeEnabled()
+})
+
+async function openTransfer(page: Page, send: (request: AgentMessage) => string | Promise<string>) {
+  await page.setViewportSize({ width: 700, height: 600 })
+  const a = service(current)
+  const b = service({ ...current, id: 'b', name: '第二站', baseUrl: 'https://second.example/v1',
+    credentialId: 'key-b', alias: '第二把', model: 'model-b' })
+  const requests: AgentMessage[] = []
+  const closed: string[] = []
+  await page.exposeFunction('providerRequest', (command: string, args: { request: AgentMessage; chatId: string }) => {
+    if (command === 'close_agent_chat') closed.push(args.chatId)
+    if (command === 'open_agent_provider') return { editId: 'editor', provider: a, services: [a, b] }
+    if (command === 'list_agent_chats') return [{ id: 'original', title: '原会话', head: 'head-a', providerId: a.id,
+      revision: 1, updated: Date.now(), profile: { baseUrl: a.baseUrl, credentialId: a.credentialId, model: a.model } }]
+    if (command === 'read_agent_chat') return [{ id: 'turn', question: '原站问题', answer: '原站回复' }]
+    if (command === 'send_agent_message') {
+      requests.push(args.request)
+      return send(args.request)
+    }
+  })
+  await openAgent(page, async () => installed)
+  const chat = page.locator('.agent-chat')
+  await expect(chat.locator('.answer')).toHaveText('原站回复')
+  const input = chat.getByLabel('消息', { exact: true })
+  const site = chat.getByLabel('服务商', { exact: true })
+  return { chat, input, site, dialog: page.getByRole('dialog'), requests, closed }
+}
+
+test('a switch during generation waits for completion and forks both ways in the same chat', async ({ page }) => {
+  let finish!: (text: string) => void
+  const { chat, input, site, dialog, requests } = await openTransfer(page, req => req.text === '处理中'
+    ? new Promise<string>(resolve => { finish = resolve }) : req.providerId + ' 回复')
+  await input.fill('处理中')
+  await input.press('Enter')
+  await expect(chat).toContainText('正在回复')
+  await site.selectOption('b')
+  await expect(chat).toContainText('下轮改用「第二站」')
+  await expect(dialog).toBeHidden()
+  await chat.getByRole('button', { name: '取消' }).click()
+  await expect(site).toHaveValue(current.id)
+  await site.selectOption('b')
+  finish('处理完成')
+  await expect(dialog).toContainText('2 轮历史')
+  await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused()
+  await expect(dialog.getByRole('button', { name: '携带历史继续' })).toBeInViewport()
+  await dialog.getByRole('button', { name: '携带历史继续' }).click()
+  await expect(chat).toContainText('完整历史和当前消息')
+  await expect(chat.getByLabel('Key 别名')).toHaveValue('key-b')
+  expect(requests).toHaveLength(1)
+  await input.fill('追问 B')
+  await input.press('Enter')
+  await expect(chat.locator('.answer').last()).toHaveText('b 回复')
+  await site.selectOption(current.id)
+  await dialog.getByRole('button', { name: '携带历史继续' }).click()
+  await input.fill('追问 A')
+  await input.press('Enter')
+  await expect(chat.locator('.answer')).toHaveText(['原站回复', '处理完成', 'b 回复', 'service 回复'])
+  expect(requests.map(req => req.providerId)).toEqual([current.id, 'b', current.id])
+  expect(requests.every(req => req.chatId === 'original' && req.continuing)).toBe(true)
+  expect(requests[1].forkFrom).toBe(requests[0].requestId)
+  expect(requests[2].forkFrom).toBe(requests[1].requestId)
+  expect(await chat.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
+
+test('summary starts an independent thread with only the reviewed text, preserving the original draft', async ({ page }) => {
+  const { chat, input, site, dialog, requests } = await openTransfer(page, () => '摘要回复')
+  await input.fill('留在原站')
+  await site.selectOption('b')
+  const confirm = dialog.getByRole('button', { name: '仅带已确认摘要' })
+  await expect(confirm).toBeDisabled()
+  await dialog.getByLabel('本地填写摘要').fill('授权摘要')
+  await confirm.click()
+  await expect(input).toHaveValue('授权摘要')
+  await chat.getByRole('button', { name: '返回原对话' }).click()
+  await expect(input).toHaveValue('留在原站')
+  await site.selectOption('b')
+  await expect(dialog.getByLabel('本地填写摘要')).toHaveValue('')
+  await dialog.getByLabel('本地填写摘要').fill('核对过的内容')
+  await confirm.click()
+  expect(requests).toHaveLength(0)
+  await input.press('Enter')
+  await expect(chat.locator('.answer')).toHaveText('摘要回复')
+  expect(requests).toHaveLength(1)
+  expect(requests[0]).toMatchObject({ text: '核对过的内容', continuing: false, providerId: 'b', summaryOnly: true })
+  expect(requests[0].chatId).not.toBe('original')
+  expect(requests[0].forkFrom).toBeUndefined()
+  expect(JSON.stringify(requests)).not.toMatch(/原站|head-a/)
+  await chat.getByLabel('历史对话').selectOption('original')
+  await expect(input).toHaveValue('留在原站')
+  await expect(chat.locator('.answer')).toHaveText('原站回复')
+})
+
+for (const [code, message] of [['protocol', '协议不兼容'], ['timeout', '等待回复超时'], ['serviceError', '模型服务未能完成请求']]) {
+  test('a failed fork keeps the source without fallback or retry on ' + code, async ({ page }) => {
+    const { chat, input, site, dialog, requests } = await openTransfer(page, req => {
+      if (req.providerId === 'b') throw code
+      return '原站继续'
+    })
+    await input.fill('原草稿')
+    await site.selectOption('b')
+    await dialog.getByRole('button', { name: '携带历史继续' }).click()
+    await input.fill('仅给 B 的追问')
+    await input.press('Enter')
+    await expect(chat.getByRole('alert')).toContainText(message)
+    await expect(chat.getByRole('alert')).toContainText('目标站可能已收到请求并计费')
+    await expect(input).toHaveValue('仅给 B 的追问')
+    await expect(chat.locator('.answer')).toHaveText('原站回复')
+    await chat.getByRole('button', { name: '返回原对话' }).click()
+    await expect(input).toHaveValue('原草稿')
+    await expect(site).toHaveValue(current.id)
+    expect(requests).toHaveLength(1)
+    expect(requests[0]).toMatchObject({ forkFrom: 'head-a', chatId: 'original', providerId: 'b' })
+    await input.press('Enter')
+    await expect(chat.locator('.answer')).toHaveText(['原站回复', '原站继续'])
+    expect(requests).toHaveLength(2)
+    expect(requests[1].forkFrom).toBeUndefined()
+  })
+}
+
+test('changing the Aye service closes the active summary thread and discards its late reply', async ({ page }) => {
+  let finish!: (text: string) => void
+  const { chat, input, site, dialog, requests, closed } = await openTransfer(page, () =>
+    new Promise<string>(resolve => { finish = resolve }))
+  await input.fill('原站私有草稿')
+  await site.selectOption('b')
+  await dialog.getByLabel('本地填写摘要').fill('确认摘要')
+  await dialog.getByRole('button', { name: '仅带已确认摘要' }).click()
+  await input.press('Enter')
+  await expect.poll(() => requests.length).toBe(1)
+  await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', {
+    key: 'aye.account.service-origin', newValue: 'https://new.example',
+  })))
+  await expect.poll(() => closed).toContain(requests[0].chatId)
+  finish('原账号迟到的回答')
+  await expect(chat).not.toContainText('原账号迟到的回答')
+  await expect(chat).not.toContainText('确认摘要')
+  await expect(input).toHaveValue('')
+})
+
+async function openLibrary(page: Page) {
+  await page.setViewportSize({ width: 700, height: 600 })
+  const entries = ['alpha', 'beta'].map(id => ({ id, group: '', archived: false, version: 0, head: id, title: id,
+    providerId: current.id, revision: 1, updated: Date.now(), profile: { baseUrl: current.baseUrl, credentialId: current.credentialId, model: current.model } }))
+  let finish!: () => void
+  let delivered = false
+  const changes: ChatChange[] = []
+  await page.exposeFunction('providerRequest', (command: string, args: { chatId: string; version: number; change: ChatChange }) => {
+    if (command === 'open_agent_provider') return catalog('editor', current)
+    if (command === 'list_agent_chats') return entries
+    if (command === 'read_agent_chat') {
+      const answer = args.chatId === 'alpha' ? '段落\n\n'.repeat(80) : '其他会话'
+      const turns = [{ id: 'first', question: args.chatId, answer }]
+      if (args.chatId === 'alpha' && delivered) turns.push({ id: 'second', question: '追问', answer: '后台完成' })
+      return turns
+    }
+    if (command === 'manage_agent_chat') {
+      const item = entries.find(item => item.id === args.chatId)!
+      expect(args.version).toBe(item.version)
+      item.version++
+      const change = args.change
+      changes.push(change)
+      if (change.action === 'delete') entries.splice(entries.indexOf(item), 1)
+      else if (change.action === 'edit') Object.assign(item, { title: change.title, group: change.group })
+      else item.archived = change.action === 'archive'
+    }
+    if (command === 'send_agent_message') return new Promise<string>(resolve => {
+      finish = () => { delivered = true; resolve('后台完成') }
+    })
+  })
+  await openAgent(page, async () => installed)
+  const chat = page.locator('.agent-chat')
+  const history = chat.getByLabel('历史对话')
+  const input = chat.getByLabel('消息', { exact: true })
+  const library = chat.getByRole('button', { name: /会话管理/ })
+  await expect(chat.locator('.question')).toHaveText('alpha')
+  return { chat, input, history, library, changes, finish: () => finish() }
+}
+
+test('chat library searches, groups, archives and confirms deletion in the narrow drawer', async ({ page }) => {
+  const { chat, library, input, changes } = await openLibrary(page)
+  await input.fill('草稿正文')
+  await library.click()
+  const drawer = page.getByRole('dialog', { name: '会话管理' })
+  await expect(drawer).toBeInViewport()
+  await drawer.getByRole('searchbox').fill('ALPHA')
+  await expect(drawer.locator('.entry')).toHaveCount(1)
+  await expect(drawer).toContainText('草稿')
+  await drawer.getByRole('button', { name: '编辑' }).click()
+  await drawer.getByLabel('会话标题').fill('方案整理')
+  await drawer.locator('form').getByLabel('分组').fill('收件箱')
+  await drawer.getByRole('button', { name: '保存' }).click()
+  await drawer.getByRole('searchbox').fill('')
+  await drawer.getByLabel('分组').selectOption('收件箱')
+  await expect(drawer.locator('.entry')).toHaveCount(1)
+  await drawer.getByRole('button', { name: '归档', exact: true }).click()
+  await expect(drawer).toContainText('没有匹配的会话')
+  await drawer.getByRole('button', { name: '已归档' }).click()
+  await drawer.getByRole('button', { name: '恢复' }).click()
+  await drawer.getByRole('button', { name: '最近对话' }).click()
+  await drawer.getByRole('button', { name: '删除对话' }).click()
+  const confirm = page.getByRole('dialog', { name: '删除对话' })
+  await expect(confirm).toContainText('全部历史分支')
+  await confirm.getByRole('button', { name: '取消' }).click()
+  await expect(drawer).toContainText('方案整理')
+  await drawer.getByRole('button', { name: '删除对话' }).click()
+  await confirm.getByRole('button', { name: '确认删除' }).click()
+  await expect(drawer).not.toContainText('方案整理')
+  await page.keyboard.press('Escape')
+  await expect(library).toBeFocused()
+  expect(changes.map(c => c.action)).toEqual(['edit', 'archive', 'restore', 'delete'])
+  await expect(input).toHaveValue('')
+  await expect(chat.getByRole('log')).toBeHidden()
+})
+
+test('chat library restores scroll and drafts while a hidden reply marks only its own chat unread', async ({ page }) => {
+  const { chat, history, input, library, finish } = await openLibrary(page)
+  const log = chat.getByRole('log')
+  await log.evaluate(el => { el.scrollTop = 126; el.dispatchEvent(new Event('scroll')) })
+  await expect(chat.getByRole('button', { name: '回到最新消息' })).toBeVisible()
+  await input.fill('已存草稿')
+  await history.selectOption('beta')
+  await expect(chat.locator('.answer')).toHaveText('其他会话')
+  await history.selectOption('alpha')
+  await expect(input).toHaveValue('已存草稿')
+  await expect.poll(() => log.evaluate(el => el.scrollTop)).toBe(126)
+  await input.fill('追问')
+  await input.press('Enter')
+  await expect(chat).toContainText('正在回复')
+  await history.selectOption('beta')
+  await expect(chat.locator('.answer')).toHaveText('其他会话')
+  await input.fill('其他会话草稿')
+  finish()
+  await expect(library).toContainText('1 条未读')
+  await expect(input).toHaveValue('其他会话草稿')
+  await expect(chat.locator('.answer')).toHaveText('其他会话')
+  await history.selectOption('alpha')
+  await expect(chat.locator('.answer').last()).toHaveText('后台完成')
+  await expect(library).not.toContainText('未读')
+})
+
+test('chat Markdown keeps remote images inert and copies code and the complete answer', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {
+    value: { writeText: async (text: string) => Reflect.set(window, 'copied', text) },
+  }))
+  const { panel, input } = await openChat(page)
+  await input.fill('例子')
+  await input.press('Enter')
+  await expect(panel).toContainText('正在回复')
+  const reply = '## 示例\n\n~~~js\nconst value = 1\n~~~\n\n![示意图](https://invalid.example/a.png)\n\n<b>文字</b> [文档](https://docs.example/)'
+  await page.evaluate(text => Reflect.get(window, 'chat').resolve(text), reply)
+  await expect(panel.locator('.answer h2')).toHaveText('示例')
+  await expect(panel.locator('.answer img,.answer b')).toHaveCount(0)
+  await panel.getByRole('link', { name: '文档' }).click()
+  expect(await page.evaluate(() => Reflect.get(window, 'openedLink'))).toBe('https://docs.example/')
+  await panel.getByRole('button', { name: '复制代码' }).click()
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, 'copied'))).toContain('const value = 1')
+  await panel.getByRole('button', { name: '复制回复' }).click()
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, 'copied'))).toBe(reply)
+})
+
+test('chat attachments bind the image probe to the destination and never enter a history fork', async ({ page }) => {
+  const requests: AgentMessage[] = []
+  const checks: object[] = []
+  const b = service({ ...current, id: 'b', name: '第二站', baseUrl: 'https://b.example/v1' })
+  await page.exposeFunction('providerRequest', (command: string, args: { request: AgentMessage; image: boolean }) => {
+    if (command === 'open_agent_provider') return { editId: 'editor', provider: current, services: [service(current), b] }
+    if (command === 'test_agent_provider') { checks.push(args); return 12 }
+    if (command === 'send_agent_message') { requests.push(args.request); return '回答' }
+  })
+  await openAgent(page, async () => installed)
+  const chat = page.locator('.agent-chat')
+  const upload = chat.locator('input[type=file]')
+  const input = chat.getByLabel('消息', { exact: true })
+  const send = chat.getByRole('button', { name: '发送', exact: true })
+  const testImage = chat.getByRole('button', { name: '检测图片能力' })
+  await input.fill('查看附件')
+  await upload.setInputFiles({ name: 'large.txt', mimeType: 'text/plain', buffer: Buffer.alloc(65537) })
+  await expect(chat.getByRole('alert')).toContainText('64 KiB')
+  const png = await page.evaluate(() => document.createElement('canvas').toDataURL('image/png').split(',')[1])
+  await upload.setInputFiles([{ name: 'sample.md', mimeType: 'text/plain', buffer: Buffer.from('只给当前站') },
+    { name: 'swatch.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') }])
+  await expect(chat.locator('.file')).toHaveCount(2)
+  await expect(send).toBeDisabled()
+  await testImage.click()
+  await expect(send).toBeEnabled()
+  expect(checks[0]).toMatchObject({ image: true, credentialId: current.credentialId })
+  expect(JSON.stringify(checks)).not.toMatch(/swatch|只给当前站/)
+  await chat.getByLabel('模型 ID').fill('another-model')
+  await expect(send).toBeDisabled()
+  await testImage.click()
+  await send.click()
+  await expect(chat.locator('.answer')).toHaveText('回答')
+  expect(requests[0].attachments?.map(item => item.name)).toEqual(['sample.md', 'swatch.png'])
+  await chat.getByLabel('服务商', { exact: true }).selectOption('b')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: '携带历史继续' })).toBeDisabled()
+  await expect(dialog).toContainText('历史中含附件')
+  await dialog.getByRole('button', { name: '新对话' }).click()
+  await expect(chat.locator('.file')).toHaveCount(0)
+  expect(requests).toHaveLength(1)
 })

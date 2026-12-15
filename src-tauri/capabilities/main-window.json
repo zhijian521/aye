@@ -16,6 +16,7 @@
     "allow-list-agent-models",
     "allow-send-agent-message",
     "allow-list-agent-chats",
+    "allow-manage-agent-chat",
     "allow-read-agent-chat",
     "allow-stop-agent-turn",
     "allow-close-agent-chat",

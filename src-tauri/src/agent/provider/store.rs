@@ -176,7 +176,11 @@ pub fn list(db: &Connection, owner: &str) -> Result<Vec<Service>> {
 
 // Version tracks edits to the catalog. Revision only changes when the actual
 // conversation target changes, so renaming a service or adding a spare key is safe.
-fn check(db: &Connection, owner: &str, selection: &Selection) -> Result<(Provider, bool)> {
+pub(super) fn check(
+    db: &Connection,
+    owner: &str,
+    selection: &Selection,
+) -> Result<(Provider, bool)> {
     let row = db.query_row(
         "SELECT id,revision,name,base_url,model,credential_id,'',x'',effort,enabled FROM providers
          WHERE owner=?1 AND id=?2 AND version=?3",

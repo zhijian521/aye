@@ -43,7 +43,7 @@ export interface AgentProvider {
   open(account: AgentAccount | null): Promise<ProviderCatalog>
   close(editId: string): Promise<void>
   enter(editId: string, draft: ProviderDraft, english: boolean, selection: ProviderSelection | null): Promise<string | null>
-  test(editId: string, draft: ProviderDraft, credentialId: string, selection: ProviderSelection | null): Promise<number>
+  test(editId: string, draft: ProviderDraft, credentialId: string, selection: ProviderSelection | null, image?: boolean): Promise<number>
   models(editId: string, draft: ProviderDraft, credentialId: string, selection: ProviderSelection | null): Promise<string[]>
   save(editId: string, draft: ProviderDraft, credentialId: string, selection: ProviderSelection | null): Promise<SavedProvider & { catalog: ProviderCatalog }>
   manage(editId: string, selection: ProviderSelection, action: ProviderAction): Promise<ProviderCatalog>

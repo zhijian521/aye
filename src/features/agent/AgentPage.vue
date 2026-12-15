@@ -11,6 +11,7 @@ import type { ChatSession } from './chat'
 
 const props = defineProps<{
   description: string
+  openExternal?: (url: string) => Promise<void>
   engine?: AgentEngine
   provider?: AgentProvider
   chat?: ChatSession
@@ -24,7 +25,7 @@ const info = ref<AgentEngineInfo>()
 const target = ref<SavedProvider | null>(null)
 const editId = ref('')
 const dirty = ref(false)
-const running = computed(() => !!props.chat?.state.active)
+const running = computed(() => !!props.chat?.state.running.size)
 const workspace = useTemplateRef<HTMLElement>('workspace')
 
 async function setup(focusProvider: boolean) {
@@ -119,7 +120,7 @@ async function choose() {
       <p role="status" class="engine-detail">{{ t('agent.chat.desktop') }}</p>
     </SurfacePanel>
     <ChatPanel v-if="chat" v-show="showChat" :visible="showChat" :chat="chat" :api="provider" :edit-id="editId" :dirty="dirty"
-      :ready="!!info && !choosing && !checking" :checking="checking || choosing" :engine-status="status" @setup="setup" />
+      :ready="!!info && !choosing && !checking" :checking="checking || choosing" :engine-status="status" :open-external="openExternal" @setup="setup" />
     <SurfacePanel v-show="!showChat && !showServices" as="section" variant="glass" class="agent-engine" aria-labelledby="engine-title">
       <header class="engine-header">
         <div class="agent-mark" aria-hidden="true"><ZhijianIcons.AgentIcon class="zj-icon" /></div>

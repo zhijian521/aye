@@ -1,4 +1,4 @@
-use super::key_dialog;
+use super::{chat::ChatState, key_dialog};
 use crate::account::AccountHttp;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -152,6 +152,7 @@ struct Editor {
     pending: Option<(Option<Selection>, Provider)>,
     tested: Option<(String, Draft, store::TestResult)>,
     testing: Option<tokio::task::AbortHandle>,
+    vision: Option<(Selection, String)>,
 }
 
 impl Drop for Editor {
@@ -212,14 +213,15 @@ impl Editor {
 pub struct ProviderState(Mutex<Option<Editor>>);
 
 impl ProviderState {
-    pub(super) fn chat_target(
+    pub(super) fn chat_target<T>(
         &self,
         id: &str,
         provider_id: &str,
         revision: u32,
         choice: &ChatChoice,
         client: &AccountHttp,
-    ) -> Result<ChatTarget> {
+        reserve: impl FnOnce(ChatTarget) -> T,
+    ) -> Result<T> {
         self.with(id, client, |editor| {
             let selection = Selection {
                 id: provider_id.to_owned(),
@@ -237,7 +239,12 @@ impl ProviderState {
             }
             .validate()?;
             let key = current.open_key(&editor.owner)?;
-            Ok(ChatTarget {
+            let images = editor
+                .vision
+                .as_ref()
+                .is_some_and(|(checked, model)| checked == &selection && model == &draft.model);
+            Ok(reserve(ChatTarget {
+                images,
                 storage: ChatStorage {
                     db: editor.path.clone(),
                     owner: editor.owner.clone(),
@@ -254,7 +261,7 @@ impl ProviderState {
                     },
                 },
                 key,
-            })
+            }))
         })
     }
 
@@ -334,6 +341,7 @@ pub(super) struct ChatStorage {
 }
 
 pub(super) struct ChatTarget {
+    pub images: bool,
     pub storage: ChatStorage,
     pub binding: Binding,
     pub key: zeroize::Zeroizing<Vec<u8>>,
@@ -379,6 +387,7 @@ pub fn open_agent_provider(
         pending: None,
         tested: None,
         testing: None,
+        vision: None,
     };
     let opened = editor.refresh()?;
     *active = Some(editor);
@@ -434,24 +443,45 @@ pub async fn test_agent_provider(
     draft: Draft,
     credential_id: String,
     selection: Option<Selection>,
+    image: Option<bool>,
 ) -> Result<u64> {
+    let image = image.unwrap_or(false);
     let (provider, task) = state.with(&edit_id, &client, |editor| {
         if editor.testing.is_some() {
             return Err(Error::Stale);
         }
         let provider = editor.resolve(draft.validate()?, &credential_id, selection.as_ref())?;
+        if image {
+            if !selection
+                .as_ref()
+                .is_some_and(|s| s.key_id == credential_id)
+            {
+                return Err(Error::KeyRequired);
+            }
+            editor.vision = None;
+        }
         let key = provider.open_key(&editor.owner)?;
         let input = provider.draft.clone();
-        let task =
-            tokio::spawn(
-                async move { connection::test(&input, key, Duration::from_secs(20)).await },
-            );
+        let task = tokio::spawn(async move {
+            if image {
+                connection::test_image(&input, key).await
+            } else {
+                connection::test(&input, key, Duration::from_secs(20)).await
+            }
+        });
         editor.testing = Some(task.abort_handle());
         Ok((provider, task))
     })?;
     let result = task.await.unwrap_or(Err(Error::Stale));
     state.with(&edit_id, &client, |editor| {
         editor.testing = None;
+        if image {
+            let latency = result?;
+            let selection = selection.ok_or(Error::Stale)?;
+            store::selected(&store::open(&editor.path)?, &editor.owner, &selection)?;
+            editor.vision = Some((selection, provider.draft.model));
+            return Ok(latency);
+        }
         let tested = store::TestResult::now(result.as_ref().ok().copied())?;
         if let Some(selection) = selection.as_ref().filter(|s| s.key_id == credential_id) {
             let db = store::open(&editor.path)?;
@@ -504,6 +534,7 @@ pub struct Saved {
 
 #[tauri::command]
 pub async fn save_agent_provider(
+    chats: State<'_, ChatState>,
     state: State<'_, ProviderState>,
     client: State<'_, AccountHttp>,
     edit_id: String,
@@ -523,7 +554,22 @@ pub async fn save_agent_provider(
             .as_ref()
             .filter(|(id, input, _)| *id == credential_id && *input == provider.draft)
             .map(|(_, _, result)| result);
+        let address_changed = selection
+            .as_ref()
+            .map(|previous| {
+                store::check(&db, &editor.owner, previous)
+                    .map(|(old, _)| old.draft.base_url != provider.draft.base_url)
+            })
+            .transpose()?
+            .unwrap_or(false);
         let saved = store::save(&mut db, &editor.owner, provider, selection.as_ref(), tested)?;
+        if let Some(previous) = selection {
+            if address_changed {
+                chats.revoke(&editor.owner, &saved.id, None);
+            } else if !previous.key_id.is_empty() && previous.key_id != saved.credential_id {
+                chats.revoke(&editor.owner, &saved.id, Some(&previous.key_id));
+            }
+        }
         Ok(Saved {
             saved,
             catalog: editor.refresh()?,
@@ -533,6 +579,7 @@ pub async fn save_agent_provider(
 
 #[tauri::command]
 pub fn manage_agent_provider(
+    chats: State<'_, ChatState>,
     state: State<'_, ProviderState>,
     client: State<'_, AccountHttp>,
     edit_id: String,
@@ -543,12 +590,20 @@ pub fn manage_agent_provider(
         if editor.testing.is_some() {
             return Err(Error::Stale);
         }
+        let revoke = match action {
+            Action::Default => None,
+            Action::Toggle | Action::Delete => Some(None),
+            Action::ToggleKey | Action::DeleteKey => Some(Some(selection.key_id.as_str())),
+        };
         store::manage(
             &mut store::open(&editor.path)?,
             &editor.owner,
             &selection,
             action,
         )?;
+        if let Some(key) = revoke {
+            chats.revoke(&editor.owner, &selection.id, key);
+        }
         editor.refresh()
     })
 }

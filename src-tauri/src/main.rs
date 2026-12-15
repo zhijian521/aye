@@ -52,6 +52,8 @@ fn main() {
             #[cfg(windows)]
             agent::chat::list_agent_chats,
             #[cfg(windows)]
+            agent::chat::manage_agent_chat,
+            #[cfg(windows)]
             agent::chat::read_agent_chat,
             #[cfg(windows)]
             agent::chat::stop_agent_turn,

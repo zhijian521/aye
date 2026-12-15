@@ -39,6 +39,10 @@ test('home cards use compact icon actions and distribute quick links across wide
   await page.goto('/')
 
   const dashboard = home(page)
+  const cardHeadings = dashboard.locator('.dashboard-card > .card-heading h2')
+  await expect(cardHeadings).toHaveCount(4)
+  expect(await cardHeadings.evaluateAll(headings => headings.map(heading => getComputedStyle(heading).fontWeight)))
+    .toEqual(['400', '400', '400', '400'])
   const dashboardBox = await dashboard.locator('.workbench-dashboard').boundingBox()
   expect(dashboardBox).not.toBeNull()
   expect(dashboardBox!.width).toBeLessThanOrEqual(1440)

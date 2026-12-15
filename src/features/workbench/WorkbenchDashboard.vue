@@ -324,7 +324,7 @@ watch(() => props.session, () => {
   box-shadow: 0 1px #ffffff25;
 }
 .card-copy, .bookmark-card :deep(.card-copy) { min-inline-size: 0; flex: 1; }
-.card-copy h2, .bookmark-card :deep(.card-copy h2) { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.card-copy h2, .bookmark-card :deep(.card-copy h2) { margin: 0; font-size: 13px; font-weight: 400; overflow-wrap: anywhere; }
 .section-mark, .item-mark, .bookmark-card :deep(.section-mark) {
   display: grid;
   place-items: center;

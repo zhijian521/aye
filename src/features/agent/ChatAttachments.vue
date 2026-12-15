@@ -89,7 +89,7 @@ async function testImage() {
 </script>
 
 <template>
-  <div v-if="!state.transfer" class="attachments chat-scrollbar">
+  <div v-if="!state.transfer" class="attachments">
     <input ref="input" type="file" hidden multiple accept=".txt,.md,.json,.csv,.log,.ts,.js,.css,.html,.xml,.py,.rs,.vue,.yml,.yaml,.png,.jpg,.jpeg" @change="attach" />
     <Button size="sm" variant="ghost" :aria-label="t('agent.files.add')" :loading="state.readingFiles"
       :disabled="locked || checking || state.files.length >= 4" :title="t('agent.files.add')" @click="input?.click()">
@@ -115,7 +115,6 @@ async function testImage() {
   </div>
 </template>
 
-<style scoped src="../../shared/chat/scrollbar.css"></style>
 
 <style scoped>
 .attachments {

@@ -258,17 +258,3 @@ onMounted(load)
   .character-pane :deep(:is(button.reading, .pet-slip, .pet-board, .gear-slot)) { transition: none; }
 }
 </style>
-
-<style>
-/* WebView2 的标准 thin 会覆盖自定义滑块，并在 Windows 显示上下箭头。 */
-.character-page :is(.profile-tabs > [role="tabpanel"], .character-editor :is(.zj-dialog-body, .capture-column, .draft-card, .tiles, textarea)) {
-  &::-webkit-scrollbar { width: 5px; height: 5px; }
-  &::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
-  &::-webkit-scrollbar-track, &::-webkit-scrollbar-corner { background: transparent; }
-  &::-webkit-scrollbar-thumb { background: var(--zj-focus); border-radius: 99px; }
-  @supports not selector(::-webkit-scrollbar) {
-    scrollbar-width: thin;
-    scrollbar-color: var(--zj-focus) transparent;
-  }
-}
-</style>

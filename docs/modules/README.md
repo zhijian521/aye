@@ -31,6 +31,7 @@
 
 ## 其他验证入口
 
+- [全局主题与滚动条](../../src/app/theme.css)走完整前端回归，覆盖对话、角色档案、图表和下拉选单。
 - 共享对话输入框联测 `agent`，覆盖发送、停止、键盘输入、附件插槽和窄窗布局。[对话输入框](../../src/shared/chat/ChatComposer.vue)
 - [服务端模块](../../server/src/modules/)按[服务端验证](../../server/README.md#开发与验证)检查权限和持久化；[桌面桥接](../../src/desktop/)与 [Tauri](../../src-tauri/)按[Windows 门禁](../development.md#windows-构建与冒烟)验证。协议改动补测两端。
 - [独立组件包](../design-system.md#vue-组件库)运行 `npm run test:package`。`components` 验证应用内示例，不替代组件包消费端测试。

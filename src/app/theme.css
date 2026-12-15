@@ -1,5 +1,30 @@
 @import './theme-palettes.css';
 
+:where(:root, .zhijian-ui) {
+  --zj-scrollbar-thumb: color-mix(in srgb, var(--zj-muted, var(--aye-muted, #323635)) 50%, transparent);
+}
+
+/* WebView2's standard scrollbar properties override custom bars and can restore arrow buttons. */
+@supports selector(::-webkit-scrollbar) {
+  :root { --zj-scrollbar-width: auto; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--zj-scrollbar-thumb); border-radius: 999px; }
+
+  @media (forced-colors: active) {
+    ::-webkit-scrollbar-thumb { background: ButtonText; forced-color-adjust: none; }
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  :where(*) { scrollbar-width: thin; scrollbar-color: var(--zj-scrollbar-thumb) transparent; }
+
+  @media (forced-colors: active) {
+    :where(*) { scrollbar-color: auto; }
+  }
+}
+
 /* Aye presets. Values live here; component geometry and gray defaults live in ui/theme.css. */
 :root {
   --aye-web-surface: #a8a8a8;

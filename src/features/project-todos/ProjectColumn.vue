@@ -152,7 +152,7 @@ async function restoreProject() {
 .column-drag-title { border-radius: 4px; }
 .column-drag-title:focus-visible { outline: 2px solid var(--zj-button-primary-surface); outline-offset: 2px; }
 .is-dragging .column-heading { cursor: grabbing; }
-.task-scroll { overflow: hidden auto; overscroll-behavior-y: contain; scrollbar-width: thin; padding: 10px; }
+.task-scroll { overflow: hidden auto; overscroll-behavior-y: contain; padding: 10px; }
 .column-empty { margin: 4px 2px; color: var(--zj-muted, #383838); font-size: 12px; }
 .task-group + details { margin-block-start: 8px; }
 .task-group summary {

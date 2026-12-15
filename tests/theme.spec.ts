@@ -55,6 +55,7 @@ test('all palettes match live surfaces and can revert without remounting', async
   const railSettings = shell.locator('.rail-settings svg')
   const readRailColors = () => iconColors(railSettings, ['fill', 'stroke'])
   const defaultRail = await readRailColors()
+  const scrollbarColors = new Set<string>()
   for (const palette of palettes) {
     const tile = settings(page).locator('[data-aye-swatch="' + palette.id + '"]')
     const colors = await tile.evaluate(el => ({
@@ -72,6 +73,9 @@ test('all palettes match live surfaces and can revert without remounting', async
     await expect(shell).toHaveCSS('color-scheme', palette.mode)
     await expect(page.locator('html')).toHaveCSS('background-color', colors.frame)
     await expect(main).toHaveCSS('background-color', colors.canvas)
+    const scrollbar = await main.evaluate(el => getComputedStyle(el, '::-webkit-scrollbar-thumb').backgroundColor)
+    expect(scrollbar, palette.id).toMatch(/ \/ 0\.5\)$/)
+    scrollbarColors.add(scrollbar)
     if (colors.homeOnly) await expect(main).not.toHaveCSS('background-image', colors.finish)
     else await expect(main).toHaveCSS('background-image', colors.finish)
     await expect(settings(page)).toHaveCSS('background-color', colors.frame)
@@ -86,6 +90,7 @@ test('all palettes match live surfaces and can revert without remounting', async
     expect(await instance?.evaluate(element => element.isConnected)).toBe(true)
   }
   expect(all.size).toBe(ids.length)
+  expect(scrollbarColors.size).toBeGreaterThan(1)
   expect(iconTones.size).toBe(ids.length)
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-aye-theme', 'lime')

@@ -1322,6 +1322,11 @@ test('the dot chart stacks vertically at desktop sizes and only adds a tab stop 
   await preview.getByRole('figure', { name: '时段运行分布' }).evaluate(el => el.style.setProperty('--zj-dot-column-size', '14px'))
   await page.setViewportSize({ width: 700, height: 600 })
   await expect.poll(() => plot.evaluate(el => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0)
+  expect(await plot.evaluate(el => ({
+    height: getComputedStyle(el, '::-webkit-scrollbar').height,
+    buttons: getComputedStyle(el, '::-webkit-scrollbar-button').display,
+    style: getComputedStyle(el).scrollbarWidth,
+  }))).toEqual({ height: '6px', buttons: 'none', style: 'auto' })
   await expect(plot).toHaveAttribute('tabindex', '0')
   await preview.getByRole('radio', { name: '常规数据' }).press('Tab')
   await expect(region).toBeFocused()

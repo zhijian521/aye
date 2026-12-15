@@ -143,7 +143,6 @@ test('workbench pages select their direct browser consumers', () => {
     ['src/features/agent/ChatLibrary.vue', ['agent']],
     ['src/features/agent/ChatAttachments.vue', ['agent']],
     ['src/shared/chat/ChatComposer.vue', ['agent']],
-    ['src/shared/chat/scrollbar.css', ['agent']],
     ['src/shared/markdown/MarkdownDocument.vue', ['agent', 'notes']],
     ['src/shared/markdown/highlighting.ts', ['agent', 'notes']],
     ['src/features/agent/ProviderPanel.vue', ['agent']],

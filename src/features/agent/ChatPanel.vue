@@ -164,7 +164,7 @@ function closeOptions() {
       <template #actions><Button size="sm" @click="chat.load(!state.loadError)">{{ t('agent.reload') }}</Button></template>
     </InlineNotice>
     <InlineNotice v-else-if="previousConfig" tone="neutral">{{ t('agent.chat.previousConfig') }}</InlineNotice>
-    <div v-show="state.turns.length" ref="log" class="messages chat-scrollbar" role="log" :aria-label="t('agent.chat.messages')"
+    <div v-show="state.turns.length" ref="log" class="messages" role="log" :aria-label="t('agent.chat.messages')"
       aria-live="off" tabindex="0" @scroll="rememberScroll">
       <article v-for="turn in state.turns" class="turn" :key="turn.id">
         <p class="question" dir="auto">{{ turn.question }}</p>
@@ -208,7 +208,7 @@ function closeOptions() {
             <span>{{ modelLabel }}</span><ZhijianIcons.ChevronDownIcon class="zj-icon" aria-hidden="true" />
           </Button>
         </template>
-        <div v-if="hasServices" v-show="optionsOpen" :id="modelOptionsId" class="model-options chat-scrollbar" @keydown.esc.stop="closeOptions">
+        <div v-if="hasServices" v-show="optionsOpen" :id="modelOptionsId" class="model-options" @keydown.esc.stop="closeOptions">
           <ChatSettings :chat="chat" :api="api" :edit-id="editId" :dirty="dirty" />
         </div>
       </ChatComposer>
@@ -220,7 +220,6 @@ function closeOptions() {
   </section>
 </template>
 
-<style scoped src="../../shared/chat/scrollbar.css"></style>
 
 <style scoped>
 .agent-chat { display: flex; flex: 1; flex-direction: column; min-inline-size: 0; min-block-size: 0; overflow-wrap: anywhere; }

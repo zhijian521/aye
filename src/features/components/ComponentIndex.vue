@@ -35,8 +35,6 @@ function select(id: string) {
   padding: 3px;
   margin: -3px;
   overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #66766c66 transparent;
 }
 @media (max-width: 760px) {
   :global(.workbench:not(.is-desktop) .component-index-list) { max-block-size: min(160px, 27dvh); }

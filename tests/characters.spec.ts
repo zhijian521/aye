@@ -190,9 +190,11 @@ test('reflective profile fills the workspace and scrolls below the fixed actions
     arrow: getComputedStyle(el, '::-webkit-scrollbar-button').display,
     track: getComputedStyle(el, '::-webkit-scrollbar-track').backgroundColor,
     thumb: getComputedStyle(el, '::-webkit-scrollbar-thumb').backgroundColor,
-    accent: getComputedStyle(el.querySelector('.reading input')!).color,
   }))
-  expect(scrollbar).toMatchObject({ scrollable: true, arrow: 'none', track: 'rgba(0, 0, 0, 0)', thumb: scrollbar.accent })
+  expect(scrollbar).toEqual({
+    scrollable: true, arrow: 'none', track: 'rgba(0, 0, 0, 0)',
+    thumb: expect.stringMatching(/ \/ 0\.5\)$/),
+  })
   await editor.press('Escape')
   const position = await tabs.boundingBox()
   await body.press('End')

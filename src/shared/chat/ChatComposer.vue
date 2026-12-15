@@ -45,7 +45,7 @@ defineExpose({ focus })
 
 <template>
   <div class="chat-composer">
-    <textarea ref="input" v-model="draft" class="chat-scrollbar" :aria-label="label" :placeholder="placeholder"
+    <textarea ref="input" v-model="draft" :aria-label="label" :placeholder="placeholder"
       :maxlength="maxLength" :disabled="disabled" :readonly="readonly" rows="2" @keydown="keydown" />
     <div class="composer-toolbar">
       <div class="composer-attachments"><slot name="attachments" /></div>
@@ -62,7 +62,6 @@ defineExpose({ focus })
   </div>
 </template>
 
-<style scoped src="./scrollbar.css"></style>
 
 <style scoped>
 .chat-composer {

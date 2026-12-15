@@ -1209,7 +1209,8 @@ test('the transcript is the only page scroll area and uses a narrow scrollbar wi
     expect(await log.evaluate(el => ({
       width: getComputedStyle(el, '::-webkit-scrollbar').width,
       buttons: getComputedStyle(el, '::-webkit-scrollbar-button').display,
-    }))).toEqual({ width: '6px', buttons: 'none' })
+      style: getComputedStyle(el).scrollbarWidth,
+    }))).toEqual({ width: '6px', buttons: 'none', style: 'auto' })
 
     const headerBox = await heading.boundingBox()
     const composerBox = await composer.boundingBox()

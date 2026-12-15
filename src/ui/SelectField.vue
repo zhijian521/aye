@@ -60,8 +60,6 @@ const fieldId = useId()
     max-block-size: min(15rem, 45dvh);
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: var(--zj-muted, #747c77) transparent;
     margin-block: 4px;
     padding: 4px;
     border: 0;
@@ -75,6 +73,26 @@ const fieldId = useId()
       scale var(--zj-motion-fast, 140ms) var(--zj-motion-ease, ease-out),
       display var(--zj-motion-fast, 140ms) allow-discrete,
       overlay var(--zj-motion-fast, 140ms) allow-discrete;
+  }
+  /* The picker has its own scroll container inside the browser's shadow tree. */
+  @supports selector(select::picker(select)::-webkit-scrollbar) {
+    .select-control select::picker(select)::-webkit-scrollbar { width: 6px; height: 6px; }
+    .select-control select::picker(select)::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+    .select-control select::picker(select)::-webkit-scrollbar-track,
+    .select-control select::picker(select)::-webkit-scrollbar-corner { background: transparent; }
+    .select-control select::picker(select)::-webkit-scrollbar-thumb {
+      background: var(--zj-scrollbar-thumb, color-mix(in srgb, var(--zj-muted, #747c77) 50%, transparent));
+      border-radius: 999px;
+    }
+    @media (forced-colors: active) {
+      .select-control select::picker(select)::-webkit-scrollbar-thumb { background: ButtonText; forced-color-adjust: none; }
+    }
+  }
+  @supports not selector(select::picker(select)::-webkit-scrollbar) {
+    .select-control select::picker(select) {
+      scrollbar-width: thin;
+      scrollbar-color: var(--zj-scrollbar-thumb, color-mix(in srgb, var(--zj-muted, #747c77) 50%, transparent)) transparent;
+    }
   }
   .select-control select:open::picker(select) { opacity: 1; scale: 1; }
   @starting-style {

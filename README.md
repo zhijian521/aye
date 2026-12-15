@@ -23,6 +23,7 @@ Aye 是基于 Vue、TypeScript 和 Tauri 的 Windows 个人工作台，提供网
 | 修改某个功能，查找代码和测试入口 | [模块索引](docs/modules/README.md) |
 | 检查、构建、验收和发布 | [开发指南](docs/development.md) |
 | 审查规范、结构、交互与复用 | [代码与交互审查指南](docs/review.md) |
+| 专项审查和后续界面优化 | [界面审查与后续优化指南](docs/ui-review-optimization.md) |
 | 开发组件、使用组件包或调整主题 | [设计系统](docs/design-system.md)；应用内「组件库」提供交互示例 |
 | 查看笔记编辑、恢复和同步规则 | [笔记文档](docs/notes.md) |
 | 维护梦幻助手，确认本机账本和备份范围 | [梦幻助手维护指南](docs/fantasy-assistant.md) |

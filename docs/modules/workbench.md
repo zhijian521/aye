@@ -40,9 +40,10 @@
 - 自定义测试选择项目内已编译的 `.wasm` 文件。模块须无导入并导出 `memory`、`aye_alloc(i32) -> i32` 和 `aye_check(i32, i32) -> i32`。Aye 在分配地址写入选定文件的字节，并传入地址和长度。返回 0 表示通过。可导出 `aye_output() -> i64`，高 32 位为 UTF-8 输出地址，低 32 位为长度，最多显示 4096 字节。测试模块文件只在本机读取，版本变化会使审批失效。[验证运行时](../../src-tauri/src/agent/projects/work/verify.rs) · [验证样例](../../src-tauri/src/agent/projects/work/tests.rs)
 
 - Windows 桌面版打开「Agent → 工程开发」可用原生对话框选择项目目录，查看已暂存、未暂存和未跟踪的 Git 改动，或设定项目默认服务。项目和服务偏好在本机按 Aye 账号或访客隔离。「移出列表」只删除 Aye 的保存记录。项目内的链接或嵌套仓库，以及指向外部 Git 数据的 linked worktree，会使改动预览不可用。网页版提示使用桌面版。[工程面板](../../src/features/agent/ProjectPanel.vue) · [原生项目接口](../../src-tauri/src/agent/projects.rs)
-- Windows 桌面版进入 Agent 默认打开「对话」，自动检查本机引擎。首次点击「配置模型服务」直达表单，保存后点「开始对话」。点击「引擎与服务」或「Aye Agent」侧栏里的「Agent 设置」可重新检查或手动选择本机 `codex.exe`。选择在本次 Aye 进程内有效，取消保留原结果，恢复自动查找会清除手动选择。网页版显示桌面要求。[Agent 页面](../../src/features/agent/AgentPage.vue)
+- Windows 桌面版进入 Agent 默认打开「对话」，自动检查本机引擎。首次点击「配置模型服务」直达表单，保存后点「开始对话」。点击「Aye Agent」侧栏里的「Agent 设置」可重新检查或手动选择本机 `codex.exe`。选择在本次 Aye 进程内有效，取消保留原结果，恢复自动查找会清除手动选择。网页版显示桌面要求。[Agent 页面](../../src/features/agent/AgentPage.vue)
 - 新增 Agent 设置时，沿用主设置的单列布局，以 `SurfacePanel` 的 `raised` 样式呈现卡片，并用 `SectionHeader` 排列卡片标题、说明和操作。[主设置](../../src/features/settings/SettingsPage.vue)
-- 「个人助手」「引擎管理」「记忆与扩展」「用量与诊断」目前为占位入口。[开发计划](../agent-plan.md)
+- Agent 侧栏可分别展开对话、工程开发和个人助手。对话旁的加号新建会话，列表显示回复和未读状态。工程开发旁的加号打开目录选择器，工程任务按目录分组，每个已保存目录可新建任务。工程任务输入框下方显示运行目录，可展开「文件与验证」设置文件范围及检查方式。[会话列表](../../src/features/agent/SessionLinks.vue) · [工程目录](../../src/features/agent/ProjectSessionLinks.vue)
+- 「个人助手」有独立空态页，Aye 数据工具待 D 阶段接入。「引擎管理」「记忆与扩展」「用量与诊断」目前为占位入口。[开发计划](../agent-plan.md)
 - 桌面对话记录直接显示在工作区背景上，输入框位于底部。长对话在消息列表内滚动，使用细滚动条。点击当前模型可展开模型、服务商、Key 别名和推理强度。其他应用页面可以通过插槽提供附件和配置控件。[共享对话输入框](../../src/shared/chat/ChatComposer.vue)
 - [组合层](../../src/app/pages.ts)注入[桌面适配器](../../src/desktop/agent-engine.ts)。[契约](../../src/contracts/agent-engine.ts)只提供选择、重新检查和恢复自动查找。[原生命令](../../src-tauri/src/agent.rs)不接收前端路径或命令行。错误码对应[中英文词表](../../src/localization/messages/agent/)。
 - [Windows 选择和签名校验](../../src-tauri/src/agent/windows.rs)先按 PATH 查找直接安装的程序和 npm Windows x64 原生包，跳过脚本。找不到可信程序时，查询当前用户注册的 `OpenAI.Codex_2p2nqsd0c76g0` 主包，检查安装目录中的 `app/resources/codex.exe`。只运行通过系统签名校验且签名者为 `OpenAI OpCo, LLC` 的本地 `codex.exe`。离线无法验证信任链时不会启动，更新证书或程序后再试。

@@ -5,11 +5,14 @@ import { agentEngineError, type AgentEngine, type AgentEngineError, type AgentEn
 import type { AgentProjects } from '../../contracts/agent-projects'
 import type { AgentAccount, AgentProvider, ProviderCatalog, SavedProvider } from '../../contracts/agent-provider'
 import { t } from '../../localization'
-import { Button, EmptyState, PageHeading, SectionHeader, StatusBadge, SurfacePanel, ZhijianIcons } from '../../ui'
+import { Button, Disclosure, EmptyState, PageHeading, SectionHeader, StatusBadge, SurfacePanel, ZhijianIcons } from '../../ui'
 import ProviderPanel from './ProviderPanel.vue'
 import ChatPanel from './ChatPanel.vue'
 import ProjectPanel from './ProjectPanel.vue'
+import ProjectWorkPanel from './ProjectWorkPanel.vue'
+import type { ProjectDirectory } from './project-directory'
 import type { ChatSession } from './chat'
+import type { ProjectWorkState } from './project-work'
 
 const props = defineProps<{
   settingsTitle: string
@@ -22,18 +25,35 @@ const props = defineProps<{
   showChat: boolean
   showServices: boolean
   showProjects: boolean
+  showAssistant: boolean
+  projectWork?: ProjectWorkState
+  projectDirectory?: ProjectDirectory
   projects?: AgentProjects
   account: AgentAccount | null
   session: number
 }>()
-const emit = defineEmits<{ chat: []; setup: []; services: [] }>()
+const emit = defineEmits<{ chat: []; setup: []; services: []; chooseProject: [] }>()
 const info = ref<AgentEngineInfo>()
 const target = ref<SavedProvider | null>(null)
 const editId = ref('')
 const dirty = ref(false)
 const running = computed(() => !!props.chat?.state.running.size)
-const showSettings = computed(() => !props.showChat && !props.showServices && !props.showProjects && !props.placeholderTitle)
+const showSettings = computed(() => !props.showChat && !props.showServices && !props.showProjects && !props.showAssistant && !props.placeholderTitle)
 const workspace = useTemplateRef<HTMLElement>('workspace')
+const projectPanel = useTemplateRef<InstanceType<typeof ProjectPanel>>('projectPanel')
+const projectDetailsOpen = ref(false)
+const isProjectWorkspace = computed(() => props.showProjects && !!props.projects && !!props.projectDirectory && !!props.projectWork)
+
+async function focusProjectPicker() {
+  projectDetailsOpen.value = true
+  await nextTick()
+  projectPanel.value?.focusPicker()
+}
+
+async function forgetProject() {
+  await props.projectDirectory?.manage({ type: 'forget' })
+  if (props.showProjects) await focusProjectPicker()
+}
 
 async function setup(focusProvider: boolean) {
   if (!focusProvider) return emit('setup')
@@ -110,15 +130,29 @@ async function choose() {
 </script>
 
 <template>
-  <div ref="workspace" class="agent-workspace" :class="{ 'agent-settings': showSettings || showProjects || placeholderTitle, 'is-chat': showChat && chat }">
-    <PageHeading v-show="!showChat || !chat" :title="placeholderTitle ?? (showProjects ? t('agent.nav.development') : showSettings ? settingsTitle : 'Agent')" :description="placeholderTitle || showProjects ? undefined : description">
-      <template v-if="chat && !placeholderTitle && !showProjects" #actions>
+  <div ref="workspace" class="agent-workspace" :class="{ 'agent-settings': showSettings || showAssistant || placeholderTitle, 'is-chat': (showChat && chat) || isProjectWorkspace }">
+    <PageHeading v-show="(!showChat || !chat) && !isProjectWorkspace" :title="placeholderTitle ?? (showProjects ? t('agent.nav.development') : showAssistant ? t('agent.nav.assistant') : showSettings ? settingsTitle : 'Agent')" :description="placeholderTitle || showProjects || showAssistant ? undefined : description">
+      <template v-if="chat && !placeholderTitle && !showProjects && !showAssistant" #actions>
         <Button size="sm" :variant="target && !dirty ? 'primary' : 'secondary'" @click="emit('chat')">
           {{ t('agent.chat.open') }}
         </Button>
       </template>
     </PageHeading>
-    <ProjectPanel v-if="showProjects" :api="error === 'unsupported' ? undefined : projects" :account="account" :session="session" />
+    <ProjectWorkPanel v-if="showProjects && projects && projectDirectory && projectWork"
+      :api="projects" :account="account" :session="session" :project="projectDirectory.selected.value" :work="projectWork"
+      @focus-project-picker="focusProjectPicker">
+      <ProjectPanel v-if="!projectDirectory.selected.value" ref="projectPanel" :directory="projectDirectory" @choose="emit('chooseProject')" />
+      <Disclosure v-else v-model:open="projectDetailsOpen" class="project-details" :summary="t('agent.projects.title')">
+        <ProjectPanel ref="projectPanel" :directory="projectDirectory" @choose="emit('chooseProject')" @forget="forgetProject" />
+      </Disclosure>
+      <p v-if="projectDirectory.selected.value && !projectDetailsOpen && projectDirectory.error.value" role="alert">
+        {{ t(`agent.projects.error.${projectDirectory.error.value}`) }}
+      </p>
+    </ProjectWorkPanel>
+    <EmptyState v-else-if="showProjects" :title="t('agent.projects.desktop')" />
+    <SurfacePanel v-if="showAssistant" variant="raised">
+      <EmptyState :title="t('agent.nav.noAssistantSessions')" :description="t('agent.nav.assistantPending')" />
+    </SurfacePanel>
     <SurfacePanel v-if="placeholderTitle" variant="raised">
       <EmptyState :title="t('agent.nav.placeholder')" />
     </SurfacePanel>

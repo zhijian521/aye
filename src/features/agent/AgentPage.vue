@@ -4,12 +4,14 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } f
 import { agentEngineError, type AgentEngine, type AgentEngineError, type AgentEngineInfo } from '../../contracts/agent-engine'
 import type { AgentAccount, AgentProvider, ProviderCatalog, SavedProvider } from '../../contracts/agent-provider'
 import { t } from '../../localization'
-import { Button, PageHeading, StatusBadge, SurfacePanel, ZhijianIcons } from '../../ui'
+import { Button, EmptyState, PageHeading, SectionHeader, StatusBadge, SurfacePanel, ZhijianIcons } from '../../ui'
 import ProviderPanel from './ProviderPanel.vue'
 import ChatPanel from './ChatPanel.vue'
 import type { ChatSession } from './chat'
 
 const props = defineProps<{
+  settingsTitle: string
+  placeholderTitle?: string
   description: string
   openExternal?: (url: string) => Promise<void>
   engine?: AgentEngine
@@ -26,6 +28,7 @@ const target = ref<SavedProvider | null>(null)
 const editId = ref('')
 const dirty = ref(false)
 const running = computed(() => !!props.chat?.state.running.size)
+const showSettings = computed(() => !props.showChat && !props.showServices && !props.placeholderTitle)
 const workspace = useTemplateRef<HTMLElement>('workspace')
 
 async function setup(focusProvider: boolean) {
@@ -103,32 +106,31 @@ async function choose() {
 </script>
 
 <template>
-  <div ref="workspace" class="agent-workspace">
-    <PageHeading title="Agent" :description="description">
-      <template v-if="chat" #actions>
-        <Button v-if="showChat" size="sm" @click="emit('setup')">
-          <template #icon><ZhijianIcons.SettingsIcon class="zj-icon" /></template>
-          {{ t('agent.chat.setup') }}
-        </Button>
-        <Button v-else size="sm" :variant="target && !dirty ? 'primary' : 'secondary'" @click="emit('chat')">
+  <div ref="workspace" class="agent-workspace" :class="{ 'agent-settings': showSettings || placeholderTitle, 'is-chat': showChat && chat }">
+    <PageHeading v-show="!showChat || !chat" :title="placeholderTitle ?? (showSettings ? settingsTitle : 'Agent')" :description="placeholderTitle ? undefined : description">
+      <template v-if="chat && !placeholderTitle" #actions>
+        <Button size="sm" :variant="target && !dirty ? 'primary' : 'secondary'" @click="emit('chat')">
           {{ t('agent.chat.open') }}
         </Button>
       </template>
     </PageHeading>
+    <SurfacePanel v-if="placeholderTitle" variant="raised">
+      <EmptyState :title="t('agent.nav.placeholder')" />
+    </SurfacePanel>
     <SurfacePanel v-if="showChat && !chat" as="section" variant="glass" class="agent-engine">
       <header class="engine-header"><h2>{{ t('agent.chat.title') }}</h2></header>
       <p role="status" class="engine-detail">{{ t('agent.chat.desktop') }}</p>
     </SurfacePanel>
     <ChatPanel v-if="chat" v-show="showChat" :visible="showChat" :chat="chat" :api="provider" :edit-id="editId" :dirty="dirty"
       :ready="!!info && !choosing && !checking" :checking="checking || choosing" :engine-status="status" :open-external="openExternal" @setup="setup" />
-    <SurfacePanel v-show="!showChat && !showServices" as="section" variant="glass" class="agent-engine" aria-labelledby="engine-title">
-      <header class="engine-header">
-        <div class="agent-mark" aria-hidden="true"><ZhijianIcons.AgentIcon class="zj-icon" /></div>
-        <h2 id="engine-title">{{ t('agent.title') }}</h2>
-        <StatusBadge dot :tone="!canCheck ? 'neutral' : checking ? 'pending' : error ? 'warning' : 'success'">
-          {{ status }}
-        </StatusBadge>
-      </header>
+    <SurfacePanel v-show="showSettings" as="section" variant="raised" class="agent-engine" aria-labelledby="engine-title">
+      <SectionHeader heading-id="engine-title" :title="t('agent.title')">
+        <template #badge>
+          <StatusBadge dot :tone="!canCheck ? 'neutral' : checking ? 'pending' : error ? 'warning' : 'success'">
+            {{ status }}
+          </StatusBadge>
+        </template>
+      </SectionHeader>
       <p role="status" class="engine-detail">{{ detail }}</p>
       <template v-if="canCheck">
         <dl class="engine-info">
@@ -155,10 +157,11 @@ async function choose() {
       </template>
       <p v-if="canCheck" class="engine-privacy">{{ t('agent.privacy') }}</p>
     </SurfacePanel>
-    <SurfacePanel v-if="provider && error !== 'unsupported'" v-show="!showChat && !showServices" as="section" variant="glass" class="agent-summary">
-      <h2>{{ t('agent.model') }}</h2>
-      <p>{{ target ? [target.name, target.model, target.alias].join(' · ') : t('agent.unconfigured') }}</p>
-      <Button @click="emit('services')">{{ t('agent.services') }}</Button>
+    <SurfacePanel v-if="provider && error !== 'unsupported'" v-show="showSettings" as="section" variant="raised" class="agent-summary" aria-labelledby="agent-model-title">
+      <SectionHeader heading-id="agent-model-title" :title="t('agent.model')"
+        :description="target ? [target.name, target.model, target.alias].join(' · ') : t('agent.unconfigured')">
+        <template #actions><Button @click="emit('services')">{{ t('agent.services') }}</Button></template>
+      </SectionHeader>
     </SurfacePanel>
     <ProviderPanel v-if="provider && error !== 'unsupported'" v-show="showServices" :provider="provider" :account="account" :session="session"
       :running="running" :has-chat="!!(chat?.state.turns.length || chat?.state.draft)" @target="updateTarget" @chat="emit('chat')" />
@@ -167,56 +170,58 @@ async function choose() {
 
 <style scoped>
 .agent-workspace {
-  --zj-panel-padding: clamp(16px, 3vw, 24px);
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
   align-items: start;
   gap: 20px;
   max-inline-size: 76rem;
 }
+.agent-workspace:not(.agent-settings) { --zj-panel-padding: clamp(16px, 3vw, 24px); }
+.agent-workspace.is-chat {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  block-size: 100%;
+  max-inline-size: 60rem;
+  margin-inline: auto;
+  gap: 0;
+}
+.agent-settings {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--zj-space-xl);
+  min-inline-size: 0;
+  max-inline-size: 68rem;
+}
 .agent-workspace > :first-child { grid-column: 1 / -1; }
-.agent-summary { display: grid; justify-items: start; gap: 14px; overflow-wrap: anywhere; }
-.agent-summary h2 { margin: 0; font-size: 17px; font-weight: 400; }
-.agent-summary p { margin: 0; color: var(--zj-heading-muted); font-size: 13px; }
-.agent-engine:only-of-type { max-inline-size: 42rem; }
-.engine-header, .engine-actions {
+.agent-settings .agent-engine { display: grid; gap: var(--zj-space-md); }
+.engine-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--zj-space-sm);
+  justify-content: flex-end;
 }
 .engine-header h2 {
-  flex: 1 1 auto;
   margin: 0 4px;
   font-size: 17px;
   font-weight: 400;
 }
-.agent-mark {
-  --zj-icon-accent: var(--zj-rail-current-icon-outline);
-  display: grid;
-  place-items: center;
-  inline-size: 38px;
-  block-size: 38px;
-  border-radius: var(--zj-radius);
-  background: var(--zj-rail-selected);
-  color: var(--zj-rail-current-ink, var(--zj-inverse-ink));
-}
-.agent-mark .zj-icon { inline-size: 21px; block-size: 21px; }
 .engine-detail, .engine-privacy {
   max-inline-size: 42rem;
-  margin: 14px 0 0;
+  margin: 0;
   color: var(--zj-heading-muted);
   font-size: 13px;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
+.engine-header + .engine-detail { margin-block-start: 14px; }
 .engine-privacy { font-size: 12px; }
 .engine-info {
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
-  gap: 12px 24px;
-  margin: 16px 0;
-  padding-block: 16px;
+  gap: var(--zj-space-md) var(--zj-space-xl);
+  margin: 0;
+  padding-block: var(--zj-space-lg);
   border-block: 1px solid var(--zj-border);
   font-size: 13px;
   line-height: 1.5;
@@ -225,6 +230,5 @@ async function choose() {
 .engine-info dt { color: var(--zj-heading-muted); }
 .engine-info dd { margin: 0; }
 .engine-path { user-select: text; }
-.engine-actions { justify-content: flex-end; }
 .engine-auto { margin-inline-end: auto; }
 </style>

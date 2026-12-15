@@ -37,6 +37,7 @@ const rules = [
   [/^src\/features\/notes\/(?:notes-(?:data|storage|sync|workspace)|note-title)\.ts$/, ['web:notes', 'web:home-notes']],
   [/^src\/features\/notes\//, ['web:notes']],
   [/^src\/shared\/markdown\//, ['web:notes', 'web:agent']],
+  [/^src\/shared\/chat\//, ['web:agent']],
   [/^src\/features\/workbench\/(?:[Bb]ookmark|SortableBookmark|use-bookmarks)/, ['web:bookmarks']],
   [/^src\/features\/workbench\//, ['web:home', 'web:bookmarks']],
   [/^src\/features\/account\/(?:account|session|service-errors)\.ts$/, ['web:full']],

@@ -212,22 +212,22 @@ test('each palette keeps text, code comments, button states and rail glyphs read
   }
 })
 
-test('dark theme keeps Agent and chart markers readable against their own surfaces', { tag: ['@agent', '@components'] }, async ({ page }) => {
+test('dark theme keeps Agent settings and chart markers readable against their own surfaces', { tag: ['@agent', '@components'] }, async ({ page }) => {
   await page.addInitScript(key => localStorage.setItem(key, 'nacre'), storageKey)
   await page.goto('/')
   const rail = primaryNav(page)
-  const assertContrast = async (marker: Locator, surface: 'backgroundColor' | '--aye-rail-key', minimum: number) => {
+  const assertContrast = async (marker: Locator, minimum: number) => {
     await expect(marker).toBeVisible()
-    const [fg, bg] = await marker.evaluate((el, property) => {
+    const [fg, bg] = await marker.evaluate(el => {
       const style = getComputedStyle(el)
-      return [style.color, property === 'backgroundColor' ? style.backgroundColor : style.getPropertyValue(property).trim()]
-    }, surface)
+      return [style.color, style.backgroundColor]
+    })
     const lum = [luminance(fg), luminance(bg)]
     expect.soft((Math.max(...lum) + .05) / (Math.min(...lum) + .05), `${fg} on ${bg}`).toBeGreaterThanOrEqual(minimum)
   }
 
   await rail.getByRole('button', { name: 'Agent', exact: true }).click()
-  await assertContrast(page.locator('.agent-mark'), '--aye-rail-key', 3)
+  await assertContrast(page.getByRole('region', { name: 'Codex 引擎', exact: true }), 4.5)
 
   await openComponentGallery(page)
   const search = page.getByRole('searchbox', { name: '搜索组件' })
@@ -237,7 +237,7 @@ test('dark theme keeps Agent and chart markers readable against their own surfac
   ]) {
     await search.fill(name)
     await page.getByRole('button', { name: id, exact: true }).click()
-    await assertContrast(page.getByRole('region', { name: `${name} · ${id} · 交互预览`, exact: true }).locator(selector), 'backgroundColor', 4.5)
+    await assertContrast(page.getByRole('region', { name: `${name} · ${id} · 交互预览`, exact: true }).locator(selector), 4.5)
   }
 })
 

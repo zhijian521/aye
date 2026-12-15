@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 
 import type { AgentProvider } from '../../contracts/agent-provider'
 import { formatDateTime, t } from '../../localization'
-import { Button, InlineNotice, SelectField, SurfacePanel, TextareaField, ZhijianIcons } from '../../ui'
+import { Button, InlineNotice, SelectField, ZhijianIcons } from '../../ui'
+import ChatComposer from '../../shared/chat/ChatComposer.vue'
 import MarkdownDocument from '../../shared/markdown/MarkdownDocument.vue'
 import ChatAttachments from './ChatAttachments.vue'
 import ChatLibrary from './ChatLibrary.vue'
@@ -55,7 +56,11 @@ async function copy(id: string, text: string) {
   timer = setTimeout(() => { copied.value = '' }, 2200)
 }
 const log = useTemplateRef<HTMLElement>('log')
-const composer = useTemplateRef<HTMLElement>('composer')
+const composer = useTemplateRef<InstanceType<typeof ChatComposer>>('composer')
+const modelOptionsId = useId()
+const optionsOpen = ref(false)
+const modelButton = useTemplateRef<InstanceType<typeof Button>>('modelButton')
+const modelLabel = computed(() => state.choice?.model.trim() || t('agent.chat.modelOptions'))
 const options = computed(() => state.chats.filter(chat => !chat.archived || chat.id === state.current).map(chat => ({
   value: chat.id,
   label: [state.running.has(chat.id) ? t('agent.chat.receiving') : '', state.unread.has(chat.id) ? t('agent.library.unread') : '', chat.group, chat.title || t('agent.chat.untitled'), formatDateTime(new Date(chat.updated).toISOString())].filter(Boolean).join(' · '),
@@ -86,49 +91,52 @@ async function restore() {
   state.unread.delete(state.current)
 }
 
-onMounted(restore)
-onBeforeUnmount(() => { state.visible = false; clearTimeout(timer) })
-watch(() => props.visible, visible => { state.visible = visible }, { immediate: true })
+const logResize = new ResizeObserver(follow)
+onMounted(() => {
+  if (log.value) logResize.observe(log.value)
+  void restore()
+})
+onBeforeUnmount(() => {
+  logResize.disconnect()
+  state.visible = false
+  clearTimeout(timer)
+})
+watch(() => props.visible, visible => {
+  state.visible = visible
+  if (!visible) optionsOpen.value = false
+}, { immediate: true })
 watch([last, () => last.value?.answer, () => state.active], follow, { flush: 'post' })
 watch([() => props.visible, () => state.current, () => state.loading], restore, { flush: 'post' })
 
 async function newChat() {
   await props.chat.select('')
   await nextTick()
-  focusInput()
-}
-
-function focusInput() {
-  composer.value?.querySelector('textarea')?.focus({ preventScroll: true })
+  composer.value?.focus()
 }
 
 function send() {
   if (!canSend.value) return
-  focusInput()
   void props.chat.send(props.editId)
 }
 
-function keydown(event: KeyboardEvent) {
-  if (event.key === 'Enter' && !event.isComposing && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-    event.preventDefault()
-    if (!event.repeat) send()
-  }
-}
-
-function stop() {
-  focusInput()
-  void props.chat.stop()
+function closeOptions() {
+  optionsOpen.value = false
+  modelButton.value?.$el.focus({ preventScroll: true })
 }
 </script>
 
 <template>
-  <SurfacePanel as="section" variant="glass" class="agent-chat" aria-labelledby="chat-title">
-    <header>
-      <h2 id="chat-title">{{ t('agent.chat.title') }}</h2>
-      <span v-if="service && state.choice">{{ [service.name, state.choice.model, key?.alias].filter(Boolean).join(' · ') }}</span>
+  <section class="agent-chat" aria-labelledby="chat-title">
+    <header class="chat-header">
+      <h1 id="chat-title">{{ t('agent.chat.title') }}</h1>
+      <span v-if="service && state.choice">{{ [service.name, key?.alias].filter(Boolean).join(' · ') }}</span>
       <Button v-if="hasServices" size="sm" :disabled="switchingLocked" @click="newChat">
         <template #icon><ZhijianIcons.PlusIcon class="zj-icon" /></template>
         {{ t('agent.chat.fresh') }}
+      </Button>
+      <Button size="sm" variant="ghost" @click="emit('setup', false)">
+        <template #icon><ZhijianIcons.SettingsIcon class="zj-icon" /></template>
+        {{ t('agent.chat.setup') }}
       </Button>
     </header>
     <p v-if="state.choice" class="address">{{ state.choice.baseUrl }} · {{ t('agent.chat.toolsOff') }}</p>
@@ -156,7 +164,7 @@ function stop() {
       <template #actions><Button size="sm" @click="chat.load(!state.loadError)">{{ t('agent.reload') }}</Button></template>
     </InlineNotice>
     <InlineNotice v-else-if="previousConfig" tone="neutral">{{ t('agent.chat.previousConfig') }}</InlineNotice>
-    <div v-show="state.turns.length" ref="log" class="messages" role="log" :aria-label="t('agent.chat.messages')"
+    <div v-show="state.turns.length" ref="log" class="messages chat-scrollbar" role="log" :aria-label="t('agent.chat.messages')"
       aria-live="off" tabindex="0" @scroll="rememberScroll">
       <article v-for="turn in state.turns" class="turn" :key="turn.id">
         <p class="question" dir="auto">{{ turn.question }}</p>
@@ -180,49 +188,57 @@ function stop() {
       </article>
     </div>
     <InlineNotice v-if="linkFailed" role="alert" tone="warning">{{ t('agent.library.linkFailed') }}</InlineNotice>
-    <Button v-if="!state.follow && state.turns.length" size="sm" @click="state.follow = true; follow()">
-      <template #icon><ZhijianIcons.ArrowDownIcon class="zj-icon" /></template>{{ t('agent.library.latest') }}
-    </Button>
-    <div ref="composer" class="composer">
-      <ChatSettings v-if="hasServices" :chat="chat" :api="api" :edit-id="editId" :dirty="dirty" />
+    <div class="composer-dock">
+      <Button v-if="!state.follow && state.turns.length" size="sm" class="latest" @click="state.follow = true; follow()">
+        <template #icon><ZhijianIcons.ArrowDownIcon class="zj-icon" /></template>{{ t('agent.library.latest') }}
+      </Button>
       <ChatTransfer v-if="visible && (state.destination || state.transfer)" :chat="chat" />
-      <ChatAttachments v-if="hasServices" :chat="chat" :api="api" :edit-id="editId" :dirty="dirty" />
-      <TextareaField v-model="state.draft" :label="t('agent.chat.input')" :readonly="receiving || selected?.archived" :disabled="!service || state.loading || previousConfig || !!state.loadError" maxlength="16000"
-        :rows="2" :placeholder="t('agent.chat.placeholder')" @keydown="keydown" />
-      <div class="actions">
-        <p role="status">
-          <template v-if="receiving">{{ t(state.stopping ? 'agent.chat.stopping' : 'agent.chat.receiving') }}</template>
-          <template v-else-if="service && !state.loadError && !previousConfig">{{ t(last?.error ? 'agent.chat.nextFresh' : 'agent.chat.hint') }}</template>
-        </p>
-        <Button v-if="receiving" :loading="state.stopping" @click="stop">
-          <template #icon><ZhijianIcons.SquareIcon class="zj-icon" /></template>
-          {{ t('agent.chat.stop') }}
-        </Button>
-        <Button v-else variant="primary" :disabled="!canSend" @click="send">
-          <template #icon><ZhijianIcons.ArrowUpIcon class="zj-icon" /></template>
-          {{ t('agent.chat.send') }}
-        </Button>
-      </div>
+      <ChatComposer ref="composer" v-model="state.draft" :class="{ 'has-model-options': optionsOpen }"
+        :label="t('agent.chat.input')" :placeholder="t('agent.chat.placeholder')"
+        :readonly="receiving || selected?.archived" :disabled="!service || state.loading || !!state.loadError" :max-length="16000"
+        :can-send="canSend" :receiving="receiving" :stopping="state.stopping" :send-label="t('agent.chat.send')" :stop-label="t('agent.chat.stop')"
+        @submit="send" @stop="chat.stop()">
+        <template #attachments>
+          <ChatAttachments v-if="hasServices" :chat="chat" :api="api" :edit-id="editId" :dirty="dirty" />
+        </template>
+        <template #options>
+          <Button v-if="hasServices" ref="modelButton" class="model-button" size="sm" variant="ghost"
+            :aria-label="t('agent.chat.modelOptions')" :title="modelLabel" :aria-controls="modelOptionsId" :aria-expanded="optionsOpen"
+            @click="optionsOpen = !optionsOpen" @keydown.esc.stop="closeOptions">
+            <span>{{ modelLabel }}</span><ZhijianIcons.ChevronDownIcon class="zj-icon" aria-hidden="true" />
+          </Button>
+        </template>
+        <div v-if="hasServices" v-show="optionsOpen" :id="modelOptionsId" class="model-options chat-scrollbar" @keydown.esc.stop="closeOptions">
+          <ChatSettings :chat="chat" :api="api" :edit-id="editId" :dirty="dirty" />
+        </div>
+      </ChatComposer>
+      <p v-if="receiving || (service && !state.loadError)" class="composer-status" role="status">
+        {{ t(receiving ? (state.stopping ? 'agent.chat.stopping' : 'agent.chat.receiving') : (last?.error ? 'agent.chat.nextFresh' : 'agent.chat.hint')) }}
+      </p>
       <InlineNotice v-if="state.stopFailed" tone="warning" role="alert">{{ t('agent.chat.stopFailed') }}</InlineNotice>
     </div>
-  </SurfacePanel>
+  </section>
 </template>
 
+<style scoped src="../../shared/chat/scrollbar.css"></style>
+
 <style scoped>
-.agent-chat { grid-column: 1 / -1; overflow-wrap: anywhere; }
-header, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
-h2 { margin: 0; font-size: 17px; font-weight: 400; }
-header .zj-button { margin-inline-start: auto; }
+.agent-chat { display: flex; flex: 1; flex-direction: column; min-inline-size: 0; min-block-size: 0; overflow-wrap: anywhere; }
+.chat-header { display: flex; align-items: center; flex-wrap: wrap; gap: 4px var(--zj-space-sm); }
+.chat-header h1 { margin: 0; font-size: var(--zj-heading-size, 18px); font-weight: 400; }
+.chat-header .zj-button:first-of-type { margin-inline-start: auto; }
 .setup { display: grid; justify-items: start; gap: 8px; margin-block-start: 14px; }
 .history, .inline-notice { margin-block-start: 14px; }
 p, header span { margin: 0; font-size: 12px; color: var(--zj-heading-muted); line-height: 1.6; }
 .address { margin-top: 4px; }
 .address, .receipt { user-select: text; }
 .messages {
-  max-block-size: clamp(144px, 38vh, 520px);
+  /* Keep Markdown's absolutely positioned screen-reader status inside the transcript. */
+  position: relative;
+  flex: 1 1 auto;
+  min-block-size: 0;
   margin-block-start: 14px;
   padding: 12px 6px 4px 0;
-  border-block-start: 1px solid var(--zj-border);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -243,7 +259,20 @@ p, header span { margin: 0; font-size: 12px; color: var(--zj-heading-muted); lin
   background: var(--zj-rail-selected);
   color: var(--zj-rail-current-ink, var(--zj-inverse-ink));
 }
-.composer { container-type: inline-size; display: grid; gap: 10px; margin-top: 14px; }
-.actions { justify-content: flex-end; }
-.actions p { flex: 1 1 12rem; }
+.composer-dock { display: grid; flex: none; gap: var(--zj-space-xs); margin-block-start: auto; padding-block-start: var(--zj-space-sm); }
+.composer-status, .latest { justify-self: center; }
+.model-button { max-inline-size: min(40cqi, 22rem); }
+.model-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-button .zj-icon { flex: none; inline-size: 14px; block-size: 14px; }
+/* Keep the draft and expanded controls within the dock at the minimum window height. */
+.has-model-options { --chat-composer-input-max: clamp(4.25rem, calc(100dvh - 34rem), 11rem); }
+.model-options {
+  display: grid;
+  gap: var(--zj-space-xs);
+  max-block-size: clamp(6rem, calc(100dvh - 31rem), 30dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px 3px 3px;
+  border-block-start: 1px solid var(--zj-border);
+}
 </style>

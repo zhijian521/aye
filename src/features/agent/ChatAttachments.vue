@@ -89,14 +89,17 @@ async function testImage() {
 </script>
 
 <template>
-  <div v-if="!state.transfer" class="attachments">
+  <div v-if="!state.transfer" class="attachments chat-scrollbar">
     <input ref="input" type="file" hidden multiple accept=".txt,.md,.json,.csv,.log,.ts,.js,.css,.html,.xml,.py,.rs,.vue,.yml,.yaml,.png,.jpg,.jpeg" @change="attach" />
-    <Button size="sm" variant="ghost" :loading="state.readingFiles" :disabled="locked || checking || state.files.length >= 4" :title="t('agent.files.limits')" @click="input?.click()">
-      <template #icon><ZhijianIcons.FilePlusIcon class="zj-icon" /></template>
-      {{ t('agent.files.add') }}
+    <Button size="sm" variant="ghost" :aria-label="t('agent.files.add')" :loading="state.readingFiles"
+      :disabled="locked || checking || state.files.length >= 4" :title="t('agent.files.add')" @click="input?.click()">
+      <template #icon><ZhijianIcons.PlusIcon class="zj-icon" /></template>
     </Button>
     <div v-for="(file, index) in state.files" :key="index" class="file">
-      <span>{{ file.name }} · {{ state.choice?.baseUrl }} · {{ t(!key ? 'agent.chat.keyUnavailable' : file.kind === 'image' && !verified ? 'agent.files.unchecked' : 'agent.files.ready') }}</span>
+      <span :title="file.name">{{ file.name }}</span>
+      <span class="file-status" :title="state.choice?.baseUrl">
+        {{ state.choice?.baseUrl }} · {{ t(!key ? 'agent.chat.keyUnavailable' : file.kind === 'image' && !verified ? 'agent.files.unchecked' : 'agent.files.ready') }}
+      </span>
       <Button size="sm" variant="ghost" :aria-label="t('agent.files.remove', { name: file.name })" @click="state.files.splice(index, 1)">
         <template #icon><ZhijianIcons.CloseIcon class="zj-icon" /></template>
       </Button>
@@ -112,9 +115,31 @@ async function testImage() {
   </div>
 </template>
 
+<style scoped src="../../shared/chat/scrollbar.css"></style>
+
 <style scoped>
-.attachments { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.file { display: flex; align-items: center; gap: 6px; padding-inline-start: 8px; border: 1px solid var(--zj-border); border-radius: var(--zj-radius); font-size: 12px; min-inline-size: 0; }
-.file span { overflow-wrap: anywhere; }
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-block-size: min(6rem, 10dvh);
+  padding: 2px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding-inline-start: 8px;
+  border: 1px solid var(--zj-border);
+  border-radius: var(--zj-radius);
+  font-size: 12px;
+}
+.file span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-status { flex: 0 2 auto; }
 .file .zj-button { flex: none; }
 </style>

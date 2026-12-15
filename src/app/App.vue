@@ -102,7 +102,7 @@ const contentLabel = computed(() => {
 const railFlyouts = computed<Readonly<Record<string, RailFlyoutMenu>> | undefined>(() => {
   if (sidebarOpen.value) return
   return Object.fromEntries(Object.entries<WorkspacePage>(pages).filter(([id]) => isPageId(id)).map(([id, { label, entryLabel, sidebar }]) => [id, {
-    title: entryLabel ?? label,
+    title: sidebar.title ?? entryLabel ?? label,
     groups: sidebar.groups,
     selected: id === page.value ? selectedSidebarItem.value : undefined,
   }]))
@@ -278,7 +278,7 @@ onUnmounted(() => {
       <template #sidebar>
         <div class="workspace-sidebar-frame">
           <WorkspaceProfileEntry class="workspace-sidebar-profile" :user="account.user.value" @activate="openProfile" />
-          <h2 v-if="page !== 'home'" class="workspace-sidebar-title">{{ activePage.entryLabel ?? activePage.label }}</h2>
+          <h2 v-if="page !== 'home'" class="workspace-sidebar-title">{{ activePage.sidebar.title ?? activePage.entryLabel ?? activePage.label }}</h2>
           <component v-if="activePage.sidebar.render" :is="activePage.sidebar.render" :key="page" />
           <div v-else class="workspace-sidebar">
             <SidebarNav :key="page" class="zj-enter" :label="activePage.sidebar.label" :model-value="selectedSidebarItem"

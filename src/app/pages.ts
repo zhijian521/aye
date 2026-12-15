@@ -40,7 +40,7 @@ export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
   homeOrder?: number
   desktopKey?: string
   available?: () => boolean
-  sidebar: { label: string; groups: readonly NavigationGroup[]; render?: () => VNode }
+  sidebar: { label: string; title?: string; groups: readonly NavigationGroup[]; render?: () => VNode }
   content: (context: PageContentContext) => VNode
   subpage?: { selected: Ref<string>; resetOnEntry?: string; childMenu?: { parentId: string; items: readonly NavigationItem[] } }
 }
@@ -68,9 +68,14 @@ interface WorkspaceContext {
 
 // Read translated labels in render effects; navigation and subpage identity always use IDs.
 const homeItem = { id: 'home', get label() { return t('nav.home') }, icon: ZhijianIcons.HomeIcon }
-const agentOverview = { id: 'agent', get label() { return t('nav.agentOverview') }, icon: ZhijianIcons.SettingsIcon }
+const agentSettings = { id: 'agent', get label() { return t('nav.agentSettings') }, icon: ZhijianIcons.SettingsIcon }
 const agentChat = { id: 'agent-chat', get label() { return t('agent.chat.title') }, icon: ZhijianIcons.AgentIcon }
 const agentServices = { id: 'agent-providers', get label() { return t('agent.services') }, icon: ZhijianIcons.ServersIcon }
+const agentDevelopment = { id: 'agent-development', get label() { return t('agent.nav.development') }, icon: ZhijianIcons.CodeIcon }
+const agentAssistant = { id: 'agent-assistant', get label() { return t('agent.nav.assistant') }, icon: ZhijianIcons.ChecklistIcon }
+const agentEngines = { id: 'agent-engines', get label() { return t('agent.nav.engines') }, icon: ZhijianIcons.PackageIcon }
+const agentExtensions = { id: 'agent-extensions', get label() { return t('agent.nav.extensions') }, icon: ZhijianIcons.ToolboxIcon }
+const agentDiagnostics = { id: 'agent-diagnostics', get label() { return t('agent.nav.diagnostics') }, icon: ZhijianIcons.ChartColumnIcon }
 const projectListItem = { id: 'project-todos', get label() { return t('nav.tasks') }, icon: ZhijianIcons.DashboardIcon }
 const calendarItem = { id: 'personal-calendar', get label() { return t('nav.calendar') }, icon: ZhijianIcons.CalendarIcon }
 export const notesPageId = 'notes'
@@ -128,7 +133,7 @@ export function createWorkspacePages({
 }: WorkspaceContext) {
   const gameReminders = useWindowRecognition(desktop ? desktopWindowCapture : undefined, 'announcement')
   const chat = desktop ? createAgentChat(desktopAgentChat) : undefined
-  const agentEntry = desktop ? agentChat.id : agentOverview.id
+  const agentEntry = desktop ? agentChat.id : agentSettings.id
   const agentPage = ref(agentEntry)
   if (chat) watch([account.sessionId, account.serviceOrigin, () => account.user.value?.id], chat.reset, { flush: 'sync' })
   const homePage = ref(homeItem.id)
@@ -296,20 +301,22 @@ export function createWorkspacePages({
       },
     },
     agent: {
-      get label() { return agentOverview.label }, icon: agentChat.icon, entry: 'rail', entryLabel: 'Agent', homeOrder: 2,
+      get label() { return agentSettings.label }, icon: agentChat.icon, entry: 'rail', entryLabel: 'Agent', homeOrder: 2,
       get description() { return t('nav.agentDescription') },
-      sidebar: { get label() { return t('nav.agentNav') }, groups: [{
-        get label() { return t('nav.agentWorkspace') },
-        items: desktop ? [agentChat, agentServices, agentOverview] : [agentOverview, agentChat],
-      }] },
+      sidebar: { title: 'Aye Agent', get label() { return t('nav.agentNav') }, groups: [
+        { get label() { return t('nav.agentWorkspace') }, items: [agentChat, agentDevelopment, agentAssistant] },
+        { get label() { return t('nav.settings') }, items: [agentSettings, ...(desktop ? [agentServices] : []), agentEngines, agentExtensions, agentDiagnostics] },
+      ] },
       subpage: { selected: agentPage, resetOnEntry: agentEntry },
-      content: ({ description, openExternal }) => h(AgentPage, {
-        description, chat, openExternal, engine: desktop ? desktopAgentEngine : undefined,
+      content: ({ label, description, openExternal }) => h(AgentPage, {
+        settingsTitle: agentSettings.label, description, chat, openExternal, engine: desktop ? desktopAgentEngine : undefined,
         showChat: agentPage.value === agentChat.id,
         showServices: agentPage.value === agentServices.id,
+        placeholderTitle: [agentDevelopment, agentAssistant, agentEngines, agentExtensions, agentDiagnostics]
+          .some(item => item.id === agentPage.value) ? label : undefined,
         onChat: () => { agentPage.value = agentChat.id },
         onServices: () => { agentPage.value = agentServices.id },
-        onSetup: () => { agentPage.value = agentOverview.id },
+        onSetup: () => { agentPage.value = agentSettings.id },
         provider: desktop ? desktopAgentProvider : undefined,
         account: account.user.value ? { origin: account.serviceOrigin.value || window.location.origin, userId: account.user.value.id } : null,
         session: account.sessionId.value,

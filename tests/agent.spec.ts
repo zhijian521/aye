@@ -54,6 +54,32 @@ test('chat is the desktop entry before setup and links directly to the service f
   await expect(panel).toBeVisible()
 })
 
+test('planned Agent sections open placeholders from both sidebar states', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openAgent(page, async () => installed)
+  const sidebar = page.getByRole('navigation', { name: 'Agent 二级导航' })
+  const names = ['工程开发', '个人助手', '引擎管理', '记忆与扩展', '用量与诊断']
+  await expect(sidebar.getByRole('list', { name: '工作区' }).getByRole('button')).toHaveText(['对话', ...names.slice(0, 2)])
+  await expect(sidebar.getByRole('list', { name: '设置' }).getByRole('button')).toHaveText(['Agent 设置', '服务商管理', ...names.slice(2)])
+  for (const name of names) {
+    const entry = sidebar.getByRole('button', { name, exact: true })
+    await entry.press('Enter')
+    const content = page.getByRole('region', { name, exact: true })
+    await expect(content.getByRole('heading', { level: 1, name })).toBeInViewport()
+    await expect(content).toContainText('功能尚未开放。')
+    await expect(content.getByRole('button')).toHaveCount(0)
+    await expect(entry).toBeFocused()
+    await expect(entry).toHaveAttribute('aria-current', 'page')
+  }
+  await page.getByRole('button', { name: '收起侧栏' }).click()
+  await page.getByRole('button', { name: 'Agent', exact: true }).hover()
+  const flyout = page.getByRole('navigation', { name: 'Aye Agent', exact: true })
+  await flyout.getByRole('button', { name: '工程开发' }).click()
+  await expect(page.getByRole('region', { name: '工程开发', exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: '展开侧栏' })).toBeVisible()
+})
+
 test('the engine check distinguishes model setup and keeps the selection on cancel', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -80,6 +106,28 @@ test('the engine check distinguishes model setup and keeps the selection on canc
   await expect(panel).toContainText(installed.version)
   await expect(panel).not.toContainText(selected.path)
   await expect(panel.getByRole('button', { name: '重新检测' })).toBeFocused()
+})
+
+test('Agent settings uses the general settings card styles and a single column at both window widths', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const engine = await openEngine(page, async () => installed)
+  const model = page.getByRole('region', { name: '模型服务', exact: true })
+  const cardStyle = (element: Element) => {
+    const { background, borderTop, borderRadius, boxShadow, padding } = getComputedStyle(element)
+    return { background, borderTop, borderRadius, boxShadow, padding }
+  }
+  const styles = await Promise.all([engine.evaluate(cardStyle), model.evaluate(cardStyle)])
+  for (const width of [1440, 700]) {
+    await page.setViewportSize({ width, height: 600 })
+    const engineBox = (await engine.boundingBox())!
+    const modelBox = (await model.boundingBox())!
+    expect(modelBox.x).toBe(engineBox.x)
+    expect(modelBox.width).toBe(engineBox.width)
+    expect(modelBox.y).toBeGreaterThan(engineBox.y + engineBox.height)
+  }
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '设置', exact: true }).click()
+  const generalStyle = await page.getByRole('region', { name: '界面语言', exact: true }).evaluate(cardStyle)
+  expect(styles).toEqual([generalStyle, generalStyle])
 })
 
 test('reset clears the previous path immediately and keeps focus if discovery fails', async ({ page }) => {
@@ -135,6 +183,7 @@ test('English layout wraps a long local path without horizontal scrolling', asyn
   await page.addInitScript(() => localStorage.setItem('aye.settings.language', 'en-US'))
   const path = 'C:\\' + 'very-long-folder-'.repeat(12) + '\\codex.exe'
   const panel = await openEngine(page, async () => ({ ...selected, path }))
+  await expect(page.getByRole('heading', { name: 'Agent settings', exact: true, level: 1 })).toBeVisible()
   await expect(panel.getByText('Engine ready', { exact: true })).toBeVisible()
   await expect(panel.getByText('Change executable')).toBeVisible()
   await expect(panel).toContainText(path)
@@ -336,6 +385,34 @@ async function openChat(page: Page) {
   await expect(panel).toContainText(current.model)
   return { panel, input: panel.getByLabel('消息', { exact: true }), send: panel.getByRole('button', { name: '发送' }) }
 }
+
+test('the chat composer sits below an unframed transcript and reveals model controls on demand', async ({ page }) => {
+  const { panel, input, send } = await openChat(page)
+  const composer = panel.locator('.chat-composer')
+  const options = composer.getByRole('button', { name: '模型与服务选项' })
+  const model = composer.getByLabel('模型 ID')
+  await expect(panel).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(composer).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(send).toBeInViewport()
+  await expect(model).toBeHidden()
+  await options.press('Enter')
+  await expect(options).toHaveAttribute('aria-expanded', 'true')
+  await model.fill('example-model')
+  await model.press('Escape')
+  await expect(options).toBeFocused()
+  await expect(options).toHaveText('example-model')
+  await expect(model).toBeHidden()
+  await input.fill('在占位页之间切换时保留草稿')
+  const sidebar = page.getByRole('navigation', { name: 'Agent 二级导航' })
+  await sidebar.getByRole('button', { name: '工程开发' }).click()
+  await sidebar.getByRole('button', { name: '对话', exact: true }).click()
+  await expect(input).toHaveValue('在占位页之间切换时保留草稿')
+  await expect(send).toBeInViewport()
+  const bottom = async () => composer.evaluate(element => innerHeight - element.getBoundingClientRect().bottom)
+  expect(await bottom()).toBeLessThan(100)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  expect(await bottom()).toBeLessThan(100)
+})
 
 test('chat keeps a single streaming reply across page switches and reconciles the final text', async ({ page }) => {
   const { panel, input, send } = await openChat(page)
@@ -822,6 +899,7 @@ test('a running chat keeps its key and model when a new key becomes the default'
   const model = chat.getByLabel('模型 ID')
   const key = chat.getByLabel('Key 别名')
   const effort = chat.getByLabel('推理强度')
+  await chat.getByRole('button', { name: '模型与服务选项' }).click()
   await model.fill('custom-a')
   await effort.selectOption('high')
   await input.fill('原问题')
@@ -836,6 +914,7 @@ test('a running chat keeps its key and model when a new key becomes the default'
   await panel.getByRole('button', { name: '设为默认服务和密钥' }).click()
   await page.getByRole('button', { name: '返回对话' }).click()
   await expect(chat).toContainText('正在回复')
+  await chat.getByRole('button', { name: '模型与服务选项' }).click()
   finish('原回复')
   await expect(chat.locator('.answer')).toHaveText('原回复')
   await expect(key).toHaveValue(current.credentialId)
@@ -890,6 +969,7 @@ test('history restores its own choices, same-site switching is explicit and a ne
   const model = chat.getByLabel('模型 ID')
   const site = chat.getByLabel('服务商', { exact: true })
   await expect(chat.locator('.answer')).toHaveText('原回复')
+  await chat.getByRole('button', { name: '模型与服务选项' }).click()
   await expect(site).toHaveValue(a.id)
   await expect(model).toHaveValue('previous')
   await chat.getByRole('button', { name: '获取模型列表' }).click()
@@ -956,6 +1036,7 @@ async function openTransfer(page: Page, send: (request: AgentMessage) => string 
   await openAgent(page, async () => installed)
   const chat = page.locator('.agent-chat')
   await expect(chat.locator('.answer')).toHaveText('原站回复')
+  await chat.getByRole('button', { name: '模型与服务选项' }).click()
   const input = chat.getByLabel('消息', { exact: true })
   const site = chat.getByLabel('服务商', { exact: true })
   return { chat, input, site, dialog: page.getByRole('dialog'), requests, closed }
@@ -1111,6 +1192,68 @@ async function openLibrary(page: Page) {
   return { chat, input, history, library, changes, finish: () => finish() }
 }
 
+test('the transcript is the only page scroll area and uses a narrow scrollbar without arrows', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { chat, input } = await openLibrary(page)
+  const pageRegion = page.getByRole('main').getByRole('region', { name: '对话', exact: true }).first()
+  const log = chat.getByRole('log')
+  const composer = chat.locator('.chat-composer')
+  const heading = chat.getByRole('heading', { name: '对话', exact: true })
+  const documentOverflow = () => page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)
+
+  for (const [width, height] of [[700, 600], [1440, 900]]) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(() => log.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100)
+    await expect.poll(() => pageRegion.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
+    await expect.poll(documentOverflow).toBe(0)
+    expect(await log.evaluate(el => ({
+      width: getComputedStyle(el, '::-webkit-scrollbar').width,
+      buttons: getComputedStyle(el, '::-webkit-scrollbar-button').display,
+    }))).toEqual({ width: '6px', buttons: 'none' })
+
+    const headerBox = await heading.boundingBox()
+    const composerBox = await composer.boundingBox()
+    await log.press('Home')
+    await expect.poll(() => log.evaluate(el => el.scrollTop)).toBe(0)
+    // The return-to-latest control occupies space above the composer at the same bottom edge.
+    expect(await heading.boundingBox()).toEqual(headerBox)
+    expect(await composer.boundingBox()).toEqual(composerBox)
+    await log.hover()
+    await page.mouse.wheel(0, 300)
+    await expect.poll(() => log.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+    await expect(log).toBeFocused()
+    expect(await pageRegion.evaluate(el => el.scrollTop)).toBe(0)
+  }
+
+  await page.setViewportSize({ width: 700, height: 600 })
+  await input.fill('较长的草稿\n'.repeat(30))
+  const options = chat.getByRole('button', { name: '模型与服务选项' })
+  await options.click()
+  await expect(chat.getByLabel('模型 ID')).toBeInViewport()
+  await expect(chat.getByRole('button', { name: '发送', exact: true })).toBeInViewport()
+  await expect.poll(() => pageRegion.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
+  expect(await log.evaluate(el => el.clientHeight)).toBeGreaterThan(0)
+  await expect.poll(documentOverflow).toBe(0)
+  await chat.getByLabel('模型 ID').press('Escape')
+  await expect(options).toBeFocused()
+
+  const files = Array.from({ length: 4 }, (_, index) => ({
+    name: `${index}-${'long-filename-'.repeat(10)}.txt`,
+    mimeType: 'text/plain',
+    buffer: Buffer.from('attachment'),
+  }))
+  await chat.locator('input[type="file"]').setInputFiles(files)
+  await expect(chat.locator('.file')).toHaveCount(4)
+  await options.click()
+  const removeButtons = chat.locator('.file').getByRole('button')
+  await removeButtons.nth(2).press('Tab')
+  await expect(removeButtons.last()).toBeFocused()
+  await expect(removeButtons.last()).toBeInViewport()
+  await expect(chat.getByRole('button', { name: '发送', exact: true })).toBeInViewport()
+  await expect.poll(() => pageRegion.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
+  await expect.poll(documentOverflow).toBe(0)
+})
+
 test('chat library searches, groups, archives and confirms deletion in the narrow drawer', async ({ page }) => {
   const { chat, library, input, changes } = await openLibrary(page)
   await input.fill('草稿正文')
@@ -1220,6 +1363,7 @@ test('chat attachments bind the image probe to the destination and never enter a
   await expect(send).toBeEnabled()
   expect(checks[0]).toMatchObject({ image: true, credentialId: current.credentialId })
   expect(JSON.stringify(checks)).not.toMatch(/swatch|只给当前站/)
+  await chat.getByRole('button', { name: '模型与服务选项' }).click()
   await chat.getByLabel('模型 ID').fill('another-model')
   await expect(send).toBeDisabled()
   await testImage.click()

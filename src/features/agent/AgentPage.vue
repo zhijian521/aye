@@ -231,6 +231,7 @@ async function choose() {
   gap: var(--zj-space-xl);
   min-inline-size: 0;
   max-inline-size: 68rem;
+  margin-inline: auto;
 }
 .agent-workspace > :first-child { grid-column: 1 / -1; }
 .agent-settings .agent-engine { display: grid; gap: var(--zj-space-md); }

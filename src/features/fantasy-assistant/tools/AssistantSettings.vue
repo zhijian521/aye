@@ -80,6 +80,7 @@ function syncControl(event: Event, enabled: boolean) {
   gap: var(--zj-space-xl);
   min-inline-size: 0;
   max-inline-size: 68rem;
+  margin-inline: auto;
 }
 .settings-grid {
   display: grid;

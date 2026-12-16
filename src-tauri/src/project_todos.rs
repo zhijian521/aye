@@ -1,4 +1,4 @@
-fn task_link(value: &str) -> Option<reqwest::Url> {
+pub(crate) fn task_link(value: &str) -> Option<reqwest::Url> {
     if value.len() > 4000 || value.chars().any(char::is_control) {
         return None;
     }

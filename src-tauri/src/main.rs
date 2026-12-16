@@ -19,6 +19,8 @@ mod reminders;
 #[cfg(windows)]
 mod vulkan_ocr;
 mod window_capture;
+#[cfg(windows)]
+mod workspace;
 
 fn main() {
     let builder = tauri::Builder::default();
@@ -32,6 +34,8 @@ fn main() {
         .manage(account::AccountHttp::new().expect("could not initialize account HTTP client"))
         .invoke_handler(tauri::generate_handler![
             account::request_aye_account,
+            #[cfg(windows)]
+            workspace::workspace_data,
             agent::check_agent_engine,
             agent::choose_agent_engine,
             #[cfg(windows)]

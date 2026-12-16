@@ -21,7 +21,7 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   const [versions] = await db.query('SELECT version FROM aye_schema_migrations ORDER BY version')
   assert.deepEqual(
     versions.map(({ version }) => version),
-    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
   )
   // 模拟旧库已建索引，或 DDL 完成后尚未来得及记下版本。
   await db.execute('DELETE FROM aye_schema_migrations WHERE version=3')
@@ -206,6 +206,178 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     supportsTaskCompletionDate: true,
     supportsTaskArchive: true,
   })
+  await t.test('旧数据初始化、独立设备增量合并、幂等回执、恢复保护与账号隔离', async () => {
+    const changes = async (body, auth = token) => {
+      // Exercise the two devices from separate loopback addresses under normal rate limits.
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/v1/project-todos/changes',
+        payload: body,
+        headers: { authorization: 'Bearer ' + auth },
+        remoteAddress: '127.0.0.2',
+      })
+      assert.equal(response.statusCode, 200, response.body)
+      return response.json()
+    }
+    const pull = (since = 0) => changes({ pull: { since } })
+    const send = (command, base = null, operation = randomUUID()) =>
+      changes({ send: { operation, revision: 1, body: { command, base } } })
+    const pid = randomUUID(),
+      id = randomUUID()
+    const original = { type: 'project.create', id: pid, title: '新项目' }
+    await post('project-todos', { revision: 0, command: original }, token)
+    const { backfillTodoStreams } = await import('../dist/modules/project-todos/changes.js')
+    assert.equal(await backfillTodoStreams(db), 2)
+    const [[seed]] = await db.execute('SELECT COUNT(*) n FROM aye_todo_changes')
+    assert.equal(await backfillTodoStreams(db), 2)
+    const [[repeat]] = await db.execute('SELECT COUNT(*) n FROM aye_todo_changes')
+    assert.equal(seed.n, repeat.n)
+    // Simulate a write by the old API between the migration and the service restart.
+    const oldId = randomUUID()
+    const legacyProject = { id: oldId, title: '过渡项目', archived: false, tasks: [] }
+    await db.execute(
+      "UPDATE aye_project_todos SET revision=revision+1,projects=? WHERE owner_id=(SELECT id FROM aye_users WHERE username='operator')",
+      [JSON.stringify([legacyProject])],
+    )
+    const duringUpgrade = await pull()
+    assert.ok(duringUpgrade.entries.some((e) => e.id === pid && e.value === null))
+    assert.ok(duringUpgrade.entries.some((e) => e.id === oldId && e.value?.title === legacyProject.title))
+    await db.execute(
+      "UPDATE aye_project_todos SET revision=revision+1,projects=? WHERE owner_id=(SELECT id FROM aye_users WHERE username='operator')",
+      [JSON.stringify([{ ...legacyProject, id: pid, title: original.title }])],
+    )
+    const deviceA = await pull(duringUpgrade.through)
+    assert.ok(deviceA.entries.some((e) => e.id === oldId && e.value === null))
+    assert.equal(deviceA.entries.find((e) => e.kind === 'project').value.title, '新项目')
+    const command = { type: 'task.create', projectId: pid, id, title: '初稿' }
+    const op = randomUUID()
+    const [receipt, simultaneous] = await Promise.all([send(command, null, op), send(command, null, op)])
+    assert.deepEqual(receipt, simultaneous)
+    assert.equal(receipt.status, 'saved')
+    assert.deepEqual(await send(command, null, op), receipt)
+    assert.equal(
+      (
+        await post(
+          'project-todos/changes',
+          {
+            send: {
+              operation: op,
+              revision: 1,
+              body: { command: { ...command, title: '重写' }, base: null },
+            },
+          },
+          token,
+        )
+      ).statusCode,
+      409,
+    )
+    const delta = await pull(deviceA.through)
+    assert.equal(delta.entries.length, 1)
+    const base = delta.entries[0].value
+    const edit = { type: 'task.edit', projectId: pid, id, title: '已校对', description: '', dueDate: null }
+    assert.equal((await send(edit, base)).status, 'saved')
+    assert.equal((await send({ ...edit, title: base.title, description: '补充' }, base)).status, 'saved')
+    const conflict = await send({ ...edit, title: '另一个标题' }, base)
+    assert.equal(conflict.status, 'conflict')
+    assert.equal(conflict.current.title, edit.title)
+    assert.equal(conflict.current.description, '补充')
+    const done = { type: 'task.complete', projectId: pid, id, completed: true, completedOn: '2024-01-01' }
+    await send(done, conflict.current)
+    const task = (await pull()).entries.find((e) => e.kind === 'task').value
+    const archiveId = randomUUID(),
+      requestId = randomUUID()
+    const archive = { type: 'history.archive', projectId: pid, id, archiveId, automatic: false }
+    await send(archive, task, requestId)
+    assert.equal((await send({ ...archive, archiveId: randomUUID() }, task)).archiveId, archiveId)
+    assert.equal((await pull()).entries.find((e) => e.kind === 'history').snapshot.title, edit.title)
+    const initialActive = await changes({ pull: { since: 0, phase: 'active' } })
+    assert.ok(initialActive.entries.every((e) => e.kind !== 'history'))
+    await send({ type: 'history.restore', archiveId }, task)
+    const initialHistory = await changes({
+      pull: { since: 0, through: initialActive.through, phase: 'history' },
+    })
+    assert.deepEqual(
+      initialHistory.entries.map((e) => e.id),
+      [archiveId],
+    )
+    assert.equal(initialHistory.entries[0].restored, null)
+    const afterRestore = await changes({ pull: { since: 0, phase: 'active' } })
+    assert.ok(afterRestore.entries.some((e) => e.id === archiveId && e.restored))
+    await send(archive, task, requestId)
+    assert.equal((await send({ ...archive, automatic: true }, task)).status, 'conflict')
+    const restored = await pull()
+    assert.ok(restored.entries.find((e) => e.kind === 'history').restored)
+    assert.equal(
+      (await changes({ pull: { since: 0 } }, session)).entries.some((e) => e.id === id),
+      false,
+    )
+    assert.equal((await board(token)).json().projects[0].tasks[0].title, edit.title)
+    assert.equal(
+      (await changes({ pull: { since: 0, through: deviceA.through } })).entries.some((e) => e.id === id),
+      false,
+    )
+    assert.equal((await pull(restored.through)).entries.length, 0)
+    const more = Array.from({ length: 110 }, (_, i) => ({
+      id: randomUUID(),
+      title: '批次' + i,
+      description: '大'.repeat(675),
+      completed: false,
+      dueDate: null,
+    }))
+    const project = { id: pid, title: original.title, archived: false, tasks: [task, ...more] }
+    const version = (await board(token)).json().revision
+    const large = await post(
+      'project-todos',
+      { revision: version, command: { type: 'board.replace', projects: [project] } },
+      token,
+    )
+    assert.equal(large.json().status, 'saved')
+    const page = await pull(restored.through)
+    assert.ok(page.next)
+    assert.equal(page.entries.length, 100)
+    assert.equal(
+      (await send({ ...command, id: randomUUID(), description: '很长'.repeat(750) })).status,
+      'saved',
+    )
+    const page2 = await changes({
+      pull: { since: restored.through, through: page.through, after: page.next },
+    })
+    assert.equal(page2.next, null)
+    assert.equal(page2.entries.length, 10)
+    assert.equal((await pull(page.through)).entries.length, 1)
+    const { contentHash } = await import('../dist/modules/project-todos/changes.js')
+    const edited = (await board(token)).json().projects[0]
+    for (let i = 0; i < 5; i++) {
+      const created = { ...command, id: randomUUID(), description: '很长'.repeat(750) }
+      assert.equal((await send(created)).status, 'saved')
+      edited.tasks.push({
+        id: created.id,
+        title: created.title,
+        description: created.description,
+        dueDate: null,
+        completed: false,
+      })
+    }
+    assert.equal((await board(token)).json().code, 'upgrade_required')
+    assert.equal(
+      (
+        await post(
+          'project-todos',
+          { revision: version + 1, command: { type: 'board.replace', projects: [] } },
+          token,
+        )
+      ).json().code,
+      'upgrade_required',
+    )
+    const baseProject = {
+      id: pid,
+      title: original.title,
+      archived: false,
+      taskDigest: contentHash(edited.tasks),
+    }
+    assert.equal((await send({ type: 'project.delete', id: pid }, baseProject)).status, 'saved')
+    assert.deepEqual((await board(token)).json().projects, [])
+  })
   await t.test('归档按日期和账号隔离，支持查询、恢复和修订冲突', async (t) => {
     const now = Date.UTC(2026, 3, 30, 12)
     // Freeze only the application clock. MySQL's session and restoration timestamps use its own clock.
@@ -265,7 +437,7 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     assert.deepEqual((await readArchive(`/detail?archiveId=${archiveId}`)).json(), { task: automatic })
     assert.equal((await readArchive(`/detail?archiveId=${archiveId}`, token)).statusCode, 404)
     assert.equal((await readArchive('', token)).json().total, 0)
-    assert.equal((await restore(0, archiveId, token)).statusCode, 404)
+    assert.equal((await restore((await board(token)).json().revision, archiveId, token)).statusCode, 404)
     assert.equal((await archive(2, 'all')).json().status, 'conflict')
     const collided = await replace(3, tasks)
     assert.equal(collided.statusCode, 409)

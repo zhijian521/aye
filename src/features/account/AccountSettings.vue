@@ -111,6 +111,7 @@ async function logout() {
       </InlineNotice>
     </SurfacePanel>
 
+    <slot name="data" />
     <slot v-if="user" name="sync" />
 
     <Dialog :close-label="t('common.closeDialog')" v-model:open="editing" class="profile-dialog" :title="t('account.editProfile')" size="sm"

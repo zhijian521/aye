@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
+import { inspectBoard } from '../src/features/project-todos/migration'
 import type { ProjectBoard, ProjectTodoCommand } from '../src/contracts/project-todos'
 import { saveLocalProjectBoard } from '../src/features/project-todos/local-project-todos'
 
@@ -26,4 +27,57 @@ test('local todo writes follow the shared command contract', () => {
     if (step.nextRevision === before.revision) expect(board, step.name).toEqual(before)
   }
   expect(board.projects).toEqual(contract.finalProjects)
+})
+
+test('migration inventory never claims another account or drops unsent changes', () => {
+  const original = structuredClone(contract.initial)
+  const board = { ...original, lastSync: { owner: 'one', localRevision: original.revision, cloudRevision: 2 } }
+  expect(inspectBoard(undefined).source).toBe('empty')
+  expect(inspectBoard(original).source).toBe('guest')
+  expect(inspectBoard(board, 'one').source).toBe('account')
+  expect(inspectBoard(board, 'two').source).toBe('review')
+  expect(inspectBoard({ ...board, revision: board.revision + 2 }, 'one')).toMatchObject({ source: 'review', pending: true })
+  expect(() => inspectBoard({ ...board, projects: [...board.projects, ...board.projects] })).toThrow('invalid_project')
+  expect(inspectBoard({ ...original, projects: [{ ...original.projects[0]!, description: '大'.repeat(250000) }] }).tasks).toBe(3)
+  expect(original).toEqual(contract.initial)
+})
+
+test('outgoing queue preserves later operations during a slow write and invalidates old receipts', async () => {
+  const { createWorkspace } = await import('../src/shared/workspace')
+  const { createTransfer } = await import('../src/features/project-todos/transfer')
+  const first = { operation: 'a', revision: 1, body: { command: {}, base: null } }
+  const entries = [first]
+  const request = async (req: Record<string, unknown>) => {
+    if (req.op === 'select') return { lease: req.mode, settings: { todos: true } }
+    if (req.op === 'queue') return entries[0] ?? null
+    if (req.op === 'ack') { expect(req.operation).toBe(entries[0]?.operation); entries.shift() }
+    if (req.op === 'cursor') return { since: 0 }
+    if (req.op === 'receive') return { changed: false }
+  }
+  const storage = createWorkspace(request as Parameters<typeof createWorkspace>[0])
+  await storage.select('resume')
+  let release!: () => void
+  const gate = () => new Promise<void>(resolve => { release = resolve })
+  let pending = gate()
+  let started = 0
+  const sync = createTransfer(storage, storage.ready, () => ({
+    async send(item) { started++; await pending; return { status: 'saved', operation: item.operation } },
+    async pull() { return { status: 'ready', through: 0, next: null, entries: [] } },
+  }))
+  const work = sync.run()
+  await expect.poll(() => started).toBe(1)
+  entries.push({ ...first, operation: 'b', revision: 2 })
+  release()
+  await work
+  expect(entries).toEqual([])
+  entries.push(first)
+  pending = gate()
+  const late = sync.run()
+  await expect.poll(() => started).toBe(3)
+  sync.reset()
+  await storage.select('local')
+  release()
+  await late
+  expect(entries).toEqual([first])
+  expect(sync.lastSuccess.value).toBe(0)
 })

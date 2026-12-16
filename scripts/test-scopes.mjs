@@ -20,10 +20,11 @@ export const moduleTests = {
 
 const fullChecks = ['web:full', 'server', 'windows']
 const rules = [
+  [/^src\/(?:shared|desktop)\/workspace\.ts$|^src-tauri\/src\/workspace(?:\.rs|\/)/, ['web:full', 'windows']],
   [/^(?:docs\/|(?:AGENTS|README)\.md$|server\/README\.md$)/, []],
   [/^src\/features\/project-todos\/calendar\//, ['web:calendar']],
   [/^src\/features\/project-todos\/habits\//, ['web:habits']],
-  [/^src\/features\/project-todos\/ProjectSyncSettings\.vue$/, ['web:todos', 'web:habits', 'web:notes', 'web:bookmarks', 'web:account']],
+  [/^src\/features\/project-todos\/(?:ProjectSyncSettings|WorkspaceSettings)\.vue$/, ['web:todos', 'web:habits', 'web:notes', 'web:bookmarks', 'web:account']],
   [/^src\/features\/project-todos\/use-today-tasks\.ts$/, ['web:home-tasks']],
   [/^src\/features\/project-todos\/task-planning\.ts$/, ['web:calendar', 'web:todos', 'web:home-tasks', 'web:habits', 'web:todo-agenda']],
   [/^src\/features\/project-todos\/local-todo-storage\.ts$/, ['web:calendar', 'web:todos', 'web:home-tasks', 'web:habits']],
@@ -64,7 +65,7 @@ const rules = [
   [/^src\/localization\/messages\/fantasy-assistant\//, ['web:fantasy', 'web:localization']],
   [/^src\/localization\/pagination\.ts$/, ['web:admin', 'web:components']],
   [/^src\/localization\//, ['web:full']],
-  [/^src\/contracts\/project-todos\.ts$|^server\/tests\/fixtures\/project-todo-commands\.json$/, ['web:todos', 'web:calendar', 'web:home-tasks', 'server']],
+  [/^src\/contracts\/(?:project-todos|todo-exchange)\.ts$|^server\/tests\/fixtures\/project-todo-commands\.json$/, ['web:todos', 'web:calendar', 'web:home-tasks', 'server']],
   [/^src\/contracts\/habits\.ts$|^server\/tests\/(?:fixtures\/habit-delta\.json|habit-contract\.test\.mjs)$/, ['web:habits', 'server']],
   [/^src\/contracts\/notes\.ts$/, ['web:notes', 'web:home-notes', 'server']],
   [/^src\/contracts\/bookmarks\.ts$/, ['web:bookmarks', 'server']],

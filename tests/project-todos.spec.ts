@@ -2701,3 +2701,114 @@ for (const outcome of ['rate limited', 'non-JSON rate limit', 'verification rate
     expect(cloud.projects[0].tasks[0].completed).toBe(disconnected)
   })
 }
+
+test('offline desktop guest archives and restores without sending any requests to a service', async ({ page }) => {
+  const task = { id: randomUUID(), title: '离线档案', description: '访客记录', completed: true, completedOn: '2026-05-01', dueDate: null }
+  const project = { id: randomUUID(), title: '离线项目', archived: false }
+  const item = { id: randomUUID(), projectId: project.id, projectTitle: project.title, title: task.title, archivedAt: '2026-05-02T12:00:00Z' }
+  let archived = false
+  const requests: string[] = []
+  page.on('request', r => { if (r.url().includes('/api/v1/project-todos')) requests.push(r.url()) })
+  await page.exposeFunction('testWorkspace', (request: { op: string; scope: string }) => {
+    switch (request.op) {
+      case 'select': return { id: 'guest', owner: null, lease: 'one', imported: ['board'], settings: {} }
+      case 'board': return { revision: 3, projects: [{ ...project, tasks: archived ? [] : [task] }] }
+      case 'stats': return { total: Number(archived), months: [], projects: [] }
+      case 'history': return { page: 0, pageSize: 25, total: Number(archived), items: archived ? [item] : [] }
+      case 'archive':
+        if (request.scope === 'automatic') return 0
+        archived = true
+        return 1
+      case 'detail': return task
+      case 'restore': archived = false; return {}
+      default: return null
+    }
+  })
+  await page.addInitScript(() => {
+    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      transformCallback: () => 1,
+      invoke: async (command: string, args: { request: unknown }) => command === 'workspace_data'
+        ? Reflect.get(window, 'testWorkspace')(args.request) : command === 'plugin:event|listen' ? 1 : false,
+    } })
+  })
+  await page.goto('/')
+  const open = page.locator('.page-heading').getByRole('button', { name: '归档', exact: true })
+  await page.getByRole('button', { name: '待办清单', exact: true }).click()
+  await open.click()
+  const dialog = page.getByRole('dialog', { name: '已完成归档' })
+  await dialog.getByRole('button', { name: '开始归档' }).click()
+  await expect(dialog.getByText('访客记录')).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: '日历', exact: true }).click()
+  await open.click()
+  await expect(dialog.getByText('访客记录')).toBeVisible()
+  await dialog.getByRole('button', { name: '恢复到清单' }).click()
+  await expect(dialog.getByText('待办已恢复到活动清单。')).toBeVisible()
+  await expect(dialog.getByRole('table')).toHaveCount(0)
+  expect(requests).toEqual([])
+})
+
+test('desktop data settings require opt-in and pause task uploads without losing the guest list', { tag: ['@account','@settings','@bookmarks'] }, async ({page}) => {
+  await page.setViewportSize({width:700,height:600})
+  const user = {id:'fixture',username:'owner',nickname:'测试用户',role:'member'}
+  const calls:string[]=[]
+  const settings:Record<string,boolean> = {}
+  const objects=new Map<string,unknown>()
+  let selected='guest'
+  await page.exposeFunction('testWorkspace', (command: string, req: {op:string; operation:string; origin:string; kind:string; mode:string; data:unknown; existingOnly:boolean; settings:Record<string,boolean>;body?:{inspect:boolean}}) => {
+    if(command==='request_aye_account') {
+      calls.push(req.operation)
+      if(req.operation==='login') return {status:200,data:{user,token:'w'.repeat(43)}}
+      if(req.operation==='exchangeTodos') return {status:200,data:req.body?.inspect ? {version:1,tasks:12,archives:124,historyBytes:80000} : {status:'ready',through:1,next:null,entries:[]}}
+      return {status:200,data:{}}
+    }
+    if (req.op==='select') {
+      selected=req.mode==='account'&&!req.existingOnly?'account':'guest'
+      return {id:selected,lease:selected,owner:selected==='guest'?null:JSON.stringify([req.origin,user.id]),settings:selected==='guest'?{}:settings,imported:['board']}
+    }
+    const key=selected+req.kind
+    if(req.op==='writeObject') { objects.set(key,req.data);return 1 }
+    if(req.op==='readObject') return objects.has(key)?{version:1,data:objects.get(key)}:null
+    if(req.op==='board')return {revision:0,projects:[]}
+    if(req.op==='spaces')return {choices:[{id:'guest',label:''}],backups:[],modules:[],bytes:0,tasks:selected==='guest'?5:12,archives:0,pending:0,downloaded:0}
+    if(req.op==='archive')return 0
+    if(req.op==='preferences'){Object.assign(settings,req.settings);return settings}
+    if(req.op==='receive')return {changed:false}
+    if(req.op==='cursor')return {since:0}
+    return null
+  })
+  await page.addInitScript(() => {
+    localStorage.setItem('aye.account.service-origin','https://test.invalid')
+    localStorage.setItem('aye.workbench.bookmarks', JSON.stringify([{ title: '旧版书签', url: 'https://example.org/' }]))
+    Object.assign(window,{isTauri:true,__TAURI_INTERNALS__:{
+      metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},transformCallback:()=>1,
+      invoke:async(command:string,args:{request:unknown})=>['workspace_data','request_aye_account'].includes(command)
+        ? Reflect.get(window,'testWorkspace')(command,args.request):command==='plugin:event|listen'?1:false,
+    }})
+  })
+  await page.goto('/')
+  await expect.poll(() => objects.get('guestbookmarks')).toMatchObject({
+    bookmarks: [{ title: '旧版书签', url: 'https://example.org/', id: expect.any(String) }],
+  })
+  await page.getByRole('button',{name:'账号登录',exact:true}).first().click()
+  const dialog=page.getByRole('dialog',{name:'Aye App',exact:true})
+  await dialog.getByLabel('用户名',{exact:true}).fill(user.username)
+  await dialog.getByLabel('密码',{exact:true}).fill('fixture-password')
+  await dialog.getByRole('button',{name:'登录工作台'}).press('Enter')
+  await page.getByRole('button',{name:'我的账号：测试用户',exact:true}).first().click()
+  const panel=page.getByRole('region',{name:'数据与同步'})
+  await expect(panel.getByText(/活动清单 5 条/)).toBeVisible()
+  expect(calls).toEqual(['login'])
+  await panel.getByRole('button',{name:'查看账号空间'}).press('Enter')
+  await expect(panel.getByText(/云端有 12 条/)).toBeVisible()
+  expect(selected).toBe('guest')
+  await panel.getByRole('button',{name:'进入账号空间'}).click()
+  await expect.poll(()=>calls.filter(op=>op==='exchangeTodos').length).toBeGreaterThanOrEqual(2)
+  await panel.getByText('暂停所有同步，保留待传数据').click()
+  await expect.poll(()=>settings.paused).toBe(true)
+  expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true)
+  await panel.getByRole('button',{name:'返回本机空间'}).click()
+  await expect(panel.getByText(/活动清单 5 条/)).toBeVisible()
+  expect(calls.every(op=>op==='login'||op==='exchangeTodos')).toBe(true)
+})

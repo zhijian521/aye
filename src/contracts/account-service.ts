@@ -1,6 +1,6 @@
 export type AccountOperation = 'health' | 'login' | 'register' | 'logout' | 'me' | 'saveProfile'
   | 'users' | 'invites' | 'workspaces' | 'audit' | 'createInvite' | 'revokeInvite' | 'updateUser'
-  | 'readProjectTodos' | 'updateProjectTodos'
+  | 'exchangeTodos' | 'readProjectTodos' | 'updateProjectTodos'
   | 'readTodoArchive' | 'readTodoArchiveDetail' | 'readTodoArchiveStats' | 'archiveCompletedTodos' | 'restoreArchivedTodo'
   | 'readHabits' | 'updateHabits' | 'readHabitChanges' | 'updateHabitChanges'
   | 'readNotesCatalog' | 'readNoteBody' | 'storeNoteBody' | 'updateNotesCatalog'

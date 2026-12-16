@@ -127,7 +127,9 @@ const archives = computed(() => board.value?.projects.filter(project => project.
 const activeDestinations = computed(() => [{ value: inboxProjectId, label: t('todos.inbox') }, ...projects.value.map(({ id, title }) => ({ value: id, label: title }))])
 const supportsPlanning = computed(() => isLocal.value || board.value?.supportsPlanning === true)
 
-watch(props.sync.session, () => {
+watch([props.sync.session, () => props.sync.workspace?.current.value], () => {
+  archiveOpen.value = false
+  if (props.sync.workspace) search.value = ''
   captureDialog.value?.reset()
   projectRemovalId.value = undefined
   projectRemovalOpen.value = false
@@ -190,7 +192,7 @@ async function save(command: ProjectTodoCommand, successText?: string, failureLa
   if (session !== props.sync.session.value) return error
   if (!error) {
     const text = successText ?? confirmation(command)
-    if (text) notifySaved(text, acrossNavigation)
+    if (text && !props.sync.workspace) notifySaved(text, acrossNavigation)
   } else if ((active || acrossNavigation) && failureLabel) {
     const text = `${failureLabel} · ${displayTodoError(error)}`
     if (error === conflictNotice) messages.warning(text)
@@ -336,7 +338,7 @@ function focusBoard() {
     <MessageHost v-if="!projectBoard?.archiveOpen && !todoCalendar?.listOpen" ref="messageHost" :queue="messages" :dismiss-label="dismissMessageLabel" />
     <PageHeading :title="title" :description="calendar ? t('calendar.description') : undefined">
       <template #actions>
-        <Button v-if="sync.session.value" variant="secondary" size="sm" aria-haspopup="dialog"
+        <Button v-if="sync.session.value || sync.localArchive.value" variant="secondary" size="sm" aria-haspopup="dialog"
           @click="archiveOpen = true">
           <template #icon><ArchiveIcon class="zj-icon" aria-hidden="true" /></template>
           {{ t('todos.archiveButton') }}

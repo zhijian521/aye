@@ -29,6 +29,7 @@ watch([lastSynced, scope], ([time]) => {
 watch([session, scope], () => { actionFocused.value = false })
 onUnmounted(() => clearTimeout(timer))
 const status = computed(() => {
+  if (!props.home && !props.notes && props.projects.transfer?.failure.value) return props.projects.transfer.conflict.value ? 'conflict' : 'tasksOffline'
   if (!session.value) return ''
   if (props.home) {
     if (props.home.conflicts) return 'bookmarkConflict'

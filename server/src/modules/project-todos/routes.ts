@@ -1,3 +1,13 @@
+import {
+  contentHash,
+  download,
+  ensureStream,
+  latest,
+  mergeFields,
+  once,
+  track,
+  trackHistory,
+} from './changes.js'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { FastifyPluginAsync } from 'fastify'
@@ -222,11 +232,21 @@ async function withoutRecentRestores(
   return candidates.filter(({ task }) => !protectedIds.has(task.id))
 }
 
+// The session lookup can precede a wait for the owner lock. Read the latest stream
+// and operation receipts after acquiring that lock, even on MySQL's default isolation.
+function writeTransaction<T>(db: Pool, apply: (connection: PoolConnection) => Promise<T>) {
+  return transaction(db, apply, 'READ COMMITTED')
+}
+
 async function saveBoard(
   connection: PoolConnection,
   ownerId: string,
   board: { revision: number; projects: Project[] },
 ) {
+  if (await ensureStream(connection, ownerId, false)) {
+    const previous = await readBoard(connection, ownerId, true)
+    await track(connection, ownerId, previous.projects, board.projects, board.revision)
+  }
   const projects = JSON.stringify(board.projects)
   await connection.execute(
     `INSERT INTO aye_project_todos(owner_id,revision,projects) VALUES(?,?,?)
@@ -240,11 +260,12 @@ async function archiveBoardTasks(
   ownerId: string,
   board: { revision: number; projects: Project[] },
   candidates: ArchiveCandidate[],
+  archiveId?: string,
 ) {
   if (!candidates.length) return { board, archived: 0 }
   const values = candidates.map(({ project, task }) => [
     ownerId,
-    randomUUID(),
+    archiveId ?? randomUUID(),
     task.id,
     task.completedOn ?? null,
     project.id,
@@ -262,6 +283,8 @@ async function archiveBoardTasks(
      completed_on=VALUES(completed_on),snapshot=VALUES(snapshot),archived_at=VALUES(archived_at),restored_at=NULL`,
     values.flat(),
   )
+  if (await latest(connection, ownerId))
+    await trackHistory(connection, ownerId, { tasks: candidates.map(({ task }) => task.id) })
   const archivedTasks = new Set(candidates.map(({ task }) => task))
   for (const project of board.projects)
     project.tasks = project.tasks.filter((task) => !archivedTasks.has(task))
@@ -496,20 +519,186 @@ function applyCommand(projects: Project[], input: Exclude<Command, { type: 'boar
   }
 }
 
+function compatible<T extends { projects: Project[] }>(board: T) {
+  if (Buffer.byteLength(JSON.stringify(board)) > maxResponseBytes)
+    throw new ApiError(409, '此清单需要新版同步。', 'upgrade_required')
+  return board
+}
+const incoming = z.strictObject({
+  command: z.union([
+    command,
+    z.strictObject({
+      type: z.literal('history.archive'),
+      projectId: id,
+      id,
+      archiveId: id,
+      automatic: z.boolean(),
+    }),
+    z.strictObject({ type: z.literal('history.restore'), archiveId: id }),
+  ]),
+  base: z.record(z.string(), z.unknown()).nullable(),
+  order: z.union([z.array(id), z.string().regex(/^[a-f0-9]{64}$/)]).optional(),
+})
+const exchange = z.union([
+  z.strictObject({ inspect: z.literal(true) }),
+  z.strictObject({ pull: z.record(z.string(), z.unknown()) }),
+  z.strictObject({
+    send: z.strictObject({ operation: id, revision: z.int().nonnegative(), body: incoming }),
+  }),
+])
+
+async function upload(
+  db: PoolConnection,
+  owner: string,
+  { command: cmd, base, order }: z.infer<typeof incoming>,
+) {
+  const board = await readBoard(db, owner, true)
+  const projects = board.projects
+  const saved = { status: 'saved' }
+  const conflict = (current: unknown = null) => ({ status: 'conflict', current })
+  if (cmd.type === 'board.replace') throw new ApiError(400, '仅支持单条修改。', 'invalid_command')
+  if (cmd.type === 'history.restore') {
+    const [entry] = await rows(
+      db,
+      'SELECT project_id,snapshot,restored_at FROM aye_project_todo_archive WHERE owner_id=? AND id=? FOR UPDATE',
+      [owner, cmd.archiveId],
+    )
+    if (!entry) return conflict()
+    const task = taskSnapshot.parse(
+      typeof entry.snapshot === 'string' ? JSON.parse(entry.snapshot) : entry.snapshot,
+    )
+    if (!isDeepStrictEqual(task, base)) return conflict(task)
+    if (entry.restored_at) return saved
+    const project =
+      projects.find((p) => p.id === entry.project_id && !p.archived) ??
+      findProject(projects, inboxProjectId, true)
+    if (project.tasks.some((t) => t.id === task.id)) return conflict(task)
+    if (project.id !== entry.project_id)
+      await checkArchiveCollision(db, owner, [{ projectId: project.id, id: task.id }])
+    project.tasks.push(task)
+    await db.execute(
+      'UPDATE aye_project_todo_archive SET restored_at=UTC_TIMESTAMP() WHERE owner_id=? AND id=?',
+      [owner, cmd.archiveId],
+    )
+    await trackHistory(db, owner, { id: cmd.archiveId })
+  } else {
+    const project = projects.find((p) => p.id === ('projectId' in cmd ? cmd.projectId : cmd.id))
+    const task = project?.tasks.find((t) => t.id === cmd.id)
+    if (cmd.type === 'history.archive') {
+      const [prior] = await rows(
+        db,
+        'SELECT id,restored_at,snapshot FROM aye_project_todo_archive WHERE owner_id=? AND project_id=? AND task_id=? FOR UPDATE',
+        [owner, cmd.projectId, cmd.id],
+      )
+      if (prior && !prior.restored_at) {
+        const snapshot = typeof prior.snapshot === 'string' ? JSON.parse(prior.snapshot) : prior.snapshot
+        return isDeepStrictEqual(snapshot, base) ? { ...saved, archiveId: prior.id } : conflict(snapshot)
+      }
+      if (!project || !task?.completed || !isDeepStrictEqual(task, base)) return conflict(task)
+      if (
+        !prior &&
+        (
+          await rows(db, 'SELECT id FROM aye_project_todo_archive WHERE owner_id=? AND id=?', [
+            owner,
+            cmd.archiveId,
+          ])
+        ).length
+      )
+        return conflict()
+      const now = new Date()
+      if (
+        cmd.automatic &&
+        (!task.completedOn ||
+          task.completedOn > dateBeforeMonths(3, now) ||
+          !(await withoutRecentRestores(db, owner, [{ task, project }], now)).length)
+      )
+        return conflict(task)
+      const archiveId = prior?.id ?? cmd.archiveId
+      await archiveBoardTasks(db, owner, board, [{ task, project }], archiveId)
+      return { ...saved, archiveId }
+    }
+    const current: Record<string, unknown> | undefined = 'projectId' in cmd ? task : project && { ...project }
+    if (current && cmd.type === 'project.delete') current.taskDigest = contentHash(current.tasks)
+    if (current) delete current.tasks
+    if (cmd.type === 'task.create' || cmd.type === 'project.create' || cmd.type === 'task.restore') {
+      if (current) return conflict(current)
+    } else {
+      if (!current || !base || base.id !== cmd.id) return conflict(current)
+      if (
+        cmd.type === 'task.edit' ||
+        cmd.type === 'project.edit' ||
+        cmd.type === 'project.rename' ||
+        cmd.type === 'task.complete' ||
+        cmd.type === 'project.archive'
+      ) {
+        const merged = mergeFields(base, current, cmd)
+        if (!merged) return conflict(current)
+        Object.assign(cmd, merged)
+        command.parse(cmd)
+      } else if (!isDeepStrictEqual(current, base)) return conflict(current)
+      if (cmd.type === 'project.reorder' || cmd.type === 'task.reorder' || cmd.type === 'task.move') {
+        const ids =
+          cmd.type === 'project.reorder' ? projects.map((p) => p.id) : project?.tasks.map((t) => t.id)
+        if (typeof order === 'string' ? contentHash(ids) !== order : !isDeepStrictEqual(order, ids))
+          return conflict(current)
+      }
+    }
+    try {
+      if (cmd.type === 'task.create' || cmd.type === 'task.restore')
+        await checkArchiveCollision(db, owner, [cmd])
+      if (cmd.type === 'task.edit' && cmd.destinationProjectId && cmd.destinationProjectId !== cmd.projectId)
+        await checkArchiveCollision(db, owner, [{ projectId: cmd.destinationProjectId, id: cmd.id }])
+      if (!applyCommand(projects, cmd)) return saved
+    } catch (error) {
+      if (error instanceof ApiError && [404, 409].includes(error.status)) return conflict(current)
+      throw error
+    }
+  }
+  board.revision++
+  await saveBoard(db, owner, board)
+  return saved
+}
+
 export const projectTodoRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }> = async (
   app,
   { db, access },
 ) => {
   const { actor: readOwner, writeActor: writeOwner } = access
   const path = '/project-todos'
+  app.post(`${path}/changes`, { bodyLimit: maxMutationBytes }, async (req) =>
+    writeTransaction(db, async (connection) => {
+      const owner = (await writeOwner(connection, req)).id
+      const input = exchange.parse(req.body)
+      if ('inspect' in input) {
+        const board = await readBoard(connection, owner, true)
+        const [count] = await rows(
+          connection,
+          'SELECT COUNT(*) AS total, COALESCE(SUM(OCTET_LENGTH(snapshot)),0) AS bytes FROM aye_project_todo_archive WHERE owner_id=? AND restored_at IS NULL',
+          [owner],
+        )
+        return {
+          version: 1,
+          limit: 100,
+          bytes: 230 * 1024,
+          tasks: board.projects.reduce((n, p) => n + p.tasks.length, 0),
+          archives: Number(count?.total ?? 0),
+          historyBytes: Number(count?.bytes ?? 0),
+        }
+      }
+      await ensureStream(connection, owner)
+      if ('pull' in input) return download(connection, owner, input.pull)
+      const item = input.send
+      return once(connection, owner, item.operation, item, () => upload(connection, owner, item.body))
+    }),
+  )
   app.get(path, async (req) => {
     const owner = await readOwner(req)
-    const board = await readBoard(db, owner.id)
+    const board = compatible(await readBoard(db, owner.id))
     const now = new Date()
     const candidates = archiveCandidates(board.projects, 'automatic', now)
     if (!(await withoutRecentRestores(db, owner.id, candidates, now)).length)
       return { ...board, ...boardCapabilities }
-    return transaction(db, async (connection) => {
+    return writeTransaction(db, async (connection) => {
       const lockedOwner = await writeOwner(connection, req)
       const current = await readBoard(connection, lockedOwner.id, true)
       const eligible = await withoutRecentRestores(
@@ -636,10 +825,10 @@ export const projectTodoRoutes: FastifyPluginAsync<{ db: Pool; access: AccessCon
     )
   })
   app.post(`${path}/archive`, { bodyLimit: maxMutationBytes }, async (req) =>
-    transaction(db, async (connection) => {
+    writeTransaction(db, async (connection) => {
       const owner = await writeOwner(connection, req)
       const { revision, scope } = archiveRequest.parse(req.body)
-      const board = await readBoard(connection, owner.id, true)
+      const board = compatible(await readBoard(connection, owner.id, true))
       if (board.revision !== revision)
         return { status: 'conflict', board: { ...board, ...boardCapabilities }, archived: 0 }
       const result = await archiveBoardTasks(
@@ -652,10 +841,10 @@ export const projectTodoRoutes: FastifyPluginAsync<{ db: Pool; access: AccessCon
     }),
   )
   app.post(`${path}/archive/restore`, { bodyLimit: maxMutationBytes }, async (req) =>
-    transaction(db, async (connection) => {
+    writeTransaction(db, async (connection) => {
       const owner = await writeOwner(connection, req)
       const { revision, archiveId } = restoreRequest.parse(req.body)
-      const board = await readBoard(connection, owner.id, true)
+      const board = compatible(await readBoard(connection, owner.id, true))
       if (board.revision !== revision)
         return { status: 'conflict', board: { ...board, ...boardCapabilities } }
       const [entry] = await rows<ArchiveDetailRow>(
@@ -685,16 +874,17 @@ export const projectTodoRoutes: FastifyPluginAsync<{ db: Pool; access: AccessCon
         'UPDATE aye_project_todo_archive SET restored_at=UTC_TIMESTAMP() WHERE owner_id=? AND id=?',
         [owner.id, archiveId],
       )
+      if (await latest(connection, owner.id)) await trackHistory(connection, owner.id, { id: archiveId })
       return { status: 'saved', board: { ...board, ...boardCapabilities } }
     }),
   )
   app.post(path, { bodyLimit: maxMutationBytes }, async (req) => {
     // 复用用户锁串行化写入。锁定读确保看到等待期间提交的最新版本。
-    return transaction(db, async (connection) => {
+    return writeTransaction(db, async (connection) => {
       const owner = await writeOwner(connection, req)
       const { revision, command } = mutation.parse(req.body)
       const board = {
-        ...(await readBoard(connection, owner.id, true)),
+        ...compatible(await readBoard(connection, owner.id, true)),
         ...boardCapabilities,
       }
       if (replayedCreation(board.projects, command)) return { status: 'saved', board }

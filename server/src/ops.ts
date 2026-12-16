@@ -1,4 +1,5 @@
-import { openDatabase } from './db.js'
+import { openDatabase, verifySchema } from './db.js'
+import { backfillTodoStreams } from './modules/project-todos/changes.js'
 import { createAdmin, resetAdminPassword } from './modules/admin/credentials.js'
 import { migrateDatabase } from './platform/migrations.js'
 import { password, username } from './security.js'
@@ -9,6 +10,9 @@ try {
   if (action === 'migrate') {
     await migrateDatabase(db)
     console.info('Database schema ready')
+  } else if (action === 'backfill-todos') {
+    await verifySchema(db)
+    console.info('Todo streams checked:', await backfillTodoStreams(db))
   } else if (action === 'create' || action === 'reset') {
     const user = username.parse(name)
     if (process.stdin.isTTY)

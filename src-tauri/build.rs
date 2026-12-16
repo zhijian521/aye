@@ -7,6 +7,7 @@ fn main() {
     tauri_build::try_build(
         attributes.app_manifest(tauri_build::AppManifest::new().commands(&[
             "request_aye_account",
+            "workspace_data",
             "check_agent_engine",
             "choose_agent_engine",
             "open_agent_provider",

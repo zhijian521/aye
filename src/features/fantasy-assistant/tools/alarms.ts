@@ -1,9 +1,10 @@
+import type { Workspace } from '../../../shared/workspace'
+import { alarmStorageKey, alarmVoiceKey, configureDevice, readDevice, writeDevice } from './device-preferences'
 import { t } from '../../../localization'
 import { computed, ref, shallowRef } from 'vue'
 import { chinaDay, chinaMoment, chinaWeekday, nextChinaHourlyMoment, shiftDay } from './calendar'
 
-export const alarmStorageKey = 'aye.fantasy.alarms.v1'
-export const alarmVoiceKey = 'aye.fantasy.alarm-voice.v1'
+export { alarmStorageKey, alarmVoiceKey }
 export const alarmLeadMs = 5 * 60_000
 
 const minuteMs = 60_000
@@ -147,20 +148,24 @@ export function speakAssistantText(text: string) {
   return true
 }
 
-export function createAlarms() {
+export function createAlarms(workspace?: Workspace) {
+  const ready = configureDevice(workspace)
   const voiceEnabled = ref(false)
-  try { voiceEnabled.value = localStorage.getItem(alarmVoiceKey) === 'true' } catch { /* 默认静音。 */ }
   const errorKey = ref<'fantasy.alarms.readError' | 'fantasy.alarms.writeError'>()
   const error = computed(() => errorKey.value ? t(errorKey.value) : '')
   const notice = shallowRef<string[]>([])
   const now = ref(Date.now())
   const records = shallowRef<Alarm[]>([])
-  try {
-    records.value = parseAlarms(JSON.parse(localStorage.getItem(alarmStorageKey) ?? '[]'))
-  } catch {
-    errorKey.value = 'fantasy.alarms.readError'
+  let canWrite = false
+  function initialize() {
+    try {
+      voiceEnabled.value = readDevice(alarmVoiceKey) === 'true'
+      records.value = parseAlarms(JSON.parse(readDevice(alarmStorageKey) ?? '[]'))
+      canWrite = true
+    } catch { errorKey.value = 'fantasy.alarms.readError' }
   }
-  let canWrite = !errorKey.value
+  if (ready) void ready.then(() => { initialize(); tick() }, () => { errorKey.value = 'fantasy.alarms.readError' })
+  else initialize()
   let restorePending = false
   let lastChecked = Date.now() - 90_000
 
@@ -183,7 +188,7 @@ export function createAlarms() {
   function persist(next: Alarm[]) {
     if (!canWrite || restorePending) return false
     try {
-      localStorage.setItem(alarmStorageKey, JSON.stringify(next))
+      void writeDevice(alarmStorageKey, JSON.stringify(next))?.catch(() => { errorKey.value = 'fantasy.alarms.writeError' })
       records.value = next
       errorKey.value = undefined
       return true
@@ -204,7 +209,7 @@ export function createAlarms() {
   function setVoice(enabled: boolean) {
     if (restorePending) return false
     try {
-      localStorage.setItem(alarmVoiceKey, String(enabled))
+      void writeDevice(alarmVoiceKey, String(enabled))?.catch(() => { errorKey.value = 'fantasy.alarms.writeError' })
       voiceEnabled.value = enabled
       return true
     } catch { return false }
@@ -213,7 +218,7 @@ export function createAlarms() {
   function tick() {
     const current = Date.now()
     now.value = current
-    if (restorePending) return
+    if (restorePending || !canWrite) return
     const from = Math.max(lastChecked, current - graceMs - 1)
     const due = records.value.filter(({ enabled, at }) => enabled && at - alarmLeadMs <= current)
     if (!due.length) {

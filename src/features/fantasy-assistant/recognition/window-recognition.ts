@@ -1,3 +1,4 @@
+import { deviceReady, readDevice, writeDevice } from '../tools/device-preferences'
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import type { CaptureOffer, WindowCapture } from '../../../contracts/window-capture'
@@ -37,17 +38,19 @@ export function useWindowRecognition(capture: WindowCapture | undefined, scene: 
   const preferencesError = ref('')
   function loadPreferences() {
     try {
-      const saved = reminderPreferences(JSON.parse(localStorage.getItem(reminderKey) ?? 'null'))
+      const saved = reminderPreferences(JSON.parse(readDevice(reminderKey) ?? 'null'))
       voiceEnabled.value = saved.voice
       enabledReminders.value = saved.enabled
       selectedScenes.value = saved.scenes
     } catch { preferencesError.value = '无法读取提醒设置。' }
   }
   if (scene === 'announcement') {
-    loadPreferences()
+    const ready = deviceReady()
+    if (ready) void ready.then(loadPreferences, () => { preferencesError.value = '无法读取提醒设置。' })
+    else loadPreferences()
     watch([enabledReminders, selectedScenes, voiceEnabled], () => {
       try {
-        localStorage.setItem(reminderKey, JSON.stringify({ enabled: enabledReminders.value, scenes: selectedScenes.value, voice: voiceEnabled.value }))
+        void writeDevice(reminderKey, JSON.stringify({ enabled: enabledReminders.value, scenes: selectedScenes.value, voice: voiceEnabled.value }))?.catch(() => { preferencesError.value = '无法保存提醒设置。' })
         preferencesError.value = ''
       } catch { preferencesError.value = '无法保存提醒设置。' }
     }, { deep: true })

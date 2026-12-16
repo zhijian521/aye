@@ -3,6 +3,8 @@ import { computed, h, nextTick, onMounted, onUnmounted, ref, useId, useTemplateR
 
 import AccountDialogs from '../features/account/AccountDialogs.vue'
 import ServiceSettings from '../features/account/ServiceSettings.vue'
+import { requestWorkspace } from '../desktop/workspace'
+import { createWorkspace, moduleSession } from '../shared/workspace'
 import { requestDesktopAccount } from '../desktop/account-service'
 import { openDesktopTaskLink } from '../desktop/project-todos'
 import AccountSettings from '../features/account/AccountSettings.vue'
@@ -11,6 +13,8 @@ import WindowControls from '../desktop/WindowControls.vue'
 import { isDesktopRuntime } from '../desktop/runtime'
 import { createAlarms } from '../features/fantasy-assistant/tools/alarms'
 import { createHabitSync } from '../features/project-todos/habits/habit-sync'
+import WebDataExport from '../features/project-todos/WebDataExport.vue'
+import WorkspaceSettings from '../features/project-todos/WorkspaceSettings.vue'
 import ProjectSyncSettings from '../features/project-todos/ProjectSyncSettings.vue'
 import { createProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import { activeLocale, t } from '../localization'
@@ -24,17 +28,6 @@ import WorkspaceProfileEntry from './WorkspaceProfileEntry.vue'
 import WorkspaceSyncIndicator from './WorkspaceSyncIndicator.vue'
 
 const desktop = isDesktopRuntime()
-const alarms = createAlarms()
-const alarmMessages = createMessageQueue()
-const alarmListFormat = computed(() => new Intl.ListFormat(activeLocale.value))
-const alarmNotice = computed(() => alarms.notice.value.length
-  ? t('shell.alarmNotice', { names: alarmListFormat.value.format(alarms.notice.value) }) : '')
-watch([alarms.notice, alarmNotice], ([names, notice], [previousNames]) => {
-  if (names === previousNames && !alarmMessages.items.value.length) return
-  alarmMessages.clear()
-  if (notice) alarmMessages.show(notice, { duration: 30_000 })
-})
-let alarmTimer: ReturnType<typeof setInterval> | undefined
 const maximized = ref(false)
 const sidebarOpen = ref(true)
 const shell = useTemplateRef('shell')
@@ -55,8 +48,31 @@ const todoSession = computed(() => {
   const owner = account.workspaceOwner.value
   if (account.user.value && owner) return { owner, session: account.sessionId.value }
 })
-const projectSync = createProjectTodosSync(todoSession, account.projectTodos, account.projectTodosArchive)
-const habitSync = createHabitSync(todoSession, account.workspaceOwner, account.habits)
+const workspace = desktop && (import.meta.env.MODE !== 'e2e' || Reflect.has(window, 'testWorkspace')) ? createWorkspace(requestWorkspace) : undefined
+if (workspace) {
+  const origin = () => account.serviceOrigin.value || window.location.origin
+  void workspace.select('resume', { origin: origin() })
+  watch(account.lockWorkspace, () => { void workspace.select('local') }, { flush: 'sync' })
+}
+const alarms = createAlarms(workspace)
+const alarmMessages = createMessageQueue()
+const alarmListFormat = computed(() => new Intl.ListFormat(activeLocale.value))
+const alarmNotice = computed(() => alarms.notice.value.length
+  ? t('shell.alarmNotice', { names: alarmListFormat.value.format(alarms.notice.value) }) : '')
+watch([alarms.notice, alarmNotice], ([names, notice], [previousNames]) => {
+  if (names === previousNames && !alarmMessages.items.value.length) return
+  alarmMessages.clear()
+  if (notice) alarmMessages.show(notice, { duration: 30_000 })
+})
+let alarmTimer: ReturnType<typeof setInterval> | undefined
+const projectSync = createProjectTodosSync(todoSession, account.projectTodos, account.projectTodosArchive, workspace, account.todoExchange)
+watch(todoSession, auth => {
+  if (auth) void projectSync.desktopBoard?.signIn(auth.owner, () => todoSession.value === auth).catch(cause => {
+    if (workspace && todoSession.value === auth) workspace.problem.value = cause instanceof Error ? cause.message : t('todos.localOpenFailed')
+  })
+})
+const habitSync = createHabitSync(computed(() => moduleSession(workspace, todoSession.value, 'habits')),
+  computed(() => workspace ? workspace.current.value?.owner ?? undefined : account.workspaceOwner.value), account.habits, workspace)
 async function openProfile() {
   if (!account.user.value) {
     loginOpen.value = true
@@ -74,7 +90,21 @@ const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPa
   onOpenSync: openProjectSyncSettings,
   serviceSettings: () => h(ServiceSettings, { account }),
   accountSettings: () => h(AccountSettings, { account, defaultAvatar: userAvatar, onLogin: () => { loginOpen.value = true } }, {
-    sync: () => h(ProjectSyncSettings, {
+    data: () => workspace ? h(WorkspaceSettings, {
+      id: accountSyncId, sync: projectSync, inspect: account.inspectTodos,
+      providerRevision: account.providerRevision.value, username: account.user.value?.username,
+      onOpenNotesConflict: openNotesConflict,
+      modulesInfo: [
+        { key: 'habits', error: habitSync.error.value, conflict: false, time: habitSync.lastSynced.value,
+          syncing: habitSync.state.value === 'checking', retry: habitSync.refresh },
+        { key: 'notes', error: notesSync.status.value === 'offline' ? notesSync.message.value || t('syncSettings.notesFailed') : '',
+          conflict: !!notesSync.conflict.value, time: notesSync.lastSynced.value,
+          syncing: notesSync.status.value === 'syncing', retry: notesSync.sync },
+        { key: 'bookmarks', error: bookmarkSync.value.error, conflict: !!bookmarkSync.value.conflicts,
+          time: bookmarkSync.value.lastSynced, syncing: bookmarkSync.value.syncing, retry: bookmarkSync.value.retry },
+      ],
+    }) : !desktop ? h(WebDataExport) : undefined,
+    sync: () => workspace ? undefined : h(ProjectSyncSettings, {
       id: accountSyncId, sync: projectSync, habits: habitSync, notes: notesSync, bookmarks: bookmarkSync.value,
       onOpenNotesConflict: openNotesConflict,
     }),

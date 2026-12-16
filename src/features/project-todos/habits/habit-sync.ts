@@ -1,3 +1,5 @@
+import type { Workspace } from '../../../shared/workspace'
+import { configureHabitStorage } from './local-habits'
 import { t } from '../../../localization'
 import { ref, shallowReadonly, readonly, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
@@ -21,7 +23,8 @@ function validateBoard(board: HabitBoard) {
   return board
 }
 
-export function createHabitSync(session: Readonly<Ref<Session | undefined>>, localOwner: Readonly<Ref<string | undefined>>, connect: (generation: number) => HabitsCloudApi) {
+export function createHabitSync(session: Readonly<Ref<Session | undefined>>, localOwner: Readonly<Ref<string | undefined>>, connect: (generation: number) => HabitsCloudApi, workspace?: Workspace) {
+  configureHabitStorage(workspace)
   const habits = shallowRef<Habit[]>(empty)
   const state = ref<State>('local')
   const error = ref('')
@@ -156,6 +159,7 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, loc
   }
 
   async function importLocal() {
+    if (workspace) return
     const current = session.value
     if (!current) return
     const copy = await importGuestHabits(current.owner, () => session.value === current)
@@ -167,10 +171,10 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, loc
     void refresh(true)
   }
 
-  watch([session, localOwner], ([current, owner], previous) => {
+  watch([session, localOwner, () => workspace?.current.value], ([current, owner, space], previous) => {
     const isCurrent = () => session.value === current && localOwner.value === owner
     version = -1
-    if (owner !== previous[1]) {
+    if (owner !== previous[1] || space !== previous[2]) {
       habits.value = empty
       loading.value = true
     }
@@ -179,9 +183,10 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, loc
     dirty.value = false
     guestCount.value = 0
     state.value = current ? 'checking' : 'local'
+    if (workspace && !space) return
     ready = (async () => {
       try {
-        const [copy, guest] = await Promise.all([readHabitCopy(owner), current ? readHabitCopy() : undefined])
+        const [copy, guest] = await Promise.all([readHabitCopy(owner), current && !workspace ? readHabitCopy() : undefined])
         if (!isCurrent()) return
         if (guest) guestCount.value = guest.habits.length
         if (current) dirty.value = !sameHabits(copy.habits, copy.baseline ?? empty)

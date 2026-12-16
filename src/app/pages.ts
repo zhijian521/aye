@@ -1,3 +1,4 @@
+import { moduleSession } from '../shared/workspace'
 import { computed, defineAsyncComponent, h, ref, shallowRef, watch } from 'vue'
 import type { AsyncComponentLoader, Component, Ref, VNode } from 'vue'
 
@@ -260,9 +261,11 @@ export function createWorkspacePages({
   })
   const homeActive = computed(() => activePage.value === homeItem.id && homePage.value === homeItem.id)
   const homeTasks = useTodayTasks(projectSync, homeActive)
-  const bookmarks = useBookmarks(projectSync.session, account.workspaceOwner, account.bookmarks)
+  const workspace = projectSync.workspace
+  const bookmarkSession = computed(() => moduleSession(workspace, projectSync.session.value, 'bookmarks'))
+  const bookmarks = useBookmarks(bookmarkSession, computed(() => workspace ? workspace.current.value?.owner ?? undefined : account.workspaceOwner.value), account.bookmarks, workspace)
   const bookmarkSync = computed(() => ({
-    session: projectSync.session.value?.session,
+    session: bookmarkSession.value?.session,
     syncing: bookmarks.syncing.value,
     error: bookmarks.error.value,
     conflicts: bookmarks.conflicts.value,
@@ -272,14 +275,16 @@ export function createWorkspacePages({
   const homeSync = computed(() => homeActive.value ? bookmarkSync.value : undefined)
   const bookmarkIcons = computed(() => {
     const origin = account.serviceOrigin.value
-    return createBookmarkIconLoader(host => account.bookmarkIcon(host, origin))
+    const auth = bookmarkSession.value
+    return createBookmarkIconLoader(host => account.bookmarkIcon(host, origin),
+      () => !workspace || !!auth && bookmarkSession.value === auth && account.serviceOrigin.value === origin)
   })
   const notesActive = computed(() => activePage.value === homeItem.id && homePage.value === notesItem.id)
   const notesSyncOpen = ref(false)
   const notesWorkspace = createNotesWorkspace(notesActive, computed(() => {
-    const session = projectSync.session.value
+    const session = moduleSession(workspace, projectSync.session.value, 'notes')
     if (session) return { owner: session.owner, generation: session.session }
-  }), account.notes, homeActive)
+  }), account.notes, homeActive, workspace)
   const recentNotes = computed(() => notesWorkspace.live.value.filter(item => item.kind === 'document')
     .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5))
   function openNote(id?: string) {
@@ -326,7 +331,7 @@ export function createWorkspacePages({
       },
       subpage: { selected: homePage, resetOnEntry: homeItem.id },
       content: ({ label, homeDestinations, openExternal, displayName }) => {
-        if (notesActive.value) return h(NotesPage, { workspace: notesWorkspace, syncOpen: notesSyncOpen.value,
+        if (notesActive.value) return h(NotesPage, { key: workspace?.current.value?.lease, workspace: notesWorkspace, syncOpen: notesSyncOpen.value,
           'onUpdate:syncOpen': (open: boolean) => { notesSyncOpen.value = open },
           openExternal })
         if (homePage.value === projectListItem.id || homePage.value === calendarItem.id) return h(ProjectTodosPage, {

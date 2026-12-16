@@ -9,9 +9,9 @@
 
 ## 验收
 
-- 区分访客和已退出的账号。已退出但仍有[本机归属](../architecture.md#数据归属与权限)时，继续操作该账号的本机习惯；未恢复会话前不发送云端写入。切换账号后不能串用上一个账号的待传记录。
+- 桌面从 `habits-v1` 分别迁入当前空间的目标、打卡、删除标记和同步基线。退出后回到访客，临时失效继续使用账号副本。旧数据留在原库。使用[数据与同步](../../src/features/project-todos/WorkspaceSettings.vue)中的习惯开关授权补传。
 - 运行 `npm run test:module -- habits`，覆盖[打卡和同步页面](../../tests/habits.spec.ts)以及[客户端增量契约](../../tests/habit-contract.spec.ts)。改服务端习惯模块或共用样例时，`npm run test:changed` 同时跑服务端。涉及 MySQL 持久化时，参考[服务端验证](../../server/README.md#开发与验证)。
 - 检查日、周、月边界，分别验证次数和分钟、暂停和恢复，以及未来七天展示但不可提前打卡。
 - 按[共用同步验收](todos.md#待办与习惯的同步验收)验证离线、回执丢失、版本冲突与切换账号。用两个客户端验证打卡的新增和删除；确认迁入账号后，访客数据只迁入一次，其他账号仍隔离。
-- 改[共用 IndexedDB 存储](../../src/features/project-todos/local-todo-storage.ts)时，选测同时覆盖习惯、待办、日历和首页今日待办。
+- 改[旧版迁移来源](../../src/features/project-todos/local-todo-storage.ts)时，选测同时覆盖习惯、待办、日历和首页今日待办。
 - 修改增量校验时，同时更新共享样例、[客户端用例](../../tests/habit-contract.spec.ts)和[服务端用例](../../server/tests/habit-contract.test.mjs)。重点核对空值删除、版本和读取游标，旧服务的快照回退见[接口说明](../../server/README.md#习惯)。

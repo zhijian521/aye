@@ -12,7 +12,7 @@ interface CachedBookmarkIcon {
   savedAt: number
 }
 
-export function createBookmarkIconLoader(load: (host: string) => Promise<string | undefined>) {
+export function createBookmarkIconLoader(load: (host: string) => Promise<string | undefined>, canFetch = () => true) {
   const cache = new Map<string, { icon: Promise<string | undefined>; expires: number }>()
   const queue: Array<() => void> = []
   let active = 0
@@ -84,7 +84,9 @@ export function createBookmarkIconLoader(load: (host: string) => Promise<string 
             resolve(savedIcon.icon)
             return
           }
+          if (!canFetch()) { resolve(undefined); return }
           const loadedIcon = await load(host).catch(() => undefined)
+          if (!canFetch()) { resolve(undefined); return }
           expires = Date.now() + (loadedIcon ? successfulCacheDuration : failedCacheDuration)
           await saveCachedIcon(host, loadedIcon)
           resolve(loadedIcon)

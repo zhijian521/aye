@@ -17,6 +17,7 @@ type RequestOptions = Pick<AccountServiceRequest, 'body' | 'page' | 'limit' | 's
 const originKey = 'aye.account.service-origin'
 const workspaceOwnerKey = 'aye.account.workspace-owner'
 const operations = {
+  exchangeTodos: ['POST', 'project-todos/changes'],
   health: ['GET', 'health'], login: ['POST', 'login'], register: ['POST', 'register'],
   logout: ['POST', 'logout'], me: ['GET', 'me'], saveProfile: ['PATCH', 'me'], users: ['GET', 'admin/users'],
   invites: ['GET', 'admin/invites'], workspaces: ['GET', 'admin/workspaces'], audit: ['GET', 'admin/audit'],
@@ -144,6 +145,7 @@ const requestWeb: AccountServiceTransport = async ({ origin, operation, body, to
 export function createAccount({ device, sameOrigin, transport }: { device: string; sameOrigin: boolean; transport?: AccountServiceTransport }) {
   const user = shallowRef<Identity>()
   const sessionId = ref(0)
+  const lockWorkspace = ref(0)
   const sessionNoticeKey = ref<'account.serverChanged' | 'account.sessionExpired' | 'account.signOutUnconfirmed'>()
   const sessionNotice = computed(() => sessionNoticeKey.value ? t(sessionNoticeKey.value) : '')
   const clearSessionNotice = () => { sessionNoticeKey.value = undefined }
@@ -181,7 +183,9 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     catch { /* 本地存储不可用时仍可在当前窗口继续使用副本。 */ }
   }
 
-  function clear() {
+  function clear(expired = false) {
+    providerRevision.value = undefined
+    if (!expired) lockWorkspace.value++
     if (credential) forgetSession(workspaceOrigin.value, credential)
     sessionId.value++
     credential = undefined
@@ -227,9 +231,10 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     const { status, data } = await send<T & { code?: unknown; error?: unknown }>({ ...options, origin: serviceOrigin.value, operation, ...auth })
     if (current !== sessionId.value) throw new Error(t('account.sessionChanged'))
     if (status === 401 && auth) {
-      clear()
+      clear(true)
       sessionNoticeKey.value = 'account.sessionExpired'
     }
+    if (status === 404 && operation === 'exchangeTodos') throw new AccountHttpError(status, t('todos.archiveUnavailable'))
     if (status === 404 && operation === 'readProjectTodos') throw new AccountHttpError(status, t('account.tasksUnsupported'))
     if (status === 404 && operation === 'readHabits') throw new Error(t('account.habitsUnsupported'))
     if (status === 404 && operation === 'readNotesCatalog') throw new Error(t('account.notesUnsupported'))
@@ -347,10 +352,19 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     }
   }
 
+  const providerRevision = ref<number>()
   function agentProviders(generation: number): ProviderCloudApi {
     return {
-      load: () => request('readAgentProviders', {}, generation),
-      save: body => request('updateAgentProviders', { body }, generation),
+      async load() {
+        const result = await request<Awaited<ReturnType<ProviderCloudApi['load']>>>('readAgentProviders', {}, generation)
+        if (generation === sessionId.value) providerRevision.value = result.revision
+        return result
+      },
+      async save(body) {
+        const result = await request<Awaited<ReturnType<ProviderCloudApi['save']>>>('updateAgentProviders', { body }, generation)
+        if (generation === sessionId.value) providerRevision.value = result.snapshot?.revision
+        return result
+      },
     }
   }
 
@@ -362,7 +376,15 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
 
   return {
     user, sessionId, sessionNotice, clearSessionNotice, serviceOrigin, available, sameOrigin, workspaceOwner,
-    projectTodos, projectTodosArchive, habits, notes, bookmarks, bookmarkIcon, agentProviders,
+    projectTodos, projectTodosArchive, lockWorkspace, providerRevision,
+    inspectTodos: () => request<{ version: number; tasks: number; archives: number; historyBytes: number }>('exchangeTodos', { body: { inspect: true } }),
+    todoExchange(generation: number): import('../../contracts/todo-exchange').Exchange {
+      return {
+        send: item => request('exchangeTodos', { body: { send: item } }, generation),
+        pull: cursor => request('exchangeTodos', { body: { pull: cursor } }, generation),
+      }
+    },
+    habits, notes, bookmarks, bookmarkIcon, agentProviders,
     async testService(input: string) {
       const origin = normalizeOrigin(input)
       const { status, data } = await send<{ service?: string; apiVersion?: number; status?: string }>({ origin, operation: 'health' })

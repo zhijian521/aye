@@ -194,17 +194,17 @@ function withBoard<T>(mode: 'readonly' | 'readwrite', useBoard: (board: LocalPro
   return withLocalTodoData<LocalProjectBoard, T>('local', { revision: 0, projects: [] }, mode, useBoard)
 }
 
-export function saveLocalProjectBoard(board: LocalProjectBoard, revision: number, command: ProjectTodoCommand) {
+export function saveLocalProjectBoard(board: LocalProjectBoard, revision: number, command: ProjectTodoCommand, enforceLimit = true) {
   if (revision !== board.revision) {
     return { status: replayedCreation(board.projects, command) ? 'saved' as const : 'conflict' as const, board }
   }
-  const previousSize = projectBoardBytes(board)
+  const previousSize = enforceLimit ? projectBoardBytes(board) : 0
   if (command.type === 'task.complete' && command.completed && !command.completedOn) {
     command = { ...command, completedOn: localDate() }
   }
   if (applyProjectTodoCommand(board.projects, command)) {
     board.revision++
-    if (projectBoardBytes(board) > Math.max(previousSize, projectBoardLimit)) {
+    if (enforceLimit && projectBoardBytes(board) > Math.max(previousSize, projectBoardLimit)) {
       throw new Error(t('todos.localCapacity'))
     }
   }

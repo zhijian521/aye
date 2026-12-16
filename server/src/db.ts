@@ -84,6 +84,8 @@ export async function verifySchema(db: Pool) {
     'SELECT id FROM aye_audit LIMIT 0',
     'SELECT image FROM aye_user_avatars LIMIT 0',
     'SELECT expires_at FROM aye_sessions FORCE INDEX (idx_aye_sessions_expiry) LIMIT 0',
+    'SELECT owner_id,seq,record_key,entry FROM aye_todo_changes LIMIT 0',
+    'SELECT owner_id,operation,digest,receipt FROM aye_todo_receipts LIMIT 0',
     'SELECT owner_id,revision,projects FROM aye_project_todos LIMIT 0',
     'SELECT owner_id,id,task_id,completed_on,project_id,project_title,title,description,snapshot,archived_at,restored_at FROM aye_project_todo_archive LIMIT 0',
     'SELECT owner_id,revision,habits FROM aye_habits LIMIT 0',

@@ -104,6 +104,7 @@ pub enum AccountOperation {
     UpdateUser,
     ReadProjectTodos,
     UpdateProjectTodos,
+    ExchangeTodos,
     ReadTodoArchive,
     ReadTodoArchiveDetail,
     ReadTodoArchiveStats,
@@ -142,6 +143,7 @@ impl AccountOperation {
             RevokeInvite => (Method::POST, "admin/revoke-invite", true),
             UpdateUser => (Method::POST, "admin/update-user", true),
             ReadProjectTodos => (Method::GET, "project-todos", true),
+            ExchangeTodos => (Method::POST, "project-todos/changes", true),
             UpdateProjectTodos => (Method::POST, "project-todos", true),
             ReadTodoArchive => (Method::GET, "project-todos/archive", true),
             ReadTodoArchiveDetail => (Method::GET, "project-todos/archive/detail", true),
@@ -380,6 +382,7 @@ pub async fn request_aye_account(
             AccountOperation::UpdateBookmarks => 512 * 1024,
             AccountOperation::UpdateAgentProviders => 2 * 1024 * 1024,
             AccountOperation::UpdateProjectTodos
+            | AccountOperation::ExchangeTodos
             | AccountOperation::UpdateHabits
             | AccountOperation::UpdateHabitChanges
             | AccountOperation::UpdateNotesCatalog => 256 * 1024,

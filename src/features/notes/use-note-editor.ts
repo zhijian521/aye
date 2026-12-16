@@ -29,7 +29,11 @@ export function useNoteEditor(workspace: NotesWorkspace) {
     return error instanceof Error ? error.message : t('notes.notSaved')
   }
 
-  const ordered = workspace.queueEditorWrite
+  const selectedSpace = workspace.storage?.current.value
+  function checkSpace() {
+    if (selectedSpace !== workspace.storage?.current.value) throw new Error(t('todos.sessionChanged'))
+  }
+  const ordered = <T>(write: () => Promise<T>) => workspace.queueEditorWrite(() => { checkSpace(); return write() })
 
   function protect(state: EditState) {
     if (!state.dirty) return Promise.resolve()
@@ -56,6 +60,7 @@ export function useNoteEditor(workspace: NotesWorkspace) {
         saved.baseHash = state.draft.baseHash
         await writeDraft(saved)
         const hash = await bodyHash(saved.markdown)
+        checkSpace()
         const library = await saveDraftContent(saved, hash)
         state.draft.baseHash = hash
         state.dirty = state.draft.markdown !== saved.markdown
@@ -185,8 +190,16 @@ export function useNoteEditor(workspace: NotesWorkspace) {
   }
 
   watch(() => [workspace.current.value?.id, workspace.current.value?.hash], () => { void open() }, { immediate: true })
+  async function flushDraft() {
+    clearTimeout(draftTimer)
+    clearTimeout(saveTimer)
+    if (edit?.dirty) await protect(edit)
+    await workspace.waitForEditorWrites()
+  }
+  workspace.storage?.beforeSwitch.add(flushDraft)
   window.addEventListener('pagehide', persistBeforeLeave)
   onBeforeUnmount(() => {
+    workspace.storage?.beforeSwitch.delete(flushDraft)
     clearTimeout(draftTimer)
     clearTimeout(saveTimer)
     ++opening

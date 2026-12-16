@@ -9,7 +9,8 @@ import { localDate } from './task-planning'
 export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'calendar' | 'agenda') {
   const state = sync.state
   const isLocal = computed(() => ['local', 'offline', 'capacity'].includes(state.value.kind))
-  const api = computed(() => isLocal.value ? localProjectTodos : state.value.kind === 'ready' ? sync.accountApi : undefined)
+  const localApi = computed(() => sync.desktopBoard?.api ?? localProjectTodos)
+  const api = computed(() => isLocal.value ? localApi.value : state.value.kind === 'ready' ? sync.accountApi : undefined)
   const localBoard = shallowRef<ProjectBoard>()
   const preview = shallowRef<{ base: ProjectBoard; projects: TodoProject[] }>()
   const board = computed(() => {
@@ -37,7 +38,7 @@ export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'ca
     loading.value = true
     loadError.value = ''
     try {
-      const next = await localProjectTodos.load()
+      const next = await localApi.value.load()
       if (current()) localBoard.value = next
     } catch (error) {
       if (current()) loadError.value = error instanceof Error ? error.message : t('todos.localReadError')
@@ -46,6 +47,18 @@ export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'ca
     }
   }
 
+  if (sync.workspace) {
+    watch(sync.workspace.current, space => {
+      ++writeId
+      ++loadId
+      preview.value = undefined
+      saving.value = loading.value = false
+      if (!isLocal.value) return
+      localBoard.value = undefined
+      if (space) void load()
+    }, { flush: 'sync' })
+    watch(sync.workspace.changed, () => { if (isLocal.value && !saving.value) void load() })
+  }
   watch(sync.session, () => {
     ++writeId
     preview.value = undefined
@@ -65,8 +78,9 @@ export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'ca
     if (!target || !base || busy.value) return t('common.operationPending')
     const request = ++writeId
     const session = sync.session.value
-    const sameSession = () => session === sync.session.value
-    const local = target === localProjectTodos
+    const space = sync.workspace?.current.value
+    const sameSession = () => session === sync.session.value && space === sync.workspace?.current.value
+    const local = target === localApi.value
     saving.value = true
     try {
       if (command.type === 'task.complete') {

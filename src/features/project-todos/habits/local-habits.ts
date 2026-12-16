@@ -1,3 +1,4 @@
+import { moduleStorage, type Workspace } from '../../../shared/workspace'
 import { t } from '../../../localization'
 import { createProjectTodoId } from '../local-project-todos'
 import { withLocalTodoData } from '../local-todo-storage'
@@ -29,7 +30,19 @@ function withHabitStorage<T>(mode: 'readonly' | 'readwrite', use: (data: HabitSt
 
 const copyFor = (data: HabitStorage, owner?: string) => owner ? data.accounts[owner] ?? emptyCopy() : data.guest
 
+let storage: ReturnType<typeof moduleStorage<HabitCopy>> | undefined
+export function configureHabitStorage(workspace?: Workspace) {
+  storage = workspace && moduleStorage(workspace, 'habits', async space => {
+    if (space.id !== 'guest' && !space.owner) return emptyCopy()
+    return withHabitStorage('readonly', data => copyFor(data, space.owner ?? undefined))
+  })
+}
+
 function withHabits<T>(owner: string | undefined, mode: 'readonly' | 'readwrite', use: (copy: HabitCopy, save: () => void) => T) {
+  if (storage) return storage((copy, save, space) => {
+    if ((space.owner ?? undefined) !== owner) throw new Error(t('todos.sessionChanged'))
+    return use(copy, () => save(copy))
+  })
   return withHabitStorage(mode, (data, persist) => {
     const copy = copyFor(data, owner)
     return use(copy, () => {

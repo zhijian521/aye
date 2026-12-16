@@ -82,6 +82,7 @@ JSON 请求失败时返回 `{ "error": "可展示的原因", "code": "错误码"
 | POST login | username、password、device、version → user、rolling=true 及 token 或同源网页的 browserSession |
 | GET me / POST logout | 当前会话 → user / ok |
 | PATCH me | 当前会话本人；nickname 必填，avatarRgb 可选：96×96 RGB 像素的 Base64，省略保留、null 清除 → user。login / me 返回头像 PNG data URI 或 null。 |
+| POST project-todos/changes | 会话内的待办增量同步。先用 `{"inspect":true}` 读取版本、活动数、历史数及预计字节。上传 `send` 包含操作 UUID、本机修订和命令与基线。下载 `pull` 包含 `since`、可选 `through`、`after`、`recent` 和 `phase`。空白设备从 `since=0` 先取 `phase=active`（包含已恢复记录的保护期），再以相同的 `through` 从头取 `phase=history`。每个阶段分别按 `next` 续传，只有两阶段均完成才确认游标。省略 `phase` 时仍按统一变更流读取。每页最多 100 条、正文 230 KiB。 |
 | GET project-todos | 当前账号的项目板 → revision、projects，含归档项目及尚在活动清单中的任务。读取时处理到期的待办自动归档。首次读取返回版本 0 和空列表。 |
 | POST project-todos | revision、command → status、board。HTTP 200 表示命令已保存，或需要根据返回的最新版本处理冲突。 |
 | GET project-todos/archive | 当前账号归档摘要，支持零起始 `page`、`limit`（最多 25）、`search`、`month`（YYYY-MM）和 `projectId`。返回 `page`、`pageSize`、`total`、`items`。 |
@@ -180,3 +181,9 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 ## 开发与验证
 
 入口在 `src/main.ts`，各模块路由在 `src/modules/<模块>/routes.ts`。所有管理路由先验证服务端角色；管理变更和审计记录同事务。新增接口同步更新此表、前端调用及角色/错误用例。待办清单的 [命令用例](tests/fixtures/project-todo-commands.json) 同时用于本机写入和服务端接口测试。`npm run check` 运行格式、类型和测试；默认不读取开发 `.env`，不写真实数据库。集成用例仅在 `AYE_TEST_MYSQL=1` 时运行，且只接受 `127.0.0.1` 上的空库 `aye_ci_test`。CI 为该隔离库使用 TLS，以支持 MySQL 默认的账号认证。
+
+### 待办增量升级
+
+迁移 014、015 分别追加变更记录、操作回执。可在 `server/` 构建并迁移后运行 `npm run backfill:todos`，按账号加锁，从原项目板与 013 的历史表预先建立变更流。命令只输出核对的账号数量，支持中断后重跑。未预建的账号首次增量请求时自动处理。每次同步核对原项目板修订，升级期间旧进程产生的修改会追加到变更流，保留删除信息和已有游标。后续新旧命令均在同一事务更新原记录及增量。旧接口不能表示的超大清单拒绝修改。不要在已经启用变更流的数据库上运行不写增量的旧服务进程。
+
+每次上传按账号与操作 ID 去重。相同内容重放返回原回执，内容不同返回 409。同字段冲突返回 `conflict` 与当前值，解决后用新 ID 提交。删除以 `value: null` 表示。项目、任务携带绝对顺序，历史携带原快照和恢复时间。下载固定上界，到 `next` 为 null 后再提交游标，收到 `reset` 时保留待传并从零重建。按需模式首次只取最近三个月及恢复保护，已下载的旧历史保留。当前不自动清理回执和变更记录。

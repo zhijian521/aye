@@ -1,3 +1,4 @@
+import { deviceReady, readDevice, writeDevice } from './device-preferences'
 import type { DesktopAssistantBackup } from '../../../contracts/assistant-backup'
 import { defaultReminders, reminderKey, reminderPreferences, sceneNames } from '../recognition/reminder-preferences'
 import { alarmStorageKey, alarmVoiceKey, parseAlarms } from './alarms'
@@ -27,10 +28,11 @@ function parseBackup(text: string) {
 }
 
 export async function downloadAssistantBackup(desktop?: DesktopAssistantBackup) {
+  await deviceReady()
   const local = {
-    alarms: parseAlarms(JSON.parse(localStorage.getItem(alarmStorageKey) ?? '[]')),
-    voice: localStorage.getItem(alarmVoiceKey) === 'true',
-    reminders: reminderPreferences(JSON.parse(localStorage.getItem(reminderKey) ?? 'null')),
+    alarms: parseAlarms(JSON.parse(readDevice(alarmStorageKey) ?? '[]')),
+    voice: readDevice(alarmVoiceKey) === 'true',
+    reminders: reminderPreferences(JSON.parse(readDevice(reminderKey) ?? 'null')),
   }
   const snapshot: unknown = desktop ? JSON.parse(await desktop.exportBackup()) : null
   const version = object(snapshot) ? snapshot.version : 1
@@ -67,12 +69,12 @@ export async function restoreAssistantBackup(
       [alarmVoiceKey, String(backup.voice)],
       [reminderKey, JSON.stringify(backup.reminders)],
     ] as const
-    const previous = new Map(replacements.map(([key]) => [key, localStorage.getItem(key)]))
+    const previous = new Map(replacements.map(([key]) => [key, readDevice(key)]))
     const changed: (typeof replacements)[number][0][] = []
     try {
       for (const [key, value] of replacements) {
         if (previous.get(key) === value) continue
-        localStorage.setItem(key, value)
+        await writeDevice(key, value)
         changed.push(key)
       }
       if (backup.desktop && desktop) await desktop.restoreBackup(JSON.stringify(backup.desktop))
@@ -81,8 +83,7 @@ export async function restoreAssistantBackup(
       for (const key of changed.reverse()) {
         try {
           const value = previous.get(key)
-          if (value == null) localStorage.removeItem(key)
-          else localStorage.setItem(key, value)
+          await writeDevice(key, value ?? null)
         } catch { recoveryFailed = true }
       }
       if (recoveryFailed) throw new Error('recovery-failed')

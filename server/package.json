@@ -11,6 +11,7 @@
     "start": "node --env-file-if-exists=.env dist/main.js",
     "deploy:check": "node --env-file-if-exists=.env scripts/check-deployment.mjs",
     "migrate": "node --env-file-if-exists=.env dist/ops.js migrate",
+    "backfill:todos": "node --env-file-if-exists=.env dist/ops.js backfill-todos",
     "admin:create": "node --env-file-if-exists=.env dist/ops.js create",
     "admin:reset": "node --env-file-if-exists=.env dist/ops.js reset",
     "test": "npm run build && node --test tests/*.test.mjs",

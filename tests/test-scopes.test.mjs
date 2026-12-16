@@ -79,6 +79,11 @@ test('expands shared task and note data to the consumers and both sides of the A
     assert.equal(shared.server || shared.windows, false, path)
   }
 
+  const data = selectChecks(['src/features/project-todos/WorkspaceSettings.vue'])
+  assert.deepEqual(data.web, ['account', 'bookmarks', 'habits', 'notes', 'todos'])
+  const transfer = selectChecks(['src/contracts/todo-exchange.ts'])
+  assert.equal(transfer.server, true)
+  assert.deepEqual(transfer.web, ['calendar', 'home-tasks', 'todos'])
   const agenda = selectChecks(['src/features/project-todos/TaskAgenda.vue'])
   assert.deepEqual(agenda.web, ['home-tasks', 'todo-agenda'])
   assert.equal(agenda.source, true)
@@ -237,6 +242,11 @@ test('docs and infrastructure select different gates and unknown paths fall back
   assert.equal(native.windows, true)
   assert.equal(native.server, false)
 
+  for (const path of ['src/shared/workspace.ts', 'src/desktop/workspace.ts', 'src-tauri/src/workspace/board.rs']) {
+    const plan = selectChecks([path])
+    assert.equal(plan.web, 'full')
+    assert.equal(plan.windows && !plan.reasons[0].unknown, true)
+  }
   const reminderMaps = selectChecks(['src/features/fantasy-assistant/recognition/fengyao-maps.json'])
   assert.deepEqual(reminderMaps.web, ['fantasy'])
   assert.equal(reminderMaps.windows, true)

@@ -3,7 +3,7 @@
 | 维护入口 | 位置 |
 | --- | --- |
 | 页面和公共表单 | [待办页面](../../src/features/project-todos/ProjectTodosPage.vue)、[任务快录](../../src/features/project-todos/TaskCaptureDialog.vue)、[任务编辑](../../src/features/project-todos/TodoEditorDialog.vue) |
-| 项目板状态和本机存储 | [项目板状态](../../src/features/project-todos/use-project-board.ts)、[本机命令](../../src/features/project-todos/local-project-todos.ts)、[IndexedDB 存储](../../src/features/project-todos/local-todo-storage.ts)（`aye.project-todos`） |
+| 项目板状态和本机存储 | [项目板状态](../../src/features/project-todos/use-project-board.ts)、[本机命令](../../src/features/project-todos/local-project-todos.ts)、[SQLite 工作区](../../src-tauri/src/workspace.rs)、[旧库迁移来源](../../src/features/project-todos/local-todo-storage.ts)（`aye.project-todos`） |
 | 云端读写 | [同步状态](../../src/features/project-todos/project-todos-sync.ts)、[待办接口](../../server/README.md#待办清单)、[共用命令样例](../../server/tests/fixtures/project-todo-commands.json) |
 | 已完成归档 | [归档弹窗](../../src/features/project-todos/TodoArchiveDialog.vue)、[独立历史表](../../server/migrations/013_project_todo_archive.sql) |
 | 关联页面 | [日历与待办日期规则](task-dates.md)记录日历和首页今日待办使用的计划日、截止日与完成语义。 |
@@ -29,15 +29,15 @@
 
 ## 待办与习惯的同步验收
 
-- 新增待办写入 IndexedDB 后立即关闭表单并更新列表。现有同步修订号记录待传清单，后台按云端版本上传，失败保留本机数据并提醒。验证限流、关闭后补传、响应丢失和两端冲突。上传期间继续写入时，确认前一版本不得覆盖后一版本。
-- 待办的其他操作在已有待传清单时继续写入本机。已同步清单的在线编辑沿用逐次确认，乐观更新不因切页回跳，服务拒绝或限流时回退且不补传。
-- 登录、回到前台和联网时核对，前台每 30 秒核对一次。只对实际变更提示成功。
-- 在「设置 → 账号 → 数据同步」验证重试、快照导出与冲突选择。用不同账号检查数据归属。本机快照超出容量或旧服务拒绝本机字段时，仍可选云端版本。
+- Windows 的首页、日历和待办经 [desktop-board](../../src/features/project-todos/desktop-board.ts) 读写同一 SQLite 空间。旧浏览器清单只在迁移或 Web 预览时使用。
+- [后台传输](../../src/features/project-todos/transfer.ts)按原始操作 ID 补传。保存唤醒、联网、前台和每 30 秒检查。测试暂停、限流、断网重启、响应丢失与重复回执。冲突处理前保留两份内容。
+- 设置 → 账号 → 数据与同步中核对账号、数量与历史范围。复制活动清单会创建新 ID，原本机空间和已归档历史保留。旧账号未确认的清单由原账号另存成独立副本。
+- [原生用例](../../src-tauri/src/workspace/tests.rs)覆盖迁移、冲突、分页、会话与备份。服务端变更流见[协议与切换](../../server/README.md#待办增量升级)。
 
 ## 已完成归档
 
-- 登录后，点击待办清单或个人日历标题栏的「归档」按钮，打开「已完成归档」弹窗。联网读取清单时，服务将完成满三个日历月的待办移至账号的历史表。范围按服务端 UTC 日期判断，月底按目标月的最后一天计算。没有完成日期的旧记录只能通过「所有已完成待办」归档。
+- 桌面无需登录。点击待办清单或个人日历标题栏的「归档」按钮，打开「已完成归档」弹窗。桌面启动和跨日检查按每批 100 条处理完成满三个日历月的待办。旧接口在读板时也检查归档。范围按 UTC 日期判断，月底按目标月的最后一天计算。没有完成日期的旧记录只能通过「所有已完成待办」归档。
 - 手动可归档完成满七天、满一个日历月或所有已完成的待办。归档后常规清单、搜索、日历和首页仅消费更新后的活动数据。历史保存标题、原项目、计划日、截止日、说明、检查清单、链接和原完成日。
 - [融合版与设计参考](../design-references/todo-archive/README.md)保留四套方案。顶部选择归档范围，月度点阵可切换为柱状图。点击最近 12 个有记录的完成月份、排名前 8 的项目或输入关键词可组合筛选。其余项目汇总显示。统计和详情可分别收起。
-- 记录按服务端分页读取，每页最多 25 条。宽窗默认读取第一条详情，上下键支持跨页切换。窄窗点击记录后按需读取详情，关闭后回到原行。关闭归档释放数据，不写入本机待办副本。
-- 单条恢复优先回到原项目，原项目不可用时放入收件箱。恢复后保留完成状态和完成日期，三个月内不再自动归档。旧服务需升级并执行迁移 013，归档和恢复需要已完成同步的在线清单。
+- 空白设备首次同步先打开活动清单，再按同一云端版本下载归档。中断后继续下载，尚未收齐的历史会显示范围提示。本机记录按 SQLite 分页读取，近期模式可切换在线历史，每页最多 25 条。宽窗默认读取第一条详情，上下键支持跨页切换。窄窗点击记录后按需读取详情，关闭后回到原行。关闭时废弃迟到的请求。
+- 单条恢复优先回到原项目，原项目不可用时放入收件箱。恢复后保留完成状态和完成日期，三个月内不再自动归档。桌面恢复先落本机，在线浏览的记录需下载到本机后再恢复。网页兼容接口仍要求在线清单。

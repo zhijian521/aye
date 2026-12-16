@@ -5,6 +5,7 @@
   "webviews": ["main"],
   "permissions": [
     "allow-request-aye-account",
+    "allow-workspace-data",
     "allow-check-agent-engine",
     "allow-choose-agent-engine",
     "allow-open-agent-provider",

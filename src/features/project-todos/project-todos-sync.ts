@@ -1,7 +1,11 @@
+import type { Exchange } from '../../contracts/todo-exchange'
+import { createTransfer } from './transfer'
 import { t } from '../../localization'
 import { computed, readonly, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
+import type { Workspace } from '../../shared/workspace'
+import { createDesktopBoard } from './desktop-board'
 import { AccountHttpError, AccountNetworkError } from '../../contracts/account-service'
 import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosArchiveApi, ProjectTodosCloudApi, TodoArchiveQuery, TodoArchiveScope, TodoProject } from '../../contracts/project-todos'
 import { createMessageQueue } from '../../ui/message'
@@ -100,7 +104,33 @@ function errorMessage(error: unknown) {
 }
 
 /** 在账号会话期间核对清单，并补传已保存在本机的待办。 */
-export function createProjectTodosSync(connection: Readonly<Ref<Connection | undefined>>, cloudApi: ProjectTodosCloudApi, archiveApi: ProjectTodosArchiveApi) {
+export function createProjectTodosSync(connection: Readonly<Ref<Connection | undefined>>, cloudApi: ProjectTodosCloudApi, archiveApi: ProjectTodosArchiveApi, workspace?: Workspace, exchange?: (generation: number) => Exchange) {
+  const desktopBoard = workspace && createDesktopBoard(workspace)
+  const onlineHistory = ref(false)
+  const canBrowseOnline = computed(() => {
+    const space = workspace?.current.value
+    return !!space?.owner && !!space.settings.recentOnly && space.settings.todos && !space.settings.paused && space.owner === connection.value?.owner
+  })
+  watch([canBrowseOnline, connection], () => { onlineHistory.value = false }, { flush: 'sync' })
+  const localArchive = computed(() => onlineHistory.value && canBrowseOnline.value ? undefined : desktopBoard)
+  const transfer = workspace && desktopBoard && createTransfer(workspace, desktopBoard.ready, () => {
+    const space = workspace.current.value
+    const auth = connection.value
+    if (auth && auth.owner === space?.owner && space.settings.todos && !space.settings.paused) return exchange?.(auth.session)
+  })
+  if (workspace && transfer) {
+    watch([workspace.current, connection, () => workspace.current.value?.settings.todos,
+      () => workspace.current.value?.settings.paused, () => workspace.current.value?.settings.recentOnly], () => {
+      transfer.reset()
+      transfer.schedule()
+    }, { immediate: true, flush: 'sync' })
+    watch(workspace.edited, () => transfer.schedule())
+    watch(transfer.lastSuccess, time => {
+      if (time && !transfer.busy.value) void desktopBoard!.checkDate(true).catch(error => {
+        if (transfer.lastSuccess.value === time) workspace.problem.value = errorMessage(error)
+      })
+    })
+  }
   const state = shallowRef<SyncState>({ kind: 'local' })
   const choosing = ref(false)
   const lastSynced = ref(0)
@@ -225,6 +255,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
   }
 
   async function refresh() {
+    if (transfer) return transfer.run(true)
     if (!writing.value) {
       const background = state.value.kind === 'ready' ? !!state.value.local : state.value.kind === 'offline'
       await reconcileConnection({ background, announce: !background })
@@ -232,6 +263,11 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
   }
 
   async function poll() {
+    if (desktopBoard) {
+      try { await desktopBoard.checkDate(); await transfer?.run() }
+      catch (error) { if (workspace) workspace.problem.value = errorMessage(error) }
+      return
+    }
     const current = connection.value
     const snapshot = state.value
     if (!current || writing.value || pending?.connection === current || polling === current || choosing.value) return
@@ -285,6 +321,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
   }
 
   const supportsArchive = computed(() => {
+    if (desktopBoard) return true
     const snapshot = state.value
     const board = snapshot.kind === 'ready' || snapshot.kind === 'conflict' || snapshot.kind === 'checking' ? snapshot.cloud : undefined
     return board ? board.supportsTaskArchive === true : undefined
@@ -306,9 +343,9 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     }
   }
 
-  const listArchived = (query: TodoArchiveQuery) => readArchive(() => archiveApi.list(query))
-  const readArchived = (archiveId: string) => readArchive(() => archiveApi.detail(archiveId))
-  const archiveStats = () => readArchive(archiveApi.stats)
+  const listArchived = (query: TodoArchiveQuery) => localArchive.value?.list(query) ?? readArchive(() => archiveApi.list(query))
+  const readArchived = (archiveId: string) => localArchive.value?.detail(archiveId) ?? readArchive(() => archiveApi.detail(archiveId))
+  const archiveStats = () => localArchive.value?.stats() ?? readArchive(archiveApi.stats)
 
   async function updateArchivedTasks<Result extends { status: 'saved' | 'conflict'; board: ProjectBoard }>(run: (revision: number) => Promise<Result>) {
     const current = connection.value
@@ -339,11 +376,19 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
   }
 
   async function archiveCompleted(scope: TodoArchiveScope) {
+    if (localArchive.value) {
+      try { return { error: '', archived: await localArchive.value.archive(scope) } }
+      catch (error) { return { error: errorMessage(error), archived: 0 } }
+    }
     const { error, result } = await updateArchivedTasks(revision => archiveApi.archiveCompleted(revision, scope))
     return { error, archived: result?.status === 'saved' && 'archived' in result ? result.archived : 0 }
   }
 
   async function restoreArchived(archiveId: string) {
+    if (localArchive.value) {
+      try { await localArchive.value.restore(archiveId); return '' }
+      catch (error) { return errorMessage(error) }
+    }
     return (await updateArchivedTasks(revision => archiveApi.restore(revision, archiveId))).error
   }
 
@@ -476,11 +521,11 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     choosing.value = false
     lastSynced.value = 0
     messages.clear()
-    if (current) void reconcileConnection({ keepBoard: false })
+    if (current && !workspace) void reconcileConnection({ keepBoard: false })
     else state.value = { kind: 'local' }
   }, { immediate: true })
 
-  return { state, choosing, writing, applyingChanges, uploading, writePreview, messages, visibleBoard, lastSynced: readonly(lastSynced), session: readonly(connection), refresh, poll, choose, supportsArchive, listArchived, readArchived, archiveStats, archiveCompleted, restoreArchived, accountApi }
+  return { workspace, transfer, desktopBoard, canBrowseOnline, onlineHistory, localArchive, state, choosing, writing, applyingChanges, uploading, writePreview, messages, visibleBoard, lastSynced: readonly(lastSynced), session: readonly(connection), refresh, poll, choose, supportsArchive, listArchived, readArchived, archiveStats, archiveCompleted, restoreArchived, accountApi }
 }
 
 export type ProjectTodosSync = ReturnType<typeof createProjectTodosSync>

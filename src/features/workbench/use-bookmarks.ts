@@ -1,3 +1,4 @@
+import { moduleStorage, type Workspace } from '../../shared/workspace'
 import { t } from '../../localization'
 import { openDB } from 'idb'
 import type { DBSchema } from 'idb'
@@ -20,17 +21,25 @@ const legacyKey = 'aye.workbench.bookmarks'
 const batchSize = 50
 const empty: BookmarkCache = { bookmarks: [], pending: [] }
 
-function legacyBookmarks(): Bookmark[] {
+function legacyBookmarks(ids?: string[]): Bookmark[] {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(legacyKey) ?? '[]')
-    if (!Array.isArray(raw)) return []
-    // Assign fresh IDs once inside the database transaction that imports the old list.
-    return raw.flatMap(item => {
+    if (!Array.isArray(raw)) throw new Error(t('todos.storageInvalid'))
+    // Keep generated IDs stable across the two reads of the same migration source.
+    return raw.flatMap((item, index) => {
       const url = typeof item?.url === 'string' && bookmarkUrl(item.url)
       const title = typeof item?.title === 'string' && item.title.trim().slice(0, bookmarkTitleLimit)
-      return title && url ? [{ id: crypto.randomUUID(), title, url }] : []
+      if (!title || !url) {
+        if (ids) throw new Error(t('todos.storageInvalid'))
+        return []
+      }
+      const id = ids ? ids[index] ??= crypto.randomUUID() : crypto.randomUUID()
+      return [{ id, title, url }]
     })
-  } catch { return [] }
+  } catch {
+    if (ids) throw new Error(t('todos.storageInvalid'))
+    return []
+  }
 }
 
 const changeId = (change: BookmarkChange) => change.type === 'add' ? change.bookmark.id : change.id
@@ -55,7 +64,7 @@ function applyChanges(bookmarks: Bookmark[], changes: BookmarkChange[]) {
   return list
 }
 
-export function useBookmarks(session: Readonly<Ref<Session | undefined>>, localOwner: Readonly<Ref<string | undefined>>, connect: (session: number) => BookmarksApi) {
+export function useBookmarks(session: Readonly<Ref<Session | undefined>>, localOwner: Readonly<Ref<string | undefined>>, connect: (session: number) => BookmarksApi, workspace?: Workspace) {
   const listKey = computed(() => localOwner.value ?? guest)
   const items = shallowRef<Bookmark[]>([])
   const loading = ref(true)
@@ -87,9 +96,30 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, localO
     })
   }
 
+  const migrationIds: string[] = []
+  const storage = workspace && moduleStorage<BookmarkCache>(workspace, 'bookmarks', async space => {
+    if (!space.owner && space.id !== 'guest') return empty
+    const stored = await (await open()).get('lists', space.owner ?? guest)
+    return stored ?? (space.owner ? empty : { bookmarks: legacyBookmarks(migrationIds), pending: [] })
+  })
+  const loadList = (owner: string) => storage ? storage((cache, _, space) => {
+    if ((space.owner ?? guest) !== owner) throw new Error(t('todos.sessionChanged'))
+    return cache
+  }) : open().then(db => db.get('lists', owner))
+
   async function changeCache(owner: string, update: (value: BookmarkCache) => BookmarkCache, {
     importGuest = false, isCurrent,
   }: { importGuest?: boolean; isCurrent?: () => boolean } = {}) {
+    if (storage) {
+      const changed = await storage((cache, save, space) => {
+        if ((space.owner ?? guest) !== owner || (isCurrent && !isCurrent())) throw new Error(t('todos.sessionChanged'))
+        const next = update(cache)
+        if (next !== cache) save(next)
+        return next !== cache
+      })
+      if (changed && active) channel?.postMessage(owner)
+      return
+    }
     const tx = (await open()).transaction('lists', 'readwrite')
     let guestCache = await tx.store.get(guest)
     if (!guestCache) {
@@ -121,7 +151,7 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, localO
   async function read() {
     const id = ++readId
     const owner = listKey.value
-    const cache = await (await open()).get('lists', owner)
+    const cache = await loadList(owner)
     if (active && id === readId && owner === listKey.value) {
       items.value = cache ? applyChanges(cache.bookmarks, [...cache.conflicts ?? [], ...cache.pending]) : []
       conflicts.value = cache?.conflicts?.length ?? 0
@@ -134,7 +164,7 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, localO
     const isCurrent = () => active && session.value === current
     if (!isCurrent()) return
     const api = connect(current.session)
-    let cache = await (await open()).get('lists', owner) ?? empty
+    let cache = await loadList(owner) ?? empty
     if (!isCurrent()) return
     if (!cache.pending.length) {
       const bookmarks = await api.load()
@@ -175,7 +205,7 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, localO
       }), { isCurrent })
       if (!isCurrent()) return
       await read()
-      cache = await (await open()).get('lists', owner) ?? empty
+      cache = await loadList(owner) ?? empty
     }
   }
 
@@ -317,7 +347,15 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, localO
   }
 
   const poll = () => { if (!document.hidden) void refresh() }
-  watch([session, listKey], (_, [, previousOwner]) => { void switchList(previousOwner) })
+  watch([session, listKey, () => workspace?.current.value], ([,, space], [, previousOwner, previousSpace]) => {
+    if (workspace && !space) {
+      ++readId
+      items.value = []
+      loading.value = true
+      return
+    }
+    void switchList(space !== previousSpace ? undefined : previousOwner)
+  }, { flush: 'sync' })
   onMounted(() => {
     channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('aye.bookmarks') : undefined
     channel?.addEventListener('message', event => {

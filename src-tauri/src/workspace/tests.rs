@@ -1,0 +1,720 @@
+use super::*;
+fn sample() -> Value {
+    decode(include_str!(
+        "../../../server/tests/fixtures/project-todo-commands.json"
+    ))
+    .unwrap()["initial"]
+        .clone()
+}
+fn local(db: &mut Connection) -> Value {
+    execute(db, &json!({"op":"select","mode":"local"}), None).unwrap()["lease"].clone()
+}
+
+#[test]
+fn migrations_restart_backup_and_isolation() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("test.db");
+    let mut db = open(&path).unwrap();
+    let lease = local(&mut db);
+    let req = json!({"op":"migrate","lease":lease,"board":sample()});
+    assert_eq!(execute(&mut db, &req, None).unwrap(), sample());
+    drop(db);
+    let mut db = open(&path).unwrap();
+    assert_eq!(execute(&mut db, &req, None).unwrap(), sample());
+    let file = execute(&mut db, &json!({"op":"export","lease":lease}), None).unwrap();
+    let mut restore = json!({"op":"restoreBackup","file":file,"lease":lease,"label":"copy"});
+    let copy = execute(&mut db, &restore, None).unwrap();
+    assert_eq!(execute(&mut db, &restore, None).unwrap(), copy);
+    restore["file"]["payload"]["board"]["revision"] = json!(20);
+    assert_eq!(execute(&mut db, &restore, None), Err(Error::Invalid));
+    let account = json!({"op":"select","mode":"account"});
+    assert_eq!(execute(&mut db, &account, None), Err(Error::Denied));
+    let first = execute(&mut db, &account, Some("one")).unwrap();
+    assert_eq!(execute(&mut db, &req, None), Err(Error::Changed));
+    assert_eq!(
+        board::read(&db, text(&first["id"]).unwrap()).unwrap()["projects"],
+        json!([])
+    );
+    let other = execute(&mut db, &account, Some("two")).unwrap();
+    assert_ne!(first["id"], other["id"]);
+    let lease = local(&mut db);
+    let selected = execute(
+        &mut db,
+        &json!({"op":"select","mode":"copy","lease":lease,"id":copy}),
+        None,
+    )
+    .unwrap();
+    assert_eq!(selected["id"], copy);
+    assert_eq!(board::read(&db, text(&copy).unwrap()).unwrap(), sample());
+    db.pragma_update(None, "user_version", 99).unwrap();
+    drop(db);
+    assert!(matches!(open(&path), Err(Error::NewerSchema)));
+}
+
+#[test]
+fn failed_import_and_stale_writer_never_publish() {
+    let mut db = open(Path::new(":memory:")).unwrap();
+    let lease = local(&mut db);
+    let mut bad = sample();
+    bad["projects"][0]["tasks"][0]["title"] = json!("");
+    assert_eq!(
+        execute(
+            &mut db,
+            &json!({"op":"migrate","lease":lease,"board":bad}),
+            None
+        ),
+        Err(Error::Invalid)
+    );
+    execute(
+        &mut db,
+        &json!({"op":"migrate","lease":lease,"board":sample()}),
+        None,
+    )
+    .unwrap();
+    let mut next = sample();
+    next["revision"] = json!(5);
+    let cmd = json!({"op":"save","lease":lease,"expected":4,"board":next});
+    execute(&mut db, &cmd, None).unwrap();
+    assert_eq!(execute(&mut db, &cmd, None), Err(Error::Conflict));
+    assert_eq!(board::read(&db, "guest").unwrap(), next);
+}
+
+#[test]
+fn local_archive_boundary_paging_and_restore() {
+    let mut db = open(Path::new(":memory:")).unwrap();
+    let lease = local(&mut db);
+    let mut board = sample();
+    let mut tasks = Vec::new();
+    for i in 0..30 {
+        let mut task = board["projects"][0]["tasks"][1].clone();
+        task["id"] = json!(uuid());
+        task["title"] = json!(format!("验证%{i}"));
+        task["completedOn"] = json!(if i < 28 { "2026-01-31" } else { "2026-02-01" });
+        tasks.push(task);
+    }
+    board["projects"][0]["tasks"] = json!(tasks);
+    board::write(&db, "guest", &board).unwrap();
+    let now = "2026-04-30T12:00:00Z";
+    assert_eq!(
+        archive::move_completed(&db, "guest", "automatic", now).unwrap()["archived"],
+        28
+    );
+    let req =
+        json!({"op":"history","query":{"page":2,"search":"验证%","month":"2026-01"},"lease":lease});
+    let page = execute(&mut db, &req, None).unwrap();
+    assert_eq!(page["page"], 1);
+    assert_eq!(page["items"].as_array().unwrap().len(), 3);
+    let id = &page["items"][0]["id"];
+    let detail = json!({"op":"detail","lease":lease,"id":id});
+    assert_eq!(
+        execute(&mut db, &detail, None).unwrap()["completedOn"],
+        "2026-01-31"
+    );
+    let stats = json!({"op":"stats","lease":lease});
+    assert_eq!(execute(&mut db, &stats, None).unwrap()["total"], 28);
+    execute(
+        &mut db,
+        &json!({"op":"restore","lease":lease,"id":id}),
+        None,
+    )
+    .unwrap();
+    assert_eq!(execute(&mut db, &detail, None), Err(Error::Conflict));
+    db.execute(
+        "UPDATE archives SET restored='2026-02-01T00:00:00Z' WHERE restored IS NOT NULL",
+        [],
+    )
+    .unwrap();
+    assert_eq!(
+        archive::move_completed(&db, "guest", "automatic", now).unwrap()["archived"],
+        0
+    );
+    db.execute(
+        "UPDATE archives SET restored='2026-01-31T23:59:59Z' WHERE restored IS NOT NULL",
+        [],
+    )
+    .unwrap();
+    assert_eq!(
+        archive::move_completed(&db, "guest", "automatic", now).unwrap()["archived"],
+        1
+    );
+    assert_eq!(execute(&mut db, &stats, None).unwrap()["total"], 28);
+    db.execute("DELETE FROM projects WHERE space='guest'", [])
+        .unwrap();
+    execute(
+        &mut db,
+        &json!({"op":"restore","lease":lease,"id":id}),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        board::read(&db, "guest").unwrap()["projects"][0]["title"],
+        "收件箱"
+    );
+    let file = execute(&mut db, &json!({"op":"export","lease":lease}), None).unwrap();
+    let copy = execute(
+        &mut db,
+        &json!({"op":"restoreBackup","lease":lease,"label":"recovered","file":file}),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        board::read(&db, text(&copy).unwrap()).unwrap(),
+        board::read(&db, "guest").unwrap()
+    );
+}
+
+#[test]
+fn outbox_is_durable_ordered_and_idempotent() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("outbox.db");
+    let mut db = open(&path).unwrap();
+    let account = execute(
+        &mut db,
+        &json!({"op":"select","mode":"account"}),
+        Some("user"),
+    )
+    .unwrap();
+    let lease = &account["lease"];
+    let key = text(&account["id"]).unwrap();
+    board::write(&db, key, &sample()).unwrap();
+    let mut next = sample();
+    next["revision"] = json!(5);
+    next["projects"][0]["title"] = json!("first");
+    let pid = next["projects"][0]["id"].clone();
+    let save = json!({"op":"save","lease":lease,"operation":uuid(),"board":next,"expected":4,
+      "command":{"type":"project.rename","id":pid,"title":"first"}});
+    execute(&mut db, &save, None).unwrap();
+    execute(&mut db, &save, None).unwrap();
+    let mut invalid = save.clone();
+    invalid["command"]["title"] = json!("changed");
+    assert_eq!(execute(&mut db, &invalid, None), Err(Error::Conflict));
+    let archive = json!({"op":"archive","scope":"all","lease":lease,"operation":uuid()});
+    assert_eq!(execute(&mut db, &archive, None).unwrap(), 1);
+    assert_eq!(execute(&mut db, &archive, None).unwrap(), 1);
+    drop(db);
+    let mut db = open(&path).unwrap();
+    let queue = json!({"op":"queue","lease":lease});
+    let first = execute(&mut db, &queue, None).unwrap();
+    assert_eq!(first["operation"], save["operation"]);
+    let ack = json!({"op":"ack","operation":first["operation"],"revision":first["revision"],"lease":lease});
+    execute(&mut db, &ack, None).unwrap();
+    assert_eq!(execute(&mut db, &ack, None), Err(Error::Conflict));
+    let second = execute(&mut db, &queue, None).unwrap();
+    assert_eq!(second["body"]["command"]["type"], "history.archive");
+    assert_eq!(second["body"]["base"]["title"], "校对");
+    let guest = local(&mut db);
+    assert_eq!(execute(&mut db, &queue, None), Err(Error::Changed));
+    assert_eq!(
+        execute(&mut db, &json!({"op":"queue","lease":guest}), None),
+        Err(Error::Denied)
+    );
+    let back = execute(
+        &mut db,
+        &json!({"op":"select","mode":"account"}),
+        Some("user"),
+    )
+    .unwrap();
+    let mut replay = archive.clone();
+    replay["lease"] = back["lease"].clone();
+    assert_ne!(replay["lease"], archive["lease"]);
+    assert_eq!(execute(&mut db, &archive, None), Err(Error::Changed));
+    assert_eq!(execute(&mut db, &replay, None).unwrap(), 1);
+    assert_eq!(
+        execute(&mut db, &json!({"op":"queue","lease":back["lease"]}), None).unwrap(),
+        second
+    );
+}
+
+#[test]
+fn pages_resume_atomically_and_reject_changes_during_download() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("client.db");
+    let mut db = open(&path).unwrap();
+    let account = execute(
+        &mut db,
+        &json!({"op":"select","mode":"account"}),
+        Some("owner"),
+    )
+    .unwrap();
+    let lease = &account["lease"];
+    let mut project = sample()["projects"][0].clone();
+    let task = project["tasks"][0].clone();
+    let pid = project["id"].clone();
+    project.as_object_mut().unwrap().remove("tasks");
+    let first = json!({"op":"receive","lease":lease,"cursor":{"since":0},"page":{"status":"ready","through":5,"next":"3","entries":[{"kind":"task","id":task["id"],"project":pid,"value":task,"position":0}]}});
+    let result = execute(&mut db, &first, None).unwrap();
+    assert_eq!(execute(&mut db, &first, None).unwrap()["retry"], true);
+    drop(db);
+    let mut db = open(&path).unwrap();
+    let read = json!({"op":"board","lease":lease});
+    assert_eq!(
+        execute(&mut db, &read, None).unwrap()["projects"],
+        json!([])
+    );
+    let final_page = json!({"op":"receive","lease":lease,"cursor":result["cursor"],"page":{"status":"ready","through":5,"next":null,"entries":[{"kind":"project","id":pid,"project":pid,"value":project,"position":0}]}});
+    assert_eq!(
+        execute(&mut db, &final_page, None).unwrap()["changed"],
+        true
+    );
+    let mut board = execute(&mut db, &read, None).unwrap();
+    assert_eq!(board["projects"][0]["tasks"][0], task);
+    board["revision"] = json!(2);
+    board["projects"][0]["title"] = json!("local");
+    let save = json!({"op":"save","expected":1,"board":board,"lease":lease,"command":{"type":"project.rename","id":pid,"title":"local"}});
+    execute(&mut db, &save, None).unwrap();
+    let late = json!({"op":"receive","lease":lease,"cursor":{"since":5},"page":{"status":"ready","through":6,"next":null,"entries":[{"kind":"project","id":pid,"project":pid,"value":null,"position":0}]}});
+    assert_eq!(execute(&mut db, &late, None).unwrap()["retry"], true);
+    assert_eq!(execute(&mut db, &read, None).unwrap(), board);
+}
+
+#[test]
+fn copies_are_explicit_and_backups_are_scoped() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut db = open(&temp.path().join("copies.db")).unwrap();
+    let guest = local(&mut db);
+    let original = sample();
+    execute(
+        &mut db,
+        &json!({"op":"migrate","lease":guest,"board":original}),
+        None,
+    )
+    .unwrap();
+    let auth = execute(
+        &mut db,
+        &json!({"op":"select","mode":"account"}),
+        Some("user"),
+    )
+    .unwrap();
+    let lease = &auth["lease"];
+    let stats = json!({"op":"spaces","lease":lease});
+    assert_eq!(execute(&mut db, &stats, None).unwrap()["tasks"], 0);
+    let copy =
+        json!({"op":"copyTasks","lease":lease,"revision":original["revision"],"source":"guest"});
+    assert_eq!(execute(&mut db, &copy, None).unwrap(), true);
+    assert_eq!(execute(&mut db, &copy, None).unwrap(), false);
+    let counts = execute(&mut db, &stats, None).unwrap();
+    assert_eq!(counts["tasks"], 3);
+    assert!(number(&counts["pending"]).unwrap() >= 3);
+    assert_eq!(board::read(&db, "guest").unwrap(), original);
+    let id = counts["backups"][0]["id"].clone();
+    assert_eq!(
+        execute(
+            &mut db,
+            &json!({"op":"storedBackup","lease":lease,"id":id}),
+            None
+        )
+        .unwrap()["payload"]["board"]["projects"],
+        json!([])
+    );
+    let g = local(&mut db);
+    assert_eq!(
+        execute(
+            &mut db,
+            &json!({"op":"storedBackup","lease":g,"id":id}),
+            None
+        ),
+        Err(Error::Denied)
+    );
+    for _ in 0..6 {
+        execute(&mut db, &json!({"op":"snapshot","lease":g}), None).unwrap();
+    }
+    assert_eq!(
+        execute(&mut db, &json!({"op":"spaces","lease":g}), None).unwrap()["backups"]
+            .as_array()
+            .unwrap()
+            .len(),
+        5
+    );
+}
+
+#[test]
+fn modules_migrate_once_and_validate_backups_before_publishing() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut db = open(&temp.path().join("modules.db")).unwrap();
+    let lease = local(&mut db);
+    let hash = format!("{:x}", Sha256::digest("测试".as_bytes()));
+    let doc = uuid();
+    for (kind, data) in [
+        (
+            "habits",
+            json!({"version":0,"habits":[],"deletedIds":["old"]}),
+        ),
+        (
+            "bookmarks",
+            json!({"bookmarks":[],"pending":[],"conflicts":[]}),
+        ),
+        ("alarms", json!({"alarms":"[]","voice":"false"})),
+        (
+            "notes",
+            json!({"library":{"generation":1,"entries":[{"kind":"document","hash":hash,"id":doc,"parentId":null,"title":"测试","updatedAt":42,"deletedAt":null}]},"bodies":{(hash.clone()):"测试"},"drafts":[{"id":"d","documentId":doc,"title":"测试","baseHash":hash,"markdown":"草稿","updatedAt":42}]}),
+        ),
+    ] {
+        let write = json!({"op":"writeObject","lease":lease,"version":0,"kind":kind,"data":data});
+        assert_eq!(execute(&mut db, &write, None).unwrap(), 1);
+        assert_eq!(execute(&mut db, &write, None), Err(Error::Conflict));
+        assert_eq!(
+            execute(
+                &mut db,
+                &json!({"op":"readObject","lease":lease,"kind":kind}),
+                None
+            )
+            .unwrap()["data"],
+            data
+        );
+    }
+    let mut backup = execute(&mut db, &json!({"op":"export","lease":lease}), None).unwrap();
+    assert!(backup["payload"]["objects"].get("alarms").is_none());
+    assert!(backup["payload"]["objects"]["habits"]
+        .get("deletedIds")
+        .is_none());
+    assert_eq!(
+        backup["payload"]["objects"]["notes"]["drafts"][0]["markdown"],
+        "草稿"
+    );
+    let copy = execute(
+        &mut db,
+        &json!({"op":"restoreBackup","lease":lease,"file":backup,"label":"copy"}),
+        None,
+    )
+    .unwrap();
+    assert!(copy.is_string());
+    let just_notes = execute(
+        &mut db,
+        &json!({"op":"export","lease":lease,"modules":["notes"],"drafts":false}),
+        None,
+    )
+    .unwrap();
+    let preview = execute(
+        &mut db,
+        &json!({"op":"inspectBackup","lease":lease,"file":just_notes}),
+        None,
+    )
+    .unwrap();
+    assert_eq!(preview["modules"], json!(["notes"]));
+    assert_eq!(
+        just_notes["payload"]["objects"]["notes"]["drafts"],
+        json!([])
+    );
+    assert_eq!(just_notes["payload"]["history"], json!([]));
+    let folder = uuid();
+    for (kind, invalid) in [
+        (
+            "notes",
+            json!({"library":{"generation":1,"entries":[{"id":folder,"kind":"folder","parentId":folder,"hash":null,"updatedAt":0,"deletedAt":null,"title":"loop"}]},"bodies":{},"drafts":[]}),
+        ),
+        (
+            "bookmarks",
+            json!({"bookmarks":[{"id":"one","title":"invalid","url":"file:///private"}],"pending":[]}),
+        ),
+        (
+            "habits",
+            json!({"version":0,"habits":[{"id":"goal","title":"walk","period":"week","unit":"minutes","target":1,"paused":false,"records":[{"id":"record","amount":1,"date":"2025-02-29"}]}]}),
+        ),
+    ] {
+        let mut corrupt = backup.clone();
+        corrupt["payload"]["objects"][kind] = invalid;
+        corrupt["checksum"] = json!(checksum(&corrupt["payload"]));
+        assert_eq!(
+            execute(
+                &mut db,
+                &json!({"op":"inspectBackup","lease":lease,"file":corrupt}),
+                None
+            ),
+            Err(Error::Invalid)
+        );
+    }
+    backup["payload"]["objects"]["notes"]["bodies"][&hash] = json!("bad");
+    backup["checksum"] = json!(checksum(&backup["payload"]));
+    assert_eq!(
+        execute(
+            &mut db,
+            &json!({"op":"inspectBackup","lease":lease,"file":backup}),
+            None
+        ),
+        Err(Error::Invalid)
+    );
+    let auth = execute(
+        &mut db,
+        &json!({"op":"select","mode":"account"}),
+        Some("user"),
+    )
+    .unwrap();
+    for kind in ["notes", "bookmarks", "habits"] {
+        assert_eq!(
+            execute(
+                &mut db,
+                &json!({"op":"readObject","lease":auth["lease"],"kind":kind}),
+                None
+            )
+            .unwrap(),
+            Value::Null
+        );
+    }
+    assert_eq!(
+        execute(
+            &mut db,
+            &json!({"op":"readObject","lease":auth["lease"],"kind":"alarms"}),
+            None
+        )
+        .unwrap()["version"],
+        1
+    );
+}
+
+#[test]
+#[ignore = "manual release measurement with 100,000 archive records"]
+fn archive_load_profile() {
+    use std::time::Instant;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("perf.db");
+    let mut db = open(&path).unwrap();
+    let lease = local(&mut db);
+    let mut board = sample();
+    let tasks:Vec<_>=(0..1000).map(|_|json!({"id":uuid(),"title":"编辑","description":"说明","dueDate":null,"completed":false})).collect();
+    board["projects"][0]["tasks"] = json!(tasks);
+    board["projects"].as_array_mut().unwrap().truncate(1);
+    board::write(&db, "guest", &board).unwrap();
+    db.execute_batch("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<100000)
+ INSERT INTO archives SELECT 'guest',printf('%036d',i),printf('%036d',i%10),printf('%036d',i),'计划 '||i%10,
+ '历史'||i,CASE WHEN i%100=0 THEN '中文检索' ELSE '记录和核对内容' END ||printf('%0400d',i),
+ date('2025-01-01',printf('-%d days',i%700)),'2026-01-01T00:00:00Z',NULL,'{}' FROM n;").unwrap();
+    drop(db);
+    let mut db = open(&path).unwrap();
+    let page = json!({"op":"history","lease":lease,"query":{"page":0,"search":""}});
+    let at = Instant::now();
+    assert_eq!(execute(&mut db, &page, None).unwrap()["total"], 100000);
+    eprintln!("cold {:?}", at.elapsed());
+    for (name, request, count) in [
+        ("write", json!({"op":"save","lease":lease}), 100),
+        ("page", page, 100),
+        (
+            "search",
+            json!({"op":"history","lease":lease,"query":{"page":1,"search":"中文检索"}}),
+            20,
+        ),
+        ("stats", json!({"op":"stats","lease":lease}), 20),
+    ] {
+        let mut times = vec![];
+        for i in 0..count {
+            let now = Instant::now();
+            let mut req = request.clone();
+            if name == "write" {
+                let mut value = board::read(&db, "guest").unwrap();
+                req["expected"] = value["revision"].clone();
+                value["revision"] = json!(number(&value["revision"]).unwrap() + 1);
+                value["projects"][0]["tasks"][0]["title"] = json!(format!("修改{i}"));
+                req["board"] = value;
+                req["operation"] = json!(uuid());
+            }
+            execute(&mut db, &req, None).unwrap();
+            times.push(now.elapsed());
+        }
+        times.sort();
+        eprintln!("{} p95 {:?}", name, times[count * 95 / 100 - 1]);
+    }
+}
+
+#[test]
+fn legacy_review_and_browser_import_do_not_publish_to_another_user() {
+    let mut db = open(Path::new(":memory:")).unwrap();
+    let mut source = sample();
+    source["lastSync"] = json!({"owner":"one","localRevision":1,"cloudRevision":1});
+    let select = json!({"op":"select","mode":"account"});
+    let owner = execute(&mut db, &select, Some("one")).unwrap();
+    let lease = &owner["lease"];
+    let req =
+        json!({"op":"migrate","lease":lease,"review":source,"board":{"revision":0,"projects":[]}});
+    execute(&mut db, &req, None).unwrap();
+    assert_eq!(
+        execute(&mut db, &json!({"op":"legacyCount","lease":lease}), None).unwrap(),
+        3
+    );
+    let second = execute(&mut db, &select, Some("two")).unwrap();
+    assert_eq!(
+        execute(
+            &mut db,
+            &json!({"op":"legacyCopy","lease":second["lease"],"label":"copy"}),
+            None
+        ),
+        Err(Error::Invalid)
+    );
+    let original = execute(&mut db, &select, Some("one")).unwrap();
+    let id = execute(
+        &mut db,
+        &json!({"op":"legacyCopy","lease":original["lease"],"label":"recovery"}),
+        None,
+    )
+    .unwrap();
+    assert_eq!(board::read(&db, text(&id).unwrap()).unwrap(), sample());
+    let raw = sample().to_string();
+    let browser =
+        json!({"format":"aye-web-todos","version":1,"source":raw,"checksum":checksum(&sample())});
+    assert_eq!(
+        execute(
+            &mut db,
+            &json!({"op":"inspectBackup","file":browser,"lease":original["lease"]}),
+            None
+        )
+        .unwrap()["tasks"],
+        3
+    );
+}
+
+#[test]
+fn decisions_keep_dependent_changes_and_allow_unrelated_work() {
+    let mut db = open(Path::new(":memory:")).unwrap();
+    let owner = execute(
+        &mut db,
+        &json!({"op":"select","mode":"account"}),
+        Some("one"),
+    )
+    .unwrap();
+    let lease = &owner["lease"];
+    let key = text(&owner["id"]).unwrap();
+    let first = uuid();
+    let body = json!({"command":{"type":"task.edit","projectId":"a","id":"b","title":"local"},"base":{"id":"b","title":"old"}});
+    outbox::enqueue(&db, key, &first, &body).unwrap();
+    outbox::enqueue(&db, key, &uuid(), &body).unwrap();
+    let other = uuid();
+    outbox::enqueue(
+        &db,
+        key,
+        &other,
+        &json!({"command":{"type":"project.create","id":"another"}}),
+    )
+    .unwrap();
+    let queue = json!({"op":"queue","lease":lease});
+    let remote = json!({"id":"b","title":"remote"});
+    execute(
+        &mut db,
+        &json!({"op":"block","operation":first,"revision":0,"lease":lease,"current":remote}),
+        None,
+    )
+    .unwrap();
+    assert_eq!(execute(&mut db, &queue, None).unwrap()["operation"], other);
+    execute(
+        &mut db,
+        &json!({"op":"ack","operation":other,"revision":0,"lease":lease}),
+        None,
+    )
+    .unwrap();
+    assert_eq!(execute(&mut db, &queue, None).unwrap()["conflict"], remote);
+    execute(
+        &mut db,
+        &json!({"op":"resolve","lease":lease,"operation":first,"choice":"local","title":"merged"}),
+        None,
+    )
+    .unwrap();
+    let next = execute(&mut db, &queue, None).unwrap();
+    assert_eq!(next["body"]["base"], remote);
+    assert_ne!(next["operation"], first);
+    assert_eq!(next["body"]["command"]["title"], "merged");
+}
+
+#[test]
+fn two_replicas_observe_ordered_archives_restoration_and_tombstones() {
+    let mut clients = [
+        open(Path::new(":memory:")).unwrap(),
+        open(Path::new(":memory:")).unwrap(),
+    ];
+    let mut project = sample()["projects"][0].clone();
+    let task = project["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["completed"] == true)
+        .unwrap()
+        .clone();
+    project.as_object_mut().unwrap().remove("tasks");
+    let pid = project["id"].clone();
+    let aid = uuid();
+    let mut history = json!({"kind":"history","project":pid,"id":aid,"snapshot":task,"archived":"2026-03-02T00:00:00Z","restored":null,"title":project["title"]});
+    let project_entry =
+        json!({"kind":"project","id":pid,"project":pid,"value":project,"position":0});
+    let task_entry = json!({"kind":"task","project":pid,"id":task["id"],"position":0,"value":task});
+    let mut tombstone = task_entry.clone();
+    tombstone["value"] = Value::Null;
+    let mut out = Vec::new();
+    for db in &mut clients {
+        let auth = execute(db, &json!({"op":"select","mode":"account"}), Some("same")).unwrap();
+        let lease = &auth["lease"];
+        let page = |since: u64, through: u64, entries: Value| json!({"op":"receive","lease":lease,"cursor":{"since":since},"page":{"through":through,"next":null,"status":"ready","entries":entries}});
+        history["restored"] = Value::Null;
+        execute(db, &page(0, 2, json!([project_entry, task_entry])), None).unwrap();
+        execute(db, &page(2, 5, json!([tombstone, history])), None).unwrap();
+        assert_eq!(
+            execute(db, &json!({"op":"stats","lease":lease}), None).unwrap()["total"],
+            1
+        );
+        history["restored"] = json!("2026-04-14T00:00:00Z");
+        execute(db, &page(5, 7, json!([task_entry, history])), None).unwrap();
+        assert_eq!(
+            execute(db, &json!({"op":"stats","lease":lease}), None).unwrap()["total"],
+            0
+        );
+        let file = execute(db, &json!({"op":"export","lease":lease}), None).unwrap();
+        assert_eq!(file["payload"]["board"]["projects"][0]["tasks"][0], task);
+        out.push(file);
+    }
+    assert_eq!(out[0], out[1]);
+}
+
+#[test]
+fn initial_board_is_available_before_history_and_resumes_after_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("initial.db");
+    let mut db = open(&path).unwrap();
+    let auth = execute(
+        &mut db,
+        &json!({"op":"select","mode":"account"}),
+        Some("owner"),
+    )
+    .unwrap();
+    let lease = &auth["lease"];
+    let request = json!({"op":"cursor","lease":lease,"prioritizeActive":true});
+    let first = execute(&mut db, &request, None).unwrap();
+    assert_eq!(first, json!({"since":0,"phase":"active"}));
+    let mut project = sample()["projects"][0].clone();
+    let pid = project["id"].clone();
+    let done = project["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["completed"] == true)
+        .unwrap()
+        .clone();
+    let task = project["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["completed"] == false)
+        .unwrap()
+        .clone();
+    project.as_object_mut().unwrap().remove("tasks");
+    let response = json!({"op":"receive","lease":lease,"cursor":first,"page":{"through":9,"status":"ready","next":null,
+       "entries":[{"kind":"project","project":pid,"id":pid,"value":project,"position":0},
+       {"kind":"task","project":pid,"id":task["id"],"value":task,"position":0}]}});
+    let result = execute(&mut db, &response, None).unwrap();
+    assert_eq!(result["changed"], true);
+    assert_eq!(
+        result["cursor"],
+        json!({"since":0,"through":9,"phase":"history"})
+    );
+    drop(db);
+    let mut db = open(&path).unwrap();
+    assert_eq!(execute(&mut db, &request, None).unwrap(), result["cursor"]);
+    let export = json!({"op":"export","lease":lease});
+    let partial = execute(&mut db, &export, None).unwrap();
+    assert_eq!(partial["partial"], true);
+    assert_eq!(partial["payload"]["board"]["projects"][0]["tasks"][0], task);
+    let history = json!({"kind":"history","id":uuid(),"project":pid,"title":"历史","snapshot":done,"archived":"2026-02-01T00:00:00Z","restored":null});
+    let finish = json!({"op":"receive","lease":lease,"cursor":result["cursor"],"page":{"through":9,"status":"ready","next":null,"entries":[history]}});
+    assert_eq!(
+        execute(&mut db, &finish, None).unwrap()["cursor"],
+        json!({"since":9})
+    );
+    let full = execute(&mut db, &export, None).unwrap();
+    assert_eq!(full["partial"], false);
+    assert_eq!(full["payload"]["board"]["projects"][0]["tasks"][0], task);
+    assert_eq!(full["payload"]["history"][0]["snapshot"], done);
+}

@@ -1,9 +1,10 @@
+import { moduleStorage, type Workspace } from '../../shared/workspace'
 import { t } from '../../localization'
 import { openDB } from 'idb'
 import type { DBSchema } from 'idb'
 import type { NotesCatalog, NotesEntry } from '../../contracts/notes'
 import type { NotesBackup } from './notes-data'
-import { hashes, isActive, sameEntry, sortedEntries, validateTree } from './notes-data'
+import { readBackup, hashes, isActive, sameEntry, sortedEntries, validateTree } from './notes-data'
 
 export interface NotesDraft {
   id: string
@@ -45,17 +46,40 @@ function openNotes() {
   }).catch(cause => { database = undefined; throw cause })
 }
 
+interface NotesData { library: NotesLibrary; bodies: Record<string, string>; drafts: NotesDraft[] }
+let storage: ReturnType<typeof moduleStorage<NotesData>> | undefined
+export function configureNotesStorage(workspace?: Workspace) {
+  storage = workspace && moduleStorage<NotesData>(workspace, 'notes', async space => {
+    const blank = () => ({ library: emptyLibrary, bodies: {}, drafts: [] })
+    if (space.id !== 'guest' && !space.owner) return blank()
+    const tx = (await openNotes()).transaction(stores, 'readonly')
+    const library = await tx.objectStore('library').get(key) ?? emptyLibrary
+    if ((library.baseline?.owner ?? null) !== space.owner) {
+      await tx.done
+      return blank()
+    }
+    const bodyStore = tx.objectStore('bodies')
+    const drafts = await tx.objectStore('drafts').getAll()
+    const values = await Promise.all(hashes(library.entries).map(async hash => [hash, await bodyStore.get(hash)] as const))
+    await tx.done
+    const { bodies } = await readBackup({ format: 'aye-notes', version: 1, entries: library.entries, bodies: Object.fromEntries(values) })
+    return { library, bodies, drafts }
+  })
+}
+
 export async function readLibrary() {
+  if (storage) return storage(data => data.library)
   return (await (await openNotes()).get('library', key)) ?? emptyLibrary
 }
 
 export async function readBody(hash: string) {
-  const markdown = await (await openNotes()).get('bodies', hash)
+  const markdown = storage ? await storage(data => data.bodies[hash]) : await (await openNotes()).get('bodies', hash)
   if (markdown === undefined) throw new Error(t('notes.bodyMissing'))
   return markdown
 }
 
 export async function readBackupSnapshot(): Promise<NotesBackup> {
+  if (storage) return storage<NotesBackup>(data => ({ format: 'aye-notes', version: 1, entries: data.library.entries, bodies: data.bodies }))
   const tx = (await openNotes()).transaction(['library', 'bodies'], 'readonly')
   const { entries } = (await tx.objectStore('library').get(key)) ?? emptyLibrary
   const store = tx.objectStore('bodies')
@@ -70,10 +94,18 @@ export async function readBackupSnapshot(): Promise<NotesBackup> {
 }
 
 export async function writeDraft(draft: NotesDraft) {
+  if (storage) return storage((data, save) => {
+    save({ ...data, drafts: [...data.drafts.filter(d => d.id !== draft.id), draft] })
+  })
   await (await openNotes()).put('drafts', draft)
 }
 
 export async function forkRecoveredDraft(source: NotesDraft, fork: NotesDraft) {
+  if (storage) return storage((data, save) => {
+    if (data.drafts.some(d => d.id === fork.id)) throw new Error(t('notes.catalogChanged'))
+    const drafts = data.drafts.filter(d => d.id !== source.id || d.updatedAt !== source.updatedAt || d.markdown !== source.markdown || d.baseHash !== source.baseHash)
+    save({ ...data, drafts: [...drafts, fork] })
+  })
   const tx = (await openNotes()).transaction('drafts', 'readwrite')
   const current = await tx.store.get(source.id)
   await tx.store.add(fork)
@@ -85,12 +117,14 @@ export async function forkRecoveredDraft(source: NotesDraft, fork: NotesDraft) {
 }
 
 export async function readDrafts(documentId?: string) {
+  if (storage) return storage(data => data.drafts.filter(d => !documentId || d.documentId === documentId).sort((a, b) => b.updatedAt - a.updatedAt))
   const db = await openNotes()
   const items = documentId ? await db.getAllFromIndex('drafts', 'document', documentId) : await db.getAll('drafts')
   return items.sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 export async function discardDraft(id: string) {
+  if (storage) return storage((data, save) => save({ ...data, drafts: data.drafts.filter(d => d.id !== id) }))
   await (await openNotes()).delete('drafts', id)
 }
 
@@ -99,6 +133,21 @@ const stores: Stores = ['library', 'bodies', 'drafts']
 
 async function updateLibrary(change: (current: NotesLibrary) => NotesLibrary, bodies: Record<string, string> = {},
   draft?: NotesDraft, canCommit?: () => boolean) {
+  if (storage) return storage((data, save) => {
+    const changed = change(data.library)
+    validateTree(changed.entries)
+    const entries = sortedEntries(changed.entries)
+    const next = { ...changed, entries, generation: data.library.generation + 1 }
+    const content: Record<string, string> = {}
+    for (const hash of hashes(entries)) {
+      const markdown = bodies[hash] ?? data.bodies[hash]
+      if (markdown === undefined) throw new Error(t('notes.catalogBodyMissing'))
+      content[hash] = markdown
+    }
+    if (canCommit && !canCommit()) throw new Error(t('notes.catalogChanged'))
+    save({ library: next, bodies: content, drafts: data.drafts.filter(d => d.id !== draft?.id || d.markdown !== draft.markdown) })
+    return next
+  })
   const db = await openNotes()
   const tx = db.transaction(stores, 'readwrite')
   try {

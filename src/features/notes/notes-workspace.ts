@@ -1,3 +1,5 @@
+import type { Workspace } from '../../shared/workspace'
+import { configureNotesStorage } from './notes-storage'
 import { t } from '../../localization'
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
@@ -38,7 +40,13 @@ export function createNotesWorkspace(
   session: Readonly<Ref<NotesSession | undefined>>,
   connect: (generation: number) => NotesCloudApi,
   previewActive: Readonly<Ref<boolean>>,
+  storage?: Workspace,
 ) {
+  configureNotesStorage(storage)
+  let epoch = 0
+  function guard(version: number) {
+    if (version !== epoch) throw new Error(t('todos.sessionChanged'))
+  }
   const preferences = readPreferences()
   const library = shallowRef<NotesLibrary>(emptyLibrary)
   const loading = ref(true)
@@ -82,12 +90,14 @@ export function createNotesWorkspace(
 
   function refresh() {
     if (pendingRead) return pendingRead
+    const version = epoch
     pendingRead = readLibrary().then(next => {
+      if (version !== epoch) return
       publish(next, false)
       initialized = true
       error.value = ''
-    }).catch(cause => { error.value = cause instanceof Error ? cause.message : t('notes.localReadError') })
-      .finally(() => { loading.value = false; pendingRead = undefined })
+    }).catch(cause => { if (version === epoch) error.value = cause instanceof Error ? cause.message : t('notes.localReadError') })
+      .finally(() => { if (version === epoch) { loading.value = false; pendingRead = undefined } })
     return pendingRead
   }
 
@@ -99,6 +109,18 @@ export function createNotesWorkspace(
   channel?.addEventListener('message', () => { if (active.value || previewActive.value) void refresh() })
   window.addEventListener('focus', focus)
   window.addEventListener('online', focus)
+  if (storage) watch(storage.current, space => {
+    epoch++
+    pendingRead = undefined
+    initialized = false
+    loading.value = true
+    error.value = ''
+    query.value = selected.value = ''
+    expanded.value = []
+    library.value = emptyLibrary
+    sync.reset()
+    if (space) focus()
+  }, { flush: 'sync' })
   watch([active, previewActive], focus, { immediate: true })
   watch(session, () => { sync.reset(); focus() })
   onScopeDispose(() => {
@@ -129,14 +151,17 @@ export function createNotesWorkspace(
   }
 
   function queueEditorWrite<T>(write: () => Promise<T>) {
-    const result = editorWrites.then(write)
+    const version = epoch
+    const result = editorWrites.then(() => { guard(version); return write() })
     editorWrites = result.then(() => {}, () => {})
     return result
   }
 
   async function create(kind: 'folder' | 'document', title: string, parentId: string | null, markdown = '') {
+    const version = epoch
     const common = { id: crypto.randomUUID(), parentId, title: normalizedTitle(title), updatedAt: Date.now(), deletedAt: null }
     const entry: NotesEntry = kind === 'folder' ? { ...common, kind, hash: null } : { ...common, kind, hash: await bodyHash(markdown) }
+    guard(version)
     committed(await writeEntry(entry, undefined, markdown))
     show(entry)
     return entry
@@ -166,13 +191,15 @@ export function createNotesWorkspace(
   }
 
   async function restoreBackup(file: File) {
+    const version = epoch
     if (file.size > maxBackupBytes) throw new Error(t('notes.backupTooLarge'))
     const snapshot = await readLibrary()
     const restored = await readBackup(JSON.parse(await file.text()))
+    guard(version)
     committed(await replaceLibrary(snapshot.generation, restored.entries, restored.bodies, snapshot.baseline))
   }
 
-  return { library, loading, error, selected, expanded, directoryOpen, query, current, trash, tree, destination, live, byId, sync,
+  return { storage, library, loading, error, selected, expanded, directoryOpen, query, current, trash, tree, destination, live, byId, sync,
     create, change, restore, removeForever, paths, show, refresh, committed, exportBackup, restoreBackup,
     queueEditorWrite, waitForEditorWrites: () => editorWrites }
 }

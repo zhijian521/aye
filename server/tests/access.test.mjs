@@ -28,6 +28,9 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
       '查询必须使用会话身份',
     )
     if (/^SELECT task_id(?:,project_id)? FROM aye_project_todo_archive WHERE owner_id=/.test(sql)) return [[]]
+    if (sql.startsWith('SELECT MAX(seq)')) return [[{ latest: 0 }]]
+    if (sql.startsWith('SELECT COALESCE(b.revision,0)'))
+      return [[{ revision: boards.get(key)?.revision ?? 0, seq: null }]]
     if (sql.startsWith('SELECT revision,projects FROM aye_project_todos WHERE owner_id='))
       return [boards.has(key) ? [boards.get(key)] : []]
     assert.match(sql, /^INSERT INTO aye_project_todos\(owner_id,revision,projects\)/)
@@ -40,6 +43,7 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
     execute,
     getConnection: async () => ({
       execute,
+      query: async (sql) => assert.equal(sql, 'SET TRANSACTION ISOLATION LEVEL READ COMMITTED'),
       beginTransaction: noop,
       commit: noop,
       rollback: noop,
@@ -58,6 +62,11 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
   assert.equal((await read()).statusCode, 401)
   assert.equal((await save('x'.repeat(43), 0, create)).statusCode, 401)
   assert.equal((await save(memberToken, 0, { ...create, ownerId: 'admin-id' })).statusCode, 400)
+  const exchange = (payload, token) =>
+    app.inject({ url: url + '/changes', method: 'POST', payload, headers: headers(token) })
+  assert.equal((await exchange({ pull: { since: 0 } })).statusCode, 401)
+  assert.equal((await exchange({ send: {} }, 'x'.repeat(43))).statusCode, 401)
+  assert.equal((await exchange({ pull: { since: 0 }, ownerId: 'admin-id' }, memberToken)).statusCode, 400)
   const first = (await save(memberToken, 0, create)).json()
   assert.equal(first.status, 'saved')
   assert.equal(first.board.revision, 1)

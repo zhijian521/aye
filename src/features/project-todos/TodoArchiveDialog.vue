@@ -66,7 +66,7 @@ const pageLinks = computed(() => {
 const archiveDisabled = computed(() => {
   const state = props.sync.state.value
   return archiving.value || !!restoring.value || props.sync.writing.value || !supported.value
-    || state.kind !== 'ready' || state.local !== undefined
+    || (!props.sync.localArchive.value && (state.kind !== 'ready' || state.local !== undefined))
 })
 
 function color(id: string) {
@@ -231,6 +231,9 @@ function reset() {
   if (open.value) void refresh()
 }
 
+if (props.sync.workspace) watch(props.sync.workspace.current, () => {
+  if (open.value) { invalidate(); modal.value = false; open.value = false }
+}, { flush: 'sync' })
 watch([open, props.sync.session, props.sync.supportsArchive], ([isOpen, session, available], [wasOpen, previousSession]) => {
   if (session !== previousSession && wasOpen) {
     invalidate()
@@ -240,9 +243,14 @@ watch([open, props.sync.session, props.sync.supportsArchive], ([isOpen, session,
     open.value = false
     return
   }
+  if (!isOpen) props.sync.onlineHistory.value = false
   if (isOpen !== wasOpen || session !== previousSession || available === false) reset()
   else if (isOpen) void refresh()
 }, { flush: 'sync' })
+watch(props.sync.onlineHistory, () => { if (open.value) reset() })
+if (props.sync.workspace) watch(props.sync.workspace.changed, () => {
+  if (open.value && !props.sync.onlineHistory.value && !archiving.value && !restoring.value) void refresh()
+})
 watch(projectId, id => { projectName.value = stats.value?.projects.find(item => item.id === id)?.title ?? '' })
 watch(feedback, message => {
   clearTimeout(feedbackTimer)
@@ -277,6 +285,11 @@ onUnmounted(() => {
             </Button>
           </div>
         </header>
+        <div v-if="sync.workspace?.historyIncomplete.value || sync.workspace?.current.value?.settings.recentOnly" class="history-source">
+          <span>{{ t(sync.onlineHistory.value ? 'todos.readOnline' : 'todos.downloadedOnly') }}</span>
+          <Button v-if="sync.canBrowseOnline.value" size="sm" variant="ghost" :disabled="archiving || !!restoring"
+            @click="sync.onlineHistory.value = !sync.onlineHistory.value">{{ t(sync.onlineHistory.value ? 'todos.browseLocal' : 'todos.browseOnline') }}</Button>
+        </div>
         <InlineNotice v-if="!supported" role="alert" tone="warning">{{ t('todos.archiveUpgrade') }}</InlineNotice>
         <InlineNotice v-else-if="statsError" role="alert" tone="warning">
           {{ statsError }}
@@ -419,6 +432,7 @@ onUnmounted(() => {
   font-variant-numeric: tabular-nums;
 }
 .archive-overview { flex: none; }
+.history-source { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--zj-ui-muted); }
 .archive-actions, .archive-controls, .history-heading, h2, h3, .filters, footer, .page-links, .project, .archive-item-title {
   display: flex;
   align-items: center;

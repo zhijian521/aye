@@ -13,6 +13,8 @@ const models = ref<string[]>([])
 const fetching = ref(false)
 const error = ref<ProviderError>()
 const modelList = useId()
+const modelSuggestions = computed(() => [...new Set(service.value
+  ? [service.value.model, ...(service.value.models ?? []), ...models.value] : models.value)])
 let generation = 0
 
 const locked = computed(() => !!state.active || !!current.value?.archived || state.loading || !props.editId)
@@ -62,7 +64,7 @@ async function listModels() {
     <div class="model">
       <TextField :label="t('agent.modelId')" :model-value="state.choice?.model ?? ''" :disabled="locked || !service"
         :list="modelList" maxlength="160" spellcheck="false" autocomplete="off" @update:model-value="model => chat.configure({ model })" />
-      <datalist :id="modelList"><option v-for="model in models" :key="model" :value="model" /></datalist>
+      <datalist :id="modelList"><option v-for="model in modelSuggestions" :key="model" :value="model" /></datalist>
       <Button size="sm" :aria-label="t('agent.fetchModels')" :title="t('agent.fetchModels')" :loading="fetching"
         :disabled="locked || !key || dirty" @click="listModels">
         <template #icon><ZhijianIcons.RefreshIcon class="zj-icon" /></template>

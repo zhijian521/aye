@@ -75,6 +75,7 @@ const rules = [
   [/^server\/src\/modules\/project-todos\//, ['server', 'web:todos', 'web:calendar', 'web:home-tasks']],
   [/^server\/src\/modules\/notes\//, ['server', 'web:notes', 'web:home-notes']],
   [/^server\/src\/modules\/habits\//, ['server', 'web:habits']],
+  [/^server\/src\/modules\/agent-providers\//, ['server', 'web:agent']],
   [/^server\/src\/modules\/bookmarks\//, ['server', 'web:bookmarks']],
   [/^server\/src\/modules\/admin\/routes\.ts$/, ['server', 'web:admin', 'web:account']],
   [/^server\/src\/modules\/(?:account|admin)\//, ['server', 'web:full']],

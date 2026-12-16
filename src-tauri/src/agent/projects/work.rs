@@ -672,6 +672,7 @@ fn prepare(scope: &Scope, input: WorkInput) -> Result<(Work, Vec<Source>, ChatTa
                 .map(|account| (account, scope.generation)),
             provider_id: provider.id,
             revision: provider.revision,
+            context_window: provider.draft.context_window,
             profile: ChatProfile {
                 credential_id: provider.credential_id,
                 base_url: provider.draft.base_url,
@@ -924,6 +925,38 @@ pub fn list_agent_project_work(
         .collect::<Result<_>>()?;
     scope.check(&client)?;
     Ok(works)
+}
+
+fn clear_history(db: &Connection, owner: &str, project_id: &str) -> Result<()> {
+    let active: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM agent_project_work WHERE owner=?1 AND project=?2 AND active=1)",
+        params![owner, project_id],
+        |row| row.get(0),
+    )?;
+    if active {
+        return Err(Failure::Busy);
+    }
+    db.execute(
+        "DELETE FROM agent_project_work WHERE owner=?1 AND project=?2 AND active=0",
+        params![owner, project_id],
+    )?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn clear_agent_project_work(
+    app: AppHandle,
+    client: State<'_, AccountHttp>,
+    account: Option<crate::agent::provider::Account>,
+    project_id: String,
+) -> Result<()> {
+    let scope = Scope::new(&app, account, &client)?;
+    let mut db = open(&scope)?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    scope.check(&client)?;
+    clear_history(&tx, &scope.storage.owner, &project_id)?;
+    tx.commit()?;
+    Ok(())
 }
 
 #[tauri::command]

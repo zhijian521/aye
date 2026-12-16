@@ -49,6 +49,25 @@ export function createProjectWork(api: AgentProjects, account: Readonly<Ref<Agen
     }
   }
 
+  async function clear(projectId: string) {
+    if (submitting.value) return
+    const scope = generation
+    ++revision
+    submitting.value = true
+    error.value = undefined
+    try {
+      await api.clearWork(account.value, projectId)
+      if (scope !== generation) return
+      ++revision
+      works.value = works.value.filter(item => item.projectId !== projectId)
+      if (selectedId.value && !works.value.some(item => item.id === selectedId.value)) selectFromSidebar('')
+    } catch (reason) {
+      if (scope === generation) error.value = workError(reason)
+    } finally {
+      if (scope === generation) submitting.value = false
+    }
+  }
+
   watch([enabled, session, () => account.value?.origin, () => account.value?.userId], (current, previous, cleanup) => {
     const [visible, sessionId, origin, userId] = current
     if (sessionId !== previous[1] || origin !== previous[2] || userId !== previous[3]) {
@@ -101,7 +120,7 @@ export function createProjectWork(api: AgentProjects, account: Readonly<Ref<Agen
 
   onScopeDispose(() => { ++generation })
 
-  return { works, selectedId, sidebarSelection, submitting, error, select, selectFromSidebar, update }
+  return { works, selectedId, sidebarSelection, submitting, error, select, selectFromSidebar, update, clear }
 }
 
 export type ProjectWorkState = ReturnType<typeof createProjectWork>

@@ -1,0 +1,17 @@
+.agent-sidebar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  opacity: 0;
+  pointer-events: none;
+}
+:is(.nav-row, .session-row, .project-row):is(:hover, :has(:focus-visible), :has(.agent-sidebar-actions [aria-expanded='true'])) > .agent-sidebar-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .agent-sidebar-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}

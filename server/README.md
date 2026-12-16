@@ -12,6 +12,7 @@
 | `admin` | 用户、注册码、工作台元数据与审计；变更和审计同一事务。 |
 | `project-todos` | 待办命令、项目板、版本冲突与幂等。 |
 | `bookmarks` | 当前账号的首页书签和增量同步。 |
+| `agent-providers` | 当前账号的 Agent 供应商配置快照。 |
 | `habits` | 目标、打卡、版本化增量和旧客户端兼容。 |
 | `notes` | 笔记目录、正文、配额和暂存清理。 |
 
@@ -87,6 +88,7 @@ JSON 请求失败时返回 `{ "error": "可展示的原因", "code": "错误码"
 | GET / POST habits/changes | 当前账号的分页增量；GET 可带 `since`、`through`、`offset`，POST 带 `revision`、`changes`。 |
 | GET / POST notes/catalog | 当前账号的笔记目录。GET 返回 `revision`、`entries`。POST 提交同样结构，返回 `status`、`catalog`。 |
 | GET / POST notes/body | GET 用 `?hash=` 查询正文，返回 `markdown`。POST 传 `hash`、`markdown` 暂存正文，返回 `status: "saved"`。 |
+| GET / POST agent/providers | 读取和保存当前账号的 [Agent 供应商配置](#agent-供应商配置)。 |
 | GET / POST bookmarks | 返回当前账号的 `bookmarks`。POST 提交 `changes`，保存后返回最新列表。 |
 | GET bookmark-icon?host=example.com | 无需登录。依次尝试站点声明的图标、Web App Manifest、常见 favicon 路径和公共图标源；支持有限次 HTTPS 重定向及 IPv4/IPv6 地址回退。仅接受 HTTPS、解析到公网地址且通过图片格式和大小校验的资源，返回 `{ icon }` 图片 data URL 或 `null`。 |
 | GET admin/{users,invites,workspaces,audit} | page 从 1 开始，search 可选 → items、more，每页 25 条 |
@@ -159,6 +161,14 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 写入每批 1–50 项。新增格式为 `{ type: "add", bookmark: { id, title, url } }`，编辑为 `{ type: "edit", id, title, url }`，删除为 `{ type: "remove", id }`，移动为 `{ type: "move", id, beforeId }`。`beforeId` 为 `null` 时移到末尾。ID 为 UUID，名称最多 160 字符，网址最多 2048 字符，支持无账号信息的 HTTP 或 HTTPS。每个账号最多 1000 条有效书签，响应上限为 4 MiB。不同设备的新增按 ID 合并，已删除的书签不会因旧设备补传而恢复。超过云端容量时返回 409，该批改动不写入。
 
 图标接口只接收域名，向网站通过 HTTPS 请求 `/favicon.ico`、首页声明的图标或 Manifest 图标，限制响应大小并按域名缓存。服务端会跟随有限次 HTTPS 重定向，并在多个公网 IPv4/IPv6 地址之间回退；私网地址以及非图片响应会被过滤。
+
+### Agent 供应商配置
+
+升级时应用 `012_agent_providers.sql`。两个接口使用现有账号会话，服务端从会话确定所有者。
+
+- GET 返回 `{ revision, providers }`，新账号初值为版本 0 和空列表。
+- POST 提交同一结构，以当前本机列表替换云端快照。内容相同时返回状态 `saved` 与现有快照。版本不一致时返回状态 `conflict` 和最新 `snapshot`。成功变更后版本递增，响应为 `{ status: 'saved', snapshot }`。
+- 每份快照最多 30 个供应商，字段为 `name`、`baseUrl`、`model` 以及可选的 `models`、`contextWindow`、`effort`。服务端只存储地址，模型请求由桌面客户端发起。密钥、凭据 ID、对话和工程数据属于本机。
 
 ## 开发与验证
 

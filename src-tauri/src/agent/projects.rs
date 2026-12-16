@@ -17,6 +17,7 @@ pub mod work;
 #[serde(rename_all = "camelCase")]
 pub enum Error {
     Dialog,
+    OpenFolder,
     Busy,
     InvalidDirectory,
     Missing,
@@ -108,6 +109,9 @@ fn open(path: &Path) -> Result<Connection> {
         "CREATE TABLE IF NOT EXISTS agent_project_routes (
            owner TEXT NOT NULL, project TEXT NOT NULL, revision INTEGER NOT NULL,
            PRIMARY KEY(owner,project)
+         );
+         CREATE TABLE IF NOT EXISTS agent_project_pins (
+           owner TEXT NOT NULL, project TEXT NOT NULL, PRIMARY KEY(owner,project)
          );",
     )?;
     Ok(db)
@@ -119,6 +123,7 @@ pub struct Project {
     id: String,
     path: String,
     service_id: Option<String>,
+    pinned: bool,
 }
 
 #[derive(Serialize)]
@@ -139,12 +144,15 @@ fn read_project(row: &rusqlite::Row<'_>) -> rusqlite::Result<Project> {
         id: row.get(0)?,
         path: row.get(1)?,
         service_id: row.get(2)?,
+        pinned: row.get(3)?,
     })
 }
 
 fn catalog(db: &Connection, owner: &str) -> Result<Catalog> {
     let mut projects = db.prepare(
-        "SELECT id, directory, service_id FROM agent_projects WHERE owner=?1 ORDER BY rowid DESC",
+        "SELECT p.id,p.directory,p.service_id,h.project IS NOT NULL FROM agent_projects p
+         LEFT JOIN agent_project_pins h ON h.owner=p.owner AND h.project=p.id
+         WHERE p.owner=?1 ORDER BY p.rowid DESC",
     )?;
     let projects = projects
         .query_map([owner], read_project)?
@@ -165,7 +173,9 @@ fn catalog(db: &Connection, owner: &str) -> Result<Catalog> {
 
 fn project(db: &Connection, owner: &str, id: &str) -> Result<Project> {
     db.query_row(
-        "SELECT id, directory, service_id FROM agent_projects WHERE owner=?1 AND id=?2",
+        "SELECT p.id,p.directory,p.service_id,h.project IS NOT NULL FROM agent_projects p
+         LEFT JOIN agent_project_pins h ON h.owner=p.owner AND h.project=p.id
+         WHERE p.owner=?1 AND p.id=?2",
         params![owner, id],
         read_project,
     )
@@ -177,7 +187,8 @@ fn remember(db: &Connection, owner: &str, path: &str) -> Result<Project> {
     Ok(db.query_row(
         "INSERT INTO agent_projects (owner, id, directory) VALUES (?1, ?2, ?3)
          ON CONFLICT(owner, directory) DO UPDATE SET directory=excluded.directory
-         RETURNING id, directory, service_id",
+         RETURNING id,directory,service_id,EXISTS(SELECT 1 FROM agent_project_pins h
+           WHERE h.owner=agent_projects.owner AND h.project=agent_projects.id)",
         params![owner, Uuid::new_v4().to_string(), path],
         read_project,
     )?)
@@ -193,12 +204,14 @@ fn remember(db: &Connection, owner: &str, path: &str) -> Result<Project> {
 pub enum ProjectAction {
     SetService { service_id: Option<String> },
     Forget,
+    Pin,
+    Unpin,
 }
 
 fn manage(db: &mut Connection, owner: &str, id: &str, action: ProjectAction) -> Result<Catalog> {
     let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     project(&tx, owner, id)?;
-    match action {
+    match &action {
         ProjectAction::SetService { service_id } => {
             if let Some(service_id) = &service_id {
                 let available: bool = tx.query_row(
@@ -222,16 +235,28 @@ fn manage(db: &mut Connection, owner: &str, id: &str, action: ProjectAction) -> 
                 )?;
             }
         }
-        ProjectAction::Forget => {
+        ProjectAction::Pin => {
             tx.execute(
-                "DELETE FROM agent_project_routes WHERE owner=?1 AND project=?2",
-                params![owner, id],
-            )?;
-            tx.execute(
-                "DELETE FROM agent_projects WHERE owner=?1 AND id=?2",
+                "INSERT OR IGNORE INTO agent_project_pins(owner,project) VALUES(?1,?2)",
                 params![owner, id],
             )?;
         }
+        ProjectAction::Unpin | ProjectAction::Forget => {
+            tx.execute(
+                "DELETE FROM agent_project_pins WHERE owner=?1 AND project=?2",
+                params![owner, id],
+            )?;
+        }
+    }
+    if matches!(action, ProjectAction::Forget) {
+        tx.execute(
+            "DELETE FROM agent_project_routes WHERE owner=?1 AND project=?2",
+            params![owner, id],
+        )?;
+        tx.execute(
+            "DELETE FROM agent_projects WHERE owner=?1 AND id=?2",
+            params![owner, id],
+        )?;
     }
     let result = catalog(&tx, owner)?;
     tx.commit()?;
@@ -310,6 +335,50 @@ pub async fn read_agent_project(
     scope.check(&client)?;
     project(&scope.db()?, &scope.storage.owner, &project_id)?;
     Ok(result)
+}
+
+#[tauri::command]
+pub fn open_agent_project_folder(
+    app: AppHandle,
+    client: State<'_, AccountHttp>,
+    account: Option<Account>,
+    project_id: String,
+) -> Result<()> {
+    use windows::{
+        core::{w, PCWSTR},
+        Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+    };
+    let scope = Scope::new(&app, account, &client)?;
+    let saved = project(&scope.db()?, &scope.storage.owner, &project_id)?;
+    let mut boundary = inspection::DirectoryBoundary::default();
+    let directory = boundary
+        .local_path(Path::new(&saved.path))
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                Error::Missing
+            } else {
+                Error::InvalidDirectory
+            }
+        })?;
+    let path = directory.to_str().ok_or(Error::InvalidDirectory)?;
+    let path = path.strip_prefix(r"\\?\").unwrap_or(path);
+    let path: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+    let result = scope.while_current(&client, || unsafe {
+        ShellExecuteW(
+            None,
+            w!("explore"),
+            PCWSTR(path.as_ptr()),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        )
+    })?;
+    drop(boundary);
+    if result.0 as isize > 32 {
+        Ok(())
+    } else {
+        Err(Error::OpenFolder)
+    }
 }
 
 #[tauri::command]

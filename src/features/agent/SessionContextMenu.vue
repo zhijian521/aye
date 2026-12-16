@@ -1,0 +1,108 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
+
+interface Action { id: string; label: string; disabled?: boolean }
+const emit = defineEmits<{ choose: [id: string, action: string] }>()
+const menu = useTemplateRef<HTMLElement>('menu')
+const actions = ref<Action[]>([])
+const opened = ref(false)
+let anchor: HTMLElement | undefined
+const itemId = ref('')
+const openedId = computed(() => opened.value ? itemId.value : '')
+
+function close(restoreFocus = false) {
+  menu.value?.hidePopover()
+  opened.value = false
+  if (restoreFocus && anchor?.isConnected) anchor.focus({ preventScroll: true })
+  anchor = undefined
+}
+
+async function show(event: MouseEvent | KeyboardEvent, id: string, items: Action[]) {
+  const surface = menu.value
+  if (!surface || !items.length || !(event.currentTarget instanceof HTMLElement)) return
+  if (event instanceof KeyboardEvent && event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+  event.preventDefault()
+  const target = event.currentTarget
+  const bounds = target.getBoundingClientRect()
+  const pointer = event instanceof MouseEvent && event.type === 'contextmenu' && (event.clientX !== 0 || event.clientY !== 0)
+  const x = pointer ? event.clientX : bounds.left
+  const y = pointer ? event.clientY : bounds.bottom
+  close()
+  anchor = target
+  itemId.value = id
+  actions.value = items
+  await nextTick()
+  if (anchor !== target || !target.isConnected || !surface.isConnected) return
+  surface.showPopover()
+  opened.value = true
+  const position = surface.getBoundingClientRect()
+  surface.style.left = Math.max(4, Math.min(x, window.innerWidth - position.width - 4)) + 'px'
+  surface.style.top = Math.max(4, Math.min(y, window.innerHeight - position.height - 4)) + 'px'
+  const firstAction = surface.querySelector<HTMLElement>('button:not(:disabled)') ?? surface
+  firstAction.focus({ preventScroll: true })
+}
+
+function keydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' || event.key === 'Tab') {
+    if (event.key === 'Escape') event.preventDefault()
+    close(true)
+    return
+  }
+  if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+  const buttons = Array.from(menu.value?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])
+  if (!buttons.length) return
+  const current = buttons.findIndex(button => button === event.target)
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+    : current < 0 ? (event.key === 'ArrowUp' ? buttons.length - 1 : 0)
+    : (current + (event.key === 'ArrowUp' ? -1 : 1) + buttons.length) % buttons.length
+  buttons[next]?.focus()
+}
+
+function choose(action: string) {
+  close(true)
+  emit('choose', itemId.value, action)
+}
+
+function syncOpen() {
+  opened.value = menu.value?.matches(':popover-open') ?? false
+}
+
+defineExpose({ show, close, opened, openedId })
+</script>
+
+<template>
+  <div ref="menu" popover="auto" role="menu" class="session-menu" tabindex="-1" @keydown="keydown" @toggle="syncOpen">
+    <button v-for="action in actions" :key="action.id" type="button" role="menuitem" tabindex="-1"
+      :disabled="action.disabled" @click="choose(action.id)">{{ action.label }}</button>
+  </div>
+</template>
+
+<style scoped>
+.session-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-inline-size: 8rem;
+  max-inline-size: calc(100vw - 8px);
+  padding: 4px;
+  border: 1px solid var(--zj-border);
+  border-radius: var(--zj-radius);
+  background: var(--zj-select-menu, Canvas);
+  color: var(--zj-ink);
+}
+button {
+  display: block;
+  inline-size: 100%;
+  border: 0;
+  border-radius: var(--zj-radius);
+  padding: 6px 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-align: start;
+}
+button:not(:disabled):is(:hover, :focus-visible) { background: var(--zj-control-track); }
+button:disabled { opacity: .55; }
+</style>

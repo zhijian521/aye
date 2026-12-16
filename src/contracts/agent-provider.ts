@@ -9,8 +9,22 @@ export interface ProviderDraft {
   name: string
   baseUrl: string
   model: string
+  models?: string[]
+  contextWindow?: number
   alias: string
   effort?: typeof reasoningEfforts[number]
+}
+
+export type PortableProvider = Omit<ProviderDraft, 'alias'>
+
+export interface ProviderSnapshot {
+  revision: number
+  providers: PortableProvider[]
+}
+
+export interface ProviderCloudApi {
+  load(): Promise<ProviderSnapshot>
+  save(snapshot: ProviderSnapshot): Promise<{ status: 'saved' | 'conflict'; snapshot: ProviderSnapshot }>
 }
 
 export interface SavedProvider extends ProviderDraft {
@@ -52,7 +66,7 @@ export interface AgentProvider {
 const errors = [
   'invalidUrl', 'invalidInput', 'keyDialog', 'invalidKey', 'keyRequired', 'storage', 'stale', 'signInRequired',
   'timeout', 'network', 'authentication', 'rateLimited', 'redirect', 'unavailable',
-  'incompatible', 'modelUnavailable', 'incomplete', 'modelsUnavailable', 'duplicateAlias', 'badImport',
+  'incompatible', 'modelUnavailable', 'incomplete', 'modelsUnavailable', 'duplicateAlias',
 ] as const
 export type ProviderError = typeof errors[number] | 'failed'
 

@@ -94,12 +94,13 @@ test('expands shared task and note data to the consumers and both sides of the A
   assert.equal(bookmarkIcons.server, true)
 })
 
-test('todo and note server module files select their client consumers', () => {
+test('server module files select their client consumers', () => {
   for (const [path, modules] of [
     ['server/src/modules/project-todos/routes.ts', ['calendar', 'home-tasks', 'todos']],
     ['server/src/modules/project-todos/repository.ts', ['calendar', 'home-tasks', 'todos']],
     ['server/src/modules/notes/routes.ts', ['home-notes', 'notes']],
     ['server/src/modules/notes/maintenance.ts', ['home-notes', 'notes']],
+    ['server/src/modules/agent-providers/routes.ts', ['agent']],
   ]) {
     const plan = selectChecks([path])
     assert.deepEqual(plan.web, modules, path)

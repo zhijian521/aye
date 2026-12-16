@@ -20,6 +20,7 @@ fn fixture(owner: &str, key: &str) -> (Request, ChatTarget) {
             account: None,
             provider_id: "a".into(),
             revision: 1,
+            context_window: None,
             profile: ChatProfile {
                 credential_id: key.into(),
                 base_url: "https://a.example".into(),

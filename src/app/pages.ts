@@ -15,7 +15,8 @@ import { desktopOcr } from '../desktop/ocr'
 import { desktopWindowCapture } from '../desktop/window-capture'
 import type { Account } from '../features/account/account'
 import { createAgentChat } from '../features/agent/chat'
-import ChatLibrary from '../features/agent/ChatLibrary.vue'
+import AgentSectionActions from '../features/agent/AgentSectionActions.vue'
+import ChatSessionLinks from '../features/agent/ChatSessionLinks.vue'
 import { createProjectDirectory } from '../features/agent/project-directory'
 import { createProjectWork } from '../features/agent/project-work'
 import ProjectSessionLinks from '../features/agent/ProjectSessionLinks.vue'
@@ -35,7 +36,7 @@ import { useBookmarks } from '../features/workbench/use-bookmarks'
 import { createBookmarkIconLoader } from '../features/workbench/bookmark-icons'
 import { readSearchEngine } from '../features/settings/search-preferences'
 import { t } from '../localization'
-import { EmptyState, IconButton, LoadingState, ZhijianIcons } from '../ui'
+import { EmptyState, LoadingState, ZhijianIcons } from '../ui'
 import type { NavigationGroup, NavigationItem, ShortcutItem } from '../ui'
 import FantasyAssistantIcon from './FantasyAssistantIcon.vue'
 
@@ -50,6 +51,8 @@ export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
     label: string
     title?: string
     groups: readonly NavigationGroup[]
+    selectItem?: (id: string) => void
+    itemExpanded?: (id: string) => boolean | undefined
     render?: () => VNode
     renderItemActions?: (id: string) => VNode | VNode[] | undefined
     renderItemChildren?: (id: string) => VNode | undefined
@@ -86,7 +89,6 @@ const agentChat = { id: 'agent-chat', get label() { return t('agent.chat.title')
 const agentServices = { id: 'agent-providers', get label() { return t('agent.services') }, icon: ZhijianIcons.ServersIcon }
 const agentDevelopment = { id: 'agent-development', get label() { return t('agent.nav.development') }, icon: ZhijianIcons.CodeIcon }
 const agentAssistant = { id: 'agent-assistant', get label() { return t('agent.nav.assistant') }, icon: ZhijianIcons.ChecklistIcon }
-const agentEngines = { id: 'agent-engines', get label() { return t('agent.nav.engines') }, icon: ZhijianIcons.PackageIcon }
 const agentExtensions = { id: 'agent-extensions', get label() { return t('agent.nav.extensions') }, icon: ZhijianIcons.ToolboxIcon }
 const agentDiagnostics = { id: 'agent-diagnostics', get label() { return t('agent.nav.diagnostics') }, icon: ZhijianIcons.ChartColumnIcon }
 const agentSections = [agentChat, agentDevelopment, agentAssistant]
@@ -153,6 +155,7 @@ export function createWorkspacePages({
   const agentAccount = computed(() => account.user.value
     ? { origin: account.serviceOrigin.value || window.location.origin, userId: account.user.value.id }
     : null)
+  const providerCloud = computed(() => agentAccount.value ? account.agentProviders(account.sessionId.value) : undefined)
   const agentActive = computed(() => activePage.value === 'agent')
   const developmentActive = computed(() => agentActive.value && agentPage.value === agentDevelopment.id)
   const projectDirectory = desktop ? createProjectDirectory(desktopAgentProjects, agentAccount, account.sessionId,
@@ -180,64 +183,57 @@ export function createWorkspacePages({
     }
   }
 
+  function agentItemExpanded(id: string) {
+    return agentSections.some(item => item.id === id) ? !collapsedAgentSections.value.has(id) : undefined
+  }
+
+  function toggleAgentSection(id: string) {
+    if (!collapsedAgentSections.value.delete(id)) collapsedAgentSections.value.add(id)
+  }
+
+  function selectAgentItem(id: string) {
+    if (agentItemExpanded(id) !== undefined) {
+      if (agentPage.value === id) toggleAgentSection(id)
+      else collapsedAgentSections.value.delete(id)
+    }
+    agentPage.value = id
+  }
+
   function renderAgentActions(id: string) {
     const section = agentSections.find(item => item.id === id)
     if (!section) return
+    const chatSection = id === agentChat.id ? chat : undefined
+    const directory = id === agentDevelopment.id ? projectDirectory : undefined
     const expanded = !collapsedAgentSections.value.has(id)
-    const label = t('agent.nav.toggleSection', { section: section.label })
-    const actions = [h(IconButton, {
-      key: 'toggle', size: 'sm', icon: expanded ? ZhijianIcons.ChevronDownIcon : ZhijianIcons.ChevronRightIcon,
-      label, title: label, 'aria-expanded': expanded,
-      onClick: () => expanded ? collapsedAgentSections.value.add(id) : collapsedAgentSections.value.delete(id),
-    })]
-    if (id === agentChat.id && chat) {
-      actions.push(h(IconButton, {
-        key: 'new-chat', size: 'sm', icon: ZhijianIcons.PlusIcon,
-        label: t('agent.chat.fresh'), title: t('agent.chat.fresh'), disabled: chat.switchingLocked.value,
-        onClick: () => {
-          agentPage.value = id
-          collapsedAgentSections.value.delete(id)
-          chat.startNew()
-        },
-      }))
-    }
-    if (id === agentDevelopment.id && projectDirectory) {
-      actions.push(h(IconButton, {
-        key: 'choose-project', size: 'sm', icon: ZhijianIcons.PlusIcon,
-        label: t('agent.nav.addProject'), title: t('agent.nav.addProject'),
-        disabled: projectDirectory.choosingDisabled.value, onClick: chooseProject,
-      }))
-    }
-    return actions
+    return h(AgentSectionActions, {
+      section: section.label,
+      expanded,
+      chat: chatSection,
+      addLabel: chatSection ? t('agent.chat.fresh') : directory ? t('agent.nav.addProject') : undefined,
+      addDisabled: chatSection?.switchingLocked.value || directory?.choosingDisabled.value,
+      onAdd: () => {
+        if (directory) return void chooseProject()
+        if (!chatSection) return
+        agentPage.value = id
+        collapsedAgentSections.value.delete(id)
+        chatSection.startNew()
+      },
+      onToggle: () => toggleAgentSection(id),
+      onSelectChat: () => { agentPage.value = id },
+    })
   }
 
   function renderAgentSessions(id: string) {
     if (collapsedAgentSections.value.has(id)) return
     if (id === agentChat.id && chat) {
-      const { state } = chat
-      return h(SessionLinks, {
-        label: t('agent.chat.history'),
-        items: state.chats.filter(item => !item.archived || item.id === state.current).map(item => ({
-          id: item.id,
-          title: item.title || t('agent.chat.untitled'),
-          status: state.running.has(item.id) ? t('agent.chat.receiving')
-            : state.unread.has(item.id) ? t('agent.library.unread') : undefined,
-        })),
-        selected: agentPage.value === id ? state.current : undefined,
-        empty: state.loading ? undefined : t('agent.chat.empty'),
-        disabled: chat.switchingLocked.value,
-        onSelect: (chatId: string) => {
-          agentPage.value = id
-          if (chatId !== state.current) void chat.select(chatId)
-        },
-      }, { actions: () => h(ChatLibrary, {
-        chat, editId: chat.editorId.value, locked: chat.switchingLocked.value || chat.state.loading,
+      return h(ChatSessionLinks, {
+        chat, active: agentPage.value === id,
         onSelect: () => { agentPage.value = id },
-      }) })
+      })
     }
     if (id === agentDevelopment.id && projectWork && projectDirectory) {
       return h(ProjectSessionLinks, {
-        directory: projectDirectory, work: projectWork, active: developmentActive.value,
+        directory: projectDirectory, work: projectWork, active: developmentActive.value, session: account.sessionId.value,
         onNewTask: (projectId: string) => openProjectTask('', projectId),
         onOpenTask: openProjectTask,
       })
@@ -416,10 +412,11 @@ export function createWorkspacePages({
     agent: {
       get label() { return agentSettings.label }, icon: agentChat.icon, entry: 'rail', entryLabel: 'Agent', homeOrder: 2,
       get description() { return t('nav.agentDescription') },
-      sidebar: { title: 'Aye Agent', renderItemActions: renderAgentActions, renderItemChildren: renderAgentSessions,
+      sidebar: { title: 'Aye Agent', selectItem: selectAgentItem, itemExpanded: agentItemExpanded,
+        renderItemActions: renderAgentActions, renderItemChildren: renderAgentSessions,
         get label() { return t('nav.agentNav') }, groups: [
         { get label() { return t('nav.agentWorkspace') }, items: agentSections },
-        { get label() { return t('nav.settings') }, items: [agentSettings, ...(desktop ? [agentServices] : []), agentEngines, agentExtensions, agentDiagnostics] },
+        { get label() { return t('nav.settings') }, items: [...(desktop ? [agentServices] : []), agentExtensions, agentDiagnostics, agentSettings] },
       ] },
       subpage: { selected: agentPage, resetOnEntry: agentEntry },
       content: ({ label, description, openExternal }) => h(AgentPage, {
@@ -429,12 +426,13 @@ export function createWorkspacePages({
         showProjects: agentPage.value === agentDevelopment.id,
         projects: desktop ? desktopAgentProjects : undefined, projectDirectory, projectWork, onChooseProject: chooseProject,
         showAssistant: agentPage.value === agentAssistant.id,
-        placeholderTitle: [agentEngines, agentExtensions, agentDiagnostics]
+        placeholderTitle: [agentExtensions, agentDiagnostics]
           .some(item => item.id === agentPage.value) ? label : undefined,
         onChat: () => { agentPage.value = agentChat.id },
         onServices: () => { agentPage.value = agentServices.id },
         onSetup: () => { agentPage.value = agentSettings.id },
         provider: desktop ? desktopAgentProvider : undefined,
+        providerCloud: desktop ? providerCloud.value : undefined,
         account: agentAccount.value,
         session: account.sessionId.value,
       }),

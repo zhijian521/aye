@@ -117,8 +117,9 @@ const renderSidebarItemChildren = ({ id }: { id: string }) => activePage.value.s
 const renderSidebarItemActions = ({ id }: { id: string }) => activePage.value.sidebar.renderItemActions?.(id)
 
 function selectSidebarItem(id: string) {
-  const { subpage } = activePage.value
-  if (subpage) subpage.selected.value = id
+  const { sidebar, subpage } = activePage.value
+  if (sidebar.selectItem) sidebar.selectItem(id)
+  else if (subpage) subpage.selected.value = id
   else navigate(id)
 }
 
@@ -284,7 +285,7 @@ onUnmounted(() => {
           <component v-if="activePage.sidebar.render" :is="activePage.sidebar.render" :key="page" />
           <div v-else class="workspace-sidebar">
             <SidebarNav :key="page" class="zj-enter" :label="activePage.sidebar.label" :model-value="selectedSidebarItem"
-              :groups="activePage.sidebar.groups" @update:model-value="selectSidebarItem">
+              :groups="activePage.sidebar.groups" :item-expanded="activePage.sidebar.itemExpanded" @select="selectSidebarItem">
               <template v-if="activePage.sidebar.renderItemActions" #item-actions="{ id }">
                 <component :is="renderSidebarItemActions" :id="id" />
               </template>

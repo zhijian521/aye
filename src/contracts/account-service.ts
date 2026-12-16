@@ -5,6 +5,7 @@ export type AccountOperation = 'health' | 'login' | 'register' | 'logout' | 'me'
   | 'readNotesCatalog' | 'readNoteBody' | 'storeNoteBody' | 'updateNotesCatalog'
   | 'readBookmarks' | 'updateBookmarks'
   | 'readBookmarkIcon'
+  | 'readAgentProviders' | 'updateAgentProviders'
 
 export interface AccountServiceRequest {
   origin: string

@@ -5,6 +5,7 @@ import { t } from '../../localization'
 import { computed, ref, shallowRef } from 'vue'
 import { AccountHttpError, AccountNetworkError } from '../../contracts/account-service'
 import type { AccountOperation, AccountServiceRequest, AccountServiceTransport } from '../../contracts/account-service'
+import type { ProviderCloudApi } from '../../contracts/agent-provider'
 import type { Bookmark, BookmarksApi } from '../../contracts/bookmarks'
 import type { HabitsCloudApi } from '../../contracts/habits'
 import type { NotesCloudApi } from '../../contracts/notes'
@@ -26,6 +27,7 @@ const operations = {
   readNotesCatalog: ['GET', 'notes/catalog'], readNoteBody: ['GET', 'notes/body'],
   storeNoteBody: ['POST', 'notes/body'], updateNotesCatalog: ['POST', 'notes/catalog'],
   readBookmarks: ['GET', 'bookmarks'], updateBookmarks: ['POST', 'bookmarks'],
+  readAgentProviders: ['GET', 'agent/providers'], updateAgentProviders: ['POST', 'agent/providers'],
   readBookmarkIcon: ['GET', 'bookmark-icon'],
 } satisfies Record<AccountOperation, readonly [string, string]>
 
@@ -287,6 +289,13 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     }
   }
 
+  function agentProviders(generation: number): ProviderCloudApi {
+    return {
+      load: () => request('readAgentProviders', {}, generation),
+      save: body => request('updateAgentProviders', { body }, generation),
+    }
+  }
+
   async function bookmarkIcon(host: string, origin: string) {
     const { status, data } = await send<{ icon?: unknown }>({ origin, operation: 'readBookmarkIcon', host })
     if (status === 200 && typeof data?.icon === 'string' && data.icon.length <= 90_000
@@ -295,7 +304,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
 
   return {
     user, sessionId, sessionNotice, clearSessionNotice, serviceOrigin, available, sameOrigin, workspaceOwner,
-    projectTodos, habits, notes, bookmarks, bookmarkIcon,
+    projectTodos, habits, notes, bookmarks, bookmarkIcon, agentProviders,
     async testService(input: string) {
       const origin = normalizeOrigin(input)
       const { status, data } = await send<{ service?: string; apiVersion?: number; status?: string }>({ origin, operation: 'health' })

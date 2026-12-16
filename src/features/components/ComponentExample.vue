@@ -131,7 +131,8 @@ function selectRailDemo(id: string) {
         <p class="demo-value" aria-live="polite">{{ demoActionName ? t('components.demo.selectedAction', { label: demoActionName }) : t('components.demo.openActionsHint') }}</p>
       </div>
       <div v-else-if="entry.id === 'SidebarNav'" class="compact-example">
-        <SidebarNav v-model="demoSelection" :groups="demoGroups" :label="t('components.demo.groupNav')">
+        <SidebarNav v-model="demoSelection" :groups="demoGroups" :label="t('components.demo.groupNav')"
+          :item-expanded="id => id === 'activity' ? demoDetails : undefined" @select="id => { if (id === 'activity') demoDetails = !demoDetails }">
           <template #item-actions="{ id }">
             <IconButton v-if="id === 'activity'" size="sm" :icon="ZhijianIcons.ChevronDownIcon"
               :label="t('components.demo.activityHint')" :aria-expanded="demoDetails" @click="demoDetails = !demoDetails" />

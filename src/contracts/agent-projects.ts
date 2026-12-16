@@ -4,6 +4,7 @@ export interface AgentProject {
   id: string
   path: string
   serviceId: string | null
+  pinned?: boolean
 }
 
 export interface ProjectCatalog {
@@ -15,7 +16,7 @@ export type ProjectSnapshot =
   | { state: 'changes'; changes: { path: string; staged: boolean; working: boolean; untracked: boolean }[]; truncated: boolean }
   | { state: 'unavailable'; reason: 'missing' | 'notGit' | 'boundary' | 'scanFailed' }
 
-export type ProjectAction = { type: 'setService'; serviceId: string | null } | { type: 'forget' }
+export type ProjectAction = { type: 'setService'; serviceId: string | null } | { type: 'forget' | 'pin' | 'unpin' }
 
 export type ProjectCheck = { type: 'none' } | { type: 'json'; path: string } | { type: 'contains'; path: string; expected: string }
   | { type: 'wasm'; path: string; module: string }
@@ -66,13 +67,15 @@ export interface AgentProjects {
   list(account: AgentAccount | null): Promise<ProjectCatalog>
   choose(account: AgentAccount | null): Promise<AgentProject | null>
   read(account: AgentAccount | null, projectId: string): Promise<ProjectSnapshot>
+  openFolder(account: AgentAccount | null, projectId: string): Promise<void>
   manage(account: AgentAccount | null, projectId: string, action: ProjectAction): Promise<ProjectCatalog>
   listWork(account: AgentAccount | null): Promise<ProjectWork[]>
+  clearWork(account: AgentAccount | null, projectId: string): Promise<void>
   startWork(account: AgentAccount | null, input: WorkInput): Promise<ProjectWork>
   decideWork(account: AgentAccount | null, workId: string, approval: string | null, decision: WorkDecision): Promise<ProjectWork>
 }
 
-const errors = ['dialog', 'busy', 'invalidDirectory', 'missing', 'stale', 'signInRequired', 'storage', 'serviceUnavailable'] as const
+const errors = ['dialog', 'openFolder', 'busy', 'invalidDirectory', 'missing', 'stale', 'signInRequired', 'storage', 'serviceUnavailable'] as const
 
 export function projectError(reason: unknown) {
   return errors.find(error => error === reason) ?? 'failed'

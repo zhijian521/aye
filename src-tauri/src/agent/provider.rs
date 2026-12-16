@@ -44,6 +44,10 @@ pub struct Draft {
     pub(super) name: String,
     pub(super) base_url: String,
     pub(super) model: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) models: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) context_window: Option<u32>,
     alias: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) effort: Option<String>,
@@ -73,6 +77,27 @@ impl Draft {
         {
             return Err(Error::InvalidInput);
         }
+        if self.models.len() > 40
+            || self
+                .context_window
+                .is_some_and(|value| !(1024..=2_000_000).contains(&value))
+        {
+            return Err(Error::InvalidInput);
+        }
+        let mut models = Vec::new();
+        for model in self.models {
+            let name = model.trim().to_owned();
+            if name.is_empty()
+                || name.encode_utf16().count() > 160
+                || name.contains(char::is_control)
+            {
+                return Err(Error::InvalidInput);
+            }
+            if name != self.model && !models.contains(&name) {
+                models.push(name);
+            }
+        }
+        self.models = models;
         if !matches!(
             self.effort.as_deref(),
             None | Some("low" | "medium" | "high" | "xhigh")
@@ -257,6 +282,7 @@ impl ProviderState {
                     account: editor.account.clone(),
                     provider_id: current.id,
                     revision,
+                    context_window: draft.context_window,
                     profile: ChatProfile {
                         credential_id: current.credential_id,
                         base_url: draft.base_url,
@@ -327,6 +353,7 @@ pub(super) struct Binding {
     pub account: Option<(Account, u64)>,
     pub provider_id: String,
     pub revision: u32,
+    pub context_window: Option<u32>,
     pub profile: ChatProfile,
 }
 

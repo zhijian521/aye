@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } f
 
 import { agentEngineError, type AgentEngine, type AgentEngineError, type AgentEngineInfo } from '../../contracts/agent-engine'
 import type { AgentProjects } from '../../contracts/agent-projects'
-import type { AgentAccount, AgentProvider, ProviderCatalog, SavedProvider } from '../../contracts/agent-provider'
+import type { AgentAccount, AgentProvider, ProviderCatalog, ProviderCloudApi, SavedProvider } from '../../contracts/agent-provider'
 import { t } from '../../localization'
 import { Button, Disclosure, EmptyState, PageHeading, SectionHeader, StatusBadge, SurfacePanel, ZhijianIcons } from '../../ui'
 import ProviderPanel from './ProviderPanel.vue'
@@ -21,6 +21,7 @@ const props = defineProps<{
   openExternal?: (url: string) => Promise<void>
   engine?: AgentEngine
   provider?: AgentProvider
+  providerCloud?: ProviderCloudApi
   chat?: ChatSession
   showChat: boolean
   showServices: boolean
@@ -59,7 +60,7 @@ async function setup(focusProvider: boolean) {
   if (!focusProvider) return emit('setup')
   emit('services')
   await nextTick()
-  workspace.value?.querySelector<HTMLInputElement>('.agent-provider input')?.focus()
+  workspace.value?.querySelector<HTMLElement>('.agent-provider input:not([type=search]), .agent-provider [data-edit-provider]')?.focus()
 }
 
 function updateTarget(id: string, provider: SavedProvider | null, changed: boolean, catalog?: ProviderCatalog) {
@@ -130,9 +131,9 @@ async function choose() {
 </script>
 
 <template>
-  <div ref="workspace" class="agent-workspace" :class="{ 'agent-settings': showSettings || showAssistant || placeholderTitle, 'is-chat': (showChat && chat) || isProjectWorkspace }">
-    <PageHeading v-show="(!showChat || !chat) && !isProjectWorkspace" :title="placeholderTitle ?? (showProjects ? t('agent.nav.development') : showAssistant ? t('agent.nav.assistant') : showSettings ? settingsTitle : 'Agent')" :description="placeholderTitle || showProjects || showAssistant ? undefined : description">
-      <template v-if="chat && !placeholderTitle && !showProjects && !showAssistant" #actions>
+  <div ref="workspace" class="agent-workspace" :class="{ 'agent-settings': showSettings || showServices || showAssistant || placeholderTitle, 'is-chat': (showChat && chat) || isProjectWorkspace }">
+    <PageHeading v-show="(!showChat || !chat) && !isProjectWorkspace" :title="placeholderTitle ?? (showServices ? t('agent.services') : showProjects ? t('agent.nav.development') : showAssistant ? t('agent.nav.assistant') : showSettings ? settingsTitle : 'Agent')" :description="placeholderTitle || showProjects || showAssistant || showServices ? undefined : description">
+      <template v-if="chat && !placeholderTitle && !showProjects && !showAssistant && !showServices" #actions>
         <Button size="sm" :variant="target && !dirty ? 'primary' : 'secondary'" @click="emit('chat')">
           {{ t('agent.chat.open') }}
         </Button>
@@ -202,8 +203,8 @@ async function choose() {
         <template #actions><Button @click="emit('services')">{{ t('agent.services') }}</Button></template>
       </SectionHeader>
     </SurfacePanel>
-    <ProviderPanel v-if="provider && error !== 'unsupported'" v-show="showServices" :provider="provider" :account="account" :session="session"
-      :running="running" :has-chat="!!(chat?.state.turns.length || chat?.state.draft)" @target="updateTarget" @chat="emit('chat')" />
+    <ProviderPanel v-if="provider && error !== 'unsupported'" v-show="showServices" :provider="provider" :cloud="providerCloud" :visible="showServices" :account="account" :session="session"
+      :running="running" :has-chat="!!(chat?.state.turns.length || chat?.state.draft)" @target="updateTarget" />
   </div>
 </template>
 

@@ -28,7 +28,7 @@ export interface ChatAttachment {
   data: string
 }
 
-export type ChatChange = { action: 'edit'; title: string; group: string } | { action: 'archive' | 'restore' | 'delete' }
+export type ChatChange = { action: 'edit'; title: string; group: string } | { action: 'archive' | 'restore' | 'delete' | 'pin' | 'unpin' }
 
 export interface AgentUpdate {
   sequence: number
@@ -57,6 +57,7 @@ export interface AgentChat {
 export interface ChatSummary {
   group: string
   archived: boolean
+  pinned?: boolean
   version: number
   hasAttachments: boolean
   hasImages: boolean

@@ -1,4 +1,4 @@
-import { reasoningEfforts, type ProviderDraft, type Service } from '../../contracts/agent-provider'
+import { reasoningEfforts, type PortableProvider, type ProviderSnapshot, type Service } from '../../contracts/agent-provider'
 
 export const efforts = ['auto', ...reasoningEfforts] as const
 
@@ -11,24 +11,25 @@ export function normalizeBase(input: string) {
   return base.endsWith('/responses') || base.length > 2048 ? '' : base
 }
 
-// Only portable service settings belong in this file. Every import starts a new draft.
-export function exportSettings({ name, baseUrl, model, effort }: Service) {
-  const data = JSON.stringify({ version: 1, name, baseUrl, model, effort }, null, 2)
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
-  link.download = 'aye-provider.json'
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+export function validModels(models: unknown): models is string[] {
+  return Array.isArray(models) && models.length <= 40 && models.every(value => typeof value === 'string'
+    && !!value.trim() && value.trim().length <= 160 && !/[\u0000-\u001f\u007f-\u009f]/.test(value))
 }
 
-export async function importSettings(file: File): Promise<ProviderDraft> {
-  if (file.size > 16 * 1024) throw 'badImport'
-  const data = JSON.parse(await file.text())
-  if (data?.version !== 1 || Object.keys(data).some(key => !['version', 'name', 'baseUrl', 'model', 'effort'].includes(key))) throw 'badImport'
-  const { name, baseUrl, model, effort } = data
-  if (typeof name !== 'string' || !name.trim() || name.length > 80
-    || typeof model !== 'string' || !model.trim() || model.length > 160
-    || typeof baseUrl !== 'string' || !normalizeBase(baseUrl)
-    || (effort !== undefined && !reasoningEfforts.includes(effort))) throw 'badImport'
-  return { name: name.trim(), baseUrl: normalizeBase(baseUrl), model: model.trim(), effort, alias: '' }
+export function validContextWindow(window: unknown): window is number | undefined {
+  return window === undefined || (typeof window === 'number' && Number.isInteger(window) && window >= 1024 && window <= 2_000_000)
+}
+
+export function portableProvider({ name, baseUrl, model, models, contextWindow, effort }: Service): PortableProvider {
+  return { name, baseUrl, model, models, contextWindow, effort }
+}
+
+export function validProviderSnapshot(value: ProviderSnapshot): boolean {
+  return !!value && Number.isSafeInteger(value.revision) && value.revision >= 0
+    && Array.isArray(value.providers) && value.providers.length <= 30
+    && value.providers.every(item => !!item
+      && typeof item.name === 'string' && !!item.name.trim() && item.name.length <= 80
+      && typeof item.baseUrl === 'string' && !!item.baseUrl && normalizeBase(item.baseUrl) === item.baseUrl
+      && validModels([item.model]) && (item.models === undefined || validModels(item.models))
+      && validContextWindow(item.contextWindow) && (item.effort === undefined || reasoningEfforts.includes(item.effort)))
 }

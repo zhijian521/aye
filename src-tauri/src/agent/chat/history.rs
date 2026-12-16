@@ -20,6 +20,7 @@ impl From<rusqlite::Error> for Error {
 pub struct Summary {
     group: String,
     archived: bool,
+    pinned: bool,
     version: u32,
     has_attachments: bool,
     has_images: bool,
@@ -107,6 +108,9 @@ fn schema(db: &Connection) -> Result<()> {
            owner TEXT NOT NULL, chat_id TEXT NOT NULL, group_name BLOB, archived INTEGER NOT NULL DEFAULT 0,
            version INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(owner,chat_id)
          );
+         CREATE TABLE IF NOT EXISTS agent_chat_pins (
+           owner TEXT NOT NULL, chat_id TEXT NOT NULL, PRIMARY KEY(owner,chat_id)
+         );
          CREATE TABLE IF NOT EXISTS agent_chat_files (
            owner TEXT NOT NULL, chat_id TEXT NOT NULL, images INTEGER NOT NULL, PRIMARY KEY(owner,chat_id)
          );
@@ -152,6 +156,8 @@ pub enum Change {
     Edit { title: String, group: String },
     Archive,
     Restore,
+    Pin,
+    Unpin,
     Delete,
 }
 
@@ -225,6 +231,7 @@ pub(super) fn manage(
             "agent_chat_receipts",
             "agent_chat_branches",
             "agent_chat_labels",
+            "agent_chat_pins",
             "agent_chat_files",
         ] {
             tx.execute(
@@ -273,6 +280,18 @@ pub(super) fn manage(
             "UPDATE agent_chat_labels SET group_name=?3 WHERE owner=?1 AND chat_id=?2",
             params![owner, id, group],
         )?;
+    } else if matches!(change, Change::Pin | Change::Unpin) {
+        if matches!(change, Change::Pin) {
+            tx.execute(
+                "INSERT OR IGNORE INTO agent_chat_pins(owner,chat_id) VALUES(?1,?2)",
+                params![owner, id],
+            )?;
+        } else {
+            tx.execute(
+                "DELETE FROM agent_chat_pins WHERE owner=?1 AND chat_id=?2",
+                params![owner, id],
+            )?;
+        }
     } else {
         tx.execute(
             "UPDATE agent_chat_labels SET archived=?3 WHERE owner=?1 AND chat_id=?2",
@@ -288,11 +307,12 @@ pub(super) fn list(storage: &ChatStorage) -> Result<Vec<Summary>> {
     let _ = cleanup(&db, storage);
     let mut query = db.prepare(
         "SELECT h.id,h.title,h.updated,h.revision,h.provider,r.base_url,r.credential_id,r.model,r.effort,r.request_id,
-                l.group_name,coalesce(l.archived,0),coalesce(l.version,0),f.chat_id IS NOT NULL,coalesce(f.images,0)
+                l.group_name,coalesce(l.archived,0),coalesce(l.version,0),f.chat_id IS NOT NULL,coalesce(f.images,0),p.chat_id IS NOT NULL
          FROM agent_chats h LEFT JOIN agent_chat_routes r ON r.rowid=(
            SELECT max(rowid) FROM agent_chat_routes WHERE owner=h.owner AND chat_id=h.id)
          LEFT JOIN agent_chat_labels l ON l.owner=h.owner AND l.chat_id=h.id
          LEFT JOIN agent_chat_files f ON f.owner=h.owner AND f.chat_id=h.id
+         LEFT JOIN agent_chat_pins p ON p.owner=h.owner AND p.chat_id=h.id
          WHERE h.owner=?1 ORDER BY h.updated DESC,h.rowid DESC",
     )?;
     let mut rows = query.query([&storage.owner])?;
@@ -314,6 +334,7 @@ pub(super) fn list(storage: &ChatStorage) -> Result<Vec<Summary>> {
             version: row.get(12)?,
             has_attachments: row.get(13)?,
             has_images: row.get(14)?,
+            pinned: row.get(15)?,
             id,
             title,
             updated: row.get(2)?,
@@ -710,6 +731,7 @@ mod tests {
         };
         let binding = Binding {
             account: None,
+            context_window: None,
             profile: ChatProfile {
                 base_url: "https://a.example".into(),
                 credential_id: "first".into(),
@@ -793,6 +815,39 @@ mod tests {
     }
 
     #[test]
+    fn pins_persist_without_changing_activity_and_require_the_current_owner_and_version() {
+        let (_root, storage, request, _, _) = saved_chat();
+        let id = &request.chat_id;
+        let head = Some(request.request_id.as_str());
+        let original = list(&storage).unwrap().remove(0);
+        assert!(!original.pinned);
+        let other = ChatStorage {
+            owner: "another-owner".into(),
+            ..storage.clone()
+        };
+        assert_eq!(manage(&other, id, head, 0, Change::Pin), Err(Error::Stale));
+        manage(&storage, id, head, 0, Change::Pin).unwrap();
+        let pinned = list(&storage).unwrap().remove(0);
+        assert!(pinned.pinned);
+        assert_eq!(pinned.updated, original.updated);
+        assert_eq!(
+            manage(&storage, id, head, 0, Change::Unpin),
+            Err(Error::Stale)
+        );
+        manage(&storage, id, head, 1, Change::Unpin).unwrap();
+        assert!(!list(&storage).unwrap()[0].pinned);
+        manage(&storage, id, head, 2, Change::Pin).unwrap();
+        manage(&storage, id, head, 3, Change::Delete).unwrap();
+        let db = open(&storage).unwrap();
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM agent_chat_pins", [], |row| row
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+    }
+
+    #[test]
     fn groups_archive_and_deletion_check_owner_version_and_clean_only_the_chosen_chat() {
         let (_root, storage, mut request, binding, directory) = saved_chat();
         let id = &request.chat_id;
@@ -853,6 +908,7 @@ mod tests {
         let db = open(&storage).unwrap();
         for table in [
             "agent_chat_labels",
+            "agent_chat_pins",
             "agent_chat_files",
             "agent_chat_routes",
             "agent_chat_receipts",

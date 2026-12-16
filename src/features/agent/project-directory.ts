@@ -69,15 +69,25 @@ export function createProjectDirectory(api: AgentProjects, account: Readonly<Ref
     return chosen
   }
 
-  async function manage(action: ProjectAction) {
-    const projectId = selectedId.value
-    if (!projectId || busy.value) return
+  async function manage(action: ProjectAction, projectId = selectedId.value) {
+    if (!catalog.value.projects.some(item => item.id === projectId) || busy.value) return
     await operate('manage', () => api.manage(account.value, projectId, action), result => {
       catalog.value = result
-      if (action.type === 'forget') {
+      if (action.type === 'forget' && selectedId.value === projectId) {
         select(result.projects[0]?.id ?? '')
       }
     })
+  }
+
+  async function openFolder(projectId: string) {
+    if (choosingDisabled.value || !catalog.value.projects.some(item => item.id === projectId)) return
+    const current = request
+    error.value = undefined
+    try {
+      await api.openFolder(account.value, projectId)
+    } catch (reason) {
+      if (current === request) error.value = projectError(reason)
+    }
   }
 
   watch([session, () => account.value?.origin, () => account.value?.userId], () => {
@@ -100,7 +110,7 @@ export function createProjectDirectory(api: AgentProjects, account: Readonly<Ref
 
   onScopeDispose(() => { ++request })
 
-  return { catalog, selected, selectedId, busy, choosingDisabled, snapshot, error, load, select, refresh, choose, manage }
+  return { catalog, selected, selectedId, busy, choosingDisabled, snapshot, error, load, select, refresh, choose, manage, openFolder }
 }
 
 export type ProjectDirectory = ReturnType<typeof createProjectDirectory>

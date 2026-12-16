@@ -72,12 +72,15 @@ impl Drop for Engine {
     }
 }
 
-fn config(base_url: &str) -> String {
-    // Only the normalized endpoint is variable. The API key is scoped to this
-    // process and never written to config.toml, command arguments or RPC.
+fn config(base_url: &str, context_window: Option<u32>) -> String {
+    // The key stays in the process environment, outside the managed config.
     let base = json!(base_url);
+    let context = context_window.map_or_else(String::new, |window| {
+        let compact = window * 8 / 10;
+        format!("model_context_window = {window}\nmodel_auto_compact_token_limit = {compact}\n")
+    });
     format!(
-        r#"model_provider = "aye"
+        r#"{context}model_provider = "aye"
 web_search = "disabled"
 project_doc_max_bytes = 0
 [analytics]
@@ -181,7 +184,9 @@ impl Engine {
         let endpoint = setup.map_or("http://127.0.0.1:1/v1", |target| {
             target.binding.profile.base_url.as_str()
         });
-        fs::write(home.join("config.toml"), config(endpoint)).map_err(|_| Error::Engine)?;
+        let context_window = setup.and_then(|target| target.binding.context_window);
+        fs::write(home.join("config.toml"), config(endpoint, context_window))
+            .map_err(|_| Error::Engine)?;
         if let Some(target) = setup {
             cmd.env(
                 "AYE_MODEL_KEY",

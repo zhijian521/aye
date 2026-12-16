@@ -25,7 +25,7 @@
 | `account` | [账号与会话](workbench.md#账号) | 改会话、服务域或 API 操作映射时，补测同步消费者、Agent 所有者隔离和服务端。 |
 | `admin` | [管理中心](workbench.md#管理中心) | 路由联测账号和服务端，公共鉴权影响所有在线功能。 |
 | `components` | [组件库示例](workbench.md#组件库) | 改公开 API 加跑组件包与生产 Web 回归。 |
-| `agent` | [引擎、服务商、对话与工程项目](workbench.md#agent) · [产品与技术方案](../agent.md) · [开发计划](../agent-plan.md) | 页面联测外壳焦点和账号切换。Windows 验证发现、签名、握手、旧库迁移、多站凭据隔离、会话并发、凭据撤销、逐轮用量、流式中断与重启续聊。[页面](../../tests/agent.spec.ts) · [会话选择](../../src/features/agent/ChatSettings.vue) · [跨站续聊](../../src/features/agent/ChatTransfer.vue) · [会话管理](../../src/features/agent/ChatLibrary.vue) · [共享 Markdown](../../src/shared/markdown/) · [附件](../../src/features/agent/ChatAttachments.vue) · [附件校验](../../src-tauri/src/agent/chat/attachments.rs) · [配置迁移和密钥](../../src-tauri/src/agent/provider/tests.rs) · [导入导出](../../src/features/agent/provider-settings.ts) · [并发与撤销](../../src-tauri/src/agent/chat/tests.rs) · [历史存储](../../src-tauri/src/agent/chat/history.rs) · [引擎与模拟站](../../src-tauri/src/agent/chat/engine/tests.rs) · [工程目录、读取边界与项目服务](../../src-tauri/src/agent/projects/tests.rs) · [任务审批与隔离验证](../../src-tauri/src/agent/projects/work/tests.rs) |
+| `agent` | [引擎、供应商、对话与工程项目](workbench.md#agent) · [产品与技术方案](../agent.md) · [开发计划](../agent-plan.md) | 页面联测外壳焦点和账号切换。Windows 验证发现、签名、握手、旧库迁移、多站凭据隔离、会话并发、凭据撤销、逐轮用量、流式中断与重启续聊。[页面](../../tests/agent.spec.ts) · [会话选择](../../src/features/agent/ChatSettings.vue) · [跨站续聊](../../src/features/agent/ChatTransfer.vue) · [会话管理](../../src/features/agent/ChatLibrary.vue) · [共享 Markdown](../../src/shared/markdown/) · [附件](../../src/features/agent/ChatAttachments.vue) · [附件校验](../../src-tauri/src/agent/chat/attachments.rs) · [配置迁移和密钥](../../src-tauri/src/agent/provider/tests.rs) · [供应商云端配置](../../src/features/agent/ProviderCloudDialog.vue) · [账号快照接口](../../server/src/modules/agent-providers/routes.ts) · [账号隔离用例](../../server/tests/agent-providers.test.mjs) · [并发与撤销](../../src-tauri/src/agent/chat/tests.rs) · [历史存储](../../src-tauri/src/agent/chat/history.rs) · [引擎与模拟站](../../src-tauri/src/agent/chat/engine/tests.rs) · [工程目录、读取边界与项目服务](../../src-tauri/src/agent/projects/tests.rs) · [任务审批与隔离验证](../../src-tauri/src/agent/projects/work/tests.rs) |
 | `localization` | [本地化](workbench.md#本地化) | 功能词条按模块验收，公共词表、语言加载和共享格式化走生产回归。 |
 | `fantasy` | [梦幻助手](../fantasy-assistant.md) · [重构计划](../fantasy-assistant-plan.md) · [跨页提醒](../fantasy-assistant.md#窗口识别与跨页提醒) | 浏览器只验证页面和模拟桥接；SQLite、截图、封妖地图规则或 OCR 另在 Windows 验证。 |
 
@@ -33,7 +33,7 @@
 
 - [全局主题与滚动条](../../src/app/theme.css)走完整前端回归，覆盖对话、角色档案、图表和下拉选单。
 - 共享对话输入框联测 `agent`，覆盖发送、停止、键盘输入、附件插槽和窄窗布局。[对话输入框](../../src/shared/chat/ChatComposer.vue)
-- Agent 侧栏会话联测 `agent` 与 `shell`，覆盖新建、折叠、目录分组、会话切换和窄窗键盘操作。[侧栏会话](../../src/features/agent/SessionLinks.vue) · [目录状态](../../src/features/agent/project-directory.ts) · [工程会话状态](../../src/features/agent/project-work.ts)
+- Agent 侧栏会话联测 `agent` 与 `shell`，覆盖悬停操作、更多菜单、会话与项目置顶、折叠、目录分组、会话切换和窄窗键盘操作。[侧栏会话](../../src/features/agent/SessionLinks.vue) · [目录状态](../../src/features/agent/project-directory.ts) · [工程会话状态](../../src/features/agent/project-work.ts)
 - [服务端模块](../../server/src/modules/)按[服务端验证](../../server/README.md#开发与验证)检查权限和持久化；[桌面桥接](../../src/desktop/)与 [Tauri](../../src-tauri/)按[Windows 门禁](../development.md#windows-构建与冒烟)验证。协议改动补测两端。
 - [独立组件包](../design-system.md#vue-组件库)运行 `npm run test:package`。`components` 验证应用内示例，不替代组件包消费端测试。
 - 新增入口或调整依赖时，同步更新本索引、选测路径和[规则测试](../../tests/test-scopes.test.mjs)。详见[功能改动与测试同步](../development.md#功能改动与测试同步)。

@@ -14,6 +14,8 @@ fn draft(base_url: &str) -> Draft {
         model: "test-model".into(),
         alias: "default".into(),
         effort: None,
+        models: vec![],
+        context_window: None,
     }
 }
 
@@ -294,6 +296,69 @@ fn only_accepts_completed_responses_and_never_relays_remote_error_content() {
             .contains("synthetic"));
         assert_eq!(result, error);
     }
+}
+
+#[test]
+fn model_catalog_and_context_window_survive_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("agent.sqlite3");
+    let mut db = store::open(&path).unwrap();
+    let mut settings = draft("https://example.test/v1");
+    settings.models = vec![" other ".into(), "other".into(), settings.model.clone()];
+    settings.context_window = Some(1000);
+    assert!(matches!(
+        settings.clone().validate(),
+        Err(Error::InvalidInput)
+    ));
+    settings.context_window = Some(32768);
+    let settings = settings.validate().unwrap();
+    let provider =
+        Provider::bind("guest", "site".into(), settings.clone(), "synthetic-key").unwrap();
+    let saved = store::save(&mut db, "guest", provider, None, None).unwrap();
+    drop(db);
+    let mut db = store::open(&path).unwrap();
+    let loaded = store::load(&db, "guest").unwrap().unwrap();
+    assert_eq!(loaded.draft.models, ["other"]);
+    assert_eq!(loaded.draft.context_window, Some(32768));
+    let model_list_only = Provider {
+        draft: Draft {
+            models: vec!["third".into()],
+            ..settings
+        },
+        ..loaded
+    };
+    let selection = Selection {
+        id: saved.id,
+        version: 1,
+        key_id: saved.credential_id,
+    };
+    let updated = store::save(&mut db, "guest", model_list_only, Some(&selection), None).unwrap();
+    assert_eq!(updated.revision, saved.revision);
+    let new_context = Provider {
+        draft: Draft {
+            context_window: None,
+            ..updated.draft.clone()
+        },
+        ..updated
+    };
+    let updated = store::save(
+        &mut db,
+        "guest",
+        new_context,
+        Some(&Selection {
+            version: 2,
+            ..selection
+        }),
+        None,
+    )
+    .unwrap();
+    assert_eq!(updated.revision, saved.revision + 1);
+    assert!(store::load(&db, "guest")
+        .unwrap()
+        .unwrap()
+        .draft
+        .context_window
+        .is_none());
 }
 
 #[test]

@@ -102,7 +102,7 @@ export const examples = [
   h(RailFlyout, { menu: flyout, onSelect: (id: string) => id }, {
     default: ({ triggerAttrs, openMenu }: FlyoutTrigger) => h('button', { ...triggerAttrs, onClick: openMenu }, '工作台'),
   }),
-  h(SidebarNav, { groups: flyout.groups, modelValue: 'overview' }, { 'item-actions': sidebarItemActions, 'item-children': sidebarItemChildren }),
+  h(SidebarNav, { groups: flyout.groups, modelValue: 'overview', itemExpanded: id => id === 'overview' ? true : undefined }, { 'item-actions': sidebarItemActions, 'item-children': sidebarItemChildren }),
   h(ActionMenu, { label: '卡片操作', items: [{ id: 'edit', label: '编辑' }] satisfies readonly ActionMenuItem[], onSelect: (id: string) => id }, {
     default: ({ triggerAttrs, openMenu }: ActionMenuTrigger) => h('button', { ...triggerAttrs, onClick: openMenu }, '更多操作'),
   }),

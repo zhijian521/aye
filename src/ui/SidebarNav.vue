@@ -6,7 +6,7 @@ import { useSelectionIndicator } from './selection-indicator'
 import type { NavigationGroup } from './types'
 
 const model = defineModel<string>({ required: true })
-withDefaults(defineProps<{ groups: readonly NavigationGroup[]; label?: string }>(), { label: 'Workspace navigation' })
+withDefaults(defineProps<{ groups: readonly NavigationGroup[]; label?: string; itemExpanded?: (id: string) => boolean | undefined }>(), { label: 'Workspace navigation' })
 defineSlots<{
   'item-actions'?(props: { id: string }): unknown
   'item-children'?(props: { id: string }): unknown
@@ -14,7 +14,7 @@ defineSlots<{
 const emit = defineEmits<{ select: [id: string] }>()
 
 const track = useTemplateRef<HTMLElement>('track')
-const indicator = useSelectionIndicator(track, '.nav-item, .nav-group', '.nav-item[aria-current]', model)
+const indicator = useSelectionIndicator(track, '.nav-row, .nav-group', '.nav-row.is-current', model)
 
 function select(id: string) {
   model.value = id
@@ -29,8 +29,8 @@ function select(id: string) {
       <div v-if="group.label" class="group-label">{{ group.label }}</div>
       <ul :aria-label="group.label">
         <li v-for="item in group.items" :key="item.id">
-          <div class="nav-row">
-            <button type="button" class="nav-item" :aria-current="model === item.id ? 'page' : undefined" @click="select(item.id)">
+          <div class="nav-row" :class="{ 'is-current': model === item.id }">
+            <button type="button" class="nav-item" :aria-current="model === item.id ? 'page' : undefined" :aria-expanded="itemExpanded?.(item.id)" @click="select(item.id)">
               <component :is="item.icon" class="zj-icon" aria-hidden="true" />
               <span class="label">{{ item.label }}</span>
               <CountBadge v-if="item.count !== undefined" :count="item.count" />
@@ -49,7 +49,17 @@ function select(id: string) {
 .nav-group + .nav-group { border-top: 1px solid var(--zj-border); box-shadow: inset var(--zj-rule); margin-top: 9px; padding-top: 14px; }
 .group-label { position: relative; color: var(--zj-muted); font-size: 12px; margin: 0 0 6px; }
 ul { margin: 0; padding: 0; list-style: none; }
-.nav-row { display: flex; align-items: center; min-inline-size: 0; }
+.nav-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  border-radius: var(--zj-radius, 10px);
+  transition: background-color var(--zj-motion-fast, 140ms) ease-out;
+}
+.nav-row:not(.is-current):is(:hover, :has(.nav-item:focus-visible), :has([aria-expanded='true'][aria-haspopup='menu'])) {
+  background-color: var(--zj-panel-quiet-background, #ffffff19);
+}
 .nav-item {
   --zj-icon-outline: var(--zj-sidebar-icon-outline, #565656);
   --zj-icon-detail: var(--zj-sidebar-icon-detail, #171717);
@@ -66,14 +76,12 @@ ul { margin: 0; padding: 0; list-style: none; }
   background: none;
   text-align: left;
   font-size: 13.25px;
-  transition: background-color var(--zj-motion-fast, 140ms) ease-out;
   letter-spacing: -.2px;
 }
 .nav-item .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-item:hover:not([aria-current]) { background-color: var(--zj-panel-quiet-background, #ffffff19); }
 .nav-item:focus-visible { z-index: 1; }
 .nav-item[aria-current] { --zj-badge-surface: #ffffff61; }
-.sidebar-slider, .sidebar-nav:not(.has-indicator) .nav-item[aria-current] {
+.sidebar-slider, .sidebar-nav:not(.has-indicator) .nav-row.is-current {
   border-radius: var(--zj-radius, 10px);
   border: 1px solid transparent;
   border-color: var(--zj-nav-selected-edge, #eff6f37a #e9f2ed70 #f0f7f478 #ebf3ef55);
@@ -86,6 +94,6 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 @media (forced-colors: active) {
   .sidebar-slider { visibility: hidden; }
-  .sidebar-nav .nav-item[aria-current] { border-color: Highlight; }
+  .sidebar-nav .nav-row.is-current { outline: 1px solid Highlight; outline-offset: -1px; }
 }
 </style>

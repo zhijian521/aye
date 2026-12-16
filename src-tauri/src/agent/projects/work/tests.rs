@@ -106,6 +106,28 @@ fn wasm_fixture() -> Vec<u8> {
 }
 
 #[test]
+fn clearing_history_checks_owner_and_project_and_refuses_live_work() {
+    let fixture = Fixture::new();
+    let (mut work, _, lock) = fixture.start(Check::None);
+    let db = open(&fixture.scope).unwrap();
+    let owner = &fixture.scope.storage.owner;
+    assert_eq!(
+        clear_history(&db, owner, &work.project_id),
+        Err(Failure::Busy)
+    );
+    drop(lock);
+    finish(&mut work, Status::Completed, None);
+    save(&db, owner, &work).unwrap();
+    clear_history(&db, "other-owner", &work.project_id).unwrap();
+    clear_history(&db, owner, "other-project").unwrap();
+    assert_eq!(get(&db, owner, &work.id).unwrap().status, Status::Completed);
+    clear_history(&db, owner, &work.project_id).unwrap();
+    assert!(matches!(get(&db, owner, &work.id), Err(Failure::Stale)));
+    assert!(project(&db, owner, &work.project_id).is_ok());
+    assert!(fixture.directory.join("number.txt").is_file());
+}
+
+#[test]
 fn denies_then_approves_real_tests_and_preserves_preexisting_project_edits() {
     let f = Fixture::new();
     let git = super::super::tests::git;

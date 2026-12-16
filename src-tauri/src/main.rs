@@ -68,10 +68,12 @@ fn main() {
             agent::projects::read_agent_project,
             #[cfg(windows)]
             agent::projects::manage_agent_project,
+            agent::projects::open_agent_project_folder,
             #[cfg(windows)]
             agent::projects::work::start_agent_project_work,
             #[cfg(windows)]
             agent::projects::work::list_agent_project_work,
+            agent::projects::work::clear_agent_project_work,
             #[cfg(windows)]
             agent::projects::work::decide_agent_project_work,
             assistant_backup::export_assistant_backup,

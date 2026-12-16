@@ -170,6 +170,34 @@ fn refuses_a_windows_directory_junction_in_the_selection_or_working_tree() {
 }
 
 #[test]
+fn project_pins_survive_reopen_and_are_removed_with_the_saved_project() {
+    let temp = tempdir().unwrap();
+    let path = temp.path().join("agent.sqlite3");
+    let mut db = open(&path).unwrap();
+    let saved = remember(&db, "owner", "C:/Sample").unwrap();
+    assert!(!saved.pinned);
+    assert!(matches!(
+        manage(&mut db, "guest", &saved.id, ProjectAction::Pin),
+        Err(Error::Missing)
+    ));
+    manage(&mut db, "owner", &saved.id, ProjectAction::Pin).unwrap();
+    drop(db);
+    let mut db = open(&path).unwrap();
+    assert!(project(&db, "owner", &saved.id).unwrap().pinned);
+    assert!(remember(&db, "owner", "C:/Sample").unwrap().pinned);
+    manage(&mut db, "owner", &saved.id, ProjectAction::Unpin).unwrap();
+    assert!(!project(&db, "owner", &saved.id).unwrap().pinned);
+    manage(&mut db, "owner", &saved.id, ProjectAction::Pin).unwrap();
+    manage(&mut db, "owner", &saved.id, ProjectAction::Forget).unwrap();
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM agent_project_pins", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
 fn remembers_only_current_owners_projects_and_validates_service_on_save() {
     let temp = tempdir().unwrap();
     let path = temp.path().join("agent.sqlite3");

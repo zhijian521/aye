@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS aye_agent_providers (
+  owner_id CHAR(36) NOT NULL PRIMARY KEY,
+  revision INT UNSIGNED NOT NULL,
+  providers JSON NOT NULL,
+  FOREIGN KEY (owner_id) REFERENCES aye_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

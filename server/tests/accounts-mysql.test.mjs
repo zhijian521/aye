@@ -21,7 +21,7 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   const [versions] = await db.query('SELECT version FROM aye_schema_migrations ORDER BY version')
   assert.deepEqual(
     versions.map(({ version }) => version),
-    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   )
   // 模拟旧库已建索引，或 DDL 完成后尚未来得及记下版本。
   await db.execute('DELETE FROM aye_schema_migrations WHERE version=3')
@@ -56,6 +56,19 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   assert.deepEqual(race.map((r) => r.statusCode).sort(), [200, 400])
   const username = race[0].statusCode === 200 ? 'member1' : 'member2'
   const { user, token: session } = (await login(username)).json()
+  const providers = (name) => [{ name, baseUrl: 'https://models.example/v1', model: 'example' }]
+  const snapshots = await Promise.all([
+    post('agent/providers', { revision: 0, providers: providers('First') }, session),
+    post('agent/providers', { revision: 0, providers: providers('Second') }, session),
+  ])
+  assert.deepEqual(snapshots.map((response) => response.json().status).sort(), ['conflict', 'saved'])
+  const saved = snapshots.find((response) => response.json().status === 'saved').json().snapshot
+  assert.equal(saved.revision, 1)
+  assert.deepEqual(snapshots.find((response) => response.json().status === 'conflict').json().snapshot, saved)
+  const readProviders = (auth) =>
+    app.inject({ url: '/api/v1/agent/providers', headers: { authorization: 'Bearer ' + auth } })
+  assert.deepEqual((await readProviders(session)).json(), saved)
+  assert.deepEqual((await readProviders(token)).json(), { revision: 0, providers: [] })
   const sessionKey = digest(session)
   async function validity() {
     const [[record]] = await db.execute(

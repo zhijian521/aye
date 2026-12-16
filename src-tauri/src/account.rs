@@ -112,6 +112,8 @@ pub enum AccountOperation {
     ReadNoteBody,
     StoreNoteBody,
     UpdateNotesCatalog,
+    ReadAgentProviders,
+    UpdateAgentProviders,
     ReadBookmarks,
     UpdateBookmarks,
     ReadBookmarkIcon,
@@ -144,6 +146,8 @@ impl AccountOperation {
             ReadNoteBody => (Method::GET, "notes/body", true),
             StoreNoteBody => (Method::POST, "notes/body", true),
             UpdateNotesCatalog => (Method::POST, "notes/catalog", true),
+            ReadAgentProviders => (Method::GET, "agent/providers", true),
+            UpdateAgentProviders => (Method::POST, "agent/providers", true),
             ReadBookmarks => (Method::GET, "bookmarks", true),
             UpdateBookmarks => (Method::POST, "bookmarks", true),
             ReadBookmarkIcon => (Method::GET, "bookmark-icon", false),
@@ -304,6 +308,7 @@ pub async fn request_aye_account(
     let response_limit = match request.operation {
         AccountOperation::ReadNoteBody => 640 * 1024,
         AccountOperation::ReadBookmarks | AccountOperation::UpdateBookmarks => 4 * 1024 * 1024,
+        AccountOperation::ReadAgentProviders | AccountOperation::UpdateAgentProviders => 512 * 1024,
         _ => 256 * 1024,
     };
     let mut outgoing = client
@@ -333,7 +338,9 @@ pub async fn request_aye_account(
         let body = body.to_string();
         let limit = match request.operation {
             AccountOperation::StoreNoteBody => 640 * 1024,
-            AccountOperation::UpdateBookmarks => 512 * 1024,
+            AccountOperation::UpdateBookmarks | AccountOperation::UpdateAgentProviders => {
+                512 * 1024
+            }
             AccountOperation::UpdateProjectTodos
             | AccountOperation::UpdateHabits
             | AccountOperation::UpdateHabitChanges
@@ -511,6 +518,18 @@ mod tests {
         assert_eq!(
             account_url(&request, "admin/users").unwrap().as_str(),
             "https://aye.example.org/api/v1/admin/users?page=2&search=reader+%26+member"
+        );
+    }
+
+    #[test]
+    fn agent_providers_use_authenticated_account_routes() {
+        assert_eq!(
+            AccountOperation::ReadAgentProviders.route(),
+            (Method::GET, "agent/providers", true)
+        );
+        assert_eq!(
+            AccountOperation::UpdateAgentProviders.route(),
+            (Method::POST, "agent/providers", true)
         );
     }
 

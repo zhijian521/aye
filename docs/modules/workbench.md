@@ -36,6 +36,7 @@
 
 ## Agent
 
+- 侧栏分组的添加与更多按钮在悬停和键盘聚焦时显示。再次点击当前分组标题可折叠或展开子列表，更多菜单也提供折叠操作及对话的「会话管理」。对话与项目的更多按钮和右键菜单可以置顶或取消置顶。对话支持归档与删除，已保存项目支持在资源管理器中打开、移出列表或清空联调记录。清空只处理已结束的任务，项目目录和文件会保留。供应商按卡片编辑，可设置默认供应商、多个模型 ID 和上下文窗口。填写窗口后 Codex 会在用量达到窗口的 80% 时尝试自动压缩。
 - 工程任务从明确列出的项目相对路径读取现有 UTF-8 文件。点击「生成修改计划」会经项目默认服务发送任务说明、所选文件内容和验证条件。修改与验证各有一次审批，逐文件显示修改片段。支持内置 JSON、文本匹配和 WebAssembly 测试。工程会话列表可回到原任务查看结果，应用异常退出后可重新核对文件。历史回执保存在本机 Agent 数据库，包含任务说明和修改片段。若写入中断或部分失败，重新核对可查看仍有差异的文件在写入前的完整原文。[工程任务面板](../../src/features/agent/ProjectWorkPanel.vue) · [工程任务接口](../../src-tauri/src/agent/projects/work.rs)
 - 自定义测试选择项目内已编译的 `.wasm` 文件。模块须无导入并导出 `memory`、`aye_alloc(i32) -> i32` 和 `aye_check(i32, i32) -> i32`。Aye 在分配地址写入选定文件的字节，并传入地址和长度。返回 0 表示通过。可导出 `aye_output() -> i64`，高 32 位为 UTF-8 输出地址，低 32 位为长度，最多显示 4096 字节。测试模块文件只在本机读取，版本变化会使审批失效。[验证运行时](../../src-tauri/src/agent/projects/work/verify.rs) · [验证样例](../../src-tauri/src/agent/projects/work/tests.rs)
 
@@ -43,15 +44,15 @@
 - Windows 桌面版进入 Agent 默认打开「对话」，自动检查本机引擎。首次点击「配置模型服务」直达表单，保存后点「开始对话」。点击「Aye Agent」侧栏里的「Agent 设置」可重新检查或手动选择本机 `codex.exe`。选择在本次 Aye 进程内有效，取消保留原结果，恢复自动查找会清除手动选择。网页版显示桌面要求。[Agent 页面](../../src/features/agent/AgentPage.vue)
 - 新增 Agent 设置时，沿用主设置的单列布局，以 `SurfacePanel` 的 `raised` 样式呈现卡片，并用 `SectionHeader` 排列卡片标题、说明和操作。[主设置](../../src/features/settings/SettingsPage.vue)
 - Agent 侧栏可分别展开对话、工程开发和个人助手。对话旁的加号新建会话，列表显示回复和未读状态。工程开发旁的加号打开目录选择器，工程任务按目录分组，每个已保存目录可新建任务。工程任务输入框下方显示运行目录，可展开「文件与验证」设置文件范围及检查方式。[会话列表](../../src/features/agent/SessionLinks.vue) · [工程目录](../../src/features/agent/ProjectSessionLinks.vue)
-- 「个人助手」有独立空态页，Aye 数据工具待 D 阶段接入。「引擎管理」「记忆与扩展」「用量与诊断」目前为占位入口。[开发计划](../agent-plan.md)
+- 「个人助手」有独立空态页，Aye 数据工具待 D 阶段接入。「记忆与扩展」「用量与诊断」目前为占位入口。Codex 引擎配置位于侧栏底部的「Agent 设置」。[开发计划](../agent-plan.md)
 - 桌面对话记录直接显示在工作区背景上，输入框位于底部。长对话在消息列表内滚动，使用细滚动条。点击当前模型可展开模型、服务商、Key 别名和推理强度。其他应用页面可以通过插槽提供附件和配置控件。[共享对话输入框](../../src/shared/chat/ChatComposer.vue)
 - [组合层](../../src/app/pages.ts)注入[桌面适配器](../../src/desktop/agent-engine.ts)。[契约](../../src/contracts/agent-engine.ts)只提供选择、重新检查和恢复自动查找。[原生命令](../../src-tauri/src/agent.rs)不接收前端路径或命令行。错误码对应[中英文词表](../../src/localization/messages/agent/)。
 - [Windows 选择和签名校验](../../src-tauri/src/agent/windows.rs)先按 PATH 查找直接安装的程序和 npm Windows x64 原生包，跳过脚本。找不到可信程序时，查询当前用户注册的 `OpenAI.Codex_2p2nqsd0c76g0` 主包，检查安装目录中的 `app/resources/codex.exe`。只运行通过系统签名校验且签名者为 `OpenAI OpCo, LLC` 的本地 `codex.exe`。离线无法验证信任链时不会启动，更新证书或程序后再试。
 - 验证桌面包自动查找时，从普通终端运行下方握手测试，确认 PATH 中没有 Codex 目录且未指定 `AYE_TEST_CODEX_EXE`。Codex 自带的终端环境可能临时添加引擎目录。
 - [握手](../../src-tauri/src/agent/probe.rs)在独立临时目录中检查版本、启动 App Server、验证初始化响应并关闭标准输入。自检关闭插件和应用功能，限制 Git 协议，并用 Windows Job 将版本检查和握手分别限制在单个进程内。自检时限 10 秒，退出或超时后回收测试进程。系统延迟释放空目录时会在后台重试清理。握手成功仅表示当前协议可用。运行期间不会修改官方客户端的设置。
-- 「服务商管理」填写服务名称、API 基础地址和 Key 别名。在「录入密钥」打开的 Windows 窗口核对地址并输入密钥。手填模型 ID 或点击「获取模型列表」请求当前地址的 `GET /models`。按服务支持情况选择推理强度或保留模型默认值。点击「保存配置」后本机持久化。离开 Agent 或切换账号会丢弃未保存的改动。[配置面板](../../src/features/agent/ProviderPanel.vue) · [契约](../../src/contracts/agent-provider.ts) · [桌面适配器](../../src/desktop/agent-provider.ts)
+- 在「供应商」中展开卡片填写供应商名称、API 基础地址和 Key 别名。在「录入密钥」打开的 Windows 窗口核对地址并输入密钥。可手填模型 ID，也可点击「获取模型列表」请求当前地址的 `GET /models`，再在弹窗中搜索并点击模型。主模型为空时填入主模型，已有主模型时追加到其他模型。按服务支持情况选择推理强度或保留模型默认值。点击「保存配置」后本机持久化。离开 Agent 或切换账号会丢弃未保存的改动。[配置面板](../../src/features/agent/ProviderPanel.vue) · [契约](../../src/contracts/agent-provider.ts) · [桌面适配器](../../src/desktop/agent-provider.ts)
 - 首个服务自动设为默认。点击「新增服务商」或「新增密钥」保存备用项。选择服务和密钥后点「设为默认服务和密钥」切换。支持重命名、更换密钥、停用和删除。停用或删除默认项后需要手动重选，仍可查阅历史。更换地址需要重新录入密钥，确认保存时清除该服务原地址下的全部密钥。回复期间可新增服务商、添加备用密钥或更改默认项。停用、替换或删除服务凭据会中止同一所有者使用该凭据的任务。更换地址会中止该服务的所有回复。已发送的请求可能计费。
-- 「导入与导出」按服务迁移名称、地址、模型与推理强度。导入生成新服务草稿，核对地址、绑定密钥后保存。[文件格式与校验](../../src/features/agent/provider-settings.ts)
+- 登录后可在「供应商 → 云端配置」手动保存本机配置快照。快照包含名称、地址、模型、上下文窗口和推理强度。云端版本冲突时先查看最新快照。载入云端供应商会创建新草稿，核对地址并绑定本机密钥后可保存。对话正文、附件、工程目录及联调记录仅在本机存储。个人助手目前仅展示空态，后续会话沿用本机存储约定。运行模型时，推理输入仍会发给所选供应商。[账号接口](../../server/README.md#agent-供应商配置)
 - 访客独立保存。登录后按 Aye 服务地址与稳定账号 ID 分区。本机 `agent.sqlite3` 分表保存服务和凭据。旧库原位追加字段，保留服务和密钥 ID、已有对话修订号。按服务编辑版本检查写入，重命名和添加备用密钥可保留对话修订号。Windows DPAPI 独立绑定所有者、服务、凭据与地址，页面只获得引用。关闭编辑会话时清理临时密文并取消正在进行的测试。[原生命令](../../src-tauri/src/agent/provider.rs) · [输入窗口](../../src-tauri/src/agent/key_dialog.rs) · [存储](../../src-tauri/src/agent/provider/store.rs)
 - 点击「测试连接」才会向已展示的目标发送固定的非流式 Responses 请求，可能产生费用。基础地址如 `https://api.openai.com/v1`，程序自动追加 `/responses`。远程站验证 HTTPS，仅回环允许 HTTP。测试限时 20 秒，拒绝重定向，按密钥记录最近测试时间、结果和成功时的延迟。用回环模拟站验证失败路径，真机另查原生录入、取消、保存并重启后再次测试。[连接实现](../../src-tauri/src/agent/provider/connection.rs) · [原生用例](../../src-tauri/src/agent/provider/tests.rs)
 - `npm run test:module -- agent` 覆盖[页面与模拟桥接](../../tests/agent.spec.ts)、窄窗键盘、焦点和暗色主题。改导航时联测 `shell`。在 Windows 运行 `cargo test --manifest-path src-tauri/Cargo.toml --release --locked agent::` 验证异常情况。安装了签名版 Codex 后用 `cargo test --manifest-path src-tauri/Cargo.toml --release --locked local_codex_handshake -- --ignored --nocapture` 实测。仅在该测试中可用 `AYE_TEST_CODEX_EXE` 指定原生程序的绝对路径。真实界面另查选择、取消、重试、错误文件、中文路径与焦点。

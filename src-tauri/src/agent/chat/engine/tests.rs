@@ -185,6 +185,7 @@ fn local_codex_project_plan() {
             account: None,
             provider_id: "sample".into(),
             revision: 1,
+            context_window: None,
             profile: ChatProfile {
                 credential_id: "sample-key".into(),
                 base_url,
@@ -345,6 +346,16 @@ fn fake_site(listener: TcpListener, second_site: bool, paired: std::sync::Arc<st
 }
 
 #[test]
+fn managed_config_enables_compaction_only_for_a_configured_window() {
+    let defaults = config("https://example.test/v1", None);
+    assert!(!defaults.contains("model_context_window"));
+    assert!(!defaults.contains("model_auto_compact_token_limit"));
+    let configured = config("https://example.test/v1", Some(32768));
+    assert!(configured
+        .starts_with("model_context_window = 32768\nmodel_auto_compact_token_limit = 26214\n"));
+}
+
+#[test]
 #[ignore = "Requires a signed local Windows Codex installation, contacts only a loopback fixture"]
 fn local_codex_chat() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -359,6 +370,7 @@ fn local_codex_chat() {
             account: None,
             provider_id: "demo".into(),
             revision: 1,
+            context_window: None,
             profile: ChatProfile {
                 credential_id: "demo-key".into(),
                 base_url: format!("http://{}/v1", listener.local_addr().unwrap()),
@@ -421,6 +433,7 @@ async fn timeout_test(mut target: ChatTarget, other_url: String) {
                 account: None,
                 provider_id: "second".into(),
                 revision: 1,
+                context_window: None,
                 profile: ChatProfile {
                     credential_id: "other-key".into(),
                     base_url: other_url.clone(),

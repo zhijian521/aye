@@ -76,11 +76,11 @@ onMounted(loadRoster)
 </script>
 
 <template>
-  <SurfacePanel v-if="loading" variant="quiet" role="status" class="plan-note">正在读取角色档案…</SurfacePanel>
-  <SurfacePanel v-else-if="error" variant="quiet" role="alert" class="plan-actions"><span>{{ error }}</span><Button size="sm" @click="loadRoster">重试</Button></SurfacePanel>
-  <SurfacePanel v-else-if="!draft || !layout" variant="quiet" class="plan-note">先在角色页添加角色，即可带入养成数据。</SurfacePanel>
+  <SurfacePanel v-if="loading" variant="raised" role="status" class="plan-note">正在读取角色档案…</SurfacePanel>
+  <SurfacePanel v-else-if="error" variant="raised" role="alert" class="plan-actions"><span>{{ error }}</span><Button size="sm" @click="loadRoster">重试</Button></SurfacePanel>
+  <SurfacePanel v-else-if="!draft || !layout" variant="raised" class="plan-note">先在角色页添加角色，即可带入养成数据。</SurfacePanel>
   <div v-else class="plan">
-    <SurfacePanel variant="glass" class="plan-toolbar">
+    <SurfacePanel variant="raised" class="plan-toolbar">
       <div class="plan-actions plan-controls">
         <SelectField :model-value="member" label="计算角色" :options="roster.map(role => ({ value: role.id, label: profileLabel(role, roster) }))" @update:model-value="choose" />
         <TextField v-model="draft.ownedExp" label="现有经验（点）" inputmode="numeric"
@@ -89,7 +89,7 @@ onMounted(loadRoster)
       </div>
       <p v-if="layout.invalidOwned" :id="ownedExpMessageId" class="plan-note plan-error">现有经验需为有效的非负整数</p>
     </SurfacePanel>
-    <ToolSection title="总消耗" variant="glass" aria-live="polite">
+    <ToolSection title="总消耗" variant="raised" aria-live="polite">
       <InlineNotice v-if="layout.skipped" tone="warning" role="status">
         {{ layout.skipped }} 个项目的输入无效，以下只汇总有效项目。
       </InlineNotice>
@@ -122,7 +122,7 @@ onMounted(loadRoster)
       </template>
     </ToolSection>
     <div class="plan-groups">
-      <ToolSection v-for="group in groups" :key="group.id" :title="group.name">
+      <ToolSection v-for="group in groups" :key="group.id" :title="group.name" variant="raised">
         <template v-if="group.remove" #actions>
           <Button size="sm" variant="ghost" :aria-label="`删除${group.name}计算卡片`" @click="removeSkill(group.id)"><TrashIcon class="zj-icon" aria-hidden="true" /></Button>
         </template>
@@ -138,7 +138,7 @@ onMounted(loadRoster)
           <p v-if="issue" :id="rowMessageId(line.key)" class="plan-note plan-error">{{ issue }}</p>
         </div>
       </ToolSection>
-      <SurfacePanel v-if="skills.length" variant="quiet" class="plan-actions plan-controls plan-add">
+      <SurfacePanel v-if="skills.length" variant="raised" class="plan-actions plan-controls plan-add">
         <SelectField v-model="skill" :options="skills" placeholder="选择辅助技能" label="新增辅助技能计算" />
         <Button size="sm" :disabled="!skill" @click="addSkill"><template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>新增</Button>
       </SurfacePanel>
@@ -153,8 +153,7 @@ onMounted(loadRoster)
 .plan, .plan-groups { display: grid; gap: 12px; }
 .plan-groups { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
 .plan-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
-.plan-toolbar, .plan-add { --zj-panel-padding: var(--mh-tool-section-padding, 12px); }
-.plan-toolbar { display: grid; gap: 6px; }
+.plan-toolbar { display: grid; gap: var(--zj-space-md); }
 .plan-add { align-self: start; }
 .plan-controls { --plan-control-size: max(36px, var(--zj-control-height)); }
 .plan-controls > :deep(.zj-field) {

@@ -149,7 +149,7 @@ onMounted(load)
       <p v-else-if="loading" role="status">{{ t('fantasy.link.loading') }}</p>
       <EmptyState v-else-if="!profiles.length" class="empty-page" role="status" :title="t('fantasy.roster.empty')" />
       <div v-else class="character-grid">
-        <SurfacePanel v-for="character in profiles" :key="character.draft.id" as="section" variant="glass"
+        <SurfacePanel v-for="character in profiles" :key="character.draft.id" as="section" variant="raised"
           class="character-card" :data-character-id="character.draft.id" @focusin="rememberCharacter(character.draft.id)"
           :aria-label="t('fantasy.roster.region', { name: profileLabel(character.draft, roles) })">
           <CharacterHeader :draft="character.draft" @edit="editor?.openEditor(character, cardPanes[character.draft.id])" @history="openHistory(character)"

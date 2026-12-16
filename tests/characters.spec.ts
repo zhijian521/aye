@@ -201,7 +201,7 @@ test('character cards fit standard attributes, align tabs and scroll extra recor
   const second = section.getByRole('region', { name: '清溪 · 长安城 · p1的角色档案' })
   const third = section.getByRole('region', { name: '清溪 · 长安城 · p2的角色档案' })
   await expect(cards).toHaveCount(3)
-  await expect(first).toHaveClass(/\bis-glass\b/)
+  await expect(first).toContainClass('is-raised')
   await expect(second.getByRole('button', { name: '编辑', exact: true })).toBeVisible()
   await expect(first.getByRole('tab', { name: '属性' })).toHaveAttribute('aria-selected', 'true')
   const experience = first.getByRole('button', { name: /人物经验/ })

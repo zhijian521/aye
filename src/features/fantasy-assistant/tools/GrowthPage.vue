@@ -94,7 +94,7 @@ const outcome = computed(() => {
       <GrowthPlan :store="characterStore" />
     </div>
     <div v-show="mode === 'single'" class="growth-single">
-      <SurfacePanel class="growth-directory" variant="glass">
+      <SurfacePanel class="growth-directory" variant="raised">
         <div class="growth-picker">
           <span aria-hidden="true">计算类别</span>
           <SegmentedControl :model-value="category" label="计算类别" :options="categoryOptions" @update:model-value="chooseCategory" />
@@ -105,7 +105,7 @@ const outcome = computed(() => {
         </div>
       </SurfacePanel>
       <div class="growth-layout">
-        <ToolSection class="growth-card" :title="projectName ?? ''" :hint="inputHint">
+        <ToolSection class="growth-card" :title="projectName ?? ''" :hint="inputHint" variant="raised">
           <div class="growth-inputs">
             <SelectField v-if="hasSubtype" v-model="subtype" :label="subtypeLabels[project]" :options="subtypes" />
             <TextField v-for="(field, index) in fields" :key="`${selected}:${field.label}`" :model-value="values[index] ?? ''" :label="field.label"
@@ -113,7 +113,7 @@ const outcome = computed(() => {
               inputmode="numeric" @update:model-value="setValue(index, $event)" />
           </div>
         </ToolSection>
-        <ToolSection title="计算结果" :hint="projectHints[project][1]" variant="glass" class="growth-card growth-results" aria-live="polite">
+        <ToolSection title="计算结果" :hint="projectHints[project][1]" variant="raised" class="growth-card growth-results" aria-live="polite">
           <p v-if="outcome.error" role="alert">{{ outcome.error }}</p>
           <template v-else-if="outcome.result">
             <dl class="growth-amounts">
@@ -135,7 +135,7 @@ const outcome = computed(() => {
 <style scoped>
 .growth-page, .growth-single { display: grid; gap: 12px; }
 .growth-page { container: growth / inline-size; }
-.growth-directory { display: grid; justify-items: start; gap: 10px; --zj-panel-padding: var(--mh-tool-section-padding, 12px); }
+.growth-directory { display: grid; justify-items: start; gap: var(--zj-space-md); }
 .growth-picker { display: grid; justify-items: start; gap: 4px 12px; min-inline-size: 0; max-inline-size: 100%; align-items: center; }
 .growth-picker > span { color: var(--zj-muted); font-size: 12px; }
 .growth-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: stretch; }

@@ -17,9 +17,13 @@ const year = ref(y)
 const month = ref(m)
 const localized = computed(() => props.locale && props.locale !== 'zh-CN')
 const week = computed(() => {
-  if (!localized.value) return ['一', '二', '三', '四', '五', '六', '日']
-  const format = new Intl.DateTimeFormat(props.locale, { weekday: 'short', timeZone: 'UTC' })
-  return Array.from({ length: 7 }, (_, index) => format.format(dateAt(2024, 1, index + 1)))
+  const format = new Intl.DateTimeFormat(props.locale ?? 'zh-CN', { weekday: 'short', timeZone: 'UTC' })
+  const fullFormat = new Intl.DateTimeFormat(props.locale ?? 'zh-CN', { weekday: 'long', timeZone: 'UTC' })
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = dateAt(2024, 1, index + 1)
+    const short = localized.value ? format.format(date) : ['一', '二', '三', '四', '五', '六', '日'][index]
+    return { short, full: fullFormat.format(date) }
+  })
 })
 const monthFormat = computed(() => new Intl.DateTimeFormat(props.locale, { month: 'short', timeZone: 'UTC', calendar: 'gregory' }))
 const periodLabel = computed(() => {
@@ -33,6 +37,7 @@ function dateAt(y: number, m: number, d: number) {
   date.setUTCFullYear(y, m - 1, d)
   return date
 }
+const dateFormat = computed(() => new Intl.DateTimeFormat(props.locale ?? 'zh-CN', { dateStyle: 'full', timeZone: 'UTC', calendar: 'gregory' }))
 const offset = computed(() => (dateAt(year.value, month.value, 1).getUTCDay() + 6) % 7)
 const period = computed(() => `${String(year.value).padStart(4, '0')}-${pad(month.value)}`)
 // 候选使用输入框本身的约束判定，不重复实现步长基准及跨午夜的时间范围。
@@ -49,6 +54,14 @@ const cells = computed(() => Array.from({ length: props.type === 'month' ? 12 : 
   const value = props.type === 'month' ? `${String(year.value).padStart(4, '0')}-${pad(i + 1)}` : `${period.value}-${pad(i + 1)}`
   return { value, label: props.type === 'month' ? localized.value ? monthFormat.value.format(dateAt(year.value, i + 1, 1)) : `${i + 1} 月` : String(i + 1), disabled: !allowed(value) }
 }))
+const rows = computed(() => {
+  const columns = props.type === 'month' ? 3 : 7
+  const entries: ({ cell: typeof cells.value[number]; index: number } | undefined)[] = cells.value.map((cell, index) => ({ cell, index }))
+  if (props.type === 'date') entries.unshift(...Array.from({ length: offset.value }, () => undefined))
+  while (entries.length % columns) entries.push(undefined)
+  return Array.from({ length: entries.length / columns }, (_, index) => entries.slice(index * columns, (index + 1) * columns))
+})
+const todayValue = props.type === 'month' ? today.slice(0, 7) : today
 const focusedCell = ref('')
 const preferred = computed(() => cells.value.find(c => !c.disabled && c.value === focusedCell.value)?.value ?? cells.value.find(c => !c.disabled && c.value === props.value)?.value ?? cells.value.find(c => !c.disabled && c.value === fallback)?.value ?? cells.value.find(c => !c.disabled)?.value)
 // 从目标位置按原生 step 对齐，不逐日扫描；翻页和键盘共用同一合法值。
@@ -123,11 +136,20 @@ const hours = options(24), minutes = options(60)
       <span aria-live="polite">{{ periodLabel }}</span>
       <button type="button" :aria-label="type === 'month' ? labels?.nextYear ?? '下一年' : labels?.nextMonth ?? '下个月'" :disabled="!nextPage" @click="showPage(nextPage, $event)"><ChevronRightIcon /></button>
     </div>
-    <div ref="grid" class="picker-grid" :class="{ months: type === 'month' }">
-      <template v-if="type === 'date'"><span v-for="w in week" :key="w" class="weekday" aria-hidden="true">{{ w }}</span></template>
-      <button v-for="(cell, i) in cells" :key="cell.value" type="button" :data-value="cell.value" :tabindex="cell.value === preferred ? 0 : -1" @focus="focusedCell = cell.value" :data-initial="cell.value === preferred ? '' : undefined"
-        :style="i === 0 && type === 'date' ? { gridColumnStart: offset + 1 } : undefined" :aria-label="cell.value" :aria-pressed="value === cell.value" :disabled="cell.disabled"
-        @keydown="navigate($event, i)" @click="emit('choose', cell.value)">{{ cell.label }}</button>
+    <div ref="grid" class="picker-grid" :class="{ months: type === 'month' }" role="grid" :aria-label="periodLabel">
+      <div v-if="type === 'date'" role="row" class="weekday-row">
+        <span v-for="day in week" :key="day.short" role="columnheader" class="weekday" :aria-label="day.full"><span aria-hidden="true">{{ day.short }}</span></span>
+      </div>
+      <div v-for="(row, rowIndex) in rows" :key="rowIndex" role="row" class="picker-row">
+        <template v-for="(entry, columnIndex) in row" :key="entry?.cell.value ?? `empty-${rowIndex}-${columnIndex}`">
+          <span v-if="!entry" role="gridcell"></span>
+          <div v-else role="gridcell" :aria-selected="value === entry.cell.value">
+            <button type="button" :data-value="entry.cell.value" :tabindex="entry.cell.value === preferred ? 0 : -1" @focus="focusedCell = entry.cell.value" :data-initial="entry.cell.value === preferred ? '' : undefined"
+              :aria-label="type === 'date' ? dateFormat.format(dateAt(year, month, entry.index + 1)) : entry.cell.value" :aria-pressed="value === entry.cell.value" :aria-current="entry.cell.value === todayValue ? 'date' : undefined" :disabled="entry.cell.disabled"
+              @keydown="navigate($event, entry.index)" @click="emit('choose', entry.cell.value)">{{ entry.cell.label }}</button>
+          </div>
+        </template>
+      </div>
     </div>
   </template>
 </template>
@@ -137,9 +159,11 @@ const hours = options(24), minutes = options(60)
 .picker-heading button, .picker-grid button { display: grid; place-items: center; border: 0; padding: 0; border-radius: 6px; font: inherit; color: inherit; background: transparent; }
 .picker-heading button { inline-size: 28px; block-size: 28px; } .picker-heading svg { width: 15px; height: 15px; }
 .picker-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; margin-block-start: 6px; font-variant-numeric: tabular-nums; }
-.picker-grid.months { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.picker-grid.months { --_picker-columns: 3; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.weekday-row, .picker-row { display: grid; grid-template-columns: repeat(var(--_picker-columns, 7), minmax(0,1fr)); grid-column: 1 / -1; gap: 2px; }
 .picker-grid button { min-block-size: 28px; font-size: 12px; }
 .weekday { padding-block: 4px; text-align: center; color: var(--zj-ui-muted); font-size: 11px; }
+.visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 button:not(:disabled):hover { background: var(--zj-row-hover, #30383518); }
 button[aria-pressed=true], button[aria-pressed=true]:hover { background: var(--zj-button-primary-surface, #414744); color: var(--zj-button-primary-ink, #f2f4f2); }
 button:focus-visible { outline: 2px solid var(--zj-focus); outline-offset: -2px; }

@@ -16,25 +16,36 @@ const props = defineProps<{
 const emit = defineEmits<{ dismiss: [id: number] }>()
 const icons = { info: InfoIcon, success: CircleCheckIcon, warning: WarningIcon, error: CircleCloseIcon }
 const host = useTemplateRef<HTMLElement>('host')
-let actionReturnFocus: HTMLElement | undefined
-let focusedActionId: number | undefined
+const returnFocus = new Map<number, HTMLElement>()
 
 function focusAction(id: number) {
   const action = host.value?.querySelector<HTMLButtonElement>(`[data-message-id="${id}"] .message-action`)
   if (!action) return
   const active = document.activeElement
-  if (active instanceof HTMLElement && !host.value?.contains(active)) actionReturnFocus = active
-  focusedActionId = id
+  if (active instanceof HTMLElement && !host.value?.contains(active) && active !== document.body) returnFocus.set(id, active)
   action.focus({ preventScroll: true })
+}
+
+function rememberReturnFocus(id: number, event: FocusEvent) {
+  const previous = event.relatedTarget
+  if (previous instanceof HTMLElement && !host.value?.contains(previous) && previous !== document.body) returnFocus.set(id, previous)
 }
 
 function deactivateLeavingItem(element: Element) {
   if (!(element instanceof HTMLElement)) return
-  if (element.dataset.messageId === String(focusedActionId)) {
-    if (element.contains(document.activeElement) && actionReturnFocus?.isConnected) actionReturnFocus.focus({ preventScroll: true })
-    focusedActionId = undefined
-    actionReturnFocus = undefined
+  const id = Number(element.dataset.messageId)
+  const activeElement = document.activeElement
+  if (element.contains(activeElement)) {
+    const previous = returnFocus.get(id)
+    if (previous?.isConnected) previous.focus({ preventScroll: true })
+    if (document.activeElement === activeElement) {
+      const remainingIds = new Set(props.queue.items.value.map(item => String(item.id)))
+      const next = [...(host.value?.querySelectorAll<HTMLElement>('.message-item') ?? [])]
+        .find(item => item !== element && !item.inert && remainingIds.has(item.dataset.messageId ?? ''))?.querySelector<HTMLButtonElement>('.message-close')
+      if (next) next.focus({ preventScroll: true })
+    }
   }
+  returnFocus.delete(id)
   element.inert = true
 }
 
@@ -62,7 +73,7 @@ function dismiss(id: number) {
     <TransitionGroup name="message" tag="div" class="message-stack" @before-leave="deactivateLeavingItem">
       <div v-for="item in queue.items.value" :key="item.id" class="message-item" :class="{ 'has-action': item.action }" :data-message-id="item.id" :data-tone="item.tone"
         @pointerenter="queue.pause(item.id)" @pointerleave="resumeIfIdle(item.id, $event)"
-        @focusin="queue.pause(item.id)" @focusout="resumeIfIdle(item.id, $event)">
+        @focusin="queue.pause(item.id); rememberReturnFocus(item.id, $event)" @focusout="resumeIfIdle(item.id, $event)">
         <component :is="icon ?? icons[item.tone]" class="zj-icon message-icon" aria-hidden="true" />
         <span class="message-text" aria-hidden="true">{{ item.text }}</span>
         <Button v-if="item.action" class="message-action" size="sm" variant="ghost" @click="item.action.onClick($event)">{{ item.action.label }}</Button>

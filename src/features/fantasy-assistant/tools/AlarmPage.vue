@@ -3,9 +3,10 @@ import { activeLocale, t } from '../../../localization'
 import { datePickerLabels } from '../../../localization/date-picker'
 import { computed, ref, useId } from 'vue'
 import {
-  Button, Checkbox, ConfirmDialog, DateTimeField, Dialog, PageHeading, SectionHeader, SegmentedControl,
-  StatusBadge, SurfacePanel, Switch, TextField,
+  Button, Checkbox, ConfirmDialog, DateTimeField, Dialog, IconButton, PageHeading, SegmentedControl,
+  StatusBadge, SurfacePanel, Switch, TextField, vTooltip,
 } from '../../../ui'
+import { PencilIcon, TrashIcon } from '../../../ui/icons'
 import { alarmLeadMs, alarmRepeats, alarmWeekdays, nextAlarmAt } from './alarms'
 import type { Alarm, Alarms, Repeat } from './alarms'
 import { chinaDay } from './calendar'
@@ -200,22 +201,24 @@ function soon(item: Alarm) {
     <p v-if="error || (!open && message)" role="alert">{{ error || message }}</p>
     <ul v-if="rows.length" class="mh-tool-cards mh-tool-list" :aria-label="t('fantasy.alarms.list')">
       <li v-for="item in rows" :key="item.id">
-        <SurfacePanel as="article" variant="raised" class="mh-tool-panel">
-          <header class="mh-tool-head">
-            <time class="mh-tool-time alarm-time" :datetime="new Date(item.at).toISOString()">{{ cardTime(item) }}</time>
+        <SurfacePanel as="article" variant="raised" class="alarm-card">
+          <header class="alarm-card-head">
+            <h2 :title="displayName(item)">{{ displayName(item) }}</h2>
             <Switch :label="t('fantasy.alarms.enableName', { name: displayName(item) })" hide-label
               :model-value="item.enabled" @update:model-value="toggle(item)" @change="syncSwitch($event, item.id)" />
           </header>
-          <SectionHeader class="alarm-card-title" :title="displayName(item)" />
-          <small>{{ cardDetails(item) }}</small>
-          <footer class="mh-tool-head">
+          <div class="alarm-card-schedule">
+            <time class="mh-tool-time alarm-time" :datetime="new Date(item.at).toISOString()">{{ cardTime(item) }}</time>
+            <small>{{ cardDetails(item) }}</small>
+          </div>
+          <footer class="alarm-card-foot">
             <StatusBadge :tone="soon(item) ? 'warning' : 'neutral'">{{ cardStatus(item) }}</StatusBadge>
-            <div class="mh-tool-actions">
-              <Button size="sm" variant="ghost" :aria-label="t('fantasy.alarms.editName', { name: displayName(item) })" @click="edit(item)">
-                {{ t('common.edit') }}
-              </Button>
-              <Button size="sm" variant="ghost" :aria-label="t('fantasy.alarms.deleteName', { name: displayName(item) })"
-                @click="removing = item; message = ''; open = true">{{ t('fantasy.alarms.remove') }}</Button>
+            <div class="alarm-card-actions">
+              <IconButton v-tooltip="t('common.edit')" size="sm" :icon="PencilIcon" aria-haspopup="dialog"
+                :label="t('fantasy.alarms.editName', { name: displayName(item) })" @click="edit(item)" />
+              <IconButton v-tooltip="t('fantasy.alarms.remove')" size="sm" :icon="TrashIcon" aria-haspopup="dialog"
+                :label="t('fantasy.alarms.deleteName', { name: displayName(item) })"
+                @click="removing = item; message = ''; open = true" />
             </div>
           </footer>
         </SurfacePanel>
@@ -271,9 +274,38 @@ function soon(item: Alarm) {
 <style src="./tools.css" scoped></style>
 
 <style scoped>
-.mh-tool-panel { gap: var(--zj-space-md); padding: var(--zj-space-lg); }
-.alarm-time { font-size: 25px; }
-.alarm-card-title { --zj-section-heading-size: var(--zj-text-section); }
+.alarm-card {
+  --zj-panel-padding: var(--zj-space-md);
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  gap: var(--zj-space-sm);
+  block-size: 100%;
+}
+.alarm-card-head, .alarm-card-foot {
+  display: grid;
+  align-items: center;
+  gap: var(--zj-space-sm);
+}
+.alarm-card-head { grid-template-columns: minmax(0, 1fr) auto; }
+.alarm-card-head h2 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--zj-text-section);
+  font-weight: 400;
+  line-height: 1.35;
+}
+.alarm-card-schedule {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--zj-space-sm);
+}
+.alarm-time { font-size: 24px; line-height: 1.15; white-space: nowrap; }
+.alarm-card-schedule small { color: var(--zj-ui-muted); font-size: var(--zj-text-caption); line-height: 1.35; overflow-wrap: anywhere; }
+.alarm-card-foot { grid-template-columns: minmax(0, 1fr) auto; justify-items: start; align-self: end; }
+.alarm-card-actions { display: flex; gap: var(--zj-space-xs); }
 .alarm-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 .alarm-empty p { margin: 0; }
 .alarm-form, .alarm-when { display: grid; gap: 10px; }

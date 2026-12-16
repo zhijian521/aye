@@ -480,8 +480,9 @@ fn defaults_are_explicit_and_disabling_a_service_or_key_never_falls_back() {
         key_id: b.credential_id.clone(),
         version: 1,
     };
-    assert!(store::manage(&mut db, "other", &pick, Action::Default).is_err());
-    store::manage(&mut db, owner, &pick, Action::Default).unwrap();
+    assert!(store::manage(&mut db, "other", &pick, Action::Toggle).is_err());
+    let disabled = store::manage(&mut db, owner, &pick, Action::Toggle).unwrap();
+    assert_eq!(disabled, vec![a.id.clone()]);
     pick.version += 1;
     let current = store::load(&db, owner).unwrap().unwrap();
     assert_eq!(current.id, b.id);
@@ -499,12 +500,10 @@ fn defaults_are_explicit_and_disabling_a_service_or_key_never_falls_back() {
     store::manage(&mut db, owner, &pick, Action::Toggle).unwrap();
     pick.version += 1;
     assert!(store::load(&db, owner).unwrap().is_none());
-    assert!(store::manage(&mut db, owner, &pick, Action::Default).is_err());
-    store::manage(&mut db, owner, &pick, Action::Toggle).unwrap();
+    let disabled = store::manage(&mut db, owner, &pick, Action::Toggle).unwrap();
+    assert!(disabled.is_empty());
     pick.version += 1;
-    assert!(store::load(&db, owner).unwrap().is_none());
-    store::manage(&mut db, owner, &pick, Action::Default).unwrap();
-    pick.version += 1;
+    assert_eq!(store::load(&db, owner).unwrap().unwrap().id, b.id);
     store::manage(&mut db, owner, &pick, Action::ToggleKey).unwrap();
     pick.version += 1;
     assert!(store::selected(&db, owner, &pick).is_err());
@@ -559,7 +558,8 @@ fn adding_and_rotating_spare_keys_preserves_primary_and_rolls_back_alias_conflic
     let current = store::load(&db, owner).unwrap().unwrap();
     assert_eq!(current.credential_id, primary.credential_id);
     pick.key_id = rotated.credential_id;
-    store::manage(&mut db, owner, &pick, Action::Default).unwrap();
+    let disabled = store::manage(&mut db, owner, &pick, Action::Default).unwrap();
+    assert!(disabled.is_empty());
     pick.version += 1;
     let current = store::load(&db, owner).unwrap().unwrap();
     assert_eq!(current.revision, 2);
@@ -736,17 +736,19 @@ fn chat_resolves_explicit_keys_and_freezes_each_request_across_default_changes()
         version: 1,
         key_id: b.credential_id.clone(),
     };
-    store::manage(&mut db, owner, &pick, Action::Default).unwrap();
+    let disabled = store::manage(&mut db, owner, &pick, Action::Default).unwrap();
+    assert_eq!(disabled, vec![a.id.clone()]);
     state.with("editor", &client, Editor::refresh).unwrap();
     assert!(matches!(resolve(&a.id, &choice), Err(Error::Stale)));
+    choice.version = 1;
+    assert!(matches!(resolve(&a.id, &choice), Err(Error::Stale)));
     choice.version = 2;
-    let resumed = resolve(&a.id, &choice).unwrap();
-    assert!(!resumed.images);
-    assert!(resumed.binding == frozen.binding);
+    choice.credential_id = b.credential_id.clone();
+    let switched = resolve(&b.id, &choice).unwrap();
+    assert!(switched.binding != frozen.binding);
+    assert!(switched.key.as_slice() == b"synthetic-b");
     assert_eq!(frozen.binding.profile.model, "custom");
     assert_eq!(frozen.binding.profile.base_url, "https://a.example");
-    assert!(resumed.key.as_slice() == b"synthetic-a");
-    choice.credential_id = b.credential_id;
     let other = resolve(&b.id, &choice).unwrap();
     assert!(other.binding != frozen.binding);
     assert!(other.key.as_slice() == b"synthetic-b");

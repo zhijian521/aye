@@ -207,7 +207,7 @@ pub struct Selection {
     key_id: String,
 }
 
-#[derive(Deserialize, PartialEq)]
+#[derive(Deserialize, PartialEq, Clone, Copy)]
 #[serde(rename_all = "camelCase")]
 pub enum Action {
     Default,
@@ -249,14 +249,14 @@ impl Editor {
                 bound.as_ref() == selection && p.credential_id == credential_id
             }) {
                 if let Some(selection) = selection {
-                    store::check_enabled(&store::open(&self.path)?, &self.owner, selection)?;
+                    store::check_editable(&store::open(&self.path)?, &self.owner, selection)?;
                 }
                 pending.clone()
             } else {
                 let selection = selection
                     .filter(|s| s.key_id == credential_id)
                     .ok_or(Error::KeyRequired)?;
-                store::selected(&store::open(&self.path)?, &self.owner, selection)?
+                store::editable(&store::open(&self.path)?, &self.owner, selection)?
             };
         if provider.draft.base_url != draft.base_url {
             return Err(Error::KeyRequired);
@@ -548,7 +548,7 @@ pub fn copy_agent_key(
             bound.as_ref() == selection.as_ref() && provider.credential_id == credential_id
         }) {
             if let Some(selection) = selection.as_ref() {
-                store::check_enabled(&store::open(&editor.path)?, &editor.owner, selection)?;
+                store::check_editable(&store::open(&editor.path)?, &editor.owner, selection)?;
             }
             return pending.open_key(&editor.owner);
         }
@@ -556,7 +556,7 @@ pub fn copy_agent_key(
             .as_ref()
             .filter(|item| item.key_id == credential_id)
             .ok_or(Error::KeyRequired)?;
-        store::selected(&store::open(&editor.path)?, &editor.owner, selection)?
+        store::editable(&store::open(&editor.path)?, &editor.owner, selection)?
             .open_key(&editor.owner)
     })?;
     clipboard::copy(window.hwnd().map_err(|_| Error::Clipboard)?, &key)
@@ -579,12 +579,11 @@ pub async fn test_agent_provider(
         }
         let provider = editor.resolve(draft.validate()?, &credential_id, selection.as_ref())?;
         if image {
-            if !selection
+            let selection = selection
                 .as_ref()
-                .is_some_and(|s| s.key_id == credential_id)
-            {
-                return Err(Error::KeyRequired);
-            }
+                .filter(|s| s.key_id == credential_id)
+                .ok_or(Error::KeyRequired)?;
+            store::selected(&store::open(&editor.path)?, &editor.owner, selection)?;
             editor.vision = None;
         }
         let key = provider.open_key(&editor.owner)?;
@@ -612,7 +611,7 @@ pub async fn test_agent_provider(
         let tested = store::TestResult::now(result.as_ref().ok().copied())?;
         if let Some(selection) = selection.as_ref().filter(|s| s.key_id == credential_id) {
             let db = store::open(&editor.path)?;
-            let saved = store::selected(&db, &editor.owner, selection)?;
+            let saved = store::editable(&db, &editor.owner, selection)?;
             if saved.draft == provider.draft {
                 store::tested(&db, &editor.owner, &saved, &tested)?;
             }
@@ -717,19 +716,22 @@ pub fn manage_agent_provider(
         if editor.testing.is_some() {
             return Err(Error::Stale);
         }
-        let revoke = match action {
-            Action::Default => None,
-            Action::Toggle | Action::Delete => Some(None),
-            Action::ToggleKey | Action::DeleteKey => Some(Some(selection.key_id.as_str())),
-        };
-        store::manage(
+        let disabled = store::manage(
             &mut store::open(&editor.path)?,
             &editor.owner,
             &selection,
             action,
         )?;
-        if let Some(key) = revoke {
-            chats.revoke(&editor.owner, &selection.id, key);
+        match action {
+            Action::Default | Action::Toggle => {
+                for provider in disabled {
+                    chats.revoke(&editor.owner, &provider, None);
+                }
+            }
+            Action::Delete => chats.revoke(&editor.owner, &selection.id, None),
+            Action::ToggleKey | Action::DeleteKey => {
+                chats.revoke(&editor.owner, &selection.id, Some(&selection.key_id));
+            }
         }
         editor.refresh()
     })

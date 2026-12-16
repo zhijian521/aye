@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 
 import { providerError, reasoningEfforts, type AgentAccount, type AgentProvider, type ProviderAction, type ProviderCatalog,
   type ModelSettings, type PortableProvider, type ProviderCloudApi, type ProviderDraft, type ProviderError, type SavedProvider, type Service } from '../../contracts/agent-provider'
 import { activeLocale, formatDateTime, t } from '../../localization'
-import { ActionMenu, Button, Checkbox, ConfirmDialog, Dialog, IconButton, SearchField, InlineNotice, SectionHeader, SelectField, StatusBadge, SurfacePanel, TextField, ZhijianIcons, vTooltip } from '../../ui'
+import { Button, Checkbox, ConfirmDialog, Dialog, IconButton, InlineNotice, PageHeading, SearchField, SectionHeader, SelectField, StatusBadge, SurfacePanel, Switch, TextField, ZhijianIcons, vTooltip } from '../../ui'
 import { efforts, modelSettings, normalizeBase, validModels, validContextWindow } from './provider-settings'
 import ProviderCloudDialog from './ProviderCloudDialog.vue'
 
@@ -36,6 +36,8 @@ const form = ref(empty())
 const catalog = ref<ProviderCatalog>()
 const services = computed(() => catalog.value?.services ?? [])
 const active = computed(() => catalog.value?.provider ?? null)
+const pendingActiveId = ref<string | null>()
+const activeId = computed(() => pendingActiveId.value ?? active.value?.id ?? '')
 const editId = computed(() => catalog.value?.editId ?? '')
 const serviceId = ref('')
 const editing = ref(true)
@@ -90,7 +92,7 @@ const dirty = computed(() => {
       return row.model !== id || row.effort !== settings.effort || row.context !== String(settings.contextWindow ?? '')
     })
 })
-const locked = computed(() => !!busy.value || service.value?.enabled === false || key.value?.enabled === false)
+const locked = computed(() => !!busy.value)
 const canConnect = computed(() => !locked.value && !!(baseUrl.value && form.value.name.trim())
   && !invalidSecret.value && !!(secret.value.trim() || credentialId.value))
 const ready = computed(() => canConnect.value && !!rows.value.length && !invalidModels.value && !invalidContext.value)
@@ -98,25 +100,20 @@ const canManage = computed(() => !busy.value && !dirty.value)
 const invalidUrl = computed(() => !!form.value.baseUrl.trim() && !baseUrl.value)
 const storedKey = computed(() => !!credentialId.value && !secret.value)
 const canCopy = computed(() => !locked.value && !invalidSecret.value && !!(secret.value.trim() || credentialId.value))
-const keyOptions = computed(() => (managedService.value?.keys ?? []).map(item => ({ value: item.id,
-  label: [item.alias, tag(item.enabled, item.id === active.value?.credentialId)].filter(Boolean).join(' · '),
-})))
+const keyOptions = computed(() => (managedService.value?.keys ?? []).map(item => ({ value: item.id, label: [item.alias, !item.enabled ? t('agent.disabled') : '', item.id === managedService.value?.credentialId ? t('agent.default') : ''].filter(Boolean).join(' · ') })))
 const effortOptions = computed(() => efforts.map(value => ({ value, label: t(`agent.effort.${value}`) })))
-const availableModels = computed(() => models.value.filter(id => !modelIds.value.includes(id)))
-const matchingModels = computed(() => availableModels.value.filter(value => value.toLowerCase().includes(query.value.trim().toLowerCase())))
+const addedModels = computed(() => new Set(modelIds.value.filter(id => validModels([id]))))
+const modelOptions = computed(() => [...new Set([...models.value, ...addedModels.value])])
+const matchingModels = computed(() => {
+  const search = query.value.trim().toLowerCase()
+  return modelOptions.value.filter(id => id.toLowerCase().includes(search))
+})
 const modelSlots = computed(() => maxModels - rows.value.length)
 const tested = computed(() => {
-  const last = managedKey.value
-  if (!last?.testedAt) return ''
-  const status = last.latency === null ? t('agent.testFailed') : t('agent.connected', { ms: last.latency })
-  return [formatDateTime(new Date(last.testedAt).toISOString()), status].join(' · ')
+  if (!managedKey.value?.testedAt) return ''
+  const status = managedKey.value.latency === null ? t('agent.testFailed') : t('agent.connected', { ms: managedKey.value.latency })
+  return [formatDateTime(new Date(managedKey.value.testedAt).toISOString()), status].join(' · ')
 })
-
-function tag(enabled: boolean, selected: boolean) {
-  if (!enabled) return t('agent.disabled')
-  return selected ? t('agent.default') : ''
-}
-
 watch([catalog, dirty, busy], () => {
   emit('target', editId.value, active.value, dirty.value || !!busy.value, catalog.value)
 }, { immediate: true })
@@ -145,7 +142,7 @@ function closeModelDialog() {
 }
 
 function addSelectedModels() {
-  rows.value.push(...availableModels.value.filter(id => selectedModels.value.has(id))
+  rows.value.push(...models.value.filter(id => selectedModels.value.has(id) && !addedModels.value.has(id))
     .slice(0, modelSlots.value).map(id => newRow(id)))
   closeModelDialog()
 }
@@ -171,7 +168,7 @@ function choose(item?: Service, selectedKey?: string) {
   rows.value = rowsFor(item)
   secret.value = ''
   copied.value = false
-  keyId.value = selectedKey ?? (item?.credentialId || item?.keys[0]?.id || '')
+  keyId.value = selectedKey ?? usableKey(item)?.id ?? ''
   pending.value = undefined
   latency.value = undefined
   closeModelDialog()
@@ -243,19 +240,28 @@ onBeforeUnmount(close)
 
 async function manage(action: ProviderAction, item: Service, selectedKey?: string) {
   if (!canManage.value) return
-  const selected = { id: item.id, version: item.version, keyId: selectedKey ?? item.credentialId }
+  const selected = { id: item.id, version: item.version, keyId: selectedKey ?? usableKey(item)?.id ?? '' }
   const current = generation
   busy.value = 'manage'
   error.value = undefined
+  if (action === 'default') pendingActiveId.value = item.id
+  if (action === 'toggle') pendingActiveId.value = active.value?.id === item.id ? '' : item.id
   try {
     const updated = await props.provider.manage(editId.value, selected, action)
     if (current !== generation) return
     catalog.value = updated
-    if (selectedKey === undefined) {
-      restore(item.id)
+    pendingActiveId.value = undefined
+    if (action === 'default') {
+      if (!keyManager.value) {
+        restore(item.id, selectedKey)
+        editing.value = false
+        void focusCardAction()
+      }
+    } else if (action === 'delete' || action === 'toggle') {
+      restore(action === 'toggle' && updated.provider?.id === item.id ? undefined : item.id)
       editing.value = !updated.services.length
       void focusCardAction()
-    } else {
+    } else if (selectedKey && (action === 'toggleKey' || action === 'deleteKey')) {
       const updatedService = updated.services.find(entry => entry.id === item.id)
       if (keyManager.value?.serviceId === item.id && !updatedService?.keys.some(entry => entry.id === selectedKey)) {
         keyManager.value.keyId = updatedService?.credentialId || updatedService?.keys[0]?.id || ''
@@ -267,31 +273,34 @@ async function manage(action: ProviderAction, item: Service, selectedKey?: strin
       }
     }
   } catch (reason) {
+    pendingActiveId.value = undefined
     if (current === generation) error.value = providerError(reason)
   } finally {
     if (current === generation) busy.value = undefined
   }
 }
 
-function cardActions(item: Service) {
-  return [
-    { id: 'toggle', label: t(item.enabled ? 'agent.disableService' : 'agent.enableService'),
-      icon: item.enabled ? ZhijianIcons.CircleCloseIcon : ZhijianIcons.CircleCheckIcon },
-    { id: 'keys', label: t('agent.manageKeys'), icon: ZhijianIcons.ShieldCheckIcon },
-    { id: 'delete', label: t('agent.delete'), icon: ZhijianIcons.TrashIcon },
-  ]
+function usableKey(item?: Service) {
+  return item?.keys.find(key => key.enabled && key.id === item.credentialId)
+    ?? item?.keys.find(key => key.enabled)
 }
 
-function selectAction(action: string, item: Service) {
-  if (action === 'toggle') void manage('toggle', item)
-  if (action === 'keys') {
-    error.value = undefined
-    keyManager.value = { serviceId: item.id, keyId: (serviceId.value === item.id && keyId.value) || item.credentialId || item.keys[0]?.id || '' }
+function switchProvider(item: Service) {
+  if (item.id === active.value?.id) void manage('toggle', item)
+  else {
+    const credential = usableKey(item)
+    if (credential) void manage('default', item, credential.id)
   }
-  if (action === 'delete') {
-    deleteTarget.value = item
-    confirming.value = 'delete'
-  }
+}
+
+function openDelete(item: Service) {
+  deleteTarget.value = item
+  confirming.value = 'delete'
+}
+
+function openKeys(item: Service) {
+  error.value = undefined
+  keyManager.value = { serviceId: item.id, keyId: keyId.value || usableKey(item)?.id || item.keys[0]?.id || '' }
 }
 
 function editKey(id: string) {
@@ -307,7 +316,9 @@ function confirm() {
   confirming.value = undefined
   if (action === 'address') void run('save')
   else if (action === 'delete' && deleteTarget.value) void manage(action, deleteTarget.value)
-  else if (action === 'deleteKey' && managedService.value && managedKey.value) void manage(action, managedService.value, managedKey.value.id)
+  else if (action === 'deleteKey' && managedService.value && managedKey.value) {
+    void manage(action, managedService.value, managedKey.value.id)
+  }
   deleteTarget.value = undefined
 }
 
@@ -413,41 +424,40 @@ async function run(action: 'test' | 'models' | 'save') {
 
 <template>
   <section ref="panel" class="agent-provider" :aria-label="t('agent.services')">
-    <div v-if="editId && (services.length || cloud)" class="toolbar">
-      <Button v-if="cloud" size="sm" variant="ghost" :disabled="!!busy || dirty" @click="cloudOpen = true">{{ t('agent.cloud.title') }}</Button>
-      <Button v-if="services.length" size="sm" :disabled="!!busy || dirty" @click="choose(); focusField(0)">
-        <template #icon><ZhijianIcons.PlusIcon class="zj-icon" /></template>{{ t('agent.newService') }}
-      </Button>
-    </div>
+    <PageHeading class="provider-heading" :title="t('agent.services')">
+      <template v-if="editId && (services.length || cloud)" #actions>
+        <Button v-if="cloud" size="sm" variant="ghost" :disabled="!!busy || dirty" @click="cloudOpen = true">{{ t('agent.cloud.title') }}</Button>
+        <Button v-if="services.length" size="sm" :disabled="!!busy || dirty" @click="choose(); focusField(0)">
+          <template #icon><ZhijianIcons.PlusIcon class="zj-icon" /></template>{{ t('agent.addProvider') }}
+        </Button>
+      </template>
+    </PageHeading>
     <p v-if="busy === 'open'" role="status">{{ t('agent.loading') }}</p>
     <template v-if="editId">
       <p v-if="!account && !services.length">{{ t('agent.guestScope') }}</p>
       <div v-if="services.length && !active" role="status"><p>{{ t('agent.noDefault') }}</p></div>
       <SurfacePanel v-for="item in serviceId || !editing ? services : [...services, null]" :key="item?.id ?? 'new'"
-        as="article" variant="raised" class="provider-card" :class="{ 'is-active': item && item.id === active?.id }"
+        as="article" variant="raised" class="provider-card"
         :aria-label="item?.name ?? t('agent.newService')" :data-selected="!!item && item.id === serviceId">
         <SectionHeader as="h3" :title="item?.name ?? t('agent.newService')" :description="item?.baseUrl">
-          <template v-if="item && (!item.enabled || item.id === active?.id)" #badge>
-            <StatusBadge dot :tone="item.enabled ? 'success' : 'neutral'">{{ t(item.enabled ? 'agent.inUse' : 'agent.disabled') }}</StatusBadge>
+          <template v-if="item && item.id === activeId" #badge>
+            <StatusBadge dot tone="success">{{ t('agent.inUse') }}</StatusBadge>
           </template>
           <template v-if="item" #actions>
-            <Button v-if="item.id !== active?.id && item.enabled && item.keys.some(key => key.id === item.credentialId && key.enabled)"
-              size="sm" :disabled="!canManage" @click="manage('default', item)">{{ t('agent.useProvider') }}</Button>
+            <Switch hide-label :label="t('agent.providerSwitch', { name: item.name })" :model-value="item.id === activeId"
+              :disabled="!canManage || (item.id !== activeId && !usableKey(item))"
+              @update:model-value="switchProvider(item)" />
             <IconButton size="sm" :disabled="!canManage" data-edit-provider :icon="editing && serviceId === item.id ? ZhijianIcons.CloseIcon : ZhijianIcons.PencilIcon"
               :label="t(editing && serviceId === item.id ? 'agent.closeEditor' : 'common.edit')"
               v-tooltip="t(editing && serviceId === item.id ? 'agent.closeEditor' : 'common.edit')"
               :aria-expanded="editing && serviceId === item.id" @click="editing && serviceId === item.id ? editing = false : openEditor(item)" />
-            <ActionMenu :label="t('agent.nav.more')" :items="cardActions(item)" :disabled="!canManage" @select="action => selectAction(action, item)">
-              <template #default="{ triggerAttrs, openMenu }">
-                <IconButton v-bind="triggerAttrs" size="sm" :disabled="!canManage" :icon="ZhijianIcons.MoreHorizontalIcon"
-                  :label="t('agent.nav.more')" @click="openMenu" />
-              </template>
-            </ActionMenu>
+            <IconButton size="sm" :disabled="!canManage" :icon="ZhijianIcons.TrashIcon"
+              :label="t('agent.delete')" v-tooltip="t('agent.delete')" @click="openDelete(item)" />
           </template>
         </SectionHeader>
         <ul v-if="item && (!editing || serviceId !== item.id)" class="model-tags" :aria-label="t('agent.providerModels')">
           <li v-for="(model, index) in [item.model, ...(item.models ?? [])]" :key="model">
-            <StatusBadge :tone="item.enabled && index === 0 ? 'success' : 'neutral'" :title="model">{{ model }}</StatusBadge>
+            <StatusBadge :tone="item.id === activeId && index === 0 ? 'success' : 'neutral'" :title="model">{{ model }}</StatusBadge>
           </li>
         </ul>
         <template v-if="editing && (item?.id ?? '') === serviceId">
@@ -469,7 +479,7 @@ async function run(action: 'test' | 'models' | 'save') {
             <SectionHeader as="h4" :title="t('agent.providerModels')">
               <template #actions>
                 <Button ref="addButton" size="sm" :disabled="locked || !modelSlots" @click="addRow">{{ t('agent.addModel') }}</Button>
-                <Button size="sm" :loading="busy === 'models'" :disabled="(!canConnect || !modelSlots) && busy !== 'models'" @click="run('models')">{{ t('agent.fetchModels') }}</Button>
+                <Button size="sm" :loading="busy === 'models'" :disabled="!canConnect && busy !== 'models'" @click="run('models')">{{ t('agent.fetchModels') }}</Button>
               </template>
             </SectionHeader>
             <p v-if="!rows.length">{{ t('agent.noConfiguredModels') }}</p>
@@ -486,6 +496,7 @@ async function run(action: 'test' | 'models' | 'save') {
             </div>
           </section>
           <div class="actions">
+            <Button v-if="service" variant="ghost" size="sm" :disabled="!canManage" @click="openKeys(service)">{{ t('agent.manageKeys') }}</Button>
             <Button v-if="dirty || (services.length && (!service || !key))" variant="ghost" size="sm" :disabled="!!busy" @click="restore(serviceId, keyId)">{{ t('agent.revert') }}</Button>
             <Button :loading="busy === 'test'" :disabled="!ready && busy !== 'test'" v-tooltip="baseUrl ? t('agent.testHint', { address: baseUrl + '/responses' }) : ''" @click="run('test')">
               {{ t(busy === 'test' ? 'agent.testing' : 'agent.test') }}
@@ -508,13 +519,13 @@ async function run(action: 'test' | 'models' | 'save') {
       @update:open="keyManager = undefined">
       <div v-if="keyManager && managedService" class="key-manager">
         <SelectField v-if="keyOptions.length" v-model="keyManager.keyId" :label="t('agent.key')" :options="keyOptions" :disabled="!!busy" truncate />
-        <p v-if="tested">{{ t('agent.lastTest') }} · {{ tested }}</p>
         <div class="key-row">
-          <Button size="sm" :disabled="!canManage || !managedService.enabled" @click="editKey('')">{{ t('agent.newKey') }}</Button>
+          <Button size="sm" :disabled="!canManage" @click="editKey('')">{{ t('agent.newKey') }}</Button>
           <template v-if="managedKey">
-            <Button size="sm" :disabled="!canManage || !managedService.enabled || !managedKey.enabled" @click="editKey(managedKey.id)">{{ t('agent.editKey') }}</Button>
-            <Button v-if="!managedKeyIsDefault" size="sm" :disabled="!canManage || !managedService.enabled || !managedKey.enabled"
-              @click="manage('default', managedService, managedKey.id)">{{ t(managedKey.id === managedService.credentialId ? 'agent.useProvider' : 'agent.setDefault') }}</Button>
+            <p v-if="tested">{{ t('agent.lastTest') }} · {{ tested }}</p>
+            <Button size="sm" :disabled="!canManage || !managedKey.enabled" @click="editKey(managedKey.id)">{{ t('agent.editKey') }}</Button>
+            <Button v-if="!managedKeyIsDefault" size="sm" :disabled="!canManage || !managedKey.enabled"
+              @click="manage('default', managedService, managedKey.id)">{{ t('agent.setDefault') }}</Button>
             <Button size="sm" variant="ghost" :disabled="!canManage" @click="manage('toggleKey', managedService, managedKey.id)">{{ t(managedKey.enabled ? 'agent.disableKey' : 'agent.enableKey') }}</Button>
             <Button size="sm" variant="ghost" :disabled="!canManage" @click="confirming = 'deleteKey'">{{ t('agent.deleteKey') }}</Button>
           </template>
@@ -527,24 +538,26 @@ async function run(action: 'test' | 'models' | 'save') {
         </InlineNotice>
       </div>
     </Dialog>
-    <Dialog v-model:open="modelDialog" :title="t('agent.selectModel')" :close-label="t('common.closeDialog')">
+    <Dialog :open="modelDialog" :title="t('agent.selectModel')" :close-label="t('common.closeDialog')" @update:open="closeModelDialog">
       <div class="model-picker">
-        <p v-if="!availableModels.length">{{ t('agent.noNewModels') }}</p>
+        <p v-if="!modelOptions.length">{{ t('agent.noFetchedModels') }}</p>
         <template v-else>
           <SearchField ref="modelSearch" v-model="query" :label="t('agent.searchModels')" :placeholder="t('agent.searchModels')" />
           <p v-if="!matchingModels.length" role="status">{{ t('agent.noMatchingModels') }}</p>
           <ul v-else class="model-picker-list" :aria-label="t('agent.availableModels')">
             <li v-for="model in matchingModels" :key="model">
-              <Checkbox size="sm" :label="model" :model-value="selectedModels.has(model)"
-                :disabled="selectedModels.size >= modelSlots && !selectedModels.has(model)"
+              <Checkbox size="sm" :label="model" :model-value="addedModels.has(model) || selectedModels.has(model)"
+                :disabled="addedModels.has(model) || (selectedModels.size >= modelSlots && !selectedModels.has(model))"
                 @update:model-value="checked => checked ? selectedModels.add(model) : selectedModels.delete(model)" />
             </li>
           </ul>
         </template>
       </div>
       <template #footer>
-        <Button variant="ghost" @click="modelDialog = false">{{ t('common.cancel') }}</Button>
-        <Button variant="primary" :disabled="!selectedModels.size" @click="addSelectedModels">{{ t('agent.addSelectedModels', { count: selectedModels.size }) }}</Button>
+        <div class="model-picker-actions">
+          <Button variant="ghost" @click="closeModelDialog">{{ t('common.cancel') }}</Button>
+          <Button variant="primary" :disabled="!selectedModels.size" @click="addSelectedModels">{{ t('agent.addSelectedModels') }}</Button>
+        </div>
       </template>
     </Dialog>
     <ProviderCloudDialog v-if="cloud && cloudOpen" :api="cloud" :services="services" @close="cloudOpen = false" @restore="restoreCloud" />
@@ -556,11 +569,11 @@ async function run(action: 'test' | 'models' | 'save') {
 </template>
 
 <style scoped>
-.agent-provider { grid-column: 1 / -1; max-inline-size: 54rem; min-inline-size: 0; display: grid; gap: 14px; overflow-wrap: anywhere; }
-.provider-card { display: grid; gap: 12px; }
-.provider-card.is-active { border-color: var(--zj-border-strong, var(--zj-border)); }
-.key-row, .actions, .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.toolbar { justify-content: flex-end; }
+.agent-provider { --provider-gap: 14px; grid-column: 1 / -1; min-inline-size: 0; display: grid; gap: var(--provider-gap); overflow-wrap: anywhere; }
+.provider-heading { margin-block-end: calc(var(--zj-space-xl) - var(--provider-gap)); }
+.provider-heading :deep(.heading-copy) { flex-basis: max-content; }
+.provider-card { display: grid; gap: 12px; container-type: inline-size; }
+.key-row, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .model-tags { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
 .model-tags li { min-inline-size: 0; max-inline-size: 100%; }
 .model-tags :deep(.status-badge) { white-space: normal; overflow-wrap: anywhere; }
@@ -577,12 +590,12 @@ async function run(action: 'test' | 'models' | 'save') {
   justify-self: end;
   margin-inline-end: 3px;
 }
-.provider-card { container-type: inline-size; }
 @container (max-width: 30rem) {
   .model-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .model-row > .icon-button { justify-self: end; }
 }
 .key-manager, .model-picker { display: grid; gap: 10px; }
+.model-picker-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
 .model-picker-list { list-style: none; padding: 0; margin: 0; }
 .model-picker-list :deep(.checkbox-field) { display: grid; padding: 6px; }
 p { margin: 0; color: var(--zj-heading-muted); font-size: 12px; line-height: 1.6; }

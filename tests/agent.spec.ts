@@ -491,7 +491,7 @@ test('reopening engineering discards the old list response and schedules a singl
   expect(requests).toBe(3)
 })
 
-test('the engine check distinguishes model setup and keeps the selection on cancel', async ({ page }) => {
+test('the engine check keeps the selection on cancel', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let manual = false
@@ -501,7 +501,6 @@ test('the engine check distinguishes model setup and keeps the selection on canc
     return manual ? selected : installed
   }, () => { manual = ++picks > 1; return manual })
   await expect(panel.getByText('引擎可用', { exact: true })).toBeVisible()
-  await expect(page.locator('.agent-summary').getByText('尚未配置', { exact: true })).toBeVisible()
   const change = panel.getByRole('button', { name: '更换程序' })
   await change.focus()
   await page.keyboard.press('Enter')
@@ -519,26 +518,41 @@ test('the engine check distinguishes model setup and keeps the selection on canc
   await expect(panel.getByRole('button', { name: '重新检测' })).toBeFocused()
 })
 
-test('Agent settings uses the general settings card styles and a single column at both window widths', async ({ page }) => {
+test('Agent settings and providers use the same content width and general settings card style', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
+  await page.exposeFunction('providerRequest', (command: string) => {
+    if (command === 'open_agent_provider') return catalog('editor', current)
+  })
   const engine = await openEngine(page, async () => installed)
-  const model = page.getByRole('region', { name: '模型服务', exact: true })
+  await expect(page.getByRole('heading', { name: 'Agent 设置', exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: '模型服务', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '返回对话', exact: true })).toHaveCount(0)
   const cardStyle = (element: Element) => {
     const { background, borderTop, borderRadius, boxShadow, padding } = getComputedStyle(element)
     return { background, borderTop, borderRadius, boxShadow, padding }
   }
-  const styles = await Promise.all([engine.evaluate(cardStyle), model.evaluate(cardStyle)])
-  for (const width of [1440, 700]) {
+  const engineStyle = await engine.evaluate(cardStyle)
+  const providers = page.locator('.agent-provider')
+  const activeCard = providers.getByRole('article', { name: current.name, exact: true })
+  for (const width of [1600, 700]) {
     await page.setViewportSize({ width, height: 600 })
-    const engineBox = (await engine.boundingBox())!
-    const modelBox = (await model.boundingBox())!
-    expect(modelBox.x).toBe(engineBox.x)
-    expect(modelBox.width).toBe(engineBox.width)
-    expect(modelBox.y).toBeGreaterThan(engineBox.y + engineBox.height)
+    await agentSidebar(page).getByRole('button', { name: 'Agent 设置', exact: true }).click()
+    await expect(engine).toBeVisible()
+    const engineBox = await engine.boundingBox()
+    await openServices(page)
+    await expect(activeCard).toBeVisible()
+    const providerBox = await activeCard.boundingBox()
+    if (!engineBox || !providerBox) throw new Error('Expected settings and provider cards to be visible on their pages')
+    expect(providerBox.x).toBeCloseTo(engineBox.x)
+    expect(providerBox.width).toBeCloseTo(engineBox.width)
   }
+  await expect(activeCard.getByText('正在使用', { exact: true })).toBeVisible()
+  const collapsedStyle = await activeCard.evaluate(cardStyle)
+  await editProvider(providers)
+  const expandedStyle = await activeCard.evaluate(cardStyle)
   await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '设置', exact: true }).click()
   const generalStyle = await page.getByRole('region', { name: '界面语言', exact: true }).evaluate(cardStyle)
-  expect(styles).toEqual([generalStyle, generalStyle])
+  for (const style of [engineStyle, collapsedStyle, expandedStyle]) expect(style).toEqual(generalStyle)
 })
 
 test('reset clears the previous path immediately and keeps focus if discovery fails', async ({ page }) => {
@@ -620,8 +634,10 @@ const chatEntry = (page: Page) => agentSidebar(page).getByRole('button', { name:
 const editProvider = (panel: ReturnType<Page['locator']>, name = current.name) => panel.getByRole('article', { name, exact: true }).getByRole('button', { name: '编辑', exact: true }).click()
 async function manageProviderKeys(panel: ReturnType<Page['locator']>, name = current.name) {
   const card = panel.getByRole('article', { name, exact: true })
-  await card.getByRole('button', { name: '更多操作' }).click()
-  await card.getByRole('button', { name: '管理密钥' }).click()
+  const editor = card.getByRole('button', { name: /^(编辑|收起编辑)$/ })
+  if (await editor.getAttribute('aria-expanded') !== 'true') await editor.click()
+  const manage = card.getByRole('button', { name: '管理密钥' })
+  if (await manage.count()) await manage.click()
   return panel.getByRole('dialog', { name: '管理密钥' })
 }
 
@@ -1163,6 +1179,8 @@ test('new provider fetches models with its own key, then becomes the explicit ch
     credentialId: 'second-key', baseUrl: 'https://second.example/v1', effort: 'high', models: ['model-c', 'model-d'],
     contextWindow: 32768, modelSettings: { 'model-c': { effort: 'low', contextWindow: 8192 }, 'model-d': {} } })
   const calls: string[] = []
+  const activations: { selection: ProviderSelection; action: string }[] = []
+  let modelFetches = 0
   await page.exposeFunction('providerRequest', (command: string, args: ProviderRequest) => {
     if (command === 'open_agent_provider') return catalog('editor', current)
     if (command === 'enter_agent_key') {
@@ -1173,22 +1191,26 @@ test('new provider fetches models with its own key, then becomes the explicit ch
     if (command === 'list_agent_models') {
       expect(args.credentialId).toBe(b.credentialId)
       expect(['', b.model]).toContain(args.draft.model)
-      return ['model-a', b.model, 'model-c', 'model-d']
+      return ++modelFetches === 1 ? ['model-a', b.model, 'model-c', 'model-d'] : ['model-d', 'model-c']
     }
     if (command === 'save_agent_provider') {
       expect(args.selection).toBeNull()
       expect(args.draft).toMatchObject({ model: 'model-b', effort: 'high', alias: 'API Key', models: ['model-c', 'model-d'], contextWindow: 32768, modelSettings: b.modelSettings })
+      b.enabled = false
       return { ...b, catalog: { editId: 'editor', provider: a, services: [a, b] } }
     }
     if (command === 'manage_agent_provider') {
       expect(args.selection).toEqual({ id: b.id, keyId: b.credentialId, version: 1 })
       calls.push(args.action)
+      activations.push({ selection: args.selection, action: args.action })
+      a.enabled = false
+      b.enabled = true
       return { editId: 'editor', provider: b, services: [a, b] }
     }
   })
   await openAgent(page, async () => installed)
   const panel = await openServices(page)
-  await panel.getByRole('button', { name: '新增供应商' }).click()
+  await panel.getByRole('button', { name: '供应商', exact: true }).click()
   await expect(panel.getByLabel('供应商名称')).toBeFocused()
   await panel.getByLabel('供应商名称').fill(b.name)
   await panel.getByLabel('API 基础地址').fill(b.baseUrl)
@@ -1196,13 +1218,27 @@ test('new provider fetches models with its own key, then becomes the explicit ch
   await panel.getByRole('button', { name: '获取模型列表' }).click()
   const models = page.getByRole('dialog', { name: '选择模型' })
   const search = models.getByRole('searchbox', { name: '搜索模型' })
+  const cancel = models.getByRole('button', { name: '取消', exact: true })
+  const add = models.getByRole('button', { name: '添加', exact: true })
   await expect(search).toBeFocused()
+  await expect(add).toBeDisabled()
+  for (const width of [700, 1280]) {
+    await page.setViewportSize({ width, height: 600 })
+    const [dialogBox, cancelBox, addBox] = await Promise.all([models.boundingBox(), cancel.boundingBox(), add.boundingBox()])
+    if (!dialogBox || !cancelBox || !addBox) throw new Error('Expected model picker footer buttons to be visible')
+    expect(cancelBox.x).toBeGreaterThan(dialogBox.x + dialogBox.width / 2)
+    expect(cancelBox.x + cancelBox.width).toBeLessThan(addBox.x)
+    expect(addBox.y).toBeCloseTo(cancelBox.y)
+    expect(dialogBox.x + dialogBox.width - addBox.x - addBox.width).toBeLessThan(24)
+    expect(dialogBox.y + dialogBox.height - addBox.y - addBox.height).toBeLessThan(24)
+  }
+  await page.setViewportSize({ width: 700, height: 600 })
   await search.fill(b.model)
   await expect(models.getByRole('checkbox', { name: 'model-a', exact: true })).toHaveCount(0)
   await models.getByRole('checkbox', { name: b.model, exact: true }).press('Space')
   await search.fill('')
   await models.getByRole('checkbox', { name: 'model-c', exact: true }).check()
-  await models.getByRole('button', { name: '添加所选模型（2）' }).click()
+  await add.click()
   await expect(models).toBeHidden()
   await expect(panel.getByRole('button', { name: '获取模型列表' })).toBeFocused()
   const ids = panel.getByLabel('模型 ID')
@@ -1210,10 +1246,27 @@ test('new provider fetches models with its own key, then becomes the explicit ch
   const reasoning = panel.getByLabel('推理强度')
   await expect(ids).toHaveCount(2)
   await panel.getByRole('button', { name: '获取模型列表' }).click()
-  await expect(models.getByRole('checkbox', { name: b.model, exact: true })).toHaveCount(0)
-  await models.getByRole('checkbox', { name: 'model-d', exact: true }).check()
-  await models.getByRole('button', { name: '取消' }).click()
+  for (const model of [b.model, 'model-c']) {
+    const configured = models.getByRole('checkbox', { name: model, exact: true })
+    await expect(configured).toBeChecked()
+    await expect(configured).toBeDisabled()
+  }
+  const newModel = models.getByRole('checkbox', { name: 'model-d', exact: true })
+  await expect(add).toBeDisabled()
+  await newModel.check()
+  await cancel.click()
   await expect(ids).toHaveCount(2)
+  await panel.getByRole('button', { name: '获取模型列表' }).click()
+  await expect(newModel).not.toBeChecked()
+  await newModel.check()
+  await add.click()
+  await expect(ids).toHaveCount(3)
+  await expect(ids.nth(2)).toHaveValue('model-d')
+  await panel.getByRole('button', { name: '获取模型列表' }).click()
+  await expect(newModel).toBeChecked()
+  await expect(add).toBeDisabled()
+  await cancel.click()
+  await panel.getByRole('button', { name: '移除模型 3' }).click()
   await panel.getByRole('button', { name: '新增模型', exact: true }).click()
   await ids.nth(2).fill('temporary')
   await panel.getByRole('button', { name: '移除模型 3' }).click()
@@ -1230,8 +1283,15 @@ test('new provider fetches models with its own key, then becomes the explicit ch
   await expect(panel.getByRole('article', { name: b.name })).toContainText(b.model)
   await expect(page.locator('.agent-chat')).toContainText(current.model)
   expect(calls).toEqual([])
-  await panel.getByRole('button', { name: '设为正在使用' }).click()
+  const activeSwitch = panel.getByRole('switch', { name: '启用供应商 测试站', exact: true })
+  await expect(activeSwitch).toBeChecked()
+  const backupSwitch = panel.getByRole('switch', { name: '启用供应商 备用站', exact: true })
+  await expect(backupSwitch).not.toBeChecked()
+  await backupSwitch.click()
+  await expect(backupSwitch).toBeChecked()
   await expect(panel.getByRole('article', { name: b.name })).toContainText('正在使用')
+  await expect(panel.getByRole('article', { name: current.name }).getByRole('switch')).not.toBeChecked()
+  expect(activations).toEqual([{ selection: { id: b.id, keyId: b.credentialId, version: 1 }, action: 'default' }])
   await editProvider(panel, b.name)
   await expect(ids.nth(1)).toHaveValue('model-c')
   await expect(contexts.nth(0)).toHaveValue('32768')
@@ -1278,7 +1338,7 @@ test('a second key can be added, disabled and removed without replacing the firs
   await expect(keys).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(keys).toBeHidden()
-  await expect(panel.getByRole('button', { name: '更多操作' })).toBeFocused()
+  await expect(panel.getByRole('button', { name: '管理密钥' })).toBeFocused()
   keys = await manageProviderKeys(panel)
   await keys.getByRole('button', { name: '新增密钥' }).click()
   await expect(panel.getByLabel('API 密钥')).toBeFocused()
@@ -1332,13 +1392,31 @@ test('cloud provider snapshots are explicit and restore as an unbound local draf
   await page.setViewportSize({ width: 700, height: 600 })
   await openAgent(page, async () => installed)
   const panel = await openServices(page)
-  await expect(page.getByRole('heading', { name: '供应商', level: 1, exact: true })).toBeVisible()
+  const title = page.getByRole('heading', { name: '供应商', level: 1, exact: true })
+  const cloudButton = panel.getByRole('button', { name: '云端配置', exact: true })
+  const addButton = panel.getByRole('button', { name: '供应商', exact: true })
+  await expect(title).toBeVisible()
+  await expect(cloudButton).toBeEnabled()
+  await expect(addButton).toBeEnabled()
+  for (const width of [700, 1600]) {
+    await page.setViewportSize({ width, height: 600 })
+    const [titleBox, cloudBox, addBox, panelBox] = await Promise.all([
+      title.boundingBox(), cloudButton.boundingBox(), addButton.boundingBox(), panel.boundingBox(),
+    ])
+    if (!titleBox || !cloudBox || !addBox || !panelBox) throw new Error('Expected the supplier heading and actions to be visible')
+    expect(cloudBox.x).toBeGreaterThan(titleBox.x + titleBox.width)
+    expect(addBox.x).toBeGreaterThan(cloudBox.x + cloudBox.width)
+    expect(addBox.x + addBox.width).toBeCloseTo(panelBox.x + panelBox.width)
+    expect(cloudBox.y + cloudBox.height / 2).toBeCloseTo(titleBox.y + titleBox.height / 2, 0)
+    expect(addBox.y).toBeCloseTo(cloudBox.y)
+  }
+  await page.setViewportSize({ width: 700, height: 600 })
   await expect(page.getByRole('button', { name: '返回对话' })).toHaveCount(0)
   await expect(panel.locator('input[type=file]')).toHaveCount(0)
   const card = panel.getByRole('article', { name: current.name })
   await expect(card).toContainText('正在使用')
   await expect(card.getByRole('textbox')).toHaveCount(0)
-  await panel.getByRole('button', { name: '云端配置' }).click()
+  await cloudButton.click()
   const cloud = page.getByRole('dialog', { name: '云端配置' })
   await expect(cloud).toContainText(remote.name)
   expect(writes).toBe(0)
@@ -1368,6 +1446,7 @@ test('disabling the default retains read-only history until a provider is explic
     if (command === 'manage_agent_provider') {
       actions.push(args.action)
       if (args.action === 'toggle') provider.enabled = !provider.enabled
+      if (args.action === 'default') provider.enabled = true
       provider.version++
       return { editId: 'editor', provider: args.action === 'default' ? current : null, services: [provider] }
     }
@@ -1378,25 +1457,23 @@ test('disabling the default retains read-only history until a provider is explic
   const panel = await openServices(page)
   const card = panel.getByRole('article', { name: current.name })
   await expect(card.getByRole('list', { name: '模型列表' })).toContainText(current.model)
-  await card.getByRole('button', { name: '更多操作' }).click()
-  const disable = card.getByRole('button', { name: '停用供应商' })
-  await expect(disable.locator('svg')).toBeVisible()
-  await disable.click()
-  await expect(card).toContainText('已停用')
+  const switchControl = card.getByRole('switch', { name: '启用供应商 测试站', exact: true })
+  await expect(switchControl).toBeChecked()
+  await switchControl.click()
+  await expect(switchControl).not.toBeChecked()
+  await expect(card).not.toContainText('正在使用')
   await chatEntry(page).click()
   await selectChat(page, 'a')
   await expect(chat.locator('.answer')).toHaveText('之前的回复')
   await expect(chat.getByLabel('消息', { exact: true })).toBeDisabled()
   await openServices(page)
-  await card.getByRole('button', { name: '更多操作' }).click()
-  const enable = card.getByRole('button', { name: '启用供应商' })
-  await expect(enable.locator('svg')).toBeVisible()
-  await enable.click()
-  await panel.getByRole('button', { name: '设为正在使用' }).click()
+  await expect(switchControl).not.toBeChecked()
+  await switchControl.click()
+  await expect(switchControl).toBeChecked()
   await chatEntry(page).click()
   await expect(chat.getByLabel('消息', { exact: true })).toBeEditable()
   await expect(chat.locator('.answer')).toHaveText('之前的回复')
-  expect(actions).toEqual(['toggle', 'toggle', 'default'])
+  expect(actions).toEqual(['toggle', 'default'])
 })
 
 test('a running chat keeps its key and model when a new key becomes the default', async ({ page }) => {

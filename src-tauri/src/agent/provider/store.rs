@@ -243,23 +243,34 @@ pub(super) fn check(
     Ok(row)
 }
 
-pub fn check_enabled(db: &Connection, owner: &str, selection: &Selection) -> Result<()> {
+pub fn check_editable(db: &Connection, owner: &str, selection: &Selection) -> Result<()> {
     if selection.key_id.is_empty() {
-        if !check(db, owner, selection)?.1 {
-            return Err(Error::Stale);
-        }
+        check(db, owner, selection)?;
     } else {
-        selected(db, owner, selection)?;
+        editable(db, owner, selection)?;
     }
     Ok(())
 }
 
 pub fn selected(db: &Connection, owner: &str, selection: &Selection) -> Result<Provider> {
+    credential(db, owner, selection, true)
+}
+
+pub(super) fn editable(db: &Connection, owner: &str, selection: &Selection) -> Result<Provider> {
+    credential(db, owner, selection, false)
+}
+
+fn credential(
+    db: &Connection,
+    owner: &str,
+    selection: &Selection,
+    require_enabled: bool,
+) -> Result<Provider> {
     db.query_row(
         "SELECT p.id,p.revision,p.name,p.base_url,p.model,c.id,c.alias,c.sealed,p.effort,p.models,p.context_window,p.model_settings
         FROM providers p JOIN credentials c ON c.owner=p.owner AND c.provider_id=p.id
-        WHERE p.owner=?1 AND p.id=?2 AND p.version=?3 AND c.id=?4 AND p.enabled=1 AND c.enabled=1",
-        params![owner, selection.id, selection.version, selection.key_id],
+        WHERE p.owner=?1 AND p.id=?2 AND p.version=?3 AND c.id=?4 AND (?5=0 OR p.enabled=1) AND c.enabled=1",
+        params![owner, selection.id, selection.version, selection.key_id, require_enabled],
         read_provider,
     )
     .optional()?
@@ -279,8 +290,8 @@ pub fn save(
     let model_settings =
         serde_json::to_string(&draft.model_settings).map_err(|_| Error::Storage)?;
     if let Some(selection) = selection {
-        let (old, enabled) = check(&tx, owner, selection)?;
-        if old.id != next.id || !enabled {
+        let (old, _) = check(&tx, owner, selection)?;
+        if old.id != next.id {
             return Err(Error::Stale);
         }
         let address_changed = old.draft.base_url != draft.base_url;
@@ -339,8 +350,9 @@ pub fn save(
         }
         next.revision = 1;
         tx.execute(
-            "INSERT INTO providers(owner,id,revision,name,base_url,model,credential_id,effort,models,context_window,model_settings,is_default)
-             VALUES(?1,?2,1,?3,?4,?5,?6,?7,?8,?9,?10,NOT EXISTS(SELECT 1 FROM providers WHERE owner=?1))",
+            "INSERT INTO providers(owner,id,revision,name,base_url,model,credential_id,effort,models,context_window,model_settings,is_default,enabled)
+             SELECT ?1,?2,1,?3,?4,?5,?6,?7,?8,?9,?10,first_provider,first_provider
+             FROM (SELECT NOT EXISTS(SELECT 1 FROM providers WHERE owner=?1) AS first_provider)",
             params![owner, next.id, draft.name, draft.base_url, draft.model, next.credential_id, draft.effort, models, draft.context_window, model_settings],
         )?;
     }
@@ -370,21 +382,24 @@ pub fn manage(
     owner: &str,
     selection: &Selection,
     action: Action,
-) -> Result<()> {
+) -> Result<Vec<String>> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let (old, enabled) = check(&tx, owner, selection)?;
     let id = &selection.id;
     let key = &selection.key_id;
+    let mut disabled = Vec::new();
     match action {
         Action::Default => {
-            selected(&tx, owner, selection)?.open_key(owner)?;
-            tx.execute(
-                "UPDATE providers SET is_default=0, version=version+1
-                 WHERE owner=?1 AND is_default=1 AND id<>?2",
-                params![owner, id],
+            editable(&tx, owner, selection)?.open_key(owner)?;
+            let mut update = tx.prepare(
+                "UPDATE providers SET enabled=0, is_default=0, version=version+1
+                 WHERE owner=?1 AND id<>?2 AND (enabled=1 OR is_default=1) RETURNING id",
             )?;
+            disabled = update
+                .query_map(params![owner, id], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
             tx.execute(
-                "UPDATE providers SET is_default=1, version=version+1,
+                "UPDATE providers SET enabled=1, is_default=1, version=version+1,
                  revision=revision+(credential_id<>?3), credential_id=?3 WHERE owner=?1 AND id=?2",
                 params![owner, id, key],
             )?;
@@ -395,10 +410,26 @@ pub fn manage(
                 params![owner, id],
             )?;
         }
-        Action::Toggle => {
+        Action::Toggle if enabled => {
             tx.execute(
-                "UPDATE providers SET enabled=?3, is_default=0, version=version+1 WHERE owner=?1 AND id=?2",
-                params![owner, id, !enabled],
+                "UPDATE providers SET enabled=0, is_default=0, version=version+1 WHERE owner=?1 AND id=?2",
+                params![owner, id],
+            )?;
+            disabled.push(id.clone());
+        }
+        Action::Toggle => {
+            editable(&tx, owner, selection)?.open_key(owner)?;
+            let mut update = tx.prepare(
+                "UPDATE providers SET enabled=0, is_default=0, version=version+1
+                 WHERE owner=?1 AND id<>?2 AND (enabled=1 OR is_default=1) RETURNING id",
+            )?;
+            disabled = update
+                .query_map(params![owner, id], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            tx.execute(
+                "UPDATE providers SET enabled=1, is_default=1, version=version+1,
+                 revision=revision+(credential_id<>?3), credential_id=?3 WHERE owner=?1 AND id=?2",
+                params![owner, id, key],
             )?;
         }
         Action::DeleteKey | Action::ToggleKey => {
@@ -429,7 +460,7 @@ pub fn manage(
         }
     }
     tx.commit()?;
-    Ok(())
+    Ok(disabled)
 }
 
 pub struct TestResult {
@@ -458,7 +489,7 @@ pub fn tested(
     let n = db.execute(
         "UPDATE credentials SET tested_at=?6,latency=?4
         WHERE owner=?1 AND provider_id=?2 AND id=?3 AND enabled=1 AND EXISTS(
-          SELECT 1 FROM providers WHERE owner=?1 AND id=?2 AND revision=?5 AND enabled=1)",
+          SELECT 1 FROM providers WHERE owner=?1 AND id=?2 AND revision=?5)",
         params![
             owner,
             provider.id,

@@ -33,9 +33,8 @@ const props = defineProps<{
   account: AgentAccount | null
   session: number
 }>()
-const emit = defineEmits<{ chat: []; setup: []; services: []; chooseProject: [] }>()
+const emit = defineEmits<{ setup: []; services: []; chooseProject: [] }>()
 const info = ref<AgentEngineInfo>()
-const target = ref<SavedProvider | null>(null)
 const editId = ref('')
 const dirty = ref(false)
 const running = computed(() => !!props.chat?.state.running.size)
@@ -63,14 +62,14 @@ async function setup(focusProvider: boolean) {
   workspace.value?.querySelector<HTMLElement>('.agent-provider input:not([type=search]), .agent-provider [data-edit-provider]')?.focus()
 }
 
-function updateTarget(id: string, provider: SavedProvider | null, changed: boolean, catalog?: ProviderCatalog) {
+function updateTarget(id: string, _provider: SavedProvider | null, changed: boolean, catalog?: ProviderCatalog) {
   if (editId.value && id !== editId.value) props.chat?.detach(editId.value)
   editId.value = id
   dirty.value = changed
-  target.value = provider
   if (catalog) props.chat?.bind(catalog)
 }
 const error = ref<AgentEngineError | undefined>(props.engine ? undefined : 'unsupported')
+const hasProviderPanel = computed(() => !!props.provider && error.value !== 'unsupported')
 const checking = ref(!!props.engine)
 const choosing = ref(false)
 const retryButton = useTemplateRef<InstanceType<typeof Button>>('retryButton')
@@ -132,13 +131,9 @@ async function choose() {
 
 <template>
   <div ref="workspace" class="agent-workspace" :class="{ 'agent-settings': showSettings || showServices || showAssistant || placeholderTitle, 'is-chat': (showChat && chat) || isProjectWorkspace }">
-    <PageHeading v-show="(!showChat || !chat) && !isProjectWorkspace" :title="placeholderTitle ?? (showServices ? t('agent.services') : showProjects ? t('agent.nav.development') : showAssistant ? t('agent.nav.assistant') : showSettings ? settingsTitle : 'Agent')" :description="placeholderTitle || showProjects || showAssistant || showServices ? undefined : description">
-      <template v-if="chat && !placeholderTitle && !showProjects && !showAssistant && !showServices" #actions>
-        <Button size="sm" :variant="target && !dirty ? 'primary' : 'secondary'" @click="emit('chat')">
-          {{ t('agent.chat.open') }}
-        </Button>
-      </template>
-    </PageHeading>
+    <PageHeading v-show="(!showChat || !chat) && !isProjectWorkspace && !(showServices && hasProviderPanel)"
+      :title="placeholderTitle ?? (showServices ? t('agent.services') : showProjects ? t('agent.nav.development') : showAssistant ? t('agent.nav.assistant') : showSettings ? settingsTitle : 'Agent')"
+      :description="placeholderTitle || showProjects || showAssistant || showServices ? undefined : description" />
     <ProjectWorkPanel v-if="showProjects && projects && projectDirectory && projectWork"
       :api="projects" :account="account" :session="session" :project="projectDirectory.selected.value" :work="projectWork"
       @focus-project-picker="focusProjectPicker">
@@ -197,13 +192,7 @@ async function choose() {
       </template>
       <p v-if="canCheck" class="engine-privacy">{{ t('agent.privacy') }}</p>
     </SurfacePanel>
-    <SurfacePanel v-if="provider && error !== 'unsupported'" v-show="showSettings" as="section" variant="raised" class="agent-summary" aria-labelledby="agent-model-title">
-      <SectionHeader heading-id="agent-model-title" :title="t('agent.model')"
-        :description="target ? [target.name, target.model, target.alias].join(' · ') : t('agent.unconfigured')">
-        <template #actions><Button @click="emit('services')">{{ t('agent.services') }}</Button></template>
-      </SectionHeader>
-    </SurfacePanel>
-    <ProviderPanel v-if="provider && error !== 'unsupported'" v-show="showServices" :provider="provider" :cloud="providerCloud" :visible="showServices" :account="account" :session="session"
+    <ProviderPanel v-if="provider && hasProviderPanel" v-show="showServices" :provider="provider" :cloud="providerCloud" :visible="showServices" :account="account" :session="session"
       :has-chat="!!(chat?.state.turns.length || chat?.state.draft)" @target="updateTarget" />
   </div>
 </template>

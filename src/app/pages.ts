@@ -441,7 +441,6 @@ export function createWorkspacePages({
         showAssistant: agentPage.value === agentAssistant.id,
         placeholderTitle: [agentExtensions, agentDiagnostics]
           .some(item => item.id === agentPage.value) ? label : undefined,
-        onChat: () => { agentPage.value = agentChat.id },
         onServices: () => { agentPage.value = agentServices.id },
         onSetup: () => { agentPage.value = agentSettings.id },
         provider: desktop ? desktopAgentProvider : undefined,

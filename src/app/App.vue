@@ -55,7 +55,7 @@ const todoSession = computed(() => {
   const owner = account.workspaceOwner.value
   if (account.user.value && owner) return { owner, session: account.sessionId.value }
 })
-const projectSync = createProjectTodosSync(todoSession, account.projectTodos)
+const projectSync = createProjectTodosSync(todoSession, account.projectTodos, account.projectTodosArchive)
 const habitSync = createHabitSync(todoSession, account.workspaceOwner, account.habits)
 async function openProfile() {
   if (!account.user.value) {

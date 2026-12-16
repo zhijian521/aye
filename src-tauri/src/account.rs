@@ -104,6 +104,11 @@ pub enum AccountOperation {
     UpdateUser,
     ReadProjectTodos,
     UpdateProjectTodos,
+    ReadTodoArchive,
+    ReadTodoArchiveDetail,
+    ReadTodoArchiveStats,
+    ArchiveCompletedTodos,
+    RestoreArchivedTodo,
     ReadHabits,
     UpdateHabits,
     ReadHabitChanges,
@@ -138,6 +143,11 @@ impl AccountOperation {
             UpdateUser => (Method::POST, "admin/update-user", true),
             ReadProjectTodos => (Method::GET, "project-todos", true),
             UpdateProjectTodos => (Method::POST, "project-todos", true),
+            ReadTodoArchive => (Method::GET, "project-todos/archive", true),
+            ReadTodoArchiveDetail => (Method::GET, "project-todos/archive/detail", true),
+            ReadTodoArchiveStats => (Method::GET, "project-todos/archive/stats", true),
+            ArchiveCompletedTodos => (Method::POST, "project-todos/archive", true),
+            RestoreArchivedTodo => (Method::POST, "project-todos/archive/restore", true),
             ReadHabits => (Method::GET, "habits", true),
             UpdateHabits => (Method::POST, "habits", true),
             ReadHabitChanges => (Method::GET, "habits/changes", true),
@@ -166,7 +176,11 @@ pub struct AccountRequest {
     active: bool,
     body: Option<Value>,
     page: Option<u32>,
+    limit: Option<u32>,
     search: Option<String>,
+    month: Option<String>,
+    project_id: Option<String>,
+    archive_id: Option<String>,
     action: Option<String>,
     hash: Option<String>,
     since: Option<u32>,
@@ -234,6 +248,29 @@ fn account_url(request: &AccountRequest, path: &str) -> Result<Url, &'static str
                 url.query_pairs_mut().append_pair(key, &value.to_string());
             }
         }
+        return Ok(url);
+    }
+    if matches!(request.operation, AccountOperation::ReadTodoArchive) {
+        let mut query = url.query_pairs_mut();
+        if let Some(page) = request.page {
+            query.append_pair("page", &page.to_string());
+        }
+        if let Some(limit) = request.limit {
+            query.append_pair("limit", &limit.to_string());
+        }
+        for (key, value) in [
+            ("search", &request.search),
+            ("month", &request.month),
+            ("projectId", &request.project_id),
+        ] {
+            if let Some(value) = value {
+                query.append_pair(key, value);
+            }
+        }
+    }
+    if matches!(request.operation, AccountOperation::ReadTodoArchiveDetail) {
+        let id = request.archive_id.as_deref().ok_or("invalid_input")?;
+        url.query_pairs_mut().append_pair("archiveId", id);
         return Ok(url);
     }
     if let Some(page) = request.page.filter(|_| {
@@ -503,7 +540,11 @@ mod tests {
             active: false,
             body: None,
             page: Some(2),
+            limit: None,
             search: Some("reader & member".into()),
+            month: None,
+            project_id: None,
+            archive_id: None,
             action: Some("invite.redeem".into()),
             hash: None,
             since: None,
@@ -544,6 +585,52 @@ mod tests {
             AccountOperation::UpdateBookmarks.route(),
             (Method::POST, "bookmarks", true)
         );
+    }
+
+    #[test]
+    fn todo_archive_routes_are_authenticated_and_keep_paging_on_their_endpoint() {
+        let request: AccountRequest = serde_json::from_value(serde_json::json!({
+            "origin": "https://aye.example.org", "operation": "readTodoArchive",
+            "page": 3, "limit": 25, "search": "整理周报"
+        }))
+        .unwrap();
+        let (method, path, authenticated) = request.operation.route();
+        assert_eq!(
+            (method, path, authenticated),
+            (Method::GET, "project-todos/archive", true)
+        );
+        assert_eq!(account_url(&request, path).unwrap().as_str(),
+            "https://aye.example.org/api/v1/project-todos/archive?page=3&limit=25&search=%E6%95%B4%E7%90%86%E5%91%A8%E6%8A%A5");
+        let detail: AccountRequest = serde_json::from_value(serde_json::json!({
+            "origin": "https://aye.example.org", "operation": "readTodoArchiveDetail",
+            "archiveId": "407920ef-ad83-45e5-bbc4-e275b7da9139"
+        }))
+        .unwrap();
+        let (method, path, authenticated) = detail.operation.route();
+        assert_eq!(
+            (method, path, authenticated),
+            (Method::GET, "project-todos/archive/detail", true)
+        );
+        assert_eq!(
+            account_url(&detail, path).unwrap().query(),
+            Some("archiveId=407920ef-ad83-45e5-bbc4-e275b7da9139")
+        );
+        for (operation, expected) in [
+            (
+                AccountOperation::ReadTodoArchiveStats,
+                (Method::GET, "project-todos/archive/stats", true),
+            ),
+            (
+                AccountOperation::ArchiveCompletedTodos,
+                (Method::POST, "project-todos/archive", true),
+            ),
+            (
+                AccountOperation::RestoreArchivedTodo,
+                (Method::POST, "project-todos/archive/restore", true),
+            ),
+        ] {
+            assert_eq!(operation.route(), expected);
+        }
     }
 
     #[test]
@@ -596,7 +683,11 @@ mod tests {
             active: false,
             body: None,
             page: Some(2),
+            limit: None,
             search: Some("ignored".into()),
+            month: None,
+            project_id: None,
+            archive_id: None,
             action: None,
             hash: Some("a1".repeat(32)),
             since: None,

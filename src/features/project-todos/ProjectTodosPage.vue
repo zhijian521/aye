@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { dismissMessageLabel, t } from '../../localization'
-import { CloseIcon, PlusIcon } from '../../ui/icons'
+import { ArchiveIcon, CloseIcon, PlusIcon } from '../../ui/icons'
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
@@ -14,6 +14,7 @@ import type { ProjectTodosSync } from './project-todos-sync'
 import TaskAgenda from './TaskAgenda.vue'
 import TaskCaptureDialog from './TaskCaptureDialog.vue'
 import TodoEditorDialog from './TodoEditorDialog.vue'
+import TodoArchiveDialog from './TodoArchiveDialog.vue'
 import { inboxProjectId, taskCaptureTitleKeys } from './task-planning'
 import { displayTodoError } from './todo-copy'
 import { useProjectBoard } from './use-project-board'
@@ -77,6 +78,7 @@ const editorDialog = useTemplateRef('editorDialog')
 const habitPlanner = useTemplateRef('habitPlanner')
 const createLabelKeys = { ...taskCaptureTitleKeys, projects: 'todos.addProject', habits: 'habits.add' } as const
 const showCreate = computed(() => !searching.value && (view.value === 'habits' || (!!api.value && !!board.value)))
+const archiveOpen = ref(false)
 const createDisabled = computed(() => view.value === 'habits' ? !habitPlanner.value?.canCreate : busy.value)
 const createButton = useTemplateRef('createButton')
 let openedHomeCapture = false
@@ -333,8 +335,13 @@ function focusBoard() {
   <div ref="page" class="project-todos-page" tabindex="-1">
     <MessageHost v-if="!projectBoard?.archiveOpen && !todoCalendar?.listOpen" ref="messageHost" :queue="messages" :dismiss-label="dismissMessageLabel" />
     <PageHeading :title="title" :description="calendar ? t('calendar.description') : undefined">
-      <template v-if="!calendar" #actions>
-        <Button ref="createButton" class="todo-create-action" variant="primary" size="sm" aria-haspopup="dialog" :aria-disabled="createDisabled"
+      <template #actions>
+        <Button v-if="sync.session.value" variant="secondary" size="sm" aria-haspopup="dialog"
+          @click="archiveOpen = true">
+          <template #icon><ArchiveIcon class="zj-icon" aria-hidden="true" /></template>
+          {{ t('todos.archiveButton') }}
+        </Button>
+        <Button v-if="!calendar" ref="createButton" class="todo-create-action" variant="primary" size="sm" aria-haspopup="dialog" :aria-disabled="createDisabled"
           :inert="!showCreate" @click="createForView">
           <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>
           {{ t(createLabelKeys[view]) }}
@@ -375,6 +382,7 @@ function focusBoard() {
 
     <TaskCaptureDialog ref="captureDialog" :busy="busy" :supports-planning="supportsPlanning"
       :destinations="activeDestinations" :save="save" />
+    <TodoArchiveDialog v-model:open="archiveOpen" :sync="sync" :open-external="openExternal" />
     <TodoEditorDialog ref="editorDialog" :board="board" :session="sync.session.value" :active-destinations="activeDestinations"
       :is-local="isLocal" :busy="busy" :saving="saving" :save="save" :open-external="openExternal"
       @delete-task="requestRemoval" @reveal-project="projectBoard?.revealProject($event)" @restore-task-focus="focusRestoredTask"

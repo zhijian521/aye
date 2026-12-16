@@ -9,10 +9,10 @@ import type { ProviderCloudApi } from '../../contracts/agent-provider'
 import type { Bookmark, BookmarksApi } from '../../contracts/bookmarks'
 import type { HabitsCloudApi } from '../../contracts/habits'
 import type { NotesCloudApi } from '../../contracts/notes'
-import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TaskPlan, TodoProject } from '../../contracts/project-todos'
+import type { ProjectBoard, ProjectTask, ProjectTodosArchiveApi, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TaskPlan, TodoArchivePage, TodoArchiveStats, TodoProject } from '../../contracts/project-todos'
 
 type Identity = { id: string; username: string; nickname: string; avatar: string | null; role: 'member' | 'admin' }
-type RequestOptions = Pick<AccountServiceRequest, 'body' | 'page' | 'search' | 'action' | 'hash' | 'since' | 'through' | 'offset' | 'active'>
+type RequestOptions = Pick<AccountServiceRequest, 'body' | 'page' | 'limit' | 'search' | 'month' | 'projectId' | 'archiveId' | 'action' | 'hash' | 'since' | 'through' | 'offset' | 'active'>
 
 const originKey = 'aye.account.service-origin'
 const workspaceOwnerKey = 'aye.account.workspace-owner'
@@ -22,6 +22,9 @@ const operations = {
   invites: ['GET', 'admin/invites'], workspaces: ['GET', 'admin/workspaces'], audit: ['GET', 'admin/audit'],
   createInvite: ['POST', 'admin/invites'], revokeInvite: ['POST', 'admin/revoke-invite'], updateUser: ['POST', 'admin/update-user'],
   readProjectTodos: ['GET', 'project-todos'], updateProjectTodos: ['POST', 'project-todos'],
+  readTodoArchive: ['GET', 'project-todos/archive'], readTodoArchiveStats: ['GET', 'project-todos/archive/stats'],
+  readTodoArchiveDetail: ['GET', 'project-todos/archive/detail'],
+  archiveCompletedTodos: ['POST', 'project-todos/archive'], restoreArchivedTodo: ['POST', 'project-todos/archive/restore'],
   readHabits: ['GET', 'habits'], updateHabits: ['POST', 'habits'],
   readHabitChanges: ['GET', 'habits/changes'], updateHabitChanges: ['POST', 'habits/changes'],
   readNotesCatalog: ['GET', 'notes/catalog'], readNoteBody: ['GET', 'notes/body'],
@@ -62,24 +65,32 @@ function isTaskPlan(plan: TaskPlan | null) {
       && typeof item.title === 'string' && typeof item.completed === 'boolean')
 }
 
+function nonnegativeCount(value: number) {
+  return Number.isSafeInteger(value) && value >= 0
+}
+
+function isProjectTask(task: ProjectTask | undefined) {
+  return !!task && typeof task.id === 'string' && typeof task.title === 'string'
+    && typeof task.description === 'string' && typeof task.completed === 'boolean'
+    && (task.dueDate === null || typeof task.dueDate === 'string')
+    && (task.completedOn === undefined || (task.completed && typeof task.completedOn === 'string'
+      && /^\d{4}-\d{2}-\d{2}$/.test(task.completedOn)))
+    && (task.plan === undefined || isTaskPlan(task.plan))
+}
+
 function readProjectBoard(board: ProjectBoard | null): ProjectBoard {
   if (!board || !Number.isInteger(board.revision) || board.revision < 0 || !Array.isArray(board.projects)
     || board.projects.some(project => !project || typeof project.id !== 'string'
       || typeof project.title !== 'string' || typeof project.archived !== 'boolean' || !Array.isArray(project.tasks)
       || (project.description !== undefined && typeof project.description !== 'string')
       || (project.dueDate != null && (typeof project.dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(project.dueDate)))
-      || project.tasks.some(task => !task || typeof task.id !== 'string' || typeof task.title !== 'string'
-        || typeof task.description !== 'string' || typeof task.completed !== 'boolean'
-        || (task.dueDate !== null && typeof task.dueDate !== 'string')
-        || (task.completedOn !== undefined && (!task.completed || typeof task.completedOn !== 'string'
-          || !/^\d{4}-\d{2}-\d{2}$/.test(task.completedOn)))
-        || (task.plan !== undefined && !isTaskPlan(task.plan))))) {
+      || project.tasks.some(task => !isProjectTask(task)))) {
     throw new Error(t('account.invalidTasks'))
   }
   return board
 }
 
-const requestWeb: AccountServiceTransport = async ({ origin, operation, body, token, browserSession, active, page, search, action, hash, since, through, offset, host }) => {
+const requestWeb: AccountServiceTransport = async ({ origin, operation, body, token, browserSession, active, page, limit, search, month, projectId, archiveId, action, hash, since, through, offset, host }) => {
   const [method, path] = operations[operation]
   const cookieLogin = operation === 'login' && (!origin || origin === window.location.origin)
   const params = new URLSearchParams()
@@ -95,6 +106,12 @@ const requestWeb: AccountServiceTransport = async ({ origin, operation, body, to
   }
   if (operation === 'readNoteBody' && hash !== undefined) params.set('hash', hash)
   if (operation === 'readBookmarkIcon' && host) params.set('host', host)
+  if (operation === 'readTodoArchive') {
+    for (const [key, value] of Object.entries({ page, limit, search, month, projectId })) {
+      if (value !== undefined) params.set(key, String(value))
+    }
+  }
+  if (operation === 'readTodoArchiveDetail' && archiveId) params.set('archiveId', archiveId)
   const query = params.size ? `?${params}` : ''
   let response: Response
   try {
@@ -263,6 +280,47 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     save: updateProjectTodos,
     replace: (revision, projects) => updateProjectTodos(revision, { type: 'board.replace', projects }),
   }
+  const projectTodosArchive: ProjectTodosArchiveApi = {
+    async list(query) {
+      const result = await request<TodoArchivePage>('readTodoArchive', { ...query, limit: 25 })
+      if (!result || !nonnegativeCount(result.page) || !nonnegativeCount(result.total)
+        || !nonnegativeCount(result.pageSize) || result.pageSize < 1 || !Array.isArray(result.items)
+        || result.items.length > result.pageSize || result.items.some(item => !item
+          || typeof item.id !== 'string' || typeof item.title !== 'string'
+          || typeof item.projectId !== 'string' || typeof item.projectTitle !== 'string'
+          || (item.completedOn !== undefined && (typeof item.completedOn !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.completedOn)))
+          || typeof item.archivedAt !== 'string' || !Number.isFinite(Date.parse(item.archivedAt)))) {
+        throw new Error(t('account.invalidTasks'))
+      }
+      return result
+    },
+    async detail(archiveId) {
+      const result = await request<{ task: ProjectTask }>('readTodoArchiveDetail', { archiveId })
+      if (!isProjectTask(result?.task) || !result.task.completed) throw new Error(t('account.invalidTasks'))
+      return result.task
+    },
+    async stats() {
+      const result = await request<TodoArchiveStats>('readTodoArchiveStats')
+      if (!result || !nonnegativeCount(result.total) || !Array.isArray(result.months) || !Array.isArray(result.projects)
+        || result.months.some(item => !item || typeof item.month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(item.month) || !nonnegativeCount(item.count))
+        || result.projects.some(item => !item || typeof item.id !== 'string' || typeof item.title !== 'string' || !nonnegativeCount(item.count))) {
+        throw new Error(t('account.invalidTasks'))
+      }
+      return result
+    },
+    async archiveCompleted(revision, scope) {
+      const result = await request<Awaited<ReturnType<ProjectTodosArchiveApi['archiveCompleted']>>>('archiveCompletedTodos', { body: { revision, scope } })
+      if ((result?.status !== 'saved' && result?.status !== 'conflict') || !nonnegativeCount(result.archived)) {
+        throw new Error(t('account.invalidTasks'))
+      }
+      return { status: result.status, board: readProjectBoard(result.board), archived: result.archived }
+    },
+    async restore(revision, archiveId) {
+      const result = await request<Awaited<ReturnType<ProjectTodosArchiveApi['restore']>>>('restoreArchivedTodo', { body: { revision, archiveId } })
+      if (result?.status !== 'saved' && result?.status !== 'conflict') throw new Error(t('account.invalidTasks'))
+      return { status: result.status, board: readProjectBoard(result.board) }
+    },
+  }
   function habits(generation: number): HabitsCloudApi {
     return {
       delta: {
@@ -304,7 +362,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
 
   return {
     user, sessionId, sessionNotice, clearSessionNotice, serviceOrigin, available, sameOrigin, workspaceOwner,
-    projectTodos, habits, notes, bookmarks, bookmarkIcon, agentProviders,
+    projectTodos, projectTodosArchive, habits, notes, bookmarks, bookmarkIcon, agentProviders,
     async testService(input: string) {
       const origin = normalizeOrigin(input)
       const { status, data } = await send<{ service?: string; apiVersion?: number; status?: string }>({ origin, operation: 'health' })

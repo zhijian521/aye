@@ -3,7 +3,7 @@ import { computed, readonly, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import { AccountHttpError, AccountNetworkError } from '../../contracts/account-service'
-import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TodoProject } from '../../contracts/project-todos'
+import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosArchiveApi, ProjectTodosCloudApi, TodoArchiveQuery, TodoArchiveScope, TodoProject } from '../../contracts/project-todos'
 import { createMessageQueue } from '../../ui/message'
 import { applyProjectTodoCommand, mirrorProjectBoard, projectBoardBytes, projectBoardLimit, readLocalProjectBoard, recordProjectUpload, saveOwnedProjectCommand } from './local-project-todos'
 import type { LocalProjectBoard } from './local-project-todos'
@@ -100,7 +100,7 @@ function errorMessage(error: unknown) {
 }
 
 /** 在账号会话期间核对清单，并补传已保存在本机的待办。 */
-export function createProjectTodosSync(connection: Readonly<Ref<Connection | undefined>>, cloudApi: ProjectTodosCloudApi) {
+export function createProjectTodosSync(connection: Readonly<Ref<Connection | undefined>>, cloudApi: ProjectTodosCloudApi, archiveApi: ProjectTodosArchiveApi) {
   const state = shallowRef<SyncState>({ kind: 'local' })
   const choosing = ref(false)
   const lastSynced = ref(0)
@@ -284,6 +284,69 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     }
   }
 
+  const supportsArchive = computed(() => {
+    const snapshot = state.value
+    const board = snapshot.kind === 'ready' || snapshot.kind === 'conflict' || snapshot.kind === 'checking' ? snapshot.cloud : undefined
+    return board ? board.supportsTaskArchive === true : undefined
+  })
+
+  async function readArchive<Result>(run: () => Promise<Result>) {
+    const current = connection.value
+    if (!current) throw new Error(t('todos.archiveSignIn'))
+    if (supportsArchive.value === false) throw new Error(t('todos.archiveUpgrade'))
+    try {
+      const result = await run()
+      if (!isCurrent(current)) throw new Error(t('todos.sessionChanged'))
+      return result
+    } catch (error) {
+      if (error instanceof AccountHttpError && error.status === 404 && supportsArchive.value !== true) {
+        throw new Error(t('todos.archiveUpgrade'))
+      }
+      throw error
+    }
+  }
+
+  const listArchived = (query: TodoArchiveQuery) => readArchive(() => archiveApi.list(query))
+  const readArchived = (archiveId: string) => readArchive(() => archiveApi.detail(archiveId))
+  const archiveStats = () => readArchive(archiveApi.stats)
+
+  async function updateArchivedTasks<Result extends { status: 'saved' | 'conflict'; board: ProjectBoard }>(run: (revision: number) => Promise<Result>) {
+    const current = connection.value
+    const snapshot = state.value
+    if (!current) return { error: t('todos.archiveSignIn') }
+    if (supportsArchive.value === false) return { error: t('todos.archiveUpgrade') }
+    if (snapshot.kind !== 'ready' || snapshot.local) return { error: t('todos.archiveSyncFirst') }
+    if (writing.value) return { error: t('common.operationPending') }
+    writingConnection.value = current
+    try {
+      const result = await run(snapshot.cloud.revision)
+      if (!isCurrent(current)) return { error: t('todos.sessionChanged') }
+      if (result.status === 'conflict') {
+        await reconcileConnection()
+        return { error: t('todos.archiveListChanged') }
+      }
+      if (result.board.revision !== snapshot.cloud.revision && !await mirror(current, snapshot.localRevision, result.board)) {
+        if (isCurrent(current)) await reconcileConnection()
+        return { error: t('todos.archiveListChanged') }
+      }
+      lastSynced.value = Date.now()
+      return { error: '', result }
+    } catch (error) {
+      return { error: errorMessage(error) }
+    } finally {
+      if (writingConnection.value === current) writingConnection.value = undefined
+    }
+  }
+
+  async function archiveCompleted(scope: TodoArchiveScope) {
+    const { error, result } = await updateArchivedTasks(revision => archiveApi.archiveCompleted(revision, scope))
+    return { error, archived: result?.status === 'saved' && 'archived' in result ? result.archived : 0 }
+  }
+
+  async function restoreArchived(archiveId: string) {
+    return (await updateArchivedTasks(revision => archiveApi.restore(revision, archiveId))).error
+  }
+
   function readyBoard() {
     const snapshot = state.value
     if (snapshot.kind !== 'ready') {
@@ -417,7 +480,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     else state.value = { kind: 'local' }
   }, { immediate: true })
 
-  return { state, choosing, writing, applyingChanges, uploading, writePreview, messages, visibleBoard, lastSynced: readonly(lastSynced), session: readonly(connection), refresh, poll, choose, accountApi }
+  return { state, choosing, writing, applyingChanges, uploading, writePreview, messages, visibleBoard, lastSynced: readonly(lastSynced), session: readonly(connection), refresh, poll, choose, supportsArchive, listArchived, readArchived, archiveStats, archiveCompleted, restoreArchived, accountApi }
 }
 
 export type ProjectTodosSync = ReturnType<typeof createProjectTodosSync>

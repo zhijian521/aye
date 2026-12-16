@@ -42,6 +42,46 @@ export interface ProjectBoard {
   supportsTaskReordering?: true
   supportsProjectDetails?: true
   supportsTaskCompletionDate?: true
+  supportsTaskArchive?: true
+}
+
+export interface ArchivedProjectTask {
+  id: string
+  projectId: string
+  projectTitle: string
+  completedOn?: string
+  archivedAt: string
+  title: string
+}
+
+export interface TodoArchivePage {
+  items: ArchivedProjectTask[]
+  page: number
+  pageSize: number
+  total: number
+}
+
+export interface TodoArchiveStats {
+  total: number
+  months: { month: string; count: number }[]
+  projects: { id: string; title: string; count: number }[]
+}
+
+export type TodoArchiveScope = 'all' | 'olderThanWeek' | 'olderThanMonth'
+
+export interface TodoArchiveQuery {
+  page: number
+  search: string
+  month?: string
+  projectId?: string
+}
+
+export interface ProjectTodosArchiveApi {
+  list: (query: TodoArchiveQuery) => Promise<TodoArchivePage>
+  detail: (archiveId: string) => Promise<ProjectTask>
+  stats: () => Promise<TodoArchiveStats>
+  archiveCompleted: (revision: number, scope: TodoArchiveScope) => Promise<{ status: 'saved' | 'conflict'; board: ProjectBoard; archived: number }>
+  restore: (revision: number, archiveId: string) => ReturnType<ProjectTodosApi['save']>
 }
 
 export type MoveOffset = -1 | 1

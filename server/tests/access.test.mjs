@@ -6,6 +6,8 @@ import { buildApp } from '../dist/app.js'
 import { digest } from '../dist/security.js'
 
 test('项目板读写按会话隔离，版本冲突和创建重试均不会覆盖已保存内容', async (t) => {
+  // 固定在共享命令样例的完成月份，避免日后自动归档改变样例的修订号。
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 16) })
   const memberToken = 'm'.repeat(43)
   const adminToken = 'a'.repeat(43)
   const users = new Map([
@@ -25,6 +27,7 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
       [...users.values()].some((user) => user.id === key),
       '查询必须使用会话身份',
     )
+    if (/^SELECT task_id(?:,project_id)? FROM aye_project_todo_archive WHERE owner_id=/.test(sql)) return [[]]
     if (sql.startsWith('SELECT revision,projects FROM aye_project_todos WHERE owner_id='))
       return [boards.has(key) ? [boards.get(key)] : []]
     assert.match(sql, /^INSERT INTO aye_project_todos\(owner_id,revision,projects\)/)
@@ -69,6 +72,7 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
     supportsTaskReordering: true,
     supportsProjectDetails: true,
     supportsTaskCompletionDate: true,
+    supportsTaskArchive: true,
   })
   assert.equal((await save(adminToken, 0, { type: 'project.archive', id, archived: true })).statusCode, 404)
   const add = { type: 'task.create', projectId: id, id: taskId, title: '待办' }
@@ -98,6 +102,7 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
     supportsTaskReordering: true,
     supportsProjectDetails: true,
     supportsTaskCompletionDate: true,
+    supportsTaskArchive: true,
     projects: [
       {
         id,
@@ -161,6 +166,7 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
       supportsTaskReordering: true,
       supportsProjectDetails: true,
       supportsTaskCompletionDate: true,
+      supportsTaskArchive: true,
     },
   })
   const beforeNoops = writes
@@ -359,6 +365,28 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
     supportsTaskReordering: true,
     supportsProjectDetails: true,
     supportsTaskCompletionDate: true,
+    supportsTaskArchive: true,
+  })
+
+  await t.test('归档入口需要登录，拒绝超量分页、指定其他账号和无效范围', async () => {
+    const archive = `${url}/archive`
+    for (const path of [archive, `${archive}/detail`, `${archive}/stats`])
+      assert.equal((await app.inject(path)).statusCode, 401)
+    for (const path of [archive, `${archive}/restore`])
+      assert.equal((await app.inject({ method: 'POST', url: path, payload: {} })).statusCode, 401)
+    const auth = headers(memberToken)
+    for (const query of ['limit=26', 'page=-1', 'month=2026-13', 'ownerId=admin-id']) {
+      const response = await app.inject({ url: `${archive}?${query}`, headers: auth })
+      assert.equal(response.statusCode, 400, query)
+    }
+    const response = await app.inject({
+      method: 'POST',
+      url: archive,
+      headers: auth,
+      payload: { revision: removedProject.revision, scope: 'unknown' },
+    })
+    assert.equal(response.statusCode, 400)
+    assert.deepEqual((await read(memberToken)).json(), removedProject)
   })
 
   await t.test('服务端执行与本机共用的待办命令用例', async () => {

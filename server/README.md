@@ -82,8 +82,13 @@ JSON 请求失败时返回 `{ "error": "可展示的原因", "code": "错误码"
 | POST login | username、password、device、version → user、rolling=true 及 token 或同源网页的 browserSession |
 | GET me / POST logout | 当前会话 → user / ok |
 | PATCH me | 当前会话本人；nickname 必填，avatarRgb 可选：96×96 RGB 像素的 Base64，省略保留、null 清除 → user。login / me 返回头像 PNG data URI 或 null。 |
-| GET project-todos | 当前账号的项目板 → revision、projects，含归档项目。首次读取返回版本 0 和空列表。 |
+| GET project-todos | 当前账号的项目板 → revision、projects，含归档项目及尚在活动清单中的任务。读取时处理到期的待办自动归档。首次读取返回版本 0 和空列表。 |
 | POST project-todos | revision、command → status、board。HTTP 200 表示命令已保存，或需要根据返回的最新版本处理冲突。 |
+| GET project-todos/archive | 当前账号归档摘要，支持零起始 `page`、`limit`（最多 25）、`search`、`month`（YYYY-MM）和 `projectId`。返回 `page`、`pageSize`、`total`、`items`。 |
+| GET project-todos/archive/detail | `archiveId` → `task`。 |
+| GET project-todos/archive/stats | 当前账号未恢复的归档记录 → `total`、`months`、`projects`。 |
+| POST project-todos/archive | `revision`、`scope`（`olderThanWeek`、`olderThanMonth` 或 `all`）→ `status`、`board`、`archived`。 |
+| POST project-todos/archive/restore | `revision`、`archiveId` → `status`、`board`。 |
 | GET / POST habits | 兼容旧版的完整快照。POST 提交 `revision`、`habits`，返回 `status`、`board`。 |
 | GET / POST habits/changes | 当前账号的分页增量；GET 可带 `since`、`through`、`offset`，POST 带 `revision`、`changes`。 |
 | GET / POST notes/catalog | 当前账号的笔记目录。GET 返回 `revision`、`entries`。POST 提交同样结构，返回 `status`、`catalog`。 |
@@ -135,6 +140,8 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 项目板声明 `supportsProjectDetails: true` 时支持项目说明和截止日期。项目说明最多 1500 字符；编辑时省略字段保留原值，空说明或 `dueDate: null` 清除对应字段。这些字段随项目快照保存，不需要数据库迁移。
 
 项目板声明 `supportsTaskCompletionDate: true` 时，`task.complete` 可在完成操作中传 `completedOn`（`YYYY-MM-DD`，客户端本地日期）。旧客户端省略该字段时以服务端 UTC 日期记录新的完成操作；重新打开任务会删除日期，重复完成不会覆盖原日期。旧快照中没有日期的已完成任务保持无日期。该字段随任务快照存储，无需迁移。
+
+`supportsTaskArchive: true` 需要迁移 013。归档和恢复与项目板版本变化在同一事务中提交。自动归档在已登录账号读取项目板时触发，按 UTC 日期计算三个日历月。旧无日期记录仅匹配 `all`，恢复会保留完成日期并暂停该任务的自动归档三个月。活动清单替换包含未恢复的归档任务时，服务返回 `archived_task_in_board`，客户端保留待处理的本机修改。
 
 ### 习惯
 

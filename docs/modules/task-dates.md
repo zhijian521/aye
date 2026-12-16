@@ -2,6 +2,8 @@
 
 日历、待办和首页共享项目任务。日期字段使用 `YYYY-MM-DD`；「今天」按设备本地日期计算。字段定义在[待办契约](../../src/contracts/project-todos.ts)。
 
+已完成待办按 `completedOn` 进入[已完成归档](todos.md#已完成归档)。归档任务退出日历和首页，恢复时保留原完成日期。
+
 | 改动内容 | 代码入口 | 当前规则 |
 | --- | --- | --- |
 | 日历落点与跨月计算 | [calendar-model.ts](../../src/features/project-todos/calendar/calendar-model.ts) | 优先显示 `plan.date` 的任务条目，无计划日时用 `dueDate`。两者不同且都有值时，截止日额外显示提醒。无日期待办和已归档项目不进入日历，`completedOn` 不改变日历落点。 |

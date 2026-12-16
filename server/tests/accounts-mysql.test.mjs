@@ -21,7 +21,7 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   const [versions] = await db.query('SELECT version FROM aye_schema_migrations ORDER BY version')
   assert.deepEqual(
     versions.map(({ version }) => version),
-    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
   )
   // 模拟旧库已建索引，或 DDL 完成后尚未来得及记下版本。
   await db.execute('DELETE FROM aye_schema_migrations WHERE version=3')
@@ -204,6 +204,125 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     supportsTaskReordering: true,
     supportsProjectDetails: true,
     supportsTaskCompletionDate: true,
+    supportsTaskArchive: true,
+  })
+  await t.test('归档按日期和账号隔离，支持查询、恢复和修订冲突', async (t) => {
+    const now = Date.UTC(2026, 3, 30, 12)
+    // Freeze only the application clock. MySQL's session and restoration timestamps use its own clock.
+    t.mock.timers.enable({ apis: ['Date'], now })
+    const project = boards[0].board.projects[0]
+    const completed = (title, completedOn) => ({
+      id: randomUUID(),
+      title,
+      description: '归档说明',
+      dueDate: '2026-05-01',
+      completed: true,
+      ...(completedOn && { completedOn }),
+      plan: {
+        date: '2026-04-20',
+        checklist: [{ id: randomUUID(), title: '核对原件', completed: true }],
+        link: null,
+      },
+    })
+    const automatic = completed('完成满三个月 %', '2026-01-31')
+    const later = completed('未满三个月', '2026-02-01')
+    const month = completed('完成满一个月', '2026-03-31')
+    const week = completed('完成满七天', '2026-04-23')
+    const recent = completed('最近完成', '2026-04-24')
+    const undated = completed('无完成日期')
+    const pending = { id: randomUUID(), title: '尚未完成', description: '', completed: false, dueDate: null }
+    const tasks = [automatic, later, month, week, recent, undated, pending]
+    const replace = (revision, tasks, auth = session) =>
+      post(
+        'project-todos',
+        { revision, command: { type: 'board.replace', projects: [{ ...project, tasks }] } },
+        auth,
+      )
+    const readArchive = (suffix = '', auth = session) =>
+      app.inject({
+        url: `/api/v1/project-todos/archive${suffix}`,
+        headers: auth ? { authorization: `Bearer ${auth}` } : {},
+      })
+    const archive = (revision, scope) => post('project-todos/archive', { revision, scope }, session)
+    const restore = (revision, archiveId, auth = session) =>
+      post('project-todos/archive/restore', { revision, archiveId }, auth)
+
+    assert.equal((await replace(1, tasks)).json().status, 'saved')
+    const current = (await board(session)).json()
+    assert.equal(current.revision, 3)
+    assert.deepEqual(
+      current.projects[0].tasks.map((task) => task.id),
+      tasks.slice(1).map((task) => task.id),
+    )
+    assert.equal((await board(session)).json().revision, 3, '重复读取不生成第二份历史')
+    assert.equal((await readArchive('', null)).statusCode, 401)
+    const first = (await readArchive('?search=%25')).json()
+    assert.equal(first.total, 1)
+    assert.equal(first.items[0].title, automatic.title)
+    assert.match(first.items[0].archivedAt, /T.*Z$/)
+    assert.equal(first.items[0].task, undefined)
+    const archiveId = first.items[0].id
+    assert.deepEqual((await readArchive(`/detail?archiveId=${archiveId}`)).json(), { task: automatic })
+    assert.equal((await readArchive(`/detail?archiveId=${archiveId}`, token)).statusCode, 404)
+    assert.equal((await readArchive('', token)).json().total, 0)
+    assert.equal((await restore(0, archiveId, token)).statusCode, 404)
+    assert.equal((await archive(2, 'all')).json().status, 'conflict')
+    const collided = await replace(3, tasks)
+    assert.equal(collided.statusCode, 409)
+    assert.equal(collided.json().code, 'archived_task_in_board')
+    assert.equal((await board(session)).json().revision, 3)
+    assert.equal((await archive(3, 'olderThanMonth')).json().archived, 2)
+    const weekArchive = await archive(4, 'olderThanWeek')
+    assert.equal(weekArchive.statusCode, 200, '完成满七天归档应能写入当前 MySQL 版本')
+    assert.equal(weekArchive.json().archived, 1)
+    assert.deepEqual(
+      (await board(session)).json().projects[0].tasks.map((task) => task.id),
+      [recent.id, undated.id, pending.id],
+    )
+    assert.equal((await archive(5, 'all')).json().archived, 2)
+    assert.equal((await archive(6, 'all')).json().archived, 0)
+    const page = (await readArchive('?limit=1&page=1')).json()
+    assert.equal(page.page, 1)
+    assert.equal(page.total, 6)
+    assert.equal(page.items[0].title, week.title)
+    const filtered = (await readArchive(`?month=2026-04&projectId=${project.id}`)).json()
+    assert.equal(filtered.total, 2)
+    assert.deepEqual((await readArchive('/stats')).json(), {
+      total: 6,
+      months: [
+        { month: '2026-04', count: 2 },
+        { month: '2026-03', count: 1 },
+        { month: '2026-02', count: 1 },
+        { month: '2026-01', count: 1 },
+      ],
+      projects: [{ id: project.id, title: project.title, count: 6 }],
+    })
+    assert.equal((await restore(5, archiveId)).json().status, 'conflict')
+    const restored = (await restore(6, archiveId)).json()
+    assert.deepEqual(
+      restored.board.projects[0].tasks.find((task) => task.id === automatic.id),
+      automatic,
+    )
+    // 用显式 UTC 时间验证月末边界，避免测试受数据库所在机器的当前日期影响。
+    const setRestoredAt = (time) =>
+      db.execute('UPDATE aye_project_todo_archive SET restored_at=? WHERE owner_id=? AND id=?', [
+        time,
+        user.id,
+        archiveId,
+      ])
+    await setRestoredAt('2026-02-01 00:00:00')
+    assert.equal((await board(session)).json().revision, 7, '恢复未满三个月时受保护')
+    assert.equal((await readArchive('/stats')).json().total, 5)
+    assert.equal((await readArchive(`/detail?archiveId=${archiveId}`)).statusCode, 404)
+    await setRestoredAt('2026-01-31 23:59:59')
+    assert.equal((await board(session)).json().revision, 8, '一月末恢复的任务在四月末重新自动归档')
+    assert.equal((await restore(8, archiveId)).json().status, 'saved')
+    assert.equal((await archive(9, 'all')).json().archived, 1, '恢复保护期内仍可手动归档')
+    assert.equal(
+      (await readArchive('?search=%25')).json().items[0].id,
+      archiveId,
+      '同一待办再次归档复用同一历史条目',
+    )
   })
   const markdown = '# 独立测试\n\n正文'
   const hash = createHash('sha256').update(markdown).digest('hex')

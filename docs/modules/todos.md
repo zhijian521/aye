@@ -5,6 +5,7 @@
 | 页面和公共表单 | [待办页面](../../src/features/project-todos/ProjectTodosPage.vue)、[任务快录](../../src/features/project-todos/TaskCaptureDialog.vue)、[任务编辑](../../src/features/project-todos/TodoEditorDialog.vue) |
 | 项目板状态和本机存储 | [项目板状态](../../src/features/project-todos/use-project-board.ts)、[本机命令](../../src/features/project-todos/local-project-todos.ts)、[IndexedDB 存储](../../src/features/project-todos/local-todo-storage.ts)（`aye.project-todos`） |
 | 云端读写 | [同步状态](../../src/features/project-todos/project-todos-sync.ts)、[待办接口](../../server/README.md#待办清单)、[共用命令样例](../../server/tests/fixtures/project-todo-commands.json) |
+| 已完成归档 | [归档弹窗](../../src/features/project-todos/TodoArchiveDialog.vue)、[独立历史表](../../server/migrations/013_project_todo_archive.sql) |
 | 关联页面 | [日历与待办日期规则](task-dates.md)记录日历和首页今日待办使用的计划日、截止日与完成语义。 |
 
 ## 验收
@@ -32,3 +33,11 @@
 - 待办的其他操作在已有待传清单时继续写入本机。已同步清单的在线编辑沿用逐次确认，乐观更新不因切页回跳，服务拒绝或限流时回退且不补传。
 - 登录、回到前台和联网时核对，前台每 30 秒核对一次。只对实际变更提示成功。
 - 在「设置 → 账号 → 数据同步」验证重试、快照导出与冲突选择。用不同账号检查数据归属。本机快照超出容量或旧服务拒绝本机字段时，仍可选云端版本。
+
+## 已完成归档
+
+- 登录后，点击待办清单或个人日历标题栏的「归档」按钮，打开「已完成归档」弹窗。联网读取清单时，服务将完成满三个日历月的待办移至账号的历史表。范围按服务端 UTC 日期判断，月底按目标月的最后一天计算。没有完成日期的旧记录只能通过「所有已完成待办」归档。
+- 手动可归档完成满七天、满一个日历月或所有已完成的待办。归档后常规清单、搜索、日历和首页仅消费更新后的活动数据。历史保存标题、原项目、计划日、截止日、说明、检查清单、链接和原完成日。
+- [融合版与设计参考](../design-references/todo-archive/README.md)保留四套方案。顶部选择归档范围，月度点阵可切换为柱状图。点击最近 12 个有记录的完成月份、排名前 8 的项目或输入关键词可组合筛选。其余项目汇总显示。统计和详情可分别收起。
+- 记录按服务端分页读取，每页最多 25 条。宽窗默认读取第一条详情，上下键支持跨页切换。窄窗点击记录后按需读取详情，关闭后回到原行。关闭归档释放数据，不写入本机待办副本。
+- 单条恢复优先回到原项目，原项目不可用时放入收件箱。恢复后保留完成状态和完成日期，三个月内不再自动归档。旧服务需升级并执行迁移 013，归档和恢复需要已完成同步的在线清单。

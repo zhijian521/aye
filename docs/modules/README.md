@@ -11,7 +11,7 @@
 | `home-notes` | [最近笔记](../../src/features/notes/notes-workspace.ts) | 核对最近笔记和跳转；改目录或同步时联测 `notes`。 |
 | `bookmarks` | [书签](bookmarks.md) | 改云端增量、账号隔离或图标协议时，加服务端检查。 |
 | `calendar` | [个人日历与日期规则](task-dates.md) · [页面用例](../../tests/calendar.spec.ts) | 日期计算和节假日可先跑 `npm run test:dates`，改共用规则时联测待办与首页。 |
-| `todos` | [待办与项目](todos.md) | 改完成规则联测日历与首页，改命令或持久化联测服务端。 |
+| `todos` | [待办与项目](todos.md) · [已完成归档](todos.md#已完成归档) · [四套设计](../design-references/todo-archive/README.md) | 改完成规则联测日历与首页，改命令或持久化联测服务端。 |
 | `todo-agenda` | [待办日程](todos.md#日程回归) | 覆盖今天、未来 7 天、待办和搜索；改共用卡片时联测习惯。 |
 | `habits` | [习惯与打卡](habits.md) | 改增量或校验时使用两端共享样例，核对离线合并与迁入。 |
 | `notes` | [笔记编辑与同步](../notes.md) · [共享 Markdown](../../src/shared/markdown/) | 合并规则先跑 `npm run test:notes`，目录联测首页，协议联测服务端。 |

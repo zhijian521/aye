@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { FastifyPluginAsync } from 'fastify'
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise'
@@ -127,12 +128,166 @@ const boardCapabilities = {
   supportsTaskReordering: true,
   supportsProjectDetails: true,
   supportsTaskCompletionDate: true,
+  supportsTaskArchive: true,
 } as const
 
 type Project = z.infer<typeof projectSnapshot>
 interface BoardRow extends RowDataPacket {
   revision: number
   projects: Project[] | string
+}
+
+interface ArchiveRow extends RowDataPacket {
+  id: string
+  project_id: string
+  project_title: string
+  title: string
+  completed_on: string | null
+  archived_at: Date | string
+}
+
+interface ArchiveDetailRow extends RowDataPacket {
+  project_id: string
+  snapshot: z.infer<typeof taskSnapshot> | string
+}
+
+const archivePageSize = 25
+const archiveScope = z.enum(['all', 'olderThanWeek', 'olderThanMonth'])
+const archiveRequest = z.strictObject({
+  revision: z.number().int().min(0).max(0xffffffff),
+  scope: archiveScope,
+})
+const restoreRequest = z.strictObject({ revision: z.number().int().min(0).max(0xffffffff), archiveId: id })
+
+function archiveTimestamp(value: Date | string) {
+  return typeof value === 'string' ? `${value.replace(' ', 'T')}Z` : value.toISOString()
+}
+
+function dateBeforeMonths(months: number, now = new Date()) {
+  const date = new Date(now)
+  const day = date.getUTCDate()
+  const endOfMonth = new Date(now)
+  endOfMonth.setUTCDate(day + 1)
+  date.setUTCDate(1)
+  date.setUTCMonth(date.getUTCMonth() - months)
+  date.setUTCMonth(date.getUTCMonth() + 1, 0)
+  // At month end, include anniversaries that were clamped to today's date.
+  if (endOfMonth.getUTCDate() !== 1) date.setUTCDate(Math.min(day, date.getUTCDate()))
+  return date.toISOString().slice(0, 10)
+}
+
+function dateBeforeDays(days: number, now = new Date()) {
+  const date = new Date(now)
+  date.setUTCDate(date.getUTCDate() - days)
+  return date.toISOString().slice(0, 10)
+}
+
+type ArchiveCandidate = { project: Project; task: z.infer<typeof taskSnapshot> }
+
+function archiveCandidates(
+  projects: Project[],
+  scope: 'automatic' | z.infer<typeof archiveScope>,
+  now: Date,
+) {
+  const cutoff =
+    scope === 'automatic'
+      ? dateBeforeMonths(3, now)
+      : scope === 'olderThanMonth'
+        ? dateBeforeMonths(1, now)
+        : dateBeforeDays(7, now)
+  return projects.flatMap((project) =>
+    project.tasks
+      .filter(
+        (task) => task.completed && (scope === 'all' || (task.completedOn && task.completedOn <= cutoff)),
+      )
+      .map((task) => ({ project, task })),
+  )
+}
+
+async function withoutRecentRestores(
+  db: Pool | PoolConnection,
+  ownerId: string,
+  candidates: ArchiveCandidate[],
+  now: Date,
+) {
+  if (!candidates.length) return candidates
+  const ids = [...new Set(candidates.map(({ task }) => task.id))]
+  // 恢复时间是 UTC 时间戳。截止日当天恢复的任务已满三个月，从次日零点起才需要保护。
+  const restored = await rows<RowDataPacket & { task_id: string }>(
+    db,
+    `SELECT task_id FROM aye_project_todo_archive WHERE owner_id=? AND restored_at>=DATE_ADD(?, INTERVAL 1 DAY) AND task_id IN (${ids.map(() => '?').join(',')})`,
+    [ownerId, dateBeforeMonths(3, now), ...ids],
+  )
+  const protectedIds = new Set(restored.map((item) => item.task_id))
+  return candidates.filter(({ task }) => !protectedIds.has(task.id))
+}
+
+async function saveBoard(
+  connection: PoolConnection,
+  ownerId: string,
+  board: { revision: number; projects: Project[] },
+) {
+  const projects = JSON.stringify(board.projects)
+  await connection.execute(
+    `INSERT INTO aye_project_todos(owner_id,revision,projects) VALUES(?,?,?)
+     ON DUPLICATE KEY UPDATE revision=?,projects=?`,
+    [ownerId, board.revision, projects, board.revision, projects],
+  )
+}
+
+async function archiveBoardTasks(
+  connection: PoolConnection,
+  ownerId: string,
+  board: { revision: number; projects: Project[] },
+  candidates: ArchiveCandidate[],
+) {
+  if (!candidates.length) return { board, archived: 0 }
+  const values = candidates.map(({ project, task }) => [
+    ownerId,
+    randomUUID(),
+    task.id,
+    task.completedOn ?? null,
+    project.id,
+    project.title,
+    task.title,
+    task.description,
+    JSON.stringify(task),
+  ])
+  const placeholders = values.map(() => '(?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP())').join(',')
+  // MySQL 5.7 不支持在 VALUES 后声明行别名。
+  await connection.execute(
+    `INSERT INTO aye_project_todo_archive(owner_id,id,task_id,completed_on,project_id,project_title,title,description,snapshot,archived_at)
+     VALUES ${placeholders} ON DUPLICATE KEY UPDATE
+     project_title=VALUES(project_title),title=VALUES(title),description=VALUES(description),
+     completed_on=VALUES(completed_on),snapshot=VALUES(snapshot),archived_at=VALUES(archived_at),restored_at=NULL`,
+    values.flat(),
+  )
+  const archivedTasks = new Set(candidates.map(({ task }) => task))
+  for (const project of board.projects)
+    project.tasks = project.tasks.filter((task) => !archivedTasks.has(task))
+  board.projects = board.projects.filter(
+    (project) => project.id !== inboxProjectId || project.tasks.length > 0,
+  )
+  board.revision++
+  await saveBoard(connection, ownerId, board)
+  return { board, archived: candidates.length }
+}
+
+async function checkArchiveCollision(
+  connection: PoolConnection,
+  ownerId: string,
+  items: { projectId: string; id: string }[],
+) {
+  const ids = [...new Set(items.map((item) => item.id))]
+  if (!ids.length) return
+  const archived = await rows<RowDataPacket & { task_id: string; project_id: string }>(
+    connection,
+    `SELECT task_id,project_id FROM aye_project_todo_archive WHERE owner_id=? AND restored_at IS NULL AND task_id IN (${ids.map(() => '?').join(',')})`,
+    [ownerId, ...ids],
+  )
+  const occupied = new Set(archived.map((item) => `${item.project_id}:${item.task_id}`))
+  if (items.some((item) => occupied.has(`${item.projectId}:${item.id}`)))
+    throw new ApiError(409, '清单包含已归档的待办。请在归档中恢复后再修改。', 'archived_task_in_board')
 }
 
 type Command = z.infer<typeof command>
@@ -347,10 +502,192 @@ export const projectTodoRoutes: FastifyPluginAsync<{ db: Pool; access: AccessCon
 ) => {
   const { actor: readOwner, writeActor: writeOwner } = access
   const path = '/project-todos'
-  app.get(path, async (req) => ({
-    ...(await readBoard(db, (await readOwner(req)).id)),
-    ...boardCapabilities,
-  }))
+  app.get(path, async (req) => {
+    const owner = await readOwner(req)
+    const board = await readBoard(db, owner.id)
+    const now = new Date()
+    const candidates = archiveCandidates(board.projects, 'automatic', now)
+    if (!(await withoutRecentRestores(db, owner.id, candidates, now)).length)
+      return { ...board, ...boardCapabilities }
+    return transaction(db, async (connection) => {
+      const lockedOwner = await writeOwner(connection, req)
+      const current = await readBoard(connection, lockedOwner.id, true)
+      const eligible = await withoutRecentRestores(
+        connection,
+        lockedOwner.id,
+        archiveCandidates(current.projects, 'automatic', now),
+        now,
+      )
+      const result = await archiveBoardTasks(connection, lockedOwner.id, current, eligible)
+      return { ...result.board, ...boardCapabilities }
+    })
+  })
+  app.get(`${path}/archive`, async (req) => {
+    const owner = await readOwner(req)
+    const query = z
+      .strictObject({
+        page: z.coerce.number().int().min(0).max(100_000).default(0),
+        limit: z.coerce.number().int().min(1).max(archivePageSize).default(archivePageSize),
+        search: z.string().trim().max(100).default(''),
+        month: z
+          .string()
+          .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+          .optional(),
+        projectId: id.optional(),
+      })
+      .parse(req.query)
+    let filter = 'owner_id=? AND restored_at IS NULL'
+    const parameters = [owner.id]
+    if (query.search) {
+      filter +=
+        " AND (title LIKE ? ESCAPE '!' OR description LIKE ? ESCAPE '!' OR project_title LIKE ? ESCAPE '!')"
+      const search = `%${query.search.replace(/[!%_]/g, '!$&')}%`
+      parameters.push(search, search, search)
+    }
+    if (query.month) {
+      filter += ' AND completed_on BETWEEN ? AND ?'
+      const first = `${query.month}-01`
+      const last = new Date(`${first}T00:00:00Z`)
+      last.setUTCMonth(last.getUTCMonth() + 1, 0)
+      parameters.push(first, last.toISOString().slice(0, 10))
+    }
+    if (query.projectId) {
+      filter += ' AND project_id=?'
+      parameters.push(query.projectId)
+    }
+    return transaction(
+      db,
+      async (connection) => {
+        const [count] = await rows<RowDataPacket & { total: number }>(
+          connection,
+          `SELECT COUNT(*) AS total FROM aye_project_todo_archive WHERE ${filter}`,
+          parameters,
+        )
+        const total = Number(count?.total ?? 0)
+        const page = Math.min(query.page, Math.max(0, Math.ceil(total / query.limit) - 1))
+        const items = total
+          ? await rows<ArchiveRow>(
+              connection,
+              `SELECT id,project_id,project_title,title,completed_on,archived_at
+         FROM aye_project_todo_archive WHERE ${filter}
+         ORDER BY completed_on DESC,archived_at DESC,id LIMIT ? OFFSET ?`,
+              [...parameters, query.limit, page * query.limit],
+            )
+          : []
+        return {
+          page,
+          pageSize: query.limit,
+          total,
+          items: items.map((item) => ({
+            id: item.id,
+            projectId: item.project_id,
+            projectTitle: item.project_title,
+            title: item.title,
+            completedOn: item.completed_on ?? undefined,
+            archivedAt: archiveTimestamp(item.archived_at),
+          })),
+        }
+      },
+      'REPEATABLE READ',
+    )
+  })
+  app.get(`${path}/archive/detail`, async (req) => {
+    const owner = await readOwner(req)
+    const { archiveId } = z.strictObject({ archiveId: id }).parse(req.query)
+    const [entry] = await rows<ArchiveDetailRow>(
+      db,
+      'SELECT project_id,snapshot FROM aye_project_todo_archive WHERE owner_id=? AND id=? AND restored_at IS NULL',
+      [owner.id, archiveId],
+    )
+    if (!entry) throw new ApiError(404, '已归档待办不存在。', 'archived_task_not_found')
+    return { task: typeof entry.snapshot === 'string' ? JSON.parse(entry.snapshot) : entry.snapshot }
+  })
+  app.get(`${path}/archive/stats`, async (req) => {
+    const owner = await readOwner(req)
+    return transaction(
+      db,
+      async (connection) => {
+        const [total] = await rows<RowDataPacket & { total: number }>(
+          connection,
+          'SELECT COUNT(*) AS total FROM aye_project_todo_archive WHERE owner_id=? AND restored_at IS NULL',
+          [owner.id],
+        )
+        const months = await rows<RowDataPacket & { month: string; count: number }>(
+          connection,
+          `SELECT DATE_FORMAT(completed_on,'%Y-%m') AS month,COUNT(*) AS count
+           FROM aye_project_todo_archive WHERE owner_id=? AND restored_at IS NULL AND completed_on IS NOT NULL
+           GROUP BY month ORDER BY month DESC LIMIT 12`,
+          [owner.id],
+        )
+        const projects = await rows<RowDataPacket & { id: string; title: string; count: number }>(
+          connection,
+          `SELECT project_id AS id,MAX(project_title) AS title,COUNT(*) AS count
+           FROM aye_project_todo_archive WHERE owner_id=? AND restored_at IS NULL GROUP BY project_id
+           ORDER BY count DESC,title,id LIMIT 8`,
+          [owner.id],
+        )
+        return {
+          total: Number(total?.total ?? 0),
+          months: months.map((item) => ({ month: item.month, count: Number(item.count) })),
+          projects: projects.map((item) => ({ id: item.id, title: item.title, count: Number(item.count) })),
+        }
+      },
+      'REPEATABLE READ',
+    )
+  })
+  app.post(`${path}/archive`, { bodyLimit: maxMutationBytes }, async (req) =>
+    transaction(db, async (connection) => {
+      const owner = await writeOwner(connection, req)
+      const { revision, scope } = archiveRequest.parse(req.body)
+      const board = await readBoard(connection, owner.id, true)
+      if (board.revision !== revision)
+        return { status: 'conflict', board: { ...board, ...boardCapabilities }, archived: 0 }
+      const result = await archiveBoardTasks(
+        connection,
+        owner.id,
+        board,
+        archiveCandidates(board.projects, scope, new Date()),
+      )
+      return { status: 'saved', board: { ...result.board, ...boardCapabilities }, archived: result.archived }
+    }),
+  )
+  app.post(`${path}/archive/restore`, { bodyLimit: maxMutationBytes }, async (req) =>
+    transaction(db, async (connection) => {
+      const owner = await writeOwner(connection, req)
+      const { revision, archiveId } = restoreRequest.parse(req.body)
+      const board = await readBoard(connection, owner.id, true)
+      if (board.revision !== revision)
+        return { status: 'conflict', board: { ...board, ...boardCapabilities } }
+      const [entry] = await rows<ArchiveDetailRow>(
+        connection,
+        'SELECT project_id,snapshot FROM aye_project_todo_archive WHERE owner_id=? AND id=? AND restored_at IS NULL FOR UPDATE',
+        [owner.id, archiveId],
+      )
+      if (!entry) throw new ApiError(404, '已归档待办不存在。', 'archived_task_not_found')
+      const snapshot = typeof entry.snapshot === 'string' ? JSON.parse(entry.snapshot) : entry.snapshot
+      const task = taskSnapshot.parse(snapshot)
+      const project =
+        board.projects.find((item) => item.id === entry.project_id && !item.archived) ??
+        findProject(board.projects, inboxProjectId, true)
+      if (project.tasks.some((item) => item.id === task.id))
+        throw new ApiError(409, '待办已存在于活动清单。', 'archived_task_already_active')
+      if (project.id !== entry.project_id)
+        await checkArchiveCollision(connection, owner.id, [{ projectId: project.id, id: task.id }])
+      project.tasks.push(task)
+      board.revision++
+      if (
+        Buffer.byteLength(JSON.stringify({ revision: board.revision, projects: board.projects })) >
+        maxResponseBytes
+      )
+        throw new ApiError(409, '恢复后清单超过容量，请先整理活动待办。', 'task_list_full')
+      await saveBoard(connection, owner.id, board)
+      await connection.execute(
+        'UPDATE aye_project_todo_archive SET restored_at=UTC_TIMESTAMP() WHERE owner_id=? AND id=?',
+        [owner.id, archiveId],
+      )
+      return { status: 'saved', board: { ...board, ...boardCapabilities } }
+    }),
+  )
   app.post(path, { bodyLimit: maxMutationBytes }, async (req) => {
     // 复用用户锁串行化写入。锁定读确保看到等待期间提交的最新版本。
     return transaction(db, async (connection) => {
@@ -364,20 +701,34 @@ export const projectTodoRoutes: FastifyPluginAsync<{ db: Pool; access: AccessCon
       if (board.revision !== revision) return { status: 'conflict', board }
       if (command.type === 'board.replace') {
         if (isDeepStrictEqual(board.projects, command.projects)) return { status: 'saved', board }
+        await checkArchiveCollision(
+          connection,
+          owner.id,
+          command.projects.flatMap((project) =>
+            project.tasks.map((task) => ({ projectId: project.id, id: task.id })),
+          ),
+        )
         board.projects = command.projects
-      } else if (!applyCommand(board.projects, command)) return { status: 'saved', board }
+      } else {
+        if (command.type === 'task.create' || command.type === 'task.restore')
+          await checkArchiveCollision(connection, owner.id, [command])
+        if (
+          command.type === 'task.edit' &&
+          command.destinationProjectId &&
+          command.destinationProjectId !== command.projectId
+        )
+          await checkArchiveCollision(connection, owner.id, [
+            { projectId: command.destinationProjectId, id: command.id },
+          ])
+        if (!applyCommand(board.projects, command)) return { status: 'saved', board }
+      }
       board.revision++
       if (
         Buffer.byteLength(JSON.stringify({ revision: board.revision, projects: board.projects })) >
         maxResponseBytes
       )
         throw new ApiError(409, '项目板容量已满，可缩短已有任务说明后重试。', 'task_list_full')
-      const projects = JSON.stringify(board.projects)
-      await connection.execute(
-        `INSERT INTO aye_project_todos(owner_id,revision,projects) VALUES(?,?,?)
-         ON DUPLICATE KEY UPDATE revision=?,projects=?`,
-        [owner.id, board.revision, projects, board.revision, projects],
-      )
+      await saveBoard(connection, owner.id, board)
       return { status: 'saved', board }
     })
   })

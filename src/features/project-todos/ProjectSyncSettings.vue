@@ -30,7 +30,7 @@ const importBusy = ref(false)
 const importError = ref('')
 
 const habitOffline = computed(() => props.habits.state.value === 'offline')
-const todosSyncing = computed(() => props.sync.writing.value || state.value.kind === 'checking'
+const todosSyncing = computed(() => props.sync.writing.value || props.sync.uploading.value || state.value.kind === 'checking'
   || props.habits.state.value === 'checking' || (!habitOffline.value && props.habits.dirty.value))
 const notesStatus = computed(() => props.notes?.status.value)
 const notesConflict = computed(() => !!props.notes?.conflict.value)

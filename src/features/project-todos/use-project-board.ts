@@ -15,7 +15,8 @@ export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'ca
   const board = computed(() => {
     if (isLocal.value) return localBoard.value
     const snapshot = state.value
-    if (snapshot.kind === 'ready' || snapshot.kind === 'checking') return snapshot.cloud
+    if (snapshot.kind === 'ready') return sync.visibleBoard(snapshot)
+    if (snapshot.kind === 'checking') return snapshot.cloud
   })
   const visibleProjects = computed(() => {
     const pending = isLocal.value ? preview.value : sync.writePreview.value ?? preview.value

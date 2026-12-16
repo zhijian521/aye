@@ -154,6 +154,7 @@
   "syncSettings.exportNote": "You can export both lists for reference. Exports contain task data and can't be imported directly.",
   "syncSettings.failed": "Not synced",
   "syncSettings.failedToSync": "Couldn't sync tasks. Please try again.",
+  "syncSettings.todoUploadPending": "Tasks are saved on this device and haven't synced. {error}",
   "syncSettings.habitsFailed": "Couldn't sync habits and entries. Try again in a moment.",
   "syncSettings.heading": "Data sync",
   "syncSettings.importDescription": "Add local habits and entries to this account and sync them to its other devices.",

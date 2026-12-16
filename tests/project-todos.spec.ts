@@ -278,7 +278,6 @@ test('project columns support keyboard edits, retries, ordering and archive on a
     json: { token, user: { id: 'member', username: 'reader', nickname: '读者', role: 'member' } },
   }))
   let board: ProjectBoard = { revision: 0, projects: [], supportsTaskCreateDetails: true, supportsTaskReordering: true, supportsProjectRemoval: true }
-  let failNextCommand: ProjectTodoCommand['type'] | undefined
   const requests: { revision: number; command: ProjectTodoCommand }[] = []
   let reorderResponse: Promise<boolean> | undefined
   function holdReorder() {
@@ -292,14 +291,16 @@ test('project columns support keyboard edits, retries, ordering and archive on a
     const request = route.request().postDataJSON() as (typeof requests)[number]
     requests.push(request)
     const { command, revision } = request
+    const replacement = route.request().postDataJSON()
+    if (replacement.command.type === 'board.replace') {
+      expect(replacement.revision).toBe(board.revision)
+      board = { ...board, revision: board.revision + 1, projects: replacement.command.projects }
+      return route.fulfill({ json: { status: 'saved', board } })
+    }
     if (reorderResponse && (command.type === 'task.reorder' || command.type === 'project.reorder')) {
       const held = reorderResponse
       reorderResponse = undefined
       if (!(await held)) return route.fulfill({ status: 500, json: { message: '暂时无法保存' } })
-    }
-    if (command.type === failNextCommand) {
-      failNextCommand = undefined
-      return route.abort('internetdisconnected')
     }
     if (revision !== board.revision) return route.fulfill({ json: { status: 'conflict', board } })
     const project = board.projects.find(candidate => candidate.id === ('projectId' in command ? command.projectId : command.id))
@@ -413,30 +414,22 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   await expect(taskInput).toBeFocused()
   await expect(project.locator('header').getByRole('textbox')).toHaveCount(0)
   await expect(capture.getByLabel('所属项目')).toHaveCount(0)
-  failNextCommand = 'task.create'
   await taskInput.fill('准备安装包')
   await taskInput.press('Enter')
   await page.keyboard.insertText('检查签名')
   const multiline = '准备安装包\n检查签名'
   await expect(taskInput).toHaveValue(multiline)
-  expect(requests.filter(item => item.command.type === 'task.create')).toHaveLength(0)
-  await saveCapture.press('Enter')
-  await expect(capture.getByRole('alert')).toContainText('未保存')
-  await expect(taskInput).toHaveValue(multiline)
+  expect(board.projects[0].tasks).toHaveLength(0)
   await saveCapture.press('Enter')
   await expect(capture).toBeHidden()
-  expect(requests.at(-1)?.command).toEqual(requests.at(-2)?.command)
+  await expect.poll(() => board.projects[0].tasks.length).toBe(1)
   await expect(addTask).toBeFocused()
   await addTask.press('Enter')
   await expect(taskInput).toHaveValue('')
-  failNextCommand = 'task.create'
-  await taskInput.fill('检查版本')
-  await saveCapture.press('Enter')
-  await expect(capture.getByRole('alert')).toContainText('未保存')
   await taskInput.fill('验证升级')
   await saveCapture.press('Enter')
   await expect(capture).toBeHidden()
-  expect(requests.at(-1)?.command.id).not.toBe(requests.at(-2)?.command.id)
+  await expect.poll(() => board.projects[0].tasks.length).toBe(2)
   await expect(addTask).toBeFocused()
 
   const taskRows = project.locator('.task-title')
@@ -1075,7 +1068,7 @@ test('a concurrent local write keeps the signed-in task draft available for retr
   await expect(draft.getByLabel('待办标题')).toHaveValue('保留的草稿')
   await saveDraft.press('Enter')
   await expect(page.getByRole('button', { name: '保留的草稿', exact: true })).toBeVisible()
-  expect(cloud.projects[0].tasks.map(task => task.title)).toEqual(['另一窗口的任务', '保留的草稿'])
+  await expect.poll(() => cloud.projects[0].tasks.map(task => task.title)).toEqual(['另一窗口的任务', '保留的草稿'])
 })
 
 test('an existing oversized board can be shortened and synchronized while signed in', async ({ page }) => {
@@ -1702,7 +1695,7 @@ test('adds a todo with project, dates, notes, and link in one local write', asyn
   await save.press('Enter')
   await expect(form).toBeHidden()
   await expect(create).toBeFocused()
-  await expect(page.getByRole('button', { name: '关闭提示：已新增待办', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '关闭提示：已新增待办', exact: true })).toHaveCount(0)
   await page.reload()
   await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
   await page.getByRole('button', { name: '核对发布说明', exact: true }).press('Enter')
@@ -1744,11 +1737,74 @@ test('refreshes untouched capture dates across midnight without dropping explici
   await expect(deadline).toHaveValue('')
 })
 
-test('detailed capture stays atomic on a legacy planning service and preserves concurrent edits', async ({ page }) => {
+test('a slow upload leaves the board usable and later creates survive a failed upload and reload', async ({ page }) => {
+  const projectId = randomUUID()
+  let cloud: ProjectBoard = { revision: 1, supportsPlanning: true, projects: [{ id: projectId, title: '本机优先项目', archived: false, tasks: [] }] }
+  const uploads: string[][] = []
+  let release!: () => void
+  const firstUpload = new Promise<void>(resolve => { release = resolve })
+  let releaseRetry!: () => void
+  const retryUpload = new Promise<void>(resolve => { releaseRetry = resolve })
+  let accepting = false
+  await page.route('**/api/v1/project-todos', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
+    const { command, revision } = route.request().postDataJSON()
+    expect(command.type).toBe('board.replace')
+    expect(revision).toBe(cloud.revision)
+    uploads.push(command.projects[0].tasks.map((task: { title: string }) => task.title))
+    if (uploads.length === 1) await firstUpload
+    else if (!accepting) {
+      if (uploads.length === 3) await retryUpload
+      return route.fulfill({ status: 429, json: { error: '暂时限流' } })
+    }
+    cloud = { ...cloud, revision: revision + 1, projects: command.projects }
+    return route.fulfill({ json: { status: 'saved', board: cloud } })
+  })
+  await page.goto('/')
+  await signInForSync(page)
+  await page.getByRole('button', { name: '待办清单', exact: true }).click()
+  await page.getByRole('radio', { name: '项目', exact: true }).press('Space')
+  const project = page.getByRole('article', { name: '本机优先项目' })
+  const capture = page.getByRole('dialog', { name: '新增项目待办' })
+  try {
+    for (const title of ['第一条待办', '第二条待办']) {
+      await project.getByRole('button', { name: '添加待办' }).click()
+      await capture.getByLabel('待办标题').fill(title)
+      await capture.getByRole('button', { name: '保存待办' }).click()
+      await expect(capture).toBeHidden()
+      await expect(project.getByRole('button', { name: title, exact: true })).toBeVisible()
+    }
+    await expect.poll(() => uploads).toEqual([['第一条待办']])
+    await expect(page.getByRole('status').filter({ hasText: '待办已保存在本机，尚未同步' })).toHaveCount(0)
+  } finally {
+    release()
+  }
+  await expect(page.getByRole('status').filter({ hasText: '待办已保存在本机，尚未同步' })).toBeVisible()
+  await expect(project.getByRole('button', { name: '第二条待办', exact: true })).toBeVisible()
+  expect(uploads.slice(0, 2)).toEqual([['第一条待办'], ['第一条待办', '第二条待办']])
+  try {
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await expect.poll(() => uploads.length).toBe(3)
+    await project.getByRole('button', { name: '添加待办' }).click()
+    await capture.getByLabel('待办标题').fill('第三条待办')
+    await capture.getByRole('button', { name: '保存待办' }).click()
+    await expect(capture).toBeHidden()
+    await expect(project.getByRole('button', { name: '第三条待办', exact: true })).toBeVisible()
+  } finally {
+    releaseRetry()
+  }
+  accepting = true
+  await page.reload()
+  await signInForSync(page)
+  await page.getByRole('button', { name: '待办清单', exact: true }).click()
+  await expect(project.getByRole('button', { name: '第三条待办', exact: true })).toBeVisible()
+  await expect.poll(() => cloud.projects[0].tasks.map(task => task.title)).toEqual(['第一条待办', '第二条待办', '第三条待办'])
+})
+
+test('detailed local capture preserves both copies on a legacy service conflict', async ({ page }) => {
   const projectId = randomUUID()
   let cloud: ProjectBoard = { revision: 1, supportsPlanning: true, projects: [{ id: projectId, title: '原项目', archived: false, tasks: [] }] }
   let attempts = 0
-  let capturedId: string | undefined
   await page.route('**/api/v1/project-todos', route => {
     if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
     const { revision, command } = route.request().postDataJSON() as { revision: number; command: { type: 'board.replace'; projects: ProjectBoard['projects'] } }
@@ -1756,15 +1812,9 @@ test('detailed capture stays atomic on a legacy planning service and preserves c
     expect(revision).toBe(cloud.revision)
     const task = command.projects.at(-1)?.tasks[0]
     expect(task).toMatchObject({ title: '远程验收', description: '需要详细说明', dueDate: '2026-12-09' })
-    if (++attempts === 1) {
-      capturedId = task?.id
-      cloud = { ...cloud, revision: 2, projects: [{ ...cloud.projects[0], title: '另一端已修改' }] }
-      return route.fulfill({ json: { status: 'conflict', board: cloud } })
-    }
-    expect(task?.id).toBe(capturedId)
-    expect(command.projects[0].title).toBe('另一端已修改')
-    cloud = { ...cloud, revision: 3, projects: command.projects }
-    return route.fulfill({ json: { status: 'saved', board: cloud } })
+    attempts++
+    cloud = { ...cloud, revision: 2, projects: [{ ...cloud.projects[0], title: '另一端已修改' }] }
+    return route.fulfill({ json: { status: 'conflict', board: cloud } })
   })
   await page.goto('/')
   await signInForSync(page)
@@ -1779,13 +1829,14 @@ test('detailed capture stays atomic on a legacy planning service and preserves c
   await form.getByLabel('待办说明').fill('需要详细说明')
   await form.getByLabel('截止日期（可选）', { exact: true }).fill('2026-12-09')
   await title.press('Enter')
-  await expect(form.getByRole('alert')).toContainText('项目板已更新')
-  await expect(cloud.projects).toHaveLength(1)
-  await expect(form.getByLabel('待办说明')).toHaveValue('需要详细说明')
-  await title.press('Enter')
   await expect(form).toBeHidden()
-  await expect(page.getByRole('button', { name: '远程验收', exact: true })).toBeVisible()
-  expect(attempts).toBe(2)
+  await expect(page.getByRole('status').filter({ hasText: '待办已保存在本机，尚未同步' })).toBeVisible()
+  await openSyncFromStatus(page, '同步待确认')
+  const sync = checklistSyncPanel(page)
+  for (const details of await sync.locator('summary').all()) await details.click()
+  await expect(sync.getByText(/远程验收/)).toBeVisible()
+  await expect(sync.getByText('另一端已修改', { exact: true })).toBeVisible()
+  expect(attempts).toBe(1)
 })
 
 
@@ -1798,12 +1849,12 @@ test('recovers lost project and task creation responses without sending duplicat
     const { command, revision } = route.request().postDataJSON() as { command: ProjectTodoCommand; revision: number }
     expect(revision).toBe(cloud.revision)
     writes.push(command.type)
+    const replacement = route.request().postDataJSON()
     if (command.type === 'project.create') {
       cloud.projects.push({ id: command.id, title: command.title, dueDate: command.dueDate, archived: false, tasks: [] })
-    } else if (command.type === 'task.create') {
-      expect(command.projectId).toBe(cloud.projects[0].id)
-      cloud.projects[0].tasks.push({ id: command.id, title: command.title, description: command.description ?? '',
-        dueDate: command.dueDate ?? null, completed: false, plan: command.plan })
+    } else if (replacement.command.type === 'board.replace') {
+      expect(replacement.command.projects[0].id).toBe(cloud.projects[0].id)
+      cloud.projects = replacement.command.projects
     } else throw new Error(`Unexpected command: ${command.type}`)
     cloud.revision++
     return route.abort('connectionreset')
@@ -1824,7 +1875,7 @@ test('recovers lost project and task creation responses without sending duplicat
   await task.getByRole('button', { name: '保存待办' }).press('Enter')
   await expect(task).toBeHidden()
   await expect(project.getByRole('button', { name: '云端已创建待办', exact: true })).toBeVisible()
-  expect(writes).toEqual(['project.create', 'task.create'])
+  await expect.poll(() => writes).toEqual(['project.create', 'board.replace'])
   expect(cloud.revision).toBe(2)
 })
 
@@ -2121,7 +2172,7 @@ test('persists a local completion date and clears it when reopened', { tag: '@to
   await page.getByRole('button', { name: '新增待办', exact: true }).press('Enter')
   await page.getByLabel('待办标题').fill('本机待办')
   await page.getByLabel('待办标题').press('Enter')
-  await expect(page.getByRole('button', { name: '关闭提示：已新增待办' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '本机待办', exact: true })).toBeVisible()
   await page.getByRole('checkbox', { name: '完成任务：本机待办' }).press('Space')
   await expect(page.getByRole('button', { name: '关闭提示：已完成待办' })).toBeVisible()
   await page.reload()

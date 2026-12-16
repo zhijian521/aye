@@ -154,6 +154,7 @@
   "syncSettings.exportNote": "可以先导出两份清单备查。导出文件含任务内容，目前不支持直接导入。",
   "syncSettings.failed": "未同步",
   "syncSettings.failedToSync": "清单同步失败，请重试。",
+  "syncSettings.todoUploadPending": "待办已保存在本机，尚未同步。{error}",
   "syncSettings.habitsFailed": "习惯与打卡未能同步，请稍后重试。",
   "syncSettings.heading": "数据同步",
   "syncSettings.importDescription": "将本机习惯目标和打卡记录迁入当前账号，并同步到此账号的其他设备。",

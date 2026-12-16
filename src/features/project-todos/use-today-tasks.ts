@@ -1,7 +1,6 @@
-import { computed, nextTick, watch } from 'vue'
+import { computed, watch } from 'vue'
 import type { Ref } from 'vue'
 
-import type { ProjectTodoCommand } from '../../contracts/project-todos'
 import { t } from '../../localization'
 import type { ProjectTodosSync } from './project-todos-sync'
 import { inboxProjectId, localDate, projectDisplayName, todayTaskSection, useTaskClock } from './task-planning'
@@ -29,20 +28,8 @@ export function useTodayTasks(sync: ProjectTodosSync, active: Readonly<Ref<boole
       .map(({ id, title }) => ({ value: id, label: title })),
   ])
 
-  async function capture(command: ProjectTodoCommand) {
-    const session = sync.session.value
-    const error = await save(command)
-    if (!error) {
-      // Announce the result after the dialog closes and restores focus.
-      void nextTick().then(() => nextTick()).then(() => {
-        if (active.value && session === sync.session.value) sync.messages.success(t('todos.created'))
-      })
-    }
-    return error
-  }
-
   return {
-    now, rows, busy, loadError, load, destinations, capture,
+    now, rows, busy, loadError, load, destinations, capture: save,
     supportsPlanning: computed(() => isLocal.value || board.value?.supportsPlanning === true),
     loading: computed(() => !board.value && (loading.value || state.value.kind === 'checking')),
     unavailable: computed(() => state.value.kind === 'conflict' || state.value.kind === 'error'),

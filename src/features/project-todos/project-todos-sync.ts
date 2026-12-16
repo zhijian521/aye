@@ -5,7 +5,7 @@ import type { Ref } from 'vue'
 import { AccountHttpError, AccountNetworkError } from '../../contracts/account-service'
 import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TodoProject } from '../../contracts/project-todos'
 import { createMessageQueue } from '../../ui/message'
-import { applyProjectTodoCommand, mirrorProjectBoard, projectBoardBytes, projectBoardLimit, readLocalProjectBoard, saveDisconnectedProjectCommand } from './local-project-todos'
+import { applyProjectTodoCommand, mirrorProjectBoard, projectBoardBytes, projectBoardLimit, readLocalProjectBoard, recordProjectUpload, saveOwnedProjectCommand } from './local-project-todos'
 import type { LocalProjectBoard } from './local-project-todos'
 import { inboxProjectId, needsPlanning, taskPlanContent } from './task-planning'
 
@@ -18,8 +18,8 @@ type SyncState =
   | { kind: 'local' }
   | { kind: 'checking'; cloud?: ProjectBoard }
   | { kind: 'capacity' }
-  | { kind: 'offline'; message: string; disconnected?: boolean }
-  | { kind: 'ready'; cloud: ProjectBoard; localRevision: number }
+  | { kind: 'offline'; message: string; disconnected?: boolean; rejectedUpload?: boolean }
+  | { kind: 'ready'; cloud: ProjectBoard; localRevision: number; local?: LocalProjectBoard }
   | { kind: 'conflict'; local: LocalProjectBoard; cloud: ProjectBoard; differentOwner: boolean; localUploadIssue?: string; message?: string }
   | { kind: 'error'; message: string }
 
@@ -99,7 +99,7 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : t('syncSettings.failedToSync')
 }
 
-/** 在账号会话期间核对清单，并在云端写入后更新本机副本。 */
+/** 在账号会话期间核对清单，并补传已保存在本机的待办。 */
 export function createProjectTodosSync(connection: Readonly<Ref<Connection | undefined>>, cloudApi: ProjectTodosCloudApi) {
   const state = shallowRef<SyncState>({ kind: 'local' })
   const choosing = ref(false)
@@ -109,6 +109,8 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
   const writing = computed(() => !!connection.value && writingConnection.value === connection.value)
   const applyingConnection = shallowRef<Connection>()
   const applyingChanges = computed(() => !!connection.value && applyingConnection.value === connection.value)
+  const uploadingConnection = shallowRef<Connection>()
+  const uploading = computed(() => !!connection.value && uploadingConnection.value === connection.value)
   const preview = shallowRef<{ connection: Connection; base: ProjectBoard; projects: TodoProject[] }>()
   const writePreview = computed(() => preview.value?.connection === connection.value ? preview.value : undefined)
   const messages = createMessageQueue()
@@ -163,35 +165,58 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
         state.value = { kind: 'capacity' }
         return
       }
-      applyingConnection.value = current
-      const result = await cloudApi.replace(cloud.revision, local.projects)
-      if (result.status === 'saved' && await mirror(current, local.revision, result.board)) return
+      if (!uploading.value) applyingConnection.value = current
+      let result: Awaited<ReturnType<ProjectTodosCloudApi['replace']>>
+      try {
+        result = await cloudApi.replace(cloud.revision, local.projects)
+      } catch (error) {
+        if (!isCurrent(current) || !uploading.value || !(error instanceof AccountNetworkError)) throw error
+        const observed = await cloudApi.load().catch(() => undefined)
+        if (!observed || observed.revision <= cloud.revision
+          || contentOf(observed.projects) !== contentOf(local.projects)) throw error
+        result = { status: 'saved', board: observed }
+      }
+      if (result.status !== 'saved' || !isCurrent(current)) continue
+      if (await mirror(current, local.revision, result.board)) return
+      if (contentOf(result.board.projects) === contentOf(local.projects)) {
+        const baseline = await fingerprint(contentOf(result.board.projects))
+        await recordProjectUpload(local, result.board, current.owner, baseline, () => isCurrent(current))
+      }
     }
     if (isCurrent(current)) throw new Error(t('syncSettings.concurrentUpdate'))
   }
 
-  async function reconcileConnection({ keepBoard = true, announce = true, firstRead }: {
-    keepBoard?: boolean; announce?: boolean; firstRead?: Awaited<ReturnType<typeof readBoth>>
+  async function reconcileConnection({ keepBoard = true, announce = true, firstRead, background = false }: {
+    keepBoard?: boolean; announce?: boolean; firstRead?: Awaited<ReturnType<typeof readBoth>>; background?: boolean
   } = {}) {
     const current = connection.value
     if (!current) return
     if (pending?.connection === current) return pending.task
     const previous = state.value
-    state.value = { kind: 'checking', cloud: keepBoard && previous.kind === 'ready' ? previous.cloud : undefined }
+    if (background) uploadingConnection.value = current
+    else state.value = { kind: 'checking', cloud: keepBoard && previous.kind === 'ready' ? previous.cloud : undefined }
     const task = reconcile(current, firstRead).then(observed => {
       if (announce && isCurrent(current) && applyingChanges.value && state.value.kind === 'ready') lastSynced.value = Date.now()
+      if (background && isCurrent(current) && state.value.kind === 'conflict') {
+        messages.warning(t('syncSettings.todoUploadPending', { error: t('syncSettings.resolveFirst') }))
+      }
       return observed
-    }).catch(error => {
+    }).catch(async error => {
+      const local = await readLocalProjectBoard().catch(() => undefined)
       if (isCurrent(current)) {
         const message = errorMessage(error)
-        // An older service with no todo endpoint still allows local editing; a refusal must not enable it.
-        state.value = error instanceof AccountHttpError && error.status !== 404
+        const hasPendingChanges = local?.lastSync?.owner === current.owner && local.lastSync.localRevision !== local.revision
+        const refused = error instanceof AccountHttpError && error.status !== 404
+        const rejectedUpload = hasPendingChanges && refused && error.status < 500 && error.status !== 429
+        state.value = refused && !hasPendingChanges
           ? { kind: 'error', message }
-          : { kind: 'offline', message, disconnected: error instanceof AccountNetworkError }
+          : { kind: 'offline', message, disconnected: error instanceof AccountNetworkError, rejectedUpload }
+        if (hasPendingChanges && previous.kind !== 'offline') messages.warning(t('syncSettings.todoUploadPending', { error: message }))
       }
       return undefined
     }).finally(() => {
       if (applyingConnection.value === current) applyingConnection.value = undefined
+      if (uploadingConnection.value === current) uploadingConnection.value = undefined
     })
     pending = { connection: current, task }
     const observed = await task
@@ -200,7 +225,10 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
   }
 
   async function refresh() {
-    if (!writing.value) await reconcileConnection()
+    if (!writing.value) {
+      const background = state.value.kind === 'ready' ? !!state.value.local : state.value.kind === 'offline'
+      await reconcileConnection({ background, announce: !background })
+    }
   }
 
   async function poll() {
@@ -208,7 +236,8 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     const snapshot = state.value
     if (!current || writing.value || pending?.connection === current || polling === current || choosing.value) return
     if (snapshot.kind === 'conflict') return
-    if (snapshot.kind !== 'ready') return refresh()
+    if (snapshot.kind === 'offline' && snapshot.rejectedUpload) return
+    if (snapshot.kind !== 'ready' || snapshot.local) return refresh()
     polling = current
     // Keep the board interactive on an unchanged background read; discard probes that overlap a write.
     let changed = false
@@ -260,16 +289,18 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     if (snapshot.kind !== 'ready') {
       throw new Error(snapshot.kind === 'conflict' ? t('syncSettings.resolveFirst') : t('syncSettings.syncFirst'))
     }
-    return snapshot.cloud
+    return visibleBoard(snapshot)
+  }
+
+  function visibleBoard(snapshot: Extract<SyncState, { kind: 'ready' }>) {
+    return snapshot.local ? { ...snapshot.cloud, projects: snapshot.local.projects } : snapshot.cloud
   }
 
   async function saveCloud(board: ProjectBoard, command: ProjectTodoCommand) {
-    const legacyCapture = command.type === 'task.create' && board.supportsTaskCreateDetails !== true
-      && (command.description !== undefined || command.dueDate !== undefined)
     const legacyRemoval = (command.type === 'task.delete' || command.type === 'task.restore') && board.supportsTaskRemoval !== true
     const legacyProjectRemoval = command.type === 'project.delete' && board.supportsProjectRemoval !== true
     const legacyTaskReorder = command.type === 'task.reorder' && board.supportsTaskReordering !== true
-    if (!legacyCapture && !legacyRemoval && !legacyProjectRemoval && !legacyTaskReorder) return cloudApi.save(board.revision, command)
+    if (!legacyRemoval && !legacyProjectRemoval && !legacyTaskReorder) return cloudApi.save(board.revision, command)
     // Legacy services can still apply these changes atomically using a revision-checked snapshot.
     const projects = structuredClone(board.projects)
     if (!applyProjectTodoCommand(projects, command)) return { status: 'saved' as const, board }
@@ -290,10 +321,26 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
       if (writing.value) throw new Error(t('common.operationPending'))
       writingConnection.value = current
       try {
+        if (command.type === 'task.create' || snapshot.local) {
+          if (revision !== snapshot.cloud.revision) return { status: 'conflict', board: visibleBoard(snapshot) }
+          const projects = structuredClone(visibleBoard(snapshot).projects)
+          applyProjectTodoCommand(projects, command)
+          const issue = snapshotSupportIssue(projects, snapshot.cloud)
+          if (issue) throw new Error(issue)
+          const saved = await saveOwnedProjectCommand(current.owner, snapshot.localRevision, command, () => isCurrent(current))
+          if (!isCurrent(current)) throw new Error(t('todos.sessionChanged'))
+          if (!saved) {
+            if (!uploading.value) await reconcileConnection()
+            return { status: 'conflict', board: state.value.kind === 'ready' ? visibleBoard(state.value) : visibleBoard(snapshot) }
+          }
+          const updated = { ...snapshot, localRevision: saved.board.revision, local: saved.board }
+          if (state.value.kind === 'ready') state.value = updated
+          return saved
+        }
         const base = snapshot.cloud
         let expected: TodoProject[] | undefined
         const previewWrite = previewsCloudWrite(command)
-        if (revision === base.revision && (previewWrite || command.type === 'task.create' || command.type === 'project.create')) {
+        if (revision === base.revision && (previewWrite || command.type === 'project.create')) {
           const projects = structuredClone(base.projects)
           if (applyProjectTodoCommand(projects, command)) expected = projects
         }
@@ -303,6 +350,9 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
         if (writingConnection.value === current) {
           preview.value = undefined
           writingConnection.value = undefined
+          if (isCurrent(current) && state.value.kind === 'ready' && state.value.local) {
+            void reconcileConnection({ background: true, announce: false })
+          }
         }
       }
     },
@@ -337,7 +387,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
         }
         // Only defer when neither the write nor its verification could reach the service.
         if (error instanceof AccountNetworkError && isDisconnected() && isCurrent(current)) {
-          const saved = await saveDisconnectedProjectCommand(current.owner, local.revision, command, () => isCurrent(current))
+          const saved = await saveOwnedProjectCommand(current.owner, local.revision, command, () => isCurrent(current))
           if (saved && isCurrent(current)) return saved
         }
       }
@@ -367,7 +417,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     else state.value = { kind: 'local' }
   }, { immediate: true })
 
-  return { state, choosing, writing, applyingChanges, writePreview, messages, lastSynced: readonly(lastSynced), session: readonly(connection), refresh, poll, choose, accountApi }
+  return { state, choosing, writing, applyingChanges, uploading, writePreview, messages, visibleBoard, lastSynced: readonly(lastSynced), session: readonly(connection), refresh, poll, choose, accountApi }
 }
 
 export type ProjectTodosSync = ReturnType<typeof createProjectTodosSync>

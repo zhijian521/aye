@@ -162,7 +162,7 @@ test('English tasks, calendar and habits work in a narrow window without transla
   await expect(capture.getByLabel('Scheduled date', { exact: true })).toHaveValue('2026-12-07')
   await capture.getByRole('button', { name: 'Save task', exact: true }).click()
   await expect(capture).toBeHidden()
-  await expect(page.getByRole('status').getByText('Task added', { exact: true })).toBeVisible()
+  await expect(page.getByRole('status').getByText('Task added', { exact: true })).toHaveCount(0)
   await nav.getByRole('button', { name: 'Calendar', exact: true }).click()
   const calendar = page.getByRole('region', { name: 'Personal calendar' })
   await expect(calendar.getByText('Major Snow', { exact: true })).toBeVisible()

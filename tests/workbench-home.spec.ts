@@ -135,7 +135,7 @@ test('home and the agenda agree on today, with working capture and completion fo
   await expect(dialog).toBeHidden()
   await expect(addTask).toBeFocused()
   await expect(home(page)).toBeVisible()
-  await expect(home(page).getByRole('status').filter({ hasText: '已新增待办' })).toHaveCount(1)
+  await expect(home(page).getByRole('status').filter({ hasText: '已新增待办' })).toHaveCount(0)
   await expect(tasks.getByRole('checkbox', { name: '明天计划但今天截止' })).toBeVisible()
   const after = await addTask.boundingBox()
   expect(after?.x).toBeCloseTo(before!.x, 1)

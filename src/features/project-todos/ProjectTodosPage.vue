@@ -153,7 +153,6 @@ function notifySaved(text: string, acrossNavigation = false) {
 
 function confirmation(command: ProjectTodoCommand) {
   switch (command.type) {
-    case 'task.create': return t('todos.created')
     case 'task.edit': return t('todos.saved')
     case 'task.complete': return command.completed ? t('todos.completedToast') : t('todos.reopened')
     case 'project.create': return t('todos.projectCreated')

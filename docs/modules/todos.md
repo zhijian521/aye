@@ -4,7 +4,7 @@
 | --- | --- |
 | 页面和公共表单 | [待办页面](../../src/features/project-todos/ProjectTodosPage.vue)、[任务快录](../../src/features/project-todos/TaskCaptureDialog.vue)、[任务编辑](../../src/features/project-todos/TodoEditorDialog.vue) |
 | 项目板状态和本机存储 | [项目板状态](../../src/features/project-todos/use-project-board.ts)、[本机命令](../../src/features/project-todos/local-project-todos.ts)、[IndexedDB 存储](../../src/features/project-todos/local-todo-storage.ts)（`aye.project-todos`） |
-| 云端读写 | [待办接口](../../server/README.md#待办清单)、[共用命令样例](../../server/tests/fixtures/project-todo-commands.json) |
+| 云端读写 | [同步状态](../../src/features/project-todos/project-todos-sync.ts)、[待办接口](../../server/README.md#待办清单)、[共用命令样例](../../server/tests/fixtures/project-todo-commands.json) |
 | 关联页面 | [日历与待办日期规则](task-dates.md)记录日历和首页今日待办使用的计划日、截止日与完成语义。 |
 
 ## 验收
@@ -28,6 +28,7 @@
 
 ## 待办与习惯的同步验收
 
-- 模拟慢响应、失败和回执丢失。乐观更新不因切页回跳。云端确认前不提示成功，回执丢失先读取版本和内容再决定是否重试。真正不可连接且账号和本机版本未变时可离线保存，服务拒绝或限流时回退且不补传。
+- 新增待办写入 IndexedDB 后立即关闭表单并更新列表。现有同步修订号记录待传清单，后台按云端版本上传，失败保留本机数据并提醒。验证限流、关闭后补传、响应丢失和两端冲突。上传期间继续写入时，确认前一版本不得覆盖后一版本。
+- 待办的其他操作在已有待传清单时继续写入本机。已同步清单的在线编辑沿用逐次确认，乐观更新不因切页回跳，服务拒绝或限流时回退且不补传。
 - 登录、回到前台和联网时核对，前台每 30 秒核对一次。只对实际变更提示成功。
 - 在「设置 → 账号 → 数据同步」验证重试、快照导出与冲突选择。用不同账号检查数据归属。本机快照超出容量或旧服务拒绝本机字段时，仍可选云端版本。

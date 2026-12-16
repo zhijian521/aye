@@ -222,8 +222,8 @@ export const localProjectTodos: ProjectTodosApi = {
   }),
 }
 
-/** When the network is lost, only append to the same account's unchanged mirrored board. */
-export function saveDisconnectedProjectCommand(owner: string, revision: number, command: ProjectTodoCommand, isCurrent: () => boolean) {
+/** The local revision and sync baseline also record unsent changes across restarts. */
+export function saveOwnedProjectCommand(owner: string, revision: number, command: ProjectTodoCommand, isCurrent: () => boolean) {
   return withBoard('readwrite', (board, persist) => {
     if (!isCurrent() || board.lastSync?.owner !== owner || board.revision !== revision) return
     const result = saveLocalProjectBoard(board, revision, command)
@@ -233,6 +233,21 @@ export function saveDisconnectedProjectCommand(owner: string, revision: number, 
 }
 
 export const readLocalProjectBoard = () => withBoard('readonly', board => board)
+
+export function recordProjectUpload(
+  uploaded: LocalProjectBoard, cloud: ProjectBoard, owner: string, fingerprint: string | undefined, isCurrent: () => boolean,
+) {
+  return withBoard('readwrite', (board, persist) => {
+    const previous = uploaded.lastSync
+    const baseline = board.lastSync
+    // Advance the baseline while retaining local writes made during the request.
+    if (!isCurrent() || board.revision <= uploaded.revision || !previous || !baseline
+      || baseline.owner !== owner || baseline.cloudRevision !== previous.cloudRevision
+      || baseline.localRevision !== previous.localRevision) return
+    persist({ ...board, lastSync: { owner, cloudRevision: cloud.revision, localRevision: uploaded.revision, fingerprint } })
+    return true
+  })
+}
 
 /** 在同一事务中验证版本并更新本机清单及其云端同步记录。 */
 export function mirrorProjectBoard(

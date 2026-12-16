@@ -535,7 +535,7 @@ test('profile hides unrecorded assists, shows maximum pet HP and groups equipmen
   await mockCharacters(page, [{ revision: 1, savedAt: '2026-12-14T00:00:00Z', draft: {
     id: 'stats', name: '青竹', school: '大唐官府', server: '', level: 130,
     metrics: [{ group: 'life-skills', name: '强身术', value: 0 }],
-    pets: [{ name: '青鸟', details: '气血：1200/2500/3500\n魔法：150/300\n成长：1.253' }],
+    pets: [{ name: '青鸟', level: 110, skills: ['必杀', '连击'], details: '气血：1200/2500/3500\n魔法：150/300\n成长：1.253' }],
     equipment: [{ slot: 'armor', name: '蝉翼金丝甲', level: 130,
       details: '耐久度：142\n防御：+229\n力量：+28\n敏捷：+12\n锻炼：4\n镶嵌宝石：光芒石\n特技：罗汉金钟\n特效：易修理\n套装效果：变身术之夜罗刹\n开运孔数：1孔/5孔' },
     { slot: 'bracelet', name: '墨影扣', level: 100, details: '抵抗封印等级：+23\n防御：+21 [+24]\n防御：+10 [+12]\n精炼：3' }],
@@ -553,6 +553,33 @@ test('profile hides unrecorded assists, shows maximum pet HP and groups equipmen
   await section.getByRole('tab', { name: '召唤兽' }).click()
   const pet = panel.getByRole('button', { name: '修改召唤兽：青鸟' })
   await expect(pet.getByText('3500', { exact: true })).toBeVisible()
+  await expect(pet).toHaveCSS('border-top-width', '0px')
+  const restingSurface = await pet.evaluate(element => ({
+    background: getComputedStyle(element).backgroundColor,
+    shadow: getComputedStyle(element).boxShadow,
+  }))
+  expect(restingSurface.background).not.toBe('rgba(0, 0, 0, 0)')
+  const petPreview = page.getByRole('tooltip')
+  await pet.hover()
+  const hoverSurface = await pet.evaluate(element => ({
+    background: getComputedStyle(element).backgroundColor,
+    shadow: getComputedStyle(element).boxShadow,
+  }))
+  expect(hoverSurface.background).not.toBe(restingSurface.background)
+  expect(hoverSurface.shadow).not.toBe(restingSurface.shadow)
+  await expect(petPreview).toContainText('青鸟')
+  await expect(petPreview).toContainText('110 级')
+  await expect(petPreview.getByRole('listitem')).toHaveText(['必杀', '连击'])
+  await expect(petPreview.locator('dt')).toHaveText(['气血', '魔法', '成长'])
+  await expect(petPreview.locator('dd').first()).toHaveText('3500')
+  await page.mouse.move(0, 0)
+  await expect(petPreview).toBeHidden()
+  await page.keyboard.press('Tab')
+  await pet.focus()
+  await expect(petPreview).toBeVisible()
+  await pet.press('Escape')
+  await expect(petPreview).toBeHidden()
+  await expect(pet).toBeFocused()
   await pet.click()
   const dialog = page.getByRole('dialog', { name: /修改角色 ·/ })
   await expect(dialog.getByLabel('召唤兽名称 1')).toBeFocused()

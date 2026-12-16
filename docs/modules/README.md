@@ -7,7 +7,7 @@
 | 模块 ID | 维护入口 | 何时扩大验证范围 |
 | --- | --- | --- |
 | `home` | [工作台首页](../../src/features/workbench/WorkbenchDashboard.vue) · [首页用例](../../tests/workbench-home.spec.ts) | 搜索联测设置，快捷入口联测导航；两项预览和书签可独立验证。 |
-| `home-tasks` | [今日待办](../../src/features/project-todos/use-today-tasks.ts) | 核对逾期、今日已完成和快速操作；共用规则联测 `todo-agenda`。 |
+| `home-tasks` | [今日待办](../../src/features/project-todos/use-today-tasks.ts) · [首页快录](todos.md#首页快录) | 核对逾期、今日已完成和快速操作；共用规则联测 `todo-agenda`。 |
 | `home-notes` | [最近笔记](../../src/features/notes/notes-workspace.ts) | 核对最近笔记和跳转；改目录或同步时联测 `notes`。 |
 | `bookmarks` | [书签](bookmarks.md) | 改云端增量、账号隔离或图标协议时，加服务端检查。 |
 | `calendar` | [个人日历与日期规则](task-dates.md) · [页面用例](../../tests/calendar.spec.ts) | 日期计算和节假日可先跑 `npm run test:dates`，改共用规则时联测待办与首页。 |

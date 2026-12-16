@@ -54,6 +54,7 @@ const todayTasks = computed(() => [
   ...props.tasks.filter(row => !row.task.completed).slice(0, 5),
   ...props.tasks.filter(row => row.task.completed),
 ])
+const canCaptureTask = computed(() => !props.loadingTasks && !props.tasksBusy && !props.tasksUnavailable && !props.taskLoadError)
 const noteDateFormat = computed(() => new Intl.DateTimeFormat(activeLocale.value, { month: 'numeric', day: 'numeric' }))
 const todayFormat = computed(() => new Intl.DateTimeFormat(activeLocale.value, { month: 'long', day: 'numeric', weekday: 'long' }))
 const todayLabel = computed(() => todayFormat.value.format(props.now))
@@ -154,6 +155,8 @@ watch(() => props.session, () => {
           <div class="card-copy">
             <h2 id="todo-title">{{ t('home.todayTasks') }}</h2>
           </div>
+          <IconButton class="card-action" size="sm" :label="t('home.addTask')" :title="t('home.addTask')" :icon="ZhijianIcons.PlusIcon"
+            aria-haspopup="dialog" :aria-disabled="!canCaptureTask || undefined" @click="canCaptureTask && emit('openTodos', 'capture')" />
           <IconButton class="card-action view-todos" size="sm" :label="t('home.viewAll')" :icon="ZhijianIcons.ArrowRightIcon"
             @click="emit('openTodos', 'today')" />
         </header>
@@ -174,13 +177,7 @@ watch(() => props.session, () => {
               <span class="item-meta project-name" :title="row.projectTitle">{{ row.projectTitle }}</span>
             </li>
           </ul>
-          <EmptyState v-else class="card-empty" :title="t('home.noTasks')">
-            <template #actions>
-              <Button size="sm" variant="ghost" aria-haspopup="dialog" @click="emit('openTodos', 'capture')">
-                <template #icon><ZhijianIcons.PlusIcon class="zj-icon" /></template>{{ t('home.addTask') }}
-              </Button>
-            </template>
-          </EmptyState>
+          <EmptyState v-else class="card-empty" :title="t('home.noTasks')" />
           <InlineNotice v-if="taskError" tone="warning" role="status">{{ t('home.taskSaveError', { error: taskError }) }}</InlineNotice>
         </div>
       </SurfacePanel>
@@ -236,6 +233,7 @@ watch(() => props.session, () => {
       </SurfacePanel>
     </div>
     <div ref="bookmarkNoticeTarget" class="bookmark-notice-target" />
+    <slot name="taskCapture" />
   </div>
 </template>
 
@@ -338,6 +336,7 @@ watch(() => props.session, () => {
 .section-mark, .bookmark-card :deep(.section-mark) { inline-size: 30px; block-size: 30px; border-radius: 7px; }
 .section-mark svg, .item-mark svg, .bookmark-card :deep(.section-mark svg) { inline-size: 15px; block-size: 15px; }
 .card-action, .bookmark-card :deep(.card-action) { flex: none; }
+.card-action[aria-disabled='true'] { opacity: .55; cursor: not-allowed; }
 .card-action :deep(svg), .bookmark-card :deep(.card-action svg) { inline-size: 14px; block-size: 14px; }
 
 .item-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }

@@ -30,13 +30,14 @@ import { useWindowRecognition } from '../features/fantasy-assistant/recognition/
 import { createNotesWorkspace } from '../features/notes/notes-workspace'
 import type { HabitSync } from '../features/project-todos/habits/habit-sync'
 import type { ProjectTodosSync } from '../features/project-todos/project-todos-sync'
+import TaskCaptureDialog from '../features/project-todos/TaskCaptureDialog.vue'
 import WorkbenchDashboard from '../features/workbench/WorkbenchDashboard.vue'
 import { useTodayTasks } from '../features/project-todos/use-today-tasks'
 import { useBookmarks } from '../features/workbench/use-bookmarks'
 import { createBookmarkIconLoader } from '../features/workbench/bookmark-icons'
 import { readSearchEngine } from '../features/settings/search-preferences'
-import { t } from '../localization'
-import { EmptyState, LoadingState, ZhijianIcons } from '../ui'
+import { dismissMessageLabel, t } from '../localization'
+import { EmptyState, LoadingState, MessageHost, ZhijianIcons } from '../ui'
 import type { NavigationGroup, NavigationItem, ShortcutItem } from '../ui'
 import FantasyAssistantIcon from './FantasyAssistantIcon.vue'
 
@@ -244,7 +245,13 @@ export function createWorkspacePages({
   }
   const homePage = ref(homeItem.id)
   const todoHomeEntry = ref<'today' | 'capture'>()
+  const homeCapture = shallowRef<InstanceType<typeof TaskCaptureDialog> | null>(null)
+  watch(account.sessionId, () => homeCapture.value?.reset(), { flush: 'sync' })
   function openHomeTodo(entry: 'today' | 'capture') {
+    if (entry === 'capture') {
+      homeCapture.value?.show('today')
+      return
+    }
     todoHomeEntry.value = entry
     homePage.value = projectListItem.id
   }
@@ -343,6 +350,12 @@ export function createWorkspacePages({
           bookmarkConflicts: bookmarks.conflicts.value, resolveBookmarkConflicts: bookmarks.resolveConflicts,
           loadBookmarkIcon: bookmarkIcons.value, importBookmarks: bookmarks.importList,
           session: account.sessionId.value, searchEngine: readSearchEngine().value, onNavigate: navigate,
+        }, {
+          taskCapture: () => [
+            h(TaskCaptureDialog, { ref: homeCapture, busy: homeTasks.busy.value, supportsPlanning: homeTasks.supportsPlanning.value,
+              destinations: homeTasks.destinations.value, save: homeTasks.capture }),
+            h(MessageHost, { queue: projectSync.messages, dismissLabel: dismissMessageLabel }),
+          ],
         })
       },
     },

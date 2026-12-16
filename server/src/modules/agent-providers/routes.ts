@@ -12,26 +12,38 @@ const text = (max: number) =>
     .max(max)
     .refine((value) => !/\p{Cc}/u.test(value))
 const model = text(160)
-const provider = z.strictObject({
-  name: text(80),
-  baseUrl: z
-    .string()
-    .max(2048)
-    .refine((value) => {
-      if (!/^https?:\/\/[^/?#@\\\s]+(?:\/[^?#\\\s]*)?$/i.test(value)) return false
-      const url = URL.parse(value)
-      return (
-        !!url &&
-        (url.protocol === 'https:' || ['127.0.0.1', '[::1]'].includes(url.hostname)) &&
-        url.href.replace(/\/+$/, '') === value &&
-        !value.endsWith('/responses')
+const effort = z.enum(['low', 'medium', 'high', 'xhigh'])
+const contextWindow = z.number().int().min(1024).max(2_000_000)
+const provider = z
+  .strictObject({
+    name: text(80),
+    baseUrl: z
+      .string()
+      .max(2048)
+      .refine((value) => {
+        if (!/^https?:\/\/[^/?#@\\\s]+(?:\/[^?#\\\s]*)?$/i.test(value)) return false
+        const url = URL.parse(value)
+        return (
+          !!url &&
+          (url.protocol === 'https:' || ['127.0.0.1', '[::1]'].includes(url.hostname)) &&
+          url.href.replace(/\/+$/, '') === value &&
+          !value.endsWith('/responses')
+        )
+      }),
+    model,
+    models: z.array(model).max(40).optional(),
+    effort: effort.optional(),
+    contextWindow: contextWindow.optional(),
+    modelSettings: z
+      .record(
+        z.string(),
+        z.strictObject({ effort: effort.optional(), contextWindow: contextWindow.optional() }),
       )
-    }),
-  model,
-  models: z.array(model).max(40).optional(),
-  effort: z.enum(['low', 'medium', 'high', 'xhigh']).optional(),
-  contextWindow: z.number().int().min(1024).max(2_000_000).optional(),
-})
+      .optional(),
+  })
+  .refine((value) =>
+    Object.keys(value.modelSettings ?? {}).every((id) => id !== value.model && value.models?.includes(id)),
+  )
 const snapshot = z.strictObject({
   revision: z.number().int().min(0).max(0xffff_ffff),
   providers: z.array(provider).max(30),
@@ -59,7 +71,7 @@ export const agentProviderRoutes: FastifyPluginAsync<{ db: Pool; access: AccessC
     const owner = await access.actor(req)
     return read(db, owner.id)
   })
-  app.post('/agent/providers', { bodyLimit: 512 * 1024 }, async (req) => {
+  app.post('/agent/providers', { bodyLimit: 2 * 1024 * 1024 }, async (req) => {
     const { revision, providers } = snapshot.parse(req.body)
     return transaction(
       db,

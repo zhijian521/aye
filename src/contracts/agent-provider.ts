@@ -5,11 +5,17 @@ export interface AgentAccount {
 
 export const reasoningEfforts = ['low', 'medium', 'high', 'xhigh'] as const
 
+export interface ModelSettings {
+  effort?: typeof reasoningEfforts[number]
+  contextWindow?: number
+}
+
 export interface ProviderDraft {
   name: string
   baseUrl: string
   model: string
   models?: string[]
+  modelSettings?: Record<string, ModelSettings>
   contextWindow?: number
   alias: string
   effort?: typeof reasoningEfforts[number]
@@ -56,7 +62,8 @@ export type ProviderAction = 'default' | 'toggle' | 'delete' | 'toggleKey' | 'de
 export interface AgentProvider {
   open(account: AgentAccount | null): Promise<ProviderCatalog>
   close(editId: string): Promise<void>
-  enter(editId: string, draft: ProviderDraft, english: boolean, selection: ProviderSelection | null): Promise<string | null>
+  enter(editId: string, draft: ProviderDraft, english: boolean, selection: ProviderSelection | null, secret?: string): Promise<string | null>
+  copyKey(editId: string, credentialId: string, selection: ProviderSelection | null): Promise<void>
   test(editId: string, draft: ProviderDraft, credentialId: string, selection: ProviderSelection | null, image?: boolean): Promise<number>
   models(editId: string, draft: ProviderDraft, credentialId: string, selection: ProviderSelection | null): Promise<string[]>
   save(editId: string, draft: ProviderDraft, credentialId: string, selection: ProviderSelection | null): Promise<SavedProvider & { catalog: ProviderCatalog }>
@@ -64,7 +71,7 @@ export interface AgentProvider {
 }
 
 const errors = [
-  'invalidUrl', 'invalidInput', 'keyDialog', 'invalidKey', 'keyRequired', 'storage', 'stale', 'signInRequired',
+  'invalidUrl', 'invalidInput', 'clipboard', 'keyDialog', 'invalidKey', 'keyRequired', 'storage', 'stale', 'signInRequired',
   'timeout', 'network', 'authentication', 'rateLimited', 'redirect', 'unavailable',
   'incompatible', 'modelUnavailable', 'incomplete', 'modelsUnavailable', 'duplicateAlias',
 ] as const

@@ -40,6 +40,7 @@ fn main() {
             agent::provider::close_agent_provider,
             #[cfg(windows)]
             agent::provider::enter_agent_key,
+            agent::provider::copy_agent_key,
             #[cfg(windows)]
             agent::provider::test_agent_provider,
             #[cfg(windows)]

@@ -105,6 +105,15 @@ pub fn open(path: &Path) -> Result<Connection> {
         }
         tx.commit()?;
     }
+    if !has_column(&db, "model_settings")? {
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if !has_column(&tx, "model_settings")? {
+            tx.execute_batch(
+                "ALTER TABLE providers ADD COLUMN model_settings TEXT NOT NULL DEFAULT '{}'",
+            )?;
+        }
+        tx.commit()?;
+    }
     Ok(db)
 }
 
@@ -145,6 +154,13 @@ fn read_provider(row: &rusqlite::Row<'_>) -> rusqlite::Result<Provider> {
                 )
             })?,
             context_window: row.get(10)?,
+            model_settings: serde_json::from_str(&row.get::<_, String>(11)?).map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    11,
+                    rusqlite::types::Type::Text,
+                    Box::new(error),
+                )
+            })?,
         },
         credential_id: row.get(5)?,
         sealed: row.get(7)?,
@@ -161,7 +177,7 @@ pub(in crate::agent) fn load_for_project(
     id: Option<&str>,
 ) -> Result<Option<Provider>> {
     Ok(db.query_row(
-        "SELECT p.id,p.revision,p.name,p.base_url,p.model,c.id,c.alias,c.sealed,p.effort,p.models,p.context_window
+        "SELECT p.id,p.revision,p.name,p.base_url,p.model,c.id,c.alias,c.sealed,p.effort,p.models,p.context_window,p.model_settings
          FROM providers p JOIN credentials c ON c.owner=p.owner AND c.provider_id=p.id AND c.id=p.credential_id
          WHERE p.owner=?1 AND ((?2 IS NULL AND p.is_default=1) OR p.id=?2)
          AND p.enabled=1 AND c.enabled=1",
@@ -171,7 +187,7 @@ pub(in crate::agent) fn load_for_project(
 
 pub fn list(db: &Connection, owner: &str) -> Result<Vec<Service>> {
     let mut services = db.prepare(
-        "SELECT p.id,p.revision,p.name,p.base_url,p.model,p.credential_id,coalesce(c.alias,''),x'',p.effort,p.models,p.context_window,p.version,p.enabled
+        "SELECT p.id,p.revision,p.name,p.base_url,p.model,p.credential_id,coalesce(c.alias,''),x'',p.effort,p.models,p.context_window,p.model_settings,p.version,p.enabled
          FROM providers p LEFT JOIN credentials c ON c.owner=p.owner AND c.provider_id=p.id AND c.id=p.credential_id
          WHERE p.owner=?1 ORDER BY p.rowid")?;
     let mut keys = db.prepare(
@@ -194,8 +210,8 @@ pub fn list(db: &Connection, owner: &str) -> Result<Vec<Service>> {
         Ok(Service {
             provider,
             keys,
-            version: row.get(11)?,
-            enabled: row.get(12)?,
+            version: row.get(12)?,
+            enabled: row.get(13)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -209,10 +225,10 @@ pub(super) fn check(
     selection: &Selection,
 ) -> Result<(Provider, bool)> {
     let row = db.query_row(
-        "SELECT id,revision,name,base_url,model,credential_id,'',x'',effort,models,context_window,enabled FROM providers
+        "SELECT id,revision,name,base_url,model,credential_id,'',x'',effort,models,context_window,model_settings,enabled FROM providers
          WHERE owner=?1 AND id=?2 AND version=?3",
         params![owner, selection.id, selection.version],
-        |row| Ok((read_provider(row)?, row.get(11)?)),
+        |row| Ok((read_provider(row)?, row.get(12)?)),
     ).optional()?.ok_or(Error::Stale)?;
     if !selection.key_id.is_empty() {
         let exists: bool = db.query_row(
@@ -240,7 +256,7 @@ pub fn check_enabled(db: &Connection, owner: &str, selection: &Selection) -> Res
 
 pub fn selected(db: &Connection, owner: &str, selection: &Selection) -> Result<Provider> {
     db.query_row(
-        "SELECT p.id,p.revision,p.name,p.base_url,p.model,c.id,c.alias,c.sealed,p.effort,p.models,p.context_window
+        "SELECT p.id,p.revision,p.name,p.base_url,p.model,c.id,c.alias,c.sealed,p.effort,p.models,p.context_window,p.model_settings
         FROM providers p JOIN credentials c ON c.owner=p.owner AND c.provider_id=p.id
         WHERE p.owner=?1 AND p.id=?2 AND p.version=?3 AND c.id=?4 AND p.enabled=1 AND c.enabled=1",
         params![owner, selection.id, selection.version, selection.key_id],
@@ -260,6 +276,8 @@ pub fn save(
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let draft = &next.draft;
     let models = serde_json::to_string(&draft.models).map_err(|_| Error::Storage)?;
+    let model_settings =
+        serde_json::to_string(&draft.model_settings).map_err(|_| Error::Storage)?;
     if let Some(selection) = selection {
         let (old, enabled) = check(&tx, owner, selection)?;
         if old.id != next.id || !enabled {
@@ -269,7 +287,8 @@ pub fn save(
         let settings_changed = address_changed
             || old.draft.model != draft.model
             || old.draft.effort != draft.effort
-            || old.draft.context_window != draft.context_window;
+            || old.draft.context_window != draft.context_window
+            || old.draft.model_settings != draft.model_settings;
         let replace_default = address_changed
             || old.credential_id.is_empty()
             || selection.key_id == old.credential_id;
@@ -285,7 +304,7 @@ pub fn save(
             .ok_or(Error::Storage)?;
         tx.execute(
             "UPDATE providers SET version=version+1, revision=?3, name=?4, base_url=?5,
-             model=?6, effort=?7, credential_id=?8, models=?9, context_window=?10 WHERE owner=?1 AND id=?2",
+             model=?6, effort=?7, credential_id=?8, models=?9, context_window=?10, model_settings=?11 WHERE owner=?1 AND id=?2",
             params![
                 owner,
                 next.id,
@@ -294,7 +313,7 @@ pub fn save(
                 draft.base_url,
                 draft.model,
                 draft.effort,
-                default_key, models, draft.context_window
+                default_key, models, draft.context_window, model_settings
             ],
         )?;
         if address_changed {
@@ -320,9 +339,9 @@ pub fn save(
         }
         next.revision = 1;
         tx.execute(
-            "INSERT INTO providers(owner,id,revision,name,base_url,model,credential_id,effort,models,context_window,is_default)
-             VALUES(?1,?2,1,?3,?4,?5,?6,?7,?8,?9,NOT EXISTS(SELECT 1 FROM providers WHERE owner=?1))",
-            params![owner, next.id, draft.name, draft.base_url, draft.model, next.credential_id, draft.effort, models, draft.context_window],
+            "INSERT INTO providers(owner,id,revision,name,base_url,model,credential_id,effort,models,context_window,model_settings,is_default)
+             VALUES(?1,?2,1,?3,?4,?5,?6,?7,?8,?9,?10,NOT EXISTS(SELECT 1 FROM providers WHERE owner=?1))",
+            params![owner, next.id, draft.name, draft.base_url, draft.model, next.credential_id, draft.effort, models, draft.context_window, model_settings],
         )?;
     }
     let duplicate: bool = tx.query_row(

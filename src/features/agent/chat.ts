@@ -2,6 +2,7 @@ import { computed, reactive, ref } from 'vue'
 
 import { chatError, type AgentChat, type ChatAttachment, type ChatChange, type ChatError, type ChatProfile, type ChatSummary, type ChatTurn } from '../../contracts/agent-chat'
 import type { ProviderCatalog, SavedProvider, Service } from '../../contracts/agent-provider'
+import { modelSettings } from './provider-settings'
 
 type Selection = ChatProfile & { providerId: string }
 type Running = {
@@ -298,6 +299,11 @@ export function createAgentChat(bridge: AgentChat) {
   function configure(settings: Partial<Pick<ChatProfile, 'model' | 'effort' | 'credentialId'>>) {
     if (!state.choice || receiving.value || state.loading) return
     explicit = true
+    const id = settings.model?.trim()
+    const item = service.value
+    if (id && id !== state.choice.model.trim() && item && (item.model === id || item.models?.includes(id))) {
+      state.choice.effort = modelSettings(item, id).effort
+    }
     Object.assign(state.choice, settings)
   }
 

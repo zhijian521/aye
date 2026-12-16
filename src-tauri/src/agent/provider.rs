@@ -2,11 +2,12 @@ use super::{chat::ChatState, key_dialog};
 use crate::account::AccountHttp;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
-use std::{fs, path::PathBuf, sync::Mutex, time::Duration};
+use std::{collections::BTreeMap, fs, path::PathBuf, sync::Mutex, time::Duration};
 use store::Provider;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use uuid::Uuid;
 
+mod clipboard;
 mod connection;
 pub(super) mod store;
 #[cfg(test)]
@@ -21,6 +22,7 @@ pub enum Error {
     InvalidUrl,
     InvalidInput,
     KeyDialog,
+    Clipboard,
     KeyRequired,
     InvalidKey,
     DuplicateAlias,
@@ -38,6 +40,26 @@ pub enum Error {
 
 pub(super) type Result<T> = std::result::Result<T, Error>;
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct ModelSettings {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    effort: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    context_window: Option<u32>,
+}
+
+impl ModelSettings {
+    fn valid(&self) -> bool {
+        matches!(
+            self.effort.as_deref(),
+            None | Some("low" | "medium" | "high" | "xhigh")
+        ) && self
+            .context_window
+            .is_none_or(|value| (1024..=2_000_000).contains(&value))
+    }
+}
+
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Draft {
@@ -46,6 +68,8 @@ pub struct Draft {
     pub(super) model: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) models: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) model_settings: BTreeMap<String, ModelSettings>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) context_window: Option<u32>,
     alias: String,
@@ -54,6 +78,19 @@ pub struct Draft {
 }
 
 impl Draft {
+    fn settings_for(&self, model: &str) -> ModelSettings {
+        if model == self.model
+            || (self.model_settings.is_empty() && self.models.iter().any(|id| id == model))
+        {
+            ModelSettings {
+                effort: self.effort.clone(),
+                context_window: self.context_window,
+            }
+        } else {
+            self.model_settings.get(model).cloned().unwrap_or_default()
+        }
+    }
+
     fn validate(self) -> Result<Self> {
         self.validate_fields(false)
     }
@@ -98,6 +135,14 @@ impl Draft {
             }
         }
         self.models = models;
+        if self.model_settings.len() > 40
+            || self
+                .model_settings
+                .iter()
+                .any(|(id, settings)| !self.models.contains(id) || !settings.valid())
+        {
+            return Err(Error::InvalidInput);
+        }
         if !matches!(
             self.effort.as_deref(),
             None | Some("low" | "medium" | "high" | "xhigh")
@@ -261,9 +306,15 @@ impl ProviderState {
             if current.revision != revision {
                 return Err(Error::Stale);
             }
+            let model = choice.model.trim().to_owned();
+            let settings = current.draft.settings_for(&model);
+            // The chat may use an ad hoc model. Validate it independently of the saved catalog.
             let draft = Draft {
-                model: choice.model.clone(),
+                model,
                 effort: choice.effort.clone(),
+                context_window: settings.context_window,
+                models: Vec::new(),
+                model_settings: BTreeMap::new(),
                 ..current.draft.clone()
             }
             .validate()?;
@@ -452,16 +503,24 @@ pub async fn enter_agent_key(
     draft: Draft,
     english: bool,
     selection: Option<Selection>,
+    secret: Option<String>,
 ) -> Result<Option<String>> {
+    let secret = secret.map(zeroize::Zeroizing::new);
     let draft = draft.validate_fields(true)?;
-    let address = draft.base_url.clone();
     state.with(&edit_id, &client, |_| Ok(()))?;
-    let parent = window.hwnd().map_err(|_| Error::KeyDialog)?.0 as isize;
-    let key =
-        tauri::async_runtime::spawn_blocking(move || key_dialog::ask(parent, &address, english))
-            .await
-            .map_err(|_| Error::KeyDialog)??;
-    let Some(key) = key else { return Ok(None) };
+    let key = if let Some(secret) = secret {
+        secret
+    } else {
+        let address = draft.base_url.clone();
+        let parent = window.hwnd().map_err(|_| Error::KeyDialog)?.0 as isize;
+        let key = tauri::async_runtime::spawn_blocking(move || {
+            key_dialog::ask(parent, &address, english)
+        })
+        .await
+        .map_err(|_| Error::KeyDialog)??;
+        let Some(key) = key else { return Ok(None) };
+        key
+    };
     state.with(&edit_id, &client, |editor| {
         let id = selection
             .as_ref()
@@ -473,6 +532,34 @@ pub async fn enter_agent_key(
         editor.tested = None;
         Ok(Some(credential_id))
     })
+}
+
+#[tauri::command]
+pub fn copy_agent_key(
+    window: WebviewWindow,
+    state: State<'_, ProviderState>,
+    client: State<'_, AccountHttp>,
+    edit_id: String,
+    credential_id: String,
+    selection: Option<Selection>,
+) -> Result<()> {
+    let key = state.with(&edit_id, &client, |editor| {
+        if let Some((_, pending)) = editor.pending.as_ref().filter(|(bound, provider)| {
+            bound.as_ref() == selection.as_ref() && provider.credential_id == credential_id
+        }) {
+            if let Some(selection) = selection.as_ref() {
+                store::check_enabled(&store::open(&editor.path)?, &editor.owner, selection)?;
+            }
+            return pending.open_key(&editor.owner);
+        }
+        let selection = selection
+            .as_ref()
+            .filter(|item| item.key_id == credential_id)
+            .ok_or(Error::KeyRequired)?;
+        store::selected(&store::open(&editor.path)?, &editor.owner, selection)?
+            .open_key(&editor.owner)
+    })?;
+    clipboard::copy(window.hwnd().map_err(|_| Error::Clipboard)?, &key)
 }
 
 #[tauri::command]

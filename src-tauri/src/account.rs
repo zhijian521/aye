@@ -308,7 +308,9 @@ pub async fn request_aye_account(
     let response_limit = match request.operation {
         AccountOperation::ReadNoteBody => 640 * 1024,
         AccountOperation::ReadBookmarks | AccountOperation::UpdateBookmarks => 4 * 1024 * 1024,
-        AccountOperation::ReadAgentProviders | AccountOperation::UpdateAgentProviders => 512 * 1024,
+        AccountOperation::ReadAgentProviders | AccountOperation::UpdateAgentProviders => {
+            2 * 1024 * 1024
+        }
         _ => 256 * 1024,
     };
     let mut outgoing = client
@@ -338,9 +340,8 @@ pub async fn request_aye_account(
         let body = body.to_string();
         let limit = match request.operation {
             AccountOperation::StoreNoteBody => 640 * 1024,
-            AccountOperation::UpdateBookmarks | AccountOperation::UpdateAgentProviders => {
-                512 * 1024
-            }
+            AccountOperation::UpdateBookmarks => 512 * 1024,
+            AccountOperation::UpdateAgentProviders => 2 * 1024 * 1024,
             AccountOperation::UpdateProjectTodos
             | AccountOperation::UpdateHabits
             | AccountOperation::UpdateHabitChanges

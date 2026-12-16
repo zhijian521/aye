@@ -10,6 +10,7 @@
     "allow-open-agent-provider",
     "allow-close-agent-provider",
     "allow-enter-agent-key",
+    "allow-copy-agent-key",
     "allow-test-agent-provider",
     "allow-save-agent-provider",
     "allow-manage-agent-provider",

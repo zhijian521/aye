@@ -51,6 +51,7 @@ test('provider snapshots require a current session and reject credentials and hi
     models: ['another'],
     contextWindow: 32768,
     effort: 'high',
+    modelSettings: { another: { effort: 'low', contextWindow: 8192 } },
   }
   const payload = { revision: 0, providers: [provider] }
   assert.equal((await read()).statusCode, 401)
@@ -67,6 +68,12 @@ test('provider snapshots require a current session and reject credentials and hi
   }
   for (const extra of [{ ownerId: 'two' }, { messages: ['private'] }, { projects: [] }, { assistant: {} }]) {
     assert.equal((await save(firstToken, { ...payload, ...extra })).statusCode, 400)
+  }
+  for (const modelSettings of [{ missing: {} }, { main: {} }, { another: { apiKey: 'secret' } }]) {
+    assert.equal(
+      (await save(firstToken, { ...payload, providers: [{ ...provider, modelSettings }] })).statusCode,
+      400,
+    )
   }
   assert.equal(writes, 0)
   const snapshot = { ...payload, revision: 1 }

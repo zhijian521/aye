@@ -204,7 +204,7 @@ async function choose() {
       </SectionHeader>
     </SurfacePanel>
     <ProviderPanel v-if="provider && error !== 'unsupported'" v-show="showServices" :provider="provider" :cloud="providerCloud" :visible="showServices" :account="account" :session="session"
-      :running="running" :has-chat="!!(chat?.state.turns.length || chat?.state.draft)" @target="updateTarget" />
+      :has-chat="!!(chat?.state.turns.length || chat?.state.draft)" @target="updateTarget" />
   </div>
 </template>
 

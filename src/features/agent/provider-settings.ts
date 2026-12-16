@@ -1,4 +1,4 @@
-import { reasoningEfforts, type PortableProvider, type ProviderSnapshot, type Service } from '../../contracts/agent-provider'
+import { reasoningEfforts, type ModelSettings, type PortableProvider, type ProviderSnapshot, type Service } from '../../contracts/agent-provider'
 
 export const efforts = ['auto', ...reasoningEfforts] as const
 
@@ -12,7 +12,7 @@ export function normalizeBase(input: string) {
 }
 
 export function validModels(models: unknown): models is string[] {
-  return Array.isArray(models) && models.length <= 40 && models.every(value => typeof value === 'string'
+  return Array.isArray(models) && models.length <= 41 && models.every(value => typeof value === 'string'
     && !!value.trim() && value.trim().length <= 160 && !/[\u0000-\u001f\u007f-\u009f]/.test(value))
 }
 
@@ -20,8 +20,15 @@ export function validContextWindow(window: unknown): window is number | undefine
   return window === undefined || (typeof window === 'number' && Number.isInteger(window) && window >= 1024 && window <= 2_000_000)
 }
 
-export function portableProvider({ name, baseUrl, model, models, contextWindow, effort }: Service): PortableProvider {
-  return { name, baseUrl, model, models, contextWindow, effort }
+export function modelSettings(provider: PortableProvider, id: string): ModelSettings {
+  if (provider.model === id || (provider.models?.includes(id) && !Object.keys(provider.modelSettings ?? {}).length)) {
+    return { effort: provider.effort, contextWindow: provider.contextWindow }
+  }
+  return Object.hasOwn(provider.modelSettings ?? {}, id) ? provider.modelSettings![id] : {}
+}
+
+export function portableProvider({ name, baseUrl, model, models, contextWindow, effort, modelSettings }: Service): PortableProvider {
+  return { name, baseUrl, model, models, contextWindow, effort, modelSettings }
 }
 
 export function validProviderSnapshot(value: ProviderSnapshot): boolean {
@@ -30,6 +37,10 @@ export function validProviderSnapshot(value: ProviderSnapshot): boolean {
     && value.providers.every(item => !!item
       && typeof item.name === 'string' && !!item.name.trim() && item.name.length <= 80
       && typeof item.baseUrl === 'string' && !!item.baseUrl && normalizeBase(item.baseUrl) === item.baseUrl
-      && validModels([item.model]) && (item.models === undefined || validModels(item.models))
+      && validModels([item.model]) && (item.models === undefined || (validModels(item.models) && item.models.length <= 40))
+      && (item.modelSettings === undefined || (!!item.modelSettings && typeof item.modelSettings === 'object'
+        && !Array.isArray(item.modelSettings) && Object.entries(item.modelSettings).every(([id, settings]) =>
+          id !== item.model && item.models?.includes(id) && !!settings && typeof settings === 'object' && validContextWindow(settings.contextWindow)
+          && (settings.effort === undefined || reasoningEfforts.includes(settings.effort)))))
       && validContextWindow(item.contextWindow) && (item.effort === undefined || reasoningEfforts.includes(item.effort)))
 }

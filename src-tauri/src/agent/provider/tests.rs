@@ -15,6 +15,7 @@ fn draft(base_url: &str) -> Draft {
         alias: "default".into(),
         effort: None,
         models: vec![],
+        model_settings: BTreeMap::new(),
         context_window: None,
     }
 }
@@ -311,6 +312,19 @@ fn model_catalog_and_context_window_survive_reopen() {
         Err(Error::InvalidInput)
     ));
     settings.context_window = Some(32768);
+    assert_eq!(settings.settings_for("other").context_window, Some(32768));
+    settings.model_settings.insert(
+        "other".into(),
+        ModelSettings {
+            effort: Some("low".into()),
+            context_window: Some(8192),
+        },
+    );
+    let mut invalid = settings.clone();
+    invalid
+        .model_settings
+        .insert("not-configured".into(), ModelSettings::default());
+    assert!(matches!(invalid.validate(), Err(Error::InvalidInput)));
     let settings = settings.validate().unwrap();
     let provider =
         Provider::bind("guest", "site".into(), settings.clone(), "synthetic-key").unwrap();
@@ -320,9 +334,16 @@ fn model_catalog_and_context_window_survive_reopen() {
     let loaded = store::load(&db, "guest").unwrap().unwrap();
     assert_eq!(loaded.draft.models, ["other"]);
     assert_eq!(loaded.draft.context_window, Some(32768));
+    assert_eq!(
+        loaded.draft.settings_for("other"),
+        ModelSettings {
+            effort: Some("low".into()),
+            context_window: Some(8192)
+        }
+    );
     let model_list_only = Provider {
         draft: Draft {
-            models: vec!["third".into()],
+            models: vec!["other".into(), "third".into()],
             ..settings
         },
         ..loaded

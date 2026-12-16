@@ -12,6 +12,7 @@ fn main() {
             "open_agent_provider",
             "close_agent_provider",
             "enter_agent_key",
+            "copy_agent_key",
             "test_agent_provider",
             "save_agent_provider",
             "manage_agent_provider",

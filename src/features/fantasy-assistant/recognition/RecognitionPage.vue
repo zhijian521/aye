@@ -58,7 +58,7 @@ function editText() {
     <div v-if="mode === 'announcement' && toolsOpen" class="recognition-tools">
       <ScreenshotOcr v-if="engine" :engine="engine" @review="review" />
 
-      <SurfacePanel as="section" variant="glass" aria-label="文字匹配" class="recognition-panel">
+      <SurfacePanel as="section" variant="raised" aria-label="文字匹配" class="recognition-panel">
         <h2 ref="matchHeading" tabindex="-1">手动匹配与原文</h2>
         <form class="recognition-form" @submit.prevent="analyze">
           <TextareaField label="原始文本或文字块 JSON" v-model="text" :rows="6" maxlength="16000" @input="editText" />
@@ -90,9 +90,9 @@ function editText() {
 .recognition-page { display: grid; gap: 12px; container: recognition / inline-size; }
 .recognition-page > * { min-inline-size: 0; }
 .recognition-tools { display: grid; gap: 12px; }
-.recognition-panel { display: grid; gap: 12px; padding: 16px; overflow-wrap: anywhere; }
+.recognition-panel { display: grid; gap: var(--zj-space-md); overflow-wrap: anywhere; }
 .recognition-panel :is(h2, h3, p, dl, ul) { margin: 0; }
-.recognition-panel h2 { font-size: 17px; }
+.recognition-panel h2 { font-size: var(--zj-text-section); line-height: 1.35; }
 .recognition-panel h3 { font-size: 15px; }
 .recognition-panel :is(h2, h3) { font-weight: 400; }
 .recognition-form { display: grid; gap: 10px; }

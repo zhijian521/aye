@@ -25,8 +25,13 @@ const heading = useId()
   --zj-panel-padding: var(--mh-tool-section-padding, 12px);
   --zj-panel-radius: var(--mh-tool-radius, var(--zj-radius));
 }
+.tool-section.is-raised {
+  gap: var(--zj-space-md);
+  --zj-panel-padding: var(--zj-space-lg);
+}
 .tool-section-heading { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 .tool-section-heading h2 { margin: 0; font-size: var(--mh-tool-section-title, 16px); font-weight: 400; }
+.tool-section.is-raised .tool-section-heading h2 { font-size: var(--zj-text-section); line-height: 1.35; }
 .tool-section-actions { margin-inline-start: auto; }
 .tool-section-heading span { color: var(--mh-tool-muted, var(--zj-muted)); font-size: 12px; }
 </style>

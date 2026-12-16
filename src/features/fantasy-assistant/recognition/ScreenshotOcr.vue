@@ -14,7 +14,7 @@ const { file, result, busy, message, choose, recognize, cancel } = useScreenshot
 </script>
 
 <template>
-  <ToolSection title="截图文字识别" variant="glass">
+  <ToolSection title="截图文字识别" variant="raised">
     <div class="ocr-controls">
       <FileField :model-value="file" label="截图文件（PNG / JPEG，8 MiB 以内）" accept="image/png,image/jpeg" @update:model-value="choose" />
       <SelectField v-model="language" label="识别语言" :options="languages" :disabled="busy" />

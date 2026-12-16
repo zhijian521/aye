@@ -71,8 +71,8 @@ test('ghost hunt tests task text offline and replaces stale or unavailable maps'
     await menu.getByRole('button', { name: '捉鬼助手' }).click()
     await expect(settings).toBeVisible()
   }
-  await expect(maps).toHaveClass(/is-glass/)
-  await expect(settings).toHaveClass(/is-glass/)
+  await expect(maps).toContainClass('is-raised')
+  await expect(settings).toContainClass('is-raised')
   await expect(settings.getByRole('status')).toHaveClass(/is-raised/)
   await expect(ghost.getByRole('button', { name: '截图与原文' })).toHaveCount(0)
   await expect(testMode).toHaveCount(0)
@@ -132,7 +132,7 @@ test('ghost hunt tests task text offline and replaces stale or unavailable maps'
   expect(await ghost.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
 })
 
-test('game reminders share glass panels, a header toolbar and animated disclosures across window sizes', async ({ page }) => {
+test('game reminders use raised panels, a header toolbar and animated disclosures across window sizes', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' }).click()
@@ -144,8 +144,8 @@ test('game reminders share glass panels, a header toolbar and animated disclosur
   const refresh = heading.getByRole('button', { name: '列出窗口' })
   const start = heading.getByRole('button', { name: '开始监听' })
   await expect(heading.getByRole('button')).toHaveText(['刷新', '开始监听'])
-  await expect(recent).toHaveClass(/is-glass/)
-  await expect(settings).toHaveClass(/is-glass/)
+  await expect(recent).toContainClass('is-raised')
+  await expect(settings).toContainClass('is-raised')
   await expect(settings.getByRole('status')).toHaveClass(/is-raised/)
   await expect(settings.getByText('封妖', { exact: true })).toHaveClass(/is-raised/)
   await expect(settings.getByRole('button', { name: /列出窗口|开始监听/ })).toHaveCount(0)
@@ -360,13 +360,13 @@ test('watching preselects the relevant window, deduplicates results and stops on
   await expect(result.getByText('[系统]少侠', { exact: false })).toBeVisible()
   await result.getByRole('button', { name: '查看原文与候选' }).click()
   const matching = page.getByRole('region', { name: '文字匹配' })
-  await expect(matching).toHaveClass(/is-glass/)
+  await expect(matching).toContainClass('is-raised')
   await expect(matching).toContainText('找到候选')
   await expect(matching.getByRole('heading', { name: '手动匹配与原文' })).toBeFocused()
   await matching.getByText('查看原文依据').press('Enter')
   await expect(matching.getByText('挖塌了妖怪的房子', { exact: false }).first()).toBeVisible()
   const screenshot = page.getByRole('region', { name: '截图文字识别' })
-  await expect(screenshot).toHaveClass(/is-glass/)
+  await expect(screenshot).toContainClass('is-raised')
   await screenshot.getByLabel('截图文件（PNG / JPEG，8 MiB 以内）').setInputFiles({
     name: 'task.png', mimeType: 'image/png', buffer: Buffer.from('test image'),
   })

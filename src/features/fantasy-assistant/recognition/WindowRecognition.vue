@@ -126,7 +126,7 @@ onMounted(() => {
     :confirm-label="t('fantasy.capture.switchConfirm')" :cancel-label="t('common.cancel')"
     :close-label="t('common.closeDialog')" @confirm="switchToGhost" />
   <section aria-label="窗口监听" class="window-recognition">
-    <ToolSection v-if="scene === 'ghost'" title="任务地图" variant="glass" class="capture-panel">
+    <ToolSection v-if="scene === 'ghost'" title="任务地图" variant="raised" class="capture-panel">
       <template v-if="hasRange || testReport" #actions>
         <div class="map-legend" aria-label="地图图例">
           <StatusBadge v-if="testReport" variant="raised" tone="warning" role="status" dot>{{ t('fantasy.ghost.testResult') }}</StatusBadge>
@@ -144,7 +144,7 @@ onMounted(() => {
       </div>
       <RecognitionTranscript :recognition="recognition" />
     </ToolSection>
-    <ToolSection v-else title="最近提醒" variant="glass" class="capture-panel">
+    <ToolSection v-else title="最近提醒" variant="raised" class="capture-panel">
       <ol v-if="history.length" class="reminder-history" aria-label="最近识别候选">
         <li v-for="hit in history" :key="hit.key" class="reminder-entry" :aria-label="`${hit.kind} · ${hit.summary}`">
           <img class="reminder-portrait" :src="iconBase + reminderTypes.get(hit.kind)!.portrait" alt="" draggable="false">
@@ -163,7 +163,7 @@ onMounted(() => {
       <RecognitionTranscript :recognition="recognition" />
     </ToolSection>
 
-    <ToolSection class="capture-panel" :title="scene === 'ghost' ? '识别设置' : '监听设置'" variant="glass">
+    <ToolSection class="capture-panel" :title="scene === 'ghost' ? '识别设置' : '监听设置'" variant="raised">
       <SelectField v-model="selected" truncate :title="selectedLabel"
         :label="scene === 'ghost' ? '监听窗口' : '目标窗口'" :options="options"
         :placeholder="scene === 'ghost' ? '请选择游戏窗口' : '请选择独立聊天窗口'" :disabled="!windows.length || active || busy"
@@ -211,7 +211,6 @@ onMounted(() => {
 
 <style scoped>
 .window-recognition { display: grid; align-items: start; gap: 12px; overflow-wrap: anywhere; }
-.capture-panel { --mh-tool-section-padding: 16px; --mh-tool-section-gap: 14px; }
 .capture-panel :is(h2, h3, p, ol) { margin: 0; }
 .capture-target {
   display: block;

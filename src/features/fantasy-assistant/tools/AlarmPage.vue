@@ -3,7 +3,7 @@ import { activeLocale, t } from '../../../localization'
 import { datePickerLabels } from '../../../localization/date-picker'
 import { computed, ref, useId } from 'vue'
 import {
-  Button, Checkbox, ConfirmDialog, DateTimeField, Dialog, PageHeading, SegmentedControl,
+  Button, Checkbox, ConfirmDialog, DateTimeField, Dialog, PageHeading, SectionHeader, SegmentedControl,
   StatusBadge, SurfacePanel, Switch, TextField,
 } from '../../../ui'
 import { alarmLeadMs, alarmRepeats, alarmWeekdays, nextAlarmAt } from './alarms'
@@ -200,13 +200,13 @@ function soon(item: Alarm) {
     <p v-if="error || (!open && message)" role="alert">{{ error || message }}</p>
     <ul v-if="rows.length" class="mh-tool-cards mh-tool-list" :aria-label="t('fantasy.alarms.list')">
       <li v-for="item in rows" :key="item.id">
-        <SurfacePanel as="article" variant="glass" class="mh-tool-panel mh-tool-card">
+        <SurfacePanel as="article" variant="raised" class="mh-tool-panel">
           <header class="mh-tool-head">
             <time class="mh-tool-time alarm-time" :datetime="new Date(item.at).toISOString()">{{ cardTime(item) }}</time>
             <Switch :label="t('fantasy.alarms.enableName', { name: displayName(item) })" hide-label
               :model-value="item.enabled" @update:model-value="toggle(item)" @change="syncSwitch($event, item.id)" />
           </header>
-          <h2>{{ displayName(item) }}</h2>
+          <SectionHeader class="alarm-card-title" :title="displayName(item)" />
           <small>{{ cardDetails(item) }}</small>
           <footer class="mh-tool-head">
             <StatusBadge :tone="soon(item) ? 'warning' : 'neutral'">{{ cardStatus(item) }}</StatusBadge>
@@ -221,7 +221,7 @@ function soon(item: Alarm) {
         </SurfacePanel>
       </li>
     </ul>
-    <SurfacePanel v-else class="mh-tool-panel alarm-empty" variant="quiet">
+    <SurfacePanel v-else class="mh-tool-panel alarm-empty" variant="raised">
       <p>{{ t('fantasy.alarms.empty') }}</p>
       <Button size="sm" @click="edit()">{{ t('fantasy.alarms.emptyAction') }}</Button>
     </SurfacePanel>
@@ -271,8 +271,10 @@ function soon(item: Alarm) {
 <style src="./tools.css" scoped></style>
 
 <style scoped>
+.mh-tool-panel { gap: var(--zj-space-md); padding: var(--zj-space-lg); }
 .alarm-time { font-size: 25px; }
-.alarm-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.alarm-card-title { --zj-section-heading-size: var(--zj-text-section); }
+.alarm-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
 .alarm-empty p { margin: 0; }
 .alarm-form, .alarm-when { display: grid; gap: 10px; }
 .alarm-repeat { inline-size: 100%; }

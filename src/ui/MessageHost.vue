@@ -135,7 +135,9 @@ function dismiss(id: number) {
 @media (prefers-reduced-motion: no-preference) {
   .message-enter-active, .message-leave-active, .message-move { transition: opacity 160ms ease, transform 160ms ease; }
   .message-enter-from, .message-leave-to { opacity: 0; transform: translateY(-5px); }
-  .is-top-end .message-enter-from, .is-top-end .message-leave-to { transform: translateX(8px); }
-  .is-top-end:dir(rtl) .message-enter-from, .is-top-end:dir(rtl) .message-leave-to { transform: translateX(-8px); }
+  .is-top-end .message-enter-active { transition: opacity 220ms ease-out, transform 220ms ease-out; }
+  .is-top-end .message-leave-active { transition: opacity 240ms ease-in, transform 240ms ease-in; }
+  .is-top-end .message-enter-from, .is-top-end .message-leave-to { transform: translateX(16px); }
+  .is-top-end:dir(rtl) .message-enter-from, .is-top-end:dir(rtl) .message-leave-to { transform: translateX(-16px); }
 }
 </style>

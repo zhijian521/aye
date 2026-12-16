@@ -281,7 +281,7 @@ message.show('{{ t('components.demo.exampleDeleted') }}', { tone: 'success', act
 
 // {{ t('components.demo.mountInTemplate') }} &lt;MessageHost :queue="reminders" placement="top-end" /&gt;
 const reminders = createMessageQueue()
-reminders.show('{{ t('components.pattern.alarmMessage') }}', { duration: 0 })</code></pre>
+reminders.show('{{ t('components.pattern.alarmMessage') }}', { duration: 30_000 })</code></pre>
       <pre v-else-if="isIconExample"><code>import { IconButton, ZhijianIcons } from 'zhijian-ui'
 import 'zhijian-ui/style.css'
 

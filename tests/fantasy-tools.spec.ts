@@ -82,7 +82,8 @@ test('calendar omits the three retired activities on days when they used to be s
   await expect(calendar.getByRole('heading', { name: '乾坤盘对抗赛' })).toHaveCount(0)
 })
 
-test('a calendar reminder added inside the five-minute lead still fires once', async ({ page }) => {
+test('a calendar reminder added inside the five-minute lead fires once and dismisses automatically', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: new Date('2027-04-30T11:27:00Z') })
   await page.goto('/')
   const calendar = await open(page, '活动日历')
@@ -94,7 +95,12 @@ test('a calendar reminder added inside the five-minute lead still fires once', a
   await page.clock.fastForward(16_000)
   const notice = page.getByRole('status').filter({ hasText: '闹钟：决战华山' })
   await expect(notice).toBeVisible()
-  await page.getByRole('button', { name: '关闭闹钟提醒' }).click()
+  const close = page.getByRole('button', { name: '关闭闹钟提醒' })
+  await expect(close).toBeVisible()
+  await page.clock.fastForward(27_000)
+  await expect(close).toBeVisible()
+  await page.clock.fastForward(4000)
+  await expect(close).toHaveCount(0)
   await page.clock.fastForward(180_000)
   await expect(notice).toHaveCount(0)
 })

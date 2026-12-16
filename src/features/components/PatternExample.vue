@@ -26,7 +26,7 @@ function previewUndo() {
 }
 function previewAlarm() {
   alarmMessages.clear()
-  alarmMessages.show(t('components.pattern.alarmMessage'), { duration: 0 })
+  alarmMessages.show(t('components.pattern.alarmMessage'), { duration: 30_000 })
 }
 const range = ref('default')
 const recent = computed(() => sampleActivity('111101-01111'))

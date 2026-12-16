@@ -29,9 +29,10 @@ const alarmMessages = createMessageQueue()
 const alarmListFormat = computed(() => new Intl.ListFormat(activeLocale.value))
 const alarmNotice = computed(() => alarms.notice.value.length
   ? t('shell.alarmNotice', { names: alarmListFormat.value.format(alarms.notice.value) }) : '')
-watch([alarms.notice, alarmNotice], ([, notice]) => {
+watch([alarms.notice, alarmNotice], ([names, notice], [previousNames]) => {
+  if (names === previousNames && !alarmMessages.items.value.length) return
   alarmMessages.clear()
-  if (notice) alarmMessages.show(notice, { duration: 0 })
+  if (notice) alarmMessages.show(notice, { duration: 30_000 })
 })
 let alarmTimer: ReturnType<typeof setInterval> | undefined
 const maximized = ref(false)

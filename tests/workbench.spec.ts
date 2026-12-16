@@ -1186,6 +1186,7 @@ test('message previews dismiss without shifting or stealing keyboard focus in a 
     await activeCloseButtons.first().click()
   }
 
+  await page.mouse.move(1, 1)
   await warning.press('Enter')
   const warningToast = preview.getByRole('button', { name: '关闭消息示例：请核对后重试' })
   await expect(warningToast).toBeVisible()
@@ -1224,24 +1225,40 @@ test('message previews dismiss without shifting or stealing keyboard focus in a 
   expect(alarmBounds.height).toBeCloseTo(50, 0)
   expect(await showAlarm.boundingBox()).toEqual(triggerBounds)
   await expect(showAlarm).toBeFocused()
-  await page.clock.fastForward(10_000)
+  await closeAlarm.hover()
+  await page.clock.fastForward(31_000)
   await expect(closeAlarm).toBeVisible()
-  await closeAlarm.press('Enter')
+  await page.mouse.move(1, 1)
+  await page.clock.fastForward(31_000)
   await expect(closeAlarm).toHaveCount(0)
+  await expect(showAlarm).toBeFocused()
 })
 
-test('alarm preview keeps equal content-panel insets in the desktop shell', { tag: '@components' }, async ({ page }) => {
+test('alarm preview animates without shifting its content-panel insets in the desktop shell', { tag: '@components' }, async ({ page }) => {
   await page.setViewportSize({ width: 880, height: 680 })
-  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await useDesktopShell(page)
   await page.goto('/')
   await openComponentGallery(page)
   await page.getByRole('searchbox', { name: '搜索组件' }).fill('消息提示')
   await page.getByRole('navigation', { name: '组件分类' }).getByRole('button', { name: 'MessageHost' }).click()
+  const stack = page.locator('.workspace-alarm-stack')
+  const transitions = await stack.evaluateHandle(element => {
+    const properties = new Set<string>()
+    element.addEventListener('transitionrun', event => {
+      if (!(event instanceof TransitionEvent) || !(event.target instanceof HTMLElement)) return
+      const phase = event.target.classList.contains('message-enter-active') ? 'enter'
+        : event.target.classList.contains('message-leave-active') ? 'leave' : undefined
+      if (phase) properties.add(`${phase}:${event.propertyName}`)
+    })
+    return properties
+  })
   await componentPreview(page, '消息提示 · MessageHost').getByRole('button', { name: '试播闹钟提醒' }).click()
 
   const panel = page.locator('.workspace > .shell-window > .shell-main')
-  const card = page.locator('.workspace-alarm-stack .message-item')
+  const card = stack.locator('.message-item')
+  await expect.poll(() => transitions.evaluate(properties => [...properties].sort())).toEqual(['enter:opacity', 'enter:transform'])
+  await expect(card).not.toHaveClass(/message-enter-active/)
   for (const width of [880, 700]) {
     await page.setViewportSize({ width, height: 680 })
     await expect(card).toBeInViewport()
@@ -1252,6 +1269,8 @@ test('alarm preview keeps equal content-panel insets in the desktop shell', { ta
   }
   await card.getByRole('button', { name: '关闭消息示例：闹钟：每日任务' }).click()
   await expect(card).toHaveCount(0)
+  expect(await transitions.evaluate(properties => [...properties].sort()))
+    .toEqual(['enter:opacity', 'enter:transform', 'leave:opacity', 'leave:transform'])
 })
 
 test('library charts expose exact counts and compare the same timeline by keyboard', { tag: '@components' }, async ({ page }) => {

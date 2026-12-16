@@ -24,6 +24,48 @@ function useDesktopShell(page: Page) {
   })
 }
 
+test('settings pages center their content on wide screens and fill narrow screens', { tag: ['@settings', '@account', '@agent', '@fantasy', '@shell'] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await useDesktopShell(page)
+  await page.goto('/')
+
+  const settingsNav = page.getByRole('navigation', { name: '设置二级导航' })
+  const agentNav = page.getByRole('navigation', { name: 'Agent 二级导航' })
+  const assistantNav = page.getByRole('navigation', { name: '梦幻助手二级导航' })
+  const content = page.locator('.workspace-page-content')
+
+  for (const { entry, submenu, name } of [
+    { entry: '设置', submenu: settingsNav, name: '通用' },
+    { entry: '设置', submenu: settingsNav, name: '账号' },
+    { entry: 'Agent', submenu: agentNav, name: 'Agent 设置' },
+    { entry: '梦幻助手', submenu: assistantNav, name: '助手设置' },
+  ]) {
+    await test.step(name, async () => {
+      await page.setViewportSize({ width: 1920, height: 1000 })
+      await rail(page).getByRole('button', { name: entry, exact: true }).click()
+      await submenu.getByRole('button', { name, exact: true }).click()
+      const layout = content.locator(':scope > div').filter({ has: page.getByRole('heading', { level: 1 }) })
+      await expect(layout).toBeVisible()
+      const bounds = () => layout.evaluate(element => {
+        const panel = element.parentElement!
+        const panelBox = panel.getBoundingClientRect()
+        const box = element.getBoundingClientRect()
+        return { width: box.width, left: box.left - panelBox.left, right: panelBox.right - box.right }
+      })
+
+      const wide = await bounds()
+      expect(wide.width).toBeCloseTo(1088, 0)
+      expect(wide.left).toBeGreaterThan(18)
+      expect(wide.right).toBeCloseTo(wide.left, 0)
+
+      await page.setViewportSize({ width: 700, height: 600 })
+      const narrow = await bounds()
+      expect(narrow.left).toBeCloseTo(18, 0)
+      expect(narrow.right).toBeCloseTo(18, 0)
+    })
+  }
+})
+
 for (const { desktop, padding } of [{ desktop: false, padding: 30 }, { desktop: true, padding: 18 }]) {
   test(`content keeps equal insets in the ${desktop ? 'desktop' : 'browser'} shell`, { tag: '@shell' }, async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 800 })

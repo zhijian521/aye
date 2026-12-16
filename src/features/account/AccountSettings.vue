@@ -145,7 +145,7 @@ async function logout() {
 </template>
 
 <style scoped>
-.account-settings { display: grid; gap: 20px; min-inline-size: 0; max-inline-size: 68rem; }
+.account-settings { display: grid; gap: 20px; min-inline-size: 0; max-inline-size: 68rem; margin-inline: auto; }
 .identity-card { display: grid; gap: 14px; }
 .identity-heading, .identity-main, .identity-footer, .identity-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .identity-heading, .identity-footer { justify-content: space-between; }

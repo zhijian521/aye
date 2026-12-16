@@ -180,7 +180,9 @@ test('home and the agenda agree on today, with working capture and completion fo
 })
 
 test('home includes all tasks completed today alongside the pending preview', { tag: ['@home', '@home-tasks'] }, async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
   await page.clock.setFixedTime(new Date(2026, 11, 9, 12))
+  const longTitle = '待处理任务说明很长，需要在首页卡片中控制为两行并通过滚动查看其余待办内容。'.repeat(3)
   const task = (title: string, fields: Partial<ProjectTask> = {}): ProjectTask => ({
     id: randomUUID(), title, description: '', dueDate: null, completed: false, ...fields,
   })
@@ -188,8 +190,9 @@ test('home includes all tasks completed today alongside the pending preview', { 
     revision: 1,
     projects: [{ id: randomUUID(), title: '项目', archived: false, tasks: [
       task('今天完成且没有计划日', { completed: true, completedOn: '2026-12-09' }),
-      ...Array.from({ length: 6 }, (_, index) => task(`待处理 ${index + 1}`, { dueDate: '2026-12-09' })),
+      ...Array.from({ length: 6 }, (_, index) => task(index === 0 ? longTitle : `待处理 ${index + 1}`, { dueDate: '2026-12-09' })),
       task('今天完成且明天到期', { completed: true, completedOn: '2026-12-09', dueDate: '2026-12-10' }),
+      ...Array.from({ length: 8 }, (_, index) => task(`今天完成的任务 ${index + 1}`, { completed: true, completedOn: '2026-12-09' })),
       task('昨天完成但今天到期', { completed: true, completedOn: '2026-12-08', dueDate: '2026-12-09' }),
       task('无完成日期', { completed: true, dueDate: '2026-12-09' }),
     ] }],
@@ -210,12 +213,20 @@ test('home includes all tasks completed today alongside the pending preview', { 
   await page.reload()
 
   const tasks = home(page).getByRole('region', { name: '今天待办' }).getByRole('checkbox')
-  await expect(tasks).toHaveCount(7)
+  await expect(tasks).toHaveCount(15)
   await expect(tasks.nth(4)).toHaveAccessibleName('待处理 5')
   await expect(tasks.nth(5)).toHaveAccessibleName('今天完成且没有计划日')
   await expect(tasks.nth(5)).toBeChecked()
   await expect(tasks.nth(6)).toHaveAccessibleName('今天完成且明天到期')
   await expect(tasks.nth(6)).toBeChecked()
+  const todoRegion = home(page).getByRole('region', { name: '今天待办' })
+  await expect(todoRegion).toHaveClass(/todo-card/)
+  const taskList = todoRegion.locator('.today-task-list')
+  await expect(todoRegion).toHaveCSS('max-block-size', '270px')
+  await expect.poll(() => taskList.evaluate(list => list.scrollHeight > list.clientHeight)).toBe(true)
+  const longLabel = taskList.locator('.checkbox-field > span:last-child').first()
+  await expect(longLabel).toHaveCSS('-webkit-line-clamp', '2')
+  await expect(longLabel).toHaveCSS('overflow', 'hidden')
 })
 
 test('home refreshes recent note titles edited in another window', { tag: ['@home', '@home-notes'] }, async ({ page, context }) => {

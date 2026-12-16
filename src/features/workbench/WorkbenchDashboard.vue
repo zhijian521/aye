@@ -149,7 +149,7 @@ watch(() => props.session, () => {
     </section>
 
     <div class="dashboard-grid">
-      <SurfacePanel as="section" class="dashboard-card" aria-labelledby="todo-title">
+      <SurfacePanel as="section" class="dashboard-card todo-card" aria-labelledby="todo-title">
         <header class="card-heading">
           <span class="section-mark"><ZhijianIcons.ChecklistIcon /></span>
           <div class="card-copy">
@@ -303,7 +303,7 @@ watch(() => props.session, () => {
   display: grid;
   flex: 1;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: minmax(min-content, 1fr);
+  grid-auto-rows: minmax(146px, 1fr);
   gap: 14px;
 }
 .dashboard-card {
@@ -313,6 +313,7 @@ watch(() => props.session, () => {
   gap: 10px;
 }
 .dashboard-card:not(.bookmark-card) { min-block-size: 146px; }
+.todo-card { min-block-size: 0; max-block-size: min(22rem, 45vh); }
 .card-heading, .bookmark-card :deep(.card-heading) {
   display: flex;
   align-items: center;
@@ -369,10 +370,12 @@ watch(() => props.session, () => {
 .item-label { flex: 1; }
 .item-meta { color: var(--zj-ui-muted); font-size: 12px; }
 .item-arrow { flex: none; inline-size: 13px; block-size: 13px; color: var(--zj-ui-muted); }
-.today-task-list { max-block-size: 15rem; overflow: auto; }
+.todo-card > .card-content { display: flex; flex: 1; flex-direction: column; min-block-size: 0; overflow: hidden; }
+.today-task-list { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
 .task-item { padding-inline: 10px; gap: 8px; }
 .task-item > label { flex: 1; min-inline-size: 0; min-block-size: 42px; padding-block: 6px; }
 .task-item > :deep(.checkbox-field.is-sm) { font-size: 13px; }
+.task-item > :deep(.checkbox-field > span:last-child) { display: -webkit-box; min-inline-size: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .task-item.is-completed :deep(.checkbox-field > span:last-child) { text-decoration: line-through; }
 .project-name { max-inline-size: 32%; }
 

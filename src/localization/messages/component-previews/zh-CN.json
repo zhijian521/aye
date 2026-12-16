@@ -160,6 +160,7 @@
   "components.demo.sidebarExpanded": "侧栏已展开",
   "components.demo.tabPanel": "{label}面板",
   "components.demo.tabs": "演示标签页",
+  "components.demo.compactTabs": "紧凑标签页",
   "components.demo.todayPanel": "今天要做",
   "components.demo.triggered": "已触发：{label}",
   "components.demo.undo": "撤销",

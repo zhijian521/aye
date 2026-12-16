@@ -2,8 +2,8 @@
 import { computed, onUnmounted, ref } from 'vue'
 import { t, type MessageKey } from '../../localization'
 import { ArrowRightIcon, ChartColumnIcon, CheckIcon, ListIcon, PlusIcon, RefreshIcon, SearchIcon } from '../../ui/icons'
-import { Button, Checkbox, IconButton, Kbd, SegmentedControl, SelectField, Switch, TextField } from '../../ui'
-import type { SegmentOption, SelectOption } from '../../ui'
+import { Button, Checkbox, IconButton, Kbd, SegmentedControl, SelectField, Switch, Tabs, TextField } from '../../ui'
+import type { SegmentOption, SelectOption, TabItem } from '../../ui'
 import type { ControlExampleId } from './catalog'
 
 const props = defineProps<{ kind: ControlExampleId }>()
@@ -21,6 +21,12 @@ const status = ref<MessageKey>('components.controls.idle')
 const period = ref('today')
 const darkPeriod = ref('today')
 const view = ref('chart')
+const compactTab = ref('overview')
+const compactTabs = computed<readonly TabItem[]>(() => [
+  { id: 'overview', label: t('components.demo.overview') },
+  { id: 'activity', label: t('components.demo.activity') },
+  { id: 'archive', label: t('components.demo.archive') },
+])
 const periods = computed(() => [
   { value: 'today', label: t('components.controls.today') },
   { value: 'week', label: t('components.controls.week') },
@@ -102,6 +108,12 @@ onUnmounted(() => clearTimeout(timer))
           <span class="button-example-label">{{ t('components.controls.darkVariants') }}</span>
           <SegmentedControl v-model="darkPeriod" class="dark-segment-example" :label="t('components.controls.darkRange')" :options="periods" variant="dark" />
         </div>
+        <div class="button-example-row compact-tab-example">
+          <span class="button-example-label">{{ t('components.demo.compactTabs') }}</span>
+          <Tabs v-model="compactTab" variant="compact" :items="compactTabs" :label="t('components.demo.compactTabs')">
+            <template #default="{ active }">{{ active.label }}</template>
+          </Tabs>
+        </div>
       </div>
       <p role="status">{{ periods.find(({ value }) => value === period)?.label }} · {{ views.find(({ value }) => value === view)?.label }}</p>
     </template>
@@ -146,6 +158,7 @@ onUnmounted(() => clearTimeout(timer))
 .button-example-row { display: grid; gap: 8px; }
 .segment-examples { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: start; }
 .dark-segment-example { justify-self: start; }
+.compact-tab-example { inline-size: min(100%, 280px); }
 .button-example-label { color: var(--zj-ui-muted); font-size: 12px; }
 .control-actions { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
 .control-example :is(.zj-field, .control-form) { inline-size: min(100%, 320px); }

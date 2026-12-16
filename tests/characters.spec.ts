@@ -1,8 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import type { CharacterDraft, CharacterProfile } from '../src/contracts/characters'
 
-async function mockCharacters(page: Page, records: CharacterProfile[], ocr?: () => string[][] | Promise<string[][]>) {
+async function mockCharacters(page: Page, records: CharacterProfile[], ocr?: () => string[][] | Promise<string[][]>, failedLoads = 0) {
   const referenced = new Set<string>()
   await page.exposeFunction('characterTestInvoke', async (cmd: string, payload?: { id?: string; draft?: CharacterDraft; expectedRevision?: number }) => {
     if (cmd === 'list_point_cards') return { roles: [], sessions: [], unitCoins: 15000 }
@@ -18,7 +18,13 @@ async function mockCharacters(page: Page, records: CharacterProfile[], ocr?: () 
       lines: ['名称：测试角色', '等级：109', '速度：708', '攻击修炼等级：11/20修炼经验：30/1910', '强身术120', '为官之道105']
         .map((text, i) => ({ text, id: String(i), bounds: { x: 30, y: 50 * i, width: 300, height: 30 } })),
     }
-    if (cmd === 'list_characters') return records.filter((p, i) => records.findIndex(v => v.draft.id === p.draft.id) === i)
+    if (cmd === 'list_characters') {
+      if (failedLoads > 0) {
+        failedLoads--
+        return 'read-failed'
+      }
+      return records.filter((p, i) => records.findIndex(v => v.draft.id === p.draft.id) === i)
+    }
     if (cmd === 'list_character_history') return records.filter(p => p.draft.id === payload?.id)
     if (cmd === 'remove_character' && payload?.id) {
       const current = records.find(p => p.draft.id === payload.id)
@@ -46,7 +52,7 @@ async function mockCharacters(page: Page, records: CharacterProfile[], ocr?: () 
         transformCallback: () => 1,
         invoke: async (cmd: string, payload: unknown) => {
           const result = await host.characterTestInvoke(cmd, payload)
-          if (result === 'character-referenced') throw result
+          if (result === 'character-referenced' || result === 'read-failed') throw result
           return result
         },
       },
@@ -62,6 +68,24 @@ async function openRoster(page: Page) {
   await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '角色档案', exact: true }).press('Enter')
   return page.getByRole('region', { name: '角色档案', exact: true })
 }
+
+async function chooseProfileAction(card: Locator, name: string) {
+  await card.getByRole('button', { name: '更多操作' }).click()
+  await card.getByRole('group', { name: '更多操作' }).getByRole('button', { name }).click()
+}
+
+test('the roster shows a shared read error and can retry without leaving the page', async ({ page }) => {
+  await mockCharacters(page, [], undefined, 1)
+  const section = await openRoster(page)
+  const notice = section.getByRole('alert')
+  await expect(notice).toContainText('无法读取角色档案。')
+  const add = section.getByRole('button', { name: '角色', exact: true })
+  await expect(add).toBeDisabled()
+  await notice.getByRole('button', { name: '重试' }).press('Enter')
+  await expect(notice).toBeHidden()
+  await expect(section.getByRole('status').getByText('暂无角色', { exact: true })).toBeVisible()
+  await expect(add).toBeEnabled()
+})
 
 test('character editing fills the draft from text and saves versioned records in a narrow keyboard flow', async ({ page }) => {
   const records: CharacterProfile[] = []
@@ -82,9 +106,7 @@ test('character editing fills the draft from text and saves versioned records in
   await editor.getByRole('button', { name: '填入草稿' }).click()
   expect(records).toHaveLength(0)
   await expect(name).toHaveValue('少侠')
-  await editor.getByRole('button', { name: '添加养成项目' }).click()
-  await editor.getByLabel('项目名称 1').fill('速度')
-  await editor.getByLabel('当前值 1').fill('123')
+  await editor.getByLabel('速度', { exact: true }).fill('123')
   await editor.getByRole('tab', { name: '装备', exact: true }).click()
   await editor.getByRole('button', { name: '添加装备' }).click()
   await editor.getByLabel('装备名称 1').fill('合成灵饰')
@@ -103,6 +125,7 @@ test('character editing fills the draft from text and saves versioned records in
   await expect(section.getByRole('region', { name: '少侠的角色档案' })).toContainText('175 级')
   expect(records[0].draft).toMatchObject({ name: '少侠', level: 175, metrics: [{ name: '速度', value: 123 }], equipment: [{ name: '合成灵饰', slot: 'ring', level: 100 }], pets: [{ name: '合成召唤兽', details: '成长：1.250', portrait: 'pet-12071', level: 180, skills: ['必杀', '连击', '欣欣向荣', '泡泡相伴（法）'] }] })
   const profile = section.getByRole('region', { name: '少侠的角色档案' })
+  const more = profile.getByRole('button', { name: '更多操作' })
   await expect(profile.getByRole('tabpanel')).toContainText('123')
   await profile.getByRole('tab', { name: '装备', exact: true }).click()
   const gear = profile.getByRole('list', { name: '装备部位' })
@@ -137,23 +160,33 @@ test('character editing fills the draft from text and saves versioned records in
   await expect(pet.getByText('1.250')).toBeVisible()
   await expect(pet.getByText('1.250')).toHaveCSS('font-weight', '400')
   await profile.getByRole('tab', { name: '属性', exact: true }).click()
-  await section.getByRole('button', { name: '分享档案' }).click()
+  await chooseProfileAction(section, '分享档案')
   const share = page.getByRole('dialog', { name: '分享角色档案' })
   await expect(share.getByRole('checkbox', { name: '在图片中显示服务器' })).not.toBeChecked()
   const download = page.waitForEvent('download')
   await share.getByRole('button', { name: '下载 PNG' }).click()
   expect((await download).suggestedFilename()).toBe('aye-character.png')
   await share.press('Escape')
+  await expect(more).toBeFocused()
   await section.getByRole('button', { name: '编辑', exact: true }).press('Enter')
   const edit = page.getByRole('dialog', { name: /修改角色 ·/ })
   await edit.getByLabel('等级（可留空）').fill('')
   await edit.getByRole('button', { name: '保存角色档案' }).click()
   await expect(section.getByRole('region', { name: '少侠的角色档案' })).toContainText('等级未录')
-  await section.getByRole('button', { name: '成长记录' }).click()
+  await more.press('ArrowDown')
+  const historyAction = profile.getByRole('group', { name: '更多操作' }).getByRole('button', { name: '成长记录' })
+  await expect(historyAction).toBeFocused()
+  await historyAction.press('Escape')
+  await expect(more).toBeFocused()
+  await expect(more).toHaveAttribute('aria-expanded', 'false')
+  await more.press('Enter')
+  await historyAction.press('Enter')
   const history = page.getByRole('dialog', { name: '成长记录' })
   await history.getByText(/第 1 版/).click()
   await expect(history.getByText('少侠 · 175 级')).toBeVisible()
   expect(await history.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await history.press('Escape')
+  await expect(more).toBeFocused()
 })
 
 test('character avatars use school emblems and recover from missing icons when the school changes', async ({ page }) => {
@@ -172,7 +205,7 @@ test('character avatars use school emblems and recover from missing icons when t
   const edit = section.getByRole('button', { name: '编辑', exact: true }).first()
   await edit.press('Enter')
   const editor = page.getByRole('dialog', { name: /修改角色 ·/ })
-  await editor.getByLabel('门派', { exact: true }).fill('大唐官府')
+  await editor.getByLabel('门派', { exact: true }).selectOption('大唐官府')
   await editor.getByRole('button', { name: '保存角色档案' }).click()
   await expect(edit).toBeFocused()
   const image = avatars.first().locator('img')
@@ -247,24 +280,32 @@ test('character cards fit standard attributes, align tabs and scroll extra recor
   const edit = second.getByRole('button', { name: '编辑', exact: true })
   await edit.click()
   const editor = page.getByRole('dialog', { name: /修改角色 ·/ })
+  for (const pane of ['属性', '师门', '辅助', '修炼']) {
+    await editor.getByRole('tab', { name: pane, exact: true }).click()
+    await expect(editor.getByRole('button', { name: '添加养成项目' })).toHaveCount(0)
+  }
+  await editor.getByRole('tab', { name: '辅助', exact: true }).click()
   await expect(editor.getByRole('tab', { name: '辅助' })).toHaveAttribute('aria-selected', 'true')
+  await expect(editor.getByRole('tablist')).toHaveCSS('flex-wrap', 'nowrap')
   await editor.getByRole('tab', { name: '属性' }).click()
   expect(await editor.locator('.experience').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   const scrollbar = await editor.locator('.draft-card').evaluate(el => ({
     scrollable: el.scrollHeight > el.clientHeight,
-    arrow: getComputedStyle(el, '::-webkit-scrollbar-button').display,
-    track: getComputedStyle(el, '::-webkit-scrollbar-track').backgroundColor,
-    thumb: getComputedStyle(el, '::-webkit-scrollbar-thumb').backgroundColor,
+    style: getComputedStyle(el).scrollbarWidth,
+    display: getComputedStyle(el, '::-webkit-scrollbar').display,
   }))
-  expect(scrollbar).toEqual({
-    scrollable: true, arrow: 'none', track: 'rgba(0, 0, 0, 0)',
-    thumb: expect.stringMatching(/ \/ 0\.5\)$/),
-  })
+  expect(scrollbar.scrollable).toBe(true)
+  expect(scrollbar.style).toBe('none')
+  expect(scrollbar.display).toBe('none')
+  await editor.locator('.draft-card').evaluate(el => { el.scrollTop = el.scrollHeight })
+  await expect.poll(() => editor.locator('.draft-card').evaluate(el => el.scrollTop)).toBeGreaterThan(0)
   await editor.press('Escape')
   await expect(edit).toBeFocused()
   const thirdTabs = third.getByRole('tablist')
   const tabOffset = await thirdTabs.evaluate(el => el.getBoundingClientRect().top - el.closest('.character-card')!.getBoundingClientRect().top)
   const body = third.getByRole('tabpanel')
+  await expect(body.getByRole('button', { name: '修改记录1，当前 0', exact: true })).toContainText('0')
+  await expect(body.getByRole('button', { name: '修改气血，当前 未录入', exact: true })).toContainText('—')
   await body.press('End')
   await expect.poll(() => body.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
   expect(await thirdTabs.evaluate(el => el.getBoundingClientRect().top - el.closest('.character-card')!.getBoundingClientRect().top)).toBe(tabOffset)
@@ -593,23 +634,23 @@ test('individual profile cards keep identity across editing, cancellation and gu
   await expect(renamed).toContainText('云间 · ID 12345678901234567890')
   expect(records[0].draft).toMatchObject({ id: 'p1', name: '晴川', guild: '云间', gameId: '12345678901234567890' })
   const dialog = page.getByRole('dialog')
-  const remove = renamed.getByRole('button', { name: '删除角色' })
-  await remove.click()
+  const more = renamed.getByRole('button', { name: '更多操作' })
+  await chooseProfileAction(renamed, '删除角色')
   await expect(dialog).toContainText('晴川 · 长安城')
   await expect(dialog).toContainText('无法撤销')
   await dialog.getByRole('button', { name: '取消' }).click()
-  await expect(remove).toBeFocused()
+  await expect(more).toBeFocused()
   await page.setViewportSize({ width: 700, height: 600 })
   await openRoster(page)
   await expect(section.locator('.character-card')).toHaveCount(3)
   await expect(renamed).toContainText('云间')
   expect(await section.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   referenced.add('p1')
-  await remove.click()
+  await chooseProfileAction(renamed, '删除角色')
   await dialog.getByRole('button', { name: '确认删除' }).click()
   await expect(dialog.getByRole('alert')).toContainText('请先解除关联')
   await page.keyboard.press('Escape')
-  await expect(remove).toBeFocused()
+  await expect(more).toBeFocused()
   await renamed.getByRole('button', { name: '编辑', exact: true }).click()
   await gameId.fill('')
   await save.click()
@@ -617,7 +658,7 @@ test('individual profile cards keep identity across editing, cancellation and gu
   expect(records[0].draft.gameId).toBeUndefined()
   expect(records[0].draft.id).toBe('p1')
   referenced.clear()
-  await remove.click()
+  await chooseProfileAction(renamed, '删除角色')
   await dialog.getByRole('button', { name: '确认删除' }).click()
   await expect(renamed).not.toBeVisible()
   await expect(section.locator('.character-card')).toHaveCount(2)
@@ -625,7 +666,7 @@ test('individual profile cards keep identity across editing, cancellation and gu
   for (const count of [2, 1]) {
     const card = section.locator('.character-card').first()
     await expect(section.locator('.character-card')).toHaveCount(count)
-    await card.getByRole('button', { name: '删除角色' }).press('Enter')
+    await chooseProfileAction(card, '删除角色')
     await dialog.getByRole('button', { name: '确认删除' }).click()
   }
   await expect(section.getByRole('button', { name: '角色', exact: true })).toBeFocused()
@@ -873,7 +914,7 @@ test('profile metric imports guard identity, preserve zero, and feed the calcula
   expect(records[0].draft.metrics).toHaveLength(7)
   expect(records[0].draft.metrics).toContainEqual({ group: 'story-skills', name: '变化之术', value: 3 })
   await section.getByRole('button', { name: '编辑', exact: true }).click()
-  await editor.getByLabel('门派', { exact: true }).fill('龙宫')
+  await editor.getByLabel('门派', { exact: true }).selectOption('龙宫')
   await editor.getByRole('tab', { name: '师门' }).click()
   await expect(editor.getByRole('textbox', { name: '九龙诀' })).toHaveValue('')
   await expect(editor.getByRole('textbox', { name: /项目名称/ })).toHaveValue('为官之道')
@@ -962,7 +1003,7 @@ test('slot catalog and pet skills keep previous snapshots independent even when 
   expect(records[0].draft.pets[0].slot).toBeUndefined()
   expect(records[2].draft.pets).toEqual([])
   expect(records[3]).toEqual(original)
-  await section.getByRole('button', { name: '成长记录' }).click()
+  await chooseProfileAction(section, '成长记录')
   const history = page.getByRole('dialog', { name: '成长记录' })
   await expect(history.getByText('所选版本没有差异。')).toBeVisible()
   await history.getByLabel('起始版本').selectOption('1')
@@ -1003,7 +1044,7 @@ test('sharing exports the reviewed PNG, excludes private fields and permits clip
   })
   const section = await openRoster(page)
   const share = page.getByRole('dialog', { name: '分享角色档案' })
-  await section.getByRole('button', { name: '分享档案' }).click()
+  await chooseProfileAction(section, '分享档案')
   const preview = share.locator('canvas')
   await expect(preview).toHaveAttribute('data-drawn', /芙蓉戒.*小青.*夜战/)
   await expect(preview).not.toHaveAttribute('data-drawn', /测试区服|private-role|98765432|私人|不要分享|pet-2001/)
@@ -1016,7 +1057,7 @@ test('sharing exports the reviewed PNG, excludes private fields and permits clip
   await copy.click()
   await expect(share.getByRole('status')).toContainText('已复制')
   await share.press('Escape')
-  await section.getByRole('button', { name: '分享档案' }).click()
+  await chooseProfileAction(section, '分享档案')
   await expect(share.getByRole('checkbox')).not.toBeChecked()
   await expect(preview).toHaveAttribute('data-drawn', /清溪/)
   await expect(preview).not.toHaveAttribute('data-drawn', /测试区服/)

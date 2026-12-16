@@ -31,6 +31,7 @@
 
 ## 其他验证入口
 
+- [角色档案卡片](../../src/features/fantasy-assistant/characters/CharacterProfileCard.vue)和[档案读数](../../src/features/fantasy-assistant/characters/CharacterMetricReading.vue)走 `fantasy`。改紧凑 `Tabs` 时联测组件库示例与组件包。
 - [全局主题与滚动条](../../src/app/theme.css)走完整前端回归，覆盖对话、角色档案、图表和下拉选单。
 - 共享对话输入框联测 `agent`，覆盖发送、停止、键盘输入、附件插槽和窄窗布局。[对话输入框](../../src/shared/chat/ChatComposer.vue)
 - Agent 侧栏会话联测 `agent` 与 `shell`，覆盖悬停操作、更多菜单、会话与项目置顶、折叠、目录分组、会话切换和窄窗键盘操作。[侧栏会话](../../src/features/agent/SessionLinks.vue) · [目录状态](../../src/features/agent/project-directory.ts) · [工程会话状态](../../src/features/agent/project-work.ts)

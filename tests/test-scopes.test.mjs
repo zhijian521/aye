@@ -39,6 +39,8 @@ test('feature-local files only select their own tests', () => {
     ['src/features/project-todos/TaskDeleteButton.vue', 'todo-agenda'],
     ['src/features/project-todos/use-today-tasks.ts', 'home-tasks'],
     ['src/features/notes/NotesPage.vue', 'notes'],
+    ['src/features/fantasy-assistant/characters/CharacterProfileCard.vue', 'fantasy'],
+    ['src/features/fantasy-assistant/characters/CharacterMetricReading.vue', 'fantasy'],
     ['src/features/workbench/SortableBookmark.vue', 'bookmarks'],
     ['src/features/workbench/BookmarkCard.vue', 'bookmarks'],
     ['tests/note-catalog.spec.ts', 'notes'],
@@ -254,6 +256,9 @@ test('docs and infrastructure select different gates and unknown paths fall back
     assert.equal(shared.server, true, path)
   }
   assert.equal(selectChecks(['src/features/settings/theme-preferences.ts']).web, 'full')
+  const tabs = selectChecks(['src/ui/Tabs.vue'])
+  assert.equal(tabs.web, 'full')
+  assert.equal(tabs.package, false)
 
   const unknown = selectChecks(['unclassified.txt'])
   assert.equal(unknown.web, 'full')

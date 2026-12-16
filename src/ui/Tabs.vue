@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useId, useTemplateRef } from 'vue'
+import { computed, useId, useTemplateRef, watch } from 'vue'
 import { useSelectionIndicator } from './selection-indicator'
 import type { TabItem } from './types'
 
@@ -8,11 +8,22 @@ const props = withDefaults(defineProps<{
   items: readonly TabItem[]
   label?: string
   focusPanel?: boolean
-}>(), { label: 'Sections', focusPanel: true })
+  variant?: 'default' | 'compact'
+}>(), { label: 'Sections', focusPanel: true, variant: 'default' })
 const prefix = useId()
 const track = useTemplateRef<HTMLElement>('track')
 const indicator = useSelectionIndicator(track, '[role="tab"]', '[aria-selected="true"]')
 const selected = computed(() => props.items.find((item) => item.id === model.value) ?? props.items[0])
+
+watch([track, selected, () => props.variant], ([list, , variant]) => {
+  if (!list || variant !== 'compact') return
+  const tab = list.querySelector<HTMLElement>('[aria-selected="true"]')
+  if (!tab) return
+  const { left, right } = list.getBoundingClientRect()
+  const bounds = tab.getBoundingClientRect()
+  if (bounds.left < left) list.scrollLeft += bounds.left - left
+  else if (bounds.right > right) list.scrollLeft += bounds.right - right
+}, { flush: 'post' })
 
 function selectByKey(event: KeyboardEvent, index: number) {
   const total = props.items.length
@@ -32,7 +43,7 @@ function selectByKey(event: KeyboardEvent, index: number) {
 </script>
 
 <template>
-  <div class="tabs">
+  <div class="tabs" :class="{ 'is-compact': variant === 'compact' }">
     <div ref="track" class="tab-list" :class="{ 'has-indicator': indicator }" role="tablist" :aria-label="label">
       <span v-if="indicator" class="zj-selection-indicator tab-slider" :style="indicator" aria-hidden="true"></span>
       <button v-for="(item, index) in items" :id="`${prefix}-${item.id}`" :key="item.id" type="button" role="tab"
@@ -49,7 +60,7 @@ function selectByKey(event: KeyboardEvent, index: number) {
 </template>
 
 <style scoped>
-.tab-list { position: relative; display: flex; flex-wrap: wrap; gap: 5px 8px; border-bottom: 1px solid var(--zj-border); box-shadow: var(--zj-rule); }
+.tab-list { position: relative; display: flex; flex-wrap: wrap; gap: 5px 8px; border-bottom: 1px solid var(--zj-border); box-shadow: var(--zj-rule); inline-size: var(--zj-tabs-track-width, auto); margin-inline: var(--zj-tabs-track-inset, 0); }
 .tab-list button {
   position: relative;
   padding: 3px 1.125em 9px;
@@ -70,6 +81,37 @@ function selectByKey(event: KeyboardEvent, index: number) {
   border-radius: 4px;
   background: var(--zj-tab-marker, linear-gradient(#d7d7d7, #a5a5a5));
   box-shadow: 0 1px 2px #24242440;
+}
+.is-compact .tab-list {
+  isolation: isolate;
+  min-inline-size: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  padding: 3px;
+  gap: 2px;
+  border: 0;
+  border-radius: var(--zj-radius);
+  background: var(--zj-control-track);
+  box-shadow: var(--zj-inset-shadow);
+}
+.is-compact .tab-list button {
+  isolation: isolate;
+  z-index: 1;
+  flex: 1 0 auto;
+  padding: 5px 6px;
+  border-radius: var(--zj-control-radius-inner);
+  font-size: 12px;
+}
+.is-compact .tab-list button:focus-visible { outline-offset: -2px; }
+.is-compact .tab-list:not(.has-indicator) button[aria-selected='true']::after { z-index: -1; }
+.is-compact .tab-slider::after,
+.is-compact .tab-list:not(.has-indicator) button[aria-selected='true']::after {
+  inset: 0;
+  height: auto;
+  border-radius: var(--zj-control-radius-inner);
+  background: var(--zj-control-selected, var(--zj-button-secondary-surface));
+  box-shadow: var(--zj-control-selected-shadow, var(--zj-button-secondary-shadow));
 }
 @media (forced-colors: active) {
   .tab-slider::after, .tab-list:not(.has-indicator) button[aria-selected='true']::after { border-bottom: 2px solid Highlight; }

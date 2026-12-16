@@ -75,6 +75,7 @@ export const examples = [
   h(Pagination, { label: '结果分页', modelValue: 2, pageCount: 8, 'onUpdate:modelValue': (page: number) => { void page } }),
   h(Pagination, { label: '服务端分页', modelValue: 1, size: 'sm', hasNextPage: true, disabled: false, nextLabel: 'Next page', pageLabel: (page, total) => total ? `${page}/${total}` : `Page ${page}` }),
   h(Tabs, { items: [{ id: 'workflows', label: 'Workflows' }], modelValue: 'workflows', focusPanel: false }),
+  h(Tabs, { items: [{ id: 'workflows', label: 'Workflows' }], modelValue: 'workflows', variant: 'compact' }),
   h(MetricBreakdown, { label: '经营指标', items: [{ id: 'net', label: '净收益', value: '-8 币' }] }),
   h(MetricCard, { label: 'Executions', value: 340, change: '204%' }),
   h(MetricCard, { label: '同步量', value: 12, unit: '项', variant: 'plain', comparison: { value: '-2 项', baseline: '较上一周期', direction: 'down' } satisfies MetricComparison }),

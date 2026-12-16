@@ -63,6 +63,8 @@ const sidebarOpen = ref(true)
 
 `Tabs` 默认让选中面板进入 Tab 顺序，纯文本内容也能通过键盘到达。如果面板开头已经有键盘可达的控件，可传 `:focus-panel="false"` 直接让 Tab 到达该控件。
 
+卡片和编辑器等空间有限的区域可用 `variant="compact"`，标签单行排列并在溢出时横向滚动。两个外观都支持方向键、Home 和 End。可在组件根节点设置 `--zj-tabs-track-width`（默认 `auto`）与 `--zj-tabs-track-inset`（默认 `0`），调整标签条宽度及两侧留白。交互示例放在组件库的「分段切换」预览中。
+
 `SearchField` 使用 `label` 作为输入框的可访问名称，`placeholder` 提供框内提示，`maxlength` 可选，用于限制输入长度。
 
 `Pagination` 使用「上一页、数字页码、下一页」布局，翻页箭头复用 `IconButton`，数字复用 `Button`。`size="md"`（默认）与 `size="sm"`（小尺寸）沿用按钮尺寸，窄容器下自动收紧。当前页以深灰按钮和 `aria-current="page"` 标记。数字 `v-model` 从第 1 页开始，由调用方加载或切分数据。已知总页数时传非负整数 `page-count`（0 按单个空白页处理），页数较多时保留首尾和当前页附近的页码，用省略号标记未展示区间。不知道总页数时只传 `has-next-page`，展示前面已知页和确认可到达的下一页，不猜测总页数。调用方负责在数据范围变化时重置或校正当前页。`label` 区分分页导航，页码更新通过状态区域播报。可提供 `previousLabel`、`nextLabel` 和 `pageLabel(page, total?)` 本地化控件及播报文案；`disabled` 可用于锁定请求期间的操作，保留已有焦点。

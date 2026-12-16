@@ -177,9 +177,11 @@ function selectRailDemo(id: string) {
         <DocumentTree v-model="selectedNode" v-model:expanded="expandedNodes" :nodes="sampleDocuments" :query="folderQuery"
           :label="t('components.demo.documentTree')" :empty-text="t('components.demo.emptyDirectory')" :no-matches-text="t('components.demo.noMatchingFiles')" :toggle-label="documentTreeToggleLabel" />
       </div>
-      <Tabs v-else-if="entry.id === 'Tabs'" v-model="activeTab" :items="demoTabs" :label="t('components.demo.tabs')" v-slot="{ active }">
-        <p :key="active.id" class="zj-enter">{{ t('components.demo.tabPanel', { label: active.label }) }}</p>
-      </Tabs>
+      <div v-else-if="entry.id === 'Tabs'" class="example-fields">
+        <Tabs v-model="activeTab" :items="demoTabs" :label="t('components.demo.tabs')" v-slot="{ active }">
+          <p :key="active.id" class="zj-enter">{{ t('components.demo.tabPanel', { label: active.label }) }}</p>
+        </Tabs>
+      </div>
       <div v-else-if="entry.id === 'Pagination'" class="finish-list">
         <div class="example-field">
           <span class="finish-label">{{ t('components.demo.knownPageSize') }}</span>

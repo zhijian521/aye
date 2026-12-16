@@ -4,17 +4,14 @@ import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import type { CharacterProfile, CharacterStore } from '../../../contracts/characters'
 import type { EconomyStore } from '../../../contracts/economy'
 import { t } from '../../../localization'
-import { Button, ConfirmDialog, createMessageQueue, Dialog, EmptyState, MessageHost, PageHeading, SurfacePanel, Tabs } from '../../../ui'
+import { Button, ConfirmDialog, createMessageQueue, Dialog, EmptyState, InlineNotice, MessageHost, PageHeading } from '../../../ui'
 import { PlusIcon } from '../../../ui/icons'
-import CharacterHeader from './CharacterHeader.vue'
 import { lastCharacter, profileLabel, rememberCharacter } from './roster'
-import CharacterEquipmentBoard from './CharacterEquipmentBoard.vue'
 import CharacterEditor from './CharacterEditor.vue'
 import CharacterHistory from './CharacterHistory.vue'
 import CharacterShare from './CharacterShare.vue'
-import CharacterPetCard from './CharacterPetCard.vue'
 import type { OcrEngine } from '../../../contracts/ocr'
-import CharacterMetrics from './CharacterMetrics.vue'
+import CharacterProfileCard from './CharacterProfileCard.vue'
 
 const props = defineProps<{ title: string; store?: CharacterStore; engine?: OcrEngine; listStock?: EconomyStore['listStock'] }>()
 const profiles = shallowRef<CharacterProfile[]>([])
@@ -69,13 +66,6 @@ function onSaved(saved: CharacterProfile) {
   rememberCharacter(id)
   if (!exists) void nextTick(() => cardElement(id)?.scrollIntoView({ block: 'start' }))
   messages.success(t('fantasy.roster.saved'))
-}
-
-function setCardPane(id: string, pane: string) {
-  cardPanes.value[id] = pane
-  void nextTick(() => {
-    cardElement(id)?.querySelector<HTMLElement>('.profile-tabs [role="tabpanel"]')?.scrollTo(0, 0)
-  })
 }
 
 function openHistory(character: CharacterProfile) {
@@ -145,39 +135,22 @@ onMounted(load)
     </PageHeading>
     <EmptyState v-if="!store" class="empty-page" :title="t('fantasy.roster.desktop')" />
     <template v-else>
-      <p v-if="loadError" role="alert">{{ loadError }} <Button size="sm" @click="load">{{ t('common.retry') }}</Button></p>
+      <InlineNotice v-if="loadError" tone="danger" role="alert">
+        {{ loadError }}
+        <template #actions><Button size="sm" @click="load">{{ t('common.retry') }}</Button></template>
+      </InlineNotice>
       <p v-else-if="loading" role="status">{{ t('fantasy.link.loading') }}</p>
       <EmptyState v-else-if="!profiles.length" class="empty-page" role="status" :title="t('fantasy.roster.empty')" />
       <div v-else class="character-grid">
-        <SurfacePanel v-for="character in profiles" :key="character.draft.id" as="section" variant="raised"
-          class="character-card" :data-character-id="character.draft.id" @focusin="rememberCharacter(character.draft.id)"
-          :aria-label="t('fantasy.roster.region', { name: profileLabel(character.draft, roles) })">
-          <CharacterHeader :draft="character.draft" @edit="editor?.openEditor(character, cardPanes[character.draft.id])" @history="openHistory(character)"
-            @share="openShare(character)" @remove="requestRemoval(character)" />
-          <Tabs class="profile-tabs character-tabs" :model-value="cardPanes[character.draft.id] || 'attrs'" :items="panes"
-            :label="t('fantasy.roster.sections', { name: profileLabel(character.draft, roles) })"
-            @update:model-value="setCardPane(character.draft.id, $event)">
-            <template #default="{ active }">
-              <div class="character-pane">
-                <CharacterEquipmentBoard v-if="active.id === 'equipment'" :equipment="character.draft.equipment"
-                  @inspect="editor?.editItem(character, 'equipment', character.draft.equipment.indexOf($event))"
-                  @add="editor?.startAsset(character, 'equipment', $event)" />
-                <template v-else-if="active.id === 'pets'">
-                  <Button size="sm" class="add-pet" :disabled="character.draft.pets.length >= 30" aria-haspopup="dialog" @click="editor?.startAsset(character, 'pets')">
-                    <template #icon><PlusIcon class="zj-icon" /></template>{{ t('fantasy.assets.addPet') }}
-                  </Button>
-                  <p v-if="!character.draft.pets.length">{{ t('fantasy.roster.noRecords', { section: active.label }) }}</p>
-                  <ul v-else class="character-assets">
-                    <li v-for="(pet, index) in character.draft.pets" :key="index">
-                      <CharacterPetCard :pet="pet" @inspect="editor?.editItem(character, 'pets', index)" />
-                    </li>
-                  </ul>
-                </template>
-                <CharacterMetrics v-else :pane="active.id" :school="character.draft.school" :metrics="character.draft.metrics" @edit="editor?.editMetric(character, $event)" />
-              </div>
-            </template>
-          </Tabs>
-        </SurfacePanel>
+        <CharacterProfileCard v-for="character in profiles" :key="character.draft.id"
+          :draft="character.draft" :label="profileLabel(character.draft, roles)" :panes="panes"
+          :model-value="cardPanes[character.draft.id] || 'attrs'" @update:model-value="cardPanes[character.draft.id] = $event"
+          @focusin="rememberCharacter(character.draft.id)"
+          @edit="editor?.openEditor(character, cardPanes[character.draft.id])"
+          @history="openHistory(character)" @share="openShare(character)" @remove="requestRemoval(character)"
+          @edit-asset="(group, index) => editor?.editItem(character, group, index)"
+          @add-asset="(group, slot) => editor?.startAsset(character, group, slot)"
+          @edit-metric="editor?.editMetric(character, $event)" />
       </div>
       <ConfirmDialog v-if="removalTarget" v-model:open="confirmOpen" :busy="saving" :error="actionError" :cancel-label="t('common.cancel')"
         :title="t('fantasy.roster.removeTitle', { name: profileLabel(removalTarget.draft, roles) })"
@@ -198,68 +171,9 @@ onMounted(load)
 .character-page { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: 14px; container: character-page / inline-size; }
 .empty-page { align-self: center; margin-block: auto; }
 .character-grid { --character-card-width: 376px; flex: 1; min-block-size: 0; display: grid; grid-template-columns: repeat(auto-fill, min(100%, var(--character-card-width))); align-content: start; gap: 14px; overflow: auto; overscroll-behavior: contain; padding: 2px 4px 8px; }
-.character-card { --zj-panel-padding: 0px; --zj-panel-radius: var(--zj-radius); min-inline-size: 0; block-size: 640px; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
-.profile-tabs { --profile-inset: 12px; min-block-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
-.profile-tabs :deep(.tab-list) { margin-inline: var(--profile-inset); }
-.profile-tabs :deep([role="tabpanel"]) { min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 12px var(--profile-inset) 16px; }
-.character-pane { min-block-size: 100%; }
 @container character-page (max-width: 550px) {
   .character-page :deep(.heading-copy) { flex-basis: 8rem; }
-  .character-card :deep(.tab-list button) { padding-inline: 3px; font-size: 12px; }
-}
-.character-page :deep(.character-tabs .tab-list) {
-  isolation: isolate;
-  min-width: 0;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  padding: 3px;
-  gap: 2px;
-  border: 0;
-  border-radius: var(--zj-radius);
-  background: var(--zj-control-track);
-  box-shadow: var(--zj-inset-shadow);
-}
-.character-page :deep(.character-tabs .tab-list button) { isolation: isolate; flex: 1 0 auto; padding: 5px 6px; font-size: 12px; border-radius: var(--zj-control-radius-inner); }
-.character-page :deep(.character-tabs .tab-slider) { z-index: -1; }
-.character-page :deep(.character-tabs .tab-list button:focus-visible) { outline-offset: -2px; }
-.character-page :deep(.character-tabs .tab-list:not(.has-indicator) button::after) { z-index: -1; }
-.character-page :deep(.character-tabs .tab-slider::after),
-.character-page :deep(.character-tabs .tab-list:not(.has-indicator) button[aria-selected='true']::after) {
-  inset: 0;
-  height: auto;
-  background: var(--zj-control-selected, var(--zj-button-secondary-surface));
-  border-radius: var(--zj-control-radius-inner);
-  box-shadow: var(--zj-control-selected-shadow, var(--zj-button-secondary-shadow));
-}
-.character-pane :deep(:is(button.reading, .pet-slip, .pet-board, .gear-slot)) {
-  background: var(--zj-panel-quiet-background);
-  box-shadow: var(--zj-rule);
-  transition: background-color var(--zj-motion-fast), box-shadow var(--zj-motion-fast);
-}
-.character-pane :deep(:is(.value, .pet-value)) {
-  min-inline-size: 3.6em;
-  padding: 1px 6px;
-  border-radius: var(--zj-radius);
-  text-align: center;
-  background: var(--zj-button-secondary-surface);
-  box-shadow: var(--zj-button-secondary-shadow);
-}
-.character-pane :deep(:is(button.reading, .gear-slot, .pet-board):is(:hover, :focus-visible)) {
-  background: var(--zj-menu-hover);
-  box-shadow: var(--zj-button-secondary-shadow);
-}
-.character-pane :deep(:is(button.reading, .gear-slot, .pet-board):active) { box-shadow: var(--zj-inset-shadow); }
-.character-pane :deep(button.reading:focus-visible) { outline: 2px solid var(--zj-focus); }
-.character-pane :deep(.character-value) {
-  color: var(--zj-focus);
-  font-size: calc(1em + 2px);
 }
 .character-editor > :deep(.zj-dialog-frame) { block-size: min(740px, calc(100dvh - 34px)); }
 .character-editor > :deep(.zj-dialog-frame > .zj-dialog-body) { flex: 1; }
-.character-assets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 305px), 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
-.character-assets > li { min-inline-size: 0; }
-.add-pet { margin-block-end: 10px; }
-@media (prefers-reduced-motion: reduce) {
-  .character-pane :deep(:is(button.reading, .pet-slip, .pet-board, .gear-slot)) { transition: none; }
-}
 </style>

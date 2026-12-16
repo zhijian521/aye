@@ -3,8 +3,8 @@ import { computed } from 'vue'
 
 import type { CharacterDraft } from '../../../contracts/characters'
 import { t } from '../../../localization'
-import { IconButton, vTooltip } from '../../../ui'
-import { HistoryIcon, PencilIcon, TrashIcon, UploadIcon } from '../../../ui/icons'
+import { ActionMenu, IconButton, vTooltip } from '../../../ui'
+import { HistoryIcon, MoreHorizontalIcon, PencilIcon, TrashIcon, UploadIcon } from '../../../ui/icons'
 import { schoolEmblems } from '../game-asset-catalog'
 import CharacterIcon from './CharacterIcon.vue'
 
@@ -12,16 +12,27 @@ type Identity = Pick<CharacterDraft, 'name' | 'school' | 'server' | 'guild' | 'g
 const props = defineProps<{ draft: Identity; preview?: boolean }>()
 const emit = defineEmits<{ edit: []; history: []; share: []; remove: [] }>()
 const emblem = computed(() => schoolEmblems.get(props.draft.school.trim()))
+const actions = computed(() => [
+  { id: 'history', label: t('fantasy.roster.history'), icon: HistoryIcon },
+  { id: 'share', label: t('fantasy.roster.share'), icon: UploadIcon },
+  { id: 'remove', label: t('fantasy.roster.remove'), icon: TrashIcon },
+])
 const metadata = computed(() => {
   const { server, guild, gameId } = props.draft
   return [server, guild, gameId && `ID ${gameId}`].filter(Boolean).join(' · ')
 })
+
+function selectAction(id: string) {
+  if (id === 'history') emit('history')
+  else if (id === 'share') emit('share')
+  else if (id === 'remove') emit('remove')
+}
 </script>
 
 <template>
   <header class="character-head" :class="{ preview }">
     <span class="avatar" aria-hidden="true">
-      <CharacterIcon :src="emblem" :fallback="Array.from(draft.name)[0] ?? ''" width="34" height="34" />
+      <CharacterIcon :src="emblem" :fallback="Array.from(draft.name)[0] ?? ''" width="42" height="42" />
     </span>
     <h2>
       <span class="name" :title="draft.name">{{ draft.name || t('fantasy.roster.name') }}</span>
@@ -30,10 +41,11 @@ const metadata = computed(() => {
     </h2>
     <p v-if="metadata" :title="metadata">{{ metadata }}</p>
     <div v-if="!preview" class="profile-actions">
-      <IconButton v-tooltip="t('fantasy.roster.history')" :label="t('fantasy.roster.history')" :icon="HistoryIcon" aria-haspopup="dialog" @click="emit('history')" />
-      <IconButton v-tooltip="t('fantasy.roster.share')" :label="t('fantasy.roster.share')" :icon="UploadIcon" aria-haspopup="dialog" @click="emit('share')" />
       <IconButton v-tooltip="t('common.edit')" :label="t('common.edit')" :icon="PencilIcon" aria-haspopup="dialog" @click="emit('edit')" />
-      <IconButton v-tooltip="t('fantasy.roster.remove')" :label="t('fantasy.roster.remove')" :icon="TrashIcon" aria-haspopup="dialog" @click="emit('remove')" />
+      <ActionMenu :label="t('fantasy.roster.moreActions')" :items="actions" @select="selectAction" v-slot="{ triggerAttrs, openMenu }">
+        <IconButton v-bind="triggerAttrs" v-tooltip="t('fantasy.roster.moreActions')" :label="t('fantasy.roster.moreActions')"
+          :icon="MoreHorizontalIcon" @click="openMenu" />
+      </ActionMenu>
     </div>
   </header>
 </template>
@@ -55,11 +67,14 @@ const metadata = computed(() => {
   place-items: center;
   width: 42px;
   height: 42px;
-  box-shadow: var(--zj-inset-shadow);
-  background: var(--mh-tool-highlight);
+  overflow: hidden;
+  box-shadow: 0 4px 6px #1a1a1a56;
+  background: var(--zj-inverse-surface);
+  color: var(--zj-inverse-ink);
   border-radius: 50%;
   font-size: 22px;
 }
+.avatar :deep(img) { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
 h2, p { margin: 0; white-space: nowrap; font-weight: 400; }
 h2 { display: flex; align-items: center; gap: 6px; font-size: 16px; min-width: 0; }
 h2, p { grid-column: 2; }
@@ -69,5 +84,5 @@ small, p { color: var(--zj-muted); font-size: 12px; }
 small.recorded { color: var(--zj-focus); }
 .school { flex: none; max-width: 42%; padding: 1px 6px; border-radius: 99px; background: var(--zj-panel-quiet-background); }
 .profile-actions { grid-column: 3; grid-row: 1 / 3; display: flex; gap: 2px; }
-.profile-actions button { border-radius: 50%; }
+.profile-actions > button { border-radius: 50%; }
 </style>

@@ -5,7 +5,7 @@ import type { CharacterProfile, CharacterStore } from '../../../contracts/charac
 import type { EconomyStore } from '../../../contracts/economy'
 import type { OcrEngine } from '../../../contracts/ocr'
 import { t } from '../../../localization'
-import { Button, Dialog, IconButton, SurfacePanel, Tabs, TextField } from '../../../ui'
+import { Button, Dialog, IconButton, SelectField, SurfacePanel, Tabs, TextField } from '../../../ui'
 import { CheckIcon, MinusIcon, PlusIcon } from '../../../ui/icons'
 import CharacterAssetPicker from './CharacterAssetPicker.vue'
 import CharacterAssetEditor from './CharacterAssetEditor.vue'
@@ -36,6 +36,13 @@ const importer = ref<InstanceType<typeof CharacterImport>>()
 const metricBoard = ref<InstanceType<typeof CharacterMetrics>>()
 const assetGroup = computed<AssetGroup>(() => editorPane.value === 'pets' ? 'pets' : 'equipment')
 const hasMetrics = computed(() => Object.values(metricPanes).some(p => p === editorPane.value))
+const schoolOptions = computed(() => {
+  const options = schoolNames.map(name => ({ value: name, label: name }))
+  if (form.value.school && !schoolNames.includes(form.value.school)) {
+    options.unshift({ value: form.value.school, label: form.value.school })
+  }
+  return [{ value: '', label: t('common.none') }, ...options]
+})
 
 const title = computed(() => {
   if (quick.value) return t('fantasy.metrics.quick', { name: quick.value.name })
@@ -193,7 +200,7 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
         <label v-if="editorPane === 'attrs'" class="game-id">{{ t('fantasy.roster.gameId') }}
           <input v-model="form.gameId" name="gameId" class="zj-field-control" :placeholder="t('fantasy.roster.idHint')" inputmode="numeric" :disabled="saving" />
         </label>
-        <Tabs v-model="editorPane" class="editor-tabs character-tabs" :items="panes" :label="t('fantasy.roster.editorSections')" :focus-panel="false">
+        <Tabs v-model="editorPane" class="editor-tabs" variant="compact" :items="panes" :label="t('fantasy.roster.editorSections')" :focus-panel="false">
           <div class="capture-column">
             <CharacterAssetPicker v-if="!hasMetrics" :group="assetGroup" :rows="form[assetGroup]" :selected="index" :disabled="saving"
               :list-stock="listStock" @import="importAsset" @select="selectAsset" @add="addAsset(assetGroup, $event)" />
@@ -203,8 +210,7 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
             <div v-if="editorPane === 'attrs'" class="character-basics">
               <TextField v-model="form.name" name="name" :label="t('fantasy.roster.name')" :placeholder="t('fantasy.roster.name')" maxlength="60" required autofocus :disabled="saving" />
               <input v-model.number="form.level" name="level" class="zj-field-control" type="number" min="1" max="200" step="1" :aria-label="t('fantasy.roster.level')" :placeholder="t('fantasy.roster.shortLevel')" :disabled="saving" />
-              <TextField v-model="form.school" :label="t('fantasy.roster.school')" :placeholder="t('fantasy.roster.school')" list="mh-schools" maxlength="60" :disabled="saving" />
-              <datalist id="mh-schools"><option v-for="name in schoolNames" :key="name" :value="name" /></datalist>
+              <SelectField v-model="form.school" :label="t('fantasy.roster.school')" :options="schoolOptions" :disabled="saving" />
               <TextField v-model="form.server" :label="t('fantasy.roster.server')" :placeholder="t('fantasy.roster.server')" maxlength="60" :disabled="saving" />
               <TextField v-model="form.guild" :label="t('fantasy.roster.guild')" :placeholder="t('fantasy.roster.guild')" maxlength="60" :disabled="saving" />
             </div>
@@ -239,15 +245,14 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
 .character-editor :deep(.zj-dialog-title) { font-size: 14px; }
 .character-editor form, .character-form { block-size: 100%; }
 .character-form { position: relative; container: character-form / inline-size; overflow-wrap: anywhere; }
-.editor-tabs { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; block-size: 100%; }
-.editor-tabs :deep(.tab-list) { inline-size: calc(50% - 8px); border-radius: 99px; }
-.editor-tabs :deep(.tab-list button), .editor-tabs :deep(.tab-slider::after) { border-radius: 99px; }
+.editor-tabs { --zj-tabs-track-width: calc(50% - 8px); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; block-size: 100%; }
 .editor-tabs :deep([role="tabpanel"]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 16px; }
 .game-id { display: flex; align-items: center; gap: 8px; position: absolute; inset: 0 0 auto auto; font-size: 13px; }
 .game-id input { inline-size: 106px; min-block-size: 32px; text-align: center; }
 .capture-column { display: flex; flex-direction: column; min-height: 0; gap: 12px; overflow: auto; padding: 2px; }
 .capture-column, .draft-card { overscroll-behavior: contain; }
-.draft-card { --zj-panel-radius: 22px; overflow: auto; container: draft / inline-size; }
+.draft-card { --zj-panel-radius: 22px; overflow: auto; container: draft / inline-size; scrollbar-width: none; }
+.draft-card::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .asset-panel { --zj-panel-padding: 0; min-block-size: 0; overflow: hidden; }
 .editor-actions :deep(.zj-button) { border-radius: 99px; }
 .no-asset { display: grid; place-items: center; min-block-size: 100%; margin: 0; color: var(--zj-muted); font-size: 13px; }
@@ -266,14 +271,12 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
 .quick-field > button { margin-block-end: 7px; }
 .quick-field :deep(input) { color: var(--zj-focus); }
 @container character-form (max-width: 710px) {
-  .editor-tabs :deep(.tab-list) { inline-size: calc((100% - 10px) * 4 / 9); }
-  .editor-tabs :deep(.tab-list button) { padding-inline: 4px; }
+  .editor-tabs { --zj-tabs-track-width: calc((100% - 10px) * 4 / 9); }
   .editor-tabs :deep([role="tabpanel"]) { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); gap: 10px; }
 }
 @container character-form (max-width: 580px) {
   .game-id { position: static; margin-block-end: 8px; }
-  .editor-tabs { block-size: auto; display: block; }
-  .editor-tabs :deep(.tab-list) { inline-size: 100%; }
+  .editor-tabs { --zj-tabs-track-width: auto; block-size: auto; display: block; }
   .editor-tabs :deep([role="tabpanel"]) { display: flex; flex-direction: column; padding-block: 10px; }
   .capture-column, .draft-card:not(.asset-panel) { overflow: visible; }
   .draft-card:not(.asset-panel) { padding: 12px; }

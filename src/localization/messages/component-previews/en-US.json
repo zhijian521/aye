@@ -160,6 +160,7 @@
   "components.demo.sidebarExpanded": "Sidebar expanded",
   "components.demo.tabPanel": "{label} panel",
   "components.demo.tabs": "Example tabs",
+  "components.demo.compactTabs": "Compact tabs",
   "components.demo.todayPanel": "Today’s tasks",
   "components.demo.triggered": "Opened: {label}",
   "components.demo.undo": "Undo",

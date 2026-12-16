@@ -197,6 +197,16 @@ test('text-only tab panels are keyboard reachable, with an opt-out for focusable
   assert.doesNotMatch(await render(Tabs, { ...props, focusPanel: false }), /role="tabpanel"[^>]*tabindex=/)
 })
 
+test('compact tabs retain the tablist and selected panel semantics', async () => {
+  const props = { modelValue: 'workflows', items: [{ id: 'workflows', label: 'Workflows' }] }
+  assert.doesNotMatch(await render(Tabs, props), /is-compact/)
+  const html = await render(Tabs, { ...props, variant: 'compact' })
+  assert.match(html, /class="tabs is-compact"/)
+  assert.match(html, /role="tablist"/)
+  assert.match(html, /role="tab"[^>]*aria-selected="true"[^>]*tabindex="0"/)
+  assert.match(html, /role="tabpanel"[^>]*tabindex="0"/)
+})
+
 test('the optional AppShell header sits above the sidebar and outside the main content', async () => {
   const html = await renderToString(createSSRApp({
     render: () => h(AppShell, null, {

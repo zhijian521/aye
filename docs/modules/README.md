@@ -4,6 +4,8 @@
 
 ## 个人工作台
 
+跨模块存储改造见[本机数据与云端同步实施计划](../local-first-plan.md)。从待办与归档开始，按空间验证旧数据迁移、断网使用和多设备同步。
+
 | 模块 ID | 维护入口 | 何时扩大验证范围 |
 | --- | --- | --- |
 | `home` | [工作台首页](../../src/features/workbench/WorkbenchDashboard.vue) · [首页用例](../../tests/workbench-home.spec.ts) | 搜索联测设置，快捷入口联测导航；两项预览和书签可独立验证。 |

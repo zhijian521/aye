@@ -47,7 +47,7 @@
 4. 新增原生命令时在 Rust 端验证输入，按命令和窗口最小授权。账号 API 变更同时核对[操作契约](../src/contracts/account-service.ts)、[Web 调用](../src/features/account/account.ts)、[桌面桥接](../src/desktop/account-service.ts)、[Rust 映射](../src-tauri/src/account.rs)和[服务端接口](../server/README.md#接口约定)，不增加通用网络或文件代理。
 5. 登记功能词表、[模块索引](modules/README.md)和选测映射，按[质量门禁](development.md#质量门禁)验证页面、契约与权限。
 
-涉及持久化、同步、备份或 Agent 数据操作时，按[新增模块与功能规范](local-first.md#新增模块与功能)确定数据归属、实施顺序和验收范围。
+新增页面和弹窗时按[主题规范](theme.md#新增功能页面)选择语义变量，复用[设计系统](design-system.md)中的组件。涉及持久化、同步、备份或 Agent 数据操作时，按[新增模块与功能规范](local-first.md#新增模块与功能)确定数据归属、实施顺序和验收范围。
 
 ## 数据归属与权限
 

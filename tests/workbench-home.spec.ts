@@ -179,6 +179,32 @@ test('home and the agenda agree on today, with working capture and completion fo
   await expect(agenda.getByText('今天暂无待办')).toBeVisible()
 })
 
+test('one or two tasks keep half-width columns and natural row heights on the home page', { tag: ['@home', '@home-tasks'] }, async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const card = home(page).getByRole('region', { name: '今天待办' })
+  const list = card.getByRole('list')
+  const items = list.getByRole('listitem')
+  for (const [index, text] of ['取快递', '整理资料'].entries()) {
+    await card.getByRole('button', { name: '新增待办' }).press('Enter')
+    const title = page.getByRole('textbox', { name: '今天的任务标题' })
+    await title.fill(text)
+    await title.press('Enter')
+    await expect(items).toHaveCount(index + 1)
+    for (const size of [{ width: 1920, height: 1000 }, { width: 700, height: 600 }]) {
+      await page.setViewportSize(size)
+      const box = (await list.boundingBox())!
+      const gap = await list.evaluate(element => parseFloat(getComputedStyle(element).columnGap))
+      const row = (await items.nth(index).boundingBox())!
+      expect(row.width * 2 + gap).toBeCloseTo(box.width, 0)
+      expect(row.x).toBeCloseTo(box.x + index * (row.width + gap), 0)
+      expect(row.y).toBeCloseTo(box.y, 0)
+      expect(row.height).toBe(42)
+    }
+  }
+})
+
 test('home includes all tasks completed today alongside the pending preview', { tag: ['@home', '@home-tasks'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.clock.setFixedTime(new Date(2026, 11, 9, 12))

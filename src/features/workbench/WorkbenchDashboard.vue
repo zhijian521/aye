@@ -372,8 +372,18 @@ watch(() => props.session, () => {
 .item-label { flex: 1; }
 .item-meta { color: var(--zj-ui-muted); font-size: var(--zj-text-caption, 12px); }
 .item-arrow { flex: none; inline-size: 13px; block-size: 13px; color: var(--zj-ui-muted); }
-.todo-card > .card-content { display: flex; flex: 1; flex-direction: column; min-block-size: 0; overflow: hidden; }
-.today-task-list { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
+.todo-card > .card-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow: hidden;
+  container: today-tasks / inline-size;
+}
+.today-task-list { flex: 1; align-content: start; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
+@container today-tasks (width >= 18rem) {
+  .today-task-list:not(:has(> :nth-child(3))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .task-item { padding-inline: 10px; gap: 8px; }
 .task-item > label { flex: 1; min-inline-size: 0; min-block-size: 42px; padding-block: 6px; }
 .task-item > :deep(.checkbox-field.is-sm) { font-size: var(--zj-text-control, 13px); }

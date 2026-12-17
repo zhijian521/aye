@@ -4,7 +4,7 @@
 
 ## 个人工作台
 
-跨模块存储改造见[本机数据与云端同步实施计划](../local-first-plan.md)。[空间切换](../../src/shared/workspace.ts)、[桌面桥接](../../src/desktop/workspace.ts)和 [SQLite 存储](../../src-tauri/src/workspace.rs)按空间验证旧数据迁移、断网使用和多设备同步。
+维护跨模块存储见[本机数据与云端同步规范](../local-first.md)，新增模块或业务能力见[接入与验收要求](../local-first.md#新增模块与功能)。[空间切换](../../src/shared/workspace.ts)、[桌面桥接](../../src/desktop/workspace.ts)和 [SQLite 存储](../../src-tauri/src/workspace.rs)按空间验证旧数据迁移、断网使用和多设备同步。
 
 | 模块 ID | 维护入口 | 何时扩大验证范围 |
 | --- | --- | --- |

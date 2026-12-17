@@ -203,10 +203,10 @@ function closeOptions() {
 <style scoped>
 .agent-chat { display: flex; flex: 1; flex-direction: column; min-inline-size: 0; min-block-size: 0; overflow-wrap: anywhere; }
 .chat-header { display: flex; align-items: center; flex-wrap: wrap; gap: 4px var(--zj-space-sm); }
-.chat-header h1 { margin: 0; font-size: var(--zj-heading-size, 18px); font-weight: 400; }
+.chat-header h1 { margin: 0; font-size: var(--zj-heading-size, var(--zj-text-heading, 18px)); font-weight: 400; }
 .setup { display: grid; justify-items: start; gap: 8px; margin-block-start: 14px; }
 .inline-notice { margin-block-start: 14px; }
-p { margin: 0; font-size: 12px; color: var(--zj-heading-muted); line-height: 1.6; }
+p { margin: 0; font-size: var(--zj-text-caption, 12px); color: var(--zj-heading-muted); line-height: 1.6; }
 .receipt { user-select: text; }
 .messages {
   /* Keep Markdown's absolutely positioned screen-reader status inside the transcript. */
@@ -222,9 +222,10 @@ p { margin: 0; font-size: 12px; color: var(--zj-heading-muted); line-height: 1.6
 }
 .turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .copy { justify-self: start; }
-.answer.markdown-document { --md-padding: 0; --md-measure: 100%; --md-text: 14px; white-space: normal; }
+.answer.markdown-document { --md-padding: 0; --md-measure: 100%; --md-text: var(--zj-text-body, 14px); white-space: normal; }
+.answer.streaming { font-family: var(--zj-reading-font, var(--zj-font)); line-height: var(--zj-reading-leading, 1.75); }
 .turn + .turn { margin-block-start: 18px; }
-.question, .answer { white-space: pre-wrap; user-select: text; font-size: 14px; color: var(--zj-ink); }
+.question, .answer { white-space: pre-wrap; user-select: text; font-size: var(--zj-text-body, 14px); color: var(--zj-ink); }
 .question {
   justify-self: end;
   max-inline-size: 85%;

@@ -149,7 +149,7 @@ defineExpose({ focus: () => editor?.focus() })
   background: transparent;
   color: var(--zj-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
 }
 .markdown-editor :deep(.cm-markdown-table-edit:hover) { background: var(--zj-control-track); }
 </style>

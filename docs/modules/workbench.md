@@ -5,7 +5,8 @@
 ## 通用设置
 
 - [设置页](../../src/features/settings/SettingsPage.vue)组合语言、外观和搜索引擎。[页面接线](../../src/app/pages.ts)通过插槽接入[服务连接](../../src/features/account/ServiceSettings.vue)。
-- [外观主题](../../src/features/settings/ThemeSettings.vue)从[主题目录](../../src/features/settings/theme-catalog.ts)生成快选卡片，选择后立即生效。[本机偏好](../../src/features/settings/theme-preferences.ts)保存主题 ID，未知 ID 回退原岩灰。增改预设与验证步骤见[主题规范](../theme.md#新增与维护主题)。
+- [外观主题](../../src/features/settings/ThemeSettings.vue)从[主题目录](../../src/features/settings/theme-catalog.ts)生成带有[本地插画](../../src/features/settings/theme-art.ts)和八格色条的快选卡片，选择后立即生效。[本机偏好](../../src/features/settings/theme-preferences.ts)保存主题 ID，未知 ID 回退原岩灰。增改预设与验证步骤见[主题规范](../theme.md#新增与维护主题)。
+- [管理外观](../../src/features/settings/AppearanceDialog.vue)支持明暗筛选和工作台、归档、笔记、Agent 四种示例。[调节区](../../src/features/settings/ThemeAdjustments.vue)提供主题色卡、背景与质感、字体排版。颜色按主题独立保存，背景、阴影和字体共用。所有主题默认使用首页插画。[外观规则](../../src/features/settings/theme-appearance.ts)负责校验和样式生成，[应用接线](../../src/app/appearance.ts)在启动和保存时应用。[本机记录](../theme.md#本机记录)与账号和工作区独立。
 - 运行 `npm run test:module -- settings`，覆盖[主题与窄窗焦点](../../tests/theme.spec.ts)、[服务地址](../../tests/account.spec.ts)、[语言偏好](../../tests/localization.spec.ts)和[首页搜索联动](../../tests/workbench-home.spec.ts)。语言和外观保存在当前客户端，搜索偏好由首页消费。
 - 改搜索设置时联测 `home`，改语言选择时联测 `localization`。修改全局主题偏好或色板时，用 `npm run test:workbench` 验证各页面、弹窗和挂到 `body` 的浮层。
 

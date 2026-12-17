@@ -15,7 +15,7 @@
   box-shadow: inset 0 1px #ffffff65, 0 1px 0 #3c403f65, 0 2px 2px #24262522;
   color: inherit;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--zj-text-fine, 11px);
   line-height: 1;
   white-space: nowrap;
 }

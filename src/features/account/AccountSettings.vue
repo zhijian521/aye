@@ -150,20 +150,20 @@ async function logout() {
 .identity-card { display: grid; gap: 14px; }
 .identity-heading, .identity-main, .identity-footer, .identity-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .identity-heading, .identity-footer { justify-content: space-between; }
-.identity-heading h2 { margin: 0; font-size: 16px; font-weight: 400; }
+.identity-heading h2 { margin: 0; font-size: var(--zj-text-subtitle, 16px); font-weight: 400; }
 .identity-main, .avatar-editor { background: var(--zj-search-inset); box-shadow: var(--zj-field-shadow); }
 .identity-main { padding: clamp(10px, 2.5vw, 16px); border-radius: var(--zj-radius, 10px); }
-.identity-avatar, .editor-avatar { display: block; flex: none; object-fit: cover; aspect-ratio: 1; border-radius: 50%; background: var(--zj-surface); box-shadow: 0 2px 5px #20252138; }
+.identity-avatar, .editor-avatar { display: block; flex: none; object-fit: cover; aspect-ratio: 1; border-radius: 50%; background: var(--zj-surface); box-shadow: var(--zj-compact-shadow); }
 .identity-avatar { inline-size: 50px; }
 .identity-copy { flex: 1 1 9rem; min-inline-size: 0; overflow-wrap: anywhere; }
-.identity-name { margin: 0 0 3px; font-size: 17px; line-height: 1.3; }
-.identity-meta { margin: 0; color: var(--zj-heading-muted, #3b3d3b); font-size: 12px; line-height: 1.5; }
+.identity-name { margin: 0 0 3px; font-size: var(--zj-text-title, 17px); line-height: 1.3; }
+.identity-meta { margin: 0; color: var(--zj-heading-muted, #3b3d3b); font-size: var(--zj-text-caption, 12px); line-height: 1.5; }
 .identity-action, .identity-actions { margin-inline-start: auto; }
 .identity-actions { justify-content: flex-end; gap: 6px; }
 .editor-mark { flex: none; inline-size: 26px; block-size: 26px; }
 .profile-form { display: grid; gap: 12px; }
 .avatar-editor { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--zj-radius, 10px); }
 .editor-avatar { inline-size: 56px; }
-.avatar-preview-copy p:first-child { margin: 0 0 3px; font-size: 14px; }
+.avatar-preview-copy p:first-child { margin: 0 0 3px; font-size: var(--zj-text-body, 14px); }
 .reset-avatar { justify-self: start; margin-block-start: -6px; }
 </style>

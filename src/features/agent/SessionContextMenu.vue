@@ -100,7 +100,7 @@ button {
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
   text-align: start;
 }
 button:not(:disabled):is(:hover, :focus-visible) { background: var(--zj-control-track); }

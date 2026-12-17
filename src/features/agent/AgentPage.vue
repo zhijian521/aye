@@ -233,19 +233,19 @@ async function choose() {
 }
 .engine-header h2 {
   margin: 0 4px;
-  font-size: 17px;
+  font-size: var(--zj-text-title, 17px);
   font-weight: 400;
 }
 .engine-detail, .engine-privacy {
   max-inline-size: 42rem;
   margin: 0;
   color: var(--zj-heading-muted);
-  font-size: 13px;
+  font-size: var(--zj-text-control, 13px);
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
 .engine-header + .engine-detail { margin-block-start: 14px; }
-.engine-privacy { font-size: 12px; }
+.engine-privacy { font-size: var(--zj-text-caption, 12px); }
 .engine-info {
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
@@ -253,7 +253,7 @@ async function choose() {
   margin: 0;
   padding-block: var(--zj-space-lg);
   border-block: 1px solid var(--zj-border);
-  font-size: 13px;
+  font-size: var(--zj-text-control, 13px);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }

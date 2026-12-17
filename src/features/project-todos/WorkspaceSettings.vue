@@ -269,13 +269,13 @@ function restore() {
 <style scoped>
 .workspace-data { display: grid; gap: 14px; min-inline-size: 0; }
 h2, p { margin: 0; font-weight: 400; }
-h2 { font-size: 16px; }
-p { font-size: 13px; color: var(--zj-ui-muted); }
+h2 { font-size: var(--zj-text-subtitle, 16px); }
+p { font-size: var(--zj-text-control, 13px); color: var(--zj-ui-muted); }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.module-status { display: grid; gap: 8px; font-size: 13px; }
+.module-status { display: grid; gap: 8px; font-size: var(--zj-text-control, 13px); }
 .module-status:empty { display: none; }
 fieldset { border: 0; padding: 0; min-width: 0; margin: 0; }
-legend { margin-block-end: 8px; font-size: 13px; }
+legend { margin-block-end: 8px; font-size: var(--zj-text-control, 13px); }
 .versions { display: grid; min-width: 0; gap: 10px; }
 pre { white-space: pre-wrap; max-height: 12rem; overflow: auto; }
 .workspace-data { overflow-wrap: anywhere; }

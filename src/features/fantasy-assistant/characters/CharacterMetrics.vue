@@ -92,9 +92,9 @@ defineExpose({ focusField })
 .metrics[data-pane="school"], .metrics[data-pane="assist"] { grid-template-columns: minmax(0, 1fr); }
 .metric-section.wide, .extras { grid-column: 1 / -1; }
 .metric-section.wide .metric-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.metric-section h3 { margin: 0; color: var(--zj-muted); font-size: 13px; font-weight: 400; }
+.metric-section h3 { margin: 0; color: var(--zj-muted); font-size: var(--zj-text-control, 13px); font-weight: 400; }
 .metric-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 178px), 1fr)); gap: 6px 10px; }
-.metric-field { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 35px; padding: 0 2px; border-radius: var(--zj-radius); font-size: 13px; color: var(--zj-ink); overflow-wrap: anywhere; transition: background-color var(--zj-motion-fast); }
+.metric-field { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 35px; padding: 0 2px; border-radius: var(--zj-radius); font-size: var(--zj-text-control, 13px); color: var(--zj-ink); overflow-wrap: anywhere; transition: background-color var(--zj-motion-fast); }
 .metric-field img { flex: none; border-radius: 5px; }
 .metrics[data-pane="attrs"]:not(.is-editing) {
   --_reading-height: 29px;
@@ -117,7 +117,7 @@ defineExpose({ focusField })
   & .metric-section { gap: 6px; }
   & .metric-field { min-height: 31px; }
 }
-.empty { margin: 0; color: var(--zj-muted); font-size: 13px; }
+.empty { margin: 0; color: var(--zj-muted); font-size: var(--zj-text-control, 13px); }
 .is-editing .metric-rows { gap: 4px 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
 .metric-field:is(:hover, :focus-within) { background: var(--zj-panel-quiet-background); }
 .metric-field input.zj-field-control { flex: none; inline-size: 60px; min-block-size: 30px; margin-inline-start: auto; padding: 4px; color: var(--zj-focus); text-align: center; font-variant-numeric: tabular-nums; }
@@ -125,8 +125,8 @@ defineExpose({ focusField })
   .metrics:is([data-pane="assist"], [data-pane="school"]):not(.is-editing) .metric-section:not(.extras) .metric-rows { grid-template-columns: minmax(0, 1fr); }
 }
 @container metrics (max-width: 335px) {
-  .metric-rows { --_reading-font-size: 12px; --_reading-gap: 4px; }
-  .metric-field { font-size: 12px; gap: 4px; }
+  .metric-rows { --_reading-font-size: var(--zj-text-caption, 12px); --_reading-gap: 4px; }
+  .metric-field { font-size: var(--zj-text-caption, 12px); gap: 4px; }
   .metric-field input.zj-field-control { inline-size: 51px; }
 }
 .metric-field input.zj-field-control.long { inline-size: min(90px, 60%); }

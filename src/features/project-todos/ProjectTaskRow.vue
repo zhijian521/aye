@@ -99,11 +99,11 @@ async function changeCompletion(event: MouseEvent) {
 .task-row.is-glass.is-dragging {
   border-color: transparent;
   --zj-panel-background: var(--zj-drag-item-surface);
-  box-shadow: inset 0 1px #fff5, 0 4px 9px -2px #23232345;
+  box-shadow: var(--zj-drag-shadow);
 }
 .task-row.is-glass.is-drop-target {
   --zj-panel-background: var(--zj-control-track);
-  box-shadow: inset 0 3px 5px -4px #27292766;
+  box-shadow: var(--zj-drop-shadow);
 }
 .task-check { margin-block-start: 1px; }
 .task-check :deep(span:last-child) { display: none; }
@@ -115,7 +115,7 @@ async function changeCompletion(event: MouseEvent) {
   border-radius: 4px;
   background: transparent;
   color: inherit;
-  font-size: 13px;
+  font-size: var(--zj-text-control, 13px);
   line-height: 21px;
   text-align: start;
   white-space: pre-wrap;
@@ -126,7 +126,7 @@ async function changeCompletion(event: MouseEvent) {
 .is-completed .task-title { color: var(--zj-muted, #383838); text-decoration: line-through; }
 .task-row.is-draggable { user-select: none; -webkit-touch-callout: none; }
 .task-row.is-dragging, .task-row.is-dragging .task-title { cursor: grabbing; }
-.task-meta { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px 8px; padding-inline: 2px; color: var(--zj-muted, #383838); font-size: 11px; font-variant-numeric: tabular-nums; }
+.task-meta { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px 8px; padding-inline: 2px; color: var(--zj-muted, #383838); font-size: var(--zj-text-fine, 11px); font-variant-numeric: tabular-nums; }
 .is-archived .task-meta { grid-column: 1; }
 .task-link-icon { display: inline-flex; align-items: center; }
 .task-link-icon .zj-icon { inline-size: 12px; block-size: 12px; }

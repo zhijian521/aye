@@ -137,7 +137,7 @@ const outcome = computed(() => {
 .growth-page { container: growth / inline-size; }
 .growth-directory { display: grid; justify-items: start; gap: var(--zj-space-md); }
 .growth-picker { display: grid; justify-items: start; gap: 4px 12px; min-inline-size: 0; max-inline-size: 100%; align-items: center; }
-.growth-picker > span { color: var(--zj-muted); font-size: 12px; }
+.growth-picker > span { color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 .growth-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: stretch; }
 .growth-card :is(p, dl, dd) { margin: 0; }
 .growth-card [role="alert"] { color: var(--zj-ink); }
@@ -147,7 +147,7 @@ const outcome = computed(() => {
 .growth-card :deep(input.zj-field-control) { min-width: 0; min-block-size: 32px; text-align: center; font-variant-numeric: tabular-nums; }
 .growth-amounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: 8px; }
 .growth-amounts > div { display: grid; gap: 3px; padding: 8px 10px; border-radius: var(--mh-tool-radius, var(--zj-radius)); background: var(--mh-tool-highlight, color-mix(in srgb, var(--zj-ink) 7%, transparent)); }
-.growth-amounts dt, .growth-readings dt { font-size: 12px; color: var(--zj-muted); }
+.growth-amounts dt, .growth-readings dt { font-size: var(--zj-text-caption, 12px); color: var(--zj-muted); }
 .growth-amounts dd { font-size: 20px; line-height: 1.25; }
 .growth-results dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .growth-readings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 4px 8px; }

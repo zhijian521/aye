@@ -80,24 +80,24 @@ async function openLink(url: string) {
 </template>
 
 <style scoped>
-.archive-detail { flex: 1; min-block-size: 0; overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; font-size: 13px; }
+.archive-detail { flex: 1; min-block-size: 0; overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; font-size: var(--zj-text-control, 13px); }
 header, li { display: flex; gap: 9px; align-items: center; }
-header { justify-content: space-between; font-size: 12px; }
+header { justify-content: space-between; font-size: var(--zj-text-caption, 12px); }
 header > span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 header > span:first-child { flex: none; }
-h3 { margin: 14px 0 8px; font-size: 18px; }
+h3 { margin: 14px 0 8px; font-size: var(--zj-text-heading, 18px); }
 p { margin: 0; white-space: pre-wrap; line-height: 1.65; }
 p, dt, small { color: var(--zj-ui-muted); }
-h4 { margin: 15px 0 8px; font-size: 13px; }
+h4 { margin: 15px 0 8px; font-size: var(--zj-text-control, 13px); }
 small { margin-inline-start: 6px; }
 ul { display: grid; gap: 6px; padding: 0; margin: 0 0 10px; }
 li span:first-child { display: grid; place-items: center; flex: none; inline-size: 15px; block-size: 15px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--zj-border); }
 .checked { background: var(--zj-status-success-surface); color: var(--zj-status-success-ink); }
 a { color: var(--zj-focus); }
-dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 10px; padding-top: 13px; margin: 14px 0 0; border-top: 1px solid var(--zj-border); font-size: 12px; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 10px; padding-top: 13px; margin: 14px 0 0; border-top: 1px solid var(--zj-border); font-size: var(--zj-text-caption, 12px); }
 dd { margin: 0; text-align: end; }
 @media (max-height: 780px) {
-  h3 { margin: 8px 0 5px; font-size: 16px; }
+  h3 { margin: 8px 0 5px; font-size: var(--zj-text-subtitle, 16px); }
   h4 { margin-block: 10px 5px; }
   ul { gap: 4px; }
   dl { margin-top: 9px; padding-top: 8px; row-gap: 4px; }

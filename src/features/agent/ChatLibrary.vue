@@ -118,9 +118,9 @@ function select(item: ChatSummary) {
 .tabs, .entry, .buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .tabs { margin-block: 12px; }
 .entry { border-block-start: 1px solid var(--zj-border); padding-block: 10px; justify-content: space-between; }
-.open-chat { display: grid; gap: 4px; flex: 1 1 13rem; min-inline-size: 0; text-align: start; background: transparent; color: var(--zj-ink); border: 0; font: inherit; font-size: 14px; padding: 6px; cursor: pointer; overflow-wrap: anywhere; border-radius: var(--zj-radius); }
+.open-chat { display: grid; gap: 4px; flex: 1 1 13rem; min-inline-size: 0; text-align: start; background: transparent; color: var(--zj-ink); border: 0; font: inherit; font-size: var(--zj-text-body, 14px); padding: 6px; cursor: pointer; overflow-wrap: anywhere; border-radius: var(--zj-radius); }
 .open-chat:is(:hover, [aria-current=true]) { background: var(--zj-control-track); }
-small, p { color: var(--zj-heading-muted); font-size: 12px; }
+small, p { color: var(--zj-heading-muted); font-size: var(--zj-text-caption, 12px); }
 form { display: grid; gap: 10px; flex: 1; min-inline-size: 0; }
 .buttons { margin-inline-start: auto; }
 </style>

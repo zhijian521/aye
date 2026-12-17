@@ -39,5 +39,5 @@ function select(id: string) {
 @media (max-width: 760px) {
   :global(.workbench:not(.is-desktop) .component-index-list) { max-block-size: min(160px, 27dvh); }
 }
-.no-components { margin: 0; color: var(--zj-muted); font-size: 12px; }
+.no-components { margin: 0; color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 </style>

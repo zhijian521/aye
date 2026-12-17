@@ -64,7 +64,7 @@ const other = computed(() => {
 
 <style scoped>
 .gear-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0; margin: 0; list-style: none; }
-.gear-slot { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; align-items: center; gap: 3px; inline-size: 100%; block-size: 100%; min-inline-size: 0; min-block-size: 96px; padding: 7px; border: 0; border-radius: var(--zj-radius); background: var(--mh-tool-highlight); box-shadow: var(--zj-inset-shadow); color: inherit; font: inherit; font-size: 12px; }
+.gear-slot { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; align-items: center; gap: 3px; inline-size: 100%; block-size: 100%; min-inline-size: 0; min-block-size: 96px; padding: 7px; border: 0; border-radius: var(--zj-radius); background: var(--mh-tool-highlight); box-shadow: var(--zj-inset-shadow); color: inherit; font: inherit; font-size: var(--zj-text-caption, 12px); }
 .gear-slot:is(:hover, :focus-visible) .gear-part { color: var(--zj-focus); }
 .gear-slot:focus-visible { outline: 2px solid var(--zj-focus); }
 .gear-icon { display: grid; place-items: center; font-size: 20px; min-block-size: 46px; }
@@ -79,7 +79,7 @@ const other = computed(() => {
 .stage-frame span:nth-child(2) { inset: 0 0 auto auto; border-width: 1px 1px 0 0; }
 .stage-frame span:nth-child(3) { inset: auto auto 0 0; border-width: 0 0 1px 1px; }
 .stage-frame span:nth-child(4) { inset: auto 0 0 auto; border-width: 0 1px 1px 0; }
-.stage-brief { display: grid; gap: 4px; inline-size: 100%; margin: 0; font-size: 12px; }
+.stage-brief { display: grid; gap: 4px; inline-size: 100%; margin: 0; font-size: var(--zj-text-caption, 12px); }
 .brief-group { display: grid; gap: 3px; }
 .brief-group + .brief-group { border-block-start: 1px solid var(--zj-border); padding-block-start: 4px; }
 .brief-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px; align-items: start; }

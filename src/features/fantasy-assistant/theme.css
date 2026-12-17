@@ -4,6 +4,10 @@
   --mh-tool-border: var(--zj-border);
   --mh-tool-muted: var(--zj-muted);
   --mh-tool-highlight: color-mix(in srgb, var(--zj-ink) 7%, transparent);
+  --mh-map-range-edge: #ffbbc2;
+  --mh-map-range-fill: #b32c4a55;
+  --mh-map-legend-edge: #b32c4a;
+  --mh-map-marker: #aa2440;
   --mh-map-likely-edge: #fff0ab;
   --mh-map-likely-fill: #c444337a;
 }

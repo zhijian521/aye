@@ -282,19 +282,19 @@ refreshRecent()
 .overview-page { container: overview / inline-size; }
 .overview-panel, .overview-metric { align-content: start; padding: 16px; overflow-wrap: anywhere; }
 .overview-panel :is(h2, p), .overview-metric p { margin: 0; }
-.overview-panel h2 { font-size: 17px; font-weight: 400; }
+.overview-panel h2 { font-size: var(--zj-text-title, 17px); font-weight: 400; }
 .overview-metric p:last-child { font-size: 20px; font-variant-numeric: tabular-nums; }
-.overview-metric small { font-size: 12px; }
+.overview-metric small { font-size: var(--zj-text-caption, 12px); }
 .overview-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .overview-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 10px; }
 .overview-periods, .overview-middle { display: grid; gap: 12px; }
 .currency-readings { display: grid; gap: 8px; }
-.currency-readings h3 { margin: 0 0 4px; font-size: 12px; }
+.currency-readings h3 { margin: 0 0 4px; font-size: var(--zj-text-caption, 12px); }
 .overview-roster small { color: var(--zj-muted); }
 .overview-shortcuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); gap: 7px; }
 .overview-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .overview-team { padding: 10px; border: 1px solid var(--zj-border); border-radius: var(--zj-radius); }
-.overview-team h3 { margin: 0 0 6px; font-size: 14px; }
+.overview-team h3 { margin: 0 0 6px; font-size: var(--zj-text-body, 14px); }
 .overview-roster { list-style: none; display: grid; gap: 5px; margin: 0; padding: 0; }
 .overview-roster li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; }
 @container overview (min-width: 650px) {
@@ -304,6 +304,6 @@ refreshRecent()
 .overview-chart { width: min(100%, 580px); max-height: 230px; justify-self: start; }
 .overview-chart text { fill: currentColor; font-size: 8px; }
 .overview-baseline { stroke: var(--zj-muted); stroke-width: .5; }
-.overview-positive { fill: #30765f; }
-.overview-negative { fill: #a94a41; }
+.overview-positive { fill: var(--zj-status-success-ink); }
+.overview-negative { fill: var(--zj-status-danger-ink); }
 </style>

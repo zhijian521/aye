@@ -105,7 +105,7 @@ async function selectSection(id: string) {
 .preview-window-controls { display: flex; flex: none; gap: 12px; margin-inline-start: auto; color: var(--zj-display-muted); }
 .preview-window-controls svg { width: 12px; height: 12px; --zj-icon-stroke-width: 1.875; }
 .preview-sidebar { display: grid; gap: 12px; padding: 14px 10px; }
-.preview-empty { margin: 0; color: var(--zj-muted); font-size: 12px; }
+.preview-empty { margin: 0; color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 .preview-content { height: 100%; padding: clamp(10px, 4cqi, 22px); overflow: auto; }
 @container (width < 345px) {
   .shell-example { --zj-shell-gap: 6px; --zj-shell-content-inset: 6px; --zj-sidebar-width: 104px; }

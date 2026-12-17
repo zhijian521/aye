@@ -22,7 +22,7 @@ const emit = defineEmits<{ select: [id: string] }>()
   margin: 0 4px 5px;
   padding: 0 4px 8px;
   border-block-end: 1px solid #263d3424;
-  font-size: 16px;
+  font-size: var(--zj-text-subtitle, 16px);
   font-weight: 400;
   overflow-wrap: anywhere;
 }

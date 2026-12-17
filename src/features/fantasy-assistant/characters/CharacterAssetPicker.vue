@@ -77,7 +77,7 @@ const cells = computed(() => {
 </template>
 
 <style scoped>
-.asset-picker { display: grid; gap: 12px; min-width: 0; font-size: 12px; }
+.asset-picker { display: grid; gap: 12px; min-width: 0; font-size: var(--zj-text-caption, 12px); }
 .asset-picker:not(.pets) { border-bottom: 1px solid var(--zj-border); padding-bottom: 14px; }
 .picker-title { display: flex; align-items: center; gap: 5px; white-space: pre; }
 .picker-title [aria-haspopup=dialog] { margin-inline-start: auto; }
@@ -114,5 +114,5 @@ button[aria-pressed=true] .tile-image::after { background: var(--zj-ink); }
 .add-asset .tile-image { border: 1px dashed var(--zj-border); background: transparent; box-shadow: none; }
 .add-asset .zj-icon { width: 20px; height: 20px; }
 .vacant:not(:hover, :focus-visible) { opacity: .45; }
-.caption { font-size: 11px; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.caption { font-size: var(--zj-text-fine, 11px); max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 </style>

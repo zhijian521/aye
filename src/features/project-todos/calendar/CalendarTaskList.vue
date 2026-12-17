@@ -116,7 +116,7 @@ function openTask(entry: CalendarEntry) {
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--zj-text-control, 13px);
   line-height: 21px;
   text-align: start;
   white-space: pre-wrap;
@@ -125,7 +125,7 @@ function openTask(entry: CalendarEntry) {
 button.task-title { cursor: pointer; }
 button.task-title:hover { text-decoration: underline; }
 .done .task-title { text-decoration: line-through; }
-.task-meta { display: flex; flex-wrap: wrap; gap: 2px 6px; margin: 0; color: var(--zj-ui-muted); font-size: 11px; }
+.task-meta { display: flex; flex-wrap: wrap; gap: 2px 6px; margin: 0; color: var(--zj-ui-muted); font-size: var(--zj-text-fine, 11px); }
 .deadline-icon { --zj-icon-accent: initial; color: var(--zj-status-warning-ink); }
 .calendar-task > .deadline-icon { inline-size: 14px; block-size: 14px; margin: 3px 0 0; }
 .calendar-task.is-draggable { cursor: grab; user-select: none; }
@@ -141,7 +141,7 @@ button.task-title:hover { text-decoration: underline; }
   -webkit-line-clamp: 2;
   inline-size: 100%;
   overflow: hidden;
-  font-size: 13px;
+  font-size: var(--zj-text-control, 13px);
   line-height: 18px;
 }
 .compact .task-title:focus-visible { outline-offset: -2px; }

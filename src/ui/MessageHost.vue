@@ -116,7 +116,7 @@ function dismiss(id: number) {
     0 4px 12px #181c1b24;
   color: var(--zj-ink, #101011);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--zj-text-control, 13px);
   font-weight: 400;
   line-height: 1.4;
   pointer-events: auto;

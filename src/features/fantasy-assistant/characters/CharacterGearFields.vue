@@ -50,7 +50,7 @@ function nameOptions(section: GearSection, label: string) {
 .property-group { display: grid; gap: 4px; min-width: 0; }
 h3 {
   justify-self: start;
-  font-size: 11px;
+  font-size: var(--zj-text-fine, 11px);
   color: var(--tone, var(--zj-ink));
   padding: 1px 6px;
   margin: 0;
@@ -76,7 +76,7 @@ h3 {
   text-align: start;
   text-align-last: start;
   justify-content: start;
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
   border-radius: 99px;
 }
 .property button { border-radius: 50%; }

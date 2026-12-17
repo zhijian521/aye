@@ -95,8 +95,8 @@ function saveAddress() {
 .service-mark { display: grid; flex: none; place-items: center; inline-size: 38px; block-size: 38px; border-radius: 10px; background: var(--zj-search-inset); box-shadow: var(--zj-field-shadow); }
 .service-mark svg { inline-size: 23px; block-size: 23px; }
 .service-heading-copy { flex: 1 1 11rem; min-inline-size: 0; }
-.service-heading h2 { margin: 0 0 2px; font-size: 16px; font-weight: 400; }
-.service-card p { margin: 0; color: var(--zj-heading-muted, #3b3d3b); font-size: 12px; line-height: 1.5; }
+.service-heading h2 { margin: 0 0 2px; font-size: var(--zj-text-subtitle, 16px); font-weight: 400; }
+.service-card p { margin: 0; color: var(--zj-heading-muted, #3b3d3b); font-size: var(--zj-text-caption, 12px); line-height: 1.5; }
 .connection-heading { min-block-size: 38px; }
 .connection-heading .service-heading-copy { flex-basis: 7rem; }
 .connection-details {
@@ -108,8 +108,8 @@ function saveAddress() {
   background: var(--zj-search-inset);
   box-shadow: var(--zj-field-shadow);
 }
-.connection-details dt { color: var(--zj-heading-muted, #3b3d3b); font-size: 12px; }
-.connection-details dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.connection-details dt { color: var(--zj-heading-muted, #3b3d3b); font-size: var(--zj-text-caption, 12px); }
+.connection-details dd { margin: 0; font-size: var(--zj-text-control, 13px); overflow-wrap: anywhere; }
 .service-form { display: grid; gap: 14px; padding-block-start: 14px; margin-block-start: 14px; border-block-start: 1px solid var(--zj-border); }
 .service-footer, .service-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .service-footer { justify-content: space-between; }

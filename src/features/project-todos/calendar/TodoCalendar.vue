@@ -348,7 +348,7 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
   --_button-press: var(--calendar-pressed);
 }
 .calendar-toolbar :deep(.zj-button.is-ghost:active:not(:disabled, [aria-disabled])) { translate: none; }
-.calendar-period { margin: 0; font-weight: 400; font-size: 15px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-period { margin: 0; font-weight: 400; font-size: var(--zj-text-section, 15px); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-board {
   display: flex;
   flex: 1;
@@ -357,7 +357,7 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
 }
 .weekday-strip, .calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
 .weekday-strip { margin-block-end: 4px; }
-.weekday-strip span { padding-block: 5px; border-radius: 5px; text-align: center; font-size: 11px; color: var(--zj-ui-muted); }
+.weekday-strip span { padding-block: 5px; border-radius: 5px; text-align: center; font-size: var(--zj-text-fine, 11px); color: var(--zj-ui-muted); }
 .weekday-strip .weekend { background: var(--zj-control-track); }
 .calendar-days { flex: 1; grid-auto-rows: 1fr; }
 .calendar-cell {
@@ -382,7 +382,7 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
 .calendar-cell.is-drop-target { outline: 2px solid var(--zj-button-primary-surface); outline-offset: -2px; }
 .date-hit { position: absolute; inset: 0; inline-size: 100%; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
 .date-hit:focus-visible { outline-offset: -2px; }
-.cell-date { display: flex; align-items: center; flex: none; gap: 3px; font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.cell-date { display: flex; align-items: center; flex: none; gap: 3px; font-size: var(--zj-text-caption, 12px); font-variant-numeric: tabular-nums; pointer-events: none; }
 .cell-date time { display: grid; place-items: center; min-inline-size: 19px; min-block-size: 19px; border-radius: 5px; }
 .today .cell-date time { color: var(--zj-button-primary-ink); background: var(--zj-button-primary-surface); }
 .holiday-mark {
@@ -439,7 +439,7 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
   .calendar-cell.selected .cell-add { visibility: visible; opacity: var(--calendar-add-opacity, 1); }
 }
 .cell-add[aria-disabled='true'] { --calendar-add-opacity: .55; cursor: not-allowed; }
-.calendar-status { margin: 0; font-size: 11px; color: var(--zj-ui-muted); }
+.calendar-status { margin: 0; font-size: var(--zj-text-fine, 11px); color: var(--zj-ui-muted); }
 @container todo-calendar (max-width: 26rem) {
   .calendar-toolbar { gap: 8px; }
   .period-controls { gap: 4px; }

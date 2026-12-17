@@ -44,8 +44,8 @@ const groups = computed(() => {
 <style scoped>
 .warehouse-inventory, .warehouse-group, .warehouse-card { display: grid; gap: 10px; overflow-wrap: anywhere; }
 .warehouse-inventory > :deep(.zj-field) { max-inline-size: 19rem; }
-.warehouse-group h3, .warehouse-card h4 { margin: 0; font-size: 15px; }
-.warehouse-card small, .warehouse-group small { color: var(--zj-muted); font-size: 12px; }
+.warehouse-group h3, .warehouse-card h4 { margin: 0; font-size: var(--zj-text-section, 15px); }
+.warehouse-card small, .warehouse-group small { color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 .warehouse-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 8px; }
 .warehouse-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 </style>

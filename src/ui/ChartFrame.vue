@@ -56,7 +56,7 @@ const scrollable = useHorizontalOverflow(plot)
   margin: 0;
   min-inline-size: 0;
   color: var(--_chart-muted);
-  font-size: 11px;
+  font-size: var(--zj-text-fine, 11px);
   font-variant-numeric: tabular-nums;
 }
 .chart-visual { display: grid; gap: 8px; min-inline-size: 0; }

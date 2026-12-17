@@ -155,14 +155,14 @@ const hours = options(24), minutes = options(60)
 </template>
 
 <style scoped>
-.picker-heading, .picker-footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 13px; }
+.picker-heading, .picker-footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--zj-text-control, 13px); }
 .picker-heading button, .picker-grid button { display: grid; place-items: center; border: 0; padding: 0; border-radius: 6px; font: inherit; color: inherit; background: transparent; }
 .picker-heading button { inline-size: 28px; block-size: 28px; } .picker-heading svg { width: 15px; height: 15px; }
 .picker-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; margin-block-start: 6px; font-variant-numeric: tabular-nums; }
 .picker-grid.months { --_picker-columns: 3; grid-template-columns: repeat(3,minmax(0,1fr)); }
 .weekday-row, .picker-row { display: grid; grid-template-columns: repeat(var(--_picker-columns, 7), minmax(0,1fr)); grid-column: 1 / -1; gap: 2px; }
-.picker-grid button { min-block-size: 28px; font-size: 12px; }
-.weekday { padding-block: 4px; text-align: center; color: var(--zj-ui-muted); font-size: 11px; }
+.picker-grid button { min-block-size: 28px; font-size: var(--zj-text-caption, 12px); }
+.weekday { padding-block: 4px; text-align: center; color: var(--zj-ui-muted); font-size: var(--zj-text-fine, 11px); }
 .visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 button:not(:disabled):hover { background: var(--zj-row-hover, #30383518); }
 button[aria-pressed=true], button[aria-pressed=true]:hover { background: var(--zj-button-primary-surface, #414744); color: var(--zj-button-primary-ink, #f2f4f2); }
@@ -170,6 +170,6 @@ button:focus-visible { outline: 2px solid var(--zj-focus); outline-offset: -2px;
 button:disabled { opacity: .45; }
 .time-columns { display: grid; grid-template-columns: repeat(auto-fit,minmax(60px,1fr)); gap: 8px; margin-block: 12px; }
 .picker-footer { justify-content: end; padding-block-start: 8px; border-top: 1px solid var(--zj-border); }
-.fraction, .time-hint { font-size: 12px; } .fraction input { width: 5ch; } .time-hint { color: var(--zj-status-danger-ink); }
+.fraction, .time-hint { font-size: var(--zj-text-caption, 12px); } .fraction input { width: 5ch; } .time-hint { color: var(--zj-status-danger-ink); }
 @media (forced-colors: active) { button[aria-pressed=true] { border: 2px solid Highlight; } }
 </style>

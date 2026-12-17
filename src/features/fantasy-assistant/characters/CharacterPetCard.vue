@@ -80,25 +80,25 @@ const detailRows = computed(() => details.value.split('\n').map(line => {
 .pet-portrait { display: grid; place-items: center; inline-size: 58px; block-size: 58px; background: var(--zj-panel-quiet-background); border: 1px solid var(--zj-border); border-radius: var(--zj-radius); }
 .pet-portrait :deep(img) { object-fit: contain; border-radius: var(--zj-control-radius-inner); }
 .pet-identification { display: grid; gap: 4px; }
-.pet-slip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; min-block-size: 25px; padding: 2px 4px; border-radius: 5px; font-size: 12px; }
+.pet-slip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; min-block-size: 25px; padding: 2px 4px; border-radius: 5px; font-size: var(--zj-text-caption, 12px); }
 .pet-value { margin-inline-start: auto; font-variant-numeric: tabular-nums; max-inline-size: 100%; }
 .pet-skills { justify-content: start; }
 .pet-skills :deep(img) { display: block; border-radius: 4px; object-fit: contain; }
 .pet-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-.pet-empty { color: var(--zj-muted); font-size: 12px; }
-.pet-details { display: grid; gap: 11px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; color: var(--zj-ink); }
+.pet-empty { color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
+.pet-details { display: grid; gap: 11px; font-size: var(--zj-text-control, 13px); line-height: 1.5; overflow-wrap: anywhere; color: var(--zj-ink); }
 .pet-detail-heading { display: flex; align-items: center; gap: 10px; }
 .pet-detail-heading :deep(img) { flex: none; object-fit: contain; border-radius: var(--zj-control-radius-inner); }
-.pet-detail-heading h2 { margin: 0; font-size: 16px; font-weight: 400; color: var(--zj-focus); }
-.pet-detail-heading p, .pet-detail-skills p, .pet-details > p { margin: 2px 0 0; font-size: 12px; color: var(--zj-muted); }
+.pet-detail-heading h2 { margin: 0; font-size: var(--zj-text-subtitle, 16px); font-weight: 400; color: var(--zj-focus); }
+.pet-detail-heading p, .pet-detail-skills p, .pet-details > p { margin: 2px 0 0; font-size: var(--zj-text-caption, 12px); color: var(--zj-muted); }
 .pet-detail-skills { display: grid; gap: 6px; }
-.pet-detail-skills h3 { margin: 0; font-size: 12px; font-weight: 400; color: var(--zj-muted); }
+.pet-detail-skills h3 { margin: 0; font-size: var(--zj-text-caption, 12px); font-weight: 400; color: var(--zj-muted); }
 .pet-detail-skills ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; margin: 0; padding: 0; list-style: none; }
 .pet-detail-skills li { display: flex; min-width: 0; align-items: center; gap: 6px; }
 .pet-detail-skills li :deep(img) { flex: none; border-radius: 4px; object-fit: contain; }
 .pet-detail-skills li span { min-width: 0; }
 .pet-details dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 9px; align-items: baseline; margin: 0; }
-.pet-details dt { justify-self: start; padding: 1px 6px; border-radius: 5px; background: color-mix(in srgb, var(--zj-focus) 12%, transparent); color: var(--zj-focus); font-size: 12px; }
+.pet-details dt { justify-self: start; padding: 1px 6px; border-radius: 5px; background: color-mix(in srgb, var(--zj-focus) 12%, transparent); color: var(--zj-focus); font-size: var(--zj-text-caption, 12px); }
 .pet-details dd { min-width: 0; margin: 0; font-variant-numeric: tabular-nums; }
-.pet-details dd.note { grid-column: 1 / -1; color: var(--zj-muted); font-size: 12px; }
+.pet-details dd.note { grid-column: 1 / -1; color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 </style>

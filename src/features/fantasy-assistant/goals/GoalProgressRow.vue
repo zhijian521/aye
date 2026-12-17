@@ -22,8 +22,8 @@ const status = computed(() => t(props.row.state === 'inactive' ? `fantasy.goals.
 </template>
 
 <style scoped>
-.member { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(55px, 1fr) auto; align-items: center; gap: 10px; background: var(--zj-panel-quiet-background); padding: 7px 10px; border-radius: var(--zj-radius); font-size: 13px; }
+.member { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(55px, 1fr) auto; align-items: center; gap: 10px; background: var(--zj-panel-quiet-background); padding: 7px 10px; border-radius: var(--zj-radius); font-size: var(--zj-text-control, 13px); }
 .amount { display: grid; text-align: end; gap: 1px; }
-.amount small { font-size: 12px; color: var(--zj-muted); }
+.amount small { font-size: var(--zj-text-caption, 12px); color: var(--zj-muted); }
 .member + .member { margin-top: 3px; }
 </style>

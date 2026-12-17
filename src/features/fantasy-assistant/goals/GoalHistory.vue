@@ -39,5 +39,5 @@ const rows = computed(() => {
 .history { display: grid; gap: 10px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .log { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto; gap: 10px; align-items: center; padding: 10px; background: var(--zj-panel-quiet-background); border-radius: var(--zj-radius); }
 p { margin: 0; }
-small, .log p { display: block; font-size: 13px; color: var(--zj-muted); }
+small, .log p { display: block; font-size: var(--zj-text-control, 13px); color: var(--zj-muted); }
 </style>

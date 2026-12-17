@@ -91,14 +91,14 @@ defineExpose({ busy })
 </template>
 
 <style scoped>
-.import-panel { display: grid; min-inline-size: 0; gap: 5px; font-size: 13px; }
+.import-panel { display: grid; min-inline-size: 0; gap: 5px; font-size: var(--zj-text-control, 13px); }
 .idle { flex: 1; grid-template-rows: 1fr auto; }
 .idle :deep(.paste-area) { block-size: 100%; flex-direction: column; gap: 14px; }
 .import-panel :deep(.paste-area) { background: transparent; box-shadow: none; border: 1px dashed var(--zj-border); }
 .import-panel :deep(.paste-area:hover) { background: var(--zj-panel-quiet-background); border-color: var(--zj-focus); }
 .import-panel :deep(.pick) { background: var(--zj-button-secondary-surface); box-shadow: var(--zj-button-secondary-shadow); border-radius: 99px; padding: 6px 10px; }
 .idle:has(.screenshot-input) { grid-template-rows: 1fr; position: relative; }
-.idle:has(.screenshot-input) .zj-disclosure { position: absolute; bottom: 6px; left: 8px; color: var(--zj-muted); font-size: 11px; }
+.idle:has(.screenshot-input) .zj-disclosure { position: absolute; bottom: 6px; left: 8px; color: var(--zj-muted); font-size: var(--zj-text-fine, 11px); }
 .idle:has(.screenshot-input) :deep(.paste-area) { min-height: 148px; }
 .import-panel p { margin: 0; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

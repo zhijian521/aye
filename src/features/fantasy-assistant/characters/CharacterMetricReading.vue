@@ -57,6 +57,6 @@ const missing = computed(() => props.value == null)
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.missing { color: var(--zj-muted); font-size: 13px; }
+.missing { color: var(--zj-muted); font-size: var(--zj-text-control, 13px); }
 @media (prefers-reduced-motion: reduce) { .reading { transition: none; } }
 </style>

@@ -33,5 +33,5 @@ const heading = useId()
 .tool-section-heading h2 { margin: 0; font-size: var(--mh-tool-section-title, 16px); font-weight: 400; }
 .tool-section.is-raised .tool-section-heading h2 { font-size: var(--zj-text-section); line-height: 1.35; }
 .tool-section-actions { margin-inline-start: auto; }
-.tool-section-heading span { color: var(--mh-tool-muted, var(--zj-muted)); font-size: 12px; }
+.tool-section-heading span { color: var(--mh-tool-muted, var(--zj-muted)); font-size: var(--zj-text-caption, 12px); }
 </style>

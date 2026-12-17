@@ -207,7 +207,7 @@ async function submit() {
 
 <style scoped>
 .habit-planner { display: grid; align-content: start; gap: 12px; min-inline-size: 0; }
-.habit-heading { margin: 0; font-size: 16px; font-weight: 400; }
+.habit-heading { margin: 0; font-size: var(--zj-text-subtitle, 16px); font-weight: 400; }
 .habit-grid { --todo-card-min: 16rem; align-items: start; }
 .habit-form { display: grid; gap: 12px; }
 .habit-goal-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

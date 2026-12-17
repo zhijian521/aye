@@ -72,14 +72,14 @@ const available = computed(() => draft.value.memberIds.some(id => props.labels.h
 </template>
 
 <style scoped>
-.goal-card { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 15px 16px; font-size: 14px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.goal-card { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 15px 16px; font-size: var(--zj-text-body, 14px); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 header, footer, .summary { display: flex; align-items: center; gap: 8px; }
 header > .zj-icon { flex: none; width: 19px; height: 19px; }
-header h2 { font-size: 16px; font-weight: 400; margin: 0 auto 0 0; }
+header h2 { font-size: var(--zj-text-subtitle, 16px); font-weight: 400; margin: 0 auto 0 0; }
 header :deep(.status-badge), .summary > :first-child { flex: none; }
 footer { justify-content: space-between; flex-wrap: wrap; }
 .summary { gap: 16px; }
 .details { display: grid; gap: 6px; min-width: 0; }
 p { margin: 0; }
-small { font-size: 13px; color: var(--zj-muted); }
+small { font-size: var(--zj-text-control, 13px); color: var(--zj-muted); }
 </style>

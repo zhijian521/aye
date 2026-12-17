@@ -47,7 +47,7 @@ function select(id: string) {
 <style scoped>
 .sidebar-nav { position: relative; isolation: isolate; }
 .nav-group + .nav-group { border-top: 1px solid var(--zj-border); box-shadow: inset var(--zj-rule); margin-top: 9px; padding-top: 14px; }
-.group-label { position: relative; color: var(--zj-muted); font-size: 12px; margin: 0 0 6px; }
+.group-label { position: relative; color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); margin: 0 0 6px; }
 ul { margin: 0; padding: 0; list-style: none; }
 .nav-row {
   position: relative;
@@ -75,7 +75,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   border-radius: var(--zj-radius, 10px);
   background: none;
   text-align: left;
-  font-size: 13.25px;
+  font-size: calc(var(--zj-text-control, 13px) + .25px);
   letter-spacing: -.2px;
 }
 .nav-item .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

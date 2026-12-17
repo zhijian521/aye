@@ -13,7 +13,7 @@
 
 - [`src/ui/theme.css`](../src/ui/theme.css) 提供组件库的默认灰阶与语义变量，组件只消费 `--zj-*`，不感知 Aye 的主题 ID 或设置状态。
 - [`src/app/theme.css`](../src/app/theme.css) 将[色板](../src/app/theme-palettes.css)映射为组件角色，用 `html[data-aye-theme]` 将配色映射到每个 `.zhijian-ui`。业务模块不用为每个主题维护 CSS。设置预览复用同一色板；显式挂到 `body` 的浮层仍需 `.zhijian-ui` 容器。桌面窗口的透明外圈不随主题着色。Aye 在 WebView2 和 Chromium 中使用 6 px 的无箭头滚动条，其他浏览器使用支持的细滚动条样式。滑块采用当前主题的次要文字颜色，以 50% 的不透明度显示。
-- 「设置 → 通用 → 外观主题」将默认的原岩灰排在第一张；其余先亮色、后暗色，连续编号。切换即时生效，仅保存在本机。已移除或无法识别的主题会回退原岩灰。
+- 「设置 → 通用 → 外观主题」以原岩灰为默认，先浅后深连续编号。所有主题默认使用首页插画，快选卡和主题库共用插画与八格预设色条，快选立即生效。进入「管理外观」可对照场景、调整配色、背景、阴影和字体，保存后应用到本机。具体行为见[预览与本机偏好](theme.md#预览与本机偏好)。
 - 页面样式按[颜色速查](theme.md#颜色速查)和[字体与背景](theme.md#字体与背景)选择变量。增改预设按[新增与维护主题](theme.md#新增与维护主题)维护目录、色板、词条与测试，按[验收清单](theme.md#验收清单)核对真实界面。
 
 | 用途 | 变量 |
@@ -21,8 +21,12 @@
 | 表面层级 | `--zj-surface`（外壳、浮起面板、消息）、`--zj-main-surface`（内容底面）、`--zj-select-menu`（弹窗、菜单）、`--zj-panel-quiet-background`（低浮层） |
 | 阅读与交互 | `--zj-ink`、`--zj-muted`、`--zj-border`、`--zj-focus`、`--zj-row-hover`、`--zj-menu-hover`、`--zj-glow`、`--zj-control-on` |
 | 密度 | `--zj-space-xs` 到 `--zj-space-xl`（4 / 8 / 12 / 16 / 20 px）、`--zj-text-caption` / `--zj-text-control` / `--zj-text-body` / `--zj-text-section`（12 / 13 / 14 / 15 px）、`--zj-radius`、`--zj-control-height` |
+| 排版 | `--zj-text-fine`、`--zj-text-subtitle`、`--zj-text-title`、`--zj-text-heading`（默认 11 / 16 / 17 / 18 px）。应用长文还使用 `--zj-reading-font`、`--zj-reading-size`、`--zj-reading-leading`。组件布局须支持正文 12–18 px。 |
+| 状态与层次 | `--zj-field-invalid`、`--zj-field-invalid-focus` 配合错误文字，`--zj-chart-grid` 用于图表网格，`--zj-panel-raised-shadow`、`--zj-popup-shadow`、`--zj-drag-shadow` 分别用于面板、浮层与拖动。 |
 
 页面优先组合 `PageHeading`、`SurfacePanel` 和共享控件，再按内容决定实际宽度、断点等布局约束。不把单个页面的特殊几何值拉进全局主题。状态语义、图表数据和品牌素材用独立色值或语义变量，不跟随主题强调色变化。
+
+界面小字、次标题、弹窗标题和页标题依次使用 `--zj-text-fine`、`--zj-text-subtitle`、`--zj-text-title`、`--zj-text-heading`，默认 11、16、17、18 px。页面和分区标题仍优先尊重各组件的尺寸覆盖。输入错误的底色为 `--zj-field-invalid`，聚焦用 `--zj-field-invalid-focus` 配危险状态前景。点阵底纹和当前标记轮廓可分别覆盖 `--zj-chart-grid` 和 `--zj-chart-current-edge`。浮层与玻璃面板使用 `--zj-dialog-shadow`、`--zj-glass-shadow`，浮起面板通过 `--zj-panel-edge` 调整边界。
 
 ### 页面内容宽度与居中
 
@@ -107,7 +111,7 @@ const sidebarOpen = ref(true)
 
 应用内无需确认的浮层通知统一使用 `MessageHost`。右上角的跨页通知（如闹钟）设置 `duration: 30_000`，出现时从侧边轻滑淡入，收起时滑回并淡出。开启减少动态效果时直接显示和收起。页面内的简短操作反馈沿用组件默认的 4.2 秒。两类通知均支持手动关闭，悬停或键盘焦点在通知内时暂停计时。需要用户确认或持续查看的状态，在对应页面使用确认对话框或内联提示。
 
-`Dialog` 是可独立打包的原生模态外壳：通过 `v-model:open` 控制，`title` 提供可访问名称，可选 `description`、`size`（`sm` / `md` / `lg` / `viewport`）。`viewport` 在当前窗口内四周留边并填满可用高度，正文填充标题和页脚之间的区域。默认内容可滚动，`icon` 和 `footer` 可选。阅读场景可使用 `chrome="floating-close"` 隐藏标题栏及页脚，正文从上内边距开始，关闭按钮悬浮在正文右上角；`title` 和 `description` 仍供辅助技术读取。原生模态负责阻止背景交互及管理焦点；用 `autofocus` 指定首次聚焦。关闭按钮的无障碍名称可用 `closeLabel` 覆盖，默认「关闭弹窗」。右上关闭、Esc 和点击遮罩都受 `dismissible` 约束，保存中可禁止意外关闭，保存成功由调用方更新 `open`；原生关闭完成后发出 `closed` 事件。组件不提供业务验证，不访问 Tauri；业务弹窗使用同一外壳，不各自实现遮罩和焦点逻辑。
+`Dialog` 是可独立打包的原生模态外壳：通过 `v-model:open` 控制，`title` 提供可访问名称，可选 `description`、`size`（`sm` / `md` / `lg` / `viewport`）。`viewport` 在当前窗口内四周留边并填满可用高度，正文填充标题和页脚之间的区域。尺寸和标题栏样式仅作用于当前弹窗，嵌套的确认框按自身内容布局。默认内容可滚动，`icon` 和 `footer` 可选。阅读场景可使用 `chrome="floating-close"` 隐藏标题栏及页脚，正文从上内边距开始，关闭按钮悬浮在正文右上角；`title` 和 `description` 仍供辅助技术读取。原生模态负责阻止背景交互及管理焦点；用 `autofocus` 指定首次聚焦。关闭按钮的无障碍名称可用 `closeLabel` 覆盖，默认「关闭弹窗」。右上关闭、Esc 和点击遮罩都受 `dismissible` 约束，保存中可禁止意外关闭，保存成功由调用方更新 `open`；原生关闭完成后发出 `closed` 事件。组件不提供业务验证，不访问 Tauri；业务弹窗使用同一外壳，不各自实现遮罩和焦点逻辑。
 
 `SurfacePanel` 仅提供 `raised`、`glass` 和 `quiet` 三种材质。默认无角标；`corners`（`true`）保留左上、左下双线角标，`corners="all"` 则显示四角。角标只作装饰，不遮挡操作。
 

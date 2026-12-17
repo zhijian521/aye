@@ -39,13 +39,13 @@ const emit = defineEmits<{ click: [event: MouseEvent] }>()
   background-color: var(--_button-face, transparent);
   background-image: var(--_button-light, none);
   box-shadow: var(--_button-shadow, none);
-  font-size: 13px;
+  font-size: var(--zj-text-control, 13px);
   line-height: 1.35;
   overflow-wrap: anywhere;
   transition: background-color var(--zj-motion-fast, 140ms) ease-out,
     box-shadow var(--zj-motion-fast, 140ms) ease-out, translate var(--zj-motion-fast, 140ms) ease-out;
 }
-.is-sm { min-block-size: var(--zj-control-height-sm, 28px); padding-inline: 9px; font-size: 12px; }
+.is-sm { min-block-size: var(--zj-control-height-sm, 28px); padding-inline: 9px; font-size: var(--zj-text-caption, 12px); }
 .is-primary {
   --zj-icon-accent: var(--zj-icon-on-primary);
   --_button-face: var(--zj-button-primary-surface, #424746);

@@ -69,7 +69,7 @@ function selectByKey(event: KeyboardEvent, index: number) {
   background: transparent;
   color: var(--zj-muted);
   white-space: nowrap;
-  font-size: 13.5px;
+  font-size: calc(var(--zj-text-control, 13px) + .5px);
   transition: color var(--zj-motion-fast, 140ms) ease-out;
 }
 .tab-list button:hover, .tab-list button[aria-selected='true'] { color: var(--zj-ink); }
@@ -101,7 +101,7 @@ function selectByKey(event: KeyboardEvent, index: number) {
   flex: 1 0 auto;
   padding: 5px 6px;
   border-radius: var(--zj-control-radius-inner);
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
 }
 .is-compact .tab-list button:focus-visible { outline-offset: -2px; }
 .is-compact .tab-list:not(.has-indicator) button[aria-selected='true']::after { z-index: -1; }
@@ -116,5 +116,5 @@ function selectByKey(event: KeyboardEvent, index: number) {
 @media (forced-colors: active) {
   .tab-slider::after, .tab-list:not(.has-indicator) button[aria-selected='true']::after { border-bottom: 2px solid Highlight; }
 }
-@media (max-width: 480px) { .tab-list { column-gap: 4px; } .tab-list button { font-size: 12px; } }
+@media (max-width: 480px) { .tab-list { column-gap: 4px; } .tab-list button { font-size: var(--zj-text-caption, 12px); } }
 </style>

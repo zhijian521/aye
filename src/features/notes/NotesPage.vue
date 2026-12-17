@@ -521,7 +521,7 @@ async function openLink(url: string) {
 }
 .notes-directory-drawer :deep(.zj-dialog-frame) { block-size: 100%; max-block-size: 100%; }
 .notes-directory-drawer :deep(.zj-dialog-body) { flex: 1; padding: 0; overflow: hidden; }
-.folder-title h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.folder-title h2 { margin: 0; font-size: var(--zj-text-heading, 18px); overflow-wrap: anywhere; }
 .notes-surface {
   --zj-panel-padding: 0px;
   --zj-panel-radius: 11px;
@@ -536,17 +536,17 @@ async function openLink(url: string) {
 }
 .note-body-notices { display: grid; gap: 8px; grid-row: 1; max-block-size: 8rem; overflow: auto; padding: var(--notes-paper-padding); }
 .notes-surface-status { align-self: start; margin: 0; color: var(--zj-ui-muted); }
-.writing-surface .notes-surface-status { grid-row: 2; padding: var(--notes-paper-padding); font-size: 12px; }
+.writing-surface .notes-surface-status { grid-row: 2; padding: var(--notes-paper-padding); font-size: var(--zj-text-caption, 12px); }
 .write-panel, .preview-panel { grid-row: 2; display: grid; min-inline-size: 0; min-block-size: 0; }
 .write-panel { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .preview-panel { overflow: auto; }
 .note-reading { --md-padding: var(--notes-paper-padding); }
-.empty-preview { margin: 16px; color: var(--zj-muted); font-size: 13px; }
+.empty-preview { margin: 16px; color: var(--zj-muted); font-size: var(--zj-text-control, 13px); }
 .folder-page { --zj-panel-padding: 16px var(--notes-paper-inset); grid-template-rows: auto minmax(0, 1fr); overflow: auto; gap: 12px; }
 .folder-page header { border-block-end: 1px solid var(--notes-paper-rule); padding-block-end: 12px; }
 .folder-empty { align-self: center; justify-self: center; padding-block: 12px; }
 .folder-empty :deep(.empty-icon) { margin-bottom: 12px; color: var(--zj-focus); }
-.folder-empty :deep(.empty-title) { color: var(--zj-ink); font-size: 15px; }
+.folder-empty :deep(.empty-title) { color: var(--zj-ink); font-size: var(--zj-text-section, 15px); }
 .folder-children { align-content: start; }
 .folder-children, .recovery-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .folder-children button { display: flex; align-items: center; gap: 8px; inline-size: 100%; background: transparent; border: 0; border-radius: 6px; padding: 7px; text-align: start; overflow-wrap: anywhere; }

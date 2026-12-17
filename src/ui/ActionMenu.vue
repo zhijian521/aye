@@ -34,7 +34,7 @@ const emit = defineEmits<{ select: [id: string] }>()
   color: inherit;
   background: transparent;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
   font-weight: 400;
   text-align: start;
   cursor: pointer;

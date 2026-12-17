@@ -117,12 +117,12 @@ const dotPoints = computed(() => range.value === 'empty' ? [] : range.value === 
 <style scoped>
 .pattern-example { display: grid; gap: 12px; min-inline-size: 0; }
 .finish-example { display: grid; gap: 5px; }
-.finish-label { font-size: 12px; color: var(--zj-ui-muted); }
+.finish-label { font-size: var(--zj-text-caption, 12px); color: var(--zj-ui-muted); }
 .pattern-example.compact { inline-size: min(100%, 540px); }
-.pattern-example > p { margin: 0; color: var(--zj-ui-muted); font-size: 12px; }
+.pattern-example > p { margin: 0; color: var(--zj-ui-muted); font-size: var(--zj-text-caption, 12px); }
 .example-line { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .indicator-sample > span { display: inline-flex; align-items: center; gap: 5px; }
-.example-well { min-inline-size: 0; padding: 12px; border-radius: var(--zj-radius); background: #ecf2ed9c; color: var(--zj-ui-muted); font-size: 12px; }
+.example-well { min-inline-size: 0; padding: 12px; border-radius: var(--zj-radius); background: var(--zj-panel-quiet-background); color: var(--zj-ui-muted); font-size: var(--zj-text-caption, 12px); }
 .example-list { gap: 0; padding: 0; margin: 0; list-style: none; }
 .chart-example { justify-items: start; }
 .chart-well { inline-size: 100%; background: var(--zj-chart-reference-surface, #f2f4f5); }

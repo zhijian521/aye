@@ -27,11 +27,11 @@ defineProps<{ title: string; icon?: Component; metrics: readonly { label: string
   gap: 12px;
   --zj-panel-radius: var(--mh-tool-radius, var(--zj-radius));
 }
-.metric-strip h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; }
+.metric-strip h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--zj-text-subtitle, 16px); }
 .metric-strip dl { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; }
 .metric-strip dl div { padding-inline: 6px; text-align: center; overflow-wrap: anywhere; }
 .metric-strip dl div + div { border-inline-start: 1px solid var(--mh-tool-border, var(--zj-border)); }
-.metric-strip dt { color: var(--mh-tool-muted, var(--zj-muted)); font-size: 12px; }
-.metric-strip dd { margin: 4px 0 0; font-size: 16px; font-variant-numeric: tabular-nums; }
-.metric-strip dd.metric-comparison { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 8px; color: var(--mh-tool-muted, var(--zj-muted)); font-size: 11px; }
+.metric-strip dt { color: var(--mh-tool-muted, var(--zj-muted)); font-size: var(--zj-text-caption, 12px); }
+.metric-strip dd { margin: 4px 0 0; font-size: var(--zj-text-subtitle, 16px); font-variant-numeric: tabular-nums; }
+.metric-strip dd.metric-comparison { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 8px; color: var(--mh-tool-muted, var(--zj-muted)); font-size: var(--zj-text-fine, 11px); }
 </style>

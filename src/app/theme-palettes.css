@@ -7,6 +7,15 @@
   --aye-panel-shadow: initial;
   --aye-canvas-finish: initial;
   --aye-home-finish: initial;
+  --aye-home-size: initial;
+  --aye-home-search: initial;
+  --aye-hero-finish: initial;
+}
+
+/* Representative midtones for the two gradient-only surfaces in the standalone preset. */
+[data-aye-theme='stone'], [data-aye-swatch='stone'] {
+  --aye-rail: #2f2f31;
+  --aye-rail-key: #525253;
 }
 
 /* 雾蓝暖灰 */

@@ -36,5 +36,5 @@ const cardId = useId()
   list-style: none;
   overflow-wrap: anywhere;
 }
-.shortcut-list p { margin: 6px 3px 0; color: var(--zj-muted, #626463); font-size: 12px; }
+.shortcut-list p { margin: 6px 3px 0; color: var(--zj-muted, #626463); font-size: var(--zj-text-caption, 12px); }
 </style>

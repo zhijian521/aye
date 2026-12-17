@@ -152,10 +152,10 @@ form { container: editor / inline-size; }
 fieldset { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 0; margin: 0; padding: 0; min-width: 0; }
 .wide, .current { grid-column: 1 / -1; }
 .members { display: grid; gap: 10px; padding: 12px; margin-top: 6px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); max-height: 145px; overflow: auto; background: var(--zj-panel-quiet-background); border-radius: var(--zj-radius); }
-.current, .members { font-size: 13px; color: var(--zj-muted); }
+.current, .members { font-size: var(--zj-text-control, 13px); color: var(--zj-muted); }
 .item { display: grid; align-items: end; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, .65fr) auto; gap: 8px; margin-bottom: 12px; }
 .actions { display: flex; align-items: center; gap: 10px; justify-content: end; }
-[role=alert] { flex: 1; font-size: 13px; color: var(--zj-status-danger-ink); }
+[role=alert] { flex: 1; font-size: var(--zj-text-control, 13px); color: var(--zj-status-danger-ink); }
 @container editor (max-width: 500px) {
   fieldset { grid-template-columns: minmax(0, 1fr); }
   .item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

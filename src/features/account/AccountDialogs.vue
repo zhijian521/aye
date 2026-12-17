@@ -70,7 +70,7 @@ async function submit() {
 .account-dialog :deep(.zj-dialog-body) { padding: 16px 18px 18px; }
 .identity-mark { flex: none; inline-size: 26px; block-size: 26px; }
 .account-form { display: grid; gap: 14px; }
-.account-target { margin: 0; overflow-wrap: anywhere; color: var(--zj-muted); font-size: 12px; }
+.account-target { margin: 0; overflow-wrap: anywhere; color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 .account-modes :deep(.segment-option) { flex: 1 1 0; }
 .account-submit { margin-block-start: 4px; }
 </style>

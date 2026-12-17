@@ -5,7 +5,7 @@
 
   h2 {
     margin: 0;
-    font-size: 16px;
+    font-size: var(--zj-text-subtitle, 16px);
   }
   .earnings-form {
     margin-block-start: 12px;
@@ -27,7 +27,7 @@
   }
   .earnings-feedback {
     margin: 8px 0 0;
-    font-size: 13px;
+    font-size: var(--zj-text-control, 13px);
   }
   .earnings-feedback:empty {
     margin: 0;
@@ -55,7 +55,7 @@
     gap: 4px 12px;
     padding-block: 8px;
     border-block-start: 1px solid var(--zj-border);
-    font-size: 13px;
+    font-size: var(--zj-text-control, 13px);
   }
   .earnings-line {
     display: flex;
@@ -79,10 +79,10 @@
   }
   .earnings-section-heading p {
     margin: 4px 0 0;
-    font-size: 13px;
+    font-size: var(--zj-text-control, 13px);
   }
   .earnings-tile-value {
-    font-size: 12px;
+    font-size: var(--zj-text-caption, 12px);
     font-variant-numeric: tabular-nums;
   }
   .earnings-tiles {
@@ -129,8 +129,8 @@
     border: 0;
     border-radius: var(--zj-radius);
     background: var(--zj-control-track);
-    box-shadow: inset 0 1px 2px #22292524;
-    font-size: 12px;
+    box-shadow: var(--zj-field-shadow);
+    font-size: var(--zj-text-caption, 12px);
   }
   .earnings-role-picker label { position: relative; max-inline-size: 100%; }
   .earnings-role-picker input, .earnings-sr-only {
@@ -152,7 +152,7 @@
   }
   .earnings-role-picker input:checked + span {
     background: var(--zj-accent);
-    box-shadow: 0 1px 2px #20252136, inset 0 1px #ffffff76;
+    box-shadow: var(--zj-compact-shadow);
   }
   .earnings-role-picker input:focus-visible + span, h2[tabindex]:focus-visible {
     outline: 2px solid var(--zj-focus);
@@ -182,9 +182,9 @@
     align-items: baseline;
     gap: 4px 10px;
     margin-block-end: 9px;
-    font-size: 12px;
+    font-size: var(--zj-text-caption, 12px);
   }
-  .earnings-shelf-heading h3 { margin: 0; font-size: 14px; }
+  .earnings-shelf-heading h3 { margin: 0; font-size: var(--zj-text-body, 14px); }
   .earnings-item-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 46px), 1fr));
@@ -218,9 +218,9 @@
     inline-size: 27px;
     block-size: 24px;
     border-radius: 9px;
-    color: #315746;
-    background: #9bb9aa59;
-    box-shadow: inset 0 1px #ffffff48;
+    color: var(--zj-status-success-ink);
+    background: var(--zj-status-success-surface);
+    box-shadow: var(--zj-rule);
   }
   .earnings-item-main .earnings-item-icon {
     inline-size: 36px;
@@ -254,11 +254,11 @@
     flex-direction: column;
     min-block-size: 15rem;
   }
-  .earnings-count { font-size: 12px; font-variant-numeric: tabular-nums; }
+  .earnings-count { font-size: var(--zj-text-caption, 12px); font-variant-numeric: tabular-nums; }
   .earnings-receipt-empty {
     margin: 14px 0;
     color: var(--zj-muted);
-    font-size: 13px;
+    font-size: var(--zj-text-control, 13px);
   }
   .earnings-receipts {
     display: grid;
@@ -286,9 +286,9 @@
   }
   .earnings-receipt:hover { background: var(--zj-menu-hover); }
   .earnings-receipt-art { display: flex; align-items: end; gap: 3px; }
-  .earnings-receipt-art small { font-size: 11px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .earnings-receipt-art small { font-size: var(--zj-text-fine, 11px); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .earnings-receipt-art .earnings-item-icon { inline-size: 34px; block-size: 34px; background: none; box-shadow: none; }
-  .earnings-receipt-label { font-size: 11px; overflow-wrap: anywhere; }
+  .earnings-receipt-label { font-size: var(--zj-text-fine, 11px); overflow-wrap: anywhere; }
   .earnings-receipt-total {
     display: flex;
     flex-wrap: wrap;
@@ -296,10 +296,10 @@
     gap: 5px 10px;
     margin-block-start: auto;
     padding-block-start: 9px;
-    border-block-start: 1px dashed #364a4080;
-    font-size: 13px;
+    border-block-start: 1px dashed var(--zj-border);
+    font-size: var(--zj-text-control, 13px);
   }
-  .earnings-receipt-total span:last-child { font-size: 17px; }
+  .earnings-receipt-total span:last-child { font-size: var(--zj-text-title, 17px); }
   .earnings-item-icon img { max-inline-size: 100%; max-block-size: 100%; object-fit: contain; }
   .earnings-dialog-form { margin-block-start: 0; }
 }

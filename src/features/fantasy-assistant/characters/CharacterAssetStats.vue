@@ -38,7 +38,7 @@ function value(label: string) {
 .asset-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 18px; }
 section:last-child { grid-column: 1 / -1; }
 section:last-child .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-h3 { font-size: 12px; font-weight: 400; margin: 0 0 8px; }
+h3 { font-size: var(--zj-text-caption, 12px); font-weight: 400; margin: 0 0 8px; }
 .stats { display: grid; gap: 6px 18px; }
 .stats label { display: flex; align-items: center; justify-content: space-between; padding-inline: 7px; border-radius: var(--zj-radius); }
 .stats label:is(:hover, :focus-within) { background: var(--zj-menu-hover); }

@@ -48,7 +48,7 @@ const summary = ref('')
 <style scoped>
 .transfer-options, .transfer-options > div { display: grid; gap: 10px; }
 .transfer-options > div + div { border-block-start: 1px solid var(--zj-border); padding-block-start: 12px; }
-.transfer-options p { font-size: 13px; line-height: 1.6; }
+.transfer-options p { font-size: var(--zj-text-control, 13px); line-height: 1.6; }
 p { margin: 0; }
 .transfer-options .zj-button { justify-self: start; }
 .transfer-actions { display: flex; justify-content: end; flex-wrap: wrap; gap: 8px; }

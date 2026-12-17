@@ -26,7 +26,7 @@ const icons = { neutral: InfoIcon, success: CircleCheckIcon, pending: RecentIcon
   border-radius: var(--zj-control-radius-inner, 7px);
   background: color-mix(in srgb, var(--_notice-surface, var(--zj-status-neutral-surface, #edf0ee)) 28%, var(--zj-surface, #a8a8a8));
   color: color-mix(in srgb, var(--_notice-ink, var(--zj-status-neutral-ink, #464e4a)) 82%, var(--zj-ink, #101011));
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
   line-height: 1.5;
 }
 .is-success { --_notice-surface: var(--zj-status-success-surface, #e1eee6); --_notice-ink: var(--zj-status-success-ink, #28513a); }

@@ -66,7 +66,7 @@ const indicator = useSelectionIndicator(track, '.segment-option', '.segment-opti
   padding: 4px 10px;
   border-radius: var(--zj-control-radius-inner, 7px);
   color: var(--zj-ui-muted, #47554d);
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
   overflow-wrap: anywhere;
   cursor: pointer;
   transition: color var(--zj-motion-fast, 140ms) ease-out;

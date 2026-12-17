@@ -1,9 +1,34 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, onMounted, ref, shallowRef, useId, useTemplateRef } from 'vue'
 import { t } from '../../localization'
-import { SectionHeader, SurfacePanel, ZhijianIcons } from '../../ui'
+import { Button, SectionHeader, SurfacePanel, ZhijianIcons } from '../../ui'
 import { findPalette, palettes } from './theme-catalog'
 import { selectedTheme, setTheme } from './theme-preferences'
+import { colorRoles, readSwatches, roleVariables, type Swatches } from './theme-colors'
+
+const AppearanceDialog = shallowRef<typeof import('./AppearanceDialog.vue')['default']>()
+const loading = ref(false)
+const loadFailed = ref(false)
+const grid = useTemplateRef<HTMLElement>('grid')
+const originals = shallowRef<Swatches>()
+const editing = ref(false)
+onMounted(() => {
+  if (grid.value) originals.value = readSwatches(grid.value)
+})
+const sessionOnly = ref(false)
+async function open() {
+  if (loading.value || editing.value) return
+  loading.value = true
+  loadFailed.value = false
+  try {
+    AppearanceDialog.value ??= (await import('./AppearanceDialog.vue')).default
+    editing.value = true
+  } catch {
+    loadFailed.value = true
+  } finally {
+    loading.value = false
+  }
+}
 
 const id = useId()
 const active = computed(() => findPalette(selectedTheme.value) ?? palettes[0])
@@ -14,17 +39,20 @@ const active = computed(() => findPalette(selectedTheme.value) ?? palettes[0])
     <SectionHeader :heading-id="id" :title="t('settings.theme')" :description="t('settings.themeHint')">
       <template #actions>
         <span class="active-caption">{{ t('settings.activeTheme', { number: active.no, theme: t(`settings.theme.${active.id}.label`) }) }}</span>
+        <Button size="sm" aria-haspopup="dialog" :loading="loading" @click="open">{{ t('settings.look.manage') }}</Button>
       </template>
     </SectionHeader>
-    <div class="theme-grid" role="radiogroup" :aria-labelledby="id">
+    <p v-if="loadFailed" role="alert">{{ t('settings.look.loadFailed') }}</p>
+    <p v-if="sessionOnly" role="status">{{ t('settings.look.session') }}</p>
+    <div ref="grid" class="theme-grid" role="radiogroup" :aria-labelledby="id">
       <label v-for="theme in palettes" :key="theme.id" class="theme-label">
         <input class="zj-choice-input" type="radio" :name="id" :checked="selectedTheme === theme.id"
-          :aria-label="theme.no + ' ' + t(`settings.theme.${theme.id}.label`)" :aria-describedby="id + '-' + theme.id" @change="setTheme(theme.id)">
+          :aria-label="theme.no + ' ' + t(`settings.theme.${theme.id}.label`)" :aria-describedby="id + '-' + theme.id" @change="sessionOnly = !setTheme(theme.id)">
         <span class="theme-tile zj-choice-indicator">
           <span class="theme-swatch zhijian-ui" :data-aye-swatch="theme.id" :data-aye-mode="theme.mode" aria-hidden="true">
-            <span class="swatch-rail"><i></i><i></i><i></i></span>
-            <span class="swatch-canvas"><span class="swatch-word">Aye</span><span class="swatch-rule"></span>
-              <span class="swatch-shelf"><i></i><i></i></span>
+            <span class="swatch-canvas" :style="{ backgroundImage: originals?.get(theme.id)?.image }" />
+            <span class="swatch-strip">
+              <i v-for="role of colorRoles" :key="role" :style="{ backgroundColor: 'var(' + roleVariables[role] + ')' }" />
             </span>
           </span>
           <span class="theme-caption"><span class="plate-no">{{ theme.no }}</span><span>{{ t(`settings.theme.${theme.id}.label`) }}</span>
@@ -35,6 +63,7 @@ const active = computed(() => findPalette(selectedTheme.value) ?? palettes[0])
       </label>
     </div>
   </SurfacePanel>
+  <AppearanceDialog v-if="editing && AppearanceDialog && originals" :originals="originals" @closed="editing = false" @saved="sessionOnly = false" />
 </template>
 
 <style scoped>
@@ -51,27 +80,9 @@ const active = computed(() => findPalette(selectedTheme.value) ?? palettes[0])
 .theme-detail { overflow-wrap: anywhere; }
 @container theme-settings (width >= 20rem) { .theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container theme-settings (width >= 42rem) { .theme-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-/* Miniature print of the real UI: rail key, wordmark, search trough and two floating panels. */
-.theme-swatch { display: grid; grid-template-columns: 17% 1fr; block-size: 4.75rem; gap: 3px; padding: 3px; border-radius: var(--zj-control-radius-inner); background: var(--zj-surface); box-shadow: var(--zj-inset-shadow); }
-.swatch-rail { display: grid; place-content: start center; gap: 5px; padding-block: 8px; background: var(--zj-rail-dark); border-radius: 4px; }
-.swatch-rail i { inline-size: 7px; height: 2px; justify-self: center; background: var(--zj-inverse-ink); opacity: .62; }
-.swatch-rail i:first-child { inline-size: 10px; height: 8px; border-radius: 2px; background: var(--zj-rail-selected); opacity: 1; }
-.swatch-canvas {
-  display: grid;
-  grid-template-rows: auto 4px minmax(0, 1fr);
-  align-content: center;
-  justify-items: center;
-  gap: 3px;
-  min-width: 0;
-  border-radius: 4px;
-  padding: 4px 7px;
-  background-color: var(--zj-main-surface);
-  background-image: var(--aye-home-finish, var(--aye-canvas-finish, none));
-}
-.swatch-word { font-size: 16px; line-height: 1; letter-spacing: -.05em; color: var(--zj-display-ink); }
-.swatch-rule { width: 69%; border-radius: 2px; background: var(--zj-button-primary-surface); }
-.swatch-shelf { display: grid; width: 100%; gap: 4px; grid-template-columns: 1fr .8fr; padding-block-start: 4px; }
-.swatch-shelf i { border-radius: 3px; background: var(--zj-surface); box-shadow: var(--zj-compact-shadow); }
-.swatch-shelf i + i { background: var(--zj-glow); }
+.theme-swatch { display: grid; gap: 6px; background: var(--zj-surface); border-radius: var(--zj-control-radius-inner); }
+.swatch-canvas { aspect-ratio: 2.4; width: 100%; background-color: var(--zj-main-surface); background-size: 100% 100%; border-radius: inherit; }
+.swatch-strip { display: flex; gap: 3px; }
+.swatch-strip i { flex: 1; height: 10px; border-radius: 3px; border: 1px solid var(--zj-border); }
 @media (forced-colors: active) { .theme-label input:checked + .theme-tile { border-color: Highlight; } }
 </style>

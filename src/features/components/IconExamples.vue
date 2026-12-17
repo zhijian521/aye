@@ -52,6 +52,6 @@ const icons = computed(() => Object.entries(ZhijianIcons)
 }
 .icon-grid .zj-icon { inline-size: 23px; block-size: 23px; }
 .icon-grid code { font: 400 11px/1.4 Consolas, monospace; overflow-wrap: anywhere; }
-.icon-label { font-size: 12px; overflow-wrap: anywhere; }
+.icon-label { font-size: var(--zj-text-caption, 12px); overflow-wrap: anywhere; }
 .mirrored { scale: -1 1; }
 </style>

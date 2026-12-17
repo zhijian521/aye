@@ -87,13 +87,13 @@ onBeforeUnmount(() => {
   border-radius: 16px;
   color: var(--zj-ink, #101011);
   background: var(--_dialog-face);
-  box-shadow: inset 0 1px #ffffff3d, 0 10px 32px #20252150;
+  box-shadow: var(--zj-dialog-shadow, inset 0 1px #ffffff3d, 0 10px 32px #20252150);
 }
 .is-sm { --_dialog-width: 24rem; }
 .is-lg { --_dialog-width: 47rem; }
 .is-viewport { --_dialog-width: 100%; }
-.is-viewport .zj-dialog-frame { block-size: calc(100dvh - 34px); }
-.is-viewport .zj-dialog-body { flex: 1; display: flex; }
+.is-viewport > .zj-dialog-frame { block-size: calc(100dvh - 34px); }
+.is-viewport > .zj-dialog-frame > .zj-dialog-body { flex: 1; display: flex; }
 .zj-dialog::backdrop { background: var(--zj-backdrop, #20262274); }
 .zj-dialog-frame {
   display: flex;
@@ -110,8 +110,8 @@ onBeforeUnmount(() => {
   border-block-end: 1px solid var(--zj-border, #24262522);
 }
 .zj-dialog-heading { display: flex; align-items: center; gap: 10px; min-inline-size: 0; }
-.zj-dialog-title { margin: 0; font-size: 17px; font-weight: 400; overflow-wrap: anywhere; }
-.zj-dialog-description { margin: 4px 0 0; font-size: 12px; overflow-wrap: anywhere; }
+.zj-dialog-title { margin: 0; font-size: var(--zj-text-title, 17px); font-weight: 400; overflow-wrap: anywhere; }
+.zj-dialog-description { margin: 4px 0 0; font-size: var(--zj-text-caption, 12px); overflow-wrap: anywhere; }
 .zj-dialog-close {
   display: grid;
   place-items: center;
@@ -132,9 +132,9 @@ onBeforeUnmount(() => {
   inline-size: min(var(--_dialog-width), calc(100% - 40px));
   max-block-size: calc(100% - 48px);
 }
-.is-floating-close .zj-dialog-frame { max-block-size: calc(100dvh - 50px); }
-.is-floating-close .zj-dialog-header { display: contents; }
-.is-floating-close .zj-dialog-body { padding: 10px; }
+.is-floating-close > .zj-dialog-frame { max-block-size: calc(100dvh - 50px); }
+.is-floating-close > .zj-dialog-frame > .zj-dialog-header { display: contents; }
+.is-floating-close > .zj-dialog-frame > .zj-dialog-body { padding: 10px; }
 .zj-dialog-heading.is-visually-hidden {
   position: absolute;
   inline-size: 1px;
@@ -143,7 +143,7 @@ onBeforeUnmount(() => {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.is-floating-close .zj-dialog-close {
+.is-floating-close > .zj-dialog-frame > .zj-dialog-header > .zj-dialog-close {
   position: absolute;
   z-index: 1;
   inset-block-start: var(--_dialog-close-inset);
@@ -155,8 +155,8 @@ onBeforeUnmount(() => {
   color: var(--zj-ink, #101011);
   background: var(--_dialog-face);
 }
-.is-floating-close .zj-dialog-close:focus-visible { outline-offset: -4px; }
-.is-floating-close .zj-dialog-close:hover:not(:disabled) { background: color-mix(in srgb, var(--_dialog-face) 92%, black); }
+.is-floating-close > .zj-dialog-frame > .zj-dialog-header > .zj-dialog-close:focus-visible { outline-offset: -4px; }
+.is-floating-close > .zj-dialog-frame > .zj-dialog-header > .zj-dialog-close:hover:not(:disabled) { background: color-mix(in srgb, var(--_dialog-face) 92%, black); }
 @media (forced-colors: active) {
   .zj-dialog, .zj-dialog .zj-dialog-close { border: 1px solid ButtonText; }
 }

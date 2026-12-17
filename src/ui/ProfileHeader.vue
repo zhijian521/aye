@@ -49,12 +49,12 @@ const emit = defineEmits<{ toggle: [] }>()
   padding: 0;
   border: 0;
   background: none;
-  font-size: 13.5px;
+  font-size: calc(var(--zj-text-control, 13px) + .5px);
   font-weight: 400;
 }
-.is-compact .profile-copy :is(button, strong) { font-size: 12px; }
+.is-compact .profile-copy :is(button, strong) { font-size: var(--zj-text-caption, 12px); }
 .is-compact .profile-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-copy .chevron { width: 10px; height: 10px; transition: rotate var(--zj-motion-fast, 140ms) ease-out; }
 .profile-copy button[aria-expanded='true'] .chevron { rotate: 180deg; }
-.profile-description { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--zj-muted); }
+.profile-description { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--zj-text-caption, 12px); color: var(--zj-muted); }
 </style>

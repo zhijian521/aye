@@ -44,7 +44,7 @@ const emit = defineEmits<{ select: [id: string]; menu: [event: MouseEvent | Keyb
   min-block-size: 30px;
   padding: 4px 7px;
   color: var(--zj-muted);
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
   font-weight: 400;
 }
 .session-row { display: flex; align-items: center; border: 1px solid transparent; border-radius: var(--zj-radius); }
@@ -77,7 +77,7 @@ const emit = defineEmits<{ select: [id: string]; menu: [event: MouseEvent | Keyb
   max-inline-size: 48%;
   overflow: hidden;
   color: var(--zj-muted);
-  font-size: 11px;
+  font-size: var(--zj-text-fine, 11px);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

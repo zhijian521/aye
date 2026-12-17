@@ -402,21 +402,17 @@ onUnmounted(() => {
   max-inline-size: 78rem;
   border-radius: 20px;
   --_dialog-close-inset: 18px;
-  --zj-dialog-surface: color-mix(in srgb, var(--zj-select-menu) 30%, #f6faf7);
-}
-:global([data-aye-mode="dark"] .archive-dialog.zj-dialog) {
   --zj-dialog-surface: var(--zj-select-menu);
-  --archive-card: color-mix(in srgb, var(--zj-select-menu) 94%, var(--zj-ink));
-  --archive-spot: #70d5b4;
 }
 .archive-dialog :deep(.zj-dialog-frame) { max-block-size: min(56rem, 100dvh - 50px); }
 .archive-dialog :deep(.zj-dialog-body) { padding: 0 clamp(12px, 1.5vw, 20px) 16px; }
 .todo-archive {
   --gap: clamp(10px, 1.1vw, 15px);
-  --archive-face: var(--archive-card, color-mix(in srgb, var(--zj-dialog-surface) 24%, white));
+  --archive-face: color-mix(in srgb, var(--zj-dialog-surface) 92%, var(--zj-ink));
   --zj-panel-quiet-background: var(--archive-face);
   --zj-panel-radius: 16px;
-  --project-0: var(--archive-spot, color-mix(in srgb, var(--zj-control-on) 48%, #307757));
+  /* Stable category order across the legend, detail and statistics. */
+  --project-0: light-dark(#307757, #70d5b4);
   --project-1: #92b54c;
   --project-2: #79b7ad;
   --project-3: #e7a774;
@@ -432,7 +428,7 @@ onUnmounted(() => {
   font-variant-numeric: tabular-nums;
 }
 .archive-overview { flex: none; }
-.history-source { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--zj-ui-muted); }
+.history-source { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: var(--zj-text-control, 13px); color: var(--zj-ui-muted); }
 .archive-actions, .archive-controls, .history-heading, h2, h3, .filters, footer, .page-links, .project, .archive-item-title {
   display: flex;
   align-items: center;
@@ -440,17 +436,17 @@ onUnmounted(() => {
 }
 .archive-actions { min-block-size: 68px; padding-inline-end: 48px; }
 h2, h3 { margin: 0; font-weight: 400; white-space: nowrap; }
-h2 { font-size: 20px; }
+h2 { font-size: calc(var(--zj-text-heading, 18px) + 2px); }
 h2 svg, h3 svg { box-sizing: content-box; border-radius: 9px; padding: 7px; }
 h2 svg { background: var(--zj-button-primary-surface); color: var(--zj-button-primary-ink); --zj-icon-detail: currentColor; }
-h3 { font-size: 15px; }
+h3 { font-size: var(--zj-text-section, 15px); }
 h3 svg { background: var(--zj-control-track); }
 .archive-controls { margin-inline-start: auto; }
 .archive-controls :deep(.zj-field) { inline-size: 13rem; }
 .archive-controls:lang(en) :deep(.zj-field) { inline-size: 17rem; }
 .archive-controls :deep(.zj-field-label) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
-.archive-controls :deep(select) { font-size: 13px; }
-.auto-hint, footer, .count, .feedback { font-size: 12px; color: var(--zj-ui-muted); }
+.archive-controls :deep(select) { font-size: var(--zj-text-control, 13px); }
+.auto-hint, footer, .count, .feedback { font-size: var(--zj-text-caption, 12px); color: var(--zj-ui-muted); }
 .feedback { margin: 0 5px; }
 .archive-history {
   --zj-panel-padding: 0;
@@ -471,9 +467,9 @@ h3 svg { background: var(--zj-control-track); }
 aside { flex: 0 0 max(35%, 308px); border-inline-start: 1px solid var(--zj-border); background: color-mix(in srgb, var(--project-0) 3%, transparent); }
 aside .archive-detail { padding: 16px 20px; }
 .archive-scroll { flex: 1; min-block-size: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-top: 36px; }
-.archive-table { width: 100%; table-layout: fixed; border-spacing: 0; font-size: 13px; }
+.archive-table { width: 100%; table-layout: fixed; border-spacing: 0; font-size: var(--zj-text-control, 13px); }
 th, td { padding: 0 8px; height: 47px; text-align: start; font-weight: 400; border-bottom: 1px solid var(--zj-border); overflow-wrap: anywhere; }
-thead th { position: sticky; top: 0; z-index: 1; background: color-mix(in srgb, var(--zj-ink) 5%, var(--archive-face)); color: var(--zj-ui-muted); font-size: 12px; height: 34px; }
+thead th { position: sticky; top: 0; z-index: 1; background: color-mix(in srgb, var(--zj-ink) 5%, var(--archive-face)); color: var(--zj-ui-muted); font-size: var(--zj-text-caption, 12px); height: 34px; }
 th:first-child { padding-inline-start: 17px; }
 th:nth-child(2) { width: 18%; }
 th:nth-child(3) { width: 16%; }
@@ -485,9 +481,9 @@ th:nth-child(5) { width: 105px; }
 tbody tr { cursor: pointer; }
 tbody tr:hover { background: var(--zj-control-track); }
 tr.current, tr.current:hover { background: color-mix(in srgb, var(--project-0) 12%, transparent); }
-tr.current th { box-shadow: inset 3px 0 var(--project-0); }
-.archive-item-title { width: 100%; min-height: 38px; font: inherit; font-size: 14px; color: inherit; background: transparent; border: 0; padding: 0; cursor: pointer; text-align: start; }
-.archive-item-title svg { flex: none; color: var(--project-0); font-size: 17px; }
+tr.current th { box-shadow: inset 3px 0 var(--zj-focus); }
+.archive-item-title { width: 100%; min-height: 38px; font: inherit; font-size: var(--zj-text-body, 14px); color: inherit; background: transparent; border: 0; padding: 0; cursor: pointer; text-align: start; }
+.archive-item-title svg { flex: none; color: var(--zj-focus); font-size: 17px; }
 .archive-item-title span, .project span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .project i { flex: none; width: 8px; height: 8px; border-radius: 3px; }
 footer { min-height: 48px; flex: none; padding: 6px 15px; gap: 5px; border-top: 1px solid var(--zj-border); }
@@ -498,8 +494,8 @@ aside footer > :last-child { margin-inline-start: auto; }
 @media (max-width: 1050px) {
   .page-links, .auto-hint { display: none; }
   .page-index { display: inline; }
-  .archive-item-title { font-size: 13px; gap: 6px; }
-  .archive-table { font-size: 12px; }
+  .archive-item-title { font-size: var(--zj-text-control, 13px); gap: 6px; }
+  .archive-table { font-size: var(--zj-text-caption, 12px); }
   footer { padding-inline: 10px; }
 }
 @media (max-height: 780px) {
@@ -518,7 +514,7 @@ aside footer > :last-child { margin-inline-start: auto; }
   th:nth-child(3) { width: 21%; }
   th:nth-child(4) { width: 98px; }
   .archive-controls:lang(en) :deep(.zj-field) { inline-size: 12rem; }
-  h2 { font-size: 18px; }
+  h2 { font-size: var(--zj-text-heading, 18px); }
 }
 @media (max-width: 665px) {
   .archive-actions { flex-wrap: wrap; padding-block: 10px; }

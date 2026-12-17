@@ -51,16 +51,16 @@ const percent = computed(() => {
 .experience {
   display: grid; grid-column: 1 / -1; grid-template-columns: max-content minmax(32px, 1fr) max-content; align-items: center; gap: 8px;
   min-width: 0; padding: 3px 2px; border: 0; color: var(--zj-muted); background: transparent;
-  font-size: 13px; font-variant-numeric: tabular-nums;
+  font-size: var(--zj-text-control, 13px); font-variant-numeric: tabular-nums;
 }
 button.experience { padding: 6px 0; border-radius: var(--zj-radius); transition: background-color var(--zj-motion-fast); }
 button.experience:hover { background: var(--zj-menu-hover); }
 button.experience:focus-visible { outline: 2px solid var(--zj-focus); }
-.heading, .amounts { display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 12px; }
+.heading, .amounts { display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: var(--zj-text-caption, 12px); }
 .percent { color: var(--zj-focus); }
 .amounts { color: var(--zj-focus); }
 .separator { color: var(--zj-muted); }
-.amounts input { inline-size: 96px; min-block-size: 30px; text-align: center; color: inherit; font-size: 13px; padding: 4px; }
+.amounts input { inline-size: 96px; min-block-size: 30px; text-align: center; color: inherit; font-size: var(--zj-text-control, 13px); padding: 4px; }
 @container metrics (max-width: 360px) {
   div.experience { grid-template-columns: auto minmax(0, 1fr); }
   div.experience .amounts { grid-column: 1 / -1; }

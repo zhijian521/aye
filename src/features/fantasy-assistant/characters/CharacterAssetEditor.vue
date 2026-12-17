@@ -181,7 +181,7 @@ function choose(name: string, level?: number) {
   padding: 0;
   margin: 0;
   border: none;
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
 }
 .asset-scroll {
   display: grid;
@@ -203,7 +203,7 @@ function choose(name: string, level?: number) {
 .icon :deep(img) { object-fit: contain; border-radius: inherit; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .pair label { display: flex; align-items: center; justify-content: space-between; gap: 5px; padding-inline: 6px; white-space: nowrap; }
-.asset-row :deep(input.zj-field-control) { min-width: 0; min-height: 31px; padding: 4px; text-align: center; font-size: 12px; color: var(--zj-focus); font-variant-numeric: tabular-nums; }
+.asset-row :deep(input.zj-field-control) { min-width: 0; min-height: 31px; padding: 4px; text-align: center; font-size: var(--zj-text-caption, 12px); color: var(--zj-focus); font-variant-numeric: tabular-nums; }
 .asset-row .name-row input.asset-name { text-align: start; padding-inline: 8px; color: inherit; }
 .pair input { width: min(60%, 58px); }
 .pair input::-webkit-inner-spin-button { appearance: none; }

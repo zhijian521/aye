@@ -47,7 +47,7 @@ const rules = [
   [/^src\/features\/account\/ServiceSettings\.vue$/, ['web:account', 'web:settings']],
   [/^src\/features\/account\//, ['web:account']],
   [/^src\/features\/settings\/(?:search-preferences\.ts|SearchEngineSettings\.vue)$/, ['web:settings', 'web:home']],
-  [/^src\/features\/settings\/theme-(?:catalog|preferences)\.ts$/, ['web:full']],
+  [/^src\/features\/settings\/theme-(?:catalog|preferences|colors|art|appearance)\.ts$/, ['web:full']],
   [/^src\/features\/settings\/LanguageSettings\.vue$/, ['web:settings', 'web:localization']],
   [/^src\/features\/settings\//, ['web:settings']],
   [/^src\/features\/components\//, ['web:components']],

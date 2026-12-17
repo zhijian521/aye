@@ -119,15 +119,15 @@ function selectProject(id: string) {
 }
 .chart { display: flex; flex-direction: column; min-block-size: 0; gap: 10px; }
 header, h3, .chart-body, .switch { display: flex; align-items: center; gap: 10px; }
-h3 { margin: 0 auto 0 0; font-size: 15px; white-space: nowrap; }
+h3 { margin: 0 auto 0 0; font-size: var(--zj-text-section, 15px); white-space: nowrap; }
 h3 svg { box-sizing: content-box; padding: 6px; background: var(--zj-control-track); border-radius: 8px; }
-small, .tick { font-size: 12px; color: var(--zj-ui-muted); }
+small, .tick { font-size: var(--zj-text-caption, 12px); color: var(--zj-ui-muted); }
 .switch { gap: 2px; background: var(--zj-control-track); border-radius: 9px; padding: 2px; }
 .switch [aria-pressed=true] { background: var(--archive-face); box-shadow: var(--zj-compact-shadow); }
 .chart-body { flex: 1; align-items: stretch; min-block-size: 0; gap: clamp(12px, 1.5vw, 23px); }
 .metric { display: flex; flex-direction: column; justify-content: center; align-items: start; gap: 4px; min-inline-size: 6rem; }
 .number { font-size: clamp(36px, 4.5vw, 58px); letter-spacing: -.05em; line-height: 1.08; }
-.peak { padding: 2px 8px; margin-top: 4px; border-radius: 6px; background: var(--zj-status-pending-surface); color: var(--zj-status-pending-ink); font-size: 12px; }
+.peak { padding: 2px 8px; margin-top: 4px; border-radius: 6px; background: var(--zj-status-pending-surface); color: var(--zj-status-pending-ink); font-size: var(--zj-text-caption, 12px); }
 .empty { margin: auto; }
 button { font: inherit; color: inherit; border: 0; background: transparent; padding: 0; cursor: pointer; border-radius: 7px; }
 button:focus-visible { outline: 2px solid var(--zj-focus); outline-offset: -2px; }
@@ -137,15 +137,15 @@ ol { padding: 0; margin: 0; min-inline-size: 0; list-style: none; }
 .series { display: flex; flex: 1; flex-direction: column; min-inline-size: 0; }
 .series ol { display: flex; min-block-size: 0; flex: 1; overflow-x: auto; justify-content: safe center; }
 .series li { flex: 1 0 32px; max-inline-size: 60px; min-block-size: 0; }
-.series button { display: grid; grid-template-rows: 18px minmax(0, 1fr) 17px; justify-items: center; gap: 4px; inline-size: 100%; block-size: 100%; font-size: 12px; }
+.series button { display: grid; grid-template-rows: 18px minmax(0, 1fr) 17px; justify-items: center; gap: 4px; inline-size: 100%; block-size: 100%; font-size: var(--zj-text-caption, 12px); }
 .series svg { min-block-size: 0; inline-size: 94%; block-size: 100%; max-inline-size: 46px; }
 .series circle { fill: var(--zj-control-track); }
 .series .filled { fill: var(--dot, var(--project-0)); }
 .high { --dot: var(--project-1); }
-.high span:first-child { color: #25371d; background: var(--zj-chart-current-accent, #d3e778); border-radius: 5px; padding-inline: 4px; }
-.tick { font-size: 11px; }
+.high span:first-child { color: var(--zj-status-success-ink); background: var(--zj-status-success-surface); border-radius: 5px; padding-inline: 4px; }
+.tick { font-size: var(--zj-text-fine, 11px); }
 .compact { font-size: 10px; }
-.scale { text-align: end; font-size: 11px; }
+.scale { text-align: end; font-size: var(--zj-text-fine, 11px); }
 .bar { align-self: end; position: relative; inline-size: min(50%, 22px); background: var(--dot, var(--project-0)); border-radius: 2px; }
 .bar::before, .bar::after { content: ''; position: absolute; }
 .bar::before { inset: -4px -2px 100% 2px; background: color-mix(in srgb, var(--dot, var(--project-0)), white 32%); transform: skewX(-45deg); }
@@ -156,14 +156,14 @@ ol { padding: 0; margin: 0; min-inline-size: 0; list-style: none; }
 .ring circle:not(:first-child):hover { stroke-width: 18; }
 .ring span { display: grid; justify-items: center; font-size: 26px; line-height: 1.2; pointer-events: none; }
 .legend { flex: 1; overflow-y: auto; align-content: safe center; }
-.legend button, .other { display: grid; grid-template-columns: 8px 1fr auto 3.2em; gap: 7px; align-items: center; padding: 3px 5px; text-align: end; width: 100%; font-size: 13px; min-block-size: 25px; }
+.legend button, .other { display: grid; grid-template-columns: 8px 1fr auto 3.2em; gap: 7px; align-items: center; padding: 3px 5px; text-align: end; width: 100%; font-size: var(--zj-text-control, 13px); min-block-size: 25px; }
 .legend span:first-of-type { text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .legend i { background: var(--zj-control-track); inline-size: 8px; block-size: 8px; border-radius: 3px; }
 @media (max-width: 1010px) {
   .archive-summary { grid-template-columns: minmax(0, 1fr) 190px; }
   .ring, header small { display: none; }
   .chart-body { gap: 6px; }
-  .legend button, .other { font-size: 12px; gap: 4px; padding-inline: 3px; }
+  .legend button, .other { font-size: var(--zj-text-caption, 12px); gap: 4px; padding-inline: 3px; }
   .metric { min-inline-size: 76px; }
   .series li { flex-basis: 26px; }
 }

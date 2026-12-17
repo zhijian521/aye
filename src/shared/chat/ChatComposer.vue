@@ -86,7 +86,7 @@ textarea {
   color: var(--zj-ink);
   background: transparent;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--zj-text-body, 14px);
   line-height: 1.55;
   field-sizing: content;
   resize: none;

@@ -114,7 +114,7 @@ function activate() {
   color: inherit;
   background: transparent;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--zj-text-fine, 11px);
   font-weight: 400;
   line-height: 1;
   white-space: nowrap;

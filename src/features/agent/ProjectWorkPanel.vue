@@ -152,7 +152,7 @@ watch(sidebarSelection, async selection => {
 
 <style scoped>
 .project-work { display: flex; flex: 1; flex-direction: column; gap: var(--zj-space-sm); min-block-size: 0; min-inline-size: 0; }
-.project-work h1 { margin: 0; font-size: var(--zj-heading-size, 18px); font-weight: 400; }
+.project-work h1 { margin: 0; font-size: var(--zj-heading-size, var(--zj-text-heading, 18px)); font-weight: 400; }
 .work-transcript { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; padding-inline-end: 6px; scrollbar-gutter: stable; }
 .work-fields, .work-receipt {
   display: grid;
@@ -164,7 +164,7 @@ watch(sidebarSelection, async selection => {
   overflow-wrap: anywhere;
 }
 .work-fields > p, .work-receipt > p, .work-hint, .work-directory {
-  font-size: 13px;
+  font-size: var(--zj-text-control, 13px);
   color: var(--zj-muted);
 }
 .work-fields { max-block-size: min(15rem, 31dvh); overflow-y: auto; padding: 6px 3px; border-block-start: 1px solid var(--zj-border); }
@@ -186,7 +186,7 @@ watch(sidebarSelection, async selection => {
   overflow-wrap: anywhere;
 }
 .work-title { display: flex; justify-content: end; overflow-wrap: anywhere; }
-.work-title h2 { max-inline-size: 85%; margin: 8px 0; padding: 8px 12px; border-radius: var(--zj-radius); background: var(--zj-rail-selected); color: var(--zj-rail-current-ink, var(--zj-inverse-ink)); font-size: 14px; font-weight: 400; white-space: pre-wrap; }
+.work-title h2 { max-inline-size: 85%; margin: 8px 0; padding: 8px 12px; border-radius: var(--zj-radius); background: var(--zj-rail-selected); color: var(--zj-rail-current-ink, var(--zj-inverse-ink)); font-size: var(--zj-text-body, 14px); font-weight: 400; white-space: pre-wrap; }
 .work-directory { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .work-directory .zj-icon { vertical-align: middle; margin-inline-end: 4px; }
 .work-steps {
@@ -200,6 +200,6 @@ pre {
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
 }
 </style>

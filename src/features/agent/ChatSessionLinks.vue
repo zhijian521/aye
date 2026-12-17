@@ -82,5 +82,5 @@ function select(id: string) {
 </template>
 
 <style scoped>
-.session-error { margin: 4px 0; color: var(--zj-status-danger-ink); font-size: 12px; }
+.session-error { margin: 4px 0; color: var(--zj-status-danger-ink); font-size: var(--zj-text-caption, 12px); }
 </style>

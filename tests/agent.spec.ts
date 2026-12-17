@@ -1992,6 +1992,9 @@ test('sidebar chat sessions restore scroll, drafts and unread state without losi
 })
 
 test('chat Markdown keeps remote images inert and copies code and the complete answer', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('aye.settings.appearance', JSON.stringify({
+    version: 1, options: { size: 18, font: 'serif', leading: 2 },
+  })))
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {
     value: { writeText: async (text: string) => Reflect.set(window, 'copied', text) },
   }))
@@ -2002,6 +2005,11 @@ test('chat Markdown keeps remote images inert and copies code and the complete a
   const reply = '## 示例\n\n~~~js\nconst value = 1\n~~~\n\n![示意图](https://invalid.example/a.png)\n\n<b>文字</b> [文档](https://docs.example/)'
   await page.evaluate(text => Reflect.get(window, 'chat').resolve(text), reply)
   await expect(panel.locator('.answer h2')).toHaveText('示例')
+  await expect(panel.locator('.answer h2')).toHaveCSS('font-size', '25px')
+  await expect(panel.locator('.answer p').first()).toHaveCSS('font-size', '18px')
+  await expect(panel.locator('.answer p').first()).toHaveCSS('line-height', '36px')
+  await expect(panel.locator('.answer p').first()).toHaveCSS('font-family', /SimSun/)
+  await expect(panel.locator('.answer pre')).toHaveCSS('font-family', /monospace/)
   await expect(panel.locator('.answer img,.answer b')).toHaveCount(0)
   await panel.getByRole('link', { name: '文档' }).click()
   expect(await page.evaluate(() => Reflect.get(window, 'openedLink'))).toBe('https://docs.example/')

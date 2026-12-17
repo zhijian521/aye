@@ -93,7 +93,7 @@ function editText() {
 .recognition-panel { display: grid; gap: var(--zj-space-md); overflow-wrap: anywhere; }
 .recognition-panel :is(h2, h3, p, dl, ul) { margin: 0; }
 .recognition-panel h2 { font-size: var(--zj-text-section); line-height: 1.35; }
-.recognition-panel h3 { font-size: 15px; }
+.recognition-panel h3 { font-size: var(--zj-text-section, 15px); }
 .recognition-panel :is(h2, h3) { font-weight: 400; }
 .recognition-form { display: grid; gap: 10px; }
 .recognition-actions { display: flex; flex-wrap: wrap; gap: 8px; }

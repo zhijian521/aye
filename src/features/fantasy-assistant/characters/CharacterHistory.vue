@@ -84,13 +84,13 @@ function summary(draft: CharacterDraft) {
 </template>
 
 <style scoped>
-.growth, .snapshots, .changes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; font-size: 13px; overflow-wrap: anywhere; }
+.growth, .snapshots, .changes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; font-size: var(--zj-text-control, 13px); overflow-wrap: anywhere; }
 .growth { gap: 16px; container: growth / inline-size; }
 .selectors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .change { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 9px 12px; background: var(--zj-panel-quiet-background); border-radius: var(--zj-radius); white-space: pre-wrap; font-variant-numeric: tabular-nums; }
 .change span:first-child, .change span:nth-child(3) { color: var(--zj-muted); }
 .change span:nth-child(2) { text-align: end; }
-small { display: inline-block; background: var(--zj-row-hover); border-radius: 5px; padding: 1px 5px; font-size: 12px; }
+small { display: inline-block; background: var(--zj-row-hover); border-radius: 5px; padding: 1px 5px; font-size: var(--zj-text-caption, 12px); }
 .snapshots { border-block-start: 1px solid var(--zj-border); padding-block-start: 10px; }
 .snapshots p { margin: 0 0 5px; }
 .snapshots div { white-space: pre-wrap; }

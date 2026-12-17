@@ -64,7 +64,7 @@ function select(id: string) {
 .library-heading, .library-actions { display: flex; align-items: center; gap: 2px; }
 .library-heading { justify-content: space-between; }
 .library-actions { margin-inline-start: auto; }
-.library-heading h2 { margin: 0; font-size: 14px; }
+.library-heading h2 { margin: 0; font-size: var(--zj-text-body, 14px); }
 .library-header :deep(.search-field) { height: 32px; --zj-inset-shadow: none; --zj-search-inset: var(--zj-search-quiet); }
 .library-entries { min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 8px 10px; }
 .library-tree { border: 0; padding: 0; }
@@ -85,7 +85,7 @@ function select(id: string) {
 .search-result-icon { margin-block-start: 2px; color: var(--zj-muted); inline-size: 15px; block-size: 15px; }
 .search-result-copy, .search-result-copy > span { min-inline-size: 0; overflow-wrap: anywhere; }
 .search-result-copy { display: grid; }
-.search-results small, .tree-empty { color: var(--zj-muted); font-size: 12px; }
+.search-results small, .tree-empty { color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 .search-results small { min-inline-size: 0; line-height: 1.4; }
 .tree-empty { display: flex; align-items: center; gap: 6px; margin: 0; padding: 7px; }
 </style>

@@ -18,7 +18,7 @@ const checked = defineModel<boolean>({ required: true })
 
 <style scoped>
 .checkbox-field { position: relative; display: inline-grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; cursor: pointer; overflow-wrap: anywhere; }
-.checkbox-field.is-sm { min-block-size: 18px; font-size: 12px; }
+.checkbox-field.is-sm { min-block-size: 18px; font-size: var(--zj-text-caption, 12px); }
 .checkbox-field.is-disabled { opacity: .58; cursor: not-allowed; }
 .check-box {
   display: grid;

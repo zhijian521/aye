@@ -1,5 +1,5 @@
 .markdown-theme {
-  --md-font: var(--zj-font, system-ui, sans-serif);
+  --md-font: var(--zj-reading-font, var(--zj-font, system-ui, sans-serif));
   --md-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
   --md-ink: var(--zj-ink, CanvasText);
   --md-muted: var(--zj-muted, CanvasText);
@@ -10,13 +10,13 @@
   --md-string: light-dark(#123c29, #a9ddb7);
   --md-number: light-dark(#502607, #ffcb93);
   --md-name: light-dark(#153751, #a7d7ff);
-  --md-h1: 25px;
-  --md-h2: 21px;
-  --md-h3: 18px;
-  --md-h4: 16px;
-  --md-text: 15px;
-  --md-leading: 1.75;
-  --md-code-size: 13px;
+  --md-h1: calc(var(--zj-reading-size, 15px) + 10px);
+  --md-h2: calc(var(--zj-reading-size, 15px) + 6px);
+  --md-h3: calc(var(--zj-reading-size, 15px) + 3px);
+  --md-h4: calc(var(--zj-reading-size, 15px) + 1px);
+  --md-text: var(--zj-reading-size, 15px);
+  --md-leading: var(--zj-reading-leading, 1.75);
+  --md-code-size: var(--zj-text-control, 13px);
   --md-code-leading: 1.65;
   --md-radius: var(--zj-control-radius-inner, 7px);
   --md-measure: 72ch;
@@ -123,7 +123,7 @@
   gap: 6px;
   padding: 3px 8px 3px 12px;
   border-block-end: 1px solid var(--md-rule);
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
 }
 .md-code-language {
   min-inline-size: 0;

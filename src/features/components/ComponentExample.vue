@@ -298,28 +298,28 @@ import 'zhijian-ui/style.css'</code></pre>
 .gallery-heading { scroll-margin-block-start: 12px; }
 .gallery-heading:focus-visible { outline: 2px solid var(--zj-focus); outline-offset: 4px; border-radius: 4px; }
 .gallery-heading :deep(.heading-description) { display: block; margin: 6px 0 0; }
-.gallery-label { margin: 0; color: var(--zj-ui-muted); font-size: 12px; line-height: 1.4; }
+.gallery-label { margin: 0; color: var(--zj-ui-muted); font-size: var(--zj-text-caption, 12px); line-height: 1.4; }
 .component-preview { --zj-panel-padding: clamp(16px, 2vw, 24px); --zj-panel-radius: 14px; min-height: 166px; }
 .preview-label { padding-block-end: 12px; margin-block-end: 16px; border-block-end: 1px solid var(--zj-border); }
 .finish-list { display: grid; gap: 12px; }
-.finish-label { font-size: 12px; color: var(--zj-ui-muted); }
+.finish-label { font-size: var(--zj-text-caption, 12px); color: var(--zj-ui-muted); }
 .status-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .panel-examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: 12px; }
 .state-demo { display: grid; place-items: center; min-height: 116px; }
 .state-result { text-align: center; }
-.state-result p { margin: 0 0 12px; font-size: 12px; }
+.state-result p { margin: 0 0 12px; font-size: var(--zj-text-caption, 12px); }
 .demo-load { justify-self: start; }
 .loading-demo-content { min-height: 88px; }
 .demo-control .count-input { inline-size: 100px; appearance: textfield; font-variant-numeric: tabular-nums; }
 .count-input::-webkit-inner-spin-button, .count-input::-webkit-outer-spin-button { appearance: none; margin: 0; }
-.demo-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--zj-heading-muted); font-size: 13px; }
+.demo-control { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--zj-heading-muted); font-size: var(--zj-text-control, 13px); }
 .demo-control input[type='number']:not(.count-input) { width: 100px; padding: 5px 8px; border: 1px solid var(--zj-border); border-radius: 6px; background: var(--zj-search-quiet); }
 .toggle-example { display: flex; align-items: center; gap: 8px; }
 .profile-examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 152px), 1fr)); gap: 14px; }
 .rail-example { display: grid; grid-template-columns: 58px 1fr; align-items: start; gap: 18px; min-height: 178px; }
 .rail-example .rail { height: 100%; }
 .rail-example p, .demo-value { margin: 0; color: var(--zj-heading-muted); }
-.demo-nav-children { margin: 0 0 8px; padding-inline-start: 2em; color: var(--zj-muted); font-size: 12px; }
+.demo-nav-children { margin: 0 0 8px; padding-inline-start: 2em; color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 .shortcut-example { display: grid; gap: 12px; }
 .compact-example { display: grid; gap: 12px; width: min(100%, 420px); }
 .account-example { width: max-content; max-width: 100%; margin-top: 8px; padding: 7px 9px; border: 1px solid var(--zj-border); border-radius: 6px; background: var(--zj-search-quiet); overflow-wrap: anywhere; }
@@ -328,8 +328,8 @@ import 'zhijian-ui/style.css'</code></pre>
 .example-fields .demo-value { grid-column: 1 / -1; }
 .badge-example { display: grid; gap: 15px; }
 .badge-samples { display: flex; align-items: center; gap: 12px; }
-.badge-samples > * { min-width: 24px; height: 24px; padding-inline: 6px; font-size: 12px; }
+.badge-samples > * { min-width: 24px; height: 24px; padding-inline: 6px; font-size: var(--zj-text-caption, 12px); }
 .component-import { display: grid; gap: 8px; min-inline-size: 0; }
-.component-import pre { margin: 0; padding: 12px 16px; border: 1px solid var(--zj-border); border-radius: 10px; background: var(--zj-search-focus); color: var(--zj-ink); font-size: 12px; overflow-x: auto; }
+.component-import pre { margin: 0; padding: 12px 16px; border: 1px solid var(--zj-border); border-radius: 10px; background: var(--zj-search-focus); color: var(--zj-ink); font-size: var(--zj-text-caption, 12px); overflow-x: auto; }
 .component-import pre code { font-family: Consolas, monospace; }
 </style>

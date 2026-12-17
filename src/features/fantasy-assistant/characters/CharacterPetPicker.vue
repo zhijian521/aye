@@ -50,7 +50,7 @@ button {
   border-radius: var(--zj-radius);
   background: var(--zj-panel-quiet-background);
   color: var(--zj-ink);
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
   overflow-wrap: anywhere;
 }
 button:enabled:hover { background: var(--zj-menu-hover); }

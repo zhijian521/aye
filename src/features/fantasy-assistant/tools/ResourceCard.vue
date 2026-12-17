@@ -36,7 +36,7 @@ defineEmits<{ open: [] }>()
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--zj-text-control, 13px);
   text-align: center;
   cursor: pointer;
 }

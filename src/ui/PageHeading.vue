@@ -24,7 +24,7 @@ withDefaults(defineProps<{
   display: inline-block;
   max-inline-size: 100%;
   margin: 0;
-  font-size: var(--zj-heading-size, 18px);
+  font-size: var(--zj-heading-size, var(--zj-text-heading, 18px));
   font-weight: 400;
   line-height: 1.25;
 }

@@ -390,7 +390,7 @@ watch(() => props.session, () => {
   max-inline-size: 100%;
   overflow: hidden;
   color: var(--zj-ui-muted);
-  font-size: 11px;
+  font-size: var(--zj-text-fine, 11px);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -401,7 +401,7 @@ watch(() => props.session, () => {
 .bookmark-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
 .bookmark-import-notice { margin-block-start: 4px; }
 .bookmark-context-menu { position: fixed; z-index: 1000; display: grid; min-inline-size: 9.75rem; gap: 3px; padding: 5px; border: 1px solid var(--zj-border, #8d918e); border-radius: var(--zj-radius); color: var(--zj-ink); background: var(--zj-select-menu); box-shadow: var(--zj-popup-shadow); box-sizing: border-box; font-family: var(--zj-font, Nunito, "Microsoft YaHei", sans-serif); }
-.bookmark-context-menu button { display: flex; align-items: center; gap: 8px; min-block-size: 30px; padding: 4px 8px; border: 0; border-radius: 6px; color: inherit; background: transparent; text-align: start; font: inherit; font-size: 12px; cursor: pointer; }
+.bookmark-context-menu button { display: flex; align-items: center; gap: 8px; min-block-size: 30px; padding: 4px 8px; border: 0; border-radius: 6px; color: inherit; background: transparent; text-align: start; font: inherit; font-size: var(--zj-text-caption, 12px); cursor: pointer; }
 .bookmark-context-menu button:hover, .bookmark-context-menu button:focus-visible { background: var(--zj-menu-hover); }
 .bookmark-context-menu button .zj-icon { inline-size: 14px; block-size: 14px; }
 @media (prefers-reduced-motion: reduce) { .bookmark-context-menu button { transition: none; } }

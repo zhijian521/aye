@@ -41,8 +41,8 @@ const likelyRange = computed(() => highProbability && hasLikelyGhostRange(positi
 .coordinate-stage { position: relative; max-inline-size: 100%; border-radius: 8px; overflow: hidden; }
 .coordinate-stage img { display: block; inline-size: auto; block-size: auto; max-inline-size: 100%; max-block-size: 460px; }
 .coordinate-stage.is-schematic { inline-size: min(100%, 235px); aspect-ratio: 1; border: 1px solid var(--zj-border); background: repeating-linear-gradient(to right, transparent 0 calc(25% - 1px), var(--zj-border) calc(25% - 1px) 25%), repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--zj-border) calc(25% - 1px) 25%); }
-.coordinate-range { position: absolute; border: 1px solid #ffbbc2; background: #b32c4a55; }
+.coordinate-range { position: absolute; border: 1px solid var(--mh-map-range-edge); background: var(--mh-map-range-fill); }
 .coordinate-likely { border-color: var(--mh-map-likely-edge, #fff0ab); background: var(--mh-map-likely-fill, #c444337a); }
-.coordinate-marker { position: absolute; translate: -50% 50%; inline-size: 12px; block-size: 12px; border: 2px solid #fff; border-radius: 50%; background: #aa2440; box-shadow: 0 0 0 1px #3a1924; }
-.task-coordinate figcaption { color: var(--zj-muted); font-size: 12px; }
+.coordinate-marker { position: absolute; translate: -50% 50%; inline-size: 12px; block-size: 12px; border: 2px solid #fff; border-radius: 50%; background: var(--mh-map-marker); box-shadow: 0 0 0 1px #3a1924; }
+.task-coordinate figcaption { color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 </style>

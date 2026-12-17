@@ -85,5 +85,5 @@ function download() {
 .preview :deep(canvas) { display: block; width: 100%; border-radius: var(--zj-radius); box-shadow: var(--zj-compact-shadow); }
 .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 10px; width: 100%; }
 .controls > :first-child:not(button) { margin-inline-end: auto; }
-[role=status] { flex-basis: 100%; font-size: 13px; color: var(--zj-muted); }
+[role=status] { flex-basis: 100%; font-size: var(--zj-text-control, 13px); color: var(--zj-muted); }
 </style>

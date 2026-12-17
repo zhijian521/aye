@@ -79,8 +79,8 @@ const updates = computed(() => {
 </template>
 
 <style scoped>
-form { display: grid; gap: 16px; font-size: 14px; font-variant-numeric: tabular-nums; container: progress / inline-size; }
-p, small { margin: 0; color: var(--zj-muted); font-size: 13px; }
+form { display: grid; gap: 16px; font-size: var(--zj-text-body, 14px); font-variant-numeric: tabular-nums; container: progress / inline-size; }
+p, small { margin: 0; color: var(--zj-muted); font-size: var(--zj-text-control, 13px); }
 fieldset { min-width: 0; border: 0; padding: 0; margin: 0; overflow-wrap: anywhere; }
 legend { padding: 0 0 7px 3px; }
 .field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(76px, .55fr) 108px; gap: 12px; align-items: center; padding: 8px 12px; background: var(--zj-panel-quiet-background); border-radius: var(--zj-radius); }
@@ -89,7 +89,7 @@ legend { padding: 0 0 7px 3px; }
 .field :deep(.zj-field-label) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 .field :deep(input) { text-align: center; }
 .actions { display: flex; align-items: center; gap: 10px; justify-content: end; flex-wrap: wrap; }
-.invalid { color: var(--zj-status-danger-ink); font-size: 13px; }
+.invalid { color: var(--zj-status-danger-ink); font-size: var(--zj-text-control, 13px); }
 @container progress (max-width: 480px) {
   .field { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) 84px; gap: 8px; }
   .readout { display: grid; gap: 3px; }

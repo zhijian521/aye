@@ -233,7 +233,7 @@ async function saveChange() {
   .admin-heading :deep(.heading-actions) { grid-area: 1 / 2; }
   .admin-heading :deep(.heading-description) { grid-area: 2 / 1 / 3 / -1; margin-inline-start: 0; }
 }
-.admin-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-inline-size: 0; font-size: 13px; }
+.admin-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-inline-size: 0; font-size: var(--zj-text-control, 13px); }
 .admin-empty { padding-block: 14px; }
 .admin-tools, .actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .admin-tools { align-items: center; }

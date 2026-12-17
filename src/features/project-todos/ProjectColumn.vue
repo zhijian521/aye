@@ -127,7 +127,7 @@ async function restoreProject() {
 }
 .column-title-row { display: flex; align-items: start; justify-content: space-between; gap: 6px; min-inline-size: 0; }
 .column-copy { min-inline-size: 0; padding-block-start: 3px; }
-.column-copy h2 { margin: 0 0 4px; font-size: 15px; font-weight: 400; overflow-wrap: anywhere; }
+.column-copy h2 { margin: 0 0 4px; font-size: var(--zj-text-section, 15px); font-weight: 400; overflow-wrap: anywhere; }
 .column-description {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -136,9 +136,9 @@ async function restoreProject() {
   overflow-wrap: anywhere;
   margin: 0 0 5px;
   color: var(--zj-muted);
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
 }
-.column-progress { display: flex; flex-wrap: wrap; gap: 3px 8px; font-size: 11px; color: var(--zj-muted, #383838); }
+.column-progress { display: flex; flex-wrap: wrap; gap: 3px 8px; font-size: var(--zj-text-fine, 11px); color: var(--zj-muted, #383838); }
 .column-progress time { white-space: nowrap; }
 .column-actions {
   display: flex;
@@ -153,7 +153,7 @@ async function restoreProject() {
 .column-drag-title:focus-visible { outline: 2px solid var(--zj-button-primary-surface); outline-offset: 2px; }
 .is-dragging .column-heading { cursor: grabbing; }
 .task-scroll { overflow: hidden auto; overscroll-behavior-y: contain; padding: 10px; }
-.column-empty { margin: 4px 2px; color: var(--zj-muted, #383838); font-size: 12px; }
+.column-empty { margin: 4px 2px; color: var(--zj-muted, #383838); font-size: var(--zj-text-caption, 12px); }
 .task-group + details { margin-block-start: 8px; }
 .task-group summary {
   display: flex;
@@ -161,7 +161,7 @@ async function restoreProject() {
   gap: 5px;
   border-radius: 6px;
   padding: 5px 3px;
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
   cursor: pointer;
 }
 .task-group summary::-webkit-details-marker { display: none; }

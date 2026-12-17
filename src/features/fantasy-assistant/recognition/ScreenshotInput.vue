@@ -74,6 +74,6 @@ onBeforeUnmount(() => document.removeEventListener('paste', paste))
 .paste-area:hover:not(:disabled) { background: var(--zj-menu-hover); }
 .paste-area:focus-visible { outline: 2px solid var(--zj-focus); outline-offset: 2px; }
 .shortcut, .pick { display: inline-flex; align-items: center; gap: 6px; }
-.pick { font-size: 12px; color: var(--zj-ui-muted); }
+.pick { font-size: var(--zj-text-caption, 12px); color: var(--zj-ui-muted); }
 .paste-area img { display: block; max-inline-size: 100%; max-block-size: 220px; border-radius: var(--zj-control-radius-inner); }
 </style>

@@ -68,5 +68,5 @@ function toggle(node: DocumentNode) {
   border-radius: var(--zj-radius);
   padding: 6px 6px 0;
 }
-.empty-tree { margin: 5px 4px 11px; color: var(--zj-muted); font-size: 12px; }
+.empty-tree { margin: 5px 4px 11px; color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 </style>

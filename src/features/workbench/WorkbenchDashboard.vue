@@ -248,6 +248,7 @@ watch(() => props.session, () => {
 }
 .search-hero {
   display: grid;
+  background-image: var(--aye-hero-finish, none);
   justify-items: center;
   gap: 9px;
   padding: clamp(32px, 6vh, 64px) 10px clamp(20px, 4vh, 36px);
@@ -256,10 +257,9 @@ watch(() => props.session, () => {
 .brand-title {
   margin: 0;
   color: var(--zj-display-ink);
-  font-size: 64px;
-  line-height: 1.08;
+  font: 400 64px/1.08 var(--zj-brand-font);
   letter-spacing: -.055em;
-  text-shadow: var(--zj-display-shadow, 0 1px 0 #ffffff6b, 0 -1px 1px #25292735);
+  text-shadow: var(--zj-display-shadow);
 }
 .search-caption {
   display: grid;
@@ -268,9 +268,9 @@ watch(() => props.session, () => {
   min-inline-size: 0;
   margin: 0 0 8px;
   color: var(--zj-display-muted);
-  font-size: 11px;
+  font-size: var(--zj-text-fine, 11px);
   line-height: 1.5;
-  text-shadow: var(--zj-display-shadow, 0 1px 0 #ffffff40);
+  text-shadow: var(--zj-caption-shadow);
   overflow-wrap: anywhere;
 }
 .brand-signature {
@@ -279,6 +279,8 @@ watch(() => props.session, () => {
 .search-form {
   position: relative;
   inline-size: min(100%, 720px);
+  background-color: var(--aye-home-search, transparent);
+  border-radius: 999px;
 }
 .search-form .home-search-field {
   block-size: 48px;
@@ -320,10 +322,10 @@ watch(() => props.session, () => {
   gap: 8px;
   padding-block-end: 8px;
   border-block-end: 1px solid var(--zj-border);
-  box-shadow: 0 1px #ffffff25;
+  box-shadow: var(--zj-rule);
 }
 .card-copy, .bookmark-card :deep(.card-copy) { min-inline-size: 0; flex: 1; }
-.card-copy h2, .bookmark-card :deep(.card-copy h2) { margin: 0; font-size: 13px; font-weight: 400; overflow-wrap: anywhere; }
+.card-copy h2, .bookmark-card :deep(.card-copy h2) { margin: 0; font-size: var(--zj-text-control, 13px); font-weight: 400; overflow-wrap: anywhere; }
 .section-mark, .item-mark, .bookmark-card :deep(.section-mark) {
   display: grid;
   place-items: center;
@@ -364,17 +366,17 @@ watch(() => props.session, () => {
   background: transparent;
   color: inherit;
   text-align: start;
-  font-size: 13px;
+  font-size: var(--zj-text-control, 13px);
 }
 .item-label, .project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item-label { flex: 1; }
-.item-meta { color: var(--zj-ui-muted); font-size: 12px; }
+.item-meta { color: var(--zj-ui-muted); font-size: var(--zj-text-caption, 12px); }
 .item-arrow { flex: none; inline-size: 13px; block-size: 13px; color: var(--zj-ui-muted); }
 .todo-card > .card-content { display: flex; flex: 1; flex-direction: column; min-block-size: 0; overflow: hidden; }
 .today-task-list { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
 .task-item { padding-inline: 10px; gap: 8px; }
 .task-item > label { flex: 1; min-inline-size: 0; min-block-size: 42px; padding-block: 6px; }
-.task-item > :deep(.checkbox-field.is-sm) { font-size: 13px; }
+.task-item > :deep(.checkbox-field.is-sm) { font-size: var(--zj-text-control, 13px); }
 .task-item > :deep(.checkbox-field > span:last-child) { display: -webkit-box; min-inline-size: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .task-item.is-completed :deep(.checkbox-field > span:last-child) { text-decoration: line-through; }
 .project-name { max-inline-size: 32%; }
@@ -400,7 +402,7 @@ watch(() => props.session, () => {
   }
   .search-form { inline-size: min(100%, 840px); }
   .search-form .home-search-field { block-size: 60px; padding-inline: 20px 64px; }
-  .home-search-field :deep(input) { font-size: 14px; }
+  .home-search-field :deep(input) { font-size: var(--zj-text-body, 14px); }
   .search-form .search-submit { --home-search-action-size: 44px; inset-inline-end: 8px; }
   .search-submit .zj-icon { inline-size: 18px; block-size: 18px; }
   .bookmark-card { --bookmark-card-min-height: 200px; }

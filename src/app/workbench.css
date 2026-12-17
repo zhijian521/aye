@@ -30,14 +30,16 @@ body { margin: 0; }
 .workspace-sidebar { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; flex: 1; min-block-size: 0; padding-block-end: 19px; }
 .workspace-sidebar-title {
   margin: 0 0 12px;
-  font-size: 16px;
+  font-size: var(--zj-text-subtitle);
   font-weight: 400;
   line-height: 1.25;
 }
 .workspace-page-content { padding: var(--workspace-page-padding); }
-.workbench > .workspace > .shell-window > .shell-main { background-image: var(--aye-canvas-finish, none); }
+.workbench > .workspace > .shell-window > .shell-main { background-image: var(--aye-canvas-finish, none); background-size: cover; }
 .workbench > .workspace > .shell-window > .shell-main:has(.workbench-dashboard) {
   background-image: var(--aye-home-finish, var(--aye-canvas-finish, none));
+  background-size: var(--aye-home-size, cover);
+  background-repeat: no-repeat;
 }
 /* Keep clipping the rounded shell without trapping the web alarm layer in a scroll container. */
 .workbench:not(.is-desktop) > .workspace > .shell-window { overflow: clip; }

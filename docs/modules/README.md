@@ -23,7 +23,7 @@
 | 模块 ID | 维护入口 | 何时扩大验证范围 |
 | --- | --- | --- |
 | `shell` | [导航、焦点与窗口](workbench.md#应用外壳) | 组合层改动跑生产回归，原生桥接另做 Windows 验证。 |
-| `settings` | [通用设置](workbench.md#通用设置) | 搜索引擎联测首页，语言联测本地化，服务连接联测账号，全局主题跑生产回归。 |
+| `settings` | [通用设置](workbench.md#通用设置) · [管理外观](../../src/features/settings/AppearanceDialog.vue) · [设计参考](../design-references/theme/README.md) | 搜索引擎联测首页，语言联测本地化，服务连接联测账号，全局主题跑生产回归。 |
 | `account` | [账号与会话](workbench.md#账号) | 改会话、服务域或 API 操作映射时，补测同步消费者、Agent 所有者隔离和服务端。 |
 | `admin` | [管理中心](workbench.md#管理中心) | 路由联测账号和服务端，公共鉴权影响所有在线功能。 |
 | `components` | [组件库示例](workbench.md#组件库) | 改公开 API 加跑组件包与生产 Web 回归。 |

@@ -147,11 +147,11 @@ function startTask(id: string) {
   color: var(--zj-ink);
   background: transparent;
   text-align: start;
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
   font-weight: 400;
 }
 .project-row:is(:hover, :has(.project-folder:focus-visible), :has(.agent-sidebar-actions [aria-expanded='true'])) { background: var(--zj-panel-quiet-background); }
 .project-folder span { flex: 1; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .project-folder .zj-icon { flex: none; inline-size: 14px; block-size: 14px; }
-.project-empty { padding: 6px; color: var(--zj-muted); font-size: 12px; }
+.project-empty { padding: 6px; color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 </style>

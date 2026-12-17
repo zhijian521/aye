@@ -62,7 +62,7 @@ onBeforeUnmount(() => input.value?.form?.removeEventListener('reset', reset))
   border-radius: var(--zj-radius, 10px);
   background: var(--zj-search-inset, #191a1a0d);
   box-shadow: var(--zj-field-shadow, inset 0 1px 2px #27272724, inset 0 -1px #ffffff24);
-  font-size: 13px;
+  font-size: var(--zj-text-control, 13px);
   line-height: 1.35;
 }
 .file-picker { position: relative; flex: none; }
@@ -78,7 +78,7 @@ onBeforeUnmount(() => input.value?.form?.removeEventListener('reset', reset))
   border-radius: var(--zj-control-radius-inner, 7px);
   background-color: var(--zj-button-secondary-surface, #d9ddda6b);
   box-shadow: var(--zj-button-secondary-shadow, inset 0 1px 1px #ffffff60, 0 1px 2px #272a292e);
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
   white-space: nowrap;
 }
 .file-native:hover:not(:disabled) + .file-action { background-color: var(--zj-button-secondary-hover, #d9ddda91); }

@@ -1,6 +1,9 @@
 @import './theme-palettes.css';
 
 :where(:root, .zhijian-ui) {
+  --zj-brand-font: 'Nunito Variable', 'Zhijian Rounded SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --zj-display-shadow: 0 1px 0 #ffffff6b, 0 -1px 1px #25292735;
+  --zj-caption-shadow: 0 1px 0 #ffffff40;
   --zj-scrollbar-thumb: color-mix(in srgb, var(--zj-muted, var(--aye-muted, #323635)) 50%, transparent);
 }
 
@@ -41,6 +44,20 @@
 }
 
 /* The default swatch also stays light inside dark themes. */
+.zhijian-ui[data-aye-swatch] {
+  --zj-reading-font: initial;
+  --zj-reading-size: initial;
+  --zj-reading-leading: initial;
+  --zj-panel-edge: initial;
+}
+.zhijian-ui[data-aye-swatch='stone'] {
+  --zj-panel-shadow: initial;
+  --zj-rail-current-ink: initial;
+  --zj-rail-icon: initial;
+  --zj-rail-icon-active: initial;
+  --zj-rail-icon-outline: initial;
+  --zj-rail-current-icon-outline: initial;
+}
 :root[data-aye-theme='stone'] .zhijian-ui:not([data-aye-swatch]),
 .zhijian-ui[data-aye-swatch='stone'] {
   color-scheme: light;
@@ -55,6 +72,9 @@
   color-scheme: light;
   --aye-glint: color-mix(in srgb, var(--aye-overlay) 81%, var(--aye-rail-key));
   --aye-nav-wash: 39%;
+  --zj-rule: 0 1px color-mix(in srgb, var(--aye-ink) 12%, transparent);
+  --zj-chart-grid: color-mix(in srgb, var(--aye-ink) 14%, transparent);
+  --zj-chart-current-edge: color-mix(in srgb, var(--aye-ink) 60%, var(--aye-rail-key));
   --zj-rail-current-ink: var(--aye-key-ink);
   --zj-rail-icon: color-mix(in srgb, #fff 80%, var(--aye-rail-key));
   --zj-rail-icon-active: color-mix(in srgb, #fff 91%, var(--aye-rail-key));
@@ -127,6 +147,12 @@
   --zj-control-handle: linear-gradient(145deg, var(--aye-ink), var(--aye-muted));
   --zj-control-track: color-mix(in srgb, var(--aye-ink) 11%, transparent);
   --zj-keycap-surface: var(--aye-overlay);
+  --zj-field-shadow: inset 0 1px 3px rgb(0 0 0 / 35%);
+  --zj-drag-shadow: inset 0 1px rgb(255 255 255 / 12%), 0 8px 20px rgb(0 0 0 / 38%);
+  --zj-drop-shadow: inset 0 4px 7px -4px rgb(0 0 0 / 60%);
+  --zj-popup-shadow: inset 0 1px rgb(255 255 255 / 10%), 0 4px 12px rgb(0 0 0 / 34%);
+  --zj-dialog-shadow: inset 0 1px rgb(255 255 255 / 10%), 0 10px 32px rgb(0 0 0 / 44%);
+  --zj-glass-shadow: var(--zj-popup-shadow);
   --zj-panel-raised-shadow: inset 0 1px 0 rgb(255 255 255 / 8%), 0 4px 12px rgb(0 0 0 / 22%);
   --zj-button-secondary-shadow: inset 0 1px rgb(255 255 255 / 10%), 0 2px 4px rgb(0 0 0 / 25%);
   --zj-inset-shadow: inset 0 1px 3px rgb(0 0 0 / 38%), 0 1px rgb(255 255 255 / 6%);
@@ -146,4 +172,5 @@
   --zj-chart-issue: #ffb8a5;
   --zj-metric-plain-ink: var(--aye-ink);
   --zj-display-shadow: 0 1px 1px rgb(0 0 0 / 60%);
+  --zj-caption-shadow: var(--zj-display-shadow);
 }

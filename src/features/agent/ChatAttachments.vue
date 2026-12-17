@@ -136,7 +136,7 @@ async function testImage() {
   padding-inline-start: 8px;
   border: 1px solid var(--zj-border);
   border-radius: var(--zj-radius);
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
 }
 .file span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-status { flex: 0 2 auto; }

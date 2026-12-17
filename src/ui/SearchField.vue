@@ -52,7 +52,7 @@ input {
   color: inherit;
   background: transparent;
   padding: 0;
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
 }
 .search-field input:focus-visible { outline: none; }
 input::placeholder { color: var(--zj-muted); opacity: 1; }

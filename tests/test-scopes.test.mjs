@@ -265,7 +265,9 @@ test('docs and infrastructure select different gates and unknown paths fall back
     assert.equal(shared.web, 'full', path)
     assert.equal(shared.server, true, path)
   }
-  assert.equal(selectChecks(['src/features/settings/theme-preferences.ts']).web, 'full')
+  for (const file of ['catalog', 'preferences', 'colors', 'art', 'appearance']) {
+    assert.equal(selectChecks([`src/features/settings/theme-${file}.ts`]).web, 'full')
+  }
   const tabs = selectChecks(['src/ui/Tabs.vue'])
   assert.equal(tabs.web, 'full')
   assert.equal(tabs.package, false)

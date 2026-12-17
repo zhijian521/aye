@@ -27,7 +27,7 @@ withDefaults(defineProps<{
   --badge-face: color-mix(in srgb, var(--_status-surface, var(--zj-status-neutral-surface, #edf0ee)) 45%, var(--zj-surface, #a8a8a8));
   background: var(--badge-face);
   color: var(--_status-ink, var(--zj-status-neutral-ink, #464e4a));
-  font-size: 11px;
+  font-size: var(--zj-text-fine, 11px);
   line-height: 1.3;
   overflow-wrap: anywhere;
 }

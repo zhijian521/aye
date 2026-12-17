@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openComponentGallery } from './fixtures/component-gallery'
 
 import { palettes } from '../src/features/settings/theme-catalog'
+import { defaults, draftFor, parseAppearance } from '../src/features/settings/theme-appearance'
 
 const storageKey = 'aye.settings.theme'
 const primaryNav = (page: Page) => page.getByRole('navigation', { name: '一级导航', exact: true })
@@ -51,6 +52,7 @@ test('all palettes match live surfaces and can revert without remounting', async
   const stone = settings(page).getByRole('radio', { name: '01 原岩灰' })
   await expect(stone).toBeChecked()
   const all = new Set<string>()
+  const illustrations = new Set<string>()
   const iconTones = new Set<string>()
   const railSettings = shell.locator('.rail-settings svg')
   const readRailColors = () => iconColors(railSettings, ['fill', 'stroke'])
@@ -58,14 +60,21 @@ test('all palettes match live surfaces and can revert without remounting', async
   const scrollbarColors = new Set<string>()
   for (const palette of palettes) {
     const tile = settings(page).locator('[data-aye-swatch="' + palette.id + '"]')
-    const colors = await tile.evaluate(el => ({
-      frame: getComputedStyle(el).backgroundColor,
-      canvas: getComputedStyle(el.querySelector('.swatch-canvas')!).backgroundColor,
-      finish: getComputedStyle(el.querySelector('.swatch-canvas')!).backgroundImage,
-      homeOnly: Boolean(getComputedStyle(el).getPropertyValue('--aye-home-finish')),
-      rail: getComputedStyle(el.querySelector('.swatch-rail')!).backgroundImage,
-      key: getComputedStyle(el.querySelector('.swatch-rail i')!).backgroundImage,
-    }))
+    const colors = await tile.evaluate(el => {
+      const probe = document.createElement('span')
+      el.append(probe)
+      function background(token: string) {
+        probe.style.background = 'var(' + token + ')'
+        return getComputedStyle(probe).backgroundImage
+      }
+      const rail = background('--zj-rail-dark')
+      const key = background('--zj-rail-selected')
+      probe.remove()
+      const canvas = getComputedStyle(el.querySelector('.swatch-canvas')!)
+      return { frame: getComputedStyle(el).backgroundColor, canvas: canvas.backgroundColor, finish: canvas.backgroundImage, rail, key }
+    })
+    expect(colors.finish).toContain('data:image/svg')
+    illustrations.add(colors.finish)
     all.add(colors.canvas)
     await tile.click()
     await expect(page.locator('html')).toHaveAttribute('data-aye-theme', palette.id)
@@ -76,8 +85,7 @@ test('all palettes match live surfaces and can revert without remounting', async
     const scrollbar = await main.evaluate(el => getComputedStyle(el, '::-webkit-scrollbar-thumb').backgroundColor)
     expect(scrollbar, palette.id).toMatch(/ \/ 0\.5\)$/)
     scrollbarColors.add(scrollbar)
-    if (colors.homeOnly) await expect(main).not.toHaveCSS('background-image', colors.finish)
-    else await expect(main).toHaveCSS('background-image', colors.finish)
+    await expect(main).not.toHaveCSS('background-image', /data:image\/svg/)
     await expect(settings(page)).toHaveCSS('background-color', colors.frame)
     await expect(rail).toHaveCSS('background-image', colors.rail)
     await expect(shell.locator('.rail-settings')).toHaveCSS('background-image', colors.key)
@@ -90,6 +98,7 @@ test('all palettes match live surfaces and can revert without remounting', async
     expect(await instance?.evaluate(element => element.isConnected)).toBe(true)
   }
   expect(all.size).toBe(ids.length)
+  expect(illustrations.size).toBe(ids.length)
   expect(scrollbarColors.size).toBeGreaterThan(1)
   expect(iconTones.size).toBe(ids.length)
   await page.reload()
@@ -99,7 +108,7 @@ test('all palettes match live surfaces and can revert without remounting', async
   const stoneSwatch = settings(page).locator('[data-aye-swatch="stone"]')
   await expect(stoneSwatch).toHaveCSS('color-scheme', 'light')
   await expect(stoneSwatch).toHaveCSS('background-color', 'rgb(168, 168, 168)')
-  await expect(stoneSwatch.locator('.swatch-canvas')).toHaveCSS('background-image', 'none')
+  await expect(stoneSwatch.locator('.swatch-canvas')).toHaveCSS('background-image', /data:image\/svg/)
   const fantasyShade = primaryNav(page).getByRole('button', { name: '梦幻助手', exact: true }).locator('stop').first()
   await expect(fantasyShade).toHaveCSS('stop-color', /\/ 0\.82\)$/)
   await stoneSwatch.click()
@@ -110,20 +119,39 @@ test('all palettes match live surfaces and can revert without remounting', async
   expect(await readRailColors()).toEqual(defaultRail)
 })
 
-test('the decorative preview matches the dashboard and clears behind note controls', async ({ page }) => {
+test('illustrations default to Home and respect an explicit background across restarts', async ({ page }) => {
   await page.goto('/')
-  await openSettings(page)
-  const tile = settings(page).locator('[data-aye-swatch="dunhuang"] .swatch-canvas')
-  const finish = await tile.evaluate(el => getComputedStyle(el).backgroundImage)
-  expect(finish).toContain('radial-gradient')
-  await tile.click()
-  await primaryNav(page).getByRole('button', { name: '工作台', exact: true }).click()
   const main = page.locator('.workspace .shell-main')
-  await expect(main).toHaveCSS('background-image', finish)
+  await expect(main).toHaveCSS('background-image', /data:image\/svg/)
+  await openSettings(page)
+  await settings(page).locator('[data-aye-swatch="dunhuang"] .swatch-canvas').click()
+  await primaryNav(page).getByRole('button', { name: '工作台', exact: true }).click()
+  await expect(main).toHaveCSS('background-image', /data:image\/svg/)
   await page.getByRole('button', { name: '笔记文档', exact: true }).click()
   await expect(page.getByRole('region', { name: '笔记工作区' })).toBeVisible()
-  await expect(main).not.toHaveCSS('background-image', /radial-gradient/)
+  await expect(main).not.toHaveCSS('background-image', /data:image\/svg/)
   await expect(page.locator('html')).toHaveAttribute('data-aye-theme', 'dunhuang')
+  await openSettings(page)
+  const launch = settings(page).getByRole('button', { name: '管理外观' })
+  const editor = page.locator('dialog.appearance')
+  const wall = editor.getByRole('combobox', { name: '背景与质感' })
+  for (const [before, choice, expected] of [
+    ['illustration', 'native', /radial-gradient/], ['native', 'plain', 'none'], ['plain', 'illustration', /data:image\/svg/],
+  ] as const) {
+    await launch.click()
+    await editor.getByRole('tab', { name: '背景与质感' }).click()
+    await expect(wall).toHaveValue(before)
+    if (choice === 'illustration') await editor.getByRole('button', { name: '恢复本组' }).click()
+    else await wall.selectOption(choice)
+    await expect(wall).toHaveValue(choice)
+    await editor.getByRole('button', { name: '保存外观' }).click()
+    await expect(editor).not.toBeVisible()
+    await page.reload()
+    await expect(main).toHaveCSS('background-image', expected)
+    if (choice !== 'illustration') await expect(main).not.toHaveCSS('background-image', /data:image\/svg/)
+    await openSettings(page)
+  }
+  expect(await page.evaluate(key => localStorage.getItem(key), appearanceKey)).toBeNull()
 })
 
 test('home icons and note tools pick up the palette across light and dark themes', { tag: ['@home', '@notes'] }, async ({ page }) => {
@@ -190,6 +218,10 @@ test('each palette keeps text, code comments, button states and rail glyphs read
         sample('zj-ink', bg), sample('zj-muted', bg), sample('zj-focus', bg, 3),
       ])
       pairs.push(sample('zj-muted', 'zj-control-track', 4.5, 'zj-surface'))
+      for (const tone of ['success', 'pending', 'warning', 'danger', 'neutral']) {
+        pairs.push(sample(`zj-status-${tone}-ink`, `zj-status-${tone}-surface`))
+      }
+      pairs.push(sample('zj-status-danger-ink', 'zj-field-invalid-focus'))
       for (const state of ['surface', 'hover', 'pressed']) {
         pairs.push(sample('zj-button-primary-ink', 'zj-button-primary-' + state))
         if (style.getPropertyValue('--zj-icon-on-primary')) pairs.push(sample('zj-icon-on-primary', 'zj-button-primary-' + state, 3))
@@ -337,4 +369,346 @@ test('storage errors do not prevent switching themes or using flyouts', async ({
   const gallery = page.getByRole('list', { name: '双灰阶图标列表' })
   const toggle = gallery.getByRole('listitem').filter({ hasText: 'SidebarToggleIcon' }).first().locator('svg')
   expect(await iconColors(toggle, ['stroke', 'fill'])).toEqual(tones)
+})
+
+test('switching palettes preserves an open form and keeps nested previews isolated', async ({ page }) => {
+  await page.goto('/')
+  await openSettings(page)
+  const field = page.locator('.service-card input').first()
+  await field.fill('https://draft.example')
+  const preview = settings(page).locator('[data-aye-swatch="seal"]')
+  const sample = () => preview.evaluate(el => {
+    const style = getComputedStyle(el)
+    return [style.colorScheme, style.backgroundColor, ...['--aye-home-finish', '--aye-nav-tint', '--zj-panel-shadow']
+      .map(property => style.getPropertyValue(property))]
+  })
+  const before = await sample()
+  for (const id of ['vermilion', 'bamboo', 'stone']) {
+    await settings(page).locator(`[data-aye-swatch="${id}"]`).click()
+    expect(await sample()).toEqual(before)
+    await expect(field).toHaveValue('https://draft.example')
+  }
+})
+
+test('quick themes still work if the appearance editor fails to load', { tag: '@production' }, async ({ page }) => {
+  await page.route(/AppearanceDialog-.*\.js$/, route => route.fulfill({ status: 503 }))
+  await page.goto('/')
+  await openSettings(page)
+  await settings(page).getByRole('button', { name: '管理外观' }).click()
+  await expect(settings(page).getByRole('alert')).toContainText('外观编辑器加载失败')
+  await settings(page).locator('[data-aye-swatch="nacre"]').click()
+  await expect(page.locator('html')).toHaveAttribute('data-aye-theme', 'nacre')
+})
+
+test('appearance library previews every preset and scene without changing the active theme', async ({ page }) => {
+  test.setTimeout(65000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await openSettings(page)
+  const launch = settings(page).getByRole('button', { name: '管理外观' })
+  await expect(settings(page).locator('.swatch-strip i')).toHaveCount(8 * palettes.length)
+  await launch.click()
+  const dialog = page.getByRole('dialog', { name: '管理外观' })
+  const scene = dialog.locator('.scene')
+  await expect(dialog.getByRole('searchbox')).toHaveCount(0)
+  await expect(dialog.getByRole('tab')).toHaveText(['主题色卡', '背景与质感', '字体排版'])
+  await expect(dialog.locator('.buttons [role=status]')).toBeEmpty()
+  const images = (locator: Locator) => locator.evaluateAll(els => els.map(el => getComputedStyle(el).backgroundImage))
+  expect(await images(dialog.locator('.land'))).toEqual(await images(settings(page).locator('.swatch-canvas')))
+  await dialog.getByText('浅色', { exact: true }).click()
+  await expect(dialog.locator('.option')).toHaveCount(13)
+  await dialog.getByText('深色', { exact: true }).click()
+  await expect(dialog.locator('.option')).toHaveCount(12)
+  await dialog.locator('.option').filter({ hasText: '黑漆螺钿' }).click()
+  await expect(scene).toHaveCSS('color-scheme', 'dark')
+  await dialog.getByText('全部', { exact: true }).click()
+  const view = dialog.locator('.scene-tools')
+  for (const theme of palettes) {
+    await dialog.locator('.option').filter({ hasText: theme.no }).first().click()
+    await expect(scene).toHaveAttribute('data-aye-swatch', theme.id)
+    await expect(dialog.getByRole('button', { name: '保存外观' })).toBeEnabled()
+    const canvas = await settings(page).locator(`[data-aye-swatch="${theme.id}"] .swatch-canvas`).evaluate(el => getComputedStyle(el).backgroundColor)
+    await expect(scene).toHaveCSS('background-color', canvas)
+    for (const name of ['工作台', '归档', '笔记', 'Agent']) {
+      await view.getByText(name, { exact: true }).click()
+      if (name === '工作台') await expect(scene).toHaveCSS('background-image', /data:image\/svg/)
+      else await expect(scene).not.toHaveCSS('background-image', /data:image\/svg/)
+      expect(await scene.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+  }
+  await expect(page.locator('html')).toHaveAttribute('data-aye-theme', 'stone')
+  await dialog.getByRole('button', { name: '放大预览' }).click()
+  await dialog.getByRole('button', { name: '对照原版' }).focus()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '放大预览' })).toBeFocused()
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(launch).toBeFocused()
+  expect(await page.evaluate(key => localStorage.getItem(key), storageKey)).toBeNull()
+})
+
+test('appearance keeps actions accessible at the minimum window size and applies the chosen preset', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 600 })
+  await page.goto('/')
+  await openSettings(page)
+  await settings(page).getByRole('button', { name: '管理外观' }).press('Enter')
+  const dialog = page.getByRole('dialog', { name: '管理外观' })
+  const library = dialog.getByRole('button', { name: '主题库' })
+  await library.press('Enter')
+  const drawer = page.getByRole('dialog', { name: '主题库' })
+  await expect(drawer.getByRole('searchbox')).toHaveCount(0)
+  await drawer.getByText('燕麦橙光').click()
+  await expect(library).toBeFocused()
+  await expect(dialog.locator('.scene')).toHaveAttribute('data-aye-swatch', 'oat')
+  await library.press('Enter')
+  await expect(drawer.locator('.option input:checked + .sample')).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(library).toBeFocused()
+  const save = dialog.getByRole('button', { name: '保存外观' })
+  await expect(save).toBeInViewport()
+  await save.click()
+  await expect(dialog).not.toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-aye-theme', 'oat')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-aye-theme', 'oat')
+})
+
+const appearanceKey = 'aye.settings.appearance'
+
+test('nested appearance confirmations keep natural heights, keyboard focus and usable color controls', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await openSettings(page)
+  const editor = page.locator('dialog.appearance')
+  const launch = settings(page).getByRole('button', { name: '管理外观' })
+  async function checkDialog(name: string, focused: string) {
+    const dialog = page.getByRole('dialog', { name, exact: true })
+    await expect(dialog.getByRole('button', { name: focused })).toBeFocused()
+    const layout = await dialog.evaluate(el => {
+      const rect = el.getBoundingClientRect()
+      const buttons = Array.from(el.querySelectorAll('footer button'), button => button.getBoundingClientRect().height)
+      return { height: rect.height, offset: Math.abs(rect.top + rect.height / 2 - innerHeight / 2), buttons }
+    })
+    expect(layout.height).toBeLessThan(240)
+    expect(layout.offset).toBeLessThan(2)
+    expect(layout.buttons).toHaveLength(name === '恢复当前外观？' ? 2 : 3)
+    expect(layout.buttons.every(height => height >= 28 && height <= 48)).toBe(true)
+  }
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 700, height: 600 }]) {
+    await page.setViewportSize(viewport)
+    await launch.click()
+    const field = editor.locator('.hex')
+    const picker = editor.getByLabel('选择颜色', { exact: true })
+    await expect(picker).toBeInViewport({ ratio: 1 })
+    await editor.locator('.scale button').last().press('Space')
+    await expect(editor.locator('.scale button').last()).toHaveAttribute('aria-pressed', 'true')
+    await picker.fill('#123456')
+    await expect(field).toHaveValue('#123456')
+    await field.fill('abc')
+    await expect(editor.getByRole('alert')).toContainText('六位十六进制')
+    await field.press('Enter')
+    await expect(field).toHaveValue('#123456')
+    const reset = editor.getByRole('button', { name: '恢复默认' })
+    await reset.press('Enter')
+    await checkDialog('恢复当前外观？', '取消')
+    await page.keyboard.press('Escape')
+    await expect(reset).toBeFocused()
+    const cancel = editor.getByRole('button', { name: '取消' })
+    await cancel.press('Enter')
+    await checkDialog('保存刚才的调整吗？', '继续编辑')
+    await page.keyboard.press('Escape')
+    await expect(cancel).toBeFocused()
+    await expect(field).toHaveValue('#123456')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: '放弃调整' }).click()
+    await expect(launch).toBeFocused()
+  }
+})
+
+test('appearance validates individual fields and isolates drafts per theme', () => {
+  const saved = parseAppearance({
+    version: 1, options: { size: 18, leading: 1.3, strength: 0, angle: 360, from: '#aabbcc',
+      to: 'url(https://example.org)', font: 'remote', depth: null, wall: 'gradient' },
+    colors: { stone: { accent: '#1e2345', muted: '#123', focus: '#000000' }, missing: { ink: '#123456' } },
+  })
+  expect(saved.options).toEqual({ size: 18, leading: 1.3, strength: 0, angle: 360, from: '#AABBCC', wall: 'gradient' })
+  expect(saved.colors).toEqual({ stone: { accent: '#1E2345' } })
+  const draft = draftFor(saved, 'stone')
+  draft.colors.accent = '#FFFFFF'
+  expect(draftFor(saved, 'stone').colors.accent).toBe('#1E2345')
+  expect(draftFor(saved, 'mist').colors).toEqual({})
+  for (const invalid of [null, [], { version: 2, options: { size: 18 } },
+    { version: 1, options: { size: 19, leading: 1.2, angle: -1, strength: 101 } }]) {
+    expect(draftFor(parseAppearance(invalid), 'stone')).toEqual({ ...defaults, colors: {} })
+  }
+})
+
+test('large English labels fit the appearance panels around both layout breakpoints', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript(() => {
+    localStorage.setItem('aye.settings.language', 'en-US')
+    localStorage.setItem('aye.settings.theme', 'nacre')
+    localStorage.setItem('aye.settings.appearance', JSON.stringify({
+      version: 1, options: { size: 18, font: 'system', leading: 2.1, depth: 'flat', wall: 'illustration' },
+    }))
+  })
+  await page.goto('/')
+  await page.locator('.rail-settings').click()
+  await page.getByRole('button', { name: 'Manage appearance' }).click()
+  const editor = page.locator('dialog.appearance')
+  await expect(editor.locator('.scene')).toHaveCSS('font-size', '18px')
+  for (const width of [700, 970, 1002, 1130, 1440]) {
+    await page.setViewportSize({ width, height: 600 })
+    await expect(editor.getByRole('button', { name: 'Save appearance' })).toBeInViewport()
+    for (const tab of await editor.getByRole('tab').all()) {
+      await tab.click()
+      const panels = editor.locator('.chips button, [role=tabpanel], .panel, .studio')
+      await expect.poll(() => panels.evaluateAll(nodes => nodes.every(el => el.scrollWidth <= el.clientWidth + 1))).toBe(true)
+    }
+  }
+  await page.emulateMedia({ forcedColors: 'active' })
+  await editor.getByRole('tab').first().press('Enter')
+  await editor.locator('.chips button').first().press('Space')
+  await expect(editor.locator('.chips button').first()).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Manage appearance' })).toBeFocused()
+})
+
+test('edits stay in a draft, compare in place and restore per palette across restart', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await openSettings(page)
+  const launch = settings(page).getByRole('button', { name: '管理外观' })
+  await launch.click()
+  const editor = page.locator('dialog.appearance')
+  const preview = editor.locator('.scene')
+  const field = editor.getByRole('textbox', { name: '十六进制色值' })
+  await expect(editor.locator('.scale button')).toHaveCount(11)
+  const shade = editor.getByRole('slider', { name: '明暗微调' })
+  const original = await field.inputValue()
+  await shade.press('Home')
+  await expect(field).not.toHaveValue(original)
+  await shade.press('End')
+  await expect(shade).toHaveValue('90')
+  await editor.getByRole('button', { name: '恢复本组' }).click()
+  await expect(field).toHaveValue(original)
+  await expect(shade).toHaveValue('0')
+  await field.fill('#123456')
+  await expect(preview.locator('.send')).toHaveCSS('background-color', 'rgb(18, 52, 86)')
+  await editor.getByRole('button', { name: '对照原版' }).click()
+  await expect(preview.locator('.send')).toHaveCSS('background-color', 'rgb(66, 71, 70)')
+  await editor.getByRole('button', { name: '返回预览' }).click()
+  await expect(preview.locator('.send')).toHaveCSS('background-color', 'rgb(18, 52, 86)')
+  await editor.locator('.option').filter({ hasText: '宣纸朱印' }).click()
+  await page.getByRole('button', { name: '继续编辑' }).click()
+  await expect(editor.locator('.option input:checked')).toHaveValue('stone')
+  await expect(field).toHaveValue('#123456')
+  await editor.getByRole('tab', { name: '背景与质感' }).click()
+  const wall = editor.getByRole('combobox', { name: '背景与质感' })
+  await expect(wall).toHaveValue('illustration')
+  await wall.selectOption('plain')
+  await expect(preview).toHaveCSS('background-image', 'none')
+  await editor.getByRole('button', { name: '对照原版' }).click()
+  await expect(preview).toHaveCSS('background-image', /data:image\/svg/)
+  await editor.getByRole('button', { name: '返回预览' }).click()
+  await expect(preview).toHaveCSS('background-image', 'none')
+  await wall.selectOption('illustration')
+  await editor.getByRole('combobox', { name: '面板阴影' }).selectOption('flat')
+  await expect(preview).toHaveCSS('background-image', /data:image\/svg/)
+  await editor.getByRole('tab', { name: '字体排版' }).click()
+  await editor.getByRole('combobox').selectOption('serif')
+  await editor.getByRole('slider').first().press('End')
+  await editor.locator('.scene-tools').getByText('笔记').click()
+  await expect(preview).not.toHaveCSS('background-image', /data:image\/svg/)
+  await expect(preview.locator('.reading')).toHaveCSS('font-family', /SimSun/)
+  expect(await page.evaluate(key => localStorage.getItem(key), appearanceKey)).toBeNull()
+  await editor.getByRole('button', { name: '保存外观' }).click()
+  await expect(launch).toBeFocused()
+  await page.reload()
+  const shell = page.locator('.workspace')
+  await expect(shell).toHaveCSS('font-size', '18px')
+  await expect(shell.locator('.shell-main')).toHaveCSS('background-image', /data:image\/svg/)
+  await expect(shell.locator('.search-form')).toHaveCSS('background-color', 'rgb(183, 185, 184)')
+  await openSettings(page)
+  const selected = page.locator('.theme-swatch[data-aye-swatch="stone"]')
+  await expect(selected.locator('.swatch-strip i').nth(5)).toHaveCSS('background-color', 'rgb(66, 71, 70)')
+  await expect(settings(page)).toHaveCSS('box-shadow', 'none')
+  const accent = () => shell.evaluate(el => getComputedStyle(el).getPropertyValue('--zj-button-primary-surface').trim())
+  expect(await accent()).toBe('#123456')
+  await settings(page).locator('[data-aye-swatch="seal"]').click()
+  expect(await accent()).not.toBe('#123456')
+  await expect(shell).toHaveCSS('font-size', '18px')
+  await selected.click()
+  expect(await accent()).toBe('#123456')
+  await launch.click()
+  await editor.locator('.scene-tools').getByText('笔记').click()
+  await editor.getByRole('button', { name: '对照原版' }).click()
+  await expect(preview.locator('.reading')).toHaveCSS('font-size', '15px')
+  await expect(preview.locator('.reading')).not.toHaveCSS('font-family', /SimSun/)
+  await expect(preview.locator('.reading')).not.toHaveCSS('box-shadow', 'none')
+  await editor.getByRole('button', { name: '恢复默认' }).click()
+  await page.getByRole('dialog', { name: '恢复当前外观？' }).getByRole('button', { name: '恢复默认' }).click()
+  await editor.getByRole('button', { name: '保存外观' }).click()
+  await expect(shell).toHaveCSS('font-size', '14px')
+  expect(await page.evaluate(key => localStorage.getItem(key), appearanceKey)).toBeNull()
+})
+
+test('insufficient contrast stays in preview and abandoning changes leaves the original intact', async ({ page }) => {
+  await page.goto('/')
+  await openSettings(page)
+  await settings(page).getByRole('button', { name: '管理外观' }).click()
+  const dialog = page.locator('.appearance')
+  await dialog.getByRole('button', { name: '调整正文', exact: true }).click()
+  await dialog.locator('.hex').fill('#A8A8A8')
+  await expect(dialog.getByRole('alert')).toContainText('对比度偏低')
+  await expect(dialog.getByRole('button', { name: '保存外观' })).toBeDisabled()
+  await dialog.getByRole('button', { name: '恢复此项' }).click()
+  await dialog.getByRole('tab', { name: '背景与质感' }).click()
+  await dialog.getByRole('combobox', { name: '背景与质感' }).selectOption('gradient')
+  await dialog.getByRole('textbox', { name: '起始色 HEX' }).fill('123456')
+  await expect(dialog.getByLabel('起始色', { exact: true })).toHaveValue('#123456')
+  await dialog.getByRole('slider').first().press('End')
+  await dialog.getByRole('slider').last().press('End')
+  await expect(dialog.locator('.scene')).toHaveCSS('background-image', /360deg/)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '放弃调整' }).click()
+  await expect(dialog).not.toBeVisible()
+  expect(await page.evaluate(key => localStorage.getItem(key), appearanceKey)).toBeNull()
+})
+
+test('appearance preserves unknown versions and rolls back a failed second write', async ({ page }) => {
+  await page.goto('/')
+  const future = JSON.stringify({ version: 5, options: { size: 17 } })
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [appearanceKey, future])
+  await page.reload()
+  await openSettings(page)
+  const enter = settings(page).getByRole('button', { name: '管理外观' })
+  const editor = page.locator('dialog.appearance')
+  const save = editor.getByRole('button', { name: '保存外观' })
+  await enter.click()
+  await save.click()
+  await expect(editor.getByRole('alert')).toContainText('较新版本')
+  await editor.getByRole('button', { name: '取消' }).click()
+  expect(await page.evaluate(key => localStorage.getItem(key), appearanceKey)).toBe(future)
+  const old = JSON.stringify({ version: 1, options: { font: 'system', size: 77, wall: 'url(https://example.org)' },
+    colors: { stone: { accent: 'red', ink: '#111122' } } })
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [appearanceKey, old])
+  await page.reload()
+  await expect(page.locator('.workspace')).toHaveCSS('font-size', '14px')
+  await expect(page.locator('.workspace')).toHaveCSS('color', 'rgb(17, 17, 34)')
+  await expect(page.locator('.workspace')).toHaveCSS('font-family', /Microsoft YaHei/)
+  await page.evaluate(key => {
+    const original = Storage.prototype.setItem
+    Storage.prototype.setItem = function (name, value) {
+      if (key === name) throw new DOMException('No space', 'QuotaExceededError')
+      original.call(this, name, value)
+    }
+  }, storageKey)
+  await openSettings(page)
+  await enter.click()
+  await editor.locator('.hex').fill('#123456')
+  await save.click()
+  await expect(editor.getByRole('alert')).toContainText('未能完整保存')
+  await expect(editor.locator('.hex')).toHaveValue('#123456')
+  expect(await page.evaluate(key => localStorage.getItem(key), appearanceKey)).toBe(old)
 })

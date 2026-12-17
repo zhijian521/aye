@@ -311,6 +311,6 @@ function soon(item: Alarm) {
 .alarm-form, .alarm-when { display: grid; gap: 10px; }
 .alarm-repeat { inline-size: 100%; }
 .alarm-weekdays { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-inline-size: 0; margin: 0; padding: 10px 0 0; border: 0; border-block-start: 1px solid var(--zj-border); }
-.alarm-weekdays legend { float: inline-start; inline-size: 100%; margin-block-end: 8px; color: var(--zj-muted); font-size: 12px; }
+.alarm-weekdays legend { float: inline-start; inline-size: 100%; margin-block-end: 8px; color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 .alarm-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 </style>

@@ -46,6 +46,6 @@ const rows = computed(() => [{ id: 'am', cells: { period: t('components.field.am
 <style scoped>
 .date-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 14px; }
 .progress-demo { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
-.progress-demo label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block-start: 8px; font-size: 12px; }
+.progress-demo label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block-start: 8px; font-size: var(--zj-text-caption, 12px); }
 .progress-demo input { accent-color: var(--zj-focus); }
 </style>

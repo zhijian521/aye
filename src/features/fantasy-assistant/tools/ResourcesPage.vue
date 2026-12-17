@@ -133,7 +133,7 @@ function preview(item: GameResource) {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.resource-count, .resource-empty { margin: 0; font-size: 12px; color: var(--zj-muted); }
+.resource-count, .resource-empty { margin: 0; font-size: var(--zj-text-caption, 12px); color: var(--zj-muted); }
 .resource-footer {
   --zj-pagination-align: end;
   display: grid;
@@ -142,7 +142,7 @@ function preview(item: GameResource) {
   gap: 12px;
 }
 .resource-section { display: grid; gap: 8px; padding-block: 4px; }
-.resource-section h2 { margin: 0; font-size: 15px; font-weight: 400; }
+.resource-section h2 { margin: 0; font-size: var(--zj-text-section, 15px); font-weight: 400; }
 .resource-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));

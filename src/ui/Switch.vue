@@ -56,7 +56,7 @@ input:checked + .switch-track { background-color: var(--zj-control-on, #455953);
 input:checked + .switch-track::before { transform: translateX(15px); }
 input:checked:dir(rtl) + .switch-track::before { transform: translateX(-15px); }
 .switch-label { overflow-wrap: anywhere; }
-.switch-description { grid-column: 2; color: var(--zj-muted, #626463); font-size: 12px; overflow-wrap: anywhere; }
+.switch-description { grid-column: 2; color: var(--zj-muted, #626463); font-size: var(--zj-text-caption, 12px); overflow-wrap: anywhere; }
 @media (forced-colors: active) {
   .switch-track { border-color: ButtonText; }
   .switch-track::before { background: ButtonText; forced-color-adjust: none; }

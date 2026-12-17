@@ -83,7 +83,7 @@ async function listModels() {
 .model { display: flex; gap: 4px; align-items: end; min-inline-size: 0; }
 .model :deep(.zj-field) { flex: 1; min-inline-size: 0; }
 .model .zj-button { min-block-size: 35px; }
-p { margin: 0; color: var(--zj-heading-muted); font-size: 12px; line-height: 1.6; }
+p { margin: 0; color: var(--zj-heading-muted); font-size: var(--zj-text-caption, 12px); line-height: 1.6; }
 @container (min-width: 42rem) {
   .chat-settings { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr); }
 }

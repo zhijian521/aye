@@ -14,7 +14,7 @@ defineProps<{ label: string; items: readonly MetricBreakdownItem[] }>()
 </template>
 
 <style scoped>
-.metric-breakdown { margin: 0; min-inline-size: 0; font-size: 12px; }
+.metric-breakdown { margin: 0; min-inline-size: 0; font-size: var(--zj-text-caption, 12px); }
 .metric-line { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(55%); gap: 4px 12px; align-items: baseline; padding-block: 7px; border-block-start: 1px solid var(--zj-border, #24262522); }
 .metric-line dt { color: var(--zj-ui-muted, #47554d); overflow-wrap: anywhere; }
 .metric-line dd { margin: 0; text-align: end; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; color: var(--zj-ink, #101011); }

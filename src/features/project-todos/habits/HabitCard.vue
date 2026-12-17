@@ -95,8 +95,8 @@ function remove(event: MouseEvent, id: string) {
 .habit-card-header, .habit-readout { display: flex; align-items: baseline; justify-content: space-between; gap: 3px 8px; }
 .habit-card-header { align-items: start; }
 .habit-heading { min-inline-size: 0; }
-.habit-card h3 { margin: 0; font-size: 15px; line-height: 1.35; font-weight: 400; overflow-wrap: anywhere; }
-.habit-goal, .habit-readout, .habit-history, .habit-outlook { margin: 0; color: var(--zj-muted); font-size: 12px; }
+.habit-card h3 { margin: 0; font-size: var(--zj-text-section, 15px); line-height: 1.35; font-weight: 400; overflow-wrap: anywhere; }
+.habit-goal, .habit-readout, .habit-history, .habit-outlook { margin: 0; color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 .habit-goal { margin-block-start: 2px; }
 .habit-title { padding: 0; border: 0; border-radius: 3px; background: transparent; color: inherit; text-align: start; overflow-wrap: anywhere; }
 .habit-title:hover:not([aria-disabled='true']), .habit-title:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
@@ -105,7 +105,7 @@ function remove(event: MouseEvent, id: string) {
 .habit-progress { display: grid; gap: 4px; flex: 1 1 8rem; min-inline-size: 0; }
 .habit-readout { align-items: center; flex-wrap: wrap; line-height: 1.25; }
 .habit-count { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.habit-amount { color: var(--zj-ink); font-size: 18px; }
+.habit-amount { color: var(--zj-ink); font-size: var(--zj-text-heading, 18px); }
 .habit-progress-row.is-achieved { --zj-progress-fill: var(--zj-status-success-ink, #28513a); }
 .habit-record { --zj-icon-size: 13px; flex: none; margin-inline-start: auto; }
 .habit-outlook { display: flex; align-items: start; gap: 6px; padding-block-start: 6px; border-block-start: 1px solid var(--zj-border); }

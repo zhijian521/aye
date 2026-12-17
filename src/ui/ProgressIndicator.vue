@@ -25,10 +25,10 @@ const value = computed(() => props.percent === null || !Number.isFinite(props.pe
 .ring svg { display: block; width: 100%; fill: none; stroke: var(--track); stroke-width: 5; }
 .ring-track { filter: drop-shadow(0 1px 0 #ffffff42); }
 .ring-fill { stroke: var(--fill); filter: drop-shadow(0 -0.5px 0 #ffffff46) drop-shadow(0 1px 0.6px #24262558); stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; }
-.readout { position: absolute; display: grid; text-align: center; font-size: 15px; font-variant-numeric: tabular-nums; }
+.readout { position: absolute; display: grid; text-align: center; font-size: var(--zj-text-section, 15px); font-variant-numeric: tabular-nums; }
 .readout small { font-size: 9px; color: var(--zj-ui-muted, #505755); }
 .ticks { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 2px; }
-.missing { grid-column: 1 / -1; color: var(--zj-ui-muted, #425047); font-size: 12px; overflow-wrap: anywhere; }
+.missing { grid-column: 1 / -1; color: var(--zj-ui-muted, #425047); font-size: var(--zj-text-caption, 12px); overflow-wrap: anywhere; }
 .tick { block-size: 7px; overflow: clip; border-radius: 2px; background: var(--track); box-shadow: inset 0 1px 1px #24262544, 0 1px #ffffff36; }
 .tick i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(var(--fill), color-mix(in srgb, var(--fill) 86%, black)); box-shadow: inset 0 1px #ffffff42, inset 0 -1px #161b1850; }
 @media (forced-colors: active) { .progress-indicator { --fill: Highlight; --track: GrayText; forced-color-adjust: none; } .tick, .tick i { box-shadow: none; } .tick i { background: Highlight; } .ring svg > circle { filter: none; } }

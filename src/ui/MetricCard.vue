@@ -50,7 +50,7 @@ const indicators = { up: ArrowUpIcon, down: ArrowDownIcon, flat: MinusIcon }
   box-shadow: inset 0 1px 1px #f5faf73c, inset 0 3px 3px -2px #252c2742,
     inset 1px 0 2px #ffffff1b, 0 -1px 1px #3e48401a, 0 5px 12px #24242412;
 }
-.metric-label { font-size: 16px; letter-spacing: -.3px; }
+.metric-label { font-size: var(--zj-text-subtitle, 16px); letter-spacing: -.3px; }
 .metric-summary { display: flex; gap: 5px; margin-left: -2px; align-items: baseline; }
 .metric-summary strong {
   font-family: var(--zj-metric-font, var(--zj-font, sans-serif));
@@ -69,15 +69,15 @@ const indicators = { up: ArrowUpIcon, down: ArrowDownIcon, flat: MinusIcon }
   border-radius: 7px;
   color: #bee5d3;
   background: #59685f2b;
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
   letter-spacing: -.2px;
 }
-.metric-unit, .metric-comparison { color: var(--zj-ui-muted, #47554d); font-size: 12px; }
+.metric-unit, .metric-comparison { color: var(--zj-ui-muted, #47554d); font-size: var(--zj-text-caption, 12px); }
 .has-comparison { height: auto; min-block-size: 122px; gap: 6px; padding-block-end: 11px; }
 .has-comparison .metric-summary, .is-plain .metric-summary { flex-wrap: wrap; margin: 0; overflow-wrap: anywhere; }
 .metric-comparison { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; overflow-wrap: anywhere; }
 .metric-card.is-plain { justify-content: start; row-gap: 6px; height: auto; min-block-size: 0; padding: 0; border: 0; background: none; box-shadow: none; }
-.is-plain .metric-label { color: var(--zj-ui-muted, #47554d); font-size: 12px; letter-spacing: 0; }
+.is-plain .metric-label { color: var(--zj-ui-muted, #47554d); font-size: var(--zj-text-caption, 12px); letter-spacing: 0; }
 .is-plain .metric-summary strong { color: var(--zj-metric-plain-ink, #1b2921); font-size: var(--zj-metric-number-size, 44px); line-height: 1; font-variant-numeric: tabular-nums; }
 .metric-change .zj-icon { width: 11px; height: 11px; --zj-icon-stroke-width: 2.25; }
 </style>

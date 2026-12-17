@@ -84,7 +84,7 @@ async function save() {
 
 <style scoped>
 .cloud-content { display: grid; gap: 12px; overflow-wrap: anywhere; }
-.cloud-content p { margin: 0; font-size: 12px; color: var(--zj-heading-muted); }
+.cloud-content p { margin: 0; font-size: var(--zj-text-caption, 12px); color: var(--zj-heading-muted); }
 ul { list-style: none; padding: 0; margin: 0; }
 li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-block: 8px; }
 li + li { border-block-start: 1px solid var(--zj-border); }

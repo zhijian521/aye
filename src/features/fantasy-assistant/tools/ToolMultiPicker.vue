@@ -21,5 +21,5 @@ function toggle(option: string, checked: boolean) {
 
 <style scoped>
 .multi-picker-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 1fr)); gap: 8px; inline-size: 100%; min-inline-size: 0; margin: 0; border: 1px solid var(--mh-tool-border, var(--zj-border)); border-radius: var(--mh-tool-radius, var(--zj-radius)); padding: 8px; }
-.multi-picker-options legend { padding-inline: 4px; color: var(--mh-tool-muted, var(--zj-muted)); font-size: 12px; }
+.multi-picker-options legend { padding-inline: 4px; color: var(--mh-tool-muted, var(--zj-muted)); font-size: var(--zj-text-caption, 12px); }
 </style>

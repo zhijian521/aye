@@ -98,7 +98,7 @@ const fieldId = useId()
   @starting-style {
     .select-control select:open::picker(select) { opacity: 0; scale: .98; }
   }
-  .select-control option { position: relative; display: flex; align-items: center; justify-content: center; text-align: center; min-block-size: 30px; line-height: 1.35; padding: 1px 21px 0; border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }
+  .select-control option { position: relative; display: flex; align-items: center; justify-content: center; text-align: center; min-block-size: 30px; line-height: 1.35; padding: 1px 21px 0; border-radius: 6px; font-size: var(--zj-text-control, 13px); overflow-wrap: anywhere; }
   .select-control option:checked:not(:disabled) { background: var(--zj-glow, #cad3ce); }
   .select-control option:not(:disabled):is(:hover, :focus-visible) { background: var(--zj-option-hover, #a9afac); }
   .select-control option:focus-visible { outline: 1px solid var(--zj-focus); outline-offset: -2px; }

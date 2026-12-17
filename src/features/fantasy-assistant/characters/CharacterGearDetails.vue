@@ -33,18 +33,18 @@ const summary = computed(() => assetSummary(props.asset))
 </template>
 
 <style scoped>
-.gear-details { display: grid; gap: 9px; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; color: var(--zj-ink); }
+.gear-details { display: grid; gap: 9px; font-size: var(--zj-text-control, 13px); line-height: 1.55; overflow-wrap: anywhere; color: var(--zj-ink); }
 .gear-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; }
-.title { font-size: 16px; color: var(--zj-focus); }
-p, .meta, small { margin: 0; font-size: 12px; color: var(--zj-muted); }
+.title { font-size: var(--zj-text-subtitle, 16px); color: var(--zj-focus); }
+p, .meta, small { margin: 0; font-size: var(--zj-text-caption, 12px); color: var(--zj-muted); }
 dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; align-items: baseline; margin: 0; }
 .group { display: contents; --tone: var(--zj-ink); }
 .extra, .effect { --tone: var(--zj-status-success-ink); }
 .skill { --tone: var(--zj-status-danger-ink); }
 .suit, .upgrade { --tone: var(--zj-status-warning-ink); }
-.status { --tone: var(--zj-muted); font-size: 12px; }
+.status { --tone: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 dt, dd { color: var(--tone); }
-dt { font-size: 12px; justify-self: start; padding: 1px 6px; border-radius: 5px; background: color-mix(in srgb, var(--tone) 12%, transparent); }
+dt { font-size: var(--zj-text-caption, 12px); justify-self: start; padding: 1px 6px; border-radius: 5px; background: color-mix(in srgb, var(--tone) 12%, transparent); }
 dd { display: flex; gap: 3px 12px; flex-wrap: wrap; margin: 0; font-variant-numeric: tabular-nums; }
 .item { display: inline-flex; gap: 5px; min-width: 0; }
 .extra .item { flex-basis: 100%; }

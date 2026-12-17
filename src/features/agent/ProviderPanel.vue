@@ -598,7 +598,7 @@ async function run(action: 'test' | 'models' | 'save') {
 .model-picker-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
 .model-picker-list { list-style: none; padding: 0; margin: 0; }
 .model-picker-list :deep(.checkbox-field) { display: grid; padding: 6px; }
-p { margin: 0; color: var(--zj-heading-muted); font-size: 12px; line-height: 1.6; }
+p { margin: 0; color: var(--zj-heading-muted); font-size: var(--zj-text-caption, 12px); line-height: 1.6; }
 .fields { display: grid; align-items: start; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .actions { justify-content: flex-end; }
 .actions .is-ghost { margin-inline-end: auto; }

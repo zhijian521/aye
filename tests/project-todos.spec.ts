@@ -1626,6 +1626,7 @@ test('archive reader switches across pages and ignores stale details while chart
   await page.getByRole('button', { name: '待办清单', exact: true }).click()
   await page.locator('.page-heading').getByRole('button', { name: '归档', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '已完成归档' })
+  await expect(dialog).toHaveCSS('background-color', 'rgb(183, 185, 184)')
   const detail = dialog.getByRole('complementary', { name: '待办详情' })
   const table = dialog.getByRole('table')
   await expect(detail.getByText('更新验收记录')).toBeVisible()

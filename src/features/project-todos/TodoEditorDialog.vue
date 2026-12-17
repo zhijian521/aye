@@ -371,11 +371,11 @@ async function moveTask(offset: MoveOffset) {
 
 <style scoped>
 .editor-form { display: grid; gap: 12px; }
-.task-completed-date, .project-detail-availability { margin: 0; color: var(--zj-muted); font-size: 12px; }
-.task-more { font-size: 13px; }
+.task-completed-date, .project-detail-availability { margin: 0; color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
+.task-more { font-size: var(--zj-text-control, 13px); }
 .task-more-fields { display: grid; gap: 12px; }
 .task-checklist { display: grid; gap: 8px; min-inline-size: 0; margin: 0; padding: 8px 10px 10px; border: 1px solid var(--zj-border); border-radius: 8px; }
-.task-checklist legend { font-size: 13px; padding-inline: 3px; }
+.task-checklist legend { font-size: var(--zj-text-control, 13px); padding-inline: 3px; }
 .task-checklist legend span { margin-inline-start: 5px; color: var(--zj-muted); }
 .task-checklist ul, .latest-version ul { list-style: none; margin: 0; padding: 0; }
 .task-checklist li { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-block-size: 28px; }
@@ -385,10 +385,10 @@ async function moveTask(offset: MoveOffset) {
 .checklist-entry input { flex: 1 1 8rem; min-inline-size: 0; }
 .task-link { display: grid; gap: 4px; }
 .task-link > :is(a, button) { justify-self: start; }
-.task-link a { font-size: 12px; color: var(--zj-ink); }
+.task-link a { font-size: var(--zj-text-caption, 12px); color: var(--zj-ink); }
 .editor-order, .editor-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .editor-cancel { margin-inline-start: auto; }
-.latest-version { padding: 8px 10px; border: 1px solid var(--zj-border); border-radius: 7px; font-size: 12px; }
+.latest-version { padding: 8px 10px; border: 1px solid var(--zj-border); border-radius: 7px; font-size: var(--zj-text-caption, 12px); }
 .latest-version summary { cursor: pointer; }
 .latest-version dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 10px; margin: 8px 0 0; }
 .latest-version dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }

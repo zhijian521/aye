@@ -204,14 +204,14 @@ defineExpose({ focusTask })
 .task-agenda, .agenda-section { display: grid; align-content: start; gap: 12px; min-inline-size: 0; }
 .task-agenda { gap: 16px; }
 .agenda-section-header { display: flex; align-items: center; gap: 8px; }
-.agenda-section h2 { font-size: 15px; font-weight: 400; margin: 0; }
+.agenda-section h2 { font-size: var(--zj-text-section, 15px); font-weight: 400; margin: 0; }
 .agenda-section-header { padding-block-end: 6px; border-block-end: 1px solid var(--zj-border); }
 .agenda-section-header span {
   padding: 1px 7px;
   border-radius: 1rem;
   background: var(--zj-border);
   color: var(--zj-muted);
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
   font-variant-numeric: tabular-nums;
 }
 .agenda-card { --zj-panel-padding: 12px; display: flex; flex-direction: column; gap: 8px; }
@@ -220,10 +220,10 @@ defineExpose({ focusTask })
 .agenda-task { display: grid; flex: 1; gap: 2px; min-inline-size: 0; overflow-wrap: anywhere; }
 .agenda-title { justify-self: start; text-align: start; border: 0; border-radius: 3px; padding: 1px 0; color: inherit; background: transparent; white-space: pre-wrap; overflow-wrap: anywhere; }
 .agenda-title:hover { text-decoration: underline; }
-.agenda-task span, .agenda-meta { color: var(--zj-muted); font-size: 12px; }
+.agenda-task span, .agenda-meta { color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 .agenda-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-block-start: auto; padding-block-start: 6px; border-block-start: 1px solid var(--zj-border); }
 .agenda-meta :deep(time) { font-variant-numeric: tabular-nums; }
-.agenda-meta :deep(.agenda-date-due) { color: var(--zj-ink); font-size: 13px; }
+.agenda-meta :deep(.agenda-date-due) { color: var(--zj-ink); font-size: var(--zj-text-control, 13px); }
 .agenda-meta :deep(.agenda-date-due.is-overdue) { color: var(--zj-status-danger-ink, #772c31); }
 .agenda-plan-action { --zj-icon-size: 15px; color: var(--zj-muted); }
 .agenda-plan-action:is(:hover, :focus-visible) { color: var(--zj-ink); }

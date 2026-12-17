@@ -32,8 +32,8 @@ withDefaults(defineProps<{
 .status-row { min-inline-size: 0; container-type: inline-size; }
 .status-row-content { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, var(--zj-status-row-badge-width, max-content)); align-items: center; gap: 4px 8px; padding: 9px 0; border-block-start: 1px solid var(--zj-border, #34423929); }
 .status-row-content > .zj-icon { grid-column: 1; grid-row: 1; }
-.status-row-copy { grid-column: 2; display: grid; gap: 2px; min-inline-size: 0; font-size: 13px; overflow-wrap: anywhere; }
-.status-row-copy small { color: var(--zj-ui-muted, #47554d); font-size: 11px; }
+.status-row-copy { grid-column: 2; display: grid; gap: 2px; min-inline-size: 0; font-size: var(--zj-text-control, 13px); overflow-wrap: anywhere; }
+.status-row-copy small { color: var(--zj-ui-muted, #47554d); font-size: var(--zj-text-fine, 11px); }
 .status-row-activity { grid-column: 2; display: flex; min-inline-size: 0; }
 .status-row-badge { grid-column: 3; grid-row: 1; justify-self: end; max-inline-size: min(8rem, 100%); }
 .status-row-content:not(:has(> .zj-icon)) { column-gap: 0; }

@@ -12,7 +12,7 @@ defineProps<{ title: string; description?: string }>()
 </template>
 
 <style scoped>
-.empty-state { min-width: 0; color: var(--zj-muted); text-align: center; font-size: 12px; overflow-wrap: anywhere; }
+.empty-state { min-width: 0; color: var(--zj-muted); text-align: center; font-size: var(--zj-text-caption, 12px); overflow-wrap: anywhere; }
 .empty-title, .empty-description { margin: 0; }
 .empty-icon { display: grid; place-items: center; margin-bottom: 7px; }
 .empty-icon :slotted(.zj-icon) { width: 21px; height: 21px; }

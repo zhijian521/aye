@@ -68,7 +68,7 @@ function selectAction(id: string) {
   width: 42px;
   height: 42px;
   overflow: hidden;
-  box-shadow: 0 4px 6px #1a1a1a56;
+  box-shadow: var(--zj-compact-shadow);
   background: var(--zj-inverse-surface);
   color: var(--zj-inverse-ink);
   border-radius: 50%;
@@ -76,11 +76,11 @@ function selectAction(id: string) {
 }
 .avatar :deep(img) { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
 h2, p { margin: 0; white-space: nowrap; font-weight: 400; }
-h2 { display: flex; align-items: center; gap: 6px; font-size: 16px; min-width: 0; }
+h2 { display: flex; align-items: center; gap: 6px; font-size: var(--zj-text-subtitle, 16px); min-width: 0; }
 h2, p { grid-column: 2; }
 h2:not(:has(+ p)) { grid-row: 1 / 3; }
 .name, .school, p { overflow: hidden; text-overflow: ellipsis; }
-small, p { color: var(--zj-muted); font-size: 12px; }
+small, p { color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 small.recorded { color: var(--zj-focus); }
 .school { flex: none; max-width: 42%; padding: 1px 6px; border-radius: 99px; background: var(--zj-panel-quiet-background); }
 .profile-actions { grid-column: 3; grid-row: 1 / 3; display: flex; gap: 2px; }

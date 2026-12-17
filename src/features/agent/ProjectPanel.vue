@@ -88,13 +88,13 @@ defineExpose({ focusPicker: () => chooseButton.value?.$el.focus() })
 <style scoped>
 .project-panel, .project-changes { display: grid; gap: var(--zj-space-md); min-inline-size: 0; }
 .project-panel p { margin: 0; overflow-wrap: anywhere; }
-.project-note, .project-changes p { color: var(--zj-muted); font-size: 13px; }
+.project-note, .project-changes p { color: var(--zj-muted); font-size: var(--zj-text-control, 13px); }
 .project-options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   gap: var(--zj-space-md);
 }
-.project-path { overflow-wrap: anywhere; user-select: text; font-size: 13px; }
+.project-path { overflow-wrap: anywhere; user-select: text; font-size: var(--zj-text-control, 13px); }
 .project-actions, .project-file-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--zj-space-sm); }
 .project-changes { padding-block-start: var(--zj-space-md); border-top: 1px solid var(--zj-border); }
 .project-files {

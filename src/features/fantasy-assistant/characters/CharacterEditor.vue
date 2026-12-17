@@ -242,12 +242,12 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
 .character-editor > :deep(.zj-dialog-frame > .zj-dialog-body) { flex: 1; }
 .character-editor :deep(.zj-dialog-header), .character-editor :deep(.zj-dialog-footer) { padding-block: 11px; align-items: center; }
 .character-editor :deep(.zj-dialog-close) { border-radius: 50%; box-shadow: var(--zj-button-secondary-shadow); }
-.character-editor :deep(.zj-dialog-title) { font-size: 14px; }
+.character-editor :deep(.zj-dialog-title) { font-size: var(--zj-text-body, 14px); }
 .character-editor form, .character-form { block-size: 100%; }
 .character-form { position: relative; container: character-form / inline-size; overflow-wrap: anywhere; }
 .editor-tabs { --zj-tabs-track-width: calc(50% - 8px); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; block-size: 100%; }
 .editor-tabs :deep([role="tabpanel"]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: 16px; }
-.game-id { display: flex; align-items: center; gap: 8px; position: absolute; inset: 0 0 auto auto; font-size: 13px; }
+.game-id { display: flex; align-items: center; gap: 8px; position: absolute; inset: 0 0 auto auto; font-size: var(--zj-text-control, 13px); }
 .game-id input { inline-size: 106px; min-block-size: 32px; text-align: center; }
 .capture-column { display: flex; flex-direction: column; min-height: 0; gap: 12px; overflow: auto; padding: 2px; }
 .capture-column, .draft-card { overscroll-behavior: contain; }
@@ -255,16 +255,16 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
 .draft-card::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .asset-panel { --zj-panel-padding: 0; min-block-size: 0; overflow: hidden; }
 .editor-actions :deep(.zj-button) { border-radius: 99px; }
-.no-asset { display: grid; place-items: center; min-block-size: 100%; margin: 0; color: var(--zj-muted); font-size: 13px; }
+.no-asset { display: grid; place-items: center; min-block-size: 100%; margin: 0; color: var(--zj-muted); font-size: var(--zj-text-control, 13px); }
 .character-basics { display: grid; grid-template-columns: 1fr 1fr 66px 1fr 1fr; gap: 8px; margin-block-end: 18px; }
 .character-basics > :not(input) { grid-column: span 2; }
 .character-basics > :nth-last-child(2) { grid-column: 1 / 4; }
 .character-basics > :last-child { grid-column: 4 / 6; }
 .character-basics :deep(.zj-field-label) { position: absolute; clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; }
-.character-basics :deep(input) { min-block-size: 31px; font-size: 13px; }
+.character-basics :deep(input) { min-block-size: 31px; font-size: var(--zj-text-control, 13px); }
 .character-basics input[type="number"] { text-align: center; padding-inline: 2px; }
 .editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; justify-content: end; }
-.editor-actions [role="alert"] { flex: 1 1 200px; font-size: 13px; color: var(--zj-status-danger-ink); }
+.editor-actions [role="alert"] { flex: 1 1 200px; font-size: var(--zj-text-control, 13px); color: var(--zj-status-danger-ink); }
 .editor-actions > :first-child:nth-last-child(3) { margin-inline-end: auto; }
 .quick-editor form { container: metrics / inline-size; }
 .quick-field { display: flex; gap: 8px; align-items: end; justify-content: center; }

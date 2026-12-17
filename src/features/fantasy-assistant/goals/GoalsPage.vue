@@ -231,12 +231,12 @@ onMounted(refresh)
 .filters :deep(.zj-field) { width: 156px; }
 .filters :deep(.zj-field-label) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 .filters :deep(.search-field) { width: min(100%, 220px); }
-.empty { padding: 22px; font-size: 14px; color: var(--zj-muted); }
+.empty { padding: 22px; font-size: var(--zj-text-body, 14px); color: var(--zj-muted); }
 .actions { justify-content: space-between; }
 .history-dialog :deep(.zj-dialog-frame) { max-block-size: min(740px, calc(100dvh - 34px)); }
 .log-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .log-form > :nth-child(n+3) { grid-column: 1 / -1; }
-[role=alert] { color: var(--zj-status-danger-ink); font-size: 13px; }
+[role=alert] { color: var(--zj-status-danger-ink); font-size: var(--zj-text-control, 13px); }
 @container goals (max-width: 680px) {
   .filters :deep(.segmented-control) { flex-basis: 100%; }
   .filters :deep(.segment-option) { flex: 1; }

@@ -15,14 +15,14 @@ defineProps<{ percent: number | null }>()
   overflow: hidden;
   border-radius: 99px;
   background: var(--zj-control-track);
-  box-shadow: var(--zj-inset-shadow), inset 0 2px 3px #0002, 0 1px 0 #fff2;
+  box-shadow: var(--zj-inset-shadow);
 }
 .fill {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(#fff5, #fff1 44%, transparent 50%, #0002), var(--zj-focus);
-  box-shadow: inset 0 1px 1px #fff6, inset 0 -1px 1px #0003, 1px 0 2px #0002;
+  background: var(--zj-button-primary-light), var(--zj-focus);
+  box-shadow: var(--zj-compact-shadow);
 }
 @media (forced-colors: active) {
   .track { border: 1px solid CanvasText; }

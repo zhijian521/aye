@@ -65,13 +65,13 @@ const price = computed(() => props.point.currency === 'coin' ? compactCoins(prop
 .market-head { align-items: start; }
 .market-head img { object-fit: contain; flex: none; }
 .market-heading { flex: 1; min-width: 0; }
-.market-heading h2 { font-size: 15px; font-weight: 400; margin: 0; }
-.market-heading p, .market-note, .market-foot small { margin: 0; font-size: 12px; color: var(--zj-muted); }
+.market-heading h2 { font-size: var(--zj-text-section, 15px); font-weight: 400; margin: 0; }
+.market-heading p, .market-note, .market-foot small { margin: 0; font-size: var(--zj-text-caption, 12px); color: var(--zj-muted); }
 .market-history { border-radius: 50%; padding-inline: 6px; flex: none; }
-.market-quote { border-radius: var(--zj-radius); background: #323d361c; padding: 6px 8px; font-variant-numeric: tabular-nums; }
+.market-quote { border-radius: var(--zj-radius); background: var(--zj-control-track); padding: 6px 8px; font-variant-numeric: tabular-nums; }
 .market-quote > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
-.market-price { font-size: 18px; }
-.market-change { font-size: 12px; color: var(--zj-muted); }
+.market-price { font-size: var(--zj-text-heading, 18px); }
+.market-change { font-size: var(--zj-text-caption, 12px); color: var(--zj-muted); }
 .market-quote[data-tone='up'] { --quote-color: var(--zj-status-danger-ink); }
 .market-quote[data-tone='down'] { --quote-color: var(--zj-status-success-ink); }
 .market-change, .market-spark { color: var(--quote-color, var(--zj-muted)); }

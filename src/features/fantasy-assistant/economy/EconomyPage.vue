@@ -495,8 +495,8 @@ watch([accountHistory, historyMonth], loadAccountHistory)
 .economy-panel { padding: 16px; overflow-wrap: anywhere; }
 .economy-form { padding: 0; }
 .economy-panel :is(h2, p) { margin: 0; }
-.economy-panel h3 { margin: 0 0 5px; font-size: 14px; }
-.economy-panel h2 { font-size: 17px; font-weight: 400; }
+.economy-panel h3 { margin: 0 0 5px; font-size: var(--zj-text-body, 14px); }
+.economy-panel h2 { font-size: var(--zj-text-title, 17px); font-weight: 400; }
 .economy-controls, .economy-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .economy-cards, .economy-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px; }
 .economy-fields { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
@@ -509,13 +509,13 @@ watch([accountHistory, historyMonth], loadAccountHistory)
 .economy-page { container: economy / inline-size; }
 .economy-stats { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; }
 .economy-stats div { flex: 1 1 60px; }
-.economy-stats dt { font-size: 12px; color: var(--zj-muted); }
-.economy-stats dd { margin: 4px 0 0; font-size: 17px; font-variant-numeric: tabular-nums; }
+.economy-stats dt { font-size: var(--zj-text-caption, 12px); color: var(--zj-muted); }
+.economy-stats dd { margin: 4px 0 0; font-size: var(--zj-text-title, 17px); font-variant-numeric: tabular-nums; }
 .economy-shortcuts, .economy-prices { display: grid; gap: 10px; }
 .economy-shortcuts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 108px), 1fr)); }
 .economy-prices { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
 .economy-shortcuts button { display: grid; justify-items: start; gap: 5px; padding: 10px; border: 1px solid var(--zj-border); border-radius: var(--zj-radius); background: transparent; color: inherit; cursor: pointer; text-align: start; }
-.economy-shortcuts button:hover { background: #ffffff25; }
+.economy-shortcuts button:hover { background: var(--zj-menu-hover); }
 .economy-shortcuts small { color: var(--zj-muted); }
 .economy-card-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
 .economy-account-detail { display: grid; gap: 12px; align-items: start; }

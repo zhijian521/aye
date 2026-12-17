@@ -116,7 +116,7 @@ function normalizeCount(value: number | null) {
   gap: calc(var(--_dot-pitch) - var(--_dot-size));
   padding-block-end: 5px;
   border-block-end: 1px solid var(--_chart-edge);
-  background-image: radial-gradient(circle at center, #7785912c .65px, transparent .9px);
+  background-image: radial-gradient(circle at center, var(--zj-chart-grid, #7785912c) .65px, transparent .9px);
   background-size: 100% var(--_dot-pitch);
   background-position: center bottom;
   background-repeat: repeat-y;
@@ -128,7 +128,7 @@ function normalizeCount(value: number | null) {
 }
 .dot-stack.is-current::after {
   content: ''; position: absolute; inset-block-end: -4px; inset-inline-start: calc(50% - 3px);
-  inline-size: 7px; block-size: 7px; border: 1px solid #69763c; border-radius: 50%; background: var(--_now-accent);
+  inline-size: 7px; block-size: 7px; border: 1px solid var(--zj-chart-current-edge, #69763c); border-radius: 50%; background: var(--_now-accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--_now-accent), transparent 48%);
 }
 .current-marker {

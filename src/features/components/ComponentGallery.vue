@@ -68,10 +68,10 @@ watch([categoryStart, () => props.categoryId, () => props.navigationRequest], as
 <style scoped>
 .component-gallery { display: grid; gap: 24px; min-inline-size: 0; max-inline-size: 1080px; margin-inline: auto; }
 .category-start { display: grid; gap: 14px; min-inline-size: 0; container-type: inline-size; }
-.directory-count { color: var(--zj-ui-muted); white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; }
+.directory-count { color: var(--zj-ui-muted); white-space: nowrap; font-size: var(--zj-text-caption, 12px); font-variant-numeric: tabular-nums; }
 .jump-index { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; scroll-margin-block-start: 12px; }
 .jump-index:focus-visible { outline: 2px solid var(--zj-focus); outline-offset: 4px; border-radius: 4px; }
-.jump-label { display: inline-flex; align-items: center; gap: 5px; color: var(--zj-ui-muted); white-space: nowrap; font-size: 12px; }
+.jump-label { display: inline-flex; align-items: center; gap: 5px; color: var(--zj-ui-muted); white-space: nowrap; font-size: var(--zj-text-caption, 12px); }
 .jump-label .zj-icon, .index-return .zj-icon { inline-size: 13px; block-size: 13px; }
 .jump-links { display: flex; flex: 1 1 14rem; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; min-inline-size: 0; list-style: none; }
 .jump-link, .index-return {
@@ -79,7 +79,7 @@ watch([categoryStart, () => props.categoryId, () => props.navigationRequest], as
   align-items: center;
   min-block-size: 28px;
   border-radius: var(--zj-control-radius-inner);
-  font-size: 12px;
+  font-size: var(--zj-text-caption, 12px);
   text-decoration: none;
   transition: background-color var(--zj-motion-fast) var(--zj-motion-ease);
 }

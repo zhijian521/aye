@@ -222,27 +222,27 @@ onMounted(() => {
 .capture-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
 .ghost-test { display: grid; justify-items: start; gap: 6px; }
 .ghost-test > :first-child { justify-self: stretch; }
-.capture-note, .capture-empty, .map-empty small { color: var(--zj-muted); font-size: 12px; }
+.capture-note, .capture-empty, .map-empty small { color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 .capture-empty { display: grid; place-items: center; min-block-size: clamp(240px, 50dvh, 480px); padding: 12px; text-align: center; }
 .capture-line, .capture-detail, .reminder-types, .map-item + .map-item { padding-block-start: 10px; border-block-start: 1px solid var(--zj-border); }
 .reminder-summary { cursor: pointer; }
 .reminder-entry details[open] > :not(summary) { margin-block-start: 8px; }
-.transcript { padding: 8px; border-radius: 6px; background: color-mix(in srgb, var(--zj-ink) 7%, transparent); font-size: 12px; white-space: pre-wrap; max-block-size: 12rem; overflow: auto; scrollbar-width: none; }
+.transcript { padding: 8px; border-radius: 6px; background: color-mix(in srgb, var(--zj-ink) 7%, transparent); font-size: var(--zj-text-caption, 12px); white-space: pre-wrap; max-block-size: 12rem; overflow: auto; scrollbar-width: none; }
 .reminder-history { padding: 0; list-style: none; }
 .reminder-entry, .reminder-type { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 8px; padding-block: 6px; }
 .reminder-entry + .reminder-entry, .reminder-item + .reminder-item { border-block-start: 1px solid var(--zj-border); }
 .reminder-type { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
 .reminder-copy { display: grid; justify-items: start; gap: 4px; min-inline-size: 0; }
-.reminder-copy small { color: var(--zj-muted); font-size: 12px; }
+.reminder-copy small { color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 .reminder-types { padding-block-start: 0; }
 .reminder-picker { margin: 0 0 8px 40px; }
 .reminder-portrait { inline-size: 32px; block-size: 32px; border-radius: 7px; background: color-mix(in srgb, var(--zj-ink) 8%, transparent); object-fit: contain; }
 .reminder-summary { padding-block: 3px; }
-.reminder-summary time { float: inline-end; color: var(--zj-muted); font-size: 12px; }
-.reminder-place { display: block; margin-inline-start: 16px; font-size: 13px; }
+.reminder-summary time { float: inline-end; color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
+.reminder-place { display: block; margin-inline-start: 16px; font-size: var(--zj-text-control, 13px); }
 .map-title, .map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .map-item { display: grid; gap: 8px; min-width: 0; }
-.map-legend i { flex: none; inline-size: 12px; block-size: 10px; border-radius: 2px; border: 1px solid #b32c4a; background: #b32c4a55; }
+.map-legend i { flex: none; inline-size: 12px; block-size: 10px; border-radius: 2px; border: 1px solid var(--mh-map-legend-edge); background: var(--mh-map-range-fill); }
 .map-likely i { border-color: var(--mh-map-likely-edge, #fff0ab); background: var(--mh-map-likely-fill, #c444337a); }
 .map-empty { display: grid; align-content: center; justify-items: center; gap: 6px; min-block-size: clamp(240px, 50dvh, 480px); padding: 12px; border-radius: 8px; text-align: center; }
 @container recognition (min-width: 650px) {

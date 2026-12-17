@@ -159,10 +159,10 @@ onUnmounted(() => clearTimeout(timer))
 .segment-examples { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: start; }
 .dark-segment-example { justify-self: start; }
 .compact-tab-example { inline-size: min(100%, 280px); }
-.button-example-label { color: var(--zj-ui-muted); font-size: 12px; }
+.button-example-label { color: var(--zj-ui-muted); font-size: var(--zj-text-caption, 12px); }
 .control-actions { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
 .control-example :is(.zj-field, .control-form) { inline-size: min(100%, 320px); }
 .control-form { display: grid; justify-items: start; gap: 10px; }
 .price-example { inline-size: 100%; }
-.control-example p { margin: 0; color: var(--zj-muted); font-size: 12px; overflow-wrap: anywhere; }
+.control-example p { margin: 0; color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); overflow-wrap: anywhere; }
 </style>

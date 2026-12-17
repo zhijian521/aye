@@ -145,7 +145,6 @@ const requestWeb: AccountServiceTransport = async ({ origin, operation, body, to
 export function createAccount({ device, sameOrigin, transport }: { device: string; sameOrigin: boolean; transport?: AccountServiceTransport }) {
   const user = shallowRef<Identity>()
   const sessionId = ref(0)
-  const lockWorkspace = ref(0)
   const sessionNoticeKey = ref<'account.serverChanged' | 'account.sessionExpired' | 'account.signOutUnconfirmed'>()
   const sessionNotice = computed(() => sessionNoticeKey.value ? t(sessionNoticeKey.value) : '')
   const clearSessionNotice = () => { sessionNoticeKey.value = undefined }
@@ -183,15 +182,14 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     catch { /* 本地存储不可用时仍可在当前窗口继续使用副本。 */ }
   }
 
-  function clear(expired = false) {
+  function clear() {
     providerRevision.value = undefined
-    if (!expired) lockWorkspace.value++
     if (credential) forgetSession(workspaceOrigin.value, credential)
-    sessionId.value++
     credential = undefined
     rolling = false
     nextActivity = 0
     user.value = undefined
+    sessionId.value++
   }
 
   function changeOrigin(origin: string) {
@@ -231,7 +229,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     const { status, data } = await send<T & { code?: unknown; error?: unknown }>({ ...options, origin: serviceOrigin.value, operation, ...auth })
     if (current !== sessionId.value) throw new Error(t('account.sessionChanged'))
     if (status === 401 && auth) {
-      clear(true)
+      clear()
       sessionNoticeKey.value = 'account.sessionExpired'
     }
     if (status === 404 && operation === 'exchangeTodos') throw new AccountHttpError(status, t('todos.archiveUnavailable'))
@@ -376,7 +374,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
 
   return {
     user, sessionId, sessionNotice, clearSessionNotice, serviceOrigin, available, sameOrigin, workspaceOwner,
-    projectTodos, projectTodosArchive, lockWorkspace, providerRevision,
+    projectTodos, projectTodosArchive, providerRevision,
     inspectTodos: () => request<{ version: number; tasks: number; archives: number; historyBytes: number }>('exchangeTodos', { body: { inspect: true } }),
     todoExchange(generation: number): import('../../contracts/todo-exchange').Exchange {
       return {

@@ -664,10 +664,12 @@ fn initial_board_is_available_before_history_and_resumes_after_restart() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("initial.db");
     let mut db = open(&path).unwrap();
+    let origin = "https://workspace.example.test";
+    let owner = json!([origin, "owner"]).to_string();
     let auth = execute(
         &mut db,
         &json!({"op":"select","mode":"account"}),
-        Some("owner"),
+        Some(&owner),
     )
     .unwrap();
     let lease = &auth["lease"];
@@ -702,6 +704,10 @@ fn initial_board_is_available_before_history_and_resumes_after_restart() {
     );
     drop(db);
     let mut db = open(&path).unwrap();
+    let resume = json!({"op":"select","mode":"resume","origin":origin});
+    let offline = execute(&mut db, &resume, None).unwrap();
+    assert_eq!(offline["owner"], owner);
+    assert_eq!(offline["lease"], *lease);
     assert_eq!(execute(&mut db, &request, None).unwrap(), result["cursor"]);
     let export = json!({"op":"export","lease":lease});
     let partial = execute(&mut db, &export, None).unwrap();
@@ -717,4 +723,9 @@ fn initial_board_is_available_before_history_and_resumes_after_restart() {
     assert_eq!(full["partial"], false);
     assert_eq!(full["payload"]["board"]["projects"][0]["tasks"][0], task);
     assert_eq!(full["payload"]["history"][0]["snapshot"], done);
+
+    let other = json!({"op":"select","mode":"resume","origin":"https://other.example.test"});
+    assert_eq!(execute(&mut db, &other, None).unwrap()["id"], "guest");
+    assert_eq!(execute(&mut db, &export, None), Err(Error::Changed));
+    assert_eq!(execute(&mut db, &resume, None).unwrap()["id"], "guest");
 }

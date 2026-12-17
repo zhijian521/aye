@@ -2778,12 +2778,18 @@ test('offline desktop guest archives and restores without sending any requests t
 
 test('desktop data settings require opt-in and pause task uploads without losing the guest list', { tag: ['@account','@settings','@bookmarks'] }, async ({page}) => {
   await page.setViewportSize({width:700,height:600})
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   const user = {id:'fixture',username:'owner',nickname:'测试用户',role:'member'}
   const calls:string[]=[]
   const settings:Record<string,boolean> = {}
   const objects=new Map<string,unknown>()
+  const backups: { id: string; created: string }[] = []
+  const exports: { modules: string[]; drafts: boolean }[] = []
   let selected='guest'
-  await page.exposeFunction('testWorkspace', (command: string, req: {op:string; operation:string; origin:string; kind:string; mode:string; data:unknown; existingOnly:boolean; settings:Record<string,boolean>;body?:{inspect:boolean}}) => {
+  await page.exposeFunction('testWorkspace', (command: string, req: {
+    op: string; operation: string; origin: string; kind: string; mode: string; data: unknown; existingOnly: boolean
+    settings: Record<string, boolean>; body?: { inspect: boolean }; modules: string[]; drafts: boolean
+  }) => {
     if(command==='request_aye_account') {
       calls.push(req.operation)
       if(req.operation==='login') return {status:200,data:{user,token:'w'.repeat(43)}}
@@ -2798,7 +2804,18 @@ test('desktop data settings require opt-in and pause task uploads without losing
     if(req.op==='writeObject') { objects.set(key,req.data);return 1 }
     if(req.op==='readObject') return objects.has(key)?{version:1,data:objects.get(key)}:null
     if(req.op==='board')return {revision:0,projects:[]}
-    if(req.op==='spaces')return {choices:[{id:'guest',label:''}],backups:[],modules:[],bytes:0,tasks:selected==='guest'?5:12,archives:0,pending:0,downloaded:0}
+    if (req.op === 'spaces') return {
+      choices: [{ id: 'guest', label: '' }], backups: selected === 'guest' ? [] : backups,
+      modules: ['notes', 'bookmarks', 'habits'], bytes: 10240, tasks: selected === 'guest' ? 5 : 12,
+      archives: 14, pending: selected === 'guest' ? 0 : 21, downloaded: 0,
+    }
+    if (req.op === 'snapshot' && selected === 'account') backups.push({ id: 'one', created: '2026-11-01T08:00:00Z' })
+    if (req.op === 'storedBackup') return { id: 'one' }
+    if (req.op === 'inspectBackup') return { tasks: 12, archives: 14, modules: ['todos'] }
+    if (req.op === 'export') {
+      exports.push({ modules: req.modules, drafts: req.drafts })
+      return { version: 1 }
+    }
     if(req.op==='archive')return 0
     if(req.op==='preferences'){Object.assign(settings,req.settings);return settings}
     if(req.op==='receive')return {changed:false}
@@ -2825,17 +2842,78 @@ test('desktop data settings require opt-in and pause task uploads without losing
   await dialog.getByRole('button',{name:'登录工作台'}).press('Enter')
   await page.getByRole('button',{name:'我的账号：测试用户',exact:true}).first().click()
   const panel=page.getByRole('region',{name:'数据与同步'})
-  await expect(panel.getByText(/活动清单 5 条/)).toBeVisible()
+  const activeTasks = panel.getByRole('region', { name: '活动待办' })
+  const sync = panel.getByRole('region', { name: '云端同步' })
+  const backup = panel.getByRole('region', { name: '本机备份' })
+  await expect(activeTasks).toContainText('5')
+  await expect(panel.getByRole('switch', { name: '笔记' })).toHaveCount(0)
   expect(calls).toEqual(['login'])
   await panel.getByRole('button',{name:'查看账号空间'}).press('Enter')
   await expect(panel.getByText(/云端有 12 条/)).toBeVisible()
   expect(selected).toBe('guest')
   await panel.getByRole('button',{name:'进入账号空间'}).click()
   await expect.poll(()=>calls.filter(op=>op==='exchangeTodos').length).toBeGreaterThanOrEqual(2)
-  await panel.getByText('暂停所有同步，保留待传数据').click()
+  await expect(activeTasks).toContainText('12')
+  await expect(sync.getByText(/待上传 21 条/)).toBeVisible()
+  const todoSwitch = sync.getByRole('switch', { name: '待办、日历与归档', exact: true })
+  await expect(todoSwitch).toBeChecked()
+  await sync.getByRole('button', { name: '暂停同步' }).press('Enter')
   await expect.poll(()=>settings.paused).toBe(true)
+  await expect(todoSwitch).toBeDisabled()
+  await expect(sync.getByRole('button', { name: '立即核对' })).toBeDisabled()
+  await sync.getByRole('radio', { name: '近三个月' }).press('Space')
+  await expect.poll(() => settings.recentOnly).toBe(true)
+  await backup.getByRole('radio', { name: '10 份' }).press('Space')
+  await expect.poll(() => settings.tenBackups).toBe(true)
+  await backup.getByRole('switch', { name: '每天自动备份', exact: true }).press('Space')
+  await expect.poll(() => settings.automaticBackup).toBe(true)
+  await backup.getByRole('button', { name: '立即备份' }).press('Enter')
+  await expect(panel.getByRole('region', { name: '恢复点' })).toContainText('1')
+  await backup.getByText('查看恢复点').press('Enter')
+  await backup.getByRole('button', { name: /2026/ }).click()
+  const preview = page.getByRole('dialog', { name: '导入备份' })
+  await expect(preview.getByText(/活动清单 12 条/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(preview).toBeHidden()
+  const openExport = backup.getByRole('button', { name: '导出备份' })
+  const exportDialog = page.getByRole('dialog', { name: '导出备份' })
+  await expect(panel.getByRole('checkbox')).toHaveCount(0)
+  await openExport.press('Enter')
+  await expect(exportDialog.getByText(/备份仅包含已下载记录/)).toBeVisible()
+  await exportDialog.getByRole('checkbox', { name: '笔记' }).press('Space')
+  await expect(exportDialog.getByRole('checkbox', { name: '包含草稿' })).toHaveCount(0)
+  for (const name of ['待办、日历与归档', '习惯与打卡', '书签']) {
+    await exportDialog.getByRole('checkbox', { name }).press('Space')
+  }
+  const save = exportDialog.getByRole('button', { name: '导出备份' })
+  await expect(save).toBeDisabled()
+  await expect(exportDialog.getByText(/备份仅包含已下载记录/)).toBeHidden()
+  await exportDialog.getByRole('checkbox', { name: '书签' }).press('Space')
+  const download = page.waitForEvent('download')
+  await save.press('Enter')
+  expect((await download).suggestedFilename()).toMatch(/^aye-workspace-.*\.json$/)
+  await expect(exportDialog).toBeHidden()
+  await expect(openExport).toBeFocused()
+  expect(exports).toEqual([{ modules: ['bookmarks'], drafts: false }])
+  await expect(todoSwitch).toBeChecked()
+  await expect(sync.getByRole('switch', { name: '书签', exact: true })).not.toBeChecked()
   expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true)
+  const inColumns = () => panel.evaluate(el => {
+    const [left, right] = [...el.querySelectorAll('h3')].map(item => item.getBoundingClientRect())
+    return left.right < right.left && Math.abs(left.top - right.top) < 3
+  })
+  expect(await inColumns()).toBe(false)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect.poll(inColumns).toBe(true)
+  const details = panel.getByText('同步与备份说明', { exact: true })
+  const anchor = await details.evaluate(el => el.getBoundingClientRect().left)
+  await details.press('Enter')
+  await expect(panel.getByText(/本机默认保留最近 5 份恢复点/)).toBeVisible()
+  expect(await details.evaluate(el => el.getBoundingClientRect().left)).toBe(anchor)
+  await details.press('Enter')
+  await sync.getByRole('button', { name: '恢复同步' }).click()
+  await expect(todoSwitch).toBeEnabled()
   await panel.getByRole('button',{name:'返回本机空间'}).click()
-  await expect(panel.getByText(/活动清单 5 条/)).toBeVisible()
+  await expect(activeTasks).toContainText('5')
   expect(calls.every(op=>op==='login'||op==='exchangeTodos')).toBe(true)
 })

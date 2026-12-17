@@ -50,9 +50,9 @@ const todoSession = computed(() => {
 })
 const workspace = desktop && (import.meta.env.MODE !== 'e2e' || Reflect.has(window, 'testWorkspace')) ? createWorkspace(requestWorkspace) : undefined
 if (workspace) {
-  const origin = () => account.serviceOrigin.value || window.location.origin
-  void workspace.select('resume', { origin: origin() })
-  watch(account.lockWorkspace, () => { void workspace.select('local') }, { flush: 'sync' })
+  void workspace.select('resume', { origin: account.serviceOrigin.value || window.location.origin })
+  // 退出登录只停止在线同步。切换服务才离开当前服务的本机副本。
+  watch(account.serviceOrigin, () => { void workspace.select('local') }, { flush: 'sync' })
 }
 const alarms = createAlarms(workspace)
 const alarmMessages = createMessageQueue()

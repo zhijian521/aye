@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { expect, test, type Locator, type Page, type BrowserContext } from '@playwright/test'
 
 import type { Bookmark, BookmarkChange } from '../src/contracts/bookmarks'
@@ -296,6 +296,172 @@ async function signIn(page: Page, username: string) {
   await dialog.getByRole('button', { name: '登录工作台' }).click()
   await expect(dialog).toBeHidden()
 }
+
+test('desktop sign-out keeps synced data editable offline and only the original account can resume uploads',
+  { tag: ['@account', '@home-tasks', '@home-notes', '@todos', '@notes', '@bookmarks', '@habits'] }, async ({ page }) => {
+  const origin = 'https://workspace.example.test'
+  const markdown = '离线可读的正文'
+  const note = { id: randomUUID(), title: '同步笔记', kind: 'document', hash: createHash('sha256').update(markdown).digest('hex'),
+    updatedAt: Date.now(), deletedAt: null, parentId: null }
+  const task = { id: randomUUID(), title: '同步待办', description: '', dueDate: '2020-01-01', completed: false }
+  const project = { id: randomUUID(), title: '工作', archived: false, tasks: [task] }
+  const habit = { type: 'goal', habitId: randomUUID(), value: { title: '同步习惯', period: 'week', unit: 'times', target: 3, paused: false, position: 0 } }
+  const remote: Bookmark[] = [{ id: randomUUID(), title: '同步书签', url: 'https://example.org/' }]
+  const objects = new Map<string, { version: number; data: unknown }>()
+  const calls: string[] = []
+  let selected = 'guest'
+  let downloaded = false
+  let delayTotals = false
+  let releaseTotals: (() => void) | undefined
+  let delayStats = false
+  let releaseStats: (() => void) | undefined
+  await page.exposeFunction('testWorkspace', (command: string, req: {
+    op: string; operation: string; mode: string; origin: string; user: string; lease: string
+    kind: string; version: number; data: unknown; body: { username: string; changes: BookmarkChange[]; inspect?: boolean }
+  }) => {
+    if (command === 'request_aye_account') {
+      calls.push(req.operation)
+      const ok = (data: unknown) => ({ status: 200, data })
+      if (req.operation === 'login') {
+        const { username } = req.body
+        return ok({ user: { id: username, username, nickname: username, role: 'member' }, rolling: true, protectedToken: [1, 2] })
+      }
+      if (req.operation === 'readNotesCatalog') return ok({ revision: 1, entries: [note] })
+      if (req.operation === 'readNoteBody') return ok({ markdown })
+      if (req.operation === 'readHabitChanges') return ok({ status: 'ready', revision: 1, reset: true, nextOffset: null, changes: [habit] })
+      if (req.operation === 'exchangeTodos' && req.body.inspect && delayTotals) {
+        return new Promise(resolve => {
+          releaseTotals = () => resolve(ok({ version: 1, tasks: 99, archives: 0, historyBytes: 0 }))
+        })
+      }
+      if (req.operation === 'exchangeTodos') return ok(req.body.inspect ? { version: 1, tasks: 1, archives: 0, historyBytes: 0 }
+        : { status: 'ready', through: 1, next: null, entries: [] })
+      if (req.operation === 'updateBookmarks') {
+        for (const change of req.body.changes) if (change.type === 'add') remote.push(change.bookmark)
+      }
+      return ok({ bookmarks: remote })
+    }
+    if (req.op === 'select') {
+      if (req.mode === 'account') selected = req.user === 'alice' && req.origin === origin ? 'alice' : 'guest'
+      if (req.mode === 'local' || (req.mode === 'resume' && req.origin !== origin)) selected = 'guest'
+      return { id: selected, lease: selected, owner: selected === 'guest' ? null : JSON.stringify([origin, selected]),
+        settings: selected === 'guest' ? {} : { todos: true, notes: true, habits: true, bookmarks: true }, imported: ['board'] }
+    }
+    if (req.lease !== selected) throw new Error('changed')
+    const key = selected + '/' + req.kind
+    if (req.op === 'readObject') return objects.get(key) ?? null
+    if (req.op === 'writeObject') {
+      objects.set(key, { version: req.version + 1, data: req.data })
+      return req.version + 1
+    }
+    const active = selected === 'alice' && downloaded
+    if (req.op === 'board') return { revision: Number(active), projects: active ? [project] : [] }
+    if (req.op === 'spaces') {
+      const stats = { choices: [], backups: [], modules: [], bytes: 0, tasks: Number(active), archives: 0, pending: 0, downloaded: 0 }
+      if (delayStats && active) return new Promise(resolve => { releaseStats = () => resolve(stats) })
+      return stats
+    }
+    if (req.op === 'cursor') return { since: Number(active) }
+    if (req.op === 'receive') { downloaded = true; return { changed: !active } }
+    if (req.op === 'archive') return 0
+    return null
+  })
+  await page.addInitScript(origin => {
+    localStorage.setItem('aye.account.service-origin', origin)
+    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } }, transformCallback: () => 1,
+      invoke: async (command: string, args: { request: unknown }) => ['workspace_data', 'request_aye_account'].includes(command)
+        ? Reflect.get(window, 'testWorkspace')(command, args.request) : command === 'plugin:event|listen' ? 1 : false,
+    } })
+  }, origin)
+  const item = home(page).getByRole('checkbox', { name: task.title })
+  const recent = home(page).getByRole('button', { name: /^同步笔记/ })
+  const link = (title: string) => bookmarks(page).getByRole('button', { name: title, exact: true })
+  const settings = page.getByRole('region', { name: '数据与同步' })
+  const signOut = async (name: string) => {
+    await page.getByRole('button', { name: '我的账号：' + name }).press('Enter')
+    if (name === 'alice') {
+      const compare = settings.getByRole('button', { name: '核对云端数量' })
+      await compare.press('Enter')
+      await expect(settings.getByText(/云端有 1 条/)).toBeVisible()
+      delayTotals = true
+      await compare.press('Enter')
+      await expect.poll(() => !!releaseTotals).toBe(true)
+      delayTotals = false
+    }
+    await page.getByRole('button', { name: '退出登录' }).press('Enter')
+    await expect(page.getByText('未登录', { exact: true })).toBeVisible()
+    await expect.poll(() => calls.at(-1)).toBe('logout')
+    expect(await page.evaluate(() => localStorage.getItem('aye.account.session'))).toBeNull()
+    await expect(settings.getByText(/云端有 1 条/)).toBeHidden()
+    if (name === 'alice') {
+      try {
+        await expect(settings.getByRole('button', { name: '返回本机空间' })).toBeEnabled()
+        await expect(settings.getByRole('button', { name: '立即备份' })).toBeEnabled()
+      } finally {
+        releaseTotals?.()
+        releaseTotals = undefined
+      }
+      await expect(settings.getByRole('button', { name: '立即核对' })).toBeDisabled()
+      await expect(settings.getByText(/云端有 99 条|当前连接或会话已更改/)).toBeHidden()
+    }
+    await page.getByRole('button', { name: '工作台', exact: true }).press('Enter')
+  }
+  await page.goto('/')
+  await addBookmark(page, '访客书签')
+  await signIn(page, 'alice')
+  await expect(item).toBeVisible()
+  await expect(link('同步书签')).toBeVisible()
+  await navigation(page).getByRole('button', { name: '笔记文档' }).press('Enter')
+  await expect.poll(() => objects.get('alice/notes')?.data).toMatchObject({ bodies: { [note.hash]: markdown } })
+  await navigation(page).getByRole('button', { name: '首页', exact: true }).press('Enter')
+  await expect(recent).toBeVisible()
+  await signOut('alice')
+  const offline = calls.length
+  await expect(item).toBeVisible()
+  await expect(recent).toBeVisible()
+  await expect(link('同步书签')).toBeVisible()
+  await expect(link('访客书签')).toBeHidden()
+  await addBookmark(page, '退出后新增')
+  await page.reload()
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(item).toBeVisible()
+  await expect(link('退出后新增')).toBeVisible()
+  await recent.press('Enter')
+  await expect(page.getByLabel('Markdown 正文')).toContainText(markdown)
+  await navigation(page).getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+  await page.getByRole('radio', { name: '习惯', exact: true }).press('Space')
+  await expect(page.getByRole('article', { name: '同步习惯' })).toBeVisible()
+  await navigation(page).getByRole('button', { name: '首页', exact: true }).press('Enter')
+  expect(calls.slice(offline)).toEqual([])
+  await signIn(page, 'bob')
+  await expect(link('访客书签')).toBeVisible()
+  await expect(link('退出后新增')).toBeHidden()
+  await expect(item).toBeHidden()
+  await expect(recent).toBeHidden()
+  await signOut('bob')
+  expect(calls.slice(offline)).toEqual(['login', 'logout'])
+  await signIn(page, 'alice')
+  await expect.poll(() => remote.map(item => item.title)).toEqual(['同步书签', '退出后新增'])
+  await signOut('alice')
+  await expect(link('退出后新增')).toBeVisible()
+  delayStats = true
+  const rail = page.getByRole('navigation', { name: '一级导航' })
+  await rail.getByRole('button', { name: '设置', exact: true }).press('Enter')
+  await page.getByRole('button', { name: '账号', exact: true }).press('Enter')
+  await expect.poll(() => !!releaseStats).toBe(true)
+  try {
+    await page.evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'aye.account.service-origin', newValue: 'https://other.example.test' })))
+    await expect(settings.getByRole('region', { name: '活动待办' })).toContainText('0')
+  } finally {
+    releaseStats?.()
+  }
+  await expect(settings.getByRole('button', { name: '立即备份' })).toBeEnabled()
+  await expect(settings.getByText('当前会话已更改，请重试。')).toBeHidden()
+  await rail.getByRole('button', { name: '工作台', exact: true }).press('Enter')
+  await expect(link('访客书签')).toBeVisible()
+  await expect(link('退出后新增')).toBeHidden()
+})
 
 test('home bookmarks import, open, edit, delete and reorder without a separate settings page', { tag: '@bookmarks' }, async ({ page, context }) => {
   // Initial popup navigation is routed on the context, not the opener page.

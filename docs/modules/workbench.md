@@ -25,7 +25,8 @@
 - 桌面开发版的同源登录由原生端经 Vite 代理发送。旧 Cookie 会话可继续恢复，首次访问账号的模型服务配置时按提示退出再登录。原生端依据成功的登录或会话校验结果确认身份，退出与会话过期时作废，改动时联测 Agent。[账号客户端](../../src-tauri/src/account.rs)
 - 按[退出登录与空间切换](../local-first.md#退出登录与空间切换)验证桌面工作区。显式退出后保留当前空间的离线读写，重启时不得恢复已清除的凭据。检查重新登录、切换账号、更换服务和手动返回本机空间。
 - [账号入口](../../src/app/WorkspaceProfileEntry.vue)在侧栏展开时位于顶部，收起后移到顶栏。未登录打开登录框，已登录进入「设置 → 账号」。[顶栏状态](../../src/app/WorkspaceSyncIndicator.vue)按上下文显示，首页对应书签，笔记页对应笔记，其余使用清单与习惯状态。
-- 桌面端的[数据与同步](../../src/features/project-todos/WorkspaceSettings.vue)分为「云端同步」和「本机备份」。模块开关控制同步，点击「导出备份」后单独选择文件内容，导出选择不会改变同步偏好。网页预览使用[数据同步](../../src/features/project-todos/ProjectSyncSettings.vue)。
+- 桌面端的[数据与同步](../../src/features/project-todos/WorkspaceSettings.vue)默认显示当前空间、数据量、同步和备份状态。暂停或恢复同步、立即备份和返回本机空间可直接操作。待传数据、同步失败、冲突及备份范围警告在收起时仍可见。
+- 「同步设置」包含模块开关、归档下载范围和云端数量核对。「备份管理」包含自动备份、恢复点和导入导出。导出内容独立选择，不影响同步偏好。网页预览使用[数据同步](../../src/features/project-todos/ProjectSyncSettings.vue)。
 - 运行 `npm run test:module -- account`，覆盖注册、登录、资料修改、服务切换及权限入口。修改共用会话或 API 操作时，按消费者补测管理中心、待办、习惯、笔记与书签，并运行服务端检查。涉及桌面操作映射时加 Windows 检查。
 
 ## 管理中心

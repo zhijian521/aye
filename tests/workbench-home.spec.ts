@@ -518,6 +518,7 @@ test('desktop sign-out keeps synced data editable offline and only the original 
   const signOut = async (name: string) => {
     await page.getByRole('button', { name: '我的账号：' + name }).press('Enter')
     if (name === 'alice') {
+      await settings.getByRole('button', { name: '同步设置' }).press('Enter')
       const compare = settings.getByRole('button', { name: '核对云端数量' })
       await compare.press('Enter')
       await expect(settings.getByText(/云端有 1 条/)).toBeVisible()
@@ -539,6 +540,9 @@ test('desktop sign-out keeps synced data editable offline and only the original 
         releaseTotals?.()
         releaseTotals = undefined
       }
+      const syncOptions = settings.getByRole('button', { name: '同步设置' })
+      await expect(syncOptions).toHaveAttribute('aria-expanded', 'false')
+      await syncOptions.press('Enter')
       await expect(settings.getByRole('button', { name: '立即核对' })).toBeDisabled()
       await expect(settings.getByText(/云端有 99 条|当前连接或会话已更改/)).toBeHidden()
     }

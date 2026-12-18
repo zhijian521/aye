@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 import { activeLocale, t } from '../../localization'
 import {
-  Button, Checkbox, Dialog, Disclosure, FileField, IconButton, InlineNotice, MetricCard, SectionHeader,
+  Button, Checkbox, Dialog, Disclosure, FileField, IconButton, InlineNotice, SectionHeader,
   SegmentedControl, SelectField, StatusBadge, SurfacePanel, Switch, TextField, ZhijianIcons,
 } from '../../ui'
 import type { ProjectTodosSync } from './project-todos-sync'
@@ -94,10 +94,14 @@ const account = computed(() => {
 const cloud = ref<Awaited<ReturnType<typeof props.inspect>>>()
 const checking = ref(false)
 const checkError = ref('')
+const syncExpanded = ref(false)
+const backupExpanded = ref(false)
 watch([account, space], () => {
   cloud.value = undefined
   checking.value = false
   checkError.value = ''
+  syncExpanded.value = false
+  backupExpanded.value = false
 })
 const recent = ref(false)
 const modules = [
@@ -106,11 +110,24 @@ const modules = [
   ['notes', 'todos.scopeNotes', ZhijianIcons.NotebookIcon],
   ['bookmarks', 'todos.scopeBookmarks', ZhijianIcons.LibraryIcon],
 ] as const
-const syncRows = computed(() => modules.map(([key, label, icon]) => ({
-  key, label: t(label), icon,
-  info: account.value && space.value?.settings[key] && !space.value.settings.paused
-    ? props.modulesInfo.find(entry => entry.key === key) : undefined,
-})))
+const enabledCount = computed(() => modules.filter(([key]) => space.value?.settings[key]).length)
+const syncRows = computed(() => modules.map(([key, label, icon]) => {
+  const info = account.value && space.value?.settings[key] && !space.value.settings.paused
+    ? props.modulesInfo.find(entry => entry.key === key) : undefined
+  const issue = key === 'todos' ? transfer.failure.value : info?.conflict || info?.error
+  return { key, label: t(label), icon, info, issue }
+}))
+// Keep failures, conflicts and their actions accessible when the preferences are collapsed.
+const visibleRows = computed(() => syncExpanded.value ? syncRows.value : syncRows.value.filter(row => row.issue))
+const syncing = computed(() => transfer.busy.value || syncRows.value.some(row => row.info?.syncing))
+const pendingSummary = computed(() => {
+  const counts = stats.value
+  if (!counts) return ''
+  return [
+    counts.pending ? t('todos.pendingCount', { pending: counts.pending }) : '',
+    counts.downloaded ? t('todos.downloadCount', { downloaded: counts.downloaded }) : '',
+  ].filter(Boolean).join(' · ')
+})
 const historyOptions = computed(() => [
   { value: 'recent', label: t('todos.threeMonths') },
   { value: 'all', label: t('todos.fullDownload') },
@@ -166,6 +183,11 @@ function compare() {
     if (value.version !== 1) throw new Error(t('todos.archiveUnavailable'))
     cloud.value = value
   })
+}
+function retryModule(retry?: () => Promise<unknown>) {
+  // A successful retry removes its row from the collapsed view.
+  if (!syncExpanded.value) document.getElementById(fieldId + '-sync-toggle')?.focus({ preventScroll: true })
+  return retry ? checkCloud(retry) : checkCloud(() => transfer.run(true), refresh)
 }
 async function connect(copy: boolean) {
   const target = account.value
@@ -248,169 +270,181 @@ function restore() {
 
 <template>
   <SurfacePanel as="section" tabindex="-1" class="workspace-data" :aria-label="t('todos.dataSettings')">
-    <SectionHeader :title="t('todos.dataSettings')"
-      :description="account ? t('todos.target', { username: username ?? account.user, origin: account.origin }) : undefined">
+    <SectionHeader :title="t('todos.dataSettings')">
       <template v-if="space" #badge>
         <StatusBadge dot :tone="space.owner && account ? 'success' : 'neutral'">
           {{ t(space.owner ? (account ? 'todos.spaceAccount' : 'todos.spaceOffline') : 'todos.spaceLocal') }}
         </StatusBadge>
       </template>
-      <template v-if="space?.owner" #actions>
-        <Button v-if="account" size="sm" :disabled="busy || checking" @click="compare">
-          <template #icon><ZhijianIcons.CloudIcon class="zj-icon" /></template>
-          {{ t('todos.compareAgain') }}
-        </Button>
-        <Button size="sm" variant="outline" :disabled="busy" @click="act(async () => { await workspace.select('local') })">
-          {{ t('todos.accountOffline') }}
-        </Button>
+      <template v-if="stats" #actions>
+        <div class="totals">
+          <section :aria-label="t('todos.activeList')">{{ t('todos.activeList') }} <span>{{ stats.tasks }}</span></section>
+          <section :aria-label="t('todos.archived')">{{ t('todos.archived') }} <span>{{ stats.archives }}</span></section>
+          <section :aria-label="t('todos.localSize')">{{ t('todos.localSize') }} <span>{{ size(stats.bytes) }} MB</span></section>
+        </div>
       </template>
     </SectionHeader>
     <InlineNotice v-if="!importing && !exporting && (workspace.problem.value || error || statsError)" tone="warning" role="alert">
       {{ workspace.problem.value || error || statsError }}
     </InlineNotice>
-    <InlineNotice v-if="space?.owner && !account">{{ t('todos.loginAgain') }}</InlineNotice>
-    <SurfacePanel v-if="stats" variant="quiet" class="metrics">
-      <div><MetricCard variant="plain" :label="t('todos.activeList')" :value="stats.tasks" /></div>
-      <div><MetricCard variant="plain" :label="t('todos.archived')" :value="stats.archives" /></div>
-      <div :title="t('todos.reserved', { size: size(stats.bytes), copies: stats.backups.length })">
-        <MetricCard variant="plain" :label="t('todos.localSize')" :value="size(stats.bytes)" unit="MB" />
-      </div>
-      <div><MetricCard variant="plain" :label="t('todos.historyBackups')" :value="stats.backups.length" /></div>
-    </SurfacePanel>
-    <InlineNotice v-if="checkError" tone="warning" role="alert">{{ checkError }}</InlineNotice>
-    <InlineNotice v-else-if="cloud" role="status">
-      {{ t('todos.compare', { tasks: cloud.tasks, archives: cloud.archives, size: size(cloud.historyBytes) }) }}
-    </InlineNotice>
 
-    <div v-if="space" class="workspace-columns">
-      <section class="sync-section" :aria-label="t('todos.cloudSync')">
-        <SectionHeader as="h3" :title="t('todos.cloudSync')">
-          <template v-if="space.owner && space.settings.paused" #badge>
-            <StatusBadge tone="pending" dot>{{ t('todos.syncPaused') }}</StatusBadge>
-          </template>
-          <template v-if="space.owner" #actions>
-            <Button size="sm" :disabled="busy" :title="t('todos.pauseHint')"
-              @click="act(() => preferences({ paused: !space!.settings.paused }))">
-              {{ t(space.settings.paused ? 'todos.resumeSync' : 'todos.paused') }}
-            </Button>
-          </template>
-        </SectionHeader>
-        <template v-if="space.owner">
-          <p v-if="space.settings.paused">{{ t('todos.pauseHint') }}</p>
-          <div class="rows">
-            <div v-for="{ key, label, icon, info } in syncRows" :key="key" class="module-row">
-              <component :is="icon" class="zj-icon" />
-              <div class="row-copy">
-                <label :for="fieldId + key">{{ label }}</label>
-                <template v-if="key === 'todos'">
-                  <p v-if="stats && (stats.pending || stats.downloaded)">
-                    {{ t('todos.pendingCount', { pending: stats.pending, downloaded: stats.downloaded }) }}
-                  </p>
-                  <p v-if="transfer.busy.value">{{ t('syncSettings.syncing') }}</p>
-                  <p v-else-if="stats?.success">{{ lastChecked(Number(stats.success)) }}</p>
-                </template>
-                <template v-else-if="info">
-                  <p v-if="info.conflict">{{ t(key === 'bookmarks' ? 'syncSettings.bookmarkConflict' : 'syncSettings.conflict') }}</p>
-                  <p v-else-if="info.error" role="alert">{{ info.error }}</p>
-                  <p v-else-if="info.syncing">{{ t('syncSettings.syncing') }}</p>
-                  <p v-else-if="info.time">{{ lastChecked(info.time) }}</p>
-                  <p v-else>{{ t('syncSettings.waiting') }}</p>
-                </template>
-              </div>
-              <IconButton v-if="key === 'todos'" size="sm" :icon="ZhijianIcons.RefreshIcon" :label="t('todos.retrySync')"
-                :title="t('todos.retrySync')" :disabled="busy || checking || !account || transfer.busy.value || space.settings.paused || !space.settings.todos"
-                @click="checkCloud(() => transfer.run(true), refresh)" />
-              <Button v-else-if="key === 'notes' && info?.conflict" size="sm" @click="emit('openNotesConflict')">{{ t('sync.reviewNotes') }}</Button>
-              <IconButton v-else-if="info && !info.conflict" size="sm" :icon="ZhijianIcons.RefreshIcon"
-                :label="t(info.error ? 'syncSettings.retry' : 'syncSettings.refresh') + ' · ' + label"
-                :title="t(info.error ? 'syncSettings.retry' : 'syncSettings.refresh')" :disabled="busy || checking || info.syncing"
-                @click="checkCloud(info.retry)" />
-              <Switch :id="fieldId + key" hide-label :label="label" :aria-label="label" :disabled="busy || space.settings.paused"
-                :model-value="!!space.settings[key]" @update:model-value="value => act(() => preferences({ [key]: value }))" />
-            </div>
+    <section v-if="space" class="workspace-section" :aria-label="t('todos.cloudSync')">
+      <header class="summary">
+        <span class="summary-icon"><ZhijianIcons.CloudIcon /></span>
+        <div class="summary-copy">
+          <div class="summary-title">
+            <h3>{{ t('todos.cloudSync') }}</h3>
+            <template v-if="space.owner">
+              <StatusBadge v-if="space.settings.paused" dot tone="pending">{{ t('todos.syncPaused') }}</StatusBadge>
+              <span v-else-if="syncing">{{ t('syncSettings.syncing') }}</span>
+              <span v-else-if="account">{{ t('todos.syncEnabled', { count: enabledCount, total: modules.length }) }}</span>
+            </template>
           </div>
-          <InlineNotice v-if="transfer.failure.value" tone="warning" role="alert">{{ transfer.failure.value }}</InlineNotice>
+          <p v-if="!space.owner">{{ t('todos.localHint') }}</p>
+          <p v-else-if="!account">{{ t('todos.loginAgain') }}</p>
+          <p v-if="account">{{ t('todos.target', { username: username ?? account.user, origin: account.origin }) }}</p>
+          <p v-if="space.owner && pendingSummary" class="pending">{{ pendingSummary }}</p>
+        </div>
+        <div v-if="space.owner" class="actions">
+          <Button v-if="account || syncExpanded" size="sm" :disabled="busy" :title="t('todos.pauseHint')"
+            @click="act(() => preferences({ paused: !space!.settings.paused }))">
+            {{ t(space.settings.paused ? 'todos.resumeSync' : 'todos.paused') }}
+          </Button>
+          <Button :id="fieldId + '-sync-toggle'" variant="ghost" size="sm" :aria-expanded="syncExpanded"
+            :aria-controls="fieldId + '-sync'" @click="syncExpanded = !syncExpanded">
+            {{ t('todos.syncOptions') }}<ZhijianIcons.ChevronDownIcon class="zj-icon" />
+          </Button>
+        </div>
+        <Button v-else-if="account && !cloud" size="sm" :disabled="busy" :loading="checking" @click="compare">{{ t('todos.connectSpace') }}</Button>
+      </header>
+
+      <div v-if="space.owner" v-show="visibleRows.length" :id="fieldId + '-sync'" class="sync-options">
+        <div class="module-grid">
+          <div v-for="{ key, label, icon, info } in visibleRows" :key="key" class="module-row">
+            <component :is="icon" class="zj-icon" />
+            <div class="row-copy">
+              <label v-if="syncExpanded" :for="fieldId + key">{{ label }}</label>
+              <span v-else>{{ label }}</span>
+              <template v-if="key === 'todos'">
+                <p v-if="transfer.failure.value" role="alert">{{ transfer.failure.value }}</p>
+                <p v-else-if="transfer.busy.value">{{ t('syncSettings.syncing') }}</p>
+                <p v-else-if="stats?.success">{{ lastChecked(Number(stats.success)) }}</p>
+              </template>
+              <template v-else-if="info">
+                <p v-if="info.conflict" role="alert">{{ t(key === 'bookmarks' ? 'syncSettings.bookmarkConflict' : 'syncSettings.conflict') }}</p>
+                <p v-else-if="info.error" role="alert">{{ info.error }}</p>
+                <p v-else-if="info.syncing">{{ t('syncSettings.syncing') }}</p>
+                <p v-else-if="info.time">{{ lastChecked(info.time) }}</p>
+                <p v-else>{{ t('syncSettings.waiting') }}</p>
+              </template>
+            </div>
+            <IconButton v-if="key === 'todos'" size="sm" :icon="ZhijianIcons.RefreshIcon" :label="t('todos.retrySync')"
+              :title="t('todos.retrySync')" :disabled="busy || checking || !account || transfer.busy.value || space.settings.paused || !space.settings.todos"
+              @click="retryModule()" />
+            <Button v-else-if="key === 'notes' && info?.conflict" size="sm" @click="emit('openNotesConflict')">{{ t('sync.reviewNotes') }}</Button>
+            <IconButton v-else-if="info && !info.conflict" size="sm" :icon="ZhijianIcons.RefreshIcon"
+              :label="t(info.error ? 'syncSettings.retry' : 'syncSettings.refresh') + ' · ' + label"
+              :title="t(info.error ? 'syncSettings.retry' : 'syncSettings.refresh')" :disabled="busy || checking || info.syncing"
+              @click="retryModule(info.retry)" />
+            <Switch v-if="syncExpanded" :id="fieldId + key" hide-label :label="label" :aria-label="label" :disabled="busy || space.settings.paused"
+              :model-value="!!space.settings[key]" @update:model-value="value => act(() => preferences({ [key]: value }))" />
+          </div>
+        </div>
+        <template v-if="syncExpanded">
+          <p v-if="space.settings.paused">{{ t('todos.pauseHint') }}</p>
           <div class="setting-row">
-            <span>{{ t('todos.historyRange') }}</span>
-            <SegmentedControl :label="t('todos.historyRange')" :options="historyOptions" :disabled="busy || !account"
-              :model-value="space.settings.recentOnly ? 'recent' : 'all'"
-              @update:model-value="value => act(() => preferences({ recentOnly: value === 'recent' }))" />
+            <div class="actions">
+              <span>{{ t('todos.historyRange') }}</span>
+              <SegmentedControl :label="t('todos.historyRange')" :options="historyOptions" :disabled="busy || !account"
+                :model-value="space.settings.recentOnly ? 'recent' : 'all'"
+                @update:model-value="value => act(() => preferences({ recentOnly: value === 'recent' }))" />
+            </div>
+            <Button v-if="account" size="sm" variant="outline" :disabled="busy || checking" @click="compare">
+              {{ t('todos.compareAgain') }}
+            </Button>
           </div>
           <p v-if="space.settings.recentOnly">{{ t('todos.historyKept') }}</p>
         </template>
-        <template v-else>
-          <SelectField v-if="choices.length > 1" :label="t('todos.activeSpace')" :options="choices"
-            :model-value="space.id" :disabled="busy" @update:model-value="changeSpace" />
-          <p>{{ t('todos.localHint') }}</p>
-          <div v-if="account && !cloud" class="actions">
-            <Button :disabled="busy" :loading="checking" @click="compare">{{ t('todos.connectSpace') }}</Button>
-          </div>
-          <template v-if="account && cloud">
-            <p>{{ t('todos.copyHint') }}</p>
-            <Checkbox v-model="recent" :label="t('todos.recent')" />
-            <div class="actions">
-              <Button :disabled="busy" @click="act(() => connect(false))">{{ t('todos.accountSpace') }}</Button>
-              <Button v-if="stats?.tasks" :disabled="busy" @click="act(() => connect(true))">{{ t('todos.copyActive') }}</Button>
-            </div>
-          </template>
-        </template>
-      </section>
+      </div>
+      <SelectField v-else-if="choices.length > 1" :label="t('todos.activeSpace')" :options="choices"
+        :model-value="space.id" :disabled="busy" @update:model-value="changeSpace" />
+      <InlineNotice v-if="checkError" tone="warning" role="alert">{{ checkError }}</InlineNotice>
+      <InlineNotice v-else-if="cloud && (!space.owner || syncExpanded)" role="status">
+        {{ t('todos.compare', { tasks: cloud.tasks, archives: cloud.archives, size: size(cloud.historyBytes) }) }}
+      </InlineNotice>
+      <template v-if="!space.owner && account && cloud">
+        <p>{{ t('todos.copyHint') }}</p>
+        <Checkbox v-model="recent" :label="t('todos.recent')" />
+        <div class="actions">
+          <Button :disabled="busy" @click="act(() => connect(false))">{{ t('todos.accountSpace') }}</Button>
+          <Button v-if="stats?.tasks" :disabled="busy" @click="act(() => connect(true))">{{ t('todos.copyActive') }}</Button>
+        </div>
+      </template>
+      <div v-if="space.owner && conflict" class="versions">
+        <p>{{ t('todos.conflictsHint') }}</p>
+        <details v-for="[label, data] in [[t('todos.localVersion'), conflict.item.body.command], [t('todos.cloudVersion'), conflict.current], [t('todos.commonVersion'), conflict.item.body.base]]" :key="String(label)">
+          <summary>{{ label }}</summary><pre>{{ readable(data) }}</pre>
+        </details>
+        <TextField v-if="canRebase && conflict.item.body.command.title" v-model="mergedTitle" :label="t('todos.mergeTitle')" :maxlength="80" />
+        <div class="actions">
+          <Button :disabled="busy" @click="act(() => resolve('cloud'))">{{ t('todos.useCloud') }}</Button>
+          <Button v-if="canRebase" :disabled="busy" @click="act(() => resolve('local'))">{{ t('todos.useLocal') }}</Button>
+        </div>
+      </div>
+    </section>
 
-      <section class="backup-section" :aria-label="t('todos.localBackup')">
-        <SectionHeader as="h3" :title="t('todos.localBackup')">
-          <template #actions>
-            <Button size="sm" variant="primary" :disabled="!stats || busy" @click="act(async () => { await workspace.run('snapshot'); await refresh() })">
-              <template #icon><ZhijianIcons.ArchiveIcon class="zj-icon" /></template>
-              {{ t('todos.createBackup') }}
-            </Button>
-          </template>
-        </SectionHeader>
-        <div class="rows">
-          <div class="setting-row">
-            <label :for="fieldId + 'automatic'">{{ t('todos.autoBackup') }}</label>
-            <Switch :id="fieldId + 'automatic'" hide-label :model-value="!!space.settings.automaticBackup" :disabled="busy"
-              :label="t('todos.autoBackup')" :aria-label="t('todos.autoBackup')" @update:model-value="value => act(() => preferences({ automaticBackup: value }))" />
+    <section v-if="space" class="workspace-section" :aria-label="t('todos.localBackup')">
+      <header class="summary">
+        <span class="summary-icon"><ZhijianIcons.ArchiveIcon /></span>
+        <div class="summary-copy">
+          <h3>{{ t('todos.localBackup') }}</h3>
+          <div class="backup-state">
+            <span>{{ t(space.settings.automaticBackup ? 'todos.autoBackup' : 'todos.manualBackup') }}</span>
+            <span v-if="stats" role="region" :aria-label="t('todos.historyBackups')">{{ t('todos.historyBackups') }} {{ stats.backups.length }}</span>
           </div>
-          <div class="setting-row">
+          <p v-if="incomplete" class="pending">{{ t('todos.partialBackup') }}</p>
+        </div>
+        <div class="actions">
+          <Button size="sm" variant="primary" :disabled="!stats || busy" @click="act(async () => { await workspace.run('snapshot'); await refresh() })">
+            {{ t('todos.createBackup') }}
+          </Button>
+          <Button size="sm" variant="ghost" :aria-expanded="backupExpanded" :aria-controls="fieldId + '-backup'" @click="backupExpanded = !backupExpanded">
+            {{ t('todos.backupOptions') }}<ZhijianIcons.ChevronDownIcon class="zj-icon" />
+          </Button>
+        </div>
+      </header>
+      <div v-show="backupExpanded" :id="fieldId + '-backup'" class="backup-options">
+        <div class="setting-row">
+          <Switch :model-value="!!space.settings.automaticBackup" :disabled="busy" :label="t('todos.autoBackup')"
+            @update:model-value="value => act(() => preferences({ automaticBackup: value }))" />
+          <div class="actions">
             <span>{{ t('todos.retention') }}</span>
             <SegmentedControl :label="t('todos.retention')" :options="retentionOptions" :disabled="busy"
               :model-value="space.settings.tenBackups ? '10' : '5'"
               @update:model-value="value => act(() => preferences({ tenBackups: value === '10' }))" />
           </div>
-          <div class="setting-row">
-            <Disclosure v-if="stats?.backups.length" :summary="t('todos.viewBackups')">
-              <div class="actions">
-                <Button v-for="item in stats.backups" :key="item.id" size="sm" :disabled="busy"
-                  @click="act(() => inspectSnapshot(item.id))">{{ new Date(item.created).toLocaleString(activeLocale) }}</Button>
-              </div>
-            </Disclosure>
-            <p v-else>{{ t('todos.noBackups') }}</p>
+        </div>
+        <div class="setting-row">
+          <Disclosure v-if="stats?.backups.length" :summary="t('todos.viewBackups')">
+            <div class="actions">
+              <Button v-for="item in stats.backups" :key="item.id" size="sm" :disabled="busy"
+                @click="act(() => inspectSnapshot(item.id))">{{ new Date(item.created).toLocaleString(activeLocale) }}</Button>
+            </div>
+          </Disclosure>
+          <p v-else>{{ t('todos.noBackups') }}</p>
+          <div class="actions">
+            <Button size="sm" :disabled="!stats || busy" @click="exporting = true">
+              <template #icon><ZhijianIcons.DownloadIcon class="zj-icon" /></template>
+              {{ t('todos.backup') }}
+            </Button>
+            <Button size="sm" :disabled="!stats || busy" @click="importing = true">
+              <template #icon><ZhijianIcons.UploadIcon class="zj-icon" /></template>
+              {{ t('todos.restoreBackup') }}
+            </Button>
           </div>
         </div>
-        <div class="backup-files">
-          <Button :disabled="!stats || busy" @click="exporting = true">
-            <template #icon><ZhijianIcons.DownloadIcon class="zj-icon" /></template>
-            {{ t('todos.backup') }}
-          </Button>
-          <Button :disabled="!stats || busy" @click="importing = true">
-            <template #icon><ZhijianIcons.UploadIcon class="zj-icon" /></template>
-            {{ t('todos.restoreBackup') }}
-          </Button>
-        </div>
-        <p v-if="incomplete">{{ t('todos.partialBackup') }}</p>
-      </section>
-    </div>
-    <div v-if="space?.owner && conflict" class="versions">
-      <p>{{ t('todos.conflictsHint') }}</p>
-      <details v-for="[label, data] in [[t('todos.localVersion'), conflict.item.body.command], [t('todos.cloudVersion'), conflict.current], [t('todos.commonVersion'), conflict.item.body.base]]" :key="String(label)">
-        <summary>{{ label }}</summary><pre>{{ readable(data) }}</pre>
-      </details>
-      <TextField v-if="canRebase && conflict.item.body.command.title" v-model="mergedTitle" :label="t('todos.mergeTitle')" :maxlength="80" />
-      <div class="actions">
-        <Button :disabled="busy" @click="act(() => resolve('cloud'))">{{ t('todos.useCloud') }}</Button>
-        <Button v-if="canRebase" :disabled="busy" @click="act(() => resolve('local'))">{{ t('todos.useLocal') }}</Button>
       </div>
-    </div>
+    </section>
     <InlineNotice v-if="legacyCount != null" tone="warning">{{ t('todos.oldBoard', { count: legacyCount }) }}
       <template #actions><Button size="sm" :disabled="busy" @click="act(recoverLegacy)">{{ t('todos.restoreCopy') }}</Button></template>
     </InlineNotice>
@@ -421,7 +455,12 @@ function restore() {
         <p>{{ t('todos.otherModules') }}</p>
         <p v-if="providerRevision !== undefined">{{ t('todos.providerRevision', { revision: providerRevision }) }}</p>
       </Disclosure>
-      <p v-if="space?.owner && account"><ZhijianIcons.InfoIcon class="zj-icon" />{{ t('todos.keepOffline') }}</p>
+      <div v-if="space?.owner" class="actions">
+        <p v-if="account">{{ t('todos.keepOffline') }}</p>
+        <Button size="sm" variant="ghost" :disabled="busy" @click="act(async () => { await workspace.select('local') })">
+          {{ t('todos.accountOffline') }}
+        </Button>
+      </div>
     </footer>
 
     <Dialog v-model:open="exporting" :title="t('todos.backup')" :description="t('todos.exportScope')"
@@ -469,63 +508,77 @@ function restore() {
   container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--zj-space-lg);
+  gap: var(--zj-space-md);
   font-size: var(--zj-text-control);
   overflow-wrap: anywhere;
 }
-p { margin: 0; font-size: var(--zj-text-caption); color: var(--zj-ui-muted); line-height: 1.55; }
-.metrics {
-  --zj-panel-padding: 13px 0;
-  --zj-metric-number-size: clamp(26px, 4cqi, 34px);
-  --zj-metric-plain-ink: var(--zj-display-ink);
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  row-gap: 16px;
+p, .totals, .summary-title, .backup-state, .workspace-footer {
+  margin: 0;
+  font-size: var(--zj-text-caption);
+  color: var(--zj-ui-muted);
+  line-height: 1.5;
 }
-.metrics > div { padding-inline: clamp(12px, 2.4cqi, 28px); }
-.metrics > div + div { border-inline-start: 1px solid var(--zj-border); }
-.workspace-columns {
-  --zj-section-heading-size: var(--zj-text-section);
-  display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
-  column-gap: clamp(18px, 3cqi, 36px);
+.totals, .backup-state, .summary-title, .actions, .setting-row, .workspace-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px var(--zj-space-sm);
 }
-.sync-section, .backup-section, .versions { display: grid; min-inline-size: 0; align-content: start; gap: 10px; }
-.backup-section { padding-inline-start: clamp(18px, 3cqi, 36px); border-inline-start: 1px solid var(--zj-border); }
-.actions, .setting-row, .module-row { display: flex; align-items: center; gap: 8px; }
-.actions, .setting-row { flex-wrap: wrap; }
-.setting-row { justify-content: space-between; }
-.setting-row, .module-row { min-block-size: 44px; padding-block: 6px; }
-.rows > * + * { border-block-start: 1px solid var(--zj-border); }
+.totals, .backup-state, .row-copy p { font-variant-numeric: tabular-nums; }
+.totals { gap: 4px 0; }
+.totals section + section { margin-inline-start: 14px; padding-inline-start: 14px; border-inline-start: 1px solid var(--zj-border); }
+.totals span { color: var(--zj-ink); font-size: var(--zj-text-body); margin-inline-start: 3px; }
+.workspace-section, .versions, .workspace-footer { border-block-start: 1px solid var(--zj-border); padding-block-start: var(--zj-space-md); }
+.workspace-section, .versions { display: grid; gap: var(--zj-space-sm); min-inline-size: 0; }
+.summary, .module-row { display: flex; align-items: center; min-inline-size: 0; gap: var(--zj-space-md); }
+.summary { flex-wrap: wrap; }
+.summary-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: var(--zj-radius);
+  color: var(--zj-button-primary-surface);
+  background: var(--zj-search-inset);
+  box-shadow: var(--zj-field-shadow);
+}
+.summary-icon svg { inline-size: 21px; block-size: 21px; }
+.summary-copy { display: grid; gap: 2px; flex: 1 1 12rem; min-inline-size: 0; }
+.summary h3 { margin: 0; font-size: var(--zj-text-section); font-weight: 400; line-height: 1.4; color: var(--zj-ink); }
+.summary > .actions, .summary > .zj-button { margin-inline-start: auto; }
+.summary [aria-expanded=true] .zj-icon { rotate: 180deg; }
+.backup-state > span + span { border-inline-start: 1px solid var(--zj-border); padding-inline-start: var(--zj-space-sm); }
+.pending, .module-row [role=alert] { color: var(--zj-status-warning-ink); }
+.sync-options, .backup-options {
+  display: grid;
+  gap: var(--zj-space-sm);
+  padding: var(--zj-space-sm) var(--zj-space-md);
+  border-radius: var(--zj-radius);
+  background: var(--zj-panel-quiet-background);
+}
+.module-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--zj-space-xl); }
+.module-row { gap: var(--zj-space-sm); min-block-size: 44px; padding-block: 6px; }
 .row-copy { flex: 1; min-inline-size: 0; }
-.row-copy p { margin-block-start: 2px; font-variant-numeric: tabular-nums; }
-.rows label { cursor: pointer; }
+.row-copy label { cursor: pointer; }
 .module-row > .zj-icon { color: var(--zj-ui-muted); inline-size: 17px; block-size: 17px; flex: none; }
-.backup-files, .export-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.export-options { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 14px; }
+.setting-row, .workspace-footer { justify-content: space-between; }
+.setting-row { min-block-size: 36px; gap: var(--zj-space-sm); }
+.setting-row:not(:first-child) { padding-block-start: var(--zj-space-sm); border-block-start: 1px solid var(--zj-border); }
+.workspace-footer > .actions { margin-inline-start: auto; justify-content: flex-end; }
+.workspace-footer details[open] { flex-basis: 100%; }
+.export-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 14px; }
 .draft-option { margin: 6px 0 0 25px; color: var(--zj-ui-muted); }
 .dialog-content { display: grid; gap: 14px; }
 .dialog-actions { justify-content: flex-end; }
-.workspace-footer {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 4px 16px;
-  padding-block-start: 10px;
-  border-block-start: 1px solid var(--zj-border);
-  font-size: var(--zj-text-caption);
-}
-.workspace-footer > p { display: flex; align-items: start; gap: 6px; max-inline-size: 100%; }
-.workspace-footer .zj-icon { margin-block-start: 2px; inline-size: 15px; block-size: 15px; flex: none; }
-.workspace-footer details[open] { flex-basis: 100%; }
 pre { white-space: pre-wrap; max-height: 12rem; overflow: auto; }
-@container (max-width: 700px) {
-  .workspace-columns { grid-template-columns: minmax(0, 1fr); row-gap: 16px; }
-  .backup-section { border-inline-start: 0; padding-inline-start: 0; border-block-start: 1px solid var(--zj-border); padding-block-start: 16px; }
-}
-@container (max-width: 440px) {
-  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .metrics > :nth-child(odd) { border-inline-start: 0; }
+@container (max-width: 620px) {
+  .module-grid { grid-template-columns: minmax(0, 1fr); }
+  .workspace-data :deep(.section-actions) { margin-inline-start: 0; }
+  .totals section + section { margin-inline-start: 8px; padding-inline-start: 8px; }
+  .summary { gap: var(--zj-space-sm); }
+  .summary-copy { flex-basis: 10rem; }
+  .workspace-footer > .actions { display: contents; }
+  .workspace-footer .actions p { order: 1; flex-basis: 100%; }
 }
 </style>

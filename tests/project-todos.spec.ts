@@ -2785,6 +2785,7 @@ test('desktop data settings require opt-in and pause task uploads without losing
   const objects=new Map<string,unknown>()
   const backups: { id: string; created: string }[] = []
   const exports: { modules: string[]; drafts: boolean }[] = []
+  let failSync = false
   let selected='guest'
   await page.exposeFunction('testWorkspace', (command: string, req: {
     op: string; operation: string; origin: string; kind: string; mode: string; data: unknown; existingOnly: boolean
@@ -2793,6 +2794,7 @@ test('desktop data settings require opt-in and pause task uploads without losing
     if(command==='request_aye_account') {
       calls.push(req.operation)
       if(req.operation==='login') return {status:200,data:{user,token:'w'.repeat(43)}}
+      if (req.operation === 'exchangeTodos' && failSync) return { status: 404, data: {} }
       if(req.operation==='exchangeTodos') return {status:200,data:req.body?.inspect ? {version:1,tasks:12,archives:124,historyBytes:80000} : {status:'ready',through:1,next:null,entries:[]}}
       return {status:200,data:{}}
     }
@@ -2845,7 +2847,13 @@ test('desktop data settings require opt-in and pause task uploads without losing
   const activeTasks = panel.getByRole('region', { name: '活动待办' })
   const sync = panel.getByRole('region', { name: '云端同步' })
   const backup = panel.getByRole('region', { name: '本机备份' })
+  const syncOptions = sync.getByRole('button', { name: '同步设置' })
+  const backupOptions = backup.getByRole('button', { name: '备份管理' })
   await expect(activeTasks).toContainText('5')
+  await expect(syncOptions).toHaveCount(0)
+  await expect(backupOptions).toHaveAttribute('aria-expanded', 'false')
+  await expect(backup.getByRole('button', { name: '立即备份' })).toBeEnabled()
+  await expect(backup.getByRole('button', { name: '导入备份' })).toBeHidden()
   await expect(panel.getByRole('switch', { name: '笔记' })).toHaveCount(0)
   expect(calls).toEqual(['login'])
   await panel.getByRole('button',{name:'查看账号空间'}).press('Enter')
@@ -2854,20 +2862,40 @@ test('desktop data settings require opt-in and pause task uploads without losing
   await panel.getByRole('button',{name:'进入账号空间'}).click()
   await expect.poll(()=>calls.filter(op=>op==='exchangeTodos').length).toBeGreaterThanOrEqual(2)
   await expect(activeTasks).toContainText('12')
+  await expect(syncOptions).toHaveAttribute('aria-expanded', 'false')
+  await expect(sync.getByText('已开启 1/4 项')).toBeVisible()
   await expect(sync.getByText(/待上传 21 条/)).toBeVisible()
+  await expect(backup.getByText(/备份仅包含已下载记录/)).toBeVisible()
+  expect((await panel.boundingBox())!.height).toBeLessThan(600)
   const todoSwitch = sync.getByRole('switch', { name: '待办、日历与归档', exact: true })
-  await expect(todoSwitch).toBeChecked()
+  await expect(todoSwitch).toBeHidden()
   await sync.getByRole('button', { name: '暂停同步' }).press('Enter')
   await expect.poll(()=>settings.paused).toBe(true)
+  await expect(sync.getByText('已暂停')).toBeVisible()
+  await syncOptions.press('Space')
+  await expect(syncOptions).toHaveAttribute('aria-expanded', 'true')
+  await expect(syncOptions).toBeFocused()
+  await expect(todoSwitch).toBeChecked()
   await expect(todoSwitch).toBeDisabled()
   await expect(sync.getByRole('button', { name: '立即核对' })).toBeDisabled()
-  await sync.getByRole('radio', { name: '近三个月' }).press('Space')
+  const recent = sync.getByRole('radio', { name: '近三个月' })
+  await expect(recent).toBeEnabled()
+  await recent.press('Space')
   await expect.poll(() => settings.recentOnly).toBe(true)
-  await backup.getByRole('radio', { name: '10 份' }).press('Space')
+  await backupOptions.press('Enter')
+  await expect(backupOptions).toHaveAttribute('aria-expanded', 'true')
+  const retention = backup.getByRole('radio', { name: '10 份' })
+  await expect(retention).toBeEnabled()
+  await retention.press('Space')
   await expect.poll(() => settings.tenBackups).toBe(true)
-  await backup.getByRole('switch', { name: '每天自动备份', exact: true }).press('Space')
+  const daily = backup.getByRole('switch', { name: '每天自动备份', exact: true })
+  await expect(daily).toBeEnabled()
+  await daily.press('Space')
   await expect.poll(() => settings.automaticBackup).toBe(true)
-  await backup.getByRole('button', { name: '立即备份' }).press('Enter')
+  const snapshot = backup.getByRole('button', { name: '立即备份' })
+  await expect(snapshot).toBeEnabled()
+  await snapshot.press('Enter')
+  await expect.poll(() => backups.length).toBe(1)
   await expect(panel.getByRole('region', { name: '恢复点' })).toContainText('1')
   await backup.getByText('查看恢复点').press('Enter')
   await backup.getByRole('button', { name: /2026/ }).click()
@@ -2898,8 +2926,8 @@ test('desktop data settings require opt-in and pause task uploads without losing
   await expect(todoSwitch).toBeChecked()
   await expect(sync.getByRole('switch', { name: '书签', exact: true })).not.toBeChecked()
   expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true)
-  const inColumns = () => panel.evaluate(el => {
-    const [left, right] = [...el.querySelectorAll('h3')].map(item => item.getBoundingClientRect())
+  const inColumns = () => sync.evaluate(el => {
+    const [left, right] = [...el.querySelectorAll('.module-row')].map(item => item.getBoundingClientRect())
     return left.right < right.left && Math.abs(left.top - right.top) < 3
   })
   expect(await inColumns()).toBe(false)
@@ -2911,9 +2939,22 @@ test('desktop data settings require opt-in and pause task uploads without losing
   await expect(panel.getByText(/本机默认保留最近 5 份恢复点/)).toBeVisible()
   expect(await details.evaluate(el => el.getBoundingClientRect().left)).toBe(anchor)
   await details.press('Enter')
+  failSync = true
   await sync.getByRole('button', { name: '恢复同步' }).click()
   await expect(todoSwitch).toBeEnabled()
+  await syncOptions.click()
+  await expect(todoSwitch).toBeHidden()
+  await expect(sync.getByText(/待上传 21 条/)).toBeVisible()
+  await expect(sync.getByRole('alert')).toContainText('当前服务尚未支持待办增量同步')
+  failSync = false
+  await sync.getByRole('button', { name: '立即核对' }).press('Enter')
+  await expect(sync.getByRole('alert')).toBeHidden()
+  await expect(syncOptions).toBeFocused()
+  await expect(syncOptions).toHaveAttribute('aria-expanded', 'false')
+  await expect(openExport).toBeVisible()
   await panel.getByRole('button',{name:'返回本机空间'}).click()
   await expect(activeTasks).toContainText('5')
+  await expect(backupOptions).toHaveAttribute('aria-expanded', 'false')
+  await expect(backup.getByText('手动备份')).toBeVisible()
   expect(calls.every(op=>op==='login'||op==='exchangeTodos')).toBe(true)
 })

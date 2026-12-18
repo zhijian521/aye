@@ -18,7 +18,7 @@ import type { Account } from '../features/account/account'
 import { createAgentChat } from '../features/agent/chat'
 import AgentSectionActions from '../features/agent/AgentSectionActions.vue'
 import ChatSessionLinks from '../features/agent/ChatSessionLinks.vue'
-import { createProjectDirectory } from '../features/agent/project-directory'
+import { createProjectDirectory, projectDirectoryLabel } from '../features/agent/project-directory'
 import { createProjectWork } from '../features/agent/project-work'
 import ProjectSessionLinks from '../features/agent/ProjectSessionLinks.vue'
 import SessionLinks from '../features/agent/SessionLinks.vue'
@@ -29,14 +29,16 @@ import SettingsPage from '../features/settings/SettingsPage.vue'
 import type { Alarms } from '../features/fantasy-assistant/tools/alarms'
 import { useWindowRecognition } from '../features/fantasy-assistant/recognition/window-recognition'
 import { createNotesWorkspace } from '../features/notes/notes-workspace'
+import { readNoteExcerpts } from '../features/notes/notes-storage'
 import type { HabitSync } from '../features/project-todos/habits/habit-sync'
 import type { ProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import TaskCaptureDialog from '../features/project-todos/TaskCaptureDialog.vue'
 import WorkbenchDashboard from '../features/workbench/WorkbenchDashboard.vue'
+import type { HomeLauncher, HomeTask } from '../features/workbench/home'
 import { useTodayTasks } from '../features/project-todos/use-today-tasks'
 import { useBookmarks } from '../features/workbench/use-bookmarks'
 import { createBookmarkIconLoader } from '../features/workbench/bookmark-icons'
-import { readSearchEngine } from '../features/settings/search-preferences'
+import { readSearchEngine, setSearchEngine } from '../features/settings/search-preferences'
 import { dismissMessageLabel, t } from '../localization'
 import { EmptyState, LoadingState, MessageHost, ZhijianIcons } from '../ui'
 import type { NavigationGroup, NavigationItem, ShortcutItem } from '../ui'
@@ -246,8 +248,12 @@ export function createWorkspacePages({
   }
   const homePage = ref(homeItem.id)
   const todoHomeEntry = ref<'today' | 'capture'>()
+  const homeTask = ref<HomeTask>()
   const homeCapture = shallowRef<InstanceType<typeof TaskCaptureDialog> | null>(null)
-  watch(account.sessionId, () => homeCapture.value?.reset(), { flush: 'sync' })
+  watch(account.sessionId, () => {
+    homeTask.value = undefined
+    homeCapture.value?.reset()
+  }, { flush: 'sync' })
   function openHomeTodo(entry: 'today' | 'capture') {
     if (entry === 'capture') {
       homeCapture.value?.show('today')
@@ -257,10 +263,48 @@ export function createWorkspacePages({
     homePage.value = projectListItem.id
   }
   watch([activePage, homePage], ([page, child]) => {
-    if (page !== homeItem.id || child !== projectListItem.id) todoHomeEntry.value = undefined
+    if (page !== homeItem.id || child !== projectListItem.id) {
+      todoHomeEntry.value = undefined
+      homeTask.value = undefined
+    }
   })
   const homeActive = computed(() => activePage.value === homeItem.id && homePage.value === homeItem.id)
   const homeTasks = useTodayTasks(projectSync, homeActive)
+  const launcher = computed<HomeLauncher>(() => ({
+    projects: homeTasks.visibleProjects.value,
+    setEngine: setSearchEngine,
+    openTask(target) {
+      homeTask.value = target
+      openHomeTodo('today')
+    },
+    chat: chat && {
+      current: chat.current.value?.archived ? undefined : chat.current.value?.title,
+      open(text, resume) {
+        if (!chat.openDraft(text, resume)) return false
+        collapsedAgentSections.value.delete(agentChat.id)
+        navigate('agent')
+        return true
+      },
+    },
+    development: projectDirectory && projectWork && {
+      options: projectDirectory.catalog.value.projects.map(({ id, path }) => ({ value: id, label: projectDirectoryLabel(path) })),
+      selected: projectDirectory.selectedId.value,
+      busy: projectDirectory.choosingDisabled.value,
+      error: projectDirectory.error.value && t(`agent.projects.error.${projectDirectory.error.value}`),
+      load() {
+        if (!projectDirectory.busy.value && !projectDirectory.catalog.value.projects.length) void projectDirectory.load()
+      },
+      choose: projectDirectory.choose,
+      select: projectDirectory.select,
+      open(text) {
+        if (!projectDirectory.selected.value) return
+        navigate('agent')
+        agentPage.value = agentDevelopment.id
+        collapsedAgentSections.value.delete(agentDevelopment.id)
+        projectWork.selectFromSidebar('', text)
+      },
+    },
+  }))
   const workspace = projectSync.workspace
   const bookmarkSession = computed(() => moduleSession(workspace, projectSync.session.value, 'bookmarks'))
   const bookmarks = useBookmarks(bookmarkSession, computed(() => workspace ? workspace.current.value?.owner ?? undefined : account.workspaceOwner.value), account.bookmarks, workspace)
@@ -286,7 +330,7 @@ export function createWorkspacePages({
     if (session) return { owner: session.owner, generation: session.session }
   }), account.notes, homeActive, workspace)
   const recentNotes = computed(() => notesWorkspace.live.value.filter(item => item.kind === 'document')
-    .sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5))
+    .sort((a, b) => b.updatedAt - a.updatedAt))
   function openNote(id?: string) {
     const entry = id ? notesWorkspace.byId.value.get(id) : undefined
     if (entry) notesWorkspace.show(entry)
@@ -339,22 +383,28 @@ export function createWorkspacePages({
           key: account.sessionId.value,
           title: label,
           homeEntry: todoHomeEntry.value,
+          homeTask: homeTask.value,
           sync: projectSync,
           habitSync,
           openExternal,
         })
         return h(WorkbenchDashboard, {
-          destinations: homeDestinations, displayName, openExternal, now: homeTasks.now.value,
+          key: workspace?.current.value?.lease, destinations: [calendarItem, ...homeDestinations, projectListItem, notesItem],
+          displayName, openExternal, now: homeTasks.now.value, launcher: launcher.value,
           tasks: homeTasks.rows.value, loadingTasks: homeTasks.loading.value, tasksBusy: homeTasks.busy.value,
           taskLoadError: homeTasks.loadError.value, tasksUnavailable: homeTasks.unavailable.value,
           completeTask: homeTasks.complete, retryTasks: homeTasks.load, onOpenTodos: openHomeTodo, onOpenSync,
           notes: recentNotes.value, loadingNotes: notesWorkspace.loading.value, notesError: notesWorkspace.error.value,
-          retryNotes: notesWorkspace.refresh, onOpenNote: openNote,
+          retryNotes: notesWorkspace.refresh, onOpenNote: openNote, readNoteExcerpts,
           bookmarks: bookmarks.items.value, bookmarksLoading: bookmarks.loading.value,
           bookmarksError: bookmarks.error.value, editBookmark: bookmarks.edit, retryBookmarks: bookmarks.refresh,
           bookmarkConflicts: bookmarks.conflicts.value, resolveBookmarkConflicts: bookmarks.resolveConflicts,
           loadBookmarkIcon: bookmarkIcons.value, importBookmarks: bookmarks.importList,
-          session: account.sessionId.value, searchEngine: readSearchEngine().value, onNavigate: navigate,
+          session: account.sessionId.value, searchEngine: readSearchEngine().value,
+          onNavigate: (id: string) => {
+            if ([projectListItem.id, calendarItem.id, notesItem.id].includes(id)) homePage.value = id
+            else navigate(id)
+          },
         }, {
           taskCapture: () => [
             h(TaskCaptureDialog, { ref: homeCapture, busy: homeTasks.busy.value, supportsPlanning: homeTasks.supportsPlanning.value,

@@ -100,7 +100,8 @@ async function drop(event: DragEndEvent) {
 .bookmark-list.is-compact {
   contain: size;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 84px), 1fr));
-  grid-auto-rows: 57px;
+  grid-auto-rows: var(--home-row-height);
+  min-block-size: calc(var(--home-row-height) + 6px);
 }
 .bookmark-list::-webkit-scrollbar { display: none; }
 .bookmark-list > li { min-inline-size: 0; border-radius: var(--zj-control-radius-inner); transition: background-color 140ms ease-out, box-shadow 140ms ease-out, opacity 140ms ease-out; }

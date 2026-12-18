@@ -134,7 +134,10 @@ test('habit protocol changes select both the browser and server checks', () => {
 })
 
 test('workbench pages select their direct browser consumers', () => {
-  assert.deepEqual(selectChecks(['src/features/workbench/WorkbenchDashboard.vue']).web, ['bookmarks', 'home', 'home-tasks'])
+  for (const file of ['WorkbenchDashboard.vue', 'dashboard.css', 'home.ts']) {
+    assert.deepEqual(selectChecks(['src/features/workbench/' + file]).web, ['bookmarks', 'home', 'home-notes', 'home-tasks', 'shell'])
+  }
+  assert.deepEqual(selectChecks(['src/features/workbench/HomeComposer.vue']).web, ['agent', 'bookmarks', 'home', 'home-notes', 'home-tasks', 'settings'])
   for (const [path, modules] of [
     ['src/features/account/AccountDialogs.vue', ['account']],
     ['src/features/account/admin/AdminPanel.vue', ['admin']],

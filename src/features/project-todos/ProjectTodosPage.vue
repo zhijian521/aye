@@ -33,6 +33,7 @@ const props = defineProps<{
   title: string
   calendar?: boolean
   homeEntry?: 'today' | 'capture'
+  homeTask?: { projectId: string; taskId: string }
   sync: ProjectTodosSync
   habitSync: HabitSync
   openExternal?: (url: string) => Promise<void>
@@ -75,6 +76,16 @@ const projectBoard = useTemplateRef('projectBoard')
 const taskAgenda = useTemplateRef('taskAgenda')
 const captureDialog = useTemplateRef('captureDialog')
 const editorDialog = useTemplateRef('editorDialog')
+if (props.homeTask) {
+  const { projectId, taskId } = props.homeTask
+  const stop = watch([editorDialog, board, busy], ([dialog, data, pending]) => {
+    if (!dialog || !data || pending) return
+    stop()
+    const project = visibleProjects.value.find(item => !item.archived && item.id === projectId)
+    const task = project?.tasks.find(item => item.id === taskId)
+    if (project && task) dialog.openTask(project, task)
+  }, { flush: 'post' })
+}
 const habitPlanner = useTemplateRef('habitPlanner')
 const createLabelKeys = { ...taskCaptureTitleKeys, projects: 'todos.addProject', habits: 'habits.add' } as const
 const showCreate = computed(() => !searching.value && (view.value === 'habits' || (!!api.value && !!board.value)))

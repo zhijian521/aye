@@ -7,7 +7,7 @@ export function createProjectWork(api: AgentProjects, account: Readonly<Ref<Agen
   session: Readonly<Ref<number>>, enabled: Readonly<Ref<boolean>>) {
   const works = ref<ProjectWork[]>([])
   const selectedId = ref('')
-  const sidebarSelection = shallowRef<{ id: string }>()
+  const sidebarSelection = shallowRef<{ id: string; draft?: string }>()
   const submitting = ref(false)
   const error = ref<ReturnType<typeof workError>>()
   let generation = 0
@@ -22,9 +22,9 @@ export function createProjectWork(api: AgentProjects, account: Readonly<Ref<Agen
     error.value = undefined
   }
 
-  function selectFromSidebar(id: string) {
+  function selectFromSidebar(id: string, draft?: string) {
     select(id)
-    sidebarSelection.value = { id }
+    sidebarSelection.value = { id, draft }
   }
 
   async function update(action: () => Promise<ProjectWork>, starting = false) {

@@ -85,6 +85,7 @@ export function createAgentChat(bridge: AgentChat) {
   const switchingLocked = computed(() => state.managing || (!!state.active && !!(state.transfer || state.destination)))
   let generation = 0
   let initialized = false
+  let focusOnBind = false
   const sessions = new Map<string, string>()
   let refreshId = 0
 
@@ -120,6 +121,7 @@ export function createAgentChat(bridge: AgentChat) {
   }
 
   function reset() {
+    focusOnBind = false
     ++generation
     for (const chatId of sessions.keys()) close(chatId)
     running.clear()
@@ -140,8 +142,7 @@ export function createAgentChat(bridge: AgentChat) {
     clearView('')
   }
 
-  async function select(id: string, target = defaultService) {
-    if (!editorId.value || switchingLocked.value) return
+  function switchView(id: string, target = defaultService) {
     cancelTransfer()
     const current = ++generation
     const previous = draftKey(state.current, state.choice)
@@ -152,6 +153,12 @@ export function createAgentChat(bridge: AgentChat) {
     if (state.current !== id && !receiving.value) close(state.current)
     clearView(id, target)
     initialized = true
+    return current
+  }
+
+  async function select(id: string, target = defaultService) {
+    if (!editorId.value || switchingLocked.value) return
+    const current = switchView(id, target)
     if (!id) return
     const live = running.get(id)
     const local = live?.turns ?? pending.get(id)?.turns
@@ -179,6 +186,27 @@ export function createAgentChat(bridge: AgentChat) {
     if (!editorId.value || switchingLocked.value) return
     void select('')
     ++focusRequest.value
+  }
+
+  // Home opens before the provider editor binds. Keep history refresh from selecting the last chat.
+  function openDraft(text: string, resume: boolean) {
+    if (switchingLocked.value || state.readingFiles || state.transfer || state.destination) return false
+    if (resume && (!current.value || current.value.archived || state.active || state.loading || state.loadError)) return false
+    const target = defaultService ? fromService(defaultService) : undefined
+    const saved = !resume && state.current ? drafts.get(draftKey('', target)) : { text: state.draft, files: state.files }
+    if (text && saved?.files.length) return false
+    const draft = [saved?.text, text].filter(Boolean).join('\n')
+    if (draft.length > 16000) return false
+    if (!resume && state.current) switchView('')
+    // A detached initial load may still be marked as loading.
+    if (!resume) {
+      initialized = true
+      state.loading = false
+      state.loadError = undefined
+    }
+    state.draft = draft
+    focusOnBind = true
+    return true
   }
 
   async function load(refreshOnly = false) {
@@ -288,8 +316,12 @@ export function createAgentChat(bridge: AgentChat) {
     const destination = state.destination
     if (destination && !catalog.services.some(item => item.enabled && item.id === destination.id
       && item.version === destination.version && item.baseUrl === destination.baseUrl)) state.destination = undefined
-    if (!explicit && !state.current && !state.draft && !state.files.length) {
+    if (!explicit && !state.current && (!state.draft || !state.choice) && !state.files.length) {
       state.choice = defaultService ? fromService(defaultService) : undefined
+    }
+    if (focusOnBind) {
+      focusOnBind = false
+      ++focusRequest.value
     }
     if (editorId.value === catalog.editId && (initialized || state.loading) && !(changed && state.loading)) return
     editorId.value = catalog.editId
@@ -460,7 +492,7 @@ export function createAgentChat(bridge: AgentChat) {
   }
 
   return { state, editorId, focusRequest, switchingLocked, startNew, temporary, service, key, current, receiving, canSubmit, canFork, imageTarget, needsImages, manage, hasDraft, bind, detach, select, chooseService, confirmTransfer, cancelTransfer,
-    configure, load, send, stop, reset }
+    configure, load, send, stop, reset, openDraft }
 }
 
 export type ChatSession = ReturnType<typeof createAgentChat>

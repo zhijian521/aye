@@ -67,7 +67,13 @@ function resetDraft() {
 watch([() => props.project?.id, () => props.session], resetDraft)
 
 watch(sidebarSelection, async selection => {
-  if (selection?.id === '') resetDraft()
+  if (selection?.id === '') {
+    resetDraft()
+    if (selection.draft) {
+      objective.value = selection.draft
+      delete selection.draft
+    }
+  }
   await nextTick()
   if (selection !== sidebarSelection.value) return
   if (selection?.id) receiptHeading.value?.scrollIntoView({ block: 'nearest' })

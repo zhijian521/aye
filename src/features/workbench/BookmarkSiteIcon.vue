@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
-import { ExploreIcon } from '../../ui/icons'
-
-const props = defineProps<{ url: string; load: (host: string) => Promise<string | undefined> }>()
+const props = defineProps<{ url: string; title: string; load: (host: string) => Promise<string | undefined> }>()
 const element = useTemplateRef<HTMLElement>('element')
 const src = ref<string>()
 const host = computed(() => URL.parse(props.url)?.hostname)
+const initial = computed(() => Array.from(props.title.trim() || host.value || '')[0]?.toUpperCase())
 let observer: IntersectionObserver | undefined
 let active = false
 let version = 0
@@ -35,12 +34,12 @@ onUnmounted(() => { observer?.disconnect(); version++ })
 <template>
   <span ref="element" class="site-icon" aria-hidden="true">
     <img v-if="src" :src="src" alt="" draggable="false" @error="src = undefined">
-    <ExploreIcon v-else class="zj-icon" />
+    <span v-else class="initial" :data-initial="initial" />
   </span>
 </template>
 
 <style scoped>
 .site-icon { display: grid; flex: none; place-items: center; inline-size: 24px; block-size: 24px; }
-.site-icon :is(img, svg) { inline-size: 100%; block-size: 100%; object-fit: contain; }
-.site-icon img { border-radius: 5px; }
+.site-icon img { inline-size: 100%; block-size: 100%; object-fit: contain; border-radius: 5px; }
+.initial::before { content: attr(data-initial); color: var(--zj-display-ink); font-size: var(--zj-text-heading); }
 </style>

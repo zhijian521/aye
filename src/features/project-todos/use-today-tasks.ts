@@ -29,7 +29,7 @@ export function useTodayTasks(sync: ProjectTodosSync, active: Readonly<Ref<boole
   ])
 
   return {
-    now, rows, busy, loadError, load, destinations, capture: save,
+    now, rows, visibleProjects, busy, loadError, load, destinations, capture: save,
     supportsPlanning: computed(() => isLocal.value || board.value?.supportsPlanning === true),
     loading: computed(() => !board.value && (loading.value || state.value.kind === 'checking')),
     unavailable: computed(() => state.value.kind === 'conflict' || state.value.kind === 'error'),

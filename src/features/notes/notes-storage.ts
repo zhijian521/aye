@@ -78,6 +78,17 @@ export async function readBody(hash: string) {
   return markdown
 }
 
+// Batch the home preview so SQLite only needs a single workspace read.
+export async function readNoteExcerpts(hashes: string[]) {
+  function excerpt(markdown = '') {
+    return markdown.slice(0, 512).replace(/!\[.*?\]\(.*?\)/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/^[#>\s*-]+/gm, '').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 100)
+  }
+  if (storage) return storage(data => hashes.map(hash => excerpt(data.bodies[hash])))
+  const db = await openNotes()
+  return Promise.all(hashes.map(async hash => excerpt(await db.get('bodies', hash))))
+}
+
 export async function readBackupSnapshot(): Promise<NotesBackup> {
   if (storage) return storage<NotesBackup>(data => ({ format: 'aye-notes', version: 1, entries: data.library.entries, bodies: data.bodies }))
   const tx = (await openNotes()).transaction(['library', 'bodies'], 'readonly')

@@ -2,6 +2,14 @@
 
 在仓库根目录用 `npm run test:module -- <模块>` 验证当前功能。提交前用 `npm run test:changed -- --dry-run` 查看自动选测范围，具体门禁见[开发指南](../development.md#质量门禁)。
 
+## 首页
+
+- [统一输入框](../../src/features/workbench/HomeComposer.vue)用搜索、对话、Agent 三个图标切换模式。悬停或键盘聚焦显示名称，切换时保留输入。Enter 继续，Shift + Enter 换行。输入法组词期间不处理提交。
+- 搜索建议在本机匹配未归档项目的待办标题、有效笔记标题、书签名称和网址。上下键选中建议，Esc 收起。网页引擎与通用设置共用偏好，[引擎图标](../../src/features/workbench/engines/)随应用打包，提交网页项才打开浏览器。「仅本机」只影响当前首页的候选范围，重新进入首页时恢复网页引擎。打开书签仍会访问对应网站。
+- Windows 桌面版可带入新对话或当前未归档的对话，已有文字草稿保留在前。工程任务先选已保存的项目或通过系统对话框选择目录，到工程页再指定文件并确认。首页不自动发送消息或执行任务。网页版提示使用桌面版。
+- [首页卡片](../../src/features/workbench/WorkbenchDashboard.vue)沿用今日待办规则，显示最近三篇笔记及本机摘要。书签支持长按或键盘排序。编辑快捷入口时可选一至四项，卡片右上角的编号对应首页的显示顺序。设备偏好 `aye.home.shortcuts` 只保存入口 ID。
+- 运行 `npm run test:module -- home` 核对[首页交互](../../tests/workbench-home.spec.ts)与[桌面模拟桥接](../../tests/agent.spec.ts)。涉及目录授权、附件和任务审批时再按下方 Agent 约定检查。
+
 ## 通用设置
 
 - [设置页](../../src/features/settings/SettingsPage.vue)组合语言、外观和搜索引擎。[页面接线](../../src/app/pages.ts)通过插槽接入[服务连接](../../src/features/account/ServiceSettings.vue)。

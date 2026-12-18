@@ -19,7 +19,7 @@ async function chooseSectionAction(page: Page, section: string, action: string) 
 }
 const selectChat = (page: Page, id: string) => chatHistory(page).locator(`[data-session-id="${id}"]`).click()
 
-async function openAgent(page: Page, check: (reset: boolean) => Promise<AgentEngineInfo>, choose = () => true) {
+async function startDesktop(page: Page, check: (reset: boolean) => Promise<AgentEngineInfo>, choose = () => true) {
   await page.exposeFunction('checkEngine', check)
   await page.exposeFunction('chooseEngine', choose)
   await page.addInitScript(() => {
@@ -44,6 +44,10 @@ async function openAgent(page: Page, check: (reset: boolean) => Promise<AgentEng
     })
   })
   await page.goto('/')
+}
+
+async function openAgent(page: Page, check: (reset: boolean) => Promise<AgentEngineInfo>, choose = () => true) {
+  await startDesktop(page, check, choose)
   await page.getByRole('button', { name: 'Agent', exact: true }).first().click()
 }
 
@@ -656,6 +660,64 @@ const current: SavedProvider = {
   id: 'service', revision: 1, credentialId: 'saved',
   name: '测试站', baseUrl: 'https://models.example/v1', model: 'test-model', alias: '常用',
 }
+
+test('home transfers drafts into new chat and the selected project without running either', { tag: '@home' }, async ({ page }) => {
+  const calls: string[] = []
+  const projects = ['Aye', 'Demo'].map(id => ({ id, path: 'D:/' + id, serviceId: null }))
+  await page.exposeFunction('providerRequest', (command: string) => {
+    calls.push(command)
+    if (command === 'open_agent_provider') return catalog('home', current)
+    if (command === 'list_agent_projects') return { projects, services: [] }
+    if (command === 'read_agent_project') return { state: 'changes', changes: [], truncated: false }
+    if (command === 'list_agent_chats') return [{ id: 'earlier', title: '之前的记录', providerId: current.id, profile: current }]
+  })
+  await startDesktop(page, async () => installed)
+  const bar = page.locator('.home-composer')
+  const rail = page.getByRole('navigation', { name: '一级导航', exact: true })
+  const draft = bar.locator('textarea')
+  await draft.fill('整理计划')
+  await bar.getByRole('button', { name: '对话', exact: true }).click()
+  await draft.press('Enter')
+  const chat = page.locator('.agent-chat textarea')
+  await expect(chat).toHaveValue('整理计划')
+  await expect(chat).toBeEditable()
+  await rail.getByRole('button', { name: '工作台' }).click()
+  await bar.getByRole('button', { name: '对话', exact: true }).click()
+  await draft.fill('第二行')
+  await draft.press('Enter')
+  await expect(chat).toHaveValue('整理计划\n第二行')
+  await rail.getByRole('button', { name: '工作台' }).click()
+  await bar.getByRole('button', { name: 'Agent', exact: true }).click()
+  await bar.locator('select').selectOption('Demo')
+  await bar.locator('select').selectOption('choose')
+  await expect(bar.locator('select')).toHaveValue('Demo')
+  await draft.fill('检查这个项目')
+  await draft.press('Enter')
+  await expect(page.locator('.work-directory')).toContainText('D:/Demo')
+  await expect(page.getByRole('textbox', { name: '任务说明' })).toHaveValue('检查这个项目')
+  expect(calls.filter(call => call.startsWith('start_') || call.startsWith('send_') || call === 'read_agent_chat')).toEqual([])
+})
+
+test('home keeps the draft until a project directory has been chosen', { tag: '@home' }, async ({ page }) => {
+  const project = { id: 'chosen', path: 'D:/' + '工程目录/'.repeat(20) + 'Aye', serviceId: null }
+  await page.exposeFunction('providerRequest', (command: string) => {
+    if (command === 'open_agent_provider') return catalog('home', current)
+    if (command === 'choose_agent_project') return project
+    if (command === 'read_agent_project') return { state: 'changes', changes: [], truncated: false }
+  })
+  await page.setViewportSize({ width: 700, height: 600 })
+  await startDesktop(page, async () => installed)
+  const bar = page.locator('.home-composer')
+  await bar.getByRole('button', { name: 'Agent', exact: true }).click()
+  await bar.locator('textarea').fill('审查当前变更')
+  await bar.getByRole('button', { name: '选择目录' }).click()
+  await expect(bar.locator('select')).toHaveValue('chosen')
+  expect(await bar.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await expect(bar.locator('textarea')).toHaveValue('审查当前变更')
+  await bar.getByRole('button', { name: '交给 Agent' }).click()
+  await expect(page.locator('.work-directory')).toContainText(project.path)
+  await expect(page.getByRole('textbox', { name: '任务说明' })).toHaveValue('审查当前变更')
+})
 
 test('model service validates locally, tests on demand and reopens with an opaque credential', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })

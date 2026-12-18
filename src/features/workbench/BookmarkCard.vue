@@ -4,7 +4,7 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 import { bookmarkTitleLimit, bookmarkUrl, bookmarkUrlLimit } from '../../contracts/bookmarks'
 import type { Bookmark, BookmarkChange } from '../../contracts/bookmarks'
 import { t } from '../../localization'
-import { Button, ConfirmDialog, Dialog, EmptyState, FileField, IconButton, InlineNotice, LoadingState, SurfacePanel, TextField, ZhijianIcons } from '../../ui'
+import { Button, ConfirmDialog, Dialog, EmptyState, FileField, IconButton, InlineNotice, LoadingState, TextField, ZhijianIcons } from '../../ui'
 import { PencilIcon, PlusIcon, TrashIcon } from '../../ui/icons'
 import BookmarkSiteIcon from './BookmarkSiteIcon.vue'
 import { readBookmarkExport } from './bookmark-import'
@@ -24,7 +24,7 @@ const props = defineProps<{
   importNoticeTarget: HTMLElement | null
   openLink: (url: string) => Promise<void>
 }>()
-const card = useTemplateRef<InstanceType<typeof SurfacePanel>>('card')
+const card = useTemplateRef<HTMLElement>('card')
 const bookmarkError = ref('')
 const deleteError = ref('')
 const bookmarkSorting = ref(false)
@@ -54,7 +54,7 @@ let bookmarkSessionGeneration = 0
 
 function beginBookmarkPointer(event: PointerEvent) {
   const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-bookmark-handle]') : null
-  if (!event.isPrimary || event.button !== 0 || !target || !card.value?.$el.contains(target)) return
+  if (!event.isPrimary || event.button !== 0 || !target || !card.value?.contains(target)) return
   bookmarkPointer = { tile: target, pointerId: event.pointerId, x: event.clientX, y: event.clientY, startedAt: event.timeStamp, moved: false }
 }
 
@@ -169,7 +169,7 @@ async function restoreBookmarkFocus() {
   if (!removedId) return
   deletedBookmarkId.value = undefined
   await nextTick()
-  const element: HTMLElement | undefined = card.value?.$el
+  const element = card.value
   const remaining = element?.querySelector<HTMLElement>(`[data-bookmark-id]:not([data-bookmark-id="${CSS.escape(removedId)}"]) .bookmark-tile`)
     ?? element?.querySelector<HTMLElement>('.bookmark-tile')
     ?? element?.querySelector<HTMLElement>('.card-action')
@@ -292,7 +292,7 @@ watch(() => props.session, () => {
 </script>
 
 <template>
-  <SurfacePanel ref="card" as="section" class="bookmark-card" aria-labelledby="bookmark-title">
+  <section ref="card" class="bookmark-card" aria-labelledby="bookmark-title">
     <header class="card-heading">
       <span class="section-mark"><ZhijianIcons.LibraryIcon /></span>
       <div class="card-copy">
@@ -320,7 +320,7 @@ watch(() => props.session, () => {
           :data-bookmark-url="bookmark.url" :aria-description="t('home.bookmarkTileHint', { title: bookmark.title })"
           @click="activateBookmark($event, bookmark.url)"
           @contextmenu="openBookmarkMenu($event, bookmark)" @keydown="handleBookmarkKeydown($event, bookmark)">
-          <BookmarkSiteIcon :url="bookmark.url" :load="loadBookmarkIcon" />
+          <BookmarkSiteIcon :url="bookmark.url" :title="bookmark.title" :load="loadBookmarkIcon" />
           <span>{{ bookmark.title }}</span>
         </button>
       </template>
@@ -364,17 +364,17 @@ watch(() => props.session, () => {
     <Teleport v-if="bookmarkImportNotice && importNoticeTarget" :to="importNoticeTarget">
       <InlineNotice class="bookmark-import-notice" tone="success" role="status">{{ bookmarkImportNotice }}</InlineNotice>
     </Teleport>
-  </SurfacePanel>
+  </section>
 </template>
 
 <style scoped>
 .bookmark-tile {
   display: grid;
   position: relative;
-  grid-template-rows: 24px auto;
+  grid-template-rows: var(--home-tile-size) auto;
   justify-items: center;
   align-content: center;
-  gap: 4px;
+  gap: 7px;
   inline-size: 100%;
   block-size: 100%;
   padding: 3px 4px;
@@ -384,18 +384,26 @@ watch(() => props.session, () => {
   cursor: grab;
   touch-action: pan-y;
 }
+.bookmark-tile .site-icon {
+  inline-size: var(--home-tile-size);
+  block-size: var(--home-tile-size);
+  border-radius: calc(var(--zj-radius) + 2px);
+  background: color-mix(in srgb, var(--zj-select-menu) 20%, var(--home-highlight));
+  box-shadow: var(--zj-button-secondary-shadow);
+}
+.bookmark-tile .site-icon :deep(img) { inline-size: 24px; block-size: 24px; }
 .bookmark-tile:hover { background: var(--zj-control-track); }
 .bookmark-tile:focus-visible { outline-offset: -2px; }
 .bookmark-tile > span:last-child {
   max-inline-size: 100%;
   overflow: hidden;
   color: var(--zj-ui-muted);
-  font-size: var(--zj-text-fine, 11px);
+  font-size: var(--zj-text-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.bookmark-card { min-block-size: var(--bookmark-card-min-height, 230px); }
+.bookmark-card { min-block-size: 0; }
 .bookmark-card > :not(.bookmark-list) { flex-shrink: 0; }
 .bookmark-editor { display: grid; gap: 12px; }
 .bookmark-form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }

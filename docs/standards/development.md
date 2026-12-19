@@ -1,14 +1,16 @@
 # 开发与发布
 
-先按[开发导航](README.md)选择任务，再从[模块索引](modules/README.md)找功能入口。下列命令在仓库根目录执行；应用使用 Node.js 22.12+，账号服务使用 Node.js 24+。同时开发两端可统一用 Node.js 24。
+[启动](#本地启动) · [常用命令](#常用命令) · [质量门禁](#质量门禁) · [选测等级](#任务类型与验证等级) · [Windows 验收](#windows-构建与冒烟) · [发布](#发布约定)
+
+先从[模块索引](../modules/README.md)找功能入口。下列命令在仓库根目录执行。应用使用 Node.js 22.12+，账号服务使用 Node.js 24+。同时开发两端可统一用 Node.js 24。
 
 ## 本地启动
 
 | 目标 | 操作 | 如何确认 |
 | --- | --- | --- |
 | Web 工作台 | 首次运行 `npm ci`，再运行 `npm run dev` | 打开 Vite 输出的地址。基础页面不需要 API，浏览器不提供原生写入、窗口捕获等能力。 |
-| Windows 桌面 | 安装[桌面工具链](../README.md#快速开始)后运行 `npm run desktop:dev` | Tauri 自动启动 `127.0.0.1:1420` 的 Vite 服务，不要另开一个进程占用该端口。实时识别另需 [OCR 资源](../tools/chat-ocr/README.md)。 |
-| 登录与同步 | 另开终端，首次 `npm --prefix server ci`，按[本地联调](../server/README.md#本地联调)配置 `server/.env`；运行 `npm --prefix server run build`，再运行 `npm --prefix server start` | 默认访问 `http://127.0.0.1:3100/api/v1/health`，返回 `status: ready` 表示服务和数据库结构检查通过。修改服务源码后重新构建、重启。 |
+| Windows 桌面 | 安装[桌面工具链](../../README.md#快速开始)后运行 `npm run desktop:dev` | Tauri 自动启动 `127.0.0.1:1420` 的 Vite 服务，不要另开一个进程占用该端口。实时识别另需 [OCR 资源](../../tools/chat-ocr/README.md)。 |
+| 登录与同步 | 另开终端，首次 `npm --prefix server ci`，按[本地联调](../../server/README.md#本地联调)配置 `server/.env`；运行 `npm --prefix server run build`，再运行 `npm --prefix server start` | 默认访问 `http://127.0.0.1:3100/api/v1/health`，返回 `status: ready` 表示服务和数据库结构检查通过。修改服务源码后重新构建、重启。 |
 
 开发时清空「设置 → 通用 → 服务连接」中的自定义地址，未配置默认服务地址时走 Vite 的 `/api/v1/` 代理。端口依次取启动环境的 `PORT`、`server/.env` 的 `PORT`、`3100`。改端口后重启代理和服务。`npm run preview` 和安装版不提供开发代理；安装版联调填服务根地址 `http://127.0.0.1:3100`，不带 `/api/v1`。
 
@@ -20,8 +22,8 @@
 
 | 目的 | 命令 | 范围 |
 | --- | --- | --- |
-| 查询代码与验证入口 | `npm run module:info -- agent.composer`、`npm run module:info -- --list` | 查询模块路径、维护文档、直接消费者与扩大验证条件。目录由[模块注册表](../scripts/module-catalog.mjs)生成。 |
-| 开发单个功能 | `npm run test:module -- calendar todos` | 可传一个或多个[模块 ID](modules/README.md)，加 `--list` 只列用例。开发模式不运行 `@production`。 |
+| 查询代码与验证入口 | `npm run module:info -- agent.composer`、`npm run module:info -- --list` | 查询模块路径、维护文档、直接消费者与扩大验证条件。目录由[模块注册表](../../scripts/module-catalog.mjs)生成。 |
+| 开发单个功能 | `npm run test:module -- calendar todos` | 可传一个或多个[模块 ID](../modules/README.md)，加 `--list` 只列用例。开发模式不运行 `@production`。 |
 | 核对并验证当前改动 | `npm run verify -- --task ui --module agent.composer --dry-run`、`npm run verify -- --task ui --module agent.composer` | 合并 Git 实际改动和显式模块的选测范围。显示路径、检查项和建议等级。任务类型与模块可重复传入。 |
 | 验证纯规则 | `npm run test:dates`、`npm run test:notes` | 分别验证日期规则、笔记目录合并，不需启动 Vite 或安装浏览器。 |
 | 检查源码 | `npm run check:source` | 应用与测试类型、导入边界、词表、选测映射与模块用例登记。 |
@@ -32,7 +34,7 @@
 
 ## 质量门禁
 
-开发中用 `npm run test:module -- <模块 ID>` 快测。交付时按 [Aye 长期开发原则](../AGENTS.md#aye-长期开发原则)核对改动和实际调用方，运行一次下列检查。
+开发中用 `npm run test:module -- <模块 ID>` 快测。交付时按 [Aye 长期开发原则](../../AGENTS.md#aye-长期开发原则)核对改动和实际调用方，运行一次下列检查。
 
 ```sh
 git diff --check
@@ -52,16 +54,16 @@ npm run verify
 | 修改范围 | 自动化之外要确认的内容 |
 | --- | --- |
 | 页面、交互与主题 | 检查 700 × 600、宽窗、键盘顺序、焦点恢复、减少动态效果和[同页切换](#同页切换避免闪动)。改外壳、导航、公共 UI 或分块时检查懒加载和失败后能否返回首页。 |
-| 独立组件包 | 同步[设计系统](design-system.md)、交互示例及[消费端类型](../tests/package-consumer.ts)。构建后用 `npm pack --dry-run` 检查两份字体授权和 400 字重，不带应用构建、原生代码或游戏素材。 |
-| API 与存储 | 本地选测显式关闭真实 MySQL 集成。持久化、鉴权和迁移另按[服务端验证](../server/README.md#开发与验证)使用隔离空库，切勿指向日常联调或生产数据库。 |
+| 独立组件包 | 同步[设计系统](../design-system.md)、交互示例及[消费端类型](../../tests/package-consumer.ts)。构建后用 `npm pack --dry-run` 检查两份字体授权和 400 字重，不带应用构建、原生代码或游戏素材。 |
+| API 与存储 | 本地选测显式关闭真实 MySQL 集成。持久化、鉴权和迁移另按[服务端验证](../../server/README.md#开发与验证)使用隔离空库，切勿指向日常联调或生产数据库。 |
 | Windows 原生与打包 | 自动选测做 Rust 格式、前端构建和 Rust 测试，不生成安装器。另做[正式构建与原生冒烟](#windows-构建与冒烟)。 |
 
 ### 功能改动与测试同步
 
 1. 新增功能、行为变更或修复缺陷时，同批新增或更新模块用例。纯规则优先单元测试，接口补契约和权限测试，交互用浏览器回归。纯文档、格式调整或行为不变的重构复用已有检查。
-2. 在[模块注册表](../scripts/module-catalog.mjs)登记稳定 ID、入口、文档、相关模块和验收重点。`area` 下路径相对于本组目录，以 `/` 开头时从仓库根定位，目录以 `/` 结尾。登记整份测试用 `files`（省略 `.spec.ts`），混合测试用 `@模块ID` 标签。可多标，生产专用场景另加 `@production`。
+2. 在[模块注册表](../../scripts/module-catalog.mjs)登记稳定 ID、入口、文档、相关模块和验收重点。`area` 下路径相对于本组目录，以 `/` 开头时从仓库根定位，目录以 `/` 结尾。登记整份测试用 `files`（省略 `.spec.ts`），混合测试用 `@模块ID` 标签。可多标，生产专用场景另加 `@production`。
 3. `test:module` 匹配完整文件名、完整标签及点号子项。旧的 `home-tasks`、`home-notes`、`todo-agenda` 保留独立选择。模块 `checks` 决定指定验证时的检查，默认运行本模块。`consumers` 用于人工复核，不自动递归执行。
-4. Git 路径先应用[跨模块规则](../scripts/test-scopes.mjs)，其余按注册表最长匹配，多个同名入口合并。共享实现需在 `checks` 或路径规则中明确列出实际消费者。涉及存储的入口加 L4 标记和必要检查。维护[规则测试](../tests/test-scopes.test.mjs)，运行 `npm run module:catalog:write` 更新目录。
+4. Git 路径先应用[跨模块规则](../../scripts/test-scopes.mjs)，其余按注册表最长匹配，多个同名入口合并。共享实现需在 `checks` 或路径规则中明确列出实际消费者。涉及存储的入口加 L4 标记和必要检查。维护[规则测试](../../tests/test-scopes.test.mjs)，运行 `npm run module:catalog:write` 更新目录。
 5. 用 `npm run test:module -- <模块 ID> --list` 检查选中项，再运行用例。`npm run test:scopes` 检查目录是否同步、路径与模块引用、每个模块的开发用例、业务场景归属和混合文件是否漏选。具体行为仍按[审查指南](review.md)验证。
 
 ### 任务类型与验证等级
@@ -89,9 +91,9 @@ npm run verify
 
 ### 测试隔离与 CI
 
-[Playwright](../playwright.config.ts) 使用 [Vite](../vite.config.ts) 的 `e2e` 模式。开发测试用 `4180`，生产预览用 `4178`。两者均禁用联调代理和预设服务地址；未模拟的同源 `/api/v1/` 请求返回 `503 e2e_unmocked_request`。登录场景须模拟触发的后台同步，不要靠启动真实 API 消除该错误。
+[Playwright](../../playwright.config.ts) 使用 [Vite](../../vite.config.ts) 的 `e2e` 模式。开发测试用 `4180`，生产预览用 `4178`。两者均禁用联调代理和预设服务地址；未模拟的同源 `/api/v1/` 请求返回 `503 e2e_unmocked_request`。登录场景须模拟触发的后台同步，不要靠启动真实 API 消除该错误。
 
-[Verify](../.github/workflows/verify.yml) 对常规 PR 以合并提交的第一父提交为比较点，先检查目录与注册表一致性，在摘要中输出验证等级、匹配文件与检查项，再按[选测执行器](../scripts/test.mjs)安排前端生产用例、Windows 和服务端任务。推送 `main`、标签或手动触发时跑完整检查，服务端使用隔离的 MySQL 容器。CI 不发布产物，也不能替代原生手测。
+[Verify](../../.github/workflows/verify.yml) 对常规 PR 以合并提交的第一父提交为比较点，先检查目录与注册表一致性，在摘要中输出验证等级、匹配文件与检查项，再按[选测执行器](../../scripts/test.mjs)安排前端生产用例、Windows 和服务端任务。推送 `main`、标签或手动触发时跑完整检查，服务端使用隔离的 MySQL 容器。CI 不发布产物，也不能替代原生手测。
 
 ## 同页切换避免闪动
 
@@ -102,13 +104,13 @@ npm run verify
 ## 界面本地化
 
 - 「设置 → 通用 → 界面语言」默认简体中文，可选 English 或跟随系统。跟随系统按首个受支持的 `zh-*` 或 `en-*` 匹配，无匹配回退中文。偏好只存本机，中文随首屏加载，英文首次选用时加载。
-- [功能词表](../src/localization/messages/)中并排维护 `zh-CN.json` 和 `en-US.json`，新模块在两份语言入口同时注册。业务用类型化 `t()`，通用组件通过 props 接收文案。`npm run test:localization` 核对注册、键、插值及跨模块重复键。
-- 只格式化显示内容，不翻译用户数据、日期键、存储键、命令或 Vue 列表键。个人清单日期按[日期规则](modules/task-dates.md)处理，梦幻助手排期使用北京时间，保留现有翻译范围与语音行为。原生日期和文件对话框的系统文案由环境决定。
-- API 和 IPC 按稳定 `code` 翻译，不猜测中文文本。旧服务仅返回 `error` 时，中文保留原文，英文按操作和 HTTP 状态回退。新增错误码同步维护[客户端映射](../src/features/account/service-errors.ts)和服务端测试。验证方式见[本地化验收](modules/workbench.md#本地化)。
+- [功能词表](../../src/localization/messages)中并排维护 `zh-CN.json` 和 `en-US.json`，新模块在两份语言入口同时注册。业务用类型化 `t()`，通用组件通过 props 接收文案。`npm run test:localization` 核对注册、键、插值及跨模块重复键。
+- 只格式化显示内容，不翻译用户数据、日期键、存储键、命令或 Vue 列表键。个人清单日期按[日期规则](../modules/task-dates.md)处理，梦幻助手排期使用北京时间，保留现有翻译范围与语音行为。原生日期和文件对话框的系统文案由环境决定。
+- API 和 IPC 按稳定 `code` 翻译，不猜测中文文本。旧服务仅返回 `error` 时，中文保留原文，英文按操作和 HTTP 状态回退。新增错误码同步维护[客户端映射](../../src/features/account/service-errors.ts)和服务端测试。验证方式见[本地化验收](../modules/workbench.md#本地化)。
 
 ## Windows 构建与冒烟
 
-在 Windows x64 上执行。正式打包前先按 [OCR 资源说明](../tools/chat-ocr/README.md)准备工作进程、模型和许可；这些本机资源不随普通检出提供。
+在 Windows x64 上执行。正式打包前先按 [OCR 资源说明](../../tools/chat-ocr/README.md)准备工作进程、模型和许可；这些本机资源不随普通检出提供。
 
 ```powershell
 cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
@@ -118,12 +120,12 @@ node tools/chat-ocr/check-resources.mjs
 npm run desktop:build -- -- --locked
 ```
 
-- [Tauri 配置](../src-tauri/tauri.conf.json)在打包前再次校验 OCR 文件。默认生成 `src-tauri/target/release/aye.exe` 和同目录 `bundle/nsis/` 安装器。文件被占用时请使用者关闭对应实例，或设置独立 `CARGO_TARGET_DIR`，不强制结束现有应用。
-- 验证标题栏拖动、双击、缩放、最小化、最大化、关闭与透明边缘；维护公告应在系统浏览器打开。账号联调用隔离配置，账本、备份、识别与跨页监听见[助手验收](fantasy-assistant.md#验收重点)。
+- [Tauri 配置](../../src-tauri/tauri.conf.json)在打包前再次校验 OCR 文件。默认生成 `src-tauri/target/release/aye.exe` 和同目录 `bundle/nsis/` 安装器。文件被占用时请使用者关闭对应实例，或设置独立 `CARGO_TARGET_DIR`，不强制结束现有应用。
+- 验证标题栏拖动、双击、缩放、最小化、最大化、关闭与透明边缘；维护公告应在系统浏览器打开。账号联调用隔离配置，账本、备份、识别与跨页监听见[助手验收](../modules/fantasy.md#验收重点)。
 
 ## 发布约定
 
-1. 更新[变更记录](CHANGELOG.md)，核对前端与 Cargo 的清单、锁文件和 Tauri 版本。服务端[独立部署](../server/README.md#宝塔部署与升级)，不随桌面升级。
-2. 分发前核对[游戏素材来源](fantasy-assistant.md#代码地图)、OCR 模型与第三方许可、字体授权。不要提交构建产物、真实 `.env` 或用户库。
+1. 更新[变更记录](../CHANGELOG.md)，核对前端与 Cargo 的清单、锁文件和 Tauri 版本。服务端[独立部署](../../server/README.md#宝塔部署与升级)，不随桌面升级。
+2. 分发前核对[游戏素材来源](../modules/fantasy.md#代码地图)、[OCR 词典来源](../../src-tauri/models/NOTICE.md)、模型与第三方许可、字体授权。不要提交构建产物、真实 `.env` 或用户库。
 3. 验证安装、启动、升级与卸载。保留应用标识 `com.zhijian.workbench`；早期 Reagle 标识不自动迁移。重制图标时由 `src/app/brand.svg` 生成 `src-tauri/icons/icon.ico`。
 4. 记录版本、提交和安装器 SHA-256；分发组件包时记录包名与版本。提交、打标签、部署和发布分别执行。

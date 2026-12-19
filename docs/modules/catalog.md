@@ -42,7 +42,7 @@
 
 ## home-notes · 最近笔记
 
-- [docs/modules/workbench.md](workbench.md) · [docs/notes.md](../notes.md)
+- [docs/modules/workbench.md](workbench.md) · [docs/modules/notes.md](notes.md)
 - 入口 · [src/features/notes/notes-workspace.ts](../../src/features/notes/notes-workspace.ts)
 - 快测 · `@home-notes`
 - 指定模块验证 · `web:home-notes`、`web:notes`
@@ -113,7 +113,7 @@
 
 ## todos.sync · 待办存储与同步
 
-- [docs/modules/todos.md](todos.md) · [docs/local-first.md](../local-first.md)
+- [docs/modules/todos.md](todos.md) · [docs/standards/local-first.md](../standards/local-first.md)
 - 入口 · [src/features/project-todos/desktop-board.ts](../../src/features/project-todos/desktop-board.ts) · [src/features/project-todos/local-project-todos.ts](../../src/features/project-todos/local-project-todos.ts) · [src/features/project-todos/local-todo-storage.ts](../../src/features/project-todos/local-todo-storage.ts) · [src/features/project-todos/project-todos-sync.ts](../../src/features/project-todos/project-todos-sync.ts) · [src/features/project-todos/migration.ts](../../src/features/project-todos/migration.ts) · [src/features/project-todos/transfer.ts](../../src/features/project-todos/transfer.ts)
 - 快测 · `@todos.sync`
 - 指定模块验证 · `web:calendar`、`web:todos`、`web:home-tasks`、`web:habits`
@@ -166,7 +166,7 @@
 
 ## notes · 笔记
 
-- [docs/notes.md](../notes.md)
+- [docs/modules/notes.md](notes.md)
 - 入口 · [src/features/notes/](../../src/features/notes)
 - 快测 · [tests/notes.spec.ts](../../tests/notes.spec.ts) · `@notes`
 - 指定模块验证 · `web:notes`
@@ -175,7 +175,7 @@
 
 ## notes.editor · 笔记编辑与预览
 
-- [docs/notes.md](../notes.md)
+- [docs/modules/notes.md](notes.md)
 - 入口 · [src/features/notes/MarkdownEditor.vue](../../src/features/notes/MarkdownEditor.vue) · [src/features/notes/use-note-editor.ts](../../src/features/notes/use-note-editor.ts) · [src/features/notes/live-markdown.ts](../../src/features/notes/live-markdown.ts) · [src/features/notes/editor-phrases.ts](../../src/features/notes/editor-phrases.ts)
 - 快测 · `@notes.editor`
 - 指定模块验证 · `web:notes.editor`
@@ -183,7 +183,7 @@
 
 ## notes.tree · 文档树与路径
 
-- [docs/notes.md](../notes.md)
+- [docs/modules/notes.md](notes.md)
 - 入口 · [src/features/notes/NotesLibrary.vue](../../src/features/notes/NotesLibrary.vue) · [src/features/notes/NotesBreadcrumb.vue](../../src/features/notes/NotesBreadcrumb.vue)
 - 快测 · [tests/note-catalog.spec.ts](../../tests/note-catalog.spec.ts) · `@notes.tree`
 - 指定模块验证 · `web:notes.tree`
@@ -191,7 +191,7 @@
 
 ## notes.sync · 笔记存储与同步
 
-- [docs/notes.md](../notes.md) · [docs/local-first.md](../local-first.md)
+- [docs/modules/notes.md](notes.md) · [docs/standards/local-first.md](../standards/local-first.md)
 - 入口 · [src/features/notes/NotesSyncDialog.vue](../../src/features/notes/NotesSyncDialog.vue) · [src/features/notes/notes-storage.ts](../../src/features/notes/notes-storage.ts) · [src/features/notes/notes-sync.ts](../../src/features/notes/notes-sync.ts) · [src/features/notes/notes-data.ts](../../src/features/notes/notes-data.ts)
 - 快测 · `@notes.sync`
 - 指定模块验证 · `web:notes`、`web:home-notes`
@@ -200,7 +200,7 @@
 
 ## agent · Agent 工作区
 
-- [docs/modules/agent.md](agent.md) · [docs/agent.md](../agent.md)
+- [docs/modules/agent.md](agent.md)
 - 入口 · [src/features/agent/](../../src/features/agent)
 - 快测 · [tests/agent.spec.ts](../../tests/agent.spec.ts) · `@agent`
 - 指定模块验证 · `web:agent`
@@ -325,7 +325,7 @@
 
 ## fantasy · 梦幻助手
 
-- [docs/modules/fantasy.md](fantasy.md) · [docs/fantasy-assistant.md](../fantasy-assistant.md)
+- [docs/modules/fantasy.md](fantasy.md)
 - 入口 · [src/features/fantasy-assistant/](../../src/features/fantasy-assistant)
 - 快测 · `@fantasy`
 - 指定模块验证 · `web:fantasy`
@@ -474,7 +474,7 @@
 
 ## settings.appearance · 外观编辑与预览
 
-- [docs/modules/workbench.md](workbench.md) · [docs/theme.md](../theme.md)
+- [docs/modules/workbench.md](workbench.md) · [docs/standards/theme.md](../standards/theme.md)
 - 入口 · [src/features/settings/AppearanceDialog.vue](../../src/features/settings/AppearanceDialog.vue) · [src/features/settings/ThemeSettings.vue](../../src/features/settings/ThemeSettings.vue) · [src/features/settings/ThemeLibrary.vue](../../src/features/settings/ThemeLibrary.vue) · [src/features/settings/ThemeAdjustments.vue](../../src/features/settings/ThemeAdjustments.vue) · [src/features/settings/ThemeColorField.vue](../../src/features/settings/ThemeColorField.vue) · [src/features/settings/ThemeColors.vue](../../src/features/settings/ThemeColors.vue) · [src/features/settings/ThemeScene.vue](../../src/features/settings/ThemeScene.vue) · [src/features/settings/ThemeSlider.vue](../../src/features/settings/ThemeSlider.vue)
 - 快测 · `@settings.appearance`
 - 指定模块验证 · `web:settings.appearance`
@@ -534,7 +534,7 @@
 
 ## account.sync · 数据与同步
 
-- [docs/modules/workbench.md](workbench.md) · [docs/local-first.md](../local-first.md)
+- [docs/modules/workbench.md](workbench.md) · [docs/standards/local-first.md](../standards/local-first.md)
 - 入口 · [src/features/project-todos/WorkspaceSettings.vue](../../src/features/project-todos/WorkspaceSettings.vue) · [src/features/project-todos/ProjectSyncSettings.vue](../../src/features/project-todos/ProjectSyncSettings.vue)
 - 快测 · `@account.sync`
 - 指定模块验证 · `web:account`、`web:todos`、`web:notes`、`web:habits`、`web:bookmarks`
@@ -560,7 +560,7 @@
 
 ## shell · 应用外壳与导航
 
-- [docs/architecture.md](../architecture.md) · [docs/modules/workbench.md](workbench.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/modules/workbench.md](workbench.md)
 - 入口 · [src/app/](../../src/app) · [src/main.ts](../../src/main.ts)
 - 快测 · `@shell`
 - 指定模块验证 · `web:full`
@@ -568,7 +568,7 @@
 
 ## localization · 本地化
 
-- [docs/architecture.md](../architecture.md) · [docs/development.md](../development.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/standards/development.md](../standards/development.md)
 - 入口 · [src/localization/](../../src/localization)
 - 快测 · [tests/localization.spec.ts](../../tests/localization.spec.ts) · `@localization`
 - 指定模块验证 · `web:localization`
@@ -576,7 +576,7 @@
 
 ## components · 组件示例
 
-- [docs/architecture.md](../architecture.md) · [docs/design-system.md](../design-system.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/design-system.md](../design-system.md)
 - 入口 · [src/features/components/](../../src/features/components)
 - 快测 · [tests/components.spec.ts](../../tests/components.spec.ts) · `@components`
 - 指定模块验证 · `web:components`
@@ -584,7 +584,7 @@
 
 ## core.theme · 全局主题与配色
 
-- [docs/architecture.md](../architecture.md) · [docs/theme.md](../theme.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/standards/theme.md](../standards/theme.md)
 - 入口 · [src/app/theme.css](../../src/app/theme.css) · [src/app/theme-palettes.css](../../src/app/theme-palettes.css) · [src/app/appearance.ts](../../src/app/appearance.ts) · [src/features/settings/theme-catalog.ts](../../src/features/settings/theme-catalog.ts) · [src/features/settings/theme-preferences.ts](../../src/features/settings/theme-preferences.ts) · [src/features/settings/theme-colors.ts](../../src/features/settings/theme-colors.ts) · [src/features/settings/theme-art.ts](../../src/features/settings/theme-art.ts) · [src/features/settings/theme-appearance.ts](../../src/features/settings/theme-appearance.ts)
 - 快测 · [tests/theme.spec.ts](../../tests/theme.spec.ts) · `@core.theme`
 - 指定模块验证 · `web:full`
@@ -593,7 +593,7 @@
 
 ## core.storage · 工作区 SQLite
 
-- [docs/architecture.md](../architecture.md) · [docs/local-first.md](../local-first.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/standards/local-first.md](../standards/local-first.md)
 - 入口 · [src-tauri/src/workspace.rs](../../src-tauri/src/workspace.rs) · [src-tauri/src/workspace/](../../src-tauri/src/workspace)
 - 快测 · `@core.storage` · `@account.sync` · `@todos.archive`
 - 指定模块验证 · `web:full`、`windows`
@@ -602,7 +602,7 @@
 
 ## core.sync · 空间切换与后台同步
 
-- [docs/architecture.md](../architecture.md) · [docs/local-first.md](../local-first.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/standards/local-first.md](../standards/local-first.md)
 - 入口 · [src/shared/workspace.ts](../../src/shared/workspace.ts) · [src/desktop/workspace.ts](../../src/desktop/workspace.ts)
 - 快测 · `@core.sync` · `@account.sync` · `@todos.sync` · `@notes.sync` · `@bookmarks` · `@habits`
 - 指定模块验证 · `web:full`、`windows`
@@ -611,7 +611,7 @@
 
 ## core.notification · 消息与跨页通知
 
-- [docs/architecture.md](../architecture.md) · [docs/design-system.md](../design-system.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/design-system.md](../design-system.md)
 - 入口 · [src/ui/MessageHost.vue](../../src/ui/MessageHost.vue) · [src/app/App.vue](../../src/app/App.vue)
 - 快测 · `@core.notification`
 - 指定模块验证 · `web:full`
@@ -620,7 +620,7 @@
 
 ## shared.chat · 共享对话输入
 
-- [docs/architecture.md](../architecture.md) · [docs/modules/agent.md](agent.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/modules/agent.md](agent.md)
 - 入口 · [src/shared/chat/ChatComposer.vue](../../src/shared/chat/ChatComposer.vue) · [src/shared/chat/](../../src/shared/chat)
 - 快测 · `@shared.chat` · `@agent.composer` · `@agent.chat` · `@agent.project`
 - 指定模块验证 · `web:shared.chat`
@@ -629,7 +629,7 @@
 
 ## shared.markdown · 共享 Markdown
 
-- [docs/architecture.md](../architecture.md) · [docs/notes.md](../notes.md) · [docs/modules/agent.md](agent.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/modules/notes.md](notes.md) · [docs/modules/agent.md](agent.md)
 - 入口 · [src/shared/markdown/](../../src/shared/markdown)
 - 快测 · `@shared.markdown`
 - 指定模块验证 · `web:agent`、`web:notes`
@@ -655,7 +655,7 @@
 
 ## desktop.tauri · 桌面桥接与原生层
 
-- [docs/architecture.md](../architecture.md)
+- [docs/standards/architecture.md](../standards/architecture.md)
 - 入口 · [src/desktop/](../../src/desktop) · [src-tauri/](../../src-tauri)
 - 指定模块验证 · `web:full`、`windows`
 - 关联模块 · shell、agent、fantasy、core.sync

@@ -15,15 +15,17 @@ Windows 按空间迁入旧 `aye.notes` 的目录、正文和独立草稿，按 S
 
 目录由文件夹和文档记录组成，文档引用 SHA‑256 正文。客户端只传输目录需要的正文，以云端修订号提交目录，并在一次 SQLite 版本校验事务中保存本机目录和正文。保存回执丢失时重新读取云端目录核对。切换账号或服务后，旧会话的响应不会应用到本机目录。
 
-有变更同步时，顶部侧栏按钮右侧会显示进度，成功后短暂显示「已同步」。进入笔记页面时会静默核对云端目录，停留在笔记页面时，网络恢复或窗口重新聚焦也会重试。无法访问云端时仍可在本机编辑。可用顶部同步状态、「笔记操作 → 立即同步笔记」，或「设置 → 账号 → 数据同步」手动核对；账号设置也可跳转处理笔记冲突。
+- 桌面端[退出登录](../standards/local-first.md#退出登录与空间切换)后仍可编辑当前空间的笔记。重新核验原服务与账号后，按模块开关和暂停状态补传。
+- 同步开启、未暂停且会话有效时，进入笔记页会静默核对目录，网络恢复或窗口重新聚焦时重试。顶栏显示进度，成功后短暂显示「已同步」。
+- 手动核对可用顶栏同步状态、「笔记操作 → 立即同步笔记」或桌面端「设置 → 账号 → 数据与同步」。账号设置也可跳转处理冲突。
 
-一个库最多 240 个节点（含回收站），文件夹最多嵌套 12 层，每篇正文最多 96 KiB（UTF‑8）。云端启用前须执行 `005_notes.sql` 和 `006_note_bodies.sql` 两项迁移，接口见[账号服务](../server/README.md#笔记文档)。
+一个库最多 240 个节点（含回收站），文件夹最多嵌套 12 层，每篇正文最多 96 KiB（UTF‑8）。云端启用前须执行 `005_notes.sql` 和 `006_note_bodies.sql` 两项迁移，接口见[账号服务](../../server/README.md#笔记文档)。
 
 ## 维护与验收
 
-- [笔记工作区](../src/features/notes/notes-workspace.ts)管理目录和同步，[正文编辑状态](../src/features/notes/use-note-editor.ts)管理草稿、加载与保存，[MarkdownEditor](../src/features/notes/MarkdownEditor.vue)负责 CodeMirror。切换系统语言时检查正文、选区、查找内容和焦点；「替换」输入框与按钮同名，必须恢复到原控件。见[语言回归](../tests/localization.spec.ts)。
-- 其他应用页面可引入[阅读组件](../src/shared/markdown/MarkdownDocument.vue)并传入 `source`。桌面链接交由宿主处理时，传入 `handleLinks` 并监听 `openLink`。编辑器可复用 [Markdown 主题样式](../src/shared/markdown/markdown.css)及[语言与高亮](../src/shared/markdown/highlighting.ts)。
+- [笔记工作区](../../src/features/notes/notes-workspace.ts)管理目录和同步，[正文编辑状态](../../src/features/notes/use-note-editor.ts)管理草稿、加载与保存，[MarkdownEditor](../../src/features/notes/MarkdownEditor.vue)负责 CodeMirror。切换系统语言时检查正文、选区、查找内容和焦点；「替换」输入框与按钮同名，必须恢复到原控件。见[语言回归](../../tests/localization.spec.ts)。
+- 其他应用页面可引入[阅读组件](../../src/shared/markdown/MarkdownDocument.vue)并传入 `source`。桌面链接交由宿主处理时，传入 `handleLinks` 并监听 `openLink`。编辑器可复用 [Markdown 主题样式](../../src/shared/markdown/markdown.css)及[语言与高亮](../../src/shared/markdown/highlighting.ts)。
 - 验证配色随主题切换，JavaScript、TypeScript、JSX、TSX、JSON、HTML、CSS、Shell 和 Python 代码有高亮。窄窗用键盘聚焦并横向滚动代码块或宽表格，核对「复制代码」所得文本。
-- 运行 `npm run test:notes` 验证[目录合并](../tests/note-catalog.spec.ts)，无需启动 Vite 或安装 Chromium。运行 `npm run test:module -- notes` 验证[页面和同步](../tests/notes.spec.ts)。
-- 长短标题和文件夹切换遵循[同页切换规范](development.md#同页切换避免闪动)；验收窄窗目录、焦点恢复、编辑／源码切换和原样导出。检查快速离页保存、草稿恢复、备份还原、双窗口编辑、首次同步和同文档冲突。
-- 改笔记目录、标题、存储或同步时，选测追加[首页最近笔记](../tests/workbench-home.spec.ts)，也可用 `npm run test:module -- home-notes` 单独验证这段联动。改服务端路由或公共契约时同时验证[笔记接口](../server/README.md#笔记文档)。
+- 运行 `npm run test:notes` 验证[目录合并](../../tests/note-catalog.spec.ts)，无需启动 Vite 或安装 Chromium。运行 `npm run test:module -- notes` 验证[页面和同步](../../tests/notes.spec.ts)。
+- 长短标题和文件夹切换遵循[同页切换规范](../standards/development.md#同页切换避免闪动)；验收窄窗目录、焦点恢复、编辑／源码切换和原样导出。检查快速离页保存、草稿恢复、备份还原、双窗口编辑、首次同步和同文档冲突。
+- 改笔记目录、标题、存储或同步时，选测追加[首页最近笔记](../../tests/workbench-home.spec.ts)，也可用 `npm run test:module -- home-notes` 单独验证这段联动。改服务端路由或公共契约时同时验证[笔记接口](../../server/README.md#笔记文档)。

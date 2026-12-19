@@ -414,7 +414,7 @@ test('explicit module selection adds coverage and cannot reduce Git-derived chec
 
 test('the six levels reflect actual files, deployment risks and additive task choices', () => {
   const ui = paths => selectChecks(paths, [], ['ui'])
-  assert.equal(ui(['docs/review.md']).level, 'L0')
+  assert.equal(ui(['docs/standards/review.md']).level, 'L0')
   assert.equal(ui(['src/features/agent/workspace-layout.css']).level, 'L1')
   assert.equal(ui(['src/features/agent/chat.ts']).level, 'L2')
   assert.equal(selectChecks([], ['agent.composer'], ['ui', 'fix']).level, 'L2')

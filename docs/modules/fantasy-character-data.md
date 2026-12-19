@@ -1,10 +1,10 @@
-# A01 角色与数据关系
+# 梦幻助手 · 角色与数据关系
 
-[返回执行计划](../fantasy-assistant-plan.md#a01-角色与数据关系) · [现有数据与备份](../fantasy-assistant.md#本机数据与备份)
+[返回执行计划](../plans/fantasy.md#第一批-角色档案与养成目标) · [现有数据与备份](fantasy.md#本机数据与备份)
 
-2026-12-14 对照 Aye `12f8216` 与 `mh-toolbox-rs` `96a6ac3`。本页记录设计基线和合成样例。A02 已实现[角色与账本关联](../fantasy-assistant.md#角色与账本关联)。
+2026-12-14 对照 Aye `12f8216` 与 `mh-toolbox-rs` `96a6ac3`。本页记录设计基线和合成样例。A02 已实现[角色与账本关联](fantasy.md#角色与账本关联)。
 
-**第一批保留三个 SQLite 库。** 用户只维护一份角色档案。选择角色时使用档案 ID，已有点卡时段、速记和分账继续按原来的点卡角色 ID 查找。两者的关联随收益账本保存。升级后先展示待关联的旧角色，由用户确认归属。
+**角色、收益与经营保留三个 SQLite 库。** 用户只维护一份角色档案。选择角色时使用档案 ID，已有点卡时段、速记和分账继续按原来的点卡角色 ID 查找。两者的关联随收益账本保存。升级后先展示待关联的旧角色，由用户确认归属。
 
 ## 字段与归属
 
@@ -14,11 +14,11 @@
 | --- | --- | --- |
 | `characters/character.ts` 的 `CharacterData.id` | `CharacterDraft.id` 对应 `character_profiles.id` | **档案 ID** 是业务身份。创建后保持不变，改名、转服均不重建。禁止用姓名或登录账号推断身份。 |
 | `name / server / school / level / guild` | `draft` 同名字段 | 角色库保存。等级 `null` 表示未录入。帮派可选，最多 60 字。同名时展示区服，仍重名时附档案编号。 |
-| `characters/roster.ts` 的 `gameId` | `draft.gameId` 可选字符串 | [角色名册](../fantasy-assistant.md#角色名册)支持绑定与解绑。去两端空白及前导零后保留 1–20 位数字。空输入解除绑定，全零和非法值提示修正。旧草稿与历史缺字段时仍能读取。 |
-| `attrGroups / experience / skills / assists / trainings` | `metrics[]` 以 `group + name` 唯一区分，另有 `level` | [A04 六组指标](../fantasy-assistant.md#属性修炼与技能)区分缺项和 0。人物经验使用属性组的同名字段。修炼只录等级，非整数和无法完整表示的资源区间不自动填入。 |
-| `gear / gearMeta / pets / growthHistory / updatedAt` | `equipment[] / pets[]`、`character_history`、`revision / savedAt` | [装备、召唤兽与成长记录](../fantasy-assistant.md#装备召唤兽与成长记录)沿用版本快照，差异从选中的两个版本即时计算。C04 另建实物关联，不能根据名称把两件同名装备视为同一件。 |
+| `characters/roster.ts` 的 `gameId` | `draft.gameId` 可选字符串 | [角色名册](fantasy.md#角色名册)支持绑定与解绑。去两端空白及前导零后保留 1–20 位数字。空输入解除绑定，全零和非法值提示修正。旧草稿与历史缺字段时仍能读取。 |
+| `attrGroups / experience / skills / assists / trainings` | `metrics[]` 以 `group + name` 唯一区分，另有 `level` | [A04 六组指标](fantasy.md#属性修炼与技能)区分缺项和 0。人物经验使用属性组的同名字段。修炼只录等级，非整数和无法完整表示的资源区间不自动填入。 |
+| `gear / gearMeta / pets / growthHistory / updatedAt` | `equipment[] / pets[]`、`character_history`、`revision / savedAt` | [装备、召唤兽与成长记录](fantasy.md#装备召唤兽与成长记录)沿用版本快照，差异从选中的两个版本即时计算。C04 另建实物关联，不能根据名称把两件同名装备视为同一件。 |
 | `goals/goals.ts` 的 `members[].id / items[].characterId / tracking` | `goals.draft` 的 `memberIds / items[].characterId / metric` | 始终引用档案 ID。无指标表示等级。角色名和服务器随档案更新。缺失档案保留引用并显示不可用。 |
-| `money / gear / manual` 的 `logs[].delta` | `manual` 的 `goal_adjustments` 和 `deltaHundredths` | [手工记录](../fantasy-assistant.md#养成目标)按百分之一单位存整数。可选的 `category` 区分 `money` 与 `gear`，`occurredOn` 保存本地日期。旧数据两者均可缺省。改名和重新关联点卡都不修改记录。 |
+| `money / gear / manual` 的 `logs[].delta` | `manual` 的 `goal_adjustments` 和 `deltaHundredths` | [手工记录](fantasy.md#养成目标)按百分之一单位存整数。可选的 `category` 区分 `money` 与 `gear`，`occurredOn` 保存本地日期。旧数据两者均可缺省。改名和重新关联点卡都不修改记录。 |
 | `income/online.ts` 的 `characterId / roster` | `point_card_roles.id` 与 `point_card_sessions.role_id` | **点卡角色 ID** 继续标识账本内的角色。原项目可带多开名单，Aye 按每个角色分别保存时段。活动时段按 `seconds IS NULL` 判断。 |
 | `startAt / endAt / cardPrice / cardCost` | `startedAt / seconds / unitCoins / costCoins` | 已结束时段保留原价与成本。补记允许无开始时间。原项目 `cardCost` 是是否计入经营的开关，B05 单独设计布尔字段，保留 `costCoins` 金额。 |
 | `income/income.ts` 的 `IncomeEntry.characterId` | `quick.roleId` 或 `quick.splitRoleIds`，落库为 `quick_role_id` 或 `split_role_ids` | 单笔、多人、未指定三种情况互斥。先按原始点卡 ID 顺序分配余数，再关联档案。普通手记未指定角色时保持原样。 |
@@ -30,7 +30,7 @@
 2. **点卡角色 ID** 只在收益库内定位历史。现有[点卡表](../../src-tauri/src/earnings/activity.rs)要求 `name` 唯一。保留旧名称作为账本别名。为同名新档案创建点卡行时，生成带区服的唯一别名，冲突时追加短编号并按 60 字上限截断主体。关联仅比较 ID。
 3. **游戏 ID 和区服** 用于 B06 的窗口匹配。原项目 `income/game-online-watch.ts` 先规范化区服，再比对服务器简称或大区加服务器全称。Aye 建议对缺区服的角色先提示补全，继续支持手动计时。一个窗口对应多人或一个人对应多个窗口时暂停该角色自动匹配，不中断手动计时。
 
-## A02 关联设计
+## 角色关联设计
 
 在[收益库](../../src-tauri/src/earnings.rs)从模式 5 追加迁移到 6。关联表结构如下。
 
@@ -56,13 +56,15 @@ CREATE TABLE point_card_role_links (
 
 ## 存储选择和中断恢复
 
-| 对比项 | 保留三库，本批采用 | 合并为 `fantasy.sqlite3` |
+| 对比项 | 保留三库，已采用 | 合并为 `fantasy.sqlite3` |
 | --- | --- | --- |
 | 写入一致性 | 每项业务有明确的写入库。跨库读取后复核，派生数据需要对账 | 同库外键、单事务覆盖多模块写入，仍需区分来源与历史快照 |
-| 升级 | 角色库 v2 继续存 JSON 草稿，收益库 v5 追加关联表，经营库 v1 本批不变 | 需复制三个库并校验角色、历史、时段、金额、库存与版本，再切换读写入口 |
+| 升级 | 角色库 v2 继续存 JSON 草稿，收益库 v5 追加关联表升级至 v6，经营库 v1 保持不变 | 需复制三个库并校验角色、历史、时段、金额、库存与版本，再切换读写入口 |
 | 备份与回退 | 保留两套备份边界，局部恢复后检查引用。升级前保留一致快照，回退时配套恢复旧版本和旧数据 | 可统一快照，但仍要兼容旧备份，切换后产生的新流水也需要回退方案 |
 
 当前角色关联只写一库，[库存交易](../../src-tauri/src/economy.rs)已经在经营库事务中更新库存和流水。第一批合库会扩大改动范围。到 C04 评估跨库装备移交时，若需要频繁同时修改档案和库存，再复核合库收益。
+
+下表中 A02 已实现，C02 与 C05 是[第三批](../plans/fantasy.md#第三批-经营收支与仓库)的验收要求。
 
 | 写入流程 | 事务与重试 | 对账依据 |
 | --- | --- | --- |

@@ -1,21 +1,40 @@
-# Aye 开发导航
+# Aye 文档导航
 
-[Aye 长期开发原则](../AGENTS.md#aye-长期开发原则) · [模块索引](modules/README.md) · [验证等级](development.md#任务类型与验证等级)
+[启动项目](../README.md#快速开始) · [长期开发原则](../AGENTS.md#aye-长期开发原则) · [按页面查模块](modules/README.md) · [按 ID 查代码和测试](modules/catalog.md)
 
-## 先定位再验证
+## 功能开发
 
-以调整 Agent 模型选择器为例。先查 `npm run module:info -- agent.composer`，按输出打开组件和维护说明。开发期间用 `npm run test:module -- agent.composer` 看局部反馈。交付前用 `npm run verify -- --task ui --module agent.composer --dry-run` 确认范围，再去掉 `--dry-run` 执行。只验证工作区时直接用 `npm run verify`。
+| 要做的事 | 从哪里开始 |
+| --- | --- |
+| 改已有页面 | [模块索引](modules/README.md) → 对应功能的维护说明。输入 `npm run module:info -- agent.composer` 可直接查代码、调用方和用例 |
+| 新增模块或命令 | [目录与依赖](standards/architecture.md#目录与依赖) · [接入新功能](standards/architecture.md#接入新功能) · [登记与补测](standards/development.md#功能改动与测试同步) |
+| 保存数据、同步或恢复 | [数据归属与权限](standards/architecture.md#数据归属与权限) · [本机优先规范](standards/local-first.md) · [新增模块与功能](standards/local-first.md#新增模块与功能) |
+| 改登录、服务端或接口 | [账号与会话](modules/workbench.md#账号) · [服务端接口](../server/README.md#接口约定) · [权限与持久化验证](../server/README.md#开发与验证) |
 
-| 当前任务 | 优先读 | 额外关注 |
+## 样式与交互
+
+| 要做的事 | 从哪里开始 |
+| --- | --- |
+| 调整页面或主题 | [主题规范](standards/theme.md) · [颜色速查](standards/theme.md#颜色速查) · [字体与背景](standards/theme.md#字体与背景) · [新增主题](standards/theme.md#新增与维护主题) |
+| 复用或修改组件 | [设计系统](design-system.md) · [组件库与示例](modules/workbench.md#组件库) · [浮层通知](design-system.md#浮层通知) |
+| 优化操作体验 | [界面专项审查](standards/review.md#界面专项审查) · [同页切换](standards/development.md#同页切换避免闪动) · [界面本地化](standards/development.md#界面本地化) |
+| 找设计稿与离线原型 | [设计参考](design-references/README.md) · [待办归档](design-references/todo-archive/README.md) · [外观主题](design-references/theme/README.md) |
+
+## 验证与发布
+
+- 日常改动按[验证等级](standards/development.md#任务类型与验证等级)选择范围，交付前对照[质量门禁](standards/development.md#质量门禁)和[审查清单](standards/review.md#审查清单)。
+- 桌面发布查 [Windows 构建与冒烟](standards/development.md#windows-构建与冒烟)、[OCR 资源](../tools/chat-ocr/README.md)、[发布约定](standards/development.md#发布约定)和[变更记录](CHANGELOG.md)。服务端按[独立部署指南](../server/README.md#宝塔部署与升级)升级。
+
+## 在研计划
+
+| 功能 | 当前实现 | 后续任务与验收 |
 | --- | --- | --- |
-| 调整布局、配色或交互 | [主题](theme.md) · [设计系统](design-system.md) | [同页切换](development.md#同页切换避免闪动)、宽窄截图。方案素材见[设计参考](design-references/) |
-| 增加入口、修复行为、提取组件 | [所属模块](modules/README.md) · [依赖边界](architecture.md#目录与依赖) | [测试与登记](development.md#功能改动与测试同步)、[审查清单](review.md#审查清单) |
-| 增加存储、同步或备份 | [数据归属](architecture.md#数据归属与权限) · [本地优先](local-first.md#新增模块与功能) | 保留退出登录后的本机读写，核对原服务和原账号 |
-| 修改服务端、权限或桌面桥接 | [服务端指南](../server/README.md) · [原生验收](development.md#windows-构建与冒烟) | 契约两端、权限拒绝、隔离库、设备实测 |
-| 检查发布 | [发布约定](development.md#发布约定) · [变更记录](CHANGELOG.md) | 完整回归、版本、安装和升级 |
+| Agent | [对话、助手与工程开发](modules/agent.md) | [Agent 计划](plans/agent.md) |
+| 梦幻助手 | [页面、识别与账本](modules/fantasy.md) | [梦幻助手计划](plans/fantasy.md) |
 
-## 文档怎么维护
+## 新文档放在哪里
 
-- 稳定决策写入对应规范。模块维护页只保留数据归属、操作约束、关键调用方与验收方法。入口、标签和验证范围由[注册表](../scripts/module-catalog.mjs)生成[查询目录](modules/catalog.md)。
-- 多阶段任务可以另建临时计划，记录待办、依赖、验收证明和阻塞项。所有阶段验收后，把仍有效的决定转入长期规范，修正引用，再移除计划。
-- [Agent 计划](agent-plan.md)与[梦幻助手计划](fantasy-assistant-plan.md)仍用于跟踪后续阶段。日常维护从 [Agent](modules/agent.md) 或[梦幻助手](modules/fantasy.md)的开发入口开始。
+- `modules/` 记录当前功能的业务规则、数据和验收方法。入口与用例维护在[模块注册表](../scripts/module-catalog.mjs)，运行 `npm run module:catalog:write` 更新自动目录。
+- `standards/` 记录跨模块的长期约定，同一规则只维护一份。组件包随附的 [design-system.md](design-system.md) 保留公开路径。服务端与独立工具的操作说明跟随各自代码。
+- `design-references/` 按功能保留截图、离线原型和设计取舍，标明与现行实现的差异。
+- `plans/` 记录未完成的阶段、依赖、验收证据和阻塞项。全部验收后把有效结论写回模块或规范，更新引用再移除计划。

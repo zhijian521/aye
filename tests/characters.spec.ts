@@ -707,7 +707,7 @@ test('individual profile cards keep identity across editing, cancellation and gu
   expect(records).toHaveLength(0)
 })
 
-test('the editor accepts pasted screenshots without extra clicks and leaves text pastes alone', async ({ page }) => {
+test('the editor accepts pasted screenshots without extra clicks and leaves text pastes alone', { tag: '@fantasy.ocr' }, async ({ page }) => {
   const records: CharacterProfile[] = []
   await mockCharacters(page, records)
   await page.setViewportSize({ width: 700, height: 600 })
@@ -760,7 +760,7 @@ test('the editor accepts pasted screenshots without extra clicks and leaves text
   expect(records).toHaveLength(0)
 })
 
-test('editing the draft while OCR is pending protects manual changes', async ({ page }) => {
+test('editing the draft while OCR is pending protects manual changes', { tag: '@fantasy.ocr' }, async ({ page }) => {
   let finish!: (rows: string[][]) => void
   const pending = new Promise<string[][]>(resolve => { finish = resolve })
   await mockCharacters(page, [], () => pending)
@@ -779,7 +779,7 @@ test('editing the draft while OCR is pending protects manual changes', async ({ 
   await expect(speed).toHaveValue('999')
 })
 
-test('panel layout pairs levels, preserves resources and isolates pet and equipment imports', async ({ page }) => {
+test('panel layout pairs levels, preserves resources and isolates pet and equipment imports', { tag: '@fantasy.ocr' }, async ({ page }) => {
   let rows = [['人物属性'], ['名称', '青竹', '等级', '120'], ['帮派', '云间', '帮贡', '20'], ['门派', '凌波城', '门贡', '32'],
     ['气血', '3010/3420/3600'], ['魔法', '8171817', '活力', '745/890'], ['伤害', '1200', '体质', '110'], ['经验', '120000/240000']]
   const records: CharacterProfile[] = []
@@ -858,7 +858,7 @@ test('panel layout pairs levels, preserves resources and isolates pet and equipm
   await expect(experience).toContainText('0%')
 })
 
-test('profile metric imports guard identity, preserve zero, and feed the calculator without writing trials back', async ({ page }) => {
+test('profile metric imports guard identity, preserve zero, and feed the calculator without writing trials back', { tag: ['@fantasy.ocr', '@fantasy.growth'] }, async ({ page }) => {
   const records: CharacterProfile[] = [{ revision: 1, savedAt: '2026-12-14T00:00:00Z', draft: {
     id: 'review', name: '测试角色', school: '大唐官府', server: '甲区', gameId: '12345', level: 109,
     equipment: [], pets: [], metrics: [{ group: 'attributes', name: '速度', value: 610 }, { group: 'attributes', name: '帮贡', value: 10 }],

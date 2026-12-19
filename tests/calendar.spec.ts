@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 
 import { mockIdleWorkspace } from './fixtures/account'
 
-test('calendar and list share capture, edits, completion and the selected plan date', async ({ page }) => {
+test('calendar and list share capture, edits, completion and the selected plan date', { tag: '@todos.editor' }, async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 8, 6))
   await page.addInitScript(() => {
     localStorage.setItem('aye.project-todos.view', 'upcoming')
@@ -310,7 +310,7 @@ test('calendar previews signed-in completion and rolls back when rejected', asyn
   await expect(calendar.getByRole('listitem').filter({ has: page.getByRole('checkbox', { name: '待办完成状态：云端待办' }) }).locator('.check-box svg')).toBeHidden()
 })
 
-test('wide calendar offers an inline quick-add on adjacent dates without moving the toolbar', async ({ page }) => {
+test('wide calendar offers an inline quick-add on adjacent dates without moving the toolbar', { tag: '@todos.editor' }, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await page.goto('/')
@@ -401,7 +401,7 @@ test('calendar clamps task titles to two lines and scrolls dense date cells with
   await expect(longTask).toHaveCSS('-webkit-line-clamp', '2')
 })
 
-test('very narrow calendar keeps the day list accessible and restores focus after editing', async ({ page }) => {
+test('very narrow calendar keeps the day list accessible and restores focus after editing', { tag: '@todos.editor' }, async ({ page }) => {
   await page.setViewportSize({ width: 560, height: 600 })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await page.goto('/')

@@ -1,6 +1,19 @@
 # Aye 项目约定
 
-先查[模块索引](docs/modules/README.md)定位代码、数据归属和验证入口。遵守 [.editorconfig](.editorconfig)，保持命令、props、事件、模块 ID 和存储键稳定。根项目与 `server/` 分别用 `npm ci` 安装，依赖变化一并更新相应锁文件。
+先查[模块索引](docs/modules/README.md)。用 `npm run module:info -- agent.composer` 查页面入口、相关模块和用例。任务分类与 L0～L5 见[验证等级](docs/development.md#任务类型与验证等级)。
+
+## Aye 长期开发原则
+
+1. 按需阅读。先读当前功能的维护说明，再按改动查[专项规范](docs/README.md)。
+2. 按功能定位。每个页面和业务能力都要有明确的代码、数据与测试归属。
+3. 按实际影响选测。开发时用 `npm run test:module -- <模块 ID>` 快测，交付时合并所有改动的范围。
+4. 样式调整用宽窄窗截图对照，核对主题、键盘、焦点和必要交互。
+5. 新功能、行为变化和修复同批补用例，维护模块归属。
+6. 公共能力覆盖实际调用方。涉及数据、权限、接口和原生能力时扩大验证。
+7. 临时计划与长期规范分开。计划全部验收后，把结论写回规范，更新引用并移除已完成的计划。保留未完成阶段。
+8. 本地优先快速反馈，PR 按影响验证，主分支、标签和手动 CI 保留完整回归。
+
+遵守 [.editorconfig](.editorconfig)，保持命令、props、事件、模块 ID 和存储键稳定。根项目与 `server/` 分别用 `npm ci` 安装，依赖变化一并更新相应锁文件。
 
 ## 代码放在哪里
 
@@ -21,6 +34,6 @@
 
 ## 交付前
 
-1. 新功能、行为变化和修复同批补上所属模块测试。新增入口或依赖时同步维护[选测规则](scripts/test-scopes.mjs)、对应测试和模块索引。
-2. 运行 `git diff --check`、`git diff --cached --check` 和 `npm run test:changed`。按[质量门禁](docs/development.md#质量门禁)补测实际消费者、Windows 构建与原生冒烟或服务端。纯文档另查链接和命令。
+1. 新增入口或依赖时同步维护[模块注册表](scripts/module-catalog.mjs)、[跨模块规则](scripts/test-scopes.mjs)与测试。运行 `npm run module:catalog:write` 更新目录。
+2. 运行 `git diff --check`、`git diff --cached --check`、`npm run verify -- --dry-run`，确认计划后运行 `npm run verify`（与 `npm run test:changed` 共用执行器，二选一）。按[质量门禁](docs/development.md#质量门禁)补测实际消费者、Windows 构建与原生冒烟或服务端。纯文档另查链接和命令。
 3. 按[审查指南](docs/review.md)核对边界、交互和复用，说明已执行和未覆盖的验证。提交、推送、部署与发布分别按请求执行。

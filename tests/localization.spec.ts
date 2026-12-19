@@ -21,7 +21,7 @@ async function readSystemFromPage(page: Page, languages: string[]) {
   }, languages)
 }
 
-test('changes language by keyboard in place, persists it and keeps English usable with the desktop CSP', { tag: ['@production', '@settings'] }, async ({ page, context }) => {
+test('changes language by keyboard in place, persists it and keeps English usable with the desktop CSP', { tag: ['@production', '@settings', '@settings.language'] }, async ({ page, context }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => {
@@ -98,7 +98,7 @@ test('changes language by keyboard in place, persists it and keeps English usabl
   expect(await readPreference(page)).toBe('zh-CN')
 })
 
-test('follows supported system languages without reloading or remounting grouped navigation', { tag: '@settings' }, async ({ page }) => {
+test('follows supported system languages without reloading or remounting grouped navigation', { tag: ['@settings', '@settings.language'] }, async ({ page }) => {
   await page.addInitScript(({ key }) => {
     localStorage.setItem(key, 'system')
     Object.defineProperty(navigator, 'languages', { configurable: true, get: () => ['fr-FR', 'en-GB'] })
@@ -121,7 +121,7 @@ test('follows supported system languages without reloading or remounting grouped
   expect(await readPreference(page)).toBe('system')
 })
 
-test('falls back for an unknown preference or when the language chunk cannot load', { tag: '@settings' }, async ({ page }) => {
+test('falls back for an unknown preference or when the language chunk cannot load', { tag: ['@settings', '@settings.language'] }, async ({ page }) => {
   await page.addInitScript(key => localStorage.setItem(key, 'it-IT'), storageKey)
   await page.route(englishResource, route => route.abort())
   await page.goto('/')
@@ -134,7 +134,7 @@ test('falls back for an unknown preference or when the language chunk cannot loa
   expect(await readPreference(page)).toBe('it-IT')
 })
 
-test('English tasks, calendar and habits work in a narrow window without translating user content', { tag: ['@calendar', '@todos', '@habits'] }, async ({ page }) => {
+test('English tasks, calendar and habits work in a narrow window without translating user content', { tag: ['@calendar', '@todos', '@habits', '@calendar.view'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
@@ -189,7 +189,7 @@ test('English tasks, calendar and habits work in a narrow window without transla
   expect(warnings).toEqual([])
 })
 
-test('following the system updates an open note editor without remounting it or changing its contents', { tag: '@notes' }, async ({ page }) => {
+test('following the system updates an open note editor without remounting it or changing its contents', { tag: ['@notes', '@notes.editor'] }, async ({ page }) => {
   await page.addInitScript(key => {
     localStorage.setItem(key, 'system')
     Object.defineProperty(navigator, 'languages', { configurable: true, get: () => ['en-US'] })
@@ -236,7 +236,7 @@ test('following the system updates an open note editor without remounting it or 
   await expect(account).not.toHaveAttribute('lang', 'zh-CN')
 })
 
-test('English sign-in, account settings and admin pagination keep user and service data intact', { tag: ['@account', '@admin'] }, async ({ page }) => {
+test('English sign-in, account settings and admin pagination keep user and service data intact', { tag: ['@account', '@admin', '@account.profile'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.addInitScript(key => localStorage.setItem(key, 'en-US'), storageKey)
   const user = { id: 'account', username: 'owner', nickname: '管理员', role: 'admin' }
@@ -420,7 +420,7 @@ test('switching the system language updates open chart data and queue actions in
   expect(warnings).toEqual([])
 })
 
-test('English fantasy events save and fire a Beijing-time alarm without translating the event name', { tag: '@fantasy' }, async ({ page }) => {
+test('English fantasy events save and fire a Beijing-time alarm without translating the event name', { tag: ['@fantasy', '@fantasy.alarm', '@fantasy.calendar'] }, async ({ page }) => {
   await page.addInitScript(key => localStorage.setItem(key, 'en-US'), storageKey)
   const start = new Date('2027-04-29T16:30:00Z')
   await page.clock.install({ time: start })

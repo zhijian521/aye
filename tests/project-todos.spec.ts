@@ -4,7 +4,7 @@ import type { Locator, Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 
 import type { ProjectBoard, ProjectTodoCommand } from '../src/contracts/project-todos'
-import { mockIdleWorkspace } from './fixtures/account'
+import { prepareProjectBoard, signInForSync } from './fixtures/project-board'
 
 function moreTaskSettings(editor: Locator) {
   return editor.locator('summary').filter({ hasText: /^更多任务设置$/ })
@@ -53,14 +53,9 @@ function restingAppearance(card: Locator) {
   })
 }
 
-test.beforeEach(async ({ page }) => {
-  await mockIdleWorkspace(page)
-  await page.addInitScript(() => {
-    if (!localStorage.getItem('aye.project-todos.view')) localStorage.setItem('aye.project-todos.view', 'projects')
-  })
-})
+test.beforeEach(async ({ page }) => { await prepareProjectBoard(page) })
 
-test('todo view controls and compact search reflow without shifting between views', async ({ page }) => {
+test('todo view controls and compact search reflow without shifting between views', { tag: '@todos.board' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -182,7 +177,7 @@ test('only the incoming todo content animates and rapid switching respects reduc
   expect(await content.evaluate(panel => panel.getAnimations().length)).toBe(0)
 })
 
-test('agenda cards reflow with the content width and leave the project track horizontal', { tag: '@todo-agenda' }, async ({ page }) => {
+test('agenda cards reflow with the content width and leave the project track horizontal', { tag: ['@todo-agenda', '@todos.board'] }, async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 720 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 6, 12))
@@ -270,7 +265,7 @@ test('agenda cards reflow with the content width and leave the project track hor
   await expect.poll(() => track.evaluate(element => element.scrollLeft)).toBeGreaterThan(0)
 })
 
-test('project columns support keyboard edits, retries, ordering and archive on a narrow window', async ({ page }) => {
+test('project columns support keyboard edits, retries, ordering and archive on a narrow window', { tag: ['@todos.board', '@todos.editor'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const token = 'a'.repeat(43)
@@ -662,7 +657,7 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   await expect(page.getByRole('button', { name: '展开侧栏' })).toBeVisible()
 })
 
-test('offline edits persist and choosing the cloud version replaces the local list', async ({ page, context }) => {
+test('offline edits persist and choosing the cloud version replaces the local list', { tag: '@todos.sync' }, async ({ page, context }) => {
   await page.setViewportSize({ width: 1200, height: 700 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const token = 'a'.repeat(43)
@@ -779,7 +774,7 @@ test('offline edits persist and choosing the cloud version replaces the local li
   expect(boardReads).toBe(2)
 })
 
-test('first sign-in uploads a local-only list and later conflicts require a fresh choice', async ({ page }) => {
+test('first sign-in uploads a local-only list and later conflicts require a fresh choice', { tag: '@todos.sync' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let cloud: ProjectBoard = { revision: 0, supportsProjectDetails: true, projects: [] }
@@ -899,7 +894,7 @@ test('first sign-in uploads a local-only list and later conflicts require a fres
   expect(replacements).toEqual([0, 2, 5])
 })
 
-test('an older service can download its version when it cannot accept the local version', async ({ page }) => {
+test('an older service can download its version when it cannot accept the local version', { tag: '@todos.sync' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
@@ -935,7 +930,7 @@ test('an older service can download its version when it cannot accept the local 
   expect(writes).toBe(0)
 })
 
-test('an older account service keeps local editing available until sync can recover', async ({ page }) => {
+test('an older account service keeps local editing available until sync can recover', { tag: '@todos.sync' }, async ({ page }) => {
   let available = false
   let disconnected = false
   const cloud: ProjectBoard = { revision: 0, supportsProjectDetails: true, projects: [] }
@@ -998,7 +993,7 @@ test('an older account service keeps local editing available until sync can reco
   await expect(board.getByText('本机保存')).toHaveCount(0)
 })
 
-test('an empty local board downloads the account list and keeps it after reload', async ({ page }) => {
+test('an empty local board downloads the account list and keeps it after reload', { tag: '@todos.sync' }, async ({ page }) => {
   await page.route('**/api/v1/login', route => route.fulfill({
     json: { token: 'a'.repeat(43), user: { id: 'member', username: 'reader', nickname: '读者', role: 'member' } },
   }))
@@ -1025,7 +1020,7 @@ test('an empty local board downloads the account list and keeps it after reload'
   await expect(item).toBeVisible()
 })
 
-test('a concurrent local write keeps the signed-in task draft available for retry', async ({ page, context }) => {
+test('a concurrent local write keeps the signed-in task draft available for retry', { tag: '@todos.sync' }, async ({ page, context }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let cloud: ProjectBoard = { revision: 1, supportsPlanning: true, supportsTaskCreateDetails: true, projects: [
     { id: randomUUID(), title: '共享项目', archived: false, tasks: [] },
@@ -1071,7 +1066,7 @@ test('a concurrent local write keeps the signed-in task draft available for retr
   await expect.poll(() => cloud.projects[0].tasks.map(task => task.title)).toEqual(['另一窗口的任务', '保留的草稿'])
 })
 
-test('an existing oversized board can be shortened and synchronized while signed in', async ({ page }) => {
+test('an existing oversized board can be shortened and synchronized while signed in', { tag: '@todos.sync' }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let cloud: ProjectBoard = { revision: 0, projects: [] }
   const project = { id: randomUUID(), title: '较大的本机清单', archived: false, tasks: [] as ProjectBoard['projects'][number]['tasks'] }
@@ -1140,7 +1135,7 @@ test('an existing oversized board can be shortened and synchronized while signed
   expect(cloud.projects[0].tasks[0].description).toBe('')
 })
 
-test('today, the inbox and project cards edit the same task and preserve its plan after reload', { tag: '@todo-agenda' }, async ({ page }) => {
+test('today, the inbox and project cards edit the same task and preserve its plan after reload', { tag: ['@todo-agenda', '@todos.board', '@todos.editor'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 6, 12))
@@ -1253,7 +1248,7 @@ test('today, the inbox and project cards edit the same task and preserve its pla
     checklist: [{ title: '运行测试', completed: true }, { title: '安装并启动', completed: false }] })
 })
 
-test('creates plans within the upcoming date range and keeps keyboard focus when completing them', { tag: '@todo-agenda' }, async ({ page }) => {
+test('creates plans within the upcoming date range and keeps keyboard focus when completing them', { tag: ['@todo-agenda', '@todos.editor'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 6, 12))
@@ -1293,7 +1288,7 @@ test('creates plans within the upcoming date range and keeps keyboard focus when
   await expect(page.getByText('暂无安排', { exact: true })).toBeVisible()
 })
 
-test('quick scheduling in the todo inbox preserves task details', { tag: '@todo-agenda' }, async ({ page }) => {
+test('quick scheduling in the todo inbox preserves task details', { tag: ['@todo-agenda', '@todos.editor'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 6, 12))
@@ -1403,7 +1398,7 @@ test('today deadlines stay visible and can move with the plan only when confirme
   await expect(tomorrow.getByText('计划与截止 2026-12-08', { exact: true })).toBeVisible()
 })
 
-test('keeps independent capture drafts, finds future tasks and restores a deleted task', { tag: '@todo-agenda' }, async ({ page }) => {
+test('keeps independent capture drafts, finds future tasks and restores a deleted task', { tag: ['@todo-agenda', '@todos.editor'] }, async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('aye.project-todos.view', 'today'))
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -1472,7 +1467,7 @@ test('keeps independent capture drafts, finds future tasks and restores a delete
   await expect(page.getByRole('region', { name: '2026-12-12' }).getByRole('button', { name: '安排浏览器验收', exact: true })).toBeVisible()
 })
 
-test('preserves an independently updated note when retrying a task title edit', async ({ page }) => {
+test('preserves an independently updated note when retrying a task title edit', { tag: '@todos.editor' }, async ({ page }) => {
   let cloud: ProjectBoard = { revision: 1, supportsPlanning: true, projects: [{
     id: randomUUID(), title: '待发布', archived: false,
     tasks: [{ id: randomUUID(), title: '同步示例', description: '原说明', dueDate: null, completed: false }],
@@ -1507,7 +1502,7 @@ test('preserves an independently updated note when retrying a task title edit', 
   expect(cloud.projects[0].tasks[0]).toMatchObject({ title: '本机改标题', description: '另一端只改了说明' })
 })
 
-test('does not resurrect the last inbox task deleted while offline', async ({ page }) => {
+test('does not resurrect the last inbox task deleted while offline', { tag: '@todos.sync' }, async ({ page }) => {
   const inboxId = '00000000-0000-4000-8000-000000000001'
   const task = { id: randomUUID(), title: '误录任务', description: '', dueDate: null, completed: false }
   let cloud: ProjectBoard = { revision: 1, supportsPlanning: true, supportsTaskRemoval: true,
@@ -1570,251 +1565,7 @@ async function openSyncFromStatus(page: Page, state: string) {
   await expect(sync).toBeFocused()
 }
 
-async function signInForSync(page: Page) {
-  await page.route('**/api/v1/login', route => route.fulfill({
-    json: { token: 'a'.repeat(43), user: { id: 'member', username: 'reader', nickname: '读者', role: 'member' } },
-  }))
-  await page.getByRole('button', { name: '账号登录', exact: true }).and(page.locator('.profile-entry')).press('Enter')
-  const dialog = page.getByRole('dialog', { name: 'Aye App', exact: true })
-  await dialog.getByLabel('用户名').fill('reader')
-  await dialog.getByLabel('密码').fill('test-password')
-  await dialog.getByRole('button', { name: '登录工作台' }).press('Enter')
-  await expect(dialog).toBeHidden()
-}
-
-test('archive reader switches across pages and ignores stale details while charts reflect all records', async ({ page }) => {
-  await page.setViewportSize({ width: 1320, height: 900 })
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'cobalt'))
-  const projects = ['Aye 开发', '日常生活', '学习计划', '运动健康', '个人创作'].map((title, i) =>
-    ({ id: randomUUID(), title, count: [99, 63, 45, 36, 27][i]! }))
-  const titles = ['确认归档弹窗的交互细节', '整理书房并归类旧书', '整理这周的阅读笔记', '完成五公里轻松跑', '筛选城市漫步的照片', '验证浅色主题下的图表', '给阳台的绿植换盆', '学习数据可视化基础']
-  const items = titles.map((title, i) => ({
-    id: randomUUID(), title, projectId: projects[i % 5]!.id, projectTitle: projects[i % 5]!.title,
-    completedOn: '2026-12-0' + (9 - i), archivedAt: '2026-12-14T12:00:00Z',
-  }))
-  const cloud: ProjectBoard = { revision: 1, supportsPlanning: true, supportsTaskArchive: true,
-    projects: projects.map(({ id, title }) => ({ id, title, archived: false, tasks: [] })) }
-  const months = [16, 31, 23, 36, 27, 21, 29, 18, 24, 12, 19, 14].map((count, i) =>
-    ({ month: '2026-' + String(12 - i).padStart(2, '0'), count }))
-  const total = () => months.reduce((sum, item) => sum + item.count, 0)
-  let release: () => void = () => {}
-  const slow = new Promise<void>(resolve => { release = resolve })
-  let requested = false
-  await page.route('**/api/v1/project-todos', route => route.fulfill({ json: cloud }))
-  await page.route('**/api/v1/project-todos/archive/stats', route => route.fulfill({ json: { total: total(), months, projects } }))
-  await page.route(/\/api\/v1\/project-todos\/archive(?:\?.*)?$/, route => {
-    const index = Number(new URL(route.request().url()).searchParams.get('page'))
-    return route.fulfill({ json: { page: index, pageSize: items.length, total: total(), items: index
-      ? [{ ...items[0], id: '11111111-1111-4111-8111-111111111111', title: '第二页首条' }] : items } })
-  })
-  await page.route('**/api/v1/project-todos/archive/detail?*', async route => {
-    const id = new URL(route.request().url()).searchParams.get('archiveId')
-    const item = items.find(row => row.id === id)
-    if (item === items[1]) {
-      requested = true
-      await slow
-    }
-    return route.fulfill({ json: { task: {
-      id: randomUUID(), title: item?.title ?? '第二页首条', completed: true, dueDate: null,
-      description: item === items[0] ? '已在桌面端逐项走查。保留原有快捷键，并记录窄窗口下需要关注的细节。' : '详情 · ' + item?.title,
-      plan: { date: '2026-12-07', link: null, checklist: ['核对界面与设计稿', '检查键盘操作', '更新验收记录'].map(title =>
-        ({ id: randomUUID(), title, completed: true })) },
-    } } })
-  })
-  await page.goto('/')
-  await signInForSync(page)
-  await page.getByRole('button', { name: '待办清单', exact: true }).click()
-  await page.locator('.page-heading').getByRole('button', { name: '归档', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '已完成归档' })
-  await expect(dialog.locator('.surface-panel.is-raised')).toHaveCount(2)
-  await expect(dialog.locator('.metric-card.is-plain')).toContainText('270')
-  await expect(dialog.getByRole('navigation', { name: '已归档记录' })).toBeVisible()
-  const detail = dialog.getByRole('complementary', { name: '待办详情' })
-  const table = dialog.getByRole('table')
-  await expect(detail).toHaveCount(0)
-  const first = table.getByRole('button', { name: titles[0]! })
-  await first.press('ArrowDown')
-  await expect(table.getByRole('button', { name: titles[1]! })).toBeFocused()
-  expect(requested).toBe(false)
-  await first.click()
-  await expect(detail.getByText('更新验收记录')).toBeVisible()
-  await expect(detail).toHaveClass(/is-raised/)
-  await detail.getByRole('button', { name: '收起详情' }).click()
-  await expect(first).toBeFocused()
-  await expect(detail).toHaveCount(0)
-  await expect(dialog.getByRole('button', { name: '2026-09 · 36' })).toBeVisible()
-  await expect(dialog.getByRole('button', { name: /Aye 开发.*99/ })).toBeVisible()
-  await table.getByRole('button', { name: titles[1]! }).click()
-  await expect.poll(() => requested).toBe(true)
-  await page.keyboard.press('ArrowDown')
-  await expect(detail.getByText('详情 · ' + titles[2])).toBeVisible()
-  const late = page.waitForResponse(response => response.url().includes(items[1]!.id))
-  release()
-  await late
-  await expect(detail.getByText('详情 · ' + titles[2])).toBeVisible()
-  await table.getByRole('button', { name: titles[7]! }).press('ArrowDown')
-  await expect(detail.getByRole('heading', { name: '第二页首条' })).toBeVisible()
-  await page.keyboard.press('ArrowUp')
-  await expect(table.getByRole('button', { name: titles[7]! })).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(detail).toHaveCount(0)
-  await expect(table.getByRole('button', { name: titles[7]! })).toBeFocused()
-  await page.setViewportSize({ width: 700, height: 600 })
-  await expect(detail).toHaveCount(0)
-  await expect(table.getByRole('button', { name: titles[0]! })).toBeVisible()
-  expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-  months[0] = { month: '2026-12', count: 101 }
-  months[11] = { month: '2025-12', count: 1 }
-  projects.push(...['旅行', '音乐', '摄影'].map((title, i) => ({ id: randomUUID(), title, count: [23, 21, 18][i]! })))
-  await dialog.press('Escape')
-  await page.locator('.page-heading').getByRole('button', { name: '归档', exact: true }).click()
-  await expect(dialog.getByText('每点最多 3 条')).toBeVisible()
-  await expect(dialog.getByRole('listitem').filter({ hasText: '其他' })).toContainText('10')
-  await expect(dialog.getByRole('button', { name: '2025-12 · 1' })).toBeVisible()
-  const series = dialog.getByRole('list', { name: '按完成月份' })
-  expect(await series.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
-  await expect(dialog.getByRole('button', { name: '下一页' })).toBeInViewport()
-})
-
-test('archives completed tasks, reads history by page, and restores the original task', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
-  const projectId = randomUUID()
-  const archiveId = randomUUID()
-  const task = {
-    id: randomUUID(), title: '整理归档报告', description: '第二页的任务详情', completed: true,
-    completedOn: '2026-12-07', dueDate: '2026-12-08',
-    plan: { date: '2026-12-07', checklist: [{ id: randomUUID(), title: '检查附件', completed: true }], link: 'https://example.com/' },
-  }
-  let cloud: ProjectBoard = { revision: 1, supportsPlanning: true, supportsTaskArchive: true,
-    projects: [{ id: projectId, title: '测试项目', archived: false, tasks: [task] }] }
-  const entry = { id: archiveId, projectId, projectTitle: '测试项目', title: task.title,
-    completedOn: task.completedOn, archivedAt: '2026-12-07T12:00:00Z' }
-  let archived = false
-  let archiveAttempts = 0
-  let detailReads = 0
-  const queries: URLSearchParams[] = []
-  await page.route('**/api/v1/project-todos', route => route.fulfill({ json: cloud }))
-  await page.route(/\/api\/v1\/project-todos\/archive(?:\?.*)?$/, route => {
-    if (route.request().method() === 'POST') {
-      expect(route.request().postDataJSON()).toEqual({ revision: 1, scope: 'olderThanWeek' })
-      if (++archiveAttempts === 1) {
-        return route.fulfill({ status: 503, json: { code: 'service_unavailable' } })
-      }
-      archived = true
-      cloud = { ...cloud, revision: 2, projects: cloud.projects.map(project => ({ ...project, tasks: [] })) }
-      return route.fulfill({ json: { status: 'saved', board: cloud, archived: 1 } })
-    }
-    const params = new URL(route.request().url()).searchParams
-    queries.push(params)
-    const search = params.get('search')
-    const index = Number(params.get('page'))
-    const other = { ...entry, id: randomUUID(), title: '较新的其他历史' }
-    const result = search || params.has('projectId') ? [entry] : [other, ...(archived ? [entry] : [])]
-    return route.fulfill({ json: { page: Math.min(index, result.length - 1), pageSize: 1, total: result.length,
-      items: result.slice(Math.min(index, result.length - 1), Math.min(index, result.length - 1) + 1) } })
-  })
-  await page.route('**/api/v1/project-todos/archive/stats', route => route.fulfill({ json: { total: archived ? 2 : 1,
-    months: [{ month: '2026-12', count: archived ? 2 : 1 }], projects: [{ id: projectId, title: '测试项目', count: archived ? 2 : 1 }] } }))
-  await page.route('**/api/v1/project-todos/archive/detail?*', route => {
-    const id = new URL(route.request().url()).searchParams.get('archiveId')
-    if (id !== archiveId) return route.fulfill({ json: { task: { ...task, description: '默认读取首条详情' } } })
-    detailReads++
-    return route.fulfill({ json: { task } })
-  })
-  await page.route('**/api/v1/project-todos/archive/restore', route => {
-    expect(route.request().postDataJSON()).toEqual({ revision: 2, archiveId })
-    archived = false
-    cloud = { ...cloud, revision: 3, projects: cloud.projects.map(project => ({ ...project, tasks: [task] })) }
-    return route.fulfill({ json: { status: 'saved', board: cloud } })
-  })
-  await page.goto('/')
-  await signInForSync(page)
-  await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
-  await page.getByRole('radio', { name: '项目', exact: true }).press('Space')
-  const completed = page.getByRole('article', { name: '测试项目' }).locator('summary')
-  await completed.press('Enter')
-  const activeRow = page.getByRole('button', { name: task.title, exact: true })
-  await expect(activeRow).toBeVisible()
-  const opener = page.getByRole('button', { name: '归档', exact: true })
-  await opener.press('Enter')
-  const dialog = page.getByRole('dialog', { name: '已完成归档' })
-  const overview = dialog.getByRole('region', { name: '已归档待办统计' })
-  const history = dialog.getByRole('region', { name: '已归档记录' })
-  const table = history.getByRole('table')
-  const search = history.getByRole('searchbox', { name: '搜索归档待办' })
-  const confirmation = page.getByRole('dialog', { name: '归档待办', exact: true })
-  const archiveButton = confirmation.getByRole('button', { name: '确认归档' })
-  const range = confirmation.getByLabel('归档范围')
-  await expect(table.getByRole('columnheader')).toHaveText(['待办', '原项目', '完成日期'])
-  await expect(dialog.getByRole('complementary')).toHaveCount(0)
-  expect((await dialog.boundingBox())!.width).toBeGreaterThan(1000)
-  await expect(overview.getByRole('list', { name: '按原项目' })).toBeVisible()
-  await overview.getByRole('button', { name: '开始归档' }).click()
-  await expect(range).toHaveValue('olderThanMonth')
-  await range.selectOption('all')
-  await confirmation.getByRole('button', { name: '取消' }).click()
-  await expect(overview.getByLabel('归档范围')).toHaveValue('olderThanMonth')
-  expect(archiveAttempts).toBe(0)
-  await overview.getByRole('button', { name: '2026-12 · 1' }).click()
-  await expect.poll(() => queries.at(-1)?.get('month')).toBe('2026-12')
-  await history.getByRole('button', { name: '清除筛选' }).click()
-  await expect.poll(() => queries.at(-1)?.has('month')).toBe(false)
-  const searchWidth = (await search.boundingBox())!.width
-  expect(searchWidth).toBeLessThan((await table.boundingBox())!.width / 2)
-  await page.setViewportSize({ width: 700, height: 600 })
-  expect((await search.boundingBox())!.width).toBeCloseTo(searchWidth, 0)
-  expect(await dialog.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(700)
-  const openArchive = overview.getByRole('button', { name: '归档待办' })
-  await openArchive.click()
-  await expect(range).toHaveValue('olderThanMonth')
-  await range.selectOption('olderThanWeek')
-  await archiveButton.press('Enter')
-  await expect(dialog.getByRole('alert')).toHaveText('服务暂不可用')
-  await expect(table.getByText('较新的其他历史')).toBeVisible()
-  await openArchive.click()
-  await expect(range).toHaveValue('olderThanWeek')
-  await archiveButton.press('Enter')
-  await expect(dialog.getByRole('status').filter({ hasText: '已归档 1 条' })).toBeVisible()
-  await dialog.getByRole('button', { name: '下一页' }).click()
-  await expect(dialog.getByRole('button', { name: '第 2 页', exact: true })).toHaveAttribute('aria-current', 'page')
-  expect(detailReads).toBe(0)
-  await dialog.getByRole('button', { name: task.title, exact: true }).press('Enter')
-  const details = page.getByRole('dialog', { name: '待办详情' })
-  await expect(details.getByText(task.description)).toBeVisible()
-  await expect(details.getByText('检查附件', { exact: true })).toBeVisible()
-  await expect(details.getByRole('link', { name: '打开链接' })).toHaveAttribute('href', 'https://example.com/')
-  await details.press('Escape')
-  await expect(table.getByRole('button', { name: task.title })).toBeFocused()
-  await dialog.getByRole('button', { name: /测试项目\s+2/ }).click()
-  await expect.poll(() => queries.at(-1)?.get('projectId')).toBe(projectId)
-  await search.fill('报告')
-  await expect.poll(() => queries.at(-1)?.get('search')).toBe('报告')
-  await dialog.getByRole('button', { name: '关闭弹窗' }).press('Enter')
-  await expect(opener).toBeFocused()
-  await expect(completed).toHaveCount(0)
-  await opener.press('Enter')
-  await dialog.getByRole('button', { name: '下一页' }).click()
-  await table.getByRole('button', { name: task.title, exact: true }).click()
-  await details.getByRole('button', { name: '恢复到清单' }).click()
-  await expect(dialog.getByText('待办已恢复到活动清单。')).toBeVisible()
-  await expect(table.getByRole('button', { name: '较新的其他历史' })).toBeFocused()
-  await expect(dialog.getByRole('button', { name: task.title })).toHaveCount(0)
-  await dialog.getByRole('button', { name: '关闭弹窗' }).press('Enter')
-  await completed.press('Enter')
-  await expect(activeRow).toBeVisible()
-  await page.getByRole('button', { name: '日历', exact: true }).press('Enter')
-  const calendarArchive = page.locator('.page-heading').getByRole('button', { name: '归档', exact: true })
-  await calendarArchive.press('Enter')
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: '关闭弹窗' }).press('Enter')
-  await expect(calendarArchive).toBeFocused()
-})
-
-
-test('keeps project capture drafts separate and confirms project deletion', async ({ page }) => {
+test('keeps project capture drafts separate and confirms project deletion', { tag: ['@todos.board', '@todos.editor'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
@@ -1893,7 +1644,7 @@ test('keeps project capture drafts separate and confirms project deletion', asyn
 })
 
 
-test('adds a todo with project, dates, notes, and link in one local write', async ({ page }) => {
+test('adds a todo with project, dates, notes, and link in one local write', { tag: '@todos.editor' }, async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
@@ -1939,7 +1690,7 @@ test('adds a todo with project, dates, notes, and link in one local write', asyn
   await expect(editor.getByLabel('关联链接', { exact: true })).toHaveValue('https://example.org/release')
 })
 
-test('refreshes untouched capture dates across midnight without dropping explicit dates', async ({ page }) => {
+test('refreshes untouched capture dates across midnight without dropping explicit dates', { tag: '@todos.editor' }, async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 7, 23, 50))
   await page.goto('/')
   await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
@@ -1968,7 +1719,7 @@ test('refreshes untouched capture dates across midnight without dropping explici
   await expect(deadline).toHaveValue('')
 })
 
-test('a slow upload leaves the board usable and later creates survive a failed upload and reload', async ({ page }) => {
+test('a slow upload leaves the board usable and later creates survive a failed upload and reload', { tag: '@todos.sync' }, async ({ page }) => {
   const projectId = randomUUID()
   let cloud: ProjectBoard = { revision: 1, supportsPlanning: true, projects: [{ id: projectId, title: '本机优先项目', archived: false, tasks: [] }] }
   const uploads: string[][] = []
@@ -2032,7 +1783,7 @@ test('a slow upload leaves the board usable and later creates survive a failed u
   await expect.poll(() => cloud.projects[0].tasks.map(task => task.title)).toEqual(['第一条待办', '第二条待办', '第三条待办'])
 })
 
-test('detailed local capture preserves both copies on a legacy service conflict', async ({ page }) => {
+test('detailed local capture preserves both copies on a legacy service conflict', { tag: ['@todos.editor', '@todos.sync'] }, async ({ page }) => {
   const projectId = randomUUID()
   let cloud: ProjectBoard = { revision: 1, supportsPlanning: true, projects: [{ id: projectId, title: '原项目', archived: false, tasks: [] }] }
   let attempts = 0
@@ -2071,7 +1822,7 @@ test('detailed local capture preserves both copies on a legacy service conflict'
 })
 
 
-test('recovers lost project and task creation responses without sending duplicate commands', async ({ page }) => {
+test('recovers lost project and task creation responses without sending duplicate commands', { tag: '@todos.sync' }, async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
   const cloud: ProjectBoard = { revision: 0, supportsPlanning: true, supportsProjectDetails: true, supportsTaskCreateDetails: true, projects: [] }
   const writes: string[] = []
@@ -2110,7 +1861,7 @@ test('recovers lost project and task creation responses without sending duplicat
   expect(cloud.revision).toBe(2)
 })
 
-test('signed-in edits and deletions update immediately while writes stay revision-checked', async ({ page }) => {
+test('signed-in edits and deletions update immediately while writes stay revision-checked', { tag: '@todos.sync' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const task = { id: randomUUID(), title: '原待办', description: '', dueDate: null, completed: false }
@@ -2214,7 +1965,7 @@ test('signed-in edits and deletions update immediately while writes stay revisio
 })
 
 for (const outcome of ['committed', 'not committed', 'different board'] as const) {
-  test(`rechecks a task deletion whose response was lost: ${outcome}`, async ({ page }) => {
+  test(`rechecks a task deletion whose response was lost: ${outcome}`, { tag: '@todos.sync' }, async ({ page }) => {
     const task = { id: randomUUID(), title: '待核对的待办', description: '撤销时须保留的说明', dueDate: null, completed: false }
     const project = { id: randomUUID(), title: '同步项目', archived: false, tasks: [task] }
     const cloud: ProjectBoard = { revision: 1, supportsPlanning: true, supportsTaskRemoval: true, projects: [project] }
@@ -2266,7 +2017,7 @@ for (const outcome of ['committed', 'not committed', 'different board'] as const
 }
 
 for (const outcome of ['saved', 'failed'] as const) {
-  test(`keeps the pending cloud order when returning to todos: ${outcome}`, async ({ page }) => {
+  test(`keeps the pending cloud order when returning to todos: ${outcome}`, { tag: '@todos.sync' }, async ({ page }) => {
     await page.setViewportSize({ width: 700, height: 600 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const first = { id: randomUUID(), title: '一号项目', archived: false, tasks: [] }
@@ -2340,7 +2091,7 @@ for (const outcome of ['saved', 'failed'] as const) {
 }
 
 for (const outcome of ['saved', 'conflict', 'failed'] as const) {
-  test(`updates the signed-in completion before the response and handles ${outcome}`, { tag: '@todo-agenda' }, async ({ page }) => {
+  test(`updates the signed-in completion before the response and handles ${outcome}`, { tag: ['@todo-agenda', '@todos.sync'] }, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
     const projectId = '00000000-0000-4000-8000-000000000001'
@@ -2416,7 +2167,7 @@ test('persists a local completion date and clears it when reopened', { tag: '@to
 })
 
 
-test('creates, reloads and edits project details without widening a narrow column', async ({ page }) => {
+test('creates, reloads and edits project details without widening a narrow column', { tag: '@todos.board' }, async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -2451,7 +2202,7 @@ test('creates, reloads and edits project details without widening a narrow colum
   expect(await column.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
 })
 
-test('deletes and restores a completed inbox item on a legacy service without overwriting concurrent changes', { tag: '@todo-agenda' }, async ({ page }) => {
+test('deletes and restores a completed inbox item on a legacy service without overwriting concurrent changes', { tag: ['@todo-agenda', '@todos.sync'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'nacre'))
@@ -2514,7 +2265,7 @@ test('deletes and restores a completed inbox item on a legacy service without ov
 })
 
 
-test('refreshes completed tasks and project order in the background and keeps the toolbar stable', async ({ page }) => {
+test('refreshes completed tasks and project order in the background and keeps the toolbar stable', { tag: ['@todos.board', '@todos.sync'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const task = { id: randomUUID(), title: '远端同步待办', description: '', dueDate: null, completed: false }
@@ -2574,7 +2325,7 @@ test('refreshes completed tasks and project order in the background and keeps th
   expect(await compactToggle.boundingBox()).toEqual(toggleBefore)
 })
 
-test('the raised account sync panel reports partial failure and retries all data sets', { tag: '@account' }, async ({ page }) => {
+test('the raised account sync panel reports partial failure and retries all data sets', { tag: ['@account', '@todos.sync', '@account.sync'] }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 720 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let projectReads = 0
@@ -2665,7 +2416,7 @@ test('the raised account sync panel reports partial failure and retries all data
 
 
 for (const outcome of ['rate limited', 'non-JSON rate limit', 'verification rate limited', 'disconnected'] as const) {
-  test(`handles a cloud completion that is ${outcome} without queuing rejected writes`, async ({ page }) => {
+  test(`handles a cloud completion that is ${outcome} without queuing rejected writes`, { tag: '@todos.sync' }, async ({ page }) => {
     const projectId = '00000000-0000-4000-8000-000000000001'
     const task = { id: randomUUID(), title: '测试同步待办', description: '', dueDate: null, completed: false }
     let cloud: ProjectBoard = { revision: 1, supportsPlanning: true, supportsTaskCompletionDate: true,
@@ -2726,57 +2477,7 @@ for (const outcome of ['rate limited', 'non-JSON rate limit', 'verification rate
   })
 }
 
-test('offline desktop guest archives and restores without sending any requests to a service', async ({ page }) => {
-  const task = { id: randomUUID(), title: '离线档案', description: '访客记录', completed: true, completedOn: '2026-05-01', dueDate: null }
-  const project = { id: randomUUID(), title: '离线项目', archived: false }
-  const item = { id: randomUUID(), projectId: project.id, projectTitle: project.title, title: task.title, archivedAt: '2026-05-02T12:00:00Z' }
-  let archived = false
-  const requests: string[] = []
-  page.on('request', r => { if (r.url().includes('/api/v1/project-todos')) requests.push(r.url()) })
-  await page.exposeFunction('testWorkspace', (request: { op: string; scope: string }) => {
-    switch (request.op) {
-      case 'select': return { id: 'guest', owner: null, lease: 'one', imported: ['board'], settings: {} }
-      case 'board': return { revision: 3, projects: [{ ...project, tasks: archived ? [] : [task] }] }
-      case 'stats': return { total: Number(archived), months: [], projects: [] }
-      case 'history': return { page: 0, pageSize: 25, total: Number(archived), items: archived ? [item] : [] }
-      case 'archive':
-        if (request.scope === 'automatic') return 0
-        archived = true
-        return 1
-      case 'detail': return task
-      case 'restore': archived = false; return {}
-      default: return null
-    }
-  })
-  await page.addInitScript(() => {
-    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: {
-      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
-      transformCallback: () => 1,
-      invoke: async (command: string, args: { request: unknown }) => command === 'workspace_data'
-        ? Reflect.get(window, 'testWorkspace')(args.request) : command === 'plugin:event|listen' ? 1 : false,
-    } })
-  })
-  await page.goto('/')
-  const open = page.locator('.page-heading').getByRole('button', { name: '归档', exact: true })
-  await page.getByRole('button', { name: '待办清单', exact: true }).click()
-  await open.click()
-  const dialog = page.getByRole('dialog', { name: '已完成归档' })
-  await dialog.getByRole('button', { name: '开始归档' }).click()
-  await page.getByRole('button', { name: '确认归档' }).click()
-  await dialog.getByRole('button', { name: '离线档案' }).click()
-  await expect(dialog.getByText('访客记录')).toBeVisible()
-  await page.reload()
-  await page.getByRole('button', { name: '日历', exact: true }).click()
-  await open.click()
-  await dialog.getByRole('button', { name: '离线档案' }).click()
-  await expect(dialog.getByText('访客记录')).toBeVisible()
-  await dialog.getByRole('button', { name: '恢复到清单' }).click()
-  await expect(dialog.getByText('待办已恢复到活动清单。')).toBeVisible()
-  await expect(dialog.getByRole('table')).toHaveCount(0)
-  expect(requests).toEqual([])
-})
-
-test('desktop data settings require opt-in and pause task uploads without losing the guest list', { tag: ['@account','@settings','@bookmarks'] }, async ({page}) => {
+test('desktop data settings require opt-in and pause task uploads without losing the guest list', { tag: ['@account', '@settings', '@bookmarks', '@todos.sync', '@account.sync'] }, async ({page}) => {
   await page.setViewportSize({width:700,height:600})
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const user = {id:'fixture',username:'owner',nickname:'测试用户',role:'member'}

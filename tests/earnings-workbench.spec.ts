@@ -502,7 +502,7 @@ test('locked quick entry stays open on workspace shortcuts and retries the combi
   expect(attempts[1]).toEqual(attempts[0])
 })
 
-test('ledger backup downloads locally and confirms replacement before refreshing the read model', async ({ page }) => {
+test('ledger backup downloads locally and confirms replacement before refreshing the read model', { tag: '@fantasy.backup' }, async ({ page }) => {
   const backup = JSON.stringify({ format: 'aye-earnings', version: 1, pointCards: { sessions: [] } })
   const submitted: string[] = []
   let restored = false

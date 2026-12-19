@@ -15,7 +15,7 @@ async function open(page: Page, label: string) {
   return page.getByRole('region', { name: label, exact: true })
 }
 
-test('calendar uses China dates, resolves month-boundary weekends and saves one occurrence', async ({ page }) => {
+test('calendar uses China dates, resolves month-boundary weekends and saves one occurrence', { tag: ['@fantasy.calendar', '@fantasy.alarm'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date('2027-04-29T16:30:00Z'))
@@ -71,7 +71,7 @@ test('calendar uses China dates, resolves month-boundary weekends and saves one 
   await expect(item).toHaveCount(0)
 })
 
-test('calendar omits the three retired activities on days when they used to be scheduled', async ({ page }) => {
+test('calendar omits the three retired activities on days when they used to be scheduled', { tag: '@fantasy.calendar' }, async ({ page }) => {
   await page.clock.setFixedTime(new Date('2027-04-27T04:00:00Z'))
   await page.goto('/')
   const calendar = await open(page, '活动日历')
@@ -82,7 +82,7 @@ test('calendar omits the three retired activities on days when they used to be s
   await expect(calendar.getByRole('heading', { name: '乾坤盘对抗赛' })).toHaveCount(0)
 })
 
-test('a calendar reminder added inside the five-minute lead fires once and dismisses automatically', async ({ page }) => {
+test('a calendar reminder added inside the five-minute lead fires once and dismisses automatically', { tag: ['@fantasy.calendar', '@fantasy.alarm'] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: new Date('2027-04-30T11:27:00Z') })
   await page.goto('/')
@@ -105,7 +105,7 @@ test('a calendar reminder added inside the five-minute lead fires once and dismi
   await expect(notice).toHaveCount(0)
 })
 
-test('daily alarm edited by keyboard fires outside its page and rolls to tomorrow', async ({ page }) => {
+test('daily alarm edited by keyboard fires outside its page and rolls to tomorrow', { tag: '@fantasy.alarm' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: new Date('2027-05-01T04:00:00Z') })
@@ -165,7 +165,7 @@ test('daily alarm edited by keyboard fires outside its page and rolls to tomorro
   await expect(nextDaily.locator('.alarm-time')).toHaveAttribute('datetime', '2027-05-02T04:06:00.000Z')
 })
 
-test('hourly alarms repeat each hour and keep an accessible switch without visible label text', async ({ page }) => {
+test('hourly alarms repeat each hour and keep an accessible switch without visible label text', { tag: '@fantasy.alarm' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: new Date('2027-05-01T04:00:00Z') })
@@ -214,7 +214,7 @@ test('hourly alarms repeat each hour and keep an accessible switch without visib
   await expect(page.getByRole('status').filter({ hasText: '闹钟：每小时任务' })).toBeVisible()
 })
 
-test('alarm editor follows weekly and one-time fields and migrates existing alarm cards', async ({ page }) => {
+test('alarm editor follows weekly and one-time fields and migrates existing alarm cards', { tag: '@fantasy.alarm' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: new Date('2027-05-01T04:00:00Z') })
@@ -255,7 +255,7 @@ test('alarm editor follows weekly and one-time fields and migrates existing alar
   await editDialog.getByRole('button', { name: '取消' }).press('Enter')
 })
 
-test('hourly alarms catch the latest slot on wake and keep the saved switch state on write failure', async ({ page }) => {
+test('hourly alarms catch the latest slot on wake and keep the saved switch state on write failure', { tag: '@fantasy.alarm' }, async ({ page }) => {
   await page.clock.install({ time: new Date('2027-05-01T04:00:00Z') })
   await page.addInitScript(() => localStorage.setItem('aye.fantasy.alarms.v1', JSON.stringify([{
     id: 'hourly', name: '整点任务', at: Date.parse('2027-05-01T04:30:35Z'), repeat: 'hourly', enabled: true,
@@ -281,7 +281,7 @@ test('hourly alarms catch the latest slot on wake and keep the saved switch stat
   await expect(enabled).toBeFocused()
 })
 
-test('assistant settings pair controls on wide screens and keep backup full width', async ({ page }) => {
+test('assistant settings pair controls on wide screens and keep backup full width', { tag: '@fantasy.backup' }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/')
@@ -304,7 +304,7 @@ test('assistant settings pair controls on wide screens and keep backup full widt
   expect(second.width).toBe(third.width)
 })
 
-test('assistant settings keeps keyboard focus when saving fails and preserves the saved voice preference', async ({ page }) => {
+test('assistant settings keeps keyboard focus when saving fails and preserves the saved voice preference', { tag: '@fantasy.backup' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => {
@@ -359,7 +359,7 @@ test('assistant settings keeps keyboard focus when saving fails and preserves th
   await expect(reminders.getByRole('status')).toHaveCount(0)
 })
 
-test('assistant backup downloads local reminders and restores only after confirmation', async ({ page }) => {
+test('assistant backup downloads local reminders and restores only after confirmation', { tag: '@fantasy.backup' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date('2027-05-01T04:00:00Z'))
@@ -411,7 +411,7 @@ test('assistant backup downloads local reminders and restores only after confirm
   await expect(alarms.getByRole('listitem')).toContainText('备份中的提醒')
 })
 
-test('desktop assistant backup rolls back local preferences when native restore fails and can retry', async ({ page }) => {
+test('desktop assistant backup rolls back local preferences when native restore fails and can retry', { tag: '@fantasy.backup' }, async ({ page }) => {
   const snapshot = { version: 2, profiles: [], history: [], goals: [], adjustments: [], entries: [], prices: [], stock: [], stockChanges: [] }
   const restores: unknown[] = []
   let fail = true
@@ -469,7 +469,7 @@ test('desktop assistant backup rolls back local preferences when native restore 
   expect(restores).toEqual([snapshot, snapshot, legacy])
 })
 
-test('calculator rejects invalid inputs and keeps tools usable in reduced motion', async ({ page }) => {
+test('calculator rejects invalid inputs and keeps tools usable in reduced motion', { tag: '@fantasy.growth' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -525,7 +525,7 @@ test('calculator rejects invalid inputs and keeps tools usable in reduced motion
   await expect(growth.getByText('先在角色页添加角色，即可带入养成数据。')).toBeHidden()
 })
 
-test('resource catalog filters, previews local icons and restores keyboard focus in a narrow window', async ({ page }) => {
+test('resource catalog filters, previews local icons and restores keyboard focus in a narrow window', { tag: '@fantasy.resources' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -632,7 +632,7 @@ test('resource catalog filters, previews local icons and restores keyboard focus
   expect(await resources.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
 })
 
-test('resource catalog previews portraits and skill icons from the local assets', async ({ page }) => {
+test('resource catalog previews portraits and skill icons from the local assets', { tag: '@fantasy.resources' }, async ({ page }) => {
   await page.goto('/')
   const resources = await open(page, '游戏图鉴')
   const category = resources.getByRole('combobox', { name: '资源分类' })
@@ -654,7 +654,7 @@ test('resource catalog previews portraits and skill icons from the local assets'
   }
 })
 
-test('desktop maintenance opens the system browser directly and can retry after a failure', async ({ page, context }) => {
+test('desktop maintenance opens the system browser directly and can retry after a failure', { tag: '@fantasy.resources' }, async ({ page, context }) => {
   const requests: string[] = []
   let fail = false
   await page.exposeFunction('noticeTestInvoke', (cmd: string) => {
@@ -690,7 +690,7 @@ test('desktop maintenance opens the system browser directly and can retry after 
   await expect(toolbox.getByRole('alert')).toHaveCount(0)
 })
 
-test('growth plans hydrate role data, separate resource totals, and never persist trial edits', async ({ page }) => {
+test('growth plans hydrate role data, separate resource totals, and never persist trial edits', { tag: '@fantasy.growth' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const writes: string[] = []

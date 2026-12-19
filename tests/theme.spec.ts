@@ -31,7 +31,7 @@ function luminance(color: string) {
     (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4), 0)
 }
 
-test('all palettes match live surfaces and can revert without remounting', async ({ page }) => {
+test('all palettes match live surfaces and can revert without remounting', { tag: '@settings.appearance' }, async ({ page }) => {
   await page.goto('/')
   await openSettings(page)
   const shell = page.locator('.workspace')
@@ -119,7 +119,7 @@ test('all palettes match live surfaces and can revert without remounting', async
   expect(await readRailColors()).toEqual(defaultRail)
 })
 
-test('illustrations default to Home and respect an explicit background across restarts', async ({ page }) => {
+test('illustrations default to Home and respect an explicit background across restarts', { tag: '@settings.appearance' }, async ({ page }) => {
   await page.goto('/')
   const main = page.locator('.workspace .shell-main')
   await expect(main).toHaveCSS('background-image', /data:image\/svg/)
@@ -154,7 +154,7 @@ test('illustrations default to Home and respect an explicit background across re
   expect(await page.evaluate(key => localStorage.getItem(key), appearanceKey)).toBeNull()
 })
 
-test('home icons and note tools pick up the palette across light and dark themes', { tag: ['@home', '@notes'] }, async ({ page }) => {
+test('home icons and note tools pick up the palette across light and dark themes', { tag: ['@home', '@notes', '@home.composer'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -249,7 +249,7 @@ test('each palette keeps text, code comments, button states and rail glyphs read
   }
 })
 
-test('dark theme keeps Agent settings and chart markers readable against their own surfaces', { tag: ['@agent', '@components'] }, async ({ page }) => {
+test('dark theme keeps Agent settings and chart markers readable against their own surfaces', { tag: ['@agent', '@components', '@agent.engine'] }, async ({ page }) => {
   await page.addInitScript(key => localStorage.setItem(key, 'nacre'), storageKey)
   await page.goto('/')
   const rail = primaryNav(page)
@@ -371,7 +371,7 @@ test('storage errors do not prevent switching themes or using flyouts', async ({
   expect(await iconColors(toggle, ['stroke', 'fill'])).toEqual(tones)
 })
 
-test('switching palettes preserves an open form and keeps nested previews isolated', async ({ page }) => {
+test('switching palettes preserves an open form and keeps nested previews isolated', { tag: '@settings.appearance' }, async ({ page }) => {
   await page.goto('/')
   await openSettings(page)
   const field = page.locator('.service-card input').first()
@@ -390,7 +390,7 @@ test('switching palettes preserves an open form and keeps nested previews isolat
   }
 })
 
-test('quick themes still work if the appearance editor fails to load', { tag: '@production' }, async ({ page }) => {
+test('quick themes still work if the appearance editor fails to load', { tag: ['@production', '@settings.appearance'] }, async ({ page }) => {
   await page.route(/AppearanceDialog-.*\.js$/, route => route.fulfill({ status: 503 }))
   await page.goto('/')
   await openSettings(page)
@@ -400,7 +400,7 @@ test('quick themes still work if the appearance editor fails to load', { tag: '@
   await expect(page.locator('html')).toHaveAttribute('data-aye-theme', 'nacre')
 })
 
-test('appearance library previews every preset and scene without changing the active theme', async ({ page }) => {
+test('appearance library previews every preset and scene without changing the active theme', { tag: '@settings.appearance' }, async ({ page }) => {
   test.setTimeout(65000)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -447,7 +447,7 @@ test('appearance library previews every preset and scene without changing the ac
   expect(await page.evaluate(key => localStorage.getItem(key), storageKey)).toBeNull()
 })
 
-test('appearance keeps actions accessible at the minimum window size and applies the chosen preset', async ({ page }) => {
+test('appearance keeps actions accessible at the minimum window size and applies the chosen preset', { tag: '@settings.appearance' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.goto('/')
   await openSettings(page)
@@ -475,7 +475,7 @@ test('appearance keeps actions accessible at the minimum window size and applies
 
 const appearanceKey = 'aye.settings.appearance'
 
-test('nested appearance confirmations keep natural heights, keyboard focus and usable color controls', async ({ page }) => {
+test('nested appearance confirmations keep natural heights, keyboard focus and usable color controls', { tag: '@settings.appearance' }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await openSettings(page)
@@ -525,7 +525,7 @@ test('nested appearance confirmations keep natural heights, keyboard focus and u
   }
 })
 
-test('appearance validates individual fields and isolates drafts per theme', () => {
+test('appearance validates individual fields and isolates drafts per theme', { tag: '@settings.appearance' }, () => {
   const saved = parseAppearance({
     version: 1, options: { size: 18, leading: 1.3, strength: 0, angle: 360, from: '#aabbcc',
       to: 'url(https://example.org)', font: 'remote', depth: null, wall: 'gradient' },
@@ -543,7 +543,7 @@ test('appearance validates individual fields and isolates drafts per theme', () 
   }
 })
 
-test('large English labels fit the appearance panels around both layout breakpoints', async ({ page }) => {
+test('large English labels fit the appearance panels around both layout breakpoints', { tag: '@settings.appearance' }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => {
     localStorage.setItem('aye.settings.language', 'en-US')
@@ -574,7 +574,7 @@ test('large English labels fit the appearance panels around both layout breakpoi
   await expect(page.getByRole('button', { name: 'Manage appearance' })).toBeFocused()
 })
 
-test('edits stay in a draft, compare in place and restore per palette across restart', async ({ page }) => {
+test('edits stay in a draft, compare in place and restore per palette across restart', { tag: '@settings.appearance' }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await openSettings(page)
@@ -653,7 +653,7 @@ test('edits stay in a draft, compare in place and restore per palette across res
   expect(await page.evaluate(key => localStorage.getItem(key), appearanceKey)).toBeNull()
 })
 
-test('insufficient contrast stays in preview and abandoning changes leaves the original intact', async ({ page }) => {
+test('insufficient contrast stays in preview and abandoning changes leaves the original intact', { tag: '@settings.appearance' }, async ({ page }) => {
   await page.goto('/')
   await openSettings(page)
   await settings(page).getByRole('button', { name: '管理外观' }).click()
@@ -676,7 +676,7 @@ test('insufficient contrast stays in preview and abandoning changes leaves the o
   expect(await page.evaluate(key => localStorage.getItem(key), appearanceKey)).toBeNull()
 })
 
-test('appearance preserves unknown versions and rolls back a failed second write', async ({ page }) => {
+test('appearance preserves unknown versions and rolls back a failed second write', { tag: '@settings.appearance' }, async ({ page }) => {
   await page.goto('/')
   const future = JSON.stringify({ version: 5, options: { size: 17 } })
   await page.evaluate(([key, value]) => localStorage.setItem(key, value), [appearanceKey, future])

@@ -17,11 +17,13 @@ Aye 是基于 Vue、TypeScript 和 Tauri 的 Windows 个人工作台，提供网
 
 ## 仓库文档
 
+从[开发导航](docs/README.md)按任务选择规范，或直接看 [Aye 长期开发原则](AGENTS.md#aye-长期开发原则)。
+
 | 要做什么 | 从这里开始 |
 | --- | --- |
 | 了解目录、模块接入和数据归属 | [架构说明](docs/architecture.md) |
 | 维护桌面 SQLite、离线归档、同步与备份 | [本机数据与云端同步规范](docs/local-first.md) |
-| 修改某个功能，查找代码和测试入口 | [模块索引](docs/modules/README.md) |
+| 修改某个功能，查找代码和测试入口 | [模块索引](docs/modules/README.md) · `npm run module:info -- <模块 ID>` |
 | 检查、构建、验收和发布 | [开发指南](docs/development.md) |
 | 审查规范、结构、交互与复用 | [代码与交互审查指南](docs/review.md) |
 | 专项审查和后续界面优化 | [界面审查与后续优化指南](docs/ui-review-optimization.md) |

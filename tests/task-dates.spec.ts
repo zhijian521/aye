@@ -5,7 +5,7 @@ import { calendarLabels } from '../src/features/project-todos/calendar/calendar-
 import { calendarEntries, daysInView, offsetMonth, weekdayIndex } from '../src/features/project-todos/calendar/calendar-model'
 import { rescheduleTaskCommand, todayTaskSection } from '../src/features/project-todos/task-planning'
 
-test('calendar dates keep Monday-first boundaries and clamp month navigation', { tag: '@calendar' }, () => {
+test('calendar dates keep Monday-first boundaries and clamp month navigation', { tag: ['@calendar', '@calendar.dates'] }, () => {
   expect(offsetMonth('2028-01-31', 1)).toBe('2028-02-29')
   expect(offsetMonth('2027-01-31', -1)).toBe('2026-12-31')
   expect(daysInView('2026-12-31', 'week')).toEqual([
@@ -18,7 +18,7 @@ test('calendar dates keep Monday-first boundaries and clamp month navigation', {
   expect(weekdayIndex('2026-05-09')).toBe(5)
 })
 
-test('calendar projects one actionable entry per task and keeps deadlines separate', { tag: '@calendar' }, () => {
+test('calendar projects one actionable entry per task and keeps deadlines separate', { tag: ['@calendar', '@calendar.dates'] }, () => {
   const task = (id: string, dueDate: string | null, date: string | null, completed = false): ProjectTask => ({
     id, title: id, description: '', dueDate, plan: { date, checklist: [], link: null }, completed,
   })
@@ -33,7 +33,7 @@ test('calendar projects one actionable entry per task and keeps deadlines separa
   expect(entries.get('2026-12-11')?.map(entry => [entry.kind, entry.task.id])).toEqual([['task', 'deadline'], ['deadline', 'plan']])
 })
 
-test('rescheduling preserves a separate deadline and task plan details', { tag: ['@calendar', '@todos'] }, () => {
+test('rescheduling preserves a separate deadline and task plan details', { tag: ['@calendar', '@todos', '@calendar.dates'] }, () => {
   const planned: ProjectTask = {
     id: 'planned', title: '计划任务', description: '保留说明', dueDate: '2026-12-11', completed: false,
     plan: { date: '2026-12-08', checklist: [{ id: 'step', title: '保留清单', completed: false }], link: 'https://example.com' },
@@ -49,7 +49,7 @@ test('rescheduling preserves a separate deadline and task plan details', { tag: 
   })
 })
 
-test('rescheduling an undated plan moves the deadline and leaves the plan untouched', { tag: ['@calendar', '@todos'] }, () => {
+test('rescheduling an undated plan moves the deadline and leaves the plan untouched', { tag: ['@calendar', '@todos', '@calendar.dates'] }, () => {
   const undated: ProjectTask = {
     id: 'undated', title: '清单任务', description: '', dueDate: '2026-12-08', completed: false,
     plan: { date: null, checklist: [{ id: 'step', title: '保留清单', completed: false }], link: null },
@@ -59,7 +59,7 @@ test('rescheduling an undated plan moves the deadline and leaves the plan untouc
   expect(command).not.toHaveProperty('plan')
 })
 
-test('calendar labels match published dates and never infer holidays from weekends', { tag: '@calendar' }, () => {
+test('calendar labels match published dates and never infer holidays from weekends', { tag: ['@calendar', '@calendar.dates'] }, () => {
   expect(calendarLabels('2025-02-01').holiday).toEqual({ name: '春节', kind: 'off' })
   expect(calendarLabels('2026-05-09').holiday).toEqual({ name: '劳动节', kind: 'work' })
   expect(calendarLabels('2027-01-31').holiday).toEqual({ name: '春节', kind: 'work' })
@@ -69,7 +69,7 @@ test('calendar labels match published dates and never infer holidays from weeken
   expect(calendarLabels('2028-04-19').term).toBe('谷雨')
 })
 
-test('today tasks prioritize overdue deadlines and exclude future or completed tasks', { tag: ['@todos', '@todo-agenda', '@home-tasks'] }, () => {
+test('today tasks prioritize overdue deadlines and exclude future or completed tasks', { tag: ['@todos', '@todo-agenda', '@home-tasks', '@calendar.dates'] }, () => {
   const today = '2026-12-10'
   const task: ProjectTask = {
     id: 'task', title: '计划任务', description: '', dueDate: '2026-12-11', completed: false,

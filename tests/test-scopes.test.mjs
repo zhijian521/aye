@@ -1,18 +1,24 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 
-import { moduleTests, playwrightGrep, selectChecks } from '../scripts/test-scopes.mjs'
+import { moduleById, moduleCatalog, moduleTests, playwrightGrep, selectChecks } from '../scripts/test-scopes.mjs'
 
-function* businessTestTitles(suites, parents = []) {
+const repositoryRoot = fileURLToPath(new URL('../', import.meta.url))
+
+function* businessTests(suites, parents = []) {
   for (const suite of suites) {
     const titlePath = [...parents, suite.title]
     for (const spec of suite.specs) {
       if (spec.file !== 'test-environment.spec.ts' && spec.tests.some(test => test.expectedStatus === 'passed')) {
-        yield [...titlePath, spec.title, ...spec.tags.map(tag => `@${tag}`)].join(' ')
+        yield { file: spec.file, tags: spec.tags, title: [...titlePath, spec.title, ...spec.tags.map(tag => `@${tag}`)].join(' ') }
       }
     }
-    yield* businessTestTitles(suite.suites ?? [], titlePath)
+    yield* businessTests(suite.suites ?? [], titlePath)
   }
 }
 
@@ -20,9 +26,22 @@ test('every browser module selects a runnable business test from the Playwright 
   const output = execFileSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--list', '--reporter=json'], {
     cwd: new URL('../', import.meta.url),
     encoding: 'utf8',
-    env: { ...process.env, AYE_E2E_DEV: '1' },
+    env: { ...process.env, AYE_E2E_DEV: '0' },
   })
-  const titles = [...businessTestTitles(JSON.parse(output).suites)]
+  const catalog = [...businessTests(JSON.parse(output).suites)]
+  const all = new RegExp(playwrightGrep(Object.keys(moduleTests)))
+  const perFile = new Map()
+  for (const { file, tags, title } of catalog) {
+    for (const tag of tags) assert.ok(tag === 'production' || Object.hasOwn(moduleTests, tag), title)
+    assert.match(title, all, '缺少模块归属 · ' + title)
+    if (!perFile.has(file)) {
+      const { web } = selectChecks(['tests/' + file])
+      perFile.set(file, web === 'full' ? null : new RegExp(playwrightGrep(web)))
+    }
+    const selected = perFile.get(file)
+    if (selected) assert.match(title, selected, '修改该文件时漏选 · ' + title)
+  }
+  const titles = catalog.filter(test => !test.tags.includes('production')).map(test => test.title)
   const missing = Object.keys(moduleTests).filter(module => {
     const grep = new RegExp(playwrightGrep([module]))
     return !titles.some(title => grep.test(title))
@@ -30,17 +49,43 @@ test('every browser module selects a runnable business test from the Playwright 
   assert.deepEqual(missing, [], '以下模块未匹配可在开发模式运行的业务用例，请检查测试文件名或模块标签')
 })
 
+test('the module registry keeps stable IDs and links only to existing code and documents', () => {
+  const stableIds = ['calendar', 'todos', 'todo-agenda', 'habits', 'notes', 'home', 'home-tasks', 'home-notes', 'bookmarks', 'account', 'admin', 'settings', 'components', 'agent', 'shell', 'fantasy', 'localization']
+  for (const id of stableIds) assert.equal(moduleById.has(id), true, `stable module ID ${id}`)
+
+  assert.equal(moduleById.size, moduleCatalog.length, '重复的模块 ID')
+  for (const module of moduleCatalog) {
+    assert.match(module.id, /^[a-z][a-z0-9.-]*$/)
+    for (const id of [...module.consumers, ...module.tags]) assert.ok(moduleById.has(id), module.id + ' → ' + id)
+    for (const file of module.testFiles) assert.ok(existsSync(resolve(repositoryRoot, 'tests', file + '.spec.ts')), file)
+    const plan = selectChecks([], [module.id])
+    if (plan.web !== 'full') for (const id of plan.web) assert.ok(Object.hasOwn(moduleTests, id), id)
+    assert.ok(plan.web.length || plan.server || plan.windows || plan.package, module.id)
+    if (module.parent) assert.equal(moduleById.has(module.parent), true, `${module.id} parent`)
+    for (const path of [...module.paths, ...module.docs]) {
+      assert.equal(existsSync(resolve(repositoryRoot, path)), true, `${module.id}: ${path}`)
+    }
+    for (const path of module.paths) {
+      const { reasons } = selectChecks([path])
+      assert.ok(reasons[0].modules.includes(module.id), path + ' 未关联到 ' + module.id)
+    }
+  }
+})
+
 test('feature-local files only select their own tests', () => {
   for (const [path, module] of [
     ['src/features/project-todos/calendar/TodoCalendar.vue', 'calendar'],
     ['src/localization/messages/calendar/en-US.json', 'calendar'],
     ['src/features/project-todos/habits/HabitPlanner.vue', 'habits'],
-    ['src/features/project-todos/ProjectColumn.vue', 'todos'],
+    ['src/features/project-todos/ProjectColumn.vue', 'todos.board'],
     ['src/features/project-todos/TaskDeleteButton.vue', 'todo-agenda'],
+    ['src/features/project-todos/TodoArchiveDialog.vue', 'todos.archive'],
     ['src/features/project-todos/use-today-tasks.ts', 'home-tasks'],
     ['src/features/notes/NotesPage.vue', 'notes'],
-    ['src/features/fantasy-assistant/characters/CharacterProfileCard.vue', 'fantasy'],
-    ['src/features/fantasy-assistant/characters/CharacterMetricReading.vue', 'fantasy'],
+    ['src/features/fantasy-assistant/characters/CharacterProfileCard.vue', 'fantasy.characters'],
+    ['src/features/fantasy-assistant/characters/CharacterMetricReading.vue', 'fantasy.characters'],
+    ['src/features/fantasy-assistant/tools/AlarmPage.vue', 'fantasy.alarm'],
+    ['src/features/agent/ComposerChoices.vue', 'agent.composer'],
     ['src/features/workbench/SortableBookmark.vue', 'bookmarks'],
     ['src/features/workbench/BookmarkCard.vue', 'bookmarks'],
     ['tests/note-catalog.spec.ts', 'notes'],
@@ -137,7 +182,7 @@ test('workbench pages select their direct browser consumers', () => {
   for (const file of ['WorkbenchDashboard.vue', 'dashboard.css', 'home.ts']) {
     assert.deepEqual(selectChecks(['src/features/workbench/' + file]).web, ['bookmarks', 'home', 'home-notes', 'home-tasks', 'shell'])
   }
-  assert.deepEqual(selectChecks(['src/features/workbench/HomeComposer.vue']).web, ['agent', 'bookmarks', 'home', 'home-notes', 'home-tasks', 'settings'])
+  assert.deepEqual(selectChecks(['src/features/workbench/HomeComposer.vue']).web, ['home.composer'])
   for (const [path, modules] of [
     ['src/features/account/AccountDialogs.vue', ['account']],
     ['src/features/account/admin/AdminPanel.vue', ['admin']],
@@ -148,28 +193,28 @@ test('workbench pages select their direct browser consumers', () => {
     ['src/features/settings/LanguageSettings.vue', ['localization', 'settings']],
     ['src/features/components/catalog.ts', ['components']],
     ['src/features/agent/AgentPage.vue', ['agent']],
-    ['src/features/agent/AgentShortcuts.vue', ['agent', 'shell']],
-    ['src/features/agent/workspace-icons.ts', ['agent', 'shell']],
-    ['src/features/agent/sidebar-actions.css', ['agent', 'shell']],
-    ['src/features/agent/ComposerChoices.vue', ['agent']],
-    ['src/features/agent/project-engines.ts', ['agent']],
-    ['src/features/agent/ProjectComposer.vue', ['agent']],
-    ['src/features/agent/ProjectReview.vue', ['agent']],
-    ['src/features/agent/project-work.ts', ['agent', 'shell']],
-    ['src/features/agent/project-files.ts', ['agent']],
+    ['src/features/agent/AgentShortcuts.vue', ['agent.sidebar', 'shell']],
+    ['src/features/agent/workspace-icons.ts', ['agent.sidebar', 'shell']],
+    ['src/features/agent/sidebar-actions.css', ['agent.sidebar', 'shell']],
+    ['src/features/agent/ComposerChoices.vue', ['agent.composer']],
+    ['src/features/agent/project-engines.ts', ['agent.chat', 'agent.engine', 'agent.project']],
+    ['src/features/agent/ProjectComposer.vue', ['agent.composer']],
+    ['src/features/agent/ProjectReview.vue', ['agent.project']],
+    ['src/features/agent/project-work.ts', ['agent.project', 'agent.sidebar', 'shell']],
+    ['src/features/agent/project-files.ts', ['agent.project']],
     ['src/features/agent/chat.ts', ['agent']],
-    ['src/features/agent/ChatPanel.vue', ['agent']],
-    ['src/features/agent/ChatLibrary.vue', ['agent']],
-    ['src/features/agent/ChatAttachments.vue', ['agent']],
-    ['src/features/agent/AgentSectionActions.vue', ['agent', 'shell']],
-    ['src/features/agent/SessionLinks.vue', ['agent', 'shell']],
-    ['src/features/agent/ChatSessionLinks.vue', ['agent', 'shell']],
-    ['src/features/agent/ProjectSessionLinks.vue', ['agent', 'shell']],
-    ['src/shared/chat/ChatComposer.vue', ['agent']],
+    ['src/features/agent/ChatPanel.vue', ['agent.chat']],
+    ['src/features/agent/ChatLibrary.vue', ['agent.history']],
+    ['src/features/agent/ChatAttachments.vue', ['agent.chat', 'agent.composer']],
+    ['src/features/agent/AgentSectionActions.vue', ['agent.sidebar', 'shell']],
+    ['src/features/agent/SessionLinks.vue', ['agent.sidebar', 'shell']],
+    ['src/features/agent/ChatSessionLinks.vue', ['agent.sidebar', 'shell']],
+    ['src/features/agent/ProjectSessionLinks.vue', ['agent.sidebar', 'shell']],
+    ['src/shared/chat/ChatComposer.vue', ['shared.chat']],
     ['src/shared/markdown/MarkdownDocument.vue', ['agent', 'notes']],
     ['src/shared/markdown/highlighting.ts', ['agent', 'notes']],
-    ['src/features/agent/ProviderPanel.vue', ['agent']],
-    ['src/features/agent/provider-settings.ts', ['agent']],
+    ['src/features/agent/ProviderPanel.vue', ['agent.provider']],
+    ['src/features/agent/provider-settings.ts', ['agent.chat', 'agent.composer', 'agent.project', 'agent.provider']],
     ['tests/agent.spec.ts', ['agent']],
     ['src/localization/messages/component-previews/en-US.json', ['components']],
     ['src/localization/messages/agent/en-US.json', ['agent']],
@@ -243,7 +288,7 @@ test('workbench test tags keep unrelated navigation, admin and gallery cases out
   const search = 'workbench-home.spec.ts search preference @home @settings'
   const gallery = 'workbench.spec.ts gallery controls @components'
   const agent = 'workbench.spec.ts Agent keyboard entry @agent @shell'
-  const fantasy = 'workbench.spec.ts fantasy navigation'
+  const fantasy = 'workbench.spec.ts fantasy navigation @fantasy.navigation @fantasy @shell'
   assert.equal(matches('account', signIn), true)
   assert.equal(matches('account', 'project-todos.spec.ts retries all data sets @account'), true)
   assert.equal(matches('account', admin), false)
@@ -254,6 +299,7 @@ test('workbench test tags keep unrelated navigation, admin and gallery cases out
   assert.equal(matches('components', agent) || matches('shell', gallery), false)
   assert.equal(matches('agent', agent) && matches('shell', agent), true)
   assert.equal(matches('agent', fantasy) || matches('components', fantasy), false)
+  assert.equal(matches('fantasy.navigation', fantasy) && matches('fantasy', fantasy) && matches('shell', fantasy), true)
 })
 
 test('docs and infrastructure select different gates and unknown paths fall back safely', () => {
@@ -278,7 +324,7 @@ test('docs and infrastructure select different gates and unknown paths fall back
   assert.equal(ocrWorker.windows, true)
   assert.equal(ocrWorker.server, false)
 
-  for (const path of ['.github/workflows/verify.yml', 'scripts/test-scopes.mjs']) {
+  for (const path of ['.github/workflows/verify.yml', 'scripts/test-scopes.mjs', 'scripts/module-catalog.mjs', 'scripts/module-info.mjs']) {
     const infrastructure = selectChecks([path])
     assert.equal(infrastructure.web, 'full', path)
     assert.equal(infrastructure.server && infrastructure.windows, true, path)
@@ -296,9 +342,12 @@ test('docs and infrastructure select different gates and unknown paths fall back
   assert.equal(tabs.web, 'full')
   assert.equal(tabs.package, false)
 
-  const unknown = selectChecks(['unclassified.txt'])
-  assert.equal(unknown.web, 'full')
-  assert.equal(unknown.server && unknown.windows && unknown.reasons[0].unknown, true)
+  assert.deepEqual(moduleById.get('server.api').paths, ['server/src/', 'server/migrations/'])
+  for (const path of ['unclassified.txt', 'src/features/new-page/App.vue', 'src/shared/unknown.ts', 'src/new.ts']) {
+    const unknown = selectChecks([path], ['agent.composer'], ['ui'])
+    assert.equal(unknown.web, 'full', path)
+    assert.ok(unknown.server && unknown.windows && unknown.reasons[0].unknown, path)
+  }
 })
 
 test('test selectors match whole module tags and include the API isolation check', () => {
@@ -339,4 +388,95 @@ test('test selectors match whole module tags and include the API isolation check
   assert.doesNotMatch('notes.spec.ts opens the editor', homeNotes)
   assert.match('test-environment.spec.ts isolates API', calendar)
   assert.throws(() => playwrightGrep(['calender']), /未知模块/)
+  const composer = new RegExp(playwrightGrep(['agent.composer']))
+  assert.match('agent.spec.ts model picker @agent.composer', composer)
+  assert.doesNotMatch('agent.spec.ts model picker @agentXcomposer', composer)
+  assert.match('test-environment.spec.ts isolates API', composer)
+})
+
+test('explicit module selection adds coverage and cannot reduce Git-derived checks', () => {
+  const scoped = selectChecks(['src/features/agent/ComposerChoices.vue'], ['agent.composer'], ['ui'])
+  assert.deepEqual(scoped.web, ['agent.composer'])
+  assert.equal(scoped.source, true)
+  assert.equal(scoped.windows || scoped.server, false)
+
+  const unknown = selectChecks(['unclassified.ts'], ['agent.composer'])
+  assert.equal(unknown.web, 'full')
+  assert.equal(unknown.server && unknown.windows, true)
+
+  const server = selectChecks([], ['server.api'])
+  assert.deepEqual(server.web, [])
+  assert.equal(server.server, true)
+  assert.equal(scoped.level, 'L1')
+  assert.equal(server.level, 'L4')
+  assert.equal(selectChecks(['docs/modules/README.md']).level, 'L0')
+})
+
+test('the six levels reflect actual files, deployment risks and additive task choices', () => {
+  const ui = paths => selectChecks(paths, [], ['ui'])
+  assert.equal(ui(['docs/review.md']).level, 'L0')
+  assert.equal(ui(['src/features/agent/workspace-layout.css']).level, 'L1')
+  assert.equal(ui(['src/features/agent/chat.ts']).level, 'L2')
+  assert.equal(selectChecks([], ['agent.composer'], ['ui', 'fix']).level, 'L2')
+  assert.equal(ui(['src/shared/markdown/render.ts']).level, 'L3')
+  assert.equal(ui(['src/features/notes/notes-storage.ts']).level, 'L4')
+  assert.equal(ui(['src/contracts/project-todos.ts']).server, true)
+  assert.equal(ui(['src-tauri/src/agent/projects/work/permissions.rs']).windows, true)
+  assert.equal(ui(['src/ui/index.ts']).level, 'L5')
+  assert.equal(ui(['server/migrations/001_example.sql']).server, true)
+  assert.equal(selectChecks([], ['agent.composer'], ['api', 'ui']).server, true)
+  assert.equal(selectChecks([], [], ['native']).windows, true)
+  assert.throws(() => selectChecks([], ['agent.missing']), /未知模块/)
+  assert.throws(() => selectChecks([], [], ['unlisted']), /未知任务/)
+  assert.throws(() => playwrightGrep(['server.api']), /系统验证/)
+  for (const task of ['release', 'core']) {
+    const plan = selectChecks([], [], [task])
+    assert.equal(plan.level, 'L5')
+    assert.ok(plan.windows && plan.server && plan.web === 'full')
+  }
+})
+
+test('direct scenario selection, consumers and the parent suite stay reachable', () => {
+  for (const [path, id] of [
+    ['src/features/workbench/HomeComposer.vue', 'home.composer'],
+    ['src/features/project-todos/TodoArchiveDetail.vue', 'todos.archive'],
+    ['tests/todo-archive.spec.ts', 'todos.archive'],
+    ['src/features/fantasy-assistant/tools/CalendarPage.vue', 'fantasy.calendar'],
+    ['src/features/fantasy-assistant/tools/GrowthPlan.vue', 'fantasy.growth'],
+    ['src/features/fantasy-assistant/tools/AlarmPage.vue', 'fantasy.alarm'],
+    ['src/features/settings/AppearanceDialog.vue', 'settings.appearance'],
+    ['src/features/agent/workspace-layout.css', 'agent.layout'],
+  ]) {
+    assert.deepEqual(selectChecks([path]).web, [id], path)
+    assert.match('mixed.spec.ts scenario @' + id, new RegExp(playwrightGrep([moduleById.get(id).parent])))
+  }
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/tools/alarms.ts']).web,
+    ['fantasy.alarm', 'fantasy.backup', 'fantasy.calendar', 'fantasy.recognition'])
+  assert.deepEqual(selectChecks(['tests/workbench.spec.ts']).web, ['shell'])
+  assert.deepEqual(selectChecks(['tests/components.spec.ts']).web, ['components'])
+  assert.deepEqual(selectChecks(['tests/fantasy-tools.spec.ts']).web, ['fantasy.tools'])
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/tools/ToolSection.vue']).web, ['fantasy.recognition', 'fantasy.tools'])
+  assert.equal(selectChecks(['src/features/workbench/use-bookmarks.ts'], [], ['ui']).level, 'L4')
+  assert.equal(selectChecks(['src/features/project-todos/habits/local-habits.ts'], [], ['ui']).level, 'L4')
+  assert.deepEqual(selectChecks(['src/features/agent/ComposerChoices.vue'], ['home.composer']).web,
+    ['agent.composer', 'home.composer'])
+  assert.deepEqual(selectChecks(['src/features/agent/ComposerChoices.vue'], ['shared.markdown']).web,
+    ['agent', 'agent.composer', 'notes'])
+})
+
+test('Git lookup failure preserves full CI outputs even with explicit UI choices', () => {
+  const temp = mkdtempSync(resolve(tmpdir(), 'aye-scope-'))
+  try {
+    const file = resolve(temp, 'github-output')
+    const output = execFileSync(process.execPath, ['scripts/test.mjs', 'verify', '--dry-run', '--github-output',
+      '--task', 'UI', '--task', 'fix', '--module', 'agent.composer,home.composer', '--base', 'invalid..revision'], {
+      cwd: repositoryRoot, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, GITHUB_OUTPUT: file },
+    })
+    assert.match(output, /L5/)
+    assert.match(output, /--module home\.composer/)
+    assert.match(output, /--module agent\.composer/)
+    assert.equal(readFileSync(file, 'utf8'), 'frontend=true\nbrowser=true\nserver=true\nwindows=true\n')
+  } finally {
+    rmSync(temp, { recursive: true, force: true })
+  }
 })

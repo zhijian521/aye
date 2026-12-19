@@ -3,7 +3,7 @@ import { appendFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-import { moduleTests, playwrightGrep, selectChecks } from './test-scopes.mjs'
+import { moduleTests, playwrightGrep, selectChecks, taskTypes } from './test-scopes.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 
@@ -40,15 +40,32 @@ function scopedPaths(base) {
 }
 
 function showPlan(plan, production) {
-  for (const { path, checks, unknown } of plan.reasons) {
-    console.log(`  ${path} → ${checks.join(', ') || '仅文档'}${unknown ? '（路径未登记，使用全量检查）' : ''}`)
+  const { web, source, package: componentPackage, server, windows, level, tasks } = plan
+  console.log('验证等级 ' + level + ' · ' + (tasks.map(task => taskTypes[task]).join('、') || '按改动自动选择'))
+  for (const { path, checks, modules, unknown } of plan.reasons) {
+    const owner = modules?.length ? ' [' + modules.join(', ') + ']' : ''
+    const reason = unknown ? '（路径未登记，使用全量检查）' : ''
+    console.log('  ' + JSON.stringify(path) + owner + ' → ' + (checks.join(', ') || '仅文档') + reason)
   }
-  const { web, source, package: componentPackage, server, windows } = plan
   const checks = [
-    web === 'full' ? '完整前端与生产回归' : web.length && `浏览器模块 ${web.join(', ')}（${production ? '生产构建' : '开发模式'}）`,
+    web === 'full' ? '源码、组件包与完整生产 Web 回归' : web.length && `浏览器模块 ${web.join(', ')}（${production ? '生产构建' : '开发模式'}）`,
     source && '前端源码与测试类型检查', componentPackage && web !== 'full' && '组件包', server && '服务端', windows && 'Windows 原生',
   ].filter(Boolean)
   console.log(checks.length ? `将执行 ${checks.join('、')}` : '没有需要运行的自动化测试')
+}
+
+function manualChecks({ web, tasks, reasons, windows, server }) {
+  const notes = []
+  if (reasons.some(reason => !reason.checks.length) || tasks.includes('doc')) notes.push('检查文档链接、锚点、命令和模块 ID')
+  if (tasks.some(task => ['ui', 'ux'].includes(task)) || reasons.some(r => /\.(css|vue)$/.test(r.path))) {
+    notes.push('留存宽窗与 700 × 600 窄窗截图，核对深浅主题、键盘、焦点和减少动态效果')
+  }
+  if (web.length || tasks.some(task => ['feature', 'fix', 'refactor'].includes(task))) notes.push('核对受影响的调用方、失败与恢复场景')
+  if (tasks.includes('data') || reasons.some(r => r.level === 4)) notes.push('核对离线读写、账号隔离、迁移与冲突恢复')
+  if (server) notes.push('核对服务端权限，数据库集成仅用隔离空库')
+  if (windows) notes.push('在 Windows 复核真实 WebView 与原生能力')
+  if (tasks.includes('release')) notes.push('按发布约定检查版本、安装、升级与卸载')
+  if (notes.length) console.log('人工复核 · ' + notes.join('。') + '。')
 }
 
 function writeGitHubOutputs({ web, source, package: componentPackage, server, windows }) {
@@ -59,17 +76,21 @@ function writeGitHubOutputs({ web, source, package: componentPackage, server, wi
   appendFileSync(path, `frontend=${frontend}\nbrowser=${browser}\nserver=${server}\nwindows=${windows}\n`)
 }
 
-function checkChanged({ base, 'dry-run': dryRun, 'github-output': githubOutput, 'frontend-only': frontendOnly, production }) {
-  let plan
+function checkChanged({ base, 'dry-run': dryRun, 'github-output': githubOutput, 'frontend-only': frontendOnly, production, task, module }) {
+  const split = (values = []) => [...new Set(values.flatMap(value => value.split(',')).map(value => value.trim()))]
+  const tasks = split(task).map(value => value.toLowerCase())
+  let paths
   try {
-    const { comparison, paths } = scopedPaths(base)
-    console.log(`与 ${comparison} 比较，包含暂存、未暂存及未跟踪文件`)
-    plan = selectChecks(paths)
+    const scope = scopedPaths(base)
+    console.log(`与 ${scope.comparison} 比较，包含暂存、未暂存及未跟踪文件`)
+    paths = scope.paths
   } catch (error) {
     console.warn(`无法可靠取得改动范围，将执行全量检查。${error.stderr?.toString().trim() ?? error.message}`)
-    plan = selectChecks(['无法确定的 Git 改动范围'])
+    paths = ['无法确定的 Git 改动范围']
   }
+  const plan = selectChecks(paths, split(module), tasks)
   showPlan(plan, production)
+  manualChecks(plan)
   if (githubOutput) writeGitHubOutputs(plan)
   if (dryRun) return
 
@@ -101,23 +122,24 @@ try {
   if (mode === 'module') {
     const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { list: { type: 'boolean' } } })
     if (!positionals.length) throw new Error(`用法：npm run test:module -- <模块> [--list]\n模块：${Object.keys(moduleTests).join(', ')}`)
-    for (const name of positionals) if (!Object.hasOwn(moduleTests, name)) throw new Error(`未知模块 ${name}，可选 ${Object.keys(moduleTests).join(', ')}`)
     console.log(`浏览器模块 ${positionals.join(', ')}`)
     playwright(positionals, values)
-  } else if (mode === 'changed') {
+  } else if (mode === 'changed' || mode === 'verify') {
     const { values } = parseArgs({
       args,
       options: {
         base: { type: 'string' },
         'dry-run': { type: 'boolean' },
-        'frontend-only': { type: 'boolean' },
+        ...(mode === 'changed' ? { 'frontend-only': { type: 'boolean' } } : {}),
         'github-output': { type: 'boolean' },
         production: { type: 'boolean' },
+        task: { type: 'string', multiple: true },
+        module: { type: 'string', multiple: true },
       },
     })
     checkChanged(values)
   } else {
-    throw new Error('请运行 npm run test:module 或 npm run test:changed')
+    throw new Error('请运行 npm run test:module、npm run test:changed 或 npm run verify')
   }
 } catch (error) {
   console.error(error.message)

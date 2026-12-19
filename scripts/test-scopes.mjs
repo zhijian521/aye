@@ -1,63 +1,36 @@
-export const moduleTests = {
-  calendar: ['calendar'],
-  todos: ['project-todos', 'project-todo-contract'],
-  'todo-agenda': [],
-  habits: ['habits', 'habit-contract'],
-  notes: ['notes', 'note-catalog'],
-  home: [],
-  'home-tasks': [],
-  'home-notes': [],
-  bookmarks: [],
-  account: [],
-  admin: [],
-  settings: ['theme'],
-  components: [],
-  agent: ['agent'],
-  shell: [],
-  fantasy: ['characters', 'earnings-ledger', 'earnings-workbench', 'economy', 'fantasy-tools', 'goals', 'overview', 'recognition'],
-  localization: ['localization'],
-}
+import { getModule, moduleById, moduleCatalog, moduleTests, selectors } from './module-catalog.mjs'
+
+export { moduleById, moduleCatalog, moduleTests }
 
 const fullChecks = ['web:full', 'server', 'windows']
 const rules = [
-  [/^src\/(?:shared|desktop)\/workspace\.ts$|^src-tauri\/src\/workspace(?:\.rs|\/)/, ['web:full', 'windows']],
   [/^(?:docs\/|(?:AGENTS|README)\.md$|server\/README\.md$)/, []],
-  [/^src\/features\/project-todos\/calendar\//, ['web:calendar']],
-  [/^src\/features\/project-todos\/habits\//, ['web:habits']],
-  [/^src\/features\/project-todos\/(?:ProjectSyncSettings|WorkspaceSettings)\.vue$/, ['web:todos', 'web:habits', 'web:notes', 'web:bookmarks', 'web:account']],
-  [/^src\/features\/project-todos\/use-today-tasks\.ts$/, ['web:home-tasks']],
-  [/^src\/features\/project-todos\/task-planning\.ts$/, ['web:calendar', 'web:todos', 'web:home-tasks', 'web:habits', 'web:todo-agenda']],
-  [/^src\/features\/project-todos\/local-todo-storage\.ts$/, ['web:calendar', 'web:todos', 'web:home-tasks', 'web:habits']],
-  [/^src\/features\/project-todos\/(?:ProjectBoard|ProjectColumn|ProjectTaskRow)\.vue$/, ['web:todos']],
+  [/^(?:package(?:-lock)?\.json|src\/(?:main|lib)\.ts)$/, fullChecks],
   [/^src\/features\/project-todos\/TodoCardGrid\.vue$/, ['web:todo-agenda', 'web:habits']],
   [/^src\/features\/project-todos\/TaskAgenda\.vue$/, ['web:todo-agenda', 'web:home-tasks']],
-  [/^src\/features\/project-todos\/TaskDeleteButton\.vue$/, ['web:todo-agenda']],
-  [/^src\/features\/project-todos\/(?:ProjectTodosPage|TaskCaptureDialog|TodoEditorDialog)\.vue$/, ['web:todos', 'web:calendar', 'web:home-tasks']],
-  [/^src\/features\/project-todos\/[^/]+\.vue$/, ['web:todos', 'web:calendar']],
-  [/^src\/features\/project-todos\//, ['web:todos', 'web:calendar', 'web:home-tasks']],
-  [/^src\/features\/notes\/(?:notes-(?:data|storage|sync|workspace)|note-title)\.ts$/, ['web:notes', 'web:home-notes']],
-  [/^src\/features\/notes\//, ['web:notes']],
-  [/^src\/shared\/markdown\//, ['web:notes', 'web:agent']],
-  [/^src\/shared\/chat\//, ['web:agent']],
-  [/^src\/features\/workbench\/(?:[Bb]ookmark|SortableBookmark|use-bookmarks)/, ['web:bookmarks']],
-  [/^src\/features\/workbench\/(?:WorkbenchDashboard\.vue|dashboard\.css|home\.ts)$/, ['web:home', 'web:home-tasks', 'web:home-notes', 'web:bookmarks', 'web:shell']],
-  [/^src\/features\/workbench\/HomeComposer\.vue$/, ['web:home', 'web:agent', 'web:settings', 'web:home-notes', 'web:home-tasks', 'web:bookmarks']],
-  [/^src\/features\/workbench\//, ['web:home', 'web:bookmarks']],
-  [/^src\/features\/account\/(?:account|session|service-errors)\.ts$/, ['web:full']],
-  [/^src\/features\/account\/(?:admin\/|AdminPanel\.vue$)/, ['web:admin']],
-  [/^src\/features\/account\/ServiceSettings\.vue$/, ['web:account', 'web:settings']],
-  [/^src\/features\/account\//, ['web:account']],
-  [/^src\/features\/settings\/(?:search-preferences\.ts|SearchEngineSettings\.vue)$/, ['web:settings', 'web:home']],
-  [/^src\/features\/settings\/theme-(?:catalog|preferences|colors|art|appearance)\.ts$/, ['web:full']],
-  [/^src\/features\/settings\/LanguageSettings\.vue$/, ['web:settings', 'web:localization']],
-  [/^src\/features\/settings\//, ['web:settings']],
-  [/^src\/features\/components\//, ['web:components']],
-  [/^src\/features\/agent\/(?:(?:AgentShortcuts|AgentSectionActions|(?:Chat|Project)?SessionLinks)\.vue|project-work\.ts|sidebar-actions\.css|workspace-icons\.ts)$/, ['web:agent', 'web:shell']],
-  [/^src\/features\/agent\/(?:AgentRouting\.vue|project-directory\.ts)$/, ['web:agent', 'windows']],
-  [/^src\/features\/agent\//, ['web:agent']],
+  [/^src\/features\/project-todos\/transfer\.ts$/, ['web:todos', 'web:calendar', 'web:home-tasks', 'web:habits', 'web:account', 'server', 'windows']],
+  [/^src\/features\/project-todos\/desktop-board\.ts$/, ['web:todos', 'web:calendar', 'web:habits', 'web:home-tasks', 'windows']],
+  [/^src\/features\/notes\/note-title\.ts$/, ['web:notes', 'web:home-notes']],
+  [/^src\/features\/account\/service-errors\.ts$/, ['web:full']],
+  [/^src\/features\/account\/AccountDialogs\.vue$/, ['web:account']],
+  [/^src\/features\/account\/AdminPanel\.vue$/, ['web:admin']],
+  [/^src\/features\/agent\/ComposerChoices\.vue$/, ['web:agent.composer']],
+  [/^src\/features\/agent\/project-work\.ts$/, ['web:agent.project', 'web:agent.sidebar', 'web:shell']],
+  [/^src\/features\/agent\/project-directory\.ts$/, ['web:agent', 'windows']],
+  [/^src\/features\/agent\/project-engines\.ts$/, ['web:agent.engine', 'web:agent.project', 'web:agent.chat']],
+  [/^src\/features\/agent\/provider-settings\.ts$/, ['web:agent.provider', 'web:agent.composer', 'web:agent.chat', 'web:agent.project']],
+  [/^src\/features\/agent\/SessionContextMenu\.vue$/, ['web:agent.history', 'web:agent.sidebar', 'web:agent.chat', 'web:agent.project']],
+  [/^src\/features\/agent\/chat\.ts$/, ['web:agent']],
+  [/^src\/features\/fantasy-assistant\/recognition\/ScreenshotOcr\.vue$/, ['web:fantasy.ocr', 'web:fantasy.recognition']],
   [/^src\/features\/fantasy-assistant\/recognition\/fengyao-maps\.json$/, ['web:fantasy', 'windows']],
-  [/^(?:src\/features\/fantasy-assistant\/|public\/game\/)/, ['web:fantasy']],
-  [/^tools\/chat-ocr\//, ['windows']],
+  [/^src\/features\/fantasy-assistant\/(?:characters\/(?:metrics|roster|schools)\.ts|characters\/icon-catalog\/.+|earnings\/earnings-ledger\.ts|tools\/(?:level-costs\.json|device-preferences\.ts))$/, ['web:fantasy']],
+  [/^src\/features\/fantasy-assistant\/characters\/CharacterHistory\.vue$/, ['web:fantasy.characters', 'web:fantasy.goals']],
+  [/^src\/features\/fantasy-assistant\/(?:economy\/money|goals\/progress)\.ts$/, ['web:fantasy.overview', 'web:fantasy.goals', 'web:fantasy.economy']],
+  [/^src\/features\/fantasy-assistant\/recognition\/(?:reminder-preferences|ghost-test-mode)\.ts$/, ['web:fantasy.recognition', 'web:fantasy.backup']],
+  [/^src\/features\/fantasy-assistant\/tools\/calendar\.ts$/, ['web:fantasy.calendar', 'web:fantasy.alarm']],
+  [/^src\/features\/fantasy-assistant\/tools\/alarms\.ts$/, ['web:fantasy.alarm', 'web:fantasy.calendar', 'web:fantasy.backup', 'web:fantasy.recognition']],
+  [/^src\/features\/fantasy-assistant\/tools\/assistant-backup\.ts$/, ['web:fantasy.backup', 'web:fantasy.alarm', 'web:fantasy.recognition', 'windows']],
+  [/^public\/game\//, ['web:fantasy']],
   [/^src\/localization\/messages\/todos\//, ['web:todos', 'web:calendar', 'web:home-tasks']],
   [/^src\/localization\/messages\/(calendar|habits|notes|settings)\//, match => [`web:${match[1]}`]],
   [/^src\/localization\/messages\/workbench\//, ['web:home', 'web:bookmarks']],
@@ -76,6 +49,7 @@ const rules = [
   [/^src-tauri\/src\/agent(?:\.rs$|\/)/, ['web:agent', 'windows']],
   [/^src\/contracts\//, fullChecks],
   [/^(?:src\/desktop\/|src-tauri\/)/, ['web:full', 'windows']],
+  [/^src\/shared\/workspace\.ts$/, ['web:full', 'windows']],
   [/^src\/(?:app|ui)\//, ['web:full']],
   [/^server\/src\/modules\/project-todos\//, ['server', 'web:todos', 'web:calendar', 'web:home-tasks']],
   [/^server\/src\/modules\/notes\//, ['server', 'web:notes', 'web:home-notes']],
@@ -87,47 +61,91 @@ const rules = [
   [/^server\/src\/(?:app|db|main|security|platform\/(?:config|migrations))\.ts$|^server\/migrations\//, ['server', 'web:full']],
   [/^server\//, ['server']],
   [/^(?:tests\/task-dates\.spec\.ts|playwright\.dates\.config\.ts)$/, ['web:calendar', 'web:todos', 'web:home-tasks', 'web:todo-agenda']],
-  [/^playwright\.notes\.config\.ts$/, ['web:notes']],
+  [/^(?:playwright\.notes\.config\.ts|tests\/note-catalog\.spec\.ts)$/, ['web:notes']],
+  [/^tests\/habit-contract\.spec\.ts$/, ['web:habits']],
   [/^tests\/account\.spec\.ts$/, ['web:account', 'web:admin', 'web:settings']],
   [/^tests\/localization\.spec\.ts$/, ['web:full']],
   [/^tests\/workbench-home\.spec\.ts$/, ['web:home', 'web:home-tasks', 'web:home-notes', 'web:todo-agenda', 'web:bookmarks', 'web:settings']],
   [/^tests\/theme\.spec\.ts$/, ['web:settings', 'web:agent', 'web:components', 'web:home', 'web:notes']],
-  [/^\.github\/workflows\/|^scripts\/test(?:-scopes)?\.mjs$|^tests\/test-scopes\.test\.mjs$/, fullChecks],
+  [/^\.github\/workflows\/|^scripts\/(?:test(?:-scopes)?|module-(?:catalog|info))\.mjs$|^tests\/test-scopes\.test\.mjs$/, fullChecks],
   [/^tests\/(architecture\.test\.mjs|localization\.test\.mjs|tsconfig\.workbench\.json)$/, ['source']],
   [/^tests\/package(?:-consumer\.ts|\.test\.mjs)$|^tests\/tsconfig\.json$|^vite\.lib\.config\.ts$|^style\.css\.d\.ts$/, ['package']],
+  [/^tests\/workbench\.spec\.ts$/, ['web:shell']],
+  [/^tests\/fixtures\/(?:component-gallery|workbench)\.ts$/, ['web:components', 'web:shell', 'web:localization', 'web:settings']],
+  [/^tests\/fixtures\/project-board\.ts$/, ['web:todos']],
   [/^tests\/([^/]+)\.spec\.ts$/, match => {
-    const owners = Object.entries(moduleTests).filter(([, files]) => files.includes(match[1]))
-    return owners.length ? owners.map(([name]) => `web:${name}`) : ['web:full']
+    const owners = moduleCatalog.filter(entry => entry.testFiles.includes(match[1]))
+    // A whole-file selector also covers any additional tags in this file.
+    return owners.length ? owners.filter(entry => !owners.some(other => other.id === entry.parent))
+      .map(entry => 'web:' + entry.id) : ['web:full']
   }],
   [/^tests\/fixtures\/|^(?:playwright\.config\.ts|vite\.config\.ts|index\.html)$/, ['web:full']],
 ]
 
 export function playwrightGrep(modules) {
   const terms = new Set(['test-environment\\.spec\\.ts'])
-  for (const name of modules) {
-    if (!Object.hasOwn(moduleTests, name)) throw new Error(`未知模块 ${name}`)
-    for (const file of moduleTests[name]) terms.add(`${file}\\.spec\\.ts`)
-    terms.add(`@${name}`)
+  const escape = value => value.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&')
+  for (const id of modules) {
+    const { files, tags } = selectors(id)
+    for (const file of files) terms.add(escape(file + '.spec.ts'))
+    for (const tag of tags) terms.add('@' + escape(tag))
   }
-  return `(?:^|\\s)(?:${[...terms].join('|')})(?=\\s|$)`
+  return '(?:^|\\s)(?:' + [...terms].join('|') + ')(?=\\s|$)'
 }
 
-export function selectChecks(paths) {
-  const reasons = [...new Set(paths)].sort().map(path => {
-    for (const [pattern, checks] of rules) {
-      const match = pattern.exec(path)
-      if (match) return { path, checks: typeof checks === 'function' ? checks(match) : checks }
-    }
-    return { path, checks: fullChecks, unknown: true }
-  })
+// Shared entries such as ChatAttachments belong to both the chat and composer.
+const ownership = moduleCatalog.flatMap(entry => entry.paths.map(path => ({ path, entry })))
+  .sort((a, b) => b.path.length - a.path.length)
+
+function pathChecks(path) {
+  const owner = ownership.find(item => item.path.endsWith('/') ? path.startsWith(item.path) : item.path === path)
+  const entries = owner ? ownership.filter(item => item.path === owner.path).map(item => item.entry) : []
+  const modules = entries.map(entry => entry.id)
+  const level = Math.max(0, ...entries.map(entry => entry.level))
+  for (const [pattern, checks] of rules) {
+    const match = pattern.exec(path)
+    if (match) return { path, modules, level, checks: typeof checks === 'function' ? checks(match) : checks }
+  }
+  if (entries.length) return { path, modules, level, checks: [...new Set(entries.flatMap(entry => entry.checks))] }
+  return { path, modules, checks: fullChecks, unknown: true }
+}
+
+export const taskTypes = {
+  doc: '文档', ui: '样式', ux: '交互', fix: '修复', feature: '功能', refactor: '重构',
+  data: '数据', api: '接口', native: '原生', core: '核心架构', release: '发布',
+}
+
+const extraChecks = { data: ['source'], api: ['server'], native: ['windows'], core: fullChecks, release: fullChecks }
+
+export function selectChecks(paths, modules = [], tasks = []) {
+  const reasons = [...new Set(paths)].sort().map(pathChecks)
+  for (const id of new Set(modules)) {
+    const entry = getModule(id)
+    reasons.push({ path: '--module ' + id, modules: [id], checks: entry.checks, level: entry.level })
+  }
+  for (const task of new Set(tasks)) {
+    if (!Object.hasOwn(taskTypes, task)) throw new Error('未知任务类型 ' + task + '，可选 ' + Object.keys(taskTypes).join(', '))
+    if (extraChecks[task]) reasons.push({ path: '--task ' + task, checks: extraChecks[task] })
+  }
   const selected = new Set(reasons.flatMap(reason => reason.checks))
   const web = selected.has('web:full') ? 'full' : [...selected].filter(name => name.startsWith('web:')).map(name => name.slice(4)).sort()
-  return {
-    reasons,
-    web,
+  const plan = {
+    reasons, web, tasks,
     source: web !== 'full' && (selected.has('source') || web.length > 0),
     package: selected.has('package'),
     server: selected.has('server'),
     windows: selected.has('windows'),
   }
+  return { ...plan, level: suggestedLevel(plan) }
+}
+
+function suggestedLevel(plan) {
+  const { web, reasons, tasks } = plan
+  if (web === 'full') return 'L5'
+  if (plan.windows || plan.server || plan.package || tasks.includes('data') || reasons.some(r => r.level >= 4)) return 'L4'
+  if (web.length > 1 || reasons.some(r => r.level >= 3)) return 'L3'
+  if (!plan.source) return 'L0'
+  const visual = tasks.some(t => t === 'ui' || t === 'ux') && tasks.every(t => ['ui', 'ux', 'doc'].includes(t))
+  const local = reasons.every(r => !r.checks.length || r.path.startsWith('--module ') || /\.(vue|css|svg)$/.test(r.path))
+  return visual && local && web.length ? 'L1' : 'L2'
 }

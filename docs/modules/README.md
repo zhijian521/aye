@@ -1,6 +1,19 @@
 # 模块索引
 
-表中 ID 对应[选测规则](../../scripts/test-scopes.mjs)的 `moduleTests`。在根目录执行 `npm run test:module -- calendar todos` 可联跑多个模块，加 `--list` 只列开发用例。按改动选测及生产回归见[质量门禁](../development.md#质量门禁)。
+模块 ID、功能归属、用例选择器与升级条件集中维护在[模块注册表](../../scripts/module-catalog.mjs)。用 `npm run module:info -- agent.composer` 查询单个模块，或查看自动生成的[模块与验证目录](catalog.md)。在根目录执行 `npm run test:module -- calendar todos` 可联跑多个浏览器模块，加 `--list` 只列用例。按实际改动选测及生产回归见[质量门禁](../development.md#质量门禁)。
+
+## 常用入口
+
+| 当前改动 | 模块快测示例 | 按需阅读 |
+| --- | --- | --- |
+| 首页输入或今日待办 | `home.composer`、`home-tasks` | [首页](workbench.md#首页) |
+| 归档、项目看板、编辑器 | `todos.archive`、`todos.board`、`todos.editor` | [待办](todos.md) · [日期](task-dates.md) |
+| 编辑笔记、目录与同步 | `notes.editor`、`notes.tree`、`notes.sync` | [笔记](../notes.md) |
+| Agent 模式、输入和开发 | `agent.sidebar`、`agent.composer`、`agent.project` | [Agent 分项入口](agent.md) |
+| 角色、账本与闹钟 | `fantasy.characters`、`fantasy.earnings`、`fantasy.alarm` | [梦幻助手分项入口](fantasy.md) |
+| 外观、账号与同步 | `settings.appearance`、`account.auth`、`account.sync` | [设置](workbench.md#通用设置) · [账号](workbench.md#账号) |
+
+用 `npm run module:info -- --list` 查全部 ID。开发时用 `test:module` 快测，交付时用 `npm run verify -- --dry-run` 预览实际影响。纯 UI 任务同时检查宽窄窗截图与主题。应用外壳与公共能力见下方索引。
 
 ## 个人工作台
 
@@ -27,16 +40,16 @@
 | `account` | [账号与会话](workbench.md#账号) | 改会话、服务域或 API 操作映射时，补测同步消费者、Agent 所有者隔离和服务端。 |
 | `admin` | [管理中心](workbench.md#管理中心) | 路由联测账号和服务端，公共鉴权影响所有在线功能。 |
 | `components` | [组件库示例](workbench.md#组件库) | 改公开 API 加跑组件包与生产 Web 回归。 |
-| `agent` | [全局引擎与供应商、对话、助手和开发](workbench.md#agent) · [产品与技术方案](../agent.md) · [开发计划](../agent-plan.md) | 页面联测外壳焦点和账号切换。Windows 验证发现、签名、握手、旧库迁移、多站凭据隔离、会话并发、凭据撤销、逐轮用量、流式中断与重启续聊。[页面](../../tests/agent.spec.ts) · [侧栏快捷键](../../src/features/agent/AgentShortcuts.vue) · [快捷切换模型和推理](../../src/features/agent/ComposerChoices.vue) · [项目输入框](../../src/features/agent/ProjectComposer.vue) · [变更与运行记录](../../src/features/agent/ProjectReview.vue) · [本地会话索引](../../src-tauri/src/agent/projects/work/history.rs) · [对话与工程设置](../../src/features/agent/AgentRouting.vue) · [工程引擎状态](../../src/features/agent/project-engines.ts) · [OpenCode 检测](../../src-tauri/src/agent/opencode.rs) · [工程工具](../../src-tauri/src/agent/projects/work/runner.rs) · [目录队列](../../src-tauri/src/agent/projects/work/queue.rs) · [项目文件匹配](../../src/features/agent/project-files.ts) · [权限判断](../../src-tauri/src/agent/projects/work/permissions.rs) · [对话与助手状态](../../src/features/agent/chat.ts) · [跨引擎历史和换站隔离](../../src-tauri/src/agent/chat/shared.rs) · [会话管理](../../src/features/agent/ChatLibrary.vue) · [共享 Markdown](../../src/shared/markdown/) · [附件](../../src/features/agent/ChatAttachments.vue) · [附件校验](../../src-tauri/src/agent/chat/attachments.rs) · [逐模型配置、迁移和密钥](../../src-tauri/src/agent/provider/tests.rs) · [供应商云端配置](../../src/features/agent/ProviderCloudDialog.vue) · [账号快照接口](../../server/src/modules/agent-providers/routes.ts) · [账号隔离用例](../../server/tests/agent-providers.test.mjs) · [并发与撤销](../../src-tauri/src/agent/chat/tests.rs) · [历史存储](../../src-tauri/src/agent/chat/history.rs) · [引擎与模拟站](../../src-tauri/src/agent/chat/engine/tests.rs) · [工程目录、读取边界与项目服务](../../src-tauri/src/agent/projects/tests.rs) · [任务审批与隔离验证](../../src-tauri/src/agent/projects/work/tests.rs) |
+| `agent` | [Agent 模块维护说明](agent.md) · [产品与技术方案](../agent.md) · [开发计划](../agent-plan.md) | 会话、供应商、工程、权限和 Windows 验收入口见 Agent 文档。子功能可用 `agent.chat`、`agent.composer`、`agent.project`、`agent.provider`、`agent.sidebar` 与 `agent.layout` 单独查询。 |
 | `localization` | [本地化](workbench.md#本地化) | 功能词条按模块验收，公共词表、语言加载和共享格式化走生产回归。 |
-| `fantasy` | [梦幻助手](../fantasy-assistant.md) · [重构计划](../fantasy-assistant-plan.md) · [跨页提醒](../fantasy-assistant.md#窗口识别与跨页提醒) | 浏览器只验证页面和模拟桥接；SQLite、截图、封妖地图规则或 OCR 另在 Windows 验证。 |
+| `fantasy` | [页面与测试](fantasy.md) · [梦幻助手](../fantasy-assistant.md) · [重构计划](../fantasy-assistant-plan.md) · [跨页提醒](../fantasy-assistant.md#窗口识别与跨页提醒) | 浏览器只验证页面和模拟桥接；SQLite、截图、封妖地图规则或 OCR 另在 Windows 验证。 |
 
 ## 其他验证入口
 
-- [角色档案卡片](../../src/features/fantasy-assistant/characters/CharacterProfileCard.vue)和[档案读数](../../src/features/fantasy-assistant/characters/CharacterMetricReading.vue)走 `fantasy`。改紧凑 `Tabs` 时联测组件库示例与组件包。
+- [角色档案卡片](../../src/features/fantasy-assistant/characters/CharacterProfileCard.vue)和[档案读数](../../src/features/fantasy-assistant/characters/CharacterMetricReading.vue)走 `fantasy.characters`。改紧凑 `Tabs` 时联测组件库示例与组件包。
 - 新增或优化页面、增改预设遵循[主题规范](../theme.md)。[全局主题与滚动条](../../src/app/theme.css)走完整前端回归，覆盖对话、角色档案、图表和下拉选单。
-- 共享对话输入框联测 `agent`，覆盖发送、停止、键盘输入、附件插槽和窄窗布局。[对话输入框](../../src/shared/chat/ChatComposer.vue)
-- Agent 侧栏联测 `agent` 与 `shell`，覆盖工作区分段切换、项目树独立折叠、会话选中标记、草稿返回、搜索定位、列表右键菜单、置顶和窄窗键盘操作。[分组图标](../../src/features/agent/workspace-icons.ts) · [分组操作](../../src/features/agent/AgentSectionActions.vue) · [侧栏会话](../../src/features/agent/SessionLinks.vue) · [对话列表](../../src/features/agent/ChatSessionLinks.vue) · [项目列表](../../src/features/agent/ProjectSessionLinks.vue) · [目录状态](../../src/features/agent/project-directory.ts) · [工程会话状态](../../src/features/agent/project-work.ts)
+- 共享对话输入框用 `shared.chat`，覆盖发送、停止、键盘输入、附件插槽和窄窗布局。[对话输入框](../../src/shared/chat/ChatComposer.vue)
+- Agent 侧栏联测 `agent.sidebar` 与 `shell`。见[侧栏与输入](agent.md#侧栏与输入)。
 - [服务端模块](../../server/src/modules/)按[服务端验证](../../server/README.md#开发与验证)检查权限和持久化；[桌面桥接](../../src/desktop/)与 [Tauri](../../src-tauri/)按[Windows 门禁](../development.md#windows-构建与冒烟)验证。协议改动补测两端。
 - [独立组件包](../design-system.md#vue-组件库)运行 `npm run test:package`。`components` 验证应用内示例，不替代组件包消费端测试。
 - 新增入口或调整依赖时，同步更新本索引、选测路径和[规则测试](../../tests/test-scopes.test.mjs)。详见[功能改动与测试同步](../development.md#功能改动与测试同步)。

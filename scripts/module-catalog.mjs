@@ -1,0 +1,212 @@
+// A leading slash selects the repository root. Other paths are relative to the area.
+// The longest matching path wins. Guards for shared and native code live in test-scopes.
+function area(root, doc) {
+  return (id, name, paths, expand, options = {}) => {
+    const { files = [], tags = [], consumers = [], checks = ['web:' + id], docs = [], level = 1 } = options
+    return {
+      id, name, consumers, expand, checks, level, testFiles: files, tags,
+      parent: options.parent ?? (id.includes('.') && !/^(core|ui|shared|desktop|server)\./.test(id) ? id.split('.')[0] : undefined),
+      docs: [doc, ...docs],
+      paths: paths.map(path => path.startsWith('/') ? path.slice(1) : root + path),
+      browser: options.browser !== false,
+    }
+  }
+}
+
+const workbench = 'docs/modules/workbench.md'
+const home = area('src/features/workbench/', workbench)
+const todos = area('src/features/project-todos/', 'docs/modules/todos.md')
+const calendar = area('src/features/project-todos/calendar/', 'docs/modules/task-dates.md')
+const notes = area('src/features/notes/', 'docs/notes.md')
+const account = area('src/features/account/', workbench)
+const settings = area('src/features/settings/', workbench)
+const agent = area('src/features/agent/', 'docs/modules/agent.md')
+const fantasy = area('src/features/fantasy-assistant/', 'docs/modules/fantasy.md')
+const core = area('src/', 'docs/architecture.md')
+const bookmarks = area('src/features/workbench/', 'docs/modules/bookmarks.md')
+const habits = area('src/features/project-todos/habits/', 'docs/modules/habits.md')
+
+export const moduleCatalog = [
+  home('home', '首页', [''], '卡片布局联测各分区与导航。', {
+    consumers: ['home-tasks', 'home-notes', 'bookmarks', 'shell'],
+    checks: ['web:home', 'web:home-tasks', 'web:home-notes', 'web:bookmarks', 'web:shell'],
+  }),
+  home('home.composer', '搜索、对话与工程草稿', ['HomeComposer.vue', 'engines/'], '覆盖本机搜索、引擎、键盘和草稿转交。修改目标页面时加测对应业务。', {
+    consumers: ['agent.chat', 'agent.project', 'settings.search', 'home-tasks', 'home-notes', 'bookmarks'],
+  }),
+  home('home.shortcuts', '快捷入口', ['home.ts', 'WorkbenchDashboard.vue'], '首页共用接线联测各卡片、搜索和导航。', {
+    consumers: ['shell'], checks: ['web:home', 'web:home-tasks', 'web:home-notes', 'web:bookmarks', 'web:shell'],
+  }),
+  home('home-tasks', '今日待办', ['/src/features/project-todos/use-today-tasks.ts'], '改期或完成规则联测待办日程和日历。', {
+    parent: 'home', docs: ['docs/modules/todos.md'], consumers: ['todos', 'calendar'],
+  }),
+  home('home-notes', '最近笔记', ['/src/features/notes/notes-workspace.ts'], '目录与同步状态共用，联测笔记。', {
+    parent: 'home', docs: ['docs/notes.md'], consumers: ['notes'], checks: ['web:home-notes', 'web:notes'],
+  }),
+  bookmarks('bookmarks', '书签管理', [
+    'BookmarkCard.vue', 'BookmarkList.vue', 'BookmarkSiteIcon.vue', 'SortableBookmark.vue',
+    'bookmark-icons.ts', 'bookmark-import.ts',
+  ], '图标抓取、云端协议和权限变化联测服务端。', { consumers: ['home', 'server.api'] }),
+
+  bookmarks('bookmarks.sync', '书签存储与同步', ['use-bookmarks.ts'],
+    '验证多设备同步、容量冲突和账号隔离。', { level: 4, tags: ['bookmarks'], checks: ['web:bookmarks'], consumers: ['account.sync'] }),
+
+  todos('todos', '待办清单与项目', [''], '共用操作联测日历和首页，契约联测服务端。', {
+    files: ['project-todos', 'project-todo-contract'], consumers: ['calendar', 'home-tasks', 'todo-agenda'],
+    checks: ['web:todos', 'web:calendar', 'web:home-tasks'],
+  }),
+  todos('todos.board', '项目看板', ['ProjectBoard.vue', 'ProjectColumn.vue', 'ProjectTaskRow.vue'], '检查列排序、编辑、项目归档与恢复。'),
+  todos('todo-agenda', '日程列表与搜索', ['TaskAgenda.vue', 'TodoCardGrid.vue', 'TaskDeleteButton.vue'], '共享卡片联测习惯，日程联测今日待办。', {
+    parent: 'todos', consumers: ['home-tasks', 'habits'],
+  }),
+  todos('todos.editor', '快速录入与编辑', ['TaskCaptureDialog.vue', 'TodoEditorDialog.vue', 'task-editor.ts', 'TaskDates.vue'], '三个入口共用编辑器，保留日期与草稿。', {
+    consumers: ['calendar', 'home-tasks'], checks: ['web:calendar', 'web:home-tasks', 'web:todos'],
+  }),
+  todos('todos.archive', '已完成归档', ['TodoArchiveDialog.vue', 'TodoArchiveDetail.vue', 'TodoArchiveOverview.vue'], '从清单和日历验证分页、详情、恢复及离线归档。存储变更另测两端。', {
+    files: ['todo-archive'], consumers: ['calendar'],
+  }),
+  todos('todos.sync', '待办存储与同步', ['desktop-board.ts', 'local-project-todos.ts', 'local-todo-storage.ts', 'project-todos-sync.ts', 'migration.ts', 'transfer.ts'], '核对离线写入、重启、迁移、冲突与账号切换。', {
+    level: 4, docs: ['docs/local-first.md'], consumers: ['calendar', 'home-tasks', 'habits', 'account.sync'],
+    checks: ['web:calendar', 'web:todos', 'web:home-tasks', 'web:habits'],
+  }),
+  calendar('calendar', '个人日历', [''], '日期计算联测清单规划和首页。', { files: ['calendar'], consumers: ['todos', 'home-tasks'] }),
+  calendar('calendar.view', '月视图与日清单', ['TodoCalendar.vue', 'CalendarTaskList.vue'], '检查拖动、键盘改期与窄窗。', { files: ['calendar'], checks: ['web:calendar'] }),
+  calendar('calendar.dates', '日期规划与节假日', ['calendar-model.ts', 'calendar-labels.ts', '/src/features/project-todos/task-planning.ts'], '先跑 test:dates，规划变化覆盖所有日期消费者。', {
+    consumers: ['todos', 'todo-agenda', 'home-tasks', 'habits'],
+    checks: ['web:calendar', 'web:todos', 'web:home-tasks', 'web:habits', 'web:todo-agenda'],
+  }),
+  habits('habits', '习惯与打卡', [''], '检查打卡周期、离线合并和增量迁入。共享协议联测两端。', {
+    files: ['habits'], consumers: ['todo-agenda', 'server.api'],
+  }),
+  habits('habits.sync', '习惯存储与同步', [
+    'habit-delta.ts', 'habit-merge.ts', 'habit-sync.ts', 'local-habits.ts',
+  ], '检查打卡增量、离线冲突、跨设备同步和退出后编辑。', {
+    level: 4, files: ['habit-contract'], checks: ['web:habits'], consumers: ['account.sync'],
+  }),
+  notes('notes', '笔记', [''], '目录与标题联测首页，协议联测服务端。', { files: ['notes'], consumers: ['home-notes'] }),
+  notes('notes.editor', '笔记编辑与预览', ['MarkdownEditor.vue', 'use-note-editor.ts', 'live-markdown.ts', 'editor-phrases.ts'], '验证输入、预览、切页保存与恢复。'),
+  notes('notes.tree', '文档树与路径', ['NotesLibrary.vue', 'NotesBreadcrumb.vue'], '检查目录移动、深层路径与选中项。', { files: ['note-catalog'] }),
+  notes('notes.sync', '笔记存储与同步', ['NotesSyncDialog.vue', 'notes-storage.ts', 'notes-sync.ts', 'notes-data.ts'], '确认多窗口覆盖保护、断网重试与退出登录。', {
+    docs: ['docs/local-first.md'], level: 4, consumers: ['home-notes', 'account.sync'], checks: ['web:notes', 'web:home-notes'],
+  }),
+
+  agent('agent', 'Agent 工作区', [''], '全局路由联测三种模式。涉及进程或凭据时加 Windows 验证。', {
+    files: ['agent'], docs: ['docs/agent.md'], consumers: ['shell', 'home.composer'],
+  }),
+  agent('agent.sidebar', '侧栏与会话列表', ['AgentShortcuts.vue', 'AgentSectionActions.vue', 'SessionLinks.vue', 'ChatSessionLinks.vue',
+    'ProjectSessionLinks.vue', 'sidebar-actions.css', 'workspace-icons.ts'], '验证折叠、焦点、快捷键、未读与会话菜单。', {
+    consumers: ['shell'], checks: ['web:agent.sidebar', 'web:shell'],
+  }),
+  agent('agent.layout', '对话与开发布局', ['workspace-layout.css'], '核对首屏输入框、长消息滚动与工程审查面板。', { consumers: ['agent.chat', 'agent.project'] }),
+  agent('agent.chat', '对话与流式回复', ['ChatPanel.vue', 'chat.ts', 'ChatAttachments.vue'], '切换账号、站点、助手时检查并发、停止和迟到响应。', { consumers: ['agent.assistant'] }),
+  agent('agent.assistant', '个人助手会话', ['chat.ts'], '助手与普通对话区分历史和草稿，业务数据工具尚未接入。', { checks: ['web:agent.assistant', 'web:agent.chat'] }),
+  agent('agent.composer', '输入框、模型和附件', ['ComposerChoices.vue', 'ProjectComposer.vue', 'ChatAttachments.vue'], '覆盖三种模式的草稿、模型、推理、附件与发送。修改审批规则时加测原生权限。', {
+    tags: ['agent.model'], consumers: ['agent.chat', 'agent.assistant', 'agent.project'],
+  }),
+  agent('agent.model', '模型与推理强度', ['provider-settings.ts', 'ComposerChoices.vue'], '核对模型默认值、按轮选择与换站。', { consumers: ['agent.composer', 'agent.provider'] }),
+  agent('agent.history', '会话搜索与归档', ['ChatLibrary.vue', 'SessionContextMenu.vue'], '检查搜索、归档、恢复、删除和工程记录。', { consumers: ['agent.sidebar', 'agent.project'] }),
+  agent('agent.project', '工程开发', ['ProjectWorkPanel.vue', 'ProjectReview.vue', 'project-work.ts', 'project-files.ts', 'project-directory.ts'], '检查目录、文件建议、审批、取消和回执。', { consumers: ['agent.sidebar', 'agent.composer'] }),
+  agent('agent.tools', '工程工具与隔离验证', ['/src-tauri/src/agent/projects/work/runner.rs', '/src-tauri/src/agent/projects/work/runner/'], '在 Windows 验证文件边界、取消和隔离执行。', { checks: ['web:agent', 'windows'], consumers: ['agent.project'] }),
+  agent('agent.permission', '工程审批', ['/src-tauri/src/agent/projects/work/permissions.rs'], '核对读写范围、逐次审批、拒绝与撤销。', { checks: ['web:agent', 'windows'], consumers: ['agent.project'] }),
+  agent('agent.provider', '供应商与云端快照', ['ProviderPanel.vue', 'ProviderCloudDialog.vue', 'provider-settings.ts'], '本机密钥与账号快照分开验证。云端接口联测服务端。', { consumers: ['agent.chat', 'agent.project', 'agent.assistant'] }),
+  agent('agent.engine', '引擎选择与检测', ['AgentRouting.vue', 'project-engines.ts'], '切换后核对三种模式的下一轮。安装及进程变更在 Windows 验证。', { consumers: ['agent.chat', 'agent.project', 'agent.assistant'], checks: ['web:agent', 'windows'] }),
+  agent('agent.storage', '本机会话与凭据存储', ['/src-tauri/src/agent/provider/store.rs', '/src-tauri/src/agent/chat/history.rs', '/src-tauri/src/agent/projects/work/history.rs'], '验证旧库迁移、历史恢复和所有者隔离。', {
+    tags: ['agent.history', 'agent.provider'], checks: ['web:agent', 'windows'], consumers: ['agent.history', 'agent.provider'],
+  }),
+
+  fantasy('fantasy', '梦幻助手', [''], '共用工具、图标和设备偏好影响多个页面。原生能力另验 Windows。', { docs: ['docs/fantasy-assistant.md'], consumers: ['shell'] }),
+  fantasy('fantasy.tools', '工具箱共用控件与测试', ['tools/ToolHeading.vue', 'tools/ToolSection.vue', 'tools/ToolMultiPicker.vue', 'tools/tools.css'], '公共工具面板联测识别页，设备偏好和数据解析另看跨页规则。', {
+    files: ['fantasy-tools'], consumers: ['fantasy.recognition'], checks: ['web:fantasy.tools', 'web:fantasy.recognition'],
+  }),
+  fantasy('fantasy.navigation', '导航与工具箱', ['tools/ToolDirectory.vue', '/src/app/pages.ts'], '页面接线跑完整前端，核对账本默认入口。', { consumers: ['shell'], checks: ['web:fantasy.navigation', 'web:fantasy.resources'] }),
+  fantasy('fantasy.overview', '总览', ['overview/'], '验证日期、指标与账本跳转。', { files: ['overview'] }),
+  fantasy('fantasy.characters', '角色档案', ['characters/'], '角色数据规则联测目标、养成计算和账本关联。', {
+    files: ['characters'], docs: ['docs/modules/fantasy-character-data.md'], consumers: ['fantasy.goals', 'fantasy.growth', 'fantasy.earnings'],
+  }),
+  fantasy('fantasy.earnings', '收益流水与点卡', ['earnings/'], '共用金额、日期和格式规则联测经营、目标与总览。', {
+    files: ['earnings-ledger', 'earnings-workbench'], consumers: ['fantasy.economy', 'fantasy.goals', 'fantasy.overview'],
+  }),
+  fantasy('fantasy.economy', '经营、库存与物价', ['economy/'], '余额及金额计算联测总览。', { files: ['economy'], consumers: ['fantasy.overview'] }),
+  fantasy('fantasy.goals', '养成目标', ['goals/'], '进度计算联测总览，角色变更检查历史。', { files: ['goals'], consumers: ['fantasy.overview'] }),
+  fantasy('fantasy.alarm', '闹钟与跨页提醒', ['tools/AlarmPage.vue', 'tools/alarms.ts'], '定时逻辑联测日历、语音与备份。核对唤醒和自动收起。', {
+    consumers: ['fantasy.calendar', 'fantasy.recognition', 'fantasy.backup', 'core.notification'],
+  }),
+  fantasy('fantasy.calendar', '活动日历', ['tools/CalendarPage.vue', 'tools/calendar.ts', 'tools/activities.json'], '用北京时间检查跨日排期和闹钟。', { consumers: ['fantasy.alarm'] }),
+  fantasy('fantasy.growth', '养成计算', ['tools/GrowthPage.vue', 'tools/GrowthPlan.vue', 'tools/growth.ts', 'tools/growth-plan.ts'], '核对角色联动、试算与保存隔离。'),
+  fantasy('fantasy.resources', '资源图鉴', ['tools/ResourcesPage.vue', 'tools/ResourceImage.vue', 'tools/ResourceCard.vue', 'tools/resources.json', 'tools/resource-catalog.ts'], '核对图标加载、筛选、预览和焦点恢复。'),
+  fantasy('fantasy.recognition', '窗口识别与游戏提醒', ['recognition/'], '地图、截图和窗口捕获改动补 Windows 验证。', { files: ['recognition'], consumers: ['fantasy.backup'] }),
+  fantasy('fantasy.ocr', '截图与角色导入', ['characters/ocr/', 'recognition/use-screenshot-ocr.ts', 'recognition/ScreenshotInput.vue', 'recognition/ScreenshotOcr.vue', '/src-tauri/src/game_ocr.rs', '/tools/chat-ocr/'], '联测角色导入、识别和 Windows OCR 实测。', {
+    consumers: ['fantasy.characters', 'fantasy.recognition'], checks: ['web:fantasy.characters', 'web:fantasy.recognition', 'windows'],
+  }),
+  fantasy('fantasy.backup', '助手设置与恢复', ['tools/AssistantBackup.vue', 'tools/AssistantSettings.vue', 'tools/assistant-backup.ts'], '核对恢复确认、失败回滚和语音偏好。', { consumers: ['fantasy.alarm', 'fantasy.recognition'] }),
+
+  settings('settings', '通用设置', [''], '服务联测账号，搜索联测首页，语言联测本地化。', { files: ['theme'], consumers: ['home', 'account', 'localization'] }),
+  settings('settings.general', '设置卡片布局', ['SettingsPage.vue'], '核对卡片重排和焦点。', { checks: ['web:settings'] }),
+  settings('settings.appearance', '外观编辑与预览', ['AppearanceDialog.vue', 'ThemeSettings.vue', 'ThemeLibrary.vue', 'ThemeAdjustments.vue',
+    'ThemeColorField.vue', 'ThemeColors.vue', 'ThemeScene.vue', 'ThemeSlider.vue'], '全局色板、持久化或主题变量跑完整前端。', { docs: ['docs/theme.md'] }),
+  settings('settings.language', '界面语言', ['LanguageSettings.vue'], '验证语言切换与跟随系统。', { consumers: ['localization'], checks: ['web:settings', 'web:localization'] }),
+  settings('settings.search', '搜索引擎', ['SearchEngineSettings.vue', 'search-preferences.ts'], '验证选择、重载和首页搜索。', { consumers: ['home.composer'], checks: ['web:settings', 'web:home'] }),
+  account('account', '账号与会话', [''], '会话变更覆盖在线功能与管理权限。', { consumers: ['admin', 'todos', 'habits', 'notes', 'bookmarks', 'agent'] }),
+  account('account.profile', '个人资料', ['AccountSettings.vue', 'avatar.ts'], '检查保存、取消、头像恢复与失败重试。', { checks: ['web:account'] }),
+  account('account.auth', '登录与鉴权', ['AccountDialogs.vue', 'account.ts', 'session.ts'], '公共身份判定联测完整前端、服务端和凭据隔离。', { level: 4, checks: ['web:full', 'server'] }),
+  account('account.service', '服务连接', ['ServiceSettings.vue'], '检查旧会话撤销和切换后的迟到响应。', { consumers: ['settings'], checks: ['web:account', 'web:settings'] }),
+  account('account.sync', '数据与同步', ['/src/features/project-todos/WorkspaceSettings.vue', '/src/features/project-todos/ProjectSyncSettings.vue'], '覆盖本机空间、模块开关、暂停、冲突和退出后本地编辑。', {
+    docs: ['docs/local-first.md'], consumers: ['todos', 'notes', 'habits', 'bookmarks'],
+    checks: ['web:account', 'web:todos', 'web:notes', 'web:habits', 'web:bookmarks'],
+  }),
+  account('admin', '管理中心', ['admin/'], '路由或权限变化联测账号和服务端。', { consumers: ['account', 'server.api'] }),
+  account('admin.users', '用户与注册码', ['admin/AdminPanel.vue', 'admin/admin-api.ts'], '共用管理入口同时覆盖日志与分页。', { checks: ['web:admin'] }),
+
+  core('shell', '应用外壳与导航', ['app/', 'main.ts'], '改共用接线、焦点或懒加载跑完整前端。', { docs: [workbench], checks: ['web:full'] }),
+  core('localization', '本地化', ['localization/'], '功能词条按模块验证，公共加载与格式规则跑完整前端。', { files: ['localization'], docs: ['docs/development.md'] }),
+  core('components', '组件示例', ['features/components/'], '可分发组件另测公开接口与消费端。', { files: ['components'], docs: ['docs/design-system.md'] }),
+  core('core.theme', '全局主题与配色', ['app/theme.css', 'app/theme-palettes.css', 'app/appearance.ts', 'features/settings/theme-catalog.ts',
+    'features/settings/theme-preferences.ts', 'features/settings/theme-colors.ts', 'features/settings/theme-art.ts', 'features/settings/theme-appearance.ts'],
+    '验证生产资源、弹窗、浮层和各页面。', { files: ['theme'], docs: ['docs/theme.md'], consumers: ['settings.appearance', 'shell'], checks: ['web:full'] }),
+  core('core.storage', '工作区 SQLite', ['/src-tauri/src/workspace.rs', '/src-tauri/src/workspace/'], '在隔离数据上验证迁移、重启与恢复点。', {
+    docs: ['docs/local-first.md'], consumers: ['core.sync'], tags: ['account.sync', 'todos.archive'], checks: ['web:full', 'windows'],
+  }),
+  core('core.sync', '空间切换与后台同步', ['shared/workspace.ts', 'desktop/workspace.ts'], '检查离线读写、退出与原账号补传。', {
+    docs: ['docs/local-first.md'], consumers: ['todos', 'habits', 'notes', 'bookmarks'], tags: ['account.sync', 'todos.sync', 'notes.sync', 'bookmarks', 'habits'], checks: ['web:full', 'windows'],
+  }),
+  core('core.notification', '消息与跨页通知', ['ui/MessageHost.vue', 'app/App.vue'], '检查窄窗定位、手动关闭、30 秒自动收起和动效。', {
+    docs: ['docs/design-system.md'], consumers: ['fantasy.alarm', 'components'], checks: ['web:full'],
+  }),
+  core('shared.chat', '共享对话输入', ['shared/chat/ChatComposer.vue', 'shared/chat/'], '覆盖实际输入、发送和停止，以及各模式插槽。', {
+    docs: ['docs/modules/agent.md'], consumers: ['agent.chat', 'agent.project', 'agent.assistant'], tags: ['agent.composer', 'agent.chat', 'agent.project'], level: 3,
+  }),
+  core('shared.markdown', '共享 Markdown', ['shared/markdown/'], '检查笔记预览和对话渲染、复制与链接处理。', {
+    docs: ['docs/notes.md', 'docs/modules/agent.md'], consumers: ['agent', 'notes'], checks: ['web:agent', 'web:notes'],
+  }),
+  area('src/ui/', 'docs/design-system.md')('ui.components', '独立组件包', ['', '/src/lib.ts'], '检查示例、包导出、消费端类型和生产页面。', {
+    tags: ['components'], consumers: ['shell', 'components'], checks: ['web:full'],
+  }),
+  area('server/', 'server/README.md')('server.api', '账号服务 API', ['src/', 'migrations/'], '鉴权与迁移另用隔离空库。路由覆盖对应客户端。', {
+    browser: false, checks: ['server'], consumers: ['account', 'todos', 'habits', 'notes', 'bookmarks', 'agent.provider', 'admin'],
+  }),
+  core('desktop.tauri', '桌面桥接与原生层', ['desktop/', '/src-tauri/'], '在 Windows 验证原生窗口、权限和实际设备。', {
+    browser: false, checks: ['web:full', 'windows'], consumers: ['shell', 'agent', 'fantasy', 'core.sync'],
+  }),
+]
+
+export const moduleById = new Map(moduleCatalog.map(entry => [entry.id, entry]))
+
+export function getModule(id) {
+  const entry = moduleById.get(id)
+  if (!entry) throw new Error('未知模块 ' + id + '，可选 ' + [...moduleById.keys()].join(', '))
+  return entry
+}
+
+// Dotted children are included in the parent. Legacy hyphenated IDs keep independent selectors.
+export function selectors(id) {
+  const entry = getModule(id)
+  if (!entry.browser) throw new Error(id + ' 使用系统验证，请运行 npm run verify -- --module ' + id)
+  const entries = moduleCatalog.filter(item => item === entry || item.parent === id && item.id.startsWith(id + '.'))
+  return {
+    files: [...new Set(entries.flatMap(item => item.testFiles))],
+    tags: [...new Set(entries.flatMap(item => [item.id, ...item.tags]))],
+  }
+}
+
+export const moduleTests = Object.fromEntries(moduleCatalog.filter(entry => entry.browser)
+  .map(({ id }) => [id, selectors(id).files]))

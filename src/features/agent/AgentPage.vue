@@ -15,6 +15,7 @@ import ProjectWorkPanel from './ProjectWorkPanel.vue'
 import type { ChatSession } from './chat'
 import { useProjectEngines } from './project-engines'
 import type { ProjectWorkState } from './project-work'
+import './workspace-layout.css'
 
 const props = defineProps<{
   brand?: string

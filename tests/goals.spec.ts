@@ -257,7 +257,7 @@ test('combined goals exclude missing members without summing different measures'
   expect(comboProgress(draft, [])).toMatchObject({ applicable: 0, completed: false, percent: 0 })
 })
 
-test('team edits retry as one batch, refresh related goals and feed history and the calculator', async ({ page }) => {
+test('team edits retry as one batch, refresh related goals and feed history and the calculator', { tag: '@fantasy.growth' }, async ({ page }) => {
   const first = profile('a', 100)
   const second = profile('b', 108)
   const metric = { group: 'training' as const, name: '攻击修炼' }

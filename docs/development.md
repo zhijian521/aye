@@ -1,6 +1,6 @@
 # 开发与发布
 
-从[模块索引](modules/README.md)找功能入口。下列命令在仓库根目录执行；应用使用 Node.js 22.12+，账号服务使用 Node.js 24+。同时开发两端可统一用 Node.js 24。
+先按[开发导航](README.md)选择任务，再从[模块索引](modules/README.md)找功能入口。下列命令在仓库根目录执行；应用使用 Node.js 22.12+，账号服务使用 Node.js 24+。同时开发两端可统一用 Node.js 24。
 
 ## 本地启动
 
@@ -20,7 +20,9 @@
 
 | 目的 | 命令 | 范围 |
 | --- | --- | --- |
+| 查询代码与验证入口 | `npm run module:info -- agent.composer`、`npm run module:info -- --list` | 查询模块路径、维护文档、直接消费者与扩大验证条件。目录由[模块注册表](../scripts/module-catalog.mjs)生成。 |
 | 开发单个功能 | `npm run test:module -- calendar todos` | 可传一个或多个[模块 ID](modules/README.md)，加 `--list` 只列用例。开发模式不运行 `@production`。 |
+| 核对并验证当前改动 | `npm run verify -- --task ui --module agent.composer --dry-run`、`npm run verify -- --task ui --module agent.composer` | 合并 Git 实际改动和显式模块的选测范围。显示路径、检查项和建议等级。任务类型与模块可重复传入。 |
 | 验证纯规则 | `npm run test:dates`、`npm run test:notes` | 分别验证日期规则、笔记目录合并，不需启动 Vite 或安装浏览器。 |
 | 检查源码 | `npm run check:source` | 应用与测试类型、导入边界、词表、选测映射与模块用例登记。 |
 | 验证组件包 | `npm run test:package` | 生成 `dist-lib/`，验证消费端类型和组件行为。`npm run check` 合并源码与组件包检查。 |
@@ -30,18 +32,22 @@
 
 ## 质量门禁
 
-提交前先核对选测范围，再执行。选测按路径推断，公共契约或实际调用方超出计划时需补测。
+开发中用 `npm run test:module -- <模块 ID>` 快测。交付时按 [Aye 长期开发原则](../AGENTS.md#aye-长期开发原则)核对改动和实际调用方，运行一次下列检查。
 
 ```sh
 git diff --check
 git diff --cached --check
-npm run test:changed -- --dry-run
-npm run test:changed
+npm run verify -- --dry-run
+npm run verify
 ```
+
+例如修改 Agent 输入框，用 `npm run verify -- --task ui --module agent.composer --dry-run` 预览，去掉 `--dry-run` 执行。可以重复传入 `--task` 和 `--module`，也可以用逗号分隔。类型忽略大小写。原 `npm run test:changed` 复用同一计划与执行器，无需重复运行。
 
 - 默认比较 `HEAD` 与工作区，包含暂存、未暂存和未跟踪文件。检查分支上已提交的改动时，用 `npm run test:changed -- --base origin/main` 从共同祖先比较，仍包含本地改动。Git 比较失败或路径未登记时扩大为全量。
 - 只改 `AGENTS.md`、`docs/`、根目录或服务端 README 时，选测不运行自动测试。另核对本地链接、标题锚点、示例命令和模块 ID；不要把「没有需要运行的自动化测试」当成链接检查通过。
 - 功能内改动通常运行源码检查和相关模块开发用例。`npm run test:changed -- --production` 按同一范围改跑生产用例。`web:full` 自动执行 `npm run check` 和完整生产 Web 回归，不代表同时选中了服务端或 Windows。
+- 指定的模块、任务追加检查与 Git 改动取并集。输出中的方括号标示代码归属，箭头右侧是实际检查。选择 `ui` 仍会保留所有路径要求的检查。没有改动也没有指定模块时，普通快测需显式指定模块。
+- 自动范围依赖已登记的路径和调用关系。调整导入、业务契约或权限后，检查实际使用方是否已纳入。预览只做计划，不启动浏览器、不推送、不部署。
 
 | 修改范围 | 自动化之外要确认的内容 |
 | --- | --- |
@@ -53,14 +59,39 @@ npm run test:changed
 ### 功能改动与测试同步
 
 1. 新增功能、行为变更或修复缺陷时，同批新增或更新模块用例。纯规则优先单元测试，接口补契约和权限测试，交互用浏览器回归。纯文档、格式调整或行为不变的重构复用已有检查。
-2. 在[选测规则](../scripts/test-scopes.mjs)中登记整份测试文件，混合文件按场景添加 `@模块名`，跨功能场景可有多个标签。依赖生产构建的用例加 `@production`。新增模块或改变依赖时，同步更新路径规则、[规则用例](../tests/test-scopes.test.mjs)和[模块索引](modules/README.md)。
-3. 用 `npm run test:module -- notes --list` 等命令确认新用例可被选中，再运行相关模块。`npm run test:scopes` 只保证每个模块至少有开发模式业务用例，不保证某个具体行为已覆盖。交付时按[审查指南](review.md)记录结果与缺口。
+2. 在[模块注册表](../scripts/module-catalog.mjs)登记稳定 ID、入口、文档、相关模块和验收重点。`area` 下路径相对于本组目录，以 `/` 开头时从仓库根定位，目录以 `/` 结尾。登记整份测试用 `files`（省略 `.spec.ts`），混合测试用 `@模块ID` 标签。可多标，生产专用场景另加 `@production`。
+3. `test:module` 匹配完整文件名、完整标签及点号子项。旧的 `home-tasks`、`home-notes`、`todo-agenda` 保留独立选择。模块 `checks` 决定指定验证时的检查，默认运行本模块。`consumers` 用于人工复核，不自动递归执行。
+4. Git 路径先应用[跨模块规则](../scripts/test-scopes.mjs)，其余按注册表最长匹配，多个同名入口合并。共享实现需在 `checks` 或路径规则中明确列出实际消费者。涉及存储的入口加 L4 标记和必要检查。维护[规则测试](../tests/test-scopes.test.mjs)，运行 `npm run module:catalog:write` 更新目录。
+5. 用 `npm run test:module -- <模块 ID> --list` 检查选中项，再运行用例。`npm run test:scopes` 检查目录是否同步、路径与模块引用、每个模块的开发用例、业务场景归属和混合文件是否漏选。具体行为仍按[审查指南](review.md)验证。
+
+### 任务类型与验证等级
+
+等级用于解释计划，最终执行项以预览为准。不同类型可以组合，例如 `--task ui,fix` 仍需验证修复行为。
+
+| 等级 | 典型任务 | 最低验证 |
+| --- | --- | --- |
+| L0 | 纯文档 | 链接、锚点、命令和模块 ID |
+| L1 | 单一页面的样式或局部交互调整 | 源码与局部场景，宽窗和 700 × 600 窄窗截图，深浅主题、键盘、焦点与减少动态效果 |
+| L2 | 一个功能内的修复或功能变更 | 该功能业务用例、源码检查及相关成功/失败路径 |
+| L3 | 跨页面、共享业务逻辑或多个调用方 | 每个受影响模块及实际消费者 |
+| L4 | 数据、API、存储、组件包或原生能力 | 按实际影响检查契约、权限、隔离数据、组件包或 Windows 原生 |
+| L5 | 核心架构、全局变更或发布 | 完整前端，并按实际影响补服务端、Windows 和发布专项门禁 |
+
+| 任务类型 | 如何选择 |
+| --- | --- |
+| `doc` | 只维护文档，核对引用和命令 |
+| `ui`、`ux` | 样式或交互。局部页面可以是 L1，Vue 内改变行为时加 `fix` 或 `feature` 并补测 |
+| `fix`、`feature`、`refactor` | 分别验证修复前的复现路径、新功能的成功与失败路径、重构前后的行为一致性 |
+| `data`、`api`、`native` | 分别追加源码检查、服务端检查、Windows 检查。数据任务明确所属模块，跨端时组合类型 |
+| `core`、`release` | 强制完整 Web、服务端和 Windows 检查。发布另按[发布约定](#发布约定)验收 |
+
+示例场景中，只改 `TodoArchiveDialog.vue` 会选中 `todos.archive`，覆盖清单和日历入口。一起改 `src/contracts/project-todos.ts` 会增加待办、日历、今日待办和服务端。改动全局样式会选中完整 Web，改动选测设施或出现未登记路径则增加所有端的检查。
 
 ### 测试隔离与 CI
 
 [Playwright](../playwright.config.ts) 使用 [Vite](../vite.config.ts) 的 `e2e` 模式。开发测试用 `4180`，生产预览用 `4178`。两者均禁用联调代理和预设服务地址；未模拟的同源 `/api/v1/` 请求返回 `503 e2e_unmocked_request`。登录场景须模拟触发的后台同步，不要靠启动真实 API 消除该错误。
 
-[Verify](../.github/workflows/verify.yml) 对常规 PR 以合并提交的第一父提交为比较点，按[选测执行器](../scripts/test.mjs)安排前端生产用例、Windows 和服务端任务。推送 `main`、标签或手动触发时跑完整检查，服务端使用隔离的 MySQL 容器。CI 不发布产物，也不能替代原生手测。
+[Verify](../.github/workflows/verify.yml) 对常规 PR 以合并提交的第一父提交为比较点，先检查目录与注册表一致性，在摘要中输出验证等级、匹配文件与检查项，再按[选测执行器](../scripts/test.mjs)安排前端生产用例、Windows 和服务端任务。推送 `main`、标签或手动触发时跑完整检查，服务端使用隔离的 MySQL 容器。CI 不发布产物，也不能替代原生手测。
 
 ## 同页切换避免闪动
 

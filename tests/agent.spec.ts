@@ -90,7 +90,7 @@ async function openEngine(page: Page, check: (reset: boolean) => Promise<AgentEn
   return page.locator('.agent-engine')
 }
 
-test('chat is the desktop entry and setup stays in the sidebar', async ({ page }) => {
+test('chat is the desktop entry and setup stays in the sidebar', { tag: ['@agent.chat', '@agent.sidebar'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await openAgent(page, async () => installed)
   const panel = page.locator('.agent-chat')
@@ -104,7 +104,7 @@ test('chat is the desktop entry and setup stays in the sidebar', async ({ page }
   await expect(panel).toBeVisible()
 })
 
-test('Agent workspace and settings open from expanded and collapsed navigation', async ({ page }) => {
+test('Agent workspace and settings open from expanded and collapsed navigation', { tag: ['@agent.sidebar', '@agent.engine'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openAgent(page, async () => installed)
@@ -162,7 +162,7 @@ test('Agent workspace and settings open from expanded and collapsed navigation',
   await expect(page.getByRole('button', { name: '展开侧栏' })).toBeVisible()
 })
 
-test('open a directory and show Git summary without local project cards or service overrides', async ({ page }) => {
+test('open a directory and show Git summary without local project cards or service overrides', { tag: ['@agent.sidebar', '@agent.composer', '@agent.project'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const displayPath = 'D:\\本机工程\\示例'
@@ -222,7 +222,7 @@ test('open a directory and show Git summary without local project cards or servi
   expect(calls).not.toContain('send_agent_message')
 })
 
-test('project scans discard a previous account result after switching to the guest workspace', async ({ page }) => {
+test('project scans discard a previous account result after switching to the guest workspace', { tag: '@agent.project' }, async ({ page }) => {
   const origin = 'https://aye.example'
   const user = { id: 'one', username: 'reader', nickname: '读者', role: 'member' }
   await page.addInitScript(origin => {
@@ -258,7 +258,7 @@ test('project scans discard a previous account result after switching to the gue
   await expect(panel).not.toContainText('1 项改动')
 })
 
-test('project tasks return to their own approvals and show the applied edit and actual test receipt', async ({ page }) => {
+test('project tasks return to their own approvals and show the applied edit and actual test receipt', { tag: ['@agent.project', '@agent.sidebar', '@agent.composer', '@agent.tools', '@agent.permission'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const projects = [
@@ -383,7 +383,7 @@ test('project tasks return to their own approvals and show the applied edit and 
   await expect(inspect).toBeFocused()
 })
 
-test('project context actions target the clicked folder and confirm clearing only its history', async ({ page }) => {
+test('project context actions target the clicked folder and confirm clearing only its history', { tag: ['@agent.sidebar', '@agent.history', '@agent.project'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   const name = '一个很长的工程目录名称'.repeat(12)
   const a = { id: 'a', path: 'D:/工程甲', serviceId: null }
@@ -443,7 +443,7 @@ test('project context actions target the clicked folder and confirm clearing onl
   expect(actions).toEqual(['open:b', 'pin:b', 'clear:b', 'forget:b'])
 })
 
-test('starting a fresh task in the same project clears the draft and keeps a late receipt in the sidebar', async ({ page }) => {
+test('starting a fresh task in the same project clears the draft and keeps a late receipt in the sidebar', { tag: ['@agent.sidebar', '@agent.composer', '@agent.project'] }, async ({ page }) => {
   const project = { id: 'project', path: 'D:/工程', serviceId: null }
   const task: ProjectWork = {
     id: 'first-work', projectId: project.id, objective: '第一个任务', directory: project.path,
@@ -490,7 +490,7 @@ test('starting a fresh task in the same project clears the draft and keeps a lat
   await expect(objective).toHaveValue('第二个任务')
 })
 
-test('reopening engineering discards the old list response and schedules a single refresh', async ({ page }) => {
+test('reopening engineering discards the old list response and schedules a single refresh', { tag: ['@agent.sidebar', '@agent.project'] }, async ({ page }) => {
   await page.clock.install()
   const task: ProjectWork = {
     id: 'current-work', projectId: 'project', objective: '当前任务', directory: 'D:/示例',
@@ -526,7 +526,7 @@ test('reopening engineering discards the old list response and schedules a singl
   expect(requests).toBe(3)
 })
 
-test('the engine check keeps the selection on cancel', async ({ page }) => {
+test('the engine check keeps the selection on cancel', { tag: '@agent.engine' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let manual = false
@@ -553,7 +553,7 @@ test('the engine check keeps the selection on cancel', async ({ page }) => {
   await expect(panel.getByRole('button', { name: '重新检测' })).toBeFocused()
 })
 
-test('Agent settings and providers use the same content width and general settings card style', async ({ page }) => {
+test('Agent settings and providers use the same content width and general settings card style', { tag: ['@agent.provider', '@agent.engine'] }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.exposeFunction('providerRequest', (command: string) => {
     if (command === 'open_agent_provider') return catalog('editor', current)
@@ -590,7 +590,7 @@ test('Agent settings and providers use the same content width and general settin
   for (const style of [engineStyle, collapsedStyle, expandedStyle]) expect(style).toEqual(generalStyle)
 })
 
-test('reset clears the previous path immediately and keeps focus if discovery fails', async ({ page }) => {
+test('reset clears the previous path immediately and keeps focus if discovery fails', { tag: '@agent.engine' }, async ({ page }) => {
   let fail!: () => void
   const discovery = new Promise<AgentEngineInfo>((_, reject) => { fail = () => reject('missing') })
   const panel = await openEngine(page, async reset => reset ? discovery : selected)
@@ -603,7 +603,7 @@ test('reset clears the previous path immediately and keeps focus if discovery fa
   await expect(panel.getByRole('button', { name: '重新检测' })).toBeFocused()
 })
 
-test('a slower initial check cannot replace a newer manual selection', async ({ page }) => {
+test('a slower initial check cannot replace a newer manual selection', { tag: '@agent.engine' }, async ({ page }) => {
   let complete!: (info: AgentEngineInfo) => void
   const initial = new Promise<AgentEngineInfo>(resolve => { complete = resolve })
   let checks = 0
@@ -618,7 +618,7 @@ test('a slower initial check cannot replace a newer manual selection', async ({ 
   await expect(panel).not.toContainText(installed.path)
 })
 
-test('checks report actionable failures and recover without showing raw errors', async ({ page }) => {
+test('checks report actionable failures and recover without showing raw errors', { tag: '@agent.engine' }, async ({ page }) => {
   const failures = [
     ['missing', '未找到 codex.exe'], ['invalidFile', '请选择本机的 codex.exe'],
     ['untrusted', '无法验证 OpenAI 签名'], ['incompatible', '无法确认此版本'],
@@ -639,7 +639,7 @@ test('checks report actionable failures and recover without showing raw errors',
 })
 
 for (const locale of ['zh-CN', 'en-US']) {
-  test(`workspace tree labels fit at the largest text size in ${locale}`, async ({ page }) => {
+  test(`workspace tree labels fit at the largest text size in ${locale}`, { tag: '@agent.sidebar' }, async ({ page }) => {
     await page.setViewportSize({ width: 700, height: 600 })
     await page.addInitScript(language => {
       localStorage.setItem('aye.settings.language', language)
@@ -656,7 +656,7 @@ for (const locale of ['zh-CN', 'en-US']) {
   })
 }
 
-test('English layout wraps a long local path without horizontal scrolling', async ({ page }) => {
+test('English layout wraps a long local path without horizontal scrolling', { tag: '@agent.engine' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.addInitScript(() => localStorage.setItem('aye.settings.language', 'en-US'))
   const path = 'C:\\' + 'very-long-folder-'.repeat(12) + '\\codex.exe'
@@ -709,7 +709,7 @@ const current: SavedProvider = {
   name: '测试站', baseUrl: 'https://models.example/v1', model: 'test-model', alias: '常用',
 }
 
-test('home transfers drafts into new chat and the selected project without running either', { tag: '@home' }, async ({ page }) => {
+test('home transfers drafts into new chat and the selected project without running either', { tag: ['@home', '@home.composer', '@agent.composer', '@agent.project'] }, async ({ page }) => {
   const calls: string[] = []
   const projects = ['Aye', 'Demo'].map(id => ({ id, path: 'D:/' + id, serviceId: null }))
   await page.exposeFunction('providerRequest', (command: string) => {
@@ -746,7 +746,7 @@ test('home transfers drafts into new chat and the selected project without runni
   expect(calls.filter(call => call.startsWith('start_') || call.startsWith('send_') || call === 'read_agent_chat')).toEqual([])
 })
 
-test('home keeps the draft until a project directory has been chosen', { tag: '@home' }, async ({ page }) => {
+test('home keeps the draft until a project directory has been chosen', { tag: ['@home', '@home.composer', '@agent.composer', '@agent.project'] }, async ({ page }) => {
   const project = { id: 'chosen', path: 'D:/' + '工程目录/'.repeat(20) + 'Aye', serviceId: null }
   await page.exposeFunction('providerRequest', (command: string) => {
     if (command === 'open_agent_provider') return catalog('home', current)
@@ -767,7 +767,7 @@ test('home keeps the draft until a project directory has been chosen', { tag: '@
   await expect(page.getByRole('textbox', { name: '任务说明' })).toHaveValue('审查当前变更')
 })
 
-test('model service validates locally, tests on demand and reopens with an opaque credential', async ({ page }) => {
+test('model service validates locally, tests on demand and reopens with an opaque credential', { tag: '@agent.provider' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let saved: SavedProvider | null = null
@@ -868,7 +868,7 @@ test('model service validates locally, tests on demand and reopens with an opaqu
   await expect(connect).toBeEnabled()
 })
 
-test('connection errors stay local to the draft, have safe messages and allow recovery', async ({ page }) => {
+test('connection errors stay local to the draft, have safe messages and allow recovery', { tag: '@agent.provider' }, async ({ page }) => {
   const failures = [
     ['authentication', '认证失败'], ['rateLimited', '请求受限'], ['modelUnavailable', '模型不可用'],
     ['timeout', '连接超时'], ['redirect', '重定向'], ['incompatible', '支持 Responses API'], ['private detail', '操作失败'],
@@ -897,7 +897,7 @@ test('connection errors stay local to the draft, have safe messages and allow re
   await expect(panel).not.toContainText('连接成功')
 })
 
-test('switching Aye service closes the account editor and ignores a late test result', async ({ page }) => {
+test('switching Aye service closes the account editor and ignores a late test result', { tag: '@agent.provider' }, async ({ page }) => {
   const origin = 'https://aye.example'
   const user = { id: 'one', username: 'reader', nickname: '读者', role: 'member' }
   await page.addInitScript(origin => {
@@ -964,7 +964,7 @@ async function openChat(page: Page) {
   return { panel, input: panel.getByLabel('消息', { exact: true }), send: panel.getByRole('button', { name: '发送' }) }
 }
 
-test('chat keeps only model and effort choices with a single engine control in settings', async ({ page }) => {
+test('chat keeps only model and effort choices with a single engine control in settings', { tag: ['@agent.composer', '@agent.chat', '@agent.model', '@agent.engine', '@agent.layout'] }, async ({ page }) => {
   const { panel, input, send } = await openChat(page)
   const composer = panel.locator('.chat-composer')
   await expect(composer.getByRole('button', { name: '模型与服务选项' })).toHaveCount(0)
@@ -987,7 +987,7 @@ test('chat keeps only model and effort choices with a single engine control in s
   expect(await bottom()).toBeGreaterThan(100)
 })
 
-test('chat keeps a single streaming reply across page switches and reconciles the final text', async ({ page }) => {
+test('chat keeps a single streaming reply across page switches and reconciles the final text', { tag: ['@agent.chat', '@agent.composer'] }, async ({ page }) => {
   const { panel, input, send } = await openChat(page)
   await expect(send).toBeDisabled()
   await input.fill('你好')
@@ -1026,7 +1026,7 @@ test('chat keeps a single streaming reply across page switches and reconciles th
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
-test('concurrent first replies route updates, stops, and usage to their own chats', async ({ page }) => {
+test('concurrent first replies route updates, stops, and usage to their own chats', { tag: '@agent.chat' }, async ({ page }) => {
   const { panel, input } = await openChat(page)
   await input.fill('第一段')
   await input.press('Enter')
@@ -1064,7 +1064,7 @@ test('concurrent first replies route updates, stops, and usage to their own chat
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
-test('switching account scope closes every live reply and ignores late success and failure', async ({ page }) => {
+test('switching account scope closes every live reply and ignores late success and failure', { tag: '@agent.chat' }, async ({ page }) => {
   const { panel, input } = await openChat(page)
   await page.evaluate(() => {
     const closed: string[] = []
@@ -1100,7 +1100,7 @@ test('switching account scope closes every live reply and ignores late success a
   await expect(input).toHaveValue('')
 })
 
-test('disabling a key during a reply discards its late result and restores the question', async ({ page }) => {
+test('disabling a key during a reply discards its late result and restores the question', { tag: ['@agent.chat', '@agent.provider'] }, async ({ page }) => {
   let finish!: (text: string) => void
   const item = service(current)
   await page.exposeFunction('providerRequest', (command: string, args: ProviderRequest) => {
@@ -1133,7 +1133,7 @@ test('disabling a key during a reply discards its late result and restores the q
   await expect(chat.getByRole('button', { name: '发送' })).toBeDisabled()
 })
 
-test('chat waits for stop confirmation, preserves partial output and restores a failed draft', async ({ page }) => {
+test('chat waits for stop confirmation, preserves partial output and restores a failed draft', { tag: ['@agent.chat', '@agent.composer'] }, async ({ page }) => {
   const { panel, input, send } = await openChat(page)
   await input.fill('开始')
   await send.click()
@@ -1163,7 +1163,7 @@ test('chat waits for stop confirmation, preserves partial output and restores a 
   expect(await page.evaluate(() => Reflect.get(window, 'chat').requests.length)).toBe(2)
 })
 
-test('chat discards late account results and does not scroll away from earlier text', async ({ page }) => {
+test('chat discards late account results and does not scroll away from earlier text', { tag: '@agent.chat' }, async ({ page }) => {
   const { panel, input } = await openChat(page)
   await input.fill('prior-question')
   await input.press('Enter')
@@ -1184,7 +1184,7 @@ test('chat discards late account results and does not scroll away from earlier t
   await expect(input).toHaveValue('')
 })
 
-test('recent history opens without sending, switches safely and continues the selected thread', async ({ page }) => {
+test('recent history opens without sending, switches safely and continues the selected thread', { tag: ['@agent.chat', '@agent.sidebar', '@agent.history'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   const calls: AgentMessage[] = []
   const reads: string[] = []
@@ -1246,7 +1246,7 @@ test('recent history opens without sending, switches safely and continues the se
   expect(calls).toHaveLength(1)
 })
 
-test('a reply finishing off page refreshes history with the new editor and keeps the answer', async ({ page }) => {
+test('a reply finishing off page refreshes history with the new editor and keeps the answer', { tag: ['@agent.chat', '@agent.sidebar', '@agent.history'] }, async ({ page }) => {
   let editor = 0
   const lists: string[] = []
   let finish: (text: string) => void = () => {}
@@ -1275,7 +1275,7 @@ test('a reply finishing off page refreshes history with the new editor and keeps
   await expect.poll(() => lists).toEqual(['1', '2'])
 })
 
-test('new provider fetches models with its own key, then becomes the explicit chat default', async ({ page }) => {
+test('new provider fetches models with its own key, then becomes the explicit chat default', { tag: ['@agent.provider', '@agent.model'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const a = service(current)
@@ -1413,7 +1413,7 @@ test('new provider fetches models with its own key, then becomes the explicit ch
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
-test('a second key can be added, disabled and removed without replacing the first', async ({ page }) => {
+test('a second key can be added, disabled and removed without replacing the first', { tag: '@agent.provider' }, async ({ page }) => {
   const provider = service(current)
   const backup = { id: 'backup', alias: '备用', enabled: true, testedAt: Date.now(), latency: 81 }
   const actions: string[] = []
@@ -1471,7 +1471,7 @@ test('a second key can be added, disabled and removed without replacing the firs
   expect(actions).toEqual(['toggleKey', 'deleteKey'])
 })
 
-test('cloud provider snapshots are explicit and restore as an unbound local draft', async ({ page }) => {
+test('cloud provider snapshots are explicit and restore as an unbound local draft', { tag: '@agent.provider' }, async ({ page }) => {
   const origin = 'https://aye.example'
   const user = { id: 'one', username: 'reader', nickname: '读者', role: 'member' }
   const remote = { name: '另一台电脑的配置', baseUrl: 'https://other.example/v1', model: 'remote-model', models: ['additional'] }
@@ -1541,7 +1541,7 @@ test('cloud provider snapshots are explicit and restore as an unbound local draf
   await expect(card).toContainText('正在使用')
 })
 
-test('disabling the default retains read-only history until a provider is explicitly chosen', async ({ page }) => {
+test('disabling the default retains read-only history until a provider is explicitly chosen', { tag: ['@agent.chat', '@agent.history', '@agent.provider'] }, async ({ page }) => {
   const provider = service(current)
   const actions: string[] = []
   await page.exposeFunction('providerRequest', (command: string, args: ProviderRequest) => {
@@ -1581,7 +1581,7 @@ test('disabling the default retains read-only history until a provider is explic
   expect(actions).toEqual(['toggle', 'default'])
 })
 
-test('a running chat keeps its key and model when a new key becomes the default', async ({ page }) => {
+test('a running chat keeps its key and model when a new key becomes the default', { tag: ['@agent.chat', '@agent.composer', '@agent.model', '@agent.provider'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   const a = service(current)
   const calls: AgentMessage[] = []
@@ -1658,7 +1658,7 @@ test('a running chat keeps its key and model when a new key becomes the default'
   expect(await chat.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
-test('assistant shares global routing while keeping separate chats and drafts', async ({ page }) => {
+test('assistant shares global routing while keeping separate chats and drafts', { tag: ['@agent.chat', '@agent.sidebar', '@agent.assistant', '@agent.composer', '@agent.provider', '@agent.engine'] }, async ({ page }) => {
   const sent: AgentMessage[] = []
   let engine = 'opencode'
   const sessions = [false, true].map(assistant => ({
@@ -1701,7 +1701,7 @@ test('assistant shares global routing while keeping separate chats and drafts', 
   expect(sent[2]).toMatchObject({ assistant: true, continuing: false, engine: 'codex' })
 })
 
-test('global routes update existing chats and projects without moving drafts, files or old provider overrides', async ({ page }) => {
+test('global routes update existing chats and projects without moving drafts, files or old provider overrides', { tag: ['@agent.chat', '@agent.sidebar', '@agent.composer', '@agent.model', '@agent.project', '@agent.provider', '@agent.engine'] }, async ({ page }) => {
   const b = { ...current, id: 'b', baseUrl: 'https://b.example/v1', credentialId: 'b-key', name: '第二站', model: 'model-b' }
   const project = { id: 'project', path: 'D:/project', serviceId: current.id }
   const messages: AgentMessage[] = []
@@ -1805,7 +1805,7 @@ async function openLibrary(page: Page, secondTitle = 'beta', extraIds: string[] 
   return { chat, input, library, changes, finish: () => finish() }
 }
 
-test('workspace headers only fold, while chat selection, drafts and search stay independent', async ({ page }) => {
+test('workspace headers only fold, while chat selection, drafts and search stay independent', { tag: ['@agent.sidebar', '@agent.chat', '@agent.history'] }, async ({ page }) => {
   const { input } = await openLibrary(page)
   await page.setViewportSize({ width: 1060, height: 760 })
   const sidebar = agentSidebar(page)
@@ -1854,7 +1854,7 @@ test('workspace headers only fold, while chat selection, drafts and search stay 
   await expect(current).toHaveCount(1)
 })
 
-test('sidebar chat menus use the clicked session, preserve keyboard focus and confirm deletion', async ({ page }) => {
+test('sidebar chat menus use the clicked session, preserve keyboard focus and confirm deletion', { tag: ['@agent.sidebar', '@agent.chat', '@agent.history'] }, async ({ page }) => {
   const title = '一段很长的对话名称'.repeat(12)
   const { changes } = await openLibrary(page, title)
   const list = agentSidebar(page).getByRole('list', { name: '历史对话' })
@@ -1888,7 +1888,7 @@ test('sidebar chat menus use the clicked session, preserve keyboard focus and co
   expect(changes.map(item => item.action)).toEqual(['pin', 'unpin', 'archive', 'delete'])
 })
 
-test('the transcript is the only page scroll area and uses a narrow scrollbar without arrows', async ({ page }) => {
+test('the transcript is the only page scroll area and uses a narrow scrollbar without arrows', { tag: ['@agent.layout', '@agent.chat', '@agent.composer'] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const { chat, input } = await openLibrary(page)
   const pageRegion = page.getByRole('main').getByRole('region', { name: '对话', exact: true }).first()
@@ -1950,7 +1950,7 @@ test('the transcript is the only page scroll area and uses a narrow scrollbar wi
   await expect.poll(documentOverflow).toBe(0)
 })
 
-test('chat library searches, groups, archives and confirms deletion in a centered dialog', async ({ page }) => {
+test('chat library searches, groups, archives and confirms deletion in a centered dialog', { tag: ['@agent.sidebar', '@agent.chat', '@agent.history'] }, async ({ page }) => {
   const { chat, library, input, changes } = await openLibrary(page)
   await input.fill('草稿正文')
   await chooseSectionAction(page, '对话', '会话管理')
@@ -1993,7 +1993,7 @@ test('chat library searches, groups, archives and confirms deletion in a centere
   await expect(chat.getByRole('log')).toBeHidden()
 })
 
-test('chat library scrolls results independently and keeps search in place while filtering', async ({ page }) => {
+test('chat library scrolls results independently and keeps search in place while filtering', { tag: ['@agent.chat', '@agent.sidebar', '@agent.history'] }, async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'sodium'))
   const title = '项目内的长会话标题'.repeat(12)
   await openLibrary(page, title, Array.from({ length: 30 }, (_, i) => 'history-' + i))
@@ -2024,7 +2024,7 @@ test('chat library scrolls results independently and keeps search in place while
   await expect(list.locator('.entry').first()).toBeInViewport()
 })
 
-test('sidebar chat sessions restore scroll, drafts and unread state without losing focus', async ({ page }) => {
+test('sidebar chat sessions restore scroll, drafts and unread state without losing focus', { tag: ['@agent.sidebar', '@agent.chat', '@agent.history'] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const { chat, input, library, finish } = await openLibrary(page)
   const sessions = page.getByRole('navigation', { name: 'Agent 二级导航' }).getByRole('list', { name: '历史对话' })
@@ -2070,7 +2070,7 @@ test('sidebar chat sessions restore scroll, drafts and unread state without losi
   await expect(input).toHaveValue('其他会话草稿')
 })
 
-test('chat Markdown keeps remote images inert and copies code and the complete answer', async ({ page }) => {
+test('chat Markdown keeps remote images inert and copies code and the complete answer', { tag: ['@agent.chat', '@shared.markdown'] }, async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('aye.settings.appearance', JSON.stringify({
     version: 1, options: { size: 18, font: 'serif', leading: 2 },
   })))
@@ -2109,7 +2109,7 @@ test('chat Markdown keeps remote images inert and copies code and the complete a
   expect(await page.evaluate(() => Reflect.get(window, 'chat').requests.length)).toBe(1)
 })
 
-test('chat attachments bind image checks to the current model and provider', async ({ page }) => {
+test('chat attachments bind image checks to the current model and provider', { tag: ['@agent.composer', '@agent.chat', '@agent.model', '@agent.provider'] }, async ({ page }) => {
   const requests: AgentMessage[] = []
   const checks: object[] = []
   const b = service({ ...current, id: 'b', name: '第二站', baseUrl: 'https://b.example/v1' })
@@ -2159,7 +2159,7 @@ test('chat attachments bind image checks to the current model and provider', asy
   expect(requests).toHaveLength(1)
 })
 
-test('chat and project selectors keep independent drafts and bind the chosen route and permission to each turn', async ({ page }) => {
+test('chat and project selectors keep independent drafts and bind the chosen route and permission to each turn', { tag: ['@agent.composer', '@agent.project', '@agent.chat', '@agent.model', '@agent.permission', '@agent.provider'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const provider = { ...current, models: ['reader'], modelSettings: { reader: { effort: 'low' as const } } }
@@ -2286,7 +2286,7 @@ test('chat and project selectors keep independent drafts and bind the chosen rou
   expect(messages).toHaveLength(2)
 })
 
-test('project development opens directly, reports read lines and keeps drafts under narrow and wide reviews', async ({ page }) => {
+test('project development opens directly, reports read lines and keeps drafts under narrow and wide reviews', { tag: ['@agent.project', '@agent.composer', '@agent.tools', '@agent.layout'] }, async ({ page }) => {
   const project = { id: 'demo', path: 'D:/Aye', serviceId: null }
   const history: ProjectWork[] = []
   await page.exposeFunction('providerRequest', (command: string, args: { input: WorkInput }) => {
@@ -2339,7 +2339,7 @@ test('project development opens directly, reports read lines and keeps drafts un
   await expect(log).toBeFocused()
 })
 
-test('project search retrieves older turns independently of the first summary page', async ({ page }) => {
+test('project search retrieves older turns independently of the first summary page', { tag: ['@agent.sidebar', '@agent.history', '@agent.project'] }, async ({ page }) => {
   const project = { id: 'old', path: 'D:/Demo', serviceId: null }
   const summary = { id: 'end', rootId: '0', projectId: project.id, directory: project.path, objective: '起始标题', status: 'completed' }
   const turns = Array.from({ length: 100 }, (_, index) => ({
@@ -2368,7 +2368,7 @@ test('project search retrieves older turns independently of the first summary pa
   await expect(agentSidebar(page).locator('[aria-current]')).toContainText('起始标题')
 })
 
-test('queuing needs confirmation and cancellation targets only the waiting turn', async ({ page }) => {
+test('queuing needs confirmation and cancellation targets only the waiting turn', { tag: ['@agent.project', '@agent.composer', '@agent.permission'] }, async ({ page }) => {
   const project = { id: 'project', path: 'D:/Test', serviceId: null }
   const tasks: ProjectWork[] = [{
     id: 'busy', projectId: project.id, directory: project.path, objective: '第一轮', paths: [], service: current.name,
@@ -2405,7 +2405,7 @@ test('queuing needs confirmation and cancellation targets only the waiting turn'
   expect(tasks[0].status).toBe('planning')
 })
 
-test('isolated tests show actual output and prepare a retry without resending the log', async ({ page }) => {
+test('isolated tests show actual output and prepare a retry without resending the log', { tag: ['@agent.project', '@agent.composer', '@agent.tools'] }, async ({ page }) => {
   const project = { id: 'wasm', path: 'D:/Fixture', serviceId: null }
   const history: ProjectWork[] = []
   await page.exposeFunction('providerRequest', (command: string, args: { input: WorkInput }) => {
@@ -2446,7 +2446,7 @@ test('isolated tests show actual output and prepare a retry without resending th
   expect(history[0].check).toEqual({ type: 'wasm', module: 'tests/test.wasm', path: 'sample.txt' })
 })
 
-test('Agent settings own downloads and apply the new engine to every next turn', async ({ page }) => {
+test('Agent settings own downloads and apply the new engine to every next turn', { tag: ['@agent.project', '@agent.engine'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   let engine = 'opencode'
   const site = { ...current, name: 'Local service' }

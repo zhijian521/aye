@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
 })
 
-test('同源登录重载后验证会话，仅真实操作续期，退出后继续保留本机归属', { tag: '@account' }, async ({ page }) => {
+test('同源登录重载后验证会话，仅真实操作续期，退出后继续保留本机归属', { tag: ['@account', '@account.auth'] }, async ({ page }) => {
   await mockIdleWorkspace(page)
   const token = 's'.repeat(43)
   const checks: string[] = []
@@ -72,7 +72,7 @@ test('同源登录重载后验证会话，仅真实操作续期，退出后继�
   expect(checks).toEqual(['restore', 'active'])
 })
 
-test('离线启动重连后再同步，失效会话只清理一次', { tag: '@account' }, async ({ page }) => {
+test('离线启动重连后再同步，失效会话只清理一次', { tag: ['@account', '@account.auth'] }, async ({ page }) => {
   await mockIdleWorkspace(page)
   let attempts = 0
   let synced = false
@@ -119,7 +119,7 @@ test('离线启动重连后再同步，失效会话只清理一次', { tag: '@ac
   expect(attempts).toBe(4)
 })
 
-test('一个标签页退出时，另一个标签页等待撤销完成再登录', { tag: '@account' }, async ({ page, context }) => {
+test('一个标签页退出时，另一个标签页等待撤销完成再登录', { tag: ['@account', '@account.auth'] }, async ({ page, context }) => {
   const second = await context.newPage()
   const events: string[] = []
   const replacement = 'b'.repeat(64)
@@ -148,7 +148,7 @@ test('一个标签页退出时，另一个标签页等待撤销完成再登录',
   expect(await page.evaluate(key => localStorage.getItem(key), sessionKey)).toContain(replacement)
 })
 
-test('桌面仅向原服务发送加密凭据，切换服务后忽略迟到的验证结果', { tag: '@account' }, async ({ page }) => {
+test('桌面仅向原服务发送加密凭据，切换服务后忽略迟到的验证结果', { tag: ['@account', '@account.auth', '@account.service'] }, async ({ page }) => {
   const origin = 'https://aye.example.test'
   const protectedToken = [49, 82, 28, 50]
   const operations: string[] = []
@@ -194,7 +194,7 @@ test('桌面仅向原服务发送加密凭据，切换服务后忽略迟到的�
   expect(operations.filter(op => op === 'me')).toHaveLength(1)
 })
 
-test('桌面开发代理恢复旧网页会话，再用原生会话登录并重启', { tag: '@account' }, async ({ page, baseURL }) => {
+test('桌面开发代理恢复旧网页会话，再用原生会话登录并重启', { tag: ['@account', '@account.auth'] }, async ({ page, baseURL }) => {
   test.skip(process.env.AYE_E2E_DEV !== '1', '只有开发版桌面提供同源代理')
   const operations: string[] = []
   const protectedToken = [16, 20, 39]
@@ -238,7 +238,7 @@ test('桌面开发代理恢复旧网页会话，再用原生会话登录并重�
   expect(operations).toContain('me')
 })
 
-test('窄窗口：注册码注册后可登录，普通用户看不到管理入口', { tag: ['@account', '@admin'] }, async ({ page }) => {
+test('窄窗口：注册码注册后可登录，普通用户看不到管理入口', { tag: ['@account', '@admin', '@account.auth'] }, async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 720 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/api/v1/register', async route => {
@@ -291,7 +291,7 @@ test('窄窗口：注册码注册后可登录，普通用户看不到管理入�
   await expect(page.getByRole('button', { name: '账号登录' })).toBeVisible()
 })
 
-test('管理员看到管理入口，401 后回到登录且不保留管理内容', { tag: ['@account', '@admin'] }, async ({ page }) => {
+test('管理员看到管理入口，401 后回到登录且不保留管理内容', { tag: ['@account', '@admin', '@account.auth'] }, async ({ page }) => {
   const token = 'a'.repeat(43)
   await page.route('**/api/v1/login', route => route.fulfill({ json: { token, user: { id: 'two', username: 'owner', nickname: '管理员', role: 'admin' } } }))
   await page.route('**/api/v1/admin/users?**', route => {
@@ -317,7 +317,7 @@ test('管理员看到管理入口，401 后回到登录且不保留管理内容'
   await expect(page.getByRole('region', { name: '首页', exact: true })).toBeFocused()
 })
 
-test('管理员确认编辑后刷新列表，注册码仅在生成后显示一次', { tag: '@admin' }, async ({ page }) => {
+test('管理员确认编辑后刷新列表，注册码仅在生成后显示一次', { tag: ['@admin', '@admin.users'] }, async ({ page }) => {
   const id = '00000000-0000-4000-8000-000000000001'
   let nickname = '读者'
   await page.route('**/api/v1/login', route => route.fulfill({ json: {
@@ -374,7 +374,7 @@ test('管理员确认编辑后刷新列表，注册码仅在生成后显示一�
   await expect(page.getByText(invite, { exact: true })).toHaveCount(0)
 })
 
-test('切换用户管理和注册码时标题与表格在宽窄窗口保持对齐', { tag: '@admin' }, async ({ page }) => {
+test('切换用户管理和注册码时标题与表格在宽窄窗口保持对齐', { tag: ['@admin', '@admin.users'] }, async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/api/v1/login', route => route.fulfill({ json: {
@@ -423,7 +423,7 @@ test('切换用户管理和注册码时标题与表格在宽窄窗口保持对�
   }
 })
 
-test('管理菜单只显示可用功能，分页使用服务返回的下一页状态', { tag: '@admin' }, async ({ page }) => {
+test('管理菜单只显示可用功能，分页使用服务返回的下一页状态', { tag: ['@admin', '@admin.users'] }, async ({ page }) => {
   await page.route('**/api/v1/login', route => route.fulfill({ json: {
     token: 'a'.repeat(43), user: { id: 'admin', username: 'owner', nickname: '管理员', role: 'admin' },
   } }))
@@ -605,7 +605,7 @@ test('操作日志可按类型与操作者一起搜索，翻页保留条件，�
   await expect(table.getByRole('cell', { name: '登录成功' })).toBeVisible()
 })
 
-test('资料弹窗支持取消、重试、保存及恢复默认头像，工作台只显示已保存资料', { tag: '@account' }, async ({ page }) => {
+test('资料弹窗支持取消、重试、保存及恢复默认头像，工作台只显示已保存资料', { tag: ['@account', '@account.profile'] }, async ({ page }) => {
   const user = { id: 'member', username: 'reader', nickname: '读者', role: 'member', avatar: null }
   await page.route('**/api/v1/login', route => route.fulfill({ json: { token: 's'.repeat(43), user } }))
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM401EOAAPvAcwYNtoKAAAAAElFTkSuQmCC'
@@ -682,7 +682,7 @@ test('资料弹窗支持取消、重试、保存及恢复默认头像，工作�
   expect(saves).toBe(2)
 })
 
-test('通用设置卡片随右侧内容宽度并排或堆叠，调整宽度不丢失焦点', { tag: '@settings' }, async ({ page }) => {
+test('通用设置卡片随右侧内容宽度并排或堆叠，调整宽度不丢失焦点', { tag: ['@settings', '@settings.general'] }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 820 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -714,7 +714,7 @@ test('通用设置卡片随右侧内容宽度并排或堆叠，调整宽度不�
   await expect(address).toBeFocused()
 })
 
-test('自建服务：测试不保存地址，切换只向旧服务撤销，重载保留所选地址', { tag: ['@account', '@settings'] }, async ({ page }) => {
+test('自建服务：测试不保存地址，切换只向旧服务撤销，重载保留所选地址', { tag: ['@account', '@settings', '@account.service', '@settings.general'] }, async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 780 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const origin = 'https://aye.example.test'

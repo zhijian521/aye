@@ -33,7 +33,7 @@ async function dropBookmarkWithoutRebound(page: Page, tile: Locator, axis: 'x' |
   }
 }
 
-test('home cards use compact icon actions and distribute quick links across wide cards', { tag: '@home' }, async ({ page }) => {
+test('home cards use compact icon actions and distribute quick links across wide cards', { tag: ['@home', '@home.composer', '@home.shortcuts'] }, async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1000 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -82,7 +82,7 @@ test('home cards use compact icon actions and distribute quick links across wide
   expect((await search.boundingBox())!.height).toBeGreaterThan(90)
 })
 
-test('home engine icons share the picker hit area beside square mode buttons', { tag: '@home' }, async ({ page }) => {
+test('home engine icons share the picker hit area beside square mode buttons', { tag: ['@home', '@home.composer'] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const bar = home(page).locator('.home-composer')
@@ -129,7 +129,7 @@ test('home engine icons share the picker hit area beside square mode buttons', {
   await expect(bar.locator('.local-icon')).toBeVisible()
 })
 
-test('home modes are icon-only and keep the input and local search without a network', { tag: ['@home', '@home-tasks'] }, async ({ page }) => {
+test('home modes are icon-only and keep the input and local search without a network', { tag: ['@home', '@home-tasks', '@home.composer'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.goto('/')
   const bar = home(page).locator('.home-composer')
@@ -165,7 +165,7 @@ test('home modes are icon-only and keep the input and local search without a net
   await page.keyboard.press('Escape')
 })
 
-test('home shortcut cards show selection order in a grid and restore focus when saved', { tag: '@home' }, async ({ page }) => {
+test('home shortcut cards show selection order in a grid and restore focus when saved', { tag: ['@home', '@home.shortcuts'] }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.goto('/')
   const opener = home(page).getByRole('button', { name: '编辑快捷入口' })
@@ -192,7 +192,7 @@ test('home shortcut cards show selection order in a grid and restore focus when 
   await expect(shortcuts.getByRole('button', { name: '日历' })).toHaveCount(0)
 })
 
-test('home suggestions find notes and bookmarks and honor keyboard selection', { tag: ['@home', '@home-notes', '@bookmarks'] }, async ({ page, context }) => {
+test('home suggestions find notes and bookmarks and honor keyboard selection', { tag: ['@home', '@home-notes', '@bookmarks', '@home.composer'] }, async ({ page, context }) => {
   const url = 'https://example.com/'
   await context.route(url, route => route.fulfill({ body: 'bookmark' }))
   await page.route('**/api/v1/bookmark-icon?*', route => route.abort())
@@ -219,7 +219,7 @@ test('home suggestions find notes and bookmarks and honor keyboard selection', {
   await expect(page.getByRole('heading', { name: '无标题', exact: true })).toBeVisible()
 })
 
-test('home search uses the selected provider and keeps the preference after reload', { tag: ['@home', '@settings'] }, async ({ page, context }) => {
+test('home search uses the selected provider and keeps the preference after reload', { tag: ['@home', '@settings', '@home.composer', '@settings.search'] }, async ({ page, context }) => {
   const destination = 'https://duckduckgo.com/?q=notes%20and%20tasks'
   await context.route('https://duckduckgo.com/**', route => route.fulfill({ body: 'Search result' }))
   await page.goto('/')
@@ -437,7 +437,7 @@ async function signIn(page: Page, username: string) {
 }
 
 test('desktop sign-out keeps synced data editable offline and only the original account can resume uploads',
-  { tag: ['@account', '@home-tasks', '@home-notes', '@todos', '@notes', '@bookmarks', '@habits'] }, async ({ page }) => {
+  { tag: ['@account', '@home-tasks', '@home-notes', '@todos', '@notes', '@bookmarks', '@habits', '@account.sync'] }, async ({ page }) => {
   const origin = 'https://workspace.example.test'
   const markdown = '离线可读的正文'
   const note = { id: randomUUID(), title: '同步笔记', kind: 'document', hash: createHash('sha256').update(markdown).digest('hex'),

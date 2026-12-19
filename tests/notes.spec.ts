@@ -58,7 +58,7 @@ async function edit(page: Page, markdown: string) {
   }))).toBe(hash)
 }
 
-test('notes create, preview safely, switch, reload, search, move and recover from trash', async ({ page }) => {
+test('notes create, preview safely, switch, reload, search, move and recover from trash', { tag: ['@shared.markdown', '@notes.editor', '@notes.tree'] }, async ({ page }) => {
   await page.setViewportSize({ width: 1320, height: 820 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const external: string[] = []
@@ -196,7 +196,7 @@ test('notes create, preview safely, switch, reload, search, move and recover fro
   await expect(side(page).getByRole('button', { name: '第二篇', exact: true })).toHaveCount(0)
 })
 
-test('notes style Markdown across editing modes and keep reader overflow inside each block', async ({ page, context }) => {
+test('notes style Markdown across editing modes and keep reader overflow inside each block', { tag: ['@notes', '@shared.markdown', '@notes.editor'] }, async ({ page, context }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -272,7 +272,7 @@ test('notes style Markdown across editing modes and keep reader overflow inside 
   await expect(previewKeyword).not.toHaveCSS('color', lightKeyword)
 })
 
-test('notes expand the directory smoothly and keep long documents inside the available space', async ({ page }) => {
+test('notes expand the directory smoothly and keep long documents inside the available space', { tag: '@notes.tree' }, async ({ page }) => {
   await page.setViewportSize({ width: 1320, height: 820 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openNotes(page)
@@ -310,7 +310,7 @@ test('notes expand the directory smoothly and keep long documents inside the ava
   await expect.poll(fits).toBeLessThan(1)
 })
 
-test('entering notes does not animate the initial directory layout', async ({ page }) => {
+test('entering notes does not animate the initial directory layout', { tag: '@notes.tree' }, async ({ page }) => {
   await page.setViewportSize({ width: 1320, height: 820 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
@@ -341,7 +341,7 @@ test('entering notes does not animate the initial directory layout', async ({ pa
   expect(properties).toContain('grid-template-columns')
 })
 
-test('notes round-trip UTF-8 Markdown and a local backup in a narrow window', async ({ page }) => {
+test('notes round-trip UTF-8 Markdown and a local backup in a narrow window', { tag: '@notes.editor' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openNotes(page)
@@ -383,7 +383,7 @@ test('notes round-trip UTF-8 Markdown and a local backup in a narrow window', as
   await expect(editor(page).getByRole('heading', { name: '见面笔记' })).toBeVisible()
 })
 
-test('notes save the latest body when immediately leaving and returning to the page', async ({ page }) => {
+test('notes save the latest body when immediately leaving and returning to the page', { tag: '@notes.editor' }, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install()
@@ -400,7 +400,7 @@ test('notes save the latest body when immediately leaving and returning to the p
   await expect(editor(page)).toContainText('切页前的最新正文')
 })
 
-test('notes preserve unsaved drafts across reload and prevent silent multi-window overwrite', async ({ page, context }) => {
+test('notes preserve unsaved drafts across reload and prevent silent multi-window overwrite', { tag: ['@notes.editor', '@notes.sync'] }, async ({ page, context }) => {
   await page.setViewportSize({ width: 1250, height: 780 })
   await openNotes(page)
   await notes(page).getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新建文档', exact: true }).press('Enter')
@@ -454,7 +454,7 @@ test('notes preserve unsaved drafts across reload and prevent silent multi-windo
   await expect(editor(page)).toContainText('第一个窗口还在编辑')
 })
 
-test('selecting notes keeps the header, surface and directory steady during a slow body read', async ({ page }) => {
+test('selecting notes keeps the header, surface and directory steady during a slow body read', { tag: ['@notes.editor', '@notes.tree'] }, async ({ page }) => {
   await page.setViewportSize({ width: 1320, height: 820 })
   await openNotes(page)
   const folder: NotesEntry = { id: randomUUID(), parentId: null, title: '示例文件夹', kind: 'folder', hash: null, updatedAt: 1, deletedAt: null }
@@ -530,7 +530,7 @@ test('selecting notes keeps the header, surface and directory steady during a sl
   await stable.dispose()
 })
 
-test('the deepest supported document remains visible and selectable in the right drawer', async ({ page }) => {
+test('the deepest supported document remains visible and selectable in the right drawer', { tag: '@notes.tree' }, async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openNotes(page)
@@ -564,7 +564,7 @@ test('the deepest supported document remains visible and selectable in the right
   expect(await notes(page).evaluate(pane => pane.scrollWidth <= pane.clientWidth)).toBe(true)
 })
 
-test('notes sync compares first-use libraries, merges independent edits and resolves a document conflict', async ({ page }) => {
+test('notes sync compares first-use libraries, merges independent edits and resolves a document conflict', { tag: '@notes.sync' }, async ({ page }) => {
   await page.setViewportSize({ width: 1320, height: 820 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const hash = (body: string) => createHash('sha256').update(body).digest('hex')
@@ -742,7 +742,7 @@ test('notes sync compares first-use libraries, merges independent edits and reso
   expect(await unexpectedRead).toBe(false)
 })
 
-test('a delayed notes response cannot replace the next account library', async ({ page }) => {
+test('a delayed notes response cannot replace the next account library', { tag: '@notes.sync' }, async ({ page }) => {
   const firstToken = 'a'.repeat(43)
   const secondToken = 'b'.repeat(43)
   const document = (title: string, markdown: string) => ({

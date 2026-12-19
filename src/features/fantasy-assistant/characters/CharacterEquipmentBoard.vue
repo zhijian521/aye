@@ -3,8 +3,9 @@ import { computed } from 'vue'
 
 import type { CharacterAsset } from '../../../contracts/characters'
 import { t } from '../../../localization'
+import { EmptyState, StatusBadge, vTooltip } from '../../../ui'
+import { PackagePlusIcon } from '../../../ui/icons'
 import CharacterIcon from './CharacterIcon.vue'
-import { vTooltip } from '../../../ui'
 import CharacterGearPreview from './CharacterGearPreview.vue'
 import { gearBrief } from './asset-readouts'
 import { equipmentIcon, equipmentSlot, gearSlots } from './game-icons'
@@ -17,10 +18,7 @@ const cells = computed(() => gearSlots.map(slot => {
   return { ...slot, asset, image: equipmentIcon(slot, asset) }
 }))
 const brief = computed(() => gearBrief(props.equipment))
-const other = computed(() => {
-  const shown = new Set(cells.value.map(({ asset }) => asset))
-  return props.equipment.filter(asset => !shown.has(asset))
-})
+const effectTones = ['warning', 'success', 'pending'] as const
 </script>
 
 <template>
@@ -38,28 +36,34 @@ const other = computed(() => {
       </CharacterGearPreview>
     </li>
     <li class="gear-stage">
-      <div class="stage-frame" aria-hidden="true"><span v-for="index in 4" :key="index" /></div>
-      <dl class="stage-brief" :aria-label="t('fantasy.assets.brief')">
-        <div v-for="(group, index) in brief" :key="index" class="brief-group">
-          <div v-for="row in group" :key="row.label" class="brief-row">
-            <dt>{{ row.label }}</dt>
-            <dd v-if="row.items.length" :class="{ 'brief-tags': row.columns }" :style="{ '--brief-columns': row.columns }">
-              <span v-for="item in row.items" :key="item.name" :class="{ dim: item.dim }">{{ item.name }}{{ item.value }}</span>
+      <EmptyState v-if="!equipment.length" :title="t('fantasy.assets.emptySlots')">
+        <template #icon><PackagePlusIcon class="zj-icon" /></template>
+      </EmptyState>
+      <div v-else class="stage-brief" role="group" :aria-label="t('fantasy.assets.brief')">
+        <dl class="gear-effects">
+          <div v-for="(row, index) in brief.effects" :key="row.label">
+            <dt><StatusBadge class="effect-label" :tone="row.items.length ? effectTones[index] : 'neutral'">{{ row.label }}</StatusBadge></dt>
+            <dd v-if="row.items.length">
+              <span v-for="item in row.items" :key="item.name" :class="{ dim: item.dim }">
+                {{ item.name }}<span v-if="item.value" class="suit-count">{{ item.value }}</span>
+              </span>
             </dd>
             <dd v-else class="dim">—</dd>
           </div>
-        </div>
-      </dl>
+        </dl>
+        <dl class="gear-levels">
+          <div v-for="row in brief.levels" :key="row.label" :style="{ gridColumn: 'span ' + row.items.length }">
+            <dt>{{ row.label }}</dt>
+            <dd>
+              <span v-for="item in row.items" :key="item.name" class="gear-level">
+                <span>{{ item.name }}</span><span :class="{ dim: item.dim }">{{ item.value }}</span>
+              </span>
+            </dd>
+          </div>
+        </dl>
+      </div>
     </li>
   </ul>
-  <div v-if="other.length" class="gear-other">
-    <span>{{ t('fantasy.assets.other') }}</span>
-    <CharacterGearPreview v-for="(asset, index) in other" :key="index" v-slot="{ triggerAttrs }" :asset="asset">
-      <button v-bind="triggerAttrs" type="button" class="gear-slot" aria-haspopup="dialog"
-        :aria-label="t('fantasy.assets.edit', { label: t('fantasy.roster.equipment'), name: asset.name })"
-        @click="emit('inspect', asset)">{{ asset.name }}</button>
-    </CharacterGearPreview>
-  </div>
 </template>
 
 <style scoped>
@@ -70,23 +74,43 @@ const other = computed(() => {
 .gear-icon { display: grid; place-items: center; font-size: 20px; min-block-size: 46px; }
 .gear-slot :deep(img) { max-inline-size: 100%; object-fit: contain; }
 .gear-slot.empty:not(:hover, :focus-visible) .gear-icon { opacity: .45; }
-.gear-part, .empty .gear-name, .dim, .gear-other > span { color: var(--zj-muted); }
+.gear-part, .empty .gear-name, .dim { color: var(--zj-muted); }
 .gear-name { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gear-stage { position: relative; display: grid; place-items: center; grid-area: 2 / 2 / 4 / 4; padding: 6px; min-inline-size: 0; }
-.stage-frame { position: absolute; inset: 0; pointer-events: none; }
-.stage-frame span { position: absolute; inline-size: 12px; block-size: 12px; border: 0 solid var(--zj-border); }
-.stage-frame span:nth-child(1) { inset: 0 auto auto 0; border-width: 1px 0 0 1px; }
-.stage-frame span:nth-child(2) { inset: 0 0 auto auto; border-width: 1px 1px 0 0; }
-.stage-frame span:nth-child(3) { inset: auto auto 0 0; border-width: 0 0 1px 1px; }
-.stage-frame span:nth-child(4) { inset: auto 0 0 auto; border-width: 0 1px 1px 0; }
-.stage-brief { display: grid; gap: 4px; inline-size: 100%; margin: 0; font-size: var(--zj-text-caption, 12px); }
-.brief-group { display: grid; gap: 3px; }
-.brief-group + .brief-group { border-block-start: 1px solid var(--zj-border); padding-block-start: 4px; }
-.brief-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px; align-items: start; }
-.brief-row dt { color: var(--zj-muted); }
-.brief-row dd { display: flex; flex-wrap: wrap; gap: 2px 4px; margin: 0; overflow-wrap: anywhere; }
-.brief-row .brief-tags { display: grid; grid-template-columns: repeat(var(--brief-columns), minmax(0, 1fr)); gap: 2px; }
-.brief-tags span { padding: 0 1px; background: var(--mh-tool-highlight); border-radius: 4px; text-align: center; }
-.gear-other { display: grid; gap: 6px; margin-block-start: 8px; }
-.gear-other button { min-block-size: 32px; }
+.gear-stage { grid-area: 2 / 2 / 4 / 4; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; min-inline-size: 0; }
+.stage-brief {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  font-size: var(--zj-text-caption, 12px);
+  font-variant-numeric: tabular-nums;
+}
+.stage-brief dl, .stage-brief dd { margin: 0; }
+.gear-effects { display: grid; gap: 5px; padding-inline: 5px; }
+.gear-effects > div { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px; }
+.gear-effects dt { display: flex; align-items: flex-start; }
+.gear-effects .effect-label {
+  padding: 0 5px;
+  min-block-size: 1.62em;
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.gear-effects dd { display: flex; flex-wrap: wrap; gap: 0 8px; line-height: 1.5; overflow-wrap: anywhere; }
+.suit-count { margin-inline-start: 2px; white-space: nowrap; }
+/* 上排六件装备，下排四件灵饰和两枚玉魄，共用六列对齐。 */
+.gear-levels {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  row-gap: 6px;
+  padding-block: 5px 6px;
+  border-radius: var(--zj-radius);
+  background: color-mix(in srgb, var(--zj-ink) 4%, transparent);
+  font-size: var(--zj-text-fine, 11px);
+  line-height: 1.25;
+}
+.gear-levels dt { display: flex; align-items: center; gap: 5px; margin: 0 5px 3px; }
+.gear-levels dt::before, .gear-levels dt::after { content: ''; flex: 1; block-size: 1px; background: var(--zj-border); }
+.gear-levels dd { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.gear-level { display: grid; align-content: start; text-align: center; color: var(--zj-muted); overflow-wrap: anywhere; }
+.gear-level span:last-child { font-size: var(--zj-text-control, 13px); }
+.gear-level span:last-child:not(.dim) { color: var(--zj-focus); }
 </style>

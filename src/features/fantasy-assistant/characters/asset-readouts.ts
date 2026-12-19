@@ -3,8 +3,9 @@ import characterRules from './icon-catalog/character-rules.json' with { type: 'j
 import { equipmentSlot } from './game-icons'
 
 type DetailRow = { label: string; value: string }
+export type GearProperty = DetailRow & { extra?: string; group?: string }
 type BriefItem = { name: string; value: string; dim?: boolean }
-type BriefRow = { label: string; items: BriefItem[]; columns?: number }
+type BriefRow = { label: string; items: BriefItem[] }
 
 export function detailField(details: string, label: string) {
   const line = details.split('\n').find(value => value.startsWith(label + '：') || value.startsWith(label + ':'))
@@ -50,42 +51,61 @@ export function petCardStats(details: string) {
 const slotName = (name: string) => name === '腰带' ? '带' : name.split('·').at(-1)?.slice(0, 1) ?? ''
 const suitName = (value: string) => value.replace(/\s*(?:[（(]\s*\d+\s*\/\s*\d+\s*[)）]|\d+\s*\/\s*\d+|\*\s*\d+)\s*$/, '')
 
+// 摘要与悬浮详情逐行读取，兼容旧分组和同一装备上的多条特效。
+export function gearRows(details: string) {
+  return details.split('\n').flatMap((raw): GearProperty[] => {
+    const line = raw.trim()
+    const match = /^([^:：]+?)\s*[:：]\s*(.+)$/.exec(line) ?? /^([\u4e00-\u9fff]+)\s*([+-]\d.*)$/.exec(line)
+    if (!match) return line ? [{ label: '', value: line }] : []
+    const [, label, value] = match
+    if (['属性', '特殊', '状态'].includes(label)) {
+      const rows = detailRows(line, label)
+      if (rows.length) return rows
+    }
+    return [{ label, value }]
+  })
+}
+
+// 兼容旧截图的「特效」记录。只过滤钟灵石加成，保留灵饰自己的同名强化词条。
+export function spiritField({ label, value }: DetailRow) {
+  if (label === '特效加成' || ((label === '套装效果' || label === '套装') && /[+\-＋－]\s*\d|已生效|未生效/.test(value))) return
+  if (label === '特效' && /[（(]\s*\d+\s*级\s*[)）]$/.test(value)) return '钟灵石'
+  return label
+}
+
 export function gearBrief(equipment: CharacterAsset[]) {
   const bySlot = new Map(equipment.map(asset => [equipmentSlot(asset), asset.details]))
-  const slots = characterRules.gear.slots.map(({ name, category }) => {
-    const details = bySlot.get(name) ?? ''
-    const fields = (key: string, labels: string[]) => {
-      const plain = labels.map(label => ({ label, value: detailField(details, label) })).filter(row => row.value)
-      return [...plain, ...detailRows(details, key).filter(row => !plain.some(field => field.label === row.label))]
-    }
-    return { name, category, effects: fields('特殊', ['特技', '特效', '套装', '套装效果']), conditions: fields('状态', ['锻炼', '锻炼等级', '精炼', '精炼等级', '灵尘', '灵尘等级']) }
-  })
+  const slots = characterRules.gear.slots.map(({ name, category }) => ({
+    name, category, rows: gearRows(bySlot.get(name) ?? ''),
+  }))
   function effects(label: string): BriefItem[] {
-    const names = new Set(slots.flatMap(({ category, effects }) => {
+    const names = new Set(slots.flatMap(({ category, rows }) => {
       if (label === '特技' && category !== 'equipment') return []
-      return effects.filter(row => row.label === label).map(row => row.value.trim())
-        .filter(value => value && value !== '空' && !(category === 'spirit' && /[（(]\s*\d+\s*级\s*[)）]$/.test(value)))
+      return rows.filter(row => row.label === label).map(row => row.value.trim())
+        .filter(value => value && value !== '空' && (category !== 'spirit' || spiritField({ label, value }) === label))
     }))
     return [...names].map(name => ({ name, value: '' }))
   }
   const suits = new Map<string, number>()
   for (const slot of slots.filter(row => row.category === 'equipment')) {
-    const value = slot.effects.find(row => row.label === '套装' || row.label === '套装效果')?.value.trim()
+    const value = slot.rows.find(row => row.label === '套装' || row.label === '套装效果')?.value.trim()
     if (value && value !== '空') {
       const name = suitName(value)
       if (name) suits.set(name, (suits.get(name) ?? 0) + 1)
     }
   }
-  function levels(label: string, category: string, keyword: string, columns: number): BriefRow {
-    return { label, columns, items: slots.filter(slot => slot.category === category).map(slot => {
-      const detail = slot.conditions.find(row => row.label.includes(keyword))?.value ?? ''
+  function levels(label: string, category: string, keyword: string): BriefRow {
+    return { label, items: slots.filter(slot => slot.category === category).map(slot => {
+      const detail = slot.rows.find(row => row.label === keyword || row.label === keyword + '等级')?.value ?? ''
       const value = /\d+(?:\.\d+)?/.exec(detail)?.[0] ?? '—'
       return { name: slotName(slot.name), value, dim: value === '—' }
     }) }
   }
-  return [
-    [{ label: '特技', items: effects('特技') }, { label: '特效', items: effects('特效') },
-      { label: '套装', items: [...suits].map(([name, count]) => ({ name, value: `*${count}`, dim: count < characterRules.gear.suitActiveCount })) }] satisfies BriefRow[],
-    [levels('宝石', 'equipment', '锻炼', 3), levels('灵饰', 'spirit', '精炼', 4), levels('玉魄', 'jade', '灵尘', 2)],
-  ]
+  return {
+    effects: [
+      { label: '特技', items: effects('特技') }, { label: '特效', items: effects('特效') },
+      { label: '套装', items: [...suits].map(([name, count]) => ({ name, value: `×${count}`, dim: count < characterRules.gear.suitActiveCount })) },
+    ],
+    levels: [levels('宝石', 'equipment', '锻炼'), levels('灵饰', 'spirit', '精炼'), levels('玉魄', 'jade', '灵尘')],
+  }
 }

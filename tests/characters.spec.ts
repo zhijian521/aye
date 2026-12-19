@@ -108,9 +108,8 @@ test('character editing fills the draft from text and saves versioned records in
   await expect(name).toHaveValue('少侠')
   await editor.getByLabel('速度', { exact: true }).fill('123')
   await editor.getByRole('tab', { name: '装备', exact: true }).click()
-  await editor.getByRole('button', { name: '添加装备' }).click()
+  await editor.getByRole('button', { name: '录入戒指' }).click()
   await editor.getByLabel('装备名称 1').fill('合成灵饰')
-  await editor.getByLabel('部位 1').selectOption('ring')
   await editor.getByLabel('装备等级 1').fill('100')
   await editor.getByRole('tab', { name: '召唤兽', exact: true }).click()
   await editor.getByRole('button', { name: '添加召唤兽' }).click()
@@ -402,10 +401,10 @@ test('quick editing, hover previews and asset switching keep a single draft unti
   expect(records[0].draft.equipment[1]).toMatchObject({ name: '云链', slot: 'necklace', details: '灵力：+20' })
 })
 
-test('card shortcuts edit the selected character and distinguish duplicate gear and pets', async ({ page }) => {
+test('card and editor keep only equipped slots without affecting duplicate pets or old snapshots', async ({ page }) => {
   const records: CharacterProfile[] = ['青竹', '清溪'].map((name, i) => ({
     draft: { id: `p${i}`, name, school: '', server: '', level: 109, metrics: [],
-      equipment: [90, 100].map(level => ({ slot: 'ring', name: '金麟绕', level, details: '' })),
+      equipment: [90, 100].map(level => ({ slot: 'ring', name: '金麟绕', level, details: '精炼：4\n' })),
       pets: [105, 110].map(level => ({ name: '青鸟', level, details: '' })) },
     revision: 1, savedAt: '2026-12-14T00:00:00Z',
   }))
@@ -414,21 +413,18 @@ test('card shortcuts edit the selected character and distinguish duplicate gear 
   const card = section.getByRole('region', { name: '清溪的角色档案' })
   const editor = page.getByRole('dialog', { name: /修改角色 ·/ })
   await card.getByRole('tab', { name: '装备' }).click()
-  await card.getByRole('button', { name: '修改戒指：金麟绕' }).click()
-  await expect(editor.getByLabel('装备名称 2')).toBeFocused()
-  await expect(editor.getByLabel('装备等级 2')).toHaveValue('100')
-  await editor.getByLabel('装备等级 2').fill('120')
-  await editor.getByRole('button', { name: '保存角色档案' }).click()
-  await expect(editor).toBeHidden()
-  expect(records[0].draft).toMatchObject({ id: 'p1', equipment: [{ level: 90 }, { level: 120 }] })
-
-  const other = card.getByRole('button', { name: '修改装备：金麟绕' })
-  await other.click()
+  const ring = card.getByRole('button', { name: '修改戒指：金麟绕' })
+  await expect(card.getByText('其他装备')).toHaveCount(0)
+  await expect(card.getByRole('button', { name: /金麟绕/ })).toHaveCount(1)
+  await ring.click()
+  await expect(editor.locator('.tiles button')).toHaveCount(12)
+  await expect(editor.getByRole('button', { name: '金麟绕' })).toHaveCount(1)
   await expect(editor.getByLabel('装备名称 1')).toBeFocused()
-  await expect(editor.getByLabel('装备等级 1')).toHaveValue('90')
-  await editor.getByLabel('装备等级 1').fill('130')
-  await editor.getByRole('button', { name: '取消' }).click()
-  await expect(other).toBeFocused()
+  await expect(editor.getByLabel('装备等级 1')).toHaveValue('100')
+  await editor.getByRole('button', { name: '移除装备 1' }).click()
+  await expect(editor.getByRole('button', { name: '录入戒指' })).toBeVisible()
+  await editor.press('Escape')
+  await expect(ring).toBeFocused()
 
   await card.getByRole('tab', { name: '召唤兽' }).click()
   const pet = card.getByRole('button', { name: '修改召唤兽：青鸟' }).nth(1)
@@ -439,8 +435,16 @@ test('card shortcuts edit the selected character and distinguish duplicate gear 
   await editor.getByLabel('召唤兽等级 2').fill('115')
   await editor.getByRole('button', { name: '保存角色档案' }).click()
   await expect(pet).toBeFocused()
+  expect(records[0].draft).toMatchObject({ id: 'p1', pets: [{ level: 105 }, { level: 115 }], equipment: [{ level: 90 }, { level: 100 }] })
+  expect(records[0].draft.equipment).toEqual(records[2].draft.equipment)
+  await card.getByRole('tab', { name: '装备' }).click()
+  await ring.click()
+  await editor.getByLabel('装备等级 1').fill('120')
+  await editor.getByRole('button', { name: '保存角色档案' }).click()
+  await expect(editor).toBeHidden()
   expect(records).toHaveLength(4)
-  expect(records[0].draft).toMatchObject({ id: 'p1', pets: [{ level: 105 }, { level: 115 }], equipment: [{ level: 90 }, { level: 120 }] })
+  expect(records[0].draft.equipment).toMatchObject([{ level: 120 }])
+  expect(records[1].draft.equipment).toMatchObject([{ level: 90 }, { level: 100 }])
 })
 
 test('asset editor keeps the group controls pinned, edits individual legacy rows and imports stock into the draft', async ({ page }) => {
@@ -499,6 +503,33 @@ test('asset editor keeps the group controls pinned, edits individual legacy rows
   expect(saved.equipment[0].details).toContain('状态：[{"label":"锻炼等级","value":"6"}]\n备注：保留备注')
   expect(saved.pets[0].details).toBe('属性：[{"label":"气血","value":"2900"}]\n参战等级：100\n攻击资质：1490')
   expect(records[1].draft.equipment[0].details).toBe(details)
+})
+
+test('equipment overview aligns six levels per row and separates skills from suit counts in narrow cards', async ({ page }) => {
+  await mockCharacters(page, [{ revision: 1, savedAt: '2026-12-14T00:00:00Z', draft: {
+    id: 'summary', name: '青竹', school: '', server: '', level: 130, metrics: [], pets: [],
+    equipment: [
+      { slot: 'helmet', name: '黑魔冠', details: '锻炼：15\n特技：起死回生\n套装：变身术之夜罗刹' },
+      { slot: 'necklace', name: '疾风之铃', details: '锻炼：5\n特技：四海升平\n套装：变身术之夜罗刹' },
+      { slot: 'weapon', name: '飞龙在天', details: '锻炼：4\n特技：水清诀\n套装：变身术之夜罗刹' },
+      { slot: 'belt', name: '兽王腰带', details: '锻炼：6\n特效：愤怒\n特效：简易\n特效：愤怒' },
+      { slot: 'earring', name: '明月珰', details: '精炼：10' },
+      { slot: 'jade-yang', name: '上古玉魄·阳', details: '灵尘等级：0' },
+    ],
+  } }])
+  await page.setViewportSize({ width: 700, height: 600 })
+  const section = await openRoster(page)
+  await section.getByRole('tab', { name: '装备' }).click()
+  const brief = section.getByRole('group', { name: '装备摘要' })
+  await expect(brief.locator('dt')).toHaveText(['特技', '特效', '套装', '宝石', '灵饰', '玉魄'])
+  await expect(brief.locator('.gear-effects dd').first().locator('span')).toHaveText(['起死回生', '四海升平', '水清诀'])
+  await expect(brief.locator('.gear-effects dd').nth(1).locator('span')).toHaveText(['愤怒', '简易'])
+  await expect(brief).toContainText('变身术之夜罗刹×3')
+  const levels = brief.locator('.gear-level')
+  await expect(levels).toHaveText(['头15', '项5', '武4', '衣—', '带6', '鞋—', '戒—', '耳10', '配—', '手—', '阴—', '阳0'])
+  const positions = await levels.evaluateAll(items => items.map(item => Math.round(item.getBoundingClientRect().x)))
+  expect(positions.slice(0, 6)).toEqual(positions.slice(6))
+  expect(await brief.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
 test('jade fields and equipment summaries round trip full labels without blank duplicates', async ({ page }) => {
@@ -779,6 +810,182 @@ test('editing the draft while OCR is pending protects manual changes', { tag: '@
   await expect(speed).toHaveValue('999')
 })
 
+async function gearImport(page: Page, records: CharacterProfile[] = []) {
+  let rows: string[][] = []
+  await mockCharacters(page, records, () => rows)
+  const section = await openRoster(page)
+  if (records.length) {
+    await section.getByRole('tab', { name: '装备' }).click()
+    await section.getByRole('button', { name: '录入玉魄·阴' }).click()
+  } else {
+    await section.getByRole('button', { name: '角色', exact: true }).click()
+    await page.getByRole('dialog').getByLabel('角色名称', { exact: true }).fill('青竹')
+  }
+  const editor = page.getByRole('dialog', { name: /添加角色档案|修改角色 ·/ })
+  const png = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1])
+  const scan = async (input: string[][]) => {
+    rows = input
+    await editor.locator('input[type=file]').setInputFiles({ name: 'gear.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+    await expect(editor.getByRole('button', { name: '清除截图' })).toBeVisible()
+  }
+  return { editor, section, records, scan }
+}
+
+const jadePair = [
+  ['命魂之玉'], ['气血回复效果+6'], ['上古玉晚·阳', '上古玉魄·阴'],
+  ['物理塞击等级+10', '格挡值+18'], ['奇袭法术+0.5%', '奇袭法术+0.5%'],
+  ['耐久度166', '耐久度167'], ['灵尘等级2', '灵尘等级3'],
+  ['伤害+5［+12]', '气血+36［+126]'], ['治疗能力+4［+9]', '气血回复效果+7[+18]'],
+  ['奇袭特技：[空】', '奇袭道具［空】'],
+]
+
+test('jade OCR separates paired columns, preserves the selected slot and deduplicates single crops', { tag: '@fantasy.ocr' }, async ({ page }) => {
+  const { editor, records, section, scan } = await gearImport(page)
+  await editor.getByRole('tab', { name: '装备' }).click()
+  await editor.getByRole('button', { name: '录入玉魄·阴' }).click()
+  await scan(jadePair)
+  await expect(editor.getByLabel('装备名称 1')).toHaveValue('上古玉魄·阴')
+  await expect(editor.getByLabel('装备等级 1')).toHaveValue('')
+  await expect(editor.getByLabel('奇袭法术', { exact: true })).toHaveValue('+0.5%')
+  await expect(editor.getByLabel('气血回复效果强化值')).toHaveValue('+18')
+  await expect(editor.getByLabel('奇袭道具', { exact: true })).toHaveValue('[空]')
+  const yin = '格挡值：+18\n奇袭法术：+0.5%\n耐久度：167\n灵尘等级：3\n气血：+36 [+126]\n气血回复效果：+7 [+18]\n奇袭道具：[空]'
+  const yang = '物理暴击等级：+10\n奇袭法术：+0.5%\n耐久度：166\n灵尘等级：2\n伤害：+5 [+12]\n治疗能力：+4 [+9]\n奇袭特技：[空]'
+  await expect(editor.getByLabel('装备详情 1')).toHaveValue(yin)
+  await scan([['上古玉晚·阳'], ['物理击等级+10'], ...jadePair.slice(4).map(row => [row[0]])])
+  await expect(editor.getByLabel('装备详情 2')).toHaveValue(yang)
+  await scan([['上古玉', '·', '阴'], ...jadePair.slice(3).map(row => [row[1]])])
+  await expect(editor.getByLabel('装备详情 1')).toHaveValue(yin)
+  expect(records).toHaveLength(0)
+  await editor.getByRole('button', { name: '保存角色档案' }).click()
+  await expect(editor).toBeHidden()
+  expect(records[0].draft.equipment).toEqual([
+    { name: '上古玉魄·阴', slot: 'jade-yin', details: yin }, { name: '上古玉魄·阳', slot: 'jade-yang', details: yang },
+  ])
+  await section.getByRole('tab', { name: '装备' }).click()
+  await expect(section.getByLabel('装备摘要')).toContainText('阳2')
+  await expect(section.getByLabel('装备摘要')).toContainText('阴3')
+})
+
+test('gear OCR corrects catalog matches and keeps duplicate rolls but only the stone name and level', { tag: '@fantasy.ocr' }, async ({ page }) => {
+  const { editor, records, scan } = await gearImport(page)
+  await scan([['明月挡'], ['灵饰类型耳饰'], ['等级80'], ['法术防御+16'], ['耐久度171'], ['精炼等级4'],
+    ['治疗能力+7[+12]'], ['治疗能力+10［+12]'], ['伤害+8[+16]'], ['特效：回春之术', '4级'], ['治疗能力+4'],
+    ['【套装效果】', '远山'], ['治疗能力+24', '已生效'], ['制造者：测试']])
+  await expect(editor.getByLabel('装备名称 1')).toHaveValue('明月珰')
+  await expect(editor.getByLabel('治疗能力强化值')).toHaveCount(2)
+  await expect(editor.getByLabel('钟灵石', { exact: true })).toHaveValue('回春之术(4级)')
+  await expect(editor.getByLabel('装备详情 1')).toHaveValue('法术防御：+16\n耐久度：171\n精炼：4\n治疗能力：+7 [+12]\n治疗能力：+10 [+12]\n伤害：+8 [+16]\n钟灵石：回春之术(4级)')
+  await scan([['蝉翼丝甲'], ['装备条件等级130'], ['等级130五行木'], ['气血+200防御+215'], ['耐久度428'], ['锻炼等级5镶宝石光芒石'], ['敏捷-5体质+40']])
+  await expect(editor.getByLabel('装备名称 2')).toHaveValue('蝉翼金丝甲')
+  await expect(editor.getByLabel('装备详情 2')).toHaveValue('五行：木\n气血：+200\n防御：+215\n耐久度：428\n锻炼：5\n镶嵌宝石：光芒石\n敏捷：-5\n体质：+40')
+  await scan([['飞龙在天'], ['等级130五行木'], ['命中+660伤害+466'], ['耐久度70修理失收1次'], ['锻炼等级4镶嵌宝石红玛瑙'], ['体质+37'], ['临时伤害+13912/2113:44']])
+  await expect(editor.getByLabel('装备等级 3')).toHaveValue('130')
+  await expect(editor.getByLabel('装备详情 3')).toHaveValue('五行：木\n命中：+660\n伤害：+466\n耐久度：70\n修理失败：1次\n锻炼：4\n镶嵌宝石：红玛瑙\n体质：+37')
+  await scan([['黑魔冠'], ['等级80'], ['磨法+80防御+45'], ['耐久度907'], ['锻炼等级5', '钱宝石太阳石'], ['特技：起死回生']])
+  await expect(editor.getByLabel('装备详情 4')).toHaveValue('魔法：+80\n防御：+45\n耐久度：907\n锻炼：5\n镶嵌宝石：太阳石\n特技：起死回生')
+  await scan([['逸云佩'], ['灵饰类型', '佩饰'], ['等级80'], ['速度+15'], ['耐久度88'], ['气而回复效果+8[+16]']])
+  await expect(editor.getByLabel('气血回复效果强化值')).toHaveValue('+16')
+  await scan([['墨扣'], ['灵饰类型手镯'], ['等级100'], ['抵抗封印等级+20'], ['耐久度416'], ['【套装效果】'], ['治疗能力+了(已生效)']])
+  await expect(editor.getByLabel('装备名称 6')).toHaveValue('墨影扣')
+  await expect(editor.getByLabel('装备详情 6')).toHaveValue('抵抗封印等级：+20\n耐久度：416')
+  expect(records).toHaveLength(0)
+})
+
+test('melting after the maker stays editable and separate from base and gem stats', { tag: '@fantasy.ocr' }, async ({ page }) => {
+  const { editor, records, section, scan } = await gearImport(page)
+  await scan([['兽王腰带'], ['等级70五行水'], ['气血+150防御+45'], ['耐久度148'], ['锻炼等级6镶宝石黑宝石'],
+    ['速度+48'], ['特效：愤怒'], ['开运孔数：1孔/3孔'], ['制造者：测试'], ['伤害+99'], ['熔炼效果：'], ['+1防御', '+10气血']])
+  const base = editor.locator('[data-section="base"]')
+  const melt = editor.locator('[data-section="melt"]')
+  await expect(base.getByLabel('防御', { exact: true })).toHaveValue('+45')
+  await expect(base.getByLabel('气血', { exact: true })).toHaveValue('+150')
+  await expect(editor.locator('[data-section="gem"]').getByLabel('速度', { exact: true })).toHaveValue('+48')
+  await expect(melt.getByLabel('防御', { exact: true })).toHaveValue('+1')
+  await expect(melt.getByLabel('气血', { exact: true })).toHaveValue('+10')
+  await melt.getByLabel('防御', { exact: true }).fill('+2')
+  await scan([['黑魔冠'], ['等级80'], ['魔法+80防御+45'], ['耐久度907'], ['熔炼效果：防御−3魔法+5']])
+  await expect(melt.getByLabel('防御', { exact: true })).toHaveValue('-3')
+  await expect(melt.getByLabel('魔法', { exact: true })).toHaveValue('+5')
+  await editor.getByRole('button', { name: '保存角色档案' }).click()
+  await expect(editor).toBeHidden()
+  expect(records[0].draft.equipment[0].details).not.toMatch(/制造者|伤害/)
+  await section.getByRole('tab', { name: '装备' }).click()
+  const belt = section.getByRole('button', { name: '修改腰带：兽王腰带' })
+  await belt.hover()
+  const group = page.getByRole('tooltip').locator('.group').filter({ hasText: '熔炼' })
+  await expect(group.locator('.item')).toHaveText(['防御+2', '气血+10'])
+  await belt.click()
+  await expect(melt.getByLabel('防御', { exact: true })).toHaveValue('+2')
+})
+
+test('old spirit bonuses are hidden without changing the source or losing actual rolls', async ({ page }) => {
+  const details = '治疗能力：+7 [+12]\n特效：回春之术(4级)\n特效加成：治疗能力+4\n套装效果：治疗能力+24(已生效)'
+  const records: CharacterProfile[] = [{ revision: 1, savedAt: '2026-12-14T00:00:00Z', draft: {
+    id: 'legacy', name: '青竹', school: '', server: '', level: 100, metrics: [], pets: [],
+    equipment: [{ name: '芙蓉戒', slot: 'ring', details }],
+  } }]
+  await mockCharacters(page, records)
+  const section = await openRoster(page)
+  await section.getByRole('tab', { name: '装备' }).click()
+  const ring = section.getByRole('button', { name: '修改戒指：芙蓉戒' })
+  await ring.hover()
+  const tip = page.getByRole('tooltip')
+  await expect(tip).toContainText('回春之术(4级)')
+  await expect(tip.locator('dt')).toHaveText(['附加', '钟灵石'])
+  await expect(tip).not.toContainText(/\+4|\+24|已生效/)
+  await ring.click()
+  const editor = page.getByRole('dialog')
+  await expect(editor.getByRole('heading', { name: '钟灵石' })).toBeVisible()
+  await expect(editor.getByLabel('治疗能力强化值')).toHaveValue('+12')
+  await expect(editor.locator('[data-section="套装"], [data-section="特效"]')).toHaveCount(0)
+  await editor.getByLabel('装备等级 1').fill('80')
+  await editor.getByRole('button', { name: '保存角色档案' }).click()
+  await expect(editor).toBeHidden()
+  expect(records[0].draft.equipment[0].details).toBe(details)
+})
+
+test('ambiguous gear, missing polarity and incomplete pairs cannot change a draft', { tag: '@fantasy.ocr' }, async ({ page }) => {
+  const { editor, scan } = await gearImport(page)
+  for (const rows of [
+    [['紫金磐龙'], ['等级150'], ['耐久度500']],
+    [['上古玉魄'], ['防御39']],
+    [['上古玉魄'], ['灵尘等级3'], ['防御+39']],
+    [['上古玉魄·阴'], ['灵尘等级2'], ['奇袭特技：[空]']],
+    [['上古玉魄·阳', '上古玉魄·阴'], ['灵尘等级3']],
+    [['上古玉魄·阳', '上古玉魄'], ['耐久度166', '耐久度167'], ['灵尘等级2', '灵尘等级3']],
+    [['上古玉魄·阳', '上古玉魄'], ['伤害+5', '格挡值+18'], ['耐久度166']],
+    [['上古玉魄', '上古玉魄·阴'], ['奇袭法术+0.5%', '奇袭法术+0.5%'], ['格挡值+18', '防御+39']],
+    [['上古玉魄·阳', '上古玉魄·阴'], ['耐久度166耐久度167', '格挡值+18']],
+  ]) {
+    await scan(rows)
+    await expect(editor.getByText(/未能确认装备/)).toBeVisible()
+    await expect(editor.getByRole('tab', { name: '属性' })).toHaveAttribute('aria-selected', 'true')
+  }
+})
+
+test('a jade pair replaces occupied slots only after confirmation and never leaves extra items', { tag: '@fantasy.ocr' }, async ({ page }) => {
+  const { editor, scan, records } = await gearImport(page, [{ revision: 1, savedAt: '2026-12-14T00:00:00Z', draft: {
+    id: 'slots', name: '青竹', school: '', server: '', level: 100, metrics: [], pets: [],
+    equipment: [{ name: '手填', details: '伤害：+3', slot: 'jade-yang' }],
+  } }])
+  await scan(jadePair)
+  const confirm = page.getByRole('dialog', { name: '替换已录入的装备？' })
+  await expect(confirm).toContainText('玉魄·阳')
+  await confirm.getByRole('button', { name: '取消' }).click()
+  await expect(editor.getByLabel('装备名称 2')).toHaveValue('')
+  await expect(editor.getByRole('button', { name: '上古玉魄·阳' })).toHaveCount(0)
+  await expect(editor.getByRole('button', { name: '手填' })).toBeVisible()
+  await scan(jadePair)
+  await confirm.getByRole('button', { name: '替换', exact: true }).click()
+  await expect(editor.getByLabel('装备名称 2')).toHaveValue('上古玉魄·阴')
+  await expect(editor.getByLabel('部位 2').locator('option[value="jade-yang"]')).toHaveCount(0)
+  await editor.getByRole('button', { name: '保存角色档案' }).click()
+  await expect(editor).toBeHidden()
+  expect(records[0].draft.equipment.map(item => item.name)).toEqual(['上古玉魄·阳', '上古玉魄·阴'])
+  expect(records[1].draft.equipment[0].name).toBe('手填')
+})
+
 test('panel layout pairs levels, preserves resources and isolates pet and equipment imports', { tag: '@fantasy.ocr' }, async ({ page }) => {
   let rows = [['人物属性'], ['名称', '青竹', '等级', '120'], ['帮派', '云间', '帮贡', '20'], ['门派', '凌波城', '门贡', '32'],
     ['气血', '3010/3420/3600'], ['魔法', '8171817', '活力', '745/890'], ['伤害', '1200', '体质', '110'], ['经验', '120000/240000']]
@@ -969,6 +1176,7 @@ test('slot catalog and pet skills keep previous snapshots independent even when 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const section = await openRoster(page)
   await section.getByRole('tab', { name: '装备' }).click()
+  await expect(section.getByText('点击空位录入装备')).toBeVisible()
   await section.getByRole('button', { name: '录入戒指' }).press('Enter')
   const dialog = page.getByRole('dialog', { name: /修改角色 ·/ })
   await dialog.getByText('从部位图鉴选择').press('Enter')
@@ -1046,7 +1254,8 @@ test('slot catalog and pet skills keep previous snapshots independent even when 
 test('sharing exports the reviewed PNG, excludes private fields and permits clipboard retry', async ({ page }) => {
   await mockCharacters(page, [{ revision: 1, savedAt: '2026-11-02T10:00:00Z', draft: {
     id: 'private-role', gameId: '98765432', guild: '私人帮派', name: '清溪', server: '测试区服', school: '', level: 120,
-    metrics: [], equipment: [{ name: '芙蓉戒', slot: 'ring', details: '私人备注' }],
+    metrics: [], equipment: [{ name: '旧戒指', slot: 'ring', details: '' }, { name: '未穿戴', details: '' },
+      { name: '芙蓉戒', slot: 'ring', details: '私人备注' }],
     pets: [{ name: '小青', skills: ['夜战'], details: '不要分享', portrait: 'pet-2001' }],
   } }])
   await page.addInitScript(() => {
@@ -1074,7 +1283,7 @@ test('sharing exports the reviewed PNG, excludes private fields and permits clip
   await chooseProfileAction(section, '分享档案')
   const preview = share.locator('canvas')
   await expect(preview).toHaveAttribute('data-drawn', /芙蓉戒.*小青.*夜战/)
-  await expect(preview).not.toHaveAttribute('data-drawn', /测试区服|private-role|98765432|私人|不要分享|pet-2001/)
+  await expect(preview).not.toHaveAttribute('data-drawn', /测试区服|private-role|98765432|私人|不要分享|pet-2001|旧戒指|未穿戴/)
   await share.getByRole('checkbox').check()
   await expect(preview).toHaveAttribute('data-drawn', /测试区服/)
   await expect(preview).not.toHaveAttribute('data-drawn', /private-role|98765432|私人|不要分享|pet-2001/)

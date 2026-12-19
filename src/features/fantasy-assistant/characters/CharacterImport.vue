@@ -59,6 +59,7 @@ watch(result, (response: PanelResult | undefined) => {
   unrecognized.value = response.unrecognized ?? []
   assetPanel.value = !!response.assetPanel
   if (response.item) emit('asset', response.item)
+  else if (response.assetPanel === 'equipment') error.value = t('fantasy.metrics.gearUnknown')
   else if (response.assetPanel) error.value = t('fantasy.metrics.assetUnknown')
   else fill(response.fields ?? text.value, response.pane)
 })

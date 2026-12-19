@@ -33,10 +33,25 @@ export function equipmentSlot(asset: CharacterAsset) {
   if (Object.values(slotLabels).includes(name)) return name
 }
 
+// 沿用旧档案的穿戴顺序。每个格子只取最后一件，未指定部位的记录不占格。
+export function equippedGear(items: CharacterAsset[]) {
+  const slots = new Map<string, CharacterAsset>()
+  for (const item of items) {
+    const slot = equipmentSlot(item)
+    if (slot) slots.set(slot, item)
+  }
+  return [...slots.values()]
+}
+
 const gearCandidates = new Map(gearSlots.map(slot => [slot.id, equipmentIcons.filter(entry => slot.id === 'weapon'
   ? entry.family === 'weapon' : slot.groups.some(group => group.id === entry.group))]))
 
 export const gearOptions = (slot: string) => gearCandidates.get(slot) ?? []
+
+// 游戏面板的手镯主属性也会省略「命中」两字，保留原标签供核对。
+export function isBaseStat(slot: typeof gearSlots[number], label: string) {
+  return slot.base.includes(label) || (label === '抵抗封印等级' && slot.base.includes('抵抗封印命中等级'))
+}
 
 // 沿用旧版装备识图：先匹配名称和部位，再按类型、性别取 60 级示意图。
 export function equipmentIcon(slot: typeof gearSlots[number], asset?: Pick<CharacterAsset, 'name' | 'details'>) {

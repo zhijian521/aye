@@ -5,7 +5,7 @@ import type { CharacterProfile, CharacterStore } from '../../../contracts/charac
 import type { EconomyStore } from '../../../contracts/economy'
 import type { OcrEngine } from '../../../contracts/ocr'
 import { t } from '../../../localization'
-import { Button, Dialog, IconButton, SelectField, SurfacePanel, Tabs, TextField } from '../../../ui'
+import { Button, ConfirmDialog, Dialog, IconButton, SelectField, SurfacePanel, Tabs, TextField } from '../../../ui'
 import { CheckIcon, MinusIcon, PlusIcon } from '../../../ui/icons'
 import CharacterAssetPicker from './CharacterAssetPicker.vue'
 import CharacterAssetEditor from './CharacterAssetEditor.vue'
@@ -13,7 +13,8 @@ import CharacterExperience from './CharacterExperience.vue'
 import CharacterHeader from './CharacterHeader.vue'
 import CharacterImport from './CharacterImport.vue'
 import CharacterMetrics from './CharacterMetrics.vue'
-import { editAsset, type EditableAsset, type AssetGroup } from './assets'
+import { editAsset, isBlankAsset, sameAsset, type AssetGroup, type EditableAsset } from './assets'
+import { slotLabels } from './game-icons'
 import { createForm, validateForm } from './character-form'
 import type { AssetImport } from './ocr/asset-panels'
 import type { MetricImport } from './ocr/metric-import'
@@ -50,6 +51,8 @@ const title = computed(() => {
 })
 const index = computed(() => selectedIndex.value[assetGroup.value])
 const activeAsset = computed(() => form.value[assetGroup.value][index.value])
+const occupied = computed(() => form.value.equipment.map(row => row.slot))
+const replacement = shallowRef<{ rows: EditableAsset[]; focus: number; slots: string }>()
 const quickExperience = computed(() => quick.value && metricKey(quick.value) === metricKey(experienceFields[0]))
 const quickValue = computed({
   get: () => String(form.value.metrics.find(row => quick.value && metricKey(row) === metricKey(quick.value))?.value ?? ''),
@@ -58,6 +61,7 @@ const quickValue = computed({
 watch([editorPane, index], () => editorForm.value?.querySelector('.asset-scroll, .draft-card:not(.asset-panel)')?.scrollTo(0, 0), { flush: 'post' })
 
 function openEditor(profile?: CharacterProfile, pane = 'attrs') {
+  replacement.value = undefined
   selectedIndex.value = { equipment: 0, pets: 0 }
   quick.value = undefined
   editorPane.value = pane
@@ -72,10 +76,6 @@ function editItem(profile: CharacterProfile, pane: AssetGroup, index: number) {
   void selectAsset(index)
 }
 
-function isBlankAsset(row: EditableAsset) {
-  return !row.name && !row.details && !row.portrait && !row.skillsInput && (row.level == null || row.level === '')
-}
-
 async function addAsset(group: AssetGroup, slot = '') {
   const rows = form.value[group]
   // Switching between vacant slots should not leave a stack of required blank items.
@@ -85,7 +85,7 @@ async function addAsset(group: AssetGroup, slot = '') {
     await selectAsset(empty)
     return
   }
-  if (rows.length >= 30) {
+  if (group === 'pets' && rows.length >= 30) {
     saveError.value = t('fantasy.assets.limit')
     return
   }
@@ -121,25 +121,49 @@ function removeAsset() {
   const rows = form.value[assetGroup.value]
   rows.splice(index.value, 1)
   selectedIndex.value[assetGroup.value] = Math.max(0, Math.min(index.value, rows.length - 1))
-  void nextTick(() => editorForm.value?.querySelector<HTMLElement>('.asset-picker [aria-pressed="true"], .add-asset')?.focus())
+  void nextTick(() => {
+    const picker = editorForm.value?.querySelector('.asset-picker')
+    const target = picker?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? picker?.querySelector<HTMLElement>('.tiles button')
+    target?.focus()
+  })
 }
 
-function importAsset({ group, asset }: AssetImport) {
-  const rows = form.value[group]
-  const imported = editAsset(asset, group)
-  // 连续粘贴同一张图只定位原条目，不覆盖手工修改的数据。
-  const same = rows.findIndex(row => row.name === imported.name && row.slot === imported.slot && row.level === imported.level
-    && row.details === imported.details && row.portrait === imported.portrait && row.skillsInput === imported.skillsInput)
-  const empty = same >= 0 ? same : rows.findIndex(row => isBlankAsset(row) && (!row.slot || row.slot === imported.slot))
-  if (empty < 0 && rows.length >= 30) {
-    saveError.value = t('fantasy.assets.limit')
-    return
-  }
-  const index = empty < 0 ? rows.length : empty
-  if (same < 0) rows[index] = imported
+function applyAssets(group: AssetGroup, rows: EditableAsset[], focus: number) {
+  replacement.value = undefined
+  form.value[group] = rows
   editorPane.value = group
   saveError.value = ''
-  void selectAsset(index)
+  void selectAsset(focus)
+}
+
+function importAsset({ group, asset, paired }: AssetImport) {
+  // 在副本中按格子分配位置。双栏玉魄一起确认，取消不会留下半组数据。
+  const rows = [...form.value[group]]
+  const currentSlot = group === 'equipment' && editorPane.value === group ? activeAsset.value?.slot : undefined
+  const conflicts: string[] = []
+  let focus = -1
+  for (const item of paired ? [asset, paired] : [asset]) {
+    const imported = editAsset(item, group)
+    if (group === 'equipment' && !slotLabels[imported.slot]) {
+      saveError.value = t('fantasy.assets.chooseSlot')
+      return
+    }
+    let target = rows.findIndex(row => group === 'equipment' ? row.slot === imported.slot : sameAsset(row, imported))
+    if (target < 0) target = rows.findIndex(row => isBlankAsset(row) && row.slot !== paired?.slot)
+    if (target < 0) target = rows.length
+    if (group === 'pets' && target >= 30) {
+      saveError.value = t('fantasy.assets.limit')
+      return
+    }
+    const previous = rows[target]
+    if (!previous || !sameAsset(previous, imported)) {
+      if (previous && !isBlankAsset(previous)) conflicts.push(slotLabels[imported.slot])
+      rows[target] = imported
+    }
+    if (focus < 0 || imported.slot === currentSlot) focus = target
+  }
+  if (conflicts.length) replacement.value = { rows, focus, slots: conflicts.join('、') }
+  else applyAssets(group, rows, focus)
 }
 
 function applyChanges({ basics, metrics, pane }: MetricImport) {
@@ -216,7 +240,7 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
             </div>
             <CharacterHeader v-else-if="hasMetrics" :draft="form" preview />
             <CharacterMetrics v-if="hasMetrics" ref="metricBoard" editing :pane="editorPane" :school="form.school" :metrics="form.metrics" :disabled="saving" />
-            <CharacterAssetEditor v-else-if="activeAsset" :key="assetGroup" :row="activeAsset" :group="assetGroup" :n="index + 1" :disabled="saving" @remove="removeAsset" />
+            <CharacterAssetEditor v-else-if="activeAsset" :key="assetGroup" :row="activeAsset" :group="assetGroup" :occupied="occupied" :n="index + 1" :disabled="saving" @remove="removeAsset" />
             <p v-else class="no-asset">{{ t('fantasy.roster.noRecords', { section: t(assetGroup === 'pets' ? 'fantasy.roster.pets' : 'fantasy.roster.equipment') }) }}</p>
           </SurfacePanel>
         </Tabs>
@@ -234,6 +258,10 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
       </div>
     </template>
   </Dialog>
+  <ConfirmDialog v-if="replacement" :open="true" :title="t('fantasy.assets.replaceTitle')"
+    :description="t('fantasy.assets.replaceHint', { slots: replacement.slots })" :confirm-label="t('fantasy.assets.replace')"
+    :cancel-label="t('common.cancel')" :close-label="t('common.closeDialog')" @update:open="replacement = undefined"
+    @confirm="applyAssets('equipment', replacement.rows, replacement.focus)" />
 </template>
 
 <style scoped>

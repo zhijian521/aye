@@ -3,12 +3,12 @@ import { computed, ref } from 'vue'
 
 import type { EconomyStore } from '../../../contracts/economy'
 import { t } from '../../../localization'
-import { Button, IconButton, vTooltip } from '../../../ui'
+import { Button, vTooltip } from '../../../ui'
 import { ArchiveIcon, PlusIcon } from '../../../ui/icons'
 import CharacterGearPreview from './CharacterGearPreview.vue'
 import CharacterIcon from './CharacterIcon.vue'
 import CharacterStockPicker from './CharacterStockPicker.vue'
-import { cleanAsset, type AssetGroup, type EditableAsset } from './assets'
+import { cleanAsset, isBlankAsset, type AssetGroup, type EditableAsset } from './assets'
 import { equipmentIcon, gearSlots, petIcon } from './game-icons'
 import rules from './icon-catalog/character-rules.json' with { type: 'json' }
 import type { AssetImport } from './ocr/asset-panels'
@@ -26,7 +26,6 @@ const pets = computed(() => props.group === 'pets')
 const orderedSlots = rules.gear.slots.map(({ name }) => gearSlots.find(slot => slot.name === name)!)
 const slots = computed(() => {
   if (pets.value) return []
-  // 卡片按部位显示最后一件，同部位其余装备在下方单独选择。
   const indexes = new Map(props.rows.map((row, index) => [row.slot, index]))
   return orderedSlots.map(slot => {
     const index = indexes.get(slot.id) ?? -1
@@ -36,13 +35,12 @@ const slots = computed(() => {
 })
 const title = computed(() => pets.value
   ? t('fantasy.assets.count', { label: t('fantasy.roster.pets'), n: props.rows.length })
-  : t('fantasy.assets.equipSlots', { n: slots.value.filter(cell => cell.index >= 0).length, total: slots.value.length }))
+  : t('fantasy.assets.equipSlots', { n: props.rows.filter(row => !isBlankAsset(row)).length, total: slots.value.length }))
 const cells = computed(() => {
-  const occupied = new Set(slots.value.map(cell => cell.index))
-  const label = t(pets.value ? 'fantasy.roster.pets' : 'fantasy.roster.equipment')
-  return [...slots.value, ...props.rows.flatMap((row, index) => occupied.has(index) ? [] : [{
-    index, slot: '', name: row.name || `${label} ${index + 1}`, image: pets.value ? petIcon(row) : undefined,
-  }])]
+  if (!pets.value) return slots.value
+  return props.rows.map((row, index) => ({
+    index, slot: '', name: row.name || `${t('fantasy.roster.pets')} ${index + 1}`, image: petIcon(row),
+  }))
 })
 </script>
 
@@ -50,8 +48,6 @@ const cells = computed(() => {
   <section class="asset-picker" :class="{ pets }">
     <div class="picker-title">
       <span>{{ title }}</span>
-      <IconButton v-if="!pets" class="add-asset" size="sm" :icon="PlusIcon" :label="t('fantasy.assets.addGear')"
-        :disabled="disabled || rows.length >= 30" @click="emit('add')" />
       <Button v-if="listStock" size="sm" aria-haspopup="dialog" :disabled="disabled" @click="stockOpen = true">
         <template #icon><ArchiveIcon class="zj-icon" /></template>{{ t('nav.warehouse') }}
       </Button>
@@ -61,9 +57,9 @@ const cells = computed(() => {
         :asset="!pets && cell.index >= 0 ? cleanAsset(rows[cell.index]) : undefined">
         <button v-bind="triggerAttrs" type="button" v-tooltip="pets || cell.index < 0 ? cell.name : undefined" :aria-pressed="cell.index === selected"
           :aria-label="cell.index < 0 ? t('fantasy.assets.enter', { slot: cell.name }) : cell.name" :class="{ vacant: cell.index < 0 }"
-          :disabled="disabled || (cell.index < 0 && rows.length >= 30)" @click="cell.index < 0 ? emit('add', cell.slot) : emit('select', cell.index)">
+          :disabled="disabled" @click="cell.index < 0 ? emit('add', cell.slot) : emit('select', cell.index)">
           <span class="tile-image"><CharacterIcon :src="cell.image" :fallback="Array.from(cell.name)[0]" width="46" height="46" /></span>
-          <span v-if="pets || !cell.slot" class="caption">{{ cell.name }}</span>
+          <span v-if="pets" class="caption">{{ cell.name }}</span>
         </button>
       </CharacterGearPreview>
       <button v-if="pets" class="add-asset" type="button" :disabled="disabled || rows.length >= 30"

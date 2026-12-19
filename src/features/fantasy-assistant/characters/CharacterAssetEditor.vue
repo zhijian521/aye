@@ -14,7 +14,7 @@ import CharacterIcon from './CharacterIcon.vue'
 import CharacterPetPicker from './CharacterPetPicker.vue'
 import { equipmentIcon, gearOptions, gearSlots, petIcon, petSkillIcon, portraitName, portraitOptions } from './game-icons'
 
-const props = defineProps<{ row: EditableAsset; group: AssetGroup; n: number; disabled: boolean }>()
+const props = defineProps<{ row: EditableAsset; group: AssetGroup; n: number; disabled: boolean; occupied: string[] }>()
 const emit = defineEmits<{ remove: [] }>()
 const pet = computed(() => props.group === 'pets')
 const details = useAssetFields(() => props.row)
@@ -24,7 +24,8 @@ const sections = computed(() => slot.value && !pet.value ? gearSections(slot.val
 const actions = computed(() => sections.value.filter(section =>
   !section.fixed && !['upgrade', 'refine', 'socket', 'ambush'].includes(section.key) && section.options.length > 0))
 const icon = computed(() => pet.value ? petIcon(props.row) : slot.value && equipmentIcon(slot.value, props.row))
-const parts = computed(() => [{ value: '', label: t('fantasy.assets.noPart') }, ...gearSlots.map(s => ({ value: s.id, label: s.name }))])
+const parts = computed(() => gearSlots.filter(s => s.id === props.row.slot || !props.occupied.includes(s.id))
+  .map(s => ({ value: s.id, label: s.name })))
 const portraits = computed(() => {
   const current = props.row.portrait
   const extra = current && !portraitOptions.some(option => option.value === current)
@@ -135,7 +136,6 @@ function choose(name: string, level?: number) {
         </div>
       </template>
       <template v-else>
-        <SelectField v-if="!slot" v-model="row.slot" :label="t('fantasy.assets.part', { n })" :options="parts" />
         <CharacterGearFields :sections="sections" :details="details" />
         <TextareaField :model-value="details.value('备注')" :label="t('fantasy.assets.note')" :rows="2"
           @update:model-value="details.set('备注', $event)" />

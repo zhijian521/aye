@@ -1,6 +1,7 @@
 import type { CharacterDraft } from '../../../contracts/characters'
 import { t } from '../../../localization'
-import { cleanAsset, editAsset, type EditableAsset } from './assets'
+import { cleanAsset, editAsset, isBlankAsset, sameAsset, type EditableAsset } from './assets'
+import { equippedGear } from './game-icons'
 import { metricKey, metricLimit, metricPanes, type MetricInput, type MetricKey } from './metrics'
 
 type EditableDraft = Omit<CharacterDraft, 'level' | 'metrics' | 'equipment' | 'pets'> & {
@@ -20,7 +21,7 @@ export function createForm(draft?: CharacterDraft): EditableDraft {
   return {
     ...draft, gameId: draft.gameId ?? '', guild: draft.guild ?? '',
     metrics: draft.metrics.map(row => ({ ...row })),
-    equipment: draft.equipment.map(item => editAsset(item)), pets: draft.pets.map(item => editAsset(item, 'pets')),
+    equipment: equippedGear(draft.equipment).map(item => editAsset(item)), pets: draft.pets.map(item => editAsset(item, 'pets')),
   }
 }
 
@@ -60,9 +61,11 @@ export function validateForm(form: EditableDraft, original?: CharacterDraft): Fo
       return { error: t('fantasy.metrics.invalid', { name: metric.name, limit }), ...focus }
     }
   }
-  const assets = { equipment: form.equipment.map(cleanAsset), pets: form.pets.map(cleanAsset) }
+  const assets: Pick<CharacterDraft, 'equipment' | 'pets'> = { equipment: [], pets: [] }
   for (const pane of ['equipment', 'pets'] as const) {
-    for (const [assetIndex, item] of assets[pane].entries()) {
+    for (const [assetIndex, row] of form[pane].entries()) {
+      if (pane === 'equipment' && isBlankAsset(row)) continue
+      const item = cleanAsset(row)
       const focus = { pane, assetIndex }
       if (!item.name) return { error: t('fantasy.roster.required'), ...focus }
       if (Array.from(item.details).length > 1000) return { error: t('fantasy.assets.detailsLimit'), ...focus }
@@ -72,6 +75,15 @@ export function validateForm(form: EditableDraft, original?: CharacterDraft): Fo
       if (item.skills && (item.skills.length > 40 || item.skills.some(skill => [...skill].length > 60))) {
         return { error: t('fantasy.roster.skillLimit'), ...focus }
       }
+      assets[pane].push(item)
+    }
+  }
+  // 比较尚未 trim 的草稿，避免旧详情末尾的空行触发装备清理。
+  if (original) {
+    const previous = equippedGear(original.equipment)
+    const current = form.equipment.filter(row => !isBlankAsset(row))
+    if (current.length === previous.length && current.every((row, i) => sameAsset(row, editAsset(previous[i])))) {
+      assets.equipment = original.equipment
     }
   }
   return { draft: {

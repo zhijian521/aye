@@ -12,6 +12,7 @@ const props = defineProps<{ sections: GearSection[]; details: AssetFields }>()
 const visible = computed(() => props.sections.filter(group => group.rows.length))
 
 function change(section: GearSection, field: AssetField, patch: Partial<AssetField>) {
+  if (section.key === '钟灵石') patch.label = '钟灵石'
   const { fields, append, update } = props.details
   const target = fields.value.includes(field) ? field : append(field.label, section.fixed ? undefined : 'base')
   update(target, patch)
@@ -31,8 +32,8 @@ function nameOptions(section: GearSection, label: string) {
         <span v-if="group.fixed" class="fixed-label">{{ field.label }}</span>
         <SelectField v-else-if="!group.effect" :model-value="field.label" :options="nameOptions(group, field.label)"
           :label="t('fantasy.assets.statName', { label: group.title })" truncate @update:model-value="change(group, field, { label: $event })" />
-        <input class="zj-field-control property-value" :value="field.value" :aria-label="field.label"
-          :list="field.label === '特技' ? 'gear-actives' : field.label === '特效' ? 'gear-specials' : undefined"
+        <input class="zj-field-control property-value" :value="field.value" :aria-label="group.effect ? group.title : field.label"
+          :list="group.key === '特技' ? 'gear-actives' : group.key === '特效' ? 'gear-specials' : undefined"
           @input="change(group, field, { value: ($event.target as HTMLInputElement).value })" />
         <span v-if="group.bonus || field.extra != null" class="extra-value">[<input class="zj-field-control" :value="field.extra"
           :aria-label="t('fantasy.assets.bonus', { label: field.label })"
@@ -57,7 +58,7 @@ h3 {
   border-radius: 99px;
   background: color-mix(in srgb, currentColor 13%, transparent);
 }
-[data-section="gem"], [data-section="特效"] { --tone: var(--zj-status-warning-ink); }
+[data-section="gem"], [data-section="特效"], [data-section="钟灵石"] { --tone: var(--zj-status-warning-ink); }
 [data-section="套装"], [data-section="trait"] { --tone: var(--zj-focus); }
 [data-section="upgrade"], [data-section="refine"], [data-section="socket"], [data-section="melt"], [data-section="extra"] { --tone: var(--zj-status-success-ink); }
 [data-section="特技"] { --tone: var(--zj-status-danger-ink); }

@@ -1,7 +1,7 @@
 import { characterMetricGroups, type CharacterDraft } from '../../../contracts/characters'
 import { t } from '../../../localization'
 import { assetSummary } from './assets'
-import { equipmentIcon, gearSlots, metricIcon, petIcon } from './game-icons'
+import { equippedGear, equipmentIcon, gearSlots, metricIcon, petIcon } from './game-icons'
 
 interface Cell { text: string; icon?: string }
 interface Section { title: string; columns: number; cells: Cell[] }
@@ -12,7 +12,7 @@ function sections(draft: CharacterDraft): Section[] {
     title: group.label, columns: 3,
     cells: draft.metrics.filter(m => m.group === group.value).map(m => ({ text: `${m.name}  ${m.value}`, icon: metricIcon(m) })),
   }))
-  const gear = draft.equipment.map(({ name, slot, level }) => {
+  const gear = equippedGear(draft.equipment).map(({ name, slot, level }) => {
     const part = gearSlots.find(s => s.id === slot)
     const item = { name, slot, level, details: '' }
     return { text: [name, assetSummary(item)].filter(Boolean).join(' · '), icon: part && equipmentIcon(part, item) }

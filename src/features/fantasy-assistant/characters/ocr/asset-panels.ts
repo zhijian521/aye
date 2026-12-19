@@ -1,63 +1,11 @@
 import type { CharacterAsset } from '../../../../contracts/characters'
-import type { OcrEngine } from '../../../../contracts/ocr'
 import { petPortraitIcons, petSkillIcons } from '../../game-asset-catalog'
 import { petHealth } from '../asset-readouts'
-import { gearOptions, gearSlots } from '../game-icons'
 import { findTiles, matchIcons } from './icon-matcher'
-import { gearText, readDetail } from './image'
-import { center, type Block } from './panels'
+import type { Block } from './panels'
 
-export type AssetImport = { group: 'equipment' | 'pets'; asset: CharacterAsset }
+export type AssetImport = { group: 'equipment' | 'pets'; asset: CharacterAsset; paired?: CharacterAsset }
 const rowText = (row: Block[]) => row.map(b => b.text).join('')
-
-export function equipmentTitle(rows: Block[][]) {
-  for (const block of rows.slice(0, 5).flat()) {
-    const slots = gearSlots.filter(slot => gearOptions(slot.id).some(entry => entry.name === block.text))
-    if (slots.length === 1) return { name: block.text, slot: slots[0].id, block }
-  }
-}
-
-export async function equipment(rows: Block[][], title: NonNullable<ReturnType<typeof equipmentTitle>>,
-  image: ImageData, engine: OcrEngine): Promise<AssetImport> {
-  const { name, slot, block } = title
-  const mask = (await gearText(image, engine).catch(() => [])).flat()
-  const details: string[] = []
-  let level: number | undefined
-  let suit = false
-  let retries = 0
-  for (const row of rows) {
-    const relevant = row.filter(b => b.x >= block.x - block.height)
-    if (!relevant.length) continue
-    let raw = rowText(relevant)
-    const second = mask.filter(b => b.x >= block.x - block.height && Math.abs(center(b) - center(relevant[0])) < b.height * .6)
-    const alternate = rowText(second)
-    const rank = /^等级:?(\d{1,3})/.exec(raw)
-    if (rank && Number(rank[1]) <= 200) level = Number(rank[1])
-    if (level == null) continue
-    const bonus = /^([\u4e00-\u9fff]{1,3})([+-]\d+)$/.exec(raw)
-    if (bonus && retries < 4 && !/^(力量|体质|敏捷|耐力|魔力|速度|伤害|防御|命中|气血)$/.test(bonus[1])) {
-      retries++
-      const retry = await readDetail(image, relevant[0], engine).catch(() => '')
-      if (/^(力量|体质|敏捷|耐力|魔力)[+-]\d+$/.test(retry) && retry.endsWith(bonus[2])) raw = retry
-    }
-    const element = /五行:?(金|木|水|火|土)/.exec(raw)
-    if (element) details.push(`五行：${element[1]}`)
-    if (/制造者/.test(raw)) break
-    if (/套装效果/.test(raw)) { suit = true; continue }
-    const text = raw.replace(/^防脚(?=\+)/, alternate.startsWith('防御') ? '防御' : '防脚')
-      .replace(/节中(?=\+)/, '命中').replace(/^炼等级(?=\d)/, '锻炼等级').replace('镶宝石', '镶嵌宝石')
-      .replace(/(?<=\+)了(?=\(已生效\))/, '7').replace(/^(防御)(?=\d+\[)/, '$1+')
-    for (const [, label, amount, bonus] of text.matchAll(/(抵抗封印等级|气血回复效果|法术防御|法术伤害|伤害|命中|气血|魔法|速度|防御|灵力|力量|敏捷|耐力|体质|魔力|躲避|固伤)([+-]\d+)(?:\[([+-]\d+)\]?)?/g)) {
-      details.push(`${suit ? '套装效果：' : ''}${label}${suit ? '' : '：'}${amount}${bonus ? ` [${bonus}]` : ''}`)
-    }
-    for (const [, label, value] of text.matchAll(/(耐久度|锻炼等级|精炼等级|开运孔数):?(\d+(?:孔\/?\d+孔)?)/g)) {
-      details.push(`${label.replace('等级', '')}：${value.replace(/孔(?=\d)/, '孔/')}`)
-    }
-    const extra = /(特技|特效|镶嵌宝石|套装):?(.+)/.exec(text)
-    if (extra) details.push(`${extra[1]}：${extra[2]}`)
-  }
-  return { group: 'equipment', asset: { name, level, slot, details: details.join('\n') } }
-}
 
 function highlighted(box: Block, image: ImageData) {
   let blue = 0

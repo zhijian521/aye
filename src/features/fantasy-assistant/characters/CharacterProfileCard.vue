@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { useTemplateRef, watch } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 
 import type { CharacterDraft } from '../../../contracts/characters'
 import { t } from '../../../localization'
 import { Button, SurfacePanel, Tabs, type TabItem } from '../../../ui'
 import { PlusIcon } from '../../../ui/icons'
 import type { AssetGroup } from './assets'
+import { equippedGear } from './game-icons'
 import CharacterEquipmentBoard from './CharacterEquipmentBoard.vue'
 import CharacterHeader from './CharacterHeader.vue'
 import CharacterMetrics from './CharacterMetrics.vue'
@@ -21,6 +22,7 @@ const emit = defineEmits<{
   editMetric: [field: MetricKey]
 }>()
 const tabs = useTemplateRef<InstanceType<typeof Tabs>>('tabs')
+const equipment = computed(() => equippedGear(props.draft.equipment))
 watch(pane, () => {
   const root = tabs.value?.$el as HTMLElement | undefined
   root?.querySelector<HTMLElement>('[role="tabpanel"]')?.scrollTo(0, 0)
@@ -34,8 +36,8 @@ watch(pane, () => {
     <Tabs ref="tabs" v-model="pane" class="profile-tabs" variant="compact" :items="panes"
       :label="t('fantasy.roster.sections', { name: label })" v-slot="{ active }">
       <div class="character-pane">
-        <CharacterEquipmentBoard v-if="active.id === 'equipment'" :equipment="draft.equipment"
-          @inspect="emit('editAsset', 'equipment', props.draft.equipment.indexOf($event))" @add="emit('addAsset', 'equipment', $event)" />
+        <CharacterEquipmentBoard v-if="active.id === 'equipment'" :equipment="equipment"
+          @inspect="emit('editAsset', 'equipment', equipment.indexOf($event))" @add="emit('addAsset', 'equipment', $event)" />
         <template v-else-if="active.id === 'pets'">
           <Button size="sm" class="add-pet" :disabled="draft.pets.length >= 30" aria-haspopup="dialog" @click="emit('addAsset', 'pets')">
             <template #icon><PlusIcon class="zj-icon" /></template>{{ t('fantasy.assets.addPet') }}

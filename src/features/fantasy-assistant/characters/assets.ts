@@ -19,6 +19,15 @@ export function editAsset(asset?: CharacterAsset, group: AssetGroup = 'equipment
     level: asset?.level ?? null, skillsInput: asset?.skills?.join('、') ?? '', portrait: asset?.portrait ?? '' }
 }
 
+export function isBlankAsset(row: EditableAsset) {
+  return !row.name && !row.details && !row.portrait && !row.skillsInput && (row.level == null || row.level === '')
+}
+
+export function sameAsset(row: EditableAsset, other: EditableAsset) {
+  return row.name === other.name && row.slot === other.slot && row.level === other.level
+    && row.details === other.details && row.portrait === other.portrait && row.skillsInput === other.skillsInput
+}
+
 export function skillNames(input: string) {
   return [...new Set(input.split(/[、，,；;\n]/).map(skill => skill.trim()).filter(Boolean))]
 }

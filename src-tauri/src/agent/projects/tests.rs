@@ -24,7 +24,7 @@ pub(super) fn git(root: &Path, args: &[&str]) {
 fn reads_staged_working_and_untracked_changes_without_running_repository_filters() {
     let temp = tempdir().unwrap();
     let root = directory(temp.path()).unwrap();
-    git(&root, &["init", "-q"]);
+    git(&root, &["init", "-q", "-b", "fixture-main"]);
     fs::write(root.join("tracked.txt"), "original\n").unwrap();
     git(&root, &["add", "tracked.txt"]);
     git(
@@ -41,7 +41,7 @@ fn reads_staged_working_and_untracked_changes_without_running_repository_filters
     );
     assert_eq!(
         to_value(inspect(&root)).unwrap(),
-        json!({"state":"changes","changes":[],"truncated":false})
+        json!({"state":"changes","branch":"fixture-main","changes":[],"truncated":false})
     );
 
     fs::write(root.join("tracked.txt"), "staged\n").unwrap();
@@ -64,7 +64,7 @@ fn reads_staged_working_and_untracked_changes_without_running_repository_filters
     let index = fs::read(root.join(".git/index")).unwrap();
     assert_eq!(
         to_value(inspect(&root)).unwrap(),
-        json!({"state":"changes","changes":[
+        json!({"state":"changes","branch":"fixture-main","changes":[
             {"path":"tracked.txt","staged":true,"working":true,"untracked":false},
             {"path":"untracked.txt","staged":false,"working":false,"untracked":true}
         ],"truncated":false})
@@ -269,4 +269,33 @@ fn remembers_only_current_owners_projects_and_validates_service_on_save() {
             .is_empty()
     );
     assert_eq!(catalog(&db, "guest").unwrap().projects.len(), 1);
+}
+
+#[test]
+fn new_project_engine_is_local_to_the_owner_and_survives_reopen() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("agent.sqlite3");
+    {
+        let db = open(&file).unwrap();
+        assert_eq!(
+            catalog(&db, "alice").unwrap().engine,
+            work::EngineKind::Opencode
+        );
+        save_engine(&db, "alice", work::EngineKind::Codex).unwrap();
+    }
+    let db = open(&file).unwrap();
+    assert_eq!(
+        catalog(&db, "alice").unwrap().engine,
+        work::EngineKind::Codex
+    );
+    assert_eq!(
+        catalog(&db, "guest").unwrap().engine,
+        work::EngineKind::Opencode
+    );
+    save_engine(&db, "alice", work::EngineKind::Opencode).unwrap();
+    assert_eq!(
+        catalog(&db, "alice").unwrap().engine,
+        work::EngineKind::Opencode
+    );
+    assert!(serde_json::from_str::<work::EngineKind>("\"unknown\"").is_err());
 }

@@ -17,7 +17,8 @@ use windows::Win32::{
     },
 };
 
-const MAX_FILE: usize = 32 * 1024;
+const MAX_FILE: usize = 512 * 1024;
+const MAX_ATTACHMENT: usize = 32 * 1024;
 const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
 const FILE_SHARE_READ: u32 = 1;
 
@@ -97,11 +98,17 @@ fn valid_component(part: &str) -> bool {
             .chars()
             .any(|c| c.is_control() || "<>:\"|?*".contains(c))
         && !matches!(stem, "con" | "prn" | "aux" | "nul")
-        && !stem.starts_with("com")
-        && !stem.starts_with("lpt")
+        && !["com", "lpt"].iter().any(|prefix| {
+            stem.strip_prefix(prefix).is_some_and(|number| {
+                matches!(
+                    number,
+                    "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                )
+            })
+        })
         && !matches!(
-            lower.as_str(),
-            "credentials" | "secrets" | "id_rsa" | "id_ed25519"
+            stem,
+            "credentials" | "secrets" | "id_rsa" | "id_ed25519" | "id_ecdsa" | "id_dsa"
         )
         && ![".key", ".pem", ".pfx", ".p12"]
             .iter()
@@ -133,7 +140,7 @@ impl Workspace {
         })
     }
 
-    pub fn file(&mut self, path: &str, writing: bool) -> Result<ProjectFile, Failure> {
+    fn resolve(&mut self, path: &str) -> Result<PathBuf, Failure> {
         let path = paths(vec![path.to_owned()])?
             .pop()
             .ok_or(Failure::InvalidInput)?;
@@ -147,9 +154,34 @@ impl Workspace {
                     .hold(&absolute)
                     .map_err(|_| Failure::Boundary)?;
                 check_path(handle, &self.root, &absolute)?;
+                if absolute.join(".git").try_exists().unwrap_or(true) {
+                    return Err(Failure::Boundary);
+                }
             }
         }
+        Ok(absolute)
+    }
+
+    pub fn vacant(&mut self, path: &str) -> Result<(), Failure> {
+        let absolute = self.resolve(path)?;
+        match std::fs::symlink_metadata(absolute) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            _ => Err(Failure::Conflict),
+        }
+    }
+
+    pub fn file(&mut self, path: &str, writing: bool) -> Result<ProjectFile, Failure> {
+        self.open_file(path, writing, false)
+    }
+
+    pub fn create(&mut self, path: &str) -> Result<ProjectFile, Failure> {
+        self.open_file(path, true, true)
+    }
+
+    fn open_file(&mut self, path: &str, writing: bool, new: bool) -> Result<ProjectFile, Failure> {
+        let absolute = self.resolve(path)?;
         let handle = OpenOptions::new()
+            .create_new(new)
             .read(true)
             .write(writing)
             .share_mode(if writing { 0 } else { FILE_SHARE_READ })
@@ -250,4 +282,180 @@ pub(super) fn inspect_receipt(workspace: &mut Workspace, edit: &Edit) -> FileSta
     } else {
         FileState::Changed
     }
+}
+
+#[derive(serde::Serialize)]
+pub struct Candidate {
+    pub(super) path: String,
+    pub(super) size: u64,
+}
+
+// Only names and sizes leave this scan. Reopen every selected file through Workspace::file.
+pub(super) fn candidates(root: &Path) -> Result<Vec<Candidate>, Failure> {
+    let mut entries = scan(root, true)?;
+    entries.retain(|file| {
+        file.size
+            <= if file.path.to_ascii_lowercase().ends_with(".wasm") {
+                super::verify::MAX_MODULE as u64
+            } else {
+                MAX_ATTACHMENT as u64
+            }
+    });
+    Ok(entries)
+}
+
+pub(super) fn index(root: &Path) -> Result<Vec<Candidate>, Failure> {
+    scan(root, false)
+}
+
+fn scan(root: &Path, include_tests: bool) -> Result<Vec<Candidate>, Failure> {
+    let mut workspace = Workspace::open(root)?;
+    let mut entries = vec![];
+    let mut remaining = 12_000;
+    collect(
+        &mut workspace,
+        root,
+        0,
+        &mut remaining,
+        &mut entries,
+        include_tests,
+    )?;
+    entries.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(entries)
+}
+
+fn collect(
+    workspace: &mut Workspace,
+    path: &Path,
+    depth: usize,
+    remaining: &mut usize,
+    out: &mut Vec<Candidate>,
+    include_tests: bool,
+) -> Result<(), Failure> {
+    if depth > 10 || *remaining == 0 || out.len() >= 2000 {
+        return Ok(());
+    }
+    if depth > 0 {
+        let mut guard = DirectoryBoundary::default();
+        let Ok(handle) = guard.hold(path) else {
+            return Ok(());
+        };
+        check_path(handle, &workspace.root, path)?;
+        if path.join(".git").try_exists().unwrap_or(true) {
+            return Ok(());
+        }
+        return children(workspace, path, depth, remaining, out, include_tests);
+    }
+    children(workspace, path, depth, remaining, out, include_tests)
+}
+
+fn eligible(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    valid_component(name)
+        && !matches!(
+            lower.as_str(),
+            "node_modules"
+                | "dist"
+                | "target"
+                | "vendor"
+                | "build"
+                | "coverage"
+                | "__pycache__"
+                | "out"
+        )
+        && !["secret", "credential", "token", "password", "private_key"]
+            .iter()
+            .any(|s| lower.contains(s))
+}
+
+pub(super) fn can_create(path: &str) -> bool {
+    path.split('/').all(eligible)
+        && matches!(
+            path.rsplit('.').next(),
+            Some(
+                "md" | "txt"
+                    | "json"
+                    | "ts"
+                    | "tsx"
+                    | "js"
+                    | "jsx"
+                    | "mjs"
+                    | "html"
+                    | "css"
+                    | "scss"
+                    | "vue"
+                    | "rs"
+                    | "py"
+                    | "go"
+                    | "c"
+                    | "cpp"
+                    | "h"
+                    | "java"
+                    | "cs"
+                    | "toml"
+                    | "yaml"
+                    | "yml"
+                    | "svelte"
+                    | "swift"
+                    | "kt"
+                    | "sql"
+            )
+        )
+}
+
+fn children(
+    workspace: &mut Workspace,
+    path: &Path,
+    depth: usize,
+    remaining: &mut usize,
+    out: &mut Vec<Candidate>,
+    include_tests: bool,
+) -> Result<(), Failure> {
+    let Ok(list) = std::fs::read_dir(path) else {
+        return Ok(());
+    };
+    for entry in list {
+        if *remaining == 0 || out.len() >= 2000 {
+            break;
+        }
+        *remaining -= 1;
+        let Ok(entry) = entry else { continue };
+        let absolute = entry.path();
+        let Some(name) = absolute.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let lower = name.to_ascii_lowercase();
+        if !eligible(name) {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else { continue };
+        if is_link(&meta) {
+            continue;
+        }
+        if meta.is_dir() {
+            collect(
+                workspace,
+                &absolute,
+                depth + 1,
+                remaining,
+                out,
+                include_tests,
+            )?;
+        } else if meta.is_file()
+            && meta.len() <= MAX_FILE as u64
+            && (can_create(&lower) || (include_tests && lower.ends_with(".wasm")))
+        {
+            let relative = absolute
+                .strip_prefix(&workspace.root)
+                .map_err(|_| Failure::Boundary)?;
+            let path = relative.to_string_lossy().replace('\\', "/");
+            if path.len() <= 240 && path.trim() == path {
+                out.push(Candidate {
+                    path,
+                    size: meta.len(),
+                });
+            }
+        }
+    }
+    Ok(())
 }

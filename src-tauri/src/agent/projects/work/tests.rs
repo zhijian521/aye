@@ -49,6 +49,12 @@ impl Fixture {
         let project =
             super::super::remember(&db, "guest", self.directory.to_str().unwrap()).unwrap();
         let input = WorkInput {
+            engine: EngineKind::Codex,
+            enqueue: false,
+            access: Access::Selected,
+            permission: Permission::Ask,
+            choice: None,
+            parent_id: None,
             project_id: project.id,
             objective: "Correct the expected number".into(),
             paths: vec!["number.txt".into()],
@@ -296,6 +302,12 @@ fn serializes_directory_ownership_and_recovers_missing_receipts_without_replay()
     let same = prepare(
         &f.scope,
         WorkInput {
+            engine: EngineKind::Codex,
+            enqueue: false,
+            access: Access::Selected,
+            permission: Permission::Ask,
+            choice: None,
+            parent_id: None,
             project_id: second_project.id,
             objective: "same project".into(),
             paths: vec!["notes.txt".into()],
@@ -336,7 +348,7 @@ fn interrupted_partial_write_exposes_full_original_only_when_rechecked() {
     work.edits[0].backup = Some(prepared[0].before.clone());
     finish(&mut work, Status::Editing, None);
     save(&db, "guest", &work).unwrap();
-    prepared[0].file.write("partial").unwrap();
+    prepared[0].file.as_mut().unwrap().write("partial").unwrap();
     drop(prepared);
     drop(workspace);
     let mut work = get(&db, "guest", &work.id).unwrap();
@@ -416,6 +428,12 @@ fn reopens_interrupted_work_and_runs_different_directories_independently() {
     let (other, _, _, other_lock) = prepare(
         &f.scope,
         WorkInput {
+            engine: EngineKind::Codex,
+            enqueue: false,
+            access: Access::Selected,
+            permission: Permission::Ask,
+            choice: None,
+            parent_id: None,
             project_id: project.id,
             objective: "Run independently".into(),
             paths: vec!["number.txt".into()],
@@ -436,4 +454,825 @@ fn reopens_interrupted_work_and_runs_different_directories_independently() {
         Status::Planning
     );
     drop(other_lock);
+}
+
+fn plan_file(f: &Fixture, name: &str, permission: Permission) -> Work {
+    let db = open(&f.scope).unwrap();
+    let project = super::super::remember(&db, "guest", f.directory.to_str().unwrap()).unwrap();
+    fs::write(f.directory.join(name), "result=0\r\n").unwrap();
+    let (work, sources, _, lock) = prepare(
+        &f.scope,
+        WorkInput {
+            engine: EngineKind::Codex,
+            enqueue: false,
+            access: Access::Selected,
+            project_id: project.id,
+            permission,
+            objective: "Update".into(),
+            paths: vec![name.into()],
+            choice: None,
+            parent_id: None,
+            check: Check::Written,
+        },
+    )
+    .unwrap();
+    let mut plan = proposal();
+    plan["edits"][0]["path"] = json!(name);
+    f.with_plan(work, sources, lock, plan)
+}
+
+fn advance(f: &Fixture, work: Work) -> Work {
+    let lock = lock_task(&f.scope, &work.id).unwrap();
+    permissions::advance(&f.scope, &f.client, &lock, work).unwrap()
+}
+
+#[test]
+fn permissions_gate_writes_and_verification_without_replaying_history() {
+    let f = Fixture::new();
+    let work = plan_file(&f, "notes.txt", Permission::Ask);
+    let (view, private) = encode(&work).unwrap();
+    let mut legacy: Value = serde_json::from_str(&view).unwrap();
+    legacy.as_object_mut().unwrap().remove("permission");
+    assert_eq!(
+        decode(&legacy.to_string(), &private).unwrap().permission,
+        Permission::Ask
+    );
+    let ask = advance(&f, work);
+    assert_eq!(ask.status, Status::AwaitingEdit);
+    let check = f.decide(&ask, Decision::Allow).unwrap();
+    assert_eq!(check.status, Status::AwaitingCheck);
+    fs::write(f.directory.join("notes.txt"), "newer version").unwrap();
+    let done = f.decide(&check, Decision::Allow).unwrap();
+    assert_eq!(done.status, Status::Failed);
+    assert_eq!(done.check_result.unwrap().output, CheckOutput::Changed);
+
+    for path in ["example.rs", "AGENTS.md", "CMakeLists.txt"] {
+        let review = advance(&f, plan_file(&f, path, Permission::Agent));
+        assert_eq!(review.status, Status::AwaitingEdit);
+        let done = f.decide(&review, Decision::Allow).unwrap();
+        assert_eq!(done.status, Status::Completed);
+        assert_eq!(done.check_result.unwrap().exit_code, 0);
+    }
+    for (path, permission) in [
+        ("README.md", Permission::Agent),
+        ("example.rs", Permission::Full),
+    ] {
+        let mut plan = plan_file(&f, path, permission);
+        recover(&f.scope, &open(&f.scope).unwrap(), &mut plan).unwrap();
+        assert_eq!(plan.status, Status::AwaitingEdit);
+        assert_eq!(
+            fs::read_to_string(f.directory.join(path)).unwrap(),
+            "result=0\r\n"
+        );
+        let done = advance(&f, plan);
+        assert_eq!(done.status, Status::Completed);
+        assert_eq!(done.check_result.unwrap().output, CheckOutput::Passed);
+        assert_eq!(
+            fs::read_to_string(f.directory.join(path)).unwrap(),
+            "result=1\r\n"
+        );
+    }
+}
+
+#[test]
+fn full_access_respects_changes_expiry_service_and_json_checks() {
+    let f = Fixture::new();
+    let work = plan_file(&f, "sample.json", Permission::Full);
+    let done = advance(&f, work);
+    assert_eq!(done.status, Status::Failed);
+    assert_eq!(done.check_result.unwrap().output, CheckOutput::InvalidJson);
+    let work = plan_file(&f, "example.rs", Permission::Full);
+    let file = f.directory.join("example.rs");
+    fs::write(&file, "external").unwrap();
+    assert_eq!(advance(&f, work).failure, Some(Failure::Conflict));
+    assert_eq!(fs::read_to_string(&file).unwrap(), "external");
+    let mut work = plan_file(&f, "example.rs", Permission::Full);
+    work.expires = 0;
+    let db = open(&f.scope).unwrap();
+    save(&db, "guest", &work).unwrap();
+    assert_eq!(advance(&f, work).status, Status::TimedOut);
+    let work = plan_file(&f, "example.rs", Permission::Full);
+    db.execute("UPDATE providers SET version=version+1", [])
+        .unwrap();
+    assert_eq!(advance(&f, work).failure, Some(Failure::Stale));
+    assert_eq!(fs::read_to_string(&file).unwrap(), "result=0\r\n");
+}
+
+#[test]
+fn continuations_use_the_current_engine_and_only_share_context_on_the_same_route() {
+    let f = Fixture::new();
+    let prior = advance(&f, plan_file(&f, "example.rs", Permission::Full));
+    let db = open(&f.scope).unwrap();
+    let version: u64 = db
+        .query_row("SELECT version FROM providers", [], |row| row.get(0))
+        .unwrap();
+    let draft = |version: u64, model: &str| {
+        serde_json::from_value(json!({
+        "projectId":prior.project_id, "objective":"Explain", "paths":[], "parentId":prior.id,
+        "check":{"type":"written"}, "choice":{"providerId":"service","model":model,"version":version,"effort":"high"}
+    })).unwrap()
+    };
+    assert_eq!(
+        prepare(&f.scope, draft(version, "unknown")).err(),
+        Some(Failure::InvalidInput)
+    );
+    assert_eq!(
+        prepare(&f.scope, draft(version + 1, "fixture")).err(),
+        Some(Failure::Stale)
+    );
+    let mut cross_engine: WorkInput = draft(version, "fixture");
+    assert_eq!(cross_engine.engine, EngineKind::Codex);
+    cross_engine.engine = EngineKind::Opencode;
+    let (next, sources, _, guard) = prepare(&f.scope, cross_engine).unwrap();
+    assert_eq!(next.engine, EngineKind::Opencode);
+    assert!(prompt(&next, &sources, Some(&prior))
+        .unwrap()
+        .contains("Correct the expected number"));
+    drop(guard);
+    f.decide(&next, Decision::Cancel).unwrap();
+    let mut legacy = serde_json::to_value(&prior).unwrap();
+    legacy.as_object_mut().unwrap().remove("engine");
+    assert_eq!(
+        serde_json::from_value::<Work>(legacy).unwrap().engine,
+        EngineKind::Codex
+    );
+    let (work, files, target, lock) = prepare(&f.scope, draft(version, "fixture")).unwrap();
+    assert_eq!(target.binding.profile.effort.as_deref(), Some("high"));
+    assert_eq!(work.permission, Permission::Ask);
+    assert!(prompt(&work, &files, Some(&prior))
+        .unwrap()
+        .contains("Correct the expected number"));
+    assert!(validate_plan(&proposal().to_string(), &files).is_err());
+    drop(lock);
+    f.decide(&work, Decision::Cancel).unwrap();
+    db.execute("UPDATE providers SET version=version+1", [])
+        .unwrap();
+    let (switched, inputs, _, _guard) = prepare(&f.scope, draft(version + 1, "fixture")).unwrap();
+    assert!(!prompt(&switched, &inputs, Some(&prior))
+        .unwrap()
+        .contains("Correct the expected number"));
+}
+
+#[test]
+fn project_file_index_omits_private_generated_and_nested_sources() {
+    let f = Fixture::new();
+    for dir in ["components", "node_modules", "dist", ".git", "nested/.git"] {
+        fs::create_dir_all(f.directory.join(dir)).unwrap();
+    }
+    for path in [
+        "components/composer.vue",
+        "node_modules/lib.ts",
+        "dist/index.js",
+        ".git/info.txt",
+        "private_key.json",
+        "secrets.json",
+        ".env.local",
+        "nested/example.rs",
+    ] {
+        fs::write(f.directory.join(path), "sample").unwrap();
+    }
+    fs::write(f.directory.join("large.txt"), vec![1; 32769]).unwrap();
+    fs::write(f.directory.join("test.wasm"), wasm_fixture()).unwrap();
+    assert!(files::index(&f.directory)
+        .unwrap()
+        .iter()
+        .all(|entry| entry.path != "test.wasm"));
+    let names = files::candidates(&f.directory)
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.path)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        [
+            "components/composer.vue",
+            "notes.txt",
+            "number.txt",
+            "test.wasm"
+        ]
+    );
+    for path in ["com1.txt", "LPT2.md", "secrets.json", "../external.txt"] {
+        assert!(files::paths(vec![path.into()]).is_err());
+    }
+    let mut workspace = files::Workspace::open(&f.directory).unwrap();
+    assert!(workspace.file("components/composer.vue", false).is_ok());
+    assert_eq!(
+        workspace.file("nested/example.rs", false).err(),
+        Some(Failure::Boundary)
+    );
+}
+
+#[test]
+fn history_keeps_roots_branches_pages_and_missing_parents_across_projects() {
+    let f = Fixture::new();
+    let (mut work, _, _lock) = f.start(Check::Written);
+    let db = open(&f.scope).unwrap();
+    let first = work.id.clone();
+    let project = work.project_id.clone();
+    for n in 1..=150 {
+        finish(&mut work, Status::Completed, None);
+        save(&db, "guest", &work).unwrap();
+        let parent = work.id.clone();
+        work.id = Uuid::new_v4().to_string();
+        work.objective = format!("turn-{n}");
+        work.parent_id = match n {
+            1..=99 => Some(parent),
+            100 => Some(first.clone()),
+            101 => Some("missing".into()),
+            _ => None,
+        };
+        if n > 101 {
+            work.project_id = "other".into();
+        }
+        insert(&db, "guest", &work).unwrap();
+    }
+    let query = history::Query {
+        search: Some("turn-53".into()),
+        ..Default::default()
+    };
+    let found = history::page(&db, "guest", query).unwrap();
+    assert_eq!(found.sessions.len(), 1);
+    let page = history::page(
+        &db,
+        "guest",
+        history::Query {
+            selected: Some(found.sessions[0].id.clone()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(page.thread.len(), 100);
+    let tail = history::page(
+        &db,
+        "guest",
+        history::Query {
+            selected: Some(found.sessions[0].id.clone()),
+            tail: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(tail.tail);
+    assert_eq!(tail.thread.len(), 1);
+    assert_eq!(tail.thread[0].id, found.sessions[0].id);
+    assert_eq!(page.thread[0].id, first);
+    assert_eq!(page.thread[99].objective, "turn-99");
+    assert_eq!(
+        page.sessions
+            .iter()
+            .filter(|s| s.root_id == first && s.objective == "Correct the expected number")
+            .count(),
+        2
+    );
+    assert!(page.sessions.iter().any(|s| s.objective == "turn-101"));
+    assert_eq!(page.more, vec!["other"]);
+    let second = history::page(
+        &db,
+        "guest",
+        history::Query {
+            project: Some("other".into()),
+            offset: 24,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(second.sessions.len(), 24);
+    assert!(history::page(
+        &db,
+        "other",
+        history::Query {
+            selected: Some(first),
+            ..Default::default()
+        }
+    )
+    .unwrap()
+    .thread
+    .is_empty());
+    clear_history(&db, "guest", &project).unwrap();
+    assert!(history::page(&db, "guest", Default::default())
+        .unwrap()
+        .sessions
+        .iter()
+        .all(|s| s.project_id == "other"));
+}
+
+#[test]
+fn scoped_patches_create_once_and_apply_disjoint_edits_without_losing_crlf() {
+    let f = Fixture::new();
+    let (mut work, sources, lock) = f.start(Check::Written);
+    let mut ws = files::Workspace::open(&f.directory).unwrap();
+    let proposed = json!({"steps":["adjust"],"edits":[
+        {"path":"number.txt","before":"result=","after":"value="},
+        {"path":"number.txt","before":"0","after":"1"},
+        {"path":"new.ts","before":"","after":"const a = 1;"}
+    ]})
+    .to_string();
+    assert!(validate_scoped(&proposed, &sources, Access::Read, None, Some(&mut ws)).is_err());
+    assert!(validate_plan(&proposed, &sources).is_err());
+    let (_, edits) =
+        validate_scoped(&proposed, &sources, Access::Develop, None, Some(&mut ws)).unwrap();
+    assert_eq!(edits.len(), 2);
+    work.access = Access::Develop;
+    work.edits = edits;
+    await_approval(&mut work, Status::AwaitingEdit);
+    save(&open(&f.scope).unwrap(), "guest", &work).unwrap();
+    drop(lock);
+    assert!(!f.directory.join("new.ts").exists());
+    let next = f.decide(&work, Decision::Allow).unwrap();
+    assert_eq!(next.status, Status::AwaitingCheck);
+    assert_eq!(
+        fs::read_to_string(f.directory.join("number.txt")).unwrap(),
+        "value=1\r\nuser edit stays\r\n"
+    );
+    assert_eq!(
+        fs::read_to_string(f.directory.join("new.ts")).unwrap(),
+        "const a = 1;"
+    );
+    assert_eq!(
+        f.decide(&next, Decision::Allow)
+            .unwrap()
+            .check_result
+            .unwrap()
+            .exit_code,
+        0
+    );
+    assert!(validate_scoped(&proposed, &sources, Access::Develop, None, Some(&mut ws)).is_err());
+    assert!(ws.create("new.ts").is_err());
+    for path in [
+        "../other.ts",
+        "node_modules/lib.ts",
+        "secrets.json",
+        ".git/config",
+        "lost/sub.ts",
+        "abc.cmd",
+    ] {
+        let proposed =
+            json!({"steps":["create"],"edits":[{"path":path,"before":"","after":"file"}]})
+                .to_string();
+        assert!(
+            validate_scoped(&proposed, &sources, Access::Develop, None, Some(&mut ws)).is_err()
+        );
+    }
+}
+
+#[test]
+fn scoped_edits_require_visible_text_and_reject_overlapping_matches() {
+    let f = Fixture::new();
+    let (_, sources, _) = f.start(Check::Written);
+    let visible = [("number.txt".into(), "user edit stays".into())];
+    assert!(validate_scoped(
+        &proposal().to_string(),
+        &sources,
+        Access::Develop,
+        Some(&visible),
+        None
+    )
+    .is_err());
+    let proposed = json!({"steps":["update"],"edits":[
+        {"path":"number.txt","before":"result=0","after":"test"},
+        {"path":"number.txt","before":"0","after":"1"}
+    ]})
+    .to_string();
+    assert!(validate_plan(&proposed, &sources).is_err());
+}
+
+#[test]
+#[ignore = "Signed Codex App Server with an isolated fixture and a local loopback endpoint"]
+fn local_codex_read_only_tools_return_only_requested_lines() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let f = Fixture::new();
+    let db = open(&f.scope).unwrap();
+    let project = super::super::remember(&db, "guest", f.directory.to_str().unwrap()).unwrap();
+    let version: u64 = db
+        .query_row(
+            "SELECT version FROM providers WHERE owner='guest'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let input=serde_json::from_value(json!({
+        "projectId":project.id,"objective":"Find the task flow","access":"read","paths":[],
+        "check":{"type":"written"},"choice":{"providerId":"service","model":"fixture","version":version}
+    })).unwrap();
+    let (work, sources, mut target, _lock) = prepare(&f.scope, input).unwrap();
+    let content = format!(
+        "{}\nSAVE_MARKER\nUNREQUESTED_CONTENT\n",
+        "padding".repeat(6000)
+    );
+    fs::write(f.directory.join("flow.ts"), &content).unwrap();
+    fs::write(f.directory.join("secrets.json"), "SENSITIVE_FIXTURE").unwrap();
+    let task = prompt(&work, &sources, None).unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    target.binding.profile.base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        for (index, reply) in [
+            json!({"tool":"find","query":"flow"}),
+            json!({"tool":"search","query":"SAVE_MARKER"}),
+            json!({"tool":"read","path":"flow.ts","start":2,"end":2}),
+            json!({"steps":["flow.ts:2"],"edits":[]}),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let (stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(7)))
+                .unwrap();
+            let mut req = BufReader::new(stream);
+            let mut lines = req
+                .by_ref()
+                .lines()
+                .map(|line| line.unwrap().to_lowercase());
+            assert!(lines.next().unwrap().starts_with("post /v1/responses "));
+            let len = lines
+                .take_while(|h| !h.is_empty())
+                .find_map(|h| {
+                    h.strip_prefix("content-length: ")
+                        .and_then(|v| v.parse::<usize>().ok())
+                })
+                .unwrap();
+            // Consume the remaining headers after Content-Length.
+            for line in req.by_ref().lines() {
+                if line.unwrap().is_empty() {
+                    break;
+                }
+            }
+            let mut body = vec![0; len];
+            req.read_exact(&mut body).unwrap();
+            let request: Value = serde_json::from_slice(&body).unwrap();
+            let incoming = request["input"].to_string();
+            assert!(
+                !incoming.contains("UNREQUESTED_CONTENT")
+                    && !incoming.contains("SENSITIVE_FIXTURE")
+                    && !incoming.contains("fixture-key")
+            );
+            if index == 1 {
+                assert!(incoming.contains("flow.ts"));
+            }
+            if index == 2 {
+                assert!(incoming.contains("flow.ts:2"));
+            }
+            if index == 3 {
+                assert!(incoming.contains("SAVE_MARKER"));
+            }
+            assert!(request["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|tool| tool["name"] == "message_user"));
+            let mut response = req.into_inner();
+            write!(
+                response,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
+            )
+            .unwrap();
+            let id = format!("turn-{index}");
+            let item = json!({"type":"message","role":"assistant","id":id,"status":"completed","content":[{"type":"output_text","text":reply.to_string(),"annotations":[]} ]});
+            for event in [
+                json!({"type":"response.created","response":{"id":id}}),
+                json!({"type":"response.output_item.done","item":item}),
+                json!({"type":"response.completed","response":{"id":id,"status":"completed","output":[item]}}),
+            ] {
+                write!(
+                    response,
+                    "event: {}\ndata: {event}\n\n",
+                    event["type"].as_str().unwrap()
+                )
+                .unwrap();
+            }
+        }
+    });
+    let (steps, edits) = tauri::async_runtime::block_on(async {
+        tokio::time::timeout(
+            Duration::from_secs(45),
+            runner::run(
+                || {},
+                &f.client,
+                &f.scope,
+                &work.id,
+                None,
+                target,
+                task,
+                sources,
+            ),
+        )
+        .await
+    })
+    .unwrap()
+    .unwrap();
+    server.join().unwrap();
+    assert!(edits.is_empty());
+    assert_eq!(steps, vec!["flow.ts:2"]);
+    assert_eq!(get(&db, "guest", &work.id).unwrap().activity.len(), 3);
+    assert_eq!(
+        fs::read_to_string(f.directory.join("flow.ts")).unwrap(),
+        content
+    );
+}
+
+#[test]
+fn directory_queue_serializes_rechecks_and_never_resumes_an_orphan() {
+    let f = Fixture::new();
+    let (first, _, lock) = f.start(Check::Written);
+    let queued = || {
+        prepare(&f.scope, serde_json::from_value(json!({
+        "projectId":first.project_id,"objective":"wait", "enqueue":true,"paths":["number.txt"],"check":{"type":"written"}
+    })).unwrap()).unwrap()
+    };
+    let (second, files, _, lock2) = queued();
+    let (third, _, _, lock3) = queued();
+    let (fourth, _, _, lock4) = queued();
+    let (last, _, _, last_lock) = queued();
+    let tick = |work: &Work| queue::tick(&f.scope, &f.client, &work.id, &files).unwrap();
+    assert_eq!(tick(&second), Status::Queued);
+    assert_eq!(
+        f.decide(&first, Decision::Cancel).unwrap().status,
+        Status::Cancelled
+    );
+    drop(lock);
+    assert_eq!(tick(&third), Status::Queued);
+    assert_eq!(tick(&second), Status::Planning);
+    assert_eq!(
+        f.decide(&second, Decision::Cancel).unwrap().status,
+        Status::Cancelled
+    );
+    drop(lock2);
+    assert_eq!(
+        f.decide(&third, Decision::Cancel).unwrap().status,
+        Status::Cancelled
+    );
+    drop(lock3);
+    fs::write(f.directory.join("number.txt"), "user changed the file").unwrap();
+    assert_eq!(tick(&fourth), Status::Failed);
+    drop(lock4);
+    drop(last_lock);
+    let db = open(&f.scope).unwrap();
+    let mut stored = get(&db, "guest", &last.id).unwrap();
+    recover(&f.scope, &db, &mut stored).unwrap();
+    assert_eq!(stored.status, Status::Interrupted);
+    assert_eq!(
+        fs::read_to_string(f.directory.join("number.txt")).unwrap(),
+        "user changed the file"
+    );
+}
+
+#[test]
+fn migrated_project_history_excludes_diffs_until_details_are_requested() {
+    let f = Fixture::new();
+    let (work, sources, lock) = f.start(Check::Written);
+    let work = f.with_plan(work, sources, lock, proposal());
+    let db = open(&f.scope).unwrap();
+    db.execute_batch(
+        "DROP TRIGGER agent_project_index_add;
+        DROP TRIGGER agent_project_index_status;
+        DROP TRIGGER agent_project_index_remove;
+        DROP TABLE agent_project_index;",
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE agent_project_work SET view=json_remove(view,'$.activity','$.access')",
+        [],
+    )
+    .unwrap();
+    drop(db);
+    let db = open(&f.scope).unwrap();
+    let list = history::page(
+        &db,
+        "guest",
+        history::Query {
+            selected: Some(work.id.clone()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(list.sessions.len(), 1);
+    assert_eq!(list.thread[0].access, Access::Selected);
+    assert!(list.thread[0].edits[0].before.is_empty());
+    let detail = history::page(
+        &db,
+        "guest",
+        history::Query {
+            detail: Some(work.id.clone()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(detail.thread[0].edits[0].before, "result=0\r\n");
+    assert!(history::page(
+        &db,
+        "other",
+        history::Query {
+            detail: Some(work.id),
+            ..Default::default()
+        }
+    )
+    .is_err());
+}
+
+#[test]
+#[ignore = "Runs the signed local OpenCode binary against a temporary loopback model"]
+fn local_opencode_project_tools() {
+    opencode_scenario(Access::Develop, false);
+}
+
+#[test]
+#[ignore = "Runs the signed local OpenCode binary with restricted tool sets"]
+fn local_opencode_project_scopes() {
+    opencode_scenario(Access::Selected, false);
+    opencode_scenario(Access::Selected, true);
+    opencode_scenario(Access::Read, false);
+}
+
+fn opencode_scenario(access: Access, attached: bool) {
+    use std::{
+        io::{BufRead, BufReader, Read, Write},
+        net::TcpListener,
+    };
+    let f = Fixture::new();
+    let db = open(&f.scope).unwrap();
+    let project = super::super::remember(&db, "guest", f.directory.to_str().unwrap()).unwrap();
+    let version: u64 = db
+        .query_row(
+            "SELECT version FROM providers WHERE owner='guest'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let input=serde_json::from_value(json!({"projectId":project.id,"objective":"fix number","engine":"opencode",
+        "choice":{"providerId":"service","version":version,"model":"fixture","effort":(access==Access::Develop).then_some("high")},"access":access,"paths":if attached{vec!["number.txt"]}else{vec![]},"check":{"type":"written"}})).unwrap();
+    let (work, sources, mut target, lock) = prepare(&f.scope, input).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    target.binding.profile.base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        for step in (if access == Access::Develop { 0 } else { 2 })..3 {
+            let (stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(10)))
+                .unwrap();
+            let mut request = BufReader::new(stream);
+            let mut lines = request.by_ref().lines().map(|s| s.unwrap());
+            assert!(lines.next().unwrap().starts_with("POST /v1/responses "));
+            let headers = lines
+                .take_while(|s| !s.is_empty())
+                .map(|s| s.to_ascii_lowercase())
+                .collect::<Vec<_>>();
+            assert!(headers
+                .iter()
+                .any(|h| h == "authorization: bearer fixture-key"));
+            let n = headers
+                .iter()
+                .find_map(|h| h.strip_prefix("content-length: "))
+                .unwrap()
+                .parse()
+                .unwrap();
+            let mut bytes = vec![0; n];
+            request.read_exact(&mut bytes).unwrap();
+            let data: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(data["store"], false);
+            assert_eq!(data["model"], "fixture");
+            if access == Access::Develop {
+                assert_eq!(data["reasoning"]["effort"], "high");
+            } else {
+                assert!(data.get("reasoning").is_none());
+            }
+            let names: Vec<_> = data["tools"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|t| t["name"].as_str().unwrap())
+                .collect();
+            assert_eq!(
+                names.len(),
+                match access {
+                    Access::Develop => 5,
+                    Access::Read => 4,
+                    Access::Selected => usize::from(attached),
+                }
+            );
+            assert_eq!(
+                names.contains(&"aye_propose"),
+                attached || access == Access::Develop
+            );
+            let body = data["input"].to_string();
+            assert!(
+                !body.contains("fixture-key")
+                    && !body.contains("aye-acp-")
+                    && !body.contains("untouched user change")
+            );
+            if step == 1 {
+                assert!(body.contains("result=0"));
+            }
+            if step == 2 && access == Access::Develop {
+                assert!(body.contains("proposed"));
+            }
+            if access != Access::Develop {
+                assert_eq!(body.contains("result=0"), attached);
+            }
+            let mut stream = request.into_inner();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
+            )
+            .unwrap();
+            let mut send = |event: Value| {
+                write!(
+                    stream,
+                    "event: {}\ndata: {event}\n\n",
+                    event["type"].as_str().unwrap()
+                )
+                .unwrap()
+            };
+            let response = format!("resp_{step}");
+            send(
+                json!({"type":"response.created","response":{"id":response,"created_at":0,"model":"fixture","output":[]}}),
+            );
+            let mut item = if step < 2 {
+                json!({"id":format!("fc_{step}"),"type":"function_call","call_id":format!("call_{step}"),
+                    "name":if step==0{"aye_read"}else{"aye_propose"},"arguments":"","status":"in_progress"})
+            } else {
+                json!({"id":"msg_1","type":"message","role":"assistant","content":[],"status":"in_progress"})
+            };
+            send(json!({"type":"response.output_item.added","output_index":0,"item":item}));
+            if step < 2 {
+                let args = if step == 0 {
+                    json!({"path":"number.txt","start":1,"end":1})
+                } else {
+                    json!({"edits":[{"path":"number.txt","before":"result=0","after":"result=1"}]})
+                };
+                item["arguments"] = json!(args.to_string());
+                send(
+                    json!({"type":"response.function_call_arguments.delta","output_index":0,"item_id":item["id"],"delta":item["arguments"]}),
+                );
+                send(
+                    json!({"type":"response.function_call_arguments.done","output_index":0,"item_id":item["id"],"arguments":item["arguments"]}),
+                );
+            } else {
+                let text = "Review **number.txt**";
+                send(
+                    json!({"type":"response.output_text.delta","output_index":0,"content_index":0,"item_id":item["id"],"delta":text}),
+                );
+                item["content"] = json!([{"type":"output_text","text":text,"annotations":[]}]);
+            }
+            item["status"] = json!("completed");
+            send(json!({"type":"response.output_item.done","output_index":0,"item":item}));
+            send(
+                json!({"type":"response.completed","response":{"id":response,"created_at":0,"model":"fixture","status":"completed",
+                "output":[item],"usage":{"input_tokens":10,"output_tokens":4,"total_tokens":14}}}),
+            );
+        }
+    });
+    let task = prompt(&work, &sources, None).unwrap();
+    let (steps, edits) = tauri::async_runtime::block_on(async {
+        tokio::time::timeout(
+            Duration::from_secs(40),
+            runner::run(
+                || {},
+                &f.client,
+                &f.scope,
+                &work.id,
+                None,
+                target,
+                task,
+                sources,
+            ),
+        )
+        .await
+        .unwrap()
+        .unwrap()
+    });
+    server.join().unwrap();
+    let mut saved = get(&db, "guest", &work.id).unwrap();
+    if access != Access::Develop {
+        assert!(edits.is_empty() && saved.activity.is_empty());
+        return;
+    }
+    assert_eq!(
+        saved
+            .activity
+            .iter()
+            .map(|i| i.tool.as_str())
+            .collect::<Vec<_>>(),
+        ["read", "propose"]
+    );
+    assert_eq!(steps, ["Review **number.txt**"]);
+    assert_eq!(edits.len(), 1);
+    assert_eq!(edits[0].after, "result=1");
+    assert!(fs::read_to_string(f.directory.join("number.txt"))
+        .unwrap()
+        .contains("result=0"));
+    saved.steps = steps;
+    saved.edits = edits;
+    await_approval(&mut saved, Status::AwaitingEdit);
+    save(&db, "guest", &saved).unwrap();
+    drop(lock);
+    let saved = f.decide(&saved, Decision::Allow).unwrap();
+    assert_eq!(saved.status, Status::AwaitingCheck);
+    assert_eq!(
+        f.decide(&saved, Decision::Allow).unwrap().status,
+        Status::Completed
+    );
+    assert_eq!(
+        fs::read_to_string(f.directory.join("number.txt")).unwrap(),
+        "result=1\r\nuser edit stays\r\n"
+    );
 }

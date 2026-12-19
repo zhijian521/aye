@@ -1,0 +1,146 @@
+use super::*;
+
+fn definition(name: &str) -> Value {
+    let string = json!({"type":"string"});
+    let line = json!({"type":"integer","minimum":1});
+    let (description, properties) = match name {
+        "find" => (
+            "List eligible relative paths matching a substring. Empty query lists the first paths.",
+            json!({"query": string}),
+        ),
+        "search" => ("Find file:line references for literal text.", json!({"query": string})),
+        "read" => (
+            "Read a source range before proposing an edit. Lines are 1-based and inclusive, at most 120.",
+            json!({"path": string, "start": line, "end": line}),
+        ),
+        "changes" => ("List eligible local Git changes.", json!({})),
+        "propose" => (
+            "Submit all exact, unique replacements together once for host review. Does not write or run tests. New files only in development mode, using empty before.",
+            json!({"edits": {
+                "type": "array", "minItems": 1, "maxItems": 32,
+                "items": {
+                    "type": "object", "required": ["path", "before", "after"],
+                    "additionalProperties": false,
+                    "properties": {"path": string, "before": string, "after": string}
+                }
+            }}),
+        ),
+        _ => unreachable!(),
+    };
+    let required = properties.as_object().unwrap().keys().collect::<Vec<_>>();
+    json!({"name":name,"description":description,"inputSchema":{"type":"object","required":required,"additionalProperties":false,"properties":properties}})
+}
+
+impl Bridge<'_> {
+    pub(super) fn names(&self) -> &'static [&'static str] {
+        match self.access {
+            Access::Selected if self.attached => &["propose"],
+            Access::Selected => &[],
+            Access::Read => &["find", "search", "read", "changes"],
+            Access::Develop => &["find", "search", "read", "changes", "propose"],
+        }
+    }
+
+    pub(super) async fn rpc(&self, request: Value) -> Option<Value> {
+        let id = request.get("id")?;
+        let params = &request["params"];
+        let result = match request["method"].as_str() {
+            Some("initialize") => {
+                json!({"protocolVersion":params["protocolVersion"],"capabilities":{"tools":{}},
+                "serverInfo":{"name":"aye","version":env!("CARGO_PKG_VERSION")}})
+            }
+            Some("ping") => json!({}),
+            Some("tools/list") => {
+                json!({"tools":self.names().iter().map(|name|definition(name)).collect::<Vec<_>>()})
+            }
+            Some("tools/call") => {
+                let data = self.tool(params).await;
+                let error = data.is_err();
+                let text = match data {
+                    Ok(data) => data.to_string(),
+                    Err(Failure::InvalidPlan) => "Invalid proposal. Check exact unique before text, allowed paths, scope and edit limits.".into(),
+                    Err(_) => "Unavailable or outside the authorized scope. Do not repeat this request.".into(),
+                };
+                json!({"isError":error,"content":[{"type":"text","text":text}]})
+            }
+            _ => {
+                return Some(
+                    json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"Unknown method"}}),
+                )
+            }
+        };
+        Some(json!({"jsonrpc":"2.0","id":id,"result":result}))
+    }
+
+    async fn tool(&self, params: &Value) -> Result<Value> {
+        if self.calls.fetch_add(1, Ordering::Relaxed) >= 24 {
+            return Err(Failure::Budget);
+        }
+        let name = params["name"].as_str().ok_or(Failure::InvalidInput)?;
+        if !self.names().contains(&name) {
+            return Err(Failure::Boundary);
+        }
+        let mut args = params["arguments"]
+            .as_object()
+            .cloned()
+            .ok_or(Failure::InvalidInput)?;
+        let mut state = self.state.lock().await;
+        let current = self.current()?;
+        if !state.edits.is_empty() {
+            return Err(Failure::InvalidPlan);
+        }
+        if name == "propose" {
+            state.rejected = true;
+            let tools = state.tools.as_ref().ok_or(Failure::Interrupted)?;
+            let Context::Project { scope, .. } = self.context else {
+                return Err(Failure::Boundary);
+            };
+            let mut workspace = current_workspace(&open(scope)?, scope, &current)?;
+            if args.len() != 1 || !args.contains_key("edits") {
+                return Err(Failure::InvalidPlan);
+            }
+            args.insert("steps".into(), json!(["proposal"]));
+            let (_, edits) = validate_scoped(
+                &Value::Object(args).to_string(),
+                &tools.sources,
+                self.access,
+                (self.access == Access::Develop).then_some(tools.visible.as_slice()),
+                Some(&mut workspace),
+            )?;
+            if edits.is_empty() {
+                return Err(Failure::InvalidPlan);
+            }
+            let references = edits.iter().map(|e| e.path.clone()).collect();
+            self.record(|item| {
+                item.activity.push(Activity {
+                    tool: name.to_owned(),
+                    references,
+                })
+            })?;
+            state.edits = edits;
+            return Ok(json!({"status":"proposed","applied":false}));
+        }
+        args.insert("tool".into(), json!(name));
+        let request =
+            serde_json::from_value(Value::Object(args)).map_err(|_| Failure::InvalidInput)?;
+        let mut tools = state.tools.take().ok_or(Failure::Interrupted)?;
+        let (tools, result) = tauri::async_runtime::spawn_blocking(move || {
+            let result = tools.execute(
+                Path::new(&current.directory),
+                &current.root_identity,
+                request,
+            );
+            (tools, result)
+        })
+        .await
+        .map_err(|_| Failure::Storage)?;
+        if matches!(result, Err(Failure::Budget)) {
+            self.calls.store(25, Ordering::Relaxed);
+            return Err(Failure::Budget);
+        }
+        state.tools = Some(tools);
+        let (activity, data) = result?;
+        self.record(|item| item.activity.push(activity))?;
+        Ok(data)
+    }
+}

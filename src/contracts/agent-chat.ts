@@ -1,3 +1,4 @@
+import type { ProjectEngine } from './agent-projects'
 import type { ProviderDraft } from './agent-provider'
 
 export interface ChatProfile {
@@ -15,9 +16,8 @@ export interface AgentMessage {
   chatId: string
   requestId: string
   continuing: boolean
-  /** Latest committed request of the source chat, present only for a confirmed history fork. */
-  forkFrom?: string
-  summaryOnly?: boolean
+  engine: ProjectEngine
+  assistant: boolean
   attachments?: ChatAttachment[]
   text: string
 }
@@ -55,6 +55,8 @@ export interface AgentChat {
 }
 
 export interface ChatSummary {
+  shared?: boolean
+  assistant?: boolean
   group: string
   archived: boolean
   pinned?: boolean
@@ -72,6 +74,7 @@ export interface ChatSummary {
 
 export interface ChatTurn {
   id: string
+  elapsedMs?: number
   question: string
   answer: string
   route?: { baseUrl: string; model: string; usage?: ChatUsage | null }

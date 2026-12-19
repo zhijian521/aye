@@ -18,6 +18,8 @@ impl From<rusqlite::Error> for Error {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
+    shared: bool,
+    assistant: bool,
     group: String,
     archived: bool,
     pinned: bool,
@@ -34,13 +36,14 @@ pub struct Summary {
 }
 
 pub(super) struct Entry {
+    pub assistant: bool,
     pub directory: Uuid,
     pub thread: String,
     pub cumulative: Option<u64>,
     pub has_attachments: bool,
     pub has_images: bool,
-    archived: bool,
-    head: Option<String>,
+    pub(super) archived: bool,
+    pub(super) head: Option<String>,
     provider: String,
     base_url: Option<String>,
 }
@@ -110,6 +113,14 @@ fn schema(db: &Connection) -> Result<()> {
          );
          CREATE TABLE IF NOT EXISTS agent_chat_pins (
            owner TEXT NOT NULL, chat_id TEXT NOT NULL, PRIMARY KEY(owner,chat_id)
+         );
+         CREATE TABLE IF NOT EXISTS agent_chat_assistants (
+           owner TEXT NOT NULL, chat_id TEXT NOT NULL, PRIMARY KEY(owner,chat_id)
+         );
+         CREATE TABLE IF NOT EXISTS agent_chat_messages (
+           owner TEXT NOT NULL, chat_id TEXT NOT NULL, request_id TEXT NOT NULL,
+           body BLOB NOT NULL, boundary INTEGER NOT NULL, engine TEXT NOT NULL,
+           PRIMARY KEY(owner,chat_id,request_id)
          );
          CREATE TABLE IF NOT EXISTS agent_chat_files (
            owner TEXT NOT NULL, chat_id TEXT NOT NULL, images INTEGER NOT NULL, PRIMARY KEY(owner,chat_id)
@@ -233,6 +244,8 @@ pub(super) fn manage(
             "agent_chat_labels",
             "agent_chat_pins",
             "agent_chat_files",
+            "agent_chat_messages",
+            "agent_chat_assistants",
         ] {
             tx.execute(
                 &format!("DELETE FROM {table} WHERE owner=?1 AND chat_id=?2"),
@@ -307,7 +320,9 @@ pub(super) fn list(storage: &ChatStorage) -> Result<Vec<Summary>> {
     let _ = cleanup(&db, storage);
     let mut query = db.prepare(
         "SELECT h.id,h.title,h.updated,h.revision,h.provider,r.base_url,r.credential_id,r.model,r.effort,r.request_id,
-                l.group_name,coalesce(l.archived,0),coalesce(l.version,0),f.chat_id IS NOT NULL,coalesce(f.images,0),p.chat_id IS NOT NULL
+                l.group_name,coalesce(l.archived,0),coalesce(l.version,0),f.chat_id IS NOT NULL,coalesce(f.images,0),p.chat_id IS NOT NULL,
+                EXISTS (SELECT 1 FROM agent_chat_assistants a WHERE a.owner=h.owner AND a.chat_id=h.id),
+                substr(h.thread,1,4)='aye:'
          FROM agent_chats h LEFT JOIN agent_chat_routes r ON r.rowid=(
            SELECT max(rowid) FROM agent_chat_routes WHERE owner=h.owner AND chat_id=h.id)
          LEFT JOIN agent_chat_labels l ON l.owner=h.owner AND l.chat_id=h.id
@@ -335,6 +350,8 @@ pub(super) fn list(storage: &ChatStorage) -> Result<Vec<Summary>> {
             has_attachments: row.get(13)?,
             has_images: row.get(14)?,
             pinned: row.get(15)?,
+            assistant: row.get(16)?,
+            shared: row.get(17)?,
             id,
             title,
             updated: row.get(2)?,
@@ -361,7 +378,8 @@ pub(super) fn lookup(storage: &ChatStorage, id: &str) -> Result<Option<Entry>> {
     let row = db
         .query_row(
             "SELECT h.directory,h.thread,h.provider,r.base_url,r.request_id,f.chat_id IS NOT NULL,coalesce(f.images,0),coalesce(l.archived,0),
-                (SELECT usage FROM agent_chat_receipts s WHERE s.owner=h.owner AND s.chat_id=h.id AND s.request_id=r.request_id)
+                (SELECT usage FROM agent_chat_receipts s WHERE s.owner=h.owner AND s.chat_id=h.id AND s.request_id=r.request_id),
+                EXISTS (SELECT 1 FROM agent_chat_assistants a WHERE a.owner=h.owner AND a.chat_id=h.id)
              FROM agent_chats h LEFT JOIN agent_chat_routes r ON r.rowid=(
                 SELECT max(rowid) FROM agent_chat_routes WHERE owner=h.owner AND chat_id=h.id)
              LEFT JOIN agent_chat_files f ON f.owner=h.owner AND f.chat_id=h.id
@@ -379,6 +397,7 @@ pub(super) fn lookup(storage: &ChatStorage, id: &str) -> Result<Option<Entry>> {
                     row.get(6)?,
                     row.get(7)?,
                     row.get::<_, Option<String>>(8)?,
+                    row.get::<_, bool>(9)?,
                 ))
             },
         )
@@ -394,8 +413,10 @@ pub(super) fn lookup(storage: &ChatStorage, id: &str) -> Result<Option<Entry>> {
             has_images,
             archived,
             usage,
+            assistant,
         )| {
             Ok(Entry {
+                assistant,
                 directory: Uuid::parse_str(&directory).map_err(|_| Error::HistoryFailed)?,
                 thread,
                 cumulative: usage
@@ -441,7 +462,7 @@ pub(super) fn prepare_branch(
     Ok(())
 }
 
-// Record the non-secret route with each submitted request. Codex owns the transcript.
+// Codex-native threads and shared transcripts use the same index and per-turn receipts.
 pub(super) fn record(
     storage: &ChatStorage,
     request: &Request,
@@ -452,8 +473,33 @@ pub(super) fn record(
 ) -> Result<()> {
     let mut db = open(storage)?;
     let tx = db.transaction()?;
+    save_route(
+        &tx, storage, request, binding, thread, directory, receipt, None,
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn save_route(
+    tx: &Connection,
+    storage: &ChatStorage,
+    request: &Request,
+    binding: &Binding,
+    thread: &str,
+    directory: &Uuid,
+    receipt: Option<Receipt>,
+    previous: Option<&Entry>,
+) -> Result<()> {
     let profile = &binding.profile;
-    let changed = if let Some(head) = &request.fork_from {
+    let changed = if let Some(entry) = previous {
+        tx.execute(
+            "UPDATE agent_chats SET updated=CAST(unixepoch('subsec')*1000 AS INTEGER), revision=?3,
+                provider=?4,thread=?5 WHERE owner=?1 AND id=?2 AND thread=?6
+                AND NOT EXISTS (SELECT 1 FROM agent_chat_labels WHERE owner=?1 AND chat_id=?2 AND archived=1)
+                AND (SELECT request_id FROM agent_chat_routes WHERE owner=?1 AND chat_id=?2 ORDER BY rowid DESC LIMIT 1) IS ?7",
+            params![storage.owner,request.chat_id,binding.revision,binding.provider_id,thread,entry.thread,entry.head],
+        )?
+    } else if let Some(head) = &request.fork_from {
         tx.execute(
             "UPDATE agent_chats SET updated=CAST(unixepoch('subsec')*1000 AS INTEGER),
                revision=?5, thread=?3, provider=?4
@@ -519,8 +565,14 @@ pub(super) fn record(
         params![storage.owner, request.chat_id, request.request_id, profile.base_url,
             profile.credential_id, profile.model, profile.effort],
     )?;
+    if !request.continuing && request.assistant {
+        tx.execute(
+            "INSERT INTO agent_chat_assistants(owner,chat_id) VALUES(?1,?2)",
+            params![storage.owner, request.chat_id],
+        )?;
+    }
     if let Some(receipt) = receipt {
-        save_receipt(&tx, storage, request, &receipt)?;
+        save_receipt(tx, storage, request, &receipt)?;
     }
     if !request.attachments.is_empty() {
         tx.execute(
@@ -529,7 +581,6 @@ pub(super) fn record(
             params![storage.owner, request.chat_id, request.has_images()],
         )?;
     }
-    tx.commit()?;
     Ok(())
 }
 
@@ -569,7 +620,7 @@ pub(super) fn report(storage: &ChatStorage, request: &Request, receipt: Receipt)
     save_receipt(&open(storage)?, storage, request, &receipt)
 }
 
-#[derive(Serialize, PartialEq)]
+#[derive(Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 struct Route {
     base_url: String,
@@ -610,16 +661,121 @@ pub(super) fn annotate(storage: &ChatStorage, chat: &str, turns: &mut [Turn]) ->
     Ok(())
 }
 
-#[derive(Serialize, PartialEq)]
+#[derive(Serialize, Deserialize, PartialEq)]
 pub struct Turn {
     pub(super) id: String,
-    question: String,
-    images: usize,
-    answer: String,
+    pub(super) question: String,
+    pub(super) images: usize,
+    pub(super) answer: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    error: Option<Error>,
+    pub(super) error: Option<Error>,
     #[serde(skip_serializing_if = "Option::is_none")]
     route: Option<Route>,
+}
+
+// Import a legacy Codex transcript only on the first successful portable reply.
+// A provider change starts a new context without removing earlier messages from the UI.
+pub(super) struct Transcript {
+    pub turns: Vec<Turn>,
+    pub start: usize,
+}
+
+fn message_context(storage: &ChatStorage, chat: &str, request: &str) -> String {
+    format!("aye/agent/messages/v1/{}/{chat}/{request}", storage.owner)
+}
+
+pub(super) fn read_local(storage: &ChatStorage, chat: &str) -> Result<Transcript> {
+    let db = open(storage)?;
+    let mut query = db.prepare(
+        "SELECT request_id,body,boundary FROM agent_chat_messages WHERE owner=?1 AND chat_id=?2 ORDER BY rowid")?;
+    let mut rows = query.query(params![storage.owner, chat])?;
+    let mut turns = vec![];
+    let mut start = 0;
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
+        let bytes: Vec<u8> = row.get(1)?;
+        let data = dpapi(&bytes, &message_context(storage, chat, &id), false)
+            .ok_or(Error::HistoryFailed)?;
+        let batch: Vec<Turn> = serde_json::from_slice(&data).map_err(|_| Error::HistoryFailed)?;
+        if row.get::<_, bool>(2)? {
+            start = turns.len();
+        }
+        turns.extend(batch);
+    }
+    if turns.is_empty() {
+        return Err(Error::HistoryMissing);
+    }
+    Ok(Transcript { turns, start })
+}
+
+pub(super) fn record_local(
+    storage: &ChatStorage,
+    request: &Request,
+    binding: &Binding,
+    existing: Option<&Entry>,
+    imported: &[Turn],
+    answer: &str,
+    meter: Meter,
+) -> Result<()> {
+    let mut db = open(storage)?;
+    let tx = db.transaction()?;
+    let chat = &request.chat_id;
+    let boundary = existing.is_some_and(|e| !e.matches(binding));
+    if boundary {
+        tx.execute(
+            "DELETE FROM agent_chat_files WHERE owner=?1 AND chat_id=?2",
+            params![storage.owner, chat],
+        )?;
+    }
+    let directory = existing.map(|e| e.directory).unwrap_or_else(Uuid::new_v4);
+    let receipt = Receipt {
+        turn: &request.request_id,
+        meter,
+        error: None,
+    };
+    save_route(
+        &tx,
+        storage,
+        request,
+        binding,
+        &format!("aye:{chat}"),
+        &directory,
+        Some(receipt),
+        existing,
+    )?;
+    let save = |id: &str, messages: &[Turn], reset: bool, engine: &str| -> Result<()> {
+        let data = serde_json::to_vec(messages).map_err(|_| Error::HistoryFailed)?;
+        let body =
+            dpapi(&data, &message_context(storage, chat, id), true).ok_or(Error::HistoryFailed)?;
+        tx.execute(
+            "INSERT INTO agent_chat_messages(owner,chat_id,request_id,body,boundary,engine)
+            VALUES(?1,?2,?3,?4,?5,?6)",
+            params![storage.owner, chat, id, body, reset, engine],
+        )?;
+        Ok(())
+    };
+    if !imported.is_empty() {
+        save("", imported, false, "codex")?;
+    }
+    let parts = super::attachments::input(&request.text, &request.attachments);
+    let turn = Turn {
+        id: request.request_id.clone(),
+        answer: answer.to_owned(),
+        error: None,
+        route: None,
+        question: parts
+            .iter()
+            .filter_map(|p| p["text"].as_str())
+            .collect::<String>(),
+        images: parts.iter().filter(|p| p["type"] == "image").count(),
+    };
+    let engine = match request.engine {
+        crate::agent::projects::work::EngineKind::Codex => "codex",
+        crate::agent::projects::work::EngineKind::Opencode => "opencode",
+    };
+    save(&request.request_id, &[turn], boundary, engine)?;
+    tx.commit()?;
+    Ok(())
 }
 
 pub(super) fn forkable(thread: &Value, expected: &str) -> Result<Vec<Turn>> {
@@ -712,6 +868,8 @@ mod tests {
             owner: json!(["https://one.example", "user"]).to_string(),
         };
         let request = Request {
+            engine: crate::agent::projects::work::EngineKind::Codex,
+            assistant: false,
             edit_id: "editor".into(),
             choice: crate::agent::provider::ChatChoice {
                 version: 1,
@@ -744,6 +902,125 @@ mod tests {
         let directory = Uuid::new_v4();
         record(&storage, &request, &binding, "thread", &directory, None).unwrap();
         (root, storage, request, binding, directory)
+    }
+
+    #[test]
+    fn local_transcript_imports_codex_isolates_providers_and_preserves_receipts() {
+        let (_root, storage, mut request, mut binding, _) = saved_chat();
+        let legacy = lookup(&storage, &request.chat_id).unwrap().unwrap();
+        request.engine = crate::agent::projects::work::EngineKind::Opencode;
+        request.continuing = true;
+        request.request_id = Uuid::new_v4().to_string();
+        let previous = Turn {
+            id: "old".into(),
+            question: "old question".into(),
+            images: 0,
+            answer: "old answer".into(),
+            route: None,
+            error: None,
+        };
+        record_local(
+            &storage,
+            &request,
+            &binding,
+            Some(&legacy),
+            &[previous],
+            "reply",
+            Meter::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            record_local(
+                &storage,
+                &request,
+                &binding,
+                Some(&legacy),
+                &[],
+                "duplicate",
+                Meter::default()
+            ),
+            Err(Error::Stale)
+        );
+        let next = lookup(&storage, &request.chat_id).unwrap().unwrap();
+        assert!(next.thread.starts_with("aye:"));
+        assert!(list(&storage).unwrap()[0].shared);
+        binding.provider_id = "other".into();
+        binding.profile.base_url = "https://other.example".into();
+        request.request_id = Uuid::new_v4().to_string();
+        request.text = "next site".into();
+        record_local(
+            &storage,
+            &request,
+            &binding,
+            Some(&next),
+            &[],
+            "other answer",
+            Meter::default(),
+        )
+        .unwrap();
+        let mut history = read_local(&storage, &request.chat_id).unwrap();
+        assert_eq!(history.start, 2);
+        assert_eq!(history.turns.len(), 3);
+        annotate(&storage, &request.chat_id, &mut history.turns).unwrap();
+        assert_eq!(history.turns[0].answer, "old answer");
+        assert_eq!(
+            history.turns[1].route.as_ref().unwrap().base_url,
+            "https://a.example"
+        );
+        assert_eq!(
+            history.turns[2].route.as_ref().unwrap().base_url,
+            "https://other.example"
+        );
+        let other = ChatStorage {
+            owner: "guest".into(),
+            db: storage.db.clone(),
+        };
+        assert!(read_local(&other, &request.chat_id).is_err());
+        manage(
+            &storage,
+            &request.chat_id,
+            Some(&request.request_id),
+            0,
+            Change::Delete,
+        )
+        .unwrap();
+        assert!(read_local(&storage, &request.chat_id).is_err());
+    }
+
+    #[test]
+    fn assistant_is_separate_from_existing_chats_and_survives_reopen() {
+        let (_root, storage, mut request, binding, _) = saved_chat();
+        request.assistant = true;
+        request.chat_id = Uuid::new_v4().to_string();
+        request.request_id = Uuid::new_v4().to_string();
+        record_local(
+            &storage,
+            &request,
+            &binding,
+            None,
+            &[],
+            "assistant",
+            Meter::default(),
+        )
+        .unwrap();
+        let reopened = list(&storage).unwrap();
+        assert_eq!(reopened.len(), 2);
+        assert_eq!(reopened.iter().filter(|e| e.assistant).count(), 1);
+        assert!(
+            lookup(&storage, &request.chat_id)
+                .unwrap()
+                .unwrap()
+                .assistant
+        );
+        manage(
+            &storage,
+            &request.chat_id,
+            Some(&request.request_id),
+            0,
+            Change::Delete,
+        )
+        .unwrap();
+        assert!(!list(&storage).unwrap()[0].assistant);
     }
 
     #[test]
@@ -1073,6 +1350,7 @@ mod tests {
     #[test]
     fn restores_only_visible_text_and_marks_partial_turns() {
         let entry = Entry {
+            assistant: false,
             directory: Uuid::new_v4(),
             thread: "thread".into(),
             cumulative: None,

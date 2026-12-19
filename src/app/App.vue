@@ -124,6 +124,14 @@ const selectedChild = computed(() => {
   return menu && item ? { item, parentId: menu.parentId } : undefined
 })
 const selectedSidebarItem = computed(() => selectedChild.value?.parentId ?? selectedPageId.value)
+const sidebarSelection = computed(() => {
+  const { selectItem, itemExpanded } = activePage.value.sidebar
+  const id = selectedSidebarItem.value
+  // Keep ordinary navigation's select event, including a second click on a parent page.
+  if (!selectItem) return { modelValue: id, onSelect: selectSidebarItem }
+  // A controlled model prevents disclosure buttons from becoming locally selected.
+  return { modelValue: itemExpanded?.(id) === undefined ? id : '', 'onUpdate:modelValue': selectItem }
+})
 const contentLabel = computed(() => {
   const { sidebar, label } = activePage.value
   if (sidebar.render) return label
@@ -134,7 +142,7 @@ const railFlyouts = computed<Readonly<Record<string, RailFlyoutMenu>> | undefine
   if (sidebarOpen.value) return
   return Object.fromEntries(Object.entries<WorkspacePage>(pages).filter(([id]) => isPageId(id)).map(([id, { label, entryLabel, sidebar }]) => [id, {
     title: sidebar.title ?? entryLabel ?? label,
-    groups: sidebar.groups,
+    groups: sidebar.flyoutGroups ?? sidebar.groups,
     selected: id === page.value ? selectedSidebarItem.value : undefined,
   }]))
 })
@@ -148,9 +156,8 @@ const renderSidebarItemChildren = ({ id }: { id: string }) => activePage.value.s
 const renderSidebarItemActions = ({ id }: { id: string }) => activePage.value.sidebar.renderItemActions?.(id)
 
 function selectSidebarItem(id: string) {
-  const { sidebar, subpage } = activePage.value
-  if (sidebar.selectItem) sidebar.selectItem(id)
-  else if (subpage) subpage.selected.value = id
+  const { subpage } = activePage.value
+  if (subpage) subpage.selected.value = id
   else navigate(id)
 }
 
@@ -312,11 +319,12 @@ onUnmounted(() => {
       <template #sidebar>
         <div class="workspace-sidebar-frame">
           <WorkspaceProfileEntry class="workspace-sidebar-profile" :user="account.user.value" @activate="openProfile" />
-          <h2 v-if="page !== 'home'" class="workspace-sidebar-title">{{ activePage.sidebar.title ?? activePage.entryLabel ?? activePage.label }}</h2>
+          <h2 v-if="page !== 'home' && !activePage.sidebar.renderShortcuts" class="workspace-sidebar-title">{{ activePage.sidebar.title ?? activePage.entryLabel ?? activePage.label }}</h2>
           <component v-if="activePage.sidebar.render" :is="activePage.sidebar.render" :key="page" />
-          <div v-else class="workspace-sidebar">
-            <SidebarNav :key="page" class="zj-enter" :label="activePage.sidebar.label" :model-value="selectedSidebarItem"
-              :groups="activePage.sidebar.groups" :item-expanded="activePage.sidebar.itemExpanded" @select="selectSidebarItem">
+          <div v-else class="workspace-sidebar" :class="{ 'has-shortcuts': activePage.sidebar.renderShortcuts }">
+            <component v-if="activePage.sidebar.renderShortcuts" :is="activePage.sidebar.renderShortcuts" />
+            <SidebarNav :key="page" v-bind="sidebarSelection" class="zj-enter" :label="activePage.sidebar.label"
+              :groups="activePage.sidebar.groups" :item-expanded="activePage.sidebar.itemExpanded">
               <template v-if="activePage.sidebar.renderItemActions" #item-actions="{ id }">
                 <component :is="renderSidebarItemActions" :id="id" />
               </template>

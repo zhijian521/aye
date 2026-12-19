@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 
-import { projectError, type AgentProject, type AgentProjects, type ProjectAction, type ProjectCatalog, type ProjectSnapshot } from '../../contracts/agent-projects'
+import { projectError, type AgentProject, type AgentProjects, type ProjectAction, type ProjectCatalog, type ProjectEngine, type ProjectSnapshot } from '../../contracts/agent-projects'
 import type { AgentAccount } from '../../contracts/agent-provider'
 
 export function projectDirectoryLabel(path: string) {
@@ -15,6 +15,8 @@ export function createProjectDirectory(api: AgentProjects, account: Readonly<Ref
   const snapshot = ref<ProjectSnapshot>()
   const error = ref<ReturnType<typeof projectError>>()
   let request = 0
+  let engineRequest = 0
+  const savingEngine = ref(false)
 
   const selected = computed(() => catalog.value.projects.find(project => project.id === selectedId.value))
   const choosingDisabled = computed(() => !!busy.value && busy.value !== 'read')
@@ -50,6 +52,7 @@ export function createProjectDirectory(api: AgentProjects, account: Readonly<Ref
 
   function load() {
     return operate('list', () => api.list(account.value), result => {
+      if (!Array.isArray(result?.projects) || !Array.isArray(result?.services)) throw new Error()
       catalog.value = result
       busy.value = undefined
       select(result.projects.find(project => project.id === selectedId.value)?.id ?? result.projects[0]?.id ?? '')
@@ -67,6 +70,22 @@ export function createProjectDirectory(api: AgentProjects, account: Readonly<Ref
       select(project.id)
     })
     return chosen
+  }
+
+  async function setEngine(engine: ProjectEngine) {
+    if (savingEngine.value || busy.value || engine === (catalog.value.engine ?? 'opencode')) return
+    // Directory navigation can supersede a scan, but cannot invalidate a saved account preference.
+    const current = ++engineRequest
+    savingEngine.value = true
+    error.value = undefined
+    try {
+      await api.setEngine(account.value, engine)
+      if (current === engineRequest) catalog.value.engine = engine
+    } catch (reason) {
+      if (current === engineRequest) error.value = projectError(reason)
+    } finally {
+      if (current === engineRequest) savingEngine.value = false
+    }
   }
 
   async function manage(action: ProjectAction, projectId = selectedId.value) {
@@ -92,6 +111,8 @@ export function createProjectDirectory(api: AgentProjects, account: Readonly<Ref
 
   watch([session, () => account.value?.origin, () => account.value?.userId], () => {
     ++request
+    ++engineRequest
+    savingEngine.value = false
     catalog.value = { projects: [], services: [] }
     selectedId.value = ''
     snapshot.value = undefined
@@ -108,9 +129,9 @@ export function createProjectDirectory(api: AgentProjects, account: Readonly<Ref
     if (active && !busy.value && selectedId.value && !snapshot.value) void refresh()
   })
 
-  onScopeDispose(() => { ++request })
+  onScopeDispose(() => { ++request; ++engineRequest })
 
-  return { catalog, selected, selectedId, busy, choosingDisabled, snapshot, error, load, select, refresh, choose, manage, openFolder }
+  return { catalog, selected, selectedId, busy, choosingDisabled, snapshot, error, load, select, refresh, choose, savingEngine, setEngine, manage, openFolder }
 }
 
 export type ProjectDirectory = ReturnType<typeof createProjectDirectory>

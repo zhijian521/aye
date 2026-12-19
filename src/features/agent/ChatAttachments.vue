@@ -13,8 +13,9 @@ const input = useTemplateRef<HTMLInputElement>('input')
 const invalid = ref(false)
 const checking = ref(false)
 const failure = ref<ProviderError>()
-const locked = computed(() => receiving.value || state.loading || !!state.transfer || !!current.value?.archived || !service.value)
+const locked = computed(() => receiving.value || state.loading || !!current.value?.archived || !service.value)
 const verified = computed(() => imageTarget.value === state.vision)
+defineExpose({ choose: () => input.value?.click(), locked: computed(() => locked.value || checking.value || state.files.length >= 4) })
 let generation = 0
 function reset() {
   ++generation
@@ -22,7 +23,7 @@ function reset() {
   invalid.value = checking.value = false
   failure.value = undefined
 }
-watch([imageTarget, () => state.current, () => props.editId, () => state.transfer], reset, { flush: 'sync' })
+watch([imageTarget, () => state.current, () => props.editId], reset, { flush: 'sync' })
 onBeforeUnmount(reset)
 
 async function read(file: File): Promise<ChatAttachment> {
@@ -89,12 +90,8 @@ async function testImage() {
 </script>
 
 <template>
-  <div v-if="!state.transfer" class="attachments">
+  <div class="attachments">
     <input ref="input" type="file" hidden multiple accept=".txt,.md,.json,.csv,.log,.ts,.js,.css,.html,.xml,.py,.rs,.vue,.yml,.yaml,.png,.jpg,.jpeg" @change="attach" />
-    <Button size="sm" variant="ghost" :aria-label="t('agent.files.add')" :loading="state.readingFiles"
-      :disabled="locked || checking || state.files.length >= 4" :title="t('agent.files.add')" @click="input?.click()">
-      <template #icon><ZhijianIcons.PlusIcon class="zj-icon" /></template>
-    </Button>
     <div v-for="(file, index) in state.files" :key="index" class="file">
       <span :title="file.name">{{ file.name }}</span>
       <span class="file-status" :title="state.choice?.baseUrl">
@@ -119,6 +116,7 @@ async function testImage() {
 <style scoped>
 .attachments {
   display: flex;
+  max-inline-size: 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
@@ -127,6 +125,7 @@ async function testImage() {
   overflow: auto;
   overscroll-behavior: contain;
 }
+.attachments:not(:has(.file, .inline-notice)) { display: none; }
 .file {
   display: flex;
   align-items: center;

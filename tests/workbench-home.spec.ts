@@ -156,6 +156,8 @@ test('home modes are icon-only and keep the input and local search without a net
   const title = page.getByRole('textbox', { name: '今天的任务标题' })
   await title.fill('设计首页待办')
   await title.press('Enter')
+  await expect(title).toBeHidden()
+  await expect(home(page).getByRole('checkbox', { name: '设计首页待办' })).toBeVisible()
   await bar.getByRole('searchbox').fill('首页待办')
   await expect(bar.getByRole('option', { name: /设计首页待办/ })).toBeVisible()
   await bar.getByRole('searchbox').press('Enter')

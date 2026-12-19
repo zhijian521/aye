@@ -27,6 +27,11 @@ export function modelSettings(provider: PortableProvider, id: string): ModelSett
   return Object.hasOwn(provider.modelSettings ?? {}, id) ? provider.modelSettings![id] : {}
 }
 
+export function modelChoice(service: Service, model: string) {
+  if (model !== service.model && !service.models?.includes(model)) return
+  return { model, effort: modelSettings(service, model).effort }
+}
+
 export function portableProvider({ name, baseUrl, model, models, contextWindow, effort, modelSettings }: Service): PortableProvider {
   return { name, baseUrl, model, models, contextWindow, effort, modelSettings }
 }

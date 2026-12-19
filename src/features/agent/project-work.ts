@@ -1,11 +1,13 @@
 import { onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 
-import { activeWork, workError, type AgentProjects, type ProjectWork } from '../../contracts/agent-projects'
+import { activeWork, workError, type AgentProjects, type ProjectWork, type WorkSummary } from '../../contracts/agent-projects'
 import type { AgentAccount } from '../../contracts/agent-provider'
 
 export function createProjectWork(api: AgentProjects, account: Readonly<Ref<AgentAccount | null>>,
   session: Readonly<Ref<number>>, enabled: Readonly<Ref<boolean>>) {
-  const works = ref<ProjectWork[]>([])
+  const sessions = ref<WorkSummary[]>([])
+  const thread = ref<ProjectWork[]>([])
+  const more = ref<string[]>([])
   const selectedId = ref('')
   const sidebarSelection = shallowRef<{ id: string; draft?: string }>()
   const submitting = ref(false)
@@ -13,18 +15,48 @@ export function createProjectWork(api: AgentProjects, account: Readonly<Ref<Agen
   let generation = 0
   let revision = 0
   let selectionVersion = 0
-  let autoSelect = true
+  const extra = new Map<string, WorkSummary[]>()
+  const exhausted = new Set<string>()
+  let refresh = () => {}
 
   function select(id: string) {
     ++selectionVersion
-    autoSelect = false
+    if (selectedId.value !== id) thread.value = []
     selectedId.value = id
     error.value = undefined
+    refresh()
   }
 
   function selectFromSidebar(id: string, draft?: string) {
     select(id)
     sidebarSelection.value = { id, draft }
+  }
+
+  async function detail(id: string) {
+    const scope = generation
+    const selection = selectionVersion
+    const local = thread.value.find(item => item.id === id)
+    if (!local) return
+    try {
+      const page = await api.listWork(account.value, { detail: id })
+      if (scope !== generation || selection !== selectionVersion) return
+      const result = page.thread.find(item => item.id === id)
+      if (!result) throw 'stale'
+      return withRecovery(result, local)
+    } catch (reason) {
+      if (scope === generation && selection === selectionVersion) error.value = workError(reason)
+    }
+  }
+
+  function withRecovery(item: ProjectWork, saved?: ProjectWork) {
+    if (!saved?.edits.some(edit => edit.recoveryText !== undefined)) return item
+    return {
+      ...item,
+      edits: item.edits.map(edit => ({
+        ...edit,
+        recoveryText: saved.edits.find(original => original.path === edit.path && original.state === edit.state)?.recoveryText,
+      })),
+    }
   }
 
   async function update(action: () => Promise<ProjectWork>, starting = false) {
@@ -37,15 +69,27 @@ export function createProjectWork(api: AgentProjects, account: Readonly<Ref<Agen
     try {
       const work = await action()
       if (scope !== generation) return
-      ++revision
-      const index = works.value.findIndex(item => item.id === work.id)
-      if (index === -1) works.value = [work, ...works.value]
-      else works.value = works.value.map(item => item.id === work.id ? work : item)
-      if (starting && selectionVersion === currentSelection) select(work.id)
+      extra.delete(work.projectId)
+      exhausted.delete(work.projectId)
+      const previous = sessions.value.find(item => item.id === (work.parentId ?? work.id))
+      sessions.value = [{
+        ...work, rootId: previous?.rootId ?? work.id, objective: previous?.objective ?? work.objective,
+      }, ...sessions.value.filter(item => item.id !== work.id && item.id !== work.parentId)]
+      if (starting && selectionVersion === currentSelection) {
+        ++selectionVersion
+        selectedId.value = work.id
+        thread.value = [...(work.parentId ? thread.value : []), work]
+      } else if (selectedId.value === work.id) {
+        thread.value = thread.value.map(item => item.id === work.id ? work : item)
+      }
+      return work
     } catch (reason) {
       if (scope === generation && selectionVersion === currentSelection) error.value = workError(reason)
     } finally {
-      if (scope === generation) submitting.value = false
+      if (scope === generation) {
+        submitting.value = false
+        refresh()
+      }
     }
   }
 
@@ -58,69 +102,109 @@ export function createProjectWork(api: AgentProjects, account: Readonly<Ref<Agen
     try {
       await api.clearWork(account.value, projectId)
       if (scope !== generation) return
-      ++revision
-      works.value = works.value.filter(item => item.projectId !== projectId)
-      if (selectedId.value && !works.value.some(item => item.id === selectedId.value)) selectFromSidebar('')
+      extra.delete(projectId)
+      exhausted.delete(projectId)
+      if (sessions.value.some(item => item.id === selectedId.value && item.projectId === projectId)) selectFromSidebar('')
+      sessions.value = sessions.value.filter(item => item.projectId !== projectId)
     } catch (reason) {
       if (scope === generation) error.value = workError(reason)
     } finally {
-      if (scope === generation) submitting.value = false
+      if (scope === generation) {
+        submitting.value = false
+        refresh()
+      }
     }
+  }
+
+  async function search(term: string, project?: string, offset = 0) {
+    const scope = generation
+    try {
+      const page = await api.listWork(account.value, { search: term, project, offset })
+      if (scope === generation) return page
+    } catch (reason) {
+      if (scope === generation) error.value = workError(reason)
+    }
+  }
+
+  async function loadMore(project: string) {
+    const request = revision
+    const previous = extra.get(project) ?? []
+    const page = await search('', project, previous.length + 24)
+    if (!page || revision !== request) return
+    extra.set(project, [...previous, ...page.sessions])
+    sessions.value = merge(sessions.value, page.sessions)
+    if (!page.more.length) {
+      exhausted.add(project)
+      more.value = more.value.filter(id => id !== project)
+    }
+  }
+
+  function merge(first: WorkSummary[], second: WorkSummary[]) {
+    const ids = new Set(first.map(item => item.id))
+    return [...first, ...second.filter(item => !ids.has(item.id))]
   }
 
   watch([enabled, session, () => account.value?.origin, () => account.value?.userId], (current, previous, cleanup) => {
     const [visible, sessionId, origin, userId] = current
     if (sessionId !== previous[1] || origin !== previous[2] || userId !== previous[3]) {
       ++generation
-      works.value = []
+      extra.clear()
+      exhausted.clear()
+      sessions.value = []
+      more.value = []
+      thread.value = []
       selectedId.value = ''
       sidebarSelection.value = undefined
       error.value = undefined
       submitting.value = false
-      autoSelect = true
     }
     if (!visible) return
     let stopped = false
     let timer: ReturnType<typeof setTimeout> | undefined
+    const wake = () => { if (!stopped) void read() }
+    const unlisten = api.onWorkChange(wake).catch(() => undefined)
+    refresh = wake
+    window.addEventListener('focus', wake)
     cleanup(() => {
       stopped = true
+      ++revision
+      refresh = () => {}
       clearTimeout(timer)
+      window.removeEventListener('focus', wake)
+      void unlisten.then(stop => stop?.())
     })
 
-    async function refresh() {
-      const request = revision
+    async function read() {
+      const request = ++revision
+      clearTimeout(timer)
       try {
         if (submitting.value) return
-        const result = await api.listWork(account.value)
+        const selected = selectedId.value || undefined
+        const tail = !!selected && thread.value.at(-1)?.id === selected
+        const page = await api.listWork(account.value, { selected, tail })
         if (stopped || request !== revision) return
-        const previousWork = new Map(works.value.map(work => [work.id, work]))
-        works.value = result.map(item => {
-          const saved = previousWork.get(item.id)
-          if (!saved?.edits.some(edit => edit.recoveryText !== undefined)) return item
-          return {
-            ...item,
-            edits: item.edits.map(edit => ({
-              ...edit,
-              recoveryText: saved.edits.find(original => original.path === edit.path && original.state === edit.state)?.recoveryText,
-            })),
-          }
-        })
-        if (result.length && autoSelect) select(result[0].id)
-        else if (selectedId.value && !result.some(item => item.id === selectedId.value)) selectedId.value = ''
+        sessions.value = merge(page.sessions, [...extra.values()].flat())
+        more.value = page.more.filter(id => !exhausted.has(id))
+        if (selected && !page.thread.some(item => item.id === selected)) {
+          selectedId.value = ''
+          error.value = 'stale'
+        }
+        const saved = new Map(thread.value.map(item => [item.id, item]))
+        const updates = page.thread.map(item => withRecovery(item, saved.get(item.id)))
+        thread.value = page.tail && tail && updates.length ? [...thread.value.slice(0, -1), ...updates] : updates
       } catch (reason) {
         if (!stopped && request === revision) error.value = workError(reason)
       } finally {
-        if (!stopped) {
-          timer = setTimeout(() => { void refresh() }, works.value.some(item => activeWork(item.status)) ? 750 : 3000)
+        if (!stopped && request === revision) {
+          timer = setTimeout(wake, sessions.value.some(item => activeWork(item.status)) ? 5000 : 30000)
         }
       }
     }
-    void refresh()
+    wake()
   }, { immediate: true, flush: 'sync' })
 
   onScopeDispose(() => { ++generation })
-
-  return { works, selectedId, sidebarSelection, submitting, error, select, selectFromSidebar, update, clear }
+  return { sessions, thread, selectedId, sidebarSelection, submitting, error, select, selectFromSidebar, update, clear, detail, more, loadMore, search }
 }
 
 export type ProjectWorkState = ReturnType<typeof createProjectWork>

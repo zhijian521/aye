@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
 
-interface Action { id: string; label: string; disabled?: boolean }
+import { ZhijianIcons } from '../../ui'
+
+interface Action { id: string; label: string; disabled?: boolean; checked?: boolean; hint?: string }
 const emit = defineEmits<{ choose: [id: string, action: string] }>()
 const menu = useTemplateRef<HTMLElement>('menu')
 const actions = ref<Action[]>([])
@@ -37,8 +39,11 @@ async function show(event: MouseEvent | KeyboardEvent, id: string, items: Action
   opened.value = true
   const position = surface.getBoundingClientRect()
   surface.style.left = Math.max(4, Math.min(x, window.innerWidth - position.width - 4)) + 'px'
-  surface.style.top = Math.max(4, Math.min(y, window.innerHeight - position.height - 4)) + 'px'
-  const firstAction = surface.querySelector<HTMLElement>('button:not(:disabled)') ?? surface
+  const top = !pointer && y + position.height + 6 > innerHeight && bounds.top > position.height
+    ? bounds.top - position.height - 5 : y + 4
+  surface.style.top = Math.max(4, Math.min(top, window.innerHeight - position.height - 4)) + 'px'
+  const firstAction = surface.querySelector<HTMLElement>('button[aria-checked=true]:enabled') ?? surface.querySelector<HTMLElement>('button:enabled') ?? surface
+  firstAction.scrollIntoView({ block: 'nearest' })
   firstAction.focus({ preventScroll: true })
 }
 
@@ -73,8 +78,11 @@ defineExpose({ show, close, opened, openedId })
 
 <template>
   <div ref="menu" popover="auto" role="menu" class="session-menu" tabindex="-1" @keydown="keydown" @toggle="syncOpen">
-    <button v-for="action in actions" :key="action.id" type="button" role="menuitem" tabindex="-1"
-      :disabled="action.disabled" @click="choose(action.id)">{{ action.label }}</button>
+    <button v-for="action in actions" :key="action.id" type="button" :role="action.checked === undefined ? 'menuitem' : 'menuitemradio'" :aria-checked="action.checked" tabindex="-1"
+      :disabled="action.disabled" @click="choose(action.id)">
+      <span>{{ action.label }}<small v-if="action.hint">{{ action.hint }}</small></span>
+      <ZhijianIcons.CheckIcon v-if="action.checked" class="zj-icon" aria-hidden="true" />
+    </button>
   </div>
 </template>
 
@@ -84,7 +92,11 @@ defineExpose({ show, close, opened, openedId })
   inset: auto;
   margin: 0;
   min-inline-size: 8rem;
-  max-inline-size: calc(100vw - 8px);
+  max-inline-size: min(19rem, calc(100vw - 8px));
+  max-block-size: min(21rem, 48dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: var(--zj-compact-shadow);
   padding: 4px;
   border: 1px solid var(--zj-border);
   border-radius: var(--zj-radius);
@@ -92,7 +104,11 @@ defineExpose({ show, close, opened, openedId })
   color: var(--zj-ink);
 }
 button {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--zj-space-sm);
+  overflow-wrap: anywhere;
   inline-size: 100%;
   border: 0;
   border-radius: var(--zj-radius);
@@ -104,5 +120,9 @@ button {
   text-align: start;
 }
 button:not(:disabled):is(:hover, :focus-visible) { background: var(--zj-control-track); }
+button[aria-checked] { min-inline-size: 12rem; padding-block: 9px; font-size: var(--zj-text-control); }
+button[aria-checked=true] { color: var(--zj-ink); background: var(--zj-panel-quiet-background); }
+small { display: block; margin-block-start: 3px; color: var(--zj-muted); font-size: var(--zj-text-caption); }
+.zj-icon { flex: none; }
 button:disabled { opacity: .55; }
 </style>

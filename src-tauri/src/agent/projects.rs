@@ -97,7 +97,7 @@ impl Scope {
     }
 }
 
-fn open(path: &Path) -> Result<Connection> {
+pub(super) fn open(path: &Path) -> Result<Connection> {
     let db = provider::store::open(path)?;
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS agent_projects (
@@ -109,6 +109,9 @@ fn open(path: &Path) -> Result<Connection> {
         "CREATE TABLE IF NOT EXISTS agent_project_routes (
            owner TEXT NOT NULL, project TEXT NOT NULL, revision INTEGER NOT NULL,
            PRIMARY KEY(owner,project)
+         );
+         CREATE TABLE IF NOT EXISTS agent_project_preferences (
+           owner TEXT PRIMARY KEY, engine TEXT NOT NULL CHECK(engine IN ('opencode','codex'))
          );
          CREATE TABLE IF NOT EXISTS agent_project_pins (
            owner TEXT NOT NULL, project TEXT NOT NULL, PRIMARY KEY(owner,project)
@@ -135,6 +138,7 @@ struct Service {
 
 #[derive(Serialize)]
 pub struct Catalog {
+    engine: work::EngineKind,
     projects: Vec<Project>,
     services: Vec<Service>,
 }
@@ -168,7 +172,28 @@ fn catalog(db: &Connection, owner: &str) -> Result<Catalog> {
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
-    Ok(Catalog { projects, services })
+    let engine = active_engine(db, owner)?;
+    Ok(Catalog {
+        projects,
+        services,
+        engine,
+    })
+}
+
+pub(super) fn active_engine(db: &Connection, owner: &str) -> Result<work::EngineKind> {
+    let value: Option<String> = db
+        .query_row(
+            "SELECT engine FROM agent_project_preferences WHERE owner=?1",
+            [owner],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let engine = match value.as_deref() {
+        None | Some("opencode") => work::EngineKind::Opencode,
+        Some("codex") => work::EngineKind::Codex,
+        _ => return Err(Error::Storage),
+    };
+    Ok(engine)
 }
 
 fn project(db: &Connection, owner: &str, id: &str) -> Result<Project> {
@@ -261,6 +286,31 @@ fn manage(db: &mut Connection, owner: &str, id: &str, action: ProjectAction) -> 
     let result = catalog(&tx, owner)?;
     tx.commit()?;
     Ok(result)
+}
+
+fn save_engine(db: &Connection, owner: &str, engine: work::EngineKind) -> Result<()> {
+    let value = match engine {
+        work::EngineKind::Opencode => "opencode",
+        work::EngineKind::Codex => "codex",
+    };
+    db.execute(
+        "INSERT INTO agent_project_preferences(owner,engine) VALUES (?1,?2)
+         ON CONFLICT(owner) DO UPDATE SET engine=excluded.engine",
+        params![owner, value],
+    )?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_agent_project_engine(
+    app: AppHandle,
+    client: State<'_, AccountHttp>,
+    account: Option<Account>,
+    engine: work::EngineKind,
+) -> Result<()> {
+    let scope = Scope::new(&app, account, &client)?;
+    let db = scope.db()?;
+    scope.while_current(&client, || save_engine(&db, &scope.storage.owner, engine))?
 }
 
 #[tauri::command]

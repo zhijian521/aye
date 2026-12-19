@@ -1,18 +1,61 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 
 import { chatError, type ChatChange, type ChatError, type ChatSummary } from '../../contracts/agent-chat'
+import type { WorkSummary } from '../../contracts/agent-projects'
 import { formatDateTime, t } from '../../localization'
-import { Button, ConfirmDialog, Dialog, InlineNotice, SearchField, SelectField, TextField, ZhijianIcons } from '../../ui'
+import { Button, ConfirmDialog, Dialog, IconButton, InlineNotice, SearchField, SegmentedControl, SelectField, TextField, ZhijianIcons } from '../../ui'
 import type { ChatSession } from './chat'
+import { projectDirectoryLabel } from './project-directory'
+import type { ProjectWorkState } from './project-work'
 
-const props = defineProps<{ chat: ChatSession; editId: string }>()
-const emit = defineEmits<{ select: [] }>()
+const props = defineProps<{ chat: ChatSession; editId: string; projects?: ProjectWorkState }>()
+const emit = defineEmits<{ select: []; project: [id: string, projectId: string] }>()
 const { state } = props.chat
 const open = defineModel<boolean>('open', { required: true })
 const query = ref('')
 const group = ref('')
-const archived = ref(false)
+const scope = ref('recent')
+const scopes = computed(() => [
+  { value: 'recent', label: t('agent.library.recent') },
+  { value: 'chat', label: t(props.chat.assistant ? 'agent.controls.assistant' : 'agent.chat.title') },
+  { value: 'projects', label: t('agent.controls.project') },
+  { value: 'archived', label: t('agent.library.archived') },
+])
+const search = useTemplateRef('search')
+const list = useTemplateRef('list')
+const found = ref<WorkSummary[]>()
+const more = ref<string[]>([])
+const revision = ref(0)
+const projectSessions = computed(() => ['projects', 'recent'].includes(scope.value) ? props.projects?.sessions.value ?? [] : [])
+const tasks = computed(() => {
+  if (group.value || !['projects', 'recent'].includes(scope.value)) return []
+  if (!query.value.trim()) return projectSessions.value
+  return found.value ?? []
+})
+watch([query, open, scope, group], (_, __, cleanup) => {
+  const version = ++revision.value
+  found.value = undefined
+  more.value = []
+  if (!open.value || !query.value.trim() || !props.projects || group.value || !['projects', 'recent'].includes(scope.value)) return
+  const timer = setTimeout(async () => {
+    const page = await props.projects?.search(query.value.trim())
+    if (version !== revision.value || !page) return
+    found.value = page.sessions
+    more.value = page.more
+  }, 150)
+  cleanup(() => clearTimeout(timer))
+})
+async function older() {
+  const version = revision.value
+  const id = more.value[0]
+  if (!query.value.trim()) return props.projects?.loadMore(props.projects.more.value[0])
+  const offset = found.value?.filter(item => item.projectId === id).length
+  const page = await props.projects?.search(query.value.trim(), id, offset)
+  if (!page || version !== revision.value || offset !== found.value?.filter(item => item.projectId === id).length) return
+  found.value?.push(...page.sessions)
+  if (!page.more.length) more.value.shift()
+}
 const editing = ref<ChatSummary>()
 const deleting = ref<ChatSummary>()
 const title = ref('')
@@ -21,17 +64,23 @@ const error = ref<ChatError>()
 const groupList = useId()
 const groups = computed(() => [...new Set(state.chats.map(item => item.group).filter(Boolean))].sort())
 const options = computed(() => [{ value: '', label: t('agent.library.all') }, ...groups.value.map(label => ({ value: label, label }))])
+const chats = computed(() => state.chats.filter(item => scope.value !== 'projects' && !!item.archived === (scope.value === 'archived')))
 const results = computed(() => {
   const term = query.value.trim().toLowerCase()
-  return state.chats.filter(item => !!item.archived === archived.value && (!group.value || group.value === item.group)
+  return chats.value.filter(item => (!group.value || group.value === item.group)
     && [item.title, item.group, item.profile?.model, item.profile?.baseUrl].some(value => value?.toLowerCase().includes(term)))
 })
+// Reserve the unfiltered rows so narrowing a long list doesn't move the search field.
+const rows = computed(() => chats.value.length + projectSessions.value.length)
 
 watch(() => props.editId, () => { open.value = false })
-watch(open, () => {
+watch(scope, value => { if (value === 'projects') group.value = '' })
+watch([query, group, scope], () => list.value?.scrollTo(0, 0), { flush: 'post' })
+watch(open, visible => {
+  if (visible) void nextTick(() => search.value?.$el.querySelector('input')?.focus())
   query.value = group.value = ''
   editing.value = deleting.value = undefined
-  archived.value = false
+  scope.value = 'recent'
   error.value = undefined
 })
 
@@ -39,6 +88,7 @@ function edit(item: ChatSummary) {
   editing.value = item
   title.value = item.title
   groupName.value = item.group ?? ''
+  void nextTick(() => list.value?.querySelector<HTMLInputElement>('form input')?.focus())
 }
 
 async function apply(item: ChatSummary, change: ChatChange) {
@@ -63,47 +113,58 @@ function select(item: ChatSummary) {
 </script>
 
 <template>
-  <Dialog v-if="open" v-model:open="open" class="chat-library" :title="t('agent.library.open')" :dismissible="!state.managing"
+  <Dialog v-if="open" v-model:open="open" class="chat-library" size="lg" :title="t('agent.library.open')" :dismissible="!state.managing"
     :close-label="t('common.closeDialog')">
+    <SearchField ref="search" v-model="query" :label="t('common.search')" :placeholder="t('agent.library.search')" />
     <div class="filters">
-      <SearchField v-model="query" :label="t('common.search')" :placeholder="t('agent.library.search')" />
-      <SelectField v-model="group" :label="t('agent.library.group')" :options="options" />
-    </div>
-    <div class="tabs">
-      <Button size="sm" :aria-pressed="!archived" :variant="archived ? 'ghost' : 'secondary'" @click="archived = false">{{ t('agent.library.recent') }}</Button>
-      <Button size="sm" :aria-pressed="archived" :variant="archived ? 'secondary' : 'ghost'" @click="archived = true">{{ t('agent.library.archived') }}</Button>
+      <SegmentedControl v-model="scope" :label="t('agent.library.open')" :options="scopes" />
+      <SelectField v-if="groups.length && scope !== 'projects'" v-model="group" :label="t('agent.library.group')" :options="options" truncate />
     </div>
     <InlineNotice v-if="error" tone="warning" role="alert">{{ t(`agent.chat.${error}`) }}</InlineNotice>
-    <p v-if="!results.length" role="status">{{ t('agent.library.empty') }}</p>
-    <section v-for="item in results" :key="item.id" :aria-label="item.title" class="entry">
-      <form v-if="editing?.id === item.id" @submit.prevent="apply(item, { action: 'edit', title, group: groupName })">
-        <TextField v-model="title" :label="t('agent.library.title')" maxlength="120" />
-        <TextField v-model="groupName" :label="t('agent.library.group')" :list="groupList" maxlength="40" />
-        <datalist :id="groupList"><option v-for="name in groups" :key="name" :value="name" /></datalist>
-        <div class="buttons">
-          <Button size="sm" :disabled="state.managing" @click="editing = undefined">{{ t('common.cancel') }}</Button>
-          <Button size="sm" type="submit" variant="primary" :loading="state.managing" :disabled="!title.trim()">{{ t('common.save') }}</Button>
+    <div ref="list" class="results" :style="{ '--rows': rows }">
+      <p v-if="!results.length && !tasks.length" class="empty" role="status">{{ t('agent.library.empty') }}</p>
+      <section v-for="item in results" :key="item.id" :aria-label="item.title" class="entry">
+        <form v-if="editing?.id === item.id" @submit.prevent="apply(item, { action: 'edit', title, group: groupName })">
+          <TextField v-model="title" :label="t('agent.library.title')" maxlength="120" />
+          <TextField v-model="groupName" :label="t('agent.library.group')" :list="groupList" maxlength="40" />
+          <datalist :id="groupList"><option v-for="name in groups" :key="name" :value="name" /></datalist>
+          <div class="buttons">
+            <Button size="sm" :disabled="state.managing" @click="editing = undefined">{{ t('common.cancel') }}</Button>
+            <Button size="sm" type="submit" variant="primary" :loading="state.managing" :disabled="!title.trim()">{{ t('common.save') }}</Button>
+          </div>
+        </form>
+        <template v-else>
+          <button class="open-chat" type="button" :aria-current="item.id === state.current || undefined" :disabled="state.managing" @click="select(item)">
+            <span :title="item.title">{{ item.title || t('agent.chat.untitled') }}</span>
+            <small>
+              <span v-if="state.running.has(item.id)">{{ t('agent.chat.receiving') }}</span>
+              <span v-if="state.unread.has(item.id)">{{ t('agent.library.unread') }}</span>
+              <span v-if="chat.hasDraft(item.id)">{{ t('agent.library.draft') }}</span>
+              <span>{{ [item.group, item.profile?.model, formatDateTime(new Date(item.updated).toISOString())].filter(Boolean).join(' · ') }}</span>
+            </small>
+          </button>
+          <div v-if="!state.running.has(item.id)" class="buttons">
+            <IconButton size="sm" :icon="ZhijianIcons.PencilIcon" :label="t('common.edit')" :title="t('common.edit')"
+              :disabled="state.managing || chat.temporary(item.id)" @click="edit(item)" />
+            <IconButton size="sm" :icon="item.archived ? ZhijianIcons.ResetIcon : ZhijianIcons.ArchiveIcon"
+              :label="t(item.archived ? 'common.restore' : 'agent.library.archive')" :title="t(item.archived ? 'common.restore' : 'agent.library.archive')"
+              :disabled="state.managing || chat.temporary(item.id)" @click="apply(item, { action: item.archived ? 'restore' : 'archive' })" />
+            <IconButton size="sm" :icon="ZhijianIcons.TrashIcon" :label="t('agent.library.delete')" :title="t('agent.library.delete')"
+              :disabled="state.managing" @click="deleting = item" />
+          </div>
+        </template>
+      </section>
+      <section v-if="tasks.length" class="projects" :aria-label="t('agent.work.history')">
+        <p>{{ t('agent.work.history') }}</p>
+        <div v-for="task in tasks" :key="task.id" class="entry">
+          <button class="open-chat" type="button" :disabled="state.managing" @click="open = false; emit('project', task.id, task.projectId)">
+            <span :title="task.objective">{{ task.objective }}</span>
+            <small><span>{{ projectDirectoryLabel(task.directory) }} · {{ t(`agent.work.status.${task.status}`) }}</span></small>
+          </button>
         </div>
-      </form>
-      <template v-else>
-        <button class="open-chat" type="button" :aria-current="item.id === state.current || undefined" :disabled="state.managing" @click="select(item)">
-          <span>{{ item.title || t('agent.chat.untitled') }}</span>
-          <small>{{ [item.group, item.profile?.model, formatDateTime(new Date(item.updated).toISOString())].filter(Boolean).join(' · ') }}</small>
-          <small v-if="state.running.has(item.id)">{{ t('agent.chat.receiving') }}</small>
-          <small v-if="state.unread.has(item.id)">{{ t('agent.library.unread') }}</small>
-          <small v-if="chat.hasDraft(item.id)">{{ t('agent.library.draft') }}</small>
-        </button>
-        <div class="buttons" v-if="!state.running.has(item.id)">
-          <Button size="sm" variant="ghost" :disabled="state.managing || chat.temporary(item.id)" @click="edit(item)">{{ t('common.edit') }}</Button>
-          <Button size="sm" variant="ghost" :disabled="state.managing || chat.temporary(item.id)" @click="apply(item, { action: item.archived ? 'restore' : 'archive' })">
-            {{ t(item.archived ? 'common.restore' : 'agent.library.archive') }}
-          </Button>
-          <Button size="sm" variant="ghost" :disabled="state.managing" :aria-label="t('agent.library.delete')" @click="deleting = item">
-            <template #icon><ZhijianIcons.TrashIcon class="zj-icon" /></template>
-          </Button>
-        </div>
-      </template>
-    </section>
+        <Button v-if="query.trim() ? more.length : projects?.more.value.length" variant="ghost" @click="older">{{ t('agent.work.older') }}</Button>
+      </section>
+    </div>
     <ConfirmDialog v-if="deleting" :open="true" :title="t('agent.library.delete')" :busy="state.managing"
       :description="t('agent.library.deleteHint', { title: deleting.title || t('agent.chat.untitled') })"
       :confirm-label="t('common.confirmDelete')" :cancel-label="t('common.cancel')" :close-label="t('common.closeDialog')"
@@ -112,15 +173,43 @@ function select(item: ChatSummary) {
 </template>
 
 <style scoped>
-.chat-library { margin: 0; inset: 0 auto 0 0; block-size: 100dvh; max-block-size: 100dvh; border-radius: 0 14px 14px 0; }
-.chat-library :deep(.zj-dialog-frame) { max-block-size: 100dvh; }
-.filters { display: grid; align-items: end; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 10px; }
-.tabs, .entry, .buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
-.tabs { margin-block: 12px; }
-.entry { border-block-start: 1px solid var(--zj-border); padding-block: 10px; justify-content: space-between; }
-.open-chat { display: grid; gap: 4px; flex: 1 1 13rem; min-inline-size: 0; text-align: start; background: transparent; color: var(--zj-ink); border: 0; font: inherit; font-size: var(--zj-text-body, 14px); padding: 6px; cursor: pointer; overflow-wrap: anywhere; border-radius: var(--zj-radius); }
-.open-chat:is(:hover, [aria-current=true]) { background: var(--zj-control-track); }
-small, p { color: var(--zj-heading-muted); font-size: var(--zj-text-caption, 12px); }
-form { display: grid; gap: 10px; flex: 1; min-inline-size: 0; }
-.buttons { margin-inline-start: auto; }
+.chat-library { max-inline-size: 40rem; }
+.filters, .entry, .buttons { display: flex; align-items: center; gap: var(--zj-space-xs); }
+.filters { flex-wrap: wrap; justify-content: space-between; gap: var(--zj-space-sm); margin-block: var(--zj-space-md); }
+.filters :deep(.zj-field) { inline-size: min(100%, 12rem); }
+.filters :deep(.zj-field-label) { position: absolute; clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; }
+.results {
+  --limit: min(48dvh, 24rem);
+  min-block-size: min(var(--limit), max(1, var(--rows)) * 4rem);
+  max-block-size: var(--limit);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-block-start: 1px solid var(--zj-border);
+  padding-block-start: var(--zj-space-sm);
+}
+.entry { padding: var(--zj-space-sm) var(--zj-space-md); border-radius: var(--zj-radius); }
+.entry:hover { background: var(--zj-row-hover); }
+.entry:has([aria-current=true]) { background: var(--zj-control-track); }
+.open-chat {
+  display: grid;
+  gap: var(--zj-space-xs);
+  flex: 1;
+  min-inline-size: 0;
+  text-align: start;
+  background: transparent;
+  color: var(--zj-ink);
+  border: 0;
+  font: inherit;
+  font-size: var(--zj-text-body);
+  padding: 0;
+  border-radius: var(--zj-control-radius-inner);
+}
+.open-chat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+small, p { color: var(--zj-heading-muted); font-size: var(--zj-text-caption); }
+small { display: flex; gap: var(--zj-space-sm); min-inline-size: 0; }
+small span:not(:last-child) { flex: none; color: var(--zj-ink); }
+.empty { margin: var(--zj-space-xl) 0; text-align: center; }
+.projects p { margin: var(--zj-space-sm) var(--zj-space-md); }
+form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--zj-space-md); flex: 1; min-inline-size: 0; }
+form .buttons { grid-column: 1 / -1; justify-self: end; }
 </style>

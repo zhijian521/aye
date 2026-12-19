@@ -1,0 +1,271 @@
+use super::*;
+use crate::agent::{
+    opencode::{self, Endpoint, Session},
+    EngineError,
+};
+use futures_util::{stream::FuturesUnordered, StreamExt};
+use hyper::{server::conn::http1, service::service_fn};
+use hyper_util::rt::TokioIo;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use tokio::{net::TcpListener, sync::Mutex};
+
+mod http;
+mod mcp;
+
+type Report = std::sync::Arc<std::sync::Mutex<crate::agent::chat::ChatReport>>;
+
+enum Context<'a> {
+    Project {
+        scope: &'a Scope,
+        id: &'a str,
+        notify: &'a (dyn Fn() + Sync),
+    },
+    Chat {
+        input: &'a Value,
+        report: &'a Report,
+        update: &'a (dyn Fn(&str) -> Result<()> + Sync),
+    },
+}
+
+struct Bridge<'a> {
+    context: Context<'a>,
+    client: &'a AccountHttp,
+    access: Access,
+    attached: bool,
+    target: &'a ChatTarget,
+    http: reqwest::Client,
+    host: String,
+    model_key: String,
+    tool_key: String,
+    calls: AtomicUsize,
+    requests: AtomicUsize,
+    state: Mutex<State>,
+}
+
+struct State {
+    tools: Option<Tools>,
+    edits: Vec<Edit>,
+    rejected: bool,
+}
+
+impl Bridge<'_> {
+    fn current(&self) -> Result<Work> {
+        let Context::Project { scope, id, .. } = self.context else {
+            return Err(Failure::Boundary);
+        };
+        live(scope, self.client, id)
+    }
+
+    fn record(&self, f: impl FnOnce(&mut Work)) -> Result<()> {
+        let Context::Project { scope, id, notify } = self.context else {
+            return Err(Failure::Boundary);
+        };
+        record(scope, self.client, id, f)?;
+        notify();
+        Ok(())
+    }
+
+    fn check(&self) -> Result<()> {
+        match self.context {
+            Context::Project { .. } => self.current().map(|_| ()),
+            Context::Chat { .. } if self.target.binding.valid(self.client) => Ok(()),
+            Context::Chat { .. } => Err(Failure::Stale),
+        }
+    }
+
+    // Poll connections within this task. Dropping it cancels every in-flight request.
+    async fn serve(&self, listener: TcpListener) -> Result<()> {
+        let mut connections = FuturesUnordered::new();
+        loop {
+            let accept = Box::pin(listener.accept());
+            let incoming = if connections.is_empty() {
+                accept.await
+            } else if connections.len() >= 8 {
+                connections.next().await;
+                continue;
+            } else {
+                match select(accept, connections.next()).await {
+                    Either::Left((incoming, _)) => incoming,
+                    Either::Right(_) => continue,
+                }
+            };
+            let (stream, _) = incoming.map_err(|_| Failure::Engine)?;
+            connections.push(async move {
+                let connection = http1::Builder::new()
+                    .keep_alive(false)
+                    .max_buf_size(32 * 1024)
+                    .serve_connection(TokioIo::new(stream), service_fn(|req| self.handle(req)));
+                let _ = tokio::time::timeout(Duration::from_secs(100), connection).await;
+            });
+        }
+    }
+
+    async fn ask(&self, session: &mut Session, prompt: &str) -> Result<String> {
+        let tools = if self.names().is_empty() {
+            json!([])
+        } else {
+            json!([{"name":"aye","type":"http","url":format!("http://{}/mcp",self.host),
+                "headers":[{"name":"Authorization","value":format!("Bearer {}",self.tool_key)}]}])
+        };
+        let mut last = None;
+        let answer = session
+            .ask(
+                prompt,
+                self.target.binding.profile.effort.as_deref(),
+                tools,
+                |text| {
+                    if let Context::Chat { update, .. } = self.context {
+                        return update(text).map_err(|_| EngineError::Protocol);
+                    }
+                    if last.is_none_or(|time: Instant| time.elapsed() >= Duration::from_millis(220))
+                    {
+                        self.record(|item| item.steps = vec![text.into()])
+                            .map_err(|_| EngineError::Protocol)?;
+                        last = Some(Instant::now());
+                    }
+                    Ok(())
+                },
+            )
+            .await;
+        self.check()?;
+        if self.calls.load(Ordering::Relaxed) > 24 || self.requests.load(Ordering::Relaxed) > 18 {
+            return Err(Failure::Budget);
+        }
+        answer.map_err(|_| Failure::Engine)
+    }
+}
+
+pub(super) async fn run(
+    notify: &(dyn Fn() + Sync),
+    client: &AccountHttp,
+    scope: &Scope,
+    work: Work,
+    target: ChatTarget,
+    prompt: String,
+    sources: Vec<Source>,
+) -> Result<(Vec<String>, Vec<Edit>)> {
+    let root = PathBuf::from(&work.directory);
+    let access = work.access;
+    let tools = if access == Access::Selected {
+        Tools {
+            entries: vec![],
+            sources,
+            remaining: 0,
+            visible: vec![],
+        }
+    } else {
+        tauri::async_runtime::spawn_blocking(move || Tools::new(&root, sources))
+            .await
+            .map_err(|_| Failure::Storage)??
+    };
+    exchange(
+        Context::Project {
+            scope,
+            id: &work.id,
+            notify,
+        },
+        client,
+        &target,
+        &prompt,
+        access,
+        !work.paths.is_empty(),
+        Some(tools),
+    )
+    .await
+}
+
+pub(in crate::agent) async fn chat(
+    client: &AccountHttp,
+    target: &ChatTarget,
+    prompt: &str,
+    input: &Value,
+    report: &Report,
+    update: impl Fn(&str) -> Result<()> + Sync,
+) -> Result<String> {
+    let (mut answers, _) = exchange(
+        Context::Chat {
+            input,
+            report,
+            update: &update,
+        },
+        client,
+        target,
+        prompt,
+        Access::Selected,
+        false,
+        None,
+    )
+    .await?;
+    answers.pop().ok_or(Failure::Engine)
+}
+
+async fn exchange(
+    context: Context<'_>,
+    client: &AccountHttp,
+    target: &ChatTarget,
+    prompt: &str,
+    access: Access,
+    attached: bool,
+    tools: Option<Tools>,
+) -> Result<(Vec<String>, Vec<Edit>)> {
+    let binary = opencode::discover(target.storage.db.parent().ok_or(Failure::Storage)?)
+        .await
+        .map_err(|_| Failure::Engine)?;
+    let listener = TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .map_err(|_| Failure::Engine)?;
+    let host = listener
+        .local_addr()
+        .map_err(|_| Failure::Engine)?
+        .to_string();
+    let endpoint = Endpoint {
+        url: format!("http://{host}/v1"),
+        key: Uuid::new_v4().to_string(),
+        window: target.binding.context_window.unwrap_or(64000),
+    };
+    let mut session = Session::start(binary, Some(&endpoint))
+        .await
+        .map_err(|_| Failure::Engine)?;
+    let bridge = Bridge {
+        context,
+        client,
+        access,
+        attached,
+        target,
+        host,
+        model_key: endpoint.key,
+        tool_key: Uuid::new_v4().to_string(),
+        calls: AtomicUsize::new(0),
+        requests: AtomicUsize::new(0),
+        http: reqwest::Client::builder()
+            .use_native_tls()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
+            .timeout(Duration::from_secs(90))
+            .build()
+            .map_err(|_| Failure::Engine)?,
+        state: Mutex::new(State {
+            tools,
+            edits: vec![],
+            rejected: false,
+        }),
+    };
+    bridge.check()?;
+    let reply = match select(
+        Box::pin(bridge.ask(&mut session, prompt)),
+        Box::pin(bridge.serve(listener)),
+    )
+    .await
+    {
+        Either::Left((reply, _)) => reply,
+        Either::Right(_) => Err(Failure::Engine),
+    };
+    session.close().await;
+    let answer = reply?;
+    let state = bridge.state.into_inner();
+    if state.rejected && state.edits.is_empty() {
+        return Err(Failure::InvalidPlan);
+    }
+    Ok((vec![answer], state.edits))
+}

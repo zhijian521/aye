@@ -5,6 +5,8 @@ export interface AgentEngineInfo {
 }
 
 export interface AgentEngine {
+  checkOpenCode(): Promise<AgentEngineInfo>
+  installOpenCode(): Promise<AgentEngineInfo>
   choose(): Promise<boolean>
   check(reset: boolean): Promise<AgentEngineInfo>
 }

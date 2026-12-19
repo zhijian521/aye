@@ -27,24 +27,63 @@ const MAX_LINE: u64 = 8 * 1024 * 1024;
 const MAX_HISTORY: u64 = 16 * 1024 * 1024;
 const MAX_REPLY: usize = 512 * 1024;
 
-pub(in crate::agent) async fn propose_project_changes(
+// One isolated App Server thread per engineering task. The project root is never
+// the process working directory. Only the host can service approved tool calls.
+pub(in crate::agent) struct ProjectEngine {
+    pub(super) engine: Engine,
+    _home: ProjectHome,
+}
+
+struct ProjectHome(Option<tempfile::TempDir>);
+impl Drop for ProjectHome {
+    fn drop(&mut self) {
+        if let Some(home) = self.0.take() {
+            tauri::async_runtime::spawn(probe::clean_home(home));
+        }
+    }
+}
+
+impl ProjectEngine {
+    pub async fn start(selected: Option<PathBuf>, mut target: ChatTarget) -> Result<Self> {
+        Self::isolated(selected, &mut target).await
+    }
+
+    pub(super) async fn isolated(
+        selected: Option<PathBuf>,
+        target: &mut ChatTarget,
+    ) -> Result<Self> {
+        let home = tempfile::Builder::new()
+            .prefix("aye-project-plan-")
+            .tempdir()
+            .map_err(|_| Error::Engine)?;
+        let original =
+            std::mem::replace(&mut target.storage.db, home.path().join("unused.sqlite3"));
+        let home = ProjectHome(Some(home));
+        let engine = Engine::start(Uuid::new_v4(), selected, target, None, false).await;
+        target.storage.db = original;
+        let engine = engine?;
+        Ok(Self {
+            engine,
+            _home: home,
+        })
+    }
+
+    pub async fn ask(&mut self, prompt: &str) -> Result<String> {
+        let turn = self.engine.begin(prompt, &[]).await?;
+        self.engine.stream(&turn, |_| Ok(())).await
+    }
+}
+
+#[cfg(test)]
+async fn propose_project_changes(
     selected: Option<PathBuf>,
-    mut target: ChatTarget,
+    target: ChatTarget,
     prompt: &str,
 ) -> Result<String> {
-    let workspace = tempfile::Builder::new()
-        .prefix("aye-project-plan-")
-        .tempdir()
-        .map_err(|_| Error::Engine)?;
-    target.storage.db = workspace.path().join("unused.sqlite3");
-    let result = async {
-        let mut engine = Engine::start(Uuid::new_v4(), selected, &target, None, false).await?;
-        let turn = engine.begin(prompt, &[]).await?;
-        engine.stream(&turn, |_| Ok(())).await
-    }
-    .await;
-    probe::clean_home(workspace).await;
-    result
+    ProjectEngine::start(selected, target)
+        .await?
+        .ask(prompt)
+        .await
 }
 
 #[cfg(test)]

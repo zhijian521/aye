@@ -434,6 +434,7 @@ async function run(action: 'test' | 'models' | 'save') {
     </PageHeading>
     <p v-if="busy === 'open'" role="status">{{ t('agent.loading') }}</p>
     <template v-if="editId">
+      <p v-if="services.length">{{ t('agent.routes.providerHint') }}</p>
       <p v-if="!account && !services.length">{{ t('agent.guestScope') }}</p>
       <div v-if="services.length && !active" role="status"><p>{{ t('agent.noDefault') }}</p></div>
       <SurfacePanel v-for="item in serviceId || !editing ? services : [...services, null]" :key="item?.id ?? 'new'"

@@ -94,7 +94,7 @@ pub(super) fn choose(owner: isize) -> Result<Option<PathBuf>, EngineError> {
 }
 
 // 在系统完成整个签名链验证后，只检查该链的实际签名者。关闭状态前不保留证书指针。
-fn trusted_signer(state: HANDLE) -> bool {
+fn trusted_signer(state: HANDLE, expected: &str) -> bool {
     unsafe {
         let data = WTHelperProvDataFromStateData(state);
         if data.is_null() {
@@ -119,11 +119,11 @@ fn trusted_signer(state: HANDLE) -> bool {
             && name[..len as usize - 1]
                 .iter()
                 .copied()
-                .eq("OpenAI OpCo, LLC".encode_utf16())
+                .eq(expected.encode_utf16())
     }
 }
 
-fn verify(path: &Path, file: &File) -> bool {
+fn verify(path: &Path, file: &File, signer: &str) -> bool {
     let name = HSTRING::from(path.as_os_str());
     let mut info = WINTRUST_FILE_INFO {
         cbStruct: size_of::<WINTRUST_FILE_INFO>() as u32,
@@ -144,27 +144,35 @@ fn verify(path: &Path, file: &File) -> bool {
     // WinTrust 借用上面的文件和文件名。无论校验结果如何，都必须释放验证状态。
     unsafe {
         let valid = WinVerifyTrustEx(HWND::default(), &mut action, &mut data) == 0
-            && trusted_signer(data.hWVTStateData);
+            && trusted_signer(data.hWVTStateData, signer);
         data.dwStateAction = WTD_STATEACTION_CLOSE;
         WinVerifyTrustEx(HWND::default(), &mut action, &mut data);
         valid
     }
 }
 
-fn local_executable(path: &Path) -> bool {
+pub(super) fn local_executable(path: &Path, filename: &str) -> bool {
     path.is_absolute()
         && matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
         && path
             .file_name()
-            .is_some_and(|name| name.eq_ignore_ascii_case("codex.exe"))
+            .is_some_and(|name| name.eq_ignore_ascii_case(filename))
 }
 
 pub(super) fn verified_file(path: &Path) -> Result<(PathBuf, File), EngineError> {
-    if !local_executable(path) {
+    verified_binary(path, "codex.exe", "OpenAI OpCo, LLC")
+}
+
+pub(super) fn verified_binary(
+    path: &Path,
+    filename: &str,
+    signer: &str,
+) -> Result<(PathBuf, File), EngineError> {
+    if !local_executable(path, filename) {
         return Err(EngineError::InvalidFile);
     }
     let path = path.canonicalize().map_err(|_| EngineError::Missing)?;
-    if !local_executable(&path) {
+    if !local_executable(&path, filename) {
         return Err(EngineError::InvalidFile);
     }
     // 仅允许共享读取，直到握手结束都持有这个文件句柄。
@@ -173,7 +181,7 @@ pub(super) fn verified_file(path: &Path) -> Result<(PathBuf, File), EngineError>
         .share_mode(1)
         .open(&path)
         .map_err(|_| EngineError::LaunchFailed)?;
-    if !verify(&path, &file) {
+    if !verify(&path, &file, signer) {
         return Err(EngineError::Untrusted);
     }
     Ok((path, file))
@@ -207,7 +215,7 @@ fn discover_in(
         .map(|root| root.join("app/resources/codex.exe"));
     let mut last = EngineError::Missing;
     for candidate in on_path.chain(packaged) {
-        if !local_executable(&candidate) || !candidate.is_file() {
+        if !local_executable(&candidate, "codex.exe") || !candidate.is_file() {
             continue;
         }
         match verified_file(&candidate) {

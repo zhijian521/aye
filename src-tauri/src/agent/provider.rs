@@ -78,6 +78,10 @@ pub struct Draft {
 }
 
 impl Draft {
+    pub(super) fn project_window(&self, model: &str) -> Option<u32> {
+        self.settings_for(model).context_window
+    }
+
     fn settings_for(&self, model: &str) -> ModelSettings {
         if model == self.model
             || (self.model_settings.is_empty() && self.models.iter().any(|id| id == model))

@@ -28,6 +28,11 @@ body { margin: 0; }
 .workspace-sidebar-frame { display: flex; flex-direction: column; min-block-size: 100%; padding: 22px 19px 0 21px; }
 .workspace-sidebar-profile { flex: none; margin-block-end: 24px; }
 .workspace-sidebar { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; flex: 1; min-block-size: 0; padding-block-end: 19px; }
+.workspace-sidebar-frame:has(> .has-shortcuts) { box-sizing: border-box; block-size: 100%; }
+.workspace-sidebar.has-shortcuts {
+  margin-inline: -9px -7px;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
 .workspace-sidebar-title {
   margin: 0 0 12px;
   font-size: var(--zj-text-subtitle);
@@ -107,6 +112,7 @@ body { margin: 0; }
   .workbench:not(.is-desktop) .workspace { --zj-rail-width: 47px; }
   .workbench:not(.is-desktop) :is(.rail-upper, .rail-lower) { padding-inline: 4px; }
   .workspace-sidebar-frame { padding-inline: 14px; }
+  .workspace-sidebar.has-shortcuts { margin-inline: -7px; }
 }
 
 /* Native window overrides: retain the transparent gutter and frameless toolbar. */

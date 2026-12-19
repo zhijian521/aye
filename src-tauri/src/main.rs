@@ -36,6 +36,10 @@ fn main() {
             account::request_aye_account,
             #[cfg(windows)]
             workspace::workspace_data,
+            #[cfg(windows)]
+            agent::opencode::check_opencode,
+            #[cfg(windows)]
+            agent::opencode::install_opencode,
             agent::check_agent_engine,
             agent::choose_agent_engine,
             #[cfg(windows)]
@@ -68,16 +72,22 @@ fn main() {
             #[cfg(windows)]
             agent::projects::list_agent_projects,
             #[cfg(windows)]
+            agent::projects::set_agent_project_engine,
+            #[cfg(windows)]
             agent::projects::choose_agent_project,
             #[cfg(windows)]
             agent::projects::read_agent_project,
             #[cfg(windows)]
+            agent::projects::work::list_agent_project_files,
+            #[cfg(windows)]
             agent::projects::manage_agent_project,
+            #[cfg(windows)]
             agent::projects::open_agent_project_folder,
             #[cfg(windows)]
             agent::projects::work::start_agent_project_work,
             #[cfg(windows)]
             agent::projects::work::list_agent_project_work,
+            #[cfg(windows)]
             agent::projects::work::clear_agent_project_work,
             #[cfg(windows)]
             agent::projects::work::decide_agent_project_work,

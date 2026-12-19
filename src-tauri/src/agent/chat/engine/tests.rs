@@ -400,6 +400,8 @@ async fn timeout_test(mut target: ChatTarget, other_url: String) {
             .await
             .unwrap();
         let mut request = crate::agent::chat::Request {
+            engine: crate::agent::projects::work::EngineKind::Codex,
+            assistant: false,
             chat_id: Uuid::new_v4().to_string(),
             request_id: Uuid::new_v4().to_string(),
             text: "aye-question-0".into(),

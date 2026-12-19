@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 
+import type { ChatTurn } from '../../contracts/agent-chat'
 import type { AgentProvider } from '../../contracts/agent-provider'
 import { t } from '../../localization'
-import { Button, InlineNotice, ZhijianIcons } from '../../ui'
+import { Button, InlineNotice, StatusBadge, ZhijianIcons } from '../../ui'
 import ChatComposer from '../../shared/chat/ChatComposer.vue'
 import MarkdownDocument from '../../shared/markdown/MarkdownDocument.vue'
 import ChatAttachments from './ChatAttachments.vue'
 import type { ChatSession } from './chat'
-import ChatSettings from './ChatSettings.vue'
-import ChatTransfer from './ChatTransfer.vue'
+import ComposerChoices from './ComposerChoices.vue'
+import SessionContextMenu from './SessionContextMenu.vue'
 
 const props = defineProps<{
+  brand?: string
   chat: ChatSession
   api?: AgentProvider
   openExternal?: (url: string) => Promise<void>
@@ -22,13 +24,17 @@ const props = defineProps<{
   ready: boolean
   dirty: boolean
 }>()
-const emit = defineEmits<{ setup: [focusProvider: boolean] }>()
 const { state, service, canSubmit, current: selected, receiving, switchingLocked, focusRequest } = props.chat
 const background = computed(() => [...state.running.keys()].filter(id => id !== state.current))
+const replyMenu = useTemplateRef('replyMenu')
 const copied = ref('')
 const copyFailed = ref(false)
 const linkFailed = ref(false)
-watch(() => state.current, () => { linkFailed.value = false; copied.value = '' })
+watch([() => state.current, () => props.visible], () => {
+  linkFailed.value = false
+  copied.value = ''
+  replyMenu.value?.close()
+})
 
 async function openLink(url: string) {
   const id = state.current
@@ -55,13 +61,20 @@ async function copy(id: string, text: string) {
 }
 const log = useTemplateRef<HTMLElement>('log')
 const composer = useTemplateRef<InstanceType<typeof ChatComposer>>('composer')
-const modelOptionsId = useId()
-const optionsOpen = ref(false)
-const modelButton = useTemplateRef<InstanceType<typeof Button>>('modelButton')
-const modelLabel = computed(() => state.choice?.model.trim() || t('agent.chat.modelOptions'))
-const previousConfig = computed(() => !!state.current && !service.value)
-const hasServices = computed(() => state.services.some(item => item.enabled && item.keys.some(key => key.enabled)))
-const canSend = computed(() => props.ready && canSubmit.value && !state.destination && !props.dirty && !!props.editId
+const attachments = useTemplateRef<InstanceType<typeof ChatAttachments>>('attachments')
+const welcome = computed(() => !state.turns.length && !state.current && !state.loading && !state.loadError)
+const ideas = [
+  { id: 'write', icon: ZhijianIcons.PencilIcon },
+  { id: 'organize', icon: ZhijianIcons.ListIcon },
+  { id: 'explain', icon: ZhijianIcons.CodeIcon },
+] as const
+function suggest(id: typeof ideas[number]['id']) {
+  if (state.draft) return
+  state.draft = t(`agent.controls.${id}Prompt`)
+  composer.value?.focus()
+}
+const hasServices = computed(() => !!service.value && !!props.chat.key.value)
+const canSend = computed(() => props.ready && canSubmit.value && !props.dirty && !!props.editId
   && !!state.draft.trim() && !state.active && !state.loading && !state.loadError)
 const last = computed(() => state.turns.at(-1))
 
@@ -97,12 +110,12 @@ onBeforeUnmount(() => {
 })
 watch(() => props.visible, visible => {
   state.visible = visible
-  if (!visible) optionsOpen.value = false
 }, { immediate: true })
 watch([last, () => last.value?.answer, () => state.active], follow, { flush: 'post' })
 watch([() => props.visible, () => state.current, () => state.loading], restore, { flush: 'post' })
 
-watch(focusRequest, () => {
+watch(focusRequest, async () => {
+  await nextTick()
   if (props.visible) composer.value?.focus()
 }, { flush: 'post' })
 
@@ -111,24 +124,49 @@ function send() {
   void props.chat.send(props.editId)
 }
 
-function closeOptions() {
-  optionsOpen.value = false
-  modelButton.value?.$el.focus({ preventScroll: true })
+function elapsed(ms?: number) {
+  if (ms === undefined) return '—'
+  return t('agent.chat.seconds', { value: ms < 100 ? '< 0.1' : (ms / 1000).toFixed(1) })
+}
+
+function actions(event: MouseEvent | KeyboardEvent, turn: ChatTurn) {
+  if (turn.id === state.active || !turn.answer || (event instanceof KeyboardEvent &&
+    event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))) return
+  if (event instanceof MouseEvent && (window.getSelection()?.toString() ||
+    (event.target instanceof Element && event.target.closest('a, button')))) return
+  const canEdit = service.value && !receiving.value && !selected.value?.archived
+  void replyMenu.value?.show(event, turn.id, [
+    { id: 'copy', label: t('agent.library.copy') },
+    ...(canEdit ? [
+      { id: 'quote', label: t('agent.controls.quote'), disabled: state.draft.length + turn.answer.length + 6 > 16000 },
+      { id: 'reuse', label: t('agent.controls.reuse'), disabled: state.draft.length + turn.question.length + 2 > 16000 },
+    ] : []),
+  ])
+}
+
+function applyAction(id: string, action: string) {
+  const turn = state.turns.find(item => item.id === id)
+  if (!turn) return
+  if (action === 'copy') void copy(id, turn.answer)
+  else if (service.value && !receiving.value && !selected.value?.archived) {
+    append(action === 'quote' ? '> ' + turn.answer + '\n\n' : turn.question)
+  }
+}
+
+function append(text: string) {
+  const next = [state.draft, text].filter(Boolean).join('\n\n')
+  if (next.length > 16000) return
+  state.draft = next
+  composer.value?.focus()
 }
 </script>
 
 <template>
-  <section class="agent-chat" aria-labelledby="chat-title">
-    <header class="chat-header">
-      <h1 id="chat-title">{{ selected?.title || t('agent.chat.title') }}</h1>
-    </header>
+  <section class="agent-chat" :class="{ welcome }" :aria-label="t(chat.assistant ? 'agent.nav.assistantSessions' : 'agent.chat.messages')">
     <div v-if="!hasServices || !ready || dirty" class="setup">
-      <p>{{ t('agent.title') }} · {{ engineStatus }}</p>
       <p v-if="!hasServices">{{ t(editId ? 'agent.chat.configure' : 'agent.chat.checkService') }}</p>
       <p v-else-if="dirty">{{ t('agent.chat.saveFirst') }}</p>
-      <Button v-if="!hasServices || !checking || dirty" variant="primary" @click="emit('setup', !hasServices || dirty)">
-        {{ t(!hasServices || dirty ? 'agent.chat.configureButton' : 'agent.chat.engineButton') }}
-      </Button>
+      <p v-else-if="!checking">{{ engineStatus }}</p>
     </div>
     <InlineNotice v-if="selected?.archived">{{ t('agent.library.archivedHint') }}</InlineNotice>
     <InlineNotice v-if="background.length" role="status">
@@ -140,57 +178,71 @@ function closeOptions() {
       {{ t(`agent.chat.${state.loadError ?? 'historyFailed'}`) }}
       <template #actions><Button size="sm" @click="chat.load(!state.loadError)">{{ t('agent.reload') }}</Button></template>
     </InlineNotice>
-    <InlineNotice v-else-if="previousConfig" tone="neutral">{{ t('agent.chat.previousConfig') }}</InlineNotice>
+    <InlineNotice v-else-if="chat.differentSite.value && !receiving && !selected?.archived">
+      {{ t('agent.chat.siteBoundary') }}
+    </InlineNotice>
     <div v-show="state.turns.length" ref="log" class="messages" role="log" :aria-label="t('agent.chat.messages')"
       aria-live="off" tabindex="0" @scroll="rememberScroll">
       <article v-for="turn in state.turns" class="turn" :key="turn.id">
         <p class="question" dir="auto">{{ turn.question }}</p>
         <p v-if="turn.id === state.active && turn.answer" class="answer streaming" dir="auto">{{ turn.answer }}</p>
         <template v-else-if="turn.answer">
-          <MarkdownDocument class="answer" dir="auto" :source="turn.answer" handle-links @open-link="openLink" />
-          <Button size="sm" variant="ghost" class="copy" @click="copy(turn.id, turn.answer)">
-            {{ t(copied === turn.id ? (copyFailed ? 'markdown.copyFailed' : 'markdown.copied') : 'agent.library.copy') }}
-          </Button>
+          <div class="reply" tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10" :aria-label="t('agent.chat.actions')"
+            @contextmenu="actions($event, turn)" @keydown="actions($event, turn)">
+            <MarkdownDocument class="answer" dir="auto" :source="turn.answer" handle-links @open-link="openLink" />
+          </div>
         </template>
-        <p v-if="turn.id !== state.active" class="receipt" dir="auto">
-          <template v-if="turn.route">{{ turn.route.baseUrl }} · {{ turn.route.model }} · </template>
-          <span v-if="turn.route?.usage" :title="t('agent.chat.details', { cached: turn.route.usage.cachedInputTokens, reasoning: turn.route.usage.reasoningOutputTokens })">
-            {{ t('agent.chat.usage', { input: turn.route.usage.inputTokens, output: turn.route.usage.outputTokens, total: turn.route.usage.totalTokens }) }}
-          </span>
-          <template v-else>{{ t('agent.chat.unknownUsage') }}</template>
-        </p>
+        <div v-if="turn.id !== state.active" class="receipt" :title="turn.route ? turn.route.baseUrl + ' · ' + turn.route.model : undefined">
+          <StatusBadge><ZhijianIcons.HistoryIcon class="zj-icon" />{{ t('agent.chat.elapsed', { value: elapsed(turn.elapsedMs) }) }}</StatusBadge>
+          <StatusBadge v-for="key in (['inputTokens', 'outputTokens'] as const)" :key="key"
+            :title="turn.route?.usage ? t('agent.chat.details', { cached: turn.route.usage.cachedInputTokens, reasoning: turn.route.usage.reasoningOutputTokens }) : t('agent.chat.unknownUsage')">
+            <component :is="key === 'inputTokens' ? ZhijianIcons.ArrowDownLeftIcon : ZhijianIcons.ArrowUpRightIcon" class="zj-icon" />
+            {{ t(`agent.chat.${key}`, { value: turn.route?.usage?.[key]?.toLocaleString() ?? '—' }) }}<template v-if="turn.route?.usage"> Token</template>
+          </StatusBadge>
+        </div>
         <InlineNotice v-if="turn.error" role="status" :tone="turn.error === 'stopped' ? 'neutral' : 'warning'">
           {{ t(`agent.chat.${turn.error}`) }}
         </InlineNotice>
       </article>
     </div>
+    <SessionContextMenu ref="replyMenu" @choose="applyAction" />
+    <span v-if="copied" class="copy-result" role="status">{{ t(copyFailed ? 'markdown.copyFailed' : 'markdown.copied') }}</span>
     <InlineNotice v-if="linkFailed" role="alert" tone="warning">{{ t('agent.library.linkFailed') }}</InlineNotice>
     <div class="composer-dock">
+      <div v-if="welcome && hasServices && ready && !dirty" class="greeting">
+        <img v-if="brand" :src="brand" alt="" draggable="false" width="42" height="42" />
+        <h2>{{ t(chat.assistant ? 'agent.assistant.greeting' : 'agent.controls.greeting') }}</h2>
+      </div>
       <Button v-if="!state.follow && state.turns.length" size="sm" class="latest" @click="state.follow = true; follow()">
         <template #icon><ZhijianIcons.ArrowDownIcon class="zj-icon" /></template>{{ t('agent.library.latest') }}
       </Button>
-      <ChatTransfer v-if="visible && (state.destination || state.transfer)" :chat="chat" />
-      <ChatComposer ref="composer" v-model="state.draft" :class="{ 'has-model-options': optionsOpen }"
+      <ChatComposer ref="composer" v-model="state.draft"
         :label="t('agent.chat.input')" :placeholder="t('agent.chat.placeholder')"
         :readonly="receiving || selected?.archived" :disabled="!service || state.loading || !!state.loadError" :max-length="16000"
         :can-send="canSend" :receiving="receiving" :stopping="state.stopping" :send-label="t('agent.chat.send')" :stop-label="t('agent.chat.stop')"
         @submit="send" @stop="chat.stop()">
-        <template #attachments>
-          <ChatAttachments v-if="hasServices" :chat="chat" :api="api" :edit-id="editId" :dirty="dirty" />
+        <template #context>
+          <ChatAttachments v-if="hasServices" ref="attachments" :chat="chat" :api="api" :edit-id="editId" :dirty="dirty" />
         </template>
-        <template #options>
-          <Button v-if="hasServices" ref="modelButton" class="model-button" size="sm" variant="ghost"
-            :aria-label="t('agent.chat.modelOptions')" :title="modelLabel" :aria-controls="modelOptionsId" :aria-expanded="optionsOpen"
-            @click="optionsOpen = !optionsOpen" @keydown.esc.stop="closeOptions">
-            <span>{{ modelLabel }}</span><ZhijianIcons.ChevronDownIcon class="zj-icon" aria-hidden="true" />
+        <template v-if="hasServices" #attachments>
+          <Button class="attach" size="sm" variant="outline" :aria-label="t('agent.files.add')" :loading="state.readingFiles"
+            :disabled="attachments?.locked" :title="t('agent.files.add')" @click="attachments?.choose()">
+            <ZhijianIcons.PlusIcon class="zj-icon" aria-hidden="true" />
           </Button>
         </template>
-        <div v-if="hasServices" v-show="optionsOpen" :id="modelOptionsId" class="model-options" @keydown.esc.stop="closeOptions">
-          <ChatSettings :chat="chat" :api="api" :edit-id="editId" :dirty="dirty" />
-          <p>{{ t('agent.chat.toolsOff') }}</p>
-          <p>{{ t('agent.chat.hint') }}</p>
-        </div>
+        <template v-if="hasServices" #options>
+          <ComposerChoices :service="service" :model="state.choice?.model" :effort="state.choice?.effort"
+            :disabled="!visible || receiving || selected?.archived || state.loading || !editId"
+            @model="model => chat.configure({ model })" @effort="effort => chat.configure({ effort })" />
+        </template>
       </ChatComposer>
+      <div v-if="welcome && ready && service && !dirty" class="ideas">
+        <template v-if="!state.draft && !state.files.length">
+          <Button v-for="idea in ideas" :key="idea.id" variant="outline" size="sm" @click="suggest(idea.id)">
+            <component :is="idea.icon" class="zj-icon" aria-hidden="true" />{{ t(`agent.controls.${idea.id}`) }}
+          </Button>
+        </template>
+      </div>
       <p v-if="receiving || (service && !state.loadError && last?.error)" class="composer-status" role="status">
         {{ t(receiving ? (state.stopping ? 'agent.chat.stopping' : 'agent.chat.receiving') : 'agent.chat.nextFresh') }}
       </p>
@@ -201,13 +253,28 @@ function closeOptions() {
 
 
 <style scoped>
-.agent-chat { display: flex; flex: 1; flex-direction: column; min-inline-size: 0; min-block-size: 0; overflow-wrap: anywhere; }
-.chat-header { display: flex; align-items: center; flex-wrap: wrap; gap: 4px var(--zj-space-sm); }
-.chat-header h1 { margin: 0; font-size: var(--zj-heading-size, var(--zj-text-heading, 18px)); font-weight: 400; }
+.agent-chat { display: flex; flex: 1; flex-direction: column; min-inline-size: 0; min-block-size: 0; overflow-wrap: anywhere; inline-size: min(100%, 48rem); margin-inline: auto; }
+.welcome { overflow-y: auto; }
+.welcome .composer-dock { margin-block: auto; padding-block: var(--zj-space-md); }
+.greeting { display: grid; justify-items: center; gap: 14px; margin-block-end: 24px; }
+.greeting h2 { margin: 0; font-size: clamp(22px, 3vw, 30px); font-weight: 400; }
+.ideas { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; min-block-size: 34px; margin-block-start: 16px; }
+.ideas .zj-button { min-block-size: 34px; border-color: var(--zj-border); border-radius: 99px; padding-inline: 13px; }
+.ideas .zj-icon { inline-size: 15px; block-size: 15px; }
+.attach { flex: none; inline-size: 32px; block-size: 32px; padding: 0; border-radius: 50%; }
+.attach { border-color: var(--zj-border); }
+@media (max-height: 680px) {
+  .greeting { gap: 6px; margin-block-end: 12px; }
+  .ideas { margin-block-start: 8px; gap: 4px; }
+  .ideas .zj-button { padding-inline: 8px; }
+}
 .setup { display: grid; justify-items: start; gap: 8px; margin-block-start: 14px; }
 .inline-notice { margin-block-start: 14px; }
 p { margin: 0; font-size: var(--zj-text-caption, 12px); color: var(--zj-heading-muted); line-height: 1.6; }
-.receipt { user-select: text; }
+.receipt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; user-select: text; font-variant-numeric: tabular-nums; }
+.receipt .status-badge { background: var(--zj-control-track); color: var(--zj-heading-muted); }
+.receipt .zj-icon { inline-size: 13px; block-size: 13px; }
+.copy-result { position: absolute; align-self: center; padding: 5px 10px; background: var(--zj-surface); border-radius: var(--zj-radius); box-shadow: var(--zj-compact-shadow); font-size: var(--zj-text-caption); }
 .messages {
   /* Keep Markdown's absolutely positioned screen-reader status inside the transcript. */
   position: relative;
@@ -220,34 +287,19 @@ p { margin: 0; font-size: var(--zj-text-caption, 12px); color: var(--zj-heading-
   scrollbar-gutter: stable;
   overflow-anchor: none;
 }
-.turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.copy { justify-self: start; }
+.turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .answer.markdown-document { --md-padding: 0; --md-measure: 100%; --md-text: var(--zj-text-body, 14px); white-space: normal; }
 .answer.streaming { font-family: var(--zj-reading-font, var(--zj-font)); line-height: var(--zj-reading-leading, 1.75); }
-.turn + .turn { margin-block-start: 18px; }
+.turn + .turn { margin-block-start: 32px; }
 .question, .answer { white-space: pre-wrap; user-select: text; font-size: var(--zj-text-body, 14px); color: var(--zj-ink); }
 .question {
   justify-self: end;
   max-inline-size: 85%;
-  border-radius: var(--zj-radius);
-  padding: 8px 12px;
-  background: var(--zj-rail-selected);
-  color: var(--zj-rail-current-ink, var(--zj-inverse-ink));
+  border-radius: calc(var(--zj-radius) + 10px);
+  padding: 12px 18px;
+  margin-block-end: 14px;
+  background: var(--zj-control-track);
 }
 .composer-dock { display: grid; flex: none; gap: var(--zj-space-xs); margin-block-start: auto; padding-block-start: var(--zj-space-sm); }
 .composer-status, .latest { justify-self: center; }
-.model-button { max-inline-size: min(40cqi, 22rem); }
-.model-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.model-button .zj-icon { flex: none; inline-size: 14px; block-size: 14px; }
-/* Keep the draft and expanded controls within the dock at the minimum window height. */
-.has-model-options { --chat-composer-input-max: clamp(4.25rem, calc(100dvh - 34rem), 11rem); }
-.model-options {
-  display: grid;
-  gap: var(--zj-space-xs);
-  max-block-size: clamp(6rem, calc(100dvh - 31rem), 30dvh);
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 6px 3px 3px;
-  border-block-start: 1px solid var(--zj-border);
-}
 </style>

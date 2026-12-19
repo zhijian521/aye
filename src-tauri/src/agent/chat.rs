@@ -1,4 +1,5 @@
 use super::{
+    projects::{self, work::EngineKind},
     provider::{Binding, ChatChoice, ChatTarget, ProviderState},
     EngineSelection,
 };
@@ -22,9 +23,11 @@ use uuid::Uuid;
 mod attachments;
 mod engine;
 mod history;
+mod shared;
+pub(super) use shared::ChatReport;
 #[cfg(test)]
 mod tests;
-pub(super) use engine::propose_project_changes;
+pub(super) use engine::ProjectEngine;
 pub(super) use history::upgrade_history;
 
 #[derive(Debug, Copy, Clone, PartialEq, Serialize, Deserialize)]
@@ -113,6 +116,9 @@ pub struct Update {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
+    engine: EngineKind,
+    #[serde(default)]
+    assistant: bool,
     edit_id: String,
     provider_id: String,
     revision: u32,
@@ -435,7 +441,7 @@ pub async fn send_agent_message(
     let selected = selection.0.lock().map_err(|_| Error::Engine)?.clone();
     let (stop, cancel) = oneshot::channel();
     // Register the request under the same provider lock as key changes.
-    let (target, session) = providers
+    let (mut target, session, existing) = providers
         .chat_target(
             &request.edit_id,
             &request.provider_id,
@@ -443,11 +449,30 @@ pub async fn send_agent_message(
             &request.choice,
             &client,
             |target| -> Result<_> {
+                let existing = shared::validate(&request, &target)?;
                 let session = state.reserve(&request, &target, &selected, stop)?;
-                Ok((target, session))
+                Ok((target, session, existing))
             },
         )
         .map_err(|_| Error::Stale)??;
+    if request.engine == EngineKind::Opencode
+        || existing.as_ref().is_some_and(|entry| {
+            entry.thread.starts_with("aye:") || !entry.matches(&target.binding)
+        })
+    {
+        drop(session);
+        return shared::send(
+            &state,
+            &client,
+            &mut target,
+            selected,
+            &request,
+            existing,
+            updates,
+            cancel,
+        )
+        .await;
+    }
     let storage = target.storage.clone();
     let mut home = NewHome {
         storage: storage.clone(),
@@ -577,12 +602,16 @@ pub async fn read_agent_chat(
     state.discard_idle(&chat_id)?;
     let entry = history::lookup(&storage, &chat_id)?.ok_or(Error::HistoryMissing)?;
     let selected = selection.0.lock().map_err(|_| Error::Engine)?.clone();
-    let mut turns = timeout(
-        Duration::from_secs(20),
-        Engine::read_history(selected, &storage, &entry),
-    )
-    .await
-    .map_err(|_| Error::Timeout)??;
+    let mut turns = if entry.thread.starts_with("aye:") {
+        history::read_local(&storage, &chat_id)?.turns
+    } else {
+        timeout(
+            Duration::from_secs(20),
+            Engine::read_history(selected, &storage, &entry),
+        )
+        .await
+        .map_err(|_| Error::Timeout)??
+    };
     providers
         .chat_storage(&edit_id, revision, &client)
         .map_err(|_| Error::Stale)?;

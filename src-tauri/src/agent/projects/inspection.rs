@@ -45,6 +45,7 @@ pub enum Snapshot {
         reason: Reason,
     },
     Changes {
+        branch: Option<String>,
         changes: Vec<Change>,
         truncated: bool,
     },
@@ -174,7 +175,13 @@ fn scan(path: &Path) -> Result<Snapshot, Reason> {
             Item::IndexWorktree(_) => change.working = true,
         }
     }
+    let branch = repo
+        .head_name()
+        .ok()
+        .flatten()
+        .map(|name| name.shorten().to_str_lossy().into_owned());
     Ok(Snapshot::Changes {
+        branch,
         changes: changes
             .into_iter()
             .map(|(path, flags)| Change { path, ..flags })

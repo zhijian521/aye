@@ -23,6 +23,9 @@ const items = computed(() => state.chats.filter(item => !item.archived || item.i
     status: state.running.has(item.id) ? t('agent.chat.receiving')
       : state.unread.has(item.id) ? t('agent.library.unread') : undefined,
   })))
+const displayed = computed(() => !state.current && chat.hasDraft('')
+  ? [{ id: '', title: t(chat.assistant ? 'agent.assistant.fresh' : 'agent.chat.fresh'), status: t('agent.library.draft') }, ...items.value]
+  : items.value)
 const deletingItem = computed(() => items.value.find(item => item.id === deleting.value))
 const locked = (id: string) => !chat.editorId.value || chat.switchingLocked.value || state.managing || state.running.has(id)
 
@@ -64,10 +67,10 @@ function select(id: string) {
 </script>
 
 <template>
-  <SessionLinks :label="t('agent.chat.history')" :items="items" :selected="active ? state.current : undefined"
-    :disabled="chat.switchingLocked.value" :empty="state.loading ? undefined : t('agent.chat.empty')" @select="select" @menu="openMenu">
+  <SessionLinks :label="t(chat.assistant ? 'agent.nav.assistantSessions' : 'agent.chat.history')" :items="displayed" :selected="active ? state.current : undefined"
+    :disabled="chat.switchingLocked.value" :empty="state.loading ? undefined : t(chat.assistant ? 'agent.nav.noAssistantSessions' : 'agent.chat.empty')" @select="select" @menu="openMenu">
     <template #item-actions="{ id, title }">
-      <div class="agent-sidebar-actions" v-if="!locked(id)">
+      <div class="agent-sidebar-actions" v-if="id && !locked(id)">
         <IconButton size="sm" :icon="ZhijianIcons.MoreHorizontalIcon" :label="t('agent.nav.moreItem', { title })"
           :title="t('agent.nav.more')" aria-haspopup="menu" :aria-expanded="menu?.openedId === id" @click="openMenu($event, id)" />
       </div>

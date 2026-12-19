@@ -6,6 +6,8 @@ pub mod chat;
 #[cfg(windows)]
 mod key_dialog;
 #[cfg(windows)]
+pub mod opencode;
+#[cfg(windows)]
 mod probe;
 #[cfg(windows)]
 pub mod projects;
@@ -23,6 +25,7 @@ pub struct EngineSelection(Mutex<Option<PathBuf>>);
 pub enum EngineError {
     #[cfg(not(windows))]
     Unsupported,
+    Download,
     Missing,
     InvalidFile,
     Untrusted,

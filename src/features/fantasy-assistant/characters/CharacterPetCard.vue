@@ -5,7 +5,7 @@ import type { CharacterAsset } from '../../../contracts/characters'
 import { t } from '../../../localization'
 import HoverFlyout from '../../../ui/HoverFlyout.vue'
 import CharacterIcon from './CharacterIcon.vue'
-import { petCardStats, petDetails } from './asset-readouts'
+import { petCardStats, petDetails, petPreview } from './asset-readouts'
 import { petIcon, petSkillIcon } from './game-icons'
 
 const props = defineProps<{ pet: CharacterAsset }>()
@@ -14,10 +14,7 @@ const image = computed(() => petIcon(props.pet))
 const skills = computed(() => (props.pet.skills ?? []).map(name => ({ name, image: petSkillIcon(name) })))
 const details = computed(() => petDetails(props.pet.details))
 const stats = computed(() => petCardStats(details.value))
-const detailRows = computed(() => details.value.split('\n').map(line => {
-  const match = /^([^:：]+)\s*[:：]\s*(.*)$/.exec(line)
-  return match ? { label: match[1], value: match[2] } : { label: '', value: line }
-}).filter(row => row.label || row.value))
+const preview = computed(() => petPreview(details.value))
 </script>
 
 <template>
@@ -61,11 +58,22 @@ const detailRows = computed(() => details.value.split('\n').map(line => {
           </ul>
           <p v-else>{{ t('fantasy.assets.noSkills') }}</p>
         </section>
-        <dl v-if="detailRows.length">
-          <template v-for="(row, index) in detailRows" :key="index">
+        <div v-if="preview.columns.length" class="pet-detail-columns">
+          <section v-for="column in preview.columns" :key="column.title">
+            <h3>{{ t(column.title) }}</h3>
+            <dl>
+              <template v-for="(row, index) in column.rows" :key="index">
+                <dt>{{ row.label }}</dt>
+                <dd>{{ row.value }}</dd>
+              </template>
+            </dl>
+          </section>
+        </div>
+        <dl v-if="preview.other.length" class="pet-detail-other">
+          <div v-for="(row, index) in preview.other" :key="index" :class="{ note: !row.label }">
             <dt v-if="row.label">{{ row.label }}</dt>
-            <dd :class="{ note: !row.label }">{{ row.value }}</dd>
-          </template>
+            <dd>{{ row.value }}</dd>
+          </div>
         </dl>
         <p v-if="!details">{{ t('fantasy.assets.empty') }}</p>
       </div>
@@ -92,13 +100,21 @@ const detailRows = computed(() => details.value.split('\n').map(line => {
 .pet-detail-heading h2 { margin: 0; font-size: var(--zj-text-subtitle, 16px); font-weight: 400; color: var(--zj-focus); }
 .pet-detail-heading p, .pet-detail-skills p, .pet-details > p { margin: 2px 0 0; font-size: var(--zj-text-caption, 12px); color: var(--zj-muted); }
 .pet-detail-skills { display: grid; gap: 6px; }
-.pet-detail-skills h3 { margin: 0; font-size: var(--zj-text-caption, 12px); font-weight: 400; color: var(--zj-muted); }
+.pet-details h3 { margin: 0; font-size: var(--zj-text-caption, 12px); font-weight: 400; color: var(--zj-muted); }
 .pet-detail-skills ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; margin: 0; padding: 0; list-style: none; }
 .pet-detail-skills li { display: flex; min-width: 0; align-items: center; gap: 6px; }
 .pet-detail-skills li :deep(img) { flex: none; border-radius: 4px; object-fit: contain; }
 .pet-detail-skills li span { min-width: 0; }
-.pet-details dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 9px; align-items: baseline; margin: 0; }
-.pet-details dt { justify-self: start; padding: 1px 6px; border-radius: 5px; background: color-mix(in srgb, var(--zj-focus) 12%, transparent); color: var(--zj-focus); font-size: var(--zj-text-caption, 12px); }
-.pet-details dd { min-width: 0; margin: 0; font-variant-numeric: tabular-nums; }
-.pet-details dd.note { grid-column: 1 / -1; color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
+.pet-board + :deep(.detail-flyout:has(.pet-detail-columns > :nth-child(3))) { inline-size: min(26rem, calc(100vw - 16px)); }
+.pet-detail-columns, .pet-detail-other { border-top: 1px solid var(--zj-border); padding-block-start: 10px; }
+.pet-detail-columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; }
+.pet-detail-columns section + section { padding-inline-start: 12px; border-inline-start: 1px solid var(--zj-border); }
+.pet-detail-columns h3 { width: fit-content; padding: 1px 6px; border-radius: 5px; color: var(--zj-focus); background: color-mix(in srgb, currentColor 12%, transparent); }
+.pet-detail-columns dl { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 5px 6px; margin: 7px 0 0; }
+.pet-details dt { color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
+.pet-details dd { min-width: 0; margin: 0; font-variant-numeric: tabular-nums; text-align: end; }
+.pet-detail-other { display: flex; flex-wrap: wrap; gap: 5px 14px; margin: 0; }
+.pet-detail-other > div { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.pet-detail-other .note { flex-basis: 100%; color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
+.pet-detail-other dd { text-align: start; }
 </style>

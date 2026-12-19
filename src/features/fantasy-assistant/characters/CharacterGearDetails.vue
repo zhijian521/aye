@@ -5,14 +5,14 @@ import { t } from '../../../localization'
 import { assetSummary } from './assets'
 import { gearProperties } from './gear-properties'
 
-const props = defineProps<{ asset: CharacterAsset; preview?: boolean }>()
+const props = defineProps<{ asset: CharacterAsset; preview?: boolean; hideHeading?: boolean }>()
 const details = computed(() => gearProperties(props.asset))
 const summary = computed(() => assetSummary(props.asset))
 </script>
 
 <template>
   <div class="gear-details">
-    <div v-if="preview || summary" class="gear-heading">
+    <div v-if="!hideHeading && (preview || summary)" class="gear-heading">
       <span v-if="preview" class="title">{{ asset.name }}</span>
       <span v-if="summary" class="meta">{{ summary }}</span>
     </div>

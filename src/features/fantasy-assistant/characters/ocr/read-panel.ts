@@ -25,7 +25,10 @@ export async function readPanel(response: OcrResult, file: File, engine: OcrEngi
     const [asset, paired] = await equipment(rows, await readPixels(file), engine)
     return { ...response, assetPanel: 'equipment', item: asset && { group: 'equipment', asset, paired } }
   }
-  if (boxes[0]?.text === '人物属性' || (has('名称') && (has('人物属性') || (has('门派') && has('帮派'))))) {
+  // 大图的标题两侧可能先读到装饰字符，鼠标也可能挡住「名称」。
+  const attributeBar = has('经验') && has('升级') && (has('门派') || has('气血'))
+  if (boxes[0]?.text === '人物属性' || (has('人物属性') && (has('名称') || attributeBar))
+      || (has('名称') && has('门派') && has('帮派'))) {
     return { ...response, pane: 'attrs', fields: attributes(rows, await readPixels(file)) }
   }
   if (has('角色自身修炼') || has('召唤兽控制修炼') || boxes[0]?.text === '修炼技能') {

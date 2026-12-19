@@ -63,6 +63,7 @@ async function readItem(panel: Panel, rows: Block[][], mask: Block[], image: Ima
     box.x >= title.x - title.height && box.x < right
   const second = mask.filter(inside)
   const lines: GearLine[] = []
+  let previous: Block | undefined
   let retries = 0
   for (const row of rows) {
     const blocks = row.filter(inside)
@@ -78,7 +79,12 @@ async function readItem(panel: Panel, rows: Block[][], mask: Block[], image: Ima
       const retry = await readDetail(image, blocks[0], engine).catch(() => '')
       if (/^(力量|体质|敏捷|耐力|魔力)[+-]\d+$/.test(retry) && retry.endsWith(bonus[2])) text = retry
     }
-    lines.push({ text, alternate })
+    const first = blocks[0]
+    const height = Math.max(first.height, previous?.height ?? 0)
+    const adjacent = !!previous && center(first) - center(previous) <= height * 2 &&
+      Math.abs(first.x - previous.x) <= height * 5
+    lines.push({ text, alternate, adjacent })
+    previous = first
   }
   // 一列里出现两份耐久度或相反的奇袭栏，说明分栏不可靠。
   if (repeatedMarkers(lines.map(line => line.text).join('\n'))) return

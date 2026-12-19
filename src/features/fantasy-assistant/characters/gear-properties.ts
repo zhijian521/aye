@@ -6,7 +6,7 @@ import rules from './icon-catalog/character-rules.json' with { type: 'json' }
 
 type Group = { label: string; tone: string; order: number; items: GearProperty[] }
 
-export function gearProperties(asset: CharacterAsset) {
+export function gearProperties(asset: CharacterAsset, { publicOnly = false } = {}) {
   const part = equipmentSlot(asset)
   const slot = gearSlots.find(s => s.name === part)
   const groups = new Map<string, Group>()
@@ -35,7 +35,8 @@ export function gearProperties(asset: CharacterAsset) {
       add(t('fantasy.assets.condition'), 'status', 7, row)
     } else if (['宝石', '熔炼', '附加', '基础'].includes(label)) {
       add(label, label === '基础' ? 'base' : 'extra', 2, { label: '', value })
-    } else if (rules.gear.statLabels.includes(label) || slot?.base.includes(label) || slot?.extra.includes(label) || row.group) {
+    } else if (rules.gear.statLabels.includes(label) || slot?.base.includes(label) || slot?.extra.includes(label)
+      || (publicOnly ? slot?.gem.includes(label) || rules.gear.traits.includes(label) || rules.gear.jadeEffects.includes(label) || label === '抵抗封印等级' : row.group)) {
       // 同名词条可重复。灵饰的强化值附在原词条后，不能合并到主属性。
       const bonus = /^(.*?)\s*\[([^\]]+)\]$/.exec(value)
       const item = { label, value: bonus?.[1] ?? value, extra: bonus?.[2] ?? row.extra }

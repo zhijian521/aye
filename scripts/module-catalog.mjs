@@ -45,7 +45,7 @@ export const moduleCatalog = [
   }),
   bookmarks('bookmarks', '书签管理', [
     'BookmarkCard.vue', 'BookmarkList.vue', 'BookmarkSiteIcon.vue', 'SortableBookmark.vue',
-    'bookmark-icons.ts', 'bookmark-import.ts',
+    'bookmark-icons.ts', 'bookmark-import.ts', '/src/shared/sortable-grid.ts',
   ], '图标抓取、云端协议和权限变化联测服务端。', { consumers: ['home', 'server.api'] }),
 
   bookmarks('bookmarks.sync', '书签存储与同步', ['use-bookmarks.ts'],
@@ -120,7 +120,7 @@ export const moduleCatalog = [
   }),
   fantasy('fantasy.navigation', '导航与工具箱', ['tools/ToolDirectory.vue', '/src/app/pages.ts'], '页面接线跑完整前端，核对账本默认入口。', { consumers: ['shell'], checks: ['web:fantasy.navigation', 'web:fantasy.resources'] }),
   fantasy('fantasy.overview', '总览', ['overview/'], '验证日期、指标与账本跳转。', { files: ['overview'] }),
-  fantasy('fantasy.characters', '角色档案', ['characters/'], '角色数据规则联测目标、养成计算和账本关联。', {
+  fantasy('fantasy.characters', '角色档案', ['characters/', '/src/shared/sortable-grid.ts'], '角色数据规则联测目标、养成计算和账本关联。', {
     files: ['characters'], docs: ['docs/modules/fantasy-character-data.md'], consumers: ['fantasy.goals', 'fantasy.growth', 'fantasy.earnings'],
   }),
   fantasy('fantasy.earnings', '收益流水与点卡', ['earnings/'], '共用金额、日期和格式规则联测经营、目标与总览。', {

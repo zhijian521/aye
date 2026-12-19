@@ -3,6 +3,7 @@ import { computed, useTemplateRef, watch } from 'vue'
 
 import type { CharacterDraft } from '../../../contracts/characters'
 import { t } from '../../../localization'
+import { useSortableGridItem } from '../../../shared/sortable-grid'
 import { Button, SurfacePanel, Tabs, type TabItem } from '../../../ui'
 import { PlusIcon } from '../../../ui/icons'
 import type { AssetGroup } from './assets'
@@ -13,7 +14,7 @@ import CharacterMetrics from './CharacterMetrics.vue'
 import CharacterPetCard from './CharacterPetCard.vue'
 import type { MetricKey } from './metrics'
 
-const props = defineProps<{ draft: CharacterDraft; label: string; panes: readonly TabItem[] }>()
+const props = defineProps<{ draft: CharacterDraft; label: string; panes: readonly TabItem[]; sortIndex: number; canReorder: boolean }>()
 const pane = defineModel<string>({ required: true })
 const emit = defineEmits<{
   edit: []; history: []; share: []; remove: []
@@ -22,6 +23,13 @@ const emit = defineEmits<{
   editMetric: [field: MetricKey]
 }>()
 const tabs = useTemplateRef<InstanceType<typeof Tabs>>('tabs')
+const card = useTemplateRef<InstanceType<typeof SurfacePanel>>('card')
+const { isDragging, isDropTarget } = useSortableGridItem({
+  id: () => props.draft.id, index: () => props.sortIndex, type: 'character', accept: 'character',
+  element: card,
+  handle: () => card.value?.$el.querySelector('.character-identity'),
+  disabled: () => !props.canReorder,
+})
 const equipment = computed(() => equippedGear(props.draft.equipment))
 watch(pane, () => {
   const root = tabs.value?.$el as HTMLElement | undefined
@@ -30,9 +38,11 @@ watch(pane, () => {
 </script>
 
 <template>
-  <SurfacePanel as="section" variant="raised" class="character-card" :data-character-id="draft.id"
+  <SurfacePanel ref="card" as="section" variant="raised" class="character-card" :data-character-id="draft.id"
+    :class="{ 'is-dragging': isDragging, 'is-drop-target': isDropTarget }"
     :aria-label="t('fantasy.roster.region', { name: label })">
-    <CharacterHeader :draft="draft" @edit="emit('edit')" @history="emit('history')" @share="emit('share')" @remove="emit('remove')" />
+    <CharacterHeader :draft="draft" :drag-label="canReorder ? t('fantasy.roster.drag', { name: label }) : undefined"
+      @edit="emit('edit')" @history="emit('history')" @share="emit('share')" @remove="emit('remove')" />
     <Tabs ref="tabs" v-model="pane" class="profile-tabs" variant="compact" :items="panes"
       :label="t('fantasy.roster.sections', { name: label })" v-slot="{ active }">
       <div class="character-pane">
@@ -56,9 +66,11 @@ watch(pane, () => {
 </template>
 
 <style scoped>
+.character-card.is-drop-target { --zj-panel-shadow: var(--zj-drop-shadow); }
+.character-card.is-dragging { z-index: 1; --zj-panel-shadow: var(--zj-drag-shadow); }
 .character-card { --zj-panel-padding: 0px; --zj-panel-radius: var(--zj-radius); min-inline-size: 0; block-size: 640px; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
 .profile-tabs { --zj-tabs-track-inset: var(--zj-space-md); min-block-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
-.profile-tabs :deep([role="tabpanel"]) { min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: var(--zj-space-md) var(--zj-space-md) var(--zj-space-lg); }
+.profile-tabs :deep([role="tabpanel"]) { min-block-size: 0; overflow: auto; padding: var(--zj-space-md) var(--zj-space-md) var(--zj-space-lg); }
 .character-pane { min-block-size: 100%; }
 .character-pane :deep(:is(.pet-slip, .pet-board, .gear-slot)) {
   background: var(--zj-panel-quiet-background);

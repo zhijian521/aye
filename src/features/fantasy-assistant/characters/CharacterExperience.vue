@@ -4,19 +4,12 @@ import { computed } from 'vue'
 import { t } from '../../../localization'
 import { vTooltip } from '../../../ui'
 import ExperienceBar from './ExperienceBar.vue'
-import { experienceFields, metricKey, setMetric, type MetricInput } from './metrics'
+import { experienceFields, formatExperience, metricKey, setMetric, type MetricInput } from './metrics'
 
-const props = defineProps<{ metrics: MetricInput[]; editing?: boolean; disabled?: boolean; autofocus?: boolean }>()
+const props = defineProps<{ metrics: MetricInput[]; updates?: ReadonlyMap<string, string>; editing?: boolean; disabled?: boolean; autofocus?: boolean }>()
 const emit = defineEmits<{ edit: [] }>()
 const values = computed(() => experienceFields.map(field => props.metrics.find(row => metricKey(row) === metricKey(field))?.value))
 const exact = computed(() => values.value.map(value => value ?? '—').join(' / '))
-
-function formatAmount(value?: string | number) {
-  if (value == null || value === '') return '—'
-  const points = Number(value)
-  const amount = points < 10_000 ? points / 10_000 : Math.round(points / 100) / 100
-  return t('fantasy.metrics.tenThousands', { amount })
-}
 
 const percent = computed(() => {
   const [current, required] = values.value
@@ -36,12 +29,13 @@ const percent = computed(() => {
     <span class="amounts">
       <template v-for="(field, i) in experienceFields" :key="field.name">
         <span v-if="i" class="separator">/</span>
-        <input v-if="editing" class="zj-field-control" type="text" inputmode="numeric" :data-metric="metricKey(field)"
+        <input v-if="editing" class="zj-field-control" :class="{ 'is-updated': updates?.has(metricKey(field)) }"
+          v-tooltip="updates?.get(metricKey(field))" :aria-description="updates?.get(metricKey(field))" type="text" inputmode="numeric" :data-metric="metricKey(field)"
           :autofocus="autofocus && i === 0" :disabled="disabled" :value="values[i] ?? ''"
           :aria-label="t(i ? 'fantasy.metrics.requiredExp' : 'fantasy.metrics.currentExp')"
           :placeholder="t(i ? 'fantasy.metrics.requiredExp' : 'fantasy.metrics.currentExp')"
           @input="setMetric(metrics, field, ($event.target as HTMLInputElement).value)" />
-        <span v-else :class="{ 'character-value': values[i] != null }">{{ formatAmount(values[i]) }}</span>
+        <span v-else :class="{ 'character-value': values[i] != null }">{{ formatExperience(values[i]) }}</span>
       </template>
     </span>
   </component>

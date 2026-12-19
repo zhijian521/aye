@@ -27,16 +27,41 @@ export function petHealth(value: string) {
   return /^(?:\d+\s*[/／]\s*){1,2}(\d+)$/.exec(value.trim())?.[1] ?? value
 }
 
+// 编辑表单和悬浮详情共用字段顺序。战斗属性与同名资质分开显示。
+const qualityNames = characterRules.pets.qualityFields.map(field => field.label + '资质')
+export const petStatGroups = [
+  { title: 'fantasy.roster.attributes', fields: ['气血', '魔法', '攻击', '防御', '速度', '法伤', '法防'] },
+  { title: 'fantasy.metrics.points', fields: ['体质', '魔力', '力量', '耐力', '敏捷', '潜能'] },
+  { title: 'fantasy.assets.quality', fields: [...qualityNames, '成长'], editorExtra: ['寿命', '五行', '忠诚'] },
+] as const
+const petColumnLabels = new Set<string>(petStatGroups.flatMap(group => [...group.fields]))
+
 export function petDetails(details: string) {
   return details.split('\n').map(line => {
     const match = /^(\s*气血\s*[:：]\s*)(.*)$/.exec(line)
     if (match) return match[1] + petHealth(match[2])
-    if (/^属性[:：]/.test(line)) {
-      const rows = detailRows(line, '属性')
-      if (rows.length) return rows.map(row => row.label + '：' + (row.label === '气血' ? petHealth(row.value) : row.value)).join('\n')
+    const group = /^(属性|加点|资质)[:：]/.exec(line)?.[1]
+    if (group) {
+      const rows = detailRows(line, group)
+      if (rows.length) return rows.map(({ label, value }) => {
+        if (group === '资质' && qualityNames.includes(label + '资质')) label += '资质'
+        return label + '：' + (label === '气血' ? petHealth(value) : value)
+      }).join('\n')
     }
     return line
   }).join('\n')
+}
+
+export function petPreview(details: string) {
+  const rows = details.split('\n').filter(line => line.trim()).map(line => {
+    const match = /^([^:：]+?)\s*[:：]\s*(.*)$/.exec(line.trim())
+    return match ? { label: match[1], value: match[2] } : { label: '', value: line }
+  })
+  const columns = petStatGroups.map(group => ({
+    title: group.title,
+    rows: group.fields.flatMap(label => rows.filter(row => row.label === label)),
+  })).filter(column => column.rows.length)
+  return { columns, other: rows.filter(row => !petColumnLabels.has(row.label)) }
 }
 
 export function petCardStats(details: string) {

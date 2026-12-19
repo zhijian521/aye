@@ -5,7 +5,7 @@ import type { CharacterProfile, CharacterStore } from '../../../contracts/charac
 import type { EconomyStore } from '../../../contracts/economy'
 import type { OcrEngine } from '../../../contracts/ocr'
 import { t } from '../../../localization'
-import { Button, ConfirmDialog, Dialog, IconButton, SelectField, SurfacePanel, Tabs, TextField } from '../../../ui'
+import { Button, ConfirmDialog, Dialog, IconButton, SelectField, SurfacePanel, Tabs, TextField, vTooltip } from '../../../ui'
 import { CheckIcon, MinusIcon, PlusIcon } from '../../../ui/icons'
 import CharacterAssetPicker from './CharacterAssetPicker.vue'
 import CharacterAssetEditor from './CharacterAssetEditor.vue'
@@ -29,6 +29,16 @@ const quick = shallowRef<MetricKey>()
 const selectedIndex = ref({ equipment: 0, pets: 0 })
 const editorPane = ref('attrs')
 const form = ref(createForm())
+const imported = ref(new Map<string, { before: number; after: number }>())
+const updates = computed(() => {
+  const hints = new Map<string, string>()
+  const values = new Map(form.value.metrics.map(row => [metricKey(row), row.value]))
+  for (const [key, { before, after }] of imported.value) {
+    const value = key === 'level' ? form.value.level : values.get(key)
+    if (value === after) hints.set(key, t('fantasy.metrics.updated', { before, after }))
+  }
+  return hints
+})
 const editorForm = ref<HTMLFormElement>()
 const editorId = useId()
 const saving = ref(false)
@@ -66,6 +76,7 @@ function openEditor(profile?: CharacterProfile, pane = 'attrs') {
   quick.value = undefined
   editorPane.value = pane
   original.value = profile
+  imported.value.clear()
   form.value = createForm(profile?.draft)
   saveError.value = ''
   editing.value = true
@@ -167,6 +178,16 @@ function importAsset({ group, asset, paired }: AssetImport) {
 }
 
 function applyChanges({ basics, metrics, pane }: MetricImport) {
+  // 同一轮编辑中连续识别，始终与首次覆盖前的读数对比。只提示有旧值的项目。
+  function mark(key: string, previous: number | string | null | undefined, after: number) {
+    if (previous == null || previous === '' || !/^\d+$/.test(String(previous))) return
+    const before = imported.value.get(key)?.before ?? Number(previous)
+    if (before === after) imported.value.delete(key)
+    else imported.value.set(key, { before, after })
+  }
+  if (basics.level != null) mark('level', form.value.level, basics.level)
+  const values = new Map(form.value.metrics.map(field => [metricKey(field), field.value]))
+  for (const field of metrics) mark(metricKey(field), values.get(metricKey(field)), field.value)
   Object.assign(form.value, basics)
   for (const field of metrics) setMetric(form.value.metrics, field, field.value)
   editorPane.value = pane
@@ -233,13 +254,14 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
           <SurfacePanel variant="glass" class="draft-card" :class="{ 'asset-panel': !hasMetrics }">
             <div v-if="editorPane === 'attrs'" class="character-basics">
               <TextField v-model="form.name" name="name" :label="t('fantasy.roster.name')" :placeholder="t('fantasy.roster.name')" maxlength="60" required autofocus :disabled="saving" />
-              <input v-model.number="form.level" name="level" class="zj-field-control" type="number" min="1" max="200" step="1" :aria-label="t('fantasy.roster.level')" :placeholder="t('fantasy.roster.shortLevel')" :disabled="saving" />
+              <input v-model.number="form.level" name="level" v-tooltip="updates.get('level')" :aria-description="updates.get('level')"
+                :class="{ 'is-updated': updates.has('level') }" class="zj-field-control" type="number" min="1" max="200" step="1" :aria-label="t('fantasy.roster.level')" :placeholder="t('fantasy.roster.shortLevel')" :disabled="saving" />
               <SelectField v-model="form.school" :label="t('fantasy.roster.school')" :options="schoolOptions" :disabled="saving" />
               <TextField v-model="form.server" :label="t('fantasy.roster.server')" :placeholder="t('fantasy.roster.server')" maxlength="60" :disabled="saving" />
               <TextField v-model="form.guild" :label="t('fantasy.roster.guild')" :placeholder="t('fantasy.roster.guild')" maxlength="60" :disabled="saving" />
             </div>
             <CharacterHeader v-else-if="hasMetrics" :draft="form" preview />
-            <CharacterMetrics v-if="hasMetrics" ref="metricBoard" editing :pane="editorPane" :school="form.school" :metrics="form.metrics" :disabled="saving" />
+            <CharacterMetrics v-if="hasMetrics" ref="metricBoard" editing :updates="updates" :pane="editorPane" :school="form.school" :metrics="form.metrics" :disabled="saving" />
             <CharacterAssetEditor v-else-if="activeAsset" :key="assetGroup" :row="activeAsset" :group="assetGroup" :occupied="occupied" :n="index + 1" :disabled="saving" @remove="removeAsset" />
             <p v-else class="no-asset">{{ t('fantasy.roster.noRecords', { section: t(assetGroup === 'pets' ? 'fantasy.roster.pets' : 'fantasy.roster.equipment') }) }}</p>
           </SurfacePanel>
@@ -291,6 +313,12 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
 .character-basics :deep(.zj-field-label) { position: absolute; clip-path: inset(50%); inline-size: 1px; block-size: 1px; overflow: hidden; }
 .character-basics :deep(input) { min-block-size: 31px; font-size: var(--zj-text-control, 13px); }
 .character-basics input[type="number"] { text-align: center; padding-inline: 2px; }
+.draft-card :deep(input.zj-field-control.is-updated) {
+  color: var(--zj-status-success-ink);
+  background: var(--zj-status-success-surface);
+  box-shadow: none;
+}
+.draft-card :deep(input.is-updated:focus-visible) { outline: 2px solid var(--zj-focus); }
 .editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; justify-content: end; }
 .editor-actions [role="alert"] { flex: 1 1 200px; font-size: var(--zj-text-control, 13px); color: var(--zj-status-danger-ink); }
 .editor-actions > :first-child:nth-last-child(3) { margin-inline-end: auto; }

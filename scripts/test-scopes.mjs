@@ -24,7 +24,7 @@ const rules = [
   [/^src\/features\/fantasy-assistant\/recognition\/ScreenshotOcr\.vue$/, ['web:fantasy.ocr', 'web:fantasy.recognition']],
   [/^src\/features\/fantasy-assistant\/recognition\/fengyao-maps\.json$/, ['web:fantasy', 'windows']],
   [/^src\/features\/fantasy-assistant\/(?:characters\/(?:metrics|roster|schools)\.ts|characters\/icon-catalog\/.+|earnings\/earnings-ledger\.ts|tools\/(?:level-costs\.json|device-preferences\.ts))$/, ['web:fantasy']],
-  [/^src\/features\/fantasy-assistant\/characters\/CharacterHistory\.vue$/, ['web:fantasy.characters', 'web:fantasy.goals']],
+  [/^src\/features\/fantasy-assistant\/characters\/(?:Character(?:History|HistoryAsset|GearDetails)\.vue|(?:growth-history|gear-properties|asset-readouts)\.ts)$/, ['web:fantasy.characters', 'web:fantasy.goals']],
   [/^src\/features\/fantasy-assistant\/(?:economy\/money|goals\/progress)\.ts$/, ['web:fantasy.overview', 'web:fantasy.goals', 'web:fantasy.economy']],
   [/^src\/features\/fantasy-assistant\/recognition\/(?:reminder-preferences|ghost-test-mode)\.ts$/, ['web:fantasy.recognition', 'web:fantasy.backup']],
   [/^src\/features\/fantasy-assistant\/tools\/calendar\.ts$/, ['web:fantasy.calendar', 'web:fantasy.alarm']],

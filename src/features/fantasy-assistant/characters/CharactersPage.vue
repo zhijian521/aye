@@ -1,12 +1,16 @@
 <script setup lang="ts">
+import { Accessibility } from '@dnd-kit/dom'
+import { DragDropProvider, type DragDropProviderProps, type DragEndEvent, type DragOverEvent } from '@dnd-kit/vue'
+import { isSortable } from '@dnd-kit/vue/sortable'
 import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 
 import type { CharacterProfile, CharacterStore } from '../../../contracts/characters'
 import type { EconomyStore } from '../../../contracts/economy'
 import { t } from '../../../localization'
+import { gridSensors } from '../../../shared/sortable-grid'
 import { Button, ConfirmDialog, createMessageQueue, Dialog, EmptyState, InlineNotice, MessageHost, PageHeading } from '../../../ui'
 import { PlusIcon } from '../../../ui/icons'
-import { lastCharacter, profileLabel, rememberCharacter } from './roster'
+import { lastCharacter, orderedProfiles, profileLabel, rememberCharacter, rememberOrder } from './roster'
 import CharacterEditor from './CharacterEditor.vue'
 import CharacterHistory from './CharacterHistory.vue'
 import CharacterShare from './CharacterShare.vue'
@@ -41,7 +45,7 @@ async function load() {
   loading.value = true
   loadError.value = ''
   try {
-    profiles.value = await props.store.list()
+    profiles.value = orderedProfiles(await props.store.list())
     const previous = lastCharacter()
     dialogCharacterId.value = roles.value.find(role => role.id === previous)?.id ?? roles.value[0]?.id ?? ''
   } catch {
@@ -56,6 +60,35 @@ async function load() {
 function cardElement(id: string) {
   return Array.from(page.value?.querySelectorAll<HTMLElement>('.character-card') ?? [])
     .find(element => element.dataset.characterId === id)
+}
+
+const accessibility = Accessibility.configure({
+  screenReaderInstructions: { get draggable() { return t('fantasy.roster.dragInstructions') } },
+  announcements: {
+    dragstart: () => t('fantasy.roster.dragStart'),
+    dragover: ({ operation: { target } }: DragOverEvent) => isSortable(target)
+      ? t('fantasy.roster.dragPosition', { position: target.index + 1 }) : undefined,
+    dragend: ({ canceled }: DragEndEvent) => t(canceled ? 'fantasy.roster.dragCancel' : 'fantasy.roster.dragDrop'),
+  },
+})
+const plugins: DragDropProviderProps['plugins'] = defaults => [...defaults.filter(p => p !== Accessibility), accessibility]
+
+async function reorder({ operation: { source, target }, canceled }: DragEndEvent) {
+  if (!isSortable(source)) return
+  const { handle, element } = source
+  if (!canceled && isSortable(target) && source.id !== target.id) {
+    const next = profiles.value.slice()
+    const from = next.findIndex(p => p.draft.id === source.id)
+    const to = next.findIndex(p => p.draft.id === target.id)
+    if (from < 0 || to < 0) return
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved)
+    profiles.value = next
+    if (!rememberOrder(next)) messages.error(t('fantasy.roster.orderNotSaved'))
+  }
+  await nextTick()
+  if (handle instanceof HTMLElement && handle.isConnected &&
+      (document.activeElement === document.body || document.activeElement === element)) handle.focus({ preventScroll: true })
 }
 
 function onSaved(saved: CharacterProfile) {
@@ -141,17 +174,20 @@ onMounted(load)
       </InlineNotice>
       <p v-else-if="loading" role="status">{{ t('fantasy.link.loading') }}</p>
       <EmptyState v-else-if="!profiles.length" class="empty-page" role="status" :title="t('fantasy.roster.empty')" />
-      <div v-else class="character-grid">
-        <CharacterProfileCard v-for="character in profiles" :key="character.draft.id"
-          :draft="character.draft" :label="profileLabel(character.draft, roles)" :panes="panes"
-          :model-value="cardPanes[character.draft.id] || 'attrs'" @update:model-value="cardPanes[character.draft.id] = $event"
-          @focusin="rememberCharacter(character.draft.id)"
-          @edit="editor?.openEditor(character, cardPanes[character.draft.id])"
-          @history="openHistory(character)" @share="openShare(character)" @remove="requestRemoval(character)"
-          @edit-asset="(group, index) => editor?.editItem(character, group, index)"
-          @add-asset="(group, slot) => editor?.startAsset(character, group, slot)"
-          @edit-metric="editor?.editMetric(character, $event)" />
-      </div>
+      <DragDropProvider v-else :plugins="plugins" :sensors="gridSensors" @drag-end="reorder">
+        <div class="character-grid">
+          <CharacterProfileCard v-for="(character, index) in profiles" :key="character.draft.id"
+            :sort-index="index" :can-reorder="profiles.length > 1"
+            :draft="character.draft" :label="profileLabel(character.draft, roles)" :panes="panes"
+            :model-value="cardPanes[character.draft.id] || 'attrs'" @update:model-value="cardPanes[character.draft.id] = $event"
+            @focusin="rememberCharacter(character.draft.id)"
+            @edit="editor?.openEditor(character, cardPanes[character.draft.id])"
+            @history="openHistory(character)" @share="openShare(character)" @remove="requestRemoval(character)"
+            @edit-asset="(group, index) => editor?.editItem(character, group, index)"
+            @add-asset="(group, slot) => editor?.startAsset(character, group, slot)"
+            @edit-metric="editor?.editMetric(character, $event)" />
+        </div>
+      </DragDropProvider>
       <ConfirmDialog v-if="removalTarget" v-model:open="confirmOpen" :busy="saving" :error="actionError" :cancel-label="t('common.cancel')"
         :title="t('fantasy.roster.removeTitle', { name: profileLabel(removalTarget.draft, roles) })"
         :description="t('fantasy.roster.removeHint')" :confirm-label="t('common.confirmDelete')"
@@ -170,7 +206,8 @@ onMounted(load)
 <style scoped>
 .character-page { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: 14px; container: character-page / inline-size; }
 .empty-page { align-self: center; margin-block: auto; }
-.character-grid { --character-card-width: 376px; flex: 1; min-block-size: 0; display: grid; grid-template-columns: repeat(auto-fill, min(100%, var(--character-card-width))); align-content: start; gap: 14px; overflow: auto; overscroll-behavior: contain; padding: 2px 4px 8px; }
+.character-grid { --character-card-width: 376px; flex: 1; min-block-size: 0; display: grid; grid-template-columns: repeat(auto-fill, min(100%, var(--character-card-width))); align-content: start; gap: 14px; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 2px 4px 8px; }
+.character-grid::-webkit-scrollbar { display: none; width: 0; height: 0; }
 @container character-page (max-width: 550px) {
   .character-page :deep(.heading-copy) { flex-basis: 8rem; }
 }

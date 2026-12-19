@@ -1,16 +1,12 @@
 import { characterMetricGroups, type CharacterAsset, type CharacterDraft } from '../../../contracts/characters'
 import { t } from '../../../localization'
-import { assetSummary, type AssetGroup } from './assets'
-import { portraitName } from './game-icons'
+import type { AssetGroup } from './assets'
+import { equipmentSlot } from './game-icons'
 import { metricKey } from './metrics'
 
 type Value = string | number | null | undefined
-export type GrowthRow = { label: string; before: Value; after: Value; delta?: number }
-
-export function assetText(item: CharacterAsset) {
-  const portrait = item.portrait && (portraitName(item.portrait) ?? t('fantasy.assets.unknown'))
-  return [item.name, assetSummary(item), portrait, item.details].filter(Boolean).join(' · ')
-}
+type GrowthRow = { label: string; before: Value; after: Value; delta?: number }
+type AssetChange = { group: AssetGroup; label: string; before: CharacterAsset[]; after: CharacterAsset[] }
 
 // Assets have no stable IDs. Cancel out identical entries one at a time, including duplicates.
 function assetChanges(before: CharacterAsset[], after: CharacterAsset[]) {
@@ -22,7 +18,7 @@ function assetChanges(before: CharacterAsset[], after: CharacterAsset[]) {
     remaining.splice(i, 1)
     return false
   })
-  return [removed, remaining].map(items => items.map(assetText).join('\n'))
+  return [removed, remaining]
 }
 
 export function compareProfiles(before: CharacterDraft, after: CharacterDraft) {
@@ -43,9 +39,19 @@ export function compareProfiles(before: CharacterDraft, after: CharacterDraft) {
     const group = characterMetricGroups.find(g => g.value === row.group)
     add(`${group?.label} · ${row.name}`, first.get(key)?.value, last.get(key)?.value)
   }
-  for (const group of ['equipment', 'pets'] satisfies AssetGroup[]) {
-    const [a, b] = assetChanges(before[group], after[group])
-    add(t(`fantasy.roster.${group}`), a, b)
+  const assets: AssetChange[] = []
+  // 同一格的更换并排展示。保留旧版重复或无部位的条目，不用名称猜测召唤兽身份。
+  const [removed, added] = assetChanges(before.equipment, after.equipment)
+  for (const slot of new Set([...removed, ...added].map(equipmentSlot))) {
+    assets.push({
+      group: 'equipment', label: slot || t('fantasy.roster.equipment'),
+      before: removed.filter(item => equipmentSlot(item) === slot),
+      after: added.filter(item => equipmentSlot(item) === slot),
+    })
   }
-  return rows
+  const [oldPets, newPets] = assetChanges(before.pets, after.pets)
+  if (oldPets.length || newPets.length) {
+    assets.push({ group: 'pets', label: t('fantasy.roster.pets'), before: oldPets, after: newPets })
+  }
+  return { rows, assets }
 }

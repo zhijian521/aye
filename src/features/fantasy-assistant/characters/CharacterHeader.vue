@@ -9,7 +9,7 @@ import { schoolEmblems } from '../game-asset-catalog'
 import CharacterIcon from './CharacterIcon.vue'
 
 type Identity = Pick<CharacterDraft, 'name' | 'school' | 'server' | 'guild' | 'gameId'> & { level: number | null | '' }
-const props = defineProps<{ draft: Identity; preview?: boolean }>()
+const props = defineProps<{ draft: Identity; preview?: boolean; dragLabel?: string }>()
 const emit = defineEmits<{ edit: []; history: []; share: []; remove: [] }>()
 const emblem = computed(() => schoolEmblems.get(props.draft.school.trim()))
 const actions = computed(() => [
@@ -31,15 +31,17 @@ function selectAction(id: string) {
 
 <template>
   <header class="character-head" :class="{ preview }">
-    <span class="avatar" aria-hidden="true">
-      <CharacterIcon :src="emblem" :fallback="Array.from(draft.name)[0] ?? ''" width="42" height="42" />
-    </span>
-    <h2>
-      <span class="name" :title="draft.name">{{ draft.name || t('fantasy.roster.name') }}</span>
-      <small :class="{ recorded: !!draft.level }">{{ draft.level ? t('fantasy.roster.levelValue', { level: draft.level }) : t('fantasy.roster.noLevel') }}</small>
-      <small v-if="draft.school" class="school" :title="draft.school">{{ draft.school }}</small>
-    </h2>
-    <p v-if="metadata" :title="metadata">{{ metadata }}</p>
+    <div class="character-identity" :tabindex="dragLabel ? 0 : undefined" :aria-label="dragLabel">
+      <span class="avatar" aria-hidden="true">
+        <CharacterIcon :src="emblem" :fallback="Array.from(draft.name)[0] ?? ''" width="42" height="42" draggable="false" />
+      </span>
+      <h2>
+        <span class="name" :title="draft.name">{{ draft.name || t('fantasy.roster.name') }}</span>
+        <small :class="{ recorded: !!draft.level }">{{ draft.level ? t('fantasy.roster.levelValue', { level: draft.level }) : t('fantasy.roster.noLevel') }}</small>
+        <small v-if="draft.school" class="school" :title="draft.school">{{ draft.school }}</small>
+      </h2>
+      <p v-if="metadata" :title="metadata">{{ metadata }}</p>
+    </div>
     <div v-if="!preview" class="profile-actions">
       <IconButton v-tooltip="t('common.edit')" :label="t('common.edit')" :icon="PencilIcon" aria-haspopup="dialog" @click="emit('edit')" />
       <ActionMenu :label="t('fantasy.roster.moreActions')" :items="actions" @select="selectAction" v-slot="{ triggerAttrs, openMenu }">
@@ -51,16 +53,22 @@ function selectAction(id: string) {
 </template>
 
 <style scoped>
-.character-head {
+.character-head { display: flex; align-items: center; min-width: 0; }
+.character-identity {
+  flex: 1;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: 23px 19px;
   align-items: center;
   gap: 0 8px;
-  padding: 12px 12px 8px;
+  padding: 12px 8px 8px 12px;
   min-width: 0;
 }
-.preview { padding: 0; margin-bottom: 16px; }
+.character-identity[aria-label] { cursor: grab; user-select: none; touch-action: none; }
+.character-identity[aria-label]:active { cursor: grabbing; }
+.character-identity:focus-visible { outline: 2px solid var(--zj-focus); outline-offset: -3px; border-radius: var(--zj-radius); }
+.preview { margin-bottom: 16px; }
+.preview .character-identity { padding: 0; }
 .avatar {
   grid-row: 1 / 3;
   display: grid;
@@ -83,6 +91,6 @@ h2:not(:has(+ p)) { grid-row: 1 / 3; }
 small, p { color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }
 small.recorded { color: var(--zj-focus); }
 .school { flex: none; max-width: 42%; padding: 1px 6px; border-radius: 99px; background: var(--zj-panel-quiet-background); }
-.profile-actions { grid-column: 3; grid-row: 1 / 3; display: flex; gap: 2px; }
+.profile-actions { display: flex; gap: 2px; padding: 4px 12px 0 0; }
 .profile-actions > button { border-radius: 50%; }
 </style>

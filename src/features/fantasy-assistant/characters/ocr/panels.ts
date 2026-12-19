@@ -1,4 +1,5 @@
 import type { OcrLine } from '../../../../contracts/ocr'
+import costs from '../../tools/level-costs.json' with { type: 'json' }
 import { experienceFields, metricNames } from '../metrics'
 import { schoolNames } from '../schools'
 
@@ -28,16 +29,13 @@ export function experiencePoints(value: string) {
   if (points <= 999_999_999) return String(points)
 }
 
-// 经验条的斜杠常被吞掉或变成 1。仅在亮色字形中找到唯一向左倾斜的分隔符时拆分。
-function experience(box: Block, image: ImageData) {
-  const parts = box.text.split('/').map(experiencePoints)
-  if (parts.length <= 2 && parts.every(part => part != null)) return parts
-  if (!/^\d{10,19}$/.test(box.text)) return
+// 绿底经验条的浅色细斜杠在缩放后可能只剩灰色像素。按独立字形定位，避免按数字位数平分。
+function slashPosition(box: Block, image: ImageData, threshold: number) {
   const runs: { start: number; end: number; top: number; bottom: number; upper: number; lower: number }[] = []
   for (let x = Math.max(0, box.x); x < Math.min(image.width, box.x + box.width); x++) {
     for (let y = Math.max(0, box.y - 2); y < Math.min(image.height, box.y + box.height + 3); y++) {
       const offset = (y * image.width + x) * 4
-      if (Math.min(image.data[offset], image.data[offset + 1], image.data[offset + 2]) < 200) continue
+      if (Math.min(image.data[offset], image.data[offset + 1], image.data[offset + 2]) < threshold) continue
       const last = runs.at(-1)
       if (!last || last.end < x - 1) runs.push({ start: x, end: x, top: y, bottom: y, upper: x, lower: x })
       else {
@@ -47,12 +45,31 @@ function experience(box: Block, image: ImageData) {
       }
     }
   }
-  const separators = runs.filter(r => r.bottom - r.top >= box.height * .8 && r.end - r.start < box.height * .45 && r.upper - r.lower > box.height * .12)
+  const separators = runs.filter(r => r.bottom - r.top >= box.height * .65 && r.end - r.start < box.height * .42 && r.upper - r.lower > box.height * .12)
   if (separators.length !== 1) return
   const position = runs.indexOf(separators[0])
   if (runs.length === box.text.length + 1 || (runs.length === box.text.length && box.text[position] === '1')) {
-    const parts = [box.text.slice(0, position), box.text.slice(position + Number(runs.length === box.text.length))]
-    if (parts.every(part => /^\d{1,9}$/.test(part))) return parts
+    return [box.text.slice(0, position), box.text.slice(position + Number(runs.length === box.text.length))]
+  }
+}
+
+function experience(box: Block, image: ImageData, level: number) {
+  const parts = box.text.split(/[/∕⁄]/).map(experiencePoints)
+  if (parts.length <= 2 && parts.every(part => part != null)) return parts
+  if (!/^\d{10,19}$/.test(box.text)) return
+  const required = costs.role.exp[level]
+  const candidates = new Set<string>()
+  for (const threshold of [200, 160, 130]) {
+    const pair = slashPosition(box, image, threshold)
+    if (!pair?.every(part => /^(?:0|[1-9]\d{0,8})$/.test(part))) continue
+    if (required && Number(pair[1]) !== required) continue
+    candidates.add(pair.join('/'))
+  }
+  if (candidates.size === 1) return [...candidates][0].split('/')
+  // 只有截图中等级对应的完整分母、且左侧末位不可能是误识别的斜杠，才允许按后缀恢复。
+  if (!candidates.size && required && box.text.endsWith(String(required))) {
+    const current = box.text.slice(0, -String(required).length)
+    if (/^(?:0|[1-9]\d{0,8})$/.test(current) && !current.endsWith('1')) return [current, String(required)]
   }
 }
 
@@ -67,6 +84,11 @@ function resource(text: string) {
 export function attributes(rows: Block[][], image: ImageData) {
   const fields: string[] = []
   const labels = ['名称', '帮派', '门派', '等级', '经验', '服务器', '区服', '游戏ID', '角色ID', '人物ID', 'ID', ...metricNames('attributes', '')]
+  const levels = new Set(rows.flatMap(row => row.flatMap((box, i) => {
+    const value = box.text === '等级' ? row[i + 1]?.text : /^等级:?(\d+)$/.exec(box.text)?.[1]
+    return value && /^\d{1,3}$/.test(value) ? [Number(value)] : []
+  })))
+  const level = levels.size === 1 ? [...levels][0] : -1
   const school = rows.flat().find(b => b.text === '门派')
   for (const row of rows) {
     for (const [i, block] of row.entries()) {
@@ -77,7 +99,7 @@ export function attributes(rows: Block[][], image: ImageData) {
         fields.push(`气血:${resource(block.text) ?? ''}`)
         continue
       }
-      const text = block.text.replace(/id/i, 'ID')
+      const text = block.text.replace(/id/i, 'ID').replace(/^教捷/, '敏捷')
       const label = labels.find(key => text === key || text.startsWith(key + ':') ||
         (text.startsWith(key) && /^\d/.test(text.slice(key.length))))
       if (!label) continue
@@ -89,7 +111,11 @@ export function attributes(rows: Block[][], image: ImageData) {
         // 身份校验保留完整数字串，不能按普通属性截断或转为浮点数。
         if (/^\d+$/.test(value)) fields.push('ID:' + value)
       } else if (label === '经验' || label === '人物经验') {
-        const amount = experience(inline ? { ...block, text: value } : next, image)
+        const source = inline ? block : next
+        const start = i + (inline ? 1 : 2)
+        const tail = row.slice(start, start + 2).map(b => b.text).join('').replace(/升级$/, '')
+        const joined = /^[/∕⁄][\d,万亿.]+$/.test(tail) || (/[/∕⁄]$/.test(value) && /^[\d,万亿.]+$/.test(tail))
+        const amount = experience({ ...source, text: joined ? value + tail : value }, image, level)
         if (amount) amount.forEach((part, index) => fields.push(experienceFields[index].name + ':' + part))
       } else if (label === '升级所需经验') {
         const required = experiencePoints(value)

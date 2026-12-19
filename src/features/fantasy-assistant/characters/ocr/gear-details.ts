@@ -1,7 +1,8 @@
-import { gearEffect, gearRules, type GearSlot } from './gear-rules'
+import { gearEffect } from './gear-effects'
+import { gearRules, type GearSlot } from './gear-rules'
 
 type Rules = ReturnType<typeof gearRules>
-export type GearLine = { text: string; alternate: string }
+export type GearLine = { text: string; alternate: string; adjacent: boolean }
 
 function normalize(text: string) {
   return text.replace(/[【〔]/g, '[').replace(/[】〕]/g, ']').replace(/[−﹣]/g, '-')
@@ -49,14 +50,63 @@ function condition(text: string) {
   return result
 }
 
-export function gearDetails(lines: GearLine[], slot: GearSlot) {
+const effectHeading = /^\[?(奇袭道具|奇袭特技|特技|特效(?!加成)|钟灵石|套装效果|套装|符石组合)\]?:?/
+const stonePattern = /^([\u4e00-\u9fff·•.]+|163)[(\[]?(\d+)级/
+
+function fixedEffect(label: string, raw: string, alternate: string) {
+  if (label === '钟灵石') {
+    const stone = stonePattern.exec(raw)
+    if (stone) {
+      const retry = stonePattern.exec(alternate)
+      const name = gearEffect('钟灵石', stone[1], retry?.[2] === stone[2] ? retry[1] : '')
+      return (name ?? stone[1]) + '(' + stone[2] + '级)'
+    }
+  }
+  return gearEffect(label, raw, alternate)
+}
+
+// 只接相邻同列的短行，拼出已知词条才消耗续行，避免把下一条属性或透出的背景文字当成装备效果。
+function readEffect(lines: GearLine[], index: number, rules: Rules) {
+  const { text, alternate } = lines[index]
+  const heading = effectHeading.exec(text)
+  if (!heading) return
+  const field = heading[1]
+  if (!(rules.spirit && field === '钟灵石') && !rules.effects.includes(field === '套装效果' ? '套装' : field)) return
+  const label = rules.spirit ? '钟灵石' : field
+  const raw = text.slice(heading[0].length)
+  const retry = effectHeading.exec(alternate)
+  const second = retry?.[1] === field ? alternate.slice(retry[0].length) : ''
+  let value = fixedEffect(label, raw, second)
+  let end = index
+  let part = raw, other = second
+  for (let j = index + 1; j <= index + 3 && lines[j]?.adjacent; j++) {
+    if (rules.spirit ? stonePattern.test(part) : value === part) break
+    const next = lines[j]
+    if (effectHeading.test(next.text) || !/^[\u4e00-\u9fff·()0-9]{1,12}$/.test(next.text)) break
+    if (value && rules.spirit && !/^\(?\d+级\)?$/.test(next.text)) break
+    part += next.text
+    other += next.alternate
+    const joined = fixedEffect(label, part, other)
+    if (joined && (!value || joined === part || rules.spirit)) {
+      value = joined
+      end = j
+    }
+  }
+  if (!value && raw && !(field === '套装效果' && (rules.spirit || text.startsWith('[')))) {
+    value = raw.replace(/^\[?空\]?$/, '[空]').replace(/([\u4e00-\u9fff])(\d+级)$/, '$1($2)')
+    return { label: field, value, end }
+  }
+  return { label, value, end }
+}
+
+export function gearDetails(source: GearLine[], slot: GearSlot) {
   const rules = gearRules(slot)
+  const lines = source.map(line => ({ ...line, text: normalize(line.text), alternate: normalize(line.alternate) }))
   const details: string[] = []
   const melt: ReturnType<typeof meltFields> = []
   let section: '属性' | '跳过' | '套装效果' | '熔炼' = '属性'
-  for (const line of lines) {
-    const text = normalize(line.text)
-    const alternate = normalize(line.alternate)
+  for (let index = 0; index < lines.length; index++) {
+    const { text, alternate } = lines[index]
     if (/^临时/.test(text)) continue
     const heading = /^\[?熔炼效果\]?:?/.exec(text)
     // 制造者之后通常没有常规属性，但可能另起熔炼段。
@@ -67,27 +117,13 @@ export function gearDetails(lines: GearLine[], slot: GearSlot) {
       continue
     }
     if (section === '跳过') continue
-    if (/^\[?套装效果/.test(text)) {
+    const effect = readEffect(lines, index, rules)
+    if (effect) {
+      index = effect.end
+      if (effect.value) details.push(effect.label + '：' + effect.value)
+      // 灵饰只记录钟灵石与等级，跳过单件加成和套装属性。
       if (rules.spirit) break
-      section = '套装效果'
-      // 独立的【套装效果】右侧可能是透明面板后的地图文字。
-      const value = /^套装效果:(.+)/.exec(text)?.[1]
-      if (value) details.push('套装效果：' + value)
-      continue
-    }
-    // 钟灵石只记名称和等级，不把后面的单件和套装加成算进灵饰词条。
-    const stone = rules.spirit && /^(?:特效|钟灵石|套装):?([\u4e00-\u9fff]+)[(\[]?(\d+)级/.exec(text)
-    if (stone) {
-      details.push(`钟灵石：${stone[1]}(${stone[2]}级)`)
-      break
-    }
-    const effect = /^(奇袭道具|奇袭特技|特技|特效|套装|符石组合):?(.+)/.exec(text)
-    if (effect && rules.effects.includes(effect[1])) {
-      const [, label, raw] = effect
-      const value = raw.replace(/^\[?空\]?$/, '[空]').replace(/([\u4e00-\u9fff])(\d+级)$/, '$1($2)')
-      details.push(`${label}：${gearEffect(label, value, alternate)}`)
-      if (rules.spirit) break
-      section = '属性'
+      section = effect.label === '套装效果' && !effect.value ? '套装效果' : '属性'
       continue
     }
     details.push(...condition(text))

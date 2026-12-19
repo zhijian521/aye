@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Accessibility, KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
+import { Accessibility } from '@dnd-kit/dom'
 import { DragDropProvider } from '@dnd-kit/vue'
 import type { DragDropProviderProps, DragEndEvent, DragStartEvent } from '@dnd-kit/vue'
 import { isSortable } from '@dnd-kit/vue/sortable'
 import { computed, nextTick, ref } from 'vue'
 
 import { t } from '../../localization'
+import { gridSensors } from '../../shared/sortable-grid'
 import type { Bookmark } from '../../contracts/bookmarks'
 import SortableBookmark from './SortableBookmark.vue'
 
@@ -28,16 +29,6 @@ const accessibility = Accessibility.configure({
   },
 })
 const plugins: DragDropProviderProps['plugins'] = defaults => [...defaults.filter(plugin => plugin !== Accessibility), accessibility]
-const keyboard = KeyboardSensor.configure({
-  keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Tab'], up: ['ArrowUp'],
-    down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'] },
-})
-const bookmarkDragDelay = 300
-const pointer = PointerSensor.configure({
-  activationConstraints: [new PointerActivationConstraints.Delay({ value: bookmarkDragDelay, tolerance: 8 })],
-})
-const sensors: DragDropProviderProps['sensors'] = defaults =>
-  [...defaults.filter(sensor => sensor !== KeyboardSensor && sensor !== PointerSensor), keyboard, pointer]
 
 async function drop(event: DragEndEvent) {
   const { source, target } = event.operation
@@ -72,7 +63,7 @@ async function drop(event: DragEndEvent) {
 </script>
 
 <template>
-  <DragDropProvider :plugins="plugins" :sensors="sensors" @drag-end="drop">
+  <DragDropProvider :plugins="plugins" :sensors="gridSensors" @drag-end="drop">
     <ul class="bookmark-list" :class="{ 'is-compact': compact }" :aria-label="t('home.bookmarkList')">
       <SortableBookmark v-for="(item, index) in displayedBookmarks" :id="item.id" :key="item.id" :index="index"
         :disabled="!!disabled || displayedBookmarks.length < 2">

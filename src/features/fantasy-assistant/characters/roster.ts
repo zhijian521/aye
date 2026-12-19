@@ -1,4 +1,4 @@
-import type { CharacterDraft } from '../../../contracts/characters'
+import type { CharacterDraft, CharacterProfile } from '../../../contracts/characters'
 
 type Identity = Pick<CharacterDraft, 'id' | 'name' | 'server'>
 
@@ -9,6 +9,27 @@ export function profileLabel(profile: Identity, profiles: readonly Identity[]) {
 }
 
 const selectionKey = 'aye.fantasy.selectedCharacter'
+const orderKey = 'aye.fantasy.characterOrder'
+
+// 名册排序是本机视图偏好。新建或导入的角色仍排在前面，不写入档案版本和成长记录。
+export function orderedProfiles(profiles: CharacterProfile[]) {
+  try {
+    const order: unknown = JSON.parse(localStorage.getItem(orderKey) ?? 'null')
+    if (!Array.isArray(order)) return profiles
+    const positions = new Map<string, number>()
+    for (const id of order) {
+      if (typeof id === 'string' && !positions.has(id)) positions.set(id, positions.size)
+    }
+    return profiles.slice().sort((a, b) => (positions.get(a.draft.id) ?? -1) - (positions.get(b.draft.id) ?? -1))
+  } catch { return profiles }
+}
+
+export function rememberOrder(profiles: CharacterProfile[]) {
+  try {
+    localStorage.setItem(orderKey, JSON.stringify(profiles.map(p => p.draft.id)))
+    return true
+  } catch { return false }
+}
 
 export function lastCharacter() {
   try { return localStorage.getItem(selectionKey) } catch { return null }

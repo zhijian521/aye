@@ -3,7 +3,7 @@ import { computed, useTemplateRef } from 'vue'
 
 import { characterMetricGroups } from '../../../contracts/characters'
 import { t } from '../../../localization'
-import { IconButton, SelectField, TextField } from '../../../ui'
+import { IconButton, SelectField, TextField, vTooltip } from '../../../ui'
 import { TrashIcon } from '../../../ui/icons'
 import CharacterAssistFields from './CharacterAssistFields.vue'
 import CharacterExperience from './CharacterExperience.vue'
@@ -11,7 +11,7 @@ import CharacterMetricReading from './CharacterMetricReading.vue'
 import { metricIcon } from './game-icons'
 import { experienceFields, metricKey, metricNames, metricPanes, metricSections, setMetric, type MetricInput, type MetricKey } from './metrics'
 
-const props = defineProps<{ pane: string; school: string; metrics: MetricInput[]; editing?: boolean; disabled?: boolean }>()
+const props = defineProps<{ pane: string; school: string; metrics: MetricInput[]; updates?: ReadonlyMap<string, string>; editing?: boolean; disabled?: boolean }>()
 const emit = defineEmits<{ edit: [field: MetricKey] }>()
 const board = useTemplateRef<HTMLElement>('board')
 const groups = computed(() => characterMetricGroups.filter(g => metricPanes[g.value] === props.pane))
@@ -23,7 +23,7 @@ const sections = computed(() => {
   return groups.value.flatMap(({ value: group, label }) => metricSections(group, props.school).map((names, i) => ({
     group, wide: group === 'attributes' && i === attributeTitles.value.length - 1, title: group === 'attributes' ? attributeTitles.value[i] : label,
     rows: names.filter(name => !recordedOnly || values.has(metricKey({ group, name })))
-      .map(name => ({ group, name, value: values.get(metricKey({ group, name })), icon: metricIcon({ group, name }) })),
+      .map(name => ({ group, name, value: values.get(metricKey({ group, name })), icon: metricIcon({ group, name }), update: props.updates?.get(metricKey({ group, name })) })),
   }))).filter(section => !recordedOnly || section.rows.length)
 })
 const extras = computed(() => props.metrics.map((row, index) => ({ row, index })).filter(({ row }) =>
@@ -44,7 +44,7 @@ defineExpose({ focusField })
     <template v-if="editing && pane === 'assist'">
       <section v-for="{ value, label } in groups" :key="value" class="metric-section">
         <h3>{{ label }}</h3>
-        <CharacterAssistFields :group="value" :label="label" :metrics="metrics" :disabled="disabled" />
+        <CharacterAssistFields :group="value" :label="label" :metrics="metrics" :updates="updates" :disabled="disabled" />
       </section>
     </template>
     <p v-else-if="!sections.length && !extras.length" class="empty">{{ t('fantasy.roster.noRecords', { section: t('fantasy.roster.assist') }) }}</p>
@@ -56,7 +56,8 @@ defineExpose({ focusField })
           <label v-if="editing" class="metric-field">
             <img v-if="field.icon" :src="field.icon" alt="" width="25" height="25" />
             <span :title="field.name">{{ field.name }}</span>
-            <input class="zj-field-control" :class="{ long: String(field.value ?? '').length > 5 }" :data-metric="metricKey(field)" type="text" inputmode="numeric" :aria-label="field.name"
+            <input class="zj-field-control" v-tooltip="field.update" :aria-description="field.update"
+              :class="{ 'is-updated': field.update, long: String(field.value ?? '').length > 5 }" :data-metric="metricKey(field)" type="text" inputmode="numeric" :aria-label="field.name"
               :disabled="disabled" :value="field.value ?? ''" placeholder="—"
               @input="setMetric(metrics, field, ($event.target as HTMLInputElement).value)" />
           </label>
@@ -72,7 +73,8 @@ defineExpose({ focusField })
           <SelectField v-if="groups.length > 1" v-model="row.group" :options="groups" :label="t('fantasy.metrics.category', { n: index + 1 })" :disabled="disabled" />
           <TextField v-model="row.name" :label="t('fantasy.metrics.name', { n: index + 1 })" maxlength="60" :disabled="disabled" />
           <label class="zj-field"><span class="zj-field-label">{{ t('fantasy.metrics.value', { n: index + 1 }) }}</span>
-            <input v-model="row.value" :data-metric="metricKey(row)" class="zj-field-control" inputmode="numeric" :disabled="disabled" />
+            <input v-model="row.value" :class="{ 'is-updated': updates?.has(metricKey(row)) }" v-tooltip="updates?.get(metricKey(row))"
+              :aria-description="updates?.get(metricKey(row))" :data-metric="metricKey(row)" class="zj-field-control" inputmode="numeric" :disabled="disabled" />
           </label>
           <IconButton :icon="TrashIcon" :label="t('fantasy.metrics.remove', { n: index + 1 })" :disabled="disabled" @click="metrics.splice(index, 1)" />
         </div>
@@ -82,7 +84,7 @@ defineExpose({ focusField })
           :icon="metricIcon(row)" @edit="emit('edit', row)" />
       </div>
     </section>
-    <CharacterExperience v-if="pane === 'attrs'" :metrics="metrics" :editing="editing" :disabled="disabled" @edit="emit('edit', experienceFields[0])" />
+    <CharacterExperience v-if="pane === 'attrs'" :metrics="metrics" :editing="editing" :updates="updates" :disabled="disabled" @edit="emit('edit', experienceFields[0])" />
   </div>
 </template>
 
@@ -120,6 +122,7 @@ defineExpose({ focusField })
 .empty { margin: 0; color: var(--zj-muted); font-size: var(--zj-text-control, 13px); }
 .is-editing .metric-rows { gap: 4px 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
 .metric-field:is(:hover, :focus-within) { background: var(--zj-panel-quiet-background); }
+.metric-field:has(.is-updated) { background: var(--zj-status-success-surface); color: var(--zj-status-success-ink); padding-inline-start: 7px; }
 .metric-field input.zj-field-control { flex: none; inline-size: 60px; min-block-size: 30px; margin-inline-start: auto; padding: 4px; color: var(--zj-focus); text-align: center; font-variant-numeric: tabular-nums; }
 @container metrics (max-width: 292px) {
   .metrics:is([data-pane="assist"], [data-pane="school"]):not(.is-editing) .metric-section:not(.extras) .metric-rows { grid-template-columns: minmax(0, 1fr); }

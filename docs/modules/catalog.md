@@ -52,7 +52,7 @@
 ## bookmarks · 书签管理
 
 - [docs/modules/bookmarks.md](bookmarks.md)
-- 入口 · [src/features/workbench/BookmarkCard.vue](../../src/features/workbench/BookmarkCard.vue) · [src/features/workbench/BookmarkList.vue](../../src/features/workbench/BookmarkList.vue) · [src/features/workbench/BookmarkSiteIcon.vue](../../src/features/workbench/BookmarkSiteIcon.vue) · [src/features/workbench/SortableBookmark.vue](../../src/features/workbench/SortableBookmark.vue) · [src/features/workbench/bookmark-icons.ts](../../src/features/workbench/bookmark-icons.ts) · [src/features/workbench/bookmark-import.ts](../../src/features/workbench/bookmark-import.ts)
+- 入口 · [src/features/workbench/BookmarkCard.vue](../../src/features/workbench/BookmarkCard.vue) · [src/features/workbench/BookmarkList.vue](../../src/features/workbench/BookmarkList.vue) · [src/features/workbench/BookmarkSiteIcon.vue](../../src/features/workbench/BookmarkSiteIcon.vue) · [src/features/workbench/SortableBookmark.vue](../../src/features/workbench/SortableBookmark.vue) · [src/features/workbench/bookmark-icons.ts](../../src/features/workbench/bookmark-icons.ts) · [src/features/workbench/bookmark-import.ts](../../src/features/workbench/bookmark-import.ts) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts)
 - 快测 · `@bookmarks`
 - 指定模块验证 · `web:bookmarks`
 - 关联模块 · home、server.api
@@ -361,7 +361,7 @@
 ## fantasy.characters · 角色档案
 
 - [docs/modules/fantasy.md](fantasy.md) · [docs/modules/fantasy-character-data.md](fantasy-character-data.md)
-- 入口 · [src/features/fantasy-assistant/characters/](../../src/features/fantasy-assistant/characters)
+- 入口 · [src/features/fantasy-assistant/characters/](../../src/features/fantasy-assistant/characters) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts)
 - 快测 · [tests/characters.spec.ts](../../tests/characters.spec.ts) · `@fantasy.characters`
 - 指定模块验证 · `web:fantasy.characters`
 - 关联模块 · fantasy.goals、fantasy.growth、fantasy.earnings

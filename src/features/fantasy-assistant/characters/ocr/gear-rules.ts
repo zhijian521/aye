@@ -63,16 +63,3 @@ export function gearRules(slot: GearSlot) {
   }
   return { stat, effects: slot.effects, spirit: slot.category === 'spirit' }
 }
-
-export function gearEffect(label: string, value: string, alternate: string) {
-  const choices = label === '特技' ? gear.actives : label === '特效' ? gear.specials : []
-  if (choices.includes(value)) return value
-  // 「愤怒」和「暴怒」只差一个字，短词须由复读结果和词表共同确认。
-  if (alternate.startsWith(label)) {
-    const retry = alternate.slice(label.length).replace(/^:/, '')
-    if (choices.includes(retry) && retry.length === value.length &&
-        [...retry].filter((char, i) => char !== value[i]).length === 1) return retry
-  }
-  const matches = choices.filter(option => resembles(value, option))
-  return matches.length === 1 ? matches[0] : value
-}

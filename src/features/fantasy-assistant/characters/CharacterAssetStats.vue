@@ -1,17 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-
 import { t } from '../../../localization'
-import { petHealth } from './asset-readouts'
+import { petHealth, petStatGroups } from './asset-readouts'
 import type { AssetFields } from './asset-fields'
-import rules from './icon-catalog/character-rules.json' with { type: 'json' }
 
 const props = defineProps<{ details: AssetFields }>()
-const groups = computed(() => [
-  { title: t('fantasy.roster.attributes'), fields: ['气血', '魔法', '攻击', '防御', '速度', '法伤', '法防'] },
-  { title: t('fantasy.metrics.points'), fields: ['体质', '魔力', '力量', '耐力', '敏捷', '潜能'] },
-  { title: t('fantasy.assets.quality'), fields: [...rules.pets.qualityFields.map(field => field.label + '资质'), '成长', '寿命', '五行', '忠诚'] },
-])
+const groups = petStatGroups.map(group => ({
+  title: group.title,
+  fields: 'editorExtra' in group ? [...group.fields, ...group.editorExtra] : group.fields,
+}))
 
 function value(label: string) {
   const text = props.details.value(label)
@@ -22,7 +18,7 @@ function value(label: string) {
 <template>
   <div class="asset-stats">
     <section v-for="group in groups" :key="group.title">
-      <h3>{{ group.title }}</h3>
+      <h3>{{ t(group.title) }}</h3>
       <div class="stats">
         <label v-for="label in group.fields" :key="label">
           {{ label.replace(/资质$/, '') }}

@@ -72,6 +72,10 @@ test('the module registry keeps stable IDs and links only to existing code and d
   }
 })
 
+test('sortable grids select both bookmark and character interactions', () => {
+  assert.deepEqual(selectChecks(['src/shared/sortable-grid.ts']).web, ['bookmarks', 'fantasy.characters'])
+})
+
 test('feature-local files only select their own tests', () => {
   for (const [path, module] of [
     ['src/features/project-todos/calendar/TodoCalendar.vue', 'calendar'],
@@ -437,6 +441,9 @@ test('the six levels reflect actual files, deployment risks and additive task ch
 })
 
 test('direct scenario selection, consumers and the parent suite stay reachable', () => {
+  for (const file of ['CharacterHistory.vue', 'CharacterHistoryAsset.vue', 'CharacterGearDetails.vue', 'growth-history.ts', 'gear-properties.ts', 'asset-readouts.ts']) {
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/characters/' + file]).web, ['fantasy.characters', 'fantasy.goals'], file)
+  }
   for (const [path, id] of [
     ['src/features/workbench/HomeComposer.vue', 'home.composer'],
     ['src/features/project-todos/TodoArchiveDetail.vue', 'todos.archive'],

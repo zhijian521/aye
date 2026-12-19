@@ -1,4 +1,5 @@
 import type { CharacterMetric } from '../../../contracts/characters'
+import { t } from '../../../localization'
 import rules from './icon-catalog/character-rules.json' with { type: 'json' }
 import skills from './icon-catalog/skills.json' with { type: 'json' }
 import schools from './icon-catalog/schools.json' with { type: 'json' }
@@ -13,6 +14,12 @@ export const metricPanes = {
 
 const attributeSections = rules.attributes.map(({ labels }) => [...labels])
 export const experienceFields = ['人物经验', '升级所需经验'].map(name => ({ group: 'attributes', name } as const))
+
+export function formatExperience(value?: string | number) {
+  if (value == null || value === '') return '—'
+  return t('fantasy.metrics.tenThousands', { amount: Math.floor(Number(value) / 10_000) })
+}
+
 const catalog = {
   attributes: [...attributeSections.flat(), ...experienceFields.map(field => field.name)],
   training: rules.trainings[0].rows.map(row => row.name),

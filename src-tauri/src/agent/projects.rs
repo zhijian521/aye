@@ -52,14 +52,18 @@ impl Default for ProjectState {
     }
 }
 
-struct Scope {
-    storage: provider::ChatStorage,
+pub(super) struct Scope {
+    pub(super) storage: provider::ChatStorage,
     account: Option<Account>,
     generation: u64,
 }
 
 impl Scope {
-    fn new(app: &AppHandle, account: Option<Account>, client: &AccountHttp) -> Result<Self> {
+    pub(super) fn new(
+        app: &AppHandle,
+        account: Option<Account>,
+        client: &AccountHttp,
+    ) -> Result<Self> {
         let generation = client.session_generation().ok_or(Error::Storage)?;
         if let Some(account) = &account {
             if account.verified_session(client)? != generation {
@@ -73,7 +77,7 @@ impl Scope {
         })
     }
 
-    fn check(&self, client: &AccountHttp) -> Result<()> {
+    pub(super) fn check(&self, client: &AccountHttp) -> Result<()> {
         if client.session_generation() != Some(self.generation)
             || self
                 .account

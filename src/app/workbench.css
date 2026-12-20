@@ -144,8 +144,68 @@ html:has(.workbench.is-desktop) { background: transparent; }
 }
 .is-desktop .workspace-sidebar-frame { padding-block-start: 20px; }
 
-@media (max-width: 760px) {
-  .workbench.is-desktop > .workspace { --zj-shell-content-inset: 9px; --zj-sidebar-width: 166px; }
+.workbench.resizing-sidebar > .workspace > .shell-window.has-content-header,
+.workbench.resizing-sidebar > .workspace > .shell-window > .shell-sidebar { transition: none; }
+@media (1180px <= width < 1280px) {
+  .workbench.is-desktop > .workspace { --zj-sidebar-width: 188px; }
+  .is-desktop .workspace-sidebar-frame { padding-inline: 13px; }
+  .is-desktop .workspace-sidebar-frame .workspace-sidebar.has-shortcuts { margin-inline: -6px; }
+}
+@media (height < 800px) {
+  .is-desktop .workspace-sidebar-frame { padding-block-start: 11px; }
+  .is-desktop .workspace-sidebar-profile { margin-block-end: 13px; }
+  .is-desktop .workspace-sidebar-frame .nav-item { height: 32px; }
+  .is-desktop .workspace-sidebar-frame .nav-group + .nav-group { margin-top: 6px; padding-top: 7px; }
+}
+
+/* 桌面浮层使用与常驻导航相同的目录，短菜单按内容收紧。 */
+.is-desktop > .workspace > .shell-rail .rail-flyout {
+  --zj-icon-accent: var(--zj-ink);
+  inline-size: min(252px, calc(100vw - 16px));
+  max-block-size: calc(100dvh - 32px);
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--zj-ink) 16%, var(--zj-surface));
+  border-radius: 17px;
+  color: var(--zj-ink);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--zj-control-on) 7%, transparent), transparent 68%), var(--zj-surface);
+  box-shadow: var(--zj-popup-shadow);
+}
+.is-desktop .rail-flyout .workspace-sidebar { margin: 0; padding: 0; }
+.is-desktop .rail-flyout .rail-flyout-scroll { padding: 0; }
+.is-desktop .rail-flyout .nav-item { height: 33px; padding-inline: 12px; }
+.is-desktop .rail-flyout .nav-group + .nav-group {
+  margin-top: 5px;
+  padding-top: 7px;
+  border-color: color-mix(in srgb, var(--zj-ink) 13%, transparent);
+  box-shadow: none;
+}
+.is-desktop .rail-flyout .group-label { margin: 0 0 2px 11px; }
+.is-desktop .rail-flyout .nav-item[aria-current]::after {
+  content: '';
+  flex: none;
+  inline-size: 5px;
+  block-size: 5px;
+  border-radius: 50%;
+  background: var(--zj-sidebar-icon-detail);
+}
+.is-desktop .rail-flyout:has(.has-shortcuts) { block-size: min(500px, calc(100dvh - 32px)); }
+.is-desktop .rail-flyout .workspace-sidebar.has-shortcuts { block-size: 100%; grid-template-rows: auto minmax(0, 1fr); }
+.is-desktop .rail-flyout .agent-shortcuts {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-end: 50px;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  --zj-control-height: 28px;
+}
+.is-desktop .rail-flyout .agent-shortcuts h2 { display: none; }
+.is-desktop .rail-flyout:has(.has-shortcuts) .rail-flyout-title { padding-inline-end: 60px; font-size: var(--zj-text-body); }
+.is-desktop .rail-flyout .agent-modes { margin-block-end: 8px; }
+.is-desktop .shell-rail :is(.rail-entry, .rail-settings)[aria-expanded='true']:not([aria-current]) { background: var(--zj-panel-quiet-background); }
+@media (height < 710px) {
+  .is-desktop .rail-flyout .nav-item { height: 30px; }
+  .is-desktop .rail-flyout .nav-group + .nav-group { margin-top: 3px; padding-top: 5px; }
 }
 @media (max-height: 700px) {
   .workbench > .workspace > .shell-rail .rail-nav { gap: 5px; }

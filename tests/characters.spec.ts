@@ -1425,6 +1425,7 @@ test('profile metric imports guard identity, preserve zero, and feed the calcula
   await expect(editor.getByRole('textbox', { name: '九龙诀' })).toHaveValue('')
   await expect(editor.getByRole('textbox', { name: /项目名称/ })).toHaveValue('为官之道')
   await editor.getByRole('button', { name: '取消', exact: true }).click()
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手', exact: true }).press('ArrowRight')
   await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '工具箱', exact: true }).click()
   await page.getByRole('region', { name: '工具箱', exact: true }).getByRole('button', { name: '养成计算器', exact: true }).click()
   await page.getByRole('radio', { name: '综合计算' }).press('Space')

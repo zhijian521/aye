@@ -1,6 +1,11 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 
-import type { AgentChat, AgentUpdate } from '../contracts/agent-chat'
+import type { AgentChat, AgentUpdate, ChatSummary } from '../contracts/agent-chat'
+import type { AgentAccount } from '../contracts/agent-provider'
+
+export function previewAgentChats(account: AgentAccount | null): Promise<ChatSummary[]> {
+  return invoke('preview_agent_chats', { account })
+}
 
 export const desktopAgentChat: AgentChat = {
   manage: (editId, revision, chatId, head, version, change) => invoke('manage_agent_chat', {

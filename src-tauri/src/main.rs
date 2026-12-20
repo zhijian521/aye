@@ -19,6 +19,7 @@ mod reminders;
 #[cfg(windows)]
 mod vulkan_ocr;
 mod window_capture;
+mod window_layout;
 #[cfg(windows)]
 mod workspace;
 
@@ -30,6 +31,10 @@ fn main() {
         .manage(agent::projects::ProjectState::default())
         .manage(agent::chat::ChatState::default());
     builder
+        .setup(|app| {
+            window_layout::show_main(app)?;
+            Ok(())
+        })
         .manage(agent::EngineSelection::default())
         .manage(account::AccountHttp::new().expect("could not initialize account HTTP client"))
         .invoke_handler(tauri::generate_handler![
@@ -59,6 +64,8 @@ fn main() {
             agent::provider::list_agent_models,
             #[cfg(windows)]
             agent::chat::send_agent_message,
+            #[cfg(windows)]
+            agent::chat::preview_agent_chats,
             #[cfg(windows)]
             agent::chat::list_agent_chats,
             #[cfg(windows)]

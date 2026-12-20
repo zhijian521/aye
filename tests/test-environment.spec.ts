@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { minimumViewport } from './fixtures/desktop-viewport'
+import { minimumViewport, standardViewport } from './fixtures/desktop-viewport'
 
-test('the default browser viewport matches the minimum desktop window', async ({ page }) => {
-  expect(minimumViewport).toEqual({ width: 1200, height: 900 })
-  expect(page.viewportSize()).toEqual(minimumViewport)
+test('browser checks start at the desktop default and share its minimum', async ({ page }) => {
+  expect(minimumViewport).toEqual({ width: 1000, height: 640 })
+  expect(page.viewportSize()).toEqual(standardViewport)
+  expect(standardViewport).toEqual({ width: 1280, height: 900 })
 })
 
 test('unmocked account requests never reach the development service', async ({ request }) => {

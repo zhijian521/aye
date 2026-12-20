@@ -508,6 +508,7 @@ test('管理菜单只显示可用功能，分页使用服务返回的下一页�
 })
 
 test('窄窗口：收起侧栏时可用键盘访问工作台元数据和操作日志', { tag: '@admin' }, async ({ page }) => {
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/api/v1/login', route => route.fulfill({ json: {
     token: 'a'.repeat(43), user: { id: 'admin', username: 'owner', nickname: '管理员', role: 'admin' },

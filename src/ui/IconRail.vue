@@ -43,10 +43,10 @@ function select(id: string) {
         <span v-if="indicator" class="zj-selection-indicator rail-slider" :style="indicator" aria-hidden="true"></span>
         <div v-if="$slots.brand" class="rail-brand"><slot name="brand" /></div>
         <RailFlyout v-for="item in items" :key="item.id" :menu="flyouts?.[item.id]" @select="emit('subselect', item.id, $event)">
-          <template #default="{ triggerAttrs, close }">
+          <template #default="{ triggerAttrs, close, toggleMenu }">
             <button v-bind="triggerAttrs" type="button" class="rail-entry" :aria-label="item.label"
               v-tooltip:right="flyouts?.[item.id] ? undefined : item.label" :aria-current="model === item.id ? currentKind : undefined"
-              @click="close(); select(item.id)">
+              @click="flyouts?.[item.id]?.pinOnClick ? toggleMenu($event) : (close(), select(item.id))">
               <component :is="item.icon" class="zj-icon" aria-hidden="true" />
             </button>
           </template>
@@ -58,10 +58,10 @@ function select(id: string) {
       <div v-if="settingsCaption" class="rail-caption">{{ settingsCaption }}</div>
       <slot name="settings">
         <RailFlyout :menu="settingsFlyout" @select="emit('settings-subselect', $event)">
-          <template #default="{ triggerAttrs, close }">
+          <template #default="{ triggerAttrs, close, toggleMenu }">
             <button v-bind="triggerAttrs" type="button" class="rail-settings" :aria-label="settingsLabel"
               v-tooltip:right="settingsFlyout ? undefined : settingsLabel" :aria-current="settingsActive ? currentKind : undefined"
-              @click="close(); emit('settings')">
+              @click="settingsFlyout?.pinOnClick ? toggleMenu($event) : (close(), emit('settings'))">
               <SettingsIcon class="zj-icon" />
             </button>
           </template>

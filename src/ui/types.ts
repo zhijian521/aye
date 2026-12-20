@@ -1,4 +1,4 @@
-import type { Component } from 'vue'
+import type { Component, VNode } from 'vue'
 
 export interface NavigationItem {
   id: string
@@ -22,6 +22,10 @@ export interface RailFlyoutMenu {
   title: string
   groups: readonly NavigationGroup[]
   selected?: string
+  icon?: Component
+  closeLabel?: string
+  pinOnClick?: boolean
+  renderContent?: (context: { open: boolean; close: () => void }) => VNode | null
 }
 
 export interface DocumentNode {

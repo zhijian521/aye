@@ -19,11 +19,12 @@
         "shadow": false,
         "transparent": true,
         "center": true,
+        "visible": false,
         "resizable": true,
         "width": 1280,
         "height": 900,
-        "minWidth": 1200,
-        "minHeight": 900
+        "minWidth": 1000,
+        "minHeight": 640
       }
     ],
     "security": {

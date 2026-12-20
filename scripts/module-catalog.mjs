@@ -157,7 +157,7 @@ export const moduleCatalog = [
   account('admin', '管理中心', ['admin/'], '路由或权限变化联测账号和服务端。', { consumers: ['account', 'server.api'] }),
   account('admin.users', '用户与注册码', ['admin/AdminPanel.vue', 'admin/admin-api.ts'], '共用管理入口同时覆盖日志与分页。', { checks: ['web:admin'] }),
 
-  core('shell', '应用外壳与导航', ['app/', 'main.ts'], '改共用接线、焦点或懒加载跑完整前端。', { docs: [workbench], checks: ['web:full'] }),
+  core('shell', '应用外壳与导航', ['app/', 'main.ts'], '改接线、焦点或懒加载跑完整前端。导航覆盖标准、紧凑和自动收起三种布局。', { docs: [workbench], checks: ['web:full'] }),
   core('localization', '本地化', ['localization/'], '功能词条按模块验证，公共加载与格式规则跑完整前端。', { files: ['localization'], docs: ['docs/standards/development.md'] }),
   core('components', '组件示例', ['features/components/'], '可分发组件另测公开接口与消费端。', { files: ['components'], docs: ['docs/design-system.md'] }),
   core('core.theme', '全局主题与配色', ['app/theme.css', 'app/theme-palettes.css', 'app/appearance.ts', 'features/settings/theme-catalog.ts',

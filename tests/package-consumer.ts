@@ -24,6 +24,8 @@ const shortcuts: readonly ShortcutItem[] = [{ id: 'home', label: '首页', icon:
 const flyout: RailFlyoutMenu = {
   title: '工作台', groups: [{ items: [{ id: 'overview', label: '总览', icon: ZhijianIcons.HomeIcon }] }],
   selected: 'overview',
+  icon: ZhijianIcons.HomeIcon, closeLabel: '关闭菜单', pinOnClick: true,
+  renderContent: ({ open, close }) => open ? h('button', { onClick: close }, '总览') : null,
 }
 
 const tooltip: NonNullable<Parameters<NonNullable<typeof vTooltip.mounted>>[1]['arg']> = 'bottom'
@@ -101,7 +103,7 @@ export const examples = [
   h(IconButton, { label: '新建文档', icon: ZhijianIcons.FilePlusIcon }),
   h(IconButton, { label: '新建文件夹', icon: ZhijianIcons.FolderPlusIcon }),
   h(RailFlyout, { menu: flyout, onSelect: (id: string) => id }, {
-    default: ({ triggerAttrs, openMenu }: FlyoutTrigger) => h('button', { ...triggerAttrs, onClick: openMenu }, '工作台'),
+    default: ({ triggerAttrs, toggleMenu }: FlyoutTrigger) => h('button', { ...triggerAttrs, onClick: toggleMenu }, '工作台'),
   }),
   h(SidebarNav, { groups: flyout.groups, modelValue: 'overview', itemExpanded: id => id === 'overview' ? true : undefined }, { 'item-actions': sidebarItemActions, 'item-children': sidebarItemChildren }),
   h(ActionMenu, { label: '卡片操作', items: [{ id: 'edit', label: '编辑' }] satisfies readonly ActionMenuItem[], onSelect: (id: string) => id }, {

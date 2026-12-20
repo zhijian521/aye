@@ -388,7 +388,7 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   expect(compactBounds.width).toBeLessThan(160)
   expect(compactBounds.height).toBeLessThan(76)
   expect(compactBounds.x).toBeGreaterThanOrEqual(8)
-  expect(compactBounds.x + compactBounds.width).toBeLessThanOrEqual(minimumViewport.width - 8)
+  expect(compactBounds.x + compactBounds.width).toBeLessThanOrEqual(page.viewportSize()!.width - 8)
   await expect(menuSurface).toHaveCSS('transition-duration', '0s')
   await editAction.hover()
   await expect(menu).toBeVisible()

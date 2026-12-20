@@ -8,8 +8,8 @@ import type { ChatSession } from './chat'
 import SessionContextMenu from './SessionContextMenu.vue'
 import SessionLinks from './SessionLinks.vue'
 
-const { chat, active } = defineProps<{ chat: ChatSession; active: boolean }>()
-const emit = defineEmits<{ select: [] }>()
+const { chat, active, previewStatus } = defineProps<{ chat: ChatSession; active: boolean; previewStatus?: 'loading' | 'historyFailed' }>()
+const emit = defineEmits<{ select: [id: string] }>()
 const { state } = chat
 const menu = useTemplateRef('menu')
 const deleting = ref('')
@@ -60,15 +60,12 @@ function choose(id: string, action: string) {
   else if (action === 'pin' || action === 'unpin' || action === 'archive' || action === 'restore') void apply(id, action)
 }
 
-function select(id: string) {
-  emit('select')
-  if (id !== state.current) void chat.select(id)
-}
 </script>
 
 <template>
   <SessionLinks :label="t(chat.assistant ? 'agent.nav.assistantSessions' : 'agent.chat.history')" :items="displayed" :selected="active ? state.current : undefined"
-    :disabled="chat.switchingLocked.value" :empty="state.loading ? undefined : t(chat.assistant ? 'agent.nav.noAssistantSessions' : 'agent.chat.empty')" @select="select" @menu="openMenu">
+    :disabled="chat.switchingLocked.value" @select="emit('select', $event)" @menu="openMenu"
+    :empty="previewStatus ? t(`agent.chat.${previewStatus}`) : state.loading ? undefined : t(chat.assistant ? 'agent.nav.noAssistantSessions' : 'agent.chat.empty')">
     <template #item-actions="{ id, title }">
       <div class="agent-sidebar-actions" v-if="id && !locked(id)">
         <IconButton size="sm" :icon="ZhijianIcons.MoreHorizontalIcon" :label="t('agent.nav.moreItem', { title })"

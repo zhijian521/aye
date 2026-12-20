@@ -67,6 +67,7 @@
   "nav.workspaces": "工作台元数据",
   "shell.alarmNotice": "闹钟：{names}",
   "shell.collapseSidebar": "收起侧栏",
+  "shell.closeNavigation": "关闭菜单",
   "shell.dismissAlarm": "关闭闹钟提醒",
   "shell.expandSidebar": "展开侧栏",
   "shell.guest": "未登录 · 点击登录",

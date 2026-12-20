@@ -32,7 +32,7 @@
 
 页面内容需要限制最大宽度时，在页面根容器设置 `max-inline-size` 和 `margin-inline: auto`。可用宽度低于上限时，内容填满外壳内边距之间的区域。可用宽度超过上限时，两侧均分多余空间。标题、说明、卡片和主要内容网格沿用同一根容器的对齐边缘，文字保持原有对齐方式。
 
-宽度上限按内容选定，通用设置、账号、Agent 设置和助手设置沿用 68rem。横向分栏、全宽数据表和编辑器按自身用途决定可用宽度。验收时以主内容面板为基准，对照 1200 × 900 最小窗口和超过内容上限的宽窗口，分别确认内容填满可用宽度、两侧留白相等。
+宽度上限按内容选定，通用设置、账号、Agent 设置和助手设置沿用 68rem。横向分栏、全宽数据表和编辑器按自身用途决定可用宽度。验收时以主内容面板为基准，对照 1000 × 640 最小窗口和超过内容上限的宽窗口，分别确认内容填满可用宽度、两侧留白相等。
 
 ## Vue 组件库
 
@@ -101,9 +101,13 @@ const sidebarOpen = ref(true)
 
 `SidebarNav` 的可选 `item-actions` 和 `item-children` 插槽均传出父项 `id`。前者用于导航按钮右侧的操作，后者用于同一列表项内的子列表。调用方管理展开、选中状态和操作。可通过 `itemExpanded(id)` 为含子列表的按钮提供 `aria-expanded`，其他项返回 `undefined`。各按钮可按 Tab 聚焦。悬停底色与选中底板覆盖整行，包括右侧操作区域。
 
-`RailFlyout` 是可复用的分组浮出导航。`menu` 接收标题、`NavigationGroup[]` 和可选的选中项；默认插槽将 `triggerAttrs` 绑定到真实按钮，直接点击时调用插槽提供的 `close` 并执行主操作。鼠标悬停或按右／下方向键打开，`Esc` 可退出并返回触发按钮，`select` 返回子项 ID。组件用原生 Popover 避免被父级裁切，不依赖工作台路由。浮层随内容自适应，最多占窗口高度的一半且不超过 25rem；标题固定，仅分组列表滚动。鼠标短暂停留才打开，离开有跨越间距的缓冲；显隐使用短淡入淡出并尊重减少动态效果设置。方向键不等待悬停延迟。`IconRail` 可通过按 ID 配置的 `flyouts` 及 `settingsFlyout` 直接使用，分别发出 `subselect` 和 `settings-subselect`；原有一级点击事件不变。`SidebarNav` 的 `select` 在再次选中当前项时也会触发。`NavigationGroup.label` 可省略，用于总览等独立入口；不渲染分组标题，也不改变列表语义。
+`RailFlyout` 使用原生 Popover 显示分组导航。`menu` 接收标题、`NavigationGroup[]`、可选的选中项 `selected`、标题图标 `icon` 和关闭按钮名称 `closeLabel`。默认插槽把 `triggerAttrs` 绑定到真实按钮，直接点击时调用 `close` 并执行主操作。右方向键或下方向键立即打开，Esc 关闭并返回触发按钮。默认浮层最高为窗口的一半且不超过 25rem，固定标题，列表可滚动。显隐遵循减少动态效果设置。
 
-`ActionMenu` 是卡片等局部操作专用的紧凑浮层，不显示重复标题，也不替换 `RailFlyout`。两者共用 `--zj-select-menu` 灰色背景。传入可访问名称 `label` 和 `ActionMenuItem[]`（`id`、`label`，可选 `icon`）；默认插槽将 `triggerAttrs` 绑定到按钮，并在点击时调用 `openMenu`。鼠标悬停或按右／下方向键也可打开；点击或方向键打开后聚焦首项，可用 Tab 切换。按 Esc 或选中操作时回到触发按钮，`select` 返回操作 ID。浮层对齐按钮右侧，空间不足时向上展开；遵循减少动画设置。禁用时传入 `disabled`，同时禁用触发按钮。
+`IconRail` 可通过 `flyouts` 和 `settingsFlyout` 配置浮层。标准列表选择发出 `subselect` 或 `settings-subselect`。开启 `pinOnClick` 时，一级点击改为切换浮层的固定状态。自定义触发器需在点击时调用插槽的 `toggleMenu($event)`。用 `renderContent({ open, close })` 返回自定义导航或 `null`，由调用方处理选择和关闭。桌面尺寸和交互见[应用外壳](modules/workbench.md#应用外壳)。
+
+`SidebarNav` 的 `select` 在再次选中当前项时也会触发。`NavigationGroup.label` 可省略，用于总览等独立入口，保留列表语义。
+
+`ActionMenu` 是卡片等局部操作专用的紧凑浮层，不显示重复标题，也不替换 `RailFlyout`。默认浮层共用 `--zj-select-menu`，桌面导航浮层跟随侧栏主题。传入可访问名称 `label` 和 `ActionMenuItem[]`（`id`、`label`，可选 `icon`）；默认插槽将 `triggerAttrs` 绑定到按钮，并在点击时调用 `openMenu`。鼠标悬停或按右／下方向键也可打开；点击或方向键打开后聚焦首项，可用 Tab 切换。按 Esc 或选中操作时回到触发按钮，`select` 返回操作 ID。浮层对齐按钮右侧，空间不足时向上展开；遵循减少动画设置。禁用时传入 `disabled`，同时禁用触发按钮。
 
 `vTooltip` 可从 `zhijian-ui` 导入，在原生元素或单根按钮上使用，例如 `<Button v-tooltip:bottom="'关闭示例，不保存任何数据。'">完成</Button>`。普通提示共享同一款深灰浮层，适合补充名称或简短说明，不替代按钮的可访问名称，也不放链接、按钮或必须阅读的内容。默认优先在上方，支持 `top`、`bottom`、`left`、`right`，空间不足时自动换边。鼠标稍停或键盘聚焦后显示，支持把鼠标移入浮层阅读，也可用 Esc 关闭；尊重减少动态效果设置。侧栏收起时，有分组菜单的 `IconRail` 入口只打开 `RailFlyout`，不叠加普通提示。
 
@@ -180,7 +184,7 @@ const sidebarOpen = ref(true)
 - 公开接口变化同时更新 `src/ui/index.ts`、`src/features/components/`、`tests/package-consumer.ts`、`tests/package.test.mjs` 及本文。运行 `npm run test:package` 检查产物和消费端，`npm run test:module -- components` 检查示例交互。主题调整另检查刷新、未知 ID 回退、浮层继承及切换时不重挂载页面。
 - 基础交互件共享控件高度（34 / 28 px）、内圆角和主题焦点色。用字号、留白和表面层级区分主次，不靠加粗；状态颜色与文字配对。避免用动画掩盖选中、加载和错误状态。
 - 预览按用途分组，支持中文名、组件名和分类搜索。窄窗口目录独立滚动，不将预览推到整个菜单之后。单组件页统一标题、预览和导入信息；组合样板是示例，不展示不存在的包导出。样板使用可独立运行的假数据，不访问桌面 API 或业务存储。
-- 检查 1200 × 900 最小窗口、宽窗口、键盘焦点和减少动态效果。区分「控件间对齐」与「布局需要换行」；换行后仍保留相同的阅读顺序。新增颜色必须在当前各套主题的表面上检查文字与焦点对比。
+- 检查 1000 × 640 最小窗口、宽窗口、键盘焦点和减少动态效果。区分「控件间对齐」与「布局需要换行」；换行后仍保留相同的阅读顺序。新增颜色必须在当前各套主题的表面上检查文字与焦点对比。
 
 ## 离线字体资产
 

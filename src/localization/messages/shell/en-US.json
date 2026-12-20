@@ -67,6 +67,7 @@
   "nav.workspaces": "Workbench metadata",
   "shell.alarmNotice": "Alarm: {names}",
   "shell.collapseSidebar": "Collapse sidebar",
+  "shell.closeNavigation": "Close navigation",
   "shell.dismissAlarm": "Dismiss alarm reminder",
   "shell.expandSidebar": "Expand sidebar",
   "shell.guest": "Not signed in · Sign in",

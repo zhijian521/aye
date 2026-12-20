@@ -18,18 +18,23 @@ import WorkspaceSettings from '../features/project-todos/WorkspaceSettings.vue'
 import ProjectSyncSettings from '../features/project-todos/ProjectSyncSettings.vue'
 import { createProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import { activeLocale, t } from '../localization'
-import { AppShell, Button, IconRail, MessageHost, SidebarNav, SidebarToggle, StatusBadge, ZhijianIcons, createMessageQueue } from '../ui'
+import { AppShell, Button, IconRail, MessageHost, RailFlyout, SidebarToggle, StatusBadge, ZhijianIcons, createMessageQueue } from '../ui'
 import type { RailFlyoutMenu } from '../ui'
 import brandMark from './brand.svg'
 import { accountSettingsId, createWorkspacePages, notesPageId } from './pages'
 import type { WorkspacePage, WorkspacePageId } from './pages'
 import userAvatar from './user-avatar.png'
 import WorkspaceProfileEntry from './WorkspaceProfileEntry.vue'
+import WorkspaceNavigation from './WorkspaceNavigation.vue'
 import WorkspaceSyncIndicator from './WorkspaceSyncIndicator.vue'
 
 const desktop = isDesktopRuntime()
 const maximized = ref(false)
-const sidebarOpen = ref(true)
+const narrowWindow = window.matchMedia('(width < 1180px)')
+const floatingOnly = ref(desktop && narrowWindow.matches)
+const prefersSidebar = ref(true)
+const sidebarOpen = computed(() => prefersSidebar.value && !floatingOnly.value)
+const frame = useTemplateRef('frame')
 const shell = useTemplateRef('shell')
 const workspacePage = useTemplateRef<HTMLElement>('workspacePage')
 function dismissAlarm() {
@@ -78,7 +83,7 @@ async function openProfile() {
     loginOpen.value = true
     return
   }
-  sidebarOpen.value = true
+  if (!floatingOnly.value) prefersSidebar.value = true
   activatePage('settings', accountSettingsId)
   await nextTick()
   workspacePage.value?.focus({ preventScroll: true })
@@ -87,6 +92,7 @@ async function openProfile() {
 const page = ref<WorkspacePageId>('home')
 const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync, notesSyncOpen, homeSync, bookmarkSync, gameReminders } = createWorkspacePages({
   desktop, navigate, alarms, account, projectSync, habitSync, activePage: page,
+  enterAgent: id => activatePage('agent', id),
   onOpenSync: openProjectSyncSettings,
   serviceSettings: () => h(ServiceSettings, { account }),
   accountSettings: () => h(AccountSettings, { account, defaultAvatar: userAvatar, onLogin: () => { loginOpen.value = true } }, {
@@ -124,14 +130,6 @@ const selectedChild = computed(() => {
   return menu && item ? { item, parentId: menu.parentId } : undefined
 })
 const selectedSidebarItem = computed(() => selectedChild.value?.parentId ?? selectedPageId.value)
-const sidebarSelection = computed(() => {
-  const { selectItem, itemExpanded } = activePage.value.sidebar
-  const id = selectedSidebarItem.value
-  // Keep ordinary navigation's select event, including a second click on a parent page.
-  if (!selectItem) return { modelValue: id, onSelect: selectSidebarItem }
-  // A controlled model prevents disclosure buttons from becoming locally selected.
-  return { modelValue: itemExpanded?.(id) === undefined ? id : '', 'onUpdate:modelValue': selectItem }
-})
 const contentLabel = computed(() => {
   const { sidebar, label } = activePage.value
   if (sidebar.render) return label
@@ -140,11 +138,37 @@ const contentLabel = computed(() => {
 })
 const railFlyouts = computed<Readonly<Record<string, RailFlyoutMenu>> | undefined>(() => {
   if (sidebarOpen.value) return
-  return Object.fromEntries(Object.entries<WorkspacePage>(pages).filter(([id]) => isPageId(id)).map(([id, { label, entryLabel, sidebar }]) => [id, {
-    title: sidebar.title ?? entryLabel ?? label,
-    groups: sidebar.flyoutGroups ?? sidebar.groups,
-    selected: id === page.value ? selectedSidebarItem.value : undefined,
-  }]))
+  const menus: Record<string, RailFlyoutMenu> = {}
+  for (const [id, item] of Object.entries<WorkspacePage>(pages)) {
+    if (!isPageId(id) || (item.entry === 'hidden' && id !== page.value)) continue
+    const { label, entryLabel, sidebar, icon } = item
+    const menu: RailFlyoutMenu = {
+      title: sidebar.title ?? entryLabel ?? label, groups: sidebar.groups,
+      selected: id === page.value ? selectedSidebarItem.value : undefined,
+    }
+    if (desktop) {
+      menu.pinOnClick = true
+      menu.icon = icon
+      menu.closeLabel = t('shell.closeNavigation')
+      menu.renderContent = ({ open, close }) => {
+        // 激活的工作区即使收起也保留快捷键。预览其他入口时才挂载其目录。
+        if (!open && page.value !== id) return null
+        function done() {
+          close()
+          void nextTick(() => {
+            const content = workspacePage.value
+            if (content && document.activeElement === document.body) content.focus({ preventScroll: true })
+          })
+        }
+        return h(WorkspaceNavigation, {
+          sidebar, selected: menu.selected ?? '', floating: true, open,
+          onSelect: (childId: string) => { close(); void selectRail(id, childId) }, onDone: done,
+        })
+      }
+    }
+    menus[id] = menu
+  }
+  return menus
 })
 // Game pages still using Chinese copy retain their original reading language.
 const translatedFantasyPages = new Set(['alarm', 'activity-calendar', 'tools', 'settings'])
@@ -152,8 +176,31 @@ const contentLanguage = computed(() => page.value === 'fantasy-assistant' && !tr
 const renderContent = () => activePage.value.content({
   label: contentLabel.value, description: activePage.value.description, displayName: account.user.value?.nickname, homeDestinations, openExternal: desktop ? openDesktopTaskLink : undefined,
 })
-const renderSidebarItemChildren = ({ id }: { id: string }) => activePage.value.sidebar.renderItemChildren?.(id)
-const renderSidebarItemActions = ({ id }: { id: string }) => activePage.value.sidebar.renderItemActions?.(id)
+function focusNavigation() {
+  const button = frame.value?.querySelector<HTMLElement>('.rail-entry[aria-current], .rail-settings[aria-current], .workspace-brand[aria-expanded]')
+  const target = button ?? workspacePage.value
+  target?.focus({ preventScroll: true })
+}
+
+function resizeSidebar() {
+  const root = frame.value
+  if (floatingOnly.value === narrowWindow.matches) return
+  root?.classList.add('resizing-sidebar')
+  const focused = document.activeElement
+  const restore = root && focused instanceof HTMLElement && root.contains(focused)
+    && focused.closest('.shell-sidebar, .rail-flyout, .sidebar-toggle, .workspace-toolbar .profile-entry')
+  // 缩放中打开的对话框可能失去原先的侧栏触发按钮。
+  focused?.closest('dialog:modal')?.addEventListener('close', () => {
+    if (document.activeElement === document.body) focusNavigation()
+  }, { once: true })
+  floatingOnly.value = narrowWindow.matches
+  void nextTick(() => {
+    if (restore && (!focused.isConnected || focused.closest('[inert]') || !focused.getClientRects().length)) {
+      focusNavigation()
+    }
+    requestAnimationFrame(() => root?.classList.remove('resizing-sidebar'))
+  })
+}
 
 function selectSidebarItem(id: string) {
   const { subpage } = activePage.value
@@ -170,7 +217,7 @@ function activatePage(id: keyof typeof pages, childId?: string) {
 
 function navigate(id: string) {
   if (!isPageId(id)) return
-  sidebarOpen.value = true
+  if (!floatingOnly.value) prefersSidebar.value = true
   activatePage(id)
 }
 
@@ -219,7 +266,7 @@ function openNotesConflict() {
 
 async function openProjectSyncSettings() {
   if (!account.user.value) return
-  sidebarOpen.value = true
+  if (!floatingOnly.value) prefersSidebar.value = true
   activatePage('settings', accountSettingsId)
   await nextTick()
   const section = document.getElementById(accountSyncId)
@@ -244,7 +291,8 @@ watch([page, selectedPageId, selectedSidebarItem], ([nextPage, , nextItem], [pre
   if (!content) return
   if (nextPage !== previousPage) {
     if (desktop) shell.value?.scrollSidebarToTop()
-    revealPage(content)
+    if (document.activeElement?.closest('.rail-flyout:popover-open')) content.scrollTo(0, 0)
+    else revealPage(content)
     return
   }
   // 工具箱与子页共用高亮项，但切换时原按钮已卸载，需要将焦点移到新页面。
@@ -281,7 +329,10 @@ onMounted(() => {
   window.addEventListener('focus', refreshTodos)
   window.addEventListener('online', refreshTodos)
   document.addEventListener('visibilitychange', refreshTodos)
-  if (desktop) window.addEventListener('keydown', handleDesktopShortcut)
+  if (desktop) {
+    window.addEventListener('keydown', handleDesktopShortcut)
+    window.addEventListener('resize', resizeSidebar)
+  }
   alarms.tick()
   alarmTimer = setInterval(alarms.tick, 15_000)
   window.addEventListener('focus', alarms.tick)
@@ -293,6 +344,7 @@ onUnmounted(() => {
   window.removeEventListener('online', refreshTodos)
   document.removeEventListener('visibilitychange', refreshTodos)
   window.removeEventListener('keydown', handleDesktopShortcut)
+  window.removeEventListener('resize', resizeSidebar)
   window.removeEventListener('focus', alarms.tick)
   document.removeEventListener('visibilitychange', alarms.tick)
   clearInterval(alarmTimer)
@@ -300,7 +352,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="workbench" :class="{ 'is-desktop': desktop, 'is-maximized': maximized }">
+  <div ref="frame" class="workbench" :class="{ 'is-desktop': desktop, 'is-maximized': maximized }">
     <AppShell ref="shell" class="workspace" :header-placement="desktop ? 'content' : 'full'" :sidebar-open="sidebarOpen" keep-sidebar-mounted>
       <template #rail>
         <IconRail :model-value="page" :items="railItems" :navigation-label="t('nav.primary')" current-kind="location"
@@ -309,10 +361,15 @@ onUnmounted(() => {
           :flyouts="railFlyouts" :settings-flyout="settingsItem ? railFlyouts?.[settingsItem.id] : undefined"
           @select="selectRail" @subselect="selectRail" @settings="openSettings()" @settings-subselect="openSettings">
           <template #brand>
-            <button type="button" class="workspace-brand" aria-label="Aye" @click="activateBrand"
-              @blur="resetBrandActivations" @keydown.enter="preventBrandKeyRepeat">
-              <img :src="brandMark" class="brand-mark" alt="" width="24" height="24" draggable="false" />
-            </button>
+            <RailFlyout :menu="desktop ? railFlyouts?.components : undefined">
+              <template #default="{ triggerAttrs, toggleMenu }">
+                <button v-bind="triggerAttrs" type="button" class="workspace-brand" aria-label="Aye"
+                  @click="desktop && railFlyouts?.components ? toggleMenu($event) : activateBrand()"
+                  @blur="resetBrandActivations" @keydown.enter="preventBrandKeyRepeat">
+                  <img :src="brandMark" class="brand-mark" alt="" width="24" height="24" draggable="false" />
+                </button>
+              </template>
+            </RailFlyout>
           </template>
         </IconRail>
       </template>
@@ -320,24 +377,13 @@ onUnmounted(() => {
         <div class="workspace-sidebar-frame">
           <WorkspaceProfileEntry class="workspace-sidebar-profile" :user="account.user.value" @activate="openProfile" />
           <h2 v-if="page !== 'home' && !activePage.sidebar.renderShortcuts" class="workspace-sidebar-title">{{ activePage.sidebar.title ?? activePage.entryLabel ?? activePage.label }}</h2>
-          <component v-if="activePage.sidebar.render" :is="activePage.sidebar.render" :key="page" />
-          <div v-else class="workspace-sidebar" :class="{ 'has-shortcuts': activePage.sidebar.renderShortcuts }">
-            <component v-if="activePage.sidebar.renderShortcuts" :is="activePage.sidebar.renderShortcuts" />
-            <SidebarNav :key="page" v-bind="sidebarSelection" class="zj-enter" :label="activePage.sidebar.label"
-              :groups="activePage.sidebar.groups" :item-expanded="activePage.sidebar.itemExpanded">
-              <template v-if="activePage.sidebar.renderItemActions" #item-actions="{ id }">
-                <component :is="renderSidebarItemActions" :id="id" />
-              </template>
-              <template v-if="activePage.sidebar.renderItemChildren" #item-children="{ id }">
-                <component :is="renderSidebarItemChildren" :id="id" />
-              </template>
-            </SidebarNav>
-          </div>
+          <WorkspaceNavigation v-if="!desktop || sidebarOpen" :key="page" :sidebar="activePage.sidebar"
+            :selected="selectedSidebarItem" @select="selectSidebarItem" />
         </div>
       </template>
       <template #header>
         <div class="workspace-toolbar">
-          <SidebarToggle :expanded="sidebarOpen" :expand-label="t('shell.expandSidebar')" :collapse-label="t('shell.collapseSidebar')" @toggle="sidebarOpen = !sidebarOpen" />
+          <SidebarToggle v-if="!floatingOnly" :expanded="sidebarOpen" :expand-label="t('shell.expandSidebar')" :collapse-label="t('shell.collapseSidebar')" @toggle="prefersSidebar = !prefersSidebar" />
           <WorkspaceProfileEntry v-if="!sidebarOpen" compact :user="account.user.value" @activate="openProfile" />
           <div v-if="gameReminders.active.value" class="workspace-reminder-listening">
             <StatusBadge tone="success" variant="raised" dot>{{ t('fantasy.capture.backgroundListening') }}</StatusBadge>

@@ -115,7 +115,8 @@ function selectRailDemo(id: string) {
         <p aria-live="polite">{{ railSettings ? t('components.demo.settings') : demoName }}</p>
       </div>
       <div v-else-if="entry.id === 'RailFlyout'" class="compact-example">
-        <RailFlyout :menu="{ title: t('components.demo.groupNav'), groups: demoGroups, selected: demoSelection }" @select="demoSelection = $event">
+        <RailFlyout :menu="{ title: t('components.demo.groupNav'), icon: ZhijianIcons.WorkspaceIcon,
+          closeLabel: t('shell.closeNavigation'), groups: demoGroups, selected: demoSelection }" @select="demoSelection = $event">
           <template #default="{ triggerAttrs, openMenu }">
             <Button v-bind="triggerAttrs" @click="openMenu">{{ t('components.demo.openNavigation') }}</Button>
           </template>

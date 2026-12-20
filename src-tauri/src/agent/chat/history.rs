@@ -318,6 +318,14 @@ pub(super) fn manage(
 pub(super) fn list(storage: &ChatStorage) -> Result<Vec<Summary>> {
     let db = open(storage)?;
     let _ = cleanup(&db, storage);
+    summaries(&db, storage)
+}
+
+pub(super) fn preview(storage: &ChatStorage) -> Result<Vec<Summary>> {
+    summaries(&open(storage)?, storage)
+}
+
+fn summaries(db: &Connection, storage: &ChatStorage) -> Result<Vec<Summary>> {
     let mut query = db.prepare(
         "SELECT h.id,h.title,h.updated,h.revision,h.provider,r.base_url,r.credential_id,r.model,r.effort,r.request_id,
                 l.group_name,coalesce(l.archived,0),coalesce(l.version,0),f.chat_id IS NOT NULL,coalesce(f.images,0),p.chat_id IS NOT NULL,
@@ -1289,6 +1297,7 @@ mod tests {
         assert_eq!(first, "first");
         assert_eq!(entries[0].provider_id, binding.provider_id);
         assert_eq!(entries[0].title, "first message 标题");
+        assert_eq!(preview(&storage).unwrap()[0].title, entries[0].title);
         assert!(entries[0].updated > 0);
         for owner in [
             "guest".into(),
@@ -1300,6 +1309,7 @@ mod tests {
                 owner,
             };
             assert!(list(&other).unwrap().is_empty());
+            assert!(preview(&other).unwrap().is_empty());
             assert!(lookup(&other, &request.chat_id).unwrap().is_none());
             assert!(dpapi(&encrypted, &context(&other.owner, &request.chat_id), false).is_none());
             assert_eq!(

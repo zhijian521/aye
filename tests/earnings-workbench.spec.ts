@@ -28,7 +28,11 @@ function earnings(page: Page) {
 }
 
 async function openEarnings(page: Page) {
-  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' }).click()
+  const entry = page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手', exact: true })
+  await entry.click()
+  if (await entry.getAttribute('aria-expanded') === 'true') {
+    await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '收益账本' }).click()
+  }
   await expect(earnings(page).getByRole('heading', { name: '收益账本', exact: true })).toBeVisible()
 }
 
@@ -55,6 +59,7 @@ test('desktop ledger flow supports narrow keyboard navigation, month filtering a
   const entry = page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' })
   await entry.focus()
   await page.keyboard.press('Enter')
+  await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '收益账本' }).press('Enter')
   const ledger = earnings(page)
   await expect(ledger).toBeFocused()
   const manual = ledger.getByRole('button', { name: '手工记账', exact: true })

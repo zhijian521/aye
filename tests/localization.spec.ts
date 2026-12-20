@@ -61,6 +61,7 @@ test('changes language by keyboard in place, persists it and keeps English usabl
   expect(await general.evaluate(element => element.isConnected && element.textContent?.trim())).toBe('General')
   await expect(page.getByRole('heading', { name: 'General settings', exact: true })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Window controls' }).getByRole('button', { name: 'Maximize' })).toBeVisible()
+  await page.setViewportSize(minimumViewport)
   await expect.poll(() => page.evaluate(() => Math.round(document.documentElement.getBoundingClientRect().width))).toBe(minimumViewport.width)
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
   const width = await languageOptions(page).evaluate(el => ({ panel: el.clientWidth, content: el.scrollWidth }))
@@ -76,6 +77,7 @@ test('changes language by keyboard in place, persists it and keeps English usabl
   expect(englishRequests).toHaveLength(1)
   await context.setOffline(false)
 
+  await page.setViewportSize({ width: 1280, height: 900 })
   await page.reload()
   await expect(root(page)).toHaveAttribute('lang', 'en-US')
   const home = page.getByRole('region', { name: 'Home', exact: true })

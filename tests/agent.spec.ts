@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { minimumViewport } from './fixtures/desktop-viewport'
+import { compactViewport, minimumViewport } from './fixtures/desktop-viewport'
 import type { Page } from '@playwright/test'
 
 import type { AgentEngineInfo } from '../src/contracts/agent-engine'
@@ -39,7 +39,7 @@ async function startDesktop(page: Page, check: (reset: boolean) => Promise<Agent
           }
           if (command === 'check_agent_engine') return Reflect.get(window, 'checkEngine')(params.reset)
           const bridge = Reflect.get(window, 'providerRequest')
-          if (command === 'list_agent_chats') return (bridge && await bridge(command, params)) ?? []
+          if (command === 'list_agent_chats' || command === 'preview_agent_chats') return (bridge && await bridge(command, params)) ?? []
           if (command === 'list_agent_project_files') return (bridge && await bridge(command, params)) ?? []
           if (command === 'list_agent_project_work') {
             const items: ProjectWork[] = (bridge && await bridge(command, params)) ?? []
@@ -155,10 +155,19 @@ test('Agent workspace and settings open from expanded and collapsed navigation',
   await expect(assistantToggle).toBeFocused()
   await page.getByRole('button', { name: '收起侧栏' }).click()
   await page.getByRole('button', { name: 'Agent', exact: true }).hover()
-  const flyout = page.getByRole('navigation', { name: 'Aye Agent', exact: true })
-  await flyout.getByRole('button', { name: '工程开发' }).click()
-  await expect(page.getByRole('region', { name: '工程开发', exact: true })).toBeFocused()
+  const flyout = page.locator('.rail-flyout:popover-open')
+  await flyout.getByText('开发', { exact: true }).click()
+  await expect(page.getByRole('region', { name: '工程开发', exact: true })).toBeVisible()
+  await expect(flyout.getByRole('list', { name: '工程会话' })).toBeVisible()
   await expect(page.getByRole('button', { name: '展开侧栏' })).toBeVisible()
+  const settings = flyout.getByRole('button', { name: 'Agent 设置' })
+  await settings.click()
+  await expect(flyout).toHaveCount(0)
+  await page.getByRole('button', { name: 'Agent', exact: true }).press('ArrowRight')
+  await expect(settings).toBeFocused()
+  await settings.press('Enter')
+  await expect(flyout).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Agent 设置', exact: true })).toBeFocused()
 })
 
 test('open a directory and show Git summary without local project cards or service overrides', { tag: ['@agent.sidebar', '@agent.composer', '@agent.project'] }, async ({ page }) => {
@@ -564,7 +573,7 @@ test('Agent settings and providers use the same content width and general settin
   const engineStyle = await engine.evaluate(cardStyle)
   const providers = page.locator('.agent-provider')
   const activeCard = providers.getByRole('article', { name: current.name, exact: true })
-  for (const width of [1600, minimumViewport.width]) {
+  for (const width of [1600, compactViewport.width]) {
     await page.setViewportSize({ width, height: minimumViewport.height })
     await agentSidebar(page).getByRole('button', { name: 'Agent 设置', exact: true }).click()
     await expect(engine).toBeVisible()
@@ -642,7 +651,7 @@ for (const locale of ['zh-CN', 'en-US']) {
     await openAgent(page, async () => installed)
     const labels = page.locator('.agent-shortcuts h2, .agent-modes .segment-face, .sidebar-nav .nav-item[aria-expanded] .label')
     await expect(labels).toHaveCount(5)
-    for (const width of [minimumViewport.width, 1440]) {
+    for (const width of [compactViewport.width, 1440]) {
       await page.setViewportSize({ width, height: minimumViewport.height })
       await expect.poll(() => labels.evaluateAll(items => items.filter(item => item.scrollWidth > item.clientWidth)
         .map(item => item.textContent))).toEqual([])
@@ -930,7 +939,7 @@ test('switching Aye service closes the account editor and ignores a late test re
 })
 
 async function openChat(page: Page) {
-  await page.setViewportSize(minimumViewport)
+  await page.setViewportSize(compactViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(saved => {
     const requests: { requestId: string; chatId: string; continuing: boolean; text: string }[] = []
@@ -1390,6 +1399,7 @@ test('new provider fetches models with its own key, then becomes the explicit ch
   await expect(ids.nth(1)).toHaveValue('model-c')
   await expect(contexts.nth(0)).toHaveValue('32768')
   await expect(contexts.nth(1)).toHaveValue('8192')
+  await page.getByRole('button', { name: 'Agent', exact: true }).click()
   await newChat(page).click()
   await expect(page.locator('.agent-chat')).toContainText(b.model)
   expect(calls).toEqual(['default'])
@@ -1399,6 +1409,7 @@ test('new provider fetches models with its own key, then becomes the explicit ch
   await expect(page.getByRole('menuitemradio').filter({ hasText: /^model-/ })).toHaveText(['model-b', 'model-c', 'model-d'])
   await page.getByRole('menuitemradio', { name: 'model-c' }).click()
   await expect(choices).toContainText('低')
+  await page.getByRole('button', { name: 'Agent', exact: true }).click()
   await openServices(page)
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
@@ -1485,7 +1496,7 @@ test('cloud provider snapshots are explicit and restore as an unbound local draf
       return { status: 200, data: { status: 'saved', snapshot: { revision: 3, providers: [local] } } }
     }
   })
-  await page.setViewportSize(minimumViewport)
+  await page.setViewportSize(compactViewport)
   await openAgent(page, async () => installed)
   const panel = await openServices(page)
   const title = page.getByRole('heading', { name: '供应商', level: 1, exact: true })
@@ -1756,7 +1767,7 @@ test('global routes update existing chats and projects without moving drafts, fi
 
 
 async function openLibrary(page: Page, secondTitle = 'beta', extraIds: string[] = []) {
-  await page.setViewportSize(minimumViewport)
+  await page.setViewportSize(compactViewport)
   const entries = ['alpha', 'beta', ...extraIds].map(id => ({ id, group: '', archived: false, version: 0, head: id, pinned: false, title: id === 'beta' ? secondTitle : id,
     providerId: current.id, revision: 1, updated: Date.now(), profile: { baseUrl: current.baseUrl, credentialId: current.credentialId, model: current.model } }))
   let finish!: () => void
@@ -1794,9 +1805,105 @@ async function openLibrary(page: Page, secondTitle = 'beta', extraIds: string[] 
   return { chat, input, library, changes, finish: () => finish() }
 }
 
+for (const action of ['新对话', '搜索会话']) {
+  test('desktop Agent flyout starts ' + action + ' before the first preview returns', { tag: ['@shell', '@agent.sidebar'] }, async ({ page }) => {
+    let finish!: () => void
+    const preview = new Promise<void>(resolve => { finish = resolve })
+    await page.exposeFunction('providerRequest', async (command: string) => {
+      if (command === 'preview_agent_chats') {
+        await preview
+        return [{ id: 'old', title: '迟到的预览' }]
+      }
+      if (command === 'open_agent_provider') return catalog('editor', current)
+      if (command === 'list_agent_chats') return [{ id: 'latest', title: '正式记录', providerId: current.id, profile: current, updated: 1 }]
+      if (command === 'read_agent_chat') return [{ id: 'first', question: '旧问题', answer: '回复' }]
+    })
+    await page.setViewportSize(minimumViewport)
+    await startDesktop(page, async () => installed)
+    const entry = page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: 'Agent', exact: true })
+    await entry.click()
+    const menu = page.locator('.rail-flyout:popover-open')
+    await expect(menu).toContainText('正在读取本机对话')
+    await menu.locator('.agent-shortcuts').getByRole('button', { name: action, exact: true }).click()
+    await expect(menu).toHaveCount(0)
+    if (action === '搜索会话') {
+      const dialog = page.getByRole('dialog', { name: '会话管理' })
+      await expect(dialog.getByRole('searchbox')).toBeFocused()
+      await expect(dialog).toContainText('正式记录')
+      await page.keyboard.press('Escape')
+    } else {
+      await expect(page.locator('.agent-chat').getByLabel('消息', { exact: true })).toBeFocused()
+      await expect(page.locator('.agent-chat .question')).toHaveCount(0)
+    }
+    finish()
+    await entry.press('Enter')
+    await expect(chatHistory(page)).toContainText('正式记录')
+    await expect(chatHistory(page)).not.toContainText('迟到的预览')
+  })
+}
+
+test('desktop Agent flyout previews history without opening an editor and shares projects and drafts', { tag: ['@shell', '@agent.sidebar', '@agent.chat'] }, async ({ page }) => {
+  const entries = Array.from({ length: 24 }, (_, i) => ({
+    id: String(i), title: '本地会话 ' + i, providerId: current.id, profile: current, updated: 100 - i,
+  }))
+  const calls: string[] = []
+  await page.exposeFunction('providerRequest', (command: string, args: { chatId: string }) => {
+    calls.push(command)
+    if (command === 'preview_agent_chats' || command === 'list_agent_chats') return entries
+    if (command === 'open_agent_provider') return catalog('editor', current)
+    if (command === 'read_agent_chat') return [{ id: 'turn', question: '问题 ' + args.chatId, answer: '回答' }]
+    if (command === 'list_agent_projects') return { projects: [{ id: 'p', path: 'D:/Aye' }], services: [] }
+  })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize(minimumViewport)
+  await startDesktop(page, async () => installed)
+  const agent = page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: 'Agent', exact: true })
+  const menu = page.locator('.rail-flyout:popover-open')
+  await agent.hover()
+  await expect(chatHistory(page).locator('.session-link')).toHaveCount(24)
+  expect(calls).not.toContain('open_agent_provider')
+  expect(calls).not.toContain('read_agent_chat')
+  await expect(agent).not.toHaveAttribute('aria-current')
+  await expect(menu.getByRole('button', { name: 'Agent 设置' })).toBeInViewport()
+  expect(await chatHistory(page).evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
+  await selectChat(page, '20')
+  await expect(menu).toHaveCount(0)
+  const chat = page.locator('.agent-chat')
+  const input = chat.getByLabel('消息', { exact: true })
+  await expect(chat.locator('.question')).toHaveText('问题 20')
+  await input.fill('保留草稿')
+  await agent.press('Enter')
+  const selected = chatHistory(page).locator('[aria-current]')
+  await expect(selected).toHaveAttribute('data-session-id', '20')
+  await selected.press('Shift+F10')
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(selected).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(agent).toBeFocused()
+  await page.keyboard.press('Control+k')
+  await expect(page.getByRole('dialog', { name: '会话管理' }).getByRole('searchbox')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await agent.click()
+  await switchMode(page, '开发')
+  await expect(menu.getByRole('list', { name: '工程会话' })).toBeVisible()
+  await menu.getByText('Aye', { exact: true }).click()
+  await expect(menu).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '工程开发', exact: true })).toBeVisible()
+  await page.setViewportSize(compactViewport)
+  await switchMode(page, '对话')
+  await expect(input).toHaveValue('保留草稿')
+  await page.setViewportSize(minimumViewport)
+  await expect(page.locator('.sidebar-toggle')).toHaveCount(0)
+  await page.keyboard.press('Control+Shift+o')
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('')
+  expect(calls.filter(command => command === 'open_agent_provider')).toHaveLength(1)
+})
+
 test('workspace headers only fold, while chat selection, drafts and search stay independent', { tag: ['@agent.sidebar', '@agent.chat', '@agent.history'] }, async ({ page }) => {
   const { input } = await openLibrary(page)
-  await page.setViewportSize(minimumViewport)
+  await page.setViewportSize(compactViewport)
   const sidebar = agentSidebar(page)
   const current = sidebar.locator('[aria-current]')
   const title = (name: string) => sidebar.getByRole('button', { name, exact: true })
@@ -1940,9 +2047,10 @@ test('the transcript is the only page scroll area and uses a narrow scrollbar wi
 })
 
 test('chat library searches, groups, archives and confirms deletion in a centered dialog', { tag: ['@agent.sidebar', '@agent.chat', '@agent.history'] }, async ({ page }) => {
-  const { chat, library, input, changes } = await openLibrary(page)
+  const { chat, input, changes } = await openLibrary(page)
   await input.fill('草稿正文')
   await chooseSectionAction(page, '对话', '会话管理')
+  await page.setViewportSize(minimumViewport)
   const dialog = page.getByRole('dialog', { name: '会话管理' })
   await expect(dialog).toBeInViewport()
   await expect(dialog.getByRole('searchbox')).toBeFocused()
@@ -1976,7 +2084,7 @@ test('chat library searches, groups, archives and confirms deletion in a centere
   await confirm.getByRole('button', { name: '确认删除' }).click()
   await expect(dialog).not.toContainText('方案整理')
   await page.keyboard.press('Escape')
-  await expect(library).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Agent', exact: true })).toBeFocused()
   expect(changes.map(c => c.action)).toEqual(['edit', 'archive', 'restore', 'delete'])
   await expect(input).toHaveValue('')
   await expect(chat.getByRole('log')).toBeHidden()
@@ -2293,9 +2401,9 @@ test('project development opens directly, reports read lines and keeps drafts un
       return work
     }
   })
-  await page.setViewportSize(minimumViewport)
   await openAgent(page, async () => installed)
   await switchMode(page, '开发')
+  await page.setViewportSize(minimumViewport)
   const panel = page.locator('.project-work')
   await expect(panel.getByText(/sample-main/)).toBeVisible()
   await panel.getByRole('button', { name: '开发功能' }).click()

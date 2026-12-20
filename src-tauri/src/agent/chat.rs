@@ -535,6 +535,24 @@ pub async fn send_agent_message(
     Ok(Answer { answer, usage })
 }
 
+// 浮层只预览当前空间的本机列表，不打开供应商编辑器或清理会话目录。
+#[tauri::command]
+pub async fn preview_agent_chats(
+    app: AppHandle,
+    client: State<'_, AccountHttp>,
+    account: Option<super::provider::Account>,
+) -> Result<Vec<history::Summary>> {
+    let scope = projects::Scope::new(&app, account, &client).map_err(|_| Error::Stale)?;
+    let (scope, summaries) = tauri::async_runtime::spawn_blocking(move || {
+        let result = history::preview(&scope.storage);
+        (scope, result)
+    })
+    .await
+    .map_err(|_| Error::HistoryFailed)?;
+    scope.check(&client).map_err(|_| Error::Stale)?;
+    summaries
+}
+
 #[tauri::command]
 pub async fn list_agent_chats(
     providers: State<'_, ProviderState>,

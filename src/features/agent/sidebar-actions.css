@@ -92,7 +92,7 @@
     display: none;
   }
 }
-@media (max-width: 760px) {
+@media (1180px <= width < 1280px) {
   .agent-modes + .sidebar-nav .nav-group:first-of-type { --zj-control-height-sm: 24px; }
   .agent-modes + .sidebar-nav .nav-group:first-of-type > ul > li > .agent-branch { margin-inline-start: 9px; }
   .agent-modes + .sidebar-nav .nav-item[aria-expanded] { gap: var(--zj-space-xs); padding-inline: 4px 8px; font-size: var(--zj-text-caption); }

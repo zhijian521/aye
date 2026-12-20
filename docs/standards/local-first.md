@@ -95,7 +95,7 @@
 - 新功能和行为变化随改动补上所属模块的测试。涉及入口或依赖变更时同步更新[模块索引](../modules/README.md)、[选测规则](../../scripts/test-scopes.mjs)及[规则测试](../../tests/test-scopes.test.mjs)。首页、日历、Agent 或设置等有实际调用方时，一并验证相关入口。
 - 同步模块用两个测试账号验证。甲下载后退出，离线修改并重启，确认内容可用且没有网络同步。登录乙后看不到甲的记录，也不能上传甲的修改。重新登录甲，检查开启的模块按原队列补传，暂停的模块继续保留待传数据。另测手动返回本机空间、更换服务和迟到响应。参考[桌面工作台用例](../../tests/workbench-home.spec.ts)和[临时 SQLite 用例](../../src-tauri/src/workspace/tests.rs)。
 - 有本机数据写入就核对未登录、断网、重启和写入失败。涉及工作区数据时，另查两空间隔离。改了持久化格式或备份时，加测旧数据升级、损坏文件、重复导入及恢复后读取。接了云端再验证暂停后续传、重复提交、双设备冲突和切换账号时的迟到响应。接了 Agent 再验证未授权访问被拒绝、用户取消确认时没有修改数据。
-- 新界面覆盖宽窗、1200 × 900 最小窗、键盘焦点、减少动态效果和[同页切换](development.md#同页切换避免闪动)。成功保存通常无需提示。右上角的跨页通知沿用[统一收起规则](../design-system.md#浮层通知)，需处理的失败状态在对应页面或设置中保留入口。
+- 新界面覆盖宽窗、1000 × 640 最小窗、键盘焦点、减少动态效果和[同页切换](development.md#同页切换避免闪动)。成功保存通常无需提示。右上角的跨页通知沿用[统一收起规则](../design-system.md#浮层通知)，需处理的失败状态在对应页面或设置中保留入口。
 
 ## 回归验证
 
@@ -105,7 +105,7 @@
 | --- | --- |
 | 工作区、旧数据、归档 | `cargo test --manifest-path src-tauri/Cargo.toml --release --locked workspace::`。覆盖重复升级、失败回退、断网重启、同空间版本竞争、切换后的旧请求、月末、分页和恢复。 |
 | 待办增量与兼容 | `npm --prefix server run check`。按[服务端验证说明](../../server/README.md#开发与验证)在隔离 MySQL 5.7 与 8.4 验证迁移、固定上界、旧写入补齐和回执并发。用两个独立客户端验证首次下载中断、断网修改、冲突、归档与恢复。 |
-| 设置与空间模块 | `npm run test:module -- settings account todos todo-agenda calendar home-tasks habits bookmarks notes`。补测 1200 × 900 最小窗、键盘、范围提示、退出后的空间隔离和离线恢复。改设备偏好或供应商配置时追加所属模块与原生验证。 |
+| 设置与空间模块 | `npm run test:module -- settings account todos todo-agenda calendar home-tasks habits bookmarks notes`。补测 1000 × 640 最小窗、键盘、范围提示、退出后的空间隔离和离线恢复。改设备偏好或供应商配置时追加所属模块与原生验证。 |
 | Windows 发布候选 | 按[Windows 构建与冒烟](development.md#windows-构建与冒烟)验证真实 WebView、干净安装、旧版升级、离线重启和备份往返。区分浏览器模拟、原生验证与真实跨设备验证。 |
 
 归档查询改动可用 `cargo test --manifest-path src-tauri/Cargo.toml --release --locked archive_load_profile -- --ignored --nocapture` 复测。样本为 1,000 条活动任务及 100,000 条含中文的历史。记录数据量、冷读与保存、翻页、搜索和统计的 P95。界面渲染、输入防抖和网络延迟单独测量。清单启动路径不应加载全量归档正文，列表、统计与详情分别读取。

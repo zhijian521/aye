@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue'
 
-const props = defineProps<{ enabled: boolean; variant: 'navigation' | 'compact' | 'detail' }>()
+const props = defineProps<{ enabled: boolean; variant: 'navigation' | 'compact' | 'detail'; pinOnClick?: boolean }>()
 
 const panel = useTemplateRef<HTMLElement>('panel')
 const scroller = useTemplateRef<HTMLElement>('scroller')
 const open = ref(false)
 const id = useId()
 const viewportInset = 8
-const openDelay = 100
-const closeDelay = 180
+const pinned = ref(false)
+let dismissOnClick = false
+let sizeObserver: ResizeObserver | undefined
 let trigger: HTMLButtonElement | undefined
 let enterTimer: ReturnType<typeof setTimeout> | undefined
 let leaveTimer: ReturnType<typeof setTimeout> | undefined
@@ -46,7 +47,7 @@ function position() {
 function close() {
   clearEnterTimer()
   clearLeaveTimer()
-  if (open.value) panel.value?.hidePopover()
+  if (open.value && panel.value?.matches(':popover-open')) panel.value.hidePopover()
 }
 
 function beforeToggle(event: ToggleEvent) {
@@ -54,9 +55,15 @@ function beforeToggle(event: ToggleEvent) {
   // 退场时保留绘制，不保留面板内的交互和焦点。
   if (panel.value) panel.value.inert = !open.value
   if (open.value) {
+    if (props.pinOnClick && panel.value) {
+      sizeObserver = new ResizeObserver(position)
+      sizeObserver.observe(panel.value)
+    }
     window.addEventListener('resize', position)
     window.addEventListener('scroll', position, true)
   } else {
+    pinned.value = false
+    sizeObserver?.disconnect()
     clearLeaveTimer()
     window.removeEventListener('resize', position)
     window.removeEventListener('scroll', position, true)
@@ -72,7 +79,7 @@ function show(anchor: HTMLButtonElement) {
   if (!open.value) {
     popup.showPopover()
     // 详情仅在展开后渲染，等插槽挂载后再按实际高度定位。
-    if (props.variant === 'detail') void nextTick(position)
+    if (props.variant === 'detail' || props.pinOnClick) void nextTick(position)
     if (scroller.value) scroller.value.scrollTop = 0
   }
   position()
@@ -84,7 +91,10 @@ function pointerEnter(event: PointerEvent) {
   if (open.value) return
   clearEnterTimer()
   const anchor = event.currentTarget as HTMLButtonElement
-  enterTimer = setTimeout(() => show(anchor), openDelay)
+  enterTimer = setTimeout(() => {
+    if (props.pinOnClick && anchor.closest('nav')?.querySelector('.rail-flyout:popover-open:is([data-pinned], :focus-within)')) return
+    show(anchor)
+  }, props.pinOnClick ? 130 : 100)
 }
 
 function scheduleClose(event: PointerEvent) {
@@ -94,16 +104,18 @@ function scheduleClose(event: PointerEvent) {
   clearLeaveTimer()
   // 允许指针穿过按钮与面板之间的间距，不闪退。
   leaveTimer = setTimeout(() => {
-    if (!panel.value?.contains(document.activeElement)) close()
-  }, closeDelay)
+    if (!pinned.value && !panel.value?.contains(document.activeElement)) close()
+  }, props.pinOnClick ? 220 : 180)
 }
 
 function focusOut(event: FocusEvent) {
+  if (props.pinOnClick && !event.relatedTarget && pinned.value) return
   if (!open.value || event.relatedTarget === trigger || panel.value?.contains(event.relatedTarget as Node | null)) return
   if (!trigger?.matches(':hover') && !panel.value?.matches(':hover')) close()
 }
 
 function escape(event: KeyboardEvent) {
+  if (event.defaultPrevented) return
   clearEnterTimer()
   if (!open.value) return
   event.preventDefault()
@@ -124,7 +136,41 @@ function triggerKeydown(event: KeyboardEvent) {
 function openMenu(event: MouseEvent | KeyboardEvent) {
   if (!(event.currentTarget instanceof HTMLButtonElement)) return
   show(event.currentTarget)
-  if (open.value) panel.value?.querySelector('button')?.focus()
+  if (!open.value) return
+  if (!props.pinOnClick) {
+    panel.value?.querySelector('button')?.focus()
+    return
+  }
+  void nextTick(() => {
+    const root = scroller.value
+    if (!open.value || !root) return
+    const current = root.querySelector<HTMLElement>('[aria-current]:enabled, input:checked:enabled')
+    const target = current ?? root.querySelector<HTMLElement>('button:enabled, input:enabled')
+    target?.focus()
+  })
+}
+
+function toggleMenu(event: MouseEvent) {
+  // 原生浮层会在触发按钮的 click 前执行外部点击关闭。
+  if (pinned.value || (event.detail && dismissOnClick)) {
+    dismissOnClick = false
+    closeAndFocus()
+    return
+  }
+  if (!(event.currentTarget instanceof HTMLButtonElement)) return
+  if (event.detail) show(event.currentTarget)
+  else openMenu(event)
+  pinned.value = open.value
+}
+
+function moveFocus(event: KeyboardEvent) {
+  if (!props.pinOnClick || event.defaultPrevented || !['ArrowDown', 'ArrowUp'].includes(event.key)
+    || !(event.target instanceof HTMLButtonElement) || event.target.closest('[role="menu"]')) return
+  const buttons = [...(panel.value?.querySelectorAll<HTMLButtonElement>('button:enabled') ?? [])].filter(item => item.getClientRects().length)
+  const index = buttons.indexOf(event.target)
+  if (index < 0) return
+  event.preventDefault()
+  buttons[(index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus()
 }
 
 function previewOnFocus(event: FocusEvent) {
@@ -143,6 +189,7 @@ const triggerAttrs = computed(() => !props.enabled ? {} : props.variant === 'det
   'aria-expanded': open.value,
   'aria-controls': id,
   'aria-keyshortcuts': 'ArrowRight ArrowDown',
+  onPointerdown: () => { dismissOnClick = pinned.value },
   onPointerenter: pointerEnter,
   onPointerleave: scheduleClose,
   onFocusout: focusOut,
@@ -155,18 +202,24 @@ function closeAndFocus() {
 }
 
 watch(() => props.enabled, (enabled) => { if (!enabled) close() })
-onBeforeUnmount(close)
+onBeforeUnmount(() => {
+  close()
+  sizeObserver?.disconnect()
+  window.removeEventListener('resize', position)
+  window.removeEventListener('scroll', position, true)
+})
 </script>
 
 <template>
-  <slot :trigger-attrs="triggerAttrs" :close="close" :open-menu="openMenu" />
+  <slot :trigger-attrs="triggerAttrs" :close="close" :open-menu="openMenu" :toggle-menu="toggleMenu" />
   <div v-if="enabled" :id="id" ref="panel" popover="auto" class="hover-flyout"
     :role="variant === 'detail' ? 'tooltip' : undefined"
     :class="variant === 'navigation' ? 'rail-flyout' : variant + '-flyout'"
-    @beforetoggle="beforeToggle" @pointerenter="clearLeaveTimer" @pointerleave="scheduleClose" @focusout="focusOut" @keydown.esc="escape">
-    <slot v-if="$slots.heading" name="heading" />
+    :data-pinned="pinned || undefined"
+    @beforetoggle="beforeToggle" @pointerenter="clearLeaveTimer" @pointerleave="scheduleClose" @focusout="focusOut" @keydown="moveFocus" @keydown.esc="escape">
+    <slot v-if="$slots.heading" name="heading" :close-and-focus="closeAndFocus" />
     <div ref="scroller" class="hover-flyout-scroll" :class="{ 'rail-flyout-scroll': variant === 'navigation' }">
-      <slot v-if="variant !== 'detail' || open" name="content" :close="close" :close-and-focus="closeAndFocus" />
+      <slot v-if="variant !== 'detail' || open" name="content" :open="open" :close="close" :close-and-focus="closeAndFocus" />
     </div>
   </div>
 </template>

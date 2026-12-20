@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { minimumViewport } from './fixtures/desktop-viewport'
+import { compactViewport, minimumViewport } from './fixtures/desktop-viewport'
 import type { Page } from '@playwright/test'
 
 import { openComponentGallery } from './fixtures/component-gallery'
@@ -92,6 +92,8 @@ test('component directory groups the sidebar and jumps between continuously moun
   expect(new Set(ids).size).toBe(ids.length)
 
   const search = page.getByRole('searchbox', { name: '搜索组件' })
+  const brand = rail(page).getByRole('button', { name: 'Aye', exact: true })
+  await brand.press('Enter')
   await search.fill('二维柱图')
   await expect(page.getByRole('status').filter({ hasText: '没有匹配的组件' })).toBeVisible()
   await search.fill('等距柱状图')
@@ -103,8 +105,10 @@ test('component directory groups the sidebar and jumps between continuously moun
   await expect(isometric.locator('header:focus')).toContainText('IsometricBarChart')
   await expect(example('点阵分布图 · DotDistributionChart')).toBeVisible()
   await isometric.getByRole('link', { name: '回到索引' }).press('Enter')
+  await brand.press('Enter')
   await result.press('Enter')
   await expect(isometric.locator('header:focus')).toContainText('IsometricBarChart')
+  await page.setViewportSize(compactViewport)
   await search.clear()
   const charts = resources.getByRole('button', { name: '数据可视化', exact: true })
   await expect(charts).toHaveAttribute('aria-current', 'page')
@@ -573,7 +577,7 @@ test('chart gallery shows point tooltips and a standalone isometric example', { 
   await columns.last().hover()
   await expect(tooltip).toHaveText('24:00 已运行：0 计划：0')
   const bounds = (await tooltip.boundingBox())!
-  expect(bounds.x + bounds.width).toBeLessThanOrEqual(minimumViewport.width - 8)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(page.viewportSize()!.width - 8)
   await page.getByRole('heading', { name: '点阵分布图 · DotDistributionChart' }).hover()
   await expect(tooltip).toHaveCount(0)
 
@@ -782,12 +786,12 @@ test('secondary navigation highlight stays aligned without animating when the de
   })
   const originalWidth = (await selected.boundingBox())!.width
 
-  for (const viewport of [minimumViewport, { width: 1440, height: 900 }]) {
+  for (const viewport of [compactViewport, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport)
     await expect(selected).toHaveAttribute('aria-current', 'page')
     await expect.poll(async () => {
       const item = (await selected.boundingBox())!
-      return Math.abs(item.width - originalWidth) < .5
+      return viewport === compactViewport ? item.width < originalWidth : Math.abs(item.width - originalWidth) < .5
     }).toBe(true)
     await expect.poll(async () => {
       const item = (await selected.boundingBox())!

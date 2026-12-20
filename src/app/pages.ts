@@ -2,7 +2,7 @@ import { moduleSession } from '../shared/workspace'
 import { computed, defineAsyncComponent, h, nextTick, ref, shallowRef, watch } from 'vue'
 import type { AsyncComponentLoader, Component, Ref, VNode } from 'vue'
 
-import { desktopAgentChat } from '../desktop/agent-chat'
+import { desktopAgentChat, previewAgentChats } from '../desktop/agent-chat'
 import { desktopAgentEngine } from '../desktop/agent-engine'
 import { desktopAgentProjects } from '../desktop/agent-projects'
 import { desktopAgentProvider } from '../desktop/agent-provider'
@@ -57,13 +57,13 @@ export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
     label: string
     title?: string
     groups: readonly NavigationGroup[]
-    flyoutGroups?: readonly NavigationGroup[]
-    selectItem?: (id: string) => void
+    toggleItem?: (id: string) => void
+    preview?: (open: boolean) => void
     itemExpanded?: (id: string) => boolean | undefined
-    render?: () => VNode
-    renderShortcuts?: () => VNode
-    renderItemActions?: (id: string) => VNode | VNode[] | undefined
-    renderItemChildren?: (id: string) => VNode | undefined
+    render?: (done: () => void) => VNode
+    renderShortcuts?: (done: () => void) => VNode
+    renderItemActions?: (id: string, done: () => void) => VNode | VNode[] | undefined
+    renderItemChildren?: (id: string, done: () => void) => VNode | undefined
   }
   content: (context: PageContentContext) => VNode
   subpage?: { selected: Ref<string>; resetOnEntry?: string; childMenu?: { parentId: string; items: readonly NavigationItem[] } }
@@ -81,6 +81,7 @@ interface WorkspaceContext {
   desktop: boolean
   activePage: Readonly<Ref<string>>
   navigate: (id: string) => void
+  enterAgent: (id: string) => void
   alarms: Alarms
   account: Account
   projectSync: ProjectTodosSync
@@ -153,7 +154,7 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
 ]
 
 export function createWorkspacePages({
-  desktop, activePage, navigate, alarms, account, accountSettings, serviceSettings, projectSync, habitSync, onOpenSync,
+  desktop, activePage, navigate, enterAgent, alarms, account, accountSettings, serviceSettings, projectSync, habitSync, onOpenSync,
 }: WorkspaceContext) {
   const gameReminders = useWindowRecognition(desktop ? desktopWindowCapture : undefined, 'announcement')
   const currentEngine = () => projectDirectory?.catalog.value.engine ?? 'opencode'
@@ -174,11 +175,31 @@ export function createWorkspacePages({
     : null)
   const providerCloud = computed(() => agentAccount.value ? account.agentProviders(account.sessionId.value) : undefined)
   const agentActive = computed(() => activePage.value === 'agent')
+  const previewOpen = ref(false)
+  const agentVisible = computed(() => agentActive.value || previewOpen.value)
   const developmentActive = computed(() => agentActive.value && agentPage.value === agentDevelopment.id)
   const projectDirectory = desktop ? createProjectDirectory(desktopAgentProjects, agentAccount, account.sessionId,
-    agentActive, developmentActive) : undefined
+    agentVisible, developmentActive) : undefined
   const projectWork = desktop ? createProjectWork(desktopAgentProjects, agentAccount, account.sessionId,
-    computed(() => agentActive.value && (activeChat.value?.state.libraryOpen || workspaceMode.value === agentDevelopment.id))) : undefined
+    computed(() => agentVisible.value && (activeChat.value?.state.libraryOpen || workspaceMode.value === agentDevelopment.id))) : undefined
+  // 跨页悬停只读本机标题。进入 Agent 后由正式页面管理供应商和消息详情。
+  const previewStatus = ref<'loading' | 'historyFailed'>()
+  watch([previewOpen, agentActive, account.sessionId, agentAccount], async ([open, active], _, cleanup) => {
+    previewStatus.value = undefined
+    if (!open || active || !chat || !assistant) return
+    let stale = false
+    cleanup(() => { stale = true })
+    previewStatus.value = 'loading'
+    try {
+      const rows = await previewAgentChats(agentAccount.value)
+      if (stale) return
+      chat.state.stored = rows.filter(row => !row.assistant)
+      assistant.state.stored = rows.filter(row => row.assistant)
+      previewStatus.value = undefined
+    } catch {
+      if (!stale) previewStatus.value = 'historyFailed'
+    }
+  })
   if (chat) {
     watch([account.sessionId, account.serviceOrigin, () => account.user.value?.id], chat.reset, { flush: 'sync' })
     watch(chat.focusRequest, () => collapsedAgentSections.value.delete(agentChat.id))
@@ -224,12 +245,32 @@ export function createWorkspacePages({
     if (!collapsedAgentSections.value.delete(id)) collapsedAgentSections.value.add(id)
   }
 
-  function selectAgentItem(id: string) {
-    if (agentItemExpanded(id) !== undefined) toggleAgentSection(id)
-    else agentPage.value = id
+  function openConversation(id: string, action: 'new' | 'search' | 'select', sessionId?: string) {
+    const conversation = id === agentAssistant.id ? assistant : chat
+    if (!conversation) return
+    if (action === 'new') {
+      // 首次进入时先选定草稿，让编辑器绑定后只刷新列表，避免默认选中最近的会话。
+      if (conversation.editorId.value) conversation.startNew()
+      else if (!conversation.openDraft('', false)) return
+      collapsedAgentSections.value.delete(id)
+      enterAgent(id)
+      return
+    }
+    const run = () => {
+      if (action === 'search') conversation.state.libraryOpen = true
+      else if (sessionId !== undefined && sessionId !== conversation.state.current) void conversation.select(sessionId)
+    }
+    if (action !== 'search' || !agentActive.value) enterAgent(id)
+    if (conversation.editorId.value) return run()
+    // 首次从其他页面进入，等当前账号的编辑器绑定后再执行一次。
+    const stop = watch([conversation.editorId, agentActive, agentPage, account.sessionId, agentAccount],
+      ([editor, active, page, session, owner], [, , , previous, previousOwner]) => {
+        stop()
+        if (editor && active && page === id && session === previous && owner === previousOwner) run()
+      }, { flush: 'post' })
   }
 
-  function renderAgentActions(id: string) {
+  function renderAgentActions(id: string, done: () => void) {
     const section = agentSections.find(item => item.id === id)
     if (!desktop || !section) return
     const chatSection = id === agentChat.id ? chat : id === agentAssistant.id ? assistant : undefined
@@ -240,38 +281,41 @@ export function createWorkspacePages({
       expanded,
       chat: chatSection,
       addLabel: chatSection ? t(chatSection.assistant ? 'agent.assistant.fresh' : 'agent.chat.fresh') : directory ? t('agent.nav.addProject') : undefined,
-      addDisabled: chatSection ? !chatSection.editorId.value || chatSection.switchingLocked.value : directory?.choosingDisabled.value,
+      addDisabled: chatSection ? (agentActive.value && !chatSection.editorId.value) || chatSection.switchingLocked.value : directory?.choosingDisabled.value,
       onAdd: () => {
-        if (directory) return void chooseProject()
-        if (!chatSection) return
-        agentPage.value = id
-        chatSection.startNew()
+        done()
+        if (directory) {
+          if (!agentActive.value) enterAgent(id)
+          return void chooseProject()
+        }
+        openConversation(id, 'new')
       },
       onToggle: () => toggleAgentSection(id),
     })
   }
 
-  function renderAgentSessions(id: string) {
+  function renderAgentSessions(id: string, done: () => void) {
     if (!desktop) return
     const expanded = !collapsedAgentSections.value.has(id)
     const conversation = id === agentAssistant.id ? assistant : id === agentChat.id ? chat : undefined
     if (conversation) {
       if (!expanded) return
       return h(ChatSessionLinks, {
-        chat: conversation, active: agentPage.value === id,
-        onSelect: () => { agentPage.value = id },
+        chat: conversation, active: agentActive.value && agentPage.value === id, previewStatus: previewStatus.value,
+        onSelect: (sessionId: string) => { done(); openConversation(id, 'select', sessionId) },
       })
     }
     if (id === agentDevelopment.id && projectWork && projectDirectory) {
       return h(ProjectSessionLinks, {
         directory: projectDirectory, work: projectWork, active: developmentActive.value, expanded, session: account.sessionId.value,
-        onOpenProject: (id: string) => {
-          projectDirectory.select(id)
+        onOpenProject: (projectId: string) => {
+          done()
+          enterAgent(id)
+          projectDirectory.select(projectId)
           projectWork.select('')
-          agentPage.value = agentDevelopment.id
         },
-        onNewTask: (projectId: string) => openProjectTask('', projectId),
-        onOpenTask: openProjectTask,
+        onNewTask: (projectId: string) => { done(); enterAgent(id); openProjectTask('', projectId) },
+        onOpenTask: (taskId: string, projectId: string) => { done(); enterAgent(id); openProjectTask(taskId, projectId) },
       })
     }
   }
@@ -448,9 +492,10 @@ export function createWorkspacePages({
       get description() { return t('nav.componentDescription') },
       sidebar: {
         get label() { return t('nav.componentCategories') }, get groups() { return componentNavigation.value },
-        render: () => h(ComponentIndex, {
+        render: done => h(ComponentIndex, {
           class: 'workspace-sidebar', categoryId: components.category.value,
-          onSelectCategory: components.selectCategory, onSelectExample: components.selectExample,
+          onSelectCategory: (id: string) => { components.selectCategory(id); done() },
+          onSelectExample: (id: string) => { components.selectExample(id); done() },
         }),
       },
       content: () => h(ComponentGallery, {
@@ -509,12 +554,24 @@ export function createWorkspacePages({
     agent: {
       get label() { return agentSettings.label }, icon: ZhijianIcons.AgentIcon, entry: 'rail', entryLabel: 'Agent', homeOrder: 2,
       get description() { return t('nav.agentDescription') },
-      sidebar: { title: 'Aye Agent', selectItem: selectAgentItem, itemExpanded: agentItemExpanded,
-        renderShortcuts: chat ? () => h(AgentShortcuts, { title: t('nav.agentWorkspace'), chat: activeChat.value ?? chat, mode: agentPage.value,
-          onSelect: (id: string) => { agentPage.value = id; collapsedAgentSections.value.delete(id) } }) : undefined,
+      sidebar: { title: 'Aye Agent', toggleItem: toggleAgentSection, itemExpanded: agentItemExpanded,
+        preview: open => { previewOpen.value = open },
+        renderShortcuts: chat ? done => h(AgentShortcuts, {
+          title: t('nav.agentWorkspace'), chat: activeChat.value ?? chat, mode: agentActive.value ? agentPage.value : workspaceMode.value,
+          active: agentActive.value, choosingDisabled: projectDirectory?.choosingDisabled.value,
+          onAddProject: () => {
+            done()
+            if (!agentActive.value) enterAgent(agentDevelopment.id)
+            void chooseProject()
+          },
+          onOpen: (search: boolean) => {
+            done()
+            openConversation(activeChat.value?.assistant ? agentAssistant.id : agentChat.id, search ? 'search' : 'new')
+          },
+          onSelect: (id: string) => { enterAgent(id); collapsedAgentSections.value.delete(id) },
+        }) : undefined,
         renderItemActions: renderAgentActions, renderItemChildren: renderAgentSessions,
         get label() { return t('nav.agentNav') },
-        flyoutGroups: [workspaceGroup, settingsGroup],
         get groups() {
           const items = desktop ? agentSections.filter(item => item.id === workspaceMode.value) : agentSections
           return [{ ...workspaceGroup, items }, settingsGroup]

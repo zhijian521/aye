@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { minimumViewport } from './fixtures/desktop-viewport'
 
 import type { EarningsEntry } from '../src/contracts/earnings'
 import type { AccountEntry, PricePoint, StockChange, StockItem } from '../src/contracts/economy'
@@ -57,7 +58,7 @@ test('warehouse trades persist their snapshot and prices stay in a separate ledg
         invoke: (cmd: string, payload: unknown) => host.economyTestInvoke(cmd, payload) }, __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
     })
   })
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' }).click()

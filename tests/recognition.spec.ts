@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
+import { minimumViewport } from './fixtures/desktop-viewport'
 
 import { matchText, parseMatchInput } from '../src/features/fantasy-assistant/recognition/match'
 
@@ -46,7 +47,6 @@ test('reports announcement destinations, not introductory maps, and ignores non-
 })
 
 test('ghost hunt tests task text offline and replaces stale or unavailable maps', async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/game/maps/boyuedong.webp', route => route.fulfill({ status: 404 }))
   await page.goto('/')
@@ -82,8 +82,8 @@ test('ghost hunt tests task text offline and replaces stale or unavailable maps'
   await expect(text).toHaveValue('钟馗抓鬼：去建邺城（204，107）附近抓鬼。')
   await expect(heading.getByRole('button')).toHaveText(['刷新', '开始识别'])
   await expect(settings.getByRole('button', { name: /列出窗口|开始识别/ })).toHaveCount(0)
-  for (const width of [1340, 700]) {
-    await page.setViewportSize({ width, height: 600 })
+  for (const width of [1340, minimumViewport.width]) {
+    await page.setViewportSize({ width, height: minimumViewport.height })
     const refreshBox = (await refresh.boundingBox())!
     const startBox = (await start.boundingBox())!
     const headingBox = (await heading.boundingBox())!
@@ -153,11 +153,12 @@ test('game reminders use raised panels, a header toolbar and animated disclosure
   await expect(settings.getByLabel('目标窗口')).toBeDisabled()
   await expect(refresh).toBeDisabled()
   await expect(start).toBeDisabled()
-  for (const width of [1340, 700]) {
-    await page.setViewportSize({ width, height: 600 })
+  for (const width of [1340, minimumViewport.width]) {
+    await page.setViewportSize({ width, height: minimumViewport.height })
     const refreshBox = (await refresh.boundingBox())!
     const startBox = (await start.boundingBox())!
     const headingBox = (await heading.boundingBox())!
+    await reminder.locator('.recognition-page').evaluate((node, compact) => { node.style.maxInlineSize = compact ? '600px' : '' }, width === minimumViewport.width)
     const recentBox = (await recent.boundingBox())!
     const settingsBox = (await settings.boundingBox())!
     expect(refreshBox.x + refreshBox.width).toBeLessThan(startBox.x)
@@ -274,7 +275,7 @@ test('watching preselects the relevant window, deduplicates results and stops on
   await page.goto('/')
   await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' }).click()
   const menu = page.getByRole('navigation', { name: '梦幻助手二级导航' })
-  await page.setViewportSize({ width: 720, height: 640 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await menu.getByRole('button', { name: '助手设置' }).click()
   await expect(page.getByRole('region', { name: '提醒偏好' })).toBeVisible()

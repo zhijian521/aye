@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { minimumViewport } from './fixtures/desktop-viewport'
 import { mockIdleWorkspace } from './fixtures/account'
 
 const password = 'integration-test-only'
@@ -239,7 +240,6 @@ test('桌面开发代理恢复旧网页会话，再用原生会话登录并重�
 })
 
 test('窄窗口：注册码注册后可登录，普通用户看不到管理入口', { tag: ['@account', '@admin', '@account.auth'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 720 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/api/v1/register', async route => {
     expect(route.request().postDataJSON()).toEqual({ username: 'reader', password, invite })
@@ -375,7 +375,7 @@ test('管理员确认编辑后刷新列表，注册码仅在生成后显示一�
 })
 
 test('切换用户管理和注册码时标题与表格在宽窄窗口保持对齐', { tag: ['@admin', '@admin.users'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 1100, height: 800 })
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/api/v1/login', route => route.fulfill({ json: {
     token: 'a'.repeat(43), user: { id: 'admin', username: 'owner', nickname: '管理员', role: 'admin' },
@@ -396,9 +396,9 @@ test('切换用户管理和注册码时标题与表格在宽窄窗口保持对�
   await expect(page.getByRole('table', { name: '用户管理列表' })).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
 
-  for (const width of [1100, 375]) {
-    await page.setViewportSize({ width, height: 800 })
-    const narrow = width === 375
+  for (const width of [1440, minimumViewport.width]) {
+    await page.setViewportSize({ width, height: minimumViewport.height })
+    const narrow = width === minimumViewport.width
     if (narrow) await page.getByRole('button', { name: '收起侧栏' }).press('Enter')
     const navigation = page.getByRole('navigation', { name: narrow ? '管理中心' : '管理中心二级导航', exact: true })
     async function positions(name: string) {
@@ -508,7 +508,6 @@ test('管理菜单只显示可用功能，分页使用服务返回的下一页�
 })
 
 test('窄窗口：收起侧栏时可用键盘访问工作台元数据和操作日志', { tag: '@admin' }, async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 720 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/api/v1/login', route => route.fulfill({ json: {
     token: 'a'.repeat(43), user: { id: 'admin', username: 'owner', nickname: '管理员', role: 'admin' },
@@ -538,10 +537,12 @@ test('窄窗口：收起侧栏时可用键盘访问工作台元数据和操作�
   expect(await filters.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   const tableScroller = page.getByRole('region', { name: '工作台元数据列表，可横向滚动' })
   await expect(tableScroller.getByRole('cell', { name: 'very-long-workbench-account-name' })).toBeVisible()
+  // 在局部容器内制造不足一行表头的空间，单独检查表格能否滚动。
+  await tableScroller.evaluate(element => { element.style.maxInlineSize = '210px' })
   const layout = await tableScroller.evaluate(el => ({
     pageWidth: document.documentElement.scrollWidth, spills: el.scrollWidth > el.clientWidth,
   }))
-  expect(layout.pageWidth).toBe(375)
+  expect(layout.pageWidth).toBe(minimumViewport.width)
   expect(layout.spills).toBe(true)
   await admin.press('ArrowRight')
   await flyout.getByRole('button', { name: '操作日志' }).press('Enter')
@@ -621,7 +622,7 @@ test('资料弹窗支持取消、重试、保存及恢复默认头像，工作�
     else expect(body.avatarRgb).toBeNull()
     return route.fulfill({ json: { user: { ...user, nickname: body.nickname, avatar: body.avatarRgb ? `data:image/png;base64,${png}` : null } } })
   })
-  await page.setViewportSize({ width: 375, height: 660 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const rail = page.getByRole('navigation', { name: '一级导航', exact: true })
@@ -683,7 +684,7 @@ test('资料弹窗支持取消、重试、保存及恢复默认头像，工作�
 })
 
 test('通用设置卡片随右侧内容宽度并排或堆叠，调整宽度不丢失焦点', { tag: ['@settings', '@settings.general'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 820 })
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const rail = page.getByRole('navigation', { name: '一级导航', exact: true })
@@ -704,18 +705,18 @@ test('通用设置卡片随右侧内容宽度并排或堆叠，调整宽度不�
   expect(wideSummary.y).toBe(wideEditor.y)
   expect(wideSummary.x).toBeGreaterThan(wideEditor.x + wideEditor.width)
 
-  await page.setViewportSize({ width: 420, height: 780 })
+  await page.setViewportSize(minimumViewport)
+  await page.locator('.general-settings').evaluate(element => { element.style.maxInlineSize = '640px' })
   const narrowEditor = (await editor.boundingBox())!
   const narrowSummary = (await summary.boundingBox())!
   expect(narrowSummary.x).toBe(narrowEditor.x)
   expect(narrowSummary.width).toBe(narrowEditor.width)
   expect(narrowSummary.y).toBeGreaterThan(narrowEditor.y + narrowEditor.height)
-  expect(narrowSummary.x + narrowSummary.width).toBeLessThanOrEqual(420)
+  expect(narrowSummary.x + narrowSummary.width).toBeLessThanOrEqual(minimumViewport.width)
   await expect(address).toBeFocused()
 })
 
 test('自建服务：测试不保存地址，切换只向旧服务撤销，重载保留所选地址', { tag: ['@account', '@settings', '@account.service', '@settings.general'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 420, height: 780 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const origin = 'https://aye.example.test'
   const token = 's'.repeat(43)

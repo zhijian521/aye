@@ -58,7 +58,7 @@ function manualChecks({ web, tasks, reasons, windows, server }) {
   const notes = []
   if (reasons.some(reason => !reason.checks.length) || tasks.includes('doc')) notes.push('检查文档链接、锚点、命令和模块 ID')
   if (tasks.some(task => ['ui', 'ux'].includes(task)) || reasons.some(r => /\.(css|vue)$/.test(r.path))) {
-    notes.push('留存宽窗与 700 × 600 窄窗截图，核对深浅主题、键盘、焦点和减少动态效果')
+    notes.push('留存宽窗与 1200 × 900 最小窗截图，核对深浅主题、键盘、焦点和减少动态效果')
   }
   if (web.length || tasks.some(task => ['feature', 'fix', 'refactor'].includes(task))) notes.push('核对受影响的调用方、失败与恢复场景')
   if (tasks.includes('data') || reasons.some(r => r.level === 4)) notes.push('核对离线读写、账号隔离、迁移与冲突恢复')

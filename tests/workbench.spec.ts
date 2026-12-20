@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { minimumViewport } from './fixtures/desktop-viewport'
 
 import { galleryTrigger, openComponentGallery } from './fixtures/component-gallery'
 import { rail, useDesktopShell } from './fixtures/workbench'
@@ -37,7 +38,7 @@ test('settings pages center their content on wide screens and fill narrow screen
       expect(wide.left).toBeGreaterThan(18)
       expect(wide.right).toBeCloseTo(wide.left, 0)
 
-      await page.setViewportSize({ width: 700, height: 600 })
+      await page.setViewportSize(minimumViewport)
       const narrow = await bounds()
       expect(narrow.left).toBeCloseTo(18, 0)
       expect(narrow.right).toBeCloseTo(18, 0)
@@ -47,7 +48,7 @@ test('settings pages center their content on wide screens and fill narrow screen
 
 for (const { desktop, padding } of [{ desktop: false, padding: 30 }, { desktop: true, padding: 18 }]) {
   test(`content keeps equal insets in the ${desktop ? 'desktop' : 'browser'} shell`, { tag: '@shell' }, async ({ page }) => {
-    await page.setViewportSize({ width: 1100, height: 800 })
+    await page.setViewportSize({ width: 1440, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     if (desktop) await useDesktopShell(page)
     await page.goto('/')
@@ -59,7 +60,7 @@ for (const { desktop, padding } of [{ desktop: false, padding: 30 }, { desktop: 
     await page.setViewportSize({ width: 1920, height: 1000 })
     await expect(dashboard).toHaveCSS('padding-block-end', '20px')
 
-    for (const viewport of [{ width: 1280, height: 900 }, { width: 1920, height: 800 }]) {
+    for (const viewport of [{ width: 1280, height: 900 }, { width: 1500, height: 900 }]) {
       await page.setViewportSize(viewport)
       await expect(dashboard).toHaveCSS('padding', '0px')
       const [contentBox, gridBox] = await Promise.all([
@@ -71,7 +72,7 @@ for (const { desktop, padding } of [{ desktop: false, padding: 30 }, { desktop: 
       expect(contentBox.y + contentBox.height - gridBox.y - gridBox.height).toBeCloseTo(padding, 1)
     }
 
-    await page.setViewportSize({ width: 700, height: 600 })
+    await page.setViewportSize(minimumViewport)
     await expect(dashboard).toHaveCSS('padding', '0px')
     if (desktop) {
       const scrollport = page.getByRole('region', { name: '首页', exact: true })
@@ -91,7 +92,6 @@ for (const { desktop, padding } of [{ desktop: false, padding: 30 }, { desktop: 
 
 for (const desktop of [false, true]) {
   test(`collapsed profile is vertically centered in the ${desktop ? 'desktop' : 'browser'} header`, { tag: '@shell' }, async ({ page }) => {
-    await page.setViewportSize({ width: 700, height: 600 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     if (desktop) await useDesktopShell(page)
     await page.goto('/')
@@ -113,7 +113,6 @@ for (const desktop of [false, true]) {
 }
 
 test('the hidden gallery opens on the fifth consecutive brand activation', { tag: ['@shell', '@components'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await useDesktopShell(page)
   await page.clock.install()
@@ -137,7 +136,6 @@ test('the hidden gallery opens on the fifth consecutive brand activation', { tag
 })
 
 test('each secondary navigation shares the guest profile above the menu and after the collapsed toggle', { tag: '@shell' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const sidebar = page.locator('.workspace > .shell-window > .shell-sidebar')
@@ -171,7 +169,6 @@ test('each secondary navigation shares the guest profile above the menu and afte
 })
 
 test('the shared profile opens login from a collapsed page and exposes the signed-in account everywhere', { tag: ['@shell', '@account', '@admin'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 660 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const avatar = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM401EOAAPvAcwYNtoKAAAAAElFTkSuQmCC'
   const user = { id: 'admin', username: 'owner', nickname: '工作台管理员', role: 'admin', avatar }
@@ -216,7 +213,7 @@ test('the shared profile opens login from a collapsed page and exposes the signe
 
 test('desktop sidebar animates toggling, but settles immediately when the window width returns', { tag: '@shell' }, async ({ page }) => {
   await useDesktopShell(page)
-  await page.setViewportSize({ width: 1100, height: 800 })
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
   const shell = page.locator('.workspace > .shell-window')
@@ -229,10 +226,10 @@ test('desktop sidebar animates toggling, but settles immediately when the window
     })
     return tracks
   })
-  await page.setViewportSize({ width: 700, height: 600 })
-  await expect.poll(() => resizeTracks.jsonValue()).toEqual(['166px'])
-  await page.setViewportSize({ width: 1100, height: 800 })
-  await expect.poll(() => resizeTracks.jsonValue()).toEqual(['166px', '224px'])
+  await page.setViewportSize(minimumViewport)
+  await expect.poll(() => resizeTracks.jsonValue()).toEqual(['224px'])
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect.poll(() => resizeTracks.jsonValue()).toEqual(['224px', '224px'])
 
   const transitions = await shell.evaluateHandle(element => {
     const widths: string[] = []
@@ -253,7 +250,7 @@ test('desktop sidebar animates toggling, but settles immediately when the window
 
 test('desktop resize handles pass all eight directions and stay out of the maximized window', { tag: '@shell' }, async ({ page }) => {
   await useDesktopShell(page)
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const directions = ['North', 'East', 'South', 'West', 'NorthWest', 'NorthEast', 'SouthWest', 'SouthEast']
@@ -286,7 +283,7 @@ test('desktop resize handles pass all eight directions and stay out of the maxim
 })
 
 test('page headings are slightly larger than sidebar titles and keep the description inline', { tag: ['@settings', '@shell'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 1100, height: 800 })
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await rail(page).getByRole('button', { name: '设置', exact: true }).click()
@@ -298,7 +295,7 @@ test('page headings are slightly larger than sidebar titles and keep the descrip
   await expect(heading).toHaveCSS('font-size', '18px')
   await expect(description).toHaveCSS('font-size', '12px')
 
-  for (const viewport of [{ width: 1100, height: 800 }, { width: 700, height: 600 }]) {
+  for (const viewport of [{ width: 1440, height: 900 }, minimumViewport]) {
     await page.setViewportSize(viewport)
     const titleBox = (await heading.boundingBox())!
     const subtitleBox = (await description.boundingBox())!
@@ -498,7 +495,6 @@ test('fantasy assistant lists each page once and keeps its ledger default', { ta
 })
 
 test('the Agent engine panel opens by keyboard and keeps the sidebar collapsed', { tag: ['@agent', '@shell', '@agent.sidebar'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await page.getByRole('button', { name: '收起侧栏' }).click()
@@ -523,7 +519,6 @@ test('the Agent engine panel opens by keyboard and keeps the sidebar collapsed',
 })
 
 test('ordinary tooltips stay readable on hover or keyboard focus without replacing navigation', { tag: '@shell' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const assistant = rail(page).getByRole('button', { name: '梦幻助手' })
@@ -566,7 +561,6 @@ test('ordinary tooltips stay readable on hover or keyboard focus without replaci
 })
 
 test('collapsed rail shows grouped flyouts, navigates directly and remains collapsed', { tag: '@shell' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const primary = rail(page)
@@ -603,7 +597,8 @@ test('collapsed rail shows grouped flyouts, navigates directly and remains colla
     return (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05)
   })
   expect(contrast).toBeGreaterThanOrEqual(4.5)
-  expect((await surface.boundingBox())?.height).toBeLessThanOrEqual(300)
+  expect((await surface.boundingBox())?.height).toBeLessThanOrEqual(minimumViewport.height / 2)
+  await scroller.evaluate(element => { element.style.maxBlockSize = '210px' })
   await expect(surface).toHaveCSS('transition-duration', '0s')
   await expect(scroller).toHaveCSS('scrollbar-width', 'none')
   const titleBeforeScroll = await title.boundingBox()
@@ -666,7 +661,6 @@ test('collapsed rail shows grouped flyouts, navigates directly and remains colla
 })
 
 test('collapsed rail skips brief pointer passes and fades a short flyout without blocking focus', { tag: '@shell' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
   const primary = rail(page)
@@ -709,7 +703,6 @@ test('collapsed rail skips brief pointer passes and fades a short flyout without
 })
 
 test('narrow keyboard navigation reveals the loading state and content with reduced motion', { tag: ['@production', '@shell'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const requested: string[] = []
   page.on('request', (request) => requested.push(request.url()))

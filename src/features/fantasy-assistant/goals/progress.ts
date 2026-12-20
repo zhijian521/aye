@@ -15,6 +15,16 @@ export function parseHundredths(input: string) {
 const progressFormat = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 })
 export const formatHundredths = (value: number) => progressFormat.format(value / 100)
 
+// 流水按录入倒序返回，先逐目标回算余额，再按用户填写的日期展示。
+export function adjustmentBalances(record: GoalRecord) {
+  let balance = record.progressHundredths
+  return record.adjustments.map(item => {
+    const after = balance
+    balance -= item.deltaHundredths
+    return { ...item, before: balance, balance: after }
+  })
+}
+
 type CharacterGoal = Extract<GoalDraft, { kind: 'character' }>
 type ComboGoal = Extract<GoalDraft, { kind: 'combo' }>
 
@@ -79,3 +89,11 @@ export function goalProgress(record: GoalRecord, profiles: readonly CharacterPro
 }
 
 export type GoalEntry = ReturnType<typeof goalProgress>
+
+export function goalRequirements(entry: GoalEntry) {
+  return entry.rule?.rows ?? entry.combo?.groups.flatMap(group => group.rows.map(row => ({ ...row, id: group.id }))) ?? []
+}
+
+export function progressFieldKey(id: string, metric: ComboGoalItem['metric']) {
+  return JSON.stringify([id, metric?.group, metric?.name])
+}

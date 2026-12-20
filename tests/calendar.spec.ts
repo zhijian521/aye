@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { minimumViewport } from './fixtures/desktop-viewport'
 
 import { mockIdleWorkspace } from './fixtures/account'
 
@@ -62,7 +63,7 @@ test('calendar and list share capture, edits, completion and the selected plan d
 })
 
 test('calendar long press moves a planned task and keeps its deadline', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.setViewportSize({ width: 1280, height: 900 })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await page.addInitScript(() => localStorage.setItem('aye.project-todos.view', 'upcoming'))
   await page.goto('/')
@@ -101,7 +102,7 @@ test('calendar long press moves a planned task and keeps its deadline', async ({
 })
 
 test('legacy account service allows dragging a deadline-only task', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.setViewportSize({ width: 1280, height: 900 })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await mockIdleWorkspace(page)
   const projectId = '00000000-0000-4000-8000-000000000010'
@@ -192,7 +193,7 @@ test('calendar keyboard rescheduling moves by day or week and keeps task focus',
 })
 
 test('calendar tabs into the selected date before earlier tasks in wide and narrow windows', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.setViewportSize({ width: 1280, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await page.goto('/')
@@ -210,8 +211,9 @@ test('calendar tabs into the selected date before earlier tasks in wide and narr
   const checkbox = calendar.getByRole('checkbox', { name: '待办完成状态：先前日期的待办' })
   await expect(checkbox).toBeVisible()
 
-  for (const width of [1280, 560]) {
-    await page.setViewportSize({ width, height: 800 })
+  for (const width of [1280, minimumViewport.width]) {
+    await page.setViewportSize({ width, height: minimumViewport.height })
+    await calendar.evaluate((node, compact) => { node.style.inlineSize = compact ? '350px' : '' }, width === minimumViewport.width)
     await calendar.getByRole('button', { name: '今天', exact: true }).press('Enter')
     await calendar.getByRole('button', { name: '下个月' }).press('Tab')
     await expect(today).toBeFocused()
@@ -226,7 +228,6 @@ test('calendar tabs into the selected date before earlier tasks in wide and narr
 })
 
 test('calendar keeps narrow layouts scrollable with no horizontal overflow or reduced-motion animation', async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 4, 9, 6))
   await page.goto('/')
@@ -311,7 +312,7 @@ test('calendar previews signed-in completion and rolls back when rejected', asyn
 })
 
 test('wide calendar offers an inline quick-add on adjacent dates without moving the toolbar', { tag: '@todos.editor' }, async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.setViewportSize({ width: 1280, height: 900 })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await page.goto('/')
   await page.getByRole('button', { name: '日历', exact: true }).click()
@@ -359,7 +360,7 @@ test('wide calendar offers an inline quick-add on adjacent dates without moving 
 })
 
 test('calendar clamps task titles to two lines and scrolls dense date cells without growing the grid', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.setViewportSize({ width: 1280, height: 900 })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await page.goto('/')
   await page.getByRole('button', { name: '日历', exact: true }).click()
@@ -401,12 +402,12 @@ test('calendar clamps task titles to two lines and scrolls dense date cells with
   await expect(longTask).toHaveCSS('-webkit-line-clamp', '2')
 })
 
-test('very narrow calendar keeps the day list accessible and restores focus after editing', { tag: '@todos.editor' }, async ({ page }) => {
-  await page.setViewportSize({ width: 560, height: 600 })
+test('compact calendar panel keeps the day list accessible and restores focus after editing', { tag: '@todos.editor' }, async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await page.goto('/')
   await page.getByRole('button', { name: '日历', exact: true }).click()
   const calendar = page.getByRole('region', { name: '个人日历' })
+  await calendar.evaluate(node => { node.style.inlineSize = '350px' })
   const day = calendar.locator('[data-day="2026-12-08"]')
   const add = calendar.getByRole('button', { name: '2026年12月8日 周二新增待办' })
   for (const title of ['待办 A', '待办 B', '待办 C']) {
@@ -449,12 +450,12 @@ test('very narrow calendar keeps the day list accessible and restores focus afte
   await expect(calendar.locator('[data-day="2026-12-08"]')).toBeFocused()
 })
 
-test('narrow day list retains completed tasks and returns focus to its trigger', async ({ page }) => {
-  await page.setViewportSize({ width: 560, height: 600 })
+test('compact day list retains completed tasks and returns focus to its trigger', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await page.goto('/')
   await page.getByRole('button', { name: '日历', exact: true }).click()
   const calendar = page.getByRole('region', { name: '个人日历' })
+  await calendar.evaluate(node => { node.style.inlineSize = '350px' })
   const date = calendar.locator('[data-day="2026-12-08"]')
   await date.hover()
   await calendar.getByRole('button', { name: '2026年12月8日 周二新增待办' }).click()

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { minimumViewport } from './fixtures/desktop-viewport'
 
 import { openComponentGallery } from './fixtures/component-gallery'
 
@@ -22,7 +23,6 @@ async function readSystemFromPage(page: Page, languages: string[]) {
 }
 
 test('changes language by keyboard in place, persists it and keeps English usable with the desktop CSP', { tag: ['@production', '@settings', '@settings.language'] }, async ({ page, context }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => {
     Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: {
@@ -61,7 +61,7 @@ test('changes language by keyboard in place, persists it and keeps English usabl
   expect(await general.evaluate(element => element.isConnected && element.textContent?.trim())).toBe('General')
   await expect(page.getByRole('heading', { name: 'General settings', exact: true })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Window controls' }).getByRole('button', { name: 'Maximize' })).toBeVisible()
-  await expect.poll(() => page.evaluate(() => Math.round(document.documentElement.getBoundingClientRect().width))).toBe(700)
+  await expect.poll(() => page.evaluate(() => Math.round(document.documentElement.getBoundingClientRect().width))).toBe(minimumViewport.width)
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
   const width = await languageOptions(page).evaluate(el => ({ panel: el.clientWidth, content: el.scrollWidth }))
   expect(width.content).toBeLessThanOrEqual(width.panel + 1)
@@ -135,7 +135,6 @@ test('falls back for an unknown preference or when the language chunk cannot loa
 })
 
 test('English tasks, calendar and habits work in a narrow window without translating user content', { tag: ['@calendar', '@todos', '@habits', '@calendar.view'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
   await page.addInitScript(key => localStorage.setItem(key, 'en-US'), storageKey)
@@ -237,7 +236,6 @@ test('following the system updates an open note editor without remounting it or 
 })
 
 test('English sign-in, account settings and admin pagination keep user and service data intact', { tag: ['@account', '@admin', '@account.profile'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.addInitScript(key => localStorage.setItem(key, 'en-US'), storageKey)
   const user = { id: 'account', username: 'owner', nickname: '管理员', role: 'admin' }
   await page.route('**/api/v1/**', route => route.fulfill({ status: 404, json: { error: 'Not mocked' } }))
@@ -303,7 +301,6 @@ test('English bookmark import and account errors do not show Chinese protocol te
 })
 
 test('English component search opens the localized time picker without changing its sample value', { tag: '@components' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(key => localStorage.setItem(key, 'en-US'), storageKey)
   await page.goto('/')
@@ -322,7 +319,6 @@ test('English component search opens the localized time picker without changing 
 })
 
 test('English control and shell previews use localized labels and preserve input', { tag: '@components' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(key => localStorage.setItem(key, 'en-US'), storageKey)
   await page.goto('/')
@@ -349,7 +345,6 @@ test('English control and shell previews use localized labels and preserve input
 })
 
 test('English component examples localize nested folder controls, page status and toast actions', { tag: '@components' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(key => localStorage.setItem(key, 'en-US'), storageKey)
   await page.goto('/')
@@ -384,7 +379,6 @@ test('English component examples localize nested folder controls, page status an
 })
 
 test('switching the system language updates open chart data and queue actions in place', { tag: '@components' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(key => {
     localStorage.setItem(key, 'system')

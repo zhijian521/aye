@@ -127,7 +127,7 @@ export const moduleCatalog = [
     files: ['earnings-ledger', 'earnings-workbench'], consumers: ['fantasy.economy', 'fantasy.goals', 'fantasy.overview'],
   }),
   fantasy('fantasy.economy', '经营、库存与物价', ['economy/'], '余额及金额计算联测总览。', { files: ['economy'], consumers: ['fantasy.overview'] }),
-  fantasy('fantasy.goals', '养成目标', ['goals/'], '进度计算联测总览，角色变更检查历史。', { files: ['goals'], consumers: ['fantasy.overview'] }),
+  fantasy('fantasy.goals', '养成目标', ['goals/'], '角色进度联测总览和计算器，资源估算核对去重，目标编辑验证本机流水。', { files: ['goals'], consumers: ['fantasy.overview'] }),
   fantasy('fantasy.alarm', '闹钟与跨页提醒', ['tools/AlarmPage.vue', 'tools/alarms.ts'], '定时逻辑联测日历、语音与备份。核对唤醒和自动收起。', {
     consumers: ['fantasy.calendar', 'fantasy.recognition', 'fantasy.backup', 'core.notification'],
   }),

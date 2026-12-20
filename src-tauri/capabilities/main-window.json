@@ -43,6 +43,7 @@
     "allow-remove-character",
     "allow-list-goals",
     "allow-create-goal",
+    "allow-edit-goal",
     "allow-update-goal-progress",
     "allow-adjust-goal",
     "allow-remove-goal-adjustment",

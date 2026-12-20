@@ -59,7 +59,7 @@ async function edit(page: Page, markdown: string) {
 }
 
 test('notes create, preview safely, switch, reload, search, move and recover from trash', { tag: ['@shared.markdown', '@notes.editor', '@notes.tree'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 1320, height: 820 })
+  await page.setViewportSize({ width: 1320, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const external: string[] = []
   await page.route('https://notes-preview.invalid/**', route => { external.push(route.request().url()); return route.abort() })
@@ -197,7 +197,6 @@ test('notes create, preview safely, switch, reload, search, move and recover fro
 })
 
 test('notes style Markdown across editing modes and keep reader overflow inside each block', { tag: ['@notes', '@shared.markdown', '@notes.editor'] }, async ({ page, context }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await openNotes(page)
@@ -273,7 +272,7 @@ test('notes style Markdown across editing modes and keep reader overflow inside 
 })
 
 test('notes expand the directory smoothly and keep long documents inside the available space', { tag: '@notes.tree' }, async ({ page }) => {
-  await page.setViewportSize({ width: 1320, height: 820 })
+  await page.setViewportSize({ width: 1320, height: 900 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openNotes(page)
   await notes(page).getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新建文档', exact: true }).press('Enter')
@@ -311,7 +310,7 @@ test('notes expand the directory smoothly and keep long documents inside the ava
 })
 
 test('entering notes does not animate the initial directory layout', { tag: '@notes.tree' }, async ({ page }) => {
-  await page.setViewportSize({ width: 1320, height: 820 })
+  await page.setViewportSize({ width: 1320, height: 900 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
   await page.evaluate(() => {
@@ -342,9 +341,9 @@ test('entering notes does not animate the initial directory layout', { tag: '@no
 })
 
 test('notes round-trip UTF-8 Markdown and a local backup in a narrow window', { tag: '@notes.editor' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openNotes(page)
+  await notes(page).evaluate(node => { node.style.maxInlineSize = '650px' })
   await expect(page.getByRole('complementary').getByRole('region', { name: '笔记目录' })).toHaveCount(0)
   await openLibrary(page)
   const drawer = page.getByRole('dialog', { name: '文档目录' })
@@ -384,7 +383,7 @@ test('notes round-trip UTF-8 Markdown and a local backup in a narrow window', { 
 })
 
 test('notes save the latest body when immediately leaving and returning to the page', { tag: '@notes.editor' }, async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.setViewportSize({ width: 1280, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install()
   await openNotes(page)
@@ -401,7 +400,7 @@ test('notes save the latest body when immediately leaving and returning to the p
 })
 
 test('notes preserve unsaved drafts across reload and prevent silent multi-window overwrite', { tag: ['@notes.editor', '@notes.sync'] }, async ({ page, context }) => {
-  await page.setViewportSize({ width: 1250, height: 780 })
+  await page.setViewportSize({ width: 1250, height: 900 })
   await openNotes(page)
   await notes(page).getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新建文档', exact: true }).press('Enter')
   await edit(page, '共同版本')
@@ -455,7 +454,7 @@ test('notes preserve unsaved drafts across reload and prevent silent multi-windo
 })
 
 test('selecting notes keeps the header, surface and directory steady during a slow body read', { tag: ['@notes.editor', '@notes.tree'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 1320, height: 820 })
+  await page.setViewportSize({ width: 1320, height: 900 })
   await openNotes(page)
   const folder: NotesEntry = { id: randomUUID(), parentId: null, title: '示例文件夹', kind: 'folder', hash: null, updatedAt: 1, deletedAt: null }
   const short = '短文档内容'
@@ -531,7 +530,6 @@ test('selecting notes keeps the header, surface and directory steady during a sl
 })
 
 test('the deepest supported document remains visible and selectable in the right drawer', { tag: '@notes.tree' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openNotes(page)
   const entries: NotesEntry[] = []
@@ -565,7 +563,7 @@ test('the deepest supported document remains visible and selectable in the right
 })
 
 test('notes sync compares first-use libraries, merges independent edits and resolves a document conflict', { tag: '@notes.sync' }, async ({ page }) => {
-  await page.setViewportSize({ width: 1320, height: 820 })
+  await page.setViewportSize({ width: 1320, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const hash = (body: string) => createHash('sha256').update(body).digest('hex')
   const note = (title: string, body: string): NotesEntry => ({
@@ -779,7 +777,7 @@ test('a delayed notes response cannot replace the next account library', { tag: 
     await dialog.getByRole('button', { name: '登录工作台' }).press('Enter')
     await expect(dialog).toBeHidden()
   }
-  await page.setViewportSize({ width: 1320, height: 820 })
+  await page.setViewportSize({ width: 1320, height: 900 })
   await openNotes(page)
   const request = page.waitForRequest(item => item.url().endsWith('/notes/catalog'))
   await signIn('first')

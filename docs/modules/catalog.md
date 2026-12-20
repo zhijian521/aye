@@ -392,7 +392,7 @@
 - 快测 · [tests/goals.spec.ts](../../tests/goals.spec.ts) · `@fantasy.goals`
 - 指定模块验证 · `web:fantasy.goals`
 - 关联模块 · fantasy.overview
-- 进度计算联测总览，角色变更检查历史。
+- 角色进度联测总览和计算器，资源估算核对去重，目标编辑验证本机流水。
 
 ## fantasy.alarm · 闹钟与跨页提醒
 

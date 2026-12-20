@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { minimumViewport } from './fixtures/desktop-viewport'
 
 import type { CharacterDraft, CharacterProfile } from '../src/contracts/characters'
 
@@ -112,16 +113,16 @@ test('roster sorting uses the card header, keeps panes by ID and remembers only 
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toBeHidden()
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await openRoster(page)
   await expect(names).toHaveText(moved)
   await handle.press('Space')
-  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowLeft')
   await page.keyboard.press('Escape')
   await expect(handle).toBeFocused()
   await expect(names).toHaveText(moved)
   await handle.press('Space')
-  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowLeft')
   await page.keyboard.press('Space')
   await expect(names).toHaveText(order)
   await expect(handle).toBeFocused()
@@ -148,7 +149,7 @@ test('the roster shows a shared read error and can retry without leaving the pag
 test('character editing fills the draft from text and saves versioned records in a narrow keyboard flow', async ({ page }) => {
   const records: CharacterProfile[] = []
   await mockCharacters(page, records)
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const section = await openRoster(page)
   await expect(section.getByText('暂无角色')).toBeVisible()
@@ -247,7 +248,6 @@ test('character editing fills the draft from text and saves versioned records in
 })
 
 test('character avatars use school emblems and recover from missing icons when the school changes', async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/game/icons/school/school-longgong.png', route => route.abort())
   await mockCharacters(page, ['龙宫', ' 凌波城 ', '未知门派', ''].map((school, index) => ({
@@ -304,7 +304,7 @@ test('character cards fit standard attributes, align tabs and scroll extra recor
   await quick.press('Escape')
   await expect(experience).toBeFocused()
 
-  for (const viewport of [{ width: 1800, height: 900 }, { width: 700, height: 600 }]) {
+  for (const viewport of [{ width: 1800, height: 900 }, minimumViewport]) {
     await page.setViewportSize(viewport)
     await expect.poll(() => section.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     await expect.poll(() => cards.evaluateAll(elements => elements.every(el => {
@@ -390,7 +390,7 @@ test('skills use two columns and the active editor keeps assist groups, zeros an
     ],
   } }]
   await mockCharacters(page, records)
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   const section = await openRoster(page)
   for (const name of ['师门', '辅助']) {
     await section.getByRole('tab', { name }).click()
@@ -535,7 +535,7 @@ test('asset editor keeps the group controls pinned, edits individual legacy rows
   await gem.getByLabel('防御', { exact: true }).fill('+20')
   await editor.getByLabel('套装', { exact: true }).fill('碎星诀 · 改')
   await editor.getByRole('button', { name: '移除耐久度行' }).click()
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   const add = editor.getByRole('button', { name: '添加宝石行' })
   const position = await add.boundingBox()
   await add.click()
@@ -580,7 +580,7 @@ test('equipment overview aligns six levels per row and separates skills from sui
       { slot: 'jade-yang', name: '上古玉魄·阳', details: '灵尘等级：0' },
     ],
   } }])
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   const section = await openRoster(page)
   await section.getByRole('tab', { name: '装备' }).click()
   const brief = section.getByRole('group', { name: '装备摘要' })
@@ -641,7 +641,7 @@ test('pet hover groups mixed attributes, points and aptitudes into ordered colum
   const pet = section.getByRole('button', { name: '修改召唤兽：余晖' })
   const tip = page.getByRole('tooltip')
   const columns = tip.locator('.pet-detail-columns section')
-  for (const viewport of [{ width: 1300, height: 900 }, { width: 700, height: 600 }]) {
+  for (const viewport of [{ width: 1300, height: 900 }, minimumViewport]) {
     await page.setViewportSize(viewport)
     await pet.hover()
     await expect(columns.locator('h3')).toHaveText(['属性', '加点', '资质'])
@@ -670,7 +670,7 @@ test('profile hides unrecorded assists, shows maximum pet HP and groups equipmen
       details: '耐久度：142\n防御：+229\n力量：+28\n敏捷：+12\n锻炼：4\n镶嵌宝石：光芒石\n特技：罗汉金钟\n特效：易修理\n套装效果：变身术之夜罗刹\n开运孔数：1孔/5孔' },
     { slot: 'bracelet', name: '墨影扣', level: 100, details: '抵抗封印等级：+23\n防御：+21 [+24]\n防御：+10 [+12]\n精炼：3' }],
   } }])
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const section = await openRoster(page)
   const panel = section.getByRole('tabpanel')
@@ -727,7 +727,7 @@ test('profile hides unrecorded assists, shows maximum pet HP and groups equipmen
   await expect(tip.locator('.status')).toContainText('142')
   const bounds = (await tip.boundingBox())!
   expect(bounds.x).toBeGreaterThanOrEqual(0)
-  expect(bounds.y + bounds.height).toBeLessThanOrEqual(600)
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(minimumViewport.height)
   await gear.click()
   await expect(dialog.getByLabel('装备名称 1')).toHaveValue('蝉翼金丝甲')
   await expect(tip).toHaveCount(0)
@@ -797,7 +797,7 @@ test('individual profile cards keep identity across editing, cancellation and gu
   await expect(dialog).toContainText('无法撤销')
   await dialog.getByRole('button', { name: '取消' }).click()
   await expect(more).toBeFocused()
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await openRoster(page)
   await expect(section.locator('.character-card')).toHaveCount(3)
   await expect(renamed).toContainText('云间')
@@ -840,7 +840,7 @@ test('individual profile cards keep identity across editing, cancellation and gu
 test('the editor accepts pasted screenshots without extra clicks and leaves text pastes alone', { tag: '@fantasy.ocr' }, async ({ page }) => {
   const records: CharacterProfile[] = []
   await mockCharacters(page, records)
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const section = await openRoster(page)
   await section.getByRole('button', { name: '角色', exact: true }).press('Enter')
@@ -1329,7 +1329,7 @@ test('profile metric imports guard identity, preserve zero, and feed the calcula
     ],
   } }]
   await mockCharacters(page, records)
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const section = await openRoster(page)
   const editor = page.getByRole('dialog', { name: /修改角色 ·/ })
@@ -1444,7 +1444,7 @@ test('slot catalog and pet skills keep previous snapshots independent even when 
   const original = structuredClone(records[0])
   await mockCharacters(page, records)
   await page.route('**/game/icons/**', route => route.abort())
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const section = await openRoster(page)
   await section.getByRole('tab', { name: '装备' }).click()
@@ -1521,11 +1521,20 @@ test('slot catalog and pet skills keep previous snapshots independent even when 
   await expect(after).toContainClass('is-glass')
   await expect(before.locator('.change').filter({ hasText: '速度' }).locator('.reading')).toHaveText('0')
   await expect(after.locator('.change').filter({ hasText: '速度' }).locator('.reading')).toHaveText('—')
+  await expect(after.getByText('已清空', { exact: true })).toBeVisible()
+  expect((await history.boundingBox())!.width).toBeGreaterThan(960)
   expect((await before.boundingBox())!.x).toBeLessThan((await after.boundingBox())!.x)
   await expect(history.locator('.changes')).toContainText('金麟绕')
   await expect(history.locator('.changes')).toContainText('临时技能')
+  await expect(after.locator('.pet-columns')).toContainText('3500')
+  await expect(after.locator('.pet-columns')).toContainText('1.250')
   await history.getByLabel('对比版本').selectOption('2')
   await expect(history.locator('.changes')).not.toContainText('临时技能')
+  await history.getByRole('button', { name: '最近两版' }).press('Enter')
+  await expect(history.getByLabel('起始版本')).toHaveValue('3')
+  await expect(history.getByLabel('起始版本')).toBeFocused()
+  await expect(history.getByLabel('对比版本')).toHaveValue('4')
+  await expect(history.getByText('所选版本没有差异。')).toBeVisible()
   expect(await history.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 

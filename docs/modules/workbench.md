@@ -42,6 +42,8 @@
 
 ## 应用外壳
 
+- [主窗口配置](../../src-tauri/tauri.conf.json)默认 1280 × 900，最小 1200 × 900，单位为逻辑像素。应用页面自动化与截图以最小窗口为下限，另测宽窗。需要验证紧凑布局时，调整页面内的容器或实际内容。
+
 - [应用根组件](../../src/app/App.vue)和[页面接线](../../src/app/pages.ts)管理一级入口、二级导航、焦点和快捷键。[桌面窗口控件](../../src/desktop/WindowControls.vue)管理原生交互。
 - 跨页闹钟与组件库试播共用内容面板右上角的浮层，距离可见上缘与右缘均为 14px。提示显示期间随可见面板定位，按[浮层通知规范](../design-system.md#浮层通知)自动收起。
 - 运行 `npm run test:module -- shell`，覆盖导航、折叠、浮出导航、焦点和模拟窗口。涉及懒加载或恢复提示时用 `npm run test:workbench` 验证生产分块。原生窗口或权限变更按 [Windows 门禁](../standards/development.md#质量门禁)验证。

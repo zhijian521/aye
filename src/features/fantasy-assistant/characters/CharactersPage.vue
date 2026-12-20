@@ -196,7 +196,7 @@ onMounted(load)
       <CharacterEditor ref="editor" :store="store" :engine="engine" :panes="panes" :list-stock="listStock" @saved="onSaved" />
 
       <CharacterShare v-if="shareProfile" v-model:open="shareOpen" :draft="shareProfile.draft" />
-      <Dialog class="character-editor" v-model:open="historyOpen" :title="t('fantasy.roster.history')" :description="t('fantasy.growth.note')" size="lg">
+      <Dialog class="history-dialog" v-model:open="historyOpen" :title="t('fantasy.roster.history')" :close-label="t('common.closeDialog')" size="lg">
         <CharacterHistory v-if="historyOpen" :initial="dialogCharacterId" :roles="roles" :store="store" />
       </Dialog>
     </template>
@@ -211,6 +211,5 @@ onMounted(load)
 @container character-page (max-width: 550px) {
   .character-page :deep(.heading-copy) { flex-basis: 8rem; }
 }
-.character-editor > :deep(.zj-dialog-frame) { block-size: min(740px, calc(100dvh - 34px)); }
-.character-editor > :deep(.zj-dialog-frame > .zj-dialog-body) { flex: 1; }
+.history-dialog.is-lg { --_dialog-width: 65rem; }
 </style>

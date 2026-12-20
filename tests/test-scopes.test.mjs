@@ -223,7 +223,7 @@ test('workbench pages select their direct browser consumers', () => {
     ['src/localization/messages/component-previews/en-US.json', ['components']],
     ['src/localization/messages/agent/en-US.json', ['agent']],
     ['src/localization/messages/admin/en-US.json', ['admin']],
-    ['src/localization/pagination.ts', ['admin', 'components']],
+    ['src/localization/pagination.ts', ['admin', 'components', 'fantasy.goals', 'fantasy.resources', 'todos.archive']],
     ['tests/account.spec.ts', ['account', 'admin', 'settings']],
   ]) {
     const plan = selectChecks([path])

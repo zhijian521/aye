@@ -45,6 +45,7 @@ fn main() {
             "remove_character",
             "list_goals",
             "create_goal",
+            "edit_goal",
             "update_goal_progress",
             "adjust_goal",
             "remove_goal_adjustment",

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { minimumViewport } from './fixtures/desktop-viewport'
 import type { Page } from '@playwright/test'
 
 import type { EarningsEntry, PointCardChange, PointCardRole, PointCardSession, QuickItem } from '../src/contracts/earnings'
@@ -48,7 +49,7 @@ test('desktop ledger flow supports narrow keyboard navigation, month filtering a
     if (cmd === 'save_earnings_entry' && args.entry) data.push(args.entry)
     return cmd === 'plugin:event|listen' ? 1 : false
   })
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const entry = page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' })
@@ -250,7 +251,8 @@ test('the fixed and floating catalog drives an adjacent today ledger with role, 
   await ledger.getByRole('button', { name: '历史流水' }).click()
   await expect(page.getByRole('dialog', { name: '收益流水' })).toContainText('3 件 × 12,000 币')
   await page.keyboard.press('Escape')
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
+  await ledger.locator('.earnings-view').evaluate(node => { node.style.maxInlineSize = '580px' })
   expect((await todayPanel.boundingBox())!.y).toBeGreaterThan((await quick.boundingBox())!.y)
   expect(await ledger.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
   await expect(ledger).toHaveCSS('scrollbar-width', 'none')
@@ -281,7 +283,7 @@ test('daily cards compare real ledger entries and split online time at the local
     if (command === 'list_quick_items' || command === 'list_quick_entries_for_day') return []
     return 1
   })
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await openEarnings(page)
@@ -339,7 +341,7 @@ test('point cards start independently per role and keep backfill separate from e
     }
     return cmd === 'plugin:event|listen' ? 1 : false
   })
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.goto('/')
   await openEarnings(page)
   const ledger = earnings(page)
@@ -414,7 +416,7 @@ test('linking a legacy role distinguishes servers, retries the same link and pre
     }
     return []
   })
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await openEarnings(page)
@@ -559,7 +561,7 @@ test('quick split stores one receipt and correction can move it to a different m
     if (command === 'list_earnings_month') return saved?.occurredOn.startsWith(request.month!) ? [saved] : []
     return []
   })
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await openEarnings(page)

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
+import { minimumViewport } from './fixtures/desktop-viewport'
 
 import type { ProjectBoard } from '../src/contracts/project-todos'
 import { prepareProjectBoard, signInForSync } from './fixtures/project-board'
@@ -84,7 +85,7 @@ test('archive reader switches across pages and ignores stale details while chart
   await page.keyboard.press('Escape')
   await expect(detail).toHaveCount(0)
   await expect(table.getByRole('button', { name: titles[7]! })).toBeFocused()
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await expect(detail).toHaveCount(0)
   await expect(table.getByRole('button', { name: titles[0]! })).toBeVisible()
   expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
@@ -102,7 +103,7 @@ test('archive reader switches across pages and ignores stale details while chart
 })
 
 test('archives completed tasks, reads history by page, and restores the original task', { tag: ['@todos.archive', '@calendar'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.setViewportSize({ width: 1280, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
   const projectId = randomUUID()
@@ -188,10 +189,10 @@ test('archives completed tasks, reads history by page, and restores the original
   await expect.poll(() => queries.at(-1)?.has('month')).toBe(false)
   const searchWidth = (await search.boundingBox())!.width
   expect(searchWidth).toBeLessThan((await table.boundingBox())!.width / 2)
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   expect((await search.boundingBox())!.width).toBeCloseTo(searchWidth, 0)
-  expect(await dialog.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(700)
-  const openArchive = overview.getByRole('button', { name: '归档待办' })
+  expect(await dialog.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(minimumViewport.width)
+  const openArchive = overview.getByRole('button', { name: '开始归档' })
   await openArchive.click()
   await expect(range).toHaveValue('olderThanMonth')
   await range.selectOption('olderThanWeek')
@@ -206,7 +207,7 @@ test('archives completed tasks, reads history by page, and restores the original
   await expect(dialog.getByRole('button', { name: '第 2 页', exact: true })).toHaveAttribute('aria-current', 'page')
   expect(detailReads).toBe(0)
   await dialog.getByRole('button', { name: task.title, exact: true }).press('Enter')
-  const details = page.getByRole('dialog', { name: '待办详情' })
+  const details = dialog.getByRole('complementary', { name: '待办详情' })
   await expect(details.getByText(task.description)).toBeVisible()
   await expect(details.getByText('检查附件', { exact: true })).toBeVisible()
   await expect(details.getByRole('link', { name: '打开链接' })).toHaveAttribute('href', 'https://example.com/')

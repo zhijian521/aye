@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { minimumViewport } from './fixtures/desktop-viewport'
 import { readFile } from 'node:fs/promises'
 import type { CharacterDraft } from '../src/contracts/characters'
 import type { Page } from '@playwright/test'
@@ -16,7 +17,6 @@ async function open(page: Page, label: string) {
 }
 
 test('calendar uses China dates, resolves month-boundary weekends and saves one occurrence', { tag: ['@fantasy.calendar', '@fantasy.alarm'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date('2027-04-29T16:30:00Z'))
   await page.goto('/')
@@ -106,7 +106,6 @@ test('a calendar reminder added inside the five-minute lead fires once and dismi
 })
 
 test('daily alarm edited by keyboard fires outside its page and rolls to tomorrow', { tag: '@fantasy.alarm' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: new Date('2027-05-01T04:00:00Z') })
   await page.goto('/')
@@ -130,8 +129,8 @@ test('daily alarm edited by keyboard fires outside its page and rolls to tomorro
   await expect(alarmCard).toContainClass('is-raised')
   await expect(alarmCard.locator('.alarm-time')).toHaveText('12:06')
   await expect(alarmCard).toContainText('每天')
-  for (const width of [700, 1280]) {
-    await page.setViewportSize({ width, height: 600 })
+  for (const width of [minimumViewport.width, 1280]) {
+    await page.setViewportSize({ width, height: minimumViewport.height })
     const timeBounds = (await alarmCard.locator('.alarm-time').boundingBox())!
     const titleBounds = (await alarmCard.getByRole('heading', { name: '每日任务' }).boundingBox())!
     const detailsBounds = (await alarmCard.getByText('每天', { exact: true }).boundingBox())!
@@ -143,7 +142,7 @@ test('daily alarm edited by keyboard fires outside its page and rolls to tomorro
     expect(editBounds.y).toBeGreaterThan(timeBounds.y + timeBounds.height)
     expect(await alarm.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
   }
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '工作台' }).click()
   const content = page.locator('.workspace-page-content')
   await expect(content.locator('.workbench-dashboard')).toBeVisible()
@@ -166,7 +165,6 @@ test('daily alarm edited by keyboard fires outside its page and rolls to tomorro
 })
 
 test('hourly alarms repeat each hour and keep an accessible switch without visible label text', { tag: '@fantasy.alarm' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: new Date('2027-05-01T04:00:00Z') })
   await page.goto('/')
@@ -215,7 +213,6 @@ test('hourly alarms repeat each hour and keep an accessible switch without visib
 })
 
 test('alarm editor follows weekly and one-time fields and migrates existing alarm cards', { tag: '@fantasy.alarm' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: new Date('2027-05-01T04:00:00Z') })
   await page.addInitScript(({ key, alarm }) => localStorage.setItem(key, JSON.stringify([alarm])), {
@@ -296,7 +293,7 @@ test('assistant settings pair controls on wide screens and keep backup full widt
   expect(backup.left).toBe(preferences.left)
   expect(backup.right).toBe(tools.right)
 
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   const [first, second, third] = await bounds()
   expect(second.top).toBeGreaterThan(first.bottom)
   expect(third.top).toBeGreaterThan(second.bottom)
@@ -305,7 +302,6 @@ test('assistant settings pair controls on wide screens and keep backup full widt
 })
 
 test('assistant settings keeps keyboard focus when saving fails and preserves the saved voice preference', { tag: '@fantasy.backup' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => {
     Reflect.deleteProperty(window, 'speechSynthesis')
@@ -360,7 +356,6 @@ test('assistant settings keeps keyboard focus when saving fails and preserves th
 })
 
 test('assistant backup downloads local reminders and restores only after confirmation', { tag: '@fantasy.backup' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date('2027-05-01T04:00:00Z'))
   await page.goto('/')
@@ -470,7 +465,6 @@ test('desktop assistant backup rolls back local preferences when native restore 
 })
 
 test('calculator rejects invalid inputs and keeps tools usable in reduced motion', { tag: '@fantasy.growth' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const growth = await open(page, '养成计算器')
@@ -526,7 +520,6 @@ test('calculator rejects invalid inputs and keeps tools usable in reduced motion
 })
 
 test('resource catalog filters, previews local icons and restores keyboard focus in a narrow window', { tag: '@fantasy.resources' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const resources = await open(page, '游戏图鉴')
@@ -546,9 +539,9 @@ test('resource catalog filters, previews local icons and restores keyboard focus
   const filters = [search, category, group, level]
   const filterWidths = () => Promise.all(filters.map(filter => filter.evaluate(element => element.getBoundingClientRect().width)))
   const narrowWidths = await filterWidths()
-  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.setViewportSize({ width: 1280, height: 900 })
   expect(await filterWidths()).toEqual(narrowWidths)
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   const list = resources.getByRole('list')
   await expect(count).toHaveText('83 条匹配')
   const listBounds = (await list.boundingBox())!
@@ -691,7 +684,6 @@ test('desktop maintenance opens the system browser directly and can retry after 
 })
 
 test('growth plans hydrate role data, separate resource totals, and never persist trial edits', { tag: '@fantasy.growth' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const writes: string[] = []
   const base: CharacterDraft = {
@@ -761,7 +753,7 @@ test('growth plans hydrate role data, separate resource totals, and never persis
   expect(narrowAdd.height).toBeCloseTo(narrowSkill.height, 0)
   const narrowRoleWidth = (await growth.getByLabel('计算角色').boundingBox())!.width
   const narrowExpWidth = (await ownedExp.boundingBox())!.width
-  await page.setViewportSize({ width: 1250, height: 800 })
+  await page.setViewportSize({ width: 1250, height: 900 })
   expect((await skill.boundingBox())!.width).toBeCloseTo(narrowSkill.width, 0)
   expect((await growth.getByLabel('计算角色').boundingBox())!.width).toBeCloseTo(narrowRoleWidth, 0)
   expect((await ownedExp.boundingBox())!.width).toBeCloseTo(narrowExpWidth, 0)

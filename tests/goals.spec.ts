@@ -1,8 +1,10 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { minimumViewport } from './fixtures/desktop-viewport'
 
 import type { CharacterProfile } from '../src/contracts/characters'
 import type { GoalAdjustment, GoalDraft, GoalGrowthUpdate, GoalRecord } from '../src/contracts/goals'
-import { characterProgress, comboProgress, parseHundredths } from '../src/features/fantasy-assistant/goals/progress'
+import { estimate } from '../src/features/fantasy-assistant/goals/goal-resources'
+import { characterProgress, comboProgress, goalProgress, parseHundredths } from '../src/features/fantasy-assistant/goals/progress'
 
 const profile = (id: string, level: number | null): CharacterProfile => ({
   draft: { id, name: `角色 ${id}`, server: '', school: '', level, metrics: [], equipment: [], pets: [] },
@@ -42,8 +44,43 @@ test('only applicable schools count towards a school-skill goal', () => {
   expect(goal.rows.map(row => row.state)).toEqual(['met', 'unknown', 'inactive'])
 })
 
-async function openGoals(page: Page, characters = [profile('a', 175), profile('b', null)]) {
-  const goals: GoalRecord[] = []
+test('resource estimates count shared targets once and omit unknown levels', () => {
+  const recorded = profile('a', 129)
+  const unknown = profile('b', 129)
+  const metric = { group: 'life-skills', name: '强身术' } as const
+  recorded.draft.metrics = [{ ...metric, value: 100 }]
+  const entry = (target: number) => goalProgress({
+    draft: { id: String(target), name: '强身', kind: 'character', memberIds: ['a', 'b'], metric, target },
+    progressHundredths: 0, adjustments: [],
+  }, [recorded, unknown])
+  const low = entry(110)
+  const high = entry(120)
+  const total = estimate([low, high])
+  expect(total).toMatchObject({ missing: 1, totals: { spentContribution: 2210, money: 3853295 } })
+  expect(estimate([high])).toEqual(total)
+  const assigned = new Map<string, number>()
+  const first = estimate([low], assigned)
+  const next = estimate([high], assigned)
+  expect(first.totals.money + next.totals.money).toBe(total.totals.money)
+})
+
+const roleGoal = (id: string, target: number, metric: Extract<GoalDraft, { kind: 'character' }>['metric'] = null): GoalRecord => ({
+  draft: { id, name: id, kind: 'character', memberIds: ['a'], metric, target },
+  progressHundredths: 0, adjustments: [],
+})
+
+test('out-of-range goals do not suppress overlapping calculable goals', () => {
+  const profiles = [profile('a', 150)]
+  const low = goalProgress(roleGoal('可试算', 175), profiles)
+  const high = goalProgress(roleGoal('超出范围', 180), profiles)
+  const total = estimate([high, low])
+  expect(total).toMatchObject({ unsupported: 1, totals: { experience: 8327713805 } })
+  const allocated = new Map<string, number>()
+  expect(estimate([high], allocated)).toMatchObject({ unsupported: 1, totals: { experience: 0 } })
+  expect(estimate([low], allocated).totals).toEqual(total.totals)
+})
+
+async function openGoals(page: Page, characters = [profile('a', 175), profile('b', null)], goals: GoalRecord[] = [], view: 'cards' | 'default' = 'cards') {
   const history = new Map(characters.map(p => [p.draft.id, [structuredClone(p)]]))
   const attempts: GoalGrowthUpdate[][] = []
   await page.exposeFunction('goalTestInvoke', (command: string, payload: { id?: string; updates?: GoalGrowthUpdate[]; goalId?: string; draft?: GoalDraft; adjustment?: GoalAdjustment; adjustmentId?: string } = {}) => {
@@ -52,6 +89,11 @@ async function openGoals(page: Page, characters = [profile('a', 175), profile('b
     if (command === 'create_goal' && payload.draft) {
       const goal = { draft: payload.draft, progressHundredths: 0, adjustments: [] }
       goals.unshift(goal)
+      return goal
+    }
+    if (command === 'edit_goal' && payload.draft) {
+      const goal = goals.find(g => g.draft.id === payload.draft?.id)!
+      goal.draft = payload.draft
       return goal
     }
     const record = goals.find(g => g.draft.id === payload.goalId)
@@ -97,19 +139,409 @@ async function openGoals(page: Page, characters = [profile('a', 175), profile('b
       __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
     })
   })
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' }).click()
-  await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '养成目标', exact: true }).press('Enter')
-  const section = page.getByRole('region', { name: '养成目标', exact: true })
+  const title = /^(养成目标|Progress goals)$/
+  await page.getByRole('navigation', { name: /^(一级导航|Main navigation)$/ }).getByRole('button', { name: /^(梦幻助手|Fantasy Assistant)$/ }).click()
+  await page.getByRole('navigation', { name: /^(梦幻助手二级导航|Fantasy Assistant navigation)$/ }).getByRole('button', { name: title }).press('Enter')
+  const section = page.getByRole('region', { name: title })
+  if (view === 'cards') await section.getByRole('radio', { name: /^(卡片视图|Card view)$/ }).press('Space')
   return { section, goals, attempts }
 }
+
+async function expectCentered(dialog: Locator) {
+  await expect(dialog).toBeVisible()
+  const { left, top, width, height, viewportWidth, viewportHeight } = await dialog.evaluate(element => {
+    const { left, top, width, height } = element.getBoundingClientRect()
+    return { left, top, width, height, viewportWidth: innerWidth, viewportHeight: innerHeight }
+  })
+  expect(left).toBeGreaterThan(0)
+  expect(top).toBeGreaterThan(0)
+  expect(Math.abs(left * 2 + width - viewportWidth)).toBeLessThanOrEqual(2)
+  expect(Math.abs(top * 2 + height - viewportHeight)).toBeLessThanOrEqual(2)
+}
+
+test('resource backfill focuses the exact missing calculable field', async ({ page }) => {
+  const unknown = { group: 'attributes', name: '气血' } as const
+  const strength = { group: 'life-skills', name: '强身术' } as const
+  const { section } = await openGoals(page, [profile('a', 150)], [
+    roleGoal('气血目标', 100, unknown),
+    { draft: { id: 'combo', name: '组合试算', kind: 'combo', memberIds: ['a'], items: [
+      { characterId: 'a', metric: unknown, target: 100 }, { characterId: 'a', metric: strength, target: 120 },
+    ] }, progressHundredths: 0, adjustments: [] },
+  ])
+  await section.getByRole('button', { name: '补录当前值' }).click()
+  const dialog = page.getByRole('dialog', { name: '更新养成' })
+  await expect(dialog).toHaveAccessibleDescription('组合试算')
+  await expect(dialog.getByRole('textbox', { name: '角色 a的强身术新值' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await section.getByRole('article').filter({ hasText: '组合试算' }).getByRole('button', { name: '补录', exact: true }).press('Enter')
+  await expect(dialog.getByRole('textbox', { name: '角色 a的强身术新值' })).toBeFocused()
+})
+
+test('compact goal cards and two-column dialogs fit the minimum desktop window', async ({ page }) => {
+  await page.setViewportSize(minimumViewport)
+  const metric = { group: 'life-skills', name: '强身术' } as const
+  const roles = ['a', 'b', 'c', 'd', 'e'].map(id => {
+    const role = profile(id, 129)
+    role.draft.metrics.push({ ...metric, value: 100 })
+    return role
+  })
+  const records: GoalRecord[] = [110, 120, 130].map(target => ({
+    draft: { id: String(target), name: '强身术 · ' + target, kind: 'character', memberIds: roles.map(p => p.draft.id), target, metric },
+    progressHundredths: 0, adjustments: [],
+  }))
+  const { section } = await openGoals(page, roles, records, 'default')
+  const icons = section.locator('.summary-resources img')
+  await expect(icons).toHaveCount(4)
+  await icons.evaluateAll(images => Promise.all(images.map(image => (image as HTMLImageElement).decode())))
+  const details = section.getByRole('button', { name: '资源明细', exact: true })
+  await details.press('Enter')
+  const resources = page.getByRole('dialog', { name: '资源明细' })
+  await expectCentered(resources)
+  expect((await resources.boundingBox())!.width).toBeGreaterThan(960)
+  const sameRow = (items: Locator) => items.evaluateAll(elements =>
+    new Set(elements.slice(0, 2).map(element => element.getBoundingClientRect().top)).size === 1)
+  const breakdown = resources.locator('.breakdown')
+  await expect(breakdown).toHaveCount(5)
+  expect(await sameRow(breakdown)).toBe(true)
+  const rules = resources.getByRole('button', { name: '试算规则' })
+  await expect(rules).toHaveAttribute('aria-expanded', 'false')
+  await rules.click()
+  await expect(resources.getByText(/同一角色的同一项目/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(details).toBeFocused()
+
+  await section.getByRole('radio', { name: '卡片视图' }).check()
+  const cards = section.getByRole('article')
+  await expect(cards).toHaveCount(3)
+  await page.evaluate(() => document.fonts.ready)
+  const sizes = await cards.evaluateAll(nodes => nodes.map(node => ({
+    top: node.getBoundingClientRect().top, height: node.clientHeight, overflow: node.scrollWidth > node.clientWidth,
+  })))
+  expect(sizes.every(size => size.top === sizes[0].top && size.height < 300 && !size.overflow)).toBe(true)
+  const trigger = cards.first().getByRole('button', { name: '强身术 · 110', exact: true })
+  await trigger.press('Enter')
+  const growth = page.getByRole('dialog', { name: '更新养成' })
+  await expectCentered(growth)
+  expect((await growth.boundingBox())!.width).toBeGreaterThan(900)
+  const members = growth.getByRole('group', { name: /^角色 / })
+  await expect(members).toHaveCount(5)
+  expect(await sameRow(members)).toBe(true)
+  const remove = growth.getByRole('button', { name: '删除目标' })
+  await remove.click()
+  const confirm = page.getByRole('dialog', { name: '删除目标' })
+  await expect(confirm.getByRole('button', { name: '取消' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(remove).toBeFocused()
+  await growth.getByRole('button', { name: '取消' }).click()
+  await expect(trigger).toBeFocused()
+  await expect(cards).toHaveCount(3)
+})
+
+test('large English estimates keep their exact amounts in the breakdown', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('aye.settings.language', 'en-US'))
+  const { section } = await openGoals(page, [profile('a', 150)], [roleGoal('Level 175', 175)])
+  const xp = section.getByRole('button', { name: /Character XP 8\.33B/ })
+  await expect(xp.getByTitle('8,327,713,805')).toBeVisible()
+  await xp.click()
+  const details = page.getByRole('dialog', { name: 'Resource details' })
+  await expect(details.getByText('8,327,713,805', { exact: true })).toHaveCount(2)
+})
+
+test('discard confirmation preserves input and restores focus from centered goal forms', async ({ page }) => {
+  const { section } = await openGoals(page, [profile('a', 150)], [roleGoal('等级目标', 175)])
+  const trigger = section.getByRole('button', { name: '新建目标' })
+  await trigger.click()
+  const editor = page.getByRole('dialog', { name: '新建目标' })
+  const name = editor.getByLabel('目标名称')
+  await name.fill('尚未保存的目标')
+  await page.keyboard.press('Escape')
+  const confirm = page.getByRole('dialog', { name: '放弃未保存的修改？' })
+  await expectCentered(confirm)
+  await expect(confirm.getByRole('button', { name: '取消' })).toBeFocused()
+  await confirm.getByRole('button', { name: '取消' }).click()
+  await expect(name).toBeFocused()
+  await expect(name).toHaveValue('尚未保存的目标')
+  await editor.getByRole('button', { name: '关闭弹窗' }).click()
+  await confirm.getByRole('button', { name: '放弃修改' }).click()
+  await expect(editor).toBeHidden()
+  await expect(trigger).toBeFocused()
+
+  await section.getByRole('button', { name: '更新养成' }).first().click()
+  const growth = page.getByRole('dialog', { name: '更新养成' })
+  await growth.getByRole('textbox', { name: '角色 a的等级新值' }).fill('160')
+  await growth.getByRole('button', { name: '取消' }).click()
+  await expect(confirm).toBeVisible()
+  await confirm.getByRole('button', { name: '放弃修改' }).click()
+  await expect(growth).toBeHidden()
+})
+
+test('combo copy maps school skills by slot and preserves existing targets', async ({ page }) => {
+  const characters = [profile('a', 150), profile('b', 149)]
+  characters[0].draft.school = '大唐官府'
+  characters[1].draft.school = '方寸山'
+  const records: GoalRecord[] = [{ draft: {
+    id: 'team', name: '跨门派目标', kind: 'combo', memberIds: ['a', 'b'], items: [
+      { characterId: 'a', metric: { group: 'school-skills', name: '无双一击' }, target: 120 },
+      { characterId: 'a', metric: null, target: 155 },
+      { characterId: 'b', metric: null, target: 150 },
+    ],
+  }, progressHundredths: 0, adjustments: [] }]
+  const { section } = await openGoals(page, characters, records)
+  await section.getByRole('button', { name: '更新养成' }).first().click()
+  await page.getByRole('dialog', { name: '更新养成' }).getByRole('button', { name: '修改目标' }).click()
+  const editor = page.getByRole('dialog', { name: '修改目标' })
+  await editor.getByRole('button', { name: '补充到其他角色' }).click()
+  await editor.getByRole('radio', { name: '角色 b' }).click()
+  await expect(editor.getByLabel('养成项目 2')).toHaveValue('school-skills:磬龙灭法')
+  await expect(editor.getByLabel('目标值 2')).toHaveValue('120')
+  await expect(editor.getByLabel('目标值 1')).toHaveValue('150')
+  await editor.getByRole('button', { name: '保存目标' }).click()
+  await expect(editor).toBeHidden()
+  expect(records[0].draft).toMatchObject({ items: expect.arrayContaining([
+    { characterId: 'b', metric: { group: 'school-skills', name: '磬龙灭法' }, target: 120 },
+    { characterId: 'b', metric: null, target: 150 },
+  ]) })
+})
+
+test('global history combines manual logs and opens character comparisons', async ({ page }) => {
+  const funds = (id: string, occurredOn: string): GoalRecord => ({
+    draft: { id, name: id, kind: 'manual', category: 'money', memberIds: [], unit: '万', targetHundredths: 1000 },
+    progressHundredths: 200, adjustments: [{ id: 'first', deltaHundredths: 200, note: '', occurredOn }],
+  })
+  const { section } = await openGoals(page, [profile('a', 150)], [
+    funds('修炼基金', '2026-12-10'), funds('装备基金', '2026-12-15'),
+  ])
+  const trigger = section.getByRole('button', { name: '历史记录', exact: true })
+  await trigger.click()
+  const history = page.getByRole('dialog', { name: '历史记录', exact: true })
+  await expectCentered(history)
+  const rows = history.getByRole('listitem')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('装备基金')
+  await expect(rows.first()).toContainText('0 → 2 万')
+  await expect(rows.last()).toContainText('修炼基金')
+  await history.getByRole('radio', { name: '成长记录' }).click()
+  await expect(history.getByRole('combobox').first()).toHaveValue('a')
+  await expect(history.getByText('角色 a · 150 级')).toBeVisible()
+  await expect(history.locator('details[open]')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+})
+
+test('goals use centered dialogs and switch between two views with a responsive default', async ({ page }) => {
+  const strong = { group: 'life-skills', name: '强身术' } as const
+  const attack = { group: 'training', name: '攻击修炼' } as const
+  const a = profile('a', 129)
+  const b = profile('b', 175)
+  a.draft.metrics.push({ ...attack, value: 15 })
+  b.draft.metrics.push({ ...strong, value: 100 })
+  const records: GoalRecord[] = [
+    { draft: { id: 'a-goal', name: '第一队养成', kind: 'combo', memberIds: ['a'], items: [
+      { characterId: 'a', metric: attack, target: 20 }, { characterId: 'a', metric: strong, target: 120 },
+    ] }, progressHundredths: 0, adjustments: [] },
+    { draft: { id: 'b-goal', name: '第二队养成', kind: 'character', memberIds: ['b'], metric: strong, target: 120 },
+      progressHundredths: 0, adjustments: [] },
+  ]
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const { section } = await openGoals(page, [a, b], records, 'default')
+  const matrix = section.getByRole('table')
+  const views = section.getByRole('radiogroup', { name: '目标视图' })
+  const tableView = views.getByRole('radio', { name: '表格视图' })
+  const cardView = views.getByRole('radio', { name: '卡片视图' })
+  await expect(views.getByRole('radio')).toHaveCount(2)
+  await expect(tableView).toBeChecked()
+  await expect(matrix.getByRole('row')).toHaveCount(3)
+  const selector = matrix.getByRole('button', { name: '角色 a', exact: true })
+  await selector.press('Enter')
+  await expect(selector).toHaveAttribute('aria-pressed', 'true')
+  await expect(matrix.getByRole('row')).toHaveCount(2)
+  await expect(matrix.getByRole('row', { name: /第一队养成/ })).toBeVisible()
+  await selector.press('Enter')
+
+  const missing = section.getByRole('button', { name: '补录当前值' })
+  await missing.press('Enter')
+  const growth = page.getByRole('dialog', { name: '更新养成' })
+  await expectCentered(growth)
+  await expect(growth.getByRole('textbox', { name: '角色 a的强身术新值' })).toBeFocused()
+  const details = growth.getByRole('button', { name: '资源明细' })
+  await details.press('Enter')
+  await expectCentered(page.getByRole('dialog', { name: '资源明细' }))
+  await page.keyboard.press('Escape')
+  await expect(details).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(missing).toBeFocused()
+
+  await page.setViewportSize(minimumViewport)
+  await expect(tableView).toBeChecked()
+  await tableView.press('ArrowRight')
+  await expect(cardView).toBeChecked()
+  await expect(matrix).toHaveCount(0)
+  await expect(section.getByRole('article')).toHaveCount(2)
+  await missing.press('Enter')
+  await expectCentered(growth)
+  await page.keyboard.press('Escape')
+  await expect(missing).toBeFocused()
+
+  await cardView.press('ArrowLeft')
+  await expect(tableView).toBeChecked()
+  await expect(matrix).toBeVisible()
+  await tableView.press('ArrowRight')
+  await expect(cardView).toBeChecked()
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(cardView).toBeChecked()
+  await expect(matrix).toHaveCount(0)
+  await expect(section.getByRole('article')).toHaveCount(2)
+})
+
+test('five members fit the minimum window and single-step changes preview the remaining cost', async ({ page }) => {
+  const metric = { group: 'life-skills', name: '强身术' } as const
+  const characters = ['a', 'b', 'c', 'd', 'e'].map(id => {
+    const role = profile(id, 129)
+    role.draft.school = '大唐官府'
+    role.draft.metrics.push({ ...metric, value: id === 'a' ? 119 : 120 })
+    return role
+  })
+  const records: GoalRecord[] = [{
+    draft: { id: 'team', kind: 'character', name: '强身术', memberIds: characters.map(p => p.draft.id), target: 120, metric },
+    progressHundredths: 0, adjustments: [],
+  }]
+  const { section } = await openGoals(page, characters, records, 'default')
+  const table = section.getByRole('table')
+  await expect(table.getByText('辅助技能 · 120 级')).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [minimumViewport.width, 1280, 1440]) {
+    await page.setViewportSize({ width, height: minimumViewport.height })
+    expect(await table.evaluate(el => el.scrollWidth <= el.parentElement!.clientWidth)).toBe(true)
+    await expect(table.getByRole('button', { name: '成长记录' })).toBeInViewport({ ratio: 1 })
+  }
+  await section.getByRole('button', { name: /梦幻币/ }).first().click()
+  await expectCentered(page.getByRole('dialog', { name: '资源明细' }))
+  await page.keyboard.press('Escape')
+  await table.getByRole('button', { name: '更新养成' }).click()
+  const dialog = page.getByRole('dialog', { name: '更新养成' })
+  const field = dialog.getByLabel('角色 a的强身术新值')
+  await dialog.getByRole('button', { name: '角色 a的强身术加一' }).click()
+  await expect(field).toHaveValue('120')
+  await expect(dialog.getByRole('group', { name: '剩余消耗' })).toContainText('→ 0')
+  await field.press('ArrowDown')
+  await expect(field).toHaveValue('119')
+  await expect(dialog.getByRole('button', { name: '保存到档案' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await section.getByRole('radio', { name: '已达标 0' }).check()
+  await section.getByRole('button', { name: '查看全部目标' }).click()
+  await expect(section.getByRole('searchbox')).toBeFocused()
+  await expect(table).toBeVisible()
+})
+
+test('manual goals show their balance without a character roster', async ({ page }) => {
+  const { section } = await openGoals(page, [], [{
+    draft: { id: 'fund', name: '装备基金', kind: 'manual', memberIds: [], category: 'money', unit: '万', targetHundredths: 800 },
+    progressHundredths: 125, adjustments: [],
+  }], 'default')
+  await section.getByRole('button', { name: '存钱：1.25 / 8 万' }).click()
+  const dialog = page.getByRole('dialog', { name: '记目标增减' })
+  await expect(dialog.getByText('当前进度：1.25 / 8 万')).toBeVisible()
+  expect((await dialog.getByLabel('备注').boundingBox())!.width).toBeGreaterThan(600)
+  await dialog.getByLabel('增减量（减少用负数）').fill('-1')
+  await expect(dialog.getByText('记录后累计 0.25 万')).toBeVisible()
+})
+
+test('new combo uses placeholder rows when copying and locates invalid values on other tabs', async ({ page }) => {
+  const roles = [profile('a', 150), profile('b', 149)]
+  roles[0].draft.school = '大唐官府'
+  roles[1].draft.school = '方寸山'
+  const { section, goals } = await openGoals(page, roles)
+  await section.getByRole('button', { name: '新建目标' }).click()
+  const editor = page.getByRole('dialog', { name: '新建目标' })
+  await editor.getByLabel('进度来源').selectOption('combo')
+  await editor.getByLabel('养成项目 1').selectOption('school-skills:无双一击')
+  await editor.getByLabel('目标值 1').fill('120')
+  await editor.getByRole('button', { name: '保存目标' }).click()
+  await expect(editor.getByRole('radio', { name: '角色 b' })).toBeChecked()
+  await expect(editor.getByLabel('目标值 1')).toBeFocused()
+  await editor.getByRole('radio', { name: '角色 a' }).check()
+  await editor.getByRole('button', { name: '补充到其他角色' }).click()
+  await editor.getByRole('button', { name: '保存目标' }).click()
+  await expect(editor).toBeHidden()
+  expect(goals[0].draft).toMatchObject({ items: [
+    { characterId: 'a', metric: { name: '无双一击' }, target: 120 },
+    { characterId: 'b', metric: { name: '磬龙灭法' }, target: 120 },
+  ] })
+  await section.getByRole('button', { name: '更新养成' }).click()
+  const dialog = page.getByRole('dialog', { name: '更新养成' })
+  await expect(dialog.getByRole('button', { name: '角色 a的无双一击加一' })).toBeDisabled()
+  const field = dialog.getByLabel('角色 a的无双一击新值')
+  await field.fill('181')
+  await dialog.getByRole('radio', { name: '角色 b' }).check()
+  await dialog.getByRole('button', { name: '成长记录' }).click()
+  await expect(page.getByRole('dialog', { name: '成长记录' }).getByLabel('角色', { exact: true })).toHaveValue('b')
+  await page.keyboard.press('Escape')
+  await dialog.getByRole('button', { name: '检查角色 a的输入' }).click()
+  await expect(field).toBeFocused()
+  await field.fill('0')
+  await expect(dialog.getByText('已修改 1 项')).toBeVisible()
+  await expect(dialog.getByText('可试算的项目有变化，仅展示修改后的剩余消耗。')).toBeVisible()
+})
+
+test('the goal name stays opaque above character columns during horizontal scrolling', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'sodium'))
+  const characters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(id => profile(id, 129))
+  characters[0].draft.server = '紫禁城'
+  characters[1].draft.name = characters[2].draft.name = '同名'
+  characters[1].draft.server = '长安城'
+  characters[2].draft.server = '西栅老街'
+  const name = '全队角色等级提升至 175'
+  const records: GoalRecord[] = [{
+    draft: { id: 'wide-goal', kind: 'character', name, memberIds: characters.map(p => p.draft.id), target: 175, metric: null },
+    progressHundredths: 0, adjustments: [],
+  }]
+  const { section } = await openGoals(page, characters, records, 'default')
+  const matrix = section.getByRole('table')
+  const project = matrix.getByRole('rowheader')
+  await expect(matrix.getByRole('button', { name: '角色 a · 紫禁城', exact: true })).toHaveText('角色 a')
+  await expect(matrix.getByRole('button', { name: '同名 · 长安城', exact: true })).toHaveText('同名 · 长安城')
+  await expect(project.getByText(name, { exact: true })).toBeVisible()
+  const readPosition = () => project.evaluate(cell => {
+    const table = cell.closest('table')!
+    const scrollport = table.parentElement!
+    return {
+      fixed: cell.getBoundingClientRect().left,
+      leftEdge: scrollport.getBoundingClientRect().left + scrollport.clientLeft,
+      moving: cell.nextElementSibling!.getBoundingClientRect().left,
+      scroll: scrollport.scrollLeft,
+    }
+  })
+  const before = await readPosition()
+  expect(Math.abs(before.fixed - before.leftEdge)).toBeLessThanOrEqual(1)
+  await project.hover()
+  await page.keyboard.down('Shift')
+  try { await page.mouse.wheel(0, 480) }
+  finally { await page.keyboard.up('Shift') }
+  await expect.poll(async () => (await readPosition()).scroll).toBeGreaterThan(100)
+  const after = await readPosition()
+  expect(after.moving).toBeLessThan(before.moving - 100)
+  expect(Math.abs(after.fixed - after.leftEdge)).toBeLessThanOrEqual(1)
+  for (const header of [matrix.getByRole('columnheader', { name: '养成项目' }), project]) {
+    const colors = await header.evaluate(element => {
+      const canvas = document.createElement('canvas')
+      const context = canvas.getContext('2d')!
+      const cells = Array.from(element.parentElement!.children, cell => getComputedStyle(cell).backgroundColor)
+      context.fillStyle = cells[0]
+      context.fillRect(0, 0, 1, 1)
+      return { distinct: new Set(cells).size, alpha: context.getImageData(0, 0, 1, 1).data[3] }
+    })
+    expect(colors).toEqual({ distinct: 1, alpha: 255 })
+  }
+})
 
 test('goals accept a signed manual adjustment and require confirmation to remove it', async ({ page }) => {
   const { section, goals } = await openGoals(page)
   await section.getByRole('button', { name: '新建目标' }).press('Enter')
   const create = page.getByRole('dialog', { name: '新建目标' })
+  await expectCentered(create)
   await expect(create.getByLabel('目标名称')).toBeFocused()
   await create.getByLabel('目标名称').fill('全员 175')
   await create.getByLabel('进度来源').selectOption('level')
@@ -117,15 +549,15 @@ test('goals accept a signed manual adjustment and require confirmation to remove
   await create.getByRole('checkbox', { name: '角色 b' }).check()
   await create.getByLabel('目标值').fill('175')
   await create.getByRole('button', { name: '保存目标' }).click()
-  await expect(section.getByText('等级 ≥ 175 · 1/2 名适用角色达标')).toBeVisible()
-  await expect(section.getByText('待补录')).toBeVisible()
+  await expect(section.getByText('等级 ≥ 175 · 1/2 达标')).toBeVisible()
+  await expect(section.getByRole('progressbar', { name: '角色 b的进度' })).toHaveAttribute('aria-valuetext', '待补录')
   await expect(section.getByRole('progressbar', { name: '全员 175总体进度' })).toHaveAttribute('aria-valuenow', '50')
   await section.getByRole('button', { name: '新建目标' }).click()
   await create.getByLabel('目标名称').fill('组合练级')
   await create.getByLabel('进度来源').selectOption('combo')
-  await create.getByLabel('角色 2').selectOption('b')
   await create.getByLabel('目标值 1').fill('150')
-  await create.getByLabel('目标值 2').fill('160')
+  await create.getByRole('radio', { name: '角色 b' }).check()
+  await create.getByLabel('目标值 1').fill('160')
   await create.getByRole('button', { name: '保存目标' }).click()
   const combo = section.getByRole('article').filter({ hasText: '组合练级' })
   await expect(combo.getByRole('progressbar', { name: '组合练级总体进度' })).toHaveAttribute('aria-valuenow', '50')
@@ -140,8 +572,8 @@ test('goals accept a signed manual adjustment and require confirmation to remove
   const adjust = page.getByRole('dialog', { name: '记目标增减' })
   await adjust.getByLabel('增减量（减少用负数）').fill('-1.25')
   await adjust.getByRole('button', { name: '保存进度' }).click()
-  await expect(section.getByText('手工累计：-1.25 / 3 件')).toBeVisible()
-  await section.getByText('进度流水（1）').click()
+  await expect(section.getByRole('article').getByText('手工累计：-1.25 / 3 件')).toBeVisible()
+  await section.getByRole('button', { name: '进度流水（1）' }).click()
   const progressHistory = page.getByRole('dialog', { name: '目标进度历史' })
   await progressHistory.getByRole('button', { name: '删除第 1 条记录' }).click()
   const deletion = page.getByRole('dialog', { name: '删除进度记录' })
@@ -150,7 +582,7 @@ test('goals accept a signed manual adjustment and require confirmation to remove
   await deletion.getByRole('button', { name: '确认删除' }).click()
   await expect(progressHistory.getByText('暂无进度流水。')).toBeVisible()
   await progressHistory.getByRole('button', { name: '关闭弹窗' }).click()
-  await expect(section.getByText('手工累计：0 / 3 件')).toBeVisible()
+  await expect(section.getByRole('article').getByText('手工累计：0 / 3 件')).toBeVisible()
   expect(await section.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
 })
 
@@ -228,7 +660,7 @@ test('money and equipment use independent balances, dated logs and recomputed co
   }
   await expect(money.getByText('已达标')).toBeVisible()
   await expect(money.getByText('存钱：8.15 / 8 万')).toBeVisible()
-  await money.getByText('进度流水（3）').click()
+  await money.getByRole('button', { name: '进度流水（3）' }).click()
   const history = page.getByRole('dialog', { name: '目标进度历史' })
   await expect(history.getByText('2026-12-10')).toHaveCount(3)
   await expect(history.getByText('累计 8.25 万')).toBeVisible()
@@ -239,6 +671,13 @@ test('money and equipment use independent balances, dated logs and recomputed co
   await expect(money.getByText('存钱：6.15 / 8 万')).toBeVisible()
   await expect(money.getByText('进行中')).toBeVisible()
   expect(goals.map(row => row.progressHundredths)).toEqual([0, 615])
+  await money.getByRole('button', { name: '记增减' }).click()
+  await adjust.getByRole('button', { name: '修改目标' }).click()
+  const editor = page.getByRole('dialog', { name: '修改目标' })
+  await editor.getByLabel('目标值').fill('6')
+  await editor.getByRole('button', { name: '保存目标' }).click()
+  await expect(money.getByText('存钱：6.15 / 6 万')).toBeVisible()
+  expect(goals[1]).toMatchObject({ progressHundredths: 615, adjustments: [{}, {}] })
   await section.getByLabel('目标类型').selectOption('gear')
   await expect(section.getByText('装备：0 / 2 件')).toBeVisible()
 })
@@ -278,13 +717,15 @@ test('team edits retry as one batch, refresh related goals and feed history and 
   await create.getByLabel('目标名称').fill('队伍成长')
   await create.getByLabel('进度来源').selectOption('combo')
   for (const n of [1, 2]) {
-    await create.getByLabel(`养成项目 ${n}`).selectOption('training:攻击修炼')
-    await create.getByLabel(`目标值 ${n}`).fill('12')
+    await create.getByRole('radio', { name: `清溪 · ${n === 1 ? '紫禁城' : '长安城'}` }).check()
+    await create.getByLabel('养成项目 1').selectOption('training:攻击修炼')
+    await create.getByLabel('目标值 1').fill('12')
   }
+  await create.getByRole('radio', { name: '清溪 · 紫禁城' }).check()
   await create.getByRole('button', { name: '添加组合项目' }).click()
-  await expect(create.getByLabel('养成项目 3').locator('option[value="training:攻击修炼"]')).toBeDisabled()
-  await create.getByLabel('养成项目 3').selectOption(':level')
-  await create.getByLabel('目标值 3').fill('109')
+  await expect(create.getByLabel('养成项目 2').locator('option[value="training:攻击修炼"]')).toBeDisabled()
+  await create.getByLabel('养成项目 2').selectOption(':level')
+  await create.getByLabel('目标值 2').fill('109')
   await create.getByRole('button', { name: '保存目标' }).click()
   const team = section.getByRole('article').filter({ hasText: '队伍成长' })
   const trigger = team.getByRole('button', { name: '更新养成' })
@@ -300,6 +741,7 @@ test('team edits retry as one batch, refresh related goals and feed history and 
   await attack.fill('13')
   await expect(edit.getByText('超出 1')).toBeVisible()
   await expect(edit.getByText('10 → 13 / 12')).toBeVisible()
+  await expect(edit.getByText('本次保存也会刷新 1 个关联目标。')).toBeVisible()
   await edit.getByLabel('清溪 · 紫禁城的等级新值').fill('109')
   await save.press('Enter')
   await expect(edit.getByRole('alert')).toContainText('可重试')
@@ -320,7 +762,12 @@ test('team edits retry as one batch, refresh related goals and feed history and 
   await team.getByRole('button', { name: '成长记录' }).click()
   const history = page.getByRole('dialog', { name: '成长记录' })
   await expect(history.getByText('+3', { exact: true })).toBeVisible()
+  await expect(history.getByRole('region', { name: '修改前' }).getByLabel('起始版本')).toHaveValue('1')
+  await expect(history.getByRole('region', { name: '修改后' }).getByLabel('对比版本')).toHaveValue('2')
+  await expect(history.getByText('2 项变化')).toBeVisible()
   await history.getByLabel('角色', { exact: true }).selectOption('b')
+  await expect(history.getByText('新增', { exact: true })).toBeVisible()
+  await expect(history.getByRole('region', { name: '修改后' }).locator('.reading')).toHaveText('0')
   await expect(history.getByText('+3', { exact: true })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '工具箱', exact: true }).click()

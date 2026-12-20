@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { expect, test, type Locator, type Page, type BrowserContext } from '@playwright/test'
+import { minimumViewport } from './fixtures/desktop-viewport'
 
 import type { Bookmark, BookmarkChange } from '../src/contracts/bookmarks'
 import type { ProjectBoard, ProjectTask } from '../src/contracts/project-todos'
@@ -88,7 +89,7 @@ test('home engine icons share the picker hit area beside square mode buttons', {
   const bar = home(page).locator('.home-composer')
   const modes = bar.getByRole('group', { name: '输入方式' }).getByRole('button')
   await expect(modes).toHaveCount(3)
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 700, height: 600 }]) {
+  for (const viewport of [{ width: 1440, height: 900 }, minimumViewport]) {
     await page.setViewportSize(viewport)
     const sizes = await modes.evaluateAll(buttons => buttons.map(button => {
       const { width, height } = button.getBoundingClientRect()
@@ -130,7 +131,6 @@ test('home engine icons share the picker hit area beside square mode buttons', {
 })
 
 test('home modes are icon-only and keep the input and local search without a network', { tag: ['@home', '@home-tasks', '@home.composer'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.goto('/')
   const bar = home(page).locator('.home-composer')
   const modes = bar.getByRole('group', { name: '输入方式' })
@@ -166,7 +166,6 @@ test('home modes are icon-only and keep the input and local search without a net
 })
 
 test('home shortcut cards show selection order in a grid and restore focus when saved', { tag: ['@home', '@home.shortcuts'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.goto('/')
   const opener = home(page).getByRole('button', { name: '编辑快捷入口' })
   await opener.click()
@@ -242,7 +241,6 @@ test('home search uses the selected provider and keeps the preference after relo
 })
 
 test('home and the agenda agree on today, with working capture and completion focus', { tag: ['@home', '@home-tasks', '@todo-agenda'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' })
   await page.clock.setFixedTime(new Date(2026, 11, 9, 12))
   await page.goto('/')
@@ -331,7 +329,7 @@ test('one or two tasks keep half-width columns and natural row heights on the ho
     await title.fill(text)
     await title.press('Enter')
     await expect(items).toHaveCount(index + 1)
-    for (const size of [{ width: 1920, height: 1000 }, { width: 700, height: 600 }]) {
+    for (const size of [{ width: 1920, height: 1000 }, minimumViewport]) {
       await page.setViewportSize(size)
       const box = (await list.boundingBox())!
       const gap = await list.evaluate(element => parseFloat(getComputedStyle(element).columnGap))
@@ -345,7 +343,6 @@ test('one or two tasks keep half-width columns and natural row heights on the ho
 })
 
 test('home includes all tasks completed today alongside the pending preview', { tag: ['@home', '@home-tasks'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.clock.setFixedTime(new Date(2026, 11, 9, 12))
   const longTitle = '待处理任务说明很长，需要在首页卡片中控制为两行并通过滚动查看其余待办内容。'.repeat(3)
   const task = (title: string, fields: Partial<ProjectTask> = {}): ProjectTask => ({
@@ -357,7 +354,7 @@ test('home includes all tasks completed today alongside the pending preview', { 
       task('今天完成且没有计划日', { completed: true, completedOn: '2026-12-09' }),
       ...Array.from({ length: 6 }, (_, index) => task(index === 0 ? longTitle : `待处理 ${index + 1}`, { dueDate: '2026-12-09' })),
       task('今天完成且明天到期', { completed: true, completedOn: '2026-12-09', dueDate: '2026-12-10' }),
-      ...Array.from({ length: 8 }, (_, index) => task(`今天完成的任务 ${index + 1}`, { completed: true, completedOn: '2026-12-09' })),
+      ...Array.from({ length: 14 }, (_, index) => task(`今天完成的任务 ${index + 1}`, { completed: true, completedOn: '2026-12-09' })),
       task('昨天完成但今天到期', { completed: true, completedOn: '2026-12-08', dueDate: '2026-12-09' }),
       task('无完成日期', { completed: true, dueDate: '2026-12-09' }),
     ] }],
@@ -378,7 +375,7 @@ test('home includes all tasks completed today alongside the pending preview', { 
   await page.reload()
 
   const tasks = home(page).getByRole('region', { name: '今天待办' }).getByRole('checkbox')
-  await expect(tasks).toHaveCount(15)
+  await expect(tasks).toHaveCount(21)
   await expect(tasks.nth(4)).toHaveAccessibleName('待处理 5')
   await expect(tasks.nth(5)).toHaveAccessibleName('今天完成且没有计划日')
   await expect(tasks.nth(5)).toBeChecked()
@@ -387,7 +384,7 @@ test('home includes all tasks completed today alongside the pending preview', { 
   const todoRegion = home(page).getByRole('region', { name: '今天待办' })
   await expect(todoRegion).toHaveClass(/todo-card/)
   const taskList = todoRegion.locator('.today-task-list')
-  await expect(todoRegion).toHaveCSS('max-block-size', '270px')
+  await expect(todoRegion).toHaveCSS('max-block-size', '352px')
   await expect.poll(() => taskList.evaluate(list => list.scrollHeight > list.clientHeight)).toBe(true)
   const longLabel = taskList.locator('.checkbox-field > span:last-child').first()
   await expect(longLabel).toHaveCSS('-webkit-line-clamp', '2')
@@ -609,7 +606,7 @@ test('desktop sign-out keeps synced data editable offline and only the original 
 test('home bookmarks import, open, edit, delete and reorder without a separate settings page', { tag: '@bookmarks' }, async ({ page, context }) => {
   // Initial popup navigation is routed on the context, not the opener page.
   await context.route('https://example.com/guide/**', route => route.fulfill({ status: 200, body: 'Bookmark destination' }))
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let iconRequests = 0
   await page.route('**/api/v1/bookmark-icon?*', route => {
@@ -728,7 +725,7 @@ test('bookmarks migrate once, sync on another device, replay after reconnect, an
     id: randomUUID(), title: '跨设备目录书签', url: 'https://example.com/nested', folderPath: ['工具', '参考'],
   }
   remote.set('a', new Map([[nested.id, nested]]))
-  const second = await browser.newContext()
+  const second = await browser.newContext({ viewport: minimumViewport })
   async function mock(context: BrowserContext) {
     await context.route('**/api/v1/login', route => {
       const { username } = route.request().postDataJSON() as { username: string }

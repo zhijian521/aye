@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { minimumViewport } from './fixtures/desktop-viewport'
 import type { Page } from '@playwright/test'
 
 import type { AgentEngineInfo } from '../src/contracts/agent-engine'
@@ -91,7 +92,6 @@ async function openEngine(page: Page, check: (reset: boolean) => Promise<AgentEn
 }
 
 test('chat is the desktop entry and setup stays in the sidebar', { tag: ['@agent.chat', '@agent.sidebar'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await openAgent(page, async () => installed)
   const panel = page.locator('.agent-chat')
   await expect(page.getByRole('heading', { name: '新对话' })).toBeInViewport()
@@ -105,7 +105,6 @@ test('chat is the desktop entry and setup stays in the sidebar', { tag: ['@agent
 })
 
 test('Agent workspace and settings open from expanded and collapsed navigation', { tag: ['@agent.sidebar', '@agent.engine'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openAgent(page, async () => installed)
   const sidebar = page.getByRole('navigation', { name: 'Agent 二级导航' })
@@ -163,7 +162,6 @@ test('Agent workspace and settings open from expanded and collapsed navigation',
 })
 
 test('open a directory and show Git summary without local project cards or service overrides', { tag: ['@agent.sidebar', '@agent.composer', '@agent.project'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const displayPath = 'D:\\本机工程\\示例'
   const project = { id: 'project', path: '\\\\?\\' + displayPath, serviceId: null as string | null }
@@ -259,7 +257,6 @@ test('project scans discard a previous account result after switching to the gue
 })
 
 test('project tasks return to their own approvals and show the applied edit and actual test receipt', { tag: ['@agent.project', '@agent.sidebar', '@agent.composer', '@agent.tools', '@agent.permission'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const projects = [
     { id: 'one', path: 'D:/工程 A', serviceId: null },
@@ -384,7 +381,6 @@ test('project tasks return to their own approvals and show the applied edit and 
 })
 
 test('project context actions target the clicked folder and confirm clearing only its history', { tag: ['@agent.sidebar', '@agent.history', '@agent.project'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   const name = '一个很长的工程目录名称'.repeat(12)
   const a = { id: 'a', path: 'D:/工程甲', serviceId: null }
   const b = { id: 'b', path: 'D:/' + name, serviceId: null, pinned: false }
@@ -527,7 +523,6 @@ test('reopening engineering discards the old list response and schedules a singl
 })
 
 test('the engine check keeps the selection on cancel', { tag: '@agent.engine' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let manual = false
   let picks = 0
@@ -569,8 +564,8 @@ test('Agent settings and providers use the same content width and general settin
   const engineStyle = await engine.evaluate(cardStyle)
   const providers = page.locator('.agent-provider')
   const activeCard = providers.getByRole('article', { name: current.name, exact: true })
-  for (const width of [1600, 700]) {
-    await page.setViewportSize({ width, height: 600 })
+  for (const width of [1600, minimumViewport.width]) {
+    await page.setViewportSize({ width, height: minimumViewport.height })
     await agentSidebar(page).getByRole('button', { name: 'Agent 设置', exact: true }).click()
     await expect(engine).toBeVisible()
     const engineBox = await engine.boundingBox()
@@ -640,7 +635,6 @@ test('checks report actionable failures and recover without showing raw errors',
 
 for (const locale of ['zh-CN', 'en-US']) {
   test(`workspace tree labels fit at the largest text size in ${locale}`, { tag: '@agent.sidebar' }, async ({ page }) => {
-    await page.setViewportSize({ width: 700, height: 600 })
     await page.addInitScript(language => {
       localStorage.setItem('aye.settings.language', language)
       localStorage.setItem('aye.settings.appearance', JSON.stringify({ version: 1, options: { size: 18 } }))
@@ -648,8 +642,8 @@ for (const locale of ['zh-CN', 'en-US']) {
     await openAgent(page, async () => installed)
     const labels = page.locator('.agent-shortcuts h2, .agent-modes .segment-face, .sidebar-nav .nav-item[aria-expanded] .label')
     await expect(labels).toHaveCount(5)
-    for (const width of [700, 1180]) {
-      await page.setViewportSize({ width, height: 600 })
+    for (const width of [minimumViewport.width, 1440]) {
+      await page.setViewportSize({ width, height: minimumViewport.height })
       await expect.poll(() => labels.evaluateAll(items => items.filter(item => item.scrollWidth > item.clientWidth)
         .map(item => item.textContent))).toEqual([])
     }
@@ -657,7 +651,6 @@ for (const locale of ['zh-CN', 'en-US']) {
 }
 
 test('English layout wraps a long local path without horizontal scrolling', { tag: '@agent.engine' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.addInitScript(() => localStorage.setItem('aye.settings.language', 'en-US'))
   const path = 'C:\\' + 'very-long-folder-'.repeat(12) + '\\codex.exe'
   const panel = await openEngine(page, async () => ({ ...selected, path }))
@@ -753,7 +746,7 @@ test('home keeps the draft until a project directory has been chosen', { tag: ['
     if (command === 'choose_agent_project') return project
     if (command === 'read_agent_project') return { state: 'changes', changes: [], truncated: false }
   })
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await startDesktop(page, async () => installed)
   const bar = page.locator('.home-composer')
   await bar.getByRole('button', { name: 'Agent', exact: true }).click()
@@ -768,7 +761,6 @@ test('home keeps the draft until a project directory has been chosen', { tag: ['
 })
 
 test('model service validates locally, tests on demand and reopens with an opaque credential', { tag: '@agent.provider' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let saved: SavedProvider | null = null
   let entries = 0
@@ -838,8 +830,8 @@ test('model service validates locally, tests on demand and reopens with an opaqu
   await expect(password).toHaveValue('')
   await expect(password).toHaveAttribute('placeholder', '••••••••••••')
   await expect(panel).not.toContainText('已保存密钥。留空沿用，填写可替换。')
-  for (const width of [700, 1280]) {
-    await page.setViewportSize({ width, height: 600 })
+  for (const width of [minimumViewport.width, 1280]) {
+    await page.setViewportSize({ width, height: minimumViewport.height })
     const boxes = await Promise.all([name.boundingBox(), url.boundingBox(), password.boundingBox()])
     const [nameBox, urlBox, keyBox] = boxes
     if (!nameBox || !urlBox || !keyBox) throw new Error('Expected all provider inputs to be visible')
@@ -851,7 +843,7 @@ test('model service validates locally, tests on demand and reopens with an opaqu
       expect(Math.abs(box.height - nameBox.height)).toBeLessThan(1)
     }
   }
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await panel.getByRole('button', { name: '复制密钥' }).click()
   await expect(panel.getByRole('status')).toHaveText('密钥已复制')
   expect(copies).toBe(1)
@@ -938,7 +930,7 @@ test('switching Aye service closes the account editor and ignores a late test re
 })
 
 async function openChat(page: Page) {
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(saved => {
     const requests: { requestId: string; chatId: string; continuing: boolean; text: string }[] = []
@@ -1185,7 +1177,6 @@ test('chat discards late account results and does not scroll away from earlier t
 })
 
 test('recent history opens without sending, switches safely and continues the selected thread', { tag: ['@agent.chat', '@agent.sidebar', '@agent.history'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   const calls: AgentMessage[] = []
   const reads: string[] = []
   let finishB: () => void = () => {}
@@ -1276,7 +1267,6 @@ test('a reply finishing off page refreshes history with the new editor and keeps
 })
 
 test('new provider fetches models with its own key, then becomes the explicit chat default', { tag: ['@agent.provider', '@agent.model'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const a = service(current)
   const b = service({ ...current, id: 'second', name: '备用站', alias: '备用', model: 'model-b',
@@ -1326,8 +1316,8 @@ test('new provider fetches models with its own key, then becomes the explicit ch
   const add = models.getByRole('button', { name: '添加', exact: true })
   await expect(search).toBeFocused()
   await expect(add).toBeDisabled()
-  for (const width of [700, 1280]) {
-    await page.setViewportSize({ width, height: 600 })
+  for (const width of [minimumViewport.width, 1280]) {
+    await page.setViewportSize({ width, height: minimumViewport.height })
     const [dialogBox, cancelBox, addBox] = await Promise.all([models.boundingBox(), cancel.boundingBox(), add.boundingBox()])
     if (!dialogBox || !cancelBox || !addBox) throw new Error('Expected model picker footer buttons to be visible')
     expect(cancelBox.x).toBeGreaterThan(dialogBox.x + dialogBox.width / 2)
@@ -1336,7 +1326,7 @@ test('new provider fetches models with its own key, then becomes the explicit ch
     expect(dialogBox.x + dialogBox.width - addBox.x - addBox.width).toBeLessThan(24)
     expect(dialogBox.y + dialogBox.height - addBox.y - addBox.height).toBeLessThan(24)
   }
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await search.fill(b.model)
   await expect(models.getByRole('checkbox', { name: 'model-a', exact: true })).toHaveCount(0)
   await models.getByRole('checkbox', { name: b.model, exact: true }).press('Space')
@@ -1495,7 +1485,7 @@ test('cloud provider snapshots are explicit and restore as an unbound local draf
       return { status: 200, data: { status: 'saved', snapshot: { revision: 3, providers: [local] } } }
     }
   })
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await openAgent(page, async () => installed)
   const panel = await openServices(page)
   const title = page.getByRole('heading', { name: '供应商', level: 1, exact: true })
@@ -1504,8 +1494,8 @@ test('cloud provider snapshots are explicit and restore as an unbound local draf
   await expect(title).toBeVisible()
   await expect(cloudButton).toBeEnabled()
   await expect(addButton).toBeEnabled()
-  for (const width of [700, 1600]) {
-    await page.setViewportSize({ width, height: 600 })
+  for (const width of [minimumViewport.width, 1600]) {
+    await page.setViewportSize({ width, height: minimumViewport.height })
     const [titleBox, cloudBox, addBox, panelBox] = await Promise.all([
       title.boundingBox(), cloudButton.boundingBox(), addButton.boundingBox(), panel.boundingBox(),
     ])
@@ -1516,7 +1506,7 @@ test('cloud provider snapshots are explicit and restore as an unbound local draf
     expect(cloudBox.y + cloudBox.height / 2).toBeCloseTo(titleBox.y + titleBox.height / 2, 0)
     expect(addBox.y).toBeCloseTo(cloudBox.y)
   }
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await expect(page.getByRole('button', { name: '返回对话' })).toHaveCount(0)
   await expect(panel.locator('input[type=file]')).toHaveCount(0)
   const card = panel.getByRole('article', { name: current.name })
@@ -1582,7 +1572,6 @@ test('disabling the default retains read-only history until a provider is explic
 })
 
 test('a running chat keeps its key and model when a new key becomes the default', { tag: ['@agent.chat', '@agent.composer', '@agent.model', '@agent.provider'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   const a = service(current)
   const calls: AgentMessage[] = []
   let finish!: (text: string) => void
@@ -1767,7 +1756,7 @@ test('global routes update existing chats and projects without moving drafts, fi
 
 
 async function openLibrary(page: Page, secondTitle = 'beta', extraIds: string[] = []) {
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   const entries = ['alpha', 'beta', ...extraIds].map(id => ({ id, group: '', archived: false, version: 0, head: id, pinned: false, title: id === 'beta' ? secondTitle : id,
     providerId: current.id, revision: 1, updated: Date.now(), profile: { baseUrl: current.baseUrl, credentialId: current.credentialId, model: current.model } }))
   let finish!: () => void
@@ -1807,7 +1796,7 @@ async function openLibrary(page: Page, secondTitle = 'beta', extraIds: string[] 
 
 test('workspace headers only fold, while chat selection, drafts and search stay independent', { tag: ['@agent.sidebar', '@agent.chat', '@agent.history'] }, async ({ page }) => {
   const { input } = await openLibrary(page)
-  await page.setViewportSize({ width: 1060, height: 760 })
+  await page.setViewportSize(minimumViewport)
   const sidebar = agentSidebar(page)
   const current = sidebar.locator('[aria-current]')
   const title = (name: string) => sidebar.getByRole('button', { name, exact: true })
@@ -1897,7 +1886,7 @@ test('the transcript is the only page scroll area and uses a narrow scrollbar wi
   const heading = page.locator('.agent-toolbar').getByRole('heading', { name: 'alpha', exact: true })
   const documentOverflow = () => page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)
 
-  for (const [width, height] of [[700, 600], [1440, 900]]) {
+  for (const [width, height] of [[minimumViewport.width, minimumViewport.height], [1440, 900]]) {
     await page.setViewportSize({ width, height })
     await expect.poll(() => log.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100)
     await expect.poll(() => pageRegion.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
@@ -1922,7 +1911,7 @@ test('the transcript is the only page scroll area and uses a narrow scrollbar wi
     expect(await pageRegion.evaluate(el => el.scrollTop)).toBe(0)
   }
 
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await input.fill('较长的草稿\n'.repeat(30))
   const options = chat.locator('.choice')
   await expect(options).toBeInViewport()
@@ -1959,8 +1948,8 @@ test('chat library searches, groups, archives and confirms deletion in a centere
   await expect(dialog.getByRole('searchbox')).toBeFocused()
   await expect(dialog.getByRole('combobox', { name: '分组' })).toHaveCount(0)
   const box = (await dialog.boundingBox())!
-  expect(box.x + box.width / 2).toBeCloseTo(350, 0)
-  expect(box.y + box.height / 2).toBeCloseTo(300, 0)
+  expect(box.x + box.width / 2).toBeCloseTo(minimumViewport.width / 2, 0)
+  expect(box.y + box.height / 2).toBeCloseTo(minimumViewport.height / 2, 0)
   expect(box.height).toBeLessThan(400)
   await dialog.getByRole('searchbox').fill('ALPHA')
   await expect(dialog.locator('.entry')).toHaveCount(1)
@@ -1994,6 +1983,7 @@ test('chat library searches, groups, archives and confirms deletion in a centere
 })
 
 test('chat library scrolls results independently and keeps search in place while filtering', { tag: ['@agent.chat', '@agent.sidebar', '@agent.history'] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'sodium'))
   const title = '项目内的长会话标题'.repeat(12)
   await openLibrary(page, title, Array.from({ length: 30 }, (_, i) => 'history-' + i))
@@ -2160,7 +2150,6 @@ test('chat attachments bind image checks to the current model and provider', { t
 })
 
 test('chat and project selectors keep independent drafts and bind the chosen route and permission to each turn', { tag: ['@agent.composer', '@agent.project', '@agent.chat', '@agent.model', '@agent.permission', '@agent.provider'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const provider = { ...current, models: ['reader'], modelSettings: { reader: { effort: 'low' as const } } }
   const project = { id: 'one', path: 'D:/工程', serviceId: null }
@@ -2304,7 +2293,7 @@ test('project development opens directly, reports read lines and keeps drafts un
       return work
     }
   })
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await openAgent(page, async () => installed)
   await switchMode(page, '开发')
   const panel = page.locator('.project-work')
@@ -2322,6 +2311,9 @@ test('project development opens directly, reports read lines and keeps drafts un
   await expect(panel.getByText('src/task.ts:42-44')).toBeVisible()
   expect(history[0]).toMatchObject({ access: 'read', paths: [], check: { type: 'written' } })
   await expect(panel.getByRole('button', { name: '请求批准' })).toBeVisible()
+  const projectArea = page.locator('.project-area')
+  await projectArea.evaluate(element => { element.style.maxInlineSize = '720px' })
+  await expect(projectArea).toContainClass('compact')
   await input.fill('下一轮草稿')
   const log = panel.getByRole('button', { name: '运行记录' })
   await log.click()
@@ -2331,6 +2323,7 @@ test('project development opens directly, reports read lines and keeps drafts un
   await page.keyboard.press('Escape')
   await expect(log).toBeFocused()
   await expect(input).toHaveValue('下一轮草稿')
+  await projectArea.evaluate(element => { element.style.removeProperty('max-inline-size') })
   await page.setViewportSize({ width: 1440, height: 900 })
   await log.click()
   await expect(review).toBeInViewport()
@@ -2447,7 +2440,6 @@ test('isolated tests show actual output and prepare a retry without resending th
 })
 
 test('Agent settings own downloads and apply the new engine to every next turn', { tag: ['@agent.project', '@agent.engine'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   let engine = 'opencode'
   const site = { ...current, name: 'Local service' }
   const project = { id: 'p', path: 'D:/工具目录', serviceId: null }

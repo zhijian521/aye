@@ -99,6 +99,7 @@ fn main() {
             characters::remove_character,
             characters::goals::list_goals,
             characters::goals::create_goal,
+            characters::goals::edit_goal,
             characters::goals::growth::update_goal_progress,
             characters::goals::adjust_goal,
             characters::goals::remove_goal_adjustment,

@@ -46,6 +46,7 @@ export interface GoalStore {
   updateProgress(goalId: string, updates: GoalGrowthUpdate[]): Promise<CharacterProfile[]>
   list(): Promise<GoalRecord[]>
   create(draft: GoalDraft): Promise<GoalRecord>
+  edit(draft: GoalDraft, previous: GoalDraft): Promise<GoalRecord>
   adjust(goalId: string, adjustment: GoalAdjustment): Promise<GoalRecord>
   removeAdjustment(goalId: string, adjustmentId: string): Promise<GoalRecord>
   remove(id: string): Promise<void>

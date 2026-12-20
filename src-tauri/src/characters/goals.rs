@@ -258,31 +258,12 @@ fn create(db: &mut Connection, draft: GoalDraft) -> Result<GoalRecord> {
             Err(CharacterError::RevisionConflict)
         };
     }
-    // 只限制新建目标，旧目标的读取、恢复和幂等重试不受新上限影响。
-    let exceeds = |metric: &Option<GoalMetric>, target: u32| {
-        metric
-            .as_ref()
-            .is_some_and(|m| target > super::metrics::limit(&m.group, &m.name))
-    };
-    if match &draft {
-        GoalDraft::Character { metric, target, .. } => exceeds(metric, *target),
-        GoalDraft::Combo { items, .. } => {
-            items.iter().any(|item| exceeds(&item.metric, item.target))
-        }
-        GoalDraft::Manual { .. } => false,
-    } {
-        return Err(CharacterError::InvalidInput);
-    }
+    validate_targets(&draft, None)?;
     let count = tx.query_row("SELECT COUNT(*) FROM goals", [], |row| row.get::<_, i64>(0))?;
     if count >= MAX_GOALS {
         return Err(CharacterError::LimitReached);
     }
-    for member in members {
-        let character = super::find_profile(&tx, member)?;
-        if character.is_none() {
-            return Err(CharacterError::InvalidInput);
-        }
-    }
+    validate_new_members(&tx, members, &[])?;
     tx.execute(
         "INSERT INTO goals (id, draft) VALUES (?1, ?2)",
         params![id, payload],
@@ -293,6 +274,75 @@ fn create(db: &mut Connection, draft: GoalDraft) -> Result<GoalRecord> {
         progress_hundredths: 0,
         adjustments: Vec::new(),
     })
+}
+
+fn validate_targets(draft: &GoalDraft, previous: Option<&GoalDraft>) -> Result<()> {
+    let exceeds = |metric: &Option<GoalMetric>, target: u32| {
+        metric
+            .as_ref()
+            .is_some_and(|m| target > super::metrics::limit(&m.group, &m.name))
+    };
+    if match &draft {
+        GoalDraft::Character { metric, target, .. } => {
+            exceeds(metric, *target)
+                && !matches!(previous, Some(GoalDraft::Character { metric: old, target: old_target, .. }) if old == metric && old_target == target)
+        }
+        GoalDraft::Combo { items, .. } => {
+            items.iter().any(|item| exceeds(&item.metric, item.target)
+                && !matches!(previous, Some(GoalDraft::Combo { items: old, .. }) if old.contains(item)))
+        }
+        GoalDraft::Manual { .. } => false,
+    } {
+        return Err(CharacterError::InvalidInput);
+    }
+    Ok(())
+}
+
+fn validate_new_members(db: &Connection, members: &[String], previous: &[String]) -> Result<()> {
+    for member in members.iter().filter(|member| !previous.contains(member)) {
+        if super::find_profile(db, member)?.is_none() {
+            return Err(CharacterError::InvalidInput);
+        }
+    }
+    Ok(())
+}
+
+fn edit(db: &mut Connection, draft: GoalDraft, previous: GoalDraft) -> Result<GoalRecord> {
+    draft.validate()?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let (id, _, members) = draft.identity();
+    let current = find(&tx, id)?;
+    if current == draft {
+        return load(&tx, current);
+    }
+    if current != previous {
+        return Err(CharacterError::RevisionConflict);
+    }
+    let compatible = match (&current, &draft) {
+        (
+            GoalDraft::Manual { unit, category, .. },
+            GoalDraft::Manual {
+                unit: next,
+                category: next_category,
+                ..
+            },
+        ) => unit == next && category == next_category,
+        (GoalDraft::Combo { .. }, GoalDraft::Combo { .. })
+        | (GoalDraft::Character { .. }, GoalDraft::Character { .. }) => true,
+        _ => false,
+    };
+    if !compatible {
+        return Err(CharacterError::InvalidInput);
+    }
+    validate_targets(&draft, Some(&current))?;
+    validate_new_members(&tx, members, current.identity().2)?;
+    tx.execute(
+        "UPDATE goals SET draft = ?2 WHERE id = ?1",
+        params![id, encode(&draft)?],
+    )?;
+    let record = load(&tx, draft)?;
+    tx.commit()?;
+    Ok(record)
 }
 
 fn adjust(db: &mut Connection, goal_id: &str, adjustment: Adjustment) -> Result<GoalRecord> {
@@ -361,6 +411,15 @@ pub async fn create_goal(app: AppHandle, draft: GoalDraft) -> Result<GoalRecord>
 }
 
 #[tauri::command]
+pub async fn edit_goal(
+    app: AppHandle,
+    draft: GoalDraft,
+    previous: GoalDraft,
+) -> Result<GoalRecord> {
+    with_db(app, move |db| edit(db, draft, previous)).await
+}
+
+#[tauri::command]
 pub async fn adjust_goal(
     app: AppHandle,
     goal_id: String,
@@ -397,6 +456,44 @@ pub async fn remove_goal(app: AppHandle, id: String) -> Result<()> {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn editing_preserves_adjustments_and_rejects_stale_requests() {
+        let mut db = super::super::open(Path::new(":memory:")).unwrap();
+        let goal = |name: &str, unit: &str, target_hundredths| GoalDraft::Manual {
+            id: "fund".into(),
+            name: name.into(),
+            member_ids: vec![],
+            category: Some(ManualCategory::Money),
+            unit: unit.into(),
+            target_hundredths,
+        };
+        let before = goal("存钱", "万", 1000);
+        create(&mut db, before.clone()).unwrap();
+        let row = Adjustment {
+            id: "first".into(),
+            delta_hundredths: 450,
+            note: "记录".into(),
+            occurred_on: None,
+        };
+        adjust(&mut db, "fund", row.clone()).unwrap();
+        let after = goal("坐骑基金", "万", 900);
+        for _ in 0..2 {
+            let record = edit(&mut db, after.clone(), before.clone()).unwrap();
+            assert_eq!(record.progress_hundredths, 450);
+            assert_eq!(record.adjustments, vec![row.clone()]);
+            assert_eq!(record.draft, after);
+        }
+        assert!(matches!(
+            edit(&mut db, goal("旧编辑", "万", 700), before),
+            Err(CharacterError::RevisionConflict)
+        ));
+        assert!(matches!(
+            edit(&mut db, goal("坐骑基金", "元", 900), after.clone()),
+            Err(CharacterError::InvalidInput)
+        ));
+        assert_eq!(find(&db, "fund").unwrap(), after);
+    }
 
     #[test]
     fn adjustment_retries_are_idempotent_and_removal_recomputes_signed_totals() {

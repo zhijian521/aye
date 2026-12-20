@@ -1,8 +1,35 @@
 import { characterMetricGroups, type CharacterProfile } from '../../../contracts/characters'
 import type { GoalMetric } from '../../../contracts/goals'
+import { BookOpenIcon, ChartLineIcon, ChecklistIcon, CoinsIcon, ShieldCheckIcon, TargetIcon, ToolboxIcon } from '../../../ui/icons'
+import { formatHundredths, type GoalEntry } from './progress'
 import { t } from '../../../localization'
 import { metricKey, metricLimit, metricNames } from '../characters/metrics'
 import { schoolHasSkill } from '../characters/schools'
+
+export function goalSubtitle(entry: GoalEntry) {
+  const { draft } = entry.record
+  if (draft.kind === 'combo') return t('fantasy.goals.completion', { met: entry.combo?.met ?? 0, count: entry.combo?.applicable ?? 0 })
+  if (draft.kind === 'manual') return `${t(`fantasy.goals.${entry.category}`)} · ${formatHundredths(draft.targetHundredths)} ${draft.unit}`
+  const { metric, target, name } = draft
+  const kind = !metric ? t('fantasy.goals.level')
+    : metric.name !== name && !name.startsWith(metric.name + ' · ') ? metric.name
+    : t(`fantasy.goals.groupName.${metric.group}`)
+  const amount = metric?.group === 'attributes' ? target : t('fantasy.roster.levelValue', { level: target })
+  return `${kind} · ${amount}`
+}
+
+export function goalSymbol(entry: GoalEntry) {
+  const { draft } = entry.record
+  if (draft.kind === 'combo') return { icon: ChecklistIcon, tone: 'neutral' }
+  if (draft.kind === 'manual') {
+    if (entry.category === 'money') return { icon: CoinsIcon, tone: 'warning' }
+    if (entry.category === 'gear') return { icon: ToolboxIcon, tone: 'neutral' }
+    return { icon: TargetIcon, tone: 'success' }
+  }
+  if (draft.metric?.group === 'training' || draft.metric?.group === 'pet-training') return { icon: ShieldCheckIcon, tone: 'warning' }
+  if (draft.metric) return { icon: BookOpenIcon, tone: 'success' }
+  return { icon: ChartLineIcon, tone: 'success' }
+}
 
 export function goalModes() {
   return (['level', 'metric', 'money', 'gear', 'manual', 'combo'] as const).map(value => ({ value, label: t(`fantasy.goals.${value}`) }))

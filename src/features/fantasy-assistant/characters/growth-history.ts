@@ -1,11 +1,11 @@
-import { characterMetricGroups, type CharacterAsset, type CharacterDraft } from '../../../contracts/characters'
+import type { CharacterAsset, CharacterDraft } from '../../../contracts/characters'
 import { t } from '../../../localization'
 import type { AssetGroup } from './assets'
 import { equipmentSlot } from './game-icons'
-import { metricKey } from './metrics'
+import { metricKey, type MetricKey } from './metrics'
 
 type Value = string | number | null | undefined
-type GrowthRow = { label: string; before: Value; after: Value; delta?: number }
+type GrowthRow = { label: string; before: Value; after: Value; delta?: number; metric?: MetricKey }
 type AssetChange = { group: AssetGroup; label: string; before: CharacterAsset[]; after: CharacterAsset[] }
 
 // Assets have no stable IDs. Cancel out identical entries one at a time, including duplicates.
@@ -23,10 +23,10 @@ function assetChanges(before: CharacterAsset[], after: CharacterAsset[]) {
 
 export function compareProfiles(before: CharacterDraft, after: CharacterDraft) {
   const rows: GrowthRow[] = []
-  function add(label: string, a: Value, b: Value) {
+  function add(label: string, a: Value, b: Value, metric?: MetricKey) {
     if ((a ?? '') === (b ?? '')) return
     const delta = typeof a === 'number' && typeof b === 'number' ? b - a : undefined
-    rows.push({ label, before: a, after: b, delta })
+    rows.push({ label, before: a, after: b, delta, metric })
   }
   for (const field of ['name', 'server', 'gameId', 'guild', 'school'] as const) {
     add(t(`fantasy.roster.${field}`), before[field], after[field])
@@ -36,8 +36,7 @@ export function compareProfiles(before: CharacterDraft, after: CharacterDraft) {
   const last = new Map(after.metrics.map(row => [metricKey(row), row]))
   for (const key of new Set([...first.keys(), ...last.keys()])) {
     const row = last.get(key) ?? first.get(key)!
-    const group = characterMetricGroups.find(g => g.value === row.group)
-    add(`${group?.label} · ${row.name}`, first.get(key)?.value, last.get(key)?.value)
+    add(row.name, first.get(key)?.value, last.get(key)?.value, row)
   }
   const assets: AssetChange[] = []
   // 同一格的更换并排展示。保留旧版重复或无部位的条目，不用名称猜测召唤兽身份。

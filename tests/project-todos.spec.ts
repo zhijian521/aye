@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { minimumViewport } from './fixtures/desktop-viewport'
 
 import type { Locator, Page } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
@@ -56,7 +57,6 @@ function restingAppearance(card: Locator) {
 test.beforeEach(async ({ page }) => { await prepareProjectBoard(page) })
 
 test('todo view controls and compact search reflow without shifting between views', { tag: '@todos.board' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
@@ -77,8 +77,8 @@ test('todo view controls and compact search reflow without shifting between view
   await expect(newProject).toBeVisible()
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
 
-  for (const width of [420, 700, 1100]) {
-    await page.setViewportSize({ width, height: 600 })
+  for (const width of [minimumViewport.width, 1360, 1600]) {
+    await page.setViewportSize({ width, height: minimumViewport.height })
     await newProject.focus()
     await expect(newProject).toBeFocused()
     const addedWidth = await action.evaluate(button => {
@@ -93,12 +93,8 @@ test('todo view controls and compact search reflow without shifting between view
     const [, , searchRect, viewsRect] = projectGeometry
     if (!searchRect || !viewsRect) throw new Error('Missing shared controls')
     expect(searchRect.width).toBeLessThanOrEqual(224)
-    if (width === 420) {
-      expect(searchRect.y).toBeGreaterThanOrEqual(viewsRect.y + viewsRect.height)
-    } else {
-      expect(searchRect.x).toBeGreaterThan(viewsRect.x + viewsRect.width)
-      expect(Math.abs(searchRect.y + searchRect.height / 2 - (viewsRect.y + viewsRect.height / 2))).toBeLessThan(1)
-    }
+    expect(searchRect.x).toBeGreaterThan(viewsRect.x + viewsRect.width)
+    expect(Math.abs(searchRect.y + searchRect.height / 2 - (viewsRect.y + viewsRect.height / 2))).toBeLessThan(1)
     const projects = views.getByRole('radio', { name: '项目', exact: true })
     await projects.focus()
     for (const [name, actionName, emptyTitle] of [
@@ -147,7 +143,6 @@ test('todo view controls and compact search reflow without shifting between view
 })
 
 test('only the incoming todo content animates and rapid switching respects reduced motion', { tag: '@todo-agenda' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
   await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
@@ -178,7 +173,6 @@ test('only the incoming todo content animates and rapid switching respects reduc
 })
 
 test('agenda cards reflow with the content width and leave the project track horizontal', { tag: ['@todo-agenda', '@todos.board'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 720 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 6, 12))
   const board: ProjectBoard = {
@@ -188,7 +182,7 @@ test('agenda cards reflow with the content width and leave the project track hor
         tasks: [1, 2, 3].flatMap(number => ['2026-12-06', '2026-12-07'].map(date => ({
           id: randomUUID(), title: `卡片任务 ${number} · ${date}${number === 3 ? 'W'.repeat(56) : ''}`, description: '', completed: false, dueDate: date,
         }))) },
-      ...['发布', '文档'].map(title => ({ id: randomUUID(), title, archived: false, tasks: [] })),
+      ...['发布', '文档', '测试', '验收'].map(title => ({ id: randomUUID(), title, archived: false, tasks: [] })),
     ],
   }
   await page.goto('/')
@@ -219,14 +213,16 @@ test('agenda cards reflow with the content width and leave the project track hor
   const title = cards.first().getByRole('button', { name: '卡片任务 1 · 2026-12-06', exact: true })
   await title.focus()
   const columns = (list: typeof cards) => list.evaluateAll(items => new Set(items.map(item => item.getBoundingClientRect().x)).size)
+  await today.evaluate(element => { element.style.maxInlineSize = '410px' })
   await expect.poll(() => columns(cards)).toBe(1)
-  await page.setViewportSize({ width: 1440, height: 720 })
+  await today.evaluate(element => { element.style.removeProperty('max-inline-size') })
+  await page.setViewportSize({ width: 1440, height: 900 })
   await expect.poll(() => columns(cards)).toBeGreaterThanOrEqual(3)
   await expect(title).toBeFocused()
-  await page.setViewportSize({ width: 420, height: 720 })
-  await expect.poll(() => columns(cards)).toBe(1)
+  await page.setViewportSize(minimumViewport)
+  await expect.poll(() => columns(cards)).toBeGreaterThanOrEqual(2)
   await expect.poll(() => cards.evaluateAll(items => items.every(item => item.scrollWidth <= item.clientWidth))).toBe(true)
-  await page.setViewportSize({ width: 800, height: 720 })
+  await page.setViewportSize(minimumViewport)
   await page.getByRole('button', { name: '收起侧栏' }).press('Enter')
   await expect.poll(() => columns(cards)).toBeGreaterThanOrEqual(2)
 
@@ -244,11 +240,11 @@ test('agenda cards reflow with the content width and leave the project track hor
   await select('项目')
   const track = workspace.getByRole('region', { name: '项目列表' })
   const projects = track.getByRole('article')
-  await expect(projects).toHaveCount(2)
+  await expect(projects).toHaveCount(4)
   expect(await restingAppearance(projects.first())).toEqual(agendaSurface)
   await expect(projects.first()).toHaveCSS('box-shadow', agendaShadow)
   await expect(track).toHaveCSS('grid-auto-flow', 'column')
-  for (const size of [{ width: 1280, height: 800 }, { width: 700, height: 600 }]) {
+  for (const size of [{ width: 1280, height: 900 }, minimumViewport]) {
     await page.setViewportSize(size)
     const panel = (await workspace.boundingBox())!
     const firstProject = (await projects.first().boundingBox())!
@@ -256,7 +252,7 @@ test('agenda cards reflow with the content width and leave the project track hor
     const bottomInset = panel.y + panel.height - firstProject.y - firstProject.height
     expect(bottomInset).toBeCloseTo(sideInset, 0)
   }
-  await page.setViewportSize({ width: 420, height: 720 })
+  await page.setViewportSize(minimumViewport)
   await expect(track).toHaveCSS('scrollbar-width', 'none')
   await expect.poll(() => track.evaluate(element => element.scrollWidth - element.clientWidth)).toBeGreaterThan(0)
   await track.focus()
@@ -266,7 +262,6 @@ test('agenda cards reflow with the content width and leave the project track hor
 })
 
 test('project columns support keyboard edits, retries, ordering and archive on a narrow window', { tag: ['@todos.board', '@todos.editor'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const token = 'a'.repeat(43)
   await page.route('**/api/v1/login', route => route.fulfill({
@@ -393,7 +388,7 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   expect(compactBounds.width).toBeLessThan(160)
   expect(compactBounds.height).toBeLessThan(76)
   expect(compactBounds.x).toBeGreaterThanOrEqual(8)
-  expect(compactBounds.x + compactBounds.width).toBeLessThanOrEqual(692)
+  expect(compactBounds.x + compactBounds.width).toBeLessThanOrEqual(minimumViewport.width - 8)
   await expect(menuSurface).toHaveCSS('transition-duration', '0s')
   await editAction.hover()
   await expect(menu).toBeVisible()
@@ -445,7 +440,7 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   await expect(taskRows).toHaveText(['验证升级', '准备安装包 检查签名'])
   await expect(grip).toBeFocused()
   await expect(grip).toBeEnabled()
-  await page.setViewportSize({ width: 1100, height: 800 })
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await grip.scrollIntoViewIfNeeded()
   const dragTaskDown = async () => {
@@ -481,7 +476,7 @@ test('project columns support keyboard edits, retries, ordering and archive on a
     expect(requests).toHaveLength(requestCount + 1)
   }
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
 
   const verify = project.locator('.task-title').filter({ hasText: /^验证升级/ })
   await verify.press('Enter')
@@ -493,13 +488,13 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   expect((await task.boundingBox())!.width).toBeLessThanOrEqual(482)
   expect((await plannedField.boundingBox())!.y).toBeGreaterThan((await projectField.boundingBox())!.y)
   expect((await dueField.boundingBox())!.y).toBeCloseTo((await plannedField.boundingBox())!.y, 0)
-  await page.setViewportSize({ width: 360, height: 600 })
+  await task.evaluate(element => { element.style.inlineSize = '328px' })
   expect((await plannedField.boundingBox())!.y).toBeGreaterThan((await projectField.boundingBox())!.y)
   expect((await dueField.boundingBox())!.y).toBeGreaterThan((await plannedField.boundingBox())!.y)
   expect((await task.boundingBox())!.width).toBeLessThanOrEqual(328)
   await moreTaskSettings(task).press('Space')
   expect((await task.getByLabel('关联链接').boundingBox())!.y).toBeGreaterThan((await task.getByLabel('任务说明').boundingBox())!.y)
-  await page.setViewportSize({ width: 700, height: 600 })
+  await task.evaluate(element => { element.style.removeProperty('inline-size') })
   await task.getByRole('button', { name: '上移任务' }).press('Enter')
   await expect(task.getByRole('button', { name: '上移任务' })).toBeDisabled()
   await task.getByLabel('任务标题').fill('验证升级\n校验回滚')
@@ -522,7 +517,8 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   await expect(task).toBeHidden()
   await expect(verify).toBeFocused()
   await expect(taskRows).toHaveText(['验证升级 校验回滚', '准备安装包 检查签名'])
-  await expect(project.locator('time[datetime="2026-12-20"]')).toHaveText('截止 2026-12-20')
+  const editedTask = project.getByRole('listitem').filter({ hasText: '验证升级' })
+  await expect(editedTask.locator('time[datetime="2026-12-20"]')).toHaveText('截止 2026-12-20')
 
   const complete = project.getByRole('checkbox', { name: /^完成任务：验证升级/ })
   await expect(complete).toBeEnabled()
@@ -635,7 +631,7 @@ test('project columns support keyboard edits, retries, ordering and archive on a
   await entry.press('Enter')
   await expect(renamed.getByRole('button', { name: '验证升级 校验回滚', exact: true })).toBeVisible()
   await expect(columns.getByRole('heading')).toHaveText(['桌面发布', '设计交付', '文档整理'])
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   const size = await track.evaluate(el => ({
     board: el.clientWidth,
     column: el.querySelector('article')!.getBoundingClientRect().width,
@@ -644,7 +640,7 @@ test('project columns support keyboard edits, retries, ordering and archive on a
     bottomInset: el.closest('.shell-main')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
   }))
   expect(size.column).toBeLessThanOrEqual(size.board)
-  expect(size.page).toBe(700)
+  expect(size.page).toBe(minimumViewport.width)
   expect(size.heights[0]).toBeGreaterThan(150)
   expect(size.heights.every(height => height === size.heights[0])).toBe(true)
   expect(size.bottomInset).toBeLessThanOrEqual(32)
@@ -658,7 +654,7 @@ test('project columns support keyboard edits, retries, ordering and archive on a
 })
 
 test('offline edits persist and choosing the cloud version replaces the local list', { tag: '@todos.sync' }, async ({ page, context }) => {
-  await page.setViewportSize({ width: 1200, height: 700 })
+  await page.setViewportSize({ width: 1200, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const token = 'a'.repeat(43)
   await context.route('**/api/v1/login', route => route.fulfill({
@@ -775,7 +771,6 @@ test('offline edits persist and choosing the cloud version replaces the local li
 })
 
 test('first sign-in uploads a local-only list and later conflicts require a fresh choice', { tag: '@todos.sync' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let cloud: ProjectBoard = { revision: 0, supportsProjectDetails: true, projects: [] }
   const replacements: number[] = []
@@ -895,7 +890,6 @@ test('first sign-in uploads a local-only list and later conflicts require a fres
 })
 
 test('an older service can download its version when it cannot accept the local version', { tag: '@todos.sync' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
   const cloud: ProjectBoard = { revision: 3, projects: [{ id: randomUUID(), title: '旧服务项目', archived: false, tasks: [] }] }
@@ -1136,7 +1130,6 @@ test('an existing oversized board can be shortened and synchronized while signed
 })
 
 test('today, the inbox and project cards edit the same task and preserve its plan after reload', { tag: ['@todo-agenda', '@todos.board', '@todos.editor'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 6, 12))
   await page.goto('/')
@@ -1249,7 +1242,6 @@ test('today, the inbox and project cards edit the same task and preserve its pla
 })
 
 test('creates plans within the upcoming date range and keeps keyboard focus when completing them', { tag: ['@todo-agenda', '@todos.editor'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 6, 12))
   await page.goto('/')
@@ -1289,7 +1281,6 @@ test('creates plans within the upcoming date range and keeps keyboard focus when
 })
 
 test('quick scheduling in the todo inbox preserves task details', { tag: ['@todo-agenda', '@todos.editor'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 6, 12))
   await page.goto('/')
@@ -1356,7 +1347,6 @@ test('quick scheduling in the todo inbox preserves task details', { tag: ['@todo
 })
 
 test('today deadlines stay visible and can move with the plan only when confirmed', { tag: '@todo-agenda' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
   await page.goto('/')
@@ -1400,7 +1390,7 @@ test('today deadlines stay visible and can move with the plan only when confirme
 
 test('keeps independent capture drafts, finds future tasks and restores a deleted task', { tag: ['@todo-agenda', '@todos.editor'] }, async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('aye.project-todos.view', 'today'))
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 6, 12))
   await page.goto('/')
@@ -1566,7 +1556,6 @@ async function openSyncFromStatus(page: Page, state: string) {
 }
 
 test('keeps project capture drafts separate and confirms project deletion', { tag: ['@todos.board', '@todos.editor'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
   await page.goto('/')
@@ -1645,7 +1634,6 @@ test('keeps project capture drafts separate and confirms project deletion', { ta
 
 
 test('adds a todo with project, dates, notes, and link in one local write', { tag: '@todos.editor' }, async ({ page }) => {
-  await page.setViewportSize({ width: 420, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
   await page.goto('/')
@@ -1862,7 +1850,6 @@ test('recovers lost project and task creation responses without sending duplicat
 })
 
 test('signed-in edits and deletions update immediately while writes stay revision-checked', { tag: '@todos.sync' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const task = { id: randomUUID(), title: '原待办', description: '', dueDate: null, completed: false }
   const project = { id: randomUUID(), title: '原项目', archived: false, tasks: [task] }
@@ -2018,7 +2005,6 @@ for (const outcome of ['committed', 'not committed', 'different board'] as const
 
 for (const outcome of ['saved', 'failed'] as const) {
   test(`keeps the pending cloud order when returning to todos: ${outcome}`, { tag: '@todos.sync' }, async ({ page }) => {
-    await page.setViewportSize({ width: 700, height: 600 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const first = { id: randomUUID(), title: '一号项目', archived: false, tasks: [] }
     const second = { id: randomUUID(), title: '二号项目', archived: false, tasks: [] }
@@ -2168,7 +2154,6 @@ test('persists a local completion date and clears it when reopened', { tag: '@to
 
 
 test('creates, reloads and edits project details without widening a narrow column', { tag: '@todos.board' }, async ({ page }) => {
-  await page.setViewportSize({ width: 420, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const nav = page.getByRole('button', { name: '待办清单', exact: true })
@@ -2203,7 +2188,6 @@ test('creates, reloads and edits project details without widening a narrow colum
 })
 
 test('deletes and restores a completed inbox item on a legacy service without overwriting concurrent changes', { tag: ['@todo-agenda', '@todos.sync'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'nacre'))
   const inbox = { id: '00000000-0000-4000-8000-000000000001', title: '收件箱', archived: false,
@@ -2266,7 +2250,6 @@ test('deletes and restores a completed inbox item on a legacy service without ov
 
 
 test('refreshes completed tasks and project order in the background and keeps the toolbar stable', { tag: ['@todos.board', '@todos.sync'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const task = { id: randomUUID(), title: '远端同步待办', description: '', dueDate: null, completed: false }
   const project = { id: randomUUID(), title: '第一个项目', archived: false, tasks: [task] }
@@ -2326,7 +2309,7 @@ test('refreshes completed tasks and project order in the background and keeps th
 })
 
 test('the raised account sync panel reports partial failure and retries all data sets', { tag: ['@account', '@todos.sync', '@account.sync'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 720 })
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let projectReads = 0
   let habitReads = 0
@@ -2380,7 +2363,7 @@ test('the raised account sync panel reports partial failure and retries all data
   await expect(settings.getByRole('status')).toHaveText('未同步')
   await expect(settings.getByRole('alert')).toContainText('习惯服务暂时不可用')
 
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   const identityBox = (await identity.boundingBox())!
   const syncBox = (await settings.boundingBox())!
   expect(syncBox.x).toBeCloseTo(identityBox.x, 0)
@@ -2478,7 +2461,7 @@ for (const outcome of ['rate limited', 'non-JSON rate limit', 'verification rate
 }
 
 test('desktop data settings require opt-in and pause task uploads without losing the guest list', { tag: ['@account', '@settings', '@bookmarks', '@todos.sync', '@account.sync'] }, async ({page}) => {
-  await page.setViewportSize({width:700,height:600})
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const user = {id:'fixture',username:'owner',nickname:'测试用户',role:'member'}
   const calls:string[]=[]
@@ -2631,7 +2614,9 @@ test('desktop data settings require opt-in and pause task uploads without losing
     const [left, right] = [...el.querySelectorAll('.module-row')].map(item => item.getBoundingClientRect())
     return left.right < right.left && Math.abs(left.top - right.top) < 3
   })
+  await panel.evaluate(node => { node.style.maxInlineSize = '580px' })
   expect(await inColumns()).toBe(false)
+  await panel.evaluate(node => { node.style.removeProperty('max-inline-size') })
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect.poll(inColumns).toBe(true)
   const details = panel.getByText('同步与备份说明', { exact: true })

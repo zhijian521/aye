@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { minimumViewport } from './fixtures/desktop-viewport'
 
 import { openComponentGallery } from './fixtures/component-gallery'
 
@@ -155,7 +156,6 @@ test('illustrations default to Home and respect an explicit background across re
 })
 
 test('home icons and note tools pick up the palette across light and dark themes', { tag: ['@home', '@notes', '@home.composer'] }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const rail = primaryNav(page)
@@ -282,7 +282,7 @@ test('retired preferences fall back; keyboard preview fits the narrow, reduced-m
   await page.addInitScript(key => {
     if (localStorage.getItem(key) === null) localStorage.setItem(key, 'desert-orbit')
   }, storageKey)
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await openSettings(page)
@@ -448,22 +448,16 @@ test('appearance library previews every preset and scene without changing the ac
 })
 
 test('appearance keeps actions accessible at the minimum window size and applies the chosen preset', { tag: '@settings.appearance' }, async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.goto('/')
   await openSettings(page)
   await settings(page).getByRole('button', { name: '管理外观' }).press('Enter')
   const dialog = page.getByRole('dialog', { name: '管理外观' })
-  const library = dialog.getByRole('button', { name: '主题库' })
-  await library.press('Enter')
-  const drawer = page.getByRole('dialog', { name: '主题库' })
-  await expect(drawer.getByRole('searchbox')).toHaveCount(0)
-  await drawer.getByText('燕麦橙光').click()
-  await expect(library).toBeFocused()
+  const library = dialog.locator('.library-host')
+  await expect(library).toBeInViewport()
+  await expect(library.getByRole('searchbox')).toHaveCount(0)
+  await library.getByText('燕麦橙光').click()
   await expect(dialog.locator('.scene')).toHaveAttribute('data-aye-swatch', 'oat')
-  await library.press('Enter')
-  await expect(drawer.locator('.option input:checked + .sample')).toBeInViewport({ ratio: 1 })
-  await page.keyboard.press('Escape')
-  await expect(library).toBeFocused()
+  await expect(library.locator('.option input:checked + .sample')).toBeInViewport({ ratio: 1 })
   const save = dialog.getByRole('button', { name: '保存外观' })
   await expect(save).toBeInViewport()
   await save.click()
@@ -494,7 +488,7 @@ test('nested appearance confirmations keep natural heights, keyboard focus and u
     expect(layout.buttons).toHaveLength(name === '恢复当前外观？' ? 2 : 3)
     expect(layout.buttons.every(height => height >= 28 && height <= 48)).toBe(true)
   }
-  for (const viewport of [{ width: 1280, height: 900 }, { width: 700, height: 600 }]) {
+  for (const viewport of [{ width: 1280, height: 900 }, minimumViewport]) {
     await page.setViewportSize(viewport)
     await launch.click()
     const field = editor.locator('.hex')
@@ -557,8 +551,8 @@ test('large English labels fit the appearance panels around both layout breakpoi
   await page.getByRole('button', { name: 'Manage appearance' }).click()
   const editor = page.locator('dialog.appearance')
   await expect(editor.locator('.scene')).toHaveCSS('font-size', '18px')
-  for (const width of [700, 970, 1002, 1130, 1440]) {
-    await page.setViewportSize({ width, height: 600 })
+  for (const width of [minimumViewport.width, 1280, 1440, 1600]) {
+    await page.setViewportSize({ width, height: minimumViewport.height })
     await expect(editor.getByRole('button', { name: 'Save appearance' })).toBeInViewport()
     for (const tab of await editor.getByRole('tab').all()) {
       await tab.click()

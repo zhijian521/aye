@@ -5,18 +5,11 @@ import type { GoalRecord } from '../../../contracts/goals'
 import { formatDateKey, t } from '../../../localization'
 import { IconButton, vTooltip } from '../../../ui'
 import { TrashIcon } from '../../../ui/icons'
-import { formatHundredths } from './progress'
+import { adjustmentBalances, formatHundredths } from './progress'
 
 const props = defineProps<{ record: GoalRecord }>()
 const emit = defineEmits<{ remove: [id: string] }>()
-const rows = computed(() => {
-  let balance = props.record.progressHundredths
-  return props.record.adjustments.map(item => {
-    const row = { ...item, balance }
-    balance -= item.deltaHundredths
-    return row
-  })
-})
+const rows = computed(() => adjustmentBalances(props.record))
 </script>
 
 <template>

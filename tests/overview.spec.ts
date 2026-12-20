@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { minimumViewport } from './fixtures/desktop-viewport'
 
 import type { EarningsEntry, PointCardMonth } from '../src/contracts/earnings'
 import { buildOverview, buildRecentWeek, recentOverviewRanges } from '../src/features/fantasy-assistant/overview/overview'
@@ -64,7 +65,7 @@ test('overview displays signed chart values, keyboard-readable data, and links t
       __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
     })
   })
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' }).click()

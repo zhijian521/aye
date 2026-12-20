@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { minimumViewport } from './fixtures/desktop-viewport'
 import type { Page } from '@playwright/test'
 import type { HabitBoard, HabitCloudChange } from '../src/contracts/habits'
 
@@ -19,7 +20,6 @@ async function newHabit(page: Page, title: string, period: string, unit: string,
 }
 
 test('tracks daily minutes, weekly counts and monthly counts across local calendar boundaries', async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 6, 12)) // Sunday
   await page.goto('/')
@@ -41,11 +41,13 @@ test('tracks daily minutes, weekly counts and monthly counts across local calend
   await expect(swim.getByText('每月 2 次')).toBeVisible()
   const cards = page.getByRole('region', { name: '习惯目标' }).getByRole('article')
   const columns = () => cards.evaluateAll(items => new Set(items.map(item => item.getBoundingClientRect().x)).size)
-  await page.setViewportSize({ width: 800, height: 720 })
+  const grid = page.getByRole('region', { name: '习惯目标' })
+  await grid.evaluate(node => { node.style.maxInlineSize = '410px' })
   await expect.poll(columns).toBe(1)
-  await page.setViewportSize({ width: 1440, height: 720 })
+  await grid.evaluate(node => { node.style.removeProperty('max-inline-size') })
+  await page.setViewportSize({ width: 1440, height: 900 })
   await expect.poll(columns).toBe(3)
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await expect.poll(columns).toBe(2)
 
   const recordOnce = exercise.getByRole('button', { name: '记 1 次：锻炼' })
@@ -132,7 +134,6 @@ test('tracks daily minutes, weekly counts and monthly counts across local calend
 })
 
 test('shows shared habits in today and previews the next seven days without future check-ins', async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 27, 12)) // Sunday, just before the year rolls over.
   await page.goto('/')
@@ -274,7 +275,6 @@ async function requestHabitDeletion(page: Page, title: string) {
 }
 
 test('confirms deletion in the habit editor and restores focus in a narrow window', async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 600 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
@@ -405,7 +405,7 @@ test('imports habits and syncs check-ins and deletions across devices after reco
   let cloud: HabitBoard = { revision: 0, habits: [] }
   let offline = false
   const configure = async (client: Page, canDisconnect = false) => {
-    await client.setViewportSize({ width: 700, height: 600 })
+    await client.setViewportSize(minimumViewport)
     await client.emulateMedia({ reducedMotion: 'reduce' })
     await client.route('**/api/v1/login', route => route.fulfill({
       json: { token: 'a'.repeat(43), user: { id: 'reader', username: 'reader', nickname: '读者', role: 'member' } },
@@ -646,7 +646,7 @@ test('habit delta pages retry as one revision and lost check-in receipts do not 
   let changedDuringFirstPage = false
   let loseReceipt = true
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
-  await page.setViewportSize({ width: 700, height: 600 })
+  await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/api/v1/login', route => route.fulfill({
     json: { token: 'a'.repeat(43), user: { id: 'reader', username: 'reader', nickname: '读者', role: 'member' } },

@@ -33,6 +33,8 @@ fn main() {
     builder
         .setup(|app| {
             window_layout::show_main(app)?;
+            #[cfg(windows)]
+            earnings::online::start(app.handle());
             Ok(())
         })
         .manage(agent::EngineSelection::default())
@@ -134,6 +136,7 @@ fn main() {
             earnings::backup::restore_earnings_backup,
             earnings::save_earnings_entry,
             earnings::correct_earnings_entry,
+            earnings::remove_earnings_entry,
             earnings::activity::list_quick_items,
             earnings::activity::save_quick_item,
             earnings::activity::list_point_cards,

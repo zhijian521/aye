@@ -1,8 +1,23 @@
 import { ref, shallowRef } from 'vue'
 
+import type { PricePoint } from '../../../contracts/economy'
 import type { EarningsEntry, EarningsStore, PointCardChange, QuickItem } from '../../../contracts/earnings'
 
-export type QuickWrite = { preset: QuickItem; entry?: EarningsEntry } | { preset?: undefined; entry: EarningsEntry }
+export interface QuickDraft {
+  kind: 'fixed' | 'variable' | 'custom'
+  item?: { id: string; name: string; image?: string }
+  preset?: QuickItem
+  reference?: PricePoint
+}
+export interface SavedDraft {
+  draft: QuickDraft
+  name: string
+  price: string
+  quantity: string
+  update: boolean
+  roles: string[]
+}
+export type QuickWrite = { preset: QuickItem; entry?: EarningsEntry; expected?: number } | { preset?: undefined; entry: EarningsEntry }
 
 function writeState<T>() {
   return { pending: shallowRef<T>(), busy: ref(false), error: ref('') }
@@ -14,6 +29,8 @@ function createLedgerWrites() {
     correction: writeState<EarningsEntry>(),
     quick: writeState<QuickWrite>(),
     cards: writeState<PointCardChange>(),
+    draft: shallowRef<SavedDraft>(),
+    removing: ref(false),
     restoring: ref(false),
   }
 }

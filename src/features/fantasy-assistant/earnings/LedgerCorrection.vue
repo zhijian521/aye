@@ -2,9 +2,11 @@
 import { computed, ref, watch } from 'vue'
 
 import type { EarningsEntry, EarningsStore, PointCardRole } from '../../../contracts/earnings'
-import { Button, Checkbox, DateTimeField, Dialog, SelectField, TextField } from '../../../ui'
-import { allocateQuickCoins, createEarningsEntry, ledgerErrorMessage, MAX_EARNINGS_NOTE_LENGTH, MAX_SPLIT_ROLES, numberFormat, positiveInteger, validName } from './earnings-ledger'
+import { Button, Checkbox, DateTimeField, Dialog, TextField } from '../../../ui'
+import { allocateQuickCoins, createEarningsEntry, ledgerErrorMessage, MAX_EARNINGS_NOTE_LENGTH, MAX_SPLIT_ROLES, positiveInteger, validName } from './earnings-ledger'
 import { useLedgerWrites } from './ledger-writes'
+import { coinText } from './ledger-report'
+import { t } from '../../../localization'
 
 const props = defineProps<{ store: EarningsStore; entry?: EarningsEntry; roles: readonly PointCardRole[] }>()
 const emit = defineEmits<{ corrected: []; reload: [] }>()
@@ -51,9 +53,9 @@ async function save() {
     if (!source) return
     const result = createEarningsEntry({ id: source.id, occurredOn: date.value, direction: direction.value,
       amountCoinsText: quick.value ? String(total.value) : amount.value, note: note.value })
-    if ('error' in result) { error.value = '请检查日期、收支方向、金额和备注。'; return }
+    if ('error' in result) { error.value = t('fantasy.ledger.checkEditFields'); return }
     if (quick.value && (!validName(name.value.trim()) || roleIds.value.length > total.value)) {
-      error.value = '请输入有效的物品名称，并确保每个选中角色至少分得 1 币。'
+      error.value = t('fantasy.ledger.shareInvalid')
       return
     }
     const ids = roleIds.value
@@ -77,7 +79,7 @@ async function save() {
     } else {
       const known = ledgerErrorMessage(cause)
       if (known) pending.value = undefined
-      error.value = known || '保存结果尚未确认，重试不会重复修改。'
+      error.value = known || t('fantasy.ledger.editUnconfirmed')
     }
   } finally {
     busy.value = false
@@ -92,33 +94,33 @@ function abandon() {
 </script>
 
 <template>
-  <Dialog v-model:open="open" title="更正收益流水" description="修改这一笔已保存的账目，不更改固定物品单价。" :dismissible="!locked">
+  <Dialog :close-label="t('common.closeDialog')" v-model:open="open" :title="t('fantasy.ledger.correct')" :description="t('fantasy.ledger.correctHint')" :dismissible="!locked">
     <form v-if="open" class="earnings-form earnings-correction" @submit.prevent="save">
       <fieldset class="earnings-fields" :disabled="locked">
-        <DateTimeField label="发生日期" v-model="date" type="date" required autofocus />
-        <SelectField v-model="direction" label="收支方向" :options="[{ value: 'income', label: '收入' }, { value: 'expense', label: '支出' }]" />
+        <DateTimeField :label="t('fantasy.ledger.occurred')" v-model="date" type="date" required autofocus />
+        <span v-if="direction === 'expense'">{{ t('fantasy.ledger.expenseLabel') }}</span>
         <template v-if="quick">
-          <TextField v-model="name" label="物品名称" maxlength="60" required />
-          <TextField v-model="price" label="单价（梦幻币）" inputmode="numeric" required />
-          <TextField v-model="quantity" label="数量" inputmode="numeric" required />
+          <TextField v-model="name" :label="t('fantasy.ledger.name')" maxlength="60" required />
+          <TextField v-model="price" :label="t('fantasy.ledger.priceField')" inputmode="numeric" required />
+          <TextField v-model="quantity" :label="t('fantasy.ledger.count')" inputmode="numeric" required />
           <details v-if="roles.length">
-            <summary>归属角色（{{ roleIds.length }} 人）</summary>
+            <summary>{{ t('fantasy.ledger.assigned', { n: roleIds.length }) }}</summary>
             <div class="earnings-actions">
               <Checkbox v-for="role in roles" :key="role.id" :label="role.name" :model-value="roleIds.includes(role.id)"
                 :disabled="(role.unavailable || roleIds.length >= MAX_SPLIT_ROLES) && !roleIds.includes(role.id)" @update:model-value="toggleRole(role.id, $event)" />
             </div>
           </details>
-          <p v-if="preview.length">{{ preview.map((share) => `${roleLabel(share.id)}：${numberFormat.format(share.amountCoins)} 币`).join(' · ') }}</p>
+          <p v-if="preview.length">{{ preview.map((share) => t('fantasy.ledger.shareLine', { name: roleLabel(share.id), amount: coinText(share.amountCoins) })).join(' · ') }}</p>
         </template>
         <template v-else>
-          <TextField v-model="amount" label="金额（梦幻币）" inputmode="numeric" required />
+          <TextField v-model="amount" :label="t('fantasy.ledger.amountField')" inputmode="numeric" required />
         </template>
-        <TextField v-model="note" label="备注" :maxlength="MAX_EARNINGS_NOTE_LENGTH" />
+        <TextField v-model="note" :label="t('fantasy.ledger.comment')" :maxlength="MAX_EARNINGS_NOTE_LENGTH" />
       </fieldset>
       <p v-if="error" class="earnings-feedback" role="alert">{{ error }}</p>
       <div class="earnings-actions">
-        <Button variant="primary" type="submit" :loading="busy" :disabled="restoring">{{ pending ? '重试保存更正' : '保存更正' }}</Button>
-        <Button v-if="pending" :disabled="busy" @click="abandon">放弃重试并核对流水</Button>
+        <Button variant="primary" type="submit" :loading="busy" :disabled="restoring">{{ pending ? t('fantasy.ledger.retryEdit') : t('fantasy.ledger.saveEdit') }}</Button>
+        <Button v-if="pending" :disabled="busy" @click="abandon">{{ t('fantasy.ledger.checkEdit') }}</Button>
       </div>
     </form>
   </Dialog>

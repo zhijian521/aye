@@ -65,7 +65,7 @@ async function submit() {
       error.value = t('fantasy.market.invalidTotal')
       return
     }
-    entry = { ...result.entry, quick: { name: point.name, quantity: Number(quantity.value), unitCoins: Number(price.value),
+    entry = { ...result.entry, recordedAt: Date.now(), quick: { name: point.name, quantity: Number(quantity.value), unitCoins: Number(price.value),
       ...(roleId.value ? { roleId: roleId.value } : {}) } }
     pending.value = { entry }
   }

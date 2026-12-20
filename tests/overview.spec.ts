@@ -77,8 +77,9 @@ test('overview displays signed chart values, keyboard-readable data, and links t
   const entry = page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手', exact: true })
   await entry.click()
   await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '收益账本' }).click()
-  await expect(page.getByRole('region', { name: '今日收益' }).getByText('±0 笔', { exact: true })).toBeVisible()
-  await expect(page.getByRole('region', { name: '今日在线' }).getByText(/^昨日 /).first()).toBeVisible()
+  const summary = page.getByRole('region', { name: '今日收益' })
+  await expect(summary.getByText('0 件', { exact: true })).toBeVisible()
+  await expect(summary.getByRole('button', { name: /在线时长/ })).toBeEnabled()
   const previousReads = new Map(monthReads)
   for (const direction of ['income', 'expense'] as const) {
     recent.push({ id: direction, direction, occurredOn: today(direction === 'income' ? -1 : 0), amountCoins: 100,

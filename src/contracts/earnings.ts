@@ -14,6 +14,7 @@ export interface EarningsEntry {
   readonly note: string
   readonly quick?: QuickEntry
   readonly revision?: number
+  readonly recordedAt?: number
 }
 
 export interface QuickItem {
@@ -33,6 +34,7 @@ export interface LedgerProfile {
   name: string
   server: string
   revision: number
+  hasGameId?: boolean
 }
 
 export interface RoleLink {
@@ -48,9 +50,15 @@ export interface PointCardSession {
   readonly seconds: number | null
   readonly unitCoins: number
   readonly costCoins: number | null
+  readonly automatic?: boolean
+  readonly unbilled?: boolean
+  readonly lastSeen?: number
 }
 
 export interface PointCardMonth {
+  readonly automatic?: boolean
+  readonly billingPaused?: boolean
+  readonly watchFailed?: boolean
   readonly profiles?: readonly LedgerProfile[] | null
   readonly roleLinks?: readonly RoleLink[]
   readonly usage?: Readonly<Record<string, number>> | null
@@ -60,6 +68,8 @@ export interface PointCardMonth {
 }
 
 export type PointCardChange =
+  | { type: 'automatic'; enabled: boolean }
+  | { type: 'billing'; enabled: boolean; occurredOn: string }
   | { type: 'unlink-role'; roleId: string; previous: string }
   | { type: 'link-role'; request: RoleLink & { revision: number; previous?: string; create: boolean } }
   | { type: 'set-price'; unitCoins: number }
@@ -69,11 +79,12 @@ export type PointCardChange =
 
 export interface EarningsStore {
   listMonth(month: string): Promise<readonly EarningsEntry[]>
-  listQuickEntriesForDay(day: string): Promise<readonly EarningsEntry[]>
-  saveEntry(entry: EarningsEntry, preset?: QuickItem): Promise<void>
+  listQuickEntriesForDay(day: string, includeManual?: boolean): Promise<readonly EarningsEntry[]>
+  saveEntry(entry: EarningsEntry, preset?: QuickItem, expected?: number): Promise<void>
+  removeEntry(entry: EarningsEntry): Promise<void>
   correctEntry(replacement: EarningsEntry): Promise<EarningsEntry>
   listQuickItems(): Promise<readonly QuickItem[]>
-  saveQuickItem(item: QuickItem): Promise<void>
+  saveQuickItem(item: QuickItem, expected?: number): Promise<void>
   listPointCards(month: string, includeUsage?: boolean): Promise<PointCardMonth>
   changePointCards(change: PointCardChange): Promise<void>
   exportBackup(): Promise<string>

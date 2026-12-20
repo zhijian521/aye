@@ -370,11 +370,11 @@
 ## fantasy.earnings · 收益流水与点卡
 
 - [docs/modules/fantasy.md](fantasy.md)
-- 入口 · [src/features/fantasy-assistant/earnings/](../../src/features/fantasy-assistant/earnings)
+- 入口 · [src/features/fantasy-assistant/earnings/](../../src/features/fantasy-assistant/earnings) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue)
 - 快测 · [tests/earnings-ledger.spec.ts](../../tests/earnings-ledger.spec.ts) · [tests/earnings-workbench.spec.ts](../../tests/earnings-workbench.spec.ts) · `@fantasy.earnings`
 - 指定模块验证 · `web:fantasy.earnings`
 - 关联模块 · fantasy.economy、fantasy.goals、fantasy.overview
-- 共用金额、日期和格式规则联测经营、目标与总览。
+- 速记与行情联测，核对角色分账、计时、点卡、备份和台账统计。共用金额与日期规则联测目标及总览。
 
 ## fantasy.economy · 经营、库存与物价
 

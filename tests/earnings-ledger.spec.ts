@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
 
 import { createEarningsEntry, summarizeEarningsMonth } from '../src/features/fantasy-assistant/earnings/earnings-ledger'
-import type { EarningsEntry } from '../src/contracts/earnings'
+import { harvestRows, ledgerCoins, rankHarvest, receiptGroups, recordedTime, reportSeries, summarizeOnlineDay } from '../src/features/fantasy-assistant/earnings/ledger-report'
+import type { EarningsEntry, PointCardSession } from '../src/contracts/earnings'
 
 const draft = { id: 'entry-1', occurredOn: '2024-02-29', direction: 'income', amountCoinsText: '46000' }
 
@@ -53,4 +54,43 @@ test('monthly aggregation is exact even when the sum exceeds safe integer range'
   const second = entry({ id: 'large-2', amountCoinsText })
   expect(first.amountCoins).toBe(Number.MAX_SAFE_INTEGER)
   expect(summarizeEarningsMonth([first, second], '2024-02').netCoins).toBe(18014398509481982n)
+})
+
+test('report counts income and unique physical items, allocates the coin remainder once and keeps prices separate', () => {
+  const quick = { name: '金刚石', quantity: 1, unitCoins: 100, splitRoleIds: ['a', 'b', 'c'] }
+  const first = { ...entry({ amountCoinsText: '100' }), quick }
+  const rows = [first, { ...first, id: 'second' }, { ...first, id: 'third', quick: { ...quick, unitCoins: 110 }, amountCoins: 110 },
+    { ...first, id: 'coins', quick: { name: '金币', quantity: 1, unitCoins: 100 } },
+    entry({ direction: 'expense' }), entry({ id: 'manual', amountCoinsText: '6' })]
+  const all = harvestRows(rows, '')
+  expect(all).toHaveLength(5)
+  expect(rankHarvest(all, 'amount')).toEqual([{ name: '金刚石', quantity: 3n, amount: 310n }])
+  expect(receiptGroups(all, true).map(r => r.amount)).toEqual([200n, 110n, 100n, 6n])
+  expect(['a', 'b', 'c'].map(id => harvestRows([first], id)[0].amount)).toEqual([34n, 33n, 33n])
+  expect(harvestRows(rows, ':unassigned')).toHaveLength(2)
+  expect(recordedTime(first)).toBe('')
+  expect(recordedTime({ ...first, recordedAt: new Date(2024, 1, 29, 3, 5).getTime() })).toBe('03:05')
+})
+
+test('report splits at local midnight, keeps the original rounding and stops billing at the last confirmed detection', () => {
+  const midnight = new Date(2025, 1, 1).getTime()
+  const session: PointCardSession = { id: 's', occurredOn: '2025-01-31', roleId: 'one', unitCoins: 1,
+    startedAt: midnight - 300000, seconds: 600, costCoins: 1 }
+  const days = ['2025-01-31', '2025-02-01']
+  const series = reportSeries(days, [], [session], midnight + 600000)
+  expect(series.map(d => d.seconds)).toEqual([300, 300])
+  expect(series.map(d => d.cost)).toEqual([1n, 0n])
+  const active = { ...session, seconds: null, costCoins: null, automatic: true, lastSeen: midnight + 60000, unitCoins: 15000 }
+  const paused = { ...session, id: 'pause', startedAt: null, unbilled: true, costCoins: 0 }
+  expect(summarizeOnlineDay([active, paused], days[0], midnight + 600000)).toEqual({ seconds: 900, cost: 7500n })
+  expect(summarizeOnlineDay([active, paused], days[1], midnight + 600000)).toEqual({ seconds: 60, cost: 1500n })
+})
+
+test('the ledger uses compact hundreds of millions only for display and keeps signed coin precision', () => {
+  expect(ledgerCoins(9_999)).toBe('9,999 币')
+  expect(ledgerCoins(99_999_999n)).toBe('9,999.9999 万')
+  expect(ledgerCoins(100_000_000)).toBe('1 亿')
+  expect(ledgerCoins(166_600_000n)).toBe('1.67 亿')
+  expect(ledgerCoins(-120_000_000n)).toBe('−1.2 亿')
+  expect(ledgerCoins(12_345_678_901_234_567n)).toBe('123,456,789.01 亿')
 })

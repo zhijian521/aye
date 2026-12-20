@@ -6,11 +6,14 @@ export const desktopEarningsStore: EarningsStore = {
   listMonth(month) {
     return invoke('list_earnings_month', { month })
   },
-  listQuickEntriesForDay(day) {
-    return invoke('list_quick_entries_for_day', { day })
+  listQuickEntriesForDay(day, includeManual) {
+    return invoke('list_quick_entries_for_day', { day, includeManual })
   },
-  saveEntry(entry, preset) {
-    return invoke('save_earnings_entry', { entry, preset })
+  saveEntry(entry, preset, expected) {
+    return invoke('save_earnings_entry', { entry, preset, expected })
+  },
+  removeEntry(entry) {
+    return invoke('remove_earnings_entry', { entry })
   },
   correctEntry(replacement) {
     return invoke('correct_earnings_entry', { replacement })
@@ -18,8 +21,8 @@ export const desktopEarningsStore: EarningsStore = {
   listQuickItems() {
     return invoke('list_quick_items')
   },
-  saveQuickItem(item) {
-    return invoke('save_quick_item', { item })
+  saveQuickItem(item, expected) {
+    return invoke('save_quick_item', { item, expected })
   },
   listPointCards(month, includeUsage) {
     return invoke('list_point_cards', { month, includeUsage })

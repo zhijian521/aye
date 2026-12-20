@@ -1,6 +1,8 @@
 pub mod activity;
 pub mod backup;
 mod links;
+#[cfg(windows)]
+pub mod online;
 
 use std::{collections::HashSet, fs, path::Path, time::Duration};
 
@@ -9,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{async_runtime::spawn_blocking, AppHandle, Manager};
 
 const FILE_NAME: &str = "earnings.sqlite3";
-const SCHEMA_VERSION: i64 = 6;
+const SCHEMA_VERSION: i64 = 7;
 
 pub(crate) fn attach_ledger(db: &Connection, directory: &Path) -> Result<()> {
     let path = directory.join(FILE_NAME);
@@ -32,6 +34,8 @@ pub struct Entry {
     direction: Direction,
     amount_coins: i64,
     note: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recorded_at: Option<i64>,
     #[serde(default, skip_serializing_if = "is_initial_revision")]
     revision: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -74,6 +78,7 @@ pub enum LedgerError {
     UnsupportedSchema,
     EntryConflict,
     NameTaken,
+    PriceConflict,
     RoleActive,
     LinkConflict,
     ProfileUnavailable,
@@ -142,6 +147,12 @@ fn is_initial_revision(value: &u32) -> bool {
 }
 
 fn validate(entry: &Entry) -> Result<()> {
+    if entry
+        .recorded_at
+        .is_some_and(|time| !(0..=253402300799999).contains(&time))
+    {
+        return Err(LedgerError::InvalidInput);
+    }
     if !valid_id(&entry.id)
         || !valid_day(&entry.occurred_on)
         || !(1..=MAX_COINS).contains(&entry.amount_coins)
@@ -177,7 +188,7 @@ fn open(path: &Path) -> Result<Connection> {
     let version = db.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))?;
     match version {
         SCHEMA_VERSION => return Ok(db),
-        0..=5 => {}
+        0..=6 => {}
         _ => return Err(LedgerError::UnsupportedSchema),
     }
 
@@ -227,6 +238,27 @@ fn open(path: &Path) -> Result<Connection> {
             character_id TEXT NOT NULL UNIQUE
         ) STRICT;",
         )?;
+    }
+    if locked_version < 7 {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS ledger_timing (
+                id INTEGER PRIMARY KEY CHECK(id=1),
+                automatic INTEGER NOT NULL DEFAULT 0, billing INTEGER NOT NULL DEFAULT 1
+             ) STRICT;
+             INSERT OR IGNORE INTO ledger_timing(id) VALUES(1);
+             CREATE TABLE IF NOT EXISTS session_modes (
+                id TEXT PRIMARY KEY NOT NULL REFERENCES point_card_sessions(id) ON DELETE CASCADE,
+                automatic INTEGER NOT NULL, billing INTEGER NOT NULL, last_seen INTEGER
+             ) STRICT;
+             CREATE TABLE IF NOT EXISTS timer_pauses (
+                role_id TEXT PRIMARY KEY NOT NULL REFERENCES point_card_roles(id) ON DELETE CASCADE,
+                last_seen INTEGER NOT NULL
+             ) STRICT;
+             CREATE TABLE IF NOT EXISTS ledger_times (
+                id TEXT PRIMARY KEY NOT NULL REFERENCES earnings_entries(id) ON DELETE CASCADE,
+                recorded_at INTEGER NOT NULL
+             ) STRICT;",
+        )?;
         tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     }
     tx.commit()?;
@@ -240,7 +272,7 @@ fn list_month(db: &Connection, month: &str) -> Result<Vec<Entry>> {
     list_range(db, &format!("{month}-01"), &format!("{month}-31"), false)
 }
 
-const ENTRY_COLUMNS: &str = "id, occurred_on, direction, amount_coins, note, quick_name, quick_unit_coins, quick_quantity, quick_role_id, revision, split_role_ids";
+const ENTRY_COLUMNS: &str = "id, occurred_on, direction, amount_coins, note, quick_name, quick_unit_coins, quick_quantity, quick_role_id, revision, split_role_ids, (SELECT recorded_at FROM ledger_times t WHERE t.id=earnings_entries.id)";
 
 fn read_entry(row: &Row<'_>) -> rusqlite::Result<Entry> {
     let direction = match row.get::<_, String>(2)?.as_str() {
@@ -273,6 +305,7 @@ fn read_entry(row: &Row<'_>) -> rusqlite::Result<Entry> {
         amount_coins: row.get(3)?,
         note: row.get(4)?,
         revision: row.get(9)?,
+        recorded_at: row.get(11)?,
         quick,
     })
 }
@@ -299,10 +332,20 @@ fn save(db: &mut Connection, entry: &Entry) -> Result<()> {
     save_with_preset(db, entry, None)
 }
 
+#[cfg(test)]
 fn save_with_preset(
     db: &mut Connection,
     entry: &Entry,
     preset: Option<&activity::QuickItem>,
+) -> Result<()> {
+    save_checked(db, entry, preset, None)
+}
+
+fn save_checked(
+    db: &mut Connection,
+    entry: &Entry,
+    preset: Option<&activity::QuickItem>,
+    expected: Option<i64>,
 ) -> Result<()> {
     validate(entry)?;
     if entry.revision != 0 {
@@ -321,6 +364,7 @@ fn save_with_preset(
     if insert_entry(&tx, entry, preset.map(activity::QuickItem::id))? {
         links::check_new_roles(&tx, entry.quick.as_ref(), None)?;
         if let Some(preset) = preset {
+            activity::check_price(&tx, preset, expected)?;
             activity::upsert_item(&tx, preset)?;
         }
     }
@@ -363,8 +407,23 @@ fn insert_entry(db: &Connection, entry: &Entry, preset_id: Option<&str>) -> Resu
             values,
             |row| row.get(0),
         )?;
-        if !matches {
+        let recorded_at = db
+            .query_row(
+                "SELECT recorded_at FROM ledger_times WHERE id=?1",
+                [&entry.id],
+                |row| row.get::<_, i64>(0),
+            )
+            .optional()?;
+        if !matches || recorded_at != entry.recorded_at {
             return Err(LedgerError::EntryConflict);
+        }
+    }
+    if inserted != 0 {
+        if let Some(time) = entry.recorded_at {
+            db.execute(
+                "INSERT INTO ledger_times VALUES(?1,?2)",
+                params![entry.id, time],
+            )?;
         }
     }
     Ok(inserted != 0)
@@ -398,6 +457,7 @@ fn correct(db: &mut Connection, mut replacement: Entry) -> Result<Entry> {
         )
         .optional()?
         .ok_or(LedgerError::EntryConflict)?;
+    replacement.recorded_at = original.recorded_at;
     if original.quick.is_some() != replacement.quick.is_some() {
         return Err(LedgerError::InvalidInput);
     }
@@ -422,6 +482,31 @@ fn correct(db: &mut Connection, mut replacement: Entry) -> Result<Entry> {
             quick.map(|item| item.quantity), quick.and_then(|item| item.role_id.as_deref()), replacement.revision, split])?;
     tx.commit()?;
     Ok(replacement)
+}
+
+fn remove_entry(db: &mut Connection, entry: &Entry) -> Result<()> {
+    validate(entry)?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let stored = tx
+        .query_row(
+            &format!("SELECT {ENTRY_COLUMNS} FROM earnings_entries WHERE id = ?1"),
+            [&entry.id],
+            read_entry,
+        )
+        .optional()?;
+    if let Some(current) = stored {
+        if &current != entry {
+            return Err(LedgerError::EntryConflict);
+        }
+        tx.execute("DELETE FROM earnings_entries WHERE id=?1", [&entry.id])?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn remove_earnings_entry(app: AppHandle, entry: Entry) -> Result<()> {
+    use_ledger(app, move |db| remove_entry(db, &entry)).await
 }
 
 #[tauri::command]
@@ -460,11 +545,18 @@ pub async fn list_earnings_month(app: AppHandle, month: String) -> Result<Vec<En
 }
 
 #[tauri::command]
-pub async fn list_quick_entries_for_day(app: AppHandle, day: String) -> Result<Vec<Entry>> {
+pub async fn list_quick_entries_for_day(
+    app: AppHandle,
+    day: String,
+    include_manual: Option<bool>,
+) -> Result<Vec<Entry>> {
     if !valid_day(&day) {
         return Err(LedgerError::InvalidInput);
     }
-    use_ledger(app, move |db| list_range(db, &day, &day, true)).await
+    use_ledger(app, move |db| {
+        list_range(db, &day, &day, !include_manual.unwrap_or(false))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -472,12 +564,13 @@ pub async fn save_earnings_entry(
     app: AppHandle,
     entry: Entry,
     preset: Option<activity::QuickItem>,
+    expected: Option<i64>,
 ) -> Result<()> {
     use_ledger(app, move |db| {
         if entry.quick.is_some() {
             links::attach(db)?;
         }
-        save_with_preset(db, &entry, preset.as_ref())
+        save_checked(db, &entry, preset.as_ref(), expected)
     })
     .await
 }
@@ -522,6 +615,7 @@ mod tests {
             direction: Direction::Income,
             amount_coins: amount,
             note: "Synthetic".into(),
+            recorded_at: None,
             revision: 0,
             quick: None,
         }
@@ -719,6 +813,38 @@ mod tests {
         );
         assert_eq!(activity::list_items(&db).unwrap(), vec![conflict]);
         assert_eq!(list_month(&db, "2024-02"), Ok(vec![row]));
+    }
+
+    #[test]
+    fn stale_price_rolls_back_and_removal_checks_the_whole_receipt() {
+        let mut db = open(Path::new(":memory:")).unwrap();
+        let mut row = quick_entry("new-entry", "2024-02-29", "Gem", 40);
+        row.recorded_at = Some(1709251200000);
+        let mut item = activity::QuickItem {
+            id: "preset".into(),
+            name: "Gem".into(),
+            unit_coins: 30,
+        };
+        activity::upsert_item(&db, &item).unwrap();
+        item.unit_coins = 40;
+        assert_eq!(
+            save_checked(&mut db, &row, Some(&item), Some(15)),
+            Err(LedgerError::PriceConflict)
+        );
+        assert!(list_month(&db, "2024-02").unwrap().is_empty());
+        save_checked(&mut db, &row, Some(&item), Some(30)).unwrap();
+        save_checked(&mut db, &row, Some(&item), Some(30)).unwrap();
+        let mut stored = list_month(&db, "2024-02").unwrap().pop().unwrap();
+        assert_eq!(stored, row);
+        stored.note = "changed".into();
+        assert_eq!(
+            remove_entry(&mut db, &stored),
+            Err(LedgerError::EntryConflict)
+        );
+        remove_entry(&mut db, &row).unwrap();
+        remove_entry(&mut db, &row).unwrap();
+        assert!(list_month(&db, "2024-02").unwrap().is_empty());
+        assert_eq!(activity::list_items(&db).unwrap(), vec![item]);
     }
 
     #[test]

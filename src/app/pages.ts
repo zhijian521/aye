@@ -555,7 +555,7 @@ export function createWorkspacePages({
         if (selection === 'settings') return h(AssistantSettings, {
           title: label, alarms, desktopBackup: desktop ? desktopAssistantBackup : undefined,
         })
-        return h(EarningsPage, { store: desktop ? desktopEarningsStore : undefined, reference: quickReference.value, onClearReference: () => { quickReference.value = undefined } })
+        return h(EarningsPage, { economy: desktop ? desktopEconomy : undefined, store: desktop ? desktopEarningsStore : undefined, reference: quickReference.value, onClearReference: () => { quickReference.value = undefined } })
       },
     },
     agent: {

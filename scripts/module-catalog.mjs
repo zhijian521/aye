@@ -123,7 +123,7 @@ export const moduleCatalog = [
   fantasy('fantasy.characters', '角色档案', ['characters/', '/src/shared/sortable-grid.ts'], '角色数据规则联测目标、养成计算和账本关联。', {
     files: ['characters'], docs: ['docs/modules/fantasy-character-data.md'], consumers: ['fantasy.goals', 'fantasy.growth', 'fantasy.earnings'],
   }),
-  fantasy('fantasy.earnings', '收益流水与点卡', ['earnings/'], '共用金额、日期和格式规则联测经营、目标与总览。', {
+  fantasy('fantasy.earnings', '收益流水与点卡', ['earnings/', 'FantasySummary.vue'], '速记与行情联测，核对角色分账、计时、点卡、备份和台账统计。共用金额与日期规则联测目标及总览。', {
     files: ['earnings-ledger', 'earnings-workbench'], consumers: ['fantasy.economy', 'fantasy.goals', 'fantasy.overview'],
   }),
   fantasy('fantasy.economy', '经营、库存与物价', ['economy/', 'FantasySummary.vue', '/src/shared/sortable-grid.ts'],

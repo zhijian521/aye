@@ -19,7 +19,7 @@ const exporting = ref(false)
 const feedback = ref('')
 const error = ref('')
 const maxBackupBytes = 16 * 1024 * 1024
-const canRestore = computed(() => ![writes.manual, writes.quick, writes.cards, writes.correction].some(({ busy, pending }) => busy.value || pending.value))
+const canRestore = computed(() => !writes.removing.value && ![writes.manual, writes.quick, writes.cards, writes.correction].some(({ busy, pending }) => busy.value || pending.value))
 const restoring = writes.restoring
 const busy = computed(() => exporting.value || restoring.value)
 
@@ -43,20 +43,20 @@ async function selectFile(selected: File | null) {
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(await selected.arrayBuffer())
     const backup = JSON.parse(text)
-    if (backup.format !== 'aye-earnings' || ![1, 2, 3].includes(backup.version)
+    if (backup.format !== 'aye-earnings' || ![1, 2, 3, 4].includes(backup.version)
       || !Array.isArray(backup.pointCards?.sessions) || (backup.version === 3 && !Array.isArray(backup.roleLinks))) {
       throw new Error('invalid-backup')
     }
-    const active = backup.pointCards.sessions.filter((s: { seconds: number | null }) => s.seconds === null).length
+    const active = backup.pointCards.sessions.filter((s: { seconds: number | null; automatic?: boolean }) => s.seconds === null && !s.automatic).length
     let summary = t('fantasy.link.legacyPreview', { active })
-    if (backup.version === 3) {
+    if (backup.version >= 3 && backup.roleLinks) {
       const cards = await props.store.listPointCards(today().slice(0, 7)).catch(() => undefined)
       const ids = new Set(cards?.profiles?.map(p => p.id))
       const missing = backup.roleLinks.filter((link: { characterId: string }) => !ids.has(link.characterId)).length
       summary = t('fantasy.link.preview', { active, count: backup.roleLinks.length, missing: cards?.profiles ? missing : '—' })
     }
     if (file.value !== selected) return
-    preview.value = summary
+    preview.value = backup.version === 4 ? summary + ' ' + t('fantasy.ledger.restoreTiming') : summary
     prepared.value = text
   } catch {
     if (file.value === selected) error.value = ledgerErrorMessage('invalid-backup')
@@ -77,9 +77,9 @@ async function exportBackup() {
     link.click()
     // 先让 WebView 接收下载，再释放地址。
     setTimeout(() => URL.revokeObjectURL(url), 1000)
-    feedback.value = '备份文件已交给下载，请确认文件已保存。'
+    feedback.value = t('fantasy.ledger.exported')
   } catch (cause) {
-    error.value = ledgerErrorMessage(cause) || '无法导出备份，请重试。'
+    error.value = ledgerErrorMessage(cause) || t('fantasy.ledger.exportError')
   } finally {
     exporting.value = false
   }
@@ -94,9 +94,9 @@ async function restoreBackup() {
     await props.store.restoreBackup(prepared.value)
     emit('restored')
     void selectFile(null)
-    feedback.value = '已恢复备份，本机账本已刷新。'
+    feedback.value = t('fantasy.ledger.restored')
   } catch (cause) {
-    error.value = ledgerErrorMessage(cause) || '未能确认恢复结果。请重新打开账本核对后再操作。'
+    error.value = ledgerErrorMessage(cause) || t('fantasy.ledger.restoreError')
   } finally {
     restoring.value = false
   }
@@ -104,22 +104,22 @@ async function restoreBackup() {
 </script>
 
 <template>
-  <Dialog v-model:open="open" title="账本备份与恢复" :dismissible="!busy">
-    <p class="earnings-feedback">备份包含所有收支、物品单价、角色和点卡记录。请把文件保存在可信的位置。</p>
+  <Dialog :close-label="t('common.closeDialog')" v-model:open="open" :title="t('fantasy.ledger.backupTitle')" :dismissible="!busy">
+    <p class="earnings-feedback">{{ t('fantasy.ledger.exportHint') }}</p>
     <div class="earnings-actions">
-      <Button :loading="exporting" :disabled="restoring" @click="exportBackup">导出 Aye 备份</Button>
+      <Button :loading="exporting" :disabled="restoring" @click="exportBackup">{{ t('fantasy.ledger.export') }}</Button>
     </div>
     <form class="earnings-form" @submit.prevent="restoreBackup">
-      <p class="earnings-feedback">恢复会替换当前账本，不会合并。建议先导出当前账本，只接受 Aye 的备份文件。</p>
-      <p v-if="!canRestore" class="earnings-feedback">请先处理未确认的记账、速记或点卡操作。</p>
-      <FileField :model-value="file" label="Aye 备份文件" accept=".json,application/json" :disabled="busy || !canRestore" @update:model-value="selectFile" />
+      <p class="earnings-feedback">{{ t('fantasy.ledger.restoreHint') }}</p>
+      <p v-if="!canRestore" class="earnings-feedback">{{ t('fantasy.ledger.resolvePending') }}</p>
+      <FileField :model-value="file" :label="t('fantasy.ledger.backupFile')" accept=".json,application/json" :disabled="busy || !canRestore" @update:model-value="selectFile" />
       <p v-if="preview" class="earnings-feedback" role="status">{{ preview }}</p>
       <label class="earnings-feedback">
         <input v-model="confirmed" type="checkbox" :disabled="!prepared || busy || !canRestore" />
-        我确认用此文件替换本机账本
+        {{ t('fantasy.ledger.confirmRestore') }}
       </label>
       <div class="earnings-actions">
-        <Button type="submit" variant="primary" :loading="restoring" :disabled="!confirmed || !canRestore || exporting">恢复备份</Button>
+        <Button type="submit" variant="primary" :loading="restoring" :disabled="!confirmed || !canRestore || exporting">{{ t('fantasy.ledger.restoreFile') }}</Button>
       </div>
     </form>
     <p v-if="error" role="alert" class="earnings-feedback">{{ error }}</p>

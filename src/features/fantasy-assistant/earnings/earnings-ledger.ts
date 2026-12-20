@@ -21,14 +21,6 @@ export function today(offset = 0, at = Date.now()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-export function dayChangePercent(current: number | bigint, previous: number | bigint) {
-  const before = Number(previous)
-  const after = Number(current)
-  if (!before || Math.sign(before) !== Math.sign(after)) return '—'
-  const percent = Math.round((after - before) / Math.abs(before) * 1000) / 10
-  return percent ? `${percent > 0 ? '+' : '−'}${Math.abs(percent)}%` : '±0%'
-}
-
 export function positiveInteger(text: string) {
   const value = Number(text)
   return /^[0-9]+$/.test(text.trim()) && Number.isSafeInteger(value) && value > 0 ? value : undefined
@@ -45,14 +37,15 @@ export function estimateCardCost(seconds: number, unitCoins: number) {
 
 export function ledgerErrorMessage(error: unknown) {
   if (error === 'link-conflict' || error === 'profile-unavailable') return t('fantasy.link.conflict')
-  if (error === 'invalid-backup') return '不是有效的 Aye 账本备份，原账本未修改。'
-  if (error === 'backup-too-large') return '备份超出 16 MiB，未进行操作。'
-  if (error === 'unsupported-schema') return '账本由其他版本创建，当前版本无法打开；原有数据未被覆盖。'
-  if (error === 'entry-conflict') return '记录编号冲突。请取消重试并核对历史后再操作。'
-  if (error === 'name-taken') return '该名称已存在。请选用已有项目或换一个名称。'
-  if (error === 'role-active') return '该角色已有进行中的计时，请刷新后使用已有记录。'
-  if (error === 'clock-error') return '系统时间早于上线时间，无法结束计时。请核对系统时间后重试。'
-  if (error === 'invalid-input') return '无法保存：请检查日期、名称和数值范围。'
+  if (error === 'invalid-backup') return t('fantasy.ledger.invalidBackup')
+  if (error === 'backup-too-large') return t('fantasy.ledger.backupSize')
+  if (error === 'unsupported-schema') return t('fantasy.ledger.schema')
+  if (error === 'price-conflict') return t('fantasy.ledger.priceConflict')
+  if (error === 'entry-conflict') return t('fantasy.ledger.entryConflict')
+  if (error === 'name-taken') return t('fantasy.ledger.nameTaken')
+  if (error === 'role-active') return t('fantasy.ledger.alreadyRunning')
+  if (error === 'clock-error') return t('fantasy.ledger.clockError')
+  if (error === 'invalid-input') return t('fantasy.ledger.invalidInput')
   return ''
 }
 

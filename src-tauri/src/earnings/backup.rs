@@ -10,7 +10,7 @@ use super::{
 };
 
 const BACKUP_FORMAT: &str = "aye-earnings";
-const BACKUP_VERSION: u32 = 3;
+const BACKUP_VERSION: u32 = 4;
 const MAX_BACKUP_BYTES: usize = 16 * 1024 * 1024;
 const FIRST_DAY: &str = "0001-01-01";
 const LAST_DAY: &str = "9999-12-31";
@@ -40,10 +40,13 @@ fn export(db: &mut Connection) -> Result<String> {
     // 恢复时按从早到晚插入，保留同一天流水的展示次序。
     entries.reverse();
     let role_links = links::list(&tx)?;
+    let point_cards = activity::read_cards(&tx, FIRST_DAY, LAST_DAY)?;
     let backup = Backup {
         format: BACKUP_FORMAT.into(),
-        version: if !role_links.is_empty() {
+        version: if point_cards.needs_v4() || entries.iter().any(|e| e.recorded_at.is_some()) {
             BACKUP_VERSION
+        } else if !role_links.is_empty() {
+            3
         } else if entries.iter().any(|entry| {
             entry.revision > 0
                 || entry
@@ -58,7 +61,7 @@ fn export(db: &mut Connection) -> Result<String> {
         entries,
         quick_presets,
         quick_items: activity::list_items(&tx)?,
-        point_cards: activity::read_cards(&tx, FIRST_DAY, LAST_DAY)?,
+        point_cards,
         role_links: (!role_links.is_empty()).then_some(role_links),
     };
     let text = serde_json::to_string(&backup).map_err(|_| LedgerError::StorageUnavailable)?;
@@ -75,7 +78,10 @@ fn restore(db: &mut Connection, text: &str) -> Result<()> {
     let mut backup: Backup = serde_json::from_str(text).map_err(|_| LedgerError::InvalidBackup)?;
     if backup.format != BACKUP_FORMAT
         || !(1..=BACKUP_VERSION).contains(&backup.version)
-        || (backup.version == 3) != backup.role_links.is_some()
+        || (backup.version < 4
+            && ((backup.version == 3) != backup.role_links.is_some()
+                || backup.point_cards.needs_v4()
+                || backup.entries.iter().any(|e| e.recorded_at.is_some())))
     {
         return Err(LedgerError::InvalidBackup);
     }
@@ -172,6 +178,30 @@ mod tests {
                 ]
             }
         })
+    }
+
+    #[test]
+    fn backup_v4_keeps_times_and_closes_automatic_sessions_at_last_seen() {
+        let mut db = super::super::open(Path::new(":memory:")).unwrap();
+        let mut data = fixture();
+        data["entries"][0]["recordedAt"] = json!(1709251200000i64);
+        data["pointCards"]["billingPaused"] = json!(true);
+        let active = &mut data["pointCards"]["sessions"][0];
+        active["automatic"] = json!(true);
+        active["unbilled"] = json!(true);
+        active["lastSeen"] = json!(1709251800000i64);
+        assert_eq!(
+            restore(&mut db, &data.to_string()),
+            Err(LedgerError::InvalidBackup)
+        );
+        data["version"] = json!(4);
+        restore(&mut db, &data.to_string()).unwrap();
+        let exported: Value = serde_json::from_str(&export(&mut db).unwrap()).unwrap();
+        assert_eq!(exported["version"], 4);
+        assert_eq!(exported["pointCards"]["sessions"][0]["seconds"], 600);
+        assert_eq!(exported["pointCards"]["sessions"][0]["costCoins"], 0);
+        assert_eq!(exported["entries"][0]["recordedAt"], 1709251200000i64);
+        assert!(!activity::automatic(&db).unwrap());
     }
 
     #[test]

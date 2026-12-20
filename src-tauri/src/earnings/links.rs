@@ -28,6 +28,8 @@ pub struct Profile {
     name: String,
     server: String,
     revision: u32,
+    #[serde(rename = "hasGameId")]
+    has_game_id: bool,
 }
 
 // 仅在需要档案的命令中附加。BEGIN IMMEDIATE 期间档案恢复与关联写入互斥。
@@ -49,7 +51,7 @@ pub(super) fn attach(db: &Connection) -> Result<()> {
 
 pub(super) fn profiles(db: &Connection) -> Result<Vec<Profile>> {
     let mut stmt = db.prepare(
-        "SELECT id, revision, draft ->> 'name', draft ->> 'server'
+        "SELECT id, revision, draft ->> 'name', draft ->> 'server', coalesce(length(draft ->> 'gameId'),0)>0
         FROM roster.character_profiles ORDER BY saved_at DESC, id",
     )?;
     let rows = stmt.query_map([], |row| {
@@ -58,6 +60,7 @@ pub(super) fn profiles(db: &Connection) -> Result<Vec<Profile>> {
             revision: row.get(1)?,
             name: row.get(2)?,
             server: row.get(3)?,
+            has_game_id: row.get(4)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)

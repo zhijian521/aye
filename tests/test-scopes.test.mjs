@@ -73,11 +73,13 @@ test('the module registry keeps stable IDs and links only to existing code and d
 })
 
 test('shared sortable grids, market writes and page-specific illustrations select their consumers', () => {
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/FantasySummary.vue']).web, ['fantasy.economy', 'fantasy.goals'])
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/FantasySummary.vue']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.goals'])
   assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/river-night.webp']).web, ['fantasy.goals'])
   assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/icons/bazaar.svg']).web, ['fantasy.economy'])
   assert.deepEqual(selectChecks(['src/shared/sortable-grid.ts']).web, ['bookmarks', 'fantasy.characters', 'fantasy.economy'])
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/MarketQuick.vue']).web, ['fantasy.earnings', 'fantasy.economy'])
+  for (const file of ['economy/MarketQuick.vue', 'economy/market.ts', 'economy/MarketIcon.vue', 'earnings/ledger-writes.ts']) {
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/' + file]).web, ['fantasy.earnings', 'fantasy.economy'])
+  }
 })
 
 test('feature-local files only select their own tests', () => {
@@ -227,7 +229,7 @@ test('workbench pages select their direct browser consumers', () => {
     ['src/localization/messages/component-previews/en-US.json', ['components']],
     ['src/localization/messages/agent/en-US.json', ['agent']],
     ['src/localization/messages/admin/en-US.json', ['admin']],
-    ['src/localization/pagination.ts', ['admin', 'components', 'fantasy.economy', 'fantasy.goals', 'fantasy.resources', 'todos.archive']],
+    ['src/localization/pagination.ts', ['admin', 'components', 'fantasy.earnings', 'fantasy.economy', 'fantasy.goals', 'fantasy.resources', 'todos.archive']],
     ['tests/account.spec.ts', ['account', 'admin', 'settings']],
   ]) {
     const plan = selectChecks([path])

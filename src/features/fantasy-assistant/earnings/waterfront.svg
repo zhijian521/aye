@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 133" preserveAspectRatio="none" aria-hidden="true">
+  <defs>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ae-pale:light-dark(#eff5e7,#1f3634);--ae-sky:light-dark(#d4e9de,#213953);
+        --ae-mist:light-dark(#fff0c9,#885d56);--ae-water:light-dark(#80bbad,#315653);
+        --ae-ridge:light-dark(#659b88,#2e4b5f);--ae-mid:light-dark(#508f80,#243d48);
+        --ae-pines:light-dark(#286354,#122e35);--ae-wall:light-dark(#ffdfad,#ce9b6e);
+        --ae-sun:light-dark(#ffbb6f,#ffeabe);
+      }
+    </style>
+    <linearGradient id="ae-sky" x2="0" y2="1"><stop stop-color="var(--ae-sky)"/><stop offset=".72" stop-color="var(--ae-mist)"/><stop offset="1" stop-color="var(--ae-water)"/></linearGradient>
+    <linearGradient id="ae-wash"><stop stop-color="var(--ae-pale)" stop-opacity=".64"/><stop offset=".52" stop-color="var(--ae-pale)" stop-opacity=".75"/><stop offset=".77" stop-color="var(--ae-pale)" stop-opacity="0"/></linearGradient>
+    <linearGradient id="ae-sunrise" x2=".2" y2="1"><stop stop-color="#ffda85"/><stop offset="1" stop-color="#ec8653"/></linearGradient>
+    <linearGradient id="ae-pond" x2="0" y2="1"><stop stop-color="var(--ae-mist)"/><stop offset="1" stop-color="var(--ae-water)"/></linearGradient>
+    <g id="ae-pine" fill="currentColor"><path d="M0 0V-40M-3-31 3-30-7-23-2-24-9-16-3-18-12-8-1-10 1-3 2-12 10-10 3-20 8-17 2-26 5-24 0-40Z"/><path d="M0-4V-33" stroke="currentColor" stroke-width="1.5"/></g>
+    <g id="ae-grove">
+      <use href="#ae-pine" transform="translate(10) scale(.65)"/><use href="#ae-pine" transform="translate(19 -2) scale(.86)"/><use href="#ae-pine" transform="translate(25 1) scale(.53)"/><use href="#ae-pine" transform="translate(35 0) scale(.91)"/><use href="#ae-pine" transform="translate(45 0) scale(.51)"/>
+    </g>
+    <g id="ae-tile">
+      <path d="M-24-15Q-22-9-13-11L-9-16H9L13-11Q20-9 24-15Q19-7 14-6H-15Q-21-7-24-15" fill="#214544"/>
+      <path d="M-19-9Q-9-8-7-15H7Q9-8 20-9L15-6H-15Z" fill="#476762"/>
+      <path d="M-19-8Q0-4 19-8" fill="none" stroke="#cc995e"/>
+    </g>
+    <g id="ae-house">
+      <path d="M-15-11H15V8H-15Z" fill="var(--ae-wall)"/>
+      <path d="M-15-10H14V-4L-15 1Z" fill="#433930" opacity=".2"/>
+      <path d="M-14 6V-6M14 6V-6M-6 6V-6M6 6V-6" stroke="#9e5335" stroke-width="2"/>
+      <path d="M-4-4H4V5H-4Z" fill="#643e32"/>
+      <path d="M-11-2H-8V2H-11ZM8-2H11V2H8Z" fill="#ffcc79"/>
+      <use href="#ae-tile"/>
+      <path d="M-17 6H17V8H-17Z" fill="#394c41"/>
+      <g fill="#e86d41"><ellipse cx="-14" cy="-3" rx="1.8" ry="2.4"/><ellipse cx="14" cy="-3" rx="1.8" ry="2.4"/></g>
+    </g>
+    <g id="ae-shop">
+      <use href="#ae-house"/>
+      <use href="#ae-house" transform="translate(0 -15) scale(.8)"/>
+      <path d="M-6-26 0-37 6-26" fill="#315653"/><path d="M0-41V-31" stroke="#6e5a3d" stroke-width="1.3"/>
+      <use href="#ae-tile" transform="translate(0 -20) scale(.6)"/>
+    </g>
+    <g id="ae-sail">
+      <path d="M-17 0 Q0 3 20-2L13 4H-10Z" fill="#654231"/>
+      <path d="M1 1V-40M-9 0V-24" stroke="#80563d" stroke-width="1.2"/>
+      <path d="M1-37Q13-25 11-5L1-4Z" fill="#e89b53"/>
+      <path d="M0-36 Q-9-30-8-7L0-4Z" fill="#fff1c2"/>
+      <path d="M-9-23Q-16-15-15-4L-9-5Z" fill="#c97343"/>
+      <path d="M1-30 6-28M1-22 9-20M1-14 11-13M1-7 11-7" stroke="#a35f39" opacity=".66"/>
+      <path d="M1-39 10-37 1-35Z" fill="#c95433"/>
+      <path d="M-15 6H14M-10 8H17M-12 11H8M-1 14H8" stroke="#705634" opacity=".38"/>
+    </g>
+  </defs>
+  <path d="M0 0H960V133H0Z" fill="url(#ae-sky)"/>
+  <circle cx="777" cy="40" r="29" fill="#ffdc88" opacity=".17"/><circle cx="777" cy="40" r="21" fill="var(--ae-sun)"/>
+  <g fill="var(--ae-mist)" opacity=".84"><path d="M551 23Q588 20 614 22Q628 13 647 18Q659 16 681 23L734 25Z"/><path d="M751 49Q771 45 790 45Q803 39 825 44L889 48Z"/><path d="M688 35Q704 33 722 34L773 36Z"/></g>
+  <path d="M0 50 27 47 47 36 70 44 92 42 125 25 161 52 187 39 212 43 233 36 250 48 280 54 329 35 365 56 401 47 466 54 504 35 529 41 582 26 621 56 657 39 683 53 721 42 750 61 793 57 839 32 860 39 897 17 960 31V117H0Z" fill="var(--ae-ridge)" opacity=".29"/>
+  <path d="M0 67 54 53 84 73 148 44 204 80 338 55 402 80 477 63 551 48 599 62 638 43 683 61 708 58 727 68 756 62 783 71 806 63 817 66 850 51 870 63 934 35 960 66V119H0Z" fill="var(--ae-ridge)" opacity=".37"/>
+  <path d="M0 68Q24 54 73 78T155 65L220 87Q304 53 360 76T485 76L531 70Q583 89 635 66T741 84L765 85Q825 88 857 66L891 75 960 56V121H0Z" fill="var(--ae-mid)" opacity=".46"/>
+  <path d="M0 86H960V133H0Z" fill="url(#ae-pond)"/>
+  <path d="M740 90H804M741 93H770M773 95H798M756 98H785M722 104H771M750 108H797M765 116H807M730 120H778M776 125H799M640 94H712M676 102H700M815 115H833" stroke="#fff3bf" stroke-width="1.6" opacity=".62"/>
+  <g color="var(--ae-pines)" opacity=".65">
+    <use href="#ae-grove" transform="translate(5 118) scale(1.45)"/><use href="#ae-grove" transform="translate(70 112)"/><use href="#ae-grove" transform="translate(288 91) scale(.82)"/><use href="#ae-grove" transform="translate(328 97) scale(.7)"/>
+    <use href="#ae-grove" transform="translate(551 97)"/><use href="#ae-grove" transform="translate(596 100) scale(1.1)"/><use href="#ae-grove" transform="translate(643 102) scale(.87)"/>
+    <use href="#ae-grove" transform="translate(666 99) scale(.62)"/><use href="#ae-grove" transform="translate(699 92) scale(.38)"/>
+    <use href="#ae-grove" transform="translate(799 95) scale(.5)"/><use href="#ae-grove" transform="translate(810 92) scale(.65)"/>
+  </g>
+  <path d="M0 94Q123 85 189 108L284 92 369 87 484 103 603 90 681 95 734 101 645 104 620 117 510 115 544 126 530 133H0Z" fill="var(--ae-pines)" opacity=".34"/>
+  <path d="M0 99Q106 98 142 112L290 127 403 125 478 133H0Z" fill="var(--ae-pines)" opacity=".46"/>
+  <path d="M803 95H960V133H880L852 125 910 124 848 115 854 107 790 99Z" fill="var(--ae-pines)" opacity=".5"/>
+  <g opacity=".8"><use href="#ae-house" transform="translate(676 92) scale(.6)"/><use href="#ae-house" transform="translate(698 94) scale(.46)"/><use href="#ae-house" transform="translate(819 91) scale(.71)"/></g>
+  <path d="M809 97Q849 88 884 99L960 73V125L892 114 862 102Z" fill="#496057"/>
+  <g>
+    <use href="#ae-house" transform="translate(851 92) scale(1.1)"/>
+    <use href="#ae-shop" transform="translate(890 80) scale(1.55)"/>
+    <use href="#ae-house" transform="translate(951 88) scale(2.1)"/>
+    <use href="#ae-house" transform="translate(909 99) scale(1.4)"/>
+    <path d="M823 95L874 100 949 109 960 105V115L822 98Z" fill="#765141"/>
+    <path d="M822 94 950 108M841 94V107M871 97V111M882 100V113M942 102V118" stroke="#573b33" stroke-width="2"/>
+    <path d="M960 94Q942 78 925 109L908 110V120L924 128 960 126Z" fill="#284f47"/>
+    <g fill="#375b4b"><circle cx="950" cy="74" r="15"/><circle cx="956" cy="93" r="24"/><circle cx="937" cy="95" r="12"/></g>
+    <path d="M927 90 950 87 941 83 959 80 951 77 960 76M911 116 938 109 929 108 956 107 960 115" fill="#738452"/>
+    <use href="#ae-sail" transform="translate(764 97) scale(.55)"/>
+    <use href="#ae-sail" transform="translate(733 112) scale(1.07)"/>
+    <path d="M685 121H734M816 123H840M800 129H870M636 112H697M586 123H667" stroke="#e8eac3" stroke-width="1.3" opacity=".58"/>
+  </g>
+  <g stroke="var(--ae-pines)" stroke-linecap="round" fill="none"><path d="M713 27q5-1 8 4 5-7 11-6M692 33q5-1 7 3 2-4 7-4M807 19q4-2 6 1 4-4 7-4" stroke-width="1.4"/></g>
+  <path d="M0 0H960V133H0Z" fill="url(#ae-wash)"/>
+</svg>

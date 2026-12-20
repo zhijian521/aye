@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { PlayIcon, PlusIcon, SquareIcon } from '../../../ui/icons'
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 
 import type { EarningsStore, PointCardMonth, PointCardRole, PointCardSession } from '../../../contracts/earnings'
-import { Button, DateTimeField, Dialog, SelectField, SurfacePanel, TextField } from '../../../ui'
-import MetricStrip from './MetricStrip.vue'
+import { Button, DateTimeField, Dialog, SelectField, SurfacePanel, Switch, TextField, vTooltip } from '../../../ui'
+import FantasySummary from '../FantasySummary.vue'
+import { clockLabel, coinText, ledgerCoins, summarizeOnlineDay } from './ledger-report'
+import cardIcon from '../goals/icons/experience.svg'
+import clockIcon from '../economy/icons/daily.svg'
 import RoleLinkForm from './RoleLinkForm.vue'
 import { ledgerRoles } from './role-links'
 import { t } from '../../../localization'
 import { useLedgerWrites } from './ledger-writes'
-import { compactCoins, dayChangePercent, estimateCardCost, isCalendarDay, isEarningsMonth, ledgerErrorMessage, MAX_POINT_CARD_MINUTES,
+import { estimateCardCost, isCalendarDay, isEarningsMonth, ledgerErrorMessage, MAX_POINT_CARD_MINUTES,
   numberFormat, POINTS_PER_HOUR, positiveInteger, today } from './earnings-ledger'
 
 const MAX_POINT_CARD_PRICE = 1_000_000_000
@@ -22,7 +25,10 @@ const summarySessions = shallowRef<readonly PointCardSession[]>()
 const summaryUnavailable = ref(false)
 const cardReads = new Map<string, Promise<PointCardMonth>>()
 const loadedMonth = ref('')
-const dialogTitles = { start: '角色上线', get role() { return t('fantasy.link.title') }, price: '设置点卡单价', backfill: '补记在线时长', history: '点卡记录' }
+const dialogTitles = {
+  manage: 'fantasy.ledger.manage', start: 'fantasy.ledger.startTitle', role: 'fantasy.link.title',
+  price: 'fantasy.ledger.priceTitle', backfill: 'fantasy.ledger.backfillTitle', history: 'fantasy.ledger.logTitle',
+} as const
 const tray = ref<keyof typeof dialogTitles | ''>('')
 const dialogOpen = computed({
   get: () => Boolean(tray.value),
@@ -52,24 +58,19 @@ const active = computed(() => new Map(data.value?.sessions.filter((session) => s
 const offlineRoles = computed(() => usable.value.filter((role) => !active.value.has(role.id)))
 const history = computed(() => data.value?.sessions.filter((session) => session.seconds !== null
   && session.occurredOn.slice(0, 7) === month.value && (!roleFilter.value || session.roleId === roleFilter.value)) ?? [])
-const onlineMetrics = computed(() => {
-  if (!summarySessions.value) return ['在线时长', '点卡花费'].map((label) => ({ label, value: summaryUnavailable.value ? '未读取' : '—' }))
-  const current = summarizeOnlineDay(summarySessions.value, summaryDay.value, now.value, Date.parse(`${today(1, now.value)}T00:00:00`))
-  const previous = summarizeOnlineDay(summarySessions.value, today(-1, now.value), now.value, Date.parse(`${summaryDay.value}T00:00:00`))
-  return [
-    { label: '在线时长', value: current.seconds ? durationLabel(current.seconds) : '—',
-      previous: `昨日 ${previous.seconds ? durationLabel(previous.seconds) : '—'}`, change: dayChangePercent(current.seconds, previous.seconds) },
-    { label: '点卡花费', value: current.cost ? compactCoins(current.cost) : '—',
-      previous: `昨日 ${previous.cost ? compactCoins(previous.cost) : '—'}`, change: dayChangePercent(current.cost, previous.cost) },
-  ]
-})
+const current = computed(() => summarySessions.value && summarizeOnlineDay(summarySessions.value, summaryDay.value, now.value))
+const roleStats = computed(() => new Map(roles.value.map(({ id }) => [
+  id, summarizeOnlineDay((summarySessions.value ?? []).filter(row => row.roleId === id), summaryDay.value, now.value),
+])))
+const hasBinding = computed(() => data.value?.roleLinks?.some(link =>
+  data.value?.profiles?.some(profile => profile.id === link.characterId && profile.hasGameId)))
 const historyTotals = computed(() => history.value.reduce((total, session) => ({
   seconds: total.seconds + (session.seconds ?? 0),
   cost: total.cost + BigInt(session.costCoins ?? 0),
 }), { seconds: 0, cost: 0n }))
 const duration = computed(() => positiveInteger(minutes.value))
 const estimate = computed(() => duration.value && duration.value <= MAX_POINT_CARD_MINUTES && data.value
-  ? estimateCardCost(duration.value * 60, data.value.unitCoins) : undefined)
+  ? data.value.billingPaused ? 0 : estimateCardCost(duration.value * 60, data.value.unitCoins) : undefined)
 let loadSequence = 0
 let summarySequence = 0
 let interval: ReturnType<typeof setInterval>
@@ -77,48 +78,29 @@ let interval: ReturnType<typeof setInterval>
 function durationLabel(seconds: number) {
   const minutes = Math.floor(seconds / 60)
   const hours = Math.floor(minutes / 60)
-  return [hours ? `${hours} 小时` : '', minutes % 60 ? `${minutes % 60} 分` : '', seconds % 60 ? `${seconds % 60} 秒` : '']
-    .filter(Boolean).join(' ') || '0 秒'
-}
-
-function summarizeOnlineDay(sessions: readonly PointCardSession[], day: string, timestamp: number, dayEnd: number) {
-  const dayStart = Date.parse(`${day}T00:00:00`)
-  let seconds = 0
-  let cost = 0n
-  for (const session of sessions) {
-    let elapsed = session.seconds ?? 0
-    if (session.startedAt === null) {
-      // 补记没有具体开始时间，只归入用户填写的日期。
-      if (session.occurredOn !== day) continue
-    } else {
-      const endedAt = session.seconds === null ? timestamp : session.startedAt + session.seconds * 1000
-      elapsed = Math.floor((Math.min(endedAt, dayEnd) - Math.max(session.startedAt, dayStart)) / 1000)
-    }
-    if (elapsed <= 0) continue
-    seconds += elapsed
-    const savedCost = elapsed === session.seconds ? session.costCoins : null
-    cost += BigInt(savedCost ?? estimateCardCost(elapsed, session.unitCoins) ?? 0)
-  }
-  return { seconds, cost }
+  return [hours ? t('fantasy.ledger.durationH', { n: hours }) : '', minutes % 60 ? t('fantasy.ledger.durationM', { n: minutes % 60 }) : '', seconds % 60 ? t('fantasy.ledger.durationS', { n: seconds % 60 }) : '']
+    .filter(Boolean).join(' ') || t('fantasy.ledger.durationS', { n: 0 })
 }
 
 function readCards(month: string) {
   const pending = cardReads.get(month)
   if (pending) return pending
-  const request = props.store.listPointCards(month).finally(() => cardReads.delete(month))
+  const request = props.store.listPointCards(month).finally(() => {
+    if (cardReads.get(month) === request) cardReads.delete(month)
+  })
   cardReads.set(month, request)
   return request
 }
 
 async function refreshOnline() {
   const sequence = ++summarySequence
-  const months = new Set([summaryDay.value.slice(0, 7), today(-2, now.value).slice(0, 7)])
+  summaryUnavailable.value = false
+  const currentMonth = summaryDay.value.slice(0, 7)
   try {
-    const rows = await Promise.all([...months].map(readCards))
+    // 月查询也包含跨月和活跃时段，使用同一快照。
+    const { sessions } = await readCards(currentMonth)
     if (sequence !== summarySequence) return
-    // 月查询都会带上活跃记录；跨月时同一计时只累计一次。
-    summarySessions.value = [...new Map(rows.flatMap(({ sessions }) => sessions.map((session) => [session.id, session] as const))).values()]
-    summaryUnavailable.value = false
+    summarySessions.value = sessions
   } catch {
     if (sequence !== summarySequence) return
     summarySessions.value = undefined
@@ -142,7 +124,7 @@ async function load(value = month.value, updateSummary = true) {
     loadedMonth.value = value
     if (!usable.value.some(r => r.id === roleId.value)) roleId.value = usable.value[0]?.id ?? ''
   } catch (cause) {
-    if (sequence === loadSequence) loadError.value = ledgerErrorMessage(cause) || '无法读取角色点卡记录。'
+    if (sequence === loadSequence) loadError.value = ledgerErrorMessage(cause) || t('fantasy.ledger.cardError')
   }
 }
 
@@ -150,11 +132,16 @@ function showDialog(mode: keyof typeof dialogTitles) {
   if (locked.value) return
   error.value = ''
   status.value = ''
+  if (mode === 'price') price.value = String(data.value?.unitCoins ?? '')
   if (mode === 'start') startId.value = offlineRoles.value[0]?.id ?? ''
+  const panel = document.activeElement?.closest('dialog')
   tray.value = mode
+  if (panel) void nextTick(() => {
+    panel.querySelector<HTMLElement>('[autofocus]')?.focus()
+  })
 }
 
-defineExpose({ showDialog, locked })
+defineExpose({ showDialog, locked, now, summarySessions, summaryDay, summaryUnavailable, refreshOnline })
 
 function startRole() {
   const role = offlineRoles.value.find(({ id }) => id === startId.value)
@@ -168,7 +155,7 @@ function fail(message: string) {
 
 function setPrice() {
   const unitCoins = positiveInteger(price.value)
-  if (!unitCoins || unitCoins > MAX_POINT_CARD_PRICE) return fail('点卡单价须为 1 到 10 亿之间的整数。')
+  if (!unitCoins || unitCoins > MAX_POINT_CARD_PRICE) return fail(t('fantasy.ledger.rateError'))
   void submit({ type: 'set-price', unitCoins })
 }
 
@@ -183,17 +170,17 @@ function toggleRole(role: PointCardRole) {
 function backfill() {
   if (!data.value || !roleId.value || !duration.value || duration.value > MAX_POINT_CARD_MINUTES
     || !isCalendarDay(date.value) || date.value > today()) {
-    return fail(`请选择角色和不晚于今天的日期，并输入 1–${MAX_POINT_CARD_MINUTES} 分钟。`)
+    return fail(t('fantasy.ledger.backfillError', { max: MAX_POINT_CARD_MINUTES }))
   }
   void submit({ type: 'backfill', id: crypto.randomUUID(), roleId: roleId.value, occurredOn: date.value,
     minutes: duration.value, unitCoins: data.value.unitCoins })
 }
 
 const receipts = {
-  get 'unlink-role'() { return t('fantasy.link.removed') },
-  get 'link-role'() { return t('fantasy.link.saved') }, 'set-price': '点卡单价已保存。', start: '已开始计时。',
-  stop: '计时已结束，点卡记录已保存。', backfill: '点卡记录已补记。',
-}
+  automatic: '', billing: '', 'unlink-role': 'fantasy.link.removed', 'link-role': 'fantasy.link.saved',
+  'set-price': 'fantasy.ledger.rateSaved', start: 'fantasy.ledger.timerStarted',
+  stop: 'fantasy.ledger.timerStopped', backfill: 'fantasy.ledger.sessionSaved',
+} as const
 
 async function submit(change = pending.value) {
   if (!change || writes.restoring.value || busy.value || (pending.value ? change !== pending.value : locked.value)) return
@@ -203,8 +190,10 @@ async function submit(change = pending.value) {
   status.value = ''
   try {
     await props.store.changePointCards(change)
+    cardReads.clear()
     pending.value = undefined
-    status.value = receipts[change.type]
+    const receipt = receipts[change.type]
+    status.value = receipt ? t(receipt) : ''
     if (change.type === 'backfill') {
       minutes.value = ''
       roleFilter.value = change.roleId
@@ -216,7 +205,7 @@ async function submit(change = pending.value) {
   } catch (cause) {
     const message = ledgerErrorMessage(cause)
     if (message) pending.value = undefined
-    error.value = message || '保存结果未确认，可用同一请求重试。'
+    error.value = message || t('fantasy.ledger.cardUnconfirmed')
     if (cause === 'role-active' || cause === 'link-conflict' || cause === 'profile-unavailable') {
       linkVersion.value++
       await load()
@@ -230,7 +219,7 @@ function cancel() {
   if (busy.value) return
   pending.value = undefined
   error.value = ''
-  status.value = '已取消重试，请核对本机记录。'
+  status.value = t('fantasy.ledger.canceled')
   void load()
 }
 
@@ -238,99 +227,139 @@ if (busy.value) watch(busy, () => { void load() }, { once: true })
 watch(month, (value) => { if (!busy.value) void load(value, false) })
 watch(summaryDay, () => {
   summarySessions.value = undefined
+  summaryUnavailable.value = false
   void refreshOnline()
 })
 void load()
-onMounted(() => { interval = setInterval(() => { now.value = Date.now() }, 1000) })
+onMounted(() => {
+  interval = setInterval(() => {
+    const previous = now.value
+    now.value = Date.now()
+    if (data.value?.automatic && !busy.value && !writes.restoring.value && !document.hidden
+      && Math.floor(previous / 5000) !== Math.floor(now.value / 5000)) void load()
+  }, 1000)
+})
 onUnmounted(() => { clearInterval(interval); loadSequence += 1; summarySequence += 1 })
 </script>
 
 <template>
-  <div class="earnings-head-cards">
-    <MetricStrip title="今日在线" :icon="PlayIcon" :metrics="onlineMetrics" />
-    <slot name="income" />
-    <SurfacePanel as="section" variant="quiet" aria-labelledby="earnings-card-title">
-      <header class="earnings-section-heading">
-        <h2 id="earnings-card-title">角色记录</h2>
-        <div v-if="data" class="earnings-toolbar">
-          <Button size="sm" variant="ghost" :disabled="!usable.length || locked" aria-haspopup="dialog" @click="showDialog('backfill')">补记</Button>
-          <Button size="sm" variant="ghost" :disabled="!roles.length || locked" aria-haspopup="dialog" @click="showDialog('history')">记录</Button>
-          <Button size="sm" :disabled="locked" aria-haspopup="dialog" @click="showDialog('price')">
-            点价 {{ numberFormat.format(data.unitCoins) }} 币 / 点
-          </Button>
-        </div>
-      </header>
-      <p v-if="loadError" class="earnings-feedback" role="alert">{{ loadError }}</p>
-      <Button v-if="loadError" variant="ghost" @click="load()">重试读取点卡记录</Button>
-      <p v-else-if="!data" class="earnings-feedback" role="status">正在读取点卡记录…</p>
+  <FantasySummary :title="t('fantasy.ledger.today')" class="earnings-summary">
+    <template #actions><time :datetime="summaryDay">{{ summaryDay }}</time></template>
+    <section class="summary-stats" :aria-label="t('fantasy.ledger.summary')">
+      <slot name="income" />
+      <Button class="stat" variant="ghost" :disabled="locked" @click="showDialog('manage')">
+        <img :src="clockIcon" alt="" /><span>{{ t('fantasy.ledger.duration') }} ↗</span>
+        <span class="amount" v-tooltip="current ? durationLabel(current.seconds) : ''">{{ current ? clockLabel(current.seconds) : summaryUnavailable ? t('fantasy.ledger.unread') : '—' }}</span>
+      </Button>
+      <Button class="stat" variant="ghost" :disabled="locked" @click="showDialog('price')">
+        <img :src="cardIcon" alt="" /><span>{{ t('fantasy.ledger.cost') }} ↗</span>
+        <span class="amount">{{ current ? ledgerCoins(current.cost) : summaryUnavailable ? t('fantasy.ledger.unread') : '—' }}</span>
+      </Button>
+    </section>
+  </FantasySummary>
+  <SurfacePanel as="section" variant="quiet" class="earnings-timing" :aria-label="t('fantasy.ledger.roleBar')">
+    <div class="earnings-toolbar">
+      <Switch :label="t('fantasy.ledger.auto')" :model-value="!!data?.automatic" :disabled="locked"
+        @update:model-value="submit({ type: 'automatic', enabled: $event })" />
+      <Switch :label="t('fantasy.ledger.bill')" :model-value="!data?.billingPaused" :disabled="locked"
+        @update:model-value="submit({ type: 'billing', enabled: $event, occurredOn: today() })" />
+    </div>
+    <p v-if="loadError" class="earnings-feedback" role="alert">{{ loadError }}</p>
+      <Button v-if="loadError" variant="ghost" @click="load()">{{ t('fantasy.ledger.readCard') }}</Button>
+      <p v-else-if="!data" class="earnings-feedback" role="status">{{ t('fantasy.ledger.loadingCard') }}</p>
       <div v-else-if="data.profiles === null" class="earnings-feedback" role="alert">
         <span>{{ t('fantasy.link.readError') }}</span>
         <Button size="sm" variant="ghost" @click="load()">{{ t('common.retry') }}</Button>
       </div>
       <template v-if="data">
-        <div class="earnings-tiles" role="group" aria-label="角色上下线">
-          <Button v-for="role in roles" :key="role.id" :variant="active.has(role.id) ? 'primary' : 'secondary'" :aria-disabled="locked || undefined"
-            :disabled="role.unavailable && !active.has(role.id)"
-            :aria-label="`${role.name}，${active.has(role.id) ? '下线' : '上线'}`" @click="toggleRole(role)">
-            <template #icon><component :is="active.has(role.id) ? SquareIcon : PlayIcon" class="zj-icon" aria-hidden="true" /></template>
+        <div class="earnings-tiles" role="group" :aria-label="t('fantasy.ledger.timerGroup')">
+          <Button v-for="role in roles" :key="role.id" size="sm" variant="ghost" class="timer-chip"
+            :disabled="locked || (role.unavailable && !active.has(role.id))" :aria-pressed="active.has(role.id)"
+            :aria-label="t('fantasy.ledger.timerAction', { name: role.name, action: active.has(role.id) ? t('fantasy.ledger.stop') : t('fantasy.ledger.start') })" @click="toggleRole(role)">
+            <template #icon><span class="timer-dot" aria-hidden="true"></span></template>
             <span>{{ role.name }}</span>
-            <span class="earnings-tile-value">
-              {{ active.has(role.id) ? `下线 · ${durationLabel(Math.max(0, Math.floor((now - (active.get(role.id)?.startedAt ?? now)) / 1000)))}` : '上线' }}
-            </span>
+            <span v-if="active.has(role.id)" class="earnings-tile-value">{{ clockLabel(roleStats.get(role.id)?.seconds ?? 0) }}</span>
           </Button>
-          <Button size="sm" variant="ghost" :disabled="linkLocked" aria-haspopup="dialog" @click="showDialog('role')">
+          <Button v-if="!roles.length" size="sm" variant="ghost" :disabled="linkLocked" aria-haspopup="dialog" @click="showDialog('role')">
             <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>{{ t('fantasy.link.title') }}
           </Button>
         </div>
-        <Dialog v-model:open="dialogOpen" :title="tray ? dialogTitles[tray] : '角色点卡'" :dismissible="!busy && !pending"
-          :size="tray === 'history' ? 'lg' : 'md'">
-          <template v-if="tray === 'start'">
+        <Button variant="ghost" size="sm" :disabled="locked" aria-haspopup="dialog" @click="showDialog('manage')">{{ t('fantasy.ledger.manage') }}</Button>
+        <p v-if="data.automatic && (!hasBinding || data.watchFailed)" class="earnings-feedback" role="status">
+          {{ t(data.watchFailed ? 'fantasy.ledger.watchError' : 'fantasy.ledger.noMatch') }}
+        </p>
+        <Dialog :close-label="t('common.closeDialog')" v-model:open="dialogOpen" :title="t(tray ? dialogTitles[tray] : 'fantasy.ledger.cardsTitle')" :dismissible="!busy && !pending"
+          :size="tray === 'history' || tray === 'manage' ? 'lg' : 'md'">
+          <template v-if="tray === 'manage'">
+            <div class="earnings-toolbar">
+              <Button size="sm" :disabled="linkLocked" @click="showDialog('role')">
+                <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>{{ t('fantasy.link.title') }}
+              </Button>
+              <Button size="sm" :disabled="locked" @click="showDialog('start')">{{ t('fantasy.ledger.start') }}</Button>
+              <Button size="sm" :disabled="!usable.length || locked" @click="showDialog('backfill')">{{ t('fantasy.ledger.backfill') }}</Button>
+              <Button size="sm" :disabled="!roles.length || locked" @click="showDialog('history')">{{ t('fantasy.ledger.log') }}</Button>
+              <Button size="sm" :disabled="locked" @click="showDialog('price')">{{ t('fantasy.ledger.rate', { n: numberFormat.format(data.unitCoins) }) }}</Button>
+            </div>
+            <div v-if="roles.length" class="timer-row timer-labels">
+              <span>{{ t('fantasy.ledger.role') }}</span><span>{{ t('fantasy.ledger.clock') }}</span>
+              <span>{{ t('fantasy.ledger.timers') }}</span><span>{{ t('fantasy.ledger.cost') }}</span>
+            </div>
+            <div v-for="role in roles" :key="role.id" class="timer-row">
+              <Button size="sm" :disabled="locked || (role.unavailable && !active.has(role.id))" @click="toggleRole(role)">
+                <template #icon><component :is="active.has(role.id) ? SquareIcon : PlayIcon" class="zj-icon" /></template>{{ role.name }}
+              </Button>
+              <span>{{ t(!active.has(role.id) ? 'fantasy.ledger.stopped' : active.get(role.id)?.automatic ? 'fantasy.ledger.detected' : 'fantasy.ledger.manual') }}</span>
+              <span>{{ clockLabel(roleStats.get(role.id)?.seconds ?? 0, true) }}</span>
+              <span>{{ ledgerCoins(roleStats.get(role.id)?.cost ?? 0n) }}</span>
+            </div>
+          </template>
+          <template v-else-if="tray === 'start'">
             <form v-if="offlineRoles.length" class="earnings-dialog-form" @submit.prevent="startRole">
-              <SelectField v-model="startId" label="选择角色" autofocus :options="offlineRoles.map(({ id, name }) => ({ value: id, label: name }))" :disabled="locked" />
-              <p class="earnings-feedback">每角色每小时 {{ POINTS_PER_HOUR }} 点；关闭应用不会结束计时。</p>
-              <div class="earnings-actions"><Button type="submit" variant="primary" :disabled="locked">开始计时</Button></div>
+              <SelectField v-model="startId" :label="t('fantasy.ledger.pickRole')" autofocus :options="offlineRoles.map(({ id, name }) => ({ value: id, label: name }))" :disabled="locked" />
+              <p class="earnings-feedback">{{ t('fantasy.ledger.timerHint', { n: POINTS_PER_HOUR }) }}</p>
+              <div class="earnings-actions"><Button type="submit" variant="primary" :disabled="locked">{{ t('fantasy.ledger.startTimer') }}</Button></div>
             </form>
-            <p v-else-if="usable.length">当前角色都在计时。可在角色记录中下线。</p>
+            <p v-else-if="usable.length">{{ t('fantasy.ledger.allRunning') }}</p>
             <Button v-else :disabled="linkLocked" @click="showDialog('role')">{{ t('fantasy.link.title') }}</Button>
           </template>
           <RoleLinkForm v-else-if="tray === 'role'" :key="linkVersion" :store="store" :locked="locked" @submit="submit" />
-          <form v-else-if="tray === 'price'" class="earnings-dialog-form" aria-label="设置点卡单价" novalidate @submit.prevent="setPrice">
-            <TextField v-model="price" presentation="large" label="点卡单价（梦幻币 / 点）"
+          <form v-else-if="tray === 'price'" class="earnings-dialog-form" :aria-label="t('fantasy.ledger.priceTitle')" novalidate @submit.prevent="setPrice">
+            <TextField v-model="price" presentation="large" :label="t('fantasy.ledger.rateField')"
               autofocus autocomplete="off" inputmode="numeric" :disabled="locked" required />
-            <div class="earnings-actions"><Button type="submit" variant="primary" :disabled="locked">保存点卡单价</Button></div>
+            <div class="earnings-actions"><Button type="submit" variant="primary" :disabled="locked">{{ t('fantasy.ledger.saveRate') }}</Button></div>
           </form>
-          <form v-else-if="tray === 'backfill'" class="earnings-dialog-form" aria-label="补记点卡记录" novalidate @submit.prevent="backfill">
+          <form v-else-if="tray === 'backfill'" class="earnings-dialog-form" :aria-label="t('fantasy.ledger.backfillForm')" novalidate @submit.prevent="backfill">
             <div class="earnings-fields">
-              <SelectField v-model="roleId" label="补记角色" autofocus :options="usable.map(({ id, name }) => ({ value: id, label: name }))" :disabled="locked" />
-              <DateTimeField label="补记日期" v-model="date" type="date" :max="today()" :disabled="locked" required />
-              <TextField v-model="minutes" label="在线分钟数" autocomplete="off" inputmode="numeric" :disabled="locked" required />
+              <SelectField v-model="roleId" :label="t('fantasy.ledger.backfillRole')" autofocus :options="usable.map(({ id, name }) => ({ value: id, label: name }))" :disabled="locked" />
+              <DateTimeField :label="t('fantasy.ledger.backfillDate')" v-model="date" type="date" :max="today()" :disabled="locked" required />
+              <TextField v-model="minutes" :label="t('fantasy.ledger.minutes')" autocomplete="off" inputmode="numeric" :disabled="locked" required />
             </div>
             <div class="earnings-actions">
-              <Button type="submit" variant="primary" :disabled="locked">保存补记{{ estimate === undefined ? '' : ` · 预计 ${numberFormat.format(estimate)} 币` }}</Button>
+              <Button type="submit" variant="primary" :disabled="locked">{{ t('fantasy.ledger.saveSession') }}{{ estimate === undefined ? '' : ' · ' + t('fantasy.ledger.estimate', { amount: coinText(estimate) }) }}</Button>
             </div>
           </form>
           <div v-else-if="tray === 'history'">
-            <p class="earnings-feedback">这里记录预计点卡成本，不计为已支付支出。</p>
+            <p class="earnings-feedback">{{ t('fantasy.ledger.estimateHint') }}</p>
             <div class="earnings-fields earnings-form">
-              <DateTimeField label="点卡月份" v-model="month" type="month" :disabled="busy" />
-              <SelectField v-model="roleFilter" label="筛选点卡角色" :options="[{ value: '', label: '所有角色' }, ...options]" />
+              <DateTimeField :label="t('fantasy.ledger.cardMonth')" v-model="month" type="month" :disabled="busy" />
+              <SelectField v-model="roleFilter" :label="t('fantasy.ledger.cardRole')" :options="[{ value: '', label: t('fantasy.ledger.allRoles') }, ...options]" />
             </div>
-            <p v-if="!isEarningsMonth(month)" class="earnings-feedback">请选择有效的点卡月份。</p>
-            <p v-else-if="loadedMonth !== month && !loadError" class="earnings-feedback" role="status">正在读取所选月份…</p>
-            <p v-else-if="!loadError && !history.length" class="earnings-feedback">未找到该月份和角色的点卡记录。</p>
+            <p v-if="!isEarningsMonth(month)" class="earnings-feedback">{{ t('fantasy.ledger.invalidMonth') }}</p>
+            <p v-else-if="loadedMonth !== month && !loadError" class="earnings-feedback" role="status">{{ t('fantasy.ledger.loadingMonth') }}</p>
+            <p v-else-if="!loadError && !history.length" class="earnings-feedback">{{ t('fantasy.ledger.noSession') }}</p>
             <template v-else-if="!loadError && history.length">
               <p class="earnings-feedback" role="status">
-                {{ history.length }} 条角色记录 · 累计 {{ durationLabel(historyTotals.seconds) }} · 预计 {{ numberFormat.format(historyTotals.cost) }} 币
+                {{ t('fantasy.ledger.sessionSummary', { n: history.length, duration: durationLabel(historyTotals.seconds), amount: coinText(historyTotals.cost) }) }}
               </p>
-              <ul class="earnings-list" aria-label="点卡记录">
+              <ul class="earnings-list" :aria-label="t('fantasy.ledger.logTitle')">
                 <li v-for="session in history" :key="session.id">
                   <div class="earnings-line">
                     <time :datetime="session.occurredOn">{{ session.occurredOn }}</time>
                     <span>{{ names.get(session.roleId) }}</span>
-                    <span>{{ session.startedAt === null ? '补记' : '手动计时' }} · {{ durationLabel(session.seconds ?? 0) }}</span>
-                    <span>{{ numberFormat.format(session.unitCoins) }} 币/点</span>
+                    <span>{{ session.startedAt === null ? t('fantasy.ledger.backfill') : session.automatic ? t('fantasy.ledger.detected') : t('fantasy.ledger.manualSession') }} · {{ durationLabel(session.seconds ?? 0) }}</span>
+                    <span>{{ session.unbilled ? t('fantasy.ledger.paused') : t('fantasy.ledger.rateShort', { n: numberFormat.format(session.unitCoins) }) }}</span>
                   </div>
-                  <span class="earnings-value">预计 {{ numberFormat.format(session.costCoins ?? 0) }} 币</span>
+                  <span class="earnings-value">{{ t('fantasy.ledger.estimate', { amount: coinText(session.costCoins ?? 0) }) }}</span>
                 </li>
               </ul>
             </template>
@@ -339,17 +368,16 @@ onUnmounted(() => { clearInterval(interval); loadSequence += 1; summarySequence 
           <p v-if="error" class="earnings-feedback" role="alert">{{ error }}</p>
           <p class="earnings-feedback" role="status">{{ status }}</p>
           <template v-if="pending && tray" #footer>
-            <Button variant="primary" :loading="busy" @click="submit()">重试点卡保存</Button>
-            <Button variant="ghost" :disabled="busy" @click="cancel">取消点卡重试</Button>
+            <Button variant="primary" :loading="busy" @click="submit()">{{ t('fantasy.ledger.retryCard') }}</Button>
+            <Button variant="ghost" :disabled="busy" @click="cancel">{{ t('fantasy.ledger.cancelCard') }}</Button>
           </template>
         </Dialog>
       </template>
       <div v-if="pending && !tray" class="earnings-actions">
-        <Button variant="primary" :loading="busy" @click="submit()">{{ busy ? '正在保存' : '重试点卡保存' }}</Button>
-        <Button variant="ghost" :disabled="busy" @click="cancel">取消点卡重试</Button>
+        <Button variant="primary" :loading="busy" @click="submit()">{{ busy ? t('fantasy.ledger.saving') : t('fantasy.ledger.retryCard') }}</Button>
+        <Button variant="ghost" :disabled="busy" @click="cancel">{{ t('fantasy.ledger.cancelCard') }}</Button>
       </div>
       <p v-if="!tray && error" class="earnings-feedback" role="alert">{{ error }}</p>
-      <p v-if="!tray" class="earnings-feedback" role="status">{{ status }}</p>
+      <p v-if="!tray" class="earnings-sr-only" role="status">{{ status }}</p>
     </SurfacePanel>
-  </div>
 </template>

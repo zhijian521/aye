@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 146" preserveAspectRatio="none" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #sky stop:nth-child(1) { stop-color: #182942; }
+      #sky stop:nth-child(2) { stop-color: #465372; }
+      #sky stop:nth-child(3) { stop-color: #e4906a; }
+      #road stop:first-child { stop-color: #f5b66a; }
+      #road stop:last-child { stop-color: #7c504d; }
+      .clouds { opacity: .13; }
+      .distant { fill: #283552; opacity: .72; }
+      .birds { fill: #162339; }
+      .stars { opacity: .95; }
+    }
+  </style>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#f4c994"/><stop offset=".55" stop-color="#fff1c9"/><stop offset="1" stop-color="#f3c489"/>
+    </linearGradient>
+    <linearGradient id="road" x2=".1" y2="1">
+      <stop stop-color="#fce8ac"/><stop offset="1" stop-color="#dc9565"/>
+    </linearGradient>
+    <linearGradient id="tile" x2="0" y2="1">
+      <stop stop-color="#283f4d"/><stop offset=".68" stop-color="#477377"/><stop offset="1" stop-color="#273e44"/>
+    </linearGradient>
+    <linearGradient id="cloth" x2="0" y2="1">
+      <stop stop-color="#a84632"/><stop offset=".5" stop-color="#e77b49"/><stop offset="1" stop-color="#ffb85e"/>
+    </linearGradient>
+    <radialGradient id="glow"><stop stop-color="#ffffc1"/><stop offset="1" stop-color="#f57640"/></radialGradient>
+    <pattern id="wood" width="11" height="22" patternUnits="userSpaceOnUse">
+      <rect width="11" height="22" fill="#7f3f31"/>
+      <path d="M2 1h7v18H2z" fill="#ffcf79"/>
+      <path d="M5 0v21M1 5h9M1 16h9" stroke="#ac5936" stroke-width=".9"/>
+    </pattern>
+    <g id="light">
+      <path d="M0-6V8m0 5v9" stroke="#873a28" stroke-width="1.4"/>
+      <path d="M-2 16h4l1 9h-6" fill="#bf442a"/>
+      <ellipse cy="7" rx="7" ry="8" fill="#c14a26"/>
+      <ellipse cy="7" rx="5" ry="8" fill="url(#glow)"/>
+      <path d="M-3-1h6m-6 16h6" stroke="#fcc257" stroke-width="2.2"/>
+    </g>
+    <g id="roof">
+      <path d="M-56-9Q-38-1-8-21H8Q38-1 56-9L41 4H-41Z"/>
+      <path d="M-58-13q3 11 58 10 55 1 58-10Q55 5 0 5t-58-18"/>
+    </g>
+    <g id="pagoda">
+      <path d="M-20 1h40l5 80h-50ZM-1-36h2l3 16h-8Z"/>
+      <use xlink:href="#roof" transform="scale(.56)"/>
+      <use xlink:href="#roof" transform="translate(0 16) scale(.65 .55)"/>
+      <use xlink:href="#roof" transform="translate(0 33) scale(.76 .64)"/>
+      <use xlink:href="#roof" transform="translate(0 53) scale(.9 .72)"/>
+    </g>
+    <g id="hall">
+      <path d="M-65 8H65V76H-65z" fill="#693933"/>
+      <path d="M-58 13H58V65H-58z" fill="url(#wood)"/>
+      <path d="M-65 9h130v7L-65 24z" fill="#502e2a" opacity=".8"/>
+      <path d="M-62 12v54m31-54v54M0 12v54m31-54v54m31-54v54" stroke="#b64629" stroke-width="6"/>
+      <path d="M-65 42H65M-65 49H65" stroke="#793825" stroke-width="3"/>
+      <path d="M-65 40H65M-65 47H65" stroke="#ffc66f" stroke-width="1.6"/>
+      <path d="M-72-1H72V11H-72z" fill="#892f24"/>
+      <path d="M-68 4H68" stroke="#ffb860" stroke-width="2"/>
+      <path d="M-88-17Q-70-8-46-33H46Q70-8 88-17L72 3H-72Z" fill="url(#tile)"/>
+      <path d="M-47-33H47M-88-17Q-78-2 0-2t88-15" stroke="#edb965" stroke-width="2.3" fill="none"/>
+      <path d="M-91-24Q-82 0 0 0t91-24Q85 8 0 7t-91-31" fill="#243d42"/>
+      <path d="M-43-29q-7 14-26 18m32-18q-7 16-17 20m25-20-12 22m23-22-8 22m18-22-3 22M0-29V-7m8-22 3 22m7-22 8 22m3-22 12 22m-4-22q7 16 17 20m-11-20q7 14 26 18" stroke="#cedeae" stroke-opacity=".46" stroke-width="1.1" fill="none"/>
+      <path d="M-47-33l-6-8 2 12m98-4 6-8-2 12" fill="#334752"/>
+      <path d="M-17 5h34v13h-34z" fill="#245157" stroke="#f6bb69" stroke-width="2"/>
+      <path d="m-5 11 5-4 5 4-5 5Z" fill="#f3bb62"/>
+      <use xlink:href="#light" x="-70" y="10"/><use xlink:href="#light" x="70" y="10"/>
+    </g>
+    <g id="stall">
+      <path d="M-38 0H38v45H-38z" fill="#67392e"/>
+      <path d="M-37 3h74v34h-74z" fill="url(#wood)"/>
+      <path d="M-38 14H38v9l-76 9z" fill="#402e2e" opacity=".72"/>
+      <path d="M-33 12v35m66-35v35" stroke="#883c28" stroke-width="4"/>
+      <path d="M-36 0h72l11 17h-94" fill="url(#cloth)"/>
+      <path d="M-26 0h8l-5 17h-10zM-4 0h8l1 17H-5zM26 0h-8l5 17h10z" fill="#ffdc89"/>
+      <path d="M-47 16h94v4h-94" fill="#a44225"/>
+      <path d="M-47 16h94" stroke="#ffce7c" stroke-width="2.5"/>
+      <path d="M-39 37h78v11h-78Z" fill="#543333"/>
+      <path d="M-40 35h80v3h-80Z" fill="#da8550"/>
+      <use xlink:href="#light" transform="translate(-44 21) scale(.6)"/>
+      <use xlink:href="#light" transform="translate(44 21) scale(.6)"/>
+    </g>
+    <g id="person">
+      <circle cy="-11" r="2.5"/><path d="M-2-9Q-6-8-5-1h2l-1 9h7l-1-9h3Q5-9 2-9Z"/>
+      <path d="M-2 7v6M2 7v6" stroke="currentColor" stroke-width="1.4"/>
+    </g>
+  </defs>
+  <path d="M0 0H580V146H0z" fill="url(#sky)"/>
+  <circle cx="328" cy="48" r="30" fill="#fff8d1"/>
+  <path class="stars" opacity="0" d="M279 19h2m-1-1v2m27 21h1m-50-8h1m113-14h1m29 24h2m-1-1v2m29-30h1m-26 9h1m-56-14h1" stroke="#fffde3" stroke-width="2" stroke-linecap="round"/>
+  <g class="clouds" fill="#fff8db" opacity=".72">
+    <path d="M43 48h219c-44-2-47-5-55-10-18-13-27 4-50 0-33-12-45 5-54 6z"/>
+    <path d="M274 31h167l-43-4c-27-10-32 3-56 1zM150 71h184l-42-3c-17-9-20-2-38-3-44-12-42 3-61 3z"/>
+  </g>
+  <g class="distant" fill="#b7785e" opacity=".35">
+    <use xlink:href="#pagoda" transform="translate(245 54) scale(.78)"/>
+    <use xlink:href="#pagoda" transform="translate(369 69) scale(.49)"/>
+    <path d="M0 99 73 70l35 14 25-15 51 19 72-3 40-10 13 11 36-14 47 13 46-17v70H0Z"/>
+  </g>
+  <g fill="#975342" opacity=".48">
+    <use xlink:href="#roof" transform="translate(319 88) scale(.55)"/>
+    <use xlink:href="#roof" transform="translate(291 93) scale(.45)"/>
+    <use xlink:href="#roof" transform="translate(356 95) scale(.45)"/>
+    <path d="M0 95H420v37H0z"/>
+  </g>
+  <path d="M0 111h580v35H0z" fill="url(#road)"/>
+  <path d="M314 113 206 146H0v-32m363-1 39 33h178v-34" fill="#ab613c" opacity=".46"/>
+  <use xlink:href="#hall" transform="translate(200 90) scale(.55)"/>
+  <use xlink:href="#stall" transform="translate(279 100) scale(.42)"/>
+  <use xlink:href="#stall" transform="translate(228 95) scale(.79)"/>
+  <use xlink:href="#stall" transform="translate(145 85) scale(1.44)"/>
+  <use xlink:href="#hall" transform="translate(416 87) scale(.6)"/>
+  <use xlink:href="#stall" transform="translate(389 98) scale(.68)"/>
+  <use xlink:href="#hall" transform="translate(526 41) scale(.97)"/>
+  <use xlink:href="#hall" transform="translate(524 92) scale(1.28 .93)"/>
+  <use xlink:href="#stall" transform="translate(442 102) scale(.92)"/>
+  <use xlink:href="#stall" transform="translate(548 86) scale(1.53)"/>
+  <path d="M172 28Q318 124 476 15M242 72Q302 107 405 64" fill="none" stroke="#9a6040" stroke-width="1.2"/>
+  <g>
+    <use xlink:href="#light" transform="translate(223 56) scale(.63)"/>
+    <use xlink:href="#light" transform="translate(264 68) scale(.51)"/>
+    <use xlink:href="#light" transform="translate(299 72) scale(.43)"/>
+    <use xlink:href="#light" transform="translate(329 72) scale(.43)"/>
+    <use xlink:href="#light" transform="translate(356 69) scale(.5)"/>
+    <use xlink:href="#light" transform="translate(385 63) scale(.56)"/>
+    <use xlink:href="#light" transform="translate(419 50) scale(.75)"/>
+    <use xlink:href="#light" transform="translate(451 36) scale(.86)"/>
+    <use xlink:href="#light" transform="translate(282 86) scale(.37)"/>
+    <use xlink:href="#light" transform="translate(305 89) scale(.34)"/>
+    <use xlink:href="#light" transform="translate(329 89) scale(.34)"/>
+    <use xlink:href="#light" transform="translate(351 86) scale(.39)"/>
+  </g>
+  <g color="#633e32" fill="currentColor">
+    <use xlink:href="#person" transform="translate(286 124) scale(.78)"/>
+    <use xlink:href="#person" transform="translate(293 126) scale(.54)"/>
+    <use xlink:href="#person" transform="translate(341 115) scale(.5)"/>
+    <use xlink:href="#person" transform="translate(358 120) scale(.65)"/>
+    <use xlink:href="#person" transform="translate(376 131) scale(1.05)"/>
+    <use xlink:href="#person" transform="translate(397 129) scale(.85)"/>
+  </g>
+  <path class="birds" d="M350 13q6 0 9 5 4-7 11-7-7 2-11 11-4-7-9-9m28 13q4 0 7 3 4-5 9-5-5 2-9 8-3-5-7-6" fill="#825943"/>
+</svg>

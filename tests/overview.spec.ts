@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { minimumViewport } from './fixtures/desktop-viewport'
 
 import type { EarningsEntry, PointCardMonth } from '../src/contracts/earnings'
+import { today } from '../src/features/fantasy-assistant/earnings/earnings-ledger'
 import { buildOverview, buildRecentWeek, recentOverviewRanges } from '../src/features/fantasy-assistant/overview/overview'
 
 const entries: EarningsEntry[] = [
@@ -35,16 +36,21 @@ test('recent statistics use seven calendar days and clamp the previous month wit
   const result = buildRecentWeek([...entries, quick], [finished, finished], march.dates)
   expect(result.days[4]).toMatchObject({ day: '2024-03-01', value: 1300n })
   expect(result).toMatchObject({ net: 1300n, cost: 300n, seconds: 3600 })
+  const purchase = { ...entries[1], occurredOn: '2024-02-29', quick: { name: '宝石', quantity: 1, unitCoins: 1500 } }
+  const withExpense = buildRecentWeek([...entries, quick, purchase], [], march.dates)
+  expect(withExpense).toMatchObject({ count: 2, net: -200n, peak: 1500n })
+  expect(withExpense.days[3]).toEqual({ day: purchase.occurredOn, value: -1500n })
 })
 
 test('overview displays signed chart values, keyboard-readable data, and links to the ledger', async ({ page }) => {
   const monthReads = new Map<string, number>()
+  const recent: EarningsEntry[] = []
   await page.exposeFunction('overviewTestInvoke', (command: string, payload?: { month?: string }) => {
     if (payload?.month) {
       const key = `${command}/${payload.month}`
       monthReads.set(key, (monthReads.get(key) ?? 0) + 1)
     }
-    if (command === 'list_earnings_month') return entries.filter(({ occurredOn }) => occurredOn.startsWith(payload?.month ?? ''))
+    if (command === 'list_earnings_month') return [...entries, ...recent].filter(({ occurredOn }) => occurredOn.startsWith(payload?.month ?? ''))
     if (command === 'list_point_cards') return cards
     if (command === 'list_account_entries' && payload?.month === '2024-02') return [
       { currency: 'cny', direction: 'income', amount: 1005, fee: 50 },
@@ -74,6 +80,10 @@ test('overview displays signed chart values, keyboard-readable data, and links t
   await expect(page.getByRole('region', { name: '今日收益' }).getByText('±0 笔', { exact: true })).toBeVisible()
   await expect(page.getByRole('region', { name: '今日在线' }).getByText(/^昨日 /).first()).toBeVisible()
   const previousReads = new Map(monthReads)
+  for (const direction of ['income', 'expense'] as const) {
+    recent.push({ id: direction, direction, occurredOn: today(direction === 'income' ? -1 : 0), amountCoins: 100,
+      note: '', quick: { name: '宝石', quantity: 1, unitCoins: 100 } })
+  }
   await entry.press('ArrowRight')
   await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '总览' }).press('Enter')
   const view = page.getByRole('region', { name: '总览', exact: true })
@@ -88,6 +98,11 @@ test('overview displays signed chart values, keyboard-readable data, and links t
     const key = `${cmd}/${currentMonth}`
     expect(monthReads.get(key)).toBe((previousReads.get(key) ?? 0) + 1)
   }
+  const chart = view.getByRole('region', { name: '收益趋势', exact: true })
+  await expect(chart.locator('.overview-positive')).toHaveCount(1)
+  await expect(chart.locator('.overview-negative')).toHaveAttribute('y', '64')
+  await chart.getByText('近七天速记明细').press('Enter')
+  await expect(chart.getByText(today() + ' · -100 币')).toBeVisible()
   await monthPicker.fill('2024-02')
   const metrics = view.getByRole('region', { name: '月度经营汇总' })
   await expect(metrics.getByText('-300 币')).toBeVisible()

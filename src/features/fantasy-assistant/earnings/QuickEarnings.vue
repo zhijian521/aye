@@ -189,7 +189,7 @@ async function write(request: QuickWrite | undefined = pending.value) {
     }
     pending.value = undefined
     if (entry) {
-      status.value = `已记 ${entry.quick?.name} · +${numberFormat.format(entry.amountCoins)} 币`
+      status.value = `已记 ${entry.quick?.name} · ${entry.direction === 'income' ? '+' : '−'}${numberFormat.format(entry.amountCoins)} 币`
       emit('recorded', entry)
     } else {
       status.value = '单价已保存。'

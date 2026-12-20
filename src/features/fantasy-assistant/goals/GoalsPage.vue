@@ -10,6 +10,7 @@ import { schoolEmblems } from '../game-asset-catalog'
 import CharacterHistory from '../characters/CharacterHistory.vue'
 import { profileLabel } from '../characters/roster'
 import { today } from '../earnings/earnings-ledger'
+import FantasySummary from '../FantasySummary.vue'
 import GoalMatrix from './GoalMatrix.vue'
 import GoalResources from './GoalResources.vue'
 import { estimate, estimateForMember } from './goal-resources'
@@ -80,7 +81,8 @@ const views = computed(() => [
 ])
 const categories = computed(() => [{ value: 'all', label: t('fantasy.goals.types') }, ...goalModes()])
 const emblems = computed(() => new Map(characters.value.map(({ draft }) => [draft.id, schoolEmblems.get(draft.school)])))
-const labels = computed(() => {
+const labels = computed(() => new Map(characters.value.map(({ draft }) => [draft.id, draft.name])))
+const searchableMembers = computed(() => {
   const roster = characters.value.map(p => p.draft)
   return new Map(roster.map(draft => [draft.id, profileLabel(draft, roster)]))
 })
@@ -116,7 +118,7 @@ const matching = computed(() => {
     const { draft } = entry.record
     if (!query) return true
     const fields = draft.kind === 'combo' ? draft.items.map(item => item.metric?.name) : draft.kind === 'character' ? [draft.metric?.name] : []
-    return [draft.name, ...fields, ...draft.memberIds.map(id => labels.value.get(id))].some(name => name?.toLowerCase().includes(query))
+    return [draft.name, ...fields, ...draft.memberIds.map(id => searchableMembers.value.get(id))].some(name => name?.toLowerCase().includes(query))
   })
 })
 
@@ -322,17 +324,16 @@ onBeforeUnmount(() => viewObserver?.disconnect())
     </PageHeading>
     <SurfacePanel v-if="!store || !characterStore" variant="quiet" class="empty">{{ t('fantasy.goals.desktop') }}</SurfacePanel>
     <template v-else>
-      <SurfacePanel v-if="!loadError" variant="quiet" class="panorama">
-        <div class="summary-head">
-          <h2>{{ t('fantasy.goals.resources') }}</h2>
+      <FantasySummary v-if="!loadError" class="goals-summary" :title="t('fantasy.goals.resources')">
+        <template #actions>
           <Button size="sm" variant="ghost" aria-haspopup="dialog" @click="openResources()">{{ t('fantasy.goals.resourceDetails') }}<ArrowUpRightIcon class="zj-icon" /></Button>
           <Button v-if="total.missing" size="sm" variant="ghost" class="fill-missing" :disabled="loading || working" aria-haspopup="dialog"
             :aria-label="t('fantasy.goals.fillMissing') + ' · ' + t('fantasy.goals.missingCount', { count: total.missing })"
             :title="t('fantasy.goals.fillMissing')" @click="fillMissing">{{ t('fantasy.goals.missingCount', { count: total.missing }) }}<PencilIcon class="zj-icon" /></Button>
           <small v-if="total.unsupported">{{ t('fantasy.goals.outside', { count: total.unsupported }) }}</small>
-        </div>
-        <GoalResources class="summary-resources" :estimate="total" compact @details="openResources()" />
-      </SurfacePanel>
+        </template>
+        <GoalResources class="summary-resources summary-stats" :estimate="total" compact @details="openResources()" />
+      </FantasySummary>
       <div class="filters">
         <SegmentedControl v-model="status" class="status-filter" :label="t('fantasy.goals.status')" :options="statuses" />
         <Button v-if="focused" size="sm" @click="focused = ''">{{ labels.get(focused) }} ×</Button>
@@ -404,7 +405,7 @@ onBeforeUnmount(() => viewObserver?.disconnect())
         <GoalHistory v-if="historyOpen && current" :record="current" @remove="openRemoval(selected, $event)" />
       </Dialog>
       <Dialog v-else v-model:open="historyOpen" class="history-dialog" :title="t('fantasy.roster.history')" :close-label="t('common.closeDialog')" size="lg">
-        <CharacterHistory v-if="historyOpen && historyRoles.length" :initial="historyMember" :roles="historyRoles" :store="characterStore" />
+        <CharacterHistory v-if="historyOpen && historyRoles.length" :initial="historyMember" :roles="historyRoles" :store="characterStore" name-only />
       </Dialog>
       <ConfirmDialog v-model:open="removing" :title="t(removingAdjustmentId ? 'fantasy.goals.deleteLog' : 'fantasy.goals.remove')"
         :description="t(removingAdjustmentId ? 'fantasy.goals.removeHint' : 'fantasy.goals.deleteHint', { name: current?.draft.name ?? '' })"
@@ -419,30 +420,11 @@ onBeforeUnmount(() => viewObserver?.disconnect())
 .goal-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(270px, 24cqi, 320px)), 1fr)); align-items: start; gap: 12px; }
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .filters { margin: 3px 0 1px; }
-.panorama {
-  --river: url('./river-day.webp');
-  position: relative; isolation: isolate; overflow: clip; padding: 16px 20px 18px;
-  background: color-mix(in srgb, var(--zj-control-on) 7%, var(--zj-dialog-surface));
-}
-:root[data-aye-mode='dark'] .panorama { --river: url('./river-night.webp'); }
-.panorama::before, .panorama::after {
-  content: ''; position: absolute; z-index: -1; inset: 0;
-  background: var(--river) center right / auto 100% no-repeat;
-  mask-image: linear-gradient(to left, black 15%, #0004 min(35%, 315px), transparent 575px);
-  pointer-events: none;
-}
-.panorama::after {
-  inset-inline-end: 46%;
-  background-position: left center;
-  background-size: 205% 100%;
-  mask-image: linear-gradient(to right, #0004, #0003 48%, transparent);
-}
-.summary-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.summary-head h2 { margin: 0; font-size: var(--zj-text-subtitle); font-weight: 400; }
-.summary-resources { margin-top: 10px; max-inline-size: min(100%, clamp(580px, 65cqi, 850px)); }
-:root[lang='en-US'] .summary-resources { max-inline-size: min(100%, clamp(680px, 72cqi, 900px)); }
+.goals-summary { --summary-art: url('./river-day.webp'); }
+:root[lang='en-US'] .goals-summary { --summary-width: clamp(680px, 72cqi, 900px); }
+:root[data-aye-mode='dark'] .goals-summary { --summary-art: url('./river-night.webp'); }
 .fill-missing { color: var(--zj-status-warning-ink); background: var(--zj-status-warning-surface); }
-.summary-head small, .resource-details small { color: var(--zj-muted); font-size: var(--zj-text-caption); }
+.goals-summary small, .resource-details small { color: var(--zj-muted); font-size: var(--zj-text-caption); }
 .goals-page :deep(.confirm-dialog.is-sm) { --_dialog-width: 28rem; }
 .resource-dialog.is-lg, .history-dialog.is-lg { --_dialog-width: 65rem; }
 .history-dialog.is-md { --_dialog-width: 47rem; }
@@ -454,10 +436,6 @@ onBeforeUnmount(() => viewObserver?.disconnect())
 .breakdown h3 { margin: 0 auto 0 0; font-size: var(--zj-text-body); font-weight: 400; overflow-wrap: anywhere; }
 .breakdown small { color: var(--zj-status-warning-ink); }
 .breakdown :deep(.resources) { margin-block-start: 8px; }
-@container goals (max-width: 730px) {
-  .panorama::before { inline-size: 55%; opacity: .58; }
-}
-@media (forced-colors: active) { .panorama::before, .panorama::after { display: none; } }
 .status-filter { margin-inline-end: auto; }
 .filters :deep(.zj-field) { width: 135px; }
 .filters :deep(.zj-field-label) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }

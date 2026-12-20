@@ -5,6 +5,7 @@ import type { CharacterDraft, CharacterStore } from '../../../contracts/characte
 import type { AccountEntry, EconomyStore } from '../../../contracts/economy'
 import type { GoalStore } from '../../../contracts/goals'
 import type { EarningsEntry, EarningsStore, PointCardMonth } from '../../../contracts/earnings'
+import { t } from '../../../localization'
 import { Button, DataTable, DateTimeField, Disclosure, EmptyState, MetricBreakdown, PageHeading, SurfacePanel } from '../../../ui'
 import { isEarningsMonth, ledgerErrorMessage, numberFormat, today } from '../earnings/earnings-ledger'
 import { accountTotals, formatMoney } from '../economy/money'
@@ -193,13 +194,15 @@ refreshRecent()
           <h2 id="overview-trend-title">收益趋势</h2>
           <p v-if="recentWarning">{{ recentWarning }}</p>
           <template v-else-if="week">
-            <p v-if="!week.net">近七天没有物品速记收入。</p>
+            <p v-if="!week.count">{{ t('fantasy.overview.noRecentTrades') }}</p>
             <template v-else>
-              <svg class="overview-chart" viewBox="0 0 310 92" aria-hidden="true">
+              <svg class="overview-chart" viewBox="0 0 310 145" aria-hidden="true">
                 <path d="M0 64 H310" class="overview-baseline" />
                 <g v-for="(row, index) in week.days" :key="row.day">
-                  <rect v-if="row.value" class="overview-positive" :x="22 + index * 44 - 8" :y="64 - chartHeight(row.value, week.peak)" rx="2" width="16" :height="chartHeight(row.value, week.peak)" />
-                  <text :x="22 + index * 44" y="81" text-anchor="middle">{{ row.day.slice(5).replace('-', '/') }}</text>
+                  <rect v-if="row.value" :class="row.value > 0n ? 'overview-positive' : 'overview-negative'"
+                    :x="22 + index * 44 - 8" :y="row.value > 0n ? 64 - chartHeight(row.value, week.peak) : 64"
+                    rx="2" width="16" :height="chartHeight(row.value, week.peak)" />
+                  <text :x="22 + index * 44" y="137" text-anchor="middle">{{ row.day.slice(5).replace('-', '/') }}</text>
                 </g>
               </svg>
               <Disclosure summary="近七天速记明细"><ul><li v-for="row in week.days" :key="row.day">{{ row.day }} · {{ numberFormat.format(row.value) }} 币</li></ul></Disclosure>

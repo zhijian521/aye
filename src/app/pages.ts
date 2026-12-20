@@ -432,6 +432,7 @@ export function createWorkspacePages({
   const ResourcesPage = loadPage(() => import('../features/fantasy-assistant/tools/ResourcesPage.vue'))
   const AssistantSettings = loadPage(() => import('../features/fantasy-assistant/tools/AssistantSettings.vue'))
   const EconomyPage = loadPage(() => import('../features/fantasy-assistant/economy/EconomyPage.vue'))
+  const MarketPage = loadPage(() => import('../features/fantasy-assistant/economy/MarketPage.vue'))
   const OverviewPage = loadPage(() => import('../features/fantasy-assistant/overview/OverviewPage.vue'))
   const GoalsPage = loadPage(() => import('../features/fantasy-assistant/goals/GoalsPage.vue'))
   const CharactersPage = loadPage(() => import('../features/fantasy-assistant/characters/CharactersPage.vue'))
@@ -515,7 +516,13 @@ export function createWorkspacePages({
       },
       content: ({ label }) => {
         const selection = fantasyPage.value
-        if (selection === 'accounts' || selection === 'prices' || selection === 'warehouse') return h(EconomyPage, { key: selection, mode: selection, title: label, store: desktop ? desktopEconomy : undefined, onReference: (quote: QuickReference) => { fantasyPage.value = earningsItem.id; quickReference.value = quote } })
+        if (selection === 'prices') return h(MarketPage, {
+          title: label, store: desktop ? desktopEconomy : undefined, ledger: desktop ? desktopEarningsStore : undefined,
+          onReference: (quote: QuickReference) => { fantasyPage.value = earningsItem.id; quickReference.value = quote },
+        })
+        if (selection === 'accounts' || selection === 'warehouse') return h(EconomyPage, {
+          key: selection, mode: selection, title: label, store: desktop ? desktopEconomy : undefined,
+        })
         if (selection === 'overview') return h(OverviewPage, {
           store: desktop ? desktopEarningsStore : undefined,
           economy: desktop ? desktopEconomy : undefined,

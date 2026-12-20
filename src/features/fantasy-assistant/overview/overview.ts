@@ -1,6 +1,11 @@
 import type { EarningsEntry, PointCardMonth } from '../../../contracts/earnings'
 import { summarizeEarningsMonth } from '../earnings/earnings-ledger'
 
+function absolutePeak(max: bigint, value: bigint) {
+  const size = value < 0n ? -value : value
+  return size > max ? size : max
+}
+
 export function buildOverview(entries: readonly EarningsEntry[], cards: PointCardMonth, month: string) {
   const totals = summarizeEarningsMonth(entries, month)
   const end = new Date(`${month}-01T00:00:00Z`)
@@ -15,10 +20,7 @@ export function buildOverview(entries: readonly EarningsEntry[], cards: PointCar
     else day.expense += amount
     day.net = day.income - day.expense
   }
-  const peak = days.reduce((max, { net }) => {
-    const size = net < 0n ? -net : net
-    return size > max ? size : max
-  }, 1n)
+  const peak = days.reduce((max, { net }) => absolutePeak(max, net), 1n)
   let active = 0
   let estimatedCoins = 0n
   let completeSessions = 0
@@ -49,9 +51,13 @@ export function buildRecentWeek(entries: readonly EarningsEntry[], cards: readon
   const sessions = new Set<string>()
   let seconds = 0
   let cost = 0n
+  let count = 0
   for (const entry of entries) {
     const net = days.get(entry.occurredOn)
-    if (entry.quick && net !== undefined) days.set(entry.occurredOn, net + BigInt(entry.amountCoins))
+    if (!entry.quick || net === undefined) continue
+    count += 1
+    const amount = BigInt(entry.amountCoins)
+    days.set(entry.occurredOn, entry.direction === 'expense' ? net - amount : net + amount)
   }
   for (const session of cards.flatMap(({ sessions }) => sessions)) {
     if (session.seconds === null || !days.has(session.occurredOn) || sessions.has(session.id)) continue
@@ -60,6 +66,6 @@ export function buildRecentWeek(entries: readonly EarningsEntry[], cards: readon
     cost += BigInt(session.costCoins ?? 0)
   }
   const net = [...days.values()].reduce((total, value) => total + value, 0n)
-  const peak = [...days.values()].reduce((max, value) => value > max ? value : max, 1n)
-  return { days: [...days].map(([day, value]) => ({ day, value })), net, peak, seconds, cost }
+  const peak = [...days.values()].reduce(absolutePeak, 1n)
+  return { days: [...days].map(([day, value]) => ({ day, value })), count, net, peak, seconds, cost }
 }

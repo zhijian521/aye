@@ -72,8 +72,12 @@ test('the module registry keeps stable IDs and links only to existing code and d
   }
 })
 
-test('sortable grids select both bookmark and character interactions', () => {
-  assert.deepEqual(selectChecks(['src/shared/sortable-grid.ts']).web, ['bookmarks', 'fantasy.characters'])
+test('shared sortable grids, market writes and page-specific illustrations select their consumers', () => {
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/FantasySummary.vue']).web, ['fantasy.economy', 'fantasy.goals'])
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/river-night.webp']).web, ['fantasy.goals'])
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/icons/bazaar.svg']).web, ['fantasy.economy'])
+  assert.deepEqual(selectChecks(['src/shared/sortable-grid.ts']).web, ['bookmarks', 'fantasy.characters', 'fantasy.economy'])
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/MarketQuick.vue']).web, ['fantasy.earnings', 'fantasy.economy'])
 })
 
 test('feature-local files only select their own tests', () => {
@@ -223,7 +227,7 @@ test('workbench pages select their direct browser consumers', () => {
     ['src/localization/messages/component-previews/en-US.json', ['components']],
     ['src/localization/messages/agent/en-US.json', ['agent']],
     ['src/localization/messages/admin/en-US.json', ['admin']],
-    ['src/localization/pagination.ts', ['admin', 'components', 'fantasy.goals', 'fantasy.resources', 'todos.archive']],
+    ['src/localization/pagination.ts', ['admin', 'components', 'fantasy.economy', 'fantasy.goals', 'fantasy.resources', 'todos.archive']],
     ['tests/account.spec.ts', ['account', 'admin', 'settings']],
   ]) {
     const plan = selectChecks([path])

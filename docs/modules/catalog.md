@@ -379,16 +379,16 @@
 ## fantasy.economy · 经营、库存与物价
 
 - [docs/modules/fantasy.md](fantasy.md)
-- 入口 · [src/features/fantasy-assistant/economy/](../../src/features/fantasy-assistant/economy)
+- 入口 · [src/features/fantasy-assistant/economy/](../../src/features/fantasy-assistant/economy) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts)
 - 快测 · [tests/economy.spec.ts](../../tests/economy.spec.ts) · `@fantasy.economy`
 - 指定模块验证 · `web:fantasy.economy`
-- 关联模块 · fantasy.overview
-- 余额及金额计算联测总览。
+- 关联模块 · fantasy.overview、fantasy.earnings、fantasy.backup
+- 行情选图、区服切换、记价、排序与速记联测账本，金额计算联测总览，物品资料联测备份。
 
 ## fantasy.goals · 养成目标
 
 - [docs/modules/fantasy.md](fantasy.md)
-- 入口 · [src/features/fantasy-assistant/goals/](../../src/features/fantasy-assistant/goals)
+- 入口 · [src/features/fantasy-assistant/goals/](../../src/features/fantasy-assistant/goals) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue)
 - 快测 · [tests/goals.spec.ts](../../tests/goals.spec.ts) · `@fantasy.goals`
 - 指定模块验证 · `web:fantasy.goals`
 - 关联模块 · fantasy.overview

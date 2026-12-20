@@ -96,6 +96,7 @@ function abandon() {
     <form v-if="open" class="earnings-form earnings-correction" @submit.prevent="save">
       <fieldset class="earnings-fields" :disabled="locked">
         <DateTimeField label="发生日期" v-model="date" type="date" required autofocus />
+        <SelectField v-model="direction" label="收支方向" :options="[{ value: 'income', label: '收入' }, { value: 'expense', label: '支出' }]" />
         <template v-if="quick">
           <TextField v-model="name" label="物品名称" maxlength="60" required />
           <TextField v-model="price" label="单价（梦幻币）" inputmode="numeric" required />
@@ -110,7 +111,6 @@ function abandon() {
           <p v-if="preview.length">{{ preview.map((share) => `${roleLabel(share.id)}：${numberFormat.format(share.amountCoins)} 币`).join(' · ') }}</p>
         </template>
         <template v-else>
-          <SelectField v-model="direction" label="收支方向" :options="[{ value: 'income', label: '收入' }, { value: 'expense', label: '支出' }]" />
           <TextField v-model="amount" label="金额（梦幻币）" inputmode="numeric" required />
         </template>
         <TextField v-model="note" label="备注" :maxlength="MAX_EARNINGS_NOTE_LENGTH" />

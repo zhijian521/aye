@@ -1,6 +1,6 @@
 # 梦幻助手重构执行计划
 
-**已完成 7/24，下一项为 [B01 物价列表](#第二批-物价行情与收益账本)。** 按编号逐项交付，完成后勾选对应任务，在文末记录验收结果。当前实现和数据范围见[维护指南](../modules/fantasy.md)。
+**已完成 9/24，下一项为 [B03 速记与价格联动](#第二批-物价行情与收益账本)。** 按编号逐项交付，完成后勾选对应任务，在文末记录验收结果。当前实现和数据范围见[维护指南](../modules/fantasy.md)。
 
 ## 执行顺序
 
@@ -30,10 +30,10 @@
 
 ## 第二批 物价行情与收益账本
 
-原项目参考 `src/views/prices/` 和 `src/views/income/`。Aye 从[物价与经营页面](../../src/features/fantasy-assistant/economy/EconomyPage.vue)、[收益模块](../../src/features/fantasy-assistant/earnings)及[速记物品](../../src/features/fantasy-assistant/quick-catalog.ts)进入。
+原项目参考 `src/views/prices/` 和 `src/views/income/`。Aye 从[物价行情](../../src/features/fantasy-assistant/economy/MarketPage.vue)、[收益模块](../../src/features/fantasy-assistant/earnings)及[速记物品](../../src/features/fantasy-assistant/quick-catalog.ts)进入。
 
-- [ ] **B01 物价列表。** 参考 `LiquidPricesView.vue`、`LiquidPriceCard.vue`、`prices-catalog.ts`。按区服、币种、分类和物品筛选，网格展示图标、现价、涨跌和更新时间。无历史时不展示虚构涨幅，同名异服物品互不影响。
-- [ ] **B02 记价与历史。** 参考 `prices-store.ts`、`price-chart-path.ts`、`LiquidPriceHistory.vue`。新增、更正、删除报价并回算最新价格与走势。验证只有一个价格点、同日多条、补录旧日期、删除最新价和空历史。
+- [x] **B01 物价列表。** 参考 `LiquidPricesView.vue`、`LiquidPriceCard.vue`、`prices-catalog.ts`。按区服、币种、分类和物品筛选，网格展示图标、现价、涨跌和更新时间。无历史时不展示虚构涨幅，同名异服物品互不影响。
+- [x] **B02 记价与历史。** 参考 `prices-store.ts`、`price-chart-path.ts`、`LiquidPriceHistory.vue`。新增、更正、删除报价并回算最新价格与走势。验证只有一个价格点、同日多条、补录旧日期、删除最新价和空历史。
 - [ ] **B03 速记与价格联动。** 参考 `QuickPanel.vue`、`income.ts`、`price-import.ts`。完成固定价、浮动价、数量、收支和本次草稿。区分「仅本次带入」与「更新固定价」，明确固定价同步行情的匹配规则和冲突提示。改价后旧交易仍显示成交时单价，写入失败保留草稿。
 - [ ] **B04 角色分账与流水。** 参考 `IncomeRoleFilter.vue`、`IncomeHistoryDialog.vue`、`EntryEditDialog.vue`。支持组合入账、按日和角色查询、编辑与删除。验证 100 币分给 3 个角色后合计仍为 100，重试不重复记账，旧版本编辑不覆盖新版本。
 - [ ] **B05 手动上线与点卡。** 参考 `online.ts`、`online-store.ts`、`OnlineRecords.vue`。复用角色名册，支持多角色独立计时、补记、点卡单价与是否计入经营支出。覆盖跨日、跨月、重启、重复下线及调整单价。已结束记录保留当时成本。
@@ -77,4 +77,5 @@
 | --- | --- | --- |
 | 2026-12-14 · A01–A03 | [隔离样例](../modules/fantasy-character-data.md#设计验证记录)、Windows 临时库升级与回滚、同名选角、关联重试、备份预览、重启与删除拦截。名册简化后旧角色统一展示。 | B06 真实多开窗口。C01、C04 增加角色归属时扩展删除检查 |
 | 2026-12-14 · A04–A05 | 隔离实例用 Vulkan OCR 识别六行合成文字。浏览器覆盖差异、取消、分享隐私和复制失败。已验证 PNG 生成和解码。 | 真实游戏截图识别率、系统剪贴板写入、C04 实物关联 |
-| 2026-12-14 · A06–A07 | 同名异服、组合目标、重复记账、冲突回滚、备份恢复和两次启动。集中复审通过生产浏览器 220 项、助手专项 57 项、Rust 56 项及 x64 安装包构建。名册简化后另过浏览器 224 项、Rust 57 项。 | 未使用真实用户库或执行安装升级。下一项 B01 |
+| 2026-12-14 · A06–A07 | 同名异服、组合目标、重复记账、冲突回滚、备份恢复和两次启动。集中复审通过生产浏览器 220 项、助手专项 57 项、Rust 56 项及 x64 安装包构建。名册简化后另过浏览器 224 项、Rust 57 项。 | 未使用真实用户库或执行安装升级。 |
+| 2026-12-20 · B01–B02 | [行情列表、选图、历史与速记](../modules/fantasy.md#物价行情)通过宽窄窗、键盘、同名异服、币种、同日多笔、补录、更正及删除验证。Windows 隔离实例验证每件 46,000 币记 3 件，重启读回 138,000 币、固定价与选图，删除最后报价保留物品。SQLite 升级、冲突回滚及桌面备份兼容已测。 | B03 继续完善收益账本端的固定价、浮动价、收支方向和草稿联动。 |

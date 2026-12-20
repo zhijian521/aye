@@ -126,8 +126,11 @@ export const moduleCatalog = [
   fantasy('fantasy.earnings', '收益流水与点卡', ['earnings/'], '共用金额、日期和格式规则联测经营、目标与总览。', {
     files: ['earnings-ledger', 'earnings-workbench'], consumers: ['fantasy.economy', 'fantasy.goals', 'fantasy.overview'],
   }),
-  fantasy('fantasy.economy', '经营、库存与物价', ['economy/'], '余额及金额计算联测总览。', { files: ['economy'], consumers: ['fantasy.overview'] }),
-  fantasy('fantasy.goals', '养成目标', ['goals/'], '角色进度联测总览和计算器，资源估算核对去重，目标编辑验证本机流水。', { files: ['goals'], consumers: ['fantasy.overview'] }),
+  fantasy('fantasy.economy', '经营、库存与物价', ['economy/', 'FantasySummary.vue', '/src/shared/sortable-grid.ts'],
+    '行情选图、区服切换、记价、排序与速记联测账本，金额计算联测总览，物品资料联测备份。', {
+      files: ['economy'], consumers: ['fantasy.overview', 'fantasy.earnings', 'fantasy.backup'],
+    }),
+  fantasy('fantasy.goals', '养成目标', ['goals/', 'FantasySummary.vue'], '角色进度联测总览和计算器，资源估算核对去重，目标编辑验证本机流水。', { files: ['goals'], consumers: ['fantasy.overview'] }),
   fantasy('fantasy.alarm', '闹钟与跨页提醒', ['tools/AlarmPage.vue', 'tools/alarms.ts'], '定时逻辑联测日历、语音与备份。核对唤醒和自动收起。', {
     consumers: ['fantasy.calendar', 'fantasy.recognition', 'fantasy.backup', 'core.notification'],
   }),

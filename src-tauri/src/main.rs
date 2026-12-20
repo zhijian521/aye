@@ -114,6 +114,8 @@ fn main() {
             economy::list_account_entries,
             economy::record_account_entry,
             economy::list_market_prices,
+            economy::list_market_items,
+            economy::save_market_item,
             economy::record_market_price,
             economy::correct_market_price,
             economy::remove_market_price,

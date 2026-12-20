@@ -38,6 +38,8 @@ struct Snapshot {
     adjustments: Vec<DatedRow>,
     entries: Vec<DatedRow>,
     prices: Vec<DatedRow>,
+    #[serde(default)]
+    market_items: Option<Vec<economy::MarketItem>>,
     stock: Vec<StockRow>,
     stock_changes: Vec<PayloadRow>,
 }
@@ -57,7 +59,7 @@ fn snapshot(db: &Connection) -> Result<Snapshot> {
     let paired = |r: &Row<'_>| Ok((r.get(0)?, r.get(1)?));
     let triple = |r: &Row<'_>| Ok((r.get(0)?, r.get(1)?, r.get(2)?));
     Ok(Snapshot {
-        version: 2,
+        version: 3,
         profiles: rows(
             db,
             "SELECT id, revision, saved_at, draft FROM character_profiles ORDER BY id",
@@ -84,6 +86,20 @@ fn snapshot(db: &Connection) -> Result<Snapshot> {
             "SELECT id, day, payload FROM economy.price_points ORDER BY rowid",
             triple,
         )?,
+        market_items: Some(rows(
+            db,
+            "SELECT payload FROM economy.market_items ORDER BY rowid",
+            |r| {
+                let json: String = r.get(0)?;
+                serde_json::from_str(&json).map_err(|e| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        0,
+                        rusqlite::types::Type::Text,
+                        Box::new(e),
+                    )
+                })
+            },
+        )?),
         stock: rows(
             db,
             "SELECT id, name, category, quantity FROM economy.stock ORDER BY id",
@@ -105,7 +121,8 @@ fn validate(data: &Snapshot) -> Result<()> {
         .iter()
         .map(|(id, revision, _, _)| (id, revision))
         .collect();
-    if !matches!(data.version, 1 | 2)
+    if !matches!(data.version, 1..=3)
+        || (data.version == 3) != data.market_items.is_some()
         || data.profiles.len() > 100
         || data.goals.len() > 100
         || data
@@ -175,7 +192,7 @@ fn restore(db: &mut Connection, data: Snapshot) -> Result<()> {
     tx.execute_batch(
         "DELETE FROM goal_adjustments; DELETE FROM goals;
         DELETE FROM character_history; DELETE FROM character_profiles;
-        DELETE FROM economy.account_entries; DELETE FROM economy.price_points;
+        DELETE FROM economy.account_entries; DELETE FROM economy.price_points; DELETE FROM economy.market_items;
         DELETE FROM economy.stock_changes; DELETE FROM economy.stock;",
     )?;
     for (sql, rows) in [
@@ -210,6 +227,15 @@ fn restore(db: &mut Connection, data: Snapshot) -> Result<()> {
         for (first, second, payload) in rows {
             insert(&tx, sql, params![first, second, payload])?;
         }
+    }
+    for item in data.market_items.unwrap_or_default() {
+        let key = item.key().ok_or(BackupError::InvalidBackup)?;
+        let payload = serde_json::to_string(&item).map_err(|_| BackupError::InvalidBackup)?;
+        insert(
+            &tx,
+            "INSERT INTO economy.market_items(id,payload) VALUES(?1,?2)",
+            params![key, payload],
+        )?;
     }
     for (id, name, category, quantity) in data.stock {
         insert(
@@ -345,6 +371,9 @@ mod tests {
             })
             .to_string(),
         ));
+        data.market_items.as_mut().unwrap().push(serde_json::from_value(json!({
+            "name":"Item","category":"Goods","currency":"coin","server":"Server","iconId":"pet-2242"
+        })).unwrap());
         data.stock
             .push(("item".into(), "Item".into(), "Goods".into(), 2));
         data.stock_changes.push((
@@ -379,6 +408,12 @@ mod tests {
             exported
         );
 
+        let mut old: Snapshot = serde_json::from_str(&exported).unwrap();
+        old.version = 2;
+        old.market_items = None;
+        restore(&mut db, old).unwrap();
+        assert!(snapshot(&db).unwrap().market_items.unwrap().is_empty());
+        assert_eq!(snapshot(&db).unwrap().prices.len(), 1);
         restore(&mut db, serde_json::from_str(&empty).unwrap()).unwrap();
         assert_eq!(
             serde_json::to_string(&snapshot(&db).unwrap()).unwrap(),

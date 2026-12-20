@@ -407,7 +407,8 @@ test('assistant backup downloads local reminders and restores only after confirm
 })
 
 test('desktop assistant backup rolls back local preferences when native restore fails and can retry', { tag: '@fantasy.backup' }, async ({ page }) => {
-  const snapshot = { version: 2, profiles: [], history: [], goals: [], adjustments: [], entries: [], prices: [], stock: [], stockChanges: [] }
+  const legacy = { version: 1, profiles: [], history: [], goals: [], adjustments: [], entries: [], prices: [], stock: [], stockChanges: [] }
+  const snapshot = { ...legacy, version: 3, marketItems: [{ name: '珍珠', category: '材料', currency: 'coin', server: 'A', iconId: 'catalog-104' }] }
   const restores: unknown[] = []
   let fail = true
   await page.exposeFunction('backupTestInvoke', (command: string, args?: { backup: string }) => {
@@ -435,7 +436,7 @@ test('desktop assistant backup rolls back local preferences when native restore 
   await data.getByRole('button', { name: '导出助手数据' }).press('Enter')
   const backup = JSON.parse(await readFile(await (await exported).path(), 'utf8'))
   expect(backup.desktop).toEqual(snapshot)
-  expect(backup.version).toBe(2)
+  expect(backup.version).toBe(3)
   backup.local.voice = true
   await data.getByRole('button', { name: '导入助手数据' }).press('Enter')
   const dialog = page.getByRole('dialog', { name: '导入助手数据' })
@@ -455,7 +456,6 @@ test('desktop assistant backup rolls back local preferences when native restore 
   await expect(settings.getByRole('switch', { name: '语音播报' })).toBeChecked()
   expect(restores).toEqual([snapshot, snapshot])
   await data.getByRole('button', { name: '导入助手数据' }).click()
-  const legacy = { ...snapshot, version: 1 }
   await dialog.getByLabel('助手备份文件', { exact: true }).setInputFiles({
     name: 'legacy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...backup, version: 1, desktop: legacy })),
   })

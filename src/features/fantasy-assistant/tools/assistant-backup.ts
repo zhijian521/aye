@@ -10,7 +10,7 @@ const object = (value: unknown): value is Record<string, unknown> => !!value && 
 
 function parseBackup(text: string) {
   const backup: unknown = JSON.parse(text)
-  if (!object(backup) || backup.format !== format || (backup.version !== 1 && backup.version !== 2) || !object(backup.local)
+  if (!object(backup) || backup.format !== format || (backup.version !== 1 && backup.version !== 2 && backup.version !== 3) || !object(backup.local)
     || !(backup.desktop === null ? backup.version === 1 : object(backup.desktop) && backup.desktop.version === backup.version)) {
     throw new Error('invalid-backup')
   }

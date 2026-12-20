@@ -38,7 +38,8 @@ const todayEntries = shallowRef<readonly EarningsEntry[]>()
 const todayError = ref('')
 const receipts = computed(() => (todayEntries.value ?? []).flatMap((entry) => entry.quick && entry.occurredOn === day.value
   ? [{ ...entry.quick, entry, allocation: formatAllocation(entry), image: quickItemImage(entry.quick.name) }] : []))
-const todayTotal = computed(() => receipts.value.reduce((sum, entry) => sum + BigInt(entry.entry.amountCoins), 0n))
+const todayTotal = computed(() => receipts.value.reduce((sum, { entry }) =>
+  sum + BigInt(entry.direction === 'expense' ? -entry.amountCoins : entry.amountCoins), 0n))
 const dailySummary = shallowRef<{ current: ReturnType<typeof summarizeEarningsMonth>; previous: ReturnType<typeof summarizeEarningsMonth> }>()
 const summaryUnavailable = ref(false)
 const incomeMetrics = computed(() => {
@@ -335,8 +336,8 @@ onUnmounted(() => {
                   <small>×{{ numberFormat.format(receipt.quantity) }}</small>
                 </span>
                 <span v-if="!receipt.image" class="earnings-receipt-label">{{ receipt.name }}</span>
-                <span class="earnings-price-chip">{{ compactCoins(receipt.unitCoins) }}</span>
-                <span class="earnings-sr-only">更正{{ receipt.name }}{{ receipt.allocation ? ` · ${receipt.allocation}` : '' }} · 合计 +{{ compactCoins(receipt.entry.amountCoins) }}</span>
+                <span class="earnings-price-chip">{{ compactCoins(receipt.entry.direction === 'expense' ? -receipt.unitCoins : receipt.unitCoins) }}</span>
+                <span class="earnings-sr-only">更正{{ receipt.name }}{{ receipt.allocation ? ` · ${receipt.allocation}` : '' }} · 合计 {{ receipt.entry.direction === 'expense' ? '−' : '+' }}{{ compactCoins(receipt.entry.amountCoins) }}</span>
               </button>
             </li>
           </ul>

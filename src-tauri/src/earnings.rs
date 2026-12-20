@@ -11,7 +11,7 @@ use tauri::{async_runtime::spawn_blocking, AppHandle, Manager};
 const FILE_NAME: &str = "earnings.sqlite3";
 const SCHEMA_VERSION: i64 = 6;
 
-pub(crate) fn attach_for_roster_check(db: &Connection, directory: &Path) -> Result<()> {
+pub(crate) fn attach_ledger(db: &Connection, directory: &Path) -> Result<()> {
     let path = directory.join(FILE_NAME);
     // 旧库先走正常升级，无法读取的库不能被当成「无关联」。
     drop(open(&path)?);
@@ -151,8 +151,7 @@ fn validate(entry: &Entry) -> Result<()> {
         return Err(LedgerError::InvalidInput);
     }
     if let Some(quick) = &entry.quick {
-        if entry.direction != Direction::Income
-            || !valid_name(&quick.name)
+        if !valid_name(&quick.name)
             || quick.role_id.as_deref().is_some_and(|id| !valid_id(id))
             || (!quick.split_role_ids.is_empty()
                 && (quick.role_id.is_some()
@@ -720,6 +719,20 @@ mod tests {
         );
         assert_eq!(activity::list_items(&db).unwrap(), vec![conflict]);
         assert_eq!(list_month(&db, "2024-02"), Ok(vec![row]));
+    }
+
+    #[test]
+    fn quick_expense_preserves_direction_and_snapshot() {
+        let path = TestDb::new();
+        let mut db = open(&path.0).unwrap();
+        let mut purchase = quick_entry("buy", "2026-12-20", "Gem", 42);
+        purchase.direction = Direction::Expense;
+        save(&mut db, &purchase).unwrap();
+        save(&mut db, &purchase).unwrap();
+        assert_eq!(
+            list_range(&db, "2026-12-20", "2026-12-20", true).unwrap(),
+            vec![purchase]
+        );
     }
 
     #[test]

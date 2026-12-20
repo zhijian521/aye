@@ -53,6 +53,8 @@ fn main() {
             "list_account_entries",
             "record_account_entry",
             "list_market_prices",
+            "list_market_items",
+            "save_market_item",
             "record_market_price",
             "correct_market_price",
             "remove_market_price",

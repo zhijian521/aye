@@ -368,7 +368,7 @@ fn remove_profile(db: &mut Connection, id: &str, expected_revision: u32) -> Resu
         .path()
         .and_then(|p| Path::new(p).parent())
         .ok_or(CharacterError::StorageUnavailable)?;
-    crate::earnings::attach_for_roster_check(db, directory)
+    crate::earnings::attach_ledger(db, directory)
         .map_err(|_| CharacterError::StorageUnavailable)?;
     // 和点卡关联、目标写入互斥，检查完成后才删除两个表中的记录。
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;

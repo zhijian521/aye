@@ -179,6 +179,35 @@ test('resource backfill focuses the exact missing calculable field', async ({ pa
   await expect(dialog.getByRole('textbox', { name: '角色 a的强身术新值' })).toBeFocused()
 })
 
+test('goal table and cards share local illustrations for metrics, custom fields and saved goals', async ({ page }) => {
+  const goals = [
+    roleGoal('本周计划', 4, { group: 'attributes', name: '乾元丹' }),
+    ...['抗法修炼', '防御修炼', '攻击修炼', '法术修炼', '猎术修炼'].map(name => roleGoal(name, 10, { group: 'training', name })),
+    roleGoal('冥想', 100, { group: 'life-skills', name: '冥想' }),
+    roleGoal('强身术', 120, { group: 'life-skills', name: '强身术' }),
+    roleGoal('自定义属性', 10, { group: 'attributes', name: '自定义属性' }),
+    roleGoal('控制力', 10, { group: 'pet-training', name: '攻击控制力' }),
+    roleGoal('升级', 175),
+    roleGoal('另一个名字', 6, { group: 'attributes', name: '乾元丹' }),
+  ]
+  const { section } = await openGoals(page, [profile('a', 129)], goals, 'default')
+  async function icons(container: Locator) {
+    const symbols = container.locator('img.symbol[alt=""]')
+    await expect(symbols).toHaveCount(goals.length)
+    return symbols.evaluateAll(nodes => Promise.all(nodes.map(async node => {
+      const image = node as HTMLImageElement
+      await image.decode()
+      return image.currentSrc
+    })))
+  }
+  const table = await icons(section.getByRole('table'))
+  expect(table.every(url => /\.svg(?:\?|$)|^data:image\/svg\+xml/.test(url))).toBe(true)
+  expect(new Set(table).size).toBe(goals.length - 1)
+  expect(table.at(-1)).toBe(table[0])
+  await section.getByRole('radio', { name: '卡片视图' }).press('Space')
+  expect(await icons(section.getByRole('article'))).toEqual(table)
+})
+
 test('compact goal cards and two-column dialogs fit the minimum desktop window', async ({ page }) => {
   await page.setViewportSize(minimumViewport)
   const metric = { group: 'life-skills', name: '强身术' } as const
@@ -501,8 +530,9 @@ test('the goal name stays opaque above character columns during horizontal scrol
   const { section } = await openGoals(page, characters, records, 'default')
   const matrix = section.getByRole('table')
   const project = matrix.getByRole('rowheader')
-  await expect(matrix.getByRole('button', { name: '角色 a · 紫禁城', exact: true })).toHaveText('角色 a')
-  await expect(matrix.getByRole('button', { name: '同名 · 长安城', exact: true })).toHaveText('同名 · 长安城')
+  await expect(matrix.getByRole('button', { name: '角色 a', exact: true })).toHaveAttribute('title', '角色 a')
+  await expect(matrix.getByRole('button', { name: '同名', exact: true })).toHaveText(['同名', '同名'])
+  await expect(matrix).not.toContainText(/紫禁城|长安城|西栅老街/)
   await expect(project.getByText(name, { exact: true })).toBeVisible()
   const readPosition = () => project.evaluate(cell => {
     const table = cell.closest('table')!
@@ -597,7 +627,7 @@ test('catalog goals work before recording stats and follow only the selected pro
     await section.getByRole('button', { name: '新建目标' }).click()
     await dialog.getByLabel('目标名称').fill(name)
     await dialog.getByLabel('进度来源').selectOption(mode)
-    await dialog.getByRole('checkbox', { name: '清溪 · 紫禁城' }).check()
+    await dialog.getByRole('checkbox', { name: '清溪', exact: true }).first().check()
   }
   await start('练级', 'level')
   await dialog.getByLabel('目标值').fill('109')
@@ -616,6 +646,7 @@ test('catalog goals work before recording stats and follow only the selected pro
   await dialog.getByRole('button', { name: '保存目标' }).click()
   await expect(section.getByText('还差 9', { exact: true })).toBeVisible()
   const skill = section.getByRole('article').filter({ hasText: '练技能' })
+  await expect(skill.getByRole('button', { name: '清溪', exact: true })).toHaveText('清溪')
   await expect(skill.getByText('待补录')).toBeVisible()
   expect(goals[0].draft).toMatchObject({ memberIds: ['a'], metric: { group: 'school-skills', name: '无双一击' }, target: 120 })
   first.draft.level = 109
@@ -628,6 +659,8 @@ test('catalog goals work before recording stats and follow only the selected pro
   await expect(skill.getByText('0 / 120')).toBeVisible()
   await section.getByRole('radio', { name: '进行中' }).check()
   await expect(section.getByRole('article')).toHaveCount(1)
+  await section.getByRole('searchbox').fill('紫禁城')
+  await expect(skill).toBeVisible()
   await section.getByRole('searchbox').fill('长安城')
   await expect(section.getByRole('article')).toHaveCount(0)
   await section.getByRole('searchbox').fill('无双')
@@ -704,11 +737,11 @@ test('team edits retry as one batch, refresh related goals and feed history and 
   Object.assign(second.draft, { name: '清溪', server: '长安城' })
   const { section, attempts } = await openGoals(page, [first, second])
   const create = page.getByRole('dialog', { name: '新建目标' })
-  for (const name of ['紫禁城', '长安城']) {
+  for (const [index, name] of ['紫禁城', '长安城'].entries()) {
     await section.getByRole('button', { name: '新建目标' }).click()
     await create.getByLabel('目标名称').fill(`${name}修炼`)
     await create.getByLabel('进度来源').selectOption('metric')
-    await create.getByRole('checkbox', { name: `清溪 · ${name}` }).check()
+    await create.getByRole('checkbox', { name: '清溪', exact: true }).nth(index).check()
     await create.getByLabel('养成项目', { exact: true }).selectOption('training:攻击修炼')
     await create.getByLabel('目标值').fill('12')
     await create.getByRole('button', { name: '保存目标' }).click()
@@ -716,12 +749,13 @@ test('team edits retry as one batch, refresh related goals and feed history and 
   await section.getByRole('button', { name: '新建目标' }).click()
   await create.getByLabel('目标名称').fill('队伍成长')
   await create.getByLabel('进度来源').selectOption('combo')
-  for (const n of [1, 2]) {
-    await create.getByRole('radio', { name: `清溪 · ${n === 1 ? '紫禁城' : '长安城'}` }).check()
+  const members = create.getByRole('radio', { name: '清溪', exact: true })
+  for (const index of [0, 1]) {
+    await members.nth(index).check()
     await create.getByLabel('养成项目 1').selectOption('training:攻击修炼')
     await create.getByLabel('目标值 1').fill('12')
   }
-  await create.getByRole('radio', { name: '清溪 · 紫禁城' }).check()
+  await members.first().check()
   await create.getByRole('button', { name: '添加组合项目' }).click()
   await expect(create.getByLabel('养成项目 2').locator('option[value="training:攻击修炼"]')).toBeDisabled()
   await create.getByLabel('养成项目 2').selectOption(':level')
@@ -731,7 +765,7 @@ test('team edits retry as one batch, refresh related goals and feed history and 
   const trigger = team.getByRole('button', { name: '更新养成' })
   await trigger.press('Enter')
   const edit = page.getByRole('dialog', { name: '更新养成' })
-  const attack = edit.getByLabel('清溪 · 紫禁城的攻击修炼新值')
+  const attack = edit.getByRole('textbox', { name: '清溪的攻击修炼新值' })
   const save = edit.getByRole('button', { name: '保存到档案' })
   await expect(attack).toBeFocused()
   await expect(save).toBeDisabled()
@@ -742,7 +776,7 @@ test('team edits retry as one batch, refresh related goals and feed history and 
   await expect(edit.getByText('超出 1')).toBeVisible()
   await expect(edit.getByText('10 → 13 / 12')).toBeVisible()
   await expect(edit.getByText('本次保存也会刷新 1 个关联目标。')).toBeVisible()
-  await edit.getByLabel('清溪 · 紫禁城的等级新值').fill('109')
+  await edit.getByLabel('清溪的等级新值').fill('109')
   await save.press('Enter')
   await expect(edit.getByRole('alert')).toContainText('可重试')
   await expect(attack).toHaveValue('13')
@@ -756,11 +790,12 @@ test('team edits retry as one batch, refresh related goals and feed history and 
   const other = section.getByRole('article').filter({ hasText: '长安城修炼' })
   await expect(other.getByText('待补录')).toBeVisible()
   await other.getByRole('button', { name: '更新养成' }).click()
-  await edit.getByLabel('清溪 · 长安城的攻击修炼新值').fill('0')
+  await edit.getByLabel('清溪的攻击修炼新值').fill('0')
   await save.click()
   await expect(other.getByText('0 / 12')).toBeVisible()
   await team.getByRole('button', { name: '成长记录' }).click()
   const history = page.getByRole('dialog', { name: '成长记录' })
+  await expect(history.getByLabel('角色', { exact: true }).locator('option')).toHaveText(['清溪', '清溪'])
   await expect(history.getByText('+3', { exact: true })).toBeVisible()
   await expect(history.getByRole('region', { name: '修改前' }).getByLabel('起始版本')).toHaveValue('1')
   await expect(history.getByRole('region', { name: '修改后' }).getByLabel('对比版本')).toHaveValue('2')

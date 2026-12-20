@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-
 import type { CharacterProfile } from '../../../contracts/characters'
 import { t } from '../../../localization'
 import { Button, ProgressIndicator, SurfacePanel } from '../../../ui'
@@ -12,16 +10,8 @@ import { goalSubtitle } from './goal-options'
 import GoalSymbol from './GoalSymbol.vue'
 import { formatHundredths, type GoalEntry } from './progress'
 
-const props = defineProps<{ entries: GoalEntry[]; characters: CharacterProfile[]; labels: Map<string, string>; costs: Map<string, Estimate>; focused: string; disabled: boolean }>()
+defineProps<{ entries: GoalEntry[]; characters: CharacterProfile[]; labels: Map<string, string>; costs: Map<string, Estimate>; focused: string; disabled: boolean }>()
 const emit = defineEmits<{ focus: [id: string]; detail: [entry: GoalEntry, member?: string]; history: [entry: GoalEntry]; resources: [entry: GoalEntry] }>()
-
-const memberNames = computed(() => {
-  const counts = new Map<string, number>()
-  for (const { draft } of props.characters) counts.set(draft.name, (counts.get(draft.name) ?? 0) + 1)
-  return new Map(props.characters.map(({ draft }) => [
-    draft.id, counts.get(draft.name) === 1 ? draft.name : props.labels.get(draft.id),
-  ]))
-})
 
 function cell(entry: GoalEntry, id: string) {
   const row = entry.rule?.rows.find(value => value.id === id)
@@ -42,9 +32,9 @@ function cell(entry: GoalEntry, id: string) {
         <th scope="col" class="project-column">{{ t('fantasy.goals.field') }}</th>
         <th v-if="!characters.length" scope="col">{{ t('fantasy.goals.recordedProgress') }}</th>
         <th v-for="{ draft } in characters" :key="draft.id" scope="col" class="character-column" :class="{ focused: focused === draft.id }">
-          <Button size="sm" variant="ghost" class="member" :aria-pressed="focused === draft.id" :aria-label="labels.get(draft.id)" :title="labels.get(draft.id)" @click="emit('focus', draft.id)">
+          <Button size="sm" variant="ghost" class="member" :aria-pressed="focused === draft.id" :title="draft.name" @click="emit('focus', draft.id)">
             <img v-if="schoolEmblems.has(draft.school)" :src="schoolEmblems.get(draft.school)" alt="" />
-            <span>{{ memberNames.get(draft.id) }}</span>
+            <span>{{ draft.name }}</span>
           </Button>
         </th>
         <th scope="col">{{ t('fantasy.goals.matrixProgress') }}</th>
@@ -70,7 +60,7 @@ function cell(entry: GoalEntry, id: string) {
             <td v-for="{ draft } in characters" :key="draft.id" :class="{ focused: focused === draft.id }">
               <template v-for="value in [cell(entry, draft.id)]" :key="draft.id">
                 <Button v-if="value?.editable" class="cell" size="sm" variant="ghost"
-                  :disabled="disabled" :title="value?.hint" :aria-label="t('fantasy.goals.cellLabel', { name: labels.get(draft.id) ?? '', goal: entry.record.draft.name, value: value?.text ?? '' })"
+                  :disabled="disabled" :title="value?.hint" :aria-label="t('fantasy.goals.cellLabel', { name: draft.name, goal: entry.record.draft.name, value: value?.text ?? '' })"
                   aria-haspopup="dialog" @click="emit('detail', entry, draft.id)">
                   <span class="cell-value" :class="{ unknown: value.percent === null }">{{ value?.text }}<CheckIcon v-if="value?.done" class="zj-icon met" /></span>
                   <ProgressIndicator aria-hidden="true" :percent="value?.percent ?? 0" label="" />

@@ -47,7 +47,7 @@ const visible = computed(() => logs.value.slice((page.value - 1) * size, page.va
         </ul>
         <Pagination v-if="pages > 1" v-model="page" :page-count="pages" size="sm" :label="t('fantasy.goals.manualHistory')" v-bind="paginationLabels" />
       </template>
-      <CharacterHistory v-else-if="roles.length" :initial="roles[0].id" :roles="roles" :store="characterStore" />
+      <CharacterHistory v-else-if="roles.length" :initial="roles[0].id" :roles="roles" :store="characterStore" name-only />
       <span v-else class="muted">{{ t('fantasy.goals.noRoles') }}</span>
     </div>
   </Dialog>

@@ -6,7 +6,7 @@ use tauri::{async_runtime::spawn_blocking, AppHandle, Manager};
 
 const MAX_MONEY: i64 = 9_007_199_254_740_991;
 const MAX_STOCK: i64 = 999_999_999;
-const SCHEMA: i64 = 1;
+const SCHEMA: i64 = 2;
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -75,6 +75,32 @@ pub struct PricePoint {
     amount: i64,
     server: String,
     note: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    time: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct MarketItem {
+    name: String,
+    category: String,
+    server: String,
+    currency: Currency,
+    icon_id: String,
+}
+
+impl MarketItem {
+    // 只允许资源索引键。空字符串表示随名称匹配，不接受文件路径或网络地址。
+    pub(crate) fn key(&self) -> Option<String> {
+        if !label(&self.name, true, 80)
+            || !label(&self.category, true, 40)
+            || !label(&self.server, true, 60)
+            || !(self.icon_id.is_empty() || super::earnings::valid_id(&self.icon_id))
+        {
+            return None;
+        }
+        encode(&(&self.name, &self.category, &self.server, &self.currency)).ok()
+    }
 }
 
 #[derive(Serialize)]
@@ -113,7 +139,8 @@ pub(crate) fn open(path: &Path) -> Result<Connection> {
     let mut db = Connection::open(path)?;
     db.busy_timeout(Duration::from_secs(3))?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    match tx.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))? {
+    let version = tx.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))?;
+    match version {
         0 => {
             tx.execute_batch("CREATE TABLE account_entries (id TEXT PRIMARY KEY NOT NULL, day TEXT NOT NULL, payload TEXT NOT NULL) STRICT;
                 CREATE INDEX account_day ON account_entries(day DESC);
@@ -122,10 +149,13 @@ pub(crate) fn open(path: &Path) -> Result<Connection> {
                 CREATE TABLE stock (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL,
                     quantity INTEGER NOT NULL CHECK(quantity BETWEEN 0 AND 999999999), UNIQUE (name, category)) STRICT;
                 CREATE TABLE stock_changes (id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL) STRICT;")?;
-            tx.pragma_update(None, "user_version", SCHEMA)?;
         }
-        SCHEMA => {}
+        1 | SCHEMA => {}
         _ => return Err(EconomyError::UnsupportedSchema),
+    }
+    if version < 2 {
+        tx.execute_batch("CREATE TABLE market_items (id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL) STRICT;")?;
+        tx.pragma_update(None, "user_version", SCHEMA)?;
     }
     tx.commit()?;
     Ok(db)
@@ -259,6 +289,13 @@ fn record(db: &mut Connection, entry: &AccountEntry) -> Result<()> {
 
 fn validate_price(point: &PricePoint) -> Result<()> {
     if !fact(&point.id, &point.day, &point.name, &point.category)
+        || point.time.as_ref().is_some_and(|time| {
+            !matches!(
+                time.as_bytes(),
+                [b'0'..=b'1', b'0'..=b'9', b':', b'0'..=b'5', b'0'..=b'9']
+                    | [b'2', b'0'..=b'3', b':', b'0'..=b'5', b'0'..=b'9']
+            )
+        })
         || !label(&point.server, true, 60)
         || !label(&point.note, false, 500)
         || !(1..=MAX_MONEY).contains(&point.amount)
@@ -295,8 +332,79 @@ pub(crate) fn validate_backup_stock_change(id: &str, payload: &str) -> bool {
     })
 }
 
-fn record_price(db: &mut Connection, point: &PricePoint) -> Result<()> {
+fn save_item(
+    db: &Connection,
+    item: &MarketItem,
+    previous: Option<&MarketItem>,
+    remove: bool,
+) -> Result<()> {
+    let key = item.key().ok_or(EconomyError::InvalidInput)?;
+    if previous.is_some_and(|p| p.key().as_ref() != Some(&key)) {
+        return Err(EconomyError::InvalidInput);
+    }
+    let stored: Option<String> = db
+        .query_row(
+            "SELECT payload FROM market_items WHERE id = ?1",
+            [&key],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let payload = encode(item)?;
+    if (remove && stored.is_none()) || (!remove && stored.as_ref() == Some(&payload)) {
+        return Ok(());
+    }
+    if stored != previous.map(encode).transpose()? {
+        return Err(EconomyError::Conflict);
+    }
+    if remove {
+        // 仅移除没有报价的空物品，历史记录永远不能随此操作删除。
+        let exists: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM price_points WHERE json_extract(payload, '$.name')=?1
+             AND json_extract(payload, '$.category')=?2 AND json_extract(payload, '$.server')=?3
+             AND json_extract(payload, '$.currency')=?4)",
+            params![
+                item.name,
+                item.category,
+                item.server,
+                if item.currency == Currency::Coin {
+                    "coin"
+                } else {
+                    "cny"
+                }
+            ],
+            |r| r.get(0),
+        )?;
+        if exists {
+            return Err(EconomyError::Conflict);
+        }
+        db.execute("DELETE FROM market_items WHERE id=?1", [key])?;
+    } else {
+        db.execute("INSERT INTO market_items(id,payload) VALUES (?1,?2) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload", params![key,payload])?;
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct FixedPrice {
+    id: String,
+    previous: Option<i64>,
+}
+
+fn record_price(
+    db: &mut Connection,
+    point: &PricePoint,
+    item: Option<&MarketItem>,
+    fixed: Option<&FixedPrice>,
+) -> Result<()> {
     validate_price(point)?;
+    if fixed.is_some() {
+        let dir = db
+            .path()
+            .and_then(|s| Path::new(s).parent())
+            .ok_or(EconomyError::StorageUnavailable)?;
+        super::earnings::attach_ledger(db, dir).map_err(|_| EconomyError::StorageUnavailable)?;
+    }
     let payload = encode(point)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     if duplicate(
@@ -306,6 +414,37 @@ fn record_price(db: &mut Connection, point: &PricePoint) -> Result<()> {
         &payload,
     )? {
         return Ok(());
+    }
+    if let Some(item) = item {
+        if item.name != point.name
+            || item.category != point.category
+            || item.server != point.server
+            || item.currency != point.currency
+        {
+            return Err(EconomyError::InvalidInput);
+        }
+        save_item(&tx, item, None, false)?;
+    }
+    // 固定价是整个收益账本按名称共用的。校验用户看到的原价，和报价在同一事务落账。
+    if let Some(fixed) = fixed {
+        if point.currency != Currency::Coin
+            || !super::earnings::valid_id(&fixed.id)
+            || !label(&point.name, true, 60)
+        {
+            return Err(EconomyError::InvalidInput);
+        }
+        let changed = if let Some(previous) = fixed.previous {
+            tx.execute("UPDATE ledger.quick_items SET unit_coins=?3 WHERE id=?1 AND name=?2 AND unit_coins=?4",
+                params![fixed.id,point.name,point.amount,previous])?
+        } else {
+            tx.execute(
+                "INSERT OR IGNORE INTO ledger.quick_items(id,name,unit_coins) VALUES(?1,?2,?3)",
+                params![fixed.id, point.name, point.amount],
+            )?
+        };
+        if changed != 1 {
+            return Err(EconomyError::Conflict);
+        }
     }
     tx.execute(
         "INSERT INTO price_points (id, day, payload) VALUES (?1, ?2, ?3)",
@@ -412,7 +551,7 @@ pub async fn list_market_prices(app: AppHandle) -> Result<Vec<PricePoint>> {
     with_db(app, |db| {
         payloads(
             db,
-            "SELECT payload FROM price_points ORDER BY day DESC, rowid DESC LIMIT 1000",
+            "SELECT payload FROM price_points ORDER BY day DESC, rowid DESC",
             [],
         )
     })
@@ -420,8 +559,44 @@ pub async fn list_market_prices(app: AppHandle) -> Result<Vec<PricePoint>> {
 }
 
 #[tauri::command]
-pub async fn record_market_price(app: AppHandle, point: PricePoint) -> Result<()> {
-    with_db(app, move |db| record_price(db, &point)).await
+pub async fn list_market_items(app: AppHandle) -> Result<Vec<MarketItem>> {
+    with_db(app, |db| {
+        payloads(
+            db,
+            "SELECT payload FROM market_items ORDER BY rowid DESC",
+            [],
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn save_market_item(
+    app: AppHandle,
+    item: MarketItem,
+    previous: Option<MarketItem>,
+    remove: bool,
+) -> Result<()> {
+    with_db(app, move |db| {
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        save_item(&tx, &item, previous.as_ref(), remove)?;
+        tx.commit()?;
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn record_market_price(
+    app: AppHandle,
+    point: PricePoint,
+    item: Option<MarketItem>,
+    fixed: Option<FixedPrice>,
+) -> Result<()> {
+    with_db(app, move |db| {
+        record_price(db, &point, item.as_ref(), fixed.as_ref())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -433,16 +608,53 @@ pub async fn correct_market_price(
     with_db(app, move |db| correct_price(db, &previous, &point)).await
 }
 
-#[tauri::command]
-pub async fn remove_market_price(app: AppHandle, id: String) -> Result<()> {
-    if !super::earnings::valid_id(&id) {
+fn remove_price(db: &mut Connection, id: &str, previous: Option<&PricePoint>) -> Result<()> {
+    if !super::earnings::valid_id(id) || previous.is_some_and(|point| point.id != id) {
         return Err(EconomyError::InvalidInput);
     }
-    with_db(app, move |db| {
-        db.execute("DELETE FROM price_points WHERE id = ?1", [&id])?;
-        Ok(())
-    })
-    .await
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let stored: Option<String> = tx
+        .query_row(
+            "SELECT payload FROM price_points WHERE id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(payload) = stored else { return Ok(()) };
+    if let Some(point) = previous {
+        if encode(point)? != payload {
+            return Err(EconomyError::Conflict);
+        }
+    }
+    // 老版只有报价，没有单独的物品行。删掉最后一笔也要保留物品，已有的选图不能被覆盖。
+    let point: PricePoint =
+        serde_json::from_str(&payload).map_err(|_| EconomyError::StorageUnavailable)?;
+    let item = MarketItem {
+        name: point.name,
+        category: point.category,
+        server: point.server,
+        currency: point.currency,
+        icon_id: String::new(),
+    };
+    tx.execute(
+        "INSERT INTO market_items(id,payload) VALUES(?1,?2) ON CONFLICT(id) DO NOTHING",
+        params![
+            item.key().ok_or(EconomyError::InvalidInput)?,
+            encode(&item)?
+        ],
+    )?;
+    tx.execute("DELETE FROM price_points WHERE id = ?1", [id])?;
+    tx.commit()?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn remove_market_price(
+    app: AppHandle,
+    id: String,
+    previous: Option<PricePoint>,
+) -> Result<()> {
+    with_db(app, move |db| remove_price(db, &id, previous.as_ref())).await
 }
 
 #[tauri::command]
@@ -474,6 +686,72 @@ mod tests {
     use super::*;
 
     #[test]
+    fn market_items_survive_upgrade_and_fixed_price_conflicts_rollback() {
+        let dir = std::env::temp_dir().join(format!("aye-market-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("economy.sqlite3");
+        open(&path)
+            .unwrap()
+            .execute_batch("DROP TABLE market_items; PRAGMA user_version=1;")
+            .unwrap();
+        let mut item = MarketItem {
+            name: "120级珍珠".into(),
+            category: "材料".into(),
+            server: "A".into(),
+            currency: Currency::Coin,
+            icon_id: "catalog-104".into(),
+        };
+        let mut quote = PricePoint {
+            id: "q1".into(),
+            name: item.name.clone(),
+            category: item.category.clone(),
+            server: "A".into(),
+            currency: Currency::Coin,
+            amount: 46000,
+            day: "2026-12-20".into(),
+            time: Some("09:20".into()),
+            note: String::new(),
+        };
+        let fixed = FixedPrice {
+            id: "pearl".into(),
+            previous: None,
+        };
+        for _ in 0..2 {
+            record_price(&mut open(&path).unwrap(), &quote, Some(&item), Some(&fixed)).unwrap();
+        }
+        quote.id = "q2".into();
+        quote.amount = 42000;
+        quote.server = "B".into();
+        item.server = "B".into();
+        let mut db = open(&path).unwrap();
+        assert_eq!(
+            record_price(&mut db, &quote, Some(&item), Some(&fixed)),
+            Err(EconomyError::Conflict)
+        );
+        for table in ["market_items", "price_points"] {
+            assert_eq!(
+                db.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| row
+                    .get::<_, i64>(0))
+                    .unwrap(),
+                1
+            );
+        }
+        let stored: Vec<MarketItem> =
+            payloads(&db, "SELECT payload FROM market_items", []).unwrap();
+        assert_eq!(stored[0].icon_id, "catalog-104");
+        assert_eq!(
+            save_item(&db, &stored[0], Some(&stored[0]), true),
+            Err(EconomyError::Conflict)
+        );
+        item.icon_id = "../invalid".into();
+        assert!(item.key().is_none());
+        drop(db);
+        fs::remove_file(path).unwrap();
+        fs::remove_file(dir.join("earnings.sqlite3")).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
     fn price_corrections_update_one_quote_without_losing_a_concurrent_change() {
         let mut db = open(Path::new(":memory:")).unwrap();
         let original = PricePoint {
@@ -485,8 +763,9 @@ mod tests {
             amount: 10,
             server: "未标注服务器".into(),
             note: "".into(),
+            time: None,
         };
-        record_price(&mut db, &original).unwrap();
+        record_price(&mut db, &original, None, None).unwrap();
         let mut corrected: PricePoint = serde_json::from_str(&encode(&original).unwrap()).unwrap();
         corrected.day = "2024-02-29".into();
         corrected.amount = 11;
@@ -510,6 +789,18 @@ mod tests {
         .unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].amount, 11);
+        assert_eq!(
+            remove_price(&mut db, &original.id, Some(&original)),
+            Err(EconomyError::Conflict)
+        );
+        for _ in 0..2 {
+            remove_price(&mut db, &original.id, Some(&rows[0])).unwrap();
+        }
+        let remaining: Vec<MarketItem> =
+            payloads(&db, "SELECT payload FROM market_items", []).unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].name, original.name);
+        save_item(&db, &remaining[0], Some(&remaining[0]), true).unwrap();
     }
 
     #[test]

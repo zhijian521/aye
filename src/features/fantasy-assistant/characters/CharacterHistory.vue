@@ -13,9 +13,9 @@ import CharacterHistoryAsset from './CharacterHistoryAsset.vue'
 import { compareProfiles } from './growth-history'
 import { profileLabel } from './roster'
 
-const props = defineProps<{ roles: CharacterDraft[]; initial: string; store: CharacterStore }>()
+const props = defineProps<{ roles: CharacterDraft[]; initial: string; store: CharacterStore; nameOnly?: boolean }>()
 const role = ref(props.initial)
-const options = computed(() => props.roles.map(r => ({ value: r.id, label: profileLabel(r, props.roles) })))
+const options = computed(() => props.roles.map(r => ({ value: r.id, label: props.nameOnly ? r.name : profileLabel(r, props.roles) })))
 const versions = shallowRef<CharacterProfile[]>([])
 const loading = ref(false)
 const failed = ref(false)
@@ -74,7 +74,7 @@ watch([role, retry], async ([id], _, onCleanup) => {
 }, { immediate: true })
 
 function summary(draft: CharacterDraft) {
-  return [draft.name, draft.server, draft.school, draft.guild, draft.gameId && `ID ${draft.gameId}`,
+  return [draft.name, !props.nameOnly && draft.server, draft.school, draft.guild, draft.gameId && `ID ${draft.gameId}`,
     draft.level == null ? t('fantasy.roster.noLevel') : t('fantasy.roster.levelValue', { level: draft.level })].filter(Boolean).join(' · ')
 }
 </script>

@@ -265,6 +265,7 @@ test('English sign-in, account settings and admin pagination keep user and servi
   await expect(profile.getByLabel('Display name', { exact: true })).toHaveValue('管理员')
   await profile.getByRole('button', { name: 'Cancel' }).click()
   await rail(page).getByRole('button', { name: 'Admin', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Admin navigation' }).getByRole('button', { name: 'Users', exact: true }).click()
   await expect(page.getByText('Manage user profiles, account status, and sessions.')).toBeVisible()
   const users = page.getByRole('table', { name: 'Users list' })
   await expect(users.getByRole('columnheader', { name: 'Username' })).toBeVisible()

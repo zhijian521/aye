@@ -64,7 +64,7 @@
   "nav.workbench": "工作台",
   "nav.workbenchDescription": "搜索、待办与最近打开的内容，都从这里开始。",
   "nav.workbenchNav": "工作台二级导航",
-  "nav.workspaces": "工作台元数据",
+  "nav.workspaces": "工作台与会话",
   "shell.alarmNotice": "闹钟：{names}",
   "shell.collapseSidebar": "收起侧栏",
   "shell.closeNavigation": "关闭菜单",

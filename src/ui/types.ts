@@ -82,6 +82,14 @@ export interface MetricComparison {
   tone?: StatusTone
 }
 
+export interface TrendPoint {
+  id: string
+  label: string
+  tickLabel?: string
+  line: number | null
+  bar: number | null
+}
+
 export interface DotDistributionPoint {
   id: string
   label: string

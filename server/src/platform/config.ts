@@ -19,6 +19,12 @@ const schema = z.object({
         .filter(Boolean),
     )
     .pipe(z.array(webOrigin)),
+  AYE_ANNOUNCEMENT: z.string().trim().max(500).default(''),
+  AYE_ADMIN_WRITES: z
+    .string()
+    .optional()
+    .transform((value) => (value === undefined || value.trim() === '' ? {} : JSON.parse(value)))
+    .pipe(z.record(z.uuid(), z.array(z.enum(['users', 'invites', 'sessions'])))),
   AYE_LOG_LEVEL: z.enum(['silent', 'error', 'warn', 'info']).default('info'),
 })
 
@@ -26,6 +32,8 @@ export function readServerConfig(env: NodeJS.ProcessEnv = process.env) {
   const input = schema.parse(env)
   return {
     port: input.PORT,
+    announcement: input.AYE_ANNOUNCEMENT,
+    adminWrites: input.AYE_ADMIN_WRITES,
     bookmarkDnsOverHttps: input.AYE_BOOKMARK_DNS_OVER_HTTPS === 'true',
     trustProxy: input.TRUST_LOCAL_PROXY === 'true',
     origins: input.AYE_WEB_ORIGINS,

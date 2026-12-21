@@ -12,7 +12,7 @@ import type { NotesCloudApi } from '../../contracts/notes'
 import type { ProjectBoard, ProjectTask, ProjectTodosArchiveApi, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TaskPlan, TodoArchivePage, TodoArchiveStats, TodoProject } from '../../contracts/project-todos'
 
 type Identity = { id: string; username: string; nickname: string; avatar: string | null; role: 'member' | 'admin' }
-type RequestOptions = Pick<AccountServiceRequest, 'body' | 'page' | 'limit' | 'search' | 'month' | 'projectId' | 'archiveId' | 'action' | 'hash' | 'since' | 'through' | 'offset' | 'active'>
+type RequestOptions = Pick<AccountServiceRequest, 'body' | 'page' | 'limit' | 'search' | 'month' | 'projectId' | 'archiveId' | 'adminFilters' | 'action' | 'hash' | 'since' | 'through' | 'offset' | 'active'>
 
 const originKey = 'aye.account.service-origin'
 const workspaceOwnerKey = 'aye.account.workspace-owner'
@@ -20,6 +20,8 @@ const operations = {
   exchangeTodos: ['POST', 'project-todos/changes'],
   health: ['GET', 'health'], login: ['POST', 'login'], register: ['POST', 'register'],
   logout: ['POST', 'logout'], me: ['GET', 'me'], saveProfile: ['PATCH', 'me'], users: ['GET', 'admin/users'],
+  overview: ['GET', 'admin/overview'], batches: ['GET', 'admin/batches'],
+  sessions: ['GET', 'admin/sessions'], revokeSession: ['POST', 'admin/revoke-session'],
   invites: ['GET', 'admin/invites'], workspaces: ['GET', 'admin/workspaces'], audit: ['GET', 'admin/audit'],
   createInvite: ['POST', 'admin/invites'], revokeInvite: ['POST', 'admin/revoke-invite'], updateUser: ['POST', 'admin/update-user'],
   readProjectTodos: ['GET', 'project-todos'], updateProjectTodos: ['POST', 'project-todos'],
@@ -91,13 +93,19 @@ function readProjectBoard(board: ProjectBoard | null): ProjectBoard {
   return board
 }
 
-const requestWeb: AccountServiceTransport = async ({ origin, operation, body, token, browserSession, active, page, limit, search, month, projectId, archiveId, action, hash, since, through, offset, host }) => {
+const requestWeb: AccountServiceTransport = async ({ origin, operation, body, token, browserSession, active, page, limit, search, month, projectId, archiveId, adminFilters, action, hash, since, through, offset, host }) => {
   const [method, path] = operations[operation]
   const cookieLogin = operation === 'login' && (!origin || origin === window.location.origin)
   const params = new URLSearchParams()
-  if (page !== undefined && (operation === 'audit' || operation === 'users' || operation === 'workspaces' || operation === 'invites')) {
+  if (page !== undefined && ['users', 'invites', 'workspaces', 'audit', 'sessions', 'batches'].includes(operation)) {
     params.set('page', String(page))
     params.set('search', search ?? '')
+    if (adminFilters) {
+      for (const key of ['status', 'from', 'to', 'batch', 'match'] as const) {
+        const value = adminFilters[key]
+        if (value) params.set(key, value)
+      }
+    }
     if (operation === 'audit' && action) params.set('action', action)
   }
   if (operation === 'readHabitChanges') {
@@ -145,6 +153,7 @@ const requestWeb: AccountServiceTransport = async ({ origin, operation, body, to
 export function createAccount({ device, sameOrigin, transport }: { device: string; sameOrigin: boolean; transport?: AccountServiceTransport }) {
   const user = shallowRef<Identity>()
   const sessionId = ref(0)
+  const announcement = ref('')
   const sessionNoticeKey = ref<'account.serverChanged' | 'account.sessionExpired' | 'account.signOutUnconfirmed'>()
   const sessionNotice = computed(() => sessionNoticeKey.value ? t(sessionNoticeKey.value) : '')
   const clearSessionNotice = () => { sessionNoticeKey.value = undefined }
@@ -188,6 +197,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     credential = undefined
     rolling = false
     nextActivity = 0
+    announcement.value = ''
     user.value = undefined
     sessionId.value++
   }
@@ -240,7 +250,8 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     return data
   }
 
-  function signIn(identity: Identity) {
+  function signIn(identity: Identity, notice?: unknown) {
+    announcement.value = typeof notice === 'string' ? notice.slice(0, 500) : ''
     sessionId.value++
     user.value = identity
     rememberWorkspaceUser(identity.id)
@@ -259,9 +270,9 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     checking = pending
     if (active) nextActivity = Date.now() + 60_000
     try {
-      const result = await request<{ user: Identity }>('me', { active })
+      const result = await request<{ user: Identity; announcement?: string }>('me', { active })
       if (current !== sessionId.value || user.value) return
-      signIn(readIdentity(result?.user))
+      signIn(readIdentity(result?.user), result.announcement)
       if (!active && pending.active) void checkSession(true)
     } catch {
       // 401 已由 request 清理。断网或服务暂不可用时保留凭据，重连再校验。
@@ -373,7 +384,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
   }
 
   return {
-    user, sessionId, sessionNotice, clearSessionNotice, serviceOrigin, available, sameOrigin, workspaceOwner,
+    user, sessionId, announcement, sessionNotice, clearSessionNotice, serviceOrigin, available, sameOrigin, workspaceOwner,
     projectTodos, projectTodosArchive, providerRevision,
     inspectTodos: () => request<{ version: number; tasks: number; archives: number; historyBytes: number }>('exchangeTodos', { body: { inspect: true } }),
     todoExchange(generation: number): import('../../contracts/todo-exchange').Exchange {
@@ -402,7 +413,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     },
     async login(username: string, password: string) {
       if (credential && !user.value) clear()
-      const session = await request<{ user: Identity; token?: string; rolling?: boolean }>('login', { body: { username, password, device, version: __AYE_VERSION__ } })
+      const session = await request<{ user: Identity; token?: string; rolling?: boolean; announcement?: string }>('login', { body: { username, password, device, version: __AYE_VERSION__ } })
       const identity = readIdentity(session?.user)
       const persistent = storedCredential(session, native(), workspaceOrigin.value)
       if (persistent) credential = persistent
@@ -411,7 +422,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
       rolling = session.rolling === true
       if (rolling && persistent) saveSession(workspaceOrigin.value, persistent)
       nextActivity = Date.now() + 60_000
-      signIn(identity)
+      signIn(identity, session.announcement)
     },
     async saveProfile(nickname: string, avatarRgb?: string | null) {
       const result = await request<{ user: Identity }>('saveProfile', { body: { nickname, avatarRgb } })

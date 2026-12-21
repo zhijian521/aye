@@ -23,11 +23,13 @@ async function identityWithAvatar(connection: Pool | PoolConnection, identity: I
   return { ...identity, avatar: avatar?.image ?? null }
 }
 
-export const accountRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }> = async (
-  app,
-  { db, access },
-) => {
+export const accountRoutes: FastifyPluginAsync<{
+  db: Pool
+  access: AccessControl
+  announcement: string
+}> = async (app, { db, access, announcement }) => {
   const { actor, writeActor } = access
+  const notice = announcement ? { announcement } : {}
   app.post('/register', authLimit, async (req) => {
     const data = credentials.extend({ invite: z.string().trim().length(43) }).parse(req.body)
     const hash = await hashPassword(data.password)
@@ -87,9 +89,9 @@ export const accountRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl
         'Set-Cookie',
         `${sessionCookie}=${session.token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${lifetimeDays * 86400}`,
       )
-      return { user: session.user, browserSession: browserSessionId(session.token), rolling: true }
+      return { ...notice, user: session.user, browserSession: browserSessionId(session.token), rolling: true }
     }
-    return { ...session, rolling: true }
+    return { ...notice, ...session, rolling: true }
   })
   app.post('/logout', async (req, reply) => {
     await db.execute('DELETE FROM aye_sessions WHERE digest=?', [sessionDigest(req)])
@@ -97,7 +99,7 @@ export const accountRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl
       reply.header('Set-Cookie', `${sessionCookie}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`)
     return { ok: true }
   })
-  app.get('/me', async (req) => ({ user: await identityWithAvatar(db, await actor(req)) }))
+  app.get('/me', async (req) => ({ ...notice, user: await identityWithAvatar(db, await actor(req)) }))
   app.patch('/me', { bodyLimit: 42000 }, async (req) => {
     sessionDigest(req)
     return transaction(db, async (c) => {

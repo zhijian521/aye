@@ -60,6 +60,11 @@ if (workspace) {
   watch(account.serviceOrigin, () => { void workspace.select('local') }, { flush: 'sync' })
 }
 const alarms = createAlarms(workspace)
+const announcementMessages = createMessageQueue()
+watch([account.sessionId, account.announcement], ([, notice]) => {
+  announcementMessages.clear()
+  if (notice) announcementMessages.show(t('admin.announcement') + ' · ' + notice, { duration: 30_000 })
+})
 const alarmMessages = createMessageQueue()
 const alarmListFormat = computed(() => new Intl.ListFormat(activeLocale.value))
 const alarmNotice = computed(() => alarms.notice.value.length
@@ -408,6 +413,8 @@ onUnmounted(() => {
       </template>
       <div class="workspace-alarm-layer">
         <div id="workspace-alarm-stack" class="workspace-alarm-stack">
+          <MessageHost v-if="announcementMessages.items.value.length" class="workspace-alarm-notice" :queue="announcementMessages" placement="top-end"
+            :icon="ZhijianIcons.MegaphoneIcon" :dismiss-label="() => t('admin.dismissAnnouncement')" />
           <MessageHost class="workspace-alarm-notice" :queue="alarmMessages" placement="top-end"
             :icon="ZhijianIcons.AlarmClockIcon" :dismiss-label="() => t('shell.dismissAlarm')" @dismiss="dismissAlarm" />
         </div>

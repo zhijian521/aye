@@ -23,7 +23,7 @@ import ChatSessionLinks from '../features/agent/ChatSessionLinks.vue'
 import { createProjectDirectory, projectDirectoryLabel } from '../features/agent/project-directory'
 import { createProjectWork } from '../features/agent/project-work'
 import ProjectSessionLinks from '../features/agent/ProjectSessionLinks.vue'
-import type { AdminCollection } from '../features/account/admin/admin-api'
+import type { AdminView, Destination } from '../features/account/admin/admin-api'
 import ComponentIndex from '../features/components/ComponentIndex.vue'
 import { componentNavigation, useComponentDirectory } from '../features/components/catalog'
 import SettingsPage from '../features/settings/SettingsPage.vue'
@@ -108,15 +108,19 @@ const notesItem = { id: notesPageId, get label() { return t('nav.notes') }, icon
 const generalItem = { id: 'settings', get label() { return t('nav.general') }, icon: ZhijianIcons.SettingsIcon }
 export const accountSettingsId = 'account-profile'
 export const gameRemindersPageId = 'game-reminders'
-type AdminItem = NavigationItem & { id: AdminCollection; description: string }
+type AdminItem = NavigationItem & { id: AdminView; description: string }
 const adminUsers: AdminItem = { id: 'users', get label() { return t('nav.users') }, icon: ZhijianIcons.CharactersIcon, get description() { return t('admin.usersDescription') } }
-const adminGroups: readonly { label: string; items: readonly AdminItem[] }[] = [
+const adminOverview: AdminItem = { id: 'overview', get label() { return t('admin.overview') }, icon: ZhijianIcons.OverviewIcon, get description() { return t('admin.overviewDescription') } }
+const adminGroups: readonly { label?: string; items: readonly AdminItem[] }[] = [
+  { items: [adminOverview] },
   { get label() { return t('nav.access') }, items: [
     adminUsers,
     { id: 'invites', get label() { return t('nav.invites') }, icon: ZhijianIcons.ArchiveIcon, get description() { return t('admin.invitesDescription') } },
+    { id: 'sessions', get label() { return t('admin.devices') }, icon: ZhijianIcons.RecentIcon, get description() { return t('admin.deviceDescription') } },
   ] },
   { get label() { return t('nav.logGroup') }, items: [
     { id: 'workspaces', get label() { return t('nav.workspaces') }, icon: ZhijianIcons.WorkspaceIcon, get description() { return t('admin.workspacesDescription') } },
+    { id: 'monitor', get label() { return t('admin.monitor') }, icon: ZhijianIcons.ServersIcon, get description() { return t('admin.monitorDescription') } },
     { id: 'audit', get label() { return t('nav.audit') }, icon: ZhijianIcons.ReviewIcon, get description() { return t('admin.auditDescription') } },
   ] },
 ]
@@ -410,7 +414,13 @@ export function createWorkspacePages({
     homePage.value = notesItem.id
   }
   const preferences = ref('settings')
-  const adminPage = ref<string>(adminUsers.id)
+  const adminPage = ref<string>(adminOverview.id)
+  const adminDestination = shallowRef<Destination>()
+  watch([adminPage, account.sessionId], () => { adminDestination.value = undefined }, { flush: 'sync' })
+  function openAdmin(destination: Destination) {
+    adminPage.value = destination.view === 'batches' ? 'invites' : destination.view
+    adminDestination.value = destination
+  }
   const fantasyPage = ref(earningsItem.id)
   watch([activePage, fantasyPage], ([page, child]) => {
     if (page === 'fantasy-assistant' && child === gameRemindersPageId) gameReminders.loadPreferences()
@@ -420,6 +430,7 @@ export function createWorkspacePages({
   const quickReference = shallowRef<QuickReference>()
   watch(fantasyPage, (selection) => { if (selection !== earningsItem.id) quickReference.value = undefined }, { flush: 'sync' })
   const components = useComponentDirectory()
+  const AdminOverview = loadPage(() => import('../features/account/admin/AdminOverview.vue'))
   const AdminPage = loadPage(() => import('../features/account/admin/AdminPanel.vue'))
   const AgentPage = loadPage(() => import('../features/agent/AgentPage.vue'))
   const ProjectTodosPage = loadPage(() => import('../features/project-todos/ProjectTodosPage.vue'))
@@ -609,10 +620,13 @@ export function createWorkspacePages({
       available: () => account.user.value?.role === 'admin',
       get description() { return t('nav.adminDescription') },
       sidebar: { get label() { return t('nav.adminNav') }, groups: adminGroups },
-      subpage: { selected: adminPage, resetOnEntry: adminUsers.id },
+      subpage: { selected: adminPage, resetOnEntry: adminOverview.id },
       content: () => {
-        const { id, label: title, description } = adminItems.find(item => item.id === adminPage.value) ?? adminUsers
-        return h(AdminPage, { key: id, admin: account.admin, view: id, title, description })
+        const { id, label: title, description } = adminItems.find(item => item.id === adminPage.value) ?? adminOverview
+        const props = { key: id + account.sessionId.value, admin: account.admin, title, description, onOpen: openAdmin }
+        return id === 'overview' || id === 'monitor'
+          ? h(AdminOverview, { ...props, monitor: id === 'monitor' })
+          : h(AdminPage, { ...props, view: id, initial: adminDestination.value })
       },
     },
     settings: {

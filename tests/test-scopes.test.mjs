@@ -194,6 +194,9 @@ test('workbench pages select their direct browser consumers', () => {
   for (const [path, modules] of [
     ['src/features/account/AccountDialogs.vue', ['account']],
     ['src/features/account/admin/AdminPanel.vue', ['admin']],
+    ['src/features/account/admin/AdminOverview.vue', ['admin']],
+    ['src/features/account/admin/ServiceActivity.vue', ['admin']],
+    ['src/features/account/admin/AdminRecords.vue', ['admin']],
     ['src/features/account/admin/admin-api.ts', ['admin']],
     ['src/features/account/ServiceSettings.vue', ['account', 'settings']],
     ['src/features/settings/SettingsPage.vue', ['settings']],
@@ -278,13 +281,18 @@ test('workbench pages select their direct browser consumers', () => {
     assert.equal(plan.server, false, path)
   }
 
+  for (const path of ['server/src/modules/admin/overview.ts', 'server/src/platform/activity.ts']) {
+    const plan = selectChecks([path])
+    assert.deepEqual(plan.web, ['account', 'admin'])
+    assert.equal(plan.server, true)
+  }
   const adminApi = selectChecks(['server/src/modules/admin/routes.ts'])
   assert.deepEqual(adminApi.web, ['account', 'admin'])
   assert.equal(adminApi.server, true)
   const adminTests = selectChecks(['server/tests/admin.test.mjs'])
   assert.deepEqual(adminTests.web, [])
   assert.equal(adminTests.server, true)
-  for (const path of ['src/app/pages.ts', 'src/ui/index.ts', 'src/features/account/account.ts', 'src/features/account/session.ts', 'src/localization/index.ts', 'tests/localization.spec.ts']) {
+  for (const path of ['src/app/pages.ts', 'src/ui/index.ts', 'src/ui/TrendChart.vue', 'src/features/account/account.ts', 'src/features/account/session.ts', 'src/localization/index.ts', 'tests/localization.spec.ts']) {
     assert.equal(selectChecks([path]).web, 'full', path)
   }
 })

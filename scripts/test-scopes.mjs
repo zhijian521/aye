@@ -58,6 +58,7 @@ const rules = [
   [/^server\/src\/modules\/habits\//, ['server', 'web:habits']],
   [/^server\/src\/modules\/agent-providers\//, ['server', 'web:agent']],
   [/^server\/src\/modules\/bookmarks\//, ['server', 'web:bookmarks']],
+  [/^server\/src\/(?:modules\/admin\/overview|platform\/activity)\.ts$/, ['server', 'web:admin', 'web:account']],
   [/^server\/src\/modules\/admin\/routes\.ts$/, ['server', 'web:admin', 'web:account']],
   [/^server\/src\/modules\/(?:account|admin)\//, ['server', 'web:full']],
   [/^server\/src\/(?:app|db|main|security|platform\/(?:config|migrations))\.ts$|^server\/migrations\//, ['server', 'web:full']],

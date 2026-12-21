@@ -158,7 +158,8 @@ export const moduleCatalog = [
     checks: ['web:account', 'web:todos', 'web:notes', 'web:habits', 'web:bookmarks'],
   }),
   account('admin', '管理中心', ['admin/'], '路由或权限变化联测账号和服务端。', { consumers: ['account', 'server.api'] }),
-  account('admin.users', '用户与注册码', ['admin/AdminPanel.vue', 'admin/admin-api.ts'], '共用管理入口同时覆盖日志与分页。', { checks: ['web:admin'] }),
+  account('admin.overview', '管理概览与服务监控', ['admin/AdminOverview.vue', 'admin/ServiceActivity.vue'], '核对统计口径、权限、下钻筛选与异常提示。', { consumers: ['admin.users', 'server.api'], checks: ['web:admin'] }),
+  account('admin.users', '用户与注册码', ['admin/AdminPanel.vue', 'admin/AdminRecords.vue', 'admin/admin-api.ts'], '共用管理入口同时覆盖日志与分页。', { checks: ['web:admin'] }),
 
   core('shell', '应用外壳与导航', ['app/', 'main.ts'], '改接线、焦点或懒加载跑完整前端。导航覆盖标准、紧凑和自动收起三种布局。', { docs: [workbench], checks: ['web:full'] }),
   core('localization', '本地化', ['localization/'], '功能词条按模块验证，公共加载与格式规则跑完整前端。', { files: ['localization'], docs: ['docs/standards/development.md'] }),
@@ -182,7 +183,7 @@ export const moduleCatalog = [
     docs: ['docs/modules/notes.md', 'docs/modules/agent.md'], consumers: ['agent', 'notes'], checks: ['web:agent', 'web:notes'],
   }),
   area('src/ui/', 'docs/design-system.md')('ui.components', '独立组件包', ['', '/src/lib.ts'], '检查示例、包导出、消费端类型和生产页面。', {
-    tags: ['components'], consumers: ['shell', 'components'], checks: ['web:full'],
+    tags: ['components'], consumers: ['shell', 'components', 'admin.overview'], checks: ['web:full'],
   }),
   area('server/', 'server/README.md')('server.api', '账号服务 API', ['src/', 'migrations/'], '鉴权与迁移另用隔离空库。路由覆盖对应客户端。', {
     browser: false, checks: ['server'], consumers: ['account', 'todos', 'habits', 'notes', 'bookmarks', 'agent.provider', 'admin'],

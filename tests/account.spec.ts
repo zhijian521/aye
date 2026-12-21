@@ -306,6 +306,7 @@ test('管理员看到管理入口，401 后回到登录且不保留管理内容'
   await page.getByRole('button', { name: '登录工作台' }).click()
   const admin = page.getByRole('button', { name: '管理中心', exact: true })
   await admin.click()
+  await page.getByRole('button', { name: '用户管理', exact: true }).click()
   await expect(page.getByText('没有匹配的记录')).toBeVisible()
   const navigation = page.getByRole('navigation', { name: '管理中心二级导航' })
   await navigation.getByRole('button', { name: '注册码', exact: true }).click()
@@ -346,6 +347,7 @@ test('管理员确认编辑后刷新列表，注册码仅在生成后显示一�
   const navigation = page.getByRole('navigation', { name: '管理中心二级导航' })
   const users = navigation.getByRole('button', { name: '用户管理', exact: true })
   const invites = navigation.getByRole('button', { name: '注册码', exact: true })
+  await users.click()
   await expect(users).toHaveAttribute('aria-current', 'page')
   await page.getByRole('button', { name: '编辑', exact: true }).click()
   await page.getByLabel('昵称', { exact: true }).fill('工作台读者')
@@ -393,6 +395,7 @@ test('切换用户管理和注册码时标题与表格在宽窄窗口保持对�
   await page.getByRole('button', { name: '登录工作台' }).click()
   const admin = page.getByRole('button', { name: '管理中心', exact: true })
   await admin.click()
+  await page.getByRole('button', { name: '用户管理', exact: true }).click()
   await expect(page.getByRole('table', { name: '用户管理列表' })).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
 
@@ -444,21 +447,22 @@ test('管理菜单只显示可用功能，分页使用服务返回的下一页�
   await page.getByRole('button', { name: '登录工作台' }).click()
   await page.getByRole('button', { name: '管理中心', exact: true }).click()
   const nav = page.getByRole('navigation', { name: '管理中心二级导航' })
-  await expect(nav.getByRole('list', { name: '账号与访问' }).getByRole('button')).toHaveText(['用户管理', '注册码'])
-  await expect(nav.getByRole('list', { name: '工作台与日志' }).getByRole('button')).toHaveText(['工作台元数据', '操作日志'])
-  await expect(nav.getByRole('button')).toHaveCount(4)
+  await nav.getByRole('button', { name: '用户管理' }).click()
+  await expect(nav.getByRole('list', { name: '账号与访问' }).getByRole('button')).toHaveText(['用户管理', '注册码', '会话管理'])
+  await expect(nav.getByRole('list', { name: '工作台与日志' }).getByRole('button')).toHaveText(['工作台与会话', '服务与同步', '操作日志'])
+  await expect(nav.getByRole('button')).toHaveCount(7)
   const filters = page.getByRole('search', { name: '筛选用户管理' })
   const searchbox = filters.getByRole('searchbox', { name: '搜索用户名、昵称或批次' })
   const view = filters.getByRole('button', { name: '搜索' })
   const reset = filters.getByRole('button', { name: '重置' })
-  await expect(filters.getByRole('button')).toHaveText(['搜索', '重置'])
+  await expect(filters.getByRole('button')).toHaveText(['搜索', '重置', '更多筛选'])
   await expect(searchbox).toHaveAttribute('placeholder', '搜索用户名、昵称或批次')
   await expect(searchbox).toHaveAttribute('maxlength', '80')
   await expect(filters.getByText('搜索用户名、昵称或批次', { exact: true })).toHaveCount(0)
   const toolbar = await filters.evaluate(element => {
     const field = element.querySelector('label')!.getBoundingClientRect()
     const buttons = element.querySelectorAll('button')
-    return { fieldWidth: field.width, lastRight: buttons[1].getBoundingClientRect().right, toolbarRight: element.getBoundingClientRect().right }
+    return { fieldWidth: field.width, lastRight: buttons[2].getBoundingClientRect().right, toolbarRight: element.getBoundingClientRect().right }
   })
   expect(toolbar.fieldWidth).toBeLessThanOrEqual(192)
   expect(toolbar.lastRight).toBeCloseTo(toolbar.toolbarRight)
@@ -492,6 +496,8 @@ test('管理菜单只显示可用功能，分页使用服务返回的下一页�
   await expect(page.getByRole('cell', { name: '第二位用户' })).toBeVisible()
   await searchbox.fill('未提交的关键词')
   await searchbox.press('Tab')
+  await expect(filters.getByRole('combobox', { name: '状态' })).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(view).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(reset).toBeFocused()
@@ -501,13 +507,13 @@ test('管理菜单只显示可用功能，分页使用服务返回的下一页�
   await expect(page.getByRole('cell', { name: '第一位用户' })).toBeVisible()
   await expect(first).toHaveAttribute('aria-current', 'page')
   expect(requests).toEqual([
-    '/api/v1/admin/users?page=1&search=', '/api/v1/admin/users?page=2&search=',
+    '/api/v1/admin/overview', '/api/v1/admin/users?page=1&search=', '/api/v1/admin/users?page=2&search=',
     '/api/v1/admin/users?page=1&search=reader', '/api/v1/admin/users?page=2&search=reader',
     '/api/v1/admin/users?page=1&search=',
   ])
 })
 
-test('窄窗口：收起侧栏时可用键盘访问工作台元数据和操作日志', { tag: '@admin' }, async ({ page }) => {
+test('窄窗口：收起侧栏时可用键盘访问工作台与会话和操作日志', { tag: '@admin' }, async ({ page }) => {
   await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/api/v1/login', route => route.fulfill({ json: {
@@ -528,15 +534,15 @@ test('窄窗口：收起侧栏时可用键盘访问工作台元数据和操作�
   const admin = page.getByRole('button', { name: '管理中心', exact: true })
   const flyout = page.getByRole('navigation', { name: '管理中心', exact: true })
   await admin.press('ArrowRight')
-  await expect(flyout.getByRole('button', { name: '用户管理' })).toBeFocused()
-  await flyout.getByRole('button', { name: '工作台元数据' }).press('Enter')
-  await expect(page.getByRole('region', { name: '工作台元数据', exact: true })).toBeFocused()
+  await expect(flyout.getByRole('button', { name: '管理概览' })).toBeFocused()
+  await flyout.getByRole('button', { name: '工作台与会话' }).press('Enter')
+  await expect(page.getByRole('region', { name: '工作台与会话', exact: true })).toBeFocused()
   await expect(page.getByText('不读取个人内容', { exact: false })).toBeVisible()
-  const filters = page.getByRole('search', { name: '筛选工作台元数据' })
+  const filters = page.getByRole('search', { name: '筛选工作台与会话' })
   await expect(filters.getByRole('searchbox')).toHaveAttribute('placeholder', '搜索所有者用户名')
   await expect(filters.getByRole('button', { name: '重置' })).toBeInViewport()
   expect(await filters.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-  const tableScroller = page.getByRole('region', { name: '工作台元数据列表，可横向滚动' })
+  const tableScroller = page.getByRole('region', { name: '工作台与会话列表，可横向滚动' })
   await expect(tableScroller.getByRole('cell', { name: 'very-long-workbench-account-name' })).toBeVisible()
   // 在局部容器内制造不足一行表头的空间，单独检查表格能否滚动。
   await tableScroller.evaluate(element => { element.style.maxInlineSize = '210px' })
@@ -771,4 +777,257 @@ test('自建服务：测试不保存地址，切换只向旧服务撤销，重�
   await rail.getByRole('button', { name: '工作台', exact: true }).press('Enter')
   await login()
   expect(requests.at(-1)).toBe(`${origin}/api/v1/login`)
+})
+
+const overview = {
+  today: '2026-12-21', updatedAt: '2026-12-21T08:30:00Z', users: 128, sessions: 42, owners: 31,
+  trend: Array.from({ length: 30 }, (_, i) => ({
+    day: new Date(Date.UTC(2026, 10, 22 + i)).toISOString().slice(0, 10),
+    logins: 10 + i * 7 % 19, registrations: i % 5,
+  })),
+  invites: { used: 122, available: 18, expired: 14, revoked: 6, expiring: 4 },
+  versions: [{ version: '0.1.2', amount: 42 }],
+  recent: ['invite.create', 'user.edit', 'invite.revoke', 'user.enable'].map((action, id) => ({
+    id, action, username: 'owner', target: 'record-' + id,
+    target_name: ['冬季内测 · …F74DE2', 'luna', '社区邀请 · …A56B21', 'dawn'][id],
+    created_at: '2026-12-21 1' + (6 - id) + ':24:13',
+  })),
+  permissions: ['users', 'sessions', 'invites'], announcement: '测试公告',
+  activity: {
+    startedAt: '2026-12-21T02:00:00Z', requests: 270, errors: 0, meanMs: 85, loginFailures: 1,
+    sync: { notes: { requests: 10, failed: 1 }, habits: { requests: 0, failed: 0 } },
+    incidents: [{ at: '2026-12-21T07:00:00Z', kind: 'login', status: 401 }],
+  },
+}
+
+async function enterAdmin(page: Page) {
+  await page.route('**/api/v1/login', route => route.fulfill({ json: {
+    token: 'a'.repeat(43), user: { id: 'admin', username: 'owner', nickname: '管理员', role: 'admin' },
+    announcement: '测试公告',
+  } }))
+  await page.goto('/')
+  await page.getByRole('button', { name: '账号登录' }).click()
+  await page.getByLabel('用户名', { exact: true }).fill('owner')
+  await page.getByLabel('密码', { exact: true }).fill(password)
+  await page.getByRole('button', { name: '登录工作台' }).click()
+  await page.getByRole('button', { name: '关闭系统公告' }).click()
+  await page.getByRole('button', { name: '管理中心', exact: true }).click()
+}
+
+test('管理概览按日期切换、下钻到期提醒，并显示服务状态', { tag: ['@admin', '@admin.overview'] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route('**/api/v1/admin/overview', route => route.fulfill({ json: overview }))
+  await page.route('**/api/v1/admin/invites?**', route => {
+    expect(new URL(route.request().url()).searchParams.get('status')).toBe('expiring')
+    return route.fulfill({ json: { filtersApplied: true, items: [], total: 0, more: false } })
+  })
+  await enterAdmin(page)
+  const nav = page.getByRole('navigation', { name: '管理中心二级导航' })
+  await expect(nav.getByRole('button', { name: '管理概览' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('button', { name: '注册用户' })).toBeVisible()
+  const chart = page.getByRole('figure', { name: '用户趋势' })
+  const cursor = chart.getByRole('slider')
+  await expect(cursor).toHaveAttribute('max', '6')
+  await expect(cursor).toHaveAttribute('aria-valuetext', /2026-12-21 · 登录人数 23 · 新增用户 4/)
+  await page.getByRole('radio', { name: '近 30 天' }).check()
+  await expect(cursor).toHaveAttribute('max', '29')
+  await chart.getByRole('button', { name: '新增用户' }).click()
+  await expect(chart.locator('svg')).toHaveCount(0)
+  await chart.getByRole('button', { name: '新增用户' }).click()
+  await expect(chart.locator('svg')).toBeVisible()
+  await cursor.press('Home')
+  await cursor.press('ArrowRight')
+  await expect(cursor).toHaveAttribute('aria-valuetext', /2026-11-23 · 登录人数 17 · 新增用户 1/)
+  await cursor.press('End')
+  await expect(cursor).toHaveValue('29')
+  for (const [width, height] of [[1280, 900], [1200, 760], [1000, 640]]) {
+    await page.setViewportSize({ width, height })
+    expect(await page.locator('.overview').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await expect(page.getByRole('button', { name: /72 小时内到期/ })).toBeInViewport()
+  }
+  await page.getByRole('button', { name: /72 小时内到期/ }).press('Enter')
+  await expect(page.getByRole('combobox', { name: '状态' })).toHaveValue('expiring')
+  await expect(page.getByText('没有匹配的记录')).toBeVisible()
+  await nav.getByRole('button', { name: '服务与同步' }).click()
+  await expect(page.getByText('90.0%')).toBeVisible()
+  await expect(page.getByText('HTTP 401')).toBeVisible()
+  await expect(page.getByText('测试公告', { exact: true })).toBeVisible()
+})
+
+test('概览失败可重试，批量生成校验上限并只显示一次', { tag: ['@admin.overview', '@admin.users'] }, async ({ page }) => {
+  let error = true
+  await page.route('**/api/v1/admin/overview', route => route.fulfill(error ? { status: 503, json: {} } : { json: overview }))
+  await page.route('**/api/v1/admin/invites?**', route => route.fulfill({ json: { items: [], more: false } }))
+  let writes = 0
+  await page.route('**/api/v1/admin/invites', route => {
+    writes++
+    expect(route.request().postDataJSON()).toEqual({ count: 2, days: 90, batch: '二期' })
+    return route.fulfill({ json: { codes: [invite, 'j'.repeat(43)] } })
+  })
+  await enterAdmin(page)
+  await expect(page.getByRole('alert')).toBeVisible()
+  error = false
+  await page.getByRole('button', { name: '重试' }).click()
+  await page.getByRole('button', { name: '生成注册码' }).click()
+  const dialog = page.getByRole('dialog', { name: '生成注册码' })
+  await dialog.getByLabel('新注册码批次').fill('二期')
+  await dialog.getByLabel('生成数量').fill('51')
+  await dialog.getByRole('button', { name: '确认生成' }).click()
+  expect(writes).toBe(0)
+  await dialog.getByLabel('生成数量').fill('2')
+  await dialog.getByLabel('有效天数').fill('90')
+  await dialog.getByRole('button', { name: '确认生成' }).click()
+  await expect(page.locator('.invite-code')).toHaveCount(2)
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText: async (value: string) => { document.body.dataset.copied = value },
+    } })
+  })
+  await page.getByRole('button', { name: '全部复制' }).click()
+  await expect(page.getByRole('button', { name: '已复制' })).toBeVisible()
+  expect(await page.evaluate(() => document.body.dataset.copied)).toBe([invite, 'j'.repeat(43)].join('\n'))
+  await page.getByRole('button', { name: '已保存' }).click()
+  await expect(page.locator('.invite-code')).toHaveCount(0)
+})
+
+test('只读用户详情与设备会话，撤销必须确认，禁止处理管理员', { tag: ['@admin', '@admin.users'] }, async ({ page }) => {
+  await page.route('**/api/v1/admin/overview', route => route.fulfill({ json: overview }))
+  const member = { id: 'one', username: 'reader', nickname: '读者', enabled: 1, role: 'member', batch: '二期' }
+  await page.route('**/api/v1/admin/users?**', route => route.fulfill({ json: { items: [member], more: false, permissions: [] } }))
+  await page.route('**/api/v1/admin/sessions?**', route => {
+    const params = new URL(route.request().url()).searchParams
+    expect(params.get('search')).toBe('reader')
+    expect(params.get('match')).toBe('exact')
+    return route.fulfill({ json: { filtersApplied: true, items: [{ ...member, id: 'device', user_id: 'one', device: 'Aye' }, { ...member, id: 'admin', role: 'admin' }], more: false, permissions: ['sessions'] } })
+  })
+  let sent = 0
+  await page.route('**/api/v1/admin/revoke-session', route => {
+    expect(route.request().postDataJSON()).toEqual({ userId: 'one', id: 'device' })
+    sent++
+    return route.fulfill({ json: { ok: true } })
+  })
+  await enterAdmin(page)
+  await page.getByRole('button', { name: '注册用户' }).click()
+  await page.getByRole('button', { name: /读者 reader/ }).click()
+  await expect(page.getByRole('dialog', { name: '用户详情' })).toContainText('二期')
+  await expect(page.getByRole('button', { name: '编辑', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '查看会话' }).click()
+  const revoke = page.getByRole('button', { name: '撤销', exact: true })
+  await revoke.click()
+  await page.getByRole('button', { name: '取消' }).click()
+  expect(sent).toBe(0)
+  await revoke.click()
+  await page.getByRole('button', { name: '确认撤销单个会话' }).click()
+  await expect.poll(() => sent).toBe(1)
+})
+
+test('批次精确下钻、日志日期校验和详情焦点恢复', { tag: ['@admin', '@admin.users', '@admin.overview'] }, async ({ page }) => {
+  const batch = 'A&B · 内测'
+  const dates: string[][] = []
+  await page.route('**/api/v1/admin/overview', route => route.fulfill({ json: overview }))
+  await page.route('**/api/v1/admin/batches?**', route => route.fulfill({ json: { items: [{ id: batch, batch, issued: 3, used: 2, available: 1 }], more: false } }))
+  await page.route('**/api/v1/admin/invites?**', route => {
+    expect(new URL(route.request().url()).searchParams.get('batch')).toBe(batch)
+    return route.fulfill({ json: { items: [], filtersApplied: true, more: false } })
+  })
+  await page.route('**/api/v1/admin/audit?**', route => {
+    const params = new URL(route.request().url()).searchParams
+    dates.push([params.get('from') ?? '', params.get('to') ?? ''])
+    return route.fulfill({ json: { items: overview.recent, more: false, filtersApplied: true } })
+  })
+  await page.setViewportSize(minimumViewport)
+  await enterAdmin(page)
+  await page.getByRole('button', { name: '查看批次' }).click()
+  const summary = page.getByRole('radio', { name: '批次汇总' })
+  const codes = page.getByRole('radio', { name: '注册码明细' })
+  await expect(summary).toBeChecked()
+  await expect(page.getByRole('navigation', { name: '管理中心二级导航' }).getByRole('button', { name: '注册码', exact: true })).toHaveAttribute('aria-current', 'page')
+  await page.getByRole('searchbox', { name: '搜索注册码批次' }).fill('内测')
+  await page.getByRole('button', { name: '查看注册码' }).click()
+  await expect(codes).toBeChecked()
+  await expect(page.getByLabel('指定批次')).toHaveValue(batch)
+  await expect(page.getByText('没有匹配的记录')).toBeVisible()
+  await codes.press('ArrowRight')
+  await expect(summary).toBeChecked()
+  await expect(page.getByRole('searchbox', { name: '搜索注册码批次' })).toHaveValue('内测')
+  await summary.press('ArrowLeft')
+  await expect(page.getByLabel('指定批次')).toHaveValue(batch)
+  await page.getByRole('button', { name: '操作日志', exact: true }).click()
+  const trigger = page.getByRole('button', { name: /冬季内测/ })
+  await trigger.press('Enter')
+  await expect(page.getByRole('dialog', { name: '操作详情' })).toContainText('record-0')
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await page.getByRole('button', { name: '更多筛选' }).click()
+  const search = page.getByRole('button', { name: '搜索', exact: true })
+  await page.getByLabel('开始日期', { exact: true }).fill('2026-12-20')
+  const end = page.getByLabel('结束日期', { exact: true })
+  await end.fill('2026-12-01')
+  await search.click()
+  await expect(page.getByText('结束日期不能早于开始日期')).toBeVisible()
+  expect(dates).toEqual([['', '']])
+  await end.fill('2026-12-21')
+  await search.click()
+  await expect.poll(() => dates.at(-1)).toEqual(['2026-12-20', '2026-12-21'])
+})
+
+test('更多筛选与搜索栏按列对齐，单项限宽，日期提示不拉高批次框', { tag: ['@admin', '@admin.users'] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route('**/api/v1/admin/overview', route => route.fulfill({ json: overview }))
+  await page.route('**/api/v1/admin/{users,invites,audit}?**', route => route.fulfill({ json: { items: [], filtersApplied: true, more: false } }))
+  await enterAdmin(page)
+  const nav = page.getByRole('navigation', { name: '管理中心二级导航' })
+  const form = page.getByRole('search')
+  const toggle = form.getByRole('button', { name: '更多筛选' })
+  for (const [name, count] of [['用户管理', 3], ['注册码', 1], ['操作日志', 2]] as const) {
+    await nav.getByRole('button', { name, exact: true }).click()
+    await toggle.press('Enter')
+    await page.keyboard.press('Tab')
+    await expect(form.getByLabel(name === '操作日志' ? '开始日期' : '指定批次', { exact: true })).toBeFocused()
+    await page.evaluate(() => document.fonts.ready)
+    async function checkAlignment() {
+      const { search, select, fields, right } = await form.evaluate(el => ({
+        search: el.querySelector('label')!.getBoundingClientRect(),
+        select: el.querySelector('select')!.getBoundingClientRect(),
+        fields: Array.from(el.querySelectorAll('.more-filters input'), input => input.getBoundingClientRect()),
+        right: el.getBoundingClientRect().right,
+      }))
+      expect(fields).toHaveLength(count)
+      expect(fields[0].left).toBeCloseTo(search.left)
+      expect(fields[0].width).toBeCloseTo(search.width)
+      if (count > 1) expect(fields[1].left).toBeCloseTo(select.left)
+      for (const field of fields) {
+        expect(field.top).toBeCloseTo(fields[0].top)
+        expect(field.height).toBeCloseTo(select.height)
+        expect(field.width).toBeLessThanOrEqual(192)
+        expect(field.right).toBeLessThanOrEqual(right)
+      }
+    }
+    for (const viewport of [{ width: 1280, height: 900 }, minimumViewport]) {
+      await page.setViewportSize(viewport)
+      await checkAlignment()
+    }
+    if (name === '用户管理') {
+      await form.getByLabel('开始日期', { exact: true }).fill('2026-12-20')
+      await form.getByLabel('结束日期', { exact: true }).fill('2026-12-01')
+      await expect(form.getByText('结束日期不能早于开始日期')).toBeVisible()
+      await checkAlignment()
+    }
+  }
+})
+
+test('旧服务保留用户列表，未应用筛选时不展示错误结果', { tag: ['@admin', '@admin.users'] }, async ({ page }) => {
+  await page.route('**/api/v1/admin/overview', route => route.fulfill({ status: 404, json: {} }))
+  await page.route('**/api/v1/admin/users?**', route => route.fulfill({ json: { items: [{ ...reader, enabled: 1 }], more: false } }))
+  await enterAdmin(page)
+  await expect(page.getByRole('alert')).toContainText('请升级账号服务')
+  await page.getByRole('button', { name: '用户管理', exact: true }).click()
+  await page.getByRole('button', { name: '更多操作 · reader' }).click()
+  await page.getByRole('group', { name: '更多操作 · reader' }).getByRole('button', { name: '停用' }).click()
+  await expect(page.getByRole('dialog', { name: '停用用户' })).toContainText('reader')
+  await page.getByRole('button', { name: '取消' }).click()
+  await page.getByRole('combobox', { name: '状态' }).selectOption('disabled')
+  await page.getByRole('button', { name: '搜索', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('请升级账号服务')
+  await expect(page.getByRole('table')).toHaveCount(0)
 })

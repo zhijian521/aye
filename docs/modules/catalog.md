@@ -550,10 +550,19 @@
 - 关联模块 · account、server.api
 - 路由或权限变化联测账号和服务端。
 
+## admin.overview · 管理概览与服务监控
+
+- [docs/modules/workbench.md](workbench.md)
+- 入口 · [src/features/account/admin/AdminOverview.vue](../../src/features/account/admin/AdminOverview.vue) · [src/features/account/admin/ServiceActivity.vue](../../src/features/account/admin/ServiceActivity.vue)
+- 快测 · `@admin.overview`
+- 指定模块验证 · `web:admin`
+- 关联模块 · admin.users、server.api
+- 核对统计口径、权限、下钻筛选与异常提示。
+
 ## admin.users · 用户与注册码
 
 - [docs/modules/workbench.md](workbench.md)
-- 入口 · [src/features/account/admin/AdminPanel.vue](../../src/features/account/admin/AdminPanel.vue) · [src/features/account/admin/admin-api.ts](../../src/features/account/admin/admin-api.ts)
+- 入口 · [src/features/account/admin/AdminPanel.vue](../../src/features/account/admin/AdminPanel.vue) · [src/features/account/admin/AdminRecords.vue](../../src/features/account/admin/AdminRecords.vue) · [src/features/account/admin/admin-api.ts](../../src/features/account/admin/admin-api.ts)
 - 快测 · `@admin.users`
 - 指定模块验证 · `web:admin`
 - 共用管理入口同时覆盖日志与分页。
@@ -642,7 +651,7 @@
 - 入口 · [src/ui/](../../src/ui) · [src/lib.ts](../../src/lib.ts)
 - 快测 · `@ui.components` · `@components`
 - 指定模块验证 · `web:full`
-- 关联模块 · shell、components
+- 关联模块 · shell、components、admin.overview
 - 检查示例、包导出、消费端类型和生产页面。
 
 ## server.api · 账号服务 API

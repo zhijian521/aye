@@ -11,7 +11,7 @@
 | 模块 | 职责 |
 | --- | --- |
 | `account` | 注册、登录、会话、资料及共享的鉴权接口。 |
-| `admin` | 用户、注册码、工作台元数据与审计；变更和审计同一事务。 |
+| `admin` | 管理概览、用户、注册码、工作台元数据、会话与审计。变更和审计在同一事务中完成。 |
 | `project-todos` | 待办命令、项目板、版本冲突与幂等。 |
 | `bookmarks` | 当前账号的首页书签和增量同步。 |
 | `agent-providers` | 当前账号的 Agent 供应商配置快照。 |
@@ -101,11 +101,28 @@ JSON 请求失败时返回 `{ "error": "可展示的原因", "code": "错误码"
 | GET / POST agent/providers | 读取和保存当前账号的 [Agent 供应商配置](#agent-供应商配置)。 |
 | GET / POST bookmarks | 返回当前账号的 `bookmarks`。POST 提交 `changes`，保存后返回最新列表。 |
 | GET bookmark-icon?host=example.com | 无需登录。依次尝试站点声明的图标、Web App Manifest、常见 favicon 路径和公共图标源；支持有限次 HTTPS 重定向及 IPv4/IPv6 地址回退。仅接受 HTTPS、解析到公网地址且通过图片格式和大小校验的资源，返回 `{ icon }` 图片 data URL 或 `null`。 |
-| GET admin/{users,invites,workspaces,audit} | page 从 1 开始，search 可选 → items、more，每页 25 条 |
-| GET admin/audit 的额外筛选 | 可选 `action`：`auth.login`、`invite.create`、`invite.redeem`、`invite.revoke`、`user.edit`、`user.enable`、`user.disable`、`user.revoke`；不传则查看全部，`search` 按操作者用户名匹配。响应另含 `appliedAction`，为实际应用的类型或 `null`。 |
+| GET admin/overview | 用户数、最近 30 天趋势、注册码状态与 72 小时到期提醒、有效会话与所属账号数、版本分布、最近 5 条非登录事件、服务统计、权限和公告。 |
+| GET admin/{users,invites,batches,workspaces,sessions,audit} | `page` 从 1 开始，`search` 可选。返回 `items`、`more`、`total`、`pageSize`（20）与 `filtersApplied`。用户、注册码、批次和会话列表另含 `permissions`。 |
+| GET admin/users 的额外筛选 | `status` 可选 `enabled`、`disabled` 或 `today`（今天成功登录），`batch` 精确指定注册批次，`from`、`to` 按注册日期筛选。 |
+| GET admin/invites 的额外筛选 | `status` 可选 `available`、`used`、`revoked`、`expired`、`expiring`（72 小时内到期的可用码）。`batch` 精确指定批次。批次列表按名称汇总发放、已用和可用数量。 |
+| GET admin/sessions 的额外筛选 | 默认按用户名模糊查找，带 `match=exact` 时按完整用户名匹配。只返回有效会话，含设备、版本、创建及到期时间和专用操作标识。 |
+| GET admin/audit 的额外筛选 | 可选 `action`：`auth.login`、`invite.create`、`invite.redeem`、`invite.revoke`、`user.edit`、`user.enable`、`user.disable`、`user.revoke`、`user.revokeSession`。省略时查看全部类型。`search` 按操作者用户名匹配，`from`、`to` 按操作日期筛选。响应另含 `appliedAction`，为实际应用的类型或 `null`。 |
 | POST admin/invites | batch、count (1–50)、days (1–90) → codes；仅本次响应含完整码 |
 | POST admin/revoke-invite | id → ok；只允许撤销尚有效且未使用的码 |
 | POST admin/update-user | id、action；edit 另传 nickname、note。enable / disable / revoke 分别恢复、停用、撤销全部会话 |
+| POST admin/revoke-session | `id`（会话列表的操作标识）、`userId`（该行的 `user_id`）→ ok。只允许撤销普通用户的有效会话，已失效返回 409。 |
+
+### 管理中心
+
+列表汇总保留 MySQL 5.7 兼容查询。升级服务后即可使用，无新增迁移。日期筛选使用数据库日历的 `YYYY-MM-DD`，含首尾两天。趋势按天统计新增账号和成功登录的不同账号数。有效会话受空闲期和最长周期限制，不能据此推断实时在线人数。版本分布按有效会话数取前十。
+
+`activity` 仅统计当前进程启动后完成的 HTTP 请求，重启清零。服务错误统计 5xx，登录失败及同步错误统计 4xx 和 5xx。同步统计包含各模块的读取与写入。最近十次异常仅保留时间、类别和状态码，不采集请求正文、令牌或个人内容。
+
+以下设置修改后重启账号服务生效。
+
+- `AYE_ANNOUNCEMENT` 是最多 500 字的纯文本公告。非空时，登录与 GET me 响应包含 `announcement`，客户端登录或恢复会话后展示 30 秒，允许提前关闭。
+- `AYE_ADMIN_WRITES` 是管理员 UUID 到写权限列表的 JSON 映射。未配置、空字符串或 `{}` 时所有管理员沿用完整写权限。配置非空映射后，未列出或列表为空的管理员只读。示例 `AYE_ADMIN_WRITES='{"00000000-0000-4000-8000-000000000001":["invites"]}'` 仅给指定管理员发放和撤销注册码的权限。请换成实际管理员 ID。
+- `users` 可编辑、停用和恢复普通用户，停用时清除其会话。`sessions` 可单次或全部撤销普通用户会话。所有操作仍需管理员身份，写入在事务内复核权限，配置无法将普通用户提升为管理员。管理员账号仅限服务器维护。
 
 操作日志沿用现有审计表，不需要数据库迁移。部署新版后开始记录成功登录和注册码使用，不补写历史事件，也不记录失败登录、密码、会话令牌或完整注册码。创建、使用和撤销注册码的目标均为内部 ID。旧版账号服务仍可查看全部类型，但需更新服务才能按类型筛选。
 

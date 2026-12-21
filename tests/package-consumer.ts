@@ -2,7 +2,7 @@ import { h, withDirectives } from 'vue'
 import { ActionMenu, AppShell, Button, Checkbox, Dialog, DocumentTree, IconRail, Kbd, MetricBreakdown, MetricCard, PageHeading, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, Pagination, vTooltip, ZhijianIcons, type ActionMenuItem, type DocumentNode, type RailFlyoutMenu, type SegmentOption, type SelectOption, type ShortcutItem, type StatusTone } from 'zhijian-ui'
 import {
   ConfirmDialog, DataTable, DateTimeField, Disclosure, FileField, ProgressIndicator, TextareaField,
-  type DataTableColumn, type DataTableRow, ActivityStrip, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart,
+  type DataTableColumn, type DataTableRow, ActivityStrip, TrendChart, type TrendPoint, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart,
   MessageHost, QueueItem, SearchField, SectionHeader, SidebarNav, StatusRow, createMessageQueue, type MessageAction, type MessageOptions,
   type ActivityMark, type DotDistributionPoint, type MetricComparison,
 } from 'zhijian-ui'
@@ -91,6 +91,9 @@ export const examples = [
     activity: () => h(ActivityStrip, { label: '从旧至新', items: [{ id: 'previous', label: '昨日缺失', state: 'missing' }] satisfies readonly ActivityMark[] }),
   }),
   h(IsometricBarChart, { label: '立体运行分布', highlightedEventId: 'a', currentMarker: '当前', points: [{ id: 'a', label: '08:00', actual: 1, planned: 3, current: true }] satisfies readonly DotDistributionPoint[] }),
+  h(TrendChart, { label: '趋势', lineLabel: '访问', barLabel: '下单', points: [
+    { id: 'm1', label: '周一', line: 19, bar: null },
+  ] satisfies readonly TrendPoint[] }),
   h(DotDistributionChart, { label: '运行分布', highlightedEventId: 'm1', currentMarker: '当前 11:02', points: [{ id: 'm1', label: '周一', tickLabel: '一', actual: null, planned: 2, current: true }] satisfies readonly DotDistributionPoint[] }),
   h(DocumentTree, { nodes, modelValue: 'demo', expanded: [], toggleLabel: (label, expanded) => `${expanded ? 'Collapse' : 'Expand'} ${label}`, label: '目录', emptyText: '目录为空', noMatchesText: '无匹配结果' }),
   h(ZhijianIcons.WalletIcon, { class: 'zj-icon' }),

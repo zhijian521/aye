@@ -8,6 +8,7 @@ const messages = {
   account_unavailable: 'errors.account_unavailable',
   sign_in_required: 'errors.sign_in_required',
   session_expired: 'errors.session_expired',
+  forbidden: 'errors.forbidden',
   admin_required: 'errors.admin_required',
   project_not_found: 'errors.project_not_found',
   project_archived_tasks: 'errors.project_archived_tasks',
@@ -66,6 +67,7 @@ export function serviceErrorKey(code: unknown): MessageKey | undefined {
 }
 
 export function serviceErrorText(status: number, operation: AccountOperation, data: { code?: unknown; error?: unknown } | null) {
+  if (status === 404 && ['overview', 'batches', 'sessions', 'revokeSession'].includes(operation)) return t('admin.unsupported')
   const key = serviceErrorKey(data?.code)
   if (key) return t(key)
   // Older services return only a Chinese message. Keep it for Chinese rather than guessing from its wording.

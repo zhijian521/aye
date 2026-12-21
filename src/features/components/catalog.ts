@@ -84,6 +84,7 @@ export const componentGroups: readonly CatalogGroup[] = [
   ] },
   { id: 'charts', section: 'resources', get label() { return t(categoryLabels.charts) }, icon: ZhijianIcons.ActivityIcon, get description() { return t('components.category.charts') }, items: [
     { id: 'DotDistributionChart', get label() { return t('components.DotDistributionChart.label') }, icon: ZhijianIcons.ActivityIcon, get detail() { return t('components.DotDistributionChart.detail') } },
+    { id: 'TrendChart', get label() { return t('components.TrendChart.label') }, icon: ZhijianIcons.ChartLineIcon, get detail() { return t('components.TrendChart.detail') } },
     { id: 'IsometricBarChart', get label() { return t('components.IsometricBarChart.label') }, icon: ZhijianIcons.WorkspaceIcon, get detail() { return t('components.IsometricBarChart.detail') } },
     { id: 'DataTable', get label() { return t('components.DataTable.label') }, icon: ZhijianIcons.DashboardIcon, get detail() { return t('components.DataTable.detail') } },
     { id: 'MetricCard', get label() { return t('components.MetricCard.label') }, icon: ZhijianIcons.ActivityIcon, get detail() { return t('components.MetricCard.detail') } },

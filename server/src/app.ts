@@ -8,6 +8,7 @@ import { verifySchema } from './db.js'
 import { ApiError } from './security.js'
 import { createAccessControl } from './modules/account/access.js'
 import { accountRoutes } from './modules/account/routes.js'
+import { registerActivity } from './platform/activity.js'
 import { adminRoutes } from './modules/admin/routes.js'
 import { agentProviderRoutes } from './modules/agent-providers/routes.js'
 import { bookmarkRoutes } from './modules/bookmarks/routes.js'
@@ -70,12 +71,18 @@ export async function buildApp(
   app.get('/health', health)
   app.get(`${prefix}/health`, health)
   const options = { prefix, db, access: createAccessControl(db) }
-  await app.register(accountRoutes, options)
+  const activity = registerActivity(app)
+  await app.register(accountRoutes, { ...options, announcement: config.announcement })
   await app.register(projectTodoRoutes, options)
   await app.register(habitRoutes, options)
   await app.register(noteRoutes, options)
   await app.register(bookmarkRoutes, { ...options, bookmarkDnsOverHttps: config.bookmarkDnsOverHttps })
   await app.register(agentProviderRoutes, options)
-  await app.register(adminRoutes, options)
+  await app.register(adminRoutes, {
+    ...options,
+    activity,
+    adminWrites: config.adminWrites,
+    announcement: config.announcement,
+  })
   return app
 }

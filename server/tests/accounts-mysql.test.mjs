@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import test from 'node:test'
+import { readServerConfig } from '../dist/platform/config.js'
 import { buildApp } from '../dist/app.js'
 import { openDatabase } from '../dist/db.js'
 import { pruneSessions } from '../dist/modules/account/maintenance.js'
@@ -736,6 +737,90 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     workspaces.map((row) => row.owner_id),
     [user.id],
   )
+
+  await t.test('管理概览、筛选、单次会话撤销、公告与权限隔离', async () => {
+    const get = (path) =>
+      app.inject({ url: '/api/v1/admin/' + path, headers: { authorization: 'Bearer ' + token } })
+    const overview = await get('overview')
+    assert.equal(overview.statusCode, 200)
+    const stats = overview.json()
+    assert.equal(stats.users, 2)
+    assert.equal((await get('users?page=2')).json().total, 2)
+    assert.equal((await get('batches?page=2')).json().total, 1)
+    assert.equal((await get('sessions?page=2')).json().total, 1)
+    assert.equal((await get('workspaces?page=2')).json().total, 1)
+    assert.equal((await get('invites?page=2')).json().total, 1)
+    assert.ok((await get('audit?page=2')).json().total > 0)
+    assert.equal(stats.trend.length, 30)
+    assert.equal(stats.trend.at(-1).logins, 2)
+    assert.equal(stats.invites.used, 1)
+    assert.equal(stats.owners, 1)
+    assert.equal(stats.activity.loginFailures, 1)
+    assert.ok(stats.activity.sync.notes.requests > 0)
+    assert.equal(stats.recent[0].target_name, username)
+    assert.equal((await get('users?status=disabled&batch=ci')).json().total, 1)
+    assert.equal((await get('users?status=today')).json().total, 2)
+    assert.equal((await get('audit?from=' + stats.today + '&to=' + stats.today)).json().total, 7)
+    assert.equal((await get('workspaces')).json().total, 1)
+    const issued = (await post('admin/invites', { batch: 'next', count: 21, days: 1 }, token)).json().codes
+    assert.equal(issued.length, 21)
+    assert.equal((await get('batches?search=next')).json().items[0].available, 21)
+    const query = 'invites?status=expiring&batch=next'
+    const pageOne = (await get(query)).json()
+    const pageTwo = (await get(query + '&page=2')).json()
+    assert.equal(pageOne.total, 21)
+    assert.equal(pageOne.items.length, 20)
+    assert.equal(pageOne.more, true)
+    assert.equal(pageTwo.items.length, 1)
+    assert.equal(pageTwo.more, false)
+    assert.equal(new Set([...pageOne.items, ...pageTwo.items].map((row) => row.id)).size, 21)
+    assert.equal((await post('admin/update-user', { id: user.id, action: 'enable' }, token)).statusCode, 200)
+    const first = (await login(username)).json().token
+    const second = (await login(username)).json().token
+    const list = await get('sessions?match=exact&search=' + username)
+    assert.equal(list.json().total, 2)
+    for (const value of [first, second, digest(first), digest(second)]) assert.ok(!list.body.includes(value))
+    const { id, user_id: userId } = list.json().items[0]
+    const admin = (await get('sessions?search=operator')).json().items[0]
+    assert.equal(
+      (await post('admin/revoke-session', { id: admin.id, userId: admin.user_id }, token)).statusCode,
+      403,
+    )
+    const restricted = await buildApp(db, {
+      config: readServerConfig({
+        AYE_ADMIN_WRITES: JSON.stringify({ [admin.user_id]: [] }),
+        AYE_ANNOUNCEMENT: 'Maintenance',
+      }),
+    })
+    try {
+      const headers = { authorization: 'Bearer ' + token }
+      assert.equal(
+        (await restricted.inject({ url: '/api/v1/me', headers })).json().announcement,
+        'Maintenance',
+      )
+      assert.deepEqual(
+        (await restricted.inject({ url: '/api/v1/admin/batches', headers })).json().permissions,
+        [],
+      )
+      for (const [path, payload] of [
+        ['revoke-session', { id, userId }],
+        ['update-user', { id: userId, action: 'disable' }],
+        ['invites', { count: 1, days: 1, batch: 'deny' }],
+      ]) {
+        assert.equal(
+          (await restricted.inject({ method: 'POST', url: '/api/v1/admin/' + path, headers, payload }))
+            .statusCode,
+          403,
+        )
+      }
+    } finally {
+      await restricted.close()
+    }
+    assert.equal((await post('admin/revoke-session', { id, userId }, token)).statusCode, 200)
+    assert.equal((await post('admin/revoke-session', { id, userId }, token)).statusCode, 409)
+    assert.equal((await get('sessions?search=' + username)).json().total, 1)
+    assert.equal((await get('audit?action=user.revokeSession')).json().total, 1)
+  })
 
   await t.test('运维创建和重置管理员；重置撤销旧会话', async () => {
     const username = 'ops_fixture'

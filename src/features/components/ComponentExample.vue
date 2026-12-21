@@ -25,7 +25,7 @@ const id = useId()
 const fieldDataExamples = new Set(['DateTimeField', 'TextareaField', 'FileField', 'Disclosure', 'ConfirmDialog', 'DataTable', 'ProgressIndicator'])
 const patternExamples = new Set([
   'IconButton', 'IndicatorDot', 'SectionHeader', 'InlineNotice', 'MessageHost', 'QueueItem', 'ActivityStrip', 'StatusRow',
-  'DotDistributionChart', 'IsometricBarChart',
+  'DotDistributionChart', 'IsometricBarChart', 'TrendChart',
 ])
 const isPattern = computed(() => entry.categoryId === 'patterns')
 const isIconExample = computed(() => entry.categoryId === 'icons')

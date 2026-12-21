@@ -64,7 +64,7 @@
   "nav.workbench": "Workbench",
   "nav.workbenchDescription": "Search, tasks, and recent activity in one place.",
   "nav.workbenchNav": "Workbench navigation",
-  "nav.workspaces": "Workbench metadata",
+  "nav.workspaces": "Workspaces & sessions",
   "shell.alarmNotice": "Alarm: {names}",
   "shell.collapseSidebar": "Collapse sidebar",
   "shell.closeNavigation": "Close navigation",

@@ -31,7 +31,9 @@
 
 ## 管理中心
 
-- [管理子模块](../../src/features/account/admin)维护用户、注册码、工作台元数据和操作日志页面，以及管理请求和旧版日志筛选兼容。[页面接线](../../src/app/pages.ts)负责导航、入口可见性和接入管理 API。会话和传输仍由[账号模块](../../src/features/account/account.ts)提供，[服务端路由](../../server/src/modules/admin/routes.ts)负责权限与数据操作。
+- [管理概览](../../src/features/account/admin/AdminOverview.vue)是管理员默认入口，展示用户、登录、注册码、会话与最近操作。[双指标趋势图](../design-system.md#图表)用折线表示登录人数、柱形表示新增用户，共用日期和人数刻度。可切换 7 天和 30 天，选择图例单独查看一项，方向键逐日读数。指标和到期提醒跳转后由服务端筛选。[服务与同步](../../src/features/account/admin/ServiceActivity.vue)显示本次服务启动后的请求、异常、版本分布、公告和当前管理员权限。
+- [管理列表](../../src/features/account/admin/AdminPanel.vue)负责用户、注册码与批次、工作台、会话和日志的筛选分页、生成结果及二次确认。[记录与详情](../../src/features/account/admin/AdminRecords.vue)负责行操作和详情抽屉。管理列表每页 20 条。注册码页可原位切换明细和批次汇总，各自保留筛选条件与页码。完整注册码仅在生成后展示。按批次查看注册码和从用户进入会话时使用精确匹配。旧版服务未确认筛选生效时提示升级。
+- [页面接线](../../src/app/pages.ts)负责导航、入口可见性和接入管理 API。会话和传输仍由[账号模块](../../src/features/account/account.ts)提供，[服务端路由](../../server/src/modules/admin/routes.ts)负责权限与数据操作。统计范围、权限和公告的配置见[服务端管理中心](../../server/README.md#管理中心)。
 - 只改管理页面或管理客户端时，运行 `npm run test:module -- admin`。涉及服务端路由时，先跑 `npm --prefix server run test:admin`，覆盖角色、日志筛选和分页边界，再按自动选测跑账号、管理中心和服务端。改共用会话或鉴权会扩大到完整前端和服务端。改持久化时，按[服务端验证](../../server/README.md#开发与验证)使用隔离的 MySQL 测试库。
 
 ## 组件库

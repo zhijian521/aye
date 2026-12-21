@@ -1,5 +1,5 @@
 export type AccountOperation = 'health' | 'login' | 'register' | 'logout' | 'me' | 'saveProfile'
-  | 'users' | 'invites' | 'workspaces' | 'audit' | 'createInvite' | 'revokeInvite' | 'updateUser'
+  | 'overview' | 'batches' | 'sessions' | 'revokeSession' | 'users' | 'invites' | 'workspaces' | 'audit' | 'createInvite' | 'revokeInvite' | 'updateUser'
   | 'exchangeTodos' | 'readProjectTodos' | 'updateProjectTodos'
   | 'readTodoArchive' | 'readTodoArchiveDetail' | 'readTodoArchiveStats' | 'archiveCompletedTodos' | 'restoreArchivedTodo'
   | 'readHabits' | 'updateHabits' | 'readHabitChanges' | 'updateHabitChanges'
@@ -22,6 +22,7 @@ export interface AccountServiceRequest {
   month?: string
   projectId?: string
   archiveId?: string
+  adminFilters?: { match?: 'exact'; status?: string; batch?: string; from?: string; to?: string }
   action?: string
   hash?: string
   since?: number

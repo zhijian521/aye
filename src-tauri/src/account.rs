@@ -95,6 +95,10 @@ pub enum AccountOperation {
     Logout,
     Me,
     SaveProfile,
+    Overview,
+    Sessions,
+    Batches,
+    RevokeSession,
     Users,
     Invites,
     Workspaces,
@@ -135,6 +139,10 @@ impl AccountOperation {
             Logout => (Method::POST, "logout", true),
             Me => (Method::GET, "me", true),
             SaveProfile => (Method::PATCH, "me", true),
+            Overview => (Method::GET, "admin/overview", true),
+            Sessions => (Method::GET, "admin/sessions", true),
+            Batches => (Method::GET, "admin/batches", true),
+            RevokeSession => (Method::POST, "admin/revoke-session", true),
             Users => (Method::GET, "admin/users", true),
             Invites => (Method::GET, "admin/invites", true),
             Workspaces => (Method::GET, "admin/workspaces", true),
@@ -169,7 +177,19 @@ impl AccountOperation {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct AdminFilters {
+    #[serde(rename = "match")]
+    match_mode: Option<String>,
+    status: Option<String>,
+    from: Option<String>,
+    to: Option<String>,
+    batch: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AccountRequest {
+    admin_filters: Option<AdminFilters>,
     origin: String,
     operation: AccountOperation,
     token: Option<String>,
@@ -278,7 +298,9 @@ fn account_url(request: &AccountRequest, path: &str) -> Result<Url, &'static str
     if let Some(page) = request.page.filter(|_| {
         matches!(
             request.operation,
-            AccountOperation::Users
+            AccountOperation::Sessions
+                | AccountOperation::Batches
+                | AccountOperation::Users
                 | AccountOperation::Invites
                 | AccountOperation::Workspaces
                 | AccountOperation::Audit
@@ -288,6 +310,19 @@ fn account_url(request: &AccountRequest, path: &str) -> Result<Url, &'static str
         query
             .append_pair("page", &page.to_string())
             .append_pair("search", request.search.as_deref().unwrap_or(""));
+        if let Some(filters) = &request.admin_filters {
+            for (key, value) in [
+                ("status", &filters.status),
+                ("from", &filters.from),
+                ("to", &filters.to),
+                ("batch", &filters.batch),
+                ("match", &filters.match_mode),
+            ] {
+                if let Some(value) = value.as_deref().filter(|s| !s.is_empty()) {
+                    query.append_pair(key, value);
+                }
+            }
+        }
         if let (AccountOperation::Audit, Some(action)) = (&request.operation, &request.action) {
             query.append_pair("action", action);
         }
@@ -345,6 +380,7 @@ pub async fn request_aye_account(
         session.generation
     };
     let response_limit = match request.operation {
+        AccountOperation::Users => 1024 * 1024,
         AccountOperation::ReadNoteBody => 640 * 1024,
         AccountOperation::ReadBookmarks | AccountOperation::UpdateBookmarks => 4 * 1024 * 1024,
         AccountOperation::ReadAgentProviders | AccountOperation::UpdateAgentProviders => {
@@ -534,6 +570,24 @@ mod tests {
     }
 
     #[test]
+    fn admin_filters_are_encoded_and_scoped_to_lists() {
+        let mut request: AccountRequest = serde_json::from_value(serde_json::json!({
+            "origin":"https://aye.example.org","operation":"invites","page":1,
+            "adminFilters":{"status":"available","batch":"A&B"}
+        }))
+        .unwrap();
+        assert_eq!(
+            account_url(&request, "admin/invites").unwrap().query(),
+            Some("page=1&search=&status=available&batch=A%26B")
+        );
+        request.operation = AccountOperation::Overview;
+        assert_eq!(
+            account_url(&request, "admin/overview").unwrap().query(),
+            None
+        );
+    }
+
+    #[test]
     fn only_audit_requests_forward_the_action_filter() {
         let mut request = AccountRequest {
             origin: "https://aye.example.org".into(),
@@ -548,6 +602,7 @@ mod tests {
             month: None,
             project_id: None,
             archive_id: None,
+            admin_filters: None,
             action: Some("invite.redeem".into()),
             hash: None,
             since: None,
@@ -691,6 +746,7 @@ mod tests {
             month: None,
             project_id: None,
             archive_id: None,
+            admin_filters: None,
             action: None,
             hash: Some("a1".repeat(32)),
             since: None,

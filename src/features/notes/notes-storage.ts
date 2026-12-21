@@ -2,7 +2,7 @@ import { moduleStorage, type Workspace } from '../../shared/workspace'
 import { t } from '../../localization'
 import { openDB } from 'idb'
 import type { DBSchema } from 'idb'
-import type { NotesCatalog, NotesEntry } from '../../contracts/notes'
+import type { NoteExcerpt, NotesCatalog, NotesEntry } from '../../contracts/notes'
 import { isEncrypted } from './note-encryption'
 import type { NotesBackup } from './notes-data'
 import { hashes, isActive, sameCatalog, sameEntry, sortedEntries, validateTree } from './notes-data'
@@ -77,10 +77,11 @@ export async function readBody(hash: string) {
 
 // Batch the home preview so SQLite only needs a single workspace read.
 export async function readNoteExcerpts(hashes: string[]) {
-  function excerpt(markdown = '') {
-    if (isEncrypted(markdown)) return t('notes.encrypted')
-    return markdown.slice(0, 512).replace(/!\[.*?\]\(.*?\)/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+  function excerpt(markdown = ''): NoteExcerpt {
+    if (isEncrypted(markdown)) return { encrypted: true }
+    const text = markdown.slice(0, 512).replace(/!\[.*?\]\(.*?\)/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
       .replace(/^[#>\s*-]+/gm, '').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 100)
+    return { encrypted: false, text }
   }
   if (storage) return storage(data => hashes.map(hash => excerpt(data.bodies[hash])))
   const db = await openNotes()

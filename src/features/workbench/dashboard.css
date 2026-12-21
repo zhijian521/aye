@@ -116,19 +116,6 @@
 .note-copy { flex: 1; min-inline-size: 0; }
 .note-top { display: flex; align-items: baseline; gap: 8px; }
 .excerpt { display: block; margin-block-start: 5px; }
-.notebook {
-  display: grid;
-  flex: none;
-  inline-size: min(40px, calc(var(--home-note-height) * .6));
-  overflow: hidden;
-  border-radius: 3px 7px 7px 3px;
-  color: var(--zj-chart-time-event);
-  background: color-mix(in srgb, currentColor 12%, var(--zj-select-menu));
-  box-shadow: var(--zj-compact-shadow);
-}
-.recent-list li:nth-child(2) .notebook { color: var(--zj-status-success-ink); }
-.recent-list li:nth-child(3) .notebook { color: var(--zj-muted); }
-.notebook svg { width: 100%; }
 .shelf {
   --zj-panel-padding: var(--pad-y) 0;
   grid-column: 1 / -1;

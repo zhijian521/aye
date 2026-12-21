@@ -808,15 +808,15 @@ async function protectNote(page: Page) {
   await dialog.getByLabel('确认密码').fill(notePassword)
   await dialog.getByRole('button', { name: '加密笔记' }).press('Enter')
   await expect(dialog).toBeHidden()
-  await expect(notes(page).getByRole('button', { name: '解锁笔记' })).toBeVisible()
+  await expect(notes(page).getByLabel('笔记密码')).toBeFocused()
+  await expect(notes(page).getByRole('button', { name: '解锁笔记' })).toHaveCount(0)
   await expect(editor(page)).toHaveCount(0)
 }
 
 async function unlockNote(page: Page, duration = '仅本次', password = notePassword) {
   const form = notes(page).locator('.locked-note')
-  await form.getByLabel('笔记密码').fill(password)
   await form.getByRole('radio', { name: duration, exact: true }).press('Space')
-  await form.getByRole('button', { name: '解锁笔记' }).press('Enter')
+  await form.getByLabel('笔记密码').fill(password)
 }
 
 async function noteRecords(page: Page, store: 'bodies' | 'drafts') {
@@ -854,8 +854,12 @@ test('six PIN cells accept leading zeroes, restrict input and enforce a rolling 
   await fail()
   await fail()
   await expect(field).toBeEnabled()
-  await unlockNote(page)
-  await expect(editor(page)).toBeVisible()
+  await expect(field).toBeFocused()
+  await field.pressSequentially('01234')
+  await expect(field).toHaveValue('01234')
+  await expect(editor(page)).toHaveCount(0)
+  await field.press('5')
+  await expect(editor(page)).toBeFocused()
   await notes(page).getByRole('button', { name: '立即锁定' }).press('Enter')
   for (let i = 0; i < 3; i++) await fail()
   await expect(field).toBeDisabled()
@@ -869,8 +873,30 @@ test('six PIN cells accept leading zeroes, restrict input and enforce a rolling 
     clipboardData.setData('text/plain', '012 345')
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }))
   })
-  await expect(field).toHaveValue(notePassword)
-  await field.press('Enter')
+  await expect(editor(page)).toContainText(privateText)
+  await expect(editor(page)).toBeFocused()
+})
+
+test('recent covers distinguish encryption from matching plain text and open the selected note', {
+  tag: ['@notes.editor', '@home-notes'],
+}, async ({ page }) => {
+  await protectNote(page)
+  await rename(page, '私人笔记')
+  await openLibrary(page)
+  await side(page).getByRole('button', { name: '新建文档', exact: true }).press('Enter')
+  await expect(editor(page)).toBeFocused()
+  await rename(page, '公开笔记')
+  await edit(page, '笔记已加密')
+  await page.getByRole('button', { name: '首页', exact: true }).press('Enter')
+  const recent = page.getByRole('region', { name: '最近笔记' })
+  const locked = recent.getByRole('button', { name: /^私人笔记.*笔记已加密/ })
+  const plain = recent.getByRole('button', { name: /^公开笔记.*笔记已加密/ })
+  await expect(locked.locator('.note-cover.encrypted')).toBeVisible()
+  await expect(plain.locator('.note-cover:not(.encrypted)')).toBeVisible()
+  await expect(recent).not.toContainText(privateText)
+  await locked.press('Enter')
+  await expect(notes(page).getByLabel('笔记密码')).toBeFocused()
+  await unlockNote(page)
   await expect(editor(page)).toContainText(privateText)
 })
 
@@ -1167,7 +1193,9 @@ test('a fresh client can sync and unlock a note without sending its password or 
     await notes(other).getByRole('button', { name: '立即锁定' }).press('Enter')
     await notes(other).getByRole('button', { name: '忘记密码？' }).press('Enter')
     const field = notes(other).getByLabel('账号登录密码')
-    await field.fill('wrong')
+    await field.fill('123456')
+    await expect(field).toHaveValue('123456')
+    await expect(notes(other).getByRole('alert')).toHaveCount(0)
     await field.press('Enter')
     await expect(notes(other).getByRole('alert')).toBeVisible()
     await expect(editor(other)).toHaveCount(0)

@@ -3,7 +3,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import { bookmarkUrl } from '../../contracts/bookmarks'
 import type { Bookmark, BookmarkChange } from '../../contracts/bookmarks'
-import type { NotesEntry } from '../../contracts/notes'
+import type { NoteExcerpt, NotesEntry } from '../../contracts/notes'
 import type { ProjectTask } from '../../contracts/project-todos'
 import { activeLocale, t } from '../../localization'
 import { dailyLineKeys } from '../../localization/daily-lines'
@@ -12,13 +12,14 @@ import { Button, Checkbox, Dialog, EmptyState, IconButton, InlineNotice, Loading
 import { ArrowRightIcon, WorkspaceIcon } from '../../ui/icons'
 import BookmarkCard from './BookmarkCard.vue'
 import HomeComposer from './HomeComposer.vue'
+import NoteCover from './NoteCover.vue'
 import { readShortcuts, saveShortcuts, type Engine, type HomeLauncher } from './home'
 
 const props = defineProps<{
   destinations: readonly ShortcutItem[]
   displayName?: string
   launcher: HomeLauncher
-  readNoteExcerpts: (hashes: string[]) => Promise<string[]>
+  readNoteExcerpts: (hashes: string[]) => Promise<NoteExcerpt[]>
   now: Date
   searchEngine: Engine
   tasks: readonly { projectId: string; projectTitle: string; task: ProjectTask }[]
@@ -55,7 +56,7 @@ function confirmShortcuts() {
   editing.value = false
 }
 const recent = computed(() => props.notes.slice(0, 3))
-const excerpts = ref<string[]>([])
+const excerpts = ref<NoteExcerpt[]>([])
 watch([recent, () => props.session], async ([notes], _, cleanup) => {
   let current = true
   cleanup(() => { current = false })
@@ -211,21 +212,12 @@ watch(() => props.session, () => {
         <ul v-else-if="recent.length" class="item-list recent-list">
           <li v-for="(note, index) in recent" :key="note.id">
             <button type="button" class="note-action" :title="note.title" @click="emit('openNote', note.id)">
-              <span class="notebook" aria-hidden="true">
-                <svg viewBox="0 0 40 50" fill="currentColor">
-                  <circle v-if="index !== 2" :cx="index === 0 ? 29 : 14" cy="11" r="5.5" />
-                  <path v-else d="M12 10q3 0 4 2 1-3 4-3m2-3q2 0 3 2 1-3 4-3" fill="none" stroke="currentColor" />
-                  <path d="M0 27 9 19 16 26 24 22 29 24 36 18 40 21V50H0Z" opacity=".24" />
-                  <path d="M0 29 6 26 10 29 14 28 20 33 28 29 31 31 40 25V50H0Z" opacity=".38" />
-                  <path d="M0 39 11 35 17 39 23 38 35 32 40 34V50H0Z" opacity=".6" />
-                  <path v-if="index === 2" d="M22 21v17h-8Zm2 4v13h5ZM13 40h18l-3 2H16Z" />
-                  <path d="M3 1V48M3 47H38" stroke="var(--zj-select-menu)" stroke-width="2" />
-                </svg>
-              </span>
+              <NoteCover :encrypted="excerpts[index]?.encrypted" />
               <span class="note-copy">
                 <span class="note-top"><span class="item-label">{{ note.title }}</span>
                   <span class="item-meta">{{ noteDateFormat.format(note.updatedAt) }}</span></span>
-                <span v-if="excerpts[index]" class="item-meta excerpt">{{ excerpts[index] }}</span>
+                <span v-if="excerpts[index]?.encrypted" class="item-meta excerpt">{{ t('notes.encrypted') }}</span>
+                <span v-else-if="excerpts[index]?.text" class="item-meta excerpt">{{ excerpts[index].text }}</span>
               </span>
             </button>
           </li>

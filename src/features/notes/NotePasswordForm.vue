@@ -23,7 +23,7 @@ const error = ref('')
 const busy = ref(false)
 const form = useTemplateRef('form')
 const creating = computed(() => props.mode === 'set' || props.mode === 'change')
-const labels = { unlock: 'notes.unlock', set: 'notes.encrypt', change: 'notes.changePassword', remove: 'notes.removePassword' } as const
+const labels = { set: 'notes.encrypt', change: 'notes.changePassword', remove: 'notes.removePassword' } as const
 const durations = computed(() => [
   { value: 'once', label: t('notes.once') },
   { value: '15', label: t('notes.minutes', { count: 15 }) },
@@ -88,6 +88,13 @@ async function schedule(start: boolean) {
   finally { busy.value = false }
 }
 
+function updatePin(value: string) {
+  current.value = value
+  if (props.mode !== 'unlock' || forgot.value) return
+  error.value = ''
+  if (value.length === 6) void submit()
+}
+
 async function submit() {
   if (disabled.value) return
   error.value = ''
@@ -124,6 +131,7 @@ async function submit() {
     <header v-if="mode === 'unlock'">
       <ZhijianIcons.ShieldCheckIcon class="zj-icon" aria-hidden="true" />
       <h2>{{ t(forgot ? 'notes.recoveryTitle' : 'notes.encrypted') }}</h2>
+      <p v-if="!unsupported && !forgot" role="status">{{ t(busy ? 'notes.verifying' : 'notes.autoUnlockHint') }}</p>
     </header>
     <InlineNotice v-if="unsupported" tone="warning" role="alert">{{ t('notes.unsupportedEncryption') }}</InlineNotice>
     <template v-else-if="forgot">
@@ -147,7 +155,8 @@ async function submit() {
       <p v-if="recovered">{{ t('notes.recoveredHint') }}</p>
       <p v-if="creating">{{ t('notes.protectionHint') }} {{ t(scope === 'device' ? 'notes.deviceHint' : 'notes.accountProtection') }}</p>
       <p v-if="mode === 'remove'">{{ t('notes.removeHint') }}</p>
-      <NotePinField v-if="needsCurrent" v-model="current" :label="currentLabel" autofocus :disabled="disabled" />
+      <NotePinField v-if="needsCurrent" :model-value="current" :label="currentLabel" autofocus :disabled="disabled"
+        @update:model-value="updatePin" />
       <template v-if="creating">
         <NotePinField v-model="password" :label="t(mode === 'set' ? 'notes.password' : 'notes.newPassword')"
           :autofocus="!needsCurrent" :disabled="disabled" />
@@ -158,9 +167,9 @@ async function submit() {
         <SegmentedControl v-model="choice" :label="t(creating ? 'notes.defaultDuration' : 'notes.duration')" :options="durations" :disabled="busy" />
         <p>{{ choice === 'once' ? t('notes.onceHint') : t('notes.timedHint', { count: choice }) }}</p>
       </div>
-      <div class="buttons">
-        <Button v-if="mode !== 'unlock'" size="sm" :disabled="busy" @click="emit('cancel')">{{ t('common.cancel') }}</Button>
-        <Button type="submit" :size="mode === 'unlock' ? undefined : 'sm'" variant="primary" :disabled="disabled">{{ t(labels[mode]) }}</Button>
+      <div v-if="mode !== 'unlock'" class="buttons">
+        <Button size="sm" :disabled="busy" @click="emit('cancel')">{{ t('common.cancel') }}</Button>
+        <Button type="submit" size="sm" variant="primary" :disabled="disabled">{{ t(labels[mode]) }}</Button>
       </div>
     </template>
     <InlineNotice v-if="seconds" tone="warning" role="alert">{{ t('notes.retryIn', { count: seconds }) }}</InlineNotice>
@@ -183,5 +192,4 @@ p { margin: 0; color: var(--zj-ui-muted); line-height: 1.6; }
 .duration p { font-size: var(--zj-text-caption); }
 .duration :deep(.segment-option) { flex: 1; }
 .buttons { display: flex; gap: 8px; justify-content: flex-end; }
-.unlocking .buttons { display: grid; justify-content: stretch; }
 </style>

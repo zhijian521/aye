@@ -43,7 +43,7 @@
 ## home-notes · 最近笔记
 
 - [docs/modules/workbench.md](workbench.md) · [docs/modules/notes.md](notes.md)
-- 入口 · [src/features/notes/notes-workspace.ts](../../src/features/notes/notes-workspace.ts)
+- 入口 · [src/features/workbench/NoteCover.vue](../../src/features/workbench/NoteCover.vue) · [src/features/notes/notes-workspace.ts](../../src/features/notes/notes-workspace.ts)
 - 快测 · `@home-notes`
 - 指定模块验证 · `web:home-notes`、`web:notes`
 - 关联模块 · notes

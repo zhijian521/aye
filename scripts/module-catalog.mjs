@@ -40,7 +40,7 @@ export const moduleCatalog = [
   home('home-tasks', '今日待办', ['/src/features/project-todos/use-today-tasks.ts'], '改期或完成规则联测待办日程和日历。', {
     parent: 'home', docs: ['docs/modules/todos.md'], consumers: ['todos', 'calendar'],
   }),
-  home('home-notes', '最近笔记', ['/src/features/notes/notes-workspace.ts'], '目录与同步状态共用，联测笔记。', {
+  home('home-notes', '最近笔记', ['NoteCover.vue', '/src/features/notes/notes-workspace.ts'], '目录与同步状态共用，联测笔记。', {
     parent: 'home', docs: ['docs/modules/notes.md'], consumers: ['notes'], checks: ['web:home-notes', 'web:notes'],
   }),
   bookmarks('bookmarks', '书签管理', [

@@ -10,6 +10,8 @@ export type NotesEntry =
   | (NotesEntryBase & { kind: 'folder'; hash: null })
   | (NotesEntryBase & { kind: 'document'; hash: string })
 
+export type NoteExcerpt = { encrypted: true } | { encrypted: false; text: string }
+
 export interface NotesCatalog {
   revision: number
   entries: NotesEntry[]

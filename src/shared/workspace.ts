@@ -43,7 +43,10 @@ export function createWorkspace(request: WorkspaceRequest) {
       const space = await request<Space>({ op: 'select', mode, lease, ...options })
       if (generation !== switching) throw new Error(t('todos.sessionChanged'))
       if (!space?.lease) throw new Error(t('todos.localOpenFailed'))
-      space.settings = reactive(space.settings)
+      // Only account spaces sync. Older spaces may have saved just one module preference.
+      space.settings = reactive(space.owner
+        ? { todos: true, habits: true, notes: true, bookmarks: true, ...space.settings }
+        : space.settings)
       historyIncomplete.value = !!space.partial
       current.value = space
       return space

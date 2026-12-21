@@ -2460,7 +2460,7 @@ for (const outcome of ['rate limited', 'non-JSON rate limit', 'verification rate
   })
 }
 
-test('desktop data settings require opt-in and pause task uploads without losing the guest list', { tag: ['@account', '@settings', '@bookmarks', '@todos.sync', '@account.sync'] }, async ({page}) => {
+test('desktop sign-in enables all four modules and preserves guest data, pause and opt-outs', { tag: ['@account', '@settings', '@bookmarks', '@todos.sync', '@account.sync'] }, async ({page}) => {
   await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const user = {id:'fixture',username:'owner',nickname:'测试用户',role:'member'}
@@ -2478,6 +2478,9 @@ test('desktop data settings require opt-in and pause task uploads without losing
     if(command==='request_aye_account') {
       calls.push(req.operation)
       if(req.operation==='login') return {status:200,data:{user,token:'w'.repeat(43)}}
+      if (req.operation === 'readNotesCatalog') return { status: 200, data: { revision: 0, entries: [] } }
+      if (req.operation === 'readBookmarks') return { status: 200, data: { bookmarks: [] } }
+      if (req.operation === 'readHabitChanges') return { status: 200, data: { status: 'ready', revision: 0, reset: true, nextOffset: null, changes: [] } }
       if (req.operation === 'exchangeTodos' && failSync) return { status: 404, data: {} }
       if(req.operation==='exchangeTodos') return {status:200,data:req.body?.inspect ? {version:1,tasks:12,archives:124,historyBytes:80000} : {status:'ready',through:1,next:null,entries:[]}}
       return {status:200,data:{}}
@@ -2533,13 +2536,17 @@ test('desktop data settings require opt-in and pause task uploads without losing
   const backup = panel.getByRole('region', { name: '本机备份' })
   const syncOptions = sync.getByRole('button', { name: '同步设置' })
   const backupOptions = backup.getByRole('button', { name: '备份管理' })
+  await expect(activeTasks).toContainText('12')
+  await expect.poll(() => calls).toEqual(expect.arrayContaining(['login', 'readBookmarks', 'readNotesCatalog', 'readHabitChanges', 'exchangeTodos']))
+  await expect(sync.getByText('已开启 4/4 项')).toBeVisible()
+  expect(objects.get('accountbookmarks')).toMatchObject({ bookmarks: [] })
+  await panel.getByRole('button', { name: '返回本机空间' }).press('Enter')
   await expect(activeTasks).toContainText('5')
   await expect(syncOptions).toHaveCount(0)
   await expect(backupOptions).toHaveAttribute('aria-expanded', 'false')
   await expect(backup.getByRole('button', { name: '立即备份' })).toBeEnabled()
   await expect(backup.getByRole('button', { name: '导入备份' })).toBeHidden()
   await expect(panel.getByRole('switch', { name: '笔记' })).toHaveCount(0)
-  expect(calls).toEqual(['login'])
   await panel.getByRole('button',{name:'查看账号空间'}).press('Enter')
   await expect(panel.getByText(/云端有 12 条/)).toBeVisible()
   expect(selected).toBe('guest')
@@ -2547,7 +2554,7 @@ test('desktop data settings require opt-in and pause task uploads without losing
   await expect.poll(()=>calls.filter(op=>op==='exchangeTodos').length).toBeGreaterThanOrEqual(2)
   await expect(activeTasks).toContainText('12')
   await expect(syncOptions).toHaveAttribute('aria-expanded', 'false')
-  await expect(sync.getByText('已开启 1/4 项')).toBeVisible()
+  await expect(sync.getByText('已开启 4/4 项')).toBeVisible()
   await expect(sync.getByText(/待上传 21 条/)).toBeVisible()
   await expect(backup.getByText(/备份仅包含已下载记录/)).toBeVisible()
   expect((await panel.boundingBox())!.height).toBeLessThan(600)
@@ -2608,7 +2615,9 @@ test('desktop data settings require opt-in and pause task uploads without losing
   await expect(openExport).toBeFocused()
   expect(exports).toEqual([{ modules: ['bookmarks'], drafts: false }])
   await expect(todoSwitch).toBeChecked()
-  await expect(sync.getByRole('switch', { name: '书签', exact: true })).not.toBeChecked()
+  for (const name of ['书签', '习惯与打卡', '笔记']) {
+    await expect(sync.getByRole('switch', { name, exact: true })).toBeChecked()
+  }
   expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true)
   const inColumns = () => sync.evaluate(el => {
     const [left, right] = [...el.querySelectorAll('.module-row')].map(item => item.getBoundingClientRect())
@@ -2618,6 +2627,7 @@ test('desktop data settings require opt-in and pause task uploads without losing
   expect(await inColumns()).toBe(false)
   await panel.evaluate(node => { node.style.removeProperty('max-inline-size') })
   await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.getByRole('button', { name: '收起侧栏' })).toBeVisible()
   await expect.poll(inColumns).toBe(true)
   const details = panel.getByText('同步与备份说明', { exact: true })
   const anchor = await details.evaluate(el => el.getBoundingClientRect().left)
@@ -2642,5 +2652,25 @@ test('desktop data settings require opt-in and pause task uploads without losing
   await expect(activeTasks).toContainText('5')
   await expect(backupOptions).toHaveAttribute('aria-expanded', 'false')
   await expect(backup.getByText('手动备份')).toBeVisible()
-  expect(calls.every(op=>op==='login'||op==='exchangeTodos')).toBe(true)
+  expect(calls.every(op => ['login', 'readBookmarks', 'readNotesCatalog', 'readHabitChanges', 'exchangeTodos'].includes(op))).toBe(true)
+  await panel.getByRole('button', { name: '查看账号空间' }).press('Enter')
+  await panel.getByRole('button', { name: '进入账号空间' }).press('Enter')
+  await syncOptions.press('Enter')
+  const notes = sync.getByRole('switch', { name: '笔记', exact: true })
+  await notes.press('Space')
+  await expect(notes).not.toBeChecked()
+  await sync.getByRole('button', { name: '暂停同步' }).click()
+  await expect.poll(() => settings.paused).toBe(true)
+  await panel.getByRole('button', { name: '返回本机空间' }).click()
+  await panel.getByRole('button', { name: '查看账号空间' }).press('Enter')
+  const start = calls.length
+  await panel.getByRole('button', { name: '进入账号空间' }).press('Enter')
+  await expect(sync.getByText('已暂停')).toBeVisible()
+  await syncOptions.press('Enter')
+  await expect(notes).not.toBeChecked()
+  expect(calls.slice(start)).toEqual([])
+  await sync.getByRole('button', { name: '恢复同步' }).click()
+  await expect(sync.getByText('已开启 3/4 项')).toBeVisible()
+  await expect.poll(() => calls.slice(start)).toContain('readBookmarks')
+  expect(calls.slice(start)).not.toContain('readNotesCatalog')
 })

@@ -202,7 +202,7 @@ async function connect(copy: boolean) {
     await workspace.run('copyTasks', { source: before.id, revision: board.revision }, current)
     workspace.changed.value++
   }
-  await preferences({ todos: true, paused: false, recentOnly: recent.value })
+  await preferences({ recentOnly: recent.value })
 }
 async function inspectSnapshot(id: string) {
   const data = await workspace.run('storedBackup', { id })

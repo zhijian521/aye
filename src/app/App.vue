@@ -99,7 +99,7 @@ const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPa
   desktop, navigate, alarms, account, projectSync, habitSync, activePage: page,
   enterAgent: id => activatePage('agent', id),
   onOpenSync: openProjectSyncSettings,
-  serviceSettings: () => h(ServiceSettings, { account }),
+  serviceSettings: checkNotes => h(ServiceSettings, { account, checkNotes }),
   accountSettings: () => h(AccountSettings, { account, defaultAvatar: userAvatar, onLogin: () => { loginOpen.value = true } }, {
     data: () => workspace ? h(WorkspaceSettings, {
       id: accountSyncId, sync: projectSync, inspect: account.inspectTodos,
@@ -109,7 +109,7 @@ const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPa
         { key: 'habits', error: habitSync.error.value, conflict: false, time: habitSync.lastSynced.value,
           syncing: habitSync.state.value === 'checking', retry: habitSync.refresh },
         { key: 'notes', error: notesSync.status.value === 'offline' ? notesSync.message.value || t('syncSettings.notesFailed') : '',
-          conflict: !!notesSync.conflict.value, time: notesSync.lastSynced.value,
+          conflict: !!notesSync.conflict.value, time: notesSync.lastChecked.value,
           syncing: notesSync.status.value === 'syncing', retry: notesSync.sync },
         { key: 'bookmarks', error: bookmarkSync.value.error, conflict: !!bookmarkSync.value.conflicts,
           time: bookmarkSync.value.lastSynced, syncing: bookmarkSync.value.syncing, retry: bookmarkSync.value.retry },

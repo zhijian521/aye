@@ -88,7 +88,7 @@ interface WorkspaceContext {
   habitSync: HabitSync
   onOpenSync: () => void
   accountSettings: () => VNode
-  serviceSettings: () => VNode
+  serviceSettings: (checkNotes?: () => Promise<boolean>) => VNode
 }
 
 // Read translated labels in render effects; navigation and subpage identity always use IDs.
@@ -639,7 +639,7 @@ export function createWorkspacePages({
       content: ({ description }) => {
         if (preferences.value === accountSettingsId) return accountSettings()
         return h(SettingsPage, { description }, {
-          default: () => [serviceSettings()],
+          default: () => [serviceSettings(workspace ? notesWorkspace.checkBeforeServiceChange : undefined)],
         })
       },
     },

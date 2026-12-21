@@ -132,6 +132,9 @@ test('expands shared task and note data to the consumers and both sides of the A
     assert.equal(shared.server || shared.windows, false, path)
   }
 
+  assert.ok(selectChecks(['src/features/project-todos/desktop-board.ts']).web.includes('account.sync'))
+  assert.ok(selectChecks(['tests/workbench-home.spec.ts']).web.includes('account.service'))
+  assert.ok(moduleById.get('notes.sync').consumers.includes('account.service'))
   const data = selectChecks(['src/features/project-todos/WorkspaceSettings.vue'])
   assert.deepEqual(data.web, ['account', 'bookmarks', 'habits', 'notes', 'todos'])
   const transfer = selectChecks(['src/contracts/todo-exchange.ts'])

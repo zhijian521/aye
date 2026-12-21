@@ -195,7 +195,7 @@
 - 入口 · [src/features/notes/NotesSyncDialog.vue](../../src/features/notes/NotesSyncDialog.vue) · [src/features/notes/notes-storage.ts](../../src/features/notes/notes-storage.ts) · [src/features/notes/notes-sync.ts](../../src/features/notes/notes-sync.ts) · [src/features/notes/notes-data.ts](../../src/features/notes/notes-data.ts)
 - 快测 · `@notes.sync`
 - 指定模块验证 · `web:notes`、`web:home-notes`
-- 关联模块 · home-notes、account.sync
+- 关联模块 · home-notes、account.sync、account.service
 - 确认多窗口覆盖保护、断网重试与退出登录。
 
 ## agent · Agent 工作区
@@ -530,7 +530,7 @@
 - 快测 · `@account.service`
 - 指定模块验证 · `web:account`、`web:settings`
 - 关联模块 · settings
-- 检查旧会话撤销和切换后的迟到响应。
+- 检查笔记待传提示、旧会话撤销和切换后的迟到响应。
 
 ## account.sync · 数据与同步
 

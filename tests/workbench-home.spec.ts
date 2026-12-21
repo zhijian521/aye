@@ -434,9 +434,11 @@ async function signIn(page: Page, username: string) {
 }
 
 test('desktop sign-out keeps synced data editable offline and only the original account can resume uploads',
-  { tag: ['@account', '@home-tasks', '@home-notes', '@todos', '@notes', '@bookmarks', '@habits', '@account.sync'] }, async ({ page }) => {
+  { tag: ['@account', '@home-tasks', '@home-notes', '@todos', '@notes', '@bookmarks', '@habits', '@account.sync', '@notes.sync', '@account.service'] }, async ({ page }) => {
   const origin = 'https://workspace.example.test'
-  const markdown = '离线可读的正文'
+  let markdown = '离线可读的正文'
+  let revision = 1
+  let failNotes = true
   const note = { id: randomUUID(), title: '同步笔记', kind: 'document', hash: createHash('sha256').update(markdown).digest('hex'),
     updatedAt: Date.now(), deletedAt: null, parentId: null }
   const task = { id: randomUUID(), title: '同步待办', description: '', dueDate: '2020-01-01', completed: false }
@@ -453,7 +455,7 @@ test('desktop sign-out keeps synced data editable offline and only the original 
   let releaseStats: (() => void) | undefined
   await page.exposeFunction('testWorkspace', (command: string, req: {
     op: string; operation: string; mode: string; origin: string; user: string; lease: string
-    kind: string; version: number; data: unknown; body: { username: string; changes: BookmarkChange[]; inspect?: boolean }
+    kind: string; version: number; data: unknown; body: { username: string; changes: BookmarkChange[]; inspect?: boolean; markdown: string; entries: typeof note[] }
   }) => {
     if (command === 'request_aye_account') {
       calls.push(req.operation)
@@ -462,7 +464,17 @@ test('desktop sign-out keeps synced data editable offline and only the original 
         const { username } = req.body
         return ok({ user: { id: username, username, nickname: username, role: 'member' }, rolling: true, protectedToken: [1, 2] })
       }
-      if (req.operation === 'readNotesCatalog') return ok({ revision: 1, entries: [note] })
+      if (req.operation === 'readNotesCatalog') {
+        if (selected === 'bob') return ok({ revision: 0, entries: [] })
+        if (failNotes) return { status: 503, data: {} }
+        return ok({ revision, entries: [note] })
+      }
+      if (req.operation === 'storeNoteBody') { markdown = req.body.markdown; return ok({}) }
+      if (req.operation === 'updateNotesCatalog') {
+        Object.assign(note, req.body.entries[0])
+        return ok({ status: 'saved', catalog: { revision: ++revision, entries: [note] } })
+      }
+      if (req.operation === 'readBookmarks' && selected === 'bob') return ok({ bookmarks: [] })
       if (req.operation === 'readNoteBody') return ok({ markdown })
       if (req.operation === 'readHabitChanges') return ok({ status: 'ready', revision: 1, reset: true, nextOffset: null, changes: [habit] })
       if (req.operation === 'exchangeTodos' && req.body.inspect && delayTotals) {
@@ -478,10 +490,10 @@ test('desktop sign-out keeps synced data editable offline and only the original 
       return ok({ bookmarks: remote })
     }
     if (req.op === 'select') {
-      if (req.mode === 'account') selected = req.user === 'alice' && req.origin === origin ? 'alice' : 'guest'
+      if (req.mode === 'account') selected = req.origin === origin ? req.user : 'guest'
       if (req.mode === 'local' || (req.mode === 'resume' && req.origin !== origin)) selected = 'guest'
       return { id: selected, lease: selected, owner: selected === 'guest' ? null : JSON.stringify([origin, selected]),
-        settings: selected === 'guest' ? {} : { todos: true, notes: true, habits: true, bookmarks: true }, imported: ['board'] }
+        settings: selected === 'alice' ? { todos: true } : {}, imported: ['board'] }
     }
     if (req.lease !== selected) throw new Error('changed')
     const key = selected + '/' + req.kind
@@ -552,9 +564,14 @@ test('desktop sign-out keeps synced data editable offline and only the original 
   await signIn(page, 'alice')
   await expect(item).toBeVisible()
   await expect(link('同步书签')).toBeVisible()
-  await navigation(page).getByRole('button', { name: '笔记文档' }).press('Enter')
-  await expect.poll(() => objects.get('alice/notes')?.data).toMatchObject({ bodies: { [note.hash]: markdown } })
-  await navigation(page).getByRole('button', { name: '首页', exact: true }).press('Enter')
+  await expect.poll(() => calls).toContain('readNotesCatalog')
+  const reads = () => calls.filter(op => op === 'readNotesCatalog').length
+  const beforeOnline = reads()
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(reads).toBeGreaterThan(beforeOnline)
+  // The recovery itself has no online or focus event. The retry timer must resume the download.
+  failNotes = false
+  await expect.poll(() => objects.get('alice/notes')?.data, { timeout: 10000 }).toMatchObject({ bodies: { [note.hash]: markdown } })
   await expect(recent).toBeVisible()
   await signOut('alice')
   const offline = calls.length
@@ -569,19 +586,29 @@ test('desktop sign-out keeps synced data editable offline and only the original 
   await expect(link('退出后新增')).toBeVisible()
   await recent.press('Enter')
   await expect(page.getByLabel('Markdown 正文')).toContainText(markdown)
+  const resume = page.getByRole('button', { name: '继续编辑', exact: true })
+  if (await resume.isVisible()) await resume.press('Enter')
+  const changed = '退出后编辑，登录时在首页补传'
+  await page.getByLabel('Markdown 正文').fill(changed)
   await navigation(page).getByRole('button', { name: '待办清单', exact: true }).press('Enter')
   await page.getByRole('radio', { name: '习惯', exact: true }).press('Space')
   await expect(page.getByRole('article', { name: '同步习惯' })).toBeVisible()
   await navigation(page).getByRole('button', { name: '首页', exact: true }).press('Enter')
   expect(calls.slice(offline)).toEqual([])
+  await expect.poll(() => objects.get('alice/notes')?.data).toMatchObject({ bodies: { [createHash('sha256').update(changed).digest('hex')]: changed } })
   await signIn(page, 'bob')
-  await expect(link('访客书签')).toBeVisible()
+  await expect.poll(() => objects.get('bob/notes')?.data).toMatchObject({ library: { entries: [] } })
+  await expect(link('访客书签')).toBeHidden()
   await expect(link('退出后新增')).toBeHidden()
   await expect(item).toBeHidden()
   await expect(recent).toBeHidden()
   await signOut('bob')
-  expect(calls.slice(offline)).toEqual(['login', 'logout'])
+  expect(calls.slice(offline)).not.toContain('updateBookmarks')
+  expect(calls.slice(offline)).not.toContain('storeNoteBody')
+  expect(calls.slice(offline)).not.toContain('updateNotesCatalog')
   await signIn(page, 'alice')
+  await expect.poll(() => revision).toBe(2)
+  expect(markdown).toBe(changed)
   await expect.poll(() => remote.map(item => item.title)).toEqual(['同步书签', '退出后新增'])
   await signOut('alice')
   await expect(link('退出后新增')).toBeVisible()
@@ -601,6 +628,78 @@ test('desktop sign-out keeps synced data editable offline and only the original 
   await rail.getByRole('button', { name: '工作台', exact: true }).press('Enter')
   await expect(link('访客书签')).toBeVisible()
   await expect(link('退出后新增')).toBeHidden()
+})
+
+for (const paused of [true, false]) test('desktop service change protects notes when ' + (paused ? 'paused' : 'the old service recovers'),
+  { tag: ['@account.service', '@account.sync', '@notes.sync', '@settings.general'] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const origin = 'https://workspace.example.test'
+  const owner = JSON.stringify([origin, 'alice'])
+  const next = 'https://other.example.test'
+  const markdown = '未上传'
+  const hash = createHash('sha256').update(markdown).digest('hex')
+  const entry = { id: randomUUID(), title: '离线笔记', kind: 'document', hash, updatedAt: Date.now(), deletedAt: null, parentId: null }
+  const notes = { library: { generation: 1, entries: [entry], baseline: { owner, catalog: { revision: 1, entries: [] } } },
+    bodies: { [hash]: markdown }, drafts: [] }
+  const calls: string[] = []
+  let local = false
+  let unavailable = true
+  await page.exposeFunction('testWorkspace', (command: string, req: { op: string; mode: string; kind: string; operation: string; origin: string; data: typeof notes; body: { entries: typeof entry[] } }) => {
+    if (command === 'request_aye_account') {
+      calls.push(req.operation)
+      if (req.origin !== origin) calls.push('unexpectedOrigin')
+      if (req.operation === 'readNotesCatalog') return unavailable ? { status: 503, data: {} } : { status: 200, data: { revision: 1, entries: [] } }
+      if (req.operation === 'updateNotesCatalog') return { status: 200, data: { status: 'saved', catalog: { revision: 2, entries: req.body.entries } } }
+      if (req.operation === 'login') return { status: 200, data: { user: { id: 'alice', username: 'alice', nickname: 'Alice', role: 'member' }, token: 'a'.repeat(43) } }
+      return { status: 200, data: {} }
+    }
+    if (req.op === 'select') {
+      local = req.mode === 'local'
+      return { id: local ? 'guest' : 'alice', lease: req.mode, owner: local ? null : owner, settings: local ? {} : { paused, bookmarks: false, todos: false, habits: false }, imported: ['board'] }
+    }
+    if (req.op === 'readObject') return req.kind === 'notes' && !local ? { version: 1, data: notes } : null
+    if (req.op === 'writeObject') {
+      if (!local && req.kind === 'notes') {
+        calls.push('rewriteNotes')
+        Object.assign(notes, req.data)
+      }
+      return 1
+    }
+    if (req.op === 'board') return { revision: 0, projects: [] }
+    return null
+  })
+  await page.addInitScript(origin => {
+    localStorage.setItem('aye.account.service-origin', origin)
+    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } }, transformCallback: () => 1,
+      invoke: async (command: string, args: { request: unknown }) => ['workspace_data', 'request_aye_account'].includes(command)
+        ? Reflect.get(window, 'testWorkspace')(command, args.request) : command === 'plugin:event|listen' ? 1 : false,
+    } })
+  }, origin)
+  await page.goto('/')
+  await expect(home(page).getByRole('button', { name: /^离线笔记/ })).toBeVisible()
+  await signIn(page, 'alice')
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '设置', exact: true }).press('Enter')
+  await page.setViewportSize(minimumViewport)
+  await page.getByLabel('服务地址', { exact: true }).fill(next)
+  const save = page.getByRole('button', { name: '保存地址' })
+  const warning = page.getByRole('dialog', { name: '还有笔记未同步' })
+  await save.press('Enter')
+  await expect(warning).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(warning).toBeHidden()
+  await expect(save).toBeFocused()
+  expect(await page.evaluate(() => localStorage.getItem('aye.account.service-origin'))).toBe(origin)
+  if (paused) expect(calls).toEqual(['login'])
+  else expect(calls).toContain('readNotesCatalog')
+  unavailable = false
+  await save.press('Enter')
+  if (paused) await warning.getByRole('button', { name: '仍然切换' }).press('Enter')
+  await expect.poll(() => local).toBe(true)
+  await expect.poll(() => calls.filter(op => op !== 'readNotesCatalog')).toEqual(paused ? ['login', 'logout']
+    : ['login', 'storeNoteBody', 'updateNotesCatalog', 'rewriteNotes', 'logout'])
+  expect(notes.library.baseline.catalog.revision).toBe(paused ? 1 : 2)
+  expect(await page.evaluate(() => localStorage.getItem('aye.account.service-origin'))).toBe(next)
 })
 
 test('home bookmarks import, open, edit, delete and reorder without a separate settings page', { tag: '@bookmarks' }, async ({ page, context }) => {

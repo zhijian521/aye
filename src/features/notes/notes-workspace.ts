@@ -7,7 +7,7 @@ import type { NotesCloudApi, NotesEntry, NotesSession } from '../../contracts/no
 import type { DocumentNode } from '../../ui'
 import { bodyHash, descendants, isActive, maxBackupBytes, normalizedTitle, readBackup, sameEntry } from './notes-data'
 import { createNotesSync } from './notes-sync'
-import { emptyLibrary, readBackupSnapshot, readLibrary, replaceLibrary, writeEntry } from './notes-storage'
+import { emptyLibrary, pendingNotes, readBackupSnapshot, readLibrary, replaceLibrary, writeEntry } from './notes-storage'
 import type { NotesLibrary } from './notes-storage'
 
 const preferencesKey = 'aye.notes.preferences'
@@ -76,7 +76,6 @@ export function createNotesWorkspace(
   const trash = computed(() => library.value.entries.filter(entry => entry.deletedAt !== null).sort((a, b) => b.deletedAt! - a.deletedAt!))
   const destination = computed(() => current.value?.kind === 'folder' ? current.value.id : current.value?.parentId ?? null)
   const sync = createNotesSync(session, connect, publish)
-  let initialized = false
   let pendingRead: Promise<void> | undefined
   let editorWrites: Promise<void> = Promise.resolve()
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('aye.notes') : undefined
@@ -94,7 +93,6 @@ export function createNotesWorkspace(
     pendingRead = readLibrary().then(next => {
       if (version !== epoch) return
       publish(next, false)
-      initialized = true
       error.value = ''
     }).catch(cause => { if (version === epoch) error.value = cause instanceof Error ? cause.message : t('notes.localReadError') })
       .finally(() => { if (version === epoch) { loading.value = false; pendingRead = undefined } })
@@ -102,8 +100,14 @@ export function createNotesWorkspace(
   }
 
   function focus() {
-    if (active.value) void refresh().then(() => { if (active.value && initialized) return sync.sync() })
-    else if (previewActive.value) void refresh()
+    const current = session.value
+    // Desktop notes are scoped to a verified space. The web preview shares one legacy library.
+    if (current && (storage || active.value)) {
+      const version = epoch
+      void refresh().then(() => {
+        if (epoch === version && session.value === current && !error.value) return sync.sync()
+      })
+    } else if (active.value || previewActive.value) void refresh()
   }
 
   channel?.addEventListener('message', () => { if (active.value || previewActive.value) void refresh() })
@@ -112,18 +116,22 @@ export function createNotesWorkspace(
   if (storage) watch(storage.current, space => {
     epoch++
     pendingRead = undefined
-    initialized = false
     loading.value = true
     error.value = ''
     query.value = selected.value = ''
     expanded.value = []
     library.value = emptyLibrary
     sync.reset()
-    if (space) focus()
+    if (space && !session.value && (active.value || previewActive.value)) void refresh()
   }, { flush: 'sync' })
-  watch([active, previewActive], focus, { immediate: true })
+  watch([active, previewActive], () => {
+    if (active.value) focus()
+    else if (previewActive.value) void refresh()
+  }, { immediate: true })
   watch(session, () => { sync.reset(); focus() })
   onScopeDispose(() => {
+    epoch++
+    sync.reset()
     channel?.close()
     window.removeEventListener('focus', focus)
     window.removeEventListener('online', focus)
@@ -132,6 +140,21 @@ export function createNotesWorkspace(
     try { localStorage.setItem(preferencesKey, JSON.stringify({ selected: selected.value, expanded: expanded.value, directoryOpen: directoryOpen.value })) }
     catch { /* 笔记数据独立于显示偏好。 */ }
   })
+
+  async function checkBeforeServiceChange() {
+    const version = epoch
+    await editorWrites
+    guard(version)
+    let pending = await pendingNotes()
+    guard(version)
+    if (pending?.changes && session.value && !sync.conflict.value) {
+      await sync.sync()
+      guard(version)
+      pending = await pendingNotes()
+      guard(version)
+    }
+    return !!(pending?.changes || pending?.drafts)
+  }
 
   function paths(id: string | null) {
     const result: NotesEntry[] = []
@@ -201,7 +224,7 @@ export function createNotesWorkspace(
 
   return { storage, library, loading, error, selected, expanded, directoryOpen, query, current, trash, tree, destination, live, byId, sync,
     create, change, restore, removeForever, paths, show, refresh, committed, exportBackup, restoreBackup,
-    queueEditorWrite, waitForEditorWrites: () => editorWrites }
+    checkBeforeServiceChange, queueEditorWrite, waitForEditorWrites: () => editorWrites }
 }
 
 export type NotesWorkspace = ReturnType<typeof createNotesWorkspace>

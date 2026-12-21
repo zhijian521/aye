@@ -23,20 +23,10 @@ export function createDesktopBoard(workspace: Workspace) {
   async function signIn(owner: string, isCurrent: () => boolean) {
     const [origin, user] = JSON.parse(owner) as [string, string]
     const selected = await workspace.ready().catch(() => undefined)
-    if (!isCurrent()) return
-    if (selected?.owner === owner) return
-    const current = await workspace.select('account', { origin, user, existingOnly: true })
-    if (current.owner || !isCurrent()) return
-    const legacy = await readLocalProjectBoard()
-    if (workspace.current.value !== current || !isCurrent()) return
-    if (legacy.lastSync?.owner === owner) {
-      const space = await workspace.select('account', { origin, user })
-      if (space.owner !== owner || !isCurrent()) return
-      await ready()
-      if (!isCurrent()) return
-      const settings = await workspace.run<Record<string, boolean>>('preferences', { settings: { ...space.settings, todos: true } }, space)
-      Object.assign(space.settings, settings)
-    }
+    if (!isCurrent() || selected?.owner === owner) return
+    // Native selection verifies the session and creates an isolated space on first login.
+    const space = await workspace.select('account', { origin, user })
+    if (space.owner === owner && isCurrent()) await ready()
   }
   async function ready() {
     const space = await workspace.ready()

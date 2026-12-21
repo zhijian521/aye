@@ -4,7 +4,7 @@ import { openDB } from 'idb'
 import type { DBSchema } from 'idb'
 import type { NotesCatalog, NotesEntry } from '../../contracts/notes'
 import type { NotesBackup } from './notes-data'
-import { readBackup, hashes, isActive, sameEntry, sortedEntries, validateTree } from './notes-data'
+import { readBackup, hashes, isActive, sameCatalog, sameEntry, sortedEntries, validateTree } from './notes-data'
 
 export interface NotesDraft {
   id: string
@@ -70,6 +70,15 @@ export function configureNotesStorage(workspace?: Workspace) {
 export async function readLibrary() {
   if (storage) return storage(data => data.library)
   return (await (await openNotes()).get('library', key)) ?? emptyLibrary
+}
+
+export async function pendingNotes() {
+  if (!storage) return
+  return storage(({ library, drafts }, _, space) => {
+    if (!space.owner) return
+    const base = library.baseline?.owner === space.owner ? library.baseline.catalog.entries : []
+    return { changes: !sameCatalog(library.entries, base), drafts: drafts.length > 0 }
+  })
 }
 
 export async function readBody(hash: string) {

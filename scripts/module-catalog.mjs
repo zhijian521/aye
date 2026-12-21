@@ -87,7 +87,7 @@ export const moduleCatalog = [
   notes('notes.editor', '笔记编辑与预览', ['MarkdownEditor.vue', 'use-note-editor.ts', 'live-markdown.ts', 'editor-phrases.ts'], '验证输入、预览、切页保存与恢复。'),
   notes('notes.tree', '文档树与路径', ['NotesLibrary.vue', 'NotesBreadcrumb.vue'], '检查目录移动、深层路径与选中项。', { files: ['note-catalog'] }),
   notes('notes.sync', '笔记存储与同步', ['NotesSyncDialog.vue', 'notes-storage.ts', 'notes-sync.ts', 'notes-data.ts'], '确认多窗口覆盖保护、断网重试与退出登录。', {
-    docs: ['docs/standards/local-first.md'], level: 4, consumers: ['home-notes', 'account.sync'], checks: ['web:notes', 'web:home-notes'],
+    docs: ['docs/standards/local-first.md'], level: 4, consumers: ['home-notes', 'account.sync', 'account.service'], checks: ['web:notes', 'web:home-notes'],
   }),
 
   agent('agent', 'Agent 工作区', [''], '全局路由联测三种模式。涉及进程或凭据时加 Windows 验证。', {
@@ -152,7 +152,7 @@ export const moduleCatalog = [
   account('account', '账号与会话', [''], '会话变更覆盖在线功能与管理权限。', { consumers: ['admin', 'todos', 'habits', 'notes', 'bookmarks', 'agent'] }),
   account('account.profile', '个人资料', ['AccountSettings.vue', 'avatar.ts'], '检查保存、取消、头像恢复与失败重试。', { checks: ['web:account'] }),
   account('account.auth', '登录与鉴权', ['AccountDialogs.vue', 'account.ts', 'session.ts'], '公共身份判定联测完整前端、服务端和凭据隔离。', { level: 4, checks: ['web:full', 'server'] }),
-  account('account.service', '服务连接', ['ServiceSettings.vue'], '检查旧会话撤销和切换后的迟到响应。', { consumers: ['settings'], checks: ['web:account', 'web:settings'] }),
+  account('account.service', '服务连接', ['ServiceSettings.vue'], '检查笔记待传提示、旧会话撤销和切换后的迟到响应。', { level: 4, consumers: ['settings'], checks: ['web:account', 'web:settings'] }),
   account('account.sync', '数据与同步', ['/src/features/project-todos/WorkspaceSettings.vue', '/src/features/project-todos/ProjectSyncSettings.vue'], '覆盖本机空间、模块开关、暂停、冲突和退出后本地编辑。', {
     docs: ['docs/standards/local-first.md'], consumers: ['todos', 'notes', 'habits', 'bookmarks'],
     checks: ['web:account', 'web:todos', 'web:notes', 'web:habits', 'web:bookmarks'],

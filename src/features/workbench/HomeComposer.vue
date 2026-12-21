@@ -313,6 +313,9 @@ textarea::placeholder { color: var(--zj-ui-muted); }
 .results span { flex: 1; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .results small, .results p, .hint { color: var(--zj-ui-muted); font-size: var(--zj-text-caption); }
 .hint, .results p { text-align: center; margin: 6px 0; }
+@media (height < 740px) {
+  .search-form { padding-block: 12px 9px; gap: 6px; }
+}
 @container workbench-home (width < 36rem) {
   .search-form { padding: 12px 10px 9px; gap: 5px; }
   .modes { --mode-size: 32px; }

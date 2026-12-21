@@ -3,7 +3,7 @@ import { minimumViewport } from './fixtures/desktop-viewport'
 
 import { mockIdleWorkspace } from './fixtures/account'
 
-test('calendar and list share capture, edits, completion and the selected plan date', { tag: '@todos.editor' }, async ({ page }) => {
+test('calendar and list share capture, edits, completion and the selected task date', { tag: '@todos.editor' }, async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 8, 6))
   await page.addInitScript(() => {
     localStorage.setItem('aye.project-todos.view', 'upcoming')
@@ -26,26 +26,17 @@ test('calendar and list share capture, edits, completion and the selected plan d
   await day('2026-12-09').hover()
   await calendar.getByRole('button', { name: '2026年12月9日 周三新增待办' }).click()
   const capture = page.getByRole('dialog', { name: '新增待办' })
-  await expect(capture.getByLabel('计划处理日', { exact: true })).toHaveValue('2026-12-09')
-  await expect(capture.getByLabel('截止日期（可选）', { exact: true })).toHaveValue('')
+  await expect(capture.getByLabel('待办日期', { exact: true })).toHaveValue('2026-12-09')
+  await expect(capture.locator('input[type="date"]')).toHaveCount(1)
   await capture.getByLabel('待办标题').fill('校对周报')
-  await capture.getByLabel('截止日期（可选）', { exact: true }).fill('2026-12-11')
   await capture.getByRole('button', { name: '保存待办' }).click()
   await expect(calendar.getByRole('button', { name: '校对周报' })).toBeVisible()
-  await day('2026-12-11').click({ position: { x: 12, y: 12 } })
-  const deadlineCell = calendar.locator('.calendar-cell').filter({ has: page.locator('[data-day="2026-12-11"]') })
-  await expect(deadlineCell.locator('.calendar-task.deadline')).toContainText('校对周报')
-  await expect(deadlineCell.getByRole('checkbox', { name: /校对周报/ })).toHaveCount(0)
-  const deadlineIcon = deadlineCell.locator('.deadline-icon')
-  await expect(deadlineIcon).toHaveCSS('width', '13px')
-  await expect(deadlineIcon).toHaveCSS('height', '13px')
-  await expect(deadlineIcon).toHaveCSS('color', 'rgb(243, 205, 138)')
-  await expect(deadlineIcon.locator('path[stroke]').first()).toHaveCSS('stroke', /\/ 0\.72\)$/)
+  await expect(calendar.locator('.calendar-task')).toHaveCount(1)
 
   await page.getByRole('button', { name: '待办清单', exact: true }).click()
   await page.getByRole('button', { name: '校对周报', exact: true }).click()
   const editor = page.getByRole('dialog', { name: '任务详情' })
-  await editor.getByLabel('计划处理日', { exact: true }).fill('2026-12-10')
+  await editor.getByLabel('待办日期', { exact: true }).fill('2026-12-10')
   await editor.getByRole('button', { name: '保存' }).click()
   await expect(editor).not.toBeVisible()
 
@@ -62,22 +53,35 @@ test('calendar and list share capture, edits, completion and the selected plan d
   await expect(calendar.getByRole('button', { name: '校对周报', exact: true })).toBeVisible()
 })
 
-test('calendar long press moves a planned task and keeps its deadline', async ({ page }) => {
+test('calendar long press moves a legacy task once and clears its old dates', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await page.addInitScript(() => localStorage.setItem('aye.project-todos.view', 'upcoming'))
   await page.goto('/')
-  await page.getByRole('button', { name: '日历', exact: true }).click()
+  const board = { revision: 1, projects: [{ id: '00000000-0000-4000-8000-000000000010', title: '旧版项目', archived: false, tasks: [
+    { id: '00000000-0000-4000-8000-000000000011', title: '拖拽调整日期', description: '', dueDate: '2026-12-11', completed: false,
+      plan: { date: '2026-12-08', link: 'https://example.com', checklist: [
+        { id: '00000000-0000-4000-8000-000000000012', title: '核对清单', completed: true },
+      ] } },
+  ] }] }
+  await page.evaluate(snapshot => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('aye.project-todos', 1)
+    open.onupgradeneeded = () => { open.result.createObjectStore('boards') }
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const transaction = db.transaction('boards', 'readwrite')
+      transaction.objectStore('boards').put(snapshot, 'local')
+      transaction.oncomplete = () => { db.close(); resolve() }
+      transaction.onabort = () => { db.close(); reject(transaction.error) }
+    }
+  }), board)
+  await page.reload()
+  const openCalendar = page.getByRole('button', { name: '日历', exact: true })
+  await openCalendar.click()
   const calendar = page.getByRole('region', { name: '个人日历' })
-  const sourceDate = calendar.locator('[data-day="2026-12-08"]')
-  await sourceDate.hover()
-  await calendar.getByRole('button', { name: '2026年12月8日 周二新增待办' }).click()
-  const capture = page.getByRole('dialog', { name: '新增待办' })
-  await capture.getByLabel('待办标题').fill('拖拽调整日期')
-  await capture.getByLabel('截止日期（可选）', { exact: true }).fill('2026-12-11')
-  await capture.getByRole('button', { name: '保存待办' }).click()
-  await expect(capture).toBeHidden()
-
+  await expect(calendar.locator('[data-drop-date="2026-12-08"] .calendar-task')).toContainText('拖拽调整日期')
+  await expect(calendar.locator('.calendar-task')).toHaveCount(1)
   const task = calendar.getByRole('listitem', { name: '调整待办日期：拖拽调整日期' })
   await expect(task).toBeVisible()
   const title = task.getByRole('button', { name: '拖拽调整日期', exact: true })
@@ -97,8 +101,22 @@ test('calendar long press moves a planned task and keeps its deadline', async ({
   await page.mouse.up()
   await expect(calendar.locator('[data-drop-date="2026-12-10"]').getByRole('button', { name: '拖拽调整日期', exact: true })).toBeVisible()
   await expect(calendar.locator('[data-drop-date="2026-12-08"]').getByRole('button', { name: '拖拽调整日期', exact: true })).toHaveCount(0)
-  await expect(calendar.locator('[data-drop-date="2026-12-11"] .calendar-task.deadline')).toContainText('拖拽调整日期')
-  await expect(page.getByRole('dialog', { name: '任务详情' })).toBeHidden()
+  await expect(calendar.locator('.calendar-task')).toHaveCount(1)
+  await expect(editor).toBeHidden()
+  await page.reload()
+  await openCalendar.click()
+  await expect(calendar.locator('[data-drop-date="2026-12-10"] .calendar-task')).toContainText('拖拽调整日期')
+  await expect(calendar.locator('.calendar-task')).toHaveCount(1)
+  await title.click()
+  const date = editor.getByLabel('待办日期', { exact: true })
+  await expect(date).toHaveValue('2026-12-10')
+  await editor.locator('.task-more summary').click()
+  await expect(editor.getByLabel('关联链接')).toHaveValue('https://example.com')
+  await expect(editor.getByRole('checkbox', { name: '核对清单' })).toBeChecked()
+  await date.clear()
+  await editor.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(editor).toBeHidden()
+  await expect(calendar.locator('.calendar-task')).toHaveCount(0)
 })
 
 test('legacy account service allows dragging a deadline-only task', async ({ page }) => {
@@ -257,7 +275,7 @@ test('calendar keeps narrow layouts scrollable with no horizontal overflow or re
   await expect(add).toBeFocused()
   await page.keyboard.press('Enter')
   const capture = page.getByRole('dialog', { name: '新增待办' })
-  await expect(capture.getByLabel('计划处理日', { exact: true })).toHaveValue('2026-05-09')
+  await expect(capture.getByLabel('待办日期', { exact: true })).toHaveValue('2026-05-09')
   await capture.press('Escape')
   await expect(day).toBeFocused()
 })
@@ -351,7 +369,10 @@ test('wide calendar offers an inline quick-add on adjacent dates without moving 
   await expect(add).toHaveCSS('position', 'absolute')
   await add.click()
   const capture = page.getByRole('dialog', { name: '新增待办' })
-  await expect(capture.getByLabel('计划处理日', { exact: true })).toHaveValue('2027-01-01')
+  const taskDate = capture.getByLabel('待办日期', { exact: true })
+  await expect(taskDate).toHaveValue('2027-01-01')
+  await taskDate.fill('2027-01-02')
+  await expect(capture.getByText('2027年1月1日 周五')).toHaveCount(0)
   await capture.press('Escape')
   await expect(calendar.getByRole('heading', { name: '2027年1月' })).toBeVisible()
   await expect(day).toBeFocused()

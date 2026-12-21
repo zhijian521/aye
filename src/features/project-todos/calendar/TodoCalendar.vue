@@ -9,7 +9,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../../contracts/project-todos'
 import { Button, Dialog, IconButton, MessageHost, SegmentedControl, SurfacePanel } from '../../../ui'
 import type { MessageQueue } from '../../../ui'
-import { localDate, rescheduleTaskCommand } from '../task-planning'
+import { localDate, rescheduleTaskCommand, taskDate } from '../task-planning'
 import CalendarDateDropTarget from './CalendarDateDropTarget.vue'
 import CalendarTaskList from './CalendarTaskList.vue'
 import { calendarLabels } from './calendar-labels'
@@ -83,8 +83,7 @@ watch([view, selected], cancelKeyboardMove)
 watch([entries, () => props.busy || !props.ready, () => props.supportsPlanning], () => {
   const move = keyboardMove.value
   if (!move) return
-  const source = entries.value.get(move.sourceDate)?.find(entry => entry.kind === 'task'
-    && entry.project.id === move.projectId && entry.task.id === move.taskId)
+  const source = entries.value.get(move.sourceDate)?.find(entry => entry.project.id === move.projectId && entry.task.id === move.taskId)
   if (!source || props.busy || !props.ready || (source.task.plan?.date && !props.supportsPlanning)) cancelKeyboardMove()
 })
 const expandedEntries = computed(() => entries.value.get(expandedDate.value) ?? [])
@@ -218,7 +217,7 @@ function reschedule(event: DragEndEvent) {
 async function rescheduleTask(projectId: string, taskId: string, date: string, origin?: HTMLElement) {
   const project = props.projects.find(item => item.id === projectId)
   const task = project?.tasks.find(item => item.id === taskId)
-  if (!project || !task || (task.plan?.date && !props.supportsPlanning) || (task.plan?.date || task.dueDate) === date) return
+  if (!project || !task || (task.plan?.date && !props.supportsPlanning) || taskDate(task) === date) return
 
   let ownedFocus: Element | null = origin ?? null
   function restoreFocus() {

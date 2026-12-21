@@ -76,6 +76,11 @@ body { margin: 0; }
 .workspace-page-content:has(> :is(.project-todos-page, .notes-page, .workbench-dashboard, .character-page)) { flex: 1; }
 .workspace-page-content:has(> .workbench-dashboard) { flex: 1 0 auto; }
 .workspace-page:has(> .workspace-page-content > .notes-page) { overflow: auto; }
+@media (width > 760px) {
+  .workbench:not(.is-desktop):has(.workbench-dashboard) {
+    --workspace-web-gutter: clamp(var(--web-rail-inset), 20dvh - 142px, 50px);
+  }
+}
 .workbench:not(.is-desktop) > .workspace:has(:is(.project-todos-page, .workbench-dashboard)) {
   min-block-size: calc(100dvh - 2 * var(--workspace-web-gutter));
 }

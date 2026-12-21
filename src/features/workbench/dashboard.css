@@ -10,11 +10,13 @@
 }
 .search-hero {
   display: grid;
+  flex: 1 0 auto;
+  align-content: center;
   justify-items: center;
   grid-template-columns: minmax(0, 1fr);
   background-image: var(--aye-hero-finish, none);
   gap: 9px;
-  padding: clamp(22px, 4.5vh, 57px) 10px clamp(24px, 4vh, 42px);
+  padding: 8px 10px 22px;
   text-align: center;
 }
 .brand-title {
@@ -41,16 +43,19 @@
 .bookmark-notice-target { display: contents; }
 .dashboard-grid {
   --pad: clamp(14px, 2cqi, 20px);
-  --zj-panel-padding: calc(var(--pad) - 4px) var(--pad);
+  --pad-y: clamp(8px, 1.5dvh, 16px);
+  --zj-panel-padding: var(--pad-y) var(--pad);
   --zj-panel-radius: calc(var(--zj-radius) + 6px);
   --zj-panel-background: color-mix(in srgb, var(--zj-select-menu) 56%, var(--home-highlight));
   --home-tile-size: clamp(38px, 4.6cqi, 46px);
+  --home-note-height: 48px;
+  --home-list-height: calc(3 * var(--home-note-height));
+  --home-tile-gap: 5px;
   --home-row-height: calc(var(--home-tile-size) + var(--zj-text-caption) + 20px);
   display: grid;
   grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
   gap: clamp(12px, 1.65cqi, 20px);
-  align-content: start;
-  flex: 1;
+  flex: none;
 }
 .dashboard-card { min-inline-size: 0; display: flex; flex-direction: column; gap: 9px; }
 .card-heading, .bookmark-card :deep(.card-heading) { display: flex; align-items: center; gap: 8px; min-block-size: 30px; }
@@ -70,10 +75,15 @@
 .item-label { flex: 1; }
 .item-meta { color: var(--zj-ui-muted); font-size: var(--zj-text-caption); }
 .card-empty { padding: 12px 4px; margin-block: auto; }
-.todo-card, .notes-card { min-block-size: 150px; }
+.bookmark-card :deep(.card-empty) { margin-block: auto; }
+.recent-list, .today-task-list {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .todo-card { max-block-size: min(22rem, 45vh); }
 .todo-card > .card-content { display: flex; flex: 1; flex-direction: column; min-block-size: 0; container: today-tasks / inline-size; }
-.today-task-list { flex: 1; align-content: start; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; column-gap: 8px; }
+.today-task-list { flex: 1; align-content: start; column-gap: 8px; }
 .task-item { display: flex; min-inline-size: 0; min-block-size: 42px; align-items: center; gap: 8px; }
 .task-item + .task-item, .recent-list li + li { box-shadow: inset 0 1px var(--zj-control-track); }
 .task-item > :deep(.checkbox-field) { flex: 1; min-inline-size: 0; min-block-size: 42px; padding-block: 4px; font-size: var(--zj-text-control); }
@@ -82,7 +92,7 @@
 .task-item.is-completed :deep(.checkbox-field > span:last-child) { text-decoration: line-through; color: var(--zj-ui-muted); }
 .project-name { max-inline-size: 33%; }
 .project-name::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; background: var(--dot); border-radius: 50%; }
-@container today-tasks (width >= 18rem) {
+@container today-tasks (width >= 15rem) {
   .today-task-list:not(:has(> :nth-child(3))) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .today-task-list:not(:has(> :nth-child(3))) .task-item { box-shadow: none; }
 }
@@ -100,7 +110,8 @@
   font: inherit;
   font-size: var(--zj-text-control);
 }
-.note-action { gap: 12px; min-block-size: 70px; }
+.note-action { gap: 10px; min-block-size: var(--home-note-height); }
+.note-action:focus-visible, .item-action:focus-visible { outline-offset: -2px; }
 .note-action:hover, .item-action:hover { background: var(--zj-row-hover); }
 .note-copy { flex: 1; min-inline-size: 0; }
 .note-top { display: flex; align-items: baseline; gap: 8px; }
@@ -108,7 +119,7 @@
 .notebook {
   display: grid;
   flex: none;
-  inline-size: clamp(32px, 4cqi, 40px);
+  inline-size: min(40px, calc(var(--home-note-height) * .6));
   overflow: hidden;
   border-radius: 3px 7px 7px 3px;
   color: var(--zj-chart-time-event);
@@ -119,14 +130,20 @@
 .recent-list li:nth-child(3) .notebook { color: var(--zj-muted); }
 .notebook svg { width: 100%; }
 .shelf {
-  --zj-panel-padding: calc(var(--pad) - 4px) 0;
+  --zj-panel-padding: var(--pad-y) 0;
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 }
 .shelf .dashboard-card { padding-inline: var(--pad); }
 .shortcuts { border-inline-start: 1px solid var(--zj-border); }
-.compact-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 60px), 1fr)); gap: 4px; }
+.compact-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 54px), 1fr));
+  gap: var(--home-tile-gap);
+  padding-block: 3px;
+  margin-block: auto;
+}
+.compact-list li { min-inline-size: 0; }
 .item-action { flex-direction: column; justify-content: center; gap: 7px; min-block-size: var(--home-row-height); font-size: var(--zj-text-caption); }
 .item-action .item-label { max-inline-size: 100%; flex: initial; }
 .item-mark {
@@ -187,22 +204,58 @@
 .shortcut-actions { display: flex; gap: 8px; justify-content: end; }
 @media (max-width: 390px) { .shortcut-option-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (forced-colors: active) { .shortcut-option input:checked + .shortcut-option-content { border-color: Highlight; } }
-@container workbench-home (width < 47rem) {
-  .search-hero { padding: 12px 0 20px; gap: 5px; }
-  .daily-line { margin-block-end: 7px; }
+/* Let the search area take the remaining height. Both lists start with whole rows. */
+@container workbench-home (width >= 33rem) {
+  .todo-card > .card-content { min-block-size: var(--home-list-height); }
+  .recent-list, .today-task-list { max-block-size: var(--home-list-height); }
+  .today-task-list:has(> :nth-child(3)) { grid-auto-rows: minmax(var(--home-task-height, var(--home-note-height)), auto); }
+}
+@media (height >= 860px) {
+  @container workbench-home (width >= 33rem) {
+    .dashboard-grid { --home-shelf-height: calc(2 * var(--home-row-height) + var(--home-tile-gap)); }
+    .compact-list:has(> :nth-child(3)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+}
+@media (height >= 1000px) {
+  .dashboard-grid { --home-note-height: 56px; --home-task-height: 42px; }
+}
+@media (height < 960px) {
+  .dashboard-grid { --pad-y: 9px; --home-tile-size: 38px; gap: 14px; }
+  .dashboard-card { gap: 6px; }
+}
+@media (height < 800px) {
+  .dashboard-grid { --pad-y: 8px; --home-tile-size: 34px; gap: 12px; }
+  .dashboard-card { gap: 5px; }
   .brand-title { font-size: 50px; }
-  .shelf { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .shortcuts { border-inline-start: none; border-block-start: 1px solid var(--zj-border); padding-block-start: 8px; }
-  .note-action { min-block-size: 58px; gap: 8px; }
+  .daily-line { margin-block-end: 6px; }
+  .search-hero { padding: 4px 0 16px; gap: 5px; }
+}
+@media (height < 740px) {
+  .dashboard-grid { --home-list-height: calc(2 * var(--home-note-height)); }
+}
+@container workbench-home (width < 47rem) {
+  .shelf { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .note-action { gap: 8px; }
 }
 @container workbench-home (width < 40rem) {
+  .dashboard-grid { --pad: 10px; --home-bookmark-width: 70px; }
+  .shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .item-action { padding-inline: 1px; }
+  .search-hero { padding-inline: 0; }
+  .brand-title { font-size: 44px; }
+}
+@container workbench-home (width < 33rem) {
   .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
-  .todo-card, .notes-card { min-block-size: 0; }
+  .shelf { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .shortcuts { border-inline-start: none; border-block-start: 1px solid var(--zj-border); padding-block-start: 8px; }
   .search-hero { padding: 0 0 9px; gap: 3px; }
   .daily-line { margin-block-end: 3px; }
   .brand-title { font-size: 38px; }
 }
 @media (min-width: 1600px) and (min-height: 900px) {
-  .workbench-dashboard { max-inline-size: 1440px; padding-block: clamp(14px, 2vh, 24px); }
+  .workbench-dashboard { max-inline-size: 1440px; }
+}
+@media (min-width: 1600px) and (min-height: 1000px) {
+  .workbench-dashboard { padding-block: min(2vh, 24px); }
 }
 @media (forced-colors: active) { .task-progress { display: none; } }

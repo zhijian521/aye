@@ -14,10 +14,16 @@ export function projectDisplayName(project: Pick<TodoProject, 'id' | 'title'>) {
   return project.id === inboxProjectId ? t('todos.inbox') : project.title
 }
 
+// 旧版拖拽只更新计划日。读取时保留该落点，用户改期后只写 dueDate。
+export function taskDate(task: Pick<ProjectTask, 'plan' | 'dueDate'>) {
+  return task.plan?.date || task.dueDate
+}
+
 export function todayTaskSection(task: ProjectTask, today: string) {
   if (task.completed) return
-  if (task.dueDate && task.dueDate < today) return 'overdue'
-  if (task.dueDate === today || (task.plan?.date && task.plan.date <= today)) return 'scheduled'
+  const date = taskDate(task)
+  if (date && date < today) return 'overdue'
+  if (date === today) return 'scheduled'
 }
 
 export function useTaskClock() {
@@ -57,17 +63,17 @@ export function taskPlan(date: TaskPlan['date'], checklist: TaskPlan['checklist'
   return { date, checklist: checklist.map(({ id, title, completed }) => ({ id, title, completed })), link }
 }
 
-export function editTaskCommand(projectId: string, task: ProjectTask, changes: Partial<Pick<ProjectTask, 'title' | 'description' | 'dueDate'>> = {}) {
-  const { id, title, description, dueDate } = { ...task, ...changes }
-  return { type: 'task.edit', projectId, id, title, description, dueDate } satisfies ProjectTodoCommand
+export function editTaskCommand(projectId: string, task: ProjectTask, date: string | null,
+  checklist = task.plan?.checklist ?? [], link = task.plan?.link ?? null) {
+  const changed = date !== taskDate(task)
+  const plan = taskPlan(changed ? null : task.plan?.date ?? null, checklist, link)
+  const planChanged = JSON.stringify(taskPlanContent(plan ?? undefined)) !== JSON.stringify(taskPlanContent(task.plan))
+  return { type: 'task.edit', projectId, id: task.id, title: task.title, description: task.description,
+    dueDate: changed ? date : task.dueDate, ...(planChanged && { plan }) } satisfies ProjectTodoCommand
 }
 
-/** 按日历显示日期改期：有计划日时只改计划日；否则改截止日，命令不带 plan，服务端会保留原有检查清单和链接。 */
 export function rescheduleTaskCommand(projectId: string, task: ProjectTask, date: string) {
-  if (task.plan?.date) {
-    return { ...editTaskCommand(projectId, task), plan: { ...task.plan, date } } satisfies ProjectTodoCommand
-  }
-  return editTaskCommand(projectId, task, { dueDate: date })
+  return editTaskCommand(projectId, task, date)
 }
 
 export function taskPlanContent(plan: TaskPlan | undefined) {

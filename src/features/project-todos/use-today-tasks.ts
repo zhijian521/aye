@@ -3,7 +3,7 @@ import type { Ref } from 'vue'
 
 import { t } from '../../localization'
 import type { ProjectTodosSync } from './project-todos-sync'
-import { inboxProjectId, localDate, projectDisplayName, todayTaskSection, useTaskClock } from './task-planning'
+import { inboxProjectId, localDate, projectDisplayName, taskDate, todayTaskSection, useTaskClock } from './task-planning'
 import { useProjectBoard } from './use-project-board'
 
 const sectionOrder = { overdue: 0, scheduled: 1, completed: 2 } as const
@@ -20,7 +20,7 @@ export function useTodayTasks(sync: ProjectTodosSync, active: Readonly<Ref<boole
         : todayTaskSection(task, today)
       return section ? [{ projectId: project.id, projectTitle: projectDisplayName(project), task, section }] : []
     })).sort((a, b) => sectionOrder[a.section] - sectionOrder[b.section]
-      || (a.section === 'overdue' ? (a.task.dueDate ?? '').localeCompare(b.task.dueDate ?? '') : 0))
+      || (a.section === 'overdue' ? (taskDate(a.task) ?? '').localeCompare(taskDate(b.task) ?? '') : 0))
   })
   const destinations = computed(() => [
     { value: inboxProjectId, label: t('todos.inbox') },

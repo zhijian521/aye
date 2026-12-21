@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { t } from '../../localization'
 import { CalendarPlusIcon, CalendarScheduleIcon } from '../../ui/icons'
-import { computed, nextTick, shallowRef, useTemplateRef } from 'vue'
+import { computed, nextTick, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
-import { Button, Checkbox, Dialog, EmptyState, IconButton, SurfacePanel, vTooltip } from '../../ui'
+import { Checkbox, EmptyState, IconButton, SurfacePanel, vTooltip } from '../../ui'
 import TaskDeleteButton from './TaskDeleteButton.vue'
 import TaskDates from './TaskDates.vue'
 import TodoCardGrid from './TodoCardGrid.vue'
-import { editTaskCommand, inboxProjectId, localDate, localDateAfter, planProgress, projectDisplayName, taskPlan, todayTaskSection, useTaskClock } from './task-planning'
+import { inboxProjectId, localDate, localDateAfter, planProgress, projectDisplayName, rescheduleTaskCommand, taskDate, todayTaskSection, useTaskClock } from './task-planning'
 
 const props = defineProps<{
   view: 'today' | 'inbox' | 'upcoming' | 'search'
@@ -21,7 +21,6 @@ const props = defineProps<{
 const emit = defineEmits<{ openTask: [project: TodoProject, task: ProjectTask]; deleteTask: [project: TodoProject, task: ProjectTask]; returnFocus: [] }>()
 const agenda = useTemplateRef<HTMLElement>('agenda')
 const now = useTaskClock()
-const pendingPlan = shallowRef<{ projectId: string; taskId: string; title: string; from: string; trigger: EventTarget | null }>()
 const today = computed(() => localDate(now.value))
 
 type AgendaRow = { project: TodoProject; task: ProjectTask; progress: string | undefined }
@@ -44,8 +43,8 @@ const sections = computed(() => {
         if (task.completed) completed.push(row)
         else inbox.push(row)
       } else if (!task.completed && props.view === 'upcoming') {
-        const date = [task.plan?.date, task.dueDate].filter((value): value is string => !!value && value > today.value && value <= limit).sort()[0]
-        if (date) {
+        const date = taskDate(task)
+        if (date && date > today.value && date <= limit) {
           const rows = upcoming.get(date)
           if (rows) rows.push(row)
           else upcoming.set(date, [row])
@@ -59,7 +58,7 @@ const sections = computed(() => {
   }
   if (props.view === 'search') return matches.length ? [{ id: 'matches', label: t('todos.matches'), rows: matches }] : []
   if (props.view === 'upcoming') return [...upcoming.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, rows]) => ({ id: date, label: date, rows }))
-  overdue.sort((a, b) => (a.task.dueDate ?? '').localeCompare(b.task.dueDate ?? ''))
+  overdue.sort((a, b) => (taskDate(a.task) ?? '').localeCompare(taskDate(b.task) ?? ''))
   return (props.view === 'today'
     ? [{ id: 'overdue', label: t('todos.overdue'), rows: overdue }, { id: 'scheduled', label: t('todos.todaySection'), rows: scheduled }]
     : [{ id: 'inbox', label: t('todos.unsorted'), rows: inbox }, { id: 'completed', label: t('todos.completed'), rows: completed }])
@@ -101,10 +100,10 @@ function complete(project: TodoProject, task: ProjectTask, event: MouseEvent) {
 }
 
 function quickPlanAction(section: string, task: ProjectTask) {
-  // 快捷改期总会写入计划日；旧服务不支持排期时不提供。
   if (!props.supportsPlanning) return
-  if (section === 'inbox' && (!task.plan?.date || task.plan.date > today.value) && (!task.dueDate || task.dueDate > today.value)) return 'today'
-  if (section === 'scheduled' && (task.plan?.date ? task.plan.date <= today.value : task.dueDate === today.value)) return 'tomorrow'
+  const date = taskDate(task)
+  if (section === 'inbox' && (!date || date > today.value)) return 'today'
+  if (section === 'scheduled' && date === today.value) return 'tomorrow'
 }
 
 function quickPlan(section: string, project: TodoProject, task: ProjectTask, event: MouseEvent) {
@@ -112,36 +111,9 @@ function quickPlan(section: string, project: TodoProject, task: ProjectTask, eve
   const action = quickPlanAction(section, task)
   if (!action || props.busy) return
   const tomorrow = action === 'tomorrow'
-  if (tomorrow && task.dueDate === today.value) {
-    pendingPlan.value = { projectId: project.id, taskId: task.id, title: task.title, from: today.value, trigger: event.currentTarget }
-    return
-  }
-  return savePlan(event.currentTarget, project, task, tomorrow)
-}
-
-function closePlan() {
-  pendingPlan.value = undefined
-}
-
-async function confirmPlan(moveDeadline: boolean) {
-  const pending = pendingPlan.value
-  if (!pending || props.busy) return
-  closePlan()
-  await nextTick()
-  now.value = new Date()
-  const project = props.projects.find(item => item.id === pending.projectId)
-  const task = project?.tasks.find(item => item.id === pending.taskId)
-  if (!project || project.archived || !task || task.completed || today.value !== pending.from || task.dueDate !== pending.from
-    || quickPlanAction('scheduled', task) !== 'tomorrow') return
-  await savePlan(pending.trigger, project, task, true, moveDeadline)
-}
-
-function savePlan(trigger: EventTarget | null, project: TodoProject, task: ProjectTask, tomorrow: boolean, moveDeadline = false) {
   const date = tomorrow ? localDateAfter(1, now.value) : today.value
-  const dueDate = moveDeadline ? date : task.dueDate
-  return runCardAction(trigger, taskKey(project, task), { ...editTaskCommand(project.id, task, { dueDate }),
-    plan: taskPlan(date, task.plan?.checklist ?? [], task.plan?.link ?? null) },
-  t(moveDeadline ? 'todos.planAndDeadlineTomorrow' : tomorrow ? 'todos.plannedTomorrow' : 'todos.plannedToday', { title: task.title }))
+  return runCardAction(event.currentTarget, taskKey(project, task), rescheduleTaskCommand(project.id, task, date),
+    t(tomorrow ? 'todos.plannedTomorrow' : 'todos.plannedToday', { title: task.title }))
 }
 
 /** 聚焦指定待办的标题按钮；待办不在当前视图或不可见时返回 false，由调用方决定退回位置。 */
@@ -180,23 +152,13 @@ defineExpose({ focusTask })
               :label="t(quickPlanAction(section.id, task) === 'tomorrow' ? 'todos.planTomorrowLabel' : 'todos.planTodayLabel', { title: task.title })" @click="quickPlan(section.id, project, task, $event)" />
             <TaskDeleteButton v-if="!project.archived" :title="task.title" :busy="busy" @request="emit('deleteTask', project, task)" />
           </div>
-          <div v-if="progress || task.completedOn || task.dueDate || task.plan?.date" class="agenda-meta">
+          <div v-if="progress || task.completedOn || taskDate(task)" class="agenda-meta">
             <span v-if="progress" :aria-label="t('todos.checklistProgress', { progress })">{{ progress }}</span>
             <TaskDates :task="task" :overdue="section.id === 'overdue'" />
           </div>
         </SurfacePanel>
       </TodoCardGrid>
     </section>
-    <Dialog :close-label="t('common.closeDialog')" v-if="pendingPlan" :open="true" :title="t('todos.planTomorrow')" :description="pendingPlan.title" size="sm" @update:open="closePlan">
-      <p class="plan-description">{{ t('todos.deadlineWarning') }}</p>
-      <template #footer>
-        <div class="plan-actions">
-          <Button size="sm" autofocus @click="closePlan">{{ t('common.cancel') }}</Button>
-          <Button size="sm" :disabled="busy" @click="confirmPlan(false)">{{ t('todos.planOnly') }}</Button>
-          <Button size="sm" variant="primary" :disabled="busy" @click="confirmPlan(true)">{{ t('todos.planAndDeadline') }}</Button>
-        </div>
-      </template>
-    </Dialog>
   </div>
 </template>
 
@@ -227,6 +189,4 @@ defineExpose({ focusTask })
 .agenda-meta :deep(.agenda-date-due.is-overdue) { color: var(--zj-status-danger-ink, #772c31); }
 .agenda-plan-action { --zj-icon-size: 15px; color: var(--zj-muted); }
 .agenda-plan-action:is(:hover, :focus-visible) { color: var(--zj-ink); }
-.plan-description { margin: 0; }
-.plan-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 </style>

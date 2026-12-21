@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { expect, test, type Locator, type Page, type BrowserContext } from '@playwright/test'
-import { minimumViewport } from './fixtures/desktop-viewport'
+import { compactViewport, minimumViewport, standardViewport } from './fixtures/desktop-viewport'
+import { useDesktopShell } from './fixtures/workbench'
 
 import type { Bookmark, BookmarkChange } from '../src/contracts/bookmarks'
 import type { ProjectBoard, ProjectTask } from '../src/contracts/project-todos'
@@ -82,6 +83,61 @@ test('home cards use compact icon actions and distribute quick links across wide
   await expect(search).toHaveCSS('width', '720px')
   expect((await search.boundingBox())!.height).toBeGreaterThan(90)
 })
+
+for (const desktop of [true, false]) {
+  test(`home cards stay at the bottom and expand the shelf on tall ${desktop ? 'desktop' : 'browser'} windows`,
+    { tag: ['@home', '@home.shortcuts', '@bookmarks', '@home.composer'] }, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    if (desktop) await useDesktopShell(page)
+    await page.addInitScript(items => localStorage.setItem('aye.workbench.bookmarks', JSON.stringify(items)),
+      Array.from({ length: 24 }, (_, index) => ({ id: randomUUID(), title: `书签 ${index}`, url: `https://example.org/${index}` })))
+    await page.route('**/api/v1/bookmark-icon?*', route => route.abort())
+    await page.goto('/')
+    const dashboard = home(page)
+    const list = bookmarks(page).locator('.bookmark-list')
+    await expect(list.locator('li')).toHaveCount(24)
+    const shortcuts = dashboard.locator('.compact-list')
+    const order = await shortcuts.locator('li').allTextContents()
+    expect(order).toHaveLength(4)
+    const input = dashboard.getByRole('searchbox')
+    await input.fill('保留搜索内容')
+    await input.blur()
+    for (const viewport of [minimumViewport, compactViewport, { ...compactViewport, height: 860 },
+      standardViewport, { width: 1920, height: 1080 }, minimumViewport]) {
+      await page.setViewportSize(viewport)
+      const tall = viewport.height >= 860
+      const shelf = dashboard.locator('.shelf')
+      await expect(shelf).toBeInViewport({ ratio: 0.99 })
+      const bounds = await dashboard.locator('.workbench-dashboard').evaluate(element => {
+        const box = (selector: string) => element.querySelector(selector)!.getBoundingClientRect()
+        return {
+          bottom: element.getBoundingClientRect().bottom - parseFloat(getComputedStyle(element).paddingBottom) - box('.shelf').bottom,
+          gap: box('.todo-card').top - box('.home-composer').bottom,
+          overflow: element.scrollWidth - element.clientWidth,
+          pageOverflow: document.documentElement.scrollHeight - window.innerHeight,
+        }
+      })
+      expect(bounds.bottom).toBeCloseTo(0, 0)
+      expect(bounds.gap).toBeGreaterThan(15)
+      expect(bounds.overflow).toBe(0)
+      expect(bounds.pageOverflow).toBeLessThanOrEqual(1)
+      for (const region of [list, shortcuts]) {
+        const rows = await region.evaluate(element => {
+          const { top, bottom } = element.getBoundingClientRect()
+          const items = Array.from(element.children, item => item.getBoundingClientRect())
+          return new Set(items.filter(item => item.top >= top && item.bottom <= bottom).map(item => item.top)).size
+        })
+        expect(rows).toBe(tall ? 2 : 1)
+      }
+      await expect(shortcuts.locator('li')).toHaveText(order)
+      await expect(input).toHaveValue('保留搜索内容')
+    }
+    const last = list.getByRole('button').last()
+    await last.focus()
+    await expect(last).toBeInViewport()
+    await expect(last).toBeFocused()
+  })
+}
 
 test('home engine icons share the picker hit area beside square mode buttons', { tag: ['@home', '@home.composer'] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -266,14 +322,14 @@ test('home and the agenda agree on today, with working capture and completion fo
   const dialog = page.getByRole('dialog', { name: '新增待办' })
   const title = dialog.getByRole('textbox', { name: '今天的任务标题' })
   await expect(title).toBeFocused()
-  await dialog.getByLabel('计划处理日', { exact: true }).fill('2026-12-10')
-  await title.fill('明天计划但今天截止')
+  await expect(dialog.getByLabel('待办日期', { exact: true })).toHaveValue('2026-12-09')
+  await title.fill('今天核对清单')
   await title.press('Enter')
   await expect(dialog).toBeHidden()
   await expect(addTask).toBeFocused()
   await expect(home(page)).toBeVisible()
   await expect(home(page).getByRole('status').filter({ hasText: '已新增待办' })).toHaveCount(0)
-  await expect(tasks.getByRole('checkbox', { name: '明天计划但今天截止' })).toBeVisible()
+  await expect(tasks.getByRole('checkbox', { name: '今天核对清单' })).toBeVisible()
   const after = await addTask.boundingBox()
   expect(after?.x).toBeCloseTo(before!.x, 1)
   expect(after?.y).toBeCloseTo(before!.y, 1)
@@ -290,11 +346,11 @@ test('home and the agenda agree on today, with working capture and completion fo
   await viewAll.press('Enter')
   const agenda = page.getByRole('region', { name: '待办清单', exact: true })
   await expect(agenda).toBeVisible()
-  await expect(agenda.getByRole('button', { name: '明天计划但今天截止', exact: true })).toBeVisible()
+  await expect(agenda.getByRole('button', { name: '今天核对清单', exact: true })).toBeVisible()
   await navigation(page).getByRole('button', { name: '首页', exact: true }).press('Enter')
   await expect(tasks.getByText('待办', { exact: true })).toBeVisible()
   await expect(tasks.locator('.task-item .checkbox-field')).toHaveCSS('font-size', '13px')
-  const completedTask = tasks.getByRole('checkbox', { name: '明天计划但今天截止' })
+  const completedTask = tasks.getByRole('checkbox', { name: '今天核对清单' })
   await expect(completedTask).not.toHaveAttribute('aria-disabled', 'true')
   await completedTask.press('Space')
   await expect(completedTask).toBeChecked()
@@ -351,6 +407,7 @@ test('home includes all tasks completed today alongside the pending preview', { 
   const board: ProjectBoard = {
     revision: 1,
     projects: [{ id: randomUUID(), title: '项目', archived: false, tasks: [
+      task('明天计划但今天截止', { dueDate: '2026-12-09', plan: { date: '2026-12-10', checklist: [], link: null } }),
       task('今天完成且没有计划日', { completed: true, completedOn: '2026-12-09' }),
       ...Array.from({ length: 6 }, (_, index) => task(index === 0 ? longTitle : `待处理 ${index + 1}`, { dueDate: '2026-12-09' })),
       task('今天完成且明天到期', { completed: true, completedOn: '2026-12-09', dueDate: '2026-12-10' }),

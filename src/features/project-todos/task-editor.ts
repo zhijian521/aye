@@ -1,14 +1,15 @@
 import type { MessageKey } from '../../localization'
 import type { ProjectTask, TodoProject } from '../../contracts/project-todos'
+import { taskDate } from './task-planning'
 
 const fields = {
-  title: 'todos.fieldTitle', description: 'todos.fieldDescription', dueDate: 'todos.fieldDue', plannedDate: 'todos.fieldPlan', checklist: 'todos.checklist', link: 'todos.link',
+  title: 'todos.fieldTitle', description: 'todos.fieldDescription', date: 'todos.taskDate', checklist: 'todos.checklist', link: 'todos.link',
 } as const
 
 export function editableTaskFields(task: ProjectTask) {
   return {
-    title: task.title, description: task.description, dueDate: task.dueDate ?? '',
-    plannedDate: task.plan?.date ?? '', checklist: task.plan?.checklist.map(({ id, title, completed }) => ({ id, title, completed })) ?? [],
+    title: task.title, description: task.description, date: taskDate(task) ?? '',
+    checklist: task.plan?.checklist.map(({ id, title, completed }) => ({ id, title, completed })) ?? [],
     link: task.plan?.link ?? '',
   }
 }

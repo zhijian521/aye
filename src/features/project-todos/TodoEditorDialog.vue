@@ -12,7 +12,7 @@ import { displayTodoError } from './todo-copy'
 import { conflictNotice, previewsCloudWrite } from './project-todos-sync'
 import type { ProjectTodosSync } from './project-todos-sync'
 import { editableProjectFields, editableTaskFields, mergeProjectFields, mergeTaskFields } from './task-editor'
-import { checklistLimit, inboxProjectId, localDate, taskLink, taskLinkLimit, taskPlan, taskPlanContent } from './task-planning'
+import { checklistLimit, editTaskCommand, inboxProjectId, localDate, taskDate, taskLink, taskLinkLimit } from './task-planning'
 
 type ProjectFields = ReturnType<typeof editableProjectFields>
 type TaskFields = ReturnType<typeof editableTaskFields>
@@ -60,6 +60,7 @@ const editProject = computed(() => {
 })
 const archivedEditor = computed(() => editProject.value?.archived ?? false)
 const editTask = computed(() => editProject.value?.tasks.find(task => task.id === editor.value?.id))
+const latestDate = computed(() => editTask.value && taskDate(editTask.value))
 const editableTasks = computed(() => editProject.value?.tasks.filter(task => task.completed === editTask.value?.completed) ?? [])
 const taskPosition = computed(() => editableTasks.value.findIndex(task => task.id === editor.value?.id))
 const editorTitle = computed(() => editor.value?.type === 'task' ? t('todos.details') : editor.value?.type === 'project' ? t('todos.projectSettings') : t('todos.addProject'))
@@ -160,14 +161,12 @@ function prepareTask(draft: TaskDraft, title: string, overwrite: boolean): Proje
     return
   }
   if (stepTitle.value.trim()) addChecklistItem()
-  const { description, dueDate, plannedDate, checklist } = draft
-  const fields = { title, description, dueDate, plannedDate, checklist, link }
+  const { description, date, checklist } = draft
+  const fields = { title, description, date, checklist, link }
   const { merged, conflicts } = mergeTaskFields(draft.baseline, fields, editableTaskFields(latest))
   if (!reviewChanges(conflicts, [merged, draft.destinationProjectId], overwrite)) return
-  const plan = taskPlan(merged.plannedDate || null, merged.checklist, merged.link || null)
-  const planChanged = JSON.stringify(taskPlanContent(plan ?? undefined)) !== JSON.stringify(taskPlanContent(latest.plan))
-  return { type: 'task.edit', projectId: draft.projectId, id: draft.id, title: merged.title,
-    description: merged.description, dueDate: merged.dueDate || null, ...(planChanged && { plan }),
+  return { ...editTaskCommand(draft.projectId, latest, merged.date || null, merged.checklist, merged.link || null),
+    title: merged.title, description: merged.description,
     ...(draft.destinationProjectId !== draft.projectId && { destinationProjectId: draft.destinationProjectId }) }
 }
 
@@ -279,12 +278,11 @@ async function moveTask(offset: MoveOffset) {
         maxlength="80" required :readonly="busy || archivedEditor" />
       <template v-if="editor.type === 'task'">
         <p v-if="editTask?.completedOn" class="task-completed-date"><time :datetime="editTask.completedOn">{{ t('todos.completedOn', { date: formatDateKey(editTask.completedOn) }) }}</time></p>
-        <SelectField v-model="editor.destinationProjectId" :label="t('todos.projectField')" :options="destinations" :disabled="busy || archivedEditor" />
-        <div class="task-date-pair">
-          <DateTimeField v-model="editor.plannedDate" :label="t('todos.plannedDate')"
-            :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('todos.plannedDate') })" min="0001-01-01" max="9999-12-31" :readonly="busy || archivedEditor" />
-          <DateTimeField v-model="editor.dueDate" :label="t('todos.dueOptional')"
-            :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('todos.dueOptional') })" min="0001-01-01" max="9999-12-31" :readonly="busy || archivedEditor" />
+        <div class="task-field-pair">
+          <SelectField v-model="editor.destinationProjectId" :label="t('todos.projectField')" :options="destinations" :disabled="busy || archivedEditor" truncate />
+          <DateTimeField v-model="editor.date" :label="t('todos.taskDate')"
+            :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('todos.taskDate') })"
+            min="0001-01-01" max="9999-12-31" :readonly="busy || archivedEditor" />
         </div>
         <Disclosure v-model:open="showMore" class="task-more" :summary="t('todos.moreSettings')">
           <div class="task-more-fields">
@@ -341,8 +339,7 @@ async function moveTask(offset: MoveOffset) {
         <dl v-if="editor?.type === 'task' && editTask">
           <dt>{{ t('todos.fieldTitle') }}</dt><dd>{{ editTask.title }}</dd>
           <dt>{{ t('todos.fieldDescription') }}</dt><dd>{{ editTask.description || t('common.none') }}</dd>
-          <dt>{{ t('todos.plannedDate') }}</dt><dd>{{ editTask.plan?.date || t('common.none') }}</dd>
-          <dt>{{ t('todos.dueDate') }}</dt><dd>{{ editTask.dueDate ? formatDateKey(editTask.dueDate) : t('common.none') }}</dd>
+          <dt>{{ t('todos.taskDate') }}</dt><dd>{{ latestDate ? formatDateKey(latestDate) : t('common.none') }}</dd>
           <dt v-if="editTask.plan?.checklist.length">{{ t('todos.checklist') }}</dt>
           <dd v-if="editTask.plan?.checklist.length"><ul><li v-for="item in editTask.plan.checklist" :key="item.id">{{ item.title }} · {{ item.completed ? t('todos.completed') : t('todos.pending') }}</li></ul></dd>
           <dt v-if="editTask.plan?.link">{{ t('todos.link') }}</dt><dd v-if="editTask.plan?.link">{{ editTask.plan.link }}</dd>
@@ -379,8 +376,8 @@ async function moveTask(offset: MoveOffset) {
 .task-checklist legend span { margin-inline-start: 5px; color: var(--zj-muted); }
 .task-checklist ul, .latest-version ul { list-style: none; margin: 0; padding: 0; }
 .task-checklist li { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-block-size: 28px; }
-.task-field-pair, .task-date-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 10px; align-items: start; }
-.task-field-pair > *, .task-date-pair > * { min-inline-size: 0; }
+.task-field-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 10px; align-items: start; }
+.task-field-pair > * { min-inline-size: 0; }
 .checklist-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .checklist-entry input { flex: 1 1 8rem; min-inline-size: 0; }
 .task-link { display: grid; gap: 4px; }

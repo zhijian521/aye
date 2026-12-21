@@ -80,7 +80,7 @@ interface PageContentContext {
 interface WorkspaceContext {
   desktop: boolean
   activePage: Readonly<Ref<string>>
-  navigate: (id: string) => void
+  navigate: (id: string, childId?: string) => void
   enterAgent: (id: string) => void
   alarms: Alarms
   account: Account
@@ -426,6 +426,16 @@ export function createWorkspacePages({
     adminPage.value = destination.view === 'batches' ? 'invites' : destination.view
     adminDestination.value = destination
   }
+  // Keep the default landing pages in the common group and link directly to individual tools.
+  const fantasyShortcuts = [
+    ...fantasyAssistantGroups.flatMap(group => group.items).filter(item =>
+      ![earningsItem.id, toolboxItem.id, 'settings'].includes(item.id)),
+    ...toolboxItems.filter(item => item.id !== maintenanceItem.id),
+  ]
+  const shortcutGroups = [
+    { id: 'fantasy-assistant', get label() { return t('nav.fantasy') }, items: fantasyShortcuts },
+    ...(desktop ? [{ id: 'agent', label: 'Agent', items: [agentAssistant, agentDevelopment, agentServices] }] : []),
+  ]
   const fantasyPage = ref(earningsItem.id)
   watch([activePage, fantasyPage], ([page, child]) => {
     if (page === 'fantasy-assistant' && child === gameRemindersPageId) gameReminders.loadPreferences()
@@ -479,7 +489,7 @@ export function createWorkspacePages({
           openExternal,
         })
         return h(WorkbenchDashboard, {
-          key: workspace?.current.value?.lease, destinations: [calendarItem, ...homeDestinations, projectListItem, notesItem],
+          key: workspace?.current.value?.lease, destinations: [calendarItem, ...homeDestinations, projectListItem, notesItem], shortcutGroups,
           displayName, openExternal, now: homeTasks.now.value, launcher: launcher.value,
           tasks: homeTasks.rows.value, loadingTasks: homeTasks.loading.value, tasksBusy: homeTasks.busy.value,
           taskLoadError: homeTasks.loadError.value, tasksUnavailable: homeTasks.unavailable.value,
@@ -492,7 +502,12 @@ export function createWorkspacePages({
           loadBookmarkIcon: bookmarkIcons.value, importBookmarks: bookmarks.importList,
           session: account.sessionId.value, searchEngine: readSearchEngine().value,
           onNavigate: (id: string) => {
-            if ([projectListItem.id, calendarItem.id, notesItem.id].includes(id)) homePage.value = id
+            if ([projectListItem.id, calendarItem.id, notesItem.id].includes(id)) {
+              homePage.value = id
+              return
+            }
+            const group = shortcutGroups.find(group => group.items.some(item => item.id === id))
+            if (group) navigate(group.id, id)
             else navigate(id)
           },
         }, {

@@ -220,10 +220,10 @@ function activatePage(id: keyof typeof pages, childId?: string) {
   page.value = id
 }
 
-function navigate(id: string) {
+function navigate(id: string, childId?: string) {
   if (!isPageId(id)) return
   if (!floatingOnly.value) prefersSidebar.value = true
-  activatePage(id)
+  activatePage(id, childId)
 }
 
 let brandActivations = 0

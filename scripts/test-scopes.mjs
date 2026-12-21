@@ -10,7 +10,7 @@ const rules = [
   [/^src\/features\/project-todos\/TaskAgenda\.vue$/, ['web:todo-agenda', 'web:home-tasks']],
   [/^src\/features\/project-todos\/transfer\.ts$/, ['web:todos', 'web:calendar', 'web:home-tasks', 'web:habits', 'web:account', 'server', 'windows']],
   [/^src\/features\/project-todos\/desktop-board\.ts$/, ['web:account.sync', 'web:todos', 'web:calendar', 'web:habits', 'web:home-tasks', 'windows']],
-  [/^src\/features\/notes\/note-title\.ts$/, ['web:notes', 'web:home-notes']],
+  [/^src\/features\/notes\/(?:note-title|note-encryption|note-protection)\.ts$/, ['web:notes', 'web:home-notes']],
   [/^src\/features\/account\/service-errors\.ts$/, ['web:full']],
   [/^src\/features\/account\/AccountDialogs\.vue$/, ['web:account']],
   [/^src\/features\/account\/AdminPanel\.vue$/, ['web:admin']],

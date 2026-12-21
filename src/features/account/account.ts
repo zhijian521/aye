@@ -8,7 +8,7 @@ import type { AccountOperation, AccountServiceRequest, AccountServiceTransport }
 import type { ProviderCloudApi } from '../../contracts/agent-provider'
 import type { Bookmark, BookmarksApi } from '../../contracts/bookmarks'
 import type { HabitsCloudApi } from '../../contracts/habits'
-import type { NotesCloudApi } from '../../contracts/notes'
+import type { NoteRecoveryApi, NotesCloudApi } from '../../contracts/notes'
 import type { ProjectBoard, ProjectTask, ProjectTodosArchiveApi, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TaskPlan, TodoArchivePage, TodoArchiveStats, TodoProject } from '../../contracts/project-todos'
 
 type Identity = { id: string; username: string; nickname: string; avatar: string | null; role: 'member' | 'admin' }
@@ -30,6 +30,7 @@ const operations = {
   archiveCompletedTodos: ['POST', 'project-todos/archive'], restoreArchivedTodo: ['POST', 'project-todos/archive/restore'],
   readHabits: ['GET', 'habits'], updateHabits: ['POST', 'habits'],
   readHabitChanges: ['GET', 'habits/changes'], updateHabitChanges: ['POST', 'habits/changes'],
+  createNoteRecovery: ['POST', 'notes/recovery/create'], openNoteRecovery: ['POST', 'notes/recovery/open'],
   readNotesCatalog: ['GET', 'notes/catalog'], readNoteBody: ['GET', 'notes/body'],
   storeNoteBody: ['POST', 'notes/body'], updateNotesCatalog: ['POST', 'notes/catalog'],
   readBookmarks: ['GET', 'bookmarks'], updateBookmarks: ['POST', 'bookmarks'],
@@ -245,6 +246,8 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     if (status === 404 && operation === 'exchangeTodos') throw new AccountHttpError(status, t('todos.archiveUnavailable'))
     if (status === 404 && operation === 'readProjectTodos') throw new AccountHttpError(status, t('account.tasksUnsupported'))
     if (status === 404 && operation === 'readHabits') throw new Error(t('account.habitsUnsupported'))
+    if (status === 404 && (operation === 'createNoteRecovery' || operation === 'openNoteRecovery'))
+      throw new Error(t('notes.recoveryDisabled'))
     if (status === 404 && operation === 'readNotesCatalog') throw new Error(t('account.notesUnsupported'))
     if (status < 200 || status >= 300) throw new AccountHttpError(status, serviceErrorText(status, operation, data))
     return data
@@ -345,6 +348,13 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
       save: (revision, habits) => request('updateHabits', { body: { revision, habits } }, generation),
     }
   }
+  function noteRecovery(generation: number): NoteRecoveryApi {
+    return {
+      create: () => request('createNoteRecovery', { body: {} }, generation),
+      open: (ticket, password) => request('openNoteRecovery', { body: { ticket, password } }, generation),
+    }
+  }
+
   function notes(generation: number): NotesCloudApi {
     return {
       readCatalog: () => request('readNotesCatalog', {}, generation),
@@ -393,7 +403,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
         pull: cursor => request('exchangeTodos', { body: { pull: cursor } }, generation),
       }
     },
-    habits, notes, bookmarks, bookmarkIcon, agentProviders,
+    habits, notes, noteRecovery, bookmarks, bookmarkIcon, agentProviders,
     async testService(input: string) {
       const origin = normalizeOrigin(input)
       const { status, data } = await send<{ service?: string; apiVersion?: number; status?: string }>({ origin, operation: 'health' })

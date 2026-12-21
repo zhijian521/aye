@@ -6,6 +6,7 @@ import type { NotesEntry } from '../../contracts/notes'
 import type { NotesWorkspace } from './notes-workspace'
 import type { NotesConflictSide } from './notes-data'
 import { titleWithSuffix } from './note-title'
+import { isEncrypted } from './note-encryption'
 import { readBody } from './notes-storage'
 
 const props = defineProps<{ workspace: NotesWorkspace }>()
@@ -41,7 +42,8 @@ async function compare(id: string, mine?: NotesEntry, theirs?: NotesEntry) {
       mine?.hash ? readBody(mine.hash) : Promise.resolve(mine ? t('notes.folder') : t('notes.missingFromVersion')),
       theirs?.hash ? props.workspace.sync.readRemoteBody(theirs.hash) : Promise.resolve(theirs ? t('notes.folder') : t('notes.missingFromVersion')),
     ])
-    if (request === compareRequest) comparison.value = { id, mine: left, theirs: right }
+    const preview = (body: string) => isEncrypted(body) ? t('notes.encrypted') : body
+    if (request === compareRequest) comparison.value = { id, mine: preview(left), theirs: preview(right) }
   } catch (cause) {
     if (request === compareRequest) comparisonError.value = cause instanceof Error ? cause.message : t('notes.readFailed')
   } finally {

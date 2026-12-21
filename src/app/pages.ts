@@ -405,7 +405,12 @@ export function createWorkspacePages({
   const notesWorkspace = createNotesWorkspace(notesActive, computed(() => {
     const session = moduleSession(workspace, projectSync.session.value, 'notes')
     if (session) return { owner: session.owner, generation: session.session }
-  }), account.notes, homeActive, workspace)
+  }), account.notes, homeActive, computed(() => {
+    const owner = account.user.value && account.workspaceOwner.value
+    return owner ? { owner, api: account.noteRecovery(account.sessionId.value) } : undefined
+  }), workspace)
+  // Signing out must also lock notes when sync was already paused.
+  watch(projectSync.session, () => notesWorkspace.access.clear())
   const recentNotes = computed(() => notesWorkspace.live.value.filter(item => item.kind === 'document')
     .sort((a, b) => b.updatedAt - a.updatedAt))
   function openNote(id?: string) {

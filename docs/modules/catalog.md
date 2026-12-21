@@ -176,7 +176,7 @@
 ## notes.editor · 笔记编辑与预览
 
 - [docs/modules/notes.md](notes.md)
-- 入口 · [src/features/notes/MarkdownEditor.vue](../../src/features/notes/MarkdownEditor.vue) · [src/features/notes/use-note-editor.ts](../../src/features/notes/use-note-editor.ts) · [src/features/notes/live-markdown.ts](../../src/features/notes/live-markdown.ts) · [src/features/notes/editor-phrases.ts](../../src/features/notes/editor-phrases.ts)
+- 入口 · [src/features/notes/MarkdownEditor.vue](../../src/features/notes/MarkdownEditor.vue) · [src/features/notes/NotePasswordForm.vue](../../src/features/notes/NotePasswordForm.vue) · [src/features/notes/NotePinField.vue](../../src/features/notes/NotePinField.vue) · [src/features/notes/use-note-editor.ts](../../src/features/notes/use-note-editor.ts) · [src/features/notes/live-markdown.ts](../../src/features/notes/live-markdown.ts) · [src/features/notes/editor-phrases.ts](../../src/features/notes/editor-phrases.ts)
 - 快测 · `@notes.editor`
 - 指定模块验证 · `web:notes.editor`
 - 验证输入、预览、切页保存与恢复。
@@ -192,7 +192,7 @@
 ## notes.sync · 笔记存储与同步
 
 - [docs/modules/notes.md](notes.md) · [docs/standards/local-first.md](../standards/local-first.md)
-- 入口 · [src/features/notes/NotesSyncDialog.vue](../../src/features/notes/NotesSyncDialog.vue) · [src/features/notes/notes-storage.ts](../../src/features/notes/notes-storage.ts) · [src/features/notes/notes-sync.ts](../../src/features/notes/notes-sync.ts) · [src/features/notes/notes-data.ts](../../src/features/notes/notes-data.ts)
+- 入口 · [src/features/notes/NotesSyncDialog.vue](../../src/features/notes/NotesSyncDialog.vue) · [src/features/notes/note-encryption.ts](../../src/features/notes/note-encryption.ts) · [src/features/notes/note-protection.ts](../../src/features/notes/note-protection.ts) · [src/features/notes/notes-storage.ts](../../src/features/notes/notes-storage.ts) · [src/features/notes/notes-sync.ts](../../src/features/notes/notes-sync.ts) · [src/features/notes/notes-data.ts](../../src/features/notes/notes-data.ts)
 - 快测 · `@notes.sync`
 - 指定模块验证 · `web:notes`、`web:home-notes`
 - 关联模块 · home-notes、account.sync、account.service

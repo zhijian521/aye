@@ -97,6 +97,8 @@ JSON 请求失败时返回 `{ "error": "可展示的原因", "code": "错误码"
 | GET / POST habits | 兼容旧版的完整快照。POST 提交 `revision`、`habits`，返回 `status`、`board`。 |
 | GET / POST habits/changes | 当前账号的分页增量；GET 可带 `since`、`through`、`offset`，POST 带 `revision`、`changes`。 |
 | GET / POST notes/catalog | 当前账号的笔记目录。GET 返回 `revision`、`entries`。POST 提交同样结构，返回 `status`、`catalog`。 |
+| POST notes/recovery/create | 已登录用户提交 `{}`，返回一次生成的随机恢复密钥 `key` 和当前账号专属的密封票据 `ticket`。 |
+| POST notes/recovery/open | 提交 `ticket` 和当前账号登录密码 `password`，通过会话、账号和密码验证后返回 `key`。 |
 | GET / POST notes/body | GET 用 `?hash=` 查询正文，返回 `markdown`。POST 传 `hash`、`markdown` 暂存正文，返回 `status: "saved"`。 |
 | GET / POST agent/providers | 读取和保存当前账号的 [Agent 供应商配置](#agent-供应商配置)。 |
 | GET / POST bookmarks | 返回当前账号的 `bookmarks`。POST 提交 `changes`，保存后返回最新列表。 |
@@ -176,6 +178,10 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 旧版 `/habits` 保留 240 KiB 快照上限。已转换的账号从相同数据重建快照；超过旧版容量时读写返回 413，不截断和覆盖。已转换账号的两种写入接口都拒绝恢复已删除的习惯；普通的新增、编辑和打卡仍使用原协议。新版客户端仅在增量接口不存在（HTTP 404）时回退旧协议。
 
 ### 笔记文档
+
+账号笔记找回无需新增数据库迁移。上线前在服务端安全生成 32 个随机字节，编码为 64 位十六进制，配置到 `AYE_NOTE_RECOVERY_KEY` 并重启服务。所有实例使用同一值，单独加密备份，禁止放入前端、仓库、日志或请求跟踪。迁移和重启保留原值。丢失或直接更换主密钥后，旧票据无法找回，只能用原笔记密码打开后重新设密。未配置时两个恢复接口返回 503，已有笔记读写不受影响。
+
+客户端只通过安全连接请求密钥。六位笔记密码不发往服务端。每次设密生成独立的恢复密钥，服务端以 AES-256-GCM 和会话账号 ID 封装成票据，票据随笔记密文同步。拥有主密钥和对应密文的人员可以恢复笔记，请严格限制主密钥访问权限。找回时登录密码错误或票据不匹配返回 403。单进程按账号记录最近一分钟的失败，连续三次密码错误后冻结 60 秒并返回 429。每个恢复接口另按来源 IP 每分钟限 12 次，多实例应在网关统一限流。
 
 `005_notes.sql` 创建目录表，`006_note_bodies.sql` 创建正文表。两表都按登录账号隔离，管理接口不提供正文或目录读取。每次写入都在事务中重新检查会话。首次读取目录返回修订号 `0` 和空数组。
 

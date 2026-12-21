@@ -29,6 +29,8 @@ const messages = {
   archived_task_in_board: 'errors.archived_task_in_board',
   bookmark_count_limit: 'errors.bookmark_count_limit',
   bookmark_storage_full: 'errors.bookmark_storage_full',
+  note_recovery_disabled: 'notes.recoveryDisabled',
+  note_recovery_invalid: 'notes.recoveryInvalid',
   note_duplicate_ids: 'errors.note_duplicate_ids',
   note_invalid_tree: 'errors.note_invalid_tree',
   note_body_missing: 'errors.note_body_missing',

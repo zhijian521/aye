@@ -90,6 +90,8 @@ test('feature-local files only select their own tests', () => {
     ['src/features/project-todos/TodoArchiveDialog.vue', 'todos.archive'],
     ['src/features/project-todos/use-today-tasks.ts', 'home-tasks'],
     ['src/features/notes/NotesPage.vue', 'notes'],
+    ['src/features/notes/NotePasswordForm.vue', 'notes.editor'],
+    ['src/features/notes/NotePinField.vue', 'notes.editor'],
     ['src/features/fantasy-assistant/characters/CharacterProfileCard.vue', 'fantasy.characters'],
     ['src/features/fantasy-assistant/characters/CharacterMetricReading.vue', 'fantasy.characters'],
     ['src/features/fantasy-assistant/tools/AlarmPage.vue', 'fantasy.alarm'],
@@ -149,6 +151,8 @@ test('expands shared task and note data to the consumers and both sides of the A
     assert.deepEqual(selectChecks([`src/features/project-todos/${sharedForm}`]).web, ['calendar', 'home-tasks', 'todos'])
   }
 
+  assert.deepEqual(selectChecks(['src/features/notes/note-protection.ts']).web, ['home-notes', 'notes'])
+  assert.deepEqual(selectChecks(['src/features/notes/note-encryption.ts']).web, ['home-notes', 'notes'])
   const notes = selectChecks(['src/features/notes/notes-data.ts', 'src/contracts/notes.ts'])
   assert.deepEqual(notes.web, ['home-notes', 'notes'])
   assert.equal(notes.server, true)
@@ -161,6 +165,7 @@ test('server module files select their client consumers', () => {
   for (const [path, modules] of [
     ['server/src/modules/project-todos/routes.ts', ['calendar', 'home-tasks', 'todos']],
     ['server/src/modules/project-todos/repository.ts', ['calendar', 'home-tasks', 'todos']],
+    ['server/src/modules/notes/recovery.ts', ['home-notes', 'notes']],
     ['server/src/modules/notes/routes.ts', ['home-notes', 'notes']],
     ['server/src/modules/notes/maintenance.ts', ['home-notes', 'notes']],
     ['server/src/modules/agent-providers/routes.ts', ['agent']],

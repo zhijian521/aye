@@ -15,6 +15,11 @@ export interface NotesCatalog {
   entries: NotesEntry[]
 }
 
+export interface NoteRecoveryApi {
+  create: () => Promise<{ ticket: string; key: string }>
+  open: (ticket: string, password: string) => Promise<{ key: string }>
+}
+
 export interface NotesCloudApi {
   readCatalog: () => Promise<NotesCatalog>
   readBody: (hash: string) => Promise<{ markdown: string }>

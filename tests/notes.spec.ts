@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createHash, randomUUID } from 'node:crypto'
+import { createCipheriv, createHash, pbkdf2Sync, randomBytes, randomUUID } from 'node:crypto'
 import type { NotesCatalog, NotesEntry } from '../src/contracts/notes'
 
 const notes = (page: Page) => page.getByRole('region', { name: '笔记工作区', exact: true })
@@ -793,4 +793,458 @@ test('a delayed notes response cannot replace the next account library', { tag: 
   await expect(side(page).getByRole('button', { name: '新账号笔记', exact: true })).toBeVisible()
   await expect(side(page).getByRole('button', { name: '旧账号笔记', exact: true })).toHaveCount(0)
   expect(bodyReads).toEqual([second.hash])
+})
+
+const notePassword = '012345'
+const privateText = '这段正文只能在解锁后出现'
+
+async function protectNote(page: Page) {
+  await openNotes(page)
+  await notes(page).getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新建文档', exact: true }).press('Enter')
+  await edit(page, privateText)
+  await action(page, '加密笔记')
+  const dialog = page.getByRole('dialog', { name: '加密笔记' })
+  await dialog.getByLabel('笔记密码').fill(notePassword)
+  await dialog.getByLabel('确认密码').fill(notePassword)
+  await dialog.getByRole('button', { name: '加密笔记' }).press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect(notes(page).getByRole('button', { name: '解锁笔记' })).toBeVisible()
+  await expect(editor(page)).toHaveCount(0)
+}
+
+async function unlockNote(page: Page, duration = '仅本次', password = notePassword) {
+  const form = notes(page).locator('.locked-note')
+  await form.getByLabel('笔记密码').fill(password)
+  await form.getByRole('radio', { name: duration, exact: true }).press('Space')
+  await form.getByRole('button', { name: '解锁笔记' }).press('Enter')
+}
+
+async function noteRecords(page: Page, store: 'bodies' | 'drafts') {
+  return page.evaluate(name => new Promise<string[]>((resolve, reject) => {
+    const open = indexedDB.open('aye.notes')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const request = db.transaction(name).objectStore(name).getAll()
+      db.close()
+      request.onerror = () => reject(request.error)
+      request.onsuccess = () => resolve(request.result.map(item => typeof item === 'string' ? item : item.markdown))
+    }
+  }), store)
+}
+
+test('six PIN cells accept leading zeroes, restrict input and enforce a rolling cooldown across reloads', {
+  tag: ['@notes.editor', '@notes.sync'],
+}, async ({ page }) => {
+  await protectNote(page)
+  await page.clock.install()
+  const field = notes(page).getByLabel('笔记密码')
+  await expect(notes(page).locator('.cell')).toHaveCount(6)
+  await field.pressSequentially('0a12')
+  await field.press('Backspace')
+  await expect(field).toHaveValue('01')
+  await field.press('Enter')
+  await expect(notes(page).getByRole('alert')).toContainText('6 位数字')
+  const fail = async () => {
+    await unlockNote(page, '仅本次', '345678')
+    await expect(field).toHaveValue('')
+  }
+  await fail()
+  await page.clock.fastForward(61000)
+  await fail()
+  await fail()
+  await expect(field).toBeEnabled()
+  await unlockNote(page)
+  await expect(editor(page)).toBeVisible()
+  await notes(page).getByRole('button', { name: '立即锁定' }).press('Enter')
+  for (let i = 0; i < 3; i++) await fail()
+  await expect(field).toBeDisabled()
+  await expect(notes(page).getByRole('alert')).toContainText('秒后再试')
+  await openNotes(page)
+  await expect(field).toBeDisabled()
+  await page.clock.fastForward(61000)
+  await expect(field).toBeEnabled()
+  await field.evaluate(el => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', '012 345')
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }))
+  })
+  await expect(field).toHaveValue(notePassword)
+  await field.press('Enter')
+  await expect(editor(page)).toContainText(privateText)
+})
+
+test('local recovery is cancellable, survives reload and requires 72 hours before a one-time reset', {
+  tag: ['@notes.editor', '@notes.sync'],
+}, async ({ page }) => {
+  await protectNote(page)
+  await page.clock.install()
+  const button = (name: string) => notes(page).getByRole('button', { name, exact: true })
+  await button('忘记密码？').press('Enter')
+  await button('申请强制解锁').press('Enter')
+  await expect(notes(page).locator('output')).toBeVisible()
+  await button('取消解锁申请').press('Enter')
+  await button('申请强制解锁').press('Enter')
+  await expect(notes(page).locator('output')).toBeVisible()
+  await button('返回密码解锁').press('Enter')
+  await unlockNote(page)
+  await expect(editor(page)).toBeVisible()
+  await button('立即锁定').press('Enter')
+  await button('忘记密码？').press('Enter')
+  await button('申请强制解锁').press('Enter')
+  await expect(notes(page).locator('output')).toBeVisible()
+  await page.clock.fastForward(71 * 3600000)
+  await openNotes(page)
+  await button('查看解锁申请').press('Enter')
+  await expect(notes(page).locator('output')).toBeVisible()
+  await expect(button('解锁并重设密码')).toHaveCount(0)
+  await page.clock.fastForward(3601000)
+  await button('解锁并重设密码').press('Enter')
+  const dialog = page.getByRole('dialog', { name: '修改笔记密码' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByLabel('当前密码')).toHaveCount(0)
+  await dialog.getByLabel('新密码').fill('457890')
+  await dialog.getByLabel('确认密码').fill('457890')
+  await dialog.getByRole('button', { name: '修改笔记密码' }).press('Enter')
+  await expect(dialog).toBeHidden()
+  await unlockNote(page, '仅本次', '457890')
+  await expect(editor(page)).toContainText(privateText)
+})
+
+test('legacy encrypted notes keep their original password and gain recovery on PIN change', {
+  tag: ['@notes.editor', '@notes.sync'],
+}, async ({ page }) => {
+  const salt = randomBytes(16)
+  const iv = randomBytes(12)
+  const password = 'original passphrase'
+  const header = 'aye:encrypted-note:1:once:' + salt.toString('base64') + ':'
+  const cipher = createCipheriv('aes-256-gcm', pbkdf2Sync(password, salt, 600000, 32, 'sha256'), iv)
+  cipher.setAAD(Buffer.from(header))
+  const data = Buffer.concat([cipher.update(privateText), cipher.final(), cipher.getAuthTag()])
+  const text = header + iv.toString('base64') + ':' + data.toString('base64')
+  await openNotes(page)
+  await action(page, '导入 Markdown')
+  const modal = page.getByRole('dialog', { name: '导入 Markdown' })
+  await modal.locator('input[type=file]').setInputFiles({ name: 'legacy.md', mimeType: 'text/markdown', buffer: Buffer.from(text) })
+  await modal.getByRole('button', { name: '确认' }).press('Enter')
+  await expect(notes(page).getByText(/请用原密码解锁/)).toBeVisible()
+  await unlockNote(page, '仅本次', password)
+  await expect(editor(page)).toContainText(privateText)
+  await action(page, '修改笔记密码')
+  const dialog = page.getByRole('dialog', { name: '修改笔记密码' })
+  await dialog.getByLabel('当前密码').fill(password)
+  await dialog.getByLabel('新密码').fill(notePassword)
+  await dialog.getByLabel('确认密码').fill(notePassword)
+  await dialog.getByRole('button', { name: '修改笔记密码' }).press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect(notes(page).getByRole('button', { name: '忘记密码？' })).toBeVisible()
+  await unlockNote(page)
+  await expect(editor(page)).toContainText(privateText)
+})
+
+test('encrypted notes keep previews, backups and autosaved drafts private across reloads', {
+  tag: ['@notes.editor', '@notes.sync', '@home-notes'],
+}, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await protectNote(page)
+  const [sealed] = await noteRecords(page, 'bodies')
+  expect(sealed).toMatch(/^aye:encrypted-note:2:once:/)
+  expect(sealed).not.toContain(privateText)
+  expect(sealed).not.toContain(notePassword)
+  await unlockNote(page, '仅本次', '999999')
+  await expect(notes(page).getByRole('alert')).toContainText('密码不正确')
+  await expect(editor(page)).toHaveCount(0)
+  await unlockNote(page)
+  await expect(editor(page)).toContainText(privateText)
+  await action(page, '导出 Markdown')
+  const confirm = page.getByRole('dialog', { name: '导出 Markdown' })
+  await expect(confirm).toContainText('没有密码保护')
+  await confirm.press('Escape')
+  const [download] = await Promise.all([page.waitForEvent('download'), action(page, '导出整库备份')])
+  const chunks: Buffer[] = []
+  for await (const chunk of (await download.createReadStream())!) chunks.push(chunk)
+  const backup = Buffer.concat(chunks).toString()
+  expect(backup).toContain(sealed)
+  expect(backup).not.toContain(privateText)
+  expect(backup).not.toContain(notePassword)
+  await page.getByRole('button', { name: '首页', exact: true }).press('Enter')
+  await expect(page.getByText('笔记已加密', { exact: true })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText(privateText)
+  await page.getByRole('button', { name: '笔记文档', exact: true }).press('Enter')
+  await page.clock.install()
+  await unlockNote(page)
+  await expect(editor(page)).toBeFocused()
+  await editor(page).fill('草稿保密内容')
+  await page.clock.runFor(170)
+  await expect.poll(() => noteRecords(page, 'drafts')).toEqual([expect.stringMatching(/^aye:encrypted-note:/)])
+  await openNotes(page)
+  await unlockNote(page)
+  await notes(page).getByRole('button', { name: '恢复草稿' }).press('Enter')
+  await expect(editor(page)).toContainText('草稿保密内容')
+  await notes(page).getByRole('button', { name: '立即锁定' }).press('Enter')
+  await unlockNote(page)
+  await expect(editor(page)).toContainText('草稿保密内容')
+  await expect.poll(() => noteRecords(page, 'drafts')).toEqual([])
+})
+
+test('note access expires while editing, survives navigation only when timed and supports password changes', {
+  tag: ['@notes.editor', '@notes.sync'],
+}, async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 640 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await protectNote(page)
+  await page.clock.install()
+  await unlockNote(page, '15 分钟')
+  await expect(editor(page)).toContainText(privateText)
+  await page.getByRole('button', { name: '首页', exact: true }).press('Enter')
+  await expect(notes(page)).toHaveCount(0)
+  await page.clock.fastForward(14 * 60000)
+  await page.getByRole('button', { name: '笔记文档', exact: true }).press('Enter')
+  await expect(editor(page)).toContainText(privateText)
+  await editor(page).fill('过期前最后输入的内容')
+  await page.clock.fastForward(60000)
+  await expect(editor(page)).toHaveCount(0)
+  await unlockNote(page)
+  await expect(editor(page)).toContainText('过期前最后输入的内容')
+  await action(page, '修改笔记密码')
+  const dialog = page.getByRole('dialog', { name: '修改笔记密码' })
+  await dialog.getByLabel('当前密码').fill(notePassword)
+  await dialog.getByLabel('新密码').fill('678901')
+  await dialog.getByLabel('确认密码').fill('678901')
+  await dialog.getByRole('radio', { name: '30 分钟' }).press('Space')
+  await dialog.getByRole('button', { name: '修改笔记密码' }).press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect(notes(page).getByRole('radio', { name: '30 分钟' })).toBeChecked()
+  await unlockNote(page)
+  await expect(notes(page).getByRole('alert')).toContainText('密码不正确')
+  await unlockNote(page, '30 分钟', '678901')
+  await expect(editor(page)).toContainText('过期前最后输入的内容')
+  await page.clock.fastForward(30 * 60000)
+  await expect(editor(page)).toHaveCount(0)
+  await unlockNote(page, '仅本次', '678901')
+  await expect(editor(page)).toBeVisible()
+  await action(page, '解除加密')
+  const remove = page.getByRole('dialog', { name: '解除加密' })
+  await remove.getByLabel('当前密码').fill('678901')
+  await remove.getByRole('button', { name: '解除加密' }).press('Enter')
+  await expect(remove).toBeHidden()
+  await openNotes(page)
+  await expect(editor(page)).toContainText('过期前最后输入的内容')
+  expect(await noteRecords(page, 'bodies')).toEqual(['过期前最后输入的内容'])
+})
+
+test('desktop notes keep the workspace body encrypted when navigating and saving', {
+  tag: ['@notes.sync', '@notes.editor'],
+}, async ({ page }) => {
+  await page.addInitScript(() => {
+    const objects = new Map<string, { version: number; data: unknown }>()
+    Object.assign(window, {
+      isTauri: true, testWorkspace: true,
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+        transformCallback: () => 1,
+        invoke: async (command: string, args: { request: { op: string; kind: string; data: unknown; version: number } }) => {
+          if (command !== 'workspace_data') return command === 'plugin:event|listen' ? 1 : false
+          const req = args.request
+          if (req.op === 'select') return { id: 'guest', lease: 'guest', owner: null, settings: {}, imported: ['board'] }
+          if (req.op === 'readObject') return structuredClone(objects.get(req.kind) ?? null)
+          if (req.op === 'writeObject') {
+            objects.set(req.kind, { data: structuredClone(req.data), version: req.version + 1 })
+            if (req.kind === 'notes') Object.assign(window, { storedNotes: req.data })
+            return req.version + 1
+          }
+          if (req.op === 'board') return { revision: 1, projects: [] }
+          if (req.op === 'archive') return 0
+          return null
+        },
+      },
+    })
+  })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openNotes(page)
+  await notes(page).getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新建文档', exact: true }).press('Enter')
+  await expect(editor(page)).toBeFocused()
+  await rename(page, '个人笔记')
+  await action(page, '加密笔记')
+  const dialog = page.getByRole('dialog', { name: '加密笔记' })
+  await dialog.getByLabel('笔记密码').fill(notePassword)
+  await dialog.getByLabel('确认密码').fill(notePassword)
+  await dialog.getByRole('button', { name: '加密笔记' }).press('Enter')
+  await expect(dialog).toBeHidden()
+  await unlockNote(page)
+  await editor(page).fill(privateText)
+  await page.getByRole('button', { name: '首页', exact: true }).press('Enter')
+  await expect(page.getByText('笔记已加密', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '笔记文档', exact: true }).press('Enter')
+  await unlockNote(page)
+  await expect(editor(page)).toContainText(privateText)
+  const snapshot = await page.evaluate(() => JSON.stringify((window as Window & { storedNotes?: unknown }).storedNotes))
+  expect(snapshot).toContain('aye:encrypted-note:2:')
+  expect(snapshot).not.toContain(notePassword)
+  expect(snapshot).not.toContain(privateText)
+})
+
+test('a fresh client can sync and unlock a note without sending its password or plaintext', {
+  tag: ['@notes.sync', '@notes.editor'],
+}, async ({ page, browser }) => {
+  let catalog: NotesCatalog = { revision: 0, entries: [] }
+  const bodies = new Map<string, string>()
+  const uploads: string[] = []
+  const escrow = { ticket: randomBytes(60).toString('base64url'), key: randomBytes(32).toString('base64') }
+  let available = false
+  async function signIn(client: Page) {
+    await client.route('**/api/v1/login', route => route.fulfill({
+      json: { token: 'a'.repeat(43), user: { id: 'notes-user', username: 'notes', nickname: '云笔记测试', role: 'member' } },
+    }))
+    await client.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
+    await client.route('**/api/v1/notes/**', route => {
+      const request = route.request()
+      const url = new URL(request.url())
+      if (url.pathname.endsWith('/recovery/create')) {
+        expect(request.postDataJSON()).toEqual({})
+        if (!available) return route.fulfill({ status: 503, json: { code: 'note_recovery_disabled' } })
+        return route.fulfill({ json: escrow })
+      }
+      if (url.pathname.endsWith('/recovery/open')) {
+        const { ticket, password } = request.postDataJSON()
+        expect(ticket).toBe(escrow.ticket)
+        if (password !== 'fixture-password') return route.fulfill({ status: 403, json: { code: 'invalid_credentials' } })
+        return route.fulfill({ json: { key: escrow.key } })
+      }
+      if (request.method() !== 'GET') uploads.push(request.postData() ?? '')
+      if (url.pathname.endsWith('/body')) {
+        if (request.method() === 'GET') return route.fulfill({ json: { markdown: bodies.get(url.searchParams.get('hash')!) } })
+        const { hash, markdown } = request.postDataJSON()
+        expect(hash).toBe(createHash('sha256').update(markdown).digest('hex'))
+        bodies.set(hash, markdown)
+        return route.fulfill({ json: { status: 'saved' } })
+      }
+      if (request.method() === 'GET') return route.fulfill({ json: catalog })
+      catalog = { revision: catalog.revision + 1, entries: request.postDataJSON().entries }
+      return route.fulfill({ json: { status: 'saved', catalog } })
+    })
+    await client.getByRole('button', { name: '账号登录', exact: true }).press('Enter')
+    const dialog = client.getByRole('dialog', { name: 'Aye App' })
+    await dialog.getByLabel('用户名').fill('notes')
+    await dialog.getByLabel('密码').fill('fixture-password')
+    await dialog.getByRole('button', { name: '登录工作台' }).press('Enter')
+    await expect(dialog).toBeHidden()
+  }
+  await protectNote(page)
+  await signIn(page)
+  await expect.poll(() => catalog.entries.length).toBe(1)
+  await unlockNote(page)
+  await editor(page).fill(privateText + '已更新')
+  await editor(page).press('Control+s')
+  await expect.poll(() => catalog.revision).toBe(2)
+  expect(bodies.size).toBe(2)
+  for (const body of bodies.values()) expect(body).toMatch(/^aye:encrypted-note:2:/)
+  await notes(page).getByRole('button', { name: '立即锁定' }).press('Enter')
+  await notes(page).getByRole('button', { name: '忘记密码？' }).press('Enter')
+  await expect(notes(page).getByText(/这篇笔记加密后才加入账号空间/)).toBeVisible()
+  await notes(page).getByRole('button', { name: '返回密码解锁' }).press('Enter')
+  await unlockNote(page)
+  await expect(editor(page)).toBeVisible()
+  await action(page, '修改笔记密码')
+  const change = page.getByRole('dialog', { name: '修改笔记密码' })
+  await change.getByLabel('当前密码').fill(notePassword)
+  await change.getByLabel('新密码').fill('002233')
+  await change.getByLabel('确认密码').fill('002233')
+  await change.getByRole('button', { name: '修改笔记密码' }).press('Enter')
+  await expect(change.getByRole('alert')).toContainText('尚未启用')
+  available = true
+  await change.getByLabel('当前密码').fill(notePassword)
+  await change.getByRole('button', { name: '修改笔记密码' }).press('Enter')
+  await expect(change).toBeHidden()
+  await expect.poll(() => catalog.revision).toBe(3)
+  expect(uploads.join('')).not.toContain(privateText)
+  expect(uploads.join('')).not.toContain(notePassword)
+  expect(uploads.join('')).not.toContain(escrow.key)
+  expect(uploads.join('')).toContain(escrow.ticket)
+  await page.getByRole('button', { name: /我的账号：/ }).press('Enter')
+  await page.getByRole('button', { name: '退出登录' }).press('Enter')
+  await expect(page.getByRole('button', { name: '账号登录', exact: true }).first()).toBeVisible()
+  await openNotes(page)
+  await notes(page).getByRole('button', { name: '忘记密码？' }).press('Enter')
+  await expect(notes(page).getByText(/请登录加密时使用的原账号/)).toBeVisible()
+  await expect(notes(page).getByRole('button', { name: '申请强制解锁' })).toHaveCount(0)
+
+  const other = await browser.newPage({ baseURL: new URL(page.url()).origin })
+  try {
+    await openNotes(other)
+    await signIn(other)
+    await side(other).getByRole('button', { name: '无标题', exact: true }).press('Enter')
+    await expect(editor(other)).toHaveCount(0)
+    await unlockNote(other, '仅本次', '002233')
+    await expect(editor(other)).toContainText(privateText + '已更新')
+    await notes(other).getByRole('button', { name: '立即锁定' }).press('Enter')
+    await notes(other).getByRole('button', { name: '忘记密码？' }).press('Enter')
+    const field = notes(other).getByLabel('账号登录密码')
+    await field.fill('wrong')
+    await field.press('Enter')
+    await expect(notes(other).getByRole('alert')).toBeVisible()
+    await expect(editor(other)).toHaveCount(0)
+    await field.fill('fixture-password')
+    await field.press('Enter')
+    const reset = other.getByRole('dialog', { name: '修改笔记密码' })
+    await expect(reset).toBeVisible()
+    await reset.press('Escape')
+    await expect(editor(other)).toContainText(privateText + '已更新')
+  } finally { await other.close() }
+})
+
+test('encryption refuses to strand another window’s plaintext draft', {
+  tag: ['@notes.sync', '@notes.editor'],
+}, async ({ page, context }) => {
+  await openNotes(page)
+  await notes(page).getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新建文档', exact: true }).press('Enter')
+  await edit(page, privateText)
+  const other = await context.newPage()
+  await openNotes(other)
+  await expect(editor(other)).toContainText(privateText)
+  await other.clock.install()
+  await other.clock.pauseAt(new Date(Date.now() + 2000))
+  await editor(other).fill('尚未保存的草稿')
+  await other.clock.runFor(160)
+  await expect.poll(() => noteRecords(page, 'drafts')).toEqual(['尚未保存的草稿'])
+  await action(page, '加密笔记')
+  const dialog = page.getByRole('dialog', { name: '加密笔记' })
+  await dialog.getByLabel('笔记密码').fill(notePassword)
+  await dialog.getByLabel('确认密码').fill(notePassword)
+  await dialog.getByRole('button', { name: '加密笔记' }).press('Enter')
+  await expect(dialog.getByRole('alert')).toContainText('其他本机草稿')
+  expect(await noteRecords(page, 'bodies')).toEqual([privateText])
+  expect(await noteRecords(page, 'drafts')).toEqual(['尚未保存的草稿'])
+})
+
+test('auto-lock keeps a sealed recovery draft in the window while local writes fail', {
+  tag: ['@notes.editor', '@notes.sync'],
+}, async ({ page }) => {
+  await protectNote(page)
+  await page.clock.install()
+  await unlockNote(page, '15 分钟')
+  await expect(editor(page)).toBeVisible()
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === 'drafts') throw new DOMException('Full', 'QuotaExceededError')
+      return put.apply(this, args)
+    }
+    Object.assign(window, { resumeWrites: () => { IDBObjectStore.prototype.put = put } })
+  })
+  await editor(page).fill('存储异常时的最新输入')
+  await page.clock.fastForward(15 * 60000)
+  await expect(editor(page)).toHaveCount(0)
+  await expect(notes(page).getByText(/加密草稿暂存在此窗口/)).toBeVisible()
+  await expect(notes(page)).not.toContainText('存储异常时的最新输入')
+  await page.evaluate(() => Reflect.get(window, 'resumeWrites')())
+  await unlockNote(page)
+  await notes(page).getByRole('button', { name: '恢复草稿' }).press('Enter')
+  await expect(editor(page)).toContainText('存储异常时的最新输入')
+  await expect(notes(page).getByText(/加密草稿暂存在此窗口/)).toHaveCount(0)
+  await editor(page).press('Control+s')
+  await expect.poll(() => noteRecords(page, 'drafts')).toEqual([])
+  await openNotes(page)
+  await unlockNote(page)
+  await expect(editor(page)).toContainText('存储异常时的最新输入')
 })

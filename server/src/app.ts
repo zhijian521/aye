@@ -13,6 +13,7 @@ import { adminRoutes } from './modules/admin/routes.js'
 import { agentProviderRoutes } from './modules/agent-providers/routes.js'
 import { bookmarkRoutes } from './modules/bookmarks/routes.js'
 import { habitRoutes } from './modules/habits/routes.js'
+import { noteRecoveryRoutes } from './modules/notes/recovery.js'
 import { noteRoutes } from './modules/notes/routes.js'
 import { projectTodoRoutes } from './modules/project-todos/routes.js'
 
@@ -76,6 +77,7 @@ export async function buildApp(
   await app.register(projectTodoRoutes, options)
   await app.register(habitRoutes, options)
   await app.register(noteRoutes, options)
+  await app.register(noteRecoveryRoutes, { ...options, master: config.noteRecoveryKey })
   await app.register(bookmarkRoutes, { ...options, bookmarkDnsOverHttps: config.bookmarkDnsOverHttps })
   await app.register(agentProviderRoutes, options)
   await app.register(adminRoutes, {

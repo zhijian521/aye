@@ -118,6 +118,8 @@ pub enum AccountOperation {
     UpdateHabits,
     ReadHabitChanges,
     UpdateHabitChanges,
+    CreateNoteRecovery,
+    OpenNoteRecovery,
     ReadNotesCatalog,
     ReadNoteBody,
     StoreNoteBody,
@@ -162,6 +164,8 @@ impl AccountOperation {
             UpdateHabits => (Method::POST, "habits", true),
             ReadHabitChanges => (Method::GET, "habits/changes", true),
             UpdateHabitChanges => (Method::POST, "habits/changes", true),
+            CreateNoteRecovery => (Method::POST, "notes/recovery/create", true),
+            OpenNoteRecovery => (Method::POST, "notes/recovery/open", true),
             ReadNotesCatalog => (Method::GET, "notes/catalog", true),
             ReadNoteBody => (Method::GET, "notes/body", true),
             StoreNoteBody => (Method::POST, "notes/body", true),
@@ -729,6 +733,18 @@ mod tests {
             (Method::POST, "habits/changes", true)
         );
         assert_eq!(account_url(&request, path).unwrap().query(), None);
+    }
+
+    #[test]
+    fn note_recovery_operations_require_an_authenticated_post() {
+        for (operation, path) in [
+            ("createNoteRecovery", "notes/recovery/create"),
+            ("openNoteRecovery", "notes/recovery/open"),
+        ] {
+            let op: AccountOperation =
+                serde_json::from_value(serde_json::json!(operation)).unwrap();
+            assert_eq!(op.route(), (Method::POST, path, true));
+        }
     }
 
     #[test]

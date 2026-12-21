@@ -25,6 +25,10 @@ const schema = z.object({
     .optional()
     .transform((value) => (value === undefined || value.trim() === '' ? {} : JSON.parse(value)))
     .pipe(z.record(z.uuid(), z.array(z.enum(['users', 'invites', 'sessions'])))),
+  AYE_NOTE_RECOVERY_KEY: z
+    .string()
+    .regex(/^(?:[a-fA-F0-9]{64})?$/)
+    .optional(),
   AYE_LOG_LEVEL: z.enum(['silent', 'error', 'warn', 'info']).default('info'),
 })
 
@@ -32,6 +36,9 @@ export function readServerConfig(env: NodeJS.ProcessEnv = process.env) {
   const input = schema.parse(env)
   return {
     port: input.PORT,
+    noteRecoveryKey: input.AYE_NOTE_RECOVERY_KEY
+      ? Buffer.from(input.AYE_NOTE_RECOVERY_KEY, 'hex')
+      : undefined,
     announcement: input.AYE_ANNOUNCEMENT,
     adminWrites: input.AYE_ADMIN_WRITES,
     bookmarkDnsOverHttps: input.AYE_BOOKMARK_DNS_OVER_HTTPS === 'true',

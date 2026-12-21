@@ -318,12 +318,61 @@ test('desktop flyouts preview, pin and dismiss without navigating until a select
   await expect(menu).toHaveCount(0)
 })
 
+test('desktop dialogs dim just the rounded surfaces and leave the outer frame and rail gaps clear', { tag: '@shell' }, async ({ page }) => {
+  await useDesktopShell(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const add = page.getByRole('button', { name: '添加书签' })
+  const dialog = page.getByRole('dialog', { name: '添加书签' })
+  await expect(add).toBeVisible()
+
+  // Sample the composited pixels: computed backgrounds miss shadows and the native dialog backdrop.
+  async function pixels() {
+    const png = await page.screenshot({ omitBackground: true, scale: 'css' })
+    return page.evaluate(async data => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))]))
+      const canvas = new OffscreenCanvas(image.width, image.height)
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(image, 0, 0)
+      image.close()
+      const pixel = (x: number, y: number) => [...ctx.getImageData(x, y, 1, 1).data]
+      const [upper, lower, main] = ['.rail-upper', '.rail-lower', '.shell-window']
+        .map(selector => document.querySelector(selector)!.getBoundingClientRect())
+      const gaps = [
+        pixel(5, 5), pixel(36, 5), pixel(5, 80), pixel(innerWidth - 5, 80), pixel(100, innerHeight - 5),
+        pixel(upper.x, upper.y), pixel(main.x, main.y), pixel((upper.right + main.left) / 2, 80),
+        pixel(upper.x + 22, (upper.bottom + lower.top) / 2),
+      ]
+      return { alpha: gaps.map(p => p[3]), faces: [upper, lower, main].map(box => pixel(box.x + 4, box.y + 25)) }
+    }, png.toString('base64'))
+  }
+
+  for (const size of [page.viewportSize()!, minimumViewport]) {
+    await page.setViewportSize(size)
+    const before = await pixels()
+    expect(before.alpha).toEqual(before.alpha.map(() => 0))
+    await add.press('Enter')
+    await expect(dialog).toBeVisible()
+    const during = await pixels()
+    expect(during.alpha).toEqual(before.alpha)
+    for (const [index, color] of during.faces.entries()) expect(color).not.toEqual(before.faces[index])
+    await page.keyboard.press('Escape')
+    await expect(add).toBeFocused()
+    expect(await pixels()).toEqual(before)
+  }
+})
+
 test('desktop resize handles pass all eight directions and stay out of the maximized window', { tag: '@shell' }, async ({ page }) => {
   await useDesktopShell(page)
   await page.setViewportSize(minimumViewport)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  const directions = ['North', 'East', 'South', 'West', 'NorthWest', 'NorthEast', 'SouthWest', 'SouthEast']
+  const { width, height } = minimumViewport
+  // Resize must also work over painted pixels if Windows passes fully transparent pixels through.
+  const points = {
+    North: [width / 2, 12], East: [width - 12, height / 2], South: [width / 2, height - 12], West: [12, height / 2],
+    NorthWest: [19, 19], NorthEast: [width - 19, 19], SouthWest: [19, height - 19], SouthEast: [width - 19, height - 19],
+  }
   const calls = await page.evaluateHandle(() => {
     const tauri = Reflect.get(window, '__TAURI_INTERNALS__')
     const invoke = tauri.invoke
@@ -340,8 +389,8 @@ test('desktop resize handles pass all eight directions and stay out of the maxim
   const handles = page.locator('.window-resize-edge')
   await expect(handles).toHaveCount(8)
   await expect(handles.first()).toHaveCSS('cursor', 'ns-resize')
-  for (const direction of directions) await handles.and(page.locator(`[data-direction="${direction}"]`)).click()
-  expect(await calls.jsonValue()).toEqual(directions.map(value => ({ label: 'main', value })))
+  for (const [x, y] of Object.values(points)) await page.mouse.click(x, y)
+  expect(await calls.jsonValue()).toEqual(Object.keys(points).map(value => ({ label: 'main', value })))
 
   const maximize = page.getByRole('button', { name: '最大化' })
   await maximize.press('Enter')

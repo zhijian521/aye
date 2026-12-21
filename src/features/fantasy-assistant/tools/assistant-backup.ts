@@ -37,14 +37,35 @@ export async function downloadAssistantBackup(desktop?: DesktopAssistantBackup) 
   }
   const snapshot: unknown = desktop ? JSON.parse(await desktop.exportBackup()) : null
   const version = object(snapshot) ? snapshot.version : 1
-  const blob = new Blob([JSON.stringify({ format, version, local, desktop: snapshot })], { type: 'application/json' })
+  downloadJson(format, JSON.stringify({ format, version, local, desktop: snapshot }))
+}
+
+export function downloadJson(name: string, text: string) {
+  const blob = new Blob([text], { type: 'application/json' })
   if (blob.size > limit) throw new Error('backup-too-large')
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `aye-assistant-${new Date().toISOString().slice(0, 10)}.json`
+  link.download = `${name}-${new Date().toISOString().slice(0, 10)}.json`
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function parseMarketBackup(text: string) {
+  const value: unknown = JSON.parse(text)
+  if (!object(value) || value.format !== 'aye-market' || value.version !== 1
+    || !Array.isArray(value.prices) || !Array.isArray(value.marketItems)) throw new Error('invalid-backup')
+  return { text, prices: value.prices.length, items: value.marketItems.length }
+}
+
+export async function downloadMarketBackup(desktop: DesktopAssistantBackup) {
+  const snapshot = parseMarketBackup(await desktop.exportBackup('market'))
+  downloadJson('aye-market', snapshot.text)
+}
+
+export async function readMarketBackup(file: File) {
+  if (file.size > limit) throw new Error('backup-too-large')
+  return parseMarketBackup(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()))
 }
 
 export async function readAssistantBackup(file: File, canRestoreDesktop: boolean) {

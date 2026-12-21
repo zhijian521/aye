@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { ChartColumnIcon, DownloadIcon, NotebookIcon, PlusIcon, ResetIcon } from '../../../ui/icons'
+import { ChartColumnIcon, NotebookIcon, PlusIcon, ResetIcon } from '../../../ui/icons'
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
-import { Button, DateTimeField, Dialog, EmptyState, IconButton, PageHeading, Pagination, SegmentedControl, SelectField, SurfacePanel, TextField, vTooltip } from '../../../ui'
+import { Button, DateTimeField, Dialog, EmptyState, IconButton, PageHeading, Pagination, SelectField, SurfacePanel, TextField, vTooltip } from '../../../ui'
 import type { EarningsEntry, EarningsStore, PointCardRole } from '../../../contracts/earnings'
-import LedgerBackup from './LedgerBackup.vue'
 import LedgerEntryPreview from './LedgerEntryPreview.vue'
 import LedgerCorrection from './LedgerCorrection.vue'
 import EarningsReport from './EarningsReport.vue'
@@ -16,18 +15,16 @@ import { coinText, harvestRows, ledgerCoins, receiptGroups, recordedTime } from 
 import { t } from '../../../localization'
 import PointCards from './PointCards.vue'
 import QuickEarnings from './QuickEarnings.vue'
-import type { EconomyStore, PricePoint } from '../../../contracts/economy'
-import { allocateQuickCoins, createEarningsEntry, isEarningsMonth, ledgerErrorMessage, MAX_EARNINGS_NOTE_LENGTH, numberFormat, today } from './earnings-ledger'
+import LedgerCoinField from './LedgerCoinField.vue'
+import { coinUnits, parseCoinUnits, allocateQuickCoins, createEarningsEntry, isEarningsMonth, ledgerErrorMessage, MAX_EARNINGS_NOTE_LENGTH, numberFormat, today } from './earnings-ledger'
 import { useLedgerWrites } from './ledger-writes'
 
-const props = defineProps<{ store?: EarningsStore; economy?: EconomyStore; reference?: PricePoint }>()
-const emit = defineEmits<{ clearReference: [] }>()
+const props = defineProps<{ store?: EarningsStore }>()
 const timers = useTemplateRef('timers')
 const receiptList = useTemplateRef('receiptList')
 const latestId = ref('')
 let highlightTimer: ReturnType<typeof setTimeout>
 const reportOpen = ref(false)
-const mode = ref('single')
 const groupOpen = ref(false)
 const groupEntries = shallowRef<EarningsEntry[]>([])
 const removal = shallowRef<EarningsEntry>()
@@ -41,23 +38,21 @@ const roleNames = computed(() => new Map(roles.value.map((role) => [role.id, rol
 const showHistory = ref(false)
 const writes = useLedgerWrites(props.store)
 const { pending, busy: saving, error: saveError } = writes.manual
-const showBackup = ref(false)
 const editingEntry = shallowRef<EarningsEntry>()
 const correctionOpen = ref(Boolean(writes.correction.pending.value) && !writes.correction.busy.value)
 const correctionFeedback = ref('')
-const restoredRevision = ref(0)
 const showManual = ref(Boolean(pending.value))
 const todayTitle = useTemplateRef('todayTitle')
 const todayEntries = shallowRef<readonly EarningsEntry[]>()
 const todayError = ref('')
 const harvest = computed(() => harvestRows(todayEntries.value ?? [], ''))
-const receipts = computed(() => receiptGroups(harvest.value, mode.value === 'merged'))
+const receipts = computed(() => receiptGroups(harvest.value))
 const total = computed(() => harvest.value.reduce((n, item) => n + item.amount, 0n))
 const units = computed(() => harvest.value.reduce((n, item) => n + item.quantity, 0n))
 let todaySequence = 0
 
 const month = ref(occurredOn.value.slice(0, 7))
-const amount = ref(pending.value ? String(pending.value.amountCoins) : '')
+const amount = ref(pending.value ? coinUnits(pending.value.amountCoins) : '')
 const note = ref(pending.value?.note ?? '')
 if (pending.value) occurredOn.value = pending.value.occurredOn
 if (!pending.value) saveError.value = ''
@@ -232,7 +227,7 @@ async function saveEntry() {
   let entry = pending.value
   if (!entry) {
     const result = createEarningsEntry({ id: globalThis.crypto?.randomUUID?.() ?? '', occurredOn: occurredOn.value,
-      direction: 'income', amountCoinsText: amount.value, note: note.value })
+      direction: 'income', amountCoinsText: String(parseCoinUnits(amount.value) ?? ''), note: note.value })
     if ('error' in result) {
       saveError.value = formMessages.value[result.error]
       return
@@ -273,16 +268,6 @@ function abandonRetry() {
   saveStatus.value = t('fantasy.ledger.abandoned')
 }
 
-function refreshAfterRestore() {
-  roles.value = []
-  restoredRevision.value += 1
-  todayEntries.value = undefined
-  writes.draft.value = undefined
-  rows.value = undefined
-  refreshDaily()
-  if (showHistory.value) void loadMonth()
-}
-
 if (saving.value) {
   watch(saving, () => {
     if (!pending.value && !saveError.value) {
@@ -312,9 +297,6 @@ onUnmounted(() => {
   <div class="earnings-view">
     <PageHeading :title="t('nav.earnings')">
       <template v-if="store" #actions>
-        <Button variant="ghost" aria-haspopup="dialog" @click="showBackup = true">
-          <template #icon><DownloadIcon class="zj-icon" aria-hidden="true" /></template>{{ t('fantasy.ledger.backup') }}
-        </Button>
         <Button variant="ghost" aria-haspopup="dialog" @click="saveStatus = ''; showManual = true">
           <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>{{ t('fantasy.ledger.note') }}
         </Button>
@@ -331,11 +313,10 @@ onUnmounted(() => {
     </SurfacePanel>
 
     <template v-else>
-      <LedgerBackup v-model:open="showBackup" :store="store" @restored="refreshAfterRestore" />
       <EarningsReport v-if="reportOpen" v-model:open="reportOpen" :store="store" :roles="roles" :day="day"
         :now="timers?.now ?? Date.now()" :live-sessions="timers?.summarySessions"
         :timer-error="timers?.summaryUnavailable" @retry-timers="timers?.refreshOnline()" />
-      <PointCards ref="timers" :key="restoredRevision" :store="store" @roles="roles = $event">
+      <PointCards ref="timers" :store="store" @roles="roles = $event">
         <template #income>
           <div class="stat"><img :src="moneyIcon" alt="" /><span>{{ t('fantasy.ledger.income') }}</span>
             <span class="amount positive">{{ todayEntries && !todayError ? ledgerCoins(total) : '—' }}</span></div>
@@ -344,14 +325,11 @@ onUnmounted(() => {
         </template>
       </PointCards>
       <div class="earnings-desk">
-        <QuickEarnings :key="restoredRevision" :store="store" :roles="availableRoles" :day-count="harvest.length" :economy="economy" :reference="reference"
-          @clear-reference="emit('clearReference')" @recorded="refreshQuick" @verify="refreshQuick" @today="todayTitle?.focus()" />
+        <QuickEarnings :store="store" :roles="availableRoles" :day-count="harvest.length" @recorded="refreshQuick" @verify="refreshQuick" @today="todayTitle?.focus()" />
         <SurfacePanel as="section" variant="quiet" class="earnings-today" aria-labelledby="earnings-today-title">
           <header class="earnings-section-heading">
             <h2 id="earnings-today-title" ref="todayTitle" tabindex="-1">{{ t('fantasy.ledger.records') }}</h2>
             <span class="earnings-count">{{ t('fantasy.ledger.entries', { n: harvest.length }) }}</span>
-            <SegmentedControl v-model="mode" :label="t('fantasy.ledger.view')" :options="[
-              { value: 'single', label: t('fantasy.ledger.single') }, { value: 'merged', label: t('fantasy.ledger.merged') }]" />
             <IconButton :icon="ResetIcon" size="sm" :label="t('fantasy.ledger.undo')" v-tooltip="t('fantasy.ledger.undo')"
               :disabled="!harvest.length || !!todayError || writes.restoring.value || !!writes.correction.pending.value"
               @click="askRemove(harvest[0].entry)" />
@@ -407,7 +385,7 @@ onUnmounted(() => {
         <form class="earnings-form manual-form" novalidate @submit.prevent="saveEntry">
           <div class="earnings-fields">
             <DateTimeField :label="t('fantasy.ledger.entryDay')" autofocus v-model="occurredOn" type="date" required :disabled="Boolean(pending)" />
-            <TextField v-model="amount" :label="t('fantasy.ledger.amountField')" inputmode="numeric" autocomplete="off" required :disabled="Boolean(pending)" />
+            <LedgerCoinField v-model="amount" :label="t('fantasy.ledger.amountField')" required :disabled="Boolean(pending)" />
             <TextField v-model="note" :label="t('fantasy.ledger.optionalNote')" autocomplete="off" :disabled="Boolean(pending)" />
           </div>
           <div class="earnings-actions">

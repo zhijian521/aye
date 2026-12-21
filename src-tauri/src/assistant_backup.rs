@@ -53,7 +53,49 @@ fn rows<T>(
     rows
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BackupScope {
+    Market,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct MarketSnapshot {
+    format: String,
+    version: u8,
+    prices: Vec<DatedRow>,
+    market_items: Vec<economy::MarketItem>,
+}
+
+fn market_snapshot(db: &Connection) -> Result<MarketSnapshot> {
+    Ok(MarketSnapshot {
+        format: "aye-market".into(),
+        version: 1,
+        prices: rows(
+            db,
+            "SELECT id, day, payload FROM economy.price_points ORDER BY rowid",
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?,
+        market_items: rows(
+            db,
+            "SELECT payload FROM economy.market_items ORDER BY rowid",
+            |r| {
+                let json: String = r.get(0)?;
+                serde_json::from_str(&json).map_err(|e| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        0,
+                        rusqlite::types::Type::Text,
+                        Box::new(e),
+                    )
+                })
+            },
+        )?,
+    })
+}
+
 fn snapshot(db: &Connection) -> Result<Snapshot> {
+    let market = market_snapshot(db)?;
     let profile = |r: &Row<'_>| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?));
     let paired = |r: &Row<'_>| Ok((r.get(0)?, r.get(1)?));
     let triple = |r: &Row<'_>| Ok((r.get(0)?, r.get(1)?, r.get(2)?));
@@ -80,25 +122,8 @@ fn snapshot(db: &Connection) -> Result<Snapshot> {
             "SELECT id, day, payload FROM economy.account_entries ORDER BY rowid",
             triple,
         )?,
-        prices: rows(
-            db,
-            "SELECT id, day, payload FROM economy.price_points ORDER BY rowid",
-            triple,
-        )?,
-        market_items: rows(
-            db,
-            "SELECT payload FROM economy.market_items ORDER BY rowid",
-            |r| {
-                let json: String = r.get(0)?;
-                serde_json::from_str(&json).map_err(|e| {
-                    rusqlite::Error::FromSqlConversionFailure(
-                        0,
-                        rusqlite::types::Type::Text,
-                        Box::new(e),
-                    )
-                })
-            },
-        )?,
+        prices: market.prices,
+        market_items: market.market_items,
         stock: rows(
             db,
             "SELECT id, name, category, quantity FROM economy.stock ORDER BY id",
@@ -138,10 +163,6 @@ fn validate(data: &Snapshot) -> Result<()> {
             .entries
             .iter()
             .any(|(id, day, payload)| !economy::validate_backup_entry(id, day, payload))
-        || data
-            .prices
-            .iter()
-            .any(|(id, day, payload)| !economy::validate_backup_price(id, day, payload))
         || data.stock.iter().any(|(id, name, category, quantity)| {
             !economy::validate_backup_stock(id, name, category, *quantity)
         })
@@ -183,6 +204,47 @@ fn insert(db: &Connection, sql: &str, values: impl rusqlite::Params) -> Result<(
     Ok(())
 }
 
+fn replace_market(
+    tx: &rusqlite::Transaction<'_>,
+    prices: Vec<DatedRow>,
+    items: Vec<economy::MarketItem>,
+) -> Result<()> {
+    if prices
+        .iter()
+        .any(|(id, day, payload)| !economy::validate_backup_price(id, day, payload))
+    {
+        return Err(BackupError::InvalidBackup);
+    }
+    tx.execute_batch("DELETE FROM economy.price_points; DELETE FROM economy.market_items;")?;
+    for (id, day, payload) in prices {
+        insert(
+            tx,
+            "INSERT INTO economy.price_points (id, day, payload) VALUES (?1, ?2, ?3)",
+            params![id, day, payload],
+        )?;
+    }
+    for item in items {
+        let key = item.key().ok_or(BackupError::InvalidBackup)?;
+        let payload = serde_json::to_string(&item).map_err(|_| BackupError::InvalidBackup)?;
+        insert(
+            tx,
+            "INSERT INTO economy.market_items(id,payload) VALUES(?1,?2)",
+            params![key, payload],
+        )?;
+    }
+    Ok(())
+}
+
+fn restore_market(db: &mut Connection, data: MarketSnapshot) -> Result<()> {
+    if data.format != "aye-market" || data.version != 1 {
+        return Err(BackupError::InvalidBackup);
+    }
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    replace_market(&tx, data.prices, data.market_items)?;
+    tx.commit()?;
+    Ok(())
+}
+
 fn restore(db: &mut Connection, data: Snapshot) -> Result<()> {
     validate(&data)?;
     // Both on-disk databases use rollback journals, so replacement commits together.
@@ -190,7 +252,7 @@ fn restore(db: &mut Connection, data: Snapshot) -> Result<()> {
     tx.execute_batch(
         "DELETE FROM goal_adjustments; DELETE FROM goals;
         DELETE FROM character_history; DELETE FROM character_profiles;
-        DELETE FROM economy.account_entries; DELETE FROM economy.price_points; DELETE FROM economy.market_items;
+        DELETE FROM economy.account_entries;
         DELETE FROM economy.stock_changes; DELETE FROM economy.stock;",
     )?;
     for (sql, rows) in [
@@ -217,24 +279,12 @@ fn restore(db: &mut Connection, data: Snapshot) -> Result<()> {
             "INSERT INTO economy.account_entries (id, day, payload) VALUES (?1, ?2, ?3)",
             data.entries,
         ),
-        (
-            "INSERT INTO economy.price_points (id, day, payload) VALUES (?1, ?2, ?3)",
-            data.prices,
-        ),
     ] {
         for (first, second, payload) in rows {
             insert(&tx, sql, params![first, second, payload])?;
         }
     }
-    for item in data.market_items {
-        let key = item.key().ok_or(BackupError::InvalidBackup)?;
-        let payload = serde_json::to_string(&item).map_err(|_| BackupError::InvalidBackup)?;
-        insert(
-            &tx,
-            "INSERT INTO economy.market_items(id,payload) VALUES(?1,?2)",
-            params![key, payload],
-        )?;
-    }
+    replace_market(&tx, data.prices, data.market_items)?;
     for (id, name, category, quantity) in data.stock {
         insert(
             &tx,
@@ -275,7 +325,7 @@ fn open(dir: &Path) -> Result<Connection> {
 }
 
 #[tauri::command]
-pub async fn export_assistant_backup(app: AppHandle) -> Result<String> {
+pub async fn export_assistant_backup(app: AppHandle, scope: Option<BackupScope>) -> Result<String> {
     let dir = app
         .path()
         .app_local_data_dir()
@@ -283,9 +333,12 @@ pub async fn export_assistant_backup(app: AppHandle) -> Result<String> {
     spawn_blocking(move || {
         let mut db = open(&dir)?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let data = snapshot(&tx)?;
+        let encoded = match scope {
+            Some(BackupScope::Market) => serde_json::to_string(&market_snapshot(&tx)?),
+            None => serde_json::to_string(&snapshot(&tx)?),
+        }
+        .map_err(|_| BackupError::StorageUnavailable)?;
         tx.commit()?;
-        let encoded = serde_json::to_string(&data).map_err(|_| BackupError::StorageUnavailable)?;
         if encoded.len() > MAX_BYTES {
             return Err(BackupError::BackupTooLarge);
         }
@@ -296,7 +349,11 @@ pub async fn export_assistant_backup(app: AppHandle) -> Result<String> {
 }
 
 #[tauri::command]
-pub async fn restore_assistant_backup(app: AppHandle, backup: String) -> Result<()> {
+pub async fn restore_assistant_backup(
+    app: AppHandle,
+    backup: String,
+    scope: Option<BackupScope>,
+) -> Result<()> {
     if backup.len() > MAX_BYTES {
         return Err(BackupError::BackupTooLarge);
     }
@@ -304,9 +361,15 @@ pub async fn restore_assistant_backup(app: AppHandle, backup: String) -> Result<
         .path()
         .app_local_data_dir()
         .map_err(|_| BackupError::StorageUnavailable)?;
-    spawn_blocking(move || {
-        let data = serde_json::from_str(&backup).map_err(|_| BackupError::InvalidBackup)?;
-        restore(&mut open(&dir)?, data)
+    spawn_blocking(move || match scope {
+        Some(BackupScope::Market) => {
+            let data = serde_json::from_str(&backup).map_err(|_| BackupError::InvalidBackup)?;
+            restore_market(&mut open(&dir)?, data)
+        }
+        None => {
+            let data = serde_json::from_str(&backup).map_err(|_| BackupError::InvalidBackup)?;
+            restore(&mut open(&dir)?, data)
+        }
     })
     .await
     .map_err(|_| BackupError::StorageUnavailable)?
@@ -382,6 +445,57 @@ mod tests {
             .to_string(),
         ));
         data
+    }
+
+    #[test]
+    fn market_restore_is_isolated_and_rolls_back_invalid_rows() {
+        let dir = std::env::temp_dir().join(format!("aye-market-backup-{}", std::process::id()));
+        let mut db = open(&dir).unwrap();
+        let empty = market_snapshot(&db).unwrap();
+        let full = sample(&db);
+        let original = serde_json::to_value(&full).unwrap();
+        restore(&mut db, full).unwrap();
+        let market = serde_json::to_value(market_snapshot(&db).unwrap()).unwrap();
+        assert!(serde_json::from_value::<Snapshot>(market.clone()).is_err());
+        assert!(serde_json::from_value::<MarketSnapshot>(original.clone()).is_err());
+
+        restore_market(&mut db, empty).unwrap();
+        let mut expected = original.clone();
+        expected["prices"] = json!([]);
+        expected["marketItems"] = json!([]);
+        assert_eq!(
+            serde_json::to_value(snapshot(&db).unwrap()).unwrap(),
+            expected
+        );
+        restore_market(&mut db, serde_json::from_value(market).unwrap()).unwrap();
+
+        for kind in ["version", "format", "price", "duplicate", "icon"] {
+            let mut bad = market_snapshot(&db).unwrap();
+            match kind {
+                "version" => bad.version = 2,
+                "format" => bad.format = "aye-assistant".into(),
+                "price" => bad.prices[0].2 = "{}".into(),
+                "duplicate" => bad.prices.push(bad.prices[0].clone()),
+                _ => {
+                    bad.prices.clear();
+                    bad.market_items
+                        .extend(market_snapshot(&db).unwrap().market_items);
+                }
+            }
+            assert_eq!(
+                restore_market(&mut db, bad),
+                Err(BackupError::InvalidBackup)
+            );
+            assert_eq!(
+                serde_json::to_value(snapshot(&db).unwrap()).unwrap(),
+                original
+            );
+        }
+        drop(db);
+        for file in ["characters.sqlite3", "economy.sqlite3"] {
+            fs::remove_file(dir.join(file)).unwrap();
+        }
+        fs::remove_dir(dir).unwrap();
     }
 
     #[test]

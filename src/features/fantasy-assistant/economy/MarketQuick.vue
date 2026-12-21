@@ -8,12 +8,13 @@ import { paginationLabels } from '../../../localization/pagination'
 import { Button, Dialog, IconButton, Pagination, SelectField, SurfacePanel, TextField } from '../../../ui'
 import { MinusIcon, PlusIcon } from '../../../ui/icons'
 import { createEarningsEntry, ledgerErrorMessage, positiveInteger, today } from '../earnings/earnings-ledger'
+import { ledgerRoles } from '../earnings/role-links'
 import { useLedgerWrites } from '../earnings/ledger-writes'
 import { marketAmount } from './market'
 import MarketIcon from './MarketIcon.vue'
 
 const props = defineProps<{ ledger: EarningsStore; quote?: PricePoint; iconId?: string }>()
-const emit = defineEmits<{ reference: [p: PricePoint]; saved: [entry: EarningsEntry] }>()
+const emit = defineEmits<{ saved: [entry: EarningsEntry] }>()
 const open = defineModel<boolean>('open', { required: true })
 const { quick, restoring } = useLedgerWrites(props.ledger)
 const { pending, busy, error } = quick
@@ -42,7 +43,7 @@ async function load() {
   loadError.value = false
   try {
     const day = today()
-    if (props.quote) roles.value = (await props.ledger.listPointCards(day.slice(0, 7))).roles
+    if (props.quote) roles.value = ledgerRoles(await props.ledger.listPointCards(day.slice(0, 7)))
     else receipts.value = await props.ledger.listQuickEntriesForDay(day)
   } catch { loadError.value = true }
   finally { loading.value = false }
@@ -115,7 +116,6 @@ function cancel() {
       </fieldset>
       <p v-if="error" role="alert">{{ error }}</p>
       <div class="tools">
-        <Button variant="ghost" :disabled="locked" @click="emit('reference', quote)">{{ t('fantasy.market.reference') }}</Button>
         <Button :disabled="busy" @click="cancel">{{ t(pending ? 'fantasy.market.checkLedger' : 'common.cancel') }}</Button>
         <Button type="submit" variant="primary" :loading="busy" :disabled="restoring">{{ t(pending ? 'fantasy.market.retry' : 'fantasy.market.post') }}</Button>
       </div>

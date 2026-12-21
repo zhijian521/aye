@@ -19,16 +19,22 @@ const active = computed(() => previous.value && data.value?.sessions.some(row =>
 const available = computed(() => profiles.value.filter(p => !data.value?.roleLinks?.some(link => link.characterId === p.id)))
 const selected = computed(() => available.value.find(p => p.id === characterId.value))
 const unlinking = computed(() => !!previous.value && characterId.value === '!')
+// 只有关联同名档案时才需要额外的身份信息。
+function linkLabel(profile: (typeof profiles.value)[number]) {
+  return profiles.value.some(p => p.id !== profile.id && p.name === profile.name)
+    ? profileLabel(profile, profiles.value) : profile.name
+}
 const choices = computed(() => [
-  ...available.value.map(p => ({ value: p.id, label: profileLabel(p, profiles.value) })),
+  ...available.value.map(p => ({ value: p.id, label: linkLabel(p) })),
   ...(previous.value ? [{ value: '!', label: t('fantasy.link.unlink') }] : []),
 ])
 watch(roleId, () => { characterId.value = '' })
 const options = computed(() => [
   ...(data.value?.roles ?? []).map(role => {
     const current = profiles.value.find(p => p.id === links.value.get(role.id))
-    const label = current ? profileLabel(current, profiles.value) : t(links.value.has(role.id) ? 'fantasy.link.missing' : 'fantasy.link.pending')
-    return { value: role.id, label: role.name === label ? label : `${role.name} · ${label}` }
+    const label = current ? linkLabel(current) : t(links.value.has(role.id) ? 'fantasy.link.missing' : 'fantasy.link.pending')
+    const generated = current && (role.name === current.name || role.name === [current.name, current.server].join(' · '))
+    return { value: role.id, label: generated ? label : `${role.name} · ${label}` }
   }),
   ...(available.value.length ? [{ value: '+', label: t('fantasy.link.new') }] : []),
 ])

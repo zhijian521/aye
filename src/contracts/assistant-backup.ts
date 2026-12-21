@@ -1,4 +1,4 @@
 export interface DesktopAssistantBackup {
-  exportBackup(): Promise<string>
-  restoreBackup(backup: string): Promise<void>
+  exportBackup(scope?: 'market'): Promise<string>
+  restoreBackup(backup: string, scope?: 'market'): Promise<void>
 }

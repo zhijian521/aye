@@ -1,8 +1,21 @@
 import { expect, test } from '@playwright/test'
 
-import { createEarningsEntry, summarizeEarningsMonth } from '../src/features/fantasy-assistant/earnings/earnings-ledger'
+import { coinUnits, parseCoinUnits, createEarningsEntry, summarizeEarningsMonth } from '../src/features/fantasy-assistant/earnings/earnings-ledger'
 import { harvestRows, ledgerCoins, rankHarvest, receiptGroups, recordedTime, reportSeries, summarizeOnlineDay } from '../src/features/fantasy-assistant/earnings/ledger-report'
 import type { EarningsEntry, PointCardSession } from '../src/contracts/earnings'
+
+test('ledger inputs in ten-thousands round-trip exactly down to one coin', () => {
+  for (const n of [1, 7, 100, 9999, 10_000, 10_001, 15_000, 812_345, 1_000_000_000, Number.MAX_SAFE_INTEGER]) {
+    expect(parseCoinUnits(coinUnits(n))).toBe(n)
+  }
+  expect(coinUnits(810000)).toBe('81')
+  expect(parseCoinUnits('0.5')).toBe(5000)
+  expect(parseCoinUnits(' 81.2345 ')).toBe(812345)
+  expect(parseCoinUnits('0.0001')).toBe(1)
+  for (const invalid of ['', '.', '0', '-1', '1.00001', '1e2', '1万', '1,200', '900719925474.0992']) {
+    expect(parseCoinUnits(invalid)).toBeUndefined()
+  }
+})
 
 const draft = { id: 'entry-1', occurredOn: '2024-02-29', direction: 'income', amountCoinsText: '46000' }
 
@@ -65,7 +78,7 @@ test('report counts income and unique physical items, allocates the coin remaind
   const all = harvestRows(rows, '')
   expect(all).toHaveLength(5)
   expect(rankHarvest(all, 'amount')).toEqual([{ name: '金刚石', quantity: 3n, amount: 310n }])
-  expect(receiptGroups(all, true).map(r => r.amount)).toEqual([200n, 110n, 100n, 6n])
+  expect(receiptGroups(all).map(r => r.amount)).toEqual([200n, 110n, 100n, 6n])
   expect(['a', 'b', 'c'].map(id => harvestRows([first], id)[0].amount)).toEqual([34n, 33n, 33n])
   expect(harvestRows(rows, ':unassigned')).toHaveLength(2)
   expect(recordedTime(first)).toBe('')

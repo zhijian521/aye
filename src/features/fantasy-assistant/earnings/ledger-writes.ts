@@ -1,13 +1,11 @@
 import { ref, shallowRef } from 'vue'
 
-import type { PricePoint } from '../../../contracts/economy'
 import type { EarningsEntry, EarningsStore, PointCardChange, QuickItem } from '../../../contracts/earnings'
 
 export interface QuickDraft {
-  kind: 'fixed' | 'variable' | 'custom'
-  item?: { id: string; name: string; image?: string }
+  kind: 'fixed' | 'variable'
+  item: { id: string; name: string; image?: string }
   preset?: QuickItem
-  reference?: PricePoint
 }
 export interface SavedDraft {
   draft: QuickDraft

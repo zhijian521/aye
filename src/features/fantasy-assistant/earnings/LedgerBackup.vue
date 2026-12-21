@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 
 import type { EarningsStore } from '../../../contracts/earnings'
-import { Button, Dialog, FileField } from '../../../ui'
+import { Button, Dialog, FileField, InlineNotice, SectionHeader, SurfacePanel } from '../../../ui'
+import { DownloadIcon, UploadIcon } from '../../../ui/icons'
+import { downloadJson } from '../tools/assistant-backup'
 import { t } from '../../../localization'
 import { ledgerErrorMessage, today } from './earnings-ledger'
 import { useLedgerWrites } from './ledger-writes'
 
 const props = defineProps<{ store: EarningsStore }>()
-const emit = defineEmits<{ restored: [] }>()
-const open = defineModel<boolean>('open', { required: true })
+const open = ref(false)
+const id = useId()
 const writes = useLedgerWrites(props.store)
 const file = ref<File | null>(null)
 const confirmed = ref(false)
@@ -69,13 +71,7 @@ async function exportBackup() {
   feedback.value = ''
   try {
     const text = await props.store.exportBackup()
-    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `aye-earnings-${new Date().toISOString().slice(0, 10)}.json`
-    link.click()
-    // 先让 WebView 接收下载，再释放地址。
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    downloadJson('aye-earnings', text)
     feedback.value = t('fantasy.ledger.exported')
   } catch (cause) {
     error.value = ledgerErrorMessage(cause) || t('fantasy.ledger.exportError')
@@ -91,7 +87,7 @@ async function restoreBackup() {
   feedback.value = ''
   try {
     await props.store.restoreBackup(prepared.value)
-    emit('restored')
+    writes.draft.value = undefined
     void selectFile(null)
     feedback.value = t('fantasy.ledger.restored')
   } catch (cause) {
@@ -103,25 +99,45 @@ async function restoreBackup() {
 </script>
 
 <template>
+  <SurfacePanel as="section" variant="raised" class="ledger-backup" :aria-labelledby="id">
+    <SectionHeader :heading-id="id" :title="t('nav.earnings')" :description="t('fantasy.ledger.exportHint')">
+      <template #actions>
+        <Button size="sm" :loading="exporting" :disabled="restoring" @click="exportBackup">
+          <template #icon><DownloadIcon class="zj-icon" aria-hidden="true" /></template>{{ t('fantasy.ledger.export') }}
+        </Button>
+        <Button size="sm" variant="ghost" :disabled="busy" aria-haspopup="dialog" @click="selectFile(null); open = true">
+          <template #icon><UploadIcon class="zj-icon" aria-hidden="true" /></template>{{ t('fantasy.ledger.backupTitle') }}
+        </Button>
+      </template>
+    </SectionHeader>
+    <InlineNotice v-if="!open && error" tone="danger" role="alert">{{ error }}</InlineNotice>
+    <InlineNotice v-if="!open && feedback" tone="success" role="status">{{ feedback }}</InlineNotice>
+  </SurfacePanel>
   <Dialog :close-label="t('common.closeDialog')" v-model:open="open" :title="t('fantasy.ledger.backupTitle')" :dismissible="!busy">
-    <p class="earnings-feedback">{{ t('fantasy.ledger.exportHint') }}</p>
-    <div class="earnings-actions">
-      <Button :loading="exporting" :disabled="restoring" @click="exportBackup">{{ t('fantasy.ledger.export') }}</Button>
-    </div>
-    <form class="earnings-form" @submit.prevent="restoreBackup">
-      <p class="earnings-feedback">{{ t('fantasy.ledger.restoreHint') }}</p>
-      <p v-if="!canRestore" class="earnings-feedback">{{ t('fantasy.ledger.resolvePending') }}</p>
-      <FileField :model-value="file" :label="t('fantasy.ledger.backupFile')" accept=".json,application/json" :disabled="busy || !canRestore" @update:model-value="selectFile" />
-      <p v-if="preview" class="earnings-feedback" role="status">{{ preview }}</p>
-      <label class="earnings-feedback">
+    <form class="ledger-restore" @submit.prevent="restoreBackup">
+      <p>{{ t('fantasy.ledger.restoreHint') }}</p>
+      <p v-if="!canRestore">{{ t('fantasy.ledger.resolvePending') }}</p>
+      <FileField :model-value="file" :label="t('fantasy.ledger.backupFile')" accept=".json,application/json"
+        :choose-label="t('common.chooseFile')" :empty-label="t('common.noFile')" :clear-label="t('common.clear')"
+        :clear-aria-label="t('common.clearField', { label: t('fantasy.ledger.backupFile') })" :disabled="busy || !canRestore" @update:model-value="selectFile" />
+      <p v-if="preview" role="status">{{ preview }}</p>
+      <label>
         <input v-model="confirmed" type="checkbox" :disabled="!prepared || busy || !canRestore" />
         {{ t('fantasy.ledger.confirmRestore') }}
       </label>
-      <div class="earnings-actions">
+      <div class="restore-action">
         <Button type="submit" variant="primary" :loading="restoring" :disabled="!confirmed || !canRestore || exporting">{{ t('fantasy.ledger.restoreFile') }}</Button>
       </div>
     </form>
-    <p v-if="error" role="alert" class="earnings-feedback">{{ error }}</p>
-    <p v-if="feedback" role="status" class="earnings-feedback">{{ feedback }}</p>
+    <InlineNotice v-if="error" tone="danger" role="alert">{{ error }}</InlineNotice>
+    <InlineNotice v-if="feedback" tone="success" role="status">{{ feedback }}</InlineNotice>
   </Dialog>
 </template>
+
+<style scoped>
+.ledger-backup, .ledger-restore { display: grid; gap: var(--zj-space-md); }
+.ledger-backup { --zj-section-heading-size: var(--zj-text-section); }
+.ledger-restore p { margin: 0; color: var(--zj-ui-muted); font-size: var(--zj-text-control); }
+.ledger-restore label { display: flex; gap: var(--zj-space-sm); align-items: center; }
+.restore-action { justify-self: end; }
+</style>

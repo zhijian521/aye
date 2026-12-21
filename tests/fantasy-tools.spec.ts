@@ -411,7 +411,14 @@ test('desktop assistant backup rolls back local preferences when native restore 
   const snapshot = { ...legacy, version: 3, marketItems: [{ name: '珍珠', category: '材料', currency: 'coin', server: 'A', iconId: 'catalog-104' }] }
   const restores: unknown[] = []
   let fail = true
-  await page.exposeFunction('backupTestInvoke', (command: string, args?: { backup: string }) => {
+  const market = { format: 'aye-market', version: 1, prices: [], marketItems: snapshot.marketItems }
+  const marketRestores: unknown[] = []
+  await page.exposeFunction('backupTestInvoke', (command: string, args?: { backup: string; scope?: string }) => {
+    if (args?.scope === 'market') {
+      if (command === 'export_assistant_backup') return JSON.stringify(market)
+      if (command === 'restore_assistant_backup') marketRestores.push(JSON.parse(args.backup))
+      return
+    }
     if (command === 'export_assistant_backup') return JSON.stringify(snapshot)
     if (command === 'restore_assistant_backup') {
       restores.push(JSON.parse(args!.backup))
@@ -462,6 +469,28 @@ test('desktop assistant backup rolls back local preferences when native restore 
   await expect(dialog.getByRole('alert')).toBeVisible()
   await expect(confirm).toBeDisabled()
   expect(restores).toEqual([snapshot, snapshot])
+  await page.keyboard.press('Escape')
+  const prices = settings.getByRole('region', { name: '物价行情', exact: true })
+  const download = page.waitForEvent('download')
+  await prices.getByRole('button', { name: '导出物价' }).click()
+  const priceFile = await download
+  expect(priceFile.suggestedFilename()).toMatch(/^aye-market-.*\.json$/)
+  expect(JSON.parse(await readFile(await priceFile.path(), 'utf8'))).toEqual(market)
+  await prices.getByRole('button', { name: '导入物价' }).click()
+  const modal = page.getByRole('dialog', { name: '导入物价' })
+  const file = modal.getByLabel('物价备份文件', { exact: true })
+  const replace = modal.getByRole('button', { name: '替换并导入' })
+  await file.setInputFiles({ name: 'full.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
+  await expect(replace).toBeDisabled()
+  await expect(modal.getByRole('alert')).toContainText('物价备份无效')
+  await file.setInputFiles(await priceFile.path())
+  await expect(modal).toContainText('0 条报价和 1 条物品资料')
+  expect(marketRestores).toEqual([])
+  await replace.click()
+  await expect(prices.getByRole('status')).toHaveText('物价数据已导入。')
+  expect(marketRestores).toEqual([market])
+  expect(restores).toEqual([snapshot, snapshot])
+  await expect(settings.getByRole('switch', { name: '语音播报' })).toBeChecked()
 })
 
 test('calculator rejects invalid inputs and keeps tools usable in reduced motion', { tag: '@fantasy.growth' }, async ({ page }) => {

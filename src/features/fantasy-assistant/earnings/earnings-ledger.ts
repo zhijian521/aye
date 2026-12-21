@@ -7,6 +7,19 @@ export const MAX_POINT_CARD_MINUTES = 1440
 export const POINTS_PER_HOUR = 6
 export const numberFormat = new Intl.NumberFormat('zh-CN')
 
+// 编辑时按万输入，按十进制拆分，避免浮点乘法改变实际币数。
+export function parseCoinUnits(text: string): number | undefined {
+  const match = /^(\d*)(?:\.(\d{0,4}))?$/.exec(text.trim())
+  if (!match) return
+  return positiveInteger(match[1] + (match[2] ?? '').padEnd(4, '0'))
+}
+
+export function coinUnits(coins: number): string {
+  const digits = String(coins).padStart(5, '0')
+  const fraction = digits.slice(-4).replace(/0+$/, '')
+  return digits.slice(0, -4) + (fraction ? '.' + fraction : '')
+}
+
 export function compactCoins(amount: number | bigint): string {
   const coins = BigInt(amount)
   if (coins < 0n) return `−${compactCoins(-coins)}`

@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue'
 
 import type { EarningsEntry, EarningsStore, PointCardRole } from '../../../contracts/earnings'
 import { Button, Checkbox, DateTimeField, Dialog, TextField } from '../../../ui'
-import { allocateQuickCoins, createEarningsEntry, ledgerErrorMessage, MAX_EARNINGS_NOTE_LENGTH, MAX_SPLIT_ROLES, positiveInteger, validName } from './earnings-ledger'
+import LedgerCoinField from './LedgerCoinField.vue'
+import { coinUnits, parseCoinUnits, allocateQuickCoins, createEarningsEntry, ledgerErrorMessage, MAX_EARNINGS_NOTE_LENGTH, MAX_SPLIT_ROLES, positiveInteger, validName } from './earnings-ledger'
 import { useLedgerWrites } from './ledger-writes'
 import { coinText } from './ledger-report'
 import { t } from '../../../localization'
@@ -22,7 +23,8 @@ const quantity = ref('')
 const roleIds = ref<string[]>([])
 const locked = computed(() => restoring.value || busy.value || Boolean(pending.value))
 const quick = computed(() => pending.value?.quick ?? props.entry?.quick)
-const total = computed(() => (positiveInteger(price.value) ?? 0) * (positiveInteger(quantity.value) ?? 0))
+const unitCoins = computed(() => parseCoinUnits(price.value) ?? 0)
+const total = computed(() => unitCoins.value * (positiveInteger(quantity.value) ?? 0))
 const preview = computed(() => quick.value && Number.isSafeInteger(total.value) && total.value >= roleIds.value.length && roleIds.value.length > 1
   ? allocateQuickCoins({ amountCoins: total.value, quick: { ...quick.value, splitRoleIds: roleIds.value } }) : [])
 const roleLabel = (id: string) => props.roles.find((role) => role.id === id)?.name ?? id
@@ -34,9 +36,9 @@ watch(open, (value) => {
   date.value = source.occurredOn
   note.value = source.note
   direction.value = source.direction
-  amount.value = String(source.amountCoins)
+  amount.value = coinUnits(source.amountCoins)
   name.value = source.quick?.name ?? ''
-  price.value = source.quick ? String(source.quick.unitCoins) : ''
+  price.value = source.quick ? coinUnits(source.quick.unitCoins) : ''
   quantity.value = source.quick ? String(source.quick.quantity) : ''
   roleIds.value = source.quick?.splitRoleIds?.slice() ?? (source.quick?.roleId ? [source.quick.roleId] : [])
 }, { immediate: true })
@@ -52,7 +54,7 @@ async function save() {
     const source = props.entry
     if (!source) return
     const result = createEarningsEntry({ id: source.id, occurredOn: date.value, direction: direction.value,
-      amountCoinsText: quick.value ? String(total.value) : amount.value, note: note.value })
+      amountCoinsText: String(quick.value ? total.value : parseCoinUnits(amount.value) ?? ''), note: note.value })
     if ('error' in result) { error.value = t('fantasy.ledger.checkEditFields'); return }
     if (quick.value && (!validName(name.value.trim()) || roleIds.value.length > total.value)) {
       error.value = t('fantasy.ledger.shareInvalid')
@@ -61,7 +63,7 @@ async function save() {
     const ids = roleIds.value
     const allocation = ids.length > 1 ? { splitRoleIds: ids.slice() } : ids.length === 1 ? { roleId: ids[0] } : {}
     request = { ...result.entry, revision: source.revision ?? 0,
-      ...(quick.value && { quick: { name: name.value.trim(), unitCoins: Number(price.value), quantity: Number(quantity.value), ...allocation } }) }
+      ...(quick.value && { quick: { name: name.value.trim(), unitCoins: unitCoins.value, quantity: Number(quantity.value), ...allocation } }) }
     pending.value = request
   }
   error.value = ''
@@ -101,7 +103,7 @@ function abandon() {
         <span v-if="direction === 'expense'">{{ t('fantasy.ledger.expenseLabel') }}</span>
         <template v-if="quick">
           <TextField v-model="name" :label="t('fantasy.ledger.name')" maxlength="60" required />
-          <TextField v-model="price" :label="t('fantasy.ledger.priceField')" inputmode="numeric" required />
+          <LedgerCoinField v-model="price" :label="t('fantasy.ledger.priceField')" required />
           <TextField v-model="quantity" :label="t('fantasy.ledger.count')" inputmode="numeric" required />
           <details v-if="roles.length">
             <summary>{{ t('fantasy.ledger.assigned', { n: roleIds.length }) }}</summary>
@@ -113,7 +115,7 @@ function abandon() {
           <p v-if="preview.length">{{ preview.map((share) => t('fantasy.ledger.shareLine', { name: roleLabel(share.id), amount: coinText(share.amountCoins) })).join(' · ') }}</p>
         </template>
         <template v-else>
-          <TextField v-model="amount" :label="t('fantasy.ledger.amountField')" inputmode="numeric" required />
+          <LedgerCoinField v-model="amount" :label="t('fantasy.ledger.amountField')" required />
         </template>
         <TextField v-model="note" :label="t('fantasy.ledger.comment')" :maxlength="MAX_EARNINGS_NOTE_LENGTH" />
       </fieldset>

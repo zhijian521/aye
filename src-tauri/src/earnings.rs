@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{async_runtime::spawn_blocking, AppHandle, Manager};
 
 const FILE_NAME: &str = "earnings.sqlite3";
-const SCHEMA_VERSION: i64 = 7;
+const SCHEMA_VERSION: i64 = 8;
 
 pub(crate) fn attach_ledger(db: &Connection, directory: &Path) -> Result<()> {
     let path = directory.join(FILE_NAME);
@@ -188,7 +188,7 @@ fn open(path: &Path) -> Result<Connection> {
     let version = db.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))?;
     match version {
         SCHEMA_VERSION => return Ok(db),
-        0..=6 => {}
+        0..SCHEMA_VERSION => {}
         _ => return Err(LedgerError::UnsupportedSchema),
     }
 
@@ -259,6 +259,20 @@ fn open(path: &Path) -> Result<Connection> {
                 recorded_at INTEGER NOT NULL
              ) STRICT;",
         )?;
+    }
+    // 早期 v7 只记暂停角色，后期 v7 已有时间戳。保留已有暂停及其原始时间。
+    if locked_version < 8 {
+        let has_last_seen: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('timer_pauses') WHERE name='last_seen')",
+            [],
+            |row| row.get(0),
+        )?;
+        if !has_last_seen {
+            tx.execute_batch(
+                "ALTER TABLE timer_pauses ADD COLUMN last_seen INTEGER NOT NULL DEFAULT 0;
+                 UPDATE timer_pauses SET last_seen=unixepoch('now')*1000;",
+            )?;
+        }
         tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     }
     tx.commit()?;
@@ -608,6 +622,71 @@ mod tests {
         }
     }
 
+    #[test]
+    fn upgrades_both_v7_pause_layouts_and_can_stop_then_restart() {
+        use activity::{change_cards, CardChange};
+
+        for missing_timestamp in [true, false] {
+            let file = TestDb::new();
+            let mut db = open(&file.0).unwrap();
+            db.execute_batch(
+                "INSERT INTO point_card_roles VALUES ('one','A'),('two','B');
+                 INSERT INTO timer_pauses (role_id,last_seen) VALUES ('two',1234);
+                 PRAGMA user_version=7;",
+            )
+            .unwrap();
+            let start = |id: &str| CardChange::Start {
+                id: id.into(),
+                role_id: "one".into(),
+                occurred_on: "2026-12-21".into(),
+            };
+            change_cards(&mut db, &start("old"), 1000).unwrap();
+            if missing_timestamp {
+                db.execute_batch("ALTER TABLE timer_pauses DROP COLUMN last_seen;")
+                    .unwrap();
+            }
+            drop(db);
+
+            let mut db = open(&file.0).unwrap();
+            let paused_at = |db: &Connection| {
+                db.query_row(
+                    "SELECT last_seen FROM timer_pauses WHERE role_id='two'",
+                    [],
+                    |row| row.get::<_, i64>(0),
+                )
+                .unwrap()
+            };
+            let timestamp = paused_at(&db);
+            assert!(timestamp > 0);
+            if !missing_timestamp {
+                assert_eq!(timestamp, 1234);
+            }
+            // 关闭自动计时时也要能下线，重试不能改写已结算的时段。
+            let stop = CardChange::Stop { id: "old".into() };
+            change_cards(&mut db, &stop, 601_000).unwrap();
+            change_cards(&mut db, &stop, 602_000).unwrap();
+            change_cards(&mut db, &start("new"), 603_000).unwrap();
+            db.execute("UPDATE ledger_timing SET automatic=1", [])
+                .unwrap();
+            change_cards(&mut db, &CardChange::Stop { id: "new".into() }, 604_000).unwrap();
+            drop(db);
+
+            let db = open(&file.0).unwrap();
+            assert_eq!(paused_at(&db), timestamp);
+            let read = |sql| db.query_row(sql, [], |row| row.get::<_, i64>(0)).unwrap();
+            assert_eq!(read("PRAGMA user_version"), SCHEMA_VERSION);
+            assert_eq!(
+                read("SELECT seconds FROM point_card_sessions WHERE id='old'"),
+                600
+            );
+            assert_eq!(
+                read("SELECT last_seen FROM timer_pauses WHERE role_id='one'"),
+                604_000
+            );
+            assert_eq!(read("SELECT count(*) FROM point_card_sessions"), 2);
+        }
+    }
+
     fn entry(id: &str, date: &str, amount: i64) -> Entry {
         Entry {
             id: id.into(),
@@ -703,6 +782,16 @@ mod tests {
         change_cards(&mut db, &add, 0).unwrap();
         change_cards(&mut db, &add, 0).unwrap();
         change_cards(&mut db, &link("r4", "p3", true, None, 1), 0).unwrap();
+        for (role, expected) in [("r3", "青禾 #2"), ("r4", "青禾 #3")] {
+            let alias: String = db
+                .query_row(
+                    "SELECT name FROM point_card_roles WHERE id=?1",
+                    [role],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(alias, expected);
+        }
         // 模拟恢复不完整的档案库：保留旧计时，禁止新开计时和分账。
         db.execute_batch("DELETE FROM roster.character_profiles WHERE id='p1';")
             .unwrap();

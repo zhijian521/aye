@@ -29,7 +29,6 @@ import fallingIcon from './icons/falling.svg'
 import { currencyOptions, marketAmount, marketGroups, marketKey, readMarketView, saveMarketView, type MarketSeries } from './market'
 
 const props = defineProps<{ title: string; store?: EconomyStore; ledger?: EarningsStore }>()
-const emit = defineEmits<{ reference: [p: PricePoint] }>()
 const messages = createMessageQueue()
 const writes = useLedgerWrites(props.ledger)
 const view = reactive(readMarketView())
@@ -272,7 +271,7 @@ async function reorder({ operation: { source, target }, canceled }: DragEndEvent
       <MarketEditor v-if="editing && editor" v-model:open="editing" :action="editor" :groups="groups" :store="store" :ledger="ledger"
         :currency="view.currency" :server="view.server" :servers="serverNames" @saved="saved" @refresh="refresh" />
       <MarketQuick v-if="quickOpen" v-model:open="quickOpen" :ledger="ledger" :quote="quick?.latest" :icon-id="quick?.item.iconId"
-        @reference="emit('reference', $event)" @saved="recorded" />
+        @saved="recorded" />
     </template>
   </div>
 </template>

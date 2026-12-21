@@ -509,7 +509,7 @@ pub(super) fn change_cards(db: &mut Connection, change: &CardChange, now: i64) -
         }
         CardChange::Stop { id } if valid_id(id) => {
             tx.execute(
-                "INSERT OR REPLACE INTO timer_pauses
+                "INSERT OR REPLACE INTO timer_pauses(role_id,last_seen)
                 SELECT role_id, ?2 FROM point_card_sessions
                 WHERE id=?1 AND seconds IS NULL AND (SELECT automatic FROM ledger_timing)=1",
                 params![id, now],

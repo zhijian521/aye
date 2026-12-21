@@ -6,7 +6,7 @@ export function coinText(amount: number | bigint) {
   return t('fantasy.ledger.coins', { n: numberFormat.format(amount) })
 }
 
-// 仅用于速记和报表展示。流水明细和更正保留完整的整数。
+// 仅用于速记和报表展示。流水明细保留原值，更正按万精确回填。
 export function ledgerCoins(amount: number | bigint): string {
   const coins = BigInt(amount)
   if (coins < 0n) return '−' + ledgerCoins(-coins)
@@ -104,11 +104,11 @@ export function rankHarvest(rows: HarvestRow[], sort: string) {
   return [...items.values()].sort((a, b) => Number(b[key] - a[key]))
 }
 
-export function receiptGroups(rows: HarvestRow[], merge: boolean) {
+export function receiptGroups(rows: HarvestRow[]) {
   const groups = new Map<string, HarvestRow[]>()
   for (const row of rows) {
     const q = row.entry.quick
-    const key = merge && q ? JSON.stringify([q.name, q.unitCoins, q.roleId, q.splitRoleIds]) : row.entry.id
+    const key = q ? JSON.stringify([q.name, q.unitCoins, q.roleId, q.splitRoleIds]) : row.entry.id
     const group = groups.get(key) ?? []
     group.push(row)
     groups.set(key, group)

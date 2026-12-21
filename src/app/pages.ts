@@ -441,9 +441,6 @@ export function createWorkspacePages({
     if (page === 'fantasy-assistant' && child === gameRemindersPageId) gameReminders.loadPreferences()
   })
   const backToToolbox = () => { fantasyPage.value = toolboxItem.id }
-  type QuickReference = Awaited<ReturnType<typeof desktopEconomy.listPrices>>[number]
-  const quickReference = shallowRef<QuickReference>()
-  watch(fantasyPage, (selection) => { if (selection !== earningsItem.id) quickReference.value = undefined }, { flush: 'sync' })
   const components = useComponentDirectory()
   const AdminOverview = loadPage(() => import('../features/account/admin/AdminOverview.vue'))
   const AdminPage = loadPage(() => import('../features/account/admin/AdminPanel.vue'))
@@ -549,7 +546,6 @@ export function createWorkspacePages({
         const selection = fantasyPage.value
         if (selection === 'prices') return h(MarketPage, {
           title: label, store: desktop ? desktopEconomy : undefined, ledger: desktop ? desktopEarningsStore : undefined,
-          onReference: (quote: QuickReference) => { fantasyPage.value = earningsItem.id; quickReference.value = quote },
         })
         if (selection === 'accounts' || selection === 'warehouse') return h(EconomyPage, {
           key: selection, mode: selection, title: label, store: desktop ? desktopEconomy : undefined,
@@ -584,9 +580,9 @@ export function createWorkspacePages({
         if (selection === 'growth-calculator') return h(GrowthPage, { title: label, back: backToToolbox, characterStore: desktop ? desktopCharacterStore : undefined })
         if (selection === 'game-resources') return h(ResourcesPage, { title: label })
         if (selection === 'settings') return h(AssistantSettings, {
-          title: label, alarms, desktopBackup: desktop ? desktopAssistantBackup : undefined,
+          title: label, alarms, ledger: desktop ? desktopEarningsStore : undefined, desktopBackup: desktop ? desktopAssistantBackup : undefined,
         })
-        return h(EarningsPage, { economy: desktop ? desktopEconomy : undefined, store: desktop ? desktopEarningsStore : undefined, reference: quickReference.value, onClearReference: () => { quickReference.value = undefined } })
+        return h(EarningsPage, { store: desktop ? desktopEarningsStore : undefined })
       },
     },
     agent: {

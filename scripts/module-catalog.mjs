@@ -123,7 +123,7 @@ export const moduleCatalog = [
   fantasy('fantasy.characters', '角色档案', ['characters/', '/src/shared/sortable-grid.ts'], '角色数据规则联测目标、养成计算和账本关联。', {
     files: ['characters'], docs: ['docs/modules/fantasy-character-data.md'], consumers: ['fantasy.goals', 'fantasy.growth', 'fantasy.earnings'],
   }),
-  fantasy('fantasy.earnings', '收益流水与点卡', ['earnings/', 'FantasySummary.vue'], '速记与行情联测，核对角色分账、计时、点卡、备份和台账统计。共用金额与日期规则联测目标及总览。', {
+  fantasy('fantasy.earnings', '收益流水与点卡', ['earnings/', 'FantasySummary.vue'], '账本速记独立于行情，核对角色分账、计时、点卡、设置内备份和台账统计。共用金额与日期规则联测目标及总览。', {
     files: ['earnings-ledger', 'earnings-workbench'], consumers: ['fantasy.economy', 'fantasy.goals', 'fantasy.overview'],
   }),
   fantasy('fantasy.economy', '经营、库存与物价', ['economy/', 'FantasySummary.vue', '/src/shared/sortable-grid.ts'],
@@ -141,7 +141,7 @@ export const moduleCatalog = [
   fantasy('fantasy.ocr', '截图与角色导入', ['characters/ocr/', 'recognition/use-screenshot-ocr.ts', 'recognition/ScreenshotInput.vue', 'recognition/ScreenshotOcr.vue', '/src-tauri/src/game_ocr.rs', '/tools/chat-ocr/'], '联测角色导入、识别和 Windows OCR 实测。', {
     consumers: ['fantasy.characters', 'fantasy.recognition'], checks: ['web:fantasy.characters', 'web:fantasy.recognition', 'windows'],
   }),
-  fantasy('fantasy.backup', '助手设置与恢复', ['tools/AssistantBackup.vue', 'tools/AssistantSettings.vue', 'tools/assistant-backup.ts'], '核对恢复确认、失败回滚和语音偏好。', { consumers: ['fantasy.alarm', 'fantasy.recognition'] }),
+  fantasy('fantasy.backup', '助手设置与恢复', ['tools/AssistantBackup.vue', 'tools/AssistantSettings.vue', 'tools/assistant-backup.ts', 'earnings/LedgerBackup.vue'], '核对助手、物价、账本的独立导入导出、恢复确认、失败回滚和语音偏好。', { consumers: ['fantasy.alarm', 'fantasy.recognition', 'fantasy.earnings', 'fantasy.economy'] }),
 
   settings('settings', '通用设置', [''], '服务联测账号，搜索联测首页，语言联测本地化。', { files: ['theme'], consumers: ['home', 'account', 'localization'] }),
   settings('settings.general', '设置卡片布局', ['SettingsPage.vue'], '核对卡片重排和焦点。', { checks: ['web:settings'] }),

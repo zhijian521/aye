@@ -196,11 +196,7 @@ pub(super) fn link(db: &Connection, request: &LinkRequest) -> Result<()> {
         .find(|p| p.id == *character_id && p.revision == *revision)
         .ok_or(LedgerError::ProfileUnavailable)?;
     if *create {
-        let label = if target.server.is_empty() {
-            target.name
-        } else {
-            format!("{} · {}", target.name, target.server)
-        };
+        let label = target.name;
         for n in 1.. {
             let suffix = if n == 1 {
                 String::new()

@@ -24,7 +24,9 @@ pub fn start(app: &AppHandle) {
                 let check =
                     Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
                 let version: i64 = check.pragma_query_value(None, "user_version", |r| r.get(0))?;
-                if version != super::SCHEMA_VERSION || !activity::automatic(&check)? {
+                // v7 已有自动计时设置，升级应用后即使未进入账本也要继续检测。
+                if !(7..=super::SCHEMA_VERSION).contains(&version) || !activity::automatic(&check)?
+                {
                     return Ok(());
                 }
                 drop(check);

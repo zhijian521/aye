@@ -4,11 +4,13 @@ import { t, type MessageKey } from '../../../localization'
 import { Button, InlineNotice, PageHeading, SectionHeader, SurfacePanel, Switch } from '../../../ui'
 import { PlayIcon } from '../../../ui/icons'
 import type { DesktopAssistantBackup } from '../../../contracts/assistant-backup'
+import type { EarningsStore } from '../../../contracts/earnings'
+import LedgerBackup from '../earnings/LedgerBackup.vue'
 import { readGhostTestMode, saveGhostTestMode } from '../recognition/ghost-test-mode'
 import AssistantBackup from './AssistantBackup.vue'
 import { speakAssistantText, type Alarms } from './alarms'
 
-const { alarms, desktopBackup } = defineProps<{ title: string; alarms: Alarms; desktopBackup?: DesktopAssistantBackup }>()
+const { alarms, desktopBackup } = defineProps<{ title: string; alarms: Alarms; desktopBackup?: DesktopAssistantBackup; ledger?: EarningsStore }>()
 const { voiceEnabled } = alarms
 const remindersId = useId()
 const testsId = useId()
@@ -71,6 +73,8 @@ function syncControl(event: Event, enabled: boolean) {
       </SurfacePanel>
     </div>
     <AssistantBackup :alarms="alarms" :desktop-backup="desktopBackup" @imported="message = undefined" />
+    <AssistantBackup v-if="desktopBackup" market :alarms="alarms" :desktop-backup="desktopBackup" />
+    <LedgerBackup v-if="ledger" :store="ledger" />
   </div>
 </template>
 

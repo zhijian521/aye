@@ -9,7 +9,7 @@ import { useProjectBoard } from './use-project-board'
 const sectionOrder = { overdue: 0, scheduled: 1, completed: 2 } as const
 
 export function useTodayTasks(sync: ProjectTodosSync, active: Readonly<Ref<boolean>>) {
-  const { visibleProjects, loadError, board, loading, busy, load, save, state, isLocal } = useProjectBoard(sync, () => 'home')
+  const { visibleProjects, loadError, board, loading, busy, load, save, state } = useProjectBoard(sync, () => 'home')
   const now = useTaskClock()
   watch(active, visible => { if (visible) void load() })
   const rows = computed(() => {
@@ -30,7 +30,6 @@ export function useTodayTasks(sync: ProjectTodosSync, active: Readonly<Ref<boole
 
   return {
     now, rows, visibleProjects, busy, loadError, load, destinations, capture: save,
-    supportsPlanning: computed(() => isLocal.value || board.value?.supportsPlanning === true),
     loading: computed(() => !board.value && (loading.value || state.value.kind === 'checking')),
     unavailable: computed(() => state.value.kind === 'conflict' || state.value.kind === 'error'),
     complete: (projectId: string, id: string, completed: boolean) => save({ type: 'task.complete', projectId, id, completed }),

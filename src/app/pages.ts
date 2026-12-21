@@ -23,7 +23,7 @@ import ChatSessionLinks from '../features/agent/ChatSessionLinks.vue'
 import { createProjectDirectory, projectDirectoryLabel } from '../features/agent/project-directory'
 import { createProjectWork } from '../features/agent/project-work'
 import ProjectSessionLinks from '../features/agent/ProjectSessionLinks.vue'
-import type { AdminCollection } from '../features/account/admin/admin-api'
+import type { AdminView, Destination } from '../features/account/admin/admin-api'
 import ComponentIndex from '../features/components/ComponentIndex.vue'
 import { componentNavigation, useComponentDirectory } from '../features/components/catalog'
 import SettingsPage from '../features/settings/SettingsPage.vue'
@@ -80,7 +80,7 @@ interface PageContentContext {
 interface WorkspaceContext {
   desktop: boolean
   activePage: Readonly<Ref<string>>
-  navigate: (id: string) => void
+  navigate: (id: string, childId?: string) => void
   enterAgent: (id: string) => void
   alarms: Alarms
   account: Account
@@ -88,7 +88,7 @@ interface WorkspaceContext {
   habitSync: HabitSync
   onOpenSync: () => void
   accountSettings: () => VNode
-  serviceSettings: () => VNode
+  serviceSettings: (checkNotes?: () => Promise<boolean>) => VNode
 }
 
 // Read translated labels in render effects; navigation and subpage identity always use IDs.
@@ -108,15 +108,19 @@ const notesItem = { id: notesPageId, get label() { return t('nav.notes') }, icon
 const generalItem = { id: 'settings', get label() { return t('nav.general') }, icon: ZhijianIcons.SettingsIcon }
 export const accountSettingsId = 'account-profile'
 export const gameRemindersPageId = 'game-reminders'
-type AdminItem = NavigationItem & { id: AdminCollection; description: string }
+type AdminItem = NavigationItem & { id: AdminView; description: string }
 const adminUsers: AdminItem = { id: 'users', get label() { return t('nav.users') }, icon: ZhijianIcons.CharactersIcon, get description() { return t('admin.usersDescription') } }
-const adminGroups: readonly { label: string; items: readonly AdminItem[] }[] = [
+const adminOverview: AdminItem = { id: 'overview', get label() { return t('admin.overview') }, icon: ZhijianIcons.OverviewIcon, get description() { return t('admin.overviewDescription') } }
+const adminGroups: readonly { label?: string; items: readonly AdminItem[] }[] = [
+  { items: [adminOverview] },
   { get label() { return t('nav.access') }, items: [
     adminUsers,
     { id: 'invites', get label() { return t('nav.invites') }, icon: ZhijianIcons.ArchiveIcon, get description() { return t('admin.invitesDescription') } },
+    { id: 'sessions', get label() { return t('admin.devices') }, icon: ZhijianIcons.RecentIcon, get description() { return t('admin.deviceDescription') } },
   ] },
   { get label() { return t('nav.logGroup') }, items: [
     { id: 'workspaces', get label() { return t('nav.workspaces') }, icon: ZhijianIcons.WorkspaceIcon, get description() { return t('admin.workspacesDescription') } },
+    { id: 'monitor', get label() { return t('admin.monitor') }, icon: ZhijianIcons.ServersIcon, get description() { return t('admin.monitorDescription') } },
     { id: 'audit', get label() { return t('nav.audit') }, icon: ZhijianIcons.ReviewIcon, get description() { return t('admin.auditDescription') } },
   ] },
 ]
@@ -401,7 +405,12 @@ export function createWorkspacePages({
   const notesWorkspace = createNotesWorkspace(notesActive, computed(() => {
     const session = moduleSession(workspace, projectSync.session.value, 'notes')
     if (session) return { owner: session.owner, generation: session.session }
-  }), account.notes, homeActive, workspace)
+  }), account.notes, homeActive, computed(() => {
+    const owner = account.user.value && account.workspaceOwner.value
+    return owner ? { owner, api: account.noteRecovery(account.sessionId.value) } : undefined
+  }), workspace)
+  // Signing out must also lock notes when sync was already paused.
+  watch(projectSync.session, () => notesWorkspace.access.clear())
   const recentNotes = computed(() => notesWorkspace.live.value.filter(item => item.kind === 'document')
     .sort((a, b) => b.updatedAt - a.updatedAt))
   function openNote(id?: string) {
@@ -410,7 +419,23 @@ export function createWorkspacePages({
     homePage.value = notesItem.id
   }
   const preferences = ref('settings')
-  const adminPage = ref<string>(adminUsers.id)
+  const adminPage = ref<string>(adminOverview.id)
+  const adminDestination = shallowRef<Destination>()
+  watch([adminPage, account.sessionId], () => { adminDestination.value = undefined }, { flush: 'sync' })
+  function openAdmin(destination: Destination) {
+    adminPage.value = destination.view === 'batches' ? 'invites' : destination.view
+    adminDestination.value = destination
+  }
+  // Keep the default landing pages in the common group and link directly to individual tools.
+  const fantasyShortcuts = [
+    ...fantasyAssistantGroups.flatMap(group => group.items).filter(item =>
+      ![earningsItem.id, toolboxItem.id, 'settings'].includes(item.id)),
+    ...toolboxItems.filter(item => item.id !== maintenanceItem.id),
+  ]
+  const shortcutGroups = [
+    { id: 'fantasy-assistant', get label() { return t('nav.fantasy') }, items: fantasyShortcuts },
+    ...(desktop ? [{ id: 'agent', label: 'Agent', items: [agentAssistant, agentDevelopment, agentServices] }] : []),
+  ]
   const fantasyPage = ref(earningsItem.id)
   watch([activePage, fantasyPage], ([page, child]) => {
     if (page === 'fantasy-assistant' && child === gameRemindersPageId) gameReminders.loadPreferences()
@@ -420,6 +445,7 @@ export function createWorkspacePages({
   const quickReference = shallowRef<QuickReference>()
   watch(fantasyPage, (selection) => { if (selection !== earningsItem.id) quickReference.value = undefined }, { flush: 'sync' })
   const components = useComponentDirectory()
+  const AdminOverview = loadPage(() => import('../features/account/admin/AdminOverview.vue'))
   const AdminPage = loadPage(() => import('../features/account/admin/AdminPanel.vue'))
   const AgentPage = loadPage(() => import('../features/agent/AgentPage.vue'))
   const ProjectTodosPage = loadPage(() => import('../features/project-todos/ProjectTodosPage.vue'))
@@ -463,7 +489,7 @@ export function createWorkspacePages({
           openExternal,
         })
         return h(WorkbenchDashboard, {
-          key: workspace?.current.value?.lease, destinations: [calendarItem, ...homeDestinations, projectListItem, notesItem],
+          key: workspace?.current.value?.lease, destinations: [calendarItem, ...homeDestinations, projectListItem, notesItem], shortcutGroups,
           displayName, openExternal, now: homeTasks.now.value, launcher: launcher.value,
           tasks: homeTasks.rows.value, loadingTasks: homeTasks.loading.value, tasksBusy: homeTasks.busy.value,
           taskLoadError: homeTasks.loadError.value, tasksUnavailable: homeTasks.unavailable.value,
@@ -476,12 +502,17 @@ export function createWorkspacePages({
           loadBookmarkIcon: bookmarkIcons.value, importBookmarks: bookmarks.importList,
           session: account.sessionId.value, searchEngine: readSearchEngine().value,
           onNavigate: (id: string) => {
-            if ([projectListItem.id, calendarItem.id, notesItem.id].includes(id)) homePage.value = id
+            if ([projectListItem.id, calendarItem.id, notesItem.id].includes(id)) {
+              homePage.value = id
+              return
+            }
+            const group = shortcutGroups.find(group => group.items.some(item => item.id === id))
+            if (group) navigate(group.id, id)
             else navigate(id)
           },
         }, {
           taskCapture: () => [
-            h(TaskCaptureDialog, { ref: homeCapture, busy: homeTasks.busy.value, supportsPlanning: homeTasks.supportsPlanning.value,
+            h(TaskCaptureDialog, { ref: homeCapture, busy: homeTasks.busy.value,
               destinations: homeTasks.destinations.value, save: homeTasks.capture }),
             h(MessageHost, { queue: projectSync.messages, dismissLabel: dismissMessageLabel }),
           ],
@@ -609,10 +640,13 @@ export function createWorkspacePages({
       available: () => account.user.value?.role === 'admin',
       get description() { return t('nav.adminDescription') },
       sidebar: { get label() { return t('nav.adminNav') }, groups: adminGroups },
-      subpage: { selected: adminPage, resetOnEntry: adminUsers.id },
+      subpage: { selected: adminPage, resetOnEntry: adminOverview.id },
       content: () => {
-        const { id, label: title, description } = adminItems.find(item => item.id === adminPage.value) ?? adminUsers
-        return h(AdminPage, { key: id, admin: account.admin, view: id, title, description })
+        const { id, label: title, description } = adminItems.find(item => item.id === adminPage.value) ?? adminOverview
+        const props = { key: id + account.sessionId.value, admin: account.admin, title, description, onOpen: openAdmin }
+        return id === 'overview' || id === 'monitor'
+          ? h(AdminOverview, { ...props, monitor: id === 'monitor' })
+          : h(AdminPage, { ...props, view: id, initial: adminDestination.value })
       },
     },
     settings: {
@@ -625,7 +659,7 @@ export function createWorkspacePages({
       content: ({ description }) => {
         if (preferences.value === accountSettingsId) return accountSettings()
         return h(SettingsPage, { description }, {
-          default: () => [serviceSettings()],
+          default: () => [serviceSettings(workspace ? notesWorkspace.checkBeforeServiceChange : undefined)],
         })
       },
     },

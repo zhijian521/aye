@@ -10,9 +10,16 @@ export type NotesEntry =
   | (NotesEntryBase & { kind: 'folder'; hash: null })
   | (NotesEntryBase & { kind: 'document'; hash: string })
 
+export type NoteExcerpt = { encrypted: true } | { encrypted: false; text: string }
+
 export interface NotesCatalog {
   revision: number
   entries: NotesEntry[]
+}
+
+export interface NoteRecoveryApi {
+  create: () => Promise<{ ticket: string; key: string }>
+  open: (ticket: string, password: string) => Promise<{ key: string }>
 }
 
 export interface NotesCloudApi {

@@ -10,7 +10,8 @@ use super::{
 };
 
 const BACKUP_FORMAT: &str = "aye-earnings";
-const BACKUP_VERSION: u32 = 4;
+const LINKED_VERSION: u32 = 3;
+const TIMED_VERSION: u32 = 4;
 const MAX_BACKUP_BYTES: usize = 16 * 1024 * 1024;
 const FIRST_DAY: &str = "0001-01-01";
 const LAST_DAY: &str = "9999-12-31";
@@ -24,8 +25,19 @@ struct Backup {
     quick_presets: HashMap<String, String>,
     quick_items: Vec<activity::QuickItem>,
     point_cards: activity::CardMonth,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "read_links")]
     role_links: Option<Vec<links::RoleLink>>,
+}
+
+// 早期 v4 在没有关联时省略此字段。显式 null 和其他非数组值仍须拒绝。
+fn read_links<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<Vec<links::RoleLink>>, D::Error> {
+    Vec::deserialize(deserializer).map(Some)
+}
+
+fn needs_timed_format(cards: &activity::CardMonth, entries: &[Entry]) -> bool {
+    cards.needs_v4() || entries.iter().any(|entry| entry.recorded_at.is_some())
 }
 
 fn export(db: &mut Connection) -> Result<String> {
@@ -39,30 +51,19 @@ fn export(db: &mut Connection) -> Result<String> {
     let mut entries = list_range(&tx, FIRST_DAY, LAST_DAY, false)?;
     // 恢复时按从早到晚插入，保留同一天流水的展示次序。
     entries.reverse();
-    let role_links = links::list(&tx)?;
     let point_cards = activity::read_cards(&tx, FIRST_DAY, LAST_DAY)?;
     let backup = Backup {
         format: BACKUP_FORMAT.into(),
-        version: if point_cards.needs_v4() || entries.iter().any(|e| e.recorded_at.is_some()) {
-            BACKUP_VERSION
-        } else if !role_links.is_empty() {
-            3
-        } else if entries.iter().any(|entry| {
-            entry.revision > 0
-                || entry
-                    .quick
-                    .as_ref()
-                    .is_some_and(|quick| !quick.split_role_ids.is_empty())
-        }) {
-            2
+        version: if needs_timed_format(&point_cards, &entries) {
+            TIMED_VERSION
         } else {
-            1
+            LINKED_VERSION
         },
         entries,
         quick_presets,
         quick_items: activity::list_items(&tx)?,
         point_cards,
-        role_links: (!role_links.is_empty()).then_some(role_links),
+        role_links: Some(links::list(&tx)?),
     };
     let text = serde_json::to_string(&backup).map_err(|_| LedgerError::StorageUnavailable)?;
     if text.len() > MAX_BACKUP_BYTES {
@@ -77,11 +78,10 @@ fn restore(db: &mut Connection, text: &str) -> Result<()> {
     }
     let mut backup: Backup = serde_json::from_str(text).map_err(|_| LedgerError::InvalidBackup)?;
     if backup.format != BACKUP_FORMAT
-        || !(1..=BACKUP_VERSION).contains(&backup.version)
-        || (backup.version < 4
-            && ((backup.version == 3) != backup.role_links.is_some()
-                || backup.point_cards.needs_v4()
-                || backup.entries.iter().any(|e| e.recorded_at.is_some())))
+        || !matches!(backup.version, LINKED_VERSION | TIMED_VERSION)
+        || (backup.version == LINKED_VERSION
+            && (backup.role_links.is_none()
+                || needs_timed_format(&backup.point_cards, &backup.entries)))
     {
         return Err(LedgerError::InvalidBackup);
     }
@@ -159,7 +159,7 @@ mod tests {
 
     fn fixture() -> Value {
         json!({
-            "format": "aye-earnings", "version": 1,
+            "format": "aye-earnings", "version": 3, "roleLinks": [],
             "entries": [
                 { "id": "manual", "occurredOn": "2024-02-29", "direction": "expense", "amountCoins": 15, "note": "demo" },
                 { "id": "quick", "occurredOn": "2024-02-29", "direction": "income", "amountCoins": 100, "note": "",
@@ -205,10 +205,31 @@ mod tests {
     }
 
     #[test]
-    fn link_backup_preserves_missing_external_profiles_rejects_invalid_links_and_resets_on_v1() {
+    fn only_timed_backups_allow_omitted_links_and_reexport_an_array() {
         let mut db = super::super::open(Path::new(":memory:")).unwrap();
         let mut data = fixture();
-        data["version"] = json!(3);
+        data.as_object_mut().unwrap().remove("roleLinks");
+        assert_eq!(
+            restore(&mut db, &data.to_string()),
+            Err(LedgerError::InvalidBackup)
+        );
+        data["version"] = json!(4);
+        data["entries"][0]["recordedAt"] = json!(1709251200000i64);
+        restore(&mut db, &data.to_string()).unwrap();
+        let exported: Value = serde_json::from_str(&export(&mut db).unwrap()).unwrap();
+        assert_eq!(exported["version"], 4);
+        assert_eq!(exported["roleLinks"], json!([]));
+        data["roleLinks"] = Value::Null;
+        assert_eq!(
+            restore(&mut db, &data.to_string()),
+            Err(LedgerError::InvalidBackup)
+        );
+    }
+
+    #[test]
+    fn link_backup_preserves_external_profiles_and_rejects_invalid_links_or_versions() {
+        let mut db = super::super::open(Path::new(":memory:")).unwrap();
+        let mut data = fixture();
         data["roleLinks"] = json!([{"roleId":"role","characterId":"external"}]);
         restore(&mut db, &data.to_string()).unwrap();
         let before = export(&mut db).unwrap();
@@ -226,6 +247,15 @@ mod tests {
             );
             assert_eq!(export(&mut db).unwrap(), before);
         }
+        for version in [1, 2] {
+            let mut old = fixture();
+            old["version"] = json!(version);
+            assert_eq!(
+                restore(&mut db, &old.to_string()),
+                Err(LedgerError::InvalidBackup)
+            );
+            assert_eq!(export(&mut db).unwrap(), before);
+        }
         restore(&mut db, &fixture().to_string()).unwrap();
         assert!(links::list(&db).unwrap().is_empty());
     }
@@ -234,7 +264,6 @@ mod tests {
     fn round_trips_revised_split_receipt_without_losing_roles() {
         let mut db = super::super::open(Path::new(":memory:")).unwrap();
         let mut snapshot = fixture();
-        snapshot["version"] = json!(2);
         snapshot["entries"][1]["revision"] = json!(1);
         snapshot["entries"][1]["quick"]
             .as_object_mut()
@@ -247,7 +276,7 @@ mod tests {
             .push(json!({"id":"other","name":"Other"}));
         restore(&mut db, &snapshot.to_string()).unwrap();
         let payload: Value = serde_json::from_str(&export(&mut db).unwrap()).unwrap();
-        assert_eq!(payload["version"], 2);
+        assert_eq!(payload["version"], LINKED_VERSION);
         assert_eq!(
             payload["entries"][1]["quick"]["splitRoleIds"],
             json!(["role", "other"])

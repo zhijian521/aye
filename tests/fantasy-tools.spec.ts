@@ -212,16 +212,16 @@ test('hourly alarms repeat each hour and keep an accessible switch without visib
   await expect(page.getByRole('status').filter({ hasText: '闹钟：每小时任务' })).toBeVisible()
 })
 
-test('alarm editor follows weekly and one-time fields and migrates existing alarm cards', { tag: '@fantasy.alarm' }, async ({ page }) => {
+test('alarm editor follows weekly and one-time fields and loads saved alarm cards', { tag: '@fantasy.alarm' }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: new Date('2027-05-01T04:00:00Z') })
   await page.addInitScript(({ key, alarm }) => localStorage.setItem(key, JSON.stringify([alarm])), {
     key: 'aye.fantasy.alarms.v1',
-    alarm: { id: 'existing-weekly', name: '旧闹钟', at: new Date('2027-05-03T04:30:00Z').getTime(), repeat: 'weekly', enabled: true },
+    alarm: { id: 'existing-weekly', name: '每周闹钟', at: new Date('2027-05-03T04:30:00Z').getTime(), repeat: 'weekly', time: '12:30', date: '', weekdays: [1], enabled: true },
   })
   await page.goto('/')
   const alarms = await open(page, '定时提醒')
-  const existingCard = alarms.getByRole('article').filter({ hasText: '旧闹钟' })
+  const existingCard = alarms.getByRole('article').filter({ hasText: '每周闹钟' })
   await expect(existingCard.locator('.alarm-time')).toHaveText('12:30')
   await expect(existingCard).toContainText('每周')
 
@@ -255,7 +255,7 @@ test('alarm editor follows weekly and one-time fields and migrates existing alar
 test('hourly alarms catch the latest slot on wake and keep the saved switch state on write failure', { tag: '@fantasy.alarm' }, async ({ page }) => {
   await page.clock.install({ time: new Date('2027-05-01T04:00:00Z') })
   await page.addInitScript(() => localStorage.setItem('aye.fantasy.alarms.v1', JSON.stringify([{
-    id: 'hourly', name: '整点任务', at: Date.parse('2027-05-01T04:30:35Z'), repeat: 'hourly', enabled: true,
+    id: 'hourly', name: '整点任务', at: Date.parse('2027-05-01T04:30:00Z'), repeat: 'hourly', time: '00:30', date: '', weekdays: [], enabled: true,
   }])))
   await page.goto('/')
   const alarms = await open(page, '定时提醒')
@@ -459,9 +459,9 @@ test('desktop assistant backup rolls back local preferences when native restore 
   await dialog.getByLabel('助手备份文件', { exact: true }).setInputFiles({
     name: 'legacy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...backup, version: 1, desktop: legacy })),
   })
-  await confirm.click()
-  await expect(dialog).toBeHidden()
-  expect(restores).toEqual([snapshot, snapshot, legacy])
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(confirm).toBeDisabled()
+  expect(restores).toEqual([snapshot, snapshot])
 })
 
 test('calculator rejects invalid inputs and keeps tools usable in reduced motion', { tag: '@fantasy.growth' }, async ({ page }) => {

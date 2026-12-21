@@ -4,7 +4,7 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 import { bookmarkTitleLimit, bookmarkUrl, bookmarkUrlLimit } from '../../contracts/bookmarks'
 import type { Bookmark, BookmarkChange } from '../../contracts/bookmarks'
 import { t } from '../../localization'
-import { Button, ConfirmDialog, Dialog, EmptyState, FileField, IconButton, InlineNotice, LoadingState, TextField, ZhijianIcons } from '../../ui'
+import { Button, ConfirmDialog, Dialog, EmptyState, FileField, IconButton, InlineNotice, LoadingState, TextField, vTooltip, ZhijianIcons } from '../../ui'
 import { PencilIcon, PlusIcon, TrashIcon } from '../../ui/icons'
 import BookmarkSiteIcon from './BookmarkSiteIcon.vue'
 import { readBookmarkExport } from './bookmark-import'
@@ -316,12 +316,12 @@ watch(() => props.session, () => {
     <LoadingState v-if="bookmarksLoading" :label="t('home.loadingBookmarks')" :rows="1" />
     <BookmarkList v-else-if="bookmarks.length" compact :bookmarks="bookmarks" :disabled="bookmarkSorting" :move="reorderBookmark">
       <template #default="{ bookmark }">
-        <button class="bookmark-tile" type="button" :title="bookmark.title" data-bookmark-handle
+        <button class="bookmark-tile" type="button" v-tooltip="bookmark.title" data-bookmark-handle
           :data-bookmark-url="bookmark.url" :aria-description="t('home.bookmarkTileHint', { title: bookmark.title })"
           @click="activateBookmark($event, bookmark.url)"
           @contextmenu="openBookmarkMenu($event, bookmark)" @keydown="handleBookmarkKeydown($event, bookmark)">
           <BookmarkSiteIcon :url="bookmark.url" :title="bookmark.title" :load="loadBookmarkIcon" />
-          <span>{{ bookmark.title }}</span>
+          <span class="bookmark-name">{{ bookmark.title }}</span>
         </button>
       </template>
     </BookmarkList>
@@ -371,13 +371,10 @@ watch(() => props.session, () => {
 .bookmark-tile {
   display: grid;
   position: relative;
-  grid-template-rows: var(--home-tile-size) auto;
-  justify-items: center;
-  align-content: center;
-  gap: 7px;
+  place-items: center;
   inline-size: 100%;
   block-size: 100%;
-  padding: 3px 4px;
+  padding: 0;
   border: 0;
   border-radius: inherit;
   background: transparent;
@@ -385,8 +382,8 @@ watch(() => props.session, () => {
   touch-action: pan-y;
 }
 .bookmark-tile .site-icon {
-  inline-size: var(--home-tile-size);
-  block-size: var(--home-tile-size);
+  inline-size: var(--home-bookmark-size);
+  block-size: var(--home-bookmark-size);
   border-radius: calc(var(--zj-radius) + 2px);
   background: color-mix(in srgb, var(--zj-select-menu) 20%, var(--home-highlight));
   box-shadow: var(--zj-button-secondary-shadow);
@@ -394,12 +391,12 @@ watch(() => props.session, () => {
 .bookmark-tile .site-icon :deep(img) { inline-size: 24px; block-size: 24px; }
 .bookmark-tile:hover { background: var(--zj-control-track); }
 .bookmark-tile:focus-visible { outline-offset: -2px; }
-.bookmark-tile > span:last-child {
-  max-inline-size: 100%;
+.bookmark-name {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
   overflow: hidden;
-  color: var(--zj-ui-muted);
-  font-size: var(--zj-text-caption);
-  text-overflow: ellipsis;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 

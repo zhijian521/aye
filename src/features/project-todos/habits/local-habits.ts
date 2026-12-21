@@ -3,6 +3,7 @@ import { t } from '../../../localization'
 import { createProjectTodoId } from '../local-project-todos'
 import { withLocalTodoData } from '../local-todo-storage'
 import { localDate } from '../task-planning'
+import type { HabitDeltaBoard } from './habit-delta'
 import { mergeHabits, sameHabits } from './habit-merge'
 import { habitPeriods, habitUnits } from './habits'
 import type { Habit, HabitGoal } from './habits'
@@ -22,8 +23,8 @@ interface HabitStorage { guest: HabitCopy; accounts: Record<string, HabitCopy> }
 const emptyCopy = (): HabitCopy => ({ version: 0, habits: [] })
 
 function withHabitStorage<T>(mode: 'readonly' | 'readwrite', use: (data: HabitStorage, save: () => void) => T) {
-  return withLocalTodoData<HabitStorage | Habit[], T>(key, { guest: emptyCopy(), accounts: {} }, mode, (stored, persist) => {
-    const data = Array.isArray(stored) ? { guest: { version: 0, habits: stored }, accounts: {} } : stored
+  return withLocalTodoData<HabitStorage, T>(key, { guest: emptyCopy(), accounts: {} }, mode, (data, persist) => {
+    if (!data.guest || !data.accounts) throw new Error(t('todos.localReadError'))
     return use(data, () => persist(data))
   })
 }
@@ -32,10 +33,7 @@ const copyFor = (data: HabitStorage, owner?: string) => owner ? data.accounts[ow
 
 let storage: ReturnType<typeof moduleStorage<HabitCopy>> | undefined
 export function configureHabitStorage(workspace?: Workspace) {
-  storage = workspace && moduleStorage(workspace, 'habits', async space => {
-    if (space.id !== 'guest' && !space.owner) return emptyCopy()
-    return withHabitStorage('readonly', data => copyFor(data, space.owner ?? undefined))
-  })
+  storage = workspace && moduleStorage(workspace, 'habits', emptyCopy)
 }
 
 function withHabits<T>(owner: string | undefined, mode: 'readonly' | 'readwrite', use: (copy: HabitCopy, save: () => void) => T) {
@@ -81,7 +79,7 @@ export function prepareHabitSyncWrite(owner: string, snapshot: HabitCopy, revisi
   })
 }
 
-export function confirmHabitSync(owner: string, snapshot: HabitCopy, board: { revision: number; habits: Habit[]; positions?: Record<string, number> }, isCurrent: () => boolean) {
+export function confirmHabitSync(owner: string, snapshot: HabitCopy, board: HabitDeltaBoard, isCurrent: () => boolean) {
   return withHabits(owner, 'readwrite', (copy, save) => {
     if (!isCurrent() || (copy.cloudRevision ?? 0) > board.revision) return
     const habits = copy.version === snapshot.version ? board.habits : mergeHabits(snapshot.habits, copy.habits, board.habits, copy.deletedIds, copy.removedCheckIns)
@@ -100,8 +98,7 @@ export function confirmHabitSync(owner: string, snapshot: HabitCopy, board: { re
     copy.habits = habits
     copy.baseline = board.habits
     copy.cloudRevision = board.revision
-    if (board.positions) copy.cloudPositions = board.positions
-    else delete copy.cloudPositions
+    copy.cloudPositions = board.positions
     copy.version++
     save()
     return { copy, newerLocalWrite: !sameHabits(habits, board.habits) }

@@ -10,8 +10,9 @@ const object = (value: unknown): value is Record<string, unknown> => !!value && 
 
 function parseBackup(text: string) {
   const backup: unknown = JSON.parse(text)
-  if (!object(backup) || backup.format !== format || (backup.version !== 1 && backup.version !== 2 && backup.version !== 3) || !object(backup.local)
-    || !(backup.desktop === null ? backup.version === 1 : object(backup.desktop) && backup.desktop.version === backup.version)) {
+  if (!object(backup) || backup.format !== format || !object(backup.local)
+    || (backup.desktop === null ? backup.version !== 1
+      : backup.version !== 3 || !object(backup.desktop) || backup.desktop.version !== 3 || !Array.isArray(backup.desktop.marketItems))) {
     throw new Error('invalid-backup')
   }
   const { alarms, voice, reminders } = backup.local

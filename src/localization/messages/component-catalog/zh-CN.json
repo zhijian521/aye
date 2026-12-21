@@ -95,6 +95,8 @@
   "components.TextField.label": "文本输入",
   "components.TextareaField.detail": "用于长文本和只读原文，支持说明、错误状态和调整高度。",
   "components.TextareaField.label": "多行文本",
+  "components.TrendChart.detail": "用同一刻度对照折线和柱形。选择图例可单独查看一项，左右方向键逐点读数。",
+  "components.TrendChart.label": "双指标趋势图",
   "components.ZhijianIcons.detail": "应用的双灰阶图形与单线操作符号；侧栏两个方向共用同一图标。",
   "components.ZhijianIcons.label": "双灰阶图标",
   "components.backToIndex": "回到索引",

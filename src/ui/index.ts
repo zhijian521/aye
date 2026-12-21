@@ -42,12 +42,13 @@ export { default as IndicatorDot } from './IndicatorDot.vue'
 export { default as QueueItem } from './QueueItem.vue'
 export { default as ActivityStrip } from './ActivityStrip.vue'
 export { default as StatusRow } from './StatusRow.vue'
+export { default as TrendChart } from './TrendChart.vue'
 export { default as DotDistributionChart } from './DotDistributionChart.vue'
 export { default as IsometricBarChart } from './IsometricBarChart.vue'
 export { vTooltip } from './tooltip'
 export * as ZhijianIcons from './icons'
 export type {
-  ActivityMark, DataTableColumn, DataTableRow, DocumentNode, DotDistributionPoint, MetricBreakdownItem, MetricComparison, NavigationGroup,
+  ActivityMark, DataTableColumn, DataTableRow, DocumentNode, DotDistributionPoint, TrendPoint, MetricBreakdownItem, MetricComparison, NavigationGroup,
   ActionMenuItem, NavigationItem, RailFlyoutMenu, SelectOption, SegmentOption, ShortcutItem, StatusTone, TabItem,
 } from './types'
 

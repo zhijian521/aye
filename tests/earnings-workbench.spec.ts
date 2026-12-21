@@ -516,7 +516,7 @@ test('locked quick entry stays open on workspace shortcuts and retries the combi
 })
 
 test('ledger backup downloads locally and confirms replacement before refreshing the read model', { tag: '@fantasy.backup' }, async ({ page }) => {
-  const backup = JSON.stringify({ format: 'aye-earnings', version: 1, pointCards: { sessions: [] } })
+  const backup = JSON.stringify({ format: 'aye-earnings', version: 3, pointCards: { sessions: [] }, roleLinks: [] })
   const submitted: string[] = []
   let restored = false
   await mockDesktop(page, (cmd, args) => {
@@ -542,12 +542,21 @@ test('ledger backup downloads locally and confirms replacement before refreshing
   expect((await download).suggestedFilename()).toMatch(/^aye-earnings-.*\.json$/)
   const linked = { format: 'aye-earnings', version: 3, pointCards: { sessions: [{ seconds: null }] }, roleLinks: [{ roleId: 'r', characterId: 'p' }] }
   const file = dialog.getByLabel('Aye 备份文件', { exact: true })
+  const timed = { format: 'aye-earnings', version: 4, pointCards: { sessions: [{ seconds: null, automatic: true }, { seconds: null }] } }
+  for (const invalid of [{ ...linked, version: 2 }, { ...linked, roleLinks: undefined }, { ...timed, roleLinks: null }]) {
+    await file.setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(invalid)) })
+    await expect(dialog.getByRole('alert')).toContainText('不是有效的 Aye 账本备份')
+    await expect(dialog.getByRole('button', { name: '恢复备份' })).toBeDisabled()
+  }
+  await file.setInputFiles({ name: 'timed.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(timed)) })
+  await expect(dialog).toContainText('1 个进行中的计时、0 个关联')
+  await expect(dialog).toContainText('恢复后自动计时关闭')
   await file.setInputFiles({ name: 'linked.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(linked)) })
   await expect(dialog).toContainText('1 个进行中的计时、1 个关联')
   const confirmation = dialog.getByRole('checkbox', { name: '我确认用此文件替换本机账本' })
   await confirmation.check()
   await file.setInputFiles({ name: 'ledger.json', mimeType: 'application/json', buffer: Buffer.from(backup) })
-  await expect(dialog).toContainText('恢复后需重新关联')
+  await expect(dialog).toContainText('0 个进行中的计时、0 个关联')
   await expect(confirmation).not.toBeChecked()
   const restore = dialog.getByRole('button', { name: '恢复备份' })
   await expect(restore).toBeDisabled()

@@ -1,8 +1,59 @@
 import assert from 'node:assert/strict'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { buildApp } from '../dist/app.js'
-import { digest } from '../dist/security.js'
+import { readServerConfig } from '../dist/platform/config.js'
+import { digest, hashPassword } from '../dist/security.js'
+
+test('笔记恢复票据要求有效会话、原账号和当前登录密码，并限制连续失败', async (t) => {
+  const alice = 'a'.repeat(43)
+  const bob = 'b'.repeat(43)
+  const password = 'example-account-pass'
+  const hash = await hashPassword(password)
+  const owners = new Map([
+    [digest(alice), 'alice'],
+    [digest(bob), 'bob'],
+  ])
+  const db = {
+    async execute(sql, [id]) {
+      if (sql.includes('FROM aye_sessions s JOIN aye_users'))
+        return [owners.has(id) ? [{ id: owners.get(id) }] : []]
+      assert.match(sql, /^SELECT password_hash FROM aye_users WHERE id=\? AND enabled=1$/)
+      return [[{ password_hash: hash }]]
+    },
+  }
+  const request = (app, token, payload) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/v1/notes/recovery/' + (payload ? 'open' : 'create'),
+      headers: token ? { authorization: 'Bearer ' + token } : {},
+      payload: payload ?? {},
+    })
+  assert.throws(() => readServerConfig({ AYE_NOTE_RECOVERY_KEY: 'invalid' }))
+  const disabled = await buildApp(db, { config: readServerConfig({}) })
+  t.after(() => disabled.close())
+  assert.equal((await request(disabled, alice)).statusCode, 503)
+  const config = readServerConfig({ AYE_NOTE_RECOVERY_KEY: randomBytes(32).toString('hex') })
+  const app = await buildApp(db, { config })
+  t.after(() => app.close())
+  assert.equal((await request(app, '')).statusCode, 401)
+  const { ticket, key } = (await request(app, alice)).json()
+  assert.match(ticket, /^[A-Za-z0-9_-]{80}$/)
+  assert.equal(Buffer.from(key, 'base64').length, 32)
+  const input = { ticket, password }
+  assert.equal((await request(app, '', input)).statusCode, 401)
+  assert.equal((await request(app, bob, input)).json().code, 'note_recovery_invalid')
+  const altered = (ticket[0] === 'a' ? 'b' : 'a') + ticket.slice(1)
+  assert.equal((await request(app, alice, { ...input, ticket: altered })).statusCode, 403)
+  const wrong = { ticket, password: 'wrong-password' }
+  assert.equal((await request(app, alice, wrong)).json().code, 'invalid_credentials')
+  assert.deepEqual((await request(app, alice, input)).json(), { key })
+  for (const status of [403, 403, 429]) assert.equal((await request(app, alice, wrong)).statusCode, status)
+  assert.equal((await request(app, alice, input)).statusCode, 429)
+  const restarted = await buildApp(db, { config })
+  t.after(() => restarted.close())
+  assert.deepEqual((await request(restarted, alice, input)).json(), { key })
+})
 
 const contentHash = (markdown) => createHash('sha256').update(markdown).digest('hex')
 

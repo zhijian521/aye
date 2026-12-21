@@ -1,3 +1,4 @@
+import { AccountHttpError, AccountNetworkError } from '../../contracts/account-service'
 import { t } from '../../localization'
 import { shallowRef } from 'vue'
 import type { Ref } from 'vue'
@@ -16,19 +17,27 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
   const status = shallowRef<'local' | 'syncing' | 'synced' | 'offline' | 'conflict'>('local')
   const applyingChanges = shallowRef(false)
   const lastSynced = shallowRef(0)
+  const lastChecked = shallowRef(0)
   const message = shallowRef('')
   const conflict = shallowRef<Conflict>()
-  let running = false
+  let epoch = 0
+  let retries = 0
+  let running: Promise<void> | undefined
   let requested = false
   let timer: ReturnType<typeof setTimeout> | undefined
 
-  function schedule() {
+  function schedule(delay = 900) {
     if (!session.value || conflict.value) return
     clearTimeout(timer)
-    timer = setTimeout(() => void sync(), 900)
+    timer = setTimeout(() => void sync(), delay)
   }
 
   function reset() {
+    epoch++
+    running = undefined
+    requested = false
+    retries = 0
+    lastChecked.value = 0
     clearTimeout(timer)
     conflict.value = undefined
     message.value = ''
@@ -64,13 +73,18 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
     if (!current) return
     if (running) {
       requested = true
-      return
+      return running
     }
     if (conflict.value && !resolution) return
-    running = true
+    running = run(current, resolution)
+    return running
+  }
+
+  async function run(current: NotesSession, resolution?: NotesMergeChoice & { snapshot: Conflict }) {
     status.value = 'syncing'
     message.value = ''
-    const isCurrent = () => session.value === current
+    const version = epoch
+    const isCurrent = () => epoch === version && session.value === current
     let accepted: { local: NotesLibrary; catalog: NotesCatalog } | undefined
     try {
       const remote = connect(current.generation)
@@ -162,14 +176,23 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
       if (isCurrent()) {
         status.value = conflict.value ? 'conflict' : 'offline'
         message.value = error instanceof Error ? error.message : t('notes.syncFailed')
+        const temporary = error instanceof AccountNetworkError ||
+          error instanceof AccountHttpError && (error.status === 408 || error.status >= 500)
+        if (temporary && !conflict.value && retries < 4) schedule(2000 * 2 ** retries++)
       }
     } finally {
-      if (isCurrent() && applyingChanges.value && status.value === 'synced') lastSynced.value = Date.now()
-      applyingChanges.value = false
-      running = false
-      if (requested) {
-        requested = false
-        schedule()
+      if (isCurrent()) {
+        if (status.value === 'synced') {
+          retries = 0
+          lastChecked.value = Date.now()
+          if (applyingChanges.value) lastSynced.value = lastChecked.value
+        }
+        applyingChanges.value = false
+        running = undefined
+        if (requested) {
+          requested = false
+          schedule()
+        }
       }
     }
   }
@@ -185,5 +208,5 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
     return sync(typeof side === 'string' ? { snapshot, side } : { snapshot, documents: side })
   }
 
-  return { session, status, applyingChanges, lastSynced, message, conflict, sync, resolve, reconsider, schedule, reset, readRemoteBody }
+  return { session, status, applyingChanges, lastSynced, lastChecked, message, conflict, sync, resolve, reconsider, schedule, reset, readRemoteBody }
 }

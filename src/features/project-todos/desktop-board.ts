@@ -1,52 +1,16 @@
 import type { Workspace, Space } from '../../shared/workspace'
 import type { ProjectBoard, ProjectTodosApi, ProjectTask, TodoArchivePage, TodoArchiveQuery, TodoArchiveScope, TodoArchiveStats } from '../../contracts/project-todos'
 import { t } from '../../localization'
-import { readLocalProjectBoard, saveLocalProjectBoard } from './local-project-todos'
-import { inspectBoard } from './migration'
+import { saveLocalProjectBoard } from './local-project-todos'
 
 export function createDesktopBoard(workspace: Workspace) {
-  let prepared: { space: Space; task: Promise<void> } | undefined
-  async function migrate(space: Space) {
-    if (space.imported.includes('board')) return
-    const source = await readLocalProjectBoard()
-    const inventory = inspectBoard(source, space.owner ?? undefined)
-    const useSource = space.id === 'guest' && inventory.source === 'guest'
-      || space.owner && inventory.source === 'account'
-    // A shared legacy list with unconfirmed edits stays available for explicit recovery.
-    const board = useSource ? source : { revision: 0, projects: [] }
-    const latest = await readLocalProjectBoard()
-    if (JSON.stringify(latest) !== JSON.stringify(source)) throw new Error(t('syncSettings.listChanged'))
-    const review = space.owner && inventory.pending && source.lastSync?.owner === space.owner ? source : undefined
-    await workspace.run('migrate', { board, review }, space)
-    space.imported.push('board')
-  }
+  const { ready } = workspace
   async function signIn(owner: string, isCurrent: () => boolean) {
     const [origin, user] = JSON.parse(owner) as [string, string]
     const selected = await workspace.ready().catch(() => undefined)
-    if (!isCurrent()) return
-    if (selected?.owner === owner) return
-    const current = await workspace.select('account', { origin, user, existingOnly: true })
-    if (current.owner || !isCurrent()) return
-    const legacy = await readLocalProjectBoard()
-    if (workspace.current.value !== current || !isCurrent()) return
-    if (legacy.lastSync?.owner === owner) {
-      const space = await workspace.select('account', { origin, user })
-      if (space.owner !== owner || !isCurrent()) return
-      await ready()
-      if (!isCurrent()) return
-      const settings = await workspace.run<Record<string, boolean>>('preferences', { settings: { ...space.settings, todos: true } }, space)
-      Object.assign(space.settings, settings)
-    }
-  }
-  async function ready() {
-    const space = await workspace.ready()
-    if (prepared?.space !== space) {
-      const task = migrate(space)
-      prepared = { space, task }
-      void task.catch(() => { if (prepared?.task === task) prepared = undefined })
-    }
-    await prepared.task
-    return space
+    if (!isCurrent() || selected?.owner === owner) return
+    // Native selection verifies the session and creates an isolated space on first login.
+    await workspace.select('account', { origin, user })
   }
   function modified() {
     workspace.changed.value++

@@ -11,11 +11,11 @@
 | 模块 | 职责 |
 | --- | --- |
 | `account` | 注册、登录、会话、资料及共享的鉴权接口。 |
-| `admin` | 用户、注册码、工作台元数据与审计；变更和审计同一事务。 |
+| `admin` | 管理概览、用户、注册码、工作台元数据、会话与审计。变更和审计在同一事务中完成。 |
 | `project-todos` | 待办命令、项目板、版本冲突与幂等。 |
 | `bookmarks` | 当前账号的首页书签和增量同步。 |
 | `agent-providers` | 当前账号的 Agent 供应商配置快照。 |
-| `habits` | 目标、打卡、版本化增量和旧客户端兼容。 |
+| `habits` | 目标、打卡和版本化增量。 |
 | `notes` | 笔记目录、正文、配额和暂存清理。 |
 
 模块共享连接池、错误类型与账号鉴权，不直接调用其他业务的路由或存储实现。事务仍在同一个 MySQL 库内。新增业务先作为模块接入，不为拆分而增加 Redis 或进程；只有出现需要重启续跑、独立限流或重试的长任务时，再引入持久化作业和独立 Worker。不把内存定时清理当持久队列用。
@@ -51,9 +51,7 @@
 
 ### 008 迁移与回滚
 
-已有数据库也需要运行 `npm run migrate`：`007` 是旧习惯快照，`008_habit_items.sql` 新增逐条存储表。它不会清空或重建原表；首个增量写入才在事务内转换该账号的旧数据。发布前备份并保留旧版本构建；切换时只运行一个版本的 API，避免旧进程继续写已转换的账号。
-
-**一旦有账号完成转换，不要直接恢复不认识 `008` 的旧服务。** 优先前滚修复；必须降级时，需要把服务和数据库一并恢复到匹配的发布前备份（先保全升级后的新写入），不要手动删除 `008` 或覆盖快照。新版服务仍支持旧桌面客户端，升级桌面端不是服务部署的前置步骤。
+运行 `npm run migrate` 创建习惯修订号表（007）和条目表（008）。习惯同步仅使用 `habits/changes`。升级前备份数据库，核对 `SELECT COUNT(*) FROM aye_habits WHERE JSON_TYPE(habits) = 'ARRAY'` 的结果。若仍有数组快照，先处理这些账号的数据再升级。服务会拒绝读写未转换的快照，返回 `habit_storage_invalid`，避免覆盖。
 
 ## 客户端配置自建服务
 
@@ -94,18 +92,36 @@ JSON 请求失败时返回 `{ "error": "可展示的原因", "code": "错误码"
 | GET project-todos/archive/stats | 当前账号未恢复的归档记录 → `total`、`months`、`projects`。 |
 | POST project-todos/archive | `revision`、`scope`（`olderThanWeek`、`olderThanMonth` 或 `all`）→ `status`、`board`、`archived`。 |
 | POST project-todos/archive/restore | `revision`、`archiveId` → `status`、`board`。 |
-| GET / POST habits | 兼容旧版的完整快照。POST 提交 `revision`、`habits`，返回 `status`、`board`。 |
 | GET / POST habits/changes | 当前账号的分页增量；GET 可带 `since`、`through`、`offset`，POST 带 `revision`、`changes`。 |
 | GET / POST notes/catalog | 当前账号的笔记目录。GET 返回 `revision`、`entries`。POST 提交同样结构，返回 `status`、`catalog`。 |
+| POST notes/recovery/create | 已登录用户提交 `{}`，返回一次生成的随机恢复密钥 `key` 和当前账号专属的密封票据 `ticket`。 |
+| POST notes/recovery/open | 提交 `ticket` 和当前账号登录密码 `password`，通过会话、账号和密码验证后返回 `key`。 |
 | GET / POST notes/body | GET 用 `?hash=` 查询正文，返回 `markdown`。POST 传 `hash`、`markdown` 暂存正文，返回 `status: "saved"`。 |
 | GET / POST agent/providers | 读取和保存当前账号的 [Agent 供应商配置](#agent-供应商配置)。 |
 | GET / POST bookmarks | 返回当前账号的 `bookmarks`。POST 提交 `changes`，保存后返回最新列表。 |
 | GET bookmark-icon?host=example.com | 无需登录。依次尝试站点声明的图标、Web App Manifest、常见 favicon 路径和公共图标源；支持有限次 HTTPS 重定向及 IPv4/IPv6 地址回退。仅接受 HTTPS、解析到公网地址且通过图片格式和大小校验的资源，返回 `{ icon }` 图片 data URL 或 `null`。 |
-| GET admin/{users,invites,workspaces,audit} | page 从 1 开始，search 可选 → items、more，每页 25 条 |
-| GET admin/audit 的额外筛选 | 可选 `action`：`auth.login`、`invite.create`、`invite.redeem`、`invite.revoke`、`user.edit`、`user.enable`、`user.disable`、`user.revoke`；不传则查看全部，`search` 按操作者用户名匹配。响应另含 `appliedAction`，为实际应用的类型或 `null`。 |
+| GET admin/overview | 用户数、最近 30 天趋势、注册码状态与 72 小时到期提醒、有效会话与所属账号数、版本分布、最近 5 条非登录事件、服务统计、权限和公告。 |
+| GET admin/{users,invites,batches,workspaces,sessions,audit} | `page` 从 1 开始，`search` 可选。返回 `items`、`more`、`total`、`pageSize`（20）与 `filtersApplied`。用户、注册码、批次和会话列表另含 `permissions`。 |
+| GET admin/users 的额外筛选 | `status` 可选 `enabled`、`disabled` 或 `today`（今天成功登录），`batch` 精确指定注册批次，`from`、`to` 按注册日期筛选。 |
+| GET admin/invites 的额外筛选 | `status` 可选 `available`、`used`、`revoked`、`expired`、`expiring`（72 小时内到期的可用码）。`batch` 精确指定批次。批次列表按名称汇总发放、已用和可用数量。 |
+| GET admin/sessions 的额外筛选 | 默认按用户名模糊查找，带 `match=exact` 时按完整用户名匹配。只返回有效会话，含设备、版本、创建及到期时间和专用操作标识。 |
+| GET admin/audit 的额外筛选 | 可选 `action`：`auth.login`、`invite.create`、`invite.redeem`、`invite.revoke`、`user.edit`、`user.enable`、`user.disable`、`user.revoke`、`user.revokeSession`。省略时查看全部类型。`search` 按操作者用户名匹配，`from`、`to` 按操作日期筛选。响应另含 `appliedAction`，为实际应用的类型或 `null`。 |
 | POST admin/invites | batch、count (1–50)、days (1–90) → codes；仅本次响应含完整码 |
 | POST admin/revoke-invite | id → ok；只允许撤销尚有效且未使用的码 |
 | POST admin/update-user | id、action；edit 另传 nickname、note。enable / disable / revoke 分别恢复、停用、撤销全部会话 |
+| POST admin/revoke-session | `id`（会话列表的操作标识）、`userId`（该行的 `user_id`）→ ok。只允许撤销普通用户的有效会话，已失效返回 409。 |
+
+### 管理中心
+
+列表汇总保留 MySQL 5.7 兼容查询。升级服务后即可使用，无新增迁移。日期筛选使用数据库日历的 `YYYY-MM-DD`，含首尾两天。趋势按天统计新增账号和成功登录的不同账号数。有效会话受空闲期和最长周期限制，不能据此推断实时在线人数。版本分布按有效会话数取前十。
+
+`activity` 仅统计当前进程启动后完成的 HTTP 请求，重启清零。服务错误统计 5xx，登录失败及同步错误统计 4xx 和 5xx。同步统计包含各模块的读取与写入。最近十次异常仅保留时间、类别和状态码，不采集请求正文、令牌或个人内容。
+
+以下设置修改后重启账号服务生效。
+
+- `AYE_ANNOUNCEMENT` 是最多 500 字的纯文本公告。非空时，登录与 GET me 响应包含 `announcement`，客户端登录或恢复会话后展示 30 秒，允许提前关闭。
+- `AYE_ADMIN_WRITES` 是管理员 UUID 到写权限列表的 JSON 映射。未配置、空字符串或 `{}` 时所有管理员沿用完整写权限。配置非空映射后，未列出或列表为空的管理员只读。示例 `AYE_ADMIN_WRITES='{"00000000-0000-4000-8000-000000000001":["invites"]}'` 仅给指定管理员发放和撤销注册码的权限。请换成实际管理员 ID。
+- `users` 可编辑、停用和恢复普通用户，停用时清除其会话。`sessions` 可单次或全部撤销普通用户会话。所有操作仍需管理员身份，写入在事务内复核权限，配置无法将普通用户提升为管理员。管理员账号仅限服务器维护。
 
 操作日志沿用现有审计表，不需要数据库迁移。部署新版后开始记录成功登录和注册码使用，不补写历史事件，也不记录失败登录、密码、会话令牌或完整注册码。创建、使用和撤销注册码的目标均为内部 ID。旧版账号服务仍可查看全部类型，但需更新服务才能按类型筛选。
 
@@ -117,7 +133,6 @@ JSON 请求失败时返回 `{ "error": "可展示的原因", "code": "错误码"
 | --- | --- |
 | board.replace | projects（完整项目列表，包含任务与归档状态） |
 | project.create / project.edit | id、title，可选 description、dueDate（YYYY-MM-DD 或 null） |
-| project.rename | id、title（仅改名，兼容旧客户端） |
 | project.reorder | id、index（未归档项目中的目标位置，从 0 开始，收件箱除外） |
 | project.delete | id（永久删除项目及其中的所有任务，收件箱除外） |
 | project.archive | id、archived（false 恢复项目） |
@@ -136,17 +151,15 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 
 重试创建须使用原 ID 和相同创建字段。已保存的相同创建命令即使携带旧修订号，也返回当前项目板和 `status: "saved"`。客户端在创建回执丢失时先重新读取，只有下一修订号和预期清单完全一致时才按成功处理。
 
-支持在创建时直接写入说明和截止日的项目板声明 `supportsTaskCreateDetails: true`；旧服务仍接受带版本校验的完整快照。支持任务计划的响应在项目板中声明 `supportsPlanning: true`。`plan` 包含 `date`（计划处理日，格式同 `dueDate`）、`checklist`（最多 30 项，每项包含唯一 `id`、`title` 和 `completed`）及 `link`（HTTP 或 HTTPS 地址，最多 1000 字符，或 `null`）。编辑时省略 `plan` 会保留原计划，传 `null` 会清除计划。`destinationProjectId` 在同一版本写入中移动任务。保留 ID `00000000-0000-4000-8000-000000000001` 代表收件箱，在首次写入收件箱任务时创建；空收件箱不占用项目快照。项目级命令适用于普通项目。支持任务删除和撤销的项目板声明 `supportsTaskRemoval: true`，沿用原有数据库结构，无需新迁移。
+创建待办可直接写入说明和待办日期。`dueDate` 是唯一待办日期。`plan` 只包含 `checklist`（最多 30 项，每项包含唯一 `id`、`title` 和 `completed`）和 `link`（HTTP 或 HTTPS 地址，最多 1000 字符，或 `null`）。编辑时省略 `plan` 会保留原计划，传 `null` 会清除计划。`destinationProjectId` 在同一版本写入中移动任务。保留 ID `00000000-0000-4000-8000-000000000001` 代表收件箱，在首次写入收件箱任务时创建；空收件箱不占用项目快照。项目级命令适用于普通项目。
 
-`board.replace` 在一次事务中替换当前登录账号的清单，必须携带所比较的云端版本，项目 ID 和同一项目内的任务 ID 均不可重复。客户端用此接口后台上传已保存在本机的待办，也用于首次上传本机清单、选择使用本机版本，以及兼容旧版服务的删除、撤销或排序操作。内容相同的保存会返回当前版本。待办清单 POST 请求上限为 256 KiB。本机清单也按 240 KiB 校验。已有超限的本机清单可以继续编辑，精简后可重试同步。
+`board.replace` 在一次事务中替换当前登录账号的清单，必须携带所比较的云端版本，项目 ID 和同一项目内的任务 ID 均不可重复。客户端用此接口后台上传已保存在本机的待办，也用于首次上传本机清单和选择使用本机版本。在线删除、撤销和排序使用对应命令。内容相同的保存会返回当前版本。待办清单 POST 请求上限为 256 KiB。本机清单也按 240 KiB 校验。已有超限的本机清单可以继续编辑，精简后可重试同步。
 
-项目板通过 `supportsProjectRemoval: true` 和 `supportsTaskReordering: true` 分别声明支持项目删除和拖拽排序命令；沿用原有数据库结构。
+项目支持项目说明和截止日期。项目说明最多 1500 字符；编辑时省略字段保留原值，空说明或 `dueDate: null` 清除对应字段。这些字段随项目快照保存，不需要数据库迁移。
 
-项目板声明 `supportsProjectDetails: true` 时支持项目说明和截止日期。项目说明最多 1500 字符；编辑时省略字段保留原值，空说明或 `dueDate: null` 清除对应字段。这些字段随项目快照保存，不需要数据库迁移。
+`task.complete` 可在完成操作中传 `completedOn`（`YYYY-MM-DD`，客户端本地日期）。旧客户端省略该字段时以服务端 UTC 日期记录新的完成操作；重新打开任务会删除日期，重复完成不会覆盖原日期。旧快照中没有日期的已完成任务保持无日期。该字段随任务快照存储，无需迁移。
 
-项目板声明 `supportsTaskCompletionDate: true` 时，`task.complete` 可在完成操作中传 `completedOn`（`YYYY-MM-DD`，客户端本地日期）。旧客户端省略该字段时以服务端 UTC 日期记录新的完成操作；重新打开任务会删除日期，重复完成不会覆盖原日期。旧快照中没有日期的已完成任务保持无日期。该字段随任务快照存储，无需迁移。
-
-`supportsTaskArchive: true` 需要迁移 013。归档和恢复与项目板版本变化在同一事务中提交。自动归档在已登录账号读取项目板时触发，按 UTC 日期计算三个日历月。旧无日期记录仅匹配 `all`，恢复会保留完成日期并暂停该任务的自动归档三个月。活动清单替换包含未恢复的归档任务时，服务返回 `archived_task_in_board`，客户端保留待处理的本机修改。
+归档功能需要迁移 013。归档和恢复与项目板版本变化在同一事务中提交。自动归档在已登录账号读取项目板时触发，按 UTC 日期计算三个日历月。旧无日期记录仅匹配 `all`，恢复会保留完成日期并暂停该任务的自动归档三个月。活动清单替换包含未恢复的归档任务时，服务返回 `archived_task_in_board`，客户端保留待处理的本机修改。
 
 ### 习惯
 
@@ -156,9 +169,11 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 
 读写请求样例见[客户端和服务端共用的习惯增量契约](tests/fixtures/habit-delta.json)。
 
-旧版 `/habits` 保留 240 KiB 快照上限。已转换的账号从相同数据重建快照；超过旧版容量时读写返回 413，不截断和覆盖。已转换账号的两种写入接口都拒绝恢复已删除的习惯；普通的新增、编辑和打卡仍使用原协议。新版客户端仅在增量接口不存在（HTTP 404）时回退旧协议。
-
 ### 笔记文档
+
+账号笔记找回无需新增数据库迁移。上线前在服务端安全生成 32 个随机字节，编码为 64 位十六进制，配置到 `AYE_NOTE_RECOVERY_KEY` 并重启服务。所有实例使用同一值，单独加密备份，禁止放入前端、仓库、日志或请求跟踪。迁移和重启保留原值。丢失或直接更换主密钥后，旧票据无法找回，只能用原笔记密码打开后重新设密。未配置时两个恢复接口返回 503，已有笔记读写不受影响。
+
+客户端只通过安全连接请求密钥。六位笔记密码不发往服务端。每次设密生成独立的恢复密钥，服务端以 AES-256-GCM 和会话账号 ID 封装成票据，票据随笔记密文同步。拥有主密钥和对应密文的人员可以恢复笔记，请严格限制主密钥访问权限。找回时登录密码错误或票据不匹配返回 403。单进程按账号记录最近一分钟的失败，连续三次密码错误后冻结 60 秒并返回 429。每个恢复接口另按来源 IP 每分钟限 12 次，多实例应在网关统一限流。
 
 `005_notes.sql` 创建目录表，`006_note_bodies.sql` 创建正文表。两表都按登录账号隔离，管理接口不提供正文或目录读取。每次写入都在事务中重新检查会话。首次读取目录返回修订号 `0` 和空数组。
 

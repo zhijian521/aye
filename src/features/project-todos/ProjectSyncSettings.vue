@@ -204,7 +204,6 @@ const versions = computed(() => {
                     {{ task.title }} · {{ task.completed ? t('todos.completed') : t('todos.pending') }}
                     <time v-if="task.completedOn" :datetime="task.completedOn"> · {{ t('todos.completedOn', { date: formatDateKey(task.completedOn) }) }}</time>
                     <time v-if="task.dueDate" :datetime="task.dueDate"> · {{ formatDateKey(task.dueDate) }}</time>
-                    <time v-if="task.plan?.date" :datetime="task.plan.date"> · {{ t('todos.plannedOn', { date: formatDateKey(task.plan.date) }) }}</time>
                     <p v-if="task.description" class="task-description">{{ task.description }}</p>
                     <ul v-if="task.plan?.checklist.length">
                       <li v-for="item in task.plan.checklist" :key="item.id">{{ item.title }} · {{ item.completed ? t('todos.completed') : t('todos.pending') }}</li>

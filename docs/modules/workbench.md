@@ -7,7 +7,8 @@
 - [统一输入框](../../src/features/workbench/HomeComposer.vue)用搜索、对话、Agent 三个图标切换模式。悬停或键盘聚焦显示名称，切换时保留输入。Enter 继续，Shift + Enter 换行。输入法组词期间不处理提交。
 - 搜索建议在本机匹配未归档项目的待办标题、有效笔记标题、书签名称和网址。上下键选中建议，Esc 收起。网页引擎与通用设置共用偏好，[引擎图标](../../src/features/workbench/engines)随应用打包，提交网页项才打开浏览器。「仅本机」只影响当前首页的候选范围，重新进入首页时恢复网页引擎。打开书签仍会访问对应网站。
 - Windows 桌面版可带入新对话或当前未归档的对话，已有文字草稿保留在前。工程任务先选已保存的项目或通过系统对话框选择目录，到工程页再核对文件、模型和权限。首页不自动发送消息或执行任务。网页版提示使用桌面版。
-- [首页卡片](../../src/features/workbench/WorkbenchDashboard.vue)沿用今日待办规则，显示最近三篇笔记及本机摘要。书签支持长按或键盘排序。编辑快捷入口时可选一至四项，卡片右上角的编号对应首页的显示顺序。设备偏好 `aye.home.shortcuts` 只保存入口 ID。
+- [首页卡片](../../src/features/workbench/WorkbenchDashboard.vue)沿用今日待办规则，显示最近三篇笔记及本机摘要。[书封](../../src/features/workbench/NoteCover.vue)按正文的加密状态显示纸质标签或金色锁扣，加密笔记只显示加密提示，即使已临时解锁也不显示正文。书签支持长按或键盘排序。快捷入口默认展示四项，编辑时可按顺序从常用、梦幻助手和桌面端 Agent 分组中选择一至八项。编号对应首页显示顺序，子页面入口直接打开对应功能。设备偏好 `aye.home.shortcuts` 只保存入口 ID。
+- 首页四张卡片整体靠底，标题和输入框在上方剩余空间内居中。内容宽度至少 33rem 时保持左右两列，书签默认显示两行图标，窗口高度达到 860px 时显示三行。五至六个快捷入口排成三列，七至八个排成四列，低于 860px 时这两种布局只显示图标，悬停或聚焦可查看名称。三至四个入口在高窗排成两列，矮窗排成一行。高度不足 740px 时待办和笔记优先展示两行，其余在卡片内滚动。缩放窗口不改变入口顺序和搜索草稿。
 - 运行 `npm run test:module -- home` 核对[首页交互](../../tests/workbench-home.spec.ts)与[桌面模拟桥接](../../tests/agent.spec.ts)。涉及目录授权、附件和任务审批时再按 [Agent 工程开发](agent.md#工程开发)约定检查。
 
 ## 通用设置
@@ -22,16 +23,18 @@
 
 - [账号状态与操作](../../src/features/account/account.ts)负责会话、资料与在线服务切换。[登录注册](../../src/features/account/AccountDialogs.vue)和[个人资料](../../src/features/account/AccountSettings.vue)使用同一份状态。[Web 与桌面操作契约](../../src/contracts/account-service.ts)和[服务端接口](../../server/README.md#接口约定)随 API 一起维护。
 - [会话凭据与活动监听](../../src/features/account/session.ts)用于启动校验和前台操作续期。连续 7 天未操作或登录满 30 天时会话失效。后台同步、自动重连和启动校验均不续期。Windows 的[凭据保护](../../src-tauri/src/account/credential.rs)和同源网页的 HttpOnly Cookie 支持重启后恢复登录，跨域网页和旧版服务使用窗口会话。
-- 桌面开发版的同源登录由原生端经 Vite 代理发送。旧 Cookie 会话可继续恢复，首次访问账号的模型服务配置时按提示退出再登录。原生端依据成功的登录或会话校验结果确认身份，退出与会话过期时作废，改动时联测 Agent。[账号客户端](../../src-tauri/src/account.rs)
+- 桌面开发版的同源登录由原生端经 Vite 代理发送。桌面端只恢复原生凭据，不读取网页 Cookie 会话。原生端依据成功的登录或会话校验结果确认身份，退出与会话过期时作废，改动时联测 Agent。[账号客户端](../../src-tauri/src/account.rs)
 - 按[退出登录与空间切换](../standards/local-first.md#退出登录与空间切换)验证桌面工作区。显式退出后保留当前空间的离线读写，重启时不得恢复已清除的凭据。检查重新登录、切换账号、更换服务和手动返回本机空间。
 - [账号入口](../../src/app/WorkspaceProfileEntry.vue)在侧栏展开时位于顶部，收起后移到顶栏。未登录打开登录框，已登录进入「设置 → 账号」。[顶栏状态](../../src/app/WorkspaceSyncIndicator.vue)按上下文显示，首页对应书签，笔记页对应笔记，其余使用清单与习惯状态。
 - 桌面端的[数据与同步](../../src/features/project-todos/WorkspaceSettings.vue)默认显示当前空间、数据量、同步和备份状态。暂停或恢复同步、立即备份和返回本机空间可直接操作。待传数据、同步失败、冲突及备份范围警告在收起时仍可见。
-- 「同步设置」包含模块开关、归档下载范围和云端数量核对。「备份管理」包含自动备份、恢复点和导入导出。导出内容独立选择，不影响同步偏好。网页预览使用[数据同步](../../src/features/project-todos/ProjectSyncSettings.vue)。
+- 登录后自动进入账号空间，待办、习惯、笔记、书签默认同步。保留已关闭的模块和暂停状态。「同步设置」包含模块开关、归档下载范围和云端数量核对。「备份管理」包含自动备份、恢复点和导入导出。导出内容独立选择，不影响同步偏好。网页预览使用[数据同步](../../src/features/project-todos/ProjectSyncSettings.vue)。
 - 运行 `npm run test:module -- account`，覆盖注册、登录、资料修改、服务切换及权限入口。修改共用会话或 API 操作时，按消费者补测管理中心、待办、习惯、笔记与书签，并运行服务端检查。涉及桌面操作映射时加 Windows 检查。
 
 ## 管理中心
 
-- [管理子模块](../../src/features/account/admin)维护用户、注册码、工作台元数据和操作日志页面，以及管理请求和旧版日志筛选兼容。[页面接线](../../src/app/pages.ts)负责导航、入口可见性和接入管理 API。会话和传输仍由[账号模块](../../src/features/account/account.ts)提供，[服务端路由](../../server/src/modules/admin/routes.ts)负责权限与数据操作。
+- [管理概览](../../src/features/account/admin/AdminOverview.vue)是管理员默认入口，展示用户、登录、注册码、会话与最近操作。[双指标趋势图](../design-system.md#图表)用折线表示登录人数、柱形表示新增用户，共用日期和人数刻度。可切换 7 天和 30 天，选择图例单独查看一项，方向键逐日读数。指标和到期提醒跳转后由服务端筛选。[服务与同步](../../src/features/account/admin/ServiceActivity.vue)显示本次服务启动后的请求、异常、版本分布、公告和当前管理员权限。
+- [管理列表](../../src/features/account/admin/AdminPanel.vue)负责用户、注册码与批次、工作台、会话和日志的筛选分页、生成结果及二次确认。[记录与详情](../../src/features/account/admin/AdminRecords.vue)负责行操作和详情抽屉。管理列表每页 20 条。注册码页可原位切换明细和批次汇总，各自保留筛选条件与页码。完整注册码仅在生成后展示。按批次查看注册码和从用户进入会话时使用精确匹配。旧版服务未确认筛选生效时提示升级。
+- [页面接线](../../src/app/pages.ts)负责导航、入口可见性和接入管理 API。会话和传输仍由[账号模块](../../src/features/account/account.ts)提供，[服务端路由](../../server/src/modules/admin/routes.ts)负责权限与数据操作。统计范围、权限和公告的配置见[服务端管理中心](../../server/README.md#管理中心)。
 - 只改管理页面或管理客户端时，运行 `npm run test:module -- admin`。涉及服务端路由时，先跑 `npm --prefix server run test:admin`，覆盖角色、日志筛选和分页边界，再按自动选测跑账号、管理中心和服务端。改共用会话或鉴权会扩大到完整前端和服务端。改持久化时，按[服务端验证](../../server/README.md#开发与验证)使用隔离的 MySQL 测试库。
 
 ## 组件库
@@ -55,6 +58,7 @@
 - [测试视口](../../tests/fixtures/desktop-viewport.ts)从窗口配置读取标准窗和最小窗。常规自动化从 1280 × 900 开始，窄窗截图和交互使用 1000 × 640。导航还需覆盖 1200 × 760 紧凑窗、1179/1180 和 1279/1280 两组边界、宽窗与手动偏好恢复。
 
 - [应用根组件](../../src/app/App.vue)和[页面接线](../../src/app/pages.ts)管理一级入口、二级导航、焦点和快捷键。[桌面窗口控件](../../src/desktop/WindowControls.vue)管理原生交互。
+- 桌面窗口的外沿、圆角外侧和一级导航间隙保持透明，弹窗打开时仅在主面板与上下两块导航内压暗背景。缩放热区延伸到面板边缘，避免透明像素透传鼠标导致无法拖动。网页版沿用整页遮罩。
 - 跨页闹钟与组件库试播共用内容面板右上角的浮层，距离可见上缘与右缘均为 14px。提示显示期间随可见面板定位，按[浮层通知规范](../design-system.md#浮层通知)自动收起。
 - 运行 `npm run test:module -- shell`，覆盖导航、折叠、浮出导航、焦点和模拟窗口。涉及懒加载或恢复提示时用 `npm run test:workbench` 验证生产分块。原生窗口或权限变更按 [Windows 门禁](../standards/development.md#质量门禁)验证。
 

@@ -182,13 +182,7 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
             && current.is_object()
             && matches!(
                 body["command"]["type"].as_str(),
-                Some(
-                    "project.edit"
-                        | "project.rename"
-                        | "task.edit"
-                        | "task.complete"
-                        | "project.archive"
-                )
+                Some("project.edit" | "task.edit" | "task.complete" | "project.archive")
             )
         {
             body["base"] = current;

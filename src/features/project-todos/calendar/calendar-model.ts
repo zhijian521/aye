@@ -54,7 +54,7 @@ export function dayLabel(key: string) {
   return `${year}年${month}月${day}日 ${weekdays[weekdayIndex(key)]}`
 }
 
-export type CalendarEntry = { kind: 'task' | 'deadline'; project: TodoProject; task: ProjectTask }
+export type CalendarEntry = { project: TodoProject; task: ProjectTask }
 
 export function calendarEntries(projects: readonly TodoProject[]) {
   const byDate = new Map<string, CalendarEntry[]>()
@@ -67,12 +67,9 @@ export function calendarEntries(projects: readonly TodoProject[]) {
   for (const project of projects) {
     if (project.archived) continue
     for (const task of project.tasks) {
-      const planned = task.plan?.date
-      add(planned || task.dueDate, { kind: 'task', project, task })
-      if (planned && task.dueDate !== planned) add(task.dueDate, { kind: 'deadline', project, task })
+      add(task.dueDate, { project, task })
     }
   }
-  for (const entries of byDate.values()) entries.sort((a, b) =>
-    Number(a.kind === 'deadline') - Number(b.kind === 'deadline') || Number(a.task.completed) - Number(b.task.completed))
+  for (const entries of byDate.values()) entries.sort((a, b) => Number(a.task.completed) - Number(b.task.completed))
   return byDate
 }

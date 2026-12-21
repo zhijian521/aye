@@ -4,7 +4,7 @@ import { t } from '../../localization'
 
 import {
   ActivityStrip, Button, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart,
-  MessageHost, QueueItem, SectionHeader, SegmentedControl, StatusRow, ZhijianIcons, createMessageQueue,
+  MessageHost, QueueItem, SectionHeader, SegmentedControl, StatusRow, TrendChart, ZhijianIcons, createMessageQueue,
 } from '../../ui'
 import { chartLabels, dotChartLabels, sampleActivity, sampleDotPoints, sampleEventId } from './examples'
 
@@ -35,6 +35,13 @@ const ranges = computed(() => [
   { value: 'alternate', label: t('components.chart.largeRange') },
   { value: 'empty', label: t('components.chart.emptyRange') },
 ])
+const trendPoints = computed(() => {
+  const scale = range.value === 'alternate' ? 1000 : 1
+  return range.value === 'empty' ? [] : [35, 41, 36, 59, 52, 47, 64, 76, 65, 71, 49, 58, 80, 75].map((value, i) => ({
+    id: String(i), label: '12/' + (10 + i), line: value * scale,
+    bar: i === 5 ? null : [5, 7, 12, 8, 16, 0, 21, 29, 13, 19, 8, 14, 24, 28][i] * scale,
+  }))
+})
 const dotPoints = computed(() => range.value === 'empty' ? [] : range.value === 'default' ? sampleDotPoints.value : sampleDotPoints.value.map((point) => ({
   ...point, actual: point.actual === null ? null : point.actual * 9, planned: point.planned === null ? null : point.planned * 7,
 })))
@@ -107,7 +114,10 @@ const dotPoints = computed(() => range.value === 'empty' ? [] : range.value === 
   <div v-else class="pattern-example chart-example">
     <SegmentedControl v-model="range" :label="t('components.chart.dataScenario')" :options="ranges" />
     <div class="example-well chart-well">
-      <IsometricBarChart v-if="kind === 'IsometricBarChart'" :label="t('components.chart.runDistribution')" :points="dotPoints"
+      <TrendChart v-if="kind === 'TrendChart'" :label="t('components.chart.conversion')" :points="trendPoints"
+        :line-label="t('components.chart.visits')" :bar-label="t('components.chart.orders')" :category-label="chartLabels.categoryLabel"
+        :data-label="chartLabels.dataLabel" :missing-label="chartLabels.missingLabel" :empty-label="chartLabels.emptyLabel" />
+      <IsometricBarChart v-else-if="kind === 'IsometricBarChart'" :label="t('components.chart.runDistribution')" :points="dotPoints"
         v-bind="chartLabels" :highlighted-event-id="sampleEventId" />
       <DotDistributionChart v-else :label="t('components.chart.runDistribution')" :points="dotPoints" v-bind="dotChartLabels" :highlighted-event-id="sampleEventId" />
     </div>

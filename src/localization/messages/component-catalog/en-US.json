@@ -95,6 +95,8 @@
   "components.TextField.label": "Text field",
   "components.TextareaField.detail": "A field for long or read-only text with descriptions, errors and height controls.",
   "components.TextareaField.label": "Text area",
+  "components.TrendChart.detail": "Compare a line and columns on the same scale. Select a legend item to isolate it and use arrow keys to read values.",
+  "components.TrendChart.label": "Dual metric trend chart",
   "components.ZhijianIcons.detail": "The application’s two-tone symbols and line icons. Both sidebar directions use the same icon.",
   "components.ZhijianIcons.label": "Two-tone icons",
   "components.backToIndex": "Back to index",

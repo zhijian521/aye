@@ -12,8 +12,10 @@ import NotesSyncDialog from './NotesSyncDialog.vue'
 import { descendants, maxBackupBytes, maxBodyBytes } from './notes-data'
 import { downloadNotesFile } from './notes-workspace'
 import type { NotesWorkspace } from './notes-workspace'
-import { discardDraft, readDrafts } from './notes-storage'
+import { discardDraft } from './notes-storage'
 import type { NotesDraft } from './notes-storage'
+import NotePasswordForm from './NotePasswordForm.vue'
+import { defaultDuration, isEncrypted, type UnlockDuration } from './note-encryption'
 import { useNoteEditor } from './use-note-editor'
 
 const props = defineProps<{ workspace: NotesWorkspace; openExternal?: (url: string) => Promise<void> }>()
@@ -22,7 +24,8 @@ const MarkdownDocument = defineAsyncComponent(() => import('../../shared/markdow
 const MarkdownEditor = defineAsyncComponent(() => import('./MarkdownEditor.vue'))
 const { current, selected, live, tree, loading, error, directoryOpen, destination, library, trash, sync } = props.workspace
 const { status: syncStatus, message: syncMessage, conflict } = sync
-const { body, openedId, bodyOwner, bodyError, loadingBody, draftConflict, recovery, change, save, recover, discard, keepCopy } = useNoteEditor(props.workspace)
+const { protectionScope } = props.workspace
+const { sealed, recovered, lock, unlock, changePassword, body, openedId, bodyOwner, bodyError, loadingBody, draftConflict, recovery, change, save, recover, discard, keepCopy } = useNoteEditor(props.workspace)
 const pane = useTemplateRef<HTMLElement>('pane')
 const editor = useTemplateRef('editor')
 const compact = ref(true)
@@ -46,6 +49,29 @@ const value = ref('')
 const file = ref<File | null>(null)
 const deleting = ref<{ item: NotesEntry; permanent: boolean }>()
 const documentReady = computed(() => current.value?.kind === 'document' && openedId.value === current.value.id)
+const passwordDialog = ref<'set' | 'change' | 'remove'>()
+const exportOpen = ref(false)
+const passwordTitles = { set: 'notes.encrypt', change: 'notes.changePassword', remove: 'notes.removePassword' } as const
+watch([selected, openedId], () => {
+  passwordDialog.value = undefined
+  exportOpen.value = false
+})
+async function applyPassword(current: string, password: string | null, duration: UnlockDuration) {
+  busy.value = true
+  try {
+    await changePassword(current, password, duration)
+    passwordDialog.value = undefined
+  } finally { busy.value = false }
+}
+async function unlockNote(current: string, _password: string | null, duration: UnlockDuration, forgot?: boolean) {
+  await unlock(current, duration, forgot)
+  if (forgot && recovered.value) {
+    await nextTick()
+    if (recovered.value) passwordDialog.value = 'change'
+    return
+  }
+  resumeEditing()
+}
 const path = computed(() => props.workspace.paths(current.value?.parentId ?? null))
 const currentDocument = computed(() => !loading.value && !error.value && current.value?.kind === 'document' ? current.value : undefined)
 const ownsBodyState = computed(() => currentDocument.value?.id === bodyOwner.value)
@@ -64,6 +90,10 @@ const menu = computed(() => [
   ...(current.value ? [{ id: 'rename', label: t('notes.rename'), icon: ZhijianIcons.PencilIcon }, { id: 'move', label: t('notes.move'), icon: FolderOpenIcon },
     ...(current.value.kind === 'document' ? [
       { id: 'read', label: reading.value ? t('notes.backToEdit') : t('notes.readMode'), icon: EyeIcon, disabled: !documentReady.value },
+      ...(sealed.value ? [
+        { id: 'change', label: t('notes.changePassword'), icon: ZhijianIcons.PencilIcon, disabled: !documentReady.value },
+        { id: 'remove', label: t('notes.removePassword'), icon: ZhijianIcons.ShieldCheckIcon, disabled: !documentReady.value },
+      ] : [{ id: 'set', label: t('notes.encrypt'), icon: ZhijianIcons.ShieldCheckIcon, disabled: !documentReady.value }]),
       { id: 'export', label: t('notes.exportMarkdown'), icon: DownloadIcon, disabled: !documentReady.value },
     ] : []),
     { id: 'delete', label: t('notes.trashAction'), icon: ArchiveIcon }] : []),
@@ -250,12 +280,16 @@ function selectMenu(id: string) {
     if (reading.value) resumeEditing()
     else reading.value = true
   }
-  else if (id === 'export') exportMarkdown()
+  else if (id === 'export') {
+    if (sealed.value) exportOpen.value = true
+    else if (documentReady.value) exportMarkdown()
+  }
+  else if (id === 'set' || id === 'change' || id === 'remove') passwordDialog.value = id
   else if (id === 'backup') void perform(async () => {
     if (documentReady.value && !await save()) throw new Error(t('notes.saveOrExportFirst'))
     await props.workspace.exportBackup()
   })
-  else if (id === 'drafts') void perform(async () => { looseDrafts.value = await readDrafts(); draftsOpen.value = true })
+  else if (id === 'drafts') void perform(async () => { looseDrafts.value = await props.workspace.drafts(); draftsOpen.value = true })
   else if (id === 'sync') {
     if (conflict.value) syncOpen.value = true
     else if (syncStatus.value !== 'syncing') void sync.sync()
@@ -285,6 +319,7 @@ async function recoverCopy(draft: NotesDraft) {
   await perform(async () => {
     await props.workspace.create('document', titleWithSuffix(draft.title, t('notes.draftSuffix')), destination.value, draft.markdown)
     await discardDraft(draft.id)
+    props.workspace.volatileDrafts.delete(draft.id)
     looseDrafts.value = looseDrafts.value.filter(item => item.id !== draft.id)
     draftsOpen.value = false
   })
@@ -311,9 +346,11 @@ async function openLink(url: string) {
       </template>
       <template #actions>
         <div class="document-actions" :class="{ 'is-placeholder': !currentDocument }" :inert="!currentDocument">
+          <IconButton v-if="sealed && documentReady" v-tooltip:bottom="t('notes.lock')" :label="t('notes.lock')"
+            :icon="ZhijianIcons.ShieldCheckIcon" size="sm" variant="secondary" @click="lock" />
           <Button v-if="reading" size="sm" variant="secondary" :disabled="!documentReady" @click="resumeEditing">{{ t('notes.backToEdit') }}</Button>
           <IconButton v-else v-tooltip:bottom="t('notes.source')" class="source-toggle" :icon="ZhijianIcons.CodeIcon" :label="t('notes.source')"
-            size="sm" variant="secondary" :aria-pressed="sourceMode" @click="sourceMode = !sourceMode" />
+            size="sm" variant="secondary" :disabled="!documentReady" :aria-pressed="sourceMode" @click="sourceMode = !sourceMode" />
           <IconButton :icon="ZhijianIcons.PencilIcon" :label="t('notes.renameDoc')" size="sm" variant="secondary" @click="showAction('rename')" />
         </div>
         <ActionMenu :label="t('notes.actions')" :items="menu" :disabled="busy || loading" @select="selectMenu">
@@ -328,6 +365,7 @@ async function openLink(url: string) {
       </template>
     </PageHeading>
     <InlineNotice v-if="notice || (syncMessage && syncStatus === 'offline')" tone="warning" role="status">{{ notice || syncMessage }}</InlineNotice>
+    <InlineNotice v-if="workspace.volatileDrafts.size" tone="warning" role="alert">{{ t('notes.volatileDraft') }}</InlineNotice>
     <div class="notes-layout" :class="{ 'is-wide': !compact, 'has-directory': !compact && directoryOpen, 'is-layout-ready': layoutReady }">
       <div class="notes-content">
         <SurfacePanel as="section" variant="raised" corners="all" class="notes-surface"
@@ -345,19 +383,22 @@ async function openLink(url: string) {
                 <template #actions>
                   <Button v-if="documentReady" size="sm" @click="save()">{{ t('notes.retrySave') }}</Button>
                   <Button v-if="documentReady && draftConflict" size="sm" @click="perform(keepCopy)">{{ t('notes.keepCopy') }}</Button>
-                  <Button v-if="documentReady" size="sm" @click="exportMarkdown()">{{ t('notes.exportCurrent') }}</Button>
+                  <Button v-if="documentReady" size="sm" @click="selectMenu('export')">{{ t('notes.exportCurrent') }}</Button>
                 </template>
               </InlineNotice>
               <InlineNotice v-for="draft in recovery" :key="draft.id" tone="warning">
                 {{ t('notes.recoverableDraft', { date: new Date(draft.updatedAt).toLocaleString(activeLocale) }) }}
                 <template #actions>
                   <Button size="sm" @click="recoverAndEdit(draft)">{{ t('notes.recoverDraft') }}</Button>
-                  <Button size="sm" variant="ghost" @click="exportMarkdown(draft.markdown, draft.title)">{{ t('notes.exportDraft') }}</Button>
+                  <Button v-if="!isEncrypted(draft.markdown)" size="sm" variant="ghost" @click="exportMarkdown(draft.markdown, draft.title)">{{ t('notes.exportDraft') }}</Button>
                   <Button size="sm" variant="ghost" @click="perform(() => discard(draft))">{{ t('notes.clearDraft') }}</Button>
                 </template>
               </InlineNotice>
             </div>
             <p v-if="pendingBody && showBodyLoading" class="notes-surface-status" role="status">{{ t('notes.loadingBody') }}</p>
+            <div v-if="ownsBodyState && sealed && !documentReady && !pendingBody" class="locked-note">
+              <NotePasswordForm :key="currentDocument.hash + protectionScope.kind" mode="unlock" :sealed="sealed" :scope="protectionScope.kind" :duration="defaultDuration(sealed)" :apply="unlockNote" />
+            </div>
             <template v-if="documentReady">
               <section v-show="!reading" class="write-panel" :aria-label="t('notes.editorRegion')">
                 <MarkdownEditor :key="openedId" ref="editor" :source="body" :source-mode="sourceMode" @change="change" />
@@ -409,6 +450,13 @@ async function openLink(url: string) {
     <Dialog :close-label="t('common.closeDialog')" v-if="compact" :id="directoryId" v-model:open="drawerOpen" :title="t('notes.directory')" size="sm" class="notes-directory-drawer">
       <NotesLibrary in-drawer :workspace="workspace" @navigate="drawerOpen = false" @create="createFromDirectory" />
     </Dialog>
+    <Dialog v-if="passwordDialog && documentReady" :open="true" :title="t(passwordTitles[passwordDialog])" size="sm"
+      :close-label="t('common.closeDialog')" :dismissible="!busy" @update:open="open => { if (!open) passwordDialog = undefined }">
+      <NotePasswordForm :mode="passwordDialog" :sealed="sealed" :scope="protectionScope.kind" :recovered="recovered" :duration="defaultDuration(sealed)" :apply="applyPassword" @cancel="passwordDialog = undefined" />
+    </Dialog>
+    <ConfirmDialog v-if="exportOpen && documentReady" v-model:open="exportOpen" :title="t('notes.exportMarkdown')"
+      :description="t('notes.plainExport')" :confirm-label="t('common.export')" :cancel-label="t('common.cancel')" :close-label="t('common.closeDialog')"
+      @confirm="exportMarkdown(); exportOpen = false" />
     <Dialog :close-label="t('common.closeDialog')" v-if="action" :open="true" :title="t(actionTitleKeys[action])" size="sm" :dismissible="!busy"
       @update:open="open => { if (!open) action = undefined }">
       <form class="notes-form" @submit.prevent="submitAction">
@@ -443,9 +491,9 @@ async function openLink(url: string) {
     <Dialog :close-label="t('common.closeDialog')" v-model:open="draftsOpen" :title="t('notes.drafts')" :dismissible="!busy">
       <ul v-if="looseDrafts.length" class="recovery-list">
         <li v-for="draft in looseDrafts" :key="draft.id">
-          <span>{{ draft.title }}</span>
+          <span>{{ draft.title }}{{ isEncrypted(draft.markdown) ? ' · ' + t('notes.encrypted') : '' }}</span>
           <Button size="sm" :disabled="busy" @click="recoverCopy(draft)">{{ t('notes.restoreCopy') }}</Button>
-          <Button size="sm" variant="ghost" @click="exportMarkdown(draft.markdown, draft.title)">{{ t('common.export') }}</Button>
+          <Button v-if="!isEncrypted(draft.markdown)" size="sm" variant="ghost" @click="exportMarkdown(draft.markdown, draft.title)">{{ t('common.export') }}</Button>
         </li>
       </ul>
       <EmptyState v-else :title="t('notes.emptyDrafts')" />
@@ -537,6 +585,7 @@ async function openLink(url: string) {
 .note-body-notices { display: grid; gap: 8px; grid-row: 1; max-block-size: 8rem; overflow: auto; padding: var(--notes-paper-padding); }
 .notes-surface-status { align-self: start; margin: 0; color: var(--zj-ui-muted); }
 .writing-surface .notes-surface-status { grid-row: 2; padding: var(--notes-paper-padding); font-size: var(--zj-text-caption, 12px); }
+.locked-note { display: flex; grid-row: 2; overflow: auto; padding: 18px; }
 .write-panel, .preview-panel { grid-row: 2; display: grid; min-inline-size: 0; min-block-size: 0; }
 .write-panel { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .preview-panel { overflow: auto; }

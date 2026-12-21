@@ -352,6 +352,7 @@ test('market and goal summaries align, with four compact price cards per row at 
   await page.evaluate(() => document.fonts.ready)
   for (const size of sizes) {
     await page.setViewportSize(size)
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     const panel = await measure()
     expect(panel.shadow).not.toBe('none')
     expect(panel.left).not.toBe('none')
@@ -374,6 +375,7 @@ test('market and goal summaries align, with four compact price cards per row at 
   await expect(summary.getByRole('heading', { name: '全队剩余资源' })).toBeVisible()
   for (const [i, size] of sizes.entries()) {
     await page.setViewportSize(size)
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     const { left, right, ...surface } = await measure()
     expect(left).toBe(right)
     expect(left).not.toBe(market[i].left)

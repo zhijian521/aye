@@ -3,22 +3,24 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import { bookmarkUrl } from '../../contracts/bookmarks'
 import type { Bookmark, BookmarkChange } from '../../contracts/bookmarks'
-import type { NotesEntry } from '../../contracts/notes'
+import type { NoteExcerpt, NotesEntry } from '../../contracts/notes'
 import type { ProjectTask } from '../../contracts/project-todos'
 import { activeLocale, t } from '../../localization'
 import { dailyLineKeys } from '../../localization/daily-lines'
 import type { ShortcutItem } from '../../ui'
-import { Button, Checkbox, Dialog, EmptyState, IconButton, InlineNotice, LoadingState, SurfacePanel, ZhijianIcons } from '../../ui'
+import { Button, Checkbox, Dialog, EmptyState, IconButton, InlineNotice, LoadingState, SurfacePanel, vTooltip, ZhijianIcons } from '../../ui'
 import { ArrowRightIcon, WorkspaceIcon } from '../../ui/icons'
 import BookmarkCard from './BookmarkCard.vue'
 import HomeComposer from './HomeComposer.vue'
-import { readShortcuts, saveShortcuts, type Engine, type HomeLauncher } from './home'
+import NoteCover from './NoteCover.vue'
+import { readShortcuts, saveShortcuts, shortcutLimit, type Engine, type HomeLauncher } from './home'
 
 const props = defineProps<{
   destinations: readonly ShortcutItem[]
+  shortcutGroups: readonly { id: string; label: string; items: readonly ShortcutItem[] }[]
   displayName?: string
   launcher: HomeLauncher
-  readNoteExcerpts: (hashes: string[]) => Promise<string[]>
+  readNoteExcerpts: (hashes: string[]) => Promise<NoteExcerpt[]>
   now: Date
   searchEngine: Engine
   tasks: readonly { projectId: string; projectTitle: string; task: ProjectTask }[]
@@ -45,8 +47,10 @@ const props = defineProps<{
   openExternal?: (url: string) => Promise<void>
 }>()
 const emit = defineEmits<{ navigate: [page: string]; openTodos: [entry: 'today' | 'capture']; openNote: [id?: string]; openSync: [] }>()
-const shortcutIds = ref(readShortcuts(props.destinations.map(item => item.id)))
-const shortcuts = computed(() => shortcutIds.value.flatMap(id => props.destinations.filter(item => item.id === id)))
+const groups = computed(() => [{ id: 'common', label: t('home.commonShortcuts'), items: props.destinations }, ...props.shortcutGroups])
+const available = computed(() => groups.value.flatMap(group => group.items))
+const shortcutIds = ref(readShortcuts(available.value.map(item => item.id)))
+const shortcuts = computed(() => shortcutIds.value.flatMap(id => available.value.filter(item => item.id === id)))
 const editing = ref(false)
 const selection = ref<string[]>([])
 function confirmShortcuts() {
@@ -55,7 +59,7 @@ function confirmShortcuts() {
   editing.value = false
 }
 const recent = computed(() => props.notes.slice(0, 3))
-const excerpts = ref<string[]>([])
+const excerpts = ref<NoteExcerpt[]>([])
 watch([recent, () => props.session], async ([notes], _, cleanup) => {
   let current = true
   cleanup(() => { current = false })
@@ -211,21 +215,12 @@ watch(() => props.session, () => {
         <ul v-else-if="recent.length" class="item-list recent-list">
           <li v-for="(note, index) in recent" :key="note.id">
             <button type="button" class="note-action" :title="note.title" @click="emit('openNote', note.id)">
-              <span class="notebook" aria-hidden="true">
-                <svg viewBox="0 0 40 50" fill="currentColor">
-                  <circle v-if="index !== 2" :cx="index === 0 ? 29 : 14" cy="11" r="5.5" />
-                  <path v-else d="M12 10q3 0 4 2 1-3 4-3m2-3q2 0 3 2 1-3 4-3" fill="none" stroke="currentColor" />
-                  <path d="M0 27 9 19 16 26 24 22 29 24 36 18 40 21V50H0Z" opacity=".24" />
-                  <path d="M0 29 6 26 10 29 14 28 20 33 28 29 31 31 40 25V50H0Z" opacity=".38" />
-                  <path d="M0 39 11 35 17 39 23 38 35 32 40 34V50H0Z" opacity=".6" />
-                  <path v-if="index === 2" d="M22 21v17h-8Zm2 4v13h5ZM13 40h18l-3 2H16Z" />
-                  <path d="M3 1V48M3 47H38" stroke="var(--zj-select-menu)" stroke-width="2" />
-                </svg>
-              </span>
+              <NoteCover :encrypted="excerpts[index]?.encrypted" />
               <span class="note-copy">
                 <span class="note-top"><span class="item-label">{{ note.title }}</span>
                   <span class="item-meta">{{ noteDateFormat.format(note.updatedAt) }}</span></span>
-                <span v-if="excerpts[index]" class="item-meta excerpt">{{ excerpts[index] }}</span>
+                <span v-if="excerpts[index]?.encrypted" class="item-meta excerpt">{{ t('notes.encrypted') }}</span>
+                <span v-else-if="excerpts[index]?.text" class="item-meta excerpt">{{ excerpts[index].text }}</span>
               </span>
             </button>
           </li>
@@ -247,7 +242,7 @@ watch(() => props.session, () => {
           </header>
           <ul class="item-list compact-list">
             <li v-for="item in shortcuts" :key="item.id">
-              <button class="item-action" type="button" :title="item.label" :aria-label="t('home.openShortcut', { name: item.label })"
+              <button class="item-action" type="button" v-tooltip="item.label" :aria-label="t('home.openShortcut', { name: item.label })"
                 @click="emit('navigate', item.id)">
                 <span class="item-mark"><component :is="item.icon ?? ArrowRightIcon" /></span>
                 <span class="item-label">{{ item.label }}</span>
@@ -256,25 +251,33 @@ watch(() => props.session, () => {
           </ul>
         </section>
       </SurfacePanel>
-      <Dialog v-model:open="editing" size="sm" :title="t('home.editShortcuts')" :close-label="t('common.closeDialog')">
+      <Dialog v-model:open="editing" size="lg" :title="t('home.editShortcuts')" :close-label="t('common.closeDialog')">
         <div class="shortcut-options">
-          <span class="item-meta">{{ t('home.shortcutHint') }}</span>
-          <div class="shortcut-option-grid" role="group" :aria-label="t('home.shortcuts')">
-            <label v-for="item in destinations" :key="item.id" class="shortcut-option">
-              <input v-model="selection" type="checkbox" class="zj-choice-input" :value="item.id"
-                :disabled="selection.length >= 4 && !selection.includes(item.id)" />
-              <span class="shortcut-option-content zj-choice-indicator">
-                <component :is="item.icon ?? ArrowRightIcon" class="shortcut-option-icon" aria-hidden="true" />
-                <span>{{ item.label }}</span>
-                <span v-if="selection.includes(item.id)" class="shortcut-option-order" aria-hidden="true">{{ selection.indexOf(item.id) + 1 }}</span>
-              </span>
-            </label>
+          <div class="shortcut-summary">
+            <span>{{ t('home.shortcutHint', { limit: shortcutLimit }) }}</span>
+            <output>{{ selection.length }} / {{ shortcutLimit }}</output>
           </div>
+          <section v-for="group in groups" :key="group.id" class="shortcut-group">
+            <h3>{{ group.label }}</h3>
+            <div class="shortcut-option-grid" role="group" :aria-label="group.label">
+              <label v-for="item in group.items" :key="item.id" class="shortcut-option">
+                <input v-model="selection" type="checkbox" class="zj-choice-input" :value="item.id"
+                  :disabled="selection.length >= shortcutLimit && !selection.includes(item.id)" />
+                <span class="shortcut-option-content zj-choice-indicator">
+                  <component :is="item.icon ?? ArrowRightIcon" class="shortcut-option-icon" aria-hidden="true" />
+                  <span>{{ item.label }}</span>
+                  <span v-if="selection.includes(item.id)" class="shortcut-option-order" aria-hidden="true">{{ selection.indexOf(item.id) + 1 }}</span>
+                </span>
+              </label>
+            </div>
+          </section>
+        </div>
+        <template #footer>
           <div class="shortcut-actions">
             <Button @click="editing = false">{{ t('common.cancel') }}</Button>
             <Button variant="primary" :disabled="!selection.length" @click="confirmShortcuts">{{ t('common.save') }}</Button>
           </div>
-        </div>
+        </template>
       </Dialog>
     </div>
     <div ref="bookmarkNoticeTarget" class="bookmark-notice-target" />

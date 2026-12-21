@@ -20,7 +20,6 @@
   "habits.invalidAmount": "请输入 1–{max} 的整数。",
   "habits.invalidDelta": "习惯增量同步响应格式不正确。",
   "habits.invalidPeriodUnit": "请选择有效的周期和单位。",
-  "habits.invalidSync": "习惯同步响应格式不正确。",
   "habits.invalidTarget": "目标请输入 1–9999 的整数。",
   "habits.loadFailed": "读取本机习惯失败。",
   "habits.loading": "正在读取习惯…",

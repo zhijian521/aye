@@ -6,7 +6,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import { AccountHttpError } from '../../contracts/account-service'
-import { bookmarkLimit, bookmarkTitleLimit, bookmarkUrl } from '../../contracts/bookmarks'
+import { bookmarkLimit, bookmarkUrl } from '../../contracts/bookmarks'
 import type { Bookmark, BookmarkChange, BookmarksApi } from '../../contracts/bookmarks'
 
 interface Session { owner: string; session: number }
@@ -17,30 +17,8 @@ interface BookmarkDatabase extends DBSchema {
 }
 
 const guest = 'guest'
-const legacyKey = 'aye.workbench.bookmarks'
 const batchSize = 50
 const empty: BookmarkCache = { bookmarks: [], pending: [] }
-
-function legacyBookmarks(ids?: string[]): Bookmark[] {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(legacyKey) ?? '[]')
-    if (!Array.isArray(raw)) throw new Error(t('todos.storageInvalid'))
-    // Keep generated IDs stable across the two reads of the same migration source.
-    return raw.flatMap((item, index) => {
-      const url = typeof item?.url === 'string' && bookmarkUrl(item.url)
-      const title = typeof item?.title === 'string' && item.title.trim().slice(0, bookmarkTitleLimit)
-      if (!title || !url) {
-        if (ids) throw new Error(t('todos.storageInvalid'))
-        return []
-      }
-      const id = ids ? ids[index] ??= crypto.randomUUID() : crypto.randomUUID()
-      return [{ id, title, url }]
-    })
-  } catch {
-    if (ids) throw new Error(t('todos.storageInvalid'))
-    return []
-  }
-}
 
 const changeId = (change: BookmarkChange) => change.type === 'add' ? change.bookmark.id : change.id
 function applyChanges(bookmarks: Bookmark[], changes: BookmarkChange[]) {
@@ -96,12 +74,7 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, localO
     })
   }
 
-  const migrationIds: string[] = []
-  const storage = workspace && moduleStorage<BookmarkCache>(workspace, 'bookmarks', async space => {
-    if (!space.owner && space.id !== 'guest') return empty
-    const stored = await (await open()).get('lists', space.owner ?? guest)
-    return stored ?? (space.owner ? empty : { bookmarks: legacyBookmarks(migrationIds), pending: [] })
-  })
+  const storage = workspace && moduleStorage<BookmarkCache>(workspace, 'bookmarks', () => empty)
   const loadList = (owner: string) => storage ? storage((cache, _, space) => {
     if ((space.owner ?? guest) !== owner) throw new Error(t('todos.sessionChanged'))
     return cache
@@ -121,17 +94,13 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, localO
       return
     }
     const tx = (await open()).transaction('lists', 'readwrite')
-    let guestCache = await tx.store.get(guest)
-    if (!guestCache) {
-      guestCache = { bookmarks: legacyBookmarks(), pending: [] }
-      await tx.store.put(guestCache, guest)
-    }
-    let cache = owner === guest ? guestCache : await tx.store.get(owner) ?? empty
+    const guestCache = importGuest ? await tx.store.get(guest) : undefined
+    let cache = await tx.store.get(owner) ?? empty
     if (isCurrent && !isCurrent()) {
       await tx.done
       return
     }
-    if (importGuest && guestCache.bookmarks.length) {
+    if (guestCache?.bookmarks.length) {
       cache = { ...cache, pending: [...cache.pending, ...guestCache.bookmarks.map(bookmark => ({ type: 'add' as const, bookmark }))] }
       await tx.store.put(empty, guest)
     }
@@ -334,9 +303,7 @@ export function useBookmarks(session: Readonly<Ref<Session | undefined>>, localO
     error.value = ''
     lastSynced.value = 0
     try {
-      if (current || owner === guest) {
-        await changeCache(owner, cache => cache, { importGuest: !!current, isCurrent })
-      }
+      if (current && !storage) await changeCache(owner, cache => cache, { importGuest: true, isCurrent })
       if (isCurrent()) void refresh()
     } catch {
       if (isCurrent()) {

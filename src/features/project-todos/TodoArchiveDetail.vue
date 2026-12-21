@@ -19,12 +19,10 @@ const link = computed(() => taskLink(task.value?.plan?.link))
 const checks = computed(() => task.value?.plan?.checklist ?? [])
 
 const dates = computed(() => {
-  const plan = task.value?.plan?.date
-  const due = task.value?.dueDate
+  const date = task.value?.dueDate
   const { completedOn, archivedAt } = props.entry
   return [
-    ...(plan ? [{ id: 'plan', label: t('todos.plannedDate'), value: formatDateKey(plan) }] : []),
-    ...(due ? [{ id: 'due', label: t('todos.dueDate'), value: formatDateKey(due) }] : []),
+    ...(date ? [{ id: 'date', label: t('todos.taskDate'), value: formatDateKey(date) }] : []),
     { id: 'done', label: t('todos.archiveCompletedColumn'), value: completedOn ? formatDateKey(completedOn) : t('todos.archiveCompletionDateUnknown') },
     { id: 'stored', label: t('todos.archiveStoredColumn'), value: formatDateTime(archivedAt) },
   ]

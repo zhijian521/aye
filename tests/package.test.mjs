@@ -3,7 +3,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
 import { createRenderer, createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { ConfirmDialog, DataTable, DateTimeField, Disclosure, FileField, ProgressIndicator, TextareaField, ActivityStrip, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart, MessageHost, QueueItem, SectionHeader, StatusRow, createMessageQueue } from 'zhijian-ui'
+import { ConfirmDialog, DataTable, DateTimeField, Disclosure, FileField, ProgressIndicator, TextareaField, ActivityStrip, TrendChart, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart, MessageHost, QueueItem, SectionHeader, StatusRow, createMessageQueue } from 'zhijian-ui'
 import { ActionMenu, AppShell, Button, Checkbox, CountBadge, Dialog, IconRail, Kbd, MetricBreakdown, MetricCard, ProfileHeader, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, Pagination, TextField, ZhijianIcons } from 'zhijian-ui'
 
 async function render(component, props) {
@@ -570,4 +570,21 @@ test('pagination accepts custom accessible labels without changing page state', 
   assert.match(html, /aria-label="Next page"/)
   assert.match(html, /aria-label="Page 2"/)
   assert.match(html, /role="status"[^>]*>Page 2 of 4/)
+})
+
+test('trend chart shares a scale, preserves gaps and exposes original values', async () => {
+  const props = { label: '趋势', lineLabel: '访问', barLabel: '订单', missingLabel: '未知' }
+  const chart = await render(TrendChart, { ...props, points: [
+    { id: 'a', label: '周一', line: 0, bar: 1 },
+    { id: 'b', label: '周二', line: null, bar: -1 },
+    { id: 'c', label: '周三', line: 6, bar: 3 },
+  ] })
+  assert.match(chart, /<path d="M[^"]+ M/)
+  assert.match(chart, /height:50%/)
+  assert.match(chart, /<td[^>]*>0<\/td><td[^>]*>1<\/td>/)
+  assert.match(chart, /<td[^>]*>未知<\/td><td[^>]*>未知<\/td>/)
+  assert.match(chart, /aria-valuetext="周三 · 访问 6 · 订单 3"/)
+  assert.match(await render(TrendChart, { ...props, points: [] }), /暂无图表数据/)
+  const zero = await render(TrendChart, { ...props, points: [{ id: '1', label: '一', line: 0, bar: 0 }] })
+  assert.doesNotMatch(zero, /NaN|Infinity|暂无图表数据/)
 })

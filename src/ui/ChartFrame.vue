@@ -20,7 +20,8 @@ const scrollable = useHorizontalOverflow(plot)
     <template v-if="rows.length">
       <div class="chart-visual">
         <div v-if="$slots.legend" aria-hidden="true"><slot name="legend" /></div>
-        <div ref="plot" class="chart-plot" :tabindex="scrollable ? 0 : -1"
+        <slot v-if="$slots.interactive" name="interactive" />
+        <div v-else ref="plot" class="chart-plot" :tabindex="scrollable ? 0 : -1"
           :role="scrollable ? 'region' : undefined" :aria-label="scrollable ? label : undefined">
           <div aria-hidden="true"><slot /></div>
         </div>

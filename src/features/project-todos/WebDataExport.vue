@@ -2,15 +2,14 @@
 import { ref } from 'vue'
 import { Button, InlineNotice, SurfacePanel } from '../../ui'
 import { t } from '../../localization'
-import { readLocalProjectBoard } from './local-project-todos'
-import { inspectBoard } from './migration'
+import { readLocalProjectBoard, validateWebBoard } from './local-project-todos'
 
 const error = ref('')
 async function download() {
   error.value = ''
   try {
     const board = await readLocalProjectBoard()
-    inspectBoard(board)
+    validateWebBoard(board)
     const source = JSON.stringify({ projects: board.projects, revision: board.revision })
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source))
     const checksum = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('')

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import test from 'node:test'
+import { readServerConfig } from '../dist/platform/config.js'
 import { buildApp } from '../dist/app.js'
 import { openDatabase } from '../dist/db.js'
 import { pruneSessions } from '../dist/modules/account/maintenance.js'
@@ -197,14 +198,6 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   assert.deepEqual((await board(token)).json(), {
     revision: 0,
     projects: [],
-    supportsPlanning: true,
-    supportsTaskCreateDetails: true,
-    supportsTaskRemoval: true,
-    supportsProjectRemoval: true,
-    supportsTaskReordering: true,
-    supportsProjectDetails: true,
-    supportsTaskCompletionDate: true,
-    supportsTaskArchive: true,
   })
   await t.test('旧数据初始化、独立设备增量合并、幂等回执、恢复保护与账号隔离', async () => {
     const changes = async (body, auth = token) => {
@@ -391,7 +384,6 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
       completed: true,
       ...(completedOn && { completedOn }),
       plan: {
-        date: '2026-04-20',
         checklist: [{ id: randomUUID(), title: '核对原件', completed: true }],
         link: null,
       },
@@ -507,17 +499,6 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     paused: false,
     records: [{ id: randomUUID(), date: '2026-12-07', amount: 1 }],
   }
-  const readHabits = (auth) =>
-    app.inject({ url: '/api/v1/habits', headers: { authorization: `Bearer ${auth}` } })
-  const habitWrites = await Promise.all([
-    post('habits', { revision: 0, habits: [habit] }, session),
-    post('habits', { revision: 0, habits: [{ ...habit, target: 4 }] }, session),
-  ])
-  const habitResults = habitWrites.map((response) => response.json())
-  assert.deepEqual(habitResults.map(({ status }) => status).sort(), ['conflict', 'saved'])
-  assert.deepEqual((await readHabits(session)).json(), habitResults[0].board)
-  assert.deepEqual((await readHabits(token)).json(), { revision: 0, habits: [] })
-
   const readChanges = (query = '', auth = session) =>
     app.inject({
       url: `/api/v1/habits/changes${query}`,
@@ -525,7 +506,13 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     })
   const writeChanges = (revision, changes, auth = session) =>
     post('habits/changes', { revision, changes }, auth)
-  const { id: habitId, records: oldRecords, ...goal } = (await readHabits(session)).json().habits[0]
+  const { id: habitId, records: oldRecords, ...goal } = habit
+  const initial = [
+    { type: 'goal', habitId, value: { ...goal, position: 0 } },
+    { type: 'record', habitId, recordId: oldRecords[0].id, value: { date: oldRecords[0].date, amount: 1 } },
+  ]
+  const firstWrites = await Promise.all([writeChanges(0, initial), writeChanges(0, initial)])
+  assert.deepEqual(firstWrites.map((response) => response.json().status).sort(), ['conflict', 'saved'])
   const makeRecord = () => ({
     type: 'record',
     habitId,
@@ -546,12 +533,9 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   assert.deepEqual((await readChanges('?since=0')).json(), {
     status: 'ready',
     revision: 1,
-    reset: true,
+    reset: false,
     nextOffset: null,
-    changes: [
-      { type: 'goal', habitId, value: { ...goal, position: 0 } },
-      { type: 'record', habitId, recordId: oldRecords[0].id, value: { date: oldRecords[0].date, amount: 1 } },
-    ],
+    changes: initial,
   })
   assert.deepEqual((await writeChanges(1, [record])).json(), { status: 'saved', revision: 2 })
   assert.deepEqual((await readChanges('?since=1')).json(), {
@@ -561,17 +545,11 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     nextOffset: null,
     changes: [record],
   })
-  const promoted = (await readHabits(session)).json()
-  assert.deepEqual(
-    promoted.habits[0].records.map(({ id }) => id),
-    [record.recordId, oldRecords[0].id],
-  )
-  const previous = { ...promoted.habits[0], records: promoted.habits[0].records.slice(0, 1) }
-  assert.equal((await post('habits', { revision: 2, habits: [previous] }, session)).json().status, 'saved')
+  assert.equal((await writeChanges(2, [{ ...initial[1], value: null }])).json().status, 'saved')
   assert.deepEqual((await readChanges('?since=2')).json().changes, [
     { type: 'record', habitId, recordId: oldRecords[0].id, value: null },
   ])
-  assert.deepEqual((await readChanges('?since=0')).json().reset, true)
+  assert.deepEqual((await readChanges('?since=0')).json().reset, false)
   assert.deepEqual((await readChanges('', token)).json(), {
     status: 'ready',
     revision: 0,
@@ -597,22 +575,12 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   )
   assert.equal((await writeChanges(4, [makeRecord()])).json().status, 'saved')
   assert.deepEqual((await readChanges('?since=3&through=4&offset=200')).json(), { status: 'conflict' })
-  for (let revision = 5; revision < 22; revision++) {
-    const response = await writeChanges(revision, Array.from({ length: 256 }, makeRecord))
-    assert.equal(response.json().status, 'saved', response.body)
-  }
-  assert.equal((await readHabits(session)).statusCode, 413)
-  assert.equal((await post('habits', { revision: 22, habits: [] }, session)).statusCode, 413)
-  assert.equal((await writeChanges(22, [{ type: 'goal', habitId, value: null }])).json().status, 'saved')
-  assert.deepEqual((await readHabits(session)).json(), { revision: 23, habits: [] })
-  assert.equal(
-    (await writeChanges(23, [{ type: 'goal', habitId, value: { ...goal, position: 0 } }])).statusCode,
-    400,
-  )
-
-  const staleLegacy = await post('habits', { revision: 23, habits: [habit] }, session)
-  assert.equal(staleLegacy.statusCode, 400, 'the legacy endpoint must respect goal tombstones too')
-  assert.deepEqual((await readHabits(session)).json(), { revision: 23, habits: [] })
+  assert.equal((await writeChanges(5, [{ type: 'goal', habitId, value: null }])).json().status, 'saved')
+  const deleted = (await readChanges('?since=5')).json()
+  assert.equal(deleted.changes.length, 200)
+  assert.ok(deleted.changes.every(({ value }) => value === null))
+  assert.equal((await writeChanges(6, [initial[0]])).statusCode, 400)
+  assert.deepEqual((await readChanges('?since=6')).json().changes, [])
 
   const note = {
     id: randomUUID(),
@@ -736,6 +704,90 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     workspaces.map((row) => row.owner_id),
     [user.id],
   )
+
+  await t.test('管理概览、筛选、单次会话撤销、公告与权限隔离', async () => {
+    const get = (path) =>
+      app.inject({ url: '/api/v1/admin/' + path, headers: { authorization: 'Bearer ' + token } })
+    const overview = await get('overview')
+    assert.equal(overview.statusCode, 200)
+    const stats = overview.json()
+    assert.equal(stats.users, 2)
+    assert.equal((await get('users?page=2')).json().total, 2)
+    assert.equal((await get('batches?page=2')).json().total, 1)
+    assert.equal((await get('sessions?page=2')).json().total, 1)
+    assert.equal((await get('workspaces?page=2')).json().total, 1)
+    assert.equal((await get('invites?page=2')).json().total, 1)
+    assert.ok((await get('audit?page=2')).json().total > 0)
+    assert.equal(stats.trend.length, 30)
+    assert.equal(stats.trend.at(-1).logins, 2)
+    assert.equal(stats.invites.used, 1)
+    assert.equal(stats.owners, 1)
+    assert.equal(stats.activity.loginFailures, 1)
+    assert.ok(stats.activity.sync.notes.requests > 0)
+    assert.equal(stats.recent[0].target_name, username)
+    assert.equal((await get('users?status=disabled&batch=ci')).json().total, 1)
+    assert.equal((await get('users?status=today')).json().total, 2)
+    assert.equal((await get('audit?from=' + stats.today + '&to=' + stats.today)).json().total, 7)
+    assert.equal((await get('workspaces')).json().total, 1)
+    const issued = (await post('admin/invites', { batch: 'next', count: 21, days: 1 }, token)).json().codes
+    assert.equal(issued.length, 21)
+    assert.equal((await get('batches?search=next')).json().items[0].available, 21)
+    const query = 'invites?status=expiring&batch=next'
+    const pageOne = (await get(query)).json()
+    const pageTwo = (await get(query + '&page=2')).json()
+    assert.equal(pageOne.total, 21)
+    assert.equal(pageOne.items.length, 20)
+    assert.equal(pageOne.more, true)
+    assert.equal(pageTwo.items.length, 1)
+    assert.equal(pageTwo.more, false)
+    assert.equal(new Set([...pageOne.items, ...pageTwo.items].map((row) => row.id)).size, 21)
+    assert.equal((await post('admin/update-user', { id: user.id, action: 'enable' }, token)).statusCode, 200)
+    const first = (await login(username)).json().token
+    const second = (await login(username)).json().token
+    const list = await get('sessions?match=exact&search=' + username)
+    assert.equal(list.json().total, 2)
+    for (const value of [first, second, digest(first), digest(second)]) assert.ok(!list.body.includes(value))
+    const { id, user_id: userId } = list.json().items[0]
+    const admin = (await get('sessions?search=operator')).json().items[0]
+    assert.equal(
+      (await post('admin/revoke-session', { id: admin.id, userId: admin.user_id }, token)).statusCode,
+      403,
+    )
+    const restricted = await buildApp(db, {
+      config: readServerConfig({
+        AYE_ADMIN_WRITES: JSON.stringify({ [admin.user_id]: [] }),
+        AYE_ANNOUNCEMENT: 'Maintenance',
+      }),
+    })
+    try {
+      const headers = { authorization: 'Bearer ' + token }
+      assert.equal(
+        (await restricted.inject({ url: '/api/v1/me', headers })).json().announcement,
+        'Maintenance',
+      )
+      assert.deepEqual(
+        (await restricted.inject({ url: '/api/v1/admin/batches', headers })).json().permissions,
+        [],
+      )
+      for (const [path, payload] of [
+        ['revoke-session', { id, userId }],
+        ['update-user', { id: userId, action: 'disable' }],
+        ['invites', { count: 1, days: 1, batch: 'deny' }],
+      ]) {
+        assert.equal(
+          (await restricted.inject({ method: 'POST', url: '/api/v1/admin/' + path, headers, payload }))
+            .statusCode,
+          403,
+        )
+      }
+    } finally {
+      await restricted.close()
+    }
+    assert.equal((await post('admin/revoke-session', { id, userId }, token)).statusCode, 200)
+    assert.equal((await post('admin/revoke-session', { id, userId }, token)).statusCode, 409)
+    assert.equal((await get('sessions?search=' + username)).json().total, 1)
+    assert.equal((await get('audit?action=user.revokeSession')).json().total, 1)
+  })
 
   await t.test('运维创建和重置管理员；重置撤销旧会话', async () => {
     const username = 'ops_fixture'

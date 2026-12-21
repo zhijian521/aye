@@ -76,6 +76,11 @@ body { margin: 0; }
 .workspace-page-content:has(> :is(.project-todos-page, .notes-page, .workbench-dashboard, .character-page)) { flex: 1; }
 .workspace-page-content:has(> .workbench-dashboard) { flex: 1 0 auto; }
 .workspace-page:has(> .workspace-page-content > .notes-page) { overflow: auto; }
+@media (width > 760px) {
+  .workbench:not(.is-desktop):has(.workbench-dashboard) {
+    --workspace-web-gutter: clamp(var(--web-rail-inset), 20dvh - 142px, 50px);
+  }
+}
 .workbench:not(.is-desktop) > .workspace:has(:is(.project-todos-page, .workbench-dashboard)) {
   min-block-size: calc(100dvh - 2 * var(--workspace-web-gutter));
 }
@@ -130,10 +135,29 @@ html:has(.workbench.is-desktop) { background: transparent; }
   height: 100%;
   max-width: none;
 }
-.workbench.is-desktop > .workspace > .shell-rail { --zj-rail-shadow: var(--zj-compact-shadow); }
-.workbench.is-desktop > .workspace > .shell-window.has-header {
-  box-shadow: inset 0 1px 1px #ffffff30, var(--zj-compact-shadow);
+.workbench.is-desktop > .workspace > .shell-rail > .rail > :is(.rail-upper, .rail-lower) {
+  position: relative;
+  overflow: clip;
+  box-shadow: inset 0 1px 1px #ffffff3d;
 }
+.workbench.is-desktop > .workspace > .shell-window.has-header {
+  position: relative;
+  box-shadow: inset 0 1px 1px #ffffff30;
+}
+
+/* Keep native modal hit testing, but paint the tint only on the three rounded desktop surfaces. */
+.workbench.is-desktop .zj-dialog::backdrop { background: transparent; }
+.workbench.is-desktop > .workspace:has(.zj-dialog:modal) > .shell-window::after,
+.workbench.is-desktop > .workspace:has(.zj-dialog:modal) > .shell-rail > .rail > :is(.rail-upper, .rail-lower)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 101;
+  border-radius: inherit;
+  background: var(--zj-backdrop);
+  pointer-events: none;
+}
+
 /* Remove the outer inset when maximized; keep the panel radii and internal spacing. */
 .workbench.is-desktop.is-maximized { padding: 0; }
 .workbench.is-desktop.is-maximized > .workspace > .shell-window.has-header { box-shadow: none; }

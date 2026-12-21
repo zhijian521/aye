@@ -11,12 +11,11 @@
             "id": "00000000-0000-4000-8000-000000000021",
             "title": "初稿",
             "description": "说明",
-            "dueDate": "2026-12-20",
+            "dueDate": "2026-12-19",
             "completed": false,
             "plan": {
-              "date": "2026-12-19",
               "checklist": [],
-              "link": null
+              "link": "https://example.org/"
             }
           },
           {
@@ -149,7 +148,7 @@
       "name": "reject title-only editing of an archive",
       "revision": 7,
       "command": {
-        "type": "project.rename",
+        "type": "project.edit",
         "id": "00000000-0000-4000-8000-000000000011",
         "title": "归档后改名"
       },

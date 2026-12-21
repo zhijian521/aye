@@ -107,26 +107,26 @@ async function perform(action: 'minimize' | 'toggleMaximize' | 'close' | 'startD
 
 <style scoped>
 .window-resize-edge {
-  --edge: var(--workspace-window-inset, 10px);
+  /* 透明外圈可能透传鼠标，命中区延伸到面板边缘，四角避开圆角空白。 */
+  --edge: calc(var(--workspace-window-inset, 10px) + 4px);
+  --corner: calc(var(--workspace-window-inset, 10px) + 12px);
   position: fixed;
   z-index: 10;
-  /* 全透明像素可能透传给桌面，保留极低透明度以接收 Windows 鼠标命中。 */
-  background: rgb(0 0 0 / 2%);
   user-select: none;
 }
 .window-resize-edge:is([data-direction='North'], [data-direction='South']) {
-  inset-inline: var(--edge);
+  inset-inline: var(--corner);
   block-size: var(--edge);
   cursor: ns-resize;
 }
 .window-resize-edge:is([data-direction='West'], [data-direction='East']) {
-  inset-block: var(--edge);
+  inset-block: var(--corner);
   inline-size: var(--edge);
   cursor: ew-resize;
 }
 .window-resize-edge:is([data-direction='NorthWest'], [data-direction='NorthEast'], [data-direction='SouthWest'], [data-direction='SouthEast']) {
-  inline-size: var(--edge);
-  block-size: var(--edge);
+  inline-size: var(--corner);
+  block-size: var(--corner);
 }
 .window-resize-edge:is([data-direction='North'], [data-direction='NorthWest'], [data-direction='NorthEast']) { top: 0; }
 .window-resize-edge:is([data-direction='South'], [data-direction='SouthWest'], [data-direction='SouthEast']) { bottom: 0; }

@@ -1,13 +1,14 @@
 import type { Workspace } from '../../shared/workspace'
-import { configureNotesStorage } from './notes-storage'
+import { configureNotesStorage, readDrafts, writeDraft, type NotesDraft } from './notes-storage'
 import { t } from '../../localization'
-import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowReactive, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
-import type { NotesCloudApi, NotesEntry, NotesSession } from '../../contracts/notes'
+import type { NoteRecoveryApi, NotesCloudApi, NotesEntry, NotesSession } from '../../contracts/notes'
 import type { DocumentNode } from '../../ui'
 import { bodyHash, descendants, isActive, maxBackupBytes, normalizedTitle, readBackup, sameEntry } from './notes-data'
+import { createNoteAccess } from './note-encryption'
 import { createNotesSync } from './notes-sync'
-import { emptyLibrary, readBackupSnapshot, readLibrary, replaceLibrary, writeEntry } from './notes-storage'
+import { emptyLibrary, pendingNotes, readBackupSnapshot, readLibrary, replaceLibrary, writeEntry } from './notes-storage'
 import type { NotesLibrary } from './notes-storage'
 
 const preferencesKey = 'aye.notes.preferences'
@@ -40,6 +41,7 @@ export function createNotesWorkspace(
   session: Readonly<Ref<NotesSession | undefined>>,
   connect: (generation: number) => NotesCloudApi,
   previewActive: Readonly<Ref<boolean>>,
+  identity: Readonly<Ref<{ owner: string; api: NoteRecoveryApi } | undefined>>,
   storage?: Workspace,
 ) {
   configureNotesStorage(storage)
@@ -75,8 +77,35 @@ export function createNotesWorkspace(
   const current = computed(() => live.value.find(item => item.id === selected.value))
   const trash = computed(() => library.value.entries.filter(entry => entry.deletedAt !== null).sort((a, b) => b.deletedAt! - a.deletedAt!))
   const destination = computed(() => current.value?.kind === 'folder' ? current.value.id : current.value?.parentId ?? null)
+  const access = createNoteAccess()
+  // Recovery depends on the verified account and space, independently of sync preferences.
+  const ownerOfLibrary = computed(() => storage ? storage.current.value?.owner : library.value.baseline?.owner)
+  const protectionScope = computed(() => {
+    const account = identity.value
+    const owner = storage ? ownerOfLibrary.value : ownerOfLibrary.value ?? account?.owner
+    if (owner && account?.owner === owner) return { kind: 'account' as const, api: account.api }
+    if (owner || (storage && storage.current.value?.id !== 'guest')) return { kind: 'signedOut' as const }
+    return { kind: 'device' as const }
+  })
+  watch(identity, access.clear, { flush: 'sync' })
+  // Auto-lock must hide plaintext even on a full disk. Retain only sealed drafts for retry.
+  const volatileDrafts = shallowReactive(new Map<string, NotesDraft>())
+  async function drafts(id?: string) {
+    const saved = await readDrafts(id)
+    const pending = [...volatileDrafts.values()].filter(item => !id || item.documentId === id)
+    return [...pending, ...saved.filter(item => !volatileDrafts.has(item.id))]
+  }
+  async function retryDrafts() {
+    const version = epoch
+    await editorWrites
+    for (const [id, draft] of volatileDrafts) {
+      guard(version)
+      await writeDraft(draft)
+      if (volatileDrafts.get(id) === draft) volatileDrafts.delete(id)
+    }
+  }
+  storage?.beforeSwitch.add(retryDrafts)
   const sync = createNotesSync(session, connect, publish)
-  let initialized = false
   let pendingRead: Promise<void> | undefined
   let editorWrites: Promise<void> = Promise.resolve()
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('aye.notes') : undefined
@@ -94,7 +123,6 @@ export function createNotesWorkspace(
     pendingRead = readLibrary().then(next => {
       if (version !== epoch) return
       publish(next, false)
-      initialized = true
       error.value = ''
     }).catch(cause => { if (version === epoch) error.value = cause instanceof Error ? cause.message : t('notes.localReadError') })
       .finally(() => { if (version === epoch) { loading.value = false; pendingRead = undefined } })
@@ -102,28 +130,41 @@ export function createNotesWorkspace(
   }
 
   function focus() {
-    if (active.value) void refresh().then(() => { if (active.value && initialized) return sync.sync() })
-    else if (previewActive.value) void refresh()
+    const current = session.value
+    // Desktop notes are scoped to a verified space. The web preview shares one legacy library.
+    if (current && (storage || active.value)) {
+      const version = epoch
+      void refresh().then(() => {
+        if (epoch === version && session.value === current && !error.value) return sync.sync()
+      })
+    } else if (active.value || previewActive.value) void refresh()
   }
 
   channel?.addEventListener('message', () => { if (active.value || previewActive.value) void refresh() })
   window.addEventListener('focus', focus)
   window.addEventListener('online', focus)
   if (storage) watch(storage.current, space => {
+    access.clear()
+    volatileDrafts.clear()
     epoch++
     pendingRead = undefined
-    initialized = false
     loading.value = true
     error.value = ''
     query.value = selected.value = ''
     expanded.value = []
     library.value = emptyLibrary
     sync.reset()
-    if (space) focus()
+    if (space && !session.value && (active.value || previewActive.value)) void refresh()
   }, { flush: 'sync' })
-  watch([active, previewActive], focus, { immediate: true })
-  watch(session, () => { sync.reset(); focus() })
+  watch([active, previewActive], () => {
+    if (active.value) focus()
+    else if (previewActive.value) void refresh()
+  }, { immediate: true })
+  watch(session, () => { access.clear(); sync.reset(); focus() })
   onScopeDispose(() => {
+    storage?.beforeSwitch.delete(retryDrafts)
+    epoch++
+    sync.reset()
     channel?.close()
     window.removeEventListener('focus', focus)
     window.removeEventListener('online', focus)
@@ -132,6 +173,21 @@ export function createNotesWorkspace(
     try { localStorage.setItem(preferencesKey, JSON.stringify({ selected: selected.value, expanded: expanded.value, directoryOpen: directoryOpen.value })) }
     catch { /* 笔记数据独立于显示偏好。 */ }
   })
+
+  async function checkBeforeServiceChange() {
+    const version = epoch
+    await retryDrafts()
+    guard(version)
+    let pending = await pendingNotes()
+    guard(version)
+    if (pending?.changes && session.value && !sync.conflict.value) {
+      await sync.sync()
+      guard(version)
+      pending = await pendingNotes()
+      guard(version)
+    }
+    return !!(pending?.changes || pending?.drafts)
+  }
 
   function paths(id: string | null) {
     const result: NotesEntry[] = []
@@ -196,12 +252,13 @@ export function createNotesWorkspace(
     const snapshot = await readLibrary()
     const restored = await readBackup(JSON.parse(await file.text()))
     guard(version)
+    access.clear()
     committed(await replaceLibrary(snapshot.generation, restored.entries, restored.bodies, snapshot.baseline))
   }
 
-  return { storage, library, loading, error, selected, expanded, directoryOpen, query, current, trash, tree, destination, live, byId, sync,
+  return { storage, access, protectionScope, drafts, volatileDrafts, library, loading, error, selected, expanded, directoryOpen, query, current, trash, tree, destination, live, byId, sync,
     create, change, restore, removeForever, paths, show, refresh, committed, exportBackup, restoreBackup,
-    queueEditorWrite, waitForEditorWrites: () => editorWrites }
+    checkBeforeServiceChange, queueEditorWrite, waitForEditorWrites: () => editorWrites }
 }
 
 export type NotesWorkspace = ReturnType<typeof createNotesWorkspace>

@@ -43,7 +43,7 @@
 ## home-notes · 最近笔记
 
 - [docs/modules/workbench.md](workbench.md) · [docs/modules/notes.md](notes.md)
-- 入口 · [src/features/notes/notes-workspace.ts](../../src/features/notes/notes-workspace.ts)
+- 入口 · [src/features/workbench/NoteCover.vue](../../src/features/workbench/NoteCover.vue) · [src/features/notes/notes-workspace.ts](../../src/features/notes/notes-workspace.ts)
 - 快测 · `@home-notes`
 - 指定模块验证 · `web:home-notes`、`web:notes`
 - 关联模块 · notes
@@ -114,11 +114,11 @@
 ## todos.sync · 待办存储与同步
 
 - [docs/modules/todos.md](todos.md) · [docs/standards/local-first.md](../standards/local-first.md)
-- 入口 · [src/features/project-todos/desktop-board.ts](../../src/features/project-todos/desktop-board.ts) · [src/features/project-todos/local-project-todos.ts](../../src/features/project-todos/local-project-todos.ts) · [src/features/project-todos/local-todo-storage.ts](../../src/features/project-todos/local-todo-storage.ts) · [src/features/project-todos/project-todos-sync.ts](../../src/features/project-todos/project-todos-sync.ts) · [src/features/project-todos/migration.ts](../../src/features/project-todos/migration.ts) · [src/features/project-todos/transfer.ts](../../src/features/project-todos/transfer.ts)
+- 入口 · [src/features/project-todos/desktop-board.ts](../../src/features/project-todos/desktop-board.ts) · [src/features/project-todos/local-project-todos.ts](../../src/features/project-todos/local-project-todos.ts) · [src/features/project-todos/local-todo-storage.ts](../../src/features/project-todos/local-todo-storage.ts) · [src/features/project-todos/project-todos-sync.ts](../../src/features/project-todos/project-todos-sync.ts) · [src/features/project-todos/transfer.ts](../../src/features/project-todos/transfer.ts)
 - 快测 · `@todos.sync`
 - 指定模块验证 · `web:calendar`、`web:todos`、`web:home-tasks`、`web:habits`
 - 关联模块 · calendar、home-tasks、habits、account.sync
-- 核对离线写入、重启、迁移、冲突与账号切换。
+- 核对离线写入、重启、导出、冲突与账号切换。
 
 ## calendar · 个人日历
 
@@ -176,7 +176,7 @@
 ## notes.editor · 笔记编辑与预览
 
 - [docs/modules/notes.md](notes.md)
-- 入口 · [src/features/notes/MarkdownEditor.vue](../../src/features/notes/MarkdownEditor.vue) · [src/features/notes/use-note-editor.ts](../../src/features/notes/use-note-editor.ts) · [src/features/notes/live-markdown.ts](../../src/features/notes/live-markdown.ts) · [src/features/notes/editor-phrases.ts](../../src/features/notes/editor-phrases.ts)
+- 入口 · [src/features/notes/MarkdownEditor.vue](../../src/features/notes/MarkdownEditor.vue) · [src/features/notes/NotePasswordForm.vue](../../src/features/notes/NotePasswordForm.vue) · [src/features/notes/NotePinField.vue](../../src/features/notes/NotePinField.vue) · [src/features/notes/use-note-editor.ts](../../src/features/notes/use-note-editor.ts) · [src/features/notes/live-markdown.ts](../../src/features/notes/live-markdown.ts) · [src/features/notes/editor-phrases.ts](../../src/features/notes/editor-phrases.ts)
 - 快测 · `@notes.editor`
 - 指定模块验证 · `web:notes.editor`
 - 验证输入、预览、切页保存与恢复。
@@ -192,10 +192,10 @@
 ## notes.sync · 笔记存储与同步
 
 - [docs/modules/notes.md](notes.md) · [docs/standards/local-first.md](../standards/local-first.md)
-- 入口 · [src/features/notes/NotesSyncDialog.vue](../../src/features/notes/NotesSyncDialog.vue) · [src/features/notes/notes-storage.ts](../../src/features/notes/notes-storage.ts) · [src/features/notes/notes-sync.ts](../../src/features/notes/notes-sync.ts) · [src/features/notes/notes-data.ts](../../src/features/notes/notes-data.ts)
+- 入口 · [src/features/notes/NotesSyncDialog.vue](../../src/features/notes/NotesSyncDialog.vue) · [src/features/notes/note-encryption.ts](../../src/features/notes/note-encryption.ts) · [src/features/notes/note-protection.ts](../../src/features/notes/note-protection.ts) · [src/features/notes/notes-storage.ts](../../src/features/notes/notes-storage.ts) · [src/features/notes/notes-sync.ts](../../src/features/notes/notes-sync.ts) · [src/features/notes/notes-data.ts](../../src/features/notes/notes-data.ts)
 - 快测 · `@notes.sync`
 - 指定模块验证 · `web:notes`、`web:home-notes`
-- 关联模块 · home-notes、account.sync
+- 关联模块 · home-notes、account.sync、account.service
 - 确认多窗口覆盖保护、断网重试与退出登录。
 
 ## agent · Agent 工作区
@@ -530,7 +530,7 @@
 - 快测 · `@account.service`
 - 指定模块验证 · `web:account`、`web:settings`
 - 关联模块 · settings
-- 检查旧会话撤销和切换后的迟到响应。
+- 检查笔记待传提示、旧会话撤销和切换后的迟到响应。
 
 ## account.sync · 数据与同步
 
@@ -550,10 +550,19 @@
 - 关联模块 · account、server.api
 - 路由或权限变化联测账号和服务端。
 
+## admin.overview · 管理概览与服务监控
+
+- [docs/modules/workbench.md](workbench.md)
+- 入口 · [src/features/account/admin/AdminOverview.vue](../../src/features/account/admin/AdminOverview.vue) · [src/features/account/admin/ServiceActivity.vue](../../src/features/account/admin/ServiceActivity.vue)
+- 快测 · `@admin.overview`
+- 指定模块验证 · `web:admin`
+- 关联模块 · admin.users、server.api
+- 核对统计口径、权限、下钻筛选与异常提示。
+
 ## admin.users · 用户与注册码
 
 - [docs/modules/workbench.md](workbench.md)
-- 入口 · [src/features/account/admin/AdminPanel.vue](../../src/features/account/admin/AdminPanel.vue) · [src/features/account/admin/admin-api.ts](../../src/features/account/admin/admin-api.ts)
+- 入口 · [src/features/account/admin/AdminPanel.vue](../../src/features/account/admin/AdminPanel.vue) · [src/features/account/admin/AdminRecords.vue](../../src/features/account/admin/AdminRecords.vue) · [src/features/account/admin/admin-api.ts](../../src/features/account/admin/admin-api.ts)
 - 快测 · `@admin.users`
 - 指定模块验证 · `web:admin`
 - 共用管理入口同时覆盖日志与分页。
@@ -642,7 +651,7 @@
 - 入口 · [src/ui/](../../src/ui) · [src/lib.ts](../../src/lib.ts)
 - 快测 · `@ui.components` · `@components`
 - 指定模块验证 · `web:full`
-- 关联模块 · shell、components
+- 关联模块 · shell、components、admin.overview
 - 检查示例、包导出、消费端类型和生产页面。
 
 ## server.api · 账号服务 API

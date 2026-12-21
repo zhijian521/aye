@@ -60,6 +60,11 @@ if (workspace) {
   watch(account.serviceOrigin, () => { void workspace.select('local') }, { flush: 'sync' })
 }
 const alarms = createAlarms(workspace)
+const announcementMessages = createMessageQueue()
+watch([account.sessionId, account.announcement], ([, notice]) => {
+  announcementMessages.clear()
+  if (notice) announcementMessages.show(t('admin.announcement') + ' · ' + notice, { duration: 30_000 })
+})
 const alarmMessages = createMessageQueue()
 const alarmListFormat = computed(() => new Intl.ListFormat(activeLocale.value))
 const alarmNotice = computed(() => alarms.notice.value.length
@@ -94,7 +99,7 @@ const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPa
   desktop, navigate, alarms, account, projectSync, habitSync, activePage: page,
   enterAgent: id => activatePage('agent', id),
   onOpenSync: openProjectSyncSettings,
-  serviceSettings: () => h(ServiceSettings, { account }),
+  serviceSettings: checkNotes => h(ServiceSettings, { account, checkNotes }),
   accountSettings: () => h(AccountSettings, { account, defaultAvatar: userAvatar, onLogin: () => { loginOpen.value = true } }, {
     data: () => workspace ? h(WorkspaceSettings, {
       id: accountSyncId, sync: projectSync, inspect: account.inspectTodos,
@@ -104,7 +109,7 @@ const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPa
         { key: 'habits', error: habitSync.error.value, conflict: false, time: habitSync.lastSynced.value,
           syncing: habitSync.state.value === 'checking', retry: habitSync.refresh },
         { key: 'notes', error: notesSync.status.value === 'offline' ? notesSync.message.value || t('syncSettings.notesFailed') : '',
-          conflict: !!notesSync.conflict.value, time: notesSync.lastSynced.value,
+          conflict: !!notesSync.conflict.value, time: notesSync.lastChecked.value,
           syncing: notesSync.status.value === 'syncing', retry: notesSync.sync },
         { key: 'bookmarks', error: bookmarkSync.value.error, conflict: !!bookmarkSync.value.conflicts,
           time: bookmarkSync.value.lastSynced, syncing: bookmarkSync.value.syncing, retry: bookmarkSync.value.retry },
@@ -215,10 +220,10 @@ function activatePage(id: keyof typeof pages, childId?: string) {
   page.value = id
 }
 
-function navigate(id: string) {
+function navigate(id: string, childId?: string) {
   if (!isPageId(id)) return
   if (!floatingOnly.value) prefersSidebar.value = true
-  activatePage(id)
+  activatePage(id, childId)
 }
 
 let brandActivations = 0
@@ -408,6 +413,8 @@ onUnmounted(() => {
       </template>
       <div class="workspace-alarm-layer">
         <div id="workspace-alarm-stack" class="workspace-alarm-stack">
+          <MessageHost v-if="announcementMessages.items.value.length" class="workspace-alarm-notice" :queue="announcementMessages" placement="top-end"
+            :icon="ZhijianIcons.MegaphoneIcon" :dismiss-label="() => t('admin.dismissAnnouncement')" />
           <MessageHost class="workspace-alarm-notice" :queue="alarmMessages" placement="top-end"
             :icon="ZhijianIcons.AlarmClockIcon" :dismiss-label="() => t('shell.dismissAlarm')" @dismiss="dismissAlarm" />
         </div>

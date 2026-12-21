@@ -43,20 +43,19 @@ async function selectFile(selected: File | null) {
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(await selected.arrayBuffer())
     const backup = JSON.parse(text)
-    if (backup.format !== 'aye-earnings' || ![1, 2, 3, 4].includes(backup.version)
-      || !Array.isArray(backup.pointCards?.sessions) || (backup.version === 3 && !Array.isArray(backup.roleLinks))) {
+    const timed = backup.version === 4
+    const roleLinks = timed && backup.roleLinks === undefined ? [] : backup.roleLinks
+    if (backup.format !== 'aye-earnings' || (!timed && backup.version !== 3)
+      || !Array.isArray(backup.pointCards?.sessions) || !Array.isArray(roleLinks)) {
       throw new Error('invalid-backup')
     }
     const active = backup.pointCards.sessions.filter((s: { seconds: number | null; automatic?: boolean }) => s.seconds === null && !s.automatic).length
-    let summary = t('fantasy.link.legacyPreview', { active })
-    if (backup.version >= 3 && backup.roleLinks) {
-      const cards = await props.store.listPointCards(today().slice(0, 7)).catch(() => undefined)
-      const ids = new Set(cards?.profiles?.map(p => p.id))
-      const missing = backup.roleLinks.filter((link: { characterId: string }) => !ids.has(link.characterId)).length
-      summary = t('fantasy.link.preview', { active, count: backup.roleLinks.length, missing: cards?.profiles ? missing : '—' })
-    }
+    const cards = await props.store.listPointCards(today().slice(0, 7)).catch(() => undefined)
+    const ids = new Set(cards?.profiles?.map(p => p.id))
+    const missing = roleLinks.filter((link: { characterId: string }) => !ids.has(link.characterId)).length
+    const summary = t('fantasy.link.preview', { active, count: roleLinks.length, missing: cards?.profiles ? missing : '—' })
     if (file.value !== selected) return
-    preview.value = backup.version === 4 ? summary + ' ' + t('fantasy.ledger.restoreTiming') : summary
+    preview.value = timed ? summary + ' ' + t('fantasy.ledger.restoreTiming') : summary
     prepared.value = text
   } catch {
     if (file.value === selected) error.value = ledgerErrorMessage('invalid-backup')

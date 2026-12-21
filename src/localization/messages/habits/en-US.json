@@ -20,7 +20,6 @@
   "habits.invalidAmount": "Enter a whole number from 1 to {max}.",
   "habits.invalidDelta": "The server returned an invalid habit sync update.",
   "habits.invalidPeriodUnit": "Choose a valid frequency and unit.",
-  "habits.invalidSync": "The server returned invalid habit sync data.",
   "habits.invalidTarget": "Enter a whole-number target from 1 to 9999.",
   "habits.loadFailed": "Couldn't load local habits.",
   "habits.loading": "Loading habits…",

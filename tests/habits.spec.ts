@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { minimumViewport } from './fixtures/desktop-viewport'
-import type { Page } from '@playwright/test'
-import type { HabitBoard, HabitCloudChange } from '../src/contracts/habits'
+import type { Page, Route } from '@playwright/test'
+import type { HabitCloudChange } from '../src/contracts/habits'
+import { applyHabitDelta, type HabitDeltaBoard } from '../src/features/project-todos/habits/habit-delta'
 
 async function newHabit(page: Page, title: string, period: string, unit: string, target: string) {
   const trigger = page.getByRole('button', { name: '新建习惯', exact: true })
@@ -323,6 +324,37 @@ test('confirms deletion in the habit editor and restores focus in a narrow windo
   await expect(view).toBeFocused()
 })
 
+function habitServer() {
+  const cloud: HabitDeltaBoard = { revision: 0, habits: [], positions: {} }
+  const items = new Map<string, { revision: number; change: HabitCloudChange }>()
+  async function respond(route: Route, options: {
+    beforeWrite?: (revision: number) => Promise<boolean>
+    loseReceipt?: (revision: number) => boolean
+  } = {}) {
+    if (route.request().method() === 'GET') {
+      const since = new URL(route.request().url()).searchParams.get('since')
+      const changes = [...items.values()].filter(item => item.revision > Number(since)).map(item => item.change)
+      return route.fulfill({ json: { status: 'ready', reset: since === null, revision: cloud.revision, changes, nextOffset: null } })
+    }
+    const { revision, changes } = route.request().postDataJSON() as { revision: number; changes: HabitCloudChange[] }
+    if (options.beforeWrite && !await options.beforeWrite(revision)) return route.abort('connectionreset')
+    if (revision !== cloud.revision) return route.fulfill({ json: { status: 'conflict', revision: cloud.revision } })
+    Object.assign(cloud, applyHabitDelta(cloud, changes, revision + 1))
+    for (const change of changes) {
+      if (change.type === 'goal' && !change.value) {
+        for (const [key, item] of items) {
+          if (item.change.habitId === change.habitId) items.delete(key)
+        }
+      }
+      const key = change.type === 'goal' ? change.habitId : `${change.habitId}/${change.recordId}`
+      items.set(key, { revision: cloud.revision, change })
+    }
+    if (options.loseReceipt?.(revision)) return route.abort('connectionreset')
+    return route.fulfill({ json: { status: 'saved', revision: cloud.revision } })
+  }
+  return { cloud, respond }
+}
+
 async function signInForHabits(page: Page, user = 'reader') {
   await page.getByRole('button', { name: '账号登录', exact: true }).press('Enter')
   const dialog = page.getByRole('dialog', { name: 'Aye App', exact: true })
@@ -333,7 +365,7 @@ async function signInForHabits(page: Page, user = 'reader') {
 }
 
 test('keeps editing the account habits after sign-out and uploads them on the next sign-in', async ({ page }) => {
-  let cloud: HabitBoard = { revision: 0, habits: [] }
+  const { cloud, respond } = habitServer()
   let habitRequests = 0
   let expired = false
   await page.route('**/api/v1/login', route => route.fulfill({
@@ -341,15 +373,10 @@ test('keeps editing the account habits after sign-out and uploads them on the ne
   }))
   await page.route('**/api/v1/logout', route => route.fulfill({ json: { ok: true } }))
   await page.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
-  await page.route('**/api/v1/habits/changes*', route => route.fulfill({ status: 404, json: { error: 'Not found' } }))
-  await page.route('**/api/v1/habits', route => {
+  await page.route('**/api/v1/habits/changes*', route => {
     habitRequests++
     if (expired) return route.fulfill({ status: 401, json: { code: 'session_expired' } })
-    if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
-    const { revision, habits } = route.request().postDataJSON() as HabitBoard
-    if (revision !== cloud.revision) return route.fulfill({ json: { status: 'conflict', board: cloud } })
-    cloud = { revision: cloud.revision + 1, habits }
-    return route.fulfill({ json: { status: 'saved', board: cloud } })
+    return respond(route)
   })
   const openHabits = async () => {
     await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
@@ -402,7 +429,7 @@ test('keeps editing the account habits after sign-out and uploads them on the ne
 })
 
 test('imports habits and syncs check-ins and deletions across devices after reconnect', async ({ page, browser }) => {
-  let cloud: HabitBoard = { revision: 0, habits: [] }
+  const { cloud, respond } = habitServer()
   let offline = false
   const configure = async (client: Page, canDisconnect = false) => {
     await client.setViewportSize(minimumViewport)
@@ -411,14 +438,9 @@ test('imports habits and syncs check-ins and deletions across devices after reco
       json: { token: 'a'.repeat(43), user: { id: 'reader', username: 'reader', nickname: '读者', role: 'member' } },
     }))
     await client.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
-    await client.route('**/api/v1/habits/changes*', route => route.fulfill({ status: 404, json: { error: 'Not found' } }))
-    await client.route('**/api/v1/habits', route => {
+    await client.route('**/api/v1/habits/changes*', route => {
       if (canDisconnect && offline) return route.abort('internetdisconnected')
-      if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
-      const { revision, habits } = route.request().postDataJSON() as HabitBoard
-      if (revision !== cloud.revision) return route.fulfill({ json: { status: 'conflict', board: cloud } })
-      cloud = { revision: cloud.revision + 1, habits }
-      return route.fulfill({ json: { status: 'saved', board: cloud } })
+      return respond(route)
     })
     await client.goto('/')
   }
@@ -435,20 +457,6 @@ test('imports habits and syncs check-ins and deletions across devices after reco
     const progress = (client: Page) => client.getByRole('article', { name: '骑车' }).getByRole('progressbar')
     await record(page).press('Enter')
     await expect(progress(page)).toHaveAttribute('aria-valuetext', '1 / 3 次')
-    // Emulate the array stored by the old client, not just a new anonymous account.
-    await page.evaluate(() => new Promise<void>((resolve, reject) => {
-      const request = indexedDB.open('aye.project-todos', 1)
-      request.onerror = () => reject(request.error)
-      request.onsuccess = () => {
-        const db = request.result
-        const transaction = db.transaction('boards', 'readwrite')
-        const store = transaction.objectStore('boards')
-        const saved = store.get('habits-v1')
-        saved.onsuccess = () => { store.put(saved.result.guest.habits, 'habits-v1') }
-        transaction.oncomplete = () => { db.close(); resolve() }
-        transaction.onabort = () => { db.close(); reject(transaction.error) }
-      }
-    }))
     await page.reload()
     await signInForHabits(page)
     await openHabits(page)
@@ -535,24 +543,18 @@ test('imports habits and syncs check-ins and deletions across devices after reco
 
 test('a deleted habit stays deleted after reload when its creation receipt was lost', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  let cloud: HabitBoard = { revision: 0, habits: [] }
+  const { cloud, respond } = habitServer()
   let offline = false
   await page.route('**/api/v1/login', route => route.fulfill({
     json: { token: 'a'.repeat(43), user: { id: 'reader', username: 'reader', nickname: '读者', role: 'member' } },
   }))
   await page.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
-  await page.route('**/api/v1/habits/changes*', route => route.fulfill({ status: 404, json: { error: 'Not found' } }))
-  await page.route('**/api/v1/habits', route => {
+  await page.route('**/api/v1/habits/changes*', route => {
     if (offline) return route.abort('internetdisconnected')
-    if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
-    const { revision, habits } = route.request().postDataJSON() as HabitBoard
-    expect(revision).toBe(cloud.revision)
-    cloud = { revision: revision + 1, habits }
-    if (revision === 0) {
-      offline = true
-      return route.abort('connectionreset')
-    }
-    return route.fulfill({ json: { status: 'saved', board: cloud } })
+    return respond(route, { loseReceipt: revision => {
+      offline = revision === 0
+      return offline
+    } })
   })
   const openHabits = async () => {
     await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
@@ -575,14 +577,14 @@ test('a deleted habit stays deleted after reload when its creation receipt was l
   await expect(page.getByText('暂无习惯', { exact: true })).toBeVisible()
   offline = false
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
-  await expect.poll(() => cloud).toEqual({ revision: 2, habits: [] })
+  await expect.poll(() => cloud).toMatchObject({ revision: 2, habits: [] })
   await expect(page.getByRole('button', { name: /习惯未同步/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '登山', exact: true })).toHaveCount(0)
 })
 
 
 test('does not clear a deletion while another window can still commit an older habit snapshot', async ({ page, context }) => {
-  let cloud: HabitBoard = { revision: 0, habits: [] }
+  const { cloud, respond } = habitServer()
   let release!: () => void
   const delayedWrite = new Promise<void>(resolve => { release = resolve })
   let firstWriteStarted = false
@@ -590,20 +592,16 @@ test('does not clear a deletion while another window can still commit an older h
     json: { token: 'a'.repeat(43), user: { id: 'reader', username: 'reader', nickname: '读者', role: 'member' } },
   }))
   await context.route('**/api/v1/project-todos', route => route.fulfill({ json: { revision: 0, projects: [] } }))
-  await context.route('**/api/v1/habits/changes*', route => route.fulfill({ status: 404, json: { error: 'Not found' } }))
-  await context.route('**/api/v1/habits', async route => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: cloud })
-    const { revision, habits } = route.request().postDataJSON() as HabitBoard
-    if (revision === 0) {
-      if (firstWriteStarted) return route.abort('connectionreset')
+  await context.route('**/api/v1/habits/changes*', route => respond(route, {
+    beforeWrite: async revision => {
+      if (revision !== 0) return true
+      if (firstWriteStarted) return false
       firstWriteStarted = true
       await delayedWrite
-    }
-    if (cloud.revision !== revision) return route.fulfill({ json: { status: 'conflict', board: cloud } })
-    cloud = { revision: revision + 1, habits }
-    if (revision === 0) return route.abort('connectionreset')
-    return route.fulfill({ json: { status: 'saved', board: cloud } })
-  })
+      return true
+    },
+    loseReceipt: revision => revision === 0,
+  }))
   const openHabits = async (client: Page) => {
     await client.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
     await client.getByRole('radio', { name: '习惯', exact: true }).press('Space')
@@ -618,7 +616,7 @@ test('does not clear a deletion while another window can still commit an older h
     // Delay the write until the second window observes cloud revision 0 after deleting locally.
     await other.evaluate(() => window.dispatchEvent(new Event('focus')))
     const confirmation = await requestHabitDeletion(other, '拉伸')
-    const checked = other.waitForResponse(response => response.url().endsWith('/api/v1/habits') && response.request().method() === 'GET')
+    const checked = other.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/habits/changes' && response.request().method() === 'GET')
     await confirmation.getByRole('button', { name: '确认删除' }).press('Enter')
     await checked
     await expect(other.getByText('暂无习惯', { exact: true })).toBeVisible()
@@ -627,7 +625,7 @@ test('does not clear a deletion while another window can still commit an older h
     release()
     await expect.poll(() => cloud.revision).toBe(1)
     await other.evaluate(() => window.dispatchEvent(new Event('online')))
-    await expect.poll(() => cloud).toEqual({ revision: 2, habits: [] })
+    await expect.poll(() => cloud).toMatchObject({ revision: 2, habits: [] })
     await expect(other.getByRole('button', { name: '拉伸', exact: true })).toHaveCount(0)
   } finally { release(); await other.close() }
 })

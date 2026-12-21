@@ -16,8 +16,9 @@ export function projectDisplayName(project: Pick<TodoProject, 'id' | 'title'>) {
 
 export function todayTaskSection(task: ProjectTask, today: string) {
   if (task.completed) return
-  if (task.dueDate && task.dueDate < today) return 'overdue'
-  if (task.dueDate === today || (task.plan?.date && task.plan.date <= today)) return 'scheduled'
+  const date = task.dueDate
+  if (date && date < today) return 'overdue'
+  if (date === today) return 'scheduled'
 }
 
 export function useTaskClock() {
@@ -52,30 +53,25 @@ export function localDateAfter(days: number, from = new Date()) {
   return localDate(date)
 }
 
-export function taskPlan(date: TaskPlan['date'], checklist: TaskPlan['checklist'], link: TaskPlan['link']) {
-  if (!date && !checklist.length && !link) return null
-  return { date, checklist: checklist.map(({ id, title, completed }) => ({ id, title, completed })), link }
+export function taskPlan(checklist: TaskPlan['checklist'], link: TaskPlan['link']) {
+  if (!checklist.length && !link) return null
+  return { checklist: checklist.map(({ id, title, completed }) => ({ id, title, completed })), link }
 }
 
-export function editTaskCommand(projectId: string, task: ProjectTask, changes: Partial<Pick<ProjectTask, 'title' | 'description' | 'dueDate'>> = {}) {
-  const { id, title, description, dueDate } = { ...task, ...changes }
-  return { type: 'task.edit', projectId, id, title, description, dueDate } satisfies ProjectTodoCommand
+export function editTaskCommand(projectId: string, task: ProjectTask, date: string | null,
+  checklist = task.plan?.checklist ?? [], link = task.plan?.link ?? null) {
+  const plan = taskPlan(checklist, link)
+  const planChanged = JSON.stringify(taskPlanContent(plan ?? undefined)) !== JSON.stringify(taskPlanContent(task.plan))
+  return { type: 'task.edit', projectId, id: task.id, title: task.title, description: task.description,
+    dueDate: date, ...(planChanged && { plan }) } satisfies ProjectTodoCommand
 }
 
-/** 按日历显示日期改期：有计划日时只改计划日；否则改截止日，命令不带 plan，服务端会保留原有检查清单和链接。 */
 export function rescheduleTaskCommand(projectId: string, task: ProjectTask, date: string) {
-  if (task.plan?.date) {
-    return { ...editTaskCommand(projectId, task), plan: { ...task.plan, date } } satisfies ProjectTodoCommand
-  }
-  return editTaskCommand(projectId, task, { dueDate: date })
+  return editTaskCommand(projectId, task, date)
 }
 
 export function taskPlanContent(plan: TaskPlan | undefined) {
-  return plan && [plan.date, plan.checklist.map(item => [item.id, item.title, item.completed]), plan.link]
-}
-
-export function needsPlanning(projects: TodoProject[]) {
-  return projects.some(project => project.id === inboxProjectId || project.tasks.some(task => task.plan))
+  return plan && [plan.checklist.map(item => [item.id, item.title, item.completed]), plan.link]
 }
 
 export function planProgress(task: ProjectTask) {

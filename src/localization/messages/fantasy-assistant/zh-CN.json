@@ -706,7 +706,6 @@
   "fantasy.link.keepHistory": "解除后，计时和收益记录仍保留在原账本角色下。",
   "fantasy.link.removed": "已解除档案关联。",
   "fantasy.link.preview": "备份中有 {active} 个进行中的计时、{count} 个关联，其中 {missing} 个档案在本机缺失。",
-  "fantasy.link.legacyPreview": "备份中有 {active} 个进行中的计时。此文件不含档案关联，恢复后需重新关联。",
   "fantasy.link.role": "账本角色",
   "fantasy.link.profile": "角色档案",
   "fantasy.link.chooseRole": "选择旧角色或新增账本角色",

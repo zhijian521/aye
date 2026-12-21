@@ -706,7 +706,6 @@
   "fantasy.link.keepHistory": "Time and earnings records will stay with the original ledger role.",
   "fantasy.link.removed": "Profile unlinked.",
   "fantasy.link.preview": "Active timers: {active}. Profile links: {count}. Profiles missing on this device: {missing}.",
-  "fantasy.link.legacyPreview": "Active timers: {active}. This file has no profile links. Relink profiles after restoring.",
   "fantasy.link.role": "Ledger role",
   "fantasy.link.profile": "Character profile",
   "fantasy.link.chooseRole": "Choose an existing role or add one",

@@ -41,7 +41,6 @@ let feedbackTimer: ReturnType<typeof setTimeout> | undefined
 let listRequest = 0
 let statsRequest = 0
 let lifetime = 0
-const supported = computed(() => props.sync.supportsArchive.value !== false)
 const entry = computed(() => page.value?.items.find(item => item.id === detailId.value))
 const split = computed(() => wide.value && !!entry.value)
 const pageIndex = computed(() => page.value?.page ?? 0)
@@ -55,7 +54,7 @@ const scopeOptions = computed(() => [
 const totalPages = computed(() => page.value ? Math.ceil(page.value.total / page.value.pageSize) : 0)
 const archiveDisabled = computed(() => {
   const state = props.sync.state.value
-  return archiving.value || !!restoring.value || props.sync.writing.value || !supported.value
+  return archiving.value || !!restoring.value || props.sync.writing.value
     || (!props.sync.localArchive.value && (state.kind !== 'ready' || state.local !== undefined))
 })
 
@@ -79,7 +78,7 @@ function closeDetail() {
 }
 
 async function loadPage(target = 0, focusIndex?: number) {
-  if (!open.value || !supported.value) return
+  if (!open.value) return
   clearTimeout(searchTimer)
   const current = ++listRequest
   loading.value = true
@@ -130,7 +129,6 @@ async function loadStats() {
 }
 
 async function refresh(focusIndex?: number) {
-  if (!supported.value) return
   await Promise.all([loadPage(pageIndex.value, focusIndex), loadStats()])
 }
 
@@ -251,7 +249,7 @@ function reset() {
 if (props.sync.workspace) watch(props.sync.workspace.current, () => {
   if (open.value) { invalidate(); open.value = false }
 }, { flush: 'sync' })
-watch([open, props.sync.session, props.sync.supportsArchive], ([isOpen, session, available], [wasOpen, previousSession]) => {
+watch([open, props.sync.session], ([isOpen, session], [wasOpen, previousSession]) => {
   if (session !== previousSession && wasOpen) {
     invalidate()
     page.value = undefined
@@ -260,8 +258,7 @@ watch([open, props.sync.session, props.sync.supportsArchive], ([isOpen, session,
     return
   }
   if (!isOpen) props.sync.onlineHistory.value = false
-  if (isOpen !== wasOpen || session !== previousSession || available === false) reset()
-  else if (isOpen) void refresh()
+  reset()
 }, { flush: 'sync' })
 watch(props.sync.onlineHistory, () => { if (open.value) reset() })
 if (props.sync.workspace) watch(props.sync.workspace.changed, () => {
@@ -293,7 +290,7 @@ onUnmounted(() => {
       <section class="archive-overview" :aria-label="t('todos.archiveStats')">
         <header class="archive-actions">
           <h2><ZhijianIcons.ArchiveIcon />{{ t('todos.archiveTitle') }}</h2>
-          <div v-if="supported" class="archive-controls" :title="t('todos.archiveAllScope')">
+          <div class="archive-controls" :title="t('todos.archiveAllScope')">
             <SelectField v-if="wide" v-model="scope" :label="t('todos.archiveRange')" :options="scopeOptions" :disabled="archiveDisabled" truncate />
             <Button variant="primary" :loading="archiving" :disabled="archiveDisabled" @click="openConfirmation">
               {{ t(wide ? 'todos.archiveNow' : 'todos.archiveAction') }}
@@ -305,8 +302,7 @@ onUnmounted(() => {
           <Button v-if="sync.canBrowseOnline.value" size="sm" variant="ghost" :disabled="archiving || !!restoring"
             @click="sync.onlineHistory.value = !sync.onlineHistory.value">{{ t(sync.onlineHistory.value ? 'todos.browseLocal' : 'todos.browseOnline') }}</Button>
         </div>
-        <InlineNotice v-if="!supported" role="alert" tone="warning">{{ t('todos.archiveUpgrade') }}</InlineNotice>
-        <InlineNotice v-else-if="statsError" role="alert" tone="warning">
+        <InlineNotice v-if="statsError" role="alert" tone="warning">
           {{ statsError }}
           <template #actions><Button size="sm" @click="loadStats">{{ t('common.reload') }}</Button></template>
         </InlineNotice>
@@ -316,7 +312,7 @@ onUnmounted(() => {
 
       <InlineNotice v-if="actionError && (wide || !entry)" role="alert" tone="warning">{{ actionError }}</InlineNotice>
       <p v-if="feedback" class="feedback" role="status">{{ feedback }}</p>
-      <div v-if="supported" class="history-content" :class="{ split }">
+      <div class="history-content" :class="{ split }">
         <SurfacePanel as="section" class="archive-history" :aria-label="t('todos.archiveHistory')" :aria-busy="loading">
           <SectionHeader class="history-heading" as="h3" :title="t('todos.archiveHistory')">
             <template v-if="month || projectId" #badge>

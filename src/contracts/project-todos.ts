@@ -5,7 +5,6 @@ export interface TaskChecklistItem {
 }
 
 export interface TaskPlan {
-  date: string | null
   checklist: TaskChecklistItem[]
   link: string | null
 }
@@ -35,14 +34,6 @@ export interface TodoProject extends ProjectDetails {
 export interface ProjectBoard {
   revision: number
   projects: TodoProject[]
-  supportsPlanning?: true
-  supportsTaskCreateDetails?: true
-  supportsTaskRemoval?: true
-  supportsProjectRemoval?: true
-  supportsTaskReordering?: true
-  supportsProjectDetails?: true
-  supportsTaskCompletionDate?: true
-  supportsTaskArchive?: true
 }
 
 export interface ArchivedProjectTask {
@@ -89,7 +80,6 @@ export type MoveOffset = -1 | 1
 export type ProjectTodoCommand =
   | ({ type: 'project.create'; id: string; title: string } & ProjectDetails)
   | ({ type: 'project.edit'; id: string; title: string } & ProjectDetails)
-  | { type: 'project.rename'; id: string; title: string }
   | { type: 'project.reorder'; id: string; index: number }
   | { type: 'project.delete'; id: string }
   | { type: 'project.archive'; id: string; archived: boolean }

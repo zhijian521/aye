@@ -40,7 +40,7 @@ export const moduleCatalog = [
   home('home-tasks', '今日待办', ['/src/features/project-todos/use-today-tasks.ts'], '改期或完成规则联测待办日程和日历。', {
     parent: 'home', docs: ['docs/modules/todos.md'], consumers: ['todos', 'calendar'],
   }),
-  home('home-notes', '最近笔记', ['/src/features/notes/notes-workspace.ts'], '目录与同步状态共用，联测笔记。', {
+  home('home-notes', '最近笔记', ['NoteCover.vue', '/src/features/notes/notes-workspace.ts'], '目录与同步状态共用，联测笔记。', {
     parent: 'home', docs: ['docs/modules/notes.md'], consumers: ['notes'], checks: ['web:home-notes', 'web:notes'],
   }),
   bookmarks('bookmarks', '书签管理', [
@@ -65,7 +65,7 @@ export const moduleCatalog = [
   todos('todos.archive', '已完成归档', ['TodoArchiveDialog.vue', 'TodoArchiveDetail.vue', 'TodoArchiveOverview.vue'], '从清单和日历验证分页、详情、恢复及离线归档。存储变更另测两端。', {
     files: ['todo-archive'], consumers: ['calendar'],
   }),
-  todos('todos.sync', '待办存储与同步', ['desktop-board.ts', 'local-project-todos.ts', 'local-todo-storage.ts', 'project-todos-sync.ts', 'migration.ts', 'transfer.ts'], '核对离线写入、重启、迁移、冲突与账号切换。', {
+  todos('todos.sync', '待办存储与同步', ['desktop-board.ts', 'local-project-todos.ts', 'local-todo-storage.ts', 'project-todos-sync.ts', 'transfer.ts'], '核对离线写入、重启、导出、冲突与账号切换。', {
     level: 4, docs: ['docs/standards/local-first.md'], consumers: ['calendar', 'home-tasks', 'habits', 'account.sync'],
     checks: ['web:calendar', 'web:todos', 'web:home-tasks', 'web:habits'],
   }),
@@ -84,10 +84,10 @@ export const moduleCatalog = [
     level: 4, files: ['habit-contract'], checks: ['web:habits'], consumers: ['account.sync'],
   }),
   notes('notes', '笔记', [''], '目录与标题联测首页，协议联测服务端。', { files: ['notes'], consumers: ['home-notes'] }),
-  notes('notes.editor', '笔记编辑与预览', ['MarkdownEditor.vue', 'use-note-editor.ts', 'live-markdown.ts', 'editor-phrases.ts'], '验证输入、预览、切页保存与恢复。'),
+  notes('notes.editor', '笔记编辑与预览', ['MarkdownEditor.vue', 'NotePasswordForm.vue', 'NotePinField.vue', 'use-note-editor.ts', 'live-markdown.ts', 'editor-phrases.ts'], '验证输入、预览、切页保存与恢复。'),
   notes('notes.tree', '文档树与路径', ['NotesLibrary.vue', 'NotesBreadcrumb.vue'], '检查目录移动、深层路径与选中项。', { files: ['note-catalog'] }),
-  notes('notes.sync', '笔记存储与同步', ['NotesSyncDialog.vue', 'notes-storage.ts', 'notes-sync.ts', 'notes-data.ts'], '确认多窗口覆盖保护、断网重试与退出登录。', {
-    docs: ['docs/standards/local-first.md'], level: 4, consumers: ['home-notes', 'account.sync'], checks: ['web:notes', 'web:home-notes'],
+  notes('notes.sync', '笔记存储与同步', ['NotesSyncDialog.vue', 'note-encryption.ts', 'note-protection.ts', 'notes-storage.ts', 'notes-sync.ts', 'notes-data.ts'], '确认多窗口覆盖保护、断网重试与退出登录。', {
+    docs: ['docs/standards/local-first.md'], level: 4, consumers: ['home-notes', 'account.sync', 'account.service'], checks: ['web:notes', 'web:home-notes'],
   }),
 
   agent('agent', 'Agent 工作区', [''], '全局路由联测三种模式。涉及进程或凭据时加 Windows 验证。', {
@@ -152,13 +152,14 @@ export const moduleCatalog = [
   account('account', '账号与会话', [''], '会话变更覆盖在线功能与管理权限。', { consumers: ['admin', 'todos', 'habits', 'notes', 'bookmarks', 'agent'] }),
   account('account.profile', '个人资料', ['AccountSettings.vue', 'avatar.ts'], '检查保存、取消、头像恢复与失败重试。', { checks: ['web:account'] }),
   account('account.auth', '登录与鉴权', ['AccountDialogs.vue', 'account.ts', 'session.ts'], '公共身份判定联测完整前端、服务端和凭据隔离。', { level: 4, checks: ['web:full', 'server'] }),
-  account('account.service', '服务连接', ['ServiceSettings.vue'], '检查旧会话撤销和切换后的迟到响应。', { consumers: ['settings'], checks: ['web:account', 'web:settings'] }),
+  account('account.service', '服务连接', ['ServiceSettings.vue'], '检查笔记待传提示、旧会话撤销和切换后的迟到响应。', { level: 4, consumers: ['settings'], checks: ['web:account', 'web:settings'] }),
   account('account.sync', '数据与同步', ['/src/features/project-todos/WorkspaceSettings.vue', '/src/features/project-todos/ProjectSyncSettings.vue'], '覆盖本机空间、模块开关、暂停、冲突和退出后本地编辑。', {
     docs: ['docs/standards/local-first.md'], consumers: ['todos', 'notes', 'habits', 'bookmarks'],
     checks: ['web:account', 'web:todos', 'web:notes', 'web:habits', 'web:bookmarks'],
   }),
   account('admin', '管理中心', ['admin/'], '路由或权限变化联测账号和服务端。', { consumers: ['account', 'server.api'] }),
-  account('admin.users', '用户与注册码', ['admin/AdminPanel.vue', 'admin/admin-api.ts'], '共用管理入口同时覆盖日志与分页。', { checks: ['web:admin'] }),
+  account('admin.overview', '管理概览与服务监控', ['admin/AdminOverview.vue', 'admin/ServiceActivity.vue'], '核对统计口径、权限、下钻筛选与异常提示。', { consumers: ['admin.users', 'server.api'], checks: ['web:admin'] }),
+  account('admin.users', '用户与注册码', ['admin/AdminPanel.vue', 'admin/AdminRecords.vue', 'admin/admin-api.ts'], '共用管理入口同时覆盖日志与分页。', { checks: ['web:admin'] }),
 
   core('shell', '应用外壳与导航', ['app/', 'main.ts'], '改接线、焦点或懒加载跑完整前端。导航覆盖标准、紧凑和自动收起三种布局。', { docs: [workbench], checks: ['web:full'] }),
   core('localization', '本地化', ['localization/'], '功能词条按模块验证，公共加载与格式规则跑完整前端。', { files: ['localization'], docs: ['docs/standards/development.md'] }),
@@ -182,7 +183,7 @@ export const moduleCatalog = [
     docs: ['docs/modules/notes.md', 'docs/modules/agent.md'], consumers: ['agent', 'notes'], checks: ['web:agent', 'web:notes'],
   }),
   area('src/ui/', 'docs/design-system.md')('ui.components', '独立组件包', ['', '/src/lib.ts'], '检查示例、包导出、消费端类型和生产页面。', {
-    tags: ['components'], consumers: ['shell', 'components'], checks: ['web:full'],
+    tags: ['components'], consumers: ['shell', 'components', 'admin.overview'], checks: ['web:full'],
   }),
   area('server/', 'server/README.md')('server.api', '账号服务 API', ['src/', 'migrations/'], '鉴权与迁移另用隔离空库。路由覆盖对应客户端。', {
     browser: false, checks: ['server'], consumers: ['account', 'todos', 'habits', 'notes', 'bookmarks', 'agent.provider', 'admin'],

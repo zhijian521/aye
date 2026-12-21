@@ -1,9 +1,8 @@
 import { t } from '../../../localization'
-import { AccountHttpError } from '../../../contracts/account-service'
-import type { Habit, HabitBoard, HabitCloudChange, HabitDeltaApi, HabitGoal } from '../../../contracts/habits'
+import type { Habit, HabitCloudChange, HabitDeltaApi, HabitGoal } from '../../../contracts/habits'
 import { sameHabits } from './habit-merge'
 
-export interface HabitDeltaBoard extends HabitBoard { positions: Record<string, number> }
+export interface HabitDeltaBoard { revision: number; habits: Habit[]; positions: Record<string, number> }
 export const habitBatchSize = 256
 const goalFields = ['title', 'period', 'unit', 'target', 'paused'] as const
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -71,11 +70,7 @@ export async function loadHabitDelta(api: HabitDeltaApi, base: HabitDeltaBoard |
   const changes: HabitCloudChange[] = []
   const keys = new Set<string>()
   while (isCurrent()) {
-    const page = await api.read({ since: base?.revision, through, offset: offset || undefined }).catch((cause: unknown) => {
-      if (through === undefined && cause instanceof AccountHttpError && cause.status === 404) return 'unsupported' as const
-      throw cause
-    })
-    if (page === 'unsupported') return page
+    const page = await api.read({ since: base?.revision, through, offset: offset || undefined })
     if (!isCurrent() || page?.status === 'conflict') return
     if (page?.status !== 'ready' || !uint(page.revision) || typeof page.reset !== 'boolean'
       || (through !== undefined && (through !== page.revision || reset !== page.reset))

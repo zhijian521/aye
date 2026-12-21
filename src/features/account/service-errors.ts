@@ -8,6 +8,7 @@ const messages = {
   account_unavailable: 'errors.account_unavailable',
   sign_in_required: 'errors.sign_in_required',
   session_expired: 'errors.session_expired',
+  forbidden: 'errors.forbidden',
   admin_required: 'errors.admin_required',
   project_not_found: 'errors.project_not_found',
   project_archived_tasks: 'errors.project_archived_tasks',
@@ -28,6 +29,8 @@ const messages = {
   archived_task_in_board: 'errors.archived_task_in_board',
   bookmark_count_limit: 'errors.bookmark_count_limit',
   bookmark_storage_full: 'errors.bookmark_storage_full',
+  note_recovery_disabled: 'notes.recoveryDisabled',
+  note_recovery_invalid: 'notes.recoveryInvalid',
   note_duplicate_ids: 'errors.note_duplicate_ids',
   note_invalid_tree: 'errors.note_invalid_tree',
   note_body_missing: 'errors.note_body_missing',
@@ -39,9 +42,8 @@ const messages = {
   invite_not_revocable: 'errors.invite_not_revocable',
   user_not_found: 'errors.user_not_found',
   admin_server_only: 'errors.admin_server_only',
-  habit_snapshot_too_large: 'errors.habit_snapshot_too_large',
+  habit_storage_invalid: 'errors.habit_storage_invalid',
   habit_revision_limit: 'errors.habit_revision_limit',
-  habit_upgrade_required: 'errors.habit_upgrade_required',
   habit_duplicate_change: 'errors.habit_duplicate_change',
   habit_change_forbidden: 'errors.habit_change_forbidden',
   habit_entry_invalid: 'errors.habit_entry_invalid',
@@ -66,6 +68,7 @@ export function serviceErrorKey(code: unknown): MessageKey | undefined {
 }
 
 export function serviceErrorText(status: number, operation: AccountOperation, data: { code?: unknown; error?: unknown } | null) {
+  if (status === 404 && ['overview', 'batches', 'sessions', 'revokeSession'].includes(operation)) return t('admin.unsupported')
   const key = serviceErrorKey(data?.code)
   if (key) return t(key)
   // Older services return only a Chinese message. Keep it for Chinese rather than guessing from its wording.

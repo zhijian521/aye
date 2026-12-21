@@ -172,6 +172,9 @@ const sidebarOpen = ref(true)
 
 ## 图表
 
+- [`TrendChart`](../src/ui/TrendChart.vue) 用于同一单位的两组非负计数。传入 `label`、`lineLabel`、`barLabel` 与按时间排序的 `points`。每个 `TrendPoint` 包含唯一 `id`、完整 `label`、可选短刻度 `tickLabel`、折线值 `line` 和柱形值 `bar`。零值保留，`null` 或非法计数显示缺失，折线在缺失处断开。
+- 默认同轴对照，选择任一图例只显示该项，再选恢复对照。悬停、左右方向键、Home 和 End 逐点读数。展开数据表可核对两项原值。可覆盖 `categoryLabel`、`dataLabel`、`emptyLabel`、`missingLabel` 和 `--zj-chart-height`。折线和柱形分别沿用 `--zj-chart-current-edge`、`--zj-chart-time-event`。组件库的「双指标趋势图」展示常规、大计数和空数据。
+
 - `DotDistributionChart`：传唯一 `id`、顺序明确的 `label`、`actual`、`planned`，可加 `current` 和 `event`，用 `tickLabel` 缩写视觉刻度（如 `08`），传空字符串可省略部分刻度，形成更清晰的时间轴；表格与提示仍显示完整 `label`。悬停任意时段列可查看原始次数、当前时段及事件，沿用组件库浮层；键盘和读屏用户可通过数据表读取同一组数据。`currentMarker` 可指定当前标线上的文字（如 `当前 11:02`），不传则使用当前时段的 `label`。次数必须为非负安全整数，`null` 或无效次数显示为缺失，不当作零。用实心／空心区分已发生与计划；数量较大时会按统一比例合并，图例说明比例，数据表保留原始数值。稀疏刻度下，点径和间距随容器宽度缩小；只有低于列宽下限才允许局部横向滚动。
 - `IsometricBarChart`：复用 `DotDistributionPoint`，以立体实面、虚线轮廓分别绘制已发生与计划，图例说明两种柱形及当前时段、事件与缺失标记。支持 `tickLabel` 和 `currentMarker`，每张图只绘制第一个当前标记。柱高基于同一比例，精确比较请使用数据表。
 

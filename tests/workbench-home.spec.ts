@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { expect, test, type Locator, type Page, type BrowserContext } from '@playwright/test'
-import { minimumViewport } from './fixtures/desktop-viewport'
+import { compactViewport, minimumViewport, standardViewport } from './fixtures/desktop-viewport'
+import { useDesktopShell } from './fixtures/workbench'
 
 import type { Bookmark, BookmarkChange } from '../src/contracts/bookmarks'
 import type { ProjectBoard, ProjectTask } from '../src/contracts/project-todos'
@@ -82,6 +83,73 @@ test('home cards use compact icon actions and distribute quick links across wide
   await expect(search).toHaveCSS('width', '720px')
   expect((await search.boundingBox())!.height).toBeGreaterThan(90)
 })
+
+for (const desktop of [true, false]) {
+  test(`home cards stay at the bottom and expand the shelf on tall ${desktop ? 'desktop' : 'browser'} windows`,
+    { tag: ['@home', '@home.shortcuts', '@bookmarks', '@home.composer'] }, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    if (desktop) await useDesktopShell(page)
+    await page.goto('/')
+    await page.evaluate(items => new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('aye.bookmarks', 1)
+      open.onupgradeneeded = () => open.result.createObjectStore('lists')
+      open.onerror = () => reject(open.error)
+      open.onsuccess = () => {
+        const db = open.result
+        const tx = db.transaction('lists', 'readwrite')
+        tx.objectStore('lists').put({ bookmarks: items, pending: [] }, 'guest')
+        tx.oncomplete = () => { db.close(); resolve() }
+        tx.onabort = () => { db.close(); reject(tx.error) }
+      }
+    }), Array.from({ length: 72 }, (_, index) => ({ id: randomUUID(), title: `书签 ${index}`, url: `https://example.org/${index}` })))
+    await page.route('**/api/v1/bookmark-icon?*', route => route.abort())
+    await page.goto('/')
+    const dashboard = home(page)
+    const list = bookmarks(page).locator('.bookmark-list')
+    await expect(list.locator('li')).toHaveCount(72)
+    const shortcuts = dashboard.locator('.compact-list')
+    const order = await shortcuts.locator('li').allTextContents()
+    expect(order).toHaveLength(4)
+    const input = dashboard.getByRole('searchbox')
+    await input.fill('保留搜索内容')
+    await input.blur()
+    for (const viewport of [minimumViewport, compactViewport, { ...compactViewport, height: 860 },
+      standardViewport, { width: 1920, height: 1080 }, minimumViewport]) {
+      await page.setViewportSize(viewport)
+      const tall = viewport.height >= 860
+      const shelf = dashboard.locator('.shelf')
+      await expect(shelf).toBeInViewport({ ratio: 0.99 })
+      const bounds = await dashboard.locator('.workbench-dashboard').evaluate(element => {
+        const box = (selector: string) => element.querySelector(selector)!.getBoundingClientRect()
+        return {
+          bottom: element.getBoundingClientRect().bottom - parseFloat(getComputedStyle(element).paddingBottom) - box('.shelf').bottom,
+          gap: box('.todo-card').top - box('.home-composer').bottom,
+          overflow: element.scrollWidth - element.clientWidth,
+          pageOverflow: document.documentElement.scrollHeight - window.innerHeight,
+        }
+      })
+      expect(bounds.bottom).toBeCloseTo(0, 0)
+      expect(bounds.gap).toBeGreaterThan(15)
+      expect(bounds.overflow).toBe(0)
+      expect(bounds.pageOverflow).toBeLessThanOrEqual(1)
+      for (const region of [list, shortcuts]) {
+        const rows = await region.evaluate(element => {
+          const { top, bottom } = element.getBoundingClientRect()
+          const items = Array.from(element.children, item => item.getBoundingClientRect())
+          const visible = items.filter(item => item.top < bottom && item.bottom > top)
+          return new Set(visible.map(item => item.top)).size
+        })
+        expect(rows).toBe(region === list ? (tall ? 3 : 2) : (tall ? 2 : 1))
+      }
+      await expect(shortcuts.locator('li')).toHaveText(order)
+      await expect(input).toHaveValue('保留搜索内容')
+    }
+    const last = list.getByRole('button').last()
+    await last.focus()
+    await expect(last).toBeInViewport()
+    await expect(last).toBeFocused()
+  })
+}
 
 test('home engine icons share the picker hit area beside square mode buttons', { tag: ['@home', '@home.composer'] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -171,24 +239,49 @@ test('home shortcut cards show selection order in a grid and restore focus when 
   await opener.click()
   const edit = page.getByRole('dialog', { name: '编辑快捷入口' })
   const cards = edit.locator('.shortcut-option')
-  await expect(cards).toHaveCount(6)
+  await expect(cards).toHaveCount(18)
+  await expect(cards.locator('.shortcut-option-order')).toHaveText(['1', '2', '3', '4'])
   const rows = await cards.evaluateAll(items => items.map(item => item.getBoundingClientRect().top))
   expect(rows.slice(0, 3)).toEqual([rows[0], rows[0], rows[0]])
   expect(rows[3]).toBeGreaterThan(rows[0])
-  const notes = edit.getByRole('checkbox', { name: '笔记文档', exact: true })
-  await expect(notes).toBeDisabled()
-  await cards.filter({ hasText: '日历' }).click()
-  await expect(notes).toBeEnabled()
-  await notes.press('Space')
-  await expect(notes).toBeChecked()
-  await expect(cards.locator('.shortcut-option-order')).toHaveText(['1', '2', '3', '4'])
-  await expect(edit.getByRole('checkbox', { name: '日历' })).toBeDisabled()
+  const option = (name: string) => edit.getByRole('checkbox', { name, exact: true })
+  for (const name of ['笔记文档', '待办清单', '角色档案', '养成目标']) await option(name).press('Space')
+  await expect(edit.locator('output')).toHaveText('8 / 8')
+  await expect(option('活动日历')).toBeDisabled()
+  await option('养成目标').press('Space')
+  await expect(option('活动日历')).toBeEnabled()
+  await option('活动日历').press('Space')
+  await expect(cards.locator('.shortcut-option-order')).toHaveText(['1', '2', '3', '4', '6', '5', '7', '8'])
   await edit.getByRole('button', { name: '保存' }).click()
   await expect(opener).toBeFocused()
+  await page.setViewportSize(minimumViewport)
   await page.reload()
   const shortcuts = home(page).getByRole('region', { name: '快捷入口' })
-  await expect(shortcuts.getByRole('listitem').last()).toHaveText('笔记文档')
-  await expect(shortcuts.getByRole('button', { name: '日历' })).toHaveCount(0)
+  const items = shortcuts.getByRole('listitem')
+  await expect(items).toHaveCount(8)
+  await expect(items.nth(4)).toHaveText('笔记文档')
+  await expect(items.nth(5)).toHaveText('待办清单')
+  const calendar = shortcuts.getByRole('button', { name: '快捷打开活动日历' })
+  await expect(calendar).toBeInViewport({ ratio: 1 })
+  await calendar.focus()
+  await expect(page.getByRole('tooltip')).toHaveText('活动日历')
+  await calendar.press('Enter')
+  await expect(page.getByRole('region', { name: '活动日历', exact: true })).toBeVisible()
+})
+
+test('desktop home shortcuts open the selected Agent workspace', { tag: ['@home', '@home.shortcuts'] }, async ({ page }) => {
+  await useDesktopShell(page)
+  await page.setViewportSize(minimumViewport)
+  await page.goto('/')
+  await home(page).getByRole('button', { name: '编辑快捷入口' }).click()
+  const edit = page.getByRole('dialog', { name: '编辑快捷入口' })
+  await expect(edit.getByRole('checkbox')).toHaveCount(21)
+  await edit.getByRole('checkbox', { name: '工程开发' }).press('Space')
+  const save = edit.getByRole('button', { name: '保存' })
+  await expect(save).toBeInViewport({ ratio: 1 })
+  await save.click()
+  await home(page).getByRole('button', { name: '快捷打开工程开发' }).click()
+  await expect(page.getByRole('region', { name: '工程开发', exact: true })).toBeVisible()
 })
 
 test('home suggestions find notes and bookmarks and honor keyboard selection', { tag: ['@home', '@home-notes', '@bookmarks', '@home.composer'] }, async ({ page, context }) => {
@@ -266,14 +359,14 @@ test('home and the agenda agree on today, with working capture and completion fo
   const dialog = page.getByRole('dialog', { name: '新增待办' })
   const title = dialog.getByRole('textbox', { name: '今天的任务标题' })
   await expect(title).toBeFocused()
-  await dialog.getByLabel('计划处理日', { exact: true }).fill('2026-12-10')
-  await title.fill('明天计划但今天截止')
+  await expect(dialog.getByLabel('待办日期', { exact: true })).toHaveValue('2026-12-09')
+  await title.fill('今天核对清单')
   await title.press('Enter')
   await expect(dialog).toBeHidden()
   await expect(addTask).toBeFocused()
   await expect(home(page)).toBeVisible()
   await expect(home(page).getByRole('status').filter({ hasText: '已新增待办' })).toHaveCount(0)
-  await expect(tasks.getByRole('checkbox', { name: '明天计划但今天截止' })).toBeVisible()
+  await expect(tasks.getByRole('checkbox', { name: '今天核对清单' })).toBeVisible()
   const after = await addTask.boundingBox()
   expect(after?.x).toBeCloseTo(before!.x, 1)
   expect(after?.y).toBeCloseTo(before!.y, 1)
@@ -290,11 +383,11 @@ test('home and the agenda agree on today, with working capture and completion fo
   await viewAll.press('Enter')
   const agenda = page.getByRole('region', { name: '待办清单', exact: true })
   await expect(agenda).toBeVisible()
-  await expect(agenda.getByRole('button', { name: '明天计划但今天截止', exact: true })).toBeVisible()
+  await expect(agenda.getByRole('button', { name: '今天核对清单', exact: true })).toBeVisible()
   await navigation(page).getByRole('button', { name: '首页', exact: true }).press('Enter')
   await expect(tasks.getByText('待办', { exact: true })).toBeVisible()
   await expect(tasks.locator('.task-item .checkbox-field')).toHaveCSS('font-size', '13px')
-  const completedTask = tasks.getByRole('checkbox', { name: '明天计划但今天截止' })
+  const completedTask = tasks.getByRole('checkbox', { name: '今天核对清单' })
   await expect(completedTask).not.toHaveAttribute('aria-disabled', 'true')
   await completedTask.press('Space')
   await expect(completedTask).toBeChecked()
@@ -351,6 +444,7 @@ test('home includes all tasks completed today alongside the pending preview', { 
   const board: ProjectBoard = {
     revision: 1,
     projects: [{ id: randomUUID(), title: '项目', archived: false, tasks: [
+      task('明天的待办', { dueDate: '2026-12-10' }),
       task('今天完成且没有计划日', { completed: true, completedOn: '2026-12-09' }),
       ...Array.from({ length: 6 }, (_, index) => task(index === 0 ? longTitle : `待处理 ${index + 1}`, { dueDate: '2026-12-09' })),
       task('今天完成且明天到期', { completed: true, completedOn: '2026-12-09', dueDate: '2026-12-10' }),
@@ -434,9 +528,11 @@ async function signIn(page: Page, username: string) {
 }
 
 test('desktop sign-out keeps synced data editable offline and only the original account can resume uploads',
-  { tag: ['@account', '@home-tasks', '@home-notes', '@todos', '@notes', '@bookmarks', '@habits', '@account.sync'] }, async ({ page }) => {
+  { tag: ['@account', '@home-tasks', '@home-notes', '@todos', '@notes', '@bookmarks', '@habits', '@account.sync', '@notes.sync', '@account.service'] }, async ({ page }) => {
   const origin = 'https://workspace.example.test'
-  const markdown = '离线可读的正文'
+  let markdown = '离线可读的正文'
+  let revision = 1
+  let failNotes = true
   const note = { id: randomUUID(), title: '同步笔记', kind: 'document', hash: createHash('sha256').update(markdown).digest('hex'),
     updatedAt: Date.now(), deletedAt: null, parentId: null }
   const task = { id: randomUUID(), title: '同步待办', description: '', dueDate: '2020-01-01', completed: false }
@@ -453,7 +549,7 @@ test('desktop sign-out keeps synced data editable offline and only the original 
   let releaseStats: (() => void) | undefined
   await page.exposeFunction('testWorkspace', (command: string, req: {
     op: string; operation: string; mode: string; origin: string; user: string; lease: string
-    kind: string; version: number; data: unknown; body: { username: string; changes: BookmarkChange[]; inspect?: boolean }
+    kind: string; version: number; data: unknown; body: { username: string; changes: BookmarkChange[]; inspect?: boolean; markdown: string; entries: typeof note[] }
   }) => {
     if (command === 'request_aye_account') {
       calls.push(req.operation)
@@ -462,7 +558,17 @@ test('desktop sign-out keeps synced data editable offline and only the original 
         const { username } = req.body
         return ok({ user: { id: username, username, nickname: username, role: 'member' }, rolling: true, protectedToken: [1, 2] })
       }
-      if (req.operation === 'readNotesCatalog') return ok({ revision: 1, entries: [note] })
+      if (req.operation === 'readNotesCatalog') {
+        if (selected === 'bob') return ok({ revision: 0, entries: [] })
+        if (failNotes) return { status: 503, data: {} }
+        return ok({ revision, entries: [note] })
+      }
+      if (req.operation === 'storeNoteBody') { markdown = req.body.markdown; return ok({}) }
+      if (req.operation === 'updateNotesCatalog') {
+        Object.assign(note, req.body.entries[0])
+        return ok({ status: 'saved', catalog: { revision: ++revision, entries: [note] } })
+      }
+      if (req.operation === 'readBookmarks' && selected === 'bob') return ok({ bookmarks: [] })
       if (req.operation === 'readNoteBody') return ok({ markdown })
       if (req.operation === 'readHabitChanges') return ok({ status: 'ready', revision: 1, reset: true, nextOffset: null, changes: [habit] })
       if (req.operation === 'exchangeTodos' && req.body.inspect && delayTotals) {
@@ -478,10 +584,10 @@ test('desktop sign-out keeps synced data editable offline and only the original 
       return ok({ bookmarks: remote })
     }
     if (req.op === 'select') {
-      if (req.mode === 'account') selected = req.user === 'alice' && req.origin === origin ? 'alice' : 'guest'
+      if (req.mode === 'account') selected = req.origin === origin ? req.user : 'guest'
       if (req.mode === 'local' || (req.mode === 'resume' && req.origin !== origin)) selected = 'guest'
       return { id: selected, lease: selected, owner: selected === 'guest' ? null : JSON.stringify([origin, selected]),
-        settings: selected === 'guest' ? {} : { todos: true, notes: true, habits: true, bookmarks: true }, imported: ['board'] }
+        settings: selected === 'alice' ? { todos: true } : {} }
     }
     if (req.lease !== selected) throw new Error('changed')
     const key = selected + '/' + req.kind
@@ -552,9 +658,14 @@ test('desktop sign-out keeps synced data editable offline and only the original 
   await signIn(page, 'alice')
   await expect(item).toBeVisible()
   await expect(link('同步书签')).toBeVisible()
-  await navigation(page).getByRole('button', { name: '笔记文档' }).press('Enter')
-  await expect.poll(() => objects.get('alice/notes')?.data).toMatchObject({ bodies: { [note.hash]: markdown } })
-  await navigation(page).getByRole('button', { name: '首页', exact: true }).press('Enter')
+  await expect.poll(() => calls).toContain('readNotesCatalog')
+  const reads = () => calls.filter(op => op === 'readNotesCatalog').length
+  const beforeOnline = reads()
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(reads).toBeGreaterThan(beforeOnline)
+  // The recovery itself has no online or focus event. The retry timer must resume the download.
+  failNotes = false
+  await expect.poll(() => objects.get('alice/notes')?.data, { timeout: 10000 }).toMatchObject({ bodies: { [note.hash]: markdown } })
   await expect(recent).toBeVisible()
   await signOut('alice')
   const offline = calls.length
@@ -569,19 +680,29 @@ test('desktop sign-out keeps synced data editable offline and only the original 
   await expect(link('退出后新增')).toBeVisible()
   await recent.press('Enter')
   await expect(page.getByLabel('Markdown 正文')).toContainText(markdown)
+  const resume = page.getByRole('button', { name: '继续编辑', exact: true })
+  if (await resume.isVisible()) await resume.press('Enter')
+  const changed = '退出后编辑，登录时在首页补传'
+  await page.getByLabel('Markdown 正文').fill(changed)
   await navigation(page).getByRole('button', { name: '待办清单', exact: true }).press('Enter')
   await page.getByRole('radio', { name: '习惯', exact: true }).press('Space')
   await expect(page.getByRole('article', { name: '同步习惯' })).toBeVisible()
   await navigation(page).getByRole('button', { name: '首页', exact: true }).press('Enter')
   expect(calls.slice(offline)).toEqual([])
+  await expect.poll(() => objects.get('alice/notes')?.data).toMatchObject({ bodies: { [createHash('sha256').update(changed).digest('hex')]: changed } })
   await signIn(page, 'bob')
-  await expect(link('访客书签')).toBeVisible()
+  await expect.poll(() => objects.get('bob/notes')?.data).toMatchObject({ library: { entries: [] } })
+  await expect(link('访客书签')).toBeHidden()
   await expect(link('退出后新增')).toBeHidden()
   await expect(item).toBeHidden()
   await expect(recent).toBeHidden()
   await signOut('bob')
-  expect(calls.slice(offline)).toEqual(['login', 'logout'])
+  expect(calls.slice(offline)).not.toContain('updateBookmarks')
+  expect(calls.slice(offline)).not.toContain('storeNoteBody')
+  expect(calls.slice(offline)).not.toContain('updateNotesCatalog')
   await signIn(page, 'alice')
+  await expect.poll(() => revision).toBe(2)
+  expect(markdown).toBe(changed)
   await expect.poll(() => remote.map(item => item.title)).toEqual(['同步书签', '退出后新增'])
   await signOut('alice')
   await expect(link('退出后新增')).toBeVisible()
@@ -601,6 +722,78 @@ test('desktop sign-out keeps synced data editable offline and only the original 
   await rail.getByRole('button', { name: '工作台', exact: true }).press('Enter')
   await expect(link('访客书签')).toBeVisible()
   await expect(link('退出后新增')).toBeHidden()
+})
+
+for (const paused of [true, false]) test('desktop service change protects notes when ' + (paused ? 'paused' : 'the old service recovers'),
+  { tag: ['@account.service', '@account.sync', '@notes.sync', '@settings.general'] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const origin = 'https://workspace.example.test'
+  const owner = JSON.stringify([origin, 'alice'])
+  const next = 'https://other.example.test'
+  const markdown = '未上传'
+  const hash = createHash('sha256').update(markdown).digest('hex')
+  const entry = { id: randomUUID(), title: '离线笔记', kind: 'document', hash, updatedAt: Date.now(), deletedAt: null, parentId: null }
+  const notes = { library: { generation: 1, entries: [entry], baseline: { owner, catalog: { revision: 1, entries: [] } } },
+    bodies: { [hash]: markdown }, drafts: [] }
+  const calls: string[] = []
+  let local = false
+  let unavailable = true
+  await page.exposeFunction('testWorkspace', (command: string, req: { op: string; mode: string; kind: string; operation: string; origin: string; data: typeof notes; body: { entries: typeof entry[] } }) => {
+    if (command === 'request_aye_account') {
+      calls.push(req.operation)
+      if (req.origin !== origin) calls.push('unexpectedOrigin')
+      if (req.operation === 'readNotesCatalog') return unavailable ? { status: 503, data: {} } : { status: 200, data: { revision: 1, entries: [] } }
+      if (req.operation === 'updateNotesCatalog') return { status: 200, data: { status: 'saved', catalog: { revision: 2, entries: req.body.entries } } }
+      if (req.operation === 'login') return { status: 200, data: { user: { id: 'alice', username: 'alice', nickname: 'Alice', role: 'member' }, token: 'a'.repeat(43) } }
+      return { status: 200, data: {} }
+    }
+    if (req.op === 'select') {
+      local = req.mode === 'local'
+      return { id: local ? 'guest' : 'alice', lease: req.mode, owner: local ? null : owner, settings: local ? {} : { paused, bookmarks: false, todos: false, habits: false } }
+    }
+    if (req.op === 'readObject') return req.kind === 'notes' && !local ? { version: 1, data: notes } : null
+    if (req.op === 'writeObject') {
+      if (!local && req.kind === 'notes') {
+        calls.push('rewriteNotes')
+        Object.assign(notes, req.data)
+      }
+      return 1
+    }
+    if (req.op === 'board') return { revision: 0, projects: [] }
+    return null
+  })
+  await page.addInitScript(origin => {
+    localStorage.setItem('aye.account.service-origin', origin)
+    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } }, transformCallback: () => 1,
+      invoke: async (command: string, args: { request: unknown }) => ['workspace_data', 'request_aye_account'].includes(command)
+        ? Reflect.get(window, 'testWorkspace')(command, args.request) : command === 'plugin:event|listen' ? 1 : false,
+    } })
+  }, origin)
+  await page.goto('/')
+  await expect(home(page).getByRole('button', { name: /^离线笔记/ })).toBeVisible()
+  await signIn(page, 'alice')
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '设置', exact: true }).press('Enter')
+  await page.setViewportSize(minimumViewport)
+  await page.getByLabel('服务地址', { exact: true }).fill(next)
+  const save = page.getByRole('button', { name: '保存地址' })
+  const warning = page.getByRole('dialog', { name: '还有笔记未同步' })
+  await save.press('Enter')
+  await expect(warning).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(warning).toBeHidden()
+  await expect(save).toBeFocused()
+  expect(await page.evaluate(() => localStorage.getItem('aye.account.service-origin'))).toBe(origin)
+  if (paused) expect(calls).toEqual(['login'])
+  else expect(calls).toContain('readNotesCatalog')
+  unavailable = false
+  await save.press('Enter')
+  if (paused) await warning.getByRole('button', { name: '仍然切换' }).press('Enter')
+  await expect.poll(() => local).toBe(true)
+  await expect.poll(() => calls.filter(op => op !== 'readNotesCatalog')).toEqual(paused ? ['login', 'logout']
+    : ['login', 'storeNoteBody', 'updateNotesCatalog', 'rewriteNotes', 'logout'])
+  expect(notes.library.baseline.catalog.revision).toBe(paused ? 1 : 2)
+  expect(await page.evaluate(() => localStorage.getItem('aye.account.service-origin'))).toBe(next)
 })
 
 test('home bookmarks import, open, edit, delete and reorder without a separate settings page', { tag: '@bookmarks' }, async ({ page, context }) => {
@@ -690,7 +883,10 @@ test('home bookmarks import, open, edit, delete and reorder without a separate s
   const second = list.getByRole('button', { name: '指南 2', exact: true })
   await expect(list.locator('.bookmark-drag-handle')).toHaveCount(0)
   await expect(first).toHaveAttribute('data-bookmark-handle', '')
-  await expect.poll(() => first.locator('span').last().evaluate(label => label.scrollWidth <= label.clientWidth)).toBe(true)
+  await first.hover()
+  await expect(page.getByRole('tooltip')).toHaveText(editedTitle)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('tooltip')).toBeHidden()
   await first.scrollIntoViewIfNeeded()
   const a = (await first.boundingBox())!
   const b = (await second.boundingBox())!
@@ -719,7 +915,7 @@ test('home bookmarks import, open, edit, delete and reorder without a separate s
   await expect(list.locator('.bookmark-tile:focus')).toHaveCount(1)
 })
 
-test('bookmarks migrate once, sync on another device, replay after reconnect, and stay account scoped', { tag: '@bookmarks' }, async ({ page, browser }) => {
+test('guest bookmarks import once, sync on another device, replay after reconnect, and stay account scoped', { tag: '@bookmarks' }, async ({ page, browser }) => {
   const remote = new Map<string, Map<string, Bookmark>>()
   const nested: Bookmark = {
     id: randomUUID(), title: '跨设备目录书签', url: 'https://example.com/nested', folderPath: ['工具', '参考'],
@@ -766,13 +962,9 @@ test('bookmarks migrate once, sync on another device, replay after reconnect, an
   try {
     await mock(page.context())
     await mock(second)
-    await page.addInitScript(({ id }) => {
-      if (!localStorage.getItem('aye.workbench.bookmarks')) {
-        localStorage.setItem('aye.workbench.bookmarks', JSON.stringify([{ id, title: '旧书签', url: 'https://example.com/old' }]))
-      }
-    }, { id: randomUUID() })
     await page.goto('/')
-    const original = bookmarks(page).getByRole('button', { name: '旧书签', exact: true })
+    await addBookmark(page, '访客书签')
+    const original = bookmarks(page).getByRole('button', { name: '访客书签', exact: true })
     await expect(original).toBeVisible()
     await signIn(page, 'alice')
     await expect.poll(() => remote.get('a')?.size).toBe(2)
@@ -782,7 +974,7 @@ test('bookmarks migrate once, sync on another device, replay after reconnect, an
     const other = await second.newPage()
     await other.goto('/')
     await signIn(other, 'alice')
-    await expect(bookmarks(other).getByRole('button', { name: '旧书签', exact: true })).toBeVisible()
+    await expect(bookmarks(other).getByRole('button', { name: '访客书签', exact: true })).toBeVisible()
     await expect(bookmarks(other).getByRole('button', { name: '跨设备目录书签', exact: true })).toBeVisible()
     await page.route('**/api/v1/bookmarks', route => route.abort())
     await addBookmark(page, '离线新增')
@@ -792,11 +984,11 @@ test('bookmarks migrate once, sync on another device, replay after reconnect, an
     await page.keyboard.press('ArrowLeft')
     await page.keyboard.press('Space')
     await expect(bookmarks(page).getByRole('list').getByRole('button').first()).toHaveText('离线新增')
-    await bookmarks(page).getByRole('button', { name: '旧书签', exact: true }).click({ button: 'right' })
+    await bookmarks(page).getByRole('button', { name: '访客书签', exact: true }).click({ button: 'right' })
     await page.getByRole('menuitem', { name: '删除书签' }).press('Enter')
     const deleteDialog = page.getByRole('dialog', { name: '删除书签' })
     await deleteDialog.getByRole('button', { name: '删除书签', exact: true }).press('Enter')
-    await expect(bookmarks(page).getByRole('button', { name: '旧书签', exact: true })).toBeHidden()
+    await expect(bookmarks(page).getByRole('button', { name: '访客书签', exact: true })).toBeHidden()
     await expect(bookmarks(page).getByText('书签暂未同步，重连后会重试。')).toBeVisible()
     await expect(original).toBeHidden()
     await expect(page.locator('.workspace-sync-text')).toHaveText('书签未同步')
@@ -807,7 +999,7 @@ test('bookmarks migrate once, sync on another device, replay after reconnect, an
     await other.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect(bookmarks(other).getByRole('button', { name: '离线新增', exact: true })).toBeVisible()
     await expect(bookmarks(other).getByRole('list').getByRole('button').first()).toHaveText('离线新增')
-    await expect(bookmarks(other).getByRole('button', { name: '旧书签', exact: true })).toBeHidden()
+    await expect(bookmarks(other).getByRole('button', { name: '访客书签', exact: true })).toBeHidden()
 
     await page.getByRole('button', { name: '我的账号：alice' }).press('Enter')
     await page.getByRole('button', { name: '退出登录' }).press('Enter')

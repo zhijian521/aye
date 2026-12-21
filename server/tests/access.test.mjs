@@ -74,14 +74,6 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
   assert.deepEqual((await read(adminToken)).json(), {
     revision: 0,
     projects: [],
-    supportsPlanning: true,
-    supportsTaskCreateDetails: true,
-    supportsTaskRemoval: true,
-    supportsProjectRemoval: true,
-    supportsTaskReordering: true,
-    supportsProjectDetails: true,
-    supportsTaskCompletionDate: true,
-    supportsTaskArchive: true,
   })
   assert.equal((await save(adminToken, 0, { type: 'project.archive', id, archived: true })).statusCode, 404)
   const add = { type: 'task.create', projectId: id, id: taskId, title: '待办' }
@@ -104,14 +96,6 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
   assert.equal((await save(memberToken, 4, { type: 'project.archive', id, archived: false })).statusCode, 200)
   assert.deepEqual((await read(memberToken)).json(), {
     revision: 5,
-    supportsPlanning: true,
-    supportsTaskCreateDetails: true,
-    supportsTaskRemoval: true,
-    supportsProjectRemoval: true,
-    supportsTaskReordering: true,
-    supportsProjectDetails: true,
-    supportsTaskCompletionDate: true,
-    supportsTaskArchive: true,
     projects: [
       {
         id,
@@ -168,20 +152,12 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
     board: {
       revision: 11,
       projects: [imported],
-      supportsPlanning: true,
-      supportsTaskCreateDetails: true,
-      supportsTaskRemoval: true,
-      supportsProjectRemoval: true,
-      supportsTaskReordering: true,
-      supportsProjectDetails: true,
-      supportsTaskCompletionDate: true,
-      supportsTaskArchive: true,
     },
   })
   const beforeNoops = writes
   const { id: importedTaskId, title: taskTitle, description, dueDate, completed } = imported.tasks[0]
   for (const unchanged of [
-    { type: 'project.rename', id, title: imported.title },
+    { type: 'project.edit', id, title: imported.title },
     { type: 'project.archive', id, archived: false },
     { type: 'task.edit', projectId: id, id: importedTaskId, title: taskTitle, description, dueDate },
     { type: 'task.complete', projectId: id, id: importedTaskId, completed },
@@ -200,7 +176,6 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
     description: '准备测试记录',
     dueDate: '2026-12-10',
     plan: {
-      date: '2026-12-06',
       checklist: [{ id: randomUUID(), title: '运行检查', completed: true }],
       link: 'https://example.org/spec',
     },
@@ -208,6 +183,10 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
   assert.equal(
     (await save(memberToken, 11, { ...capture, plan: { ...capture.plan, link: 'file:///private' } }))
       .statusCode,
+    400,
+  )
+  assert.equal(
+    (await save(memberToken, 11, { ...capture, plan: { ...capture.plan, date: '2026-12-06' } })).statusCode,
     400,
   )
   assert.equal((await save(memberToken, 11, { ...capture, dueDate: '2026-02-30' })).statusCode, 400)
@@ -367,14 +346,6 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
   assert.deepEqual((await read(adminToken)).json(), {
     revision: 0,
     projects: [],
-    supportsPlanning: true,
-    supportsTaskCreateDetails: true,
-    supportsTaskRemoval: true,
-    supportsProjectRemoval: true,
-    supportsTaskReordering: true,
-    supportsProjectDetails: true,
-    supportsTaskCompletionDate: true,
-    supportsTaskArchive: true,
   })
 
   await t.test('归档入口需要登录，拒绝超量分页、指定其他账号和无效范围', async () => {
@@ -426,7 +397,7 @@ test('项目板读写按会话隔离，版本冲突和创建重试均不会覆�
   })
 })
 
-test('习惯接口校验记录并按账号隔离，旧版本不覆盖另一设备打卡', async (t) => {
+test('习惯接口校验记录并按账号隔离，过期修订号不覆盖另一设备打卡', async (t) => {
   const alice = 'a'.repeat(43)
   const bob = 'b'.repeat(43)
   const owners = new Map([
@@ -434,8 +405,10 @@ test('习惯接口校验记录并按账号隔离，旧版本不覆盖另一设�
     [digest(bob), { id: 'bob', role: 'admin' }],
   ])
   const boards = new Map()
+  const items = new Map()
   let lockedReads = 0
-  const execute = async (sql, [key, revision, habits] = []) => {
+  const execute = async (sql, params = []) => {
+    const [key, revision, habits] = params
     if (sql.includes('FROM aye_sessions s JOIN aye_users')) return [owners.has(key) ? [owners.get(key)] : []]
     if (sql.startsWith('SELECT user_id FROM aye_sessions'))
       return [owners.has(key) ? [{ user_id: owners.get(key).id }] : []]
@@ -444,6 +417,15 @@ test('习惯接口校验记录并按账号隔离，旧版本不覆盖另一设�
     if (sql.startsWith('SELECT revision,habits FROM aye_habits WHERE owner_id=')) {
       if (sql.endsWith(' FOR UPDATE')) lockedReads++
       return [boards.has(key) ? [boards.get(key)] : []]
+    }
+    if (sql.startsWith('SELECT habit_id,payload')) return [[]]
+    if (sql.startsWith('SELECT habit_id,record_id,payload')) return [items.get(key) ?? []]
+    if (sql.startsWith('INSERT INTO aye_habit_items')) {
+      const records = []
+      for (let i = 0; i < params.length; i += 5)
+        records.push({ habit_id: params[i + 1], record_id: params[i + 2], payload: params[i + 4] })
+      items.set(key, records)
+      return [{}]
     }
     assert.match(sql, /^INSERT INTO aye_habits/)
     boards.set(key, { revision, habits })
@@ -462,36 +444,38 @@ test('习惯接口校验记录并按账号隔离，旧版本不覆盖另一设�
     }),
   })
   t.after(() => app.close())
-  const url = '/api/v1/habits'
+  const url = '/api/v1/habits/changes'
   const read = (token) => app.inject({ url, headers: token ? { authorization: `Bearer ${token}` } : {} })
   const write = (token, payload) =>
     app.inject({ method: 'POST', url, payload, headers: token ? { authorization: `Bearer ${token}` } : {} })
-  const entry = { id: randomUUID(), date: '2026-12-07', amount: 1 }
+  const habitId = randomUUID()
   const goal = {
-    id: randomUUID(),
-    title: '跑步',
-    period: 'week',
-    unit: 'times',
-    target: 3,
-    paused: false,
-    records: [entry],
+    type: 'goal',
+    habitId,
+    value: { title: '跑步', period: 'week', unit: 'times', target: 3, paused: false, position: 0 },
   }
+  const entry = { type: 'record', habitId, recordId: randomUUID(), value: { date: '2026-12-07', amount: 1 } }
+  const batch = { revision: 0, changes: [goal, entry] }
   assert.equal((await read()).statusCode, 401)
-  assert.equal((await write(undefined, { revision: 0, habits: [goal] })).statusCode, 401)
-  assert.equal((await write(alice, { revision: 0, habits: [goal], owner: 'bob' })).statusCode, 400)
-  assert.equal(
-    (await write(alice, { revision: 0, habits: [{ ...goal, records: [entry, entry] }] })).statusCode,
-    400,
-  )
-  assert.deepEqual((await write(alice, { revision: 0, habits: [goal] })).json(), {
-    status: 'saved',
-    board: { revision: 1, habits: [goal] },
-  })
-  assert.deepEqual((await read(bob)).json(), { revision: 0, habits: [] })
-  assert.deepEqual((await write(alice, { revision: 0, habits: [] })).json(), {
-    status: 'conflict',
-    board: { revision: 1, habits: [goal] },
-  })
-  assert.deepEqual((await read(alice)).json(), { revision: 1, habits: [goal] })
-  assert.equal(lockedReads, 2)
+  assert.equal((await write(undefined, batch)).statusCode, 401)
+  assert.equal((await write(alice, { ...batch, owner: 'bob' })).statusCode, 400)
+  assert.equal((await write(alice, { revision: 0, changes: [goal, entry, entry] })).statusCode, 400)
+  assert.deepEqual((await write(alice, batch)).json(), { status: 'saved', revision: 1 })
+  const empty = { status: 'ready', revision: 0, reset: true, changes: [], nextOffset: null }
+  assert.deepEqual((await read(bob)).json(), empty)
+  assert.deepEqual((await write(alice, batch)).json(), { status: 'conflict', revision: 1 })
+  assert.deepEqual((await read(alice)).json(), { ...empty, revision: 1, changes: batch.changes })
+  assert.equal(lockedReads, 3)
+  boards.set('bob', { revision: 0, habits: [] })
+  assert.equal((await read(bob)).json().code, 'habit_storage_invalid')
+  assert.equal((await write(bob, batch)).statusCode, 409)
+  assert.equal(items.has('bob'), false)
+  for (const method of ['GET', 'POST']) {
+    const response = await app.inject({
+      method,
+      url: '/api/v1/habits',
+      headers: { authorization: `Bearer ${alice}` },
+    })
+    assert.equal(response.statusCode, 404)
+  }
 })

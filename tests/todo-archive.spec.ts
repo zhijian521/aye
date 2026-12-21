@@ -18,7 +18,7 @@ test('archive reader switches across pages and ignores stale details while chart
     id: randomUUID(), title, projectId: projects[i % 5]!.id, projectTitle: projects[i % 5]!.title,
     completedOn: '2026-12-0' + (9 - i), archivedAt: '2026-12-14T12:00:00Z',
   }))
-  const cloud: ProjectBoard = { revision: 1, supportsPlanning: true, supportsTaskArchive: true,
+  const cloud: ProjectBoard = { revision: 1,
     projects: projects.map(({ id, title }) => ({ id, title, archived: false, tasks: [] })) }
   const months = [16, 31, 23, 36, 27, 21, 29, 18, 24, 12, 19, 14].map((count, i) =>
     ({ month: '2026-' + String(12 - i).padStart(2, '0'), count }))
@@ -41,9 +41,9 @@ test('archive reader switches across pages and ignores stale details while chart
       await slow
     }
     return route.fulfill({ json: { task: {
-      id: randomUUID(), title: item?.title ?? '第二页首条', completed: true, dueDate: null,
+      id: randomUUID(), title: item?.title ?? '第二页首条', completed: true, dueDate: '2026-12-07',
       description: item === items[0] ? '已在桌面端逐项走查。保留原有快捷键，并记录窄窗口下需要关注的细节。' : '详情 · ' + item?.title,
-      plan: { date: '2026-12-07', link: null, checklist: ['核对界面与设计稿', '检查键盘操作', '更新验收记录'].map(title =>
+      plan: { link: null, checklist: ['核对界面与设计稿', '检查键盘操作', '更新验收记录'].map(title =>
         ({ id: randomUUID(), title, completed: true })) },
     } } })
   })
@@ -111,9 +111,9 @@ test('archives completed tasks, reads history by page, and restores the original
   const task = {
     id: randomUUID(), title: '整理归档报告', description: '第二页的任务详情', completed: true,
     completedOn: '2026-12-07', dueDate: '2026-12-08',
-    plan: { date: '2026-12-07', checklist: [{ id: randomUUID(), title: '检查附件', completed: true }], link: 'https://example.com/' },
+    plan: { checklist: [{ id: randomUUID(), title: '检查附件', completed: true }], link: 'https://example.com/' },
   }
-  let cloud: ProjectBoard = { revision: 1, supportsPlanning: true, supportsTaskArchive: true,
+  let cloud: ProjectBoard = { revision: 1,
     projects: [{ id: projectId, title: '测试项目', archived: false, tasks: [task] }] }
   const entry = { id: archiveId, projectId, projectTitle: '测试项目', title: task.title,
     completedOn: task.completedOn, archivedAt: '2026-12-07T12:00:00Z' }
@@ -248,7 +248,7 @@ test('offline desktop guest archives and restores without sending any requests t
   page.on('request', r => { if (r.url().includes('/api/v1/project-todos')) requests.push(r.url()) })
   await page.exposeFunction('testWorkspace', (request: { op: string; scope: string }) => {
     switch (request.op) {
-      case 'select': return { id: 'guest', owner: null, lease: 'one', imported: ['board'], settings: {} }
+      case 'select': return { id: 'guest', owner: null, lease: 'one', settings: {} }
       case 'board': return { revision: 3, projects: [{ ...project, tasks: archived ? [] : [task] }] }
       case 'stats': return { total: Number(archived), months: [], projects: [] }
       case 'history': return { page: 0, pageSize: 25, total: Number(archived), items: archived ? [item] : [] }

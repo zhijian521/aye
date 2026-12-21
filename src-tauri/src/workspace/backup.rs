@@ -291,10 +291,6 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
     if export(db, &id, &Value::Null)?["checksum"] != file["checksum"] {
         return Err(Error::Invalid);
     }
-    db.execute(
-        "INSERT INTO migrations VALUES(?,'board',?,?)",
-        params![id, checksum(board), board.to_string()],
-    )?;
     Ok(json!(id))
 }
 

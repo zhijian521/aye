@@ -23,7 +23,7 @@
 
 - [账号状态与操作](../../src/features/account/account.ts)负责会话、资料与在线服务切换。[登录注册](../../src/features/account/AccountDialogs.vue)和[个人资料](../../src/features/account/AccountSettings.vue)使用同一份状态。[Web 与桌面操作契约](../../src/contracts/account-service.ts)和[服务端接口](../../server/README.md#接口约定)随 API 一起维护。
 - [会话凭据与活动监听](../../src/features/account/session.ts)用于启动校验和前台操作续期。连续 7 天未操作或登录满 30 天时会话失效。后台同步、自动重连和启动校验均不续期。Windows 的[凭据保护](../../src-tauri/src/account/credential.rs)和同源网页的 HttpOnly Cookie 支持重启后恢复登录，跨域网页和旧版服务使用窗口会话。
-- 桌面开发版的同源登录由原生端经 Vite 代理发送。旧 Cookie 会话可继续恢复，首次访问账号的模型服务配置时按提示退出再登录。原生端依据成功的登录或会话校验结果确认身份，退出与会话过期时作废，改动时联测 Agent。[账号客户端](../../src-tauri/src/account.rs)
+- 桌面开发版的同源登录由原生端经 Vite 代理发送。桌面端只恢复原生凭据，不读取网页 Cookie 会话。原生端依据成功的登录或会话校验结果确认身份，退出与会话过期时作废，改动时联测 Agent。[账号客户端](../../src-tauri/src/account.rs)
 - 按[退出登录与空间切换](../standards/local-first.md#退出登录与空间切换)验证桌面工作区。显式退出后保留当前空间的离线读写，重启时不得恢复已清除的凭据。检查重新登录、切换账号、更换服务和手动返回本机空间。
 - [账号入口](../../src/app/WorkspaceProfileEntry.vue)在侧栏展开时位于顶部，收起后移到顶栏。未登录打开登录框，已登录进入「设置 → 账号」。[顶栏状态](../../src/app/WorkspaceSyncIndicator.vue)按上下文显示，首页对应书签，笔记页对应笔记，其余使用清单与习惯状态。
 - 桌面端的[数据与同步](../../src/features/project-todos/WorkspaceSettings.vue)默认显示当前空间、数据量、同步和备份状态。暂停或恢复同步、立即备份和返回本机空间可直接操作。待传数据、同步失败、冲突及备份范围警告在收起时仍可见。

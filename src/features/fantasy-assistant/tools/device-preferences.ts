@@ -12,14 +12,7 @@ let pending: Promise<void> | undefined
 
 export function configureDevice(workspace?: Workspace) {
   cached = undefined
-  storage = workspace && moduleStorage<Data>(workspace, 'alarms', async () => {
-    const data: Data = {}
-    for (const key of Object.keys(names) as Key[]) {
-      const value = localStorage.getItem(key)
-      if (value !== null) data[names[key]] = value
-    }
-    return data
-  })
+  storage = workspace && moduleStorage<Data>(workspace, 'alarms', () => ({}))
   pending = storage?.(data => { cached = data })
   return pending
 }

@@ -114,11 +114,11 @@
 ## todos.sync · 待办存储与同步
 
 - [docs/modules/todos.md](todos.md) · [docs/standards/local-first.md](../standards/local-first.md)
-- 入口 · [src/features/project-todos/desktop-board.ts](../../src/features/project-todos/desktop-board.ts) · [src/features/project-todos/local-project-todos.ts](../../src/features/project-todos/local-project-todos.ts) · [src/features/project-todos/local-todo-storage.ts](../../src/features/project-todos/local-todo-storage.ts) · [src/features/project-todos/project-todos-sync.ts](../../src/features/project-todos/project-todos-sync.ts) · [src/features/project-todos/migration.ts](../../src/features/project-todos/migration.ts) · [src/features/project-todos/transfer.ts](../../src/features/project-todos/transfer.ts)
+- 入口 · [src/features/project-todos/desktop-board.ts](../../src/features/project-todos/desktop-board.ts) · [src/features/project-todos/local-project-todos.ts](../../src/features/project-todos/local-project-todos.ts) · [src/features/project-todos/local-todo-storage.ts](../../src/features/project-todos/local-todo-storage.ts) · [src/features/project-todos/project-todos-sync.ts](../../src/features/project-todos/project-todos-sync.ts) · [src/features/project-todos/transfer.ts](../../src/features/project-todos/transfer.ts)
 - 快测 · `@todos.sync`
 - 指定模块验证 · `web:calendar`、`web:todos`、`web:home-tasks`、`web:habits`
 - 关联模块 · calendar、home-tasks、habits、account.sync
-- 核对离线写入、重启、迁移、冲突与账号切换。
+- 核对离线写入、重启、导出、冲突与账号切换。
 
 ## calendar · 个人日历
 

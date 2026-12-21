@@ -1,7 +1,7 @@
 import { computed } from 'vue'
 import { activeLocale } from '../../../localization'
 import type { ProjectTask, TodoProject } from '../../../contracts/project-todos'
-import { localDate, taskDate } from '../task-planning'
+import { localDate } from '../task-planning'
 
 const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'] as const
 export type CalendarView = 'month' | 'week'
@@ -67,7 +67,7 @@ export function calendarEntries(projects: readonly TodoProject[]) {
   for (const project of projects) {
     if (project.archived) continue
     for (const task of project.tasks) {
-      add(taskDate(task), { project, task })
+      add(task.dueDate, { project, task })
     }
   }
   for (const entries of byDate.values()) entries.sort((a, b) => Number(a.task.completed) - Number(b.task.completed))

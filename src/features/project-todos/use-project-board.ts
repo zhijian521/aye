@@ -85,7 +85,7 @@ export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'ca
     try {
       if (command.type === 'task.complete') {
         const { projectId, id, completed } = command
-        const completedOn = completed && (local || base.supportsTaskCompletionDate === true) ? localDate() : undefined
+        const completedOn = completed ? localDate() : undefined
         command = { type: 'task.complete', projectId, id, completed, ...(completedOn && { completedOn }) }
       }
       const currentView = view()

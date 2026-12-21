@@ -1,9 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
-import { inspectBoard } from '../src/features/project-todos/migration'
 import type { ProjectBoard, ProjectTodoCommand } from '../src/contracts/project-todos'
-import { saveLocalProjectBoard } from '../src/features/project-todos/local-project-todos'
+import { saveLocalProjectBoard, validateWebBoard } from '../src/features/project-todos/local-project-todos'
 
 const contract = JSON.parse(readFileSync(new URL('../server/tests/fixtures/project-todo-commands.json', import.meta.url), 'utf8')) as {
   initial: ProjectBoard
@@ -29,16 +28,12 @@ test('local todo writes follow the shared command contract', () => {
   expect(board.projects).toEqual(contract.finalProjects)
 })
 
-test('migration inventory never claims another account or drops unsent changes', () => {
+test('web export rejects duplicate projects or tasks and leaves the source unchanged', () => {
   const original = structuredClone(contract.initial)
-  const board = { ...original, lastSync: { owner: 'one', localRevision: original.revision, cloudRevision: 2 } }
-  expect(inspectBoard(undefined).source).toBe('empty')
-  expect(inspectBoard(original).source).toBe('guest')
-  expect(inspectBoard(board, 'one').source).toBe('account')
-  expect(inspectBoard(board, 'two').source).toBe('review')
-  expect(inspectBoard({ ...board, revision: board.revision + 2 }, 'one')).toMatchObject({ source: 'review', pending: true })
-  expect(() => inspectBoard({ ...board, projects: [...board.projects, ...board.projects] })).toThrow('invalid_project')
-  expect(inspectBoard({ ...original, projects: [{ ...original.projects[0]!, description: '大'.repeat(250000) }] }).tasks).toBe(3)
+  const project = original.projects[0]
+  expect(() => validateWebBoard(original)).not.toThrow()
+  expect(() => validateWebBoard({ ...original, projects: [project, project] })).toThrow('invalid_project')
+  expect(() => validateWebBoard({ ...original, projects: [{ ...project, tasks: [...project.tasks, ...project.tasks] }] })).toThrow('invalid_task')
   expect(original).toEqual(contract.initial)
 })
 

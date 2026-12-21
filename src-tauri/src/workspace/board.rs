@@ -35,7 +35,9 @@ pub(super) fn validate_task(item: &Value) -> Result<()> {
         let list = plan["checklist"].as_array().ok_or(Error::Invalid)?;
         let mut seen = HashSet::new();
         if list.len() > 30
-            || !date(&plan["date"])
+            || plan
+                .as_object()
+                .is_none_or(|fields| fields.len() != 2 || !fields.contains_key("link"))
             || !plan["link"].is_null()
                 && !plan["link"]
                     .as_str()

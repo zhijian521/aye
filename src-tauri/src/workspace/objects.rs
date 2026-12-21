@@ -206,10 +206,6 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
             "INSERT INTO objects VALUES(?,?,1,?)",
             params![space, kind, data.to_string()],
         )?;
-        db.execute(
-            "INSERT INTO migrations VALUES(?,?,?,?)",
-            params![space, kind, checksum(data), data.to_string()],
-        )?;
     } else if db.execute(
         "UPDATE objects SET data=?,version=version+1 WHERE space=? AND kind=? AND version=?",
         params![data.to_string(), space, kind, version],

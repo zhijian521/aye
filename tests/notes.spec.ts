@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createCipheriv, createHash, pbkdf2Sync, randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { NotesCatalog, NotesEntry } from '../src/contracts/notes'
 
 const notes = (page: Page) => page.getByRole('region', { name: '笔记工作区', exact: true })
@@ -911,35 +911,20 @@ test('local recovery is cancellable, survives reload and requires 72 hours befor
   await expect(editor(page)).toContainText(privateText)
 })
 
-test('legacy encrypted notes keep their original password and gain recovery on PIN change', {
+test('unsupported encrypted notes remain locked without password or recovery actions', {
   tag: ['@notes.editor', '@notes.sync'],
 }, async ({ page }) => {
-  const salt = randomBytes(16)
-  const iv = randomBytes(12)
-  const password = 'original passphrase'
-  const header = 'aye:encrypted-note:1:once:' + salt.toString('base64') + ':'
-  const cipher = createCipheriv('aes-256-gcm', pbkdf2Sync(password, salt, 600000, 32, 'sha256'), iv)
-  cipher.setAAD(Buffer.from(header))
-  const data = Buffer.concat([cipher.update(privateText), cipher.final(), cipher.getAuthTag()])
-  const text = header + iv.toString('base64') + ':' + data.toString('base64')
+  const text = 'aye:encrypted-note:1:once:unrecognized:nonce:ciphertext'
   await openNotes(page)
   await action(page, '导入 Markdown')
   const modal = page.getByRole('dialog', { name: '导入 Markdown' })
   await modal.locator('input[type=file]').setInputFiles({ name: 'legacy.md', mimeType: 'text/markdown', buffer: Buffer.from(text) })
   await modal.getByRole('button', { name: '确认' }).press('Enter')
-  await expect(notes(page).getByText(/请用原密码解锁/)).toBeVisible()
-  await unlockNote(page, '仅本次', password)
-  await expect(editor(page)).toContainText(privateText)
-  await action(page, '修改笔记密码')
-  const dialog = page.getByRole('dialog', { name: '修改笔记密码' })
-  await dialog.getByLabel('当前密码').fill(password)
-  await dialog.getByLabel('新密码').fill(notePassword)
-  await dialog.getByLabel('确认密码').fill(notePassword)
-  await dialog.getByRole('button', { name: '修改笔记密码' }).press('Enter')
-  await expect(dialog).toBeHidden()
-  await expect(notes(page).getByRole('button', { name: '忘记密码？' })).toBeVisible()
-  await unlockNote(page)
-  await expect(editor(page)).toContainText(privateText)
+  await expect(notes(page).getByRole('alert')).toContainText('不支持此笔记的加密格式')
+  await expect(editor(page)).toHaveCount(0)
+  await expect(notes(page).getByRole('button', { name: '忘记密码？' })).toHaveCount(0)
+  await expect(notes(page).getByText(text)).toHaveCount(0)
+  expect(await noteRecords(page, 'bodies')).toContain(text)
 })
 
 test('encrypted notes keep previews, backups and autosaved drafts private across reloads', {
@@ -979,6 +964,8 @@ test('encrypted notes keep previews, backups and autosaved drafts private across
   await expect.poll(() => noteRecords(page, 'drafts')).toEqual([expect.stringMatching(/^aye:encrypted-note:/)])
   await openNotes(page)
   await unlockNote(page)
+  await expect(editor(page)).toBeFocused()
+  await expect(editor(page)).toContainText(privateText)
   await notes(page).getByRole('button', { name: '恢复草稿' }).press('Enter')
   await expect(editor(page)).toContainText('草稿保密内容')
   await notes(page).getByRole('button', { name: '立即锁定' }).press('Enter')
@@ -1046,7 +1033,7 @@ test('desktop notes keep the workspace body encrypted when navigating and saving
         invoke: async (command: string, args: { request: { op: string; kind: string; data: unknown; version: number } }) => {
           if (command !== 'workspace_data') return command === 'plugin:event|listen' ? 1 : false
           const req = args.request
-          if (req.op === 'select') return { id: 'guest', lease: 'guest', owner: null, settings: {}, imported: ['board'] }
+          if (req.op === 'select') return { id: 'guest', lease: 'guest', owner: null, settings: {} }
           if (req.op === 'readObject') return structuredClone(objects.get(req.kind) ?? null)
           if (req.op === 'writeObject') {
             objects.set(req.kind, { data: structuredClone(req.data), version: req.version + 1 })

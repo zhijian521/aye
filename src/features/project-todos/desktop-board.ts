@@ -1,42 +1,16 @@
 import type { Workspace, Space } from '../../shared/workspace'
 import type { ProjectBoard, ProjectTodosApi, ProjectTask, TodoArchivePage, TodoArchiveQuery, TodoArchiveScope, TodoArchiveStats } from '../../contracts/project-todos'
 import { t } from '../../localization'
-import { readLocalProjectBoard, saveLocalProjectBoard } from './local-project-todos'
-import { inspectBoard } from './migration'
+import { saveLocalProjectBoard } from './local-project-todos'
 
 export function createDesktopBoard(workspace: Workspace) {
-  let prepared: { space: Space; task: Promise<void> } | undefined
-  async function migrate(space: Space) {
-    if (space.imported.includes('board')) return
-    const source = await readLocalProjectBoard()
-    const inventory = inspectBoard(source, space.owner ?? undefined)
-    const useSource = space.id === 'guest' && inventory.source === 'guest'
-      || space.owner && inventory.source === 'account'
-    // A shared legacy list with unconfirmed edits stays available for explicit recovery.
-    const board = useSource ? source : { revision: 0, projects: [] }
-    const latest = await readLocalProjectBoard()
-    if (JSON.stringify(latest) !== JSON.stringify(source)) throw new Error(t('syncSettings.listChanged'))
-    const review = space.owner && inventory.pending && source.lastSync?.owner === space.owner ? source : undefined
-    await workspace.run('migrate', { board, review }, space)
-    space.imported.push('board')
-  }
+  const { ready } = workspace
   async function signIn(owner: string, isCurrent: () => boolean) {
     const [origin, user] = JSON.parse(owner) as [string, string]
     const selected = await workspace.ready().catch(() => undefined)
     if (!isCurrent() || selected?.owner === owner) return
     // Native selection verifies the session and creates an isolated space on first login.
-    const space = await workspace.select('account', { origin, user })
-    if (space.owner === owner && isCurrent()) await ready()
-  }
-  async function ready() {
-    const space = await workspace.ready()
-    if (prepared?.space !== space) {
-      const task = migrate(space)
-      prepared = { space, task }
-      void task.catch(() => { if (prepared?.task === task) prepared = undefined })
-    }
-    await prepared.task
-    return space
+    await workspace.select('account', { origin, user })
   }
   function modified() {
     workspace.changed.value++

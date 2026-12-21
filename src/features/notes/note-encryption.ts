@@ -4,7 +4,6 @@ import type { NoteRecoveryApi } from '../../contracts/notes'
 import { maxBodyBytes } from './notes-data'
 import { deviceRecoveryKey, IncorrectNotePassword, rememberDevice } from './note-protection'
 
-// V1 derives the body key directly. V2 wraps a random body key separately for PIN and recovery.
 // Authenticate the entire header, including the suggested unlock duration.
 const prefix = 'aye:encrypted-note:'
 const encoder = new TextEncoder()
@@ -31,12 +30,11 @@ function decode(value: string) {
   return Uint8Array.from(atob(value), char => char.charCodeAt(0))
 }
 
-async function derive(password: string, salt: Uint8Array<ArrayBuffer>, duration: UnlockDuration): Promise<NoteKey> {
+async function derivePinKey(password: string, salt: Uint8Array<ArrayBuffer>) {
   if (!crypto.subtle) throw new Error(t('notes.secureContext'))
   const material = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveKey'])
-  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' },
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' },
     material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
-  return { key, header: prefix + '1:' + duration + ':' + base64(salt) + ':' }
 }
 
 export async function encryptBody(markdown: string, access: NoteKey) {
@@ -55,7 +53,7 @@ export type RecoveryScope = 'device' | 'account' | 'signedOut'
 
 export function protection(sealed: string) {
   const [, , version, , salt, method, ticket] = sealed.split(':', 7)
-  const kind = version === '2' && (method === 'account' || method === 'device') ? method : 'legacy'
+  const kind = version === '2' && (method === 'account' || method === 'device') ? method : 'unsupported'
   return { kind, id: salt, ticket }
 }
 
@@ -80,7 +78,7 @@ async function unwrap(packet: string, key: CryptoKey, aad: string) {
 export async function setPassword(markdown: string, password: string, duration: UnlockDuration, api?: NoteRecoveryApi) {
   if (!/^[0-9]{6}$/.test(password)) throw new Error(t('notes.passwordLength'))
   const salt = crypto.getRandomValues(new Uint8Array(16))
-  const pin = await derive(password, salt, duration)
+  const pin = await derivePinKey(password, salt)
   const escrow = await api?.create()
   if (api && !/^[A-Za-z0-9_-]{80}$/.test(escrow?.ticket ?? '')) throw new Error(t('notes.recoveryInvalid'))
   const ticket = escrow?.ticket ?? crypto.randomUUID()
@@ -88,7 +86,7 @@ export async function setPassword(markdown: string, password: string, duration: 
     : await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
   const raw = crypto.getRandomValues(new Uint8Array(32))
   const context = [prefix + '2', duration, base64(salt), api ? 'account' : 'device', ticket, ''].join(':')
-  const header = context + await wrap(raw, pin.key, context + 'pin') + ':' + await wrap(raw, recovery, context + 'recovery') + ':'
+  const header = context + await wrap(raw, pin, context + 'pin') + ':' + await wrap(raw, recovery, context + 'recovery') + ':'
   const sealed = await encryptBody(markdown, { header, key: await importKey(raw) })
   checkEncryptedSize(sealed)
   if (!api) await rememberDevice(ticket, recovery)
@@ -110,8 +108,9 @@ export async function decryptBody(sealed: string, access: NoteKey) {
 export async function unlockBody(sealed: string, password: string, recovery?: 'device' | NoteRecoveryApi) {
   if (!crypto.subtle) throw new Error(t('notes.secureContext'))
   const { id, kind, ticket } = protection(sealed)
+  if (kind === 'unsupported') throw new Error(t('notes.unsupportedEncryption'))
   if (!/^[A-Za-z0-9+/]{22}==$/.test(id ?? '')) throw new Error(t('notes.unlockFailed'))
-  if (kind !== 'legacy' && !recovery && !/^[0-9]{6}$/.test(password)) throw new Error(t('notes.passwordLength'))
+  if (!recovery && !/^[0-9]{6}$/.test(password)) throw new Error(t('notes.passwordLength'))
   let recoveryKey: CryptoKey | undefined
   if (recovery) {
     if (recovery === 'device' && kind === 'device') recoveryKey = await deviceRecoveryKey(ticket)
@@ -120,15 +119,11 @@ export async function unlockBody(sealed: string, password: string, recovery?: 'd
     else throw new Error(t('notes.recoveryInvalid'))
   }
   try {
-    let access: NoteKey
-    if (kind === 'legacy') access = await derive(password, decode(id), defaultDuration(sealed))
-    else {
-      const parts = sealed.split(':')
-      const context = parts.slice(0, 7).join(':') + ':'
-      const key = recoveryKey ? await unwrap(parts[8], recoveryKey, context + 'recovery')
-        : await unwrap(parts[7], (await derive(password, decode(id), defaultDuration(sealed))).key, context + 'pin')
-      access = { header: parts.slice(0, 9).join(':') + ':', key }
-    }
+    const parts = sealed.split(':')
+    const context = parts.slice(0, 7).join(':') + ':'
+    const key = recoveryKey ? await unwrap(parts[8], recoveryKey, context + 'recovery')
+      : await unwrap(parts[7], await derivePinKey(password, decode(id)), context + 'pin')
+    const access = { header: parts.slice(0, 9).join(':') + ':', key }
     return { access, markdown: await decryptBody(sealed, access) }
   } catch { throw new IncorrectNotePassword(t('notes.unlockFailed')) }
 }

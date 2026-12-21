@@ -5,7 +5,7 @@ import type { DBSchema } from 'idb'
 import type { NotesCatalog, NotesEntry } from '../../contracts/notes'
 import { isEncrypted } from './note-encryption'
 import type { NotesBackup } from './notes-data'
-import { readBackup, hashes, isActive, sameCatalog, sameEntry, sortedEntries, validateTree } from './notes-data'
+import { hashes, isActive, sameCatalog, sameEntry, sortedEntries, validateTree } from './notes-data'
 
 export interface NotesDraft {
   id: string
@@ -50,22 +50,9 @@ function openNotes() {
 interface NotesData { library: NotesLibrary; bodies: Record<string, string>; drafts: NotesDraft[] }
 let storage: ReturnType<typeof moduleStorage<NotesData>> | undefined
 export function configureNotesStorage(workspace?: Workspace) {
-  storage = workspace && moduleStorage<NotesData>(workspace, 'notes', async space => {
-    const blank = () => ({ library: emptyLibrary, bodies: {}, drafts: [] })
-    if (space.id !== 'guest' && !space.owner) return blank()
-    const tx = (await openNotes()).transaction(stores, 'readonly')
-    const library = await tx.objectStore('library').get(key) ?? emptyLibrary
-    if ((library.baseline?.owner ?? null) !== space.owner) {
-      await tx.done
-      return blank()
-    }
-    const bodyStore = tx.objectStore('bodies')
-    const drafts = await tx.objectStore('drafts').getAll()
-    const values = await Promise.all(hashes(library.entries).map(async hash => [hash, await bodyStore.get(hash)] as const))
-    await tx.done
-    const { bodies } = await readBackup({ format: 'aye-notes', version: 1, entries: library.entries, bodies: Object.fromEntries(values) })
-    return { library, bodies, drafts }
-  })
+  storage = workspace && moduleStorage<NotesData>(workspace, 'notes', () => ({
+    library: emptyLibrary, bodies: {}, drafts: [],
+  }))
 }
 
 export async function readLibrary() {

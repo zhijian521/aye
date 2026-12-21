@@ -2,14 +2,14 @@
 
 日历、待办和首页共享项目任务。日期字段使用 `YYYY-MM-DD`。「今天」按设备本地日期计算。字段定义在[待办契约](../../src/contracts/project-todos.ts)。
 
-每条待办只有一个「待办日期」。旧版拖拽只改计划日，因此读取时由 `taskDate` 优先取 `plan.date`，为空时取 `dueDate`。浏览、同步与编辑其他内容均保留旧记录的原始日期。新建待办使用 `dueDate`。主动改期或清空时只更新该条待办，写入新的 `dueDate` 或 `null`，同时清除旧的 `plan.date`，保留检查清单和链接。项目截止日期独立维护。
+每条待办只使用 `dueDate` 表示待办日期，未安排或清空时为 `null`。检查清单与链接存于 `plan`，改期不改动这两项。项目截止日期独立维护。
 
 已完成待办按 `completedOn` 进入[已完成归档](todos.md#已完成归档)。归档任务退出日历和首页，恢复时保留原完成日期。
 
 | 改动内容 | 代码入口 | 当前规则 |
 | --- | --- | --- |
 | 日历落点与跨月计算 | [calendar-model.ts](../../src/features/project-todos/calendar/calendar-model.ts) | 每项待办仅在待办日期出现一次。无日期待办和已归档项目不进入日历，`completedOn` 不改变日历落点。 |
-| 日历新增与改期 | [TodoCalendar.vue](../../src/features/project-todos/calendar/TodoCalendar.vue)、[task-planning.ts](../../src/features/project-todos/task-planning.ts) | 日历新增默认选中当天，未来 7 天新增默认明天，其余入口默认今天。拖拽、键盘、安排今天和移到明天共用改期命令。只有清单、链接或旧计划日变化时命令才携带 `plan`，内容全部清空时显式传 `null`。 |
+| 日历新增与改期 | [TodoCalendar.vue](../../src/features/project-todos/calendar/TodoCalendar.vue)、[task-planning.ts](../../src/features/project-todos/task-planning.ts) | 日历新增默认选中当天，未来 7 天新增默认明天，其余入口默认今天。拖拽、键盘、安排今天和移到明天共用改期命令。只有清单或链接变化时命令才携带 `plan`，内容全部清空时显式传 `null`。 |
 | 今日待办 | [task-planning.ts](../../src/features/project-todos/task-planning.ts)、[TaskAgenda.vue](../../src/features/project-todos/TaskAgenda.vue)、[use-today-tasks.ts](../../src/features/project-todos/use-today-tasks.ts) | 待办列表和首页共用 `todayTaskSection`。未完成且早于今天的待办按日期升序归入逾期，日期为今天的归入今天要做。未来 7 天仅收录日期在明天至第七天之间的未完成待办。首页还单独显示 `completedOn` 为今天的已完成任务。 |
 
 在仓库根目录运行 `npm run test:dates`，可快速验证日期网格、任务落点、改期命令、今日归类和节假日数据。用例在 [task-dates.spec.ts](../../tests/task-dates.spec.ts)，无需启动 Vite、本地服务或安装 Chromium。

@@ -114,8 +114,6 @@ pub enum AccountOperation {
     ReadTodoArchiveStats,
     ArchiveCompletedTodos,
     RestoreArchivedTodo,
-    ReadHabits,
-    UpdateHabits,
     ReadHabitChanges,
     UpdateHabitChanges,
     CreateNoteRecovery,
@@ -160,8 +158,6 @@ impl AccountOperation {
             ReadTodoArchiveStats => (Method::GET, "project-todos/archive/stats", true),
             ArchiveCompletedTodos => (Method::POST, "project-todos/archive", true),
             RestoreArchivedTodo => (Method::POST, "project-todos/archive/restore", true),
-            ReadHabits => (Method::GET, "habits", true),
-            UpdateHabits => (Method::POST, "habits", true),
             ReadHabitChanges => (Method::GET, "habits/changes", true),
             UpdateHabitChanges => (Method::POST, "habits/changes", true),
             CreateNoteRecovery => (Method::POST, "notes/recovery/create", true),
@@ -423,7 +419,6 @@ pub async fn request_aye_account(
             AccountOperation::UpdateAgentProviders => 2 * 1024 * 1024,
             AccountOperation::UpdateProjectTodos
             | AccountOperation::ExchangeTodos
-            | AccountOperation::UpdateHabits
             | AccountOperation::UpdateHabitChanges
             | AccountOperation::UpdateNotesCatalog => 256 * 1024,
             _ => 42_000,
@@ -693,18 +688,6 @@ mod tests {
         ] {
             assert_eq!(operation.route(), expected);
         }
-    }
-
-    #[test]
-    fn habit_sync_uses_only_authenticated_habit_routes() {
-        assert_eq!(
-            AccountOperation::ReadHabits.route(),
-            (Method::GET, "habits", true)
-        );
-        assert_eq!(
-            AccountOperation::UpdateHabits.route(),
-            (Method::POST, "habits", true)
-        );
     }
 
     #[test]

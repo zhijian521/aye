@@ -43,18 +43,15 @@ async function selectFile(selected: File | null) {
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(await selected.arrayBuffer())
     const backup = JSON.parse(text)
-    if (backup.format !== 'aye-earnings' || ![1, 2, 3].includes(backup.version)
-      || !Array.isArray(backup.pointCards?.sessions) || (backup.version === 3 && !Array.isArray(backup.roleLinks))) {
+    if (backup.format !== 'aye-earnings' || backup.version !== 3
+      || !Array.isArray(backup.pointCards?.sessions) || !Array.isArray(backup.roleLinks)) {
       throw new Error('invalid-backup')
     }
     const active = backup.pointCards.sessions.filter((s: { seconds: number | null }) => s.seconds === null).length
-    let summary = t('fantasy.link.legacyPreview', { active })
-    if (backup.version === 3) {
-      const cards = await props.store.listPointCards(today().slice(0, 7)).catch(() => undefined)
-      const ids = new Set(cards?.profiles?.map(p => p.id))
-      const missing = backup.roleLinks.filter((link: { characterId: string }) => !ids.has(link.characterId)).length
-      summary = t('fantasy.link.preview', { active, count: backup.roleLinks.length, missing: cards?.profiles ? missing : '—' })
-    }
+    const cards = await props.store.listPointCards(today().slice(0, 7)).catch(() => undefined)
+    const ids = new Set(cards?.profiles?.map(p => p.id))
+    const missing = backup.roleLinks.filter((link: { characterId: string }) => !ids.has(link.characterId)).length
+    const summary = t('fantasy.link.preview', { active, count: backup.roleLinks.length, missing: cards?.profiles ? missing : '—' })
     if (file.value !== selected) return
     preview.value = summary
     prepared.value = text

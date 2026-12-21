@@ -23,7 +23,6 @@ const offset = z.union([z.literal(-1), z.literal(1)])
 const inboxProjectId = '00000000-0000-4000-8000-000000000001'
 const inboxTitle = '收件箱'
 const taskPlan = z.strictObject({
-  date: z.iso.date().nullable(),
   checklist: z
     .array(z.strictObject({ id, title, completed: z.boolean() }))
     .max(30)
@@ -78,7 +77,6 @@ const command = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('board.replace'), projects: z.array(projectSnapshot).refine(uniqueIds) }),
   z.strictObject({ type: z.literal('project.create'), id, title, ...projectDetails }),
   z.strictObject({ type: z.literal('project.edit'), id, title, ...projectDetails }),
-  z.strictObject({ type: z.literal('project.rename'), id, title }),
   z.strictObject({ type: z.literal('project.reorder'), id, index: z.number().int().nonnegative() }),
   z.strictObject({ type: z.literal('project.delete'), id }),
   z.strictObject({ type: z.literal('project.archive'), id, archived: z.boolean() }),
@@ -130,16 +128,6 @@ const mutation = z.strictObject({ revision: z.number().int().min(0).max(0xffffff
 // 给原生传输的 256 KiB 响应上限留出 JSON 包装的空间。
 const maxResponseBytes = 240 * 1024
 const maxMutationBytes = 256 * 1024
-const boardCapabilities = {
-  supportsPlanning: true,
-  supportsTaskCreateDetails: true,
-  supportsTaskRemoval: true,
-  supportsProjectRemoval: true,
-  supportsTaskReordering: true,
-  supportsProjectDetails: true,
-  supportsTaskCompletionDate: true,
-  supportsTaskArchive: true,
-} as const
 
 type Project = z.infer<typeof projectSnapshot>
 interface BoardRow extends RowDataPacket {
@@ -476,11 +464,6 @@ function applyCommand(projects: Project[], input: Exclude<Command, { type: 'boar
   }
   if (!project) throw new ApiError(404, '项目不存在。', 'project_not_found')
   switch (input.type) {
-    case 'project.rename':
-      if (project.archived) throw new ApiError(409, '请先恢复项目，再编辑项目。', 'project_archived_edit')
-      if (project.title === input.title) return false
-      project.title = input.title
-      return true
     case 'project.edit':
       if (project.archived) throw new ApiError(409, '请先恢复项目，再编辑项目。', 'project_archived_edit')
       if (
@@ -627,7 +610,6 @@ async function upload(
       if (
         cmd.type === 'task.edit' ||
         cmd.type === 'project.edit' ||
-        cmd.type === 'project.rename' ||
         cmd.type === 'task.complete' ||
         cmd.type === 'project.archive'
       ) {
@@ -696,8 +678,7 @@ export const projectTodoRoutes: FastifyPluginAsync<{ db: Pool; access: AccessCon
     const board = compatible(await readBoard(db, owner.id))
     const now = new Date()
     const candidates = archiveCandidates(board.projects, 'automatic', now)
-    if (!(await withoutRecentRestores(db, owner.id, candidates, now)).length)
-      return { ...board, ...boardCapabilities }
+    if (!(await withoutRecentRestores(db, owner.id, candidates, now)).length) return board
     return writeTransaction(db, async (connection) => {
       const lockedOwner = await writeOwner(connection, req)
       const current = await readBoard(connection, lockedOwner.id, true)
@@ -708,7 +689,7 @@ export const projectTodoRoutes: FastifyPluginAsync<{ db: Pool; access: AccessCon
         now,
       )
       const result = await archiveBoardTasks(connection, lockedOwner.id, current, eligible)
-      return { ...result.board, ...boardCapabilities }
+      return result.board
     })
   })
   app.get(`${path}/archive`, async (req) => {
@@ -829,15 +810,14 @@ export const projectTodoRoutes: FastifyPluginAsync<{ db: Pool; access: AccessCon
       const owner = await writeOwner(connection, req)
       const { revision, scope } = archiveRequest.parse(req.body)
       const board = compatible(await readBoard(connection, owner.id, true))
-      if (board.revision !== revision)
-        return { status: 'conflict', board: { ...board, ...boardCapabilities }, archived: 0 }
+      if (board.revision !== revision) return { status: 'conflict', board, archived: 0 }
       const result = await archiveBoardTasks(
         connection,
         owner.id,
         board,
         archiveCandidates(board.projects, scope, new Date()),
       )
-      return { status: 'saved', board: { ...result.board, ...boardCapabilities }, archived: result.archived }
+      return { status: 'saved', board: result.board, archived: result.archived }
     }),
   )
   app.post(`${path}/archive/restore`, { bodyLimit: maxMutationBytes }, async (req) =>
@@ -845,8 +825,7 @@ export const projectTodoRoutes: FastifyPluginAsync<{ db: Pool; access: AccessCon
       const owner = await writeOwner(connection, req)
       const { revision, archiveId } = restoreRequest.parse(req.body)
       const board = compatible(await readBoard(connection, owner.id, true))
-      if (board.revision !== revision)
-        return { status: 'conflict', board: { ...board, ...boardCapabilities } }
+      if (board.revision !== revision) return { status: 'conflict', board }
       const [entry] = await rows<ArchiveDetailRow>(
         connection,
         'SELECT project_id,snapshot FROM aye_project_todo_archive WHERE owner_id=? AND id=? AND restored_at IS NULL FOR UPDATE',
@@ -875,7 +854,7 @@ export const projectTodoRoutes: FastifyPluginAsync<{ db: Pool; access: AccessCon
         [owner.id, archiveId],
       )
       if (await latest(connection, owner.id)) await trackHistory(connection, owner.id, { id: archiveId })
-      return { status: 'saved', board: { ...board, ...boardCapabilities } }
+      return { status: 'saved', board }
     }),
   )
   app.post(path, { bodyLimit: maxMutationBytes }, async (req) => {
@@ -883,10 +862,7 @@ export const projectTodoRoutes: FastifyPluginAsync<{ db: Pool; access: AccessCon
     return writeTransaction(db, async (connection) => {
       const owner = await writeOwner(connection, req)
       const { revision, command } = mutation.parse(req.body)
-      const board = {
-        ...compatible(await readBoard(connection, owner.id, true)),
-        ...boardCapabilities,
-      }
+      const board = compatible(await readBoard(connection, owner.id, true))
       if (replayedCreation(board.projects, command)) return { status: 'saved', board }
       if (board.revision !== revision) return { status: 'conflict', board }
       if (command.type === 'board.replace') {

@@ -85,14 +85,7 @@ function normalizeAlarm(value: unknown): Alarm | null {
 
   const repeat = alarmRepeats.find((option) => option === value.repeat)
   if (!repeat) return null
-  const legacyRecord = !Object.hasOwn(value, 'time') && !Object.hasOwn(value, 'date')
-    && !Object.hasOwn(value, 'weekdays')
-  const at = legacyRecord ? value.at - value.at % minuteMs : value.at
-  const recordedDay = chinaDay(at)
-  const recordedTime = beijingTime.format(at)
-  const time = legacyRecord ? (repeat === 'hourly' ? `00:${recordedTime.slice(-2)}` : recordedTime) : value.time
-  const date = legacyRecord ? (repeat === 'once' ? recordedDay : '') : value.date
-  const weekdays = legacyRecord ? (repeat === 'weekly' ? [chinaWeekday(recordedDay)] : []) : value.weekdays
+  const { at, time, date, weekdays } = value
   if (typeof time !== 'string' || typeof date !== 'string' || !Array.isArray(weekdays)) return null
   const alarm: Alarm = {
     id: value.id,

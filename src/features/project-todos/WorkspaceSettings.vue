@@ -39,12 +39,6 @@ const file = ref<File | null>(null)
 const importing = ref(false)
 const exporting = ref(false)
 const fieldId = useId()
-const legacyCount = ref<number | null>(null)
-async function recoverLegacy() {
-  const current = await workspace.ready()
-  const id = await workspace.run<string>('legacyCopy', { label: t('todos.recoveredBoard') }, current)
-  await workspace.select('copy', { id })
-}
 
 async function act(work: () => Promise<void>) {
   if (busy.value) return false
@@ -73,10 +67,6 @@ async function refresh() {
     if (!valid()) return
     stats.value = counts
     statsError.value = ''
-    if (current.owner) {
-      const count = await workspace.run<number | null>('legacyCount', {}, current)
-      if (valid()) legacyCount.value = count
-    }
   } catch (cause) {
     if (valid()) statsError.value = cause instanceof Error ? cause.message : t('todos.storageInvalid')
   }
@@ -143,7 +133,7 @@ const size = (bytes: number) => (bytes / (1024 * 1024)).toFixed(2)
 const lastChecked = (time: number) => t('todos.successAt', {
   time: new Date(time).toLocaleString(activeLocale.value, { dateStyle: 'medium', timeStyle: 'short' }),
 })
-const canRebase = computed(() => conflict.value?.current && ['task.edit', 'project.edit', 'project.rename', 'task.complete', 'project.archive'].includes(String(conflict.value.item.body.command.type)))
+const canRebase = computed(() => conflict.value?.current && ['task.edit', 'project.edit', 'task.complete', 'project.archive'].includes(String(conflict.value.item.body.command.type)))
 const readable = (value: unknown) => JSON.stringify(value, null, 2)
 async function preferences(fields: Record<string, boolean>) {
   const current = await workspace.ready()
@@ -217,7 +207,6 @@ watch([workspace.progress, workspace.changed], (_, __, cleanup) => {
   cleanup(() => clearTimeout(timer))
 })
 watch(space, current => {
-  legacyCount.value = null
   error.value = ''
   statsError.value = ''
   stats.value = undefined
@@ -445,9 +434,6 @@ function restore() {
         </div>
       </div>
     </section>
-    <InlineNotice v-if="legacyCount != null" tone="warning">{{ t('todos.oldBoard', { count: legacyCount }) }}
-      <template #actions><Button size="sm" :disabled="busy" @click="act(recoverLegacy)">{{ t('todos.restoreCopy') }}</Button></template>
-    </InlineNotice>
     <footer class="workspace-footer">
       <Disclosure :summary="t('todos.dataScope')">
         <p>{{ t('todos.tenBackups') }}</p>

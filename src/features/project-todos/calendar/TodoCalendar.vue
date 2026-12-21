@@ -9,7 +9,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../../contracts/project-todos'
 import { Button, Dialog, IconButton, MessageHost, SegmentedControl, SurfacePanel } from '../../../ui'
 import type { MessageQueue } from '../../../ui'
-import { localDate, rescheduleTaskCommand, taskDate } from '../task-planning'
+import { localDate, rescheduleTaskCommand } from '../task-planning'
 import CalendarDateDropTarget from './CalendarDateDropTarget.vue'
 import CalendarTaskList from './CalendarTaskList.vue'
 import { calendarLabels } from './calendar-labels'
@@ -22,7 +22,6 @@ const props = defineProps<{
   ready: boolean
   loading: boolean
   messages: MessageQueue
-  supportsPlanning: boolean
   save: (command: ProjectTodoCommand, successText?: string) => Promise<string>
 }>()
 const emit = defineEmits<{ add: [date: string]; openTask: [project: TodoProject, task: ProjectTask] }>()
@@ -80,11 +79,11 @@ const days = computed(() => dateKeys.value.map(date => {
   return { date, holiday, term, entries: entries.value.get(date) ?? [], outside: view.value === 'month' && date.slice(0, 7) !== selected.value.slice(0, 7) }
 }))
 watch([view, selected], cancelKeyboardMove)
-watch([entries, () => props.busy || !props.ready, () => props.supportsPlanning], () => {
+watch([entries, () => props.busy || !props.ready], () => {
   const move = keyboardMove.value
   if (!move) return
   const source = entries.value.get(move.sourceDate)?.find(entry => entry.project.id === move.projectId && entry.task.id === move.taskId)
-  if (!source || props.busy || !props.ready || (source.task.plan?.date && !props.supportsPlanning)) cancelKeyboardMove()
+  if (!source || props.busy || !props.ready) cancelKeyboardMove()
 })
 const expandedEntries = computed(() => entries.value.get(expandedDate.value) ?? [])
 const periodKey = computed(() => `${view.value}:${dateKeys.value[0]}:${dateKeys.value.at(-1)}`)
@@ -101,7 +100,6 @@ const periodLabel = computed(() => {
   const endYear = firstYear === lastYear ? '' : `${lastYear}年`
   return `${firstYear}年${firstMonth}月${firstDay}日 – ${endYear}${lastMonth}月${lastDay}日`
 })
-const createDisabled = computed(() => props.busy || !props.supportsPlanning)
 
 function setView(value: string) { if (value === 'month' || value === 'week') view.value = value }
 function shiftPeriod(offset: number) {
@@ -112,7 +110,7 @@ function selectToday() {
   selected.value = today.value
 }
 function add(date: string) {
-  if (createDisabled.value) return
+  if (props.busy) return
   selected.value = date
   // The inline button can become hidden or be replaced while the dialog is open.
   void nextTick(() => {
@@ -217,7 +215,7 @@ function reschedule(event: DragEndEvent) {
 async function rescheduleTask(projectId: string, taskId: string, date: string, origin?: HTMLElement) {
   const project = props.projects.find(item => item.id === projectId)
   const task = project?.tasks.find(item => item.id === taskId)
-  if (!project || !task || (task.plan?.date && !props.supportsPlanning) || taskDate(task) === date) return
+  if (!project || !task || task.dueDate === date) return
 
   let ownedFocus: Element | null = origin ?? null
   function restoreFocus() {
@@ -289,8 +287,8 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
             <time :datetime="day.date">{{ Number(day.date.slice(-2)) }}</time>
             <span v-if="day.holiday" class="holiday-mark" :class="`mark-${day.holiday.kind}`">{{ day.holiday.kind === 'off' ? t('calendar.restMark') : t('calendar.workMark') }}</span>
           </div>
-          <button v-if="ready && supportsPlanning" type="button" class="cell-add" :tabindex="selected === day.date ? 0 : -1"
-            :aria-disabled="createDisabled" aria-haspopup="dialog" :aria-label="t('calendar.addOn', { date: dayLabel(day.date) })" @click="add(day.date)">
+          <button v-if="ready" type="button" class="cell-add" :tabindex="selected === day.date ? 0 : -1"
+            :aria-disabled="busy" aria-haspopup="dialog" :aria-label="t('calendar.addOn', { date: dayLabel(day.date) })" @click="add(day.date)">
             <PlusIcon aria-hidden="true" />
           </button>
           <div class="cell-caption" aria-hidden="true">
@@ -298,7 +296,7 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
             <span v-if="day.term" class="cell-term">{{ day.term }}</span>
           </div>
           <CalendarTaskList v-if="day.entries.length" class="cell-tasks" compact :date="day.date" :entries="day.entries"
-            :busy="busy" :skip-tab="selected !== day.date" :draggable="ready" :supports-planning="supportsPlanning"
+            :busy="busy" :skip-tab="selected !== day.date" :draggable="ready"
             @complete="(entry, completed) => complete(entry, completed, day.date)" @open-task="openTask"
             @task-key="(event, entry) => onTaskKey(event, entry, day.date)" @task-blur="cancelKeyboardMove" />
           <button v-if="day.entries.length" type="button" class="cell-count" :data-day-list="day.date"
@@ -310,7 +308,6 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
       </div>
     </SurfacePanel>
     <p v-if="loading && !ready" class="calendar-status" role="status">{{ t('calendar.loading') }}</p>
-    <p v-else-if="ready && !supportsPlanning" class="calendar-status">{{ t('calendar.unsupported') }}</p>
     <Dialog :close-label="t('common.closeDialog')" v-if="expandedDate" :open="listOpen" :title="dayLabel(expandedDate)" @update:open="dismissDayList">
       <MessageHost v-if="listOpen" :queue="messages" :dismiss-label="dismissMessageLabel" />
       <CalendarTaskList v-if="expandedEntries.length" :entries="expandedEntries" :date="expandedDate" :busy="busy"

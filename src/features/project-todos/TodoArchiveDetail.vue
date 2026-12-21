@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { formatDateKey, formatDateTime, t } from '../../localization'
 import { Button, InlineNotice, LoadingState, MetricBreakdown, ZhijianIcons } from '../../ui'
 import type { ArchivedProjectTask, ProjectTask } from '../../contracts/project-todos'
-import { taskDate, taskLink } from './task-planning'
+import { taskLink } from './task-planning'
 
 const props = defineProps<{
   entry: ArchivedProjectTask
@@ -19,7 +19,7 @@ const link = computed(() => taskLink(task.value?.plan?.link))
 const checks = computed(() => task.value?.plan?.checklist ?? [])
 
 const dates = computed(() => {
-  const date = task.value && taskDate(task.value)
+  const date = task.value?.dueDate
   const { completedOn, archivedAt } = props.entry
   return [
     ...(date ? [{ id: 'date', label: t('todos.taskDate'), value: formatDateKey(date) }] : []),

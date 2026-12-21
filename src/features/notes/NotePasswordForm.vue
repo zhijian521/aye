@@ -36,7 +36,8 @@ const now = ref(Date.now())
 const until = ref(0)
 const readyAt = ref<number>()
 const seconds = computed(() => Math.max(0, Math.ceil((until.value - now.value) / 1000)))
-const disabled = computed(() => busy.value || seconds.value > 0)
+const unsupported = computed(() => props.mode === 'unlock' && info.value.kind === 'unsupported')
+const disabled = computed(() => unsupported.value || busy.value || seconds.value > 0)
 const device = computed(() => info.value.kind === 'device' && props.scope === 'device')
 const account = computed(() => info.value.kind === 'account' && props.scope === 'account')
 const needsCurrent = computed(() => props.mode !== 'set' && !props.recovered)
@@ -53,7 +54,7 @@ function tick() {
   if (!disposed && (seconds.value || (readyAt.value ?? 0) > now.value)) timer = window.setTimeout(tick, 1000)
 }
 async function refresh() {
-  if (!needsCurrent.value) return
+  if (!needsCurrent.value || unsupported.value) return
   try {
     until.value = await blockedUntil(info.value.id)
     if (device.value) readyAt.value = await deviceStatus(info.value.ticket)
@@ -92,7 +93,7 @@ async function submit() {
   error.value = ''
   if (forgot.value && !account.value && !(device.value && readyAt.value && readyAt.value <= now.value)) return
   if ((creating.value && password.value.length !== 6)
-    || (needsCurrent.value && !forgot.value && info.value.kind !== 'legacy' && current.value.length !== 6)) {
+    || (needsCurrent.value && !forgot.value && current.value.length !== 6)) {
     error.value = t('notes.passwordLength')
     return
   }
@@ -124,7 +125,8 @@ async function submit() {
       <ZhijianIcons.ShieldCheckIcon class="zj-icon" aria-hidden="true" />
       <h2>{{ t(forgot ? 'notes.recoveryTitle' : 'notes.encrypted') }}</h2>
     </header>
-    <template v-if="forgot">
+    <InlineNotice v-if="unsupported" tone="warning" role="alert">{{ t('notes.unsupportedEncryption') }}</InlineNotice>
+    <template v-else-if="forgot">
       <template v-if="account">
         <p>{{ t('notes.accountHint') }}</p>
         <TextField v-model="current" :label="t('notes.loginPassword')" type="password" autocomplete="off" required :disabled="disabled" />
@@ -145,11 +147,7 @@ async function submit() {
       <p v-if="recovered">{{ t('notes.recoveredHint') }}</p>
       <p v-if="creating">{{ t('notes.protectionHint') }} {{ t(scope === 'device' ? 'notes.deviceHint' : 'notes.accountProtection') }}</p>
       <p v-if="mode === 'remove'">{{ t('notes.removeHint') }}</p>
-      <template v-if="needsCurrent">
-        <TextField v-if="info.kind === 'legacy'" v-model="current" :label="currentLabel"
-          type="password" autocomplete="off" required autofocus :disabled="disabled" />
-        <NotePinField v-else v-model="current" :label="currentLabel" autofocus :disabled="disabled" />
-      </template>
+      <NotePinField v-if="needsCurrent" v-model="current" :label="currentLabel" autofocus :disabled="disabled" />
       <template v-if="creating">
         <NotePinField v-model="password" :label="t(mode === 'set' ? 'notes.password' : 'notes.newPassword')"
           :autofocus="!needsCurrent" :disabled="disabled" />
@@ -167,12 +165,9 @@ async function submit() {
     </template>
     <InlineNotice v-if="seconds" tone="warning" role="alert">{{ t('notes.retryIn', { count: seconds }) }}</InlineNotice>
     <InlineNotice v-else-if="error" tone="warning" role="alert">{{ error }}</InlineNotice>
-    <template v-if="mode === 'unlock'">
-      <p v-if="info.kind === 'legacy'">{{ t('notes.legacyHint') }}</p>
-      <Button v-else variant="ghost" size="sm" :disabled="busy" @click="toggle">
-        {{ t(forgot ? 'notes.backToPin' : readyAt ? 'notes.viewRecovery' : 'notes.forgot') }}
-      </Button>
-    </template>
+    <Button v-if="mode === 'unlock' && !unsupported" variant="ghost" size="sm" :disabled="busy" @click="toggle">
+      {{ t(forgot ? 'notes.backToPin' : readyAt ? 'notes.viewRecovery' : 'notes.forgot') }}
+    </Button>
   </form>
 </template>
 

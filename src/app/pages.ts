@@ -497,7 +497,7 @@ export function createWorkspacePages({
           },
         }, {
           taskCapture: () => [
-            h(TaskCaptureDialog, { ref: homeCapture, busy: homeTasks.busy.value, supportsPlanning: homeTasks.supportsPlanning.value,
+            h(TaskCaptureDialog, { ref: homeCapture, busy: homeTasks.busy.value,
               destinations: homeTasks.destinations.value, save: homeTasks.capture }),
             h(MessageHost, { queue: projectSync.messages, dismissLabel: dismissMessageLabel }),
           ],

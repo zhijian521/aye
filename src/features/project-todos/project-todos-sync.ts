@@ -11,7 +11,7 @@ import type { ProjectBoard, ProjectTodoCommand, ProjectTodosApi, ProjectTodosArc
 import { createMessageQueue } from '../../ui/message'
 import { applyProjectTodoCommand, mirrorProjectBoard, projectBoardBytes, projectBoardLimit, readLocalProjectBoard, recordProjectUpload, saveOwnedProjectCommand } from './local-project-todos'
 import type { LocalProjectBoard } from './local-project-todos'
-import { inboxProjectId, needsPlanning, taskPlanContent } from './task-planning'
+import { taskPlanContent } from './task-planning'
 
 interface Connection {
   owner: string
@@ -30,9 +30,6 @@ type SyncState =
 type DataSource = 'local' | 'cloud'
 const changedNotice = 'syncSettings.changedDuringReview'
 export const conflictNotice = '项目板已更新。请核对最新内容后重试。'
-const planningUpgradeNotice = 'syncSettings.planningUpgrade'
-const projectDetailsUpgradeNotice = 'syncSettings.projectDetailsUpgrade'
-const completionDateUpgradeNotice = 'syncSettings.completionDateUpgrade'
 const encoder = new TextEncoder()
 
 export function isTodoReorder(command: ProjectTodoCommand) {
@@ -41,7 +38,7 @@ export function isTodoReorder(command: ProjectTodoCommand) {
 
 export function previewsCloudWrite(command: ProjectTodoCommand) {
   return isTodoReorder(command) || command.type === 'task.complete' || command.type === 'task.edit' || command.type === 'task.delete'
-    || command.type === 'project.edit' || command.type === 'project.rename' || command.type === 'project.delete'
+    || command.type === 'project.edit' || command.type === 'project.delete'
 }
 
 function contentOf(projects: TodoProject[]) {
@@ -83,16 +80,6 @@ async function syncDirection(local: LocalProjectBoard, cloud: ProjectBoard, owne
   if (!local.lastSync && !local.projects.length) return 'cloud'
   if (!local.lastSync && !cloud.projects.length) return 'local'
   return 'conflict'
-}
-
-function snapshotSupportIssue(projects: TodoProject[], cloud: ProjectBoard) {
-  if (cloud.supportsPlanning !== true && needsPlanning(projects)) return t(planningUpgradeNotice)
-  if (cloud.supportsProjectDetails !== true && projects.some(project => project.description || project.dueDate)) {
-    return t(projectDetailsUpgradeNotice)
-  }
-  if (cloud.supportsTaskCompletionDate !== true && projects.some(project => project.tasks.some(task => task.completedOn))) {
-    return t(completionDateUpgradeNotice)
-  }
 }
 
 function exceedsUploadLimit(local: LocalProjectBoard, cloud: ProjectBoard) {
@@ -152,8 +139,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
 
   function showConflict(local: LocalProjectBoard, cloud: ProjectBoard, current: Connection, message?: string) {
     if (!isCurrent(current)) return
-    const localUploadIssue = snapshotSupportIssue(local.projects, cloud) ??
-      (exceedsUploadLimit(local, cloud) ? t('syncSettings.capacityShort') : undefined)
+    const localUploadIssue = exceedsUploadLimit(local, cloud) ? t('syncSettings.capacityShort') : undefined
     state.value = { kind: 'conflict', local, cloud, differentOwner: !!local.lastSync && local.lastSync.owner !== current.owner,
       localUploadIssue, message }
   }
@@ -189,8 +175,6 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
         if (await mirror(current, local.revision, cloud)) return cloud
         continue
       }
-      const issue = snapshotSupportIssue(local.projects, cloud)
-      if (issue) throw new Error(issue)
       if (exceedsUploadLimit(local, cloud)) {
         state.value = { kind: 'capacity' }
         return
@@ -300,7 +284,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
         showConflict(local, cloud, current, t(changedNotice))
         return
       }
-      if (source === 'local' && (snapshotSupportIssue(local.projects, cloud) || exceedsUploadLimit(local, cloud))) {
+      if (source === 'local' && exceedsUploadLimit(local, cloud)) {
         showConflict(local, cloud, current)
         return
       }
@@ -320,27 +304,12 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     }
   }
 
-  const supportsArchive = computed(() => {
-    if (desktopBoard) return true
-    const snapshot = state.value
-    const board = snapshot.kind === 'ready' || snapshot.kind === 'conflict' || snapshot.kind === 'checking' ? snapshot.cloud : undefined
-    return board ? board.supportsTaskArchive === true : undefined
-  })
-
   async function readArchive<Result>(run: () => Promise<Result>) {
     const current = connection.value
     if (!current) throw new Error(t('todos.archiveSignIn'))
-    if (supportsArchive.value === false) throw new Error(t('todos.archiveUpgrade'))
-    try {
-      const result = await run()
-      if (!isCurrent(current)) throw new Error(t('todos.sessionChanged'))
-      return result
-    } catch (error) {
-      if (error instanceof AccountHttpError && error.status === 404 && supportsArchive.value !== true) {
-        throw new Error(t('todos.archiveUpgrade'))
-      }
-      throw error
-    }
+    const result = await run()
+    if (!isCurrent(current)) throw new Error(t('todos.sessionChanged'))
+    return result
   }
 
   const listArchived = (query: TodoArchiveQuery) => localArchive.value?.list(query) ?? readArchive(() => archiveApi.list(query))
@@ -351,7 +320,6 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     const current = connection.value
     const snapshot = state.value
     if (!current) return { error: t('todos.archiveSignIn') }
-    if (supportsArchive.value === false) return { error: t('todos.archiveUpgrade') }
     if (snapshot.kind !== 'ready' || snapshot.local) return { error: t('todos.archiveSyncFirst') }
     if (writing.value) return { error: t('common.operationPending') }
     writingConnection.value = current
@@ -404,19 +372,6 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     return snapshot.local ? { ...snapshot.cloud, projects: snapshot.local.projects } : snapshot.cloud
   }
 
-  async function saveCloud(board: ProjectBoard, command: ProjectTodoCommand) {
-    const legacyRemoval = (command.type === 'task.delete' || command.type === 'task.restore') && board.supportsTaskRemoval !== true
-    const legacyProjectRemoval = command.type === 'project.delete' && board.supportsProjectRemoval !== true
-    const legacyTaskReorder = command.type === 'task.reorder' && board.supportsTaskReordering !== true
-    if (!legacyRemoval && !legacyProjectRemoval && !legacyTaskReorder) return cloudApi.save(board.revision, command)
-    // Legacy services can still apply these changes atomically using a revision-checked snapshot.
-    const projects = structuredClone(board.projects)
-    if (!applyProjectTodoCommand(projects, command)) return { status: 'saved' as const, board }
-    const issue = snapshotSupportIssue(projects, board)
-    if (issue) throw new Error(issue)
-    return cloudApi.replace(board.revision, projects)
-  }
-
   const accountApi: ProjectTodosApi = {
     async load() {
       return readyBoard()
@@ -431,10 +386,6 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
       try {
         if (command.type === 'task.create' || snapshot.local) {
           if (revision !== snapshot.cloud.revision) return { status: 'conflict', board: visibleBoard(snapshot) }
-          const projects = structuredClone(visibleBoard(snapshot).projects)
-          applyProjectTodoCommand(projects, command)
-          const issue = snapshotSupportIssue(projects, snapshot.cloud)
-          if (issue) throw new Error(issue)
           const saved = await saveOwnedProjectCommand(current.owner, snapshot.localRevision, command, () => isCurrent(current))
           if (!isCurrent(current)) throw new Error(t('todos.sessionChanged'))
           if (!saved) {
@@ -474,15 +425,9 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
       await reconcileConnection()
       return { status: 'conflict', board: readyBoard() }
     }
-    const addsPlanning = ('projectId' in command && command.projectId === inboxProjectId && command.type !== 'task.delete')
-      || ('plan' in command && command.plan !== undefined) || 'destinationProjectId' in command
-    if (snapshot.cloud.supportsPlanning !== true && addsPlanning) {
-      state.value = { kind: 'offline', message: t(planningUpgradeNotice) }
-      throw new Error(t('syncSettings.localFallback'))
-    }
     let result: Awaited<ReturnType<ProjectTodosApi['save']>>
     try {
-      result = await saveCloud(snapshot.cloud, command)
+      result = await cloudApi.save(revision, command)
     } catch (error) {
       if (error instanceof AccountHttpError && error.status >= 400 && error.status < 500) throw error
       // 回执丢失时，只用重新读到并已同步的下一版本确认保存，不能重发写入或仅检查目标是否消失。
@@ -525,7 +470,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     else state.value = { kind: 'local' }
   }, { immediate: true })
 
-  return { workspace, transfer, desktopBoard, canBrowseOnline, onlineHistory, localArchive, state, choosing, writing, applyingChanges, uploading, writePreview, messages, visibleBoard, lastSynced: readonly(lastSynced), session: readonly(connection), refresh, poll, choose, supportsArchive, listArchived, readArchived, archiveStats, archiveCompleted, restoreArchived, accountApi }
+  return { workspace, transfer, desktopBoard, canBrowseOnline, onlineHistory, localArchive, state, choosing, writing, applyingChanges, uploading, writePreview, messages, visibleBoard, lastSynced: readonly(lastSynced), session: readonly(connection), refresh, poll, choose, listArchived, readArchived, archiveStats, archiveCompleted, restoreArchived, accountApi }
 }
 
 export type ProjectTodosSync = ReturnType<typeof createProjectTodosSync>

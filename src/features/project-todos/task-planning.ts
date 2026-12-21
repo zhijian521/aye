@@ -14,14 +14,9 @@ export function projectDisplayName(project: Pick<TodoProject, 'id' | 'title'>) {
   return project.id === inboxProjectId ? t('todos.inbox') : project.title
 }
 
-// 旧版拖拽只更新计划日。读取时保留该落点，用户改期后只写 dueDate。
-export function taskDate(task: Pick<ProjectTask, 'plan' | 'dueDate'>) {
-  return task.plan?.date || task.dueDate
-}
-
 export function todayTaskSection(task: ProjectTask, today: string) {
   if (task.completed) return
-  const date = taskDate(task)
+  const date = task.dueDate
   if (date && date < today) return 'overdue'
   if (date === today) return 'scheduled'
 }
@@ -58,18 +53,17 @@ export function localDateAfter(days: number, from = new Date()) {
   return localDate(date)
 }
 
-export function taskPlan(date: TaskPlan['date'], checklist: TaskPlan['checklist'], link: TaskPlan['link']) {
-  if (!date && !checklist.length && !link) return null
-  return { date, checklist: checklist.map(({ id, title, completed }) => ({ id, title, completed })), link }
+export function taskPlan(checklist: TaskPlan['checklist'], link: TaskPlan['link']) {
+  if (!checklist.length && !link) return null
+  return { checklist: checklist.map(({ id, title, completed }) => ({ id, title, completed })), link }
 }
 
 export function editTaskCommand(projectId: string, task: ProjectTask, date: string | null,
   checklist = task.plan?.checklist ?? [], link = task.plan?.link ?? null) {
-  const changed = date !== taskDate(task)
-  const plan = taskPlan(changed ? null : task.plan?.date ?? null, checklist, link)
+  const plan = taskPlan(checklist, link)
   const planChanged = JSON.stringify(taskPlanContent(plan ?? undefined)) !== JSON.stringify(taskPlanContent(task.plan))
   return { type: 'task.edit', projectId, id: task.id, title: task.title, description: task.description,
-    dueDate: changed ? date : task.dueDate, ...(planChanged && { plan }) } satisfies ProjectTodoCommand
+    dueDate: date, ...(planChanged && { plan }) } satisfies ProjectTodoCommand
 }
 
 export function rescheduleTaskCommand(projectId: string, task: ProjectTask, date: string) {
@@ -77,11 +71,7 @@ export function rescheduleTaskCommand(projectId: string, task: ProjectTask, date
 }
 
 export function taskPlanContent(plan: TaskPlan | undefined) {
-  return plan && [plan.date, plan.checklist.map(item => [item.id, item.title, item.completed]), plan.link]
-}
-
-export function needsPlanning(projects: TodoProject[]) {
-  return projects.some(project => project.id === inboxProjectId || project.tasks.some(task => task.plan))
+  return plan && [plan.checklist.map(item => [item.id, item.title, item.completed]), plan.link]
 }
 
 export function planProgress(task: ProjectTask) {

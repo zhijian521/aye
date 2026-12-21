@@ -8,7 +8,7 @@ import type { StatusTone } from '../../ui'
 import type { Ref } from 'vue'
 import type { HabitSync } from './habits/habit-sync'
 import type { ProjectTodosSync } from './project-todos-sync'
-import { inboxProjectId, projectDisplayName, taskDate } from './task-planning'
+import { inboxProjectId, projectDisplayName } from './task-planning'
 
 interface BookmarkSyncState { session?: number; syncing: boolean; error: string; conflicts: number; lastSynced: number; retry: () => Promise<void> }
 interface NotesSyncState {
@@ -203,7 +203,7 @@ const versions = computed(() => {
                   <li v-for="task in project.tasks" :key="task.id">
                     {{ task.title }} · {{ task.completed ? t('todos.completed') : t('todos.pending') }}
                     <time v-if="task.completedOn" :datetime="task.completedOn"> · {{ t('todos.completedOn', { date: formatDateKey(task.completedOn) }) }}</time>
-                    <time v-if="taskDate(task)" :datetime="taskDate(task) ?? undefined"> · {{ formatDateKey(taskDate(task) ?? '') }}</time>
+                    <time v-if="task.dueDate" :datetime="task.dueDate"> · {{ formatDateKey(task.dueDate) }}</time>
                     <p v-if="task.description" class="task-description">{{ task.description }}</p>
                     <ul v-if="task.plan?.checklist.length">
                       <li v-for="item in task.plan.checklist" :key="item.id">{{ item.title }} · {{ item.completed ? t('todos.completed') : t('todos.pending') }}</li>

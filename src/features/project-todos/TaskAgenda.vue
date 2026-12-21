@@ -8,14 +8,13 @@ import { Checkbox, EmptyState, IconButton, SurfacePanel, vTooltip } from '../../
 import TaskDeleteButton from './TaskDeleteButton.vue'
 import TaskDates from './TaskDates.vue'
 import TodoCardGrid from './TodoCardGrid.vue'
-import { inboxProjectId, localDate, localDateAfter, planProgress, projectDisplayName, rescheduleTaskCommand, taskDate, todayTaskSection, useTaskClock } from './task-planning'
+import { inboxProjectId, localDate, localDateAfter, planProgress, projectDisplayName, rescheduleTaskCommand, todayTaskSection, useTaskClock } from './task-planning'
 
 const props = defineProps<{
   view: 'today' | 'inbox' | 'upcoming' | 'search'
   query?: string
   projects: TodoProject[]
   busy: boolean
-  supportsPlanning: boolean
   save: (command: ProjectTodoCommand, successText?: string) => Promise<string>
 }>()
 const emit = defineEmits<{ openTask: [project: TodoProject, task: ProjectTask]; deleteTask: [project: TodoProject, task: ProjectTask]; returnFocus: [] }>()
@@ -43,7 +42,7 @@ const sections = computed(() => {
         if (task.completed) completed.push(row)
         else inbox.push(row)
       } else if (!task.completed && props.view === 'upcoming') {
-        const date = taskDate(task)
+        const date = task.dueDate
         if (date && date > today.value && date <= limit) {
           const rows = upcoming.get(date)
           if (rows) rows.push(row)
@@ -58,7 +57,7 @@ const sections = computed(() => {
   }
   if (props.view === 'search') return matches.length ? [{ id: 'matches', label: t('todos.matches'), rows: matches }] : []
   if (props.view === 'upcoming') return [...upcoming.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, rows]) => ({ id: date, label: date, rows }))
-  overdue.sort((a, b) => (taskDate(a.task) ?? '').localeCompare(taskDate(b.task) ?? ''))
+  overdue.sort((a, b) => (a.task.dueDate ?? '').localeCompare(b.task.dueDate ?? ''))
   return (props.view === 'today'
     ? [{ id: 'overdue', label: t('todos.overdue'), rows: overdue }, { id: 'scheduled', label: t('todos.todaySection'), rows: scheduled }]
     : [{ id: 'inbox', label: t('todos.unsorted'), rows: inbox }, { id: 'completed', label: t('todos.completed'), rows: completed }])
@@ -100,8 +99,7 @@ function complete(project: TodoProject, task: ProjectTask, event: MouseEvent) {
 }
 
 function quickPlanAction(section: string, task: ProjectTask) {
-  if (!props.supportsPlanning) return
-  const date = taskDate(task)
+  const date = task.dueDate
   if (section === 'inbox' && (!date || date > today.value)) return 'today'
   if (section === 'scheduled' && date === today.value) return 'tomorrow'
 }
@@ -152,7 +150,7 @@ defineExpose({ focusTask })
               :label="t(quickPlanAction(section.id, task) === 'tomorrow' ? 'todos.planTomorrowLabel' : 'todos.planTodayLabel', { title: task.title })" @click="quickPlan(section.id, project, task, $event)" />
             <TaskDeleteButton v-if="!project.archived" :title="task.title" :busy="busy" @request="emit('deleteTask', project, task)" />
           </div>
-          <div v-if="progress || task.completedOn || taskDate(task)" class="agenda-meta">
+          <div v-if="progress || task.completedOn || task.dueDate" class="agenda-meta">
             <span v-if="progress" :aria-label="t('todos.checklistProgress', { progress })">{{ progress }}</span>
             <TaskDates :task="task" :overdue="section.id === 'overdue'" />
           </div>

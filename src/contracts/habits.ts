@@ -10,13 +10,6 @@ export interface HabitGoal {
 export interface HabitRecord { id: string; date: string; amount: number }
 export interface Habit extends HabitGoal { id: string; records: HabitRecord[] }
 
-export interface HabitBoard { revision: number; habits: Habit[] }
-export interface HabitsCloudApi {
-  delta: HabitDeltaApi
-  load: () => Promise<HabitBoard>
-  save: (revision: number, habits: Habit[]) => Promise<{ status: 'saved' | 'conflict'; board: HabitBoard }>
-}
-
 export type HabitCloudChange =
   | { type: 'goal'; habitId: string; value: (HabitGoal & { position: number }) | null }
   | { type: 'record'; habitId: string; recordId: string; value: Omit<HabitRecord, 'id'> | null }

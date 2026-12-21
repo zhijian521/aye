@@ -154,11 +154,6 @@ export function applyProjectTodoCommand(projects: TodoProject[], command: Projec
   }
   if (!project) throw new Error(t('errors.project_not_found'))
   switch (command.type) {
-    case 'project.rename':
-      if (project.archived) throw new Error(t('errors.project_archived_edit'))
-      if (project.title === command.title) return false
-      project.title = command.title
-      return true
     case 'project.edit':
       if (project.archived) throw new Error(t('errors.project_archived_edit'))
       if (project.title === command.title && (command.description ?? project.description ?? '') === (project.description ?? '')
@@ -186,6 +181,20 @@ export function applyProjectTodoCommand(projects: TodoProject[], command: Projec
       ordered.splice(command.index, 0, project)
       positions.forEach((position, index) => { projects[position] = ordered[index] })
       return true
+    }
+  }
+}
+
+export function validateWebBoard(value: LocalProjectBoard) {
+  if (!value || !Number.isSafeInteger(value.revision) || value.revision < 0 || !Array.isArray(value.projects)) throw new Error('invalid_board')
+  const ids = new Set<string>()
+  for (const project of value.projects) {
+    if (!project?.id || !project.title || ids.has(project.id) || !Array.isArray(project.tasks)) throw new Error('invalid_project')
+    ids.add(project.id)
+    const seen = new Set<string>()
+    for (const task of project.tasks) {
+      if (!task?.id || !task.title || seen.has(task.id) || typeof task.completed !== 'boolean') throw new Error('invalid_task')
+      seen.add(task.id)
     }
   }
 }

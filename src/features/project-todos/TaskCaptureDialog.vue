@@ -11,7 +11,6 @@ import { inboxProjectId, localDate, localDateAfter, taskCaptureTitleKeys, taskLi
 
 const props = defineProps<{
   busy: boolean
-  supportsPlanning: boolean
   destinations: { value: string; label: string }[]
   save: (command: ProjectTodoCommand) => Promise<string>
 }>()
@@ -68,7 +67,7 @@ function openCapture(target: CaptureTarget, projectId = inboxProjectId, date = '
 }
 
 function show(target: CaptureView) { openCapture(target) }
-function showCalendarDay(date: string) { if (props.supportsPlanning) openCapture('calendar', inboxProjectId, date) }
+function showCalendarDay(date: string) { openCapture('calendar', inboxProjectId, date) }
 function showProject(projectId: string) { openCapture('project', projectId) }
 function discardProject(projectId: string) { drafts.delete(`project:${projectId}`) }
 
@@ -106,7 +105,7 @@ async function submit() {
     return
   }
   const description = current.description.trim()
-  const plan = taskPlan(null, [], link || null)
+  const plan = taskPlan([], link || null)
   const key = JSON.stringify([title, projectId, plan, date, description])
   const id = current.attempt?.key === key ? current.attempt.id : createProjectTodoId()
   current.date = date

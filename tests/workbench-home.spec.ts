@@ -89,8 +89,19 @@ for (const desktop of [true, false]) {
     { tag: ['@home', '@home.shortcuts', '@bookmarks', '@home.composer'] }, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     if (desktop) await useDesktopShell(page)
-    await page.addInitScript(items => localStorage.setItem('aye.workbench.bookmarks', JSON.stringify(items)),
-      Array.from({ length: 24 }, (_, index) => ({ id: randomUUID(), title: `书签 ${index}`, url: `https://example.org/${index}` })))
+    await page.goto('/')
+    await page.evaluate(items => new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('aye.bookmarks', 1)
+      open.onupgradeneeded = () => open.result.createObjectStore('lists')
+      open.onerror = () => reject(open.error)
+      open.onsuccess = () => {
+        const db = open.result
+        const tx = db.transaction('lists', 'readwrite')
+        tx.objectStore('lists').put({ bookmarks: items, pending: [] }, 'guest')
+        tx.oncomplete = () => { db.close(); resolve() }
+        tx.onabort = () => { db.close(); reject(tx.error) }
+      }
+    }), Array.from({ length: 24 }, (_, index) => ({ id: randomUUID(), title: `书签 ${index}`, url: `https://example.org/${index}` })))
     await page.route('**/api/v1/bookmark-icon?*', route => route.abort())
     await page.goto('/')
     const dashboard = home(page)
@@ -407,7 +418,7 @@ test('home includes all tasks completed today alongside the pending preview', { 
   const board: ProjectBoard = {
     revision: 1,
     projects: [{ id: randomUUID(), title: '项目', archived: false, tasks: [
-      task('明天计划但今天截止', { dueDate: '2026-12-09', plan: { date: '2026-12-10', checklist: [], link: null } }),
+      task('明天的待办', { dueDate: '2026-12-10' }),
       task('今天完成且没有计划日', { completed: true, completedOn: '2026-12-09' }),
       ...Array.from({ length: 6 }, (_, index) => task(index === 0 ? longTitle : `待处理 ${index + 1}`, { dueDate: '2026-12-09' })),
       task('今天完成且明天到期', { completed: true, completedOn: '2026-12-09', dueDate: '2026-12-10' }),
@@ -550,7 +561,7 @@ test('desktop sign-out keeps synced data editable offline and only the original 
       if (req.mode === 'account') selected = req.origin === origin ? req.user : 'guest'
       if (req.mode === 'local' || (req.mode === 'resume' && req.origin !== origin)) selected = 'guest'
       return { id: selected, lease: selected, owner: selected === 'guest' ? null : JSON.stringify([origin, selected]),
-        settings: selected === 'alice' ? { todos: true } : {}, imported: ['board'] }
+        settings: selected === 'alice' ? { todos: true } : {} }
     }
     if (req.lease !== selected) throw new Error('changed')
     const key = selected + '/' + req.kind
@@ -712,7 +723,7 @@ for (const paused of [true, false]) test('desktop service change protects notes 
     }
     if (req.op === 'select') {
       local = req.mode === 'local'
-      return { id: local ? 'guest' : 'alice', lease: req.mode, owner: local ? null : owner, settings: local ? {} : { paused, bookmarks: false, todos: false, habits: false }, imported: ['board'] }
+      return { id: local ? 'guest' : 'alice', lease: req.mode, owner: local ? null : owner, settings: local ? {} : { paused, bookmarks: false, todos: false, habits: false } }
     }
     if (req.op === 'readObject') return req.kind === 'notes' && !local ? { version: 1, data: notes } : null
     if (req.op === 'writeObject') {
@@ -875,7 +886,7 @@ test('home bookmarks import, open, edit, delete and reorder without a separate s
   await expect(list.locator('.bookmark-tile:focus')).toHaveCount(1)
 })
 
-test('bookmarks migrate once, sync on another device, replay after reconnect, and stay account scoped', { tag: '@bookmarks' }, async ({ page, browser }) => {
+test('guest bookmarks import once, sync on another device, replay after reconnect, and stay account scoped', { tag: '@bookmarks' }, async ({ page, browser }) => {
   const remote = new Map<string, Map<string, Bookmark>>()
   const nested: Bookmark = {
     id: randomUUID(), title: '跨设备目录书签', url: 'https://example.com/nested', folderPath: ['工具', '参考'],
@@ -922,13 +933,9 @@ test('bookmarks migrate once, sync on another device, replay after reconnect, an
   try {
     await mock(page.context())
     await mock(second)
-    await page.addInitScript(({ id }) => {
-      if (!localStorage.getItem('aye.workbench.bookmarks')) {
-        localStorage.setItem('aye.workbench.bookmarks', JSON.stringify([{ id, title: '旧书签', url: 'https://example.com/old' }]))
-      }
-    }, { id: randomUUID() })
     await page.goto('/')
-    const original = bookmarks(page).getByRole('button', { name: '旧书签', exact: true })
+    await addBookmark(page, '访客书签')
+    const original = bookmarks(page).getByRole('button', { name: '访客书签', exact: true })
     await expect(original).toBeVisible()
     await signIn(page, 'alice')
     await expect.poll(() => remote.get('a')?.size).toBe(2)
@@ -938,7 +945,7 @@ test('bookmarks migrate once, sync on another device, replay after reconnect, an
     const other = await second.newPage()
     await other.goto('/')
     await signIn(other, 'alice')
-    await expect(bookmarks(other).getByRole('button', { name: '旧书签', exact: true })).toBeVisible()
+    await expect(bookmarks(other).getByRole('button', { name: '访客书签', exact: true })).toBeVisible()
     await expect(bookmarks(other).getByRole('button', { name: '跨设备目录书签', exact: true })).toBeVisible()
     await page.route('**/api/v1/bookmarks', route => route.abort())
     await addBookmark(page, '离线新增')
@@ -948,11 +955,11 @@ test('bookmarks migrate once, sync on another device, replay after reconnect, an
     await page.keyboard.press('ArrowLeft')
     await page.keyboard.press('Space')
     await expect(bookmarks(page).getByRole('list').getByRole('button').first()).toHaveText('离线新增')
-    await bookmarks(page).getByRole('button', { name: '旧书签', exact: true }).click({ button: 'right' })
+    await bookmarks(page).getByRole('button', { name: '访客书签', exact: true }).click({ button: 'right' })
     await page.getByRole('menuitem', { name: '删除书签' }).press('Enter')
     const deleteDialog = page.getByRole('dialog', { name: '删除书签' })
     await deleteDialog.getByRole('button', { name: '删除书签', exact: true }).press('Enter')
-    await expect(bookmarks(page).getByRole('button', { name: '旧书签', exact: true })).toBeHidden()
+    await expect(bookmarks(page).getByRole('button', { name: '访客书签', exact: true })).toBeHidden()
     await expect(bookmarks(page).getByText('书签暂未同步，重连后会重试。')).toBeVisible()
     await expect(original).toBeHidden()
     await expect(page.locator('.workspace-sync-text')).toHaveText('书签未同步')
@@ -963,7 +970,7 @@ test('bookmarks migrate once, sync on another device, replay after reconnect, an
     await other.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect(bookmarks(other).getByRole('button', { name: '离线新增', exact: true })).toBeVisible()
     await expect(bookmarks(other).getByRole('list').getByRole('button').first()).toHaveText('离线新增')
-    await expect(bookmarks(other).getByRole('button', { name: '旧书签', exact: true })).toBeHidden()
+    await expect(bookmarks(other).getByRole('button', { name: '访客书签', exact: true })).toBeHidden()
 
     await page.getByRole('button', { name: '我的账号：alice' }).press('Enter')
     await page.getByRole('button', { name: '退出登录' }).press('Enter')

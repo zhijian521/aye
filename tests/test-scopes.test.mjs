@@ -182,7 +182,6 @@ test('habit protocol changes select both the browser and server checks', () => {
     'src/contracts/habits.ts',
     'server/src/modules/habits/routes.ts',
     'server/src/modules/habits/schema.ts',
-    'server/src/modules/habits/changes.ts',
     'server/src/modules/habits/repository.ts',
     'server/tests/fixtures/habit-delta.json',
     'server/tests/habit-contract.test.mjs',

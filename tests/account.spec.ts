@@ -195,7 +195,7 @@ test('桌面仅向原服务发送加密凭据，切换服务后忽略迟到的�
   expect(operations.filter(op => op === 'me')).toHaveLength(1)
 })
 
-test('桌面开发代理恢复旧网页会话，再用原生会话登录并重启', { tag: ['@account', '@account.auth'] }, async ({ page, baseURL }) => {
+test('桌面开发代理忽略网页会话，只恢复原生登录', { tag: ['@account', '@account.auth'] }, async ({ page, baseURL }) => {
   test.skip(process.env.AYE_E2E_DEV !== '1', '只有开发版桌面提供同源代理')
   const operations: string[] = []
   const protectedToken = [16, 20, 39]
@@ -210,9 +210,8 @@ test('桌面开发代理恢复旧网页会话，再用原生会话登录并重�
     return { status: 503, data: {} }
   })
   await page.addInitScript(({ sessionKey, browserSession }) => {
-    if (!sessionStorage.getItem('legacy')) {
+    if (!localStorage.getItem(sessionKey)) {
       localStorage.setItem(sessionKey, JSON.stringify({ origin: location.origin, browserSession }))
-      sessionStorage.setItem('legacy', '1')
     }
     Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: {
       metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
@@ -224,14 +223,14 @@ test('桌面开发代理恢复旧网页会话，再用原生会话登录并重�
     } })
   }, { sessionKey, browserSession })
   await mockIdleWorkspace(page)
-  await page.route('**/api/v1/me', route => route.fulfill({ json: { user: reader } }))
-  await page.route('**/api/v1/logout', route => route.fulfill({ json: { ok: true } }))
-  await page.goto('/')
-  await page.getByRole('button', { name: '我的账号：读者' }).click()
-  await page.getByRole('button', { name: '退出登录' }).click()
-  await expect(page.getByText('未登录', { exact: true })).toBeVisible()
-  expect(operations).not.toContain('me')
+  const browserRequests: string[] = []
+  await page.route('**/api/v1/me', route => {
+    browserRequests.push(route.request().method())
+    return route.fulfill({ json: { user: reader } })
+  })
   await loginReader(page)
+  expect(browserRequests).toEqual([])
+  expect(operations).not.toContain('me')
   expect(operations).toContain('login')
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), sessionKey)).toEqual({ origin: baseURL, protectedToken })
   await page.reload()

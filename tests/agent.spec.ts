@@ -841,6 +841,7 @@ test('model service validates locally, tests on demand and reopens with an opaqu
   await expect(panel).not.toContainText('已保存密钥。留空沿用，填写可替换。')
   for (const width of [minimumViewport.width, 1280]) {
     await page.setViewportSize({ width, height: minimumViewport.height })
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     const boxes = await Promise.all([name.boundingBox(), url.boundingBox(), password.boundingBox()])
     const [nameBox, urlBox, keyBox] = boxes
     if (!nameBox || !urlBox || !keyBox) throw new Error('Expected all provider inputs to be visible')

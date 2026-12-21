@@ -136,7 +136,6 @@ function clearSearch() {
 const projects = computed(() => visibleProjects.value.filter(project => !project.archived && project.id !== inboxProjectId))
 const archives = computed(() => board.value?.projects.filter(project => project.archived) ?? [])
 const activeDestinations = computed(() => [{ value: inboxProjectId, label: t('todos.inbox') }, ...projects.value.map(({ id, title }) => ({ value: id, label: title }))])
-const supportsPlanning = computed(() => isLocal.value || board.value?.supportsPlanning === true)
 
 watch([props.sync.session, () => props.sync.workspace?.current.value], () => {
   archiveOpen.value = false
@@ -171,8 +170,7 @@ function confirmation(command: ProjectTodoCommand) {
     case 'task.edit': return t('todos.saved')
     case 'task.complete': return command.completed ? t('todos.completedToast') : t('todos.reopened')
     case 'project.create': return t('todos.projectCreated')
-    case 'project.edit':
-    case 'project.rename': return t('todos.projectSaved')
+    case 'project.edit': return t('todos.projectSaved')
     case 'project.archive': return command.archived ? t('todos.projectArchived') : t('todos.projectRestored')
     case 'project.reorder': return t('todos.projectReordered')
     case 'project.delete': return t('todos.projectDeleted')
@@ -369,7 +367,7 @@ function focusBoard() {
     </InlineNotice>
 
     <TodoCalendar v-if="calendar" ref="todoCalendar" :projects="visibleProjects" :busy="busy" :ready="!!board" :loading="loading || syncState.kind === 'checking'"
-      :supports-planning="supportsPlanning" :messages="messages" :save="saveFromList" @add="captureDialog?.showCalendarDay($event)"
+      :messages="messages" :save="saveFromList" @add="captureDialog?.showCalendarDay($event)"
       @open-task="(project, task) => editorDialog?.openTask(project, task)" />
     <template v-else>
       <div ref="toolbar" class="todo-toolbar">
@@ -381,10 +379,10 @@ function focusBoard() {
         </div>
       </div>
       <div ref="content" class="todo-view-content">
-        <TaskAgenda v-if="board && searching" ref="taskAgenda" key="search" view="search" :query="search" :projects="visibleProjects" :busy="busy" :supports-planning="supportsPlanning" :save="saveFromList"
+        <TaskAgenda v-if="board && searching" ref="taskAgenda" key="search" view="search" :query="search" :projects="visibleProjects" :busy="busy" :save="saveFromList"
           @open-task="(project, task) => editorDialog?.openTask(project, task)" @delete-task="requestRemoval" @return-focus="focusSearch" />
         <TaskAgenda ref="taskAgenda" v-else-if="board && (view === 'today' || view === 'inbox' || view === 'upcoming')" :key="view" :view="view" :projects="visibleProjects"
-          :busy="busy" :supports-planning="supportsPlanning" :save="saveFromList" @open-task="(project, task) => editorDialog?.openTask(project, task)" @delete-task="requestRemoval"
+          :busy="busy" :save="saveFromList" @open-task="(project, task) => editorDialog?.openTask(project, task)" @delete-task="requestRemoval"
           @return-focus="focusSelectedView" />
         <ProjectBoardView v-else-if="board && view === 'projects'" ref="projectBoard" :projects="projects" :archives="archives"
           :busy="busy" :messages="messages" :save="save" @add="captureDialog?.showProject($event)" @edit="editorDialog?.openProject($event)"
@@ -393,7 +391,7 @@ function focusBoard() {
       </div>
     </template>
 
-    <TaskCaptureDialog ref="captureDialog" :busy="busy" :supports-planning="supportsPlanning"
+    <TaskCaptureDialog ref="captureDialog" :busy="busy"
       :destinations="activeDestinations" :save="save" />
     <TodoArchiveDialog v-model:open="archiveOpen" :sync="sync" :open-external="openExternal" />
     <TodoEditorDialog ref="editorDialog" :board="board" :session="sync.session.value" :active-destinations="activeDestinations"

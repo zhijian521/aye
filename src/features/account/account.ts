@@ -7,7 +7,7 @@ import { AccountHttpError, AccountNetworkError } from '../../contracts/account-s
 import type { AccountOperation, AccountServiceRequest, AccountServiceTransport } from '../../contracts/account-service'
 import type { ProviderCloudApi } from '../../contracts/agent-provider'
 import type { Bookmark, BookmarksApi } from '../../contracts/bookmarks'
-import type { HabitsCloudApi } from '../../contracts/habits'
+import type { HabitDeltaApi } from '../../contracts/habits'
 import type { NoteRecoveryApi, NotesCloudApi } from '../../contracts/notes'
 import type { ProjectBoard, ProjectTask, ProjectTodosArchiveApi, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TaskPlan, TodoArchivePage, TodoArchiveStats, TodoProject } from '../../contracts/project-todos'
 
@@ -28,7 +28,6 @@ const operations = {
   readTodoArchive: ['GET', 'project-todos/archive'], readTodoArchiveStats: ['GET', 'project-todos/archive/stats'],
   readTodoArchiveDetail: ['GET', 'project-todos/archive/detail'],
   archiveCompletedTodos: ['POST', 'project-todos/archive'], restoreArchivedTodo: ['POST', 'project-todos/archive/restore'],
-  readHabits: ['GET', 'habits'], updateHabits: ['POST', 'habits'],
   readHabitChanges: ['GET', 'habits/changes'], updateHabitChanges: ['POST', 'habits/changes'],
   createNoteRecovery: ['POST', 'notes/recovery/create'], openNoteRecovery: ['POST', 'notes/recovery/open'],
   readNotesCatalog: ['GET', 'notes/catalog'], readNoteBody: ['GET', 'notes/body'],
@@ -64,7 +63,7 @@ function readIdentity(value: unknown): Identity {
 }
 
 function isTaskPlan(plan: TaskPlan | null) {
-  return plan && (plan.date === null || typeof plan.date === 'string') && (plan.link === null || typeof plan.link === 'string')
+  return plan && (plan.link === null || typeof plan.link === 'string')
     && Array.isArray(plan.checklist) && plan.checklist.every(item => item && typeof item.id === 'string'
       && typeof item.title === 'string' && typeof item.completed === 'boolean')
 }
@@ -175,7 +174,6 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
   // 桌面开发版也由原生端核验身份，仍通过 Vite 代理访问本机服务。
   const native = () => !!(transport && (serviceOrigin.value || sameOrigin))
   let credential: Credential | undefined = available.value ? readSession(workspaceOrigin.value, native()) : undefined
-  if (!credential && native() && !serviceOrigin.value) credential = readSession(workspaceOrigin.value, false)
   let rolling = !!credential
   let checking: { generation: number; active: boolean } | undefined
   let nextActivity = 0
@@ -222,7 +220,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     if (!request.origin && !sameOrigin) throw new Error(t('account.configureServer'))
     let response: Awaited<ReturnType<AccountServiceTransport>>
     try {
-      response = transport && !request.browserSession
+      response = transport
         ? await transport({ ...request, origin: request.origin || window.location.origin })
         : await requestWeb(request)
     } catch (error) {
@@ -245,7 +243,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     }
     if (status === 404 && operation === 'exchangeTodos') throw new AccountHttpError(status, t('todos.archiveUnavailable'))
     if (status === 404 && operation === 'readProjectTodos') throw new AccountHttpError(status, t('account.tasksUnsupported'))
-    if (status === 404 && operation === 'readHabits') throw new Error(t('account.habitsUnsupported'))
+    if (status === 404 && (operation === 'readHabitChanges' || operation === 'updateHabitChanges')) throw new Error(t('account.habitsUnsupported'))
     if (status === 404 && (operation === 'createNoteRecovery' || operation === 'openNoteRecovery'))
       throw new Error(t('notes.recoveryDisabled'))
     if (status === 404 && operation === 'readNotesCatalog') throw new Error(t('account.notesUnsupported'))
@@ -338,14 +336,10 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
       return { status: result.status, board: readProjectBoard(result.board) }
     },
   }
-  function habits(generation: number): HabitsCloudApi {
+  function habits(generation: number): HabitDeltaApi {
     return {
-      delta: {
-        read: query => request('readHabitChanges', query, generation),
-        write: (revision, changes) => request('updateHabitChanges', { body: { revision, changes } }, generation),
-      },
-      load: () => request('readHabits', {}, generation),
-      save: (revision, habits) => request('updateHabits', { body: { revision, habits } }, generation),
+      read: query => request('readHabitChanges', query, generation),
+      write: (revision, changes) => request('updateHabitChanges', { body: { revision, changes } }, generation),
     }
   }
   function noteRecovery(generation: number): NoteRecoveryApi {

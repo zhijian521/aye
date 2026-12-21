@@ -53,14 +53,14 @@ test('calendar and list share capture, edits, completion and the selected task d
   await expect(calendar.getByRole('button', { name: '校对周报', exact: true })).toBeVisible()
 })
 
-test('calendar long press moves a legacy task once and clears its old dates', async ({ page }) => {
+test('calendar long press moves one task and preserves its checklist and link', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await page.addInitScript(() => localStorage.setItem('aye.project-todos.view', 'upcoming'))
   await page.goto('/')
-  const board = { revision: 1, projects: [{ id: '00000000-0000-4000-8000-000000000010', title: '旧版项目', archived: false, tasks: [
-    { id: '00000000-0000-4000-8000-000000000011', title: '拖拽调整日期', description: '', dueDate: '2026-12-11', completed: false,
-      plan: { date: '2026-12-08', link: 'https://example.com', checklist: [
+  const board = { revision: 1, projects: [{ id: '00000000-0000-4000-8000-000000000010', title: '日历项目', archived: false, tasks: [
+    { id: '00000000-0000-4000-8000-000000000011', title: '拖拽调整日期', description: '', dueDate: '2026-12-08', completed: false,
+      plan: { link: 'https://example.com', checklist: [
         { id: '00000000-0000-4000-8000-000000000012', title: '核对清单', completed: true },
       ] } },
   ] }] }
@@ -119,14 +119,14 @@ test('calendar long press moves a legacy task once and clears its old dates', as
   await expect(calendar.locator('.calendar-task')).toHaveCount(0)
 })
 
-test('legacy account service allows dragging a deadline-only task', async ({ page }) => {
+test('dragging an account task changes only its date', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await mockIdleWorkspace(page)
   const projectId = '00000000-0000-4000-8000-000000000010'
   const taskId = '00000000-0000-4000-8000-000000000011'
-  let board = { revision: 1, projects: [{ id: projectId, title: '旧版项目', archived: false, tasks: [
-    { id: taskId, title: '旧服务待办', description: '保留说明', dueDate: '2026-12-08', completed: false },
+  let board = { revision: 1, projects: [{ id: projectId, title: '日历项目', archived: false, tasks: [
+    { id: taskId, title: '云端待办', description: '保留说明', dueDate: '2026-12-08', completed: false },
   ] }] }
   await page.route('**/api/v1/login', route => route.fulfill({
     json: { token: 'a'.repeat(43), user: { id: 'member', username: 'reader', nickname: '读者', role: 'member' } },
@@ -135,7 +135,7 @@ test('legacy account service allows dragging a deadline-only task', async ({ pag
     if (route.request().method() === 'GET') return route.fulfill({ json: board })
     const request = route.request().postDataJSON()
     expect(request).toEqual({ revision: 1, command: {
-      type: 'task.edit', projectId, id: taskId, title: '旧服务待办', description: '保留说明', dueDate: '2026-12-10',
+      type: 'task.edit', projectId, id: taskId, title: '云端待办', description: '保留说明', dueDate: '2026-12-10',
     } })
     board = { ...board, revision: 2, projects: [{ ...board.projects[0], tasks: [
       { ...board.projects[0].tasks[0], dueDate: '2026-12-10' },
@@ -152,7 +152,7 @@ test('legacy account service allows dragging a deadline-only task', async ({ pag
   await page.getByRole('button', { name: '日历', exact: true }).click()
 
   const calendar = page.getByRole('region', { name: '个人日历' })
-  const task = calendar.getByRole('listitem', { name: '调整待办日期：旧服务待办' })
+  const task = calendar.getByRole('listitem', { name: '调整待办日期：云端待办' })
   await expect(task).toBeVisible()
   const from = (await task.boundingBox())!
   const to = (await calendar.locator('[data-drop-date="2026-12-10"]').boundingBox())!
@@ -161,7 +161,7 @@ test('legacy account service allows dragging a deadline-only task', async ({ pag
   await page.waitForTimeout(350)
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 })
   await page.mouse.up()
-  await expect(calendar.locator('[data-drop-date="2026-12-10"]').getByRole('button', { name: '旧服务待办', exact: true })).toBeVisible()
+  await expect(calendar.locator('[data-drop-date="2026-12-10"]').getByRole('button', { name: '云端待办', exact: true })).toBeVisible()
 })
 
 test('calendar keyboard rescheduling moves by day or week and keeps task focus', async ({ page }) => {
@@ -285,7 +285,7 @@ test('calendar previews signed-in completion and rolls back when rejected', asyn
   await mockIdleWorkspace(page)
   const projectId = '00000000-0000-4000-8000-000000000001'
   const task = { id: '00000000-0000-4000-8000-000000000003', title: '云端待办', description: '', completed: false, dueDate: '2026-12-08' }
-  const board = { revision: 1, supportsPlanning: true, supportsTaskCompletionDate: true,
+  const board = { revision: 1,
     projects: [{ id: projectId, title: '收件箱', archived: false, tasks: [task] }] }
   let release!: () => void
   const response = new Promise<void>(resolve => { release = resolve })

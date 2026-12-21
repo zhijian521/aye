@@ -44,18 +44,6 @@ pub struct CharacterDraft {
     metrics: Vec<Metric>,
     equipment: Vec<Asset>,
     pets: Vec<Asset>,
-    // 兼容旧档案、成长快照和备份。归档标记不再写出，也不参与版本比对。
-    #[serde(
-        default,
-        rename = "archived",
-        skip_serializing,
-        deserialize_with = "ignore_archive"
-    )]
-    legacy_archive: (),
-}
-
-fn ignore_archive<'de, D: serde::Deserializer<'de>>(input: D) -> std::result::Result<(), D::Error> {
-    bool::deserialize(input).map(drop)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -450,7 +438,6 @@ mod tests {
             metrics: Vec::new(),
             equipment: Vec::new(),
             pets: Vec::new(),
-            legacy_archive: (),
         }
     }
 
@@ -480,19 +467,11 @@ mod tests {
     }
 
     #[test]
-    fn old_archive_flags_do_not_hide_profiles_or_change_revisions() {
-        let role = draft(Some(99));
-        let mut raw = serde_json::to_value(&role).unwrap();
+    fn removed_archive_flag_is_not_a_profile_field() {
+        let mut raw = serde_json::to_value(draft(Some(99))).unwrap();
         assert!(raw.get("archived").is_none());
-        for archived in [true, false] {
-            raw["archived"] = serde_json::json!(archived);
-            let loaded: CharacterDraft = serde_json::from_value(raw.clone()).unwrap();
-            assert_eq!(loaded, role);
-            assert!(serde_json::to_value(loaded)
-                .unwrap()
-                .get("archived")
-                .is_none());
-        }
+        raw["archived"] = serde_json::json!(true);
+        assert!(serde_json::from_value::<CharacterDraft>(raw).is_err());
     }
 
     #[test]

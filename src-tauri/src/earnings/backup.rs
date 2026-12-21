@@ -24,8 +24,7 @@ struct Backup {
     quick_presets: HashMap<String, String>,
     quick_items: Vec<activity::QuickItem>,
     point_cards: activity::CardMonth,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    role_links: Option<Vec<links::RoleLink>>,
+    role_links: Vec<links::RoleLink>,
 }
 
 fn export(db: &mut Connection) -> Result<String> {
@@ -39,27 +38,14 @@ fn export(db: &mut Connection) -> Result<String> {
     let mut entries = list_range(&tx, FIRST_DAY, LAST_DAY, false)?;
     // 恢复时按从早到晚插入，保留同一天流水的展示次序。
     entries.reverse();
-    let role_links = links::list(&tx)?;
     let backup = Backup {
         format: BACKUP_FORMAT.into(),
-        version: if !role_links.is_empty() {
-            BACKUP_VERSION
-        } else if entries.iter().any(|entry| {
-            entry.revision > 0
-                || entry
-                    .quick
-                    .as_ref()
-                    .is_some_and(|quick| !quick.split_role_ids.is_empty())
-        }) {
-            2
-        } else {
-            1
-        },
+        version: BACKUP_VERSION,
         entries,
         quick_presets,
         quick_items: activity::list_items(&tx)?,
         point_cards: activity::read_cards(&tx, FIRST_DAY, LAST_DAY)?,
-        role_links: (!role_links.is_empty()).then_some(role_links),
+        role_links: links::list(&tx)?,
     };
     let text = serde_json::to_string(&backup).map_err(|_| LedgerError::StorageUnavailable)?;
     if text.len() > MAX_BACKUP_BYTES {
@@ -73,10 +59,7 @@ fn restore(db: &mut Connection, text: &str) -> Result<()> {
         return Err(LedgerError::BackupTooLarge);
     }
     let mut backup: Backup = serde_json::from_str(text).map_err(|_| LedgerError::InvalidBackup)?;
-    if backup.format != BACKUP_FORMAT
-        || !(1..=BACKUP_VERSION).contains(&backup.version)
-        || (backup.version == 3) != backup.role_links.is_some()
-    {
+    if backup.format != BACKUP_FORMAT || backup.version != BACKUP_VERSION {
         return Err(LedgerError::InvalidBackup);
     }
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -85,7 +68,7 @@ fn restore(db: &mut Connection, text: &str) -> Result<()> {
         DELETE FROM point_card_roles; DELETE FROM quick_items;",
     )?;
     activity::restore_cards(&tx, backup.point_cards)?;
-    for link in backup.role_links.unwrap_or_default() {
+    for link in backup.role_links {
         if !valid_id(&link.role_id) || !valid_id(&link.character_id) {
             return Err(LedgerError::InvalidBackup);
         }
@@ -153,7 +136,7 @@ mod tests {
 
     fn fixture() -> Value {
         json!({
-            "format": "aye-earnings", "version": 1,
+            "format": "aye-earnings", "version": 3, "roleLinks": [],
             "entries": [
                 { "id": "manual", "occurredOn": "2024-02-29", "direction": "expense", "amountCoins": 15, "note": "demo" },
                 { "id": "quick", "occurredOn": "2024-02-29", "direction": "income", "amountCoins": 100, "note": "",
@@ -175,10 +158,9 @@ mod tests {
     }
 
     #[test]
-    fn link_backup_preserves_missing_external_profiles_rejects_invalid_links_and_resets_on_v1() {
+    fn link_backup_preserves_external_profiles_and_rejects_invalid_links_or_versions() {
         let mut db = super::super::open(Path::new(":memory:")).unwrap();
         let mut data = fixture();
-        data["version"] = json!(3);
         data["roleLinks"] = json!([{"roleId":"role","characterId":"external"}]);
         restore(&mut db, &data.to_string()).unwrap();
         let before = export(&mut db).unwrap();
@@ -196,6 +178,15 @@ mod tests {
             );
             assert_eq!(export(&mut db).unwrap(), before);
         }
+        for version in [1, 2] {
+            let mut old = fixture();
+            old["version"] = json!(version);
+            assert_eq!(
+                restore(&mut db, &old.to_string()),
+                Err(LedgerError::InvalidBackup)
+            );
+            assert_eq!(export(&mut db).unwrap(), before);
+        }
         restore(&mut db, &fixture().to_string()).unwrap();
         assert!(links::list(&db).unwrap().is_empty());
     }
@@ -204,7 +195,6 @@ mod tests {
     fn round_trips_revised_split_receipt_without_losing_roles() {
         let mut db = super::super::open(Path::new(":memory:")).unwrap();
         let mut snapshot = fixture();
-        snapshot["version"] = json!(2);
         snapshot["entries"][1]["revision"] = json!(1);
         snapshot["entries"][1]["quick"]
             .as_object_mut()
@@ -217,7 +207,7 @@ mod tests {
             .push(json!({"id":"other","name":"Other"}));
         restore(&mut db, &snapshot.to_string()).unwrap();
         let payload: Value = serde_json::from_str(&export(&mut db).unwrap()).unwrap();
-        assert_eq!(payload["version"], 2);
+        assert_eq!(payload["version"], BACKUP_VERSION);
         assert_eq!(
             payload["entries"][1]["quick"]["splitRoleIds"],
             json!(["role", "other"])

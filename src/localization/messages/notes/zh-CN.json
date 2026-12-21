@@ -109,7 +109,7 @@
   "notes.invalidNodeType": "笔记节点类型或正文校验值不正确。",
   "notes.invalidUnicode": "正文含无效的 Unicode 字符。",
   "notes.keepCopy": "另存副本",
-  "notes.legacyHint": "请用原密码解锁。改成 6 位数字后即可启用找回。",
+  "notes.unsupportedEncryption": "不支持此笔记的加密格式，正文已保持锁定。",
   "notes.library": "笔记目录",
   "notes.loading": "正在读取本机笔记…",
   "notes.loadingBody": "正在读取正文…",

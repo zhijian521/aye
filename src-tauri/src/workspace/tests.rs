@@ -11,12 +11,13 @@ fn local(db: &mut Connection) -> Value {
 }
 
 #[test]
-fn migrations_restart_backup_and_isolation() {
+fn restart_backup_and_isolation() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("test.db");
     let mut db = open(&path).unwrap();
     let lease = local(&mut db);
-    let req = json!({"op":"migrate","lease":lease,"board":sample()});
+    board::write(&db, "guest", &sample()).unwrap();
+    let req = json!({"op":"board","lease":lease});
     assert_eq!(execute(&mut db, &req, None).unwrap(), sample());
     drop(db);
     let mut db = open(&path).unwrap();
@@ -57,20 +58,9 @@ fn failed_import_and_stale_writer_never_publish() {
     let lease = local(&mut db);
     let mut bad = sample();
     bad["projects"][0]["tasks"][0]["title"] = json!("");
-    assert_eq!(
-        execute(
-            &mut db,
-            &json!({"op":"migrate","lease":lease,"board":bad}),
-            None
-        ),
-        Err(Error::Invalid)
-    );
-    execute(
-        &mut db,
-        &json!({"op":"migrate","lease":lease,"board":sample()}),
-        None,
-    )
-    .unwrap();
+    assert_eq!(board::write(&db, "guest", &bad), Err(Error::Invalid));
+    assert_eq!(board::read(&db, "guest").unwrap()["revision"], 0);
+    board::write(&db, "guest", &sample()).unwrap();
     let mut next = sample();
     next["revision"] = json!(5);
     let cmd = json!({"op":"save","lease":lease,"expected":4,"board":next});
@@ -182,7 +172,7 @@ fn outbox_is_durable_ordered_and_idempotent() {
     next["projects"][0]["title"] = json!("first");
     let pid = next["projects"][0]["id"].clone();
     let save = json!({"op":"save","lease":lease,"operation":uuid(),"board":next,"expected":4,
-      "command":{"type":"project.rename","id":pid,"title":"first"}});
+      "command":{"type":"project.edit","id":pid,"title":"first"}});
     execute(&mut db, &save, None).unwrap();
     execute(&mut db, &save, None).unwrap();
     let mut invalid = save.clone();
@@ -260,7 +250,7 @@ fn pages_resume_atomically_and_reject_changes_during_download() {
     assert_eq!(board["projects"][0]["tasks"][0], task);
     board["revision"] = json!(2);
     board["projects"][0]["title"] = json!("local");
-    let save = json!({"op":"save","expected":1,"board":board,"lease":lease,"command":{"type":"project.rename","id":pid,"title":"local"}});
+    let save = json!({"op":"save","expected":1,"board":board,"lease":lease,"command":{"type":"project.edit","id":pid,"title":"local"}});
     execute(&mut db, &save, None).unwrap();
     let late = json!({"op":"receive","lease":lease,"cursor":{"since":5},"page":{"status":"ready","through":6,"next":null,"entries":[{"kind":"project","id":pid,"project":pid,"value":null,"position":0}]}});
     assert_eq!(execute(&mut db, &late, None).unwrap()["retry"], true);
@@ -271,14 +261,9 @@ fn pages_resume_atomically_and_reject_changes_during_download() {
 fn copies_are_explicit_and_backups_are_scoped() {
     let temp = tempfile::tempdir().unwrap();
     let mut db = open(&temp.path().join("copies.db")).unwrap();
-    let guest = local(&mut db);
+    local(&mut db);
     let original = sample();
-    execute(
-        &mut db,
-        &json!({"op":"migrate","lease":guest,"board":original}),
-        None,
-    )
-    .unwrap();
+    board::write(&db, "guest", &original).unwrap();
     let auth = execute(
         &mut db,
         &json!({"op":"select","mode":"account"}),
@@ -328,7 +313,7 @@ fn copies_are_explicit_and_backups_are_scoped() {
 }
 
 #[test]
-fn modules_migrate_once_and_validate_backups_before_publishing() {
+fn modules_reject_duplicate_creation_and_validate_backups_before_publishing() {
     let temp = tempfile::tempdir().unwrap();
     let mut db = open(&temp.path().join("modules.db")).unwrap();
     let lease = local(&mut db);
@@ -515,37 +500,10 @@ fn archive_load_profile() {
 }
 
 #[test]
-fn legacy_review_and_browser_import_do_not_publish_to_another_user() {
+fn web_backup_preview_does_not_publish_to_the_current_account() {
     let mut db = open(Path::new(":memory:")).unwrap();
-    let mut source = sample();
-    source["lastSync"] = json!({"owner":"one","localRevision":1,"cloudRevision":1});
     let select = json!({"op":"select","mode":"account"});
-    let owner = execute(&mut db, &select, Some("one")).unwrap();
-    let lease = &owner["lease"];
-    let req =
-        json!({"op":"migrate","lease":lease,"review":source,"board":{"revision":0,"projects":[]}});
-    execute(&mut db, &req, None).unwrap();
-    assert_eq!(
-        execute(&mut db, &json!({"op":"legacyCount","lease":lease}), None).unwrap(),
-        3
-    );
-    let second = execute(&mut db, &select, Some("two")).unwrap();
-    assert_eq!(
-        execute(
-            &mut db,
-            &json!({"op":"legacyCopy","lease":second["lease"],"label":"copy"}),
-            None
-        ),
-        Err(Error::Invalid)
-    );
     let original = execute(&mut db, &select, Some("one")).unwrap();
-    let id = execute(
-        &mut db,
-        &json!({"op":"legacyCopy","lease":original["lease"],"label":"recovery"}),
-        None,
-    )
-    .unwrap();
-    assert_eq!(board::read(&db, text(&id).unwrap()).unwrap(), sample());
     let raw = sample().to_string();
     let browser =
         json!({"format":"aye-web-todos","version":1,"source":raw,"checksum":checksum(&sample())});
@@ -557,6 +515,10 @@ fn legacy_review_and_browser_import_do_not_publish_to_another_user() {
         )
         .unwrap()["tasks"],
         3
+    );
+    assert_eq!(
+        board::read(&db, text(&original["id"]).unwrap()).unwrap()["projects"],
+        json!([])
     );
 }
 

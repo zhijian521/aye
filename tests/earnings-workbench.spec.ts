@@ -510,7 +510,7 @@ test('locked quick entry stays open on workspace shortcuts and retries the combi
 })
 
 test('ledger backup downloads locally and confirms replacement before refreshing the read model', { tag: '@fantasy.backup' }, async ({ page }) => {
-  const backup = JSON.stringify({ format: 'aye-earnings', version: 1, pointCards: { sessions: [] } })
+  const backup = JSON.stringify({ format: 'aye-earnings', version: 3, pointCards: { sessions: [] }, roleLinks: [] })
   const submitted: string[] = []
   let restored = false
   await mockDesktop(page, (cmd, args) => {
@@ -541,7 +541,7 @@ test('ledger backup downloads locally and confirms replacement before refreshing
   const confirmation = dialog.getByRole('checkbox', { name: '我确认用此文件替换本机账本' })
   await confirmation.check()
   await file.setInputFiles({ name: 'ledger.json', mimeType: 'application/json', buffer: Buffer.from(backup) })
-  await expect(dialog).toContainText('恢复后需重新关联')
+  await expect(dialog).toContainText('0 个进行中的计时、0 个关联')
   await expect(confirmation).not.toBeChecked()
   const restore = dialog.getByRole('button', { name: '恢复备份' })
   await expect(restore).toBeDisabled()

@@ -5,8 +5,7 @@ import { ref, shallowReadonly, readonly, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import { applyHabitDelta, diffHabitDelta, habitBatchSize, loadHabitDelta } from './habit-delta'
-import type { HabitDeltaBoard } from './habit-delta'
-import type { Habit, HabitBoard, HabitsCloudApi } from '../../../contracts/habits'
+import type { Habit, HabitDeltaApi } from '../../../contracts/habits'
 import { mergeHabits, sameHabits } from './habit-merge'
 import { changeHabit, confirmHabitSync, importGuestHabits, prepareHabitSyncWrite, readHabitCopy } from './local-habits'
 import type { HabitChange } from './local-habits'
@@ -15,15 +14,7 @@ interface Session { owner: string; session: number }
 type State = 'local' | 'checking' | 'ready' | 'offline'
 const empty: Habit[] = []
 
-function validateBoard(board: HabitBoard) {
-  if (!Number.isSafeInteger(board?.revision) || board.revision < 0 || !Array.isArray(board.habits)
-    || board.habits.some(habit => !habit || typeof habit.id !== 'string' || !Array.isArray(habit.records))) {
-    throw new Error(t('habits.invalidSync'))
-  }
-  return board
-}
-
-export function createHabitSync(session: Readonly<Ref<Session | undefined>>, localOwner: Readonly<Ref<string | undefined>>, connect: (generation: number) => HabitsCloudApi, workspace?: Workspace) {
+export function createHabitSync(session: Readonly<Ref<Session | undefined>>, localOwner: Readonly<Ref<string | undefined>>, connect: (generation: number) => HabitDeltaApi, workspace?: Workspace) {
   configureHabitStorage(workspace)
   const habits = shallowRef<Habit[]>(empty)
   const state = ref<State>('local')
@@ -51,42 +42,27 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, loc
       publish(snapshot)
       const base = snapshot.cloudPositions && snapshot.baseline && snapshot.cloudRevision !== undefined
         ? { positions: snapshot.cloudPositions, habits: snapshot.baseline, revision: snapshot.cloudRevision } : undefined
-      const loaded = await loadHabitDelta(api.delta, base, isCurrent)
+      const delta = await loadHabitDelta(api, base, isCurrent)
       if (!isCurrent()) return
-      if (loaded === undefined) continue
-      const delta = loaded === 'unsupported' ? undefined : loaded
-      let confirmed: HabitBoard | HabitDeltaBoard = delta?.board ?? validateBoard(await api.load())
-      if (!isCurrent()) return
-      const loadedRevision = confirmed.revision
+      if (!delta) continue
+      let confirmed = delta.board
       const merged = mergeHabits(snapshot.baseline ?? empty, snapshot.habits, confirmed.habits,
-        [...snapshot.deletedIds ?? [], ...delta?.removedGoals ?? []],
-        [...snapshot.removedCheckIns ?? [], ...delta?.removedCheckIns ?? []])
-      if (delta) {
-        let cloud = delta.board
-        const changes = diffHabitDelta(cloud, merged)
-        for (let index = 0; index < changes.length; index += habitBatchSize) {
-          const prepared = await prepareHabitSyncWrite(current.owner, snapshot, cloud.revision, isCurrent)
-          if (!prepared || !isCurrent()) continue attempts
-          const batch = changes.slice(index, index + habitBatchSize)
-          const result = await api.delta.write(cloud.revision, batch)
-          if (!isCurrent()) return
-          if (result?.status === 'conflict') continue attempts
-          if (result?.status !== 'saved' || result.revision !== cloud.revision + 1) throw new Error(t('habits.invalidDelta'))
-          cloud = applyHabitDelta(cloud, batch, result.revision)
-        }
-        confirmed = cloud
-      } else if (!sameHabits(merged, confirmed.habits)) {
+        [...snapshot.deletedIds ?? [], ...delta.removedGoals],
+        [...snapshot.removedCheckIns ?? [], ...delta.removedCheckIns])
+      const changes = diffHabitDelta(confirmed, merged)
+      for (let index = 0; index < changes.length; index += habitBatchSize) {
         const prepared = await prepareHabitSyncWrite(current.owner, snapshot, confirmed.revision, isCurrent)
-        if (!prepared || !isCurrent()) continue
-        const result = await api.save(confirmed.revision, merged)
+        if (!prepared || !isCurrent()) continue attempts
+        const batch = changes.slice(index, index + habitBatchSize)
+        const result = await api.write(confirmed.revision, batch)
         if (!isCurrent()) return
-        if (result?.status === 'conflict') continue
-        if (result?.status !== 'saved') throw new Error(t('habits.invalidSync'))
-        confirmed = validateBoard(result.board)
+        if (result?.status === 'conflict') continue attempts
+        if (result?.status !== 'saved' || result.revision !== confirmed.revision + 1) throw new Error(t('habits.invalidDelta'))
+        confirmed = applyHabitDelta(confirmed, batch, result.revision)
       }
       const contentChanged = !sameHabits(snapshot.habits, confirmed.habits)
       const changed = snapshot.cloudRevision !== confirmed.revision || contentChanged
-        || (!!snapshot.cloudPositions !== ('positions' in confirmed))
+        || !snapshot.cloudPositions
       const confirmDeletions = !!(snapshot.deletedIds?.length || snapshot.removedCheckIns?.length) && confirmed.revision > (snapshot.pendingWriteRevision ?? -1)
       if (!changed && !confirmDeletions && state.value === 'ready') {
         if (!pending?.again) dirty.value = false
@@ -102,7 +78,7 @@ export function createHabitSync(session: Readonly<Ref<Session | undefined>>, loc
       if (session.value !== current) return
       state.value = 'ready'
       error.value = ''
-      if (contentChanged || confirmed.revision !== loadedRevision || confirmDeletions) lastSynced.value = Date.now()
+      if (contentChanged || changes.length || confirmDeletions) lastSynced.value = Date.now()
       if (!pending?.again) dirty.value = false
       return
     }

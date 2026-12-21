@@ -13,7 +13,6 @@ const props = defineProps<{
   compact?: boolean
   skipTab?: boolean
   draggable?: boolean
-  supportsPlanning?: boolean
 }>()
 const emit = defineEmits<{
   openTask: [entry: CalendarEntry]
@@ -22,8 +21,6 @@ const emit = defineEmits<{
   taskBlur: []
 }>()
 const key = (entry: CalendarEntry) => `${entry.project.id}:${entry.task.id}`
-const canDrag = (entry: CalendarEntry) => props.draggable
-  && (!entry.task.plan?.date || props.supportsPlanning)
 function openTask(entry: CalendarEntry) {
   if (!props.busy) emit('openTask', entry)
 }
@@ -32,8 +29,8 @@ function openTask(entry: CalendarEntry) {
 <template>
   <ul class="calendar-tasks" :class="{ compact }" :aria-label="t('calendar.dayTasks')">
     <template v-for="entry in entries" :key="key(entry)">
-      <component :is="canDrag(entry) ? CalendarDraggableTask : 'li'"
-        v-bind="canDrag(entry) ? { id: `calendar-task:${key(entry)}`, projectId: entry.project.id,
+      <component :is="draggable ? CalendarDraggableTask : 'li'"
+        v-bind="draggable ? { id: `calendar-task:${key(entry)}`, projectId: entry.project.id,
           taskId: entry.task.id, taskTitle: entry.task.title, disabled: busy } : {}"
         class="calendar-task" :class="{ done: entry.task.completed }">
         <div class="task-check">
@@ -43,8 +40,8 @@ function openTask(entry: CalendarEntry) {
         </div>
         <div class="task-copy">
           <button type="button" class="task-title" :data-entry="key(entry)" :title="entry.task.title" :aria-disabled="busy"
-            :tabindex="skipTab ? -1 : undefined" aria-haspopup="dialog" :aria-keyshortcuts="canDrag(entry) && !busy ? 'Shift+Space' : undefined"
-            @keydown="canDrag(entry) && emit('taskKey', $event, entry)" @blur="emit('taskBlur')"
+            :tabindex="skipTab ? -1 : undefined" aria-haspopup="dialog" :aria-keyshortcuts="draggable && !busy ? 'Shift+Space' : undefined"
+            @keydown="draggable && emit('taskKey', $event, entry)" @blur="emit('taskBlur')"
             @click="openTask(entry)">{{ entry.task.title }}</button>
           <p v-if="!compact" class="task-meta">
             <span>{{ projectDisplayName(entry.project) }}</span>

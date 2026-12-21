@@ -6,7 +6,6 @@ export interface Space {
   id: string
   lease: string
   owner: string | null
-  imported: string[]
   partial?: boolean
   settings: Record<string, boolean>
 }
@@ -43,7 +42,7 @@ export function createWorkspace(request: WorkspaceRequest) {
       const space = await request<Space>({ op: 'select', mode, lease, ...options })
       if (generation !== switching) throw new Error(t('todos.sessionChanged'))
       if (!space?.lease) throw new Error(t('todos.localOpenFailed'))
-      // Only account spaces sync. Older spaces may have saved just one module preference.
+      // Apply account defaults before the saved per-module preferences.
       space.settings = reactive(space.owner
         ? { todos: true, habits: true, notes: true, bookmarks: true, ...space.settings }
         : space.settings)
@@ -75,15 +74,14 @@ export type Workspace = ReturnType<typeof createWorkspace>
 type ModuleKind = 'habits' | 'bookmarks' | 'notes' | 'alarms'
 type Stored<T> = { version: number; data: T }
 
-export function moduleStorage<T>(workspace: Workspace, kind: ModuleKind, legacy: (space: Space) => Promise<T>) {
+export function moduleStorage<T>(workspace: Workspace, kind: ModuleKind, initial: () => T) {
   let pending = Promise.resolve()
   async function transaction<R>(use: (data: T, save: (next: T) => void, space: Space) => R, selected: Promise<Space>) {
     const space = await selected
     for (let attempt = 0; attempt < 4; attempt++) {
       let stored = await workspace.run<Stored<T> | null>('readObject', { kind }, space)
       if (!stored) {
-        const data = await legacy(space)
-        if (JSON.stringify(data) !== JSON.stringify(await legacy(space))) throw new Error(t('syncSettings.listChanged'))
+        const data = initial()
         try {
           const version = await workspace.run<number>('writeObject', { kind, version: 0, data }, space)
           stored = { version, data }

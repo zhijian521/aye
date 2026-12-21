@@ -15,7 +15,7 @@
 | `project-todos` | 待办命令、项目板、版本冲突与幂等。 |
 | `bookmarks` | 当前账号的首页书签和增量同步。 |
 | `agent-providers` | 当前账号的 Agent 供应商配置快照。 |
-| `habits` | 目标、打卡、版本化增量和旧客户端兼容。 |
+| `habits` | 目标、打卡和版本化增量。 |
 | `notes` | 笔记目录、正文、配额和暂存清理。 |
 
 模块共享连接池、错误类型与账号鉴权，不直接调用其他业务的路由或存储实现。事务仍在同一个 MySQL 库内。新增业务先作为模块接入，不为拆分而增加 Redis 或进程；只有出现需要重启续跑、独立限流或重试的长任务时，再引入持久化作业和独立 Worker。不把内存定时清理当持久队列用。
@@ -51,9 +51,7 @@
 
 ### 008 迁移与回滚
 
-已有数据库也需要运行 `npm run migrate`：`007` 是旧习惯快照，`008_habit_items.sql` 新增逐条存储表。它不会清空或重建原表；首个增量写入才在事务内转换该账号的旧数据。发布前备份并保留旧版本构建；切换时只运行一个版本的 API，避免旧进程继续写已转换的账号。
-
-**一旦有账号完成转换，不要直接恢复不认识 `008` 的旧服务。** 优先前滚修复；必须降级时，需要把服务和数据库一并恢复到匹配的发布前备份（先保全升级后的新写入），不要手动删除 `008` 或覆盖快照。新版服务仍支持旧桌面客户端，升级桌面端不是服务部署的前置步骤。
+运行 `npm run migrate` 创建习惯修订号表（007）和条目表（008）。习惯同步仅使用 `habits/changes`。升级前备份数据库，核对 `SELECT COUNT(*) FROM aye_habits WHERE JSON_TYPE(habits) = 'ARRAY'` 的结果。若仍有数组快照，先处理这些账号的数据再升级。服务会拒绝读写未转换的快照，返回 `habit_storage_invalid`，避免覆盖。
 
 ## 客户端配置自建服务
 
@@ -94,7 +92,6 @@ JSON 请求失败时返回 `{ "error": "可展示的原因", "code": "错误码"
 | GET project-todos/archive/stats | 当前账号未恢复的归档记录 → `total`、`months`、`projects`。 |
 | POST project-todos/archive | `revision`、`scope`（`olderThanWeek`、`olderThanMonth` 或 `all`）→ `status`、`board`、`archived`。 |
 | POST project-todos/archive/restore | `revision`、`archiveId` → `status`、`board`。 |
-| GET / POST habits | 兼容旧版的完整快照。POST 提交 `revision`、`habits`，返回 `status`、`board`。 |
 | GET / POST habits/changes | 当前账号的分页增量；GET 可带 `since`、`through`、`offset`，POST 带 `revision`、`changes`。 |
 | GET / POST notes/catalog | 当前账号的笔记目录。GET 返回 `revision`、`entries`。POST 提交同样结构，返回 `status`、`catalog`。 |
 | POST notes/recovery/create | 已登录用户提交 `{}`，返回一次生成的随机恢复密钥 `key` 和当前账号专属的密封票据 `ticket`。 |
@@ -136,7 +133,6 @@ JSON 请求失败时返回 `{ "error": "可展示的原因", "code": "错误码"
 | --- | --- |
 | board.replace | projects（完整项目列表，包含任务与归档状态） |
 | project.create / project.edit | id、title，可选 description、dueDate（YYYY-MM-DD 或 null） |
-| project.rename | id、title（仅改名，兼容旧客户端） |
 | project.reorder | id、index（未归档项目中的目标位置，从 0 开始，收件箱除外） |
 | project.delete | id（永久删除项目及其中的所有任务，收件箱除外） |
 | project.archive | id、archived（false 恢复项目） |
@@ -155,17 +151,15 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 
 重试创建须使用原 ID 和相同创建字段。已保存的相同创建命令即使携带旧修订号，也返回当前项目板和 `status: "saved"`。客户端在创建回执丢失时先重新读取，只有下一修订号和预期清单完全一致时才按成功处理。
 
-支持在创建时直接写入说明和截止日的项目板声明 `supportsTaskCreateDetails: true`；旧服务仍接受带版本校验的完整快照。支持任务计划的响应在项目板中声明 `supportsPlanning: true`。`plan` 包含 `date`（计划处理日，格式同 `dueDate`）、`checklist`（最多 30 项，每项包含唯一 `id`、`title` 和 `completed`）及 `link`（HTTP 或 HTTPS 地址，最多 1000 字符，或 `null`）。编辑时省略 `plan` 会保留原计划，传 `null` 会清除计划。`destinationProjectId` 在同一版本写入中移动任务。保留 ID `00000000-0000-4000-8000-000000000001` 代表收件箱，在首次写入收件箱任务时创建；空收件箱不占用项目快照。项目级命令适用于普通项目。支持任务删除和撤销的项目板声明 `supportsTaskRemoval: true`，沿用原有数据库结构，无需新迁移。
+创建待办可直接写入说明和待办日期。`dueDate` 是唯一待办日期。`plan` 只包含 `checklist`（最多 30 项，每项包含唯一 `id`、`title` 和 `completed`）和 `link`（HTTP 或 HTTPS 地址，最多 1000 字符，或 `null`）。编辑时省略 `plan` 会保留原计划，传 `null` 会清除计划。`destinationProjectId` 在同一版本写入中移动任务。保留 ID `00000000-0000-4000-8000-000000000001` 代表收件箱，在首次写入收件箱任务时创建；空收件箱不占用项目快照。项目级命令适用于普通项目。
 
-`board.replace` 在一次事务中替换当前登录账号的清单，必须携带所比较的云端版本，项目 ID 和同一项目内的任务 ID 均不可重复。客户端用此接口后台上传已保存在本机的待办，也用于首次上传本机清单、选择使用本机版本，以及兼容旧版服务的删除、撤销或排序操作。内容相同的保存会返回当前版本。待办清单 POST 请求上限为 256 KiB。本机清单也按 240 KiB 校验。已有超限的本机清单可以继续编辑，精简后可重试同步。
+`board.replace` 在一次事务中替换当前登录账号的清单，必须携带所比较的云端版本，项目 ID 和同一项目内的任务 ID 均不可重复。客户端用此接口后台上传已保存在本机的待办，也用于首次上传本机清单和选择使用本机版本。在线删除、撤销和排序使用对应命令。内容相同的保存会返回当前版本。待办清单 POST 请求上限为 256 KiB。本机清单也按 240 KiB 校验。已有超限的本机清单可以继续编辑，精简后可重试同步。
 
-项目板通过 `supportsProjectRemoval: true` 和 `supportsTaskReordering: true` 分别声明支持项目删除和拖拽排序命令；沿用原有数据库结构。
+项目支持项目说明和截止日期。项目说明最多 1500 字符；编辑时省略字段保留原值，空说明或 `dueDate: null` 清除对应字段。这些字段随项目快照保存，不需要数据库迁移。
 
-项目板声明 `supportsProjectDetails: true` 时支持项目说明和截止日期。项目说明最多 1500 字符；编辑时省略字段保留原值，空说明或 `dueDate: null` 清除对应字段。这些字段随项目快照保存，不需要数据库迁移。
+`task.complete` 可在完成操作中传 `completedOn`（`YYYY-MM-DD`，客户端本地日期）。旧客户端省略该字段时以服务端 UTC 日期记录新的完成操作；重新打开任务会删除日期，重复完成不会覆盖原日期。旧快照中没有日期的已完成任务保持无日期。该字段随任务快照存储，无需迁移。
 
-项目板声明 `supportsTaskCompletionDate: true` 时，`task.complete` 可在完成操作中传 `completedOn`（`YYYY-MM-DD`，客户端本地日期）。旧客户端省略该字段时以服务端 UTC 日期记录新的完成操作；重新打开任务会删除日期，重复完成不会覆盖原日期。旧快照中没有日期的已完成任务保持无日期。该字段随任务快照存储，无需迁移。
-
-`supportsTaskArchive: true` 需要迁移 013。归档和恢复与项目板版本变化在同一事务中提交。自动归档在已登录账号读取项目板时触发，按 UTC 日期计算三个日历月。旧无日期记录仅匹配 `all`，恢复会保留完成日期并暂停该任务的自动归档三个月。活动清单替换包含未恢复的归档任务时，服务返回 `archived_task_in_board`，客户端保留待处理的本机修改。
+归档功能需要迁移 013。归档和恢复与项目板版本变化在同一事务中提交。自动归档在已登录账号读取项目板时触发，按 UTC 日期计算三个日历月。旧无日期记录仅匹配 `all`，恢复会保留完成日期并暂停该任务的自动归档三个月。活动清单替换包含未恢复的归档任务时，服务返回 `archived_task_in_board`，客户端保留待处理的本机修改。
 
 ### 习惯
 
@@ -174,8 +168,6 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 `POST /api/v1/habits/changes` 带客户端比较的云端 `revision` 和 1–256 条 `changes`。条目为 `{ type: "goal", habitId, value }` 或 `{ type: "record", habitId, recordId, value }`，其中 `value: null` 表示删除，目标删除会同时产生打卡删除。目标值包括 `title`、`period`、`unit`、`target`、`paused`、`position`；打卡值包括 `date`、`amount`。返回 `{ status: "saved" | "conflict", revision }`。每批原子写入；断网或丢回执后先读修订号再合并，不盲重放。保留删除标记，避免长期离线的设备复活已删除的数据。
 
 读写请求样例见[客户端和服务端共用的习惯增量契约](tests/fixtures/habit-delta.json)。
-
-旧版 `/habits` 保留 240 KiB 快照上限。已转换的账号从相同数据重建快照；超过旧版容量时读写返回 413，不截断和覆盖。已转换账号的两种写入接口都拒绝恢复已删除的习惯；普通的新增、编辑和打卡仍使用原协议。新版客户端仅在增量接口不存在（HTTP 404）时回退旧协议。
 
 ### 笔记文档
 

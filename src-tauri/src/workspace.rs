@@ -156,77 +156,11 @@ fn select(db: &Connection, req: &Value, verified: Option<&str>) -> Result<Value>
         db.query_row("SELECT owner,settings FROM spaces WHERE id=?", [&id], |r| {
             Ok((r.get(0)?, r.get(1)?))
         })?;
-    let mut stmt = db.prepare("SELECT kind FROM migrations WHERE space=?")?;
-    let imported = stmt
-        .query_map([&id], |r| r.get::<_, String>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(
-        json!({"id":id,"lease":lease,"owner":owner,"settings":decode(&settings)?,"imported":imported,"partial":backup::partial(db,&id)?}),
+        json!({"id":id,"lease":lease,"owner":owner,"settings":decode(&settings)?,"partial":backup::partial(db,&id)?}),
     )
 }
 
-fn migrate(db: &Connection, space: &str, req: &Value) -> Result<Value> {
-    let data = &req["board"];
-    let sum = checksum(data);
-    let old: Option<String> = db
-        .query_row(
-            "SELECT checksum FROM migrations WHERE space=? AND kind='board'",
-            [space],
-            |r| r.get(0),
-        )
-        .optional()?;
-    if let Some(prior) = old {
-        return if prior == sum {
-            board::read(db, space)
-        } else {
-            Err(Error::Conflict)
-        };
-    }
-    if board::read(db, space)?["revision"] != 0 {
-        return Err(Error::Conflict);
-    }
-    let owner: Option<String> =
-        db.query_row("SELECT owner FROM spaces WHERE id=?", [space], |r| r.get(0))?;
-    if let Some(baseline) = data.get("lastSync") {
-        if owner.as_deref() != Some(text(&baseline["owner"])?) {
-            return Err(Error::Denied);
-        }
-        number(&baseline["cloudRevision"])?;
-        if number(&baseline["localRevision"])? > number(&data["revision"])? {
-            return Err(Error::Invalid);
-        }
-    } else if owner.is_some() && !data["projects"].as_array().is_some_and(Vec::is_empty) {
-        return Err(Error::Denied);
-    }
-    if let Some(review) = req.get("review").filter(|v| !v.is_null()) {
-        board::validate(review)?;
-        if owner.is_none() || owner.as_deref() != review["lastSync"]["owner"].as_str() {
-            return Err(Error::Denied);
-        }
-        db.execute(
-            "INSERT INTO migrations VALUES(?,'review',?,?)",
-            params![space, checksum(review), review.to_string()],
-        )?;
-    }
-    db.execute(
-        "INSERT INTO migrations VALUES(?,'board',?,?)",
-        params![space, sum, data.to_string()],
-    )?;
-    let backup: String = db.query_row(
-        "SELECT original FROM migrations WHERE space=? AND kind='board'",
-        [space],
-        |r| r.get(0),
-    )?;
-    if checksum(&decode(&backup)?) != sum {
-        return Err(Error::Invalid);
-    }
-    board::write(db, space, data)?;
-    let restored = board::read(db, space)?;
-    if checksum(&restored) != sum {
-        return Err(Error::Invalid);
-    }
-    Ok(restored)
-}
 fn handle(db: &Connection, req: &Value, verified: Option<&str>) -> Result<Value> {
     let op = text(&req["op"])?;
     if op == "select" {
@@ -238,47 +172,6 @@ fn handle(db: &Connection, req: &Value, verified: Option<&str>) -> Result<Value>
     }
     let space = id.as_str();
     match op {
-        "legacyCopy" | "legacyCount" => {
-            let raw: Option<String> = db
-                .query_row(
-                    "SELECT original FROM migrations WHERE space=? AND kind='review'",
-                    [space],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            if op == "legacyCount" && raw.is_none() {
-                return Ok(Value::Null);
-            }
-            let mut board = decode(&raw.ok_or(Error::Invalid)?)?;
-            if op == "legacyCount" {
-                return Ok(json!(board["projects"]
-                    .as_array()
-                    .ok_or(Error::Invalid)?
-                    .iter()
-                    .map(|p| p["tasks"].as_array().map_or(0, Vec::len))
-                    .sum::<usize>()));
-            }
-            board::validate(&board)?;
-            let owner: Option<String> =
-                db.query_row("SELECT owner FROM spaces WHERE id=?", [space], |r| r.get(0))?;
-            if owner.is_none() || board["lastSync"]["owner"].as_str() != owner.as_deref() {
-                return Err(Error::Denied);
-            }
-            board.as_object_mut().unwrap().remove("lastSync");
-            let payload = json!({"board":board,"history":[],"objects":{}});
-            let file = json!({"format":"aye-workspace","version":1,"checksum":checksum(&payload),"payload":payload});
-            let copy = backup::run(
-                db,
-                space,
-                &json!({"op":"restoreBackup","file":file,"label":req["label"]}),
-            )?;
-            db.execute(
-                "UPDATE migrations SET kind='recovered' WHERE space=? AND kind='review'",
-                [space],
-            )?;
-            Ok(copy)
-        }
-        "migrate" => migrate(db, space, req),
         "readObject" | "writeObject" => objects::run(db, space, req),
         "board" => board::read(db, space),
         "history" | "stats" | "detail" => archive::run(db, space, req),

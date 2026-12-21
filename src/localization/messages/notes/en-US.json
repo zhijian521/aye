@@ -109,7 +109,7 @@
   "notes.invalidNodeType": "An item has an invalid type or content hash.",
   "notes.invalidUnicode": "The document contains invalid Unicode characters.",
   "notes.keepCopy": "Save a copy",
-  "notes.legacyHint": "Use the original password. Change it to a six-digit PIN to enable recovery.",
+  "notes.unsupportedEncryption": "This encryption format is unsupported. The note remains locked.",
   "notes.library": "Notes directory",
   "notes.loading": "Loading local notes…",
   "notes.loadingBody": "Loading document…",

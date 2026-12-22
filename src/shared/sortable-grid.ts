@@ -3,13 +3,14 @@ import { SortableKeyboardPlugin } from '@dnd-kit/dom/sortable'
 import type { DragDropProviderProps } from '@dnd-kit/vue'
 import { useSortable, type UseSortableInput } from '@dnd-kit/vue/sortable'
 
-// 首页书签和角色名册只在指定区域长按拾取，空格与方向键用于键盘排序。
+// 首页图标和角色名册只在指定区域长按拾取，空格与方向键用于键盘排序。
+export const gridHoldDelay = 300
 const keyboard = KeyboardSensor.configure({
   keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Tab'], up: ['ArrowUp'],
     down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'] },
 })
 const pointer = PointerSensor.configure({
-  activationConstraints: [new PointerActivationConstraints.Delay({ value: 300, tolerance: 8 })],
+  activationConstraints: [new PointerActivationConstraints.Delay({ value: gridHoldDelay, tolerance: 8 })],
 })
 export const gridSensors: DragDropProviderProps['sensors'] = defaults =>
   [...defaults.filter(sensor => sensor !== KeyboardSensor && sensor !== PointerSensor), keyboard, pointer]

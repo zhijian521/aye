@@ -10,7 +10,7 @@ const home = (page: Page) => page.getByRole('region', { name: '首页', exact: t
 const navigation = (page: Page) => page.getByRole('navigation', { name: '工作台二级导航' })
 const bookmarks = (page: Page) => home(page).getByRole('region', { name: '我的书签' })
 
-async function dropBookmarkWithoutRebound(page: Page, tile: Locator, axis: 'x' | 'y') {
+async function dropTileWithoutRebound(page: Page, tile: Locator, axis: 'x' | 'y') {
   const recording = await tile.evaluateHandle((element, positionAxis) => {
     const positions: number[] = []
     let frame = 0
@@ -75,7 +75,7 @@ test('home cards use compact icon actions and distribute quick links across wide
   await expect(bookmarks(page).getByRole('button', { name: '添加书签' })).toBeVisible()
   await expect(dashboard.getByText(/项待处理|条书签/)).toHaveCount(0)
 
-  const shortcuts = dashboard.getByRole('region', { name: '快捷入口' }).locator('ul.item-list')
+  const shortcuts = dashboard.getByRole('list', { name: '快捷入口' })
   const columnCount = await shortcuts.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)
   expect(columnCount).toBeGreaterThan(1)
 
@@ -110,6 +110,10 @@ for (const desktop of [true, false]) {
     const shortcuts = dashboard.locator('.compact-list')
     const order = await shortcuts.locator('li').allTextContents()
     expect(order).toHaveLength(4)
+    const tileColors = await dashboard.locator('.shelf .site-icon, .shelf .item-mark')
+      .evaluateAll(tiles => tiles.map(tile => getComputedStyle(tile).backgroundColor))
+    expect(tileColors).toHaveLength(72 + order.length)
+    expect(new Set(tileColors).size).toBe(1)
     const input = dashboard.getByRole('searchbox')
     await input.fill('保留搜索内容')
     await input.blur()
@@ -269,6 +273,66 @@ test('home shortcut cards show selection order in a grid and restore focus when 
   await expect(page.getByRole('region', { name: '活动日历', exact: true })).toBeVisible()
 })
 
+test('home shortcut drag, cancel and keyboard reorder preserve grid, focus and saved order without opening a page',
+  { tag: ['@home', '@home.shortcuts'] }, async ({ page }) => {
+  await page.setViewportSize(standardViewport)
+  await page.goto('/')
+  const list = home(page).getByRole('list', { name: '快捷入口' })
+  const buttons = list.getByRole('button')
+  const calendar = list.getByRole('button', { name: '快捷打开日历' })
+  const initial = ['日历', '梦幻助手', 'Agent', '设置']
+  const moved = ['梦幻助手', '日历', 'Agent', '设置']
+  await expect(buttons).toHaveText(initial)
+  const mark = calendar.locator('.tile-face')
+  const calendarColor = await mark.evaluate(el => getComputedStyle(el).color)
+  const idleShadow = await mark.evaluate(el => getComputedStyle(el).boxShadow)
+  await calendar.hover()
+  await expect(mark).not.toHaveCSS('box-shadow', idleShadow)
+  const height = (await list.boundingBox())!.height
+  const target = (await buttons.nth(1).boundingBox())!
+  await page.mouse.down()
+  await expect(list.locator('[data-dnd-dragging]')).toHaveCount(1)
+  await expect(list.locator('[data-dnd-placeholder] .tile-face')).toHaveCSS('outline-style', 'dashed')
+  await expect(page.getByRole('tooltip')).toBeHidden()
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 10 })
+  await expect(list.locator('.is-drop-target .tile-face')).toHaveCSS('outline-style', 'solid')
+  expect((await list.boundingBox())!.height).toBe(height)
+  await dropTileWithoutRebound(page, calendar, 'x')
+  await expect(buttons).toHaveText(moved)
+  await expect(mark).toHaveCSS('color', calendarColor)
+  await page.reload()
+  await expect(buttons).toHaveText(moved)
+  await expect(mark).toHaveCSS('color', calendarColor)
+  await home(page).getByRole('button', { name: '编辑快捷入口' }).click()
+  const edit = page.getByRole('dialog', { name: '编辑快捷入口' })
+  await expect(edit.locator('.shortcut-option-order')).toHaveText(['2', '1', '3', '4'])
+  await page.keyboard.press('Escape')
+  await page.setViewportSize(minimumViewport)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await calendar.press('Space')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Escape')
+  await expect(list.locator('[data-dnd-placeholder]')).toHaveCount(0)
+  await expect(buttons).toHaveText(moved)
+  await expect(calendar).toBeFocused()
+  await calendar.press('Space')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Space')
+  await expect(buttons).toHaveText(initial)
+  await expect(calendar).toBeFocused()
+  await expect(mark).toHaveCSS('transform', 'none')
+  await page.reload()
+  await expect(buttons).toHaveText(initial)
+  await calendar.hover()
+  await page.mouse.down()
+  await expect(list.locator('[data-dnd-dragging]')).toHaveCount(1)
+  await page.mouse.up()
+  await expect(list.locator('[data-dnd-placeholder]')).toHaveCount(0)
+  await expect(buttons).toHaveText(initial)
+  await list.getByRole('button', { name: '快捷打开设置' }).click()
+  await expect(page.getByRole('heading', { name: '通用设置', exact: true })).toBeVisible()
+})
+
 test('desktop home shortcuts open the selected Agent workspace', { tag: ['@home', '@home.shortcuts'] }, async ({ page }) => {
   await useDesktopShell(page)
   await page.setViewportSize(minimumViewport)
@@ -409,7 +473,7 @@ test('home and the agenda agree on today, with working capture and completion fo
   await expect(agenda.getByText('今天暂无待办')).toBeVisible()
 })
 
-test('one or two tasks keep half-width columns and natural row heights on the home page', { tag: ['@home', '@home-tasks'] }, async ({ page }) => {
+test('one or two tasks use regular rows and only share a row on wide home cards', { tag: ['@home', '@home-tasks'] }, async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1000 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -427,15 +491,41 @@ test('one or two tasks keep half-width columns and natural row heights on the ho
       const box = (await list.boundingBox())!
       const gap = await list.evaluate(element => parseFloat(getComputedStyle(element).columnGap))
       const row = (await items.nth(index).boundingBox())!
-      expect(row.width * 2 + gap).toBeCloseTo(box.width, 0)
-      expect(row.x).toBeCloseTo(box.x + index * (row.width + gap), 0)
-      expect(row.y).toBeCloseTo(box.y, 0)
-      expect(row.height).toBe(42)
+      const wide = size.width === 1920
+      expect(wide ? row.width * 2 + gap : row.width).toBeCloseTo(box.width, 0)
+      expect(row.x).toBeCloseTo(box.x + (wide ? index * (row.width + gap) : 0), 0)
+      expect(row.y).toBeCloseTo(box.y + (wide ? 0 : index * row.height), 0)
+      expect(row.height * 3).toBeCloseTo(box.height, 0)
     }
   }
 })
 
-test('home includes all tasks completed today alongside the pending preview', { tag: ['@home', '@home-tasks'] }, async ({ page }) => {
+async function checkHomeRows(page: Page, list: Locator) {
+  for (const [size, columns] of [[{ width: 1920, height: 1000 }, 2], [minimumViewport, 1]] as const) {
+    await page.setViewportSize(size)
+    await expect(list).toHaveCSS('scrollbar-width', 'none')
+    const rows = await list.evaluate(element => {
+      const bounds = element.getBoundingClientRect()
+      const items = Array.from(element.children, item => item.getBoundingClientRect())
+      const visible = items.filter(item => item.bottom > bounds.top && item.top < bounds.bottom)
+      return {
+        count: visible.length,
+        rows: new Set(visible.map(item => item.top)).size,
+        complete: visible.every(item => item.top >= bounds.top && item.bottom <= bounds.bottom),
+        overflow: element.scrollWidth - element.clientWidth,
+      }
+    })
+    expect(rows).toEqual({ count: 3 * columns, rows: 3, complete: true, overflow: 0 })
+  }
+  const last = list.getByRole('listitem').last()
+  await expect(last).not.toBeInViewport()
+  await list.hover()
+  await page.mouse.wheel(0, 1500)
+  await expect(last).toBeInViewport({ ratio: 0.99 })
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+}
+
+test('home scrolls through all pending and completed tasks for today', { tag: ['@home', '@home-tasks'] }, async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 9, 12))
   const longTitle = '待处理任务说明很长，需要在首页卡片中控制为两行并通过滚动查看其余待办内容。'.repeat(3)
   const task = (title: string, fields: Partial<ProjectTask> = {}): ProjectTask => ({
@@ -446,7 +536,7 @@ test('home includes all tasks completed today alongside the pending preview', { 
     projects: [{ id: randomUUID(), title: '项目', archived: false, tasks: [
       task('明天的待办', { dueDate: '2026-12-10' }),
       task('今天完成且没有计划日', { completed: true, completedOn: '2026-12-09' }),
-      ...Array.from({ length: 6 }, (_, index) => task(index === 0 ? longTitle : `待处理 ${index + 1}`, { dueDate: '2026-12-09' })),
+      ...Array.from({ length: 7 }, (_, index) => task(index === 0 ? longTitle : `待处理 ${index + 1}`, { dueDate: '2026-12-09' })),
       task('今天完成且明天到期', { completed: true, completedOn: '2026-12-09', dueDate: '2026-12-10' }),
       ...Array.from({ length: 14 }, (_, index) => task(`今天完成的任务 ${index + 1}`, { completed: true, completedOn: '2026-12-09' })),
       task('昨天完成但今天到期', { completed: true, completedOn: '2026-12-08', dueDate: '2026-12-09' }),
@@ -469,12 +559,12 @@ test('home includes all tasks completed today alongside the pending preview', { 
   await page.reload()
 
   const tasks = home(page).getByRole('region', { name: '今天待办' }).getByRole('checkbox')
-  await expect(tasks).toHaveCount(21)
-  await expect(tasks.nth(4)).toHaveAccessibleName('待处理 5')
-  await expect(tasks.nth(5)).toHaveAccessibleName('今天完成且没有计划日')
-  await expect(tasks.nth(5)).toBeChecked()
-  await expect(tasks.nth(6)).toHaveAccessibleName('今天完成且明天到期')
-  await expect(tasks.nth(6)).toBeChecked()
+  await expect(tasks).toHaveCount(23)
+  await expect(tasks.nth(6)).toHaveAccessibleName('待处理 7')
+  await expect(tasks.nth(7)).toHaveAccessibleName('今天完成且没有计划日')
+  await expect(tasks.nth(7)).toBeChecked()
+  await expect(tasks.nth(8)).toHaveAccessibleName('今天完成且明天到期')
+  await expect(tasks.nth(8)).toBeChecked()
   const todoRegion = home(page).getByRole('region', { name: '今天待办' })
   await expect(todoRegion).toHaveClass(/todo-card/)
   const taskList = todoRegion.locator('.today-task-list')
@@ -483,6 +573,48 @@ test('home includes all tasks completed today alongside the pending preview', { 
   const longLabel = taskList.locator('.checkbox-field > span:last-child').first()
   await expect(longLabel).toHaveCSS('-webkit-line-clamp', '2')
   await expect(longLabel).toHaveCSS('overflow', 'hidden')
+  await checkHomeRows(page, taskList)
+  await tasks.last().focus()
+  await expect(tasks.last()).toBeFocused()
+})
+
+test('home shows the six most recent notes in three rows with keyboard and wheel access', { tag: ['@home', '@home-notes'] }, async ({ page }) => {
+  await useDesktopShell(page)
+  await page.goto('/')
+  await expect(home(page).locator('.notes-card .card-empty')).toBeVisible()
+  const notes = Array.from({ length: 7 }, (_, index) => {
+    const text = `正文摘要 ${index + 1}`
+    const entry = {
+      id: randomUUID(), title: `笔记 ${index + 1}`, kind: 'document', parentId: null, deletedAt: null,
+      updatedAt: Date.now() - index * 86_400_000, hash: createHash('sha256').update(text).digest('hex'),
+    }
+    return { entry, text }
+  })
+  await page.evaluate(notes => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('aye.notes', 1)
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction(['library', 'bodies'], 'readwrite')
+      tx.objectStore('library').put({ generation: 1, entries: notes.map(note => note.entry) }, 'current')
+      for (const { entry, text } of notes) tx.objectStore('bodies').put(text, entry.hash)
+      tx.oncomplete = () => { db.close(); resolve() }
+      tx.onabort = () => { db.close(); reject(tx.error) }
+    }
+  }), [...notes].reverse())
+  await page.reload()
+  const list = home(page).getByRole('region', { name: '最近笔记' }).getByRole('list')
+  const buttons = list.getByRole('button')
+  await expect(list.locator('.item-label')).toHaveText(notes.slice(0, 6).map(note => note.entry.title))
+  await expect(buttons.last()).toContainText('正文摘要 6')
+  await checkHomeRows(page, list)
+  await buttons.nth(2).focus()
+  await page.keyboard.press('Tab')
+  await expect(buttons.nth(3)).toBeFocused()
+  await expect(buttons.nth(3)).toBeInViewport({ ratio: 0.99 })
+  await page.setViewportSize(standardViewport)
+  await expect(buttons.first()).toBeInViewport({ ratio: 0.99 })
+  await expect(buttons.last()).toBeInViewport({ ratio: 0.99 })
 })
 
 test('home refreshes recent note titles edited in another window', { tag: ['@home', '@home-notes'] }, async ({ page, context }) => {
@@ -894,7 +1026,7 @@ test('home bookmarks import, open, edit, delete and reorder without a separate s
   await page.mouse.down()
   await page.waitForTimeout(350)
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 })
-  await dropBookmarkWithoutRebound(page, first, Math.abs(b.x - a.x) > Math.abs(b.y - a.y) ? 'x' : 'y')
+  await dropTileWithoutRebound(page, first, Math.abs(b.x - a.x) > Math.abs(b.y - a.y) ? 'x' : 'y')
   await expect(list.getByRole('button').first()).toHaveText('指南 2')
   await page.reload()
   await expect(list.getByRole('button').first()).toHaveText('指南 2')

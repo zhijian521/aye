@@ -25,7 +25,7 @@ const id = useId()
         <stop offset="1" stop-color="#d4933d" />
       </linearGradient>
     </defs>
-    <g transform="matrix(1 -.14 .09 1 1 6)">
+    <g transform="translate(3.5 2.5)">
       <!-- Back board, paper edges and ribbon. -->
       <rect x="4" y="4" width="31" height="36" rx="3.5" fill="currentColor" />
       <rect x="4" y="4" width="31" height="36" rx="3.5" fill="black" opacity=".32" />
@@ -48,7 +48,7 @@ const id = useId()
       <g v-else>
         <rect x="10" y="8.5" width="17" height="11" rx="1.5" fill="black" opacity=".22" />
         <rect x="10" y="7.5" width="17" height="11" rx="1.5" fill="#fff3d7" />
-        <path d="M13 11.5h11M13 14.5h7" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" opacity=".8" />
+        <path d="M13 11.5h11M13 14.5h7" stroke="color-mix(in srgb, currentColor 62%, black)" stroke-width="1.25" stroke-linecap="round" />
       </g>
     </g>
   </svg>
@@ -58,8 +58,8 @@ const id = useId()
 .note-cover {
   flex: none;
   block-size: calc(var(--home-note-height) - 8px);
-  color: color-mix(in srgb, #337e79 76%, var(--zj-button-primary-surface));
-  filter: drop-shadow(1px 2px 1.3px rgb(0 0 0 / 22%));
+  color: var(--zj-button-primary-surface);
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 22%));
 }
-.encrypted { color: color-mix(in srgb, #263453 84%, var(--zj-button-primary-surface)); }
+.encrypted { color: color-mix(in srgb, var(--zj-button-primary-surface) 62%, black); }
 </style>

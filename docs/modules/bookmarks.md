@@ -2,7 +2,7 @@
 
 | 维护入口 | 位置 |
 | --- | --- |
-| 卡片和操作 | [书签卡片](../../src/features/workbench/BookmarkCard.vue)负责交互和表单，[书签列表](../../src/features/workbench/BookmarkList.vue)负责排序和紧凑布局，[导入解析](../../src/features/workbench/bookmark-import.ts)将多层 HTML 文件夹平铺。 |
+| 卡片和操作 | [书签卡片](../../src/features/workbench/BookmarkCard.vue)负责交互和表单，与快捷入口共用[首页图标列表](../../src/features/workbench/HomeTileList.vue)和[拖动反馈](../../src/features/workbench/SortableHomeTile.vue)。[导入解析](../../src/features/workbench/bookmark-import.ts)将多层 HTML 文件夹平铺。 |
 | 本机与云端 | [书签存储和同步](../../src/features/workbench/use-bookmarks.ts)在桌面端使用 SQLite，在网页预览使用 `aye.bookmarks`。按服务和账号同步增量。 |
 | 图标 | [站点图标](../../src/features/workbench/BookmarkSiteIcon.vue)、[本机图标缓存](../../src/features/workbench/bookmark-icons.ts)使用 `aye.bookmark-icons`，缓存按站点读取。 |
 | 云端接口 | [书签与图标接口](../../server/README.md#首页书签) |

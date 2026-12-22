@@ -88,7 +88,10 @@ test('shared sortable grids, market writes and page-specific illustrations selec
     assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/icons/' + icon + '.svg']).web, ['fantasy.economy', 'fantasy.goals'])
   }
   assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/icons/bazaar.svg']).web, ['fantasy.economy', 'fantasy.overview'])
-  assert.deepEqual(selectChecks(['src/shared/sortable-grid.ts']).web, ['bookmarks', 'fantasy.characters', 'fantasy.economy', 'fantasy.overview'])
+  assert.deepEqual(selectChecks(['src/shared/sortable-grid.ts']).web, ['bookmarks', 'fantasy.characters', 'fantasy.economy', 'fantasy.overview', 'home.shortcuts'])
+  for (const tile of ['HomeTileList', 'SortableHomeTile']) {
+    assert.deepEqual(selectChecks(['src/features/workbench/' + tile + '.vue']).web, ['bookmarks', 'home.shortcuts'])
+  }
   assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/automatic.ts']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.overview'])
   assert.deepEqual(selectChecks(['src/features/fantasy-assistant/preferences.ts']).web, ['fantasy.backup', 'fantasy.economy', 'fantasy.navigation', 'fantasy.overview'])
   assert.deepEqual(selectChecks(['src/features/fantasy-assistant/earnings/LedgerBackup.vue']).web, ['fantasy.backup', 'fantasy.earnings'])
@@ -114,7 +117,6 @@ test('feature-local files only select their own tests', () => {
     ['src/features/fantasy-assistant/characters/CharacterMetricReading.vue', 'fantasy.characters'],
     ['src/features/fantasy-assistant/tools/AlarmPage.vue', 'fantasy.alarm'],
     ['src/features/agent/ComposerChoices.vue', 'agent.composer'],
-    ['src/features/workbench/SortableBookmark.vue', 'bookmarks'],
     ['src/features/workbench/BookmarkCard.vue', 'bookmarks'],
     ['tests/note-catalog.spec.ts', 'notes'],
     ['playwright.notes.config.ts', 'notes'],

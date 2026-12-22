@@ -155,7 +155,7 @@ test('illustrations default to Home and respect an explicit background across re
   expect(await page.evaluate(key => localStorage.getItem(key), appearanceKey)).toBeNull()
 })
 
-test('home icons and note tools pick up the palette across light and dark themes', { tag: ['@home', '@notes', '@home.composer'] }, async ({ page }) => {
+test('home surfaces, icons and note tools follow light and dark themes', { tag: ['@home', '@notes', '@home.composer'] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const rail = primaryNav(page)
@@ -163,6 +163,10 @@ test('home icons and note tools pick up the palette across light and dark themes
   const cardIcons = home.locator('.section-mark svg path[stroke]')
   const searchIcon = home.locator('.search-submit svg path[stroke]').first()
   const readColors = (paths: Locator) => paths.evaluateAll(elements => elements.map(el => getComputedStyle(el).stroke))
+  const readSurface = (locator: Locator) => locator.evaluate(el => {
+    const { backgroundColor, backgroundImage, boxShadow, borderRadius } = getComputedStyle(el)
+    return { backgroundColor, backgroundImage, boxShadow, borderRadius }
+  })
   const stone = await readColors(cardIcons)
   expect(stone.length).toBeGreaterThan(4)
   const searchStone = await readColors(searchIcon)
@@ -171,8 +175,15 @@ test('home icons and note tools pick up the palette across light and dark themes
   for (const theme of ['seal', 'nacre', 'stone']) {
     await openSettings(page)
     await settings(page).locator(`[data-aye-swatch="${theme}"]`).click()
+    const panelColor = await settings(page).evaluate(el => getComputedStyle(el).backgroundColor)
+    const segment = await readSurface(page.locator('.language-settings .segmented-control.is-light .segment-slider'))
     await rail.getByRole('button', { name: '工作台', exact: true }).press('Enter')
     await expect(home).toBeVisible()
+    const cardColors = await home.locator('.dashboard-card').evaluateAll(cards =>
+      cards.map(card => getComputedStyle(card.closest('.surface-panel')!).backgroundColor))
+    expect(cardColors).toEqual(Array(4).fill(panelColor))
+    await expect(home.getByRole('search')).toHaveCSS('background-image', 'none')
+    expect(await readSurface(home.locator('.modes [aria-pressed=true]'))).toEqual(segment)
     const colors = await readColors(cardIcons)
     const search = await readColors(searchIcon)
     if (theme === 'stone') {

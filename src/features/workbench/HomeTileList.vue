@@ -1,43 +1,46 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends Bookmark | ShortcutItem">
 import { Accessibility } from '@dnd-kit/dom'
 import { DragDropProvider } from '@dnd-kit/vue'
 import type { DragDropProviderProps, DragEndEvent, DragStartEvent } from '@dnd-kit/vue'
 import { isSortable } from '@dnd-kit/vue/sortable'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, shallowRef } from 'vue'
 
 import { t } from '../../localization'
 import { gridSensors } from '../../shared/sortable-grid'
 import type { Bookmark } from '../../contracts/bookmarks'
-import SortableBookmark from './SortableBookmark.vue'
+import type { ShortcutItem } from '../../ui'
+import SortableHomeTile from './SortableHomeTile.vue'
 
 const props = defineProps<{
-  bookmarks: readonly Bookmark[]
+  items: readonly T[]
+  kind: 'bookmark' | 'shortcut'
   disabled?: boolean
-  compact?: boolean
-  move: (id: string, beforeId: string | null) => Promise<void>
+  move: (id: string, beforeId: string | null) => Promise<void> | void
 }>()
-const optimisticBookmarks = ref<readonly Bookmark[]>()
-const displayedBookmarks = computed(() => optimisticBookmarks.value ?? props.bookmarks)
+const sorting = ref(false)
+const optimistic = shallowRef<readonly T[]>()
+const displayed = computed(() => optimistic.value ?? props.items)
 const accessibility = Accessibility.configure({
-  screenReaderInstructions: { get draggable() { return t('home.bookmarkKeyboard') } },
+  screenReaderInstructions: { get draggable() { return t('home.tileKeyboard') } },
   announcements: {
     dragstart: ({ operation }: DragStartEvent) => {
-      const item = displayedBookmarks.value.find(bookmark => bookmark.id === operation.source?.id)
-      return item ? t('home.bookmarkDragStart', { title: item.title }) : undefined
+      const item = displayed.value.find(tile => tile.id === operation.source?.id)
+      return item ? t('home.tileDragStart', { title: 'title' in item ? item.title : item.label }) : undefined
     },
-    dragend: ({ canceled }: DragEndEvent) => t(canceled ? 'home.bookmarkDragCancel' : 'home.bookmarkDragDrop'),
+    dragend: ({ canceled }: DragEndEvent) => t(canceled ? 'home.tileDragCancel' : 'home.tileDragDrop'),
   },
 })
 const plugins: DragDropProviderProps['plugins'] = defaults => [...defaults.filter(plugin => plugin !== Accessibility), accessibility]
 
 async function drop(event: DragEndEvent) {
+  sorting.value = false
   const { source, target } = event.operation
   if (event.canceled || props.disabled || !isSortable(source) || !isSortable(target) || source.index === target.index) return
   const id = source.id
   if (typeof id !== 'string') return
   const handle = source.handle
   const focused = document.activeElement === handle
-  const current = displayedBookmarks.value
+  const current = displayed.value
   const sourceIndex = current.findIndex(item => item.id === id)
   const targetId = target.id
   if (sourceIndex < 0 || typeof targetId !== 'string') return
@@ -45,17 +48,17 @@ async function drop(event: DragEndEvent) {
   if (targetIndex < 0 || sourceIndex === targetIndex) return
   const beforeId = current[targetIndex + (targetIndex > sourceIndex ? 1 : 0)]?.id ?? null
   const reordered = current.slice()
-  const [bookmark] = reordered.splice(sourceIndex, 1)
-  if (!bookmark) return
-  reordered.splice(targetIndex, 0, bookmark)
-  optimisticBookmarks.value = reordered
+  const [tile] = reordered.splice(sourceIndex, 1)
+  if (!tile) return
+  reordered.splice(targetIndex, 0, tile)
+  optimistic.value = reordered
   try {
     await props.move(id, beforeId)
     await nextTick()
   } catch {
     // Parent reports the save error; dropping the override restores its canonical order.
   } finally {
-    optimisticBookmarks.value = undefined
+    optimistic.value = undefined
   }
   await nextTick()
   if (focused && handle instanceof HTMLElement && handle.isConnected && document.activeElement === document.body) handle.focus()
@@ -63,32 +66,30 @@ async function drop(event: DragEndEvent) {
 </script>
 
 <template>
-  <DragDropProvider :plugins="plugins" :sensors="gridSensors" @drag-end="drop">
-    <ul class="bookmark-list" :class="{ 'is-compact': compact }" :aria-label="t('home.bookmarkList')">
-      <SortableBookmark v-for="(item, index) in displayedBookmarks" :id="item.id" :key="item.id" :index="index"
-        :disabled="!!disabled || displayedBookmarks.length < 2">
-        <slot :bookmark="item" :index="index" />
-      </SortableBookmark>
-    </ul>
-  </DragDropProvider>
+  <ul class="home-tiles" :class="{ 'is-sorting': sorting }" :data-count="items.length">
+    <DragDropProvider :plugins="plugins" :sensors="gridSensors" @drag-start="sorting = true" @drag-end="drop">
+      <SortableHomeTile v-for="(item, index) in displayed" :id="item.id" :key="item.id" :index="index"
+        :kind="kind" :disabled="!!disabled || displayed.length < 2">
+        <slot :item="item" :sorting="sorting" />
+      </SortableHomeTile>
+    </DragDropProvider>
+  </ul>
 </template>
 
 <style scoped>
-.bookmark-list {
+.home-tiles {
   display: grid;
-  flex: 1;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 15rem));
-  align-content: start;
   gap: var(--home-tile-gap, 5px);
   min-block-size: 0;
   margin: 0;
   padding: 3px;
+  list-style: none;
+}
+.bookmark-list {
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  list-style: none;
-}
-.bookmark-list.is-compact {
+  align-content: start;
   contain: size;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--home-bookmark-row)), 1fr));
   grid-auto-rows: var(--home-bookmark-row);
@@ -97,8 +98,4 @@ async function drop(event: DragEndEvent) {
   margin-block: auto;
 }
 .bookmark-list::-webkit-scrollbar { display: none; }
-.bookmark-list > li { min-inline-size: 0; border-radius: var(--zj-control-radius-inner); transition: background-color 140ms ease-out, box-shadow 140ms ease-out, opacity 140ms ease-out; }
-.bookmark-list > li.is-dragging { z-index: 1; background: var(--zj-drag-surface); box-shadow: var(--zj-drag-shadow); }
-.bookmark-list > li.is-drop-target { background: var(--zj-control-track); box-shadow: var(--zj-drop-shadow); }
-@media (prefers-reduced-motion: reduce) { .bookmark-list > li { transition: none; } }
 </style>

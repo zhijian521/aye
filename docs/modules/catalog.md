@@ -25,11 +25,11 @@
 ## home.shortcuts · 快捷入口
 
 - [docs/modules/workbench.md](workbench.md)
-- 入口 · [src/features/workbench/home.ts](../../src/features/workbench/home.ts) · [src/features/workbench/WorkbenchDashboard.vue](../../src/features/workbench/WorkbenchDashboard.vue)
+- 入口 · [src/features/workbench/home.ts](../../src/features/workbench/home.ts) · [src/features/workbench/WorkbenchDashboard.vue](../../src/features/workbench/WorkbenchDashboard.vue) · [src/features/workbench/HomeTileList.vue](../../src/features/workbench/HomeTileList.vue) · [src/features/workbench/SortableHomeTile.vue](../../src/features/workbench/SortableHomeTile.vue) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts)
 - 快测 · `@home.shortcuts`
 - 指定模块验证 · `web:home`、`web:home-tasks`、`web:home-notes`、`web:bookmarks`、`web:shell`
 - 关联模块 · shell
-- 首页共用接线联测各卡片、搜索和导航。
+- 检查长按与键盘排序、顺序保存和打开入口。首页共用接线联测各卡片、搜索和导航。
 
 ## home-tasks · 今日待办
 
@@ -52,7 +52,7 @@
 ## bookmarks · 书签管理
 
 - [docs/modules/bookmarks.md](bookmarks.md)
-- 入口 · [src/features/workbench/BookmarkCard.vue](../../src/features/workbench/BookmarkCard.vue) · [src/features/workbench/BookmarkList.vue](../../src/features/workbench/BookmarkList.vue) · [src/features/workbench/BookmarkSiteIcon.vue](../../src/features/workbench/BookmarkSiteIcon.vue) · [src/features/workbench/SortableBookmark.vue](../../src/features/workbench/SortableBookmark.vue) · [src/features/workbench/bookmark-icons.ts](../../src/features/workbench/bookmark-icons.ts) · [src/features/workbench/bookmark-import.ts](../../src/features/workbench/bookmark-import.ts) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts)
+- 入口 · [src/features/workbench/BookmarkCard.vue](../../src/features/workbench/BookmarkCard.vue) · [src/features/workbench/BookmarkSiteIcon.vue](../../src/features/workbench/BookmarkSiteIcon.vue) · [src/features/workbench/bookmark-icons.ts](../../src/features/workbench/bookmark-icons.ts) · [src/features/workbench/bookmark-import.ts](../../src/features/workbench/bookmark-import.ts) · [src/features/workbench/HomeTileList.vue](../../src/features/workbench/HomeTileList.vue) · [src/features/workbench/SortableHomeTile.vue](../../src/features/workbench/SortableHomeTile.vue) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts)
 - 快测 · `@bookmarks`
 - 指定模块验证 · `web:bookmarks`
 - 关联模块 · home、server.api

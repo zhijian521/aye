@@ -235,8 +235,6 @@ function keydown(event: KeyboardEvent) {
   border-color: var(--zj-panel-edge, transparent);
   border-radius: calc(var(--zj-radius) + 10px);
   background-color: var(--aye-home-search, var(--zj-select-menu));
-  --wash: light-dark(color-mix(in srgb, var(--home-highlight) 62%, transparent), transparent);
-  background-image: linear-gradient(var(--wash), var(--wash)), var(--zj-button-secondary-light);
   box-shadow: var(--zj-panel-shadow, var(--zj-panel-raised-shadow));
 }
 .search-form:focus-within { outline: 2px solid var(--zj-outline-edge, var(--zj-focus)); }
@@ -260,10 +258,34 @@ textarea {
 textarea::placeholder { color: var(--zj-ui-muted); }
 .search-form .zj-button.clear { position: absolute; inset: 12px 14px auto auto; }
 .toolbar, .modes { display: flex; align-items: center; gap: var(--zj-space-sm); min-inline-size: 0; }
-.modes { --mode-size: 34px; flex: none; gap: 2px; margin-inline-end: auto; padding: 3px; border-radius: 12px; background: var(--zj-control-track); box-shadow: var(--zj-inset-shadow); }
-.modes .zj-button { position: relative; --zj-button-label-offset: 0px; inline-size: var(--mode-size); block-size: var(--mode-size); min-block-size: 0; padding: 0; border-radius: 9px; color: var(--zj-ui-muted); }
+.modes {
+  --mode-size: 34px;
+  flex: none;
+  gap: 3px;
+  margin-inline-end: auto;
+  padding: 3px;
+  border-radius: var(--zj-radius);
+  background: var(--zj-control-track);
+  box-shadow: var(--zj-inset-shadow);
+}
+.modes .zj-button {
+  --zj-button-label-offset: 0px;
+  position: relative;
+  inline-size: var(--mode-size);
+  block-size: var(--mode-size);
+  min-block-size: 0;
+  padding: 0;
+  border-radius: var(--zj-control-radius-inner);
+  color: var(--zj-ui-muted);
+}
 .modes :deep(svg) { width: 17px; height: 17px; }
-.modes [aria-pressed=true] { background: var(--zj-button-secondary-light), var(--home-highlight); color: var(--zj-button-primary-surface); box-shadow: var(--zj-button-secondary-shadow); }
+.modes .zj-button[aria-pressed=false]:hover { color: var(--zj-ink); background: transparent; }
+.modes .zj-button[aria-pressed=true] {
+  color: var(--zj-control-selected-ink, var(--zj-ink));
+  background-color: var(--zj-control-selected, var(--zj-button-secondary-surface));
+  background-image: var(--zj-control-selected-light, var(--zj-button-secondary-light));
+  box-shadow: var(--zj-control-selected-shadow, var(--zj-button-secondary-shadow));
+}
 .modes .zj-button:is(:hover, :focus-visible)::after {
   content: attr(aria-label);
   position: absolute;
@@ -315,6 +337,7 @@ textarea::placeholder { color: var(--zj-ui-muted); }
 .hint, .results p { text-align: center; margin: 6px 0; }
 @media (height < 740px) {
   .search-form { padding-block: 12px 9px; gap: 6px; }
+  .search-form textarea { min-block-size: 1.8em; }
 }
 @container workbench-home (width < 36rem) {
   .search-form { padding: 12px 10px 9px; gap: 5px; }

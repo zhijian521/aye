@@ -12,6 +12,7 @@ import { Button, Checkbox, Dialog, EmptyState, IconButton, InlineNotice, Loading
 import { ArrowRightIcon, WorkspaceIcon } from '../../ui/icons'
 import BookmarkCard from './BookmarkCard.vue'
 import HomeComposer from './HomeComposer.vue'
+import HomeTileList from './HomeTileList.vue'
 import NoteCover from './NoteCover.vue'
 import { readShortcuts, saveShortcuts, shortcutLimit, type Engine, type HomeLauncher } from './home'
 
@@ -53,12 +54,22 @@ const shortcutIds = ref(readShortcuts(available.value.map(item => item.id)))
 const shortcuts = computed(() => shortcutIds.value.flatMap(id => available.value.filter(item => item.id === id)))
 const editing = ref(false)
 const selection = ref<string[]>([])
+function applyShortcuts(ids: string[]) {
+  shortcutIds.value = ids
+  saveShortcuts(ids)
+}
+function reorderShortcut(id: string, beforeId: string | null) {
+  const ids = shortcutIds.value.filter(value => value !== id)
+  const index = beforeId === null ? ids.length : ids.indexOf(beforeId)
+  if (index < 0 || ids.length === shortcutIds.value.length) return
+  ids.splice(index, 0, id)
+  applyShortcuts(ids)
+}
 function confirmShortcuts() {
-  shortcutIds.value = [...selection.value]
-  saveShortcuts(selection.value)
+  applyShortcuts([...selection.value])
   editing.value = false
 }
-const recent = computed(() => props.notes.slice(0, 3))
+const recent = computed(() => props.notes.slice(0, 6))
 const excerpts = ref<NoteExcerpt[]>([])
 watch([recent, () => props.session], async ([notes], _, cleanup) => {
   let current = true
@@ -81,10 +92,6 @@ const bookmarkNoticeTarget = useTemplateRef<HTMLElement>('bookmarkNoticeTarget')
 function taskKey(row: { projectId: string; task: ProjectTask }) { return `${row.projectId}:${row.task.id}` }
 function taskChecked(row: { projectId: string; task: ProjectTask }) { return taskCompletionOverrides.value[taskKey(row)] ?? row.task.completed }
 
-const todayTasks = computed(() => [
-  ...props.tasks.filter(row => !row.task.completed).slice(0, 5),
-  ...props.tasks.filter(row => row.task.completed),
-])
 const canCaptureTask = computed(() => !props.loadingTasks && !props.tasksBusy && !props.tasksUnavailable && !props.taskLoadError)
 const noteDateFormat = computed(() => new Intl.DateTimeFormat(activeLocale.value, { month: 'numeric', day: 'numeric' }))
 const todayFormat = computed(() => new Intl.DateTimeFormat(activeLocale.value, { month: 'long', day: 'numeric', weekday: 'long' }))
@@ -113,7 +120,7 @@ async function openWebLink(value: string) {
   else window.open(url, '_blank', 'noopener,noreferrer')
 }
 
-async function toggleTask(row: (typeof todayTasks.value)[number]) {
+async function toggleTask(row: (typeof props.tasks)[number]) {
   if (props.tasksBusy) return
   const session = props.session
   const input = document.activeElement
@@ -185,8 +192,8 @@ watch(() => props.session, () => {
               <Button v-else size="sm" @click="emit('openSync')">{{ t('home.openSync') }}</Button>
             </template>
           </InlineNotice>
-          <ul v-else-if="todayTasks.length" class="item-list today-task-list">
-            <li v-for="row in todayTasks" :key="`${row.projectId}:${row.task.id}`" class="dashboard-item task-item"
+          <ul v-else-if="tasks.length" class="item-list today-task-list">
+            <li v-for="row in tasks" :key="`${row.projectId}:${row.task.id}`" class="dashboard-item task-item"
               :class="{ 'is-completed': row.task.completed }">
               <Checkbox :model-value="taskChecked(row)" :label="row.task.title"
                 :aria-disabled="tasksBusy || undefined" @click="toggleTask(row)" />
@@ -240,15 +247,17 @@ watch(() => props.session, () => {
             <IconButton size="sm" :icon="ZhijianIcons.PencilIcon" :label="t('home.editShortcuts')" :title="t('home.editShortcuts')"
               @click="selection = [...shortcutIds]; editing = true" />
           </header>
-          <ul class="item-list compact-list">
-            <li v-for="item in shortcuts" :key="item.id">
-              <button class="item-action" type="button" v-tooltip="item.label" :aria-label="t('home.openShortcut', { name: item.label })"
-                @click="emit('navigate', item.id)">
-                <span class="item-mark"><component :is="item.icon ?? ArrowRightIcon" /></span>
+          <HomeTileList class="compact-list" :class="{ 'is-dense': shortcuts.length > 4 }"
+            kind="shortcut" :items="shortcuts" :move="reorderShortcut"
+            :aria-label="t('home.shortcuts')" :disabled="editing">
+            <template #default="{ item, sorting }">
+              <button class="item-action" type="button" v-tooltip="sorting ? undefined : item.label"
+                :aria-label="t('home.openShortcut', { name: item.label })" @click="emit('navigate', item.id)">
+                <span class="item-mark tile-face" :data-tone="available.indexOf(item) % 4"><component :is="item.icon ?? ArrowRightIcon" /></span>
                 <span class="item-label">{{ item.label }}</span>
               </button>
-            </li>
-          </ul>
+            </template>
+          </HomeTileList>
         </section>
       </SurfacePanel>
       <Dialog v-model:open="editing" size="lg" :title="t('home.editShortcuts')" :close-label="t('common.closeDialog')">

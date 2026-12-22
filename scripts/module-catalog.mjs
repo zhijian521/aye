@@ -24,6 +24,7 @@ const agent = area('src/features/agent/', 'docs/modules/agent.md')
 const fantasy = area('src/features/fantasy-assistant/', 'docs/modules/fantasy.md')
 const core = area('src/', 'docs/standards/architecture.md')
 const bookmarks = area('src/features/workbench/', 'docs/modules/bookmarks.md')
+const homeTiles = ['HomeTileList.vue', 'SortableHomeTile.vue', '/src/shared/sortable-grid.ts']
 const habits = area('src/features/project-todos/habits/', 'docs/modules/habits.md')
 
 export const moduleCatalog = [
@@ -34,7 +35,7 @@ export const moduleCatalog = [
   home('home.composer', '搜索、对话与工程草稿', ['HomeComposer.vue', 'engines/'], '覆盖本机搜索、引擎、键盘和草稿转交。修改目标页面时加测对应业务。', {
     consumers: ['agent.chat', 'agent.project', 'settings.search', 'home-tasks', 'home-notes', 'bookmarks'],
   }),
-  home('home.shortcuts', '快捷入口', ['home.ts', 'WorkbenchDashboard.vue'], '首页共用接线联测各卡片、搜索和导航。', {
+  home('home.shortcuts', '快捷入口', ['home.ts', 'WorkbenchDashboard.vue', ...homeTiles], '检查长按与键盘排序、顺序保存和打开入口。首页共用接线联测各卡片、搜索和导航。', {
     consumers: ['shell'], checks: ['web:home', 'web:home-tasks', 'web:home-notes', 'web:bookmarks', 'web:shell'],
   }),
   home('home-tasks', '今日待办', ['/src/features/project-todos/use-today-tasks.ts'], '改期或完成规则联测待办日程和日历。', {
@@ -44,8 +45,7 @@ export const moduleCatalog = [
     parent: 'home', docs: ['docs/modules/notes.md'], consumers: ['notes'], checks: ['web:home-notes', 'web:notes'],
   }),
   bookmarks('bookmarks', '书签管理', [
-    'BookmarkCard.vue', 'BookmarkList.vue', 'BookmarkSiteIcon.vue', 'SortableBookmark.vue',
-    'bookmark-icons.ts', 'bookmark-import.ts', '/src/shared/sortable-grid.ts',
+    'BookmarkCard.vue', 'BookmarkSiteIcon.vue', 'bookmark-icons.ts', 'bookmark-import.ts', ...homeTiles,
   ], '图标抓取、云端协议和权限变化联测服务端。', { consumers: ['home', 'server.api'] }),
 
   bookmarks('bookmarks.sync', '书签存储与同步', ['use-bookmarks.ts'],

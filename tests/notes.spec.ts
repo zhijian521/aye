@@ -893,6 +893,18 @@ test('recent covers distinguish encryption from matching plain text and open the
   const plain = recent.getByRole('button', { name: /^公开笔记.*笔记已加密/ })
   await expect(locked.locator('.note-cover.encrypted')).toBeVisible()
   await expect(plain.locator('.note-cover:not(.encrypted)')).toBeVisible()
+  const lockedCover = locked.locator('.note-cover')
+  const original = await lockedCover.evaluate(icon => getComputedStyle(icon).color)
+  await recent.evaluate(card => card.style.setProperty('--zj-button-primary-surface', '#174da7'))
+  await expect(plain.locator('.note-cover')).toHaveCSS('color', 'rgb(23, 77, 167)')
+  await expect(lockedCover).not.toHaveCSS('color', original)
+  for (const cover of [plain, locked]) {
+    const tilt = await cover.locator('.note-cover > g').evaluate(group => {
+      const matrix = (group as SVGGElement).getCTM()!
+      return [matrix.b, matrix.c]
+    })
+    expect(tilt).toEqual([0, 0])
+  }
   await expect(recent).not.toContainText(privateText)
   await locked.press('Enter')
   await expect(notes(page).getByLabel('笔记密码')).toBeFocused()

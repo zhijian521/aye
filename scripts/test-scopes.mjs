@@ -4,6 +4,8 @@ export { moduleById, moduleCatalog, moduleTests }
 
 const fullChecks = ['web:full', 'server', 'windows']
 const rules = [
+  [/^src\/features\/workbench\/(?:HomeTileList|SortableHomeTile)\.vue$/, ['web:home.shortcuts', 'web:bookmarks']],
+  [/^src\/shared\/sortable-grid\.ts$/, ['web:home.shortcuts', 'web:bookmarks', 'web:fantasy.characters', 'web:fantasy.economy', 'web:fantasy.overview']],
   [/^(?:docs\/|(?:AGENTS|README)\.md$|server\/README\.md$)/, []],
   [/^(?:package(?:-lock)?\.json|src\/(?:main|lib)\.ts)$/, fullChecks],
   [/^src\/features\/project-todos\/TodoCardGrid\.vue$/, ['web:todo-agenda', 'web:habits']],

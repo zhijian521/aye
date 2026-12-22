@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import { bookmarkTitleLimit, bookmarkUrl, bookmarkUrlLimit } from '../../contracts/bookmarks'
 import type { Bookmark, BookmarkChange } from '../../contracts/bookmarks'
@@ -7,9 +7,9 @@ import { t } from '../../localization'
 import { Button, ConfirmDialog, Dialog, EmptyState, FileField, IconButton, InlineNotice, LoadingState, TextField, vTooltip, ZhijianIcons } from '../../ui'
 import { PencilIcon, PlusIcon, TrashIcon } from '../../ui/icons'
 import BookmarkSiteIcon from './BookmarkSiteIcon.vue'
+import HomeTileList from './HomeTileList.vue'
 import { readBookmarkExport } from './bookmark-import'
 
-const BookmarkList = defineAsyncComponent(() => import('./BookmarkList.vue'))
 const props = defineProps<{
   bookmarks: readonly Bookmark[]
   bookmarksLoading: boolean
@@ -48,42 +48,7 @@ const deletedBookmarkId = ref<string>()
 const contextMenu = ref<{ bookmark: Bookmark; x: number; y: number }>()
 const contextMenuElement = useTemplateRef<HTMLElement>('contextMenuElement')
 let contextMenuOpener: HTMLElement | undefined
-const bookmarkHoldDelay = 300
-let bookmarkPointer: { tile: HTMLButtonElement; pointerId: number; x: number; y: number; startedAt: number; moved: boolean } | undefined
 let bookmarkSessionGeneration = 0
-
-function beginBookmarkPointer(event: PointerEvent) {
-  const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-bookmark-handle]') : null
-  if (!event.isPrimary || event.button !== 0 || !target || !card.value?.contains(target)) return
-  bookmarkPointer = { tile: target, pointerId: event.pointerId, x: event.clientX, y: event.clientY, startedAt: event.timeStamp, moved: false }
-}
-
-function trackBookmarkPointer(event: PointerEvent) {
-  const pointer = bookmarkPointer
-  if (!pointer || pointer.pointerId !== event.pointerId) return
-  if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 5) pointer.moved = true
-}
-
-function finishBookmarkPointer(event: PointerEvent) {
-  const pointer = bookmarkPointer
-  if (!pointer || pointer.pointerId !== event.pointerId) return
-  bookmarkPointer = undefined
-  const bounds = pointer.tile.getBoundingClientRect()
-  const releasedInside = event.clientX >= bounds.left && event.clientX <= bounds.right
-    && event.clientY >= bounds.top && event.clientY <= bounds.bottom
-  const held = event.timeStamp - pointer.startedAt >= bookmarkHoldDelay
-  if (!pointer.moved && !held && releasedInside) {
-    void props.openLink(pointer.tile.dataset.bookmarkUrl ?? '')
-  }
-}
-
-function cancelBookmarkPointer(event: PointerEvent) {
-  if (bookmarkPointer?.pointerId === event.pointerId) bookmarkPointer = undefined
-}
-
-function activateBookmark(event: MouseEvent, url: string) {
-  if (event.detail === 0) void props.openLink(url)
-}
 
 function showBookmarkForm(mode: 'add' | 'edit' | 'import', bookmark?: Bookmark) {
   contextMenu.value = undefined
@@ -257,23 +222,14 @@ async function reorderBookmark(id: string, beforeId: string | null) {
 onMounted(() => {
   document.addEventListener('pointerdown', onDocumentPointerDown)
   document.addEventListener('keydown', onDocumentKeydown)
-  window.addEventListener('pointerdown', beginBookmarkPointer, true)
-  window.addEventListener('pointermove', trackBookmarkPointer, true)
-  window.addEventListener('pointerup', finishBookmarkPointer, true)
-  window.addEventListener('pointercancel', cancelBookmarkPointer, true)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onDocumentPointerDown)
   document.removeEventListener('keydown', onDocumentKeydown)
-  window.removeEventListener('pointerdown', beginBookmarkPointer, true)
-  window.removeEventListener('pointermove', trackBookmarkPointer, true)
-  window.removeEventListener('pointerup', finishBookmarkPointer, true)
-  window.removeEventListener('pointercancel', cancelBookmarkPointer, true)
 })
 
 watch(() => props.session, () => {
   bookmarkSessionGeneration++
-  bookmarkPointer = undefined
   editingBookmark.value = undefined
   bookmarkError.value = ''
   deleteError.value = ''
@@ -314,17 +270,18 @@ watch(() => props.session, () => {
     </InlineNotice>
     <InlineNotice v-if="bookmarkError" tone="warning" role="status">{{ bookmarkError }}</InlineNotice>
     <LoadingState v-if="bookmarksLoading" :label="t('home.loadingBookmarks')" :rows="1" />
-    <BookmarkList v-else-if="bookmarks.length" compact :bookmarks="bookmarks" :disabled="bookmarkSorting" :move="reorderBookmark">
-      <template #default="{ bookmark }">
-        <button class="bookmark-tile" type="button" v-tooltip="bookmark.title" data-bookmark-handle
-          :data-bookmark-url="bookmark.url" :aria-description="t('home.bookmarkTileHint', { title: bookmark.title })"
-          @click="activateBookmark($event, bookmark.url)"
+    <HomeTileList v-else-if="bookmarks.length" :key="session" class="bookmark-list" kind="bookmark" :aria-label="t('home.bookmarkList')"
+      :items="bookmarks" :disabled="bookmarkSorting" :move="reorderBookmark">
+      <template #default="{ item: bookmark, sorting }">
+        <button class="bookmark-tile" type="button" v-tooltip="sorting ? undefined : bookmark.title" data-bookmark-handle
+          :aria-description="t('home.bookmarkTileHint', { title: bookmark.title })"
+          @click="openLink(bookmark.url)"
           @contextmenu="openBookmarkMenu($event, bookmark)" @keydown="handleBookmarkKeydown($event, bookmark)">
-          <BookmarkSiteIcon :url="bookmark.url" :title="bookmark.title" :load="loadBookmarkIcon" />
+          <BookmarkSiteIcon class="tile-face" :url="bookmark.url" :title="bookmark.title" :load="loadBookmarkIcon" />
           <span class="bookmark-name">{{ bookmark.title }}</span>
         </button>
       </template>
-    </BookmarkList>
+    </HomeTileList>
     <EmptyState v-else class="card-empty" :title="t('home.noBookmarks')" />
 
     <Dialog :open="!!bookmarkFormMode" :close-label="t('common.closeDialog')" :title="t(bookmarkFormMode === 'edit' ? 'home.editBookmark' : bookmarkFormMode === 'import' ? 'home.importHtmlBookmarks' : 'home.addBookmark')"
@@ -378,18 +335,12 @@ watch(() => props.session, () => {
   border: 0;
   border-radius: inherit;
   background: transparent;
-  cursor: grab;
-  touch-action: pan-y;
 }
 .bookmark-tile .site-icon {
   inline-size: var(--home-bookmark-size);
   block-size: var(--home-bookmark-size);
-  border-radius: calc(var(--zj-radius) + 2px);
-  background: color-mix(in srgb, var(--zj-select-menu) 20%, var(--home-highlight));
-  box-shadow: var(--zj-button-secondary-shadow);
 }
 .bookmark-tile .site-icon :deep(img) { inline-size: 24px; block-size: 24px; }
-.bookmark-tile:hover { background: var(--zj-control-track); }
 .bookmark-tile:focus-visible { outline-offset: -2px; }
 .bookmark-name {
   position: absolute;

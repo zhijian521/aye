@@ -5,8 +5,9 @@ import type { DesktopAssistantBackup } from '../../../contracts/assistant-backup
 import { t, type MessageKey } from '../../../localization'
 import { Button, Dialog, FileField, InlineNotice, SectionHeader, SurfacePanel } from '../../../ui'
 import { DownloadIcon, UploadIcon } from '../../../ui/icons'
+import { saveSnapshot } from './snapshots'
 import type { Alarms } from './alarms'
-import { downloadAssistantBackup, downloadMarketBackup, readAssistantBackup, readMarketBackup, restoreAssistantBackup } from './assistant-backup'
+import { assistantSnapshot, downloadAssistantBackup, downloadMarketBackup, readAssistantBackup, readMarketBackup, restoreAssistantBackup } from './assistant-backup'
 
 const { alarms, desktopBackup, market } = defineProps<{ alarms: Alarms; desktopBackup?: DesktopAssistantBackup; market?: boolean }>()
 const emit = defineEmits<{ imported: [] }>()
@@ -15,6 +16,12 @@ const open = ref(false)
 const file = ref<File | null>(null)
 const prepared = ref<Awaited<ReturnType<typeof readAssistantBackup>>>()
 const prices = ref<Awaited<ReturnType<typeof readMarketBackup>>>()
+const counts = computed(() => {
+  const data = prepared.value?.desktop as Record<string, unknown> | undefined
+  if (!data) return ''
+  const count = (key: string) => Array.isArray(data[key]) ? data[key].length : 0
+  return t('fantasy.snap.counts', { roles: count('profiles'), goals: count('goals'), trades: count('entries'), stock: count('stock') })
+})
 const ready = computed(() => market ? !!prices.value : !!prepared.value)
 const importLabel = computed(() => t(market ? 'fantasy.backup.marketImport' : 'fantasy.backup.import'))
 const fileLabel = computed(() => t(market ? 'fantasy.backup.marketFile' : 'fantasy.backup.file'))
@@ -78,8 +85,12 @@ async function restore() {
   try {
     if (market) {
       if (!desktopBackup || !prices.value) return
+      await saveSnapshot('market', await desktopBackup.exportBackup('market'))
       await desktopBackup.restoreBackup(prices.value.text, 'market')
-    } else if (prepared.value) await restoreAssistantBackup(prepared.value, alarms, desktopBackup)
+    } else if (prepared.value) {
+      await saveSnapshot('assistant', await assistantSnapshot(desktopBackup))
+      await restoreAssistantBackup(prepared.value, alarms, desktopBackup)
+    }
     open.value = false
     if (!market) emit('imported')
     feedback.value = { tone: 'success', key: market ? 'fantasy.backup.marketImported' : 'fantasy.backup.imported' }
@@ -90,7 +101,7 @@ async function restore() {
 </script>
 
 <template>
-  <SurfacePanel as="section" variant="raised" class="backup-panel" :aria-labelledby="id">
+  <SurfacePanel as="section" variant="raised" class="backup-panel fantasy-panel" :aria-labelledby="id">
     <SectionHeader :heading-id="id" :title="t(market ? 'nav.prices' : 'fantasy.backup.title')"
       :description="t(market ? 'fantasy.backup.marketScope' : desktopBackup ? 'fantasy.backup.desktopScope' : 'fantasy.backup.webScope')">
       <template #actions>
@@ -117,7 +128,7 @@ async function restore() {
         {{ t('fantasy.backup.replaceMarket', { prices: prices.prices, items: prices.items }) }}
       </InlineNotice>
       <InlineNotice v-else-if="prepared" tone="warning" role="status">
-        {{ t(prepared.desktop ? 'fantasy.backup.replaceDesktop' : 'fantasy.backup.replaceLocal') }}
+        {{ t(prepared.desktop ? 'fantasy.backup.replaceDesktop' : 'fantasy.backup.replaceLocal') }} {{ counts }}
       </InlineNotice>
     </div>
     <template #footer>

@@ -24,7 +24,7 @@ import GoalsHistory from './GoalsHistory.vue'
 import { goalModes } from './goal-options'
 import { formatHundredths, goalProgress, parseHundredths } from './progress'
 
-const props = defineProps<{ title: string; store?: GoalStore; characterStore?: CharacterStore }>()
+const props = defineProps<{ initialId?: string; title: string; store?: GoalStore; characterStore?: CharacterStore }>()
 const page = ref<HTMLElement>()
 const records = shallowRef<GoalRecord[]>([])
 const characters = shallowRef<CharacterProfile[]>([])
@@ -304,7 +304,10 @@ onMounted(() => {
     })
     viewObserver.observe(container)
   }
-  void refresh()
+  void refresh().then(() => {
+    const entry = props.initialId && entries.value.find(item => item.record.draft.id === props.initialId)
+    if (entry && page.value) openDetail(entry)
+  })
 })
 onBeforeUnmount(() => viewObserver?.disconnect())
 </script>
@@ -322,7 +325,7 @@ onBeforeUnmount(() => viewObserver?.disconnect())
         </Button>
       </template>
     </PageHeading>
-    <SurfacePanel v-if="!store || !characterStore" variant="quiet" class="empty">{{ t('fantasy.goals.desktop') }}</SurfacePanel>
+    <SurfacePanel v-if="!store || !characterStore" variant="raised" class="empty fantasy-panel">{{ t('fantasy.goals.desktop') }}</SurfacePanel>
     <template v-else>
       <FantasySummary v-if="!loadError" class="goals-summary" :title="t('fantasy.goals.resources')">
         <template #actions>
@@ -342,7 +345,7 @@ onBeforeUnmount(() => viewObserver?.disconnect())
         <SegmentedControl v-model="view" presentation="icon" :label="t('fantasy.goals.view')" :options="views" />
       </div>
       <span v-if="loadError" role="alert">{{ loadError }}</span>
-      <SurfacePanel v-if="!loading && !loadError && !visible.length" variant="quiet" class="empty">
+      <SurfacePanel v-if="!loading && !loadError && !visible.length" variant="raised" class="empty fantasy-panel">
         {{ t(records.length ? 'fantasy.goals.noMatch' : 'fantasy.goals.empty') }}
         <Button v-if="records.length" size="sm" @click="showAll">{{ t('fantasy.goals.resetFilters') }}</Button>
       </SurfacePanel>

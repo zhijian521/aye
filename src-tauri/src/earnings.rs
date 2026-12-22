@@ -558,6 +558,34 @@ async fn use_ledger<T: Send + 'static>(
     .map_err(|_| LedgerError::StorageUnavailable)?
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountSources {
+    entries: Vec<Entry>,
+    cards: activity::CardMonth,
+    links: Vec<links::RoleLink>,
+}
+
+#[tauri::command]
+pub async fn list_account_sources(
+    app: AppHandle,
+    from: String,
+    to: String,
+) -> Result<AccountSources> {
+    if !valid_day(&from) || !valid_day(&to) || from > to {
+        return Err(LedgerError::InvalidInput);
+    }
+    use_ledger(app, move |db| {
+        let tx = db.transaction()?;
+        Ok(AccountSources {
+            entries: list_range(&tx, &from, &to, false)?,
+            cards: activity::read_cards(&tx, &from, &to)?,
+            links: links::list(&tx)?,
+        })
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn list_earnings_month(app: AppHandle, month: String) -> Result<Vec<Entry>> {
     if month_parts(&month).is_none() {

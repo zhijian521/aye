@@ -462,6 +462,15 @@ test('desktop assistant backup rolls back local preferences when native restore 
   await expect(data.getByRole('status')).toHaveText('助手数据已导入。')
   await expect(settings.getByRole('switch', { name: '语音播报' })).toBeChecked()
   expect(restores).toEqual([snapshot, snapshot])
+  await settings.getByRole('button', { name: '快照记录' }).click()
+  const history = page.getByRole('dialog', { name: '快照记录' })
+  await expect(history.getByText('导入前', { exact: true })).toHaveCount(2)
+  const saved = page.waitForEvent('download')
+  await history.getByRole('button', { name: '下载' }).first().click()
+  const before = JSON.parse(await readFile(await (await saved).path(), 'utf8'))
+  expect(before.local.voice).toBe(false)
+  expect(before.desktop).toEqual(snapshot)
+  await page.keyboard.press('Escape')
   await data.getByRole('button', { name: '导入助手数据' }).click()
   await dialog.getByLabel('助手备份文件', { exact: true }).setInputFiles({
     name: 'legacy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...backup, version: 1, desktop: legacy })),
@@ -794,4 +803,24 @@ test('growth plans hydrate role data, separate resource totals, and never persis
   await expect(growth.getByLabel('人物等级目标')).toHaveValue('120')
   await expect(growth.getByLabel('冥想目标')).toHaveCount(0)
   expect(writes).toEqual([])
+})
+
+test('settings retain the landing page and block restore if the safety snapshot fails', { tag: '@fantasy.backup' }, async ({ page }) => {
+  await page.goto('/')
+  const settings = await open(page, '助手设置')
+  await settings.getByLabel('默认首页').selectOption('overview')
+  const download = page.waitForEvent('download')
+  await settings.getByRole('button', { name: '导出助手数据' }).click()
+  const path = await (await download).path()
+  await page.evaluate(() => {
+    IDBFactory.prototype.open = () => { throw new DOMException('Full', 'QuotaExceededError') }
+  })
+  await settings.getByRole('button', { name: '导入助手数据' }).click()
+  const dialog = page.getByRole('dialog', { name: '导入助手数据' })
+  await dialog.getByLabel('助手备份文件').setInputFiles(path)
+  await dialog.getByRole('button', { name: '替换并导入' }).click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await page.reload()
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' }).click()
+  await expect(page.getByRole('region', { name: '总览', exact: true })).toBeVisible()
 })

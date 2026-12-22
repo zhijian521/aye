@@ -17,7 +17,7 @@ import CharacterShare from './CharacterShare.vue'
 import type { OcrEngine } from '../../../contracts/ocr'
 import CharacterProfileCard from './CharacterProfileCard.vue'
 
-const props = defineProps<{ title: string; store?: CharacterStore; engine?: OcrEngine; listStock?: EconomyStore['listStock'] }>()
+const props = defineProps<{ initialId?: string; title: string; store?: CharacterStore; engine?: OcrEngine; listStock?: EconomyStore['listStock'] }>()
 const profiles = shallowRef<CharacterProfile[]>([])
 const roles = computed(() => profiles.value.map(p => p.draft))
 const dialogCharacterId = ref('')
@@ -46,7 +46,7 @@ async function load() {
   loadError.value = ''
   try {
     profiles.value = orderedProfiles(await props.store.list())
-    const previous = lastCharacter()
+    const previous = props.initialId || lastCharacter()
     dialogCharacterId.value = roles.value.find(role => role.id === previous)?.id ?? roles.value[0]?.id ?? ''
   } catch {
     loadError.value = t('fantasy.link.readError')
@@ -54,7 +54,9 @@ async function load() {
     loading.value = false
   }
   await nextTick()
-  cardElement(dialogCharacterId.value)?.scrollIntoView({ block: 'start' })
+  const card = cardElement(dialogCharacterId.value)
+  card?.scrollIntoView({ block: 'start' })
+  if (props.initialId && dialogCharacterId.value === props.initialId) card?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
 }
 
 function cardElement(id: string) {

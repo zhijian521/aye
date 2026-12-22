@@ -113,6 +113,8 @@ fn main() {
             characters::goals::adjust_goal,
             characters::goals::remove_goal_adjustment,
             characters::goals::remove_goal,
+            earnings::list_account_sources,
+            economy::correct_account_entry,
             economy::list_account_entries,
             economy::record_account_entry,
             economy::list_market_prices,

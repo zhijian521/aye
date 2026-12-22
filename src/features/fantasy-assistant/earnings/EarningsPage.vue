@@ -308,7 +308,7 @@ onUnmounted(() => {
 
     <p v-if="correctionFeedback && !showHistory" role="status">{{ correctionFeedback }}</p>
     <Button v-if="writes.correction.pending.value && !correctionOpen" :loading="writes.correction.busy.value" @click="correctionOpen = true">{{ t('fantasy.ledger.pendingEdit') }}</Button>
-    <SurfacePanel v-if="!store" variant="quiet">
+    <SurfacePanel v-if="!store" variant="raised" class="fantasy-panel">
       <EmptyState :title="t('fantasy.ledger.desktopOnly')" :description="t('fantasy.ledger.browserHint')" />
     </SurfacePanel>
 
@@ -326,7 +326,7 @@ onUnmounted(() => {
       </PointCards>
       <div class="earnings-desk">
         <QuickEarnings :store="store" :roles="availableRoles" :day-count="harvest.length" @recorded="refreshQuick" @verify="refreshQuick" @today="todayTitle?.focus()" />
-        <SurfacePanel as="section" variant="quiet" class="earnings-today" aria-labelledby="earnings-today-title">
+        <SurfacePanel as="section" variant="raised" class="earnings-today fantasy-panel" aria-labelledby="earnings-today-title">
           <header class="earnings-section-heading">
             <h2 id="earnings-today-title" ref="todayTitle" tabindex="-1">{{ t('fantasy.ledger.records') }}</h2>
             <span class="earnings-count">{{ t('fantasy.ledger.entries', { n: harvest.length }) }}</span>

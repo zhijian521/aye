@@ -29,7 +29,7 @@ const costSummary = computed(() => {
 </script>
 
 <template>
-  <SurfacePanel as="article" variant="raised" class="goal-card">
+  <SurfacePanel as="article" variant="raised" class="goal-card fantasy-panel fantasy-card">
     <header>
       <GoalSymbol :entry="entry" />
       <div class="title">
@@ -86,12 +86,11 @@ const costSummary = computed(() => {
 
 <style scoped>
 .goal-card {
-  --zj-panel-padding: 11px 13px 8px;
   display: grid;
   container: card / inline-size;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 7px;
+  gap: 8px;
   font-size: var(--zj-text-control);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;

@@ -226,7 +226,7 @@
   .history-meta > span { margin-inline-end: auto; }
   .earnings-desk { display: grid; flex: 1 0 auto; grid-template-columns: minmax(0, 1fr); gap: var(--desk-gap); }
   .earnings-quick, .earnings-today {
-    --zj-panel-padding: 12px 14px 8px;
+    --zj-panel-padding: 14px 16px 10px;
     display: flex;
     flex-direction: column;
     min-inline-size: 0;
@@ -423,7 +423,7 @@
   .earnings-view .earnings-timing > .earnings-toolbar { gap: 8px; padding-inline-end: 8px; }
   .earnings-view .timer-chip { padding-inline: 4px; gap: 3px; }
   .earnings-view .earnings-tiles { gap: 3px; }
-  .earnings-view .earnings-quick, .earnings-view .earnings-today { --zj-panel-padding: 10px; }
+  .earnings-view .earnings-quick, .earnings-view .earnings-today { --zj-panel-padding: 12px; }
 }
 @media (max-height: 810px) {
   .earnings-view .earnings-summary.panorama { --zj-panel-padding: 9px 16px; }

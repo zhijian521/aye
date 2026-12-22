@@ -1,59 +1,69 @@
 <script setup lang="ts">
-import { ArchiveIcon, ArrowDownLeftIcon, ArrowUpRightIcon, HistoryIcon, PlusIcon } from '../../../ui/icons'
+import { HistoryIcon, PlusIcon } from '../../../ui/icons'
 import { computed, ref, shallowRef, watch } from 'vue'
 
-import type { AccountEntry, Currency, EconomyStore, StockChange, StockItem } from '../../../contracts/economy'
-import { Button, DateTimeField, Dialog, PageHeading, SelectField, SurfacePanel, TextField } from '../../../ui'
+import type { CharacterProfile, CharacterStore } from '../../../contracts/characters'
+import { t } from '../../../localization'
+import { orderedProfiles, profileLabel } from '../characters/roster'
+import { readAccounts } from './automatic'
+import { marketGroups } from './market'
+import AccountBook from './AccountBook.vue'
+import AccountPeriodPicker from './AccountPeriodPicker.vue'
+import AccountShortcuts from './AccountShortcuts.vue'
+import type { AccountEntry, AccountPeriod, Currency, EconomyStore, StockChange, StockItem } from '../../../contracts/economy'
+import { Button, createMessageQueue, DateTimeField, Dialog, MessageHost, PageHeading, SelectField, SurfacePanel, TextField } from '../../../ui'
 import { isCalendarDay, isEarningsMonth, positiveInteger, today } from '../earnings/earnings-ledger'
 import WarehouseInventory from './WarehouseInventory.vue'
-import { accountTotals, estimateLegacyConsignment, formatMoney, parseMoney, yuanInput } from './money'
+import { estimateLegacyConsignment, formatMoney, parseMoney, yuanInput } from './money'
 
 type Mode = 'accounts' | 'warehouse'
-type Action = 'account' | 'stock'
-const props = defineProps<{ title: string; mode: Mode; store?: EconomyStore }>()
+type Action = 'account' | 'stock' | 'assign' | 'void'
+const props = defineProps<{ title: string; mode: Mode; store?: EconomyStore; characters?: CharacterStore }>()
 const month = ref(today().slice(0, 7))
+const period = ref<AccountPeriod>('month')
 const account = shallowRef<AccountEntry[]>([])
 const stock = shallowRef<StockItem[]>([])
+const market = shallowRef<ReturnType<typeof marketGroups>>(new Map())
+const marketError = ref(false)
+const itemOptions = computed(() => [{ value: '', label: t('fantasy.stock.manual') }, ...[...market.value.values()].map(({ key, item }) =>
+  ({ value: key, label: [item.name, item.category, item.server].join(' · ') }))])
+function selectItem(key: string) {
+  const item = market.value.get(key)?.item
+  if (item) Object.assign(form.value, { name: item.name, category: item.category })
+}
 const loading = ref(false)
 const warning = ref('')
-const info = ref('')
+const messages = createMessageQueue()
+const original = shallowRef<AccountEntry>()
+const profiles = shallowRef<CharacterProfile[]>([])
+const roleError = ref(false)
+const roles = computed(() => {
+  const drafts = profiles.value.map(p => p.draft)
+  return [{ value: '', label: t('fantasy.accounts.unassigned') }, ...drafts.map(p => ({ value: p.id, label: profileLabel(p, drafts) }))]
+})
 const formError = ref('')
 const action = ref<Action>()
 const saving = ref(false)
 const pending = shallowRef<() => Promise<void>>()
-const currencyFilter = ref('all')
 const accountHistory = ref(false)
 const historyMonth = ref(month.value)
+const historyPeriod = ref<AccountPeriod>(period.value)
 const historyRows = shallowRef<AccountEntry[]>([])
 const historyLoading = ref(false)
 const historyWarning = ref('')
 let historySequence = 0
-const warehouseOpen = ref(false)
-const query = ref('')
-const directions = [{ value: 'income', label: '收入／出售' }, { value: 'expense', label: '支出／买入' }] as const
-const currencies = [{ value: 'coin', label: '梦幻币' }, { value: 'cny', label: '人民币' }] as const
-const shortcuts = [
-  ['买入装备', '装备交易', 'expense', 'cny', '藏宝阁'],
-  ['卖出装备', '装备交易', 'income', 'cny', '藏宝阁'],
-  ['买入召唤兽', '召唤兽交易', 'expense', 'cny', '藏宝阁'],
-  ['卖出召唤兽', '召唤兽交易', 'income', 'cny', '藏宝阁'],
-  ['点卡充值', '点卡充值', 'expense', 'cny', '官方充值'],
-  ['点卡购买', '点卡购买', 'expense', 'coin', '游戏内'],
-  ['买入游戏币', '游戏币买入', 'expense', 'cny', '藏宝阁'],
-  ['卖出游戏币', '游戏币卖出', 'income', 'cny', '藏宝阁'],
-  ['养成投入', '养成投入', 'expense', 'coin', '游戏内'],
-  ['游戏产出', '游戏产出', 'income', 'coin', '游戏内'],
-  ['其他收支', '其他收支', 'expense', 'cny', ''],
-] as const
-const dialogTitles = { account: '新增收支流水', stock: '调整库存' }
+const directions = computed(() => [{ value: 'income', label: t('fantasy.accounts.sell') }, { value: 'expense', label: t('fantasy.accounts.buy') }] as const)
+const currencies = computed(() => [{ value: 'coin', label: t('fantasy.market.coin') }, { value: 'cny', label: t('fantasy.market.cny') }] as const)
+const dialogTitle = computed(() => action.value === 'void' ? t('fantasy.biz.void') : action.value === 'account' && original.value ? t('fantasy.biz.adjust') : action.value === 'assign' ? t('fantasy.accounts.assign') : action.value === 'stock' ? t('fantasy.accounts.editStock') : t('fantasy.accounts.editor'))
 const form = ref(blankForm())
 let sequence = 0
 let requestId = ''
 let itemId = ''
 
 const open = computed({ get: () => Boolean(action.value), set: (value) => { if (!value) action.value = undefined } })
+const unavailable = computed(() => loading.value || !!warning.value)
 const locked = computed(() => saving.value || !!pending.value)
-const feeSources = [{ value: 'coin', label: '游戏币寄售' }, { value: 'item', label: '物品／召唤兽寄售' }] as const
+const feeSources = computed(() => [{ value: 'coin', label: t('fantasy.accounts.coins') }, { value: 'item', label: t('fantasy.accounts.goods') }] as const)
 const estimatedFee = computed(() => {
   const gross = parseMoney(form.value.amount, 'cny')
   if (gross === undefined) return undefined
@@ -67,59 +77,70 @@ const net = computed(() => {
   const gross = parseMoney(form.value.amount, 'cny')
   return gross !== undefined && exactFee.value !== undefined && gross > exactFee.value ? gross - exactFee.value : undefined
 })
-const totals = computed(() => accountTotals(account.value))
 const inventoryOptions = computed(() => [
-  { value: '-', label: '不联动库存' },
-  ...(form.value.direction === 'expense' ? [{ value: '+', label: '新物品，买入入库' }] : []),
-  ...stock.value.filter((row) => form.value.direction === 'expense' || row.quantity > 0).map((row) => ({
-    value: row.id, label: `${row.name} · ${row.category}（余 ${row.quantity}）`,
+  { value: '-', label: t('fantasy.accounts.noStock') },
+  ...(form.value.direction === 'expense' ? [{ value: '+', label: t('fantasy.accounts.linkNew') }] : []),
+  ...stock.value.filter((row) => form.value.direction === 'expense' || row.quantity > 0 || row.id === original.value?.stock?.id).map((row) => ({
+    value: row.id, label: [t('fantasy.accounts.remaining', { name: row.name, category: row.category, n: row.quantity }), roles.value.find(r => r.value === row.characterId)?.label].filter(Boolean).join(' · '),
   })),
 ])
 const currentStock = computed(() => stock.value.find(({ id }) => id === form.value.stockId))
-const accountEntries = computed(() => historyRows.value.filter((row) => (currencyFilter.value === 'all' || row.currency === currencyFilter.value) && searchable(row)))
-const flows = computed(() => directions.map(({ value, label }) => {
-  const grouped = new Map<string, AccountEntry[]>()
-  for (const row of account.value) {
-    if (row.direction !== value) continue
-    const key = row.channel || '未填写渠道'
-    const rows = grouped.get(key) ?? []
-    rows.push(row)
-    grouped.set(key, rows)
-  }
-  return { label, groups: [...grouped].map(([name, rows]) => ({ name, totals: accountTotals(rows), direction: value })) }
-}))
-
 function blankForm() {
-  return { day: today(), name: '', category: '', currency: 'coin' as Currency, direction: 'income' as AccountEntry['direction'],
+  return { catalog: '', characterId: '', day: today(), name: '', category: '', currency: 'coin' as Currency, direction: 'income' as AccountEntry['direction'],
     amount: '', fee: '0', feeSource: 'coin' as 'coin' | 'item', channel: '', note: '', stockId: '-', quantity: '1', delta: '' }
 }
 
-function startShortcut([, category, direction, currency, channel]: typeof shortcuts[number]) {
-  start('account', undefined, direction)
-  Object.assign(form.value, { category, currency, channel })
+async function loadProfiles() {
+  if (!props.characters) return
+  try {
+    profiles.value = orderedProfiles(await props.characters.list())
+    roleError.value = false
+  } catch {
+    roleError.value = true
+  }
 }
 
-function searchable(row: { name: string; category: string; server?: string }) {
-  return `${row.name} ${row.category} ${row.server ?? ''}`.toLocaleLowerCase().includes(query.value.trim().toLocaleLowerCase())
+function assign(row: AccountEntry) {
+  start('assign')
+  original.value = row
+  form.value.characterId = row.characterId ?? ''
 }
 
+function correct(row: AccountEntry) {
+  start('account')
+  original.value = row
+  requestId = row.id
+  Object.assign(form.value, { characterId: row.characterId ?? '', name: row.name, category: row.category, day: row.day,
+    direction: row.direction, currency: row.currency, channel: row.channel, note: row.note, stockId: row.stock?.id ?? '-',
+    quantity: String(row.stock?.quantity ?? 1), amount: row.currency === 'coin' ? String(row.amount) : yuanInput(row.amount), fee: yuanInput(row.fee) })
+}
 async function load() {
   if (!props.store) return
   const request = ++sequence
   const value = month.value
   warning.value = ''
-  if (props.mode === 'accounts' && !isEarningsMonth(value)) { loading.value = false; account.value = []; warning.value = '请选择有效月份。'; return }
+  if (props.mode === 'accounts' && period.value !== 'all' && !isEarningsMonth(value)) {
+    loading.value = false
+    account.value = []
+    warning.value = t('fantasy.accounts.invalidMonth')
+    return
+  }
   loading.value = true
   try {
     if (props.mode === 'accounts') {
-      const [entries, items] = await Promise.all([props.store.listAccount(value), props.store.listStock()])
+      const [entries, items] = await Promise.all([readAccounts(props.store, value, period.value), props.store.listStock()])
       if (sequence === request) { account.value = entries; stock.value = items }
     } else {
-      const items = await props.store.listStock()
-      if (sequence === request) stock.value = items
+      const [items, trades, prices] = await Promise.all([props.store.listStock(), props.store.listTrades(),
+        Promise.all([props.store.listMarketItems(), props.store.listPrices()]).catch(() => undefined)])
+      if (sequence !== request) return
+      stock.value = items
+      account.value = trades.filter(row => row.stock)
+      marketError.value = !prices
+      market.value = prices ? marketGroups(...prices) : new Map()
     }
   } catch {
-    if (sequence === request) warning.value = '无法读取本机记录，请重试。'
+    if (sequence === request) warning.value = t('fantasy.accounts.readError')
   } finally {
     if (sequence === request) loading.value = false
   }
@@ -127,21 +148,20 @@ async function load() {
 
 async function loadAccountHistory() {
   const request = ++historySequence
-  historyRows.value = []
   historyLoading.value = false
   historyWarning.value = ''
   if (!props.store || !accountHistory.value) return
   const value = historyMonth.value
-  if (!isEarningsMonth(value)) {
-    historyWarning.value = '请选择有效月份。'
+  if (historyPeriod.value !== 'all' && !isEarningsMonth(value)) {
+    historyWarning.value = t('fantasy.accounts.invalidMonth')
     return
   }
   historyLoading.value = true
   try {
-    const entries = await props.store.listAccount(value)
+    const entries = await readAccounts(props.store, value, historyPeriod.value)
     if (request === historySequence) historyRows.value = entries
   } catch {
-    if (request === historySequence) historyWarning.value = '无法读取收支历史，请重试。'
+    if (request === historySequence) historyWarning.value = t('fantasy.accounts.readError')
   } finally {
     if (request === historySequence) historyLoading.value = false
   }
@@ -152,12 +172,13 @@ function start(kind: Action, item?: StockItem, trade?: AccountEntry['direction']
   requestId = crypto.randomUUID()
   itemId = item?.id ?? crypto.randomUUID()
   if (item) {
+    form.value.characterId = item.characterId ?? ''
     form.value.name = item.name
     form.value.category = item.category
     form.value.stockId = item.id
   }
   if (trade) form.value.direction = trade
-  info.value = ''
+  original.value = undefined
   formError.value = ''
   pending.value = undefined
   action.value = kind
@@ -172,28 +193,47 @@ function submit() {
   const draft = form.value
   const name = currentStock.value?.name ?? draft.name.trim()
   const category = currentStock.value?.category ?? draft.category.trim()
-  if (!name || !category) bad('请填写项目名称和分类。')
+  const owner = draft.characterId ? { characterId: draft.characterId } : {}
+  if (action.value === 'void') {
+    const previous = original.value
+    if (!previous) return
+    pending.value = () => store.correctAccount(previous, { ...previous, voided: true, revision: (previous.revision ?? 0) + 1 })
+  } else if (action.value === 'assign') {
+    const previous = original.value
+    if (!previous) return
+    const { characterId: _old, ...base } = previous
+    const entry = { ...base, ...owner }
+    pending.value = () => store.recordAccount(entry, previous)
+  } else if (!name || !category) bad(t('fantasy.accounts.missingName'))
   else if (action.value === 'stock') {
+    const previousOwner = currentStock.value?.characterId ?? ''
+    if (currentStock.value && draft.characterId !== previousOwner) {
+      if (draft.delta.trim()) { bad(t('fantasy.stock.separate')); return }
+      const request = { id: requestId, itemId, name, category, delta: 0, previousOwner, day: today(), ...owner }
+      pending.value = () => store.changeStock(request)
+      void write()
+      return
+    }
     const delta = Number(draft.delta)
-    if (!/^[+-]?\d{1,9}$/.test(draft.delta.trim()) || !delta) { bad('请输入非零整数库存变化量。'); return }
-    const request: StockChange = { id: requestId, itemId, name, category, delta }
+    if (!/^[+-]?\d{1,9}$/.test(draft.delta.trim()) || !delta) { bad(t('fantasy.accounts.invalidDelta')); return }
+    const request: StockChange = { id: requestId, itemId, name, category, delta, day: today(), ...owner }
     pending.value = () => store.changeStock(request)
   } else {
     const amount = parseMoney(draft.amount, draft.currency)
-    if (!amount || !isCalendarDay(draft.day)) { bad('请检查日期与金额：梦幻币为整数，人民币最多两位小数。'); return }
+    if (!amount || !isCalendarDay(draft.day)) { bad(t('fantasy.accounts.invalidAmount')); return }
     const base = { id: requestId, day: draft.day, name, category, currency: draft.currency, amount, note: draft.note.trim() }
-    if (action.value === 'account') {
-      const linked = draft.stockId !== '-'
-      const quantity = positiveInteger(draft.quantity)
-      const fee = feeEnabled.value ? exactFee.value : 0
-      if (fee === undefined || fee >= amount) { bad('手续费必须小于实收前金额，且最多两位小数。'); return }
-      if (linked && (!quantity || (draft.stockId === '+' ? draft.direction !== 'expense' : !currentStock.value))) {
-        bad('请选择库存物品及有效数量。'); return
-      }
-      const entry: AccountEntry = { ...base, direction: draft.direction, fee, channel: draft.channel.trim(),
-        ...(linked && quantity ? { stock: { id: draft.stockId === '+' ? itemId : draft.stockId, quantity } } : {}) }
-      pending.value = () => store.recordAccount(entry)
+    const linked = draft.stockId !== '-'
+    const quantity = positiveInteger(draft.quantity)
+    const fee = feeEnabled.value ? exactFee.value : 0
+    if (fee === undefined || fee >= amount) { bad(t('fantasy.accounts.invalidFee')); return }
+    if (linked && (!quantity || (draft.stockId === '+' ? draft.direction !== 'expense' : !currentStock.value))) {
+      bad(t('fantasy.accounts.invalidStock')); return
     }
+    const entry: AccountEntry = { ...base, ...owner, direction: draft.direction, fee, channel: draft.channel.trim(),
+      ...(linked && quantity ? { stock: { id: draft.stockId === '+' ? itemId : draft.stockId, quantity } } : {}) }
+    const previous = original.value
+    pending.value = previous ? () => store.correctAccount(previous, { ...entry, revision: (previous.revision ?? 0) + 1 })
+      : () => store.recordAccount(entry)
   }
   if (pending.value) void write()
 }
@@ -205,17 +245,29 @@ async function write() {
   formError.value = ''
   try {
     await task()
-    if (props.mode === 'accounts' && action.value === 'account' && month.value !== form.value.day.slice(0, 7)) month.value = form.value.day.slice(0, 7)
-    else void load()
-    info.value = '本机记录已更新。'
+    const savedMonth = form.value.day.slice(0, 7)
+    if (original.value && accountHistory.value && action.value === 'account' && historyPeriod.value !== 'all') historyMonth.value = savedMonth
+    if (props.mode === 'accounts' && !accountHistory.value && action.value === 'account' && period.value !== 'all' && month.value !== savedMonth) {
+      month.value = savedMonth
+    } else void load()
+    if (accountHistory.value) void loadAccountHistory()
+    messages.success(t('fantasy.accounts.saved'))
     pending.value = undefined
     action.value = undefined
   } catch (error) {
-    if (error === 'invalid-input' || error === 'insufficient-stock' || error === 'conflict') {
+    if (error === 'character-unavailable') {
       pending.value = undefined
-      formError.value = error === 'insufficient-stock' ? '库存不足，流水和库存都没有改变。'
-        : error === 'conflict' ? '和已有记录冲突，请关闭弹窗并刷新后重试。' : '输入超出允许范围，请检查后重试。'
-    } else formError.value = '保存结果未确认，可原样重试；或退出后重新读取。'
+      formError.value = t('fantasy.accounts.missing')
+      form.value.characterId = ''
+      await loadProfiles()
+    } else if (error === 'invalid-input' || error === 'insufficient-stock' || error === 'conflict') {
+      pending.value = undefined
+      formError.value = error === 'insufficient-stock' ? t('fantasy.accounts.insufficient') : error === 'conflict' ? t('fantasy.accounts.conflict') : t('fantasy.accounts.invalid')
+      if (error === 'conflict') {
+        void load()
+        if (accountHistory.value) void loadAccountHistory()
+      }
+    } else formError.value = t('fantasy.accounts.uncertain')
   } finally {
     saving.value = false
   }
@@ -225,140 +277,112 @@ function abandon() {
   pending.value = undefined
   action.value = undefined
   void load()
+  if (accountHistory.value) void loadAccountHistory()
 }
 
-watch(month, load, { immediate: true })
-watch([accountHistory, historyMonth], loadAccountHistory)
+void loadProfiles()
+watch([month, period], load, { immediate: true })
+watch([accountHistory, historyMonth, historyPeriod], () => {
+  if (!accountHistory.value) historyRows.value = []
+  void loadAccountHistory()
+})
 </script>
 
 <template>
   <div class="economy-page">
+    <MessageHost :queue="messages" />
     <PageHeading :title="title">
       <template v-if="store" #actions>
-        <Button v-if="mode === 'accounts'" aria-haspopup="dialog" @click="accountHistory = true"><template #icon><HistoryIcon class="zj-icon" /></template>历史</Button>
-        <Button v-if="mode === 'accounts'" aria-haspopup="dialog" @click="warehouseOpen = true"><template #icon><ArchiveIcon class="zj-icon" /></template>仓库</Button>
-        <Button variant="primary" :disabled="loading || !!warning" aria-haspopup="dialog"
+        <template v-if="mode === 'accounts'">
+          <AccountPeriodPicker v-model:month="month" v-model:period="period" />
+          <Button aria-haspopup="dialog" @click="historyMonth = month; historyPeriod = period; accountHistory = true">
+            <template #icon><HistoryIcon class="zj-icon" /></template>{{ t('fantasy.accounts.historyButton') }}
+          </Button>
+        </template>
+        <Button variant="primary" :disabled="unavailable" aria-haspopup="dialog"
           @click="start(mode === 'accounts' ? 'account' : 'stock')">
-          <template #icon><PlusIcon class="zj-icon" /></template>{{ mode === 'accounts' ? '记一笔' : '新物品入库' }}
+          <template #icon><PlusIcon class="zj-icon" /></template>{{ mode === 'accounts' ? t('fantasy.accounts.add') : t('fantasy.accounts.newItem') }}
         </Button>
       </template>
     </PageHeading>
-    <SurfacePanel v-if="!store" as="section" variant="quiet" class="economy-panel">请在 Aye 桌面应用中管理{{ title }}。</SurfacePanel>
+    <SurfacePanel v-if="!store" as="section" variant="quiet">{{ t('fantasy.accounts.desktop', { title }) }}</SurfacePanel>
     <template v-else>
-      <p v-if="info" role="status">{{ info }}</p>
-      <p v-if="warning" role="alert">{{ warning }} <Button size="sm" @click="load">重试</Button></p>
-      <p v-else-if="loading" role="status">正在读取本机记录…</p>
-      <template v-else>
-        <template v-if="mode === 'accounts'">
-          <section class="economy-cards" aria-label="本月分币种汇总">
-            <SurfacePanel v-for="currency in currencies" :key="currency.value" as="section" variant="quiet" class="economy-panel">
-              <header class="economy-card-head"><h2>{{ currency.label }}收支</h2><small>{{ month }}</small></header>
-              <dl class="economy-stats">
-                <div><dt>收入</dt><dd>{{ formatMoney(totals[currency.value].income, currency.value) }}</dd></div>
-                <div><dt>支出</dt><dd>{{ formatMoney(totals[currency.value].expense, currency.value) }}</dd></div>
-                <div><dt>净额</dt><dd>{{ formatMoney(totals[currency.value].income - totals[currency.value].expense, currency.value) }}</dd></div>
-              </dl>
-            </SurfacePanel>
-          </section>
-          <SurfacePanel as="section" variant="quiet" class="economy-panel" aria-labelledby="account-shortcuts">
-            <h2 id="account-shortcuts">快捷记账</h2>
-            <div class="economy-shortcuts">
-              <button v-for="preset in shortcuts" :key="preset[0]" type="button" aria-haspopup="dialog" @click="startShortcut(preset)">
-                <component :is="preset[2] === 'income' ? ArrowDownLeftIcon : ArrowUpRightIcon" width="18" height="18" aria-hidden="true" />
-                <span>{{ preset[0] }}</span><small>{{ [preset[4], currencies.find(({ value }) => value === preset[3])?.label].filter(Boolean).join(' · ') }}</small>
-              </button>
-            </div>
-          </SurfacePanel>
-          <div class="economy-account-detail">
-            <SurfacePanel as="section" variant="quiet" class="economy-panel" aria-labelledby="account-flows">
-              <h2 id="account-flows">收支渠道</h2>
-              <div class="economy-cards">
-                <div v-for="flow in flows" :key="flow.label">
-                  <h3>{{ flow.label }}</h3>
-                  <p v-if="!flow.groups.length">暂无记录</p>
-                  <ul v-else class="economy-list">
-                    <li v-for="group in flow.groups" :key="group.name">
-                      <span>{{ group.name }}</span>
-                      <span>{{ currencies.filter(({ value }) => group.totals[value][group.direction] > 0n).map(({ value }) => formatMoney(group.totals[value][group.direction], value)).join(' · ') }}</span>
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            </SurfacePanel>
-            <SurfacePanel variant="quiet" as="section" class="economy-panel" aria-label="收支流水">
-              <header class="economy-card-head"><h2>最近记录</h2><Button size="sm" variant="ghost" @click="accountHistory = true">查看历史</Button></header>
-              <p v-if="!account.length">所选月份没有收支流水。</p>
-              <ul v-else class="economy-list">
-                <li v-for="row in account.slice(0, 6)" :key="row.id">
-                  <div><p>{{ row.name === row.category ? row.name : `${row.name} · ${row.category}` }}</p><small>{{ [row.day, row.channel].filter(Boolean).join(' · ') }}</small></div>
-                  <p>{{ row.direction === 'income' ? '+' : '−' }}{{ formatMoney(row.amount - row.fee, row.currency) }}</p>
-                </li>
-              </ul>
-            </SurfacePanel>
-          </div>
+      <p v-if="roleError" role="alert">{{ t('fantasy.accounts.roleError') }} <Button size="sm" @click="loadProfiles">{{ t('common.retry') }}</Button></p>
+      <AccountBook v-if="mode === 'accounts'" :entries="account" :roles="roles" :period="period"
+        :busy="loading" :warning="warning" @retry="load" @assign="assign">
+        <template #default="{ filtered, missing }">
+          <AccountShortcuts :entries="filtered" :busy="loading" :unavailable="missing"
+            @record="draft => { start('account'); Object.assign(form, draft) }" />
         </template>
-        <WarehouseInventory v-else :items="stock" @trade="(row, direction) => start('account', row, direction)" @adjust="(row) => start('stock', row)" />
-      </template>
+      </AccountBook>
+      <p v-else-if="warning" role="alert">{{ warning }} <Button size="sm" @click="load">{{ t('common.retry') }}</Button></p>
+      <p v-else-if="loading && !stock.length" role="status">{{ t('fantasy.accounts.loading') }}</p>
+      <WarehouseInventory v-else :items="stock" :trades="account" :market="market" :market-error="marketError"
+        :roles="roles" :profiles="profiles" @inspect="assign" @trade="(row, direction) => start('account', row, direction)" @adjust="(row) => start('stock', row)" />
 
-      <Dialog v-if="mode === 'accounts'" v-model:open="warehouseOpen" title="仓库" :dismissible="!locked" size="lg">
-        <div v-if="warehouseOpen" class="economy-panel economy-form">
-          <div class="economy-actions"><Button variant="primary" :disabled="loading || !!warning" @click="start('stock')">新物品入库</Button></div>
-          <p v-if="warning" role="alert">{{ warning }} <Button size="sm" @click="load">重试</Button></p>
-          <WarehouseInventory :items="stock" @trade="(row, direction) => start('account', row, direction)" @adjust="(row) => start('stock', row)" />
+      <Dialog v-if="mode === 'accounts'" v-model:open="accountHistory" :title="t('fantasy.accounts.history')" size="lg">
+        <div v-if="accountHistory" class="economy-form">
+          <AccountPeriodPicker v-model:month="historyMonth" v-model:period="historyPeriod" />
+          <AccountBook history :period="historyPeriod" :entries="historyRows" :roles="roles" :busy="historyLoading" :warning="historyWarning"
+            @retry="loadAccountHistory" @assign="assign" />
         </div>
       </Dialog>
-      <Dialog v-if="mode === 'accounts'" v-model:open="accountHistory" title="收支历史" size="lg">
-        <div class="economy-controls">
-          <DateTimeField label="账目月份" v-model="historyMonth" type="month" autofocus />
-          <SelectField v-model="currencyFilter" label="查看币种" :options="[{ value: 'all', label: '全部币种' }, ...currencies]" />
-          <TextField v-model="query" label="搜索物品" placeholder="搜索物品、分类或备注" inputmode="search" />
-        </div>
-        <p v-if="historyWarning" role="alert">{{ historyWarning }} <Button v-if="isEarningsMonth(historyMonth)" size="sm" @click="loadAccountHistory">重试</Button></p>
-        <p v-else-if="historyLoading" role="status">正在读取收支历史…</p>
-        <p v-else-if="!accountEntries.length">没有符合条件的收支流水。</p>
-        <ul v-else class="economy-list" aria-label="收支历史记录">
-          <li v-for="row in accountEntries" :key="row.id">
-            <div><p>{{ row.name === row.category ? row.name : `${row.name} · ${row.category}` }}</p><small>{{ [row.day, row.channel, row.stock ? `${row.stock.quantity} 件` : '', row.note].filter(Boolean).join(' · ') }}</small></div>
-            <div><p>{{ row.direction === 'income' ? '+' : '−' }}{{ formatMoney(row.amount - row.fee, row.currency) }}</p><small v-if="row.fee">原金额 {{ formatMoney(row.amount, row.currency) }} · 手续费 {{ formatMoney(row.fee, row.currency) }}</small></div>
-          </li>
-        </ul>
-      </Dialog>
-      <Dialog v-model:open="open" :title="action ? dialogTitles[action] : '本机经营记录'" :dismissible="!locked" size="lg">
-        <form v-if="open" class="economy-panel economy-form" @submit.prevent="submit">
-          <fieldset class="economy-fields" :disabled="locked">
-            <template v-if="action === 'account'">
-              <SelectField v-model="form.direction" label="收支方向" :options="directions" @update:model-value="form.stockId = '-'" />
-              <SelectField v-model="form.stockId" label="库存联动" :options="inventoryOptions" />
+      <Dialog v-model:open="open" :title="dialogTitle" :dismissible="!locked" :size="action === 'account' ? 'lg' : 'md'">
+        <form v-if="open" class="economy-form" @submit.prevent="submit">
+          <fieldset class="economy-fields" :class="{ trade: action === 'account' }" :disabled="locked">
+            <template v-if="action === 'void' && original">
+              <p>{{ original.name }} · {{ formatMoney(original.amount - original.fee, original.currency) }}</p>
+              <p>{{ t('fantasy.biz.voidHint') }}</p>
             </template>
-            <TextField v-model="form.name" label="项目名称" maxlength="80" :disabled="!!currentStock" required :autofocus="!currentStock" />
-            <TextField v-model="form.category" label="分类" maxlength="40" :disabled="!!currentStock" required />
-            <TextField v-if="action === 'stock'" v-model="form.delta" label="库存增减（出库填负数）" inputmode="numeric" required />
-            <template v-else>
-              <DateTimeField v-model="form.day" label="记录日期" type="date" required />
-              <SelectField v-model="form.currency" label="币种" :options="currencies" />
-              <TextField v-model="form.amount" label="总金额（手续费前）"
-                :inputmode="form.currency === 'cny' ? 'decimal' : 'numeric'" required />
-              <TextField v-if="action === 'account' && form.stockId !== '-'" v-model="form.quantity" label="交易数量" inputmode="numeric" required />
-              <TextField v-if="action === 'account'" v-model="form.channel" label="渠道（可填藏宝阁）" maxlength="60" />
-              <TextField v-if="action === 'account' && feeEnabled" v-model="form.fee" label="实际手续费（人民币）" inputmode="decimal" required />
-              <details v-if="action === 'account' && feeEnabled && form.channel.trim() === '藏宝阁'"
-                class="economy-fee-reference">
-                <summary>用旧规则试算手续费</summary>
-                <div class="economy-panel economy-form">
-                  <p>仅按 2026-11-16 旧版规则快照估算，不是在线报价。请以实际结算为准。</p>
-                  <SelectField v-model="form.feeSource" label="寄售类型" :options="feeSources" />
-                  <Button v-if="estimatedFee !== undefined" @click="form.fee = yuanInput(estimatedFee)">将 {{ formatMoney(estimatedFee, 'cny') }} 填入手续费</Button>
-                  <p v-else>请先输入可计算的成交金额。</p>
+            <template v-if="action === 'assign' && original">
+              <div class="economy-actions">
+                <Button size="sm" @click="correct(original)">{{ t('fantasy.biz.adjust') }}</Button>
+                <Button size="sm" @click="action = 'void'">{{ t('fantasy.biz.void') }}</Button>
+              </div>
+              <p>{{ original.name }} · {{ formatMoney(original.amount - original.fee, original.currency) }}</p>
+              <p class="muted">{{ t('fantasy.accounts.assignHint') }}</p>
+            </template>
+            <template v-if="action === 'account'">
+              <DateTimeField v-model="form.day" :label="t('fantasy.accounts.date')" type="date" required />
+              <SelectField :disabled="!!original" v-model="form.direction" :label="t('fantasy.accounts.direction')" :options="directions" @update:model-value="form.stockId = '-'" />
+            </template>
+            <SelectField v-if="action !== 'void'" :disabled="action === 'account' && !!original" v-model="form.characterId" :label="t('fantasy.accounts.owner')" :options="roles" truncate :autofocus="action === 'assign'" />
+            <SelectField v-if="action === 'stock' && !currentStock && itemOptions.length > 1" v-model="form.catalog"
+              :label="t('fantasy.stock.catalog')" :options="itemOptions" truncate @update:model-value="selectItem" />
+            <template v-if="action === 'stock' || action === 'account'">
+              <TextField v-model="form.name" :label="t('fantasy.accounts.project')" maxlength="80" :disabled="!!currentStock" required :autofocus="!currentStock" />
+              <TextField v-model="form.category" :label="t('fantasy.accounts.category')" maxlength="40" :disabled="!!currentStock" required />
+            </template>
+            <p v-if="action === 'stock' && currentStock && form.characterId !== (currentStock.characterId ?? '')" class="muted">{{ t('fantasy.stock.transfer') }}</p>
+            <TextField v-if="action === 'stock'" :required="!currentStock || form.characterId === (currentStock.characterId ?? '')" v-model="form.delta" :label="t('fantasy.accounts.delta')" inputmode="numeric" />
+            <template v-if="action === 'account'">
+              <TextField v-model="form.channel" :label="t('fantasy.accounts.channelField')" maxlength="60" />
+              <SelectField v-model="form.currency" :label="t('fantasy.accounts.currency')" :options="currencies" />
+              <div :class="{ wide: !feeEnabled }">
+                <TextField v-model="form.amount" :label="t('fantasy.accounts.gross')" :inputmode="form.currency === 'cny' ? 'decimal' : 'numeric'" required :autofocus="!!currentStock" />
+              </div>
+              <TextField v-if="feeEnabled" v-model="form.fee" :label="t('fantasy.accounts.actualFee')" inputmode="decimal" required />
+              <details v-if="feeEnabled && form.channel.trim() === '藏宝阁'" class="fee-reference">
+                <summary>{{ t('fantasy.accounts.estimate') }}</summary>
+                <p class="muted">{{ t('fantasy.accounts.source') }}</p>
+                <div class="fee-actions">
+                  <SelectField v-model="form.feeSource" :label="t('fantasy.accounts.feeType')" :options="feeSources" />
+                  <Button v-if="estimatedFee !== undefined" @click="form.fee = yuanInput(estimatedFee)">
+                    {{ t('fantasy.accounts.useFee', { fee: formatMoney(estimatedFee, 'cny') }) }}
+                  </Button>
+                  <p v-else>{{ t('fantasy.accounts.feePrompt') }}</p>
                 </div>
               </details>
-              <p v-if="net !== undefined && action === 'account'">净到手：{{ formatMoney(net, 'cny') }}。手续费请按实际结算单填写。</p>
-              <TextField v-model="form.note" label="备注" maxlength="500" />
+              <SelectField :disabled="!!original" @update:model-value="id => form.characterId = stock.find(s => s.id === id)?.characterId ?? form.characterId" v-model="form.stockId" :label="t('fantasy.accounts.linkStock')" :options="inventoryOptions" truncate />
+              <TextField v-if="form.stockId !== '-'" v-model="form.quantity" :label="t('fantasy.accounts.quantity')" inputmode="numeric" required />
+              <div :class="{ wide: form.stockId === '-' }"><TextField v-model="form.note" :label="t('fantasy.accounts.note')" maxlength="500" /></div>
             </template>
           </fieldset>
           <p v-if="formError" role="alert">{{ formError }}</p>
           <div class="economy-actions">
-            <Button variant="primary" type="submit" :loading="saving">{{ pending ? '原样重试' : '保存记录' }}</Button>
-            <Button v-if="pending" :disabled="saving" @click="abandon">退出并重新读取</Button>
+            <p v-if="net !== undefined && action === 'account'">{{ t('fantasy.accounts.netHint', { amount: formatMoney(net, 'cny') }) }}</p>
+            <Button v-if="pending" :disabled="saving" @click="abandon">{{ t('fantasy.accounts.exit') }}</Button>
+            <Button variant="primary" type="submit" :loading="saving">{{ pending ? t('fantasy.accounts.retry') : action === 'void' ? t('fantasy.biz.confirm') : t('fantasy.accounts.save') }}</Button>
           </div>
         </form>
       </Dialog>
@@ -367,33 +391,21 @@ watch([accountHistory, historyMonth], loadAccountHistory)
 </template>
 
 <style scoped>
-.economy-page, .economy-panel, .economy-fields { display: grid; gap: 12px; }
-.economy-panel { padding: 16px; overflow-wrap: anywhere; }
-.economy-form { padding: 0; }
-.economy-panel :is(h2, p) { margin: 0; }
-.economy-panel h3 { margin: 0 0 5px; font-size: var(--zj-text-body, 14px); }
-.economy-panel h2 { font-size: var(--zj-text-title, 17px); font-weight: 400; }
-.economy-controls, .economy-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
-.economy-cards, .economy-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px; }
-.economy-fields { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
-.economy-fee-reference { grid-column: 1 / -1; }
-.economy-fee-reference .economy-panel { margin-block-start: 8px; }
-.economy-fields p { align-self: end; }
-.economy-list { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
-.economy-list li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; padding-block: 8px; border-block-end: 1px solid var(--zj-border); }
+.economy-page, .economy-form, .economy-fields { display: grid; gap: 12px; min-width: 0; }
 .economy-page { container: economy / inline-size; }
-.economy-stats { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; }
-.economy-stats div { flex: 1 1 60px; }
-.economy-stats dt { font-size: var(--zj-text-caption, 12px); color: var(--zj-muted); }
-.economy-stats dd { margin: 4px 0 0; font-size: var(--zj-text-title, 17px); font-variant-numeric: tabular-nums; }
-.economy-shortcuts { display: grid; gap: 10px; }
-.economy-shortcuts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 108px), 1fr)); }
-.economy-shortcuts button { display: grid; justify-items: start; gap: 5px; padding: 10px; border: 1px solid var(--zj-border); border-radius: var(--zj-radius); background: transparent; color: inherit; cursor: pointer; text-align: start; }
-.economy-shortcuts button:hover { background: var(--zj-menu-hover); }
-.economy-shortcuts small { color: var(--zj-muted); }
-.economy-card-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
-.economy-account-detail { display: grid; gap: 12px; align-items: start; }
-@container economy (min-width: 670px) {
-  .economy-account-detail { grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); }
+.economy-actions p { color: var(--zj-status-success-ink); }
+.economy-fields { margin: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+.trade { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wide { grid-column: span 2; }
+.fee-reference { grid-column: 1 / -1; }
+.economy-form p { margin: 0; }
+.muted { color: var(--zj-ui-muted); font-size: var(--zj-text-caption); }
+.fee-reference summary { cursor: pointer; }
+.fee-reference p { margin-block: 6px; }
+.fee-actions, .economy-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.economy-actions { justify-content: flex-end; align-items: center; }
+.economy-actions p { margin-inline-end: auto; }
+@media (max-height: 720px) {
+  .economy-page, .economy-form, .economy-fields { gap: 8px; }
 }
 </style>

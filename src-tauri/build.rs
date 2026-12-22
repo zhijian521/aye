@@ -50,6 +50,8 @@ fn main() {
             "adjust_goal",
             "remove_goal_adjustment",
             "remove_goal",
+            "list_account_sources",
+            "correct_account_entry",
             "list_account_entries",
             "record_account_entry",
             "list_market_prices",

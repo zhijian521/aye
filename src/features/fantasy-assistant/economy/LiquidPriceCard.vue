@@ -44,7 +44,7 @@ const compare = computed(() => {
 </script>
 
 <template>
-  <SurfacePanel ref="card" as="article" class="market-card" :class="{ list, dragging: isDragging, target: isDropTarget }"
+  <SurfacePanel ref="card" as="article" class="market-card" :class="{ list, 'fantasy-panel fantasy-card': !list, dragging: isDragging, target: isDropTarget }"
     :data-trend="row.trend" :aria-label="row.item.name" :variant="list ? 'quiet' : 'raised'">
     <h2>
       <button ref="handle" type="button" class="identity" :class="{ sortable: canSort }"
@@ -92,13 +92,12 @@ const compare = computed(() => {
 
 <style scoped>
 .market-card {
-  --zj-panel-padding: 10px 11px 7px;
   --art-size: 32px;
   container: quote / inline-size;
   --trend: var(--zj-muted);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 6px;
+  gap: 8px;
   align-items: center;
   font-variant-numeric: tabular-nums;
 }
@@ -147,7 +146,7 @@ footer { justify-content: space-between; border-top: 1px solid var(--zj-border);
 button.stamp { font-size: var(--zj-text-fine); gap: 4px; color: var(--zj-muted); min-height: 28px; }
 .stamp span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .actions { gap: 2px; justify-content: end; }
-.market-card:not(.list) footer { flex-wrap: nowrap; }
+.market-card:not(.list) footer { flex-wrap: nowrap; align-self: end; }
 .market-card:not(.list) .actions { flex: none; }
 .actions .zj-button { padding-inline: 6px; gap: 4px; }
 .actions .zj-icon, .stamp svg { inline-size: 13px; height: 13px; }
@@ -170,7 +169,8 @@ button.stamp { font-size: var(--zj-text-fine); gap: 4px; color: var(--zj-muted);
 .list .stamp span { white-space: normal; overflow-wrap: anywhere; }
 .list button.amount { font-size: var(--zj-text-body); }
 .list h2 { font-size: var(--zj-text-body); }
-.list:hover { background: var(--zj-row-hover); }
+.market-card.list:hover { background: var(--zj-row-hover); }
+.market-card.list:last-child { border-end-start-radius: var(--zj-panel-radius); border-end-end-radius: var(--zj-panel-radius); }
 @container market (max-width: 789px) {
   .list .spark { display: none; }
   .list .pin { grid-column: 6; }

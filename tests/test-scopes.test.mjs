@@ -75,8 +75,22 @@ test('the module registry keeps stable IDs and links only to existing code and d
 test('shared sortable grids, market writes and page-specific illustrations select their consumers', () => {
   assert.deepEqual(selectChecks(['src/features/fantasy-assistant/FantasySummary.vue']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.goals'])
   assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/river-night.webp']).web, ['fantasy.goals'])
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/icons/bazaar.svg']).web, ['fantasy.economy'])
-  assert.deepEqual(selectChecks(['src/shared/sortable-grid.ts']).web, ['bookmarks', 'fantasy.characters', 'fantasy.economy'])
+  for (const name of ['AccountBook', 'EconomyPage']) {
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/' + name + '.vue']).web, ['fantasy.characters', 'fantasy.economy'])
+  }
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/icons/experience.svg']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.goals'])
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/icons/money.svg']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.goals', 'fantasy.overview'])
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/earnings/waterfront.svg']).web, ['fantasy.earnings', 'fantasy.overview'])
+  for (const icon of ['daily', 'goods']) {
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/icons/' + icon + '.svg']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.overview'])
+  }
+  for (const icon of ['armor', 'companion', 'crystal', 'tome']) {
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/icons/' + icon + '.svg']).web, ['fantasy.economy', 'fantasy.goals'])
+  }
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/icons/bazaar.svg']).web, ['fantasy.economy', 'fantasy.overview'])
+  assert.deepEqual(selectChecks(['src/shared/sortable-grid.ts']).web, ['bookmarks', 'fantasy.characters', 'fantasy.economy', 'fantasy.overview'])
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/automatic.ts']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.overview'])
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/preferences.ts']).web, ['fantasy.backup', 'fantasy.economy', 'fantasy.navigation', 'fantasy.overview'])
   assert.deepEqual(selectChecks(['src/features/fantasy-assistant/earnings/LedgerBackup.vue']).web, ['fantasy.backup', 'fantasy.earnings'])
   assert.deepEqual(selectChecks(['src/features/fantasy-assistant/earnings/ledger-writes.ts']).web, ['fantasy.backup', 'fantasy.earnings', 'fantasy.economy'])
   for (const file of ['economy/MarketQuick.vue', 'economy/market.ts', 'economy/MarketIcon.vue', 'earnings/role-links.ts']) {

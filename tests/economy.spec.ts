@@ -3,6 +3,7 @@ import { minimumViewport, standardViewport } from './fixtures/desktop-viewport'
 
 import type { EarningsEntry } from '../src/contracts/earnings'
 import type { AccountEntry, MarketItem, PricePoint, StockChange, StockItem } from '../src/contracts/economy'
+import { accountRange, automaticRows } from '../src/features/fantasy-assistant/economy/automatic'
 import { accountTotals, estimateLegacyConsignment, formatMoney, parseMoney } from '../src/features/fantasy-assistant/economy/money'
 
 test('parses yuan as cents without rounding and never crosses currency totals', () => {
@@ -15,10 +16,213 @@ test('parses yuan as cents without rounding and never crosses currency totals', 
   const totals = accountTotals([{ ...base, currency: 'coin', amount: 50, fee: 0 }, { ...base, currency: 'cny', amount: 1005, fee: 50 }])
   expect(totals.coin.income).toBe(50n)
   expect(totals.cny.income).toBe(955n)
+  expect(totals.cny.fee).toBe(50n)
   expect(formatMoney(-50n, 'cny')).toBe('−¥0.50')
   expect(estimateLegacyConsignment(1005, 'coin')).toBe(51)
   expect(estimateLegacyConsignment(10_000_000, 'item')).toBe(100_000)
   expect(estimateLegacyConsignment(10_000_000, 'coin')).toBe(500_000)
+})
+
+test('automatic rows allocate once, split settled time at midnight and recalculate corrections without touching manual rows', () => {
+  const day = '2026-01-01'
+  const source = { links: [{ roleId: 'a', characterId: 'p' }], cards: { roles: [], unitCoins: 800000,
+    sessions: [{ roleId: 'a', occurredOn: '2025-12-31', id: 's', startedAt: new Date(2025, 11, 31, 23, 50).getTime(),
+      seconds: 1200, costCoins: 1600000, unitCoins: 800000 }] },
+    entries: [{ id: 'game', occurredOn: day, amountCoins: 5000000, note: '', direction: 'income' as const,
+      quick: { name: '金币', unitCoins: 5000000, quantity: 1, splitRoleIds: ['a', 'b', 'c'] } }] }
+  const manual: AccountEntry = { id: 'm', name: '游戏净收益', category: '游戏产出', currency: 'coin',
+    channel: '收益账本', direction: 'expense', amount: 200000, day, fee: 0, note: '' }
+  const range = accountRange('2026-01', 'threeMonths')
+  expect(range).toEqual({ from: '2025-11-01', to: '2026-01-31' })
+  const load = () => automaticRows(source, day, day, true)
+  const net = () => {
+    const { income, expense } = accountTotals([...load(), manual]).coin
+    return income - expense
+  }
+  expect(load().find(r => r.source === 'ledger' && r.characterId === 'p')?.amount).toBe(1666667)
+  expect(net()).toBe(4000000n)
+  source.entries[0].amountCoins = 4500000
+  source.entries[0].quick.unitCoins = 4500000
+  expect(net()).toBe(3500000n)
+  expect(load().map(row => row.id)).toEqual(['ledger:2026-01-01:a:0', 'ledger:2026-01-01:b:0', 'ledger:2026-01-01:c:0', 'card:2026-01-01:a:0'])
+  source.entries.splice(0)
+  expect(net()).toBe(-1000000n)
+  expect(automaticRows(source, day, day, false)).toEqual([])
+  expect(manual.amount).toBe(200000)
+})
+
+async function openAccounts(page: Page) {
+  await page.addInitScript(() => {
+    const host = window as unknown as { accountInvoke: (cmd: string, payload: unknown) => Promise<unknown> }
+    Object.assign(window, {
+      isTauri: true, __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+        transformCallback: () => 1, invoke: (cmd: string, payload: unknown) => host.accountInvoke(cmd, payload) },
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+    })
+  })
+  await page.setViewportSize(minimumViewport)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' }).click()
+  await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '经营收支' }).press('Enter')
+  return page.getByRole('region', { name: '经营收支', exact: true })
+}
+
+test('quick accounting spans calendar months, keeps currencies separate and preselects each trade direction', async ({ page }) => {
+  const base = { name: '宝剑', category: '装备交易', currency: 'cny', direction: 'income', channel: '藏宝阁', note: '', fee: 0 } as const
+  const rows: AccountEntry[] = [
+    { ...base, day: '2026-01-31', id: '1', amount: 1005, fee: 51 },
+    { ...base, day: '2025-12-05', id: '2', amount: 250, direction: 'expense' },
+    { ...base, day: '2025-11-01', id: '3', amount: 1234567, currency: 'coin' },
+    { ...base, day: '2025-10-31', id: '4', amount: 300 },
+    { ...base, day: '2025-08-12', id: '5', category: '游戏币买入', direction: 'expense', amount: 875 },
+    { ...base, day: '2025-08-10', id: '6', category: '游戏币卖出', amount: 651 },
+    { ...base, day: '2025-08-09', id: '7', category: '自定义', amount: 418 },
+  ]
+  await page.exposeFunction('accountInvoke', (cmd: string, payload: { month: string; period?: string }) => {
+    if (cmd === 'list_point_cards') return { roles: [], sessions: [], unitCoins: 50 }
+    if (cmd !== 'list_account_entries') return []
+    if (payload.period === 'all') return rows
+    if (payload.period === 'threeMonths' && payload.month === '2026-01') return rows.slice(0, 3)
+    return rows.filter(row => row.day.startsWith(payload.month))
+  })
+  const view = await openAccounts(page)
+  const date = view.getByLabel('账目月份', { exact: true })
+  await date.fill('2026-01')
+  const cards = view.getByRole('region', { name: '快捷记账' })
+  const gear = cards.getByRole('group', { name: '装备交易' })
+  const period = view.getByRole('radiogroup', { name: '统计范围' })
+  await expect(cards.locator('.is-glass')).toHaveCount(8)
+  const panels = '.balance.is-raised, .journal.is-raised'
+  await expect(view.locator(panels)).toHaveCount(3)
+  for (const panel of await view.locator(panels).all()) await expect(panel).toHaveCSS('border-radius', '14px')
+  await expect(gear).toContainText('¥9.54')
+  await expect(gear).not.toContainText('¥2.50')
+  await period.getByRole('radio', { name: '一个月' }).press('ArrowRight')
+  await expect(period.getByRole('radio', { name: '三个月' })).toBeChecked()
+  await expect(gear).toContainText('¥2.50')
+  await expect(gear).toContainText('1,234,567 币')
+  await expect(view.getByLabel('所选时段分币种汇总')).toContainText('¥7.04')
+  await expect(view.getByRole('list')).toContainText('2025-11-01')
+  await period.getByRole('radio', { name: '全部' }).press('Space')
+  await expect(date).toBeDisabled()
+  await expect(gear).toContainText('¥12.54')
+  const coins = cards.getByRole('group', { name: '游戏币交易' })
+  await expect(coins).toContainText('¥8.75')
+  await expect(coins).toContainText('¥6.51')
+  await expect(cards.getByRole('group', { name: '其他收支' })).toContainText('¥4.18')
+  await view.getByLabel('币种', { exact: true }).selectOption('coin')
+  await expect(gear).not.toContainText('¥')
+  await view.getByRole('button', { name: '清除筛选' }).click()
+  for (const [name, direction, category] of [['卖出游戏币', 'income', '游戏币卖出'], ['买入游戏币', 'expense', '游戏币买入']]) {
+    const trigger = coins.getByRole('button', { name })
+    await trigger.press('Enter')
+    const editor = page.getByRole('dialog', { name: '新增收支流水' })
+    await expect(editor.getByLabel('分类')).toHaveValue(category)
+    await expect(editor.getByLabel('收支方向')).toHaveValue(direction)
+    await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
+  }
+  await view.getByRole('button', { name: '历史', exact: true }).click()
+  const history = page.getByRole('dialog', { name: '收支历史' })
+  await expect(history.locator(panels)).toHaveCount(3)
+  await expect(history.getByRole('radio', { name: '全部', exact: true })).toBeChecked()
+  await history.getByRole('radio', { name: '一个月' }).press('Space')
+  await expect(history.getByRole('listitem')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(gear).toContainText('¥12.54')
+  await period.getByRole('radio', { name: '一个月' }).press('Space')
+  await expect(date).toHaveValue('2026-01')
+  await expect(gear).toContainText('¥9.54')
+  for (const size of [minimumViewport, standardViewport]) {
+    await page.setViewportSize(size)
+    expect(await cards.getByRole('group').evaluateAll(nodes =>
+      nodes.every(el => el.scrollWidth <= el.clientWidth) && new Set(nodes.map(el => el.getBoundingClientRect().top)).size === 2)).toBe(true)
+  }
+})
+
+test('accounts filter both currencies, retry one sale and change its character without another transaction', async ({ page }) => {
+  const rows: AccountEntry[] = []
+  const writes: { entry: AccountEntry; previous?: AccountEntry }[] = []
+  await page.exposeFunction('accountInvoke', (cmd: string, payload: { month: string; entry: AccountEntry; previous?: AccountEntry }) => {
+    if (cmd === 'list_point_cards') return { roles: [], sessions: [], unitCoins: 50 }
+    if (cmd === 'list_characters') return ['长安', '长寿'].map((server, i) => ({ draft: { id: 'p' + i, name: '山月', server } }))
+    if (cmd === 'list_account_entries') {
+      if (!rows.length) {
+        const base = { day: payload.month + '-01', category: '材料', channel: '', fee: 0, note: '' }
+        rows.push({ ...base, id: 'coin', name: '宝石', amount: 500, currency: 'coin', direction: 'income' },
+          { ...base, id: 'cost', name: '点卡', characterId: 'p1', amount: 100, currency: 'cny', direction: 'expense' })
+      }
+      return rows.filter(row => row.day.startsWith(payload.month))
+    }
+    if (cmd === 'record_account_entry') {
+      writes.push(payload)
+      const index = rows.findIndex(row => row.id === payload.entry.id)
+      if (index === -1) rows.push(payload.entry)
+      else rows[index] = payload.entry
+      if (writes.length === 1) throw new Error('Lost reply after commit')
+    }
+    return []
+  })
+  const view = await openAccounts(page)
+  const summary = view.getByLabel('本月分币种汇总')
+  const list = view.getByRole('list')
+  await view.getByRole('button', { name: '卖出装备' }).press('Enter')
+  const sale = page.getByRole('dialog', { name: '新增收支流水' })
+  await sale.getByLabel('项目名称').fill('长剑')
+  await sale.getByLabel('归属角色').selectOption({ label: '山月 · 长安' })
+  await sale.getByLabel('总金额（手续费前）').fill('30000')
+  await sale.getByText('用旧规则试算手续费').click()
+  await expect(sale.getByLabel('寄售类型')).toHaveValue('item')
+  await expect(sale.getByRole('button', { name: '将 ¥1,000.00 填入手续费' })).toBeVisible()
+  await sale.getByLabel('总金额（手续费前）').fill('10.05')
+  await sale.getByRole('button', { name: '将 ¥0.51 填入手续费' }).click()
+  await sale.getByLabel('备注').fill('周末结算')
+  await sale.getByRole('button', { name: '保存记录' }).click()
+  await expect(sale.getByLabel('项目名称')).toBeDisabled()
+  await sale.getByRole('button', { name: '原样重试' }).click()
+  await expect(summary).toContainText('¥8.54')
+  await view.getByRole('button', { name: '经营分析' }).click()
+  const analysis = page.getByRole('dialog', { name: '经营分析' })
+  await analysis.getByText('人民币', { exact: true }).click()
+  await expect(analysis).toContainText('¥0.51')
+  await analysis.getByRole('button', { name: /装备交易.*查看明细/ }).click()
+  await expect(list).toContainText('长剑')
+  await view.getByRole('button', { name: '清除筛选' }).click()
+  await expect(summary).toContainText('500 币')
+  expect(writes[0].entry).toEqual(writes[1].entry)
+  expect(writes[0].entry).toMatchObject({ characterId: 'p0', amount: 1005, fee: 51 })
+  await view.getByLabel('角色', { exact: true }).selectOption('p0')
+  await view.getByLabel('币种', { exact: true }).selectOption('cny')
+  await view.getByLabel('收支方向').selectOption('income')
+  await view.getByLabel('分类', { exact: true }).selectOption({ label: '装备交易' })
+  await view.getByLabel('渠道', { exact: true }).selectOption({ label: '藏宝阁' })
+  await view.getByRole('searchbox').fill('周末')
+  await expect(list.getByRole('listitem')).toHaveCount(1)
+  await expect(summary.getByText('¥9.54', { exact: true })).toHaveCount(2)
+  await view.getByRole('button', { name: '渠道汇总' }).click()
+  await expect(list).toContainText('藏宝阁')
+  await expect(list).toContainText('+¥9.54')
+  await view.getByRole('button', { name: '清除筛选' }).click()
+  await view.getByRole('button', { name: '逐笔明细' }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(3)
+  await view.getByRole('button', { name: '历史', exact: true }).click()
+  const history = page.getByRole('dialog', { name: '收支历史' })
+  await history.getByRole('searchbox').fill('周末')
+  await expect(history.getByRole('listitem')).toHaveCount(1)
+  const edit = history.getByRole('button', { name: '更改「长剑」的归属' })
+  await edit.press('Enter')
+  const owner = page.getByRole('dialog', { name: '更改归属' })
+  await owner.getByLabel('归属角色').selectOption('')
+  await owner.getByRole('button', { name: '保存记录' }).click()
+  await expect(history.getByRole('list')).toContainText('未指定')
+  await expect(edit).toBeFocused()
+  expect(writes[2].previous).toEqual(writes[0].entry)
+  expect(writes[2].entry).not.toHaveProperty('characterId')
+  await page.keyboard.press('Escape')
+  await view.getByLabel('角色', { exact: true }).selectOption({ label: '未指定' })
+  await expect(list.getByRole('listitem')).toHaveCount(2)
+  await expect(summary).toContainText('¥9.54')
 })
 
 test('warehouse trades persist their snapshot and prices stay in a separate ledger', async ({ page }) => {
@@ -26,7 +230,7 @@ test('warehouse trades persist their snapshot and prices stay in a separate ledg
   const entries: AccountEntry[] = []
   const points: PricePoint[] = []
   const quick: EarningsEntry[] = []
-  type Payload = { preset?: unknown; change?: StockChange; month?: string; entry?: AccountEntry | EarningsEntry; point?: PricePoint; id?: string }
+  type Payload = { stockHistory?: boolean; preset?: unknown; change?: StockChange; month?: string; entry?: AccountEntry | EarningsEntry; point?: PricePoint; id?: string }
   await page.exposeFunction('economyTestInvoke', (cmd: string, request: Payload = {}) => {
     if (cmd === 'list_point_cards') return { roles: [], unitCoins: 50, sessions: [] }
     if (cmd === 'save_earnings_entry' && request.entry && 'quick' in request.entry) {
@@ -34,7 +238,12 @@ test('warehouse trades persist their snapshot and prices stay in a separate ledg
       quick.push(request.entry)
     }
     if (cmd === 'list_stock_items') return stock
-    if (cmd === 'list_account_entries') return entries.filter(({ day }) => day.startsWith(request.month!))
+    if (cmd === 'list_account_entries') return request.stockHistory ? entries : entries.filter(({ day, voided }) => !voided && day.startsWith(request.month!))
+    if (cmd === 'correct_account_entry') {
+      const entry = request.entry as AccountEntry
+      stock[0].quantity += entries[0].stock!.quantity - (entry.voided ? 0 : entry.stock!.quantity)
+      entries[0] = entry
+    }
     if (cmd === 'list_market_prices') return points.toSorted((a, b) => b.day.localeCompare(a.day))
     if (cmd === 'change_stock_item' && request.change) {
       const { itemId, name, category, delta } = request.change
@@ -89,7 +298,7 @@ test('warehouse trades persist their snapshot and prices stay in a separate ledg
   const accounts = page.getByRole('region', { name: '经营收支', exact: true })
   await expect(accounts.getByLabel('本月分币种汇总').getByText('¥10.00', { exact: true })).toHaveCount(2)
   await expect(accounts.getByLabel('本月分币种汇总')).toContainText('0 币')
-  await accounts.getByRole('button', { name: '点卡充值' }).click()
+  await accounts.getByRole('button', { name: '点卡充值', exact: true }).click()
   await expect(sale.getByLabel('分类')).toHaveValue('点卡充值')
   await expect(sale.getByLabel('收支方向')).toHaveValue('expense')
   await expect(sale.getByLabel('币种')).toHaveValue('cny')
@@ -103,15 +312,29 @@ test('warehouse trades persist their snapshot and prices stay in a separate ledg
   await accountHistory.getByRole('button', { name: '关闭弹窗' }).click()
   await expect(accounts.getByLabel('本月分币种汇总').getByText('¥10.00', { exact: true })).toHaveCount(2)
   expect(entries[0]).toMatchObject({ name: '宝石', amount: 1005, fee: 5, stock: { quantity: 1 } })
-  await accounts.getByRole('button', { name: '仓库', exact: true }).click()
-  const warehouse = page.getByRole('dialog', { name: '仓库' })
+  await expect(accounts.getByRole('button', { name: '仓库', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '梦幻助手', exact: true }).press('ArrowRight')
+  await nav.getByRole('button', { name: '仓库' }).press('Enter')
+  const warehouse = page.getByRole('region', { name: '仓库', exact: true })
   await expect(warehouse.getByRole('article')).toContainText('库存 2 件')
+  await warehouse.getByRole('button', { name: '变动记录' }).click()
+  const movements = page.getByRole('dialog', { name: '变动记录' })
+  await movements.getByRole('button', { name: '查看明细' }).click()
+  await page.getByRole('button', { name: '更正流水' }).click()
+  const tradeEditor = page.getByRole('dialog', { name: '更正流水' })
+  await tradeEditor.getByLabel('数量').fill('2')
+  await tradeEditor.getByRole('button', { name: '保存记录' }).click()
+  await expect(movements).toContainText('-2')
+  await movements.getByRole('button', { name: '查看明细' }).click()
+  await page.getByRole('button', { name: '撤销流水' }).click()
+  await page.getByRole('button', { name: '确认撤销' }).click()
+  await expect(movements).toContainText('已撤销')
+  await page.keyboard.press('Escape')
+  await expect(warehouse.getByRole('article')).toContainText('库存 3 件')
   await warehouse.getByRole('button', { name: '调整库存' }).click()
   await expect(page.getByRole('dialog', { name: '调整库存' }).getByLabel('项目名称')).toHaveValue('宝石')
   await page.keyboard.press('Escape')
   await expect(warehouse.getByRole('button', { name: '调整库存' })).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(accounts.getByRole('button', { name: '仓库', exact: true })).toBeFocused()
   await page.getByRole('button', { name: '梦幻助手', exact: true }).press('ArrowRight')
   await nav.getByRole('button', { name: '物价行情' }).press('Enter')
   await page.getByRole('button', { name: '新增物品' }).click()
@@ -354,6 +577,9 @@ test('market and goal summaries align, with four compact price cards per row at 
     expect(panel.shadow).not.toBe('none')
     expect(panel.left).not.toBe('none')
     expect(panel.right).toBe(panel.left)
+    await expect(cards.first()).toHaveCSS('box-shadow', panel.shadow)
+    await expect(cards.first()).toHaveCSS('background', panel.background)
+    await expect(cards.first()).toHaveCSS('border-radius', '14px')
     market.push(panel)
     const rows = await cards.evaluateAll(els => els.map(el => el.getBoundingClientRect().top))
     expect(new Set(rows.slice(0, 4)).size).toBe(1)
@@ -407,6 +633,8 @@ test('market scopes filters, pagination and ordering by server and currency', as
   await expect(cards.first().getByRole('button', { name: '速记' })).toHaveCount(0)
   await region.getByRole('radio', { name: '梦幻币' }).press('Space')
   await region.getByRole('radio', { name: '列表视图' }).press('Space')
+  await expect(region.locator('.board')).toHaveClass(/is-raised/)
+  await expect(cards.first()).toHaveCSS('box-shadow', 'none')
   const handle = cards.first().getByRole('button', { name: pearlItem.name })
   await handle.press('Space')
   await page.keyboard.press('ArrowDown')

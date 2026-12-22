@@ -358,13 +358,18 @@ fn remove_profile(db: &mut Connection, id: &str, expected_revision: u32) -> Resu
         .ok_or(CharacterError::StorageUnavailable)?;
     crate::earnings::attach_ledger(db, directory)
         .map_err(|_| CharacterError::StorageUnavailable)?;
-    // 和点卡关联、目标写入互斥，检查完成后才删除两个表中的记录。
+    crate::economy::attach(db, directory).map_err(|_| CharacterError::StorageUnavailable)?;
+    // 与点卡、经营归属和目标写入互斥。
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let current = find_profile(&tx, id)?;
     if !current.is_some_and(|p| p.draft.id == id && p.revision == expected_revision) {
         return Err(CharacterError::RevisionConflict);
     }
     if goals::references(&tx, id)?
+        || tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM economy.account_entries WHERE payload ->> 'characterId'=?1 AND coalesce(payload ->> 'voided',0)=0) OR EXISTS(SELECT 1 FROM economy.stock WHERE owner=?1)",
+            [id], |row| row.get::<_, bool>(0),
+        )?
         || tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM ledger.point_card_role_links WHERE character_id=?1)",
             [id],
@@ -499,6 +504,17 @@ mod tests {
         db.execute("INSERT INTO goals VALUES ('g', ?1)", [r#"{"kind":"manual","id":"g","name":"Goal","memberIds":["one"],"unit":"a","targetHundredths":100}"#]).unwrap();
         assert_eq!(remove(2), Err(CharacterError::CharacterReferenced));
         db.execute("DELETE FROM goals", []).unwrap();
+        let economy_path = dir.join("economy.sqlite3");
+        let economy = crate::economy::open(&economy_path).unwrap();
+        economy
+            .execute(
+                "INSERT INTO account_entries VALUES('one','2026-12-01',?1)",
+                [r#"{"characterId":"one"}"#],
+            )
+            .unwrap();
+        assert_eq!(remove(2), Err(CharacterError::CharacterReferenced));
+        economy.execute("DELETE FROM account_entries", []).unwrap();
+        drop(economy);
         let ledger_path = dir.join("earnings.sqlite3");
         let ledger = Connection::open(&ledger_path).unwrap();
         ledger.execute_batch("INSERT INTO point_card_roles VALUES ('r','R'); INSERT INTO point_card_role_links VALUES ('r','one');").unwrap();
@@ -520,6 +536,7 @@ mod tests {
         drop(ledger);
         fs::remove_file(path).unwrap();
         fs::remove_file(ledger_path).unwrap();
+        fs::remove_file(economy_path).unwrap();
         fs::remove_dir(dir).unwrap();
     }
 

@@ -353,10 +353,10 @@
 ## fantasy.overview · 总览
 
 - [docs/modules/fantasy.md](fantasy.md)
-- 入口 · [src/features/fantasy-assistant/overview/](../../src/features/fantasy-assistant/overview)
+- 入口 · [src/features/fantasy-assistant/overview/](../../src/features/fantasy-assistant/overview) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts)
 - 快测 · [tests/overview.spec.ts](../../tests/overview.spec.ts) · `@fantasy.overview`
 - 指定模块验证 · `web:fantasy.overview`
-- 验证日期、指标与账本跳转。
+- 验证今日账本与计时、七日趋势、经营周期、月度复盘、库存、角色与目标跳转和快捷入口排序。
 
 ## fantasy.characters · 角色档案
 
@@ -364,8 +364,8 @@
 - 入口 · [src/features/fantasy-assistant/characters/](../../src/features/fantasy-assistant/characters) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts)
 - 快测 · [tests/characters.spec.ts](../../tests/characters.spec.ts) · `@fantasy.characters`
 - 指定模块验证 · `web:fantasy.characters`
-- 关联模块 · fantasy.goals、fantasy.growth、fantasy.earnings
-- 角色数据规则联测目标、养成计算和账本关联。
+- 关联模块 · fantasy.goals、fantasy.growth、fantasy.earnings、fantasy.economy
+- 角色数据规则联测目标、养成计算、账本关联与经营流水归属。
 
 ## fantasy.earnings · 收益流水与点卡
 
@@ -383,7 +383,7 @@
 - 快测 · [tests/economy.spec.ts](../../tests/economy.spec.ts) · `@fantasy.economy`
 - 指定模块验证 · `web:fantasy.economy`
 - 关联模块 · fantasy.overview、fantasy.earnings、fantasy.backup
-- 行情选图、区服切换、记价、排序与速记联测账本，金额计算联测总览，物品资料联测备份。
+- 经营流水核对快捷记账、跨月筛选、角色归属、两币种与库存，行情选图、区服切换、记价、排序与速记联测账本，金额计算联测总览，物品资料联测备份。
 
 ## fantasy.goals · 养成目标
 
@@ -391,7 +391,7 @@
 - 入口 · [src/features/fantasy-assistant/goals/](../../src/features/fantasy-assistant/goals) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue)
 - 快测 · [tests/goals.spec.ts](../../tests/goals.spec.ts) · `@fantasy.goals`
 - 指定模块验证 · `web:fantasy.goals`
-- 关联模块 · fantasy.overview
+- 关联模块 · fantasy.overview、fantasy.economy
 - 角色进度联测总览和计算器，资源估算核对去重，目标编辑验证本机流水。
 
 ## fantasy.alarm · 闹钟与跨页提醒
@@ -449,11 +449,11 @@
 ## fantasy.backup · 助手设置与恢复
 
 - [docs/modules/fantasy.md](fantasy.md)
-- 入口 · [src/features/fantasy-assistant/tools/AssistantBackup.vue](../../src/features/fantasy-assistant/tools/AssistantBackup.vue) · [src/features/fantasy-assistant/tools/AssistantSettings.vue](../../src/features/fantasy-assistant/tools/AssistantSettings.vue) · [src/features/fantasy-assistant/tools/assistant-backup.ts](../../src/features/fantasy-assistant/tools/assistant-backup.ts) · [src/features/fantasy-assistant/earnings/LedgerBackup.vue](../../src/features/fantasy-assistant/earnings/LedgerBackup.vue)
+- 入口 · [src/features/fantasy-assistant/tools/AssistantBackup.vue](../../src/features/fantasy-assistant/tools/AssistantBackup.vue) · [src/features/fantasy-assistant/tools/AssistantSettings.vue](../../src/features/fantasy-assistant/tools/AssistantSettings.vue) · [src/features/fantasy-assistant/tools/BusinessSettings.vue](../../src/features/fantasy-assistant/tools/BusinessSettings.vue) · [src/features/fantasy-assistant/tools/SnapshotHistory.vue](../../src/features/fantasy-assistant/tools/SnapshotHistory.vue) · [src/features/fantasy-assistant/tools/snapshots.ts](../../src/features/fantasy-assistant/tools/snapshots.ts) · [src/features/fantasy-assistant/preferences.ts](../../src/features/fantasy-assistant/preferences.ts) · [src/features/fantasy-assistant/tools/assistant-backup.ts](../../src/features/fantasy-assistant/tools/assistant-backup.ts) · [src/features/fantasy-assistant/earnings/LedgerBackup.vue](../../src/features/fantasy-assistant/earnings/LedgerBackup.vue)
 - 快测 · `@fantasy.backup`
 - 指定模块验证 · `web:fantasy.backup`
 - 关联模块 · fantasy.alarm、fantasy.recognition、fantasy.earnings、fantasy.economy
-- 核对助手、物价、账本的独立导入导出、恢复确认、失败回滚和语音偏好。
+- 核对助手、物价、账本的独立导入导出、每日和恢复前快照、失败回滚、计时和语音偏好。
 
 ## settings · 通用设置
 

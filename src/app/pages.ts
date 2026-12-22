@@ -1,3 +1,4 @@
+import { landingPage, preference } from '../features/fantasy-assistant/preferences'
 import { moduleSession } from '../shared/workspace'
 import { computed, defineAsyncComponent, h, nextTick, ref, shallowRef, watch } from 'vue'
 import type { AsyncComponentLoader, Component, Ref, VNode } from 'vue'
@@ -436,7 +437,24 @@ export function createWorkspacePages({
     { id: 'fantasy-assistant', get label() { return t('nav.fantasy') }, items: fantasyShortcuts },
     ...(desktop ? [{ id: 'agent', label: 'Agent', items: [agentAssistant, agentDevelopment, agentServices] }] : []),
   ]
-  const fantasyPage = ref(earningsItem.id)
+  const fantasyPage = ref(landingPage())
+  if (desktop) watch(activePage, (page, _, cleanup) => {
+    if (page !== 'fantasy-assistant') return
+    const capture = () => {
+      if (preference('snapshots')) void import('../features/fantasy-assistant/tools/snapshots')
+        .then(({ dailySnapshots }) => dailySnapshots(desktopAssistantBackup, desktopEarningsStore))
+    }
+    capture()
+    const timer = setInterval(capture, 60 * 60 * 1000)
+    cleanup(() => clearInterval(timer))
+  }, { immediate: true })
+  const overviewMonth = ref('')
+  const destination = ref('')
+  function visitFantasy(id: string, item = '') {
+    fantasyPage.value = id
+    destination.value = item
+  }
+  watch(fantasyPage, () => { destination.value = '' }, { flush: 'sync' })
   watch([activePage, fantasyPage], ([page, child]) => {
     if (page === 'fantasy-assistant' && child === gameRemindersPageId) gameReminders.loadPreferences()
   })
@@ -539,7 +557,7 @@ export function createWorkspacePages({
       sidebar: { get label() { return t('nav.fantasyNav') }, groups: fantasyAssistantGroups },
       subpage: {
         selected: fantasyPage,
-        resetOnEntry: earningsItem.id,
+        get resetOnEntry() { return landingPage() },
         childMenu: { parentId: toolboxItem.id, items: toolboxItems },
       },
       content: ({ label }) => {
@@ -549,21 +567,22 @@ export function createWorkspacePages({
         })
         if (selection === 'accounts' || selection === 'warehouse') return h(EconomyPage, {
           key: selection, mode: selection, title: label, store: desktop ? desktopEconomy : undefined,
+          characters: desktop ? desktopCharacterStore : undefined,
         })
         if (selection === 'overview') return h(OverviewPage, {
           store: desktop ? desktopEarningsStore : undefined,
           economy: desktop ? desktopEconomy : undefined,
           goals: desktop ? desktopGoalStore : undefined,
           characters: desktop ? desktopCharacterStore : undefined,
-          onOpenLedger: () => { fantasyPage.value = earningsItem.id },
+          initialMonth: overviewMonth.value, onMonth: value => { overviewMonth.value = value },
+          onVisit: visitFantasy,
           onOpenAccounts: () => { fantasyPage.value = 'accounts' },
           onOpenGoals: () => { fantasyPage.value = 'goals' },
-          onOpenWarehouse: () => { fantasyPage.value = 'warehouse' },
           onOpenCharacters: () => { fantasyPage.value = 'characters' },
         })
-        if (selection === 'goals') return h(GoalsPage, { title: label, store: desktop ? desktopGoalStore : undefined, characterStore: desktop ? desktopCharacterStore : undefined })
+        if (selection === 'goals') return h(GoalsPage, { initialId: destination.value, title: label, store: desktop ? desktopGoalStore : undefined, characterStore: desktop ? desktopCharacterStore : undefined })
         if (selection === 'characters') return h(CharactersPage, {
-          title: label, engine: desktop ? desktopOcr : undefined, store: desktop ? desktopCharacterStore : undefined,
+          initialId: destination.value, title: label, engine: desktop ? desktopOcr : undefined, store: desktop ? desktopCharacterStore : undefined,
           listStock: desktop ? desktopEconomy.listStock : undefined,
         })
         if (selection === toolboxItem.id) return h(ToolDirectory, {

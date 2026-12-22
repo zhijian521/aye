@@ -119,18 +119,18 @@ export const moduleCatalog = [
     files: ['fantasy-tools'], consumers: ['fantasy.recognition'], checks: ['web:fantasy.tools', 'web:fantasy.recognition'],
   }),
   fantasy('fantasy.navigation', '导航与工具箱', ['tools/ToolDirectory.vue', '/src/app/pages.ts'], '页面接线跑完整前端，核对账本默认入口。', { consumers: ['shell'], checks: ['web:fantasy.navigation', 'web:fantasy.resources'] }),
-  fantasy('fantasy.overview', '总览', ['overview/'], '验证日期、指标与账本跳转。', { files: ['overview'] }),
-  fantasy('fantasy.characters', '角色档案', ['characters/', '/src/shared/sortable-grid.ts'], '角色数据规则联测目标、养成计算和账本关联。', {
-    files: ['characters'], docs: ['docs/modules/fantasy-character-data.md'], consumers: ['fantasy.goals', 'fantasy.growth', 'fantasy.earnings'],
+  fantasy('fantasy.overview', '总览', ['overview/', '/src/shared/sortable-grid.ts'], '验证今日账本与计时、七日趋势、经营周期、月度复盘、库存、角色与目标跳转和快捷入口排序。', { files: ['overview'] }),
+  fantasy('fantasy.characters', '角色档案', ['characters/', '/src/shared/sortable-grid.ts'], '角色数据规则联测目标、养成计算、账本关联与经营流水归属。', {
+    files: ['characters'], docs: ['docs/modules/fantasy-character-data.md'], consumers: ['fantasy.goals', 'fantasy.growth', 'fantasy.earnings', 'fantasy.economy'],
   }),
   fantasy('fantasy.earnings', '收益流水与点卡', ['earnings/', 'FantasySummary.vue'], '账本速记独立于行情，核对角色分账、计时、点卡、设置内备份和台账统计。共用金额与日期规则联测目标及总览。', {
     files: ['earnings-ledger', 'earnings-workbench'], consumers: ['fantasy.economy', 'fantasy.goals', 'fantasy.overview'],
   }),
   fantasy('fantasy.economy', '经营、库存与物价', ['economy/', 'FantasySummary.vue', '/src/shared/sortable-grid.ts'],
-    '行情选图、区服切换、记价、排序与速记联测账本，金额计算联测总览，物品资料联测备份。', {
+    '经营流水核对快捷记账、跨月筛选、角色归属、两币种与库存，行情选图、区服切换、记价、排序与速记联测账本，金额计算联测总览，物品资料联测备份。', {
       files: ['economy'], consumers: ['fantasy.overview', 'fantasy.earnings', 'fantasy.backup'],
     }),
-  fantasy('fantasy.goals', '养成目标', ['goals/', 'FantasySummary.vue'], '角色进度联测总览和计算器，资源估算核对去重，目标编辑验证本机流水。', { files: ['goals'], consumers: ['fantasy.overview'] }),
+  fantasy('fantasy.goals', '养成目标', ['goals/', 'FantasySummary.vue'], '角色进度联测总览和计算器，资源估算核对去重，目标编辑验证本机流水。', { files: ['goals'], consumers: ['fantasy.overview', 'fantasy.economy'] }),
   fantasy('fantasy.alarm', '闹钟与跨页提醒', ['tools/AlarmPage.vue', 'tools/alarms.ts'], '定时逻辑联测日历、语音与备份。核对唤醒和自动收起。', {
     consumers: ['fantasy.calendar', 'fantasy.recognition', 'fantasy.backup', 'core.notification'],
   }),
@@ -141,7 +141,7 @@ export const moduleCatalog = [
   fantasy('fantasy.ocr', '截图与角色导入', ['characters/ocr/', 'recognition/use-screenshot-ocr.ts', 'recognition/ScreenshotInput.vue', 'recognition/ScreenshotOcr.vue', '/src-tauri/src/game_ocr.rs', '/tools/chat-ocr/'], '联测角色导入、识别和 Windows OCR 实测。', {
     consumers: ['fantasy.characters', 'fantasy.recognition'], checks: ['web:fantasy.characters', 'web:fantasy.recognition', 'windows'],
   }),
-  fantasy('fantasy.backup', '助手设置与恢复', ['tools/AssistantBackup.vue', 'tools/AssistantSettings.vue', 'tools/assistant-backup.ts', 'earnings/LedgerBackup.vue'], '核对助手、物价、账本的独立导入导出、恢复确认、失败回滚和语音偏好。', { consumers: ['fantasy.alarm', 'fantasy.recognition', 'fantasy.earnings', 'fantasy.economy'] }),
+  fantasy('fantasy.backup', '助手设置与恢复', ['tools/AssistantBackup.vue', 'tools/AssistantSettings.vue', 'tools/BusinessSettings.vue', 'tools/SnapshotHistory.vue', 'tools/snapshots.ts', 'preferences.ts', 'tools/assistant-backup.ts', 'earnings/LedgerBackup.vue'], '核对助手、物价、账本的独立导入导出、每日和恢复前快照、失败回滚、计时和语音偏好。', { consumers: ['fantasy.alarm', 'fantasy.recognition', 'fantasy.earnings', 'fantasy.economy'] }),
 
   settings('settings', '通用设置', [''], '服务联测账号，搜索联测首页，语言联测本地化。', { files: ['theme'], consumers: ['home', 'account', 'localization'] }),
   settings('settings.general', '设置卡片布局', ['SettingsPage.vue'], '核对卡片重排和焦点。', { checks: ['web:settings'] }),

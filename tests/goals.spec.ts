@@ -221,6 +221,11 @@ test('compact goal cards and two-column dialogs fit the minimum desktop window',
     progressHundredths: 0, adjustments: [],
   }))
   const { section } = await openGoals(page, roles, records, 'default')
+  const matrix = section.locator('.matrix')
+  await expect(matrix).toHaveClass(/is-raised/)
+  await expect(matrix).toHaveCSS('border-radius', '14px')
+  const face = await matrix.evaluate(el => getComputedStyle(el).backgroundColor)
+  await expect(matrix.locator('tbody th').first()).toHaveCSS('background-color', face)
   const icons = section.locator('.summary-resources img')
   await expect(icons).toHaveCount(4)
   await icons.evaluateAll(images => Promise.all(images.map(image => (image as HTMLImageElement).decode())))
@@ -244,6 +249,9 @@ test('compact goal cards and two-column dialogs fit the minimum desktop window',
   await section.getByRole('radio', { name: '卡片视图' }).check()
   const cards = section.getByRole('article')
   await expect(cards).toHaveCount(3)
+  await expect(cards.first()).toHaveClass(/is-raised/)
+  await expect(cards.first()).toHaveCSS('background-color', face)
+  await expect(cards.first()).toHaveCSS('border-radius', '14px')
   await page.evaluate(() => document.fonts.ready)
   const sizes = await cards.evaluateAll(nodes => nodes.map(node => ({
     top: node.getBoundingClientRect().top, height: node.clientHeight, overflow: node.scrollWidth > node.clientWidth,

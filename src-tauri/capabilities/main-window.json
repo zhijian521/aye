@@ -48,6 +48,8 @@
     "allow-adjust-goal",
     "allow-remove-goal-adjustment",
     "allow-remove-goal",
+    "allow-list-account-sources",
+    "allow-correct-account-entry",
     "allow-list-account-entries",
     "allow-record-account-entry",
     "allow-list-market-prices",

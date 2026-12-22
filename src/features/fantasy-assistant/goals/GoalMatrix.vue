@@ -26,7 +26,7 @@ function cell(entry: GoalEntry, id: string) {
 </script>
 
 <template>
-  <SurfacePanel variant="quiet" class="matrix">
+  <SurfacePanel variant="raised" class="matrix fantasy-panel">
     <table>
       <thead><tr>
         <th scope="col" class="project-column">{{ t('fantasy.goals.field') }}</th>
@@ -94,7 +94,7 @@ function cell(entry: GoalEntry, id: string) {
 <style scoped>
 .matrix {
   /* 固定列与滚动列使用相同的实色，避免叠加画布渐变或露出横向滚动的文字。 */
-  --table-face: color-mix(in srgb, var(--zj-control-on) 7%, var(--zj-select-menu));
+  --table-face: var(--zj-surface);
   --table-heading: color-mix(in srgb, var(--zj-ink) 5%, var(--table-face));
   overflow: auto;
   --zj-panel-padding: 0;

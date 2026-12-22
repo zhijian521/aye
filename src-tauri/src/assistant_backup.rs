@@ -40,6 +40,8 @@ struct Snapshot {
     prices: Vec<DatedRow>,
     market_items: Vec<economy::MarketItem>,
     stock: Vec<StockRow>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    stock_owners: HashMap<String, String>,
     stock_changes: Vec<PayloadRow>,
 }
 
@@ -124,6 +126,13 @@ fn snapshot(db: &Connection) -> Result<Snapshot> {
         )?,
         prices: market.prices,
         market_items: market.market_items,
+        stock_owners: rows(
+            db,
+            "SELECT id,owner FROM economy.stock WHERE owner != ''",
+            paired,
+        )?
+        .into_iter()
+        .collect(),
         stock: rows(
             db,
             "SELECT id, name, category, quantity FROM economy.stock ORDER BY id",
@@ -159,10 +168,12 @@ fn validate(data: &Snapshot) -> Result<()> {
             .history
             .iter()
             .any(|(id, rev, _, _)| revisions.get(id).is_none_or(|latest| rev > *latest))
-        || data
-            .entries
-            .iter()
-            .any(|(id, day, payload)| !economy::validate_backup_entry(id, day, payload))
+        || data.entries.iter().any(|(id, day, payload)| {
+            !economy::validate_backup_entry(id, day, payload, |key| revisions.contains_key(key))
+        })
+        || data.stock_owners.iter().any(|(id, owner)| {
+            !revisions.contains_key(owner) || !data.stock.iter().any(|row| &row.0 == id)
+        })
         || data.stock.iter().any(|(id, name, category, quantity)| {
             !economy::validate_backup_stock(id, name, category, *quantity)
         })
@@ -288,8 +299,8 @@ fn restore(db: &mut Connection, data: Snapshot) -> Result<()> {
     for (id, name, category, quantity) in data.stock {
         insert(
             &tx,
-            "INSERT INTO economy.stock (id, name, category, quantity) VALUES (?1, ?2, ?3, ?4)",
-            params![id, name, category, quantity],
+            "INSERT INTO economy.stock (id, name, category, quantity, owner) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, name, category, quantity,data.stock_owners.get(&id).map(String::as_str).unwrap_or_default()],
         )?;
     }
     for (id, payload) in data.stock_changes {
@@ -299,6 +310,9 @@ fn restore(db: &mut Connection, data: Snapshot) -> Result<()> {
             params![id, payload],
         )?;
     }
+    if !economy::inventory_matches(&tx).map_err(|_| BackupError::InvalidBackup)? {
+        return Err(BackupError::InvalidBackup);
+    }
     tx.commit()?;
     Ok(())
 }
@@ -307,14 +321,7 @@ fn open(dir: &Path) -> Result<Connection> {
     fs::create_dir_all(dir).map_err(|_| BackupError::StorageUnavailable)?;
     let db = characters::open(&dir.join("characters.sqlite3"))
         .map_err(|_| BackupError::StorageUnavailable)?;
-    let economy_path = dir.join("economy.sqlite3");
-    economy::open(&economy_path).map_err(|_| BackupError::StorageUnavailable)?;
-    db.execute(
-        "ATTACH DATABASE ?1 AS economy",
-        [economy_path
-            .to_str()
-            .ok_or(BackupError::StorageUnavailable)?],
-    )?;
+    economy::attach(&db, dir).map_err(|_| BackupError::StorageUnavailable)?;
     for schema in ["main", "economy"] {
         let mode: String = db.pragma_query_value(Some(schema), "journal_mode", |row| row.get(0))?;
         if mode != "delete" {
@@ -417,7 +424,7 @@ mod tests {
             "entry".into(),
             day.into(),
             json!({
-                "id": "entry", "day": day, "name": "Item", "category": "Goods", "currency": "coin",
+                "id": "entry", "characterId": id, "day": day, "name": "Item", "category": "Goods", "currency": "coin",
                 "direction": "expense", "amount": 100, "fee": 0, "channel": "", "note": "",
                 "stock": {"id": "item", "quantity": 1}
             })
@@ -437,6 +444,7 @@ mod tests {
         })).unwrap());
         data.stock
             .push(("item".into(), "Item".into(), "Goods".into(), 2));
+        data.stock_owners.insert("item".into(), id.into());
         data.stock_changes.push((
             "change".into(),
             json!({
@@ -513,6 +521,11 @@ mod tests {
         let mut corrupt: Snapshot = serde_json::from_str(&exported).unwrap();
         corrupt.profiles.clear();
         corrupt.history.clear();
+        assert_eq!(restore(&mut db, corrupt), Err(BackupError::InvalidBackup));
+        let mut corrupt: Snapshot = serde_json::from_str(&exported).unwrap();
+        corrupt.stock[0].3 += 1;
+        assert_eq!(restore(&mut db, corrupt), Err(BackupError::InvalidBackup));
+        let mut corrupt: Snapshot = serde_json::from_str(&exported).unwrap();
         corrupt.stock.push(corrupt.stock[0].clone());
         assert_eq!(restore(&mut db, corrupt), Err(BackupError::InvalidBackup));
         assert_eq!(

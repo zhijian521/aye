@@ -5,6 +5,8 @@ import { Button, InlineNotice, PageHeading, SectionHeader, SurfacePanel, Switch 
 import { PlayIcon } from '../../../ui/icons'
 import type { DesktopAssistantBackup } from '../../../contracts/assistant-backup'
 import type { EarningsStore } from '../../../contracts/earnings'
+import BusinessSettings from './BusinessSettings.vue'
+import SnapshotHistory from './SnapshotHistory.vue'
 import LedgerBackup from '../earnings/LedgerBackup.vue'
 import { readGhostTestMode, saveGhostTestMode } from '../recognition/ghost-test-mode'
 import AssistantBackup from './AssistantBackup.vue'
@@ -12,6 +14,7 @@ import { speakAssistantText, type Alarms } from './alarms'
 
 const { alarms, desktopBackup } = defineProps<{ title: string; alarms: Alarms; desktopBackup?: DesktopAssistantBackup; ledger?: EarningsStore }>()
 const { voiceEnabled } = alarms
+const restored = ref(0)
 const remindersId = useId()
 const testsId = useId()
 const ghostTestMode = ref(readGhostTestMode())
@@ -45,7 +48,7 @@ function syncControl(event: Event, enabled: boolean) {
   <div class="assistant-settings">
     <PageHeading :title="title" />
     <div class="settings-grid">
-      <SurfacePanel as="section" class="settings-panel" variant="raised" :aria-labelledby="remindersId">
+      <SurfacePanel as="section" class="settings-panel fantasy-panel" variant="raised" :aria-labelledby="remindersId">
         <SectionHeader :heading-id="remindersId" :title="t('fantasy.settings.preferences')">
           <template #actions>
             <Switch :label="t('fantasy.settings.voice')" :model-value="voiceEnabled"
@@ -57,7 +60,7 @@ function syncControl(event: Event, enabled: boolean) {
           {{ t(message) }}
         </InlineNotice>
       </SurfacePanel>
-      <SurfacePanel as="section" class="settings-panel" variant="raised" :aria-labelledby="testsId">
+      <SurfacePanel as="section" class="settings-panel fantasy-panel" variant="raised" :aria-labelledby="testsId">
         <SectionHeader :heading-id="testsId" :title="t('fantasy.settings.tests')" />
         <div class="test-actions">
           <Button size="sm" @click="previewVoice">
@@ -74,7 +77,9 @@ function syncControl(event: Event, enabled: boolean) {
     </div>
     <AssistantBackup :alarms="alarms" :desktop-backup="desktopBackup" @imported="message = undefined" />
     <AssistantBackup v-if="desktopBackup" market :alarms="alarms" :desktop-backup="desktopBackup" />
-    <LedgerBackup v-if="ledger" :store="ledger" />
+    <LedgerBackup v-if="ledger" :store="ledger" @restored="restored++" />
+    <BusinessSettings :key="restored" :store="ledger" />
+    <SnapshotHistory :desktop="desktopBackup" :ledger="ledger" />
   </div>
 </template>
 

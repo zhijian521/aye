@@ -11,3 +11,14 @@
   --mh-map-likely-edge: #fff0ab;
   --mh-map-likely-fill: #c444337a;
 }
+
+/* 与组件示例「今天要做」共用浮起面板。底色、边缘和阴影均由 SurfacePanel 随主题提供。 */
+.fantasy-theme .fantasy-panel {
+  --zj-panel-radius: 14px;
+}
+.fantasy-theme .fantasy-card {
+  --zj-panel-padding: 14px 16px 10px;
+}
+@media (max-width: 1200px) {
+  .fantasy-theme .fantasy-card { --zj-panel-padding: 12px 13px 9px; }
+}

@@ -3,7 +3,7 @@ import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 
 import type { EarningsEntry, EarningsStore, PointCardRole, PointCardSession } from '../../../contracts/earnings'
 import { activeLocale, t } from '../../../localization'
-import { Button, Dialog, SegmentedControl, SelectField, SurfacePanel, vTooltip } from '../../../ui'
+import { Button, DateTimeField, Dialog, SegmentedControl, SelectField, SurfacePanel, vTooltip } from '../../../ui'
 import { ChartLineIcon, NotebookIcon, PackageIcon } from '../../../ui/icons'
 import LedgerEntryPreview from './LedgerEntryPreview.vue'
 import MarketIcon from '../economy/MarketIcon.vue'
@@ -11,7 +11,7 @@ import goodsIcon from '../economy/icons/goods.svg'
 import clockIcon from '../economy/icons/daily.svg'
 import moneyIcon from '../goals/icons/money.svg'
 import cardIcon from '../goals/icons/experience.svg'
-import { numberFormat, today } from './earnings-ledger'
+import { isEarningsMonth, numberFormat, today } from './earnings-ledger'
 import { clockLabel, harvestRows, ledgerCoins, rankHarvest, receiptGroups, reportSeries } from './ledger-report'
 
 const props = defineProps<{
@@ -26,6 +26,9 @@ const emit = defineEmits<{ retryTimers: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 const period = ref('7')
 const role = ref('')
+const month = ref(props.day.slice(0, 7))
+const compare = ref(false)
+const calendar = computed(() => period.value === 'month' && isEarningsMonth(month.value) ? month.value : '')
 const metric = ref('amount')
 const order = ref('amount')
 const filterDay = ref('')
@@ -38,28 +41,45 @@ onUnmounted(() => { sequence++ })
 const report = shallowRef<{ entries: EarningsEntry[]; sessions: PointCardSession[] }>()
 const failed = ref(false)
 const loading = ref(false)
-const dayOptions = computed(() => [7, 14, 30].map(n => ({ value: String(n), label: t('fantasy.ledger.days', { n }) })))
+const dayOptions = computed(() => [...[7, 14, 30].map(n => ({ value: String(n), label: t('fantasy.ledger.days', { n }) })), { value: 'month', label: t('fantasy.biz.calendar') }])
 const roleOptions = computed(() => [
   { value: '', label: t('fantasy.ledger.all') }, { value: ':unassigned', label: t('fantasy.ledger.unknown') },
   ...props.roles.map(({ id, name }) => ({ value: id, label: name })),
 ])
 const names = computed(() => new Map(props.roles.map(r => [r.id, r.name])))
 const days = computed(() => {
+  if (period.value === 'month') {
+    const key = calendar.value || props.day.slice(0, 7)
+    const last = new Date(key + '-01T12:00:00')
+    last.setMonth(last.getMonth() + 1, 0)
+    return Array.from({ length: last.getDate() }, (_, i) => key + '-' + String(i + 1).padStart(2, '0'))
+  }
   const end = Date.parse(props.day + 'T12:00:00')
   return Array.from({ length: Number(period.value) }, (_, i) => today(i - Number(period.value) + 1, end))
 })
-const rows = computed(() => harvestRows((report.value?.entries ?? []).filter(row =>
-  row.occurredOn >= days.value[0] && row.occurredOn <= props.day), role.value))
+const inRange = computed(() => (report.value?.entries ?? []).filter(row =>
+  row.occurredOn >= days.value[0] && row.occurredOn <= days.value[days.value.length - 1]))
+const rows = computed(() => harvestRows(inRange.value, role.value))
 // 月查询包含跨月段以及所有活跃段。历史只取已结算记录，当月快照按 ID 覆盖。
-const sessions = computed(() => {
+const allSessions = computed(() => {
   const all = new Map(report.value?.sessions.map(s => [s.id, s]))
   for (const session of props.liveSessions ?? []) all.set(session.id, session)
-  return [...all.values()].filter(s => !role.value || s.roleId === role.value)
+  return [...all.values()]
 })
+const sessions = computed(() => allSessions.value.filter(s => !role.value || s.roleId === role.value))
+const comparisons = computed(() => roleOptions.value.slice(1).map(option => {
+  const receipts = harvestRows(inRange.value, option.value)
+  const timers = allSessions.value.filter(s => s.roleId === option.value)
+  const stats = reportSeries(days.value, receipts, timers, props.now)
+  return { ...option, ...sum(stats) }
+}))
 const series = computed(() => reportSeries(days.value, rows.value, sessions.value, props.now))
-const totals = computed(() => series.value.reduce((r, d) => ({
-  amount: r.amount + d.amount, quantity: r.quantity + d.quantity, seconds: r.seconds + d.seconds, cost: r.cost + d.cost,
-}), { amount: 0n, quantity: 0n, seconds: 0, cost: 0n }))
+const totals = computed(() => sum(series.value))
+function sum(values: ReturnType<typeof reportSeries>) {
+  return values.reduce((r, d) => ({
+    amount: r.amount + d.amount, quantity: r.quantity + d.quantity, seconds: r.seconds + d.seconds, cost: r.cost + d.cost,
+  }), { amount: 0n, quantity: 0n, seconds: 0, cost: 0n })
+}
 const ranked = computed(() => rankHarvest(rows.value, order.value))
 const records = computed(() => rows.value.filter(row => (!filterDay.value || row.entry.occurredOn === filterDay.value)
   && (!filterItem.value || (row.quantity > 0n && row.name === filterItem.value))))
@@ -72,7 +92,7 @@ function clear() {
   filterItem.value = ''
   hover.value = ''
 }
-watch([period, role], clear)
+watch([period, month, role], clear)
 watch(order, () => { filterItem.value = '' })
 
 let sequence = 0
@@ -81,7 +101,7 @@ async function load() {
   failed.value = false
   loading.value = true
   const end = Date.parse(props.day + 'T12:00:00')
-  const months = new Set(Array.from({ length: 30 }, (_, i) => today(-i, end).slice(0, 7)))
+  const months = calendar.value ? new Set([calendar.value]) : new Set(Array.from({ length: 30 }, (_, i) => today(-i, end).slice(0, 7)))
   try {
     const blocks = await Promise.all([...months].map(month =>
       Promise.all([props.store.listMonth(month), month === props.day.slice(0, 7)
@@ -100,7 +120,7 @@ function retry() {
   if (props.timerError) emit('retryTimers')
   if (failed.value) void load()
 }
-watch(() => props.day, () => { clear(); report.value = undefined; void load() }, { immediate: true })
+watch([() => props.day, calendar], () => { clear(); void load() }, { immediate: true })
 
 const chart = computed(() => {
   const biggest = Math.max(...series.value.map(d => Number(d.amount)))
@@ -131,7 +151,7 @@ const chart = computed(() => {
       maximumFractionDigits: 4, notation: cap >= 100000 ? 'compact' : 'standard',
     }).format(cap * n / 3)) }
 })
-const selected = computed(() => chart.value.points.find(p => p.day === (hover.value || filterDay.value)) ?? chart.value.points.at(-1))
+const selected = computed(() => chart.value.points.find(p => p.day === (hover.value || filterDay.value || props.day)) ?? chart.value.points.at(-1))
 function bar(index: number) {
   const key = order.value === 'amount' ? 'amount' : 'quantity'
   return Number(ranked.value[index][key]) * 100 / Math.max(1, Number(ranked.value[0][key])) + '%'
@@ -143,12 +163,15 @@ function bar(index: number) {
     <header class="report-tools">
       <h2 aria-hidden="true">{{ t('fantasy.ledger.report') }}</h2>
       <SegmentedControl v-model="period" :label="t('fantasy.ledger.period')" :options="dayOptions" />
+      <DateTimeField v-if="period === 'month'" v-model="month" type="month" :label="t('fantasy.biz.reportMonth')" />
+      <Button size="sm" :disabled="loading || failed || !report || timerError || !liveSessions" @click="compare = true">{{ t('fantasy.biz.compare') }}</Button>
       <div class="inline-select"><SelectField v-model="role" :label="t('fantasy.ledger.role')" :options="roleOptions" truncate /></div>
     </header>
-    <div v-if="failed || timerError" role="alert">{{ t('fantasy.ledger.retry') }} <Button @click="retry">{{ t('common.retry') }}</Button></div>
+    <p v-if="period === 'month' && !calendar" role="alert">{{ t('fantasy.accounts.invalidMonth') }}</p>
+    <div v-else-if="failed || timerError" role="alert">{{ t('fantasy.ledger.retry') }} <Button @click="retry">{{ t('common.retry') }}</Button></div>
     <div v-else-if="report && liveSessions" class="report" :aria-busy="loading">
       <section class="report-summary">
-        <div><img :src="moneyIcon" alt="" />{{ t('fantasy.ledger.total') }}<strong>{{ ledgerCoins(totals.amount) }}</strong><small>{{ dayText(days[0]) }} — {{ dayText(day) }}</small></div>
+        <div><img :src="moneyIcon" alt="" />{{ t('fantasy.ledger.total') }}<strong>{{ ledgerCoins(totals.amount) }}</strong><small>{{ dayText(days[0]) }} — {{ dayText(days[days.length - 1]) }}</small></div>
         <div><img :src="goodsIcon" alt="" />{{ t(role && role !== ':unassigned' ? 'fantasy.ledger.roleCount' : 'fantasy.ledger.units') }}
           <strong>{{ pieces(totals.quantity) }}</strong><small>{{ t('fantasy.ledger.kinds', { n: ranked.length }) }}</small></div>
         <div><img :src="clockIcon" alt="" />{{ t('fantasy.ledger.duration') }}<strong>{{ clockLabel(totals.seconds) }}</strong>
@@ -212,6 +235,15 @@ function bar(index: number) {
       </SurfacePanel>
     </div>
     <p v-else role="status">{{ t('fantasy.ledger.loading') }}</p>
+    <Dialog v-model:open="compare" :title="t('fantasy.biz.allRoles')" size="lg">
+      <div v-if="compare" class="comparison">
+        <header><span>{{ t('fantasy.ledger.role') }}</span><span>{{ t('fantasy.ledger.amount') }}</span><span>{{ t('fantasy.ledger.duration') }}</span><span>{{ t('fantasy.ledger.cost') }}</span><span>{{ t('fantasy.ledger.net') }}</span></header>
+        <button v-for="r in comparisons" :key="r.value" @click="role = r.value; compare = false">
+          <span>{{ r.label }}</span><span>{{ ledgerCoins(r.amount) }}</span><span>{{ clockLabel(r.seconds) }}</span>
+          <span>{{ ledgerCoins(r.cost) }}</span><span>{{ ledgerCoins(r.amount - r.cost) }}</span>
+        </button>
+      </div>
+    </Dialog>
     <Dialog :close-label="t('common.closeDialog')" v-model:open="detailOpen" :title="t('fantasy.ledger.detail')">
       <div v-if="detail" class="harvest-detail">
         <div v-if="detail.parts.length > 1" class="harvest-total">
@@ -228,7 +260,14 @@ function bar(index: number) {
 <style scoped>
 .report-dialog.is-lg { --_dialog-width: 68rem; --_dialog-close-inset: 14px; }
 .report-dialog.is-lg :deep(.zj-dialog-body) { padding: 12px 16px 16px; }
-.report-tools { display: flex; align-items: center; gap: 10px; margin: 0 46px 12px 0; }
+.comparison > * { display: grid; grid-template-columns: 1.4fr 1fr .9fr 1fr 1fr; padding: 12px; gap: 8px; text-align: end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.comparison > * > :first-child { text-align: start; }
+.comparison header { color: var(--zj-muted); }
+.comparison button { width: 100%; background: none; color: inherit; font: inherit; border: none; border-top: 1px solid var(--zj-border); cursor: pointer; }
+.comparison button:hover { background: var(--zj-row-hover); }
+.report-tools > :deep(.zj-field) { width: 162px; }
+.report-tools > :deep(.zj-field .zj-field-label) { position: absolute; clip-path: inset(50%); }
+.report-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 46px 12px 0; }
 .report-tools h2 { margin-inline-end: auto; }
 .report { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(284px, 1fr); gap: 12px; font-variant-numeric: tabular-nums; }
 .report-summary, .recent-harvest { grid-column: 1 / -1; }

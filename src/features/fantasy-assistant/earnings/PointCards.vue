@@ -253,7 +253,7 @@ onUnmounted(() => { clearInterval(interval); loadSequence += 1; summarySequence 
       </Button>
     </section>
   </FantasySummary>
-  <SurfacePanel as="section" variant="quiet" class="earnings-timing" :aria-label="t('fantasy.ledger.roleBar')">
+  <SurfacePanel as="section" variant="raised" class="earnings-timing fantasy-panel" :aria-label="t('fantasy.ledger.roleBar')">
     <div class="earnings-toolbar" @click.capture="busy && $event.preventDefault()">
       <Switch :label="t('fantasy.ledger.auto')" :model-value="!!data?.automatic" v-bind="controls"
         @update:model-value="submit({ type: 'automatic', enabled: $event })" />

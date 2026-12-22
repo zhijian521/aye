@@ -294,7 +294,7 @@ void loadItems()
 </script>
 
 <template>
-  <SurfacePanel as="section" variant="quiet" class="earnings-quick" aria-labelledby="earnings-quick-title">
+  <SurfacePanel as="section" variant="raised" class="earnings-quick fantasy-panel" aria-labelledby="earnings-quick-title">
     <header class="earnings-section-heading">
       <h2 id="earnings-quick-title">{{ t('fantasy.ledger.quick') }}</h2>
       <Button class="earnings-today-jump" size="sm" variant="ghost" @click="emit('today')">{{ t('fantasy.ledger.jump') }} · {{ dayCount }}</Button>

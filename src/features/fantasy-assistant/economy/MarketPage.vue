@@ -216,9 +216,9 @@ async function reorder({ operation: { source, target }, canceled }: DragEndEvent
         </Button>
       </template>
     </PageHeading>
-    <SurfacePanel v-if="!store || !ledger" variant="quiet">{{ t('fantasy.market.desktop') }}</SurfacePanel>
+    <SurfacePanel v-if="!store || !ledger" variant="raised" class="fantasy-panel">{{ t('fantasy.market.desktop') }}</SurfacePanel>
     <template v-else>
-      <SurfacePanel v-if="warning" role="alert" variant="quiet">{{ t('fantasy.market.loadError') }} <Button size="sm" @click="refresh">{{ t('common.retry') }}</Button></SurfacePanel>
+      <SurfacePanel v-if="warning" role="alert" variant="raised" class="fantasy-panel">{{ t('fantasy.market.loadError') }} <Button size="sm" @click="refresh">{{ t('common.retry') }}</Button></SurfacePanel>
       <FantasySummary v-else class="market-summary" :title="t('fantasy.market.summary')">
         <template #actions>
           <Button variant="ghost" size="sm" aria-haspopup="dialog" @click="openQuick()">
@@ -245,11 +245,12 @@ async function reorder({ operation: { source, target }, canceled }: DragEndEvent
         <SelectField v-model="category" :options="categories" :label="t('fantasy.market.category')" truncate />
         <SegmentedControl v-model="view.view" :label="t('fantasy.market.view')" :options="views" presentation="icon" />
       </div>
-      <SurfacePanel v-if="!warning && !visible.length" variant="quiet" class="empty" role="status">
+      <SurfacePanel v-if="!warning && !visible.length" variant="raised" class="empty fantasy-panel" role="status">
         <span>{{ t(loading ? 'fantasy.market.loading' : hasFilters ? 'fantasy.market.noMatch' : 'fantasy.market.empty') }}</span>
       </SurfacePanel>
       <DragDropProvider v-else-if="!warning" :sensors="gridSensors" @drag-end="reorder">
-        <section class="board" :class="{ table: view.view === 'list' }" :aria-label="t('fantasy.market.quotes')" :aria-busy="loading">
+        <component :is="view.view === 'list' ? SurfacePanel : 'section'" class="board" role="region"
+          :class="{ 'table fantasy-panel': view.view === 'list' }" :aria-label="t('fantasy.market.quotes')" :aria-busy="loading">
           <header v-if="view.view === 'list'" class="headrow">
             <span>{{ t('fantasy.market.item') }}</span><span>{{ t('fantasy.market.latest') }}</span><span>{{ t('fantasy.market.change') }}</span>
             <span class="trend">{{ t('fantasy.market.trend') }}</span><span>{{ t('fantasy.market.recent') }}</span><span>{{ t('fantasy.market.actions') }}</span>
@@ -257,7 +258,7 @@ async function reorder({ operation: { source, target }, canceled }: DragEndEvent
           <LiquidPriceCard v-for="(row, index) in visible" :key="row.key" :row="row" :index="index" :pinned="pins.has(row.key)"
             :list="view.view === 'list'" :show-server="!view.server" :can-sort="visible.length > 1"
             @history="inspect(row)" @record="edit('record', row)" @pin="pin(row.key)" @quick="openQuick(row)" />
-        </section>
+        </component>
       </DragDropProvider>
       <footer v-if="!warning && (pages > 1 || hasFilters && visible.length)">
         <span role="status">{{ t('fantasy.market.count', { count: filtered.length }) }}</span>
@@ -302,14 +303,12 @@ footer, .headrow { font-size: var(--zj-text-caption); color: var(--zj-muted); }
 .filters :deep(.zj-field) { width: clamp(116px, 15cqi, 160px); }
 :root[lang='en-US'] .filters :deep(.zj-field) { width: 142px; }
 .filters :deep(.zj-field-label) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.board { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+.board { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 12px; }
 .table {
   --columns: minmax(140px, 1.45fr) minmax(85px, 1fr) minmax(75px, .75fr) minmax(60px, 1fr) minmax(106px, 1fr) 117px 28px;
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
-  border: 1px solid var(--zj-border);
-  border-radius: var(--zj-radius);
-  background: var(--zj-panel-quiet-background);
+  --zj-panel-padding: 0;
 }
 .headrow { display: grid; grid-template-columns: var(--columns); gap: 8px; padding: 12px; }
 .headrow span:last-child { grid-column: span 2; text-align: center; }

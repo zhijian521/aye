@@ -326,9 +326,17 @@ test('daily cards compare real ledger entries and split online time at the local
   await expect(income).toContainText('4.5 万')
   await expect(income).toContainText('13 万')
   expect(await ledger.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
-  await ledger.locator('.fantasy-theme').evaluate((element: HTMLElement) => element.style.setProperty('--zj-panel-quiet-background', '#234567'))
-  await expect(ledger.locator('.earnings-quick')).toHaveCSS('background-color', 'rgb(35, 69, 103)')
-  await expect(ledger.getByRole('region', { name: '角色记录' })).toHaveCSS('background-color', 'rgb(35, 69, 103)')
+  await ledger.locator('.fantasy-theme').evaluate((element: HTMLElement) => {
+    element.style.setProperty('--zj-surface', '#234567')
+    element.style.setProperty('--zj-panel-shadow', '0 4px 10px #123456')
+  })
+  for (const selector of ['.earnings-timing', '.earnings-quick', '.earnings-today']) {
+    const panel = ledger.locator(selector)
+    await expect(panel).toHaveClass(/is-raised/)
+    await expect(panel).toHaveCSS('background-color', 'rgb(35, 69, 103)')
+    await expect(panel).toHaveCSS('box-shadow', 'rgb(18, 52, 86) 0px 4px 10px 0px')
+    await expect(panel).toHaveCSS('border-radius', '14px')
+  }
 })
 
 test('starting and stopping a timer keeps the desk, other roles and keyboard focus stable during a slow write', async ({ page }) => {
@@ -918,6 +926,17 @@ test('today groups matching receipts, keeps fees optional and filters harvest ca
   await expect(cards).toHaveCount(6)
   await expect(cards.first()).toContainText('×6')
   await expect(board.locator('.zj-pagination')).toHaveCount(0)
+  await board.getByText('自然月', { exact: true }).click()
+  await expect(board.locator('.curve button')).toHaveCount(31)
+  await board.getByLabel('台账月份', { exact: true }).fill('2024-02')
+  await expect(board.locator('.curve button')).toHaveCount(29)
+  await expect(cards).toHaveCount(0)
+  await board.getByLabel('台账月份', { exact: true }).fill('2026-12')
+  await board.getByRole('button', { name: '角色对比' }).click()
+  const comparison = page.getByRole('dialog', { name: '全部角色对比' })
+  await expect(comparison.getByRole('button', { name: /归岚/ })).toContainText('243 万')
+  await comparison.getByRole('button', { name: /归岚/ }).press('Enter')
+  await expect(board.getByLabel('角色', { exact: true })).toHaveValue('one')
   await board.getByText('近 30 天', { exact: true }).click()
   await expect(board.locator('.curve button')).toHaveCount(30)
   await board.getByLabel('角色', { exact: true }).selectOption('one')

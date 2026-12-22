@@ -5,7 +5,7 @@ defineProps<{ title: string }>()
 </script>
 
 <template>
-  <SurfacePanel variant="raised" class="panorama">
+  <SurfacePanel variant="raised" class="panorama fantasy-panel">
     <header class="summary-head">
       <h2>{{ title }}</h2>
       <slot name="actions" />

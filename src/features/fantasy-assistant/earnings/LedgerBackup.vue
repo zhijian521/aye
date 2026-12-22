@@ -4,11 +4,13 @@ import { computed, ref, useId, watch } from 'vue'
 import type { EarningsStore } from '../../../contracts/earnings'
 import { Button, Dialog, FileField, InlineNotice, SectionHeader, SurfacePanel } from '../../../ui'
 import { DownloadIcon, UploadIcon } from '../../../ui/icons'
+import { saveSnapshot } from '../tools/snapshots'
 import { downloadJson } from '../tools/assistant-backup'
 import { t } from '../../../localization'
 import { ledgerErrorMessage, today } from './earnings-ledger'
 import { useLedgerWrites } from './ledger-writes'
 
+const emit = defineEmits<{ restored: [] }>()
 const props = defineProps<{ store: EarningsStore }>()
 const open = ref(false)
 const id = useId()
@@ -86,8 +88,10 @@ async function restoreBackup() {
   error.value = ''
   feedback.value = ''
   try {
+    await saveSnapshot('earnings', await props.store.exportBackup())
     await props.store.restoreBackup(prepared.value)
     writes.draft.value = undefined
+    emit('restored')
     void selectFile(null)
     feedback.value = t('fantasy.ledger.restored')
   } catch (cause) {
@@ -99,7 +103,7 @@ async function restoreBackup() {
 </script>
 
 <template>
-  <SurfacePanel as="section" variant="raised" class="ledger-backup" :aria-labelledby="id">
+  <SurfacePanel as="section" variant="raised" class="ledger-backup fantasy-panel" :aria-labelledby="id">
     <SectionHeader :heading-id="id" :title="t('nav.earnings')" :description="t('fantasy.ledger.exportHint')">
       <template #actions>
         <Button size="sm" :loading="exporting" :disabled="restoring" @click="exportBackup">

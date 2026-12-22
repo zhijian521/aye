@@ -6,7 +6,7 @@ use tauri::{async_runtime::spawn_blocking, AppHandle, Manager};
 
 const MAX_MONEY: i64 = 9_007_199_254_740_991;
 const MAX_STOCK: i64 = 999_999_999;
-const SCHEMA: i64 = 2;
+const SCHEMA: i64 = 3;
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -14,6 +14,7 @@ pub enum EconomyError {
     InvalidInput,
     Conflict,
     InsufficientStock,
+    CharacterUnavailable,
     StorageUnavailable,
     UnsupportedSchema,
 }
@@ -33,14 +34,14 @@ enum Currency {
     Cny,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Direction {
     Income,
     Expense,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AccountEntry {
     id: String,
@@ -55,9 +56,19 @@ pub struct AccountEntry {
     note: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stock: Option<Trade>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    voided: bool,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    revision: u32,
+    #[serde(
+        rename = "characterId",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    character_id: Option<String>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Trade {
     id: String,
@@ -104,7 +115,11 @@ impl MarketItem {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StockItem {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    character_id: String,
+    changes: Vec<StockChange>,
     id: String,
     name: String,
     category: String,
@@ -116,9 +131,19 @@ pub struct StockItem {
 pub struct StockChange {
     id: String,
     item_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    previous_owner: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    character_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    day: Option<String>,
     name: String,
     category: String,
     delta: i64,
+}
+
+fn is_zero(value: &u32) -> bool {
+    *value == 0
 }
 
 fn label(value: &str, required: bool, max: usize) -> bool {
@@ -150,15 +175,33 @@ pub(crate) fn open(path: &Path) -> Result<Connection> {
                     quantity INTEGER NOT NULL CHECK(quantity BETWEEN 0 AND 999999999), UNIQUE (name, category)) STRICT;
                 CREATE TABLE stock_changes (id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL) STRICT;")?;
         }
-        1 | SCHEMA => {}
+        1 | 2 | SCHEMA => {}
         _ => return Err(EconomyError::UnsupportedSchema),
     }
     if version < 2 {
         tx.execute_batch("CREATE TABLE market_items (id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL) STRICT;")?;
+    }
+    if version < 3 {
+        tx.execute_batch("ALTER TABLE stock RENAME TO stock_v2;
+            CREATE TABLE stock (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL,
+                quantity INTEGER NOT NULL CHECK(quantity BETWEEN 0 AND 999999999),
+                owner TEXT NOT NULL DEFAULT '', UNIQUE (name, category, owner)) STRICT;
+            INSERT INTO stock(id,name,category,quantity) SELECT id,name,category,quantity FROM stock_v2;
+            DROP TABLE stock_v2;")?;
         tx.pragma_update(None, "user_version", SCHEMA)?;
     }
     tx.commit()?;
     Ok(db)
+}
+
+pub(crate) fn attach(db: &Connection, directory: &Path) -> Result<()> {
+    let path = directory.join("economy.sqlite3");
+    drop(open(&path)?);
+    db.execute(
+        "ATTACH DATABASE ?1 AS economy",
+        [path.to_str().ok_or(EconomyError::StorageUnavailable)?],
+    )?;
+    Ok(())
 }
 
 fn encode(value: &impl Serialize) -> Result<String> {
@@ -187,7 +230,14 @@ fn duplicate(db: &Connection, select: &str, id: &str, payload: &str) -> Result<b
     }
 }
 
-fn update_stock(db: &Connection, id: &str, name: &str, category: &str, delta: i64) -> Result<()> {
+fn update_stock(
+    db: &Connection,
+    id: &str,
+    name: &str,
+    category: &str,
+    delta: i64,
+    owner: Option<&str>,
+) -> Result<()> {
     if !super::earnings::valid_id(id)
         || !label(name, true, 80)
         || !label(category, true, 40)
@@ -229,9 +279,9 @@ fn update_stock(db: &Connection, id: &str, name: &str, category: &str, delta: i6
             return Err(EconomyError::InsufficientStock);
         }
         let rows = db.execute(
-            "INSERT INTO stock (id, name, category, quantity) VALUES (?1, ?2, ?3, ?4)
-            ON CONFLICT(name, category) DO NOTHING",
-            params![id, name, category, delta],
+            "INSERT INTO stock (id, name, category, quantity, owner) VALUES (?1, ?2, ?3, ?4, ?5)
+            ON CONFLICT(name, category, owner) DO NOTHING",
+            params![id, name, category, delta, owner.unwrap_or_default()],
         )?;
         if rows == 0 {
             return Err(EconomyError::Conflict);
@@ -242,6 +292,10 @@ fn update_stock(db: &Connection, id: &str, name: &str, category: &str, delta: i6
 
 fn validate_entry(entry: &AccountEntry) -> Result<()> {
     if !fact(&entry.id, &entry.day, &entry.name, &entry.category)
+        || entry
+            .character_id
+            .as_ref()
+            .is_some_and(|id| !super::earnings::valid_id(id))
         || !label(&entry.channel, false, 60)
         || !label(&entry.note, false, 500)
         || !(1..=MAX_MONEY).contains(&entry.amount)
@@ -260,16 +314,51 @@ fn validate_entry(entry: &AccountEntry) -> Result<()> {
     Ok(())
 }
 
-fn record(db: &mut Connection, entry: &AccountEntry) -> Result<()> {
+fn record(db: &mut Connection, entry: &AccountEntry, previous: Option<AccountEntry>) -> Result<()> {
     validate_entry(entry)?;
     let payload = encode(entry)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    if duplicate(
-        &tx,
-        "SELECT payload FROM account_entries WHERE id = ?1",
-        &entry.id,
-        &payload,
-    )? {
+    let stored: Option<String> = tx
+        .query_row(
+            "SELECT payload FROM account_entries WHERE id = ?1",
+            [&entry.id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let current = stored
+        .as_deref()
+        .map(serde_json::from_str::<AccountEntry>)
+        .transpose()
+        .map_err(|_| EconomyError::StorageUnavailable)?;
+    if current.as_ref() == Some(entry) {
+        return Ok(());
+    }
+    if current != previous {
+        return Err(EconomyError::Conflict);
+    }
+    if entry.voided || (previous.is_none() && entry.revision != 0) {
+        return Err(EconomyError::InvalidInput);
+    }
+    if let Some(character) = &entry.character_id {
+        if !tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM roster.character_profiles WHERE id=?1)",
+            [character],
+            |row| row.get::<_, bool>(0),
+        )? {
+            return Err(EconomyError::CharacterUnavailable);
+        }
+    }
+    if let Some(mut old) = previous {
+        // 只可修改角色归属。已成交的金额、手续费及库存都不重放。
+        old.character_id.clone_from(&entry.character_id);
+        if old != *entry {
+            return Err(EconomyError::InvalidInput);
+        }
+        tx.execute(
+            "UPDATE account_entries SET payload=?2 WHERE id=?1",
+            params![entry.id, payload],
+        )?;
+        tx.commit()?;
         return Ok(());
     }
     if let Some(trade) = &entry.stock {
@@ -277,7 +366,14 @@ fn record(db: &mut Connection, entry: &AccountEntry) -> Result<()> {
             Direction::Income => -trade.quantity,
             Direction::Expense => trade.quantity,
         };
-        update_stock(&tx, &trade.id, &entry.name, &entry.category, delta)?;
+        update_stock(
+            &tx,
+            &trade.id,
+            &entry.name,
+            &entry.category,
+            delta,
+            entry.character_id.as_deref(),
+        )?;
     }
     tx.execute(
         "INSERT INTO account_entries (id, day, payload) VALUES (?1, ?2, ?3)",
@@ -305,9 +401,58 @@ fn validate_price(point: &PricePoint) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn validate_backup_entry(id: &str, day: &str, payload: &str) -> bool {
-    serde_json::from_str::<AccountEntry>(payload)
-        .is_ok_and(|entry| entry.id == id && entry.day == day && validate_entry(&entry).is_ok())
+pub(crate) fn validate_backup_entry(
+    id: &str,
+    day: &str,
+    payload: &str,
+    has_profile: impl Fn(&String) -> bool,
+) -> bool {
+    serde_json::from_str::<AccountEntry>(payload).is_ok_and(|entry| {
+        entry.id == id
+            && entry.day == day
+            && validate_entry(&entry).is_ok()
+            && (entry.voided || entry.character_id.as_ref().is_none_or(has_profile))
+    })
+}
+
+// 在提交恢复事务前按全部盘点和有效交易复算每件库存，拒绝缺失或错配的物品。
+pub(crate) fn inventory_matches(db: &Connection) -> Result<bool> {
+    let mut inventory = std::collections::HashMap::new();
+    let mut stmt = db.prepare("SELECT id,name,category,quantity FROM economy.stock")?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, i64>(3)?,
+        ))
+    })?;
+    for row in rows {
+        let (id, name, category, count) = row?;
+        inventory.insert((id, name, category), count);
+    }
+    for change in payloads::<StockChange>(db, "SELECT payload FROM economy.stock_changes", [])? {
+        let Some(balance) = inventory.get_mut(&(change.item_id, change.name, change.category))
+        else {
+            return Ok(false);
+        };
+        *balance -= change.delta;
+    }
+    for entry in payloads::<AccountEntry>(db, "SELECT payload FROM economy.account_entries", [])? {
+        if let Some(trade) = entry.stock {
+            let Some(balance) = inventory.get_mut(&(trade.id, entry.name, entry.category)) else {
+                return Ok(false);
+            };
+            if !entry.voided {
+                *balance += if entry.direction == Direction::Income {
+                    trade.quantity
+                } else {
+                    -trade.quantity
+                };
+            }
+        }
+    }
+    Ok(inventory.values().all(|balance| *balance == 0))
 }
 
 pub(crate) fn validate_backup_price(id: &str, day: &str, payload: &str) -> bool {
@@ -327,7 +472,21 @@ pub(crate) fn validate_backup_stock_change(id: &str, payload: &str) -> bool {
         change.id == id
             && super::earnings::valid_id(id)
             && validate_backup_stock(&change.item_id, &change.name, &change.category, 0)
-            && change.delta != 0
+            && change
+                .day
+                .as_ref()
+                .is_none_or(|d| super::earnings::valid_day(d))
+            && change
+                .character_id
+                .as_ref()
+                .is_none_or(|id| super::earnings::valid_id(id))
+            && match &change.previous_owner {
+                None => change.delta != 0,
+                Some(previous) => {
+                    change.delta == 0
+                        && (previous.is_empty() || super::earnings::valid_id(previous))
+                }
+            }
             && (-MAX_STOCK..=MAX_STOCK).contains(&change.delta)
     })
 }
@@ -488,7 +647,12 @@ fn correct_price(db: &mut Connection, previous: &PricePoint, point: &PricePoint)
 }
 
 fn change_stock(db: &mut Connection, change: &StockChange) -> Result<()> {
-    if !super::earnings::valid_id(&change.id) {
+    if !super::earnings::valid_id(&change.id)
+        || change
+            .day
+            .as_ref()
+            .is_some_and(|day| !super::earnings::valid_day(day))
+    {
         return Err(EconomyError::InvalidInput);
     }
     let payload = encode(change)?;
@@ -501,13 +665,49 @@ fn change_stock(db: &mut Connection, change: &StockChange) -> Result<()> {
     )? {
         return Ok(());
     }
-    update_stock(
-        &tx,
-        &change.item_id,
-        &change.name,
-        &change.category,
-        change.delta,
-    )?;
+    if let Some(owner) = &change.character_id {
+        if !super::earnings::valid_id(owner)
+            || !tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM roster.character_profiles WHERE id=?1)",
+                [owner],
+                |r| r.get::<_, bool>(0),
+            )?
+        {
+            return Err(EconomyError::CharacterUnavailable);
+        }
+    }
+    let existing = tx
+        .query_row(
+            "SELECT owner FROM stock WHERE id=?1",
+            [&change.item_id],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?;
+    let next = change.character_id.as_deref().unwrap_or_default();
+    if let Some(previous) = &change.previous_owner {
+        if change.delta != 0
+            || previous == next
+            || !validate_backup_stock(&change.item_id, &change.name, &change.category, 0)
+        {
+            return Err(EconomyError::InvalidInput);
+        }
+        if tx.execute("UPDATE OR IGNORE stock SET owner=?1 WHERE id=?2 AND owner=?3 AND name=?4 AND category=?5",
+            params![next, change.item_id, previous, change.name, change.category])? != 1 {
+            return Err(EconomyError::Conflict);
+        }
+    } else {
+        if existing.is_some_and(|owner| owner != next) {
+            return Err(EconomyError::Conflict);
+        }
+        update_stock(
+            &tx,
+            &change.item_id,
+            &change.name,
+            &change.category,
+            change.delta,
+            change.character_id.as_deref(),
+        )?;
+    }
     tx.execute(
         "INSERT INTO stock_changes (id, payload) VALUES (?1, ?2)",
         params![change.id, payload],
@@ -532,18 +732,158 @@ async fn with_db<T: Send + 'static>(
     .map_err(|_| EconomyError::StorageUnavailable)?
 }
 
-#[tauri::command]
-pub async fn list_account_entries(app: AppHandle, month: String) -> Result<Vec<AccountEntry>> {
-    if super::earnings::month_parts(&month).is_none() {
-        return Err(EconomyError::InvalidInput);
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum AccountPeriod {
+    #[default]
+    Month,
+    ThreeMonths,
+    All,
+}
+
+fn account_entries(
+    db: &Connection,
+    month: &str,
+    period: AccountPeriod,
+) -> Result<Vec<AccountEntry>> {
+    if matches!(period, AccountPeriod::All) {
+        return payloads(
+            db,
+            "SELECT payload FROM account_entries WHERE coalesce(payload ->> 'voided',0)=0 ORDER BY day DESC, rowid DESC",
+            [],
+        );
     }
-    with_db(app, move |db| payloads(db, "SELECT payload FROM account_entries WHERE day BETWEEN ?1 AND ?2 ORDER BY day DESC, rowid DESC",
-        params![format!("{month}-01"), format!("{month}-31")])).await
+    let (year, number) = super::earnings::month_parts(month).ok_or(EconomyError::InvalidInput)?;
+    let end_index = (u32::from(year) - 1) * 12 + u32::from(number) - 1;
+    let start = match period {
+        AccountPeriod::ThreeMonths => end_index.saturating_sub(2),
+        _ => end_index,
+    };
+    let from = format!("{:04}-{:02}-01", start / 12 + 1, start % 12 + 1);
+    payloads(
+        db,
+        "SELECT payload FROM account_entries WHERE coalesce(payload ->> 'voided',0)=0 AND day BETWEEN ?1 AND ?2 ORDER BY day DESC, rowid DESC",
+        params![from, format!("{month}-31")],
+    )
 }
 
 #[tauri::command]
-pub async fn record_account_entry(app: AppHandle, entry: AccountEntry) -> Result<()> {
-    with_db(app, move |db| record(db, &entry)).await
+pub async fn list_account_entries(
+    app: AppHandle,
+    month: String,
+    period: Option<AccountPeriod>,
+    stock_history: Option<bool>,
+) -> Result<Vec<AccountEntry>> {
+    with_db(app, move |db| {
+        if stock_history == Some(true) {
+            return payloads(db, "SELECT payload FROM account_entries WHERE json_type(payload,'$.stock')='object' ORDER BY day DESC, rowid DESC", []);
+        }
+        account_entries(db, &month, period.unwrap_or_default())
+    })
+    .await
+}
+
+fn attach_roster(db: &Connection) -> Result<()> {
+    let dir = db
+        .path()
+        .and_then(|p| Path::new(p).parent())
+        .ok_or(EconomyError::StorageUnavailable)?;
+    let path = dir.join("characters.sqlite3");
+    if !path.is_file() {
+        return Err(EconomyError::CharacterUnavailable);
+    }
+    db.execute(
+        "ATTACH DATABASE ?1 AS roster",
+        [path.to_str().ok_or(EconomyError::StorageUnavailable)?],
+    )?;
+    Ok(())
+}
+
+// 原单保留，撤销后不再计入余额。库存只应用新旧数量差，已消耗的买入不能撤销。
+fn correct_account(db: &mut Connection, previous: AccountEntry, entry: AccountEntry) -> Result<()> {
+    validate_entry(&entry)?;
+    if previous.voided
+        || entry.id != previous.id
+        || entry.character_id != previous.character_id
+        || previous.revision.checked_add(1) != Some(entry.revision)
+        || entry.direction != previous.direction
+        || entry.stock.as_ref().map(|s| &s.id) != previous.stock.as_ref().map(|s| &s.id)
+        || (entry.stock.is_some()
+            && (entry.name != previous.name || entry.category != previous.category))
+    {
+        return Err(EconomyError::InvalidInput);
+    }
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let current = payloads::<AccountEntry>(
+        &tx,
+        "SELECT payload FROM account_entries WHERE id=?1",
+        [&entry.id],
+    )?
+    .pop()
+    .ok_or(EconomyError::Conflict)?;
+    if current == entry {
+        return Ok(());
+    }
+    if current != previous {
+        return Err(EconomyError::Conflict);
+    }
+    if entry.voided {
+        let mut snapshot = previous;
+        snapshot.voided = true;
+        snapshot.revision = entry.revision;
+        if entry != snapshot {
+            return Err(EconomyError::InvalidInput);
+        }
+    }
+    if let (Some(old), Some(new)) = (&current.stock, &entry.stock) {
+        let quantity = if entry.voided { 0 } else { new.quantity };
+        let delta = (quantity - old.quantity)
+            * if entry.direction == Direction::Income {
+                -1
+            } else {
+                1
+            };
+        if delta != 0 {
+            if !tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM stock WHERE id=?1)",
+                [&new.id],
+                |r| r.get::<_, bool>(0),
+            )? {
+                return Err(EconomyError::Conflict);
+            }
+            update_stock(&tx, &new.id, &entry.name, &entry.category, delta, None)?;
+        }
+    }
+    tx.execute(
+        "UPDATE account_entries SET payload=?1, day=?2 WHERE id=?3",
+        params![encode(&entry)?, entry.day, entry.id],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn correct_account_entry(
+    app: AppHandle,
+    previous: AccountEntry,
+    entry: AccountEntry,
+) -> Result<()> {
+    with_db(app, move |db| correct_account(db, previous, entry)).await
+}
+
+#[tauri::command]
+pub async fn record_account_entry(
+    app: AppHandle,
+    entry: AccountEntry,
+    previous: Option<AccountEntry>,
+) -> Result<()> {
+    with_db(app, move |db| {
+        if entry.character_id.is_some() {
+            attach_roster(db)?;
+        }
+        record(db, &entry, previous)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -660,11 +1000,22 @@ pub async fn remove_market_price(
 #[tauri::command]
 pub async fn list_stock_items(app: AppHandle) -> Result<Vec<StockItem>> {
     with_db(app, |db| {
-        let mut stmt = db.prepare(
-            "SELECT id, name, category, quantity FROM stock ORDER BY category, name, id",
+        let tx = db.transaction()?;
+        let mut changes = std::collections::HashMap::<String, Vec<StockChange>>::new();
+        for row in payloads::<StockChange>(
+            &tx,
+            "SELECT payload FROM stock_changes ORDER BY rowid DESC",
+            [],
+        )? {
+            changes.entry(row.item_id.clone()).or_default().push(row);
+        }
+        let mut stmt = tx.prepare(
+            "SELECT id, name, category, quantity, owner FROM stock ORDER BY category, name, id",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(StockItem {
+                character_id: r.get(4)?,
+                changes: changes.remove(&r.get::<_, String>(0)?).unwrap_or_default(),
                 id: r.get(0)?,
                 name: r.get(1)?,
                 category: r.get(2)?,
@@ -678,7 +1029,13 @@ pub async fn list_stock_items(app: AppHandle) -> Result<Vec<StockItem>> {
 
 #[tauri::command]
 pub async fn change_stock_item(app: AppHandle, change: StockChange) -> Result<()> {
-    with_db(app, move |db| change_stock(db, &change)).await
+    with_db(app, move |db| {
+        if change.character_id.is_some() {
+            attach_roster(db)?;
+        }
+        change_stock(db, &change)
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -804,10 +1161,137 @@ mod tests {
     }
 
     #[test]
+    fn account_periods_include_whole_months_across_years_and_all_history() {
+        let mut db = open(Path::new(":memory:")).unwrap();
+        for (id, day) in [
+            ("a", "2024-02-29"),
+            ("b", "2025-10-31"),
+            ("c", "2025-11-01"),
+            ("d", "2025-12-30"),
+            ("e", "2026-01-31"),
+            ("f", "2026-01-31"),
+            ("g", "2026-02-01"),
+        ] {
+            let entry = serde_json::from_value(serde_json::json!({
+                "id":id, "day":day, "name":"装备", "category":"装备交易",
+                "amount":500, "currency":"cny", "direction":"income", "fee":25,
+                "channel":"", "note":""
+            }))
+            .unwrap();
+            record(&mut db, &entry, None).unwrap();
+        }
+        let ids = |range| {
+            account_entries(&db, "2026-01", range)
+                .unwrap()
+                .into_iter()
+                .map(|row| row.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(AccountPeriod::default()), ["f", "e"]);
+        assert_eq!(ids(AccountPeriod::ThreeMonths), ["f", "e", "d", "c"]);
+        assert_eq!(ids(AccountPeriod::All), ["g", "f", "e", "d", "c", "b", "a"]);
+        assert!(account_entries(&db, "2026-13", AccountPeriod::ThreeMonths).is_err());
+        assert!(account_entries(&db, "0001-01", AccountPeriod::ThreeMonths)
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn inventory_ownership_separates_same_items_and_checks_conflicts() {
+        let mut db = open(Path::new(":memory:")).unwrap();
+        db.execute_batch(
+            "ATTACH DATABASE ':memory:' AS roster;
+          CREATE TABLE roster.character_profiles(id TEXT PRIMARY KEY);
+          INSERT INTO roster.character_profiles VALUES ('p1'),('p2');",
+        )
+        .unwrap();
+        for owner in ["p1", "p2"] {
+            let change: StockChange = serde_json::from_value(serde_json::json!({
+                "id": owner, "itemId":owner, "name":"item","category":"goods","characterId":owner,"delta":3
+            })).unwrap();
+            change_stock(&mut db, &change).unwrap();
+            change_stock(&mut db, &change).unwrap();
+        }
+        let mut move_item: StockChange = serde_json::from_value(serde_json::json!({
+            "id":"move", "itemId":"p1", "name":"item","category":"goods","characterId":"p2","previousOwner":"p1","delta":0
+        })).unwrap();
+        assert_eq!(
+            change_stock(&mut db, &move_item),
+            Err(EconomyError::Conflict)
+        );
+        move_item.character_id = None;
+        change_stock(&mut db, &move_item).unwrap();
+        change_stock(&mut db, &move_item).unwrap();
+        assert_eq!(
+            db.query_row("SELECT sum(quantity) FROM stock", [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            6
+        );
+        move_item.id = "stale".into();
+        assert_eq!(
+            change_stock(&mut db, &move_item),
+            Err(EconomyError::Conflict)
+        );
+    }
+
+    #[test]
+    fn account_ownership_is_checked_and_reassignment_never_replays_stock() {
+        let mut db = open(Path::new(":memory:")).unwrap();
+        db.execute_batch(
+            "ATTACH DATABASE ':memory:' AS roster;
+            CREATE TABLE roster.character_profiles(id TEXT PRIMARY KEY);
+            INSERT INTO roster.character_profiles VALUES ('p1'),('p2');",
+        )
+        .unwrap();
+        let purchase = |owner: &str| -> AccountEntry {
+            serde_json::from_value(serde_json::json!({
+                "id":"row","day":"2026-12-01","name":"剑","category":"装备",
+                "amount":500,"currency":"coin","direction":"expense","fee":0,
+                "channel":"","note":"","characterId":owner,"stock":{"id":"s","quantity":1}
+            }))
+            .unwrap()
+        };
+        assert_eq!(
+            record(&mut db, &purchase("missing"), None),
+            Err(EconomyError::CharacterUnavailable)
+        );
+        record(&mut db, &purchase("p1"), None).unwrap();
+        for _ in 0..2 {
+            record(&mut db, &purchase("p2"), Some(purchase("p1"))).unwrap();
+        }
+        let mut edited = purchase("p1");
+        edited.amount += 1;
+        assert_eq!(
+            record(&mut db, &edited, Some(purchase("p2"))),
+            Err(EconomyError::InvalidInput)
+        );
+        edited.amount -= 1;
+        edited.character_id = None;
+        assert_eq!(
+            record(&mut db, &edited, Some(purchase("p1"))),
+            Err(EconomyError::Conflict)
+        );
+        record(&mut db, &edited, Some(purchase("p2"))).unwrap();
+        let rows: Vec<AccountEntry> =
+            payloads(&db, "SELECT payload FROM account_entries", []).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].character_id.is_none());
+        assert_eq!(
+            db.query_row("SELECT quantity FROM stock", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+    }
+
+    #[test]
     fn stock_trade_is_atomic_snapshots_do_not_follow_inventory_and_retries_do_not_double_count() {
         let mut db = open(Path::new(":memory:")).unwrap();
         let purchase = AccountEntry {
             id: "buy".into(),
+            voided: false,
+            revision: 0,
+            character_id: None,
             day: "2026-12-01".into(),
             name: "剑".into(),
             category: "装备".into(),
@@ -822,8 +1306,8 @@ mod tests {
                 quantity: 2,
             }),
         };
-        record(&mut db, &purchase).unwrap();
-        record(&mut db, &purchase).unwrap();
+        record(&mut db, &purchase, None).unwrap();
+        record(&mut db, &purchase, None).unwrap();
         let mut sale = AccountEntry {
             id: "sell".into(),
             direction: Direction::Income,
@@ -835,11 +1319,14 @@ mod tests {
             }),
             ..purchase
         };
-        assert_eq!(record(&mut db, &sale), Err(EconomyError::InsufficientStock));
+        assert_eq!(
+            record(&mut db, &sale, None),
+            Err(EconomyError::InsufficientStock)
+        );
         sale.stock.as_mut().unwrap().quantity = 1;
         db.execute_batch("CREATE TRIGGER fail_sale BEFORE INSERT ON account_entries BEGIN SELECT RAISE(ABORT, 'test'); END;").unwrap();
         assert_eq!(
-            record(&mut db, &sale),
+            record(&mut db, &sale, None),
             Err(EconomyError::StorageUnavailable)
         );
         let quantity = |db: &Connection| {
@@ -850,8 +1337,8 @@ mod tests {
         };
         assert_eq!(quantity(&db), 2);
         db.execute_batch("DROP TRIGGER fail_sale;").unwrap();
-        record(&mut db, &sale).unwrap();
-        record(&mut db, &sale).unwrap();
+        record(&mut db, &sale, None).unwrap();
+        record(&mut db, &sale, None).unwrap();
         assert_eq!(quantity(&db), 1);
         let rows: Vec<AccountEntry> = payloads(
             &db,
@@ -862,5 +1349,37 @@ mod tests {
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].stock.as_ref().unwrap().quantity, 2);
         assert_eq!(rows[1].fee, 10);
+        let revise = |old: &AccountEntry, n: i64, voided: bool| {
+            let mut next: AccountEntry = serde_json::from_str(&encode(old).unwrap()).unwrap();
+            next.revision += 1;
+            next.voided = voided;
+            next.stock.as_mut().unwrap().quantity = n;
+            next
+        };
+        let copy = |old: &AccountEntry| serde_json::from_str(&encode(old).unwrap()).unwrap();
+        assert_eq!(
+            correct_account(&mut db, copy(&rows[0]), revise(&rows[0], 2, true)),
+            Err(EconomyError::InsufficientStock)
+        );
+        for _ in 0..2 {
+            correct_account(&mut db, copy(&sale), revise(&sale, 2, false)).unwrap();
+        }
+        assert_eq!(quantity(&db), 0);
+        assert_eq!(
+            correct_account(&mut db, copy(&sale), revise(&sale, 1, true)),
+            Err(EconomyError::Conflict)
+        );
+        let sold = revise(&sale, 2, false);
+        for _ in 0..2 {
+            correct_account(&mut db, copy(&sold), revise(&sold, 2, true)).unwrap();
+        }
+        assert_eq!(quantity(&db), 2);
+        assert_eq!(
+            account_entries(&db, "2026-12", AccountPeriod::All)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(record(&mut db, &sale, None), Err(EconomyError::Conflict));
     }
 }

@@ -12,7 +12,8 @@ function parseBackup(text: string) {
   const backup: unknown = JSON.parse(text)
   if (!object(backup) || backup.format !== format || !object(backup.local)
     || (backup.desktop === null ? backup.version !== 1
-      : backup.version !== 3 || !object(backup.desktop) || backup.desktop.version !== 3 || !Array.isArray(backup.desktop.marketItems))) {
+      : backup.version !== 3 || !object(backup.desktop) || backup.desktop.version !== 3 || !['profiles', 'history', 'goals', 'adjustments', 'entries', 'prices', 'marketItems', 'stock', 'stockChanges']
+        .every(key => object(backup.desktop) && Array.isArray(backup.desktop[key])))) {
     throw new Error('invalid-backup')
   }
   const { alarms, voice, reminders } = backup.local
@@ -28,7 +29,7 @@ function parseBackup(text: string) {
   return { alarms: parseAlarms(alarms), voice, reminders: reminderPreferences(reminders), desktop: backup.desktop }
 }
 
-export async function downloadAssistantBackup(desktop?: DesktopAssistantBackup) {
+export async function assistantSnapshot(desktop?: DesktopAssistantBackup) {
   await deviceReady()
   const local = {
     alarms: parseAlarms(JSON.parse(readDevice(alarmStorageKey) ?? '[]')),
@@ -37,7 +38,11 @@ export async function downloadAssistantBackup(desktop?: DesktopAssistantBackup) 
   }
   const snapshot: unknown = desktop ? JSON.parse(await desktop.exportBackup()) : null
   const version = object(snapshot) ? snapshot.version : 1
-  downloadJson(format, JSON.stringify({ format, version, local, desktop: snapshot }))
+  return JSON.stringify({ format, version, local, desktop: snapshot })
+}
+
+export async function downloadAssistantBackup(desktop?: DesktopAssistantBackup) {
+  downloadJson(format, await assistantSnapshot(desktop))
 }
 
 export function downloadJson(name: string, text: string) {

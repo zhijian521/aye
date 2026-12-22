@@ -186,6 +186,12 @@ fn parse_title(title: &str) -> Option<GameOnlineRole> {
     })
 }
 
+fn unique_roles(mut roles: Vec<GameOnlineRole>) -> Vec<GameOnlineRole> {
+    roles.sort_unstable();
+    roles.dedup();
+    roles
+}
+
 mod windows {
     use super::{parse_title, GameOnlineRole};
     use ::windows::core::{BOOL, PWSTR};
@@ -300,9 +306,7 @@ mod windows {
         {
             return Err(format!("读取梦幻西游进程失败：{error}"));
         }
-        scan.roles.sort_unstable();
-        scan.roles.dedup();
-        Ok(scan.roles)
+        Ok(super::unique_roles(scan.roles))
     }
 }
 
@@ -390,6 +394,28 @@ mod tests {
             })
             .unwrap();
         assert_eq!(seconds, 30);
+    }
+
+    #[test]
+    fn duplicate_windows_count_once_and_ambiguous_servers_are_ignored() {
+        let window = |server: &str| GameOnlineRole {
+            region: "测试".into(),
+            server: server.into(),
+            game_id: "7".into(),
+        };
+        let windows = unique_roles(vec![window("甲"), window("乙"), window("甲")]);
+        assert_eq!(windows.len(), 2);
+        let roster = [
+            ("a".into(), "甲".into(), "7".into()),
+            ("b".into(), "乙".into(), "7".into()),
+            ("c".into(), "甲".into(), String::new()),
+        ];
+        assert_eq!(
+            matches(&roster, &windows),
+            HashSet::from(["a".into(), "b".into()])
+        );
+        let ambiguous = [("d".into(), String::new(), "7".into())];
+        assert!(matches(&ambiguous, &windows).is_empty());
     }
 
     #[test]

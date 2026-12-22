@@ -3,8 +3,11 @@ import { invoke } from '@tauri-apps/api/core'
 import type { EconomyStore } from '../contracts/economy'
 
 export const desktopEconomy: EconomyStore = {
-  listAccount: (month) => invoke('list_account_entries', { month }),
-  recordAccount: (entry) => invoke('record_account_entry', { entry }),
+  listAccount: (month, period) => invoke('list_account_entries', { month, period }),
+  listTrades: () => invoke('list_account_entries', { month: '', stockHistory: true }),
+  listSources: (from, to) => invoke('list_account_sources', { from, to }),
+  correctAccount: (previous, entry) => invoke('correct_account_entry', { previous, entry }),
+  recordAccount: (entry, previous) => invoke('record_account_entry', { entry, previous }),
   listPrices: () => invoke('list_market_prices'),
   listMarketItems: () => invoke('list_market_items'),
   saveMarketItem: (item, previous, remove = false) => invoke('save_market_item', { item, previous, remove }),

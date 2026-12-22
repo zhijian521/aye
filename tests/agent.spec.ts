@@ -2180,9 +2180,10 @@ test('chat Markdown keeps remote images inert and copies code and the complete a
   await input.fill('例子')
   await input.press('Enter')
   await expect(panel).toContainText('正在回复')
-  const reply = '## 示例\n\n~~~js\nconst value = 1\n~~~\n\n![示意图](https://invalid.example/a.png)\n\n<b>文字</b> [文档](https://docs.example/)'
+  const reply = '## 示例\n\n~~~js\nconst value = 1\n~~~\n\n![示意图](https://invalid.example/a.png)\n\n<b>文字</b> [文档](https://docs.example/)\n\n- [x] 记录'
   await page.evaluate(text => Reflect.get(window, 'chat').resolve(text), reply)
   await expect(panel.locator('.answer h2')).toHaveText('示例')
+  await expect(panel.locator('.answer li')).toHaveText('[x] 记录')
   await expect(panel.locator('.answer h2')).toHaveCSS('font-size', '25px')
   await expect(panel.locator('.answer p').first()).toHaveCSS('font-size', '18px')
   await expect(panel.locator('.answer p').first()).toHaveCSS('line-height', '36px')

@@ -8,6 +8,7 @@ type RenderOptions = {
   imageLabel?: (description: string) => string
   code?: { plainText: string; copy: string; copied: string; copyFailed: string }
   tableLabel?: string
+  taskLabels?: { done: string; open: string }
 }
 
 interface RenderEnvironment extends Env {
@@ -35,6 +36,22 @@ parser.renderer.rules.link_open = (tokens, index, options, _env, self) => {
 parser.renderer.rules.image = (tokens, index, _options, env) => {
   const description = tokens[index].content.trim()
   return escape(renderOptions(env)?.imageLabel?.(description) ?? description)
+}
+
+// Only decorate literal task prefixes in bullet items. Leave links, escapes and code alone.
+parser.renderer.rules.paragraph_open = (tokens, index, options, env, self) => {
+  const paragraph = self.renderToken(tokens, index, options)
+  const labels = renderOptions(env)?.taskLabels
+  const item = tokens[index - 1]
+  if (!labels || item?.type !== 'list_item_open' || !/^[-+*]$/.test(item.markup)) return paragraph
+  const inline = tokens[index + 1]
+  const marker = /^\[([ xX])\][ \t]+/.exec(inline?.content ?? '')
+  const first = inline?.children?.[0]
+  if (!marker || first?.type !== 'text' || !first.content.startsWith(marker[0])) return paragraph
+  first.content = first.content.slice(marker[0].length)
+  const checked = marker[1] !== ' '
+  const label = escape(checked ? labels.done : labels.open)
+  return paragraph + `<span class="md-task-marker${checked ? ' is-checked' : ''}" role="img" aria-label="${label}"></span> `
 }
 
 parser.renderer.rules.table_open = (tokens, index, options, env, self) => {

@@ -199,6 +199,8 @@
   "notes.trashDialog": "笔记回收站",
   "notes.trashSuffix": "（回收站）",
   "notes.trashWithItems": "「{title}」及其中的 {count} 个文件夹或文档将移入回收站，可稍后恢复。",
+  "notes.taskDone": "已完成",
+  "notes.taskOpen": "未完成",
   "notes.tree": "文件夹和文档",
   "notes.unlockFailed": "密码不正确或密文已损坏。",
   "notes.unsupportedEncryption": "不支持此笔记的加密格式，正文已保持锁定。",

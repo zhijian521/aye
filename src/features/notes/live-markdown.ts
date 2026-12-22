@@ -22,25 +22,42 @@ const headingLines = Array.from({ length: 6 }, (_, index) => Decoration.line({
   attributes: { role: 'heading', 'aria-level': String(index + 1) },
 }))
 const quoteLine = Decoration.line({ class: 'cm-markdown-quote' })
+const quoteStart = Decoration.line({ class: 'cm-quote-start' })
+const quoteEnd = Decoration.line({ class: 'cm-quote-end' })
 const codeLine = Decoration.line({ class: 'cm-markdown-code' })
 const fenceLine = Decoration.line({ class: 'cm-markdown-fence' })
 const codeStart = Decoration.line({ class: 'cm-markdown-code-start' })
 const codeEnd = Decoration.line({ class: 'cm-markdown-code-end' })
 
 class TextMarker extends WidgetType {
-  constructor(private text: string) { super() }
+  constructor(private text: string, private className = 'md-marker') { super() }
 
-  eq(other: TextMarker) { return other.text === this.text }
+  eq(other: TextMarker) { return other.text === this.text && other.className === this.className }
 
   toDOM() {
     const span = document.createElement('span')
-    span.className = 'md-marker'
+    span.className = this.className
     span.textContent = this.text
     return span
   }
 }
 
-const bullet = Decoration.replace({ widget: new TextMarker('•') })
+class TaskMarker extends WidgetType {
+  constructor(private checked: boolean, private label: string) { super() }
+
+  eq(other: TaskMarker) { return other.checked === this.checked && other.label === this.label }
+
+  toDOM() {
+    const marker = document.createElement('span')
+    marker.className = this.checked ? 'md-task-marker is-checked' : 'md-task-marker'
+    marker.setAttribute('role', 'img')
+    marker.setAttribute('aria-label', this.label)
+    return marker
+  }
+}
+
+const bullet = Decoration.replace({ widget: new TextMarker('•', 'md-marker md-bullet') })
+const divider = Decoration.line({ class: 'cm-markdown-divider' })
 const imageMarker = () => Decoration.replace({ widget: new TextMarker(`${t('notes.imageLabel')} · `) })
 export const refreshMarkdownLanguage = StateEffect.define<null>()
 const focusChanged = StateEffect.define<boolean>()
@@ -105,7 +122,13 @@ function decorations(state: EditorState, focused: boolean): DecorationSet {
     if (to <= from) return
     const heading = /^(?:ATX|Setext)Heading([1-6])$/.exec(name)
     if (heading) styleLines('heading', headingLines[Number(heading[1]) - 1], from, from)
-    if (name === 'Blockquote') styleLines('quote', quoteLine, from, to)
+    if (name === 'Blockquote') {
+      styleLines('quote', quoteLine, from, to)
+      if (node.parent?.name !== 'Blockquote') {
+        styleLines('quote-start', quoteStart, from, from)
+        styleLines('quote-end', quoteEnd, to, to)
+      }
+    }
     if (name === 'FencedCode' || name === 'CodeBlock') {
       styleLines('code', codeLine, from, to)
       styleLines('code-start', codeStart, from, from)
@@ -115,6 +138,11 @@ function decorations(state: EditorState, focused: boolean): DecorationSet {
     const mark = marks[name]
     if (mark) ranges.push(mark.range(from, to))
     if (isEditing(from, to)) return
+
+    if (name === 'HorizontalRule' && doc.lineAt(from).from === from) {
+      styleLines('divider', divider, from, from)
+      ranges.push(hidden.range(from, to))
+    }
 
     if (name === 'Table' && doc.lineAt(from).from === from && doc.lineAt(to).to === to) {
       ranges.push(Decoration.replace({ block: true, widget: new TablePreview(from, doc.sliceString(from, to), t('notes.editTable')) }).range(from, to))
@@ -135,7 +163,14 @@ function decorations(state: EditorState, focused: boolean): DecorationSet {
       else ranges.push(hidden.range(from, to))
     }
     if (name === 'QuoteMark') hidePrefix(from, to)
-    if (name === 'ListMark' && node.parent?.parent?.name === 'BulletList') ranges.push(bullet.range(from, to))
+    if (name === 'ListMark' && node.parent?.parent?.name === 'BulletList') {
+      const task = node.parent.getChild('Task')?.getChild('TaskMarker')
+      if (task && doc.lineAt(task.from).number === doc.lineAt(from).number) {
+        const checked = doc.sliceString(task.from + 1, task.to - 1) !== ' '
+        const label = t(checked ? 'notes.taskDone' : 'notes.taskOpen')
+        ranges.push(Decoration.replace({ widget: new TaskMarker(checked, label) }).range(from, task.to))
+      } else ranges.push(bullet.range(from, to))
+    }
   } })
   return Decoration.set(ranges, true)
 }

@@ -199,6 +199,8 @@
   "notes.trashDialog": "Notes trash",
   "notes.trashSuffix": " (trash)",
   "notes.trashWithItems": "Move “{title}” and its {count} item to trash? You can restore them later. | Move “{title}” and its {count} items to trash? You can restore them later.",
+  "notes.taskDone": "Completed",
+  "notes.taskOpen": "Not completed",
   "notes.tree": "Folders and documents",
   "notes.unlockFailed": "Incorrect password or damaged encrypted content.",
   "notes.unsupportedEncryption": "This encryption format is unsupported. The note remains locked.",

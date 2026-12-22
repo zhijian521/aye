@@ -107,8 +107,9 @@ test('notes create, preview safely, switch, reload, search, move and recover fro
   await expect(pane).toHaveClass(/\bsurface-panel\b.*\bis-raised\b/)
   await expect(pane.locator(':scope > .panel-corner')).toHaveCount(0)
   const paperPadding = await editor(page).evaluate(element => getComputedStyle(element).padding)
-  await expect(editor(page)).toHaveCSS('padding-top', '12px')
-  await expect(editor(page)).toHaveCSS('padding-left', /^(1[4-9]|2[0-2])(?:\.\d+)?px$/)
+  const inset = await editor(page).evaluate(element => parseFloat(getComputedStyle(element).paddingLeft))
+  expect(inset).toBeGreaterThanOrEqual(20)
+  expect(inset).toBeLessThanOrEqual(44)
   await expect(panel.locator(':scope > svg.panel-corner')).toHaveCount(4)
   await expect(panel.locator(':scope > footer')).toHaveCount(0)
   await expect(notes(page).getByText('已保存到本机', { exact: true })).toHaveCount(0)
@@ -269,6 +270,54 @@ test('notes style Markdown across editing modes and keep reader overflow inside 
   if (!(await reader.isVisible())) await action(page, '阅读模式')
   await expect(reader).toHaveCSS('color-scheme', 'dark')
   await expect(previewKeyword).not.toHaveCSS('color', lightKeyword)
+})
+
+test('note typography, dividers and task markers stay consistent without changing the source',
+  { tag: ['@notes.editor', '@shared.markdown'] }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openNotes(page)
+  await notes(page).getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新建文档', exact: true }).press('Enter')
+  const source = [
+    '# 采声日记', '', '## 清单', '', '> 第一行', '> 第二行', '', '**重点** 和 [链接](https://example.com)',
+    '', '---', '', '- [X] 已录音', '- [ ] 待整理', '  - 核对录音日期', '- [x](https://example.com)', '- `[x]` 代码', '', '结束',
+  ].join('\n')
+  await edit(page, source)
+  const live = editor(page)
+  await live.press('Control+Home')
+  const title = live.getByRole('heading', { level: 1 })
+  const liveBounds = (await title.boundingBox())!
+  const section = live.getByRole('heading', { level: 2 })
+  const quote = live.locator('.cm-quote-start')
+  expect(await section.evaluate(el => parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThan(10)
+  expect(await quote.evaluate(el => parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThan(30)
+  await expect(live.locator('.cm-markdown-quote')).toHaveCount(2)
+  await expect(live.locator('.cm-markdown-divider')).toHaveCount(1)
+  await expect(live.locator('.md-task-marker')).toHaveCount(2)
+  await expect(live.getByRole('img', { name: '已完成' })).toHaveCount(1)
+  await live.getByText('待整理', { exact: false }).click()
+  await expect(live).toContainText('- [ ] 待整理')
+  await notes(page).getByRole('button', { name: '源码', exact: true }).press('Enter')
+  expect(await live.locator('.cm-line').allTextContents()).toEqual(source.split('\n'))
+  await action(page, '阅读模式')
+  const reader = notes(page).getByRole('region', { name: 'Markdown 阅读' })
+  const articleTitle = reader.getByRole('heading', { level: 1 })
+  await expect(articleTitle).toBeVisible()
+  const readBounds = (await articleTitle.boundingBox())!
+  expect(readBounds.x).toBeCloseTo(liveBounds.x, 0)
+  expect(readBounds.width).toBeCloseTo(liveBounds.width, 0)
+  await expect(reader.getByRole('separator')).toHaveCount(1)
+  await expect(reader.getByRole('img', { name: '已完成' })).toHaveCount(1)
+  await expect(reader.getByRole('img', { name: '未完成' })).toHaveCount(1)
+  expect(await reader.locator('li > ul').evaluate(list => {
+    const style = getComputedStyle(list)
+    return parseFloat(style.marginTop) / parseFloat(style.fontSize)
+  })).toBeLessThan(.5)
+  await expect(reader.getByRole('link', { name: 'x', exact: true })).toBeVisible()
+  await expect(reader.locator('code')).toHaveText('[x]')
+  await expect(reader.locator('strong')).toHaveCSS('text-decoration-line', 'none')
+  await expect(reader.locator('strong')).not.toHaveCSS('background-image', 'none')
+  await expect(reader.getByRole('link', { name: '链接' })).toHaveCSS('text-decoration-line', 'underline')
 })
 
 test('notes expand the directory smoothly and keep long documents inside the available space', { tag: '@notes.tree' }, async ({ page }) => {

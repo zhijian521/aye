@@ -6,7 +6,7 @@ import { codeLanguage, highlightCodeElement } from './highlighting'
 import { renderMarkdown } from './render'
 import './markdown.css'
 
-const props = defineProps<{ source: string; handleLinks?: boolean }>()
+const props = defineProps<{ source: string; handleLinks?: boolean; taskLabels?: { done: string; open: string } }>()
 const emit = defineEmits<{ openLink: [url: string] }>()
 const content = useTemplateRef<HTMLElement>('content')
 const status = ref('')
@@ -16,6 +16,7 @@ let copyRequest = 0
 const rendered = computed(() => renderMarkdown(props.source, {
   imageLabel: description => description ? t('markdown.imageDescription', { description }) : t('markdown.imagePlaceholder'),
   tableLabel: t('markdown.table'),
+  taskLabels: props.taskLabels,
   code: {
     plainText: t('markdown.plainText'),
     copy: t('markdown.copyCode'),

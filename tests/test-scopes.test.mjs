@@ -112,6 +112,7 @@ test('feature-local files only select their own tests', () => {
     ['src/features/project-todos/use-today-tasks.ts', 'home-tasks'],
     ['src/features/notes/NotesPage.vue', 'notes'],
     ['src/features/notes/NotePasswordForm.vue', 'notes.editor'],
+    ['src/features/notes/note-prose.css', 'notes.editor'],
     ['src/features/notes/NotePinField.vue', 'notes.editor'],
     ['src/features/fantasy-assistant/characters/CharacterProfileCard.vue', 'fantasy.characters'],
     ['src/features/fantasy-assistant/characters/CharacterMetricReading.vue', 'fantasy.characters'],

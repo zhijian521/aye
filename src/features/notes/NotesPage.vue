@@ -111,6 +111,7 @@ const folderChoices = computed(() => {
 })
 const actionTitleKeys = { folder: 'notes.newFolder', rename: 'notes.rename', move: 'notes.moveToFolder', import: 'notes.importMarkdown', restore: 'notes.restoreBackup' } as const
 const previewTooLarge = computed(() => reading.value && new TextEncoder().encode(body.value).length > maxBodyBytes)
+const taskLabels = computed(() => ({ done: t('notes.taskDone'), open: t('notes.taskOpen') }))
 const deleteDescription = computed(() => {
   if (!deleting.value) return ''
   const { item, permanent } = deleting.value
@@ -405,7 +406,7 @@ async function openLink(url: string) {
               </section>
               <section v-if="reading" class="preview-panel" :aria-label="t('notes.readingRegion')">
                 <p v-if="previewTooLarge" class="empty-preview">{{ t('notes.bodyTooLarge') }}</p>
-                <MarkdownDocument v-else-if="body.trim()" class="note-reading" :source="body"
+                <MarkdownDocument v-else-if="body.trim()" class="note-reading" :source="body" :task-labels="taskLabels"
                   :handle-links="!!openExternal" @open-link="openLink" />
                 <p v-else class="empty-preview">{{ t('notes.emptyBody') }}</p>
               </section>
@@ -502,6 +503,7 @@ async function openLink(url: string) {
   </section>
 </template>
 
+<style src="./note-prose.css"></style>
 <style scoped>
 .notes-page {
   --directory-width: clamp(13rem, 26cqi, 16rem);
@@ -578,17 +580,18 @@ async function openLink(url: string) {
   min-block-size: 0;
 }
 .writing-surface {
-  --notes-paper-padding: 12px clamp(14px, 2cqi, 22px);
+  --notes-gutter: clamp(20px, 3.2cqi, 44px);
+  --notes-paper-padding: clamp(20px, 3cqi, 38px) var(--notes-gutter) 3em;
   grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   overflow: hidden;
 }
-.note-body-notices { display: grid; gap: 8px; grid-row: 1; max-block-size: 8rem; overflow: auto; padding: var(--notes-paper-padding); }
+.note-body-notices { display: grid; gap: 8px; grid-row: 1; max-block-size: 8rem; overflow: auto; padding: 12px var(--notes-gutter); }
 .notes-surface-status { align-self: start; margin: 0; color: var(--zj-ui-muted); }
 .writing-surface .notes-surface-status { grid-row: 2; padding: var(--notes-paper-padding); font-size: var(--zj-text-caption, 12px); }
 .locked-note { display: flex; grid-row: 2; overflow: auto; padding: 18px; }
 .write-panel, .preview-panel { grid-row: 2; display: grid; min-inline-size: 0; min-block-size: 0; }
 .write-panel { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-.preview-panel { overflow: auto; }
+.preview-panel { grid-template-columns: minmax(0, 1fr); overflow: auto; }
 .note-reading { --md-padding: var(--notes-paper-padding); }
 .empty-preview { margin: 16px; color: var(--zj-muted); font-size: var(--zj-text-control, 13px); }
 .folder-page { --zj-panel-padding: 16px var(--notes-paper-inset); grid-template-rows: auto minmax(0, 1fr); overflow: auto; gap: 12px; }

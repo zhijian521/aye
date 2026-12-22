@@ -91,7 +91,7 @@ defineExpose({ focus: () => editor?.focus() })
 }
 .markdown-editor :deep(.cm-content) {
   flex: 1 1 auto;
-  max-inline-size: var(--md-measure);
+  max-inline-size: calc(var(--md-measure) + 2 * var(--notes-gutter));
   margin-inline: auto;
   min-inline-size: 0;
   padding: var(--notes-paper-padding);
@@ -103,31 +103,28 @@ defineExpose({ focus: () => editor?.focus() })
   font-family: var(--md-mono);
 }
 .markdown-editor :deep(.cm-line) { padding-inline: 0; }
-.markdown-editor :deep(.cm-markdown-heading) { line-height: 1.4; padding-block: .24em; }
-.markdown-editor :deep(.cm-markdown-heading-1) { font-size: var(--md-h1); }
-.markdown-editor :deep(.cm-markdown-heading-2) { font-size: var(--md-h2); }
-.markdown-editor :deep(.cm-markdown-heading-3) { font-size: var(--md-h3); }
-.markdown-editor :deep(.cm-markdown-heading-4),
-.markdown-editor :deep(.cm-markdown-heading-5),
-.markdown-editor :deep(.cm-markdown-heading-6) { font-size: var(--md-h4); }
-.markdown-editor :deep(.md-link) { text-decoration: underline; }
-.markdown-editor :deep(.cm-markdown-quote) {
-  padding-inline-start: 10px;
-  border-inline-start: 3px solid var(--md-link);
-  background: var(--md-surface);
+.markdown-editor:not(.is-source) :deep(.cm-line:has(> br:only-child):not(.cm-markdown-code, .cm-markdown-quote, :only-child)) {
+  line-height: 1;
 }
-.markdown-editor :deep(.cm-markdown-code), .markdown-editor :deep(.cm-markdown-fence) {
-  padding-inline: 10px;
+.markdown-editor :deep(.cm-markdown-code) {
+  padding-inline: 16px;
   border-inline: 1px solid var(--md-rule);
-  background: var(--md-surface);
+  background: var(--note-code);
   font: 400 var(--md-code-size) / var(--md-code-leading) var(--md-mono);
 }
-.markdown-editor :deep(.cm-markdown-fence) { color: var(--md-muted); }
+.markdown-editor :deep(.cm-markdown-fence) { color: var(--md-link); }
 .markdown-editor :deep(.cm-markdown-code-start) {
+  padding-block-start: 9px;
   border-block-start: 1px solid var(--md-rule);
   border-start-start-radius: var(--md-radius);
   border-start-end-radius: var(--md-radius);
 }
+.markdown-editor :deep(.cm-markdown-fence.cm-markdown-code-start) {
+  background: var(--note-tint);
+  border-block-end: 1px solid var(--md-rule);
+  padding-block: 6px;
+}
+.markdown-editor :deep(.cm-markdown-fence.cm-markdown-code-start + .cm-markdown-code) { padding-block-start: 8px; }
 .markdown-editor :deep(.cm-markdown-code-end) {
   border-block-end: 1px solid var(--md-rule);
   border-end-start-radius: var(--md-radius);
@@ -138,18 +135,18 @@ defineExpose({ focus: () => editor?.focus() })
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   white-space: normal;
-  padding-block: 4px;
 }
 .markdown-editor :deep(.cm-markdown-table :is(th, td)) { overflow-wrap: anywhere; }
 .markdown-editor :deep(.cm-markdown-table-edit) {
-  justify-self: start;
-  padding: 2px 4px;
+  justify-self: end;
+  padding: 2px 7px;
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--zj-muted);
+  color: var(--zj-ui-muted);
   font: inherit;
   font-size: var(--zj-text-caption, 12px);
+  cursor: pointer;
 }
 .markdown-editor :deep(.cm-markdown-table-edit:hover) { background: var(--zj-control-track); }
 </style>

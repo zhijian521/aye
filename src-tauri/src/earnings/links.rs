@@ -2,6 +2,7 @@ use std::{collections::HashMap, path::Path};
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use super::{valid_id, LedgerError, QuickEntry, Result};
 
@@ -26,8 +27,12 @@ pub struct LinkRequest {
 pub struct Profile {
     id: String,
     name: String,
-    server: String,
+    pub(super) server: String,
     revision: u32,
+    #[serde(rename = "roleId")]
+    pub(super) role_id: String,
+    #[serde(skip)]
+    pub(super) game_id: String,
     #[serde(rename = "hasGameId")]
     has_game_id: bool,
 }
@@ -50,20 +55,68 @@ pub(super) fn attach(db: &Connection) -> Result<()> {
 }
 
 pub(super) fn profiles(db: &Connection) -> Result<Vec<Profile>> {
+    let mut used = db
+        .prepare("SELECT id FROM point_card_roles")?
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<rusqlite::Result<std::collections::HashSet<_>>>()?;
     let mut stmt = db.prepare(
-        "SELECT id, revision, draft ->> 'name', draft ->> 'server', coalesce(length(draft ->> 'gameId'),0)>0
-        FROM roster.character_profiles ORDER BY saved_at DESC, id",
+        "SELECT p.id, revision, draft ->> 'name', draft ->> 'server',
+                CAST(coalesce(draft ->> 'gameId', '') AS TEXT), l.role_id
+         FROM roster.character_profiles p LEFT JOIN point_card_role_links l ON l.character_id=p.id
+         ORDER BY saved_at DESC, p.id",
     )?;
     let rows = stmt.query_map([], |row| {
+        let id: String = row.get(0)?;
+        let game_id: String = row.get(4)?;
+        let role_id = match row.get::<_, Option<String>>(5)? {
+            Some(role) => role,
+            None => {
+                // 只读预览不占用档案。独立备份或解除关联后，不复用已有的历史角色 ID。
+                let mut attempt = 0;
+                loop {
+                    let hash = Sha256::digest(format!("{id}:{attempt}"));
+                    let candidate = format!("auto_{hash:x}")[..64].to_owned();
+                    if used.insert(candidate.clone()) {
+                        break candidate;
+                    }
+                    attempt += 1;
+                }
+            }
+        };
         Ok(Profile {
-            id: row.get(0)?,
+            id,
+            role_id,
             revision: row.get(1)?,
             name: row.get(2)?,
             server: row.get(3)?,
-            has_game_id: row.get(4)?,
+            has_game_id: !game_id.is_empty(),
+            game_id,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+// 首次计时、速记或分账时在原写入事务中建账，失败时一起回滚。
+pub(super) fn ensure_role(db: &Connection, role: &str) -> Result<()> {
+    if !role.starts_with("auto_")
+        || db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM point_card_roles WHERE id=?1)",
+            [role],
+            |r| r.get::<_, bool>(0),
+        )?
+    {
+        return Ok(());
+    }
+    let profile = profiles(db)?
+        .into_iter()
+        .find(|p| p.role_id == role)
+        .ok_or(LedgerError::ProfileUnavailable)?;
+    create_role(db, role, &profile.name)?;
+    db.execute(
+        "INSERT INTO point_card_role_links(role_id,character_id) VALUES(?1,?2)",
+        params![role, profile.id],
+    )?;
+    Ok(())
 }
 
 pub(super) fn list(db: &Connection) -> Result<Vec<RoleLink>> {
@@ -108,6 +161,9 @@ pub(super) fn check_role(db: &Connection, role_id: &str) -> Result<()> {
         if !usable {
             return Err(LedgerError::ProfileUnavailable);
         }
+    } else if role_id.starts_with("auto_") {
+        // 解除归属后，旧界面发起的新操作不能再计入这段历史。
+        return Err(LedgerError::ProfileUnavailable);
     }
     Ok(())
 }
@@ -122,6 +178,7 @@ pub(super) fn check_new_roles(
             if !old.is_some_and(|prev| {
                 prev.role_id.as_ref() == Some(id) || prev.split_role_ids.contains(id)
             }) {
+                ensure_role(db, id)?;
                 check_role(db, id)?;
             }
         }
@@ -196,28 +253,32 @@ pub(super) fn link(db: &Connection, request: &LinkRequest) -> Result<()> {
         .find(|p| p.id == *character_id && p.revision == *revision)
         .ok_or(LedgerError::ProfileUnavailable)?;
     if *create {
-        let label = target.name;
-        for n in 1.. {
-            let suffix = if n == 1 {
-                String::new()
-            } else {
-                format!(" #{n}")
-            };
-            let name = label.chars().take(60 - suffix.len()).collect::<String>();
-            let alias = format!("{}{suffix}", name.trim_end());
-            if db.execute(
-                "INSERT INTO point_card_roles(id,name) VALUES(?1,?2) ON CONFLICT(name) DO NOTHING",
-                params![role_id, alias],
-            )? == 1
-            {
-                break;
-            }
-        }
+        create_role(db, role_id, &target.name)?;
     }
     db.execute(
         "INSERT INTO point_card_role_links(role_id,character_id) VALUES(?1,?2)
         ON CONFLICT(role_id) DO UPDATE SET character_id=excluded.character_id",
         params![role_id, character_id],
     )?;
+    Ok(())
+}
+
+fn create_role(db: &Connection, role_id: &str, label: &str) -> Result<()> {
+    for n in 1.. {
+        let suffix = if n == 1 {
+            String::new()
+        } else {
+            format!(" #{n}")
+        };
+        let name = label.chars().take(60 - suffix.len()).collect::<String>();
+        let alias = format!("{}{suffix}", name.trim_end());
+        if db.execute(
+            "INSERT INTO point_card_roles(id,name) VALUES(?1,?2) ON CONFLICT(name) DO NOTHING",
+            params![role_id, alias],
+        )? == 1
+        {
+            break;
+        }
+    }
     Ok(())
 }

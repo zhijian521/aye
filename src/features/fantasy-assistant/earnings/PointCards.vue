@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PlayIcon, PlusIcon, SettingsIcon, SquareIcon } from '../../../ui/icons'
+import { PencilIcon, PlayIcon, PlusIcon, RecentIcon, SettingsIcon, SquareIcon } from '../../../ui/icons'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 
 import type { EarningsStore, PointCardMonth, PointCardRole, PointCardSession } from '../../../contracts/earnings'
@@ -27,7 +27,7 @@ const summaryUnavailable = ref(false)
 const cardReads = new Map<string, Promise<PointCardMonth>>()
 const loadedMonth = ref('')
 const dialogTitles = {
-  manage: 'fantasy.ledger.manage', start: 'fantasy.ledger.startTitle', role: 'fantasy.link.title',
+  manage: 'fantasy.ledger.manage', role: 'fantasy.link.title',
   price: 'fantasy.ledger.priceTitle', backfill: 'fantasy.ledger.backfillTitle', history: 'fantasy.ledger.logTitle',
 } as const
 const tray = ref<keyof typeof dialogTitles | ''>('')
@@ -36,7 +36,6 @@ const dialogOpen = computed({
   set: (open) => { if (!open) tray.value = '' },
 })
 const roleId = ref('')
-const startId = ref('')
 const roleFilter = ref('')
 const minutes = ref('')
 const price = ref('')
@@ -48,6 +47,8 @@ if (!pending.value) error.value = ''
 const status = ref('')
 const loadError = ref('')
 const locked = computed(() => writes.restoring.value || busy.value || Boolean(pending.value) || !data.value || Boolean(loadError.value))
+// 写入期间保留焦点和当前外观，操作入口仍由 locked 拦截，失败待确认时才禁用。
+const controls = computed(() => ({ disabled: locked.value && !busy.value, 'aria-disabled': busy.value || undefined }))
 const roles = computed(() => data.value ? ledgerRoles(data.value) : [])
 const usable = computed(() => roles.value.filter(role => !role.unavailable))
 const linkLocked = computed(() => locked.value || !!writes.quick.pending.value || !!writes.correction.pending.value)
@@ -56,15 +57,14 @@ const options = computed(() => roles.value.map((role) => ({ value: role.id, labe
 const names = computed(() => new Map(roles.value.map((role) => [role.id, role.name])))
 const active = computed(() => new Map(data.value?.sessions.filter((session) => session.seconds === null)
   .map((session) => [session.roleId, session])))
-const offlineRoles = computed(() => usable.value.filter((role) => !active.value.has(role.id)))
+const visibleRoles = computed(() => roles.value.filter(role => !role.unavailable || active.value.has(role.id)))
 const history = computed(() => data.value?.sessions.filter((session) => session.seconds !== null
   && session.occurredOn.slice(0, 7) === month.value && (!roleFilter.value || session.roleId === roleFilter.value)) ?? [])
 const current = computed(() => summarySessions.value && summarizeOnlineDay(summarySessions.value, summaryDay.value, now.value))
 const roleStats = computed(() => new Map(roles.value.map(({ id }) => [
   id, summarizeOnlineDay((summarySessions.value ?? []).filter(row => row.roleId === id), summaryDay.value, now.value),
 ])))
-const hasBinding = computed(() => data.value?.roleLinks?.some(link =>
-  data.value?.profiles?.some(profile => profile.id === link.characterId && profile.hasGameId)))
+const hasGameId = computed(() => data.value?.profiles?.some(profile => profile.hasGameId))
 const historyTotals = computed(() => history.value.reduce((total, session) => ({
   seconds: total.seconds + (session.seconds ?? 0),
   cost: total.cost + BigInt(session.costCoins ?? 0),
@@ -134,7 +134,6 @@ function showDialog(mode: keyof typeof dialogTitles) {
   error.value = ''
   status.value = ''
   if (mode === 'price') price.value = data.value ? coinUnits(data.value.unitCoins) : ''
-  if (mode === 'start') startId.value = offlineRoles.value[0]?.id ?? ''
   const panel = document.activeElement?.closest('dialog')
   tray.value = mode
   if (panel) void nextTick(() => {
@@ -143,11 +142,6 @@ function showDialog(mode: keyof typeof dialogTitles) {
 }
 
 defineExpose({ showDialog, locked, now, summarySessions, summaryDay, summaryUnavailable, refreshOnline })
-
-function startRole() {
-  const role = offlineRoles.value.find(({ id }) => id === startId.value)
-  if (role) toggleRole(role)
-}
 
 function fail(message: string) {
   error.value = message
@@ -202,7 +196,7 @@ async function submit(change = pending.value) {
       tray.value = 'history'
     }
     await load()
-    if (change.type === 'link-role' || change.type === 'unlink-role' || change.type === 'set-price' || change.type === 'start') tray.value = ''
+    if (change.type === 'link-role' || change.type === 'unlink-role' || change.type === 'set-price') tray.value = ''
   } catch (cause) {
     const timerFailed = cause === 'storage-unavailable' && (change.type === 'start' || change.type === 'stop')
     const message = timerFailed ? t('fantasy.ledger.timerStorage') : ledgerErrorMessage(cause)
@@ -249,21 +243,21 @@ onUnmounted(() => { clearInterval(interval); loadSequence += 1; summarySequence 
     <template #actions><time :datetime="summaryDay">{{ summaryDay }}</time></template>
     <section class="summary-stats" :aria-label="t('fantasy.ledger.summary')">
       <slot name="income" />
-      <Button class="stat" variant="ghost" :disabled="locked" @click="showDialog('manage')">
+      <Button class="stat" variant="ghost" v-bind="controls" @click="showDialog('manage')">
         <img :src="clockIcon" alt="" /><span>{{ t('fantasy.ledger.duration') }} ↗</span>
         <span class="amount" v-tooltip="current ? durationLabel(current.seconds) : ''">{{ current ? clockLabel(current.seconds) : summaryUnavailable ? t('fantasy.ledger.unread') : '—' }}</span>
       </Button>
-      <Button class="stat" variant="ghost" :disabled="locked" @click="showDialog('price')">
+      <Button class="stat" variant="ghost" v-bind="controls" @click="showDialog('price')">
         <img :src="cardIcon" alt="" /><span>{{ t('fantasy.ledger.cost') }} ↗</span>
         <span class="amount">{{ current ? ledgerCoins(current.cost) : summaryUnavailable ? t('fantasy.ledger.unread') : '—' }}</span>
       </Button>
     </section>
   </FantasySummary>
   <SurfacePanel as="section" variant="quiet" class="earnings-timing" :aria-label="t('fantasy.ledger.roleBar')">
-    <div class="earnings-toolbar">
-      <Switch :label="t('fantasy.ledger.auto')" :model-value="!!data?.automatic" :disabled="locked"
+    <div class="earnings-toolbar" @click.capture="busy && $event.preventDefault()">
+      <Switch :label="t('fantasy.ledger.auto')" :model-value="!!data?.automatic" v-bind="controls"
         @update:model-value="submit({ type: 'automatic', enabled: $event })" />
-      <Switch :label="t('fantasy.ledger.bill')" :model-value="!data?.billingPaused" :disabled="locked"
+      <Switch :label="t('fantasy.ledger.bill')" :model-value="!data?.billingPaused" v-bind="controls"
         @update:model-value="submit({ type: 'billing', enabled: $event, occurredOn: today() })" />
     </div>
     <p v-if="loadError" class="earnings-feedback" role="alert">{{ loadError }}</p>
@@ -275,64 +269,70 @@ onUnmounted(() => { clearInterval(interval); loadSequence += 1; summarySequence 
       </div>
       <template v-if="data">
         <div class="earnings-tiles" role="group" :aria-label="t('fantasy.ledger.timerGroup')">
-          <Button v-for="role in roles" :key="role.id" size="sm" variant="ghost" class="timer-chip"
-            :disabled="locked || (role.unavailable && !active.has(role.id))" :aria-pressed="active.has(role.id)"
+          <Button v-for="role in visibleRoles" :key="role.id" size="sm" variant="ghost" class="timer-chip"
+            v-bind="controls" :aria-pressed="active.has(role.id)"
             :aria-label="t('fantasy.ledger.timerAction', { name: role.name, action: active.has(role.id) ? t('fantasy.ledger.stop') : t('fantasy.ledger.start') })" @click="toggleRole(role)">
             <template #icon>
               <span class="timer-action" aria-hidden="true"><component :is="active.has(role.id) ? SquareIcon : PlayIcon" /></span>
             </template>
             <span class="timer-name">{{ role.name }}</span>
-            <span v-if="active.has(role.id)" class="earnings-tile-value">{{ clockLabel(roleStats.get(role.id)?.seconds ?? 0) }}</span>
+            <span class="earnings-tile-value">{{ current ? clockLabel(roleStats.get(role.id)?.seconds ?? 0) : '—' }}</span>
           </Button>
-          <Button v-if="!roles.length" size="sm" variant="ghost" :disabled="linkLocked" aria-haspopup="dialog" @click="showDialog('role')">
-            <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>{{ t('fantasy.link.title') }}
-          </Button>
+          <span v-if="!visibleRoles.length && data.profiles" class="timer-empty">{{ t('fantasy.ledger.noCharacters') }}</span>
         </div>
-        <Button variant="ghost" size="sm" :disabled="locked" aria-haspopup="dialog" @click="showDialog('manage')">
+        <Button variant="ghost" size="sm" v-bind="controls" aria-haspopup="dialog" @click="showDialog('manage')">
           <template #icon><SettingsIcon class="zj-icon" aria-hidden="true" /></template>{{ t('fantasy.ledger.manage') }}
         </Button>
-        <p v-if="data.automatic && (!hasBinding || data.watchFailed)" class="earnings-feedback" role="status">
+        <p v-if="data.automatic && (!hasGameId || data.watchFailed)" class="earnings-feedback" role="status">
           {{ t(data.watchFailed ? 'fantasy.ledger.watchError' : 'fantasy.ledger.noMatch') }}
         </p>
         <Dialog :close-label="t('common.closeDialog')" v-model:open="dialogOpen" :title="t(tray ? dialogTitles[tray] : 'fantasy.ledger.cardsTitle')" :dismissible="!busy && !pending"
           :size="tray === 'history' || tray === 'manage' ? 'lg' : tray === 'price' ? 'sm' : 'md'">
-          <template v-if="tray === 'manage'">
-            <div class="earnings-toolbar">
-              <Button size="sm" :disabled="linkLocked" @click="showDialog('role')">
-                <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>{{ t('fantasy.link.title') }}
+          <section v-if="tray === 'manage'" class="timer-manager">
+            <div class="timer-overview">
+              <div><span>{{ t('fantasy.ledger.running') }}</span><strong>{{ active.size }} / {{ visibleRoles.length }}</strong></div>
+              <div><span>{{ t('fantasy.ledger.timers') }}</span><strong>{{ current ? clockLabel(current.seconds, true) : '—' }}</strong></div>
+              <div><span>{{ t('fantasy.ledger.cost') }}</span><strong>{{ current ? ledgerCoins(current.cost) : '—' }}</strong></div>
+            </div>
+            <div class="earnings-toolbar timer-tools">
+              <Button size="sm" variant="ghost" v-bind="controls" @click="showDialog('price')">
+                <template #icon><PencilIcon class="zj-icon" /></template>{{ t('fantasy.ledger.rate', { n: coinUnits(data.unitCoins) }) }}
               </Button>
-              <Button size="sm" :disabled="locked" @click="showDialog('start')">{{ t('fantasy.ledger.start') }}</Button>
-              <Button size="sm" :disabled="!usable.length || locked" @click="showDialog('backfill')">{{ t('fantasy.ledger.backfill') }}</Button>
-              <Button size="sm" :disabled="!roles.length || locked" @click="showDialog('history')">{{ t('fantasy.ledger.log') }}</Button>
-              <Button size="sm" :disabled="locked" @click="showDialog('price')">{{ t('fantasy.ledger.rate', { n: coinUnits(data.unitCoins) }) }}</Button>
-            </div>
-            <div v-if="roles.length" class="timer-row timer-labels">
-              <span>{{ t('fantasy.ledger.role') }}</span><span>{{ t('fantasy.ledger.clock') }}</span>
-              <span>{{ t('fantasy.ledger.timers') }}</span><span>{{ t('fantasy.ledger.cost') }}</span>
-            </div>
-            <div v-for="role in roles" :key="role.id" class="timer-row">
-              <Button size="sm" :disabled="locked || (role.unavailable && !active.has(role.id))" @click="toggleRole(role)">
-                <template #icon><component :is="active.has(role.id) ? SquareIcon : PlayIcon" class="zj-icon" /></template>{{ role.name }}
+              <Button size="sm" v-bind="controls" :disabled="!usable.length || controls.disabled" @click="showDialog('backfill')">
+                <template #icon><PlusIcon class="zj-icon" /></template>{{ t('fantasy.ledger.backfill') }}
               </Button>
-              <span>{{ t(!active.has(role.id) ? 'fantasy.ledger.stopped' : active.get(role.id)?.automatic ? 'fantasy.ledger.detected' : 'fantasy.ledger.manual') }}</span>
-              <span>{{ clockLabel(roleStats.get(role.id)?.seconds ?? 0, true) }}</span>
-              <span>{{ ledgerCoins(roleStats.get(role.id)?.cost ?? 0n) }}</span>
+              <Button size="sm" v-bind="controls" :disabled="!roles.length || controls.disabled" @click="showDialog('history')">
+                <template #icon><RecentIcon class="zj-icon" /></template>{{ t('fantasy.ledger.log') }}
+              </Button>
             </div>
-          </template>
-          <template v-else-if="tray === 'start'">
-            <form v-if="offlineRoles.length" class="earnings-dialog-form" @submit.prevent="startRole">
-              <SelectField v-model="startId" :label="t('fantasy.ledger.pickRole')" autofocus :options="offlineRoles.map(({ id, name }) => ({ value: id, label: name }))" :disabled="locked" />
-              <p class="earnings-feedback">{{ t('fantasy.ledger.timerHint', { n: POINTS_PER_HOUR }) }}</p>
-              <div class="earnings-actions"><Button type="submit" variant="primary" :disabled="locked">{{ t('fantasy.ledger.startTimer') }}</Button></div>
-            </form>
-            <p v-else-if="usable.length">{{ t('fantasy.ledger.allRunning') }}</p>
-            <Button v-else :disabled="linkLocked" @click="showDialog('role')">{{ t('fantasy.link.title') }}</Button>
-          </template>
+            <div v-if="visibleRoles.length" class="timer-roster">
+              <div class="timer-row timer-labels">
+                <span>{{ t('fantasy.ledger.role') }}</span><span>{{ t('fantasy.ledger.clock') }}</span>
+                <span>{{ t('fantasy.ledger.timers') }}</span><span>{{ t('fantasy.ledger.cost') }}</span>
+              </div>
+              <div v-for="role in visibleRoles" :key="role.id" class="timer-row" :class="{ running: active.has(role.id) }">
+                <span class="timer-identity">{{ role.name }}</span>
+                <span class="timer-state">{{ t(!active.has(role.id) ? 'fantasy.ledger.stopped' : active.get(role.id)?.automatic ? 'fantasy.ledger.detected' : 'fantasy.ledger.manual') }}</span>
+                <span>{{ current ? clockLabel(roleStats.get(role.id)?.seconds ?? 0, true) : '—' }}</span>
+                <span>{{ current ? ledgerCoins(roleStats.get(role.id)?.cost ?? 0n) : '—' }}</span>
+                <Button size="sm" :variant="active.has(role.id) ? 'secondary' : 'ghost'" v-bind="controls"
+                  :aria-label="t('fantasy.ledger.timerAction', { name: role.name, action: active.has(role.id) ? t('fantasy.ledger.stop') : t('fantasy.ledger.start') })"
+                  @click="toggleRole(role)">
+                  <template #icon><component :is="active.has(role.id) ? SquareIcon : PlayIcon" class="zj-icon" /></template>
+                  {{ t(active.has(role.id) ? 'fantasy.ledger.stop' : 'fantasy.ledger.start') }}
+                </Button>
+              </div>
+            </div>
+            <p v-else class="timer-empty">{{ t(data.profiles ? 'fantasy.ledger.noCharacters' : 'fantasy.link.readError') }}</p>
+            <p v-if="visibleRoles.length" class="timer-hint">{{ t('fantasy.ledger.timerHint', { n: POINTS_PER_HOUR }) }}</p>
+          </section>
           <RoleLinkForm v-else-if="tray === 'role'" :key="linkVersion" :store="store" :locked="locked" @submit="submit" />
           <form v-else-if="tray === 'price'" class="earnings-dialog-form ledger-price-line" :aria-label="t('fantasy.ledger.priceTitle')" novalidate @submit.prevent="setPrice">
-            <LedgerCoinField v-model="price" presentation="large" :label="t('fantasy.ledger.rateField')"
+            <LedgerCoinField v-model="price" presentation="large" :max-coins="MAX_POINT_CARD_PRICE" :label="t('fantasy.ledger.rateField')"
               autofocus :disabled="locked" required />
-            <Button v-if="!pending || busy" type="submit" variant="primary" :disabled="locked" :loading="busy">{{ t('common.confirm') }}</Button>
+            <div v-if="!pending || busy" class="earnings-actions price-confirm">
+              <Button type="submit" variant="primary" :disabled="locked" :loading="busy">{{ t('common.confirm') }}</Button>
+            </div>
           </form>
           <form v-else-if="tray === 'backfill'" class="earnings-dialog-form" :aria-label="t('fantasy.ledger.backfillForm')" novalidate @submit.prevent="backfill">
             <div class="earnings-fields">
@@ -345,9 +345,12 @@ onUnmounted(() => { clearInterval(interval); loadSequence += 1; summarySequence 
             </div>
           </form>
           <div v-else-if="tray === 'history'">
-            <p class="earnings-feedback">{{ t('fantasy.ledger.estimateHint') }}</p>
+            <div class="earnings-toolbar history-meta">
+              <span>{{ t('fantasy.ledger.estimateHint') }}</span>
+              <Button v-if="data.roles.length" size="sm" variant="ghost" :disabled="linkLocked" @click="showDialog('role')">{{ t('fantasy.ledger.historyRoles') }}</Button>
+            </div>
             <div class="earnings-fields earnings-form">
-              <DateTimeField :label="t('fantasy.ledger.cardMonth')" v-model="month" type="month" :disabled="busy" />
+              <DateTimeField :label="t('fantasy.ledger.cardMonth')" v-model="month" type="month" autofocus :disabled="busy" />
               <SelectField v-model="roleFilter" :label="t('fantasy.ledger.cardRole')" :options="[{ value: '', label: t('fantasy.ledger.allRoles') }, ...options]" />
             </div>
             <p v-if="!isEarningsMonth(month)" class="earnings-feedback">{{ t('fantasy.ledger.invalidMonth') }}</p>
@@ -372,16 +375,16 @@ onUnmounted(() => { clearInterval(interval); loadSequence += 1; summarySequence 
           </div>
           <p v-if="loadError" class="earnings-feedback" role="alert">{{ loadError }}</p>
           <p v-if="error" class="earnings-feedback" role="alert">{{ error }}</p>
-          <p class="earnings-feedback" role="status">{{ status }}</p>
+          <p :class="tray === 'manage' ? 'earnings-sr-only' : 'earnings-feedback'" role="status">{{ status }}</p>
           <template v-if="pending && tray && !busy" #footer>
             <Button variant="primary" :loading="busy" @click="submit()">{{ t('fantasy.ledger.retryCard') }}</Button>
             <Button variant="ghost" :disabled="busy" @click="cancel">{{ t('fantasy.ledger.cancelCard') }}</Button>
           </template>
         </Dialog>
       </template>
-      <div v-if="pending && !tray" class="earnings-actions">
-        <Button variant="primary" :loading="busy" @click="submit()">{{ busy ? t('fantasy.ledger.saving') : t('fantasy.ledger.retryCard') }}</Button>
-        <Button variant="ghost" :disabled="busy" @click="cancel">{{ t('fantasy.ledger.cancelCard') }}</Button>
+      <div v-if="pending && !tray && !busy" class="earnings-actions">
+        <Button variant="primary" @click="submit()">{{ t('fantasy.ledger.retryCard') }}</Button>
+        <Button variant="ghost" @click="cancel">{{ t('fantasy.ledger.cancelCard') }}</Button>
       </div>
       <p v-if="!tray && error" class="earnings-feedback" role="alert">{{ error }}</p>
       <p v-if="!tray" class="earnings-sr-only" role="status">{{ status }}</p>

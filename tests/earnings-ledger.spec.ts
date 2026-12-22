@@ -79,6 +79,10 @@ test('report counts income and unique physical items, allocates the coin remaind
   expect(all).toHaveLength(5)
   expect(rankHarvest(all, 'amount')).toEqual([{ name: '金刚石', quantity: 3n, amount: 310n }])
   expect(receiptGroups(all).map(r => r.amount)).toEqual([200n, 110n, 100n, 6n])
+  const cards = receiptGroups(harvestRows(rows.map(row => row.id === 'manual' ? { ...row, note: '金刚石' } : row), ''), 'item')
+  expect(cards.map(card => [card.name, card.quantity, card.amount, card.parts.length])).toEqual([
+    ['金刚石', 3n, 310n, 3], ['金币', 0n, 100n, 1], ['金刚石', 0n, 6n, 1],
+  ])
   expect(['a', 'b', 'c'].map(id => harvestRows([first], id)[0].amount)).toEqual([34n, 33n, 33n])
   expect(harvestRows(rows, ':unassigned')).toHaveLength(2)
   expect(recordedTime(first)).toBe('')

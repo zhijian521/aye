@@ -375,8 +375,16 @@ fn save_checked(
         }
     }
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    if insert_entry(&tx, entry, preset.map(activity::QuickItem::id))? {
+    if entry.quick.is_some()
+        && !tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM earnings_entries WHERE id=?1)",
+            [&entry.id],
+            |r| r.get::<_, bool>(0),
+        )?
+    {
         links::check_new_roles(&tx, entry.quick.as_ref(), None)?;
+    }
+    if insert_entry(&tx, entry, preset.map(activity::QuickItem::id))? {
         if let Some(preset) = preset {
             activity::check_price(&tx, preset, expected)?;
             activity::upsert_item(&tx, preset)?;
@@ -711,6 +719,60 @@ mod tests {
             }),
             ..entry(id, date, unit_coins)
         }
+    }
+
+    #[test]
+    fn roster_roles_are_created_only_with_the_first_successful_receipt_or_timer() {
+        use activity::{change_cards, CardChange};
+        let path = TestDb::new();
+        let mut db = open(&path.0).unwrap();
+        links::attach(&db).unwrap();
+        for id in ["p1", "p2", "p3"] {
+            let draft = serde_json::json!({"id":id,"name":"青禾","server":id});
+            db.execute(
+                "INSERT INTO roster.character_profiles VALUES (?1,1,'2026-12-14',?2)",
+                params![id, draft.to_string()],
+            )
+            .unwrap();
+        }
+        let ids: Vec<_> = links::profiles(&db)
+            .unwrap()
+            .into_iter()
+            .map(|p| p.role_id)
+            .collect();
+        assert!(links::list(&db).unwrap().is_empty());
+        let mut split = quick_entry("split", "2026-12-14", "Gem", 101);
+        split.quick.as_mut().unwrap().split_role_ids = vec![ids[0].clone(), "auto_missing".into()];
+        assert_eq!(save(&mut db, &split), Err(LedgerError::ProfileUnavailable));
+        assert!(links::list(&db).unwrap().is_empty());
+        split.quick.as_mut().unwrap().split_role_ids = ids[..2].to_vec();
+        save(&mut db, &split).unwrap();
+        save(&mut db, &split).unwrap();
+        assert_eq!(links::list(&db).unwrap().len(), 2);
+        let timer = CardChange::Start {
+            id: "start".into(),
+            role_id: ids[2].clone(),
+            occurred_on: "2026-12-14".into(),
+        };
+        change_cards(&mut db, &timer, 1000).unwrap();
+        change_cards(&mut db, &timer, 2000).unwrap();
+        assert_eq!(links::list(&db).unwrap().len(), 3);
+        assert_eq!(
+            links::profiles(&db)
+                .unwrap()
+                .into_iter()
+                .map(|p| p.role_id)
+                .collect::<Vec<_>>(),
+            ids
+        );
+        links::unlink(&db, &ids[0], "p1").unwrap();
+        assert_ne!(links::profiles(&db).unwrap()[0].role_id, ids[0]);
+        let mut stale = split.clone();
+        stale.id = "stale".into();
+        assert_eq!(save(&mut db, &stale), Err(LedgerError::ProfileUnavailable));
+        assert_eq!(list_month(&db, "2026-12"), Ok(vec![split]));
+        drop(db);
+        fs::remove_file(path.0.with_file_name("characters.sqlite3")).unwrap();
     }
 
     #[test]

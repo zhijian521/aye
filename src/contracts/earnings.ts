@@ -30,6 +30,7 @@ export interface PointCardRole {
 }
 
 export interface LedgerProfile {
+  roleId: string
   id: string
   name: string
   server: string

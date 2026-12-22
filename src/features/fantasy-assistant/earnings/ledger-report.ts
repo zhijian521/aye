@@ -104,11 +104,13 @@ export function rankHarvest(rows: HarvestRow[], sort: string) {
   return [...items.values()].sort((a, b) => Number(b[key] - a[key]))
 }
 
-export function receiptGroups(rows: HarvestRow[]) {
+export function receiptGroups(rows: HarvestRow[], by: 'receipt' | 'item' = 'receipt') {
   const groups = new Map<string, HarvestRow[]>()
   for (const row of rows) {
     const q = row.entry.quick
-    const key = q ? JSON.stringify([q.name, q.unitCoins, q.roleId, q.splitRoleIds]) : row.entry.id
+    // 台账按名称汇总各次成交，手工收入与同名物品分开。今日记录仍按成交快照合并。
+    const key = by === 'item' ? JSON.stringify([Boolean(q), row.name])
+      : q ? JSON.stringify([q.name, q.unitCoins, q.roleId, q.splitRoleIds]) : row.entry.id
     const group = groups.get(key) ?? []
     group.push(row)
     groups.set(key, group)

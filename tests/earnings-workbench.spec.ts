@@ -65,7 +65,11 @@ test('desktop ledger flow supports narrow keyboard navigation, month filtering a
   const manual = ledger.getByRole('button', { name: '手工记账', exact: true })
   await manual.focus()
   await page.keyboard.press('Enter')
-  await expect(ledger.getByLabel('账目日期', { exact: true })).toBeFocused()
+  await expect(ledger.getByLabel('名称', { exact: true })).toBeFocused()
+  const form = ledger.getByRole('dialog', { name: '手工记账' })
+  await expect(form.locator('form label')).toHaveText(['名称', '金额（梦幻币）', '账目日期'])
+  await form.getByRole('button', { name: '增加 1 万' }).click()
+  await expect(form.getByLabel('金额（梦幻币）')).toHaveValue('1')
   await ledger.getByLabel('账目日期', { exact: true }).fill('2024-02-29')
   await ledger.getByLabel('金额（梦幻币）').fill('0.00001')
   await ledger.getByRole('button', { name: '保存记录' }).click()
@@ -73,11 +77,11 @@ test('desktop ledger flow supports narrow keyboard navigation, month filtering a
   expect(data).toHaveLength(0)
 
   await ledger.getByLabel('金额（梦幻币）').fill('1')
-  await ledger.getByLabel('备注（选填）').fill('合成收益')
-  await ledger.getByLabel('备注（选填）').press('Enter')
+  await form.getByLabel('名称', { exact: true }).fill('合成收益')
+  await form.getByLabel('名称', { exact: true }).press('Enter')
   await expect(ledger.getByText('已保存到本机。')).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  expect(data[0]).toMatchObject({ direction: 'income', amountCoins: 10000 })
+  expect(data[0]).toMatchObject({ direction: 'income', amountCoins: 10000, note: '合成收益' })
   data.push({ id: 'legacy', occurredOn: '2024-02-29', amountCoins: 23000, direction: 'expense', note: '' })
   await ledger.getByRole('button', { name: '历史流水' }).click()
   const history = page.getByRole('dialog', { name: '收益流水' })
@@ -149,7 +153,9 @@ test('the fixed and floating catalog drives an adjacent today ledger with role, 
   const attempts: EarningsEntry[] = []
   const ranges: string[] = []
   await mockDesktop(page, (cmd, { entry, item, preset, month, day }) => {
-    if (cmd === 'list_point_cards') return { roles: [{ id: 'one', name: '归岚' }], sessions: [], unitCoins: 15000 }
+    if (cmd === 'list_point_cards') return {
+      roles: [], profiles: [{ id: 'p1', roleId: 'auto_one', name: '归岚', server: '', revision: 1 }], sessions: [], unitCoins: 15000,
+    }
     if (cmd === 'list_quick_items') return [...items.values()]
     if (cmd === 'list_quick_entries_for_day') {
       ranges.push('day')
@@ -203,8 +209,20 @@ test('the fixed and floating catalog drives an adjacent today ledger with role, 
   const dialog = page.getByRole('dialog', { name: '金刚石' })
   await expect(dialog.getByLabel('单价', { exact: true })).toBeFocused()
   await expect(dialog.locator('form input')).toHaveCount(1)
-  await expect(dialog.locator('form button')).toHaveText(['确认'])
-  await expect(dialog.getByLabel('单价', { exact: true })).toHaveCSS('min-block-size', '48px')
+  await expect(dialog.locator('form button[type=submit]')).toHaveText(['确认'])
+  await expect(dialog.locator('.earnings-item-icon img')).toHaveCSS('object-fit', 'contain')
+  const priceField = dialog.getByLabel('单价', { exact: true })
+  await expect(priceField).toHaveCSS('min-block-size', '48px')
+  await priceField.fill('0.0001')
+  await dialog.getByRole('button', { name: '增加 1 万' }).click()
+  await expect(priceField).toHaveValue('1.0001')
+  await dialog.getByRole('button', { name: '减少 1 万' }).click()
+  await expect(priceField).toHaveValue('0.0001')
+  const fieldBox = (await priceField.boundingBox())!
+  const confirmBox = (await dialog.getByRole('button', { name: '确认' }).boundingBox())!
+  expect(confirmBox.y).toBeGreaterThan(fieldBox.y + fieldBox.height)
+  expect(confirmBox.x).toBeGreaterThan(fieldBox.x + fieldBox.width / 2)
+  expect(attempts).toHaveLength(0)
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(tile).toBeFocused()
@@ -217,7 +235,7 @@ test('the fixed and floating catalog drives an adjacent today ledger with role, 
   await dialog.getByLabel('单价', { exact: true }).fill('1')
   await dialog.getByRole('button', { name: '确认', exact: true }).click()
   await expect(receipts.getByRole('button', { name: /金刚石.*×1.*归岚/ })).toBeVisible()
-  expect(attempts[0].quick?.roleId).toBe('one')
+  expect(attempts[0].quick?.roleId).toBe('auto_one')
 
   await page.keyboard.press('Enter')
   await expect(quick.getByRole('alert')).toContainText('保存结果未确认')
@@ -236,7 +254,7 @@ test('the fixed and floating catalog drives an adjacent today ledger with role, 
   await quick.getByRole('button', { name: '金币', exact: true }).click()
   const coinDialog = page.getByRole('dialog', { name: '金币' })
   await expect(coinDialog.locator('form input')).toHaveCount(1)
-  await expect(coinDialog.locator('form button')).toHaveText(['确认'])
+  await expect(coinDialog.locator('form button[type=submit]')).toHaveText(['确认'])
   await coinDialog.getByLabel('金额（梦幻币）').fill('0.2')
   await coinDialog.getByRole('button', { name: '确认', exact: true }).click()
   await expect(receipts).toContainText('金币')
@@ -313,6 +331,53 @@ test('daily cards compare real ledger entries and split online time at the local
   await expect(ledger.getByRole('region', { name: '角色记录' })).toHaveCSS('background-color', 'rgb(35, 69, 103)')
 })
 
+test('starting and stopping a timer keeps the desk, other roles and keyboard focus stable during a slow write', async ({ page }) => {
+  await page.setViewportSize(minimumViewport)
+  const roles = ['清风', '山月', '长安夜雨', '归岚', '临江仙'].map(name => ({ id: name, name }))
+  let release: () => void
+  let writes = 0
+  let running = false
+  await mockDesktop(page, async (cmd, { change }) => {
+    if (cmd === 'list_point_cards') return { roles, unitCoins: 15000, sessions: running ? [{
+      id: 'timer', roleId: '清风', startedAt: Date.now(), seconds: null, unitCoins: 15000, costCoins: null,
+      occurredOn: new Date().toLocaleDateString('sv-SE'),
+    }] : [] }
+    if (cmd === 'change_point_cards' && change) {
+      writes++
+      await new Promise<void>(resolve => { release = resolve })
+      running = change.type === 'start'
+    }
+    return []
+  })
+  await page.goto('/')
+  await openEarnings(page)
+  const view = earnings(page)
+  const timer = view.locator('.timer-chip').first()
+  const next = view.locator('.timer-chip').nth(1)
+  const layout = () => view.locator('.earnings-desk, .timer-chip').evaluateAll(nodes => nodes.map(node => {
+    const { x, y, width, height } = node.getBoundingClientRect()
+    return [x, y, width, height]
+  }))
+  await expect(timer).toBeEnabled()
+  await page.evaluate(() => document.fonts.ready)
+  const before = await layout()
+  for (const pressed of ['true', 'false']) {
+    await timer.press('Enter')
+    await expect(timer).toHaveAttribute('aria-disabled', 'true')
+    await expect(timer).toBeFocused()
+    await expect(next).toHaveCSS('opacity', '1')
+    await expect(view.locator('.earnings-timing > .earnings-actions')).toHaveCount(0)
+    expect(await layout()).toEqual(before)
+    await page.keyboard.press('Enter')
+    release!()
+    await expect(timer).toHaveAttribute('aria-pressed', pressed)
+    await expect(timer).toBeEnabled()
+    await expect(timer).toBeFocused()
+    expect(await layout()).toEqual(before)
+  }
+  expect(writes).toBe(2)
+})
+
 test('a local write failure releases the timer controls and refreshes the session before retry', async ({ page }) => {
   let running = true
   const changes: PointCardChange[] = []
@@ -345,7 +410,7 @@ test('a local write failure releases the timer controls and refreshes the sessio
 
 test('point cards start independently per role and keep backfill separate from earnings', async ({ page }) => {
   const roles: PointCardRole[] = []
-  const profiles = ['角色甲', '角色乙'].map((name, index) => ({ id: `p${index}`, name, revision: 1, server: '' }))
+  const profiles = ['角色甲', '角色乙'].map((name, index) => ({ id: `p${index}`, roleId: `auto_${index}`, name, revision: 1, server: '' }))
   const roleLinks: { roleId: string; characterId: string }[] = []
   const sessions = new Map<string, PointCardSession>()
   let price = 15000
@@ -355,12 +420,7 @@ test('point cards start independently per role and keep backfill separate from e
     if (cmd === 'change_point_cards' && change) {
       switch (change.type) {
         case 'set-price': price = change.unitCoins; break
-        case 'link-role': {
-          const { roleId, characterId } = change.request
-          roles.push({ id: roleId, name: profiles.find(p => p.id === characterId)!.name })
-          roleLinks.push({ roleId, characterId })
-          break
-        }
+        case 'link-role': throw new Error('Viewing the roster should not create links')
         case 'start': sessions.set(change.id, { id: change.id, roleId: change.roleId, occurredOn: change.occurredOn,
           startedAt: Date.now() - 600000, seconds: null, unitCoins: price, costCoins: null }); break
         case 'stop': {
@@ -380,24 +440,19 @@ test('point cards start independently per role and keep backfill separate from e
   const ledger = earnings(page)
   const pointCards = ledger.getByRole('region', { name: '角色记录' })
   for (const name of ['角色甲', '角色乙']) {
-    if (roles.length) await pointCards.getByRole('button', { name: '计时管理', exact: true }).click()
-    await pointCards.getByRole('button', { name: '关联档案', exact: true }).click()
-    const add = page.getByRole('dialog', { name: '关联档案' })
-    if (roles.length) await add.getByLabel('账本角色', { exact: true }).selectOption('+')
-    await add.getByLabel('角色档案', { exact: true }).selectOption({ label: name })
-    await add.getByRole('button', { name: '确认关联', exact: true }).click()
     await expect(pointCards.getByRole('button', { name: `${name}，上线` })).toBeVisible()
   }
   const firstStop = pointCards.getByRole('button', { name: '角色甲，下线' })
   const manage = pointCards.getByRole('button', { name: '计时管理', exact: true })
   await manage.click()
-  const startButton = ledger.getByRole('button', { name: '上线', exact: true })
-  await startButton.press('Enter')
-  const start = page.getByRole('dialog', { name: '角色上线' })
-  await expect(start.getByLabel('选择角色')).toBeFocused()
-  await start.getByLabel('选择角色').selectOption({ label: '角色甲' })
-  await start.getByRole('button', { name: '开始计时' }).click()
-  await expect(start).toHaveCount(0)
+  const manager = page.getByRole('dialog', { name: '计时管理' })
+  await expect(manager.getByRole('button', { name: '关联档案' })).toHaveCount(0)
+  await expect(manager.locator('.timer-overview')).toContainText('0 / 2')
+  await manager.getByRole('button', { name: '角色甲，上线' }).press('Enter')
+  await expect(manager.locator('.timer-overview')).toContainText('1 / 2')
+  expect([...sessions.values()][0].roleId).toBe('auto_0')
+  await page.keyboard.press('Escape')
+  await expect(manage).toBeFocused()
   await expect(firstStop).toBeVisible()
   await pointCards.getByRole('button', { name: '角色乙，上线' }).click()
   await expect(pointCards.getByRole('button', { name: '角色乙，下线' })).toBeVisible()
@@ -407,7 +462,7 @@ test('point cards start independently per role and keep backfill separate from e
   await manage.click()
   await pointCards.getByRole('button', { name: /点价 1\.5 万/ }).click()
   const priceDialog = page.getByRole('dialog', { name: '设置点卡单价' })
-  await expect(priceDialog.locator('form button')).toHaveText(['确认'])
+  await expect(priceDialog.locator('form button[type=submit]')).toHaveText(['确认'])
   await expect(priceDialog.getByLabel('点卡单价（梦幻币 / 点）')).toHaveValue('1.5')
   await expect(priceDialog.getByText('万', { exact: true })).toBeVisible()
   await priceDialog.getByLabel('点卡单价（梦幻币 / 点）').fill('1')
@@ -444,7 +499,7 @@ test('point cards start independently per role and keep backfill separate from e
 
 
 test('linking a legacy role distinguishes servers, retries the same link and preserves a timer if the profile goes missing', async ({ page }) => {
-  const profiles = ['甲区', '乙区'].map((server, i) => ({ id: `p${i}`, name: '青禾', server, revision: 3 }))
+  const profiles = ['甲区', '乙区'].map((server, i) => ({ id: `p${i}`, roleId: `auto_${i}`, name: '青禾', server, revision: 3 }))
   const attempts: PointCardChange[] = []
   let running = true
   await mockDesktop(page, (cmd, { change }) => {
@@ -466,7 +521,9 @@ test('linking a legacy role distinguishes servers, retries the same link and pre
   await openEarnings(page)
   const manage = earnings(page).getByRole('button', { name: '计时管理', exact: true })
   await manage.click()
-  const openLink = earnings(page).getByRole('button', { name: '关联档案' })
+  const openHistory = page.getByRole('dialog', { name: '计时管理' }).getByRole('button', { name: '记录', exact: true })
+  const openLink = earnings(page).getByRole('button', { name: '历史角色归属' })
+  await openHistory.click()
   await openLink.press('Enter')
   const dialog = page.getByRole('dialog', { name: '关联档案' })
   await dialog.getByLabel('账本角色', { exact: true }).selectOption('r1')
@@ -477,9 +534,10 @@ test('linking a legacy role distinguishes servers, retries the same link and pre
   await expect(dialog).toBeHidden()
   expect(attempts).toEqual(Array(2).fill({ type: 'link-role', request: { roleId: 'r1', characterId: 'p1', revision: 3, create: false } }))
   await expect(earnings(page).getByRole('radio', { name: '青禾', exact: true })).toBeAttached()
-  await expect(earnings(page).getByRole('button', { name: '青禾，下线', exact: true })).toBeVisible()
+  await expect(earnings(page).getByRole('button', { name: '青禾 #2，下线', exact: true })).toBeVisible()
   await expect(earnings(page)).not.toContainText('乙区')
   await manage.click()
+  await openHistory.click()
   await openLink.click()
   await dialog.getByLabel('账本角色', { exact: true }).selectOption('r1')
   await expect(dialog).toContainText('请先结束该角色的计时')
@@ -487,12 +545,13 @@ test('linking a legacy role distinguishes servers, retries the same link and pre
   profiles.splice(1, 1)
   await page.reload()
   await openEarnings(page)
-  await expect(earnings(page).getByRole('radio', { name: /青禾/ })).toHaveCount(0)
+  await expect(earnings(page).getByRole('radio', { name: /青禾/ })).toHaveCount(1)
   await earnings(page).getByRole('button', { name: /旧号 · 待核对，下线/ }).click()
-  await expect(earnings(page).getByRole('button', { name: /待核对，上线/ })).toBeDisabled()
+  await expect(earnings(page).getByRole('button', { name: /待核对，上线/ })).toHaveCount(0)
   expect(attempts[2]).toEqual({ type: 'stop', id: 's1' })
   profiles.length = 0
   await manage.click()
+  await openHistory.click()
   await openLink.click()
   await dialog.getByLabel('账本角色', { exact: true }).selectOption('r1')
   await dialog.getByLabel('角色档案', { exact: true }).selectOption({ label: '解除当前关联' })
@@ -505,6 +564,7 @@ test('linking a legacy role distinguishes servers, retries the same link and pre
 test('same-name characters keep distinct timer and quick entry IDs without showing servers', async ({ page }) => {
   const profiles = ['甲区', '乙区'].map((server, i) => ({ id: 'p' + i, name: '青禾', server, revision: 1 }))
   const roles = profiles.map((p, i) => ({ id: 'r' + i, name: '青禾 · ' + p.server }))
+  await page.addInitScript(() => localStorage.setItem('aye.fantasy.characterOrder', JSON.stringify(['p1', 'p0'])))
   const roleLinks = profiles.map((p, i) => ({ roleId: roles[i].id, characterId: p.id }))
   const changes: PointCardChange[] = []
   await mockDesktop(page, (cmd, { change }) => {
@@ -518,11 +578,11 @@ test('same-name characters keep distinct timer and quick entry IDs without showi
   await expect(view.getByRole('button', { name: '青禾，上线', exact: true })).toBeVisible()
   await view.getByRole('button', { name: '青禾 #2，上线', exact: true }).press('Enter')
   await expect.poll(() => changes.length).toBe(1)
-  expect(changes[0]).toMatchObject({ type: 'start', roleId: 'r1' })
+  expect(changes[0]).toMatchObject({ type: 'start', roleId: 'r0' })
   const role = view.getByRole('radio', { name: '青禾 #2', exact: true })
   await role.press('Space')
   await expect(role).toBeChecked()
-  await expect(role).toHaveValue('r1')
+  await expect(role).toHaveValue('r0')
   await expect(view).not.toContainText(/甲区|乙区/)
 })
 
@@ -540,10 +600,10 @@ test('ledger labels separate unlinked aliases, unavailable profiles and temporar
   await expect(desk.getByRole('button', { name: /待核对/ })).toHaveCount(0)
   failed = false
   await desk.getByRole('button', { name: '重试', exact: true }).click()
-  await expect(desk.getByRole('button', { name: '青禾 · 待关联，上线' })).toBeEnabled()
+  await expect(desk.getByRole('button', { name: /青禾 · .*上线/ })).toHaveCount(0)
   await expect(desk.getByRole('button', { name: '青禾，上线', exact: true })).toBeEnabled()
-  await expect(desk.getByRole('radio', { name: '青禾 · 待关联' })).toBeAttached()
-  await expect(desk.getByRole('button', { name: '白露 · 待核对，上线' })).toBeDisabled()
+  await expect(desk.getByRole('radio', { name: /青禾 · / })).toHaveCount(0)
+  await expect(desk.getByRole('button', { name: '白露 · 待核对，上线' })).toHaveCount(0)
 })
 
 test('a conflicting quick price shows the new quote before another confirmation', async ({ page }) => {
@@ -618,7 +678,7 @@ test('a fixed tile saves a right-click edit without a receipt and its price is a
   const modal = page.getByRole('dialog', { name: '金刚石' })
   await tile.click({ button: 'right' })
   await expect(modal.locator('form input')).toHaveCount(1)
-  await expect(modal.locator('form button')).toHaveText(['确认'])
+  await expect(modal.locator('form button[type=submit]')).toHaveText(['确认'])
   await expect(modal.getByText('万', { exact: true })).toBeVisible()
   const suffix = await modal.getByText('万', { exact: true }).boundingBox()
   const field = await modal.getByLabel('单价', { exact: true }).boundingBox()
@@ -660,7 +720,7 @@ test('a fixed tile saves a right-click edit without a receipt and its price is a
   await floating.click({ button: 'right' })
   await expect(once).toBeHidden()
   await floating.click()
-  await expect(once.locator('form button')).toHaveText(['确认'])
+  await expect(once.locator('form button[type=submit]')).toHaveText(['确认'])
   await once.getByLabel('单价', { exact: true }).fill('0.5')
   await once.getByRole('button', { name: '确认' }).click()
   await expect.poll(() => saved[3]?.amountCoins).toBe(5000)
@@ -814,7 +874,7 @@ test('quick split stores one receipt and correction can move it to a different m
   expect(writes).toBe(1)
 })
 
-test('today groups matching receipts, keeps fees optional and filters a paged report without rewriting income', async ({ page }) => {
+test('today groups matching receipts, keeps fees optional and filters harvest cards without rewriting income', async ({ page }) => {
   await page.setViewportSize({ width: 1360, height: 900 })
   await page.clock.setFixedTime(new Date(2026, 11, 20, 17, 30))
   const today = '2026-12-20'
@@ -854,7 +914,10 @@ test('today groups matching receipts, keeps fees optional and filters a paged re
   await page.keyboard.press('Escape')
   await view.getByRole('button', { name: '台账', exact: true }).click()
   const board = page.getByRole('dialog', { name: '收益台账' })
-  await expect(board.locator('button.report-line')).toHaveCount(4)
+  const cards = board.getByRole('group', { name: '近期收获' }).getByRole('button')
+  await expect(cards).toHaveCount(6)
+  await expect(cards.first()).toContainText('×6')
+  await expect(board.locator('.zj-pagination')).toHaveCount(0)
   await board.getByText('近 30 天', { exact: true }).click()
   await expect(board.locator('.curve button')).toHaveCount(30)
   await board.getByLabel('角色', { exact: true }).selectOption('one')
@@ -867,10 +930,12 @@ test('today groups matching receipts, keeps fees optional and filters a paged re
   await expect(board.locator('.curve-hint')).toContainText('11/21')
   await board.locator('.ranking > button').first().click()
   await board.locator('.curve button').first().click()
-  await expect(board.locator('button.report-line')).toHaveCount(0)
+  await expect(cards).toHaveCount(0)
   await board.locator('.curve button').last().click()
-  await expect(board.locator('button.report-line')).toHaveCount(2)
-  await board.locator('button.report-line').first().press('Enter')
+  await expect(cards).toHaveCount(1)
+  await expect(cards.first()).toContainText('×3')
+  await cards.first().press('Enter')
+  await expect(page.getByRole('dialog', { name: '收获详情' }).locator('.entry-detail')).toHaveCount(2)
   await expect(page.getByRole('dialog', { name: '收获详情' })).toContainText('810,000')
   await page.keyboard.press('Escape')
   await page.setViewportSize(minimumViewport)
@@ -1006,7 +1071,7 @@ test('the compact desktop keeps five timers, quick actions and new receipts visi
   const today = '2026-12-20'
   const roles = ['归岚', '青禾', '长安城的风', '浮生半日闲', '云间月'].map(name => ({ id: name, name }))
   const quick = { name: '金刚石', unitCoins: 810000, quantity: 1 }
-  const entries: EarningsEntry[] = Array.from({ length: 16 }, (_, i) => ({
+  const entries: EarningsEntry[] = Array.from({ length: 24 }, (_, i) => ({
     id: 'old' + i, occurredOn: today, direction: 'income', amountCoins: quick.unitCoins, note: '',
     quick: { ...quick, name: i === 0 ? quick.name : '珍珠' + i, splitRoleIds: roles.map(r => r.id) },
   }))
@@ -1034,15 +1099,23 @@ test('the compact desktop keeps five timers, quick actions and new receipts visi
   await view.getByRole('button', { name: '台账', exact: true }).click()
   const board = page.getByRole('dialog', { name: '收益台账' })
   await board.getByLabel('角色', { exact: true }).selectOption('归岚')
-  const row = board.locator('button.report-line').first()
-  await expect(row).toContainText('5人分账')
-  await expect(row).toContainText('分得 16.2 万')
-  await expect(board.locator('button.report-line').nth(3)).toBeInViewport({ ratio: 1 })
+  const cards = board.getByRole('group', { name: '近期收获' })
+  const row = cards.getByRole('button').first()
+  await expect(row).toContainText('金刚石')
+  await expect(row).toContainText('×1')
+  await expect(cards.getByRole('button')).toHaveCount(24)
+  expect(await cards.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true)
+  await cards.getByRole('button').last().focus()
+  await expect(cards.getByRole('button').last()).toBeInViewport({ ratio: 1 })
+  expect(await cards.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  await row.focus()
   expect(await board.locator('.zj-dialog-body').first().evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true)
   await row.press('Enter')
   await expect(page.getByRole('dialog', { name: '收获详情' })).toContainText('归岚：162,000 币')
   await page.keyboard.press('Escape')
+  await expect(row).toBeFocused()
   await page.keyboard.press('Escape')
+  await expect(board).toBeHidden()
   const list = view.locator('.earnings-receipts')
   await list.evaluate(el => { el.scrollTop = el.scrollHeight })
   expect(await list.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
@@ -1055,16 +1128,16 @@ test('the compact desktop keeps five timers, quick actions and new receipts visi
   await view.getByRole('button', { name: '历史流水' }).click()
   const history = page.getByRole('dialog', { name: '收益流水' })
   await expect(history.getByRole('listitem')).toHaveCount(8)
-  await history.getByRole('button', { name: '第 3 页' }).click()
+  await history.getByRole('button', { name: '第 4 页' }).click()
   await expect(history.getByRole('listitem')).toHaveCount(1)
   await history.getByRole('button', { name: '删除记录' }).click()
   const confirm = page.getByRole('dialog', { name: '删除记录' })
   await expect(confirm.getByRole('button', { name: '取消' })).toBeFocused()
-  await expect(confirm).toContainText('珍珠15 ×1')
+  await expect(confirm).toContainText('珍珠23 ×1')
   await expect(confirm).toContainText('归岚：162,000 币')
   await confirm.getByRole('button', { name: '确认删除' }).click()
   await expect(history.getByRole('listitem')).toHaveCount(8)
-  await expect(history.getByRole('button', { name: '第 2 页' })).toHaveAttribute('aria-current', 'page')
+  await expect(history.getByRole('button', { name: '第 3 页' })).toHaveAttribute('aria-current', 'page')
   await history.getByLabel('查找物品或备注').fill('金刚石')
   await expect(history.getByRole('listitem')).toHaveCount(2)
   await history.getByRole('button', { name: '清除筛选' }).click()

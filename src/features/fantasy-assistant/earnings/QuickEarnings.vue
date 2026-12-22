@@ -355,7 +355,7 @@ void loadItems()
     <Dialog :close-label="t('common.closeDialog')" v-model:open="dialogOpen" :title="draft?.item.name ?? ''"
       :size="detailed ? 'md' : 'sm'" :dismissible="!locked">
       <template #icon>
-        <span class="earnings-item-icon" :class="{ 'has-image': draft?.item.image }">
+        <span class="earnings-item-icon">
           <img v-if="draft?.item.image" :src="draft.item.image" alt="" width="30" height="30" />
           <PackagePlusIcon v-else aria-hidden="true" width="16" height="16" />
         </span>
@@ -378,7 +378,6 @@ void loadItems()
           <TextField v-if="detailed && draft.item.id !== 'catalog-99'" v-model="quantity" presentation="large"
             :autofocus="!!draft.preset" @focus="selectValue"
             :label="t('fantasy.ledger.count')" inputmode="numeric" autocomplete="off" :disabled="locked" />
-          <Button v-if="!detailed && !(pending && error)" type="submit" variant="primary" :disabled="locked" :loading="busy">{{ t('common.confirm') }}</Button>
         </div>
         <div v-if="detailed && draft.kind === 'fixed'" class="draft-line earnings-toolbar">
           <span>{{ usePrice === 'update' ? t('fantasy.ledger.priceHint') : draft.preset ? priceText(draft.preset.unitCoins) : t('fantasy.ledger.noPrice') }}</span>
@@ -390,7 +389,10 @@ void loadItems()
           <Button variant="primary" :loading="busy" @click="write()">{{ t('fantasy.ledger.retryQuick') }}</Button>
           <Button variant="ghost" :disabled="busy" @click="cancelRetry">{{ t('fantasy.ledger.cancelQuick') }}</Button>
         </div>
-        <div v-else-if="detailed" class="earnings-actions price-actions" :inert="locked">
+        <div v-else-if="!detailed" class="earnings-actions price-confirm">
+          <Button type="submit" variant="primary" :disabled="locked" :loading="busy">{{ t('common.confirm') }}</Button>
+        </div>
+        <div v-else class="earnings-actions price-actions" :inert="locked">
           <Button variant="ghost" @click="dialogOpen = false">{{ t('fantasy.ledger.cancel') }}</Button>
           <Button variant="ghost" @click="storeDraft">{{ t(savedDraft && !resumed ? 'fantasy.ledger.replace' : 'fantasy.ledger.draft') }}</Button>
           <Button v-if="draft.kind === 'fixed'" @click="saveDraft(false)">{{ t('fantasy.ledger.justPrice') }}</Button>
@@ -405,7 +407,9 @@ void loadItems()
 </template>
 
 <style scoped>
-.price-fields { margin-block: 14px; align-items: end; }
+.earnings-item-icon { display: grid; place-items: center; flex: none; width: 30px; height: 30px; }
+.earnings-item-icon img { object-fit: contain; }
+.earnings-dialog-form .earnings-fields.price-fields { margin-block: 14px; align-items: end; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
 .price-fields > :only-child, .price-fields:has(> :nth-child(3)) > :first-child { grid-column: 1 / -1; }
 .price-fields :deep(.zj-field-control) { min-block-size: 48px; text-align: center; }
 .price-fields :deep(.zj-field-label) { text-align: center; }

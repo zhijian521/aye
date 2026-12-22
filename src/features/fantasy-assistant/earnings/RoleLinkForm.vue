@@ -29,15 +29,12 @@ const choices = computed(() => [
   ...(previous.value ? [{ value: '!', label: t('fantasy.link.unlink') }] : []),
 ])
 watch(roleId, () => { characterId.value = '' })
-const options = computed(() => [
-  ...(data.value?.roles ?? []).map(role => {
-    const current = profiles.value.find(p => p.id === links.value.get(role.id))
-    const label = current ? linkLabel(current) : t(links.value.has(role.id) ? 'fantasy.link.missing' : 'fantasy.link.pending')
-    const generated = current && (role.name === current.name || role.name === [current.name, current.server].join(' · '))
-    return { value: role.id, label: generated ? label : `${role.name} · ${label}` }
-  }),
-  ...(available.value.length ? [{ value: '+', label: t('fantasy.link.new') }] : []),
-])
+const options = computed(() => (data.value?.roles ?? []).map(role => {
+  const current = profiles.value.find(p => p.id === links.value.get(role.id))
+  const label = current ? linkLabel(current) : t(links.value.has(role.id) ? 'fantasy.link.missing' : 'fantasy.link.pending')
+  const generated = current && (role.name === current.name || role.name === [current.name, current.server].join(' · '))
+  return { value: role.id, label: generated ? label : `${role.name} · ${label}` }
+}))
 
 async function load() {
   failed.value = false
@@ -45,7 +42,7 @@ async function load() {
     const next = await props.store.listPointCards(today().slice(0, 7), true)
     if (!next.profiles) { failed.value = true; return }
     data.value = next
-    roleId.value = next.roles.length ? '' : '+'
+    roleId.value = ''
   } catch { failed.value = true }
 }
 
@@ -57,9 +54,8 @@ function submit() {
     return
   }
   if (!profile) return
-  const create = roleId.value === '+'
   emit('submit', { type: 'link-role', request: {
-    roleId: create ? crypto.randomUUID() : roleId.value, create, previous: previous.value,
+    roleId: roleId.value, create: false, previous: previous.value,
     characterId: profile.id, revision: profile.revision,
   } })
 }
@@ -81,7 +77,7 @@ void load()
     <p v-if="active" role="status" class="earnings-feedback">{{ t('fantasy.link.stop') }}</p>
     <p v-else-if="unlinking" class="earnings-feedback">{{ t('fantasy.link.keepHistory') }}</p>
     <p v-else-if="!choices.length" class="earnings-feedback">{{ t('fantasy.link.empty') }}</p>
-    <p v-else-if="roleId && roleId !== '+'" class="earnings-feedback">{{ t('fantasy.link.impact', { count: data.usage?.[roleId] ?? 0 }) }}</p>
+    <p v-else-if="roleId" class="earnings-feedback">{{ t('fantasy.link.impact', { count: data.usage?.[roleId] ?? 0 }) }}</p>
     <div class="earnings-actions">
       <Button type="submit" variant="primary" :disabled="locked || !roleId || (!selected && !unlinking) || !!active">
         {{ t(unlinking ? 'fantasy.link.confirmUnlink' : previous ? 'fantasy.link.reassign' : 'fantasy.link.confirm') }}

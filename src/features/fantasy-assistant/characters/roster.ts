@@ -13,6 +13,10 @@ const orderKey = 'aye.fantasy.characterOrder'
 
 // 名册排序是本机视图偏好。新建或导入的角色仍排在前面，不写入档案版本和成长记录。
 export function orderedProfiles(profiles: CharacterProfile[]) {
+  return orderedByCharacter(profiles, p => p.draft.id)
+}
+
+export function orderedByCharacter<T>(profiles: T[], idOf: (profile: T) => string) {
   try {
     const order: unknown = JSON.parse(localStorage.getItem(orderKey) ?? 'null')
     if (!Array.isArray(order)) return profiles
@@ -20,7 +24,7 @@ export function orderedProfiles(profiles: CharacterProfile[]) {
     for (const id of order) {
       if (typeof id === 'string' && !positions.has(id)) positions.set(id, positions.size)
     }
-    return profiles.slice().sort((a, b) => (positions.get(a.draft.id) ?? -1) - (positions.get(b.draft.id) ?? -1))
+    return profiles.slice().sort((a, b) => (positions.get(idOf(a)) ?? -1) - (positions.get(idOf(b)) ?? -1))
   } catch { return profiles }
 }
 

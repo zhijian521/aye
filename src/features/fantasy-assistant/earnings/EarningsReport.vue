@@ -3,8 +3,7 @@ import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 
 import type { EarningsEntry, EarningsStore, PointCardRole, PointCardSession } from '../../../contracts/earnings'
 import { activeLocale, t } from '../../../localization'
-import { paginationLabels } from '../../../localization/pagination'
-import { Button, Dialog, Pagination, SegmentedControl, SelectField, SurfacePanel, vTooltip } from '../../../ui'
+import { Button, Dialog, SegmentedControl, SelectField, SurfacePanel, vTooltip } from '../../../ui'
 import { ChartLineIcon, NotebookIcon, PackageIcon } from '../../../ui/icons'
 import LedgerEntryPreview from './LedgerEntryPreview.vue'
 import MarketIcon from '../economy/MarketIcon.vue'
@@ -12,8 +11,8 @@ import goodsIcon from '../economy/icons/goods.svg'
 import clockIcon from '../economy/icons/daily.svg'
 import moneyIcon from '../goals/icons/money.svg'
 import cardIcon from '../goals/icons/experience.svg'
-import { allocateQuickCoins, numberFormat, today } from './earnings-ledger'
-import { clockLabel, harvestRows, ledgerCoins, rankHarvest, recordedTime, reportSeries, type HarvestRow } from './ledger-report'
+import { numberFormat, today } from './earnings-ledger'
+import { clockLabel, harvestRows, ledgerCoins, rankHarvest, receiptGroups, reportSeries } from './ledger-report'
 
 const props = defineProps<{
   store: EarningsStore
@@ -32,21 +31,10 @@ const order = ref('amount')
 const filterDay = ref('')
 const filterItem = ref('')
 const hover = ref('')
-const detail = shallowRef<HarvestRow>()
+const grid = ref<HTMLElement>()
+const detail = shallowRef<ReturnType<typeof receiptGroups>[number]>()
 const detailOpen = computed({ get: () => !!detail.value, set: value => { if (!value) detail.value = undefined } })
-const page = ref(1)
-const tallWindow = window.matchMedia('(min-height: 960px)')
-const size = ref(tallWindow.matches ? 6 : 4)
-function resizePage() {
-  const first = (page.value - 1) * size.value
-  size.value = tallWindow.matches ? 6 : 4
-  page.value = Math.floor(first / size.value) + 1
-}
-tallWindow.addEventListener('change', resizePage)
-onUnmounted(() => {
-  tallWindow.removeEventListener('change', resizePage)
-  sequence++
-})
+onUnmounted(() => { sequence++ })
 const report = shallowRef<{ entries: EarningsEntry[]; sessions: PointCardSession[] }>()
 const failed = ref(false)
 const loading = ref(false)
@@ -74,24 +62,18 @@ const totals = computed(() => series.value.reduce((r, d) => ({
 }), { amount: 0n, quantity: 0n, seconds: 0, cost: 0n }))
 const ranked = computed(() => rankHarvest(rows.value, order.value))
 const records = computed(() => rows.value.filter(row => (!filterDay.value || row.entry.occurredOn === filterDay.value)
-  && (!filterItem.value || row.name === filterItem.value)))
-const visible = computed(() => records.value.slice((page.value - 1) * size.value, page.value * size.value))
+  && (!filterItem.value || (row.quantity > 0n && row.name === filterItem.value))))
+const cards = computed(() => receiptGroups(records.value, 'item'))
+watch(cards, () => grid.value?.scrollTo({ top: 0 }))
 const dayText = (key: string) => key.slice(5).replace('-', '/')
 const pieces = (n: bigint) => t('fantasy.ledger.pieces', { n: numberFormat.format(n) })
-function owner(entry: EarningsEntry) {
-  const shares = allocateQuickCoins(entry)
-  if (shares.length > 1) return t('fantasy.ledger.splitCount', { n: shares.length })
-  return shares.length ? names.value.get(shares[0].id) ?? shares[0].id : t('fantasy.ledger.unknown')
-}
 function clear() {
   filterDay.value = ''
   filterItem.value = ''
   hover.value = ''
-  page.value = 1
 }
 watch([period, role], clear)
 watch(order, () => { filterItem.value = '' })
-watch([filterDay, filterItem], () => { page.value = 1 })
 
 let sequence = 0
 async function load() {
@@ -212,27 +194,33 @@ function bar(index: number) {
           <span>{{ order === 'amount' ? ledgerCoins(row.amount) : pieces(row.quantity) }}</span>
         </button>
       </SurfacePanel>
-      <SurfacePanel variant="quiet" class="report-table">
-        <header><h3><NotebookIcon class="zj-icon" />{{ t('fantasy.ledger.recent') }} <small>{{ t('fantasy.ledger.entries', { n: records.length }) }}</small></h3>
+      <SurfacePanel variant="quiet" class="recent-harvest">
+        <header><h3><NotebookIcon class="zj-icon" />{{ t('fantasy.ledger.recent') }}
+          <small>{{ t('fantasy.ledger.entries', { n: records.length }) }}</small></h3>
           <Button v-if="filterDay || filterItem" size="sm" :aria-label="t('fantasy.ledger.clear')" @click="clear">{{ filterDay }} {{ filterItem }} ×</Button>
-          <Pagination v-if="records.length > size" v-model="page" :page-count="Math.ceil(records.length / size)" size="sm"
-            :label="t('fantasy.ledger.recent')" v-bind="paginationLabels" />
         </header>
-        <div class="report-line legend">
-          <span v-for="key in (['item', 'role', 'date', 'unit', 'count', 'amount'] as const)" :key="key">{{ t(`fantasy.ledger.${key}`) }}</span>
+        <div ref="grid" class="harvest-grid" role="group" :aria-label="t('fantasy.ledger.recent')">
+          <p v-if="!cards.length">{{ t('fantasy.ledger.noData') }}</p>
+          <button v-for="card in cards" :key="card.entry.id" type="button" class="harvest-card" aria-haspopup="dialog"
+            :aria-description="card.quantity ? ledgerCoins(card.amount) : undefined" @click="detail = card">
+            <MarketIcon v-if="card.entry.quick" :name="card.name" />
+            <img v-else :src="moneyIcon" alt="" />
+            <span v-tooltip="(card.name || t('fantasy.ledger.note')) + ' · ' + ledgerCoins(card.amount)">{{ card.name || t('fantasy.ledger.note') }}</span>
+            <strong>{{ card.quantity ? '×' + numberFormat.format(card.quantity) : ledgerCoins(card.amount) }}</strong>
+          </button>
         </div>
-        <p v-if="!records.length">{{ t('fantasy.ledger.noData') }}</p>
-        <button v-for="row in visible" :key="row.entry.id" class="report-line" @click="detail = row">
-          <span><MarketIcon :name="row.name" /><span>{{ row.name || t('fantasy.ledger.note') }}</span></span>
-          <span v-tooltip="owner(row.entry)">{{ owner(row.entry) }}</span><span>{{ dayText(row.entry.occurredOn) }} {{ recordedTime(row.entry) }}</span>
-          <span>{{ row.entry.quick ? ledgerCoins(row.entry.quick.unitCoins) : '—' }}</span>
-          <span>{{ row.quantity ? '× ' + row.quantity : '—' }}</span><span class="positive">{{ role && row.entry.quick?.splitRoleIds ? t('fantasy.ledger.share', { amount: ledgerCoins(row.amount) }) : ledgerCoins(row.amount) }}</span>
-        </button>
       </SurfacePanel>
     </div>
     <p v-else role="status">{{ t('fantasy.ledger.loading') }}</p>
     <Dialog :close-label="t('common.closeDialog')" v-model:open="detailOpen" :title="t('fantasy.ledger.detail')">
-      <LedgerEntryPreview v-if="detail" :entry="detail.entry" :names="names" :selected-role="role" />
+      <div v-if="detail" class="harvest-detail">
+        <div v-if="detail.parts.length > 1" class="harvest-total">
+          <span>{{ t('fantasy.ledger.entries', { n: detail.parts.length }) }}</span>
+          <span v-if="detail.quantity">{{ pieces(detail.quantity) }}</span>
+          <span>{{ role && role !== ':unassigned' ? t('fantasy.ledger.share', { amount: ledgerCoins(detail.amount) }) : ledgerCoins(detail.amount) }}</span>
+        </div>
+        <LedgerEntryPreview v-for="part in detail.parts" :key="part.entry.id" :entry="part.entry" :names="names" :selected-role="role" />
+      </div>
     </Dialog>
   </Dialog>
 </template>
@@ -243,11 +231,11 @@ function bar(index: number) {
 .report-tools { display: flex; align-items: center; gap: 10px; margin: 0 46px 12px 0; }
 .report-tools h2 { margin-inline-end: auto; }
 .report { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(284px, 1fr); gap: 12px; font-variant-numeric: tabular-nums; }
-.report-summary, .report-table { grid-column: 1 / -1; }
+.report-summary, .recent-harvest { grid-column: 1 / -1; }
 .report header, .report h3, .chart-caption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .report header { justify-content: space-between; margin-block-end: 8px; }
 .report h3 { font-size: var(--zj-text-body); margin: 0; }
-.report h3 small, .report p, .chart-caption, .legend { color: var(--zj-muted); font-size: var(--zj-text-caption); }
+.report h3 small, .report p, .chart-caption { color: var(--zj-muted); font-size: var(--zj-text-caption); }
 .report-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -266,7 +254,7 @@ function bar(index: number) {
 .report-summary div + div { border-inline-start: 1px solid color-mix(in srgb, currentColor 22%, transparent); }
 .report-summary strong { font-weight: 400; font-size: clamp(17px, 1.9vw, 25px); overflow-wrap: anywhere; }
 .report-summary small { font-size: var(--zj-text-caption); }
-.report :is(.chart-pane, .ranking, .report-table) { min-inline-size: 0; --zj-panel-padding: 12px 15px; }
+.report :is(.chart-pane, .ranking, .recent-harvest) { min-inline-size: 0; --zj-panel-padding: 12px 15px; }
 .report { --art-size: 26px; --line: var(--zj-status-success-ink); --gold: var(--zj-status-warning-ink); }
 .chart-caption { justify-content: space-between; min-height: 16px; }
 .curve-marker, .curve-hint { position: absolute; pointer-events: none; }
@@ -286,7 +274,7 @@ function bar(index: number) {
 .curve svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .axis { position: absolute; inset-inline: 0; border-top: 1px dashed var(--zj-border); }
 .axis span { position: absolute; right: calc(100% + 6px); translate: 0 -50%; color: var(--zj-muted); }
-.curve button, .ranking > button, button.report-line { color: inherit; cursor: pointer; background: none; border: none; padding: 0; font: inherit; }
+.curve button, .ranking > button { color: inherit; cursor: pointer; background: none; border: none; padding: 0; font: inherit; }
 .curve button { flex: 1; position: relative; min-width: 0; }
 .curve button i { position: absolute; left: 50%; translate: -50% -50%; width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
 .curve button:is([aria-pressed=true], :hover, :focus-visible) i { background: var(--gold); box-shadow: 0 0 0 3px var(--zj-accent); }
@@ -301,16 +289,43 @@ function bar(index: number) {
 .ranking button:nth-of-type(-n+3) b { background: var(--medal); }
 .ranking button small { text-align: center; color: var(--medal, var(--zj-muted)); border-radius: 5px; line-height: 18px; }
 .ranking button:nth-of-type(-n+3) small { background: color-mix(in srgb, var(--medal) 14%, transparent); }
-.ranking, .report-table { font-size: var(--zj-text-caption); }
-.report button.report-line:hover, .ranking button:is(:hover, [aria-pressed=true]) { background: var(--zj-row-hover); }
-.report-table { min-height: 240px; }
-@media (min-height: 960px) { .report-table { min-height: 312px; } }
-.report-table :deep(.zj-pagination) { flex: 1 1 285px; --zj-pagination-align: end; }
-.report-line { display: grid; width: 100%; grid-template-columns: 1.4fr .95fr 1.15fr .85fr .55fr 1.2fr; align-items: center; gap: 6px; min-height: 36px; text-align: end; border-radius: 7px; }
-.report-line span, .ranking button span span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.report-line > :nth-child(-n+3) { text-align: start; }
-.report-line > :first-child { display: flex; gap: 6px; align-items: center; }
-.legend { min-height: 26px; background: var(--zj-control-track); }
+.ranking, .recent-harvest { font-size: var(--zj-text-caption); }
+.ranking button:is(:hover, [aria-pressed=true]) { background: var(--zj-row-hover); }
+.ranking button span span, .harvest-card span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.recent-harvest header { min-block-size: 28px; }
+.harvest-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: 8px;
+  align-content: start;
+  overflow: auto;
+  overscroll-behavior: contain;
+  block-size: clamp(146px, calc(100dvh - 535px), 302px);
+  padding: 3px;
+}
+.harvest-grid p { grid-column: 1 / -1; }
+.harvest-card {
+  display: grid;
+  grid-template-columns: auto minmax(3em, 1fr) minmax(0, max-content);
+  align-items: center;
+  gap: 8px;
+  text-align: start;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--zj-radius);
+  background: var(--zj-control-track);
+  color: var(--zj-ink);
+  cursor: pointer;
+  font-size: var(--zj-text-control);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.harvest-card:is(:hover, :focus-visible) { background: var(--zj-row-hover); box-shadow: var(--zj-rule); }
+.harvest-card img { width: var(--art-size); aspect-ratio: 1; object-fit: contain; }
+.harvest-card strong { text-align: end; font-weight: 400; color: var(--line); overflow-wrap: anywhere; }
+.harvest-detail { display: grid; gap: 14px; }
+.harvest-total { display: flex; gap: 12px; font-variant-numeric: tabular-nums; }
+.harvest-total > :last-child { margin-inline-start: auto; }
 @media (max-height: 820px) {
   .report-dialog.is-lg { --_dialog-close-inset: 10px; }
   .report-dialog.is-lg :deep(.zj-dialog-body) { padding: 9px 12px 12px; }
@@ -318,18 +333,15 @@ function bar(index: number) {
   .report-tools { margin-bottom: 8px; }
   .report-summary { padding: 9px 0; }
   .report-summary div { gap: 1px 8px; }
-  .report :is(.chart-pane, .ranking, .report-table) { --zj-panel-padding: 7px 12px; }
+  .report :is(.chart-pane, .ranking, .recent-harvest) { --zj-panel-padding: 7px 12px; }
   .report header { margin-bottom: 4px; }
   .ranking button { min-height: 30px; }
   .curve { height: 88px; margin-block: 10px 25px; }
-  .report-table { min-height: 208px; }
-  .report-line { min-height: 32px; }
-  .legend { min-height: 22px; }
+  .harvest-grid { block-size: clamp(136px, calc(100dvh - 468px), 268px); gap: 6px; }
+  .harvest-card { padding: 7px 9px; }
 }
 @media (max-width: 760px) {
   .report { grid-template-columns: minmax(0, 1fr); }
   .report-summary { grid-template-columns: 1fr 1fr; gap: 10px; }
-  .report-line { grid-template-columns: 1.4fr 1fr 1fr 1fr; }
-  .report-line > :nth-child(4), .report-line > :nth-child(5) { display: none; }
 }
 </style>

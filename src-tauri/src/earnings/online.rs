@@ -80,21 +80,17 @@ fn reconcile(db: &mut Connection, windows: &[GameOnlineRole], now: i64) -> Resul
     if !activity::automatic(&tx)? {
         return Ok(());
     }
-    let roster = tx
-        .prepare(
-            "SELECT role_id, draft ->> 'server', CAST(draft ->> 'gameId' AS TEXT)
-         FROM point_card_role_links JOIN roster.character_profiles ON character_id=id
-         WHERE length(draft ->> 'gameId')>0",
-        )?
-        .query_map([], |r| {
-            let game = r.get::<_, String>(2)?;
-            Ok((
-                r.get(0)?,
-                normalized(&r.get::<_, String>(1)?),
-                game.trim().trim_start_matches('0').to_owned(),
-            ))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let roster = links::profiles(&tx)?
+        .into_iter()
+        .filter(|p| !p.game_id.is_empty())
+        .map(|p| {
+            (
+                p.role_id,
+                normalized(&p.server),
+                p.game_id.trim().trim_start_matches('0').to_owned(),
+            )
+        })
+        .collect::<Vec<_>>();
     let mut detected = matches(&roster, windows);
     let pauses = tx
         .prepare("SELECT role_id, last_seen FROM timer_pauses")?
@@ -319,10 +315,10 @@ mod tests {
     fn detection_handles_same_ids_gaps_pause_and_manual_override() {
         let mut db = open(std::path::Path::new(":memory:")).unwrap();
         db.execute_batch(r#"ATTACH DATABASE ':memory:' AS roster;
-            CREATE TABLE roster.character_profiles (id TEXT, draft TEXT);
-            INSERT INTO roster.character_profiles VALUES ('p','{"server":"甲","gameId":"001"}'),('q','{"server":"乙","gameId":"1"}');
-            INSERT INTO point_card_roles VALUES ('a','A'),('b','B');
-            INSERT INTO point_card_role_links VALUES ('a','p'),('b','q');"#).unwrap();
+            CREATE TABLE roster.character_profiles (id TEXT, revision INTEGER DEFAULT 1, saved_at TEXT, draft TEXT);
+            INSERT INTO roster.character_profiles(id,draft) VALUES ('p','{"name":"A","server":"甲","gameId":"001"}'),('q','{"name":"B","server":"乙","gameId":"1"}');
+            INSERT INTO point_card_roles VALUES ('a','A');
+            INSERT INTO point_card_role_links VALUES ('a','p');"#).unwrap();
         let windows = ["甲", "乙"].map(|server| GameOnlineRole {
             server: server.into(),
             region: "测试".into(),
@@ -342,6 +338,7 @@ mod tests {
         change_cards(&mut db, &CardChange::Automatic { enabled: true }, now).unwrap();
         reconcile(&mut db, &windows, now).unwrap();
         assert_eq!(active(&db), 2);
+        assert_eq!(links::list(&db).unwrap().len(), 2);
         reconcile(&mut db, &[], now + 5000).unwrap();
         reconcile(&mut db, &windows, now + 10000).unwrap();
         let id = db
@@ -363,11 +360,16 @@ mod tests {
             })
             .unwrap();
         assert_eq!(seconds, 30);
+        let second = links::list(&db)
+            .unwrap()
+            .into_iter()
+            .find(|row| row.character_id == "q")
+            .unwrap();
         change_cards(
             &mut db,
             &CardChange::Start {
                 id: "manual".into(),
-                role_id: "b".into(),
+                role_id: second.role_id,
                 occurred_on: "2026-12-20".into(),
             },
             now + 60000,

@@ -556,6 +556,7 @@ pub(super) fn insert_session(
             Err(LedgerError::EntryConflict)
         };
     }
+    links::ensure_role(db, role_id)?;
     let known_role: bool = db.query_row(
         "SELECT EXISTS(SELECT 1 FROM point_card_roles WHERE id = ?1)",
         [role_id],

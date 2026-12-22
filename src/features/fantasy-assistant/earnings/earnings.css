@@ -30,14 +30,16 @@
     gap: 8px;
     margin-block-start: 12px;
   }
-  .ledger-price-line {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-    gap: 10px;
+  .price-confirm, .manual-form .earnings-actions {
+    justify-content: flex-end;
+    margin-block-start: 16px;
+    padding-block-start: 12px;
+    border-block-start: 1px solid var(--zj-border);
   }
-  .ledger-price-line .ledger-coin-field { inline-size: 100%; }
-  .ledger-price-line .zj-button { min-inline-size: 5rem; min-block-size: max(48px, 3rem); }
+  .price-confirm .zj-button, .manual-form [type=submit] { min-inline-size: 5rem; }
+  .manual-form { display: grid; gap: 14px; margin-block-start: 0; }
+  .manual-form .earnings-actions { margin-block-start: 0; }
+  .manual-form .ledger-coin-field { inline-size: 100%; }
   .earnings-feedback {
     margin: 8px 0 0;
     font-size: var(--zj-text-control, 13px);
@@ -115,8 +117,6 @@
   .earnings-summary .amount { overflow-wrap: anywhere; }
   .positive { color: var(--zj-status-success-ink); }
   .negative { color: var(--zj-status-danger-ink); }
-  .manual-form .earnings-fields > :last-child { grid-column: 1 / -1; }
-  .manual-form .earnings-actions { justify-content: flex-end; }
   .earnings-history.is-lg { --_dialog-width: 60rem; --art-size: 30px; }
   .earnings-history .earnings-list { margin-top: 6px; }
   .earnings-history .earnings-list li { align-items: center; }
@@ -167,19 +167,63 @@
   .timer-chip:is(:hover, :focus-visible) .timer-action { color: inherit; }
   .earnings-timing > .earnings-feedback { flex: 1 0 100%; margin: 0; }
   .earnings-timing > button { flex: none; }
-  .earnings-tile-value { font-size: var(--zj-text-caption); font-variant-numeric: tabular-nums; }
+  .earnings-tile-value {
+    flex: none;
+    min-inline-size: 5ch;
+    text-align: end;
+    color: var(--zj-ui-muted);
+    font-size: var(--zj-text-caption);
+    font-variant-numeric: tabular-nums;
+  }
+  .timer-manager { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  .timer-overview {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-block: 14px;
+    border-radius: var(--zj-radius);
+    background: var(--zj-control-track);
+    font-size: var(--zj-text-control);
+    color: var(--zj-ui-muted);
+  }
+  .timer-overview > div { padding-inline: 18px; display: grid; gap: 5px; overflow-wrap: anywhere; }
+  .timer-overview > div + div { border-inline-start: 1px solid var(--zj-border); }
+  .timer-overview strong {
+    font-size: 1.3rem;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: var(--zj-ink);
+  }
+  .timer-tools > :first-child { margin-inline-end: auto; }
+  .timer-roster { max-block-size: min(44dvh, 23rem); scroll-padding-block-start: 2.7rem; overflow: auto; overscroll-behavior: contain; }
   .timer-row {
     display: grid;
-    grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) 6rem;
     align-items: center;
-    gap: 10px;
-    padding-block: 8px;
-    border-bottom: 1px solid var(--zj-border);
+    gap: 14px;
+    padding: 9px 10px;
     overflow-wrap: anywhere;
     text-align: end;
+    font-size: var(--zj-text-control);
   }
-  .timer-labels { color: var(--zj-muted); margin-top: 8px; }
-  .timer-labels span:first-child { text-align: center; }
+  .timer-row > :nth-child(-n+2) { text-align: start; }
+  .timer-row > button { justify-self: end; }
+  .timer-row + .timer-row { border-block-start: 1px solid var(--zj-border); }
+  .timer-row:not(.timer-labels):is(:hover, :focus-within) { background: var(--zj-row-hover); }
+  .timer-labels {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    color: var(--zj-ui-muted);
+    background: var(--zj-dialog-surface, var(--zj-select-menu));
+    font-size: var(--zj-text-caption);
+  }
+  .timer-state { display: flex; gap: 7px; align-items: center; color: var(--zj-ui-muted); }
+  .timer-state::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; border: 1px solid currentColor; }
+  .timer-row.running .timer-state::before { background: currentColor; }
+  .timer-row.running .timer-state { color: var(--zj-status-success-ink); }
+  .timer-empty, .timer-hint { color: var(--zj-ui-muted); font-size: var(--zj-text-caption); margin: 0; }
+  .timer-manager .timer-empty { text-align: center; padding-block: 20px; }
+  .history-meta > span { margin-inline-end: auto; }
   .earnings-desk { display: grid; flex: 1 0 auto; grid-template-columns: minmax(0, 1fr); gap: var(--desk-gap); }
   .earnings-quick, .earnings-today {
     --zj-panel-padding: 12px 14px 8px;

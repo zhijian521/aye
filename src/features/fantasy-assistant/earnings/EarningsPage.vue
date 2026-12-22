@@ -381,16 +381,14 @@ onUnmounted(() => {
         </template>
       </Dialog>
       <p v-if="saveStatus && !showManual" role="status" class="earnings-sr-only">{{ saveStatus }}</p>
-      <Dialog :close-label="t('common.closeDialog')" v-model:open="showManual" :title="t('fantasy.ledger.note')" :dismissible="!saving">
+      <Dialog :close-label="t('common.closeDialog')" v-model:open="showManual" :title="t('fantasy.ledger.note')" size="sm" :dismissible="!saving">
         <form class="earnings-form manual-form" novalidate @submit.prevent="saveEntry">
-          <div class="earnings-fields">
-            <DateTimeField :label="t('fantasy.ledger.entryDay')" autofocus v-model="occurredOn" type="date" required :disabled="Boolean(pending)" />
-            <LedgerCoinField v-model="amount" :label="t('fantasy.ledger.amountField')" required :disabled="Boolean(pending)" />
-            <TextField v-model="note" :label="t('fantasy.ledger.optionalNote')" autocomplete="off" :disabled="Boolean(pending)" />
-          </div>
+          <TextField v-model="note" :label="t('fantasy.ledger.entryName')" autofocus autocomplete="off" :disabled="Boolean(pending)" />
+          <LedgerCoinField v-model="amount" presentation="large" :label="t('fantasy.ledger.amountField')" required :disabled="Boolean(pending)" />
+          <DateTimeField :label="t('fantasy.ledger.entryDay')" v-model="occurredOn" type="date" required :disabled="Boolean(pending)" />
           <div class="earnings-actions">
-            <Button variant="primary" type="submit" :loading="saving">{{ pending && !saving ? t('fantasy.ledger.retrySave') : t('fantasy.ledger.save') }}</Button>
             <Button v-if="pending && !saving" variant="ghost" @click="abandonRetry">{{ t('fantasy.ledger.abandon') }}</Button>
+            <Button variant="primary" type="submit" :loading="saving">{{ pending && !saving ? t('fantasy.ledger.retrySave') : t('fantasy.ledger.save') }}</Button>
           </div>
           <p v-if="saveError" class="earnings-feedback" role="alert">{{ saveError }}</p>
           <p v-if="showManual && saveStatus" class="earnings-feedback" role="status">{{ saveStatus }}</p>

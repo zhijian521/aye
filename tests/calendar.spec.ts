@@ -100,6 +100,7 @@ test('calendar long press moves one task and preserves its checklist and link', 
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 })
   await page.mouse.up()
   await expect(calendar.locator('[data-drop-date="2026-12-10"]').getByRole('button', { name: '拖拽调整日期', exact: true })).toBeVisible()
+  await expect(calendar.locator('[data-day="2026-12-08"]')).toHaveAttribute('aria-pressed', 'true')
   await expect(calendar.locator('[data-drop-date="2026-12-08"]').getByRole('button', { name: '拖拽调整日期', exact: true })).toHaveCount(0)
   await expect(calendar.locator('.calendar-task')).toHaveCount(1)
   await expect(editor).toBeHidden()
@@ -192,6 +193,7 @@ test('calendar keyboard rescheduling moves by day or week and keeps task focus',
   await page.keyboard.press('Escape')
   await expect(calendar.locator('.is-drop-target')).toHaveCount(0)
   await expect(title).toBeFocused()
+  await expect(calendar.locator('[data-day="2026-12-08"]')).toHaveAttribute('aria-pressed', 'true')
   await expect(target.getByRole('button', { name: '键盘拖动待办', exact: true })).toHaveCount(0)
 
   await page.clock.setSystemTime(new Date(2026, 11, 8, 12, 0, 1))
@@ -207,6 +209,11 @@ test('calendar keyboard rescheduling moves by day or week and keeps task focus',
   await page.keyboard.press('Space')
   await expect(target.getByRole('button', { name: '键盘拖动待办', exact: true })).toBeFocused()
   await expect(calendar.locator('[data-drop-date="2026-12-08"]').getByRole('button', { name: '键盘拖动待办', exact: true })).toHaveCount(0)
+  await expect(target.locator('[data-day]')).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Shift+Tab')
+  await expect(target.getByRole('checkbox', { name: '待办完成状态：键盘拖动待办' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(title).toBeFocused()
   await expect(editor).toBeHidden()
 })
 

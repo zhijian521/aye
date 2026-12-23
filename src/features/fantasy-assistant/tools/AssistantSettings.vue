@@ -86,7 +86,7 @@ function syncControl(event: Event, enabled: boolean) {
 <style scoped>
 .assistant-settings {
   display: grid;
-  gap: var(--zj-space-xl);
+  gap: var(--zj-page-gap);
   min-inline-size: 0;
   max-inline-size: 68rem;
   margin-inline: auto;

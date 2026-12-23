@@ -100,8 +100,11 @@ test('todo view controls and compact search reflow without shifting between view
     })
     expect(addedWidth).toBeCloseTo(0, 1)
     const projectGeometry = await geometry()
-    const [, , searchRect, viewsRect] = projectGeometry
-    if (!searchRect || !viewsRect) throw new Error('Missing shared controls')
+    const [headingRect, , searchRect, viewsRect] = projectGeometry
+    if (!headingRect || !searchRect || !viewsRect) throw new Error('Missing shared controls')
+    expect(headingRect.height).toBe(34)
+    const toolbar = await workspace.locator('.todo-toolbar').boundingBox()
+    expect(toolbar!.y - headingRect.y - headingRect.height).toBe(8)
     expect(searchRect.width).toBeLessThanOrEqual(224)
     expect(searchRect.x).toBeGreaterThan(viewsRect.x + viewsRect.width)
     expect(Math.abs(searchRect.y + searchRect.height / 2 - (viewsRect.y + viewsRect.height / 2))).toBeLessThan(1)

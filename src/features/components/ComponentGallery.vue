@@ -67,7 +67,8 @@ watch([categoryStart, () => props.categoryId, () => props.navigationRequest], as
 
 <style scoped>
 .component-gallery { display: grid; gap: 24px; min-inline-size: 0; max-inline-size: 1080px; margin-inline: auto; }
-.category-start { display: grid; gap: 14px; min-inline-size: 0; container-type: inline-size; }
+.component-gallery:has(> .category-start > :only-child) { gap: var(--zj-page-gap); }
+.category-start { display: grid; gap: var(--zj-page-gap); min-inline-size: 0; container-type: inline-size; }
 .directory-count { color: var(--zj-ui-muted); white-space: nowrap; font-size: var(--zj-text-caption, 12px); font-variant-numeric: tabular-nums; }
 .jump-index { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; scroll-margin-block-start: 12px; }
 .jump-index:focus-visible { outline: 2px solid var(--zj-focus); outline-offset: 4px; border-radius: 4px; }

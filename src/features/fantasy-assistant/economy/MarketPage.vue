@@ -278,22 +278,11 @@ async function reorder({ operation: { source, target }, canceled }: DragEndEvent
 </template>
 
 <style scoped>
-.market-page, .board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.market-page { container: market / inline-size; }
+.market-page, .board { display: grid; grid-template-columns: minmax(0, 1fr); }
+.board { gap: 14px; }
+.market-page { gap: var(--zj-page-gap); container: market / inline-size; }
 .filters, footer, .empty { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .market-summary { --summary-art: url('./icons/bazaar.svg'); }
-.panorama.market-summary::before {
-  inset-inline-start: auto;
-  inline-size: min(52%, 585px);
-  background-size: 100% 100%;
-  mask-image: linear-gradient(to right, transparent, #0002 31%, #000 57%);
-}
-.panorama.market-summary::after {
-  background-position: 10% bottom;
-  background-size: 214% 100%;
-  mask-image: linear-gradient(to right, #0003, #0002 65%, transparent);
-}
-:root[data-aye-mode='dark'] .market-summary::before, :root[data-aye-mode='dark'] .market-summary::after { color-scheme: dark; filter: brightness(.88); }
 footer, .headrow { font-size: var(--zj-text-caption); color: var(--zj-muted); }
 .stat[data-stat='up'] .amount { color: var(--zj-status-danger-ink); }
 .stat[data-stat='down'] .amount { color: var(--zj-status-success-ink); }

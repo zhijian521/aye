@@ -4,14 +4,7 @@ import type { AccountEntry, Currency } from '../../../contracts/economy'
 import { t } from '../../../localization'
 import { SurfacePanel, vTooltip } from '../../../ui'
 import { ArrowDownLeftIcon, ArrowUpRightIcon, PlusIcon } from '../../../ui/icons'
-import gear from '../goals/icons/armor.svg'
-import pet from '../goals/icons/companion.svg'
-import gold from '../goals/icons/money.svg'
-import topup from '../goals/icons/experience.svg'
-import training from '../goals/icons/tome.svg'
-import other from '../goals/icons/crystal.svg'
-import card from './icons/daily.svg'
-import goods from './icons/goods.svg'
+import { accountCategory, shortcuts, type Shortcut } from './account-categories'
 import { accountTotals, formatMoney } from './money'
 
 type Direction = AccountEntry['direction']
@@ -19,28 +12,12 @@ type Draft = Pick<AccountEntry, 'category' | 'direction' | 'currency' | 'channel
 const props = defineProps<{ entries: AccountEntry[]; busy: boolean; unavailable: boolean }>()
 const emit = defineEmits<{ record: [draft: Draft] }>()
 
-// 分类是已存流水的业务值，名称和操作文案随界面语言切换。
-const shortcuts = [
-  { key: 'gear', icon: gear, categories: ['装备交易'], currency: 'cny', channel: '藏宝阁', direction: 'expense' },
-  { key: 'pet', icon: pet, categories: ['召唤兽交易'], currency: 'cny', channel: '藏宝阁', direction: 'expense' },
-  { key: 'coinTrade', icon: gold, categories: ['游戏币买入', '游戏币卖出'], currency: 'cny', channel: '藏宝阁', direction: 'expense' },
-  { key: 'cardTopup', icon: topup, categories: ['点卡充值'], currency: 'cny', channel: '官方充值', direction: 'expense' },
-  { key: 'buyCard', icon: card, categories: ['点卡购买'], currency: 'coin', channel: '游戏内', direction: 'expense' },
-  { key: 'training', icon: training, categories: ['养成投入'], currency: 'coin', channel: '游戏内', direction: 'expense' },
-  { key: 'yield', icon: goods, categories: ['游戏产出'], currency: 'coin', channel: '游戏内', direction: 'income' },
-  { key: 'other', icon: other, categories: ['其他收支'], currency: 'cny', channel: '', direction: 'expense' },
-] as const
-type Shortcut = typeof shortcuts[number]
-const categories = new Map<string, Shortcut['key']>()
-for (const preset of shortcuts) {
-  for (const name of preset.categories) categories.set(name, preset.key)
-}
 const id = useId()
 const flows = ['income', 'expense'] as const
 const cards = computed(() => {
   const grouped = new Map<Shortcut['key'], AccountEntry[]>()
   for (const entry of props.entries) {
-    const key = categories.get(entry.category) ?? 'other'
+    const key = accountCategory(entry.category).key
     const rows = grouped.get(key) ?? []
     rows.push(entry)
     grouped.set(key, rows)

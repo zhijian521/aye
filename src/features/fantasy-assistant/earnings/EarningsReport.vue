@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FantasySummary from '../FantasySummary.vue'
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 
 import type { EarningsEntry, EarningsStore, PointCardRole, PointCardSession } from '../../../contracts/earnings'
@@ -170,15 +171,17 @@ function bar(index: number) {
     <p v-if="period === 'month' && !calendar" role="alert">{{ t('fantasy.accounts.invalidMonth') }}</p>
     <div v-else-if="failed || timerError" role="alert">{{ t('fantasy.ledger.retry') }} <Button @click="retry">{{ t('common.retry') }}</Button></div>
     <div v-else-if="report && liveSessions" class="report" :aria-busy="loading">
-      <section class="report-summary">
-        <div><img :src="moneyIcon" alt="" />{{ t('fantasy.ledger.total') }}<strong>{{ ledgerCoins(totals.amount) }}</strong><small>{{ dayText(days[0]) }} — {{ dayText(days[days.length - 1]) }}</small></div>
-        <div><img :src="goodsIcon" alt="" />{{ t(role && role !== ':unassigned' ? 'fantasy.ledger.roleCount' : 'fantasy.ledger.units') }}
-          <strong>{{ pieces(totals.quantity) }}</strong><small>{{ t('fantasy.ledger.kinds', { n: ranked.length }) }}</small></div>
-        <div><img :src="clockIcon" alt="" />{{ t('fantasy.ledger.duration') }}<strong>{{ clockLabel(totals.seconds) }}</strong>
-          <small>{{ t('fantasy.ledger.avg') }} {{ clockLabel(Math.round(totals.seconds / days.length)) }}</small></div>
-        <div><img :src="cardIcon" alt="" />{{ t('fantasy.ledger.cost') }}<strong>{{ ledgerCoins(totals.cost) }}</strong>
-          <small>{{ t('fantasy.ledger.net') }} {{ ledgerCoins(totals.amount - totals.cost) }}</small></div>
-      </section>
+      <FantasySummary class="report-summary">
+        <div class="summary-stats">
+          <div class="stat"><img :src="moneyIcon" alt="" />{{ t('fantasy.ledger.total') }}<span class="amount">{{ ledgerCoins(totals.amount) }}</span><small>{{ dayText(days[0]) }} — {{ dayText(days[days.length - 1]) }}</small></div>
+          <div class="stat"><img :src="goodsIcon" alt="" />{{ t(role && role !== ':unassigned' ? 'fantasy.ledger.roleCount' : 'fantasy.ledger.units') }}
+            <span class="amount">{{ pieces(totals.quantity) }}</span><small>{{ t('fantasy.ledger.kinds', { n: ranked.length }) }}</small></div>
+          <div class="stat"><img :src="clockIcon" alt="" />{{ t('fantasy.ledger.duration') }}<span class="amount">{{ clockLabel(totals.seconds) }}</span>
+            <small>{{ t('fantasy.ledger.avg') }} {{ clockLabel(Math.round(totals.seconds / days.length)) }}</small></div>
+          <div class="stat"><img :src="cardIcon" alt="" />{{ t('fantasy.ledger.cost') }}<span class="amount">{{ ledgerCoins(totals.cost) }}</span>
+            <small>{{ t('fantasy.ledger.net') }} {{ ledgerCoins(totals.amount - totals.cost) }}</small></div>
+        </div>
+      </FantasySummary>
       <SurfacePanel variant="quiet" class="chart-pane">
         <header><h3><ChartLineIcon class="zj-icon" />{{ t('fantasy.ledger.trend') }}</h3>
           <SegmentedControl v-model="metric" :label="t('fantasy.ledger.trend')" :options="[
@@ -275,24 +278,7 @@ function bar(index: number) {
 .report header { justify-content: space-between; margin-block-end: 8px; }
 .report h3 { font-size: var(--zj-text-body); margin: 0; }
 .report h3 small, .report p, .chart-caption { color: var(--zj-muted); font-size: var(--zj-text-caption); }
-.report-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  position: relative;
-  isolation: isolate;
-  padding: 16px 0;
-  background: linear-gradient(118deg, color-mix(in srgb, var(--zj-button-primary-surface) 12%, var(--zj-control-track)), var(--zj-control-track));
-  color: var(--zj-ink);
-  box-shadow: var(--zj-rule);
-  border-radius: 14px;
-  overflow: hidden;
-}
-.report-summary::after { content: ''; position: absolute; inset: 0; z-index: -1; background: url('./waterfront.svg') right center / 100% 100%; opacity: .16; }
-.report-summary div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; gap: 3px 10px; padding-inline: clamp(10px, 1.45vw, 22px) 5px; font-size: var(--zj-text-control); }
-.report-summary img { grid-row: span 3; align-self: center; width: 34px; }
-.report-summary div + div { border-inline-start: 1px solid color-mix(in srgb, currentColor 22%, transparent); }
-.report-summary strong { font-weight: 400; font-size: clamp(17px, 1.9vw, 25px); overflow-wrap: anywhere; }
-.report-summary small { font-size: var(--zj-text-caption); }
+.report-summary { --summary-art: url('./waterfront.svg'); --summary-size: 100% 100%; --summary-width: 100%; }
 .report :is(.chart-pane, .ranking, .recent-harvest) { min-inline-size: 0; --zj-panel-padding: 12px 15px; }
 .report { --art-size: 26px; --line: var(--zj-status-success-ink); --gold: var(--zj-status-warning-ink); }
 .chart-caption { justify-content: space-between; min-height: 16px; }
@@ -370,8 +356,6 @@ function bar(index: number) {
   .report-dialog.is-lg :deep(.zj-dialog-body) { padding: 9px 12px 12px; }
   .report { gap: 8px; --art-size: 23px; }
   .report-tools { margin-bottom: 8px; }
-  .report-summary { padding: 9px 0; }
-  .report-summary div { gap: 1px 8px; }
   .report :is(.chart-pane, .ranking, .recent-harvest) { --zj-panel-padding: 7px 12px; }
   .report header { margin-bottom: 4px; }
   .ranking button { min-height: 30px; }
@@ -381,6 +365,5 @@ function bar(index: number) {
 }
 @media (max-width: 760px) {
   .report { grid-template-columns: minmax(0, 1fr); }
-  .report-summary { grid-template-columns: 1fr 1fr; gap: 10px; }
 }
 </style>

@@ -5,7 +5,7 @@ import type { CharacterAsset } from '../../../contracts/characters'
 import { t } from '../../../localization'
 import { assetSummary, type AssetGroup } from './assets'
 import { petDetails, petPreview } from './asset-readouts'
-import { equipmentIcon, equipmentSlot, gearSlots, petIcon, petSkillIcon, portraitName } from './game-icons'
+import { assetIcon, petSkillIcon, portraitName } from './game-icons'
 import CharacterGearDetails from './CharacterGearDetails.vue'
 import CharacterIcon from './CharacterIcon.vue'
 
@@ -15,11 +15,7 @@ const summary = computed(() => props.group === 'pets' ? [
   props.asset.portrait && (portraitName(props.asset.portrait) ?? t('fantasy.assets.unknown')),
   props.asset.level != null && t('fantasy.roster.levelValue', { level: props.asset.level }),
 ].filter(Boolean).join(' · ') : assetSummary(props.asset))
-const image = computed(() => {
-  if (props.group === 'pets') return petIcon(props.asset)
-  const slot = gearSlots.find(s => s.name === equipmentSlot(props.asset))
-  return slot && equipmentIcon(slot, props.asset)
-})
+const image = computed(() => assetIcon(props.group, props.asset))
 </script>
 
 <template>

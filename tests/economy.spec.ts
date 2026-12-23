@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { minimumViewport, standardViewport } from './fixtures/desktop-viewport'
+import { compactViewport, minimumViewport, standardViewport } from './fixtures/desktop-viewport'
 
 import type { EarningsEntry } from '../src/contracts/earnings'
 import type { AccountEntry, MarketItem, PricePoint, StockChange, StockItem } from '../src/contracts/economy'
@@ -93,8 +93,8 @@ test('quick accounting spans calendar months, keeps currencies separate and pres
   const gear = cards.getByRole('group', { name: '装备交易' })
   const period = view.getByRole('radiogroup', { name: '统计范围' })
   await expect(cards.locator('.is-glass')).toHaveCount(8)
-  const panels = '.balance.is-raised, .journal.is-raised'
-  await expect(view.locator(panels)).toHaveCount(3)
+  const panels = '.accounts-summary.is-raised, .journal.is-raised'
+  await expect(view.locator(panels)).toHaveCount(2)
   for (const panel of await view.locator(panels).all()) await expect(panel).toHaveCSS('border-radius', '14px')
   await expect(gear).toContainText('¥9.54')
   await expect(gear).not.toContainText('¥2.50')
@@ -102,7 +102,9 @@ test('quick accounting spans calendar months, keeps currencies separate and pres
   await expect(period.getByRole('radio', { name: '三个月' })).toBeChecked()
   await expect(gear).toContainText('¥2.50')
   await expect(gear).toContainText('1,234,567 币')
-  await expect(view.getByLabel('所选时段分币种汇总')).toContainText('¥7.04')
+  const summary = view.getByLabel('所选时段分币种汇总')
+  await expect(summary.locator('.amount')).toHaveText(['1,234,567 币', '¥7.04', '3 笔'])
+  await expect(summary).toContainText('手续费 ¥0.51')
   await expect(view.getByRole('list')).toContainText('2025-11-01')
   await period.getByRole('radio', { name: '全部' }).press('Space')
   await expect(date).toBeDisabled()
@@ -113,6 +115,7 @@ test('quick accounting spans calendar months, keeps currencies separate and pres
   await expect(cards.getByRole('group', { name: '其他收支' })).toContainText('¥4.18')
   await view.getByLabel('币种', { exact: true }).selectOption('coin')
   await expect(gear).not.toContainText('¥')
+  await expect(summary.locator('.amount')).toHaveText(['1,234,567 币', '¥0.00', '1 笔'])
   await view.getByRole('button', { name: '清除筛选' }).click()
   for (const [name, direction, category] of [['卖出游戏币', 'income', '游戏币卖出'], ['买入游戏币', 'expense', '游戏币买入']]) {
     const trigger = coins.getByRole('button', { name })
@@ -125,10 +128,11 @@ test('quick accounting spans calendar months, keeps currencies separate and pres
   }
   await view.getByRole('button', { name: '历史', exact: true }).click()
   const history = page.getByRole('dialog', { name: '收支历史' })
-  await expect(history.locator(panels)).toHaveCount(3)
+  await expect(history.locator(panels)).toHaveCount(2)
   await expect(history.getByRole('radio', { name: '全部', exact: true })).toBeChecked()
   await history.getByRole('radio', { name: '一个月' }).press('Space')
   await expect(history.getByRole('listitem')).toHaveCount(1)
+  await expect(history.locator('.accounts-summary .amount')).toHaveText(['0 币', '¥9.54', '1 笔'])
   await page.keyboard.press('Escape')
   await expect(gear).toContainText('¥12.54')
   await period.getByRole('radio', { name: '一个月' }).press('Space')
@@ -552,7 +556,7 @@ test('empty market items accept same-day quotes, retry safely and keep the origi
   await expect(card.getByRole('button', { name: '速记' })).toHaveCount(0)
 })
 
-test('market and goal summaries align, with four compact price cards per row at desktop widths', async ({ page }) => {
+test('fantasy summaries align across themes and keep four compact market cards per row', async ({ page }) => {
   await page.setViewportSize(standardViewport)
   const items = Array.from({ length: 5 }, (_, i) => ({ ...pearlItem, name: '珍珠' + i }))
   const points = items.flatMap(({ name, category, currency, server }, i) => [43550000, 43550100].map((amount, j) => ({
@@ -563,10 +567,16 @@ test('market and goal summaries align, with four compact price cards per row at 
   const cards = page.locator('.market-card')
   const measure = () => summary.evaluate(el => {
     const style = getComputedStyle(el)
-    return { height: el.getBoundingClientRect().height, shadow: style.boxShadow, background: style.background,
+    const root = el.closest('.workspace-page-content')!
+    const heading = root.querySelector('.page-heading')!.getBoundingClientRect()
+    const title = root.querySelector('h1')!.getBoundingClientRect()
+    const panel = el.getBoundingClientRect()
+    const layout = { inset: heading.top - root.getBoundingClientRect().top, height: heading.height,
+      title: title.top - heading.top, gap: panel.top - heading.bottom }
+    return { layout, height: panel.height, shadow: style.boxShadow, background: style.background,
       left: getComputedStyle(el, '::after').backgroundImage, right: getComputedStyle(el, '::before').backgroundImage }
   })
-  const sizes = [minimumViewport, standardViewport]
+  const sizes = [minimumViewport, compactViewport, standardViewport]
   const market = []
   await expect(cards).toHaveCount(5)
   await page.evaluate(() => document.fonts.ready)
@@ -574,6 +584,7 @@ test('market and goal summaries align, with four compact price cards per row at 
     await page.setViewportSize(size)
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     const panel = await measure()
+    expect(panel.layout).toMatchObject({ inset: 18, height: 34, gap: size.height <= 700 ? 8 : 12 })
     expect(panel.shadow).not.toBe('none')
     expect(panel.left).not.toBe('none')
     expect(panel.right).toBe(panel.left)
@@ -604,6 +615,22 @@ test('market and goal summaries align, with four compact price cards per row at 
     expect(left).not.toBe(market[i].left)
     expect(market[i]).toMatchObject(surface)
   }
+  const art = new Set([market[0].right, (await measure()).right])
+  for (const name of ['收益账本', '总览', '经营收支']) {
+    await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name, exact: true }).click()
+    await expect(page.getByRole('region', { name, exact: true }).locator('.panorama')).toBeVisible()
+    art.add((await measure()).right)
+    for (const [i, size] of sizes.entries()) {
+      await page.setViewportSize(size)
+      await expect.poll(measure).toMatchObject({ height: market[i].height, layout: market[i].layout })
+    }
+  }
+  expect(art.size).toBe(5)
+  const tint = () => summary.evaluate(el => getComputedStyle(el, '::before').backgroundColor)
+  const original = await tint()
+  await page.evaluate(() => Object.assign(document.documentElement.dataset, { ayeTheme: 'cocoa', ayeMode: 'dark' }))
+  await expect.poll(tint).not.toBe(original)
+  expect((await measure()).height).toBe(market.at(-1)!.height)
 })
 
 test('market scopes filters, pagination and ordering by server and currency', async ({ page }) => {

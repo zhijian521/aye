@@ -81,9 +81,30 @@ const sidebarOpen = ref(true)
 
 `ProfileHeader` 支持 `compact`、`actions` 和描述或邮件；`IconRail` 默认以 `aria-current="page"` 标记当前页；用于一级分区时可传 `currentKind="location"` 标记当前位置，`settingsActive` 也遵循这一设置。`select` 会在每次点选时触发，即使分区已经选中；`v-model` 仍用于绑定当前项。面向开发者的代码示例保留等宽字体，应用文案、按钮、输入和数字统一走圆体栈。正文、标题和强调文字统一使用 400；保留语义标签，但不使用浏览器默认粗体或合成粗体。
 
-工作台右侧页面由外壳统一提供四边等宽的内容内边距（桌面 18 px、浏览器 30 px）；页面仅负责内部排版。
+### 页面标题与正文间距
 
-`PageHeading` 默认使用 18 px 主标题和 12 px 说明，工作台二级侧栏标题保持 16 px。说明在主标题后按文字基线对齐，空间不足时自然换行；右侧操作区可独立换行。可用 `description` 插槽放置面包屑等内容，沿用说明的字号和位置。
+工作台常规页面使用 `PageHeading`，四边内边距由外壳提供，桌面端 18 px，浏览器端 30 px。页面根容器直接排列标题栏和第一块内容，不再叠加顶部内边距、外边距或空白占位。
+
+- 标题栏最小高度取 `--zj-control-height`（34 px），单行垂直居中。无操作、仅图标、小按钮和标准按钮共用相同高度。操作区的单行日期、筛选控件也应与标准按钮等高。
+- 主标题 18 px，说明 12 px，字重 400，说明与标题按文字基线对齐。可用 `description` 插槽放置面包屑。空间不足时允许说明和操作自然换行，标题栏随内容增高。工作台二级侧栏标题保持 16 px。
+- 页面使用 Grid 或纵向 Flex，行间距取 `--zj-page-gap`。从标题栏下沿到第一块内容上沿通常为 12 px，窗口高度不超过 700 px 时为 8 px。正文内的列表、卡片可以独立分组。带返回按钮的工具页和会话工具栏遵循相同的高度和间距。首页品牌区、弹窗和正文内的分区标题有各自的布局。
+
+```vue
+<template>
+  <div class="page">
+    <PageHeading :title="title" :description="description">
+      <template v-if="canCreate" #actions><Button @click="create">{{ createLabel }}</Button></template>
+    </PageHeading>
+    <SurfacePanel variant="raised">…</SurfacePanel>
+  </div>
+</template>
+
+<style scoped>
+.page { display: grid; gap: var(--zj-page-gap); }
+</style>
+```
+
+新增页面时，对照「组件库 → 内容容器 → 页面标题 · PageHeading」切换右侧操作，在 1000 × 640、1200 × 760、1280 × 900 下核对单行标题和首块内容的位置。换行时从实际标题栏下沿量起，检查键盘焦点和内容可见性。
 
 ### 图标与主题
 

@@ -73,22 +73,25 @@ test('the module registry keeps stable IDs and links only to existing code and d
 })
 
 test('shared sortable grids, market writes and page-specific illustrations select their consumers', () => {
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/FantasySummary.vue']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.goals'])
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/FantasySummary.vue']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.goals', 'fantasy.overview'])
   assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/river-night.webp']).web, ['fantasy.goals'])
   for (const name of ['AccountBook', 'EconomyPage']) {
     assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/' + name + '.vue']).web, ['fantasy.characters', 'fantasy.economy'])
   }
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/icons/experience.svg']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.goals'])
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/icons/experience.svg']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.goals', 'fantasy.overview'])
   assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/icons/money.svg']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.goals', 'fantasy.overview'])
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/earnings/waterfront.svg']).web, ['fantasy.earnings', 'fantasy.overview'])
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/earnings/waterfront.svg']).web, ['fantasy.earnings'])
   for (const icon of ['daily', 'goods']) {
     assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/icons/' + icon + '.svg']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.overview'])
   }
   for (const icon of ['armor', 'companion', 'crystal', 'tome']) {
-    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/icons/' + icon + '.svg']).web, ['fantasy.economy', 'fantasy.goals'])
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/icons/' + icon + '.svg']).web, ['fantasy.economy', 'fantasy.goals', 'fantasy.overview'])
   }
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/icons/bazaar.svg']).web, ['fantasy.economy', 'fantasy.overview'])
-  assert.deepEqual(selectChecks(['src/shared/sortable-grid.ts']).web, ['bookmarks', 'fantasy.characters', 'fantasy.economy', 'fantasy.overview', 'home.shortcuts'])
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/icons/bazaar.svg']).web, ['fantasy.economy'])
+  for (const file of ['icons/yuan.svg', 'account-categories.ts']) {
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/' + file]).web, ['fantasy.economy', 'fantasy.overview'])
+  }
+  assert.deepEqual(selectChecks(['src/shared/sortable-grid.ts']).web, ['bookmarks', 'fantasy.characters', 'fantasy.economy', 'home.shortcuts'])
   for (const tile of ['HomeTileList', 'SortableHomeTile']) {
     assert.deepEqual(selectChecks(['src/features/workbench/' + tile + '.vue']).web, ['bookmarks', 'home.shortcuts'])
   }
@@ -483,8 +486,8 @@ test('the six levels reflect actual files, deployment risks and additive task ch
 })
 
 test('direct scenario selection, consumers and the parent suite stay reachable', () => {
-  for (const file of ['CharacterHistory.vue', 'CharacterHistoryAsset.vue', 'CharacterGearDetails.vue', 'growth-history.ts', 'gear-properties.ts', 'asset-readouts.ts']) {
-    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/characters/' + file]).web, ['fantasy.characters', 'fantasy.goals'], file)
+  for (const file of ['CharacterHistory.vue', 'CharacterHistoryAsset.vue', 'CharacterGearDetails.vue', 'growth-history.ts', 'gear-properties.ts', 'asset-readouts.ts', 'game-icons.ts']) {
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/characters/' + file]).web, ['fantasy.characters', 'fantasy.goals', 'fantasy.overview'], file)
   }
   for (const [path, id] of [
     ['src/features/workbench/HomeComposer.vue', 'home.composer'],

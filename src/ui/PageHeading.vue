@@ -18,7 +18,7 @@ withDefaults(defineProps<{
 </template>
 
 <style scoped>
-.page-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--zj-space-sm, 8px) var(--zj-space-lg, 16px); }
+.page-heading { display: flex; flex-shrink: 0; min-block-size: var(--zj-control-height, 34px); flex-wrap: wrap; align-items: center; gap: var(--zj-space-sm, 8px) var(--zj-space-lg, 16px); }
 .heading-copy { flex: 1 1 15rem; min-inline-size: 0; overflow-wrap: anywhere; }
 .heading-title {
   display: inline-block;
@@ -37,5 +37,5 @@ withDefaults(defineProps<{
   line-height: 1.5;
 }
 .heading-description-slot { display: inline-block; max-inline-size: calc(100% - var(--zj-heading-gap, var(--zj-space-sm, 8px))); vertical-align: baseline; }
-.heading-actions { display: flex; flex-wrap: wrap; gap: var(--zj-space-sm, 8px); min-inline-size: 0; margin-inline-start: auto; }
+.heading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--zj-space-sm, 8px); min-inline-size: 0; margin-inline-start: auto; }
 </style>

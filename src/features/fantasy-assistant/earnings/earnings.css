@@ -4,7 +4,7 @@
   flex-direction: column;
   height: 100%;
   --desk-gap: clamp(9px, 1.5vh, 14px);
-  gap: var(--desk-gap);
+  gap: var(--zj-page-gap);
   > :not(.earnings-desk) { flex-shrink: 0; }
   container: earnings / inline-size;
 
@@ -98,23 +98,14 @@
   }
   .earnings-summary {
     --summary-art: url('./waterfront.svg');
+    --summary-size: 100% 100%;
     --summary-width: clamp(650px, 72cqi, 940px);
   }
-  .earnings-summary.panorama::before {
-    background-size: 100% 100%;
-    mask-image: linear-gradient(to right, #0005, #0006 60%, black 87%);
-  }
-  [data-aye-mode='dark'] & .earnings-summary.panorama::before {
-    mask-image: linear-gradient(to right, #0002, #0003 65%, #000a 88%);
-  }
-  .earnings-summary.panorama::after { display: none; }
   .earnings-summary time, .earnings-count, .draft-line, .timer-row {
     font-size: var(--zj-text-caption);
     font-variant-numeric: tabular-nums;
   }
   .earnings-summary time, .earnings-count, .receipt-description small { color: var(--zj-muted); }
-  .earnings-summary button.stat { height: auto; white-space: normal; }
-  .earnings-summary .amount { overflow-wrap: anywhere; }
   .positive { color: var(--zj-status-success-ink); }
   .negative { color: var(--zj-status-danger-ink); }
   .earnings-history.is-lg { --_dialog-width: 60rem; --art-size: 30px; }
@@ -426,9 +417,6 @@
   .earnings-view .earnings-quick, .earnings-view .earnings-today { --zj-panel-padding: 12px; }
 }
 @media (max-height: 810px) {
-  .earnings-view .earnings-summary.panorama { --zj-panel-padding: 9px 16px; }
-  .earnings-view .earnings-summary.panorama .summary-stats { margin-block-start: 4px; }
-  .earnings-view .earnings-summary.panorama .stat { padding-block: 1px; gap: 1px 7px; }
   .earnings-view .earnings-timing { --zj-panel-padding: 3px 10px; }
   .earnings-view .earnings-quick, .earnings-view .earnings-today { --zj-panel-padding: 8px 10px 6px; gap: 6px; }
   .earnings-view .earnings-item-grid { --tile-width: 38px; gap: 3px; }
@@ -438,13 +426,6 @@
 }
 @media (max-height: 695px) {
   @container earnings (min-width: 760px) {
-    .earnings-view .earnings-summary.panorama {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
-      align-items: center;
-      gap: 22px;
-    }
-    .earnings-view .earnings-summary.panorama::before { mask-image: linear-gradient(to right, #0002, #0003 82%, #000c); }
     .earnings-view .earnings-item-grid { --tile-width: 37px; }
     .earnings-view .earnings-item { --art-size: 25px; }
     .earnings-view .earnings-item-main { padding-block-start: 2px; }
@@ -453,8 +434,6 @@
     .earnings-view .quick-catalog h3 { line-height: 15px; margin-block-end: 2px; }
     .earnings-view .earnings-item-main.is-variable { padding-block: 3px; }
     .earnings-view .earnings-item-grid { row-gap: 2px; }
-    .earnings-view .earnings-summary .summary-head { display: grid; gap: 3px; }
-    .earnings-view .earnings-summary.panorama .summary-stats { margin: 0; }
   }
 }
 @media (prefers-reduced-motion: no-preference) {

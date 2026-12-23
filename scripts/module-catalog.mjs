@@ -119,7 +119,7 @@ export const moduleCatalog = [
     files: ['fantasy-tools'], consumers: ['fantasy.recognition'], checks: ['web:fantasy.tools', 'web:fantasy.recognition'],
   }),
   fantasy('fantasy.navigation', '导航与工具箱', ['tools/ToolDirectory.vue', '/src/app/pages.ts'], '页面接线跑完整前端，核对账本默认入口。', { consumers: ['shell'], checks: ['web:fantasy.navigation', 'web:fantasy.resources'] }),
-  fantasy('fantasy.overview', '总览', ['overview/', '/src/shared/sortable-grid.ts'], '验证今日账本与计时、七日趋势、经营周期、月度复盘、库存、角色与目标跳转和快捷入口排序。', { files: ['overview'] }),
+  fantasy('fantasy.overview', '总览', ['overview/', 'FantasySummary.vue'], '验证主题总览卡、今日账本与计时、七日双轴趋势、经营周期、近期经营属性预览、库存及角色与目标跳转。', { files: ['overview'] }),
   fantasy('fantasy.characters', '角色档案', ['characters/', '/src/shared/sortable-grid.ts'], '角色数据规则联测目标、养成计算、账本关联与经营流水归属。', {
     files: ['characters'], docs: ['docs/modules/fantasy-character-data.md'], consumers: ['fantasy.goals', 'fantasy.growth', 'fantasy.earnings', 'fantasy.economy'],
   }),

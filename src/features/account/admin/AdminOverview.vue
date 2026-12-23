@@ -109,7 +109,7 @@ void refresh()
 </template>
 
 <style scoped>
-.overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; container-type: inline-size; font-size: var(--zj-text-control); }
+.overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--zj-page-gap); container-type: inline-size; font-size: var(--zj-text-control); }
 .metrics, .columns { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .columns { grid-template-columns: minmax(0, 1.65fr) minmax(250px, 1fr); }
 .metric { --zj-metric-number-size: 34px; display: grid; gap: 6px; position: relative; }

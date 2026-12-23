@@ -567,13 +567,13 @@ async function openLink(url: string) {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--zj-page-gap);
   min-inline-size: 0;
   min-block-size: 0;
   container-type: inline-size;
 }
-.notes-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
-.notes-heading :deep(.heading-copy) { display: flex; align-items: center; gap: var(--zj-heading-gap, 8px); align-self: center; }
+.notes-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.notes-heading :deep(.heading-copy) { display: flex; align-items: center; gap: var(--zj-heading-gap, 8px); }
 .notes-heading :deep(.heading-title) {
   min-inline-size: 0; max-inline-size: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }

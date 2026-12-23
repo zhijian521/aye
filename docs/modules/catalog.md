@@ -353,10 +353,10 @@
 ## fantasy.overview · 总览
 
 - [docs/modules/fantasy.md](fantasy.md)
-- 入口 · [src/features/fantasy-assistant/overview/](../../src/features/fantasy-assistant/overview) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts)
+- 入口 · [src/features/fantasy-assistant/overview/](../../src/features/fantasy-assistant/overview) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue)
 - 快测 · [tests/overview.spec.ts](../../tests/overview.spec.ts) · `@fantasy.overview`
 - 指定模块验证 · `web:fantasy.overview`
-- 验证今日账本与计时、七日趋势、经营周期、月度复盘、库存、角色与目标跳转和快捷入口排序。
+- 验证主题总览卡、今日账本与计时、七日双轴趋势、经营周期、近期经营属性预览、库存及角色与目标跳转。
 
 ## fantasy.characters · 角色档案
 

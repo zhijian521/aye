@@ -133,8 +133,8 @@ const outcome = computed(() => {
 </template>
 
 <style scoped>
-.growth-page, .growth-single { display: grid; gap: 12px; }
-.growth-page { container: growth / inline-size; }
+.growth-single { display: grid; gap: 12px; }
+.growth-page { display: grid; gap: var(--zj-page-gap); container: growth / inline-size; }
 .growth-directory { display: grid; justify-items: start; gap: var(--zj-space-md); }
 .growth-picker { display: grid; justify-items: start; gap: 4px 12px; min-inline-size: 0; max-inline-size: 100%; align-items: center; }
 .growth-picker > span { color: var(--zj-muted); font-size: var(--zj-text-caption, 12px); }

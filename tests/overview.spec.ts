@@ -3,7 +3,8 @@ import { minimumViewport } from './fixtures/desktop-viewport'
 
 import type { EarningsEntry, PointCardMonth } from '../src/contracts/earnings'
 import { today } from '../src/features/fantasy-assistant/earnings/earnings-ledger'
-import { buildOverview, buildRecentWeek, recentOverviewRanges } from '../src/features/fantasy-assistant/overview/overview'
+import { trendScale } from '../src/features/fantasy-assistant/overview/trend-scale'
+import { buildRecentWeek, recentOverviewRanges } from '../src/features/fantasy-assistant/overview/overview'
 
 const entries: EarningsEntry[] = [
   { id: 'a', occurredOn: '2024-02-01', direction: 'income', amountCoins: 1200, note: '' },
@@ -16,15 +17,17 @@ const cards: PointCardMonth = { roles: [{ id: 'r', name: '少侠' }], unitCoins:
   { id: 's3', roleId: 'r', occurredOn: '2024-03-01', startedAt: 86400, seconds: null, unitCoins: 50, costCoins: null },
 ] }
 
-test('overview uses calendar-day signed results and keeps estimates out of actual expenses', () => {
-  const result = buildOverview(entries, cards, '2024-02')
-  expect(result.days).toHaveLength(29)
-  expect(result.days[0]).toEqual({ day: 1, income: 1200n, expense: 0n, net: 1200n })
-  expect(result.days[23].net).toBe(-1500n)
-  expect(result.totals).toEqual({ count: 2, incomeCoins: 1200n, expenseCoins: 1500n, netCoins: -300n })
-  expect(result.estimatedCoins).toBe(300n)
-  expect(result.completeSessions).toBe(1)
-  expect(result.active).toBe(1)
+test('trend axes keep zero and integer marks even for mixed, empty and fractional series', () => {
+  for (const values of [[0], [0.01, 2.4], [-12345, 500], [1, -1], [-1, -3], [1.7e9, -1]]) {
+    const axis = trendScale(values)
+    expect(axis.ticks).toContain(0)
+    expect(axis.ticks.every(Number.isInteger)).toBe(true)
+    expect(new Set(axis.ticks).size).toBe(5)
+    for (const value of values) {
+      expect(axis.y(value)).toBeGreaterThanOrEqual(0)
+      expect(axis.y(value)).toBeLessThanOrEqual(100)
+    }
+  }
 })
 
 test('recent statistics use seven calendar days and clamp the previous month without duplicating sessions', () => {
@@ -42,7 +45,7 @@ test('recent statistics use seven calendar days and clamp the previous month wit
   expect(withExpense.days[3]).toMatchObject({ day: purchase.occurredOn, quick: -1500n, net: -1500n })
 })
 
-test('overview displays signed chart values, keyboard-readable data, and links to the ledger', async ({ page }) => {
+test('overview combines three trends and previews only uniquely matched character assets', async ({ page }) => {
   let failGoals = false
   let linked = false
   const monthReads = new Map<string, number>()
@@ -54,11 +57,16 @@ test('overview displays signed chart values, keyboard-readable data, and links t
     }
     if (command === 'list_earnings_month') return [...entries, ...recent].filter(({ occurredOn }) => occurredOn.startsWith(payload?.month ?? ''))
     if (command === 'list_point_cards') return linked ? { ...cards, roleLinks: [{ roleId: 'r', characterId: 'r' }] } : cards
-    if (command === 'list_account_entries' && payload?.month === '2024-02') return [
-      { currency: 'cny', direction: 'income', amount: 1005, fee: 50 },
-      { currency: 'coin', direction: 'expense', amount: 390, fee: 0 },
+    if (command === 'list_account_entries' && payload?.month === today().slice(0, 7)) return [
+      { id: 'a', name: '飞龙在天', category: '装备交易', characterId: 'r', day: today(), currency: 'cny', direction: 'income', amount: 1005, fee: 50 },
+      { id: 'b', name: '小青', category: '召唤兽交易', day: today(), currency: 'coin', direction: 'expense', amount: 390, fee: 0 },
+      { id: 'c', name: '重名', category: '召唤兽交易', day: today(), currency: 'coin', direction: 'expense', amount: 50, fee: 0 },
+      { id: 'd', name: '飞龙在天', category: '装备交易', characterId: 'other', day: today(), currency: 'coin', direction: 'expense', amount: 90, fee: 0 },
     ]
-    if (command === 'list_characters') return [{ draft: { id: 'r', level: 100, name: '少侠' } }]
+    if (command === 'list_characters') return [{ draft: { id: 'r', level: 100, name: '少侠',
+      equipment: [{ slot: 'weapon', name: '飞龙在天', details: '特技：水清诀' }],
+      pets: [{ name: '小青', details: '成长：1.250', portrait: 'pet-2001', skills: ['夜战'] }, { name: '重名' }, { name: '重名' }],
+    } }]
     if (command === 'list_goals' && failGoals) throw new Error('goals unavailable')
     if (command === 'list_goals') return [{ draft: { kind: 'character', metric: null, memberIds: ['r'], target: 100 } }]
     return []
@@ -91,12 +99,12 @@ test('overview displays signed chart values, keyboard-readable data, and links t
   await entry.press('ArrowRight')
   await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '总览' }).press('Enter')
   const view = page.getByRole('region', { name: '总览', exact: true })
-  for (const region of ['近一周', '经营收支', '快捷操作', '收益趋势', '我的队伍']) {
+  for (const region of ['近一周', '经营收支', '收益趋势', '我的队伍']) {
     await expect(view.getByRole('region', { name: region, exact: true })).toBeVisible()
   }
-  const monthPicker = view.getByLabel('统计月份', { exact: true })
   const currentMonth = today().slice(0, 7)
-  await expect(view.getByRole('region', { name: '近一周' }).getByRole('radiogroup').getByText('速记净额')).toBeVisible()
+  await expect(view.getByRole('region', { name: '快捷操作' })).toHaveCount(0)
+  await expect(view.getByRole('button', { name: /配置入口|月度复盘|重新读取|七日明细/ })).toHaveCount(0)
   const period = view.getByRole('radiogroup', { name: '经营周期' })
   await period.getByRole('radio', { name: '今日' }).press('ArrowRight')
   await expect(period.getByRole('radio', { name: '近一个月' })).toBeChecked()
@@ -106,59 +114,41 @@ test('overview displays signed chart values, keyboard-readable data, and links t
     expect(monthReads.get(key)).toBe((previousReads.get(key) ?? 0) + 1)
   }
   const chart = view.getByRole('region', { name: '收益趋势', exact: true })
-  await expect(chart.getByRole('button', { name: today() + ' · -100 币' })).toBeVisible()
-  const yesterday = chart.getByRole('button', { name: today(-1) + ' · 100 币' })
+  await expect(chart.getByRole('radiogroup')).toHaveCount(0)
+  await expect(chart.locator('.plot path')).toHaveCount(3)
+  await expect(chart.locator('.legend span')).toHaveText(['账本净额', '速记净额', '时长'])
+  await expect(chart.getByRole('button', { name: today() + ' · 账本净额 -100 币 · 速记净额 -100 币 · 时长 00:00:00' })).toBeVisible()
+  const yesterday = chart.getByRole('button', { name: today(-1) + ' · 账本净额 100 币' })
   await yesterday.press('Enter')
   await expect(yesterday).toHaveAttribute('aria-pressed', 'true')
-  const trend = chart.getByRole('radiogroup')
-  await trend.getByRole('radio', { name: '账本净额' }).press('ArrowRight')
-  await expect(trend.getByRole('radio', { name: '速记净额' })).toBeChecked()
-  await trend.getByRole('radio', { name: '速记净额' }).press('ArrowRight')
-  await expect(trend.getByRole('radio', { name: '时长' })).toBeChecked()
-  await chart.getByRole('button', { name: '七日明细' }).press('Enter')
-  await expect(page.getByRole('dialog', { name: '七日明细' }).getByRole('row', { name: today() + ' -100 币 -100 币 00:00 0 币' })).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(chart.getByRole('button', { name: '七日明细' })).toBeFocused()
+  await expect(yesterday).toHaveAttribute('aria-pressed', 'false')
   await expect(view.getByRole('region', { name: '养成进度' })).toContainText('1 个角色 · 1 / 1 项目标达标')
-  const review = view.getByRole('button', { name: '月度复盘' })
-  await review.press('Enter')
-  const report = page.getByRole('dialog', { name: '月度复盘' })
-  await monthPicker.fill('2024-02')
-  const metrics = report.getByRole('region', { name: '月度经营汇总' })
-  await expect(metrics.getByText('-300 币')).toBeVisible()
-  await expect(metrics.getByText('300 币', { exact: true })).toBeVisible()
-  await expect(report.getByRole('region', { name: '点卡口径' })).toContainText('不从实际净收益中扣除')
-  const account = report.getByRole('region', { name: '经营收支' })
-  await expect(account.getByRole('row', { name: '人民币 ¥9.55 ¥0.00 ¥9.55' })).toBeVisible()
-  await expect(account.getByRole('row', { name: '梦幻币 0 币 390 币 -390 币' })).toBeVisible()
-  await report.getByText('查看每日收支明细').press('Enter')
-  await expect(report.getByRole('row', { name: '24 日 0 1,500 -1,500' })).toBeVisible()
+  const tiles = view.getByRole('region', { name: '近期经营' }).locator('.transactions button')
+  await expect(tiles).toHaveCount(4)
+  await expect(tiles.first()).toContainText('+¥9.55')
+  await expect(tiles.first().locator('img')).toHaveAttribute('src', /game\/icons/)
+  await expect(tiles.nth(1).locator('img')).toHaveAttribute('src', /pet-portrait/)
+  for (const index of [2, 3]) await expect(tiles.nth(index).locator('img')).not.toHaveAttribute('src', /game\/icons/)
+  const tip = view.getByRole('tooltip')
+  await tiles.first().hover()
+  await expect(tip).toContainText('水清诀')
+  await page.mouse.move(1, 1)
+  await expect(tip).toHaveCount(0)
+  await tiles.first().focus()
+  await page.keyboard.press('Tab')
+  await expect(tip).toContainText('夜战')
+  await expect(tip).toContainText('1.250')
+  await page.keyboard.press('Escape')
+  await expect(tip).toHaveCount(0)
   expect(await view.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
-  await view.getByLabel('统计月份', { exact: true }).fill('2024-04')
-  await expect(view.getByText('本月尚无账目。')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(review).toBeFocused()
-  await view.getByRole('button', { name: '配置入口' }).press('Enter')
-  const config = page.getByRole('dialog', { name: '配置入口' })
-  await config.getByRole('switch', { name: '物价行情' }).press('Space')
-  await config.getByRole('button', { name: '保存', exact: true }).press('Enter')
-  await expect(view.getByRole('button', { name: '物价行情', exact: true })).toBeVisible()
-  await view.getByRole('button', { name: '打开收益账本' }).click()
-  await expect(page.getByRole('region', { name: '收益账本', exact: true })).toBeVisible()
-  await entry.press('ArrowRight')
-  await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '总览' }).press('Enter')
-  await review.press('Enter')
-  await expect(monthPicker).toHaveValue('2024-04')
-  await expect(report.getByText('本月尚无账目。')).toBeVisible()
-  await page.keyboard.press('Escape')
   failGoals = true
-  await view.getByRole('button', { name: '重新读取' }).click()
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect(view.getByText('无法读取角色或目标进度。')).toBeVisible()
   await expect(view.getByRole('region', { name: '我的队伍' }).getByRole('button', { name: '少侠' })).toBeVisible()
-  await expect(view.getByRole('button', { name: '物价行情', exact: true })).toBeVisible()
   linked = true
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect(view.getByRole('region', { name: '我的队伍' }).getByText('在线', { exact: true })).toBeVisible()
-  await review.press('Enter')
-  await expect(monthPicker).toHaveValue('2024-04')
+  await tiles.first().press('Enter')
+  await expect(page.getByRole('region', { name: '经营收支', exact: true }).getByRole('heading', { name: '经营收支' })).toBeVisible()
 })

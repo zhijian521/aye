@@ -391,8 +391,8 @@ watch([accountHistory, historyMonth, historyPeriod], () => {
 </template>
 
 <style scoped>
-.economy-page, .economy-form, .economy-fields { display: grid; gap: 12px; min-width: 0; }
-.economy-page { container: economy / inline-size; }
+.economy-form, .economy-fields { display: grid; gap: 12px; min-width: 0; }
+.economy-page { display: grid; gap: var(--zj-page-gap); min-width: 0; container: economy / inline-size; }
 .economy-actions p { color: var(--zj-status-success-ink); }
 .economy-fields { margin: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
 .trade { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -406,6 +406,6 @@ watch([accountHistory, historyMonth, historyPeriod], () => {
 .economy-actions { justify-content: flex-end; align-items: center; }
 .economy-actions p { margin-inline-end: auto; }
 @media (max-height: 720px) {
-  .economy-page, .economy-form, .economy-fields { gap: 8px; }
+  .economy-form, .economy-fields { gap: 8px; }
 }
 </style>

@@ -412,7 +412,7 @@ function focusBoard() {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--zj-page-gap);
   min-inline-size: 0;
   min-block-size: 0;
 }
@@ -420,7 +420,7 @@ function focusBoard() {
 /* Reserve the standard button's space during search without changing its padding or width. */
 .todo-create-action[inert] { visibility: hidden; }
 .todo-view-content { display: flex; flex: 1; flex-direction: column; gap: 12px; min-block-size: 0; min-inline-size: 0; }
-.todo-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-block-end: 8px; }
+.todo-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-block-end: calc(var(--zj-space-xl) - var(--zj-page-gap)); }
 .todo-search { position: relative; flex: 0 0 min(100%, 14rem); min-inline-size: 0; }
 /* Keep the field width and right edge fixed when the clear affordance appears. */
 .todo-search.has-query > .todo-search-field { padding-inline-end: 34px; }

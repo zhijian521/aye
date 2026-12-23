@@ -1,4 +1,4 @@
-.mh-tool, .mh-tool-panel, .mh-tool-stack { display: grid; gap: 12px; }
+.mh-tool-panel, .mh-tool-stack { display: grid; gap: 12px; }
 .mh-tool > *, .mh-tool-panel > * { min-inline-size: 0; }
 .mh-tool-panel { padding: 16px; overflow-wrap: anywhere; }
 .mh-tool-stack--compact { gap: 4px; }
@@ -21,7 +21,7 @@
 .mh-tool-card h3, .mh-tool-group-title { margin: 0; font-size: var(--zj-text-section, 15px); font-weight: 400; }
 .mh-tool-group-title small { margin-inline-start: 5px; color: var(--zj-muted); }
 .mh-tool-split { display: grid; gap: 12px; align-items: start; }
-.mh-tool { container: tools / inline-size; }
+.mh-tool { display: grid; gap: var(--zj-page-gap); container: tools / inline-size; }
 @container tools (min-width: 640px) {
   .mh-tool-split { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }

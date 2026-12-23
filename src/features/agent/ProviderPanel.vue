@@ -570,8 +570,7 @@ async function run(action: 'test' | 'models' | 'save') {
 </template>
 
 <style scoped>
-.agent-provider { --provider-gap: 14px; grid-column: 1 / -1; min-inline-size: 0; display: grid; gap: var(--provider-gap); overflow-wrap: anywhere; }
-.provider-heading { margin-block-end: calc(var(--zj-space-xl) - var(--provider-gap)); }
+.agent-provider { grid-column: 1 / -1; min-inline-size: 0; display: grid; gap: var(--zj-page-gap); overflow-wrap: anywhere; }
 .provider-heading :deep(.heading-copy) { flex-basis: max-content; }
 .provider-card { display: grid; gap: 12px; container-type: inline-size; }
 .key-row, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

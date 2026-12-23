@@ -270,7 +270,7 @@ async function choose() {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
   align-items: start;
-  gap: 20px;
+  gap: var(--zj-page-gap) var(--zj-space-xl);
   max-inline-size: 76rem;
 }
 .agent-workspace:not(.agent-settings) { --zj-panel-padding: clamp(16px, 3vw, 24px); }
@@ -289,22 +289,20 @@ async function choose() {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--zj-space-sm);
-  margin-block-end: var(--zj-space-lg);
-  min-block-size: var(--zj-control-height-sm);
+  margin-block-end: var(--zj-page-gap);
+  min-block-size: var(--zj-control-height);
 }
 .project-empty { display: flex; justify-content: center; padding-block: var(--zj-space-xl); }
-.agent-toolbar h1 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--zj-text-body); font-weight: 400; }
+.agent-toolbar h1 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--zj-text-heading); font-weight: 400; line-height: 1.25; }
 .crumb { display: flex; min-inline-size: 0; align-items: center; gap: 6px; }
 .crumb .zj-button { max-inline-size: 40%; overflow: hidden; color: var(--zj-muted); }
 :global(.sidebar-open .agent-toolbar .create) { display: none; }
 .header-actions { justify-self: end; display: flex; gap: 4px; }
 @media (max-width: 900px) {
-  .agent-toolbar { grid-template-columns: minmax(0, 1fr) auto; margin-block-end: 10px; }
-  .agent-toolbar h1 { text-align: center; font-size: var(--zj-text-control); }
+  .agent-toolbar h1 { text-align: center; }
 }
 .agent-settings {
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--zj-space-xl);
   min-inline-size: 0;
   max-inline-size: 68rem;
   margin-inline: auto;

@@ -9,6 +9,39 @@ function componentPreview(page: Page, name: string) {
   return page.getByRole('region', { name: `${name} · 交互预览`, exact: true })
 }
 
+test('page heading keeps the first panel in place with or without actions', { tag: '@components' }, async ({ page }) => {
+  await useDesktopShell(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await openComponentGallery(page, 'Enter')
+  await page.getByRole('searchbox', { name: '搜索组件' }).fill('PageHeading')
+  await page.getByRole('navigation', { name: '组件分类' }).getByRole('button', { name: 'PageHeading', exact: true }).press('Enter')
+  const preview = componentPreview(page, '页面标题 · PageHeading')
+  const toggle = preview.getByRole('switch', { name: '显示右侧操作' })
+  const action = preview.getByRole('button', { name: /显示说明|隐藏说明/ })
+  const measure = () => preview.locator('.page-example').evaluate(el => {
+    const heading = el.querySelector('.page-heading')!.getBoundingClientRect()
+    const title = el.querySelector('h2')!.getBoundingClientRect()
+    const panel = el.querySelector('.surface-panel')!.getBoundingClientRect()
+    return { height: heading.height, title: title.top - heading.top, gap: panel.top - heading.bottom }
+  })
+  await expect(action).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  for (const size of [compactViewport, minimumViewport]) {
+    await page.setViewportSize(size)
+    const before = await measure()
+    expect(before).toMatchObject({ height: 34, gap: size.height <= 700 ? 8 : 12 })
+    await toggle.press('Space')
+    await expect(toggle).toBeFocused()
+    await expect(action).toHaveCount(0)
+    expect(await measure()).toEqual(before)
+    await toggle.press('Space')
+    await action.press('Enter')
+    await expect(action).toBeFocused()
+    expect(await measure()).toEqual(before)
+  }
+})
+
 test('the reusable modal traps focus, blocks implicit dismissal when locked and restores its opener', { tag: '@components' }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')

@@ -26,6 +26,12 @@ export function metricIcon(row: Pick<CharacterMetric, 'group' | 'name'>) {
 
 export const petIcon = (pet: Pick<CharacterAsset, 'portrait'>) => pet.portrait ? portraits.get(pet.portrait)?.image : undefined
 export const petSkillIcon = (name: string) => petSkillImages.get(name)
+export function assetIcon(group: 'equipment' | 'pets', asset: CharacterAsset) {
+  if (group === 'pets') return petIcon(asset) ?? petPortraitIcons.find(entry => entry.name === asset.name)?.image
+  const slot = gearSlots.find(s => s.name === equipmentSlot(asset))
+  return slot ? equipmentIcon(slot, asset) : equipmentIcons.find(entry => entry.name === asset.name)?.image
+}
+
 export function equipmentSlot(asset: CharacterAsset) {
   if (asset.slot && slotLabels[asset.slot]) return slotLabels[asset.slot]
   // 上次验收导入的玉魄部位在详情里，读取它不改写档案。

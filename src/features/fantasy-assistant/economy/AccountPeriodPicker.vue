@@ -23,5 +23,6 @@ const choices = computed(() => [
 <style scoped>
 .period { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .month { width: 174px; }
+.month :deep(.zj-field-control) { min-block-size: var(--zj-control-height); }
 .month :deep(.zj-field-label) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>

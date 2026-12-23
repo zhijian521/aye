@@ -47,7 +47,7 @@
 
 ## 字体与背景
 
-- 界面使用 `--zj-font`，默认沿用 Nunito Variable、Zhijian Rounded SC 和系统回退字体。**字重统一 400**，用字号、行高、色彩和留白区分层级。说明、控件、正文、分区标题依次使用 `--zj-text-caption`、`--zj-text-control`、`--zj-text-body`、`--zj-text-section`，默认 12、13、14、15 px。页标题用 `PageHeading`。
+- 界面使用 `--zj-font`，默认沿用 Nunito Variable、Zhijian Rounded SC 和系统回退字体。**字重统一 400**，用字号、行高、色彩和留白区分层级。说明、控件、正文、分区标题依次使用 `--zj-text-caption`、`--zj-text-control`、`--zj-text-body`、`--zj-text-section`，默认 12、13、14、15 px。新页面按[页面标题与正文间距](../design-system.md#页面标题与正文间距)使用 `PageHeading` 和 `--zj-page-gap`，复查有无右侧操作时的对齐。
 - `--zj-text-fine` 用于细注，默认 11 px。副标题、标题、页标题用 `--zj-text-subtitle`、`--zj-text-title` 和 `--zj-text-heading`，默认 16、17、18 px。界面正文支持 12–18 px，其他级别随正文变化，细注和说明下限 11 px，控件下限 12 px。字号变大时允许换行和局部滚动，避免固定高度截字。
 - 界面可用圆体或系统黑体。选「阅读宋体」只改笔记和对话的阅读字体 `--zj-reading-font`。笔记正文 `--zj-reading-size` 比界面正文大 1 px，Agent 回复沿用界面正文字号。两处共用 `--zj-reading-leading`，默认 1.75，可调 1.3–2.1。代码保留等宽和独立行高。品牌字、图标、图表刻度、紧凑日期标记与大号指标按用途独立定尺寸。字体资源遵守[离线字体约定](../design-system.md#离线字体资产)。
 - 首页优先使用 `--aye-home-finish`，缺省沿用 `--aye-canvas-finish`。内容页只取后者，缺省显示画布底色。大幅插画限首页。笔记、对话和密集表格要有稳定的阅读底色。装饰层不拦截点击或遮盖焦点，关闭装饰后仍有足够层次。

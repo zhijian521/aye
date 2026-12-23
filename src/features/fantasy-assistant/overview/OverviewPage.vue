@@ -1,34 +1,32 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, onUnmounted, ref, shallowRef } from 'vue'
 
 import type { CharacterDraft, CharacterStore } from '../../../contracts/characters'
 import type { AccountEntry, Currency, EconomyStore } from '../../../contracts/economy'
 import type { GoalStore } from '../../../contracts/goals'
-import type { EarningsEntry, EarningsStore, PointCardMonth } from '../../../contracts/earnings'
+import type { EarningsStore } from '../../../contracts/earnings'
 import { activeLocale, t } from '../../../localization'
-import { CalendarIcon, ChevronRightIcon, NotebookIcon, RefreshIcon, TargetIcon, UserIcon, WalletIcon } from '../../../ui/icons'
+import { ChevronRightIcon, NotebookIcon, TargetIcon, UserIcon, WalletIcon } from '../../../ui/icons'
 import { clockLabel, ledgerCoins, summarizeOnlineDay } from '../earnings/ledger-report'
 import { schoolEmblems } from '../game-asset-catalog'
 import timeIcon from '../economy/icons/daily.svg'
 import OverviewTrend from './OverviewTrend.vue'
-import { Button, DataTable, DateTimeField, Dialog, Disclosure, EmptyState, IconButton, PageHeading, SegmentedControl, SurfacePanel, vTooltip } from '../../../ui'
-import { isEarningsMonth, ledgerErrorMessage, numberFormat, today } from '../earnings/earnings-ledger'
+import { Button, EmptyState, IconButton, PageHeading, SegmentedControl, SurfacePanel, vTooltip } from '../../../ui'
+import { numberFormat, today } from '../earnings/earnings-ledger'
 import goldIcon from '../goals/icons/money.svg'
-import marketIcon from '../economy/icons/bazaar.svg'
+import yuanIcon from '../economy/icons/yuan.svg'
 import stockIcon from '../economy/icons/goods.svg'
 import { preference } from '../preferences'
-import OverviewShortcuts from './OverviewShortcuts.vue'
+import FantasySummary from '../FantasySummary.vue'
+import RecentTransactions from './RecentTransactions.vue'
 import { readAccounts } from '../economy/automatic'
 import { accountTotals, formatMoney } from '../economy/money'
 import { goalProgress } from '../goals/progress'
-import { buildOverview, buildRecentWeek, recentOverviewRanges } from './overview'
+import { buildRecentWeek, recentOverviewRanges } from './overview'
 
-const props = defineProps<{ initialMonth?: string; store?: EarningsStore; economy?: EconomyStore; goals?: GoalStore; characters?: CharacterStore }>()
-const emit = defineEmits<{ visit: [page: string, id?: string]; month: [month: string]; openAccounts: []; openGoals: []; openCharacters: [] }>()
-const month = ref(props.initialMonth || today().slice(0, 7))
+const props = defineProps<{ store?: EarningsStore; economy?: EconomyStore; goals?: GoalStore; characters?: CharacterStore }>()
+const emit = defineEmits<{ visit: [page: string, id?: string]; openAccounts: []; openGoals: []; openCharacters: [] }>()
 const automatic = preference('automatic')
-const includeCharges = automatic && preference('bill')
-const reviewing = ref(false)
 const range = ref('today')
 const day = ref(today())
 const dateLabel = computed(() => new Intl.DateTimeFormat(activeLocale.value, {
@@ -38,7 +36,6 @@ const todayTime = shallowRef<ReturnType<typeof summarizeOnlineDay>>()
 const latest = computed(() => week.value?.days.at(-1))
 const coin = (amount: bigint) => formatMoney(amount, 'coin')
 const currencyName = (currency: Currency) => t(currency === 'coin' ? 'fantasy.market.coin' : 'fantasy.market.cny')
-watch(month, value => { if (isEarningsMonth(value)) emit('month', value) })
 const inventory = shallowRef<{ kinds: number; quantity: number }>()
 const stockError = ref(false)
 const recent = shallowRef<AccountEntry[]>([])
@@ -48,31 +45,16 @@ let stockSequence = 0
 async function refreshStock() {
   if (!props.economy) return
   const id = ++stockSequence
-  stockError.value = false
   try {
     const rows = await props.economy.listStock()
-    if (id === stockSequence) inventory.value = { kinds: rows.filter(r => r.quantity).length, quantity: rows.reduce((n, r) => n + r.quantity, 0) }
+    if (id !== stockSequence) return
+    stockError.value = false
+    inventory.value = { kinds: rows.filter(r => r.quantity).length, quantity: rows.reduce((n, r) => n + r.quantity, 0) }
   } catch { if (id === stockSequence) stockError.value = true }
 }
-const loaded = shallowRef<ReturnType<typeof buildOverview>>()
-const account = shallowRef<ReturnType<typeof accountTotals>>()
-const dailyColumns = computed(() => [{ key: 'day', label: t('fantasy.desk.date') }, { key: 'income', label: t('fantasy.desk.incomeCoins'), numeric: true }, { key: 'expense', label: t('fantasy.desk.expenseCoins'), numeric: true }, { key: 'net', label: t('fantasy.desk.netCoins'), numeric: true }])
-const accountColumns = computed(() => [{ key: 'currency', label: t('fantasy.desk.currency') }, { key: 'income', label: t('fantasy.desk.afterFee'), numeric: true }, { key: 'expense', label: t('fantasy.desk.expense'), numeric: true }, { key: 'net', label: t('fantasy.desk.net'), numeric: true }])
-const dailyRows = computed(() => (loaded.value?.days ?? []).map(row => ({ id: row.day, cells: {
-  day: t('fantasy.desk.day', { n: row.day }), income: numberFormat.format(row.income), expense: numberFormat.format(row.expense), net: numberFormat.format(row.net),
-} })))
-const accountRows = computed(() => {
-  const totals = account.value
-  if (!totals) return []
-  return (['coin', 'cny'] as const).map(currency => {
-    const { income, expense } = totals[currency]
-    return { id: currency, cells: { currency: currencyName(currency), income: formatMoney(income, currency), expense: formatMoney(expense, currency), net: formatMoney(income - expense, currency) } }
-  })
-})
 const growth = shallowRef<{ total: number; complete: number; characters: number; activeGoals: { id: string; name: string; percent: number }[] }>()
 const roster = shallowRef<CharacterDraft[]>()
 const rosterError = ref(false)
-const characterNames = computed(() => new Map((roster.value ?? []).map(row => [row.id, row.name])))
 const week = shallowRef<ReturnType<typeof buildRecentWeek>>()
 const recentAccount = shallowRef<ReturnType<typeof accountTotals>>()
 const balances = computed(() => {
@@ -96,67 +78,7 @@ const rosterByServer = computed(() => {
   }
   return groups
 })
-const accountError = ref(false)
 const growthError = ref(false)
-const loading = ref(false)
-const warning = ref('')
-let sequence = 0
-const ledgerReads = new Map<string, Promise<[readonly EarningsEntry[], PointCardMonth]>>()
-const accountReads = new Map<string, Promise<AccountEntry[]>>()
-
-function readMonth<T>(pending: Map<string, Promise<T>>, key: string, read: () => Promise<T>) {
-  const existing = pending.get(key)
-  if (existing) return existing
-  // 周、月统计共用同一次在途读取；完成后不缓存，重新读取能看到最新落账。
-  const request = read().finally(() => pending.delete(key))
-  pending.set(key, request)
-  return request
-}
-
-const metrics = computed(() => {
-  if (!loaded.value) return []
-  const { totals, estimatedCoins } = loaded.value
-  return [
-    { label: t('fantasy.desk.gross'), value: totals.incomeCoins },
-    { label: t('fantasy.desk.spent'), value: totals.expenseCoins },
-    { label: t('fantasy.desk.earned'), value: totals.netCoins },
-    { label: t('fantasy.desk.estimate'), value: estimatedCoins },
-  ]
-})
-
-async function refresh(quiet = false) {
-  const value = month.value
-  const request = ++sequence
-  if (!quiet) {
-    loaded.value = account.value = undefined
-    accountError.value = false
-    warning.value = ''
-    loading.value = false
-  }
-  const { store, economy } = props
-  if (!store || !isEarningsMonth(value)) return
-  loading.value = !quiet
-  if (economy) void readMonth(accountReads, value, () => readAccounts(economy, value)).then((rows) => {
-    if (request === sequence) {
-      account.value = accountTotals(rows)
-      accountError.value = false
-    }
-  }).catch(() => { if (request === sequence) accountError.value = true })
-  try {
-    const [entries, cards] = await readMonth(ledgerReads, value, () => Promise.all([store.listMonth(value), store.listPointCards(value)]))
-    if (request === sequence) {
-      loaded.value = buildOverview(entries, cards, value)
-      warning.value = ''
-    }
-  } catch (error) {
-    if (request === sequence) {
-      loaded.value = undefined
-      warning.value = ledgerErrorMessage(error) || t('fantasy.desk.monthError')
-    }
-  } finally {
-    if (request === sequence) loading.value = false
-  }
-}
 
 let recentSequence = 0
 function refreshRecent() {
@@ -167,7 +89,7 @@ function refreshRecent() {
   const { dates, monthFrom, to } = recentOverviewRanges(day.value)
   const currentMonth = to.slice(0, 7)
   const weekMonths = [...new Set([dates[0].slice(0, 7), currentMonth])]
-  void Promise.all(weekMonths.map((key) => readMonth(ledgerReads, key, () => Promise.all([store.listMonth(key), store.listPointCards(key)])))).then((rows) => {
+  void Promise.all(weekMonths.map((key) => Promise.all([store.listMonth(key), store.listPointCards(key)] as const))).then((rows) => {
     if (request !== recentSequence) return
     recentWarning.value = ''
     const cards = rows[rows.length - 1][1]
@@ -178,7 +100,7 @@ function refreshRecent() {
     week.value = buildRecentWeek(rows.flatMap(([entries]) => entries), rows.map(([, cards]) => cards), dates)
   }).catch(() => { if (request === recentSequence) { week.value = undefined; recentWarning.value = t('fantasy.desk.weekError') } })
   const economy = props.economy
-  if (economy) void Promise.all([monthFrom.slice(0, 7), currentMonth].map((key) => readMonth(accountReads, key, () => readAccounts(economy, key)))).then((rows) => {
+  if (economy) void Promise.all([monthFrom.slice(0, 7), currentMonth].map((key) => readAccounts(economy, key))).then((rows) => {
     if (request !== recentSequence) return
     const entries = rows.flat().filter(({ day }) => day >= monthFrom && day <= to).sort((a, b) => b.day.localeCompare(a.day))
     recentAccountError.value = false
@@ -192,10 +114,12 @@ let growthSequence = 0
 async function refreshGrowth() {
   if (!props.characters) return
   const request = ++growthSequence
-  rosterError.value = growthError.value = false
   // 队伍可独立展示，只有目标进度需要同时拿到档案和目标。
   const profilesRead = props.characters.list().then(profiles => {
-    if (request === growthSequence) roster.value = profiles.map(({ draft }) => draft)
+    if (request === growthSequence) {
+      rosterError.value = false
+      roster.value = profiles.map(({ draft }) => draft)
+    }
     return profiles
   }).catch(error => {
     if (request === growthSequence) rosterError.value = true
@@ -206,6 +130,7 @@ async function refreshGrowth() {
     if (request !== growthSequence || !records) return
     const activeGoals = records.map(record => goalProgress(record, profiles)).filter(g => !g.completed)
       .map(({ record: { draft }, percent }) => ({ id: draft.id, name: draft.name, percent }))
+    growthError.value = false
     growth.value = { total: records.length, characters: profiles.length, complete: records.length - activeGoals.length, activeGoals }
   } catch {
     if (request === growthSequence) {
@@ -216,83 +141,53 @@ async function refreshGrowth() {
 }
 
 function reload() {
-  if (reviewing.value) void refresh()
+  if (document.hidden || !props.store) return
   void refreshGrowth()
   refreshRecent()
   void refreshStock()
 }
-
-const monthScale = computed(() => {
-  const values = loaded.value?.days.map(row => row.net) ?? []
-  const high = values.reduce((a, b) => a > b ? a : b, 0n)
-  const low = values.reduce((a, b) => a < b ? a : b, 0n)
-  const scale = (value: bigint) => 100 * Number(value) / Number(high - low || 1n)
-  const zero = scale(high)
-  return {
-    zero,
-    bar: (net: bigint) => ({
-      top: zero + '%', height: Math.abs(scale(net)) + '%', transform: net > 0n ? 'translateY(-100%)' : 'none',
-    }),
-  }
-})
-
-// 自动上线与结算可在其他页面发生。只在总览可见时更新，保留面板和展开的明细。
-function updateTime() {
-  if (document.hidden || loading.value || !props.store) return
-  if (reviewing.value && month.value === today().slice(0, 7)) void refresh(true)
-  refreshRecent()
-}
-const timer = window.setInterval(updateTime, 30000)
-document.addEventListener('visibilitychange', updateTime)
+const timer = window.setInterval(reload, 30000)
+document.addEventListener('visibilitychange', reload)
 onUnmounted(() => {
   window.clearInterval(timer)
-  document.removeEventListener('visibilitychange', updateTime)
+  document.removeEventListener('visibilitychange', reload)
 })
 
-watch([month, reviewing], () => { if (reviewing.value) void refresh() })
-void refreshGrowth()
-refreshRecent()
-void refreshStock()
+reload()
 </script>
 
 <template>
   <div class="overview-page">
-    <PageHeading :title="t('nav.overview')" :description="store ? dateLabel : undefined">
-      <template v-if="store" #actions>
-        <OverviewShortcuts @visit="id => emit('visit', id)" />
-        <IconButton :icon="RefreshIcon" :label="t('fantasy.desk.refresh')" v-tooltip="t('fantasy.desk.refresh')" @click="reload" />
-        <Button @click="reviewing = true" aria-haspopup="dialog">
-          <template #icon><CalendarIcon class="zj-icon" /></template>{{ t('fantasy.panorama.review') }}
-        </Button>
-      </template>
-    </PageHeading>
+    <PageHeading :title="t('nav.overview')" :description="store ? dateLabel : undefined" />
     <SurfacePanel v-if="!store" class="fantasy-panel">
       <EmptyState :title="t('fantasy.desk.desktop')" :description="t('fantasy.desk.desktopHint')" />
     </SurfacePanel>
     <template v-else>
-      <SurfacePanel class="panorama fantasy-panel">
-        <div class="stat">
-          <img :src="goldIcon" alt="" />
-          <span>{{ t('fantasy.panorama.net') }}</span>
-          <strong v-tooltip="latest ? coin(latest.net) : undefined">{{ latest ? ledgerCoins(latest.net) : '—' }}</strong>
-          <small>{{ latest ? t('fantasy.panorama.dailyCount', { n: latest.count }) : '—' }}</small>
+      <FantasySummary class="overview-summary">
+        <div class="summary-stats">
+          <div class="stat">
+            <img :src="goldIcon" alt="" />
+            <span>{{ t('fantasy.panorama.net') }}</span>
+            <span class="amount" v-tooltip="latest ? coin(latest.net) : undefined">{{ latest ? ledgerCoins(latest.net) : '—' }}</span>
+            <small>{{ latest ? t('fantasy.panorama.dailyCount', { n: latest.count }) : '—' }}</small>
+          </div>
+          <div class="stat">
+            <img :src="timeIcon" alt="" />
+            <span>{{ t('fantasy.panorama.todayTime') }}</span>
+            <span class="amount">{{ week && todayTime ? clockLabel(todayTime.seconds) : '—' }}</span>
+            <small>{{ week && todayTime ? t('fantasy.desk.estimate') + ' ' + ledgerCoins(todayTime.cost) : '—' }}</small>
+          </div>
+          <div class="stat">
+            <img :src="stockIcon" alt="" />
+            <span>{{ t('fantasy.desk.stock') }}</span>
+            <Button v-if="stockError" size="sm" @click="refreshStock">{{ t('common.retry') }}</Button>
+            <template v-else>
+              <span class="amount">{{ inventory ? t('fantasy.panorama.items', { n: numberFormat.format(inventory.quantity) }) : '—' }}</span>
+              <small>{{ inventory ? t('fantasy.panorama.types', { n: inventory.kinds }) : '—' }}</small>
+            </template>
+          </div>
         </div>
-        <div class="stat">
-          <img :src="timeIcon" alt="" />
-          <span>{{ t('fantasy.panorama.todayTime') }}</span>
-          <strong>{{ week && todayTime ? clockLabel(todayTime.seconds) : '—' }}</strong>
-          <small>{{ week && todayTime ? t('fantasy.desk.estimate') + ' ' + ledgerCoins(todayTime.cost) : '—' }}</small>
-        </div>
-        <div class="stat">
-          <img :src="stockIcon" alt="" />
-          <span>{{ t('fantasy.desk.stock') }}</span>
-          <Button v-if="stockError" size="sm" @click="refreshStock">{{ t('common.retry') }}</Button>
-          <template v-else>
-            <strong>{{ inventory ? t('fantasy.panorama.items', { n: numberFormat.format(inventory.quantity) }) : '—' }}</strong>
-            <small>{{ inventory ? t('fantasy.panorama.types', { n: inventory.kinds }) : '—' }}</small>
-          </template>
-        </div>
-      </SurfacePanel>
+      </FantasySummary>
       <div class="dashboard">
         <SurfacePanel as="section" class="fantasy-panel trend-panel" :aria-label="t('fantasy.desk.trend')">
           <p v-if="recentWarning" role="alert">{{ recentWarning }}</p>
@@ -311,7 +206,7 @@ void refreshStock()
           <template v-else>
             <div v-for="{ currency, income, expense, volume, share } in balances" :key="currency" class="balance">
               <div class="currency">
-                <img :src="currency === 'coin' ? goldIcon : marketIcon" alt="" />
+                <img :src="currency === 'coin' ? goldIcon : yuanIcon" alt="" />
                 <span>{{ currencyName(currency) }}</span><small>{{ t('fantasy.desk.net') }}</small>
                 <strong :class="{ loss: expense > income }">{{ formatMoney(income - expense, currency) }}</strong>
               </div>
@@ -366,64 +261,12 @@ void refreshStock()
           <p v-else role="status">{{ t('fantasy.desk.loadingGoals') }}</p>
         </SurfacePanel>
       </div>
-      <SurfacePanel v-if="recent.length && !recentAccountError" as="section" class="recent fantasy-panel">
+      <SurfacePanel v-if="recent.length && !recentAccountError" as="section" class="recent fantasy-panel" :aria-label="t('fantasy.desk.recent')">
         <header><h2><NotebookIcon class="zj-icon" />{{ t('fantasy.desk.recent') }}</h2>
           <Button size="sm" variant="ghost" @click="emit('openAccounts')">{{ t('fantasy.panorama.viewAll') }} →</Button>
         </header>
-        <div class="transactions">
-          <div v-for="entry in recent" :key="entry.id">
-            <small>{{ entry.day.slice(5).replace('-', '/') }}</small>
-            <span class="name" v-tooltip="entry.name">{{ entry.name }}
-              <small v-if="entry.characterId && !rosterError">{{ characterNames.get(entry.characterId) }}</small>
-            </span>
-            <span :class="entry.direction === 'income' ? 'online' : 'loss'">{{ entry.direction === 'income' ? '+' : '−' }}{{ formatMoney(entry.amount - entry.fee, entry.currency) }}</span>
-          </div>
-        </div>
+        <RecentTransactions :entries="recent" :roster="rosterError ? [] : roster ?? []" @open="emit('openAccounts')" />
       </SurfacePanel>
-      <Dialog v-model:open="reviewing" size="lg" class="review" :title="t('fantasy.panorama.review')" :close-label="t('common.closeDialog')">
-        <div class="overview-controls">
-          <DateTimeField :label="t('fantasy.desk.picker')" v-model="month" type="month" />
-          <IconButton :icon="RefreshIcon" :loading="loading" :label="t('fantasy.desk.refresh')" @click="reload" />
-        </div>
-        <p v-if="warning" role="alert">{{ warning }}</p>
-        <p v-else-if="loading" role="status">{{ t('fantasy.desk.loadingData') }}</p>
-        <p v-else-if="!isEarningsMonth(month)">{{ t('fantasy.desk.invalid') }}</p>
-        <template v-if="loaded">
-          <section class="month-metrics" :aria-label="t('fantasy.desk.summary')">
-            <SurfacePanel v-for="metric in metrics" :key="metric.label" class="month-metric fantasy-panel" variant="quiet">
-              <p>{{ metric.label }}</p><p>{{ coin(metric.value) }}</p>
-            </SurfacePanel>
-          </section>
-          <SurfacePanel as="section" class="month-section fantasy-panel" variant="quiet" :aria-label="t('fantasy.desk.dailyChart')">
-            <h2>{{ t('fantasy.desk.daily') }}</h2>
-            <p v-if="!loaded.totals.count">{{ t('fantasy.desk.noData') }}</p>
-            <template v-else>
-              <p>{{ t('fantasy.desk.axis', { n: loaded.totals.count }) }}</p>
-              <div class="review-chart">
-                <div class="baseline" :style="{ top: monthScale.zero + '%' }"></div>
-                <div v-for="row in loaded.days" :key="row.day" class="bar" v-tooltip="t('fantasy.desk.day', { n: row.day }) + ' · ' + coin(row.net)">
-                  <i v-if="row.net" :class="{ loss: row.net < 0n }" :style="monthScale.bar(row.net)"></i>
-                  <small v-if="row.day === 1 || row.day % 5 === 0">{{ row.day }}</small>
-                </div>
-              </div>
-              <Disclosure :summary="t('fantasy.desk.dailyLink')">
-                <DataTable :label="t('fantasy.desk.table')" :columns="dailyColumns" :rows="dailyRows" />
-              </Disclosure>
-            </template>
-          </SurfacePanel>
-          <SurfacePanel as="section" variant="quiet" class="month-section fantasy-panel" :aria-label="t('fantasy.desk.timePolicy')">
-            <h2>{{ t('fantasy.desk.policy') }}</h2>
-            <p>{{ t('fantasy.desk.sessions', { complete: loaded.completeSessions, active: loaded.active }) }}
-              {{ t(includeCharges ? 'fantasy.desk.counted' : 'fantasy.desk.notCounted') }}</p>
-          </SurfacePanel>
-        </template>
-        <SurfacePanel v-if="economy && isEarningsMonth(month)" as="section" class="month-section fantasy-panel" variant="quiet" :aria-label="t('nav.accounts')">
-          <div class="overview-controls"><h2>{{ t('nav.accounts') }}</h2><Button @click="reviewing = false; emit('openAccounts')">{{ t('fantasy.desk.openBook') }}</Button></div>
-          <p v-if="accountError" role="alert">{{ t('fantasy.desk.accountError') }}</p>
-          <p v-else-if="!account" role="status">{{ t('fantasy.desk.loadingBook') }}</p>
-          <DataTable v-else :label="t('fantasy.desk.rows')" :columns="accountColumns" :rows="accountRows" />
-        </SurfacePanel>
-      </Dialog>
     </template>
   </div>
 </template>
@@ -432,7 +275,7 @@ void refreshStock()
 .overview-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--zj-page-gap);
   container: overview / inline-size;
   --gain: var(--zj-status-success-ink);
   --loss: var(--zj-status-danger-ink);
@@ -441,32 +284,13 @@ void refreshStock()
   overflow-wrap: anywhere;
 }
 .overview-page :deep(.heading-copy) { flex-basis: auto; }
-.overview-page :deep(.heading-actions) { align-items: center; }
-.panorama {
-  display: grid;
-  grid-template-columns: 1.12fr 1fr 1fr;
-  align-items: center;
-  --zj-panel-padding: clamp(16px, 2.3cqi, 32px) 30% clamp(16px, 2.3cqi, 32px) 2.6cqi;
-  isolation: isolate;
-  overflow: hidden;
-}
-.panorama::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: url('../earnings/waterfront.svg') no-repeat right center / 100% 100%;
-  mask-image: linear-gradient(95deg, #0003, #0002 52%, #0004 65%, black 79%);
-}
-.stat { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 1.2cqi; font-size: var(--zj-text-control); }
-.stat + .stat { padding-inline-start: 2cqi; border-inline-start: 1px solid var(--zj-border); }
-.stat img { aspect-ratio: 1; object-fit: contain; grid-row: span 3; align-self: center; width: clamp(32px, 4cqi, 48px); }
-.stat strong { font-size: clamp(20px, 2.5cqi, 32px); line-height: 1.25; }
+.overview-summary { --summary-art: url('./highlands.svg'); --summary-width: clamp(600px, 72cqi, 880px); }
+.overview-summary .summary-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 strong, h2 { font-weight: 400; }
 small, .amounts { font-size: var(--zj-text-caption); color: var(--zj-muted); }
 h2, p { margin: 0; }
 .dashboard { display: grid; gap: 12px; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
-.dashboard header, .recent header, h2, .currency, .amounts, .overview-controls {
+.dashboard header, .recent header, h2, .currency, .amounts {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -479,7 +303,6 @@ h2 { font-size: var(--zj-text-section); }
 .accounts header :deep(.segment-face) { padding-inline: 8px; }
 .goal-heading h2 { flex: none; }
 .goal-heading small { line-height: 1.25; }
-.name small { margin-left: 5px; }
 .accounts header h2 { margin-inline-end: auto; }
 .accounts header > :last-child { margin-inline-start: 0; }
 .currency img { width: 24px; height: 24px; object-fit: contain; }
@@ -491,7 +314,7 @@ h2 { font-size: var(--zj-text-section); }
 .amounts { justify-content: space-between; }
 .amounts span::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--gain); margin: 0 5px 2px 0; }
 .amounts span + span::before { background: var(--loss); }
-.members, .targets, .transactions { display: grid; gap: 4px; margin-top: 8px; }
+.members, .targets { display: grid; gap: 4px; margin-top: 8px; }
 .members, .targets { max-height: 180px; overflow: auto; scrollbar-width: thin; }
 .members { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
 .member, .targets button {
@@ -519,46 +342,20 @@ h2 { font-size: var(--zj-text-section); }
 .targets i { grid-column: 1 / -1; }
 .targets b { background: var(--zj-status-warning-ink); }
 .empty { margin: 12px auto 4px; display: flex; }
-.transactions { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
-.transactions > div { display: flex; align-items: baseline; gap: 10px; padding: 6px 0; border-top: 1px solid var(--zj-border); }
-.transactions small { flex: none; }
-.name { flex: 1; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-.month-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.month-metric p + p { font-size: 18px; margin-top: 5px; }
-.month-section, .month-metric { margin-top: 12px; }
-.month-section { display: grid; gap: 8px; }
-.overview-controls { align-items: end; justify-content: space-between; }
 @container overview (max-width: 810px) {
-  .panorama { padding-inline-end: 23%; }
-  .panorama::before { mask-image: linear-gradient(95deg, #0002 65%, black 90%); }
   .dashboard { grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); }
   .dashboard > section { padding: 11px; }
 }
 @container overview (max-width: 705px) {
-  .dashboard, .transactions { grid-template-columns: minmax(0, 1fr); }
-  .panorama { padding-inline-end: 3%; }
-  .panorama::before { opacity: .28; }
-  .stat img { display: none; }
-  .stat { grid-template-columns: minmax(0, 1fr); }
-  .month-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dashboard { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-height: 700px) {
-  .overview-page { gap: 9px; --zj-panel-padding: 9px 13px; }
+  .overview-page { --zj-panel-padding: 9px 13px; }
   .dashboard { gap: 9px; }
-  .panorama { padding-block: 12px; }
-  .stat { row-gap: 1px; }
   .member { padding: 4px 6px; row-gap: 0; }
   .members, .targets { max-height: 143px; gap: 3px; margin-top: 4px; }
   .targets button { padding-block: 4px; gap: 6px; }
   .avatar { width: 31px; height: 31px; }
   .dashboard header { min-height: 28px; }
 }
-@media (forced-colors: active) { .panorama::before { display: none; } }
-.review-chart { display: flex; position: relative; height: clamp(70px, 14vh, 165px); margin: 4px 0 22px; }
-.baseline { position: absolute; width: 100%; border-top: 1px solid var(--zj-border); }
-.bar { flex: 1; position: relative; }
-.bar:hover { background: var(--zj-control-track); }
-.bar i { position: absolute; inset-inline: 20%; background: var(--gain); min-height: 1px; border-radius: 3px; }
-.bar i.loss { background: var(--loss); }
-.bar small { position: absolute; top: calc(100% + 3px); width: 100%; text-align: center; }
 </style>

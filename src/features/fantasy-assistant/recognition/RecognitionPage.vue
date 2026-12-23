@@ -87,7 +87,7 @@ function editText() {
 </template>
 
 <style scoped>
-.recognition-page { display: grid; gap: 12px; container: recognition / inline-size; }
+.recognition-page { display: grid; gap: var(--zj-page-gap); container: recognition / inline-size; }
 .recognition-page > * { min-inline-size: 0; }
 .recognition-tools { display: grid; gap: 12px; }
 .recognition-panel { display: grid; gap: var(--zj-space-md); overflow-wrap: anywhere; }

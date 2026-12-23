@@ -55,7 +55,7 @@
   "components.MetricCard.label": "指标卡片",
   "components.OverviewPattern.detail": "用工作流示例演示指标、时间分布、状态列表与待处理队列如何组合。",
   "components.OverviewPattern.label": "总览样板",
-  "components.PageHeading.detail": "组合标题、说明和右侧操作，可按页面层级使用不同级别的标题。",
+  "components.PageHeading.detail": "单行标题栏至少高 34 px。标题、说明和操作垂直居中，空间不足时允许换行。",
   "components.PageHeading.label": "页面标题",
   "components.Pagination.detail": "翻页箭头复用图标按钮，当前页用深灰底板标记。支持默认和小尺寸，总页数未知时只展示可到达的页码。",
   "components.Pagination.label": "分页",

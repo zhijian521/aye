@@ -94,6 +94,8 @@ const metricComparison = computed<MetricComparison>(() => {
 })
 const loadingPreview = ref(true)
 const actionExpanded = ref(false)
+const headingActions = ref(true)
+const headingDescription = ref(true)
 const demoDialogOpen = ref(false)
 const demoViewportDialogOpen = ref(false)
 const demoDialogLocked = ref(false)
@@ -215,9 +217,20 @@ function selectRailDemo(id: string) {
         <div class="badge-samples"><CountBadge :count="0" /><CountBadge :count="count" /><CountBadge :count="128" /></div>
         <label class="demo-control">{{ t('components.demo.badgeInput') }}<input v-model.number="count" class="zj-field-control count-input" type="number" inputmode="numeric" min="0" /></label>
       </div>
-      <PageHeading v-else-if="entry.id === 'PageHeading'" as="h2" :title="t('components.demo.projectOverview')">
-        <template #description>{{ t('components.demo.projectHint') }}</template>
-      </PageHeading>
+      <div v-else-if="entry.id === 'PageHeading'" class="page-example">
+        <PageHeading as="h2" :title="t('components.demo.projectOverview')"
+          :description="headingDescription ? t('components.demo.projectHint') : undefined">
+          <template v-if="headingActions" #actions>
+            <Button @click="headingDescription = !headingDescription">
+              {{ t(headingDescription ? 'components.demo.hideDescription' : 'components.demo.showDescription') }}
+            </Button>
+          </template>
+        </PageHeading>
+        <SurfacePanel variant="raised">
+          <Switch v-model="headingActions" :label="t('components.demo.showHeadingActions')"
+            :description="t('components.demo.headingSpacing')" />
+        </SurfacePanel>
+      </div>
       <div v-else-if="entry.id === 'Dialog'">
         <div class="example-fields">
           <Button variant="primary" @click="demoDialogOpen = true">{{ t('components.demo.openDialog') }}</Button>
@@ -295,6 +308,15 @@ message.show('{{ t('components.demo.exampleDeleted') }}', { tone: 'success', act
 // {{ t('components.demo.mountInTemplate') }} &lt;MessageHost :queue="reminders" placement="top-end" /&gt;
 const reminders = createMessageQueue()
 reminders.show('{{ t('components.pattern.alarmMessage') }}', { duration: 30_000 })</code></pre>
+      <pre v-else-if="entry.id === 'PageHeading'"><code>import { PageHeading, SurfacePanel } from 'zhijian-ui'
+import 'zhijian-ui/style.css'
+
+&lt;div class="page"&gt;
+  &lt;PageHeading :title="title" :description="description" /&gt;
+  &lt;SurfacePanel variant="raised"&gt;…&lt;/SurfacePanel&gt;
+&lt;/div&gt;
+
+.page { display: grid; gap: var(--zj-page-gap); }</code></pre>
       <pre v-else-if="isIconExample"><code>import { IconButton, ZhijianIcons } from 'zhijian-ui'
 import 'zhijian-ui/style.css'
 
@@ -314,6 +336,7 @@ import 'zhijian-ui/style.css'</code></pre>
 .gallery-label { margin: 0; color: var(--zj-ui-muted); font-size: var(--zj-text-caption, 12px); line-height: 1.4; }
 .component-preview { --zj-panel-padding: clamp(16px, 2vw, 24px); --zj-panel-radius: 14px; min-height: 166px; }
 .preview-label { padding-block-end: 12px; margin-block-end: 16px; border-block-end: 1px solid var(--zj-border); }
+.page-example { display: grid; gap: var(--zj-page-gap); }
 .finish-list { display: grid; gap: 12px; }
 .finish-label { font-size: var(--zj-text-caption, 12px); color: var(--zj-ui-muted); }
 .status-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

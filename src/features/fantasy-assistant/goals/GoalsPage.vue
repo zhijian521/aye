@@ -418,8 +418,9 @@ onBeforeUnmount(() => viewObserver?.disconnect())
 </template>
 
 <style scoped>
-.goals-page, .goal-list, .log-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.goals-page { container: goals / inline-size; }
+.goals-page, .goal-list, .log-form { display: grid; grid-template-columns: minmax(0, 1fr); }
+.goal-list, .log-form { gap: 14px; }
+.goals-page { gap: var(--zj-page-gap); container: goals / inline-size; }
 .goal-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(270px, 24cqi, 320px)), 1fr)); align-items: start; gap: 12px; }
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .filters { margin: 3px 0 1px; }

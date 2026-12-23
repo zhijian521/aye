@@ -279,8 +279,7 @@ async function saveChange() {
 </template>
 
 <style scoped>
-.admin-page { display: grid; gap: 16px; min-inline-size: 0; container-type: inline-size; }
-.admin-heading { min-block-size: var(--zj-control-height, 34px); }
+.admin-page { display: grid; gap: var(--zj-page-gap); min-inline-size: 0; container-type: inline-size; }
 /* 窄栏统一让说明占第二行，右上角的操作按钮不额外占行。 */
 @container (width < 360px) {
   .admin-heading {

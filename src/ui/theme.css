@@ -76,6 +76,7 @@
   --zj-space-xs: 4px;
   --zj-space-sm: 8px;
   --zj-space-md: 12px;
+  --zj-page-gap: var(--zj-space-md);
   --zj-space-lg: 16px;
   --zj-space-xl: 20px;
   --zj-text-fine: 11px;
@@ -115,6 +116,10 @@
   color: var(--zj-ink);
   font-size: var(--zj-text-body);
   line-height: 1.35;
+}
+
+@media (max-height: 700px) {
+  .zhijian-ui { --zj-page-gap: var(--zj-space-sm); }
 }
 
 .zhijian-ui, .zhijian-ui *, .zhijian-ui *::before, .zhijian-ui *::after {

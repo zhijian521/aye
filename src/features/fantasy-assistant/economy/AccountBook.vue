@@ -4,11 +4,13 @@ import { computed, reactive, ref, watch } from 'vue'
 import type { AccountEntry, AccountPeriod, Currency } from '../../../contracts/economy'
 import { t } from '../../../localization'
 import { Button, IconButton, SearchField, SelectField, SurfacePanel, vTooltip } from '../../../ui'
+import FantasySummary from '../FantasySummary.vue'
+import ledger from '../goals/icons/tome.svg'
 import AccountAnalysis from './AccountAnalysis.vue'
 import { PencilIcon } from '../../../ui/icons'
 import { accountTotals, formatMoney } from './money'
 import gold from '../goals/icons/money.svg'
-import market from './icons/bazaar.svg'
+import yuan from './icons/yuan.svg'
 
 const props = defineProps<{
   entries: AccountEntry[]
@@ -35,7 +37,7 @@ function emptyFilters() {
 }
 const currencies = computed(() => [
   { value: 'coin', label: t('fantasy.market.coin'), icon: gold },
-  { value: 'cny', label: t('fantasy.market.cny'), icon: market },
+  { value: 'cny', label: t('fantasy.market.cny'), icon: yuan },
 ] as const)
 const roleNames = computed(() => new Map(props.roles.map(r => [r.value, r.label])))
 function roleName(row: AccountEntry) {
@@ -89,18 +91,25 @@ watch([filters, groupsOpen, () => props.period], () => list.value?.scrollTo({ to
 
 <template>
   <div class="account-book" :class="{ history }" :aria-busy="busy">
-    <section class="balances" :aria-label="t(period === 'month' ? 'fantasy.accounts.summary' : 'fantasy.accounts.periodTotals')">
-      <SurfacePanel v-for="{ value, label, icon } in currencies" :key="value" variant="raised" class="balance fantasy-panel">
-        <header><img :src="icon" alt="" />{{ label }} · {{ t('fantasy.accounts.net') }}
-          <strong :class="{ loss: net(value) < 0n }">{{ unavailable ? '—' : formatMoney(net(value), value) }}</strong>
-        </header>
-        <dl>
-          <div><dt>{{ t('fantasy.accounts.received') }}</dt><dd>{{ unavailable ? '—' : formatMoney(totals[value].income, value) }}</dd></div>
-          <div><dt>{{ t('fantasy.accounts.expense') }}</dt><dd>{{ unavailable ? '—' : formatMoney(totals[value].expense, value) }}</dd></div>
-          <div v-if="value === 'cny'"><dt>{{ t('fantasy.accounts.fee') }}</dt><dd>{{ unavailable ? '—' : formatMoney(totals[value].fee, value) }}</dd></div>
-        </dl>
-      </SurfacePanel>
-    </section>
+    <FantasySummary class="accounts-summary">
+      <section class="summary-stats" :aria-label="t(period === 'month' ? 'fantasy.accounts.summary' : 'fantasy.accounts.periodTotals')">
+        <div v-for="{ value, label, icon } in currencies" :key="value" class="stat">
+          <img :src="icon" alt="" />
+          <span>{{ label }} · {{ t('fantasy.accounts.net') }}</span>
+          <span class="amount" :class="{ loss: net(value) < 0n, incoming: net(value) > 0n }">{{ unavailable ? '—' : formatMoney(net(value), value) }}</span>
+          <small class="breakdown">
+            <span>{{ t('fantasy.accounts.received') }} <span>{{ unavailable ? '—' : formatMoney(totals[value].income, value) }}</span></span>
+            <span>{{ t('fantasy.accounts.expense') }} <span>{{ unavailable ? '—' : formatMoney(totals[value].expense, value) }}</span></span>
+          </small>
+        </div>
+        <div class="stat">
+          <img :src="ledger" alt="" />
+          <span>{{ t('fantasy.accounts.entries') }}</span>
+          <span class="amount">{{ unavailable ? '—' : t('fantasy.ledger.entries', { n: filtered.length }) }}</span>
+          <small>{{ t('fantasy.accounts.fee') }} {{ unavailable ? '—' : formatMoney(totals.cny.fee, 'cny') }}</small>
+        </div>
+      </section>
+    </FantasySummary>
     <slot :filtered="filtered" :missing="unavailable" />
     <SurfacePanel class="journal fantasy-panel" as="section" variant="raised" :aria-label="t('fantasy.accounts.entries')">
       <header>
@@ -157,17 +166,13 @@ watch([filters, groupsOpen, () => props.period], () => list.value?.scrollTo({ to
 
 <style scoped>
 .account-book { display: grid; gap: 12px; min-width: 0; font-variant-numeric: tabular-nums; font-size: var(--zj-text-control); }
-.balances { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.balance { --zj-panel-padding: 12px 16px; min-width: 0; overflow-wrap: anywhere; }
+.accounts-summary { --summary-art: url('./icons/harbor.svg'); --summary-width: clamp(670px, 77cqi, 1050px); }
+.accounts-summary .summary-stats { grid-template-columns: 3fr 3fr 2fr; }
+.history .accounts-summary::before { mask-image: linear-gradient(to right, transparent 48%, #0002 89%, #0009); }
+.breakdown { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.loss { color: var(--zj-status-danger-ink); }
 header, .channel-row div { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.balance img { width: 28px; height: 28px; object-fit: contain; }
-.balance strong { margin-inline-start: auto; color: var(--zj-status-success-ink); font-size: 1.3rem; font-weight: 400; }
-.balance .loss { color: var(--zj-status-danger-ink); }
-dl { display: flex; margin: 10px 0 0; }
-dl div { flex: 1; min-width: 0; }
-dl div + div { padding-inline-start: 12px; border-inline-start: 1px solid var(--zj-border); }
-dd { margin: 3px 0 0; }
-dt, small, time, .empty { color: var(--zj-ui-muted); font-size: var(--zj-text-caption); }
+small, time, .empty { color: var(--zj-ui-muted); font-size: var(--zj-text-caption); }
 .journal { --zj-panel-padding: 12px 16px; min-width: 0; }
 h2 { margin: 0; font-size: var(--zj-text-subtitle); font-weight: 400; }
 header .search-field { width: min(100%, 13rem); margin-inline-start: auto; }
@@ -185,10 +190,9 @@ li { display: grid; align-items: center; gap: 4px 12px; padding: 9px 0; border-t
 .channel-row { grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 1.5fr)); }
 .empty { text-align: center; margin: 22px 0; }
 @media (max-height: 720px) {
-  .account-book, .balances { gap: 8px; }
-  .balance, .journal { --zj-panel-padding: 8px 12px; }
-  dl, .filters { margin-block-start: 6px; }
-  .filters { margin-block-end: 6px; }
+  .account-book { gap: 8px; }
+  .journal { --zj-panel-padding: 8px 12px; }
+  .filters { margin-block: 6px; }
   li { padding-block: 6px; }
   .account-book:not(.history) ul { max-height: max(108px, 100dvh - 530px); }
 }

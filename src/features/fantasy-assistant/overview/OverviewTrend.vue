@@ -1,113 +1,131 @@
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
-import { t } from '../../../localization'
-import { DataTable, Dialog, IconButton, SegmentedControl, vTooltip } from '../../../ui'
-import { ChartLineIcon, NotebookIcon } from '../../../ui/icons'
+import { computed, ref } from 'vue'
+import { activeLocale, t } from '../../../localization'
+import { vTooltip } from '../../../ui'
+import { ChartLineIcon } from '../../../ui/icons'
 import { clockLabel, coinText, ledgerCoins } from '../earnings/ledger-report'
 import type { OverviewWeek } from './overview'
+import { trendScale } from './trend-scale'
 
 const props = defineProps<{ week: OverviewWeek }>()
-const fill = useId()
-const metric = ref('net')
-const details = ref(false)
 const hover = ref('')
 const pinned = ref('')
-const options = computed(() => [
-  { value: 'net', label: t('fantasy.panorama.revenue') },
-  { value: 'quick', label: t('fantasy.desk.quick') },
-  { value: 'seconds', label: t('fantasy.ledger.hours') },
-])
-const time = computed(() => metric.value === 'seconds')
-const value = (row: OverviewWeek['totals']) => time.value ? BigInt(row.seconds) : metric.value === 'quick' ? row.quick : row.net
-const format = (n: bigint, exact = false) => time.value ? clockLabel(Number(n)) : exact ? coinText(n) : ledgerCoins(n)
 const date = (day: string) => day.slice(5).replace('-', '/')
+const current = computed(() => props.week.days.find(row => row.day === (hover.value || pinned.value)))
+const empty = computed(() => !props.week.totals.count && !props.week.totals.seconds)
 const chart = computed(() => {
-  const values = props.week.days.map(value)
-  const min = values.reduce((a, b) => a < b ? a : b, 0n)
-  const max = values.reduce((a, b) => a > b ? a : b, 0n)
-  const y = (n: bigint) => max === min ? 91 : 8 + 83 * Number(max - n) / Number(max - min)
-  const points = props.week.days.map(({ day }, i) => ({ day, x: i * 100, y: y(values[i]), amount: values[i] }))
-  // 每段都停在两个端点范围内，避免曲线凭空产生峰谷。
-  const path = points.map((p, i) => i
-    ? 'C' + (p.x - 55) + ' ' + points[i - 1].y + ' ' + (p.x - 45) + ' ' + p.y + ' ' + p.x + ' ' + p.y
-    : 'M0 ' + p.y).join(' ')
-  const ticks = [...new Set([max, (max + min) / 2n, min])].filter((n, i, all) =>
-    i === 0 || i === all.length - 1 || (format(n) !== format(max) && format(n) !== format(min)))
-  return { points, path, zero: y(0n), ticks: ticks.map(n => ({ y: y(n), text: format(n) })) }
+  const days = props.week.days
+  const amounts = days.flatMap(row => [Number(row.net), Number(row.quick)])
+  const largest = Math.max(...amounts.map(Math.abs))
+  const units = activeLocale.value === 'en-US'
+    ? [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']] as const
+    : [[1e12, '万亿'], [1e8, '亿'], [1e4, '万']] as const
+  const [divisor, unit] = units.find(([n]) => largest >= n) ?? [1, t('fantasy.panorama.coins')]
+  const money = trendScale(amounts.map(n => n / divisor))
+  const hours = days.some(row => row.seconds >= 3600)
+  const seconds = hours ? 3600 : 60
+  const time = trendScale(days.map(row => row.seconds / seconds))
+  const ticks = money.ticks.map((value, index) => ({ value, duration: time.ticks[index], y: index * 25 }))
+  const series = [
+    { key: 'net', label: t('fantasy.panorama.revenue'), values: days.map(row => money.y(Number(row.net) / divisor)) },
+    { key: 'quick', label: t('fantasy.desk.quick'), values: days.map(row => money.y(Number(row.quick) / divisor)) },
+    { key: 'seconds', label: t('fantasy.ledger.hours'), values: days.map(row => time.y(row.seconds / seconds)) },
+  ] as const
+  return {
+    ticks, unit, timeUnit: t(hours ? 'fantasy.panorama.hours' : 'fantasy.panorama.minutes'),
+    lines: series.map(line => ({
+      ...line,
+      // 每段保持在两端数值之间，不引入额外峰谷。
+      path: line.values.map((y, i) => i
+        ? `C${i * 100 - 55} ${line.values[i - 1]} ${i * 100 - 45} ${y} ${i * 100} ${y}`
+        : 'M0 ' + y).join(' '),
+    })),
+  }
 })
-const current = computed(() => chart.value.points.find(p => p.day === (hover.value || pinned.value)) ?? chart.value.points.at(-1))
-const empty = computed(() => !(time.value ? props.week.totals.seconds : metric.value === 'quick' ? props.week.totals.quickCount : props.week.totals.count))
-const columns = computed(() => [{ key: 'day', label: t('fantasy.desk.date') }, ...options.value.map(o => ({ key: o.value, label: o.label, numeric: true })),
-  { key: 'cost', label: t('fantasy.desk.estimate'), numeric: true }])
-const rows = computed(() => props.week.days.map(row => ({ id: row.day, cells: {
-  day: row.day, net: coinText(row.net), quick: coinText(row.quick), seconds: clockLabel(row.seconds), cost: coinText(row.cost),
-} })))
+function description(row: OverviewWeek['days'][number]) {
+  return [row.day, ...chart.value.lines.map(({ label, key }) =>
+    label + ' ' + (key === 'seconds' ? clockLabel(row.seconds, true) : coinText(row[key])))].join(' · ')
+}
 </script>
 
 <template>
   <section class="trend" :aria-label="t('fantasy.desk.week')">
     <header>
       <h2><ChartLineIcon class="zj-icon" />{{ t('fantasy.desk.trend') }}</h2>
-      <SegmentedControl v-model="metric" :options="options" :label="t('fantasy.desk.trend')" />
-      <IconButton size="sm" :icon="NotebookIcon" :label="t('fantasy.panorama.weekly')" v-tooltip="t('fantasy.panorama.weekly')" @click="details = true" />
+      <span>{{ current ? date(current.day) : t('fantasy.panorama.week') }}</span>
     </header>
-    <div class="readout">
-      <span>{{ t('fantasy.panorama.week') }}</span>
-      <strong v-tooltip="format(value(week.totals), true)">{{ format(value(week.totals)) }}</strong>
-      <span v-if="current" class="point-label">{{ date(current.day) }}　{{ format(current.amount, true) }}</span>
+    <div class="legend">
+      <div v-for="line in chart.lines" :key="line.key" :class="line.key">
+        <span><i />{{ line.label }}</span>
+        <strong>{{ line.key === 'seconds' ? clockLabel((current ?? week.totals).seconds) : ledgerCoins((current ?? week.totals)[line.key]) }}</strong>
+      </div>
     </div>
     <div class="plot">
-      <div v-for="tick in chart.ticks" :key="tick.y" class="guide" :style="{ top: tick.y + '%' }"><span>{{ tick.text }}</span></div>
-      <div class="baseline" :style="{ top: chart.zero + '%' }"></div>
+      <div v-for="tick in chart.ticks" :key="tick.y" class="guide" :class="{ zero: !tick.value }" :style="{ top: tick.y + '%' }">
+        <span>{{ tick.value }}{{ !tick.y ? chart.unit : '' }}</span>
+        <span>{{ tick.duration }}{{ !tick.y ? chart.timeUnit : '' }}</span>
+      </div>
       <svg aria-hidden="true" viewBox="0 0 600 100" preserveAspectRatio="none">
-        <defs><linearGradient :id="fill" x1="0" x2="0" y1="0" y2="1">
-          <stop stop-color="currentColor" stop-opacity=".32" /><stop offset="1" stop-color="currentColor" stop-opacity=".025" />
-        </linearGradient></defs>
-        <path :d="chart.path + ' V' + chart.zero + ' H0 Z'" :fill="'url(#' + fill + ')'" />
-        <path :d="chart.path" fill="none" stroke="currentColor" stroke-width="2.2" vector-effect="non-scaling-stroke" />
+        <path v-for="line in chart.lines" :key="line.key" :class="line.key" :d="line.path"
+          fill="none" stroke-width="2" vector-effect="non-scaling-stroke" />
       </svg>
-      <p v-if="empty">{{ t(time ? 'fantasy.panorama.noTime' : metric === 'quick' ? 'fantasy.overview.noRecentTrades' : 'fantasy.panorama.empty') }}</p>
-      <button v-for="p in chart.points" :key="p.day" type="button" :style="{ left: p.x / 6 + '%' }"
-        :aria-pressed="pinned === p.day" :aria-label="t('fantasy.panorama.dateMetric', { day: p.day, value: format(p.amount, true) })"
-        :class="{ selected: p.day === current?.day, loss: p.amount < 0n }"
-        @mouseenter="hover = p.day" @mouseleave="hover = ''" @focus="hover = p.day" @blur="hover = ''"
-        @click="pinned = pinned === p.day ? '' : p.day">
-        <i :style="{ top: p.y + '%' }"></i><span>{{ date(p.day) }}</span>
+      <p v-if="empty">{{ t('fantasy.panorama.empty') }}</p>
+      <button v-for="(row, i) in week.days" :key="row.day" type="button" :style="{ left: i / 6 * 100 + '%' }"
+        :aria-pressed="pinned === row.day" :aria-label="description(row)" v-tooltip="description(row)"
+        :class="{ selected: row.day === current?.day }"
+        @mouseenter="hover = row.day" @mouseleave="hover = ''" @focus="hover = row.day" @blur="hover = ''"
+        @click="pinned = pinned === row.day ? '' : row.day" @keydown.esc="pinned = hover = ''">
+        <i v-for="line in chart.lines" :key="line.key" :class="line.key" :style="{ top: line.values[i] + '%' }" />
+        <span>{{ date(row.day) }}</span>
       </button>
     </div>
     <footer>
-      <span v-tooltip="t('fantasy.panorama.finished')">{{ t('fantasy.panorama.time') }}　{{ clockLabel(week.totals.seconds) }}</span>
-      <span>{{ t('fantasy.desk.estimate') }}　{{ ledgerCoins(week.totals.cost) }}</span>
+      <span>{{ t('fantasy.panorama.finished') }}</span>
+      <span>{{ t('fantasy.desk.estimate') }}　{{ ledgerCoins((current ?? week.totals).cost) }}</span>
     </footer>
-    <Dialog v-model:open="details" :title="t('fantasy.panorama.weekly')" size="lg" :description="t('fantasy.panorama.finished')" :close-label="t('common.closeDialog')">
-      <DataTable :label="t('fantasy.desk.weekDetail')" :columns="columns" :rows="rows" />
-    </Dialog>
   </section>
 </template>
 
 <style scoped>
-.trend { display: grid; grid-template-rows: auto auto 1fr auto; height: 100%; min-width: 0; gap: 8px; --line: var(--zj-status-success-ink); }
-header, h2, .readout, footer { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-h2 { margin: 0 auto 0 0; font-weight: 400; font-size: var(--zj-text-section); }
-.readout, footer, .plot { font-size: var(--zj-text-caption); color: var(--zj-muted); }
-strong { font-weight: 400; color: var(--zj-ink); font-size: 18px; }
-.point-label { margin-left: auto; }
-.plot { position: relative; min-height: clamp(94px, 15vh, 176px); margin: 0 24px 21px 54px; }
-.plot svg, .plot p { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--line); overflow: visible; }
-.plot p { margin: 0; display: grid; place-items: center; color: var(--zj-muted); }
-.guide, .baseline { position: absolute; width: 100%; border-top: 1px dashed var(--zj-border); }
-.guide span { position: absolute; right: calc(100% + 9px); translate: 0 -50%; max-width: 57px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-.baseline { border-top-style: solid; }
-.plot button { position: absolute; width: min(16.6%, 48px); height: 100%; translate: -50% 0; top: 0; padding: 0; border: 0; cursor: pointer; background: none; color: inherit; font: inherit; }
-.plot button span { white-space: nowrap; position: absolute; top: 100%; left: 50%; translate: -50% 0; }
-.plot button i { position: absolute; left: 50%; translate: -50% -50%; border-radius: 50%; width: 7px; height: 7px; background: var(--line); }
-.plot button.loss { --line: var(--zj-status-danger-ink); }
-.plot button.selected { color: var(--line); }
-.plot button.selected::before { content: ''; position: absolute; inset: 0 auto 9% 50%; border-left: 1px dashed currentColor; opacity: .52; }
-.plot button.selected i { width: 10px; height: 10px; border: 2px solid var(--zj-surface); box-shadow: 0 0 0 1px currentColor; }
-footer { justify-content: space-between; border-top: 1px solid var(--zj-border); padding-top: 9px; }
-@container overview (max-width: 840px) {
-  .trend :deep(.segment-face) { padding-inline: 6px; }
+.trend {
+  --time: var(--zj-status-warning-ink);
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  height: 100%;
+  min-width: 0;
+  gap: 10px;
+  font-size: var(--zj-text-caption);
+  color: var(--zj-muted);
+  font-variant-numeric: tabular-nums;
 }
-@media (max-height: 700px) { .plot { min-height: 78px; } .trend { gap: 4px; } }
+.net { --line: var(--zj-status-success-ink); }
+.quick { --line: var(--zj-focus); }
+.seconds { --line: var(--time); }
+header, h2, .legend span, footer { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+h2 { margin: 0 auto 0 0; color: var(--zj-ink); font-weight: 400; font-size: var(--zj-text-section); }
+.legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.legend i { width: 16px; border-top: 2px solid var(--line); }
+.quick i { border-top-style: dashed; }
+.seconds i { border-top-style: dotted; }
+strong { font-weight: 400; color: var(--zj-ink); font-size: var(--zj-text-heading); }
+.plot { position: relative; min-height: clamp(100px, 14vh, 168px); margin: 6px 41px 25px 48px; font-size: var(--zj-text-fine); }
+.plot svg, .plot p { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.plot p { margin: 0; display: grid; place-items: center; }
+path { stroke: var(--line); }
+path.quick { stroke-dasharray: 6 4; }
+path.seconds { stroke-dasharray: 1 4; stroke-linecap: round; }
+.guide { position: absolute; width: 100%; border-top: 1px dashed var(--zj-border); }
+.guide.zero { border-top-style: solid; }
+.guide span { position: absolute; right: calc(100% + 8px); translate: 0 -50%; white-space: nowrap; }
+.guide span + span { right: auto; left: calc(100% + 8px); color: var(--time); }
+.plot button { position: absolute; width: 16.66%; height: 100%; translate: -50% 0; top: 0; padding: 0; border: 0; cursor: pointer; background: none; color: inherit; font: inherit; }
+.plot button span { white-space: nowrap; position: absolute; top: calc(100% + 8px); left: 50%; translate: -50% 0; }
+.plot button i { position: absolute; left: 50%; translate: -50% -50%; border-radius: 50%; width: 8px; height: 8px; background: var(--line); }
+.plot button .quick { width: 6px; height: 6px; border-radius: 1px; }
+.plot button .seconds { width: 5px; height: 5px; border-radius: 0; rotate: 45deg; }
+.plot button.selected { color: var(--zj-ink); }
+.plot button.selected::before { content: ''; position: absolute; inset: 0 auto 0 50%; border-left: 1px dashed currentColor; opacity: .52; }
+.plot button.selected i { scale: 1.35; box-shadow: 0 0 0 1px var(--zj-surface); }
+footer { justify-content: space-between; border-top: 1px solid var(--zj-border); padding-top: 7px; }
+@media (max-height: 700px) { .plot { min-height: 88px; } .trend { gap: 6px; } }
 </style>

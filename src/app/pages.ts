@@ -448,7 +448,6 @@ export function createWorkspacePages({
     const timer = setInterval(capture, 60 * 60 * 1000)
     cleanup(() => clearInterval(timer))
   }, { immediate: true })
-  const overviewMonth = ref('')
   const destination = ref('')
   function visitFantasy(id: string, item = '') {
     fantasyPage.value = id
@@ -574,7 +573,6 @@ export function createWorkspacePages({
           economy: desktop ? desktopEconomy : undefined,
           goals: desktop ? desktopGoalStore : undefined,
           characters: desktop ? desktopCharacterStore : undefined,
-          initialMonth: overviewMonth.value, onMonth: value => { overviewMonth.value = value },
           onVisit: visitFantasy,
           onOpenAccounts: () => { fantasyPage.value = 'accounts' },
           onOpenGoals: () => { fantasyPage.value = 'goals' },

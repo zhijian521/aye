@@ -55,7 +55,7 @@
   "components.MetricCard.label": "Metric card",
   "components.OverviewPattern.detail": "A workflow example that combines metrics, time distribution, status and a queue.",
   "components.OverviewPattern.label": "Overview pattern",
-  "components.PageHeading.detail": "Combines the title, description and trailing actions. Choose a heading level to fit the page hierarchy.",
+  "components.PageHeading.detail": "A single row is at least 34 px high. The title, description and actions stay vertically centered and wrap when needed.",
   "components.PageHeading.label": "Page heading",
   "components.Pagination.detail": "Arrow buttons move between pages. The selected page has a dark finish. Without a total, only reachable pages are shown.",
   "components.Pagination.label": "Pagination",

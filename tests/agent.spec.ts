@@ -94,7 +94,11 @@ async function openEngine(page: Page, check: (reset: boolean) => Promise<AgentEn
 test('chat is the desktop entry and setup stays in the sidebar', { tag: ['@agent.chat', '@agent.sidebar'] }, async ({ page }) => {
   await openAgent(page, async () => installed)
   const panel = page.locator('.agent-chat')
-  await expect(page.getByRole('heading', { name: '新对话' })).toBeInViewport()
+  const heading = page.getByRole('heading', { name: '新对话' })
+  await expect(heading).toBeInViewport()
+  await expect(heading).toHaveCSS('font-size', '18px')
+  await expect(page.locator('.agent-toolbar')).toHaveCSS('min-height', '34px')
+  await expect(page.locator('.agent-toolbar')).toHaveCSS('margin-bottom', '12px')
   await expect(panel.getByRole('button', { name: '发送' })).toBeDisabled()
   await expect(panel).toContainText('请先在「供应商」中启用模型服务')
   await expect(panel.getByRole('button', { name: '配置模型服务' })).toHaveCount(0)

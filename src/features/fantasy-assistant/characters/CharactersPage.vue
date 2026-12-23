@@ -206,7 +206,7 @@ onMounted(load)
 </template>
 
 <style scoped>
-.character-page { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: 14px; container: character-page / inline-size; }
+.character-page { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: var(--zj-page-gap); container: character-page / inline-size; }
 .empty-page { align-self: center; margin-block: auto; }
 .character-grid { --character-card-width: 376px; flex: 1; min-block-size: 0; display: grid; grid-template-columns: repeat(auto-fill, min(100%, var(--character-card-width))); align-content: start; gap: 14px; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 2px 4px 8px; }
 .character-grid::-webkit-scrollbar { display: none; width: 0; height: 0; }

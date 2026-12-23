@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowReactive, useTemplateRef, watch } from 'vue'
 
 import { bookmarkUrl } from '../../contracts/bookmarks'
 import type { Bookmark, BookmarkChange } from '../../contracts/bookmarks'
@@ -73,14 +73,19 @@ function confirmShortcuts() {
   editing.value = false
 }
 const recent = computed(() => props.notes.slice(0, 6))
-const excerpts = ref<NoteExcerpt[]>([])
-watch([recent, () => props.session], async ([notes], _, cleanup) => {
+// 窗口恢复时会重读目录，按正文版本复用最近六篇的摘要，避免先清空再显示。
+const excerptsByHash = shallowReactive(new Map<string, NoteExcerpt>())
+const excerpts = computed(() => recent.value.map(note => note.hash ? excerptsByHash.get(note.hash) : undefined))
+watch([recent, () => props.session], async ([notes, session], [, previousSession], cleanup) => {
+  if (session !== previousSession) excerptsByHash.clear()
+  const hashes = new Set(notes.flatMap(note => note.hash ? [note.hash] : []))
+  for (const hash of excerptsByHash.keys()) if (!hashes.has(hash)) excerptsByHash.delete(hash)
+  const missing = [...hashes].filter(hash => !excerptsByHash.has(hash))
+  if (!missing.length) return
   let current = true
   cleanup(() => { current = false })
-  excerpts.value = []
-  if (!notes.length) return
-  const lines = await props.readNoteExcerpts(notes.map(item => item.hash ?? '')).catch(() => [])
-  if (current) excerpts.value = lines
+  const lines = await props.readNoteExcerpts(missing).catch(() => [])
+  if (current) lines.forEach((line, index) => excerptsByHash.set(missing[index], line))
 }, { immediate: true })
 const completed = computed(() => props.tasks.filter(taskChecked).length)
 const projectColors = computed(() => {

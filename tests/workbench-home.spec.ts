@@ -578,7 +578,7 @@ test('home scrolls through all pending and completed tasks for today', { tag: ['
   await expect(tasks.last()).toBeFocused()
 })
 
-test('home shows the six most recent notes in three rows with keyboard and wheel access', { tag: ['@home', '@home-notes'] }, async ({ page }) => {
+async function openHomeWithNotes(page: Page) {
   await useDesktopShell(page)
   await page.goto('/')
   await expect(home(page).locator('.notes-card .card-empty')).toBeVisible()
@@ -590,23 +590,29 @@ test('home shows the six most recent notes in three rows with keyboard and wheel
     }
     return { entry, text }
   })
-  await page.evaluate(notes => new Promise<void>((resolve, reject) => {
+  const write = (generation: number) => page.evaluate(({ notes, generation }) => new Promise<void>((resolve, reject) => {
     const open = indexedDB.open('aye.notes', 1)
     open.onerror = () => reject(open.error)
     open.onsuccess = () => {
       const db = open.result
       const tx = db.transaction(['library', 'bodies'], 'readwrite')
-      tx.objectStore('library').put({ generation: 1, entries: notes.map(note => note.entry) }, 'current')
+      tx.objectStore('library').put({ generation, entries: notes.map(note => note.entry) }, 'current')
       for (const { entry, text } of notes) tx.objectStore('bodies').put(text, entry.hash)
       tx.oncomplete = () => { db.close(); resolve() }
       tx.onabort = () => { db.close(); reject(tx.error) }
     }
-  }), [...notes].reverse())
+  }), { notes: [...notes].reverse(), generation })
+  await write(1)
   await page.reload()
   const list = home(page).getByRole('region', { name: '最近笔记' }).getByRole('list')
   const buttons = list.getByRole('button')
   await expect(list.locator('.item-label')).toHaveText(notes.slice(0, 6).map(note => note.entry.title))
   await expect(buttons.last()).toContainText('正文摘要 6')
+  return { list, buttons, notes, write }
+}
+
+test('home shows the six most recent notes in three rows with keyboard and wheel access', { tag: ['@home', '@home-notes'] }, async ({ page }) => {
+  const { list, buttons } = await openHomeWithNotes(page)
   await checkHomeRows(page, list)
   await buttons.nth(2).focus()
   await page.keyboard.press('Tab')
@@ -615,6 +621,88 @@ test('home shows the six most recent notes in three rows with keyboard and wheel
   await page.setViewportSize(standardViewport)
   await expect(buttons.first()).toBeInViewport({ ratio: 0.99 })
   await expect(buttons.last()).toBeInViewport({ ratio: 0.99 })
+})
+
+test('refocusing home keeps recent excerpts mounted and reads only changed bodies', { tag: ['@home', '@home-notes'] }, async ({ page }) => {
+  const { list, buttons, notes, write } = await openHomeWithNotes(page)
+  await buttons.first().focus()
+  const probe = await list.evaluateHandle(list => {
+    const excerpts = Array.from(list.querySelectorAll('.excerpt'))
+    const reads: IDBValidKey[] = []
+    let catalogs = 0
+    const get = IDBObjectStore.prototype.get
+    IDBObjectStore.prototype.get = function (key) {
+      const request = get.call(this, key)
+      if (this.transaction.db.name === 'aye.notes') {
+        if (this.name === 'bodies') reads.push(key as IDBValidKey)
+        if (this.name === 'library') this.transaction.addEventListener('complete', () => catalogs++)
+      }
+      return request
+    }
+    return {
+      state: () => ({ catalogs, reads, retained: excerpts.map(node => list.contains(node)) }),
+      restore: () => { IDBObjectStore.prototype.get = get },
+    }
+  })
+  const state = () => probe.evaluate(probe => probe.state())
+  try {
+    for (const count of [1, 2]) {
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect.poll(async () => (await state()).catalogs).toBe(count)
+      expect((await state()).retained).toEqual(Array(6).fill(true))
+      expect((await state()).reads).toEqual([])
+      await expect(buttons.first()).toBeFocused()
+    }
+    notes[2].text = '另一窗口编辑后的正文'
+    notes[2].entry.hash = createHash('sha256').update(notes[2].text).digest('hex')
+    notes[2].entry.updatedAt = notes[0].entry.updatedAt + 1
+    await write(2)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(buttons.first()).toContainText(notes[2].text)
+    await expect(buttons.nth(1)).toContainText(notes[0].text)
+    expect((await state()).reads).toEqual([notes[2].entry.hash])
+  } finally {
+    await probe.evaluate(probe => probe.restore())
+    await probe.dispose()
+  }
+})
+
+test('home keeps the keyboard suggestion on the same note when a focus refresh reorders matches', { tag: ['@home', '@home.composer', '@home-notes'] }, async ({ page }) => {
+  const { notes, write, buttons } = await openHomeWithNotes(page)
+  const input = home(page).getByRole('searchbox')
+  const selected = home(page).getByRole('listbox', { name: '搜索建议' }).getByRole('option', { selected: true })
+  await input.fill('笔记')
+  await input.press('ArrowDown')
+  await input.press('ArrowDown')
+  await expect(selected).toContainText('笔记 2')
+  notes[2].entry.updatedAt = notes[0].entry.updatedAt + 1
+  await write(2)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(buttons.first()).toContainText('笔记 3')
+  await expect(selected).toContainText('笔记 2')
+  await expect(input).toBeFocused()
+  await input.press('Enter')
+  await expect(page.getByRole('heading', { name: '笔记 2', exact: true })).toBeVisible()
+})
+
+test('a removed search match cannot redirect Enter to a web search on focus', { tag: ['@home', '@home.composer', '@home-notes'] }, async ({ page }) => {
+  const { notes, write, buttons } = await openHomeWithNotes(page)
+  const input = home(page).getByRole('searchbox')
+  const suggestions = home(page).getByRole('listbox', { name: '搜索建议' })
+  const selected = suggestions.getByRole('option', { selected: true })
+  await input.fill('笔记')
+  await input.press('ArrowDown')
+  await expect(selected).toContainText('笔记 1')
+  notes[0].entry.title = '更名后的文档'
+  await write(2)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(buttons.first()).toContainText('更名后的文档')
+  await expect(selected).toHaveCount(0)
+  await expect(input).not.toHaveAttribute('aria-activedescendant')
+  await input.press('Enter')
+  await expect(suggestions).toBeVisible()
+  await input.press('ArrowDown')
+  await expect(selected).toContainText('Google')
 })
 
 test('home refreshes recent note titles edited in another window', { tag: ['@home', '@home-notes'] }, async ({ page, context }) => {

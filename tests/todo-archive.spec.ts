@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { minimumViewport } from './fixtures/desktop-viewport'
 
 import type { ProjectBoard } from '../src/contracts/project-todos'
@@ -239,6 +239,96 @@ test('archives completed tasks, reads history by page, and restores the original
 })
 
 
+async function desktopArchive(page: Page, handle: (request: { op: string; scope: string; query?: { page: number } }) => unknown) {
+  await page.exposeFunction('testWorkspace', handle)
+  await page.addInitScript(() => {
+    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      transformCallback: () => 1,
+      invoke: async (command: string, args: { request: unknown }) => command === 'workspace_data'
+        ? Reflect.get(window, 'testWorkspace')(args.request) : command === 'plugin:event|listen' ? 1 : false,
+    } })
+  })
+  await page.goto('/')
+  const open = page.locator('.page-heading').getByRole('button', { name: '归档', exact: true })
+  await page.getByRole('button', { name: '待办清单', exact: true }).click()
+  await open.click()
+  return { open, dialog: page.getByRole('dialog', { name: '已完成归档' }) }
+}
+
+test('an automatic archive on window focus preserves the current row, details and scroll position', { tag: ['@todos.archive', '@calendar'] }, async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T10:00:00Z'))
+  const projectId = randomUUID()
+  const items = Array.from({ length: 25 }, (_, index) => ({
+    id: randomUUID(), title: '旧记录 ' + index, projectId, projectTitle: '项目', archivedAt: '2026-05-01T12:00:00Z',
+  }))
+  let total = 25
+  let nextDay = false
+  let releaseStats!: () => void
+  const slowStats = new Promise<void>(resolve => { releaseStats = resolve })
+  const { dialog } = await desktopArchive(page, ({ op }) => {
+    if (op === 'select') return { id: 'guest', owner: null, lease: 'one', settings: {} }
+    if (op === 'board') return { revision: 1, projects: [] }
+    if (op === 'stats') return (total === 25 ? Promise.resolve() : slowStats).then(() => ({ total, months: [], projects: [] }))
+    if (op === 'history') return { page: 0, pageSize: 25, total, items }
+    if (op === 'detail') return { id: items[19].id, title: items[19].title, completed: true, dueDate: null, description: '正在阅读的详情' }
+    if (op === 'archive' && nextDay) { total++; nextDay = false; return 1 }
+    if (op === 'archive') return 0
+    return null
+  })
+  await page.setViewportSize(minimumViewport)
+  const row = dialog.getByRole('button', { name: items[19].title, exact: true })
+  await row.click()
+  await expect(dialog.getByText('正在阅读的详情')).toBeVisible()
+  const scroll = dialog.locator('.archive-scroll')
+  const before = await scroll.evaluate(el => el.scrollTop)
+  expect(before).toBeGreaterThan(0)
+  nextDay = true
+  await page.clock.setFixedTime(new Date('2026-12-02T10:00:00Z'))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(dialog.getByRole('navigation', { name: '已归档记录' })).toBeVisible()
+  await expect(row).toBeFocused()
+  await expect(dialog.getByText('正在阅读的详情')).toBeVisible()
+  expect(await scroll.evaluate(el => el.scrollTop)).toBe(before)
+  await expect(dialog.getByText('暂无统计数据')).toBeVisible()
+  releaseStats()
+  await expect(dialog.locator('.metric-card')).toContainText('26')
+})
+
+test('a background update waits for a keyboard page change in the archive', { tag: ['@todos.archive', '@calendar'] }, async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T10:00:00Z'))
+  const items = ['第一条', '第二条', '第三条'].map(title => ({
+    id: randomUUID(), title, projectId: 'project', projectTitle: '项目', archivedAt: '2026-05-01T12:00:00Z',
+  }))
+  let total = 2
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  const reads: number[] = []
+  const { dialog } = await desktopArchive(page, async ({ op, query }) => {
+    if (op === 'select') return { id: 'guest', owner: null, lease: 'one', settings: {} }
+    if (op === 'board') return { revision: 1, projects: [] }
+    if (op === 'stats') return { total, months: [], projects: [] }
+    if (op === 'history' && query) {
+      const result = { page: query.page, pageSize: 1, total, items: [items[query.page]] }
+      reads.push(query.page)
+      if (query.page === 1) await pending
+      return result
+    }
+    if (op === 'archive' && reads.length === 2) { total = 3; return 1 }
+    if (op === 'archive') return 0
+    return null
+  })
+  await dialog.getByRole('button', { name: '第一条' }).press('ArrowDown')
+  await expect.poll(() => reads).toEqual([0, 1])
+  await page.clock.setFixedTime(new Date('2026-12-02T10:00:00Z'))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect.poll(() => total).toBe(3)
+  release()
+  await expect(dialog.locator('.metric-card')).toContainText('3')
+  await expect(dialog.getByRole('button', { name: '第二条' })).toBeFocused()
+  expect(reads).toEqual([0, 1, 1])
+})
+
 test('offline desktop guest archives and restores without sending any requests to a service', { tag: ['@todos.archive', '@calendar'] }, async ({ page }) => {
   const task = { id: randomUUID(), title: '离线档案', description: '访客记录', completed: true, completedOn: '2026-05-01', dueDate: null }
   const project = { id: randomUUID(), title: '离线项目', archived: false }
@@ -246,7 +336,7 @@ test('offline desktop guest archives and restores without sending any requests t
   let archived = false
   const requests: string[] = []
   page.on('request', r => { if (r.url().includes('/api/v1/project-todos')) requests.push(r.url()) })
-  await page.exposeFunction('testWorkspace', (request: { op: string; scope: string }) => {
+  const { open, dialog } = await desktopArchive(page, request => {
     switch (request.op) {
       case 'select': return { id: 'guest', owner: null, lease: 'one', settings: {} }
       case 'board': return { revision: 3, projects: [{ ...project, tasks: archived ? [] : [task] }] }
@@ -261,19 +351,6 @@ test('offline desktop guest archives and restores without sending any requests t
       default: return null
     }
   })
-  await page.addInitScript(() => {
-    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: {
-      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
-      transformCallback: () => 1,
-      invoke: async (command: string, args: { request: unknown }) => command === 'workspace_data'
-        ? Reflect.get(window, 'testWorkspace')(args.request) : command === 'plugin:event|listen' ? 1 : false,
-    } })
-  })
-  await page.goto('/')
-  const open = page.locator('.page-heading').getByRole('button', { name: '归档', exact: true })
-  await page.getByRole('button', { name: '待办清单', exact: true }).click()
-  await open.click()
-  const dialog = page.getByRole('dialog', { name: '已完成归档' })
   await dialog.getByRole('button', { name: '开始归档' }).click()
   await page.getByRole('button', { name: '确认归档' }).click()
   await dialog.getByRole('button', { name: '离线档案' }).click()

@@ -25,7 +25,7 @@ const input = useTemplateRef<HTMLTextAreaElement>('input')
 const root = useTemplateRef<HTMLElement>('root')
 const resultsId = useId()
 const showing = ref(false)
-const cursor = ref(0)
+const highlighted = ref<string>()
 const local = ref(false)
 const resume = ref(false)
 const error = ref('')
@@ -98,7 +98,7 @@ function enter(target: 'chat' | 'agent') {
   else void directory?.choose()
 }
 
-type Suggestion = { label: string; kind: string; icon: typeof ZhijianIcons.SearchIcon; image?: string; run: () => void }
+type Suggestion = { id: string; label: string; kind: string; icon: typeof ZhijianIcons.SearchIcon; image?: string; run: () => void }
 const results = computed(() => {
   const rows: Suggestion[] = []
   if (!showing.value || !value.value || mode.value !== 'search') return rows
@@ -108,7 +108,7 @@ const results = computed(() => {
     const direct = /^https?:\/\//i.test(value.value) || /^[\w-]+(?:\.[\w-]+)+(?:[/:?#].*)?$/i.test(value.value)
     const url = direct ? (/^https?:\/\//i.test(value.value) ? value.value : 'https://' + value.value)
       : engine.value.url + encodeURIComponent(value.value)
-    rows.push({ label: value.value, kind: direct ? t('home.openBrowser') : engine.value.label,
+    rows.push({ id: 'web', label: value.value, kind: direct ? t('home.openBrowser') : engine.value.label,
       icon: ZhijianIcons.GlobeIcon, image: direct ? undefined : engine.value.icon, run: () => emit('visit', url) })
   }
   const groups: Suggestion[][] = [[], [], []]
@@ -118,33 +118,39 @@ const results = computed(() => {
     if (project.archived) continue
     for (const task of project.tasks) {
       if (!matches(task.title)) continue
-      tasks.push({ label: task.title, kind: t('nav.tasks'), icon: ZhijianIcons.ChecklistIcon,
+      tasks.push({ id: `task:${project.id}:${task.id}`, label: task.title, kind: t('nav.tasks'), icon: ZhijianIcons.ChecklistIcon,
         run: () => props.launcher.openTask({ projectId: project.id, taskId: task.id }) })
       if (tasks.length >= 3) break
     }
   }
   for (const note of props.notes) {
-    if (matches(note.title)) notes.push({ label: note.title, kind: t('nav.notes'), icon: ZhijianIcons.NotebookIcon, run: () => emit('openNote', note.id) })
+    if (matches(note.title)) notes.push({ id: `note:${note.id}`, label: note.title, kind: t('nav.notes'), icon: ZhijianIcons.NotebookIcon, run: () => emit('openNote', note.id) })
     if (notes.length >= 3) break
   }
   for (const link of props.bookmarks) {
-    if (matches(link.title) || matches(link.url)) links.push({ label: link.title, kind: t('home.bookmarks'), icon: ZhijianIcons.LibraryIcon, run: () => emit('visit', link.url) })
+    if (matches(link.title) || matches(link.url)) links.push({ id: `bookmark:${link.id}`, label: link.title, kind: t('home.bookmarks'), icon: ZhijianIcons.LibraryIcon, run: () => emit('visit', link.url) })
     if (links.length >= 3) break
   }
   for (let i = 0; i < 3; ++i) {
     for (const group of groups) if (group[i] && rows.length < (local.value ? 5 : 4)) rows.push(group[i])
   }
-  if (!local.value && props.launcher.chat) rows.push({ label: t('home.openChat'), kind: '', icon: ZhijianIcons.RecentIcon, run: () => enter('chat') })
-  if (!local.value && development.value) rows.push({ label: t('home.openProject'), kind: '', icon: ZhijianIcons.AgentIcon, run: () => changeMode('agent') })
+  if (!local.value && props.launcher.chat) rows.push({ id: 'chat', label: t('home.openChat'), kind: '', icon: ZhijianIcons.RecentIcon, run: () => enter('chat') })
+  if (!local.value && development.value) rows.push({ id: 'agent', label: t('home.openProject'), kind: '', icon: ZhijianIcons.AgentIcon, run: () => changeMode('agent') })
   return rows
 })
 
+// 笔记和书签后台刷新时，键盘选择跟随条目，不跟随它在列表里的位置。
+const cursor = computed(() => highlighted.value ? results.value.findIndex(row => row.id === highlighted.value) : 0)
+
 function suggest() {
-  cursor.value = 0
+  highlighted.value = undefined
   showing.value = !!value.value && mode.value === 'search'
 }
 watch(query, () => { error.value = ''; suggest() }, { flush: 'sync' })
-watch(results, () => { cursor.value = 0 })
+
+function onFocusOut(event: FocusEvent) {
+  if (document.hasFocus() && !root.value?.contains(event.relatedTarget as Node | null)) showing.value = false
+}
 
 function submit() {
   if (mode.value !== 'search') return enter(mode.value)
@@ -168,18 +174,19 @@ function keydown(event: KeyboardEvent) {
   if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && results.value.length) {
     event.preventDefault()
     const count = results.value.length
-    cursor.value = (cursor.value + (event.key === 'ArrowDown' ? 1 : -1) + count) % count
+    const start = cursor.value < 0 && event.key === 'ArrowUp' ? 0 : cursor.value
+    highlighted.value = results.value[(start + (event.key === 'ArrowDown' ? 1 : -1) + count) % count].id
     void nextTick(() => root.value?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }))
   }
 }
 </script>
 
 <template>
-  <div ref="root" class="home-composer" @focusout="!root?.contains($event.relatedTarget as Node | null) && (showing = false)">
+  <div ref="root" class="home-composer" @focusout="onFocusOut">
     <form class="search-form" :role="mode === 'search' ? 'search' : 'group'" :aria-label="t('home.searchRegion')" @submit.prevent="submit">
       <textarea ref="input" v-model="query" rows="1" :role="mode === 'search' ? 'searchbox' : undefined"
         :aria-label="mode === 'search' ? t('home.search') : placeholder" :placeholder="placeholder" maxlength="16000"
-        :aria-controls="showing ? resultsId : undefined" :aria-activedescendant="results.length ? resultsId + '-' + cursor : undefined"
+        :aria-controls="showing ? resultsId : undefined" :aria-activedescendant="results[cursor] ? resultsId + '-' + cursor : undefined"
         @keydown="keydown" @click="suggest" />
       <IconButton v-if="query" class="clear" size="sm" :label="t('common.clear')" :icon="ZhijianIcons.CloseIcon"
         @click="query = ''; input?.focus()" />
@@ -219,7 +226,7 @@ function keydown(event: KeyboardEvent) {
       </div>
     </form>
     <SurfacePanel v-if="showing" :id="resultsId" class="results" :role="results.length ? 'listbox' : 'status'" :aria-label="t('home.results')">
-      <button v-for="(row, i) in results" :id="resultsId + '-' + i" :key="i" type="button" role="option" tabindex="-1"
+      <button v-for="(row, i) in results" :id="resultsId + '-' + i" :key="row.id" type="button" role="option" tabindex="-1"
         :aria-selected="i === cursor" @mousedown.prevent @click="showing = false; row.run()">
         <img v-if="row.image" class="engine-icon" :src="row.image" alt="" />
         <component v-else :is="row.icon" class="zj-icon" aria-hidden="true" />

@@ -77,11 +77,12 @@ function closeDetail() {
   if (index >= 0) void nextTick(() => { if (open.value) focusRow(index) })
 }
 
-async function loadPage(target = 0, focusIndex?: number) {
+type ListPosition = 'top' | 'keep' | number
+async function loadPage(target = 0, position: ListPosition = 'top') {
   if (!open.value) return
   clearTimeout(searchTimer)
   const current = ++listRequest
-  loading.value = true
+  loading.value = position !== 'keep' || !page.value
   error.value = ''
   try {
     const result = await props.sync.listArchived({
@@ -89,12 +90,12 @@ async function loadPage(target = 0, focusIndex?: number) {
     })
     if (current !== listRequest || !open.value) return
     page.value = result
-    if (focusIndex === undefined) {
+    if (typeof position !== 'number') {
       if (!entry.value) detailId.value = ''
-      if (scroll.value) scroll.value.scrollTop = 0
+      if (position === 'top' && scroll.value) scroll.value.scrollTop = 0
     } else {
       const last = result.items.length - 1
-      const index = focusIndex < 0 ? last : Math.min(focusIndex, last)
+      const index = position < 0 ? last : Math.min(position, last)
       if (detailId.value) detailId.value = result.items[index]?.id ?? ''
       await nextTick()
       if (current === listRequest && open.value && !confirming.value) focusRow(index)
@@ -116,7 +117,7 @@ function errorText(cause: unknown) {
 
 async function loadStats() {
   const current = ++statsRequest
-  loadingStats.value = true
+  loadingStats.value = !stats.value
   statsError.value = ''
   try {
     const result = await props.sync.archiveStats()
@@ -128,8 +129,8 @@ async function loadStats() {
   }
 }
 
-async function refresh(focusIndex?: number) {
-  await Promise.all([loadPage(pageIndex.value, focusIndex), loadStats()])
+async function refresh(position: ListPosition = 'top') {
+  await Promise.all([loadPage(pageIndex.value, position), loadStats()])
 }
 
 function changePage(number: number) {
@@ -261,8 +262,14 @@ watch([open, props.sync.session], ([isOpen, session], [wasOpen, previousSession]
   reset()
 }, { flush: 'sync' })
 watch(props.sync.onlineHistory, () => { if (open.value) reset() })
-if (props.sync.workspace) watch(props.sync.workspace.changed, () => {
-  if (open.value && !props.sync.onlineHistory.value && !archiving.value && !restoring.value) void refresh()
+if (props.sync.workspace) watch(props.sync.workspace.changed, (_, __, cleanup) => {
+  if (!open.value || props.sync.onlineHistory.value || archiving.value || restoring.value) return
+  // 等当前搜索或翻页结束，避免后台更新取消用户的定位和筛选。
+  if (!loading.value) return void refresh('keep')
+  const current = lifetime
+  cleanup(watch(loading, () => {
+    if (current === lifetime && open.value) void refresh('keep')
+  }, { once: true }))
 })
 watch(projectId, id => { projectName.value = stats.value?.projects.find(item => item.id === id)?.title ?? '' })
 watch(feedback, message => {

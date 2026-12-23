@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReminderTime from '../../shared/ReminderTime.vue'
 import { t } from '../../localization'
 import { CalendarPlusIcon, CalendarScheduleIcon } from '../../ui/icons'
 import { computed, nextTick, useTemplateRef } from 'vue'
@@ -141,7 +142,7 @@ defineExpose({ focusTask })
               :aria-label="t(task.completed ? 'todos.reopenLabel' : 'todos.completeLabel', { title: task.title })" @click.prevent="complete(project, task, $event)" />
             <div class="agenda-task">
               <button class="agenda-title" type="button" aria-haspopup="dialog" :aria-disabled="busy"
-                @click="!busy && emit('openTask', project, task)">{{ task.title }}</button>
+                @click="!busy && emit('openTask', project, task)"><ReminderTime v-if="!task.completed && task.dueDate" :id="task.id" />{{ task.title }}</button>
               <span v-if="view !== 'inbox'">{{ projectDisplayName(project) }}<template v-if="project.archived"> · {{ t('todos.archived') }}</template><template v-if="task.completed"> · {{ t('todos.completed') }}</template></span>
             </div>
             <IconButton v-if="quickPlanAction(section.id, task)" v-tooltip="t(section.id === 'scheduled' ? 'todos.planTomorrow' : 'todos.planToday')"

@@ -5,8 +5,10 @@
   "webviews": ["main"],
   "permissions": [
     "allow-configure-pet",
+    "allow-set-pet-reminder",
     "allow-request-aye-account",
     "allow-workspace-data",
+    "allow-show-reminder-notification",
     "allow-check-opencode",
     "allow-install-opencode",
     "allow-check-agent-engine",

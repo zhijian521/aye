@@ -106,7 +106,7 @@ export function confirmHabitSync(owner: string, snapshot: HabitCopy, board: Habi
 }
 
 export type HabitChange =
-  | { type: 'create'; goal: HabitGoal }
+  | { type: 'create'; goal: HabitGoal; id?: string }
   | { type: 'edit'; id: string; goal: HabitGoal; baseline: HabitGoal }
   | { type: 'delete'; id: string }
   | { type: 'record'; id: string; amount: number }
@@ -127,7 +127,8 @@ export function changeHabit(change: HabitChange, owner?: string) {
     if (change.type === 'create') {
       const goal = { ...change.goal, title: change.goal.title.trim() }
       validateGoal(goal)
-      habits.push({ ...goal, id: createProjectTodoId(), records: [] })
+      if (change.id && habits.some(h => h.id === change.id)) throw new Error(t('habits.concurrentUpdate'))
+      habits.push({ ...goal, id: change.id ?? createProjectTodoId(), records: [] })
     } else if (change.type === 'delete') {
       const index = habits.findIndex(habit => habit.id === change.id)
       if (index < 0) return { habits, version: copy.version }

@@ -123,6 +123,6 @@ export const examples = [
 
 const demoMessages = createMessageQueue()
 const messageAction: MessageAction = { label: '撤销', onClick: event => event.preventDefault() }
-const messageOptions: MessageOptions = { tone: 'warning', duration: 0, action: messageAction }
+const messageOptions: MessageOptions = { tone: 'warning', duration: 0, action: messageAction, secondaryAction: messageAction }
 const messageId = demoMessages.show('等待核对', messageOptions)
 if (messageId !== undefined) demoMessages.dismiss(messageId)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReminderTime from '../../shared/ReminderTime.vue'
 import { t } from '../../localization'
 import { RestrictToVerticalAxis } from '@dnd-kit/abstract/modifiers'
 import { SortableKeyboardPlugin } from '@dnd-kit/dom/sortable'
@@ -76,7 +77,7 @@ async function changeCompletion(event: MouseEvent) {
     <Checkbox v-if="!archived" class="task-check" label="" :model-value="task.completed"
       :aria-label="t(task.completed ? 'todos.reopenLabel' : 'todos.completeLabel', { title: task.title })"
       :aria-disabled="busy" @click.prevent="changeCompletion" />
-    <button class="task-title" type="button" aria-haspopup="dialog" :aria-disabled="busy" @click="openTitle">{{ task.title }}</button>
+    <button class="task-title" type="button" aria-haspopup="dialog" :aria-disabled="busy" @click="openTitle"><ReminderTime v-if="!task.completed && task.dueDate" :id="task.id" />{{ task.title }}</button>
     <div v-if="task.plan || task.dueDate || task.completedOn" class="task-meta">
       <span v-if="task.plan?.checklist.length" :aria-label="t('todos.checklistProgress', { progress: planProgress(task) ?? '' })">{{ planProgress(task) }}</span>
       <TaskDates :task="task" />

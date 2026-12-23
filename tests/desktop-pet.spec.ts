@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { rail, useDesktopShell } from './fixtures/workbench'
-import { petShortcuts, type PetAction, type PetDrop, type PetMenuLabels, type PetShortcut } from '../src/contracts/pet'
+import { petShortcuts, type PetAction, type PetNotice, type PetNoticeResponse, type PetDrop, type PetMenuLabels, type PetShortcut } from '../src/contracts/pet'
 import { compactViewport, minimumViewport } from './fixtures/desktop-viewport'
 import { PetBehavior } from '../src/features/settings/pet-behavior'
 
@@ -119,15 +119,22 @@ const menuLabels: PetMenuLabels = {
   actions: ['快速记笔记', '添加待办', '本地搜索', 'Agent 对话', '临时提醒', '桌宠设置'],
   captions: ['笔记', '待办', '搜索', '对话', '提醒', '设置'],
 }
-async function openCat(page: Page, labels = menuLabels, layout = centered) {
+async function openCat(page: Page, labels = menuLabels, layout = centered, notice?: PetNotice) {
   const calls: string[] = []
   const drops: PetDrop[] = []
   const offsets: number[][] = []
   await page.setViewportSize(canvas)
   await page.exposeFunction('petInvoke', (name: string, args: {
-    finish?: boolean; offset?: number[]; content?: PetDrop; close?: boolean; action?: PetShortcut
+    finish?: boolean; offset?: number[]; content?: PetDrop; close?: boolean; action?: PetShortcut | PetNoticeResponse['action']; token?: string
   }) => {
     if (name === 'pet_gaze') return gaze
+    if (name === 'pet_reminder') {
+      if (args?.action && args.token === notice?.token) {
+        calls.push(args.action)
+        notice = undefined
+      }
+      return notice ? [notice, { x: 208, y: 288, width: 236, below: true }] : null
+    }
     if (name === 'show_pet_menu') {
       calls.push(args.close ? args.action ?? 'dismiss' : name)
       return args.close ? null : { labels, layout }
@@ -152,6 +159,25 @@ async function openCat(page: Page, labels = menuLabels, layout = centered) {
   const moveOnCat = (x: number, y: number) => page.mouse.move(restingCat.x + x, restingCat.y + y)
   return { cat, calls, drops, offsets, moveOnCat, setGaze(value: typeof gaze) { gaze = value } }
 }
+
+test('the pet bubble yields to the ring without moving the cat and responds only to its own token', { tag: '@reminders' }, async ({ page }) => {
+  const { cat, calls } = await openCat(page, menuLabels, centered, {
+    token: 'active', title: '按时交周报', time: '09:00', later: '10 分钟后提醒', complete: '完成', close: '关闭闹钟提醒',
+  })
+  const bubble = page.locator('.bubble')
+  await expect(bubble).toContainText('按时交周报')
+  await expect(bubble.getByRole('button', { name: '10 分钟后提醒' })).toBeVisible()
+  expect(await cat.boundingBox()).toEqual(restingCat)
+  await cat.click({ button: 'right' })
+  await expect(page.getByRole('menu')).toBeVisible()
+  await expect(bubble).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(bubble).toBeVisible()
+  await bubble.getByRole('button', { name: '完成' }).press('Enter')
+  await expect(bubble).toBeHidden()
+  expect(await cat.boundingBox()).toEqual(restingCat)
+  expect(calls).toEqual(['show_pet_menu', 'dismiss', 'complete'])
+})
 
 test('only a return stroke on the forehead makes the cat smile', async ({ page }) => {
   const { cat, calls, setGaze, moveOnCat } = await openCat(page)
@@ -530,6 +556,12 @@ async function assistant(page: Page) {
             Reflect.set(window, 'petListener', callbacks[args.handler])
             return 1
           }
+          if (name === 'plugin:event|listen' && args.event === 'pet-reminder-action') {
+            Reflect.set(window, 'noticeListener', callbacks[args.handler])
+            return 2
+          }
+          if (name === 'set_pet_reminder') Reflect.set(window, 'petNotice', Reflect.get(args, 'notice'))
+          if (name === 'show_reminder_notification') await Reflect.get(window, 'petCall')(name)
           if (name === 'configure_pet') Reflect.set(window, 'petMenu', args.labels.actions)
           if (name === 'open_agent_provider') {
             const provider = { id: 'service', revision: 1, credentialId: 'key', name: '测试站', baseUrl: 'https://models.example/v1', model: 'test', alias: 'test' }
@@ -548,6 +580,43 @@ async function assistant(page: Page) {
   const send = (payload: PetAction) => page.evaluate(payload => Reflect.get(window, 'petListener')({ payload }), payload)
   return { send, calls }
 }
+
+test('enabled pet replaces the Windows toast, rejects stale actions and times out at 30 seconds', { tag: '@reminders' }, async ({ page }) => {
+  await page.clock.install({ time: new Date(2027, 4, 1, 12) })
+  const { send, calls } = await assistant(page)
+  await send('reminder')
+  const form = page.getByRole('dialog', { name: '新增闹钟' })
+  await form.getByLabel('备注（可空）').fill('买牛奶')
+  await form.getByRole('button', { name: '保存闹钟' }).click()
+  await expect(form).toBeHidden()
+  await page.evaluate(() => { document.hasFocus = () => false })
+  await page.clock.fastForward(901_000)
+  const notice = () => page.evaluate(() => Reflect.get(window, 'petNotice') as PetNotice | null)
+  await expect.poll(notice).toMatchObject({ title: '买牛奶', later: '5 分钟后提醒' })
+  const first = (await notice())!
+  const snooze = () => page.evaluate(token =>
+    Reflect.get(window, 'noticeListener')({ payload: { token, action: 'later' } }), first.token)
+  await snooze()
+  await expect.poll(notice).toBeNull()
+  await page.clock.fastForward(301_000)
+  await expect.poll(notice).toMatchObject({ title: '买牛奶' })
+  const second = (await notice())!
+  expect(second.token).not.toEqual(first.token)
+  const menu = (action: 'pause' | 'resume') => page.evaluate(payload =>
+    Reflect.get(window, 'noticeListener')({ payload }), { token: second.token, action })
+  await page.clock.fastForward(10_000)
+  await menu('pause')
+  await page.clock.fastForward(45_000)
+  expect((await notice())?.token).toEqual(second.token)
+  await menu('resume')
+  await snooze()
+  await page.clock.fastForward(17_000)
+  expect(await notice()).not.toBeNull()
+  await page.clock.fastForward(4_000)
+  await expect.poll(notice).toBeNull()
+  await expect(page.locator('.workspace-alarm-notice .message-item')).toHaveCount(0)
+  expect(calls).not.toContain('show_reminder_notification')
+})
 
 test('six shortcuts open the existing tools with keyboard focus and a one-time alarm', async ({ page }) => {
   await page.setViewportSize(compactViewport)

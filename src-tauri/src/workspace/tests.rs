@@ -319,7 +319,21 @@ fn modules_reject_duplicate_creation_and_validate_backups_before_publishing() {
     let lease = local(&mut db);
     let hash = format!("{:x}", Sha256::digest("测试".as_bytes()));
     let doc = uuid();
+    let rule = json!({"id":"alarm1","kind":"alarm","target":"","date":"2027-05-01","time":"19:30","name":"晚饭","zone":"local","lead":10,"repeat":"once","weekdays":[],"enabled":true,"start":42});
+    for invalid in [
+        json!({"rules":[rule,rule]}),
+        json!({"rules":[{"id":"x"}]}),
+        json!({"rules":[],"voice":true}),
+    ] {
+        let write =
+            json!({"op":"writeObject","lease":lease,"version":0,"kind":"reminders","data":invalid});
+        assert_eq!(execute(&mut db, &write, None), Err(Error::Invalid));
+    }
     for (kind, data) in [
+        (
+            "reminders",
+            json!({"rules":[rule],"base":[],"sent":[{"id":"alarm1","at":50,"snooze":120}]}),
+        ),
         (
             "habits",
             json!({"version":0,"habits":[],"deletedIds":["old"]}),
@@ -349,6 +363,10 @@ fn modules_reject_duplicate_creation_and_validate_backups_before_publishing() {
     }
     let mut backup = execute(&mut db, &json!({"op":"export","lease":lease}), None).unwrap();
     assert!(backup["payload"]["objects"].get("alarms").is_none());
+    assert_eq!(
+        backup["payload"]["objects"]["reminders"],
+        json!({"rules":[rule]})
+    );
     assert!(backup["payload"]["objects"]["habits"]
         .get("deletedIds")
         .is_none());

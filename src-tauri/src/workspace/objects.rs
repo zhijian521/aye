@@ -163,11 +163,104 @@ fn validate_notes(data: &Value) -> Result<()> {
     Ok(())
 }
 
+fn validate_reminders(data: &Value) -> Result<()> {
+    if data
+        .as_object()
+        .unwrap()
+        .keys()
+        .any(|k| !matches!(k.as_str(), "rules" | "base" | "sent"))
+    {
+        return Err(Error::Invalid);
+    }
+    for key in ["rules", "base", "sent"] {
+        if key != "rules" && data.get(key).is_none() {
+            continue;
+        }
+        let items = data[key].as_array().ok_or(Error::Invalid)?;
+        if items.len() > 500 {
+            return Err(Error::Invalid);
+        }
+        let mut ids = HashSet::new();
+        let mut targets = HashSet::new();
+        for r in items {
+            let id = text(&r["id"])?;
+            if id.is_empty() || id.encode_utf16().count() > 100 || !ids.insert(id) {
+                return Err(Error::Invalid);
+            }
+            if key == "sent" {
+                number(&r["at"])?;
+                if let Some(at) = r.get("snooze") {
+                    number(at)?;
+                }
+                if let Some(date) = r.get("date") {
+                    if !crate::earnings::valid_day(text(date)?) {
+                        return Err(Error::Invalid);
+                    }
+                }
+                continue;
+            }
+            let kind = text(&r["kind"])?;
+            let target = text(&r["target"])?;
+            let name = text(&r["name"])?;
+            let repeat = text(&r["repeat"])?;
+            let date = text(&r["date"])?;
+            let time = text(&r["time"])?;
+            let days = r["weekdays"].as_array().ok_or(Error::Invalid)?;
+            let mut used = HashSet::new();
+            for day in days {
+                let d = number(day)?;
+                if !(0..7).contains(&d) || !used.insert(d) {
+                    return Err(Error::Invalid);
+                }
+            }
+            let valid_time = time.is_ascii()
+                && time.len() == 5
+                && time.as_bytes()[2] == b':'
+                && time[..2]
+                    .bytes()
+                    .chain(time[3..].bytes())
+                    .all(|b| b.is_ascii_digit())
+                && &time[..2] < "24"
+                && &time[3..] < "60";
+            let linked = kind != "alarm";
+            if r.as_object().is_none_or(|o| o.len() != 12)
+                || !matches!(kind, "alarm" | "habit" | "task")
+                || !matches!(repeat, "daily" | "hourly" | "weekly" | "once")
+                || !matches!(text(&r["zone"])?, "local" | "beijing")
+                || !valid_time
+                || !r["enabled"].is_boolean()
+                || !(0..253402300800000).contains(&number(&r["start"])?)
+                || !(0..=60).contains(&number(&r["lead"])?)
+                || (repeat == "weekly") == days.is_empty()
+                || name.encode_utf16().count() > 80
+                || target.encode_utf16().count() > 100
+                || linked == target.is_empty()
+                || (linked
+                    && (!name.is_empty()
+                        || r["zone"] != "local"
+                        || r["lead"] != 0
+                        || !targets.insert((kind, target))))
+                || (kind == "habit" && repeat != "daily")
+                || (kind == "task" && repeat != "once")
+                || (if repeat == "once" && !linked {
+                    !crate::earnings::valid_day(date)
+                } else {
+                    !date.is_empty()
+                })
+            {
+                return Err(Error::Invalid);
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn validate(kind: &str, data: &Value) -> Result<()> {
     if !data.is_object() {
         return Err(Error::Invalid);
     }
     match kind {
+        "reminders" => validate_reminders(data),
         "habits" => validate_habits(data),
         "bookmarks" => validate_bookmarks(data),
         "notes" => validate_notes(data),
@@ -184,7 +277,10 @@ pub(super) fn validate(kind: &str, data: &Value) -> Result<()> {
 
 pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
     let kind = text(&req["kind"])?;
-    if !matches!(kind, "habits" | "bookmarks" | "notes" | "alarms") {
+    if !matches!(
+        kind,
+        "habits" | "bookmarks" | "notes" | "reminders" | "alarms"
+    ) {
         return Err(Error::Invalid);
     }
     // Assistant settings belong to the device, including across sign-in and sign-out.

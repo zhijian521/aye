@@ -4,6 +4,15 @@
 
 快测按整份文件或完整标签匹配。下列条目列出可用选择器，父模块也包含点号子项。系统模块使用 `verify`。实际文件还会应用[跨模块规则](../../scripts/test-scopes.mjs)。
 
+## reminders · 工作台闹钟提醒
+
+- [docs/modules/reminders.md](reminders.md)
+- 入口 · [src/features/reminders/](../../src/features/reminders) · [src/shared/reminders.ts](../../src/shared/reminders.ts) · [src/shared/ReminderField.vue](../../src/shared/ReminderField.vue) · [src/shared/ReminderTime.vue](../../src/shared/ReminderTime.vue) · [src/contracts/reminders.ts](../../src/contracts/reminders.ts) · [src/app/reminder-sources.ts](../../src/app/reminder-sources.ts) · [src/app/reminder-notices.ts](../../src/app/reminder-notices.ts) · [src/desktop/reminders.ts](../../src/desktop/reminders.ts) · [src-tauri/src/notification.rs](../../src-tauri/src/notification.rs) · [server/src/modules/reminders/](../../server/src/modules/reminders)
+- 快测 · [tests/reminders.spec.ts](../../tests/reminders.spec.ts) · `@reminders`
+- 指定模块验证 · `web:reminders`、`web:fantasy.alarm`、`web:home-tasks`、`web:calendar`、`web:habits`、`web:todos.editor`、`web:settings.pet`、`web:account.sync`
+- 关联模块 · home-tasks、calendar、todos.editor、habits、fantasy.alarm、settings.pet、account.sync
+- 联测本机时间、改期与完成、习惯达标、旧闹钟迁移、跨页通知和按账号同步。
+
 ## home · 首页
 
 - [docs/modules/workbench.md](workbench.md)
@@ -394,13 +403,13 @@
 - 关联模块 · fantasy.overview、fantasy.economy
 - 角色进度联测总览和计算器，资源估算核对去重，目标编辑验证本机流水。
 
-## fantasy.alarm · 闹钟与跨页提醒
+## fantasy.alarm · 梦幻活动与旧版闹钟
 
 - [docs/modules/fantasy.md](fantasy.md)
-- 入口 · [src/features/fantasy-assistant/tools/AlarmPage.vue](../../src/features/fantasy-assistant/tools/AlarmPage.vue) · [src/features/fantasy-assistant/tools/alarms.ts](../../src/features/fantasy-assistant/tools/alarms.ts)
+- 入口 · [src/features/fantasy-assistant/tools/alarms.ts](../../src/features/fantasy-assistant/tools/alarms.ts)
 - 快测 · `@fantasy.alarm`
 - 指定模块验证 · `web:fantasy.alarm`
-- 关联模块 · fantasy.calendar、fantasy.recognition、fantasy.backup、core.notification
+- 关联模块 · reminders、fantasy.calendar、fantasy.recognition、fantasy.backup、core.notification
 - 定时逻辑联测日历、语音与备份。核对唤醒和自动收起。
 
 ## fantasy.calendar · 活动日历
@@ -475,10 +484,10 @@
 ## settings.pet · 桌面黑猫
 
 - [docs/modules/workbench.md](workbench.md)
-- 入口 · [src/features/settings/desktop-pet.ts](../../src/features/settings/desktop-pet.ts) · [src/features/settings/pet-behavior.ts](../../src/features/settings/pet-behavior.ts) · [src/features/settings/pet-drop.ts](../../src/features/settings/pet-drop.ts) · [src/features/settings/PetAssistant.vue](../../src/features/settings/PetAssistant.vue) · [pet.html](../../pet.html) · [src/app/pet/](../../src/app/pet) · [src/contracts/pet.ts](../../src/contracts/pet.ts) · [src/desktop/pet.ts](../../src/desktop/pet.ts) · [src/shared/read-attachment.ts](../../src/shared/read-attachment.ts) · [src-tauri/src/pet.rs](../../src-tauri/src/pet.rs) · [src-tauri/capabilities/pet-window.json](../../src-tauri/capabilities/pet-window.json)
+- 入口 · [src/features/settings/desktop-pet.ts](../../src/features/settings/desktop-pet.ts) · [src/features/settings/pet-behavior.ts](../../src/features/settings/pet-behavior.ts) · [src/features/settings/pet-drop.ts](../../src/features/settings/pet-drop.ts) · [src/features/settings/PetAssistant.vue](../../src/features/settings/PetAssistant.vue) · [pet.html](../../pet.html) · [src/app/pet/](../../src/app/pet) · [src/contracts/pet.ts](../../src/contracts/pet.ts) · [src/desktop/pet.ts](../../src/desktop/pet.ts) · [src/shared/read-attachment.ts](../../src/shared/read-attachment.ts) · [src-tauri/src/pet.rs](../../src-tauri/src/pet.rs) · [src-tauri/src/pet/](../../src-tauri/src/pet) · [src-tauri/capabilities/pet-window.json](../../src-tauri/capabilities/pet-window.json)
 - 快测 · [tests/desktop-pet.spec.ts](../../tests/desktop-pet.spec.ts) · `@settings.pet`
-- 指定模块验证 · `web:settings.pet`、`web:shell`、`web:home.composer`、`web:home-tasks`、`web:notes`、`web:agent.composer`、`web:fantasy.alarm`、`windows`
-- 关联模块 · shell、desktop.tauri、home.composer、home-tasks、notes、agent.composer、fantasy.alarm
+- 指定模块验证 · `web:settings.pet`、`web:shell`、`web:home.composer`、`web:home-tasks`、`web:notes`、`web:agent.composer`、`web:fantasy.alarm`、`web:reminders`、`windows`
+- 关联模块 · shell、desktop.tauri、home.composer、home-tasks、notes、agent.composer、fantasy.alarm、reminders
 - 核对动作、托盘、菜单裁剪与焦点。拖入先预览，检查权限、草稿、取消和超限。
 
 ## settings.appearance · 外观编辑与预览
@@ -633,7 +642,7 @@
 - 入口 · [src/ui/MessageHost.vue](../../src/ui/MessageHost.vue) · [src/app/App.vue](../../src/app/App.vue)
 - 快测 · `@core.notification`
 - 指定模块验证 · `web:full`
-- 关联模块 · fantasy.alarm、components
+- 关联模块 · reminders、fantasy.alarm、components
 - 检查窄窗定位、手动关闭、30 秒自动收起和动效。
 
 ## shared.chat · 共享对话输入

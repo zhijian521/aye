@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { reminderKey } from '../../shared/reminders'
+import ReminderField from '../../shared/ReminderField.vue'
 import { activeLocale, t } from '../../localization'
-import { computed, reactive, ref } from 'vue'
+import { computed, inject, reactive, ref } from 'vue'
 
 import type { ProjectTodoCommand } from '../../contracts/project-todos'
 import { Button, DateTimeField, Dialog, InlineNotice, SelectField, TextareaField, TextField } from '../../ui'
@@ -9,6 +11,7 @@ import { displayTodoError } from './todo-copy'
 import { createProjectTodoId } from './local-project-todos'
 import { inboxProjectId, localDate, localDateAfter, taskCaptureTitleKeys, taskLink, taskLinkLimit, taskPlan } from './task-planning'
 
+const reminders = inject(reminderKey, undefined)
 const props = defineProps<{
   busy: boolean
   destinations: { value: string; label: string }[]
@@ -16,7 +19,7 @@ const props = defineProps<{
 }>()
 type CaptureView = keyof typeof taskCaptureTitleKeys
 type Draft = {
-  title: string; date?: string; projectId: string; description: string; link: string
+  title: string; reminder?: string; date?: string; projectId: string; description: string; link: string
   attempt?: { id: string; key: string }
 }
 type CaptureTarget = CaptureView | 'project' | 'calendar'
@@ -99,6 +102,10 @@ async function submit() {
     error.value = t('todos.invalidProject')
     return
   }
+  if (current.reminder && (!date || Date.parse(date + 'T' + current.reminder) <= Date.now())) {
+    error.value = t(date ? 'reminders.invalidDate' : 'reminders.pickDate')
+    return
+  }
   const link = current.link.trim()
   if (link && !taskLink(link)) {
     linkError.value = t('todos.invalidLink')
@@ -119,6 +126,10 @@ async function submit() {
     error.value = result
     return
   }
+  if (current.reminder && reminders) {
+    try { await reminders.link('task', id, current.reminder) }
+    catch { reminders.reportFailure() }
+  }
   drafts.delete(captureKey)
   open.value = false
 }
@@ -137,6 +148,7 @@ async function submit() {
           :min="view === 'upcoming' ? firstDay : '0001-01-01'" :max="view === 'upcoming' ? lastDay : '9999-12-31'"
           :readonly="busy" :required="view === 'upcoming' || view === 'calendar'" />
       </div>
+      <ReminderField v-if="reminders" v-model="draft.reminder" :date="captureDate" :disabled="busy" @date="captureDate = $event" />
       <TextareaField v-model="draft.description" :label="t('todos.description')" :rows="3" maxlength="1500" :placeholder="t('todos.descriptionPlaceholder')" :readonly="busy" />
       <TextField v-model="draft.link" type="url" :label="t('todos.linkOptional')" placeholder="https://…" :maxlength="taskLinkLimit"
         :readonly="busy" :error="linkError" @update:model-value="linkError = ''" />

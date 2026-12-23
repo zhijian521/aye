@@ -38,6 +38,7 @@ body {
   touch-action: none;
 }
 .pet:focus-visible, .pet[data-drop] { outline: 2px solid Highlight; outline-offset: -3px; border-radius: 40%; }
+#pet-notice { position: absolute; inset: 0; pointer-events: none; }
 #shortcuts {
   position: absolute;
   inset: 0;
@@ -82,7 +83,7 @@ body {
   .pet svg { transform: translateX(var(--offset)); transition: --offset 250ms ease-in-out; }
   [data-dock="-1"] svg { --offset: -43%; }
   [data-dock="1"] svg { --offset: 43%; }
-  .pet:focus-visible svg, .pet:active svg, .pet[data-drop] svg, .pet[aria-expanded="true"] svg { --offset: 0%; }
+  .pet:has(+ #pet-notice .bubble) svg, .pet:focus-visible svg, .pet:active svg, .pet[data-drop] svg, .pet[aria-expanded="true"] svg { --offset: 0%; }
   .cat {
     animation: breathe 4s ease-in-out infinite;
     transform: scale(calc(1 - .007 * var(--breath) - .025 * var(--lift)), calc(1 + .023 * var(--breath) + .045 * var(--lift)));

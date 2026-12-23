@@ -6,6 +6,7 @@ import admin from './admin/zh-CN.json' with { type: 'json' }
 import workbench from './workbench/zh-CN.json' with { type: 'json' }
 import todos from './todos/zh-CN.json' with { type: 'json' }
 import calendar from './calendar/zh-CN.json' with { type: 'json' }
+import reminders from './reminders/zh-CN.json' with { type: 'json' }
 import habits from './habits/zh-CN.json' with { type: 'json' }
 import notes from './notes/zh-CN.json' with { type: 'json' }
 import agent from './agent/zh-CN.json' with { type: 'json' }
@@ -24,6 +25,7 @@ export default {
   ...todos,
   ...calendar,
   ...habits,
+  ...reminders,
   ...notes,
   ...agent,
   ...fantasyAssistant,

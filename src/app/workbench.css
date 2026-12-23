@@ -29,6 +29,7 @@ body { margin: 0; }
 .workspace-sidebar-profile { flex: none; margin-block-end: 24px; }
 .workspace-sidebar { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; flex: 1; min-block-size: 0; padding-block-end: 19px; }
 .workspace-sidebar-frame:has(> .has-shortcuts) { box-sizing: border-box; block-size: 100%; }
+.workspace-sidebar.has-footer { grid-template-rows: auto 1fr; row-gap: 16px; }
 .workspace-sidebar.has-shortcuts {
   margin-inline: -9px -7px;
   grid-template-rows: auto auto minmax(0, 1fr);

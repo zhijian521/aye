@@ -2,17 +2,14 @@ import type { Workspace } from '../../../shared/workspace'
 import { alarmStorageKey, alarmVoiceKey, configureDevice, readDevice, writeDevice } from './device-preferences'
 import { t } from '../../../localization'
 import { computed, ref, shallowRef } from 'vue'
-import { chinaDay, chinaMoment, chinaWeekday, nextChinaHourlyMoment, shiftDay } from './calendar'
+import { chinaDay, chinaMoment, chinaWeekday } from './calendar'
 
 export { alarmStorageKey, alarmVoiceKey }
-export const alarmLeadMs = 5 * 60_000
 
 const minuteMs = 60_000
-const graceMs = 5 * 60_000
 const maxAlarms = 100
 const timeLimit = chinaMoment('9999-12-31', '23:59')
 export const alarmRepeats = ['daily', 'hourly', 'weekly', 'once'] as const
-export const alarmWeekdays = [1, 2, 3, 4, 5, 6, 0] as const
 const beijingTime = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 })
@@ -29,13 +26,8 @@ export interface Alarm {
   repeat: Repeat
   enabled: boolean
   source?: string
-}
-
-export interface AlarmSchedule {
-  time: string
-  date: string
-  weekdays: readonly number[]
-  repeat: Repeat
+  lead?: number
+  later?: number
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -96,6 +88,8 @@ function normalizeAlarm(value: unknown): Alarm | null {
     weekdays,
     repeat,
     enabled: value.enabled,
+    ...(typeof value.lead === 'number' && Number.isInteger(value.lead) && value.lead >= 0 && value.lead <= 60 ? { lead: value.lead } : {}),
+    ...(isAlarmTime(value.later) ? { later: value.later } : {}),
     ...(typeof value.source === 'string' ? { source: value.source } : {}),
   }
   return valid(alarm) ? alarm : null
@@ -112,27 +106,6 @@ export function parseAlarms(saved: unknown): Alarm[] {
   })
 }
 
-export function nextAlarmAt(schedule: AlarmSchedule, after = Date.now()) {
-  if (!isTime(schedule.time) || !Number.isFinite(after)) return NaN
-  if (schedule.repeat === 'once') return isDay(schedule.date) ? chinaMoment(schedule.date, schedule.time) : NaN
-  if (schedule.repeat === 'hourly') return schedule.time.startsWith('00:')
-    ? nextChinaHourlyMoment(Number(schedule.time.slice(-2)), after)
-    : NaN
-  const today = chinaDay(after)
-  if (schedule.repeat === 'daily') {
-    const at = chinaMoment(today, schedule.time)
-    return at > after ? at : chinaMoment(shiftDay(today, 1), schedule.time)
-  }
-  for (let offset = 0; offset <= 7; offset += 1) {
-    const day = shiftDay(today, offset)
-    if (schedule.weekdays.includes(chinaWeekday(day))) {
-      const at = chinaMoment(day, schedule.time)
-      if (at > after) return at
-    }
-  }
-  return NaN
-}
-
 export function speakAssistantText(text: string) {
   if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return false
   const announcement = new SpeechSynthesisUtterance(text.slice(0, 160))
@@ -146,7 +119,6 @@ export function createAlarms(workspace?: Workspace) {
   const voiceEnabled = ref(false)
   const errorKey = ref<'fantasy.alarms.readError' | 'fantasy.alarms.writeError'>()
   const error = computed(() => errorKey.value ? t(errorKey.value) : '')
-  const notice = shallowRef<string[]>([])
   const now = ref(Date.now())
   const records = shallowRef<Alarm[]>([])
   let canWrite = false
@@ -157,10 +129,9 @@ export function createAlarms(workspace?: Workspace) {
       canWrite = true
     } catch { errorKey.value = 'fantasy.alarms.readError' }
   }
-  if (ready) void ready.then(() => { initialize(); tick() }, () => { errorKey.value = 'fantasy.alarms.readError' })
+  if (ready) void ready.then(() => { initialize() }, () => { errorKey.value = 'fantasy.alarms.readError' })
   else initialize()
   let restorePending = false
-  let lastChecked = Date.now() - 90_000
 
   async function restorePreferences(saved: Alarm[], voice: boolean, write: () => Promise<void>) {
     if (restorePending) throw new Error('storage-unavailable')
@@ -169,10 +140,8 @@ export function createAlarms(workspace?: Workspace) {
       await write()
       records.value = saved
       voiceEnabled.value = voice
-      notice.value = []
       canWrite = true
       errorKey.value = undefined
-      lastChecked = Date.now() - 90_000
     } finally {
       restorePending = false
     }
@@ -208,43 +177,23 @@ export function createAlarms(workspace?: Workspace) {
     } catch { return false }
   }
 
-  function tick() {
-    const current = Date.now()
-    now.value = current
-    if (restorePending || !canWrite) return
-    const from = Math.max(lastChecked, current - graceMs - 1)
-    const due = records.value.filter(({ enabled, at }) => enabled && at - alarmLeadMs <= current)
-    if (!due.length) {
-      lastChecked = current
-      return
-    }
-    const recent = due.filter((alarm) => {
-      if (alarm.at > current || alarm.at - alarmLeadMs > from) return true
-      if (alarm.repeat === 'once') return false
-      // 休眠期间可能跨过多次重复，只检查宽限期内的最近场次。
-      const at = nextAlarmAt(alarm, from + alarmLeadMs)
-      return isAlarmTime(at) && at - alarmLeadMs <= current
-    })
-    const next = records.value.map((alarm) => {
-      if (!due.includes(alarm)) return alarm
-      if (alarm.repeat === 'once') return { ...alarm, enabled: false }
-      const at = nextAlarmAt(alarm, current + alarmLeadMs)
-      return isAlarmTime(at) ? { ...alarm, at } : { ...alarm, enabled: false }
-    })
-    lastChecked = current
-    if (!persist(next)) records.value = next
-    if (!recent.length) return
-    notice.value = recent.map(({ name }) => name.trim() || t('fantasy.alarms.unnamed'))
-    if (voiceEnabled.value) speakAssistantText(`闹钟：${notice.value.join('、')}`)
+  // 工作台先在同一空间保存旧版个人闹钟，再从设备记录移除。写入失败可按 ID 重试。
+  async function replace(entries: Alarm[], next: Alarm[]) {
+    if (!canWrite || restorePending || records.value !== entries) throw new Error('data-changed')
+    restorePending = true
+    try {
+      await writeDevice(alarmStorageKey, JSON.stringify(next))
+      records.value = next
+      errorKey.value = undefined
+    } finally { restorePending = false }
   }
 
   return {
     records,
     now,
-    notice,
+    replace,
     error,
     save,
-    tick,
     voiceEnabled,
     setVoice,
     restorePreferences,

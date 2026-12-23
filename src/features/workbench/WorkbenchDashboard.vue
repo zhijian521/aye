@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowReactive, useTemplateRef, watch } from 'vue'
+import { reminderKey } from '../../shared/reminders'
+import ReminderTime from '../../shared/ReminderTime.vue'
+import { computed, inject, nextTick, ref, shallowReactive, useTemplateRef, watch } from 'vue'
 
 import { bookmarkUrl } from '../../contracts/bookmarks'
 import type { Bookmark, BookmarkChange } from '../../contracts/bookmarks'
@@ -72,6 +74,8 @@ function confirmShortcuts() {
   applyShortcuts([...selection.value])
   editing.value = false
 }
+const reminders = inject(reminderKey, undefined)
+const upcoming = computed(() => reminders?.upcoming())
 const recent = computed(() => props.notes.slice(0, 6))
 // 窗口恢复时会重读目录，按正文版本复用最近六篇的摘要，避免先清空再显示。
 const excerptsByHash = shallowReactive(new Map<string, NoteExcerpt>())
@@ -169,7 +173,11 @@ watch(() => props.session, () => {
   <div class="workbench-dashboard">
     <section class="search-hero" :aria-label="t('home.searchRegion')">
       <h1 class="brand-title">Aye</h1>
-      <p class="daily-line" :title="dailyLine"><span>{{ greeting }}</span><span>{{ todayLabel }}</span></p>
+      <p class="daily-line" :title="dailyLine"><span>{{ greeting }}</span><span>{{ todayLabel }}</span>
+        <button v-if="upcoming" type="button" class="home-reminder" :title="upcoming.name" @click="reminders?.manage()">
+          <ZhijianIcons.AlarmClockIcon class="zj-icon" />{{ upcoming.time }} <span>{{ upcoming.name }}</span>
+        </button>
+      </p>
       <HomeComposer ref="composer" :key="session" :launcher="launcher" :search-engine="searchEngine" :notes="notes" :bookmarks="bookmarks"
         @visit="visit" @open-note="emit('openNote', $event)" />
       <InlineNotice v-if="linkError" tone="warning" role="status">{{ linkError }}</InlineNotice>
@@ -205,6 +213,7 @@ watch(() => props.session, () => {
               :class="{ 'is-completed': row.task.completed }">
               <Checkbox :model-value="taskChecked(row)" :label="row.task.title"
                 :aria-disabled="tasksBusy || undefined" @click="toggleTask(row)" />
+              <ReminderTime v-if="!row.task.completed" :id="row.task.id" />
               <span class="item-meta project-name" :title="row.projectTitle" :style="{ '--dot': projectColors.get(row.projectId) }">{{ row.projectTitle }}</span>
             </li>
           </ul>

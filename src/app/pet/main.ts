@@ -1,5 +1,7 @@
 import { petWindow } from '../../desktop/pet'
 import { isDesktopRuntime } from '../../desktop/runtime'
+import { createApp } from 'vue'
+import PetBubble from './PetBubble.vue'
 import { installPawMenu } from './paw-menu'
 import brand from '../brand.svg?raw'
 import { PetBehavior } from '../../features/settings/pet-behavior'
@@ -83,6 +85,7 @@ async function sample() {
 render()
 if (isDesktopRuntime()) {
   const menu = installPawMenu(cat, () => !press)
+  createApp(PetBubble, { cat }).mount('#pet-notice')
   document.addEventListener('visibilitychange', sample)
   motion.addEventListener('change', event => {
     reduced = event.matches

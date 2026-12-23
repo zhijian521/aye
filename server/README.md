@@ -161,6 +161,14 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 
 归档功能需要迁移 013。归档和恢复与项目板版本变化在同一事务中提交。自动归档在已登录账号读取项目板时触发，按 UTC 日期计算三个日历月。旧无日期记录仅匹配 `all`，恢复会保留完成日期并暂停该任务的自动归档三个月。活动清单替换包含未恢复的归档任务时，服务返回 `archived_task_in_board`，客户端保留待处理的本机修改。
 
+### 闹钟提醒
+
+部署前追加 [016_reminders.sql](migrations/016_reminders.sql)。`GET /api/v1/reminders` 按当前会话读取 `{ revision, rules }`，首次为空数组、修订号 0。客户端单独开启本模块后才同步。
+
+`POST /api/v1/reminders` 提交同结构的完整规则集，最多 500 条、请求体上限 1 MiB。事务内复核登录、锁定账号记录并比较修订号，成功时修订号加一，返回 `{ revision, rules, conflict: false }`。过期写入返回当前版本与 `conflict: true`，客户端重新读取并合并，禁止直接覆盖。
+
+规则见[校验和路由](src/modules/reminders/routes.ts)。待办和习惯仅传目标类型和 ID 与提醒设置。活动提醒、延后、语音、桌宠和本机投递状态均不上传。禁止客户端指定账号。权限、冲突与无效输入见[接口测试](tests/access.test.mjs)。
+
 ### 习惯
 
 `GET /api/v1/habits/changes` 不带 `since` 时分页重建；带上一次确认的 `since` 时只返回更新后的条目。响应为 `{ status: "ready", revision, reset, changes, nextOffset }`。`reset: true` 表示从空白快照应用变更，不能对旧快照追加。翻页沿用同一个 `since`，并把第一页的 `revision` 作为 `through`、`nextOffset` 作为 `offset`。单页最多 200 条；`nextOffset: null` 表示结束。若分页期间修订号变化，返回 `{ status: "conflict" }`，客户端丢弃未完成的读取后重试。

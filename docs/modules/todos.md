@@ -1,5 +1,7 @@
 # 待办清单
 
+新增和编辑待办可设置提醒。提交成功后按待办 ID 关联，改名、改期、完成、恢复、归档均以当前清单为准。提醒写入失败时保留已保存的待办并告知用户。见[工作台闹钟提醒](reminders.md)。
+
 | 维护入口 | 位置 |
 | --- | --- |
 | 页面和公共表单 | [待办页面](../../src/features/project-todos/ProjectTodosPage.vue)、[任务快录](../../src/features/project-todos/TaskCaptureDialog.vue)、[任务编辑](../../src/features/project-todos/TodoEditorDialog.vue) |

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { activeLocale, t } from '../../../localization'
 import { datePickerLabels } from '../../../localization/date-picker'
 import { Button, DateTimeField, Dialog, StatusBadge, SurfacePanel } from '../../../ui'
@@ -8,8 +8,10 @@ import ToolHeading from './ToolHeading.vue'
 import { activitySchedule, chinaDay, dayTime, shiftDay } from './calendar'
 import type { Alarms } from './alarms'
 
-const { alarms } = defineProps<{ title: string; back: () => void; alarms: Alarms }>()
-const selected = ref(chinaDay())
+const { alarms, initialDay } = defineProps<{ title: string; back: () => void; alarms: Alarms; initialDay?: string }>()
+const emit = defineEmits<{ mountedDay: [] }>()
+onMounted(() => emit('mountedDay'))
+const selected = ref(initialDay || chinaDay())
 const added = ref<Slot>()
 const addFailed = ref(false)
 const message = computed(() => added.value

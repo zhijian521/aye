@@ -3,11 +3,12 @@ import { activeLocale, dismissMessageLabel, t } from '../../../localization'
 import { Accessibility, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
 import { DragDropProvider } from '@dnd-kit/vue'
 import type { DragDropProviderProps, DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/vue'
-import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '../../../ui/icons'
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { reminderKey } from '../../../shared/reminders'
+import { AlarmClockIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '../../../ui/icons'
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../../contracts/project-todos'
-import { Button, Dialog, IconButton, MessageHost, SegmentedControl, SurfacePanel } from '../../../ui'
+import { Button, Switch, Dialog, IconButton, MessageHost, SegmentedControl, SurfacePanel } from '../../../ui'
 import type { MessageQueue } from '../../../ui'
 import { localDate, rescheduleTaskCommand } from '../task-planning'
 import CalendarDateDropTarget from './CalendarDateDropTarget.vue'
@@ -46,6 +47,10 @@ const pointerSensor = PointerSensor.configure({
 const dragSensors: DragDropProviderProps['sensors'] = [pointerSensor]
 const views = computed(() => [{ value: 'month', label: t('calendar.month') }, { value: 'week', label: t('calendar.week') }])
 
+const reminders = inject(reminderKey, undefined)
+const showReminders = ref(false)
+const reminderDays = computed(() => new Map(showReminders.value && reminders
+  ? dateKeys.value.map(date => [date, reminders.daily(date)] as const) : []))
 const today = ref(localDate())
 const selected = ref(today.value)
 const view = ref<CalendarView>('month')
@@ -281,6 +286,9 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
         </div>
       </div>
       <div class="period-stepper">
+        <Switch v-if="reminders" v-model="showReminders" :label="t('reminders.show')" />
+        <IconButton v-if="reminders" size="sm" :icon="AlarmClockIcon" :disabled="selected < today"
+          :label="t('fantasy.alarms.add')" :title="t('fantasy.alarms.add')" @click="reminders.create(selected)" />
         <IconButton size="sm" variant="secondary" :icon="ChevronLeftIcon" :label="view === 'month' ? t('calendar.prevMonth') : t('calendar.prevWeek')" @click="shiftPeriod(-1)" />
         <IconButton size="sm" variant="secondary" :icon="ChevronRightIcon" :label="view === 'month' ? t('calendar.nextMonth') : t('calendar.nextWeek')" @click="shiftPeriod(1)" />
       </div>
@@ -310,6 +318,11 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
             <span v-if="day.holiday">{{ day.holiday.name }}</span>
             <span v-if="day.term" class="cell-term">{{ day.term }}</span>
           </div>
+          <button v-if="reminderDays.get(day.date)?.length" type="button" class="cell-reminder" :tabindex="selected === day.date ? 0 : -1"
+            :aria-label="t('reminders.title') + ' · ' + dayLabel(day.date)" @click="showDayList(day.date)">
+            <AlarmClockIcon class="zj-icon" /> {{ reminderDays.get(day.date)?.[0].time }}
+            <span v-if="(reminderDays.get(day.date)?.length || 0) > 1"> +{{ reminderDays.get(day.date)!.length - 1 }}</span>
+          </button>
           <CalendarTaskList v-if="day.entries.length" class="cell-tasks" compact :date="day.date" :entries="day.entries"
             :busy="busy" :skip-tab="selected !== day.date" :draggable="ready"
             @complete="(entry, completed) => complete(entry, completed, day.date)" @open-task="openTask"
@@ -327,7 +340,10 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
       <MessageHost v-if="listOpen" :queue="messages" :dismiss-label="dismissMessageLabel" />
       <CalendarTaskList v-if="expandedEntries.length" :entries="expandedEntries" :date="expandedDate" :busy="busy"
         @complete="(entry, completed) => complete(entry, completed, expandedDate)" @open-task="openTask" />
-      <p v-else class="calendar-status">{{ t('todos.empty') }}</p>
+      <p v-else-if="!reminderDays.get(expandedDate)?.length" class="calendar-status">{{ t('todos.empty') }}</p>
+      <Button v-for="item in reminderDays.get(expandedDate)" :key="item.id" variant="ghost" @click="listOpen = false; reminders?.manage(item.id)">
+        {{ item.time }} · {{ item.name }}
+      </Button>
     </Dialog>
     </section>
   </DragDropProvider>
@@ -410,6 +426,16 @@ defineExpose({ focusSelectedDay, focusTask, listOpen })
 .cell-caption { display: flex; gap: 4px; font-size: 10px; line-height: 13px; color: var(--zj-ui-muted); pointer-events: none; }
 .cell-caption span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cell-caption .cell-term { flex-shrink: 0; max-inline-size: 100%; }
+.cell-reminder {
+  position: relative; display: flex; align-items: center; gap: 3px; justify-content: flex-start;
+  border: 0; padding: 1px 3px; border-radius: 4px; background: var(--zj-control-track);
+  color: var(--zj-ink); cursor: pointer; font-size: var(--zj-text-caption, 12px);
+}
+.cell-reminder .zj-icon { inline-size: 12px; block-size: 12px; }
+.cell-reminder span { overflow: hidden; text-overflow: ellipsis; }
+@container todo-calendar (max-width: 42rem) {
+  .cell-reminder:has(span) .zj-icon { display: none; }
+}
 .cell-tasks {
   position: relative;
   flex: 1;

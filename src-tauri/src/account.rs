@@ -124,6 +124,8 @@ pub enum AccountOperation {
     UpdateNotesCatalog,
     ReadAgentProviders,
     UpdateAgentProviders,
+    ReadReminders,
+    UpdateReminders,
     ReadBookmarks,
     UpdateBookmarks,
     ReadBookmarkIcon,
@@ -168,6 +170,8 @@ impl AccountOperation {
             UpdateNotesCatalog => (Method::POST, "notes/catalog", true),
             ReadAgentProviders => (Method::GET, "agent/providers", true),
             UpdateAgentProviders => (Method::POST, "agent/providers", true),
+            ReadReminders => (Method::GET, "reminders", true),
+            UpdateReminders => (Method::POST, "reminders", true),
             ReadBookmarks => (Method::GET, "bookmarks", true),
             UpdateBookmarks => (Method::POST, "bookmarks", true),
             ReadBookmarkIcon => (Method::GET, "bookmark-icon", false),
@@ -382,6 +386,7 @@ pub async fn request_aye_account(
     let response_limit = match request.operation {
         AccountOperation::Users => 1024 * 1024,
         AccountOperation::ReadNoteBody => 640 * 1024,
+        AccountOperation::ReadReminders | AccountOperation::UpdateReminders => 1024 * 1024,
         AccountOperation::ReadBookmarks | AccountOperation::UpdateBookmarks => 4 * 1024 * 1024,
         AccountOperation::ReadAgentProviders | AccountOperation::UpdateAgentProviders => {
             2 * 1024 * 1024
@@ -415,6 +420,7 @@ pub async fn request_aye_account(
         let body = body.to_string();
         let limit = match request.operation {
             AccountOperation::StoreNoteBody => 640 * 1024,
+            AccountOperation::UpdateReminders => 1024 * 1024,
             AccountOperation::UpdateBookmarks => 512 * 1024,
             AccountOperation::UpdateAgentProviders => 2 * 1024 * 1024,
             AccountOperation::UpdateProjectTodos

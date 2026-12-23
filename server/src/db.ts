@@ -88,6 +88,7 @@ export async function verifySchema(db: Pool) {
     'SELECT owner_id,operation,digest,receipt FROM aye_todo_receipts LIMIT 0',
     'SELECT owner_id,revision,projects FROM aye_project_todos LIMIT 0',
     'SELECT owner_id,id,task_id,completed_on,project_id,project_title,title,description,snapshot,archived_at,restored_at FROM aye_project_todo_archive LIMIT 0',
+    'SELECT owner_id,revision,rules FROM aye_reminders LIMIT 0',
     'SELECT owner_id,revision,habits FROM aye_habits LIMIT 0',
     'SELECT owner_id,habit_id,record_id,revision,payload FROM aye_habit_items LIMIT 0',
     'SELECT owner_id,revision,entries FROM aye_note_catalogs LIMIT 0',

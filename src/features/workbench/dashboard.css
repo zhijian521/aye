@@ -38,6 +38,10 @@
   text-shadow: var(--zj-caption-shadow);
   overflow-wrap: anywhere;
 }
+.home-reminder { border: 0; background: transparent; padding: 0; display: inline-flex; align-items: center; gap: 5px; font: inherit; color: inherit; cursor: pointer; min-inline-size: 0; }
+.home-reminder .zj-icon { inline-size: 14px; block-size: 14px; flex: none; }
+.home-reminder span { max-inline-size: 10em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.home-reminder:hover { text-decoration: underline; }
 .daily-line span + span { padding-inline-start: 12px; border-inline-start: 1px solid var(--zj-border); }
 .bookmark-notice-target { display: contents; }
 .dashboard-grid {

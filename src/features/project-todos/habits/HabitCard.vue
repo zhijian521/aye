@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReminderTime from '../../../shared/ReminderTime.vue'
 import { formatDateKey, t } from '../../../localization'
 import { CalendarIcon, PlusIcon } from '../../../ui/icons'
 import { computed, nextTick, ref } from 'vue'
@@ -38,7 +39,7 @@ function remove(event: MouseEvent, id: string) {
       <div class="habit-heading">
         <h3>
           <button type="button" class="habit-title" aria-haspopup="dialog" :aria-disabled="busy"
-            :title="t('habits.edit')" @click="emit('edit')">{{ habit.title }}</button>
+            :title="t('habits.edit')" @click="emit('edit')"><ReminderTime v-if="!habit.paused" habit :id="habit.id" />{{ habit.title }}</button>
         </h3>
         <p class="habit-goal">{{ t('habits.goal', { period: habitPeriodLabel(habit.period), amount: target }) }}</p>
       </div>

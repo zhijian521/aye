@@ -470,7 +470,7 @@ export function createProjectTodosSync(connection: Readonly<Ref<Connection | und
     else state.value = { kind: 'local' }
   }, { immediate: true })
 
-  return { workspace, transfer, desktopBoard, canBrowseOnline, onlineHistory, localArchive, state, choosing, writing, applyingChanges, uploading, writePreview, messages, visibleBoard, lastSynced: readonly(lastSynced), session: readonly(connection), refresh, poll, choose, listArchived, readArchived, archiveStats, archiveCompleted, restoreArchived, accountApi }
+  return { workspace, localBoard: shallowRef<ProjectBoard>(), transfer, desktopBoard, canBrowseOnline, onlineHistory, localArchive, state, choosing, writing, applyingChanges, uploading, writePreview, messages, visibleBoard, lastSynced: readonly(lastSynced), session: readonly(connection), refresh, poll, choose, listArchived, readArchived, archiveStats, archiveCompleted, restoreArchived, accountApi }
 }
 
 export type ProjectTodosSync = ReturnType<typeof createProjectTodosSync>

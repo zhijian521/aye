@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReminderTime from '../../../shared/ReminderTime.vue'
 import { t } from '../../../localization'
 
 import { Checkbox } from '../../../ui'
@@ -42,7 +43,7 @@ function openTask(entry: CalendarEntry) {
           <button type="button" class="task-title" :data-entry="key(entry)" :title="entry.task.title" :aria-disabled="busy"
             :tabindex="skipTab ? -1 : undefined" aria-haspopup="dialog" :aria-keyshortcuts="draggable && !busy ? 'Shift+Space' : undefined"
             @keydown="draggable && emit('taskKey', $event, entry)" @blur="emit('taskBlur')"
-            @click="openTask(entry)">{{ entry.task.title }}</button>
+            @click="openTask(entry)"><ReminderTime v-if="!entry.task.completed && entry.task.dueDate" :id="entry.task.id" />{{ entry.task.title }}</button>
           <p v-if="!compact" class="task-meta">
             <span>{{ projectDisplayName(entry.project) }}</span>
             <time v-if="entry.task.completedOn" :datetime="entry.task.completedOn">{{ t('todos.completedOn', { date: entry.task.completedOn }) }}</time>

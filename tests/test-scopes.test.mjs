@@ -12,11 +12,11 @@ const repositoryRoot = fileURLToPath(new URL('../', import.meta.url))
 
 test('desktop cat changes include native and shell checks', () => {
   for (const path of ['pet.html', 'src/app/pet/main.ts', 'src/app/pet/PawMenu.vue', 'src/app/pet/paw-menu.ts',
-    'src/desktop/pet.ts', 'src-tauri/src/pet.rs',
+    'src/desktop/pet.ts', 'src-tauri/src/pet.rs', 'src-tauri/src/pet/reminder.rs',
     'src/features/settings/desktop-pet.ts', 'src/features/settings/pet-behavior.ts', 'src/contracts/pet.ts',
     'src/features/settings/PetAssistant.vue', 'src/features/settings/pet-drop.ts']) {
     const plan = selectChecks([path])
-    assert.deepEqual(new Set(plan.web), new Set(['settings.pet', 'shell', 'home.composer', 'home-tasks', 'notes', 'agent.composer', 'fantasy.alarm']))
+    assert.deepEqual(new Set(plan.web), new Set(['settings.pet', 'shell', 'home.composer', 'home-tasks', 'notes', 'agent.composer', 'fantasy.alarm', 'reminders']))
     assert.equal(plan.windows, true)
     assert.deepEqual(plan.reasons[0].modules, ['settings.pet'])
   }
@@ -134,7 +134,7 @@ test('feature-local files only select their own tests', () => {
     ['src/features/notes/NotePinField.vue', 'notes.editor'],
     ['src/features/fantasy-assistant/characters/CharacterProfileCard.vue', 'fantasy.characters'],
     ['src/features/fantasy-assistant/characters/CharacterMetricReading.vue', 'fantasy.characters'],
-    ['src/features/fantasy-assistant/tools/AlarmPage.vue', 'fantasy.alarm'],
+    ['tests/reminders.spec.ts', 'reminders'],
     ['src/features/agent/ComposerChoices.vue', 'agent.composer'],
     ['src/features/workbench/BookmarkCard.vue', 'bookmarks'],
     ['tests/note-catalog.spec.ts', 'notes'],
@@ -510,13 +510,19 @@ test('direct scenario selection, consumers and the parent suite stay reachable',
     ['tests/todo-archive.spec.ts', 'todos.archive'],
     ['src/features/fantasy-assistant/tools/CalendarPage.vue', 'fantasy.calendar'],
     ['src/features/fantasy-assistant/tools/GrowthPlan.vue', 'fantasy.growth'],
-    ['src/features/fantasy-assistant/tools/AlarmPage.vue', 'fantasy.alarm'],
     ['src/features/settings/AppearanceDialog.vue', 'settings.appearance'],
     ['src/features/agent/workspace-layout.css', 'agent.layout'],
   ]) {
     assert.deepEqual(selectChecks([path]).web, [id], path)
     assert.match('mixed.spec.ts scenario @' + id, new RegExp(playwrightGrep([moduleById.get(id).parent])))
   }
+  const reminder = selectChecks(['src/features/reminders/ReminderPage.vue'])
+  assert.deepEqual(reminder.reasons[0].modules, ['reminders'])
+  for (const id of ['reminders', 'fantasy.alarm', 'calendar', 'home-tasks', 'habits', 'todos.editor', 'settings.pet', 'account.sync']) {
+    assert.ok(reminder.web.includes(id))
+  }
+  assert.equal(selectChecks(['src/desktop/reminders.ts']).windows, true)
+  assert.equal(selectChecks(['src/contracts/reminders.ts']).server, true)
   assert.deepEqual(selectChecks(['src/features/fantasy-assistant/tools/alarms.ts']).web,
     ['fantasy.alarm', 'fantasy.backup', 'fantasy.calendar', 'fantasy.recognition'])
   assert.deepEqual(selectChecks(['tests/workbench.spec.ts']).web, ['shell'])

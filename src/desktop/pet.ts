@@ -1,9 +1,9 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import type { PetAction, PetDrop, PetLabels, PetMenuView, PetShortcut } from '../contracts/pet'
+import type { PetNotice, PetNoticeEvent, PetNoticeResponse, PetNoticeView, PetAction, PetDrop, PetLabels, PetMenuView, PetShortcut } from '../contracts/pet'
 
 export { petShortcuts } from '../contracts/pet'
-export type { PetMenuLabels, PetShortcut } from '../contracts/pet'
+export type { PetMenuLabels, PetShortcut, PetNotice, PetNoticeEvent, PetNoticeResponse, PetNoticeView } from '../contracts/pet'
 
 export function configurePet(enabled: boolean, labels: PetLabels) {
   return invoke<void>('configure_pet', { enabled, labels })
@@ -13,7 +13,16 @@ export function listenPetActions(receive: (action: PetAction) => void) {
   return listen<PetAction>('pet-action', event => receive(event.payload))
 }
 
+export function setPetReminder(notice: PetNotice | null) {
+  return invoke<void>('set_pet_reminder', { notice })
+}
+
+export function listenPetReminders(receive: (reply: PetNoticeEvent) => void) {
+  return listen<PetNoticeEvent>('pet-reminder-action', event => receive(event.payload))
+}
+
 export const petWindow = {
+  reminder: (reply?: PetNoticeResponse) => invoke<PetNoticeView | null>('pet_reminder', reply),
   menu: (keyboard: boolean) => invoke<PetMenuView | null>('show_pet_menu', { keyboard }),
   closeMenu: (action?: PetShortcut) => invoke<void>('show_pet_menu', { keyboard: false, close: true, action }),
   preview: (content: PetDrop) => invoke<void>('preview_pet_drop', { content }),

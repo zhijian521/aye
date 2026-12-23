@@ -11,6 +11,7 @@ export interface MessageOptions {
   /** Auto-dismiss delay in milliseconds. Set to 0 to keep the message until closed. */
   duration?: number
   action?: MessageAction
+  secondaryAction?: MessageAction
 }
 
 interface MessageEntry {
@@ -19,6 +20,7 @@ interface MessageEntry {
   tone: MessageTone
   duration: number
   action?: MessageAction
+  secondaryAction?: MessageAction
 }
 
 /** Create an independent queue for a single MessageHost. */
@@ -48,12 +50,12 @@ export function createMessageQueue() {
     items.value = []
   }
 
-  function show(text: string, { tone = 'info', duration = 4200, action }: MessageOptions = {}) {
+  function show(text: string, { tone = 'info', duration = 4200, action, secondaryAction }: MessageOptions = {}) {
     if (!text.trim()) return
     const id = ++lastId
     const [oldest] = items.value
     if (items.value.length >= 3) pause(oldest.id)
-    items.value = [...items.value.slice(-2), { id, text, tone, duration, action }]
+    items.value = [...items.value.slice(-2), { id, text, tone, duration, action, secondaryAction }]
     resume(id)
     return id
   }

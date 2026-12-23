@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, nextTick, onMounted, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
+import { computed, defineAsyncComponent, h, provide, nextTick, onMounted, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
 
 import AccountDialogs from '../features/account/AccountDialogs.vue'
 import ServiceSettings from '../features/account/ServiceSettings.vue'
@@ -19,7 +19,9 @@ import WebDataExport from '../features/project-todos/WebDataExport.vue'
 import WorkspaceSettings from '../features/project-todos/WorkspaceSettings.vue'
 import ProjectSyncSettings from '../features/project-todos/ProjectSyncSettings.vue'
 import { createProjectTodosSync } from '../features/project-todos/project-todos-sync'
-import { activeLocale, t } from '../localization'
+import { reminderKey } from '../shared/reminders'
+import { reminderNotices } from './reminder-notices'
+import { t } from '../localization'
 import { AppShell, Button, IconRail, MessageHost, RailFlyout, SidebarToggle, StatusBadge, ZhijianIcons, createMessageQueue } from '../ui'
 import type { RailFlyoutMenu } from '../ui'
 import brandMark from './brand.svg'
@@ -39,10 +41,6 @@ const sidebarOpen = computed(() => prefersSidebar.value && !floatingOnly.value)
 const frame = useTemplateRef('frame')
 const shell = useTemplateRef('shell')
 const workspacePage = useTemplateRef<HTMLElement>('workspacePage')
-function dismissAlarm() {
-  alarms.notice.value = []
-  workspacePage.value?.focus({ preventScroll: true })
-}
 const account = createAccount({
   device: desktop ? 'Aye 桌面' : 'Aye 网页',
   sameOrigin: !desktop || import.meta.env.DEV,
@@ -67,15 +65,7 @@ watch([account.sessionId, account.announcement], ([, notice]) => {
   announcementMessages.clear()
   if (notice) announcementMessages.show(t('admin.announcement') + ' · ' + notice, { duration: 30_000 })
 })
-const alarmMessages = createMessageQueue()
-const alarmListFormat = computed(() => new Intl.ListFormat(activeLocale.value))
-const alarmNotice = computed(() => alarms.notice.value.length
-  ? t('shell.alarmNotice', { names: alarmListFormat.value.format(alarms.notice.value) }) : '')
-watch([alarms.notice, alarmNotice], ([names, notice], [previousNames]) => {
-  if (names === previousNames && !alarmMessages.items.value.length) return
-  alarmMessages.clear()
-  if (notice) alarmMessages.show(notice, { duration: 30_000 })
-})
+const ReminderEditor = defineAsyncComponent(() => import('../features/reminders/ReminderEditor.vue'))
 let alarmTimer: ReturnType<typeof setInterval> | undefined
 const projectSync = createProjectTodosSync(todoSession, account.projectTodos, account.projectTodosArchive, workspace, account.todoExchange)
 watch(todoSession, auth => {
@@ -97,7 +87,7 @@ async function openProfile() {
 }
 
 const page = ref<WorkspacePageId>('home')
-const { pages, petActions, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync, notesSyncOpen, homeSync, bookmarkSync, gameReminders } = createWorkspacePages({
+const { pages, reminders, petActions, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync, notesSyncOpen, homeSync, bookmarkSync, gameReminders } = createWorkspacePages({
   desktop, navigate, alarms, account, projectSync, habitSync, activePage: page,
   enterAgent: id => activatePage('agent', id),
   onOpenSync: openProjectSyncSettings,
@@ -108,6 +98,8 @@ const { pages, petActions, railItems, settingsItem, homeDestinations, desktopSho
       providerRevision: account.providerRevision.value, username: account.user.value?.username,
       onOpenNotesConflict: openNotesConflict,
       modulesInfo: [
+        { key: 'reminders', error: reminders.storage.syncError.value, conflict: reminders.storage.conflict.value,
+          time: reminders.storage.lastSynced.value, syncing: reminders.storage.syncing.value, retry: () => reminders.storage.sync() },
         { key: 'habits', error: habitSync.error.value, conflict: false, time: habitSync.lastSynced.value,
           syncing: habitSync.state.value === 'checking', retry: habitSync.refresh },
         { key: 'notes', error: notesSync.status.value === 'offline' ? notesSync.message.value || t('syncSettings.notesFailed') : '',
@@ -122,6 +114,15 @@ const { pages, petActions, railItems, settingsItem, homeDestinations, desktopSho
       onOpenNotesConflict: openNotesConflict,
     }),
   }),
+})
+provide(reminderKey, reminders.commands)
+const alarmMessages = reminderNotices(reminders, alarms, desktop, petActions?.enabled)
+watch(reminders.storage.ready, ready => { if (ready) void reminders.tick() })
+// 精确定时到下一次响铃，保留周期检查应对系统时间改变和睡眠。
+watch(() => reminders.prefs.value.enabled && reminders.next.value?.at, (at, _, cleanup) => {
+  if (!at) return
+  const timer = setTimeout(reminders.tick, Math.min(2_147_483_647, Math.max(0, at - Date.now())))
+  cleanup(() => clearTimeout(timer))
 })
 const pageAvailable = computed(() => isPageId(page.value))
 watch(pageAvailable, available => {
@@ -178,7 +179,7 @@ const railFlyouts = computed<Readonly<Record<string, RailFlyoutMenu>> | undefine
   return menus
 })
 // Game pages still using Chinese copy retain their original reading language.
-const translatedFantasyPages = new Set(['alarm', 'activity-calendar', 'tools', 'settings'])
+const translatedFantasyPages = new Set(['activity-calendar', 'tools', 'settings'])
 const contentLanguage = computed(() => page.value === 'fantasy-assistant' && !translatedFantasyPages.has(selectedPageId.value) ? 'zh-CN' : undefined)
 const renderContent = () => activePage.value.content({
   label: contentLabel.value, description: activePage.value.description, displayName: account.user.value?.nickname, homeDestinations, openExternal: desktop ? openDesktopTaskLink : undefined,
@@ -340,10 +341,10 @@ onMounted(() => {
     window.addEventListener('keydown', handleDesktopShortcut)
     window.addEventListener('resize', resizeSidebar)
   }
-  alarms.tick()
-  alarmTimer = setInterval(alarms.tick, 15_000)
-  window.addEventListener('focus', alarms.tick)
-  document.addEventListener('visibilitychange', alarms.tick)
+  reminders.tick()
+  alarmTimer = setInterval(reminders.tick, 15_000)
+  window.addEventListener('focus', reminders.tick)
+  document.addEventListener('visibilitychange', reminders.tick)
 })
 onUnmounted(() => {
   clearInterval(todoSyncTimer)
@@ -352,8 +353,8 @@ onUnmounted(() => {
   document.removeEventListener('visibilitychange', refreshTodos)
   window.removeEventListener('keydown', handleDesktopShortcut)
   window.removeEventListener('resize', resizeSidebar)
-  window.removeEventListener('focus', alarms.tick)
-  document.removeEventListener('visibilitychange', alarms.tick)
+  window.removeEventListener('focus', reminders.tick)
+  document.removeEventListener('visibilitychange', reminders.tick)
   clearInterval(alarmTimer)
 })
 </script>
@@ -417,8 +418,8 @@ onUnmounted(() => {
         <div id="workspace-alarm-stack" class="workspace-alarm-stack">
           <MessageHost v-if="announcementMessages.items.value.length" class="workspace-alarm-notice" :queue="announcementMessages" placement="top-end"
             :icon="ZhijianIcons.MegaphoneIcon" :dismiss-label="() => t('admin.dismissAnnouncement')" />
-          <MessageHost class="workspace-alarm-notice" :queue="alarmMessages" placement="top-end"
-            :icon="ZhijianIcons.AlarmClockIcon" :dismiss-label="() => t('shell.dismissAlarm')" @dismiss="dismissAlarm" />
+          <MessageHost class="workspace-alarm-notice" :queue="alarmMessages" @dismiss="workspacePage?.focus({ preventScroll: true })" placement="top-end"
+            :icon="ZhijianIcons.AlarmClockIcon" :dismiss-label="() => t('shell.dismissAlarm')" />
         </div>
       </div>
       <div ref="workspacePage" class="workspace-page" role="region" :aria-label="contentLabel" tabindex="-1">
@@ -429,6 +430,7 @@ onUnmounted(() => {
       <AccountDialogs v-model:open="loginOpen" :account="account" :available="accountAvailable" />
       <PetAssistant v-if="petActions?.enabled.value" :actions="petActions" :listen="listenPetActions"
         :key="JSON.stringify([account.sessionId.value, account.serviceOrigin.value, workspace?.current.value?.lease])" />
+      <ReminderEditor v-if="reminders.editor.value" :key="workspace?.current.value?.lease" :reminders="reminders" />
     </AppShell>
   </div>
 </template>

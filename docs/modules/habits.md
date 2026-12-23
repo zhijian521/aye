@@ -1,5 +1,7 @@
 # 习惯
 
+可在新建和编辑习惯时设置每日提醒。暂停或周期目标达成后停止提醒，下个周期恢复。打卡沿用习惯命令。见[工作台闹钟提醒](reminders.md)。
+
 | 维护入口 | 位置 |
 | --- | --- |
 | 视图和打卡规则 | [习惯方案](../../src/features/project-todos/habits/HabitPlanner.vue)、[周期及目标计算](../../src/features/project-todos/habits/habits.ts) |

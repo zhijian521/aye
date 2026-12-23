@@ -71,7 +71,7 @@ export function createWorkspace(request: WorkspaceRequest) {
 }
 export type Workspace = ReturnType<typeof createWorkspace>
 
-type ModuleKind = 'habits' | 'bookmarks' | 'notes' | 'alarms'
+type ModuleKind = 'habits' | 'bookmarks' | 'notes' | 'alarms' | 'reminders'
 type Stored<T> = { version: number; data: T }
 
 export function moduleStorage<T>(workspace: Workspace, kind: ModuleKind, initial: () => T) {

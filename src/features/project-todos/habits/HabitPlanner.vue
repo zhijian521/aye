@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { reminderKey } from '../../../shared/reminders'
+import ReminderField from '../../../shared/ReminderField.vue'
+import { createProjectTodoId } from '../local-project-todos'
 import { t } from '../../../localization'
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
 import { Button, Checkbox, ConfirmDialog, Dialog, EmptyState, InlineNotice, LoadingState, SelectField, TextField } from '../../../ui'
 import TodoCardGrid from '../TodoCardGrid.vue'
@@ -16,11 +19,13 @@ const planner = useTemplateRef<HTMLElement>('planner')
 const periods = computed(() => habitPeriods.map(value => ({ value, label: habitPeriodLabel(value) })))
 const units = computed(() => habitUnits.map(value => ({ value, label: habitUnitLabel(value) })))
 const { habits, loading } = props.sync
+const reminders = inject(reminderKey, undefined)
+const reminder = ref('')
 const busy = ref(false)
 const loadError = computed(() => !props.sync.session.value ? props.sync.error.value : '')
 const now = ref(new Date())
 const open = ref(false)
-const edit = ref<{ kind: 'goal'; original?: { id: string; goal: HabitGoal }; goal: HabitGoal } | { kind: 'record'; habit: Habit }>()
+const edit = ref<{ kind: 'goal'; original?: { id: string; goal: HabitGoal; reminder: string }; goal: HabitGoal } | { kind: 'record'; habit: Habit }>()
 const quantity = ref('')
 const dialogError = ref('')
 const removalOpen = ref(false)
@@ -75,8 +80,9 @@ onUnmounted(() => {
 function showGoal(habit?: Habit) {
   if (busy.value) return
   const { title = '', period = 'week', unit = 'times', target = 0, paused = false } = habit ?? {}
+  reminder.value = habit && reminders ? reminders.time('habit', habit.id) : ''
   const goal = { title, period, unit, target, paused }
-  edit.value = { kind: 'goal', goal, ...(habit && { original: { id: habit.id, goal: { ...goal } } }) }
+  edit.value = { kind: 'goal', goal, ...(habit && { original: { id: habit.id, goal: { ...goal }, reminder: reminder.value } }) }
   showDialog(target ? String(target) : '')
 }
 
@@ -157,10 +163,17 @@ async function submit() {
   }
   const goal = { ...draft.goal, target: amount }
   const { original } = draft
+  const id = original?.id || createProjectTodoId()
+  const requested = reminder.value
   const saved = await update(original
     ? { type: 'edit', id: original.id, baseline: original.goal, goal }
-    : { type: 'create', goal }, t('habits.saved'))
-  if (saved) open.value = false
+    : { type: 'create', id, goal }, t('habits.saved'))
+  if (!saved) return
+  if (reminders && requested !== (original?.reminder ?? '')) {
+    try { await reminders.link('habit', id, requested, original?.reminder) }
+    catch { reminders.reportFailure() }
+  }
+  open.value = false
 }
 </script>
 
@@ -188,6 +201,7 @@ async function submit() {
           <SelectField v-model="edit.goal.unit" :label="t('habits.unit')" :options="units" />
         </div>
         <TextField v-model="quantity" :label="t('habits.target', { unit: habitUnitLabel(edit.goal.unit) })" inputmode="numeric" maxlength="4" required />
+        <ReminderField v-if="reminders" v-model="reminder" habit :disabled="busy" />
         <Checkbox v-if="edit.original" v-model="edit.goal.paused" :label="t('habits.pause')" />
       </template>
       <TextField v-else v-model="quantity" :label="t('habits.actualMinutes')" inputmode="numeric" maxlength="4" autofocus required />

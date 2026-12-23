@@ -546,7 +546,7 @@ test('fantasy assistant lists each page once and keeps its ledger default', { ta
   const groups = {
     收益管理: ['日常收益', '综合收支', '物价行情', '仓库'],
     角色养成: ['角色档案', '养成目标'],
-    游戏日常: ['捉鬼助手', '游戏提醒', '定时提醒'],
+    游戏日常: ['捉鬼助手', '游戏提醒'],
     资料工具: ['游戏图鉴', '工具箱'],
   }
   await expect(menu.getByRole('list')).toHaveCount(Object.keys(groups).length + 2)

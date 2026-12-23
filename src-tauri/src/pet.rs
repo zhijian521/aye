@@ -11,6 +11,8 @@ use tauri::{
 };
 use windows::Win32::Foundation::HWND;
 
+pub mod reminder;
+
 const PET: &str = "pet";
 const SIZE: f64 = 88.0;
 const MENU_SIZE: f64 = 288.0;
@@ -109,7 +111,13 @@ impl Layout {
     }
 
     fn clip(self, hwnd: HWND, scale: f64) -> std::io::Result<()> {
-        use windows::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject, SetWindowRgn};
+        self.clip_with(hwnd, scale, None)
+    }
+
+    fn clip_with(self, hwnd: HWND, scale: f64, bubble: Option<[i32; 4]>) -> std::io::Result<()> {
+        use windows::Win32::Graphics::Gdi::{
+            CombineRgn, CreateRectRgn, DeleteObject, SetWindowRgn, RGN_OR,
+        };
         let [x, y, right, bottom] = self.rect(scale);
         // SAFETY: hwnd belongs to our live pet. SetWindowRgn transfers ownership
         // of a successful region to Windows. On failure it is still ours to free.
@@ -117,6 +125,18 @@ impl Layout {
             let region = CreateRectRgn(x, y, right, bottom);
             if region.is_invalid() {
                 return Err(std::io::Error::last_os_error());
+            }
+            if let Some([l, t, r, b]) = bubble {
+                let extra = CreateRectRgn(l, t, r, b);
+                let failed = extra.is_invalid()
+                    || CombineRgn(Some(region), Some(region), Some(extra), RGN_OR).0 == 0;
+                if !extra.is_invalid() {
+                    let _ = DeleteObject(extra.into());
+                }
+                if failed {
+                    let _ = DeleteObject(region.into());
+                    return Err(std::io::Error::last_os_error());
+                }
             }
             if SetWindowRgn(hwnd, Some(region), true) == 0 {
                 let error = std::io::Error::last_os_error();
@@ -142,6 +162,7 @@ pub struct MenuView {
 #[derive(Default)]
 struct Shortcuts {
     labels: Option<MenuLabels>,
+    reminder: Option<reminder::Notice>,
     layout: Option<Layout>,
 }
 
@@ -150,6 +171,7 @@ impl Shortcuts {
         if self.layout.is_some() {
             Layout::CAT.clip(pet.hwnd()?, pet.scale_factor()?)?;
             self.layout = None;
+            self.notify_visibility(pet);
         }
         Ok(())
     }
@@ -265,6 +287,7 @@ pub fn show_pet_menu(
             .clip(window.hwnd().map_err(|e| e.to_string())?, scale)
             .map_err(|e| e.to_string())?;
         menu.layout = Some(layout);
+        menu.notify_visibility(&window);
         layout
     };
     Ok(Some(MenuView { labels, layout }))
@@ -388,7 +411,7 @@ pub fn move_pet(window: WebviewWindow, offset: [f64; 2], finish: bool) -> Result
         (cursor.y - offset[1] * size).round() as i32,
     );
     if finish {
-        place(&window, Some(position), true)
+        place(&window, Some(position), true).inspect(|_| reminder::refresh(window.app_handle()))
     } else {
         window.state::<Dock>().0.store(0, Ordering::Relaxed);
         window.set_position(canvas_origin(position, scale))
@@ -424,6 +447,7 @@ pub fn install(app: &AppHandle) {
                     let _ = pet.eval("window.dispatchEvent(new Event('pet-reset'))");
                 }
                 let _ = place(&pet, None, true);
+                reminder::refresh(app);
                 let _ = pet.show();
             }
         }
@@ -454,6 +478,7 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
                     let layout = menu.layout.unwrap_or(Layout::CAT);
                     drop(menu);
                     let _ = layout.clip(hwnd, *scale_factor);
+                    reminder::refresh(window.app_handle());
                 };
             }
         }
@@ -596,7 +621,7 @@ mod tests {
         use windows::core::w;
         use windows::Win32::{
             Foundation::RECT,
-            Graphics::Gdi::{GetWindowRgnBox, SIMPLEREGION},
+            Graphics::Gdi::{GetWindowRgnBox, COMPLEXREGION, SIMPLEREGION},
             UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, GetWindowRect, WS_POPUP},
         };
         // SAFETY: this test owns a hidden, thread-local window for the whole sequence.
@@ -624,6 +649,22 @@ mod tests {
                 PhysicalSize::new(1920, 1080),
                 1.0,
             );
+            // The cat and the wider bubble form a single non-rectangular region.
+            for [left, top, right, bottom] in [[126, 80, 362, 200], [208, 288, 444, 408]] {
+                Layout::CAT
+                    .clip_with(hwnd, 1.0, Some([left, top, right, bottom]))
+                    .unwrap();
+                let mut bounds = RECT::default();
+                GetWindowRect(hwnd, &mut bounds).unwrap();
+                assert_eq!(bounds, original);
+                let mut region = RECT::default();
+                assert_eq!(GetWindowRgnBox(hwnd, &mut region), COMPLEXREGION);
+                let [x, y, r, b] = Layout::CAT.rect(1.0);
+                assert_eq!(
+                    [region.left, region.top, region.right, region.bottom],
+                    [left.min(x), top.min(y), right.max(r), bottom.max(b)]
+                );
+            }
             for layout in [Layout::CAT, menu, Layout::CAT, menu, Layout::CAT] {
                 layout.clip(hwnd, 1.0).unwrap();
                 let mut bounds = RECT::default();

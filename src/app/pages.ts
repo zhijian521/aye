@@ -1,4 +1,8 @@
 import { landingPage, preference } from '../features/fantasy-assistant/preferences'
+import ReminderSummary from '../features/reminders/ReminderSummary.vue'
+import { createReminders } from '../features/reminders/reminders'
+import { createReminderStorage } from '../features/reminders/storage'
+import { reminderSources } from './reminder-sources'
 import { moduleSession } from '../shared/workspace'
 import { computed, defineAsyncComponent, h, nextTick, ref, shallowRef, watch } from 'vue'
 import type { AsyncComponentLoader, Component, Ref, VNode } from 'vue'
@@ -64,6 +68,7 @@ export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
     preview?: (open: boolean) => void
     itemExpanded?: (id: string) => boolean | undefined
     render?: (done: () => void) => VNode
+    renderFooter?: (done: () => void) => VNode
     renderShortcuts?: (done: () => void) => VNode
     renderItemActions?: (id: string, done: () => void) => VNode | VNode[] | undefined
     renderItemChildren?: (id: string, done: () => void) => VNode | undefined
@@ -105,6 +110,7 @@ const agentExtensions = { id: 'agent-extensions', get label() { return t('agent.
 const agentDiagnostics = { id: 'agent-diagnostics', get label() { return t('agent.nav.diagnostics') }, icon: ZhijianIcons.ChartColumnIcon }
 const agentSections = [agentChat, agentAssistant, agentDevelopment]
 const projectListItem = { id: 'project-todos', get label() { return t('nav.tasks') }, icon: ZhijianIcons.DashboardIcon }
+const reminderItem = { id: 'alarm', get label() { return t('reminders.title') }, icon: ZhijianIcons.AlarmClockIcon }
 const calendarItem = { id: 'personal-calendar', get label() { return t('nav.calendar') }, icon: ZhijianIcons.CalendarIcon }
 export const notesPageId = 'notes'
 const notesItem = { id: notesPageId, get label() { return t('nav.notes') }, icon: ZhijianIcons.BookOpenIcon }
@@ -151,7 +157,6 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
   { get label() { return t('nav.dailies') }, items: [
     { id: 'ghost-hunt', get label() { return t('nav.ghostHunt') }, icon: ZhijianIcons.MapPinIcon },
     { id: gameRemindersPageId, get label() { return t('nav.gameReminders') }, icon: ZhijianIcons.UpdatesIcon },
-    { id: 'alarm', get label() { return t('nav.alarm') }, icon: ZhijianIcons.AlarmClockIcon },
   ] },
   { get label() { return t('nav.resources') }, items: [
     { id: 'game-resources', get label() { return t('nav.gameResources') }, icon: ZhijianIcons.LibraryIcon },
@@ -329,7 +334,7 @@ export function createWorkspacePages({
   }
   const homePage = ref(homeItem.id)
   const dashboard = shallowRef<InstanceType<typeof WorkbenchDashboard>>()
-  const requestOnce = ref(false)
+  const activityDay = ref('')
   const todoHomeEntry = ref<'today' | 'capture'>()
   const homeTask = ref<HomeTask>()
   const homeCapture = shallowRef<InstanceType<typeof TaskCaptureDialog> | null>(null)
@@ -389,6 +394,16 @@ export function createWorkspacePages({
     },
   }))
   const workspace = projectSync.workspace
+  const reminderSession = computed(() => workspace && moduleSession(workspace, projectSync.session.value, 'reminders'))
+  const reminders = createReminders({
+    storage: createReminderStorage(workspace, reminderSession, account.reminders),
+    sources: reminderSources(homeTasks, habitSync), device: alarms,
+    navigate: () => navigate('home', reminderItem.id),
+    activity(date) {
+      activityDay.value = date
+      navigate('fantasy-assistant', 'activity-calendar')
+    },
+  })
   const bookmarkSession = computed(() => moduleSession(workspace, projectSync.session.value, 'bookmarks'))
   const bookmarks = useBookmarks(bookmarkSession, computed(() => workspace ? workspace.current.value?.owner ?? undefined : account.workspaceOwner.value), account.bookmarks, workspace)
   const bookmarkSync = computed(() => ({
@@ -443,9 +458,6 @@ export function createWorkspacePages({
     ...(desktop ? [{ id: 'agent', label: 'Agent', items: [agentAssistant, agentDevelopment, agentServices] }] : []),
   ]
   const fantasyPage = ref(landingPage())
-  watch([activePage, fantasyPage], ([page, child]) => {
-    if (page !== 'fantasy-assistant' || child !== 'alarm') requestOnce.value = false
-  })
   if (desktop) watch(activePage, (page, _, cleanup) => {
     if (page !== 'fantasy-assistant') return
     const capture = () => {
@@ -474,7 +486,7 @@ export function createWorkspacePages({
   const NotesPage = loadPage(() => import('../features/notes/NotesPage.vue'))
   const ComponentGallery = loadPage(() => import('../features/components/ComponentGallery.vue'))
   const ToolDirectory = loadPage(() => import('../features/fantasy-assistant/tools/ToolDirectory.vue'))
-  const AlarmPage = loadPage(() => import('../features/fantasy-assistant/tools/AlarmPage.vue'))
+  const ReminderPage = loadPage(() => import('../features/reminders/ReminderPage.vue'))
   const CalendarPage = loadPage(() => import('../features/fantasy-assistant/tools/CalendarPage.vue'))
   const GrowthPage = loadPage(() => import('../features/fantasy-assistant/tools/GrowthPage.vue'))
   const ResourcesPage = loadPage(() => import('../features/fantasy-assistant/tools/ResourcesPage.vue'))
@@ -493,10 +505,23 @@ export function createWorkspacePages({
       get description() { return t('nav.workbenchDescription') },
       sidebar: {
         get label() { return t('nav.workbenchNav') },
-        groups: [{ get label() { return t('nav.workbench') }, items: [homeItem] }, { get label() { return t('nav.everyday') }, items: [calendarItem, projectListItem, notesItem] }],
+        groups: [
+          { get label() { return t('nav.workbench') }, items: [homeItem] },
+          { get label() { return t('nav.everyday') }, items: [calendarItem, projectListItem, notesItem] },
+          { get label() { return t('reminders.group') }, items: [reminderItem] },
+        ],
+        renderFooter: done => h(ReminderSummary, {
+          reminders, tasks: homeTasks.rows.value.filter(row => row.section === 'scheduled').length,
+          onOpen: (tasks: boolean) => {
+            done()
+            if (tasks) todoHomeEntry.value = 'today'
+            navigate('home', tasks ? projectListItem.id : reminderItem.id)
+          },
+        }),
       },
       subpage: { selected: homePage, resetOnEntry: homeItem.id },
       content: ({ label, homeDestinations, openExternal, displayName }) => {
+        if (homePage.value === reminderItem.id) return h(ReminderPage, { reminders, desktop, pet: pet?.enabled.value, key: workspace?.current.value?.lease })
         if (notesActive.value) return h(NotesPage, { key: workspace?.current.value?.lease, workspace: notesWorkspace, syncOpen: notesSyncOpen.value,
           'onUpdate:syncOpen': (open: boolean) => { notesSyncOpen.value = open },
           openExternal })
@@ -512,7 +537,7 @@ export function createWorkspacePages({
         })
         return h(WorkbenchDashboard, {
           ref: dashboard,
-          key: workspace?.current.value?.lease, destinations: [calendarItem, ...homeDestinations, projectListItem, notesItem], shortcutGroups,
+          key: workspace?.current.value?.lease, destinations: [calendarItem, ...homeDestinations, projectListItem, notesItem, reminderItem], shortcutGroups,
           displayName, openExternal, now: homeTasks.now.value, launcher: launcher.value,
           tasks: homeTasks.rows.value, loadingTasks: homeTasks.loading.value, tasksBusy: homeTasks.busy.value,
           taskLoadError: homeTasks.loadError.value, tasksUnavailable: homeTasks.unavailable.value,
@@ -525,7 +550,7 @@ export function createWorkspacePages({
           loadBookmarkIcon: bookmarkIcons.value, importBookmarks: bookmarks.importList,
           session: account.sessionId.value, searchEngine: readSearchEngine().value,
           onNavigate: (id: string) => {
-            if ([projectListItem.id, calendarItem.id, notesItem.id].includes(id)) {
+            if ([projectListItem.id, calendarItem.id, reminderItem.id, notesItem.id].includes(id)) {
               homePage.value = id
               return
             }
@@ -601,10 +626,8 @@ export function createWorkspacePages({
         })
         if (selection === 'ghost-hunt') return h(RecognitionPage, { key: selection, title: label, mode: 'ghost', capture: desktop ? desktopWindowCapture : undefined, gameReminders })
         if (selection === 'game-reminders') return h(RecognitionPage, { key: selection, title: label, mode: 'announcement', engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined, gameReminders })
-        if (selection === 'alarm') return h(AlarmPage, {
-          title: label, alarms, requestOnce: requestOnce.value, onOpenedOnce: () => { requestOnce.value = false },
-        })
-        if (selection === 'activity-calendar') return h(CalendarPage, { title: label, alarms, back: backToToolbox })
+        if (selection === 'activity-calendar') return h(CalendarPage, { title: label, alarms, back: backToToolbox, initialDay: activityDay.value,
+          onMountedDay: () => { activityDay.value = '' } })
         if (selection === 'growth-calculator') return h(GrowthPage, { title: label, back: backToToolbox, characterStore: desktop ? desktopCharacterStore : undefined })
         if (selection === 'game-resources') return h(ResourcesPage, { title: label })
         if (selection === 'settings') return h(AssistantSettings, {
@@ -742,8 +765,7 @@ export function createWorkspacePages({
       return true
     },
     reminder() {
-      navigate('fantasy-assistant', 'alarm')
-      requestOnce.value = true
+      reminders.editor.value = { quick: true }
     },
     async settings() {
       navigate('settings')
@@ -754,7 +776,7 @@ export function createWorkspacePages({
     },
   }
 
-  return { pages, petActions, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync: notesWorkspace.sync, notesSyncOpen, homeSync, bookmarkSync, gameReminders }
+  return { pages, reminders, petActions, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync: notesWorkspace.sync, notesSyncOpen, homeSync, bookmarkSync, gameReminders }
 }
 
 export type WorkspacePageId = keyof ReturnType<typeof createWorkspacePages>['pages']

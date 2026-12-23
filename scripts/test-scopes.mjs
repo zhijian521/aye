@@ -4,8 +4,13 @@ export { moduleById, moduleCatalog, moduleTests }
 
 const fullChecks = ['web:full', 'server', 'windows']
 const rules = [
+  [/^src\/(?:features\/reminders\/|shared\/(?:reminders\.ts|Reminder(?:Field|Time)\.vue)|app\/reminder-(?:notices|sources)\.ts)/, ['web:reminders', 'web:home-tasks', 'web:calendar', 'web:todos.editor', 'web:habits', 'web:fantasy.alarm', 'web:settings.pet', 'web:account.sync']],
+  [/^src\/localization\/messages\/reminders\//, ['web:reminders', 'web:localization']],
+  [/^src\/contracts\/reminders\.ts$|^server\/src\/modules\/reminders\//, ['server', 'windows', 'web:reminders', 'web:account.sync']],
+  [/^src\/desktop\/reminders\.ts$|^src-tauri\/src\/notification\.rs$/, ['windows', 'web:reminders']],
+  [/^tests\/reminders\.spec\.ts$/, ['web:reminders']],
   [/^src\/shared\/read-attachment\.ts$/, ['web:settings.pet', 'web:agent.composer', 'web:agent.chat', 'windows']],
-  [/^(?:pet\.html$|src\/app\/pet\/|src\/(?:desktop|contracts)\/pet\.ts$|src-tauri\/(?:src\/pet\.rs|capabilities\/pet-window\.json)$)/, ['web:settings.pet', 'web:shell', 'web:home.composer', 'web:home-tasks', 'web:notes', 'web:agent.composer', 'web:fantasy.alarm', 'windows']],
+  [/^(?:pet\.html$|src\/app\/pet\/|src\/(?:desktop|contracts)\/pet\.ts$|src-tauri\/(?:src\/pet\.rs|src\/pet\/.+\.rs|capabilities\/pet-window\.json)$)/, ['web:settings.pet', 'web:shell', 'web:home.composer', 'web:home-tasks', 'web:notes', 'web:agent.composer', 'web:fantasy.alarm', 'web:reminders', 'windows']],
   [/^src\/app\/brand\.svg$/, ['web:full', 'windows']],
   [/^src\/features\/notes\/(?:NotesLibrary|NotesOutline)\.vue$/, ['web:notes.tree', 'web:notes.editor', 'web:home-notes']],
   [/^src\/features\/workbench\/(?:HomeTileList|SortableHomeTile)\.vue$/, ['web:home.shortcuts', 'web:bookmarks']],

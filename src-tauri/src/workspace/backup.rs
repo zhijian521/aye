@@ -21,9 +21,12 @@ fn export(db: &Connection, space: &str, req: &Value) -> Result<Value> {
         .transpose()?;
     if modules.is_some_and(|names| {
         names.is_empty()
-            || names
-                .iter()
-                .any(|k| !matches!(k.as_str(), Some("todos" | "notes" | "habits" | "bookmarks")))
+            || names.iter().any(|k| {
+                !matches!(
+                    k.as_str(),
+                    Some("todos" | "notes" | "habits" | "reminders" | "bookmarks")
+                )
+            })
     }) {
         return Err(Error::Invalid);
     }
@@ -53,6 +56,9 @@ fn export(db: &Connection, space: &str, req: &Value) -> Result<Value> {
                     .as_object_mut()
                     .ok_or(Error::Invalid)?
                     .remove("baseline");
+            }
+            "reminders" => {
+                data = json!({"rules":data["rules"]});
             }
             "bookmarks" => {
                 data = flatten_bookmarks(&data)?;
@@ -179,6 +185,7 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
                 && (data.get("conflicts").is_some()
                     || !data["pending"].as_array().is_some_and(Vec::is_empty)))
             || (kind == "notes" && data["library"].get("baseline").is_some())
+            || (kind == "reminders" && data.as_object().is_some_and(|obj| obj.len() != 1))
             || (kind == "habits" && data.as_object().is_some_and(|obj| obj.len() != 2))
         {
             return Err(Error::Invalid);
@@ -279,7 +286,10 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
         )?;
     }
     for (kind, data) in objects {
-        if !matches!(kind.as_str(), "notes" | "habits" | "bookmarks" | "alarms") {
+        if !matches!(
+            kind.as_str(),
+            "notes" | "habits" | "bookmarks" | "reminders" | "alarms"
+        ) {
             return Err(Error::Invalid);
         }
         db.execute(

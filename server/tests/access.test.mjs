@@ -479,3 +479,86 @@ test('习惯接口校验记录并按账号隔离，过期修订号不覆盖另�
     assert.equal(response.statusCode, 404)
   }
 })
+
+test('提醒规则按账号隔离，仅凭当前版本写入，拒绝设备状态和重复关联', async (t) => {
+  const alice = 'a'.repeat(43)
+  const bob = 'b'.repeat(43)
+  const owners = new Map([
+    [digest(alice), { id: 'alice', role: 'member' }],
+    [digest(bob), { id: 'bob', role: 'admin' }],
+  ])
+  const boards = new Map()
+  const execute = async (sql, params = []) => {
+    const [key, owner] = params
+    if (sql.includes('FROM aye_sessions s JOIN aye_users')) return [owners.has(key) ? [owners.get(key)] : []]
+    if (sql.startsWith('SELECT user_id FROM aye_sessions'))
+      return [owners.has(key) ? [{ user_id: owners.get(key).id }] : []]
+    if (sql.includes('FROM aye_users WHERE id=')) return [[...owners.values()].filter(({ id }) => id === key)]
+    if (sql.startsWith('SELECT digest FROM aye_sessions')) return [owners.has(key) ? [{ digest: key }] : []]
+    if (sql.startsWith('SELECT revision,rules FROM aye_reminders'))
+      return [boards.has(key) ? [boards.get(key)] : []]
+    if (sql.startsWith('INSERT IGNORE INTO aye_reminders')) {
+      if (!boards.has(key)) boards.set(key, { revision: 0, rules: [] })
+      return [{}]
+    }
+    assert.match(sql, /^UPDATE aye_reminders/)
+    boards.set(owner, { revision: boards.get(owner).revision + 1, rules: key })
+    return [{}]
+  }
+  const noop = () => {}
+  const app = await buildApp({
+    execute,
+    getConnection: async () => ({
+      execute,
+      query: noop,
+      beginTransaction: noop,
+      commit: noop,
+      rollback: noop,
+      release: noop,
+    }),
+  })
+  t.after(() => app.close())
+  const url = '/api/v1/reminders'
+  const read = (token) => app.inject({ url, headers: token ? { authorization: `Bearer ${token}` } : {} })
+  const write = (token, payload) =>
+    app.inject({ method: 'POST', url, payload, headers: token ? { authorization: `Bearer ${token}` } : {} })
+  const task = {
+    id: 'task:id1',
+    kind: 'task',
+    target: 'id1',
+    name: '',
+    time: '10:00',
+    date: '',
+    repeat: 'once',
+    weekdays: [],
+    lead: 0,
+    zone: 'local',
+    enabled: true,
+    start: 5,
+  }
+  const body = { revision: 0, rules: [task] }
+  assert.equal((await read()).statusCode, 401)
+  assert.equal((await write(undefined, body)).statusCode, 401)
+  assert.deepEqual((await write(alice, body)).json(), { revision: 1, rules: [task], conflict: false })
+  assert.deepEqual((await write(alice, { revision: 0, rules: [] })).json(), {
+    revision: 1,
+    rules: [task],
+    conflict: true,
+  })
+  assert.deepEqual((await read(bob)).json(), { revision: 0, rules: [] })
+  assert.deepEqual((await read(alice)).json(), { revision: 1, rules: [task] })
+  for (const payload of [
+    { ...body, owner: 'bob' },
+    { ...body, sent: [] },
+    { ...body, rules: [task, { ...task, id: 'duplicate' }] },
+    { ...body, rules: [{ ...task, name: '复制标题' }] },
+    { ...body, rules: [{ ...task, time: '25:00' }] },
+  ]) {
+    assert.equal((await write(bob, payload)).statusCode, 400)
+  }
+  assert.deepEqual((await write(alice, { revision: 1, rules: [] })).json(), {
+    revision: 2,
+    rules: [],
+    conflict: false,
+  })
+})

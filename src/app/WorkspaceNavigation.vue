@@ -13,6 +13,7 @@ const emit = defineEmits<{ select: [id: string]; done: [] }>()
 const children = ({ id }: { id: string }) => props.sidebar.renderItemChildren?.(id, done)
 const actions = ({ id }: { id: string }) => props.sidebar.renderItemActions?.(id, done)
 const shortcuts = () => props.sidebar.renderShortcuts?.(done)
+const footer = () => props.sidebar.renderFooter?.(done)
 const custom = () => props.sidebar.render?.(done)
 
 function done() { emit('done') }
@@ -38,7 +39,7 @@ watch(() => props.open, (open, _, cleanup) => {
 
 <template>
   <component v-if="sidebar.render" :is="custom" />
-  <div v-else class="workspace-sidebar" :class="{ 'has-shortcuts': sidebar.renderShortcuts }">
+  <div v-else class="workspace-sidebar" :class="{ 'has-shortcuts': sidebar.renderShortcuts, 'has-footer': sidebar.renderFooter }">
     <component v-if="sidebar.renderShortcuts" :is="shortcuts" />
     <SidebarNav :model-value="selection" :class="{ 'zj-enter': !floating }" :label="sidebar.label"
       :groups="sidebar.groups" :item-expanded="sidebar.itemExpanded" @update:model-value="toggleGroup" @select="selectPage">
@@ -49,5 +50,6 @@ watch(() => props.open, (open, _, cleanup) => {
         <component :is="children" :id="id" />
       </template>
     </SidebarNav>
+    <component v-if="sidebar.renderFooter" :is="footer" />
   </div>
 </template>

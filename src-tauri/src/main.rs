@@ -13,6 +13,8 @@ mod game_ocr;
 #[cfg(windows)]
 mod graphics_capture;
 mod maintenance;
+#[cfg(windows)]
+mod notification;
 mod ocr;
 #[cfg(windows)]
 mod pet;
@@ -54,12 +56,18 @@ fn main() {
             #[cfg(windows)]
             pet::show_pet_menu,
             #[cfg(windows)]
+            pet::reminder::set_pet_reminder,
+            #[cfg(windows)]
+            pet::reminder::pet_reminder,
+            #[cfg(windows)]
             pet::preview_pet_drop,
             #[cfg(windows)]
             pet::pet_gaze,
             account::request_aye_account,
             #[cfg(windows)]
             workspace::workspace_data,
+            #[cfg(windows)]
+            notification::show_reminder_notification,
             #[cfg(windows)]
             agent::opencode::check_opencode,
             #[cfg(windows)]

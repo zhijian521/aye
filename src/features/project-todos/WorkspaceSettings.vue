@@ -12,7 +12,7 @@ const props = defineProps<{
   username?: string
   providerRevision?: number
   inspect: () => Promise<Counts & { historyBytes: number; version: number }>
-  modulesInfo: { key: 'notes' | 'bookmarks' | 'habits'; error: string; conflict: boolean; time: number; syncing: boolean; retry: () => Promise<unknown> }[]
+  modulesInfo: { key: 'notes' | 'bookmarks' | 'habits' | 'reminders'; error: string; conflict: boolean; time: number; syncing: boolean; retry: () => Promise<unknown> }[]
 }>()
 const emit = defineEmits<{ openNotesConflict: [] }>()
 const workspace = props.sync.workspace!
@@ -33,7 +33,7 @@ const choices = computed(() => (stats.value?.choices ?? []).map(item => ({ value
 const error = ref('')
 const busy = ref(false)
 const preview = ref<Counts & { modules?: string[]; partial?: boolean }>()
-const exportScope = ref<Record<string, boolean>>({ todos: true, habits: true, bookmarks: true, notes: true, drafts: true })
+const exportScope = ref<Record<string, boolean>>({ todos: true, habits: true, reminders: true, bookmarks: true, notes: true, drafts: true })
 const backup = shallowRef<unknown>()
 const file = ref<File | null>(null)
 const importing = ref(false)
@@ -97,6 +97,7 @@ const recent = ref(false)
 const modules = [
   ['todos', 'todos.scopeTodos', ZhijianIcons.ChecklistIcon],
   ['habits', 'todos.scopeHabits', ZhijianIcons.TargetIcon],
+  ['reminders', 'reminders.title', ZhijianIcons.AlarmClockIcon],
   ['notes', 'todos.scopeNotes', ZhijianIcons.NotebookIcon],
   ['bookmarks', 'todos.scopeBookmarks', ZhijianIcons.LibraryIcon],
 ] as const
@@ -320,7 +321,7 @@ function restore() {
                 <p v-else-if="stats?.success">{{ lastChecked(Number(stats.success)) }}</p>
               </template>
               <template v-else-if="info">
-                <p v-if="info.conflict" role="alert">{{ t(key === 'bookmarks' ? 'syncSettings.bookmarkConflict' : 'syncSettings.conflict') }}</p>
+                <p v-if="info.conflict" role="alert">{{ t(key === 'reminders' ? 'reminders.conflict' : key === 'bookmarks' ? 'syncSettings.bookmarkConflict' : 'syncSettings.conflict') }}</p>
                 <p v-else-if="info.error" role="alert">{{ info.error }}</p>
                 <p v-else-if="info.syncing">{{ t('syncSettings.syncing') }}</p>
                 <p v-else-if="info.time">{{ lastChecked(info.time) }}</p>

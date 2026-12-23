@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { reminderKey } from '../../shared/reminders'
+import ReminderField from '../../shared/ReminderField.vue'
 import { activeLocale, formatDateKey, t } from '../../localization'
 import { CloseIcon, ExternalLinkIcon } from '../../ui/icons'
-import { computed, nextTick, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
+import { computed, inject, nextTick, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
 
 import type { MoveOffset, ProjectBoard, ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
 import { Button, Checkbox, DateTimeField, Dialog, Disclosure, IconButton, InlineNotice, SelectField, TextareaField, TextField } from '../../ui'
@@ -16,7 +18,8 @@ import { checklistLimit, editTaskCommand, inboxProjectId, localDate, taskLink, t
 
 type ProjectFields = ReturnType<typeof editableProjectFields>
 type TaskFields = ReturnType<typeof editableTaskFields>
-type TaskDraft = { type: 'task'; id: string; projectId: string; destinationProjectId: string; baseline: TaskFields } & TaskFields
+const reminders = inject(reminderKey, undefined)
+type TaskDraft = { reminder?: string; prior?: string; type: 'task'; id: string; projectId: string; destinationProjectId: string; baseline: TaskFields } & TaskFields
 type ProjectDraft = { type: 'project'; id: string; baseline: ProjectFields } & ProjectFields
 type Editor = ({ type: 'new'; id: string } & ProjectFields) | ProjectDraft | TaskDraft
 
@@ -102,7 +105,8 @@ function openProject(project: TodoProject) {
 
 function openTask(project: TodoProject, task: ProjectTask) {
   const baseline = editableTaskFields(task)
-  void openEditor({ ...editableTaskFields(task), type: 'task', projectId: project.id, destinationProjectId: project.id, id: task.id, baseline })
+  const reminder = reminders?.time('task', task.id)
+  void openEditor({ ...editableTaskFields(task), reminder, prior: reminder, type: 'task', projectId: project.id, destinationProjectId: project.id, id: task.id, baseline })
 }
 
 function addChecklistItem() {
@@ -195,6 +199,11 @@ async function submitEditor(overwrite = false) {
   if (!draft || props.busy || archivedEditor.value) return
   const title = draft.title.trim()
   if (!title) return
+  if (draft.type === 'task' && draft.reminder && draft.reminder !== draft.prior
+    && (!draft.date || Date.parse(draft.date + 'T' + draft.reminder) <= Date.now())) {
+    editorError.value = t(draft.date ? 'reminders.invalidDate' : 'reminders.pickDate')
+    return
+  }
   const command = draft.type === 'task' ? prepareTask(draft, title, overwrite) : prepareProject(draft, title, overwrite)
   if (!command) return
   const session = props.session
@@ -218,6 +227,10 @@ async function submitEditor(overwrite = false) {
       editorError.value = error
     })
     return
+  }
+  if (draft.type === 'task' && reminders && draft.reminder !== draft.prior) {
+    try { await reminders.link('task', draft.id, draft.reminder || '', draft.prior) }
+    catch { reminders.reportFailure() }
   }
   if (!closeEarly) await closeEditor()
   if (draft.type === 'new') {
@@ -274,6 +287,8 @@ async function moveTask(offset: MoveOffset) {
             :picker-locale="activeLocale" :picker-labels="datePickerLabels" :picker-label="t('datePicker.choose', { label: t('todos.taskDate') })"
             min="0001-01-01" max="9999-12-31" :readonly="busy || archivedEditor" />
         </div>
+        <ReminderField v-if="reminders && !archivedEditor" v-model="editor.reminder" :date="editor.date" :disabled="busy"
+          @date="editor?.type === 'task' && (editor.date = $event)" />
         <Disclosure v-model:open="showMore" class="task-more" :summary="t('todos.moreSettings')">
           <div class="task-more-fields">
             <TextareaField v-model="editor.description" :label="t('todos.editorDescription')" maxlength="1500" :readonly="busy || archivedEditor" />

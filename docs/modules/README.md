@@ -12,6 +12,7 @@
 | [书签与网站图标](bookmarks.md) | `bookmarks` | 离线缓存、账号隔离和图标接口 |
 | [待办清单](todos.md) · [归档](todos.md#已完成归档) · [日程](todos.md#日程回归) | `todos`、`todos.editor`、`todos.board`、`todos.archive`、`todo-agenda` | 日期和完成状态联测日历、首页。共享卡片联测习惯 |
 | [个人日历与日期规则](task-dates.md) | `calendar` | 待办日期、改期与跨日。日期计算可先跑 `npm run test:dates` |
+| [工作台闹钟提醒](reminders.md) | `reminders`、`fantasy.alarm` | 首页、日历、待办、习惯、活动提醒与跨页通知 |
 | [习惯与打卡](habits.md) | `habits` | 离线合并、访客迁入、两端共用的增量样例 |
 | [笔记与目录](notes.md) | `notes.editor`、`notes.tree`、`notes.sync` | 目录联测首页。合并规则可先跑 `npm run test:notes` |
 | [本机存储与同步](../standards/local-first.md) | `core.storage`、`core.sync`、`todos.sync` | 迁移、退出后离线读写、重连补传和备份恢复 |

@@ -11,7 +11,7 @@ export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'ca
   const isLocal = computed(() => ['local', 'offline', 'capacity'].includes(state.value.kind))
   const localApi = computed(() => sync.desktopBoard?.api ?? localProjectTodos)
   const api = computed(() => isLocal.value ? localApi.value : state.value.kind === 'ready' ? sync.accountApi : undefined)
-  const localBoard = shallowRef<ProjectBoard>()
+  const localBoard = sync.localBoard
   const preview = shallowRef<{ base: ProjectBoard; projects: TodoProject[] }>()
   const board = computed(() => {
     if (isLocal.value) return localBoard.value
@@ -33,13 +33,14 @@ export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'ca
   async function load() {
     if (!isLocal.value) return
     const request = ++loadId
+    const base = localBoard.value
     const session = sync.session.value
     const current = () => request === loadId && isLocal.value && sync.session.value === session
     loading.value = true
     loadError.value = ''
     try {
       const next = await localApi.value.load()
-      if (current()) localBoard.value = next
+      if (current() && localBoard.value === base) localBoard.value = next
     } catch (error) {
       if (current()) loadError.value = error instanceof Error ? error.message : t('todos.localReadError')
     } finally {
@@ -64,9 +65,9 @@ export function useProjectBoard(sync: ProjectTodosSync, view: () => 'home' | 'ca
     preview.value = undefined
     saving.value = false
   }, { flush: 'sync' })
-  watch([isLocal, sync.session], ([local]) => {
+  watch([isLocal, sync.session], ([local], previous) => {
     ++loadId
-    localBoard.value = undefined
+    if (previous.length) localBoard.value = undefined
     loading.value = false
     loadError.value = ''
     if (local) void load()

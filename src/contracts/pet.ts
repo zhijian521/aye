@@ -9,3 +9,16 @@ export type PetDrop = { kind: 'plain'; text: string }
   | { kind: 'file'; file: ChatAttachment }
   | { kind: 'error'; reason: 'unsupported' | 'limit' | 'read' }
 export type PetAction = PetShortcut | PetDrop
+
+/** 桌宠只接收当前气泡的文案与一次性标识，不持有任务 ID 或工作区权限。 */
+export interface PetNotice {
+  token: string
+  title: string
+  time: string
+  later: string
+  complete?: string | null
+  close: string
+}
+export type PetNoticeResponse = { token: string; action: 'later' | 'complete' | 'dismiss' }
+export type PetNoticeEvent = PetNoticeResponse | { token: string; action: 'pause' | 'resume' }
+export type PetNoticeView = [PetNotice, { x: number; y: number; width: number; below: boolean }]

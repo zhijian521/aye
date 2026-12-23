@@ -7,6 +7,7 @@ import { AccountHttpError, AccountNetworkError } from '../../contracts/account-s
 import type { AccountOperation, AccountServiceRequest, AccountServiceTransport } from '../../contracts/account-service'
 import type { ProviderCloudApi } from '../../contracts/agent-provider'
 import type { Bookmark, BookmarksApi } from '../../contracts/bookmarks'
+import type { ReminderApi, ReminderSnapshot } from '../../contracts/reminders'
 import type { HabitDeltaApi } from '../../contracts/habits'
 import type { NoteRecoveryApi, NotesCloudApi } from '../../contracts/notes'
 import type { ProjectBoard, ProjectTask, ProjectTodosArchiveApi, ProjectTodoCommand, ProjectTodosApi, ProjectTodosCloudApi, TaskPlan, TodoArchivePage, TodoArchiveStats, TodoProject } from '../../contracts/project-todos'
@@ -32,6 +33,7 @@ const operations = {
   createNoteRecovery: ['POST', 'notes/recovery/create'], openNoteRecovery: ['POST', 'notes/recovery/open'],
   readNotesCatalog: ['GET', 'notes/catalog'], readNoteBody: ['GET', 'notes/body'],
   storeNoteBody: ['POST', 'notes/body'], updateNotesCatalog: ['POST', 'notes/catalog'],
+  readReminders: ['GET', 'reminders'], updateReminders: ['POST', 'reminders'],
   readBookmarks: ['GET', 'bookmarks'], updateBookmarks: ['POST', 'bookmarks'],
   readAgentProviders: ['GET', 'agent/providers'], updateAgentProviders: ['POST', 'agent/providers'],
   readBookmarkIcon: ['GET', 'bookmark-icon'],
@@ -358,6 +360,13 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
     }
   }
 
+  function reminders(generation: number): ReminderApi {
+    return {
+      load: () => request<ReminderSnapshot>('readReminders', {}, generation),
+      save: body => request<ReminderSnapshot & { conflict: boolean }>('updateReminders', { body }, generation),
+    }
+  }
+
   function bookmarks(generation: number): BookmarksApi {
     return {
       load: async () => (await request<{ bookmarks: Bookmark[] }>('readBookmarks', {}, generation)).bookmarks,
@@ -397,7 +406,7 @@ export function createAccount({ device, sameOrigin, transport }: { device: strin
         pull: cursor => request('exchangeTodos', { body: { pull: cursor } }, generation),
       }
     },
-    habits, notes, noteRecovery, bookmarks, bookmarkIcon, agentProviders,
+    habits, reminders, notes, noteRecovery, bookmarks, bookmarkIcon, agentProviders,
     async testService(input: string) {
       const origin = normalizeOrigin(input)
       const { status, data } = await send<{ service?: string; apiVersion?: number; status?: string }>({ origin, operation: 'health' })

@@ -28,6 +28,14 @@ const homeTiles = ['HomeTileList.vue', 'SortableHomeTile.vue', '/src/shared/sort
 const habits = area('src/features/project-todos/habits/', 'docs/modules/habits.md')
 
 export const moduleCatalog = [
+  area('src/features/reminders/', 'docs/modules/reminders.md')('reminders', '工作台闹钟提醒', [
+    '', '/src/shared/reminders.ts', '/src/shared/ReminderField.vue', '/src/shared/ReminderTime.vue',
+    '/src/contracts/reminders.ts', '/src/app/reminder-sources.ts', '/src/app/reminder-notices.ts',
+    '/src/desktop/reminders.ts', '/src-tauri/src/notification.rs', '/server/src/modules/reminders/',
+  ], '联测本机时间、改期与完成、习惯达标、旧闹钟迁移、跨页通知和按账号同步。', {
+    files: ['reminders'], level: 3, consumers: ['home-tasks', 'calendar', 'todos.editor', 'habits', 'fantasy.alarm', 'settings.pet', 'account.sync'],
+    checks: ['web:reminders', 'web:fantasy.alarm', 'web:home-tasks', 'web:calendar', 'web:habits', 'web:todos.editor', 'web:settings.pet', 'web:account.sync'],
+  }),
   home('home', '首页', [''], '卡片布局联测各分区与导航。', {
     consumers: ['home-tasks', 'home-notes', 'bookmarks', 'shell'],
     checks: ['web:home', 'web:home-tasks', 'web:home-notes', 'web:bookmarks', 'web:shell'],
@@ -131,8 +139,8 @@ export const moduleCatalog = [
       files: ['economy'], consumers: ['fantasy.overview', 'fantasy.earnings', 'fantasy.backup'],
     }),
   fantasy('fantasy.goals', '养成目标', ['goals/', 'FantasySummary.vue'], '角色进度联测总览和计算器，资源估算核对去重，目标编辑验证本机流水。', { files: ['goals'], consumers: ['fantasy.overview', 'fantasy.economy'] }),
-  fantasy('fantasy.alarm', '闹钟与跨页提醒', ['tools/AlarmPage.vue', 'tools/alarms.ts'], '定时逻辑联测日历、语音与备份。核对唤醒和自动收起。', {
-    consumers: ['fantasy.calendar', 'fantasy.recognition', 'fantasy.backup', 'core.notification'],
+  fantasy('fantasy.alarm', '梦幻活动与旧版闹钟', ['tools/alarms.ts'], '定时逻辑联测日历、语音与备份。核对唤醒和自动收起。', {
+    consumers: ['reminders', 'fantasy.calendar', 'fantasy.recognition', 'fantasy.backup', 'core.notification'],
   }),
   fantasy('fantasy.calendar', '活动日历', ['tools/CalendarPage.vue', 'tools/calendar.ts', 'tools/activities.json'], '用北京时间检查跨日排期和闹钟。', { consumers: ['fantasy.alarm'] }),
   fantasy('fantasy.growth', '养成计算', ['tools/GrowthPage.vue', 'tools/GrowthPlan.vue', 'tools/growth.ts', 'tools/growth-plan.ts'], '核对角色联动、试算与保存隔离。'),
@@ -145,10 +153,10 @@ export const moduleCatalog = [
 
   settings('settings', '通用设置', [''], '服务联测账号，搜索联测首页，语言联测本地化。', { files: ['theme'], consumers: ['home', 'account', 'localization'] }),
   settings('settings.general', '设置卡片布局', ['SettingsPage.vue'], '核对卡片重排和焦点。', { checks: ['web:settings'] }),
-  settings('settings.pet', '桌面黑猫', ['desktop-pet.ts', 'pet-behavior.ts', 'pet-drop.ts', 'PetAssistant.vue', '/pet.html', '/src/app/pet/', '/src/contracts/pet.ts', '/src/desktop/pet.ts', '/src/shared/read-attachment.ts', '/src-tauri/src/pet.rs', '/src-tauri/capabilities/pet-window.json'],
+  settings('settings.pet', '桌面黑猫', ['desktop-pet.ts', 'pet-behavior.ts', 'pet-drop.ts', 'PetAssistant.vue', '/pet.html', '/src/app/pet/', '/src/contracts/pet.ts', '/src/desktop/pet.ts', '/src/shared/read-attachment.ts', '/src-tauri/src/pet.rs', '/src-tauri/src/pet/', '/src-tauri/capabilities/pet-window.json'],
     '核对动作、托盘、菜单裁剪与焦点。拖入先预览，检查权限、草稿、取消和超限。', {
-      level: 4, files: ['desktop-pet'], consumers: ['shell', 'desktop.tauri', 'home.composer', 'home-tasks', 'notes', 'agent.composer', 'fantasy.alarm'],
-      checks: ['web:settings.pet', 'web:shell', 'web:home.composer', 'web:home-tasks', 'web:notes', 'web:agent.composer', 'web:fantasy.alarm', 'windows'],
+      level: 4, files: ['desktop-pet'], consumers: ['shell', 'desktop.tauri', 'home.composer', 'home-tasks', 'notes', 'agent.composer', 'fantasy.alarm', 'reminders'],
+      checks: ['web:settings.pet', 'web:shell', 'web:home.composer', 'web:home-tasks', 'web:notes', 'web:agent.composer', 'web:fantasy.alarm', 'web:reminders', 'windows'],
     }),
   settings('settings.appearance', '外观编辑与预览', ['AppearanceDialog.vue', 'ThemeSettings.vue', 'ThemeLibrary.vue', 'ThemeAdjustments.vue',
     'ThemeColorField.vue', 'ThemeColors.vue', 'ThemeScene.vue', 'ThemeSlider.vue'], '全局色板、持久化或主题变量跑完整前端。', { docs: ['docs/standards/theme.md'] }),
@@ -179,7 +187,7 @@ export const moduleCatalog = [
     docs: ['docs/standards/local-first.md'], consumers: ['todos', 'habits', 'notes', 'bookmarks'], tags: ['account.sync', 'todos.sync', 'notes.sync', 'bookmarks', 'habits'], checks: ['web:full', 'windows'],
   }),
   core('core.notification', '消息与跨页通知', ['ui/MessageHost.vue', 'app/App.vue'], '检查窄窗定位、手动关闭、30 秒自动收起和动效。', {
-    docs: ['docs/design-system.md'], consumers: ['fantasy.alarm', 'components'], checks: ['web:full'],
+    docs: ['docs/design-system.md'], consumers: ['reminders', 'fantasy.alarm', 'components'], checks: ['web:full'],
   }),
   core('shared.chat', '共享对话输入', ['shared/chat/ChatComposer.vue', 'shared/chat/'], '覆盖实际输入、发送和停止，以及各模式插槽。', {
     docs: ['docs/modules/agent.md'], consumers: ['agent.chat', 'agent.project', 'agent.assistant'], tags: ['agent.composer', 'agent.chat', 'agent.project'], level: 3,

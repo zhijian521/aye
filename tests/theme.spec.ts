@@ -202,6 +202,55 @@ test('home surfaces, icons and note tools follow light and dark themes', { tag: 
   expect(variants.size).toBe(3)
 })
 
+test('selected note text stays readable in every palette', { tag: '@notes.editor' }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await page.getByRole('button', { name: '笔记文档', exact: true }).click()
+  await page.getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新建文档' }).click()
+  const editor = page.locator('.cm-content')
+  await editor.fill('## 开发计划\n\n- 优化笔记选区\n- 检查 **标题** 与正文')
+  const range = page.locator('.cm-selectionBackground').first()
+  for (const mode of ['编辑', '源码', '阅读模式']) {
+    if (mode !== '编辑') await page.getByRole('button', { name: mode, exact: true }).click()
+    const reading = mode === '阅读模式'
+    if (reading) {
+      await page.locator('.note-reading .md-content').evaluate(el => window.getSelection()!.selectAllChildren(el))
+    } else {
+      await editor.press('Control+a')
+      await expect(range).toBeVisible()
+    }
+    const samples = await page.locator(reading ? '.note-reading h2' : '.cm-line').first().evaluate((line, themes) => {
+      const layer = line.closest('.cm-editor')?.querySelector('.cm-selectionBackground')
+      const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+      function rgb(color: string) {
+        ctx.clearRect(0, 0, 1, 1)
+        ctx.fillStyle = color
+        ctx.fillRect(0, 0, 1, 1)
+        const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
+        if (a !== 255) throw new Error('Missing solid selection color: ' + color)
+        return `rgb(${r}, ${g}, ${b})`
+      }
+      const root = document.documentElement
+      const { ayeTheme, ayeMode } = root.dataset
+      try {
+        return themes.map(({ id, mode }) => {
+          Object.assign(root.dataset, { ayeTheme: id, ayeMode: mode })
+          const selection = getComputedStyle(line, '::selection')
+          const bg = layer ? getComputedStyle(layer).backgroundColor : selection.backgroundColor
+          return { id, ink: rgb(selection.color), background: rgb(bg), paper: rgb(getComputedStyle(line).getPropertyValue('--zj-surface')) }
+        })
+      } finally {
+        Object.assign(root.dataset, { ayeTheme, ayeMode })
+      }
+    }, palettes)
+    for (const { id, ink, background, paper } of samples) {
+      const [low, high] = [luminance(ink), luminance(background)].sort((a, b) => a - b)
+      expect.soft((high + .05) / (low + .05), mode + ' ' + id).toBeGreaterThanOrEqual(4.5)
+      expect.soft(background, mode + ' ' + id).not.toBe(paper)
+    }
+  }
+})
+
 test('each palette keeps text, code comments, button states and rail glyphs readable', async ({ page }) => {
   await page.goto('/')
   await openSettings(page)

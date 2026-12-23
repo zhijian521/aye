@@ -34,6 +34,8 @@ const extensions = [
     '.cm-content, .cm-gutters': { fontFamily: 'var(--md-font)', fontSize: 'var(--md-text)', lineHeight: 'var(--md-leading)', fontWeight: '400' },
     '.cm-scroller': { fontFamily: 'var(--md-font)' },
     '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--md-ink)' },
+    '.cm-selectionBackground': { backgroundColor: 'color-mix(in srgb, var(--md-ink) 14%, var(--zj-surface))' },
+    '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': { backgroundColor: 'var(--note-selection)' },
     '.cm-gutters': { border: 'none', background: 'var(--md-surface)', color: 'var(--md-muted)' },
     '.cm-activeLine': { background: 'var(--md-surface)' },
     '&.cm-focused': { outline: 'none' },

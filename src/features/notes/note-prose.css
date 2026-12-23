@@ -8,8 +8,22 @@
   --note-accent: var(--zj-button-primary-surface);
   --note-tint: color-mix(in srgb, var(--note-accent) 9%, transparent);
   --note-marker: color-mix(in srgb, var(--note-accent) 22%, transparent);
+  --note-selection: color-mix(in srgb, var(--note-accent) 27%, var(--zj-surface));
+  --note-selection-ink: color-mix(in srgb, var(--md-ink) 35%, light-dark(black, white));
   --note-code: color-mix(in srgb, var(--md-ink) 4%, transparent);
   --note-section: color-mix(in srgb, var(--note-accent) 44%, var(--md-ink));
+}
+
+/* CodeMirror draws the range behind the text. The reader uses native selection. */
+.writing-surface :is(.cm-content, .md-content) ::selection {
+  color: var(--note-selection-ink);
+  background-color: var(--note-selection);
+}
+@media (forced-colors: active) {
+  .writing-surface .markdown-theme {
+    --note-selection: Highlight;
+    --note-selection-ink: HighlightText;
+  }
 }
 
 .writing-surface .md-content :is(h1, h2, h3, h4, h5, h6) { margin-block: 1.12em .55em; }

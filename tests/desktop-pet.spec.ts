@@ -1,8 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 import { rail, useDesktopShell } from './fixtures/workbench'
-import type { PetAction, PetDrop } from '../src/contracts/pet'
+import { petShortcuts, type PetAction, type PetDrop, type PetMenuLabels, type PetShortcut } from '../src/contracts/pet'
 import { compactViewport, minimumViewport } from './fixtures/desktop-viewport'
 import { PetBehavior } from '../src/features/settings/pet-behavior'
+
+const ringSize = 288
+const canvas = { width: 488, height: 488 }
+const restingCat = { x: 200, y: 200, width: 88, height: 88 }
+const centered = { x: 0, y: 0, size: ringSize }
 
 async function settings(page: Page) {
   await page.goto('/')
@@ -53,10 +58,10 @@ test('desktop cat restores the preference and rolls back failed changes', async 
 })
 
 test('the 88px cat keeps a clear outline and legible whiskers while breathing', async ({ page }) => {
-  await page.setViewportSize({ width: 88, height: 88 })
+  await page.setViewportSize(canvas)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/pet.html')
-  await expect(page.locator('svg')).toHaveCSS('filter', 'none')
+  await expect(page.locator('.pet svg')).toHaveCSS('filter', 'none')
   await expect(page.locator('.outline')).toHaveCount(3)
   for (const outline of await page.locator('.outline').all()) await expect(outline).toBeVisible()
   const measure = (time: number) => page.locator('.whiskers').evaluate((path: SVGPathElement, ms) => {
@@ -109,12 +114,25 @@ test('idle looks yield to movement, sleep and drag take priority over incidental
   expect(pet.tucked).toBe(1)
 })
 
-async function openCat(page: Page) {
+const menuLabels: PetMenuLabels = {
+  title: '桌面黑猫', locale: 'zh-CN',
+  actions: ['快速记笔记', '添加待办', '本地搜索', 'Agent 对话', '临时提醒', '桌宠设置'],
+  captions: ['笔记', '待办', '搜索', '对话', '提醒', '设置'],
+}
+async function openCat(page: Page, labels = menuLabels, layout = centered) {
   const calls: string[] = []
   const drops: PetDrop[] = []
-  await page.setViewportSize({ width: 88, height: 88 })
-  await page.exposeFunction('petInvoke', (name: string, args: { finish?: boolean; content?: PetDrop }) => {
+  const offsets: number[][] = []
+  await page.setViewportSize(canvas)
+  await page.exposeFunction('petInvoke', (name: string, args: {
+    finish?: boolean; offset?: number[]; content?: PetDrop; close?: boolean; action?: PetShortcut
+  }) => {
     if (name === 'pet_gaze') return gaze
+    if (name === 'show_pet_menu') {
+      calls.push(args.close ? args.action ?? 'dismiss' : name)
+      return args.close ? null : { labels, layout }
+    }
+    if (args?.offset) offsets.push(args.offset)
     if (args?.content) drops.push(args.content)
     calls.push(name === 'move_pet' && args.finish ? 'drop' : name)
   })
@@ -131,18 +149,19 @@ async function openCat(page: Page) {
   await page.goto('/pet.html')
   const cat = page.getByRole('button', { name: 'Aye' })
   await expect(page.locator('.pupils').first()).toHaveAttribute('style', /translate\(-7/)
-  return { cat, calls, drops, setGaze(value: typeof gaze) { gaze = value } }
+  const moveOnCat = (x: number, y: number) => page.mouse.move(restingCat.x + x, restingCat.y + y)
+  return { cat, calls, drops, offsets, moveOnCat, setGaze(value: typeof gaze) { gaze = value } }
 }
 
 test('only a return stroke on the forehead makes the cat smile', async ({ page }) => {
-  const { cat, calls, setGaze } = await openCat(page)
+  const { cat, calls, setGaze, moveOnCat } = await openCat(page)
   setGaze([.2, -.25, false, 0])
   await expect(cat).toHaveAttribute('data-near', '')
-  for (const x of [20, 62, 24]) await page.mouse.move(x, 72)
-  await page.mouse.move(20, 22)
-  await page.mouse.move(62, 22)
+  for (const x of [20, 62, 24]) await moveOnCat(x, 72)
+  await moveOnCat(20, 22)
+  await moveOnCat(62, 22)
   await expect(cat).toHaveAttribute('data-mood', 'awake')
-  await page.mouse.move(24, 22)
+  await moveOnCat(24, 22)
   await expect(cat).toHaveAttribute('data-mood', 'happy')
   await expect(page.locator('.lids')).toHaveCSS('opacity', '1')
   await expect(cat).toHaveAttribute('data-mood', 'awake')
@@ -171,27 +190,298 @@ test('a tucked cat wakes in two steps and clicking it still opens the workspace'
 })
 
 test('the isolated cat follows the cursor, distinguishes drag and honors reduced motion', async ({ page }) => {
-  const { cat, calls } = await openCat(page)
-  await page.mouse.move(40, 40)
+  const { cat, calls, offsets, moveOnCat } = await openCat(page)
+  await moveOnCat(22, 66)
   await page.mouse.down()
-  await page.mouse.move(55, 44)
+  await moveOnCat(55, 44)
   await expect(cat).toHaveAttribute('data-mood', 'carried')
   await page.mouse.up()
   await expect(cat).toHaveAttribute('data-mood', 'landing')
   await cat.click()
   await cat.press('Enter')
   await expect.poll(() => calls).toEqual(['move_pet', 'drop', 'open_pet_main', 'open_pet_main'])
+  expect(offsets).toEqual([[.25, .75], [.25, .75]])
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(page.locator('.pupils').first()).toHaveAttribute('style', /translate\(-40px, 10px\)/)
   await expect(page.locator('.eyes')).toHaveCSS('animation-name', 'none')
 })
 
-test('cat requests native menus and reads only bounded inline drop content', async ({ page }) => {
-  const { cat, calls, drops } = await openCat(page)
+test('paw shortcuts surround a fixed-size cat on the same canvas for every action', async ({ page }, info) => {
+  const { cat, calls, setGaze } = await openCat(page)
+  const menu = page.getByRole('menu', { name: menuLabels.title })
+  setGaze([3, 0, false, 1])
+  await expect(cat).toHaveAttribute('data-dock', '1')
+  for (const [index, action] of petShortcuts.entries()) {
+    await cat.click({ button: 'right', position: { x: 70, y: 44 } })
+    await expect(menu.getByRole('menuitem')).toHaveCount(6)
+    await expect(cat).toHaveAttribute('aria-expanded', 'true')
+    await expect(cat).toHaveCSS('width', '88px')
+    const paw = menu.getByRole('menuitem', { name: menuLabels.actions[index] })
+    await expect(paw).toHaveText(menuLabels.captions[index])
+    await paw.hover()
+    if (!index) {
+      await menu.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished)))
+      await page.screenshot({ path: info.outputPath('paw-menu.png'), omitBackground: true })
+      const boxes = await menu.getByRole('menuitem').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()))
+      for (const box of boxes) {
+        const margin = (canvas.width - ringSize) / 2
+        expect(Math.min(box.x, box.y, canvas.width - box.right, canvas.height - box.bottom)).toBeGreaterThan(margin)
+        expect(box.width).toBeLessThan(81)
+        expect(box.height).toBeGreaterThan(60)
+        const radius = Math.hypot(box.x + (box.width - canvas.width) / 2, box.y + (box.height - canvas.height) / 2)
+        expect(Math.abs(radius - 92)).toBeLessThan(1)
+      }
+    }
+    await paw.click()
+    await expect(menu).toHaveCount(0)
+    expect(page.viewportSize()).toEqual(canvas)
+    expect(await cat.boundingBox()).toEqual(restingCat)
+    expect(calls.at(-1)).toBe(action)
+  }
+  expect(calls).toEqual(petShortcuts.flatMap(action => ['show_pet_menu', action]))
+})
+
+test('failed menu requests allow retry without hiding the cat', async ({ page }) => {
+  const { cat, calls } = await openCat(page)
+  await page.evaluate(() => {
+    const bridge = Reflect.get(window, '__TAURI_INTERNALS__')
+    const original = bridge.invoke
+    const failures = new Set([true, false])
+    bridge.invoke = async (name: string, args: { close?: boolean }) => {
+      if (name === 'show_pet_menu' && failures.delete(!!args.close)) {
+        Reflect.set(window, args.close ? 'failedClose' : 'failedOpen', true)
+        throw Error('unavailable')
+      }
+      return original(name, args)
+    }
+  })
   await cat.click({ button: 'right' })
+  await page.waitForFunction(() => Reflect.has(window, 'failedOpen'))
+  await expect(cat).toHaveCSS('opacity', '1')
+  await cat.click({ button: 'right' })
+  await expect(cat).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => Reflect.has(window, 'failedClose'))
+  await expect(page.getByRole('menu')).not.toHaveClass(/is-closing/)
+  await expect(cat).toHaveCSS('opacity', '1')
+  await page.keyboard.press('Escape')
+  await expect(cat).toHaveAttribute('aria-expanded', 'false')
+  expect(calls).toEqual(['show_pet_menu', 'dismiss'])
+})
+
+test('a failed shortcut only retries dismissal and leaves the cat usable', async ({ page }) => {
+  const { cat, calls } = await openCat(page)
+  await page.evaluate(() => {
+    const bridge = Reflect.get(window, '__TAURI_INTERNALS__')
+    const original = bridge.invoke
+    bridge.invoke = async (name: string, args: { action?: string }) => {
+      const result = await original(name, args)
+      if (name === 'show_pet_menu' && args.action) throw Error('main window unavailable')
+      return result
+    }
+  })
   await cat.press('Shift+F10')
-  await expect.poll(() => calls).toEqual(['show_pet_menu', 'show_pet_menu'])
+  await page.getByRole('menuitem', { name: '快速记笔记' }).click()
+  await expect(cat).toHaveAttribute('aria-expanded', 'false')
+  await cat.click()
+  await expect.poll(() => calls).toEqual(['show_pet_menu', 'note', 'dismiss', 'open_pet_main'])
+})
+
+test('the cat stays visible in place through every frame including a delayed native close', async ({ page }) => {
+  const { cat, calls } = await openCat(page)
+  await page.evaluate(() => {
+    const bridge = Reflect.get(window, '__TAURI_INTERNALS__')
+    const original = bridge.invoke
+    bridge.invoke = async (name: string, args: { close?: boolean }) => {
+      if (name !== 'show_pet_menu' || !args.close) return original(name, args)
+      await original(name, args)
+      return new Promise(resolve => Reflect.set(window, 'finishClose', resolve))
+    }
+    const cat = document.querySelector('.pet')!
+    const frames = new Set<string>()
+    Reflect.set(window, 'catFrames', frames)
+    function sample() {
+      const { x, y, width, height } = cat.getBoundingClientRect()
+      const { opacity, visibility } = getComputedStyle(cat)
+      frames.add([innerWidth, innerHeight, x, y, width, height, opacity, visibility].join('/'))
+      requestAnimationFrame(sample)
+    }
+    sample()
+  })
+  await cat.click({ button: 'right' })
+  await expect(page.getByRole('menu')).toBeVisible()
+  await cat.click()
+  await page.waitForFunction(() => Reflect.has(window, 'finishClose'))
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  expect(await page.locator('.paw-art, .orbit').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).opacity)))
+    .toEqual(Array(7).fill('0'))
+  await page.evaluate(() => Reflect.get(window, 'finishClose')())
+  await expect(cat).toHaveAttribute('aria-expanded', 'false')
   await expect(cat).toBeFocused()
+  expect(await page.evaluate(() => [...Reflect.get(window, 'catFrames')])).toEqual(['488/488/200/200/88/88/1/visible'])
+  expect(calls).toEqual(['show_pet_menu', 'dismiss'])
+})
+
+test('at all four corners the cat returns before native clipping', async ({ page }) => {
+  const layout = { ...centered }
+  const { cat } = await openCat(page, menuLabels, layout)
+  await page.evaluate(() => {
+    const bridge = Reflect.get(window, '__TAURI_INTERNALS__')
+    const original = bridge.invoke
+    const positions: number[][] = []
+    Reflect.set(window, 'positions', positions)
+    bridge.invoke = (name: string, args: { close?: boolean }) => {
+      if (name === 'show_pet_menu' && args.close) {
+        const { x, y } = document.querySelector('.pet')!.getBoundingClientRect()
+        positions.push([x, y])
+      }
+      return original(name, args)
+    }
+  })
+  for (const [x, y] of [[100, 100], [-100, 100], [100, -100], [-100, -100]]) {
+    Object.assign(layout, { x, y })
+    await cat.click({ button: 'right' })
+    await expect.poll(() => cat.boundingBox()).toEqual({ ...restingCat, x: 200 + x, y: 200 + y })
+    expect(await page.getByRole('menu').boundingBox()).toEqual({ x: 100 + x, y: 100 + y, width: ringSize, height: ringSize })
+    await cat.click({ button: 'right' })
+    await expect(cat).toHaveAttribute('aria-expanded', 'false')
+  }
+  expect(await page.evaluate(() => Reflect.get(window, 'positions'))).toEqual(Array(4).fill([200, 200]))
+})
+
+test('tray reset cancels a closing animation without running a stale shortcut', async ({ page }) => {
+  const { cat, calls } = await openCat(page)
+  await cat.click({ button: 'right' })
+  await page.getByRole('menuitem').first().evaluate((button: HTMLButtonElement) => {
+    button.click()
+    queueMicrotask(() => window.dispatchEvent(new Event('pet-reset')))
+  })
+  await expect(cat).toHaveAttribute('aria-expanded', 'false')
+  await cat.click({ button: 'right' })
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(cat).toHaveAttribute('aria-expanded', 'false')
+  expect(calls).toEqual(['show_pet_menu', 'show_pet_menu', 'dismiss'])
+})
+
+test('the cat and paw menu follow saved colors across windows even while closed', async ({ page }) => {
+  const { cat, calls } = await openCat(page)
+  const other = await page.context().newPage()
+  await other.goto('/pet.html')
+  const color = () => page.locator('#pet-coat stop').first().evaluate(stop => getComputedStyle(stop).stopColor)
+  const original = await color()
+  await other.evaluate(() => localStorage.setItem('aye.settings.theme', 'bamboo'))
+  await expect.poll(color).not.toBe(original)
+  expect(calls).toEqual([])
+  const bamboo = await color()
+  await other.evaluate(() => localStorage.setItem('aye.settings.appearance', JSON.stringify({
+    version: 1, colors: { bamboo: { accent: '#6A3123' } },
+  })))
+  await expect.poll(color).not.toBe(bamboo)
+  await other.evaluate(() => localStorage.setItem('aye.settings.theme', 'aurora'))
+  await expect(page.locator('html')).toHaveAttribute('data-aye-mode', 'dark')
+  await other.close()
+  await cat.click({ button: 'right' })
+  const eye = cat.locator('.eye-left > path').nth(1)
+  await expect(page.locator('.orbit path').first()).toHaveCSS('fill', await eye.evaluate(el => getComputedStyle(el).fill))
+  await page.keyboard.press('Escape')
+  await expect(cat).toBeFocused()
+})
+
+test('paws rotate in clockwise and retract in reverse before clipping', async ({ page }) => {
+  const { cat, calls } = await openCat(page)
+  const menu = page.getByRole('menu')
+  await cat.click({ button: 'right' })
+  const timing = () => menu.locator('.paw-art').evaluateAll(nodes => nodes.map(node => {
+    const style = getComputedStyle(node)
+    return parseFloat(style.transitionDelay)
+  }))
+  await expect(menu.getByRole('menuitem')).toHaveCount(6)
+  const enter = await timing()
+  expect(enter[0]).toBe(0)
+  expect(enter.every((delay, index) => !index || delay > enter[index - 1])).toBe(true)
+  await menu.evaluate(el => Promise.allSettled(el.getAnimations({ subtree: true }).map(animation => animation.finished)))
+  // Hold the outgoing transitions at their midpoint so timing does not depend on runner speed.
+  await menu.evaluate(el => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    queueMicrotask(() => {
+      for (const animation of el.getAnimations({ subtree: true })) {
+        animation.pause()
+        animation.currentTime = 125
+      }
+    })
+  })
+  await expect(menu).toHaveClass(/is-closing/)
+  const exit = await timing()
+  expect(exit.at(-1)).toBe(0)
+  expect(exit.every((delay, index) => !index || delay < exit[index - 1])).toBe(true)
+  const first = menu.locator('.paw-art').first()
+  const last = menu.locator('.paw-art').last()
+  expect(await first.evaluate(el => parseFloat(getComputedStyle(el).opacity)))
+    .toBeGreaterThan(await last.evaluate(el => parseFloat(getComputedStyle(el).opacity)))
+  expect(await last.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).b)).toBeLessThan(0)
+  expect(calls).toEqual(['show_pet_menu'])
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(menu).toHaveCount(0)
+  await expect(cat).toBeFocused()
+  expect(calls).toEqual(['show_pet_menu', 'dismiss'])
+})
+
+test('paw menu supports keyboard navigation, cancellation and reduced motion', async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'aurora'))
+  const { cat, calls } = await openCat(page, {
+    title: 'Desktop cat', locale: 'en-US',
+    actions: ['Quick note', 'Add task', 'Local search', 'Agent chat', 'One-time reminder', 'Pet settings'],
+    captions: ['Note', 'Task', 'Search', 'Chat', 'Alarm', 'Setup'],
+  })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await cat.press('Shift+F10')
+  const menu = page.getByRole('menu', { name: 'Desktop cat' })
+  const items = menu.getByRole('menuitem')
+  await expect(items.first()).toBeFocused()
+  await expect(items.first().locator('.paw-art')).toHaveCSS('transition-duration', '0s')
+  await expect(page.locator('html')).toHaveAttribute('data-aye-mode', 'dark')
+  await page.keyboard.press('ArrowLeft')
+  await expect(items.last()).toBeFocused()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('ArrowDown')
+  await expect(menu.getByRole('menuitem', { name: 'Add task' })).toBeFocused()
+  await page.screenshot({ path: info.outputPath('paw-dark.png'), omitBackground: true })
+  await page.keyboard.press('Enter')
+  await expect(menu).toHaveCount(0)
+  expect(calls).toEqual(['show_pet_menu', 'todo'])
+  await cat.press('Shift+F10')
+  await expect(items.first()).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(cat).toBeFocused()
+  await expect(cat).toHaveAttribute('aria-expanded', 'false')
+  await cat.click({ button: 'right' })
+  await expect(menu).toBeVisible()
+  await page.mouse.click(104, 104)
+  await expect(menu).toHaveCount(0)
+  await cat.click({ button: 'right' })
+  await expect(menu).toBeVisible()
+  await cat.click()
+  await expect(cat).toBeFocused()
+  await expect(menu).toHaveCount(0)
+  await cat.click({ button: 'right' })
+  await expect(menu).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect(menu).toHaveCount(0)
+  expect(calls.filter(name => name === 'dismiss')).toHaveLength(4)
+  await cat.press('ContextMenu')
+  await expect(menu).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('pet-reset')))
+  await expect(menu).toHaveCount(0)
+  await cat.click()
+  await expect.poll(() => calls.at(-1)).toBe('open_pet_main')
+})
+
+test('cat closes the paw menu and reads only bounded inline drop content', async ({ page }) => {
+  const { cat, drops } = await openCat(page)
+  await cat.click({ button: 'right' })
+  await expect(page.getByRole('menu')).toBeVisible()
   await cat.evaluate(async button => {
     async function drop(file?: File) {
       const dataTransfer = new DataTransfer()
@@ -213,6 +503,7 @@ test('cat requests native menus and reads only bounded inline drop content', asy
     const png = await new Promise<Blob>(resolve => canvas.toBlob(blob => resolve(blob!)))
     await drop(new File([png], 'cat.png', { type: 'image/png' }))
   })
+  await expect(page.getByRole('menu')).toHaveCount(0)
   await expect.poll(() => drops.length).toBe(6)
   expect(drops).toEqual(expect.arrayContaining([
     { kind: 'plain', text: '只预览' },
@@ -319,6 +610,27 @@ test('preview cancels without navigation and only saves a note on confirmation',
   await expect(search).toBeFocused()
   await search.fill('周会.md')
   await expect(page.getByRole('option').filter({ hasText: file.name })).toHaveCount(1)
+})
+
+test('drop preview only offers actions that fit the text', async ({ page }) => {
+  const { send, calls } = await assistant(page)
+  const dialog = page.getByRole('dialog')
+  for (const [text, todo, draft] of [
+    ['  ' + '字'.repeat(80) + '  ', true, true],
+    ['字'.repeat(81), false, true],
+    ['第一行\n第二行', false, true],
+    ['a'.repeat(16000), false, true],
+    ['a'.repeat(16001), false, false],
+  ] as const) {
+    await send({ kind: 'plain', text })
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('button', { name: '添加待办' })).toHaveCount(todo ? 1 : 0)
+    await expect(dialog.getByRole('button', { name: '放入 Agent 草稿' })).toHaveCount(draft ? 1 : 0)
+    await expect(dialog.getByRole('button', { name: '快速记笔记' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  }
+  expect(calls).toEqual([])
 })
 
 test('Agent receives only confirmed drafts and never sends on drop', async ({ page }, info) => {

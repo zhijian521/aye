@@ -24,6 +24,11 @@ const error = ref('')
 const drop = shallowRef<PetDrop>()
 const file = computed(() => drop.value?.kind === 'file' ? drop.value.file : undefined)
 const text = computed(() => drop.value?.kind === 'plain' ? drop.value.text : file.value?.kind === 'text' ? file.value.data : '')
+const todoTitle = computed(() => {
+  const value = text.value.trim()
+  return value.length <= 80 && !/[\r\n]/.test(value) ? value : ''
+})
+const canDraft = computed(() => !!file.value || (text.value.length > 0 && text.value.length <= 16000))
 const image = useTemplateRef<HTMLImageElement>('image')
 const noteForm = useTemplateRef<HTMLFormElement>('noteForm')
 const title = ref('')
@@ -69,7 +74,7 @@ async function todo() {
   if (busy.value) return
   busy.value = true
   try {
-    if (await props.actions.todo(text.value.trim() || undefined)) clear()
+    if (await props.actions.todo(todoTitle.value || undefined).catch(() => false)) clear()
     else fail(t('settings.pet.todoFailed'))
   } finally { busy.value = false }
 }
@@ -145,9 +150,9 @@ onUnmounted(() => {
       <div class="pet-actions">
         <Button size="sm" :disabled="busy" @click="clear">{{ t(text || file ? 'common.cancel' : 'common.close') }}</Button>
         <Button v-if="file?.kind === 'image'" size="sm" :disabled="busy" @click="copyImage">{{ t('settings.pet.copy') }}</Button>
-        <Button v-if="text.trim() && text.trim().length <= 80 && !/[\r\n]/.test(text.trim())" size="sm" :disabled="busy" @click="todo">{{ t('settings.pet.todo') }}</Button>
+        <Button v-if="todoTitle" size="sm" :disabled="busy" @click="todo">{{ t('settings.pet.todo') }}</Button>
         <Button v-if="text" size="sm" :disabled="busy" @click="writeNote">{{ t('settings.pet.note') }}</Button>
-        <Button v-if="file || text.length && text.length <= 16000" variant="primary" size="sm" :disabled="busy" @click="chat">{{ t('settings.pet.toDraft') }}</Button>
+        <Button v-if="canDraft" variant="primary" size="sm" :disabled="busy" @click="chat">{{ t('settings.pet.toDraft') }}</Button>
       </div>
     </template>
   </Dialog>

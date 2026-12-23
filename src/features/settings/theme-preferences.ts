@@ -20,7 +20,16 @@ function load() {
   catch { return parseAppearance(null) }
 }
 
-const selection = shallowRef({ id: readTheme(), appearance: load() })
+// 独立窗口使用与工作台相同的预设和自定义色校验。
+export function readSavedTheme() {
+  return { id: readTheme(), appearance: load() }
+}
+
+export function isThemePreference(key: string | null) {
+  return key === null || key === themeKey || key === appearanceKey
+}
+
+const selection = shallowRef(readSavedTheme())
 export const selectedTheme = computed(() => selection.value.id)
 export function getDraft(id: ThemeId) {
   return draftFor(selection.value.appearance, id)

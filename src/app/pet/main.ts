@@ -1,15 +1,32 @@
 import { petWindow } from '../../desktop/pet'
 import { isDesktopRuntime } from '../../desktop/runtime'
+import { installPawMenu } from './paw-menu'
 import brand from '../brand.svg?raw'
 import { PetBehavior } from '../../features/settings/pet-behavior'
 import { readPetDrop } from '../../features/settings/pet-drop'
+import { draftFor } from '../../features/settings/theme-appearance'
+import { isThemePreference, readSavedTheme } from '../../features/settings/theme-preferences'
+import '../../ui/theme.css'
+import '../theme.css'
+import { applyAppearance } from '../appearance'
 import './pet.css'
 
-// This entry only loads our bundled logo and the pet bridge, never the workbench.
-const cat = document.querySelector('button')!
+function refreshColors() {
+  const { id, appearance } = readSavedTheme()
+  applyAppearance(id, { ...draftFor(appearance, id), wall: 'native' })
+}
+
+refreshColors()
+window.addEventListener('storage', event => {
+  if (isThemePreference(event.key)) refreshColors()
+})
+
+// Keep the pet independent of the workbench and its data.
+const cat = document.querySelector<HTMLButtonElement>('.pet')!
 cat.innerHTML = brand
 const pupils = cat.querySelectorAll<SVGGElement>('.pupils')
-const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const motion = matchMedia('(prefers-reduced-motion: reduce)')
+let reduced = motion.matches
 let behavior = new PetBehavior(performance.now())
 let press: { id: number; x: number; y: number; offset: number[] } | undefined
 let dragged = false
@@ -43,12 +60,12 @@ function render(moved = false) {
 
 async function sample() {
   window.clearTimeout(timer)
-  if (sampling || document.hidden || reduced.matches) return
+  if (sampling || document.hidden || reduced) return
   sampling = true
   let delay = 150
   try {
     const [x, y, idle, dock] = await petWindow.gaze()
-    if (!reduced.matches && !document.hidden) {
+    if (!reduced && !document.hidden) {
       const moved = previous?.[0] !== x || previous[1] !== y
       previous = [x, y]
       behavior.update(performance.now(), Math.hypot(x, y), moved, idle, dock)
@@ -59,14 +76,16 @@ async function sample() {
     delay = 1000
   } finally {
     sampling = false
-    if (!document.hidden && !reduced.matches) timer = window.setTimeout(sample, delay)
+    if (!document.hidden && !reduced) timer = window.setTimeout(sample, delay)
   }
 }
 
 render()
 if (isDesktopRuntime()) {
+  const menu = installPawMenu(cat, () => !press)
   document.addEventListener('visibilitychange', sample)
-  reduced.addEventListener('change', () => {
+  motion.addEventListener('change', event => {
+    reduced = event.matches
     previous = undefined
     behavior = new PetBehavior(performance.now())
     render(true)
@@ -74,12 +93,12 @@ if (isDesktopRuntime()) {
   })
   void sample()
   cat.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || !event.isPrimary) return
+    if (menu.active || event.button !== 0 || !event.isPrimary) return
     behavior.clearStroke()
     dragged = false
     press = {
       id: event.pointerId, x: event.screenX, y: event.screenY,
-      offset: [event.clientX / innerWidth, event.clientY / innerHeight],
+      offset: [event.offsetX / cat.offsetWidth, event.offsetY / cat.offsetHeight],
     }
     cat.setPointerCapture(event.pointerId)
   })
@@ -87,7 +106,7 @@ if (isDesktopRuntime()) {
     if (press?.id !== event.pointerId) return
     if (dragged) {
       void petWindow.drag(press.offset, true).catch(console.error)
-      if (!reduced.matches) {
+      if (!reduced) {
         behavior.release(performance.now())
         render()
       }
@@ -96,14 +115,15 @@ if (isDesktopRuntime()) {
   })
   cat.addEventListener('pointerleave', () => behavior.clearStroke())
   cat.addEventListener('pointermove', event => {
-    if (!press && !event.buttons && event.isPrimary && !reduced.matches) {
-      behavior.strokeHead(event.clientX / innerWidth, event.clientY / innerHeight, performance.now())
+    if (menu.active) return
+    if (!press && !event.buttons && event.isPrimary && !reduced) {
+      behavior.strokeHead(event.offsetX / cat.offsetWidth, event.offsetY / cat.offsetHeight, performance.now())
       render()
       return
     }
     if (press?.id !== event.pointerId || event.buttons !== 1) return
     if (!dragged && Math.hypot(event.screenX - press.x, event.screenY - press.y) < 5) return
-    if (!dragged && !reduced.matches) {
+    if (!dragged && !reduced) {
       behavior.carry(performance.now())
       render()
     }
@@ -111,20 +131,8 @@ if (isDesktopRuntime()) {
     void petWindow.drag(press.offset, false).catch(console.error)
   })
   cat.addEventListener('click', event => {
+    if (menu.active) return void menu.close()
     if (!dragged || event.detail === 0) void petWindow.open().catch(console.error)
-  })
-  function menu(keyboard: boolean) {
-    cat.focus({ preventScroll: true })
-    void petWindow.menu(keyboard).catch(console.error)
-  }
-  document.addEventListener('contextmenu', event => {
-    event.preventDefault()
-    menu(event.button !== 2)
-  })
-  document.addEventListener('keydown', event => {
-    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
-    event.preventDefault()
-    if (!event.repeat) menu(true)
   })
   document.addEventListener('dragover', event => {
     event.preventDefault()
@@ -135,6 +143,10 @@ if (isDesktopRuntime()) {
   document.addEventListener('drop', event => {
     event.preventDefault()
     cat.removeAttribute('data-drop')
-    if (event.dataTransfer) void readPetDrop(event.dataTransfer).then(petWindow.preview).catch(console.error)
+    if (event.dataTransfer) {
+      // Capture the data before the browser invalidates the drag's DataTransfer.
+      void Promise.all([readPetDrop(event.dataTransfer), menu.close()])
+        .then(([content]) => petWindow.preview(content)).catch(console.error)
+    }
   })
 }

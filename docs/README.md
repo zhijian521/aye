@@ -31,7 +31,7 @@
 | --- | --- | --- |
 | Agent | [对话、助手与工程开发](modules/agent.md) | [Agent 计划](plans/agent.md) |
 | 梦幻助手 | [页面、识别与账本](modules/fantasy.md) | [梦幻助手计划](plans/fantasy.md) |
-| 桌面黑猫 | [通用设置与桌宠](modules/workbench.md#通用设置) | [陪伴动作、快捷助手与养成](plans/desktop-pet.md) |
+| 桌面黑猫 | [交互与窗口规范](modules/workbench.md#桌面黑猫) | [实机验收、应用联动与养成](plans/desktop-pet.md) |
 
 ## 新文档放在哪里
 

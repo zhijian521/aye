@@ -22,7 +22,9 @@ export function useDesktopPet(configure: Configure) {
     try {
       await configure(value, {
         open: t('settings.pet.open'), reset: t('settings.pet.reset'), quit: t('settings.pet.quit'),
+        title: t('settings.pet.title'), locale,
         actions: petShortcuts.map(id => t(`settings.pet.${id}`)),
+        captions: petShortcuts.map(id => t(`settings.pet.paw.${id}`)),
       })
       try {
         localStorage.setItem(key, String(value))

@@ -479,7 +479,7 @@
 - 快测 · [tests/desktop-pet.spec.ts](../../tests/desktop-pet.spec.ts) · `@settings.pet`
 - 指定模块验证 · `web:settings.pet`、`web:shell`、`web:home.composer`、`web:home-tasks`、`web:notes`、`web:agent.composer`、`web:fantasy.alarm`、`windows`
 - 关联模块 · shell、desktop.tauri、home.composer、home-tasks、notes、agent.composer、fantasy.alarm
-- 验证动作、托盘、菜单与窗口权限。拖入后先预览，核对草稿、取消和超限。
+- 核对动作、托盘、菜单裁剪与焦点。拖入先预览，检查权限、草稿、取消和超限。
 
 ## settings.appearance · 外观编辑与预览
 
@@ -606,7 +606,7 @@
 - 入口 · [src/app/theme.css](../../src/app/theme.css) · [src/app/theme-palettes.css](../../src/app/theme-palettes.css) · [src/app/appearance.ts](../../src/app/appearance.ts) · [src/features/settings/theme-catalog.ts](../../src/features/settings/theme-catalog.ts) · [src/features/settings/theme-preferences.ts](../../src/features/settings/theme-preferences.ts) · [src/features/settings/theme-colors.ts](../../src/features/settings/theme-colors.ts) · [src/features/settings/theme-art.ts](../../src/features/settings/theme-art.ts) · [src/features/settings/theme-appearance.ts](../../src/features/settings/theme-appearance.ts)
 - 快测 · [tests/theme.spec.ts](../../tests/theme.spec.ts) · `@core.theme`
 - 指定模块验证 · `web:full`
-- 关联模块 · settings.appearance、shell
+- 关联模块 · settings.appearance、shell、settings.pet
 - 验证生产资源、弹窗、浮层和各页面。
 
 ## core.storage · 工作区 SQLite

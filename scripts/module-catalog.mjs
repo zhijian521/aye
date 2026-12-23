@@ -146,7 +146,7 @@ export const moduleCatalog = [
   settings('settings', '通用设置', [''], '服务联测账号，搜索联测首页，语言联测本地化。', { files: ['theme'], consumers: ['home', 'account', 'localization'] }),
   settings('settings.general', '设置卡片布局', ['SettingsPage.vue'], '核对卡片重排和焦点。', { checks: ['web:settings'] }),
   settings('settings.pet', '桌面黑猫', ['desktop-pet.ts', 'pet-behavior.ts', 'pet-drop.ts', 'PetAssistant.vue', '/pet.html', '/src/app/pet/', '/src/contracts/pet.ts', '/src/desktop/pet.ts', '/src/shared/read-attachment.ts', '/src-tauri/src/pet.rs', '/src-tauri/capabilities/pet-window.json'],
-    '验证动作、托盘、菜单与窗口权限。拖入后先预览，核对草稿、取消和超限。', {
+    '核对动作、托盘、菜单裁剪与焦点。拖入先预览，检查权限、草稿、取消和超限。', {
       level: 4, files: ['desktop-pet'], consumers: ['shell', 'desktop.tauri', 'home.composer', 'home-tasks', 'notes', 'agent.composer', 'fantasy.alarm'],
       checks: ['web:settings.pet', 'web:shell', 'web:home.composer', 'web:home-tasks', 'web:notes', 'web:agent.composer', 'web:fantasy.alarm', 'windows'],
     }),
@@ -171,7 +171,7 @@ export const moduleCatalog = [
   core('components', '组件示例', ['features/components/'], '可分发组件另测公开接口与消费端。', { files: ['components'], docs: ['docs/design-system.md'] }),
   core('core.theme', '全局主题与配色', ['app/theme.css', 'app/theme-palettes.css', 'app/appearance.ts', 'features/settings/theme-catalog.ts',
     'features/settings/theme-preferences.ts', 'features/settings/theme-colors.ts', 'features/settings/theme-art.ts', 'features/settings/theme-appearance.ts'],
-    '验证生产资源、弹窗、浮层和各页面。', { files: ['theme'], docs: ['docs/standards/theme.md'], consumers: ['settings.appearance', 'shell'], checks: ['web:full'] }),
+    '验证生产资源、弹窗、浮层和各页面。', { files: ['theme'], docs: ['docs/standards/theme.md'], consumers: ['settings.appearance', 'shell', 'settings.pet'], checks: ['web:full'] }),
   core('core.storage', '工作区 SQLite', ['/src-tauri/src/workspace.rs', '/src-tauri/src/workspace/'], '在隔离数据上验证迁移、重启与恢复点。', {
     docs: ['docs/standards/local-first.md'], consumers: ['core.sync'], tags: ['account.sync', 'todos.archive'], checks: ['web:full', 'windows'],
   }),

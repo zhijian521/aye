@@ -11,7 +11,8 @@ import { moduleById, moduleCatalog, moduleTests, playwrightGrep, selectChecks } 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url))
 
 test('desktop cat changes include native and shell checks', () => {
-  for (const path of ['pet.html', 'src/app/pet/main.ts', 'src/desktop/pet.ts', 'src-tauri/src/pet.rs',
+  for (const path of ['pet.html', 'src/app/pet/main.ts', 'src/app/pet/PawMenu.vue', 'src/app/pet/paw-menu.ts',
+    'src/desktop/pet.ts', 'src-tauri/src/pet.rs',
     'src/features/settings/desktop-pet.ts', 'src/features/settings/pet-behavior.ts', 'src/contracts/pet.ts',
     'src/features/settings/PetAssistant.vue', 'src/features/settings/pet-drop.ts']) {
     const plan = selectChecks([path])
@@ -21,6 +22,7 @@ test('desktop cat changes include native and shell checks', () => {
   }
   assert.equal(selectChecks(['src/app/brand.svg']).windows, true)
   assert.deepEqual(new Set(selectChecks(['src/shared/read-attachment.ts']).web), new Set(['settings.pet', 'agent.chat', 'agent.composer']))
+  assert.deepEqual(new Set(selectChecks(['src/localization/messages/settings/zh-CN.json']).web), new Set(['settings', 'settings.pet']))
 })
 
 function* businessTests(suites, parents = []) {

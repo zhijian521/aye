@@ -1,6 +1,9 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import type { PetAction, PetDrop, PetLabels } from '../contracts/pet'
+import type { PetAction, PetDrop, PetLabels, PetMenuView, PetShortcut } from '../contracts/pet'
+
+export { petShortcuts } from '../contracts/pet'
+export type { PetMenuLabels, PetShortcut } from '../contracts/pet'
 
 export function configurePet(enabled: boolean, labels: PetLabels) {
   return invoke<void>('configure_pet', { enabled, labels })
@@ -11,7 +14,8 @@ export function listenPetActions(receive: (action: PetAction) => void) {
 }
 
 export const petWindow = {
-  menu: (keyboard: boolean) => invoke<void>('show_pet_menu', { keyboard }),
+  menu: (keyboard: boolean) => invoke<PetMenuView | null>('show_pet_menu', { keyboard }),
+  closeMenu: (action?: PetShortcut) => invoke<void>('show_pet_menu', { keyboard: false, close: true, action }),
   preview: (content: PetDrop) => invoke<void>('preview_pet_drop', { content }),
   gaze: () => invoke<[x: number, y: number, idle: boolean, dock: -1 | 0 | 1]>('pet_gaze'),
   open: () => invoke<void>('open_pet_main'),

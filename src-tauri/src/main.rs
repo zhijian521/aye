@@ -102,6 +102,7 @@ fn main() {
             agent::projects::work::decide_agent_project_work,
             assistant_backup::export_assistant_backup,
             assistant_backup::restore_assistant_backup,
+            assistant_backup::clear_assistant_data,
             characters::list_characters,
             characters::list_character_history,
             characters::save_character,

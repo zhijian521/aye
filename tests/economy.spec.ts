@@ -31,7 +31,7 @@ test('automatic rows allocate once, split settled time at midnight and recalcula
     entries: [{ id: 'game', occurredOn: day, amountCoins: 5000000, note: '', direction: 'income' as const,
       quick: { name: '金币', unitCoins: 5000000, quantity: 1, splitRoleIds: ['a', 'b', 'c'] } }] }
   const manual: AccountEntry = { id: 'm', name: '游戏净收益', category: '游戏产出', currency: 'coin',
-    channel: '收益账本', direction: 'expense', amount: 200000, day, fee: 0, note: '' }
+    channel: '日常收益', direction: 'expense', amount: 200000, day, fee: 0, note: '' }
   const range = accountRange('2026-01', 'threeMonths')
   expect(range).toEqual({ from: '2025-11-01', to: '2026-01-31' })
   const load = () => automaticRows(source, day, day, true)
@@ -40,6 +40,7 @@ test('automatic rows allocate once, split settled time at midnight and recalcula
     return income - expense
   }
   expect(load().find(r => r.source === 'ledger' && r.characterId === 'p')?.amount).toBe(1666667)
+  expect(load().every(row => row.channel === '日常收益')).toBe(true)
   expect(net()).toBe(4000000n)
   source.entries[0].amountCoins = 4500000
   source.entries[0].quick.unitCoins = 4500000
@@ -64,8 +65,8 @@ async function openAccounts(page: Page) {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' }).click()
-  await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '经营收支' }).press('Enter')
-  return page.getByRole('region', { name: '经营收支', exact: true })
+  await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '综合收支' }).press('Enter')
+  return page.getByRole('region', { name: '综合收支', exact: true })
 }
 
 test('quick accounting spans calendar months, keeps currencies separate and preselects each trade direction', async ({ page }) => {
@@ -186,8 +187,8 @@ test('accounts filter both currencies, retry one sale and change its character w
   await expect(sale.getByLabel('项目名称')).toBeDisabled()
   await sale.getByRole('button', { name: '原样重试' }).click()
   await expect(summary).toContainText('¥8.54')
-  await view.getByRole('button', { name: '经营分析' }).click()
-  const analysis = page.getByRole('dialog', { name: '经营分析' })
+  await view.getByRole('button', { name: '收支分析' }).click()
+  const analysis = page.getByRole('dialog', { name: '收支分析' })
   await analysis.getByText('人民币', { exact: true }).click()
   await expect(analysis).toContainText('¥0.51')
   await analysis.getByRole('button', { name: /装备交易.*查看明细/ }).click()
@@ -298,8 +299,8 @@ test('warehouse trades persist their snapshot and prices stay in a separate ledg
   await sale.getByRole('button', { name: '保存记录' }).click()
   await expect(page.getByText('库存 2 件')).toBeVisible()
   await page.getByRole('button', { name: '梦幻助手', exact: true }).press('ArrowRight')
-  await nav.getByRole('button', { name: '经营收支' }).press('Enter')
-  const accounts = page.getByRole('region', { name: '经营收支', exact: true })
+  await nav.getByRole('button', { name: '综合收支' }).press('Enter')
+  const accounts = page.getByRole('region', { name: '综合收支', exact: true })
   await expect(accounts.getByLabel('本月分币种汇总').getByText('¥10.00', { exact: true })).toHaveCount(2)
   await expect(accounts.getByLabel('本月分币种汇总')).toContainText('0 币')
   await accounts.getByRole('button', { name: '点卡充值', exact: true }).click()
@@ -386,7 +387,7 @@ test('warehouse trades persist their snapshot and prices stay in a separate ledg
   const region = page.getByRole('region', { name: '物价行情', exact: true })
   expect(await region.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
   await priceCard.getByRole('button', { name: '速记', exact: true }).click()
-  const receipt = page.getByRole('dialog', { name: '带入收益账本' })
+  const receipt = page.getByRole('dialog', { name: '带入日常收益' })
   await expect(receipt.getByRole('button', { name: '带入物品速记' })).toHaveCount(0)
   expect(quick).toHaveLength(0)
   await expect(receipt.getByLabel('成交单价（梦幻币）')).toHaveValue('11')
@@ -518,7 +519,7 @@ test('empty market items accept same-day quotes, retry safely and keep the origi
   await expect(card).toContainText('首次')
   expect(records[0].fixed).toBeUndefined()
   await card.getByRole('button', { name: '速记' }).click()
-  const quick = page.getByRole('dialog', { name: '带入收益账本' })
+  const quick = page.getByRole('dialog', { name: '带入日常收益' })
   await quick.getByRole('button', { name: '增加数量' }).click()
   await quick.getByLabel('收支方向').selectOption('expense')
   await quick.getByLabel('角色', { exact: true }).selectOption('r')
@@ -616,7 +617,7 @@ test('fantasy summaries align across themes and keep four compact market cards p
     expect(market[i]).toMatchObject(surface)
   }
   const art = new Set([market[0].right, (await measure()).right])
-  for (const name of ['收益账本', '总览', '经营收支']) {
+  for (const name of ['日常收益', '总览', '综合收支']) {
     await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name, exact: true }).click()
     await expect(page.getByRole('region', { name, exact: true }).locator('.panorama')).toBeVisible()
     art.add((await measure()).right)

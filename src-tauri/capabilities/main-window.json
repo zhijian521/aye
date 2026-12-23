@@ -37,6 +37,7 @@
     "allow-decide-agent-project-work",
     "allow-export-assistant-backup",
     "allow-restore-assistant-backup",
+    "allow-clear-assistant-data",
     "allow-list-characters",
     "allow-list-character-history",
     "allow-save-character",

@@ -18,7 +18,7 @@ const LAST_DAY: &str = "9999-12-31";
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Backup {
+pub(crate) struct Backup {
     format: String,
     version: u32,
     entries: Vec<Entry>,
@@ -42,17 +42,26 @@ fn needs_timed_format(cards: &activity::CardMonth, entries: &[Entry]) -> bool {
 
 fn export(db: &mut Connection) -> Result<String> {
     let tx = db.transaction()?;
+    let backup = snapshot(&tx)?;
+    let text = serde_json::to_string(&backup).map_err(|_| LedgerError::StorageUnavailable)?;
+    if text.len() > MAX_BACKUP_BYTES {
+        return Err(LedgerError::BackupTooLarge);
+    }
+    Ok(text)
+}
+
+pub(crate) fn snapshot(tx: &Connection) -> Result<Backup> {
     let mut presets = tx.prepare(
         "SELECT id, quick_preset_id FROM earnings_entries WHERE quick_preset_id IS NOT NULL",
     )?;
     let quick_presets = presets
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    let mut entries = list_range(&tx, FIRST_DAY, LAST_DAY, false)?;
+    let mut entries = list_range(tx, FIRST_DAY, LAST_DAY, false)?;
     // 恢复时按从早到晚插入，保留同一天流水的展示次序。
     entries.reverse();
-    let point_cards = activity::read_cards(&tx, FIRST_DAY, LAST_DAY)?;
-    let backup = Backup {
+    let point_cards = activity::read_cards(tx, FIRST_DAY, LAST_DAY)?;
+    Ok(Backup {
         format: BACKUP_FORMAT.into(),
         version: if needs_timed_format(&point_cards, &entries) {
             TIMED_VERSION
@@ -61,22 +70,31 @@ fn export(db: &mut Connection) -> Result<String> {
         },
         entries,
         quick_presets,
-        quick_items: activity::list_items(&tx)?,
+        quick_items: activity::list_items(tx)?,
         point_cards,
-        role_links: Some(links::list(&tx)?),
-    };
-    let text = serde_json::to_string(&backup).map_err(|_| LedgerError::StorageUnavailable)?;
-    if text.len() > MAX_BACKUP_BYTES {
-        return Err(LedgerError::BackupTooLarge);
-    }
-    Ok(text)
+        role_links: Some(links::list(tx)?),
+    })
 }
 
 fn restore(db: &mut Connection, text: &str) -> Result<()> {
     if text.len() > MAX_BACKUP_BYTES {
         return Err(LedgerError::BackupTooLarge);
     }
-    let mut backup: Backup = serde_json::from_str(text).map_err(|_| LedgerError::InvalidBackup)?;
+    let backup: Backup = serde_json::from_str(text).map_err(|_| LedgerError::InvalidBackup)?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    replace(&tx, backup)?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub(crate) fn clear_records(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<()> {
+    tx.execute_batch(
+        "DELETE FROM earnings_entries; DELETE FROM point_card_sessions;
+        DELETE FROM point_card_roles; DELETE FROM quick_items; UPDATE ledger_timing SET automatic=0;",
+    )
+}
+
+pub(crate) fn replace(tx: &rusqlite::Transaction<'_>, mut backup: Backup) -> Result<()> {
     if backup.format != BACKUP_FORMAT
         || !matches!(backup.version, LINKED_VERSION | TIMED_VERSION)
         || (backup.version == LINKED_VERSION
@@ -85,12 +103,8 @@ fn restore(db: &mut Connection, text: &str) -> Result<()> {
     {
         return Err(LedgerError::InvalidBackup);
     }
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    tx.execute_batch(
-        "DELETE FROM earnings_entries; DELETE FROM point_card_sessions;
-        DELETE FROM point_card_roles; DELETE FROM quick_items;",
-    )?;
-    activity::restore_cards(&tx, backup.point_cards)?;
+    clear_records(tx)?;
+    activity::restore_cards(tx, backup.point_cards)?;
     for link in backup.role_links.unwrap_or_default() {
         if !valid_id(&link.role_id) || !valid_id(&link.character_id) {
             return Err(LedgerError::InvalidBackup);
@@ -112,7 +126,7 @@ fn restore(db: &mut Connection, text: &str) -> Result<()> {
         if !item_ids.insert(item.id()) {
             return Err(LedgerError::InvalidBackup);
         }
-        activity::upsert_item(&tx, item).map_err(as_backup_error)?;
+        activity::upsert_item(tx, item).map_err(as_backup_error)?;
     }
     for entry in &backup.entries {
         validate(entry).map_err(as_backup_error)?;
@@ -120,7 +134,7 @@ fn restore(db: &mut Connection, text: &str) -> Result<()> {
         if preset
             .as_deref()
             .is_some_and(|id| !valid_id(id) || entry.quick.is_none())
-            || !insert_entry(&tx, entry, preset.as_deref()).map_err(as_backup_error)?
+            || !insert_entry(tx, entry, preset.as_deref()).map_err(as_backup_error)?
         {
             return Err(LedgerError::InvalidBackup);
         }
@@ -128,7 +142,6 @@ fn restore(db: &mut Connection, text: &str) -> Result<()> {
     if !backup.quick_presets.is_empty() {
         return Err(LedgerError::InvalidBackup);
     }
-    tx.commit()?;
     Ok(())
 }
 

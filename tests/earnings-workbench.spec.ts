@@ -24,16 +24,16 @@ async function mockDesktop(page: Page, invoke: (cmd: string, args: Request) => u
 }
 
 function earnings(page: Page) {
-  return page.getByRole('region', { name: '收益账本', exact: true })
+  return page.getByRole('region', { name: '日常收益', exact: true })
 }
 
 async function openEarnings(page: Page) {
   const entry = page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手', exact: true })
   await entry.click()
   if (await entry.getAttribute('aria-expanded') === 'true') {
-    await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '收益账本' }).click()
+    await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '日常收益' }).click()
   }
-  await expect(earnings(page).getByRole('heading', { name: '收益账本', exact: true })).toBeVisible()
+  await expect(earnings(page).getByRole('heading', { name: '日常收益', exact: true })).toBeVisible()
 }
 
 test('the browser build does not expose ledger writes or restore controls', async ({ page }) => {
@@ -59,7 +59,7 @@ test('desktop ledger flow supports narrow keyboard navigation, month filtering a
   const entry = page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' })
   await entry.focus()
   await page.keyboard.press('Enter')
-  await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '收益账本' }).press('Enter')
+  await page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '日常收益' }).press('Enter')
   const ledger = earnings(page)
   await expect(ledger).toBeFocused()
   const manual = ledger.getByRole('button', { name: '手工记账', exact: true })
@@ -769,8 +769,9 @@ test('locked quick entry stays open on workspace shortcuts and retries the combi
   expect(attempts[1]).toEqual(attempts[0])
 })
 
-test('ledger backup downloads locally and confirms replacement before refreshing the read model', { tag: '@fantasy.backup' }, async ({ page }) => {
-  const backup = JSON.stringify({ format: 'aye-earnings', version: 3, pointCards: { sessions: [] }, roleLinks: [] })
+test('all data import recognizes earlier ledger files and confirms replacement before refreshing', { tag: '@fantasy.backup' }, async ({ page }) => {
+  const base = { format: 'aye-earnings', entries: [], quickItems: [], quickPresets: {} }
+  const backup = JSON.stringify({ ...base, version: 3, pointCards: { sessions: [] }, roleLinks: [] })
   const submitted: string[] = []
   let restored = false
   await mockDesktop(page, (cmd, args) => {
@@ -792,36 +793,30 @@ test('ledger backup downloads locally and confirms replacement before refreshing
   await expect(earnings(page).getByRole('button', { name: /备份|导入|导出/ })).toHaveCount(0)
   const nav = page.getByRole('navigation', { name: '梦幻助手二级导航' })
   await nav.getByRole('button', { name: '助手设置' }).click()
-  const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: '导出账本' }).click()
-  await page.getByRole('button', { name: '导入账本' }).click()
-  const dialog = page.getByRole('dialog', { name: '导入账本' })
-  expect((await download).suggestedFilename()).toMatch(/^aye-earnings-.*\.json$/)
-  const linked = { format: 'aye-earnings', version: 3, pointCards: { sessions: [{ seconds: null }] }, roleLinks: [{ roleId: 'r', characterId: 'p' }] }
-  const file = dialog.getByLabel('Aye 备份文件', { exact: true })
-  const timed = { format: 'aye-earnings', version: 4, pointCards: { sessions: [{ seconds: null, automatic: true }, { seconds: null }] } }
+  await expect(page.getByRole('button', { name: /导出账本|导入账本/ })).toHaveCount(0)
+  await page.getByRole('button', { name: '导入助手数据' }).click()
+  const dialog = page.getByRole('dialog', { name: '导入助手数据' })
+  const linked = { ...base, version: 3, pointCards: { sessions: [{ seconds: null }] }, roleLinks: [{ roleId: 'r', characterId: 'p' }] }
+  const file = dialog.getByLabel('助手备份文件', { exact: true })
+  const timed = { ...base, version: 4, pointCards: { sessions: [{ seconds: null, automatic: true }, { seconds: null }] } }
   for (const invalid of [{ ...linked, version: 2 }, { ...linked, roleLinks: undefined }, { ...timed, roleLinks: null }]) {
     await file.setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(invalid)) })
-    await expect(dialog.getByRole('alert')).toContainText('不是有效的 Aye 账本备份')
-    await expect(dialog.getByRole('button', { name: '恢复备份' })).toBeDisabled()
+    await expect(dialog.getByRole('alert')).toContainText('不是有效的 Aye 助手备份')
+    await expect(dialog.getByRole('button', { name: '替换并导入' })).toBeDisabled()
   }
   await file.setInputFiles({ name: 'timed.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(timed)) })
   await expect(dialog).toContainText('1 个进行中的计时、0 个关联')
   await expect(dialog).toContainText('恢复后自动计时关闭')
   await file.setInputFiles({ name: 'linked.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(linked)) })
   await expect(dialog).toContainText('1 个进行中的计时、1 个关联')
-  const confirmation = dialog.getByRole('checkbox', { name: '我确认用此文件替换本机账本' })
-  await confirmation.check()
+  await expect(dialog).toContainText('只替换本机日常收益')
+  expect(submitted).toEqual([])
   await file.setInputFiles({ name: 'ledger.json', mimeType: 'application/json', buffer: Buffer.from(backup) })
   await expect(dialog).toContainText('0 个进行中的计时、0 个关联')
-  await expect(confirmation).not.toBeChecked()
-  const restore = dialog.getByRole('button', { name: '恢复备份' })
-  await expect(restore).toBeDisabled()
-  await confirmation.check()
-  await restore.click()
-  await expect(dialog.getByRole('status')).toContainText('已恢复备份')
-  await dialog.getByRole('button', { name: '关闭弹窗' }).click()
-  await nav.getByRole('button', { name: '收益账本' }).click()
+  await dialog.getByRole('button', { name: '替换并导入' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('status').filter({ hasText: '已恢复备份' })).toBeVisible()
+  await nav.getByRole('button', { name: '日常收益' }).click()
   await expect(earnings(page).getByRole('list', { name: '今日速记明细' })).toContainText('恢复的物品')
   expect(submitted).toEqual([backup])
 })
@@ -1180,7 +1175,7 @@ test('English ledger actions, split receipts and report controls fit the minimum
   const entry = page.getByRole('navigation').first().getByRole('button', { name: 'Fantasy Assistant', exact: true })
   await entry.click()
   if (await entry.getAttribute('aria-expanded') === 'true') {
-    await page.getByRole('navigation', { name: 'Fantasy Assistant navigation' }).getByRole('button', { name: 'Earnings ledger' }).click()
+    await page.getByRole('navigation', { name: 'Fantasy Assistant navigation' }).getByRole('button', { name: 'Daily earnings' }).click()
   }
   const view = page.locator('.earnings-view')
   await expect(view.getByRole('button', { name: /Backup|Export ledger|Import ledger/ })).toHaveCount(0)

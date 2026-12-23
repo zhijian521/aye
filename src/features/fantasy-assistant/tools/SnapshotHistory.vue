@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import type { DesktopAssistantBackup } from '../../../contracts/assistant-backup'
-import type { EarningsStore } from '../../../contracts/earnings'
 import { activeLocale, t } from '../../../localization'
-import { Button, Dialog, SectionHeader, SurfacePanel, Switch } from '../../../ui'
+import { Button, Dialog, SectionHeader, Switch } from '../../../ui'
+import { HistoryIcon } from '../../../ui/icons'
 import { preference, savePreference } from '../preferences'
 import { dailyFailed, dailySnapshots, downloadSnapshot, generation, snapshotList } from './snapshots'
 
-const props = defineProps<{ desktop?: DesktopAssistantBackup; ledger?: EarningsStore }>()
+const props = defineProps<{ desktop?: DesktopAssistantBackup }>()
 const open = ref(false)
 const enabled = ref(preference('snapshots'))
 const failed = ref(false)
@@ -17,7 +17,7 @@ async function toggle(on: boolean) {
   failed.value = !savePreference('snapshots', on)
   if (failed.value) return
   enabled.value = on
-  if (on && props.desktop && props.ledger) await dailySnapshots(props.desktop, props.ledger)
+  if (on && props.desktop) await dailySnapshots(props.desktop)
 }
 async function load() {
   const id = ++request
@@ -33,28 +33,35 @@ async function download(key: string) {
 }
 </script>
 <template>
-  <SurfacePanel as="section" class="fantasy-panel" :aria-label="t('fantasy.snap.title')">
-    <SectionHeader :title="t('fantasy.snap.title')" :description="t('fantasy.snap.policy')">
-      <template #actions><Button size="sm" @click="open = true">{{ t('fantasy.snap.list') }}</Button></template>
-    </SectionHeader>
-    <Switch v-if="desktop && ledger" class="auto" :model-value="enabled" :label="t('fantasy.snap.auto')" :description="t('fantasy.snap.schedule')"
-      @update:model-value="toggle" @change="($event.target as HTMLInputElement).checked = enabled" />
+  <section class="history" :aria-label="t('fantasy.snap.title')">
+    <div class="data-row">
+      <span class="data-icon" aria-hidden="true"><HistoryIcon /></span>
+      <SectionHeader as="h3" :title="t('fantasy.snap.title')" :description="t(desktop && enabled ? 'fantasy.snap.schedule' : 'fantasy.snap.beforeHint')">
+        <template #actions>
+          <Switch v-if="desktop" :model-value="enabled" :label="t('fantasy.snap.auto')"
+            @update:model-value="toggle" @change="($event.target as HTMLInputElement).checked = enabled" />
+          <Button size="sm" aria-haspopup="dialog" @click="open = true">{{ t('fantasy.snap.list') }}</Button>
+        </template>
+      </SectionHeader>
+    </div>
     <p v-if="failed || (enabled && dailyFailed)" role="alert">{{ t('fantasy.snap.error') }}
       <Button v-if="enabled" size="sm" @click="toggle(true)">{{ t('common.retry') }}</Button></p>
-    <Dialog v-model:open="open" :title="t('fantasy.snap.list')" :description="t('fantasy.snap.use')" size="lg">
+    <Dialog v-model:open="open" :title="t('fantasy.snap.list')" :description="t(desktop ? 'fantasy.snap.use' : 'fantasy.snap.webUse')" size="lg">
+      <p class="policy">{{ t('fantasy.snap.policy') }}</p>
       <p v-if="failed" role="alert">{{ t('fantasy.snap.error') }}</p>
       <p v-else-if="!rows.length">{{ t('fantasy.snap.empty') }}</p>
       <div v-for="row in rows" :key="row.key" class="snapshot">
         <span>{{ row.date.toLocaleString(activeLocale) }}</span>
         <span>{{ t(row.scope === 'earnings' ? 'nav.earnings' : row.scope === 'market' ? 'nav.prices' : 'fantasy.backup.title') }}</span>
-        <small>{{ t(row.daily ? 'fantasy.snap.daily' : 'fantasy.snap.before') }}</small>
+        <small>{{ t(`fantasy.snap.${row.reason}`) }}</small>
         <Button size="sm" @click="download(row.key)">{{ t('fantasy.snap.download') }}</Button>
       </div>
     </Dialog>
-  </SurfacePanel>
+  </section>
 </template>
 <style scoped>
-.auto { margin-top: 14px; }
+.history :deep(.switch-field) { margin-inline-end: var(--zj-space-md); font-size: var(--zj-text-control); }
+.policy { margin-block: 0 var(--zj-space-sm); color: var(--zj-muted); font-size: var(--zj-text-caption); }
 .snapshot { display: grid; align-items: center; grid-template-columns: 2fr 1fr 1fr auto; gap: 8px; border-bottom: 1px solid var(--zj-border); padding-block: 8px; }
 small { color: var(--zj-muted); }
 </style>

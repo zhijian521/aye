@@ -442,7 +442,7 @@ export function createWorkspacePages({
     if (page !== 'fantasy-assistant') return
     const capture = () => {
       if (preference('snapshots')) void import('../features/fantasy-assistant/tools/snapshots')
-        .then(({ dailySnapshots }) => dailySnapshots(desktopAssistantBackup, desktopEarningsStore))
+        .then(({ dailySnapshots }) => dailySnapshots(desktopAssistantBackup))
     }
     capture()
     const timer = setInterval(capture, 60 * 60 * 1000)

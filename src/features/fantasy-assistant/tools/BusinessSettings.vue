@@ -56,23 +56,23 @@ function sync(event: Event, value: boolean) {
 void load()
 </script>
 <template>
-  <SurfacePanel as="section" class="business fantasy-panel" :aria-label="t('fantasy.biz.settings')">
+  <SurfacePanel as="section" variant="raised" class="business fantasy-panel" :aria-label="t('fantasy.biz.settings')">
     <SectionHeader :title="t('fantasy.biz.settings')" />
     <div class="fields">
       <SelectField :model-value="landing" :options="destinations" :label="t('fantasy.biz.landing')" @update:model-value="save('landing', $event)"
         @change="($event.target as HTMLSelectElement).value = landing" />
-      <template v-if="store">
-        <form @submit.prevent="changePrice">
-          <LedgerCoinField v-model="price" :disabled="locked" :label="t('fantasy.ledger.rateField')" />
-          <Button :disabled="locked" type="submit">{{ t('common.save') }}</Button>
-        </form>
-        <Switch :label="t('fantasy.ledger.auto')" :model-value="!!data?.automatic" :disabled="locked"
-          @change="sync($event, !!data?.automatic)" @update:model-value="update({ type: 'automatic', enabled: $event })" />
-        <Switch :label="t('fantasy.ledger.bill')" :model-value="!!data && !data.billingPaused" :disabled="locked"
-          @change="sync($event, !!data && !data.billingPaused)" @update:model-value="update({ type: 'billing', enabled: $event, occurredOn: today() })" />
-        <Switch :label="t('fantasy.biz.link')" :model-value="automatic" @change="sync($event, automatic)" @update:model-value="save('automatic', $event)" />
-        <Switch :label="t('fantasy.biz.charge')" :model-value="bill" :disabled="!automatic" @change="sync($event, bill)" @update:model-value="save('bill', $event)" />
-      </template>
+      <form v-if="store" @submit.prevent="changePrice">
+        <LedgerCoinField v-model="price" :disabled="locked" :label="t('fantasy.ledger.rateField')" />
+        <Button :disabled="locked" type="submit">{{ t('common.save') }}</Button>
+      </form>
+    </div>
+    <div v-if="store" class="toggles">
+      <Switch :label="t('fantasy.ledger.auto')" :model-value="!!data?.automatic" :disabled="locked"
+        @change="sync($event, !!data?.automatic)" @update:model-value="update({ type: 'automatic', enabled: $event })" />
+      <Switch :label="t('fantasy.ledger.bill')" :model-value="!!data && !data.billingPaused" :disabled="locked"
+        @change="sync($event, !!data && !data.billingPaused)" @update:model-value="update({ type: 'billing', enabled: $event, occurredOn: today() })" />
+      <Switch :label="t('fantasy.biz.link')" :model-value="automatic" @change="sync($event, automatic)" @update:model-value="save('automatic', $event)" />
+      <Switch :label="t('fantasy.biz.charge')" :model-value="bill" :disabled="!automatic" @change="sync($event, bill)" @update:model-value="save('bill', $event)" />
     </div>
     <small v-if="store">{{ t('fantasy.biz.linkHint') }}</small>
     <p v-if="readError" role="alert">{{ t('fantasy.ledger.retry') }} <Button @click="load">{{ t('common.retry') }}</Button></p>
@@ -80,10 +80,17 @@ void load()
   </SurfacePanel>
 </template>
 <style scoped>
-.business { display: grid; gap: 14px; }
-.fields { display: grid; align-items: end; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.fields > :deep(.zj-field) { max-width: 16rem; }
-@media (max-width: 740px) { .fields { grid-template-columns: minmax(0, 1fr); } }
-form { display: flex; align-items: end; gap: 8px; }
-small { color: var(--zj-muted); }
+.business { display: grid; gap: var(--settings-gap); }
+.fields, .toggles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--settings-gap) var(--zj-space-xl);
+}
+.fields { align-items: end; }
+.fields > :deep(.zj-field), form { inline-size: min(100%, 19rem); }
+form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--zj-space-sm); }
+.toggles { border-block-start: 1px solid var(--zj-border); padding-block-start: var(--settings-gap); }
+.toggles :deep(.switch-field) { justify-self: start; }
+small { color: var(--zj-muted); font-size: var(--zj-text-caption); }
+@media (max-width: 740px) { .fields, .toggles { grid-template-columns: minmax(0, 1fr); } }
 </style>

@@ -4,7 +4,7 @@ use rusqlite::{params, Connection, Row, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use tauri::{async_runtime::spawn_blocking, AppHandle, Manager};
 
-use crate::{characters, economy};
+use crate::{characters, earnings, economy};
 
 const MAX_BYTES: usize = 16 * 1024 * 1024;
 
@@ -12,6 +12,7 @@ const MAX_BYTES: usize = 16 * 1024 * 1024;
 #[serde(rename_all = "kebab-case")]
 pub enum BackupError {
     InvalidBackup,
+    DataChanged,
     StorageUnavailable,
     BackupTooLarge,
 }
@@ -32,6 +33,8 @@ type StockRow = (String, String, String, i64);
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Snapshot {
     version: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ledger: Option<earnings::backup::Backup>,
     profiles: Vec<ProfileRow>,
     history: Vec<ProfileRow>,
     goals: Vec<PayloadRow>,
@@ -102,7 +105,8 @@ fn snapshot(db: &Connection) -> Result<Snapshot> {
     let paired = |r: &Row<'_>| Ok((r.get(0)?, r.get(1)?));
     let triple = |r: &Row<'_>| Ok((r.get(0)?, r.get(1)?, r.get(2)?));
     Ok(Snapshot {
-        version: 3,
+        version: 4,
+        ledger: Some(earnings::backup::snapshot(db).map_err(|_| BackupError::StorageUnavailable)?),
         profiles: rows(
             db,
             "SELECT id, revision, saved_at, draft FROM character_profiles ORDER BY id",
@@ -154,8 +158,10 @@ fn validate(data: &Snapshot) -> Result<()> {
         .iter()
         .map(|(id, revision, _, _)| (id, revision))
         .collect();
-    if data.version != 3
-        || data.profiles.len() > 100
+    if !matches!(
+        (data.version, data.ledger.is_some()),
+        (3, false) | (4, true)
+    ) || data.profiles.len() > 100
         || data.goals.len() > 100
         || data
             .profiles
@@ -256,16 +262,21 @@ fn restore_market(db: &mut Connection, data: MarketSnapshot) -> Result<()> {
     Ok(())
 }
 
-fn restore(db: &mut Connection, data: Snapshot) -> Result<()> {
-    validate(&data)?;
-    // Both on-disk databases use rollback journals, so replacement commits together.
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+fn clear_records(tx: &rusqlite::Transaction<'_>) -> Result<()> {
     tx.execute_batch(
         "DELETE FROM goal_adjustments; DELETE FROM goals;
         DELETE FROM character_history; DELETE FROM character_profiles;
         DELETE FROM economy.account_entries;
         DELETE FROM economy.stock_changes; DELETE FROM economy.stock;",
     )?;
+    Ok(())
+}
+
+fn restore(db: &mut Connection, data: Snapshot) -> Result<()> {
+    validate(&data)?;
+    // 角色、经营和账本使用同一事务与回滚日志，任一校验失败一起撤销。
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    clear_records(&tx)?;
     for (sql, rows) in [
         ("INSERT INTO character_profiles (id, revision, saved_at, draft) VALUES (?1, ?2, ?3, ?4)", data.profiles),
         ("INSERT INTO character_history (id, revision, saved_at, draft) VALUES (?1, ?2, ?3, ?4)", data.history),
@@ -313,16 +324,28 @@ fn restore(db: &mut Connection, data: Snapshot) -> Result<()> {
     if !economy::inventory_matches(&tx).map_err(|_| BackupError::InvalidBackup)? {
         return Err(BackupError::InvalidBackup);
     }
+    if let Some(ledger) = data.ledger {
+        earnings::backup::replace(&tx, ledger).map_err(|error| match error {
+            earnings::LedgerError::StorageUnavailable => BackupError::StorageUnavailable,
+            _ => BackupError::InvalidBackup,
+        })?;
+    }
     tx.commit()?;
     Ok(())
 }
 
-fn open(dir: &Path) -> Result<Connection> {
+fn open(dir: &Path, with_ledger: bool) -> Result<Connection> {
     fs::create_dir_all(dir).map_err(|_| BackupError::StorageUnavailable)?;
     let db = characters::open(&dir.join("characters.sqlite3"))
         .map_err(|_| BackupError::StorageUnavailable)?;
     economy::attach(&db, dir).map_err(|_| BackupError::StorageUnavailable)?;
-    for schema in ["main", "economy"] {
+    if with_ledger {
+        earnings::attach_ledger(&db, dir).map_err(|_| BackupError::StorageUnavailable)?;
+    }
+    for schema in ["main", "economy"]
+        .into_iter()
+        .chain(with_ledger.then_some("ledger"))
+    {
         let mode: String = db.pragma_query_value(Some(schema), "journal_mode", |row| row.get(0))?;
         if mode != "delete" {
             return Err(BackupError::StorageUnavailable);
@@ -338,7 +361,7 @@ pub async fn export_assistant_backup(app: AppHandle, scope: Option<BackupScope>)
         .app_local_data_dir()
         .map_err(|_| BackupError::StorageUnavailable)?;
     spawn_blocking(move || {
-        let mut db = open(&dir)?;
+        let mut db = open(&dir, scope.is_none())?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let encoded = match scope {
             Some(BackupScope::Market) => serde_json::to_string(&market_snapshot(&tx)?),
@@ -371,12 +394,58 @@ pub async fn restore_assistant_backup(
     spawn_blocking(move || match scope {
         Some(BackupScope::Market) => {
             let data = serde_json::from_str(&backup).map_err(|_| BackupError::InvalidBackup)?;
-            restore_market(&mut open(&dir)?, data)
+            restore_market(&mut open(&dir, false)?, data)
         }
         None => {
             let data = serde_json::from_str(&backup).map_err(|_| BackupError::InvalidBackup)?;
-            restore(&mut open(&dir)?, data)
+            restore(&mut open(&dir, true)?, data)
         }
+    })
+    .await
+    .map_err(|_| BackupError::StorageUnavailable)?
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub enum ClearScope {
+    All,
+    Market,
+}
+
+fn clear(db: &mut Connection, scope: ClearScope, before: &str) -> Result<()> {
+    let expected: serde_json::Value =
+        serde_json::from_str(before).map_err(|_| BackupError::InvalidBackup)?;
+    // 在写事务内核对已保存的快照，避免清掉备份之后新增的记录。
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let current = match scope {
+        ClearScope::All => serde_json::to_value(snapshot(&tx)?),
+        ClearScope::Market => serde_json::to_value(market_snapshot(&tx)?),
+    }
+    .map_err(|_| BackupError::StorageUnavailable)?;
+    if current != expected {
+        return Err(BackupError::DataChanged);
+    }
+    replace_market(&tx, Vec::new(), Vec::new())?;
+    if matches!(scope, ClearScope::All) {
+        clear_records(&tx)?;
+        earnings::backup::clear_records(&tx)?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn clear_assistant_data(app: AppHandle, scope: ClearScope, before: String) -> Result<()> {
+    if before.len() > MAX_BYTES {
+        return Err(BackupError::BackupTooLarge);
+    }
+    let dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|_| BackupError::StorageUnavailable)?;
+    spawn_blocking(move || {
+        let mut db = open(&dir, matches!(scope, ClearScope::All))?;
+        clear(&mut db, scope, &before)
     })
     .await
     .map_err(|_| BackupError::StorageUnavailable)?
@@ -456,9 +525,78 @@ mod tests {
     }
 
     #[test]
+    fn clear_only_saved_data_and_restore_after_restart() {
+        let dir = std::env::temp_dir().join(format!("aye-clear-{}", std::process::id()));
+        let mut db = open(&dir, true).unwrap();
+        let empty = serde_json::to_value(snapshot(&db).unwrap()).unwrap();
+        let data = sample(&db);
+        restore(&mut db, data).unwrap();
+        let stale = serde_json::to_string(&snapshot(&db).unwrap()).unwrap();
+        db.execute_batch(
+            "INSERT INTO ledger.point_card_roles VALUES ('r','Hero');
+            INSERT INTO ledger.point_card_role_links VALUES ('r','role');
+            INSERT INTO ledger.quick_items VALUES ('q','Gem',123);
+            UPDATE ledger.ledger_timing SET automatic=1;",
+        )
+        .unwrap();
+        let full = serde_json::to_value(snapshot(&db).unwrap()).unwrap();
+        let market = serde_json::to_string(&market_snapshot(&db).unwrap()).unwrap();
+        assert_eq!(
+            clear(&mut db, ClearScope::All, &stale),
+            Err(BackupError::DataChanged)
+        );
+        assert_eq!(
+            clear(&mut db, ClearScope::All, &market),
+            Err(BackupError::DataChanged)
+        );
+        assert_eq!(serde_json::to_value(snapshot(&db).unwrap()).unwrap(), full);
+
+        let mut prices = open(&dir, false).unwrap();
+        clear(&mut prices, ClearScope::Market, &market).unwrap();
+        let mut without_prices = full.clone();
+        without_prices["prices"] = json!([]);
+        without_prices["marketItems"] = json!([]);
+        assert_eq!(
+            serde_json::to_value(snapshot(&db).unwrap()).unwrap(),
+            without_prices
+        );
+        restore_market(&mut prices, serde_json::from_str(&market).unwrap()).unwrap();
+        drop(prices);
+
+        db.execute_batch(
+            "CREATE TEMP TRIGGER block_clear BEFORE DELETE ON ledger.quick_items
+            BEGIN SELECT RAISE(ABORT, 'busy'); END;",
+        )
+        .unwrap();
+        assert_eq!(
+            clear(&mut db, ClearScope::All, &full.to_string()),
+            Err(BackupError::StorageUnavailable)
+        );
+        assert_eq!(serde_json::to_value(snapshot(&db).unwrap()).unwrap(), full);
+        db.execute_batch("DROP TRIGGER block_clear").unwrap();
+        clear(&mut db, ClearScope::All, &full.to_string()).unwrap();
+        drop(db);
+        let mut db = open(&dir, true).unwrap();
+        assert_eq!(serde_json::to_value(snapshot(&db).unwrap()).unwrap(), empty);
+        assert!(!db
+            .query_row("SELECT automatic FROM ledger.ledger_timing", [], |row| row
+                .get::<_, bool>(
+                0
+            ))
+            .unwrap());
+        restore(&mut db, serde_json::from_value(full.clone()).unwrap()).unwrap();
+        assert_eq!(serde_json::to_value(snapshot(&db).unwrap()).unwrap(), full);
+        drop(db);
+        for file in ["characters.sqlite3", "economy.sqlite3", "earnings.sqlite3"] {
+            fs::remove_file(dir.join(file)).unwrap();
+        }
+        fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
     fn market_restore_is_isolated_and_rolls_back_invalid_rows() {
         let dir = std::env::temp_dir().join(format!("aye-market-backup-{}", std::process::id()));
-        let mut db = open(&dir).unwrap();
+        let mut db = open(&dir, true).unwrap();
         let empty = market_snapshot(&db).unwrap();
         let full = sample(&db);
         let original = serde_json::to_value(&full).unwrap();
@@ -500,17 +638,23 @@ mod tests {
             );
         }
         drop(db);
-        for file in ["characters.sqlite3", "economy.sqlite3"] {
+        for file in ["characters.sqlite3", "economy.sqlite3", "earnings.sqlite3"] {
             fs::remove_file(dir.join(file)).unwrap();
         }
         fs::remove_dir(dir).unwrap();
     }
 
     #[test]
-    fn round_trip_and_conflict_rollback_across_both_databases() {
+    fn round_trip_and_conflict_rollback_across_three_databases() {
         let dir = std::env::temp_dir().join(format!("aye-assistant-backup-{}", std::process::id()));
-        let mut db = open(&dir).unwrap();
+        let mut db = open(&dir, true).unwrap();
         let empty = serde_json::to_string(&snapshot(&db).unwrap()).unwrap();
+        db.execute_batch(
+            "INSERT INTO ledger.point_card_roles VALUES ('r', 'Role');
+            INSERT INTO ledger.point_card_role_links VALUES ('r', 'role');
+            INSERT INTO ledger.quick_items VALUES ('q','Gem',80);",
+        )
+        .unwrap();
         let exported = serde_json::to_string(&sample(&db)).unwrap();
         restore(&mut db, serde_json::from_str(&exported).unwrap()).unwrap();
         assert_eq!(
@@ -533,7 +677,20 @@ mod tests {
             exported
         );
 
-        for version in [1, 2] {
+        let mut invalid: serde_json::Value = serde_json::from_str(&empty).unwrap();
+        invalid["ledger"]["pointCards"]["unitCoins"] = json!(0);
+        assert_eq!(
+            restore(&mut db, serde_json::from_value(invalid).unwrap()),
+            Err(BackupError::InvalidBackup)
+        );
+        drop(db);
+        let mut db = open(&dir, true).unwrap();
+        assert_eq!(
+            serde_json::to_string(&snapshot(&db).unwrap()).unwrap(),
+            exported
+        );
+
+        for version in [1, 2, 3] {
             let mut old: Snapshot = serde_json::from_str(&exported).unwrap();
             old.version = version;
             assert_eq!(restore(&mut db, old), Err(BackupError::InvalidBackup));
@@ -542,13 +699,22 @@ mod tests {
                 exported
             );
         }
+        let mut old: Snapshot = serde_json::from_str(&empty).unwrap();
+        old.ledger = None;
+        assert_eq!(restore(&mut db, old), Err(BackupError::InvalidBackup));
+        let mut old: Snapshot = serde_json::from_str(&empty).unwrap();
+        old.version = 3;
+        old.ledger = None;
+        restore(&mut db, old).unwrap();
+        let retained = serde_json::to_value(snapshot(&db).unwrap()).unwrap();
+        assert_eq!(retained["ledger"]["quickItems"][0]["unitCoins"], 80);
         restore(&mut db, serde_json::from_str(&empty).unwrap()).unwrap();
         assert_eq!(
             serde_json::to_string(&snapshot(&db).unwrap()).unwrap(),
             empty
         );
         drop(db);
-        for file in ["characters.sqlite3", "economy.sqlite3"] {
+        for file in ["characters.sqlite3", "economy.sqlite3", "earnings.sqlite3"] {
             fs::remove_file(dir.join(file)).unwrap();
         }
         fs::remove_dir(dir).unwrap();

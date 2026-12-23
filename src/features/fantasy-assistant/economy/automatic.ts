@@ -58,7 +58,7 @@ export function automaticRows({ entries, cards, links }: AccountSources, from: s
       const amount = remainder > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(remainder)
       result.push({ id: key + ':' + index++, day, source, characterId, currency: 'coin', amount, fee: 0,
         direction: net < 0n ? 'expense' : 'income', name: t(source === 'card' ? 'fantasy.biz.billed' : 'fantasy.biz.game'),
-        category: source === 'card' ? '点卡购买' : '游戏产出', channel: '收益账本', note: !characterId && role ? roles.get(role) ?? '' : '' })
+        category: source === 'card' ? '点卡购买' : '游戏产出', channel: t('nav.earnings'), note: !characterId && role ? roles.get(role) ?? '' : '' })
       remainder -= BigInt(amount)
     }
   }

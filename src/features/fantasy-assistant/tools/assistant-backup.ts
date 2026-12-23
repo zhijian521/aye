@@ -1,3 +1,5 @@
+import type { EarningsStore } from '../../../contracts/earnings'
+import { today } from '../earnings/earnings-ledger'
 import { deviceReady, readDevice, writeDevice } from './device-preferences'
 import type { DesktopAssistantBackup } from '../../../contracts/assistant-backup'
 import { defaultReminders, reminderKey, reminderPreferences, sceneNames } from '../recognition/reminder-preferences'
@@ -8,14 +10,31 @@ const format = 'aye-assistant'
 const limit = 16 * 1024 * 1024
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 
-function parseBackup(text: string) {
-  const backup: unknown = JSON.parse(text)
-  if (!object(backup) || backup.format !== format || !object(backup.local)
-    || (backup.desktop === null ? backup.version !== 1
-      : backup.version !== 3 || !object(backup.desktop) || backup.desktop.version !== 3 || !['profiles', 'history', 'goals', 'adjustments', 'entries', 'prices', 'marketItems', 'stock', 'stockChanges']
-        .every(key => object(backup.desktop) && Array.isArray(backup.desktop[key])))) {
+function ledgerPreview(ledger: unknown, profiles?: Set<unknown>) {
+  if (!object(ledger) || ledger.format !== 'aye-earnings' || (ledger.version !== 3 && ledger.version !== 4)
+    || !object(ledger.pointCards) || !Array.isArray(ledger.pointCards.sessions)
+    || !Array.isArray(ledger.entries) || !Array.isArray(ledger.quickItems) || !object(ledger.quickPresets)) {
     throw new Error('invalid-backup')
   }
+  const links = ledger.version === 4 && ledger.roleLinks === undefined ? [] : ledger.roleLinks
+  if (!Array.isArray(links)) throw new Error('invalid-backup')
+  const active = ledger.pointCards.sessions.filter(session => session.seconds === null && !session.automatic).length
+  const missing = profiles ? links.filter(link => !profiles.has(link.characterId)).length : '—'
+  return { active, count: links.length, missing, entries: ledger.entries.length }
+}
+
+function parseDesktop(desktop: unknown, version: unknown) {
+  if (version === 1 && desktop === null) return null
+  const collections = ['profiles', 'history', 'goals', 'adjustments', 'entries', 'prices', 'marketItems', 'stock', 'stockChanges']
+  if (!object(desktop) || (version !== 3 && version !== 4) || desktop.version !== version
+    || (version === 3 && 'ledger' in desktop) || !collections.every(key => Array.isArray(desktop[key]))) {
+    throw new Error('invalid-backup')
+  }
+  return desktop
+}
+
+function parseBackup(backup: unknown) {
+  if (!object(backup) || backup.format !== format || !object(backup.local)) throw new Error('invalid-backup')
   const { alarms, voice, reminders } = backup.local
   if (typeof voice !== 'boolean' || !object(reminders) || typeof reminders.voice !== 'boolean'
     || !Array.isArray(reminders.scenes)
@@ -26,18 +45,26 @@ function parseBackup(text: string) {
   if (!object(enabled) || !Object.keys(defaultReminders).every((kind) => typeof enabled[kind] === 'boolean')) {
     throw new Error('invalid-backup')
   }
-  return { alarms: parseAlarms(alarms), voice, reminders: reminderPreferences(reminders), desktop: backup.desktop }
+  const desktop = parseDesktop(backup.desktop, backup.version)
+  const preview = desktop && desktop.version === 4 && Array.isArray(desktop.profiles)
+    ? ledgerPreview(desktop.ledger, new Set(desktop.profiles.map(row => row[0]))) : undefined
+  return { kind: 'assistant' as const, preview, alarms: parseAlarms(alarms), voice, reminders: reminderPreferences(reminders), desktop }
 }
 
-export async function assistantSnapshot(desktop?: DesktopAssistantBackup) {
-  await deviceReady()
-  const local = {
+function localSnapshot() {
+  return {
     alarms: parseAlarms(JSON.parse(readDevice(alarmStorageKey) ?? '[]')),
     voice: readDevice(alarmVoiceKey) === 'true',
     reminders: reminderPreferences(JSON.parse(readDevice(reminderKey) ?? 'null')),
   }
+}
+
+export async function assistantSnapshot(desktop?: DesktopAssistantBackup) {
+  await deviceReady()
+  const local = localSnapshot()
   const snapshot: unknown = desktop ? JSON.parse(await desktop.exportBackup()) : null
-  const version = object(snapshot) ? snapshot.version : 1
+  if (desktop && (!object(snapshot) || snapshot.version !== 4)) throw new Error('invalid-backup')
+  const version = desktop ? 4 : 1
   return JSON.stringify({ format, version, local, desktop: snapshot })
 }
 
@@ -73,12 +100,19 @@ export async function readMarketBackup(file: File) {
   return parseMarketBackup(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()))
 }
 
-export async function readAssistantBackup(file: File, canRestoreDesktop: boolean) {
+export async function readAssistantBackup(file: File, canRestoreDesktop: boolean, ledger?: EarningsStore) {
   if (file.size > limit) throw new Error('backup-too-large')
   const bytes = await file.arrayBuffer()
   let backup: ReturnType<typeof parseBackup>
   try {
-    backup = parseBackup(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    const data: unknown = JSON.parse(text)
+    if (object(data) && data.format === 'aye-earnings' && ledger) {
+      const cards = await ledger.listPointCards(today().slice(0, 7)).catch(() => undefined)
+      const profiles = cards?.profiles ? new Set(cards.profiles.map(profile => profile.id)) : undefined
+      return { kind: 'ledger' as const, text, preview: ledgerPreview(data, profiles) }
+    }
+    backup = parseBackup(data)
   } catch {
     throw new Error('invalid-backup')
   }
@@ -86,11 +120,43 @@ export async function readAssistantBackup(file: File, canRestoreDesktop: boolean
   return backup
 }
 
+export async function prepareClear(alarms: Alarms, desktop?: DesktopAssistantBackup, market = false) {
+  if (market) {
+    if (!desktop) throw new Error('desktop-required')
+    const { text } = parseMarketBackup(await desktop.exportBackup('market'))
+    return { scope: 'market' as const, text, clear: () => desktop.clearData('market', text) }
+  }
+  const text = await assistantSnapshot(desktop)
+  const before = parseBackup(JSON.parse(text))
+  const empty = { alarms: [], voice: false, reminders: reminderPreferences(null) }
+  return {
+    scope: 'assistant' as const,
+    text,
+    clear: () => replacePreferences(empty, alarms, async () => {
+      if (desktop) await desktop.clearData('all', JSON.stringify(before.desktop))
+    }, before),
+  }
+}
+
 export async function restoreAssistantBackup(
-  backup: Awaited<ReturnType<typeof readAssistantBackup>>, alarms: Alarms, desktop?: DesktopAssistantBackup,
+  backup: ReturnType<typeof parseBackup>, alarms: Alarms, desktop?: DesktopAssistantBackup,
 ) {
   if (backup.desktop && !desktop) throw new Error('desktop-required')
+  await replacePreferences(backup, alarms, async () => {
+    if (backup.desktop && desktop) await desktop.restoreBackup(JSON.stringify(backup.desktop))
+  })
+}
+
+type LocalSnapshot = ReturnType<typeof localSnapshot>
+
+async function replacePreferences(
+  backup: LocalSnapshot, alarms: Alarms, apply: () => Promise<void>, expected?: LocalSnapshot,
+) {
   await alarms.restorePreferences(backup.alarms, backup.voice, async () => {
+    if (expected) {
+      const { alarms, voice, reminders } = expected
+      if (JSON.stringify(localSnapshot()) !== JSON.stringify({ alarms, voice, reminders })) throw new Error('data-changed')
+    }
     const replacements = [
       [alarmStorageKey, JSON.stringify(backup.alarms)],
       [alarmVoiceKey, String(backup.voice)],
@@ -104,7 +170,7 @@ export async function restoreAssistantBackup(
         await writeDevice(key, value)
         changed.push(key)
       }
-      if (backup.desktop && desktop) await desktop.restoreBackup(JSON.stringify(backup.desktop))
+      await apply()
     } catch (cause) {
       let recoveryFailed = false
       for (const key of changed.reverse()) {

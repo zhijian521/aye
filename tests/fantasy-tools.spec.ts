@@ -283,7 +283,7 @@ test('assistant settings pair controls on wide screens and keep backup full widt
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/')
   const settings = await open(page, '助手设置')
-  const panels = ['提醒偏好', '助手测试', '助手数据'].map(name => settings.getByRole('region', { name, exact: true }))
+  const panels = ['提醒偏好', '助手测试', '数据管理'].map(name => settings.getByRole('region', { name, exact: true }))
   const bounds = () => Promise.all(panels.map(panel => panel.evaluate(el => el.getBoundingClientRect().toJSON())))
   const [preferences, tools, backup] = await bounds()
   expect(tools.top).toBe(preferences.top)
@@ -404,11 +404,18 @@ test('assistant backup downloads local reminders and restores only after confirm
   await expect(opener).toBeFocused()
   await open(page, '定时提醒')
   await expect(alarms.getByRole('listitem')).toContainText('备份中的提醒')
+  await open(page, '助手设置')
+  await settings.getByRole('button', { name: '清空提醒数据' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '确认清空' }).click()
+  await expect(data.getByRole('status')).toContainText('快照记录')
+  await open(page, '定时提醒')
+  await expect(alarms.getByRole('listitem')).toHaveCount(0)
 })
 
 test('desktop assistant backup rolls back local preferences when native restore fails and can retry', { tag: '@fantasy.backup' }, async ({ page }) => {
   const legacy = { version: 1, profiles: [], history: [], goals: [], adjustments: [], entries: [], prices: [], stock: [], stockChanges: [] }
-  const snapshot = { ...legacy, version: 3, marketItems: [{ name: '珍珠', category: '材料', currency: 'coin', server: 'A', iconId: 'catalog-104' }] }
+  const ledger = { format: 'aye-earnings', version: 3, entries: [], quickPresets: {}, quickItems: [], pointCards: { sessions: [] }, roleLinks: [] }
+  const snapshot = { ...legacy, version: 4, ledger, marketItems: [{ name: '珍珠', category: '材料', currency: 'coin', server: 'A', iconId: 'catalog-104' }] }
   const restores: unknown[] = []
   let fail = true
   const market = { format: 'aye-market', version: 1, prices: [], marketItems: snapshot.marketItems }
@@ -438,19 +445,21 @@ test('desktop assistant backup rolls back local preferences when native restore 
   })
   await page.goto('/')
   const settings = await open(page, '助手设置')
-  const data = settings.getByRole('region', { name: '助手数据', exact: true })
+  const data = settings.getByRole('region', { name: '全部数据', exact: true })
+  await expect(settings.getByRole('region', { name: '日常收益', exact: true })).toHaveCount(0)
+  await expect(settings.getByRole('button', { name: /导出|导入/ })).toHaveCount(4)
   const exported = page.waitForEvent('download')
   await data.getByRole('button', { name: '导出助手数据' }).press('Enter')
   const backup = JSON.parse(await readFile(await (await exported).path(), 'utf8'))
   expect(backup.desktop).toEqual(snapshot)
-  expect(backup.version).toBe(3)
+  expect(backup.version).toBe(4)
   backup.local.voice = true
   await data.getByRole('button', { name: '导入助手数据' }).press('Enter')
   const dialog = page.getByRole('dialog', { name: '导入助手数据' })
   await dialog.getByLabel('助手备份文件', { exact: true }).setInputFiles({
     name: 'assistant.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)),
   })
-  await expect(dialog.getByRole('status')).toContainText('替换本机的角色档案')
+  await expect(dialog.getByRole('status')).toContainText('替换本机的角色档案、养成目标、日常收益')
   const confirm = dialog.getByRole('button', { name: '替换并导入' })
   await confirm.press('Enter')
   await expect(dialog.getByRole('alert')).toHaveText('无法导入助手数据，请重试。')
@@ -477,6 +486,16 @@ test('desktop assistant backup rolls back local preferences when native restore 
   })
   await expect(dialog.getByRole('alert')).toBeVisible()
   await expect(confirm).toBeDisabled()
+  const previous = { ...snapshot, version: 3, ledger: undefined }
+  await dialog.getByLabel('助手备份文件', { exact: true }).setInputFiles({
+    name: 'incomplete.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...backup, desktop: { ...previous, version: 4 } })),
+  })
+  await expect(confirm).toBeDisabled()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await dialog.getByLabel('助手备份文件', { exact: true }).setInputFiles({
+    name: 'previous.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...backup, version: 3, desktop: previous })),
+  })
+  await expect(dialog.getByRole('status')).toContainText('日常收益不受影响')
   expect(restores).toEqual([snapshot, snapshot])
   await page.keyboard.press('Escape')
   const prices = settings.getByRole('region', { name: '物价行情', exact: true })
@@ -498,8 +517,91 @@ test('desktop assistant backup rolls back local preferences when native restore 
   await replace.click()
   await expect(prices.getByRole('status')).toHaveText('物价数据已导入。')
   expect(marketRestores).toEqual([market])
+  await settings.getByRole('switch', { name: '每日自动备份' }).check()
+  await settings.getByRole('button', { name: '快照记录' }).click()
+  await expect(history.getByText('每日', { exact: true })).toHaveCount(1)
+  const daily = page.waitForEvent('download')
+  await history.getByText('每日', { exact: true }).locator('..').getByRole('button', { name: '下载' }).click()
+  expect(JSON.parse(await readFile(await (await daily).path(), 'utf8')).desktop).toEqual(snapshot)
+  await page.keyboard.press('Escape')
   expect(restores).toEqual([snapshot, snapshot])
   await expect(settings.getByRole('switch', { name: '语音播报' })).toBeChecked()
+})
+
+test('clear backs up the selected scope, keeps cancellation safe and rolls back on conflict', { tag: '@fantasy.backup' }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const market = { format: 'aye-market', version: 1, prices: [], marketItems: [{ name: '珍珠' }] }
+  const all = {
+    version: 4, profiles: [], history: [], goals: [], adjustments: [], entries: [], prices: [], marketItems: [], stock: [], stockChanges: [],
+    ledger: { format: 'aye-earnings', version: 3, entries: [], quickPresets: {}, quickItems: [{ name: '宝石' }], pointCards: { sessions: [] }, roleLinks: [] },
+  }
+  const changes: unknown[] = []
+  let conflict = true
+  await page.exposeFunction('clearTestInvoke', (command: string, args?: { scope: string; before: string }) => {
+    if (command === 'list_point_cards') return { unitCoins: 15000, roles: [], sessions: [] }
+    if (command === 'export_assistant_backup') return JSON.stringify(args?.scope === 'market' ? market : all)
+    if (command === 'clear_assistant_data') {
+      changes.push([args!.scope, JSON.parse(args!.before)])
+      if (args!.scope === 'all' && conflict) throw new Error('data-changed')
+    }
+    return []
+  })
+  await page.addInitScript(() => {
+    localStorage.setItem('aye.fantasy.alarm-voice.v1', 'true')
+    const host = window as unknown as { clearTestInvoke: (cmd: string, args: unknown) => Promise<unknown> }
+    Object.assign(window, {
+      isTauri: true, __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } }, transformCallback: () => 1,
+        invoke: (cmd: string, args: unknown) => host.clearTestInvoke(cmd, args),
+      }, __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+    })
+  })
+  await page.goto('/')
+  const settings = await open(page, '助手设置')
+  await page.setViewportSize(minimumViewport)
+  const clearAll = settings.getByRole('button', { name: '清空全部助手数据' })
+  const clearPrices = settings.getByRole('button', { name: '清空物价行情' })
+  const dialog = page.getByRole('dialog')
+  const confirm = dialog.getByRole('button', { name: '确认清空' })
+  const voice = settings.getByRole('switch', { name: '语音播报' })
+  await clearAll.press('Enter')
+  await expect(dialog).toContainText('停止计时')
+  await expect(dialog.getByRole('button', { name: '取消' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(clearAll).toBeFocused()
+  expect(changes).toEqual([])
+
+  await clearPrices.press('Enter')
+  await expect(dialog).toContainText('账本固定价、库存和收支记录会保留')
+  await confirm.click()
+  await expect(clearPrices).toBeFocused()
+  await expect(voice).toBeChecked()
+  expect(changes).toEqual([['market', market]])
+  await clearAll.press('Enter')
+  await confirm.click()
+  await expect(dialog.getByRole('alert')).toContainText('数据有变化')
+  await expect(voice).toBeChecked()
+  expect(await page.evaluate(() => localStorage.getItem('aye.fantasy.alarm-voice.v1'))).toBe('true')
+  conflict = false
+  await confirm.click()
+  await expect(clearAll).toBeFocused()
+  await expect(voice).not.toBeChecked()
+  expect(changes).toEqual([['market', market], ['all', all], ['all', all]])
+  await settings.getByRole('button', { name: '快照记录' }).click()
+  await expect(dialog.getByText('清空前', { exact: true })).toHaveCount(3)
+  const saved = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: '下载' }).first().click()
+  const copy = JSON.parse(await readFile(await (await saved).path(), 'utf8'))
+  expect(copy.desktop).toEqual(all)
+  expect(copy.local.voice).toBe(true)
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => {
+    IDBFactory.prototype.open = () => { throw new DOMException('Full', 'QuotaExceededError') }
+  })
+  await clearPrices.click()
+  await confirm.click()
+  await expect(dialog.getByRole('alert')).toContainText('清空失败')
+  expect(changes).toHaveLength(3)
 })
 
 test('calculator rejects invalid inputs and keeps tools usable in reduced motion', { tag: '@fantasy.growth' }, async ({ page }) => {

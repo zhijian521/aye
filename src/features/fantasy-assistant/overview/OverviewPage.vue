@@ -196,7 +196,7 @@ reload()
         </SurfacePanel>
         <SurfacePanel v-if="economy" as="section" class="fantasy-panel accounts" :aria-label="t('nav.accounts')">
           <header>
-            <h2><WalletIcon class="zj-icon" />{{ t('fantasy.panorama.account') }}</h2>
+            <h2><WalletIcon class="zj-icon" />{{ t('nav.accounts') }}</h2>
             <SegmentedControl v-model="range" :label="t('fantasy.panorama.period')" :options="[
               { value: 'month', label: t('fantasy.accounts.oneMonth') },
               { value: 'threeMonths', label: t('fantasy.accounts.threeMonths') }]" />

@@ -97,7 +97,7 @@ test('shared sortable grids, market writes and page-specific illustrations selec
   }
   assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/automatic.ts']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.overview'])
   assert.deepEqual(selectChecks(['src/features/fantasy-assistant/preferences.ts']).web, ['fantasy.backup', 'fantasy.economy', 'fantasy.navigation', 'fantasy.overview'])
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/earnings/LedgerBackup.vue']).web, ['fantasy.backup', 'fantasy.earnings'])
+  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/tools/AssistantBackup.vue']).web, ['fantasy.alarm', 'fantasy.backup', 'fantasy.earnings', 'fantasy.economy'])
   assert.deepEqual(selectChecks(['src/features/fantasy-assistant/earnings/ledger-writes.ts']).web, ['fantasy.backup', 'fantasy.earnings', 'fantasy.economy'])
   for (const file of ['economy/MarketQuick.vue', 'economy/market.ts', 'economy/MarketIcon.vue', 'earnings/role-links.ts']) {
     assert.deepEqual(selectChecks(['src/features/fantasy-assistant/' + file]).web, ['fantasy.earnings', 'fantasy.economy'])

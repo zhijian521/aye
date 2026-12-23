@@ -39,6 +39,7 @@ fn main() {
             "decide_agent_project_work",
             "export_assistant_backup",
             "restore_assistant_backup",
+            "clear_assistant_data",
             "list_characters",
             "list_character_history",
             "save_character",

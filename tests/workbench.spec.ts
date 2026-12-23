@@ -497,8 +497,8 @@ test('public entries keep rail, sidebar and home shortcuts in sync', { tag: ['@s
     }))
     expect(paints).toEqual(expect.arrayContaining([frameInk, detailInk]))
   }
-  await expect(page.getByRole('heading', { name: '收益账本' })).toBeVisible()
-  await expect(page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '收益账本' }))
+  await expect(page.getByRole('heading', { name: '日常收益' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: '梦幻助手二级导航' }).getByRole('button', { name: '日常收益' }))
     .toHaveAttribute('aria-current', 'page')
   await primary.getByRole('button', { name: '工作台' }).click()
 
@@ -542,9 +542,9 @@ test('fantasy assistant lists each page once and keeps its ledger default', { ta
   const assistant = rail(page).getByRole('button', { name: '梦幻助手' })
   await assistant.click()
   const menu = page.getByRole('navigation', { name: '梦幻助手二级导航' })
-  const ledger = page.getByRole('region', { name: '收益账本', exact: true })
+  const ledger = page.getByRole('region', { name: '日常收益', exact: true })
   const groups = {
-    记账经营: ['收益账本', '经营收支', '物价行情', '仓库'],
+    收益管理: ['日常收益', '综合收支', '物价行情', '仓库'],
     角色养成: ['角色档案', '养成目标'],
     游戏日常: ['捉鬼助手', '游戏提醒', '定时提醒'],
     资料工具: ['游戏图鉴', '工具箱'],
@@ -557,7 +557,7 @@ test('fantasy assistant lists each page once and keeps its ledger default', { ta
   }
   const entries = ['总览', ...Object.values(groups).flat(), '助手设置']
   await expect(menu.getByRole('button')).toHaveText(entries)
-  for (const name of entries.filter((label) => label !== '收益账本')) {
+  for (const name of entries.filter((label) => label !== '日常收益')) {
     const entry = menu.getByRole('button', { name, exact: true })
     await entry.press('Enter')
     await expect(entry).toHaveAttribute('aria-current', 'page')
@@ -567,10 +567,10 @@ test('fantasy assistant lists each page once and keeps its ledger default', { ta
       await expect(panel.getByRole('region', { name: name === '游戏提醒' ? '最近提醒' : '任务地图' })).toBeVisible()
       await expect(panel.getByRole('button', { name: '手动匹配与原文' })).toHaveCount(0)
       await expect(panel.getByRole('region', { name: '文字匹配' })).toBeHidden()
-    } else if (['经营收支', '物价行情', '仓库'].includes(name)) {
+    } else if (['综合收支', '物价行情', '仓库'].includes(name)) {
       await expect(panel.getByText(`请在 Aye 桌面应用中管理${name}。`)).toBeVisible()
     } else if (name === '总览') {
-      await expect(panel.getByText('请在 Aye 桌面应用中查看已保存的收益账本与点卡数据。')).toBeVisible()
+      await expect(panel.getByText('请在 Aye 桌面应用中查看已保存的日常收益与点卡数据。')).toBeVisible()
     } else if (name === '角色档案') {
       await expect(panel.getByText('请在 Aye 桌面应用中管理角色档案。')).toBeVisible()
     } else if (name === '养成目标') {
@@ -579,6 +579,8 @@ test('fantasy assistant lists each page once and keeps its ledger default', { ta
     await expect(assistant).toHaveAttribute('aria-current', 'location')
   }
   const settings = page.getByRole('region', { name: '助手设置', exact: true })
+  await expect(settings.getByLabel('默认首页').locator('option[value="earnings"]')).toHaveText('日常收益')
+  await expect(settings.getByLabel('默认首页').locator('option[value="accounts"]')).toHaveText('综合收支')
   await expect(settings.getByRole('button', { name: /OCR/ })).toHaveCount(0)
   const toolboxEntry = menu.getByRole('button', { name: '工具箱', exact: true })
   await toolboxEntry.press('Enter')
@@ -605,12 +607,12 @@ test('fantasy assistant lists each page once and keeps its ledger default', { ta
     await tool.getByRole('button', { name: '返回工具箱' }).press('Enter')
     await expect(toolbox).toBeFocused()
   }
-  await menu.getByRole('button', { name: '收益账本' }).press('Enter')
-  await expect(ledger.getByRole('heading', { name: '收益账本' })).toBeVisible()
+  await menu.getByRole('button', { name: '日常收益' }).press('Enter')
+  await expect(ledger.getByRole('heading', { name: '日常收益' })).toBeVisible()
   await menu.getByRole('button', { name: '总览' }).click()
   await assistant.click()
   await expect(ledger).toBeVisible()
-  await expect(menu.getByRole('button', { name: '收益账本' })).toHaveAttribute('aria-current', 'page')
+  await expect(menu.getByRole('button', { name: '日常收益' })).toHaveAttribute('aria-current', 'page')
 })
 
 test('the Agent engine panel opens by keyboard and keeps the sidebar collapsed', { tag: ['@agent', '@shell', '@agent.sidebar'] }, async ({ page }) => {
@@ -694,10 +696,10 @@ test('collapsed rail shows grouped flyouts, navigates directly and remains colla
   await assistant.hover()
   await expect(assistant).toHaveAttribute('aria-expanded', 'true')
   await expect(popup.getByRole('list')).toHaveCount(6)
-  const popupIcon = popup.getByRole('button', { name: '收益账本', exact: true }).locator('svg')
+  const popupIcon = popup.getByRole('button', { name: '日常收益', exact: true }).locator('svg')
   await expect(popupIcon.locator('path[fill-opacity]')).toHaveCSS('fill', 'rgb(86, 86, 86)')
   await expect(popupIcon.locator('path[stroke]').last()).toHaveCSS('stroke', 'rgb(23, 23, 23)')
-  await expect(popup.getByRole('list', { name: '记账经营' }).getByRole('button')).toHaveText(['收益账本', '经营收支', '物价行情', '仓库'])
+  await expect(popup.getByRole('list', { name: '收益管理' }).getByRole('button')).toHaveText(['日常收益', '综合收支', '物价行情', '仓库'])
   await expect(popup.getByRole('list', { name: '资料工具' }).getByRole('button')).toHaveText(['游戏图鉴', '工具箱'])
   const surface = primary.locator('.rail-flyout:popover-open')
   await expect(surface).toHaveCSS('background-color', 'rgb(183, 185, 184)')
@@ -743,7 +745,7 @@ test('collapsed rail shows grouped flyouts, navigates directly and remains colla
   await assistant.hover()
   await expect(tool).toHaveAttribute('aria-current', 'page')
   await assistant.click()
-  await expect(page.getByRole('region', { name: '收益账本', exact: true })).toBeFocused()
+  await expect(page.getByRole('region', { name: '日常收益', exact: true })).toBeFocused()
   await expect(popup).toHaveCount(0)
   await expect(collapsed).toBeVisible()
 
@@ -776,7 +778,7 @@ test('collapsed rail shows grouped flyouts, navigates directly and remains colla
   await collapsed.click()
   await expect(assistant).not.toHaveAttribute('aria-expanded')
   await assistant.click()
-  await expect(page.getByRole('heading', { name: '收益账本', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '日常收益', exact: true })).toBeVisible()
 })
 
 test('collapsed rail skips brief pointer passes and fades a short flyout without blocking focus', { tag: '@shell' }, async ({ page }) => {

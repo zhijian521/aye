@@ -145,6 +145,11 @@ export const moduleCatalog = [
 
   settings('settings', '通用设置', [''], '服务联测账号，搜索联测首页，语言联测本地化。', { files: ['theme'], consumers: ['home', 'account', 'localization'] }),
   settings('settings.general', '设置卡片布局', ['SettingsPage.vue'], '核对卡片重排和焦点。', { checks: ['web:settings'] }),
+  settings('settings.pet', '桌面黑猫', ['desktop-pet.ts', 'pet-behavior.ts', 'pet-drop.ts', 'PetAssistant.vue', '/pet.html', '/src/app/pet/', '/src/contracts/pet.ts', '/src/desktop/pet.ts', '/src/shared/read-attachment.ts', '/src-tauri/src/pet.rs', '/src-tauri/capabilities/pet-window.json'],
+    '验证动作、托盘、菜单与窗口权限。拖入后先预览，核对草稿、取消和超限。', {
+      level: 4, files: ['desktop-pet'], consumers: ['shell', 'desktop.tauri', 'home.composer', 'home-tasks', 'notes', 'agent.composer', 'fantasy.alarm'],
+      checks: ['web:settings.pet', 'web:shell', 'web:home.composer', 'web:home-tasks', 'web:notes', 'web:agent.composer', 'web:fantasy.alarm', 'windows'],
+    }),
   settings('settings.appearance', '外观编辑与预览', ['AppearanceDialog.vue', 'ThemeSettings.vue', 'ThemeLibrary.vue', 'ThemeAdjustments.vue',
     'ThemeColorField.vue', 'ThemeColors.vue', 'ThemeScene.vue', 'ThemeSlider.vue'], '全局色板、持久化或主题变量跑完整前端。', { docs: ['docs/standards/theme.md'] }),
   settings('settings.language', '界面语言', ['LanguageSettings.vue'], '验证语言切换与跟随系统。', { consumers: ['localization'], checks: ['web:settings', 'web:localization'] }),

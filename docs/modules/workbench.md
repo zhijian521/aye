@@ -16,11 +16,24 @@
 
 ## 通用设置
 
+- 桌面版在语言卡片下提供[桌面黑猫](#桌面黑猫)开关。后续功能见[桌宠计划](../plans/desktop-pet.md)。
 - [设置页](../../src/features/settings/SettingsPage.vue)组合语言、外观和搜索引擎。[页面接线](../../src/app/pages.ts)通过插槽接入[服务连接](../../src/features/account/ServiceSettings.vue)。
 - [外观主题](../../src/features/settings/ThemeSettings.vue)从[主题目录](../../src/features/settings/theme-catalog.ts)生成带有[本地插画](../../src/features/settings/theme-art.ts)和八格色条的快选卡片，选择后立即生效。[本机偏好](../../src/features/settings/theme-preferences.ts)保存主题 ID，未知 ID 回退原岩灰。增改预设与验证步骤见[主题规范](../standards/theme.md#新增与维护主题)。
 - [管理外观](../../src/features/settings/AppearanceDialog.vue)支持明暗筛选和工作台、归档、笔记、Agent 四种示例。[调节区](../../src/features/settings/ThemeAdjustments.vue)提供主题色卡、背景与质感、字体排版。颜色按主题独立保存，背景、阴影和字体共用。所有主题默认使用首页插画。[外观规则](../../src/features/settings/theme-appearance.ts)负责校验和样式生成，[应用接线](../../src/app/appearance.ts)在启动和保存时应用。[本机记录](../standards/theme.md#本机记录)与账号和工作区独立。
 - 运行 `npm run test:module -- settings`，覆盖[主题与窄窗焦点](../../tests/theme.spec.ts)、[服务地址](../../tests/account.spec.ts)、[语言偏好](../../tests/localization.spec.ts)和[首页搜索联动](../../tests/workbench-home.spec.ts)。语言和外观保存在当前客户端，搜索偏好由首页消费。
 - 改搜索设置时联测 `home`，改语言选择时联测 `localization`。修改全局主题偏好或色板时，用 `npm run test:workbench` 验证各页面、弹窗和挂到 `body` 的浮层。
+
+### 桌面黑猫
+
+- Windows 桌面版的「桌面黑猫」默认关闭。开启后单击唤起原主窗口，拖动后记住位置，关闭主窗口收进托盘。左击托盘还原，右击可重置位置或退出。关闭开关销毁桌宠和托盘，恢复原关闭行为。
+- [动作控制](../../src/features/settings/pet-behavior.ts)由独立[桌宠入口](../../src/app/pet/main.ts)驱动，沿用[品牌图](../../src/app/brand.svg)的眼睛、瞳孔与左右耳图层，动作样式只在桌宠窗口加载。开启系统减少动态效果后静止，仍可点击和拖动。
+- 鼠标靠近会抬头并放大瞳孔。在额头上不按键、约一秒内左右来回划过会眯眼。拖动时睁大眼，松手回弹。清醒时随机轻抖一只耳朵，鼠标停下后偶尔看向旁边。系统空闲 60 秒后合眼，恢复操作时先睁一只眼，睡眠中单击仍能唤起应用。
+- 在工作区左右边缘 12 个逻辑像素内松手吸附。离开后收起约四成，靠近探出，拖离取消。仅在窗内平移图案，避免覆盖相邻屏幕。托盘重置回主屏右下角并取消吸附。
+- [本机偏好](../../src/features/settings/desktop-pet.ts)使用 `aye.settings.desktopPet`。[原生层](../../src-tauri/src/pet.rs)将位置写入本机应用目录的 `pet-position.json`，重开后根据工作区重新判断贴边。桌宠只能查询相对视线、空闲与贴边状态，移动自身、唤起主窗口、弹出固定菜单或提交拖入预览。不记录按键或鼠标轨迹，不能按路径读取文件。
+- 右键黑猫或聚焦后按 Shift+F10 打开系统菜单，方向键选择，Enter 执行，Esc 关闭。[主窗口接线](../../src/app/pages.ts)复用当天待办快录、首页本机搜索、Agent 新对话和黑猫设置开关。快速笔记确认保存后进入当前空间笔记根目录的新文档。临时提醒打开单次闹钟，默认事件时间为约 15 分钟后，沿用北京时间和提前 5 分钟提醒的规则，需保存并保持 Aye 运行。
+- [拖入入口](../../src/features/settings/pet-drop.ts)一次接收一项。纯文字及 UTF-8 文本文件最多 64 KiB。文本文件和图片沿用 [Agent 附件格式](../../src/shared/read-attachment.ts)，PNG、JPEG 最多 1 MiB 且不超过 4,194,304 像素。Rust 校验后仅把内容发送给主窗口，拒绝文件路径、远程图片和无效数据。
+- [拖入预览](../../src/features/settings/PetAssistant.vue)按纯文本展示，不执行 HTML。文字可转为笔记，单行 80 字以内可带入独立待办草稿，图片可复制。最多 16,000 字的选中文字可追加到 Agent 草稿，文件按附件添加。用户仍需手动保存或发送。已有弹窗时先处理原弹窗，再重试快捷操作。关闭预览、关闭桌宠、切换账号、服务或空间时清除未确认内容。
+- 运行 `npm run test:module -- settings.pet`。Windows 加测混合缩放双屏、透明边缘、真实空闲睡醒、贴边重启与重置、最小化、关闭与托盘恢复、关停桌宠。检查鼠标单向经过不触发摸头，快速拖放不打开主窗口，切换减少动态效果后不残留半闭眼或收起状态。
 
 ## 账号
 

@@ -33,8 +33,11 @@ export default defineConfig(({ command, isPreview, mode }) => {
       ...(testing && { 'import.meta.env.VITE_AYE_SERVICE_ORIGIN': JSON.stringify('') }),
     },
     plugins: [vue(), ...(testing ? [isolatedTestApi()] : [])],
-    build: testing ? { outDir: 'dist-e2e' } : undefined,
-    optimizeDeps: { entries: ['index.html'] },
+    build: {
+      ...(testing && { outDir: 'dist-e2e' }),
+      rollupOptions: { input: ['index.html', 'pet.html'] },
+    },
+    optimizeDeps: { entries: ['index.html', 'pet.html'] },
     server: {
       proxy: command === 'serve' && !isPreview && !testing ? accountProxy() : undefined,
       fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/server/**'] },

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { activeLocale, t } from '../../../localization'
 import { datePickerLabels } from '../../../localization/date-picker'
-import { computed, ref, useId } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import {
   Button, Checkbox, ConfirmDialog, DateTimeField, Dialog, IconButton, PageHeading, SegmentedControl,
   StatusBadge, SurfacePanel, Switch, TextField, vTooltip,
@@ -11,7 +11,8 @@ import { alarmLeadMs, alarmRepeats, alarmWeekdays, nextAlarmAt } from './alarms'
 import type { Alarm, Alarms, Repeat } from './alarms'
 import { chinaDay } from './calendar'
 
-const { alarms } = defineProps<{ title: string; alarms: Alarms }>()
+const { alarms, requestOnce } = defineProps<{ title: string; alarms: Alarms; requestOnce?: boolean }>()
+const emit = defineEmits<{ openedOnce: [] }>()
 const { records, now, error } = alarms
 const formId = useId()
 const today = computed(() => chinaDay(now.value))
@@ -53,6 +54,18 @@ function edit(item?: Alarm, enable = false) {
   message.value = ''
   open.value = true
 }
+
+watch(() => requestOnce, requested => {
+  if (!requested) return
+  const at = Date.now() + 15 * 60_000
+  edit()
+  repeat.value = 'once'
+  day.value = chinaDay(at)
+  time.value = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(at)
+  emit('openedOnce')
+}, { immediate: true })
 
 function changeRepeat(value: string) {
   const next = alarmRepeats.find((option) => option === value)

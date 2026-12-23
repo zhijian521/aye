@@ -16,6 +16,9 @@ import HomeTileList from './HomeTileList.vue'
 import NoteCover from './NoteCover.vue'
 import { readShortcuts, saveShortcuts, shortcutLimit, type Engine, type HomeLauncher } from './home'
 
+const composer = useTemplateRef<InstanceType<typeof HomeComposer>>('composer')
+defineExpose({ focusLocal: () => composer.value?.focusLocal() })
+
 const props = defineProps<{
   destinations: readonly ShortcutItem[]
   shortcutGroups: readonly { id: string; label: string; items: readonly ShortcutItem[] }[]
@@ -162,7 +165,7 @@ watch(() => props.session, () => {
     <section class="search-hero" :aria-label="t('home.searchRegion')">
       <h1 class="brand-title">Aye</h1>
       <p class="daily-line" :title="dailyLine"><span>{{ greeting }}</span><span>{{ todayLabel }}</span></p>
-      <HomeComposer :key="session" :launcher="launcher" :search-engine="searchEngine" :notes="notes" :bookmarks="bookmarks"
+      <HomeComposer ref="composer" :key="session" :launcher="launcher" :search-engine="searchEngine" :notes="notes" :bookmarks="bookmarks"
         @visit="visit" @open-note="emit('openNote', $event)" />
       <InlineNotice v-if="linkError" tone="warning" role="status">{{ linkError }}</InlineNotice>
     </section>

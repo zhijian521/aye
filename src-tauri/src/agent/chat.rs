@@ -21,6 +21,7 @@ use tokio::{
 use uuid::Uuid;
 
 mod attachments;
+pub(crate) use attachments::{validate as validate_attachments, Attachment};
 mod engine;
 mod history;
 mod shared;

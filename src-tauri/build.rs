@@ -6,6 +6,12 @@ fn main() {
     );
     tauri_build::try_build(
         attributes.app_manifest(tauri_build::AppManifest::new().commands(&[
+            "configure_pet",
+            "move_pet",
+            "open_pet_main",
+            "show_pet_menu",
+            "preview_pet_drop",
+            "pet_gaze",
             "request_aye_account",
             "workspace_data",
             "check_opencode",

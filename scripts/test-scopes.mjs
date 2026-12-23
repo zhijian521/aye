@@ -4,6 +4,9 @@ export { moduleById, moduleCatalog, moduleTests }
 
 const fullChecks = ['web:full', 'server', 'windows']
 const rules = [
+  [/^src\/shared\/read-attachment\.ts$/, ['web:settings.pet', 'web:agent.composer', 'web:agent.chat', 'windows']],
+  [/^(?:pet\.html$|src\/app\/pet\/|src\/(?:desktop|contracts)\/pet\.ts$|src-tauri\/(?:src\/pet\.rs|capabilities\/pet-window\.json)$)/, ['web:settings.pet', 'web:shell', 'web:home.composer', 'web:home-tasks', 'web:notes', 'web:agent.composer', 'web:fantasy.alarm', 'windows']],
+  [/^src\/app\/brand\.svg$/, ['web:full', 'windows']],
   [/^src\/features\/notes\/(?:NotesLibrary|NotesOutline)\.vue$/, ['web:notes.tree', 'web:notes.editor', 'web:home-notes']],
   [/^src\/features\/workbench\/(?:HomeTileList|SortableHomeTile)\.vue$/, ['web:home.shortcuts', 'web:bookmarks']],
   [/^src\/shared\/sortable-grid\.ts$/, ['web:home.shortcuts', 'web:bookmarks', 'web:fantasy.characters', 'web:fantasy.economy']],

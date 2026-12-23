@@ -68,6 +68,14 @@ function changeEngine(id: string) {
   suggest()
 }
 
+defineExpose({
+  focusLocal() {
+    local.value = true
+    changeMode('search')
+    input.value?.select()
+  },
+})
+
 function selectProject(id: string) {
   if (id === 'choose') void development.value?.choose()
   else development.value?.select(id)

@@ -5,9 +5,9 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::Cursor;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
-pub(super) enum Attachment {
+pub(crate) enum Attachment {
     Text { name: String, data: String },
     Image { name: String, data: String },
 }
@@ -47,7 +47,7 @@ fn check_image(url: &str) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn validate(files: &[Attachment]) -> Result<()> {
+pub(crate) fn validate(files: &[Attachment]) -> Result<()> {
     if files.len() > 4 {
         return Err(Error::InvalidAttachment);
     }

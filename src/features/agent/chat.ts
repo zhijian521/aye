@@ -5,6 +5,8 @@ import type { ProjectEngine } from '../../contracts/agent-projects'
 import type { ProviderCatalog, SavedProvider, Service } from '../../contracts/agent-provider'
 import { modelChoice } from './provider-settings'
 
+export type { ChatAttachment }
+
 type Selection = ChatProfile & { providerId: string }
 type Running = {
   requestId: string
@@ -194,12 +196,13 @@ export function createAgentChat(bridge: AgentChat, currentEngine: () => ProjectE
   }
 
   // Home opens before the provider editor binds. Keep history refresh from selecting the last chat.
-  function openDraft(text: string, resume: boolean) {
+  function openDraft(text: string, resume: boolean, attachment?: ChatAttachment) {
     if (switchingLocked.value || state.readingFiles) return false
     if (resume && (!current.value || current.value.archived || state.active || state.loading || state.loadError)) return false
     const target = defaultService ? fromService(defaultService) : undefined
     const saved = !resume && state.current ? drafts.get(draftKey('', target)) : { text: state.draft, files: state.files }
     if (text && saved?.files.length) return false
+    if (attachment && (saved?.files.length ?? 0) >= 4) return false
     const draft = [saved?.text, text].filter(Boolean).join('\n')
     if (draft.length > 16000) return false
     if (!resume && state.current) switchView('')
@@ -210,7 +213,9 @@ export function createAgentChat(bridge: AgentChat, currentEngine: () => ProjectE
       state.loadError = undefined
     }
     state.draft = draft
-    focusOnBind = true
+    if (attachment) state.files.push(attachment)
+    focusOnBind = !editorId.value
+    if (editorId.value) ++focusRequest.value
     return true
   }
 

@@ -14,9 +14,10 @@ import { desktopEarningsStore } from '../desktop/earnings-store'
 import { desktopGoalStore } from '../desktop/goal-store'
 import { openDesktopMaintenanceNotices } from '../desktop/maintenance'
 import { desktopOcr } from '../desktop/ocr'
+import { configurePet } from '../desktop/pet'
 import { desktopWindowCapture } from '../desktop/window-capture'
 import type { Account } from '../features/account/account'
-import { createAgentChat } from '../features/agent/chat'
+import { createAgentChat, type ChatAttachment } from '../features/agent/chat'
 import AgentShortcuts from '../features/agent/AgentShortcuts.vue'
 import { ConversationIcon, AssistantIcon } from '../features/agent/workspace-icons'
 import AgentSectionActions from '../features/agent/AgentSectionActions.vue'
@@ -28,6 +29,7 @@ import type { AdminView, Destination } from '../features/account/admin/admin-api
 import ComponentIndex from '../features/components/ComponentIndex.vue'
 import { componentNavigation, useComponentDirectory } from '../features/components/catalog'
 import SettingsPage from '../features/settings/SettingsPage.vue'
+import { useDesktopPet } from '../features/settings/desktop-pet'
 import type { Alarms } from '../features/fantasy-assistant/tools/alarms'
 import { useWindowRecognition } from '../features/fantasy-assistant/recognition/window-recognition'
 import { createNotesWorkspace } from '../features/notes/notes-workspace'
@@ -161,6 +163,7 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
 export function createWorkspacePages({
   desktop, activePage, navigate, enterAgent, alarms, account, accountSettings, serviceSettings, projectSync, habitSync, onOpenSync,
 }: WorkspaceContext) {
+  const pet = desktop ? useDesktopPet(configurePet) : undefined
   const gameReminders = useWindowRecognition(desktop ? desktopWindowCapture : undefined, 'announcement')
   const currentEngine = () => projectDirectory?.catalog.value.engine ?? 'opencode'
   const chat = desktop ? createAgentChat(desktopAgentChat, currentEngine) : undefined
@@ -325,6 +328,8 @@ export function createWorkspacePages({
     }
   }
   const homePage = ref(homeItem.id)
+  const dashboard = shallowRef<InstanceType<typeof WorkbenchDashboard>>()
+  const requestOnce = ref(false)
   const todoHomeEntry = ref<'today' | 'capture'>()
   const homeTask = ref<HomeTask>()
   const homeCapture = shallowRef<InstanceType<typeof TaskCaptureDialog> | null>(null)
@@ -438,6 +443,9 @@ export function createWorkspacePages({
     ...(desktop ? [{ id: 'agent', label: 'Agent', items: [agentAssistant, agentDevelopment, agentServices] }] : []),
   ]
   const fantasyPage = ref(landingPage())
+  watch([activePage, fantasyPage], ([page, child]) => {
+    if (page !== 'fantasy-assistant' || child !== 'alarm') requestOnce.value = false
+  })
   if (desktop) watch(activePage, (page, _, cleanup) => {
     if (page !== 'fantasy-assistant') return
     const capture = () => {
@@ -503,6 +511,7 @@ export function createWorkspacePages({
           openExternal,
         })
         return h(WorkbenchDashboard, {
+          ref: dashboard,
           key: workspace?.current.value?.lease, destinations: [calendarItem, ...homeDestinations, projectListItem, notesItem], shortcutGroups,
           displayName, openExternal, now: homeTasks.now.value, launcher: launcher.value,
           tasks: homeTasks.rows.value, loadingTasks: homeTasks.loading.value, tasksBusy: homeTasks.busy.value,
@@ -592,7 +601,9 @@ export function createWorkspacePages({
         })
         if (selection === 'ghost-hunt') return h(RecognitionPage, { key: selection, title: label, mode: 'ghost', capture: desktop ? desktopWindowCapture : undefined, gameReminders })
         if (selection === 'game-reminders') return h(RecognitionPage, { key: selection, title: label, mode: 'announcement', engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined, gameReminders })
-        if (selection === 'alarm') return h(AlarmPage, { title: label, alarms })
+        if (selection === 'alarm') return h(AlarmPage, {
+          title: label, alarms, requestOnce: requestOnce.value, onOpenedOnce: () => { requestOnce.value = false },
+        })
         if (selection === 'activity-calendar') return h(CalendarPage, { title: label, alarms, back: backToToolbox })
         if (selection === 'growth-calculator') return h(GrowthPage, { title: label, back: backToToolbox, characterStore: desktop ? desktopCharacterStore : undefined })
         if (selection === 'game-resources') return h(ResourcesPage, { title: label })
@@ -671,7 +682,7 @@ export function createWorkspacePages({
       subpage: { selected: preferences, resetOnEntry: generalItem.id },
       content: ({ description }) => {
         if (preferences.value === accountSettingsId) return accountSettings()
-        return h(SettingsPage, { description }, {
+        return h(SettingsPage, { description, pet, petIcon: brandMark }, {
           default: () => [serviceSettings(workspace ? notesWorkspace.checkBeforeServiceChange : undefined)],
         })
       },
@@ -697,7 +708,53 @@ export function createWorkspacePages({
     return page.available?.() ?? true
   }
 
-  return { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync: notesWorkspace.sync, notesSyncOpen, homeSync, bookmarkSync, gameReminders }
+  const petActions = pet && {
+    enabled: pet.enabled,
+    async note(title: string, body: string) {
+      const session = account.sessionId.value
+      const space = workspace?.current.value
+      const entry = await notesWorkspace.create('document', title, null, body, false)
+      if (session !== account.sessionId.value || space !== workspace?.current.value) return
+      navigate('home', notesItem.id)
+      notesWorkspace.show(entry)
+    },
+    async todo(title?: string) {
+      const session = account.sessionId.value
+      const space = workspace?.current.value
+      navigate('home')
+      await nextTick()
+      await homeTasks.whenActive()
+      await nextTick()
+      if (session !== account.sessionId.value || space !== workspace?.current.value || !homeActive.value
+        || !homeCapture.value || homeTasks.busy.value || homeTasks.loadError.value) return false
+      homeCapture.value.show('today', title)
+      return true
+    },
+    async search() {
+      navigate('home')
+      await nextTick()
+      dashboard.value?.focusLocal()
+    },
+    chat(text = '', attachment?: ChatAttachment) {
+      if (!chat?.openDraft(text, false, attachment)) return false
+      collapsedAgentSections.value.delete(agentChat.id)
+      enterAgent(agentChat.id)
+      return true
+    },
+    reminder() {
+      navigate('fantasy-assistant', 'alarm')
+      requestOnce.value = true
+    },
+    async settings() {
+      navigate('settings')
+      await nextTick()
+      const section = document.querySelector('[aria-labelledby="pet-settings-title"]')
+      section?.scrollIntoView({ block: 'center' })
+      section?.querySelector<HTMLElement>('[role="switch"]')?.focus({ preventScroll: true })
+    },
+  }
+
+  return { pages, petActions, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync: notesWorkspace.sync, notesSyncOpen, homeSync, bookmarkSync, gameReminders }
 }
 
 export type WorkspacePageId = keyof ReturnType<typeof createWorkspacePages>['pages']

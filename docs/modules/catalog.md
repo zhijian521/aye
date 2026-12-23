@@ -472,6 +472,15 @@
 - 指定模块验证 · `web:settings`
 - 核对卡片重排和焦点。
 
+## settings.pet · 桌面黑猫
+
+- [docs/modules/workbench.md](workbench.md)
+- 入口 · [src/features/settings/desktop-pet.ts](../../src/features/settings/desktop-pet.ts) · [src/features/settings/pet-behavior.ts](../../src/features/settings/pet-behavior.ts) · [src/features/settings/pet-drop.ts](../../src/features/settings/pet-drop.ts) · [src/features/settings/PetAssistant.vue](../../src/features/settings/PetAssistant.vue) · [pet.html](../../pet.html) · [src/app/pet/](../../src/app/pet) · [src/contracts/pet.ts](../../src/contracts/pet.ts) · [src/desktop/pet.ts](../../src/desktop/pet.ts) · [src/shared/read-attachment.ts](../../src/shared/read-attachment.ts) · [src-tauri/src/pet.rs](../../src-tauri/src/pet.rs) · [src-tauri/capabilities/pet-window.json](../../src-tauri/capabilities/pet-window.json)
+- 快测 · [tests/desktop-pet.spec.ts](../../tests/desktop-pet.spec.ts) · `@settings.pet`
+- 指定模块验证 · `web:settings.pet`、`web:shell`、`web:home.composer`、`web:home-tasks`、`web:notes`、`web:agent.composer`、`web:fantasy.alarm`、`windows`
+- 关联模块 · shell、desktop.tauri、home.composer、home-tasks、notes、agent.composer、fantasy.alarm
+- 验证动作、托盘、菜单与窗口权限。拖入后先预览，核对草稿、取消和超限。
+
 ## settings.appearance · 外观编辑与预览
 
 - [docs/modules/workbench.md](workbench.md) · [docs/standards/theme.md](../standards/theme.md)

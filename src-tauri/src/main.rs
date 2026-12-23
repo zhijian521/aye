@@ -14,6 +14,8 @@ mod game_ocr;
 mod graphics_capture;
 mod maintenance;
 mod ocr;
+#[cfg(windows)]
+mod pet;
 mod project_todos;
 mod reminders;
 #[cfg(windows)]
@@ -27,11 +29,14 @@ fn main() {
     let builder = tauri::Builder::default();
     #[cfg(windows)]
     let builder = builder
+        .on_window_event(pet::on_window_event)
         .manage(agent::provider::ProviderState::default())
         .manage(agent::projects::ProjectState::default())
         .manage(agent::chat::ChatState::default());
     builder
         .setup(|app| {
+            #[cfg(windows)]
+            pet::install(app.handle());
             window_layout::show_main(app)?;
             #[cfg(windows)]
             earnings::online::start(app.handle());
@@ -40,6 +45,18 @@ fn main() {
         .manage(agent::EngineSelection::default())
         .manage(account::AccountHttp::new().expect("could not initialize account HTTP client"))
         .invoke_handler(tauri::generate_handler![
+            #[cfg(windows)]
+            pet::configure_pet,
+            #[cfg(windows)]
+            pet::move_pet,
+            #[cfg(windows)]
+            pet::open_pet_main,
+            #[cfg(windows)]
+            pet::show_pet_menu,
+            #[cfg(windows)]
+            pet::preview_pet_drop,
+            #[cfg(windows)]
+            pet::pet_gaze,
             account::request_aye_account,
             #[cfg(windows)]
             workspace::workspace_data,

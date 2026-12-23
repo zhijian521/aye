@@ -49,11 +49,11 @@ function setDateRange(now: Date) {
   lastDay.value = localDateAfter(7, now)
 }
 
-function openCapture(target: CaptureTarget, projectId = inboxProjectId, date = '') {
+function openCapture(target: CaptureTarget, projectId = inboxProjectId, date = '', initialTitle?: string) {
   if (props.busy) return
-  const key = target === 'project' ? `project:${projectId}` : target === 'calendar' ? `calendar:${date}` : target
+  const key = initialTitle ? 'import' : target === 'project' ? `project:${projectId}` : target === 'calendar' ? `calendar:${date}` : target
   calendarDate.value = date
-  const saved = drafts.get(key)
+  const saved = initialTitle ? undefined : drafts.get(key)
   draftKey.value = key
   view.value = target
   error.value = ''
@@ -61,12 +61,12 @@ function openCapture(target: CaptureTarget, projectId = inboxProjectId, date = '
   const now = new Date()
   setDateRange(now)
   today.value = localDate(now)
-  draft.value = saved ?? reactive({ title: '', projectId, description: '', link: '' })
+  draft.value = saved ?? reactive({ title: initialTitle ?? '', projectId, description: '', link: '' })
   if (!saved) drafts.set(key, draft.value)
   open.value = true
 }
 
-function show(target: CaptureView) { openCapture(target) }
+function show(target: CaptureView, initialTitle?: string) { openCapture(target, inboxProjectId, '', initialTitle) }
 function showCalendarDay(date: string) { openCapture('calendar', inboxProjectId, date) }
 function showProject(projectId: string) { openCapture('project', projectId) }
 function discardProject(projectId: string) { drafts.delete(`project:${projectId}`) }

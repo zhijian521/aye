@@ -222,7 +222,7 @@ function append(text: string) {
         :can-send="canSend" :receiving="receiving" :stopping="state.stopping" :send-label="t('agent.chat.send')" :stop-label="t('agent.chat.stop')"
         @submit="send" @stop="chat.stop()">
         <template #context>
-          <ChatAttachments v-if="hasServices" ref="attachments" :chat="chat" :api="api" :edit-id="editId" :dirty="dirty" />
+          <ChatAttachments v-if="hasServices || state.files.length" ref="attachments" :chat="chat" :api="api" :edit-id="editId" :dirty="dirty" />
         </template>
         <template v-if="hasServices" #attachments>
           <Button class="attach" size="sm" variant="outline" :aria-label="t('agent.files.add')" :loading="state.readingFiles"

@@ -4,6 +4,7 @@
   "description": "Allow window controls, local tools and the Aye account client only in the trusted main webview.",
   "webviews": ["main"],
   "permissions": [
+    "allow-configure-pet",
     "allow-request-aye-account",
     "allow-workspace-data",
     "allow-check-opencode",

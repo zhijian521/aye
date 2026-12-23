@@ -1,0 +1,102 @@
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+button {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+}
+button:focus-visible, button[data-drop] { outline: 2px solid Highlight; outline-offset: -3px; border-radius: 40%; }
+svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.ground { opacity: .16; }
+/* At 88px, 12 units in the logo are about one CSS pixel. */
+.outline { display: inline; stroke: white; stroke-width: 25; stroke-linejoin: round; opacity: .82; }
+.paws { stroke: white; stroke-width: 5; }
+.whiskers { stroke: white; stroke-width: 7; }
+.pupils { stroke: black; stroke-width: 4; }
+
+/* Animate the SVG geometry so the compositor doesn't stretch a cached bitmap. */
+@property --breath { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --lid { syntax: "<number>"; inherits: false; initial-value: 1; }
+@property --flick { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@property --lift { syntax: "<number>"; inherits: false; initial-value: 0; }
+@property --openness { syntax: "<number>"; inherits: false; initial-value: 1; }
+@property --dilation { syntax: "<number>"; inherits: false; initial-value: 1; }
+@property --offset { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+.cat { transform-origin: 512px 942px; }
+.eyes { transform-origin: 510px 485px; }
+@media (prefers-reduced-motion: no-preference) {
+  svg { transform: translateX(var(--offset)); transition: --offset 250ms ease-in-out; }
+  [data-dock="-1"] svg { --offset: -43%; }
+  [data-dock="1"] svg { --offset: 43%; }
+  button:focus-visible svg, button:active svg, button[data-drop] svg { --offset: 0%; }
+  .cat {
+    animation: breathe 4s ease-in-out infinite;
+    transform: scale(calc(1 - .007 * var(--breath) - .025 * var(--lift)), calc(1 + .023 * var(--breath) + .045 * var(--lift)));
+    transition: --lift 220ms ease-out;
+  }
+  .face { transform: translateY(calc(-20px * var(--lift))); transition: --lift 230ms ease-out; }
+  .eyes { transform: scaleY(var(--lid)); }
+  [data-mood="awake"] .eyes { animation: blink 5.2s linear infinite; }
+  .eye {
+    transform-origin: 512px 490px;
+    transform: scaleY(var(--openness));
+    transition: --openness 190ms ease;
+  }
+  .pupils { transition: transform 85ms ease-out; }
+  .pupil-left { transform-origin: 383px 474px; }
+  .pupil-right { transform-origin: 735px 478px; }
+  .pupils path { transform: scale(var(--dilation), 1); transition: --dilation 220ms ease; }
+  [data-near] .pupils path { --dilation: 1.75; }
+  [data-near] .face { --lift: 1; }
+  [data-near] .cat { --lift: .36; }
+
+  .ear-left { transform-origin: 255px 300px; transform: rotate(var(--flick)); }
+  .ear-right { transform-origin: 765px 300px; transform: rotate(calc(-1 * var(--flick))); }
+  [data-action="ear-left"] .ear-left, [data-action="ear-right"] .ear-right {
+    animation: flick 480ms ease-in-out;
+  }
+
+  .lids { display: inline; opacity: 0; transition: opacity 100ms; }
+  [data-mood="happy"] .eye, [data-mood="sleeping"] .eye, [data-mood="waking"] .eye-left { --openness: 0; }
+  [data-mood="happy"] .lids, [data-mood="sleeping"] .lids, [data-mood="waking"] .lids { opacity: 1; }
+  [data-mood="happy"] .lids { transform-origin: 512px 490px; transform: scaleY(-1); transition-delay: 105ms; }
+  [data-mood="happy"] .face { --lift: .8; }
+  [data-mood="sleeping"] .cat { --lift: -1; animation-duration: 6s; transition-duration: 850ms; }
+  [data-mood="sleeping"] .face { --lift: -1.2; transition-duration: 850ms; }
+  [data-mood="sleeping"] .eye { transition-duration: 750ms; }
+  [data-mood="sleeping"] .lids { transition-delay: 540ms; }
+  [data-mood="waking"] .lid-right { visibility: hidden; }
+  [data-mood="waking"] .eye-right { --openness: .8; transition-duration: 350ms; }
+
+  button:active .cat { animation: none; --lift: -.65; }
+  button[data-mood="carried"] .cat { animation: none; --lift: 1; transition-duration: 100ms; }
+  [data-mood="carried"] .eye { --openness: 1.25; }
+  [data-mood="carried"] .pupils path { --dilation: 2; }
+  [data-mood="landing"] .cat { animation: land 390ms ease-out; }
+}
+@keyframes flick {
+  26% { --flick: -12deg; }
+  55% { --flick: 4deg; }
+  77% { --flick: -3deg; }
+}
+@keyframes land {
+  0% { --lift: 1; }
+  32% { --lift: -1.7; }
+  66% { --lift: .56; }
+  100% { --lift: 0; }
+}
+@keyframes breathe { 50% { --breath: 1; } }
+@keyframes blink {
+  0%, 68%, 72%, 100% { --lid: 1; }
+  70% { --lid: .06; }
+}

@@ -11,6 +11,8 @@ import AccountSettings from '../features/account/AccountSettings.vue'
 import { createAccount } from '../features/account/account'
 import WindowControls from '../desktop/WindowControls.vue'
 import { isDesktopRuntime } from '../desktop/runtime'
+import { listenPetActions } from '../desktop/pet'
+import PetAssistant from '../features/settings/PetAssistant.vue'
 import { createAlarms } from '../features/fantasy-assistant/tools/alarms'
 import { createHabitSync } from '../features/project-todos/habits/habit-sync'
 import WebDataExport from '../features/project-todos/WebDataExport.vue'
@@ -95,7 +97,7 @@ async function openProfile() {
 }
 
 const page = ref<WorkspacePageId>('home')
-const { pages, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync, notesSyncOpen, homeSync, bookmarkSync, gameReminders } = createWorkspacePages({
+const { pages, petActions, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync, notesSyncOpen, homeSync, bookmarkSync, gameReminders } = createWorkspacePages({
   desktop, navigate, alarms, account, projectSync, habitSync, activePage: page,
   enterAgent: id => activatePage('agent', id),
   onOpenSync: openProjectSyncSettings,
@@ -425,6 +427,8 @@ onUnmounted(() => {
         </div>
       </div>
       <AccountDialogs v-model:open="loginOpen" :account="account" :available="accountAvailable" />
+      <PetAssistant v-if="petActions?.enabled.value" :actions="petActions" :listen="listenPetActions"
+        :key="JSON.stringify([account.sessionId.value, account.serviceOrigin.value, workspace?.current.value?.lease])" />
     </AppShell>
   </div>
 </template>

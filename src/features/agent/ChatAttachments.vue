@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 
-import type { ChatAttachment } from '../../contracts/agent-chat'
+import { readAttachment } from '../../shared/read-attachment'
 import { providerError, type AgentProvider, type ProviderError } from '../../contracts/agent-provider'
 import { t } from '../../localization'
 import { Button, InlineNotice, ZhijianIcons } from '../../ui'
@@ -26,29 +26,6 @@ function reset() {
 watch([imageTarget, () => state.current, () => props.editId], reset, { flush: 'sync' })
 onBeforeUnmount(reset)
 
-async function read(file: File): Promise<ChatAttachment> {
-  const name = file.name
-  if (!file.size || name.length > 180 || /[\\/:]/.test(name)) throw new Error()
-  if (/\.(?:png|jpe?g)$/i.test(name)) {
-    if (file.size > 1024 * 1024 || !['image/png', 'image/jpeg'].includes(file.type)) throw new Error()
-    const bitmap = await createImageBitmap(file)
-    const area = bitmap.width * bitmap.height
-    bitmap.close()
-    if (area > 4194304) throw new Error()
-    const data = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader()
-      reader.onload = () => resolve(String(reader.result))
-      reader.onerror = reject
-      reader.readAsDataURL(file)
-    })
-    return { kind: 'image', name, data }
-  }
-  if (file.size > 65536 || !/\.(?:txt|md|json|csv|log|ts|js|css|html|xml|py|rs|vue|yaml|yml)$/i.test(name)) throw new Error()
-  const data = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
-  if (!data || data.includes('\0')) throw new Error()
-  return { kind: 'text', name, data }
-}
-
 async function attach() {
   const el = input.value
   if (locked.value || checking.value || state.readingFiles || !el?.files?.length) return
@@ -60,7 +37,7 @@ async function attach() {
   state.readingFiles = true
   invalid.value = false
   try {
-    const items = await Promise.all(files.map(read))
+    const items = await Promise.all(files.map(readAttachment))
     if (generation === token && state.files === target && !locked.value) target.push(...items)
   } catch {
     if (generation === token) invalid.value = true

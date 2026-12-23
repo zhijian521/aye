@@ -15,7 +15,7 @@ export function recentOverviewRanges(to: string) {
 }
 
 export function buildRecentWeek(entries: readonly EarningsEntry[], cards: readonly PointCardMonth[], dates: readonly string[]) {
-  const days = dates.map(day => ({ day, net: 0n, quick: 0n, count: 0, quickCount: 0, seconds: 0, cost: 0n }))
+  const days = dates.map(day => ({ day, net: 0n, quick: 0n, count: 0, quickCount: 0, seconds: 0 }))
   const lookup = new Map(days.map(row => [row.day, row]))
   for (const entry of entries) {
     const row = lookup.get(entry.occurredOn)
@@ -35,13 +35,12 @@ export function buildRecentWeek(entries: readonly EarningsEntry[], cards: readon
     for (const row of days) {
       const part = summarizeOnlineDay([session], row.day, 0)
       row.seconds += part.seconds
-      row.cost += part.cost
     }
   }
   const totals = days.reduce((sum, row) => ({
     net: sum.net + row.net, quick: sum.quick + row.quick, count: sum.count + row.count,
-    quickCount: sum.quickCount + row.quickCount, seconds: sum.seconds + row.seconds, cost: sum.cost + row.cost,
-  }), { net: 0n, quick: 0n, count: 0, quickCount: 0, seconds: 0, cost: 0n })
+    quickCount: sum.quickCount + row.quickCount, seconds: sum.seconds + row.seconds,
+  }), { net: 0n, quick: 0n, count: 0, quickCount: 0, seconds: 0 })
   return { days, totals }
 }
 

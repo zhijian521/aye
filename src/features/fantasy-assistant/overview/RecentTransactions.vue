@@ -64,6 +64,11 @@ img { grid-row: span 2; width: 36px; height: 36px; object-fit: contain; }
 .income, .expense { font-size: var(--zj-text-section); overflow-wrap: anywhere; color: var(--gain); }
 .expense { color: var(--loss); }
 small { display: flex; grid-column: 1 / -1; justify-content: space-between; gap: 6px; margin-top: 5px; font-size: var(--zj-text-caption); color: var(--zj-muted); }
+@media (max-height: 700px) {
+  .transactions { margin-top: 4px; }
+  button { padding: 5px 8px; gap: 0 6px; }
+  small { margin-top: 2px; }
+}
 @container overview (max-width: 800px) {
   .transactions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

@@ -38,7 +38,7 @@ test('recent statistics use seven calendar days and clamp the previous month wit
   const finished = { ...cards, sessions: [{ ...cards.sessions[0], occurredOn: '2024-02-29' }, cards.sessions[2]] }
   const result = buildRecentWeek([...entries, quick], [finished, finished], march.dates)
   expect(result.days[4]).toMatchObject({ day: '2024-03-01', net: 2600n, quick: 1300n, count: 2 })
-  expect(result.totals).toMatchObject({ quick: 1300n, cost: 300n, seconds: 3600 })
+  expect(result.totals).toMatchObject({ quick: 1300n, seconds: 3600 })
   const purchase = { ...entries[1], occurredOn: '2024-02-29', quick: { name: '宝石', quantity: 1, unitCoins: 1500 } }
   const withExpense = buildRecentWeek([...entries, quick, purchase], [], march.dates)
   expect(withExpense.totals).toMatchObject({ quickCount: 2, quick: -200n, net: 1100n })
@@ -50,7 +50,7 @@ test('overview combines three trends and previews only uniquely matched characte
   let linked = false
   const monthReads = new Map<string, number>()
   const recent: EarningsEntry[] = []
-  await page.exposeFunction('overviewTestInvoke', (command: string, payload?: { month?: string }) => {
+  await page.exposeFunction('overviewTestInvoke', (command: string, payload?: { month?: string; period?: string }) => {
     if (payload?.month) {
       const key = `${command}/${payload.month}`
       monthReads.set(key, (monthReads.get(key) ?? 0) + 1)
@@ -62,6 +62,10 @@ test('overview combines three trends and previews only uniquely matched characte
       { id: 'b', name: '小青', category: '召唤兽交易', day: today(), currency: 'coin', direction: 'expense', amount: 390, fee: 0 },
       { id: 'c', name: '重名', category: '召唤兽交易', day: today(), currency: 'coin', direction: 'expense', amount: 50, fee: 0 },
       { id: 'd', name: '飞龙在天', category: '装备交易', characterId: 'other', day: today(), currency: 'coin', direction: 'expense', amount: 90, fee: 0 },
+      ...(payload.period === 'threeMonths' ? [
+        { id: 'e', name: '上月收入', day: today(-new Date().getDate()), currency: 'coin', direction: 'income', amount: 700, fee: 0 },
+        { id: 'f', name: '上月支出', day: today(-new Date().getDate()), currency: 'cny', direction: 'expense', amount: 1200, fee: 0 },
+      ] : []),
     ]
     if (command === 'list_characters') return [{ draft: { id: 'r', level: 100, name: '少侠',
       equipment: [{ slot: 'weapon', name: '飞龙在天', details: '特技：水清诀' }],
@@ -106,9 +110,31 @@ test('overview combines three trends and previews only uniquely matched characte
   await expect(view.getByRole('region', { name: '快捷操作' })).toHaveCount(0)
   await expect(view.getByRole('button', { name: /配置入口|月度复盘|重新读取|七日明细/ })).toHaveCount(0)
   const period = view.getByRole('radiogroup', { name: '经营周期' })
-  await period.getByRole('radio', { name: '今日' }).press('ArrowRight')
-  await expect(period.getByRole('radio', { name: '近一个月' })).toBeChecked()
-  await expect(view.getByRole('region', { name: '经营收支' }).getByText('人民币', { exact: true })).toBeVisible()
+  const accounts = view.getByRole('region', { name: '经营收支', exact: true })
+  const oneMonth = period.getByRole('radio', { name: '一个月' })
+  const threeMonths = period.getByRole('radio', { name: '三个月' })
+  await expect(period.getByRole('radio')).toHaveCount(2)
+  await expect(oneMonth).toBeChecked()
+  await expect(accounts.getByText('人民币', { exact: true })).toBeVisible()
+  await expect(accounts).not.toContainText('自动记账未开启')
+  // 矮窗下山景按高度缩小，渐变不能越过原图左缘。
+  const scenery = await view.locator('.overview-summary').evaluate(el => {
+    const style = getComputedStyle(el, '::before')
+    return { width: parseFloat(style.width), height: parseFloat(style.height), mask: style.maskImage }
+  })
+  expect(scenery.width).toBeCloseTo(scenery.height * 4)
+  expect(scenery.mask).toContain('linear-gradient')
+  const nets = accounts.locator('.currency strong')
+  await expect(nets).toHaveText(['-530 币', '¥9.55'])
+  const before = await accounts.boundingBox()
+  await oneMonth.press('ArrowRight')
+  await expect(threeMonths).toBeChecked()
+  await expect(threeMonths).toBeFocused()
+  await expect(nets).toHaveText(['170 币', '−¥2.45'])
+  await expect(accounts.locator('dd')).toHaveText(['700 币', '530 币', '¥9.55', '¥12.00'])
+  expect(await accounts.boundingBox()).toEqual(before)
+  await threeMonths.press('ArrowLeft')
+  await expect(nets).toHaveText(['-530 币', '¥9.55'])
   for (const cmd of ['list_earnings_month', 'list_point_cards', 'list_account_entries']) {
     const key = `${cmd}/${currentMonth}`
     expect(monthReads.get(key)).toBe((previousReads.get(key) ?? 0) + 1)
@@ -116,14 +142,29 @@ test('overview combines three trends and previews only uniquely matched characte
   const chart = view.getByRole('region', { name: '收益趋势', exact: true })
   await expect(chart.getByRole('radiogroup')).toHaveCount(0)
   await expect(chart.locator('.plot path')).toHaveCount(3)
+  await expect(chart).not.toContainText('按已结束的计时统计')
+  await expect(chart).not.toContainText('点卡预估')
+  await expect(view.locator('.overview-summary')).toContainText('点卡预估')
+  const legend = chart.locator('.legend')
+  const plot = await chart.locator('.plot').boundingBox()
+  const panel = await chart.boundingBox()
+  const box = await legend.boundingBox()
+  if (!plot || !panel || !box) throw new Error('Missing trend layout')
+  expect(box.y).toBeGreaterThan(plot.y + plot.height)
+  expect(box.x + box.width / 2).toBeCloseTo(panel.x + panel.width / 2, 0)
   await expect(chart.locator('.legend span')).toHaveText(['账本净额', '速记净额', '时长'])
   await expect(chart.getByRole('button', { name: today() + ' · 账本净额 -100 币 · 速记净额 -100 币 · 时长 00:00:00' })).toBeVisible()
   const yesterday = chart.getByRole('button', { name: today(-1) + ' · 账本净额 100 币' })
   await yesterday.press('Enter')
   await expect(yesterday).toHaveAttribute('aria-pressed', 'true')
+  await expect(legend.locator('strong')).toHaveText(['100 币', '100 币', '00:00'])
   await page.keyboard.press('Escape')
   await expect(yesterday).toHaveAttribute('aria-pressed', 'false')
-  await expect(view.getByRole('region', { name: '养成进度' })).toContainText('1 个角色 · 1 / 1 项目标达标')
+  await expect(legend.locator('strong')).toHaveText(['0 币', '0 币', '00:00'])
+  await expect(view.getByRole('region', { name: '养成进度' })).not.toContainText('项目标达标')
+  const viewAll = view.getByRole('region', { name: '近期经营' }).getByRole('button', { name: '查看全部' })
+  await expect(viewAll).toHaveClass(/icon-button-sm/)
+  await expect(viewAll).toHaveText('')
   const tiles = view.getByRole('region', { name: '近期经营' }).locator('.transactions button')
   await expect(tiles).toHaveCount(4)
   await expect(tiles.first()).toContainText('+¥9.55')
@@ -149,6 +190,6 @@ test('overview combines three trends and previews only uniquely matched characte
   linked = true
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   await expect(view.getByRole('region', { name: '我的队伍' }).getByText('在线', { exact: true })).toBeVisible()
-  await tiles.first().press('Enter')
+  await viewAll.press('Enter')
   await expect(page.getByRole('region', { name: '经营收支', exact: true }).getByRole('heading', { name: '经营收支' })).toBeVisible()
 })

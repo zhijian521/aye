@@ -54,12 +54,6 @@ function description(row: OverviewWeek['days'][number]) {
       <h2><ChartLineIcon class="zj-icon" />{{ t('fantasy.desk.trend') }}</h2>
       <span>{{ current ? date(current.day) : t('fantasy.panorama.week') }}</span>
     </header>
-    <div class="legend">
-      <div v-for="line in chart.lines" :key="line.key" :class="line.key">
-        <span><i />{{ line.label }}</span>
-        <strong>{{ line.key === 'seconds' ? clockLabel((current ?? week.totals).seconds) : ledgerCoins((current ?? week.totals)[line.key]) }}</strong>
-      </div>
-    </div>
     <div class="plot">
       <div v-for="tick in chart.ticks" :key="tick.y" class="guide" :class="{ zero: !tick.value }" :style="{ top: tick.y + '%' }">
         <span>{{ tick.value }}{{ !tick.y ? chart.unit : '' }}</span>
@@ -79,10 +73,12 @@ function description(row: OverviewWeek['days'][number]) {
         <span>{{ date(row.day) }}</span>
       </button>
     </div>
-    <footer>
-      <span>{{ t('fantasy.panorama.finished') }}</span>
-      <span>{{ t('fantasy.desk.estimate') }}　{{ ledgerCoins((current ?? week.totals).cost) }}</span>
-    </footer>
+    <div class="legend">
+      <div v-for="line in chart.lines" :key="line.key" :class="line.key">
+        <span><i />{{ line.label }}</span>
+        <strong>{{ line.key === 'seconds' ? clockLabel((current ?? week.totals).seconds) : ledgerCoins((current ?? week.totals)[line.key]) }}</strong>
+      </div>
+    </div>
   </section>
 </template>
 
@@ -90,7 +86,7 @@ function description(row: OverviewWeek['days'][number]) {
 .trend {
   --time: var(--zj-status-warning-ink);
   display: grid;
-  grid-template-rows: auto auto 1fr auto;
+  grid-template-rows: auto 1fr auto;
   height: 100%;
   min-width: 0;
   gap: 10px;
@@ -101,13 +97,36 @@ function description(row: OverviewWeek['days'][number]) {
 .net { --line: var(--zj-status-success-ink); }
 .quick { --line: var(--zj-focus); }
 .seconds { --line: var(--time); }
-header, h2, .legend span, footer { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+header, h2, .legend span { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+header { min-height: var(--zj-control-height); }
 h2 { margin: 0 auto 0 0; color: var(--zj-ink); font-weight: 400; font-size: var(--zj-text-section); }
-.legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.legend i { width: 16px; border-top: 2px solid var(--line); }
+.legend {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 30rem);
+  justify-self: center;
+  text-align: center;
+  padding-block: 4px;
+}
+.legend > div + div { border-inline-start: 1px solid var(--zj-border); }
+.legend span { justify-content: center; }
+.legend i { position: relative; width: 20px; border-top: 2px solid var(--line); }
+.legend i::after {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  translate: -50% -50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line);
+}
 .quick i { border-top-style: dashed; }
+.quick i::after { border-radius: 1px; }
 .seconds i { border-top-style: dotted; }
-strong { font-weight: 400; color: var(--zj-ink); font-size: var(--zj-text-heading); }
+.seconds i::after { border-radius: 0; rotate: 45deg; width: 6px; height: 6px; }
+strong { display: block; margin-top: 2px; font-weight: 400; color: var(--zj-ink); font-size: var(--zj-text-subtitle); }
 .plot { position: relative; min-height: clamp(100px, 14vh, 168px); margin: 6px 41px 25px 48px; font-size: var(--zj-text-fine); }
 .plot svg, .plot p { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .plot p { margin: 0; display: grid; place-items: center; }
@@ -126,6 +145,11 @@ path.seconds { stroke-dasharray: 1 4; stroke-linecap: round; }
 .plot button.selected { color: var(--zj-ink); }
 .plot button.selected::before { content: ''; position: absolute; inset: 0 auto 0 50%; border-left: 1px dashed currentColor; opacity: .52; }
 .plot button.selected i { scale: 1.35; box-shadow: 0 0 0 1px var(--zj-surface); }
-footer { justify-content: space-between; border-top: 1px solid var(--zj-border); padding-top: 7px; }
-@media (max-height: 700px) { .plot { min-height: 88px; } .trend { gap: 6px; } }
+@media (max-height: 700px) {
+  header { min-height: var(--zj-control-height-sm); }
+  .plot { min-height: 88px; }
+  .trend { gap: 6px; }
+  .legend { padding-block: 0; }
+  strong { font-size: var(--zj-text-body); }
+}
 </style>

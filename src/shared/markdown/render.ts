@@ -91,6 +91,17 @@ parser.renderer.rules.fence = (tokens, index, _options, env) =>
 parser.renderer.rules.code_block = (tokens, index, _options, env) =>
   renderCode(tokens[index].content, '', renderOptions(env))
 
+/** Use the reader's parser so fenced code, Setext headings and duplicate titles agree. */
+export function markdownHeadings(source: string) {
+  const tokens = parser.parse(source, {})
+  return tokens.flatMap((token, index) => {
+    if (token.type !== 'heading_open' || !token.map) return []
+    const inline = tokens[index + 1]
+    const label = inline.children?.map(child => child.type === 'softbreak' ? ' ' : child.content).join('').trim()
+    return [{ line: token.map[0] + 1, level: Number(token.tag.slice(1)), label: label || inline.content }]
+  })
+}
+
 /** Render untrusted Markdown with HTTP(S) links and text placeholders for images. */
 export function renderMarkdown(source: string, options: RenderOptions) {
   const env: RenderEnvironment = { markdownOptions: options }

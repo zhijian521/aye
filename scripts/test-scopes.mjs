@@ -4,6 +4,7 @@ export { moduleById, moduleCatalog, moduleTests }
 
 const fullChecks = ['web:full', 'server', 'windows']
 const rules = [
+  [/^src\/features\/notes\/(?:NotesLibrary|NotesOutline)\.vue$/, ['web:notes.tree', 'web:notes.editor', 'web:home-notes']],
   [/^src\/features\/workbench\/(?:HomeTileList|SortableHomeTile)\.vue$/, ['web:home.shortcuts', 'web:bookmarks']],
   [/^src\/shared\/sortable-grid\.ts$/, ['web:home.shortcuts', 'web:bookmarks', 'web:fantasy.characters', 'web:fantasy.economy', 'web:fantasy.overview']],
   [/^(?:docs\/|(?:AGENTS|README)\.md$|server\/README\.md$)/, []],
@@ -21,7 +22,6 @@ const rules = [
   [/^src\/features\/agent\/project-directory\.ts$/, ['web:agent', 'windows']],
   [/^src\/features\/agent\/project-engines\.ts$/, ['web:agent.engine', 'web:agent.project', 'web:agent.chat']],
   [/^src\/features\/agent\/provider-settings\.ts$/, ['web:agent.provider', 'web:agent.composer', 'web:agent.chat', 'web:agent.project']],
-  [/^src\/features\/agent\/SessionContextMenu\.vue$/, ['web:agent.history', 'web:agent.sidebar', 'web:agent.chat', 'web:agent.project']],
   [/^src\/features\/agent\/chat\.ts$/, ['web:agent']],
   [/^src\/features\/fantasy-assistant\/recognition\/ScreenshotOcr\.vue$/, ['web:fantasy.ocr', 'web:fantasy.recognition']],
   [/^src\/features\/fantasy-assistant\/recognition\/fengyao-maps\.json$/, ['web:fantasy', 'windows']],

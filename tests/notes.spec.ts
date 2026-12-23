@@ -14,28 +14,40 @@ async function openNotes(page: Page) {
   await page.getByRole('button', { name: '笔记文档', exact: true }).press('Enter')
   await expect(notes(page)).toBeVisible()
 }
-async function action(page: Page, title: string) {
-  await notes(page).getByRole('button', { name: '笔记操作', exact: true }).press('Enter')
-  await notes(page).getByRole('button', { name: title, exact: true }).press('Enter')
+async function libraryAction(page: Page, title: string) {
+  await openLibrary(page)
+  await side(page).getByRole('button', { name: '管理笔记库' }).click()
+  await page.getByRole('menuitem', { name: title, exact: true }).press('Enter')
+}
+async function documentAction(page: Page, title: string) {
+  await openLibrary(page)
+  await side(page).locator('.tree-row[aria-current="true"]').press('Shift+F10')
+  await page.getByRole('menuitem', { name: title, exact: true }).press('Enter')
 }
 async function openLibrary(page: Page) {
   if (!(await side(page).count())) await directoryToggle(page).press('Enter')
   await expect(side(page)).toBeVisible()
 }
-async function createFolder(page: Page, title: string) {
+async function directoryCreate(page: Page, kind: '新建文档' | '新建文件夹', title?: string) {
   await openLibrary(page)
-  await side(page).getByRole('button', { name: '新建文件夹', exact: true }).press('Enter')
-  const dialog = page.getByRole('dialog', { name: '新建文件夹', exact: true })
-  await dialog.getByLabel('名称', { exact: true }).fill(title)
-  await dialog.getByRole('button', { name: '确认' }).press('Enter')
-  await expect(dialog).toBeHidden()
+  await side(page).locator('.library-heading').getByRole('button', { name: /中新建$/ }).press('Enter')
+  await page.getByRole('menuitem', { name: kind }).click()
+  const field = side(page).getByRole('textbox', { name: '名称', exact: true })
+  if (title) await field.fill(title)
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+}
+async function createFolder(page: Page, title: string) {
+  await directoryCreate(page, '新建文件夹', title)
+  await side(page).getByRole('button', { name: title, exact: true }).press('Shift+F10')
+  await page.getByRole('menuitem', { name: '查看文件夹内容' }).click()
 }
 async function rename(page: Page, title: string) {
-  await notes(page).getByRole('button', { name: '重命名文档', exact: true }).press('Enter')
-  const dialog = page.getByRole('dialog', { name: '重命名', exact: true })
-  await dialog.getByLabel('名称').fill(title)
-  await dialog.getByRole('button', { name: '确认' }).press('Enter')
-  await expect(dialog).toBeHidden()
+  await documentAction(page, '重命名')
+  const field = side(page).getByRole('textbox', { name: '名称', exact: true })
+  await field.fill(title)
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
 }
 
 async function edit(page: Page, markdown: string) {
@@ -121,7 +133,9 @@ test('notes create, preview safely, switch, reload, search, move and recover fro
   expect((await pathNav.boundingBox())!.x).toBeGreaterThan((await heading(page, '发布说明').boundingBox())!.x)
   const selectedRow = pane.getByRole('button', { name: '发布说明', exact: true })
   await expect(selectedRow).toHaveAttribute('aria-current', 'true')
-  await expect(selectedRow).toHaveCSS('background-color', 'rgba(36, 36, 36, 0.098)')
+  await expect(selectedRow.locator('..')).toHaveCSS('box-shadow', 'none')
+  await expect(selectedRow.locator('..')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(notes(page).locator('.notes-heading').getByRole('button', { name: /笔记操作|重命名文档/ })).toHaveCount(0)
   await expect(directory).toHaveText('')
   await expect(directory).toHaveAccessibleName('收起目录')
   const directoryIcon = directory.locator('svg[aria-hidden=true]')
@@ -146,8 +160,9 @@ test('notes create, preview safely, switch, reload, search, move and recover fro
   await pane.getByRole('button', { name: '发布说明' }).press('Enter')
   await expect(heading(page, '发布说明')).toBeVisible()
 
-  await action(page, '阅读模式')
+  await notes(page).getByRole('button', { name: '阅读模式', exact: true }).click()
   const preview = notes(page).getByRole('region', { name: 'Markdown 阅读' })
+  await expect(preview).toBeFocused()
   await expect(preview.getByRole('heading', { name: '发布准备' })).toBeVisible()
   await expect(preview.locator('article')).toHaveCSS('padding', paperPadding)
   await expect(preview.getByRole('table')).toBeVisible()
@@ -158,7 +173,7 @@ test('notes create, preview safely, switch, reload, search, move and recover fro
   await expect(editor(page)).toBeFocused()
 
   await openLibrary(page)
-  await side(page).getByRole('button', { name: '新建文档', exact: true }).press('Enter')
+  await directoryCreate(page, '新建文档')
   await expect(editor(page)).toBeFocused()
   await rename(page, '第二篇')
   await edit(page, '# 第二篇正文')
@@ -170,26 +185,26 @@ test('notes create, preview safely, switch, reload, search, move and recover fro
   await search.fill('第二')
   await expect(side(page).getByRole('button', { name: '第二篇 研发目录' })).toBeVisible()
   await side(page).getByRole('button', { name: '第二篇 研发目录' }).press('Enter')
-  await action(page, '移动到…')
+  await documentAction(page, '移动到…')
   const move = page.getByRole('dialog', { name: '移动到文件夹' })
   await move.locator('select').selectOption('')
   await move.getByRole('button', { name: '确认' }).press('Enter')
   await expect(move).toBeHidden()
   await expect(notes(page).getByRole('navigation', { name: '文档路径' }).getByRole('button')).toHaveText(['根目录'])
-  await action(page, '移入回收站')
+  await documentAction(page, '移入回收站')
   await page.getByRole('dialog', { name: '移入回收站' }).getByRole('button', { name: '移入回收站' }).press('Enter')
   await expect(side(page).getByRole('button', { name: '第二篇', exact: true })).toHaveCount(0)
-  await action(page, '回收站')
+  await libraryAction(page, '回收站')
   const trash = page.getByRole('dialog', { name: '笔记回收站' })
   await trash.getByRole('button', { name: '恢复', exact: true }).press('Enter')
   await expect(trash.getByText('回收站为空')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(side(page).getByRole('button', { name: '第二篇', exact: true })).toBeVisible()
   await side(page).getByRole('button', { name: '第二篇', exact: true }).press('Enter')
-  await action(page, '移入回收站')
+  await documentAction(page, '移入回收站')
   await page.getByRole('dialog', { name: '移入回收站' }).getByRole('button', { name: '移入回收站' }).press('Enter')
   await expect(side(page).getByRole('button', { name: '第二篇', exact: true })).toHaveCount(0)
-  await action(page, '回收站')
+  await libraryAction(page, '回收站')
   await trash.getByRole('button', { name: '永久删除' }).press('Enter')
   await page.getByRole('dialog', { name: '永久删除' }).getByRole('button', { name: '永久删除' }).press('Enter')
   await expect(trash.getByText('回收站为空')).toBeVisible()
@@ -234,7 +249,7 @@ test('notes style Markdown across editing modes and keep reader overflow inside 
   await expect(editor(page)).toContainText('```js')
   await expect(liveKeyword).toHaveCSS('color', lightKeyword)
 
-  await action(page, '阅读模式')
+  await notes(page).getByRole('button', { name: '阅读模式', exact: true }).click()
   const reader = notes(page).getByRole('region', { name: 'Markdown 阅读' })
   const previewCode = reader.getByRole('region', { name: 'JavaScript', exact: true })
   const previewKeyword = previewCode.getByText('const', { exact: true })
@@ -267,7 +282,7 @@ test('notes style Markdown across editing modes and keep reader overflow inside 
   const notesPage = page.getByRole('button', { name: '笔记文档', exact: true })
   if (!(await notes(page).isVisible())) await notesPage.press('Enter')
   await expect(notes(page)).toBeVisible()
-  if (!(await reader.isVisible())) await action(page, '阅读模式')
+  if (!(await reader.isVisible())) await notes(page).getByRole('button', { name: '阅读模式', exact: true }).click()
   await expect(reader).toHaveCSS('color-scheme', 'dark')
   await expect(previewKeyword).not.toHaveCSS('color', lightKeyword)
 })
@@ -299,7 +314,7 @@ test('note typography, dividers and task markers stay consistent without changin
   await expect(live).toContainText('- [ ] 待整理')
   await notes(page).getByRole('button', { name: '源码', exact: true }).press('Enter')
   expect(await live.locator('.cm-line').allTextContents()).toEqual(source.split('\n'))
-  await action(page, '阅读模式')
+  await notes(page).getByRole('button', { name: '阅读模式', exact: true }).click()
   const reader = notes(page).getByRole('region', { name: 'Markdown 阅读' })
   const articleTitle = reader.getByRole('heading', { level: 1 })
   await expect(articleTitle).toBeVisible()
@@ -352,7 +367,7 @@ test('notes expand the directory smoothly and keep long documents inside the ava
   await expect(notes(page).getByRole('complementary', { name: '文档目录面板' })).toHaveCount(0)
   await expect.poll(async () => (await scroller.boundingBox())!.width).toBeGreaterThan(initial.width + 180)
 
-  await action(page, '阅读模式')
+  await notes(page).getByRole('button', { name: '阅读模式', exact: true }).click()
   const reader = notes(page).getByRole('region', { name: 'Markdown 阅读' })
   await expect.poll(() => reader.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
   await expect.poll(fits).toBeLessThan(1)
@@ -401,9 +416,9 @@ test('notes round-trip UTF-8 Markdown and a local backup in a narrow window', { 
   await page.keyboard.press('Escape')
   await expect(directoryToggle(page)).toBeFocused()
   await openLibrary(page)
-  await side(page).getByRole('button', { name: '新建文档', exact: true }).press('Enter')
+  await directoryCreate(page, '新建文档')
   await expect(editor(page)).toBeFocused()
-  await action(page, '导入 Markdown')
+  await libraryAction(page, '导入 Markdown')
   const source = '# 见面笔记\n\n用 Markdown 保存。\n'
   const modal = page.getByRole('dialog', { name: '导入 Markdown' })
   await modal.locator('input[type=file]').setInputFiles({ name: '见面笔记.md', mimeType: 'text/markdown', buffer: Buffer.from(source) })
@@ -412,7 +427,7 @@ test('notes round-trip UTF-8 Markdown and a local backup in a narrow window', { 
   await expect(editor(page).getByRole('heading', { name: '见面笔记' })).toBeVisible()
   await expect.poll(() => notes(page).evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   async function download(command: string) {
-    const [completed] = await Promise.all([page.waitForEvent('download'), action(page, command)])
+    const [completed] = await Promise.all([page.waitForEvent('download'), command === '导出 Markdown' ? documentAction(page, command) : libraryAction(page, command)])
     const chunks: Buffer[] = []
     for await (const chunk of (await completed.createReadStream())!) chunks.push(chunk)
     return Buffer.concat(chunks)
@@ -420,7 +435,7 @@ test('notes round-trip UTF-8 Markdown and a local backup in a narrow window', { 
   expect((await download('导出 Markdown')).toString('utf8')).toBe(source)
   const backup = await download('导出整库备份')
   await rename(page, '恢复前改名')
-  await action(page, '从备份恢复')
+  await libraryAction(page, '从备份恢复')
   const restore = page.getByRole('dialog', { name: '从备份恢复' })
   await restore.locator('input[type=file]').setInputFiles({ name: 'notes.json', mimeType: 'application/json', buffer: backup })
   await restore.getByRole('button', { name: '替换本机笔记' }).press('Enter')
@@ -515,7 +530,7 @@ test('selecting notes keeps the header, surface and directory steady during a sl
     { ...folder, id: randomUUID(), parentId: folder.id, kind: 'document', title: '短标题', hash: shortHash },
     { ...folder, id: randomUUID(), parentId: folder.id, kind: 'document', title: longTitle, hash: slowHash },
   ]
-  await action(page, '从备份恢复')
+  await libraryAction(page, '从备份恢复')
   const restore = page.getByRole('dialog', { name: '从备份恢复' })
   const backup = { format: 'aye-notes', version: 1, entries, bodies: { [shortHash]: short, [slowHash]: slow } }
   await restore.locator('input[type=file]').setInputFiles({ name: 'switch.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
@@ -560,7 +575,8 @@ test('selecting notes keeps the header, surface and directory steady during a sl
     await expect(editor(page)).toHaveCount(0)
     expect(await stable.evaluate(unchanged => unchanged())).toBe(true)
 
-    await row(folder.title).press('Enter')
+    await row(folder.title).press('Shift+F10')
+    await page.getByRole('menuitem', { name: '查看文件夹内容' }).click()
     await expect(notes(page).getByRole('region', { name: '文件夹内容', exact: true }).getByRole('heading', { name: folder.title })).toBeVisible()
     await expect(row(folder.title)).toBeFocused()
     await expect(loading).toHaveCount(0)
@@ -591,7 +607,7 @@ test('the deepest supported document remains visible and selectable in the right
   const text = '第十二层的内容'
   const hash = createHash('sha256').update(text).digest('hex')
   entries.push({ id: randomUUID(), parentId, title: '最深层文档', kind: 'document', hash, updatedAt: 1, deletedAt: null })
-  await action(page, '从备份恢复')
+  await libraryAction(page, '从备份恢复')
   const restore = page.getByRole('dialog', { name: '从备份恢复' })
   const backup = { format: 'aye-notes', version: 1, entries, bodies: { [hash]: text } }
   await restore.locator('input[type=file]').setInputFiles({ name: 'deep.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
@@ -622,6 +638,7 @@ test('notes sync compares first-use libraries, merges independent edits and reso
   let loseReceipt = false
   let holdReceipt: (() => Promise<void>) | undefined
   let holdCatalogRead: Promise<void> | undefined
+  let directoryMetadata = false
   const initial = note('云端文档', '# 云端版本')
   let server: NotesCatalog = { revision: 1, entries: [initial] }
   const bodies = new Map([[initial.hash!, '# 云端版本']])
@@ -642,7 +659,7 @@ test('notes sync compares first-use libraries, merges independent edits and reso
     }
     if (request.method() === 'GET') {
       await holdCatalogRead
-      return route.fulfill({ json: server })
+      return route.fulfill({ json: directoryMetadata ? { ...server, directoryMetadata } : server })
     }
     const update = request.postDataJSON() as NotesCatalog
     expect(update.revision).toBe(server.revision)
@@ -709,24 +726,35 @@ test('notes sync compares first-use libraries, merges independent edits and reso
   }
   await noChange
   const manualCheck = page.waitForResponse(response => response.request().method() === 'GET' && response.url().endsWith('/notes/catalog'))
-  await action(page, '立即同步笔记')
+  await libraryAction(page, '立即同步笔记')
   await manualCheck
   await expect(indicator.getByRole('status')).toHaveText('')
-  const cloudDocument = side(page).getByRole('button', { name: '云端文档', exact: true })
+  const cloudDocument = side(page).locator('.library-tree').getByRole('button', { name: '云端文档', exact: true })
   await cloudDocument.press('Enter')
   await expect(editor(page)).toContainText('云端版本')
 
   online = false
+  await cloudDocument.press('Shift+F10')
+  await page.getByRole('menuitem', { name: '添加到收藏' }).click()
+  await expect(side(page).locator('.favorites')).toContainText('云端文档')
   await edit(page, '离线修改云端文档')
   const remote = note('在另一端新增', '新增的远端正文')
   bodies.set(remote.hash!, '新增的远端正文')
   server = { revision: server.revision + 1, entries: [...server.entries, remote] }
   online = true
   loseReceipt = true
-  await action(page, '立即同步笔记')
+  await libraryAction(page, '立即同步笔记')
   await expect(side(page).getByRole('button', { name: '在另一端新增', exact: true })).toBeVisible()
   expect(bodies.get(server.entries.find(item => item.id === initial.id)!.hash!)).toBe('离线修改云端文档')
 
+  online = false
+  expect(server.entries.find(item => item.id === initial.id)?.favorite).toBeUndefined()
+  await expect(side(page)).toContainText('收藏与排序已保存在本机')
+  directoryMetadata = true
+  online = true
+  await libraryAction(page, '立即同步笔记')
+  await expect.poll(() => server.entries.find(item => item.id === initial.id)?.favorite).toBe(true)
+  await expect(side(page)).not.toContainText('收藏与排序已保存在本机')
   online = false
   await edit(page, '冲突中的本机内容')
   const cloudBody = '冲突中的云端内容'
@@ -734,7 +762,7 @@ test('notes sync compares first-use libraries, merges independent edits and reso
   server = { revision: server.revision + 1, entries: server.entries.map(item =>
     item.kind === 'document' && item.id === initial.id ? { ...item, hash: hash(cloudBody) } : item) }
   online = true
-  await action(page, '立即同步笔记')
+  await libraryAction(page, '立即同步笔记')
   await conflict.getByRole('button', { name: '比较正文' }).press('Enter')
   await expect(conflict.getByText('冲突中的本机内容', { exact: true })).toBeVisible()
   await expect(conflict.getByText('冲突中的云端内容', { exact: true })).toBeVisible()
@@ -748,7 +776,7 @@ test('notes sync compares first-use libraries, merges independent edits and reso
   holdReceipt = () => delayed
   await edit(page, '等待保存回执')
   const captured = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/notes/catalog'))
-  await action(page, '立即同步笔记')
+  await libraryAction(page, '立即同步笔记')
   await captured
   try {
     await expect(indicator.getByRole('status')).toHaveText('同步中')
@@ -760,12 +788,14 @@ test('notes sync compares first-use libraries, merges independent edits and reso
 
   const folder: NotesEntry = { id: randomUUID(), parentId: null, title: '同步中的文件夹', updatedAt: 101, deletedAt: null, kind: 'folder', hash: null }
   server = { revision: server.revision + 1, entries: [folder, ...server.entries.map(item => item.id === initial.id ? { ...item, parentId: folder.id } : item)] }
-  await action(page, '立即同步笔记')
+  await libraryAction(page, '立即同步笔记')
   const folderButton = side(page).getByRole('button', { name: folder.title, exact: true })
   await folderButton.press('Enter')
+  await expect(cloudDocument).toHaveAttribute('aria-current', 'true')
   await expect(indicator.getByRole('status')).toHaveText('已同步')
   online = false
-  await action(page, '移入回收站')
+  await folderButton.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '移入回收站' }).click()
   await page.getByRole('dialog', { name: '移入回收站' }).getByRole('button', { name: '移入回收站' }).press('Enter')
   await expect(folderButton).toHaveCount(0)
   const updated = '另一端刚编辑的正文'
@@ -773,7 +803,7 @@ test('notes sync compares first-use libraries, merges independent edits and reso
   server = { revision: server.revision + 1, entries: server.entries.map(item =>
     item.id === initial.id && item.kind === 'document' ? { ...item, hash: hash(updated) } : item) }
   online = true
-  await action(page, '立即同步笔记')
+  await libraryAction(page, '立即同步笔记')
   await expect(conflict.getByText('一端删除了文件夹，另一端修改了其中的内容。', { exact: false })).toBeVisible()
   expect(server.entries.find(item => item.id === folder.id)?.deletedAt).toBeNull()
   await conflict.getByRole('button', { name: '选择云端目录' }).press('Enter')
@@ -851,7 +881,7 @@ async function protectNote(page: Page) {
   await openNotes(page)
   await notes(page).getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新建文档', exact: true }).press('Enter')
   await edit(page, privateText)
-  await action(page, '加密笔记')
+  await documentAction(page, '加密笔记')
   const dialog = page.getByRole('dialog', { name: '加密笔记' })
   await dialog.getByLabel('笔记密码').fill(notePassword)
   await dialog.getByLabel('确认密码').fill(notePassword)
@@ -932,7 +962,7 @@ test('recent covers distinguish encryption from matching plain text and open the
   await protectNote(page)
   await rename(page, '私人笔记')
   await openLibrary(page)
-  await side(page).getByRole('button', { name: '新建文档', exact: true }).press('Enter')
+  await directoryCreate(page, '新建文档')
   await expect(editor(page)).toBeFocused()
   await rename(page, '公开笔记')
   await edit(page, '笔记已加密')
@@ -1003,7 +1033,7 @@ test('unsupported encrypted notes remain locked without password or recovery act
 }, async ({ page }) => {
   const text = 'aye:encrypted-note:1:once:unrecognized:nonce:ciphertext'
   await openNotes(page)
-  await action(page, '导入 Markdown')
+  await libraryAction(page, '导入 Markdown')
   const modal = page.getByRole('dialog', { name: '导入 Markdown' })
   await modal.locator('input[type=file]').setInputFiles({ name: 'legacy.md', mimeType: 'text/markdown', buffer: Buffer.from(text) })
   await modal.getByRole('button', { name: '确认' }).press('Enter')
@@ -1028,11 +1058,11 @@ test('encrypted notes keep previews, backups and autosaved drafts private across
   await expect(editor(page)).toHaveCount(0)
   await unlockNote(page)
   await expect(editor(page)).toContainText(privateText)
-  await action(page, '导出 Markdown')
+  await documentAction(page, '导出 Markdown')
   const confirm = page.getByRole('dialog', { name: '导出 Markdown' })
   await expect(confirm).toContainText('没有密码保护')
   await confirm.press('Escape')
-  const [download] = await Promise.all([page.waitForEvent('download'), action(page, '导出整库备份')])
+  const [download] = await Promise.all([page.waitForEvent('download'), libraryAction(page, '导出整库备份')])
   const chunks: Buffer[] = []
   for await (const chunk of (await download.createReadStream())!) chunks.push(chunk)
   const backup = Buffer.concat(chunks).toString()
@@ -1080,7 +1110,7 @@ test('note access expires while editing, survives navigation only when timed and
   await expect(editor(page)).toHaveCount(0)
   await unlockNote(page)
   await expect(editor(page)).toContainText('过期前最后输入的内容')
-  await action(page, '修改笔记密码')
+  await documentAction(page, '修改笔记密码')
   const dialog = page.getByRole('dialog', { name: '修改笔记密码' })
   await dialog.getByLabel('当前密码').fill(notePassword)
   await dialog.getByLabel('新密码').fill('678901')
@@ -1097,7 +1127,7 @@ test('note access expires while editing, survives navigation only when timed and
   await expect(editor(page)).toHaveCount(0)
   await unlockNote(page, '仅本次', '678901')
   await expect(editor(page)).toBeVisible()
-  await action(page, '解除加密')
+  await documentAction(page, '解除加密')
   const remove = page.getByRole('dialog', { name: '解除加密' })
   await remove.getByLabel('当前密码').fill('678901')
   await remove.getByRole('button', { name: '解除加密' }).press('Enter')
@@ -1139,7 +1169,7 @@ test('desktop notes keep the workspace body encrypted when navigating and saving
   await notes(page).getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新建文档', exact: true }).press('Enter')
   await expect(editor(page)).toBeFocused()
   await rename(page, '个人笔记')
-  await action(page, '加密笔记')
+  await documentAction(page, '加密笔记')
   const dialog = page.getByRole('dialog', { name: '加密笔记' })
   await dialog.getByLabel('笔记密码').fill(notePassword)
   await dialog.getByLabel('确认密码').fill(notePassword)
@@ -1219,7 +1249,7 @@ test('a fresh client can sync and unlock a note without sending its password or 
   await notes(page).getByRole('button', { name: '返回密码解锁' }).press('Enter')
   await unlockNote(page)
   await expect(editor(page)).toBeVisible()
-  await action(page, '修改笔记密码')
+  await documentAction(page, '修改笔记密码')
   const change = page.getByRole('dialog', { name: '修改笔记密码' })
   await change.getByLabel('当前密码').fill(notePassword)
   await change.getByLabel('新密码').fill('002233')
@@ -1283,7 +1313,7 @@ test('encryption refuses to strand another window’s plaintext draft', {
   await editor(other).fill('尚未保存的草稿')
   await other.clock.runFor(160)
   await expect.poll(() => noteRecords(page, 'drafts')).toEqual(['尚未保存的草稿'])
-  await action(page, '加密笔记')
+  await documentAction(page, '加密笔记')
   const dialog = page.getByRole('dialog', { name: '加密笔记' })
   await dialog.getByLabel('笔记密码').fill(notePassword)
   await dialog.getByLabel('确认密码').fill(notePassword)
@@ -1323,4 +1353,124 @@ test('auto-lock keeps a sealed recovery draft in the window while local writes f
   await openNotes(page)
   await unlockNote(page)
   await expect(editor(page)).toContainText('存储异常时的最新输入')
+})
+
+test('directory organizes other notes without replacing the editor and jumps to parsed headings', { tag: ['@notes.tree', '@notes.editor'] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openNotes(page)
+  await createFolder(page, '资料')
+  await directoryCreate(page, '新建文档', '第一篇')
+  await directoryCreate(page, '新建文档', '第二篇')
+  const source = '# 计划\n\n~~~\n# 示例\n~~~\n\n复盘\n----\n\n## 计划'
+  await edit(page, source)
+  const row = (name: string) => side(page).locator('.library-tree').getByRole('button', { name, exact: true })
+  const choose = (name: string) => page.getByRole('menuitem', { name, exact: true }).click()
+  const original = await editor(page).elementHandle()
+  await row('资料').click()
+  await expect(row('第一篇')).toHaveCount(0)
+  await expect(side(page).locator('.tree-dot')).toBeVisible()
+  await side(page).getByRole('button', { name: '定位当前笔记' }).click()
+  await row('第一篇').click({ button: 'right' })
+  await choose('重命名')
+  const field = side(page).getByRole('textbox', { name: '名称', exact: true })
+  await field.fill('第二篇')
+  await field.press('Enter')
+  await expect(side(page).getByRole('alert')).toContainText('同名')
+  await field.fill('归档')
+  await field.press('Enter')
+  await row('归档').press('F2')
+  await field.press('Escape')
+  await expect(row('归档')).toBeFocused()
+  await row('归档').press('Shift+F10')
+  await choose('添加到收藏')
+  await expect(side(page).locator('.favorites')).toContainText('归档')
+  await row('归档').click({ button: 'right' })
+  await choose('复制笔记')
+  await row('归档（副本）').press('Delete')
+  await page.getByRole('dialog', { name: '移入回收站' }).getByRole('button', { name: '移入回收站' }).click()
+  await expect(row('归档（副本）')).toHaveCount(0)
+  expect(await original!.evaluate(el => el.isConnected)).toBe(true)
+  await expect(row('第二篇')).toHaveAttribute('aria-current', 'true')
+  await side(page).getByRole('radio', { name: '大纲' }).press('Space')
+  const outline = side(page).getByRole('navigation', { name: '大纲' })
+  await expect(outline.getByRole('button')).toHaveCount(3)
+  await outline.getByRole('button').last().click()
+  await expect(editor(page)).toBeFocused()
+  await expect(editor(page)).toContainText('## 计划')
+  await notes(page).getByRole('button', { name: '阅读模式', exact: true }).click()
+  await outline.getByRole('button').nth(1).click()
+  await expect(notes(page).locator('.note-reading h2').first()).toHaveText('复盘')
+  await openNotes(page)
+  await expect(side(page).locator('.favorites')).toContainText('归档')
+})
+
+test('directory ignores dragging, reorders and moves via context menu and keeps the resized width', { tag: '@notes.tree' }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openNotes(page)
+  await directoryCreate(page, '新建文件夹', '资料')
+  await directoryCreate(page, '新建文档', 'Alpha')
+  await directoryCreate(page, '新建文档', 'Beta')
+  const separator = notes(page).getByRole('separator', { name: '调整目录宽度' })
+  const startWidth = Number(await separator.getAttribute('aria-valuenow'))
+  await separator.press('ArrowLeft')
+  await expect(separator).toHaveAttribute('aria-valuenow', String(startWidth + 16))
+  const tree = side(page).locator('.library-tree')
+  const row = (name: string) => tree.getByRole('button', { name, exact: true })
+  await row('Beta').hover()
+  await page.mouse.down()
+  await page.waitForTimeout(400)
+  await row('资料').hover()
+  await page.mouse.up()
+  await expect(heading(page, 'Beta')).toBeVisible()
+  await expect(notes(page).getByRole('navigation', { name: '文档路径' }).getByRole('button')).toHaveText(['根目录'])
+  await expect(tree.locator('.tree-label')).toHaveText(['资料', 'Alpha', 'Beta'])
+  await row('Beta').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '上移', exact: true }).click()
+  await expect(tree.locator('.tree-label')).toHaveText(['资料', 'Beta', 'Alpha'])
+  await openNotes(page)
+  await expect(tree.locator('.tree-label')).toHaveText(['资料', 'Beta', 'Alpha'])
+  await expect(separator).toHaveAttribute('aria-valuenow', String(startWidth + 16))
+  await row('Alpha').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '移动到…' }).click()
+  const move = page.getByRole('dialog', { name: '移动到文件夹' })
+  await move.locator('select').selectOption({ label: '资料' })
+  await move.getByRole('button', { name: '确认' }).click()
+  await expect(move).toBeHidden()
+  await expect(tree.locator('.tree-label')).toHaveText(['资料', 'Alpha', 'Beta'])
+  await row('资料').click()
+  await expect(row('Alpha')).toHaveCount(0)
+  await expect(heading(page, 'Beta')).toBeVisible()
+  await page.setViewportSize({ width: 1000, height: 640 })
+  await expect(directoryToggle(page)).toHaveAttribute('aria-haspopup', 'dialog')
+  await openLibrary(page)
+  await row('资料').click()
+  await row('Alpha').press('Shift+F10')
+  await page.getByRole('menuitem', { name: '移动到…' }).press('Enter')
+  await move.locator('select').selectOption('')
+  await move.getByRole('button', { name: '确认' }).click()
+  await expect(move).toBeHidden()
+  await row('资料').click()
+  await expect(row('Alpha')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(directoryToggle(page)).toBeFocused()
+  await expect(heading(page, 'Beta')).toBeVisible()
+})
+
+test('directory hides protected text and clears the outline on lock', { tag: ['@notes.tree', '@notes.editor'] }, async ({ page }) => {
+  await protectNote(page)
+  await openLibrary(page)
+  const row = side(page).locator('.library-tree .tree-row')
+  await row.click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: '打开并解锁' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: '复制笔记' })).toHaveCount(0)
+  await expect(page.getByRole('menuitem', { name: '导出 Markdown' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await unlockNote(page)
+  await expect(editor(page)).toBeVisible()
+  await editor(page).fill('# 私有章节')
+  await side(page).getByRole('radio', { name: '大纲' }).press('Space')
+  await expect(side(page)).toContainText('私有章节')
+  await notes(page).getByRole('button', { name: '立即锁定' }).click()
+  await expect(side(page)).toContainText('解锁后查看大纲')
+  await expect(notes(page)).not.toContainText('私有章节')
 })

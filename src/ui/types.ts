@@ -8,6 +8,7 @@ export interface NavigationItem {
 }
 
 export interface ActionMenuItem {
+  disabled?: boolean
   id: string
   label: string
   icon?: Component
@@ -28,11 +29,21 @@ export interface RailFlyoutMenu {
   renderContent?: (context: { open: boolean; close: () => void }) => VNode | null
 }
 
+export interface ContextMenuItem extends ActionMenuItem {
+  checked?: boolean
+  hint?: string
+  divider?: boolean
+  danger?: boolean
+  shortcut?: string
+}
+
 export interface DocumentNode {
   id: string
   label: string
   kind?: 'folder' | 'document'
   count?: number
+  icon?: Component
+  description?: string
   children?: readonly DocumentNode[]
 }
 

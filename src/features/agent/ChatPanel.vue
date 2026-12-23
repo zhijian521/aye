@@ -10,7 +10,7 @@ import MarkdownDocument from '../../shared/markdown/MarkdownDocument.vue'
 import ChatAttachments from './ChatAttachments.vue'
 import type { ChatSession } from './chat'
 import ComposerChoices from './ComposerChoices.vue'
-import SessionContextMenu from './SessionContextMenu.vue'
+import { ContextMenu as SessionContextMenu } from '../../ui'
 
 const props = defineProps<{
   brand?: string

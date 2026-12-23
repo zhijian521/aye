@@ -148,6 +148,9 @@ export const CharactersIcon = layeredIcon('CharactersIcon',
   { shade: 'M16 4.25a3.25 3.25 0 0 1 0 6.5M17.25 14a4.75 4.75 0 0 1 4 4.75', tint: 'M3 19a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5Z' },
 )
 
+export const LockIcon = layeredIcon('LockIcon', 'M7 10V7a5 5 0 0 1 10 0v3m-5 5v2', { shade: 'M6 10h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z' })
+export const StarIcon = layeredIcon('StarIcon', 'm12 3 2.8 5.8 6.5.9-4.7 4.6 1.1 6.4-5.7-3-5.7 3 1.1-6.4-4.7-4.6 6.5-.9Z')
+export const CollapseIcon = layeredIcon('CollapseIcon', 'm7 5 5 5 5-5m-10 14 5-5 5 5')
 export const TargetIcon = layeredIcon('TargetIcon',
   'M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z',
   { shade: 'M2.5 12h4m11 0h4m-9.5-9.5v4m0 11v4', solid: 'M14.3 12a2.3 2.3 0 1 1-4.6 0 2.3 2.3 0 0 1 4.6 0Z' },

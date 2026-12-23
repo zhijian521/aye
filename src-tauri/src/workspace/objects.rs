@@ -115,6 +115,10 @@ fn validate_notes(data: &Value) -> Result<()> {
             || !entry
                 .get("parentId")
                 .is_some_and(|v| v.is_null() || v.is_string())
+            || entry
+                .get("rank")
+                .is_some_and(|v| !matches!(v.as_u64(), Some(0..=239)))
+            || entry.get("favorite").is_some_and(|v| !v.is_boolean())
             || number(&entry["updatedAt"])? > 8_640_000_000_000_000
             || !entry["deletedAt"].is_null() && number(&entry["deletedAt"])? > 8_640_000_000_000_000
         {

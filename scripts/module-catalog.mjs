@@ -85,7 +85,7 @@ export const moduleCatalog = [
   }),
   notes('notes', '笔记', [''], '目录与标题联测首页，协议联测服务端。', { files: ['notes'], consumers: ['home-notes'] }),
   notes('notes.editor', '笔记编辑与预览', ['MarkdownEditor.vue', 'note-prose.css', 'NotePasswordForm.vue', 'NotePinField.vue', 'use-note-editor.ts', 'live-markdown.ts', 'editor-phrases.ts'], '验证编辑、阅读和源码模式，检查正文排版、切页保存与恢复。'),
-  notes('notes.tree', '文档树与路径', ['NotesLibrary.vue', 'NotesBreadcrumb.vue'], '检查目录移动、深层路径与选中项。', { files: ['note-catalog'] }),
+  notes('notes.tree', '文档树与路径', ['NotesLibrary.vue', 'NotesBreadcrumb.vue', 'NotesOutline.vue'], '检查目录移动、深层路径与选中项。', { files: ['note-catalog'] }),
   notes('notes.sync', '笔记存储与同步', ['NotesSyncDialog.vue', 'note-encryption.ts', 'note-protection.ts', 'notes-storage.ts', 'notes-sync.ts', 'notes-data.ts'], '确认多窗口覆盖保护、断网重试与退出登录。', {
     docs: ['docs/standards/local-first.md'], level: 4, consumers: ['home-notes', 'account.sync', 'account.service'], checks: ['web:notes', 'web:home-notes'],
   }),
@@ -104,7 +104,7 @@ export const moduleCatalog = [
     tags: ['agent.model'], consumers: ['agent.chat', 'agent.assistant', 'agent.project'],
   }),
   agent('agent.model', '模型与推理强度', ['provider-settings.ts', 'ComposerChoices.vue'], '核对模型默认值、按轮选择与换站。', { consumers: ['agent.composer', 'agent.provider'] }),
-  agent('agent.history', '会话搜索与归档', ['ChatLibrary.vue', 'SessionContextMenu.vue'], '检查搜索、归档、恢复、删除和工程记录。', { consumers: ['agent.sidebar', 'agent.project'] }),
+  agent('agent.history', '会话搜索与归档', ['ChatLibrary.vue'], '检查搜索、归档、恢复、删除和工程记录。', { consumers: ['agent.sidebar', 'agent.project'] }),
   agent('agent.project', '工程开发', ['ProjectWorkPanel.vue', 'ProjectReview.vue', 'project-work.ts', 'project-files.ts', 'project-directory.ts'], '检查目录、文件建议、审批、取消和回执。', { consumers: ['agent.sidebar', 'agent.composer'] }),
   agent('agent.tools', '工程工具与隔离验证', ['/src-tauri/src/agent/projects/work/runner.rs', '/src-tauri/src/agent/projects/work/runner/'], '在 Windows 验证文件边界、取消和隔离执行。', { checks: ['web:agent', 'windows'], consumers: ['agent.project'] }),
   agent('agent.permission', '工程审批', ['/src-tauri/src/agent/projects/work/permissions.rs'], '核对读写范围、逐次审批、拒绝与撤销。', { checks: ['web:agent', 'windows'], consumers: ['agent.project'] }),

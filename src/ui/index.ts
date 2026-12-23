@@ -15,6 +15,7 @@ export { default as ShortcutCard } from './ShortcutCard.vue'
 export { default as SurfacePanel } from './SurfacePanel.vue'
 export { default as AppShell } from './AppShell.vue'
 export { default as CountBadge } from './CountBadge.vue'
+export { default as ContextMenu } from './ContextMenu.vue'
 export { default as DocumentTree } from './DocumentTree.vue'
 export { default as IconRail } from './IconRail.vue'
 export { default as RailFlyout } from './RailFlyout.vue'
@@ -48,7 +49,7 @@ export { default as IsometricBarChart } from './IsometricBarChart.vue'
 export { vTooltip } from './tooltip'
 export * as ZhijianIcons from './icons'
 export type {
-  ActivityMark, DataTableColumn, DataTableRow, DocumentNode, DotDistributionPoint, TrendPoint, MetricBreakdownItem, MetricComparison, NavigationGroup,
+  ActivityMark, ContextMenuItem, DataTableColumn, DataTableRow, DocumentNode, DotDistributionPoint, TrendPoint, MetricBreakdownItem, MetricComparison, NavigationGroup,
   ActionMenuItem, NavigationItem, RailFlyoutMenu, SelectOption, SegmentOption, ShortcutItem, StatusTone, TabItem,
 } from './types'
 

@@ -598,7 +598,11 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     })
   const catalog = (revision, entries) => post('notes/catalog', { revision, entries }, session)
   assert.equal((await readNote('catalog')).statusCode, 401)
-  assert.deepEqual((await readNote('catalog', session)).json(), { revision: 0, entries: [] })
+  assert.deepEqual((await readNote('catalog', session)).json(), {
+    revision: 0,
+    entries: [],
+    directoryMetadata: true,
+  })
   assert.equal((await catalog(0, [note])).statusCode, 409)
   assert.equal((await post('notes/body', { hash, markdown: 'wrong' }, session)).statusCode, 400)
   assert.equal((await post('notes/body', { hash, markdown }, session)).statusCode, 200)
@@ -608,17 +612,27 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
   assert.equal((await post('notes/catalog', { revision: 0, entries: [note] }, token)).statusCode, 409)
   assert.equal((await catalog(0, [{ ...note, id: '00000000-0000-0000-0000-000000000000' }])).statusCode, 400)
   assert.equal((await catalog(0, [{ ...note, parentId: note.id }])).statusCode, 400)
+  assert.equal((await catalog(0, [{ ...note, rank: 240 }])).statusCode, 400)
+  assert.equal((await catalog(0, [{ ...note, favorite: 'yes' }])).statusCode, 400)
+  note.rank = 2
+  note.favorite = true
   const noteWrites = await Promise.all([catalog(0, [note]), catalog(0, [{ ...note, title: '另一版本' }])])
   const noteResults = noteWrites.map((response) => response.json())
   assert.deepEqual(noteResults.map((result) => result.status).sort(), ['conflict', 'saved'])
   assert.deepEqual(noteResults[0].catalog, noteResults[1].catalog)
   const savedCatalog = noteResults[0].catalog
+  assert.equal(savedCatalog.entries[0].rank, 2)
+  assert.equal(savedCatalog.entries[0].favorite, true)
   assert.deepEqual((await catalog(0, savedCatalog.entries)).json(), {
     status: 'saved',
     catalog: savedCatalog,
   })
-  assert.deepEqual((await readNote('catalog', token)).json(), { revision: 0, entries: [] })
-  assert.deepEqual((await readNote('catalog', session)).json(), savedCatalog)
+  assert.deepEqual((await readNote('catalog', token)).json(), {
+    revision: 0,
+    entries: [],
+    directoryMetadata: true,
+  })
+  assert.deepEqual((await readNote('catalog', session)).json(), { ...savedCatalog, directoryMetadata: true })
   await db.execute(
     'UPDATE aye_note_bodies SET retained_at=CURRENT_TIMESTAMP-INTERVAL 2 DAY WHERE owner_id=?',
     [user.id],

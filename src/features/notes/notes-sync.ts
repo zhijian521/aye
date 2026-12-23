@@ -15,6 +15,7 @@ interface Conflict extends NotesMergeConflict {
 
 export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>, connect: (generation: number) => NotesCloudApi, publish: (library: NotesLibrary) => void) {
   const status = shallowRef<'local' | 'syncing' | 'synced' | 'offline' | 'conflict'>('local')
+  const localLayout = shallowRef(false)
   const applyingChanges = shallowRef(false)
   const lastSynced = shallowRef(0)
   const lastChecked = shallowRef(0)
@@ -33,6 +34,7 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
   }
 
   function reset() {
+    localLayout.value = false
     epoch++
     running = undefined
     requested = false
@@ -91,7 +93,8 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
       for (let attempt = 0; attempt < 3 && isCurrent(); attempt++) {
         const local = await readLibrary()
         if (!isCurrent()) return
-        const cloud = readCatalog(await remote.readCatalog())
+        const response = await remote.readCatalog()
+        const cloud = readCatalog(response)
         if (!isCurrent()) return
         let decision = resolution
         if (decision && (decision.snapshot.local.generation !== local.generation || decision.snapshot.cloud.revision !== cloud.revision)) {
@@ -116,9 +119,13 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
           return
         }
         const { entries } = merged
-        const uploadCatalog = !sameCatalog(entries, cloud.entries)
+        // During a rolling upgrade strict servers reject unknown fields. Keep the local
+        // layout pending against the real baseline without blocking content uploads.
+        const supportsLayout = response.directoryMetadata === true || cloud.entries.some(n => n.rank !== undefined || n.favorite)
+        const outbound = supportsLayout ? entries : entries.map(({ rank, favorite, ...entry }) => entry)
+        localLayout.value = !supportsLayout && !sameCatalog(entries, outbound)
+        const uploadCatalog = !sameCatalog(outbound, cloud.entries)
         if (uploadCatalog || !sameCatalog(entries, local.entries)) applyingChanges.value = true
-
 
         const localHashes = new Set(hashes(local.entries))
         const remoteHashes = new Set(hashes(cloud.entries))
@@ -138,27 +145,27 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
           if ((await readLibrary()).generation !== local.generation) continue
           if (!isCurrent()) return
           try {
-            const result = await remote.saveCatalog(cloud.revision, sortedEntries(entries))
+            const result = await remote.saveCatalog(cloud.revision, sortedEntries(outbound))
             if (result.status === 'conflict') continue
             if (result.status !== 'saved') throw new Error(t('notes.cloudSaveMismatch'))
             confirmed = readCatalog(result.catalog)
           } catch (error) {
             if (!isCurrent()) return
             const observed = readCatalog(await remote.readCatalog())
-            if (observed.revision !== cloud.revision + 1 || !sameCatalog(entries, observed.entries)) throw error
+            if (observed.revision !== cloud.revision + 1 || !sameCatalog(outbound, observed.entries)) throw error
             confirmed = observed
           }
-          if (!sameCatalog(entries, confirmed.entries)) throw new Error(t('notes.cloudCatalogMismatch'))
+          if (!sameCatalog(outbound, confirmed.entries)) throw new Error(t('notes.cloudCatalogMismatch'))
           accepted = { local, catalog: confirmed }
         }
         if (!isCurrent()) return
-        if (sameOwner && local.baseline?.catalog.revision === confirmed.revision && sameCatalog(local.entries, confirmed.entries)) {
+        if (sameOwner && local.baseline?.catalog.revision === confirmed.revision && sameCatalog(local.entries, entries)) {
           conflict.value = undefined
           status.value = 'synced'
           return
         }
         try {
-          const synced = await replaceLibrary(local.generation, confirmed.entries, downloaded, { owner: current.owner, catalog: confirmed }, isCurrent)
+          const synced = await replaceLibrary(local.generation, supportsLayout ? confirmed.entries : entries, downloaded, { owner: current.owner, catalog: confirmed }, isCurrent)
           if (!isCurrent()) return
           publish(synced)
         } catch (error) {
@@ -208,5 +215,5 @@ export function createNotesSync(session: Readonly<Ref<NotesSession | undefined>>
     return sync(typeof side === 'string' ? { snapshot, side } : { snapshot, documents: side })
   }
 
-  return { session, status, applyingChanges, lastSynced, lastChecked, message, conflict, sync, resolve, reconsider, schedule, reset, readRemoteBody }
+  return { session, localLayout, status, applyingChanges, lastSynced, lastChecked, message, conflict, sync, resolve, reconsider, schedule, reset, readRemoteBody }
 }

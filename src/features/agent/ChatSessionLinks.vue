@@ -5,7 +5,7 @@ import { chatError } from '../../contracts/agent-chat'
 import { t } from '../../localization'
 import { ConfirmDialog, IconButton, ZhijianIcons } from '../../ui'
 import type { ChatSession } from './chat'
-import SessionContextMenu from './SessionContextMenu.vue'
+import { ContextMenu as SessionContextMenu } from '../../ui'
 import SessionLinks from './SessionLinks.vue'
 
 const { chat, active, previewStatus } = defineProps<{ chat: ChatSession; active: boolean; previewStatus?: 'loading' | 'historyFailed' }>()

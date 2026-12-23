@@ -2,12 +2,12 @@
 import { documentTreeToggleLabel, t } from '../../localization'
 import { paginationLabels } from '../../localization/pagination'
 import { ArchiveIcon, MoreHorizontalIcon, PencilIcon } from '../../ui/icons'
-import { computed, ref, useId } from 'vue'
+import { computed, ref, useId, useTemplateRef } from 'vue'
 import {
-  ActionMenu, ActionRow, Button, CountBadge, DocumentTree, EmptyState, IconButton, IconRail, LoadingState,
+  ActionMenu, ActionRow, Button, CountBadge, ContextMenu, DocumentTree, EmptyState, IconButton, IconRail, LoadingState,
   Dialog, MetricBreakdown, MetricCard, PageHeading, Pagination, ProfileHeader, RailFlyout, ZhijianIcons, SearchField, ShortcutCard, SidebarNav, SidebarToggle, SurfacePanel, StatusBadge, Switch, Tabs, vTooltip,
 } from '../../ui'
-import type { ActionMenuItem, MetricComparison, NavigationGroup, NavigationItem, ShortcutItem, TabItem } from '../../ui'
+import type { ActionMenuItem, DocumentNode, MetricComparison, NavigationGroup, NavigationItem, ShortcutItem, TabItem } from '../../ui'
 import { sampleDocuments } from './examples'
 import { isControlExample } from './catalog'
 import type { componentCatalog } from './catalog'
@@ -69,6 +69,15 @@ const profileMenu = ref(false)
 const query = ref('')
 const folderQuery = ref('')
 const selectedNode = ref('references')
+const treeMenu = useTemplateRef('treeMenu')
+const editingNode = ref('')
+const titles = ref<Record<string, string>>({})
+const demoTree = computed(() => {
+  function branch(nodes: readonly DocumentNode[]): DocumentNode[] {
+    return nodes.map(node => ({ ...node, label: titles.value[node.id] ?? node.label, children: node.children && branch(node.children) }))
+  }
+  return branch(sampleDocuments.value)
+})
 const expandedNodes = ref<readonly string[]>(['workspace', 'notes'])
 const count = ref(3)
 const badgeFinishes = computed(() => [{ variant: 'flat', label: t('components.demo.flat') }, { variant: 'raised', label: t('components.demo.raised') }] as const)
@@ -175,8 +184,11 @@ function selectRailDemo(id: string) {
       </div>
       <div v-else-if="entry.id === 'DocumentTree'" class="compact-example">
         <SearchField v-model="folderQuery" :label="t('components.demo.filterFolders')" :placeholder="t('components.demo.searchFolders')" />
-        <DocumentTree v-model="selectedNode" v-model:expanded="expandedNodes" :nodes="sampleDocuments" :query="folderQuery"
+        <DocumentTree v-model="selectedNode" v-model:expanded="expandedNodes" explorer :nodes="demoTree" :editing-id="editingNode" :edit-label="t('components.demo.edit')" :confirm-label="t('common.confirm')" :context-id="treeMenu?.openedId"
+          @rename="editingNode = $event.id" @context="(node, event) => treeMenu?.show(event, node.id, demoActions.slice(0, 1))"
+          @commit="titles[editingNode] = $event.trim() || titles[editingNode]; editingNode = ''" @cancel="editingNode = ''" :query="folderQuery"
           :label="t('components.demo.documentTree')" :empty-text="t('components.demo.emptyDirectory')" :no-matches-text="t('components.demo.noMatchingFiles')" :toggle-label="documentTreeToggleLabel" />
+        <ContextMenu ref="treeMenu" @choose="editingNode = $event" />
       </div>
       <div v-else-if="entry.id === 'Tabs'" class="example-fields">
         <Tabs v-model="activeTab" :items="demoTabs" :label="t('components.demo.tabs')" v-slot="{ active }">

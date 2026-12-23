@@ -174,6 +174,8 @@ test('expands shared task and note data to the consumers and both sides of the A
 
   assert.deepEqual(selectChecks(['src/features/notes/note-protection.ts']).web, ['home-notes', 'notes'])
   assert.deepEqual(selectChecks(['src/features/notes/note-encryption.ts']).web, ['home-notes', 'notes'])
+  for (const file of ['NotesLibrary.vue', 'NotesOutline.vue'])
+    assert.deepEqual(selectChecks(['src/features/notes/' + file]).web, ['home-notes', 'notes.editor', 'notes.tree'])
   const notes = selectChecks(['src/features/notes/notes-data.ts', 'src/contracts/notes.ts'])
   assert.deepEqual(notes.web, ['home-notes', 'notes'])
   assert.equal(notes.server, true)

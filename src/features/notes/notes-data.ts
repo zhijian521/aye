@@ -59,6 +59,40 @@ export function validateTree(entries: NotesEntry[]) {
   }
 }
 
+// Display order is independent of the canonical ID order used by storage and sync.
+export function compareNotes(a: NotesEntry, b: NotesEntry) {
+  return (a.rank ?? maxEntries) - (b.rank ?? maxEntries)
+    || (a.kind === b.kind ? a.title.localeCompare(b.title, 'zh-CN') : a.kind === 'folder' ? -1 : 1)
+    || a.id.localeCompare(b.id)
+}
+
+export function positionNotes(entries: NotesEntry[], parentId: string | null, placement?: {
+  id: string; anchor: string; after?: boolean
+}) {
+  const byId = new Map(entries.map(item => [item.id, item]))
+  const available = (id: string) => {
+    const item = byId.get(id)
+    if (!item || !isActive(item, byId)) throw new Error(t('notes.nodeGone'))
+    return item
+  }
+  if (parentId && available(parentId).kind !== 'folder') throw new Error(t('notes.folderGone'))
+  const changes = new Map<string, NotesEntry>()
+  const siblings = entries.filter(item => item.parentId === parentId && item.deletedAt === null && item.id !== placement?.id)
+  if (!placement) {
+    for (const item of siblings) changes.set(item.id, { ...item, rank: undefined })
+  } else {
+    const source = available(placement.id)
+    siblings.sort(compareNotes)
+    const index = siblings.findIndex(item => item.id === placement.anchor)
+    if (source.parentId !== parentId || index < 0) throw new Error(t('notes.movedElsewhere'))
+    siblings.splice(index + Number(!!placement.after), 0, source)
+    siblings.forEach((item, rank) => changes.set(item.id, { ...item, rank }))
+  }
+  const result = entries.map(item => changes.get(item.id) ?? item)
+  validateTree(result)
+  return result
+}
+
 export function sortedEntries(entries: readonly NotesEntry[]) {
   return [...entries].sort((a, b) => a.id.localeCompare(b.id))
 }
@@ -66,12 +100,15 @@ export function sortedEntries(entries: readonly NotesEntry[]) {
 function readEntries(input: unknown): NotesEntry[] {
   if (!Array.isArray(input) || input.length > maxEntries) throw new Error(t('notes.invalidCatalog'))
   const entries = input.map((value: unknown): NotesEntry => {
-    const { id, parentId, kind, title, updatedAt, deletedAt, hash } = record(value)
+    const { id, parentId, kind, title, updatedAt, deletedAt, hash, rank, favorite } = record(value)
     if (typeof id !== 'string' || !idPattern.test(id) || (parentId !== null && (typeof parentId !== 'string' || !idPattern.test(parentId)))
       || typeof title !== 'string' || !validDate(updatedAt) || (deletedAt !== null && !validDate(deletedAt))) {
       throw new Error(t('notes.invalidNode'))
     }
-    const common = { id, parentId, title: normalizedTitle(title), updatedAt, deletedAt }
+    if ((rank !== undefined && (typeof rank !== 'number' || !Number.isInteger(rank) || rank < 0 || rank >= maxEntries))
+      || (favorite !== undefined && typeof favorite !== 'boolean')) throw new Error(t('notes.invalidNode'))
+    const common = { id, parentId, title: normalizedTitle(title), updatedAt, deletedAt,
+      ...(rank !== undefined && { rank }), ...(favorite && { favorite }) }
     if (kind === 'folder' && hash === null) return { ...common, kind, hash }
     if (kind === 'document' && typeof hash === 'string' && hashPattern.test(hash)) return { ...common, kind, hash }
     throw new Error(t('notes.invalidNodeType'))
@@ -138,6 +175,7 @@ export function sameEntry(left: NotesEntry | undefined, right: NotesEntry | unde
   if (!left || !right) return left === right
   return left.id === right.id && left.kind === right.kind && left.title === right.title && left.parentId === right.parentId
     && (left.deletedAt === null) === (right.deletedAt === null) && left.hash === right.hash
+    && left.rank === right.rank && !!left.favorite === !!right.favorite
 }
 
 export function sameCatalog(left: NotesEntry[], right: NotesEntry[]) {
@@ -174,6 +212,25 @@ function mergeEntries(base: NotesEntry[], local: NotesEntry[], cloud: NotesEntry
     const previous = baseMap.get(id)
     const mine = localMap.get(id)
     const theirs = cloudMap.get(id)
+    // Merge a pure presentation change with a concurrent body edit. Never transplant
+    // a position into a different parent, or mask concurrent deletion conflicts.
+    if (previous && mine && theirs && previous.parentId === mine.parentId && mine.parentId === theirs.parentId
+      && [previous, mine, theirs].every(item => item.deletedAt === null)) {
+      const localContent = { ...mine, rank: previous.rank, favorite: previous.favorite }
+      const cloudContent = { ...theirs, rank: previous.rank, favorite: previous.favorite }
+      const localUnchanged = sameEntry(localContent, previous)
+      const cloudUnchanged = sameEntry(cloudContent, previous)
+      if ((localUnchanged || cloudUnchanged || sameEntry(localContent, cloudContent))
+        && (mine.rank === theirs.rank || mine.rank === previous.rank || theirs.rank === previous.rank)) {
+        const merged = { ...(localUnchanged ? theirs : mine) }
+        const rank = mine.rank === previous.rank ? theirs.rank : mine.rank
+        if (rank === undefined) delete merged.rank
+        else merged.rank = rank
+        if (!!mine.favorite === !!previous.favorite ? theirs.favorite : mine.favorite) merged.favorite = true
+        else delete merged.favorite
+        return { id, mine, theirs, conflict: false, merged }
+      }
+    }
     const conflict = !sameEntry(mine, theirs) && !sameEntry(mine, previous) && !sameEntry(theirs, previous)
     return { id, mine, theirs, conflict, merged: sameEntry(mine, previous) ? theirs : mine }
   })

@@ -1,5 +1,5 @@
 import { h, withDirectives } from 'vue'
-import { ActionMenu, AppShell, Button, Checkbox, Dialog, DocumentTree, IconRail, Kbd, MetricBreakdown, MetricCard, PageHeading, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, Pagination, vTooltip, ZhijianIcons, type ActionMenuItem, type DocumentNode, type RailFlyoutMenu, type SegmentOption, type SelectOption, type ShortcutItem, type StatusTone } from 'zhijian-ui'
+import { ActionMenu, AppShell, Button, Checkbox, Dialog, ContextMenu, DocumentTree, IconRail, Kbd, MetricBreakdown, MetricCard, PageHeading, RailFlyout, SegmentedControl, SelectField, ShortcutCard, SidebarToggle, StatusBadge, SurfacePanel, Switch, Tabs, TextField, Pagination, vTooltip, ZhijianIcons, type ActionMenuItem, type DocumentNode, type RailFlyoutMenu, type SegmentOption, type SelectOption, type ShortcutItem, type StatusTone } from 'zhijian-ui'
 import {
   ConfirmDialog, DataTable, DateTimeField, Disclosure, FileField, ProgressIndicator, TextareaField,
   type DataTableColumn, type DataTableRow, ActivityStrip, TrendChart, type TrendPoint, DotDistributionChart, IconButton, IndicatorDot, InlineNotice, IsometricBarChart,
@@ -95,7 +95,8 @@ export const examples = [
     { id: 'm1', label: '周一', line: 19, bar: null },
   ] satisfies readonly TrendPoint[] }),
   h(DotDistributionChart, { label: '运行分布', highlightedEventId: 'm1', currentMarker: '当前 11:02', points: [{ id: 'm1', label: '周一', tickLabel: '一', actual: null, planned: 2, current: true }] satisfies readonly DotDistributionPoint[] }),
-  h(DocumentTree, { nodes, modelValue: 'demo', expanded: [], toggleLabel: (label, expanded) => `${expanded ? 'Collapse' : 'Expand'} ${label}`, label: '目录', emptyText: '目录为空', noMatchesText: '无匹配结果' }),
+  h(ContextMenu, { onChoose: (id: string, action: string) => id + action }),
+  h(DocumentTree, { nodes, explorer: true, editingId: 'demo', editLabel: '名称', onCommit: (name: string) => name, modelValue: 'demo', expanded: [], toggleLabel: (label, expanded) => `${expanded ? 'Collapse' : 'Expand'} ${label}`, label: '目录', emptyText: '目录为空', noMatchesText: '无匹配结果' }),
   h(ZhijianIcons.WalletIcon, { class: 'zj-icon' }),
   h(ZhijianIcons.CloudCheckIcon, { class: 'zj-icon' }),
   h(IconButton, { label: '搜索', icon: ZhijianIcons.SearchIcon }),

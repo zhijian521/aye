@@ -331,7 +331,7 @@ fn modules_reject_duplicate_creation_and_validate_backups_before_publishing() {
         ("alarms", json!({"alarms":"[]","voice":"false"})),
         (
             "notes",
-            json!({"library":{"generation":1,"entries":[{"kind":"document","hash":hash,"id":doc,"parentId":null,"title":"测试","updatedAt":42,"deletedAt":null}]},"bodies":{(hash.clone()):"测试"},"drafts":[{"id":"d","documentId":doc,"title":"测试","baseHash":hash,"markdown":"草稿","updatedAt":42}]}),
+            json!({"library":{"generation":1,"entries":[{"kind":"document","hash":hash,"id":doc,"parentId":null,"title":"测试","updatedAt":42,"deletedAt":null,"rank":0,"favorite":true}]},"bodies":{(hash.clone()):"测试"},"drafts":[{"id":"d","documentId":doc,"title":"测试","baseHash":hash,"markdown":"草稿","updatedAt":42}]}),
         ),
     ] {
         let write = json!({"op":"writeObject","lease":lease,"version":0,"kind":kind,"data":data});
@@ -381,8 +381,16 @@ fn modules_reject_duplicate_creation_and_validate_backups_before_publishing() {
         json!([])
     );
     assert_eq!(just_notes["payload"]["history"], json!([]));
+    assert_eq!(
+        just_notes["payload"]["objects"]["notes"]["library"]["entries"][0]["rank"],
+        0
+    );
     let folder = uuid();
     for (kind, invalid) in [
+        (
+            "notes",
+            json!({"library":{"generation":1,"entries":[{"id":folder,"kind":"folder","parentId":null,"hash":null,"updatedAt":0,"deletedAt":null,"title":"bad order","rank":240}]},"bodies":{},"drafts":[]}),
+        ),
         (
             "notes",
             json!({"library":{"generation":1,"entries":[{"id":folder,"kind":"folder","parentId":folder,"hash":null,"updatedAt":0,"deletedAt":null,"title":"loop"}]},"bodies":{},"drafts":[]}),

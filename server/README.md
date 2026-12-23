@@ -93,7 +93,7 @@ JSON 请求失败时返回 `{ "error": "可展示的原因", "code": "错误码"
 | POST project-todos/archive | `revision`、`scope`（`olderThanWeek`、`olderThanMonth` 或 `all`）→ `status`、`board`、`archived`。 |
 | POST project-todos/archive/restore | `revision`、`archiveId` → `status`、`board`。 |
 | GET / POST habits/changes | 当前账号的分页增量；GET 可带 `since`、`through`、`offset`，POST 带 `revision`、`changes`。 |
-| GET / POST notes/catalog | 当前账号的笔记目录。GET 返回 `revision`、`entries`。POST 提交同样结构，返回 `status`、`catalog`。 |
+| GET / POST notes/catalog | 当前账号的笔记目录。GET 返回 `revision`、`entries` 及能力标记 `directoryMetadata: true`。POST 只提交 `revision` 与 `entries`，返回 `status`、`catalog`。 |
 | POST notes/recovery/create | 已登录用户提交 `{}`，返回一次生成的随机恢复密钥 `key` 和当前账号专属的密封票据 `ticket`。 |
 | POST notes/recovery/open | 提交 `ticket` 和当前账号登录密码 `password`，通过会话、账号和密码验证后返回 `key`。 |
 | GET / POST notes/body | GET 用 `?hash=` 查询正文，返回 `markdown`。POST 传 `hash`、`markdown` 暂存正文，返回 `status: "saved"`。 |
@@ -175,7 +175,7 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 
 客户端只通过安全连接请求密钥。六位笔记密码不发往服务端。每次设密生成独立的恢复密钥，服务端以 AES-256-GCM 和会话账号 ID 封装成票据，票据随笔记密文同步。拥有主密钥和对应密文的人员可以恢复笔记，请严格限制主密钥访问权限。找回时登录密码错误或票据不匹配返回 403。单进程按账号记录最近一分钟的失败，连续三次密码错误后冻结 60 秒并返回 429。每个恢复接口另按来源 IP 每分钟限 12 次，多实例应在网关统一限流。
 
-`005_notes.sql` 创建目录表，`006_note_bodies.sql` 创建正文表。两表都按登录账号隔离，管理接口不提供正文或目录读取。每次写入都在事务中重新检查会话。首次读取目录返回修订号 `0` 和空数组。
+`005_notes.sql` 创建目录表，`006_note_bodies.sql` 创建正文表。两表都按登录账号隔离，管理接口不提供正文或目录读取。每次写入都在事务中重新检查会话。首次读取目录返回修订号 `0` 和空数组。目录节点可携带同级手动顺序 `rank`（0–239 整数）和收藏标志 `favorite`（布尔值）。沿用原目录 JSON，无需迁移。请先更新服务端，再使用新客户端的收藏与手动排序。
 
 每个目录节点包含 `id`、`parentId`、`kind`、`title`、`updatedAt`、`deletedAt` 和 `hash`。根节点的 `parentId` 为 `null`，文件夹的 `hash` 为 `null`，文档的 `hash` 是 UTF‑8 正文的 64 位小写十六进制 SHA‑256。`updatedAt` 和 `deletedAt` 使用毫秒时间戳，未删除时 `deletedAt` 为 `null`。最多 240 个节点（含回收站）、12 层文件夹和 96 KiB 单篇正文。
 

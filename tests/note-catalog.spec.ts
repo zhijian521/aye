@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 
 import type { NotesEntry } from '../src/contracts/notes'
-import { mergeCatalog } from '../src/features/notes/notes-data'
+import { compareNotes, mergeCatalog, positionNotes, readCatalog } from '../src/features/notes/notes-data'
 
 test('notes catalog merges independent changes and protects edits inside deleted folders', () => {
   const folder: NotesEntry = { id: randomUUID(), kind: 'folder', parentId: null, title: '目录', hash: null, updatedAt: 1, deletedAt: null }
@@ -25,4 +25,23 @@ test('notes catalog merges independent changes and protects edits inside deleted
     base: [folder, otherFolder],
     differentOwner: false,
   })).toMatchObject({ kind: 'library', reason: 'notes.conflictMerge' })
+})
+
+test('manual order round trips, merges with body edits, resets and rejects moving between folders', () => {
+  const first: NotesEntry = { id: randomUUID(), kind: 'folder', parentId: null, title: 'A', hash: null, updatedAt: 1, deletedAt: null }
+  const child = { ...first, id: randomUUID(), parentId: first.id, title: 'child' }
+  const doc: NotesEntry = { ...first, id: randomUUID(), kind: 'document', title: 'Z', hash: 'a'.repeat(64) }
+  const base = [first, child, doc]
+  const local = positionNotes(base, null, { id: doc.id, anchor: first.id })
+  expect(local.filter(item => !item.parentId).sort(compareNotes).map(n => n.title)).toEqual(['Z', 'A'])
+  expect(positionNotes(local, null).filter(item => !item.parentId).sort(compareNotes).map(n => n.title)).toEqual(['A', 'Z'])
+  expect(() => positionNotes(base, first.id, { id: doc.id, anchor: child.id })).toThrow()
+  expect(() => positionNotes(base, doc.id, { id: first.id, anchor: child.id })).toThrow()
+  for (const bad of [{ rank: 240 }, { rank: -1 }, { rank: .5 }, { favorite: '1' }])
+    expect(() => readCatalog({ revision: 1, entries: [{ ...doc, ...bad }] })).toThrow()
+  const cloud = [first, child, { ...doc, favorite: true, hash: 'b'.repeat(64) }]
+  const merged = mergeCatalog({ base, local, cloud, differentOwner: false })
+  if ('kind' in merged) throw new Error('Unexpected conflict')
+  expect(readCatalog({ revision: 2, entries: merged.entries }).entries.find(n => n.id === doc.id))
+    .toEqual({ ...cloud[2], rank: 0 })
 })

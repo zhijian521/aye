@@ -126,6 +126,8 @@ test('笔记目录和正文按会话隔离，版本冲突和重复提交返回�
     kind: 'document',
     parentId: null,
     title: '笔记',
+    favorite: true,
+    rank: 1,
     updatedAt: 1,
     deletedAt: null,
     hash,
@@ -157,12 +159,20 @@ test('笔记目录和正文按会话隔离，版本冲突和重复提交返回�
       catalog: saved.catalog,
     },
   )
-  assert.deepEqual((await request(bob, 'catalog')).json(), { revision: 0, entries: [] })
+  assert.deepEqual((await request(bob, 'catalog')).json(), {
+    revision: 0,
+    entries: [],
+    directoryMetadata: true,
+  })
   assert.equal(
     (await request(alice, 'catalog', { revision: 1, entries: [{ ...entry, parentId: entry.id }] }))
       .statusCode,
     400,
   )
-  assert.deepEqual((await request(alice, 'catalog')).json(), saved.catalog)
+  for (const invalid of [{ rank: -1 }, { rank: 240 }, { rank: 1.5 }, { favorite: 1 }]) {
+    const response = await request(alice, 'catalog', { revision: 1, entries: [{ ...entry, ...invalid }] })
+    assert.equal(response.statusCode, 400)
+  }
+  assert.deepEqual((await request(alice, 'catalog')).json(), { ...saved.catalog, directoryMetadata: true })
   assert.equal(writes, 1)
 })

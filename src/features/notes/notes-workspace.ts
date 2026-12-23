@@ -5,10 +5,10 @@ import { computed, onScopeDispose, ref, shallowReactive, shallowRef, watch } fro
 import type { Ref } from 'vue'
 import type { NoteRecoveryApi, NotesCloudApi, NotesEntry, NotesSession } from '../../contracts/notes'
 import type { DocumentNode } from '../../ui'
-import { bodyHash, descendants, isActive, maxBackupBytes, normalizedTitle, readBackup, sameEntry } from './notes-data'
+import { bodyHash, compareNotes, hashes, positionNotes, sameCatalog, descendants, isActive, maxBackupBytes, normalizedTitle, readBackup, sameEntry } from './notes-data'
 import { createNoteAccess } from './note-encryption'
 import { createNotesSync } from './notes-sync'
-import { emptyLibrary, pendingNotes, readBackupSnapshot, readLibrary, replaceLibrary, writeEntry } from './notes-storage'
+import { emptyLibrary, encryptedHashes, pendingNotes, readBackupSnapshot, readLibrary, replaceLibrary, writeEntry } from './notes-storage'
 import type { NotesLibrary } from './notes-storage'
 
 const preferencesKey = 'aye.notes.preferences'
@@ -20,6 +20,8 @@ function readPreferences() {
     return {
       selected: typeof data.selected === 'string' ? data.selected : undefined,
       expanded: Array.isArray(data.expanded) ? data.expanded.filter((value): value is string => typeof value === 'string').slice(0, 240) : undefined,
+      width: typeof data.width === 'number' && data.width >= 208 && data.width <= 440 ? data.width : undefined,
+      favoritesOpen: data.favoritesOpen !== false,
       directoryOpen: typeof data.directoryOpen === 'boolean' ? data.directoryOpen : undefined,
     }
   } catch { return {} }
@@ -56,9 +58,24 @@ export function createNotesWorkspace(
   const selected = ref(preferences.selected ?? '')
   const expanded = ref<readonly string[]>(preferences.expanded ?? [])
   const directoryOpen = ref(preferences.directoryOpen ?? true)
+  const width = ref(preferences.width)
+  const favoritesOpen = ref(preferences.favoritesOpen ?? true)
   const query = ref('')
   const byId = computed(() => new Map(library.value.entries.map(item => [item.id, item])))
   const live = computed(() => library.value.entries.filter(item => isActive(item, byId.value)))
+  const protectedHashes = shallowRef(new Map<string, boolean>())
+  watch([active, live], async ([enabled, entries], _, cleanup) => {
+    if (!enabled) return
+    const keys = hashes(entries)
+    const known = protectedHashes.value
+    const missing = keys.filter(key => !known.has(key))
+    let stale = false
+    cleanup(() => { stale = true })
+    try {
+      const locked = new Set(missing.length ? await encryptedHashes(missing) : [])
+      if (!stale) protectedHashes.value = new Map(keys.map(key => [key, known.get(key) ?? locked.has(key)]))
+    } catch { /* Unknown protection state keeps body actions unavailable until refreshed. */ }
+  }, { immediate: true })
   const tree = computed(() => {
     const children = new Map<string | null, NotesEntry[]>()
     for (const entry of live.value) {
@@ -67,8 +84,7 @@ export function createNotesWorkspace(
       children.set(entry.parentId, siblings)
     }
     function branch(parentId: string | null): DocumentNode[] {
-      return (children.get(parentId) ?? []).sort((a, b) => a.kind === b.kind ? a.title.localeCompare(b.title, 'zh-CN')
-        : a.kind === 'folder' ? -1 : 1).map(entry => ({
+      return (children.get(parentId) ?? []).sort(compareNotes).map(entry => ({
         id: entry.id, label: entry.title, kind: entry.kind, ...(entry.kind === 'folder' && { children: branch(entry.id) }),
       }))
     }
@@ -146,6 +162,7 @@ export function createNotesWorkspace(
   if (storage) watch(storage.current, space => {
     access.clear()
     volatileDrafts.clear()
+    protectedHashes.value = new Map()
     epoch++
     pendingRead = undefined
     loading.value = true
@@ -169,8 +186,8 @@ export function createNotesWorkspace(
     window.removeEventListener('focus', focus)
     window.removeEventListener('online', focus)
   })
-  watch([selected, expanded, directoryOpen], () => {
-    try { localStorage.setItem(preferencesKey, JSON.stringify({ selected: selected.value, expanded: expanded.value, directoryOpen: directoryOpen.value })) }
+  watch([selected, expanded, directoryOpen, width, favoritesOpen], () => {
+    try { localStorage.setItem(preferencesKey, JSON.stringify({ selected: selected.value, expanded: expanded.value, directoryOpen: directoryOpen.value, width: width.value, favoritesOpen: favoritesOpen.value })) }
     catch { /* 笔记数据独立于显示偏好。 */ }
   })
 
@@ -213,20 +230,40 @@ export function createNotesWorkspace(
     return result
   }
 
-  async function create(kind: 'folder' | 'document', title: string, parentId: string | null, markdown = '') {
+  async function create(kind: 'folder' | 'document', title: string, parentId: string | null, markdown = '', navigate = true) {
     const version = epoch
     const common = { id: crypto.randomUUID(), parentId, title: normalizedTitle(title), updatedAt: Date.now(), deletedAt: null }
     const entry: NotesEntry = kind === 'folder' ? { ...common, kind, hash: null } : { ...common, kind, hash: await bodyHash(markdown) }
     guard(version)
-    committed(await writeEntry(entry, undefined, markdown))
-    show(entry)
+    const next = await writeEntry(entry, undefined, markdown)
+    guard(version)
+    committed(next)
+    if (navigate) show(entry)
     return entry
   }
 
-  async function change(entry: NotesEntry, fields: Partial<Pick<NotesEntry, 'title' | 'parentId' | 'deletedAt'>>) {
-    const next: NotesEntry = { ...entry, ...fields, updatedAt: Date.now() }
+  async function change(entry: NotesEntry, fields: Partial<Pick<NotesEntry, 'title' | 'parentId' | 'deletedAt' | 'favorite'>>) {
+    const version = epoch
+    const next: NotesEntry = { ...entry, ...fields }
+    if (fields.parentId !== undefined && fields.parentId !== entry.parentId) delete next.rank
+    if (!next.favorite) delete next.favorite
+    if (fields.title !== undefined || fields.deletedAt !== undefined || fields.parentId !== undefined) next.updatedAt = Date.now()
     if (fields.title !== undefined) next.title = normalizedTitle(fields.title)
-    if (!sameEntry(entry, next)) committed(await writeEntry(next, entry))
+    if (!sameEntry(entry, next)) {
+      const saved = await writeEntry(next, entry)
+      guard(version)
+      committed(saved)
+    }
+  }
+
+  async function position(parentId: string | null, placement?: Parameters<typeof positionNotes>[2]) {
+    const version = epoch
+    const snapshot = library.value
+    const entries = positionNotes(snapshot.entries, parentId, placement)
+    if (sameCatalog(entries, snapshot.entries)) return
+    const next = await replaceLibrary(snapshot.generation, entries, {}, snapshot.baseline, () => version === epoch)
+    guard(version)
+    committed(next)
   }
 
   async function removeForever(entry: NotesEntry) {
@@ -256,7 +293,7 @@ export function createNotesWorkspace(
     committed(await replaceLibrary(snapshot.generation, restored.entries, restored.bodies, snapshot.baseline))
   }
 
-  return { storage, access, protectionScope, drafts, volatileDrafts, library, loading, error, selected, expanded, directoryOpen, query, current, trash, tree, destination, live, byId, sync,
+  return { storage, width, favoritesOpen, protectedHashes, position, access, protectionScope, drafts, volatileDrafts, library, loading, error, selected, expanded, directoryOpen, query, current, trash, tree, destination, live, byId, sync,
     create, change, restore, removeForever, paths, show, refresh, committed, exportBackup, restoreBackup,
     checkBeforeServiceChange, queueEditorWrite, waitForEditorWrites: () => editorWrites }
 }

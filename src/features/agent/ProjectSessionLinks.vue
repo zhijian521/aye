@@ -6,7 +6,7 @@ import { activeWork } from '../../contracts/agent-projects'
 import { Button, ConfirmDialog, IconButton, ZhijianIcons } from '../../ui'
 import { projectDirectoryLabel, type ProjectDirectory } from './project-directory'
 import type { ProjectWorkState } from './project-work'
-import SessionContextMenu from './SessionContextMenu.vue'
+import { ContextMenu as SessionContextMenu } from '../../ui'
 import SessionLinks from './SessionLinks.vue'
 
 const { directory, work, active, session, expanded = true } = defineProps<{

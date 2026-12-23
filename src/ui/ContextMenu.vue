@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, shallowRef, useTemplateRef } from 'vue'
 
-import { ZhijianIcons } from '../../ui'
+import { CheckIcon } from './icons'
+import type { ContextMenuItem } from './types'
 
-interface Action { id: string; label: string; disabled?: boolean; checked?: boolean; hint?: string }
 const emit = defineEmits<{ choose: [id: string, action: string] }>()
 const menu = useTemplateRef<HTMLElement>('menu')
-const actions = ref<Action[]>([])
+const actions = shallowRef<readonly ContextMenuItem[]>([])
 const opened = ref(false)
 let anchor: HTMLElement | undefined
 const itemId = ref('')
@@ -19,7 +19,7 @@ function close(restoreFocus = false) {
   anchor = undefined
 }
 
-async function show(event: MouseEvent | KeyboardEvent, id: string, items: Action[]) {
+async function show(event: MouseEvent | KeyboardEvent, id: string, items: readonly ContextMenuItem[]) {
   const surface = menu.value
   if (!surface || !items.length || !(event.currentTarget instanceof HTMLElement)) return
   if (event instanceof KeyboardEvent && event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
@@ -30,11 +30,11 @@ async function show(event: MouseEvent | KeyboardEvent, id: string, items: Action
   const x = pointer ? event.clientX : bounds.left
   const y = pointer ? event.clientY : bounds.bottom
   close()
-  anchor = target
+  anchor = event.target instanceof Element ? event.target.closest<HTMLElement>('button') ?? target : target
   itemId.value = id
   actions.value = items
   await nextTick()
-  if (anchor !== target || !target.isConnected || !surface.isConnected) return
+  if (!anchor || !target.isConnected || !surface.isConnected) return
   surface.showPopover()
   opened.value = true
   const position = surface.getBoundingClientRect()
@@ -49,7 +49,7 @@ async function show(event: MouseEvent | KeyboardEvent, id: string, items: Action
 
 function keydown(event: KeyboardEvent) {
   if (event.key === 'Escape' || event.key === 'Tab') {
-    if (event.key === 'Escape') event.preventDefault()
+    if (event.key === 'Escape') { event.stopPropagation(); event.preventDefault() }
     close(true)
     return
   }
@@ -77,17 +77,19 @@ defineExpose({ show, close, opened, openedId })
 </script>
 
 <template>
-  <div ref="menu" popover="auto" role="menu" class="session-menu" tabindex="-1" @keydown="keydown" @toggle="syncOpen">
+  <div ref="menu" popover="auto" role="menu" class="zj-context-menu" tabindex="-1" @keydown="keydown" @toggle="syncOpen">
     <button v-for="action in actions" :key="action.id" type="button" :role="action.checked === undefined ? 'menuitem' : 'menuitemradio'" :aria-checked="action.checked" tabindex="-1"
-      :disabled="action.disabled" @click="choose(action.id)">
+      :disabled="action.disabled" :class="{ divider: action.divider, danger: action.danger }" @click="choose(action.id)">
+      <component :is="action.icon" v-if="action.icon" class="zj-icon" aria-hidden="true" />
       <span>{{ action.label }}<small v-if="action.hint">{{ action.hint }}</small></span>
-      <ZhijianIcons.CheckIcon v-if="action.checked" class="zj-icon" aria-hidden="true" />
+      <kbd v-if="action.shortcut" aria-hidden="true">{{ action.shortcut }}</kbd>
+      <CheckIcon v-if="action.checked" class="zj-icon" aria-hidden="true" />
     </button>
   </div>
 </template>
 
 <style scoped>
-.session-menu {
+.zj-context-menu {
   position: fixed;
   inset: auto;
   margin: 0;
@@ -124,5 +126,10 @@ button[aria-checked] { min-inline-size: 12rem; padding-block: 9px; font-size: va
 button[aria-checked=true] { color: var(--zj-ink); background: var(--zj-panel-quiet-background); }
 small { display: block; margin-block-start: 3px; color: var(--zj-muted); font-size: var(--zj-text-caption); }
 .zj-icon { flex: none; }
+button span { flex: 1; }
+button.divider { margin-block-start: 6px; position: relative; }
+button.divider::before { content: ''; position: absolute; inset: -3px 6px auto; border-block-start: 1px solid var(--zj-border); }
+button.danger { color: var(--zj-status-danger-ink); }
+kbd { font: inherit; color: var(--zj-muted); }
 button:disabled { opacity: .55; }
 </style>

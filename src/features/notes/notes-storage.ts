@@ -75,6 +75,15 @@ export async function readBody(hash: string) {
   return markdown
 }
 
+// Read only the protection state, never cache a second copy of the note text in the tree.
+export async function encryptedHashes(keys: string[]) {
+  if (storage) return storage(data => keys.filter(key => isEncrypted(data.bodies[key] ?? '')))
+  const db = await openNotes()
+  const store = db.transaction('bodies').store
+  const flags = await Promise.all(keys.map(async key => isEncrypted(await store.get(key) ?? '')))
+  return keys.filter((_, index) => flags[index])
+}
+
 // Batch the home preview so SQLite only needs a single workspace read.
 export async function readNoteExcerpts(hashes: string[]) {
   function excerpt(markdown = ''): NoteExcerpt {

@@ -11,7 +11,7 @@ const emit = defineEmits<{ select: [id: string] }>()
     <template #default="{ triggerAttrs, openMenu }"><slot :trigger-attrs="triggerAttrs" :open-menu="openMenu" /></template>
     <template #content="{ closeAndFocus }">
       <div class="action-menu" role="group" :aria-label="label">
-        <button v-for="item in items" :key="item.id" type="button" @click="closeAndFocus(); emit('select', item.id)">
+        <button v-for="item in items" :key="item.id" type="button" :disabled="item.disabled" @click="closeAndFocus(); emit('select', item.id)">
           <component v-if="item.icon" :is="item.icon" class="zj-icon" aria-hidden="true" />
           <span>{{ item.label }}</span>
         </button>
@@ -39,7 +39,8 @@ const emit = defineEmits<{ select: [id: string] }>()
   text-align: start;
   cursor: pointer;
 }
-.action-menu button:hover { background: var(--zj-menu-hover, #ffffff33); }
+.action-menu button:disabled { opacity: .55; }
+.action-menu button:enabled:hover { background: var(--zj-menu-hover, #ffffff33); }
 .action-menu button:focus-visible { outline-offset: -2px; }
 .action-menu button .zj-icon { inline-size: 14px; block-size: 14px; }
 .action-menu button span { min-inline-size: 0; overflow-wrap: anywhere; }

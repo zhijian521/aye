@@ -184,7 +184,7 @@
 ## notes.tree · 文档树与路径
 
 - [docs/modules/notes.md](notes.md)
-- 入口 · [src/features/notes/NotesLibrary.vue](../../src/features/notes/NotesLibrary.vue) · [src/features/notes/NotesBreadcrumb.vue](../../src/features/notes/NotesBreadcrumb.vue)
+- 入口 · [src/features/notes/NotesLibrary.vue](../../src/features/notes/NotesLibrary.vue) · [src/features/notes/NotesBreadcrumb.vue](../../src/features/notes/NotesBreadcrumb.vue) · [src/features/notes/NotesOutline.vue](../../src/features/notes/NotesOutline.vue)
 - 快测 · [tests/note-catalog.spec.ts](../../tests/note-catalog.spec.ts) · `@notes.tree`
 - 指定模块验证 · `web:notes.tree`
 - 检查目录移动、深层路径与选中项。
@@ -263,7 +263,7 @@
 ## agent.history · 会话搜索与归档
 
 - [docs/modules/agent.md](agent.md)
-- 入口 · [src/features/agent/ChatLibrary.vue](../../src/features/agent/ChatLibrary.vue) · [src/features/agent/SessionContextMenu.vue](../../src/features/agent/SessionContextMenu.vue)
+- 入口 · [src/features/agent/ChatLibrary.vue](../../src/features/agent/ChatLibrary.vue)
 - 快测 · `@agent.history`
 - 指定模块验证 · `web:agent.history`
 - 关联模块 · agent.sidebar、agent.project

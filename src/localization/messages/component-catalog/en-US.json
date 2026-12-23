@@ -23,7 +23,7 @@
   "components.Dialog.label": "Dialog",
   "components.Disclosure.detail": "A native collapsible section with keyboard support and no extra card surface.",
   "components.Disclosure.label": "Disclosure",
-  "components.DocumentTree.detail": "Select a document or folder by name. Arrows expand child nodes. Long titles truncate in the row, with the full title available on hover. Filtering keeps matching nodes and their ancestors.",
+  "components.DocumentTree.detail": "Click folders to expand or collapse. Use the arrow keys to navigate, right-click or press F2 to rename, and Escape to cancel.",
   "components.DocumentTree.label": "Document tree",
   "components.DotDistributionChart.detail": "Compares actual and planned counts, with the current time and event annotations. Hover or open the table for exact values.",
   "components.DotDistributionChart.label": "Dot distribution chart",

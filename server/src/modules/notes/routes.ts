@@ -18,6 +18,8 @@ const common = {
   id,
   parentId: id.nullable(),
   title: z.string().trim().min(1).max(80),
+  rank: z.number().int().min(0).max(239).optional(),
+  favorite: z.boolean().optional(),
   updatedAt: date,
   deletedAt: date.nullable(),
 }
@@ -72,7 +74,10 @@ export const noteRoutes: FastifyPluginAsync<{ db: Pool; access: AccessControl }>
 ) => {
   const { actor: readOwner, writeActor: writeOwner } = access
   const path = '/notes'
-  app.get(`${path}/catalog`, async (req) => readCatalog(db, (await readOwner(req)).id))
+  app.get(`${path}/catalog`, async (req) => ({
+    ...(await readCatalog(db, (await readOwner(req)).id)),
+    directoryMetadata: true,
+  }))
   app.get(`${path}/body`, { config: bodyRate }, async (req) => {
     const owner = await readOwner(req)
     const input = z.strictObject({ hash }).parse(req.query)

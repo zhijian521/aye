@@ -2,6 +2,8 @@ interface NotesEntryBase {
   id: string
   parentId: string | null
   title: string
+  rank?: number
+  favorite?: boolean
   updatedAt: number
   deletedAt: number | null
 }
@@ -23,7 +25,7 @@ export interface NoteRecoveryApi {
 }
 
 export interface NotesCloudApi {
-  readCatalog: () => Promise<NotesCatalog>
+  readCatalog: () => Promise<NotesCatalog & { directoryMetadata?: boolean }>
   readBody: (hash: string) => Promise<{ markdown: string }>
   storeBody: (hash: string, markdown: string) => Promise<unknown>
   saveCatalog: (revision: number, entries: NotesEntry[]) => Promise<{ status: 'saved' | 'conflict'; catalog: NotesCatalog }>

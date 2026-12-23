@@ -78,7 +78,13 @@ watch(activeLocale, () => {
   if (next instanceof HTMLInputElement && start !== null && end !== null) next.setSelectionRange(start, end)
 })
 onBeforeUnmount(() => editor?.destroy())
-defineExpose({ focus: () => editor?.focus() })
+function jump(line: number) {
+  if (!editor || line < 1 || line > editor.state.doc.lines) return
+  const anchor = editor.state.doc.line(line).from
+  editor.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: 'start', yMargin: 16 }) })
+  editor.focus()
+}
+defineExpose({ focus: () => editor?.focus(), jump })
 </script>
 
 <template><div ref="host" class="markdown-editor markdown-theme" :class="{ 'is-source': sourceMode }" /></template>

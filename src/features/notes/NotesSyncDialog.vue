@@ -78,7 +78,8 @@ function pathLabel(entries: NotesEntry[], entry: NotesEntry | undefined) {
     parts.unshift(folder.title)
     next = folder.parentId
   }
-  return parts.join(' / ') + (entry.deletedAt !== null ? t('notes.trashSuffix') : '')
+  const order = entry.rank === undefined ? '' : t('notes.orderSuffix', { number: entry.rank + 1 })
+  return parts.join(' / ') + (entry.favorite ? ' ★' : '') + order + (entry.deletedAt !== null ? t('notes.trashSuffix') : '')
 }
 </script>
 

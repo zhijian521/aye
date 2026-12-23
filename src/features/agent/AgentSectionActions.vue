@@ -3,7 +3,7 @@ import { computed, useTemplateRef } from 'vue'
 
 import { t } from '../../localization'
 import { IconButton, ZhijianIcons } from '../../ui'
-import SessionContextMenu from './SessionContextMenu.vue'
+import { ContextMenu as SessionContextMenu } from '../../ui'
 import type { ChatSession } from './chat'
 import './sidebar-actions.css'
 

@@ -29,6 +29,7 @@
 
 | 功能 | 当前实现 | 后续任务与验收 |
 | --- | --- | --- |
+| 开发效率 | [验证等级与质量门禁](standards/development.md#质量门禁) | [耗时分析、测试提速与应用启动优化计划](plans/development-efficiency.md) |
 | Agent | [对话、助手与工程开发](modules/agent.md) | [Agent 计划](plans/agent.md) |
 | 梦幻助手 | [页面、识别与账本](modules/fantasy.md) | [梦幻助手计划](plans/fantasy.md) |
 | 桌面黑猫 | [交互与窗口规范](modules/workbench.md#桌面黑猫) | [实机验收、应用联动与养成](plans/desktop-pet.md) |

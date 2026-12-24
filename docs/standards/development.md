@@ -51,6 +51,7 @@ npm run verify
 - 指定的模块、任务追加检查与 Git 改动取并集。输出中的方括号标示代码归属，箭头右侧是实际检查。选择 `ui` 仍会保留所有路径要求的检查。没有改动也没有指定模块时，普通快测需显式指定模块。
 - 安装依赖后，`npm run verify -- --dry-run` 通过 Playwright 清单统计去重后的用例数，`npm run verify -- --list` 逐项列出，两者都不启动服务或浏览器。CI 在安装依赖前使用 `--dry-run --github-output`，只计算范围和四项任务开关。实际执行会打印各阶段的起止时间、耗时和退出码。
 - 本机源码检查为应用和用例[分别保存 TypeScript 增量信息](../../scripts/typecheck.mjs)，目录为 `node_modules/.cache/aye/`。编译器版本、Node 版本、配置或根锁文件变化时重新建立对应缓存。CI、`npm run typecheck` 及正式前端构建保留完整应用类型检查。组件包、浏览器测试与正式应用仍各自构建。
+- 浏览器用例默认[减少动效并按用例分配进程](../../playwright.config.ts)。验证真实动效的用例在开头声明 `reducedMotion: 'no-preference'`，长按拖动等真实计时写明原因。新用例依赖请求顺序时，先等请求发出再进行下一步，不要依赖点击前的等待。
 - 自动范围依赖已登记的路径和调用关系。调整导入、业务契约或权限后，检查实际使用方是否已纳入。预览只做计划，不启动浏览器、不推送、不部署。
 
 | 修改范围 | 自动化之外要确认的内容 |
@@ -123,6 +124,7 @@ npm run desktop:build -- -- --locked
 ```
 
 - [Tauri 配置](../../src-tauri/tauri.conf.json)在打包前再次校验 OCR 文件。默认生成 `src-tauri/target/release/aye.exe` 和同目录 `bundle/nsis/` 安装器。文件被占用时请使用者关闭对应实例，或设置独立 `CARGO_TARGET_DIR`，不强制结束现有应用。
+- `npm run verify` 通过后紧接着打包时，设置 `AYE_REUSE_FRONTEND=1` 再运行 `npm run desktop:build`。只有源码、资源、配置、环境变量、锁文件、工具链和现有 `dist/` 全部一致时才复用，见[前端构建脚本](../../scripts/frontend-build.mjs)。平时打包始终重新检查类型并构建，该记录不写入 `dist/`。
 - 验证启动窗口按工作区缩放和居中、1000 × 640 下限、标题栏拖动、双击、缩放、最小化、最大化、关闭与透明边缘；维护公告应在系统浏览器打开。账号联调用隔离配置，账本、备份、识别与跨页监听见[助手验收](../modules/fantasy.md#验收重点)。
 
 ## 发布约定

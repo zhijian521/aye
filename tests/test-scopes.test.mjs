@@ -6,7 +6,8 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 
-import { moduleById, moduleCatalog, moduleTests, playwrightGrep, selectChecks } from '../scripts/test-scopes.mjs'
+import { fingerprint, record, reusable } from '../scripts/frontend-build.mjs'
+import { jobOutputs, moduleById, moduleCatalog, moduleTests, playwrightGrep, selectChecks } from '../scripts/test-scopes.mjs'
 import { typeChecks } from '../scripts/typecheck.mjs'
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url))
@@ -411,7 +412,7 @@ test('docs and infrastructure select different gates and unknown paths fall back
   assert.equal(ocrWorker.windows, true)
   assert.equal(ocrWorker.server, false)
 
-  for (const path of ['.github/workflows/verify.yml', 'scripts/typecheck.mjs', 'scripts/test.mjs', 'scripts/test-scopes.mjs', 'scripts/module-catalog.mjs', 'scripts/module-info.mjs']) {
+  for (const path of ['.github/workflows/verify.yml', 'scripts/typecheck.mjs', 'scripts/frontend-build.mjs', 'scripts/test.mjs', 'scripts/test-scopes.mjs', 'scripts/module-catalog.mjs', 'scripts/module-info.mjs']) {
     const infrastructure = selectChecks([path])
     assert.equal(infrastructure.web, 'full', path)
     assert.equal(infrastructure.server && infrastructure.windows, true, path)
@@ -595,6 +596,80 @@ test('type caches isolate workbench settings, compiler versions and dependency u
     assert.equal(job.cache, undefined)
     assert.ok(!job.args.includes('--incremental'))
   }
+})
+
+test('the formal frontend build is reused only on request with identical inputs and an untouched dist', () => {
+  const create = () => {
+    const files = new Map(['index.html', 'pet.html', 'src/main.ts', 'src/app/App.vue', 'public/game/a.png', 'vite.config.ts',
+      'tsconfig.json', 'package.json', 'package-lock.json', '.env.example', 'dist/index.html',
+      ...['vite', '@vitejs/plugin-vue', 'vue', 'typescript', 'vue-tsc'].map(name => 'node_modules/' + name + '/package.json')]
+      .map(path => [path, path]))
+    const directories = new Set(['src', 'src/app', 'public', 'public/game'])
+    const inside = (path, name) => name.startsWith(path === '.' ? '' : path + '/')
+      && !name.slice(path === '.' ? 0 : path.length + 1).includes('/')
+    const output = { size: 10, mtimeMs: 20 }
+    return {
+      files, output,
+      exists: path => files.has(path) || directories.has(path),
+      isDirectory: path => directories.has(path),
+      list: path => [...files.keys(), ...directories].filter(name => inside(path, name)).map(name => name.slice(path === '.' ? 0 : path.length + 1)),
+      read: path => files.get(path), stat: () => output,
+      write: (path, value) => files.set(path, value),
+    }
+  }
+  const request = { AYE_REUSE_FRONTEND: '1' }
+  const build = io => { record(io, request); return reusable(io, request) }
+  const first = create()
+  const original = fingerprint(first)
+  assert.equal(fingerprint(first), original)
+  assert.equal(reusable(first, request), '', 'nothing is recorded before a successful build')
+
+  assert.ok(build(first), 'a recorded build can be reused on request')
+  assert.equal(reusable(first, {}), '', 'standalone desktop builds keep full checks')
+  assert.equal(reusable(first, { ...request, VITE_AYE_SERVICE_ORIGIN: 'https://example.test' }), '', 'build-time environment')
+  assert.equal(reusable(first, request, 'v1'), '', 'toolchain')
+
+  for (const path of ['src/main.ts', 'src/app/App.vue', 'public/game/a.png', 'package-lock.json', 'node_modules/vite/package.json']) {
+    const io = create()
+    assert.ok(build(io), path)
+    io.files.set(path, 'changed ' + path)
+    assert.equal(reusable(io, request), '', path)
+  }
+  const added = create()
+  assert.ok(build(added))
+  added.files.set('src/app/New.vue', 'new')
+  assert.equal(reusable(added, request), '', 'new files')
+  const envFile = create()
+  assert.ok(build(envFile))
+  envFile.files.set('.env.production', 'VITE_AYE_SERVICE_ORIGIN=https://example.test')
+  assert.equal(reusable(envFile, request), '', 'environment file')
+
+  const rebuilt = create()
+  assert.ok(build(rebuilt))
+  rebuilt.output.mtimeMs += 1
+  assert.equal(reusable(rebuilt, request), '', 'dist changed by another build')
+  const corrupted = create()
+  assert.ok(build(corrupted))
+  corrupted.files.set('node_modules/.cache/aye/frontend-build.json', '{')
+  assert.equal(reusable(corrupted, request), '', 'unreadable record')
+})
+
+test('CI job switches match the seven pull request situations', () => {
+  const none = { frontend: false, browser: false, server: false, windows: false }
+  const web = { ...none, frontend: true, browser: true }
+  for (const [situation, paths, expected] of [
+    ['纯文档', ['docs/modules/agent.md', 'AGENTS.md'], none],
+    ['单一页面', ['src/features/agent/ComposerChoices.vue'], web],
+    ['混合用例', ['tests/workbench-home.spec.ts', 'tests/account.spec.ts'], web],
+    ['跨端契约', ['src/contracts/habits.ts'], { ...web, server: true }],
+    ['原生权限', ['src-tauri/src/agent/projects/work/permissions.rs'], { ...web, windows: true }],
+    ['未知路径', ['src/features/new-page/App.vue'], { ...web, server: true, windows: true }],
+    ['比较失败后的占位路径', ['无法确定的 Git 改动范围'], { ...web, server: true, windows: true }],
+  ]) {
+    const plan = selectChecks(paths, [], ['ui'])
+    assert.deepEqual(jobOutputs(plan), expected, situation)
+  }
+  assert.equal(selectChecks(['docs/modules/agent.md'], [], ['ui']).level, 'L0')
 })
 
 test('a failed quick check reports timing and propagates a nonzero exit code', () => {

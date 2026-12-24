@@ -95,7 +95,7 @@ const rules = [
   [/^tests\/localization\.spec\.ts$/, ['web:full']],
   [/^tests\/fixtures\/home\.ts$/, ['web:home', 'web:account.service', 'web:home-notes', 'web:bookmarks']],
   [/^tests\/theme\.spec\.ts$/, ['web:settings', 'web:agent', 'web:components', 'web:home', 'web:notes']],
-  [/^\.github\/workflows\/|^scripts\/(?:typecheck|test(?:-scopes)?|module-(?:catalog|info))\.mjs$|^tests\/test-scopes\.test\.mjs$/, fullChecks],
+  [/^\.github\/workflows\/|^scripts\/(?:typecheck|frontend-build|test(?:-scopes)?|module-(?:catalog|info))\.mjs$|^tests\/test-scopes\.test\.mjs$/, fullChecks],
   [/^tests\/(architecture\.test\.mjs|localization\.test\.mjs|tsconfig\.workbench\.json)$/, ['source']],
   [/^tests\/package(?:-consumer\.ts|\.test\.mjs)$|^tests\/tsconfig\.json$|^vite\.lib\.config\.ts$|^style\.css\.d\.ts$/, ['package']],
   [/^tests\/workbench\.spec\.ts$/, ['web:shell']],
@@ -167,6 +167,12 @@ export function selectChecks(paths, modules = [], tasks = []) {
     windows: selected.has('windows'),
   }
   return { ...plan, level: suggestedLevel(plan) }
+}
+
+// CI jobs read these four switches, so any browser, source or package plan keeps the frontend job.
+export function jobOutputs({ web, source, package: componentPackage, server, windows }) {
+  const browser = web.length > 0
+  return { frontend: browser || source || componentPackage, browser, server, windows }
 }
 
 function suggestedLevel(plan) {

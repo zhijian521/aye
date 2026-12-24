@@ -3,7 +3,7 @@ import { appendFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-import { moduleTests, playwrightGrep, selectChecks, taskTypes } from './test-scopes.mjs'
+import { jobOutputs, moduleTests, playwrightGrep, selectChecks, taskTypes } from './test-scopes.mjs'
 import { typeChecks } from './typecheck.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -97,12 +97,11 @@ function manualChecks({ web, tasks, reasons, windows, server }) {
   if (notes.length) console.log('人工复核 · ' + notes.join('。') + '。')
 }
 
-function writeGitHubOutputs({ web, source, package: componentPackage, server, windows }) {
+function writeGitHubOutputs(plan) {
   const path = process.env.GITHUB_OUTPUT
   if (!path) throw new Error('缺少 GITHUB_OUTPUT')
-  const browser = web.length > 0
-  const frontend = browser || source || componentPackage
-  appendFileSync(path, `frontend=${frontend}\nbrowser=${browser}\nserver=${server}\nwindows=${windows}\n`)
+  const outputs = jobOutputs(plan)
+  appendFileSync(path, Object.entries(outputs).map(([name, value]) => `${name}=${value}`).join('\n') + '\n')
 }
 
 function checkChanged({ base, list, 'dry-run': dryRun, 'github-output': githubOutput, 'frontend-only': frontendOnly, production, task, module }) {
@@ -146,7 +145,8 @@ function checkChanged({ base, list, 'dry-run': dryRun, 'github-output': githubOu
     const manifest = ['--manifest-path', 'src-tauri/Cargo.toml']
     stage('Rust 格式', () => run('cargo', ['fmt', ...manifest, '--', '--check']))
     if (process.platform !== 'win32') throw new Error('请在 Windows 或 CI 补跑原生回归')
-    stage('正式前端构建', () => run(process.execPath, ['node_modules/vite/bin/vite.js', 'build']))
+    // Source checks ran earlier in this run only when the plan asked for them.
+    stage('正式前端构建', () => run(process.execPath, ['scripts/frontend-build.mjs', ...(web === 'full' || source ? ['--typechecked'] : [])]))
     stage('Windows 原生测试', () => run('cargo', ['test', ...manifest, '--release', '--locked']))
   }
 }

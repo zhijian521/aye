@@ -1056,6 +1056,18 @@ test('the format check rewrites sources with Prettier and leaves ignored files a
     }
 })
 
+test('ignored reformat commits are recorded as full hashes', () => {
+    // git 只接受完整的 40 位提交号，缩写或带说明的行会让 git blame 直接报错。
+    const recorded = readFileSync(resolve(repositoryRoot, '.git-blame-ignore-revs'), 'utf8')
+        .split('\n')
+        .filter((line) => line.trim() && !line.startsWith('#'))
+    assert.ok(recorded.length > 0)
+    assert.deepEqual(
+        recorded.filter((hash) => !/^[0-9a-f]{40}$/.test(hash)),
+        [],
+    )
+})
+
 test('logic tests run without a browser and stay registered with their modules', () => {
     const specs = readdirSync(resolve(repositoryRoot, 'tests')).filter((file) => file.endsWith('.spec.ts'))
     const tagged = specs

@@ -1,3 +1,5 @@
 # 整仓库重排的提交。查看逐行历史时跳过这些提交：
 #   git config blame.ignoreRevsFile .git-blame-ignore-revs
-6315c5c style: 全仓库按四空格风格统一格式，模板多语句事件改为具名函数
+# 每行只写提交号，说明放在以 # 开头的注释里。
+# style: 全仓库按四空格风格统一格式，模板多语句事件改为具名函数
+6315c5c4ffb47bcbd78afe92c83cc32a84ef3aee

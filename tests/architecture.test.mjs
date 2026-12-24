@@ -111,3 +111,27 @@ test('the app and component package do not depend on a separate icon library', a
   const packages = Object.keys(lock.packages).map(path => path.split('node_modules/').at(-1))
   assert.deepEqual(packages.filter(name => externalIconLibrary.test(name)), [])
 })
+
+// 与 docs/standards/architecture.md 的体量上限保持一致。
+test('features and source files stay within the size budgets in the architecture guide', async () => {
+  const count = async path => (await readFile(path, 'utf8')).split('\n').length
+  const within = async (dir, pattern) => (await readdir(dir, { recursive: true }))
+    .map(path => join(dir, path)).filter(path => pattern.test(path.split(sep).join('/')))
+  const sizes = []
+  for (const entry of await readdir(join(src, 'features'), { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      const files = await within(join(src, 'features', entry.name), /\.(vue|ts)$/)
+      sizes.push([`src/features/${entry.name}`, 20000, (await Promise.all(files.map(count))).reduce((sum, size) => sum + size, 0)])
+    }
+  }
+  for (const [dir, pattern, limit] of [
+    [src, /\.(vue|ts|css)$/, 1000],
+    [join(root, 'src-tauri', 'src'), /\.rs$/, 1500],
+  ]) {
+    for (const path of await within(dir, pattern)) {
+      if (/\/tests\.rs$|\/tests\//.test(path.split(sep).join('/'))) continue
+      sizes.push([relative(root, path).split(sep).join('/'), limit, await count(path)])
+    }
+  }
+  assert.deepEqual(sizes.filter(([, limit, size]) => size > limit).map(([path, limit, size]) => `${path}: ${size} 行，上限 ${limit}`), [])
+})

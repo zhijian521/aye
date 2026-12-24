@@ -6,12 +6,12 @@ import { listenPetReminders, setPetReminder } from '../desktop/pet'
 import type { PetNotice, PetNoticeEvent } from '../desktop/pet'
 import type { ReminderItem, Reminders } from '../features/reminders/reminders'
 import { clock } from '../features/reminders/schedule'
-import { speakAssistantText, type Alarms } from '../features/fantasy-assistant/tools/alarms'
+import { speakAssistantText } from '../features/fantasy-assistant/tools/alarms'
 
 const duration = 30_000
 type Pending = { notice: PetNotice; item?: ReminderItem }
 
-export function reminderNotices(center: Reminders, game: Alarms, desktop: boolean, pet?: Ref<boolean>) {
+export function reminderNotices(center: Reminders, desktop: boolean, pet?: Ref<boolean>) {
     const messages = createMessageQueue()
     const pending: Pending[] = []
     let current: Pending | undefined
@@ -122,7 +122,7 @@ export function reminderNotices(center: Reminders, game: Alarms, desktop: boolea
         }
         const options = center.prefs.value
         const text = t('shell.alarmNotice', { names: title })
-        if (item && (item.game ? game.voiceEnabled.value : options.voice)) speakAssistantText(text)
+        if (item && options.voice) speakAssistantText(text)
         if (pet?.value && listening) {
             pending.push({ notice, item })
             advance()

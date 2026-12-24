@@ -26,7 +26,7 @@ export interface HomeLauncher {
 export const shortcutLimit = 8
 const shortcutKey = 'aye.home.shortcuts'
 
-export function readShortcuts(allowed: string[]) {
+export function readShortcuts(allowed: string[], defaults = allowed.slice(0, shortcutLimit)) {
     try {
         const ids: unknown = JSON.parse(localStorage.getItem(shortcutKey) ?? 'null')
         if (Array.isArray(ids)) {
@@ -36,7 +36,7 @@ export function readShortcuts(allowed: string[]) {
     } catch {
         /* Keep defaults when device preferences are unavailable. */
     }
-    return allowed.slice(0, 4)
+    return defaults.slice(0, shortcutLimit)
 }
 
 export function saveShortcuts(ids: string[]) {

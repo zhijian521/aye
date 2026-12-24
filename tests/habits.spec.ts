@@ -5,7 +5,7 @@ import type { HabitCloudChange } from '../src/contracts/habits'
 import { applyHabitDelta, type HabitDeltaBoard } from '../src/features/project-todos/habits/habit-delta'
 
 async function newHabit(page: Page, title: string, period: string, unit: string, target: string) {
-    const trigger = page.getByRole('button', { name: '新增习惯', exact: true })
+    const trigger = page.getByRole('button', { name: '新增习惯', exact: true }).first()
     await expect(trigger).toBeEnabled()
     await trigger.press('Enter')
     const dialog = page.getByRole('dialog', { name: '新增习惯' })
@@ -27,7 +27,9 @@ test('tracks daily minutes, weekly counts and monthly counts across local calend
     await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
     await page.getByRole('radio', { name: '习惯', exact: true }).press('Space')
     const manager = page.getByRole('region', { name: '习惯目标' })
-    await expect(manager.locator('.empty-state')).toHaveText('暂无习惯')
+    await expect(manager.locator('.empty-state .empty-title')).toHaveText('暂无习惯')
+    // 空状态里直接提供「新增习惯」。
+    await expect(manager.locator('.empty-state').getByRole('button', { name: '新增习惯', exact: true })).toBeEnabled()
     await expect(manager.getByRole('heading', { name: '周期目标', exact: true })).toHaveCount(0)
     await expect(manager.getByText('仅本机保存', { exact: true })).toHaveCount(0)
 
@@ -158,7 +160,7 @@ test('shows shared habits in today and previews the next seven days without futu
     await view('今天')
     const today = page.getByRole('region', { name: '今日习惯' })
     await expect(today.getByRole('article')).toHaveCount(3)
-    await page.getByRole('button', { name: '新增待办', exact: true }).press('Enter')
+    await page.getByRole('button', { name: '新增待办', exact: true }).first().press('Enter')
     const capture = page.getByRole('textbox', { name: '任务标题' })
     await capture.fill('整理本周工作')
     await capture.press('Control+Enter')
@@ -298,7 +300,7 @@ test('confirms deletion in the habit editor and restores focus in a narrow windo
     await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
     const view = page.getByRole('radio', { name: '习惯', exact: true })
     await view.press('Space')
-    const create = page.getByRole('button', { name: '新增习惯', exact: true })
+    const create = page.getByRole('button', { name: '新增习惯', exact: true }).first()
     await create.press('Enter')
     const newDialog = page.getByRole('dialog', { name: '新增习惯' })
     await expect(newDialog.getByRole('button', { name: '删除习惯' })).toHaveCount(0)
@@ -814,7 +816,7 @@ test('the habit editor shares the task dialog layout', async ({ page }) => {
     await page.goto('/')
     await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
     await page.getByRole('radio', { name: '习惯', exact: true }).press('Space')
-    await page.getByRole('button', { name: '新增习惯', exact: true }).press('Enter')
+    await page.getByRole('button', { name: '新增习惯', exact: true }).first().press('Enter')
     const dialog = page.getByRole('dialog', { name: '新增习惯' })
     const name = dialog.getByLabel('习惯名称')
     await expect(name).toBeFocused()

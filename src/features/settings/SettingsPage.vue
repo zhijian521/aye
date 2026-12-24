@@ -6,12 +6,12 @@ import type { DesktopPet } from './desktop-pet'
 import SearchEngineSettings from './SearchEngineSettings.vue'
 import ThemeSettings from './ThemeSettings.vue'
 
-defineProps<{ description: string; pet?: DesktopPet; petIcon?: string }>()
+defineProps<{ pet?: DesktopPet; petIcon?: string }>()
 </script>
 
 <template>
     <div class="general-settings">
-        <PageHeading :title="t('settings.general')" :description="description" />
+        <PageHeading :title="t('settings.general')" />
         <LanguageSettings />
         <SurfacePanel v-if="pet" as="section" variant="raised" aria-labelledby="pet-settings-title">
             <SectionHeader

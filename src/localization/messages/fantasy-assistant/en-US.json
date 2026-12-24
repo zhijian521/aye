@@ -623,7 +623,7 @@
     "fantasy.goals.badManual": "Enter a unit and a positive amount with up to two decimals.",
     "fantasy.goals.badCombo": "Choose a character, distinct stats and valid targets.",
     "fantasy.goals.badTarget": "Choose a character and stat, then enter a positive integer within range.",
-    "fantasy.goals.create": "New goal",
+    "fantasy.goals.create": "Add goal",
     "fantasy.goals.name": "Goal name",
     "fantasy.goals.source": "Progress source",
     "fantasy.goals.items": "Combined items",

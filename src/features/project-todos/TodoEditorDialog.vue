@@ -882,7 +882,7 @@ async function moveTask(offset: MoveOffset) {
                     :form="formId"
                     :disabled="!editor.title.trim()"
                     :aria-disabled="busy"
-                    >{{ editor.type === 'new' ? t('todos.createProject') : t('common.save') }}</Button
+                    >{{ t('common.save') }}</Button
                 >
             </div>
         </template>

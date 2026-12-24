@@ -38,8 +38,8 @@ test(
             '<DT><A HREF="chrome://settings/">浏览器设置</A></DL><p></DL><p></DL><p></DL><p>',
         ].join('\n')
         async function importHtml() {
-            await panel.getByRole('button', { name: '添加书签' }).press('Enter')
-            const addDialog = page.getByRole('dialog', { name: '添加书签' })
+            await panel.getByRole('button', { name: '新增书签' }).press('Enter')
+            const addDialog = page.getByRole('dialog', { name: '新增书签' })
             await addDialog.getByRole('button', { name: '导入 HTML' }).press('Enter')
             const dialog = page.getByRole('dialog', { name: '导入 HTML 书签' })
             await dialog.getByLabel('HTML 书签文件').setInputFiles({
@@ -95,9 +95,9 @@ test(
         await page.keyboard.press('ArrowDown')
         await expect(menu.getByRole('menuitem', { name: '删除书签' })).toBeFocused()
         await page.keyboard.press('Home')
-        await expect(menu.getByRole('menuitem', { name: '编辑书签' })).toBeFocused()
-        await menu.getByRole('menuitem', { name: '编辑书签' }).press('Enter')
-        const editDialog = page.getByRole('dialog', { name: '编辑书签' })
+        await expect(menu.getByRole('menuitem', { name: '修改书签' })).toBeFocused()
+        await menu.getByRole('menuitem', { name: '修改书签' }).press('Enter')
+        const editDialog = page.getByRole('dialog', { name: '修改书签' })
         const editedTitle = '常用开发文档'
         await editDialog.getByRole('textbox', { name: '书签名称' }).fill(editedTitle)
         await editDialog.getByRole('button', { name: '保存', exact: true }).press('Enter')
@@ -253,8 +253,8 @@ test(
             await page.getByRole('button', { name: '工作台', exact: true }).press('Enter')
             await expect(sort).toBeVisible()
             await sort.click({ button: 'right' })
-            await page.getByRole('menuitem', { name: '编辑书签' }).press('Enter')
-            const edit = page.getByRole('dialog', { name: '编辑书签' })
+            await page.getByRole('menuitem', { name: '修改书签' }).press('Enter')
+            const edit = page.getByRole('dialog', { name: '修改书签' })
             await edit.getByRole('textbox', { name: '书签名称' }).fill('退出后改名')
             await edit.getByRole('button', { name: '保存', exact: true }).press('Enter')
             const renamed = bookmarks(page).getByRole('button', { name: '退出后改名', exact: true })
@@ -375,8 +375,8 @@ test(
             .press('Enter')
 
         await staged.click({ button: 'right' })
-        await page.getByRole('menuitem', { name: '编辑书签' }).press('Enter')
-        const edit = page.getByRole('dialog', { name: '编辑书签' })
+        await page.getByRole('menuitem', { name: '修改书签' }).press('Enter')
+        const edit = page.getByRole('dialog', { name: '修改书签' })
         await edit.getByRole('textbox', { name: '书签名称' }).fill('改名后的书签')
         await edit.getByRole('button', { name: '保存', exact: true }).press('Enter')
         await expect(edited).toBeVisible()

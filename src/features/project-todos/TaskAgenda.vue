@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import ReminderTime from '../../shared/ReminderTime.vue'
 import { t } from '../../localization'
-import { CalendarPlusIcon, CalendarScheduleIcon } from '../../ui/icons'
+import { CalendarPlusIcon, CalendarScheduleIcon, ChecklistIcon } from '../../ui/icons'
 import { computed, nextTick, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
-import { Checkbox, EmptyState, IconButton, SurfacePanel, vTooltip } from '../../ui'
+import { Button, Checkbox, EmptyState, IconButton, SurfacePanel, vTooltip } from '../../ui'
 import TaskDeleteButton from './TaskDeleteButton.vue'
 import TaskDates from './TaskDates.vue'
 import TodoCardGrid from './TodoCardGrid.vue'
@@ -30,6 +30,7 @@ const emit = defineEmits<{
     openTask: [project: TodoProject, task: ProjectTask]
     deleteTask: [project: TodoProject, task: ProjectTask]
     returnFocus: []
+    create: []
 }>()
 const agenda = useTemplateRef<HTMLElement>('agenda')
 const now = useTaskClock()
@@ -175,7 +176,15 @@ defineExpose({ focusTask })
 
 <template>
     <div ref="agenda" class="task-agenda">
-        <EmptyState v-if="!sections.length" :title="t(emptyTitleKeys[view])" />
+        <SurfacePanel v-if="!sections.length" class="agenda-empty" variant="raised">
+            <EmptyState variant="page" :icon="ChecklistIcon" :title="t(emptyTitleKeys[view])">
+                <template #actions>
+                    <Button size="sm" variant="primary" :disabled="busy" @click="emit('create')">{{
+                        t('todos.addTask')
+                    }}</Button>
+                </template>
+            </EmptyState>
+        </SurfacePanel>
         <section v-for="section in sections" :key="section.id" class="agenda-section" :aria-label="section.label">
             <header class="agenda-section-header">
                 <h2>{{ section.label }}</h2>
@@ -279,6 +288,13 @@ defineExpose({ focusTask })
 }
 .task-agenda {
     gap: 16px;
+}
+.task-agenda:has(.agenda-empty) {
+    align-content: stretch;
+}
+.agenda-empty {
+    display: grid;
+    align-content: center;
 }
 .agenda-section-header {
     display: flex;

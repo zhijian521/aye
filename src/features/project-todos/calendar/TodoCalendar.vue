@@ -352,7 +352,7 @@ function manageReminder(id: string) {
         >
             <span class="calendar-announcement" role="status">{{ moveAnnouncement }}</span>
             <!-- 标题行：从左到右是日期和「今天」、显示闹钟、月周切换、左右切换。 -->
-            <PageHeading class="calendar-heading" :title="title" :description="t('calendar.description')">
+            <PageHeading class="calendar-heading" :title="title">
                 <template #actions>
                     <div class="period-summary">
                         <h2 aria-live="polite" class="calendar-period" :title="periodLabel">{{ periodLabel }}</h2>

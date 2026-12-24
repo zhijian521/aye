@@ -74,7 +74,13 @@ const groups = computed(() => [
     ...props.shortcutGroups,
 ])
 const available = computed(() => groups.value.flatMap((group) => group.items))
-const shortcutIds = ref(readShortcuts(available.value.map((item) => item.id)))
+// 默认只放「常用」里的操作入口，页面入口由用户按需添加。
+const shortcutIds = ref(
+    readShortcuts(
+        available.value.map((item) => item.id),
+        props.destinations.map((item) => item.id),
+    ),
+)
 const shortcuts = computed(() => shortcutIds.value.flatMap((id) => available.value.filter((item) => item.id === id)))
 const editing = ref(false)
 const selection = ref<string[]>([])
@@ -408,8 +414,8 @@ function editShortcuts() {
                                 class="item-action"
                                 type="button"
                                 v-tooltip="sorting ? undefined : item.label"
-                                :aria-label="t('home.openShortcut', { name: item.label })"
-                                @click="emit('navigate', item.id)"
+                                :aria-label="item.run ? item.label : t('home.openShortcut', { name: item.label })"
+                                @click="item.run ? item.run() : emit('navigate', item.id)"
                             >
                                 <span class="item-mark tile-face" :data-tone="available.indexOf(item) % 4"
                                     ><component :is="item.icon ?? ArrowRightIcon"

@@ -64,9 +64,9 @@ export async function checkHomeRows(page: Page, list: Locator) {
 }
 
 export async function addBookmark(page: Page, title: string) {
-    const opener = bookmarks(page).getByRole('button', { name: '添加书签' })
+    const opener = bookmarks(page).getByRole('button', { name: '新增书签' })
     await opener.press('Enter')
-    const dialog = page.getByRole('dialog', { name: '添加书签' })
+    const dialog = page.getByRole('dialog', { name: '新增书签' })
     const name = dialog.getByRole('textbox', { name: '书签名称' })
     await expect(dialog).toBeVisible()
     await expect(name).toBeFocused()

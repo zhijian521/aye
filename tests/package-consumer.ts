@@ -305,8 +305,8 @@ export const examples = [
     h(IconButton, { label: '源码', icon: ZhijianIcons.CodeIcon }),
     h(IconButton, { label: '重命名', icon: ZhijianIcons.PencilIcon }),
     h(IconButton, { label: '更多操作', icon: ZhijianIcons.MoreHorizontalIcon }),
-    h(IconButton, { label: '新建文档', icon: ZhijianIcons.FilePlusIcon }),
-    h(IconButton, { label: '新建文件夹', icon: ZhijianIcons.FolderPlusIcon }),
+    h(IconButton, { label: '新增文档', icon: ZhijianIcons.FilePlusIcon }),
+    h(IconButton, { label: '新增文件夹', icon: ZhijianIcons.FolderPlusIcon }),
     h(
         RailFlyout,
         { menu: flyout, onSelect: (id: string) => id },

@@ -5,6 +5,7 @@ import { createProjectTodoId } from '../local-project-todos'
 import { t } from '../../../localization'
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
 
+import { TargetIcon } from '../../../ui/icons'
 import {
     Button,
     Checkbox,
@@ -14,6 +15,7 @@ import {
     InlineNotice,
     LoadingState,
     SelectField,
+    SurfacePanel,
     TextareaField,
     TextField,
 } from '../../../ui'
@@ -234,7 +236,15 @@ async function submit() {
                 ><Button size="sm" @click="sync.refresh()">{{ t('common.reload') }}</Button></template
             >
         </InlineNotice>
-        <EmptyState v-else-if="!visibleHabits.length" :title="t('habits.empty')" />
+        <SurfacePanel v-else-if="!visibleHabits.length" variant="raised">
+            <EmptyState variant="page" :icon="TargetIcon" :title="t('habits.empty')">
+                <template v-if="managing" #actions>
+                    <Button size="sm" variant="primary" :disabled="!canCreate" @click="createGoal()">{{
+                        t('habits.add')
+                    }}</Button>
+                </template>
+            </EmptyState>
+        </SurfacePanel>
         <TodoCardGrid v-else class="habit-grid">
             <HabitCard
                 v-for="habit in visibleHabits"

@@ -5,7 +5,6 @@
     "calendar.completionLabel": "Task completion: {title}",
     "calendar.count": "{count} item | {count} items",
     "calendar.dayTasks": "Tasks for this date",
-    "calendar.description": "See scheduled tasks, Chinese holidays, and solar terms",
     "calendar.dragCancel": "Rescheduling canceled.",
     "calendar.dragDate": "Target date: {date}.",
     "calendar.dragDrop": "Dropped task.",

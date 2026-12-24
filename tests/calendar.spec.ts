@@ -17,7 +17,8 @@ test(
         const calendar = page.getByRole('region', { name: '个人日历' })
         const day = (date: string) => calendar.locator(`[data-day="${date}"]`)
         await expect(page.getByRole('heading', { name: '日历', exact: true, level: 1 })).toBeVisible()
-        await expect(page.getByText('查看待办计划、节假日与节气')).toBeVisible()
+        // 标题行不放说明文字，把宽度留给右侧的操作按钮。
+        await expect(page.locator('.calendar-heading .heading-description')).toHaveCount(0)
         await expect(calendar.getByRole('heading', { name: '2026年12月' })).toBeVisible()
         await expect(day('2026-12-08')).toHaveAttribute('aria-current', 'date')
         await expect(day('2026-12-08')).toHaveAttribute('aria-pressed', 'true')
@@ -476,7 +477,7 @@ test(
         await expect(toolbar.getByRole('button', { name: '今天', exact: true })).toBeVisible()
         const panel = calendar.locator('.calendar-board')
         const nav = page.getByRole('navigation', { name: '工作台二级导航' })
-        await expect(nav.getByRole('button')).toHaveText(['首页', '日历', '待办清单', '笔记文档', '闹钟提醒'])
+        await expect(nav.getByRole('button')).toHaveText(['首页', '日历', '待办清单', '闹钟提醒', '笔记文档'])
         expect((await panel.boundingBox())!.width).toBeCloseTo((await calendar.boundingBox())!.width, 0)
         // 标题行从左到右依次是日期和「今天」、显示闹钟、月周切换、左右切换，并且与标题同行。
         const summary = calendar.locator('.period-summary')

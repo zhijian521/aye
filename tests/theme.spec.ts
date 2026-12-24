@@ -293,7 +293,7 @@ test(
         await page.emulateMedia({ reducedMotion: 'reduce' })
         await page.goto('/')
         await page.getByRole('button', { name: '笔记文档', exact: true }).click()
-        await page.getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新建文档' }).click()
+        await page.getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新增文档' }).click()
         const editor = page.locator('.cm-content')
         await editor.fill('## 开发计划\n\n- 优化笔记选区\n- 检查 **标题** 与正文')
         const range = page.locator('.cm-selectionBackground').first()
@@ -522,8 +522,8 @@ test(
         await expect(page.locator('.workbench')).toHaveClass(/is-desktop/)
         await expect(page.locator('html')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
         await expect(page.locator('.workbench')).toHaveCSS('background-image', 'none')
-        await page.getByRole('button', { name: '添加书签' }).click()
-        const dialog = page.getByRole('dialog', { name: '添加书签' })
+        await page.getByRole('button', { name: '新增书签' }).click()
+        const dialog = page.getByRole('dialog', { name: '新增书签' })
         await expect(dialog).toHaveCSS('background-color', 'rgb(48, 58, 58)')
         await dialog.getByRole('textbox', { name: '书签名称' }).fill('换肤测试书签')
         await dialog.getByRole('textbox', { name: '书签网址' }).fill('https://example.com')
@@ -531,7 +531,7 @@ test(
         await page.getByRole('button', { name: '换肤测试书签' }).press('Shift+F10')
         const menu = page.getByRole('menu', { name: '书签操作' })
         await expect(menu).toHaveCSS('background-color', 'rgb(48, 58, 58)')
-        await expect(menu.getByRole('menuitem', { name: '编辑书签' })).toBeFocused()
+        await expect(menu.getByRole('menuitem', { name: '修改书签' })).toBeFocused()
     },
 )
 

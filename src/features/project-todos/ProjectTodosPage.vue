@@ -478,6 +478,7 @@ function focusBoard() {
                     :save="saveFromList"
                     @open-task="(project, task) => editorDialog?.openTask(project, task)"
                     @delete-task="requestRemoval"
+                    @create="createForView"
                     @return-focus="focusSelectedView"
                 />
                 <ProjectBoardView
@@ -489,6 +490,7 @@ function focusBoard() {
                     :messages="messages"
                     :save="save"
                     @add="editorDialog?.showProject($event)"
+                    @create-project="editorDialog?.newProject()"
                     @edit="editorDialog?.openProject($event)"
                     @remove="requestProjectRemoval"
                     @open-task="(project, task) => editorDialog?.openTask(project, task)"

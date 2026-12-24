@@ -623,7 +623,7 @@
     "fantasy.goals.badManual": "请填写单位和大于零、最多两位小数的目标值。",
     "fantasy.goals.badCombo": "请选择角色、不同的养成项目及有效目标值。",
     "fantasy.goals.badTarget": "请选择参与角色及有效项目，并填写范围内的正整数目标。",
-    "fantasy.goals.create": "新建目标",
+    "fantasy.goals.create": "新增目标",
     "fantasy.goals.name": "目标名称",
     "fantasy.goals.source": "进度来源",
     "fantasy.goals.items": "组合项目",

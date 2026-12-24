@@ -5,7 +5,6 @@
     "calendar.completionLabel": "待办完成状态：{title}",
     "calendar.count": "{count} 项",
     "calendar.dayTasks": "日期待办",
-    "calendar.description": "查看待办计划、节假日与节气",
     "calendar.dragCancel": "已取消调整日期。",
     "calendar.dragDate": "目标日期：{date}。",
     "calendar.dragDrop": "已放下待办。",

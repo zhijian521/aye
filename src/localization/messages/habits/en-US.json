@@ -2,7 +2,7 @@
     "habits.accountChanged": "The account changed. Check your habits and try again.",
     "habits.achieved": "Goal reached",
     "habits.actualMinutes": "Minutes spent",
-    "habits.add": "New habit",
+    "habits.add": "Add habit",
     "habits.amount.minutes": "{count} minute | {count} minutes",
     "habits.amount.times": "{count} time | {count} times",
     "habits.concurrentUpdate": "Another window is still updating habits. Sync will retry automatically.",

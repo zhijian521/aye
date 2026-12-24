@@ -49,7 +49,7 @@ import { createBookmarkIconLoader } from '../features/workbench/bookmark-icons'
 import { readSearchEngine, setSearchEngine } from '../features/settings/search-preferences'
 import { dismissMessageLabel, t } from '../localization'
 import { EmptyState, LoadingState, MessageHost, ZhijianIcons } from '../ui'
-import type { NavigationGroup, NavigationItem, ShortcutItem } from '../ui'
+import type { NavigationGroup, NavigationItem } from '../ui'
 import brandMark from './brand.svg'
 import FantasyAssistantIcon from './FantasyAssistantIcon.vue'
 
@@ -57,7 +57,6 @@ export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
     description: string
     entry: 'rail' | 'settings' | 'hidden'
     entryLabel?: string
-    homeOrder?: number
     desktopKey?: string
     available?: () => boolean
     sidebar: {
@@ -85,7 +84,6 @@ interface PageContentContext {
     label: string
     description: string
     displayName?: string
-    homeDestinations: readonly ShortcutItem[]
     openExternal?: (url: string) => Promise<void>
 }
 
@@ -813,6 +811,16 @@ export function createWorkspacePages({
     const recentNotes = computed(() =>
         notesWorkspace.live.value.filter((item) => item.kind === 'document').sort((a, b) => b.updatedAt - a.updatedAt),
     )
+    // 首页「新增笔记」：在根目录新建一篇空白文档并打开。
+    async function openNewNote() {
+        if (!notesWorkspace) return
+        const session = account.sessionId.value
+        const space = workspace?.current.value
+        const entry = await notesWorkspace.create('document', '', null, '', false)
+        if (session !== account.sessionId.value || space !== workspace?.current.value) return
+        navigate('home', notesItem.id)
+        notesWorkspace.show(entry)
+    }
     function openNote(id?: string) {
         const entry = id ? notesWorkspace.byId.value.get(id) : undefined
         if (entry) notesWorkspace.show(entry)
@@ -927,21 +935,15 @@ export function createWorkspacePages({
                 groups: [
                     {
                         get label() {
-                            return t('nav.workbench')
+                            return t('nav.schedule')
                         },
-                        items: [homeItem],
+                        items: [homeItem, calendarItem, projectListItem, reminderItem],
                     },
                     {
                         get label() {
-                            return t('nav.everyday')
+                            return t('nav.records')
                         },
-                        items: [calendarItem, projectListItem, notesItem],
-                    },
-                    {
-                        get label() {
-                            return t('reminders.group')
-                        },
-                        items: [reminderItem],
+                        items: [notesItem],
                     },
                 ],
                 renderFooter: (done) =>
@@ -956,7 +958,7 @@ export function createWorkspacePages({
                     }),
             },
             subpage: { selected: homePage, resetOnEntry: homeItem.id },
-            content: ({ label, homeDestinations, openExternal, displayName }) => {
+            content: ({ label, openExternal, displayName }) => {
                 if (homePage.value === reminderItem.id)
                     return h(ReminderPage, {
                         reminders,
@@ -990,7 +992,35 @@ export function createWorkspacePages({
                     {
                         ref: dashboard,
                         key: workspace?.current.value?.lease,
-                        destinations: [calendarItem, ...homeDestinations, projectListItem, notesItem, reminderItem],
+                        // 常用入口是操作而不是页面：工作台的页面在侧栏都能一步到达。
+                        destinations: [
+                            {
+                                id: 'action-task',
+                                get label() {
+                                    return t('home.addTask')
+                                },
+                                icon: ZhijianIcons.ChecklistIcon,
+                                run: () => openHomeTodo('today'),
+                            },
+                            {
+                                id: 'action-note',
+                                get label() {
+                                    return t('notes.newDoc')
+                                },
+                                icon: ZhijianIcons.FilePlusIcon,
+                                run: () => void openNewNote(),
+                            },
+                            {
+                                id: 'action-alarm',
+                                get label() {
+                                    return t('fantasy.alarms.add')
+                                },
+                                icon: ZhijianIcons.AlarmClockIcon,
+                                run: () => {
+                                    reminders.editor.value = { quick: true }
+                                },
+                            },
+                        ],
                         shortcutGroups,
                         displayName,
                         openExternal,
@@ -1093,7 +1123,6 @@ export function createWorkspacePages({
             get entryLabel() {
                 return t('nav.fantasy')
             },
-            homeOrder: 0,
             get description() {
                 return t('nav.fantasyDescription')
             },
@@ -1219,7 +1248,6 @@ export function createWorkspacePages({
             icon: ZhijianIcons.AgentIcon,
             entry: 'rail',
             entryLabel: 'Agent',
-            homeOrder: 2,
             get description() {
                 return t('nav.agentDescription')
             },
@@ -1348,7 +1376,6 @@ export function createWorkspacePages({
             get entryLabel() {
                 return t('nav.settings')
             },
-            homeOrder: 3,
             get description() {
                 return t('nav.settingsDescription')
             },
@@ -1375,11 +1402,11 @@ export function createWorkspacePages({
                 ],
             },
             subpage: { selected: preferences, resetOnEntry: generalItem.id },
-            content: ({ description }) => {
+            content: () => {
                 if (preferences.value === accountSettingsId) return accountSettings()
                 return h(
                     SettingsPage,
-                    { description, pet, petIcon: brandMark },
+                    { pet, petIcon: brandMark },
                     {
                         default: () => [
                             serviceSettings(workspace ? notesWorkspace.checkBeforeServiceChange : undefined),
@@ -1409,10 +1436,6 @@ export function createWorkspacePages({
             .map(({ link }) => link),
     )
     const settingsItem = entries.find(({ page: { entry } }) => entry === 'settings')?.link
-    const homeDestinations = entries
-        .flatMap(({ page: { homeOrder }, link }) => (homeOrder === undefined ? [] : [{ homeOrder, link }]))
-        .sort((a, b) => a.homeOrder - b.homeOrder)
-        .map(({ link }) => link)
 
     const desktopShortcuts = new Map(
         entries.flatMap(({ page: { desktopKey }, link }) => (desktopKey ? [[desktopKey, link.id]] : [])),
@@ -1482,7 +1505,6 @@ export function createWorkspacePages({
         petActions,
         railItems,
         settingsItem,
-        homeDestinations,
         desktopShortcuts,
         isPageId,
         notesActive,

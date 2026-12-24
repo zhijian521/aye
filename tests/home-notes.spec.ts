@@ -188,7 +188,7 @@ test(
     async ({ page, context }) => {
         await page.goto('/')
         await navigation(page).getByRole('button', { name: '笔记文档' }).press('Enter')
-        await page.getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新建文档' }).press('Enter')
+        await page.getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新增文档' }).press('Enter')
         await expect(page.getByRole('heading', { name: '无标题', exact: true })).toBeVisible()
         await expect(page.locator('[contenteditable][aria-label="Markdown 正文"]')).toBeFocused()
         await navigation(page).getByRole('button', { name: '首页', exact: true }).press('Enter')

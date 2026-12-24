@@ -390,9 +390,9 @@ test('large English estimates keep their exact amounts in the breakdown', async 
 
 test('discard confirmation preserves input and restores focus from centered goal forms', async ({ page }) => {
     const { section } = await openGoals(page, [profile('a', 150)], [roleGoal('等级目标', 175)])
-    const trigger = section.getByRole('button', { name: '新建目标' })
+    const trigger = section.getByRole('button', { name: '新增目标' })
     await trigger.click()
-    const editor = page.getByRole('dialog', { name: '新建目标' })
+    const editor = page.getByRole('dialog', { name: '新增目标' })
     const name = editor.getByLabel('目标名称')
     await name.fill('尚未保存的目标')
     await page.keyboard.press('Escape')
@@ -658,8 +658,8 @@ test('new combo uses placeholder rows when copying and locates invalid values on
     roles[0].draft.school = '大唐官府'
     roles[1].draft.school = '方寸山'
     const { section, goals } = await openGoals(page, roles)
-    await section.getByRole('button', { name: '新建目标' }).click()
-    const editor = page.getByRole('dialog', { name: '新建目标' })
+    await section.getByRole('button', { name: '新增目标' }).click()
+    const editor = page.getByRole('dialog', { name: '新增目标' })
     await editor.getByLabel('进度来源').selectOption('combo')
     await editor.getByLabel('养成项目 1').selectOption('school-skills:无双一击')
     await editor.getByLabel('目标值 1').fill('120')
@@ -760,8 +760,8 @@ test('the goal name stays opaque above character columns during horizontal scrol
 
 test('goals accept a signed manual adjustment and require confirmation to remove it', async ({ page }) => {
     const { section, goals } = await openGoals(page)
-    await section.getByRole('button', { name: '新建目标' }).press('Enter')
-    const create = page.getByRole('dialog', { name: '新建目标' })
+    await section.getByRole('button', { name: '新增目标' }).press('Enter')
+    const create = page.getByRole('dialog', { name: '新增目标' })
     await expectCentered(create)
     await expect(create.getByLabel('目标名称')).toBeFocused()
     await create.getByLabel('目标名称').fill('全员 175')
@@ -773,7 +773,7 @@ test('goals accept a signed manual adjustment and require confirmation to remove
     await expect(section.getByText('等级 ≥ 175 · 1/2 达标')).toBeVisible()
     await expect(section.getByRole('progressbar', { name: '角色 b的进度' })).toHaveAttribute('aria-valuetext', '待补录')
     await expect(section.getByRole('progressbar', { name: '全员 175总体进度' })).toHaveAttribute('aria-valuenow', '50')
-    await section.getByRole('button', { name: '新建目标' }).click()
+    await section.getByRole('button', { name: '新增目标' }).click()
     await create.getByLabel('目标名称').fill('组合练级')
     await create.getByLabel('进度来源').selectOption('combo')
     await create.getByLabel('目标值 1').fill('150')
@@ -787,7 +787,7 @@ test('goals accept a signed manual adjustment and require confirmation to remove
         'aria-valuetext',
         '待补录',
     )
-    await section.getByRole('button', { name: '新建目标' }).click()
+    await section.getByRole('button', { name: '新增目标' }).click()
     await create.getByLabel('目标名称').fill('购置装备')
     await create.getByLabel('单位').fill('件')
     await create.getByLabel('目标值').fill('3')
@@ -816,9 +816,9 @@ test('catalog goals work before recording stats and follow only the selected pro
     Object.assign(first.draft, { name: '清溪', server: '紫禁城', school: '大唐官府' })
     Object.assign(other.draft, { name: '清溪', server: '长安城', school: '方寸山' })
     const { section, goals } = await openGoals(page, [first, other])
-    const dialog = page.getByRole('dialog', { name: '新建目标' })
+    const dialog = page.getByRole('dialog', { name: '新增目标' })
     const start = async (name: string, mode: string) => {
-        await section.getByRole('button', { name: '新建目标' }).click()
+        await section.getByRole('button', { name: '新增目标' }).click()
         await dialog.getByLabel('目标名称').fill(name)
         await dialog.getByLabel('进度来源').selectOption(mode)
         await dialog.getByRole('checkbox', { name: '清溪', exact: true }).first().check()
@@ -869,12 +869,12 @@ test('money and equipment use independent balances, dated logs and recomputed co
     page,
 }) => {
     const { section, goals } = await openGoals(page, [])
-    const dialog = page.getByRole('dialog', { name: '新建目标' })
+    const dialog = page.getByRole('dialog', { name: '新增目标' })
     for (const [mode, name, target] of [
         ['money', '存一笔', '8'],
         ['gear', '攒装备', '2'],
     ]) {
-        await section.getByRole('button', { name: '新建目标' }).click()
+        await section.getByRole('button', { name: '新增目标' }).click()
         await dialog.getByLabel('目标名称').fill(name)
         await dialog.getByLabel('进度来源').selectOption(mode)
         await expect(dialog.getByLabel('单位')).toHaveValue(mode === 'gear' ? '件' : '万')
@@ -949,9 +949,9 @@ test(
         Object.assign(first.draft, { name: '清溪', server: '紫禁城', metrics: [{ ...metric, value: 10 }] })
         Object.assign(second.draft, { name: '清溪', server: '长安城' })
         const { section, attempts } = await openGoals(page, [first, second])
-        const create = page.getByRole('dialog', { name: '新建目标' })
+        const create = page.getByRole('dialog', { name: '新增目标' })
         for (const [index, name] of ['紫禁城', '长安城'].entries()) {
-            await section.getByRole('button', { name: '新建目标' }).click()
+            await section.getByRole('button', { name: '新增目标' }).click()
             await create.getByLabel('目标名称').fill(`${name}修炼`)
             await create.getByLabel('进度来源').selectOption('metric')
             await create.getByRole('checkbox', { name: '清溪', exact: true }).nth(index).check()
@@ -959,7 +959,7 @@ test(
             await create.getByLabel('目标值').fill('12')
             await create.getByRole('button', { name: '保存目标' }).click()
         }
-        await section.getByRole('button', { name: '新建目标' }).click()
+        await section.getByRole('button', { name: '新增目标' }).click()
         await create.getByLabel('目标名称').fill('队伍成长')
         await create.getByLabel('进度来源').selectOption('combo')
         const members = create.getByRole('radio', { name: '清溪', exact: true })
@@ -1044,8 +1044,8 @@ test('combo fields with matching names keep distinct group labels in readouts an
     const role = profile('a', 109)
     role.draft.metrics.push({ group: 'attributes', name: '防御修炼', value: 10 })
     const { section } = await openGoals(page, [role])
-    await section.getByRole('button', { name: '新建目标' }).click()
-    const create = page.getByRole('dialog', { name: '新建目标' })
+    await section.getByRole('button', { name: '新增目标' }).click()
+    const create = page.getByRole('dialog', { name: '新增目标' })
     await create.getByLabel('目标名称').fill('同名项目')
     await create.getByLabel('进度来源').selectOption('combo')
     await create.getByLabel('养成项目 1').selectOption('attributes:防御修炼')

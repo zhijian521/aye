@@ -5,6 +5,7 @@ import {
     Button,
     ConfirmDialog,
     Dialog,
+    EmptyState,
     IconButton,
     InlineNotice,
     PageHeading,
@@ -124,10 +125,14 @@ async function remove() {
             </template>
         </InlineNotice>
         <InlineNotice v-if="!prefs.enabled" tone="warning">{{ t('reminders.disabled') }}</InlineNotice>
-        <SurfacePanel v-if="ready && !groups.length" variant="raised" class="empty">
-            <ZhijianIcons.AlarmClockIcon class="zj-icon" />
-            <span>{{ t('reminders.empty') }}</span>
-            <Button size="sm" @click="center.commands.create()">{{ t('fantasy.alarms.emptyAction') }}</Button>
+        <SurfacePanel v-if="ready && !groups.length" variant="raised">
+            <EmptyState variant="page" :icon="ZhijianIcons.AlarmClockIcon" :title="t('reminders.empty')">
+                <template #actions>
+                    <Button size="sm" variant="primary" @click="center.commands.create()">{{
+                        t('fantasy.alarms.emptyAction')
+                    }}</Button>
+                </template>
+            </EmptyState>
         </SurfacePanel>
         <div v-if="groups.length" ref="categoriesRoot" class="categories">
             <section v-for="group in groups" :key="group.id" :aria-label="group.title" :data-count="group.rows.length">
@@ -222,19 +227,6 @@ async function remove() {
     background: var(--zj-control-track);
     border-radius: var(--zj-control-radius-inner);
     color: var(--zj-ink);
-}
-.empty {
-    display: grid;
-    gap: var(--zj-space-md);
-}
-.empty {
-    padding-block: 44px;
-    justify-items: center;
-}
-.empty .zj-icon {
-    inline-size: 32px;
-    block-size: 32px;
-    color: var(--zj-button-primary-surface);
 }
 h2 {
     margin: 0;

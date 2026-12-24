@@ -227,6 +227,7 @@ export function createAlarms(workspace?: Workspace) {
     }
 
     return {
+        ready: ready ?? Promise.resolve(),
         records,
         now,
         replace,

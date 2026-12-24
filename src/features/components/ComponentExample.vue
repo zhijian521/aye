@@ -553,19 +553,36 @@ function commitTitle(title: string) {
                     </Transition>
                 </div>
                 <div v-else-if="entry.id === 'EmptyState'" class="state-demo">
-                    <EmptyState
-                        v-if="emptyFilter"
-                        class="zj-enter"
-                        :title="t('components.demo.noFiles')"
-                        :description="t('components.demo.clearFilterHint')"
-                    >
-                        <template #icon><ZhijianIcons.FolderOpenIcon class="zj-icon" aria-hidden="true" /></template>
-                        <template #actions
-                            ><Button size="sm" @click="emptyFilter = false">{{
-                                t('components.demo.clearFilter')
-                            }}</Button></template
+                    <div v-if="emptyFilter" class="state-pair">
+                        <!-- 整页没有内容时用 variant="page"：大图标、主操作。 -->
+                        <SurfacePanel variant="raised">
+                            <EmptyState
+                                class="zj-enter"
+                                variant="page"
+                                :icon="ZhijianIcons.FolderOpenIcon"
+                                :title="t('components.demo.noFiles')"
+                                :description="t('components.demo.clearFilterHint')"
+                            >
+                                <template #actions
+                                    ><Button size="sm" variant="primary" @click="emptyFilter = false">{{
+                                        t('components.demo.clearFilter')
+                                    }}</Button></template
+                                >
+                            </EmptyState>
+                        </SurfacePanel>
+                        <!-- 卡片和列表内部用默认的紧凑样式，图标通过 icon 属性或插槽传入。 -->
+                        <EmptyState
+                            class="zj-enter"
+                            :title="t('components.demo.noFiles')"
+                            :description="t('components.demo.clearFilterHint')"
                         >
-                    </EmptyState>
+                            <template #actions
+                                ><Button size="sm" @click="emptyFilter = false">{{
+                                    t('components.demo.clearFilter')
+                                }}</Button></template
+                            >
+                        </EmptyState>
+                    </div>
                     <div v-else class="state-result zj-enter">
                         <p role="status">{{ t('components.demo.filesFound') }}</p>
                         <Button size="sm" @click="emptyFilter = true">{{ t('components.demo.applyFilter') }}</Button>
@@ -702,6 +719,13 @@ import 'zhijian-ui/style.css'</code></pre>
     display: grid;
     place-items: center;
     min-height: 116px;
+}
+.state-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    gap: 16px;
+    inline-size: 100%;
 }
 .state-result {
     text-align: center;

@@ -4,14 +4,14 @@
 
 ## 首页
 
-- [闹钟提醒](reminders.md)独立放在「时间管理」。常驻侧栏与窄窗浮层共用[今日安排](../../src/features/reminders/ReminderSummary.vue)，展示待响数量、今日待办和下一条提醒。没有待办和下一条提醒时隐藏。
+- 侧栏分为两组：「日程」依次是首页、日历、待办清单、[闹钟提醒](reminders.md)，「记录」是笔记文档。常驻侧栏与窄窗浮层共用[今日安排](../../src/features/reminders/ReminderSummary.vue)，展示待响数量、今日待办和下一条提醒。没有待办和下一条提醒时隐藏。
 - [统一输入框](../../src/features/workbench/HomeComposer.vue)用搜索、对话、Agent 三个图标切换模式。悬停或键盘聚焦显示名称，切换时保留输入。Enter 继续，Shift + Enter 换行。输入法组词期间不处理提交。
 - 搜索建议在本机匹配未归档项目的待办标题、有效笔记标题、书签名称和网址。上下键选中建议，Esc 收起。网页引擎与通用设置共用偏好，[引擎图标](../../src/features/workbench/engines)随应用打包，提交网页项才打开浏览器。「仅本机」只影响当前首页的候选范围，重新进入首页时恢复网页引擎。打开书签仍会访问对应网站。
 - Windows 桌面版可带入新对话或当前未归档的对话，已有文字草稿保留在前。工程任务先选已保存的项目或通过系统对话框选择目录，到工程页再核对文件、模型和权限。首页不自动发送消息或执行任务。网页版提示使用桌面版。
 - [首页卡片](../../src/features/workbench/WorkbenchDashboard.vue)按逾期、今天到期、今天已完成的顺序列出全部今日待办，笔记取最近更新的六篇及本机摘要。[书封](../../src/features/workbench/NoteCover.vue)按正文的加密状态显示纸质标签或金色锁扣，加密笔记只显示加密提示，即使已临时解锁也不显示正文。
 - 今天待办和最近笔记各显示三行。首页内容宽度达到 56rem 时每行两项，首屏最多六项。更窄时每行一项，首屏最多三项。两张卡片可分别用滚轮或键盘浏览后续内容，隐藏滚动条。
 - [书签](bookmarks.md)和快捷入口共用[图标列表](../../src/features/workbench/HomeTileList.vue)，各自在组内排序。单击或 Enter 打开，长按约 300 ms 拖动。键盘按空格拾取，方向键移动，再按空格放下，Esc 取消。拖动不触发打开，减少动态效果时保留落点提示。
-- 快捷入口默认展示四项，可从常用、梦幻助手和桌面端 Agent 分组选择一至八项。拖动后立即按新顺序将入口 ID 写入本机偏好 `aye.home.shortcuts`，编辑弹窗编号跟随新顺序。书签继续按所在空间单独保存和同步。
+- 快捷入口默认展示「新增待办」「新增文档」「新增闹钟」三个操作入口，点击直接执行而不跳转页面；可从常用、梦幻助手和桌面端 Agent 分组选择一至八项。「常用」只放操作入口，工作台的页面在侧栏一步到达，不再重复列入。拖动后立即按新顺序将入口 ID 写入本机偏好 `aye.home.shortcuts`，编辑弹窗编号跟随新顺序。书签继续按所在空间单独保存和同步。
 - 首页四张卡片整体靠底，标题和输入框在上方剩余空间内居中。内容宽度至少 33rem 时保持左右两列，书签默认显示两行图标，窗口高度达到 860px 时显示三行。五至六个快捷入口排成三列，七至八个排成四列，低于 860px 时这两种布局只显示图标，悬停或聚焦可查看名称。三至四个入口在高窗排成两列，矮窗排成一行。缩放窗口不改变入口顺序和搜索草稿。
 - [最近笔记列表](../../src/features/workbench/RecentNotes.vue)只渲染标题、摘要、日期与封面。[首页卡片](../../src/features/workbench/WorkbenchDashboard.vue)保留按会话清理摘要缓存和页面跳转，共享的[列表样式](../../src/features/workbench/dashboard-list.css)同时影响待办和快捷入口。只调笔记展示可先跑 `npm run test:module -- home-notes.display`。窗口恢复见[最近笔记用例](../../tests/home-notes.spec.ts)，切换服务与退出登录见[账号同步用例](../../tests/home-sync.spec.ts)。
 - 运行 `npm run test:module -- home` 核对[首页交互](../../tests/workbench-home.spec.ts)与[桌面模拟桥接](../../tests/agent.spec.ts)。涉及目录授权、附件和任务审批时再按 [Agent 工程开发](agent.md#工程开发)约定检查。
@@ -19,7 +19,7 @@
 ## 通用设置
 
 - 桌面版在语言卡片下提供[桌面黑猫](#桌面黑猫)开关。后续功能见[桌宠计划](../plans/desktop-pet.md)。
-- [设置页](../../src/features/settings/SettingsPage.vue)组合语言、外观和搜索引擎。[页面接线](../../src/app/pages.ts)通过插槽接入[服务连接](../../src/features/account/ServiceSettings.vue)。
+- [设置页](../../src/features/settings/SettingsPage.vue)组合语言、外观和搜索引擎。页面标题行不放说明文字，把宽度留给右侧的操作按钮；日历、笔记文档和设置的标题行都已按此处理。[页面接线](../../src/app/pages.ts)通过插槽接入[服务连接](../../src/features/account/ServiceSettings.vue)。
 - [外观主题](../../src/features/settings/ThemeSettings.vue)从[主题目录](../../src/features/settings/theme-catalog.ts)生成带有[本地插画](../../src/features/settings/theme-art.ts)和八格色条的快选卡片，选择后立即生效。[本机偏好](../../src/features/settings/theme-preferences.ts)保存主题 ID，未知 ID 回退原岩灰。增改预设与验证步骤见[主题规范](../standards/theme.md#新增与维护主题)。
 - [管理外观](../../src/features/settings/AppearanceDialog.vue)支持明暗筛选和工作台、归档、笔记、Agent 四种示例。[调节区](../../src/features/settings/ThemeAdjustments.vue)提供主题色卡、背景与质感、字体排版。颜色按主题独立保存，背景、阴影和字体共用。所有主题默认使用首页插画。[外观规则](../../src/features/settings/theme-appearance.ts)负责校验和样式生成，[应用接线](../../src/app/appearance.ts)在启动和保存时应用。[本机记录](../standards/theme.md#本机记录)与账号和工作区独立。
 - 运行 `npm run test:module -- settings`，覆盖[主题与窄窗焦点](../../tests/theme.spec.ts)、[服务地址](../../tests/account.spec.ts)、[语言偏好](../../tests/localization.spec.ts)和[首页搜索联动](../../tests/workbench-home.spec.ts)。语言和外观保存在当前客户端，搜索偏好由首页消费。

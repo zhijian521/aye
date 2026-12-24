@@ -389,8 +389,8 @@ test(
         await useDesktopShell(page)
         await page.emulateMedia({ reducedMotion: 'reduce' })
         await page.goto('/')
-        const add = page.getByRole('button', { name: '添加书签' })
-        const dialog = page.getByRole('dialog', { name: '添加书签' })
+        const add = page.getByRole('button', { name: '新增书签' })
+        const dialog = page.getByRole('dialog', { name: '新增书签' })
         await expect(add).toBeVisible()
 
         // Sample the composited pixels: computed backgrounds miss shadows and the native dialog backdrop.
@@ -490,7 +490,7 @@ test(
 )
 
 test(
-    'page headings are slightly larger than sidebar titles and keep the description inline',
+    'page headings are slightly larger than sidebar titles and carry no description',
     { tag: ['@settings', '@shell'] },
     async ({ page }) => {
         await page.setViewportSize({ width: 1440, height: 900 })
@@ -500,18 +500,10 @@ test(
         const sidebarTitle = page.locator('.workspace-sidebar-title')
         const settings = page.getByRole('region', { name: '通用', exact: true })
         const heading = settings.getByRole('heading', { name: '通用设置', level: 1 })
-        const description = settings.getByText('管理工作台偏好和在线服务。', { exact: true })
         await expect(sidebarTitle).toHaveCSS('font-size', '16px')
         await expect(heading).toHaveCSS('font-size', '18px')
-        await expect(description).toHaveCSS('font-size', '12px')
-
-        for (const viewport of [{ width: 1440, height: 900 }, minimumViewport]) {
-            await page.setViewportSize(viewport)
-            const titleBox = (await heading.boundingBox())!
-            const subtitleBox = (await description.boundingBox())!
-            expect(subtitleBox.x).toBeGreaterThan(titleBox.x + titleBox.width)
-            expect(subtitleBox.y).toBeLessThan(titleBox.y + titleBox.height)
-        }
+        // 标题行不放说明文字，把宽度留给右侧的操作按钮。
+        await expect(settings.locator('.page-heading .heading-description')).toHaveCount(0)
     },
 )
 
@@ -555,16 +547,12 @@ test(
         await expect(
             page.getByRole('navigation', { name: '工作台二级导航' }).getByRole('button', { name: '首页' }),
         ).toHaveAttribute('aria-current', 'page')
-        await expect(shortcuts.getByRole('list').getByRole('button')).toHaveText(['日历', '梦幻助手', 'Agent', '设置'])
-        const shortcutIcon = shortcuts.getByRole('button', { name: '梦幻助手' }).locator('svg[viewBox="0 0 1024 1024"]')
-        await expect(shortcutIcon.locator('path')).toHaveAttribute(
-            'd',
-            (await fantasyIcon.locator('path').getAttribute('d'))!,
-        )
+        // 首页快捷入口默认是三个操作，不重复侧栏的页面入口。
+        await expect(shortcuts.getByRole('list').getByRole('button')).toHaveText(['新增待办', '新增文档', '新增闹钟'])
         await assistant.hover()
         await expect(fantasyDetail).toHaveCSS('stop-color', activeInk)
 
-        await shortcuts.getByRole('button', { name: '快捷打开Agent', exact: true }).click()
+        await primary.getByRole('button', { name: 'Agent', exact: true }).click()
         const agent = page.getByRole('region', { name: 'Agent 设置', exact: true })
         await expect(primary.getByRole('button', { name: 'Agent', exact: true })).toHaveAttribute(
             'aria-current',
@@ -585,7 +573,7 @@ test(
         await expect(page.getByRole('region', { name: '对话', exact: true })).toContainText('请打开 Windows 桌面版 Aye')
         await primary.getByRole('button', { name: '工作台' }).click()
 
-        await shortcuts.getByRole('button', { name: '梦幻助手' }).click()
+        await assistant.click()
         await expect(assistant).toHaveAttribute('aria-current', 'location')
         await expect(fantasyDetail).toHaveCSS('stop-color', activeInk)
         await expect(sidebar.getByRole('heading', { name: '梦幻助手', exact: true })).toBeVisible()

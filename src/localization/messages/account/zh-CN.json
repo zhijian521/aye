@@ -15,7 +15,7 @@
     "account.currentServer": "当前服务：{origin}",
     "account.description": "管理个人资料、登录状态与数据同步。",
     "account.displayName": "显示名称",
-    "account.editProfile": "编辑资料",
+    "account.editProfile": "修改资料",
     "account.habitsUnsupported": "当前账号服务不支持习惯同步，请更新服务。",
     "account.heading": "账号",
     "account.invalidOrigin": "请填写服务的根地址，不要附带路径、查询参数或账号信息。",

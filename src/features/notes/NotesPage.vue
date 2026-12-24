@@ -106,6 +106,7 @@ function resizeKey(event: KeyboardEvent) {
 const layoutReady = ref(false)
 const drawerOpen = ref(false)
 const directoryId = useId()
+const actionFormId = useId()
 const directoryVisible = computed(() => (compact.value ? drawerOpen.value : directoryOpen.value))
 const directoryToggleLabel = computed(() =>
     directoryVisible.value ? t('notes.hideDirectory') : t('notes.showDirectory'),
@@ -541,11 +542,7 @@ function askPermanentDelete(item: (typeof trash.value)[number]) {
 
 <template>
     <section ref="pane" class="notes-page" :aria-label="t('notes.workspace')" @keydown="keyboard">
-        <PageHeading
-            class="notes-heading"
-            :title="currentDocument?.title ?? t('notes.heading')"
-            :description="t('notes.description')"
-        >
+        <PageHeading class="notes-heading" :title="currentDocument?.title ?? t('notes.heading')">
             <template v-if="currentDocument" #description>
                 <NotesBreadcrumb :folders="path" @navigate="navigatePath" />
             </template>
@@ -872,7 +869,7 @@ function askPermanentDelete(item: (typeof trash.value)[number]) {
                 }
             "
         >
-            <form class="notes-form" @submit.prevent="submitAction">
+            <form :id="actionFormId" class="notes-form" @submit.prevent="submitAction">
                 <TextField
                     v-if="action === 'folder'"
                     v-model="value"
@@ -901,13 +898,16 @@ function askPermanentDelete(item: (typeof trash.value)[number]) {
                     />
                 </template>
                 <InlineNotice v-if="actionError" tone="warning" role="alert">{{ actionError }}</InlineNotice>
-                <div class="form-actions">
-                    <Button size="sm" :disabled="busy" @click="action = undefined">{{ t('common.cancel') }}</Button>
-                    <Button type="submit" size="sm" variant="primary" :disabled="busy">{{
+            </form>
+            <!-- 取消和确认在弹窗底部，与待办、习惯、闹钟弹窗一致。 -->
+            <template #footer>
+                <div class="notes-form-actions">
+                    <Button :aria-disabled="busy" @click="action = undefined">{{ t('common.cancel') }}</Button>
+                    <Button type="submit" variant="primary" :form="actionFormId" :disabled="busy">{{
                         action === 'restore' ? t('notes.replaceLibrary') : t('common.confirm')
                     }}</Button>
                 </div>
-            </form>
+            </template>
         </Dialog>
         <Dialog
             :close-label="t('common.closeDialog')"
@@ -1232,9 +1232,20 @@ function askPermanentDelete(item: (typeof trash.value)[number]) {
 .notes-form {
     display: grid;
     gap: 12px;
+    /* 表单比弹窗标题和按钮多留一段左右边距，与待办、习惯、闹钟弹窗一致。 */
+    padding-inline: var(--zj-dialog-form-inset, 24px);
 }
 .notes-form p {
     margin: 0;
+}
+.notes-form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.notes-form-actions :deep(button[aria-disabled='true']) {
+    opacity: 0.5;
 }
 .form-actions {
     justify-content: flex-end;

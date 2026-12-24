@@ -138,7 +138,6 @@ const {
     petActions,
     railItems,
     settingsItem,
-    homeDestinations,
     desktopShortcuts,
     isPageId,
     notesActive,
@@ -234,7 +233,7 @@ const {
         ),
 })
 provide(reminderKey, reminders.commands)
-const alarmMessages = reminderNotices(reminders, alarms, desktop, petActions?.enabled)
+const alarmMessages = reminderNotices(reminders, desktop, petActions?.enabled)
 watch(reminders.storage.ready, (ready) => {
     if (ready) void reminders.tick()
 })
@@ -321,7 +320,6 @@ const renderContent = () =>
         label: contentLabel.value,
         description: activePage.value.description,
         displayName: account.user.value?.nickname,
-        homeDestinations,
         openExternal: desktop ? openDesktopTaskLink : undefined,
     })
 function focusNavigation() {

@@ -26,6 +26,10 @@ interface Options {
         error: Readonly<Ref<string>>
         replace: (before: LegacyAlarm[], after: LegacyAlarm[]) => Promise<void>
         now: Ref<number>
+        /** 语音播报只有这一个开关，闹钟提醒和助手设置共用。 */
+        ready: Promise<unknown>
+        voiceEnabled: Readonly<Ref<boolean>>
+        setVoice: (enabled: boolean) => boolean
     }
     navigate: (id?: string) => void
     activity: (day: string) => void
@@ -107,10 +111,22 @@ export function createReminders({ storage, sources, device, navigate, activity }
         return list.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity))
     })
     const next = computed(() => entries.value.find((x) => x.at !== undefined))
+    // 语音播报沿用助手设置里的开关；早期只在这里打开过的，第一次读取时并过去。
+    watch(device.voiceEnabled, (voice) => (prefs.value.voice = voice), { flush: 'sync' })
+    void device.ready.then(() => {
+        if (prefs.value.voice && !device.voiceEnabled.value) device.setVoice(true)
+        prefs.value.voice = device.voiceEnabled.value
+    })
     function preferences(change: Partial<typeof prefs.value>) {
-        const updated = { ...prefs.value, ...change }
+        if (change.voice !== undefined && !device.setVoice(change.voice)) {
+            issue.value = t('reminders.writeFailed')
+            return
+        }
+        const { voice: _voice, ...rest } = change
+        const updated = { ...prefs.value, ...rest }
         try {
-            localStorage.setItem('aye.reminders.device.v1', JSON.stringify(updated))
+            const { voice: _voice, ...stored } = updated
+            localStorage.setItem('aye.reminders.device.v1', JSON.stringify(stored))
             prefs.value = updated
             issue.value = ''
             if (!updated.system) permissionError.value = ''

@@ -63,6 +63,8 @@ export interface ShortcutItem {
     label: string
     icon?: Component
     description?: string
+    /** 有操作时直接执行，不再按 id 跳转页面。 */
+    run?: () => void
 }
 
 export interface SegmentOption {

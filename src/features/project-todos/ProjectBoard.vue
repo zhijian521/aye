@@ -7,7 +7,8 @@ import { isSortable } from '@dnd-kit/vue/sortable'
 import { nextTick, ref, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
-import { Button, Dialog, EmptyState, MessageHost } from '../../ui'
+import { Button, Dialog, EmptyState, MessageHost, SurfacePanel } from '../../ui'
+import { SharedProjectsIcon } from '../../ui/icons'
 import type { MessageQueue } from '../../ui'
 import ProjectColumn from './ProjectColumn.vue'
 
@@ -75,6 +76,7 @@ const emit = defineEmits<{
     remove: [project: TodoProject]
     openTask: [project: TodoProject, task: ProjectTask]
     returnFocus: []
+    createProject: []
 }>()
 const track = useTemplateRef<HTMLElement>('track')
 const archiveList = useTemplateRef<HTMLElement>('archiveList')
@@ -187,7 +189,15 @@ defineExpose({ archiveOpen, revealProject, focusTask })
         @dragStart="rememberDragFocus"
         @dragEnd="reorderBoard"
     >
-        <EmptyState v-if="!projects.length" :title="t('todos.noProjects')" />
+        <SurfacePanel v-if="!projects.length" class="board-empty" variant="raised">
+            <EmptyState variant="page" :icon="SharedProjectsIcon" :title="t('todos.noProjects')">
+                <template #actions>
+                    <Button size="sm" variant="primary" :disabled="busy" @click="emit('createProject')">{{
+                        t('todos.addProject')
+                    }}</Button>
+                </template>
+            </EmptyState>
+        </SurfacePanel>
         <div v-else ref="track" class="project-track" role="region" :aria-label="t('todos.projectList')" tabindex="0">
             <ProjectColumn
                 v-for="(project, index) in projects"

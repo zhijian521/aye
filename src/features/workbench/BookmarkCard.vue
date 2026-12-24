@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 
 import { bookmarkTitleLimit, bookmarkUrl, bookmarkUrlLimit } from '../../contracts/bookmarks'
 import type { Bookmark, BookmarkChange } from '../../contracts/bookmarks'
@@ -41,6 +41,7 @@ const bookmarkError = ref('')
 const deleteError = ref('')
 const bookmarkSorting = ref(false)
 const bookmarkFormMode = ref<'add' | 'edit' | 'import'>()
+const bookmarkFormId = useId()
 const bookmarkFormTitle = ref('')
 const bookmarkFormUrl = ref('')
 const bookmarkFile = ref<File | null>(null)
@@ -365,7 +366,13 @@ watch(
             :dismissible="!bookmarkFormBusy"
             @update:open="!$event && (bookmarkFormMode = undefined)"
         >
-            <form v-if="bookmarkFormMode" class="bookmark-editor" novalidate @submit.prevent="submitBookmarkForm">
+            <form
+                v-if="bookmarkFormMode"
+                :id="bookmarkFormId"
+                class="bookmark-editor"
+                novalidate
+                @submit.prevent="submitBookmarkForm"
+            >
                 <FileField
                     v-if="bookmarkFormMode === 'import'"
                     v-model="bookmarkFile"
@@ -400,10 +407,12 @@ watch(
                 <InlineNotice v-if="bookmarkFormError" tone="warning" role="alert">{{
                     bookmarkFormError
                 }}</InlineNotice>
+            </form>
+            <!-- 取消和保存在弹窗底部，与待办、习惯、闹钟弹窗一致；导入入口靠左。 -->
+            <template v-if="bookmarkFormMode" #footer>
                 <div class="bookmark-form-actions">
                     <Button
                         v-if="bookmarkFormMode === 'add'"
-                        size="sm"
                         variant="ghost"
                         :disabled="bookmarkFormBusy"
                         @click="showBookmarkForm('import')"
@@ -411,26 +420,29 @@ watch(
                     >
                     <Button
                         v-else-if="bookmarkFormMode === 'import'"
-                        size="sm"
                         variant="ghost"
                         :disabled="bookmarkFormBusy"
                         @click="showBookmarkForm('add')"
                         >{{ t('home.backToAdd') }}</Button
                     >
-                    <Button size="sm" :disabled="bookmarkFormBusy" @click="bookmarkFormMode = undefined">{{
-                        t('common.cancel')
-                    }}</Button>
+                    <Button
+                        class="bookmark-cancel"
+                        :aria-disabled="bookmarkFormBusy"
+                        @click="bookmarkFormMode = undefined"
+                        >{{ t('common.cancel') }}</Button
+                    >
                     <Button
                         type="submit"
-                        size="sm"
                         variant="primary"
+                        :form="bookmarkFormId"
                         :disabled="bookmarkFormMode === 'import' && !bookmarkFile"
+                        :aria-disabled="bookmarkFormBusy"
                         :loading="bookmarkFormBusy"
                     >
                         {{ t(bookmarkFormMode === 'import' ? 'home.importBookmarks' : 'common.save') }}
                     </Button>
                 </div>
-            </form>
+            </template>
         </Dialog>
         <ConfirmDialog
             v-model:open="deleteDialogOpen"
@@ -511,6 +523,8 @@ watch(
 .bookmark-editor {
     display: grid;
     gap: 12px;
+    /* 表单比弹窗标题和按钮多留一段左右边距，与待办、习惯、闹钟弹窗一致。 */
+    padding-inline: var(--zj-dialog-form-inset, 24px);
 }
 .bookmark-form-actions {
     display: flex;
@@ -518,6 +532,12 @@ watch(
     justify-content: flex-end;
     align-items: center;
     gap: 8px;
+}
+.bookmark-cancel {
+    margin-inline-start: auto;
+}
+.bookmark-form-actions :deep(button[aria-disabled='true']) {
+    opacity: 0.5;
 }
 .bookmark-import-notice {
     margin-block-start: 4px;

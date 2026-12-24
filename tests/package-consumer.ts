@@ -182,7 +182,8 @@ export const examples = [
     h(SelectField, { modelValue: 'compact', options: choices, label: '显示密度', truncate: true }),
     h(SearchField, { modelValue: '', label: '搜索记录', placeholder: '输入关键词', maxlength: 80 }),
     h(TextField, { modelValue: '', type: 'email', label: '邮箱', error: '请输入邮箱' }),
-    h(TextField, { modelValue: '128.50', label: 'Unit price', presentation: 'large', inputmode: 'decimal' }),
+    h(TextField, { modelValue: '128.50', label: 'Unit price', presentation: 'large', inputmode: 'decimal', size: 12 }),
+    h(TextField, { modelValue: '30', label: 'Minutes', size: 'lg' }),
     h(
         AppShell,
         { headerPlacement: 'content', sidebarOpen: false, keepSidebarMounted: true },

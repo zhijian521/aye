@@ -229,6 +229,7 @@ onUnmounted(() => clearTimeout(timer))
                 <TextField
                     v-model="samplePrice"
                     presentation="large"
+                    :size="12"
                     :label="t('components.controls.unitPrice')"
                     inputmode="decimal"
                 />

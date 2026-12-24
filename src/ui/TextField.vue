@@ -6,7 +6,7 @@ defineProps<{
     label: string
     type?: 'text' | 'email' | 'password' | 'url' | 'tel'
     presentation?: 'large'
-    size?: 'lg'
+    size?: 'lg' | number | `${number}`
     disabled?: boolean
     description?: string
     error?: string
@@ -20,10 +20,17 @@ const model = defineModel<string>({ required: true })
         :description="description"
         :error="error"
         :presentation="presentation"
-        :size="size"
+        :size="size === 'lg' ? size : undefined"
         :attrs="$attrs"
         v-slot="{ control }"
     >
-        <input v-bind="control" :disabled="disabled" v-model="model" class="zj-field-control" :type="type ?? 'text'" />
+        <input
+            v-bind="control"
+            :size="size === 'lg' ? undefined : size"
+            :disabled="disabled"
+            v-model="model"
+            class="zj-field-control"
+            :type="type ?? 'text'"
+        />
     </FieldFrame>
 </template>

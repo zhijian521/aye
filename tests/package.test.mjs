@@ -794,6 +794,11 @@ test('native fields expose their label, constraints and linked errors', async ()
     })
     assert.match(largePrice, /class="[^"]*zj-field--large/)
     assert.match(largePrice, /<input[^>]*inputmode="decimal"[^>]*size="12"/)
+    const minutes = await render(TextField, { label: 'Minutes', modelValue: '30', size: 'lg' })
+    assert.match(minutes, /class="[^"]*zj-field--lg/)
+    assert.doesNotMatch(minutes, /<input[^>]*\bsize=/)
+    const code = await render(TextField, { label: 'Code', modelValue: '', size: '6' })
+    assert.match(code, /<input[^>]*size="6"/)
     assert.match(
         await render(TextareaField, { label: 'Notes', modelValue: 'Two lines', readonly: true, rows: 5 }),
         /<textarea[^>]*readonly[^>]*rows="5"[^>]*>Two lines/,

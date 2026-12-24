@@ -161,7 +161,7 @@ const sidebarOpen = ref(true)
 | `DateTimeField` | 字符串 `v-model`，`type` 取 `date`（默认）、`month` 或 `time`。键盘仍可在原生字段中输入；右侧按钮或 Alt+↓ 打开主题化的日历、月份网格或时间选择面板，Esc 取消并返回触发器。日期网格提供行列和完整星期／日期名称；日期和月份网格的方向键跳过不满足步长的选项，翻页按钮停在范围边界；不生成时间戳、不转换时区。`min/max/required` 等传到输入框。可传 `pickerLabel` 设置触发器及浮层的可访问名称，`pickerLocale` 格式化星期、日期和月份，`pickerLabels` 自定义翻页及时间选择面板的文案；不传时保留原样。 |
 | `TextareaField` | 字符串 `v-model`；`rows` 默认 3，支持 `readonly`、`maxlength`。和单行字段一样，`label`、`description`、`error` 与原生控件关联，不接管业务校验。 |
 | `FileField` | 单文件 `v-model`（`File \| null`），`accept` 限定选择提示。支持清除、原生表单与禁用；嵌入式选择按钮与只读文件名分区显示并垂直居中，长文件名省略，悬停可查看全名；可用 `chooseLabel`、`emptyLabel`、`clearLabel` 和 `clearAriaLabel` 覆盖默认中文文案；文件大小、内容检查、读取、解析和上传由宿主决定。 |
-| `TextField` | 字符串 `v-model`、可见 `label`，可选 `description` 和 `error`。错误文字会取代说明并关联输入框；校验规则由使用方决定。 |
+| `TextField` | 字符串 `v-model`、可见 `label`，可选 `description` 和 `error`。错误文字会取代说明并关联输入框，校验规则由使用方决定。数字形式的 `size`（如 `:size="12"` 或 `size="12"`）传给原生输入框，`size="lg"` 只控制组件外观。 |
 | `Checkbox` | 布尔 `v-model`，适合可独立勾选的表单选项；不替代即时生效的开关。`size="md"`（默认）用于常规表单，`size="sm"` 使用 12 px 方框与标签字号，适合日历等紧凑列表；点击标签或按空格均可勾选。 |
 
 表单组件将 `id`、`name`、适用的原生校验属性和外部 ARIA 描述转发到实际控件。预览数据仅用于组件展示。

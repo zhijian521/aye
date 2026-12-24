@@ -15,106 +15,154 @@ const checking = ref(false)
 const failure = ref<ProviderError>()
 const locked = computed(() => receiving.value || state.loading || !!current.value?.archived || !service.value)
 const verified = computed(() => imageTarget.value === state.vision)
-defineExpose({ choose: () => input.value?.click(), locked: computed(() => locked.value || checking.value || state.files.length >= 4) })
+defineExpose({
+    choose: () => input.value?.click(),
+    locked: computed(() => locked.value || checking.value || state.files.length >= 4),
+})
 let generation = 0
 function reset() {
-  ++generation
-  state.readingFiles = false
-  invalid.value = checking.value = false
-  failure.value = undefined
+    ++generation
+    state.readingFiles = false
+    invalid.value = checking.value = false
+    failure.value = undefined
 }
 watch([imageTarget, () => state.current, () => props.editId], reset, { flush: 'sync' })
 onBeforeUnmount(reset)
 
 async function attach() {
-  const el = input.value
-  if (locked.value || checking.value || state.readingFiles || !el?.files?.length) return
-  const files = [...el.files]
-  el.value = ''
-  if (state.files.length + files.length > 4) { invalid.value = true; return }
-  const target = state.files
-  const token = ++generation
-  state.readingFiles = true
-  invalid.value = false
-  try {
-    const items = await Promise.all(files.map(readAttachment))
-    if (generation === token && state.files === target && !locked.value) target.push(...items)
-  } catch {
-    if (generation === token) invalid.value = true
-  } finally {
-    if (generation === token) state.readingFiles = false
-  }
+    const el = input.value
+    if (locked.value || checking.value || state.readingFiles || !el?.files?.length) return
+    const files = [...el.files]
+    el.value = ''
+    if (state.files.length + files.length > 4) {
+        invalid.value = true
+        return
+    }
+    const target = state.files
+    const token = ++generation
+    state.readingFiles = true
+    invalid.value = false
+    try {
+        const items = await Promise.all(files.map(readAttachment))
+        if (generation === token && state.files === target && !locked.value) target.push(...items)
+    } catch {
+        if (generation === token) invalid.value = true
+    } finally {
+        if (generation === token) state.readingFiles = false
+    }
 }
 
 async function testImage() {
-  if (!service.value || !key.value || !state.choice || !props.api || checking.value || locked.value) return
-  const item = service.value
-  const selected = key.value
-  const token = ++generation
-  checking.value = true
-  failure.value = undefined
-  state.vision = ''
-  try {
-    await props.api.test(props.editId, { name: item.name, baseUrl: item.baseUrl, model: state.choice.model.trim(), alias: selected.alias },
-      selected.id, { id: item.id, version: item.version, keyId: selected.id }, true)
-    if (token === generation) state.vision = imageTarget.value
-  } catch (error) {
-    if (token === generation) failure.value = providerError(error)
-  } finally {
-    if (token === generation) checking.value = false
-  }
+    if (!service.value || !key.value || !state.choice || !props.api || checking.value || locked.value) return
+    const item = service.value
+    const selected = key.value
+    const token = ++generation
+    checking.value = true
+    failure.value = undefined
+    state.vision = ''
+    try {
+        await props.api.test(
+            props.editId,
+            { name: item.name, baseUrl: item.baseUrl, model: state.choice.model.trim(), alias: selected.alias },
+            selected.id,
+            { id: item.id, version: item.version, keyId: selected.id },
+            true,
+        )
+        if (token === generation) state.vision = imageTarget.value
+    } catch (error) {
+        if (token === generation) failure.value = providerError(error)
+    } finally {
+        if (token === generation) checking.value = false
+    }
 }
 </script>
 
 <template>
-  <div class="attachments">
-    <input ref="input" type="file" hidden multiple accept=".txt,.md,.json,.csv,.log,.ts,.js,.css,.html,.xml,.py,.rs,.vue,.yml,.yaml,.png,.jpg,.jpeg" @change="attach" />
-    <div v-for="(file, index) in state.files" :key="index" class="file">
-      <span :title="file.name">{{ file.name }}</span>
-      <span class="file-status" :title="state.choice?.baseUrl">
-        {{ state.choice?.baseUrl }} · {{ t(!key ? 'agent.chat.keyUnavailable' : file.kind === 'image' && !verified ? 'agent.files.unchecked' : 'agent.files.ready') }}
-      </span>
-      <Button size="sm" variant="ghost" :aria-label="t('agent.files.remove', { name: file.name })" @click="state.files.splice(index, 1)">
-        <template #icon><ZhijianIcons.CloseIcon class="zj-icon" /></template>
-      </Button>
+    <div class="attachments">
+        <input
+            ref="input"
+            type="file"
+            hidden
+            multiple
+            accept=".txt,.md,.json,.csv,.log,.ts,.js,.css,.html,.xml,.py,.rs,.vue,.yml,.yaml,.png,.jpg,.jpeg"
+            @change="attach"
+        />
+        <div v-for="(file, index) in state.files" :key="index" class="file">
+            <span :title="file.name">{{ file.name }}</span>
+            <span class="file-status" :title="state.choice?.baseUrl">
+                {{ state.choice?.baseUrl }} ·
+                {{
+                    t(
+                        !key
+                            ? 'agent.chat.keyUnavailable'
+                            : file.kind === 'image' && !verified
+                              ? 'agent.files.unchecked'
+                              : 'agent.files.ready',
+                    )
+                }}
+            </span>
+            <Button
+                size="sm"
+                variant="ghost"
+                :aria-label="t('agent.files.remove', { name: file.name })"
+                @click="state.files.splice(index, 1)"
+            >
+                <template #icon><ZhijianIcons.CloseIcon class="zj-icon" /></template>
+            </Button>
+        </div>
+        <InlineNotice v-if="invalid" role="alert" tone="warning">{{ t('agent.files.limits') }}</InlineNotice>
+        <InlineNotice v-if="needsImages && !verified" tone="neutral">
+            {{ t('agent.files.testHint', { address: state.choice?.baseUrl ?? '' }) }}
+            <p v-if="failure" role="alert">{{ t(`agent.provider.${failure}`) }}</p>
+            <template #actions>
+                <Button
+                    size="sm"
+                    :loading="checking"
+                    :disabled="locked || state.readingFiles || !key || !api || dirty || !state.choice?.model.trim()"
+                    @click="testImage"
+                    >{{ t('agent.files.test') }}</Button
+                >
+            </template>
+        </InlineNotice>
     </div>
-    <InlineNotice v-if="invalid" role="alert" tone="warning">{{ t('agent.files.limits') }}</InlineNotice>
-    <InlineNotice v-if="needsImages && !verified" tone="neutral">
-      {{ t('agent.files.testHint', { address: state.choice?.baseUrl ?? '' }) }}
-      <p v-if="failure" role="alert">{{ t(`agent.provider.${failure}`) }}</p>
-      <template #actions>
-        <Button size="sm" :loading="checking" :disabled="locked || state.readingFiles || !key || !api || dirty || !state.choice?.model.trim()" @click="testImage">{{ t('agent.files.test') }}</Button>
-      </template>
-    </InlineNotice>
-  </div>
 </template>
-
 
 <style scoped>
 .attachments {
-  display: flex;
-  max-inline-size: 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  max-block-size: min(6rem, 10dvh);
-  padding: 2px;
-  overflow: auto;
-  overscroll-behavior: contain;
+    display: flex;
+    max-inline-size: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    max-block-size: min(6rem, 10dvh);
+    padding: 2px;
+    overflow: auto;
+    overscroll-behavior: contain;
 }
-.attachments:not(:has(.file, .inline-notice)) { display: none; }
+.attachments:not(:has(.file, .inline-notice)) {
+    display: none;
+}
 .file {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  padding-inline-start: 8px;
-  border: 1px solid var(--zj-border);
-  border-radius: var(--zj-radius);
-  font-size: var(--zj-text-caption, 12px);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    padding-inline-start: 8px;
+    border: 1px solid var(--zj-border);
+    border-radius: var(--zj-radius);
+    font-size: var(--zj-text-caption, 12px);
 }
-.file span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.file-status { flex: 0 2 auto; }
-.file .zj-button { flex: none; }
+.file span {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.file-status {
+    flex: 0 2 auto;
+}
+.file .zj-button {
+    flex: none;
+}
 </style>

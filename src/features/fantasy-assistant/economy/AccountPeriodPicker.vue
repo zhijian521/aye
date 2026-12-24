@@ -7,22 +7,44 @@ import { DateTimeField, SegmentedControl } from '../../../ui'
 const month = defineModel<string>('month', { required: true })
 const period = defineModel<AccountPeriod>('period', { required: true })
 const choices = computed(() => [
-  { value: 'month', label: t('fantasy.accounts.oneMonth') },
-  { value: 'threeMonths', label: t('fantasy.accounts.threeMonths') },
-  { value: 'all', label: t('fantasy.accounts.allTime') },
+    { value: 'month', label: t('fantasy.accounts.oneMonth') },
+    { value: 'threeMonths', label: t('fantasy.accounts.threeMonths') },
+    { value: 'all', label: t('fantasy.accounts.allTime') },
 ])
 </script>
 
 <template>
-  <div class="period">
-    <div class="month"><DateTimeField v-model="month" type="month" :label="t('fantasy.accounts.month')" :disabled="period === 'all'" /></div>
-    <SegmentedControl v-model="period" :label="t('fantasy.accounts.period')" :options="choices" />
-  </div>
+    <div class="period">
+        <div class="month">
+            <DateTimeField
+                v-model="month"
+                type="month"
+                :label="t('fantasy.accounts.month')"
+                :disabled="period === 'all'"
+            />
+        </div>
+        <SegmentedControl v-model="period" :label="t('fantasy.accounts.period')" :options="choices" />
+    </div>
 </template>
 
 <style scoped>
-.period { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.month { width: 174px; }
-.month :deep(.zj-field-control) { min-block-size: var(--zj-control-height); }
-.month :deep(.zj-field-label) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.period {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.month {
+    width: 174px;
+}
+.month :deep(.zj-field-control) {
+    min-block-size: var(--zj-control-height);
+}
+.month :deep(.zj-field-label) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
 </style>

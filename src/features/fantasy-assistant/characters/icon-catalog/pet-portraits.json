@@ -1219,13 +1219,7 @@
             "resourcePath": "newphoto/npc50/2127.tcp",
             "resourceMd5": "4bd79914a20db486dcc33b8344be09b2",
             "origin": "官方客户端资源",
-            "aliases": [
-                "pet-2128",
-                "pet-2627",
-                "pet-2628",
-                "portrait-1abb51c41c87cb45",
-                "portrait-7e529083818fda33"
-            ]
+            "aliases": ["pet-2128", "pet-2627", "pet-2628", "portrait-1abb51c41c87cb45", "portrait-7e529083818fda33"]
         },
         {
             "id": "pet-2129",
@@ -1741,15 +1735,7 @@
             "resourcePath": "newphoto/npc50/2348.tcp",
             "resourceMd5": "98a6fb0406e8337634041bb9c0ecd08b",
             "origin": "官方客户端资源",
-            "aliases": [
-                "pet-2349",
-                "pet-2354",
-                "pet-2355",
-                "pet-2356",
-                "pet-2360",
-                "pet-2361",
-                "pet-2363"
-            ]
+            "aliases": ["pet-2349", "pet-2354", "pet-2355", "pet-2356", "pet-2360", "pet-2361", "pet-2363"]
         },
         {
             "id": "pet-2385",

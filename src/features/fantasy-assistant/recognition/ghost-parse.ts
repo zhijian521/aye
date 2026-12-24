@@ -1,7 +1,10 @@
 import { findGhostMap, type GhostMap } from './maps'
 
 // Parser from mh-toolbox-rs (see tools/chat-ocr/LICENSE).
-interface OcrLine { text: string; y: number }
+interface OcrLine {
+    text: string
+    y: number
+}
 
 /**
  * 任务栏文本 → 结构化任务。
@@ -33,7 +36,7 @@ interface OcrLine { text: string; y: number }
  */
 
 /** 小鬼走「钟馗抓鬼」，大鬼走「降服千年厉鬼」，场景完全不重叠。 */
-export type TaskKind = 'small' | 'big';
+export type TaskKind = 'small' | 'big'
 
 /**
  * 天眼状态。四档全部由「坐标后面跟着什么」直接读出来。
@@ -49,26 +52,26 @@ export type TaskKind = 'small' | 'big';
  * 兜底解析出来的任务都画成一个点；当成 `unknown` 则开了天眼的任务永远停在
  * ±50 范围上，用户只能自己跑遍 100×100 格去找。
  */
-export type RevealState = 'nearby' | 'exact' | 'silent' | 'unknown';
+export type RevealState = 'nearby' | 'exact' | 'silent' | 'unknown'
 
 export interface ParsedTask {
-    kind: TaskKind;
+    kind: TaskKind
     /** 第几个。OCR 丢了数字时为 `null`，不影响画图。 */
-    index: number | null;
+    index: number | null
     /** 匹配到的底图。地名对不上时为 `null`，此时只能显示文本。 */
-    map: GhostMap | null;
+    map: GhostMap | null
     /** OCR 读到的地名原文，即使没匹配上底图也留着，便于排查。 */
-    mapText: string;
-    x: number;
-    y: number;
-    reveal: RevealState;
+    mapText: string
+    x: number
+    y: number
+    reveal: RevealState
     /** 匹配到的整段原文，界面折叠显示。 */
-    raw: string;
+    raw: string
 }
 
 export interface Correction {
-    from: string;
-    to: string;
+    from: string
+    to: string
 }
 
 export interface ParseReport {
@@ -80,9 +83,9 @@ export interface ParseReport {
      * 还是两行本来就这样。（拼好的那串只在函数内部活着，没有第二个消费者，
      * 就不往外传了。）
      */
-    lines: string[];
-    tasks: ParsedTask[];
-    corrections: Correction[];
+    lines: string[]
+    tasks: ParsedTask[]
+    corrections: Correction[]
     /**
      * 这一帧要打的招呼。为空才是干净的。
      *
@@ -90,7 +93,7 @@ export interface ParseReport {
      * 二是**解析出来了但有保留**（假坐标越出该图值域，图会按贴边画）。
      * 后者不是失败，别把它当错误信息去缩窄正则。
      */
-    issues: string[];
+    issues: string[]
 }
 
 /**
@@ -111,7 +114,7 @@ const DIGIT_FIXES: Array<[RegExp, string]> = [
     [/[sS]/g, '5'],
     [/[zZ]/g, '2'],
     [/[lI|!]/g, '1'],
-];
+]
 
 /**
  * 两种任务的正则。
@@ -147,9 +150,9 @@ const DIGIT_FIXES: Array<[RegExp, string]> = [
  *   让「保留最佳」继续顶着上一帧的正确值。
  */
 const SMALL_PATTERN =
-    /[钟锺]?[馗旭]?抓鬼[（(〈]?第[^\d]{0,2}(\d{0,3})个[）)〉]?[^\d]{0,2}去(.{1,12}?)(\d{1,4})[,，、．.][^\d,，、．.]{0,1}(\d{1,4})(附近|处)?/;
+    /[钟锺]?[馗旭]?抓鬼[（(〈]?第[^\d]{0,2}(\d{0,3})个[）)〉]?[^\d]{0,2}去(.{1,12}?)(\d{1,4})[,，、．.][^\d,，、．.]{0,1}(\d{1,4})(附近|处)?/
 const BIG_PATTERN =
-    /降?服?千年厉鬼[（(〈]?第[^\d]{0,2}(\d{0,3})个[）)〉]?[^\d]{0,2}去(.{1,12}?)的?(\d{1,4})[,，、．.][^\d,，、．.]{0,1}(\d{1,4})(附近|处)?/;
+    /降?服?千年厉鬼[（(〈]?第[^\d]{0,2}(\d{0,3})个[）)〉]?[^\d]{0,2}去(.{1,12}?)的?(\d{1,4})[,，、．.][^\d,，、．.]{0,1}(\d{1,4})(附近|处)?/
 
 /**
  * 兜底句式：只保留「抓鬼 / 厉鬼」这个锚点，加上「去或它的误读」与坐标。
@@ -165,10 +168,8 @@ const BIG_PATTERN =
  * 它**只在严格正则一条都没匹配到时启用**（见 `collect`），所以误配的风险全部
  * 落在「本来就没结果」的局面里，不会把已经读对的那条挤掉。
  */
-const LOOSE_SMALL =
-    /抓鬼[^去]{0,12}?(?:去|昊)(.{1,12}?)(\d{1,4})[,，、．.][^\d,，、．.]{0,1}(\d{1,4})/;
-const LOOSE_BIG =
-    /厉鬼[^去]{0,12}?(?:去|昊)(.{1,12}?)(\d{1,4})[,，、．.][^\d,，、．.]{0,1}(\d{1,4})/;
+const LOOSE_SMALL = /抓鬼[^去]{0,12}?(?:去|昊)(.{1,12}?)(\d{1,4})[,，、．.][^\d,，、．.]{0,1}(\d{1,4})/
+const LOOSE_BIG = /厉鬼[^去]{0,12}?(?:去|昊)(.{1,12}?)(\d{1,4})[,，、．.][^\d,，、．.]{0,1}(\d{1,4})/
 
 /**
  * 第三层：分隔符整个没了的坐标。
@@ -190,8 +191,8 @@ const LOOSE_BIG =
  * 所以这一层的匹配只负责「锚点 + 地名 + 一串纯数字」，切分交给
  * `splitCoordDigits()`，靠**这张图的坐标值域**定夺。
  */
-const NOSEP_SMALL = /抓鬼[^去]{0,12}?(?:去|昊)(.{1,12}?)的?(\d{4,7})(附近|处)?/;
-const NOSEP_BIG = /厉鬼[^去]{0,12}?(?:去|昊)(.{1,12}?)的?(\d{4,7})(附近|处)?/;
+const NOSEP_SMALL = /抓鬼[^去]{0,12}?(?:去|昊)(.{1,12}?)的?(\d{4,7})(附近|处)?/
+const NOSEP_BIG = /厉鬼[^去]{0,12}?(?:去|昊)(.{1,12}?)的?(\d{4,7})(附近|处)?/
 
 /**
  * 把粘连的数字串切成两段坐标。
@@ -213,39 +214,39 @@ const NOSEP_BIG = /厉鬼[^去]{0,12}?(?:去|昊)(.{1,12}?)的?(\d{4,7})(附近|
 function splitCoordDigits(digits: string, map: GhostMap | null): { x: number; y: number } | null {
     // 地名没对上底图就没有值域可用，这时唯一的依据是「两段等长」，而等长恰恰
     // 是最容易被推翻的猜测。直接放弃，别在没底图的情况下编一个坐标出来。
-    if (!map) return null;
+    if (!map) return null
 
-    const options: Array<{ x: number; y: number; gap: number }> = [];
+    const options: Array<{ x: number; y: number; gap: number }> = []
     for (let cut = 1; cut < digits.length; cut += 1) {
-        const head = digits.slice(0, cut);
-        const tail = digits.slice(cut);
-        const leadingZero = (part: string) => part.length > 1 && part.startsWith('0');
-        if (leadingZero(head) || leadingZero(tail)) continue;
-        const x = Number(head);
-        const y = Number(tail);
-        if (x > map.maxX || y > map.maxY) continue;
-        options.push({ x, y, gap: Math.abs(head.length - tail.length) });
+        const head = digits.slice(0, cut)
+        const tail = digits.slice(cut)
+        const leadingZero = (part: string) => part.length > 1 && part.startsWith('0')
+        if (leadingZero(head) || leadingZero(tail)) continue
+        const x = Number(head)
+        const y = Number(tail)
+        if (x > map.maxX || y > map.maxY) continue
+        options.push({ x, y, gap: Math.abs(head.length - tail.length) })
     }
-    if (options.length === 0) return null;
+    if (options.length === 0) return null
 
-    const minGap = Math.min(...options.map((option) => option.gap));
-    const winners = options.filter((option) => option.gap === minGap);
-    const [only] = winners;
-    return winners.length === 1 && only ? { x: only.x, y: only.y } : null;
+    const minGap = Math.min(...options.map((option) => option.gap))
+    const winners = options.filter((option) => option.gap === minGap)
+    const [only] = winners
+    return winners.length === 1 && only ? { x: only.x, y: only.y } : null
 }
 
 /** 把字母混淆改回数字，并记录改了哪些。 */
 function normalize(raw: string): { text: string; corrections: Correction[] } {
     // 全串删空白：折行、字间空隙、OCR 插入的空格都会让数字被切开（`5 59`）。
-    let text = raw.replace(/\s+/g, '');
-    const seen = new Map<string, Correction>();
+    let text = raw.replace(/\s+/g, '')
+    const seen = new Map<string, Correction>()
     for (const [pattern, digit] of DIGIT_FIXES) {
         text = text.replace(pattern, (match: string) => {
-            seen.set(`${match}${digit}`, { from: match, to: digit });
-            return digit;
-        });
+            seen.set(`${match}${digit}`, { from: match, to: digit })
+            return digit
+        })
     }
-    return { text, corrections: [...seen.values()] };
+    return { text, corrections: [...seen.values()] }
 }
 
 /**
@@ -261,7 +262,7 @@ function cleanMapText(text: string): string {
     return text
         .replace(/[^\u4e00-\u9fa5]/g, '')
         .replace(/^[去的]+/, '')
-        .replace(/的+$/, '');
+        .replace(/的+$/, '')
 }
 
 /**
@@ -276,10 +277,10 @@ function cleanMapText(text: string): string {
  * 而兜底恰恰是最不确定的那一类帧。
  */
 function revealOf(tail: string | undefined): RevealState {
-    if (tail === '附近') return 'nearby';
-    if (tail === '处') return 'exact';
-    if (tail === '') return 'silent';
-    return 'unknown';
+    if (tail === '附近') return 'nearby'
+    if (tail === '处') return 'exact'
+    if (tail === '') return 'silent'
+    return 'unknown'
 }
 
 function buildTask(
@@ -292,7 +293,7 @@ function buildTask(
     raw: string,
     maps: GhostMap[],
 ): ParsedTask {
-    const mapText = cleanMapText(rawMapText);
+    const mapText = cleanMapText(rawMapText)
     return {
         kind,
         index: indexText ? Number(indexText) : null,
@@ -302,7 +303,7 @@ function buildTask(
         y: Number(yText),
         reveal: revealOf(tail),
         raw,
-    };
+    }
 }
 
 /**
@@ -312,40 +313,25 @@ function buildTask(
  * 放在调用方容易被忘掉。
  */
 export function parseGhostTasks(lines: OcrLine[], maps: GhostMap[]): ParseReport {
-    const ordered = [...lines].sort((a, b) => a.y - b.y);
-    const joined = ordered.map((line) => line.text).join('');
-    const { text, corrections } = normalize(joined);
+    const ordered = [...lines].sort((a, b) => a.y - b.y)
+    const joined = ordered.map((line) => line.text).join('')
+    const { text, corrections } = normalize(joined)
 
-    const tasks: ParsedTask[] = [];
-    const issues: string[] = [];
+    const tasks: ParsedTask[] = []
+    const issues: string[] = []
 
     // 对整串做**全局**匹配：同一帧里可能同时抓到两条小鬼（任务多时）或
     // 一条小鬼加一条大鬼。用 `exec` 循环而不是只取第一次。
-    const collect = (
-        strict: RegExp,
-        loose: RegExp,
-        noSep: RegExp,
-        kind: TaskKind,
-        marker: string,
-    ) => {
-        const scan = new RegExp(strict.source, 'g');
-        let hit = scan.exec(text);
-        let matched = 0;
-        let kept = 0;
+    const collect = (strict: RegExp, loose: RegExp, noSep: RegExp, kind: TaskKind, marker: string) => {
+        const scan = new RegExp(strict.source, 'g')
+        let hit = scan.exec(text)
+        let matched = 0
+        let kept = 0
         while (hit) {
-            matched += 1;
+            matched += 1
             // `?? ''` 是语义转换，不是防空：可选组没匹配上时 `exec` 给的是
             // `undefined`，而这里要表达的恰恰是「确认没有句尾」（见 `revealOf`）。
-            const task = buildTask(
-                kind,
-                hit[1],
-                hit[2],
-                hit[3],
-                hit[4],
-                hit[5] ?? '',
-                hit[0],
-                maps,
-            );
+            const task = buildTask(kind, hit[1], hit[2], hit[3], hit[4], hit[5] ?? '', hit[0], maps)
             // 坐标落在该图值域外**不丢**。任务栏给的是假坐标：游戏按真实位置的
             // ±50 随机、不按地图边界裁剪，所以真身贴着右边时提示坐标本身就会越过
             // maxX（2026-11-01 实测普陀山 96×72 读到 100,66）。早先按「OCR 认错一位」
@@ -357,17 +343,17 @@ export function parseGhostTasks(lines: OcrLine[], maps: GhostMap[]): ParseReport
                 issues.push(
                     `「${task.mapText}」坐标 ${task.x},${task.y} 超出该图值域 ` +
                         `${task.map.maxX}×${task.map.maxY}，按贴边画`,
-                );
+                )
             }
-            tasks.push(task);
-            kept += 1;
-            hit = scan.exec(text);
+            tasks.push(task)
+            kept += 1
+            hit = scan.exec(text)
         }
 
         // 严格句式一段都没命中才上后两层。命中过就不再往下兜——否则同一段会被
         // 松一层的规则再解析一遍，得到两条一模一样的任务。
         if (matched === 0) {
-            const looseHit = new RegExp(loose.source).exec(text);
+            const looseHit = new RegExp(loose.source).exec(text)
             if (looseHit) {
                 tasks.push(
                     buildTask(
@@ -382,21 +368,21 @@ export function parseGhostTasks(lines: OcrLine[], maps: GhostMap[]): ParseReport
                         looseHit[0],
                         maps,
                     ),
-                );
-                kept += 1;
+                )
+                kept += 1
             } else {
-                const noSepHit = new RegExp(noSep.source).exec(text);
+                const noSepHit = new RegExp(noSep.source).exec(text)
                 if (noSepHit) {
-                    const rawMapText = noSepHit[1];
-                    const digits = noSepHit[2];
-                    const found = findGhostMap(maps, cleanMapText(rawMapText));
-                    const point = splitCoordDigits(digits, found);
+                    const rawMapText = noSepHit[1]
+                    const digits = noSepHit[2]
+                    const found = findGhostMap(maps, cleanMapText(rawMapText))
+                    const point = splitCoordDigits(digits, found)
                     if (point) {
                         // 句尾只在**明确读到字**时才带出去。这一层本来就缺了逗号、
                         // 是残帧，再让它去判「附近消失了 = 开了天眼」就成了拿最不
                         // 可信的帧下最不可逆的结论；读不到就留 `undefined`（unknown），
                         // 照常画范围。
-                        const tail = noSepHit[3];
+                        const tail = noSepHit[3]
                         tasks.push(
                             buildTask(
                                 kind,
@@ -408,43 +394,41 @@ export function parseGhostTasks(lines: OcrLine[], maps: GhostMap[]): ParseReport
                                 noSepHit[0],
                                 maps,
                             ),
-                        );
+                        )
                         issues.push(
-                            `「${cleanMapText(rawMapText)}」坐标缺分隔符，已按值域切成 ` +
-                                `${point.x},${point.y}`,
-                        );
-                        kept += 1;
+                            `「${cleanMapText(rawMapText)}」坐标缺分隔符，已按值域切成 ` + `${point.x},${point.y}`,
+                        )
+                        kept += 1
                     } else if (found) {
                         // 有底图却切不开：`119107` 这种要么是更长的误读，要么两轴
                         // 都超过了这张图。不猜，留给「保留最佳」顶着上一帧。
                         issues.push(
-                            `「${cleanMapText(rawMapText)}」坐标 ${digits} 没有分隔符，` +
-                                `按该图值域切不出唯一解`,
-                        );
+                            `「${cleanMapText(rawMapText)}」坐标 ${digits} 没有分隔符，` + `按该图值域切不出唯一解`,
+                        )
                     }
                 }
             }
         }
 
         if (kept === 0 && text.includes(marker)) {
-            issues.push(`读到「${marker}」但没能解析出地图与坐标`);
+            issues.push(`读到「${marker}」但没能解析出地图与坐标`)
         }
-    };
+    }
 
-    collect(SMALL_PATTERN, LOOSE_SMALL, NOSEP_SMALL, 'small', '抓鬼');
-    collect(BIG_PATTERN, LOOSE_BIG, NOSEP_BIG, 'big', '降服');
+    collect(SMALL_PATTERN, LOOSE_SMALL, NOSEP_SMALL, 'small', '抓鬼')
+    collect(BIG_PATTERN, LOOSE_BIG, NOSEP_BIG, 'big', '降服')
     // 大鬼句首走样时连「降服」都不在（真机帧 7 读成「挚月艮千厉鬼」），
     // 上面按「降服」判断的那条提示不会触发，这里改用「厉鬼」补一次。
     // 两个条件互斥（一个是「有降服」，一个是「没降服」），不会重复报。
     if (!text.includes('降服') && text.includes('厉鬼') && !tasks.some((t) => t.kind === 'big')) {
-        issues.push('读到「厉鬼」但没能解析出地图与坐标');
+        issues.push('读到「厉鬼」但没能解析出地图与坐标')
     }
 
     for (const task of tasks) {
         if (!task.map) {
-            issues.push(`地名「${task.mapText}」没有对应的底图`);
+            issues.push(`地名「${task.mapText}」没有对应的底图`)
         }
     }
 
-    return { lines: ordered.map((line) => line.text), tasks, corrections, issues };
+    return { lines: ordered.map((line) => line.text), tasks, corrections, issues }
 }

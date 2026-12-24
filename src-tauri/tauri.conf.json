@@ -1,41 +1,41 @@
 {
-  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Aye",
-  "version": "0.1.2",
-  "identifier": "com.zhijian.workbench",
-  "build": {
-    "beforeDevCommand": "npm run dev -- --host 127.0.0.1 --port 1420 --strictPort",
-    "devUrl": "http://127.0.0.1:1420",
-    "beforeBuildCommand": "npm run build:frontend",
-    "beforeBundleCommand": "node tools/chat-ocr/check-resources.mjs",
-    "frontendDist": "../dist"
-  },
-  "app": {
-    "windows": [
-      {
-        "label": "main",
-        "title": "Aye",
-        "decorations": false,
-        "shadow": false,
-        "transparent": true,
-        "center": true,
-        "visible": false,
-        "resizable": true,
-        "width": 1280,
-        "height": 900,
-        "minWidth": 1000,
-        "minHeight": 640
-      }
-    ],
-    "security": {
-      "capabilities": ["main-window", "pet-window"],
-      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost"
+    "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+    "productName": "Aye",
+    "version": "0.1.2",
+    "identifier": "com.zhijian.workbench",
+    "build": {
+        "beforeDevCommand": "npm run dev -- --host 127.0.0.1 --port 1420 --strictPort",
+        "devUrl": "http://127.0.0.1:1420",
+        "beforeBuildCommand": "npm run build:frontend",
+        "beforeBundleCommand": "node tools/chat-ocr/check-resources.mjs",
+        "frontendDist": "../dist"
+    },
+    "app": {
+        "windows": [
+            {
+                "label": "main",
+                "title": "Aye",
+                "decorations": false,
+                "shadow": false,
+                "transparent": true,
+                "center": true,
+                "visible": false,
+                "resizable": true,
+                "width": 1280,
+                "height": 900,
+                "minWidth": 1000,
+                "minHeight": 640
+            }
+        ],
+        "security": {
+            "capabilities": ["main-window", "pet-window"],
+            "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost"
+        }
+    },
+    "bundle": {
+        "active": true,
+        "targets": ["nsis"],
+        "resources": ["models/**/*"],
+        "icon": ["icons/icon.ico"]
     }
-  },
-  "bundle": {
-    "active": true,
-    "targets": ["nsis"],
-    "resources": ["models/**/*"],
-    "icon": ["icons/icon.ico"]
-  }
 }

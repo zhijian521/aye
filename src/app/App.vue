@@ -1,5 +1,17 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, h, provide, nextTick, onMounted, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
+import {
+    computed,
+    defineAsyncComponent,
+    h,
+    provide,
+    nextTick,
+    onMounted,
+    onUnmounted,
+    ref,
+    useId,
+    useTemplateRef,
+    watch,
+} from 'vue'
 
 import AccountDialogs from '../features/account/AccountDialogs.vue'
 import ServiceSettings from '../features/account/ServiceSettings.vue'
@@ -22,7 +34,17 @@ import { createProjectTodosSync } from '../features/project-todos/project-todos-
 import { reminderKey } from '../shared/reminders'
 import { reminderNotices } from './reminder-notices'
 import { t } from '../localization'
-import { AppShell, Button, IconRail, MessageHost, RailFlyout, SidebarToggle, StatusBadge, ZhijianIcons, createMessageQueue } from '../ui'
+import {
+    AppShell,
+    Button,
+    IconRail,
+    MessageHost,
+    RailFlyout,
+    SidebarToggle,
+    StatusBadge,
+    ZhijianIcons,
+    createMessageQueue,
+} from '../ui'
 import type { RailFlyoutMenu } from '../ui'
 import brandMark from './brand.svg'
 import { accountSettingsId, createWorkspacePages, notesPageId } from './pages'
@@ -42,397 +64,642 @@ const frame = useTemplateRef('frame')
 const shell = useTemplateRef('shell')
 const workspacePage = useTemplateRef<HTMLElement>('workspacePage')
 const account = createAccount({
-  device: desktop ? 'Aye 桌面' : 'Aye 网页',
-  sameOrigin: !desktop || import.meta.env.DEV,
-  transport: desktop ? requestDesktopAccount : undefined,
+    device: desktop ? 'Aye 桌面' : 'Aye 网页',
+    sameOrigin: !desktop || import.meta.env.DEV,
+    transport: desktop ? requestDesktopAccount : undefined,
 })
 const { available: accountAvailable } = account
 const loginOpen = ref(false)
 const accountSyncId = useId()
 const todoSession = computed(() => {
-  const owner = account.workspaceOwner.value
-  if (account.user.value && owner) return { owner, session: account.sessionId.value }
+    const owner = account.workspaceOwner.value
+    if (account.user.value && owner) return { owner, session: account.sessionId.value }
 })
-const workspace = desktop && (import.meta.env.MODE !== 'e2e' || Reflect.has(window, 'testWorkspace')) ? createWorkspace(requestWorkspace) : undefined
+const workspace =
+    desktop && (import.meta.env.MODE !== 'e2e' || Reflect.has(window, 'testWorkspace'))
+        ? createWorkspace(requestWorkspace)
+        : undefined
 if (workspace) {
-  void workspace.select('resume', { origin: account.serviceOrigin.value || window.location.origin })
-  // 退出登录只停止在线同步。切换服务才离开当前服务的本机副本。
-  watch(account.serviceOrigin, () => { void workspace.select('local') }, { flush: 'sync' })
+    void workspace.select('resume', { origin: account.serviceOrigin.value || window.location.origin })
+    // 退出登录只停止在线同步。切换服务才离开当前服务的本机副本。
+    watch(
+        account.serviceOrigin,
+        () => {
+            void workspace.select('local')
+        },
+        { flush: 'sync' },
+    )
 }
 const alarms = createAlarms(workspace)
 const announcementMessages = createMessageQueue()
 watch([account.sessionId, account.announcement], ([, notice]) => {
-  announcementMessages.clear()
-  if (notice) announcementMessages.show(t('admin.announcement') + ' · ' + notice, { duration: 30_000 })
+    announcementMessages.clear()
+    if (notice) announcementMessages.show(t('admin.announcement') + ' · ' + notice, { duration: 30_000 })
 })
 const ReminderEditor = defineAsyncComponent(() => import('../features/reminders/ReminderEditor.vue'))
 let alarmTimer: ReturnType<typeof setInterval> | undefined
-const projectSync = createProjectTodosSync(todoSession, account.projectTodos, account.projectTodosArchive, workspace, account.todoExchange)
-watch(todoSession, auth => {
-  if (auth) void projectSync.desktopBoard?.signIn(auth.owner, () => todoSession.value === auth).catch(cause => {
-    if (workspace && todoSession.value === auth) workspace.problem.value = cause instanceof Error ? cause.message : t('todos.localOpenFailed')
-  })
+const projectSync = createProjectTodosSync(
+    todoSession,
+    account.projectTodos,
+    account.projectTodosArchive,
+    workspace,
+    account.todoExchange,
+)
+watch(todoSession, (auth) => {
+    if (auth)
+        void projectSync.desktopBoard
+            ?.signIn(auth.owner, () => todoSession.value === auth)
+            .catch((cause) => {
+                if (workspace && todoSession.value === auth)
+                    workspace.problem.value = cause instanceof Error ? cause.message : t('todos.localOpenFailed')
+            })
 })
-const habitSync = createHabitSync(computed(() => moduleSession(workspace, todoSession.value, 'habits')),
-  computed(() => workspace ? workspace.current.value?.owner ?? undefined : account.workspaceOwner.value), account.habits, workspace)
+const habitSync = createHabitSync(
+    computed(() => moduleSession(workspace, todoSession.value, 'habits')),
+    computed(() => (workspace ? (workspace.current.value?.owner ?? undefined) : account.workspaceOwner.value)),
+    account.habits,
+    workspace,
+)
 async function openProfile() {
-  if (!account.user.value) {
-    loginOpen.value = true
-    return
-  }
-  if (!floatingOnly.value) prefersSidebar.value = true
-  activatePage('settings', accountSettingsId)
-  await nextTick()
-  workspacePage.value?.focus({ preventScroll: true })
+    if (!account.user.value) {
+        loginOpen.value = true
+        return
+    }
+    if (!floatingOnly.value) prefersSidebar.value = true
+    activatePage('settings', accountSettingsId)
+    await nextTick()
+    workspacePage.value?.focus({ preventScroll: true })
 }
 
 const page = ref<WorkspacePageId>('home')
-const { pages, reminders, petActions, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync, notesSyncOpen, homeSync, bookmarkSync, gameReminders } = createWorkspacePages({
-  desktop, navigate, alarms, account, projectSync, habitSync, activePage: page,
-  enterAgent: id => activatePage('agent', id),
-  onOpenSync: openProjectSyncSettings,
-  serviceSettings: checkNotes => h(ServiceSettings, { account, checkNotes }),
-  accountSettings: () => h(AccountSettings, { account, defaultAvatar: userAvatar, onLogin: () => { loginOpen.value = true } }, {
-    data: () => workspace ? h(WorkspaceSettings, {
-      id: accountSyncId, sync: projectSync, inspect: account.inspectTodos,
-      providerRevision: account.providerRevision.value, username: account.user.value?.username,
-      onOpenNotesConflict: openNotesConflict,
-      modulesInfo: [
-        { key: 'reminders', error: reminders.storage.syncError.value, conflict: reminders.storage.conflict.value,
-          time: reminders.storage.lastSynced.value, syncing: reminders.storage.syncing.value, retry: () => reminders.storage.sync() },
-        { key: 'habits', error: habitSync.error.value, conflict: false, time: habitSync.lastSynced.value,
-          syncing: habitSync.state.value === 'checking', retry: habitSync.refresh },
-        { key: 'notes', error: notesSync.status.value === 'offline' ? notesSync.message.value || t('syncSettings.notesFailed') : '',
-          conflict: !!notesSync.conflict.value, time: notesSync.lastChecked.value,
-          syncing: notesSync.status.value === 'syncing', retry: notesSync.sync },
-        { key: 'bookmarks', error: bookmarkSync.value.error, conflict: !!bookmarkSync.value.conflicts,
-          time: bookmarkSync.value.lastSynced, syncing: bookmarkSync.value.syncing, retry: bookmarkSync.value.retry },
-      ],
-    }) : !desktop ? h(WebDataExport) : undefined,
-    sync: () => workspace ? undefined : h(ProjectSyncSettings, {
-      id: accountSyncId, sync: projectSync, habits: habitSync, notes: notesSync, bookmarks: bookmarkSync.value,
-      onOpenNotesConflict: openNotesConflict,
-    }),
-  }),
+const {
+    pages,
+    reminders,
+    petActions,
+    railItems,
+    settingsItem,
+    homeDestinations,
+    desktopShortcuts,
+    isPageId,
+    notesActive,
+    notesSync,
+    notesSyncOpen,
+    homeSync,
+    bookmarkSync,
+    gameReminders,
+} = createWorkspacePages({
+    desktop,
+    navigate,
+    alarms,
+    account,
+    projectSync,
+    habitSync,
+    activePage: page,
+    enterAgent: (id) => activatePage('agent', id),
+    onOpenSync: openProjectSyncSettings,
+    serviceSettings: (checkNotes) => h(ServiceSettings, { account, checkNotes }),
+    accountSettings: () =>
+        h(
+            AccountSettings,
+            {
+                account,
+                defaultAvatar: userAvatar,
+                onLogin: () => {
+                    loginOpen.value = true
+                },
+            },
+            {
+                data: () =>
+                    workspace
+                        ? h(WorkspaceSettings, {
+                              id: accountSyncId,
+                              sync: projectSync,
+                              inspect: account.inspectTodos,
+                              providerRevision: account.providerRevision.value,
+                              username: account.user.value?.username,
+                              onOpenNotesConflict: openNotesConflict,
+                              modulesInfo: [
+                                  {
+                                      key: 'reminders',
+                                      error: reminders.storage.syncError.value,
+                                      conflict: reminders.storage.conflict.value,
+                                      time: reminders.storage.lastSynced.value,
+                                      syncing: reminders.storage.syncing.value,
+                                      retry: () => reminders.storage.sync(),
+                                  },
+                                  {
+                                      key: 'habits',
+                                      error: habitSync.error.value,
+                                      conflict: false,
+                                      time: habitSync.lastSynced.value,
+                                      syncing: habitSync.state.value === 'checking',
+                                      retry: habitSync.refresh,
+                                  },
+                                  {
+                                      key: 'notes',
+                                      error:
+                                          notesSync.status.value === 'offline'
+                                              ? notesSync.message.value || t('syncSettings.notesFailed')
+                                              : '',
+                                      conflict: !!notesSync.conflict.value,
+                                      time: notesSync.lastChecked.value,
+                                      syncing: notesSync.status.value === 'syncing',
+                                      retry: notesSync.sync,
+                                  },
+                                  {
+                                      key: 'bookmarks',
+                                      error: bookmarkSync.value.error,
+                                      conflict: !!bookmarkSync.value.conflicts,
+                                      time: bookmarkSync.value.lastSynced,
+                                      syncing: bookmarkSync.value.syncing,
+                                      retry: bookmarkSync.value.retry,
+                                  },
+                              ],
+                          })
+                        : !desktop
+                          ? h(WebDataExport)
+                          : undefined,
+                sync: () =>
+                    workspace
+                        ? undefined
+                        : h(ProjectSyncSettings, {
+                              id: accountSyncId,
+                              sync: projectSync,
+                              habits: habitSync,
+                              notes: notesSync,
+                              bookmarks: bookmarkSync.value,
+                              onOpenNotesConflict: openNotesConflict,
+                          }),
+            },
+        ),
 })
 provide(reminderKey, reminders.commands)
 const alarmMessages = reminderNotices(reminders, alarms, desktop, petActions?.enabled)
-watch(reminders.storage.ready, ready => { if (ready) void reminders.tick() })
-// 精确定时到下一次响铃，保留周期检查应对系统时间改变和睡眠。
-watch(() => reminders.prefs.value.enabled && reminders.next.value?.at, (at, _, cleanup) => {
-  if (!at) return
-  const timer = setTimeout(reminders.tick, Math.min(2_147_483_647, Math.max(0, at - Date.now())))
-  cleanup(() => clearTimeout(timer))
+watch(reminders.storage.ready, (ready) => {
+    if (ready) void reminders.tick()
 })
+// 精确定时到下一次响铃，保留周期检查应对系统时间改变和睡眠。
+watch(
+    () => reminders.prefs.value.enabled && reminders.next.value?.at,
+    (at, _, cleanup) => {
+        if (!at) return
+        const timer = setTimeout(reminders.tick, Math.min(2_147_483_647, Math.max(0, at - Date.now())))
+        cleanup(() => clearTimeout(timer))
+    },
+)
 const pageAvailable = computed(() => isPageId(page.value))
-watch(pageAvailable, available => {
-  if (available) return
-  activatePage('home')
-  if (!account.user.value) loginOpen.value = true
+watch(pageAvailable, (available) => {
+    if (available) return
+    activatePage('home')
+    if (!account.user.value) loginOpen.value = true
 })
 const activePage = computed<WorkspacePage>(() => pages[page.value])
 const selectedPageId = computed(() => activePage.value.subpage?.selected.value ?? page.value)
 const selectedChild = computed(() => {
-  const menu = activePage.value.subpage?.childMenu
-  const item = menu?.items.find(({ id }) => id === selectedPageId.value)
-  return menu && item ? { item, parentId: menu.parentId } : undefined
+    const menu = activePage.value.subpage?.childMenu
+    const item = menu?.items.find(({ id }) => id === selectedPageId.value)
+    return menu && item ? { item, parentId: menu.parentId } : undefined
 })
 const selectedSidebarItem = computed(() => selectedChild.value?.parentId ?? selectedPageId.value)
 const contentLabel = computed(() => {
-  const { sidebar, label } = activePage.value
-  if (sidebar.render) return label
-  if (selectedChild.value) return selectedChild.value.item.label
-  return sidebar.groups.flatMap(({ items }) => items).find(({ id }) => id === selectedSidebarItem.value)?.label ?? label
+    const { sidebar, label } = activePage.value
+    if (sidebar.render) return label
+    if (selectedChild.value) return selectedChild.value.item.label
+    return (
+        sidebar.groups.flatMap(({ items }) => items).find(({ id }) => id === selectedSidebarItem.value)?.label ?? label
+    )
 })
 const railFlyouts = computed<Readonly<Record<string, RailFlyoutMenu>> | undefined>(() => {
-  if (sidebarOpen.value) return
-  const menus: Record<string, RailFlyoutMenu> = {}
-  for (const [id, item] of Object.entries<WorkspacePage>(pages)) {
-    if (!isPageId(id) || (item.entry === 'hidden' && id !== page.value)) continue
-    const { label, entryLabel, sidebar, icon } = item
-    const menu: RailFlyoutMenu = {
-      title: sidebar.title ?? entryLabel ?? label, groups: sidebar.groups,
-      selected: id === page.value ? selectedSidebarItem.value : undefined,
-    }
-    if (desktop) {
-      menu.pinOnClick = true
-      menu.icon = icon
-      menu.closeLabel = t('shell.closeNavigation')
-      menu.renderContent = ({ open, close }) => {
-        // 激活的工作区即使收起也保留快捷键。预览其他入口时才挂载其目录。
-        if (!open && page.value !== id) return null
-        function done() {
-          close()
-          void nextTick(() => {
-            const content = workspacePage.value
-            if (content && document.activeElement === document.body) content.focus({ preventScroll: true })
-          })
+    if (sidebarOpen.value) return
+    const menus: Record<string, RailFlyoutMenu> = {}
+    for (const [id, item] of Object.entries<WorkspacePage>(pages)) {
+        if (!isPageId(id) || (item.entry === 'hidden' && id !== page.value)) continue
+        const { label, entryLabel, sidebar, icon } = item
+        const menu: RailFlyoutMenu = {
+            title: sidebar.title ?? entryLabel ?? label,
+            groups: sidebar.groups,
+            selected: id === page.value ? selectedSidebarItem.value : undefined,
         }
-        return h(WorkspaceNavigation, {
-          sidebar, selected: menu.selected ?? '', floating: true, open,
-          onSelect: (childId: string) => { close(); void selectRail(id, childId) }, onDone: done,
-        })
-      }
+        if (desktop) {
+            menu.pinOnClick = true
+            menu.icon = icon
+            menu.closeLabel = t('shell.closeNavigation')
+            menu.renderContent = ({ open, close }) => {
+                // 激活的工作区即使收起也保留快捷键。预览其他入口时才挂载其目录。
+                if (!open && page.value !== id) return null
+                function done() {
+                    close()
+                    void nextTick(() => {
+                        const content = workspacePage.value
+                        if (content && document.activeElement === document.body) content.focus({ preventScroll: true })
+                    })
+                }
+                return h(WorkspaceNavigation, {
+                    sidebar,
+                    selected: menu.selected ?? '',
+                    floating: true,
+                    open,
+                    onSelect: (childId: string) => {
+                        close()
+                        void selectRail(id, childId)
+                    },
+                    onDone: done,
+                })
+            }
+        }
+        menus[id] = menu
     }
-    menus[id] = menu
-  }
-  return menus
+    return menus
 })
 // Game pages still using Chinese copy retain their original reading language.
 const translatedFantasyPages = new Set(['activity-calendar', 'tools', 'settings'])
-const contentLanguage = computed(() => page.value === 'fantasy-assistant' && !translatedFantasyPages.has(selectedPageId.value) ? 'zh-CN' : undefined)
-const renderContent = () => activePage.value.content({
-  label: contentLabel.value, description: activePage.value.description, displayName: account.user.value?.nickname, homeDestinations, openExternal: desktop ? openDesktopTaskLink : undefined,
-})
+const contentLanguage = computed(() =>
+    page.value === 'fantasy-assistant' && !translatedFantasyPages.has(selectedPageId.value) ? 'zh-CN' : undefined,
+)
+const renderContent = () =>
+    activePage.value.content({
+        label: contentLabel.value,
+        description: activePage.value.description,
+        displayName: account.user.value?.nickname,
+        homeDestinations,
+        openExternal: desktop ? openDesktopTaskLink : undefined,
+    })
 function focusNavigation() {
-  const button = frame.value?.querySelector<HTMLElement>('.rail-entry[aria-current], .rail-settings[aria-current], .workspace-brand[aria-expanded]')
-  const target = button ?? workspacePage.value
-  target?.focus({ preventScroll: true })
+    const button = frame.value?.querySelector<HTMLElement>(
+        '.rail-entry[aria-current], .rail-settings[aria-current], .workspace-brand[aria-expanded]',
+    )
+    const target = button ?? workspacePage.value
+    target?.focus({ preventScroll: true })
 }
 
 function resizeSidebar() {
-  const root = frame.value
-  if (floatingOnly.value === narrowWindow.matches) return
-  root?.classList.add('resizing-sidebar')
-  const focused = document.activeElement
-  const restore = root && focused instanceof HTMLElement && root.contains(focused)
-    && focused.closest('.shell-sidebar, .rail-flyout, .sidebar-toggle, .workspace-toolbar .profile-entry')
-  // 缩放中打开的对话框可能失去原先的侧栏触发按钮。
-  focused?.closest('dialog:modal')?.addEventListener('close', () => {
-    if (document.activeElement === document.body) focusNavigation()
-  }, { once: true })
-  floatingOnly.value = narrowWindow.matches
-  void nextTick(() => {
-    if (restore && (!focused.isConnected || focused.closest('[inert]') || !focused.getClientRects().length)) {
-      focusNavigation()
-    }
-    requestAnimationFrame(() => root?.classList.remove('resizing-sidebar'))
-  })
+    const root = frame.value
+    if (floatingOnly.value === narrowWindow.matches) return
+    root?.classList.add('resizing-sidebar')
+    const focused = document.activeElement
+    const restore =
+        root &&
+        focused instanceof HTMLElement &&
+        root.contains(focused) &&
+        focused.closest('.shell-sidebar, .rail-flyout, .sidebar-toggle, .workspace-toolbar .profile-entry')
+    // 缩放中打开的对话框可能失去原先的侧栏触发按钮。
+    focused?.closest('dialog:modal')?.addEventListener(
+        'close',
+        () => {
+            if (document.activeElement === document.body) focusNavigation()
+        },
+        { once: true },
+    )
+    floatingOnly.value = narrowWindow.matches
+    void nextTick(() => {
+        if (restore && (!focused.isConnected || focused.closest('[inert]') || !focused.getClientRects().length)) {
+            focusNavigation()
+        }
+        requestAnimationFrame(() => root?.classList.remove('resizing-sidebar'))
+    })
 }
 
 function selectSidebarItem(id: string) {
-  const { subpage } = activePage.value
-  if (subpage) subpage.selected.value = id
-  else navigate(id)
+    const { subpage } = activePage.value
+    if (subpage) subpage.selected.value = id
+    else navigate(id)
 }
 
 function activatePage(id: keyof typeof pages, childId?: string) {
-  const { subpage }: WorkspacePage = pages[id]
-  const selected = childId ?? subpage?.resetOnEntry
-  if (subpage && selected !== undefined) subpage.selected.value = selected
-  page.value = id
+    const { subpage }: WorkspacePage = pages[id]
+    const selected = childId ?? subpage?.resetOnEntry
+    if (subpage && selected !== undefined) subpage.selected.value = selected
+    page.value = id
 }
 
 function navigate(id: string, childId?: string) {
-  if (!isPageId(id)) return
-  if (!floatingOnly.value) prefersSidebar.value = true
-  activatePage(id, childId)
+    if (!isPageId(id)) return
+    if (!floatingOnly.value) prefersSidebar.value = true
+    activatePage(id, childId)
 }
 
 let brandActivations = 0
 let lastBrandActivation = 0
 
-function resetBrandActivations() { brandActivations = 0 }
+function resetBrandActivations() {
+    brandActivations = 0
+}
 
 function activateBrand() {
-  const now = performance.now()
-  if (now - lastBrandActivation > 1500) resetBrandActivations()
-  lastBrandActivation = now
-  if (++brandActivations !== 5) return
-  resetBrandActivations()
-  navigate('components')
+    const now = performance.now()
+    if (now - lastBrandActivation > 1500) resetBrandActivations()
+    lastBrandActivation = now
+    if (++brandActivations !== 5) return
+    resetBrandActivations()
+    navigate('components')
 }
 
 function preventBrandKeyRepeat(event: KeyboardEvent) {
-  if (event.repeat) event.preventDefault()
+    if (event.repeat) event.preventDefault()
 }
 
 async function selectRail(id: string, childId?: string) {
-  if (!isPageId(id)) return
-  if (sidebarOpen.value) {
-    navigate(id)
-    return
-  }
-  const samePage = page.value === id
-  const { subpage, sidebar }: WorkspacePage = pages[id]
-  activatePage(id, childId ?? subpage?.resetOnEntry ?? sidebar.groups[0]?.items[0]?.id)
-  if (samePage) {
-    await nextTick()
-    if (workspacePage.value) revealPage(workspacePage.value)
-  }
+    if (!isPageId(id)) return
+    if (sidebarOpen.value) {
+        navigate(id)
+        return
+    }
+    const samePage = page.value === id
+    const { subpage, sidebar }: WorkspacePage = pages[id]
+    activatePage(id, childId ?? subpage?.resetOnEntry ?? sidebar.groups[0]?.items[0]?.id)
+    if (samePage) {
+        await nextTick()
+        if (workspacePage.value) revealPage(workspacePage.value)
+    }
 }
 
 function openSettings(childId?: string) {
-  if (settingsItem) void selectRail(settingsItem.id, childId)
+    if (settingsItem) void selectRail(settingsItem.id, childId)
 }
 
 function openNotesConflict() {
-  if (!notesSync.conflict.value) return
-  activatePage('home', notesPageId)
-  notesSyncOpen.value = true
+    if (!notesSync.conflict.value) return
+    activatePage('home', notesPageId)
+    notesSyncOpen.value = true
 }
 
 async function openProjectSyncSettings() {
-  if (!account.user.value) return
-  if (!floatingOnly.value) prefersSidebar.value = true
-  activatePage('settings', accountSettingsId)
-  await nextTick()
-  const section = document.getElementById(accountSyncId)
-  section?.scrollIntoView({ block: 'start' })
-  section?.focus({ preventScroll: true })
+    if (!account.user.value) return
+    if (!floatingOnly.value) prefersSidebar.value = true
+    activatePage('settings', accountSettingsId)
+    await nextTick()
+    const section = document.getElementById(accountSyncId)
+    section?.scrollIntoView({ block: 'start' })
+    section?.focus({ preventScroll: true })
 }
-
 
 function revealPage(content: HTMLElement) {
-  if (desktop) {
-    content.scrollTo(0, 0)
-  } else {
-    window.scrollTo(0, 0)
-    // 窄窗口的堆叠侧栏可以占满内容上方的视口。
-    if (content.getBoundingClientRect().top >= window.innerHeight) content.scrollIntoView({ block: 'start' })
-  }
-  content.focus({ preventScroll: true })
+    if (desktop) {
+        content.scrollTo(0, 0)
+    } else {
+        window.scrollTo(0, 0)
+        // 窄窗口的堆叠侧栏可以占满内容上方的视口。
+        if (content.getBoundingClientRect().top >= window.innerHeight) content.scrollIntoView({ block: 'start' })
+    }
+    content.focus({ preventScroll: true })
 }
 
-watch([page, selectedPageId, selectedSidebarItem], ([nextPage, , nextItem], [previousPage, , previousItem]) => {
-  const content = workspacePage.value
-  if (!content) return
-  if (nextPage !== previousPage) {
-    if (desktop) shell.value?.scrollSidebarToTop()
-    if (document.activeElement?.closest('.rail-flyout:popover-open')) content.scrollTo(0, 0)
-    else revealPage(content)
-    return
-  }
-  // 工具箱与子页共用高亮项，但切换时原按钮已卸载，需要将焦点移到新页面。
-  if (nextItem === previousItem) {
-    revealPage(content)
-    return
-  }
-  if (desktop) {
-    content.scrollTo(0, 0)
-  }
-  if (document.activeElement === document.body || (!desktop && content.getBoundingClientRect().top >= window.innerHeight)) {
-    revealPage(content)
-  }
-}, { flush: 'post' })
+watch(
+    [page, selectedPageId, selectedSidebarItem],
+    ([nextPage, , nextItem], [previousPage, , previousItem]) => {
+        const content = workspacePage.value
+        if (!content) return
+        if (nextPage !== previousPage) {
+            if (desktop) shell.value?.scrollSidebarToTop()
+            if (document.activeElement?.closest('.rail-flyout:popover-open')) content.scrollTo(0, 0)
+            else revealPage(content)
+            return
+        }
+        // 工具箱与子页共用高亮项，但切换时原按钮已卸载，需要将焦点移到新页面。
+        if (nextItem === previousItem) {
+            revealPage(content)
+            return
+        }
+        if (desktop) {
+            content.scrollTo(0, 0)
+        }
+        if (
+            document.activeElement === document.body ||
+            (!desktop && content.getBoundingClientRect().top >= window.innerHeight)
+        ) {
+            revealPage(content)
+        }
+    },
+    { flush: 'post' },
+)
 
 function handleDesktopShortcut(event: KeyboardEvent) {
-  if (event.defaultPrevented || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || event.isComposing) return
-  if (document.querySelector('dialog:modal')) return
-  const id = desktopShortcuts.get(event.key)
-  if (!id) return
-  event.preventDefault()
-  navigate(id)
+    if (
+        event.defaultPrevented ||
+        !event.ctrlKey ||
+        event.altKey ||
+        event.shiftKey ||
+        event.metaKey ||
+        event.isComposing
+    )
+        return
+    if (document.querySelector('dialog:modal')) return
+    const id = desktopShortcuts.get(event.key)
+    if (!id) return
+    event.preventDefault()
+    navigate(id)
 }
 
 let todoSyncTimer: ReturnType<typeof setInterval> | undefined
 function refreshTodos() {
-  if (document.visibilityState === 'hidden') return
-  void projectSync.poll()
-  void habitSync.refresh()
+    if (document.visibilityState === 'hidden') return
+    void projectSync.poll()
+    void habitSync.refresh()
 }
 
 onMounted(() => {
-  todoSyncTimer = setInterval(refreshTodos, 30_000)
-  window.addEventListener('focus', refreshTodos)
-  window.addEventListener('online', refreshTodos)
-  document.addEventListener('visibilitychange', refreshTodos)
-  if (desktop) {
-    window.addEventListener('keydown', handleDesktopShortcut)
-    window.addEventListener('resize', resizeSidebar)
-  }
-  reminders.tick()
-  alarmTimer = setInterval(reminders.tick, 15_000)
-  window.addEventListener('focus', reminders.tick)
-  document.addEventListener('visibilitychange', reminders.tick)
+    todoSyncTimer = setInterval(refreshTodos, 30_000)
+    window.addEventListener('focus', refreshTodos)
+    window.addEventListener('online', refreshTodos)
+    document.addEventListener('visibilitychange', refreshTodos)
+    if (desktop) {
+        window.addEventListener('keydown', handleDesktopShortcut)
+        window.addEventListener('resize', resizeSidebar)
+    }
+    reminders.tick()
+    alarmTimer = setInterval(reminders.tick, 15_000)
+    window.addEventListener('focus', reminders.tick)
+    document.addEventListener('visibilitychange', reminders.tick)
 })
 onUnmounted(() => {
-  clearInterval(todoSyncTimer)
-  window.removeEventListener('focus', refreshTodos)
-  window.removeEventListener('online', refreshTodos)
-  document.removeEventListener('visibilitychange', refreshTodos)
-  window.removeEventListener('keydown', handleDesktopShortcut)
-  window.removeEventListener('resize', resizeSidebar)
-  window.removeEventListener('focus', reminders.tick)
-  document.removeEventListener('visibilitychange', reminders.tick)
-  clearInterval(alarmTimer)
+    clearInterval(todoSyncTimer)
+    window.removeEventListener('focus', refreshTodos)
+    window.removeEventListener('online', refreshTodos)
+    document.removeEventListener('visibilitychange', refreshTodos)
+    window.removeEventListener('keydown', handleDesktopShortcut)
+    window.removeEventListener('resize', resizeSidebar)
+    window.removeEventListener('focus', reminders.tick)
+    document.removeEventListener('visibilitychange', reminders.tick)
+    clearInterval(alarmTimer)
 })
 </script>
 
 <template>
-  <div ref="frame" class="workbench" :class="{ 'is-desktop': desktop, 'is-maximized': maximized }">
-    <AppShell ref="shell" class="workspace" :header-placement="desktop ? 'content' : 'full'" :sidebar-open="sidebarOpen" keep-sidebar-mounted>
-      <template #rail>
-        <IconRail :model-value="page" :items="railItems" :navigation-label="t('nav.primary')" current-kind="location"
-          primary-caption="AYE - ZHIJIAN" :settings-caption="settingsItem ? 'PREFERENCES' : undefined" :show-settings="Boolean(settingsItem)"
-          :settings-label="settingsItem?.label" :settings-active="page === settingsItem?.id"
-          :flyouts="railFlyouts" :settings-flyout="settingsItem ? railFlyouts?.[settingsItem.id] : undefined"
-          @select="selectRail" @subselect="selectRail" @settings="openSettings()" @settings-subselect="openSettings">
-          <template #brand>
-            <RailFlyout :menu="desktop ? railFlyouts?.components : undefined">
-              <template #default="{ triggerAttrs, toggleMenu }">
-                <button v-bind="triggerAttrs" type="button" class="workspace-brand" aria-label="Aye"
-                  @click="desktop && railFlyouts?.components ? toggleMenu($event) : activateBrand()"
-                  @blur="resetBrandActivations" @keydown.enter="preventBrandKeyRepeat">
-                  <img :src="brandMark" class="brand-mark" alt="" width="24" height="24" draggable="false" />
-                </button>
-              </template>
-            </RailFlyout>
-          </template>
-        </IconRail>
-      </template>
-      <template #sidebar>
-        <div class="workspace-sidebar-frame">
-          <WorkspaceProfileEntry class="workspace-sidebar-profile" :user="account.user.value" @activate="openProfile" />
-          <h2 v-if="page !== 'home' && !activePage.sidebar.renderShortcuts" class="workspace-sidebar-title">{{ activePage.sidebar.title ?? activePage.entryLabel ?? activePage.label }}</h2>
-          <WorkspaceNavigation v-if="!desktop || sidebarOpen" :key="page" :sidebar="activePage.sidebar"
-            :selected="selectedSidebarItem" @select="selectSidebarItem" />
-        </div>
-      </template>
-      <template #header>
-        <div class="workspace-toolbar">
-          <SidebarToggle v-if="!floatingOnly" :expanded="sidebarOpen" :expand-label="t('shell.expandSidebar')" :collapse-label="t('shell.collapseSidebar')" @toggle="prefersSidebar = !prefersSidebar" />
-          <WorkspaceProfileEntry v-if="!sidebarOpen" compact :user="account.user.value" @activate="openProfile" />
-          <div v-if="gameReminders.active.value" class="workspace-reminder-listening">
-            <StatusBadge tone="success" variant="raised" dot>{{ t('fantasy.capture.backgroundListening') }}</StatusBadge>
-            <span v-if="gameReminders.notice.value" role="status" class="workspace-reminder-notice">
-              {{ gameReminders.notice.value.kind }} · {{ gameReminders.notice.value.summary }}
-            </span>
-            <Button v-if="gameReminders.notice.value" size="sm" variant="ghost"
-              :aria-label="t('fantasy.capture.dismissNotice')" @click="gameReminders.dismissNotice()">
-              {{ t('common.close') }}
-            </Button>
-            <Button size="sm" variant="ghost" :aria-label="t('fantasy.capture.stopBackground')" @click="gameReminders.stop()">
-              {{ t('fantasy.capture.stopBackground') }}
-            </Button>
-          </div>
-          <StatusBadge v-else-if="gameReminders.failure.value" tone="warning" variant="raised" role="status">
-            {{ gameReminders.failure.value }}
-          </StatusBadge>
-          <WorkspaceSyncIndicator :projects="projectSync" :habits="habitSync" :notes="notesActive ? notesSync : undefined" :home="homeSync"
-            @open-settings="openProjectSyncSettings" @open-notes-conflict="openNotesConflict" />
-          <WindowControls v-if="desktop" v-model:maximized="maximized" />
-        </div>
-      </template>
-      <div class="workspace-alarm-layer">
-        <div id="workspace-alarm-stack" class="workspace-alarm-stack">
-          <MessageHost v-if="announcementMessages.items.value.length" class="workspace-alarm-notice" :queue="announcementMessages" placement="top-end"
-            :icon="ZhijianIcons.MegaphoneIcon" :dismiss-label="() => t('admin.dismissAnnouncement')" />
-          <MessageHost class="workspace-alarm-notice" :queue="alarmMessages" @dismiss="workspacePage?.focus({ preventScroll: true })" placement="top-end"
-            :icon="ZhijianIcons.AlarmClockIcon" :dismiss-label="() => t('shell.dismissAlarm')" />
-        </div>
-      </div>
-      <div ref="workspacePage" class="workspace-page" role="region" :aria-label="contentLabel" tabindex="-1">
-        <div :key="page" :lang="contentLanguage" class="workspace-page-content" :class="{ 'fantasy-theme': page === 'fantasy-assistant' }">
-          <component v-if="pageAvailable" :is="renderContent" />
-        </div>
-      </div>
-      <AccountDialogs v-model:open="loginOpen" :account="account" :available="accountAvailable" />
-      <PetAssistant v-if="petActions?.enabled.value" :actions="petActions" :listen="listenPetActions"
-        :key="JSON.stringify([account.sessionId.value, account.serviceOrigin.value, workspace?.current.value?.lease])" />
-      <ReminderEditor v-if="reminders.editor.value" :key="workspace?.current.value?.lease" :reminders="reminders" />
-    </AppShell>
-  </div>
+    <div ref="frame" class="workbench" :class="{ 'is-desktop': desktop, 'is-maximized': maximized }">
+        <AppShell
+            ref="shell"
+            class="workspace"
+            :header-placement="desktop ? 'content' : 'full'"
+            :sidebar-open="sidebarOpen"
+            keep-sidebar-mounted
+        >
+            <template #rail>
+                <IconRail
+                    :model-value="page"
+                    :items="railItems"
+                    :navigation-label="t('nav.primary')"
+                    current-kind="location"
+                    primary-caption="AYE - ZHIJIAN"
+                    :settings-caption="settingsItem ? 'PREFERENCES' : undefined"
+                    :show-settings="Boolean(settingsItem)"
+                    :settings-label="settingsItem?.label"
+                    :settings-active="page === settingsItem?.id"
+                    :flyouts="railFlyouts"
+                    :settings-flyout="settingsItem ? railFlyouts?.[settingsItem.id] : undefined"
+                    @select="selectRail"
+                    @subselect="selectRail"
+                    @settings="openSettings()"
+                    @settings-subselect="openSettings"
+                >
+                    <template #brand>
+                        <RailFlyout :menu="desktop ? railFlyouts?.components : undefined">
+                            <template #default="{ triggerAttrs, toggleMenu }">
+                                <button
+                                    v-bind="triggerAttrs"
+                                    type="button"
+                                    class="workspace-brand"
+                                    aria-label="Aye"
+                                    @click="desktop && railFlyouts?.components ? toggleMenu($event) : activateBrand()"
+                                    @blur="resetBrandActivations"
+                                    @keydown.enter="preventBrandKeyRepeat"
+                                >
+                                    <img
+                                        :src="brandMark"
+                                        class="brand-mark"
+                                        alt=""
+                                        width="24"
+                                        height="24"
+                                        draggable="false"
+                                    />
+                                </button>
+                            </template>
+                        </RailFlyout>
+                    </template>
+                </IconRail>
+            </template>
+            <template #sidebar>
+                <div class="workspace-sidebar-frame">
+                    <WorkspaceProfileEntry
+                        class="workspace-sidebar-profile"
+                        :user="account.user.value"
+                        @activate="openProfile"
+                    />
+                    <h2 v-if="page !== 'home' && !activePage.sidebar.renderShortcuts" class="workspace-sidebar-title">
+                        {{ activePage.sidebar.title ?? activePage.entryLabel ?? activePage.label }}
+                    </h2>
+                    <WorkspaceNavigation
+                        v-if="!desktop || sidebarOpen"
+                        :key="page"
+                        :sidebar="activePage.sidebar"
+                        :selected="selectedSidebarItem"
+                        @select="selectSidebarItem"
+                    />
+                </div>
+            </template>
+            <template #header>
+                <div class="workspace-toolbar">
+                    <SidebarToggle
+                        v-if="!floatingOnly"
+                        :expanded="sidebarOpen"
+                        :expand-label="t('shell.expandSidebar')"
+                        :collapse-label="t('shell.collapseSidebar')"
+                        @toggle="prefersSidebar = !prefersSidebar"
+                    />
+                    <WorkspaceProfileEntry
+                        v-if="!sidebarOpen"
+                        compact
+                        :user="account.user.value"
+                        @activate="openProfile"
+                    />
+                    <div v-if="gameReminders.active.value" class="workspace-reminder-listening">
+                        <StatusBadge tone="success" variant="raised" dot>{{
+                            t('fantasy.capture.backgroundListening')
+                        }}</StatusBadge>
+                        <span v-if="gameReminders.notice.value" role="status" class="workspace-reminder-notice">
+                            {{ gameReminders.notice.value.kind }} · {{ gameReminders.notice.value.summary }}
+                        </span>
+                        <Button
+                            v-if="gameReminders.notice.value"
+                            size="sm"
+                            variant="ghost"
+                            :aria-label="t('fantasy.capture.dismissNotice')"
+                            @click="gameReminders.dismissNotice()"
+                        >
+                            {{ t('common.close') }}
+                        </Button>
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            :aria-label="t('fantasy.capture.stopBackground')"
+                            @click="gameReminders.stop()"
+                        >
+                            {{ t('fantasy.capture.stopBackground') }}
+                        </Button>
+                    </div>
+                    <StatusBadge v-else-if="gameReminders.failure.value" tone="warning" variant="raised" role="status">
+                        {{ gameReminders.failure.value }}
+                    </StatusBadge>
+                    <WorkspaceSyncIndicator
+                        :projects="projectSync"
+                        :habits="habitSync"
+                        :notes="notesActive ? notesSync : undefined"
+                        :home="homeSync"
+                        @open-settings="openProjectSyncSettings"
+                        @open-notes-conflict="openNotesConflict"
+                    />
+                    <WindowControls v-if="desktop" v-model:maximized="maximized" />
+                </div>
+            </template>
+            <div class="workspace-alarm-layer">
+                <div id="workspace-alarm-stack" class="workspace-alarm-stack">
+                    <MessageHost
+                        v-if="announcementMessages.items.value.length"
+                        class="workspace-alarm-notice"
+                        :queue="announcementMessages"
+                        placement="top-end"
+                        :icon="ZhijianIcons.MegaphoneIcon"
+                        :dismiss-label="() => t('admin.dismissAnnouncement')"
+                    />
+                    <MessageHost
+                        class="workspace-alarm-notice"
+                        :queue="alarmMessages"
+                        @dismiss="workspacePage?.focus({ preventScroll: true })"
+                        placement="top-end"
+                        :icon="ZhijianIcons.AlarmClockIcon"
+                        :dismiss-label="() => t('shell.dismissAlarm')"
+                    />
+                </div>
+            </div>
+            <div ref="workspacePage" class="workspace-page" role="region" :aria-label="contentLabel" tabindex="-1">
+                <div
+                    :key="page"
+                    :lang="contentLanguage"
+                    class="workspace-page-content"
+                    :class="{ 'fantasy-theme': page === 'fantasy-assistant' }"
+                >
+                    <component v-if="pageAvailable" :is="renderContent" />
+                </div>
+            </div>
+            <AccountDialogs v-model:open="loginOpen" :account="account" :available="accountAvailable" />
+            <PetAssistant
+                v-if="petActions?.enabled.value"
+                :actions="petActions"
+                :listen="listenPetActions"
+                :key="
+                    JSON.stringify([
+                        account.sessionId.value,
+                        account.serviceOrigin.value,
+                        workspace?.current.value?.lease,
+                    ])
+                "
+            />
+            <ReminderEditor
+                v-if="reminders.editor.value"
+                :key="workspace?.current.value?.lease"
+                :reminders="reminders"
+            />
+        </AppShell>
+    </div>
 </template>
 
 <style src="./workbench.css"></style>

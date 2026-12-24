@@ -1,18 +1,18 @@
 import type { Page } from '@playwright/test'
 
 export function rail(page: Page) {
-  return page.getByRole('navigation', { name: '一级导航', exact: true })
+    return page.getByRole('navigation', { name: '一级导航', exact: true })
 }
 
 export function useDesktopShell(page: Page) {
-  return page.addInitScript(() => {
-    Object.assign(window, {
-      isTauri: true,
-      __TAURI_INTERNALS__: {
-        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
-        transformCallback: () => 1,
-        invoke: async (command: string) => command === 'plugin:event|listen' ? 1 : false,
-      },
+    return page.addInitScript(() => {
+        Object.assign(window, {
+            isTauri: true,
+            __TAURI_INTERNALS__: {
+                metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+                transformCallback: () => 1,
+                invoke: async (command: string) => (command === 'plugin:event|listen' ? 1 : false),
+            },
+        })
     })
-  })
 }

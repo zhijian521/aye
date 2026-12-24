@@ -9,20 +9,38 @@ const props = defineProps<{ record: GoalRecord; disabled: boolean; hasMember: bo
 const emit = defineEmits<{ update: []; history: [] }>()
 const manual = computed(() => props.record.draft.kind === 'manual')
 const updateLabel = computed(() => t(manual.value ? 'fantasy.goals.adjust' : 'fantasy.goals.update'))
-const historyLabel = computed(() => manual.value
-  ? t('fantasy.goals.logs', { count: props.record.adjustments.length })
-  : t('fantasy.roster.history'))
+const historyLabel = computed(() =>
+    manual.value ? t('fantasy.goals.logs', { count: props.record.adjustments.length }) : t('fantasy.roster.history'),
+)
 </script>
 
 <template>
-  <div class="goal-actions">
-    <IconButton v-tooltip="updateLabel" :label="updateLabel" :icon="manual ? PlusIcon : PencilIcon"
-      size="sm" aria-haspopup="dialog" :disabled="disabled" @click="emit('update')" />
-    <IconButton v-tooltip="historyLabel" :label="historyLabel" :icon="HistoryIcon"
-      size="sm" aria-haspopup="dialog" :disabled="disabled || !manual && !hasMember" @click="emit('history')" />
-  </div>
+    <div class="goal-actions">
+        <IconButton
+            v-tooltip="updateLabel"
+            :label="updateLabel"
+            :icon="manual ? PlusIcon : PencilIcon"
+            size="sm"
+            aria-haspopup="dialog"
+            :disabled="disabled"
+            @click="emit('update')"
+        />
+        <IconButton
+            v-tooltip="historyLabel"
+            :label="historyLabel"
+            :icon="HistoryIcon"
+            size="sm"
+            aria-haspopup="dialog"
+            :disabled="disabled || (!manual && !hasMember)"
+            @click="emit('history')"
+        />
+    </div>
 </template>
 
 <style scoped>
-.goal-actions { display: flex; flex: none; justify-content: center; }
+.goal-actions {
+    display: flex;
+    flex: none;
+    justify-content: center;
+}
 </style>

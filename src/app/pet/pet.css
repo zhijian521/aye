@@ -1,147 +1,358 @@
-html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+html,
 body {
-  display: grid;
-  place-items: center;
-  /* 鼻尖与肉垫呼应，保留黑猫的深色轮廓。仅给桌宠着色，不修改品牌图。 */
-  --pet-pink: #ffcfc2;
-  --pet-gold: #fed43e;
-  --pet-tint: var(--zj-button-primary-surface);
-  --pet-coat-light: color-mix(in srgb, var(--pet-tint) 78%, var(--aye-rail));
-  --pet-coat-dark: color-mix(in srgb, var(--aye-rail) 68%, black);
-  --pet-edge: color-mix(in srgb, var(--zj-select-menu) 34%, white);
-  --pet-eye: color-mix(in srgb, var(--pet-gold) 73%, var(--aye-rail-key));
-  --pet-bean: color-mix(in srgb, var(--pet-pink) 72%, var(--zj-status-danger-ink));
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
 }
-:root[data-aye-mode="dark"] body {
-  --pet-coat-light: color-mix(in srgb, var(--pet-tint) 38%, var(--aye-rail));
-  --pet-coat-dark: color-mix(in srgb, var(--zj-select-menu) 72%, black);
-  --pet-edge: color-mix(in srgb, var(--pet-tint) 62%, white);
-  --pet-eye: color-mix(in srgb, var(--pet-tint) 81%, white);
-  --pet-bean: color-mix(in srgb, var(--pet-pink) 85%, var(--zj-select-menu));
+body {
+    display: grid;
+    place-items: center;
+    /* 鼻尖与肉垫呼应，保留黑猫的深色轮廓。仅给桌宠着色，不修改品牌图。 */
+    --pet-pink: #ffcfc2;
+    --pet-gold: #fed43e;
+    --pet-tint: var(--zj-button-primary-surface);
+    --pet-coat-light: color-mix(in srgb, var(--pet-tint) 78%, var(--aye-rail));
+    --pet-coat-dark: color-mix(in srgb, var(--aye-rail) 68%, black);
+    --pet-edge: color-mix(in srgb, var(--zj-select-menu) 34%, white);
+    --pet-eye: color-mix(in srgb, var(--pet-gold) 73%, var(--aye-rail-key));
+    --pet-bean: color-mix(in srgb, var(--pet-pink) 72%, var(--zj-status-danger-ink));
 }
-.pet-colors { position: absolute; pointer-events: none; }
-.pet-colors stop:first-child { stop-color: var(--pet-coat-light); }
-.pet-colors stop:last-child { stop-color: var(--pet-coat-dark); }
+:root[data-aye-mode='dark'] body {
+    --pet-coat-light: color-mix(in srgb, var(--pet-tint) 38%, var(--aye-rail));
+    --pet-coat-dark: color-mix(in srgb, var(--zj-select-menu) 72%, black);
+    --pet-edge: color-mix(in srgb, var(--pet-tint) 62%, white);
+    --pet-eye: color-mix(in srgb, var(--pet-tint) 81%, white);
+    --pet-bean: color-mix(in srgb, var(--pet-pink) 85%, var(--zj-select-menu));
+}
+.pet-colors {
+    position: absolute;
+    pointer-events: none;
+}
+.pet-colors stop:first-child {
+    stop-color: var(--pet-coat-light);
+}
+.pet-colors stop:last-child {
+    stop-color: var(--pet-coat-dark);
+}
 .pet {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: 88px;
-  height: 88px;
-  translate: 0 0;
-  overflow: clip;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  user-select: none;
-  touch-action: none;
+    position: relative;
+    z-index: 1;
+    display: block;
+    width: 88px;
+    height: 88px;
+    translate: 0 0;
+    overflow: clip;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    user-select: none;
+    touch-action: none;
 }
-.pet:focus-visible, .pet[data-drop] { outline: 2px solid Highlight; outline-offset: -3px; border-radius: 40%; }
-#pet-notice { position: absolute; inset: 0; pointer-events: none; }
+.pet:focus-visible,
+.pet[data-drop] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+    border-radius: 40%;
+}
+#pet-notice {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
 #shortcuts {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  container-type: size;
-  pointer-events: none;
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    container-type: size;
+    pointer-events: none;
 }
 .pet svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
 }
-.ground { opacity: .16; }
+.ground {
+    opacity: 0.16;
+}
 /* At 88px, 12 units in the logo are about one CSS pixel. */
-.outline { display: inline; stroke: var(--pet-edge); stroke-width: 25; stroke-linejoin: round; opacity: .9; }
-#aye-cat-head, .cat g:is(.ear-left, .ear-right) path, .paws + path { fill: url(#pet-coat); }
-.cat path:is(.ear-left, .ear-right) { fill: var(--pet-bean); opacity: .92; }
-.paws, .paws + path + path, .whiskers { fill: var(--pet-edge); }
-.paws { stroke: var(--pet-edge); stroke-width: 5; }
-.whiskers { stroke: var(--pet-edge); stroke-width: 7; }
-.eye > path:nth-child(2) { fill: var(--pet-eye); }
-.lids { stroke: var(--pet-eye); }
-.face > path { fill: var(--pet-pink); }
-.pupils { stroke: black; stroke-width: 4; }
+.outline {
+    display: inline;
+    stroke: var(--pet-edge);
+    stroke-width: 25;
+    stroke-linejoin: round;
+    opacity: 0.9;
+}
+#aye-cat-head,
+.cat g:is(.ear-left, .ear-right) path,
+.paws + path {
+    fill: url(#pet-coat);
+}
+.cat path:is(.ear-left, .ear-right) {
+    fill: var(--pet-bean);
+    opacity: 0.92;
+}
+.paws,
+.paws + path + path,
+.whiskers {
+    fill: var(--pet-edge);
+}
+.paws {
+    stroke: var(--pet-edge);
+    stroke-width: 5;
+}
+.whiskers {
+    stroke: var(--pet-edge);
+    stroke-width: 7;
+}
+.eye > path:nth-child(2) {
+    fill: var(--pet-eye);
+}
+.lids {
+    stroke: var(--pet-eye);
+}
+.face > path {
+    fill: var(--pet-pink);
+}
+.pupils {
+    stroke: black;
+    stroke-width: 4;
+}
 @media (forced-colors: active) {
-  .pet svg, .pet-colors { forced-color-adjust: none; }
+    .pet svg,
+    .pet-colors {
+        forced-color-adjust: none;
+    }
 }
 
 /* Animate the SVG geometry so the compositor doesn't stretch a cached bitmap. */
-@property --breath { syntax: "<number>"; inherits: false; initial-value: 0; }
-@property --lid { syntax: "<number>"; inherits: false; initial-value: 1; }
-@property --flick { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
-@property --lift { syntax: "<number>"; inherits: false; initial-value: 0; }
-@property --openness { syntax: "<number>"; inherits: false; initial-value: 1; }
-@property --dilation { syntax: "<number>"; inherits: false; initial-value: 1; }
-@property --offset { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
-.cat { transform-origin: 512px 942px; }
-.eyes { transform-origin: 510px 485px; }
+@property --breath {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 0;
+}
+@property --lid {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 1;
+}
+@property --flick {
+    syntax: '<angle>';
+    inherits: false;
+    initial-value: 0deg;
+}
+@property --lift {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 0;
+}
+@property --openness {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 1;
+}
+@property --dilation {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 1;
+}
+@property --offset {
+    syntax: '<percentage>';
+    inherits: false;
+    initial-value: 0%;
+}
+.cat {
+    transform-origin: 512px 942px;
+}
+.eyes {
+    transform-origin: 510px 485px;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .pet { transition: translate 170ms ease-out; }
-  .pet svg { transform: translateX(var(--offset)); transition: --offset 250ms ease-in-out; }
-  [data-dock="-1"] svg { --offset: -43%; }
-  [data-dock="1"] svg { --offset: 43%; }
-  .pet:has(+ #pet-notice .bubble) svg, .pet:focus-visible svg, .pet:active svg, .pet[data-drop] svg, .pet[aria-expanded="true"] svg { --offset: 0%; }
-  .cat {
-    animation: breathe 4s ease-in-out infinite;
-    transform: scale(calc(1 - .007 * var(--breath) - .025 * var(--lift)), calc(1 + .023 * var(--breath) + .045 * var(--lift)));
-    transition: --lift 220ms ease-out;
-  }
-  .face { transform: translateY(calc(-20px * var(--lift))); transition: --lift 230ms ease-out; }
-  .eyes { transform: scaleY(var(--lid)); }
-  [data-mood="awake"] .eyes { animation: blink 5.2s linear infinite; }
-  .eye {
-    transform-origin: 512px 490px;
-    transform: scaleY(var(--openness));
-    transition: --openness 190ms ease;
-  }
-  .pupils { transition: transform 85ms ease-out; }
-  .pupil-left { transform-origin: 383px 474px; }
-  .pupil-right { transform-origin: 735px 478px; }
-  .pupils path { transform: scale(var(--dilation), 1); transition: --dilation 220ms ease; }
-  [data-near] .pupils path { --dilation: 1.75; }
-  [data-near] .face { --lift: 1; }
-  [data-near] .cat { --lift: .36; }
+    .pet {
+        transition: translate 170ms ease-out;
+    }
+    .pet svg {
+        transform: translateX(var(--offset));
+        transition: --offset 250ms ease-in-out;
+    }
+    [data-dock='-1'] svg {
+        --offset: -43%;
+    }
+    [data-dock='1'] svg {
+        --offset: 43%;
+    }
+    .pet:has(+ #pet-notice .bubble) svg,
+    .pet:focus-visible svg,
+    .pet:active svg,
+    .pet[data-drop] svg,
+    .pet[aria-expanded='true'] svg {
+        --offset: 0%;
+    }
+    .cat {
+        animation: breathe 4s ease-in-out infinite;
+        transform: scale(
+            calc(1 - 0.007 * var(--breath) - 0.025 * var(--lift)),
+            calc(1 + 0.023 * var(--breath) + 0.045 * var(--lift))
+        );
+        transition: --lift 220ms ease-out;
+    }
+    .face {
+        transform: translateY(calc(-20px * var(--lift)));
+        transition: --lift 230ms ease-out;
+    }
+    .eyes {
+        transform: scaleY(var(--lid));
+    }
+    [data-mood='awake'] .eyes {
+        animation: blink 5.2s linear infinite;
+    }
+    .eye {
+        transform-origin: 512px 490px;
+        transform: scaleY(var(--openness));
+        transition: --openness 190ms ease;
+    }
+    .pupils {
+        transition: transform 85ms ease-out;
+    }
+    .pupil-left {
+        transform-origin: 383px 474px;
+    }
+    .pupil-right {
+        transform-origin: 735px 478px;
+    }
+    .pupils path {
+        transform: scale(var(--dilation), 1);
+        transition: --dilation 220ms ease;
+    }
+    [data-near] .pupils path {
+        --dilation: 1.75;
+    }
+    [data-near] .face {
+        --lift: 1;
+    }
+    [data-near] .cat {
+        --lift: 0.36;
+    }
 
-  .ear-left { transform-origin: 255px 300px; transform: rotate(var(--flick)); }
-  .ear-right { transform-origin: 765px 300px; transform: rotate(calc(-1 * var(--flick))); }
-  [data-action="ear-left"] .ear-left, [data-action="ear-right"] .ear-right {
-    animation: flick 480ms ease-in-out;
-  }
+    .ear-left {
+        transform-origin: 255px 300px;
+        transform: rotate(var(--flick));
+    }
+    .ear-right {
+        transform-origin: 765px 300px;
+        transform: rotate(calc(-1 * var(--flick)));
+    }
+    [data-action='ear-left'] .ear-left,
+    [data-action='ear-right'] .ear-right {
+        animation: flick 480ms ease-in-out;
+    }
 
-  .lids { display: inline; opacity: 0; transition: opacity 100ms; }
-  [data-mood="happy"] .eye, [data-mood="sleeping"] .eye, [data-mood="waking"] .eye-left { --openness: 0; }
-  [data-mood="happy"] .lids, [data-mood="sleeping"] .lids, [data-mood="waking"] .lids { opacity: 1; }
-  [data-mood="happy"] .lids { transform-origin: 512px 490px; transform: scaleY(-1); transition-delay: 105ms; }
-  [data-mood="happy"] .face { --lift: .8; }
-  [data-mood="sleeping"] .cat { --lift: -1; animation-duration: 6s; transition-duration: 850ms; }
-  [data-mood="sleeping"] .face { --lift: -1.2; transition-duration: 850ms; }
-  [data-mood="sleeping"] .eye { transition-duration: 750ms; }
-  [data-mood="sleeping"] .lids { transition-delay: 540ms; }
-  [data-mood="waking"] .lid-right { visibility: hidden; }
-  [data-mood="waking"] .eye-right { --openness: .8; transition-duration: 350ms; }
+    .lids {
+        display: inline;
+        opacity: 0;
+        transition: opacity 100ms;
+    }
+    [data-mood='happy'] .eye,
+    [data-mood='sleeping'] .eye,
+    [data-mood='waking'] .eye-left {
+        --openness: 0;
+    }
+    [data-mood='happy'] .lids,
+    [data-mood='sleeping'] .lids,
+    [data-mood='waking'] .lids {
+        opacity: 1;
+    }
+    [data-mood='happy'] .lids {
+        transform-origin: 512px 490px;
+        transform: scaleY(-1);
+        transition-delay: 105ms;
+    }
+    [data-mood='happy'] .face {
+        --lift: 0.8;
+    }
+    [data-mood='sleeping'] .cat {
+        --lift: -1;
+        animation-duration: 6s;
+        transition-duration: 850ms;
+    }
+    [data-mood='sleeping'] .face {
+        --lift: -1.2;
+        transition-duration: 850ms;
+    }
+    [data-mood='sleeping'] .eye {
+        transition-duration: 750ms;
+    }
+    [data-mood='sleeping'] .lids {
+        transition-delay: 540ms;
+    }
+    [data-mood='waking'] .lid-right {
+        visibility: hidden;
+    }
+    [data-mood='waking'] .eye-right {
+        --openness: 0.8;
+        transition-duration: 350ms;
+    }
 
-  .pet[aria-expanded="false"]:active .cat { animation: none; --lift: -.65; }
-  button[data-mood="carried"] .cat { animation: none; --lift: 1; transition-duration: 100ms; }
-  [data-mood="carried"] .eye { --openness: 1.25; }
-  [data-mood="carried"] .pupils path { --dilation: 2; }
-  [data-mood="landing"] .cat { animation: land 390ms ease-out; }
+    .pet[aria-expanded='false']:active .cat {
+        animation: none;
+        --lift: -0.65;
+    }
+    button[data-mood='carried'] .cat {
+        animation: none;
+        --lift: 1;
+        transition-duration: 100ms;
+    }
+    [data-mood='carried'] .eye {
+        --openness: 1.25;
+    }
+    [data-mood='carried'] .pupils path {
+        --dilation: 2;
+    }
+    [data-mood='landing'] .cat {
+        animation: land 390ms ease-out;
+    }
 }
 @keyframes flick {
-  26% { --flick: -12deg; }
-  55% { --flick: 4deg; }
-  77% { --flick: -3deg; }
+    26% {
+        --flick: -12deg;
+    }
+    55% {
+        --flick: 4deg;
+    }
+    77% {
+        --flick: -3deg;
+    }
 }
 @keyframes land {
-  0% { --lift: 1; }
-  32% { --lift: -1.7; }
-  66% { --lift: .56; }
-  100% { --lift: 0; }
+    0% {
+        --lift: 1;
+    }
+    32% {
+        --lift: -1.7;
+    }
+    66% {
+        --lift: 0.56;
+    }
+    100% {
+        --lift: 0;
+    }
 }
-@keyframes breathe { 50% { --breath: 1; } }
+@keyframes breathe {
+    50% {
+        --breath: 1;
+    }
+}
 @keyframes blink {
-  0%, 68%, 72%, 100% { --lid: 1; }
-  70% { --lid: .06; }
+    0%,
+    68%,
+    72%,
+    100% {
+        --lid: 1;
+    }
+    70% {
+        --lid: 0.06;
+    }
 }

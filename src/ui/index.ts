@@ -49,8 +49,24 @@ export { default as IsometricBarChart } from './IsometricBarChart.vue'
 export { vTooltip } from './tooltip'
 export * as ZhijianIcons from './icons'
 export type {
-  ActivityMark, ContextMenuItem, DataTableColumn, DataTableRow, DocumentNode, DotDistributionPoint, TrendPoint, MetricBreakdownItem, MetricComparison, NavigationGroup,
-  ActionMenuItem, NavigationItem, RailFlyoutMenu, SelectOption, SegmentOption, ShortcutItem, StatusTone, TabItem,
+    ActivityMark,
+    ContextMenuItem,
+    DataTableColumn,
+    DataTableRow,
+    DocumentNode,
+    DotDistributionPoint,
+    TrendPoint,
+    MetricBreakdownItem,
+    MetricComparison,
+    NavigationGroup,
+    ActionMenuItem,
+    NavigationItem,
+    RailFlyoutMenu,
+    SelectOption,
+    SegmentOption,
+    ShortcutItem,
+    StatusTone,
+    TabItem,
 } from './types'
 
 export { default as MessageHost } from './MessageHost.vue'

@@ -4,5 +4,5 @@ const schoolSkills = new Map(catalog.schools.map(({ name, skills }) => [name, ne
 export const schoolNames = [...schoolSkills.keys()]
 
 export function schoolHasSkill(school: string, name: string) {
-  return schoolSkills.get(school)?.has(name)
+    return schoolSkills.get(school)?.has(name)
 }

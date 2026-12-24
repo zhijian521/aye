@@ -3,71 +3,75 @@ import { t } from '../localization'
 
 export type WorkspaceRequest = <T>(request: Record<string, unknown>) => Promise<T>
 export interface Space {
-  id: string
-  lease: string
-  owner: string | null
-  partial?: boolean
-  settings: Record<string, boolean>
+    id: string
+    lease: string
+    owner: string | null
+    partial?: boolean
+    settings: Record<string, boolean>
 }
 
 export function createWorkspace(request: WorkspaceRequest) {
-  const current = shallowRef<Space>()
-  const problem = ref('')
-  const changed = ref(0)
-  const edited = ref(0)
-  const progress = ref(0)
-  const historyIncomplete = ref(false)
-  const beforeSwitch = new Set<() => Promise<void>>()
-  let switching = 0
-  let pending: Promise<Space> | undefined
-  function select(mode: 'account' | 'local' | 'resume' | 'copy', options: Record<string, unknown> = {}) {
-    const generation = ++switching
-    const lease = current.value?.lease
-    const previous = current.value
-    const saving = previous && beforeSwitch.size ? Promise.all([...beforeSwitch].map(save => save())) : undefined
-    if (!saving) current.value = undefined
-    problem.value = ''
-    const prior = pending
-    pending = (async () => {
-      if (saving) {
-        try { await saving }
-        catch (cause) {
-          if (mode === 'copy' || mode === 'account' && !options.existingOnly) throw cause
-          problem.value = t('notes.notSaved')
-        }
-        if (generation === switching) current.value = undefined
-      }
-      await prior?.catch(() => {})
-      if (generation !== switching) throw new Error(t('todos.sessionChanged'))
-      const space = await request<Space>({ op: 'select', mode, lease, ...options })
-      if (generation !== switching) throw new Error(t('todos.sessionChanged'))
-      if (!space?.lease) throw new Error(t('todos.localOpenFailed'))
-      // Apply account defaults before the saved per-module preferences.
-      space.settings = reactive(space.owner
-        ? { todos: true, habits: true, notes: true, bookmarks: true, ...space.settings }
-        : space.settings)
-      historyIncomplete.value = !!space.partial
-      current.value = space
-      return space
-    })()
-    void pending.catch(error => {
-      if (generation === switching) problem.value = error instanceof Error ? error.message : t('todos.localOpenFailed')
-    })
-    return pending
-  }
-  async function ready() {
-    const space = current.value ?? await pending
-    if (!space || current.value !== space) throw new Error(t('todos.sessionChanged'))
-    return space
-  }
-  async function run<T>(op: string, fields: Record<string, unknown> = {}, selected?: Space) {
-    const space = selected ?? await ready()
-    if (current.value !== space) throw new Error(t('todos.sessionChanged'))
-    const result = await request<T>({ ...fields, op, lease: space.lease })
-    if (current.value !== space) throw new Error(t('todos.sessionChanged'))
-    return result
-  }
-  return { current, problem, changed, edited, progress, historyIncomplete, ready, select, run, beforeSwitch }
+    const current = shallowRef<Space>()
+    const problem = ref('')
+    const changed = ref(0)
+    const edited = ref(0)
+    const progress = ref(0)
+    const historyIncomplete = ref(false)
+    const beforeSwitch = new Set<() => Promise<void>>()
+    let switching = 0
+    let pending: Promise<Space> | undefined
+    function select(mode: 'account' | 'local' | 'resume' | 'copy', options: Record<string, unknown> = {}) {
+        const generation = ++switching
+        const lease = current.value?.lease
+        const previous = current.value
+        const saving = previous && beforeSwitch.size ? Promise.all([...beforeSwitch].map((save) => save())) : undefined
+        if (!saving) current.value = undefined
+        problem.value = ''
+        const prior = pending
+        pending = (async () => {
+            if (saving) {
+                try {
+                    await saving
+                } catch (cause) {
+                    if (mode === 'copy' || (mode === 'account' && !options.existingOnly)) throw cause
+                    problem.value = t('notes.notSaved')
+                }
+                if (generation === switching) current.value = undefined
+            }
+            await prior?.catch(() => {})
+            if (generation !== switching) throw new Error(t('todos.sessionChanged'))
+            const space = await request<Space>({ op: 'select', mode, lease, ...options })
+            if (generation !== switching) throw new Error(t('todos.sessionChanged'))
+            if (!space?.lease) throw new Error(t('todos.localOpenFailed'))
+            // Apply account defaults before the saved per-module preferences.
+            space.settings = reactive(
+                space.owner
+                    ? { todos: true, habits: true, notes: true, bookmarks: true, ...space.settings }
+                    : space.settings,
+            )
+            historyIncomplete.value = !!space.partial
+            current.value = space
+            return space
+        })()
+        void pending.catch((error) => {
+            if (generation === switching)
+                problem.value = error instanceof Error ? error.message : t('todos.localOpenFailed')
+        })
+        return pending
+    }
+    async function ready() {
+        const space = current.value ?? (await pending)
+        if (!space || current.value !== space) throw new Error(t('todos.sessionChanged'))
+        return space
+    }
+    async function run<T>(op: string, fields: Record<string, unknown> = {}, selected?: Space) {
+        const space = selected ?? (await ready())
+        if (current.value !== space) throw new Error(t('todos.sessionChanged'))
+        const result = await request<T>({ ...fields, op, lease: space.lease })
+        if (current.value !== space) throw new Error(t('todos.sessionChanged'))
+        return result
+    }
+    return { current, problem, changed, edited, progress, historyIncomplete, ready, select, run, beforeSwitch }
 }
 export type Workspace = ReturnType<typeof createWorkspace>
 
@@ -75,44 +79,60 @@ type ModuleKind = 'habits' | 'bookmarks' | 'notes' | 'alarms' | 'reminders'
 type Stored<T> = { version: number; data: T }
 
 export function moduleStorage<T>(workspace: Workspace, kind: ModuleKind, initial: () => T) {
-  let pending = Promise.resolve()
-  async function transaction<R>(use: (data: T, save: (next: T) => void, space: Space) => R, selected: Promise<Space>) {
-    const space = await selected
-    for (let attempt = 0; attempt < 4; attempt++) {
-      let stored = await workspace.run<Stored<T> | null>('readObject', { kind }, space)
-      if (!stored) {
-        const data = initial()
-        try {
-          const version = await workspace.run<number>('writeObject', { kind, version: 0, data }, space)
-          stored = { version, data }
-        } catch (error) {
-          if ((error as { code?: string }).code !== 'conflict') throw error
-          continue
+    let pending = Promise.resolve()
+    async function transaction<R>(
+        use: (data: T, save: (next: T) => void, space: Space) => R,
+        selected: Promise<Space>,
+    ) {
+        const space = await selected
+        for (let attempt = 0; attempt < 4; attempt++) {
+            let stored = await workspace.run<Stored<T> | null>('readObject', { kind }, space)
+            if (!stored) {
+                const data = initial()
+                try {
+                    const version = await workspace.run<number>('writeObject', { kind, version: 0, data }, space)
+                    stored = { version, data }
+                } catch (error) {
+                    if ((error as { code?: string }).code !== 'conflict') throw error
+                    continue
+                }
+            }
+            let replacement: T | undefined
+            const value = use(
+                stored.data,
+                (next) => {
+                    replacement = next
+                },
+                space,
+            )
+            if (replacement === undefined) return value
+            try {
+                await workspace.run('writeObject', { kind, version: stored.version, data: replacement }, space)
+                return value
+            } catch (error) {
+                if ((error as { code?: string }).code !== 'conflict') throw error
+            }
         }
-      }
-      let replacement: T | undefined
-      const value = use(stored.data, next => { replacement = next }, space)
-      if (replacement === undefined) return value
-      try {
-        await workspace.run('writeObject', { kind, version: stored.version, data: replacement }, space)
-        return value
-      } catch (error) {
-        if ((error as { code?: string }).code !== 'conflict') throw error
-      }
+        throw new Error(t('syncSettings.listChanged'))
     }
-    throw new Error(t('syncSettings.listChanged'))
-  }
-  return function access<R>(use: (data: T, save: (next: T) => void, space: Space) => R) {
-    const selected = workspace.ready()
-    void selected.catch(() => {})
-    const result = pending.then(() => transaction(use, selected))
-    pending = result.then(() => {}, () => {})
-    return result
-  }
+    return function access<R>(use: (data: T, save: (next: T) => void, space: Space) => R) {
+        const selected = workspace.ready()
+        void selected.catch(() => {})
+        const result = pending.then(() => transaction(use, selected))
+        pending = result.then(
+            () => {},
+            () => {},
+        )
+        return result
+    }
 }
 
-export function moduleSession<T extends { owner: string }>(workspace: Workspace | undefined, session: T | undefined, module: ModuleKind) {
-  if (!workspace) return session
-  const space = workspace.current.value
-  if (session && space?.owner === session.owner && space.settings[module] && !space.settings.paused) return session
+export function moduleSession<T extends { owner: string }>(
+    workspace: Workspace | undefined,
+    session: T | undefined,
+    module: ModuleKind,
+) {
+    if (!workspace) return session
+    const space = workspace.current.value
+    if (session && space?.owner === session.owner && space.settings[module] && !space.settings.paused) return session
 }

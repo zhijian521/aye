@@ -6,7 +6,11 @@ end_of_line = lf
 insert_final_newline = true
 trim_trailing_whitespace = true
 indent_style = space
+indent_size = 4
+
+# 已交付的 SQL 迁移保持原缩进，npm 写入的锁文件固定为 2 空格
+[*.sql]
 indent_size = 2
 
-[*.{rs,py}]
-indent_size = 4
+[{package-lock.json,server/package-lock.json}]
+indent_size = 2

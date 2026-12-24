@@ -4,13 +4,15 @@ if (process.env.TAURI_ENV_PLATFORM && process.env.TAURI_ENV_PLATFORM !== 'window
 
 const staged = JSON.parse(readFileSync(new URL('./resources.json', import.meta.url), 'utf8'))
 const models = new URL('../../src-tauri/models/', import.meta.url)
-const paths = ['ppocr_keys_v1.txt', ...staged.map(name => `chat-ncnn/${name}`)]
-const missing = paths.filter(path => {
-  const stat = statSync(new URL(path, models), { throwIfNoEntry: false })
-  return !stat?.isFile() || stat.size === 0
+const paths = ['ppocr_keys_v1.txt', ...staged.map((name) => `chat-ncnn/${name}`)]
+const missing = paths.filter((path) => {
+    const stat = statSync(new URL(path, models), { throwIfNoEntry: false })
+    return !stat?.isFile() || stat.size === 0
 })
 
 if (missing.length) {
-  console.error(`Missing or empty Vulkan OCR resources:\n${missing.join('\n')}\nSee tools/chat-ocr/README.md for staging instructions.`)
-  process.exitCode = 1
+    console.error(
+        `Missing or empty Vulkan OCR resources:\n${missing.join('\n')}\nSee tools/chat-ocr/README.md for staging instructions.`,
+    )
+    process.exitCode = 1
 }

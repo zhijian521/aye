@@ -54,743 +54,1459 @@ import brandMark from './brand.svg'
 import FantasyAssistantIcon from './FantasyAssistantIcon.vue'
 
 export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
-  description: string
-  entry: 'rail' | 'settings' | 'hidden'
-  entryLabel?: string
-  homeOrder?: number
-  desktopKey?: string
-  available?: () => boolean
-  sidebar: {
-    label: string
-    title?: string
-    groups: readonly NavigationGroup[]
-    toggleItem?: (id: string) => void
-    preview?: (open: boolean) => void
-    itemExpanded?: (id: string) => boolean | undefined
-    render?: (done: () => void) => VNode
-    renderFooter?: (done: () => void) => VNode
-    renderShortcuts?: (done: () => void) => VNode
-    renderItemActions?: (id: string, done: () => void) => VNode | VNode[] | undefined
-    renderItemChildren?: (id: string, done: () => void) => VNode | undefined
-  }
-  content: (context: PageContentContext) => VNode
-  subpage?: { selected: Ref<string>; resetOnEntry?: string; childMenu?: { parentId: string; items: readonly NavigationItem[] } }
+    description: string
+    entry: 'rail' | 'settings' | 'hidden'
+    entryLabel?: string
+    homeOrder?: number
+    desktopKey?: string
+    available?: () => boolean
+    sidebar: {
+        label: string
+        title?: string
+        groups: readonly NavigationGroup[]
+        toggleItem?: (id: string) => void
+        preview?: (open: boolean) => void
+        itemExpanded?: (id: string) => boolean | undefined
+        render?: (done: () => void) => VNode
+        renderFooter?: (done: () => void) => VNode
+        renderShortcuts?: (done: () => void) => VNode
+        renderItemActions?: (id: string, done: () => void) => VNode | VNode[] | undefined
+        renderItemChildren?: (id: string, done: () => void) => VNode | undefined
+    }
+    content: (context: PageContentContext) => VNode
+    subpage?: {
+        selected: Ref<string>
+        resetOnEntry?: string
+        childMenu?: { parentId: string; items: readonly NavigationItem[] }
+    }
 }
 
 interface PageContentContext {
-  label: string
-  description: string
-  displayName?: string
-  homeDestinations: readonly ShortcutItem[]
-  openExternal?: (url: string) => Promise<void>
+    label: string
+    description: string
+    displayName?: string
+    homeDestinations: readonly ShortcutItem[]
+    openExternal?: (url: string) => Promise<void>
 }
 
 interface WorkspaceContext {
-  desktop: boolean
-  activePage: Readonly<Ref<string>>
-  navigate: (id: string, childId?: string) => void
-  enterAgent: (id: string) => void
-  alarms: Alarms
-  account: Account
-  projectSync: ProjectTodosSync
-  habitSync: HabitSync
-  onOpenSync: () => void
-  accountSettings: () => VNode
-  serviceSettings: (checkNotes?: () => Promise<boolean>) => VNode
+    desktop: boolean
+    activePage: Readonly<Ref<string>>
+    navigate: (id: string, childId?: string) => void
+    enterAgent: (id: string) => void
+    alarms: Alarms
+    account: Account
+    projectSync: ProjectTodosSync
+    habitSync: HabitSync
+    onOpenSync: () => void
+    accountSettings: () => VNode
+    serviceSettings: (checkNotes?: () => Promise<boolean>) => VNode
 }
 
 // Read translated labels in render effects; navigation and subpage identity always use IDs.
-const homeItem = { id: 'home', get label() { return t('nav.home') }, icon: ZhijianIcons.HomeIcon }
-const agentSettings = { id: 'agent', get label() { return t('nav.agentSettings') }, icon: ZhijianIcons.SettingsIcon }
-const agentChat = { id: 'agent-chat', get label() { return t('agent.chat.title') }, icon: ConversationIcon }
-const agentServices = { id: 'agent-providers', get label() { return t('agent.services') }, icon: ZhijianIcons.ServersIcon }
-const agentDevelopment = { id: 'agent-development', get label() { return t('agent.nav.development') }, icon: ZhijianIcons.CodeIcon }
-const agentAssistant = { id: 'agent-assistant', get label() { return t('agent.nav.assistant') }, icon: AssistantIcon }
-const agentExtensions = { id: 'agent-extensions', get label() { return t('agent.nav.extensions') }, icon: ZhijianIcons.ToolboxIcon }
-const agentDiagnostics = { id: 'agent-diagnostics', get label() { return t('agent.nav.diagnostics') }, icon: ZhijianIcons.ChartColumnIcon }
+const homeItem = {
+    id: 'home',
+    get label() {
+        return t('nav.home')
+    },
+    icon: ZhijianIcons.HomeIcon,
+}
+const agentSettings = {
+    id: 'agent',
+    get label() {
+        return t('nav.agentSettings')
+    },
+    icon: ZhijianIcons.SettingsIcon,
+}
+const agentChat = {
+    id: 'agent-chat',
+    get label() {
+        return t('agent.chat.title')
+    },
+    icon: ConversationIcon,
+}
+const agentServices = {
+    id: 'agent-providers',
+    get label() {
+        return t('agent.services')
+    },
+    icon: ZhijianIcons.ServersIcon,
+}
+const agentDevelopment = {
+    id: 'agent-development',
+    get label() {
+        return t('agent.nav.development')
+    },
+    icon: ZhijianIcons.CodeIcon,
+}
+const agentAssistant = {
+    id: 'agent-assistant',
+    get label() {
+        return t('agent.nav.assistant')
+    },
+    icon: AssistantIcon,
+}
+const agentExtensions = {
+    id: 'agent-extensions',
+    get label() {
+        return t('agent.nav.extensions')
+    },
+    icon: ZhijianIcons.ToolboxIcon,
+}
+const agentDiagnostics = {
+    id: 'agent-diagnostics',
+    get label() {
+        return t('agent.nav.diagnostics')
+    },
+    icon: ZhijianIcons.ChartColumnIcon,
+}
 const agentSections = [agentChat, agentAssistant, agentDevelopment]
-const projectListItem = { id: 'project-todos', get label() { return t('nav.tasks') }, icon: ZhijianIcons.DashboardIcon }
-const reminderItem = { id: 'alarm', get label() { return t('reminders.title') }, icon: ZhijianIcons.AlarmClockIcon }
-const calendarItem = { id: 'personal-calendar', get label() { return t('nav.calendar') }, icon: ZhijianIcons.CalendarIcon }
+const projectListItem = {
+    id: 'project-todos',
+    get label() {
+        return t('nav.tasks')
+    },
+    icon: ZhijianIcons.DashboardIcon,
+}
+const reminderItem = {
+    id: 'alarm',
+    get label() {
+        return t('reminders.title')
+    },
+    icon: ZhijianIcons.AlarmClockIcon,
+}
+const calendarItem = {
+    id: 'personal-calendar',
+    get label() {
+        return t('nav.calendar')
+    },
+    icon: ZhijianIcons.CalendarIcon,
+}
 export const notesPageId = 'notes'
-const notesItem = { id: notesPageId, get label() { return t('nav.notes') }, icon: ZhijianIcons.BookOpenIcon }
-const generalItem = { id: 'settings', get label() { return t('nav.general') }, icon: ZhijianIcons.SettingsIcon }
+const notesItem = {
+    id: notesPageId,
+    get label() {
+        return t('nav.notes')
+    },
+    icon: ZhijianIcons.BookOpenIcon,
+}
+const generalItem = {
+    id: 'settings',
+    get label() {
+        return t('nav.general')
+    },
+    icon: ZhijianIcons.SettingsIcon,
+}
 export const accountSettingsId = 'account-profile'
 export const gameRemindersPageId = 'game-reminders'
 type AdminItem = NavigationItem & { id: AdminView; description: string }
-const adminUsers: AdminItem = { id: 'users', get label() { return t('nav.users') }, icon: ZhijianIcons.CharactersIcon, get description() { return t('admin.usersDescription') } }
-const adminOverview: AdminItem = { id: 'overview', get label() { return t('admin.overview') }, icon: ZhijianIcons.OverviewIcon, get description() { return t('admin.overviewDescription') } }
+const adminUsers: AdminItem = {
+    id: 'users',
+    get label() {
+        return t('nav.users')
+    },
+    icon: ZhijianIcons.CharactersIcon,
+    get description() {
+        return t('admin.usersDescription')
+    },
+}
+const adminOverview: AdminItem = {
+    id: 'overview',
+    get label() {
+        return t('admin.overview')
+    },
+    icon: ZhijianIcons.OverviewIcon,
+    get description() {
+        return t('admin.overviewDescription')
+    },
+}
 const adminGroups: readonly { label?: string; items: readonly AdminItem[] }[] = [
-  { items: [adminOverview] },
-  { get label() { return t('nav.access') }, items: [
-    adminUsers,
-    { id: 'invites', get label() { return t('nav.invites') }, icon: ZhijianIcons.ArchiveIcon, get description() { return t('admin.invitesDescription') } },
-    { id: 'sessions', get label() { return t('admin.devices') }, icon: ZhijianIcons.RecentIcon, get description() { return t('admin.deviceDescription') } },
-  ] },
-  { get label() { return t('nav.logGroup') }, items: [
-    { id: 'workspaces', get label() { return t('nav.workspaces') }, icon: ZhijianIcons.WorkspaceIcon, get description() { return t('admin.workspacesDescription') } },
-    { id: 'monitor', get label() { return t('admin.monitor') }, icon: ZhijianIcons.ServersIcon, get description() { return t('admin.monitorDescription') } },
-    { id: 'audit', get label() { return t('nav.audit') }, icon: ZhijianIcons.ReviewIcon, get description() { return t('admin.auditDescription') } },
-  ] },
+    { items: [adminOverview] },
+    {
+        get label() {
+            return t('nav.access')
+        },
+        items: [
+            adminUsers,
+            {
+                id: 'invites',
+                get label() {
+                    return t('nav.invites')
+                },
+                icon: ZhijianIcons.ArchiveIcon,
+                get description() {
+                    return t('admin.invitesDescription')
+                },
+            },
+            {
+                id: 'sessions',
+                get label() {
+                    return t('admin.devices')
+                },
+                icon: ZhijianIcons.RecentIcon,
+                get description() {
+                    return t('admin.deviceDescription')
+                },
+            },
+        ],
+    },
+    {
+        get label() {
+            return t('nav.logGroup')
+        },
+        items: [
+            {
+                id: 'workspaces',
+                get label() {
+                    return t('nav.workspaces')
+                },
+                icon: ZhijianIcons.WorkspaceIcon,
+                get description() {
+                    return t('admin.workspacesDescription')
+                },
+            },
+            {
+                id: 'monitor',
+                get label() {
+                    return t('admin.monitor')
+                },
+                icon: ZhijianIcons.ServersIcon,
+                get description() {
+                    return t('admin.monitorDescription')
+                },
+            },
+            {
+                id: 'audit',
+                get label() {
+                    return t('nav.audit')
+                },
+                icon: ZhijianIcons.ReviewIcon,
+                get description() {
+                    return t('admin.auditDescription')
+                },
+            },
+        ],
+    },
 ]
 const adminItems = adminGroups.flatMap(({ items }) => items)
-const earningsItem = { id: 'earnings', get label() { return t('nav.earnings') }, icon: ZhijianIcons.BookOpenIcon }
-const toolboxItem = { id: 'tools', get label() { return t('nav.toolbox') }, icon: ZhijianIcons.ToolboxIcon }
-const maintenanceItem = { id: 'maintenance-notices', get label() { return t('nav.maintenance') }, icon: ZhijianIcons.MegaphoneIcon }
+const earningsItem = {
+    id: 'earnings',
+    get label() {
+        return t('nav.earnings')
+    },
+    icon: ZhijianIcons.BookOpenIcon,
+}
+const toolboxItem = {
+    id: 'tools',
+    get label() {
+        return t('nav.toolbox')
+    },
+    icon: ZhijianIcons.ToolboxIcon,
+}
+const maintenanceItem = {
+    id: 'maintenance-notices',
+    get label() {
+        return t('nav.maintenance')
+    },
+    icon: ZhijianIcons.MegaphoneIcon,
+}
 const toolboxItems: readonly NavigationItem[] = [
-  maintenanceItem,
-  { id: 'activity-calendar', get label() { return t('nav.activityCalendar') }, icon: ZhijianIcons.CalendarIcon },
-  { id: 'growth-calculator', get label() { return t('nav.growthCalculator') }, icon: ZhijianIcons.CalculatorIcon },
+    maintenanceItem,
+    {
+        id: 'activity-calendar',
+        get label() {
+            return t('nav.activityCalendar')
+        },
+        icon: ZhijianIcons.CalendarIcon,
+    },
+    {
+        id: 'growth-calculator',
+        get label() {
+            return t('nav.growthCalculator')
+        },
+        icon: ZhijianIcons.CalculatorIcon,
+    },
 ]
 const fantasyAssistantGroups: readonly NavigationGroup[] = [
-  { items: [{ id: 'overview', get label() { return t('nav.overview') }, icon: ZhijianIcons.OverviewIcon }] },
-  { get label() { return t('nav.economy') }, items: [
-    earningsItem,
-    { id: 'accounts', get label() { return t('nav.accounts') }, icon: ZhijianIcons.WalletIcon },
-    { id: 'prices', get label() { return t('nav.prices') }, icon: ZhijianIcons.ChartLineIcon },
-    { id: 'warehouse', get label() { return t('nav.warehouse') }, icon: ZhijianIcons.ArchiveIcon },
-  ] },
-  { get label() { return t('nav.characterGroup') }, items: [
-    { id: 'characters', get label() { return t('nav.characters') }, icon: ZhijianIcons.CharactersIcon },
-    { id: 'goals', get label() { return t('nav.goals') }, icon: ZhijianIcons.TargetIcon },
-  ] },
-  { get label() { return t('nav.dailies') }, items: [
-    { id: 'ghost-hunt', get label() { return t('nav.ghostHunt') }, icon: ZhijianIcons.MapPinIcon },
-    { id: gameRemindersPageId, get label() { return t('nav.gameReminders') }, icon: ZhijianIcons.UpdatesIcon },
-  ] },
-  { get label() { return t('nav.resources') }, items: [
-    { id: 'game-resources', get label() { return t('nav.gameResources') }, icon: ZhijianIcons.LibraryIcon },
-    toolboxItem,
-  ] },
-  { items: [{ id: 'settings', get label() { return t('nav.assistantSettings') }, icon: ZhijianIcons.SettingsIcon }] },
+    {
+        items: [
+            {
+                id: 'overview',
+                get label() {
+                    return t('nav.overview')
+                },
+                icon: ZhijianIcons.OverviewIcon,
+            },
+        ],
+    },
+    {
+        get label() {
+            return t('nav.economy')
+        },
+        items: [
+            earningsItem,
+            {
+                id: 'accounts',
+                get label() {
+                    return t('nav.accounts')
+                },
+                icon: ZhijianIcons.WalletIcon,
+            },
+            {
+                id: 'prices',
+                get label() {
+                    return t('nav.prices')
+                },
+                icon: ZhijianIcons.ChartLineIcon,
+            },
+            {
+                id: 'warehouse',
+                get label() {
+                    return t('nav.warehouse')
+                },
+                icon: ZhijianIcons.ArchiveIcon,
+            },
+        ],
+    },
+    {
+        get label() {
+            return t('nav.characterGroup')
+        },
+        items: [
+            {
+                id: 'characters',
+                get label() {
+                    return t('nav.characters')
+                },
+                icon: ZhijianIcons.CharactersIcon,
+            },
+            {
+                id: 'goals',
+                get label() {
+                    return t('nav.goals')
+                },
+                icon: ZhijianIcons.TargetIcon,
+            },
+        ],
+    },
+    {
+        get label() {
+            return t('nav.dailies')
+        },
+        items: [
+            {
+                id: 'ghost-hunt',
+                get label() {
+                    return t('nav.ghostHunt')
+                },
+                icon: ZhijianIcons.MapPinIcon,
+            },
+            {
+                id: gameRemindersPageId,
+                get label() {
+                    return t('nav.gameReminders')
+                },
+                icon: ZhijianIcons.UpdatesIcon,
+            },
+        ],
+    },
+    {
+        get label() {
+            return t('nav.resources')
+        },
+        items: [
+            {
+                id: 'game-resources',
+                get label() {
+                    return t('nav.gameResources')
+                },
+                icon: ZhijianIcons.LibraryIcon,
+            },
+            toolboxItem,
+        ],
+    },
+    {
+        items: [
+            {
+                id: 'settings',
+                get label() {
+                    return t('nav.assistantSettings')
+                },
+                icon: ZhijianIcons.SettingsIcon,
+            },
+        ],
+    },
 ]
 
 export function createWorkspacePages({
-  desktop, activePage, navigate, enterAgent, alarms, account, accountSettings, serviceSettings, projectSync, habitSync, onOpenSync,
+    desktop,
+    activePage,
+    navigate,
+    enterAgent,
+    alarms,
+    account,
+    accountSettings,
+    serviceSettings,
+    projectSync,
+    habitSync,
+    onOpenSync,
 }: WorkspaceContext) {
-  const pet = desktop ? useDesktopPet(configurePet) : undefined
-  const gameReminders = useWindowRecognition(desktop ? desktopWindowCapture : undefined, 'announcement')
-  const currentEngine = () => projectDirectory?.catalog.value.engine ?? 'opencode'
-  const chat = desktop ? createAgentChat(desktopAgentChat, currentEngine) : undefined
-  const assistant = desktop ? createAgentChat(desktopAgentChat, currentEngine, true) : undefined
-  const agentEntry = desktop ? agentChat.id : agentSettings.id
-  const agentPage = ref(agentEntry)
-  const workspaceMode = ref(agentChat.id)
-  const activeChat = computed(() => workspaceMode.value === agentAssistant.id ? assistant : chat)
-  const settingsGroup = { get label() { return t('nav.settings') }, items: [...(desktop ? [agentServices] : []), agentExtensions, agentDiagnostics, agentSettings] }
-  const workspaceGroup = { get label() { return t('nav.agentWorkspace') }, items: agentSections }
-  watch(agentPage, id => {
-    if (agentSections.some(item => item.id === id)) workspaceMode.value = id
-  }, { flush: 'sync' })
-  const collapsedAgentSections = ref(new Set<string>())
-  const agentAccount = computed(() => account.user.value
-    ? { origin: account.serviceOrigin.value || window.location.origin, userId: account.user.value.id }
-    : null)
-  const providerCloud = computed(() => agentAccount.value ? account.agentProviders(account.sessionId.value) : undefined)
-  const agentActive = computed(() => activePage.value === 'agent')
-  const previewOpen = ref(false)
-  const agentVisible = computed(() => agentActive.value || previewOpen.value)
-  const developmentActive = computed(() => agentActive.value && agentPage.value === agentDevelopment.id)
-  const projectDirectory = desktop ? createProjectDirectory(desktopAgentProjects, agentAccount, account.sessionId,
-    agentVisible, developmentActive) : undefined
-  const projectWork = desktop ? createProjectWork(desktopAgentProjects, agentAccount, account.sessionId,
-    computed(() => agentVisible.value && (activeChat.value?.state.libraryOpen || workspaceMode.value === agentDevelopment.id))) : undefined
-  // 跨页悬停只读本机标题。进入 Agent 后由正式页面管理供应商和消息详情。
-  const previewStatus = ref<'loading' | 'historyFailed'>()
-  watch([previewOpen, agentActive, account.sessionId, agentAccount], async ([open, active], _, cleanup) => {
-    previewStatus.value = undefined
-    if (!open || active || !chat || !assistant) return
-    let stale = false
-    cleanup(() => { stale = true })
-    previewStatus.value = 'loading'
-    try {
-      const rows = await previewAgentChats(agentAccount.value)
-      if (stale) return
-      chat.state.stored = rows.filter(row => !row.assistant)
-      assistant.state.stored = rows.filter(row => row.assistant)
-      previewStatus.value = undefined
-    } catch {
-      if (!stale) previewStatus.value = 'historyFailed'
+    const pet = desktop ? useDesktopPet(configurePet) : undefined
+    const gameReminders = useWindowRecognition(desktop ? desktopWindowCapture : undefined, 'announcement')
+    const currentEngine = () => projectDirectory?.catalog.value.engine ?? 'opencode'
+    const chat = desktop ? createAgentChat(desktopAgentChat, currentEngine) : undefined
+    const assistant = desktop ? createAgentChat(desktopAgentChat, currentEngine, true) : undefined
+    const agentEntry = desktop ? agentChat.id : agentSettings.id
+    const agentPage = ref(agentEntry)
+    const workspaceMode = ref(agentChat.id)
+    const activeChat = computed(() => (workspaceMode.value === agentAssistant.id ? assistant : chat))
+    const settingsGroup = {
+        get label() {
+            return t('nav.settings')
+        },
+        items: [...(desktop ? [agentServices] : []), agentExtensions, agentDiagnostics, agentSettings],
     }
-  })
-  if (chat) {
-    watch([account.sessionId, account.serviceOrigin, () => account.user.value?.id], chat.reset, { flush: 'sync' })
-    watch(chat.focusRequest, () => collapsedAgentSections.value.delete(agentChat.id))
-  }
-  if (assistant) {
-    watch([account.sessionId, account.serviceOrigin, () => account.user.value?.id], assistant.reset, { flush: 'sync' })
-    watch(assistant.focusRequest, () => collapsedAgentSections.value.delete(agentAssistant.id))
-  }
-  if (projectWork) watch(projectWork.sidebarSelection, selection => {
-    if (selection) collapsedAgentSections.value.delete(agentDevelopment.id)
-  })
-
-  function openProjectTask(taskId: string, projectId: string) {
-    if (projectDirectory && projectDirectory.catalog.value.projects.some(project => project.id === projectId)) {
-      projectDirectory.select(projectId)
+    const workspaceGroup = {
+        get label() {
+            return t('nav.agentWorkspace')
+        },
+        items: agentSections,
     }
-    agentPage.value = agentDevelopment.id
-    projectWork?.selectFromSidebar(taskId)
-  }
-
-  async function chooseProject() {
-    if (!projectDirectory || projectDirectory.choosingDisabled.value) return
-    const trigger = document.activeElement
-    const page = agentPage.value
-    const project = await projectDirectory.choose()
-    if (!agentActive.value) return
-    if (!project && !projectDirectory.error.value) {
-      // The disabled picker button loses focus while the native dialog is open.
-      await nextTick()
-      if (agentActive.value && page === agentPage.value && document.activeElement === document.body
-        && trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true })
-      return
-    }
-    agentPage.value = agentDevelopment.id
-    if (project) projectWork?.selectFromSidebar('')
-  }
-
-  function agentItemExpanded(id: string) {
-    return desktop && agentSections.some(item => item.id === id) ? !collapsedAgentSections.value.has(id) : undefined
-  }
-
-  function toggleAgentSection(id: string) {
-    if (!collapsedAgentSections.value.delete(id)) collapsedAgentSections.value.add(id)
-  }
-
-  function openConversation(id: string, action: 'new' | 'search' | 'select', sessionId?: string) {
-    const conversation = id === agentAssistant.id ? assistant : chat
-    if (!conversation) return
-    if (action === 'new') {
-      // 首次进入时先选定草稿，让编辑器绑定后只刷新列表，避免默认选中最近的会话。
-      if (conversation.editorId.value) conversation.startNew()
-      else if (!conversation.openDraft('', false)) return
-      collapsedAgentSections.value.delete(id)
-      enterAgent(id)
-      return
-    }
-    const run = () => {
-      if (action === 'search') conversation.state.libraryOpen = true
-      else if (sessionId !== undefined && sessionId !== conversation.state.current) void conversation.select(sessionId)
-    }
-    if (action !== 'search' || !agentActive.value) enterAgent(id)
-    if (conversation.editorId.value) return run()
-    // 首次从其他页面进入，等当前账号的编辑器绑定后再执行一次。
-    const stop = watch([conversation.editorId, agentActive, agentPage, account.sessionId, agentAccount],
-      ([editor, active, page, session, owner], [, , , previous, previousOwner]) => {
-        stop()
-        if (editor && active && page === id && session === previous && owner === previousOwner) run()
-      }, { flush: 'post' })
-  }
-
-  function renderAgentActions(id: string, done: () => void) {
-    const section = agentSections.find(item => item.id === id)
-    if (!desktop || !section) return
-    const chatSection = id === agentChat.id ? chat : id === agentAssistant.id ? assistant : undefined
-    const directory = id === agentDevelopment.id ? projectDirectory : undefined
-    const expanded = !collapsedAgentSections.value.has(id)
-    return h(AgentSectionActions, {
-      section: section.label,
-      expanded,
-      chat: chatSection,
-      addLabel: chatSection ? t(chatSection.assistant ? 'agent.assistant.fresh' : 'agent.chat.fresh') : directory ? t('agent.nav.addProject') : undefined,
-      addDisabled: chatSection ? (agentActive.value && !chatSection.editorId.value) || chatSection.switchingLocked.value : directory?.choosingDisabled.value,
-      onAdd: () => {
-        done()
-        if (directory) {
-          if (!agentActive.value) enterAgent(id)
-          return void chooseProject()
+    watch(
+        agentPage,
+        (id) => {
+            if (agentSections.some((item) => item.id === id)) workspaceMode.value = id
+        },
+        { flush: 'sync' },
+    )
+    const collapsedAgentSections = ref(new Set<string>())
+    const agentAccount = computed(() =>
+        account.user.value
+            ? { origin: account.serviceOrigin.value || window.location.origin, userId: account.user.value.id }
+            : null,
+    )
+    const providerCloud = computed(() =>
+        agentAccount.value ? account.agentProviders(account.sessionId.value) : undefined,
+    )
+    const agentActive = computed(() => activePage.value === 'agent')
+    const previewOpen = ref(false)
+    const agentVisible = computed(() => agentActive.value || previewOpen.value)
+    const developmentActive = computed(() => agentActive.value && agentPage.value === agentDevelopment.id)
+    const projectDirectory = desktop
+        ? createProjectDirectory(desktopAgentProjects, agentAccount, account.sessionId, agentVisible, developmentActive)
+        : undefined
+    const projectWork = desktop
+        ? createProjectWork(
+              desktopAgentProjects,
+              agentAccount,
+              account.sessionId,
+              computed(
+                  () =>
+                      agentVisible.value &&
+                      (activeChat.value?.state.libraryOpen || workspaceMode.value === agentDevelopment.id),
+              ),
+          )
+        : undefined
+    // 跨页悬停只读本机标题。进入 Agent 后由正式页面管理供应商和消息详情。
+    const previewStatus = ref<'loading' | 'historyFailed'>()
+    watch([previewOpen, agentActive, account.sessionId, agentAccount], async ([open, active], _, cleanup) => {
+        previewStatus.value = undefined
+        if (!open || active || !chat || !assistant) return
+        let stale = false
+        cleanup(() => {
+            stale = true
+        })
+        previewStatus.value = 'loading'
+        try {
+            const rows = await previewAgentChats(agentAccount.value)
+            if (stale) return
+            chat.state.stored = rows.filter((row) => !row.assistant)
+            assistant.state.stored = rows.filter((row) => row.assistant)
+            previewStatus.value = undefined
+        } catch {
+            if (!stale) previewStatus.value = 'historyFailed'
         }
-        openConversation(id, 'new')
-      },
-      onToggle: () => toggleAgentSection(id),
     })
-  }
+    if (chat) {
+        watch([account.sessionId, account.serviceOrigin, () => account.user.value?.id], chat.reset, { flush: 'sync' })
+        watch(chat.focusRequest, () => collapsedAgentSections.value.delete(agentChat.id))
+    }
+    if (assistant) {
+        watch([account.sessionId, account.serviceOrigin, () => account.user.value?.id], assistant.reset, {
+            flush: 'sync',
+        })
+        watch(assistant.focusRequest, () => collapsedAgentSections.value.delete(agentAssistant.id))
+    }
+    if (projectWork)
+        watch(projectWork.sidebarSelection, (selection) => {
+            if (selection) collapsedAgentSections.value.delete(agentDevelopment.id)
+        })
 
-  function renderAgentSessions(id: string, done: () => void) {
-    if (!desktop) return
-    const expanded = !collapsedAgentSections.value.has(id)
-    const conversation = id === agentAssistant.id ? assistant : id === agentChat.id ? chat : undefined
-    if (conversation) {
-      if (!expanded) return
-      return h(ChatSessionLinks, {
-        chat: conversation, active: agentActive.value && agentPage.value === id, previewStatus: previewStatus.value,
-        onSelect: (sessionId: string) => { done(); openConversation(id, 'select', sessionId) },
-      })
-    }
-    if (id === agentDevelopment.id && projectWork && projectDirectory) {
-      return h(ProjectSessionLinks, {
-        directory: projectDirectory, work: projectWork, active: developmentActive.value, expanded, session: account.sessionId.value,
-        onOpenProject: (projectId: string) => {
-          done()
-          enterAgent(id)
-          projectDirectory.select(projectId)
-          projectWork.select('')
-        },
-        onNewTask: (projectId: string) => { done(); enterAgent(id); openProjectTask('', projectId) },
-        onOpenTask: (taskId: string, projectId: string) => { done(); enterAgent(id); openProjectTask(taskId, projectId) },
-      })
-    }
-  }
-  const homePage = ref(homeItem.id)
-  const dashboard = shallowRef<InstanceType<typeof WorkbenchDashboard>>()
-  const activityDay = ref('')
-  const todoHomeEntry = ref<'today' | 'capture'>()
-  const homeTask = ref<HomeTask>()
-  const homeCapture = shallowRef<InstanceType<typeof TaskCaptureDialog> | null>(null)
-  watch(account.sessionId, () => {
-    homeTask.value = undefined
-    homeCapture.value?.reset()
-  }, { flush: 'sync' })
-  function openHomeTodo(entry: 'today' | 'capture') {
-    if (entry === 'capture') {
-      homeCapture.value?.show('today')
-      return
-    }
-    todoHomeEntry.value = entry
-    homePage.value = projectListItem.id
-  }
-  watch([activePage, homePage], ([page, child]) => {
-    if (page !== homeItem.id || child !== projectListItem.id) {
-      todoHomeEntry.value = undefined
-      homeTask.value = undefined
-    }
-  })
-  const homeActive = computed(() => activePage.value === homeItem.id && homePage.value === homeItem.id)
-  const homeTasks = useTodayTasks(projectSync, homeActive)
-  const launcher = computed<HomeLauncher>(() => ({
-    projects: homeTasks.visibleProjects.value,
-    setEngine: setSearchEngine,
-    openTask(target) {
-      homeTask.value = target
-      openHomeTodo('today')
-    },
-    chat: chat && {
-      current: chat.current.value?.archived ? undefined : chat.current.value?.title,
-      open(text, resume) {
-        if (!chat.openDraft(text, resume)) return false
-        collapsedAgentSections.value.delete(agentChat.id)
-        navigate('agent')
-        return true
-      },
-    },
-    development: projectDirectory && projectWork && {
-      options: projectDirectory.catalog.value.projects.map(({ id, path }) => ({ value: id, label: projectDirectoryLabel(path) })),
-      selected: projectDirectory.selectedId.value,
-      busy: projectDirectory.choosingDisabled.value,
-      error: projectDirectory.error.value && t(`agent.projects.error.${projectDirectory.error.value}`),
-      load() {
-        if (!projectDirectory.busy.value && !projectDirectory.catalog.value.projects.length) void projectDirectory.load()
-      },
-      choose: projectDirectory.choose,
-      select: projectDirectory.select,
-      open(text) {
-        if (!projectDirectory.selected.value) return
-        navigate('agent')
+    function openProjectTask(taskId: string, projectId: string) {
+        if (projectDirectory && projectDirectory.catalog.value.projects.some((project) => project.id === projectId)) {
+            projectDirectory.select(projectId)
+        }
         agentPage.value = agentDevelopment.id
-        collapsedAgentSections.value.delete(agentDevelopment.id)
-        projectWork.selectFromSidebar('', text)
-      },
-    },
-  }))
-  const workspace = projectSync.workspace
-  const reminderSession = computed(() => workspace && moduleSession(workspace, projectSync.session.value, 'reminders'))
-  const reminders = createReminders({
-    storage: createReminderStorage(workspace, reminderSession, account.reminders),
-    sources: reminderSources(homeTasks, habitSync), device: alarms,
-    navigate: () => navigate('home', reminderItem.id),
-    activity(date) {
-      activityDay.value = date
-      navigate('fantasy-assistant', 'activity-calendar')
-    },
-  })
-  const bookmarkSession = computed(() => moduleSession(workspace, projectSync.session.value, 'bookmarks'))
-  const bookmarks = useBookmarks(bookmarkSession, computed(() => workspace ? workspace.current.value?.owner ?? undefined : account.workspaceOwner.value), account.bookmarks, workspace)
-  const bookmarkSync = computed(() => ({
-    session: bookmarkSession.value?.session,
-    syncing: bookmarks.syncing.value,
-    error: bookmarks.error.value,
-    conflicts: bookmarks.conflicts.value,
-    lastSynced: bookmarks.lastSynced.value,
-    retry: bookmarks.refresh,
-  }))
-  const homeSync = computed(() => homeActive.value ? bookmarkSync.value : undefined)
-  const bookmarkIcons = computed(() => {
-    const origin = account.serviceOrigin.value
-    const auth = bookmarkSession.value
-    return createBookmarkIconLoader(host => account.bookmarkIcon(host, origin),
-      () => !workspace || !!auth && bookmarkSession.value === auth && account.serviceOrigin.value === origin)
-  })
-  const notesActive = computed(() => activePage.value === homeItem.id && homePage.value === notesItem.id)
-  const notesSyncOpen = ref(false)
-  const notesWorkspace = createNotesWorkspace(notesActive, computed(() => {
-    const session = moduleSession(workspace, projectSync.session.value, 'notes')
-    if (session) return { owner: session.owner, generation: session.session }
-  }), account.notes, homeActive, computed(() => {
-    const owner = account.user.value && account.workspaceOwner.value
-    return owner ? { owner, api: account.noteRecovery(account.sessionId.value) } : undefined
-  }), workspace)
-  // Signing out must also lock notes when sync was already paused.
-  watch(projectSync.session, () => notesWorkspace.access.clear())
-  const recentNotes = computed(() => notesWorkspace.live.value.filter(item => item.kind === 'document')
-    .sort((a, b) => b.updatedAt - a.updatedAt))
-  function openNote(id?: string) {
-    const entry = id ? notesWorkspace.byId.value.get(id) : undefined
-    if (entry) notesWorkspace.show(entry)
-    homePage.value = notesItem.id
-  }
-  const preferences = ref('settings')
-  const adminPage = ref<string>(adminOverview.id)
-  const adminDestination = shallowRef<Destination>()
-  watch([adminPage, account.sessionId], () => { adminDestination.value = undefined }, { flush: 'sync' })
-  function openAdmin(destination: Destination) {
-    adminPage.value = destination.view === 'batches' ? 'invites' : destination.view
-    adminDestination.value = destination
-  }
-  // Keep the default landing pages in the common group and link directly to individual tools.
-  const fantasyShortcuts = [
-    ...fantasyAssistantGroups.flatMap(group => group.items).filter(item =>
-      ![earningsItem.id, toolboxItem.id, 'settings'].includes(item.id)),
-    ...toolboxItems.filter(item => item.id !== maintenanceItem.id),
-  ]
-  const shortcutGroups = [
-    { id: 'fantasy-assistant', get label() { return t('nav.fantasy') }, items: fantasyShortcuts },
-    ...(desktop ? [{ id: 'agent', label: 'Agent', items: [agentAssistant, agentDevelopment, agentServices] }] : []),
-  ]
-  const fantasyPage = ref(landingPage())
-  if (desktop) watch(activePage, (page, _, cleanup) => {
-    if (page !== 'fantasy-assistant') return
-    const capture = () => {
-      if (preference('snapshots')) void import('../features/fantasy-assistant/tools/snapshots')
-        .then(({ dailySnapshots }) => dailySnapshots(desktopAssistantBackup))
+        projectWork?.selectFromSidebar(taskId)
     }
-    capture()
-    const timer = setInterval(capture, 60 * 60 * 1000)
-    cleanup(() => clearInterval(timer))
-  }, { immediate: true })
-  const destination = ref('')
-  function visitFantasy(id: string, item = '') {
-    fantasyPage.value = id
-    destination.value = item
-  }
-  watch(fantasyPage, () => { destination.value = '' }, { flush: 'sync' })
-  watch([activePage, fantasyPage], ([page, child]) => {
-    if (page === 'fantasy-assistant' && child === gameRemindersPageId) gameReminders.loadPreferences()
-  })
-  const backToToolbox = () => { fantasyPage.value = toolboxItem.id }
-  const components = useComponentDirectory()
-  const AdminOverview = loadPage(() => import('../features/account/admin/AdminOverview.vue'))
-  const AdminPage = loadPage(() => import('../features/account/admin/AdminPanel.vue'))
-  const AgentPage = loadPage(() => import('../features/agent/AgentPage.vue'))
-  const ProjectTodosPage = loadPage(() => import('../features/project-todos/ProjectTodosPage.vue'))
-  const NotesPage = loadPage(() => import('../features/notes/NotesPage.vue'))
-  const ComponentGallery = loadPage(() => import('../features/components/ComponentGallery.vue'))
-  const ToolDirectory = loadPage(() => import('../features/fantasy-assistant/tools/ToolDirectory.vue'))
-  const ReminderPage = loadPage(() => import('../features/reminders/ReminderPage.vue'))
-  const CalendarPage = loadPage(() => import('../features/fantasy-assistant/tools/CalendarPage.vue'))
-  const GrowthPage = loadPage(() => import('../features/fantasy-assistant/tools/GrowthPage.vue'))
-  const ResourcesPage = loadPage(() => import('../features/fantasy-assistant/tools/ResourcesPage.vue'))
-  const AssistantSettings = loadPage(() => import('../features/fantasy-assistant/tools/AssistantSettings.vue'))
-  const EconomyPage = loadPage(() => import('../features/fantasy-assistant/economy/EconomyPage.vue'))
-  const MarketPage = loadPage(() => import('../features/fantasy-assistant/economy/MarketPage.vue'))
-  const OverviewPage = loadPage(() => import('../features/fantasy-assistant/overview/OverviewPage.vue'))
-  const GoalsPage = loadPage(() => import('../features/fantasy-assistant/goals/GoalsPage.vue'))
-  const CharactersPage = loadPage(() => import('../features/fantasy-assistant/characters/CharactersPage.vue'))
-  const RecognitionPage = loadPage(() => import('../features/fantasy-assistant/recognition/RecognitionPage.vue'))
-  const EarningsPage = loadPage(() => import('../features/fantasy-assistant/earnings/EarningsPage.vue'))
 
-  const pages = {
-    home: {
-      get label() { return homeItem.label }, icon: homeItem.icon, entry: 'rail', get entryLabel() { return t('nav.workbench') }, desktopKey: '1',
-      get description() { return t('nav.workbenchDescription') },
-      sidebar: {
-        get label() { return t('nav.workbenchNav') },
-        groups: [
-          { get label() { return t('nav.workbench') }, items: [homeItem] },
-          { get label() { return t('nav.everyday') }, items: [calendarItem, projectListItem, notesItem] },
-          { get label() { return t('reminders.group') }, items: [reminderItem] },
-        ],
-        renderFooter: done => h(ReminderSummary, {
-          reminders, tasks: homeTasks.rows.value.filter(row => row.section === 'scheduled').length,
-          onOpen: (tasks: boolean) => {
-            done()
-            if (tasks) todoHomeEntry.value = 'today'
-            navigate('home', tasks ? projectListItem.id : reminderItem.id)
-          },
-        }),
-      },
-      subpage: { selected: homePage, resetOnEntry: homeItem.id },
-      content: ({ label, homeDestinations, openExternal, displayName }) => {
-        if (homePage.value === reminderItem.id) return h(ReminderPage, { reminders, desktop, pet: pet?.enabled.value, key: workspace?.current.value?.lease })
-        if (notesActive.value) return h(NotesPage, { key: workspace?.current.value?.lease, workspace: notesWorkspace, syncOpen: notesSyncOpen.value,
-          'onUpdate:syncOpen': (open: boolean) => { notesSyncOpen.value = open },
-          openExternal })
-        if (homePage.value === projectListItem.id || homePage.value === calendarItem.id) return h(ProjectTodosPage, {
-          calendar: homePage.value === calendarItem.id,
-          key: account.sessionId.value,
-          title: label,
-          homeEntry: todoHomeEntry.value,
-          homeTask: homeTask.value,
-          sync: projectSync,
-          habitSync,
-          openExternal,
+    async function chooseProject() {
+        if (!projectDirectory || projectDirectory.choosingDisabled.value) return
+        const trigger = document.activeElement
+        const page = agentPage.value
+        const project = await projectDirectory.choose()
+        if (!agentActive.value) return
+        if (!project && !projectDirectory.error.value) {
+            // The disabled picker button loses focus while the native dialog is open.
+            await nextTick()
+            if (
+                agentActive.value &&
+                page === agentPage.value &&
+                document.activeElement === document.body &&
+                trigger instanceof HTMLElement &&
+                trigger.isConnected
+            )
+                trigger.focus({ preventScroll: true })
+            return
+        }
+        agentPage.value = agentDevelopment.id
+        if (project) projectWork?.selectFromSidebar('')
+    }
+
+    function agentItemExpanded(id: string) {
+        return desktop && agentSections.some((item) => item.id === id)
+            ? !collapsedAgentSections.value.has(id)
+            : undefined
+    }
+
+    function toggleAgentSection(id: string) {
+        if (!collapsedAgentSections.value.delete(id)) collapsedAgentSections.value.add(id)
+    }
+
+    function openConversation(id: string, action: 'new' | 'search' | 'select', sessionId?: string) {
+        const conversation = id === agentAssistant.id ? assistant : chat
+        if (!conversation) return
+        if (action === 'new') {
+            // 首次进入时先选定草稿，让编辑器绑定后只刷新列表，避免默认选中最近的会话。
+            if (conversation.editorId.value) conversation.startNew()
+            else if (!conversation.openDraft('', false)) return
+            collapsedAgentSections.value.delete(id)
+            enterAgent(id)
+            return
+        }
+        const run = () => {
+            if (action === 'search') conversation.state.libraryOpen = true
+            else if (sessionId !== undefined && sessionId !== conversation.state.current)
+                void conversation.select(sessionId)
+        }
+        if (action !== 'search' || !agentActive.value) enterAgent(id)
+        if (conversation.editorId.value) return run()
+        // 首次从其他页面进入，等当前账号的编辑器绑定后再执行一次。
+        const stop = watch(
+            [conversation.editorId, agentActive, agentPage, account.sessionId, agentAccount],
+            ([editor, active, page, session, owner], [, , , previous, previousOwner]) => {
+                stop()
+                if (editor && active && page === id && session === previous && owner === previousOwner) run()
+            },
+            { flush: 'post' },
+        )
+    }
+
+    function renderAgentActions(id: string, done: () => void) {
+        const section = agentSections.find((item) => item.id === id)
+        if (!desktop || !section) return
+        const chatSection = id === agentChat.id ? chat : id === agentAssistant.id ? assistant : undefined
+        const directory = id === agentDevelopment.id ? projectDirectory : undefined
+        const expanded = !collapsedAgentSections.value.has(id)
+        return h(AgentSectionActions, {
+            section: section.label,
+            expanded,
+            chat: chatSection,
+            addLabel: chatSection
+                ? t(chatSection.assistant ? 'agent.assistant.fresh' : 'agent.chat.fresh')
+                : directory
+                  ? t('agent.nav.addProject')
+                  : undefined,
+            addDisabled: chatSection
+                ? (agentActive.value && !chatSection.editorId.value) || chatSection.switchingLocked.value
+                : directory?.choosingDisabled.value,
+            onAdd: () => {
+                done()
+                if (directory) {
+                    if (!agentActive.value) enterAgent(id)
+                    return void chooseProject()
+                }
+                openConversation(id, 'new')
+            },
+            onToggle: () => toggleAgentSection(id),
         })
-        return h(WorkbenchDashboard, {
-          ref: dashboard,
-          key: workspace?.current.value?.lease, destinations: [calendarItem, ...homeDestinations, projectListItem, notesItem, reminderItem], shortcutGroups,
-          displayName, openExternal, now: homeTasks.now.value, launcher: launcher.value,
-          tasks: homeTasks.rows.value, loadingTasks: homeTasks.loading.value, tasksBusy: homeTasks.busy.value,
-          taskLoadError: homeTasks.loadError.value, tasksUnavailable: homeTasks.unavailable.value,
-          completeTask: homeTasks.complete, retryTasks: homeTasks.load, onOpenTodos: openHomeTodo, onOpenSync,
-          notes: recentNotes.value, loadingNotes: notesWorkspace.loading.value, notesError: notesWorkspace.error.value,
-          retryNotes: notesWorkspace.refresh, onOpenNote: openNote, readNoteExcerpts,
-          bookmarks: bookmarks.items.value, bookmarksLoading: bookmarks.loading.value,
-          bookmarksError: bookmarks.error.value, editBookmark: bookmarks.edit, retryBookmarks: bookmarks.refresh,
-          bookmarkConflicts: bookmarks.conflicts.value, resolveBookmarkConflicts: bookmarks.resolveConflicts,
-          loadBookmarkIcon: bookmarkIcons.value, importBookmarks: bookmarks.importList,
-          session: account.sessionId.value, searchEngine: readSearchEngine().value,
-          onNavigate: (id: string) => {
-            if ([projectListItem.id, calendarItem.id, reminderItem.id, notesItem.id].includes(id)) {
-              homePage.value = id
-              return
-            }
-            const group = shortcutGroups.find(group => group.items.some(item => item.id === id))
-            if (group) navigate(group.id, id)
-            else navigate(id)
-          },
-        }, {
-          taskCapture: () => [
-            h(TaskCaptureDialog, { ref: homeCapture, busy: homeTasks.busy.value,
-              destinations: homeTasks.destinations.value, save: homeTasks.capture }),
-            h(MessageHost, { queue: projectSync.messages, dismissLabel: dismissMessageLabel }),
-          ],
-        })
-      },
-    },
-    components: {
-      get label() { return t('nav.components') }, icon: ZhijianIcons.WorkspaceIcon, entry: 'hidden',
-      get description() { return t('nav.componentDescription') },
-      sidebar: {
-        get label() { return t('nav.componentCategories') }, get groups() { return componentNavigation.value },
-        render: done => h(ComponentIndex, {
-          class: 'workspace-sidebar', categoryId: components.category.value,
-          onSelectCategory: (id: string) => { components.selectCategory(id); done() },
-          onSelectExample: (id: string) => { components.selectExample(id); done() },
-        }),
-      },
-      content: () => h(ComponentGallery, {
-        categoryId: components.category.value, navigationRequest: components.navigationRequest.value,
-        onPositioned: components.completeNavigation,
-      }),
-      subpage: { selected: components.category },
-    },
-    'fantasy-assistant': {
-      get label() { return earningsItem.label }, icon: FantasyAssistantIcon, entry: 'rail', get entryLabel() { return t('nav.fantasy') }, homeOrder: 0,
-      get description() { return t('nav.fantasyDescription') },
-      sidebar: { get label() { return t('nav.fantasyNav') }, groups: fantasyAssistantGroups },
-      subpage: {
-        selected: fantasyPage,
-        get resetOnEntry() { return landingPage() },
-        childMenu: { parentId: toolboxItem.id, items: toolboxItems },
-      },
-      content: ({ label }) => {
-        const selection = fantasyPage.value
-        if (selection === 'prices') return h(MarketPage, {
-          title: label, store: desktop ? desktopEconomy : undefined, ledger: desktop ? desktopEarningsStore : undefined,
-        })
-        if (selection === 'accounts' || selection === 'warehouse') return h(EconomyPage, {
-          key: selection, mode: selection, title: label, store: desktop ? desktopEconomy : undefined,
-          characters: desktop ? desktopCharacterStore : undefined,
-        })
-        if (selection === 'overview') return h(OverviewPage, {
-          store: desktop ? desktopEarningsStore : undefined,
-          economy: desktop ? desktopEconomy : undefined,
-          goals: desktop ? desktopGoalStore : undefined,
-          characters: desktop ? desktopCharacterStore : undefined,
-          onVisit: visitFantasy,
-          onOpenAccounts: () => { fantasyPage.value = 'accounts' },
-          onOpenGoals: () => { fantasyPage.value = 'goals' },
-          onOpenCharacters: () => { fantasyPage.value = 'characters' },
-        })
-        if (selection === 'goals') return h(GoalsPage, { initialId: destination.value, title: label, store: desktop ? desktopGoalStore : undefined, characterStore: desktop ? desktopCharacterStore : undefined })
-        if (selection === 'characters') return h(CharactersPage, {
-          initialId: destination.value, title: label, engine: desktop ? desktopOcr : undefined, store: desktop ? desktopCharacterStore : undefined,
-          listStock: desktop ? desktopEconomy.listStock : undefined,
-        })
-        if (selection === toolboxItem.id) return h(ToolDirectory, {
-          title: label,
-          items: toolboxItems,
-          noticeId: maintenanceItem.id,
-          openNotice: desktop ? openDesktopMaintenanceNotices : undefined,
-          onSelect: (id) => { fantasyPage.value = id },
-        })
-        if (selection === 'ghost-hunt') return h(RecognitionPage, { key: selection, title: label, mode: 'ghost', capture: desktop ? desktopWindowCapture : undefined, gameReminders })
-        if (selection === 'game-reminders') return h(RecognitionPage, { key: selection, title: label, mode: 'announcement', engine: desktop ? desktopOcr : undefined, capture: desktop ? desktopWindowCapture : undefined, gameReminders })
-        if (selection === 'activity-calendar') return h(CalendarPage, { title: label, alarms, back: backToToolbox, initialDay: activityDay.value,
-          onMountedDay: () => { activityDay.value = '' } })
-        if (selection === 'growth-calculator') return h(GrowthPage, { title: label, back: backToToolbox, characterStore: desktop ? desktopCharacterStore : undefined })
-        if (selection === 'game-resources') return h(ResourcesPage, { title: label })
-        if (selection === 'settings') return h(AssistantSettings, {
-          title: label, alarms, ledger: desktop ? desktopEarningsStore : undefined, desktopBackup: desktop ? desktopAssistantBackup : undefined,
-        })
-        return h(EarningsPage, { store: desktop ? desktopEarningsStore : undefined })
-      },
-    },
-    agent: {
-      get label() { return agentSettings.label }, icon: ZhijianIcons.AgentIcon, entry: 'rail', entryLabel: 'Agent', homeOrder: 2,
-      get description() { return t('nav.agentDescription') },
-      sidebar: { title: 'Aye Agent', toggleItem: toggleAgentSection, itemExpanded: agentItemExpanded,
-        preview: open => { previewOpen.value = open },
-        renderShortcuts: chat ? done => h(AgentShortcuts, {
-          title: t('nav.agentWorkspace'), chat: activeChat.value ?? chat, mode: agentActive.value ? agentPage.value : workspaceMode.value,
-          active: agentActive.value, choosingDisabled: projectDirectory?.choosingDisabled.value,
-          onAddProject: () => {
-            done()
-            if (!agentActive.value) enterAgent(agentDevelopment.id)
-            void chooseProject()
-          },
-          onOpen: (search: boolean) => {
-            done()
-            openConversation(activeChat.value?.assistant ? agentAssistant.id : agentChat.id, search ? 'search' : 'new')
-          },
-          onSelect: (id: string) => { enterAgent(id); collapsedAgentSections.value.delete(id) },
-        }) : undefined,
-        renderItemActions: renderAgentActions, renderItemChildren: renderAgentSessions,
-        get label() { return t('nav.agentNav') },
-        get groups() {
-          const items = desktop ? agentSections.filter(item => item.id === workspaceMode.value) : agentSections
-          return [{ ...workspaceGroup, items }, settingsGroup]
+    }
+
+    function renderAgentSessions(id: string, done: () => void) {
+        if (!desktop) return
+        const expanded = !collapsedAgentSections.value.has(id)
+        const conversation = id === agentAssistant.id ? assistant : id === agentChat.id ? chat : undefined
+        if (conversation) {
+            if (!expanded) return
+            return h(ChatSessionLinks, {
+                chat: conversation,
+                active: agentActive.value && agentPage.value === id,
+                previewStatus: previewStatus.value,
+                onSelect: (sessionId: string) => {
+                    done()
+                    openConversation(id, 'select', sessionId)
+                },
+            })
+        }
+        if (id === agentDevelopment.id && projectWork && projectDirectory) {
+            return h(ProjectSessionLinks, {
+                directory: projectDirectory,
+                work: projectWork,
+                active: developmentActive.value,
+                expanded,
+                session: account.sessionId.value,
+                onOpenProject: (projectId: string) => {
+                    done()
+                    enterAgent(id)
+                    projectDirectory.select(projectId)
+                    projectWork.select('')
+                },
+                onNewTask: (projectId: string) => {
+                    done()
+                    enterAgent(id)
+                    openProjectTask('', projectId)
+                },
+                onOpenTask: (taskId: string, projectId: string) => {
+                    done()
+                    enterAgent(id)
+                    openProjectTask(taskId, projectId)
+                },
+            })
+        }
+    }
+    const homePage = ref(homeItem.id)
+    const dashboard = shallowRef<InstanceType<typeof WorkbenchDashboard>>()
+    const activityDay = ref('')
+    const todoHomeEntry = ref<'today' | 'capture'>()
+    const homeTask = ref<HomeTask>()
+    const homeCapture = shallowRef<InstanceType<typeof TaskCaptureDialog> | null>(null)
+    watch(
+        account.sessionId,
+        () => {
+            homeTask.value = undefined
+            homeCapture.value?.reset()
         },
-      },
-      subpage: { selected: agentPage, resetOnEntry: agentEntry },
-      content: ({ label, description, openExternal }) => h(AgentPage, {
-        brand: brandMark, settingsTitle: agentSettings.label, description, chat: activeChat.value, otherChat: activeChat.value === chat ? assistant : chat, openExternal, engine: desktop ? desktopAgentEngine : undefined,
-        showChat: agentPage.value === agentChat.id || (desktop && agentPage.value === agentAssistant.id),
-        showServices: agentPage.value === agentServices.id,
-        showProjects: agentPage.value === agentDevelopment.id,
-        projects: desktop ? desktopAgentProjects : undefined, projectDirectory, projectWork, onChooseProject: chooseProject,
-        showAssistant: !desktop && agentPage.value === agentAssistant.id,
-        placeholderTitle: [agentExtensions, agentDiagnostics]
-          .some(item => item.id === agentPage.value) ? label : undefined,
-        onMode: (mode: 'chat' | 'project') => {
-          agentPage.value = mode === 'project' ? agentDevelopment.id : activeChat.value?.assistant ? agentAssistant.id : agentChat.id
-          collapsedAgentSections.value.delete(agentPage.value)
+        { flush: 'sync' },
+    )
+    function openHomeTodo(entry: 'today' | 'capture') {
+        if (entry === 'capture') {
+            homeCapture.value?.show('today')
+            return
+        }
+        todoHomeEntry.value = entry
+        homePage.value = projectListItem.id
+    }
+    watch([activePage, homePage], ([page, child]) => {
+        if (page !== homeItem.id || child !== projectListItem.id) {
+            todoHomeEntry.value = undefined
+            homeTask.value = undefined
+        }
+    })
+    const homeActive = computed(() => activePage.value === homeItem.id && homePage.value === homeItem.id)
+    const homeTasks = useTodayTasks(projectSync, homeActive)
+    const launcher = computed<HomeLauncher>(() => ({
+        projects: homeTasks.visibleProjects.value,
+        setEngine: setSearchEngine,
+        openTask(target) {
+            homeTask.value = target
+            openHomeTodo('today')
         },
-        provider: desktop ? desktopAgentProvider : undefined,
-        providerCloud: desktop ? providerCloud.value : undefined,
-        account: agentAccount.value,
-        session: account.sessionId.value,
-      }),
-    },
-    admin: {
-      get label() { return t('nav.admin') }, icon: ZhijianIcons.ShieldCheckIcon, entry: 'rail',
-      available: () => account.user.value?.role === 'admin',
-      get description() { return t('nav.adminDescription') },
-      sidebar: { get label() { return t('nav.adminNav') }, groups: adminGroups },
-      subpage: { selected: adminPage, resetOnEntry: adminOverview.id },
-      content: () => {
-        const { id, label: title, description } = adminItems.find(item => item.id === adminPage.value) ?? adminOverview
-        const props = { key: id + account.sessionId.value, admin: account.admin, title, description, onOpen: openAdmin }
-        return id === 'overview' || id === 'monitor'
-          ? h(AdminOverview, { ...props, monitor: id === 'monitor' })
-          : h(AdminPage, { ...props, view: id, initial: adminDestination.value })
-      },
-    },
-    settings: {
-      get label() { return generalItem.label }, icon: generalItem.icon, entry: 'settings', get entryLabel() { return t('nav.settings') }, homeOrder: 3,
-      get description() { return t('nav.settingsDescription') },
-      sidebar: { get label() { return t('nav.settingsNav') }, groups: [{ get label() { return t('nav.preferences') }, items: [
-        generalItem, { id: accountSettingsId, get label() { return t('nav.account') }, icon: ZhijianIcons.CharactersIcon },
-      ] }] },
-      subpage: { selected: preferences, resetOnEntry: generalItem.id },
-      content: ({ description }) => {
-        if (preferences.value === accountSettingsId) return accountSettings()
-        return h(SettingsPage, { description, pet, petIcon: brandMark }, {
-          default: () => [serviceSettings(workspace ? notesWorkspace.checkBeforeServiceChange : undefined)],
-        })
-      },
-    },
-  } satisfies Record<string, WorkspacePage>
+        chat: chat && {
+            current: chat.current.value?.archived ? undefined : chat.current.value?.title,
+            open(text, resume) {
+                if (!chat.openDraft(text, resume)) return false
+                collapsedAgentSections.value.delete(agentChat.id)
+                navigate('agent')
+                return true
+            },
+        },
+        development: projectDirectory &&
+            projectWork && {
+                options: projectDirectory.catalog.value.projects.map(({ id, path }) => ({
+                    value: id,
+                    label: projectDirectoryLabel(path),
+                })),
+                selected: projectDirectory.selectedId.value,
+                busy: projectDirectory.choosingDisabled.value,
+                error: projectDirectory.error.value && t(`agent.projects.error.${projectDirectory.error.value}`),
+                load() {
+                    if (!projectDirectory.busy.value && !projectDirectory.catalog.value.projects.length)
+                        void projectDirectory.load()
+                },
+                choose: projectDirectory.choose,
+                select: projectDirectory.select,
+                open(text) {
+                    if (!projectDirectory.selected.value) return
+                    navigate('agent')
+                    agentPage.value = agentDevelopment.id
+                    collapsedAgentSections.value.delete(agentDevelopment.id)
+                    projectWork.selectFromSidebar('', text)
+                },
+            },
+    }))
+    const workspace = projectSync.workspace
+    const reminderSession = computed(
+        () => workspace && moduleSession(workspace, projectSync.session.value, 'reminders'),
+    )
+    const reminders = createReminders({
+        storage: createReminderStorage(workspace, reminderSession, account.reminders),
+        sources: reminderSources(homeTasks, habitSync),
+        device: alarms,
+        navigate: () => navigate('home', reminderItem.id),
+        activity(date) {
+            activityDay.value = date
+            navigate('fantasy-assistant', 'activity-calendar')
+        },
+    })
+    const bookmarkSession = computed(() => moduleSession(workspace, projectSync.session.value, 'bookmarks'))
+    const bookmarks = useBookmarks(
+        bookmarkSession,
+        computed(() => (workspace ? (workspace.current.value?.owner ?? undefined) : account.workspaceOwner.value)),
+        account.bookmarks,
+        workspace,
+    )
+    const bookmarkSync = computed(() => ({
+        session: bookmarkSession.value?.session,
+        syncing: bookmarks.syncing.value,
+        error: bookmarks.error.value,
+        conflicts: bookmarks.conflicts.value,
+        lastSynced: bookmarks.lastSynced.value,
+        retry: bookmarks.refresh,
+    }))
+    const homeSync = computed(() => (homeActive.value ? bookmarkSync.value : undefined))
+    const bookmarkIcons = computed(() => {
+        const origin = account.serviceOrigin.value
+        const auth = bookmarkSession.value
+        return createBookmarkIconLoader(
+            (host) => account.bookmarkIcon(host, origin),
+            () => !workspace || (!!auth && bookmarkSession.value === auth && account.serviceOrigin.value === origin),
+        )
+    })
+    const notesActive = computed(() => activePage.value === homeItem.id && homePage.value === notesItem.id)
+    const notesSyncOpen = ref(false)
+    const notesWorkspace = createNotesWorkspace(
+        notesActive,
+        computed(() => {
+            const session = moduleSession(workspace, projectSync.session.value, 'notes')
+            if (session) return { owner: session.owner, generation: session.session }
+        }),
+        account.notes,
+        homeActive,
+        computed(() => {
+            const owner = account.user.value && account.workspaceOwner.value
+            return owner ? { owner, api: account.noteRecovery(account.sessionId.value) } : undefined
+        }),
+        workspace,
+    )
+    // Signing out must also lock notes when sync was already paused.
+    watch(projectSync.session, () => notesWorkspace.access.clear())
+    const recentNotes = computed(() =>
+        notesWorkspace.live.value.filter((item) => item.kind === 'document').sort((a, b) => b.updatedAt - a.updatedAt),
+    )
+    function openNote(id?: string) {
+        const entry = id ? notesWorkspace.byId.value.get(id) : undefined
+        if (entry) notesWorkspace.show(entry)
+        homePage.value = notesItem.id
+    }
+    const preferences = ref('settings')
+    const adminPage = ref<string>(adminOverview.id)
+    const adminDestination = shallowRef<Destination>()
+    watch(
+        [adminPage, account.sessionId],
+        () => {
+            adminDestination.value = undefined
+        },
+        { flush: 'sync' },
+    )
+    function openAdmin(destination: Destination) {
+        adminPage.value = destination.view === 'batches' ? 'invites' : destination.view
+        adminDestination.value = destination
+    }
+    // Keep the default landing pages in the common group and link directly to individual tools.
+    const fantasyShortcuts = [
+        ...fantasyAssistantGroups
+            .flatMap((group) => group.items)
+            .filter((item) => ![earningsItem.id, toolboxItem.id, 'settings'].includes(item.id)),
+        ...toolboxItems.filter((item) => item.id !== maintenanceItem.id),
+    ]
+    const shortcutGroups = [
+        {
+            id: 'fantasy-assistant',
+            get label() {
+                return t('nav.fantasy')
+            },
+            items: fantasyShortcuts,
+        },
+        ...(desktop ? [{ id: 'agent', label: 'Agent', items: [agentAssistant, agentDevelopment, agentServices] }] : []),
+    ]
+    const fantasyPage = ref(landingPage())
+    if (desktop)
+        watch(
+            activePage,
+            (page, _, cleanup) => {
+                if (page !== 'fantasy-assistant') return
+                const capture = () => {
+                    if (preference('snapshots'))
+                        void import('../features/fantasy-assistant/tools/snapshots').then(({ dailySnapshots }) =>
+                            dailySnapshots(desktopAssistantBackup),
+                        )
+                }
+                capture()
+                const timer = setInterval(capture, 60 * 60 * 1000)
+                cleanup(() => clearInterval(timer))
+            },
+            { immediate: true },
+        )
+    const destination = ref('')
+    function visitFantasy(id: string, item = '') {
+        fantasyPage.value = id
+        destination.value = item
+    }
+    watch(
+        fantasyPage,
+        () => {
+            destination.value = ''
+        },
+        { flush: 'sync' },
+    )
+    watch([activePage, fantasyPage], ([page, child]) => {
+        if (page === 'fantasy-assistant' && child === gameRemindersPageId) gameReminders.loadPreferences()
+    })
+    const backToToolbox = () => {
+        fantasyPage.value = toolboxItem.id
+    }
+    const components = useComponentDirectory()
+    const AdminOverview = loadPage(() => import('../features/account/admin/AdminOverview.vue'))
+    const AdminPage = loadPage(() => import('../features/account/admin/AdminPanel.vue'))
+    const AgentPage = loadPage(() => import('../features/agent/AgentPage.vue'))
+    const ProjectTodosPage = loadPage(() => import('../features/project-todos/ProjectTodosPage.vue'))
+    const NotesPage = loadPage(() => import('../features/notes/NotesPage.vue'))
+    const ComponentGallery = loadPage(() => import('../features/components/ComponentGallery.vue'))
+    const ToolDirectory = loadPage(() => import('../features/fantasy-assistant/tools/ToolDirectory.vue'))
+    const ReminderPage = loadPage(() => import('../features/reminders/ReminderPage.vue'))
+    const CalendarPage = loadPage(() => import('../features/fantasy-assistant/tools/CalendarPage.vue'))
+    const GrowthPage = loadPage(() => import('../features/fantasy-assistant/tools/GrowthPage.vue'))
+    const ResourcesPage = loadPage(() => import('../features/fantasy-assistant/tools/ResourcesPage.vue'))
+    const AssistantSettings = loadPage(() => import('../features/fantasy-assistant/tools/AssistantSettings.vue'))
+    const EconomyPage = loadPage(() => import('../features/fantasy-assistant/economy/EconomyPage.vue'))
+    const MarketPage = loadPage(() => import('../features/fantasy-assistant/economy/MarketPage.vue'))
+    const OverviewPage = loadPage(() => import('../features/fantasy-assistant/overview/OverviewPage.vue'))
+    const GoalsPage = loadPage(() => import('../features/fantasy-assistant/goals/GoalsPage.vue'))
+    const CharactersPage = loadPage(() => import('../features/fantasy-assistant/characters/CharactersPage.vue'))
+    const RecognitionPage = loadPage(() => import('../features/fantasy-assistant/recognition/RecognitionPage.vue'))
+    const EarningsPage = loadPage(() => import('../features/fantasy-assistant/earnings/EarningsPage.vue'))
 
-  const entries = Object.entries<WorkspacePage>(pages).map(([id, page]) => ({
-    page,
-    link: { id, get label() { return page.entryLabel ?? page.label }, icon: page.icon, get description() { return page.description } },
-  }))
-  const railItems = computed(() => entries.filter(({ page: { entry, available } }) => entry === 'rail' && (available?.() ?? true)).map(({ link }) => link))
-  const settingsItem = entries.find(({ page: { entry } }) => entry === 'settings')?.link
-  const homeDestinations = entries
-    .flatMap(({ page: { homeOrder }, link }) => homeOrder === undefined ? [] : [{ homeOrder, link }])
-    .sort((a, b) => a.homeOrder - b.homeOrder)
-    .map(({ link }) => link)
+    const pages = {
+        home: {
+            get label() {
+                return homeItem.label
+            },
+            icon: homeItem.icon,
+            entry: 'rail',
+            get entryLabel() {
+                return t('nav.workbench')
+            },
+            desktopKey: '1',
+            get description() {
+                return t('nav.workbenchDescription')
+            },
+            sidebar: {
+                get label() {
+                    return t('nav.workbenchNav')
+                },
+                groups: [
+                    {
+                        get label() {
+                            return t('nav.workbench')
+                        },
+                        items: [homeItem],
+                    },
+                    {
+                        get label() {
+                            return t('nav.everyday')
+                        },
+                        items: [calendarItem, projectListItem, notesItem],
+                    },
+                    {
+                        get label() {
+                            return t('reminders.group')
+                        },
+                        items: [reminderItem],
+                    },
+                ],
+                renderFooter: (done) =>
+                    h(ReminderSummary, {
+                        reminders,
+                        tasks: homeTasks.rows.value.filter((row) => row.section === 'scheduled').length,
+                        onOpen: (tasks: boolean) => {
+                            done()
+                            if (tasks) todoHomeEntry.value = 'today'
+                            navigate('home', tasks ? projectListItem.id : reminderItem.id)
+                        },
+                    }),
+            },
+            subpage: { selected: homePage, resetOnEntry: homeItem.id },
+            content: ({ label, homeDestinations, openExternal, displayName }) => {
+                if (homePage.value === reminderItem.id)
+                    return h(ReminderPage, {
+                        reminders,
+                        desktop,
+                        pet: pet?.enabled.value,
+                        key: workspace?.current.value?.lease,
+                    })
+                if (notesActive.value)
+                    return h(NotesPage, {
+                        key: workspace?.current.value?.lease,
+                        workspace: notesWorkspace,
+                        syncOpen: notesSyncOpen.value,
+                        'onUpdate:syncOpen': (open: boolean) => {
+                            notesSyncOpen.value = open
+                        },
+                        openExternal,
+                    })
+                if (homePage.value === projectListItem.id || homePage.value === calendarItem.id)
+                    return h(ProjectTodosPage, {
+                        calendar: homePage.value === calendarItem.id,
+                        key: account.sessionId.value,
+                        title: label,
+                        homeEntry: todoHomeEntry.value,
+                        homeTask: homeTask.value,
+                        sync: projectSync,
+                        habitSync,
+                        openExternal,
+                    })
+                return h(
+                    WorkbenchDashboard,
+                    {
+                        ref: dashboard,
+                        key: workspace?.current.value?.lease,
+                        destinations: [calendarItem, ...homeDestinations, projectListItem, notesItem, reminderItem],
+                        shortcutGroups,
+                        displayName,
+                        openExternal,
+                        now: homeTasks.now.value,
+                        launcher: launcher.value,
+                        tasks: homeTasks.rows.value,
+                        loadingTasks: homeTasks.loading.value,
+                        tasksBusy: homeTasks.busy.value,
+                        taskLoadError: homeTasks.loadError.value,
+                        tasksUnavailable: homeTasks.unavailable.value,
+                        completeTask: homeTasks.complete,
+                        retryTasks: homeTasks.load,
+                        onOpenTodos: openHomeTodo,
+                        onOpenSync,
+                        notes: recentNotes.value,
+                        loadingNotes: notesWorkspace.loading.value,
+                        notesError: notesWorkspace.error.value,
+                        retryNotes: notesWorkspace.refresh,
+                        onOpenNote: openNote,
+                        readNoteExcerpts,
+                        bookmarks: bookmarks.items.value,
+                        bookmarksLoading: bookmarks.loading.value,
+                        bookmarksError: bookmarks.error.value,
+                        editBookmark: bookmarks.edit,
+                        retryBookmarks: bookmarks.refresh,
+                        bookmarkConflicts: bookmarks.conflicts.value,
+                        resolveBookmarkConflicts: bookmarks.resolveConflicts,
+                        loadBookmarkIcon: bookmarkIcons.value,
+                        importBookmarks: bookmarks.importList,
+                        session: account.sessionId.value,
+                        searchEngine: readSearchEngine().value,
+                        onNavigate: (id: string) => {
+                            if ([projectListItem.id, calendarItem.id, reminderItem.id, notesItem.id].includes(id)) {
+                                homePage.value = id
+                                return
+                            }
+                            const group = shortcutGroups.find((group) => group.items.some((item) => item.id === id))
+                            if (group) navigate(group.id, id)
+                            else navigate(id)
+                        },
+                    },
+                    {
+                        taskCapture: () => [
+                            h(TaskCaptureDialog, {
+                                ref: homeCapture,
+                                busy: homeTasks.busy.value,
+                                destinations: homeTasks.destinations.value,
+                                save: homeTasks.capture,
+                            }),
+                            h(MessageHost, { queue: projectSync.messages, dismissLabel: dismissMessageLabel }),
+                        ],
+                    },
+                )
+            },
+        },
+        components: {
+            get label() {
+                return t('nav.components')
+            },
+            icon: ZhijianIcons.WorkspaceIcon,
+            entry: 'hidden',
+            get description() {
+                return t('nav.componentDescription')
+            },
+            sidebar: {
+                get label() {
+                    return t('nav.componentCategories')
+                },
+                get groups() {
+                    return componentNavigation.value
+                },
+                render: (done) =>
+                    h(ComponentIndex, {
+                        class: 'workspace-sidebar',
+                        categoryId: components.category.value,
+                        onSelectCategory: (id: string) => {
+                            components.selectCategory(id)
+                            done()
+                        },
+                        onSelectExample: (id: string) => {
+                            components.selectExample(id)
+                            done()
+                        },
+                    }),
+            },
+            content: () =>
+                h(ComponentGallery, {
+                    categoryId: components.category.value,
+                    navigationRequest: components.navigationRequest.value,
+                    onPositioned: components.completeNavigation,
+                }),
+            subpage: { selected: components.category },
+        },
+        'fantasy-assistant': {
+            get label() {
+                return earningsItem.label
+            },
+            icon: FantasyAssistantIcon,
+            entry: 'rail',
+            get entryLabel() {
+                return t('nav.fantasy')
+            },
+            homeOrder: 0,
+            get description() {
+                return t('nav.fantasyDescription')
+            },
+            sidebar: {
+                get label() {
+                    return t('nav.fantasyNav')
+                },
+                groups: fantasyAssistantGroups,
+            },
+            subpage: {
+                selected: fantasyPage,
+                get resetOnEntry() {
+                    return landingPage()
+                },
+                childMenu: { parentId: toolboxItem.id, items: toolboxItems },
+            },
+            content: ({ label }) => {
+                const selection = fantasyPage.value
+                if (selection === 'prices')
+                    return h(MarketPage, {
+                        title: label,
+                        store: desktop ? desktopEconomy : undefined,
+                        ledger: desktop ? desktopEarningsStore : undefined,
+                    })
+                if (selection === 'accounts' || selection === 'warehouse')
+                    return h(EconomyPage, {
+                        key: selection,
+                        mode: selection,
+                        title: label,
+                        store: desktop ? desktopEconomy : undefined,
+                        characters: desktop ? desktopCharacterStore : undefined,
+                    })
+                if (selection === 'overview')
+                    return h(OverviewPage, {
+                        store: desktop ? desktopEarningsStore : undefined,
+                        economy: desktop ? desktopEconomy : undefined,
+                        goals: desktop ? desktopGoalStore : undefined,
+                        characters: desktop ? desktopCharacterStore : undefined,
+                        onVisit: visitFantasy,
+                        onOpenAccounts: () => {
+                            fantasyPage.value = 'accounts'
+                        },
+                        onOpenGoals: () => {
+                            fantasyPage.value = 'goals'
+                        },
+                        onOpenCharacters: () => {
+                            fantasyPage.value = 'characters'
+                        },
+                    })
+                if (selection === 'goals')
+                    return h(GoalsPage, {
+                        initialId: destination.value,
+                        title: label,
+                        store: desktop ? desktopGoalStore : undefined,
+                        characterStore: desktop ? desktopCharacterStore : undefined,
+                    })
+                if (selection === 'characters')
+                    return h(CharactersPage, {
+                        initialId: destination.value,
+                        title: label,
+                        engine: desktop ? desktopOcr : undefined,
+                        store: desktop ? desktopCharacterStore : undefined,
+                        listStock: desktop ? desktopEconomy.listStock : undefined,
+                    })
+                if (selection === toolboxItem.id)
+                    return h(ToolDirectory, {
+                        title: label,
+                        items: toolboxItems,
+                        noticeId: maintenanceItem.id,
+                        openNotice: desktop ? openDesktopMaintenanceNotices : undefined,
+                        onSelect: (id) => {
+                            fantasyPage.value = id
+                        },
+                    })
+                if (selection === 'ghost-hunt')
+                    return h(RecognitionPage, {
+                        key: selection,
+                        title: label,
+                        mode: 'ghost',
+                        capture: desktop ? desktopWindowCapture : undefined,
+                        gameReminders,
+                    })
+                if (selection === 'game-reminders')
+                    return h(RecognitionPage, {
+                        key: selection,
+                        title: label,
+                        mode: 'announcement',
+                        engine: desktop ? desktopOcr : undefined,
+                        capture: desktop ? desktopWindowCapture : undefined,
+                        gameReminders,
+                    })
+                if (selection === 'activity-calendar')
+                    return h(CalendarPage, {
+                        title: label,
+                        alarms,
+                        back: backToToolbox,
+                        initialDay: activityDay.value,
+                        onMountedDay: () => {
+                            activityDay.value = ''
+                        },
+                    })
+                if (selection === 'growth-calculator')
+                    return h(GrowthPage, {
+                        title: label,
+                        back: backToToolbox,
+                        characterStore: desktop ? desktopCharacterStore : undefined,
+                    })
+                if (selection === 'game-resources') return h(ResourcesPage, { title: label })
+                if (selection === 'settings')
+                    return h(AssistantSettings, {
+                        title: label,
+                        alarms,
+                        ledger: desktop ? desktopEarningsStore : undefined,
+                        desktopBackup: desktop ? desktopAssistantBackup : undefined,
+                    })
+                return h(EarningsPage, { store: desktop ? desktopEarningsStore : undefined })
+            },
+        },
+        agent: {
+            get label() {
+                return agentSettings.label
+            },
+            icon: ZhijianIcons.AgentIcon,
+            entry: 'rail',
+            entryLabel: 'Agent',
+            homeOrder: 2,
+            get description() {
+                return t('nav.agentDescription')
+            },
+            sidebar: {
+                title: 'Aye Agent',
+                toggleItem: toggleAgentSection,
+                itemExpanded: agentItemExpanded,
+                preview: (open) => {
+                    previewOpen.value = open
+                },
+                renderShortcuts: chat
+                    ? (done) =>
+                          h(AgentShortcuts, {
+                              title: t('nav.agentWorkspace'),
+                              chat: activeChat.value ?? chat,
+                              mode: agentActive.value ? agentPage.value : workspaceMode.value,
+                              active: agentActive.value,
+                              choosingDisabled: projectDirectory?.choosingDisabled.value,
+                              onAddProject: () => {
+                                  done()
+                                  if (!agentActive.value) enterAgent(agentDevelopment.id)
+                                  void chooseProject()
+                              },
+                              onOpen: (search: boolean) => {
+                                  done()
+                                  openConversation(
+                                      activeChat.value?.assistant ? agentAssistant.id : agentChat.id,
+                                      search ? 'search' : 'new',
+                                  )
+                              },
+                              onSelect: (id: string) => {
+                                  enterAgent(id)
+                                  collapsedAgentSections.value.delete(id)
+                              },
+                          })
+                    : undefined,
+                renderItemActions: renderAgentActions,
+                renderItemChildren: renderAgentSessions,
+                get label() {
+                    return t('nav.agentNav')
+                },
+                get groups() {
+                    const items = desktop
+                        ? agentSections.filter((item) => item.id === workspaceMode.value)
+                        : agentSections
+                    return [{ ...workspaceGroup, items }, settingsGroup]
+                },
+            },
+            subpage: { selected: agentPage, resetOnEntry: agentEntry },
+            content: ({ label, description, openExternal }) =>
+                h(AgentPage, {
+                    brand: brandMark,
+                    settingsTitle: agentSettings.label,
+                    description,
+                    chat: activeChat.value,
+                    otherChat: activeChat.value === chat ? assistant : chat,
+                    openExternal,
+                    engine: desktop ? desktopAgentEngine : undefined,
+                    showChat: agentPage.value === agentChat.id || (desktop && agentPage.value === agentAssistant.id),
+                    showServices: agentPage.value === agentServices.id,
+                    showProjects: agentPage.value === agentDevelopment.id,
+                    projects: desktop ? desktopAgentProjects : undefined,
+                    projectDirectory,
+                    projectWork,
+                    onChooseProject: chooseProject,
+                    showAssistant: !desktop && agentPage.value === agentAssistant.id,
+                    placeholderTitle: [agentExtensions, agentDiagnostics].some((item) => item.id === agentPage.value)
+                        ? label
+                        : undefined,
+                    onMode: (mode: 'chat' | 'project') => {
+                        agentPage.value =
+                            mode === 'project'
+                                ? agentDevelopment.id
+                                : activeChat.value?.assistant
+                                  ? agentAssistant.id
+                                  : agentChat.id
+                        collapsedAgentSections.value.delete(agentPage.value)
+                    },
+                    provider: desktop ? desktopAgentProvider : undefined,
+                    providerCloud: desktop ? providerCloud.value : undefined,
+                    account: agentAccount.value,
+                    session: account.sessionId.value,
+                }),
+        },
+        admin: {
+            get label() {
+                return t('nav.admin')
+            },
+            icon: ZhijianIcons.ShieldCheckIcon,
+            entry: 'rail',
+            available: () => account.user.value?.role === 'admin',
+            get description() {
+                return t('nav.adminDescription')
+            },
+            sidebar: {
+                get label() {
+                    return t('nav.adminNav')
+                },
+                groups: adminGroups,
+            },
+            subpage: { selected: adminPage, resetOnEntry: adminOverview.id },
+            content: () => {
+                const {
+                    id,
+                    label: title,
+                    description,
+                } = adminItems.find((item) => item.id === adminPage.value) ?? adminOverview
+                const props = {
+                    key: id + account.sessionId.value,
+                    admin: account.admin,
+                    title,
+                    description,
+                    onOpen: openAdmin,
+                }
+                return id === 'overview' || id === 'monitor'
+                    ? h(AdminOverview, { ...props, monitor: id === 'monitor' })
+                    : h(AdminPage, { ...props, view: id, initial: adminDestination.value })
+            },
+        },
+        settings: {
+            get label() {
+                return generalItem.label
+            },
+            icon: generalItem.icon,
+            entry: 'settings',
+            get entryLabel() {
+                return t('nav.settings')
+            },
+            homeOrder: 3,
+            get description() {
+                return t('nav.settingsDescription')
+            },
+            sidebar: {
+                get label() {
+                    return t('nav.settingsNav')
+                },
+                groups: [
+                    {
+                        get label() {
+                            return t('nav.preferences')
+                        },
+                        items: [
+                            generalItem,
+                            {
+                                id: accountSettingsId,
+                                get label() {
+                                    return t('nav.account')
+                                },
+                                icon: ZhijianIcons.CharactersIcon,
+                            },
+                        ],
+                    },
+                ],
+            },
+            subpage: { selected: preferences, resetOnEntry: generalItem.id },
+            content: ({ description }) => {
+                if (preferences.value === accountSettingsId) return accountSettings()
+                return h(
+                    SettingsPage,
+                    { description, pet, petIcon: brandMark },
+                    {
+                        default: () => [
+                            serviceSettings(workspace ? notesWorkspace.checkBeforeServiceChange : undefined),
+                        ],
+                    },
+                )
+            },
+        },
+    } satisfies Record<string, WorkspacePage>
 
-  const desktopShortcuts = new Map(entries.flatMap(({ page: { desktopKey }, link }) => desktopKey ? [[desktopKey, link.id]] : []))
+    const entries = Object.entries<WorkspacePage>(pages).map(([id, page]) => ({
+        page,
+        link: {
+            id,
+            get label() {
+                return page.entryLabel ?? page.label
+            },
+            icon: page.icon,
+            get description() {
+                return page.description
+            },
+        },
+    }))
+    const railItems = computed(() =>
+        entries
+            .filter(({ page: { entry, available } }) => entry === 'rail' && (available?.() ?? true))
+            .map(({ link }) => link),
+    )
+    const settingsItem = entries.find(({ page: { entry } }) => entry === 'settings')?.link
+    const homeDestinations = entries
+        .flatMap(({ page: { homeOrder }, link }) => (homeOrder === undefined ? [] : [{ homeOrder, link }]))
+        .sort((a, b) => a.homeOrder - b.homeOrder)
+        .map(({ link }) => link)
 
-  function isPageId(id: string): id is keyof typeof pages {
-    if (!Object.hasOwn(pages, id)) return false
-    const page: WorkspacePage = pages[id as keyof typeof pages]
-    return page.available?.() ?? true
-  }
+    const desktopShortcuts = new Map(
+        entries.flatMap(({ page: { desktopKey }, link }) => (desktopKey ? [[desktopKey, link.id]] : [])),
+    )
 
-  const petActions = pet && {
-    enabled: pet.enabled,
-    async note(title: string, body: string) {
-      const session = account.sessionId.value
-      const space = workspace?.current.value
-      const entry = await notesWorkspace.create('document', title, null, body, false)
-      if (session !== account.sessionId.value || space !== workspace?.current.value) return
-      navigate('home', notesItem.id)
-      notesWorkspace.show(entry)
-    },
-    async todo(title?: string) {
-      const session = account.sessionId.value
-      const space = workspace?.current.value
-      navigate('home')
-      await nextTick()
-      await homeTasks.whenActive()
-      await nextTick()
-      if (session !== account.sessionId.value || space !== workspace?.current.value || !homeActive.value
-        || !homeCapture.value || homeTasks.busy.value || homeTasks.loadError.value) return false
-      homeCapture.value.show('today', title)
-      return true
-    },
-    async search() {
-      navigate('home')
-      await nextTick()
-      dashboard.value?.focusLocal()
-    },
-    chat(text = '', attachment?: ChatAttachment) {
-      if (!chat?.openDraft(text, false, attachment)) return false
-      collapsedAgentSections.value.delete(agentChat.id)
-      enterAgent(agentChat.id)
-      return true
-    },
-    reminder() {
-      reminders.editor.value = { quick: true }
-    },
-    async settings() {
-      navigate('settings')
-      await nextTick()
-      const section = document.querySelector('[aria-labelledby="pet-settings-title"]')
-      section?.scrollIntoView({ block: 'center' })
-      section?.querySelector<HTMLElement>('[role="switch"]')?.focus({ preventScroll: true })
-    },
-  }
+    function isPageId(id: string): id is keyof typeof pages {
+        if (!Object.hasOwn(pages, id)) return false
+        const page: WorkspacePage = pages[id as keyof typeof pages]
+        return page.available?.() ?? true
+    }
 
-  return { pages, reminders, petActions, railItems, settingsItem, homeDestinations, desktopShortcuts, isPageId, notesActive, notesSync: notesWorkspace.sync, notesSyncOpen, homeSync, bookmarkSync, gameReminders }
+    const petActions = pet && {
+        enabled: pet.enabled,
+        async note(title: string, body: string) {
+            const session = account.sessionId.value
+            const space = workspace?.current.value
+            const entry = await notesWorkspace.create('document', title, null, body, false)
+            if (session !== account.sessionId.value || space !== workspace?.current.value) return
+            navigate('home', notesItem.id)
+            notesWorkspace.show(entry)
+        },
+        async todo(title?: string) {
+            const session = account.sessionId.value
+            const space = workspace?.current.value
+            navigate('home')
+            await nextTick()
+            await homeTasks.whenActive()
+            await nextTick()
+            if (
+                session !== account.sessionId.value ||
+                space !== workspace?.current.value ||
+                !homeActive.value ||
+                !homeCapture.value ||
+                homeTasks.busy.value ||
+                homeTasks.loadError.value
+            )
+                return false
+            homeCapture.value.show('today', title)
+            return true
+        },
+        async search() {
+            navigate('home')
+            await nextTick()
+            dashboard.value?.focusLocal()
+        },
+        chat(text = '', attachment?: ChatAttachment) {
+            if (!chat?.openDraft(text, false, attachment)) return false
+            collapsedAgentSections.value.delete(agentChat.id)
+            enterAgent(agentChat.id)
+            return true
+        },
+        reminder() {
+            reminders.editor.value = { quick: true }
+        },
+        async settings() {
+            navigate('settings')
+            await nextTick()
+            const section = document.querySelector('[aria-labelledby="pet-settings-title"]')
+            section?.scrollIntoView({ block: 'center' })
+            section?.querySelector<HTMLElement>('[role="switch"]')?.focus({ preventScroll: true })
+        },
+    }
+
+    return {
+        pages,
+        reminders,
+        petActions,
+        railItems,
+        settingsItem,
+        homeDestinations,
+        desktopShortcuts,
+        isPageId,
+        notesActive,
+        notesSync: notesWorkspace.sync,
+        notesSyncOpen,
+        homeSync,
+        bookmarkSync,
+        gameReminders,
+    }
 }
 
 export type WorkspacePageId = keyof ReturnType<typeof createWorkspacePages>['pages']
 
 function loadPage<T extends Component>(loader: AsyncComponentLoader<T>) {
-  return defineAsyncComponent({
-    loader,
-    // 窄窗口在导航定位时需要已经渲染的内容来占位。
-    delay: 0,
-    loadingComponent: () => h(LoadingState, { label: t('shell.loadingPage') }),
-    errorComponent: () => h(EmptyState, {
-      role: 'alert',
-      title: t('shell.pageFailed'),
-      description: t('shell.pageRetry'),
-    }),
-  })
+    return defineAsyncComponent({
+        loader,
+        // 窄窗口在导航定位时需要已经渲染的内容来占位。
+        delay: 0,
+        loadingComponent: () => h(LoadingState, { label: t('shell.loadingPage') }),
+        errorComponent: () =>
+            h(EmptyState, {
+                role: 'alert',
+                title: t('shell.pageFailed'),
+                description: t('shell.pageRetry'),
+            }),
+    })
 }

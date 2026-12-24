@@ -7,8 +7,8 @@ defineProps<{ asset?: CharacterAsset }>()
 </script>
 
 <template>
-  <HoverFlyout variant="detail" :enabled="!!asset">
-    <template #default="{ triggerAttrs }"><slot :trigger-attrs="triggerAttrs" /></template>
-    <template #content><CharacterGearDetails v-if="asset" :asset="asset" preview /></template>
-  </HoverFlyout>
+    <HoverFlyout variant="detail" :enabled="!!asset">
+        <template #default="{ triggerAttrs }"><slot :trigger-attrs="triggerAttrs" /></template>
+        <template #content><CharacterGearDetails v-if="asset" :asset="asset" preview /></template>
+    </HoverFlyout>
 </template>

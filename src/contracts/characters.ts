@@ -1,49 +1,49 @@
 export const characterMetricGroups = [
-  { value: 'attributes', label: '角色属性' },
-  { value: 'training', label: '人物修炼' },
-  { value: 'pet-training', label: '召唤兽修炼' },
-  { value: 'school-skills', label: '师门技能' },
-  { value: 'life-skills', label: '生活技能' },
-  { value: 'story-skills', label: '剧情技能' },
+    { value: 'attributes', label: '角色属性' },
+    { value: 'training', label: '人物修炼' },
+    { value: 'pet-training', label: '召唤兽修炼' },
+    { value: 'school-skills', label: '师门技能' },
+    { value: 'life-skills', label: '生活技能' },
+    { value: 'story-skills', label: '剧情技能' },
 ] as const
 
 export interface CharacterMetric {
-  group: typeof characterMetricGroups[number]['value']
-  name: string
-  value: number
+    group: (typeof characterMetricGroups)[number]['value']
+    name: string
+    value: number
 }
 
 export interface CharacterAsset {
-  name: string
-  details: string
-  slot?: string
-  level?: number | null
-  skills?: string[]
-  portrait?: string
+    name: string
+    details: string
+    slot?: string
+    level?: number | null
+    skills?: string[]
+    portrait?: string
 }
 
 export interface CharacterDraft {
-  id: string
-  name: string
-  server: string
-  gameId?: string
-  guild?: string
-  school: string
-  level: number | null
-  metrics: CharacterMetric[]
-  equipment: CharacterAsset[]
-  pets: CharacterAsset[]
+    id: string
+    name: string
+    server: string
+    gameId?: string
+    guild?: string
+    school: string
+    level: number | null
+    metrics: CharacterMetric[]
+    equipment: CharacterAsset[]
+    pets: CharacterAsset[]
 }
 
 export interface CharacterProfile {
-  draft: CharacterDraft
-  revision: number
-  savedAt: string
+    draft: CharacterDraft
+    revision: number
+    savedAt: string
 }
 
 export interface CharacterStore {
-  list(): Promise<CharacterProfile[]>
-  history(id: string): Promise<CharacterProfile[]>
-  save(draft: CharacterDraft, expectedRevision: number): Promise<CharacterProfile>
-  remove(id: string, expectedRevision: number): Promise<void>
+    list(): Promise<CharacterProfile[]>
+    history(id: string): Promise<CharacterProfile[]>
+    save(draft: CharacterDraft, expectedRevision: number): Promise<CharacterProfile>
+    remove(id: string, expectedRevision: number): Promise<void>
 }

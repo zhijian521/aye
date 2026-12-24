@@ -1,27 +1,122 @@
-.mh-tool-panel, .mh-tool-stack { display: grid; gap: 12px; }
-.mh-tool > *, .mh-tool-panel > * { min-inline-size: 0; }
-.mh-tool-panel { padding: 16px; overflow-wrap: anywhere; }
-.mh-tool-stack--compact { gap: 4px; }
-.mh-tool-panel h2, .mh-tool-panel p, .mh-tool-stack p { margin: 0; }
-.mh-tool-panel h2 { font-size: var(--zj-text-title, 17px); font-weight: 400; }
-.mh-tool-panel small { color: var(--zj-muted); }
-.mh-tool-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.mh-tool-metrics, .mh-tool-fields { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); margin: 0; }
-.mh-tool-metrics div { padding: 10px 12px; border-inline-start: 2px solid var(--zj-border); }
-.mh-tool-metrics dt { color: var(--zj-muted); font-size: var(--zj-text-control, 13px); }
-.mh-tool-metrics dd { margin: 4px 0 0; font-size: 19px; font-variant-numeric: tabular-nums; }
-.mh-tool-lines { list-style: none; padding: 0; margin: 0; }
-.mh-tool-lines li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-block-size: 36px; padding: 7px 0; border-block-end: 1px solid var(--zj-border); }
-.mh-tool-time { font-variant-numeric: tabular-nums; }
-.mh-tool-list { padding: 0; margin: 0; list-style: none; }
-.mh-tool-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 225px), 1fr)); gap: 10px; }
-.mh-tool-cards .mh-tool-panel { block-size: 100%; align-content: start; }
-.mh-tool-card { padding: 12px; gap: 8px; }
-.mh-tool-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
-.mh-tool-card h3, .mh-tool-group-title { margin: 0; font-size: var(--zj-text-section, 15px); font-weight: 400; }
-.mh-tool-group-title small { margin-inline-start: 5px; color: var(--zj-muted); }
-.mh-tool-split { display: grid; gap: 12px; align-items: start; }
-.mh-tool { display: grid; gap: var(--zj-page-gap); container: tools / inline-size; }
+.mh-tool-panel,
+.mh-tool-stack {
+    display: grid;
+    gap: 12px;
+}
+.mh-tool > *,
+.mh-tool-panel > * {
+    min-inline-size: 0;
+}
+.mh-tool-panel {
+    padding: 16px;
+    overflow-wrap: anywhere;
+}
+.mh-tool-stack--compact {
+    gap: 4px;
+}
+.mh-tool-panel h2,
+.mh-tool-panel p,
+.mh-tool-stack p {
+    margin: 0;
+}
+.mh-tool-panel h2 {
+    font-size: var(--zj-text-title, 17px);
+    font-weight: 400;
+}
+.mh-tool-panel small {
+    color: var(--zj-muted);
+}
+.mh-tool-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+.mh-tool-metrics,
+.mh-tool-fields {
+    display: grid;
+    gap: 10px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+    margin: 0;
+}
+.mh-tool-metrics div {
+    padding: 10px 12px;
+    border-inline-start: 2px solid var(--zj-border);
+}
+.mh-tool-metrics dt {
+    color: var(--zj-muted);
+    font-size: var(--zj-text-control, 13px);
+}
+.mh-tool-metrics dd {
+    margin: 4px 0 0;
+    font-size: 19px;
+    font-variant-numeric: tabular-nums;
+}
+.mh-tool-lines {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+.mh-tool-lines li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    min-block-size: 36px;
+    padding: 7px 0;
+    border-block-end: 1px solid var(--zj-border);
+}
+.mh-tool-time {
+    font-variant-numeric: tabular-nums;
+}
+.mh-tool-list {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+.mh-tool-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 225px), 1fr));
+    gap: 10px;
+}
+.mh-tool-cards .mh-tool-panel {
+    block-size: 100%;
+    align-content: start;
+}
+.mh-tool-card {
+    padding: 12px;
+    gap: 8px;
+}
+.mh-tool-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.mh-tool-card h3,
+.mh-tool-group-title {
+    margin: 0;
+    font-size: var(--zj-text-section, 15px);
+    font-weight: 400;
+}
+.mh-tool-group-title small {
+    margin-inline-start: 5px;
+    color: var(--zj-muted);
+}
+.mh-tool-split {
+    display: grid;
+    gap: 12px;
+    align-items: start;
+}
+.mh-tool {
+    display: grid;
+    gap: var(--zj-page-gap);
+    container: tools / inline-size;
+}
 @container tools (min-width: 640px) {
-  .mh-tool-split { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+    .mh-tool-split {
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    }
 }

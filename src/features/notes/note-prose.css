@@ -1,177 +1,228 @@
 /* Share the type scale and column between CodeMirror and the read-only article. */
 .writing-surface .markdown-theme {
-  --md-measure: 46em;
-  --md-h1: calc(var(--md-text) + 14px);
-  --md-h2: calc(var(--md-text) + 6px);
-  --md-radius: var(--zj-radius);
-  --md-rule: color-mix(in srgb, var(--md-ink) 13%, transparent);
-  --note-accent: var(--zj-button-primary-surface);
-  --note-tint: color-mix(in srgb, var(--note-accent) 9%, transparent);
-  --note-marker: color-mix(in srgb, var(--note-accent) 22%, transparent);
-  --note-selection: color-mix(in srgb, var(--note-accent) 27%, var(--zj-surface));
-  --note-selection-ink: color-mix(in srgb, var(--md-ink) 35%, light-dark(black, white));
-  --note-code: color-mix(in srgb, var(--md-ink) 4%, transparent);
-  --note-section: color-mix(in srgb, var(--note-accent) 44%, var(--md-ink));
+    --md-measure: 46em;
+    --md-h1: calc(var(--md-text) + 14px);
+    --md-h2: calc(var(--md-text) + 6px);
+    --md-radius: var(--zj-radius);
+    --md-rule: color-mix(in srgb, var(--md-ink) 13%, transparent);
+    --note-accent: var(--zj-button-primary-surface);
+    --note-tint: color-mix(in srgb, var(--note-accent) 9%, transparent);
+    --note-marker: color-mix(in srgb, var(--note-accent) 22%, transparent);
+    --note-selection: color-mix(in srgb, var(--note-accent) 27%, var(--zj-surface));
+    --note-selection-ink: color-mix(in srgb, var(--md-ink) 35%, light-dark(black, white));
+    --note-code: color-mix(in srgb, var(--md-ink) 4%, transparent);
+    --note-section: color-mix(in srgb, var(--note-accent) 44%, var(--md-ink));
 }
 
 /* CodeMirror draws the range behind the text. The reader uses native selection. */
 .writing-surface :is(.cm-content, .md-content) ::selection {
-  color: var(--note-selection-ink);
-  background-color: var(--note-selection);
+    color: var(--note-selection-ink);
+    background-color: var(--note-selection);
 }
 @media (forced-colors: active) {
-  .writing-surface .markdown-theme {
-    --note-selection: Highlight;
-    --note-selection-ink: HighlightText;
-  }
+    .writing-surface .markdown-theme {
+        --note-selection: Highlight;
+        --note-selection-ink: HighlightText;
+    }
 }
 
-.writing-surface .md-content :is(h1, h2, h3, h4, h5, h6) { margin-block: 1.12em .55em; }
-.writing-surface .md-content :is(p, ol, ul, blockquote, .md-code-block, .md-table-scroll) {
-  margin-block: 1em;
+.writing-surface .md-content :is(h1, h2, h3, h4, h5, h6) {
+    margin-block: 1.12em 0.55em;
 }
-.writing-surface .markdown-theme .md-content li > :is(ul, ol) { margin-block: .2em; }
-.writing-surface .md-content :is(li, blockquote) > :first-child { margin-block-start: 0; }
-.writing-surface .md-content :is(li, blockquote) > :last-child { margin-block-end: 0; }
-.writing-surface .md-content > :first-child { margin-block-start: 0; }
-.writing-surface .md-content > :last-child { margin-block-end: 0; }
+.writing-surface .md-content :is(p, ol, ul, blockquote, .md-code-block, .md-table-scroll) {
+    margin-block: 1em;
+}
+.writing-surface .markdown-theme .md-content li > :is(ul, ol) {
+    margin-block: 0.2em;
+}
+.writing-surface .md-content :is(li, blockquote) > :first-child {
+    margin-block-start: 0;
+}
+.writing-surface .md-content :is(li, blockquote) > :last-child {
+    margin-block-end: 0;
+}
+.writing-surface .md-content > :first-child {
+    margin-block-start: 0;
+}
+.writing-surface .md-content > :last-child {
+    margin-block-end: 0;
+}
 .writing-surface .cm-content .cm-markdown-heading {
-  font-size: var(--md-h4);
-  line-height: 1.4;
-  padding-block: .32em .06em;
+    font-size: var(--md-h4);
+    line-height: 1.4;
+    padding-block: 0.32em 0.06em;
 }
 .writing-surface :is(.md-content h1, .cm-content .cm-markdown-heading-1) {
-  font-size: var(--md-h1);
-  line-height: 1.35;
-  padding-block: 0 .45em;
-  letter-spacing: .018em;
-  background:
-    linear-gradient(var(--note-accent) 0 0) left bottom / 1.55em 3px no-repeat,
-    linear-gradient(var(--md-rule) 0 0) left bottom / 100% 1px no-repeat;
+    font-size: var(--md-h1);
+    line-height: 1.35;
+    padding-block: 0 0.45em;
+    letter-spacing: 0.018em;
+    background:
+        linear-gradient(var(--note-accent) 0 0) left bottom / 1.55em 3px no-repeat,
+        linear-gradient(var(--md-rule) 0 0) left bottom / 100% 1px no-repeat;
 }
 .writing-surface .markdown-theme :is(.md-content h2, .cm-content .cm-markdown-heading-2) {
-  position: relative;
-  padding-inline-start: .72em;
-  font-size: var(--md-h2);
+    position: relative;
+    padding-inline-start: 0.72em;
+    font-size: var(--md-h2);
 }
 .writing-surface :is(.md-content h2, .cm-content .cm-markdown-heading-2:not(.cm-markdown-quote))::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: 0;
-  margin-block-start: .24em;
-  block-size: .92em;
-  inline-size: 4px;
-  border-radius: 2px;
-  background: var(--note-accent);
-  pointer-events: none;
+    content: '';
+    position: absolute;
+    inset-inline-start: 0;
+    margin-block-start: 0.24em;
+    block-size: 0.92em;
+    inline-size: 4px;
+    border-radius: 2px;
+    background: var(--note-accent);
+    pointer-events: none;
 }
 .writing-surface :is(.md-content h3, .cm-content .cm-markdown-heading-3) {
-  color: var(--note-section);
-  font-size: var(--md-h3);
+    color: var(--note-section);
+    font-size: var(--md-h3);
 }
 .writing-surface .markdown-theme :is(strong, .cm-markdown-strong) {
-  font-weight: 400;
-  color: var(--note-section);
-  text-decoration: none;
-  background: linear-gradient(transparent 54%, var(--note-marker) 54% 94%, transparent 94%);
+    font-weight: 400;
+    color: var(--note-section);
+    text-decoration: none;
+    background: linear-gradient(transparent 54%, var(--note-marker) 54% 94%, transparent 94%);
 }
 .writing-surface .markdown-theme :is(a, .md-link) {
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
-  text-underline-offset: .22em;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+    text-underline-offset: 0.22em;
 }
 .writing-surface .markdown-theme :is(:not(pre) > code, .cm-markdown-inline-code) {
-  padding: .08em .38em;
-  border-radius: 5px;
-  background: var(--note-tint);
-  color: var(--md-link);
-  box-shadow: inset 0 0 0 1px var(--md-rule);
+    padding: 0.08em 0.38em;
+    border-radius: 5px;
+    background: var(--note-tint);
+    color: var(--md-link);
+    box-shadow: inset 0 0 0 1px var(--md-rule);
 }
 .writing-surface .markdown-theme :is(.md-content hr, .cm-markdown-divider) {
-  border: none;
-  min-block-size: .5em;
-  background: linear-gradient(to right, transparent, var(--md-rule) 20% 80%, transparent) center / 100% 1px no-repeat;
+    border: none;
+    min-block-size: 0.5em;
+    background: linear-gradient(to right, transparent, var(--md-rule) 20% 80%, transparent) center / 100% 1px no-repeat;
 }
 
 /* Multi-line quotes form a single inset, including when a line is being edited. */
 .writing-surface .markdown-theme :is(blockquote, .cm-line.cm-markdown-quote) {
-  position: relative;
-  padding-inline: 2.65em 1em;
-  color: color-mix(in srgb, var(--md-ink) 87%, var(--note-accent));
-  background: var(--note-tint);
-  border: none;
+    position: relative;
+    padding-inline: 2.65em 1em;
+    color: color-mix(in srgb, var(--md-ink) 87%, var(--note-accent));
+    background: var(--note-tint);
+    border: none;
 }
 .writing-surface .markdown-theme :is(blockquote, .cm-quote-start) {
-  padding-block-start: .7em;
-  border-start-start-radius: var(--md-radius);
-  border-start-end-radius: var(--md-radius);
+    padding-block-start: 0.7em;
+    border-start-start-radius: var(--md-radius);
+    border-start-end-radius: var(--md-radius);
 }
 .writing-surface .markdown-theme :is(blockquote, .cm-quote-end) {
-  padding-block-end: .7em;
-  border-end-start-radius: var(--md-radius);
-  border-end-end-radius: var(--md-radius);
+    padding-block-end: 0.7em;
+    border-end-start-radius: var(--md-radius);
+    border-end-end-radius: var(--md-radius);
 }
 .writing-surface .markdown-theme :is(blockquote, .cm-quote-start)::before {
-  content: '“' / '';
-  position: absolute;
-  inset: .22em auto auto .26em;
-  color: var(--note-accent);
-  font: 400 2.8em/1 Georgia, serif;
-  opacity: .76;
-  pointer-events: none;
+    content: '“' / '';
+    position: absolute;
+    inset: 0.22em auto auto 0.26em;
+    color: var(--note-accent);
+    font:
+        400 2.8em/1 Georgia,
+        serif;
+    opacity: 0.76;
+    pointer-events: none;
 }
 
-.writing-surface .markdown-editor:not(.is-source) .md-marker, .writing-surface .md-content li::marker { color: var(--note-accent); }
-.writing-surface .cm-content .md-bullet { display: inline-block; inline-size: 1.15em; text-align: center; }
-.writing-surface .md-content li:has(> .md-task-marker, > p:first-child > .md-task-marker) { list-style: none; }
-.writing-surface .md-content .md-task-marker { margin-inline-start: -1.42em; }
+.writing-surface .markdown-editor:not(.is-source) .md-marker,
+.writing-surface .md-content li::marker {
+    color: var(--note-accent);
+}
+.writing-surface .cm-content .md-bullet {
+    display: inline-block;
+    inline-size: 1.15em;
+    text-align: center;
+}
+.writing-surface .md-content li:has(> .md-task-marker, > p:first-child > .md-task-marker) {
+    list-style: none;
+}
+.writing-surface .md-content .md-task-marker {
+    margin-inline-start: -1.42em;
+}
 .writing-surface .md-task-marker {
-  position: relative;
-  display: inline-block;
-  inline-size: 1em;
-  block-size: 1em;
-  margin-inline-end: .15em;
-  border-radius: .28em;
-  border: 1px solid var(--zj-ui-muted);
-  vertical-align: -.12em;
+    position: relative;
+    display: inline-block;
+    inline-size: 1em;
+    block-size: 1em;
+    margin-inline-end: 0.15em;
+    border-radius: 0.28em;
+    border: 1px solid var(--zj-ui-muted);
+    vertical-align: -0.12em;
 }
 .writing-surface .md-task-marker.is-checked {
-  color: var(--zj-button-primary-ink);
-  background: var(--note-accent);
-  border-color: transparent;
+    color: var(--zj-button-primary-ink);
+    background: var(--note-accent);
+    border-color: transparent;
 }
 .writing-surface .md-task-marker.is-checked::before {
-  content: '';
-  position: absolute;
-  inset: 44% auto auto 50%;
-  inline-size: .48em;
-  block-size: .24em;
-  transform: translate(-50%, -50%) rotate(-45deg);
-  border: solid currentColor;
-  border-width: 0 0 1.6px 1.6px;
+    content: '';
+    position: absolute;
+    inset: 44% auto auto 50%;
+    inline-size: 0.48em;
+    block-size: 0.24em;
+    transform: translate(-50%, -50%) rotate(-45deg);
+    border: solid currentColor;
+    border-width: 0 0 1.6px 1.6px;
 }
 
 .writing-surface .markdown-theme .md-table-scroll {
-  border: 1px solid var(--md-rule);
-  border-radius: var(--md-radius);
-  font-size: var(--zj-text-body);
-  font-variant-numeric: tabular-nums;
+    border: 1px solid var(--md-rule);
+    border-radius: var(--md-radius);
+    font-size: var(--zj-text-body);
+    font-variant-numeric: tabular-nums;
 }
 .writing-surface .markdown-theme table :is(th, td) {
-  padding: .48em .95em;
-  border: none;
+    padding: 0.48em 0.95em;
+    border: none;
 }
-.writing-surface .markdown-theme table th { color: var(--note-section); background: var(--note-tint); }
-.writing-surface .markdown-theme table td { border-block-start: 1px solid var(--md-rule); }
-.writing-surface .markdown-theme tbody tr:hover { background: var(--note-code); }
-.writing-surface .md-code-block { background: var(--note-code); }
-.writing-surface .md-code-toolbar { background: var(--note-tint); padding-inline: 16px 8px; border-radius: var(--md-radius) var(--md-radius) 0 0; }
-.writing-surface .md-code-language { color: var(--md-link); font-family: var(--md-mono); }
-.writing-surface .md-code-block pre { padding: 12px 16px; }
-.writing-surface .md-copy { color: var(--note-section); }
+.writing-surface .markdown-theme table th {
+    color: var(--note-section);
+    background: var(--note-tint);
+}
+.writing-surface .markdown-theme table td {
+    border-block-start: 1px solid var(--md-rule);
+}
+.writing-surface .markdown-theme tbody tr:hover {
+    background: var(--note-code);
+}
+.writing-surface .md-code-block {
+    background: var(--note-code);
+}
+.writing-surface .md-code-toolbar {
+    background: var(--note-tint);
+    padding-inline: 16px 8px;
+    border-radius: var(--md-radius) var(--md-radius) 0 0;
+}
+.writing-surface .md-code-language {
+    color: var(--md-link);
+    font-family: var(--md-mono);
+}
+.writing-surface .md-code-block pre {
+    padding: 12px 16px;
+}
+.writing-surface .md-copy {
+    color: var(--note-section);
+}
 
 @media (forced-colors: active) {
-  .writing-surface .markdown-theme :is(strong, .cm-markdown-strong) { text-decoration: underline double; }
-  .writing-surface .markdown-theme :is(.md-table-scroll, .md-task-marker, .md-code-block) { border-color: CanvasText; }
-  .writing-surface .markdown-theme :is(.md-content hr, .cm-markdown-divider) { border-block-start: 1px solid GrayText; }
+    .writing-surface .markdown-theme :is(strong, .cm-markdown-strong) {
+        text-decoration: underline double;
+    }
+    .writing-surface .markdown-theme :is(.md-table-scroll, .md-task-marker, .md-code-block) {
+        border-color: CanvasText;
+    }
+    .writing-surface .markdown-theme :is(.md-content hr, .cm-markdown-divider) {
+        border-block-start: 1px solid GrayText;
+    }
 }

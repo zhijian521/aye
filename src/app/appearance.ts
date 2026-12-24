@@ -10,21 +10,23 @@ const live = (sheet.cssRules[index] as CSSStyleRule).style
 document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
 
 export function applyAppearance(id: ThemeId, draft: Draft) {
-  const root = document.documentElement
-  const mode = findPalette(id)?.mode ?? 'light'
-  root.dataset.ayeTheme = id
-  root.dataset.ayeMode = mode
-  live.cssText = ''
-  root.style.removeProperty('--aye-web-surface')
-  const sample = document.createElement('div')
-  sample.className = 'zhijian-ui'
-  sample.dataset.ayeSwatch = id
-  sample.dataset.ayeMode = mode
-  sample.hidden = true
-  document.body.appendChild(sample)
-  try {
-    const styles = appearanceStyle(id, readColors(sample), draft)
-    for (const [name, value] of Object.entries(styles)) live.setProperty(name, value)
-    if (draft.colors.surface) root.style.setProperty('--aye-web-surface', draft.colors.surface)
-  } finally { sample.remove() }
+    const root = document.documentElement
+    const mode = findPalette(id)?.mode ?? 'light'
+    root.dataset.ayeTheme = id
+    root.dataset.ayeMode = mode
+    live.cssText = ''
+    root.style.removeProperty('--aye-web-surface')
+    const sample = document.createElement('div')
+    sample.className = 'zhijian-ui'
+    sample.dataset.ayeSwatch = id
+    sample.dataset.ayeMode = mode
+    sample.hidden = true
+    document.body.appendChild(sample)
+    try {
+        const styles = appearanceStyle(id, readColors(sample), draft)
+        for (const [name, value] of Object.entries(styles)) live.setProperty(name, value)
+        if (draft.colors.surface) root.style.setProperty('--aye-web-surface', draft.colors.surface)
+    } finally {
+        sample.remove()
+    }
 }

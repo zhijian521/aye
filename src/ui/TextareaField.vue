@@ -7,11 +7,13 @@ const model = defineModel<string>({ required: true })
 </script>
 
 <template>
-  <FieldFrame :label="label" :description="description" :error="error" :attrs="{ ...$attrs }" v-slot="{ control }">
-    <textarea v-bind="control" :disabled="disabled" v-model="model" class="zj-field-control" :rows="rows ?? 3" />
-  </FieldFrame>
+    <FieldFrame :label="label" :description="description" :error="error" :attrs="{ ...$attrs }" v-slot="{ control }">
+        <textarea v-bind="control" :disabled="disabled" v-model="model" class="zj-field-control" :rows="rows ?? 3" />
+    </FieldFrame>
 </template>
 
 <style scoped>
-textarea { resize: vertical; }
+textarea {
+    resize: vertical;
+}
 </style>

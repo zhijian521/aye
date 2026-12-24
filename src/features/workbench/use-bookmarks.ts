@@ -9,344 +9,425 @@ import { AccountHttpError } from '../../contracts/account-service'
 import { bookmarkLimit, bookmarkUrl } from '../../contracts/bookmarks'
 import type { Bookmark, BookmarkChange, BookmarksApi } from '../../contracts/bookmarks'
 
-interface Session { owner: string; session: number }
+interface Session {
+    owner: string
+    session: number
+}
 // conflicts：被云端拒绝（409 容量超限）的本机变更，不再自动重试，等待用户确认。
-interface BookmarkCache { bookmarks: Bookmark[]; pending: BookmarkChange[]; conflicts?: BookmarkChange[] }
+interface BookmarkCache {
+    bookmarks: Bookmark[]
+    pending: BookmarkChange[]
+    conflicts?: BookmarkChange[]
+}
 interface BookmarkDatabase extends DBSchema {
-  lists: { key: string; value: BookmarkCache }
+    lists: { key: string; value: BookmarkCache }
 }
 
 const guest = 'guest'
 const batchSize = 50
 const empty: BookmarkCache = { bookmarks: [], pending: [] }
 
-const changeId = (change: BookmarkChange) => change.type === 'add' ? change.bookmark.id : change.id
+const changeId = (change: BookmarkChange) => (change.type === 'add' ? change.bookmark.id : change.id)
 function applyChanges(bookmarks: Bookmark[], changes: BookmarkChange[]) {
-  const list = bookmarks.slice()
-  for (const change of changes) {
-    const index = list.findIndex(bookmark => bookmark.id === changeId(change))
-    if (change.type === 'add') {
-      if (index < 0) list.push(change.bookmark)
-    } else if (index >= 0) {
-      if (change.type === 'remove') list.splice(index, 1)
-      if (change.type === 'edit') list[index] = { ...list[index], title: change.title, url: change.url }
-      if (change.type === 'move' && change.id !== change.beforeId) {
-        const target = change.beforeId === null ? list.length : list.findIndex(bookmark => bookmark.id === change.beforeId)
-        if (target >= 0) {
-          const [moved] = list.splice(index, 1)
-          list.splice(target > index ? target - 1 : target, 0, moved)
+    const list = bookmarks.slice()
+    for (const change of changes) {
+        const index = list.findIndex((bookmark) => bookmark.id === changeId(change))
+        if (change.type === 'add') {
+            if (index < 0) list.push(change.bookmark)
+        } else if (index >= 0) {
+            if (change.type === 'remove') list.splice(index, 1)
+            if (change.type === 'edit') list[index] = { ...list[index], title: change.title, url: change.url }
+            if (change.type === 'move' && change.id !== change.beforeId) {
+                const target =
+                    change.beforeId === null
+                        ? list.length
+                        : list.findIndex((bookmark) => bookmark.id === change.beforeId)
+                if (target >= 0) {
+                    const [moved] = list.splice(index, 1)
+                    list.splice(target > index ? target - 1 : target, 0, moved)
+                }
+            }
         }
-      }
     }
-  }
-  return list
+    return list
 }
 
-export function useBookmarks(session: Readonly<Ref<Session | undefined>>, localOwner: Readonly<Ref<string | undefined>>, connect: (session: number) => BookmarksApi, workspace?: Workspace) {
-  const listKey = computed(() => localOwner.value ?? guest)
-  const items = shallowRef<Bookmark[]>([])
-  const loading = ref(true)
-  const syncing = ref(false)
-  const error = ref('')
-  const lastSynced = ref(0)
-  const conflicts = ref(0)
-  let database: ReturnType<typeof openDB<BookmarkDatabase>> | undefined
-  let channel: BroadcastChannel | undefined
-  let timer: ReturnType<typeof setInterval>
-  let active = true
-  let pendingSync: { session: Session; work: Promise<void> } | undefined
-  let readId = 0
-  let localSyncQueue = Promise.resolve()
+export function useBookmarks(
+    session: Readonly<Ref<Session | undefined>>,
+    localOwner: Readonly<Ref<string | undefined>>,
+    connect: (session: number) => BookmarksApi,
+    workspace?: Workspace,
+) {
+    const listKey = computed(() => localOwner.value ?? guest)
+    const items = shallowRef<Bookmark[]>([])
+    const loading = ref(true)
+    const syncing = ref(false)
+    const error = ref('')
+    const lastSynced = ref(0)
+    const conflicts = ref(0)
+    let database: ReturnType<typeof openDB<BookmarkDatabase>> | undefined
+    let channel: BroadcastChannel | undefined
+    let timer: ReturnType<typeof setInterval>
+    let active = true
+    let pendingSync: { session: Session; work: Promise<void> } | undefined
+    let readId = 0
+    let localSyncQueue = Promise.resolve()
 
-  function withSyncLock(owner: string, work: () => Promise<void>) {
-    if (navigator.locks) return navigator.locks.request(`aye.bookmarks:${owner}`, work)
-    const result = localSyncQueue.then(work)
-    localSyncQueue = result.catch(() => {})
-    return result
-  }
+    function withSyncLock(owner: string, work: () => Promise<void>) {
+        if (navigator.locks) return navigator.locks.request(`aye.bookmarks:${owner}`, work)
+        const result = localSyncQueue.then(work)
+        localSyncQueue = result.catch(() => {})
+        return result
+    }
 
-  function open() {
-    return database ??= openDB<BookmarkDatabase>('aye.bookmarks', 1, {
-      upgrade(db) { db.createObjectStore('lists') },
-    }).catch(error => {
-      database = undefined
-      throw error
-    })
-  }
+    function open() {
+        return (database ??= openDB<BookmarkDatabase>('aye.bookmarks', 1, {
+            upgrade(db) {
+                db.createObjectStore('lists')
+            },
+        }).catch((error) => {
+            database = undefined
+            throw error
+        }))
+    }
 
-  const storage = workspace && moduleStorage<BookmarkCache>(workspace, 'bookmarks', () => empty)
-  const loadList = (owner: string) => storage ? storage((cache, _, space) => {
-    if ((space.owner ?? guest) !== owner) throw new Error(t('todos.sessionChanged'))
-    return cache
-  }) : open().then(db => db.get('lists', owner))
+    const storage = workspace && moduleStorage<BookmarkCache>(workspace, 'bookmarks', () => empty)
+    const loadList = (owner: string) =>
+        storage
+            ? storage((cache, _, space) => {
+                  if ((space.owner ?? guest) !== owner) throw new Error(t('todos.sessionChanged'))
+                  return cache
+              })
+            : open().then((db) => db.get('lists', owner))
 
-  async function changeCache(owner: string, update: (value: BookmarkCache) => BookmarkCache, {
-    importGuest = false, isCurrent,
-  }: { importGuest?: boolean; isCurrent?: () => boolean } = {}) {
-    if (storage) {
-      const changed = await storage((cache, save, space) => {
-        if ((space.owner ?? guest) !== owner || (isCurrent && !isCurrent())) throw new Error(t('todos.sessionChanged'))
-        const next = update(cache)
-        if (next !== cache) save(next)
-        return next !== cache
-      })
-      if (changed && active) channel?.postMessage(owner)
-      return
-    }
-    const tx = (await open()).transaction('lists', 'readwrite')
-    const guestCache = importGuest ? await tx.store.get(guest) : undefined
-    let cache = await tx.store.get(owner) ?? empty
-    if (isCurrent && !isCurrent()) {
-      await tx.done
-      return
-    }
-    if (guestCache?.bookmarks.length) {
-      cache = { ...cache, pending: [...cache.pending, ...guestCache.bookmarks.map(bookmark => ({ type: 'add' as const, bookmark }))] }
-      await tx.store.put(empty, guest)
-    }
-    let next: BookmarkCache
-    try { next = update(cache) }
-    catch (error) {
-      tx.abort()
-      await tx.done.catch(() => {})
-      throw error
-    }
-    await tx.store.put(next, owner)
-    await tx.done
-    if (active && importGuest) channel?.postMessage(guest)
-    if (active && next !== cache) channel?.postMessage(owner)
-  }
-
-  async function read() {
-    const id = ++readId
-    const owner = listKey.value
-    const cache = await loadList(owner)
-    if (active && id === readId && owner === listKey.value) {
-      items.value = cache ? applyChanges(cache.bookmarks, [...cache.conflicts ?? [], ...cache.pending]) : []
-      conflicts.value = cache?.conflicts?.length ?? 0
-      loading.value = false
-    }
-  }
-
-  async function sync(current: Session) {
-    const owner = current.owner
-    const isCurrent = () => active && session.value === current
-    if (!isCurrent()) return
-    const api = connect(current.session)
-    let cache = await loadList(owner) ?? empty
-    if (!isCurrent()) return
-    if (!cache.pending.length) {
-      const bookmarks = await api.load()
-      if (isCurrent()) await changeCache(owner, latest => ({ ...latest, bookmarks }), { isCurrent })
-      return
-    }
-    while (isCurrent() && cache.pending.length) {
-      const batch = cache.pending.slice(0, batchSize)
-      let bookmarks: Bookmark[]
-      let recoveredRemovals: Set<string> | undefined
-      try { bookmarks = await api.save(batch) }
-      catch (error) {
-        if (!(error instanceof AccountHttpError && error.status === 409) || !isCurrent()) throw error
-        const cloud = await api.load()
-        if (!isCurrent()) return
-        const cloudIds = new Set(cloud.map(item => item.id))
-        const removals = cache.pending.filter(change => change.type === 'remove' && cloudIds.has(change.id)).slice(0, batchSize)
-        if (!removals.length) {
-          // 重试无法解决容量冲突：移出同步队列，保留给用户确认，避免每次轮询重复撞 409。
-          await changeCache(owner, latest => ({
-            bookmarks: cloud,
-            pending: [],
-            conflicts: [...latest.conflicts ?? [], ...latest.pending],
-          }), { isCurrent })
-          if (isCurrent()) await read()
-          throw error
+    async function changeCache(
+        owner: string,
+        update: (value: BookmarkCache) => BookmarkCache,
+        { importGuest = false, isCurrent }: { importGuest?: boolean; isCurrent?: () => boolean } = {},
+    ) {
+        if (storage) {
+            const changed = await storage((cache, save, space) => {
+                if ((space.owner ?? guest) !== owner || (isCurrent && !isCurrent()))
+                    throw new Error(t('todos.sessionChanged'))
+                const next = update(cache)
+                if (next !== cache) save(next)
+                return next !== cache
+            })
+            if (changed && active) channel?.postMessage(owner)
+            return
         }
-        bookmarks = await api.save(removals)
-        recoveredRemovals = new Set(removals.map(changeId))
-      }
-      if (!isCurrent()) return
-      await changeCache(owner, latest => ({
-        ...latest,
-        bookmarks,
-        pending: recoveredRemovals
-          ? latest.pending.filter(change => !recoveredRemovals.has(changeId(change)))
-          : latest.pending.slice(batch.length),
-      }), { isCurrent })
-      if (!isCurrent()) return
-      await read()
-      cache = await loadList(owner) ?? empty
-    }
-  }
-
-  async function refresh() {
-    if (!active) return
-    const current = session.value
-    const owner = listKey.value
-    if (current && pendingSync?.session === current) return pendingSync.work
-    try {
-      await read()
-      if (current !== session.value || !active || !current) return
-      if (pendingSync?.session === current) return pendingSync.work
-      syncing.value = true
-      const work = (async () => {
+        const tx = (await open()).transaction('lists', 'readwrite')
+        const guestCache = importGuest ? await tx.store.get(guest) : undefined
+        let cache = (await tx.store.get(owner)) ?? empty
+        if (isCurrent && !isCurrent()) {
+            await tx.done
+            return
+        }
+        if (guestCache?.bookmarks.length) {
+            cache = {
+                ...cache,
+                pending: [
+                    ...cache.pending,
+                    ...guestCache.bookmarks.map((bookmark) => ({ type: 'add' as const, bookmark })),
+                ],
+            }
+            await tx.store.put(empty, guest)
+        }
+        let next: BookmarkCache
         try {
-          await withSyncLock(current.owner, () => sync(current))
-          if (!active || session.value !== current) return
-          await read()
-          if (!active || session.value !== current) return
-          error.value = ''
-          if (!conflicts.value) lastSynced.value = Date.now()
-        } catch (cause) {
-          if (!active || session.value !== current) return
-          error.value = cause instanceof AccountHttpError && cause.status === 404
-            ? t('home.bookmarkSyncUnsupported')
-            : cause instanceof AccountHttpError && cause.status === 409 ? cause.message : t('home.bookmarkSyncOffline')
-        } finally {
-          if (pendingSync?.session === current) pendingSync = undefined
-          if (active && session.value === current) syncing.value = false
+            next = update(cache)
+        } catch (error) {
+            tx.abort()
+            await tx.done.catch(() => {})
+            throw error
         }
-      })()
-      pendingSync = { session: current, work }
-      await work
-    } catch {
-      if (active && session.value === current && listKey.value === owner) {
-        error.value = t('home.bookmarkReadFailed')
-        loading.value = false
-      }
+        await tx.store.put(next, owner)
+        await tx.done
+        if (active && importGuest) channel?.postMessage(guest)
+        if (active && next !== cache) channel?.postMessage(owner)
     }
-  }
 
-  async function edit(change: BookmarkChange) {
-    await editList([change])
-  }
-
-  async function importList(bookmarks: Bookmark[]) {
-    return editList(bookmarks.map(bookmark => ({ type: 'add', bookmark })), true)
-  }
-
-  async function editList(changes: BookmarkChange[], importing = false) {
-    const owner = listKey.value
-    if (loading.value || !active) throw new Error(t('home.bookmarkWait'))
-    let added = 0
-    await changeCache(owner, cache => {
-      const bookmarks = applyChanges(cache.bookmarks, [...cache.conflicts ?? [], ...cache.pending])
-      const urls = new Set(importing ? bookmarks.map(bookmarkKey) : [])
-      const accepted = changes.filter(change => {
-        if (change.type !== 'add') return true
-        if (importing) {
-          const key = bookmarkKey(change.bookmark)
-          if (urls.has(key)) return false
-          urls.add(key)
+    async function read() {
+        const id = ++readId
+        const owner = listKey.value
+        const cache = await loadList(owner)
+        if (active && id === readId && owner === listKey.value) {
+            items.value = cache ? applyChanges(cache.bookmarks, [...(cache.conflicts ?? []), ...cache.pending]) : []
+            conflicts.value = cache?.conflicts?.length ?? 0
+            loading.value = false
         }
-        added++
-        return true
-      })
-      if (!accepted.length) return cache
-      if (added && bookmarks.length + added > bookmarkLimit) {
-        throw new Error(t('home.bookmarkLimit', { max: bookmarkLimit }))
-      }
-      if (owner === guest) return { ...cache, bookmarks: applyChanges(cache.bookmarks, accepted) }
-      // These items do not exist on the server yet; syncing edits to them would silently do nothing.
-      const cloudIds = new Set(cache.bookmarks.map(bookmark => bookmark.id))
-      const stagedAdds = new Set(cache.conflicts?.flatMap(change =>
-        change.type === 'add' && !cloudIds.has(change.bookmark.id) ? [change.bookmark.id] : []))
-      const staged = [...cache.conflicts ?? []]
-      const pending = [...cache.pending]
-      for (const change of accepted) {
-        if (stagedAdds.has(changeId(change)) || (change.type === 'move' && change.beforeId && stagedAdds.has(change.beforeId))) {
-          staged.push(change)
-        } else pending.push(change)
-      }
-      return { ...cache, conflicts: staged, pending }
-    })
-    if (!active || owner !== listKey.value) return added
-    await read()
-    const signedIn = session.value
-    if (!signedIn || signedIn.owner !== owner || (importing && !added)) return added
-    const inFlight = pendingSync?.session === signedIn ? pendingSync.work : undefined
-    void Promise.resolve(inFlight).then(() => {
-      if (active && signedIn === session.value) return refresh()
-    })
-    return added
-  }
+    }
 
-  async function resolveConflicts(mode: 'retry' | 'discard') {
-    const owner = listKey.value
-    if (owner === guest || !active || loading.value) return
-    const isCurrent = () => active && listKey.value === owner
-    try {
-      // A response settles a prefix of pending. Do not prepend the retry list while a batch is in flight.
-      await withSyncLock(owner, async () => {
+    async function sync(current: Session) {
+        const owner = current.owner
+        const isCurrent = () => active && session.value === current
         if (!isCurrent()) return
-        await changeCache(owner, cache => cache.conflicts?.length
-          ? { ...cache, conflicts: [], pending: mode === 'retry' ? [...cache.conflicts, ...cache.pending] : cache.pending }
-          : cache, { isCurrent })
-      })
-      if (pendingSync?.session.owner === owner) await pendingSync.work
-      if (isCurrent()) await refresh()
-    } catch {
-      if (isCurrent()) error.value = t('home.bookmarkEditFailed')
+        const api = connect(current.session)
+        let cache = (await loadList(owner)) ?? empty
+        if (!isCurrent()) return
+        if (!cache.pending.length) {
+            const bookmarks = await api.load()
+            if (isCurrent()) await changeCache(owner, (latest) => ({ ...latest, bookmarks }), { isCurrent })
+            return
+        }
+        while (isCurrent() && cache.pending.length) {
+            const batch = cache.pending.slice(0, batchSize)
+            let bookmarks: Bookmark[]
+            let recoveredRemovals: Set<string> | undefined
+            try {
+                bookmarks = await api.save(batch)
+            } catch (error) {
+                if (!(error instanceof AccountHttpError && error.status === 409) || !isCurrent()) throw error
+                const cloud = await api.load()
+                if (!isCurrent()) return
+                const cloudIds = new Set(cloud.map((item) => item.id))
+                const removals = cache.pending
+                    .filter((change) => change.type === 'remove' && cloudIds.has(change.id))
+                    .slice(0, batchSize)
+                if (!removals.length) {
+                    // 重试无法解决容量冲突：移出同步队列，保留给用户确认，避免每次轮询重复撞 409。
+                    await changeCache(
+                        owner,
+                        (latest) => ({
+                            bookmarks: cloud,
+                            pending: [],
+                            conflicts: [...(latest.conflicts ?? []), ...latest.pending],
+                        }),
+                        { isCurrent },
+                    )
+                    if (isCurrent()) await read()
+                    throw error
+                }
+                bookmarks = await api.save(removals)
+                recoveredRemovals = new Set(removals.map(changeId))
+            }
+            if (!isCurrent()) return
+            await changeCache(
+                owner,
+                (latest) => ({
+                    ...latest,
+                    bookmarks,
+                    pending: recoveredRemovals
+                        ? latest.pending.filter((change) => !recoveredRemovals.has(changeId(change)))
+                        : latest.pending.slice(batch.length),
+                }),
+                { isCurrent },
+            )
+            if (!isCurrent()) return
+            await read()
+            cache = (await loadList(owner)) ?? empty
+        }
     }
-  }
 
-  async function switchList(previousOwner?: string) {
-    const current = session.value
-    const owner = listKey.value
-    const isCurrent = () => active && current === session.value && owner === listKey.value
-    ++readId
-    if (previousOwner !== owner) {
-      items.value = []
-      conflicts.value = 0
-      loading.value = true
+    async function refresh() {
+        if (!active) return
+        const current = session.value
+        const owner = listKey.value
+        if (current && pendingSync?.session === current) return pendingSync.work
+        try {
+            await read()
+            if (current !== session.value || !active || !current) return
+            if (pendingSync?.session === current) return pendingSync.work
+            syncing.value = true
+            const work = (async () => {
+                try {
+                    await withSyncLock(current.owner, () => sync(current))
+                    if (!active || session.value !== current) return
+                    await read()
+                    if (!active || session.value !== current) return
+                    error.value = ''
+                    if (!conflicts.value) lastSynced.value = Date.now()
+                } catch (cause) {
+                    if (!active || session.value !== current) return
+                    error.value =
+                        cause instanceof AccountHttpError && cause.status === 404
+                            ? t('home.bookmarkSyncUnsupported')
+                            : cause instanceof AccountHttpError && cause.status === 409
+                              ? cause.message
+                              : t('home.bookmarkSyncOffline')
+                } finally {
+                    if (pendingSync?.session === current) pendingSync = undefined
+                    if (active && session.value === current) syncing.value = false
+                }
+            })()
+            pendingSync = { session: current, work }
+            await work
+        } catch {
+            if (active && session.value === current && listKey.value === owner) {
+                error.value = t('home.bookmarkReadFailed')
+                loading.value = false
+            }
+        }
     }
-    syncing.value = false
-    error.value = ''
-    lastSynced.value = 0
-    try {
-      if (current && !storage) await changeCache(owner, cache => cache, { importGuest: true, isCurrent })
-      if (isCurrent()) void refresh()
-    } catch {
-      if (isCurrent()) {
-        error.value = t('home.bookmarkReadFailed')
-        loading.value = false
-      }
-    }
-  }
 
-  const poll = () => { if (!document.hidden) void refresh() }
-  watch([session, listKey, () => workspace?.current.value], ([,, space], [, previousOwner, previousSpace]) => {
-    if (workspace && !space) {
-      ++readId
-      items.value = []
-      loading.value = true
-      return
+    async function edit(change: BookmarkChange) {
+        await editList([change])
     }
-    void switchList(space !== previousSpace ? undefined : previousOwner)
-  }, { flush: 'sync' })
-  onMounted(() => {
-    channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('aye.bookmarks') : undefined
-    channel?.addEventListener('message', event => {
-      if (event.data === listKey.value) void read().catch(() => {})
+
+    async function importList(bookmarks: Bookmark[]) {
+        return editList(
+            bookmarks.map((bookmark) => ({ type: 'add', bookmark })),
+            true,
+        )
+    }
+
+    async function editList(changes: BookmarkChange[], importing = false) {
+        const owner = listKey.value
+        if (loading.value || !active) throw new Error(t('home.bookmarkWait'))
+        let added = 0
+        await changeCache(owner, (cache) => {
+            const bookmarks = applyChanges(cache.bookmarks, [...(cache.conflicts ?? []), ...cache.pending])
+            const urls = new Set(importing ? bookmarks.map(bookmarkKey) : [])
+            const accepted = changes.filter((change) => {
+                if (change.type !== 'add') return true
+                if (importing) {
+                    const key = bookmarkKey(change.bookmark)
+                    if (urls.has(key)) return false
+                    urls.add(key)
+                }
+                added++
+                return true
+            })
+            if (!accepted.length) return cache
+            if (added && bookmarks.length + added > bookmarkLimit) {
+                throw new Error(t('home.bookmarkLimit', { max: bookmarkLimit }))
+            }
+            if (owner === guest) return { ...cache, bookmarks: applyChanges(cache.bookmarks, accepted) }
+            // These items do not exist on the server yet; syncing edits to them would silently do nothing.
+            const cloudIds = new Set(cache.bookmarks.map((bookmark) => bookmark.id))
+            const stagedAdds = new Set(
+                cache.conflicts?.flatMap((change) =>
+                    change.type === 'add' && !cloudIds.has(change.bookmark.id) ? [change.bookmark.id] : [],
+                ),
+            )
+            const staged = [...(cache.conflicts ?? [])]
+            const pending = [...cache.pending]
+            for (const change of accepted) {
+                if (
+                    stagedAdds.has(changeId(change)) ||
+                    (change.type === 'move' && change.beforeId && stagedAdds.has(change.beforeId))
+                ) {
+                    staged.push(change)
+                } else pending.push(change)
+            }
+            return { ...cache, conflicts: staged, pending }
+        })
+        if (!active || owner !== listKey.value) return added
+        await read()
+        const signedIn = session.value
+        if (!signedIn || signedIn.owner !== owner || (importing && !added)) return added
+        const inFlight = pendingSync?.session === signedIn ? pendingSync.work : undefined
+        void Promise.resolve(inFlight).then(() => {
+            if (active && signedIn === session.value) return refresh()
+        })
+        return added
+    }
+
+    async function resolveConflicts(mode: 'retry' | 'discard') {
+        const owner = listKey.value
+        if (owner === guest || !active || loading.value) return
+        const isCurrent = () => active && listKey.value === owner
+        try {
+            // A response settles a prefix of pending. Do not prepend the retry list while a batch is in flight.
+            await withSyncLock(owner, async () => {
+                if (!isCurrent()) return
+                await changeCache(
+                    owner,
+                    (cache) =>
+                        cache.conflicts?.length
+                            ? {
+                                  ...cache,
+                                  conflicts: [],
+                                  pending: mode === 'retry' ? [...cache.conflicts, ...cache.pending] : cache.pending,
+                              }
+                            : cache,
+                    { isCurrent },
+                )
+            })
+            if (pendingSync?.session.owner === owner) await pendingSync.work
+            if (isCurrent()) await refresh()
+        } catch {
+            if (isCurrent()) error.value = t('home.bookmarkEditFailed')
+        }
+    }
+
+    async function switchList(previousOwner?: string) {
+        const current = session.value
+        const owner = listKey.value
+        const isCurrent = () => active && current === session.value && owner === listKey.value
+        ++readId
+        if (previousOwner !== owner) {
+            items.value = []
+            conflicts.value = 0
+            loading.value = true
+        }
+        syncing.value = false
+        error.value = ''
+        lastSynced.value = 0
+        try {
+            if (current && !storage) await changeCache(owner, (cache) => cache, { importGuest: true, isCurrent })
+            if (isCurrent()) void refresh()
+        } catch {
+            if (isCurrent()) {
+                error.value = t('home.bookmarkReadFailed')
+                loading.value = false
+            }
+        }
+    }
+
+    const poll = () => {
+        if (!document.hidden) void refresh()
+    }
+    watch(
+        [session, listKey, () => workspace?.current.value],
+        ([, , space], [, previousOwner, previousSpace]) => {
+            if (workspace && !space) {
+                ++readId
+                items.value = []
+                loading.value = true
+                return
+            }
+            void switchList(space !== previousSpace ? undefined : previousOwner)
+        },
+        { flush: 'sync' },
+    )
+    onMounted(() => {
+        channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('aye.bookmarks') : undefined
+        channel?.addEventListener('message', (event) => {
+            if (event.data === listKey.value) void read().catch(() => {})
+        })
+        window.addEventListener('focus', poll)
+        window.addEventListener('online', poll)
+        document.addEventListener('visibilitychange', poll)
+        timer = setInterval(poll, 30_000)
+        void switchList()
     })
-    window.addEventListener('focus', poll)
-    window.addEventListener('online', poll)
-    document.addEventListener('visibilitychange', poll)
-    timer = setInterval(poll, 30_000)
-    void switchList()
-  })
-  onUnmounted(() => {
-    active = false
-    clearInterval(timer)
-    window.removeEventListener('focus', poll)
-    window.removeEventListener('online', poll)
-    document.removeEventListener('visibilitychange', poll)
-    channel?.close()
-    void database?.then(db => db.close(), () => {})
-  })
-  return { items, loading, syncing, error, lastSynced, conflicts, resolveConflicts, edit, importList,
-    refresh: () => loading.value ? switchList(listKey.value) : refresh() }
+    onUnmounted(() => {
+        active = false
+        clearInterval(timer)
+        window.removeEventListener('focus', poll)
+        window.removeEventListener('online', poll)
+        document.removeEventListener('visibilitychange', poll)
+        channel?.close()
+        void database?.then(
+            (db) => db.close(),
+            () => {},
+        )
+    })
+    return {
+        items,
+        loading,
+        syncing,
+        error,
+        lastSynced,
+        conflicts,
+        resolveConflicts,
+        edit,
+        importList,
+        refresh: () => (loading.value ? switchList(listKey.value) : refresh()),
+    }
 }
 
 function bookmarkKey(bookmark: Bookmark) {
-  return bookmarkUrl(bookmark.url) ?? bookmark.url
+    return bookmarkUrl(bookmark.url) ?? bookmark.url
 }

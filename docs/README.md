@@ -7,7 +7,8 @@
 | 要做的事 | 从哪里开始 |
 | --- | --- |
 | 改已有页面 | [模块索引](modules/README.md) → 对应功能的维护说明。输入 `npm run module:info -- agent.composer` 可直接查代码、调用方和用例 |
-| 新增模块或命令 | [目录与依赖](standards/architecture.md#目录与依赖) · [接入新功能](standards/architecture.md#接入新功能) · [登记与补测](standards/development.md#功能改动与测试同步) |
+| 新增功能 | [新增功能的流程](standards/development.md#新增功能的流程) · [接入新功能](standards/architecture.md#接入新功能) · [数据与同步](standards/local-first.md#新增模块与功能) |
+| 新增模块或命令 | [目录与依赖](standards/architecture.md#目录与依赖) · [登记与补测](standards/development.md#功能改动与测试同步) |
 | 保存数据、同步或恢复 | [数据归属与权限](standards/architecture.md#数据归属与权限) · [本机优先规范](standards/local-first.md) · [新增模块与功能](standards/local-first.md#新增模块与功能) |
 | 改登录、服务端或接口 | [账号与会话](modules/workbench.md#账号) · [服务端接口](../server/README.md#接口约定) · [权限与持久化验证](../server/README.md#开发与验证) |
 
@@ -29,7 +30,6 @@
 
 | 功能 | 当前实现 | 后续任务与验收 |
 | --- | --- | --- |
-| 开发效率 | [验证等级与质量门禁](standards/development.md#质量门禁) | [耗时分析、测试提速与应用启动优化计划](plans/development-efficiency.md) |
 | Agent | [对话、助手与工程开发](modules/agent.md) | [Agent 计划](plans/agent.md) |
 | 梦幻助手 | [页面、识别与账本](modules/fantasy.md) | [梦幻助手计划](plans/fantasy.md) |
 | 桌面黑猫 | [交互与窗口规范](modules/workbench.md#桌面黑猫) | [实机验收、应用联动与养成](plans/desktop-pet.md) |

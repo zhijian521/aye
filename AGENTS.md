@@ -1,6 +1,6 @@
 # Aye 项目约定
 
-先查[模块索引](docs/modules/README.md)。用 `npm run module:info -- agent.composer` 查页面入口、相关模块和用例。任务分类与 L0～L5 见[验证等级](docs/standards/development.md#任务类型与验证等级)。
+先查[模块索引](docs/modules/README.md)。用 `npm run module:info -- agent.composer` 查页面入口、相关模块和用例。任务分类与 L0～L5 见[验证等级](docs/standards/development.md#任务类型与验证等级)。新增功能按[新增功能的流程](docs/standards/development.md#新增功能的流程)执行：先定归属并更新维护说明，再写代码、登记用例和验证。
 
 ## Aye 长期开发原则
 

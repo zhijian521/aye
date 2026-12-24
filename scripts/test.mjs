@@ -126,7 +126,7 @@ function checkChanged({ base, list, 'dry-run': dryRun, 'github-output': githubOu
   showPlan(plan, production)
   manualChecks(plan)
   if (githubOutput) writeGitHubOutputs(plan)
-  const { web, source, package: componentPackage, server, windows } = plan
+  const { web, source, package: componentPackage, server, windows, logic } = plan
   const productionBrowser = production || web === 'full'
   if (dryRun || list) {
     if (!web.length) return

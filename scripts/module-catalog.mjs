@@ -29,7 +29,7 @@ const homeTiles = ['HomeTileList.vue', 'SortableHomeTile.vue', '/src/shared/sort
 const habits = area('src/features/project-todos/habits/', 'docs/modules/habits.md')
 
 export const moduleCatalog = [
-  reminders('reminders.card', '闹钟卡片', ['ReminderCard.vue', 'ReminderSymbol.vue'], '检查分类、开关焦点、长标题、明暗主题和关联操作。'),
+  reminders('reminders.card', '闹钟卡片', ['ReminderCard.vue'], '检查分类、开关焦点、长标题、明暗主题和关联操作。'),
   reminders('reminders', '工作台闹钟提醒', [
     '', '/src/shared/reminders.ts', '/src/shared/ReminderField.vue', '/src/shared/ReminderTime.vue',
     '/src/contracts/reminders.ts', '/src/app/reminder-sources.ts', '/src/app/reminder-notices.ts',

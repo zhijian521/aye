@@ -2,7 +2,6 @@
 import type { ReminderKind } from '../../contracts/reminders'
 import { activeLocale, t } from '../../localization'
 import { Button, IconButton, SurfacePanel, Switch, ZhijianIcons, vTooltip } from '../../ui'
-import ReminderSymbol from './ReminderSymbol.vue'
 import type { ReminderItem } from './reminders'
 import { clock, dateOf, reminderDate, shift } from './schedule'
 
@@ -53,8 +52,8 @@ function resetSwitch(event: Event, saved: boolean) {
 
 <template>
     <SurfacePanel as="article" class="alarm-card" :class="[kind, { off: !item.at }]">
+        <!-- 时间、名称和说明左对齐成一列；卡片已按类型分组，不再重复放类型图标。 -->
         <div class="card-top">
-            <ReminderSymbol :kind="kind" />
             <time class="alarm-time" :datetime="item.at ? new Date(item.at).toISOString() : item.rule.time">
                 {{ item.at ? clock(item.at) : item.rule.time }}
             </time>
@@ -149,24 +148,25 @@ h3 {
     align-items: center;
     gap: 10px;
 }
-.day-mark {
-    padding: 3px 7px;
-    border-radius: 7px;
-    color: var(--zj-muted);
-    font-size: var(--zj-text-caption);
-    line-height: 1.25;
-    white-space: nowrap;
-    background: color-mix(in srgb, var(--tone) 8%, transparent);
-}
 .card-top {
+    /* 日期文字与时间底部对齐，开关保持垂直居中。 */
     gap: 8px;
+    align-items: baseline;
 }
 .card-top :deep(.switch-field) {
+    align-self: center;
     margin-inline-start: auto;
 }
 .alarm-time {
     font-size: 25px;
     font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+}
+/* 日期跟在时间后面，用浅色文字而不是带底色的标签。 */
+.day-mark {
+    color: var(--zj-muted);
+    white-space: nowrap;
+    font-size: var(--zj-text-body);
     line-height: 1.15;
 }
 h3 {

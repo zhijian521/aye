@@ -7,7 +7,7 @@
 ## reminders.card · 闹钟卡片
 
 - [docs/modules/reminders.md](reminders.md)
-- 入口 · [src/features/reminders/ReminderCard.vue](../../src/features/reminders/ReminderCard.vue) · [src/features/reminders/ReminderSymbol.vue](../../src/features/reminders/ReminderSymbol.vue)
+- 入口 · [src/features/reminders/ReminderCard.vue](../../src/features/reminders/ReminderCard.vue)
 - 快测 · `@reminders.card`
 - 指定模块验证 · `web:reminders.card`
 - 检查分类、开关焦点、长标题、明暗主题和关联操作。

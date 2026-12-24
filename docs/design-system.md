@@ -168,6 +168,8 @@ const sidebarOpen = ref(true)
 
 `DateTimeField` 与 `TextField` 支持 `presentation="large"`。适用于弹窗中的主要日期、时间、分钟或金额字段。字段与标签居中，宽度最多 13 rem，窄窗口随容器收缩。采用等宽数字与更高的输入区，保留原有表单属性和日期选择器。价格单位、格式校验和换算由使用方处理。组件库的「日期时间」与「文本输入」提供可编辑示例。
 
+`DateTimeField` 与 `TextField` 另有 `size="lg"`：比常规输入框大一档（更高、数字更大），左对齐并撑满所在列，用于表单里最重要的字段，例如闹钟弹窗的日期和时间。它与 `presentation="large"` 的区别是不居中、不限制宽度。
+
 ### 按钮与选中滑块
 
 - `Button` 常规 34 px、紧凑 28 px；`--zj-button-label-offset` 默认将文字视觉中心下校正 1 px，前后图标与加载环留在几何中心。纯图标交互用 `IconButton`，不应用文字偏移。

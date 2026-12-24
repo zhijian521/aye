@@ -47,7 +47,7 @@
     "reminders.localTime": "时间",
     "reminders.leadText": "提前 {minutes} 分钟",
     "reminders.onDay": "{date} · {time}",
-    "reminders.edit": "编辑提醒",
+    "reminders.edit": "修改提醒",
     "reminders.choose": "请选择日期",
     "reminders.previewOnly": "提醒预览 · {name}",
     "reminders.localConflict": "两端修改了同一提醒，仅冲突项需选择。",

@@ -6,6 +6,7 @@ defineProps<{
     label: string
     type?: 'text' | 'email' | 'password' | 'url' | 'tel'
     presentation?: 'large'
+    size?: 'lg'
     disabled?: boolean
     description?: string
     error?: string
@@ -19,6 +20,7 @@ const model = defineModel<string>({ required: true })
         :description="description"
         :error="error"
         :presentation="presentation"
+        :size="size"
         :attrs="$attrs"
         v-slot="{ control }"
     >

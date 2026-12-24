@@ -148,18 +148,19 @@ test(
         const alarm = await open(page, '闹钟提醒')
         await alarm.getByRole('button', { name: '新增闹钟' }).press('Enter')
         const dialog = page.getByRole('dialog', { name: '新增闹钟' })
-        await expect(dialog.getByLabel('备注（可空）')).toBeFocused()
+        await expect(dialog.getByLabel('名称', { exact: true })).toBeFocused()
         const dialogActions = dialog.locator('.alarm-dialog-actions')
         const actionsBounds = (await dialogActions.boundingBox())!
         const cancelBounds = (await dialogActions.getByRole('button', { name: '取消' }).boundingBox())!
-        const saveBounds = (await dialogActions.getByRole('button', { name: '保存闹钟' }).boundingBox())!
+        const saveBounds = (await dialogActions.getByRole('button', { name: '保存', exact: true }).boundingBox())!
         expect(cancelBounds.x).toBeLessThan(saveBounds.x)
         expect(saveBounds.x + saveBounds.width).toBeCloseTo(actionsBounds.x + actionsBounds.width, 0)
-        await dialog.getByLabel('备注（可空）').fill('每日任务')
+        await dialog.getByLabel('名称', { exact: true }).fill('每日任务')
         const time = dialog.getByLabel('时间', { exact: true })
-        await expect(time).toHaveCSS('min-block-size', '48px')
+        // 时间是闹钟里最重要的内容，输入框比其他字段大一档。
+        await expect(time).toHaveCSS('min-block-size', '44px')
         await time.fill('12:06')
-        await dialog.getByRole('button', { name: '保存闹钟' }).press('Enter')
+        await dialog.getByRole('button', { name: '保存', exact: true }).press('Enter')
         await expect(dialog).toBeHidden()
         const alarmCard = alarm.getByRole('article').filter({ hasText: '每日任务' })
         await expect(alarmCard).toContainClass('is-raised')
@@ -172,6 +173,9 @@ test(
             const detailsBounds = (await alarmCard.locator('small').boundingBox())!
             const editBounds = (await alarmCard.getByRole('button', { name: '编辑 每日任务' }).boundingBox())!
             expect(timeBounds.y + timeBounds.height).toBeLessThan(titleBounds.y)
+            // 时间、名称和说明左对齐成一列，日期跟在时间后面。
+            expect(Math.abs(timeBounds.x - titleBounds.x)).toBeLessThan(1)
+            expect(Math.abs(detailsBounds.x - titleBounds.x)).toBeLessThan(1)
             expect(await alarmCard.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
             expect(detailsBounds.y).toBeGreaterThan(titleBounds.y)
             expect(editBounds.x).toBeGreaterThanOrEqual(detailsBounds.x + detailsBounds.width)
@@ -214,8 +218,8 @@ test(
         await expect(dialog.getByLabel('日期')).toBeHidden()
         await expect(dialog.getByLabel('时间', { exact: true })).toBeHidden()
         await dialog.getByLabel('每小时的几分').fill('6')
-        await dialog.getByLabel('备注（可空）').fill('每小时任务')
-        await dialog.getByRole('button', { name: '保存闹钟' }).press('Enter')
+        await dialog.getByLabel('名称', { exact: true }).fill('每小时任务')
+        await dialog.getByRole('button', { name: '保存', exact: true }).press('Enter')
 
         const card = alarms.getByRole('article').filter({ hasText: '每小时任务' })
         const enabled = card.getByRole('switch', { name: '启用 每小时任务' })
@@ -235,7 +239,7 @@ test(
         await page.keyboard.press('Escape')
         await expect(deleteButton).toBeFocused()
         await editButton.press('Enter')
-        const editDialog = page.getByRole('dialog', { name: '编辑闹钟' })
+        const editDialog = page.getByRole('dialog', { name: '修改闹钟' })
         await expect(editDialog.getByLabel('每小时的几分')).toHaveValue('06')
         await expect(editDialog.getByLabel('时间', { exact: true })).toBeHidden()
         await editDialog.getByRole('button', { name: '取消' }).press('Enter')
@@ -288,20 +292,103 @@ test(
         }
         await weekdays.getByLabel('周日').check()
         await dialog.getByLabel('时间', { exact: true }).fill('12:20')
-        await dialog.getByLabel('备注（可空）').fill('周日任务')
-        await dialog.getByRole('button', { name: '保存闹钟' }).press('Enter')
+        await dialog.getByLabel('名称', { exact: true }).fill('周日任务')
+        await dialog.getByRole('button', { name: '保存', exact: true }).press('Enter')
 
         const weeklyCard = alarms.getByRole('article').filter({ hasText: '周日任务' })
         await expect(weeklyCard.locator('.alarm-time')).toHaveText('12:20')
         await expect(weeklyCard.locator('small')).toContainText('周日')
         await weeklyCard.getByRole('button', { name: '编辑 周日任务' }).press('Enter')
-        const editDialog = page.getByRole('dialog', { name: '编辑闹钟' })
+        const editDialog = page.getByRole('dialog', { name: '修改闹钟' })
         const editWeekdays = editDialog.getByRole('group', { name: '每周的哪几天' })
         await expect(editWeekdays.getByLabel('周日')).toBeChecked()
         await editDialog.getByRole('radio', { name: '仅一次' }).press('Space')
-        await expect(editDialog.getByLabel('日期', { exact: true })).toHaveCSS('min-block-size', '48px')
+        await expect(editDialog.getByLabel('日期', { exact: true })).toHaveCSS('min-block-size', '44px')
         await expect(editDialog.getByRole('group', { name: '每周的哪几天' })).toBeHidden()
         await editDialog.getByRole('button', { name: '取消' }).press('Enter')
+    },
+)
+
+test(
+    'the alarm editor shares the task dialog layout',
+    { tag: ['@fantasy.alarm', '@reminders.card'] },
+    async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' })
+        await page.clock.install({ time: new Date('2027-05-01T04:00:00Z') })
+        await page.goto('/')
+        const alarms = await open(page, '闹钟提醒')
+        await alarms.getByRole('button', { name: '新增闹钟' }).first().press('Enter')
+        const dialog = page.getByRole('dialog', { name: '新增闹钟' })
+        const name = dialog.getByLabel('名称', { exact: true })
+        await expect(name).toBeFocused()
+        // 名称与待办标题一样固定两行、不可拖动，回车换行而不是保存。
+        const title = await name.evaluate((el: HTMLTextAreaElement) => ({
+            rows: el.rows,
+            resize: getComputedStyle(el).resize,
+        }))
+        expect(title).toEqual({ rows: 2, resize: 'none' })
+        // 表单左右多留边距且对称。
+        const insets = await dialog.evaluate((el) => {
+            const body = el.querySelector('.zj-dialog-body')!.getBoundingClientRect()
+            const field = el.querySelector('.alarm-form > .zj-field')!.getBoundingClientRect()
+            return { left: field.left - body.left, right: body.right - field.right }
+        })
+        expect(Math.abs(insets.left - insets.right)).toBeLessThan(1)
+        expect(insets.left).toBeGreaterThan(16)
+        // 「更多设置」靠右，提前提醒收在里面。
+        const more = dialog.locator('.alarm-more summary')
+        const moreEdges = await more.evaluate((el) => {
+            const box = el.getBoundingClientRect()
+            const form = el.closest('form')!.getBoundingClientRect()
+            return { left: box.left - form.left, right: form.right - box.right }
+        })
+        expect(moreEdges.right).toBeLessThan(moreEdges.left / 4)
+        const lead = dialog.getByLabel('提前提醒')
+        await expect(lead).toBeHidden()
+        await more.press('Enter')
+        await expect(lead).toBeVisible()
+        // 每天重复时只有时间，居中显示。
+        const centerOf = (box: { x: number; width: number }) => box.x + box.width / 2
+        const form = (await dialog.locator('.alarm-form').boundingBox())!
+        const dailyTime = (await dialog.getByLabel('时间', { exact: true }).boundingBox())!
+        expect(Math.abs(centerOf(dailyTime) - centerOf(form))).toBeLessThan(1)
+        // 日期和时间用大一档的输入框，数字也更大。
+        const dailyTimeInput = dialog.getByLabel('时间', { exact: true })
+        await expect(dailyTimeInput).toHaveCSS('min-block-size', '44px')
+        await expect(dailyTimeInput).toHaveCSS('font-size', '18px')
+        await expect(dialog.getByRole('button', { name: /分钟后/ })).toHaveCount(0)
+        // 仅一次时日期在前、时间在后，同一行各占一半，下面是快捷按钮。
+        await dialog.getByRole('radio', { name: '仅一次' }).press('Space')
+        const halves = await dialog.evaluate((el) => {
+            const boxes = ['.alarm-when > :first-child', '.alarm-when > :last-child'].map((selector) =>
+                el.querySelector(selector)!.getBoundingClientRect(),
+            )
+            return { widths: boxes.map((box) => box.width), tops: boxes.map((box) => box.top) }
+        })
+        expect(Math.abs(halves.widths[0] - halves.widths[1])).toBeLessThan(1)
+        expect(Math.abs(halves.tops[0] - halves.tops[1])).toBeLessThan(1)
+        await expect(dialog.getByRole('button', { name: /分钟后/ })).toHaveCount(3)
+        await dialog.getByRole('radio', { name: '每天' }).press('Space')
+        await name.fill('早起')
+        await name.press('Enter')
+        await expect(dialog).toBeVisible()
+        // Ctrl+回车保存，名称的首尾空白不保留。
+        await name.fill('  早起  ')
+        await name.press('Control+Enter')
+        await expect(dialog).toBeHidden()
+        await alarms.getByRole('button', { name: '编辑 早起' }).press('Enter')
+        const editor = page.getByRole('dialog', { name: '修改闹钟' })
+        await expect(editor.getByLabel('名称', { exact: true })).toHaveValue('早起')
+        await editor.locator('.alarm-more summary').press('Enter')
+        await editor.getByLabel('提前提醒').selectOption('15')
+        await editor.getByRole('button', { name: '保存', exact: true }).press('Enter')
+        await expect(editor).toBeHidden()
+        // 设置过提前量后再次打开，「更多设置」自动展开。
+        await alarms.getByRole('button', { name: '编辑 早起' }).press('Enter')
+        await expect(page.getByRole('dialog', { name: '修改闹钟' }).locator('.alarm-more')).toHaveJSProperty(
+            'open',
+            true,
+        )
     },
 )
 
@@ -467,9 +554,9 @@ test(
         const alarms = await open(page, '闹钟提醒')
         await alarms.getByRole('button', { name: '新增闹钟' }).press('Enter')
         const editor = page.getByRole('dialog', { name: '新增闹钟' })
-        await editor.getByLabel('备注（可空）').fill('个人提醒')
+        await editor.getByLabel('名称', { exact: true }).fill('个人提醒')
         await editor.getByLabel('时间', { exact: true }).fill('12:10')
-        await editor.getByRole('button', { name: '保存闹钟' }).press('Enter')
+        await editor.getByRole('button', { name: '保存', exact: true }).press('Enter')
         const settings = await open(page, '助手设置')
         const data = settings.getByRole('region', { name: '助手数据', exact: true })
         const exported = page.waitForEvent('download')

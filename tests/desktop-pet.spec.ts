@@ -709,8 +709,8 @@ test(
         const { send, calls } = await assistant(page)
         await send('reminder')
         const form = page.getByRole('dialog', { name: '新增闹钟' })
-        await form.getByLabel('备注（可空）').fill('买牛奶')
-        await form.getByRole('button', { name: '保存闹钟' }).click()
+        await form.getByLabel('名称', { exact: true }).fill('买牛奶')
+        await form.getByRole('button', { name: '保存', exact: true }).click()
         await expect(form).toBeHidden()
         await page.evaluate(() => {
             document.hasFocus = () => false

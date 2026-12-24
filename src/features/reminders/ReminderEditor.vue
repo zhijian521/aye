@@ -2,7 +2,17 @@
 import { computed, ref, useId } from 'vue'
 import { activeLocale, t } from '../../localization'
 import { datePickerLabels } from '../../localization/date-picker'
-import { Button, Checkbox, DateTimeField, Dialog, SegmentedControl, SelectField, TextField } from '../../ui'
+import {
+    Button,
+    Checkbox,
+    DateTimeField,
+    Dialog,
+    Disclosure,
+    SegmentedControl,
+    SelectField,
+    TextareaField,
+    TextField,
+} from '../../ui'
 import { clock, dateOf, minute, occurrence, shift, validTime } from './schedule'
 import type { ReminderRule, Repeat } from '../../contracts/reminders'
 import type { Reminders } from './reminders'
@@ -15,6 +25,10 @@ const linked = item?.source
 const formId = useId()
 const saving = ref(false)
 const name = ref(original?.name ?? '')
+/** 个人闹钟可以改名称、重复和日期；待办、习惯和梦幻活动只改提醒本身。 */
+const personal = !linked && !item?.game
+/** 已经设置了提前量时，「更多设置」打开即展开。 */
+const showMore = ref(!linked && !!original?.lead)
 const lead = ref(String(original?.lead ?? 0))
 const zone = original?.zone ?? 'local'
 const today = zone === 'local' ? dateOf(Date.now()) : new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
@@ -26,9 +40,11 @@ const weekdays = ref(original?.weekdays.length ? [...original.weekdays] : [1, 2,
 const message = ref('')
 const dateLabel = computed(() => t(zone === 'local' ? 'reminders.date' : 'fantasy.alarms.date'))
 const timeLabel = computed(() => t(zone === 'local' ? 'reminders.localTime' : 'fantasy.alarms.time'))
+// 待办、习惯和梦幻活动的提醒只改时间和提前量，弹窗名统一为「修改提醒」，名称放在说明里。
 const title = computed(() =>
-    linked ? linked.name : item?.game ? item.name : t(item ? 'fantasy.alarms.edit' : 'fantasy.alarms.add'),
+    linked || item?.game ? t('reminders.edit') : t(item ? 'fantasy.alarms.edit' : 'fantasy.alarms.add'),
 )
+const description = linked ? linked.name : item?.game ? item.name : ''
 const weekdayOptions = computed(() =>
     [1, 2, 3, 4, 5, 6, 0].map((value) => ({
         value,
@@ -119,118 +135,152 @@ async function submit() {
         :open="true"
         :dismissible="!saving"
         :title="title"
+        :description="description"
         :close-label="t('common.closeDialog')"
         @update:open="!$event && close()"
     >
-        <form :id="formId" class="alarm-form" @submit.prevent="submit">
+        <form
+            :id="formId"
+            class="alarm-form"
+            @submit.prevent="submit"
+            @keydown.ctrl.enter.prevent="submit"
+            @keydown.meta.enter.prevent="submit"
+        >
+            <!-- 名称与待办标题一样固定两行，不可拖动；回车换行，Ctrl+回车保存。 -->
+            <TextareaField
+                v-if="personal"
+                v-model="name"
+                class="alarm-name-input"
+                :label="t('fantasy.alarms.name')"
+                :rows="2"
+                maxlength="80"
+                autofocus
+            />
             <SegmentedControl
-                v-if="!linked && !item?.game"
+                v-if="personal"
                 class="alarm-repeat"
                 :model-value="repeat"
                 :label="t('fantasy.alarms.repeat')"
                 :options="repeatOptions"
                 @update:model-value="changeRepeat"
             />
+            <!-- 时间是闹钟里最重要的内容：日期和时间用大一档的输入框。 -->
             <div class="alarm-when">
-                <TextField
-                    v-if="repeat === 'hourly'"
-                    v-model="hourlyMinute"
-                    presentation="large"
-                    :label="t('fantasy.alarms.minute')"
-                    inputmode="numeric"
-                    maxlength="2"
-                />
                 <DateTimeField
-                    v-else
-                    :label="timeLabel"
-                    :picker-locale="activeLocale"
-                    :picker-labels="datePickerLabels"
-                    :picker-label="t('datePicker.choose', { label: timeLabel })"
-                    v-model="time"
-                    :readonly="!!item?.game"
-                    type="time"
-                    presentation="large"
-                    required
-                />
-                <fieldset v-if="repeat === 'weekly'" class="alarm-weekdays">
-                    <legend>{{ t('fantasy.alarms.weekdays') }}</legend>
-                    <Checkbox
-                        v-for="option in weekdayOptions"
-                        :key="option.value"
-                        size="sm"
-                        :label="option.label"
-                        :model-value="weekdays.includes(option.value)"
-                        @update:model-value="setWeekday(option.value, $event)"
-                    />
-                </fieldset>
-                <DateTimeField
-                    v-if="repeat === 'once' && !linked && !item?.game"
+                    v-if="repeat === 'once' && personal"
+                    v-model="day"
                     :label="dateLabel"
                     :picker-locale="activeLocale"
                     :picker-labels="datePickerLabels"
                     :picker-label="t('datePicker.choose', { label: dateLabel })"
-                    v-model="day"
                     type="date"
-                    presentation="large"
+                    size="lg"
                     :min="today"
                     required
                 />
+                <TextField
+                    v-if="repeat === 'hourly'"
+                    v-model="hourlyMinute"
+                    :label="t('fantasy.alarms.minute')"
+                    inputmode="numeric"
+                    maxlength="2"
+                    size="lg"
+                    required
+                />
+                <DateTimeField
+                    v-else
+                    v-model="time"
+                    :label="timeLabel"
+                    :picker-locale="activeLocale"
+                    :picker-labels="datePickerLabels"
+                    :picker-label="t('datePicker.choose', { label: timeLabel })"
+                    :readonly="!!item?.game"
+                    type="time"
+                    size="lg"
+                    required
+                />
             </div>
-            <div v-if="!item?.game && !linked && repeat === 'once'" class="quick">
+            <div v-if="repeat === 'once' && personal" class="quick">
                 <Button v-for="minutes in [15, 30, 60]" :key="minutes" size="sm" @click="quick(minutes)">{{
                     t('reminders.after', { minutes })
                 }}</Button>
             </div>
-            <SelectField v-if="!linked" v-model="lead" :label="t('reminders.lead')" :options="leads" />
-            <TextField
-                v-if="!linked && !item?.game"
-                v-model="name"
-                :label="t('fantasy.alarms.name')"
-                maxlength="80"
-                autofocus
-            />
+            <fieldset v-if="repeat === 'weekly'" class="alarm-weekdays">
+                <legend>{{ t('fantasy.alarms.weekdays') }}</legend>
+                <Checkbox
+                    v-for="option in weekdayOptions"
+                    :key="option.value"
+                    size="sm"
+                    :label="option.label"
+                    :model-value="weekdays.includes(option.value)"
+                    @update:model-value="setWeekday(option.value, $event)"
+                />
+            </fieldset>
+            <!-- 待办和习惯的提醒没有提前量。 -->
+            <Disclosure v-if="!linked" v-model:open="showMore" class="alarm-more" :summary="t('todos.moreSettings')">
+                <SelectField v-model="lead" :label="t('reminders.lead')" :options="leads" />
+            </Disclosure>
             <p v-if="message" role="alert">{{ message }}</p>
         </form>
         <template #footer>
             <div class="alarm-dialog-actions">
-                <Button variant="ghost" @click="close">{{ t('common.cancel') }}</Button>
-                <Button :loading="saving" :form="formId" type="submit" variant="primary">{{
-                    t('fantasy.alarms.save')
-                }}</Button>
+                <Button class="alarm-cancel" :disabled="saving" @click="close">{{ t('common.cancel') }}</Button>
+                <Button :loading="saving" :form="formId" type="submit" variant="primary">{{ t('common.save') }}</Button>
             </div>
         </template>
     </Dialog>
 </template>
 
 <style scoped>
-.alarm-form,
-.alarm-when,
-.alarm-weekdays {
+.alarm-form {
     display: grid;
-    gap: var(--zj-space-md);
-    min-inline-size: 0;
+    gap: 12px;
+    /* 与待办、习惯弹窗相同：表单比弹窗标题和按钮多留一段左右边距。 */
+    padding-inline: var(--zj-dialog-form-inset, 24px);
+}
+.alarm-form :deep(textarea.alarm-name-input) {
+    resize: none;
+    min-block-size: 0;
 }
 .alarm-repeat :deep(.segment-option) {
     flex: 1 1 0;
 }
-.alarm-when:has(.alarm-weekdays) {
-    grid-template-columns: 1fr;
-}
 .alarm-when {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    align-items: start;
+}
+.alarm-when > * {
+    min-inline-size: 0;
+}
+.alarm-when > :only-child {
+    grid-column: 1 / -1;
+    justify-self: center;
+    inline-size: min(100%, 12rem);
+}
+.alarm-when > :only-child :deep(.zj-field-label) {
+    justify-self: center;
 }
 .alarm-weekdays {
-    border: 0;
-    padding: 0;
-    margin: 0;
-    grid-column: 1 / -1;
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 8px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
 }
 .alarm-weekdays legend {
     margin-block-end: 8px;
+}
+/* 「更多设置」的入口单独一行靠右。 */
+.alarm-more :deep(summary) {
+    margin-inline-start: auto;
+}
+.alarm-more {
+    font-size: var(--zj-text-control, 13px);
 }
 .quick,
 .alarm-dialog-actions {
@@ -242,8 +292,10 @@ async function submit() {
     flex: 1;
 }
 .alarm-dialog-actions {
-    justify-content: flex-end;
     inline-size: 100%;
+}
+.alarm-cancel {
+    margin-inline-start: auto;
 }
 [role='alert'] {
     color: var(--zj-status-danger-ink);

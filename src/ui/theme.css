@@ -230,6 +230,15 @@
     font-variant-numeric: tabular-nums;
     text-align: center;
 }
+.zhijian-ui .zj-field--lg .zj-field-label {
+    font-size: var(--zj-text-body);
+}
+.zhijian-ui .zj-field--lg .zj-field-control {
+    min-block-size: 44px;
+    padding-inline: 12px;
+    font-size: 1.125rem;
+    font-variant-numeric: tabular-nums;
+}
 .zhijian-ui .zj-field-control:focus {
     outline: none;
     background-color: var(--zj-search-focus);

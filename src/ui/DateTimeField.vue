@@ -11,6 +11,7 @@ const props = withDefaults(
         label: string
         type?: 'date' | 'month' | 'time'
         presentation?: 'large'
+        size?: 'lg'
         disabled?: boolean
         readonly?: boolean
         description?: string
@@ -101,6 +102,7 @@ function choose(value: string) {
         :description="description"
         :error="error"
         :presentation="presentation"
+        :size="size"
         :attrs="$attrs"
         v-slot="{ control }"
     >

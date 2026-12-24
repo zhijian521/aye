@@ -549,7 +549,7 @@ test(
         const longTask = list.getByRole('button', { name: longTitle })
         await expect(list.getByRole('listitem')).toHaveCount(6)
         await expect(list).toHaveCSS('scrollbar-width', 'none')
-        await expect(longTask).toHaveCSS('-webkit-line-clamp', '2')
+        await expect(longTask.locator('.task-name')).toHaveCSS('-webkit-line-clamp', '2')
         await expect(longTask).toHaveCSS('font-size', '13px')
         await expect(longTask).toHaveCSS('height', '36px')
         await expect(longTask).toHaveAttribute('title', longTitle)
@@ -569,7 +569,7 @@ test(
         await expect(longTask).toBeFocused()
         await calendar.getByRole('radio', { name: '周', exact: true }).press('Space')
         await expect(list.getByRole('listitem')).toHaveCount(6)
-        await expect(longTask).toHaveCSS('-webkit-line-clamp', '2')
+        await expect(longTask.locator('.task-name')).toHaveCSS('-webkit-line-clamp', '2')
     },
 )
 

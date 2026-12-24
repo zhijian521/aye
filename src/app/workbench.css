@@ -32,10 +32,13 @@ body {
     min-height: 190px;
 }
 .workspace-sidebar-frame {
+    --sidebar-start: 21px;
+    --sidebar-end: 19px;
+    --footer-inset: 20px;
     display: flex;
     flex-direction: column;
     min-block-size: 100%;
-    padding: 22px 19px 0 21px;
+    padding: 22px var(--sidebar-end) 0 var(--sidebar-start);
 }
 .workspace-sidebar-profile {
     flex: none;
@@ -56,6 +59,14 @@ body {
 .workspace-sidebar.has-footer {
     grid-template-rows: auto 1fr;
     row-gap: 16px;
+}
+.workspace-sidebar-frame > .has-footer {
+    padding-block-end: var(--footer-inset);
+}
+/* 右侧可见留白还包含正文面板的内缩，浮层沿用自己的内边距。 */
+.workspace-sidebar-frame > .has-footer > .sidebar-nav + * {
+    margin-inline: calc(var(--footer-inset) - var(--sidebar-start))
+        calc(var(--footer-inset) - var(--sidebar-end) - var(--web-content-inset, var(--zj-shell-content-inset, 12px)));
 }
 .workspace-sidebar.has-shortcuts {
     margin-inline: -9px -7px;
@@ -213,7 +224,9 @@ body {
         padding-inline: 4px;
     }
     .workspace-sidebar-frame {
-        padding-inline: 14px;
+        --sidebar-start: 14px;
+        --sidebar-end: 14px;
+        --footer-inset: 14px;
     }
     .workspace-sidebar.has-shortcuts {
         margin-inline: -7px;
@@ -287,7 +300,9 @@ html:has(.workbench.is-desktop) {
         --zj-sidebar-width: 188px;
     }
     .is-desktop .workspace-sidebar-frame {
-        padding-inline: 13px;
+        --sidebar-start: 13px;
+        --sidebar-end: 13px;
+        --footer-inset: 16px;
     }
     .is-desktop .workspace-sidebar-frame .workspace-sidebar.has-shortcuts {
         margin-inline: -6px;

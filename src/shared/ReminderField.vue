@@ -22,16 +22,30 @@ function enable() {
     if (!props.habit && (!props.date || new Date(props.date + 'T00:00:00').getTime() <= Date.now())) quick(15)
     else value.value = props.habit ? '21:00' : '09:00'
 }
+const quickable = computed(() => !props.habit && (!props.date || props.date <= today()))
 </script>
 <template>
     <div class="reminder-field">
-        <Button v-if="!value" variant="ghost" size="sm" :disabled="disabled" @click="enable">
-            <template #icon><ZhijianIcons.AlarmClockIcon class="zj-icon" /></template
-            >{{ t(habit ? 'reminders.daily' : 'reminders.set') }}
-        </Button>
-        <template v-else>
+        <!-- 右上角在「设置提醒」与「取消提醒」之间切换，位置固定；下方内容展开或收起。 -->
+        <div class="reminder-head">
+            <Button v-if="!value" variant="ghost" size="sm" :disabled="disabled" @click="enable">
+                <template #icon><ZhijianIcons.AlarmClockIcon class="zj-icon" /></template
+                >{{ t(habit ? 'reminders.daily' : 'reminders.set') }}
+            </Button>
+            <IconButton
+                v-else
+                :label="t('reminders.clear')"
+                :icon="ZhijianIcons.CloseIcon"
+                :disabled="disabled"
+                variant="ghost"
+                size="sm"
+                @click="value = ''"
+            />
+        </div>
+        <div class="reminder-body" :class="{ 'is-open': value }" :inert="value ? undefined : true">
             <DateTimeField
                 v-model="value"
+                class="reminder-time"
                 type="time"
                 :label="label"
                 :readonly="disabled"
@@ -39,7 +53,7 @@ function enable() {
                 :picker-labels="datePickerLabels"
                 :picker-locale="activeLocale"
             />
-            <template v-if="!habit && (!date || date <= today())">
+            <div v-if="quickable" class="reminder-quick">
                 <Button
                     v-for="minutes in [15, 30, 60]"
                     :key="minutes"
@@ -48,25 +62,55 @@ function enable() {
                     @click="quick(minutes)"
                     >{{ t('reminders.after', { minutes }) }}</Button
                 >
-            </template>
-            <IconButton
-                :label="t('reminders.clear')"
-                :icon="ZhijianIcons.CloseIcon"
-                :disabled="disabled"
-                size="sm"
-                @click="value = ''"
-            />
-        </template>
+            </div>
+        </div>
     </div>
 </template>
 <style scoped>
 .reminder-field {
+    display: grid;
+    gap: 6px;
+}
+.reminder-head {
     display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
+    justify-content: flex-end;
+    min-block-size: 26px;
+}
+.reminder-body {
+    display: grid;
+    justify-items: center;
     gap: 7px;
 }
-.reminder-field > :first-child {
-    max-inline-size: 11rem;
+.reminder-body:not(.is-open) {
+    display: none;
+}
+.reminder-time {
+    inline-size: min(11rem, 100%);
+}
+.reminder-quick {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 7px;
+}
+/* 与 Disclosure 相同的做法：高度在 0 与 auto 之间过渡，弹窗随之平滑改变高度。 */
+@media (prefers-reduced-motion: no-preference) {
+    @supports (interpolate-size: allow-keywords) {
+        .reminder-body,
+        .reminder-body:not(.is-open) {
+            display: grid;
+            interpolate-size: allow-keywords;
+            block-size: 0;
+            overflow: clip;
+            opacity: 0;
+            transition:
+                block-size var(--zj-motion-enter, 180ms) ease-out,
+                opacity var(--zj-motion-fast, 140ms);
+        }
+        .reminder-body.is-open {
+            block-size: auto;
+            opacity: 1;
+        }
+    }
 }
 </style>

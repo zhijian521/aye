@@ -100,7 +100,7 @@ async function changeCompletion(event: MouseEvent) {
             @click.prevent="changeCompletion"
         />
         <button class="task-title" type="button" aria-haspopup="dialog" :aria-disabled="busy" @click="openTitle">
-            <ReminderTime v-if="!task.completed && task.dueDate" :id="task.id" />{{ task.title }}
+            {{ task.title }}<ReminderTime v-if="!task.completed && task.dueDate" :id="task.id" />
         </button>
         <div v-if="task.plan || task.dueDate || task.completedOn" class="task-meta">
             <span

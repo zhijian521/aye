@@ -164,13 +164,14 @@
     flex: 1;
 }
 .task-item {
+    container-type: inline-size;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     padding-inline: 4px;
 }
 .task-item > :deep(.checkbox-field) {
-    flex: 1;
+    flex: 0 1 max-content;
     min-inline-size: 0;
     min-block-size: 42px;
     font-size: var(--zj-text-control);
@@ -189,8 +190,22 @@
     text-decoration: line-through;
     color: var(--zj-ui-muted);
 }
+/* 右侧固定为时间在上、分类在下，各行右边缘对齐；宽度随内容，标题占其余空间。
+   没有时间或已完成的待办用不可见的标签占位，分类因此与有时间的行处于同一位置。 */
+.task-details {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    margin-inline-start: auto;
+    gap: 2px;
+    line-height: 1.2;
+}
+.task-details .reminder-time {
+    margin: 0;
+}
 .project-name {
-    max-inline-size: 33%;
+    max-inline-size: 33cqi;
 }
 .project-name::before {
     content: '';
@@ -476,6 +491,12 @@
     }
     .task-item > :deep(.checkbox-field) {
         line-height: 1.15;
+    }
+    .task-details {
+        line-height: 1.1;
+    }
+    .task-details .reminder-time {
+        padding-block: 1px;
     }
 }
 @container workbench-home (width < 33rem) {

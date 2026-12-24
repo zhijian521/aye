@@ -304,6 +304,7 @@ function editShortcuts() {
                             v-for="row in tasks"
                             :key="`${row.projectId}:${row.task.id}`"
                             class="dashboard-item task-item"
+                            :title="row.task.title"
                             :class="{ 'is-completed': row.task.completed }"
                         >
                             <Checkbox
@@ -312,13 +313,18 @@ function editShortcuts() {
                                 :aria-disabled="tasksBusy || undefined"
                                 @click="toggleTask(row)"
                             />
-                            <ReminderTime v-if="!row.task.completed" :id="row.task.id" />
-                            <span
-                                class="item-meta project-name"
-                                :title="row.projectTitle"
-                                :style="{ '--dot': projectColors.get(row.projectId) }"
-                                >{{ row.projectTitle }}</span
-                            >
+                            <span class="task-details item-meta">
+                                <ReminderTime
+                                    :id="row.task.id"
+                                    :placeholder="row.task.completed || !reminders?.time('task', row.task.id)"
+                                />
+                                <span
+                                    class="project-name"
+                                    :title="row.projectTitle"
+                                    :style="{ '--dot': projectColors.get(row.projectId) }"
+                                    >{{ row.projectTitle }}</span
+                                >
+                            </span>
                         </li>
                     </ul>
                     <EmptyState v-else class="card-empty" :title="t('home.noTasks')" />

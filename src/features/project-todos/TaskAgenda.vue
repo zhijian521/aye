@@ -218,44 +218,60 @@ defineExpose({ focusTask })
                                 :aria-disabled="busy"
                                 @click="!busy && emit('openTask', project, task)"
                             >
-                                <ReminderTime v-if="!task.completed && task.dueDate" :id="task.id" />{{ task.title }}
+                                {{ task.title }}
                             </button>
-                            <span v-if="view !== 'inbox'"
-                                >{{ projectDisplayName(project)
-                                }}<template v-if="project.archived"> · {{ t('todos.archived') }}</template
-                                ><template v-if="task.completed"> · {{ t('todos.completed') }}</template></span
-                            >
+                            <!-- 第二行：提醒时间在前，分类在后；收纳箱没有分类时只显示时间。 -->
+                            <span v-if="view !== 'inbox' || (!task.completed && task.dueDate)" class="agenda-detail">
+                                <ReminderTime v-if="!task.completed && task.dueDate" :id="task.id" />
+                                <template v-if="view !== 'inbox'"
+                                    >{{ projectDisplayName(project)
+                                    }}<template v-if="project.archived"> · {{ t('todos.archived') }}</template
+                                    ><template v-if="task.completed"> · {{ t('todos.completed') }}</template></template
+                                >
+                            </span>
                         </div>
-                        <IconButton
-                            v-if="quickPlanAction(section.id, task)"
-                            v-tooltip="t(section.id === 'scheduled' ? 'todos.planTomorrow' : 'todos.planToday')"
-                            class="agenda-plan-action"
-                            size="sm"
-                            variant="ghost"
-                            :aria-disabled="busy"
-                            :icon="section.id === 'scheduled' ? CalendarScheduleIcon : CalendarPlusIcon"
-                            :label="
-                                t(
-                                    quickPlanAction(section.id, task) === 'tomorrow'
-                                        ? 'todos.planTomorrowLabel'
-                                        : 'todos.planTodayLabel',
-                                    { title: task.title },
-                                )
-                            "
-                            @click="quickPlan(section.id, project, task, $event)"
-                        />
-                        <TaskDeleteButton
-                            v-if="!project.archived"
-                            :title="task.title"
-                            :busy="busy"
-                            @request="emit('deleteTask', project, task)"
-                        />
                     </div>
-                    <div v-if="progress || task.completedOn || task.dueDate" class="agenda-meta">
+                    <!-- 底部一行：左侧日期与进度，右侧操作按钮。 -->
+                    <div
+                        v-if="
+                            progress ||
+                            task.completedOn ||
+                            task.dueDate ||
+                            quickPlanAction(section.id, task) ||
+                            !project.archived
+                        "
+                        class="agenda-meta"
+                    >
                         <span v-if="progress" :aria-label="t('todos.checklistProgress', { progress })">{{
                             progress
                         }}</span>
                         <TaskDates :task="task" :overdue="section.id === 'overdue'" />
+                        <span v-if="quickPlanAction(section.id, task) || !project.archived" class="agenda-actions">
+                            <IconButton
+                                v-if="quickPlanAction(section.id, task)"
+                                v-tooltip="t(section.id === 'scheduled' ? 'todos.planTomorrow' : 'todos.planToday')"
+                                class="agenda-plan-action"
+                                size="sm"
+                                variant="ghost"
+                                :aria-disabled="busy"
+                                :icon="section.id === 'scheduled' ? CalendarScheduleIcon : CalendarPlusIcon"
+                                :label="
+                                    t(
+                                        quickPlanAction(section.id, task) === 'tomorrow'
+                                            ? 'todos.planTomorrowLabel'
+                                            : 'todos.planTodayLabel',
+                                        { title: task.title },
+                                    )
+                                "
+                                @click="quickPlan(section.id, project, task, $event)"
+                            />
+                            <TaskDeleteButton
+                                v-if="!project.archived"
+                                :title="task.title"
+                                :busy="busy"
+                                @request="emit('deleteTask', project, task)"
+                            />
+                        </span>
                     </div>
                 </SurfacePanel>
             </TodoCardGrid>
@@ -332,10 +348,16 @@ defineExpose({ focusTask })
 .agenda-title:hover {
     text-decoration: underline;
 }
-.agenda-task span,
+.agenda-task > span,
 .agenda-meta {
     color: var(--zj-muted);
     font-size: var(--zj-text-caption, 12px);
+}
+.agenda-detail {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px 6px;
 }
 .agenda-meta {
     display: flex;
@@ -359,6 +381,18 @@ defineExpose({ focusTask })
 .agenda-plan-action {
     --zj-icon-size: 15px;
     color: var(--zj-muted);
+}
+/* 标签的左边缘与上方标题对齐；标签内的留白由自身内边距负责。 */
+.agenda-detail :deep(.reminder-time.is-tag) {
+    --reminder-tag-offset: 0px;
+}
+.agenda-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-inline-start: auto;
+    /* 按钮比文字行高，向上下借卡片内边距，行高与原先一致。 */
+    margin-block: -4px -6px;
 }
 .agenda-plan-action:is(:hover, :focus-visible) {
     color: var(--zj-ink);

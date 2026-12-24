@@ -779,7 +779,7 @@ function manageReminder(id: string) {
     flex: 1;
     min-block-size: 0;
     /* Dense lists scroll inside the day instead of setting the height of the whole week. */
-    contain: size;
+    container-type: size;
     overflow: auto;
     scrollbar-width: none;
     -ms-overflow-style: none;

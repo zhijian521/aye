@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import ReminderTime from '../../../shared/ReminderTime.vue'
 import { t } from '../../../localization'
 
 import { Checkbox } from '../../../ui'
@@ -73,9 +72,7 @@ function openTask(entry: CalendarEntry) {
                         @blur="emit('taskBlur')"
                         @click="openTask(entry)"
                     >
-                        <ReminderTime v-if="!entry.task.completed && entry.task.dueDate" :id="entry.task.id" />{{
-                            entry.task.title
-                        }}
+                        <span class="task-name">{{ entry.task.title }}</span>
                     </button>
                     <p v-if="!compact" class="task-meta">
                         <span>{{ projectDisplayName(entry.project) }}</span>
@@ -202,13 +199,15 @@ button.task-title:hover {
     block-size: 18px;
 }
 .compact .task-title {
+    inline-size: 100%;
+    font-size: var(--zj-text-control, 13px);
+    line-height: max(18px, 1.2em);
+}
+.compact .task-name {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
-    inline-size: 100%;
     overflow: hidden;
-    font-size: var(--zj-text-control, 13px);
-    line-height: 18px;
 }
 .compact .task-title:focus-visible {
     outline-offset: -2px;

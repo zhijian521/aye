@@ -285,7 +285,7 @@ npm run verify
 | 文件格式检查 | 只有 `git diff --check` | 按 `.editorconfig` 检查换行、末尾换行、行尾空白和缩进 | 全仓库通过。格式化工具随后接入，见下方记录 |
 | 纯逻辑用例 | 全部随浏览器用例运行，需先启动开发服务 | 34 条无页面用例加 `@logic` 标签，由 `npm run test:logic -- <模块 ID>` 运行，并纳入自动选测 | 全部 34 条 2.4 秒；只改识别逻辑文件时，验证先跑逻辑用例 2.1 秒，再跑浏览器回归 9.2 秒 |
 
-后续约定：接近上限的文件在下一次改动时拆分，`work.rs`、`history.rs`、`economy.rs` 已达 Rust 上限的九成以上；新增的无页面用例必须加 `@logic` 并登记文件，否则规则测试失败。
+后续约定：接近上限的文件在下一次改动时拆分；新增的无页面用例必须加 `@logic` 并登记文件，否则规则测试失败。三个接近上限的 Rust 文件已按下节拆分。
 
 ### 2026-12-24 接入格式化工具
 
@@ -304,5 +304,17 @@ npm run verify
 重排暴露一处规则冲突。项目不加分号，模板事件里写成 `a(); b()` 的 22 处多语句处理分布在 19 个文件中，去掉分号后 Vue 无法再解析，架构用例和构建都会失败。这些处理已改为 `<script setup>` 中的具名函数，例如 `@click="openProject(task)"`，行为不变。新增架构用例拦截这种写法。
 
 验证：源码检查通过，规则测试 25 项。生产模式完整回归 439 通过、1 跳过，用时 48.3 秒，与重排前一致。组件包 43 项通过，服务端 26 通过、1 跳过。`npm run verify` 的整体全量流程仍未在本机跑完，原因同上。
+
+### 2026-12-24 拆分接近上限的 Rust 文件
+
+三个文件按职责拆分，对外的函数路径和命令名不变，调用方无需修改。约定写入[体量上限](../standards/architecture.md#体量上限)。
+
+| 文件 | 拆分前 | 拆分后 |
+| --- | ---: | --- |
+| [工程任务](../../src-tauri/src/agent/projects/work.rs) | 1,435 行 | 入口 713 行，[存储](../../src-tauri/src/agent/projects/work/store.rs) 224 行，[计划](../../src-tauri/src/agent/projects/work/plan.rs) 382 行，[写入校验](../../src-tauri/src/agent/projects/work/edits.rs) 149 行 |
+| [会话历史](../../src-tauri/src/agent/chat/history.rs) | 1,412 行 | 入口 323 行，[索引与回执](../../src-tauri/src/agent/chat/history/index.rs) 365 行，[本机转录](../../src-tauri/src/agent/chat/history/transcript.rs) 198 行，[测试](../../src-tauri/src/agent/chat/history/tests.rs) 543 行 |
+| [经营数据](../../src-tauri/src/economy.rs) | 1,386 行 | 入口 339 行，[存储](../../src-tauri/src/economy/store.rs) 170 行，[账目](../../src-tauri/src/economy/ledger.rs) 228 行，[行情与库存](../../src-tauri/src/economy/market.rs) 327 行，[测试](../../src-tauri/src/economy/tests.rs) 340 行 |
+
+验证：逐行核对三个原文件，每一行都能在新文件中找到，差异只有模块路径、可见性前缀和格式化工具的换行。`cargo fmt --check` 通过，`cargo check` 含测试编译零警告。`cargo test --release --locked` 163 通过、10 忽略，与拆分前一致。未做真实 WebView2 冒烟和安装包构建。
 
 全部验收后，将有效流程写回[开发规范](../standards/development.md)、[模块索引](../modules/README.md)及对应模块维护说明，核对 [AGENTS.md](../../AGENTS.md) 与 CI 的一致性，更新[文档导航](../README.md)并移除本计划。未验收的阶段继续保留。

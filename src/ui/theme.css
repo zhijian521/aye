@@ -80,6 +80,8 @@
     --zj-page-gap: var(--zj-space-md);
     --zj-space-lg: 16px;
     --zj-space-xl: 20px;
+    /* 弹窗表单在弹窗自身内边距之外再留的左右边距，输入框因此不贴边。 */
+    --zj-dialog-form-inset: 24px;
     --zj-text-fine: 11px;
     --zj-text-caption: 12px;
     --zj-text-control: 13px;

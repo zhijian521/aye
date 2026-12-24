@@ -5,17 +5,17 @@ import type { HabitCloudChange } from '../src/contracts/habits'
 import { applyHabitDelta, type HabitDeltaBoard } from '../src/features/project-todos/habits/habit-delta'
 
 async function newHabit(page: Page, title: string, period: string, unit: string, target: string) {
-    const trigger = page.getByRole('button', { name: '新建习惯', exact: true })
+    const trigger = page.getByRole('button', { name: '新增习惯', exact: true })
     await expect(trigger).toBeEnabled()
     await trigger.press('Enter')
-    const dialog = page.getByRole('dialog', { name: '新建习惯' })
+    const dialog = page.getByRole('dialog', { name: '新增习惯' })
     const name = dialog.getByLabel('习惯名称')
     await expect(name).toBeFocused()
     await name.fill(title)
     await dialog.getByLabel('周期', { exact: true }).selectOption(period)
     await dialog.getByLabel('记录单位').selectOption(unit)
     await dialog.getByLabel('周期目标', { exact: false }).fill(target)
-    await dialog.getByRole('button', { name: '保存习惯' }).press('Enter')
+    await dialog.getByRole('button', { name: '保存', exact: true }).press('Enter')
     await expect(dialog).toBeHidden()
     await expect(trigger).toBeFocused()
 }
@@ -131,16 +131,16 @@ test('tracks daily minutes, weekly counts and monthly counts across local calend
         .getByRole('heading', { name: '游泳', exact: true })
         .getByRole('button', { name: '游泳', exact: true })
     await edit.press('Enter')
-    const editor = page.getByRole('dialog', { name: '编辑习惯' })
-    await editor.getByLabel('暂停此习惯', { exact: false }).check()
-    await editor.getByRole('button', { name: '保存习惯' }).press('Enter')
+    const editor = page.getByRole('dialog', { name: '修改习惯' })
+    await editor.getByLabel('暂停', { exact: true }).check()
+    await editor.getByRole('button', { name: '保存', exact: true }).press('Enter')
     await expect(editor).toBeHidden()
     await expect(edit).toBeFocused()
     await expect(swim.getByText('已暂停')).toBeVisible()
     await expect(swim.getByRole('button', { name: '记 1 次：游泳' })).toHaveCount(0)
     await edit.press('Enter')
-    await editor.getByLabel('暂停此习惯', { exact: false }).uncheck()
-    await editor.getByRole('button', { name: '保存习惯' }).press('Enter')
+    await editor.getByLabel('暂停', { exact: true }).uncheck()
+    await editor.getByRole('button', { name: '保存', exact: true }).press('Enter')
     await expect(swim.getByRole('button', { name: '记 1 次：游泳' })).toBeVisible()
 })
 
@@ -159,9 +159,9 @@ test('shows shared habits in today and previews the next seven days without futu
     const today = page.getByRole('region', { name: '今日习惯' })
     await expect(today.getByRole('article')).toHaveCount(3)
     await page.getByRole('button', { name: '新增待办', exact: true }).press('Enter')
-    const capture = page.getByRole('textbox', { name: '今天的任务标题' })
+    const capture = page.getByRole('textbox', { name: '任务标题' })
     await capture.fill('整理本周工作')
-    await capture.press('Enter')
+    await capture.press('Control+Enter')
     await expect(
         page.getByRole('region', { name: '今天要做' }).getByRole('button', { name: '整理本周工作', exact: true }),
     ).toBeVisible()
@@ -186,9 +186,9 @@ test('shows shared habits in today and previews the next seven days without futu
 
     const swimTitle = upcoming.getByRole('button', { name: '游泳', exact: true })
     await swimTitle.click()
-    const editor = page.getByRole('dialog', { name: '编辑习惯' })
+    const editor = page.getByRole('dialog', { name: '修改习惯' })
     await expect(editor.getByRole('textbox', { name: '习惯名称' })).toHaveValue('游泳')
-    await editor.getByRole('button', { name: '取消' }).press('Enter')
+    await editor.getByRole('button', { name: '取消', exact: true }).press('Enter')
     await expect(swimTitle).toBeFocused()
 
     await view('习惯')
@@ -204,8 +204,8 @@ test('shows shared habits in today and previews the next seven days without futu
     await view('今天')
     await today.getByRole('button', { name: '游泳', exact: true }).press('Enter')
     await expect(editor.getByRole('textbox', { name: '习惯名称' })).toBeFocused()
-    await editor.getByLabel('暂停此习惯', { exact: false }).check()
-    await editor.getByRole('button', { name: '保存习惯' }).press('Enter')
+    await editor.getByLabel('暂停', { exact: true }).check()
+    await editor.getByRole('button', { name: '保存', exact: true }).press('Enter')
     await expect(editor).toBeHidden()
     await expect(today.getByRole('button', { name: '锻炼', exact: true })).toBeFocused()
     await expect(today.getByRole('article')).toHaveCount(2)
@@ -216,8 +216,8 @@ test('shows shared habits in today and previews the next seven days without futu
     const upcomingView = page.getByRole('radio', { name: '未来 7 天', exact: true })
     for (const name of ['锻炼', '学习']) {
         await upcoming.getByRole('button', { name, exact: true }).press('Enter')
-        await editor.getByLabel('暂停此习惯', { exact: false }).check()
-        await editor.getByRole('button', { name: '保存习惯' }).press('Enter')
+        await editor.getByLabel('暂停', { exact: true }).check()
+        await editor.getByRole('button', { name: '保存', exact: true }).press('Enter')
         await expect(editor).toBeHidden()
     }
     await expect(upcoming).toHaveCount(0)
@@ -234,13 +234,13 @@ test('merges independent habit edits and reports conflicts from another window',
     await other.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
     const edit = async (window: Page, title: string) => {
         await window.getByRole('button', { name: title, exact: true }).press('Enter')
-        return window.getByRole('dialog', { name: '编辑习惯' })
+        return window.getByRole('dialog', { name: '修改习惯' })
     }
     const primary = await edit(page, '每周锻炼')
     const secondary = await edit(other, '每周锻炼')
     const target = secondary.getByLabel('周期目标', { exact: false })
     await primary.getByLabel('习惯名称').fill('每周力量训练')
-    await primary.getByRole('button', { name: '保存习惯' }).press('Enter')
+    await primary.getByRole('button', { name: '保存', exact: true }).press('Enter')
     await expect(primary).toBeHidden()
     await page.getByRole('button', { name: '记 1 次：每周力量训练' }).press('Enter')
     await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '1 / 3 次')
@@ -253,13 +253,13 @@ test('merges independent habit edits and reports conflicts from another window',
     await edit(page, '每周力量训练')
     await edit(other, '每周力量训练')
     await secondary.getByLabel('习惯名称').fill('健身计划')
-    await secondary.getByRole('button', { name: '保存习惯' }).press('Enter')
+    await secondary.getByRole('button', { name: '保存', exact: true }).press('Enter')
     await expect(secondary).toBeHidden()
     await primary.getByLabel('习惯名称').fill('我的训练')
-    await primary.getByRole('button', { name: '保存习惯' }).press('Enter')
+    await primary.getByRole('button', { name: '保存', exact: true }).press('Enter')
     await expect(primary.getByRole('alert')).toContainText('另一窗口')
     await expect(primary.getByLabel('习惯名称')).toHaveValue('我的训练')
-    await primary.getByRole('button', { name: '取消' }).press('Enter')
+    await primary.getByRole('button', { name: '取消', exact: true }).press('Enter')
     await expect(primary).toBeHidden()
     await edit(page, '健身计划')
     await expect(primary.getByLabel('习惯名称')).toHaveValue('健身计划')
@@ -287,7 +287,7 @@ test('refreshes habit progress from another window without losing keyboard focus
 
 async function requestHabitDeletion(page: Page, title: string) {
     await page.getByRole('button', { name: title, exact: true }).press('Enter')
-    const editor = page.getByRole('dialog', { name: '编辑习惯', exact: true })
+    const editor = page.getByRole('dialog', { name: '修改习惯', exact: true })
     await editor.getByRole('button', { name: '删除习惯', exact: true }).press('Enter')
     return page.getByRole('dialog', { name: '删除习惯', exact: true })
 }
@@ -298,9 +298,9 @@ test('confirms deletion in the habit editor and restores focus in a narrow windo
     await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
     const view = page.getByRole('radio', { name: '习惯', exact: true })
     await view.press('Space')
-    const create = page.getByRole('button', { name: '新建习惯', exact: true })
+    const create = page.getByRole('button', { name: '新增习惯', exact: true })
     await create.press('Enter')
-    const newDialog = page.getByRole('dialog', { name: '新建习惯' })
+    const newDialog = page.getByRole('dialog', { name: '新增习惯' })
     await expect(newDialog.getByRole('button', { name: '删除习惯' })).toHaveCount(0)
     await newDialog.getByRole('button', { name: '取消', exact: true }).press('Enter')
     await newHabit(page, '阅读', 'day', 'minutes', '20')
@@ -310,7 +310,7 @@ test('confirms deletion in the habit editor and restores focus in a narrow windo
     await expect(run.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '1 / 3 次')
 
     const confirmation = await requestHabitDeletion(page, '晨跑')
-    const editor = page.getByRole('dialog', { name: '编辑习惯' })
+    const editor = page.getByRole('dialog', { name: '修改习惯' })
     const cancel = confirmation.getByRole('button', { name: '取消', exact: true })
     await expect(cancel).toBeFocused()
     await expect(confirmation).toContainText('全部打卡记录将一并删除')
@@ -807,4 +807,82 @@ test('habit delta pages retry as one revision and lost check-in receipts do not 
     await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '0 / 2 次')
     expect(reads.some((query) => query.get('since') === '2')).toBe(true)
     expect(legacyCalls).toBe(0)
+})
+
+test('the habit editor shares the task dialog layout', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/')
+    await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
+    await page.getByRole('radio', { name: '习惯', exact: true }).press('Space')
+    await page.getByRole('button', { name: '新增习惯', exact: true }).press('Enter')
+    const dialog = page.getByRole('dialog', { name: '新增习惯' })
+    const name = dialog.getByLabel('习惯名称')
+    await expect(name).toBeFocused()
+    // 不再有「更多设置」：每日提醒与周期目标同一行、各占一半。
+    await expect(dialog.locator('.habit-more')).toHaveCount(0)
+    const reminder = dialog.getByLabel('每日提醒', { exact: true })
+    await expect(reminder).toBeVisible()
+    const halves = await dialog.evaluate((el) => {
+        const boxes = ['.habit-field-pair:last-of-type > .zj-field', '.reminder-field'].map((selector) =>
+            el.querySelector(selector)!.getBoundingClientRect(),
+        )
+        const row = el.querySelector('.habit-field-pair:last-of-type')!.getBoundingClientRect()
+        // 时间输入框和取消按钮同一行：比较两者的垂直中心。
+        const [time, clear] = ['.reminder-time', '.reminder-clear'].map((selector) =>
+            el.querySelector(selector)!.getBoundingClientRect(),
+        )
+        return {
+            widths: boxes.map((box) => box.width),
+            tops: boxes.map((box) => box.top),
+            right: boxes[1].right,
+            row,
+            centers: Math.abs(time.top + time.height / 2 - (clear.top + clear.height / 2)),
+        }
+    })
+    expect(Math.abs(halves.widths[0] - halves.widths[1])).toBeLessThan(1)
+    expect(Math.abs(halves.tops[0] - halves.tops[1])).toBeLessThan(1)
+    expect(halves.centers).toBeLessThan(1)
+    // 提醒（时间加取消按钮）在这一行的右半边内，不换行、不越界。
+    expect(halves.right).toBeLessThanOrEqual(halves.row.x + halves.row.width)
+    // 名称与待办标题一样固定两行、不可拖动，回车换行而不是保存。
+    const title = await name.evaluate((el: HTMLTextAreaElement) => ({
+        rows: el.rows,
+        resize: getComputedStyle(el).resize,
+    }))
+    expect(title.rows).toBe(2)
+    expect(title.resize).toBe('none')
+    await name.fill('早读')
+    await name.press('Enter')
+    await expect(dialog).toBeVisible()
+    await name.fill('早读')
+    // 表单左右多留边距且对称；取消和保存在弹窗底部。
+    const insets = await dialog.evaluate((el) => {
+        const body = el.querySelector('.zj-dialog-body')!
+        const field = el.querySelector('.habit-form > .zj-field')!.getBoundingClientRect()
+        const box = body.getBoundingClientRect()
+        return { left: field.left - box.left, right: box.right - field.right }
+    })
+    expect(Math.abs(insets.left - insets.right)).toBeLessThan(1)
+    expect(insets.left).toBeGreaterThan(16)
+    const save = dialog.getByRole('button', { name: '保存', exact: true })
+    const formBox = (await dialog.locator('.habit-form').boundingBox())!
+    expect((await save.boundingBox())!.y).toBeGreaterThan(formBox.y + formBox.height)
+    // 名称只有空白时不能保存。
+    await name.fill('  \n ')
+    await expect(save).toBeDisabled()
+    await name.fill('早读')
+    await reminder.fill('21:00')
+    await dialog.getByLabel('周期目标', { exact: false }).fill('1')
+    // Ctrl+回车保存，与待办弹窗一致。
+    await name.press('Control+Enter')
+    await expect(dialog).toBeHidden()
+    // 再次打开时提醒保留，标题是「修改习惯」，暂停直接可见。
+    await page.locator('.habit-title').filter({ hasText: '早读' }).click()
+    const editor = page.getByRole('dialog', { name: '修改习惯' })
+    await expect(editor.getByLabel('每日提醒', { exact: true })).toHaveValue('21:00')
+    await expect(editor.getByLabel('暂停', { exact: true })).not.toBeChecked()
+    await expect(editor.getByLabel('周期', { exact: true })).toHaveCount(0)
+    await expect(editor.getByRole('button', { name: '删除习惯', exact: true })).toBeVisible()
+    await editor.getByRole('button', { name: '取消', exact: true }).press('Enter')
+    await expect(editor).toBeHidden()
 })

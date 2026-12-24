@@ -18,80 +18,124 @@ const alerts = (page: Page) => page.locator('.workspace-alarm-notice')
 async function addTodayTask(page: Page, name: string, time?: string) {
     await page.getByRole('region', { name: '今天待办' }).getByRole('button', { name: '新增待办' }).press('Enter')
     const form = page.getByRole('dialog', { name: '新增待办' })
-    const title = form.getByLabel('今天的任务标题')
+    const title = form.getByLabel('任务标题')
     await title.fill(name)
     if (time) {
-        await form.getByRole('button', { name: '设置提醒' }).press('Enter')
+        await form.locator('.task-more summary').press('Enter')
         await form.getByLabel('提醒时间', { exact: true }).fill(time)
     }
-    await title.press('Enter')
+    await title.press('Control+Enter')
     await expect(form).toBeHidden()
 }
 
 test(
-    'reminder options sit right, center the time and change height with a transition',
+    'more settings sits right and the reminder row shows date and time centered',
     { tag: ['@reminders', '@todo-agenda'] },
     async ({ page }) => {
         await useDesktopShell(page)
-        await page.emulateMedia({ reducedMotion: 'no-preference' })
-        test.skip(
-            !(await page.evaluate(() => CSS.supports('interpolate-size: allow-keywords'))),
-            '需要支持 interpolate-size 的浏览器',
-        )
         await page.goto('/')
         await page.getByRole('region', { name: '今天待办' }).getByRole('button', { name: '新增待办' }).press('Enter')
         const form = page.getByRole('dialog', { name: '新增待办' })
-        const body = form.locator('.reminder-body')
-        expect(await body.evaluate((el) => el.getBoundingClientRect().height)).toBe(0)
-        const set = form.getByRole('button', { name: '设置提醒' })
-        expect(await set.evaluate((el) => el.querySelector('svg') !== null)).toBe(true)
-        // 入口靠右：与弹窗内容区右边缘的间距明显小于左边缘。
-        const edges = await set.evaluate((el) => {
+        const summary = form.locator('.task-more summary')
+        // 入口靠右：与表单右边缘的间距明显小于左边缘。
+        const edges = await summary.evaluate((el) => {
             const box = el.getBoundingClientRect()
             const area = (el.closest('form') ?? el.parentElement!).getBoundingClientRect()
             return { left: box.left - area.left, right: area.right - box.right }
         })
         expect(edges.right).toBeLessThan(edges.left / 4)
+        await summary.press('Enter')
+        // 提醒不再折叠：展开「更多设置」后直接看到日期和时间，日期默认与待办日期一致。
+        const date = form.getByLabel('日期', { exact: true })
+        const time = form.getByLabel('提醒时间', { exact: true })
+        await expect(date).toHaveValue('2027-05-01')
+        await expect(form.getByRole('button', { name: '设置提醒' })).toHaveCount(0)
+        await expect(form.getByRole('button', { name: /分钟后/ })).toHaveCount(0)
+        // 没有提醒时「取消提醒」仍然显示，但不可用。
+        const clear = form.getByRole('button', { name: '取消提醒' })
+        await expect(clear).toBeVisible()
+        await expect(clear).toBeDisabled()
+        // 日期在前、时间在后，取消按钮紧跟时间；三者同一行并整体居中。
+        const layout = await form.evaluate((el) => {
+            const rect = (node: Element) => node.getBoundingClientRect()
+            const area = rect(el)
+            const first = rect(el.querySelector('.reminder-date')!)
+            const second = rect(el.querySelector('.reminder-time')!)
+            const last = rect(el.querySelector('.reminder-clear')!)
+            return {
+                tops: [first.top, second.top],
+                center: (first.left + last.right) / 2 - (area.left + area.right) / 2,
+                gap: last.left - second.right,
+            }
+        })
+        expect(Math.abs(layout.tops[0] - layout.tops[1])).toBeLessThan(1)
+        expect(Math.abs(layout.center)).toBeLessThan(1)
+        expect(layout.gap).toBeGreaterThanOrEqual(0)
+        expect(layout.gap).toBeLessThan(12)
+        // 没有提醒时「取消提醒」仍然显示，但不可用。
+        await expect(clear).toBeVisible()
+        await expect(clear).toBeDisabled()
+        await time.fill('09:30')
+        await expect(clear).toBeEnabled()
+        // 取消按钮与输入框上下居中对齐，而不是与标签和输入框的整体对齐。
+        const clearBox = (await clear.boundingBox())!
+        const inputBox = (await time.boundingBox())!
+        expect(Math.abs(clearBox.y + clearBox.height / 2 - (inputBox.y + inputBox.height / 2))).toBeLessThan(1)
+        await clear.click()
+        await expect(time).toHaveValue('')
+        await expect(date).toHaveValue('2027-05-01')
+    },
+)
 
-        // 逐帧记录内容区高度：展开时从 0 经过中间值到完整高度，收起时相反。
-        const record = () =>
-            page.evaluate(
-                () =>
-                    new Promise<number[]>((resolve) => {
-                        const heights: number[] = []
-                        const start = performance.now()
-                        const tick = () => {
-                            heights.push(document.querySelector('.reminder-body')!.getBoundingClientRect().height)
-                            if (performance.now() - start < 450) requestAnimationFrame(tick)
-                            else resolve(heights)
-                        }
-                        requestAnimationFrame(tick)
-                    }),
-            )
-        let frames = record()
-        await set.click()
-        let heights = await frames
-        const full = heights[heights.length - 1]
-        expect(full).toBeGreaterThan(60)
-        expect(heights.some((height) => height > 1 && height < full - 1)).toBe(true)
-        await expect(form.getByLabel('提醒时间', { exact: true })).toBeVisible()
-        const timeBox = (await form.locator('.reminder-time').boundingBox())!
-        const formBox = (await form.boundingBox())!
-        expect(Math.abs(timeBox.x + timeBox.width / 2 - (formBox.x + formBox.width / 2))).toBeLessThan(2)
-        const quick = form.getByRole('button', { name: /分钟后/ })
-        await expect(quick).toHaveCount(3)
-        const quickBox = (await quick.first().boundingBox())!
-        expect(quickBox.y).toBeGreaterThan(timeBox.y + timeBox.height)
-        const row = (await quick.last().boundingBox())!
-        expect(Math.abs((quickBox.x + row.x + row.width) / 2 - (formBox.x + formBox.width / 2))).toBeLessThan(2)
+test(
+    'a task reminder keeps its own date and otherwise follows the task date',
+    { tag: ['@reminders', '@reminders.card', '@todo-agenda'] },
+    async ({ page }) => {
+        const rules = () => page.evaluate(() => JSON.parse(localStorage.getItem('aye.workbench.reminders.v1')!).rules)
+        await page.goto('/')
+        const tasks = page.getByRole('region', { name: '今天待办' })
+        await tasks.getByRole('button', { name: '新增待办' }).click()
+        const capture = page.getByRole('dialog', { name: '新增待办' })
+        const title = capture.getByLabel('任务标题')
+        await title.fill('交材料')
+        await capture.locator('.task-more summary').press('Enter')
+        await capture.getByLabel('提醒时间', { exact: true }).fill('09:30')
+        // 没有单独设置提醒日期，或提醒日期与待办日期相同时，待办改期后提醒日期跟着变。
+        await capture.getByLabel('日期', { exact: true }).fill('2027-05-03')
+        await capture.getByLabel('日期', { exact: true }).fill('2027-05-01')
+        await capture.getByLabel('待办日期', { exact: true }).fill('2027-05-02')
+        await expect(capture.getByLabel('日期', { exact: true })).toHaveValue('2027-05-02')
+        await capture.getByLabel('待办日期', { exact: true }).fill('2027-05-01')
+        await expect(capture.getByLabel('日期', { exact: true })).toHaveValue('2027-05-01')
+        await capture.getByLabel('日期', { exact: true }).fill('2027-05-03')
+        await title.press('Control+Enter')
+        await expect(capture).toBeHidden()
+        expect((await rules())[0]).toMatchObject({ kind: 'task', time: '09:30', date: '2027-05-03' })
+        // 提醒不在待办当天：时间标签前标出日期。
+        await expect(tasks.locator('.reminder-time:not(.is-empty)')).toHaveText(/5\/3\s*09:30$/)
 
-        frames = record()
-        await form.getByRole('button', { name: '取消提醒' }).click()
-        heights = await frames
-        expect(heights[0]).toBeGreaterThan(60)
-        expect(heights[heights.length - 1]).toBe(0)
-        expect(heights.some((height) => height > 1 && height < heights[0] - 1)).toBe(true)
-        await expect(set).toBeVisible()
+        // 提醒页按提醒日期显示；「移到明天」同时改待办日期，提醒回到跟随待办日期。
+        await nav(page, '闹钟提醒').click()
+        const row = center(page).getByRole('article').filter({ hasText: '交材料' })
+        await expect(row.locator('time')).toHaveAttribute('datetime', '2027-05-03T01:30:00.000Z')
+        // 在提醒页改时间不会丢掉单独设置的日期。
+        await row.getByRole('button', { name: '编辑 交材料' }).click()
+        const alarmEditor = page.getByRole('dialog', { name: '交材料' })
+        await alarmEditor.getByLabel('时间', { exact: true }).fill('10:00')
+        await alarmEditor.locator('button[type="submit"]').click()
+        await expect(alarmEditor).toBeHidden()
+        await expect(row.locator('time')).toHaveAttribute('datetime', '2027-05-03T02:00:00.000Z')
+        expect((await rules())[0]).toMatchObject({ time: '10:00', date: '2027-05-03' })
+        await row.getByRole('button', { name: '移到明天' }).click()
+        await expect(row.locator('time')).toHaveAttribute('datetime', '2027-05-02T02:00:00.000Z')
+        await expect.poll(async () => (await rules())[0].date).toBe('')
+        await nav(page, '待办清单').click()
+        await page.getByRole('radio', { name: '未来 7 天', exact: true }).press('Space')
+        await page.locator('.agenda-card').filter({ hasText: '交材料' }).locator('.agenda-title').press('Enter')
+        const editor = page.getByRole('dialog', { name: '修改待办' })
+        await expect(editor.getByLabel('提醒时间', { exact: true })).toHaveValue('10:00')
+        await expect(editor.getByLabel('日期', { exact: true })).toHaveValue('2027-05-02')
+        await expect(editor.locator('.reminder-time')).toBeVisible()
     },
 )
 
@@ -168,7 +212,7 @@ test(
         await expect(task.locator('.reminder-time')).toHaveCount(0)
         await page.setViewportSize(minimumViewport)
         await task.click()
-        const editor = page.getByRole('dialog', { name: '任务详情' })
+        const editor = page.getByRole('dialog', { name: '修改待办' })
         await expect(editor).toBeVisible()
         await page.keyboard.press('Escape')
         await expect(task).toBeFocused()
@@ -204,7 +248,7 @@ test(
         await expect(name).toBeHidden()
         await page.getByRole('radio', { name: '今天', exact: true }).press('Space')
         await agenda.press('Enter')
-        await editor.locator('summary').filter({ hasText: '更多任务设置' }).press('Space')
+        await editor.locator('summary').filter({ hasText: '更多设置' }).press('Space')
         await editor.getByLabel('所属项目').selectOption({ label: '日常' })
         await editor.getByRole('button', { name: '保存', exact: true }).press('Enter')
         await expect(editor).toBeHidden()
@@ -260,11 +304,11 @@ test(
         const tasks = page.getByRole('region', { name: '今天待办' })
         await tasks.getByRole('button', { name: '新增待办' }).click()
         const capture = page.getByRole('dialog', { name: '新增待办' })
-        const title = capture.getByLabel('今天的任务标题')
+        const title = capture.getByLabel('任务标题')
         await title.fill('发周报')
-        await capture.getByRole('button', { name: '设置提醒' }).click()
-        await expect(capture.getByLabel('提醒时间', { exact: true })).toHaveValue('12:15')
-        await title.press('Enter')
+        await capture.locator('.task-more summary').press('Enter')
+        await capture.getByLabel('提醒时间', { exact: true }).fill('12:15')
+        await title.press('Control+Enter')
         await expect(tasks).toContainText('12:15')
         const summary = page.getByRole('region', { name: '今日安排' })
         await expect(summary).toContainText('待响 1')
@@ -369,12 +413,12 @@ test(
         await page.goto('/')
         await nav(page, '待办清单').click()
         await page.getByRole('radio', { name: '习惯', exact: true }).press('Space')
-        await page.getByRole('button', { name: '新建习惯' }).click()
+        await page.getByRole('button', { name: '新增习惯' }).click()
         const form = page.getByRole('dialog')
         await form.getByLabel('习惯名称').fill('慢走')
         await form.getByLabel('周期目标').fill('1')
-        await form.getByRole('button', { name: '每日提醒' }).click()
-        await form.getByRole('button', { name: '保存习惯' }).click()
+        await form.getByLabel('每日提醒', { exact: true }).fill('21:00')
+        await form.getByRole('button', { name: '保存', exact: true }).click()
         await expect(form).toBeHidden()
         const title = page.locator('.habit-title').filter({ hasText: '慢走' })
         await title.click()
@@ -388,7 +432,7 @@ test(
         })
         await expect(title).toContainText('19:30')
         await form.getByLabel('习惯名称').fill('饭后慢走')
-        await form.getByRole('button', { name: '保存习惯' }).click()
+        await form.getByRole('button', { name: '保存', exact: true }).click()
         await expect(form).toBeHidden()
         await expect(title).toContainText('饭后慢走')
         await expect(title).toContainText('19:30')
@@ -402,14 +446,13 @@ test(
         await page.goto('/')
         await nav(page, '待办清单').click()
         await page.getByRole('radio', { name: '习惯', exact: true }).press('Space')
-        await page.getByRole('button', { name: '新建习惯' }).click()
-        const form = page.getByRole('dialog', { name: '新建习惯' })
+        await page.getByRole('button', { name: '新增习惯' }).click()
+        const form = page.getByRole('dialog', { name: '新增习惯' })
         await form.getByLabel('习惯名称').fill('散步')
         await form.getByLabel('周期', { exact: true }).selectOption('day')
         await form.getByLabel('周期目标').fill('1')
-        await form.getByRole('button', { name: '每日提醒' }).click()
         await form.getByLabel('每日提醒', { exact: true }).fill('12:02')
-        await form.getByRole('button', { name: '保存习惯' }).click()
+        await form.getByRole('button', { name: '保存', exact: true }).click()
         await expect(form).toBeHidden()
         await page.clock.fastForward(121_000)
         await alerts(page).getByRole('button', { name: '打卡' }).click()

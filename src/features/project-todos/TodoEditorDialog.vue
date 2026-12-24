@@ -3,7 +3,7 @@ import { reminderKey } from '../../shared/reminders'
 import ReminderField from '../../shared/ReminderField.vue'
 import { activeLocale, formatDateKey, t } from '../../localization'
 import { CloseIcon, ExternalLinkIcon } from '../../ui/icons'
-import { computed, inject, nextTick, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
+import { computed, inject, nextTick, onUnmounted, reactive, ref, useId, useTemplateRef, watch } from 'vue'
 
 import type {
     MoveOffset,
@@ -31,14 +31,41 @@ import { displayTodoError } from './todo-copy'
 import { conflictNotice, previewsCloudWrite } from './project-todos-sync'
 import type { ProjectTodosSync } from './project-todos-sync'
 import { editableProjectFields, editableTaskFields, mergeProjectFields, mergeTaskFields } from './task-editor'
-import { checklistLimit, editTaskCommand, inboxProjectId, localDate, taskLink, taskLinkLimit } from './task-planning'
+import {
+    checklistLimit,
+    editTaskCommand,
+    inboxProjectId,
+    localDate,
+    localDateAfter,
+    taskCaptureTitleKeys,
+    taskLink,
+    taskLinkLimit,
+    taskPlan,
+} from './task-planning'
 
 type ProjectFields = ReturnType<typeof editableProjectFields>
 type TaskFields = ReturnType<typeof editableTaskFields>
 const reminders = inject(reminderKey, undefined)
+/** 新增待办：每个入口（今天、未来 7 天、待办、项目、日历的某一天）各保留一份草稿。 */
+type CaptureDraft = {
+    type: 'capture'
+    view: keyof typeof taskCaptureTitleKeys | 'project' | 'calendar'
+    title: string
+    reminder?: string
+    /** 单独设置的提醒日期；为空表示跟随待办日期。 */
+    reminderDate?: string
+    date?: string
+    projectId: string
+    description: string
+    link: string
+    checklist: TaskFields['checklist']
+    attempt?: { id: string; key: string }
+}
 type TaskDraft = {
     reminder?: string
     prior?: string
+    reminderDate: string
+    priorDate: string
     type: 'task'
     id: string
     projectId: string
@@ -46,18 +73,22 @@ type TaskDraft = {
     baseline: TaskFields
 } & TaskFields
 type ProjectDraft = { type: 'project'; id: string; baseline: ProjectFields } & ProjectFields
-type Editor = ({ type: 'new'; id: string } & ProjectFields) | ProjectDraft | TaskDraft
+type Editor = ({ type: 'new'; id: string } & ProjectFields) | ProjectDraft | TaskDraft | CaptureDraft
+type TaskForm = CaptureDraft | TaskDraft
 
-const props = defineProps<{
-    board: ProjectBoard | undefined
-    session: ProjectTodosSync['session']['value']
-    activeDestinations: { value: string; label: string }[]
-    isLocal: boolean
-    busy: boolean
-    saving: boolean
-    save: (command: ProjectTodoCommand) => Promise<string>
-    openExternal?: (url: string) => Promise<void>
-}>()
+const props = withDefaults(
+    defineProps<{
+        board?: ProjectBoard
+        session?: ProjectTodosSync['session']['value']
+        destinations: { value: string; label: string }[]
+        isLocal?: boolean
+        busy: boolean
+        saving?: boolean
+        save: (command: ProjectTodoCommand) => Promise<string>
+        openExternal?: (url: string) => Promise<void>
+    }>(),
+    { isLocal: true, saving: false },
+)
 const emit = defineEmits<{
     deleteTask: [project: TodoProject, task: ProjectTask]
     revealProject: [id: string]
@@ -68,6 +99,10 @@ const emit = defineEmits<{
 }>()
 
 const editor = ref<Editor>()
+/** 正在填写的新增或修改表单；新建项目和项目设置没有待办字段。 */
+const taskForm = computed<TaskForm | undefined>(() =>
+    editor.value?.type === 'capture' || editor.value?.type === 'task' ? editor.value : undefined,
+)
 const conflictingFields = ref<MessageKey[]>([])
 const reviewedChange = ref('')
 const showMore = ref(false)
@@ -79,48 +114,133 @@ const formId = useId()
 const editorForm = useTemplateRef<HTMLFormElement>('editorForm')
 const destinations = computed(() =>
     editProject.value?.archived
-        ? [...props.activeDestinations, { value: editProject.value.id, label: editProject.value.title }]
-        : props.activeDestinations,
+        ? [...props.destinations, { value: editProject.value.id, label: editProject.value.title }]
+        : props.destinations,
 )
 const editProject = computed(() => {
     const draft = editor.value
-    const id = draft?.type === 'task' ? draft.projectId : draft?.type === 'project' ? draft.id : undefined
+    const id =
+        draft?.type === 'capture' || draft?.type === 'task'
+            ? draft.projectId
+            : draft?.type === 'project'
+              ? draft.id
+              : undefined
     return props.board?.projects.find((project) => project.id === id)
 })
 const archivedEditor = computed(() => editProject.value?.archived ?? false)
-const editTask = computed(() => editProject.value?.tasks.find((task) => task.id === editor.value?.id))
+const editTask = computed(() => {
+    const draft = editor.value
+    const id = draft?.type === 'task' ? draft.id : undefined
+    return editProject.value?.tasks.find((task) => task.id === id)
+})
 const latestDate = computed(() => editTask.value?.dueDate)
 const editableTasks = computed(
     () => editProject.value?.tasks.filter((task) => task.completed === editTask.value?.completed) ?? [],
 )
-const taskPosition = computed(() => editableTasks.value.findIndex((task) => task.id === editor.value?.id))
+const taskPosition = computed(() => {
+    const form = taskForm.value
+    const id = form?.type === 'task' ? form.id : undefined
+    return editableTasks.value.findIndex((task) => task.id === id)
+})
 const editorTitle = computed(() =>
     editor.value?.type === 'task'
-        ? t('todos.details')
-        : editor.value?.type === 'project'
-          ? t('todos.projectSettings')
-          : t('todos.addProject'),
+        ? t('todos.editTask')
+        : editor.value?.type === 'capture'
+          ? t('todos.addTask')
+          : editor.value?.type === 'project'
+            ? t('todos.projectSettings')
+            : t('todos.addProject'),
 )
+const editorDescription = computed(() =>
+    editor.value?.type === 'capture' && editor.value.view === 'project'
+        ? props.destinations.find((option) => option.value === taskForm.value?.projectId)?.label
+        : undefined,
+)
+const hasProjectSelect = computed(() => {
+    const form = taskForm.value
+    if (!form) return false
+    // 从项目栏新增时项目已经确定，没有其他去处就不显示选择框。
+    return (
+        form.type === 'task' ||
+        (form.view !== 'project' && (props.destinations.length > 1 || form.projectId !== inboxProjectId))
+    )
+})
+const projectField = computed({
+    get: () => {
+        const form = taskForm.value
+        return form?.type === 'task' ? form.destinationProjectId : (form?.projectId ?? '')
+    },
+    set: (id: string) => {
+        const form = taskForm.value
+        if (form?.type === 'task') form.destinationProjectId = id
+        else if (form) form.projectId = id
+    },
+})
+const today = ref('')
+const firstDay = ref('')
+const lastDay = ref('')
+const calendarDate = ref('')
+const limitedWeek = computed(() => {
+    const form = taskForm.value
+    return form?.type === 'capture' && form.view === 'upcoming'
+})
+const dateField = computed({
+    get: () => {
+        const form = taskForm.value
+        if (!form) return ''
+        if (form.type === 'task') return form.date
+        if (form.date !== undefined) return form.date
+        // 新增时先给出建议日期：未来 7 天从明天开始，日历取点中的那一天，其余是今天。
+        if (form.view === 'upcoming') return firstDay.value
+        if (form.view === 'calendar') return calendarDate.value
+        return today.value
+    },
+    set: (date = '') => {
+        if (taskForm.value) taskForm.value.date = date
+    },
+})
+const dateRequired = computed(() => {
+    const form = taskForm.value
+    return form?.type === 'capture' && (form.view === 'upcoming' || form.view === 'calendar')
+})
+const reminderDateField = computed({
+    get: () => taskForm.value?.reminderDate || dateField.value,
+    // 与待办日期相同就回到跟随待办日期，之后待办改期时提醒跟着走。
+    set: (date: string) => {
+        const form = taskForm.value
+        if (form) form.reminderDate = !date || date === dateField.value ? '' : date
+    },
+})
+/** 提醒实际所在的日期：单独设置过的日期，否则是待办日期。 */
+const reminderDay = computed(() => taskForm.value?.reminderDate || dateField.value)
 const taskLinkInput = computed({
-    get: () => (editor.value?.type === 'task' ? editor.value.link : ''),
+    get: () => taskForm.value?.link ?? '',
     set: (link: string) => {
-        if (editor.value?.type === 'task') editor.value.link = link
+        const form = taskForm.value
+        if (form) form.link = link
         linkError.value = ''
     },
 })
 const savedLink = computed(() => {
     const link = taskLink(editTask.value?.plan?.link)
-    if (editor.value?.type === 'task' && editor.value.link === link) return link
+    if (taskForm.value?.link === link) return link
 })
-const checklistProgress = computed(() =>
-    editor.value?.type === 'task' ? editor.value.checklist.filter((item) => item.completed).length : 0,
-)
+const checklistProgress = computed(() => taskForm.value?.checklist.filter((item) => item.completed).length ?? 0)
+
+function setDateRange(now: Date) {
+    firstDay.value = localDateAfter(1, now)
+    lastDay.value = localDateAfter(7, now)
+}
 
 async function openEditor(draft: Editor) {
     editor.value = draft
     conflictingFields.value = []
     reviewedChange.value = ''
-    showMore.value = false
+    // 已有提醒、说明、清单或链接时展开「更多设置」，其余情况收起。
+    showMore.value =
+        draft.type === 'capture' || draft.type === 'task'
+            ? !!(draft.reminder || draft.description || draft.link || draft.checklist.length)
+            : false
     editorError.value = ''
     linkError.value = ''
     stepTitle.value = ''
@@ -128,6 +248,8 @@ async function openEditor(draft: Editor) {
     await nextTick()
     editorForm.value?.querySelector<HTMLElement>('.zj-field-control:not(:disabled)')?.focus()
 }
+
+const drafts = new Map<string, CaptureDraft>()
 
 function newProject() {
     void openEditor({ type: 'new', id: createProjectTodoId(), title: '', description: '', dueDate: localDate() })
@@ -139,12 +261,16 @@ function openProject(project: TodoProject) {
 }
 
 function openTask(project: TodoProject, task: ProjectTask) {
+    if (!props.board) return
     const baseline = editableTaskFields(task)
     const reminder = reminders?.time('task', task.id)
+    const reminderDate = reminders?.date('task', task.id) ?? ''
     void openEditor({
         ...editableTaskFields(task),
         reminder,
         prior: reminder,
+        reminderDate,
+        priorDate: reminderDate,
         type: 'task',
         projectId: project.id,
         destinationProjectId: project.id,
@@ -153,23 +279,77 @@ function openTask(project: TodoProject, task: ProjectTask) {
     })
 }
 
+function openCapture(view: CaptureDraft['view'], projectId = inboxProjectId, date = '', initialTitle?: string) {
+    if (props.busy) return
+    const key = initialTitle
+        ? 'import'
+        : view === 'project'
+          ? `project:${projectId}`
+          : view === 'calendar'
+            ? `calendar:${date}`
+            : view
+    calendarDate.value = date
+    const saved = initialTitle ? undefined : drafts.get(key)
+    setDateRange(new Date())
+    today.value = localDate()
+    const draft =
+        saved ??
+        reactive({
+            type: 'capture' as const,
+            view,
+            title: initialTitle ?? '',
+            reminderDate: '',
+            projectId,
+            description: '',
+            link: '',
+            checklist: [],
+        })
+    if (!saved) drafts.set(key, draft)
+    void openEditor(draft)
+}
+
+function show(view: keyof typeof taskCaptureTitleKeys, initialTitle?: string) {
+    openCapture(view, inboxProjectId, '', initialTitle)
+}
+function showCalendarDay(date: string) {
+    openCapture('calendar', inboxProjectId, date)
+}
+function showProject(projectId: string) {
+    openCapture('project', projectId)
+}
+function discardProject(projectId: string) {
+    drafts.delete(`project:${projectId}`)
+}
+
+function reset() {
+    drafts.clear()
+    editor.value = undefined
+    editorOpen.value = false
+}
+
+defineExpose({
+    newProject,
+    openProject,
+    openTask,
+    show,
+    showCalendarDay,
+    showProject,
+    discardProject,
+    reset,
+    close,
+    isOpen: editorOpen,
+})
+
 function addChecklistItem() {
-    const draft = editor.value
+    const draft = taskForm.value
     const title = stepTitle.value.trim()
-    if (
-        draft?.type !== 'task' ||
-        !title ||
-        props.busy ||
-        archivedEditor.value ||
-        draft.checklist.length >= checklistLimit
-    )
-        return
+    if (!draft || !title || props.busy || archivedEditor.value || draft.checklist.length >= checklistLimit) return
     draft.checklist.push({ id: createProjectTodoId(), title, completed: false })
     stepTitle.value = ''
 }
 
 function removeChecklistItem(index: number) {
-    if (editor.value?.type === 'task' && !props.busy && !archivedEditor.value) editor.value.checklist.splice(index, 1)
+    if (taskForm.value && !props.busy && !archivedEditor.value) taskForm.value.checklist.splice(index, 1)
 }
 
 async function openSavedLink() {
@@ -205,6 +385,67 @@ function revealInvalidField(event: Event) {
     showMore.value = true
 }
 
+async function submitCapture(draft: CaptureDraft, title: string) {
+    const { projectId } = draft
+    const date = dateField.value
+    if (limitedWeek.value) {
+        setDateRange(new Date())
+        if (!date || date < firstDay.value || date > lastDay.value) {
+            editorError.value = t('todos.outsideWeek')
+            return
+        }
+    }
+    if (draft.view === 'calendar' && !date) return
+    if (!props.destinations.some((option) => option.value === projectId)) {
+        editorError.value = t('todos.invalidProject')
+        return
+    }
+    if (draft.reminder && (!reminderDay.value || Date.parse(reminderDay.value + 'T' + draft.reminder) <= Date.now())) {
+        // 提醒在「更多设置」里，出错时展开让人看到。
+        showMore.value = true
+        editorError.value = t(reminderDay.value ? 'reminders.invalidDate' : 'reminders.pickDate')
+        return
+    }
+    const link = draft.link.trim()
+    if (link && !taskLink(link)) {
+        showMore.value = true
+        linkError.value = t('todos.invalidLink')
+        return
+    }
+    if (stepTitle.value.trim()) addChecklistItem()
+    const description = draft.description.trim()
+    const plan = taskPlan(draft.checklist, link || null)
+    const key = JSON.stringify([title, projectId, plan, date, description])
+    const id = draft.attempt?.key === key ? draft.attempt.id : createProjectTodoId()
+    draft.date = date
+    draft.attempt = { id, key }
+    editorError.value = ''
+    linkError.value = ''
+    const result = await props.save({
+        type: 'task.create',
+        projectId,
+        id,
+        title,
+        ...(description && { description }),
+        ...(date && { dueDate: date }),
+        ...(plan && { plan }),
+    })
+    if (![...drafts.values()].includes(draft)) return
+    if (result) {
+        editorError.value = result
+        return
+    }
+    if (draft.reminder && reminders) {
+        try {
+            await reminders.link('task', id, draft.reminder, undefined, draft.reminderDate)
+        } catch {
+            reminders.reportFailure()
+        }
+    }
+    for (const [key, saved] of drafts) if (saved === draft) drafts.delete(key)
+    editorOpen.value = false
+}
+
 function prepareTask(draft: TaskDraft, title: string, overwrite: boolean): ProjectTodoCommand | undefined {
     const latest = editTask.value
     if (!latest) {
@@ -231,7 +472,7 @@ function prepareTask(draft: TaskDraft, title: string, overwrite: boolean): Proje
 }
 
 function prepareProject(
-    draft: Exclude<Editor, TaskDraft>,
+    draft: Exclude<Editor, CaptureDraft | TaskDraft>,
     title: string,
     overwrite: boolean,
 ): ProjectTodoCommand | undefined {
@@ -270,12 +511,17 @@ async function submitEditor(overwrite = false) {
     const title = draft.title.trim()
     if (!title) return
     if (
-        draft.type === 'task' &&
+        (draft.type === 'capture' || draft.type === 'task') &&
         draft.reminder &&
-        draft.reminder !== draft.prior &&
-        (!draft.date || Date.parse(draft.date + 'T' + draft.reminder) <= Date.now())
+        (draft.type === 'capture' || draft.reminder !== draft.prior || draft.reminderDate !== draft.priorDate) &&
+        (!reminderDay.value || Date.parse(reminderDay.value + 'T' + draft.reminder) <= Date.now())
     ) {
-        editorError.value = t(draft.date ? 'reminders.invalidDate' : 'reminders.pickDate')
+        showMore.value = true
+        editorError.value = t(reminderDay.value ? 'reminders.invalidDate' : 'reminders.pickDate')
+        return
+    }
+    if (draft.type === 'capture') {
+        await submitCapture(draft, title)
         return
     }
     const command =
@@ -304,9 +550,13 @@ async function submitEditor(overwrite = false) {
             })
         return
     }
-    if (draft.type === 'task' && reminders && draft.reminder !== draft.prior) {
+    if (
+        draft.type === 'task' &&
+        reminders &&
+        (draft.reminder !== draft.prior || draft.reminderDate !== draft.priorDate)
+    ) {
         try {
-            await reminders.link('task', draft.id, draft.reminder || '', draft.prior)
+            await reminders.link('task', draft.id, draft.reminder || '', draft.prior, draft.reminderDate)
         } catch {
             reminders.reportFailure()
         }
@@ -346,10 +596,9 @@ let active = true
 onUnmounted(() => {
     active = false
 })
-defineExpose({ newProject, openProject, openTask, close, isOpen: editorOpen })
 
 async function moveTask(offset: MoveOffset) {
-    const draft = editor.value
+    const draft = taskForm.value
     const index = taskPosition.value + offset
     if (
         draft?.type !== 'task' ||
@@ -369,7 +618,8 @@ async function moveTask(offset: MoveOffset) {
         v-if="editor"
         v-model:open="editorOpen"
         :title="editorTitle"
-        :dismissible="!saving"
+        :description="editorDescription"
+        :dismissible="!busy && !saving"
     >
         <form
             :id="formId"
@@ -377,25 +627,29 @@ async function moveTask(offset: MoveOffset) {
             class="editor-form"
             @invalid.capture="revealInvalidField"
             @submit.prevent="submitEditor()"
+            @keydown.ctrl.enter.prevent="submitEditor()"
+            @keydown.meta.enter.prevent="submitEditor()"
         >
+            <!-- 待办的标题固定两行，不可拖动；其余入口是单行的项目名称。 -->
             <TextareaField
-                v-if="editor.type === 'task'"
-                v-model="editor.title"
+                v-if="taskForm"
+                v-model="taskForm.title"
+                class="task-title-input"
                 :label="t('todos.editorTitle')"
-                :rows="3"
+                :rows="2"
                 maxlength="80"
                 required
                 :readonly="busy || archivedEditor"
             />
             <TextField
-                v-else
+                v-else-if="editor"
                 v-model="editor.title"
                 :label="t('todos.projectName')"
                 maxlength="80"
                 required
                 :readonly="busy || archivedEditor"
             />
-            <template v-if="editor.type === 'task'">
+            <template v-if="taskForm">
                 <p v-if="editTask?.completedOn" class="task-completed-date">
                     <time :datetime="editTask.completedOn">{{
                         t('todos.completedOn', { date: formatDateKey(editTask.completedOn) })
@@ -403,47 +657,49 @@ async function moveTask(offset: MoveOffset) {
                 </p>
                 <div class="task-field-pair">
                     <SelectField
-                        v-model="editor.destinationProjectId"
+                        v-if="hasProjectSelect"
+                        v-model="projectField"
                         :label="t('todos.projectField')"
                         :options="destinations"
                         :disabled="busy || archivedEditor"
                         truncate
                     />
                     <DateTimeField
-                        v-model="editor.date"
+                        v-model="dateField"
                         :label="t('todos.taskDate')"
                         :picker-locale="activeLocale"
                         :picker-labels="datePickerLabels"
                         :picker-label="t('datePicker.choose', { label: t('todos.taskDate') })"
-                        min="0001-01-01"
-                        max="9999-12-31"
+                        :min="limitedWeek ? firstDay : '0001-01-01'"
+                        :max="limitedWeek ? lastDay : '9999-12-31'"
                         :readonly="busy || archivedEditor"
+                        :required="dateRequired"
                     />
                 </div>
-                <ReminderField
-                    v-if="reminders && !archivedEditor"
-                    v-model="editor.reminder"
-                    :date="editor.date"
-                    :disabled="busy"
-                    @date="editor?.type === 'task' && (editor.date = $event)"
-                />
                 <Disclosure v-model:open="showMore" class="task-more" :summary="t('todos.moreSettings')">
                     <div class="task-more-fields">
+                        <ReminderField
+                            v-if="reminders && !archivedEditor"
+                            v-model="taskForm.reminder"
+                            v-model:date="reminderDateField"
+                            :disabled="busy"
+                        />
                         <TextareaField
-                            v-model="editor.description"
-                            :label="t('todos.editorDescription')"
+                            v-model="taskForm.description"
+                            :label="t('todos.description')"
+                            :placeholder="t('todos.descriptionPlaceholder')"
                             maxlength="1500"
                             :readonly="busy || archivedEditor"
                         />
                         <fieldset class="task-checklist">
                             <legend>
                                 {{ t('todos.checklist') }}
-                                <span v-if="editor.checklist.length"
-                                    >{{ checklistProgress }}/{{ editor.checklist.length }}</span
+                                <span v-if="taskForm.checklist.length"
+                                    >{{ checklistProgress }}/{{ taskForm.checklist.length }}</span
                                 >
                             </legend>
-                            <ul v-if="editor.checklist.length">
-                                <li v-for="(item, index) in editor.checklist" :key="item.id">
+                            <ul v-if="taskForm.checklist.length">
+                                <li v-for="(item, index) in taskForm?.checklist ?? []" :key="item.id">
                                     <Checkbox
                                         v-model="item.completed"
                                         :label="item.title"
@@ -460,7 +716,7 @@ async function moveTask(offset: MoveOffset) {
                                 </li>
                             </ul>
                             <div
-                                v-if="!archivedEditor && editor.checklist.length < checklistLimit"
+                                v-if="!archivedEditor && taskForm.checklist.length < checklistLimit"
                                 class="checklist-entry"
                             >
                                 <input
@@ -477,32 +733,29 @@ async function moveTask(offset: MoveOffset) {
                                 }}</Button>
                             </div>
                         </fieldset>
-                        <div class="task-field-pair">
-                            <div class="task-link">
-                                <TextField
-                                    v-model="taskLinkInput"
-                                    type="url"
-                                    :label="t('todos.link')"
-                                    placeholder="https://…"
-                                    autocomplete="off"
-                                    :maxlength="taskLinkLimit"
-                                    :readonly="busy || archivedEditor"
-                                    :error="linkError"
-                                />
-                                <template v-if="savedLink">
-                                    <Button v-if="openExternal" size="sm" variant="ghost" @click="openSavedLink">
-                                        <template #icon
-                                            ><ExternalLinkIcon class="zj-icon" aria-hidden="true" /></template
-                                        >{{ t('todos.openLink') }}
-                                    </Button>
-                                    <a v-else :href="savedLink" target="_blank" rel="noopener noreferrer">{{
-                                        t('todos.openLink')
-                                    }}</a>
-                                </template>
-                            </div>
+                        <div class="task-link">
+                            <TextField
+                                v-model="taskLinkInput"
+                                type="url"
+                                :label="t('todos.link')"
+                                placeholder="https://…"
+                                autocomplete="off"
+                                :maxlength="taskLinkLimit"
+                                :readonly="busy || archivedEditor"
+                                :error="linkError"
+                            />
+                            <template v-if="savedLink">
+                                <Button v-if="openExternal" size="sm" variant="ghost" @click="openSavedLink">
+                                    <template #icon><ExternalLinkIcon class="zj-icon" aria-hidden="true" /></template
+                                    >{{ t('todos.openLink') }}
+                                </Button>
+                                <a v-else :href="savedLink" target="_blank" rel="noopener noreferrer">{{
+                                    t('todos.openLink')
+                                }}</a>
+                            </template>
                         </div>
                         <div
-                            v-if="!archivedEditor && editProject?.id !== inboxProjectId"
+                            v-if="taskForm?.type === 'task' && !archivedEditor && editProject?.id !== inboxProjectId"
                             class="editor-order"
                             role="group"
                             :aria-label="t('todos.order')"
@@ -520,7 +773,7 @@ async function moveTask(offset: MoveOffset) {
                     </div>
                 </Disclosure>
             </template>
-            <template v-if="editor && editor.type !== 'task'">
+            <template v-if="editor && editor.type !== 'task' && editor.type !== 'capture'">
                 <TextareaField
                     v-model="editor.description"
                     :label="t('todos.projectDescriptionOptional')"
@@ -587,7 +840,7 @@ async function moveTask(offset: MoveOffset) {
                         }}
                     </dd>
                 </dl>
-                <dl v-else>
+                <dl v-else-if="editProject">
                     <dt>{{ t('todos.projectName') }}</dt>
                     <dd>{{ editProject.title }}</dd>
                     <dt>{{ t('todos.fieldDescription') }}</dt>
@@ -616,9 +869,12 @@ async function moveTask(offset: MoveOffset) {
                     @click="archiveProject"
                     >{{ t('todos.archiveProject') }}</Button
                 >
-                <Button class="editor-cancel" :aria-disabled="saving" @click="!saving && (editorOpen = false)">{{
-                    archivedEditor ? t('common.close') : t('common.cancel')
-                }}</Button>
+                <Button
+                    class="editor-cancel"
+                    :aria-disabled="busy || saving"
+                    @click="!busy && !saving && (editorOpen = false)"
+                    >{{ archivedEditor ? t('common.close') : t('common.cancel') }}</Button
+                >
                 <Button
                     v-if="!archivedEditor"
                     type="submit"
@@ -634,9 +890,19 @@ async function moveTask(offset: MoveOffset) {
 </template>
 
 <style scoped>
+/* 「更多设置」的入口单独一行靠右。 */
+.task-more :deep(summary) {
+    margin-inline-start: auto;
+}
 .editor-form {
     display: grid;
     gap: 12px;
+    /* 表单比弹窗标题和按钮多留一段左右边距，输入框因此更窄、居中。其他弹窗可以沿用同一个变量。 */
+    padding-inline: var(--zj-dialog-form-inset, 24px);
+}
+.editor-form :deep(textarea.task-title-input) {
+    resize: none;
+    min-block-size: 0;
 }
 .task-completed-date {
     margin: 0;

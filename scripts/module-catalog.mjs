@@ -70,7 +70,7 @@ export const moduleCatalog = [
   todos('todo-agenda', '日程列表与搜索', ['TaskAgenda.vue', 'TodoCardGrid.vue', 'TaskDeleteButton.vue'], '共享卡片联测习惯，日程联测今日待办。', {
     parent: 'todos', consumers: ['home-tasks', 'habits'],
   }),
-  todos('todos.editor', '快速录入与编辑', ['TaskCaptureDialog.vue', 'TodoEditorDialog.vue', 'task-editor.ts', 'TaskDates.vue'], '三个入口共用编辑器，保留日期与草稿。', {
+  todos('todos.editor', '快速录入与编辑', ['TodoEditorDialog.vue', 'task-editor.ts', 'TaskDates.vue'], '首页、日历和待办清单共用新增与修改弹窗，保留日期与草稿。', {
     consumers: ['calendar', 'home-tasks'], checks: ['web:calendar', 'web:home-tasks', 'web:todos'],
   }),
   todos('todos.archive', '已完成归档', ['TodoArchiveDialog.vue', 'TodoArchiveDetail.vue', 'TodoArchiveOverview.vue'], '从清单和日历验证分页、详情、恢复及离线归档。存储变更另测两端。', {

@@ -22,7 +22,6 @@ import ProjectBoardView from './ProjectBoard.vue'
 import { conflictNotice, isTodoReorder } from './project-todos-sync'
 import type { ProjectTodosSync } from './project-todos-sync'
 import TaskAgenda from './TaskAgenda.vue'
-import TaskCaptureDialog from './TaskCaptureDialog.vue'
 import TodoEditorDialog from './TodoEditorDialog.vue'
 import TodoArchiveDialog from './TodoArchiveDialog.vue'
 import { inboxProjectId, taskCaptureTitleKeys } from './task-planning'
@@ -114,7 +113,6 @@ function reselectView(event: Event) {
 const todoCalendar = useTemplateRef('todoCalendar')
 const projectBoard = useTemplateRef('projectBoard')
 const taskAgenda = useTemplateRef('taskAgenda')
-const captureDialog = useTemplateRef('captureDialog')
 const editorDialog = useTemplateRef('editorDialog')
 if (props.homeTask) {
     const { projectId, taskId } = props.homeTask
@@ -138,19 +136,19 @@ const createDisabled = computed(() => (view.value === 'habits' ? !habitPlanner.v
 const createButton = useTemplateRef('createButton')
 let openedHomeCapture = false
 watch(
-    [busy, createButton, captureDialog],
+    [busy, createButton, editorDialog],
     () => {
         if (
             openedHomeCapture ||
             props.homeEntry !== 'capture' ||
             busy.value ||
             !createButton.value ||
-            !captureDialog.value
+            !editorDialog.value
         )
             return
         openedHomeCapture = true
         createButton.value.$el.focus()
-        captureDialog.value.show('today')
+        editorDialog.value.show('today')
     },
     { flush: 'post' },
 )
@@ -159,7 +157,7 @@ function createForView() {
     if (!showCreate.value || createDisabled.value) return
     if (view.value === 'projects') editorDialog.value?.newProject()
     else if (view.value === 'habits') habitPlanner.value?.createGoal()
-    else captureDialog.value?.show(view.value)
+    else editorDialog.value?.show(view.value)
 }
 let undoMessageId: number | undefined
 const messageHost = useTemplateRef('messageHost')
@@ -204,7 +202,7 @@ const activeDestinations = computed(() => [
 watch([props.sync.session, () => props.sync.workspace?.current.value], () => {
     archiveOpen.value = false
     if (props.sync.workspace) search.value = ''
-    captureDialog.value?.reset()
+    editorDialog.value?.reset()
     projectRemovalId.value = undefined
     projectRemovalOpen.value = false
     removalOpen.value = false
@@ -319,7 +317,7 @@ async function removeProject() {
             })
         return
     }
-    captureDialog.value?.discardProject(id)
+    editorDialog.value?.discardProject(id)
     if (!closeEarly) await closeConfirmation()
 }
 
@@ -483,7 +481,7 @@ function focusBoard() {
             :loading="loading || syncState.kind === 'checking'"
             :messages="messages"
             :save="saveFromList"
-            @add="captureDialog?.showCalendarDay($event)"
+            @add="editorDialog?.showCalendarDay($event)"
             @open-task="(project, task) => editorDialog?.openTask(project, task)"
         />
         <template v-else>
@@ -555,7 +553,7 @@ function focusBoard() {
                     :busy="busy"
                     :messages="messages"
                     :save="save"
-                    @add="captureDialog?.showProject($event)"
+                    @add="editorDialog?.showProject($event)"
                     @edit="editorDialog?.openProject($event)"
                     @remove="requestProjectRemoval"
                     @open-task="(project, task) => editorDialog?.openTask(project, task)"
@@ -573,13 +571,12 @@ function focusBoard() {
             </div>
         </template>
 
-        <TaskCaptureDialog ref="captureDialog" :busy="busy" :destinations="activeDestinations" :save="save" />
         <TodoArchiveDialog v-model:open="archiveOpen" :sync="sync" :open-external="openExternal" />
         <TodoEditorDialog
             ref="editorDialog"
             :board="board"
             :session="sync.session.value"
-            :active-destinations="activeDestinations"
+            :destinations="activeDestinations"
             :is-local="isLocal"
             :busy="busy"
             :saving="saving"

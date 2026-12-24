@@ -2,115 +2,77 @@
 import { computed } from 'vue'
 import { activeLocale, t } from '../localization'
 import { datePickerLabels } from '../localization/date-picker'
-import { Button, DateTimeField, IconButton, ZhijianIcons } from '../ui'
+import { DateTimeField, IconButton, ZhijianIcons } from '../ui'
 
-const props = defineProps<{ date?: string; disabled?: boolean; habit?: boolean }>()
+// 待办提醒一行显示日期和时间，始终展开；习惯提醒只有时间。`fill` 让时间输入框撑满所在位置，用于与其他字段各占半行。
+const props = defineProps<{ habit?: boolean; disabled?: boolean; fill?: boolean }>()
 const value = defineModel<string>({ default: '' })
-const emit = defineEmits<{ date: [value: string] }>()
+const date = defineModel<string>('date', { default: '' })
 const label = computed(() => t(props.habit ? 'reminders.daily' : 'reminders.time'))
-function today() {
-    const d = new Date()
-    return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
+function clear() {
+    value.value = ''
+    date.value = ''
 }
-function quick(minutes: number) {
-    const d = new Date(Date.now() + minutes * 60_000)
-    const pad = (n: number) => String(n).padStart(2, '0')
-    if (!props.habit) emit('date', [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-'))
-    value.value = pad(d.getHours()) + ':' + pad(d.getMinutes())
-}
-function enable() {
-    if (!props.habit && (!props.date || new Date(props.date + 'T00:00:00').getTime() <= Date.now())) quick(15)
-    else value.value = props.habit ? '21:00' : '09:00'
-}
-const quickable = computed(() => !props.habit && (!props.date || props.date <= today()))
 </script>
 <template>
-    <div class="reminder-field">
-        <!-- 右上角在「设置提醒」与「取消提醒」之间切换，位置固定；下方内容展开或收起。 -->
-        <div class="reminder-head">
-            <Button v-if="!value" variant="ghost" size="sm" :disabled="disabled" @click="enable">
-                <template #icon><ZhijianIcons.AlarmClockIcon class="zj-icon" /></template
-                >{{ t(habit ? 'reminders.daily' : 'reminders.set') }}
-            </Button>
-            <IconButton
-                v-else
-                :label="t('reminders.clear')"
-                :icon="ZhijianIcons.CloseIcon"
-                :disabled="disabled"
-                variant="ghost"
-                size="sm"
-                @click="value = ''"
-            />
-        </div>
-        <div class="reminder-body" :class="{ 'is-open': value }" :inert="value ? undefined : true">
-            <DateTimeField
-                v-model="value"
-                class="reminder-time"
-                type="time"
-                :label="label"
-                :readonly="disabled"
-                :picker-label="t('datePicker.choose', { label })"
-                :picker-labels="datePickerLabels"
-                :picker-locale="activeLocale"
-            />
-            <div v-if="quickable" class="reminder-quick">
-                <Button
-                    v-for="minutes in [15, 30, 60]"
-                    :key="minutes"
-                    size="sm"
-                    :disabled="disabled"
-                    @click="quick(minutes)"
-                    >{{ t('reminders.after', { minutes }) }}</Button
-                >
-            </div>
-        </div>
+    <div class="reminder-field" :class="{ 'is-fill': fill }">
+        <DateTimeField
+            v-if="!habit"
+            v-model="date"
+            class="reminder-date"
+            :label="t('reminders.date')"
+            :readonly="disabled"
+            :picker-label="t('datePicker.choose', { label: t('reminders.date') })"
+            :picker-labels="datePickerLabels"
+            :picker-locale="activeLocale"
+        />
+        <DateTimeField
+            v-model="value"
+            class="reminder-time"
+            type="time"
+            :label="label"
+            :readonly="disabled"
+            :picker-label="t('datePicker.choose', { label })"
+            :picker-labels="datePickerLabels"
+            :picker-locale="activeLocale"
+        />
+        <!-- 取消按钮紧跟时间，始终显示，没有提醒时不可用；日期、时间和它整体居中。 -->
+        <IconButton
+            class="reminder-clear"
+            :label="t('reminders.clear')"
+            :icon="ZhijianIcons.CloseIcon"
+            :disabled="disabled || !value"
+            variant="ghost"
+            size="sm"
+            @click="clear"
+        />
     </div>
 </template>
 <style scoped>
 .reminder-field {
-    display: grid;
-    gap: 6px;
-}
-.reminder-head {
+    position: relative;
     display: flex;
-    justify-content: flex-end;
-    min-block-size: 26px;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: start;
+    gap: 8px;
 }
-.reminder-body {
-    display: grid;
-    justify-items: center;
-    gap: 7px;
+.reminder-field .reminder-time + .reminder-clear {
+    margin-inline-start: -3px;
 }
-.reminder-body:not(.is-open) {
-    display: none;
+.reminder-date {
+    inline-size: min(12rem, 100%);
 }
 .reminder-time {
     inline-size: min(11rem, 100%);
 }
-.reminder-quick {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 7px;
+/* `reminder-time` 落在输入框上，撑满的是它的字段容器。 */
+.is-fill :deep(.zj-field) {
+    flex: 1 1 0;
 }
-/* 与 Disclosure 相同的做法：高度在 0 与 auto 之间过渡，弹窗随之平滑改变高度。 */
-@media (prefers-reduced-motion: no-preference) {
-    @supports (interpolate-size: allow-keywords) {
-        .reminder-body,
-        .reminder-body:not(.is-open) {
-            display: grid;
-            interpolate-size: allow-keywords;
-            block-size: 0;
-            overflow: clip;
-            opacity: 0;
-            transition:
-                block-size var(--zj-motion-enter, 180ms) ease-out,
-                opacity var(--zj-motion-fast, 140ms);
-        }
-        .reminder-body.is-open {
-            block-size: auto;
-            opacity: 1;
-        }
-    }
+/* 与输入框（而不是上方的标签）上下居中对齐。 */
+.reminder-field .reminder-clear {
+    align-self: flex-end;
+    margin-block-end: calc((var(--zj-control-height, 34px) - var(--zj-control-height-sm, 28px)) / 2);
 }
 </style>

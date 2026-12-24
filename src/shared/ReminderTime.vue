@@ -1,12 +1,20 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue'
 import { ZhijianIcons } from '../ui'
-import { t } from '../localization'
+import { activeLocale, t } from '../localization'
 import { reminderKey } from './reminders'
 
 const props = defineProps<{ id: string; habit?: boolean; placeholder?: boolean }>()
 const reminders = inject(reminderKey, undefined)
-const time = computed(() => reminders?.time(props.habit ? 'habit' : 'task', props.id))
+const kind = computed(() => (props.habit ? 'habit' : 'task'))
+const time = computed(() => reminders?.time(kind.value, props.id))
+/** 提醒日期与待办日期不同时，在时间前标出日期，避免被当成待办当天的提醒。 */
+const day = computed(() => {
+    const date = props.habit ? '' : (reminders?.date('task', props.id) ?? '')
+    return /^\d{4}-\d{2}-\d{2}$/.test(date)
+        ? new Date(date + 'T00:00:00').toLocaleDateString(activeLocale.value, { month: 'numeric', day: 'numeric' })
+        : ''
+})
 </script>
 <template>
     <span
@@ -16,7 +24,7 @@ const time = computed(() => reminders?.time(props.habit ? 'habit' : 'task', prop
         :title="placeholder || !time ? undefined : t('reminders.time')"
         :aria-hidden="placeholder || !time ? 'true' : undefined"
     >
-        <ZhijianIcons.AlarmClockIcon class="zj-icon" aria-hidden="true" />{{ time || '00:00' }}
+        <ZhijianIcons.AlarmClockIcon class="zj-icon" aria-hidden="true" />{{ day }}{{ time || '00:00' }}
     </span>
 </template>
 <style scoped>

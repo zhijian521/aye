@@ -123,11 +123,11 @@
 ## todos.editor · 快速录入与编辑
 
 - [docs/modules/todos.md#首页快录](todos.md#首页快录)
-- 入口 · [src/features/project-todos/TaskCaptureDialog.vue](../../src/features/project-todos/TaskCaptureDialog.vue) · [src/features/project-todos/TodoEditorDialog.vue](../../src/features/project-todos/TodoEditorDialog.vue) · [src/features/project-todos/task-editor.ts](../../src/features/project-todos/task-editor.ts) · [src/features/project-todos/TaskDates.vue](../../src/features/project-todos/TaskDates.vue)
+- 入口 · [src/features/project-todos/TodoEditorDialog.vue](../../src/features/project-todos/TodoEditorDialog.vue) · [src/features/project-todos/task-editor.ts](../../src/features/project-todos/task-editor.ts) · [src/features/project-todos/TaskDates.vue](../../src/features/project-todos/TaskDates.vue)
 - 快测 · `@todos.editor`
 - 指定模块验证 · `web:calendar`、`web:home-tasks`、`web:todos`
 - 关联模块 · calendar、home-tasks
-- 三个入口共用编辑器，保留日期与草稿。
+- 首页、日历和待办清单共用新增与修改弹窗，保留日期与草稿。
 
 ## todos.archive · 已完成归档
 

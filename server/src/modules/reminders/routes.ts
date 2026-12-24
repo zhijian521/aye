@@ -27,7 +27,7 @@ const rule = z
                 ? !r.target && (r.repeat === 'once') === !!r.date
                 : !!r.target &&
                   !r.name &&
-                  !r.date &&
+                  (r.kind === 'task' || !r.date) &&
                   !r.lead &&
                   r.zone === 'local' &&
                   r.repeat === (r.kind === 'task' ? 'once' : 'daily')),

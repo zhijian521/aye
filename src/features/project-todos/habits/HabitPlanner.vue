@@ -3,7 +3,7 @@ import { reminderKey } from '../../../shared/reminders'
 import ReminderField from '../../../shared/ReminderField.vue'
 import { createProjectTodoId } from '../local-project-todos'
 import { t } from '../../../localization'
-import { computed, inject, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, useId, useTemplateRef, watch } from 'vue'
 
 import {
     Button,
@@ -14,6 +14,7 @@ import {
     InlineNotice,
     LoadingState,
     SelectField,
+    TextareaField,
     TextField,
 } from '../../../ui'
 import TodoCardGrid from '../TodoCardGrid.vue'
@@ -40,6 +41,7 @@ const edit = ref<
     | { kind: 'record'; habit: Habit }
 >()
 const quantity = ref('')
+const formId = useId()
 const dialogError = ref('')
 const removalOpen = ref(false)
 const removalError = ref('')
@@ -61,7 +63,7 @@ const dialogTitle = computed(() =>
     edit.value?.kind === 'record'
         ? t('habits.recordDuration')
         : edit.value?.original
-          ? t('habits.edit')
+          ? t('habits.modify')
           : t('habits.add'),
 )
 let timer: ReturnType<typeof setInterval>
@@ -179,6 +181,8 @@ async function removeHabit() {
 async function submit() {
     const draft = edit.value
     if (!draft || busy.value) return
+    // 名称是两行文本框，回车可以换行；保存时去掉首尾空白，只有空白时不能保存。
+    if (draft.kind === 'goal' && !draft.goal.title.trim()) return
     const amount = Number(quantity.value)
     const max = draft.kind === 'record' ? 1440 : 9999
     if (!/^\d+$/.test(quantity.value) || amount < 1 || amount > max) {
@@ -195,7 +199,7 @@ async function submit() {
             open.value = false
         return
     }
-    const goal = { ...draft.goal, target: amount }
+    const goal = { ...draft.goal, title: draft.goal.title.trim(), target: amount }
     const { original } = draft
     const id = original?.id || createProjectTodoId()
     const requested = reminder.value
@@ -256,22 +260,41 @@ async function submit() {
         :description="edit.kind === 'record' ? edit.habit.title : undefined"
         :dismissible="!busy"
     >
-        <form class="habit-form" @submit.prevent="submit">
+        <form
+            :id="formId"
+            class="habit-form"
+            @submit.prevent="submit"
+            @keydown.ctrl.enter.prevent="submit"
+            @keydown.meta.enter.prevent="submit"
+        >
+            <!-- 名称与待办标题一样固定两行，不可拖动；每日提醒与周期目标各占半行。 -->
             <template v-if="edit.kind === 'goal'">
-                <TextField v-model="edit.goal.title" :label="t('habits.name')" maxlength="80" autofocus required />
-                <div v-if="!edit.original" class="habit-goal-fields">
+                <TextareaField
+                    v-model="edit.goal.title"
+                    class="habit-title-input"
+                    :label="t('habits.name')"
+                    :rows="2"
+                    maxlength="80"
+                    autofocus
+                    required
+                />
+                <div v-if="!edit.original" class="habit-field-pair">
                     <SelectField v-model="edit.goal.period" :label="t('habits.period')" :options="periods" />
                     <SelectField v-model="edit.goal.unit" :label="t('habits.unit')" :options="units" />
                 </div>
-                <TextField
-                    v-model="quantity"
-                    :label="t('habits.target', { unit: habitUnitLabel(edit.goal.unit) })"
-                    inputmode="numeric"
-                    maxlength="4"
-                    required
-                />
-                <ReminderField v-if="reminders" v-model="reminder" habit :disabled="busy" />
-                <Checkbox v-if="edit.original" v-model="edit.goal.paused" :label="t('habits.pause')" />
+                <div class="habit-field-pair">
+                    <TextField
+                        v-model="quantity"
+                        :label="t('habits.target', { unit: habitUnitLabel(edit.goal.unit) })"
+                        inputmode="numeric"
+                        maxlength="4"
+                        required
+                    />
+                    <ReminderField v-if="reminders" v-model="reminder" habit fill :disabled="busy" />
+                </div>
+                <div v-if="edit.original" class="habit-pause">
+                    <Checkbox v-model="edit.goal.paused" :label="t('habits.pause')" />
+                </div>
             </template>
             <TextField
                 v-else
@@ -283,25 +306,31 @@ async function submit() {
                 required
             />
             <InlineNotice v-if="dialogError" role="alert" tone="warning">{{ dialogError }}</InlineNotice>
+        </form>
+        <template #footer>
             <div class="habit-form-actions">
                 <Button
                     v-if="removalTarget"
                     class="habit-remove-action"
-                    size="sm"
                     variant="ghost"
                     aria-haspopup="dialog"
                     :disabled="busy"
                     @click="requestRemoval"
                     >{{ t('habits.delete') }}</Button
                 >
-                <Button class="habit-cancel-action" size="sm" :disabled="busy" @click="open = false">{{
+                <Button class="habit-cancel-action" :disabled="busy" @click="open = false">{{
                     t('common.cancel')
                 }}</Button>
-                <Button size="sm" variant="primary" type="submit" :aria-disabled="busy">{{
-                    edit.kind === 'record' ? t('habits.saveRecord') : t('habits.saveHabit')
-                }}</Button>
+                <Button
+                    variant="primary"
+                    type="submit"
+                    :form="formId"
+                    :disabled="edit.kind === 'goal' && !edit.goal.title.trim()"
+                    :aria-disabled="busy"
+                    >{{ t('common.save') }}</Button
+                >
             </div>
-        </form>
+        </template>
     </Dialog>
     <ConfirmDialog
         :close-label="t('common.closeDialog')"
@@ -336,11 +365,24 @@ async function submit() {
 .habit-form {
     display: grid;
     gap: 12px;
+    /* 与待办弹窗相同：表单比弹窗标题和按钮多留一段左右边距。 */
+    padding-inline: var(--zj-dialog-form-inset, 24px);
 }
-.habit-goal-fields {
+.habit-form :deep(textarea.habit-title-input) {
+    resize: none;
+    min-block-size: 0;
+}
+.habit-field-pair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+    align-items: start;
+}
+.habit-field-pair > * {
+    min-inline-size: 0;
+}
+.habit-pause {
+    font-size: var(--zj-text-control, 13px);
 }
 .habit-form-actions {
     display: flex;
@@ -352,5 +394,8 @@ async function submit() {
 }
 .habit-cancel-action {
     margin-inline-start: auto;
+}
+.habit-form-actions button[aria-disabled='true'] {
+    opacity: 0.5;
 }
 </style>

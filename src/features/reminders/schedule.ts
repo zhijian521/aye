@@ -29,7 +29,7 @@ export function validRule(r: ReminderRule) {
         typeof r.target === 'string' &&
         r.target.length <= 100 &&
         ['alarm', 'task', 'habit'].includes(r.kind) &&
-        (r.kind === 'alarm' ? !r.target : !!r.target && !r.name && !r.date && r.zone === 'local' && !r.lead) &&
+        (r.kind === 'alarm' ? !r.target : !!r.target && !r.name && r.zone === 'local' && !r.lead) &&
         (r.kind !== 'task' || r.repeat === 'once') &&
         (r.kind !== 'habit' || r.repeat === 'daily') &&
         typeof r.enabled === 'boolean' &&
@@ -44,7 +44,11 @@ export function validRule(r: ReminderRule) {
         validTime(r.time) &&
         ['once', 'hourly', 'daily', 'weekly'].includes(r.repeat) &&
         typeof r.date === 'string' &&
-        (r.kind === 'alarm' && r.repeat === 'once' ? validDay(r.date) : !r.date) &&
+        (r.kind === 'task'
+            ? r.date === '' || validDay(r.date)
+            : r.kind === 'alarm' && r.repeat === 'once'
+              ? validDay(r.date)
+              : !r.date) &&
         Array.isArray(r.weekdays) &&
         (r.repeat === 'weekly'
             ? !!r.weekdays.length &&
@@ -64,13 +68,18 @@ export function validRules(rules: ReminderRule[]) {
     )
 }
 
+/** 待办提醒默认跟随待办日期，单独设置过日期时以设置为准；其余规则取业务记录或规则自身的日期。 */
+export function reminderDate(r: ReminderRule, source?: ReminderSource) {
+    return r.kind === 'task' && r.date ? r.date : (source?.date ?? undefined)
+}
+
 export function occurrence(r: ReminderRule, after: number, source?: ReminderSource) {
     if (!r.enabled || (r.kind !== 'alarm' && (!source || source.inactive))) return
     const beijing = r.zone === 'beijing'
     const first = Math.max(after + r.lead * minute, r.start)
     const moment = (day: string) => Date.parse(day + 'T' + r.time + ':00' + (beijing ? '+08:00' : ''))
     if (r.repeat === 'once') {
-        const date = source?.date ?? r.date
+        const date = reminderDate(r, source) ?? r.date
         if (!date) return
         const at = moment(date)
         return at >= first ? at - r.lead * minute : undefined
@@ -98,7 +107,7 @@ export interface Delivery {
 }
 export function nextDelivery(rule: ReminderRule, now: number, last?: Delivery, source?: ReminderSource) {
     if (!rule.enabled || source?.inactive || (rule.kind !== 'alarm' && !source)) return
-    if (last && last.date !== (source?.date ?? undefined)) last = undefined
+    if (last && last.date !== (reminderDate(rule, source) ?? undefined)) last = undefined
     if (last?.snooze && last.snooze >= now - grace) return last.snooze
     // 休眠后每个规则最多补发最近一场。提前提醒窗口内首次添加时立即提醒。
     const from = Math.max(now - Math.max(grace, rule.lead * minute), (last?.at ?? -1) + 1)

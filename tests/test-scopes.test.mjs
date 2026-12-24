@@ -410,7 +410,7 @@ test('expands shared task and note data to the consumers and both sides of the A
     assert.equal(agenda.source, true)
     assert.equal(agenda.server || agenda.windows || agenda.package, false)
     assert.deepEqual(selectChecks(['src/features/project-todos/TodoCardGrid.vue']).web, ['habits', 'todo-agenda'])
-    for (const sharedForm of ['TaskCaptureDialog.vue', 'TodoEditorDialog.vue']) {
+    for (const sharedForm of ['TodoEditorDialog.vue']) {
         assert.deepEqual(selectChecks([`src/features/project-todos/${sharedForm}`]).web, [
             'calendar',
             'home-tasks',

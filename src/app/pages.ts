@@ -40,7 +40,7 @@ import { createNotesWorkspace } from '../features/notes/notes-workspace'
 import { readNoteExcerpts } from '../features/notes/notes-storage'
 import type { HabitSync } from '../features/project-todos/habits/habit-sync'
 import type { ProjectTodosSync } from '../features/project-todos/project-todos-sync'
-import TaskCaptureDialog from '../features/project-todos/TaskCaptureDialog.vue'
+import TodoEditorDialog from '../features/project-todos/TodoEditorDialog.vue'
 import WorkbenchDashboard from '../features/workbench/WorkbenchDashboard.vue'
 import type { HomeLauncher, HomeTask } from '../features/workbench/home'
 import { useTodayTasks } from '../features/project-todos/use-today-tasks'
@@ -689,7 +689,7 @@ export function createWorkspacePages({
     const activityDay = ref('')
     const todoHomeEntry = ref<'today' | 'capture'>()
     const homeTask = ref<HomeTask>()
-    const homeCapture = shallowRef<InstanceType<typeof TaskCaptureDialog> | null>(null)
+    const homeCapture = shallowRef<InstanceType<typeof TodoEditorDialog> | null>(null)
     watch(
         account.sessionId,
         () => {
@@ -1034,7 +1034,7 @@ export function createWorkspacePages({
                     },
                     {
                         taskCapture: () => [
-                            h(TaskCaptureDialog, {
+                            h(TodoEditorDialog, {
                                 ref: homeCapture,
                                 busy: homeTasks.busy.value,
                                 destinations: homeTasks.destinations.value,

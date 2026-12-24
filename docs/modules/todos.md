@@ -4,7 +4,7 @@
 
 | 维护入口 | 位置 |
 | --- | --- |
-| 页面和公共表单 | [待办页面](../../src/features/project-todos/ProjectTodosPage.vue)、[任务快录](../../src/features/project-todos/TaskCaptureDialog.vue)、[任务编辑](../../src/features/project-todos/TodoEditorDialog.vue) |
+| 页面和公共表单 | [待办页面](../../src/features/project-todos/ProjectTodosPage.vue)、[待办弹窗](../../src/features/project-todos/TodoEditorDialog.vue) |
 | 项目板状态和本机存储 | [项目板状态](../../src/features/project-todos/use-project-board.ts)、[本机命令](../../src/features/project-todos/local-project-todos.ts)、[SQLite 工作区](../../src-tauri/src/workspace.rs)、[网页本机存储](../../src/features/project-todos/local-todo-storage.ts)（`aye.project-todos`） |
 | 云端读写 | [同步状态](../../src/features/project-todos/project-todos-sync.ts)、[待办接口](../../server/README.md#待办清单)、[共用命令样例](../../server/tests/fixtures/project-todo-commands.json) |
 | 已完成归档 | [归档弹窗](../../src/features/project-todos/TodoArchiveDialog.vue)、[独立历史表](../../server/migrations/013_project_todo_archive.sql) |
@@ -28,6 +28,8 @@
 ## 首页快录
 
 「今天待办」卡片标题区的「新增待办」在空列表和有任务时都可见。打开快录后仍停留在首页。保存或取消后焦点回到入口，保存成功后首页按今日待办规则更新列表。检查 1000 × 640 最小窗、键盘顺序和清单冲突时入口不可用。运行 `npm run test:module -- home-tasks todo-agenda` 复查首页与日程联动。
+
+首页、日历和待办清单的新增与修改共用[待办弹窗](../../src/features/project-todos/TodoEditorDialog.vue)，标题只有「新增待办」和「修改待办」。表单依次是两行且不可拖动的标题、「所属项目」与「待办日期」，提醒、说明、清单、链接和排序收在靠右的「更多设置」里，提醒一行显示日期和时间，日期默认与待办日期一致，也可单独设置：新增时收起，修改已有这些内容的待办时自动展开，校验出错时展开到出错的字段。表单左右使用 `--zj-dialog-form-inset` 多留一段边距。回车在标题内换行，Ctrl+回车保存。各入口的草稿、未来 7 天的日期范围、冲突对比和归档只读规则保持不变。改动后运行 `npm run test:module -- todos.editor`。
 
 ## 待办与习惯的同步验收
 

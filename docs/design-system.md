@@ -138,7 +138,7 @@ const sidebarOpen = ref(true)
 
 通知可以在 `action` 之外传入同结构的 `secondaryAction`，例如延后与完成。第二操作仅在有主操作时显示。开启[桌面黑猫](modules/workbench.md#桌面黑猫)时，闹钟改由气泡独立展示，避免重复弹窗。
 
-`Dialog` 是可独立打包的原生模态外壳：通过 `v-model:open` 控制，`title` 提供可访问名称，可选 `description`、`size`（`sm` / `md` / `lg` / `viewport`）。`viewport` 在当前窗口内四周留边并填满可用高度，正文填充标题和页脚之间的区域。尺寸和标题栏样式仅作用于当前弹窗，嵌套的确认框按自身内容布局。默认内容可滚动，`icon` 和 `footer` 可选。阅读场景可使用 `chrome="floating-close"` 隐藏标题栏及页脚，正文从上内边距开始，关闭按钮悬浮在正文右上角；`title` 和 `description` 仍供辅助技术读取。原生模态负责阻止背景交互及管理焦点；用 `autofocus` 指定首次聚焦。关闭按钮的无障碍名称可用 `closeLabel` 覆盖，默认「关闭弹窗」。右上关闭、Esc 和点击遮罩都受 `dismissible` 约束，保存中可禁止意外关闭，保存成功由调用方更新 `open`；原生关闭完成后发出 `closed` 事件。组件不提供业务验证，不访问 Tauri；业务弹窗使用同一外壳，不各自实现遮罩和焦点逻辑。
+`Dialog` 是可独立打包的原生模态外壳：通过 `v-model:open` 控制，`title` 提供可访问名称，可选 `description`、`size`（`sm` / `md` / `lg` / `viewport`）。`viewport` 在当前窗口内四周留边并填满可用高度，正文填充标题和页脚之间的区域。尺寸和标题栏样式仅作用于当前弹窗，嵌套的确认框按自身内容布局。默认内容可滚动，`icon` 和 `footer` 可选。阅读场景可使用 `chrome="floating-close"` 隐藏标题栏及页脚，正文从上内边距开始，关闭按钮悬浮在正文右上角；`title` 和 `description` 仍供辅助技术读取。原生模态负责阻止背景交互及管理焦点；用 `autofocus` 指定首次聚焦。关闭按钮的无障碍名称可用 `closeLabel` 覆盖，默认「关闭弹窗」。右上关闭、Esc 和点击遮罩都受 `dismissible` 约束，保存中可禁止意外关闭，保存成功由调用方更新 `open`；原生关闭完成后发出 `closed` 事件。组件不提供业务验证，不访问 Tauri；业务弹窗使用同一外壳，不各自实现遮罩和焦点逻辑。表单需要比标题和按钮多留左右边距时，在表单上使用 `padding-inline: var(--zj-dialog-form-inset)`（默认 24 px），不逐个弹窗写死数值。
 
 `SurfacePanel` 仅提供 `raised`、`glass` 和 `quiet` 三种材质。默认无角标；`corners`（`true`）保留左上、左下双线角标，`corners="all"` 则显示四角。角标只作装饰，不遮挡操作。
 

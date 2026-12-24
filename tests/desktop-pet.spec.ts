@@ -774,7 +774,7 @@ test('six shortcuts open the existing tools with keyboard focus and a one-time a
     await send('search')
     await expect(page.getByPlaceholder('搜索本机的待办、笔记标题和书签…')).toBeFocused()
     await send('todo')
-    const task = page.getByRole('textbox', { name: '今天的任务标题' })
+    const task = page.getByRole('textbox', { name: '任务标题' })
     await expect(task).toBeFocused()
     await task.fill('原草稿')
     await page.keyboard.press('Escape')

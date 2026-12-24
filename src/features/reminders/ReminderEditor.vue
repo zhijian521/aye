@@ -87,7 +87,8 @@ async function submit() {
         kind: original?.kind || 'alarm',
         target: original?.target || '',
         time: repeat.value === 'hourly' ? '00:' + hourlyMinute.value.padStart(2, '0') : time.value,
-        date: repeat.value === 'once' && !linked ? day.value : '',
+        // 待办提醒单独设置的日期在这里只保留、不修改。
+        date: linked?.kind === 'task' ? (original?.date ?? '') : repeat.value === 'once' && !linked ? day.value : '',
         repeat: repeat.value,
         zone,
         name: name.value.trim(),

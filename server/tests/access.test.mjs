@@ -547,12 +547,21 @@ test('提醒规则按账号隔离，仅凭当前版本写入，拒绝设备状�
         { ...body, rules: [task, { ...task, id: 'duplicate' }] },
         { ...body, rules: [{ ...task, name: '复制标题' }] },
         { ...body, rules: [{ ...task, time: '25:00' }] },
+        { ...body, rules: [{ ...task, date: '2026-02-30' }] },
+        { ...body, rules: [{ ...task, id: 'habit:h1', kind: 'habit', date: '2026-12-27', repeat: 'daily' }] },
     ]) {
         assert.equal((await write(bob, payload)).statusCode, 400)
     }
     assert.deepEqual((await write(alice, { revision: 1, rules: [] })).json(), {
         revision: 2,
         rules: [],
+        conflict: false,
+    })
+    // 待办提醒可以带自己的日期；习惯提醒仍然不能带日期。
+    const dated = { ...task, date: '2026-12-27' }
+    assert.deepEqual((await write(alice, { revision: 2, rules: [dated] })).json(), {
+        revision: 3,
+        rules: [dated],
         conflict: false,
     })
 })

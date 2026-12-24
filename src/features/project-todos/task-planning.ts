@@ -8,7 +8,7 @@ export const inboxProjectId = '00000000-0000-4000-8000-000000000001'
 export const inboxStoredTitle = '收件箱' // 账号服务按保留 ID 与标题校验，不参与界面显示。
 export const taskCaptureTitleKeys = {
     today: 'todos.addTask',
-    upcoming: 'todos.addPlan',
+    upcoming: 'todos.addTask',
     inbox: 'todos.addTask',
 } as const
 export const checklistLimit = 30

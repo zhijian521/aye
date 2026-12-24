@@ -4,7 +4,7 @@ import { activeLocale, t } from '../../localization'
 import { Button, IconButton, SurfacePanel, Switch, ZhijianIcons, vTooltip } from '../../ui'
 import ReminderSymbol from './ReminderSymbol.vue'
 import type { ReminderItem } from './reminders'
-import { clock, dateOf, shift } from './schedule'
+import { clock, dateOf, reminderDate, shift } from './schedule'
 
 const { today } = defineProps<{ item: ReminderItem; kind: ReminderKind | 'game'; now: number; today: string }>()
 const emit = defineEmits<{
@@ -22,7 +22,8 @@ function dateText(at: number) {
 }
 function description({ rule, source, game, at, later }: ReminderItem) {
     const details: string[] = []
-    if (!at && rule.repeat === 'once' && (source?.date || rule.date)) details.push(source?.date || rule.date)
+    const date = reminderDate(rule, source)
+    if (!at && rule.repeat === 'once' && date) details.push(date)
     if (game) details.push(t('reminders.gameStart', { time: rule.time }))
     else if (source) details.push(t(source.kind === 'habit' ? 'reminders.daily' : 'reminders.task'))
     else {
@@ -76,7 +77,7 @@ function resetSwitch(event: Event, saved: boolean) {
                 t('reminders.activity')
             }}</Button>
             <Button
-                v-if="item.source?.move && item.source.date !== shift(today, 1)"
+                v-if="item.source?.move && reminderDate(item.rule, item.source) !== shift(today, 1)"
                 size="sm"
                 variant="ghost"
                 @click="emit('act', 'move')"

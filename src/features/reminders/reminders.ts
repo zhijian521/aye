@@ -2,7 +2,7 @@ import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 import { t } from '../../localization'
 import type { ReminderRule, Repeat } from '../../contracts/reminders'
 import type { ReminderCommands, ReminderSource } from '../../shared/reminders'
-import { clock, dateOf, grace, minute, nextDelivery, occurrence, shift } from './schedule'
+import { clock, dateOf, grace, minute, nextDelivery, occurrence, reminderDate, shift } from './schedule'
 import { sameRule, type ReminderStorage } from './storage'
 
 interface LegacyAlarm {
@@ -79,15 +79,15 @@ export function createReminders({ storage, sources, device, navigate, activity }
     const index = computed(() => new Map(sources.value.map((s) => [s.kind + ':' + s.id, s])))
     const saved = computed(() => new Map(storage.data.value.sent?.map((d) => [d.id, d])))
     const rules = computed(() => storage.data.value.rules)
-    const timeIndex = computed(
-        () => new Map(rules.value.filter((r) => r.enabled).map((r) => [r.kind + ':' + r.target, r.time])),
+    const linked = computed(
+        () => new Map(rules.value.filter((r) => r.enabled).map((r) => [r.kind + ':' + r.target, r])),
     )
     const entries = computed(() => {
         const list: ReminderItem[] = []
         for (const rule of rules.value) {
             const source = index.value.get(rule.kind + ':' + rule.target)
-            if (rule.kind !== 'alarm' && (!source || source.inactive || (rule.kind === 'task' && !source.date)))
-                continue
+            const date = reminderDate(rule, source)
+            if (rule.kind !== 'alarm' && (!source || source.inactive || (rule.kind === 'task' && !date))) continue
             const delivery = saved.value.get(rule.id)
             const at = nextDelivery(rule, now.value, delivery, source)
             list.push({
@@ -210,9 +210,10 @@ export function createReminders({ storage, sources, device, navigate, activity }
         await save({ ...item.rule, enabled, start: Date.now() }, item.rule)
     }
 
-    async function link(kind: 'task' | 'habit', target: string, time: string, prior = '') {
+    /** 待办提醒的 `date` 为空表示跟随待办日期；习惯提醒没有日期。 */
+    async function link(kind: 'task' | 'habit', target: string, time: string, prior = '', date = '') {
         const existing = rules.value.find((r) => r.kind === kind && r.target === target)
-        if (existing?.enabled && existing.time === time) return
+        if (existing?.enabled && existing.time === time && existing.date === date) return
         if ((existing?.enabled ? existing.time : '') !== prior) throw new Error(t('syncSettings.listChanged'))
         if (!time) {
             if (existing) await remove({ rule: existing, name: '' })
@@ -225,7 +226,7 @@ export function createReminders({ storage, sources, device, navigate, activity }
                 target,
                 time,
                 name: '',
-                date: '',
+                date: kind === 'task' ? date : '',
                 repeat: kind === 'task' ? 'once' : 'daily',
                 weekdays: [],
                 enabled: true,
@@ -238,7 +239,8 @@ export function createReminders({ storage, sources, device, navigate, activity }
     }
 
     const commands: ReminderCommands = {
-        time: (kind, id) => timeIndex.value.get(kind + ':' + id) ?? '',
+        time: (kind, id) => linked.value.get(kind + ':' + id)?.time ?? '',
+        date: (kind, id) => linked.value.get(kind + ':' + id)?.date ?? '',
         link,
         create: (date) => {
             editor.value = { date }
@@ -289,7 +291,7 @@ export function createReminders({ storage, sources, device, navigate, activity }
                         const source = index.value.get(rule.kind + ':' + rule.target)
                         const at = nextDelivery(rule, now.value, sent.get(rule.id), source)
                         if (at !== item.at || at === undefined || source?.date !== item.source?.date) continue
-                        sent.set(rule.id, { id: rule.id, at, date: source?.date ?? undefined })
+                        sent.set(rule.id, { id: rule.id, at, date: reminderDate(rule, source) })
                         delivered.push(item)
                     }
                     return { ...copy, sent: [...sent.values()] }
@@ -349,6 +351,9 @@ export function createReminders({ storage, sources, device, navigate, activity }
             else if (s && !s.inactive) {
                 const error = action === 'move' ? await s.move?.(shift(dateOf(Date.now()), 1)) : await s.complete()
                 if (error) throw new Error(error)
+                // 待办移到明天后，提醒改为跟随新的待办日期。
+                if (action === 'move' && item.rule.kind === 'task' && item.rule.date)
+                    await save({ ...item.rule, date: '' }, item.rule)
             }
             issue.value = ''
             return true

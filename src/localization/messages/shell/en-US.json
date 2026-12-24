@@ -77,7 +77,6 @@
     "shell.myAccount": "My account: {name}",
     "shell.pageFailed": "Could not load the page",
     "shell.pageRetry": "Return to the workbench or reopen Aye to try again.",
-    "shell.profile": "Personal workbench · Account profile",
     "shell.signIn": "Sign in",
     "sync.actionLabel": "{status}, {action}",
     "sync.bookmarkConflict": "Review bookmarks",

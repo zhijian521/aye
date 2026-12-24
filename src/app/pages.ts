@@ -107,7 +107,7 @@ const homeItem = {
     get label() {
         return t('nav.home')
     },
-    icon: ZhijianIcons.HomeIcon,
+    icon: () => h(ZhijianIcons.HomeIcon, { class: 'workspace-home-icon' }),
 }
 const agentSettings = {
     id: 'agent',
@@ -919,7 +919,7 @@ export function createWorkspacePages({
             get label() {
                 return homeItem.label
             },
-            icon: homeItem.icon,
+            icon: ZhijianIcons.HomeIcon,
             entry: 'rail',
             get entryLabel() {
                 return t('nav.workbench')
@@ -933,11 +933,12 @@ export function createWorkspacePages({
                     return t('nav.workbenchNav')
                 },
                 groups: [
+                    { items: [homeItem] },
                     {
                         get label() {
                             return t('nav.schedule')
                         },
-                        items: [homeItem, calendarItem, projectListItem, reminderItem],
+                        items: [calendarItem, projectListItem, reminderItem],
                     },
                     {
                         get label() {

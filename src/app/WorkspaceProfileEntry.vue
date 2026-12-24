@@ -5,11 +5,11 @@ import { t } from '../localization'
 import { ProfileHeader } from '../ui'
 import userAvatar from './user-avatar.png'
 
-const props = defineProps<{ user?: { nickname: string; avatar: string | null }; compact?: boolean }>()
+const props = defineProps<{ user?: { username: string; nickname: string; avatar: string | null }; compact?: boolean }>()
 const emit = defineEmits<{ activate: [] }>()
 const name = computed(() => props.user?.nickname ?? t('shell.localProfile'))
 const label = computed(() => (props.user ? t('shell.myAccount', { name: name.value }) : t('shell.signIn')))
-const description = computed(() => (props.compact ? undefined : t(props.user ? 'shell.profile' : 'shell.guest')))
+const username = computed(() => (props.user ? `@${props.user.username}` : undefined))
 </script>
 
 <template>
@@ -18,12 +18,13 @@ const description = computed(() => (props.compact ? undefined : t(props.user ? '
         class="profile-entry"
         :class="{ 'compact zj-enter': compact }"
         :aria-label="label"
+        :title="username"
         @click="emit('activate')"
     >
         <ProfileHeader
             :name="name"
             :avatar="user?.avatar ?? userAvatar"
-            :description="description"
+            :description="compact ? undefined : (username ?? t('shell.guest'))"
             :compact="compact"
         />
     </button>

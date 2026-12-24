@@ -77,7 +77,6 @@
     "shell.myAccount": "我的账号：{name}",
     "shell.pageFailed": "页面加载失败",
     "shell.pageRetry": "请返回工作台，或重新打开 Aye 后再试。",
-    "shell.profile": "个人工作台 · 账号资料",
     "shell.signIn": "账号登录",
     "sync.actionLabel": "{status}，{action}",
     "sync.bookmarkConflict": "书签待确认",

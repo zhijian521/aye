@@ -214,7 +214,7 @@ test(
         await page.emulateMedia({ reducedMotion: 'reduce' })
         const avatar =
             'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM401EOAAPvAcwYNtoKAAAAAElFTkSuQmCC'
-        const user = { id: 'admin', username: 'owner', nickname: '工作台管理员', role: 'admin', avatar }
+        const user = { id: 'admin', username: 'workbench_owner_2026', nickname: '工作台管理员', role: 'admin', avatar }
         await page.route('**/api/v1/login', (route) => route.fulfill({ json: { token: 'a'.repeat(43), user } }))
         await page.route('**/api/v1/admin/users?**', (route) => route.fulfill({ json: { items: [], more: false } }))
         await page.goto('/')
@@ -242,7 +242,8 @@ test(
         await rail(page).getByRole('button', { name: '管理中心', exact: true }).press('Enter')
         const sidebar = page.locator('.workspace > .shell-window > .shell-sidebar')
         await expect(sidebar.getByRole('navigation', { name: '管理中心二级导航', exact: true })).toBeVisible()
-        await expect(sidebar.getByRole('button', label)).toHaveText(`${user.nickname}个人工作台 · 账号资料`)
+        await expect(sidebar.getByRole('button', label)).toHaveText(`${user.nickname}@${user.username}`)
+        await expect(sidebar.getByRole('button', label)).toHaveAttribute('title', `@${user.username}`)
         await expect(sidebar.getByRole('button', label).locator('img')).toHaveAttribute('src', avatar)
 
         await collapse.press('Enter')

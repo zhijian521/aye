@@ -156,22 +156,24 @@ test(
         await page.goto('/')
         const long = '闹钟提醒，从梦幻助手提出来，放到首页'
         const short = '领取快递包裹'
-        const plain = '整理书签'
+        const plain = '整理书签并检查工作台快捷入口在不同窗口宽度下的显示效果'
         await addTodayTask(page, long, '18:00')
         await addTodayTask(page, short, '19:30')
         await addTodayTask(page, plain)
         const item = (title: string) => page.locator('.task-item').filter({ hasText: title })
         await expect(item(long).getByRole('checkbox', { name: long, exact: true })).toBeVisible()
         await page.evaluate(() => document.fonts.ready)
-        // 每条待办右侧都是时间在上、分类在下，沿同一竖轴居中；没有时间的行用不可见的标签占位。
-        // 各行右边缘对齐，不随宽度改为同排。
+        // 有提醒时上下排列，无提醒时分类与标题垂直居中，保留同样的列宽。
         const layout = (title: string) =>
             item(title).evaluate((row) => {
                 const time = row.querySelector('.reminder-time')!.getBoundingClientRect()
                 const project = row.querySelector('.project-name')!.getBoundingClientRect()
+                const text = row.querySelector('.checkbox-field > span:last-child')!.getBoundingClientRect()
                 return {
                     stacked: time.bottom <= project.top,
                     centered: Math.abs(time.left + time.right - (project.left + project.right)) < 1,
+                    offset: Math.abs(project.top + project.bottom - text.top - text.bottom) / 2,
+                    height: row.getBoundingClientRect().height,
                     top: row.getBoundingClientRect().top,
                     right: project.right,
                 }
@@ -179,39 +181,34 @@ test(
         const label = (title: string) => item(title).locator('.checkbox-field > span:last-child')
         const wide = { width: 1440, height: 900 }
         let compared = 0
-        for (const viewport of [wide, standardViewport, compactViewport]) {
+        for (const viewport of [wide, standardViewport, compactViewport, minimumViewport]) {
             await page.setViewportSize(viewport)
-            for (const title of [long, short, plain]) {
+            for (const title of [long, short]) {
                 await expect.poll(async () => (await layout(title)).stacked).toBe(true)
                 expect((await layout(title)).centered).toBe(true)
             }
             // 并排时两条待办各占一列，只有上下排列的行才要求右边缘对齐。
             const first = await layout(long)
             const second = await layout(short)
+            const untimed = await layout(plain)
+            expect(untimed.offset).toBeLessThan(1)
+            expect(untimed.height).toBeCloseTo(first.height, 0)
+            expect(untimed.right).toBeCloseTo(first.right, 0)
             if (Math.abs(first.top - second.top) > 1) {
                 expect(Math.abs(first.right - second.right)).toBeLessThan(1)
                 compared++
             }
-            expect(await label(short).evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+            // 最小窗口的行高为 14.95px，字形的滚动高度可能多出 1px。
+            const shortLines = await label(short).evaluate(
+                (el) => el.scrollHeight / parseFloat(getComputedStyle(el).lineHeight),
+            )
+            expect(shortLines).toBeCloseTo(1, 0)
         }
         expect(compared).toBeGreaterThan(0)
         await page.setViewportSize(wide)
         await expect(item(plain).getByRole('checkbox', { name: plain, exact: true })).toBeVisible()
-        // 没有时间的行只放不可见的占位标签；各行的分类到行顶的距离相同、行高相同，上下两条待办的分类因此左右、上下都对齐。
         expect(await item(plain).locator('.reminder-time:not(.is-empty)')).toHaveCount(0)
-        const marks = await Promise.all(
-            [long, short, plain].map((title) =>
-                item(title).evaluate((row) => {
-                    const rowBox = row.getBoundingClientRect()
-                    const project = row.querySelector('.project-name')!.getBoundingClientRect()
-                    return { height: rowBox.height, top: project.top - rowBox.top }
-                }),
-            ),
-        )
-        for (const mark of marks) {
-            expect(mark.height).toBeCloseTo(marks[0].height, 0)
-            expect(mark.top).toBeCloseTo(marks[0].top, 0)
-        }
+        expect((await label(plain).boundingBox())!.height).toBeGreaterThan((await label(short).boundingBox())!.height)
 
         // 日历的日格空间小，不显示时间标签；仍然可以从标题打开任务。
         await nav(page, '日历').press('Enter')
@@ -267,7 +264,7 @@ test(
 )
 
 test(
-    'today summary has equal visible insets in both sidebars and the keyboard flyout',
+    'workbench navigation and today summary share equal visible insets in sidebars and the keyboard flyout',
     { tag: ['@reminders', '@shell'] },
     async ({ page }) => {
         await useDesktopShell(page)
@@ -287,14 +284,27 @@ test(
             if (size === minimumViewport) await primary.press('ArrowRight')
             await expect(summary).toBeInViewport({ ratio: 1 })
             const gaps = await summary.evaluate((el) => {
+                const menu = el.closest('.workspace-sidebar')!
                 const card = el.getBoundingClientRect()
+                const nav = menu.querySelector('.sidebar-nav')!.getBoundingClientRect()
+                const home = menu.querySelector('.nav-item')!.getBoundingClientRect()
                 const flyout = el.closest('.rail-flyout')
                 const frame = (flyout ?? el.closest('.shell-window')!).getBoundingClientRect()
                 const end = flyout ? frame.right : document.querySelector('.shell-main')!.getBoundingClientRect().left
-                return [card.left - frame.left, end - card.right, frame.bottom - card.bottom]
+                return {
+                    edges: [
+                        card.left - frame.left,
+                        end - card.right,
+                        frame.bottom - card.bottom,
+                        nav.left - frame.left,
+                        end - nav.right,
+                    ],
+                    homeOffset: Math.abs(home.left - frame.left - (end - home.right)),
+                }
             })
-            expect(Math.min(...gaps)).toBeGreaterThan(0)
-            expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1)
+            expect(Math.min(...gaps.edges)).toBeGreaterThan(0)
+            expect(Math.max(...gaps.edges) - Math.min(...gaps.edges)).toBeLessThanOrEqual(1)
+            expect(gaps.homeOffset).toBeLessThanOrEqual(1)
         }
         await next.press('Escape')
         await expect(primary).toBeFocused()

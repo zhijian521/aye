@@ -32,13 +32,11 @@ body {
     min-height: 190px;
 }
 .workspace-sidebar-frame {
-    --sidebar-start: 21px;
-    --sidebar-end: 19px;
-    --footer-inset: 20px;
+    --sidebar-inset: 20px;
     display: flex;
     flex-direction: column;
     min-block-size: 100%;
-    padding: 22px var(--sidebar-end) 0 var(--sidebar-start);
+    padding: 22px var(--sidebar-inset) 0;
 }
 .workspace-sidebar-profile {
     flex: none;
@@ -61,15 +59,10 @@ body {
     row-gap: 16px;
 }
 .workspace-sidebar-frame > .has-footer {
-    padding-block-end: var(--footer-inset);
-}
-/* 右侧可见留白还包含正文面板的内缩，浮层沿用自己的内边距。 */
-.workspace-sidebar-frame > .has-footer > .sidebar-nav + * {
-    margin-inline: calc(var(--footer-inset) - var(--sidebar-start))
-        calc(var(--footer-inset) - var(--sidebar-end) - var(--web-content-inset, var(--zj-shell-content-inset, 12px)));
+    padding-block-end: var(--sidebar-inset);
 }
 .workspace-sidebar.has-shortcuts {
-    margin-inline: -9px -7px;
+    margin-inline: -8px;
     grid-template-rows: auto auto minmax(0, 1fr);
 }
 .workspace-sidebar-title {
@@ -224,9 +217,7 @@ body {
         padding-inline: 4px;
     }
     .workspace-sidebar-frame {
-        --sidebar-start: 14px;
-        --sidebar-end: 14px;
-        --footer-inset: 14px;
+        --sidebar-inset: 14px;
     }
     .workspace-sidebar.has-shortcuts {
         margin-inline: -7px;
@@ -289,6 +280,11 @@ html:has(.workbench.is-desktop) {
 }
 .is-desktop .workspace-sidebar-frame {
     padding-block-start: 20px;
+    /* 正文面板自身的内缩也计入二级菜单右侧的可见留白。 */
+    padding-inline-end: calc(var(--sidebar-inset) - var(--zj-shell-content-inset, 12px));
+}
+.is-desktop .workspace-sidebar-frame .workspace-sidebar.has-shortcuts {
+    margin-inline: calc(14px - var(--sidebar-inset));
 }
 
 .workbench.resizing-sidebar > .workspace > .shell-window.has-content-header,
@@ -300,12 +296,7 @@ html:has(.workbench.is-desktop) {
         --zj-sidebar-width: 188px;
     }
     .is-desktop .workspace-sidebar-frame {
-        --sidebar-start: 13px;
-        --sidebar-end: 13px;
-        --footer-inset: 16px;
-    }
-    .is-desktop .workspace-sidebar-frame .workspace-sidebar.has-shortcuts {
-        margin-inline: -6px;
+        --sidebar-inset: 16px;
     }
 }
 @media (height < 800px) {
@@ -358,7 +349,7 @@ html:has(.workbench.is-desktop) {
 .is-desktop .rail-flyout .group-label {
     margin: 0 0 2px 11px;
 }
-.is-desktop .rail-flyout .nav-item[aria-current]::after {
+.is-desktop .rail-flyout .nav-item[aria-current]:not(:has(.workspace-home-icon))::after {
     content: '';
     flex: none;
     inline-size: 5px;
@@ -402,6 +393,54 @@ html:has(.workbench.is-desktop) {
     .is-desktop .rail-flyout .nav-group + .nav-group {
         margin-top: 3px;
         padding-top: 5px;
+    }
+}
+/* 首页单列在日程上方，沿用导航的选中滑块和首页的主题背景。 */
+.workspace .sidebar-nav .nav-group:has(.workspace-home-icon) {
+    margin-inline: 10px;
+}
+.workspace .sidebar-nav .nav-group:has(.workspace-home-icon) + .nav-group {
+    margin-block-start: 16px;
+    padding-block-start: 0;
+    border: 0;
+    box-shadow: none;
+}
+.workspace .sidebar-nav .nav-item:has(.workspace-home-icon) {
+    isolation: isolate;
+    justify-content: center;
+    height: 40px;
+    padding-inline: 8px;
+    gap: 8px;
+    font-size: var(--zj-text-body);
+    background: var(--zj-panel-quiet-background);
+    border-color: var(--zj-border);
+}
+.workspace .sidebar-nav .workspace-home-icon + .label {
+    flex: 0 1 auto;
+}
+.workspace .sidebar-nav .nav-item:has(.workspace-home-icon)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background-image: var(--aye-home-finish, var(--zj-panel-glass));
+    background-position: right 20%;
+    background-size: auto 120%;
+    background-repeat: no-repeat;
+    mask-image: linear-gradient(to left, black 3%, transparent 35%);
+    opacity: 0.45;
+    transition: opacity var(--zj-motion-fast);
+}
+.workspace .sidebar-nav .nav-item:is([aria-current], :hover, :focus-visible):has(.workspace-home-icon)::before {
+    opacity: 1;
+}
+@media (height < 800px) {
+    .workspace .sidebar-nav .nav-item:has(.workspace-home-icon) {
+        height: 36px;
+    }
+    .workspace .sidebar-nav .nav-group:has(.workspace-home-icon) + .nav-group {
+        margin-block-start: 11px;
     }
 }
 @media (max-height: 700px) {

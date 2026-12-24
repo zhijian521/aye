@@ -190,16 +190,17 @@
     text-decoration: line-through;
     color: var(--zj-ui-muted);
 }
-/* 右侧固定为时间在上、分类在下，各行右边缘对齐；宽度随内容，标题占其余空间。
-   没有时间或已完成的待办用不可见的标签占位，分类因此与有时间的行处于同一位置。 */
+/* 时间在上、分类在下。无时间时占位标签与分类共用一格，只保留列宽。 */
 .task-details {
-    display: flex;
+    display: grid;
     flex: none;
-    flex-direction: column;
-    align-items: center;
+    place-items: center;
     margin-inline-start: auto;
     gap: 2px;
     line-height: 1.2;
+}
+.task-details:has(.reminder-time.is-empty) > * {
+    grid-area: 1 / 1;
 }
 .task-details .reminder-time {
     margin: 0;

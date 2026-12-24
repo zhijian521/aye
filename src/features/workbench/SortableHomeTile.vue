@@ -70,7 +70,6 @@ function guardClick(event: MouseEvent) {
         background-color var(--zj-motion-fast) ease-out;
 }
 .home-tiles:not(.is-sorting) .home-tile :deep(button:is(:hover, :focus-visible) .tile-face) {
-    --tile-motion: translateY(-2px);
     background: var(--zj-select-menu);
     box-shadow: var(--zj-compact-shadow);
 }

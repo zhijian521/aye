@@ -6,15 +6,36 @@ import { useDesktopShell } from './fixtures/workbench'
 
 import type { ProjectBoard, ProjectTask } from '../src/contracts/project-todos'
 
-test('the workbench sidebar keeps schedule pages together and notes apart', { tag: '@home' }, async ({ page }) => {
+test('the workbench keeps Home above Schedule and Records', { tag: ['@home', '@shell'] }, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/')
 
     const groups = navigation(page).locator('.nav-group')
-    await expect(groups).toHaveCount(2)
+    await expect(groups).toHaveCount(3)
+    await expect(groups.first().locator('.group-label')).toHaveCount(0)
+    await expect(groups.first().getByRole('button')).toHaveText(['首页'])
     await expect(groups.locator('.group-label')).toHaveText(['日程', '记录'])
-    await expect(groups.nth(0).locator('.nav-item .label')).toHaveText(['首页', '日历', '待办清单', '闹钟提醒'])
-    await expect(groups.nth(1).locator('.nav-item .label')).toHaveText(['笔记文档'])
+    await expect(groups.nth(1).locator('.nav-item .label')).toHaveText(['日历', '待办清单', '闹钟提醒'])
+    await expect(groups.last().locator('.nav-item .label')).toHaveText(['笔记文档'])
+})
+
+test('Home stays first in the compact workbench flyout', { tag: ['@home', '@shell'] }, async ({ page }) => {
+    await useDesktopShell(page)
+    await page.setViewportSize(minimumViewport)
+    await page.goto('/')
+    const entry = page.getByRole('button', { name: '工作台', exact: true })
+    const first = navigation(page).getByRole('button').first()
+    await entry.press('ArrowDown')
+    await expect(first).toHaveText('首页')
+    await expect(first).toHaveAttribute('aria-current', 'page')
+    await page.keyboard.press('ArrowDown')
+    await expect(navigation(page).getByRole('button', { name: '日历' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(navigation(page)).toBeHidden()
+    await entry.press('ArrowDown')
+    await expect(first).not.toHaveAttribute('aria-current')
+    await first.press('Enter')
+    await expect(home(page)).toBeFocused()
 })
 
 test(
@@ -307,6 +328,24 @@ test(
         await expect(page.getByRole('tooltip')).toHaveText('活动日历')
         await calendar.press('Enter')
         await expect(page.getByRole('region', { name: '活动日历', exact: true })).toBeVisible()
+    },
+)
+
+test(
+    'bookmark and shortcut icons stay in place on hover with motion enabled',
+    { tag: ['@home', '@home.shortcuts', '@bookmarks'] },
+    async ({ page }) => {
+        await page.route('**/api/v1/bookmark-icon?*', (route) => route.abort())
+        await page.goto('/')
+        await addBookmark(page, '参考资料')
+        await page.emulateMedia({ reducedMotion: 'no-preference' })
+        for (const area of [bookmarks(page), home(page).getByRole('list', { name: '快捷入口' })]) {
+            const icon = area.locator('.tile-face').first()
+            const shadow = await icon.evaluate((el) => getComputedStyle(el).boxShadow)
+            await icon.hover()
+            await expect(icon).not.toHaveCSS('box-shadow', shadow)
+            await expect(icon).toHaveCSS('transform', 'none')
+        }
     },
 )
 

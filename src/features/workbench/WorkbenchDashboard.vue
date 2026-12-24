@@ -15,7 +15,7 @@ import { ArrowRightIcon, WorkspaceIcon } from '../../ui/icons'
 import BookmarkCard from './BookmarkCard.vue'
 import HomeComposer from './HomeComposer.vue'
 import HomeTileList from './HomeTileList.vue'
-import NoteCover from './NoteCover.vue'
+import RecentNotes from './RecentNotes.vue'
 import { readShortcuts, saveShortcuts, shortcutLimit, type Engine, type HomeLauncher } from './home'
 
 const composer = useTemplateRef<InstanceType<typeof HomeComposer>>('composer')
@@ -105,7 +105,6 @@ function taskKey(row: { projectId: string; task: ProjectTask }) { return `${row.
 function taskChecked(row: { projectId: string; task: ProjectTask }) { return taskCompletionOverrides.value[taskKey(row)] ?? row.task.completed }
 
 const canCaptureTask = computed(() => !props.loadingTasks && !props.tasksBusy && !props.tasksUnavailable && !props.taskLoadError)
-const noteDateFormat = computed(() => new Intl.DateTimeFormat(activeLocale.value, { month: 'numeric', day: 'numeric' }))
 const todayFormat = computed(() => new Intl.DateTimeFormat(activeLocale.value, { month: 'long', day: 'numeric', weekday: 'long' }))
 const todayLabel = computed(() => todayFormat.value.format(props.now))
 const greeting = computed(() => {
@@ -236,19 +235,7 @@ watch(() => props.session, () => {
           {{ notesError }}
           <template #actions><Button size="sm" @click="retryNotes">{{ t('common.reload') }}</Button></template>
         </InlineNotice>
-        <ul v-else-if="recent.length" class="item-list recent-list">
-          <li v-for="(note, index) in recent" :key="note.id">
-            <button type="button" class="note-action" :title="note.title" @click="emit('openNote', note.id)">
-              <NoteCover :encrypted="excerpts[index]?.encrypted" />
-              <span class="note-copy">
-                <span class="note-top"><span class="item-label">{{ note.title }}</span>
-                  <span class="item-meta">{{ noteDateFormat.format(note.updatedAt) }}</span></span>
-                <span v-if="excerpts[index]?.encrypted" class="item-meta excerpt">{{ t('notes.encrypted') }}</span>
-                <span v-else-if="excerpts[index]?.text" class="item-meta excerpt">{{ excerpts[index].text }}</span>
-              </span>
-            </button>
-          </li>
-        </ul>
+        <RecentNotes v-else-if="recent.length" :recent="recent" :excerpts="excerpts" @open-note="emit('openNote', $event)" />
         <EmptyState v-else class="card-empty" :title="t('home.noNotes')" />
       </SurfacePanel>
 
@@ -311,4 +298,5 @@ watch(() => props.session, () => {
   </div>
 </template>
 
+<style scoped src="./dashboard-list.css"></style>
 <style scoped src="./dashboard.css"></style>

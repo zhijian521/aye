@@ -14,6 +14,7 @@ function area(root, doc) {
 }
 
 const workbench = 'docs/modules/workbench.md'
+const reminders = area('src/features/reminders/', 'docs/modules/reminders.md')
 const home = area('src/features/workbench/', workbench)
 const todos = area('src/features/project-todos/', 'docs/modules/todos.md')
 const calendar = area('src/features/project-todos/calendar/', 'docs/modules/task-dates.md')
@@ -28,16 +29,17 @@ const homeTiles = ['HomeTileList.vue', 'SortableHomeTile.vue', '/src/shared/sort
 const habits = area('src/features/project-todos/habits/', 'docs/modules/habits.md')
 
 export const moduleCatalog = [
-  area('src/features/reminders/', 'docs/modules/reminders.md')('reminders', '工作台闹钟提醒', [
+  reminders('reminders.card', '闹钟卡片', ['ReminderCard.vue', 'ReminderSymbol.vue'], '检查分类、开关焦点、长标题、明暗主题和关联操作。'),
+  reminders('reminders', '工作台闹钟提醒', [
     '', '/src/shared/reminders.ts', '/src/shared/ReminderField.vue', '/src/shared/ReminderTime.vue',
     '/src/contracts/reminders.ts', '/src/app/reminder-sources.ts', '/src/app/reminder-notices.ts',
     '/src/desktop/reminders.ts', '/src-tauri/src/notification.rs', '/server/src/modules/reminders/',
   ], '联测本机时间、改期与完成、习惯达标、旧闹钟迁移、跨页通知和按账号同步。', {
-    files: ['reminders'], level: 3, consumers: ['home-tasks', 'calendar', 'todos.editor', 'habits', 'fantasy.alarm', 'settings.pet', 'account.sync'],
+    files: ['reminders', 'reminder-schedule'], level: 3, consumers: ['home-tasks', 'calendar', 'todos.editor', 'habits', 'fantasy.alarm', 'settings.pet', 'account.sync'],
     checks: ['web:reminders', 'web:fantasy.alarm', 'web:home-tasks', 'web:calendar', 'web:habits', 'web:todos.editor', 'web:settings.pet', 'web:account.sync'],
   }),
-  home('home', '首页', [''], '卡片布局联测各分区与导航。', {
-    consumers: ['home-tasks', 'home-notes', 'bookmarks', 'shell'],
+  home('home', '首页', ['', 'dashboard-list.css'], '卡片布局联测各分区与导航。', {
+    files: ['workbench-home'], consumers: ['home-tasks', 'home-notes', 'bookmarks', 'shell'],
     checks: ['web:home', 'web:home-tasks', 'web:home-notes', 'web:bookmarks', 'web:shell'],
   }),
   home('home.composer', '搜索、对话与工程草稿', ['HomeComposer.vue', 'engines/'], '覆盖本机搜索、引擎、键盘和草稿转交。修改目标页面时加测对应业务。', {
@@ -49,12 +51,13 @@ export const moduleCatalog = [
   home('home-tasks', '今日待办', ['/src/features/project-todos/use-today-tasks.ts'], '改期或完成规则联测待办日程和日历。', {
     parent: 'home', docs: ['docs/modules/todos.md'], consumers: ['todos', 'calendar'],
   }),
-  home('home-notes', '最近笔记', ['NoteCover.vue', '/src/features/notes/notes-workspace.ts'], '目录与同步状态共用，联测笔记。', {
-    parent: 'home', docs: ['docs/modules/notes.md'], consumers: ['notes'], checks: ['web:home-notes', 'web:notes'],
+  home('home-notes.display', '最近笔记展示', ['NoteCover.vue', 'RecentNotes.vue'], '检查封面、加密提示、摘要、键盘与宽窄窗主题。'),
+  home('home-notes', '最近笔记', ['/src/features/notes/notes-workspace.ts'], '目录与同步状态共用，联测笔记。', {
+    parent: 'home', files: ['home-notes'], docs: ['docs/modules/notes.md'], consumers: ['notes'], checks: ['web:home-notes', 'web:notes'],
   }),
   bookmarks('bookmarks', '书签管理', [
     'BookmarkCard.vue', 'BookmarkSiteIcon.vue', 'bookmark-icons.ts', 'bookmark-import.ts', ...homeTiles,
-  ], '图标抓取、云端协议和权限变化联测服务端。', { consumers: ['home', 'server.api'] }),
+  ], '图标抓取、云端协议和权限变化联测服务端。', { files: ['bookmarks'], consumers: ['home', 'server.api'] }),
 
   bookmarks('bookmarks.sync', '书签存储与同步', ['use-bookmarks.ts'],
     '验证多设备同步、容量冲突和账号隔离。', { level: 4, tags: ['bookmarks'], checks: ['web:bookmarks'], consumers: ['account.sync'] }),
@@ -165,7 +168,7 @@ export const moduleCatalog = [
   account('account', '账号与会话', [''], '会话变更覆盖在线功能与管理权限。', { consumers: ['admin', 'todos', 'habits', 'notes', 'bookmarks', 'agent'] }),
   account('account.profile', '个人资料', ['AccountSettings.vue', 'avatar.ts'], '检查保存、取消、头像恢复与失败重试。', { checks: ['web:account'] }),
   account('account.auth', '登录与鉴权', ['AccountDialogs.vue', 'account.ts', 'session.ts'], '公共身份判定联测完整前端、服务端和凭据隔离。', { level: 4, checks: ['web:full', 'server'] }),
-  account('account.service', '服务连接', ['ServiceSettings.vue'], '检查笔记待传提示、旧会话撤销和切换后的迟到响应。', { level: 4, consumers: ['settings'], checks: ['web:account', 'web:settings'] }),
+  account('account.service', '服务连接', ['ServiceSettings.vue'], '检查笔记待传提示、旧会话撤销和切换后的迟到响应。', { files: ['home-sync'], level: 4, consumers: ['settings'], checks: ['web:account', 'web:settings'] }),
   account('account.sync', '数据与同步', ['/src/features/project-todos/WorkspaceSettings.vue', '/src/features/project-todos/ProjectSyncSettings.vue'], '覆盖本机空间、模块开关、暂停、冲突和退出后本地编辑。', {
     docs: ['docs/standards/local-first.md'], consumers: ['todos', 'notes', 'habits', 'bookmarks'],
     checks: ['web:account', 'web:todos', 'web:notes', 'web:habits', 'web:bookmarks'],

@@ -155,7 +155,7 @@ test('illustrations default to Home and respect an explicit background across re
   expect(await page.evaluate(key => localStorage.getItem(key), appearanceKey)).toBeNull()
 })
 
-test('home surfaces, icons and note tools follow light and dark themes', { tag: ['@home', '@notes', '@home.composer'] }, async ({ page }) => {
+test('home surfaces, icons and note tools follow light and dark themes', { tag: ['@home', '@notes', '@home.composer', '@home-notes.display'] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const rail = primaryNav(page)

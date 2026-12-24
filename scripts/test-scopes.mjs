@@ -3,11 +3,14 @@ import { getModule, moduleById, moduleCatalog, moduleTests, selectors } from './
 export { moduleById, moduleCatalog, moduleTests }
 
 const fullChecks = ['web:full', 'server', 'windows']
+const reminderChecks = getModule('reminders').checks
 const rules = [
-  [/^src\/(?:features\/reminders\/|shared\/(?:reminders\.ts|Reminder(?:Field|Time)\.vue)|app\/reminder-(?:notices|sources)\.ts)/, ['web:reminders', 'web:home-tasks', 'web:calendar', 'web:todos.editor', 'web:habits', 'web:fantasy.alarm', 'web:settings.pet', 'web:account.sync']],
+  [/^src\/features\/reminders\/Reminder(?:Card|Symbol)\.vue$/, ['web:reminders.card']],
+  [/^src\/(?:features\/reminders\/(?:schedule|reminders)\.ts|app\/reminder-(?:notices|sources)\.ts|desktop\/reminders\.ts)$|^src-tauri\/src\/notification\.rs$/, [...reminderChecks, 'windows']],
+  [/^src\/(?:features\/reminders\/|shared\/(?:reminders\.ts|Reminder(?:Field|Time)\.vue))/, reminderChecks],
   [/^src\/localization\/messages\/reminders\//, ['web:reminders', 'web:localization']],
   [/^src\/contracts\/reminders\.ts$|^server\/src\/modules\/reminders\//, ['server', 'windows', 'web:reminders', 'web:account.sync']],
-  [/^src\/desktop\/reminders\.ts$|^src-tauri\/src\/notification\.rs$/, ['windows', 'web:reminders']],
+  [/^(?:tests\/reminder-schedule\.spec\.ts|playwright\.reminders\.config\.ts)$/, ['web:reminders']],
   [/^tests\/reminders\.spec\.ts$/, ['web:reminders']],
   [/^src\/shared\/read-attachment\.ts$/, ['web:settings.pet', 'web:agent.composer', 'web:agent.chat', 'windows']],
   [/^(?:pet\.html$|src\/app\/pet\/|src\/(?:desktop|contracts)\/pet\.ts$|src-tauri\/(?:src\/pet\.rs|src\/pet\/.+\.rs|capabilities\/pet-window\.json)$)/, ['web:settings.pet', 'web:shell', 'web:home.composer', 'web:home-tasks', 'web:notes', 'web:agent.composer', 'web:fantasy.alarm', 'web:reminders', 'windows']],
@@ -90,9 +93,9 @@ const rules = [
   [/^tests\/habit-contract\.spec\.ts$/, ['web:habits']],
   [/^tests\/account\.spec\.ts$/, ['web:account', 'web:admin', 'web:settings']],
   [/^tests\/localization\.spec\.ts$/, ['web:full']],
-  [/^tests\/workbench-home\.spec\.ts$/, ['web:account.service', 'web:home', 'web:home-tasks', 'web:home-notes', 'web:todo-agenda', 'web:bookmarks', 'web:settings']],
+  [/^tests\/fixtures\/home\.ts$/, ['web:home', 'web:account.service', 'web:home-notes', 'web:bookmarks']],
   [/^tests\/theme\.spec\.ts$/, ['web:settings', 'web:agent', 'web:components', 'web:home', 'web:notes']],
-  [/^\.github\/workflows\/|^scripts\/(?:test(?:-scopes)?|module-(?:catalog|info))\.mjs$|^tests\/test-scopes\.test\.mjs$/, fullChecks],
+  [/^\.github\/workflows\/|^scripts\/(?:typecheck|test(?:-scopes)?|module-(?:catalog|info))\.mjs$|^tests\/test-scopes\.test\.mjs$/, fullChecks],
   [/^tests\/(architecture\.test\.mjs|localization\.test\.mjs|tsconfig\.workbench\.json)$/, ['source']],
   [/^tests\/package(?:-consumer\.ts|\.test\.mjs)$|^tests\/tsconfig\.json$|^vite\.lib\.config\.ts$|^style\.css\.d\.ts$/, ['package']],
   [/^tests\/workbench\.spec\.ts$/, ['web:shell']],
@@ -125,14 +128,16 @@ const ownership = moduleCatalog.flatMap(entry => entry.paths.map(path => ({ path
 function pathChecks(path) {
   const owner = ownership.find(item => item.path.endsWith('/') ? path.startsWith(item.path) : item.path === path)
   const entries = owner ? ownership.filter(item => item.path === owner.path).map(item => item.entry) : []
-  const modules = entries.map(entry => entry.id)
-  const level = Math.max(0, ...entries.map(entry => entry.level))
+  const spec = /^tests\/([^/]+)\.spec\.ts$/.exec(path)
+  const owners = spec ? moduleCatalog.filter(entry => entry.testFiles.includes(spec[1])) : entries
+  const modules = owners.map(entry => entry.id)
+  const level = Math.max(0, ...owners.map(entry => entry.level))
   for (const [pattern, checks] of rules) {
     const match = pattern.exec(path)
-    if (match) return { path, modules, level, checks: typeof checks === 'function' ? checks(match) : checks }
+    if (match) return { path, modules, level, rule: pattern.source, checks: typeof checks === 'function' ? checks(match) : checks }
   }
-  if (entries.length) return { path, modules, level, checks: [...new Set(entries.flatMap(entry => entry.checks))] }
-  return { path, modules, checks: fullChecks, unknown: true }
+  if (entries.length) return { path, modules, level, rule: '模块路径 ' + owner.path, checks: [...new Set(entries.flatMap(entry => entry.checks))] }
+  return { path, modules, rule: '未登记路径', checks: fullChecks, unknown: true }
 }
 
 export const taskTypes = {
@@ -146,11 +151,11 @@ export function selectChecks(paths, modules = [], tasks = []) {
   const reasons = [...new Set(paths)].sort().map(pathChecks)
   for (const id of new Set(modules)) {
     const entry = getModule(id)
-    reasons.push({ path: '--module ' + id, modules: [id], checks: entry.checks, level: entry.level })
+    reasons.push({ path: '--module ' + id, modules: [id], rule: '指定模块', checks: entry.checks, level: entry.level })
   }
   for (const task of new Set(tasks)) {
     if (!Object.hasOwn(taskTypes, task)) throw new Error('未知任务类型 ' + task + '，可选 ' + Object.keys(taskTypes).join(', '))
-    if (extraChecks[task]) reasons.push({ path: '--task ' + task, checks: extraChecks[task] })
+    if (extraChecks[task]) reasons.push({ path: '--task ' + task, rule: '任务补充', checks: extraChecks[task] })
   }
   const selected = new Set(reasons.flatMap(reason => reason.checks))
   const web = selected.has('web:full') ? 'full' : [...selected].filter(name => name.startsWith('web:')).map(name => name.slice(4)).sort()

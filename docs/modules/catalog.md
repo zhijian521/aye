@@ -4,11 +4,19 @@
 
 快测按整份文件或完整标签匹配。下列条目列出可用选择器，父模块也包含点号子项。系统模块使用 `verify`。实际文件还会应用[跨模块规则](../../scripts/test-scopes.mjs)。
 
+## reminders.card · 闹钟卡片
+
+- [docs/modules/reminders.md](reminders.md)
+- 入口 · [src/features/reminders/ReminderCard.vue](../../src/features/reminders/ReminderCard.vue) · [src/features/reminders/ReminderSymbol.vue](../../src/features/reminders/ReminderSymbol.vue)
+- 快测 · `@reminders.card`
+- 指定模块验证 · `web:reminders.card`
+- 检查分类、开关焦点、长标题、明暗主题和关联操作。
+
 ## reminders · 工作台闹钟提醒
 
 - [docs/modules/reminders.md](reminders.md)
 - 入口 · [src/features/reminders/](../../src/features/reminders) · [src/shared/reminders.ts](../../src/shared/reminders.ts) · [src/shared/ReminderField.vue](../../src/shared/ReminderField.vue) · [src/shared/ReminderTime.vue](../../src/shared/ReminderTime.vue) · [src/contracts/reminders.ts](../../src/contracts/reminders.ts) · [src/app/reminder-sources.ts](../../src/app/reminder-sources.ts) · [src/app/reminder-notices.ts](../../src/app/reminder-notices.ts) · [src/desktop/reminders.ts](../../src/desktop/reminders.ts) · [src-tauri/src/notification.rs](../../src-tauri/src/notification.rs) · [server/src/modules/reminders/](../../server/src/modules/reminders)
-- 快测 · [tests/reminders.spec.ts](../../tests/reminders.spec.ts) · `@reminders`
+- 快测 · [tests/reminders.spec.ts](../../tests/reminders.spec.ts) · [tests/reminder-schedule.spec.ts](../../tests/reminder-schedule.spec.ts) · `@reminders`
 - 指定模块验证 · `web:reminders`、`web:fantasy.alarm`、`web:home-tasks`、`web:calendar`、`web:habits`、`web:todos.editor`、`web:settings.pet`、`web:account.sync`
 - 关联模块 · home-tasks、calendar、todos.editor、habits、fantasy.alarm、settings.pet、account.sync
 - 联测本机时间、改期与完成、习惯达标、旧闹钟迁移、跨页通知和按账号同步。
@@ -16,8 +24,8 @@
 ## home · 首页
 
 - [docs/modules/workbench.md](workbench.md)
-- 入口 · [src/features/workbench/](../../src/features/workbench)
-- 快测 · `@home`
+- 入口 · [src/features/workbench/](../../src/features/workbench) · [src/features/workbench/dashboard-list.css](../../src/features/workbench/dashboard-list.css)
+- 快测 · [tests/workbench-home.spec.ts](../../tests/workbench-home.spec.ts) · `@home`
 - 指定模块验证 · `web:home`、`web:home-tasks`、`web:home-notes`、`web:bookmarks`、`web:shell`
 - 关联模块 · home-tasks、home-notes、bookmarks、shell
 - 卡片布局联测各分区与导航。
@@ -49,11 +57,19 @@
 - 关联模块 · todos、calendar
 - 改期或完成规则联测待办日程和日历。
 
+## home-notes.display · 最近笔记展示
+
+- [docs/modules/workbench.md](workbench.md)
+- 入口 · [src/features/workbench/NoteCover.vue](../../src/features/workbench/NoteCover.vue) · [src/features/workbench/RecentNotes.vue](../../src/features/workbench/RecentNotes.vue)
+- 快测 · `@home-notes.display`
+- 指定模块验证 · `web:home-notes.display`
+- 检查封面、加密提示、摘要、键盘与宽窄窗主题。
+
 ## home-notes · 最近笔记
 
 - [docs/modules/workbench.md](workbench.md) · [docs/modules/notes.md](notes.md)
-- 入口 · [src/features/workbench/NoteCover.vue](../../src/features/workbench/NoteCover.vue) · [src/features/notes/notes-workspace.ts](../../src/features/notes/notes-workspace.ts)
-- 快测 · `@home-notes`
+- 入口 · [src/features/notes/notes-workspace.ts](../../src/features/notes/notes-workspace.ts)
+- 快测 · [tests/home-notes.spec.ts](../../tests/home-notes.spec.ts) · `@home-notes`
 - 指定模块验证 · `web:home-notes`、`web:notes`
 - 关联模块 · notes
 - 目录与同步状态共用，联测笔记。
@@ -62,7 +78,7 @@
 
 - [docs/modules/bookmarks.md](bookmarks.md)
 - 入口 · [src/features/workbench/BookmarkCard.vue](../../src/features/workbench/BookmarkCard.vue) · [src/features/workbench/BookmarkSiteIcon.vue](../../src/features/workbench/BookmarkSiteIcon.vue) · [src/features/workbench/bookmark-icons.ts](../../src/features/workbench/bookmark-icons.ts) · [src/features/workbench/bookmark-import.ts](../../src/features/workbench/bookmark-import.ts) · [src/features/workbench/HomeTileList.vue](../../src/features/workbench/HomeTileList.vue) · [src/features/workbench/SortableHomeTile.vue](../../src/features/workbench/SortableHomeTile.vue) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts)
-- 快测 · `@bookmarks`
+- 快测 · [tests/bookmarks.spec.ts](../../tests/bookmarks.spec.ts) · `@bookmarks`
 - 指定模块验证 · `web:bookmarks`
 - 关联模块 · home、server.api
 - 图标抓取、云端协议和权限变化联测服务端。
@@ -545,7 +561,7 @@
 
 - [docs/modules/workbench.md](workbench.md)
 - 入口 · [src/features/account/ServiceSettings.vue](../../src/features/account/ServiceSettings.vue)
-- 快测 · `@account.service`
+- 快测 · [tests/home-sync.spec.ts](../../tests/home-sync.spec.ts) · `@account.service`
 - 指定模块验证 · `web:account`、`web:settings`
 - 关联模块 · settings
 - 检查笔记待传提示、旧会话撤销和切换后的迟到响应。

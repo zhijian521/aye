@@ -49,4 +49,5 @@ Windows 在当前 SQLite 空间读写目录、正文和独立草稿，按 SHA-25
 - 验证配色随主题切换，JavaScript、TypeScript、JSX、TSX、JSON、HTML、CSS、Shell 和 Python 代码有高亮。窄窗用键盘聚焦并横向滚动代码块或宽表格，核对「复制代码」所得文本。
 - 运行 `npm run test:notes` 验证[目录合并](../../tests/note-catalog.spec.ts)，无需启动 Vite 或安装 Chromium。运行 `npm run test:module -- notes` 验证[页面和同步](../../tests/notes.spec.ts)。
 - 长短标题和文件夹切换遵循[同页切换规范](../standards/development.md#同页切换避免闪动)；验收窄窗目录、焦点恢复、编辑／源码切换和原样导出。检查快速离页保存、草稿恢复、备份还原、双窗口编辑、首次同步和同文档冲突。
-- 改笔记目录、标题、存储或同步时，选测追加[首页最近笔记](../../tests/workbench-home.spec.ts)，也可用 `npm run test:module -- home-notes` 单独验证这段联动。改服务端路由或公共契约时同时验证[笔记接口](../../server/README.md#笔记文档)。
+- 只改[最近笔记展示](../../src/features/workbench/RecentNotes.vue)或书封时运行 `npm run test:module -- home-notes.display`。检查主题、列表滚动、键盘、跨窗刷新和解锁后摘要保密。会话切换与摘要缓存仍由首页管理，详见[工作台](workbench.md#首页)。
+- 改笔记目录、标题、存储或同步时，选测追加[首页最近笔记](../../tests/home-notes.spec.ts)，也可用 `npm run test:module -- home-notes` 单独验证这段联动。改服务端路由或公共契约时同时验证[笔记接口](../../server/README.md#笔记文档)。

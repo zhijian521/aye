@@ -432,7 +432,7 @@ test('switching the system language updates open chart data and queue actions in
   expect(warnings).toEqual([])
 })
 
-test('English fantasy events save and fire a Beijing-time alarm without translating the event name', { tag: ['@fantasy', '@fantasy.alarm', '@fantasy.calendar'] }, async ({ page }) => {
+test('English fantasy events save and fire a Beijing-time alarm without translating the event name', { tag: ['@fantasy', '@fantasy.alarm', '@fantasy.calendar', '@reminders.card'] }, async ({ page }) => {
   await page.addInitScript(key => localStorage.setItem(key, 'en-US'), storageKey)
   const start = new Date('2027-04-29T16:30:00Z')
   await page.clock.install({ time: start })

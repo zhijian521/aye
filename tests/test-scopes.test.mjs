@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 
 import { moduleById, moduleCatalog, moduleTests, playwrightGrep, selectChecks } from '../scripts/test-scopes.mjs'
+import { typeChecks } from '../scripts/typecheck.mjs'
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url))
 
@@ -37,13 +38,32 @@ function* businessTests(suites, parents = []) {
   }
 }
 
-test('every browser module selects a runnable business test from the Playwright catalog', () => {
+function browserCatalog(mode) {
   const output = execFileSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--list', '--reporter=json'], {
     cwd: new URL('../', import.meta.url),
     encoding: 'utf8',
-    env: { ...process.env, AYE_E2E_DEV: '0' },
+    env: { ...process.env, AYE_E2E_DEV: mode },
   })
-  const catalog = [...businessTests(JSON.parse(output).suites)]
+  return [...businessTests(JSON.parse(output).suites)]
+}
+
+test('production and development catalogs cover every module and spec without losing shared scenarios', () => {
+  const catalog = browserCatalog('0')
+  const dev = browserCatalog('1')
+  assert.deepEqual(dev, catalog.filter(row => !row.tags.includes('production')))
+  for (const [module, required, excluded, cases] of [
+    ['home-notes.display', ['home-notes', 'notes', 'theme'], ['home-sync', 'bookmarks', 'account'],
+      ['six most recent notes', 'refocusing home', 'another window', 'recent covers', 'encrypted notes keep previews']],
+    ['reminders.card', ['reminders', 'fantasy-tools', 'localization'], ['account', 'agent', 'desktop-pet', 'reminder-schedule'],
+      ['keeps focus when toggled', 'long alarm names', 'write failure', 'English fantasy events', 'habit reminder stops']],
+  ]) {
+    const pattern = new RegExp(playwrightGrep([module]))
+    const rows = dev.filter(row => pattern.test(row.title))
+    const files = new Set(rows.map(row => row.file))
+    for (const name of cases) assert.ok(rows.some(row => row.title.includes(name)), module + ' missing ' + name)
+    for (const file of required) assert.ok(files.has(file + '.spec.ts'), module + ' missing ' + file)
+    for (const file of excluded) assert.ok(!files.has(file + '.spec.ts'), module + ' included ' + file)
+  }
   const all = new RegExp(playwrightGrep(Object.keys(moduleTests)))
   const perFile = new Map()
   for (const { file, tags, title } of catalog) {
@@ -56,7 +76,7 @@ test('every browser module selects a runnable business test from the Playwright 
     const selected = perFile.get(file)
     if (selected) assert.match(title, selected, '修改该文件时漏选 · ' + title)
   }
-  const titles = catalog.filter(test => !test.tags.includes('production')).map(test => test.title)
+  const titles = dev.map(test => test.title)
   const missing = Object.keys(moduleTests).filter(module => {
     const grep = new RegExp(playwrightGrep([module]))
     return !titles.some(title => grep.test(title))
@@ -174,7 +194,10 @@ test('expands shared task and note data to the consumers and both sides of the A
   }
 
   assert.ok(selectChecks(['src/features/project-todos/desktop-board.ts']).web.includes('account.sync'))
-  assert.ok(selectChecks(['tests/workbench-home.spec.ts']).web.includes('account.service'))
+  assert.deepEqual(selectChecks(['tests/workbench-home.spec.ts']).web, ['home'])
+  assert.deepEqual(selectChecks(['tests/home-notes.spec.ts']).web, ['home-notes'])
+  assert.deepEqual(selectChecks(['tests/home-sync.spec.ts']).web, ['account.service'])
+  assert.deepEqual(selectChecks(['tests/bookmarks.spec.ts']).web, ['bookmarks'])
   assert.ok(moduleById.get('notes.sync').consumers.includes('account.service'))
   const data = selectChecks(['src/features/project-todos/WorkspaceSettings.vue'])
   assert.deepEqual(data.web, ['account', 'bookmarks', 'habits', 'notes', 'todos'])
@@ -388,7 +411,7 @@ test('docs and infrastructure select different gates and unknown paths fall back
   assert.equal(ocrWorker.windows, true)
   assert.equal(ocrWorker.server, false)
 
-  for (const path of ['.github/workflows/verify.yml', 'scripts/test-scopes.mjs', 'scripts/module-catalog.mjs', 'scripts/module-info.mjs']) {
+  for (const path of ['.github/workflows/verify.yml', 'scripts/typecheck.mjs', 'scripts/test.mjs', 'scripts/test-scopes.mjs', 'scripts/module-catalog.mjs', 'scripts/module-info.mjs']) {
     const infrastructure = selectChecks([path])
     assert.equal(infrastructure.web, 'full', path)
     assert.equal(infrastructure.server && infrastructure.windows, true, path)
@@ -417,8 +440,8 @@ test('docs and infrastructure select different gates and unknown paths fall back
 test('test selectors match whole module tags and include the API isolation check', () => {
   const home = new RegExp(playwrightGrep(['home']))
   assert.match('workbench-home.spec.ts home layout @home', home)
-  assert.doesNotMatch('workbench-home.spec.ts today choices @home-tasks', home)
-  assert.doesNotMatch('workbench-home.spec.ts bookmark layout @bookmarks', home)
+  assert.doesNotMatch('task-dates.spec.ts today choices @home-tasks', home)
+  assert.doesNotMatch('bookmarks.spec.ts bookmark layout @bookmarks', home)
   const calendar = new RegExp(playwrightGrep(['calendar']))
   assert.match('calendar.spec.ts renders day cells', calendar)
   assert.match('task-dates.spec.ts calendar grid dates @calendar', calendar)
@@ -444,7 +467,7 @@ test('test selectors match whole module tags and include the API isolation check
   const homeTasks = new RegExp(playwrightGrep(['home-tasks']))
   const homeNotes = new RegExp(playwrightGrep(['home-notes']))
   const todayPreview = 'workbench-home.spec.ts today preview @home @home-tasks'
-  const notesPreview = 'workbench-home.spec.ts recent notes @home @home-notes'
+  const notesPreview = 'home-notes.spec.ts recent notes @home @home-notes'
   assert.match(todayPreview, homeTasks)
   assert.doesNotMatch(notesPreview, homeTasks)
   assert.match(notesPreview, homeNotes)
@@ -537,6 +560,54 @@ test('direct scenario selection, consumers and the parent suite stay reachable',
     ['agent', 'agent.composer', 'notes'])
 })
 
+test('the first rule explains isolated display checks and delivery keeps its platform and consumers', () => {
+  const card = 'src/features/reminders/ReminderCard.vue'
+  const cover = 'src/features/workbench/NoteCover.vue'
+  const display = selectChecks([card, cover, card], [], ['ui'])
+  assert.deepEqual(display.web, ['home-notes.display', 'reminders.card'])
+  assert.equal(display.windows || display.server, false)
+  assert.equal(display.reasons.length, 2)
+  assert.match(display.reasons[0].rule, /Card/)
+  assert.equal(display.reasons[1].rule, '模块路径 ' + cover)
+  assert.deepEqual(selectChecks(['src/features/workbench/RecentNotes.vue']).web, ['home-notes.display'])
+  assert.deepEqual(selectChecks(['src/features/reminders/ReminderSymbol.vue']).web, ['reminders.card'])
+  for (const path of ['src/features/reminders/schedule.ts', 'src/features/reminders/reminders.ts',
+    'src/app/reminder-notices.ts', 'src/app/reminder-sources.ts', 'src-tauri/src/notification.rs', 'src/desktop/reminders.ts']) {
+    const plan = selectChecks([path, cover])
+    assert.equal(plan.windows, true, path)
+    assert.deepEqual(plan.web, ['account.sync', 'calendar', 'fantasy.alarm', 'habits', 'home-notes.display',
+      'home-tasks', 'reminders', 'settings.pet', 'todos.editor'], path)
+  }
+})
+
+test('type caches isolate workbench settings, compiler versions and dependency updates', () => {
+  const caches = changed => typeChecks(true, path => path === changed ? 'changed' : 'original').map(item => item.cache)
+  const [app, tests] = caches()
+  assert.notEqual(app, tests)
+  assert.equal(caches('tests/tsconfig.workbench.json')[0], app)
+  assert.notEqual(caches('tests/tsconfig.workbench.json')[1], tests)
+  for (const file of ['tsconfig.json', 'package-lock.json', 'node_modules/typescript/package.json', 'node_modules/vue-tsc/package.json']) {
+    const [nextApp, nextTests] = caches(file)
+    assert.notEqual(nextApp, app)
+    assert.notEqual(nextTests, tests)
+  }
+  for (const job of typeChecks(false)) {
+    assert.equal(job.cache, undefined)
+    assert.ok(!job.args.includes('--incremental'))
+  }
+})
+
+test('a failed quick check reports timing and propagates a nonzero exit code', () => {
+  assert.throws(() => execFileSync(process.execPath, ['scripts/test.mjs', 'module', 'no-such-module'], {
+    cwd: repositoryRoot, encoding: 'utf8', stdio: 'pipe',
+  }), error => {
+    assert.equal(error.status, 1)
+    assert.match(error.stdout, /\[开始\].*验证总计/)
+    assert.match(error.stdout, /\[结束\].*退出码 1 · \d+\.\d+ 秒/)
+    return true
+  })
+})
+
 test('Git lookup failure preserves full CI outputs even with explicit UI choices', () => {
   const temp = mkdtempSync(resolve(tmpdir(), 'aye-scope-'))
   try {
@@ -546,6 +617,8 @@ test('Git lookup failure preserves full CI outputs even with explicit UI choices
       cwd: repositoryRoot, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, GITHUB_OUTPUT: file },
     })
     assert.match(output, /L5/)
+    assert.match(output, /未登记路径/)
+    assert.match(output, /未加载 Playwright/)
     assert.match(output, /--module home\.composer/)
     assert.match(output, /--module agent\.composer/)
     assert.equal(readFileSync(file, 'utf8'), 'frontend=true\nbrowser=true\nserver=true\nwindows=true\n')

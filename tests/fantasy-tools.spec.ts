@@ -24,7 +24,7 @@ async function open(page: Page, label: string) {
   return page.getByRole('region', { name: label, exact: true })
 }
 
-test('calendar uses China dates, resolves month-boundary weekends and saves one occurrence', { tag: ['@fantasy.calendar', '@fantasy.alarm'] }, async ({ page }) => {
+test('calendar uses China dates, resolves month-boundary weekends and saves one occurrence', { tag: ['@fantasy.calendar', '@fantasy.alarm', '@reminders.card'] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date('2027-04-29T16:30:00Z'))
   await page.goto('/')
@@ -113,7 +113,7 @@ test('a calendar reminder added inside the five-minute lead fires once and dismi
   await expect(notice).toHaveCount(0)
 })
 
-test('daily alarm edited by keyboard fires outside its page and rolls to tomorrow', { tag: '@fantasy.alarm' }, async ({ page }) => {
+test('daily alarm edited by keyboard fires outside its page and rolls to tomorrow', { tag: ['@fantasy.alarm', '@reminders.card'] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: new Date('2027-05-01T04:00:00Z') })
   await page.goto('/')
@@ -171,7 +171,7 @@ test('daily alarm edited by keyboard fires outside its page and rolls to tomorro
   await expect(nextDaily.locator('.alarm-time')).toHaveAttribute('datetime', '2027-05-02T04:06:00.000Z')
 })
 
-test('hourly alarms repeat each hour and keep an accessible switch without visible label text', { tag: '@fantasy.alarm' }, async ({ page }) => {
+test('hourly alarms repeat each hour and keep an accessible switch without visible label text', { tag: ['@fantasy.alarm', '@reminders.card'] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: new Date('2027-05-01T04:00:00Z') })
   await page.goto('/')
@@ -219,7 +219,7 @@ test('hourly alarms repeat each hour and keep an accessible switch without visib
   await expect(page.getByRole('status').filter({ hasText: '闹钟：每小时任务' })).toBeVisible()
 })
 
-test('alarm editor follows weekly and one-time fields and loads saved alarm cards', { tag: '@fantasy.alarm' }, async ({ page }) => {
+test('alarm editor follows weekly and one-time fields and loads saved alarm cards', { tag: ['@fantasy.alarm', '@reminders.card'] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: new Date('2027-05-01T04:00:00Z') })
   await page.addInitScript(({ key, alarm }) => localStorage.setItem(key, JSON.stringify([alarm])), {
@@ -259,7 +259,7 @@ test('alarm editor follows weekly and one-time fields and loads saved alarm card
   await editDialog.getByRole('button', { name: '取消' }).press('Enter')
 })
 
-test('hourly alarms catch the latest slot on wake and keep the saved switch state on write failure', { tag: '@fantasy.alarm' }, async ({ page }) => {
+test('hourly alarms catch the latest slot on wake and keep the saved switch state on write failure', { tag: ['@fantasy.alarm', '@reminders.card'] }, async ({ page }) => {
   await page.clock.install({ time: new Date('2027-05-01T04:00:00Z') })
   await page.addInitScript(() => localStorage.setItem('aye.fantasy.alarms.v1', JSON.stringify([{
     id: 'hourly', name: '整点任务', at: Date.parse('2027-05-01T04:30:00Z'), repeat: 'hourly', time: '00:30', date: '', weekdays: [], enabled: true,

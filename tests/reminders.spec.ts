@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { ReminderRule } from '../src/contracts/reminders'
-import { nextDelivery } from '../src/features/reminders/schedule'
+import { minimumViewport, standardViewport } from './fixtures/desktop-viewport'
 
 test.use({ timezoneId: 'Asia/Shanghai' })
 test.beforeEach(async ({ page }) => {
@@ -14,7 +14,7 @@ function nav(page: Page, name: string) {
 const center = (page: Page) => page.getByRole('region', { name: '闹钟提醒', exact: true })
 const alerts = (page: Page) => page.locator('.workspace-alarm-notice')
 
-test('a task follows its scheduled date, completion and restoration across views', { tag: '@reminders' }, async ({ page }) => {
+test('a task follows its scheduled date, completion and restoration across views', { tag: ['@reminders', '@reminders.card'] }, async ({ page }) => {
   await page.goto('/')
   const tasks = page.getByRole('region', { name: '今天待办' })
   await tasks.getByRole('button', { name: '新增待办' }).click()
@@ -53,7 +53,7 @@ test('a task follows its scheduled date, completion and restoration across views
   await expect(done).toBeChecked()
 })
 
-test('switching to a one-time alarm picks the next valid date and keeps focus when toggled', { tag: '@reminders' }, async ({ page }) => {
+test('switching to a one-time alarm picks the next valid date and keeps focus when toggled', { tag: ['@reminders', '@reminders.card'] }, async ({ page }) => {
   await page.goto('/')
   await nav(page, '闹钟提醒').click()
   await center(page).getByRole('button', { name: '新增闹钟', exact: true }).click()
@@ -73,6 +73,37 @@ test('switching to a one-time alarm picks the next valid date and keeps focus wh
   await expect(toggle).toBeChecked()
   await expect(toggle).toBeFocused()
   await expect(card.locator('time')).toHaveAttribute('datetime', '2027-05-01T23:30:00.000Z')
+})
+
+test('long alarm names keep the switch accessible in light and dark categories', { tag: '@reminders.card' }, async ({ page }, info) => {
+  const title = '每日晨练与读书计划'.repeat(7)
+  await page.goto('/')
+  await nav(page, '闹钟提醒').click()
+  await center(page).getByRole('button', { name: '新增闹钟', exact: true }).click()
+  const form = page.getByRole('dialog', { name: '新增闹钟' })
+  await form.getByLabel('时间', { exact: true }).fill('16:30')
+  await form.getByLabel('备注（可空）').fill(title)
+  await form.getByRole('button', { name: '保存闹钟' }).click()
+  const card = center(page).getByRole('article').filter({ hasText: title })
+  for (const theme of ['stone', 'nacre']) {
+    if (theme === 'nacre') {
+      await page.evaluate(() => localStorage.setItem('aye.settings.theme', 'nacre'))
+      await page.reload()
+      await nav(page, '闹钟提醒').click()
+    }
+    await expect(page.locator('html')).toHaveAttribute('data-aye-theme', theme)
+    for (const size of [standardViewport, minimumViewport]) {
+      await page.setViewportSize(size)
+      await expect(card.getByRole('heading')).toHaveAttribute('title', title)
+      await expect(card.getByRole('heading')).toHaveCSS('text-overflow', 'ellipsis')
+      await expect(card.getByRole('switch')).toBeInViewport()
+      expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await page.screenshot({ path: info.outputPath(`alarm-${theme}-${size.width}.png`) })
+    }
+  }
+  await card.getByRole('switch').press('Space')
+  await expect(card).toHaveClass(/\boff\b/)
+  await expect(card.getByRole('switch')).toBeFocused()
 })
 
 test('changing a habit title preserves a newer reminder received during editing', { tag: '@reminders' }, async ({ page }) => {
@@ -104,7 +135,7 @@ test('changing a habit title preserves a newer reminder received during editing'
   await expect(title).toContainText('19:30')
 })
 
-test('habit reminder stops on reaching the daily target and resumes tomorrow', { tag: '@reminders' }, async ({ page }) => {
+test('habit reminder stops on reaching the daily target and resumes tomorrow', { tag: ['@reminders', '@reminders.card'] }, async ({ page }) => {
   await page.goto('/')
   await nav(page, '待办清单').click()
   await page.getByRole('radio', { name: '习惯', exact: true }).press('Space')
@@ -125,9 +156,10 @@ test('habit reminder stops on reaching the daily target and resumes tomorrow', {
   await page.clock.fastForward(24 * 3600_000)
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(alerts(page).getByRole('status')).toContainText('散步')
+  await expect(center(page).getByRole('article').filter({ hasText: '散步' })).toHaveClass(/\bhabit\b/)
 })
 
-test('a calendar alarm previews safely, snoozes locally and fires only once after reload', { tag: '@reminders' }, async ({ page }) => {
+test('a calendar alarm previews safely, snoozes locally and fires only once after reload', { tag: ['@reminders', '@reminders.card'] }, async ({ page }) => {
   await page.goto('/')
   await nav(page, '日历').click()
   await page.getByRole('button', { name: '新增闹钟' }).click()
@@ -154,16 +186,6 @@ test('a calendar alarm previews safely, snoozes locally and fires only once afte
   await nav(page, '闹钟提醒').click()
   await expect(center(page)).toContainText('已关闭')
   await expect(alerts(page).getByRole('status')).toBeEmpty()
-})
-
-test('Beijing repeat handles a lead across midnight, an overdue wake and delivery deduplication', { tag: '@reminders' }, () => {
-  const now = Date.parse('2027-05-01T15:59:00Z')
-  const rule: ReminderRule = { id: 'legacy', name: '', zone: 'beijing', enabled: true, repeat: 'daily', time: '00:01',
-    lead: 15, weekdays: [], date: '', kind: 'alarm', target: '', start: now }
-  const at = Date.parse('2027-05-01T15:46:00Z')
-  expect(nextDelivery(rule, now)).toBe(at)
-  expect(nextDelivery(rule, now, { at })).toBe(at + 86400000)
-  expect(nextDelivery(rule, now + 3600000)).toBe(at + 86400000)
 })
 
 test('desktop sync merges independent alarms and isolates delivery data and offline changes', { tag: ['@reminders', '@account.sync'] }, async ({ page }) => {

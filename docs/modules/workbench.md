@@ -13,6 +13,7 @@
 - [书签](bookmarks.md)和快捷入口共用[图标列表](../../src/features/workbench/HomeTileList.vue)，各自在组内排序。单击或 Enter 打开，长按约 300 ms 拖动。键盘按空格拾取，方向键移动，再按空格放下，Esc 取消。拖动不触发打开，减少动态效果时保留落点提示。
 - 快捷入口默认展示四项，可从常用、梦幻助手和桌面端 Agent 分组选择一至八项。拖动后立即按新顺序将入口 ID 写入本机偏好 `aye.home.shortcuts`，编辑弹窗编号跟随新顺序。书签继续按所在空间单独保存和同步。
 - 首页四张卡片整体靠底，标题和输入框在上方剩余空间内居中。内容宽度至少 33rem 时保持左右两列，书签默认显示两行图标，窗口高度达到 860px 时显示三行。五至六个快捷入口排成三列，七至八个排成四列，低于 860px 时这两种布局只显示图标，悬停或聚焦可查看名称。三至四个入口在高窗排成两列，矮窗排成一行。缩放窗口不改变入口顺序和搜索草稿。
+- [最近笔记列表](../../src/features/workbench/RecentNotes.vue)只渲染标题、摘要、日期与封面。[首页卡片](../../src/features/workbench/WorkbenchDashboard.vue)保留按会话清理摘要缓存和页面跳转，共享的[列表样式](../../src/features/workbench/dashboard-list.css)同时影响待办和快捷入口。只调笔记展示可先跑 `npm run test:module -- home-notes.display`。窗口恢复见[最近笔记用例](../../tests/home-notes.spec.ts)，切换服务与退出登录见[账号同步用例](../../tests/home-sync.spec.ts)。
 - 运行 `npm run test:module -- home` 核对[首页交互](../../tests/workbench-home.spec.ts)与[桌面模拟桥接](../../tests/agent.spec.ts)。涉及目录授权、附件和任务审批时再按 [Agent 工程开发](agent.md#工程开发)约定检查。
 
 ## 通用设置

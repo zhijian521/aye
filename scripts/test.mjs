@@ -1,16 +1,34 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import { moduleTests, playwrightGrep, selectChecks, taskTypes } from './test-scopes.mjs'
+import { typeChecks } from './typecheck.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
+
+function stage(label, action) {
+  const started = performance.now()
+  console.log(`[开始] ${new Date().toISOString()} ${label}`)
+  let code = 0
+  try {
+    return action()
+  } catch (error) {
+    code = error.status ?? error.signal ?? 1
+    throw error
+  } finally {
+    const seconds = ((performance.now() - started) / 1000).toFixed(2)
+    console.log(`[结束] ${new Date().toISOString()} ${label} · 退出码 ${code} · ${seconds} 秒`)
+  }
+}
 
 function run(command, args, overrides) {
   const result = spawnSync(command, args, { cwd: root, stdio: 'inherit', env: { ...process.env, ...overrides } })
   if (result.error) throw result.error
-  if (result.status !== 0) throw new Error(`${[command, ...args].join(' ')} 失败（${result.status ?? result.signal}）`)
+  if (result.status !== 0) throw Object.assign(new Error(`子进程失败（${result.status ?? result.signal}）`), {
+    status: result.status, signal: result.signal,
+  })
 }
 
 function npm(args, overrides) {
@@ -19,11 +37,22 @@ function npm(args, overrides) {
   run(process.execPath, [cli, ...args], overrides)
 }
 
-function playwright(modules, { list = false, production = false } = {}) {
+function playwright(modules, { list, production, count, 'last-failed': lastFailed } = {}) {
   const args = ['node_modules/@playwright/test/cli.js', 'test']
   if (modules !== 'full') args.push('--grep', playwrightGrep(modules))
+  if (lastFailed) args.push('--last-failed')
+  const env = { AYE_E2E_DEV: production ? '0' : '1' }
+  if (count) {
+    const json = execFileSync(process.execPath, [...args, '--list', '--reporter=json'], {
+      cwd: root, encoding: 'utf8', env: { ...process.env, ...env }, maxBuffer: 16 * 1024 * 1024,
+    })
+    const total = ({ suites = [], specs = [] }) => suites.reduce((n, suite) => n + total(suite), 0)
+      + specs.reduce((n, spec) => n + spec.tests.length, 0)
+    console.log(`浏览器用例去重后共 ${total(JSON.parse(json))} 项（${production ? '生产' : '开发'}模式）`)
+    return
+  }
   if (list) args.push('--list')
-  run(process.execPath, args, { AYE_E2E_DEV: production ? '0' : '1' })
+  run(process.execPath, args, env)
 }
 
 function git(args) {
@@ -42,10 +71,10 @@ function scopedPaths(base) {
 function showPlan(plan, production) {
   const { web, source, package: componentPackage, server, windows, level, tasks } = plan
   console.log('验证等级 ' + level + ' · ' + (tasks.map(task => taskTypes[task]).join('、') || '按改动自动选择'))
-  for (const { path, checks, modules, unknown } of plan.reasons) {
+  for (const { path, checks, modules, rule, unknown } of plan.reasons) {
     const owner = modules?.length ? ' [' + modules.join(', ') + ']' : ''
-    const reason = unknown ? '（路径未登记，使用全量检查）' : ''
-    console.log('  ' + JSON.stringify(path) + owner + ' → ' + (checks.join(', ') || '仅文档') + reason)
+    const reason = unknown ? '（路径未登记，使用全量检查）' : checks.includes('web:full') ? '（命中全量 Web 检查）' : ''
+    console.log('  ' + JSON.stringify(path) + owner + ' · ' + rule + ' → ' + (checks.join(', ') || '仅文档') + reason)
   }
   const checks = [
     web === 'full' ? '源码、组件包与完整生产 Web 回归' : web.length && `浏览器模块 ${web.join(', ')}（${production ? '生产构建' : '开发模式'}）`,
@@ -76,7 +105,7 @@ function writeGitHubOutputs({ web, source, package: componentPackage, server, wi
   appendFileSync(path, `frontend=${frontend}\nbrowser=${browser}\nserver=${server}\nwindows=${windows}\n`)
 }
 
-function checkChanged({ base, 'dry-run': dryRun, 'github-output': githubOutput, 'frontend-only': frontendOnly, production, task, module }) {
+function checkChanged({ base, list, 'dry-run': dryRun, 'github-output': githubOutput, 'frontend-only': frontendOnly, production, task, module }) {
   const split = (values = []) => [...new Set(values.flatMap(value => value.split(',')).map(value => value.trim()))]
   const tasks = split(task).map(value => value.toLowerCase())
   let paths
@@ -92,42 +121,63 @@ function checkChanged({ base, 'dry-run': dryRun, 'github-output': githubOutput, 
   showPlan(plan, production)
   manualChecks(plan)
   if (githubOutput) writeGitHubOutputs(plan)
-  if (dryRun) return
-
   const { web, source, package: componentPackage, server, windows } = plan
-  if (web === 'full') {
-    npm(['run', 'check'])
-  } else {
-    if (source) npm(['run', 'check:source'])
-    if (componentPackage) npm(['run', 'test:package'])
+  const productionBrowser = production || web === 'full'
+  if (dryRun || list) {
+    if (!web.length) return
+    // CI computes the scope before npm ci. Never load the test suite in that job.
+    if (githubOutput || (!list && !existsSync(new URL('../node_modules/@playwright/test/cli.js', import.meta.url)))) {
+      console.log('范围预览未加载 Playwright，安装依赖后可用 --list 查看用例')
+    } else {
+      stage('浏览器用例清单', () => playwright(web, { production: productionBrowser, list, count: !list }))
+    }
+    return
   }
+
+  if (web === 'full' || source) npm(['run', 'check:source'])
+  if (web === 'full' || componentPackage) stage('组件包', () => npm(['run', 'test:package']))
   if (web.length) {
-    const productionBrowser = production || web === 'full'
-    if (productionBrowser) run(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--mode', 'e2e'])
-    playwright(web, { production: productionBrowser })
+    if (productionBrowser) stage('隔离测试构建', () => run(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--mode', 'e2e']))
+    stage('浏览器回归', () => playwright(web, { production: productionBrowser }))
   }
   if (frontendOnly) return
-  if (server) npm(['--prefix', 'server', 'run', 'check'], { AYE_TEST_MYSQL: '0' })
+  if (server) stage('服务端', () => npm(['--prefix', 'server', 'run', 'check'], { AYE_TEST_MYSQL: '0' }))
   if (windows) {
     const manifest = ['--manifest-path', 'src-tauri/Cargo.toml']
-    run('cargo', ['fmt', ...manifest, '--', '--check'])
+    stage('Rust 格式', () => run('cargo', ['fmt', ...manifest, '--', '--check']))
     if (process.platform !== 'win32') throw new Error('请在 Windows 或 CI 补跑原生回归')
-    run(process.execPath, ['node_modules/vite/bin/vite.js', 'build'])
-    run('cargo', ['test', ...manifest, '--release', '--locked'])
+    stage('正式前端构建', () => run(process.execPath, ['node_modules/vite/bin/vite.js', 'build']))
+    stage('Windows 原生测试', () => run('cargo', ['test', ...manifest, '--release', '--locked']))
   }
 }
 
-try {
+function checkSource() {
+  for (const { name, args, cache } of typeChecks(!process.env.CI)) {
+    const mode = !cache ? '完整' : existsSync(new URL('../' + cache, import.meta.url)) ? '增量' : '首次'
+    stage(name + '类型检查（' + mode + '）', () => run(process.execPath, args))
+  }
+  for (const task of ['test:architecture', 'test:localization', 'test:scopes']) {
+    stage(task, () => npm(['run', task]))
+  }
+}
+
+function main() {
   const [mode, ...args] = process.argv.slice(2)
-  if (mode === 'module') {
-    const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { list: { type: 'boolean' } } })
-    if (!positionals.length) throw new Error(`用法：npm run test:module -- <模块> [--list]\n模块：${Object.keys(moduleTests).join(', ')}`)
+  if (mode === 'source') {
+    checkSource()
+  } else if (mode === 'module') {
+    const { values, positionals } = parseArgs({
+      args, allowPositionals: true,
+      options: { list: { type: 'boolean' }, 'last-failed': { type: 'boolean' } },
+    })
+    if (!positionals.length) throw new Error(`用法：npm run test:module -- <模块> [--list] [--last-failed]\n模块：${Object.keys(moduleTests).join(', ')}`)
     console.log(`浏览器模块 ${positionals.join(', ')}`)
     playwright(positionals, values)
   } else if (mode === 'changed' || mode === 'verify') {
     const { values } = parseArgs({
       args,
       options: {
+        list: { type: 'boolean' },
         base: { type: 'string' },
         'dry-run': { type: 'boolean' },
         ...(mode === 'changed' ? { 'frontend-only': { type: 'boolean' } } : {}),
@@ -141,6 +191,10 @@ try {
   } else {
     throw new Error('请运行 npm run test:module、npm run test:changed 或 npm run verify')
   }
+}
+
+try {
+  stage(process.argv[2] === 'source' ? '源码检查合计' : '验证总计', main)
 } catch (error) {
   console.error(error.message)
   process.exitCode = 1

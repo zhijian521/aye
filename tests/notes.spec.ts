@@ -957,7 +957,7 @@ test('six PIN cells accept leading zeroes, restrict input and enforce a rolling 
 })
 
 test('recent covers distinguish encryption from matching plain text and open the selected note', {
-  tag: ['@notes.editor', '@home-notes'],
+  tag: ['@notes.editor', '@home-notes', '@home-notes.display'],
 }, async ({ page }) => {
   await protectNote(page)
   await rename(page, '私人笔记')
@@ -1045,7 +1045,7 @@ test('unsupported encrypted notes remain locked without password or recovery act
 })
 
 test('encrypted notes keep previews, backups and autosaved drafts private across reloads', {
-  tag: ['@notes.editor', '@notes.sync', '@home-notes'],
+  tag: ['@notes.editor', '@notes.sync', '@home-notes', '@home-notes.display'],
 }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await protectNote(page)

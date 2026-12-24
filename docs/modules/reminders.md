@@ -24,4 +24,6 @@
 
 ## 验证
 
-运行 `npm run test:module -- reminders fantasy.alarm`。改动共享入口按模块目录加测来源、账号与桌宠。Windows 验证前台与托盘、关闭系统通知、休眠唤醒、切换账号、导出恢复。服务端迁移只在隔离空库验证。
+- 只改[卡片](../../src/features/reminders/ReminderCard.vue)或分类图标先跑 `npm run test:module -- reminders.card`。检查长标题、开关焦点、分类移动、明暗主题、写入失败与中英文活动时间。分组、保存、删除确认和焦点恢复保留在[闹钟页](../../src/features/reminders/ReminderPage.vue)。
+- 调整时间计算先跑 `npm run test:reminders`。这组[固定时间用例](../../tests/reminder-schedule.spec.ts)无需启动 Vite 或浏览器，也参与常规回归。
+- 联测运行 `npm run test:module -- reminders fantasy.alarm`。改动共享入口按模块目录加测来源、账号与桌宠。Windows 验证前台与托盘、关闭系统通知、休眠唤醒、切换账号、导出恢复。服务端迁移只在隔离空库验证。

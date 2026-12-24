@@ -11,6 +11,7 @@ __pycache__/
 *.tsbuildinfo
 test-results/
 test-results-dates/
+test-results-reminders/
 test-results-notes/
 playwright-report/
 .workbuddy/

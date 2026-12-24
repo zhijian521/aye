@@ -23,9 +23,9 @@
 | 目的 | 命令 | 范围 |
 | --- | --- | --- |
 | 查询代码与验证入口 | `npm run module:info -- agent.composer`、`npm run module:info -- --list` | 查询模块路径、维护文档、直接消费者与扩大验证条件。目录由[模块注册表](../../scripts/module-catalog.mjs)生成。 |
-| 开发单个功能 | `npm run test:module -- calendar todos` | 可传一个或多个[模块 ID](../modules/README.md)，加 `--list` 只列用例。开发模式不运行 `@production`。 |
-| 核对并验证当前改动 | `npm run verify -- --task ui --module agent.composer --dry-run`、`npm run verify -- --task ui --module agent.composer` | 合并 Git 实际改动和显式模块的选测范围。显示路径、检查项和建议等级。任务类型与模块可重复传入。 |
-| 验证纯规则 | `npm run test:dates`、`npm run test:notes` | 分别验证日期规则、笔记目录合并，不需启动 Vite 或安装浏览器。 |
+| 开发单个功能 | `npm run test:module -- calendar todos` | 可传一个或多个[模块 ID](../modules/README.md)，加 `--list` 只列用例。失败后可在同一模块加 `--last-failed` 复跑上次失败项，下一轮测试会更新失败记录。开发模式不运行 `@production`。 |
+| 核对并验证当前改动 | `npm run verify -- --task ui --module agent.composer --dry-run`、`npm run verify -- --task ui --module agent.composer` | 合并 Git 实际改动和显式模块的选测范围。显示路径、首条命中规则、模块、检查项和建议等级。任务类型与模块可重复传入。 |
+| 验证纯规则 | `npm run test:dates`、`npm run test:notes`、`npm run test:reminders` | 分别验证日期规则、笔记目录合并和闹钟调度，无需启动 Vite 或安装浏览器。 |
 | 检查源码 | `npm run check:source` | 应用与测试类型、导入边界、词表、选测映射与模块用例登记。 |
 | 验证组件包 | `npm run test:package` | 生成 `dist-lib/`，验证消费端类型和组件行为。`npm run check` 合并源码与组件包检查。 |
 | 全量 Web 回归 | `npm run test:workbench` | 构建 `dist-e2e/` 后跑全部 Playwright 用例，包含 `@production`。 |
@@ -47,8 +47,10 @@ npm run verify
 
 - 默认比较 `HEAD` 与工作区，包含暂存、未暂存和未跟踪文件。检查分支上已提交的改动时，用 `npm run test:changed -- --base origin/main` 从共同祖先比较，仍包含本地改动。Git 比较失败或路径未登记时扩大为全量。
 - 只改 `AGENTS.md`、`docs/`、根目录或服务端 README 时，选测不运行自动测试。另核对本地链接、标题锚点、示例命令和模块 ID；不要把「没有需要运行的自动化测试」当成链接检查通过。
-- 功能内改动通常运行源码检查和相关模块开发用例。`npm run test:changed -- --production` 按同一范围改跑生产用例。`web:full` 自动执行 `npm run check` 和完整生产 Web 回归，不代表同时选中了服务端或 Windows。
+- 功能内改动通常运行源码检查和相关模块开发用例。`npm run test:changed -- --production` 按同一范围改跑生产用例。`web:full` 依次执行与 `npm run check` 相同的源码检查、组件包检查和完整生产 Web 回归，不代表同时选中了服务端或 Windows。
 - 指定的模块、任务追加检查与 Git 改动取并集。输出中的方括号标示代码归属，箭头右侧是实际检查。选择 `ui` 仍会保留所有路径要求的检查。没有改动也没有指定模块时，普通快测需显式指定模块。
+- 安装依赖后，`npm run verify -- --dry-run` 通过 Playwright 清单统计去重后的用例数，`npm run verify -- --list` 逐项列出，两者都不启动服务或浏览器。CI 在安装依赖前使用 `--dry-run --github-output`，只计算范围和四项任务开关。实际执行会打印各阶段的起止时间、耗时和退出码。
+- 本机源码检查为应用和用例[分别保存 TypeScript 增量信息](../../scripts/typecheck.mjs)，目录为 `node_modules/.cache/aye/`。编译器版本、Node 版本、配置或根锁文件变化时重新建立对应缓存。CI、`npm run typecheck` 及正式前端构建保留完整应用类型检查。组件包、浏览器测试与正式应用仍各自构建。
 - 自动范围依赖已登记的路径和调用关系。调整导入、业务契约或权限后，检查实际使用方是否已纳入。预览只做计划，不启动浏览器、不推送、不部署。
 
 | 修改范围 | 自动化之外要确认的内容 |

@@ -22,7 +22,7 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     const [versions] = await db.query('SELECT version FROM aye_schema_migrations ORDER BY version')
     assert.deepEqual(
         versions.map(({ version }) => version),
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
     )
     // 模拟旧库已建索引，或 DDL 完成后尚未来得及记下版本。
     await db.execute('DELETE FROM aye_schema_migrations WHERE version=3')

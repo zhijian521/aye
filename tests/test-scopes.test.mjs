@@ -1,767 +1,1161 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import { unformatted } from '../scripts/format.mjs'
 
 import { fingerprint, record, reusable } from '../scripts/frontend-build.mjs'
 import { checkFiles, styleProblems } from '../scripts/style-check.mjs'
-import { jobOutputs, logicGrep, moduleById, moduleCatalog, moduleTests, playwrightGrep, selectChecks } from '../scripts/test-scopes.mjs'
+import {
+    jobOutputs,
+    logicGrep,
+    moduleById,
+    moduleCatalog,
+    moduleTests,
+    playwrightGrep,
+    selectChecks,
+} from '../scripts/test-scopes.mjs'
 import { logicSpecs } from '../scripts/module-catalog.mjs'
 import { typeChecks } from '../scripts/typecheck.mjs'
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url))
 
 test('desktop cat changes include native and shell checks', () => {
-  for (const path of ['pet.html', 'src/app/pet/main.ts', 'src/app/pet/PawMenu.vue', 'src/app/pet/paw-menu.ts',
-    'src/desktop/pet.ts', 'src-tauri/src/pet.rs', 'src-tauri/src/pet/reminder.rs',
-    'src/features/settings/desktop-pet.ts', 'src/features/settings/pet-behavior.ts', 'src/contracts/pet.ts',
-    'src/features/settings/PetAssistant.vue', 'src/features/settings/pet-drop.ts']) {
-    const plan = selectChecks([path])
-    assert.deepEqual(new Set(plan.web), new Set(['settings.pet', 'shell', 'home.composer', 'home-tasks', 'notes', 'agent.composer', 'fantasy.alarm', 'reminders']))
-    assert.equal(plan.windows, true)
-    assert.deepEqual(plan.reasons[0].modules, ['settings.pet'])
-  }
-  assert.equal(selectChecks(['src/app/brand.svg']).windows, true)
-  assert.deepEqual(new Set(selectChecks(['src/shared/read-attachment.ts']).web), new Set(['settings.pet', 'agent.chat', 'agent.composer']))
-  assert.deepEqual(new Set(selectChecks(['src/localization/messages/settings/zh-CN.json']).web), new Set(['settings', 'settings.pet']))
+    for (const path of [
+        'pet.html',
+        'src/app/pet/main.ts',
+        'src/app/pet/PawMenu.vue',
+        'src/app/pet/paw-menu.ts',
+        'src/desktop/pet.ts',
+        'src-tauri/src/pet.rs',
+        'src-tauri/src/pet/reminder.rs',
+        'src/features/settings/desktop-pet.ts',
+        'src/features/settings/pet-behavior.ts',
+        'src/contracts/pet.ts',
+        'src/features/settings/PetAssistant.vue',
+        'src/features/settings/pet-drop.ts',
+    ]) {
+        const plan = selectChecks([path])
+        assert.deepEqual(
+            new Set(plan.web),
+            new Set([
+                'settings.pet',
+                'shell',
+                'home.composer',
+                'home-tasks',
+                'notes',
+                'agent.composer',
+                'fantasy.alarm',
+                'reminders',
+            ]),
+        )
+        assert.equal(plan.windows, true)
+        assert.deepEqual(plan.reasons[0].modules, ['settings.pet'])
+    }
+    assert.equal(selectChecks(['src/app/brand.svg']).windows, true)
+    assert.deepEqual(
+        new Set(selectChecks(['src/shared/read-attachment.ts']).web),
+        new Set(['settings.pet', 'agent.chat', 'agent.composer']),
+    )
+    assert.deepEqual(
+        new Set(selectChecks(['src/localization/messages/settings/zh-CN.json']).web),
+        new Set(['settings', 'settings.pet']),
+    )
 })
 
 function* businessTests(suites, parents = []) {
-  for (const suite of suites) {
-    const titlePath = [...parents, suite.title]
-    for (const spec of suite.specs) {
-      if (spec.file !== 'test-environment.spec.ts' && spec.tests.some(test => test.expectedStatus === 'passed')) {
-        yield { file: spec.file, tags: spec.tags, title: [...titlePath, spec.title, ...spec.tags.map(tag => `@${tag}`)].join(' ') }
-      }
+    for (const suite of suites) {
+        const titlePath = [...parents, suite.title]
+        for (const spec of suite.specs) {
+            if (
+                spec.file !== 'test-environment.spec.ts' &&
+                spec.tests.some((test) => test.expectedStatus === 'passed')
+            ) {
+                yield {
+                    file: spec.file,
+                    tags: spec.tags,
+                    title: [...titlePath, spec.title, ...spec.tags.map((tag) => `@${tag}`)].join(' '),
+                }
+            }
+        }
+        yield* businessTests(suite.suites ?? [], titlePath)
     }
-    yield* businessTests(suite.suites ?? [], titlePath)
-  }
 }
 
 function browserCatalog(mode) {
-  const output = execFileSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '--list', '--reporter=json'], {
-    cwd: new URL('../', import.meta.url),
-    encoding: 'utf8',
-    env: { ...process.env, AYE_E2E_DEV: mode },
-  })
-  return [...businessTests(JSON.parse(output).suites)]
+    const output = execFileSync(
+        process.execPath,
+        ['node_modules/@playwright/test/cli.js', 'test', '--list', '--reporter=json'],
+        {
+            cwd: new URL('../', import.meta.url),
+            encoding: 'utf8',
+            env: { ...process.env, AYE_E2E_DEV: mode },
+        },
+    )
+    return [...businessTests(JSON.parse(output).suites)]
 }
 
 test('production and development catalogs cover every module and spec without losing shared scenarios', () => {
-  const catalog = browserCatalog('0')
-  const dev = browserCatalog('1')
-  assert.deepEqual(dev, catalog.filter(row => !row.tags.includes('production')))
-  for (const [module, required, excluded, cases] of [
-    ['home-notes.display', ['home-notes', 'notes', 'theme'], ['home-sync', 'bookmarks', 'account'],
-      ['six most recent notes', 'refocusing home', 'another window', 'recent covers', 'encrypted notes keep previews']],
-    ['reminders.card', ['reminders', 'fantasy-tools', 'localization'], ['account', 'agent', 'desktop-pet', 'reminder-schedule'],
-      ['keeps focus when toggled', 'long alarm names', 'write failure', 'English fantasy events', 'habit reminder stops']],
-  ]) {
-    const pattern = new RegExp(playwrightGrep([module]))
-    const rows = dev.filter(row => pattern.test(row.title))
-    const files = new Set(rows.map(row => row.file))
-    for (const name of cases) assert.ok(rows.some(row => row.title.includes(name)), module + ' missing ' + name)
-    for (const file of required) assert.ok(files.has(file + '.spec.ts'), module + ' missing ' + file)
-    for (const file of excluded) assert.ok(!files.has(file + '.spec.ts'), module + ' included ' + file)
-  }
-  const all = new RegExp(playwrightGrep(Object.keys(moduleTests)))
-  const perFile = new Map()
-  for (const { file, tags, title } of catalog) {
-    for (const tag of tags) assert.ok(['production', 'logic'].includes(tag) || Object.hasOwn(moduleTests, tag), title)
-    assert.match(title, all, '缺少模块归属 · ' + title)
-    if (!perFile.has(file)) {
-      const { web } = selectChecks(['tests/' + file])
-      perFile.set(file, web === 'full' ? null : new RegExp(playwrightGrep(web)))
+    const catalog = browserCatalog('0')
+    const dev = browserCatalog('1')
+    assert.deepEqual(
+        dev,
+        catalog.filter((row) => !row.tags.includes('production')),
+    )
+    for (const [module, required, excluded, cases] of [
+        [
+            'home-notes.display',
+            ['home-notes', 'notes', 'theme'],
+            ['home-sync', 'bookmarks', 'account'],
+            [
+                'six most recent notes',
+                'refocusing home',
+                'another window',
+                'recent covers',
+                'encrypted notes keep previews',
+            ],
+        ],
+        [
+            'reminders.card',
+            ['reminders', 'fantasy-tools', 'localization'],
+            ['account', 'agent', 'desktop-pet', 'reminder-schedule'],
+            [
+                'keeps focus when toggled',
+                'long alarm names',
+                'write failure',
+                'English fantasy events',
+                'habit reminder stops',
+            ],
+        ],
+    ]) {
+        const pattern = new RegExp(playwrightGrep([module]))
+        const rows = dev.filter((row) => pattern.test(row.title))
+        const files = new Set(rows.map((row) => row.file))
+        for (const name of cases)
+            assert.ok(
+                rows.some((row) => row.title.includes(name)),
+                module + ' missing ' + name,
+            )
+        for (const file of required) assert.ok(files.has(file + '.spec.ts'), module + ' missing ' + file)
+        for (const file of excluded) assert.ok(!files.has(file + '.spec.ts'), module + ' included ' + file)
     }
-    const selected = perFile.get(file)
-    if (selected) assert.match(title, selected, '修改该文件时漏选 · ' + title)
-  }
-  const titles = dev.map(test => test.title)
-  const missing = Object.keys(moduleTests).filter(module => {
-    const grep = new RegExp(playwrightGrep([module]))
-    return !titles.some(title => grep.test(title))
-  })
-  assert.deepEqual(missing, [], '以下模块未匹配可在开发模式运行的业务用例，请检查测试文件名或模块标签')
+    const all = new RegExp(playwrightGrep(Object.keys(moduleTests)))
+    const perFile = new Map()
+    for (const { file, tags, title } of catalog) {
+        for (const tag of tags)
+            assert.ok(['production', 'logic'].includes(tag) || Object.hasOwn(moduleTests, tag), title)
+        assert.match(title, all, '缺少模块归属 · ' + title)
+        if (!perFile.has(file)) {
+            const { web } = selectChecks(['tests/' + file])
+            perFile.set(file, web === 'full' ? null : new RegExp(playwrightGrep(web)))
+        }
+        const selected = perFile.get(file)
+        if (selected) assert.match(title, selected, '修改该文件时漏选 · ' + title)
+    }
+    const titles = dev.map((test) => test.title)
+    const missing = Object.keys(moduleTests).filter((module) => {
+        const grep = new RegExp(playwrightGrep([module]))
+        return !titles.some((title) => grep.test(title))
+    })
+    assert.deepEqual(missing, [], '以下模块未匹配可在开发模式运行的业务用例，请检查测试文件名或模块标签')
 })
 
 test('a spec file is selected as a whole by one module only and other modules select their own tags', () => {
-  const owners = new Map()
-  for (const module of moduleCatalog) for (const file of module.testFiles) owners.set(file, [...(owners.get(file) ?? []), module.id])
-  assert.deepEqual([...owners].filter(([, ids]) => ids.length > 1), [], '同一文件被多个模块整份选中，其余模块应改用标签')
-  const catalog = browserCatalog('1')
-  for (const [module, file, included, excluded] of [
-    ['calendar.view', 'calendar', ['calendar long press moves one task', 'calendar keyboard rescheduling'],
-      ['share capture, edits, completion', 'solar term and holiday']],
-    ['core.theme', 'theme', ['storage errors do not prevent switching', 'each palette keeps text'],
-      ['appearance validates individual fields', 'all palettes match live surfaces']],
-  ]) {
-    const pattern = new RegExp(playwrightGrep([module]))
-    const rows = catalog.filter(row => pattern.test(row.title))
-    assert.ok(rows.some(row => row.file === file + '.spec.ts'), module + ' 未选中 ' + file)
-    for (const name of included) assert.ok(rows.some(row => row.title.includes(name)), module + ' missing ' + name)
-    for (const name of excluded) assert.ok(!rows.some(row => row.title.includes(name)), module + ' included ' + name)
-  }
-  const parent = new RegExp(playwrightGrep(['calendar']))
-  assert.ok(catalog.filter(row => row.file === 'calendar.spec.ts').every(row => parent.test(row.title)), '父模块仍整份选中日历用例')
+    const owners = new Map()
+    for (const module of moduleCatalog)
+        for (const file of module.testFiles) owners.set(file, [...(owners.get(file) ?? []), module.id])
+    assert.deepEqual(
+        [...owners].filter(([, ids]) => ids.length > 1),
+        [],
+        '同一文件被多个模块整份选中，其余模块应改用标签',
+    )
+    const catalog = browserCatalog('1')
+    for (const [module, file, included, excluded] of [
+        [
+            'calendar.view',
+            'calendar',
+            ['calendar long press moves one task', 'calendar keyboard rescheduling'],
+            ['share capture, edits, completion', 'solar term and holiday'],
+        ],
+        [
+            'core.theme',
+            'theme',
+            ['storage errors do not prevent switching', 'each palette keeps text'],
+            ['appearance validates individual fields', 'all palettes match live surfaces'],
+        ],
+    ]) {
+        const pattern = new RegExp(playwrightGrep([module]))
+        const rows = catalog.filter((row) => pattern.test(row.title))
+        assert.ok(
+            rows.some((row) => row.file === file + '.spec.ts'),
+            module + ' 未选中 ' + file,
+        )
+        for (const name of included)
+            assert.ok(
+                rows.some((row) => row.title.includes(name)),
+                module + ' missing ' + name,
+            )
+        for (const name of excluded)
+            assert.ok(!rows.some((row) => row.title.includes(name)), module + ' included ' + name)
+    }
+    const parent = new RegExp(playwrightGrep(['calendar']))
+    assert.ok(
+        catalog.filter((row) => row.file === 'calendar.spec.ts').every((row) => parent.test(row.title)),
+        '父模块仍整份选中日历用例',
+    )
 })
 
 test('the module registry keeps stable IDs and links only to existing code and documents', () => {
-  const stableIds = ['calendar', 'todos', 'todo-agenda', 'habits', 'notes', 'home', 'home-tasks', 'home-notes', 'bookmarks', 'account', 'admin', 'settings', 'components', 'agent', 'shell', 'fantasy', 'localization']
-  for (const id of stableIds) assert.equal(moduleById.has(id), true, `stable module ID ${id}`)
+    const stableIds = [
+        'calendar',
+        'todos',
+        'todo-agenda',
+        'habits',
+        'notes',
+        'home',
+        'home-tasks',
+        'home-notes',
+        'bookmarks',
+        'account',
+        'admin',
+        'settings',
+        'components',
+        'agent',
+        'shell',
+        'fantasy',
+        'localization',
+    ]
+    for (const id of stableIds) assert.equal(moduleById.has(id), true, `stable module ID ${id}`)
 
-  assert.equal(moduleById.size, moduleCatalog.length, '重复的模块 ID')
-  for (const module of moduleCatalog) {
-    assert.match(module.id, /^[a-z][a-z0-9.-]*$/)
-    for (const id of [...module.consumers, ...module.tags]) assert.ok(moduleById.has(id), module.id + ' → ' + id)
-    for (const file of module.testFiles) assert.ok(existsSync(resolve(repositoryRoot, 'tests', file + '.spec.ts')), file)
-    const plan = selectChecks([], [module.id])
-    if (plan.web !== 'full') for (const id of plan.web) assert.ok(Object.hasOwn(moduleTests, id), id)
-    assert.ok(plan.web.length || plan.server || plan.windows || plan.package, module.id)
-    if (module.parent) assert.equal(moduleById.has(module.parent), true, `${module.id} parent`)
-    for (const path of [...module.paths, ...module.docs]) {
-      assert.equal(existsSync(resolve(repositoryRoot, path.split('#')[0])), true, `${module.id}: ${path}`)
+    assert.equal(moduleById.size, moduleCatalog.length, '重复的模块 ID')
+    for (const module of moduleCatalog) {
+        assert.match(module.id, /^[a-z][a-z0-9.-]*$/)
+        for (const id of [...module.consumers, ...module.tags]) assert.ok(moduleById.has(id), module.id + ' → ' + id)
+        for (const file of module.testFiles)
+            assert.ok(existsSync(resolve(repositoryRoot, 'tests', file + '.spec.ts')), file)
+        const plan = selectChecks([], [module.id])
+        if (plan.web !== 'full') for (const id of plan.web) assert.ok(Object.hasOwn(moduleTests, id), id)
+        assert.ok(plan.web.length || plan.server || plan.windows || plan.package, module.id)
+        if (module.parent) assert.equal(moduleById.has(module.parent), true, `${module.id} parent`)
+        for (const path of [...module.paths, ...module.docs]) {
+            assert.equal(existsSync(resolve(repositoryRoot, path.split('#')[0])), true, `${module.id}: ${path}`)
+        }
+        for (const path of module.paths) {
+            const { reasons } = selectChecks([path])
+            assert.ok(reasons[0].modules.includes(module.id), path + ' 未关联到 ' + module.id)
+        }
     }
-    for (const path of module.paths) {
-      const { reasons } = selectChecks([path])
-      assert.ok(reasons[0].modules.includes(module.id), path + ' 未关联到 ' + module.id)
-    }
-  }
 })
 
 test('shared sortable grids, market writes and page-specific illustrations select their consumers', () => {
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/FantasySummary.vue']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.goals', 'fantasy.overview'])
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/river-night.webp']).web, ['fantasy.goals'])
-  for (const name of ['AccountBook', 'EconomyPage']) {
-    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/' + name + '.vue']).web, ['fantasy.characters', 'fantasy.economy'])
-  }
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/icons/experience.svg']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.goals', 'fantasy.overview'])
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/icons/money.svg']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.goals', 'fantasy.overview'])
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/earnings/waterfront.svg']).web, ['fantasy.earnings'])
-  for (const icon of ['daily', 'goods']) {
-    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/icons/' + icon + '.svg']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.overview'])
-  }
-  for (const icon of ['armor', 'companion', 'crystal', 'tome']) {
-    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/icons/' + icon + '.svg']).web, ['fantasy.economy', 'fantasy.goals', 'fantasy.overview'])
-  }
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/icons/bazaar.svg']).web, ['fantasy.economy'])
-  for (const file of ['icons/yuan.svg', 'account-categories.ts']) {
-    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/' + file]).web, ['fantasy.economy', 'fantasy.overview'])
-  }
-  assert.deepEqual(selectChecks(['src/shared/sortable-grid.ts']).web, ['bookmarks', 'fantasy.characters', 'fantasy.economy', 'home.shortcuts'])
-  for (const tile of ['HomeTileList', 'SortableHomeTile']) {
-    assert.deepEqual(selectChecks(['src/features/workbench/' + tile + '.vue']).web, ['bookmarks', 'home.shortcuts'])
-  }
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/automatic.ts']).web, ['fantasy.earnings', 'fantasy.economy', 'fantasy.overview'])
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/preferences.ts']).web, ['fantasy.backup', 'fantasy.economy', 'fantasy.navigation', 'fantasy.overview'])
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/tools/AssistantBackup.vue']).web, ['fantasy.alarm', 'fantasy.backup', 'fantasy.earnings', 'fantasy.economy'])
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/earnings/ledger-writes.ts']).web, ['fantasy.backup', 'fantasy.earnings', 'fantasy.economy'])
-  for (const file of ['economy/MarketQuick.vue', 'economy/market.ts', 'economy/MarketIcon.vue', 'earnings/role-links.ts']) {
-    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/' + file]).web, ['fantasy.earnings', 'fantasy.economy'])
-  }
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/FantasySummary.vue']).web, [
+        'fantasy.earnings',
+        'fantasy.economy',
+        'fantasy.goals',
+        'fantasy.overview',
+    ])
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/river-night.webp']).web, ['fantasy.goals'])
+    for (const name of ['AccountBook', 'EconomyPage']) {
+        assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/' + name + '.vue']).web, [
+            'fantasy.characters',
+            'fantasy.economy',
+        ])
+    }
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/icons/experience.svg']).web, [
+        'fantasy.earnings',
+        'fantasy.economy',
+        'fantasy.goals',
+        'fantasy.overview',
+    ])
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/icons/money.svg']).web, [
+        'fantasy.earnings',
+        'fantasy.economy',
+        'fantasy.goals',
+        'fantasy.overview',
+    ])
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/earnings/waterfront.svg']).web, ['fantasy.earnings'])
+    for (const icon of ['daily', 'goods']) {
+        assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/icons/' + icon + '.svg']).web, [
+            'fantasy.earnings',
+            'fantasy.economy',
+            'fantasy.overview',
+        ])
+    }
+    for (const icon of ['armor', 'companion', 'crystal', 'tome']) {
+        assert.deepEqual(selectChecks(['src/features/fantasy-assistant/goals/icons/' + icon + '.svg']).web, [
+            'fantasy.economy',
+            'fantasy.goals',
+            'fantasy.overview',
+        ])
+    }
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/icons/bazaar.svg']).web, ['fantasy.economy'])
+    for (const file of ['icons/yuan.svg', 'account-categories.ts']) {
+        assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/' + file]).web, [
+            'fantasy.economy',
+            'fantasy.overview',
+        ])
+    }
+    assert.deepEqual(selectChecks(['src/shared/sortable-grid.ts']).web, [
+        'bookmarks',
+        'fantasy.characters',
+        'fantasy.economy',
+        'home.shortcuts',
+    ])
+    for (const tile of ['HomeTileList', 'SortableHomeTile']) {
+        assert.deepEqual(selectChecks(['src/features/workbench/' + tile + '.vue']).web, ['bookmarks', 'home.shortcuts'])
+    }
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/automatic.ts']).web, [
+        'fantasy.earnings',
+        'fantasy.economy',
+        'fantasy.overview',
+    ])
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/preferences.ts']).web, [
+        'fantasy.backup',
+        'fantasy.economy',
+        'fantasy.navigation',
+        'fantasy.overview',
+    ])
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/tools/AssistantBackup.vue']).web, [
+        'fantasy.alarm',
+        'fantasy.backup',
+        'fantasy.earnings',
+        'fantasy.economy',
+    ])
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/earnings/ledger-writes.ts']).web, [
+        'fantasy.backup',
+        'fantasy.earnings',
+        'fantasy.economy',
+    ])
+    for (const file of [
+        'economy/MarketQuick.vue',
+        'economy/market.ts',
+        'economy/MarketIcon.vue',
+        'earnings/role-links.ts',
+    ]) {
+        assert.deepEqual(selectChecks(['src/features/fantasy-assistant/' + file]).web, [
+            'fantasy.earnings',
+            'fantasy.economy',
+        ])
+    }
 })
 
 test('feature-local files only select their own tests', () => {
-  for (const [path, module] of [
-    ['src/features/project-todos/calendar/TodoCalendar.vue', 'calendar'],
-    ['src/localization/messages/calendar/en-US.json', 'calendar'],
-    ['src/features/project-todos/habits/HabitPlanner.vue', 'habits'],
-    ['src/features/project-todos/ProjectColumn.vue', 'todos.board'],
-    ['src/features/project-todos/TaskDeleteButton.vue', 'todo-agenda'],
-    ['src/features/project-todos/TodoArchiveDialog.vue', 'todos.archive'],
-    ['src/features/project-todos/use-today-tasks.ts', 'home-tasks'],
-    ['src/features/notes/NotesPage.vue', 'notes'],
-    ['src/features/notes/NotePasswordForm.vue', 'notes.editor'],
-    ['src/features/notes/note-prose.css', 'notes.editor'],
-    ['src/features/notes/NotePinField.vue', 'notes.editor'],
-    ['src/features/fantasy-assistant/characters/CharacterProfileCard.vue', 'fantasy.characters'],
-    ['src/features/fantasy-assistant/characters/CharacterMetricReading.vue', 'fantasy.characters'],
-    ['tests/reminders.spec.ts', 'reminders'],
-    ['src/features/agent/ComposerChoices.vue', 'agent.composer'],
-    ['src/features/workbench/BookmarkCard.vue', 'bookmarks'],
-    ['tests/note-catalog.spec.ts', 'notes'],
-    ['playwright.notes.config.ts', 'notes'],
-    ['tests/habit-contract.spec.ts', 'habits'],
-  ]) {
-    const plan = selectChecks([path])
-    assert.deepEqual(plan.web, [module], path)
-    assert.equal(plan.source, true, path)
-    assert.equal(plan.server || plan.windows || plan.package, false, path)
-  }
+    for (const [path, module] of [
+        ['src/features/project-todos/calendar/TodoCalendar.vue', 'calendar'],
+        ['src/localization/messages/calendar/en-US.json', 'calendar'],
+        ['src/features/project-todos/habits/HabitPlanner.vue', 'habits'],
+        ['src/features/project-todos/ProjectColumn.vue', 'todos.board'],
+        ['src/features/project-todos/TaskDeleteButton.vue', 'todo-agenda'],
+        ['src/features/project-todos/TodoArchiveDialog.vue', 'todos.archive'],
+        ['src/features/project-todos/use-today-tasks.ts', 'home-tasks'],
+        ['src/features/notes/NotesPage.vue', 'notes'],
+        ['src/features/notes/NotePasswordForm.vue', 'notes.editor'],
+        ['src/features/notes/note-prose.css', 'notes.editor'],
+        ['src/features/notes/NotePinField.vue', 'notes.editor'],
+        ['src/features/fantasy-assistant/characters/CharacterProfileCard.vue', 'fantasy.characters'],
+        ['src/features/fantasy-assistant/characters/CharacterMetricReading.vue', 'fantasy.characters'],
+        ['tests/reminders.spec.ts', 'reminders'],
+        ['src/features/agent/ComposerChoices.vue', 'agent.composer'],
+        ['src/features/workbench/BookmarkCard.vue', 'bookmarks'],
+        ['tests/note-catalog.spec.ts', 'notes'],
+        ['playwright.notes.config.ts', 'notes'],
+        ['tests/habit-contract.spec.ts', 'habits'],
+    ]) {
+        const plan = selectChecks([path])
+        assert.deepEqual(plan.web, [module], path)
+        assert.equal(plan.source, true, path)
+        assert.equal(plan.server || plan.windows || plan.package, false, path)
+    }
 })
 
 test('expands shared task and note data to the consumers and both sides of the API', () => {
-  const contract = selectChecks(['server/tests/fixtures/project-todo-commands.json'])
-  assert.deepEqual(contract.web, ['calendar', 'home-tasks', 'todos'])
-  assert.equal(contract.server, true)
-  assert.equal(contract.windows, false)
+    const contract = selectChecks(['server/tests/fixtures/project-todo-commands.json'])
+    assert.deepEqual(contract.web, ['calendar', 'home-tasks', 'todos'])
+    assert.equal(contract.server, true)
+    assert.equal(contract.windows, false)
 
-  for (const path of [
-    'tests/task-dates.spec.ts', 'playwright.dates.config.ts',
-  ]) {
-    const dateTests = selectChecks([path])
-    assert.deepEqual(dateTests.web, ['calendar', 'home-tasks', 'todo-agenda', 'todos'], path)
-    assert.equal(dateTests.source, true, path)
-    assert.equal(dateTests.server || dateTests.windows, false, path)
-  }
-  for (const [file, modules] of [
-    ['task-planning.ts', ['calendar', 'habits', 'home-tasks', 'todo-agenda', 'todos']],
-    ['local-todo-storage.ts', ['calendar', 'habits', 'home-tasks', 'todos']],
-  ]) {
-    const path = `src/features/project-todos/${file}`
-    const shared = selectChecks([path])
-    assert.deepEqual(shared.web, modules, path)
-    assert.equal(shared.source, true, path)
-    assert.equal(shared.server || shared.windows, false, path)
-  }
+    for (const path of ['tests/task-dates.spec.ts', 'playwright.dates.config.ts']) {
+        const dateTests = selectChecks([path])
+        assert.deepEqual(dateTests.web, ['calendar', 'home-tasks', 'todo-agenda', 'todos'], path)
+        assert.equal(dateTests.source, true, path)
+        assert.equal(dateTests.server || dateTests.windows, false, path)
+    }
+    for (const [file, modules] of [
+        ['task-planning.ts', ['calendar', 'habits', 'home-tasks', 'todo-agenda', 'todos']],
+        ['local-todo-storage.ts', ['calendar', 'habits', 'home-tasks', 'todos']],
+    ]) {
+        const path = `src/features/project-todos/${file}`
+        const shared = selectChecks([path])
+        assert.deepEqual(shared.web, modules, path)
+        assert.equal(shared.source, true, path)
+        assert.equal(shared.server || shared.windows, false, path)
+    }
 
-  assert.ok(selectChecks(['src/features/project-todos/desktop-board.ts']).web.includes('account.sync'))
-  assert.deepEqual(selectChecks(['tests/workbench-home.spec.ts']).web, ['home'])
-  assert.deepEqual(selectChecks(['tests/home-notes.spec.ts']).web, ['home-notes'])
-  assert.deepEqual(selectChecks(['tests/home-sync.spec.ts']).web, ['account.service'])
-  assert.deepEqual(selectChecks(['tests/bookmarks.spec.ts']).web, ['bookmarks'])
-  assert.ok(moduleById.get('notes.sync').consumers.includes('account.service'))
-  const data = selectChecks(['src/features/project-todos/WorkspaceSettings.vue'])
-  assert.deepEqual(data.web, ['account', 'bookmarks', 'habits', 'notes', 'todos'])
-  const transfer = selectChecks(['src/contracts/todo-exchange.ts'])
-  assert.equal(transfer.server, true)
-  assert.deepEqual(transfer.web, ['calendar', 'home-tasks', 'todos'])
-  const agenda = selectChecks(['src/features/project-todos/TaskAgenda.vue'])
-  assert.deepEqual(agenda.web, ['home-tasks', 'todo-agenda'])
-  assert.equal(agenda.source, true)
-  assert.equal(agenda.server || agenda.windows || agenda.package, false)
-  assert.deepEqual(selectChecks(['src/features/project-todos/TodoCardGrid.vue']).web, ['habits', 'todo-agenda'])
-  for (const sharedForm of ['TaskCaptureDialog.vue', 'TodoEditorDialog.vue']) {
-    assert.deepEqual(selectChecks([`src/features/project-todos/${sharedForm}`]).web, ['calendar', 'home-tasks', 'todos'])
-  }
+    assert.ok(selectChecks(['src/features/project-todos/desktop-board.ts']).web.includes('account.sync'))
+    assert.deepEqual(selectChecks(['tests/workbench-home.spec.ts']).web, ['home'])
+    assert.deepEqual(selectChecks(['tests/home-notes.spec.ts']).web, ['home-notes'])
+    assert.deepEqual(selectChecks(['tests/home-sync.spec.ts']).web, ['account.service'])
+    assert.deepEqual(selectChecks(['tests/bookmarks.spec.ts']).web, ['bookmarks'])
+    assert.ok(moduleById.get('notes.sync').consumers.includes('account.service'))
+    const data = selectChecks(['src/features/project-todos/WorkspaceSettings.vue'])
+    assert.deepEqual(data.web, ['account', 'bookmarks', 'habits', 'notes', 'todos'])
+    const transfer = selectChecks(['src/contracts/todo-exchange.ts'])
+    assert.equal(transfer.server, true)
+    assert.deepEqual(transfer.web, ['calendar', 'home-tasks', 'todos'])
+    const agenda = selectChecks(['src/features/project-todos/TaskAgenda.vue'])
+    assert.deepEqual(agenda.web, ['home-tasks', 'todo-agenda'])
+    assert.equal(agenda.source, true)
+    assert.equal(agenda.server || agenda.windows || agenda.package, false)
+    assert.deepEqual(selectChecks(['src/features/project-todos/TodoCardGrid.vue']).web, ['habits', 'todo-agenda'])
+    for (const sharedForm of ['TaskCaptureDialog.vue', 'TodoEditorDialog.vue']) {
+        assert.deepEqual(selectChecks([`src/features/project-todos/${sharedForm}`]).web, [
+            'calendar',
+            'home-tasks',
+            'todos',
+        ])
+    }
 
-  assert.deepEqual(selectChecks(['src/features/notes/note-protection.ts']).web, ['home-notes', 'notes'])
-  assert.deepEqual(selectChecks(['src/features/notes/note-encryption.ts']).web, ['home-notes', 'notes'])
-  for (const file of ['NotesLibrary.vue', 'NotesOutline.vue'])
-    assert.deepEqual(selectChecks(['src/features/notes/' + file]).web, ['home-notes', 'notes.editor', 'notes.tree'])
-  const notes = selectChecks(['src/features/notes/notes-data.ts', 'src/contracts/notes.ts'])
-  assert.deepEqual(notes.web, ['home-notes', 'notes'])
-  assert.equal(notes.server, true)
-  const bookmarkIcons = selectChecks(['server/src/modules/bookmarks/favicon.ts'])
-  assert.deepEqual(bookmarkIcons.web, ['bookmarks'])
-  assert.equal(bookmarkIcons.server, true)
+    assert.deepEqual(selectChecks(['src/features/notes/note-protection.ts']).web, ['home-notes', 'notes'])
+    assert.deepEqual(selectChecks(['src/features/notes/note-encryption.ts']).web, ['home-notes', 'notes'])
+    for (const file of ['NotesLibrary.vue', 'NotesOutline.vue'])
+        assert.deepEqual(selectChecks(['src/features/notes/' + file]).web, ['home-notes', 'notes.editor', 'notes.tree'])
+    const notes = selectChecks(['src/features/notes/notes-data.ts', 'src/contracts/notes.ts'])
+    assert.deepEqual(notes.web, ['home-notes', 'notes'])
+    assert.equal(notes.server, true)
+    const bookmarkIcons = selectChecks(['server/src/modules/bookmarks/favicon.ts'])
+    assert.deepEqual(bookmarkIcons.web, ['bookmarks'])
+    assert.equal(bookmarkIcons.server, true)
 })
 
 test('server module files select their client consumers', () => {
-  for (const [path, modules] of [
-    ['server/src/modules/project-todos/routes.ts', ['calendar', 'home-tasks', 'todos']],
-    ['server/src/modules/project-todos/repository.ts', ['calendar', 'home-tasks', 'todos']],
-    ['server/src/modules/notes/recovery.ts', ['home-notes', 'notes']],
-    ['server/src/modules/notes/routes.ts', ['home-notes', 'notes']],
-    ['server/src/modules/notes/maintenance.ts', ['home-notes', 'notes']],
-    ['server/src/modules/agent-providers/routes.ts', ['agent']],
-  ]) {
-    const plan = selectChecks([path])
-    assert.deepEqual(plan.web, modules, path)
-    assert.equal(plan.source && plan.server, true, path)
-    assert.equal(plan.windows || plan.package, false, path)
-  }
+    for (const [path, modules] of [
+        ['server/src/modules/project-todos/routes.ts', ['calendar', 'home-tasks', 'todos']],
+        ['server/src/modules/project-todos/repository.ts', ['calendar', 'home-tasks', 'todos']],
+        ['server/src/modules/notes/recovery.ts', ['home-notes', 'notes']],
+        ['server/src/modules/notes/routes.ts', ['home-notes', 'notes']],
+        ['server/src/modules/notes/maintenance.ts', ['home-notes', 'notes']],
+        ['server/src/modules/agent-providers/routes.ts', ['agent']],
+    ]) {
+        const plan = selectChecks([path])
+        assert.deepEqual(plan.web, modules, path)
+        assert.equal(plan.source && plan.server, true, path)
+        assert.equal(plan.windows || plan.package, false, path)
+    }
 })
 
 test('habit protocol changes select both the browser and server checks', () => {
-  for (const path of [
-    'src/contracts/habits.ts',
-    'server/src/modules/habits/routes.ts',
-    'server/src/modules/habits/schema.ts',
-    'server/src/modules/habits/repository.ts',
-    'server/tests/fixtures/habit-delta.json',
-    'server/tests/habit-contract.test.mjs',
-  ]) {
-    const plan = selectChecks([path])
-    assert.deepEqual(plan.web, ['habits'], path)
-    assert.equal(plan.server, true, path)
-    assert.equal(plan.windows || plan.package, false, path)
-  }
+    for (const path of [
+        'src/contracts/habits.ts',
+        'server/src/modules/habits/routes.ts',
+        'server/src/modules/habits/schema.ts',
+        'server/src/modules/habits/repository.ts',
+        'server/tests/fixtures/habit-delta.json',
+        'server/tests/habit-contract.test.mjs',
+    ]) {
+        const plan = selectChecks([path])
+        assert.deepEqual(plan.web, ['habits'], path)
+        assert.equal(plan.server, true, path)
+        assert.equal(plan.windows || plan.package, false, path)
+    }
 })
 
 test('workbench pages select their direct browser consumers', () => {
-  for (const file of ['WorkbenchDashboard.vue', 'dashboard.css', 'home.ts']) {
-    assert.deepEqual(selectChecks(['src/features/workbench/' + file]).web, ['bookmarks', 'home', 'home-notes', 'home-tasks', 'shell'])
-  }
-  assert.deepEqual(selectChecks(['src/features/workbench/HomeComposer.vue']).web, ['home.composer'])
-  for (const [path, modules] of [
-    ['src/features/account/AccountDialogs.vue', ['account']],
-    ['src/features/account/admin/AdminPanel.vue', ['admin']],
-    ['src/features/account/admin/AdminOverview.vue', ['admin']],
-    ['src/features/account/admin/ServiceActivity.vue', ['admin']],
-    ['src/features/account/admin/AdminRecords.vue', ['admin']],
-    ['src/features/account/admin/admin-api.ts', ['admin']],
-    ['src/features/account/ServiceSettings.vue', ['account', 'settings']],
-    ['src/features/settings/SettingsPage.vue', ['settings']],
-    ['src/features/settings/search-preferences.ts', ['home', 'settings']],
-    ['src/features/settings/LanguageSettings.vue', ['localization', 'settings']],
-    ['src/features/components/catalog.ts', ['components']],
-    ['src/features/agent/AgentPage.vue', ['agent']],
-    ['src/features/agent/AgentShortcuts.vue', ['agent.sidebar', 'shell']],
-    ['src/features/agent/workspace-icons.ts', ['agent.sidebar', 'shell']],
-    ['src/features/agent/sidebar-actions.css', ['agent.sidebar', 'shell']],
-    ['src/features/agent/ComposerChoices.vue', ['agent.composer']],
-    ['src/features/agent/project-engines.ts', ['agent.chat', 'agent.engine', 'agent.project']],
-    ['src/features/agent/ProjectComposer.vue', ['agent.composer']],
-    ['src/features/agent/ProjectReview.vue', ['agent.project']],
-    ['src/features/agent/project-work.ts', ['agent.project', 'agent.sidebar', 'shell']],
-    ['src/features/agent/project-files.ts', ['agent.project']],
-    ['src/features/agent/chat.ts', ['agent']],
-    ['src/features/agent/ChatPanel.vue', ['agent.chat']],
-    ['src/features/agent/ChatLibrary.vue', ['agent.history']],
-    ['src/features/agent/ChatAttachments.vue', ['agent.chat', 'agent.composer']],
-    ['src/features/agent/AgentSectionActions.vue', ['agent.sidebar', 'shell']],
-    ['src/features/agent/SessionLinks.vue', ['agent.sidebar', 'shell']],
-    ['src/features/agent/ChatSessionLinks.vue', ['agent.sidebar', 'shell']],
-    ['src/features/agent/ProjectSessionLinks.vue', ['agent.sidebar', 'shell']],
-    ['src/shared/chat/ChatComposer.vue', ['shared.chat']],
-    ['src/shared/markdown/MarkdownDocument.vue', ['agent', 'notes']],
-    ['src/shared/markdown/highlighting.ts', ['agent', 'notes']],
-    ['src/features/agent/ProviderPanel.vue', ['agent.provider']],
-    ['src/features/agent/provider-settings.ts', ['agent.chat', 'agent.composer', 'agent.project', 'agent.provider']],
-    ['tests/agent.spec.ts', ['agent']],
-    ['src/localization/messages/component-previews/en-US.json', ['components']],
-    ['src/localization/messages/agent/en-US.json', ['agent']],
-    ['src/localization/messages/admin/en-US.json', ['admin']],
-    ['src/localization/pagination.ts', ['admin', 'components', 'fantasy.earnings', 'fantasy.economy', 'fantasy.goals', 'fantasy.resources', 'todos.archive']],
-    ['tests/account.spec.ts', ['account', 'admin', 'settings']],
-  ]) {
-    const plan = selectChecks([path])
-    assert.deepEqual(plan.web, modules, path)
-    assert.equal(plan.source, true, path)
-    assert.equal(plan.server || plan.windows || plan.package, false, path)
-  }
+    for (const file of ['WorkbenchDashboard.vue', 'dashboard.css', 'home.ts']) {
+        assert.deepEqual(selectChecks(['src/features/workbench/' + file]).web, [
+            'bookmarks',
+            'home',
+            'home-notes',
+            'home-tasks',
+            'shell',
+        ])
+    }
+    assert.deepEqual(selectChecks(['src/features/workbench/HomeComposer.vue']).web, ['home.composer'])
+    for (const [path, modules] of [
+        ['src/features/account/AccountDialogs.vue', ['account']],
+        ['src/features/account/admin/AdminPanel.vue', ['admin']],
+        ['src/features/account/admin/AdminOverview.vue', ['admin']],
+        ['src/features/account/admin/ServiceActivity.vue', ['admin']],
+        ['src/features/account/admin/AdminRecords.vue', ['admin']],
+        ['src/features/account/admin/admin-api.ts', ['admin']],
+        ['src/features/account/ServiceSettings.vue', ['account', 'settings']],
+        ['src/features/settings/SettingsPage.vue', ['settings']],
+        ['src/features/settings/search-preferences.ts', ['home', 'settings']],
+        ['src/features/settings/LanguageSettings.vue', ['localization', 'settings']],
+        ['src/features/components/catalog.ts', ['components']],
+        ['src/features/agent/AgentPage.vue', ['agent']],
+        ['src/features/agent/AgentShortcuts.vue', ['agent.sidebar', 'shell']],
+        ['src/features/agent/workspace-icons.ts', ['agent.sidebar', 'shell']],
+        ['src/features/agent/sidebar-actions.css', ['agent.sidebar', 'shell']],
+        ['src/features/agent/ComposerChoices.vue', ['agent.composer']],
+        ['src/features/agent/project-engines.ts', ['agent.chat', 'agent.engine', 'agent.project']],
+        ['src/features/agent/ProjectComposer.vue', ['agent.composer']],
+        ['src/features/agent/ProjectReview.vue', ['agent.project']],
+        ['src/features/agent/project-work.ts', ['agent.project', 'agent.sidebar', 'shell']],
+        ['src/features/agent/project-files.ts', ['agent.project']],
+        ['src/features/agent/chat.ts', ['agent']],
+        ['src/features/agent/ChatPanel.vue', ['agent.chat']],
+        ['src/features/agent/ChatLibrary.vue', ['agent.history']],
+        ['src/features/agent/ChatAttachments.vue', ['agent.chat', 'agent.composer']],
+        ['src/features/agent/AgentSectionActions.vue', ['agent.sidebar', 'shell']],
+        ['src/features/agent/SessionLinks.vue', ['agent.sidebar', 'shell']],
+        ['src/features/agent/ChatSessionLinks.vue', ['agent.sidebar', 'shell']],
+        ['src/features/agent/ProjectSessionLinks.vue', ['agent.sidebar', 'shell']],
+        ['src/shared/chat/ChatComposer.vue', ['shared.chat']],
+        ['src/shared/markdown/MarkdownDocument.vue', ['agent', 'notes']],
+        ['src/shared/markdown/highlighting.ts', ['agent', 'notes']],
+        ['src/features/agent/ProviderPanel.vue', ['agent.provider']],
+        [
+            'src/features/agent/provider-settings.ts',
+            ['agent.chat', 'agent.composer', 'agent.project', 'agent.provider'],
+        ],
+        ['tests/agent.spec.ts', ['agent']],
+        ['src/localization/messages/component-previews/en-US.json', ['components']],
+        ['src/localization/messages/agent/en-US.json', ['agent']],
+        ['src/localization/messages/admin/en-US.json', ['admin']],
+        [
+            'src/localization/pagination.ts',
+            [
+                'admin',
+                'components',
+                'fantasy.earnings',
+                'fantasy.economy',
+                'fantasy.goals',
+                'fantasy.resources',
+                'todos.archive',
+            ],
+        ],
+        ['tests/account.spec.ts', ['account', 'admin', 'settings']],
+    ]) {
+        const plan = selectChecks([path])
+        assert.deepEqual(plan.web, modules, path)
+        assert.equal(plan.source, true, path)
+        assert.equal(plan.server || plan.windows || plan.package, false, path)
+    }
 
-  for (const path of [
-    'src/features/agent/AgentRouting.vue',
-    'src/features/agent/project-directory.ts',
-    'src/contracts/agent-engine.ts',
-    'src/desktop/agent-engine.ts',
-    'src/contracts/agent-provider.ts',
-    'src/contracts/agent-chat.ts',
-    'src/contracts/agent-projects.ts',
-    'src/desktop/agent-projects.ts',
-    'src-tauri/src/agent/projects.rs',
-    'src-tauri/src/agent/projects/work/permissions.rs',
-    'src-tauri/src/agent/projects/work/history.rs',
-    'src-tauri/src/agent/projects/work/queue.rs',
-    'src-tauri/src/agent/projects/work/runner.rs',
-    'src-tauri/src/agent/projects/work/runner/acp.rs',
-    'src-tauri/src/agent/projects/work/runner/acp/http.rs',
-    'src-tauri/src/agent/projects/work/runner/acp/mcp.rs',
-    'src-tauri/src/agent.rs',
-    'src-tauri/src/agent/opencode.rs',
-    'src-tauri/src/agent/opencode/install.rs',
-    'src-tauri/src/agent/opencode/acp.rs',
-    'src/desktop/agent-chat.ts',
-    'src-tauri/src/agent/chat.rs',
-    'src-tauri/src/agent/chat/tests.rs',
-    'src-tauri/src/agent/chat/engine/tests.rs',
-    'src-tauri/src/agent/chat/engine.rs',
-    'src-tauri/src/agent/chat/history.rs',
-    'src-tauri/src/agent/chat/shared.rs',
-    'src-tauri/src/agent/chat/attachments.rs',
-    'src/desktop/agent-provider.ts',
-    'src-tauri/src/agent/provider/store.rs',
-    'src-tauri/src/agent/provider/connection.rs',
-    'src-tauri/src/agent/key-dialog.rc',
-    'src-tauri/src/agent/windows.rs',
-    'src-tauri/src/agent/probe.rs',
-  ]) {
-    const plan = selectChecks([path])
-    assert.deepEqual(plan.web, ['agent'], path)
-    assert.equal(plan.windows, true, path)
-    assert.equal(plan.server, false, path)
-  }
+    for (const path of [
+        'src/features/agent/AgentRouting.vue',
+        'src/features/agent/project-directory.ts',
+        'src/contracts/agent-engine.ts',
+        'src/desktop/agent-engine.ts',
+        'src/contracts/agent-provider.ts',
+        'src/contracts/agent-chat.ts',
+        'src/contracts/agent-projects.ts',
+        'src/desktop/agent-projects.ts',
+        'src-tauri/src/agent/projects.rs',
+        'src-tauri/src/agent/projects/work/permissions.rs',
+        'src-tauri/src/agent/projects/work/history.rs',
+        'src-tauri/src/agent/projects/work/queue.rs',
+        'src-tauri/src/agent/projects/work/runner.rs',
+        'src-tauri/src/agent/projects/work/runner/acp.rs',
+        'src-tauri/src/agent/projects/work/runner/acp/http.rs',
+        'src-tauri/src/agent/projects/work/runner/acp/mcp.rs',
+        'src-tauri/src/agent.rs',
+        'src-tauri/src/agent/opencode.rs',
+        'src-tauri/src/agent/opencode/install.rs',
+        'src-tauri/src/agent/opencode/acp.rs',
+        'src/desktop/agent-chat.ts',
+        'src-tauri/src/agent/chat.rs',
+        'src-tauri/src/agent/chat/tests.rs',
+        'src-tauri/src/agent/chat/engine/tests.rs',
+        'src-tauri/src/agent/chat/engine.rs',
+        'src-tauri/src/agent/chat/history.rs',
+        'src-tauri/src/agent/chat/shared.rs',
+        'src-tauri/src/agent/chat/attachments.rs',
+        'src/desktop/agent-provider.ts',
+        'src-tauri/src/agent/provider/store.rs',
+        'src-tauri/src/agent/provider/connection.rs',
+        'src-tauri/src/agent/key-dialog.rc',
+        'src-tauri/src/agent/windows.rs',
+        'src-tauri/src/agent/probe.rs',
+    ]) {
+        const plan = selectChecks([path])
+        assert.deepEqual(plan.web, ['agent'], path)
+        assert.equal(plan.windows, true, path)
+        assert.equal(plan.server, false, path)
+    }
 
-  for (const path of ['server/src/modules/admin/overview.ts', 'server/src/platform/activity.ts']) {
-    const plan = selectChecks([path])
-    assert.deepEqual(plan.web, ['account', 'admin'])
-    assert.equal(plan.server, true)
-  }
-  const adminApi = selectChecks(['server/src/modules/admin/routes.ts'])
-  assert.deepEqual(adminApi.web, ['account', 'admin'])
-  assert.equal(adminApi.server, true)
-  const adminTests = selectChecks(['server/tests/admin.test.mjs'])
-  assert.deepEqual(adminTests.web, [])
-  assert.equal(adminTests.server, true)
-  for (const path of ['src/app/pages.ts', 'src/ui/index.ts', 'src/ui/TrendChart.vue', 'src/features/account/account.ts', 'src/features/account/session.ts', 'src/localization/index.ts', 'tests/localization.spec.ts']) {
-    assert.equal(selectChecks([path]).web, 'full', path)
-  }
+    for (const path of ['server/src/modules/admin/overview.ts', 'server/src/platform/activity.ts']) {
+        const plan = selectChecks([path])
+        assert.deepEqual(plan.web, ['account', 'admin'])
+        assert.equal(plan.server, true)
+    }
+    const adminApi = selectChecks(['server/src/modules/admin/routes.ts'])
+    assert.deepEqual(adminApi.web, ['account', 'admin'])
+    assert.equal(adminApi.server, true)
+    const adminTests = selectChecks(['server/tests/admin.test.mjs'])
+    assert.deepEqual(adminTests.web, [])
+    assert.equal(adminTests.server, true)
+    for (const path of [
+        'src/app/pages.ts',
+        'src/ui/index.ts',
+        'src/ui/TrendChart.vue',
+        'src/features/account/account.ts',
+        'src/features/account/session.ts',
+        'src/localization/index.ts',
+        'tests/localization.spec.ts',
+    ]) {
+        assert.equal(selectChecks([path]).web, 'full', path)
+    }
 })
 
 test('workbench test tags keep unrelated navigation, admin and gallery cases out of local runs', () => {
-  const matches = (module, title) => new RegExp(playwrightGrep([module])).test(title)
-  const signIn = 'account.spec.ts member cannot open admin @account @admin'
-  const admin = 'account.spec.ts admin audit pagination @admin'
-  const search = 'workbench-home.spec.ts search preference @home @settings'
-  const gallery = 'workbench.spec.ts gallery controls @components'
-  const agent = 'workbench.spec.ts Agent keyboard entry @agent @shell'
-  const fantasy = 'workbench.spec.ts fantasy navigation @fantasy.navigation @fantasy @shell'
-  assert.equal(matches('account', signIn), true)
-  assert.equal(matches('account', 'project-todos.spec.ts retries all data sets @account'), true)
-  assert.equal(matches('account', admin), false)
-  assert.equal(matches('admin', signIn) && matches('admin', admin), true)
-  assert.equal(matches('settings', search) && matches('home', search), true)
-  assert.equal(matches('settings', 'theme.spec.ts palette settings'), true)
-  assert.equal(matches('components', gallery), true)
-  assert.equal(matches('components', agent) || matches('shell', gallery), false)
-  assert.equal(matches('agent', agent) && matches('shell', agent), true)
-  assert.equal(matches('agent', fantasy) || matches('components', fantasy), false)
-  assert.equal(matches('fantasy.navigation', fantasy) && matches('fantasy', fantasy) && matches('shell', fantasy), true)
+    const matches = (module, title) => new RegExp(playwrightGrep([module])).test(title)
+    const signIn = 'account.spec.ts member cannot open admin @account @admin'
+    const admin = 'account.spec.ts admin audit pagination @admin'
+    const search = 'workbench-home.spec.ts search preference @home @settings'
+    const gallery = 'workbench.spec.ts gallery controls @components'
+    const agent = 'workbench.spec.ts Agent keyboard entry @agent @shell'
+    const fantasy = 'workbench.spec.ts fantasy navigation @fantasy.navigation @fantasy @shell'
+    assert.equal(matches('account', signIn), true)
+    assert.equal(matches('account', 'project-todos.spec.ts retries all data sets @account'), true)
+    assert.equal(matches('account', admin), false)
+    assert.equal(matches('admin', signIn) && matches('admin', admin), true)
+    assert.equal(matches('settings', search) && matches('home', search), true)
+    assert.equal(matches('settings', 'theme.spec.ts palette settings'), true)
+    assert.equal(matches('components', gallery), true)
+    assert.equal(matches('components', agent) || matches('shell', gallery), false)
+    assert.equal(matches('agent', agent) && matches('shell', agent), true)
+    assert.equal(matches('agent', fantasy) || matches('components', fantasy), false)
+    assert.equal(
+        matches('fantasy.navigation', fantasy) && matches('fantasy', fantasy) && matches('shell', fantasy),
+        true,
+    )
 })
 
 test('docs and infrastructure select different gates and unknown paths fall back safely', () => {
-  const docs = selectChecks(['docs/modules/README.md', 'AGENTS.md', 'server/README.md'])
-  assert.deepEqual(docs.web, [])
-  assert.equal(docs.source || docs.server || docs.windows || docs.package, false)
+    const docs = selectChecks(['docs/modules/README.md', 'AGENTS.md', 'server/README.md'])
+    assert.deepEqual(docs.web, [])
+    assert.equal(docs.source || docs.server || docs.windows || docs.package, false)
 
-  const native = selectChecks(['src-tauri/src/main.rs', 'src/ui/Button.vue'])
-  assert.equal(native.web, 'full')
-  assert.equal(native.windows, true)
-  assert.equal(native.server, false)
+    const native = selectChecks(['src-tauri/src/main.rs', 'src/ui/Button.vue'])
+    assert.equal(native.web, 'full')
+    assert.equal(native.windows, true)
+    assert.equal(native.server, false)
 
-  for (const path of ['src/shared/workspace.ts', 'src/desktop/workspace.ts', 'src-tauri/src/workspace/board.rs']) {
-    const plan = selectChecks([path])
-    assert.equal(plan.web, 'full')
-    assert.equal(plan.windows && !plan.reasons[0].unknown, true)
-  }
-  const reminderMaps = selectChecks(['src/features/fantasy-assistant/recognition/fengyao-maps.json'])
-  assert.deepEqual(reminderMaps.web, ['fantasy'])
-  assert.equal(reminderMaps.windows, true)
-  const ocrWorker = selectChecks(['tools/chat-ocr/resources.json', 'tools/chat-ocr/check-resources.mjs'])
-  assert.equal(ocrWorker.windows, true)
-  assert.equal(ocrWorker.server, false)
+    for (const path of ['src/shared/workspace.ts', 'src/desktop/workspace.ts', 'src-tauri/src/workspace/board.rs']) {
+        const plan = selectChecks([path])
+        assert.equal(plan.web, 'full')
+        assert.equal(plan.windows && !plan.reasons[0].unknown, true)
+    }
+    const reminderMaps = selectChecks(['src/features/fantasy-assistant/recognition/fengyao-maps.json'])
+    assert.deepEqual(reminderMaps.web, ['fantasy'])
+    assert.equal(reminderMaps.windows, true)
+    const ocrWorker = selectChecks(['tools/chat-ocr/resources.json', 'tools/chat-ocr/check-resources.mjs'])
+    assert.equal(ocrWorker.windows, true)
+    assert.equal(ocrWorker.server, false)
 
-  for (const path of ['.github/workflows/verify.yml', 'scripts/typecheck.mjs', 'scripts/frontend-build.mjs', 'scripts/test.mjs', 'scripts/test-scopes.mjs', 'scripts/module-catalog.mjs', 'scripts/module-info.mjs']) {
-    const infrastructure = selectChecks([path])
-    assert.equal(infrastructure.web, 'full', path)
-    assert.equal(infrastructure.server && infrastructure.windows, true, path)
-  }
+    for (const path of [
+        '.github/workflows/verify.yml',
+        'scripts/typecheck.mjs',
+        'scripts/frontend-build.mjs',
+        'scripts/test.mjs',
+        'scripts/test-scopes.mjs',
+        'scripts/module-catalog.mjs',
+        'scripts/module-info.mjs',
+    ]) {
+        const infrastructure = selectChecks([path])
+        assert.equal(infrastructure.web, 'full', path)
+        assert.equal(infrastructure.server && infrastructure.windows, true, path)
+    }
 
-  for (const path of ['server/src/security.ts', 'server/src/modules/account/access.ts', 'server/src/modules/admin/credentials.ts', 'server/migrations/012_example.sql']) {
-    const shared = selectChecks([path])
-    assert.equal(shared.web, 'full', path)
-    assert.equal(shared.server, true, path)
-  }
-  for (const file of ['catalog', 'preferences', 'colors', 'art', 'appearance']) {
-    assert.equal(selectChecks([`src/features/settings/theme-${file}.ts`]).web, 'full')
-  }
-  const tabs = selectChecks(['src/ui/Tabs.vue'])
-  assert.equal(tabs.web, 'full')
-  assert.equal(tabs.package, false)
+    for (const path of [
+        'server/src/security.ts',
+        'server/src/modules/account/access.ts',
+        'server/src/modules/admin/credentials.ts',
+        'server/migrations/012_example.sql',
+    ]) {
+        const shared = selectChecks([path])
+        assert.equal(shared.web, 'full', path)
+        assert.equal(shared.server, true, path)
+    }
+    for (const file of ['catalog', 'preferences', 'colors', 'art', 'appearance']) {
+        assert.equal(selectChecks([`src/features/settings/theme-${file}.ts`]).web, 'full')
+    }
+    const tabs = selectChecks(['src/ui/Tabs.vue'])
+    assert.equal(tabs.web, 'full')
+    assert.equal(tabs.package, false)
 
-  assert.deepEqual(moduleById.get('server.api').paths, ['server/src/', 'server/migrations/'])
-  for (const path of ['unclassified.txt', 'src/features/new-page/App.vue', 'src/shared/unknown.ts', 'src/new.ts']) {
-    const unknown = selectChecks([path], ['agent.composer'], ['ui'])
-    assert.equal(unknown.web, 'full', path)
-    assert.ok(unknown.server && unknown.windows && unknown.reasons[0].unknown, path)
-  }
+    assert.deepEqual(moduleById.get('server.api').paths, ['server/src/', 'server/migrations/'])
+    for (const path of ['unclassified.txt', 'src/features/new-page/App.vue', 'src/shared/unknown.ts', 'src/new.ts']) {
+        const unknown = selectChecks([path], ['agent.composer'], ['ui'])
+        assert.equal(unknown.web, 'full', path)
+        assert.ok(unknown.server && unknown.windows && unknown.reasons[0].unknown, path)
+    }
 })
 
 test('test selectors match whole module tags and include the API isolation check', () => {
-  const home = new RegExp(playwrightGrep(['home']))
-  assert.match('workbench-home.spec.ts home layout @home', home)
-  assert.doesNotMatch('task-dates.spec.ts today choices @home-tasks', home)
-  assert.doesNotMatch('bookmarks.spec.ts bookmark layout @bookmarks', home)
-  const calendar = new RegExp(playwrightGrep(['calendar']))
-  assert.match('calendar.spec.ts renders day cells', calendar)
-  assert.match('task-dates.spec.ts calendar grid dates @calendar', calendar)
-  assert.doesNotMatch('task-dates.spec.ts today classification @todos @home-tasks', calendar)
-  const todos = new RegExp(playwrightGrep(['todos']))
-  assert.match('task-dates.spec.ts task planning @todos', todos)
-  assert.doesNotMatch('task-dates.spec.ts calendar grid dates @calendar', todos)
-  assert.match('task-dates.spec.ts today classification @todos @home-tasks', new RegExp(playwrightGrep(['home-tasks'])))
-  assert.match('localization.spec.ts English week view @calendar', calendar)
+    const home = new RegExp(playwrightGrep(['home']))
+    assert.match('workbench-home.spec.ts home layout @home', home)
+    assert.doesNotMatch('task-dates.spec.ts today choices @home-tasks', home)
+    assert.doesNotMatch('bookmarks.spec.ts bookmark layout @bookmarks', home)
+    const calendar = new RegExp(playwrightGrep(['calendar']))
+    assert.match('calendar.spec.ts renders day cells', calendar)
+    assert.match('task-dates.spec.ts calendar grid dates @calendar', calendar)
+    assert.doesNotMatch('task-dates.spec.ts today classification @todos @home-tasks', calendar)
+    const todos = new RegExp(playwrightGrep(['todos']))
+    assert.match('task-dates.spec.ts task planning @todos', todos)
+    assert.doesNotMatch('task-dates.spec.ts calendar grid dates @calendar', todos)
+    assert.match(
+        'task-dates.spec.ts today classification @todos @home-tasks',
+        new RegExp(playwrightGrep(['home-tasks'])),
+    )
+    assert.match('localization.spec.ts English week view @calendar', calendar)
 
-  const agenda = new RegExp(playwrightGrep(['todo-agenda']))
-  const agendaCase = 'project-todos.spec.ts completes the upcoming task @todo-agenda'
-  const projectCase = 'project-todos.spec.ts reorders the project board'
-  const contractCase = 'project-todo-contract.spec.ts validates shared commands'
-  assert.match(agendaCase, agenda)
-  assert.match(agendaCase, todos)
-  assert.doesNotMatch(projectCase, agenda)
-  assert.match(projectCase, todos)
-  assert.doesNotMatch(contractCase, agenda)
-  assert.match(contractCase, todos)
-  assert.match('test-environment.spec.ts isolates API', agenda)
+    const agenda = new RegExp(playwrightGrep(['todo-agenda']))
+    const agendaCase = 'project-todos.spec.ts completes the upcoming task @todo-agenda'
+    const projectCase = 'project-todos.spec.ts reorders the project board'
+    const contractCase = 'project-todo-contract.spec.ts validates shared commands'
+    assert.match(agendaCase, agenda)
+    assert.match(agendaCase, todos)
+    assert.doesNotMatch(projectCase, agenda)
+    assert.match(projectCase, todos)
+    assert.doesNotMatch(contractCase, agenda)
+    assert.match(contractCase, todos)
+    assert.match('test-environment.spec.ts isolates API', agenda)
 
-  const homeTasks = new RegExp(playwrightGrep(['home-tasks']))
-  const homeNotes = new RegExp(playwrightGrep(['home-notes']))
-  const todayPreview = 'workbench-home.spec.ts today preview @home @home-tasks'
-  const notesPreview = 'home-notes.spec.ts recent notes @home @home-notes'
-  assert.match(todayPreview, homeTasks)
-  assert.doesNotMatch(notesPreview, homeTasks)
-  assert.match(notesPreview, homeNotes)
-  assert.doesNotMatch(todayPreview, homeNotes)
-  assert.doesNotMatch('notes.spec.ts opens the editor', homeNotes)
-  assert.match('test-environment.spec.ts isolates API', calendar)
-  assert.throws(() => playwrightGrep(['calender']), /未知模块/)
-  const composer = new RegExp(playwrightGrep(['agent.composer']))
-  assert.match('agent.spec.ts model picker @agent.composer', composer)
-  assert.doesNotMatch('agent.spec.ts model picker @agentXcomposer', composer)
-  assert.match('test-environment.spec.ts isolates API', composer)
+    const homeTasks = new RegExp(playwrightGrep(['home-tasks']))
+    const homeNotes = new RegExp(playwrightGrep(['home-notes']))
+    const todayPreview = 'workbench-home.spec.ts today preview @home @home-tasks'
+    const notesPreview = 'home-notes.spec.ts recent notes @home @home-notes'
+    assert.match(todayPreview, homeTasks)
+    assert.doesNotMatch(notesPreview, homeTasks)
+    assert.match(notesPreview, homeNotes)
+    assert.doesNotMatch(todayPreview, homeNotes)
+    assert.doesNotMatch('notes.spec.ts opens the editor', homeNotes)
+    assert.match('test-environment.spec.ts isolates API', calendar)
+    assert.throws(() => playwrightGrep(['calender']), /未知模块/)
+    const composer = new RegExp(playwrightGrep(['agent.composer']))
+    assert.match('agent.spec.ts model picker @agent.composer', composer)
+    assert.doesNotMatch('agent.spec.ts model picker @agentXcomposer', composer)
+    assert.match('test-environment.spec.ts isolates API', composer)
 })
 
 test('explicit module selection adds coverage and cannot reduce Git-derived checks', () => {
-  const scoped = selectChecks(['src/features/agent/ComposerChoices.vue'], ['agent.composer'], ['ui'])
-  assert.deepEqual(scoped.web, ['agent.composer'])
-  assert.equal(scoped.source, true)
-  assert.equal(scoped.windows || scoped.server, false)
+    const scoped = selectChecks(['src/features/agent/ComposerChoices.vue'], ['agent.composer'], ['ui'])
+    assert.deepEqual(scoped.web, ['agent.composer'])
+    assert.equal(scoped.source, true)
+    assert.equal(scoped.windows || scoped.server, false)
 
-  const unknown = selectChecks(['unclassified.ts'], ['agent.composer'])
-  assert.equal(unknown.web, 'full')
-  assert.equal(unknown.server && unknown.windows, true)
+    const unknown = selectChecks(['unclassified.ts'], ['agent.composer'])
+    assert.equal(unknown.web, 'full')
+    assert.equal(unknown.server && unknown.windows, true)
 
-  const server = selectChecks([], ['server.api'])
-  assert.deepEqual(server.web, [])
-  assert.equal(server.server, true)
-  assert.equal(scoped.level, 'L1')
-  assert.equal(server.level, 'L4')
-  assert.equal(selectChecks(['docs/modules/README.md']).level, 'L0')
+    const server = selectChecks([], ['server.api'])
+    assert.deepEqual(server.web, [])
+    assert.equal(server.server, true)
+    assert.equal(scoped.level, 'L1')
+    assert.equal(server.level, 'L4')
+    assert.equal(selectChecks(['docs/modules/README.md']).level, 'L0')
 })
 
 test('the six levels reflect actual files, deployment risks and additive task choices', () => {
-  const ui = paths => selectChecks(paths, [], ['ui'])
-  assert.equal(ui(['docs/standards/review.md']).level, 'L0')
-  assert.equal(ui(['src/features/agent/workspace-layout.css']).level, 'L1')
-  assert.equal(ui(['src/features/agent/chat.ts']).level, 'L2')
-  assert.equal(selectChecks([], ['agent.composer'], ['ui', 'fix']).level, 'L2')
-  assert.equal(ui(['src/shared/markdown/render.ts']).level, 'L3')
-  assert.equal(ui(['src/features/notes/notes-storage.ts']).level, 'L4')
-  assert.equal(ui(['src/contracts/project-todos.ts']).server, true)
-  assert.equal(ui(['src-tauri/src/agent/projects/work/permissions.rs']).windows, true)
-  assert.equal(ui(['src/ui/index.ts']).level, 'L5')
-  assert.equal(ui(['server/migrations/001_example.sql']).server, true)
-  assert.equal(selectChecks([], ['agent.composer'], ['api', 'ui']).server, true)
-  assert.equal(selectChecks([], [], ['native']).windows, true)
-  assert.throws(() => selectChecks([], ['agent.missing']), /未知模块/)
-  assert.throws(() => selectChecks([], [], ['unlisted']), /未知任务/)
-  assert.throws(() => playwrightGrep(['server.api']), /系统验证/)
-  for (const task of ['release', 'core']) {
-    const plan = selectChecks([], [], [task])
-    assert.equal(plan.level, 'L5')
-    assert.ok(plan.windows && plan.server && plan.web === 'full')
-  }
+    const ui = (paths) => selectChecks(paths, [], ['ui'])
+    assert.equal(ui(['docs/standards/review.md']).level, 'L0')
+    assert.equal(ui(['src/features/agent/workspace-layout.css']).level, 'L1')
+    assert.equal(ui(['src/features/agent/chat.ts']).level, 'L2')
+    assert.equal(selectChecks([], ['agent.composer'], ['ui', 'fix']).level, 'L2')
+    assert.equal(ui(['src/shared/markdown/render.ts']).level, 'L3')
+    assert.equal(ui(['src/features/notes/notes-storage.ts']).level, 'L4')
+    assert.equal(ui(['src/contracts/project-todos.ts']).server, true)
+    assert.equal(ui(['src-tauri/src/agent/projects/work/permissions.rs']).windows, true)
+    assert.equal(ui(['src/ui/index.ts']).level, 'L5')
+    assert.equal(ui(['server/migrations/001_example.sql']).server, true)
+    assert.equal(selectChecks([], ['agent.composer'], ['api', 'ui']).server, true)
+    assert.equal(selectChecks([], [], ['native']).windows, true)
+    assert.throws(() => selectChecks([], ['agent.missing']), /未知模块/)
+    assert.throws(() => selectChecks([], [], ['unlisted']), /未知任务/)
+    assert.throws(() => playwrightGrep(['server.api']), /系统验证/)
+    for (const task of ['release', 'core']) {
+        const plan = selectChecks([], [], [task])
+        assert.equal(plan.level, 'L5')
+        assert.ok(plan.windows && plan.server && plan.web === 'full')
+    }
 })
 
 test('direct scenario selection, consumers and the parent suite stay reachable', () => {
-  for (const file of ['CharacterHistory.vue', 'CharacterHistoryAsset.vue', 'CharacterGearDetails.vue', 'growth-history.ts', 'gear-properties.ts', 'asset-readouts.ts', 'game-icons.ts']) {
-    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/characters/' + file]).web, ['fantasy.characters', 'fantasy.goals', 'fantasy.overview'], file)
-  }
-  for (const [path, id] of [
-    ['src/features/workbench/HomeComposer.vue', 'home.composer'],
-    ['src/features/project-todos/TodoArchiveDetail.vue', 'todos.archive'],
-    ['tests/todo-archive.spec.ts', 'todos.archive'],
-    ['src/features/fantasy-assistant/tools/CalendarPage.vue', 'fantasy.calendar'],
-    ['src/features/fantasy-assistant/tools/GrowthPlan.vue', 'fantasy.growth'],
-    ['src/features/settings/AppearanceDialog.vue', 'settings.appearance'],
-    ['src/features/agent/workspace-layout.css', 'agent.layout'],
-  ]) {
-    assert.deepEqual(selectChecks([path]).web, [id], path)
-    assert.match('mixed.spec.ts scenario @' + id, new RegExp(playwrightGrep([moduleById.get(id).parent])))
-  }
-  const reminder = selectChecks(['src/features/reminders/ReminderPage.vue'])
-  assert.deepEqual(reminder.reasons[0].modules, ['reminders'])
-  for (const id of ['reminders', 'fantasy.alarm', 'calendar', 'home-tasks', 'habits', 'todos.editor', 'settings.pet', 'account.sync']) {
-    assert.ok(reminder.web.includes(id))
-  }
-  assert.equal(selectChecks(['src/desktop/reminders.ts']).windows, true)
-  assert.equal(selectChecks(['src/contracts/reminders.ts']).server, true)
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/tools/alarms.ts']).web,
-    ['fantasy.alarm', 'fantasy.backup', 'fantasy.calendar', 'fantasy.recognition'])
-  assert.deepEqual(selectChecks(['tests/workbench.spec.ts']).web, ['shell'])
-  assert.deepEqual(selectChecks(['tests/components.spec.ts']).web, ['components'])
-  assert.deepEqual(selectChecks(['tests/fantasy-tools.spec.ts']).web, ['fantasy.tools'])
-  assert.deepEqual(selectChecks(['src/features/fantasy-assistant/tools/ToolSection.vue']).web, ['fantasy.recognition', 'fantasy.tools'])
-  assert.equal(selectChecks(['src/features/workbench/use-bookmarks.ts'], [], ['ui']).level, 'L4')
-  assert.equal(selectChecks(['src/features/project-todos/habits/local-habits.ts'], [], ['ui']).level, 'L4')
-  assert.deepEqual(selectChecks(['src/features/agent/ComposerChoices.vue'], ['home.composer']).web,
-    ['agent.composer', 'home.composer'])
-  assert.deepEqual(selectChecks(['src/features/agent/ComposerChoices.vue'], ['shared.markdown']).web,
-    ['agent', 'agent.composer', 'notes'])
+    for (const file of [
+        'CharacterHistory.vue',
+        'CharacterHistoryAsset.vue',
+        'CharacterGearDetails.vue',
+        'growth-history.ts',
+        'gear-properties.ts',
+        'asset-readouts.ts',
+        'game-icons.ts',
+    ]) {
+        assert.deepEqual(
+            selectChecks(['src/features/fantasy-assistant/characters/' + file]).web,
+            ['fantasy.characters', 'fantasy.goals', 'fantasy.overview'],
+            file,
+        )
+    }
+    for (const [path, id] of [
+        ['src/features/workbench/HomeComposer.vue', 'home.composer'],
+        ['src/features/project-todos/TodoArchiveDetail.vue', 'todos.archive'],
+        ['tests/todo-archive.spec.ts', 'todos.archive'],
+        ['src/features/fantasy-assistant/tools/CalendarPage.vue', 'fantasy.calendar'],
+        ['src/features/fantasy-assistant/tools/GrowthPlan.vue', 'fantasy.growth'],
+        ['src/features/settings/AppearanceDialog.vue', 'settings.appearance'],
+        ['src/features/agent/workspace-layout.css', 'agent.layout'],
+    ]) {
+        assert.deepEqual(selectChecks([path]).web, [id], path)
+        assert.match('mixed.spec.ts scenario @' + id, new RegExp(playwrightGrep([moduleById.get(id).parent])))
+    }
+    const reminder = selectChecks(['src/features/reminders/ReminderPage.vue'])
+    assert.deepEqual(reminder.reasons[0].modules, ['reminders'])
+    for (const id of [
+        'reminders',
+        'fantasy.alarm',
+        'calendar',
+        'home-tasks',
+        'habits',
+        'todos.editor',
+        'settings.pet',
+        'account.sync',
+    ]) {
+        assert.ok(reminder.web.includes(id))
+    }
+    assert.equal(selectChecks(['src/desktop/reminders.ts']).windows, true)
+    assert.equal(selectChecks(['src/contracts/reminders.ts']).server, true)
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/tools/alarms.ts']).web, [
+        'fantasy.alarm',
+        'fantasy.backup',
+        'fantasy.calendar',
+        'fantasy.recognition',
+    ])
+    assert.deepEqual(selectChecks(['tests/workbench.spec.ts']).web, ['shell'])
+    assert.deepEqual(selectChecks(['tests/components.spec.ts']).web, ['components'])
+    assert.deepEqual(selectChecks(['tests/fantasy-tools.spec.ts']).web, ['fantasy.tools'])
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/tools/ToolSection.vue']).web, [
+        'fantasy.recognition',
+        'fantasy.tools',
+    ])
+    assert.equal(selectChecks(['src/features/workbench/use-bookmarks.ts'], [], ['ui']).level, 'L4')
+    assert.equal(selectChecks(['src/features/project-todos/habits/local-habits.ts'], [], ['ui']).level, 'L4')
+    assert.deepEqual(selectChecks(['src/features/agent/ComposerChoices.vue'], ['home.composer']).web, [
+        'agent.composer',
+        'home.composer',
+    ])
+    assert.deepEqual(selectChecks(['src/features/agent/ComposerChoices.vue'], ['shared.markdown']).web, [
+        'agent',
+        'agent.composer',
+        'notes',
+    ])
 })
 
 test('the first rule explains isolated display checks and delivery keeps its platform and consumers', () => {
-  const card = 'src/features/reminders/ReminderCard.vue'
-  const cover = 'src/features/workbench/NoteCover.vue'
-  const display = selectChecks([card, cover, card], [], ['ui'])
-  assert.deepEqual(display.web, ['home-notes.display', 'reminders.card'])
-  assert.equal(display.windows || display.server, false)
-  assert.equal(display.reasons.length, 2)
-  assert.match(display.reasons[0].rule, /Card/)
-  assert.equal(display.reasons[1].rule, '模块路径 ' + cover)
-  assert.deepEqual(selectChecks(['src/features/workbench/RecentNotes.vue']).web, ['home-notes.display'])
-  assert.deepEqual(selectChecks(['src/features/reminders/ReminderSymbol.vue']).web, ['reminders.card'])
-  for (const path of ['src/features/reminders/schedule.ts', 'src/features/reminders/reminders.ts',
-    'src/app/reminder-notices.ts', 'src/app/reminder-sources.ts', 'src-tauri/src/notification.rs', 'src/desktop/reminders.ts']) {
-    const plan = selectChecks([path, cover])
-    assert.equal(plan.windows, true, path)
-    assert.deepEqual(plan.web, ['account.sync', 'calendar', 'fantasy.alarm', 'habits', 'home-notes.display',
-      'home-tasks', 'reminders', 'settings.pet', 'todos.editor'], path)
-  }
+    const card = 'src/features/reminders/ReminderCard.vue'
+    const cover = 'src/features/workbench/NoteCover.vue'
+    const display = selectChecks([card, cover, card], [], ['ui'])
+    assert.deepEqual(display.web, ['home-notes.display', 'reminders.card'])
+    assert.equal(display.windows || display.server, false)
+    assert.equal(display.reasons.length, 2)
+    assert.match(display.reasons[0].rule, /Card/)
+    assert.equal(display.reasons[1].rule, '模块路径 ' + cover)
+    assert.deepEqual(selectChecks(['src/features/workbench/RecentNotes.vue']).web, ['home-notes.display'])
+    assert.deepEqual(selectChecks(['src/features/reminders/ReminderSymbol.vue']).web, ['reminders.card'])
+    for (const path of [
+        'src/features/reminders/schedule.ts',
+        'src/features/reminders/reminders.ts',
+        'src/app/reminder-notices.ts',
+        'src/app/reminder-sources.ts',
+        'src-tauri/src/notification.rs',
+        'src/desktop/reminders.ts',
+    ]) {
+        const plan = selectChecks([path, cover])
+        assert.equal(plan.windows, true, path)
+        assert.deepEqual(
+            plan.web,
+            [
+                'account.sync',
+                'calendar',
+                'fantasy.alarm',
+                'habits',
+                'home-notes.display',
+                'home-tasks',
+                'reminders',
+                'settings.pet',
+                'todos.editor',
+            ],
+            path,
+        )
+    }
 })
 
 test('type caches isolate workbench settings, compiler versions and dependency updates', () => {
-  const caches = changed => typeChecks(true, path => path === changed ? 'changed' : 'original').map(item => item.cache)
-  const [app, tests] = caches()
-  assert.notEqual(app, tests)
-  assert.equal(caches('tests/tsconfig.workbench.json')[0], app)
-  assert.notEqual(caches('tests/tsconfig.workbench.json')[1], tests)
-  for (const file of ['tsconfig.json', 'package-lock.json', 'node_modules/typescript/package.json', 'node_modules/vue-tsc/package.json']) {
-    const [nextApp, nextTests] = caches(file)
-    assert.notEqual(nextApp, app)
-    assert.notEqual(nextTests, tests)
-  }
-  for (const job of typeChecks(false)) {
-    assert.equal(job.cache, undefined)
-    assert.ok(!job.args.includes('--incremental'))
-  }
+    const caches = (changed) =>
+        typeChecks(true, (path) => (path === changed ? 'changed' : 'original')).map((item) => item.cache)
+    const [app, tests] = caches()
+    assert.notEqual(app, tests)
+    assert.equal(caches('tests/tsconfig.workbench.json')[0], app)
+    assert.notEqual(caches('tests/tsconfig.workbench.json')[1], tests)
+    for (const file of [
+        'tsconfig.json',
+        'package-lock.json',
+        'node_modules/typescript/package.json',
+        'node_modules/vue-tsc/package.json',
+    ]) {
+        const [nextApp, nextTests] = caches(file)
+        assert.notEqual(nextApp, app)
+        assert.notEqual(nextTests, tests)
+    }
+    for (const job of typeChecks(false)) {
+        assert.equal(job.cache, undefined)
+        assert.ok(!job.args.includes('--incremental'))
+    }
 })
 
 test('the formal frontend build is reused only on request with identical inputs and an untouched dist', () => {
-  const create = () => {
-    const files = new Map(['index.html', 'pet.html', 'src/main.ts', 'src/app/App.vue', 'public/game/a.png', 'vite.config.ts',
-      'tsconfig.json', 'package.json', 'package-lock.json', '.env.example', 'dist/index.html',
-      ...['vite', '@vitejs/plugin-vue', 'vue', 'typescript', 'vue-tsc'].map(name => 'node_modules/' + name + '/package.json')]
-      .map(path => [path, path]))
-    const directories = new Set(['src', 'src/app', 'public', 'public/game'])
-    const inside = (path, name) => name.startsWith(path === '.' ? '' : path + '/')
-      && !name.slice(path === '.' ? 0 : path.length + 1).includes('/')
-    const output = { size: 10, mtimeMs: 20 }
-    return {
-      files, output,
-      exists: path => files.has(path) || directories.has(path),
-      isDirectory: path => directories.has(path),
-      list: path => [...files.keys(), ...directories].filter(name => inside(path, name)).map(name => name.slice(path === '.' ? 0 : path.length + 1)),
-      read: path => files.get(path), stat: () => output,
-      write: (path, value) => files.set(path, value),
+    const create = () => {
+        const files = new Map(
+            [
+                'index.html',
+                'pet.html',
+                'src/main.ts',
+                'src/app/App.vue',
+                'public/game/a.png',
+                'vite.config.ts',
+                'tsconfig.json',
+                'package.json',
+                'package-lock.json',
+                '.env.example',
+                'dist/index.html',
+                ...['vite', '@vitejs/plugin-vue', 'vue', 'typescript', 'vue-tsc'].map(
+                    (name) => 'node_modules/' + name + '/package.json',
+                ),
+            ].map((path) => [path, path]),
+        )
+        const directories = new Set(['src', 'src/app', 'public', 'public/game'])
+        const inside = (path, name) =>
+            name.startsWith(path === '.' ? '' : path + '/') &&
+            !name.slice(path === '.' ? 0 : path.length + 1).includes('/')
+        const output = { size: 10, mtimeMs: 20 }
+        return {
+            files,
+            output,
+            exists: (path) => files.has(path) || directories.has(path),
+            isDirectory: (path) => directories.has(path),
+            list: (path) =>
+                [...files.keys(), ...directories]
+                    .filter((name) => inside(path, name))
+                    .map((name) => name.slice(path === '.' ? 0 : path.length + 1)),
+            read: (path) => files.get(path),
+            stat: () => output,
+            write: (path, value) => files.set(path, value),
+        }
     }
-  }
-  const request = { AYE_REUSE_FRONTEND: '1' }
-  const build = io => { record(io, request); return reusable(io, request) }
-  const first = create()
-  const original = fingerprint(first)
-  assert.equal(fingerprint(first), original)
-  assert.equal(reusable(first, request), '', 'nothing is recorded before a successful build')
+    const request = { AYE_REUSE_FRONTEND: '1' }
+    const build = (io) => {
+        record(io, request)
+        return reusable(io, request)
+    }
+    const first = create()
+    const original = fingerprint(first)
+    assert.equal(fingerprint(first), original)
+    assert.equal(reusable(first, request), '', 'nothing is recorded before a successful build')
 
-  assert.ok(build(first), 'a recorded build can be reused on request')
-  assert.equal(reusable(first, {}), '', 'standalone desktop builds keep full checks')
-  assert.equal(reusable(first, { ...request, VITE_AYE_SERVICE_ORIGIN: 'https://example.test' }), '', 'build-time environment')
-  assert.equal(reusable(first, request, 'v1'), '', 'toolchain')
+    assert.ok(build(first), 'a recorded build can be reused on request')
+    assert.equal(reusable(first, {}), '', 'standalone desktop builds keep full checks')
+    assert.equal(
+        reusable(first, { ...request, VITE_AYE_SERVICE_ORIGIN: 'https://example.test' }),
+        '',
+        'build-time environment',
+    )
+    assert.equal(reusable(first, request, 'v1'), '', 'toolchain')
 
-  for (const path of ['src/main.ts', 'src/app/App.vue', 'public/game/a.png', 'package-lock.json', 'node_modules/vite/package.json']) {
-    const io = create()
-    assert.ok(build(io), path)
-    io.files.set(path, 'changed ' + path)
-    assert.equal(reusable(io, request), '', path)
-  }
-  const added = create()
-  assert.ok(build(added))
-  added.files.set('src/app/New.vue', 'new')
-  assert.equal(reusable(added, request), '', 'new files')
-  const envFile = create()
-  assert.ok(build(envFile))
-  envFile.files.set('.env.production', 'VITE_AYE_SERVICE_ORIGIN=https://example.test')
-  assert.equal(reusable(envFile, request), '', 'environment file')
+    for (const path of [
+        'src/main.ts',
+        'src/app/App.vue',
+        'public/game/a.png',
+        'package-lock.json',
+        'node_modules/vite/package.json',
+    ]) {
+        const io = create()
+        assert.ok(build(io), path)
+        io.files.set(path, 'changed ' + path)
+        assert.equal(reusable(io, request), '', path)
+    }
+    const added = create()
+    assert.ok(build(added))
+    added.files.set('src/app/New.vue', 'new')
+    assert.equal(reusable(added, request), '', 'new files')
+    const envFile = create()
+    assert.ok(build(envFile))
+    envFile.files.set('.env.production', 'VITE_AYE_SERVICE_ORIGIN=https://example.test')
+    assert.equal(reusable(envFile, request), '', 'environment file')
 
-  const rebuilt = create()
-  assert.ok(build(rebuilt))
-  rebuilt.output.mtimeMs += 1
-  assert.equal(reusable(rebuilt, request), '', 'dist changed by another build')
-  const corrupted = create()
-  assert.ok(build(corrupted))
-  corrupted.files.set('node_modules/.cache/aye/frontend-build.json', '{')
-  assert.equal(reusable(corrupted, request), '', 'unreadable record')
+    const rebuilt = create()
+    assert.ok(build(rebuilt))
+    rebuilt.output.mtimeMs += 1
+    assert.equal(reusable(rebuilt, request), '', 'dist changed by another build')
+    const corrupted = create()
+    assert.ok(build(corrupted))
+    corrupted.files.set('node_modules/.cache/aye/frontend-build.json', '{')
+    assert.equal(reusable(corrupted, request), '', 'unreadable record')
 })
 
 test('CI job switches match the seven pull request situations', () => {
-  const none = { frontend: false, browser: false, server: false, windows: false }
-  const web = { ...none, frontend: true, browser: true }
-  for (const [situation, paths, expected] of [
-    ['纯文档', ['docs/modules/agent.md', 'AGENTS.md'], none],
-    ['单一页面', ['src/features/agent/ComposerChoices.vue'], web],
-    ['混合用例', ['tests/workbench-home.spec.ts', 'tests/account.spec.ts'], web],
-    ['跨端契约', ['src/contracts/habits.ts'], { ...web, server: true }],
-    ['原生权限', ['src-tauri/src/agent/projects/work/permissions.rs'], { ...web, windows: true }],
-    ['未知路径', ['src/features/new-page/App.vue'], { ...web, server: true, windows: true }],
-    ['比较失败后的占位路径', ['无法确定的 Git 改动范围'], { ...web, server: true, windows: true }],
-  ]) {
-    const plan = selectChecks(paths, [], ['ui'])
-    assert.deepEqual(jobOutputs(plan), expected, situation)
-  }
-  assert.equal(selectChecks(['docs/modules/agent.md'], [], ['ui']).level, 'L0')
+    const none = { frontend: false, browser: false, server: false, windows: false }
+    const web = { ...none, frontend: true, browser: true }
+    for (const [situation, paths, expected] of [
+        ['纯文档', ['docs/modules/agent.md', 'AGENTS.md'], none],
+        ['单一页面', ['src/features/agent/ComposerChoices.vue'], web],
+        ['混合用例', ['tests/workbench-home.spec.ts', 'tests/account.spec.ts'], web],
+        ['跨端契约', ['src/contracts/habits.ts'], { ...web, server: true }],
+        ['原生权限', ['src-tauri/src/agent/projects/work/permissions.rs'], { ...web, windows: true }],
+        ['未知路径', ['src/features/new-page/App.vue'], { ...web, server: true, windows: true }],
+        ['比较失败后的占位路径', ['无法确定的 Git 改动范围'], { ...web, server: true, windows: true }],
+    ]) {
+        const plan = selectChecks(paths, [], ['ui'])
+        assert.deepEqual(jobOutputs(plan), expected, situation)
+    }
+    assert.equal(selectChecks(['docs/modules/agent.md'], [], ['ui']).level, 'L0')
 })
 
 test('the style check enforces editorconfig rules on text and leaves data files alone', () => {
-  assert.deepEqual(styleProblems('const a = 1\n', 'a.ts'), [])
-  assert.deepEqual(styleProblems('const a = 1\r\n', 'a.ts'), ['应使用 LF 换行'])
-  assert.deepEqual(styleProblems('const a = 1  \n\tconst b = 2', 'a.vue'), ['行尾有多余空白', '文件末尾应有换行', '应使用空格缩进'])
-  assert.deepEqual(styleProblems('第一行  \n第二行\n', 'a.md'), [], 'Markdown 强制换行保留')
-  assert.deepEqual(styleProblems('x \n', 'a.md'), ['行尾有多余空白'])
-  assert.deepEqual(checkFiles(['package.json', 'src-tauri/models/ppocr_keys_v1.txt', 'public/missing.json']), [])
-  assert.match(checkFiles(['scripts/style-check.mjs', 'README.md']).join('\n'), /^$/)
-  assert.equal(selectChecks(['scripts/style-check.mjs', '.githooks/pre-commit', '.editorconfig']).web, 'full')
+    assert.deepEqual(styleProblems('const a = 1\n', 'a.ts'), [])
+    assert.deepEqual(styleProblems('const a = 1\r\n', 'a.ts'), ['应使用 LF 换行'])
+    assert.deepEqual(styleProblems('const a = 1  \n\tconst b = 2', 'a.vue'), [
+        '行尾有多余空白',
+        '文件末尾应有换行',
+        '应使用空格缩进',
+    ])
+    assert.deepEqual(styleProblems('第一行  \n第二行\n', 'a.md'), [], 'Markdown 强制换行保留')
+    assert.deepEqual(styleProblems('x \n', 'a.md'), ['行尾有多余空白'])
+    assert.deepEqual(checkFiles(['package.json', 'src-tauri/models/ppocr_keys_v1.txt', 'public/missing.json']), [])
+    assert.match(checkFiles(['scripts/style-check.mjs', 'README.md']).join('\n'), /^$/)
+    assert.equal(
+        selectChecks([
+            'scripts/style-check.mjs',
+            'scripts/format.mjs',
+            '.prettierrc.json',
+            '.githooks/pre-commit',
+            '.editorconfig',
+        ]).web,
+        'full',
+    )
+})
+
+test('the format check rewrites sources with Prettier and leaves ignored files alone', async () => {
+    const probe = resolve(repositoryRoot, 'test-results', 'format-probe.ts')
+    mkdirSync(dirname(probe), { recursive: true })
+    writeFileSync(probe, 'const answer={value:42}\nexport const x = "a"\n')
+    try {
+        assert.deepEqual(await unformatted(['test-results/format-probe.ts']), ['test-results/format-probe.ts'])
+        // 登记表、文档和服务端不在根格式化的范围内。
+        const ignored = ['scripts/module-catalog.mjs', 'README.md', 'server/package.json', 'docs/modules/catalog.md']
+        assert.deepEqual(await unformatted(['test-results/format-probe.ts', ...ignored], { write: true }), [
+            'test-results/format-probe.ts',
+        ])
+        assert.equal(readFileSync(probe, 'utf8'), "const answer = { value: 42 }\nexport const x = 'a'\n")
+        assert.deepEqual(await unformatted(['test-results/format-probe.ts']), [])
+    } finally {
+        rmSync(probe, { force: true })
+    }
 })
 
 test('logic tests run without a browser and stay registered with their modules', () => {
-  const specs = readdirSync(resolve(repositoryRoot, 'tests')).filter(file => file.endsWith('.spec.ts'))
-  const tagged = specs.filter(file => /'@logic'/.test(readFileSync(resolve(repositoryRoot, 'tests', file), 'utf8')))
-    .map(file => file.replace(/\.spec\.ts$/, ''))
-  assert.deepEqual(tagged, logicSpecs, '含 @logic 用例的文件应登记在 logicSpecs')
-  for (const file of logicSpecs) assert.ok(specs.includes(file + '.spec.ts'), file)
-  const owners = new Set(moduleCatalog.filter(module => module.checks.includes('logic:' + module.id)).map(module => module.id))
-  for (const module of moduleCatalog) {
-    for (const check of module.checks.filter(name => name.startsWith('logic:'))) {
-      assert.ok(module.id === check.slice(6) && owners.has(module.id), module.id + ' 的 ' + check)
+    const specs = readdirSync(resolve(repositoryRoot, 'tests')).filter((file) => file.endsWith('.spec.ts'))
+    const tagged = specs
+        .filter((file) => /'@logic'/.test(readFileSync(resolve(repositoryRoot, 'tests', file), 'utf8')))
+        .map((file) => file.replace(/\.spec\.ts$/, ''))
+    assert.deepEqual(tagged, logicSpecs, '含 @logic 用例的文件应登记在 logicSpecs')
+    for (const file of logicSpecs) assert.ok(specs.includes(file + '.spec.ts'), file)
+    const owners = new Set(
+        moduleCatalog.filter((module) => module.checks.includes('logic:' + module.id)).map((module) => module.id),
+    )
+    for (const module of moduleCatalog) {
+        for (const check of module.checks.filter((name) => name.startsWith('logic:'))) {
+            assert.ok(module.id === check.slice(6) && owners.has(module.id), module.id + ' 的 ' + check)
+        }
     }
-  }
-  const catalog = browserCatalog('1')
-  const rows = catalog.filter(row => new RegExp(logicGrep(['fantasy.goals'])).test(row.title))
-  assert.equal(rows.length, 4)
-  assert.ok(rows.every(row => row.file === 'goals.spec.ts' && row.tags.includes('logic')))
-  assert.equal(catalog.filter(row => new RegExp(logicGrep(['calendar.dates'])).test(row.title)).length, 6)
-  assert.equal(catalog.some(row => row.file === 'agent.spec.ts' && new RegExp(logicGrep(['agent.composer'])).test(row.title)), false)
-  for (const [path, logic] of [
-    ['src/features/fantasy-assistant/goals/progress.ts', ['fantasy.economy', 'fantasy.goals']],
-    ['src/features/fantasy-assistant/recognition/match.ts', ['fantasy.recognition']],
-    ['src/features/fantasy-assistant/earnings/earnings-ledger.ts', ['fantasy.earnings']],
-    ['src/contracts/project-todos.ts', ['todos']], ['tests/task-dates.spec.ts', ['calendar.dates']],
-    ['tests/goals.spec.ts', ['fantasy.goals']], ['src/features/notes/notes-data.ts', ['notes.tree']],
-  ]) assert.deepEqual(selectChecks([path]).logic, logic, path)
-  assert.deepEqual(selectChecks(['src/features/agent/chat.ts']).logic, [])
-  assert.equal(selectChecks(['src/features/fantasy-assistant/goals/progress.ts']).web.includes('fantasy.goals'), true, '浏览器用例保留')
-  assert.equal(jobOutputs({ web: [], source: false, package: false, server: false, windows: false, logic: ['fantasy.goals'] }).frontend, true)
+    const catalog = browserCatalog('1')
+    const rows = catalog.filter((row) => new RegExp(logicGrep(['fantasy.goals'])).test(row.title))
+    assert.equal(rows.length, 4)
+    assert.ok(rows.every((row) => row.file === 'goals.spec.ts' && row.tags.includes('logic')))
+    assert.equal(catalog.filter((row) => new RegExp(logicGrep(['calendar.dates'])).test(row.title)).length, 6)
+    assert.equal(
+        catalog.some(
+            (row) => row.file === 'agent.spec.ts' && new RegExp(logicGrep(['agent.composer'])).test(row.title),
+        ),
+        false,
+    )
+    for (const [path, logic] of [
+        ['src/features/fantasy-assistant/goals/progress.ts', ['fantasy.economy', 'fantasy.goals']],
+        ['src/features/fantasy-assistant/recognition/match.ts', ['fantasy.recognition']],
+        ['src/features/fantasy-assistant/earnings/earnings-ledger.ts', ['fantasy.earnings']],
+        ['src/contracts/project-todos.ts', ['todos']],
+        ['tests/task-dates.spec.ts', ['calendar.dates']],
+        ['tests/goals.spec.ts', ['fantasy.goals']],
+        ['src/features/notes/notes-data.ts', ['notes.tree']],
+    ])
+        assert.deepEqual(selectChecks([path]).logic, logic, path)
+    assert.deepEqual(selectChecks(['src/features/agent/chat.ts']).logic, [])
+    assert.equal(
+        selectChecks(['src/features/fantasy-assistant/goals/progress.ts']).web.includes('fantasy.goals'),
+        true,
+        '浏览器用例保留',
+    )
+    assert.equal(
+        jobOutputs({ web: [], source: false, package: false, server: false, windows: false, logic: ['fantasy.goals'] })
+            .frontend,
+        true,
+    )
 })
 
 test('a failed quick check reports timing and propagates a nonzero exit code', () => {
-  assert.throws(() => execFileSync(process.execPath, ['scripts/test.mjs', 'module', 'no-such-module'], {
-    cwd: repositoryRoot, encoding: 'utf8', stdio: 'pipe',
-  }), error => {
-    assert.equal(error.status, 1)
-    assert.match(error.stdout, /\[开始\].*验证总计/)
-    assert.match(error.stdout, /\[结束\].*退出码 1 · \d+\.\d+ 秒/)
-    return true
-  })
+    assert.throws(
+        () =>
+            execFileSync(process.execPath, ['scripts/test.mjs', 'module', 'no-such-module'], {
+                cwd: repositoryRoot,
+                encoding: 'utf8',
+                stdio: 'pipe',
+            }),
+        (error) => {
+            assert.equal(error.status, 1)
+            assert.match(error.stdout, /\[开始\].*验证总计/)
+            assert.match(error.stdout, /\[结束\].*退出码 1 · \d+\.\d+ 秒/)
+            return true
+        },
+    )
 })
 
 test('Git lookup failure preserves full CI outputs even with explicit UI choices', () => {
-  const temp = mkdtempSync(resolve(tmpdir(), 'aye-scope-'))
-  try {
-    const file = resolve(temp, 'github-output')
-    const output = execFileSync(process.execPath, ['scripts/test.mjs', 'verify', '--dry-run', '--github-output',
-      '--task', 'UI', '--task', 'fix', '--module', 'agent.composer,home.composer', '--base', 'invalid..revision'], {
-      cwd: repositoryRoot, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, GITHUB_OUTPUT: file },
-    })
-    assert.match(output, /L5/)
-    assert.match(output, /未登记路径/)
-    assert.match(output, /未加载 Playwright/)
-    assert.match(output, /--module home\.composer/)
-    assert.match(output, /--module agent\.composer/)
-    assert.equal(readFileSync(file, 'utf8'), 'frontend=true\nbrowser=true\nserver=true\nwindows=true\n')
-  } finally {
-    rmSync(temp, { recursive: true, force: true })
-  }
+    const temp = mkdtempSync(resolve(tmpdir(), 'aye-scope-'))
+    try {
+        const file = resolve(temp, 'github-output')
+        const output = execFileSync(
+            process.execPath,
+            [
+                'scripts/test.mjs',
+                'verify',
+                '--dry-run',
+                '--github-output',
+                '--task',
+                'UI',
+                '--task',
+                'fix',
+                '--module',
+                'agent.composer,home.composer',
+                '--base',
+                'invalid..revision',
+            ],
+            {
+                cwd: repositoryRoot,
+                encoding: 'utf8',
+                stdio: 'pipe',
+                env: { ...process.env, GITHUB_OUTPUT: file },
+            },
+        )
+        assert.match(output, /L5/)
+        assert.match(output, /未登记路径/)
+        assert.match(output, /未加载 Playwright/)
+        assert.match(output, /--module home\.composer/)
+        assert.match(output, /--module agent\.composer/)
+        assert.equal(readFileSync(file, 'utf8'), 'frontend=true\nbrowser=true\nserver=true\nwindows=true\n')
+    } finally {
+        rmSync(temp, { recursive: true, force: true })
+    }
 })

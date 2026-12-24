@@ -13,7 +13,7 @@
 7. 临时计划与长期规范分开。计划全部验收后，把结论写回规范，更新引用并移除已完成的计划。保留未完成阶段。
 8. 本地优先快速反馈，PR 按影响验证，主分支、标签和手动 CI 保留完整回归。
 
-遵守 [.editorconfig](.editorconfig)，保持命令、props、事件、模块 ID 和存储键稳定。根项目与 `server/` 分别用 `npm ci` 安装，依赖变化一并更新相应锁文件。
+提交前运行 `npm run format`，源码格式以 [Prettier](.prettierrc.json)输出为准，其余文本文件遵守 [.editorconfig](.editorconfig)。保持命令、props、事件、模块 ID 和存储键稳定。根项目与 `server/` 分别用 `npm ci` 安装，依赖变化一并更新相应锁文件。
 
 ## 代码放在哪里
 

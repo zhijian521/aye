@@ -20,7 +20,11 @@
 
 首次跑浏览器用例先执行 `npx playwright install --only-shell chromium`。模块快测、全量回归和手工联调使用不同的服务和产物。
 
-安装依赖后会自动启用[提交钩子](../../.githooks/pre-commit)，提交前检查已暂存文件的格式并运行规则测试，通常几秒内完成。克隆后如未生效，运行 `npm run hooks:install`。钩子不替代交付前的完整验证。
+安装依赖后会自动启用[提交钩子](../../.githooks/pre-commit)，提交前检查已暂存文件的格式并运行规则测试，通常几秒内完成。同时登记[整仓库重排的提交](../../.git-blame-ignore-revs)，`git blame` 会跳过它们；已有自己的设置时保留原设置并提示。克隆后如未生效，运行 `npm run hooks:install`。钩子不替代交付前的完整验证。
+
+源码格式以工具输出为准，不手工对齐。以下文件不交给 Prettier，只按 [.editorconfig](../../.editorconfig) 检查：Markdown 文档、图标与设计参考页、生成目录、锁文件，以及一行一条记录的[模块注册表](../../scripts/module-catalog.mjs)。`server/` 使用自己固定版本的 Prettier 和[同风格配置](../../server/.prettierrc.json)，由 `npm --prefix server run format:check` 检查。SQL 迁移和锁文件保持 2 空格缩进。
+
+项目不加分号，因此模板里的事件只写一个表达式或一个函数调用，多条语句写成 `<script setup>` 中的具名函数，例如 `@click="openProject(task)"`。把 `a(); b()` 直接写进事件后，格式化会去掉分号，Vue 就无法把它当作语句执行，架构用例会拦截这种写法。
 
 | 目的 | 命令 | 范围 |
 | --- | --- | --- |
@@ -29,7 +33,8 @@
 | 核对并验证当前改动 | `npm run verify -- --task ui --module agent.composer --dry-run`、`npm run verify -- --task ui --module agent.composer` | 合并 Git 实际改动和显式模块的选测范围。显示路径、首条命中规则、模块、检查项和建议等级。任务类型与模块可重复传入。 |
 | 验证纯规则 | `npm run test:logic -- fantasy.goals calendar.dates`、`npm run test:dates`、`npm run test:notes`、`npm run test:reminders` | `test:logic` 按模块运行带 `@logic` 标签、不使用页面的用例，两秒左右完成，无需启动 Vite 或安装浏览器。其余三条是日期规则、笔记目录合并和闹钟调度的整组入口。 |
 | 检查源码 | `npm run check:source` | 应用与测试类型、导入边界、词表、选测映射、模块用例登记与文件格式。 |
-| 检查文件格式 | `npm run check:style` | 按 [.editorconfig](../../.editorconfig) 检查换行、末尾换行、行尾空白和空格缩进，不依赖格式化工具。提交时自动检查已暂存的文件。 |
+| 格式化源码 | `npm run format` | 用 [Prettier](../../.prettierrc.json)重排前端、用例、脚本和根目录配置：4 空格缩进、单引号、不加分号、行宽 120。改完代码运行一次，只写入格式有变化的文件。 |
+| 检查文件格式 | `npm run check:style` | 先用 Prettier 核对上述源码，再按 [.editorconfig](../../.editorconfig) 检查全部文本文件的换行、末尾换行、行尾空白和空格缩进。两项都纳入源码检查，提交时自动检查已暂存的文件。 |
 | 验证组件包 | `npm run test:package` | 生成 `dist-lib/`，验证消费端类型和组件行为。`npm run check` 合并源码与组件包检查。 |
 | 全量 Web 回归 | `npm run test:workbench` | 构建 `dist-e2e/` 后跑全部 Playwright 用例，包含 `@production`。 |
 | 普通构建 | `npm run build:frontend`、`npm run build:lib` | 分别生成 `dist/` 和 `dist-lib/`；`npm run build` 同时构建两者。用 `npm run preview` 预览 `dist/`。 |

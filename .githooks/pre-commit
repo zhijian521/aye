@@ -2,4 +2,5 @@
 # 提交前只运行秒级检查。完整验证仍按 AGENTS.md 运行 npm run verify。
 set -e
 node scripts/style-check.mjs --staged
+node scripts/format.mjs --staged
 npm run --silent test:scopes

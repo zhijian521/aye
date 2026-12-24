@@ -99,7 +99,7 @@ test('the module registry keeps stable IDs and links only to existing code and d
     assert.ok(plan.web.length || plan.server || plan.windows || plan.package, module.id)
     if (module.parent) assert.equal(moduleById.has(module.parent), true, `${module.id} parent`)
     for (const path of [...module.paths, ...module.docs]) {
-      assert.equal(existsSync(resolve(repositoryRoot, path)), true, `${module.id}: ${path}`)
+      assert.equal(existsSync(resolve(repositoryRoot, path.split('#')[0])), true, `${module.id}: ${path}`)
     }
     for (const path of module.paths) {
       const { reasons } = selectChecks([path])

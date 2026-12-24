@@ -68,6 +68,7 @@ npm run verify
 3. `test:module` 匹配完整文件名、完整标签及点号子项。旧的 `home-tasks`、`home-notes`、`todo-agenda` 保留独立选择。模块 `checks` 决定指定验证时的检查，默认运行本模块。`consumers` 用于人工复核，不自动递归执行。
 4. Git 路径先应用[跨模块规则](../../scripts/test-scopes.mjs)，其余按注册表最长匹配，多个同名入口合并。共享实现需在 `checks` 或路径规则中明确列出实际消费者。涉及存储的入口加 L4 标记和必要检查。维护[规则测试](../../tests/test-scopes.test.mjs)，运行 `npm run module:catalog:write` 更新目录。
 5. 用 `npm run test:module -- <模块 ID> --list` 检查选中项，再运行用例。`npm run test:scopes` 检查目录是否同步、路径与模块引用、每个模块的开发用例、业务场景归属和混合文件是否漏选。具体行为仍按[审查指南](review.md)验证。
+6. 维护说明按章节定位。注册表末尾的 `sections` 为模块登记优先阅读的章节，同一文档只保留一个链接。改动功能前先读 `module:info` 给出的章节，影响面不明确时再读整份文档。新增或调整章节标题时同步更新 `sections`，目录检查会拦截不存在的章节。
 
 ### 任务类型与验证等级
 

@@ -8,10 +8,27 @@ import { getModule, moduleCatalog, selectors } from './module-catalog.mjs'
 const root = new URL('../', import.meta.url)
 const catalog = new URL('docs/modules/catalog.md', root)
 
+const headingCache = new Map()
+
+// 章节可写标题原文或文档内的短链接形式，例如「Windows 构建与冒烟」或「windows-构建与冒烟」。
+function headings(file) {
+  if (!headingCache.has(file)) {
+    const names = new Set()
+    for (const [, title] of readFileSync(new URL(file, root), 'utf8').matchAll(/^#{1,6} +(.+?)\s*#*\s*$/gm)) {
+      names.add(title)
+      names.add(title.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').trim().replace(/\s+/g, '-'))
+    }
+    headingCache.set(file, names)
+  }
+  return headingCache.get(file)
+}
+
 function link(path) {
-  if (!existsSync(new URL(path, root))) throw new Error('模块目录引用的路径不存在 · ' + path)
-  const target = relative(fileURLToPath(new URL('.', catalog)), fileURLToPath(new URL(path, root)))
-  return '[' + path + '](' + target.split(sep).join('/') + ')'
+  const [file, anchor] = path.split('#')
+  if (!existsSync(new URL(file, root))) throw new Error('模块目录引用的路径不存在 · ' + path)
+  if (anchor && !headings(file).has(anchor)) throw new Error('模块目录引用的章节不存在 · ' + path)
+  const target = relative(fileURLToPath(new URL('.', catalog)), fileURLToPath(new URL(file, root)))
+  return '[' + path + '](' + target.split(sep).join('/') + (anchor ? '#' + anchor.replace(/\s+/g, '-').toLowerCase() : '') + ')'
 }
 
 function quick(id) {

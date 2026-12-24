@@ -23,7 +23,7 @@
 
 ## home · 首页
 
-- [docs/modules/workbench.md](workbench.md)
+- [docs/modules/workbench.md#首页](workbench.md#首页)
 - 入口 · [src/features/workbench/](../../src/features/workbench) · [src/features/workbench/dashboard-list.css](../../src/features/workbench/dashboard-list.css)
 - 快测 · [tests/workbench-home.spec.ts](../../tests/workbench-home.spec.ts) · `@home`
 - 指定模块验证 · `web:home`、`web:home-tasks`、`web:home-notes`、`web:bookmarks`、`web:shell`
@@ -32,7 +32,7 @@
 
 ## home.composer · 搜索、对话与工程草稿
 
-- [docs/modules/workbench.md](workbench.md)
+- [docs/modules/workbench.md#首页](workbench.md#首页)
 - 入口 · [src/features/workbench/HomeComposer.vue](../../src/features/workbench/HomeComposer.vue) · [src/features/workbench/engines/](../../src/features/workbench/engines)
 - 快测 · `@home.composer`
 - 指定模块验证 · `web:home.composer`
@@ -41,7 +41,7 @@
 
 ## home.shortcuts · 快捷入口
 
-- [docs/modules/workbench.md](workbench.md)
+- [docs/modules/workbench.md#首页](workbench.md#首页)
 - 入口 · [src/features/workbench/home.ts](../../src/features/workbench/home.ts) · [src/features/workbench/WorkbenchDashboard.vue](../../src/features/workbench/WorkbenchDashboard.vue) · [src/features/workbench/HomeTileList.vue](../../src/features/workbench/HomeTileList.vue) · [src/features/workbench/SortableHomeTile.vue](../../src/features/workbench/SortableHomeTile.vue) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts)
 - 快测 · `@home.shortcuts`
 - 指定模块验证 · `web:home`、`web:home-tasks`、`web:home-notes`、`web:bookmarks`、`web:shell`
@@ -50,7 +50,7 @@
 
 ## home-tasks · 今日待办
 
-- [docs/modules/workbench.md](workbench.md) · [docs/modules/todos.md](todos.md)
+- [docs/modules/workbench.md#首页](workbench.md#首页) · [docs/modules/todos.md#日程回归](todos.md#日程回归)
 - 入口 · [src/features/project-todos/use-today-tasks.ts](../../src/features/project-todos/use-today-tasks.ts)
 - 快测 · `@home-tasks`
 - 指定模块验证 · `web:home-tasks`
@@ -59,7 +59,7 @@
 
 ## home-notes.display · 最近笔记展示
 
-- [docs/modules/workbench.md](workbench.md)
+- [docs/modules/workbench.md#首页](workbench.md#首页) · [docs/modules/notes.md#目录与大纲](notes.md#目录与大纲)
 - 入口 · [src/features/workbench/NoteCover.vue](../../src/features/workbench/NoteCover.vue) · [src/features/workbench/RecentNotes.vue](../../src/features/workbench/RecentNotes.vue)
 - 快测 · `@home-notes.display`
 - 指定模块验证 · `web:home-notes.display`
@@ -67,7 +67,7 @@
 
 ## home-notes · 最近笔记
 
-- [docs/modules/workbench.md](workbench.md) · [docs/modules/notes.md](notes.md)
+- [docs/modules/workbench.md#首页](workbench.md#首页) · [docs/modules/notes.md#同步](notes.md#同步)
 - 入口 · [src/features/notes/notes-workspace.ts](../../src/features/notes/notes-workspace.ts)
 - 快测 · [tests/home-notes.spec.ts](../../tests/home-notes.spec.ts) · `@home-notes`
 - 指定模块验证 · `web:home-notes`、`web:notes`
@@ -94,7 +94,7 @@
 
 ## todos · 待办清单与项目
 
-- [docs/modules/todos.md](todos.md)
+- [docs/modules/todos.md#验收](todos.md#验收) · [docs/standards/local-first.md#本机保存与归档](../standards/local-first.md#本机保存与归档)
 - 入口 · [src/features/project-todos/](../../src/features/project-todos)
 - 快测 · [tests/project-todos.spec.ts](../../tests/project-todos.spec.ts) · [tests/project-todo-contract.spec.ts](../../tests/project-todo-contract.spec.ts) · `@todos`
 - 指定模块验证 · `web:todos`、`web:calendar`、`web:home-tasks`
@@ -111,7 +111,7 @@
 
 ## todo-agenda · 日程列表与搜索
 
-- [docs/modules/todos.md](todos.md)
+- [docs/modules/todos.md#日程回归](todos.md#日程回归)
 - 入口 · [src/features/project-todos/TaskAgenda.vue](../../src/features/project-todos/TaskAgenda.vue) · [src/features/project-todos/TodoCardGrid.vue](../../src/features/project-todos/TodoCardGrid.vue) · [src/features/project-todos/TaskDeleteButton.vue](../../src/features/project-todos/TaskDeleteButton.vue)
 - 快测 · `@todo-agenda`
 - 指定模块验证 · `web:todo-agenda`
@@ -120,7 +120,7 @@
 
 ## todos.editor · 快速录入与编辑
 
-- [docs/modules/todos.md](todos.md)
+- [docs/modules/todos.md#首页快录](todos.md#首页快录)
 - 入口 · [src/features/project-todos/TaskCaptureDialog.vue](../../src/features/project-todos/TaskCaptureDialog.vue) · [src/features/project-todos/TodoEditorDialog.vue](../../src/features/project-todos/TodoEditorDialog.vue) · [src/features/project-todos/task-editor.ts](../../src/features/project-todos/task-editor.ts) · [src/features/project-todos/TaskDates.vue](../../src/features/project-todos/TaskDates.vue)
 - 快测 · `@todos.editor`
 - 指定模块验证 · `web:calendar`、`web:home-tasks`、`web:todos`
@@ -129,7 +129,7 @@
 
 ## todos.archive · 已完成归档
 
-- [docs/modules/todos.md](todos.md)
+- [docs/modules/todos.md#已完成归档](todos.md#已完成归档)
 - 入口 · [src/features/project-todos/TodoArchiveDialog.vue](../../src/features/project-todos/TodoArchiveDialog.vue) · [src/features/project-todos/TodoArchiveDetail.vue](../../src/features/project-todos/TodoArchiveDetail.vue) · [src/features/project-todos/TodoArchiveOverview.vue](../../src/features/project-todos/TodoArchiveOverview.vue)
 - 快测 · [tests/todo-archive.spec.ts](../../tests/todo-archive.spec.ts) · `@todos.archive`
 - 指定模块验证 · `web:todos.archive`
@@ -138,7 +138,7 @@
 
 ## todos.sync · 待办存储与同步
 
-- [docs/modules/todos.md](todos.md) · [docs/standards/local-first.md](../standards/local-first.md)
+- [docs/modules/todos.md#待办与习惯的同步验收](todos.md#待办与习惯的同步验收) · [docs/standards/local-first.md#待办跨设备同步](../standards/local-first.md#待办跨设备同步)
 - 入口 · [src/features/project-todos/desktop-board.ts](../../src/features/project-todos/desktop-board.ts) · [src/features/project-todos/local-project-todos.ts](../../src/features/project-todos/local-project-todos.ts) · [src/features/project-todos/local-todo-storage.ts](../../src/features/project-todos/local-todo-storage.ts) · [src/features/project-todos/project-todos-sync.ts](../../src/features/project-todos/project-todos-sync.ts) · [src/features/project-todos/transfer.ts](../../src/features/project-todos/transfer.ts)
 - 快测 · `@todos.sync`
 - 指定模块验证 · `web:calendar`、`web:todos`、`web:home-tasks`、`web:habits`
@@ -147,7 +147,7 @@
 
 ## calendar · 个人日历
 
-- [docs/modules/task-dates.md](task-dates.md)
+- [docs/modules/task-dates.md#个人日历数据](task-dates.md#个人日历数据)
 - 入口 · [src/features/project-todos/calendar/](../../src/features/project-todos/calendar)
 - 快测 · [tests/calendar.spec.ts](../../tests/calendar.spec.ts) · `@calendar`
 - 指定模块验证 · `web:calendar`
@@ -156,7 +156,7 @@
 
 ## calendar.view · 月视图与日清单
 
-- [docs/modules/task-dates.md](task-dates.md)
+- [docs/modules/task-dates.md#日历交互验收](task-dates.md#日历交互验收)
 - 入口 · [src/features/project-todos/calendar/TodoCalendar.vue](../../src/features/project-todos/calendar/TodoCalendar.vue) · [src/features/project-todos/calendar/CalendarTaskList.vue](../../src/features/project-todos/calendar/CalendarTaskList.vue)
 - 快测 · [tests/calendar.spec.ts](../../tests/calendar.spec.ts) · `@calendar.view`
 - 指定模块验证 · `web:calendar`
@@ -164,7 +164,7 @@
 
 ## calendar.dates · 日期规划与节假日
 
-- [docs/modules/task-dates.md](task-dates.md)
+- [docs/modules/task-dates.md#个人日历数据](task-dates.md#个人日历数据)
 - 入口 · [src/features/project-todos/calendar/calendar-model.ts](../../src/features/project-todos/calendar/calendar-model.ts) · [src/features/project-todos/calendar/calendar-labels.ts](../../src/features/project-todos/calendar/calendar-labels.ts) · [src/features/project-todos/task-planning.ts](../../src/features/project-todos/task-planning.ts)
 - 快测 · `@calendar.dates`
 - 指定模块验证 · `web:calendar`、`web:todos`、`web:home-tasks`、`web:habits`、`web:todo-agenda`
@@ -200,7 +200,7 @@
 
 ## notes.editor · 笔记编辑与预览
 
-- [docs/modules/notes.md](notes.md)
+- [docs/modules/notes.md#编辑和恢复](notes.md#编辑和恢复)
 - 入口 · [src/features/notes/MarkdownEditor.vue](../../src/features/notes/MarkdownEditor.vue) · [src/features/notes/note-prose.css](../../src/features/notes/note-prose.css) · [src/features/notes/NotePasswordForm.vue](../../src/features/notes/NotePasswordForm.vue) · [src/features/notes/NotePinField.vue](../../src/features/notes/NotePinField.vue) · [src/features/notes/use-note-editor.ts](../../src/features/notes/use-note-editor.ts) · [src/features/notes/live-markdown.ts](../../src/features/notes/live-markdown.ts) · [src/features/notes/editor-phrases.ts](../../src/features/notes/editor-phrases.ts)
 - 快测 · `@notes.editor`
 - 指定模块验证 · `web:notes.editor`
@@ -208,7 +208,7 @@
 
 ## notes.tree · 文档树与路径
 
-- [docs/modules/notes.md](notes.md)
+- [docs/modules/notes.md#目录与大纲](notes.md#目录与大纲)
 - 入口 · [src/features/notes/NotesLibrary.vue](../../src/features/notes/NotesLibrary.vue) · [src/features/notes/NotesBreadcrumb.vue](../../src/features/notes/NotesBreadcrumb.vue) · [src/features/notes/NotesOutline.vue](../../src/features/notes/NotesOutline.vue)
 - 快测 · [tests/note-catalog.spec.ts](../../tests/note-catalog.spec.ts) · `@notes.tree`
 - 指定模块验证 · `web:notes.tree`
@@ -216,7 +216,7 @@
 
 ## notes.sync · 笔记存储与同步
 
-- [docs/modules/notes.md](notes.md) · [docs/standards/local-first.md](../standards/local-first.md)
+- [docs/modules/notes.md#同步](notes.md#同步) · [docs/standards/local-first.md#本机保存与归档](../standards/local-first.md#本机保存与归档)
 - 入口 · [src/features/notes/NotesSyncDialog.vue](../../src/features/notes/NotesSyncDialog.vue) · [src/features/notes/note-encryption.ts](../../src/features/notes/note-encryption.ts) · [src/features/notes/note-protection.ts](../../src/features/notes/note-protection.ts) · [src/features/notes/notes-storage.ts](../../src/features/notes/notes-storage.ts) · [src/features/notes/notes-sync.ts](../../src/features/notes/notes-sync.ts) · [src/features/notes/notes-data.ts](../../src/features/notes/notes-data.ts)
 - 快测 · `@notes.sync`
 - 指定模块验证 · `web:notes`、`web:home-notes`
@@ -225,7 +225,7 @@
 
 ## agent · Agent 工作区
 
-- [docs/modules/agent.md](agent.md)
+- [docs/modules/agent.md#定位改动](agent.md#定位改动)
 - 入口 · [src/features/agent/](../../src/features/agent)
 - 快测 · [tests/agent.spec.ts](../../tests/agent.spec.ts) · `@agent`
 - 指定模块验证 · `web:agent`
@@ -234,7 +234,7 @@
 
 ## agent.sidebar · 侧栏与会话列表
 
-- [docs/modules/agent.md](agent.md)
+- [docs/modules/agent.md#侧栏与输入](agent.md#侧栏与输入)
 - 入口 · [src/features/agent/AgentShortcuts.vue](../../src/features/agent/AgentShortcuts.vue) · [src/features/agent/AgentSectionActions.vue](../../src/features/agent/AgentSectionActions.vue) · [src/features/agent/SessionLinks.vue](../../src/features/agent/SessionLinks.vue) · [src/features/agent/ChatSessionLinks.vue](../../src/features/agent/ChatSessionLinks.vue) · [src/features/agent/ProjectSessionLinks.vue](../../src/features/agent/ProjectSessionLinks.vue) · [src/features/agent/sidebar-actions.css](../../src/features/agent/sidebar-actions.css) · [src/features/agent/workspace-icons.ts](../../src/features/agent/workspace-icons.ts)
 - 快测 · `@agent.sidebar`
 - 指定模块验证 · `web:agent.sidebar`、`web:shell`
@@ -243,7 +243,7 @@
 
 ## agent.layout · 对话与开发布局
 
-- [docs/modules/agent.md](agent.md)
+- [docs/modules/agent.md#对话与历史](agent.md#对话与历史)
 - 入口 · [src/features/agent/workspace-layout.css](../../src/features/agent/workspace-layout.css)
 - 快测 · `@agent.layout`
 - 指定模块验证 · `web:agent.layout`
@@ -252,7 +252,7 @@
 
 ## agent.chat · 对话与流式回复
 
-- [docs/modules/agent.md](agent.md)
+- [docs/modules/agent.md#对话与历史](agent.md#对话与历史)
 - 入口 · [src/features/agent/ChatPanel.vue](../../src/features/agent/ChatPanel.vue) · [src/features/agent/chat.ts](../../src/features/agent/chat.ts) · [src/features/agent/ChatAttachments.vue](../../src/features/agent/ChatAttachments.vue)
 - 快测 · `@agent.chat`
 - 指定模块验证 · `web:agent.chat`
@@ -261,7 +261,7 @@
 
 ## agent.assistant · 个人助手会话
 
-- [docs/modules/agent.md](agent.md)
+- [docs/modules/agent.md#切换时发生什么](agent.md#切换时发生什么)
 - 入口 · [src/features/agent/chat.ts](../../src/features/agent/chat.ts)
 - 快测 · `@agent.assistant`
 - 指定模块验证 · `web:agent.assistant`、`web:agent.chat`
@@ -269,7 +269,7 @@
 
 ## agent.composer · 输入框、模型和附件
 
-- [docs/modules/agent.md](agent.md)
+- [docs/modules/agent.md#侧栏与输入](agent.md#侧栏与输入)
 - 入口 · [src/features/agent/ComposerChoices.vue](../../src/features/agent/ComposerChoices.vue) · [src/features/agent/ProjectComposer.vue](../../src/features/agent/ProjectComposer.vue) · [src/features/agent/ChatAttachments.vue](../../src/features/agent/ChatAttachments.vue)
 - 快测 · `@agent.composer` · `@agent.model`
 - 指定模块验证 · `web:agent.composer`
@@ -278,7 +278,7 @@
 
 ## agent.model · 模型与推理强度
 
-- [docs/modules/agent.md](agent.md)
+- [docs/modules/agent.md#供应商与凭据](agent.md#供应商与凭据)
 - 入口 · [src/features/agent/provider-settings.ts](../../src/features/agent/provider-settings.ts) · [src/features/agent/ComposerChoices.vue](../../src/features/agent/ComposerChoices.vue)
 - 快测 · `@agent.model`
 - 指定模块验证 · `web:agent.model`
@@ -287,7 +287,7 @@
 
 ## agent.history · 会话搜索与归档
 
-- [docs/modules/agent.md](agent.md)
+- [docs/modules/agent.md#对话与历史](agent.md#对话与历史)
 - 入口 · [src/features/agent/ChatLibrary.vue](../../src/features/agent/ChatLibrary.vue)
 - 快测 · `@agent.history`
 - 指定模块验证 · `web:agent.history`
@@ -296,7 +296,7 @@
 
 ## agent.project · 工程开发
 
-- [docs/modules/agent.md](agent.md)
+- [docs/modules/agent.md#工程开发](agent.md#工程开发)
 - 入口 · [src/features/agent/ProjectWorkPanel.vue](../../src/features/agent/ProjectWorkPanel.vue) · [src/features/agent/ProjectReview.vue](../../src/features/agent/ProjectReview.vue) · [src/features/agent/project-work.ts](../../src/features/agent/project-work.ts) · [src/features/agent/project-files.ts](../../src/features/agent/project-files.ts) · [src/features/agent/project-directory.ts](../../src/features/agent/project-directory.ts)
 - 快测 · `@agent.project`
 - 指定模块验证 · `web:agent.project`
@@ -305,7 +305,7 @@
 
 ## agent.tools · 工程工具与隔离验证
 
-- [docs/modules/agent.md](agent.md)
+- [docs/modules/agent.md#审批与验证](agent.md#审批与验证)
 - 入口 · [src-tauri/src/agent/projects/work/runner.rs](../../src-tauri/src/agent/projects/work/runner.rs) · [src-tauri/src/agent/projects/work/runner/](../../src-tauri/src/agent/projects/work/runner)
 - 快测 · `@agent.tools`
 - 指定模块验证 · `web:agent`、`windows`
@@ -314,7 +314,7 @@
 
 ## agent.permission · 工程审批
 
-- [docs/modules/agent.md](agent.md)
+- [docs/modules/agent.md#审批与验证](agent.md#审批与验证)
 - 入口 · [src-tauri/src/agent/projects/work/permissions.rs](../../src-tauri/src/agent/projects/work/permissions.rs)
 - 快测 · `@agent.permission`
 - 指定模块验证 · `web:agent`、`windows`
@@ -323,7 +323,7 @@
 
 ## agent.provider · 供应商与云端快照
 
-- [docs/modules/agent.md](agent.md)
+- [docs/modules/agent.md#供应商与凭据](agent.md#供应商与凭据)
 - 入口 · [src/features/agent/ProviderPanel.vue](../../src/features/agent/ProviderPanel.vue) · [src/features/agent/ProviderCloudDialog.vue](../../src/features/agent/ProviderCloudDialog.vue) · [src/features/agent/provider-settings.ts](../../src/features/agent/provider-settings.ts)
 - 快测 · `@agent.provider`
 - 指定模块验证 · `web:agent.provider`
@@ -332,7 +332,7 @@
 
 ## agent.engine · 引擎选择与检测
 
-- [docs/modules/agent.md](agent.md)
+- [docs/modules/agent.md#引擎与桥接](agent.md#引擎与桥接)
 - 入口 · [src/features/agent/AgentRouting.vue](../../src/features/agent/AgentRouting.vue) · [src/features/agent/project-engines.ts](../../src/features/agent/project-engines.ts)
 - 快测 · `@agent.engine`
 - 指定模块验证 · `web:agent`、`windows`
@@ -341,7 +341,7 @@
 
 ## agent.storage · 本机会话与凭据存储
 
-- [docs/modules/agent.md](agent.md)
+- [docs/modules/agent.md#本机与云端配置](agent.md#本机与云端配置)
 - 入口 · [src-tauri/src/agent/provider/store.rs](../../src-tauri/src/agent/provider/store.rs) · [src-tauri/src/agent/chat/history.rs](../../src-tauri/src/agent/chat/history.rs) · [src-tauri/src/agent/projects/work/history.rs](../../src-tauri/src/agent/projects/work/history.rs)
 - 快测 · `@agent.storage` · `@agent.history` · `@agent.provider`
 - 指定模块验证 · `web:agent`、`windows`
@@ -368,7 +368,7 @@
 
 ## fantasy.navigation · 导航与工具箱
 
-- [docs/modules/fantasy.md](fantasy.md)
+- [docs/modules/fantasy.md#页面与验证](fantasy.md#页面与验证)
 - 入口 · [src/features/fantasy-assistant/tools/ToolDirectory.vue](../../src/features/fantasy-assistant/tools/ToolDirectory.vue) · [src/app/pages.ts](../../src/app/pages.ts)
 - 快测 · `@fantasy.navigation`
 - 指定模块验证 · `web:fantasy.navigation`、`web:fantasy.resources`
@@ -377,7 +377,7 @@
 
 ## fantasy.overview · 总览
 
-- [docs/modules/fantasy.md](fantasy.md)
+- [docs/modules/fantasy.md#总览与助手设置](fantasy.md#总览与助手设置)
 - 入口 · [src/features/fantasy-assistant/overview/](../../src/features/fantasy-assistant/overview) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue)
 - 快测 · [tests/overview.spec.ts](../../tests/overview.spec.ts) · `@fantasy.overview`
 - 指定模块验证 · `web:fantasy.overview`
@@ -385,7 +385,7 @@
 
 ## fantasy.characters · 角色档案
 
-- [docs/modules/fantasy.md](fantasy.md) · [docs/modules/fantasy-character-data.md](fantasy-character-data.md)
+- [docs/modules/fantasy.md#角色名册](fantasy.md#角色名册) · [docs/modules/fantasy-character-data.md](fantasy-character-data.md)
 - 入口 · [src/features/fantasy-assistant/characters/](../../src/features/fantasy-assistant/characters) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts)
 - 快测 · [tests/characters.spec.ts](../../tests/characters.spec.ts) · `@fantasy.characters`
 - 指定模块验证 · `web:fantasy.characters`
@@ -394,7 +394,7 @@
 
 ## fantasy.earnings · 日常收益与点卡
 
-- [docs/modules/fantasy.md](fantasy.md)
+- [docs/modules/fantasy.md#角色与账本关联](fantasy.md#角色与账本关联)
 - 入口 · [src/features/fantasy-assistant/earnings/](../../src/features/fantasy-assistant/earnings) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue)
 - 快测 · [tests/earnings-ledger.spec.ts](../../tests/earnings-ledger.spec.ts) · [tests/earnings-workbench.spec.ts](../../tests/earnings-workbench.spec.ts) · `@fantasy.earnings`
 - 指定模块验证 · `web:fantasy.earnings`
@@ -403,7 +403,7 @@
 
 ## fantasy.economy · 综合收支、库存与物价
 
-- [docs/modules/fantasy.md](fantasy.md)
+- [docs/modules/fantasy.md#仓库](fantasy.md#仓库)
 - 入口 · [src/features/fantasy-assistant/economy/](../../src/features/fantasy-assistant/economy) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts)
 - 快测 · [tests/economy.spec.ts](../../tests/economy.spec.ts) · `@fantasy.economy`
 - 指定模块验证 · `web:fantasy.economy`
@@ -412,7 +412,7 @@
 
 ## fantasy.goals · 养成目标
 
-- [docs/modules/fantasy.md](fantasy.md)
+- [docs/modules/fantasy.md#养成目标](fantasy.md#养成目标)
 - 入口 · [src/features/fantasy-assistant/goals/](../../src/features/fantasy-assistant/goals) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue)
 - 快测 · [tests/goals.spec.ts](../../tests/goals.spec.ts) · `@fantasy.goals`
 - 指定模块验证 · `web:fantasy.goals`
@@ -421,7 +421,7 @@
 
 ## fantasy.alarm · 梦幻活动与旧版闹钟
 
-- [docs/modules/fantasy.md](fantasy.md)
+- [docs/modules/fantasy.md#窗口识别与跨页提醒](fantasy.md#窗口识别与跨页提醒)
 - 入口 · [src/features/fantasy-assistant/tools/alarms.ts](../../src/features/fantasy-assistant/tools/alarms.ts)
 - 快测 · `@fantasy.alarm`
 - 指定模块验证 · `web:fantasy.alarm`
@@ -430,7 +430,7 @@
 
 ## fantasy.calendar · 活动日历
 
-- [docs/modules/fantasy.md](fantasy.md)
+- [docs/modules/fantasy.md#窗口识别与跨页提醒](fantasy.md#窗口识别与跨页提醒)
 - 入口 · [src/features/fantasy-assistant/tools/CalendarPage.vue](../../src/features/fantasy-assistant/tools/CalendarPage.vue) · [src/features/fantasy-assistant/tools/calendar.ts](../../src/features/fantasy-assistant/tools/calendar.ts) · [src/features/fantasy-assistant/tools/activities.json](../../src/features/fantasy-assistant/tools/activities.json)
 - 快测 · `@fantasy.calendar`
 - 指定模块验证 · `web:fantasy.calendar`
@@ -439,7 +439,7 @@
 
 ## fantasy.growth · 养成计算
 
-- [docs/modules/fantasy.md](fantasy.md)
+- [docs/modules/fantasy.md#养成目标](fantasy.md#养成目标)
 - 入口 · [src/features/fantasy-assistant/tools/GrowthPage.vue](../../src/features/fantasy-assistant/tools/GrowthPage.vue) · [src/features/fantasy-assistant/tools/GrowthPlan.vue](../../src/features/fantasy-assistant/tools/GrowthPlan.vue) · [src/features/fantasy-assistant/tools/growth.ts](../../src/features/fantasy-assistant/tools/growth.ts) · [src/features/fantasy-assistant/tools/growth-plan.ts](../../src/features/fantasy-assistant/tools/growth-plan.ts)
 - 快测 · `@fantasy.growth`
 - 指定模块验证 · `web:fantasy.growth`
@@ -455,7 +455,7 @@
 
 ## fantasy.recognition · 窗口识别与游戏提醒
 
-- [docs/modules/fantasy.md](fantasy.md)
+- [docs/modules/fantasy.md#窗口识别与跨页提醒](fantasy.md#窗口识别与跨页提醒)
 - 入口 · [src/features/fantasy-assistant/recognition/](../../src/features/fantasy-assistant/recognition)
 - 快测 · [tests/recognition.spec.ts](../../tests/recognition.spec.ts) · `@fantasy.recognition`
 - 指定模块验证 · `web:fantasy.recognition`
@@ -464,7 +464,7 @@
 
 ## fantasy.ocr · 截图与角色导入
 
-- [docs/modules/fantasy.md](fantasy.md)
+- [docs/modules/fantasy.md#装备截图识别](fantasy.md#装备截图识别)
 - 入口 · [src/features/fantasy-assistant/characters/ocr/](../../src/features/fantasy-assistant/characters/ocr) · [src/features/fantasy-assistant/recognition/use-screenshot-ocr.ts](../../src/features/fantasy-assistant/recognition/use-screenshot-ocr.ts) · [src/features/fantasy-assistant/recognition/ScreenshotInput.vue](../../src/features/fantasy-assistant/recognition/ScreenshotInput.vue) · [src/features/fantasy-assistant/recognition/ScreenshotOcr.vue](../../src/features/fantasy-assistant/recognition/ScreenshotOcr.vue) · [src-tauri/src/game_ocr.rs](../../src-tauri/src/game_ocr.rs) · [tools/chat-ocr/](../../tools/chat-ocr)
 - 快测 · `@fantasy.ocr`
 - 指定模块验证 · `web:fantasy.characters`、`web:fantasy.recognition`、`windows`
@@ -473,7 +473,7 @@
 
 ## fantasy.backup · 助手设置与恢复
 
-- [docs/modules/fantasy.md](fantasy.md)
+- [docs/modules/fantasy.md#本机数据与备份](fantasy.md#本机数据与备份)
 - 入口 · [src/features/fantasy-assistant/tools/AssistantBackup.vue](../../src/features/fantasy-assistant/tools/AssistantBackup.vue) · [src/features/fantasy-assistant/tools/AssistantSettings.vue](../../src/features/fantasy-assistant/tools/AssistantSettings.vue) · [src/features/fantasy-assistant/tools/BusinessSettings.vue](../../src/features/fantasy-assistant/tools/BusinessSettings.vue) · [src/features/fantasy-assistant/tools/SnapshotHistory.vue](../../src/features/fantasy-assistant/tools/SnapshotHistory.vue) · [src/features/fantasy-assistant/tools/snapshots.ts](../../src/features/fantasy-assistant/tools/snapshots.ts) · [src/features/fantasy-assistant/preferences.ts](../../src/features/fantasy-assistant/preferences.ts) · [src/features/fantasy-assistant/tools/assistant-backup.ts](../../src/features/fantasy-assistant/tools/assistant-backup.ts)
 - 快测 · `@fantasy.backup`
 - 指定模块验证 · `web:fantasy.backup`
@@ -482,7 +482,7 @@
 
 ## settings · 通用设置
 
-- [docs/modules/workbench.md](workbench.md)
+- [docs/modules/workbench.md#通用设置](workbench.md#通用设置)
 - 入口 · [src/features/settings/](../../src/features/settings)
 - 快测 · [tests/theme.spec.ts](../../tests/theme.spec.ts) · `@settings`
 - 指定模块验证 · `web:settings`
@@ -491,7 +491,7 @@
 
 ## settings.general · 设置卡片布局
 
-- [docs/modules/workbench.md](workbench.md)
+- [docs/modules/workbench.md#通用设置](workbench.md#通用设置)
 - 入口 · [src/features/settings/SettingsPage.vue](../../src/features/settings/SettingsPage.vue)
 - 快测 · `@settings.general`
 - 指定模块验证 · `web:settings`
@@ -499,7 +499,7 @@
 
 ## settings.pet · 桌面黑猫
 
-- [docs/modules/workbench.md](workbench.md)
+- [docs/modules/workbench.md#桌面黑猫](workbench.md#桌面黑猫)
 - 入口 · [src/features/settings/desktop-pet.ts](../../src/features/settings/desktop-pet.ts) · [src/features/settings/pet-behavior.ts](../../src/features/settings/pet-behavior.ts) · [src/features/settings/pet-drop.ts](../../src/features/settings/pet-drop.ts) · [src/features/settings/PetAssistant.vue](../../src/features/settings/PetAssistant.vue) · [pet.html](../../pet.html) · [src/app/pet/](../../src/app/pet) · [src/contracts/pet.ts](../../src/contracts/pet.ts) · [src/desktop/pet.ts](../../src/desktop/pet.ts) · [src/shared/read-attachment.ts](../../src/shared/read-attachment.ts) · [src-tauri/src/pet.rs](../../src-tauri/src/pet.rs) · [src-tauri/src/pet/](../../src-tauri/src/pet) · [src-tauri/capabilities/pet-window.json](../../src-tauri/capabilities/pet-window.json)
 - 快测 · [tests/desktop-pet.spec.ts](../../tests/desktop-pet.spec.ts) · `@settings.pet`
 - 指定模块验证 · `web:settings.pet`、`web:shell`、`web:home.composer`、`web:home-tasks`、`web:notes`、`web:agent.composer`、`web:fantasy.alarm`、`web:reminders`、`windows`
@@ -508,7 +508,7 @@
 
 ## settings.appearance · 外观编辑与预览
 
-- [docs/modules/workbench.md](workbench.md) · [docs/standards/theme.md](../standards/theme.md)
+- [docs/modules/workbench.md#通用设置](workbench.md#通用设置) · [docs/standards/theme.md#新增与维护主题](../standards/theme.md#新增与维护主题)
 - 入口 · [src/features/settings/AppearanceDialog.vue](../../src/features/settings/AppearanceDialog.vue) · [src/features/settings/ThemeSettings.vue](../../src/features/settings/ThemeSettings.vue) · [src/features/settings/ThemeLibrary.vue](../../src/features/settings/ThemeLibrary.vue) · [src/features/settings/ThemeAdjustments.vue](../../src/features/settings/ThemeAdjustments.vue) · [src/features/settings/ThemeColorField.vue](../../src/features/settings/ThemeColorField.vue) · [src/features/settings/ThemeColors.vue](../../src/features/settings/ThemeColors.vue) · [src/features/settings/ThemeScene.vue](../../src/features/settings/ThemeScene.vue) · [src/features/settings/ThemeSlider.vue](../../src/features/settings/ThemeSlider.vue)
 - 快测 · `@settings.appearance`
 - 指定模块验证 · `web:settings.appearance`
@@ -516,7 +516,7 @@
 
 ## settings.language · 界面语言
 
-- [docs/modules/workbench.md](workbench.md)
+- [docs/modules/workbench.md#通用设置](workbench.md#通用设置)
 - 入口 · [src/features/settings/LanguageSettings.vue](../../src/features/settings/LanguageSettings.vue)
 - 快测 · `@settings.language`
 - 指定模块验证 · `web:settings`、`web:localization`
@@ -525,7 +525,7 @@
 
 ## settings.search · 搜索引擎
 
-- [docs/modules/workbench.md](workbench.md)
+- [docs/modules/workbench.md#通用设置](workbench.md#通用设置)
 - 入口 · [src/features/settings/SearchEngineSettings.vue](../../src/features/settings/SearchEngineSettings.vue) · [src/features/settings/search-preferences.ts](../../src/features/settings/search-preferences.ts)
 - 快测 · `@settings.search`
 - 指定模块验证 · `web:settings`、`web:home`
@@ -534,7 +534,7 @@
 
 ## account · 账号与会话
 
-- [docs/modules/workbench.md](workbench.md)
+- [docs/modules/workbench.md#账号](workbench.md#账号)
 - 入口 · [src/features/account/](../../src/features/account)
 - 快测 · `@account`
 - 指定模块验证 · `web:account`
@@ -543,7 +543,7 @@
 
 ## account.profile · 个人资料
 
-- [docs/modules/workbench.md](workbench.md)
+- [docs/modules/workbench.md#账号](workbench.md#账号)
 - 入口 · [src/features/account/AccountSettings.vue](../../src/features/account/AccountSettings.vue) · [src/features/account/avatar.ts](../../src/features/account/avatar.ts)
 - 快测 · `@account.profile`
 - 指定模块验证 · `web:account`
@@ -551,7 +551,7 @@
 
 ## account.auth · 登录与鉴权
 
-- [docs/modules/workbench.md](workbench.md)
+- [docs/modules/workbench.md#账号](workbench.md#账号)
 - 入口 · [src/features/account/AccountDialogs.vue](../../src/features/account/AccountDialogs.vue) · [src/features/account/account.ts](../../src/features/account/account.ts) · [src/features/account/session.ts](../../src/features/account/session.ts)
 - 快测 · `@account.auth`
 - 指定模块验证 · `web:full`、`server`
@@ -559,7 +559,7 @@
 
 ## account.service · 服务连接
 
-- [docs/modules/workbench.md](workbench.md)
+- [docs/modules/workbench.md#账号](workbench.md#账号)
 - 入口 · [src/features/account/ServiceSettings.vue](../../src/features/account/ServiceSettings.vue)
 - 快测 · [tests/home-sync.spec.ts](../../tests/home-sync.spec.ts) · `@account.service`
 - 指定模块验证 · `web:account`、`web:settings`
@@ -577,7 +577,7 @@
 
 ## admin · 管理中心
 
-- [docs/modules/workbench.md](workbench.md)
+- [docs/modules/workbench.md#管理中心](workbench.md#管理中心)
 - 入口 · [src/features/account/admin/](../../src/features/account/admin)
 - 快测 · `@admin`
 - 指定模块验证 · `web:admin`
@@ -586,7 +586,7 @@
 
 ## admin.overview · 管理概览与服务监控
 
-- [docs/modules/workbench.md](workbench.md)
+- [docs/modules/workbench.md#管理中心](workbench.md#管理中心)
 - 入口 · [src/features/account/admin/AdminOverview.vue](../../src/features/account/admin/AdminOverview.vue) · [src/features/account/admin/ServiceActivity.vue](../../src/features/account/admin/ServiceActivity.vue)
 - 快测 · `@admin.overview`
 - 指定模块验证 · `web:admin`
@@ -595,7 +595,7 @@
 
 ## admin.users · 用户与注册码
 
-- [docs/modules/workbench.md](workbench.md)
+- [docs/modules/workbench.md#管理中心](workbench.md#管理中心)
 - 入口 · [src/features/account/admin/AdminPanel.vue](../../src/features/account/admin/AdminPanel.vue) · [src/features/account/admin/AdminRecords.vue](../../src/features/account/admin/AdminRecords.vue) · [src/features/account/admin/admin-api.ts](../../src/features/account/admin/admin-api.ts)
 - 快测 · `@admin.users`
 - 指定模块验证 · `web:admin`
@@ -603,7 +603,7 @@
 
 ## shell · 应用外壳与导航
 
-- [docs/standards/architecture.md](../standards/architecture.md) · [docs/modules/workbench.md](workbench.md)
+- [docs/standards/architecture.md#目录与依赖](../standards/architecture.md#目录与依赖) · [docs/modules/workbench.md#应用外壳](workbench.md#应用外壳)
 - 入口 · [src/app/](../../src/app) · [src/main.ts](../../src/main.ts)
 - 快测 · `@shell`
 - 指定模块验证 · `web:full`
@@ -611,7 +611,7 @@
 
 ## localization · 本地化
 
-- [docs/standards/architecture.md](../standards/architecture.md) · [docs/standards/development.md](../standards/development.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/standards/development.md#界面本地化](../standards/development.md#界面本地化) · [docs/modules/workbench.md#本地化](workbench.md#本地化)
 - 入口 · [src/localization/](../../src/localization)
 - 快测 · [tests/localization.spec.ts](../../tests/localization.spec.ts) · `@localization`
 - 指定模块验证 · `web:localization`
@@ -619,7 +619,7 @@
 
 ## components · 组件示例
 
-- [docs/standards/architecture.md](../standards/architecture.md) · [docs/design-system.md](../design-system.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/design-system.md#组件库验收](../design-system.md#组件库验收) · [docs/modules/workbench.md#组件库](workbench.md#组件库)
 - 入口 · [src/features/components/](../../src/features/components)
 - 快测 · [tests/components.spec.ts](../../tests/components.spec.ts) · `@components`
 - 指定模块验证 · `web:components`
@@ -627,7 +627,7 @@
 
 ## core.theme · 全局主题与配色
 
-- [docs/standards/architecture.md](../standards/architecture.md) · [docs/standards/theme.md](../standards/theme.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/standards/theme.md#新增与维护主题](../standards/theme.md#新增与维护主题)
 - 入口 · [src/app/theme.css](../../src/app/theme.css) · [src/app/theme-palettes.css](../../src/app/theme-palettes.css) · [src/app/appearance.ts](../../src/app/appearance.ts) · [src/features/settings/theme-catalog.ts](../../src/features/settings/theme-catalog.ts) · [src/features/settings/theme-preferences.ts](../../src/features/settings/theme-preferences.ts) · [src/features/settings/theme-colors.ts](../../src/features/settings/theme-colors.ts) · [src/features/settings/theme-art.ts](../../src/features/settings/theme-art.ts) · [src/features/settings/theme-appearance.ts](../../src/features/settings/theme-appearance.ts)
 - 快测 · [tests/theme.spec.ts](../../tests/theme.spec.ts) · `@core.theme`
 - 指定模块验证 · `web:full`
@@ -636,7 +636,7 @@
 
 ## core.storage · 工作区 SQLite
 
-- [docs/standards/architecture.md](../standards/architecture.md) · [docs/standards/local-first.md](../standards/local-first.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/standards/local-first.md#迁移、备份与恢复](../standards/local-first.md#迁移、备份与恢复)
 - 入口 · [src-tauri/src/workspace.rs](../../src-tauri/src/workspace.rs) · [src-tauri/src/workspace/](../../src-tauri/src/workspace)
 - 快测 · `@core.storage` · `@account.sync` · `@todos.archive`
 - 指定模块验证 · `web:full`、`windows`
@@ -645,7 +645,7 @@
 
 ## core.sync · 空间切换与后台同步
 
-- [docs/standards/architecture.md](../standards/architecture.md) · [docs/standards/local-first.md](../standards/local-first.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/standards/local-first.md#退出登录与空间切换](../standards/local-first.md#退出登录与空间切换)
 - 入口 · [src/shared/workspace.ts](../../src/shared/workspace.ts) · [src/desktop/workspace.ts](../../src/desktop/workspace.ts)
 - 快测 · `@core.sync` · `@account.sync` · `@todos.sync` · `@notes.sync` · `@bookmarks` · `@habits`
 - 指定模块验证 · `web:full`、`windows`
@@ -654,7 +654,7 @@
 
 ## core.notification · 消息与跨页通知
 
-- [docs/standards/architecture.md](../standards/architecture.md) · [docs/design-system.md](../design-system.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/design-system.md#浮层通知](../design-system.md#浮层通知)
 - 入口 · [src/ui/MessageHost.vue](../../src/ui/MessageHost.vue) · [src/app/App.vue](../../src/app/App.vue)
 - 快测 · `@core.notification`
 - 指定模块验证 · `web:full`
@@ -663,7 +663,7 @@
 
 ## shared.chat · 共享对话输入
 
-- [docs/standards/architecture.md](../standards/architecture.md) · [docs/modules/agent.md](agent.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/modules/agent.md#侧栏与输入](agent.md#侧栏与输入)
 - 入口 · [src/shared/chat/ChatComposer.vue](../../src/shared/chat/ChatComposer.vue) · [src/shared/chat/](../../src/shared/chat)
 - 快测 · `@shared.chat` · `@agent.composer` · `@agent.chat` · `@agent.project`
 - 指定模块验证 · `web:shared.chat`
@@ -672,7 +672,7 @@
 
 ## shared.markdown · 共享 Markdown
 
-- [docs/standards/architecture.md](../standards/architecture.md) · [docs/modules/notes.md](notes.md) · [docs/modules/agent.md](agent.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/modules/notes.md#编辑和恢复](notes.md#编辑和恢复) · [docs/modules/agent.md#对话与历史](agent.md#对话与历史)
 - 入口 · [src/shared/markdown/](../../src/shared/markdown)
 - 快测 · `@shared.markdown`
 - 指定模块验证 · `web:agent`、`web:notes`
@@ -681,7 +681,7 @@
 
 ## ui.components · 独立组件包
 
-- [docs/design-system.md](../design-system.md)
+- [docs/design-system.md#vue-组件库](../design-system.md#vue-组件库)
 - 入口 · [src/ui/](../../src/ui) · [src/lib.ts](../../src/lib.ts)
 - 快测 · `@ui.components` · `@components`
 - 指定模块验证 · `web:full`
@@ -698,7 +698,7 @@
 
 ## desktop.tauri · 桌面桥接与原生层
 
-- [docs/standards/architecture.md](../standards/architecture.md)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/standards/development.md#windows-构建与冒烟](../standards/development.md#windows-构建与冒烟)
 - 入口 · [src/desktop/](../../src/desktop) · [src-tauri/](../../src-tauri)
 - 指定模块验证 · `web:full`、`windows`
 - 关联模块 · shell、agent、fantasy、core.sync

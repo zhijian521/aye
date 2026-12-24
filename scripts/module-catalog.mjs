@@ -209,6 +209,63 @@ export const moduleCatalog = [
   }),
 ]
 
+// 各模块优先阅读的章节。同一文档带章节的链接替换默认的整份入口；未列出的模块仍指向整份文档。
+const sections = {
+  home: ['docs/modules/workbench.md#首页'], 'home.composer': ['docs/modules/workbench.md#首页'],
+  'home.shortcuts': ['docs/modules/workbench.md#首页'],
+  'home-tasks': ['docs/modules/workbench.md#首页', 'docs/modules/todos.md#日程回归'],
+  'home-notes.display': ['docs/modules/workbench.md#首页', 'docs/modules/notes.md#目录与大纲'],
+  'home-notes': ['docs/modules/workbench.md#首页', 'docs/modules/notes.md#同步'],
+  todos: ['docs/modules/todos.md#验收', 'docs/standards/local-first.md#本机保存与归档'],
+  'todo-agenda': ['docs/modules/todos.md#日程回归'], 'todos.editor': ['docs/modules/todos.md#首页快录'],
+  'todos.archive': ['docs/modules/todos.md#已完成归档'],
+  'todos.sync': ['docs/standards/local-first.md#待办跨设备同步', 'docs/modules/todos.md#待办与习惯的同步验收'],
+  calendar: ['docs/modules/task-dates.md#个人日历数据'], 'calendar.view': ['docs/modules/task-dates.md#日历交互验收'],
+  'calendar.dates': ['docs/modules/task-dates.md#个人日历数据'],
+  'notes.editor': ['docs/modules/notes.md#编辑和恢复'], 'notes.tree': ['docs/modules/notes.md#目录与大纲'],
+  'notes.sync': ['docs/modules/notes.md#同步', 'docs/standards/local-first.md#本机保存与归档'],
+  agent: ['docs/modules/agent.md#定位改动'], 'agent.sidebar': ['docs/modules/agent.md#侧栏与输入'],
+  'agent.layout': ['docs/modules/agent.md#对话与历史'], 'agent.chat': ['docs/modules/agent.md#对话与历史'],
+  'agent.assistant': ['docs/modules/agent.md#切换时发生什么'], 'agent.composer': ['docs/modules/agent.md#侧栏与输入'],
+  'agent.model': ['docs/modules/agent.md#供应商与凭据'], 'agent.history': ['docs/modules/agent.md#对话与历史'],
+  'agent.project': ['docs/modules/agent.md#工程开发'], 'agent.tools': ['docs/modules/agent.md#审批与验证'],
+  'agent.permission': ['docs/modules/agent.md#审批与验证'], 'agent.provider': ['docs/modules/agent.md#供应商与凭据'],
+  'agent.engine': ['docs/modules/agent.md#引擎与桥接'], 'agent.storage': ['docs/modules/agent.md#本机与云端配置'],
+  'fantasy.navigation': ['docs/modules/fantasy.md#页面与验证'], 'fantasy.overview': ['docs/modules/fantasy.md#总览与助手设置'],
+  'fantasy.characters': ['docs/modules/fantasy.md#角色名册'],
+  'fantasy.earnings': ['docs/modules/fantasy.md#日常收益', 'docs/modules/fantasy.md#角色与账本关联'],
+  'fantasy.economy': ['docs/modules/fantasy.md#综合收支', 'docs/modules/fantasy.md#仓库'],
+  'fantasy.goals': ['docs/modules/fantasy.md#养成目标'], 'fantasy.growth': ['docs/modules/fantasy.md#养成目标'],
+  'fantasy.alarm': ['docs/modules/fantasy.md#窗口识别与跨页提醒'],
+  'fantasy.calendar': ['docs/modules/fantasy.md#窗口识别与跨页提醒'],
+  'fantasy.ocr': ['docs/modules/fantasy.md#装备截图识别'],
+  'fantasy.backup': ['docs/modules/fantasy.md#本机数据与备份'],
+  'fantasy.recognition': ['docs/modules/fantasy.md#窗口识别与跨页提醒'],
+  settings: ['docs/modules/workbench.md#通用设置'], 'settings.general': ['docs/modules/workbench.md#通用设置'],
+  'settings.pet': ['docs/modules/workbench.md#桌面黑猫'], 'settings.language': ['docs/modules/workbench.md#通用设置'],
+  'settings.search': ['docs/modules/workbench.md#通用设置'],
+  'settings.appearance': ['docs/standards/theme.md#新增与维护主题', 'docs/modules/workbench.md#通用设置'],
+  account: ['docs/modules/workbench.md#账号'], 'account.profile': ['docs/modules/workbench.md#账号'],
+  'account.auth': ['docs/modules/workbench.md#账号'], 'account.service': ['docs/modules/workbench.md#账号'],
+  admin: ['docs/modules/workbench.md#管理中心'], 'admin.overview': ['docs/modules/workbench.md#管理中心'],
+  'admin.users': ['docs/modules/workbench.md#管理中心'],
+  shell: ['docs/standards/architecture.md#目录与依赖', 'docs/modules/workbench.md#应用外壳'],
+  localization: ['docs/standards/development.md#界面本地化', 'docs/modules/workbench.md#本地化'],
+  components: ['docs/design-system.md#组件库验收', 'docs/modules/workbench.md#组件库'],
+  'core.theme': ['docs/standards/theme.md#新增与维护主题'],
+  'core.storage': ['docs/standards/local-first.md#迁移、备份与恢复'],
+  'core.sync': ['docs/standards/local-first.md#退出登录与空间切换'],
+  'core.notification': ['docs/design-system.md#浮层通知'],
+  'shared.chat': ['docs/modules/agent.md#侧栏与输入'],
+  'shared.markdown': ['docs/modules/notes.md#编辑和恢复', 'docs/modules/agent.md#对话与历史'],
+  'ui.components': ['docs/design-system.md#vue-组件库'],
+  'desktop.tauri': ['docs/standards/development.md#windows-构建与冒烟'],
+}
+for (const entry of moduleCatalog) {
+  const linked = [...entry.docs, ...(sections[entry.id] ?? [])]
+  entry.docs = [...new Map(linked.map(item => [item.split('#')[0], item])).values()]
+}
+
 export const moduleById = new Map(moduleCatalog.map(entry => [entry.id, entry]))
 
 export function getModule(id) {

@@ -113,6 +113,8 @@
     "home.retryBookmarks": "Retry changes",
     "home.search": "Search the web or enter a URL",
     "home.searchPlaceholder": "Search the web, tasks, notes or bookmarks, or enter a URL…",
+    "home.quickInput": "Quick input",
+    "home.projectDraftBusy": "Check the existing project draft or pending task before continuing.",
     "home.searchRegion": "Aye workbench search",
     "home.shortcuts": "Shortcuts",
     "home.taskSaveError": "Not saved · {error}",

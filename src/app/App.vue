@@ -31,6 +31,7 @@ import WebDataExport from '../features/project-todos/WebDataExport.vue'
 import WorkspaceSettings from '../features/project-todos/WorkspaceSettings.vue'
 import ProjectSyncSettings from '../features/project-todos/ProjectSyncSettings.vue'
 import { createProjectTodosSync } from '../features/project-todos/project-todos-sync'
+import QuickInputDialog from '../features/workbench/QuickInputDialog.vue'
 import { reminderKey } from '../shared/reminders'
 import { reminderNotices } from './reminder-notices'
 import { t } from '../localization'
@@ -139,6 +140,10 @@ const {
     railItems,
     settingsItem,
     desktopShortcuts,
+    quickOpen,
+    quickSource,
+    toggleQuickInput,
+    finishQuickInput,
     isPageId,
     notesActive,
     notesSync,
@@ -474,14 +479,20 @@ watch(
 function handleDesktopShortcut(event: KeyboardEvent) {
     if (
         event.defaultPrevented ||
-        !event.ctrlKey ||
         event.altKey ||
         event.shiftKey ||
         event.metaKey ||
-        event.isComposing
+        event.isComposing ||
+        event.keyCode === 229
     )
         return
-    if (document.querySelector('dialog:modal')) return
+    if (event.key === 'F1' && !event.ctrlKey) {
+        event.preventDefault()
+        if (event.repeat || document.querySelector('dialog:modal:not(.quick-input-dialog)')) return
+        toggleQuickInput()
+        return
+    }
+    if (!event.ctrlKey || document.querySelector('dialog:modal')) return
     const id = desktopShortcuts.get(event.key)
     if (!id) return
     event.preventDefault()
@@ -678,6 +689,13 @@ onUnmounted(() => {
                     <component v-if="pageAvailable" :is="renderContent" />
                 </div>
             </div>
+            <QuickInputDialog
+                v-if="quickOpen"
+                v-bind="quickSource"
+                :open-external="openDesktopTaskLink"
+                @dismiss="quickOpen = false"
+                @done="finishQuickInput"
+            />
             <AccountDialogs v-model:open="loginOpen" :account="account" :available="accountAvailable" />
             <PetAssistant
                 v-if="petActions?.enabled.value"

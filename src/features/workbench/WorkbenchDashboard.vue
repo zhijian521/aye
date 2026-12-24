@@ -3,7 +3,7 @@ import { reminderKey } from '../../shared/reminders'
 import ReminderTime from '../../shared/ReminderTime.vue'
 import { computed, inject, nextTick, ref, shallowReactive, useTemplateRef, watch } from 'vue'
 
-import { bookmarkUrl } from '../../contracts/bookmarks'
+import { openWebLink } from './useQuickComposer'
 import type { Bookmark, BookmarkChange } from '../../contracts/bookmarks'
 import type { NoteExcerpt, NotesEntry } from '../../contracts/notes'
 import type { ProjectTask } from '../../contracts/project-todos'
@@ -24,13 +24,13 @@ import {
 } from '../../ui'
 import { ArrowRightIcon, WorkspaceIcon } from '../../ui/icons'
 import BookmarkCard from './BookmarkCard.vue'
-import HomeComposer from './HomeComposer.vue'
+import QuickComposer from './QuickComposer.vue'
 import HomeTileList from './HomeTileList.vue'
 import RecentNotes from './RecentNotes.vue'
 import { readShortcuts, saveShortcuts, shortcutLimit, type Engine, type HomeLauncher } from './home'
 
-const composer = useTemplateRef<InstanceType<typeof HomeComposer>>('composer')
-defineExpose({ focusLocal: () => composer.value?.focusLocal() })
+const composer = useTemplateRef<InstanceType<typeof QuickComposer>>('composer')
+defineExpose({ focus: () => composer.value?.focus(), focusLocal: () => composer.value?.focusLocal() })
 
 const props = defineProps<{
     destinations: readonly ShortcutItem[]
@@ -169,17 +169,10 @@ const dailyLine = computed(() => {
 async function visit(value: string) {
     linkError.value = ''
     try {
-        await openWebLink(value)
+        await openWebLink(value, props.openExternal)
     } catch (cause) {
         linkError.value = cause instanceof Error ? cause.message : t('home.browserError')
     }
-}
-
-async function openWebLink(value: string) {
-    const url = bookmarkUrl(value)
-    if (!url) throw new Error(t('home.invalidUrl'))
-    if (props.openExternal) await props.openExternal(url)
-    else window.open(url, '_blank', 'noopener,noreferrer')
 }
 
 async function toggleTask(row: (typeof props.tasks)[number]) {
@@ -244,15 +237,14 @@ function editShortcuts() {
                     <ZhijianIcons.AlarmClockIcon class="zj-icon" />{{ upcoming.time }} <span>{{ upcoming.name }}</span>
                 </button>
             </p>
-            <HomeComposer
+            <QuickComposer
                 ref="composer"
                 :key="session"
                 :launcher="launcher"
                 :search-engine="searchEngine"
                 :notes="notes"
                 :bookmarks="bookmarks"
-                @visit="visit"
-                @open-note="emit('openNote', $event)"
+                :open-external="openExternal"
             />
             <InlineNotice v-if="linkError" tone="warning" role="status">{{ linkError }}</InlineNotice>
         </section>

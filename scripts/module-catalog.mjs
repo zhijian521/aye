@@ -42,8 +42,8 @@ export const moduleCatalog = [
     files: ['workbench-home'], consumers: ['home-tasks', 'home-notes', 'bookmarks', 'shell'],
     checks: ['web:home', 'web:home-tasks', 'web:home-notes', 'web:bookmarks', 'web:shell'],
   }),
-  home('home.composer', '搜索、对话与工程草稿', ['HomeComposer.vue', 'engines/'], '覆盖本机搜索、引擎、键盘和草稿转交。修改目标页面时加测对应业务。', {
-    consumers: ['agent.chat', 'agent.project', 'settings.search', 'home-tasks', 'home-notes', 'bookmarks'],
+  home('home.composer', '首页与 F1 快速输入', ['QuickComposer.vue', 'QuickInputDialog.vue', 'useQuickComposer.ts', 'engines/'], '覆盖桌面 F1、焦点恢复、跨页本机搜索、引擎和草稿转交。修改目标页面时加测对应业务。', {
+    consumers: ['shell', 'agent.chat', 'agent.project', 'settings.search', 'home-tasks', 'home-notes', 'bookmarks'],
   }),
   home('home.shortcuts', '快捷入口', ['home.ts', 'WorkbenchDashboard.vue', ...homeTiles], '检查长按与键盘排序、顺序保存和打开入口。首页共用接线联测各卡片、搜索和导航。', {
     consumers: ['shell'], checks: ['web:home', 'web:home-tasks', 'web:home-notes', 'web:bookmarks', 'web:shell'],

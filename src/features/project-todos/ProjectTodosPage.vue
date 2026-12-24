@@ -94,20 +94,18 @@ const todoCalendar = useTemplateRef('todoCalendar')
 const projectBoard = useTemplateRef('projectBoard')
 const taskAgenda = useTemplateRef('taskAgenda')
 const editorDialog = useTemplateRef('editorDialog')
-if (props.homeTask) {
-    const { projectId, taskId } = props.homeTask
-    const stop = watch(
-        [editorDialog, board, busy],
-        ([dialog, data, pending]) => {
-            if (!dialog || !data || pending) return
-            stop()
-            const project = visibleProjects.value.find((item) => !item.archived && item.id === projectId)
-            const task = project?.tasks.find((item) => item.id === taskId)
-            if (project && task) dialog.openTask(project, task)
-        },
-        { flush: 'post' },
-    )
-}
+let openedTask: typeof props.homeTask
+watch(
+    [() => props.homeTask, editorDialog, board, busy],
+    ([target, dialog, data, pending]) => {
+        if (!target || target === openedTask || !dialog || !data || pending) return
+        openedTask = target
+        const project = visibleProjects.value.find((item) => !item.archived && item.id === target.projectId)
+        const task = project?.tasks.find((item) => item.id === target.taskId)
+        if (project && task) dialog.openTask(project, task)
+    },
+    { flush: 'post' },
+)
 const habitPlanner = useTemplateRef('habitPlanner')
 const createLabelKeys = { ...taskCaptureTitleKeys, projects: 'todos.addProject', habits: 'habits.add' } as const
 const showCreate = computed(() => view.value === 'habits' || (!!api.value && !!board.value))

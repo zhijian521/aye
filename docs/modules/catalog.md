@@ -31,14 +31,14 @@
 - 关联模块 · home-tasks、home-notes、bookmarks、shell
 - 卡片布局联测各分区与导航。
 
-## home.composer · 搜索、对话与工程草稿
+## home.composer · 首页与 F1 快速输入
 
 - [docs/modules/workbench.md#首页](workbench.md#首页)
-- 入口 · [src/features/workbench/HomeComposer.vue](../../src/features/workbench/HomeComposer.vue) · [src/features/workbench/engines/](../../src/features/workbench/engines)
+- 入口 · [src/features/workbench/QuickComposer.vue](../../src/features/workbench/QuickComposer.vue) · [src/features/workbench/QuickInputDialog.vue](../../src/features/workbench/QuickInputDialog.vue) · [src/features/workbench/useQuickComposer.ts](../../src/features/workbench/useQuickComposer.ts) · [src/features/workbench/engines/](../../src/features/workbench/engines)
 - 快测 · `@home.composer`
 - 指定模块验证 · `web:home.composer`
-- 关联模块 · agent.chat、agent.project、settings.search、home-tasks、home-notes、bookmarks
-- 覆盖本机搜索、引擎、键盘和草稿转交。修改目标页面时加测对应业务。
+- 关联模块 · shell、agent.chat、agent.project、settings.search、home-tasks、home-notes、bookmarks
+- 覆盖桌面 F1、焦点恢复、跨页本机搜索、引擎和草稿转交。修改目标页面时加测对应业务。
 
 ## home.shortcuts · 快捷入口
 

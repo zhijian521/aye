@@ -922,6 +922,66 @@ const current: SavedProvider = {
 }
 
 test(
+    'F1 preserves chat focus and appends project drafts only on confirmation',
+    {
+        tag: ['@home', '@home.composer', '@agent.composer', '@agent.project', '@agent.chat'],
+    },
+    async ({ page }) => {
+        const calls: string[] = []
+        const projects = ['Aye', 'Demo'].map((id) => ({ id, path: 'D:/' + id, serviceId: null }))
+        await page.exposeFunction('providerRequest', (command: string) => {
+            calls.push(command)
+            if (command === 'open_agent_provider') return catalog('home', current)
+            if (command === 'list_agent_projects') return { projects, services: [] }
+            if (command === 'read_agent_project') return { state: 'changes', changes: [], truncated: false }
+        })
+        await openAgent(page, async () => installed)
+        const chat = page.locator('.agent-chat textarea')
+        await expect(chat).toBeEditable()
+        await chat.fill('原有草稿')
+        await chat.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(1, 3))
+        const dialog = page.getByRole('dialog', { name: '快速输入' })
+        const input = dialog.locator('textarea')
+        await page.keyboard.press('F1')
+        await input.fill('新内容')
+        await input.press('Escape')
+        await expect(chat).toBeFocused()
+        expect(await chat.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd])).toEqual([1, 3])
+        await page.keyboard.press('F1')
+        await dialog.getByRole('button', { name: '对话', exact: true }).click()
+        await input.press('Enter')
+        await expect(chat).toHaveValue('原有草稿\n新内容')
+        await page.keyboard.press('F1')
+        await expect(input).toHaveValue('')
+        await dialog.getByRole('button', { name: 'Agent', exact: true }).click()
+        await dialog.locator('select').selectOption('Demo')
+        await input.fill('初始任务')
+        await input.press('Enter')
+        const objective = page.getByRole('textbox', { name: '任务说明' })
+        await expect(objective).toHaveValue('初始任务')
+        await page.keyboard.press('F1')
+        await dialog.getByRole('button', { name: 'Agent', exact: true }).click()
+        await dialog.locator('select').selectOption('Aye')
+        await input.press('Escape')
+        await expect(page.locator('.work-directory')).toContainText('D:/Demo')
+        await page.keyboard.press('F1')
+        await dialog.locator('select').selectOption('Demo')
+        await input.fill('a'.repeat(2000))
+        await input.press('Enter')
+        await expect(dialog.getByRole('alert')).toBeVisible()
+        await input.fill('补充内容')
+        await input.press('Enter')
+        await expect(objective).toHaveValue('初始任务\n补充内容')
+        await page.keyboard.press('F1')
+        await input.fill('Aye')
+        await input.press('Enter')
+        await expect(dialog).toHaveCount(0)
+        expect(await page.evaluate(() => Reflect.get(window, 'openedLink'))).toBe('https://www.google.com/search?q=Aye')
+        expect(calls.filter((call) => call.startsWith('start_') || call.startsWith('send_'))).toEqual([])
+    },
+)
+
+test(
     'home transfers drafts into new chat and the selected project without running either',
     { tag: ['@home', '@home.composer', '@agent.composer', '@agent.project'] },
     async ({ page }) => {

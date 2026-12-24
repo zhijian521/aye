@@ -164,7 +164,8 @@ watch(
         if (!props.visible || selection !== sidebarSelection.value) return
         if (selection.id) heading()?.scrollIntoView({ block: 'nearest' })
         else if (composer.value) {
-            composer.value.fresh(selection.draft)
+            if (selection.draft === undefined) composer.value.fresh()
+            else composer.value.append(selection.draft)
             delete selection.draft
         } else emit('focusProjectPicker')
     },

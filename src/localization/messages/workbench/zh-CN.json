@@ -113,6 +113,8 @@
     "home.retryBookmarks": "重新提交",
     "home.search": "搜索网页或输入网址",
     "home.searchPlaceholder": "搜索网页、待办、笔记或书签，也可以输入网址…",
+    "home.quickInput": "快速输入",
+    "home.projectDraftBusy": "请先检查已有工程草稿的长度或等待当前操作完成。",
     "home.searchRegion": "Aye 工作台搜索",
     "home.shortcuts": "快捷入口",
     "home.taskSaveError": "未保存 · {error}",

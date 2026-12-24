@@ -472,7 +472,10 @@ test('workbench pages select their direct browser consumers', () => {
             'shell',
         ])
     }
-    assert.deepEqual(selectChecks(['src/features/workbench/HomeComposer.vue']).web, ['home.composer'])
+    for (const file of ['QuickComposer.vue', 'useQuickComposer.ts']) {
+        assert.deepEqual(selectChecks(['src/features/workbench/' + file]).web, ['home.composer'])
+    }
+    assert.deepEqual(selectChecks(['src/features/workbench/QuickInputDialog.vue']).web, ['home.composer', 'shell'])
     for (const [path, modules] of [
         ['src/features/account/AccountDialogs.vue', ['account']],
         ['src/features/account/admin/AdminPanel.vue', ['admin']],
@@ -792,7 +795,7 @@ test('direct scenario selection, consumers and the parent suite stay reachable',
         )
     }
     for (const [path, id] of [
-        ['src/features/workbench/HomeComposer.vue', 'home.composer'],
+        ['src/features/workbench/QuickComposer.vue', 'home.composer'],
         ['src/features/project-todos/TodoArchiveDetail.vue', 'todos.archive'],
         ['tests/todo-archive.spec.ts', 'todos.archive'],
         ['src/features/fantasy-assistant/tools/CalendarPage.vue', 'fantasy.calendar'],

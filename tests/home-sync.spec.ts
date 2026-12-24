@@ -10,6 +10,7 @@ test(
     {
         tag: [
             '@account',
+            '@home.composer',
             '@home-tasks',
             '@home-notes',
             '@todos',
@@ -278,6 +279,11 @@ test(
         await rail.getByRole('button', { name: '设置', exact: true }).press('Enter')
         await page.getByRole('button', { name: '账号', exact: true }).press('Enter')
         await expect.poll(() => !!releaseStats).toBe(true)
+        const quick = page.getByRole('dialog', { name: '快速输入' })
+        await page.keyboard.press('F1')
+        await quick.locator('select').selectOption('local')
+        await quick.getByRole('searchbox').fill('同步书签')
+        await expect(quick.getByRole('option', { name: /同步书签/ })).toBeVisible()
         try {
             await page.evaluate(() =>
                 window.dispatchEvent(
@@ -293,6 +299,13 @@ test(
         }
         await expect(settings.getByRole('button', { name: '立即备份' })).toBeEnabled()
         await expect(settings.getByText('当前会话已更改，请重试。')).toBeHidden()
+        await expect(quick).toHaveCount(0)
+        await page.keyboard.press('F1')
+        await expect(quick.getByRole('searchbox')).toHaveValue('')
+        await quick.locator('select').selectOption('local')
+        await quick.getByRole('searchbox').fill('同步书签')
+        await expect(quick.getByText('没有匹配的本机内容')).toBeVisible()
+        await page.keyboard.press('Escape')
         await rail.getByRole('button', { name: '工作台', exact: true }).press('Enter')
         await expect(link('访客书签')).toBeVisible()
         await expect(link('退出后新增')).toBeHidden()

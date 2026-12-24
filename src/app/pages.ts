@@ -42,6 +42,7 @@ import type { HabitSync } from '../features/project-todos/habits/habit-sync'
 import type { ProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import TodoEditorDialog from '../features/project-todos/TodoEditorDialog.vue'
 import WorkbenchDashboard from '../features/workbench/WorkbenchDashboard.vue'
+import { createQuickDraft } from '../features/workbench/useQuickComposer'
 import type { HomeLauncher, HomeTask } from '../features/workbench/home'
 import { useTodayTasks } from '../features/project-todos/use-today-tasks'
 import { useBookmarks } from '../features/workbench/use-bookmarks'
@@ -711,20 +712,32 @@ export function createWorkspacePages({
         }
     })
     const homeActive = computed(() => activePage.value === homeItem.id && homePage.value === homeItem.id)
+    const quickOpen = ref(false)
+    const quickDraft = createQuickDraft()
+    function finishQuickInput() {
+        quickOpen.value = false
+        Object.assign(quickDraft, createQuickDraft())
+    }
+    function toggleQuickInput() {
+        if (homeActive.value) dashboard.value?.focus()
+        else quickOpen.value = !quickOpen.value
+    }
     const homeTasks = useTodayTasks(projectSync, homeActive)
     const launcher = computed<HomeLauncher>(() => ({
         projects: homeTasks.visibleProjects.value,
         setEngine: setSearchEngine,
+        openNote,
         openTask(target) {
             homeTask.value = target
-            openHomeTodo('today')
+            todoHomeEntry.value = 'today'
+            navigate('home', projectListItem.id)
         },
         chat: chat && {
             current: chat.current.value?.archived ? undefined : chat.current.value?.title,
             open(text, resume) {
                 if (!chat.openDraft(text, resume)) return false
                 collapsedAgentSections.value.delete(agentChat.id)
-                navigate('agent')
+                enterAgent(agentChat.id)
                 return true
             },
         },
@@ -741,18 +754,29 @@ export function createWorkspacePages({
                     if (!projectDirectory.busy.value && !projectDirectory.catalog.value.projects.length)
                         void projectDirectory.load()
                 },
-                choose: projectDirectory.choose,
-                select: projectDirectory.select,
-                open(text) {
-                    if (!projectDirectory.selected.value) return
-                    navigate('agent')
-                    agentPage.value = agentDevelopment.id
+                choose: () => projectDirectory.choose(false),
+                open(text, projectId) {
+                    if (
+                        !projectDirectory.catalog.value.projects.some((item) => item.id === projectId) ||
+                        projectWork.submitting.value ||
+                        projectWork.canAppendDraft.value?.(projectId, text) === false
+                    )
+                        return false
+                    projectDirectory.select(projectId)
+                    enterAgent(agentDevelopment.id)
                     collapsedAgentSections.value.delete(agentDevelopment.id)
                     projectWork.selectFromSidebar('', text)
+                    return true
                 },
             },
     }))
     const workspace = projectSync.workspace
+    watch([account.sessionId, account.serviceOrigin, () => workspace?.current.value?.lease], finishQuickInput, {
+        flush: 'sync',
+    })
+    watch(homeActive, (active) => {
+        if (active) quickOpen.value = false
+    })
     const reminderSession = computed(
         () => workspace && moduleSession(workspace, projectSync.session.value, 'reminders'),
     )
@@ -799,7 +823,7 @@ export function createWorkspacePages({
             if (session) return { owner: session.owner, generation: session.session }
         }),
         account.notes,
-        homeActive,
+        computed(() => homeActive.value || (quickOpen.value && !notesActive.value)),
         computed(() => {
             const owner = account.user.value && account.workspaceOwner.value
             return owner ? { owner, api: account.noteRecovery(account.sessionId.value) } : undefined
@@ -811,6 +835,13 @@ export function createWorkspacePages({
     const recentNotes = computed(() =>
         notesWorkspace.live.value.filter((item) => item.kind === 'document').sort((a, b) => b.updatedAt - a.updatedAt),
     )
+    const quickSource = computed(() => ({
+        launcher: launcher.value,
+        searchEngine: readSearchEngine().value,
+        notes: recentNotes.value,
+        bookmarks: bookmarks.items.value,
+        draft: quickDraft,
+    }))
     // 首页「新增笔记」：在根目录新建一篇空白文档并打开。
     async function openNewNote() {
         if (!notesWorkspace) return
@@ -824,7 +855,7 @@ export function createWorkspacePages({
     function openNote(id?: string) {
         const entry = id ? notesWorkspace.byId.value.get(id) : undefined
         if (entry) notesWorkspace.show(entry)
-        homePage.value = notesItem.id
+        navigate('home', notesItem.id)
     }
     const preferences = ref('settings')
     const adminPage = ref<string>(adminOverview.id)
@@ -1507,6 +1538,10 @@ export function createWorkspacePages({
         railItems,
         settingsItem,
         desktopShortcuts,
+        quickOpen,
+        quickSource,
+        toggleQuickInput,
+        finishQuickInput,
         isPageId,
         notesActive,
         notesSync: notesWorkspace.sync,

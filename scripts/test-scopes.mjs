@@ -41,6 +41,7 @@ const rules = [
         /^src\/features\/notes\/(?:NotesLibrary|NotesOutline)\.vue$/,
         ['web:notes.tree', 'web:notes.editor', 'web:home-notes'],
     ],
+    [/^src\/features\/workbench\/QuickInputDialog\.vue$/, ['web:home.composer', 'web:shell']],
     [/^src\/features\/workbench\/(?:HomeTileList|SortableHomeTile)\.vue$/, ['web:home.shortcuts', 'web:bookmarks']],
     [
         /^src\/shared\/sortable-grid\.ts$/,

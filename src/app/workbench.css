@@ -262,8 +262,13 @@ html:has(.workbench.is-desktop) {
     inset: 0;
     z-index: 101;
     border-radius: inherit;
-    background: var(--zj-backdrop);
+    background: var(--modal-tint, var(--zj-backdrop));
+    backdrop-filter: var(--modal-filter, none);
     pointer-events: none;
+}
+.workbench.is-desktop > .workspace:has(.quick-input-dialog:modal) {
+    --modal-tint: color-mix(in srgb, var(--zj-backdrop) 68%, transparent);
+    --modal-filter: blur(3px);
 }
 
 /* Remove the outer inset when maximized; keep the panel radii and internal spacing. */

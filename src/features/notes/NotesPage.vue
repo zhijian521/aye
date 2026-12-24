@@ -251,7 +251,8 @@ onBeforeUnmount(() => {
 watch([openedId, editor, reading, wantsFocus], async () => {
     if (!wantsFocus.value || !editor.value || !documentReady.value || reading.value) return
     await nextTick()
-    editor.value?.focus()
+    // 编辑器分块加载期间，用户可能已经转到目录、菜单或快速输入。
+    if (wantsFocus.value) editor.value?.focus()
     wantsFocus.value = false
 })
 
@@ -541,7 +542,14 @@ function askPermanentDelete(item: (typeof trash.value)[number]) {
 </script>
 
 <template>
-    <section ref="pane" class="notes-page" :aria-label="t('notes.workspace')" @keydown="keyboard">
+    <section
+        ref="pane"
+        class="notes-page"
+        :aria-label="t('notes.workspace')"
+        @pointerdown.capture="wantsFocus = false"
+        @keydown.capture="wantsFocus = false"
+        @keydown="keyboard"
+    >
         <PageHeading class="notes-heading" :title="currentDocument?.title ?? t('notes.heading')">
             <template v-if="currentDocument" #description>
                 <NotesBreadcrumb :folders="path" @navigate="navigatePath" />

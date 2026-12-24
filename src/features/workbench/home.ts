@@ -6,6 +6,7 @@ export type HomeTask = { projectId: string; taskId: string }
 export interface HomeLauncher {
     projects: readonly TodoProject[]
     setEngine: (engine: Engine) => void
+    openNote: (id: string) => void
     openTask: (target: HomeTask) => void
     chat?: {
         current?: string
@@ -17,9 +18,8 @@ export interface HomeLauncher {
         busy: boolean
         error?: string
         load: () => void
-        choose: () => Promise<unknown>
-        select: (id: string) => void
-        open: (text: string) => void
+        choose: () => Promise<{ id: string } | undefined>
+        open: (text: string, projectId: string) => boolean
     }
 }
 

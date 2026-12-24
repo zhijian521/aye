@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, reactive, ref, useTemplateRef, watch } from 'vue'
 
 import {
     activeWork,
@@ -141,6 +141,22 @@ watch([key, () => props.visible, () => props.session], () => {
     open.value = false
     menu.value?.close()
 })
+// 快速输入只追加到目标项目的新任务草稿，已有选择和权限保持不变。
+function appendText(previous: string, text: string) {
+    return [previous, text].filter(Boolean).join('\n')
+}
+function canAppendDraft(projectId: string, text: string) {
+    const target = [projectId, '', props.service?.id, props.service?.version].join(':')
+    return appendText(drafts.get(target)?.objective ?? '', text).length <= 2000
+}
+props.work.canAppendDraft.value = canAppendDraft
+onScopeDispose(() => {
+    if (props.work.canAppendDraft.value === canAppendDraft) props.work.canAppendDraft.value = undefined
+})
+function append(text: string) {
+    draft.value.objective = appendText(draft.value.objective, text)
+    composer.value?.focus()
+}
 function fresh(text = '', preset?: string) {
     const previousDraft = draft.value
     draft.value = initial(text)
@@ -163,7 +179,7 @@ function retry() {
     draft.value.testPath = previousCheck.path
     draft.value.module = previousCheck.module
 }
-defineExpose({ fresh, retry })
+defineExpose({ fresh, retry, append })
 
 function permissionMenu(event: MouseEvent) {
     void menu.value?.show(

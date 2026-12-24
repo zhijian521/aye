@@ -90,7 +90,7 @@ export function createProjectDirectory(
         )
     }
 
-    async function choose() {
+    async function choose(activate = true) {
         if (choosingDisabled.value) return
         let chosen: AgentProject | undefined
         await operate(
@@ -101,7 +101,7 @@ export function createProjectDirectory(
                 chosen = project
                 const others = catalog.value.projects.filter((item) => item.id !== project.id)
                 catalog.value = { ...catalog.value, projects: [project, ...others] }
-                select(project.id)
+                if (activate) select(project.id)
             },
         )
         return chosen

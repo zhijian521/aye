@@ -20,6 +20,7 @@ export function createProjectWork(
     const more = ref<string[]>([])
     const selectedId = ref('')
     const sidebarSelection = shallowRef<{ id: string; draft?: string }>()
+    const canAppendDraft = shallowRef<(projectId: string, text: string) => boolean>()
     const submitting = ref(false)
     const error = ref<ReturnType<typeof workError>>()
     let generation = 0
@@ -236,6 +237,7 @@ export function createProjectWork(
         thread,
         selectedId,
         sidebarSelection,
+        canAppendDraft,
         submitting,
         error,
         select,

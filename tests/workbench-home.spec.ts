@@ -6,6 +6,163 @@ import { useDesktopShell } from './fixtures/workbench'
 
 import type { ProjectBoard, ProjectTask } from '../src/contracts/project-todos'
 
+test(
+    'F1 focuses Home or toggles a desktop dialog without disturbing the page',
+    {
+        tag: ['@home', '@home.composer', '@shell'],
+    },
+    async ({ page }) => {
+        await useDesktopShell(page)
+        await page.goto('/')
+        const bar = home(page).locator('.home-composer')
+        const dialog = page.getByRole('dialog', { name: '快速输入' })
+        const input = dialog.locator('textarea')
+        await bar.getByRole('button', { name: '对话', exact: true }).click()
+        await bar.locator('textarea').fill('首页内容')
+        await bar.getByRole('button', { name: '搜索', exact: true }).focus()
+        await page.keyboard.press('F1')
+        await expect(bar.locator('textarea')).toBeFocused()
+        await expect(bar.locator('textarea')).toHaveValue('首页内容')
+        await expect(dialog).toHaveCount(0)
+
+        const calendar = navigation(page).getByRole('button', { name: '日历', exact: true })
+        await calendar.click()
+        await calendar.focus()
+        await page.keyboard.press('Control+F1')
+        await calendar.dispatchEvent('keydown', { key: 'F1', isComposing: true })
+        await expect(dialog).toHaveCount(0)
+        await page.keyboard.down('F1')
+        await page.keyboard.down('F1')
+        await page.keyboard.up('F1')
+        await expect(input).toBeFocused()
+        await input.fill('快速输入')
+        await input.press('Shift+Enter')
+        await input.pressSequentially('Aye')
+        await expect(input).toHaveValue('快速输入\nAye')
+        await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
+        await expect(dialog).toBeVisible()
+        await input.press('Escape')
+        await expect(calendar).toBeFocused()
+        await page.keyboard.press('F1')
+        await expect(input).toHaveValue('快速输入\nAye')
+        await input.press('F1')
+        await expect(dialog).toHaveCount(0)
+        await page.keyboard.press('F1')
+        await page.mouse.click(20, 20)
+        await expect(dialog).toHaveCount(0)
+        await page.keyboard.press('F1')
+        for (const size of [minimumViewport, compactViewport, standardViewport, { width: 1600, height: 1000 }]) {
+            await page.setViewportSize(size)
+            await expect(dialog).toBeInViewport({ ratio: 1 })
+            await expect(dialog.getByRole('listbox')).toBeInViewport({ ratio: 1 })
+            expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+        }
+    },
+)
+
+test(
+    'F1 opens tasks repeatedly from calendar and agenda and finds local notes from settings',
+    {
+        tag: ['@home', '@home.composer', '@home-tasks', '@home-notes', '@todos.editor', '@shell'],
+    },
+    async ({ page }) => {
+        await useDesktopShell(page)
+        await page.goto('/')
+        const dialog = page.getByRole('dialog', { name: '快速输入' })
+        await home(page).getByRole('button', { name: '新增待办' }).first().click()
+        const title = page.getByRole('textbox', { name: '任务标题' })
+        await title.fill('日历快速检索')
+        await title.press('Control+Enter')
+        await expect(title).toBeHidden()
+        await navigation(page).getByRole('button', { name: '日历', exact: true }).click()
+        for (let i = 0; i < 2; i++) {
+            await page.keyboard.press('F1')
+            await expect(dialog.getByRole('searchbox')).toHaveValue('')
+            await dialog.locator('select').selectOption('local')
+            await dialog.getByRole('searchbox').fill('快速检索')
+            await expect(dialog.getByRole('listbox').getByRole('option')).toHaveCount(1)
+            await page.keyboard.press('Enter')
+            await expect(dialog).toHaveCount(0)
+            await expect(title).toHaveValue('日历快速检索')
+            await title.press('F1')
+            await expect(dialog).toHaveCount(0)
+            await title.press('Escape')
+            await expect(title).toBeHidden()
+        }
+        await navigation(page).getByRole('button', { name: '笔记文档' }).click()
+        await page.getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新增文档' }).click()
+        const heading = page.getByRole('heading', { name: '无标题', exact: true })
+        await expect(heading).toBeVisible()
+        await page
+            .getByRole('navigation', { name: '一级导航', exact: true })
+            .getByRole('button', { name: '设置', exact: true })
+            .click()
+        await page.keyboard.press('F1')
+        await dialog.getByRole('searchbox').fill('无标题')
+        await dialog.getByRole('option', { name: /笔记文档/ }).click()
+        await expect(heading).toBeVisible()
+        await expect(dialog).toHaveCount(0)
+    },
+)
+
+test(
+    'a late note editor respects directory focus and F1 returns to the Markdown caret',
+    {
+        tag: ['@home', '@home.composer', '@notes', '@notes.editor', '@production'],
+    },
+    async ({ page }) => {
+        await useDesktopShell(page)
+        let resume!: () => void
+        const released = new Promise<void>((resolve) => {
+            resume = resolve
+        })
+        await page.route(/MarkdownEditor-.*\.js$/, async (route) => {
+            await released
+            await route.continue()
+        })
+        await page.goto('/')
+        await navigation(page).getByRole('button', { name: '笔记文档' }).click()
+        await page.getByRole('region', { name: '文件夹内容' }).getByRole('button', { name: '新增文档' }).click()
+        await expect(page.getByRole('heading', { name: '无标题', exact: true })).toBeVisible()
+        const manage = page.getByRole('button', { name: '管理笔记库' })
+        await manage.press('Enter')
+        await expect(page.getByRole('menu')).toBeVisible()
+        await page.keyboard.press('Escape')
+        resume()
+        const editor = page.getByLabel('Markdown 正文')
+        await expect(editor).toBeVisible()
+        await expect(manage).toBeFocused()
+        await editor.click()
+        await page.keyboard.type('AC')
+        await editor.press('End')
+        await editor.press('ArrowLeft')
+        const caret = () =>
+            editor.evaluate((el) => {
+                const selection = document.getSelection()
+                return selection && el.contains(selection.focusNode) ? selection.focusOffset : -1
+            })
+        await expect.poll(caret).toBe(1)
+        await page.keyboard.press('F1')
+        const input = page.getByRole('dialog', { name: '快速输入' }).getByRole('searchbox')
+        await expect(input).toBeFocused()
+        await input.fill('临时检索')
+        await input.press('Escape')
+        await expect(editor).toBeFocused()
+        await expect.poll(caret).toBe(1)
+        await page.keyboard.type('B')
+        await expect(editor).toHaveText('ABC')
+    },
+)
+
+test('browser leaves F1 to the host', { tag: ['@home', '@home.composer'] }, async ({ page }) => {
+    await page.goto('/')
+    await navigation(page).getByRole('button', { name: '日历', exact: true }).click()
+    expect(
+        await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F1', cancelable: true }))),
+    ).toBe(true)
+    await expect(page.locator('.quick-input-dialog')).toHaveCount(0)
+})
+
 test('the workbench keeps Home above Schedule and Records', { tag: ['@home', '@shell'] }, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/')

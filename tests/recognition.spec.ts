@@ -5,7 +5,7 @@ import { matchText, parseMatchInput } from '../src/features/fantasy-assistant/re
 
 const match = (scene: Parameters<typeof matchText>[0], ...lines: string[]) => matchText(scene, parseMatchInput(lines.join('\n')))
 
-test('matches character fields independently and preserves evidence and conflicts', () => {
+test('matches character fields independently and preserves evidence and conflicts', { tag: '@logic' },() => {
   const match = matchText('character', parseMatchInput('[{"id":"n","text":"名 称 ： 小 甲"},{"id":"l","text":"等 级 ： １７５"}]'))
   expect(match.status).toBe('matched')
   expect(match.candidates[0].source.map(({ id }) => id)).toEqual(['n', 'l'])
@@ -17,7 +17,7 @@ test('matches character fields independently and preserves evidence and conflict
   expect(() => parseMatchInput('a\n'.repeat(200))).toThrow('200 行')
 })
 
-test('keeps folded ghost tasks distinct and does not repair uncertain numbers', () => {
+test('keeps folded ghost tasks distinct and does not repair uncertain numbers', { tag: '@logic' },() => {
   const result = match('ghost', '钟馗抓鬼（第1个）：去建邺204，', '107附近抓辰时二刻。', '降服千年厉鬼：去碗子山的（60，141）处。')
   expect(result.status).toBe('matched')
   expect(result.candidates.map(({ kind, position }) => [kind, position?.precision])).toEqual([['小鬼', 'range'], ['大鬼', 'point']])
@@ -30,7 +30,7 @@ test('keeps folded ghost tasks distinct and does not repair uncertain numbers', 
   expect(match('ghost', '降服千年厉鬼：去海底迷宫一层0,0附近').candidates[0].position?.precision).toBe('whole')
 })
 
-test('reports announcement destinations, not introductory maps, and ignores non-system and result messages', () => {
+test('reports announcement destinations, not introductory maps, and ignores non-system and result messages', { tag: '@logic' },() => {
   const result = match('announcement', '[世界]二十八星宿降临花果山。',
     '［系统］花果山挖宝时在妖王脑袋上敲出了一个大包，妖王气得正在', '女娲神迹寻衅闹事，各路英雄快前往平乱啊！',
     '【系统】突然受到少侠的惊扰，一群携带宝贝的梦魇夜叉又跑到了花果山，', '三界勇士们赶紧去寻找他们吧！',

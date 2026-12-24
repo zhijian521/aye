@@ -3,7 +3,7 @@ import { appendFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-import { jobOutputs, moduleTests, playwrightGrep, selectChecks, taskTypes } from './test-scopes.mjs'
+import { jobOutputs, logicGrep, moduleTests, playwrightGrep, selectChecks, taskTypes } from './test-scopes.mjs'
 import { typeChecks } from './typecheck.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -37,9 +37,14 @@ function npm(args, overrides) {
   run(process.execPath, [cli, ...args], overrides)
 }
 
-function playwright(modules, { list, production, count, 'last-failed': lastFailed } = {}) {
+function playwright(modules, { list, production, count, logic, 'last-failed': lastFailed } = {}) {
   const args = ['node_modules/@playwright/test/cli.js', 'test']
-  if (modules !== 'full') args.push('--grep', playwrightGrep(modules))
+  if (logic) {
+    // 逻辑用例不启动开发服务，只保留模块内带 @logic 标签的条目。
+    args.push('--config', 'playwright.logic.config.ts', '--grep', logicGrep(modules))
+  } else {
+    if (modules !== 'full') args.push('--grep', playwrightGrep(modules))
+  }
   if (lastFailed) args.push('--last-failed')
   const env = { AYE_E2E_DEV: production ? '0' : '1' }
   if (count) {
@@ -69,7 +74,7 @@ function scopedPaths(base) {
 }
 
 function showPlan(plan, production) {
-  const { web, source, package: componentPackage, server, windows, level, tasks } = plan
+  const { web, source, package: componentPackage, server, windows, logic, level, tasks } = plan
   console.log('验证等级 ' + level + ' · ' + (tasks.map(task => taskTypes[task]).join('、') || '按改动自动选择'))
   for (const { path, checks, modules, rule, unknown } of plan.reasons) {
     const owner = modules?.length ? ' [' + modules.join(', ') + ']' : ''
@@ -77,6 +82,7 @@ function showPlan(plan, production) {
     console.log('  ' + JSON.stringify(path) + owner + ' · ' + rule + ' → ' + (checks.join(', ') || '仅文档') + reason)
   }
   const checks = [
+    logic.length && `逻辑用例 ${logic.join(', ')}（不启动浏览器）`,
     web === 'full' ? '源码、组件包与完整生产 Web 回归' : web.length && `浏览器模块 ${web.join(', ')}（${production ? '生产构建' : '开发模式'}）`,
     source && '前端源码与测试类型检查', componentPackage && web !== 'full' && '组件包', server && '服务端', windows && 'Windows 原生',
   ].filter(Boolean)
@@ -134,6 +140,7 @@ function checkChanged({ base, list, 'dry-run': dryRun, 'github-output': githubOu
   }
 
   if (web === 'full' || source) npm(['run', 'check:source'])
+  if (logic.length) stage('逻辑用例', () => playwright(logic, { logic: true }))
   if (web === 'full' || componentPackage) stage('组件包', () => npm(['run', 'test:package']))
   if (web.length) {
     if (productionBrowser) stage('隔离测试构建', () => run(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--mode', 'e2e']))
@@ -174,6 +181,11 @@ function main() {
     if (!positionals.length) throw new Error(`用法：npm run test:module -- <模块> [--list] [--last-failed]\n模块：${Object.keys(moduleTests).join(', ')}`)
     console.log(`浏览器模块 ${positionals.join(', ')}`)
     playwright(positionals, values)
+  } else if (mode === 'logic') {
+    const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { list: { type: 'boolean' } } })
+    if (!positionals.length) throw new Error(`用法：npm run test:logic -- <模块> [--list]\n模块：${Object.keys(moduleTests).join(', ')}`)
+    console.log(`逻辑用例 ${positionals.join(', ')}`)
+    playwright(positionals, { logic: true, list: values.list })
   } else if (mode === 'changed' || mode === 'verify') {
     const { values } = parseArgs({
       args,

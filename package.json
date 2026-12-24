@@ -30,6 +30,7 @@
     "test:dates": "playwright test --config playwright.dates.config.ts",
     "test:reminders": "playwright test --config playwright.reminders.config.ts",
     "test:notes": "playwright test --config playwright.notes.config.ts",
+    "test:logic": "node scripts/test.mjs logic",
     "test:module": "node scripts/test.mjs module",
     "test:changed": "node scripts/test.mjs changed",
     "verify": "node scripts/test.mjs verify",

@@ -17,7 +17,8 @@
 - [docs/modules/reminders.md](reminders.md)
 - 入口 · [src/features/reminders/](../../src/features/reminders) · [src/shared/reminders.ts](../../src/shared/reminders.ts) · [src/shared/ReminderField.vue](../../src/shared/ReminderField.vue) · [src/shared/ReminderTime.vue](../../src/shared/ReminderTime.vue) · [src/contracts/reminders.ts](../../src/contracts/reminders.ts) · [src/app/reminder-sources.ts](../../src/app/reminder-sources.ts) · [src/app/reminder-notices.ts](../../src/app/reminder-notices.ts) · [src/desktop/reminders.ts](../../src/desktop/reminders.ts) · [src-tauri/src/notification.rs](../../src-tauri/src/notification.rs) · [server/src/modules/reminders/](../../server/src/modules/reminders)
 - 快测 · [tests/reminders.spec.ts](../../tests/reminders.spec.ts) · [tests/reminder-schedule.spec.ts](../../tests/reminder-schedule.spec.ts) · `@reminders`
-- 指定模块验证 · `web:reminders`、`web:fantasy.alarm`、`web:home-tasks`、`web:calendar`、`web:habits`、`web:todos.editor`、`web:settings.pet`、`web:account.sync`
+- 逻辑快测 · `npm run test:logic -- reminders`（只运行 `@logic` 用例，不启动浏览器）
+- 指定模块验证 · `web:reminders`、`web:fantasy.alarm`、`web:home-tasks`、`web:calendar`、`web:habits`、`web:todos.editor`、`web:settings.pet`、`web:account.sync`、`logic:reminders`
 - 关联模块 · home-tasks、calendar、todos.editor、habits、fantasy.alarm、settings.pet、account.sync
 - 联测本机时间、改期与完成、习惯达标、旧闹钟迁移、跨页通知和按账号同步。
 
@@ -97,7 +98,8 @@
 - [docs/modules/todos.md#验收](todos.md#验收) · [docs/standards/local-first.md#本机保存与归档](../standards/local-first.md#本机保存与归档)
 - 入口 · [src/features/project-todos/](../../src/features/project-todos)
 - 快测 · [tests/project-todos.spec.ts](../../tests/project-todos.spec.ts) · [tests/project-todo-contract.spec.ts](../../tests/project-todo-contract.spec.ts) · `@todos`
-- 指定模块验证 · `web:todos`、`web:calendar`、`web:home-tasks`
+- 逻辑快测 · `npm run test:logic -- todos`（只运行 `@logic` 用例，不启动浏览器）
+- 指定模块验证 · `web:todos`、`web:calendar`、`web:home-tasks`、`logic:todos`
 - 关联模块 · calendar、home-tasks、todo-agenda
 - 共用操作联测日历和首页，契约联测服务端。
 
@@ -167,7 +169,8 @@
 - [docs/modules/task-dates.md#个人日历数据](task-dates.md#个人日历数据)
 - 入口 · [src/features/project-todos/calendar/calendar-model.ts](../../src/features/project-todos/calendar/calendar-model.ts) · [src/features/project-todos/calendar/calendar-labels.ts](../../src/features/project-todos/calendar/calendar-labels.ts) · [src/features/project-todos/task-planning.ts](../../src/features/project-todos/task-planning.ts)
 - 快测 · `@calendar.dates`
-- 指定模块验证 · `web:calendar`、`web:todos`、`web:home-tasks`、`web:habits`、`web:todo-agenda`
+- 逻辑快测 · `npm run test:logic -- calendar.dates`（只运行 `@logic` 用例，不启动浏览器）
+- 指定模块验证 · `web:calendar`、`web:todos`、`web:home-tasks`、`web:habits`、`web:todo-agenda`、`logic:calendar.dates`、`logic:calendar.dates`
 - 关联模块 · todos、todo-agenda、home-tasks、habits
 - 先跑 test:dates，规划变化覆盖所有日期消费者。
 
@@ -185,7 +188,8 @@
 - [docs/modules/habits.md](habits.md)
 - 入口 · [src/features/project-todos/habits/habit-delta.ts](../../src/features/project-todos/habits/habit-delta.ts) · [src/features/project-todos/habits/habit-merge.ts](../../src/features/project-todos/habits/habit-merge.ts) · [src/features/project-todos/habits/habit-sync.ts](../../src/features/project-todos/habits/habit-sync.ts) · [src/features/project-todos/habits/local-habits.ts](../../src/features/project-todos/habits/local-habits.ts)
 - 快测 · [tests/habit-contract.spec.ts](../../tests/habit-contract.spec.ts) · `@habits.sync`
-- 指定模块验证 · `web:habits`
+- 逻辑快测 · `npm run test:logic -- habits.sync`（只运行 `@logic` 用例，不启动浏览器）
+- 指定模块验证 · `web:habits`、`logic:habits.sync`
 - 关联模块 · account.sync
 - 检查打卡增量、离线冲突、跨设备同步和退出后编辑。
 
@@ -211,7 +215,8 @@
 - [docs/modules/notes.md#目录与大纲](notes.md#目录与大纲)
 - 入口 · [src/features/notes/NotesLibrary.vue](../../src/features/notes/NotesLibrary.vue) · [src/features/notes/NotesBreadcrumb.vue](../../src/features/notes/NotesBreadcrumb.vue) · [src/features/notes/NotesOutline.vue](../../src/features/notes/NotesOutline.vue)
 - 快测 · [tests/note-catalog.spec.ts](../../tests/note-catalog.spec.ts) · `@notes.tree`
-- 指定模块验证 · `web:notes.tree`
+- 逻辑快测 · `npm run test:logic -- notes.tree`（只运行 `@logic` 用例，不启动浏览器）
+- 指定模块验证 · `web:notes.tree`、`logic:notes.tree`
 - 检查目录移动、深层路径与选中项。
 
 ## notes.sync · 笔记存储与同步
@@ -380,7 +385,8 @@
 - [docs/modules/fantasy.md#总览与助手设置](fantasy.md#总览与助手设置)
 - 入口 · [src/features/fantasy-assistant/overview/](../../src/features/fantasy-assistant/overview) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue)
 - 快测 · [tests/overview.spec.ts](../../tests/overview.spec.ts) · `@fantasy.overview`
-- 指定模块验证 · `web:fantasy.overview`
+- 逻辑快测 · `npm run test:logic -- fantasy.overview`（只运行 `@logic` 用例，不启动浏览器）
+- 指定模块验证 · `web:fantasy.overview`、`logic:fantasy.overview`
 - 验证主题总览卡、今日账本与计时、七日双轴趋势、收支周期、近期收支属性预览、库存及角色与目标跳转。
 
 ## fantasy.characters · 角色档案
@@ -397,7 +403,8 @@
 - [docs/modules/fantasy.md#角色与账本关联](fantasy.md#角色与账本关联)
 - 入口 · [src/features/fantasy-assistant/earnings/](../../src/features/fantasy-assistant/earnings) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue)
 - 快测 · [tests/earnings-ledger.spec.ts](../../tests/earnings-ledger.spec.ts) · [tests/earnings-workbench.spec.ts](../../tests/earnings-workbench.spec.ts) · `@fantasy.earnings`
-- 指定模块验证 · `web:fantasy.earnings`
+- 逻辑快测 · `npm run test:logic -- fantasy.earnings`（只运行 `@logic` 用例，不启动浏览器）
+- 指定模块验证 · `web:fantasy.earnings`、`logic:fantasy.earnings`
 - 关联模块 · fantasy.economy、fantasy.goals、fantasy.overview
 - 账本速记独立于行情，核对角色分账、计时、点卡、设置内备份和台账统计。共用金额与日期规则联测目标及总览。
 
@@ -406,7 +413,8 @@
 - [docs/modules/fantasy.md#仓库](fantasy.md#仓库)
 - 入口 · [src/features/fantasy-assistant/economy/](../../src/features/fantasy-assistant/economy) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts)
 - 快测 · [tests/economy.spec.ts](../../tests/economy.spec.ts) · `@fantasy.economy`
-- 指定模块验证 · `web:fantasy.economy`
+- 逻辑快测 · `npm run test:logic -- fantasy.economy`（只运行 `@logic` 用例，不启动浏览器）
+- 指定模块验证 · `web:fantasy.economy`、`logic:fantasy.economy`
 - 关联模块 · fantasy.overview、fantasy.earnings、fantasy.backup
 - 经营流水核对快捷记账、跨月筛选、角色归属、两币种与库存，行情选图、区服切换、记价、排序与速记联测账本，金额计算联测总览，物品资料联测备份。
 
@@ -415,7 +423,8 @@
 - [docs/modules/fantasy.md#养成目标](fantasy.md#养成目标)
 - 入口 · [src/features/fantasy-assistant/goals/](../../src/features/fantasy-assistant/goals) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue)
 - 快测 · [tests/goals.spec.ts](../../tests/goals.spec.ts) · `@fantasy.goals`
-- 指定模块验证 · `web:fantasy.goals`
+- 逻辑快测 · `npm run test:logic -- fantasy.goals`（只运行 `@logic` 用例，不启动浏览器）
+- 指定模块验证 · `web:fantasy.goals`、`logic:fantasy.goals`
 - 关联模块 · fantasy.overview、fantasy.economy
 - 角色进度联测总览和计算器，资源估算核对去重，目标编辑验证本机流水。
 
@@ -458,7 +467,8 @@
 - [docs/modules/fantasy.md#窗口识别与跨页提醒](fantasy.md#窗口识别与跨页提醒)
 - 入口 · [src/features/fantasy-assistant/recognition/](../../src/features/fantasy-assistant/recognition)
 - 快测 · [tests/recognition.spec.ts](../../tests/recognition.spec.ts) · `@fantasy.recognition`
-- 指定模块验证 · `web:fantasy.recognition`
+- 逻辑快测 · `npm run test:logic -- fantasy.recognition`（只运行 `@logic` 用例，不启动浏览器）
+- 指定模块验证 · `web:fantasy.recognition`、`logic:fantasy.recognition`
 - 关联模块 · fantasy.backup
 - 地图、截图和窗口捕获改动补 Windows 验证。
 
@@ -511,7 +521,8 @@
 - [docs/modules/workbench.md#通用设置](workbench.md#通用设置) · [docs/standards/theme.md#新增与维护主题](../standards/theme.md#新增与维护主题)
 - 入口 · [src/features/settings/AppearanceDialog.vue](../../src/features/settings/AppearanceDialog.vue) · [src/features/settings/ThemeSettings.vue](../../src/features/settings/ThemeSettings.vue) · [src/features/settings/ThemeLibrary.vue](../../src/features/settings/ThemeLibrary.vue) · [src/features/settings/ThemeAdjustments.vue](../../src/features/settings/ThemeAdjustments.vue) · [src/features/settings/ThemeColorField.vue](../../src/features/settings/ThemeColorField.vue) · [src/features/settings/ThemeColors.vue](../../src/features/settings/ThemeColors.vue) · [src/features/settings/ThemeScene.vue](../../src/features/settings/ThemeScene.vue) · [src/features/settings/ThemeSlider.vue](../../src/features/settings/ThemeSlider.vue)
 - 快测 · `@settings.appearance`
-- 指定模块验证 · `web:settings.appearance`
+- 逻辑快测 · `npm run test:logic -- settings.appearance`（只运行 `@logic` 用例，不启动浏览器）
+- 指定模块验证 · `web:settings.appearance`、`logic:settings.appearance`
 - 全局色板、持久化或主题变量跑完整前端。
 
 ## settings.language · 界面语言

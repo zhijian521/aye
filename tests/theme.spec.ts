@@ -579,7 +579,7 @@ test('nested appearance confirmations keep natural heights, keyboard focus and u
   }
 })
 
-test('appearance validates individual fields and isolates drafts per theme', { tag: '@settings.appearance' }, () => {
+test('appearance validates individual fields and isolates drafts per theme', { tag: ['@settings.appearance', '@logic'] }, () => {
   const saved = parseAppearance({
     version: 1, options: { size: 18, leading: 1.3, strength: 0, angle: 360, from: '#aabbcc',
       to: 'url(https://example.org)', font: 'remote', depth: null, wall: 'gradient' },

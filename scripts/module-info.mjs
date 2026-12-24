@@ -51,6 +51,7 @@ function catalogMarkdown() {
       '- ' + docs.map(link).join(' · '),
       '- 入口 · ' + paths.map(link).join(' · '),
       ...(entry.browser ? ['- 快测 · ' + tests.join(' · ')] : []),
+      ...(checks.includes('logic:' + id) ? ['- 逻辑快测 · `npm run test:logic -- ' + id + '`（只运行 `@logic` 用例，不启动浏览器）'] : []),
       '- 指定模块验证 · `' + checks.join('`、`') + '`',
       ...(consumers.length ? ['- 关联模块 · ' + consumers.join('、')] : []),
       '- ' + expand)
@@ -70,6 +71,9 @@ function printModule(entry) {
   if (entry.browser) {
     console.log('选择器 · ' + quick(id))
     console.log('开发快测 · npm run test:module -- ' + id + '  （加 --list 预览）')
+  }
+  if (checks.some(name => name === 'logic:' + id)) {
+    console.log('逻辑快测 · npm run test:logic -- ' + id + '  （不启动浏览器）')
   }
   console.log('指定范围 · ' + checks.join(', '))
   console.log('合并当前改动 · npm run verify -- --module ' + id + ' --dry-run')

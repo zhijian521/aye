@@ -6,7 +6,7 @@ import { calendarEntries, daysInView, offsetMonth, weekdayIndex } from '../src/f
 import { editableTaskFields, mergeTaskFields } from '../src/features/project-todos/task-editor'
 import { editTaskCommand, rescheduleTaskCommand, todayTaskSection } from '../src/features/project-todos/task-planning'
 
-test('calendar dates keep Monday-first boundaries and clamp month navigation', { tag: ['@calendar', '@calendar.dates'] }, () => {
+test('calendar dates keep Monday-first boundaries and clamp month navigation', { tag: ['@calendar', '@calendar.dates', '@logic'] }, () => {
   expect(offsetMonth('2028-01-31', 1)).toBe('2028-02-29')
   expect(offsetMonth('2027-01-31', -1)).toBe('2026-12-31')
   expect(daysInView('2026-12-31', 'week')).toEqual([
@@ -19,7 +19,7 @@ test('calendar dates keep Monday-first boundaries and clamp month navigation', {
   expect(weekdayIndex('2026-05-09')).toBe(5)
 })
 
-test('calendar projects one entry per dated task in active projects', { tag: ['@calendar', '@calendar.dates'] }, () => {
+test('calendar projects one entry per dated task in active projects', { tag: ['@calendar', '@calendar.dates', '@logic'] }, () => {
   const task = (id: string, dueDate: string | null, completed = false): ProjectTask => ({
     id, title: id, description: '', dueDate, completed,
   })
@@ -35,7 +35,7 @@ test('calendar projects one entry per dated task in active projects', { tag: ['@
   expect(entries.size).toBe(2)
 })
 
-test('moving and clearing the date leave task details alone', { tag: ['@calendar', '@todos', '@calendar.dates'] }, () => {
+test('moving and clearing the date leave task details alone', { tag: ['@calendar', '@todos', '@calendar.dates', '@logic'] }, () => {
   const task: ProjectTask = {
     id: 'planned', title: '计划任务', description: '保留说明', dueDate: '2026-12-08', completed: false,
     plan: { checklist: [{ id: 'step', title: '保留清单', completed: false }], link: 'https://example.com' },
@@ -49,7 +49,7 @@ test('moving and clearing the date leave task details alone', { tag: ['@calendar
   expect(editTaskCommand('project', task, task.dueDate, [], null)).toMatchObject({ dueDate: task.dueDate, plan: null })
 })
 
-test('concurrent edits merge one visible date and report one conflict for competing moves', { tag: ['@calendar.dates', '@todos.editor'] }, () => {
+test('concurrent edits merge one visible date and report one conflict for competing moves', { tag: ['@calendar.dates', '@todos.editor', '@logic'] }, () => {
   const task: ProjectTask = {
     id: 'current', title: '整理需求', description: '', completed: false, dueDate: '2026-12-08',
   }
@@ -63,7 +63,7 @@ test('concurrent edits merge one visible date and report one conflict for compet
   expect(mergeTaskFields(base, { ...base, date: '' }, moved).conflicts).toEqual(['todos.taskDate'])
 })
 
-test('calendar labels match published dates and never infer holidays from weekends', { tag: ['@calendar', '@calendar.dates'] }, () => {
+test('calendar labels match published dates and never infer holidays from weekends', { tag: ['@calendar', '@calendar.dates', '@logic'] }, () => {
   expect(calendarLabels('2025-02-01').holiday).toEqual({ name: '春节', kind: 'off' })
   expect(calendarLabels('2026-05-09').holiday).toEqual({ name: '劳动节', kind: 'work' })
   expect(calendarLabels('2027-01-31').holiday).toEqual({ name: '春节', kind: 'work' })
@@ -73,7 +73,7 @@ test('calendar labels match published dates and never infer holidays from weeken
   expect(calendarLabels('2028-04-19').term).toBe('谷雨')
 })
 
-test('today tasks use one date for overdue, scheduled and future tasks', { tag: ['@todos', '@todo-agenda', '@home-tasks', '@calendar.dates'] }, () => {
+test('today tasks use one date for overdue, scheduled and future tasks', { tag: ['@todos', '@todo-agenda', '@home-tasks', '@calendar.dates', '@logic'] }, () => {
   const today = '2026-12-10'
   const task: ProjectTask = {
     id: 'task', title: '计划任务', description: '', dueDate: '2026-12-11', completed: false,

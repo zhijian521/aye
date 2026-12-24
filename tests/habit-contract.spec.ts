@@ -12,7 +12,7 @@ const contract = JSON.parse(readFileSync(new URL('../server/tests/fixtures/habit
   page: Omit<Extract<HabitChangePage, { status: 'ready' }>, 'changes'>
 }
 
-test('habit sync writes the shared delta request', () => {
+test('habit sync writes the shared delta request', { tag: '@logic' },() => {
   const { base, desired, batch } = contract
   expect({ revision: base.revision, changes: diffHabitDelta(base, desired) }).toEqual(batch)
 })

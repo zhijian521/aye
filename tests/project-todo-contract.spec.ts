@@ -13,7 +13,7 @@ const contract = JSON.parse(readFileSync(new URL('../server/tests/fixtures/proje
   finalProjects: ProjectBoard['projects']
 }
 
-test('local todo writes follow the shared command contract', () => {
+test('local todo writes follow the shared command contract', { tag: '@logic' },() => {
   const board = structuredClone(contract.initial)
   for (const step of contract.steps) {
     const before = structuredClone(board)
@@ -28,7 +28,7 @@ test('local todo writes follow the shared command contract', () => {
   expect(board.projects).toEqual(contract.finalProjects)
 })
 
-test('web export rejects duplicate projects or tasks and leaves the source unchanged', () => {
+test('web export rejects duplicate projects or tasks and leaves the source unchanged', { tag: '@logic' },() => {
   const original = structuredClone(contract.initial)
   const project = original.projects[0]
   expect(() => validateWebBoard(original)).not.toThrow()
@@ -37,7 +37,7 @@ test('web export rejects duplicate projects or tasks and leaves the source uncha
   expect(original).toEqual(contract.initial)
 })
 
-test('outgoing queue preserves later operations during a slow write and invalidates old receipts', async () => {
+test('outgoing queue preserves later operations during a slow write and invalidates old receipts', { tag: '@logic' },async () => {
   const { createWorkspace } = await import('../src/shared/workspace')
   const { createTransfer } = await import('../src/features/project-todos/transfer')
   const first = { operation: 'a', revision: 1, body: { command: {}, base: null } }

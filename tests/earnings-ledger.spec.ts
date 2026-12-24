@@ -4,7 +4,7 @@ import { coinUnits, parseCoinUnits, createEarningsEntry, summarizeEarningsMonth 
 import { harvestRows, ledgerCoins, rankHarvest, receiptGroups, recordedTime, reportSeries, summarizeOnlineDay } from '../src/features/fantasy-assistant/earnings/ledger-report'
 import type { EarningsEntry, PointCardSession } from '../src/contracts/earnings'
 
-test('ledger inputs in ten-thousands round-trip exactly down to one coin', () => {
+test('ledger inputs in ten-thousands round-trip exactly down to one coin', { tag: '@logic' },() => {
   for (const n of [1, 7, 100, 9999, 10_000, 10_001, 15_000, 812_345, 1_000_000_000, Number.MAX_SAFE_INTEGER]) {
     expect(parseCoinUnits(coinUnits(n))).toBe(n)
   }
@@ -25,7 +25,7 @@ function entry(overrides: Partial<typeof draft> = {}): EarningsEntry {
   return result.entry
 }
 
-test('new earnings entries store a real calendar day and an explicit integer coin amount', () => {
+test('new earnings entries store a real calendar day and an explicit integer coin amount', { tag: '@logic' },() => {
   expect(createEarningsEntry({ ...draft, note: '  手工记录  ', amountCoinsText: '  46000  ' })).toEqual({
     entry: { id: 'entry-1', occurredOn: '2024-02-29', direction: 'income', amountCoins: 46000, note: '手工记录' },
   })
@@ -35,7 +35,7 @@ test('new earnings entries store a real calendar day and an explicit integer coi
   }
 })
 
-test('new earnings input does not guess currency, rounding or invalid directions', () => {
+test('new earnings input does not guess currency, rounding or invalid directions', { tag: '@logic' },() => {
   for (const amountCoinsText of ['', '0', '-1', '+1', '1.5', '1e4', '1,000', '1 万', '１２３', '9007199254740992']) {
     expect(createEarningsEntry({ ...draft, amountCoinsText })).toEqual({ error: 'invalid-amount' })
   }
@@ -47,7 +47,7 @@ test('new earnings input does not guess currency, rounding or invalid directions
   expect(createEarningsEntry({ ...draft, note: '😀'.repeat(501) })).toEqual({ error: 'invalid-note' })
 })
 
-test('new earnings monthly summary excludes adjacent dates and preserves a negative net', () => {
+test('new earnings monthly summary excludes adjacent dates and preserves a negative net', { tag: '@logic' },() => {
   const entries = [
     entry({ id: 'jan', occurredOn: '2024-01-31' }),
     entry({ id: 'feb-start', occurredOn: '2024-02-01', amountCoinsText: '30' }),
@@ -61,7 +61,7 @@ test('new earnings monthly summary excludes adjacent dates and preserves a negat
   }
 })
 
-test('monthly aggregation is exact even when the sum exceeds safe integer range', () => {
+test('monthly aggregation is exact even when the sum exceeds safe integer range', { tag: '@logic' },() => {
   const amountCoinsText = String(Number.MAX_SAFE_INTEGER)
   const first = entry({ id: 'large-1', amountCoinsText })
   const second = entry({ id: 'large-2', amountCoinsText })
@@ -69,7 +69,7 @@ test('monthly aggregation is exact even when the sum exceeds safe integer range'
   expect(summarizeEarningsMonth([first, second], '2024-02').netCoins).toBe(18014398509481982n)
 })
 
-test('report counts income and unique physical items, allocates the coin remainder once and keeps prices separate', () => {
+test('report counts income and unique physical items, allocates the coin remainder once and keeps prices separate', { tag: '@logic' },() => {
   const quick = { name: '金刚石', quantity: 1, unitCoins: 100, splitRoleIds: ['a', 'b', 'c'] }
   const first = { ...entry({ amountCoinsText: '100' }), quick }
   const rows = [first, { ...first, id: 'second' }, { ...first, id: 'third', quick: { ...quick, unitCoins: 110 }, amountCoins: 110 },
@@ -89,7 +89,7 @@ test('report counts income and unique physical items, allocates the coin remaind
   expect(recordedTime({ ...first, recordedAt: new Date(2024, 1, 29, 3, 5).getTime() })).toBe('03:05')
 })
 
-test('report splits at local midnight, keeps the original rounding and stops billing at the last confirmed detection', () => {
+test('report splits at local midnight, keeps the original rounding and stops billing at the last confirmed detection', { tag: '@logic' },() => {
   const midnight = new Date(2025, 1, 1).getTime()
   const session: PointCardSession = { id: 's', occurredOn: '2025-01-31', roleId: 'one', unitCoins: 1,
     startedAt: midnight - 300000, seconds: 600, costCoins: 1 }
@@ -103,7 +103,7 @@ test('report splits at local midnight, keeps the original rounding and stops bil
   expect(summarizeOnlineDay([active, paused], days[1], midnight + 600000)).toEqual({ seconds: 60, cost: 1500n })
 })
 
-test('the ledger uses compact hundreds of millions only for display and keeps signed coin precision', () => {
+test('the ledger uses compact hundreds of millions only for display and keeps signed coin precision', { tag: '@logic' },() => {
   expect(ledgerCoins(9_999)).toBe('9,999 币')
   expect(ledgerCoins(99_999_999n)).toBe('9,999.9999 万')
   expect(ledgerCoins(100_000_000)).toBe('1 亿')

@@ -1,4 +1,4 @@
-import { getModule, moduleById, moduleCatalog, moduleTests, selectors } from './module-catalog.mjs'
+import { getModule, logicSpecs, moduleById, moduleCatalog, moduleTests, selectors } from './module-catalog.mjs'
 
 export { moduleById, moduleCatalog, moduleTests }
 
@@ -10,7 +10,7 @@ const rules = [
   [/^src\/(?:features\/reminders\/|shared\/(?:reminders\.ts|Reminder(?:Field|Time)\.vue))/, reminderChecks],
   [/^src\/localization\/messages\/reminders\//, ['web:reminders', 'web:localization']],
   [/^src\/contracts\/reminders\.ts$|^server\/src\/modules\/reminders\//, ['server', 'windows', 'web:reminders', 'web:account.sync']],
-  [/^(?:tests\/reminder-schedule\.spec\.ts|playwright\.reminders\.config\.ts)$/, ['web:reminders']],
+  [/^(?:tests\/reminder-schedule\.spec\.ts|playwright\.reminders\.config\.ts)$/, ['web:reminders', 'logic:reminders']],
   [/^tests\/reminders\.spec\.ts$/, ['web:reminders']],
   [/^src\/shared\/read-attachment\.ts$/, ['web:settings.pet', 'web:agent.composer', 'web:agent.chat', 'windows']],
   [/^(?:pet\.html$|src\/app\/pet\/|src\/(?:desktop|contracts)\/pet\.ts$|src-tauri\/(?:src\/pet\.rs|src\/pet\/.+\.rs|capabilities\/pet-window\.json)$)/, ['web:settings.pet', 'web:shell', 'web:home.composer', 'web:home-tasks', 'web:notes', 'web:agent.composer', 'web:fantasy.alarm', 'web:reminders', 'windows']],
@@ -24,7 +24,7 @@ const rules = [
   [/^src\/features\/project-todos\/TaskAgenda\.vue$/, ['web:todo-agenda', 'web:home-tasks']],
   [/^src\/features\/project-todos\/transfer\.ts$/, ['web:todos', 'web:calendar', 'web:home-tasks', 'web:habits', 'web:account', 'server', 'windows']],
   [/^src\/features\/project-todos\/desktop-board\.ts$/, ['web:account.sync', 'web:todos', 'web:calendar', 'web:habits', 'web:home-tasks', 'windows']],
-  [/^src\/features\/notes\/(?:note-title|note-encryption|note-protection)\.ts$/, ['web:notes', 'web:home-notes']],
+  [/^src\/features\/notes\/(?:note-title|note-encryption|note-protection|notes-data)\.ts$/, ['web:notes', 'web:home-notes', 'logic:notes.tree']],
   [/^src\/features\/account\/service-errors\.ts$/, ['web:full']],
   [/^src\/features\/account\/AccountDialogs\.vue$/, ['web:account']],
   [/^src\/features\/account\/AdminPanel\.vue$/, ['web:admin']],
@@ -36,18 +36,18 @@ const rules = [
   [/^src\/features\/agent\/chat\.ts$/, ['web:agent']],
   [/^src\/features\/fantasy-assistant\/recognition\/ScreenshotOcr\.vue$/, ['web:fantasy.ocr', 'web:fantasy.recognition']],
   [/^src\/features\/fantasy-assistant\/recognition\/fengyao-maps\.json$/, ['web:fantasy', 'windows']],
-  [/^src\/features\/fantasy-assistant\/(?:characters\/(?:metrics|roster|schools)\.ts|characters\/icon-catalog\/.+|earnings\/earnings-ledger\.ts|tools\/(?:level-costs\.json|device-preferences\.ts))$/, ['web:fantasy']],
+  [/^src\/features\/fantasy-assistant\/(?:characters\/(?:metrics|roster|schools)\.ts|characters\/icon-catalog\/.+|earnings\/earnings-ledger\.ts|tools\/(?:level-costs\.json|device-preferences\.ts))$/, ['web:fantasy', 'logic:fantasy.earnings']],
   [/^src\/features\/fantasy-assistant\/characters\/(?:Character(?:History|HistoryAsset|GearDetails)\.vue|(?:growth-history|gear-properties|asset-readouts|game-icons)\.ts)$/, ['web:fantasy.characters', 'web:fantasy.goals', 'web:fantasy.overview']],
-  [/^src\/features\/fantasy-assistant\/(?:economy\/money|goals\/progress)\.ts$/, ['web:fantasy.overview', 'web:fantasy.goals', 'web:fantasy.economy']],
+  [/^src\/features\/fantasy-assistant\/(?:economy\/money|goals\/progress)\.ts$/, ['web:fantasy.overview', 'web:fantasy.goals', 'web:fantasy.economy', 'logic:fantasy.goals', 'logic:fantasy.economy']],
   [/^src\/features\/fantasy-assistant\/recognition\/(?:reminder-preferences|ghost-test-mode)\.ts$/, ['web:fantasy.recognition', 'web:fantasy.backup']],
   [/^src\/features\/fantasy-assistant\/tools\/(?:growth|growth-plan)\.ts$/, ['web:fantasy.goals']],
   [/^src\/features\/fantasy-assistant\/tools\/calendar\.ts$/, ['web:fantasy.calendar', 'web:fantasy.alarm']],
   [/^src\/features\/fantasy-assistant\/tools\/alarms\.ts$/, ['web:fantasy.alarm', 'web:fantasy.calendar', 'web:fantasy.backup', 'web:fantasy.recognition']],
   [/^src\/features\/fantasy-assistant\/preferences\.ts$/, ['web:fantasy.navigation', 'web:fantasy.overview', 'web:fantasy.economy', 'web:fantasy.backup']],
-  [/^src\/features\/fantasy-assistant\/(?:economy\/automatic|earnings\/ledger-report)\.ts$/, ['web:fantasy.earnings', 'web:fantasy.overview', 'web:fantasy.economy']],
+  [/^src\/features\/fantasy-assistant\/(?:economy\/automatic|earnings\/ledger-report)\.ts$/, ['web:fantasy.earnings', 'web:fantasy.overview', 'web:fantasy.economy', 'logic:fantasy.earnings']],
   [/^src\/features\/fantasy-assistant\/tools\/(?:BusinessSettings\.vue|snapshots\.ts)$/, ['web:fantasy.backup', 'web:fantasy.earnings', 'web:fantasy.economy', 'windows']],
   [/^src\/features\/fantasy-assistant\/tools\/AssistantBackup\.vue$/, ['web:fantasy.backup', 'web:fantasy.earnings', 'web:fantasy.economy', 'web:fantasy.alarm', 'windows']],
-  [/^src\/features\/fantasy-assistant\/earnings\/ledger-writes\.ts$/, ['web:fantasy.backup', 'web:fantasy.earnings', 'web:fantasy.economy']],
+  [/^src\/features\/fantasy-assistant\/earnings\/ledger-writes\.ts$/, ['web:fantasy.backup', 'web:fantasy.earnings', 'web:fantasy.economy', 'logic:fantasy.earnings']],
   [/^src\/features\/fantasy-assistant\/tools\/assistant-backup\.ts$/, ['web:fantasy.backup', 'web:fantasy.alarm', 'web:fantasy.recognition', 'web:fantasy.earnings', 'windows']],
   [/^src\/features\/fantasy-assistant\/goals\/icons\/(?:armor|companion|crystal|tome)\.svg$/, ['web:fantasy.goals', 'web:fantasy.economy', 'web:fantasy.overview']],
   [/^src\/features\/fantasy-assistant\/economy\/icons\/(?:daily|goods)\.svg$/, ['web:fantasy.earnings', 'web:fantasy.economy', 'web:fantasy.overview']],
@@ -68,9 +68,9 @@ const rules = [
   [/^src\/localization\/pagination\.ts$/, ['web:admin', 'web:components', 'web:todos.archive', 'web:fantasy.resources', 'web:fantasy.goals', 'web:fantasy.economy', 'web:fantasy.earnings']],
   [/^src\/features\/fantasy-assistant\/(?:economy\/(?:Market(?:Quick|Editor|Icon)\.vue|market(?:-icons)?\.ts|icons\/(?:daily|goods)\.svg)|earnings\/role-links\.ts|quick-catalog\.ts)$/, ['web:fantasy.economy', 'web:fantasy.earnings']],
   [/^src\/localization\//, ['web:full']],
-  [/^src\/contracts\/(?:project-todos|todo-exchange)\.ts$|^server\/tests\/fixtures\/project-todo-commands\.json$/, ['web:todos', 'web:calendar', 'web:home-tasks', 'server']],
+  [/^src\/contracts\/(?:project-todos|todo-exchange)\.ts$|^server\/tests\/fixtures\/project-todo-commands\.json$/, ['web:todos', 'web:calendar', 'web:home-tasks', 'server', 'logic:todos']],
   [/^src\/contracts\/habits\.ts$|^server\/tests\/(?:fixtures\/habit-delta\.json|habit-contract\.test\.mjs)$/, ['web:habits', 'server']],
-  [/^src\/contracts\/notes\.ts$/, ['web:notes', 'web:home-notes', 'server']],
+  [/^src\/contracts\/notes\.ts$/, ['web:notes', 'web:home-notes', 'server', 'logic:notes.tree']],
   [/^src\/contracts\/bookmarks\.ts$/, ['web:bookmarks', 'server']],
   [/^src\/(?:contracts|desktop)\/agent-(?:chat|engine|projects|provider)\.ts$/, ['web:agent', 'windows']],
   [/^src-tauri\/src\/agent(?:\.rs$|\/)/, ['web:agent', 'windows']],
@@ -88,14 +88,14 @@ const rules = [
   [/^server\/src\/modules\/(?:account|admin)\//, ['server', 'web:full']],
   [/^server\/src\/(?:app|db|main|security|platform\/(?:config|migrations))\.ts$|^server\/migrations\//, ['server', 'web:full']],
   [/^server\//, ['server']],
-  [/^(?:tests\/task-dates\.spec\.ts|playwright\.dates\.config\.ts)$/, ['web:calendar', 'web:todos', 'web:home-tasks', 'web:todo-agenda']],
-  [/^(?:playwright\.notes\.config\.ts|tests\/note-catalog\.spec\.ts)$/, ['web:notes']],
+  [/^(?:tests\/task-dates\.spec\.ts|playwright\.dates\.config\.ts)$/, ['web:calendar', 'web:todos', 'web:home-tasks', 'web:todo-agenda', 'logic:calendar.dates']],
+  [/^(?:playwright\.notes\.config\.ts|tests\/note-catalog\.spec\.ts)$/, ['web:notes', 'logic:notes.tree']],
   [/^tests\/habit-contract\.spec\.ts$/, ['web:habits']],
   [/^tests\/account\.spec\.ts$/, ['web:account', 'web:admin', 'web:settings']],
   [/^tests\/localization\.spec\.ts$/, ['web:full']],
   [/^tests\/fixtures\/home\.ts$/, ['web:home', 'web:account.service', 'web:home-notes', 'web:bookmarks']],
   [/^tests\/theme\.spec\.ts$/, ['web:settings', 'web:agent', 'web:components', 'web:home', 'web:notes']],
-  [/^\.github\/workflows\/|^\.githooks\/|^\.editorconfig$|^scripts\/(?:typecheck|frontend-build|style-check|install-hooks|test(?:-scopes)?|module-(?:catalog|info))\.mjs$|^tests\/test-scopes\.test\.mjs$/, fullChecks],
+  [/^\.github\/workflows\/|^\.githooks\/|^\.editorconfig$|^playwright\.logic\.config\.ts$|^scripts\/(?:typecheck|frontend-build|style-check|install-hooks|test(?:-scopes)?|module-(?:catalog|info))\.mjs$|^tests\/test-scopes\.test\.mjs$/, fullChecks],
   [/^tests\/(architecture\.test\.mjs|localization\.test\.mjs|tsconfig\.workbench\.json)$/, ['source']],
   [/^tests\/package(?:-consumer\.ts|\.test\.mjs)$|^tests\/tsconfig\.json$|^vite\.lib\.config\.ts$|^style\.css\.d\.ts$/, ['package']],
   [/^tests\/workbench\.spec\.ts$/, ['web:shell']],
@@ -103,8 +103,9 @@ const rules = [
   [/^tests\/fixtures\/project-board\.ts$/, ['web:todos']],
   [/^tests\/([^/]+)\.spec\.ts$/, match => {
     const owners = moduleCatalog.filter(entry => entry.testFiles.includes(match[1]))
-    // 每份用例文件只由一个模块整份选中，其余模块按标签选择。
-    return owners.length ? owners.map(entry => 'web:' + entry.id) : ['web:full']
+    // 每份用例文件只由一个模块整份选中，其余模块按标签选择。含逻辑用例的文件同时运行逻辑入口。
+    const checks = owners.length ? owners.map(entry => 'web:' + entry.id) : ['web:full']
+    return logicSpecs.includes(match[1]) ? [...checks, ...owners.map(entry => 'logic:' + entry.id)] : checks
   }],
   [/^tests\/fixtures\/|^(?:playwright\.config\.ts|vite\.config\.ts|index\.html)$/, ['web:full']],
 ]
@@ -118,6 +119,11 @@ export function playwrightGrep(modules) {
     for (const tag of tags) terms.add('@' + escape(tag))
   }
   return '(?:^|\\s)(?:' + [...terms].join('|') + ')(?=\\s|$)'
+}
+
+// 逻辑用例在模块选择之上只保留 @logic 标签，页面用例不会被选中。
+export function logicGrep(modules) {
+  return '(?=.*\\s@logic(?=\\s|$))' + playwrightGrep(modules)
 }
 
 // Shared entries such as ChatAttachments belong to both the chat and composer.
@@ -160,6 +166,7 @@ export function selectChecks(paths, modules = [], tasks = []) {
   const web = selected.has('web:full') ? 'full' : [...selected].filter(name => name.startsWith('web:')).map(name => name.slice(4)).sort()
   const plan = {
     reasons, web, tasks,
+    logic: [...selected].filter(name => name.startsWith('logic:')).map(name => name.slice(6)).sort(),
     source: web !== 'full' && (selected.has('source') || web.length > 0),
     package: selected.has('package'),
     server: selected.has('server'),
@@ -168,10 +175,10 @@ export function selectChecks(paths, modules = [], tasks = []) {
   return { ...plan, level: suggestedLevel(plan) }
 }
 
-// CI jobs read these four switches, so any browser, source or package plan keeps the frontend job.
-export function jobOutputs({ web, source, package: componentPackage, server, windows }) {
+// CI jobs read these four switches, so any browser, logic, source or package plan keeps the frontend job.
+export function jobOutputs({ web, source, package: componentPackage, server, windows, logic = [] }) {
   const browser = web.length > 0
-  return { frontend: browser || source || componentPackage, browser, server, windows }
+  return { frontend: browser || logic.length > 0 || source || componentPackage, browser, server, windows }
 }
 
 function suggestedLevel(plan) {

@@ -84,7 +84,7 @@ export const moduleCatalog = [
   calendar('calendar.view', '月视图与日清单', ['TodoCalendar.vue', 'CalendarTaskList.vue'], '检查拖动、键盘改期与窄窗。', { tags: ['calendar.view'], checks: ['web:calendar'] }),
   calendar('calendar.dates', '日期规划与节假日', ['calendar-model.ts', 'calendar-labels.ts', '/src/features/project-todos/task-planning.ts'], '先跑 test:dates，规划变化覆盖所有日期消费者。', {
     consumers: ['todos', 'todo-agenda', 'home-tasks', 'habits'],
-    checks: ['web:calendar', 'web:todos', 'web:home-tasks', 'web:habits', 'web:todo-agenda'],
+    checks: ['web:calendar', 'web:todos', 'web:home-tasks', 'web:habits', 'web:todo-agenda', 'logic:calendar.dates'],
   }),
   habits('habits', '习惯与打卡', [''], '检查打卡周期、离线合并和增量迁入。共享协议联测两端。', {
     files: ['habits'], consumers: ['todo-agenda', 'server.api'],
@@ -266,7 +266,16 @@ for (const entry of moduleCatalog) {
   entry.docs = [...new Map(linked.map(item => [item.split('#')[0], item])).values()]
 }
 
+// 含 @logic 用例的文件。这类用例直接调用源码，不使用页面，由 npm run test:logic -- <模块 ID> 运行。
+export const logicSpecs = [
+  'earnings-ledger', 'economy', 'goals', 'habit-contract', 'note-catalog', 'overview',
+  'project-todo-contract', 'recognition', 'reminder-schedule', 'task-dates', 'theme',
+]
+// 拥有逻辑用例的模块。指定或自动选中这些模块时，先运行不经浏览器的逻辑用例。
+const logicModules = ['calendar.dates', 'fantasy.earnings', 'fantasy.economy', 'fantasy.goals', 'fantasy.overview',
+  'fantasy.recognition', 'habits.sync', 'notes.tree', 'reminders', 'settings.appearance', 'todos']
 export const moduleById = new Map(moduleCatalog.map(entry => [entry.id, entry]))
+for (const id of logicModules) moduleById.get(id).checks.push('logic:' + id)
 
 export function getModule(id) {
   const entry = moduleById.get(id)

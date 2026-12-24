@@ -17,7 +17,7 @@ const cards: PointCardMonth = { roles: [{ id: 'r', name: '少侠' }], unitCoins:
   { id: 's3', roleId: 'r', occurredOn: '2024-03-01', startedAt: 86400, seconds: null, unitCoins: 50, costCoins: null },
 ] }
 
-test('trend axes keep zero and integer marks even for mixed, empty and fractional series', () => {
+test('trend axes keep zero and integer marks even for mixed, empty and fractional series', { tag: '@logic' },() => {
   for (const values of [[0], [0.01, 2.4], [-12345, 500], [1, -1], [-1, -3], [1.7e9, -1]]) {
     const axis = trendScale(values)
     expect(axis.ticks).toContain(0)
@@ -30,7 +30,7 @@ test('trend axes keep zero and integer marks even for mixed, empty and fractiona
   }
 })
 
-test('recent statistics use seven calendar days and clamp the previous month without duplicating sessions', () => {
+test('recent statistics use seven calendar days and clamp the previous month without duplicating sessions', { tag: '@logic' },() => {
   const march = recentOverviewRanges('2024-03-03')
   expect(march.dates).toEqual(['2024-02-26', '2024-02-27', '2024-02-28', '2024-02-29', '2024-03-01', '2024-03-02', '2024-03-03'])
   expect(recentOverviewRanges('2024-03-31').monthFrom).toBe('2024-02-29')

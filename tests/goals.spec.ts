@@ -11,7 +11,7 @@ const profile = (id: string, level: number | null): CharacterProfile => ({
   revision: 1, savedAt: '2026-11-02T10:00:00Z',
 })
 
-test('manual goal input is exact and a missing character metric never counts as zero or completed', () => {
+test('manual goal input is exact and a missing character metric never counts as zero or completed', { tag: '@logic' },() => {
   expect(parseHundredths('0.01')).toBe(1)
   expect(parseHundredths('-2.78')).toBe(-278)
   expect(parseHundredths('0')).toBeNull()
@@ -31,7 +31,7 @@ test('manual goal input is exact and a missing character metric never counts as 
   expect(comboProgress(combo, [profile('a', 175), profile('b', 140)])).toMatchObject({ met: 1, percent: 50 })
 })
 
-test('only applicable schools count towards a school-skill goal', () => {
+test('only applicable schools count towards a school-skill goal', { tag: '@logic' },() => {
   const characters = [profile('a', 175), profile('b', 175), profile('c', 175)]
   characters[0].draft.school = '大唐官府'
   characters[1].draft.school = '大唐官府'
@@ -44,7 +44,7 @@ test('only applicable schools count towards a school-skill goal', () => {
   expect(goal.rows.map(row => row.state)).toEqual(['met', 'unknown', 'inactive'])
 })
 
-test('resource estimates count shared targets once and omit unknown levels', () => {
+test('resource estimates count shared targets once and omit unknown levels', { tag: '@logic' },() => {
   const recorded = profile('a', 129)
   const unknown = profile('b', 129)
   const metric = { group: 'life-skills', name: '强身术' } as const
@@ -723,7 +723,7 @@ test('money and equipment use independent balances, dated logs and recomputed co
   await expect(section.getByText('装备：0 / 2 件')).toBeVisible()
 })
 
-test('combined goals exclude missing members without summing different measures', () => {
+test('combined goals exclude missing members without summing different measures', { tag: '@logic' },() => {
   const draft = { id: 'mix', kind: 'combo' as const, name: '进度', memberIds: ['a', 'b', 'c'], items: [
     { characterId: 'a', metric: null, target: 109 },
     { characterId: 'a', metric: { group: 'training' as const, name: '攻击修炼' }, target: 15 },

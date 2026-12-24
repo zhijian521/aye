@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,7 +8,8 @@ import { test } from 'node:test'
 
 import { fingerprint, record, reusable } from '../scripts/frontend-build.mjs'
 import { checkFiles, styleProblems } from '../scripts/style-check.mjs'
-import { jobOutputs, moduleById, moduleCatalog, moduleTests, playwrightGrep, selectChecks } from '../scripts/test-scopes.mjs'
+import { jobOutputs, logicGrep, moduleById, moduleCatalog, moduleTests, playwrightGrep, selectChecks } from '../scripts/test-scopes.mjs'
+import { logicSpecs } from '../scripts/module-catalog.mjs'
 import { typeChecks } from '../scripts/typecheck.mjs'
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url))
@@ -69,7 +70,7 @@ test('production and development catalogs cover every module and spec without lo
   const all = new RegExp(playwrightGrep(Object.keys(moduleTests)))
   const perFile = new Map()
   for (const { file, tags, title } of catalog) {
-    for (const tag of tags) assert.ok(tag === 'production' || Object.hasOwn(moduleTests, tag), title)
+    for (const tag of tags) assert.ok(['production', 'logic'].includes(tag) || Object.hasOwn(moduleTests, tag), title)
     assert.match(title, all, '缺少模块归属 · ' + title)
     if (!perFile.has(file)) {
       const { web } = selectChecks(['tests/' + file])
@@ -703,6 +704,36 @@ test('the style check enforces editorconfig rules on text and leaves data files 
   assert.deepEqual(checkFiles(['package.json', 'src-tauri/models/ppocr_keys_v1.txt', 'public/missing.json']), [])
   assert.match(checkFiles(['scripts/style-check.mjs', 'README.md']).join('\n'), /^$/)
   assert.equal(selectChecks(['scripts/style-check.mjs', '.githooks/pre-commit', '.editorconfig']).web, 'full')
+})
+
+test('logic tests run without a browser and stay registered with their modules', () => {
+  const specs = readdirSync(resolve(repositoryRoot, 'tests')).filter(file => file.endsWith('.spec.ts'))
+  const tagged = specs.filter(file => /'@logic'/.test(readFileSync(resolve(repositoryRoot, 'tests', file), 'utf8')))
+    .map(file => file.replace(/\.spec\.ts$/, ''))
+  assert.deepEqual(tagged, logicSpecs, '含 @logic 用例的文件应登记在 logicSpecs')
+  for (const file of logicSpecs) assert.ok(specs.includes(file + '.spec.ts'), file)
+  const owners = new Set(moduleCatalog.filter(module => module.checks.includes('logic:' + module.id)).map(module => module.id))
+  for (const module of moduleCatalog) {
+    for (const check of module.checks.filter(name => name.startsWith('logic:'))) {
+      assert.ok(module.id === check.slice(6) && owners.has(module.id), module.id + ' 的 ' + check)
+    }
+  }
+  const catalog = browserCatalog('1')
+  const rows = catalog.filter(row => new RegExp(logicGrep(['fantasy.goals'])).test(row.title))
+  assert.equal(rows.length, 4)
+  assert.ok(rows.every(row => row.file === 'goals.spec.ts' && row.tags.includes('logic')))
+  assert.equal(catalog.filter(row => new RegExp(logicGrep(['calendar.dates'])).test(row.title)).length, 6)
+  assert.equal(catalog.some(row => row.file === 'agent.spec.ts' && new RegExp(logicGrep(['agent.composer'])).test(row.title)), false)
+  for (const [path, logic] of [
+    ['src/features/fantasy-assistant/goals/progress.ts', ['fantasy.economy', 'fantasy.goals']],
+    ['src/features/fantasy-assistant/recognition/match.ts', ['fantasy.recognition']],
+    ['src/features/fantasy-assistant/earnings/earnings-ledger.ts', ['fantasy.earnings']],
+    ['src/contracts/project-todos.ts', ['todos']], ['tests/task-dates.spec.ts', ['calendar.dates']],
+    ['tests/goals.spec.ts', ['fantasy.goals']], ['src/features/notes/notes-data.ts', ['notes.tree']],
+  ]) assert.deepEqual(selectChecks([path]).logic, logic, path)
+  assert.deepEqual(selectChecks(['src/features/agent/chat.ts']).logic, [])
+  assert.equal(selectChecks(['src/features/fantasy-assistant/goals/progress.ts']).web.includes('fantasy.goals'), true, '浏览器用例保留')
+  assert.equal(jobOutputs({ web: [], source: false, package: false, server: false, windows: false, logic: ['fantasy.goals'] }).frontend, true)
 })
 
 test('a failed quick check reports timing and propagates a nonzero exit code', () => {

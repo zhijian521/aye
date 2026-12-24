@@ -13,6 +13,7 @@ test-results/
 test-results-dates/
 test-results-reminders/
 test-results-notes/
+test-results-logic/
 playwright-report/
 .workbuddy/
 src-tauri/models/chat-ncnn/

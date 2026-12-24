@@ -6,7 +6,7 @@ import type { AccountEntry, MarketItem, PricePoint, StockChange, StockItem } fro
 import { accountRange, automaticRows } from '../src/features/fantasy-assistant/economy/automatic'
 import { accountTotals, estimateLegacyConsignment, formatMoney, parseMoney } from '../src/features/fantasy-assistant/economy/money'
 
-test('parses yuan as cents without rounding and never crosses currency totals', () => {
+test('parses yuan as cents without rounding and never crosses currency totals', { tag: '@logic' },() => {
   expect(parseMoney('10.05', 'cny')).toBe(1005)
   expect(parseMoney('10.005', 'cny')).toBeUndefined()
   expect(parseMoney('1.00', 'coin')).toBeUndefined()

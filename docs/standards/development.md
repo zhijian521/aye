@@ -27,7 +27,7 @@
 | 查询代码与验证入口 | `npm run module:info -- agent.composer`、`npm run module:info -- --list` | 查询模块路径、维护文档、直接消费者与扩大验证条件。目录由[模块注册表](../../scripts/module-catalog.mjs)生成。 |
 | 开发单个功能 | `npm run test:module -- calendar todos` | 可传一个或多个[模块 ID](../modules/README.md)，加 `--list` 只列用例。失败后可在同一模块加 `--last-failed` 复跑上次失败项，下一轮测试会更新失败记录。开发模式不运行 `@production`。 |
 | 核对并验证当前改动 | `npm run verify -- --task ui --module agent.composer --dry-run`、`npm run verify -- --task ui --module agent.composer` | 合并 Git 实际改动和显式模块的选测范围。显示路径、首条命中规则、模块、检查项和建议等级。任务类型与模块可重复传入。 |
-| 验证纯规则 | `npm run test:dates`、`npm run test:notes`、`npm run test:reminders` | 分别验证日期规则、笔记目录合并和闹钟调度，无需启动 Vite 或安装浏览器。 |
+| 验证纯规则 | `npm run test:logic -- fantasy.goals calendar.dates`、`npm run test:dates`、`npm run test:notes`、`npm run test:reminders` | `test:logic` 按模块运行带 `@logic` 标签、不使用页面的用例，两秒左右完成，无需启动 Vite 或安装浏览器。其余三条是日期规则、笔记目录合并和闹钟调度的整组入口。 |
 | 检查源码 | `npm run check:source` | 应用与测试类型、导入边界、词表、选测映射、模块用例登记与文件格式。 |
 | 检查文件格式 | `npm run check:style` | 按 [.editorconfig](../../.editorconfig) 检查换行、末尾换行、行尾空白和空格缩进，不依赖格式化工具。提交时自动检查已暂存的文件。 |
 | 验证组件包 | `npm run test:package` | 生成 `dist-lib/`，验证消费端类型和组件行为。`npm run check` 合并源码与组件包检查。 |
@@ -67,6 +67,7 @@ npm run verify
 ### 功能改动与测试同步
 
 1. 新增功能、行为变更或修复缺陷时，同批新增或更新模块用例。纯规则优先单元测试，接口补契约和权限测试，交互用浏览器回归。纯文档、格式调整或行为不变的重构复用已有检查。
+   直接调用源码、不使用页面的用例加 `@logic` 标签，所在文件登记到注册表的 `logicSpecs`，开发时用 `npm run test:logic -- <模块 ID>` 运行。模块列入 `logicModules` 后，相关改动会先运行逻辑用例，再运行浏览器用例；规则测试会拦截未登记的文件。
 2. 在[模块注册表](../../scripts/module-catalog.mjs)登记稳定 ID、入口、文档、相关模块和验收重点。`area` 下路径相对于本组目录，以 `/` 开头时从仓库根定位，目录以 `/` 结尾。登记整份测试用 `files`（省略 `.spec.ts`），混合测试用 `@模块ID` 标签。每份用例文件只由一个模块登记为整份，其他模块只用标签选择自己的用例，避免快测随文件变长而变慢。可多标，生产专用场景另加 `@production`。
 3. `test:module` 匹配完整文件名、完整标签及点号子项。旧的 `home-tasks`、`home-notes`、`todo-agenda` 保留独立选择。模块 `checks` 决定指定验证时的检查，默认运行本模块。`consumers` 用于人工复核，不自动递归执行。
 4. Git 路径先应用[跨模块规则](../../scripts/test-scopes.mjs)，其余按注册表最长匹配，多个同名入口合并。共享实现需在 `checks` 或路径规则中明确列出实际消费者。涉及存储的入口加 L4 标记和必要检查。维护[规则测试](../../tests/test-scopes.test.mjs)，运行 `npm run module:catalog:write` 更新目录。

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type { NotesEntry } from '../src/contracts/notes'
 import { compareNotes, mergeCatalog, positionNotes, readCatalog } from '../src/features/notes/notes-data'
 
-test('notes catalog merges independent changes and protects edits inside deleted folders', () => {
+test('notes catalog merges independent changes and protects edits inside deleted folders', { tag: '@logic' },() => {
   const folder: NotesEntry = { id: randomUUID(), kind: 'folder', parentId: null, title: '目录', hash: null, updatedAt: 1, deletedAt: null }
   const document: NotesEntry = { ...folder, id: randomUUID(), kind: 'document', parentId: folder.id, title: '笔记', hash: 'a'.repeat(64) }
   const base = [folder, document]
@@ -27,7 +27,7 @@ test('notes catalog merges independent changes and protects edits inside deleted
   })).toMatchObject({ kind: 'library', reason: 'notes.conflictMerge' })
 })
 
-test('manual order round trips, merges with body edits, resets and rejects moving between folders', () => {
+test('manual order round trips, merges with body edits, resets and rejects moving between folders', { tag: '@logic' },() => {
   const first: NotesEntry = { id: randomUUID(), kind: 'folder', parentId: null, title: 'A', hash: null, updatedAt: 1, deletedAt: null }
   const child = { ...first, id: randomUUID(), parentId: first.id, title: 'child' }
   const doc: NotesEntry = { ...first, id: randomUUID(), kind: 'document', title: 'Z', hash: 'a'.repeat(64) }

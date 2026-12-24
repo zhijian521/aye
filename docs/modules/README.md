@@ -37,10 +37,12 @@
 
 ## 快速验证
 
-以 Agent 输入框为例，先查归属，再按需运行浏览器用例。系统模块直接用 `verify` 查看范围。
+以 Agent 输入框为例，先查归属，再按需运行浏览器用例。系统模块直接用 `verify` 查看范围。查询结果里的「规范」给出该模块优先阅读的章节，「逻辑快测」只运行不使用页面的规则用例。
 
 ```sh
 npm run module:info -- agent.composer
+npm run module:info -- fantasy.goals
+npm run test:logic -- fantasy.goals
 npm run test:module -- agent.composer --list
 npm run test:module -- agent.composer
 npm run verify -- --task ui --module agent.composer --dry-run

@@ -53,7 +53,7 @@ test('calendar and list share capture, edits, completion and the selected task d
   await expect(calendar.getByRole('button', { name: '校对周报', exact: true })).toBeVisible()
 })
 
-test('calendar long press moves one task and preserves its checklist and link', async ({ page }) => {
+test('calendar long press moves one task and preserves its checklist and link', { tag: '@calendar.view' }, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await page.addInitScript(() => localStorage.setItem('aye.project-todos.view', 'upcoming'))
@@ -120,7 +120,7 @@ test('calendar long press moves one task and preserves its checklist and link', 
   await expect(calendar.locator('.calendar-task')).toHaveCount(0)
 })
 
-test('dragging an account task changes only its date', async ({ page }) => {
+test('dragging an account task changes only its date', { tag: '@calendar.view' }, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await mockIdleWorkspace(page)
@@ -165,7 +165,7 @@ test('dragging an account task changes only its date', async ({ page }) => {
   await expect(calendar.locator('[data-drop-date="2026-12-10"]').getByRole('button', { name: '云端待办', exact: true })).toBeVisible()
 })
 
-test('calendar keyboard rescheduling moves by day or week and keeps task focus', async ({ page }) => {
+test('calendar keyboard rescheduling moves by day or week and keeps task focus', { tag: '@calendar.view' }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await page.addInitScript(() => localStorage.setItem('aye.project-todos.view', 'upcoming'))
@@ -217,7 +217,7 @@ test('calendar keyboard rescheduling moves by day or week and keeps task focus',
   await expect(editor).toBeHidden()
 })
 
-test('calendar tabs into the selected date before earlier tasks in wide and narrow windows', async ({ page }) => {
+test('calendar tabs into the selected date before earlier tasks in wide and narrow windows', { tag: '@calendar.view' }, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
@@ -252,7 +252,7 @@ test('calendar tabs into the selected date before earlier tasks in wide and narr
   }
 })
 
-test('calendar keeps narrow layouts scrollable with no horizontal overflow or reduced-motion animation', async ({ page }) => {
+test('calendar keeps narrow layouts scrollable with no horizontal overflow or reduced-motion animation', { tag: '@calendar.view' }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 4, 9, 6))
   await page.goto('/')
@@ -388,7 +388,7 @@ test('wide calendar offers an inline quick-add on adjacent dates without moving 
   await expect(calendar.locator('[aria-current="date"][aria-pressed="true"]')).toHaveAttribute('data-day', '2026-12-08')
 })
 
-test('calendar clamps task titles to two lines and scrolls dense date cells without growing the grid', async ({ page }) => {
+test('calendar clamps task titles to two lines and scrolls dense date cells without growing the grid', { tag: '@calendar.view' }, async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await page.goto('/')
@@ -431,7 +431,7 @@ test('calendar clamps task titles to two lines and scrolls dense date cells with
   await expect(longTask).toHaveCSS('-webkit-line-clamp', '2')
 })
 
-test('compact calendar panel keeps the day list accessible and restores focus after editing', { tag: '@todos.editor' }, async ({ page }) => {
+test('compact calendar panel keeps the day list accessible and restores focus after editing', { tag: ['@todos.editor', '@calendar.view']}, async ({ page }) => {
   // 展开说明区域时验证高度过渡，需要真实动效。
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
@@ -481,7 +481,7 @@ test('compact calendar panel keeps the day list accessible and restores focus af
   await expect(calendar.locator('[data-day="2026-12-08"]')).toBeFocused()
 })
 
-test('compact day list retains completed tasks and returns focus to its trigger', async ({ page }) => {
+test('compact day list retains completed tasks and returns focus to its trigger', { tag: '@calendar.view' }, async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await page.goto('/')
   await page.getByRole('button', { name: '日历', exact: true }).click()
@@ -523,7 +523,7 @@ test('calendar displays a distinct solar term and holiday on the same date', asy
   await expect(caption.getByText('寒露')).toBeVisible()
 })
 
-test('calendar distinguishes date hover from a persistent recessed selection', async ({ page }) => {
+test('calendar distinguishes date hover from a persistent recessed selection', { tag: '@calendar.view' }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await page.goto('/')

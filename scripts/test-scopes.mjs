@@ -103,9 +103,8 @@ const rules = [
   [/^tests\/fixtures\/project-board\.ts$/, ['web:todos']],
   [/^tests\/([^/]+)\.spec\.ts$/, match => {
     const owners = moduleCatalog.filter(entry => entry.testFiles.includes(match[1]))
-    // A whole-file selector also covers any additional tags in this file.
-    return owners.length ? owners.filter(entry => !owners.some(other => other.id === entry.parent))
-      .map(entry => 'web:' + entry.id) : ['web:full']
+    // 每份用例文件只由一个模块整份选中，其余模块按标签选择。
+    return owners.length ? owners.map(entry => 'web:' + entry.id) : ['web:full']
   }],
   [/^tests\/fixtures\/|^(?:playwright\.config\.ts|vite\.config\.ts|index\.html)$/, ['web:full']],
 ]

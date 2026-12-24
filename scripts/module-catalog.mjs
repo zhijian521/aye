@@ -81,7 +81,7 @@ export const moduleCatalog = [
     checks: ['web:calendar', 'web:todos', 'web:home-tasks', 'web:habits'],
   }),
   calendar('calendar', '个人日历', [''], '日期计算联测清单规划和首页。', { files: ['calendar'], consumers: ['todos', 'home-tasks'] }),
-  calendar('calendar.view', '月视图与日清单', ['TodoCalendar.vue', 'CalendarTaskList.vue'], '检查拖动、键盘改期与窄窗。', { files: ['calendar'], checks: ['web:calendar'] }),
+  calendar('calendar.view', '月视图与日清单', ['TodoCalendar.vue', 'CalendarTaskList.vue'], '检查拖动、键盘改期与窄窗。', { tags: ['calendar.view'], checks: ['web:calendar'] }),
   calendar('calendar.dates', '日期规划与节假日', ['calendar-model.ts', 'calendar-labels.ts', '/src/features/project-todos/task-planning.ts'], '先跑 test:dates，规划变化覆盖所有日期消费者。', {
     consumers: ['todos', 'todo-agenda', 'home-tasks', 'habits'],
     checks: ['web:calendar', 'web:todos', 'web:home-tasks', 'web:habits', 'web:todo-agenda'],
@@ -182,7 +182,7 @@ export const moduleCatalog = [
   core('components', '组件示例', ['features/components/'], '可分发组件另测公开接口与消费端。', { files: ['components'], docs: ['docs/design-system.md'] }),
   core('core.theme', '全局主题与配色', ['app/theme.css', 'app/theme-palettes.css', 'app/appearance.ts', 'features/settings/theme-catalog.ts',
     'features/settings/theme-preferences.ts', 'features/settings/theme-colors.ts', 'features/settings/theme-art.ts', 'features/settings/theme-appearance.ts'],
-    '验证生产资源、弹窗、浮层和各页面。', { files: ['theme'], docs: ['docs/standards/theme.md'], consumers: ['settings.appearance', 'shell', 'settings.pet'], checks: ['web:full'] }),
+    '验证生产资源、弹窗、浮层和各页面。', { tags: ['core.theme'], docs: ['docs/standards/theme.md'], consumers: ['settings.appearance', 'shell', 'settings.pet'], checks: ['web:full'] }),
   core('core.storage', '工作区 SQLite', ['/src-tauri/src/workspace.rs', '/src-tauri/src/workspace/'], '在隔离数据上验证迁移、重启与恢复点。', {
     docs: ['docs/standards/local-first.md'], consumers: ['core.sync'], tags: ['account.sync', 'todos.archive'], checks: ['web:full', 'windows'],
   }),

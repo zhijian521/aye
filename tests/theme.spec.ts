@@ -155,7 +155,7 @@ test('illustrations default to Home and respect an explicit background across re
   expect(await page.evaluate(key => localStorage.getItem(key), appearanceKey)).toBeNull()
 })
 
-test('home surfaces, icons and note tools follow light and dark themes', { tag: ['@home', '@notes', '@home.composer', '@home-notes.display'] }, async ({ page }) => {
+test('home surfaces, icons and note tools follow light and dark themes', { tag: ['@home', '@notes', '@home.composer', '@home-notes.display', '@core.theme']}, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const rail = primaryNav(page)
@@ -202,7 +202,7 @@ test('home surfaces, icons and note tools follow light and dark themes', { tag: 
   expect(variants.size).toBe(3)
 })
 
-test('selected note text stays readable in every palette', { tag: '@notes.editor' }, async ({ page }) => {
+test('selected note text stays readable in every palette', { tag: ['@notes.editor', '@core.theme']}, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await page.getByRole('button', { name: '笔记文档', exact: true }).click()
@@ -251,7 +251,7 @@ test('selected note text stays readable in every palette', { tag: '@notes.editor
   }
 })
 
-test('each palette keeps text, code comments, button states and rail glyphs readable', async ({ page }) => {
+test('each palette keeps text, code comments, button states and rail glyphs readable', { tag: '@core.theme' }, async ({ page }) => {
   await page.goto('/')
   await openSettings(page)
   const samples = await settings(page).locator('.theme-swatch').evaluateAll(nodes => {
@@ -309,7 +309,7 @@ test('each palette keeps text, code comments, button states and rail glyphs read
   }
 })
 
-test('dark theme keeps Agent settings and chart markers readable against their own surfaces', { tag: ['@agent', '@components', '@agent.engine'] }, async ({ page }) => {
+test('dark theme keeps Agent settings and chart markers readable against their own surfaces', { tag: ['@agent', '@components', '@agent.engine', '@core.theme']}, async ({ page }) => {
   await page.addInitScript(key => localStorage.setItem(key, 'nacre'), storageKey)
   await page.goto('/')
   const rail = primaryNav(page)
@@ -338,7 +338,7 @@ test('dark theme keeps Agent settings and chart markers readable against their o
   }
 })
 
-test('retired preferences fall back; keyboard preview fits the narrow, reduced-motion shell', async ({ page }) => {
+test('retired preferences fall back; keyboard preview fits the narrow, reduced-motion shell', { tag: '@core.theme' }, async ({ page }) => {
   await page.addInitScript(key => {
     if (localStorage.getItem(key) === null) localStorage.setItem(key, 'desert-orbit')
   }, storageKey)
@@ -373,7 +373,7 @@ test('retired preferences fall back; keyboard preview fits the narrow, reduced-m
   expect(await settings(page).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 })
 
-test('desktop keeps a transparent gutter and dialogs and portalled bookmark menus use the live theme', async ({ page }) => {
+test('desktop keeps a transparent gutter and dialogs and portalled bookmark menus use the live theme', { tag: '@core.theme' }, async ({ page }) => {
   await page.addInitScript(key => {
     localStorage.setItem(key, 'nacre')
     Object.assign(window, {
@@ -401,7 +401,7 @@ test('desktop keeps a transparent gutter and dialogs and portalled bookmark menu
   await expect(menu.getByRole('menuitem', { name: '编辑书签' })).toBeFocused()
 })
 
-test('storage errors do not prevent switching themes or using flyouts', async ({ page }) => {
+test('storage errors do not prevent switching themes or using flyouts', { tag: '@core.theme' }, async ({ page }) => {
   await page.addInitScript(() => {
     const setItem = Storage.prototype.setItem
     Storage.prototype.setItem = function (key, value) {

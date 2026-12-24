@@ -158,7 +158,7 @@
 
 - [docs/modules/task-dates.md#日历交互验收](task-dates.md#日历交互验收)
 - 入口 · [src/features/project-todos/calendar/TodoCalendar.vue](../../src/features/project-todos/calendar/TodoCalendar.vue) · [src/features/project-todos/calendar/CalendarTaskList.vue](../../src/features/project-todos/calendar/CalendarTaskList.vue)
-- 快测 · [tests/calendar.spec.ts](../../tests/calendar.spec.ts) · `@calendar.view`
+- 快测 · `@calendar.view` · `@calendar.view`
 - 指定模块验证 · `web:calendar`
 - 检查拖动、键盘改期与窄窗。
 
@@ -629,7 +629,7 @@
 
 - [docs/standards/architecture.md](../standards/architecture.md) · [docs/standards/theme.md#新增与维护主题](../standards/theme.md#新增与维护主题)
 - 入口 · [src/app/theme.css](../../src/app/theme.css) · [src/app/theme-palettes.css](../../src/app/theme-palettes.css) · [src/app/appearance.ts](../../src/app/appearance.ts) · [src/features/settings/theme-catalog.ts](../../src/features/settings/theme-catalog.ts) · [src/features/settings/theme-preferences.ts](../../src/features/settings/theme-preferences.ts) · [src/features/settings/theme-colors.ts](../../src/features/settings/theme-colors.ts) · [src/features/settings/theme-art.ts](../../src/features/settings/theme-art.ts) · [src/features/settings/theme-appearance.ts](../../src/features/settings/theme-appearance.ts)
-- 快测 · [tests/theme.spec.ts](../../tests/theme.spec.ts) · `@core.theme`
+- 快测 · `@core.theme` · `@core.theme`
 - 指定模块验证 · `web:full`
 - 关联模块 · settings.appearance、shell、settings.pet
 - 验证生产资源、弹窗、浮层和各页面。

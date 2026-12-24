@@ -85,6 +85,27 @@ test('production and development catalogs cover every module and spec without lo
   assert.deepEqual(missing, [], '以下模块未匹配可在开发模式运行的业务用例，请检查测试文件名或模块标签')
 })
 
+test('a spec file is selected as a whole by one module only and other modules select their own tags', () => {
+  const owners = new Map()
+  for (const module of moduleCatalog) for (const file of module.testFiles) owners.set(file, [...(owners.get(file) ?? []), module.id])
+  assert.deepEqual([...owners].filter(([, ids]) => ids.length > 1), [], '同一文件被多个模块整份选中，其余模块应改用标签')
+  const catalog = browserCatalog('1')
+  for (const [module, file, included, excluded] of [
+    ['calendar.view', 'calendar', ['calendar long press moves one task', 'calendar keyboard rescheduling'],
+      ['share capture, edits, completion', 'solar term and holiday']],
+    ['core.theme', 'theme', ['storage errors do not prevent switching', 'each palette keeps text'],
+      ['appearance validates individual fields', 'all palettes match live surfaces']],
+  ]) {
+    const pattern = new RegExp(playwrightGrep([module]))
+    const rows = catalog.filter(row => pattern.test(row.title))
+    assert.ok(rows.some(row => row.file === file + '.spec.ts'), module + ' 未选中 ' + file)
+    for (const name of included) assert.ok(rows.some(row => row.title.includes(name)), module + ' missing ' + name)
+    for (const name of excluded) assert.ok(!rows.some(row => row.title.includes(name)), module + ' included ' + name)
+  }
+  const parent = new RegExp(playwrightGrep(['calendar']))
+  assert.ok(catalog.filter(row => row.file === 'calendar.spec.ts').every(row => parent.test(row.title)), '父模块仍整份选中日历用例')
+})
+
 test('the module registry keeps stable IDs and links only to existing code and documents', () => {
   const stableIds = ['calendar', 'todos', 'todo-agenda', 'habits', 'notes', 'home', 'home-tasks', 'home-notes', 'bookmarks', 'account', 'admin', 'settings', 'components', 'agent', 'shell', 'fantasy', 'localization']
   for (const id of stableIds) assert.equal(moduleById.has(id), true, `stable module ID ${id}`)

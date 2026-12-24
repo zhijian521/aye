@@ -20,13 +20,16 @@
 
 首次跑浏览器用例先执行 `npx playwright install --only-shell chromium`。模块快测、全量回归和手工联调使用不同的服务和产物。
 
+安装依赖后会自动启用[提交钩子](../../.githooks/pre-commit)，提交前检查已暂存文件的格式并运行规则测试，通常几秒内完成。克隆后如未生效，运行 `npm run hooks:install`。钩子不替代交付前的完整验证。
+
 | 目的 | 命令 | 范围 |
 | --- | --- | --- |
 | 查询代码与验证入口 | `npm run module:info -- agent.composer`、`npm run module:info -- --list` | 查询模块路径、维护文档、直接消费者与扩大验证条件。目录由[模块注册表](../../scripts/module-catalog.mjs)生成。 |
 | 开发单个功能 | `npm run test:module -- calendar todos` | 可传一个或多个[模块 ID](../modules/README.md)，加 `--list` 只列用例。失败后可在同一模块加 `--last-failed` 复跑上次失败项，下一轮测试会更新失败记录。开发模式不运行 `@production`。 |
 | 核对并验证当前改动 | `npm run verify -- --task ui --module agent.composer --dry-run`、`npm run verify -- --task ui --module agent.composer` | 合并 Git 实际改动和显式模块的选测范围。显示路径、首条命中规则、模块、检查项和建议等级。任务类型与模块可重复传入。 |
 | 验证纯规则 | `npm run test:dates`、`npm run test:notes`、`npm run test:reminders` | 分别验证日期规则、笔记目录合并和闹钟调度，无需启动 Vite 或安装浏览器。 |
-| 检查源码 | `npm run check:source` | 应用与测试类型、导入边界、词表、选测映射与模块用例登记。 |
+| 检查源码 | `npm run check:source` | 应用与测试类型、导入边界、词表、选测映射、模块用例登记与文件格式。 |
+| 检查文件格式 | `npm run check:style` | 按 [.editorconfig](../../.editorconfig) 检查换行、末尾换行、行尾空白和空格缩进，不依赖格式化工具。提交时自动检查已暂存的文件。 |
 | 验证组件包 | `npm run test:package` | 生成 `dist-lib/`，验证消费端类型和组件行为。`npm run check` 合并源码与组件包检查。 |
 | 全量 Web 回归 | `npm run test:workbench` | 构建 `dist-e2e/` 后跑全部 Playwright 用例，包含 `@production`。 |
 | 普通构建 | `npm run build:frontend`、`npm run build:lib` | 分别生成 `dist/` 和 `dist-lib/`；`npm run build` 同时构建两者。用 `npm run preview` 预览 `dist/`。 |

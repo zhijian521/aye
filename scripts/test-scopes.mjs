@@ -95,7 +95,7 @@ const rules = [
   [/^tests\/localization\.spec\.ts$/, ['web:full']],
   [/^tests\/fixtures\/home\.ts$/, ['web:home', 'web:account.service', 'web:home-notes', 'web:bookmarks']],
   [/^tests\/theme\.spec\.ts$/, ['web:settings', 'web:agent', 'web:components', 'web:home', 'web:notes']],
-  [/^\.github\/workflows\/|^scripts\/(?:typecheck|frontend-build|test(?:-scopes)?|module-(?:catalog|info))\.mjs$|^tests\/test-scopes\.test\.mjs$/, fullChecks],
+  [/^\.github\/workflows\/|^\.githooks\/|^\.editorconfig$|^scripts\/(?:typecheck|frontend-build|style-check|install-hooks|test(?:-scopes)?|module-(?:catalog|info))\.mjs$|^tests\/test-scopes\.test\.mjs$/, fullChecks],
   [/^tests\/(architecture\.test\.mjs|localization\.test\.mjs|tsconfig\.workbench\.json)$/, ['source']],
   [/^tests\/package(?:-consumer\.ts|\.test\.mjs)$|^tests\/tsconfig\.json$|^vite\.lib\.config\.ts$|^style\.css\.d\.ts$/, ['package']],
   [/^tests\/workbench\.spec\.ts$/, ['web:shell']],

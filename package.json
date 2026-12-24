@@ -45,6 +45,9 @@
     "desktop:build": "tauri build",
     "build:frontend": "node scripts/frontend-build.mjs",
     "check:source": "node scripts/test.mjs source",
+    "check:style": "node scripts/style-check.mjs",
+    "hooks:install": "node scripts/install-hooks.mjs",
+    "prepare": "node scripts/install-hooks.mjs",
     "check": "npm run check:source && npm run test:package"
   },
   "peerDependencies": {

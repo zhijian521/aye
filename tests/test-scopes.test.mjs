@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 
 import { fingerprint, record, reusable } from '../scripts/frontend-build.mjs'
+import { checkFiles, styleProblems } from '../scripts/style-check.mjs'
 import { jobOutputs, moduleById, moduleCatalog, moduleTests, playwrightGrep, selectChecks } from '../scripts/test-scopes.mjs'
 import { typeChecks } from '../scripts/typecheck.mjs'
 
@@ -691,6 +692,17 @@ test('CI job switches match the seven pull request situations', () => {
     assert.deepEqual(jobOutputs(plan), expected, situation)
   }
   assert.equal(selectChecks(['docs/modules/agent.md'], [], ['ui']).level, 'L0')
+})
+
+test('the style check enforces editorconfig rules on text and leaves data files alone', () => {
+  assert.deepEqual(styleProblems('const a = 1\n', 'a.ts'), [])
+  assert.deepEqual(styleProblems('const a = 1\r\n', 'a.ts'), ['应使用 LF 换行'])
+  assert.deepEqual(styleProblems('const a = 1  \n\tconst b = 2', 'a.vue'), ['行尾有多余空白', '文件末尾应有换行', '应使用空格缩进'])
+  assert.deepEqual(styleProblems('第一行  \n第二行\n', 'a.md'), [], 'Markdown 强制换行保留')
+  assert.deepEqual(styleProblems('x \n', 'a.md'), ['行尾有多余空白'])
+  assert.deepEqual(checkFiles(['package.json', 'src-tauri/models/ppocr_keys_v1.txt', 'public/missing.json']), [])
+  assert.match(checkFiles(['scripts/style-check.mjs', 'README.md']).join('\n'), /^$/)
+  assert.equal(selectChecks(['scripts/style-check.mjs', '.githooks/pre-commit', '.editorconfig']).web, 'full')
 })
 
 test('a failed quick check reports timing and propagates a nonzero exit code', () => {

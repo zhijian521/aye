@@ -159,6 +159,7 @@ function checkSource() {
   for (const task of ['test:architecture', 'test:localization', 'test:scopes']) {
     stage(task, () => npm(['run', task]))
   }
+  stage('文件格式', () => run(process.execPath, ['scripts/style-check.mjs']))
 }
 
 function main() {

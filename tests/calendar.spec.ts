@@ -96,7 +96,7 @@ test('calendar long press moves one task and preserves its checklist and link', 
   const to = (await calendar.locator('[data-drop-date="2026-12-10"]').boundingBox())!
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
   await page.mouse.down()
-  await page.waitForTimeout(350)
+  await expect(task).toHaveClass(/is-dragging/)
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 })
   await page.mouse.up()
   await expect(calendar.locator('[data-drop-date="2026-12-10"]').getByRole('button', { name: '拖拽调整日期', exact: true })).toBeVisible()
@@ -159,7 +159,7 @@ test('dragging an account task changes only its date', async ({ page }) => {
   const to = (await calendar.locator('[data-drop-date="2026-12-10"]').boundingBox())!
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
   await page.mouse.down()
-  await page.waitForTimeout(350)
+  await expect(task).toHaveClass(/is-dragging/)
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 })
   await page.mouse.up()
   await expect(calendar.locator('[data-drop-date="2026-12-10"]').getByRole('button', { name: '云端待办', exact: true })).toBeVisible()
@@ -432,6 +432,8 @@ test('calendar clamps task titles to two lines and scrolls dense date cells with
 })
 
 test('compact calendar panel keeps the day list accessible and restores focus after editing', { tag: '@todos.editor' }, async ({ page }) => {
+  // 展开说明区域时验证高度过渡，需要真实动效。
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
   await page.goto('/')
   await page.getByRole('button', { name: '日历', exact: true }).click()

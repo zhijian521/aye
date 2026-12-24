@@ -1418,6 +1418,7 @@ test('directory ignores dragging, reorders and moves via context menu and keeps 
   const row = (name: string) => tree.getByRole('button', { name, exact: true })
   await row('Beta').hover()
   await page.mouse.down()
+  // 反向用例：按住的时间必须超过拖动长按阈值，才能证明目录不会进入拖动。
   await page.waitForTimeout(400)
   await row('资料').hover()
   await page.mouse.up()

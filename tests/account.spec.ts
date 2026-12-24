@@ -445,6 +445,8 @@ test('管理菜单只显示可用功能，分页使用服务返回的下一页�
   await page.getByLabel('密码', { exact: true }).fill(password)
   await page.getByRole('button', { name: '登录工作台' }).click()
   await page.getByRole('button', { name: '管理中心', exact: true }).click()
+  // 下文断言请求顺序。减少动效时点击不等待动画，先等概览请求发出再切到用户管理。
+  await expect.poll(() => requests).toContain('/api/v1/admin/overview')
   const nav = page.getByRole('navigation', { name: '管理中心二级导航' })
   await nav.getByRole('button', { name: '用户管理' }).click()
   await expect(nav.getByRole('list', { name: '账号与访问' }).getByRole('button')).toHaveText(['用户管理', '注册码', '会话管理'])

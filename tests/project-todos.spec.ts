@@ -461,11 +461,11 @@ test('project columns support keyboard edits, retries, ordering and archive on a
     const before = await restingAppearance(dropRow)
     const from = (await grip.boundingBox())!
     const target = (await taskRows.last().boundingBox())!
+    const lifted = project.getByRole('listitem').filter({ has: page.locator('.task-title', { hasText: /^验证升级/ }) })
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
     await page.mouse.down()
-    await page.waitForTimeout(350)
+    await expect(lifted).toHaveClass(/is-dragging/)
     await page.mouse.move(from.x + from.width / 2, target.y + target.height / 2, { steps: 12 })
-    const lifted = project.getByRole('listitem').filter({ has: page.locator('.task-title', { hasText: /^验证升级/ }) })
     await expectDragFeedback(dropRow, lifted, before)
     await dropWithoutRebound(page, lifted, 'y')
   }
@@ -561,7 +561,7 @@ test('project columns support keyboard edits, retries, ordering and archive on a
     if (!from || !to) throw new Error('Project columns must be visible')
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
     await page.mouse.down()
-    await page.waitForTimeout(350)
+    await expect(project).toHaveClass(/is-dragging/)
     await page.mouse.move(to.x + from.width / 2, from.y + from.height / 2, { steps: 16 })
     await expectDragFeedback(neighbor, project, before)
     await dropWithoutRebound(page, project, 'x')

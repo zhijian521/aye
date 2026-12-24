@@ -153,6 +153,8 @@ async function openCat(page: Page, labels = menuLabels, layout = centered, notic
     })
   })
   let gaze: [number, number, boolean, number] = [-3, 1, false, 0]
+  // 减少动效时桌宠会停止视线采样，这里等待的正是视线开始跟随。
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/pet.html')
   const cat = page.getByRole('button', { name: 'Aye' })
   await expect(page.locator('.pupils').first()).toHaveAttribute('style', /translate\(-7/)

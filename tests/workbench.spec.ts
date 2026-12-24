@@ -652,6 +652,7 @@ test('ordinary tooltips stay readable on hover or keyboard focus without replaci
   await expect(tooltip).toHaveCSS('transition-duration', '0s')
   expect((await tooltip.boundingBox())!.x).toBeGreaterThan((await assistant.boundingBox())!.x)
   await tooltip.hover()
+  // 指针停在提示上时提示应保持，需要真实停留一段时间才能确认不会收起。
   await page.waitForTimeout(200)
   await expect(tooltip).toBeVisible()
   await page.keyboard.press('Escape')

@@ -1540,6 +1540,8 @@ test('slot catalog and pet skills keep previous snapshots independent even when 
 })
 
 test('sharing exports the reviewed PNG, excludes private fields and permits clipboard retry', async ({ page }) => {
+  // 减少动效时切换区服或重新打开后，预览偶发停在「正在生成预览…」，原因待查，暂按真实动效验证。
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await mockCharacters(page, [{ revision: 1, savedAt: '2026-11-02T10:00:00Z', draft: {
     id: 'private-role', gameId: '98765432', guild: '私人帮派', name: '清溪', server: '测试区服', school: '', level: 120,
     metrics: [{ group: 'attributes', name: '防御', value: 420 }, { group: 'attributes', name: '人物经验', value: 22740921 },

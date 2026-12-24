@@ -467,16 +467,20 @@ test(
 )
 
 test(
-    'a calendar alarm previews safely, snoozes locally and fires only once after reload',
+    'a one-time alarm shows on the calendar, previews safely, snoozes locally and fires only once after reload',
     { tag: ['@reminders', '@reminders.card'] },
     async ({ page }) => {
         await page.goto('/')
-        await nav(page, '日历').click()
+        await nav(page, '闹钟提醒').click()
         await page.getByRole('button', { name: '新增闹钟' }).click()
         const form = page.getByRole('dialog', { name: '新增闹钟' })
         await form.getByLabel('名称', { exact: true }).fill('取快递')
+        // 先填时间再选「仅一次」：默认的 07:30 已过，直接切换会把日期推到明天。
+        await form.getByLabel('时间', { exact: true }).fill('12:15')
+        await form.getByRole('radio', { name: '仅一次' }).press('Space')
         await form.getByRole('button', { name: '保存', exact: true }).click()
-        await page.getByRole('switch', { name: '显示其他提醒' }).press('Space')
+        await nav(page, '日历').click()
+        await page.getByRole('switch', { name: '显示闹钟' }).press('Space')
         await page.locator('.cell-reminder').filter({ hasText: '12:15' }).click()
         await page
             .getByRole('dialog')

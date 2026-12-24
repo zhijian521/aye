@@ -39,7 +39,7 @@
     "reminders.invalidDate": "请选择将来的提醒时间。",
     "reminders.pickDate": "请先选择提醒日期。",
     "reminders.clear": "取消提醒",
-    "reminders.show": "显示其他提醒",
+    "reminders.show": "显示闹钟",
     "reminders.daily": "每日提醒",
     "reminders.savedNoReminder": "内容已保存，但提醒未保存。请重新打开编辑。",
     "reminders.gameStart": "{time} 开始 · 北京时间",

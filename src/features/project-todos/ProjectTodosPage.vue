@@ -1,20 +1,10 @@
 <script setup lang="ts">
 import { dismissMessageLabel, t } from '../../localization'
-import { ArchiveIcon, CloseIcon, PlusIcon } from '../../ui/icons'
+import { ArchiveIcon, PlusIcon } from '../../ui/icons'
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
-import {
-    Button,
-    ConfirmDialog,
-    IconButton,
-    InlineNotice,
-    LoadingState,
-    MessageHost,
-    PageHeading,
-    SearchField,
-    SegmentedControl,
-} from '../../ui'
+import { Button, ConfirmDialog, InlineNotice, LoadingState, MessageHost, PageHeading, SegmentedControl } from '../../ui'
 import TodoCalendar from './calendar/TodoCalendar.vue'
 import HabitPlanner from './habits/HabitPlanner.vue'
 import type { HabitSync } from './habits/habit-sync'
@@ -75,20 +65,16 @@ watch(view, (value) => {
         /* Session state is still available. */
     }
 })
-const search = ref('')
-const searching = computed(() => !!search.value.trim())
 const content = useTemplateRef<HTMLElement>('content')
-const contentView = computed(() => (searching.value ? 'search' : view.value))
-const habitView = computed(() => {
-    const target = contentView.value
-    return target === 'habits' || target === 'today' || target === 'upcoming' ? target : null
-})
+const habitView = computed(() =>
+    view.value === 'habits' || view.value === 'today' || view.value === 'upcoming' ? view.value : null,
+)
 const hasOpenedHabits = ref(habitView.value !== null)
 watch(habitView, (target) => {
     if (target) hasOpenedHabits.value = true
 })
 watch(
-    contentView,
+    view,
     (_current, _previous, cleanup) => {
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
         const animation = content.value?.animate([{ opacity: 0.84 }, { opacity: 1 }], {
@@ -103,12 +89,6 @@ function selectView(value: string) {
     const selected = viewOptions.find((item) => item.value === value)
     if (!selected) return
     view.value = selected.value
-    search.value = ''
-}
-function reselectView(event: Event) {
-    const option = event.target
-    if (searching.value && option instanceof HTMLInputElement && option.type === 'radio' && option.value === view.value)
-        search.value = ''
 }
 const todoCalendar = useTemplateRef('todoCalendar')
 const projectBoard = useTemplateRef('projectBoard')
@@ -130,7 +110,7 @@ if (props.homeTask) {
 }
 const habitPlanner = useTemplateRef('habitPlanner')
 const createLabelKeys = { ...taskCaptureTitleKeys, projects: 'todos.addProject', habits: 'habits.add' } as const
-const showCreate = computed(() => !searching.value && (view.value === 'habits' || (!!api.value && !!board.value)))
+const showCreate = computed(() => view.value === 'habits' || (!!api.value && !!board.value))
 const archiveOpen = ref(false)
 const createDisabled = computed(() => (view.value === 'habits' ? !habitPlanner.value?.canCreate : busy.value))
 const createButton = useTemplateRef('createButton')
@@ -179,17 +159,6 @@ const projectRemovalDescription = computed(() => {
         : t('todos.projectDeleteDescription', { title: target.title })
 })
 const page = useTemplateRef<HTMLElement>('page')
-const toolbar = useTemplateRef<HTMLElement>('toolbar')
-const searchBar = useTemplateRef<HTMLElement>('searchBar')
-
-function focusSearch() {
-    searchBar.value?.querySelector<HTMLInputElement>('input')?.focus()
-}
-
-function clearSearch() {
-    search.value = ''
-    focusSearch()
-}
 const projects = computed(() =>
     visibleProjects.value.filter((project) => !project.archived && project.id !== inboxProjectId),
 )
@@ -201,7 +170,6 @@ const activeDestinations = computed(() => [
 
 watch([props.sync.session, () => props.sync.workspace?.current.value], () => {
     archiveOpen.value = false
-    if (props.sync.workspace) search.value = ''
     editorDialog.value?.reset()
     projectRemovalId.value = undefined
     projectRemovalOpen.value = false
@@ -408,18 +376,16 @@ function focusRestoredTask(projectId: string, taskId: string) {
         return
     }
     if (taskAgenda.value?.focusTask(projectId, taskId) || projectBoard.value?.focusTask(projectId, taskId)) return
-    if (searching.value) focusSearch()
     else focusSelectedView()
 }
 
 function focusCurrentView() {
     if (props.calendar) todoCalendar.value?.focusSelectedDay()
-    else if (searching.value) focusSearch()
     else focusSelectedView()
 }
 
 function focusSelectedView() {
-    toolbar.value?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus()
+    page.value?.querySelector<HTMLInputElement>('.todo-views input[type="radio"]:checked')?.focus()
 }
 
 function focusBoard() {
@@ -435,46 +401,10 @@ function focusBoard() {
             :queue="messages"
             :dismiss-label="dismissMessageLabel"
         />
-        <PageHeading :title="title" :description="calendar ? t('calendar.description') : undefined">
-            <template #actions>
-                <Button
-                    v-if="sync.session.value || sync.localArchive.value"
-                    variant="secondary"
-                    size="sm"
-                    aria-haspopup="dialog"
-                    @click="archiveOpen = true"
-                >
-                    <template #icon><ArchiveIcon class="zj-icon" aria-hidden="true" /></template>
-                    {{ t('todos.archiveButton') }}
-                </Button>
-                <Button
-                    v-if="!calendar"
-                    ref="createButton"
-                    class="todo-create-action"
-                    variant="primary"
-                    size="sm"
-                    aria-haspopup="dialog"
-                    :aria-disabled="createDisabled"
-                    :inert="!showCreate"
-                    @click="createForView"
-                >
-                    <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>
-                    {{ t(createLabelKeys[view]) }}
-                </Button>
-            </template>
-        </PageHeading>
-
-        <LoadingState v-if="!calendar && loading && !board && api" :label="t('todos.loading')" />
-        <InlineNotice v-else-if="loadError" role="alert" tone="warning">
-            {{ displayTodoError(loadError) }}
-            <template #actions
-                ><Button size="sm" @click="load">{{ t('common.reload') }}</Button></template
-            >
-        </InlineNotice>
-
         <TodoCalendar
             v-if="calendar"
             ref="todoCalendar"
+            :title="title"
             :projects="visibleProjects"
             :busy="busy"
             :ready="!!board"
@@ -483,59 +413,64 @@ function focusBoard() {
             :save="saveFromList"
             @add="editorDialog?.showCalendarDay($event)"
             @open-task="(project, task) => editorDialog?.openTask(project, task)"
-        />
+        >
+            <template #notice>
+                <InlineNotice v-if="loadError" role="alert" tone="warning">
+                    {{ displayTodoError(loadError) }}
+                    <template #actions
+                        ><Button size="sm" @click="load">{{ t('common.reload') }}</Button></template
+                    >
+                </InlineNotice>
+            </template>
+        </TodoCalendar>
         <template v-else>
-            <div ref="toolbar" class="todo-toolbar">
-                <SegmentedControl
-                    :model-value="view"
-                    :options="views"
-                    :label="t('todos.view')"
-                    @update:model-value="selectView"
-                    @click="reselectView"
-                    @keydown.space="reselectView"
-                />
-                <div
-                    v-if="board"
-                    ref="searchBar"
-                    class="todo-search"
-                    :class="{ 'has-query': searching }"
-                    @keydown.esc.stop="clearSearch"
-                >
-                    <SearchField
-                        class="todo-search-field"
-                        v-model="search"
-                        :label="t('todos.search')"
-                        :placeholder="t('todos.searchPlaceholder')"
-                        :maxlength="100"
-                    />
-                    <IconButton
-                        v-if="searching"
-                        class="todo-search-clear"
+            <PageHeading class="todo-heading" :title="title">
+                <template #actions>
+                    <Button
+                        v-if="sync.session.value || sync.localArchive.value"
+                        variant="secondary"
                         size="sm"
-                        :label="t('common.clearSearch')"
-                        :title="t('common.clearSearch')"
-                        :icon="CloseIcon"
-                        @click="clearSearch"
+                        aria-haspopup="dialog"
+                        @click="archiveOpen = true"
+                    >
+                        <template #icon><ArchiveIcon class="zj-icon" aria-hidden="true" /></template>
+                        {{ t('todos.archiveButton') }}
+                    </Button>
+                    <SegmentedControl
+                        class="todo-views"
+                        :model-value="view"
+                        :options="views"
+                        :label="t('todos.view')"
+                        @update:model-value="selectView"
                     />
-                </div>
-            </div>
+                    <Button
+                        ref="createButton"
+                        class="todo-create-action"
+                        variant="primary"
+                        size="sm"
+                        aria-haspopup="dialog"
+                        :aria-disabled="createDisabled"
+                        :inert="!showCreate"
+                        @click="createForView"
+                    >
+                        <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>
+                        {{ t(createLabelKeys[view]) }}
+                    </Button>
+                </template>
+            </PageHeading>
+
+            <LoadingState v-if="loading && !board && api" :label="t('todos.loading')" />
+            <InlineNotice v-else-if="loadError" role="alert" tone="warning">
+                {{ displayTodoError(loadError) }}
+                <template #actions
+                    ><Button size="sm" @click="load">{{ t('common.reload') }}</Button></template
+                >
+            </InlineNotice>
+
             <div ref="content" class="todo-view-content">
                 <TaskAgenda
-                    v-if="board && searching"
                     ref="taskAgenda"
-                    key="search"
-                    view="search"
-                    :query="search"
-                    :projects="visibleProjects"
-                    :busy="busy"
-                    :save="saveFromList"
-                    @open-task="(project, task) => editorDialog?.openTask(project, task)"
-                    @delete-task="requestRemoval"
-                    @return-focus="focusSearch"
-                />
-                <TaskAgenda
-                    ref="taskAgenda"
-                    v-else-if="board && (view === 'today' || view === 'inbox' || view === 'upcoming')"
+                    v-if="board && (view === 'today' || view === 'inbox' || view === 'upcoming')"
                     :key="view"
                     :view="view"
                     :projects="visibleProjects"
@@ -571,7 +506,7 @@ function focusBoard() {
             </div>
         </template>
 
-        <TodoArchiveDialog v-model:open="archiveOpen" :sync="sync" :open-external="openExternal" />
+        <TodoArchiveDialog v-if="!calendar" v-model:open="archiveOpen" :sync="sync" :open-external="openExternal" />
         <TodoEditorDialog
             ref="editorDialog"
             :board="board"
@@ -629,7 +564,19 @@ function focusBoard() {
 .project-todos-page:focus {
     outline: none;
 }
-/* Reserve the standard button's space during search without changing its padding or width. */
+/* 标题只占实际宽度，把剩余空间留给同一行的归档、视图切换和新增按钮。 */
+.todo-heading :deep(.heading-copy) {
+    flex: 1 1 auto;
+}
+/* 标题只占实际宽度，把剩余空间留给同一行的归档、视图切换和新增按钮。 */
+.todo-heading :deep(.heading-copy) {
+    flex: 1 1 auto;
+}
+/* 标题只占实际宽度，把剩余空间留给同一行的归档、视图切换和新增按钮。 */
+.todo-heading :deep(.heading-copy) {
+    flex: 1 1 auto;
+}
+/* Reserve the create button's space without changing its padding or width until the board is available. */
 .todo-create-action[inert] {
     visibility: hidden;
 }
@@ -640,34 +587,5 @@ function focusBoard() {
     gap: 12px;
     min-block-size: 0;
     min-inline-size: 0;
-}
-.todo-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px 12px;
-    margin-block-end: calc(var(--zj-space-xl) - var(--zj-page-gap));
-}
-.todo-search {
-    position: relative;
-    flex: 0 0 min(100%, 14rem);
-    min-inline-size: 0;
-}
-/* Keep the field width and right edge fixed when the clear affordance appears. */
-.todo-search.has-query > .todo-search-field {
-    padding-inline-end: 34px;
-}
-.todo-search > button.todo-search-clear {
-    position: absolute;
-    inset-block-start: 50%;
-    inset-inline-end: 4px;
-    transform: translateY(-50%);
-}
-.todo-search-clear {
-    --zj-icon-size: 13px;
-}
-.todo-search :deep(input::-webkit-search-cancel-button) {
-    appearance: none;
 }
 </style>

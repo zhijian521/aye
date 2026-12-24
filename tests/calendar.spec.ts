@@ -463,7 +463,7 @@ test('calendar previews signed-in completion and rolls back when rejected', asyn
 })
 
 test(
-    'wide calendar offers an inline quick-add on adjacent dates without moving the toolbar',
+    'wide calendar keeps its controls in the title row and offers an inline quick-add on adjacent dates',
     { tag: '@todos.editor' },
     async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 900 })
@@ -471,36 +471,32 @@ test(
         await page.goto('/')
         await page.getByRole('button', { name: '日历', exact: true }).click()
         const calendar = page.getByRole('region', { name: '个人日历' })
-        const toolbar = calendar.locator('.calendar-toolbar')
-        const periodArrows = toolbar.locator('.period-stepper')
-        await expect(toolbar.getByRole('button')).toHaveCount(4)
-        await expect(toolbar.getByRole('button', { name: '新增闹钟' })).toBeVisible()
+        const toolbar = calendar.locator('.page-heading .heading-actions')
+        await expect(toolbar.getByRole('button')).toHaveCount(3)
         await expect(toolbar.getByRole('button', { name: '今天', exact: true })).toBeVisible()
-        await expect(periodArrows.getByRole('button')).toHaveCount(3)
-        expect(await periodArrows.evaluate((node) => getComputedStyle(node, '::before').content)).toBe('none')
         const panel = calendar.locator('.calendar-board')
         const nav = page.getByRole('navigation', { name: '工作台二级导航' })
         await expect(nav.getByRole('button')).toHaveText(['首页', '日历', '待办清单', '笔记文档', '闹钟提醒'])
         expect((await panel.boundingBox())!.width).toBeCloseTo((await calendar.boundingBox())!.width, 0)
-        const views = calendar.getByRole('radiogroup', { name: '日历视图' })
-        const viewBox = (await views.boundingBox())!
-        const heading = (await calendar.getByRole('heading', { name: '2026年12月' }).boundingBox())!
+        // 标题行从左到右依次是日期和「今天」、显示闹钟、月周切换、左右切换，并且与标题同行。
         const summary = calendar.locator('.period-summary')
+        const controls = [
+            summary,
+            calendar.getByRole('switch', { name: '显示闹钟' }),
+            calendar.getByRole('radiogroup', { name: '日历视图' }),
+            calendar.getByRole('button', { name: '上个月' }),
+            calendar.getByRole('button', { name: '下个月' }),
+        ]
+        const lefts = await Promise.all(controls.map((control) => control.boundingBox().then((box) => box!.x)))
+        expect(lefts).toEqual([...lefts].sort((a, b) => a - b))
+        const title = (await calendar.getByRole('heading', { level: 1 }).boundingBox())!
         const summaryBox = (await summary.boundingBox())!
-        const periodBox = (await calendar.locator('.period-controls').boundingBox())!
-        expect(heading.x).toBeGreaterThan(summaryBox.x)
-        expect(
-            Math.abs(
-                summaryBox.x + summaryBox.width / 2 - (viewBox.x + viewBox.width + periodBox.x + periodBox.width) / 2,
-            ),
-        ).toBeLessThan(8)
+        expect(Math.abs(summaryBox.y + summaryBox.height / 2 - (title.y + title.height / 2))).toBeLessThan(2)
         const next = (await calendar.getByRole('button', { name: '下个月' }).boundingBox())!
         expect(next.x + next.width).toBeCloseTo((await panel.boundingBox())!.x + (await panel.boundingBox())!.width, 0)
         await calendar.getByRole('radio', { name: '周', exact: true }).press('Space')
         const weekSummary = (await summary.boundingBox())!
-        const weekControls = (await calendar.locator('.period-controls').boundingBox())!
         expect(weekSummary.width).toBeGreaterThan(0)
-        expect(weekControls.width).toBeGreaterThan(0)
         expect(await calendar.getByRole('button', { name: '下一周' }).boundingBox()).toEqual(next)
         await calendar.getByRole('radio', { name: '月', exact: true }).press('Space')
         const day = calendar.locator('[data-day="2027-01-01"]')

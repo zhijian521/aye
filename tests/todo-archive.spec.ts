@@ -149,6 +149,8 @@ test(
         )
         await dialog.press('Escape')
         await page.locator('.page-heading').getByRole('button', { name: '归档', exact: true }).click()
+        // 鼠标停在「归档」按钮上时，弹窗盖上来会悬停到图表的某个点上，说明文字随之改变。
+        await page.mouse.move(0, 0)
         await expect(dialog.getByText('每点最多 3 条')).toBeVisible()
         await expect(dialog.getByRole('listitem').filter({ hasText: '其他' })).toContainText('10')
         await expect(dialog.getByRole('button', { name: '2025-12 · 1' })).toBeVisible()
@@ -328,12 +330,10 @@ test(
         await dialog.getByRole('button', { name: '关闭弹窗' }).press('Enter')
         await completed.press('Enter')
         await expect(activeRow).toBeVisible()
+        // 归档入口只在待办清单的标题行，日历不再提供。
         await page.getByRole('button', { name: '日历', exact: true }).press('Enter')
-        const calendarArchive = page.locator('.page-heading').getByRole('button', { name: '归档', exact: true })
-        await calendarArchive.press('Enter')
-        await expect(dialog).toBeVisible()
-        await dialog.getByRole('button', { name: '关闭弹窗' }).press('Enter')
-        await expect(calendarArchive).toBeFocused()
+        await expect(page.locator('.page-heading').getByRole('button', { name: '归档', exact: true })).toHaveCount(0)
+        await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
     },
 )
 
@@ -525,7 +525,7 @@ test(
         await dialog.getByRole('button', { name: '离线档案' }).click()
         await expect(dialog.getByText('访客记录')).toBeVisible()
         await page.reload()
-        await page.getByRole('button', { name: '日历', exact: true }).click()
+        await page.getByRole('button', { name: '待办清单', exact: true }).click()
         await open.click()
         await dialog.getByRole('button', { name: '离线档案' }).click()
         await expect(dialog.getByText('访客记录')).toBeVisible()

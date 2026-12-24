@@ -78,7 +78,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test(
-    'todo view controls and compact search reflow without shifting between views',
+    'todo view controls share the title row and keep their place between views',
     { tag: '@todos.board' },
     async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -88,17 +88,14 @@ test(
         const workspace = page.getByRole('region', { name: '待办清单', exact: true })
         const header = workspace.locator('.page-heading')
         const headingCopy = header.locator('.heading-copy')
-        const search = workspace.getByRole('searchbox', { name: '搜索待办' })
         const views = workspace.getByRole('radiogroup', { name: '清单视图' })
-        const searchField = workspace.locator('.todo-search-field')
         const newProject = header.getByRole('button', { name: '新建项目', exact: true })
         const action = header.locator('.todo-create-action')
-        const geometry = () =>
-            Promise.all([header, headingCopy, searchField, views, action].map((locator) => locator.boundingBox()))
+        const geometry = () => Promise.all([header, headingCopy, views, action].map((locator) => locator.boundingBox()))
         const contentGap = () =>
             workspace.locator('.empty-state').evaluate((element) => {
-                const toolbar = element.closest('.project-todos-page')!.querySelector('.todo-toolbar')!
-                return element.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom
+                const heading = element.closest('.project-todos-page')!.querySelector('.page-heading')!
+                return element.getBoundingClientRect().top - heading.getBoundingClientRect().bottom
             })
         await expect(newProject).toBeVisible()
         await page.evaluate(() => document.fonts.ready.then(() => undefined))
@@ -116,16 +113,15 @@ test(
             })
             expect(addedWidth).toBeCloseTo(0, 1)
             const projectGeometry = await geometry()
-            const [headingRect, , searchRect, viewsRect] = projectGeometry
-            if (!headingRect || !searchRect || !viewsRect) throw new Error('Missing shared controls')
+            const [headingRect, copyRect, viewsRect, actionRect] = projectGeometry
+            if (!headingRect || !copyRect || !viewsRect || !actionRect) throw new Error('Missing shared controls')
+            // 视图切换在标题右侧、新增按钮在最右，三者同一行，最窄的窗口也不换行。
             expect(headingRect.height).toBe(34)
-            const toolbar = await workspace.locator('.todo-toolbar').boundingBox()
-            expect(toolbar!.y - headingRect.y - headingRect.height).toBe(8)
-            expect(searchRect.width).toBeLessThanOrEqual(224)
-            expect(searchRect.x).toBeGreaterThan(viewsRect.x + viewsRect.width)
-            expect(Math.abs(searchRect.y + searchRect.height / 2 - (viewsRect.y + viewsRect.height / 2))).toBeLessThan(
-                1,
-            )
+            expect(viewsRect.x).toBeGreaterThan(copyRect.x + copyRect.width)
+            expect(actionRect.x).toBeGreaterThan(viewsRect.x + viewsRect.width)
+            const middle = headingRect.y + headingRect.height / 2
+            for (const rect of [viewsRect, actionRect])
+                expect(Math.abs(rect.y + rect.height / 2 - middle)).toBeLessThan(1)
             const projects = views.getByRole('radio', { name: '项目', exact: true })
             await projects.focus()
             for (const [name, actionName, emptyTitle] of [
@@ -140,39 +136,22 @@ test(
                 await expect(option).toBeFocused()
                 await expect(option).toBeChecked()
                 await expect(workspace.locator('.empty-state')).toHaveText(emptyTitle)
-                await expect.poll(contentGap).toBeGreaterThanOrEqual(20)
+                await expect.poll(contentGap).toBeGreaterThanOrEqual(8)
                 await expect(header.getByRole('button')).toHaveCount(1)
                 await expect(header.getByRole('button', { name: actionName, exact: true })).toBeEnabled()
                 await expect
                     .poll(geometry, { message: `Shared layout at ${width}px after switching to ${name}` })
                     .toEqual(projectGeometry)
             }
-            await search.fill('不存在的标题')
-            await expect(workspace.locator('.empty-state')).toHaveText('无匹配结果')
-            await expect.poll(contentGap).toBeGreaterThanOrEqual(20)
-            await expect(workspace.getByRole('button', { name: '清除搜索' })).toBeVisible()
-            await expect(header.getByRole('button')).toHaveCount(0)
-            await action.evaluate((button) => button.focus())
-            await expect(search).toBeFocused()
-            await expect.poll(geometry).toEqual(projectGeometry)
-            await search.press('Escape')
-            await expect(search).toHaveValue('')
-            await expect(search).toBeFocused()
         }
-        await search.fill('没有匹配的任务')
         await views.getByText('今天', { exact: true }).click()
         const today = views.getByRole('radio', { name: '今天', exact: true })
         await expect(today).toBeChecked()
-        await expect(search).toHaveValue('')
         await workspace.getByRole('button', { name: '新增待办', exact: true }).press('Enter')
         const capture = workspace.getByRole('textbox', { name: '任务标题' })
         await expect(capture).toBeFocused()
         await capture.press('Escape')
         await expect(header.getByRole('button', { name: '新增待办', exact: true })).toBeFocused()
-        await search.fill('再搜索一次')
-        await today.press('Space')
-        await expect(search).toHaveValue('')
-        await expect(today).toBeFocused()
     },
 )
 
@@ -186,11 +165,11 @@ test(
         await expect(page.getByText('暂无项目', { exact: true })).toBeVisible()
         const views = page.getByRole('radiogroup', { name: '清单视图' })
         const content = page.locator('.todo-view-content')
-        const toolbar = page.locator('.todo-toolbar')
+        const toolbar = page.locator('.todo-views')
         const top = (await toolbar.boundingBox())!.y
         const [first, second] = await content.evaluate(async (panel) => {
             const select = (view: string) =>
-                document.querySelector<HTMLInputElement>(`.todo-toolbar input[value="${view}"]`)!.click()
+                document.querySelector<HTMLInputElement>(`.todo-views input[value="${view}"]`)!.click()
             select('today')
             await Promise.resolve() // Vue patches the incoming content before the post-flush animation.
             const [previous] = panel.getAnimations()
@@ -311,11 +290,6 @@ test(
             await expect(items.first()).toBeVisible()
             await expect.poll(() => columns(items)).toBeGreaterThanOrEqual(2)
         }
-        await workspace.getByRole('searchbox', { name: '搜索待办' }).fill('卡片任务')
-        const matches = workspace.getByRole('region', { name: '匹配的任务' }).getByRole('listitem')
-        await expect(matches).toHaveCount(6)
-        await expect.poll(() => columns(matches)).toBeGreaterThanOrEqual(2)
-        await workspace.getByRole('button', { name: '清除搜索' }).press('Enter')
         await select('项目')
         const track = workspace.getByRole('region', { name: '项目列表' })
         const projects = track.getByRole('article')
@@ -1670,7 +1644,7 @@ test(
 )
 
 test(
-    'keeps independent capture drafts, finds future tasks and restores a deleted task',
+    'keeps independent capture drafts, shows future tasks and restores a deleted task',
     { tag: ['@todo-agenda', '@todos.editor'] },
     async ({ page }) => {
         await page.addInitScript(() => localStorage.setItem('aye.project-todos.view', 'today'))
@@ -1718,9 +1692,6 @@ test(
                 .getByRole('region', { name: '2026-12-12' })
                 .getByRole('button', { name: '安排浏览器验收', exact: true }),
         ).toBeVisible()
-        const search = page.getByRole('searchbox', { name: '搜索待办' })
-        await search.fill('窄窗关键')
-        await expect(task).toBeVisible()
         await task.click()
         await editor.getByRole('button', { name: '删除待办' }).click()
         await expect(page.getByRole('dialog', { name: '删除待办' }).getByRole('button', { name: '取消' })).toBeFocused()
@@ -1734,17 +1705,14 @@ test(
         await editor.getByRole('button', { name: '删除待办' }).press('Enter')
         await page.getByRole('dialog', { name: '删除待办' }).getByRole('button', { name: '确认删除' }).press('Enter')
         await expect(undo).toBeFocused()
-        await search.fill('不会匹配任何任务')
         await undo.press('Enter')
-        await expect(search).toBeFocused()
-        await expect(task).toHaveCount(0)
+        await expect(task).toBeFocused()
         await expect(
             page
                 .locator('.message-item')
                 .getByRole('button', { name: '关闭提示：已恢复「安排浏览器验收」', exact: true })
                 .last(),
         ).toBeVisible()
-        await page.getByRole('button', { name: '清除搜索' }).click()
         await expect(upcoming).toBeChecked()
         await expect(
             page
@@ -1905,11 +1873,7 @@ test(
         }
         await page.getByRole('radio', { name: '今天', exact: true }).press('Space')
         await page.getByRole('radio', { name: '项目', exact: true }).press('Space')
-        const search = page.getByRole('searchbox', { name: '搜索待办' })
-        await search.fill('草稿')
         await expect(capture).toBeHidden()
-        await page.getByRole('button', { name: '清除搜索' }).press('Enter')
-        await expect(search).toBeFocused()
         await addButtons[0].press('Enter')
         await expect(input).toHaveValue('草稿 1')
         await input.press('Escape')
@@ -2300,12 +2264,12 @@ test(
             await expect(edited).toHaveCount(0)
             await expect.poll(() => writes.at(-1)?.command.type).toBe('task.delete')
             await expect(page.getByRole('button', { name: '撤销删除', exact: true })).toHaveCount(0)
-            await page.getByRole('searchbox', { name: '搜索待办' }).focus()
+            await page.getByRole('radio', { name: '今天', exact: true }).focus()
         } finally {
             response.resolve(true)
         }
         await expect(page.getByRole('button', { name: '撤销删除', exact: true })).toBeVisible()
-        await expect(page.getByRole('searchbox', { name: '搜索待办' })).toBeFocused()
+        await expect(page.getByRole('radio', { name: '今天', exact: true })).toBeFocused()
         await column.getByRole('button', { name: '项目操作：新项目' }).press('Enter')
         await column.getByRole('button', { name: '删除项目', exact: true }).press('Enter')
         response = hold()

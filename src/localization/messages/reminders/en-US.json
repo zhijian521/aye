@@ -39,7 +39,7 @@
     "reminders.invalidDate": "Choose a future time.",
     "reminders.pickDate": "Choose a reminder date first.",
     "reminders.clear": "Remove reminder",
-    "reminders.show": "Show other reminders",
+    "reminders.show": "Show alarms",
     "reminders.daily": "Daily reminder",
     "reminders.savedNoReminder": "Saved without the reminder. Reopen to set it.",
     "reminders.gameStart": "Starts at {time} Beijing time",

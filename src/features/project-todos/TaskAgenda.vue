@@ -21,8 +21,7 @@ import {
 } from './task-planning'
 
 const props = defineProps<{
-    view: 'today' | 'inbox' | 'upcoming' | 'search'
-    query?: string
+    view: 'today' | 'inbox' | 'upcoming'
     projects: TodoProject[]
     busy: boolean
     save: (command: ProjectTodoCommand, successText?: string) => Promise<string>
@@ -42,19 +41,13 @@ const sections = computed(() => {
     const scheduled: AgendaRow[] = []
     const inbox: AgendaRow[] = []
     const completed: AgendaRow[] = []
-    const matches: AgendaRow[] = []
     const upcoming = new Map<string, AgendaRow[]>()
     const limit = localDateAfter(7, now.value)
-    const query = props.query?.trim().toLocaleLowerCase()
     for (const project of props.projects) {
-        if ((project.archived && props.view !== 'search') || (props.view === 'inbox' && project.id !== inboxProjectId))
-            continue
+        if (project.archived || (props.view === 'inbox' && project.id !== inboxProjectId)) continue
         for (const task of project.tasks) {
             const row = { project, task, progress: planProgress(task) }
-            if (props.view === 'search') {
-                if (query && [task.title, task.description].some((value) => value.toLocaleLowerCase().includes(query)))
-                    matches.push(row)
-            } else if (props.view === 'inbox') {
+            if (props.view === 'inbox') {
                 if (task.completed) completed.push(row)
                 else inbox.push(row)
             } else if (!task.completed && props.view === 'upcoming') {
@@ -71,8 +64,6 @@ const sections = computed(() => {
             }
         }
     }
-    if (props.view === 'search')
-        return matches.length ? [{ id: 'matches', label: t('todos.matches'), rows: matches }] : []
     if (props.view === 'upcoming')
         return [...upcoming.entries()]
             .sort(([a], [b]) => a.localeCompare(b))
@@ -95,7 +86,6 @@ const emptyTitleKeys = {
     today: 'todos.emptyToday',
     inbox: 'todos.empty',
     upcoming: 'todos.emptyUpcoming',
-    search: 'todos.emptySearch',
 } as const
 
 function taskKey(project: TodoProject, task: ProjectTask) {

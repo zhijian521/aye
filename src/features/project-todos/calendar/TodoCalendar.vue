@@ -8,7 +8,16 @@ import { AlarmClockIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '../
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../../contracts/project-todos'
-import { Button, Switch, Dialog, IconButton, MessageHost, SegmentedControl, SurfacePanel } from '../../../ui'
+import {
+    Button,
+    Dialog,
+    IconButton,
+    MessageHost,
+    PageHeading,
+    SegmentedControl,
+    SurfacePanel,
+    Switch,
+} from '../../../ui'
 import type { MessageQueue } from '../../../ui'
 import { localDate, rescheduleTaskCommand } from '../task-planning'
 import CalendarDateDropTarget from './CalendarDateDropTarget.vue'
@@ -27,6 +36,7 @@ import {
 import type { CalendarEntry, CalendarView } from './calendar-model'
 
 const props = defineProps<{
+    title: string
     projects: readonly TodoProject[]
     busy: boolean
     ready: boolean
@@ -341,30 +351,20 @@ function manageReminder(id: string) {
             @pointerdown.capture="cancelKeyboardMove"
         >
             <span class="calendar-announcement" role="status">{{ moveAnnouncement }}</span>
-            <header class="calendar-toolbar">
-                <div class="period-controls">
+            <!-- 标题行：从左到右是日期和「今天」、显示闹钟、月周切换、左右切换。 -->
+            <PageHeading class="calendar-heading" :title="title" :description="t('calendar.description')">
+                <template #actions>
+                    <div class="period-summary">
+                        <h2 aria-live="polite" class="calendar-period" :title="periodLabel">{{ periodLabel }}</h2>
+                        <Button size="sm" variant="ghost" @click="selectToday">{{ t('todos.today') }}</Button>
+                    </div>
+                    <Switch v-if="reminders" v-model="showReminders" :label="t('reminders.show')" />
                     <SegmentedControl
                         class="calendar-views"
                         :model-value="view"
                         :options="views"
                         :label="t('calendar.view')"
                         @update:model-value="setView"
-                    />
-                    <div class="period-summary">
-                        <h2 aria-live="polite" class="calendar-period" :title="periodLabel">{{ periodLabel }}</h2>
-                        <Button size="sm" variant="ghost" @click="selectToday">{{ t('todos.today') }}</Button>
-                    </div>
-                </div>
-                <div class="period-stepper">
-                    <Switch v-if="reminders" v-model="showReminders" :label="t('reminders.show')" />
-                    <IconButton
-                        v-if="reminders"
-                        size="sm"
-                        :icon="AlarmClockIcon"
-                        :disabled="selected < today"
-                        :label="t('fantasy.alarms.add')"
-                        :title="t('fantasy.alarms.add')"
-                        @click="reminders.create(selected)"
                     />
                     <IconButton
                         size="sm"
@@ -380,8 +380,9 @@ function manageReminder(id: string) {
                         :label="view === 'month' ? t('calendar.nextMonth') : t('calendar.nextWeek')"
                         @click="shiftPeriod(1)"
                     />
-                </div>
-            </header>
+                </template>
+            </PageHeading>
+            <slot name="notice"></slot>
 
             <SurfacePanel
                 variant="raised"
@@ -557,44 +558,29 @@ function manageReminder(id: string) {
     clip-path: inset(50%);
     white-space: nowrap;
 }
-.period-controls,
-.period-stepper {
-    display: flex;
-    align-items: center;
+/* 标题只占实际宽度，日期和控制按钮尽量留在同一行。 */
+.calendar-heading :deep(.heading-copy) {
+    flex: 1 1 auto;
 }
-.calendar-toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 8px 14px;
+/* 标题只占实际宽度，日期和控制按钮尽量留在同一行。 */
+.calendar-heading :deep(.heading-copy) {
+    flex: 1 1 auto;
 }
-.period-controls {
-    min-inline-size: 0;
-    gap: 4px 8px;
-}
-.period-controls > :not(.period-summary) {
-    flex: none;
+/* 标题只占实际宽度，日期和控制按钮尽量留在同一行。 */
+.calendar-heading :deep(.heading-copy) {
+    flex: 1 1 auto;
 }
 .period-summary {
     display: flex;
-    flex: 1;
     align-items: center;
-    justify-content: center;
     gap: 8px;
     min-inline-size: 0;
 }
-.calendar-views {
-    margin-inline-end: 4px;
-}
-.period-stepper {
-    justify-self: end;
-    gap: 6px;
-}
-.calendar-toolbar :deep(.zj-button.is-ghost) {
+.period-summary :deep(.zj-button.is-ghost) {
     --_button-hover: var(--calendar-hover);
     --_button-press: var(--calendar-pressed);
 }
-.calendar-toolbar :deep(.zj-button.is-ghost:active:not(:disabled, [aria-disabled])) {
+.period-summary :deep(.zj-button.is-ghost:active:not(:disabled, [aria-disabled])) {
     translate: none;
 }
 .calendar-period {
@@ -855,15 +841,6 @@ function manageReminder(id: string) {
     color: var(--zj-ui-muted);
 }
 @container todo-calendar (max-width: 26rem) {
-    .calendar-toolbar {
-        gap: 8px;
-    }
-    .period-controls {
-        gap: 4px;
-    }
-    .calendar-views {
-        margin-inline-end: 0;
-    }
     .calendar-cell {
         min-block-size: 56px;
         padding-inline: 2px;
@@ -888,11 +865,6 @@ function manageReminder(id: string) {
     }
     .cell-add ~ .cell-count {
         max-inline-size: calc(100% - 18px);
-    }
-}
-@container todo-calendar (max-width: 22rem) {
-    .calendar-toolbar {
-        grid-template-columns: minmax(0, 1fr);
     }
 }
 @media (prefers-reduced-motion: no-preference) {

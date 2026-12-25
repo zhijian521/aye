@@ -37,7 +37,7 @@
 - 入口 · [src/features/workbench/QuickComposer.vue](../../src/features/workbench/QuickComposer.vue) · [src/features/workbench/QuickInputDialog.vue](../../src/features/workbench/QuickInputDialog.vue) · [src/features/workbench/useQuickComposer.ts](../../src/features/workbench/useQuickComposer.ts) · [src/features/workbench/engines/](../../src/features/workbench/engines)
 - 快测 · `@home.composer`
 - 指定模块验证 · `web:home.composer`
-- 关联模块 · shell、agent.chat、agent.project、settings.search、home-tasks、home-notes、bookmarks
+- 关联模块 · shell、agent.chat、agent.assistant、agent.project、settings.search、home-tasks、home-notes、bookmarks
 - 覆盖桌面 F1、焦点恢复、跨页本机搜索、引擎和草稿转交。修改目标页面时加测对应业务。
 
 ## home.shortcuts · 快捷入口
@@ -96,12 +96,12 @@
 ## todos · 待办清单与项目
 
 - [docs/modules/todos.md#验收](todos.md#验收) · [docs/standards/local-first.md#本机保存与归档](../standards/local-first.md#本机保存与归档)
-- 入口 · [src/features/project-todos/](../../src/features/project-todos)
+- 入口 · [src/features/project-todos/](../../src/features/project-todos) · [src/features/project-todos/todo-queries.ts](../../src/features/project-todos/todo-queries.ts) · [src/features/project-todos/todo-actions.ts](../../src/features/project-todos/todo-actions.ts)
 - 快测 · [tests/project-todos.spec.ts](../../tests/project-todos.spec.ts) · [tests/project-todo-contract.spec.ts](../../tests/project-todo-contract.spec.ts) · `@todos`
 - 逻辑快测 · `npm run test:logic -- todos`（只运行 `@logic` 用例，不启动浏览器）
 - 指定模块验证 · `web:todos`、`web:calendar`、`web:home-tasks`、`logic:todos`
 - 关联模块 · calendar、home-tasks、todo-agenda
-- 共用操作联测日历和首页，契约联测服务端。
+- 共用操作联测日历和首页，契约联测服务端。工作台查询验证空间、撤权和字段范围。
 
 ## todos.board · 项目看板
 
@@ -235,7 +235,7 @@
 - 快测 · [tests/agent.spec.ts](../../tests/agent.spec.ts) · `@agent`
 - 指定模块验证 · `web:agent`
 - 关联模块 · shell、home.composer
-- 全局路由联测三种模式。涉及进程或凭据时加 Windows 验证。
+- 全局路由联测对话、工作台与工程。涉及进程或凭据时加 Windows 验证。
 
 ## agent.sidebar · 侧栏与会话列表
 
@@ -262,15 +262,16 @@
 - 快测 · `@agent.chat`
 - 指定模块验证 · `web:agent.chat`
 - 关联模块 · agent.assistant
-- 切换账号、站点、助手时检查并发、停止和迟到响应。
+- 切换账号、站点、工作台时检查并发、停止和迟到响应。
 
-## agent.assistant · 个人助手会话
+## agent.assistant · 内置工作台会话
 
-- [docs/modules/agent.md#切换时发生什么](agent.md#切换时发生什么)
-- 入口 · [src/features/agent/chat.ts](../../src/features/agent/chat.ts)
+- [docs/modules/agent.md#工作台工具](agent.md#工作台工具)
+- 入口 · [src/features/agent/chat.ts](../../src/features/agent/chat.ts) · [src/features/agent/workbench.ts](../../src/features/agent/workbench.ts) · [src/features/agent/WorkbenchReview.vue](../../src/features/agent/WorkbenchReview.vue) · [src/app/workbench-tools.ts](../../src/app/workbench-tools.ts) · [src/contracts/workbench-tools.ts](../../src/contracts/workbench-tools.ts) · [src-tauri/src/agent/chat/workbench.rs](../../src-tauri/src/agent/chat/workbench.rs)
 - 快测 · `@agent.assistant`
-- 指定模块验证 · `web:agent.assistant`、`web:agent.chat`
-- 助手与普通对话区分历史和草稿，业务数据工具尚未接入。
+- 指定模块验证 · `web:agent.assistant`、`web:agent.chat`、`web:agent.project`、`web:agent.permission`、`web:notes.editor`、`web:todos`、`windows`
+- 关联模块 · todos、notes.editor、agent.project
+- 核对工作台工具、MCP、草稿、授权、撤销、重试和结果。
 
 ## agent.composer · 输入框、模型和附件
 
@@ -279,7 +280,7 @@
 - 快测 · `@agent.composer` · `@agent.model`
 - 指定模块验证 · `web:agent.composer`
 - 关联模块 · agent.chat、agent.assistant、agent.project
-- 覆盖三种模式的草稿、模型、推理、附件与发送。修改审批规则时加测原生权限。
+- 覆盖对话、工作台与工程的草稿、模型、推理、附件与发送。修改审批规则时加测原生权限。
 
 ## agent.model · 模型与推理强度
 
@@ -311,7 +312,7 @@
 ## agent.tools · 工程工具与隔离验证
 
 - [docs/modules/agent.md#审批与验证](agent.md#审批与验证)
-- 入口 · [src-tauri/src/agent/chat/engine/native.rs](../../src-tauri/src/agent/chat/engine/native.rs) · [src-tauri/src/agent/projects/work/overview.rs](../../src-tauri/src/agent/projects/work/overview.rs) · [src-tauri/src/agent/projects/work/runner.rs](../../src-tauri/src/agent/projects/work/runner.rs) · [src-tauri/src/agent/projects/work/runner/](../../src-tauri/src/agent/projects/work/runner)
+- 入口 · [src-tauri/src/agent/projects/work/overview.rs](../../src-tauri/src/agent/projects/work/overview.rs) · [src-tauri/src/agent/projects/work/runner.rs](../../src-tauri/src/agent/projects/work/runner.rs) · [src-tauri/src/agent/projects/work/runner/](../../src-tauri/src/agent/projects/work/runner)
 - 快测 · `@agent.tools`
 - 指定模块验证 · `web:agent`、`windows`
 - 关联模块 · agent.project
@@ -335,14 +336,14 @@
 - 关联模块 · agent.chat、agent.project、agent.assistant
 - 核对默认模型、DPAPI、加密密钥恢复与账号隔离，云端接口联测服务端。
 
-## agent.engine · 引擎选择与检测
+## agent.engine · 引擎安装与检测
 
 - [docs/modules/agent.md#引擎与桥接](agent.md#引擎与桥接)
-- 入口 · [src/features/agent/AgentRouting.vue](../../src/features/agent/AgentRouting.vue) · [src/features/agent/project-engines.ts](../../src/features/agent/project-engines.ts)
+- 入口 · [src/features/agent/project-engines.ts](../../src/features/agent/project-engines.ts) · [src-tauri/src/agent/opencode.rs](../../src-tauri/src/agent/opencode.rs) · [src-tauri/src/agent/opencode/](../../src-tauri/src/agent/opencode)
 - 快测 · `@agent.engine`
 - 指定模块验证 · `web:agent`、`windows`
 - 关联模块 · agent.chat、agent.project、agent.assistant
-- 切换后核对三种模式的下一轮。安装及进程变更在 Windows 验证。
+- 核对对话、工作台与工程的就绪状态。安装及进程变更在 Windows 验证。
 
 ## agent.storage · 本机会话与凭据存储
 

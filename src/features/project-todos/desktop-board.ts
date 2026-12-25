@@ -55,6 +55,28 @@ export function createDesktopBoard(workspace: Workspace) {
     const list = async (query: TodoArchiveQuery) => workspace.run<TodoArchivePage>('history', { query }, await ready())
     const stats = async () => workspace.run<TodoArchiveStats>('stats', {}, await ready())
     const detail = async (id: string) => workspace.run<ProjectTask>('detail', { id }, await ready())
+    async function saveInSpace(
+        space: Space,
+        revision: number,
+        command: Parameters<ProjectTodosApi['save']>[1],
+        operation: string,
+        valid: () => boolean,
+    ) {
+        const board = await workspace.run<ProjectBoard>('board', {}, space)
+        const previous = board.revision
+        const result = saveLocalProjectBoard(board, revision, command, false)
+        if (!valid()) throw new Error(t('todos.sessionChanged'))
+        if (previous !== board.revision) {
+            try {
+                await workspace.run('save', { board, expected: previous, command, operation }, space)
+                modified()
+            } catch (error) {
+                if ((error as { code?: string })?.code !== 'conflict') throw error
+                return { status: 'conflict' as const, board: await workspace.run<ProjectBoard>('board', {}, space) }
+            }
+        }
+        return result
+    }
     const api: ProjectTodosApi = {
         async load() {
             const space = await ready()
@@ -62,25 +84,8 @@ export function createDesktopBoard(workspace: Workspace) {
             return workspace.run<ProjectBoard>('board', {}, space)
         },
         async save(revision, command) {
-            const space = await ready()
-            const board = await workspace.run<ProjectBoard>('board', {}, space)
-            const previous = board.revision
-            const result = saveLocalProjectBoard(board, revision, command, false)
-            if (previous !== board.revision) {
-                try {
-                    await workspace.run(
-                        'save',
-                        { board, expected: previous, command, operation: crypto.randomUUID() },
-                        space,
-                    )
-                    modified()
-                } catch (error) {
-                    if ((error as { code?: string })?.code !== 'conflict') throw error
-                    return { status: 'conflict', board: await workspace.run<ProjectBoard>('board', {}, space) }
-                }
-            }
-            return result
+            return saveInSpace(await ready(), revision, command, crypto.randomUUID(), () => true)
         },
     }
-    return { api, signIn, ready, list, stats, detail, archive, restore, checkDate }
+    return { api, saveInSpace, signIn, ready, list, stats, detail, archive, restore, checkDate }
 }

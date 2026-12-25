@@ -8,7 +8,6 @@ export interface AgentProject {
 }
 
 export interface ProjectCatalog {
-    engine?: ProjectEngine
     projects: AgentProject[]
     services: { id: string; name: string; enabled: boolean }[]
 }
@@ -24,8 +23,6 @@ export type ProjectSnapshot =
 
 export type ProjectAction = { type: 'setService'; serviceId: string | null } | { type: 'forget' | 'pin' | 'unpin' }
 
-export const projectEngines = { codex: 'Codex', opencode: 'OpenCode' } as const
-export type ProjectEngine = keyof typeof projectEngines
 export type ProjectAccess = 'selected' | 'read' | 'develop'
 export type WorkActivity = {
     tool:
@@ -47,7 +44,7 @@ export type WorkActivity = {
 export type ProjectPermission = 'ask' | 'agent' | 'full' | 'native'
 export type NativeItem = {
     id: string
-    kind: 'agentMessage' | 'commandExecution' | 'fileChange' | 'plan'
+    kind: 'agentMessage' | 'commandExecution' | 'inspection' | 'fileChange' | 'plan'
     title: string
     output: string
     status: string
@@ -96,7 +93,6 @@ export type WorkFailure =
     | 'nativeProvider'
 
 export interface WorkInput {
-    engine?: ProjectEngine
     projectId: string
     objective: string
     enqueue?: boolean
@@ -178,7 +174,6 @@ export type WorkQuery = {
 }
 
 export interface AgentProjects {
-    setEngine(account: AgentAccount | null, engine: ProjectEngine): Promise<void>
     list(account: AgentAccount | null): Promise<ProjectCatalog>
     choose(account: AgentAccount | null): Promise<AgentProject | null>
     read(account: AgentAccount | null, projectId: string): Promise<ProjectSnapshot>

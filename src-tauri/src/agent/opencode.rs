@@ -80,7 +80,6 @@ async fn check(binary: Binary) -> Result<EngineInfo> {
     Ok(EngineInfo {
         path,
         version: VERSION.into(),
-        manual: false,
     })
 }
 

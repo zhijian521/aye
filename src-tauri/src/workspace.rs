@@ -210,6 +210,28 @@ fn execute(db: &mut Connection, req: &Value, verified: Option<&str>) -> Result<V
     tx.commit()?;
     Ok(result)
 }
+fn workspace_file() -> &'static str {
+    if cfg!(debug_assertions) {
+        "workspace-dev.sqlite3"
+    } else {
+        "workspace.sqlite3"
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn current_lease(app: &tauri::AppHandle, lease: &str) -> bool {
+    let Ok(dir) = app.path().app_local_data_dir() else {
+        return false;
+    };
+    let Ok(db) = Connection::open_with_flags(
+        dir.join(workspace_file()),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ) else {
+        return false;
+    };
+    !lease.is_empty() && active(&db).is_ok_and(|(_, current)| current == lease)
+}
+
 #[tauri::command]
 pub async fn workspace_data(app: tauri::AppHandle, request: Value) -> Result<Value> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -218,12 +240,7 @@ pub async fn workspace_data(app: tauri::AppHandle, request: Value) -> Result<Val
             .app_local_data_dir()
             .map_err(|_| Error::Unavailable)?;
         std::fs::create_dir_all(&dir).map_err(|_| Error::Unavailable)?;
-        let file = if cfg!(debug_assertions) {
-            "workspace-dev.sqlite3"
-        } else {
-            "workspace.sqlite3"
-        };
-        let mut db = open(&dir.join(file))?;
+        let mut db = open(&dir.join(workspace_file()))?;
         if request["op"] == "select" && request["mode"] == "account" {
             let account = app.state::<crate::account::AccountHttp>();
             let origin = text(&request["origin"])?;

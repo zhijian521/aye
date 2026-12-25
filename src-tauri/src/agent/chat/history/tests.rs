@@ -1,3 +1,4 @@
+use super::index::{record, report};
 // 会话索引、回执与本机转录的存储规则。模块入口来自 history.rs。
 use super::*;
 use serde_json::json;
@@ -9,8 +10,8 @@ fn saved_chat() -> (tempfile::TempDir, ChatStorage, Request, Binding, Uuid) {
         owner: json!(["https://one.example", "user"]).to_string(),
     };
     let request = Request {
-        engine: crate::agent::projects::work::EngineKind::Codex,
         assistant: false,
+        workbench: None,
         edit_id: "editor".into(),
         choice: crate::agent::provider::ChatChoice {
             version: 1,
@@ -23,8 +24,6 @@ fn saved_chat() -> (tempfile::TempDir, ChatStorage, Request, Binding, Uuid) {
         chat_id: Uuid::new_v4().to_string(),
         request_id: Uuid::new_v4().to_string(),
         continuing: false,
-        fork_from: None,
-        summary_only: false,
         attachments: vec![],
         text: "first   message\n标题".into(),
     };
@@ -46,10 +45,9 @@ fn saved_chat() -> (tempfile::TempDir, ChatStorage, Request, Binding, Uuid) {
 }
 
 #[test]
-fn local_transcript_imports_codex_isolates_providers_and_preserves_receipts() {
+fn local_transcript_imports_archive_isolates_providers_and_preserves_receipts() {
     let (_root, storage, mut request, mut binding, _) = saved_chat();
     let legacy = lookup(&storage, &request.chat_id).unwrap().unwrap();
-    request.engine = crate::agent::projects::work::EngineKind::Opencode;
     request.continuing = true;
     request.request_id = Uuid::new_v4().to_string();
     let previous = Turn {
@@ -84,7 +82,6 @@ fn local_transcript_imports_codex_isolates_providers_and_preserves_receipts() {
     );
     let next = lookup(&storage, &request.chat_id).unwrap().unwrap();
     assert!(next.thread.starts_with("aye:"));
-    assert!(list(&storage).unwrap()[0].shared);
     binding.provider_id = "other".into();
     binding.profile.base_url = "https://other.example".into();
     request.request_id = Uuid::new_v4().to_string();
@@ -165,24 +162,8 @@ fn assistant_is_separate_from_existing_chats_and_survives_reopen() {
 }
 
 #[test]
-fn abandoned_summary_is_cleaned_without_touching_an_indexed_thread() {
-    let (_root, storage, _, _, saved) = saved_chat();
-    let pending = Uuid::new_v4();
-    for id in [saved, pending] {
-        std::fs::create_dir_all(home(&storage, id)).unwrap();
-        abandon(&storage, id).unwrap();
-    }
-    assert!(home(&storage, saved).is_dir());
-    assert!(!home(&storage, pending).exists());
-}
-
-#[test]
 fn receipts_survive_reopen_without_guessing_legacy_routes_or_reviving_revoked_content() {
     let (_root, storage, request, _, _) = saved_chat();
-    let sample = json!({"id":"thread","ephemeral":false,"modelProvider":"aye","turns":[
-        {"id":"legacy","status":"completed","items":[{"type":"agentMessage","text":"old"}]},
-        {"id":"current","status":"completed","items":[{"type":"agentMessage","text":"late"}]}
-    ]});
     let other = ChatStorage {
         db: storage.db.clone(),
         owner: "guest".into(),
@@ -201,7 +182,14 @@ fn receipts_survive_reopen_without_guessing_legacy_routes_or_reviving_revoked_co
         report(&other, &request, receipt("current")),
         Err(Error::Stale)
     );
-    let mut turns = transcript(&sample, "thread").unwrap();
+    let mut turns = ["legacy", "current"].map(|id| Turn {
+        id: id.into(),
+        question: "q".into(),
+        images: 0,
+        answer: "old".into(),
+        error: None,
+        route: None,
+    });
     annotate(&other, &request.chat_id, &mut turns).unwrap();
     assert!(turns.iter().all(|t| t.route.is_none()));
     annotate(&storage, &request.chat_id, &mut turns).unwrap();
@@ -300,7 +288,7 @@ fn groups_archive_and_deletion_check_owner_version_and_clean_only_the_chosen_cha
     );
     manage(&storage, id, head, 1, Change::Archive).unwrap();
     let archived = lookup(&storage, id).unwrap().unwrap();
-    assert_eq!(archived.validate_route(&binding, None), Err(Error::Stale));
+    assert!(archived.archived);
     let items = list(&storage).unwrap();
     assert!(items[0].archived && items[0].title == "测试标题" && items[0].group == "分组");
     manage(&storage, id, head, 2, Change::Restore).unwrap();
@@ -315,7 +303,7 @@ fn groups_archive_and_deletion_check_owner_version_and_clean_only_the_chosen_cha
         });
     record(&storage, &request, &binding, "thread", &directory, None).unwrap();
     let source = lookup(&storage, id).unwrap().unwrap();
-    assert!(source.has_attachments && !source.has_images);
+    assert!(list(&storage).unwrap()[0].has_attachments && !list(&storage).unwrap()[0].has_images);
     assert_eq!(
         manage(&storage, id, items[0].head.as_deref(), 3, Change::Delete),
         Err(Error::Stale)
@@ -337,63 +325,6 @@ fn groups_archive_and_deletion_check_owner_version_and_clean_only_the_chosen_cha
             .unwrap();
         assert_eq!(count, 0);
     }
-}
-
-#[test]
-fn branch_commit_checks_the_source_and_rolls_back_if_the_route_cannot_be_saved() {
-    let (_root, storage, mut request, mut target, directory) = saved_chat();
-    let source = lookup(&storage, &request.chat_id).unwrap().unwrap();
-    request.continuing = true;
-    request.fork_from = Some(request.request_id.clone());
-    request.request_id = Uuid::new_v4().to_string();
-    target.provider_id = "other".into();
-    target.profile.base_url = "https://b.example".into();
-    request.provider_id = target.provider_id.clone();
-    assert_eq!(source.validate_route(&target, None), Err(Error::Stale));
-    assert_eq!(
-        source.validate_route(&target, Some("outdated")),
-        Err(Error::Stale)
-    );
-    assert_eq!(
-        record(&storage, &request, &target, "fork", &directory, None),
-        Err(Error::Stale)
-    );
-    prepare_branch(&storage, &request, &target, &source, "fork").unwrap();
-    assert!(prepare_branch(&storage, &request, &target, &source, "retry").is_err());
-    // Reopening after a crash between preparation and completion still selects the source.
-    let original = lookup(&storage, &request.chat_id).unwrap().unwrap();
-    assert_eq!(original.thread, source.thread);
-    assert_eq!(original.head, request.fork_from);
-    let db = open(&storage).unwrap();
-    db.execute_batch(
-        "CREATE TRIGGER fail_route BEFORE INSERT ON agent_chat_routes
-        BEGIN SELECT RAISE(ABORT, 'test write failure'); END;",
-    )
-    .unwrap();
-    assert_eq!(
-        record(&storage, &request, &target, "fork", &directory, None),
-        Err(Error::HistoryFailed)
-    );
-    assert_eq!(
-        lookup(&storage, &request.chat_id).unwrap().unwrap().thread,
-        source.thread
-    );
-    db.execute_batch("DROP TRIGGER fail_route").unwrap();
-    record(&storage, &request, &target, "fork", &directory, None).unwrap();
-    assert_eq!(
-        lookup(&storage, &request.chat_id).unwrap().unwrap().thread,
-        "fork"
-    );
-    let entries = list(&storage).unwrap();
-    assert_eq!(entries.len(), 1);
-    assert_eq!(entries[0].head.as_ref(), Some(&request.request_id));
-    assert_eq!(entries[0].id, request.chat_id);
-    assert_eq!(entries[0].provider_id, "other");
-    request.request_id = Uuid::new_v4().to_string();
-    assert_eq!(
-        prepare_branch(&storage, &request, &target, &source, "late"),
-        Err(Error::Stale)
-    );
 }
 
 #[test]
@@ -458,86 +389,6 @@ fn history_is_scoped_by_owner_and_continuation_requires_the_saved_binding() {
     );
     assert!(matches!(
         lookup(&storage, "../another"),
-        Err(Error::HistoryMissing)
-    ));
-}
-
-#[test]
-fn only_completed_text_turns_can_cross_providers() {
-    let mut thread = json!({"id":"a","modelProvider":"aye","ephemeral":false,"status":{"type":"idle"},"turns":[
-        {"id":"one","status":"completed","items":[
-            {"type":"userMessage","content":[{"type":"text","text":"one"}]},
-            {"type":"agentMessage","text":"answer"}
-        ]}
-    ]});
-    assert!(forkable(&thread, "a").is_ok());
-    thread["status"] = json!({"type":"active", "activeFlags":["waitingOnApproval"]});
-    assert!(matches!(forkable(&thread, "a"), Err(Error::Unfinished)));
-    thread["status"] = json!({"type":"notLoaded"});
-    for status in ["interrupted", "inProgress", "failed"] {
-        thread["turns"][0]["status"] = json!(status);
-        assert!(matches!(forkable(&thread, "a"), Err(Error::Unfinished)));
-    }
-    thread["turns"][0]["status"] = json!("completed");
-    for kind in [
-        "requestApproval",
-        "commandExecution",
-        "mcpToolCall",
-        "fileChange",
-    ] {
-        thread["turns"][0]["items"][1]["type"] = json!(kind);
-        assert!(matches!(forkable(&thread, "a"), Err(Error::Isolation)));
-    }
-}
-
-#[test]
-fn restores_only_visible_text_and_marks_partial_turns() {
-    let entry = Entry {
-        assistant: false,
-        directory: Uuid::new_v4(),
-        thread: "thread".into(),
-        cumulative: None,
-        provider: "demo".into(),
-        base_url: None,
-        head: None,
-        has_attachments: false,
-        has_images: false,
-        archived: false,
-    };
-    let mut thread = json!({
-        "id":"thread", "ephemeral":false, "modelProvider":"aye", "turns":[
-            {"id":"a","status":"completed","items":[
-                {"type":"userMessage","content":[{"type":"text","text":"question"}]},
-                {"type":"reasoning","text":"private"},
-                {"type":"agentMessage","text":"answer"}
-            ]},
-            {"id":"b","status":"interrupted","items":[{"type":"agentMessage","text":"partial"}]},
-            {"id":"c","status":"failed","error":"private","items":[
-                {"type":"userMessage","content":[{"type":"text","text":"last"}]}
-            ]}
-        ]
-    });
-    let turns = transcript(&thread, &entry.thread).unwrap();
-    assert_eq!(turns[0].question, "question");
-    assert_eq!(turns[0].answer, "answer");
-    assert_eq!(turns[0].error, None);
-    assert_eq!(turns[1].error, Some(Error::Stopped));
-    assert_eq!(turns[2].error, Some(Error::Unfinished));
-    assert!(!serde_json::to_string(&turns).unwrap().contains("private"));
-    thread["turns"][0]["items"][0]["type"] = json!("fileChange");
-    assert!(matches!(
-        transcript(&thread, &entry.thread),
-        Err(Error::Isolation)
-    ));
-    thread["id"] = json!("other");
-    assert!(matches!(
-        transcript(&thread, &entry.thread),
-        Err(Error::HistoryMissing)
-    ));
-    thread["id"] = json!("thread");
-    thread["turns"] = json!([]);
-    assert!(matches!(
-        transcript(&thread, &entry.thread),
         Err(Error::HistoryMissing)
     ));
 }

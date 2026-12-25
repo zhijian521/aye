@@ -13,6 +13,17 @@
     min-block-size: 0;
     min-inline-size: 0;
 }
+.agent-modes + .sidebar-nav .nav-group:first-of-type > ul > li:has(~ li),
+.agent-modes + .sidebar-nav .nav-group:first-of-type > ul > li + li {
+    flex: 0 1 auto;
+}
+.agent-modes + .sidebar-nav .nav-group:first-of-type > ul > li:has(> .nav-row:only-child) {
+    flex: none;
+}
+.agent-modes + .sidebar-nav .nav-row:has(> [data-current]) > .nav-item[aria-expanded] {
+    color: var(--zj-ink);
+    background: var(--zj-panel-quiet-background);
+}
 .agent-modes + .sidebar-nav .nav-group:first-of-type > ul > li > .agent-branch {
     overflow-y: auto;
     overscroll-behavior: contain;

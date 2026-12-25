@@ -1,5 +1,6 @@
 {
-    "home.agentHint": "Describe a task and choose a project…",
+    "home.reselectWorkspace": "Select a workspace again",
+    "home.agentHint": "Describe a task for your workbench or project…",
     "home.chatHint": "What would you like to discuss?",
     "home.draftBusy": "Check your existing draft or pending chat action before opening this message.",
     "home.editShortcuts": "Edit shortcuts",

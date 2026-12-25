@@ -3,7 +3,6 @@ import { computed, nextTick, onScopeDispose, reactive, ref, useTemplateRef, watc
 
 import {
     activeWork,
-    type ProjectEngine,
     type AgentProject,
     type AgentProjects,
     type ProjectAccess,
@@ -20,13 +19,11 @@ import { ContextMenu as SessionContextMenu } from '../../ui'
 import { projectDirectoryLabel } from './project-directory'
 import { namedFiles, useProjectFiles } from './project-files'
 import type { ProjectWorkState } from './project-work'
-import type { ProjectEngines } from './project-engines'
+import type { ProjectEngineState } from './project-engines'
 import { modelChoice } from './provider-settings'
 
 const props = defineProps<{
-    defaultEngine: ProjectEngine
-    savingEngine: boolean
-    engines: ProjectEngines
+    engineState: ProjectEngineState
     api: AgentProjects
     account: AgentAccount | null
     session: number
@@ -42,9 +39,7 @@ const menu = useTemplateRef('menu')
 const search = useTemplateRef('search')
 const { files, results, query, open, pending, error, reload } = useProjectFiles(props)
 const permissions = computed<ProjectPermission[]>(() =>
-    engine.value === 'codex' && access.value === 'develop' && !draft.value.module
-        ? ['ask', 'agent', 'full', 'native']
-        : ['ask', 'agent', 'full'],
+    access.value === 'develop' && !draft.value.module ? ['ask', 'agent', 'full', 'native'] : ['ask', 'agent', 'full'],
 )
 const previous = computed(() => thread.value.at(-1))
 const busy = computed(() =>
@@ -70,8 +65,6 @@ function initial(text = '') {
 const drafts = new Map<string, ReturnType<typeof initial>>()
 const draft = ref(initial())
 const sending = ref<ReturnType<typeof initial>>()
-const engine = computed(() => props.defaultEngine)
-const engineState = computed(() => props.engines.state(engine.value))
 const permission = computed<ProjectPermission>(() => {
     const prior = previous.value
     if (inProgress.value) return prior?.permission ?? 'ask'
@@ -82,7 +75,6 @@ const permission = computed<ProjectPermission>(() => {
         if (
             !prior ||
             prior.id !== selectedId.value ||
-            prior.engine !== engine.value ||
             !prior.choice ||
             prior.choice.providerId !== props.service?.id ||
             prior.choice.version !== props.service.version
@@ -123,8 +115,7 @@ const tooMany = computed(
 )
 const canStart = computed(
     () =>
-        !props.savingEngine &&
-        engineState.value.ready &&
+        props.engineState.ready &&
         (!selectedId.value || !!previous.value) &&
         !inProgress.value &&
         !submitting.value &&
@@ -139,7 +130,7 @@ const canStart = computed(
 const directory = computed(() => projectDirectoryLabel(props.project.path))
 
 watch(
-    [() => props.project.id, () => props.service?.id, () => props.service?.version, engine],
+    [() => props.project.id, () => props.service?.id, () => props.service?.version],
     () => {
         for (const saved of drafts.values()) {
             saved.paths = []
@@ -242,7 +233,6 @@ async function submit() {
     const current = draft.value
     const source = key.value
     const input = {
-        engine: engine.value,
         projectId: props.project.id,
         enqueue: busy.value,
         objective: current.objective.trim(),
@@ -266,10 +256,7 @@ async function submit() {
     )
         return
     const next = initial()
-    next.permission =
-        current.access === 'read'
-            ? (current.permission ?? (input.engine === 'codex' ? 'native' : 'ask'))
-            : input.permission
+    next.permission = current.access === 'read' ? (current.permission ?? 'native') : input.permission
     drafts.set(key.value, next)
     draft.value = next
 }

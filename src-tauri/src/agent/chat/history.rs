@@ -13,8 +13,8 @@ mod index;
 #[cfg(test)]
 mod tests;
 mod transcript;
-pub(super) use index::{annotate, list, lookup, prepare_branch, preview, record, report, Receipt};
-pub(super) use transcript::{forkable, read_local, record_local, transcript, Transcript, Turn};
+pub(super) use index::{annotate, list, lookup, preview, Receipt};
+pub(super) use transcript::{archived_turns, read_local, record_local, Transcript, Turn};
 
 impl From<rusqlite::Error> for Error {
     fn from(_: rusqlite::Error) -> Self {
@@ -25,7 +25,6 @@ impl From<rusqlite::Error> for Error {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
-    shared: bool,
     assistant: bool,
     group: String,
     archived: bool,
@@ -46,9 +45,6 @@ pub(super) struct Entry {
     pub assistant: bool,
     pub directory: Uuid,
     pub thread: String,
-    pub cumulative: Option<u64>,
-    pub has_attachments: bool,
-    pub has_images: bool,
     pub(super) archived: bool,
     pub(super) head: Option<String>,
     provider: String,
@@ -59,25 +55,6 @@ impl Entry {
     pub fn matches(&self, binding: &Binding) -> bool {
         self.provider == binding.provider_id
             && self.base_url.as_ref() == Some(&binding.profile.base_url)
-    }
-
-    pub fn validate_route(&self, binding: &Binding, fork_from: Option<&str>) -> Result<()> {
-        if self.archived {
-            return Err(Error::Stale);
-        }
-        let valid = match fork_from {
-            Some(head) => {
-                !self.has_attachments
-                    && self.head.as_deref() == Some(head)
-                    && !self.matches(binding)
-            }
-            None => self.matches(binding),
-        };
-        if valid {
-            Ok(())
-        } else {
-            Err(Error::Stale)
-        }
     }
 }
 
@@ -177,18 +154,6 @@ pub enum Change {
     Pin,
     Unpin,
     Delete,
-}
-
-// Uncommitted new chats (including summary transfers) have no index to delete later.
-// Queue just the generated directory, never an existing thread's home.
-pub(in crate::agent::chat) fn abandon(storage: &ChatStorage, directory: Uuid) -> Result<()> {
-    let db = open(storage)?;
-    db.execute(
-        "INSERT OR IGNORE INTO agent_chat_cleanup(owner,directory)
-         SELECT ?1,?2 WHERE NOT EXISTS (SELECT 1 FROM agent_chats WHERE directory=?2)",
-        params![storage.owner, directory.to_string()],
-    )?;
-    cleanup(&db, storage)
 }
 
 // Delete the index first, then retry any interrupted directory cleanup on the next list.

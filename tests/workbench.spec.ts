@@ -742,7 +742,7 @@ test(
         await page.keyboard.press('Enter')
         const agent = page.getByRole('region', { name: 'Agent 设置', exact: true })
         await expect(agent.getByRole('heading', { name: 'Agent 设置', exact: true })).toBeInViewport()
-        await expect(agent.getByRole('heading', { name: 'Codex 引擎', exact: true })).toBeVisible()
+        await expect(agent.getByRole('heading', { name: '运行环境', exact: true })).toBeVisible()
         await expect(agent.getByText('需要桌面版', { exact: true })).toBeVisible()
         await expect(agent.getByRole('button')).toHaveCount(0)
         await expect(agent).toBeFocused()

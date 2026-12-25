@@ -42,6 +42,10 @@ const rows = computed(() => {
                 />
                 <ReplyProgress v-else-if="running && event.status === 'inProgress'" />
             </template>
+            <div v-else-if="event.kind === 'inspection'" class="inspection">
+                {{ t('agent.native.inspect') }} <code :title="event.title">{{ event.title }}</code>
+                <span v-if="event.status === 'failed'" class="unsuccessful">{{ t('agent.native.incomplete') }}</span>
+            </div>
             <details v-else :open="review === 'changes' || (running && event.status === 'inProgress')">
                 <summary>
                     <ZhijianIcons.ChevronRightIcon class="zj-icon" aria-hidden="true" />
@@ -109,15 +113,18 @@ details[open],
 summary:hover {
     background: var(--zj-control-track);
 }
+.inspection,
 summary {
     display: flex;
     align-items: center;
     gap: var(--zj-space-sm);
     list-style: none;
     border-radius: inherit;
-    cursor: pointer;
     padding: 5px 8px;
     line-height: 1.65;
+}
+summary {
+    cursor: pointer;
 }
 summary::-webkit-details-marker {
     display: none;
@@ -145,6 +152,7 @@ code,
 pre {
     font-size: var(--zj-text-caption);
 }
+.inspection code,
 details:not([open]) > summary code {
     white-space: nowrap;
     overflow: hidden;

@@ -1,5 +1,6 @@
 {
-    "home.agentHint": "描述工程任务，选择项目后继续…",
+    "home.reselectWorkspace": "请重新选择工作区",
+    "home.agentHint": "描述任务，选择工作台或工程…",
     "home.chatHint": "想聊点什么？",
     "home.draftBusy": "暂时无法带入内容，请先检查对话中已有的草稿或正在进行的操作。",
     "home.editShortcuts": "修改快捷入口",

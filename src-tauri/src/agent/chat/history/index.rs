@@ -1,4 +1,4 @@
-// 会话索引与回执：列表、查找、分支预留、路由与逐轮回执的写入和标注。
+// 会话索引与回执：列表、查找、路由与逐轮回执的写入和标注。
 use super::transcript::Turn;
 use super::*;
 
@@ -16,8 +16,7 @@ pub(super) fn summaries(db: &Connection, storage: &ChatStorage) -> Result<Vec<Su
     let mut query = db.prepare(
         "SELECT h.id,h.title,h.updated,h.revision,h.provider,r.base_url,r.credential_id,r.model,r.effort,r.request_id,
                 l.group_name,coalesce(l.archived,0),coalesce(l.version,0),f.chat_id IS NOT NULL,coalesce(f.images,0),p.chat_id IS NOT NULL,
-                EXISTS (SELECT 1 FROM agent_chat_assistants a WHERE a.owner=h.owner AND a.chat_id=h.id),
-                substr(h.thread,1,4)='aye:'
+                EXISTS (SELECT 1 FROM agent_chat_assistants a WHERE a.owner=h.owner AND a.chat_id=h.id)
          FROM agent_chats h LEFT JOIN agent_chat_routes r ON r.rowid=(
            SELECT max(rowid) FROM agent_chat_routes WHERE owner=h.owner AND chat_id=h.id)
          LEFT JOIN agent_chat_labels l ON l.owner=h.owner AND l.chat_id=h.id
@@ -46,7 +45,6 @@ pub(super) fn summaries(db: &Connection, storage: &ChatStorage) -> Result<Vec<Su
             has_images: row.get(14)?,
             pinned: row.get(15)?,
             assistant: row.get(16)?,
-            shared: row.get(17)?,
             id,
             title,
             updated: row.get(2)?,
@@ -72,12 +70,10 @@ pub(in crate::agent::chat) fn lookup(storage: &ChatStorage, id: &str) -> Result<
     let db = open(storage)?;
     let row = db
         .query_row(
-            "SELECT h.directory,h.thread,h.provider,r.base_url,r.request_id,f.chat_id IS NOT NULL,coalesce(f.images,0),coalesce(l.archived,0),
-                (SELECT usage FROM agent_chat_receipts s WHERE s.owner=h.owner AND s.chat_id=h.id AND s.request_id=r.request_id),
+            "SELECT h.directory,h.thread,h.provider,r.base_url,r.request_id,coalesce(l.archived,0),
                 EXISTS (SELECT 1 FROM agent_chat_assistants a WHERE a.owner=h.owner AND a.chat_id=h.id)
              FROM agent_chats h LEFT JOIN agent_chat_routes r ON r.rowid=(
                 SELECT max(rowid) FROM agent_chat_routes WHERE owner=h.owner AND chat_id=h.id)
-             LEFT JOIN agent_chat_files f ON f.owner=h.owner AND f.chat_id=h.id
              LEFT JOIN agent_chat_labels l ON l.owner=h.owner AND l.chat_id=h.id
              WHERE h.owner=?1 AND h.id=?2",
             params![storage.owner, id],
@@ -88,40 +84,21 @@ pub(in crate::agent::chat) fn lookup(storage: &ChatStorage, id: &str) -> Result<
                     row.get(2)?,
                     row.get(3)?,
                     row.get(4)?,
-                    row.get(5)?,
-                    row.get(6)?,
-                    row.get(7)?,
-                    row.get::<_, Option<String>>(8)?,
-                    row.get::<_, bool>(9)?,
+                    row.get::<_, bool>(5)?,
+                    row.get::<_, bool>(6)?,
                 ))
             },
         )
         .optional()?;
     row.map(
-        |(
-            directory,
-            thread,
-            provider,
-            base_url,
-            head,
-            has_attachments,
-            has_images,
-            archived,
-            usage,
-            assistant,
-        )| {
+        |(directory, thread, provider, base_url, head, archived, assistant)| {
             Ok(Entry {
                 assistant,
                 directory: Uuid::parse_str(&directory).map_err(|_| Error::HistoryFailed)?,
                 thread,
-                cumulative: usage
-                    .and_then(|s| serde_json::from_str::<Meter>(&s).ok())
-                    .and_then(|m| m.cumulative),
                 provider,
                 base_url,
                 head,
-                has_attachments,
-                has_images,
                 archived,
             })
         },
@@ -129,35 +106,7 @@ pub(in crate::agent::chat) fn lookup(storage: &ChatStorage, id: &str) -> Result<
     .transpose()
 }
 
-// Reserve the fork before turn/start. An interrupted or failed request never moves the active pointer.
-pub(in crate::agent::chat) fn prepare_branch(
-    storage: &ChatStorage,
-    request: &Request,
-    binding: &Binding,
-    source: &Entry,
-    thread: &str,
-) -> Result<()> {
-    let head = request.fork_from.as_deref().ok_or(Error::Stale)?;
-    source.validate_route(binding, Some(head))?;
-    if !request.continuing || thread == source.thread {
-        return Err(Error::Stale);
-    }
-    let changed = open(storage)?.execute(
-        "INSERT INTO agent_chat_branches(owner,chat_id,request_id,source_request,source_thread,source_provider,target_thread,target_provider)
-         SELECT owner,id,?3,?4,thread,provider,?5,?6 FROM agent_chats
-         WHERE owner=?1 AND id=?2 AND thread=?7 AND provider=?8
-           AND NOT EXISTS (SELECT 1 FROM agent_chat_labels WHERE owner=?1 AND chat_id=?2 AND archived=1)
-           AND (SELECT request_id FROM agent_chat_routes WHERE owner=?1 AND chat_id=?2 ORDER BY rowid DESC LIMIT 1)=?4
-           AND NOT EXISTS (SELECT 1 FROM agent_chat_routes WHERE owner=?1 AND chat_id=?2 AND request_id=?3)",
-        params![storage.owner,request.chat_id,request.request_id,head,thread,binding.provider_id,source.thread,source.provider],
-    )?;
-    if changed != 1 {
-        return Err(Error::Stale);
-    }
-    Ok(())
-}
-
-// Codex-native threads and shared transcripts use the same index and per-turn receipts.
+#[cfg(test)]
 pub(in crate::agent::chat) fn record(
     storage: &ChatStorage,
     request: &Request,
@@ -193,19 +142,6 @@ pub(in crate::agent::chat) fn save_route(
                 AND NOT EXISTS (SELECT 1 FROM agent_chat_labels WHERE owner=?1 AND chat_id=?2 AND archived=1)
                 AND (SELECT request_id FROM agent_chat_routes WHERE owner=?1 AND chat_id=?2 ORDER BY rowid DESC LIMIT 1) IS ?7",
             params![storage.owner,request.chat_id,binding.revision,binding.provider_id,thread,entry.thread,entry.head],
-        )?
-    } else if let Some(head) = &request.fork_from {
-        tx.execute(
-            "UPDATE agent_chats SET updated=CAST(unixepoch('subsec')*1000 AS INTEGER),
-               revision=?5, thread=?3, provider=?4
-             WHERE owner=?1 AND id=?2 AND directory=?6
-               AND NOT EXISTS (SELECT 1 FROM agent_chat_labels WHERE owner=?1 AND chat_id=?2 AND archived=1)
-               AND (SELECT request_id FROM agent_chat_routes WHERE owner=?1 AND chat_id=?2 ORDER BY rowid DESC LIMIT 1)=?7
-               AND EXISTS (SELECT 1 FROM agent_chat_branches b WHERE b.owner=?1 AND b.chat_id=?2
-                 AND b.source_thread=agent_chats.thread AND b.source_provider=agent_chats.provider
-                 AND b.target_thread=?3 AND b.target_provider=?4 AND b.source_request=?7 AND b.request_id=?8)",
-            params![storage.owner,request.chat_id,thread,binding.provider_id,binding.revision,
-                directory.to_string(),head,request.request_id],
         )?
     } else if request.continuing {
         tx.execute(
@@ -311,6 +247,7 @@ pub(super) fn save_receipt(
     Ok(())
 }
 
+#[cfg(test)]
 pub(in crate::agent::chat) fn report(
     storage: &ChatStorage,
     request: &Request,

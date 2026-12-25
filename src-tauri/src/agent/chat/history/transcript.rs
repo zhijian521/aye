@@ -1,4 +1,3 @@
-// 本机转录：旧 Codex 线程与共享历史按轮读取、导入和切分。
 use super::index::{save_route, Route};
 use super::*;
 
@@ -14,7 +13,7 @@ pub struct Turn {
     pub(super) route: Option<Route>,
 }
 
-// Import a legacy Codex transcript only on the first successful portable reply.
+// Import archived messages with the first successful reply.
 // A provider change starts a new context without removing earlier messages from the UI.
 pub(in crate::agent::chat) struct Transcript {
     pub turns: Vec<Turn>,
@@ -96,7 +95,7 @@ pub(in crate::agent::chat) fn record_local(
         Ok(())
     };
     if !imported.is_empty() {
-        save("", imported, false, "codex")?;
+        save("", imported, false, "archive")?;
     }
     let parts = super::super::attachments::input(&request.text, &request.attachments);
     let turn = Turn {
@@ -110,89 +109,131 @@ pub(in crate::agent::chat) fn record_local(
             .collect::<String>(),
         images: parts.iter().filter(|p| p["type"] == "image").count(),
     };
-    let engine = match request.engine {
-        crate::agent::projects::work::EngineKind::Codex => "codex",
-        crate::agent::projects::work::EngineKind::Opencode => "opencode",
-    };
-    save(&request.request_id, &[turn], boundary, engine)?;
+    save(&request.request_id, &[turn], boundary, "opencode")?;
     tx.commit()?;
     Ok(())
 }
 
-pub(in crate::agent::chat) fn forkable(thread: &Value, expected: &str) -> Result<Vec<Turn>> {
-    if !matches!(
-        thread["status"]["type"].as_str(),
-        Some("idle" | "notLoaded")
-    ) {
-        return Err(Error::Unfinished);
-    }
-    let turns = transcript(thread, expected)?;
-    if turns.len()
-        != thread["turns"]
-            .as_array()
-            .ok_or(Error::HistoryMissing)?
-            .len()
-        || turns.iter().any(|turn| {
-            turn.error.is_some()
-                || turn.images > 0
-                || turn.question.is_empty()
-                || turn.answer.is_empty()
-        })
-    {
-        return Err(Error::Unfinished);
-    }
-    Ok(turns)
-}
-
-pub(in crate::agent::chat) fn transcript(thread: &Value, expected: &str) -> Result<Vec<Turn>> {
-    if thread["id"] != expected || thread["modelProvider"] != "aye" || thread["ephemeral"] != false
-    {
-        return Err(Error::HistoryMissing);
-    }
-    let mut turns = Vec::new();
-    for turn in thread["turns"].as_array().ok_or(Error::HistoryMissing)? {
-        let id = turn["id"].as_str().ok_or(Error::Protocol)?.to_owned();
-        let mut question = Vec::new();
-        let mut images = 0;
-        let mut answer = Vec::new();
-        for item in turn["items"].as_array().ok_or(Error::HistoryMissing)? {
-            match item["type"].as_str() {
-                Some("userMessage") => {
-                    for part in item["content"].as_array().ok_or(Error::Protocol)? {
-                        if part["type"] == "image" {
-                            images += 1;
-                            continue;
-                        }
-                        if part["type"] != "text" {
-                            return Err(Error::Isolation);
-                        }
-                        question.push(part["text"].as_str().ok_or(Error::Protocol)?);
+// Read only visible message events from the indexed, local pre-ACP archive.
+// Never replay system instructions, reasoning, image bytes or tool calls.
+pub(in crate::agent::chat) fn archived_turns(
+    storage: &ChatStorage,
+    entry: &Entry,
+) -> Result<Vec<Turn>> {
+    use std::fs;
+    let thread = Uuid::parse_str(&entry.thread).map_err(|_| Error::HistoryMissing)?;
+    let suffix = format!("-{thread}.jsonl");
+    let mut dirs = vec![home(storage, entry.directory).join("sessions")];
+    for depth in 0..=3 {
+        let mut next = vec![];
+        for dir in dirs {
+            let meta = dir.symlink_metadata().map_err(|_| Error::HistoryMissing)?;
+            if !meta.is_dir() || crate::agent::projects::is_link(&meta) {
+                return Err(Error::Isolation);
+            }
+            for file in fs::read_dir(dir).map_err(|_| Error::HistoryMissing)? {
+                let file = file.map_err(|_| Error::HistoryFailed)?;
+                let name = file.file_name();
+                let name = name.to_string_lossy();
+                if depth < 3 && name.len() <= 4 && name.bytes().all(|b| b.is_ascii_digit()) {
+                    next.push(file.path());
+                } else if depth == 3 && name.ends_with(&suffix) {
+                    let meta = file
+                        .path()
+                        .symlink_metadata()
+                        .map_err(|_| Error::HistoryMissing)?;
+                    if !meta.is_file()
+                        || crate::agent::projects::is_link(&meta)
+                        || meta.len() > 64 * 1024 * 1024
+                    {
+                        return Err(Error::Isolation);
                     }
+                    let contents =
+                        fs::read_to_string(file.path()).map_err(|_| Error::HistoryFailed)?;
+                    return parse_archive(&contents, &entry.thread);
                 }
-                Some("agentMessage") => answer.push(item["text"].as_str().ok_or(Error::Protocol)?),
-                Some("reasoning" | "contextCompaction") => (),
-                _ => return Err(Error::Isolation),
             }
         }
-        if question.is_empty() && answer.is_empty() {
+        dirs = next;
+    }
+    Err(Error::HistoryMissing)
+}
+
+fn parse_archive(contents: &str, thread: &str) -> Result<Vec<Turn>> {
+    let mut turns: Vec<Turn> = vec![];
+    for (index, line) in contents.lines().enumerate() {
+        let row: Value = serde_json::from_str(line).map_err(|_| Error::HistoryFailed)?;
+        let p = &row["payload"];
+        if index == 0
+            && (row["type"] != "session_meta" || p["id"] != thread || p["model_provider"] != "aye")
+        {
+            return Err(Error::Isolation);
+        }
+        if row["type"] != "event_msg" {
             continue;
         }
-        let error = match turn["status"].as_str() {
-            Some("completed") if !answer.is_empty() => None,
-            Some("interrupted") => Some(Error::Stopped),
-            _ => Some(Error::Unfinished),
+        let Some(id) = p["turn_id"].as_str() else {
+            continue;
         };
-        turns.push(Turn {
-            id,
-            question: question.join("\n"),
-            images,
-            route: None,
-            answer: answer.join("\n\n"),
-            error,
-        });
+        if p["type"] == "task_started" {
+            turns.push(Turn {
+                id: id.into(),
+                question: String::new(),
+                answer: String::new(),
+                images: 0,
+                error: Some(Error::Unfinished),
+                route: None,
+            });
+            continue;
+        }
+        let Some(turn) = turns.last_mut().filter(|t| t.id == id) else {
+            continue;
+        };
+        match p["type"].as_str() {
+            Some("task_complete") if !turn.answer.is_empty() => turn.error = None,
+            Some("turn_aborted") => turn.error = Some(Error::Stopped),
+            Some("item_completed") => {
+                let item = &p["item"];
+                let dest = match item["type"].as_str() {
+                    Some("UserMessage") => &mut turn.question,
+                    Some("AgentMessage") => &mut turn.answer,
+                    _ => continue,
+                };
+                for part in item["content"].as_array().ok_or(Error::HistoryFailed)? {
+                    match part["type"].as_str() {
+                        Some("Text" | "text") => {
+                            if !dest.is_empty() {
+                                dest.push('\n');
+                            }
+                            dest.push_str(part["text"].as_str().ok_or(Error::HistoryFailed)?);
+                        }
+                        Some("image" | "Image") => turn.images += 1,
+                        _ => return Err(Error::Isolation),
+                    }
+                }
+            }
+            _ => (),
+        }
     }
+    turns.retain(|t| !t.question.is_empty() || t.images > 0);
     if turns.is_empty() {
         return Err(Error::HistoryMissing);
     }
     Ok(turns)
+}
+
+#[test]
+fn archive_filters_private_events_and_checks_thread() {
+    let data = r#"{"type":"session_meta","payload":{"id":"sample","model_provider":"aye"}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"a"}}
+{"type":"event_msg","payload":{"type":"item_completed","turn_id":"a","item":{"type":"UserMessage","content":[{"type":"text","text":"question"},{"type":"image","url":"private"}]}}}
+{"type":"event_msg","payload":{"type":"item_completed","turn_id":"a","item":{"type":"Reasoning","content":[{"type":"Text","text":"private"}]}}}
+{"type":"event_msg","payload":{"type":"item_completed","turn_id":"a","item":{"type":"AgentMessage","content":[{"type":"Text","text":"answer"}]}}}
+{"type":"event_msg","payload":{"type":"task_complete","turn_id":"a"}}"#;
+    assert!(parse_archive(data, "other").is_err());
+    let turns = parse_archive(data, "sample").unwrap();
+    assert_eq!(turns[0].images, 1);
+    assert_eq!(turns[0].answer, "answer");
+    assert!(turns[0].error.is_none());
+    assert!(!serde_json::to_string(&turns).unwrap().contains("private"));
 }

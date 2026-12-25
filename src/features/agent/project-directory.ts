@@ -6,12 +6,9 @@ import {
     type AgentProjects,
     type ProjectAction,
     type ProjectCatalog,
-    type ProjectEngine,
     type ProjectSnapshot,
 } from '../../contracts/agent-projects'
 import type { AgentAccount } from '../../contracts/agent-provider'
-
-export const defaultProjectEngine: ProjectEngine = 'codex'
 
 export function projectDirectoryLabel(path: string) {
     return path.startsWith('\\\\?\\') ? path.slice(4) : path
@@ -30,8 +27,6 @@ export function createProjectDirectory(
     const snapshot = ref<ProjectSnapshot>()
     const error = ref<ReturnType<typeof projectError>>()
     let request = 0
-    let engineRequest = 0
-    const savingEngine = ref(false)
 
     const selected = computed(() => catalog.value.projects.find((project) => project.id === selectedId.value))
     const choosingDisabled = computed(() => !!busy.value && busy.value !== 'read')
@@ -109,22 +104,6 @@ export function createProjectDirectory(
         return chosen
     }
 
-    async function setEngine(engine: ProjectEngine) {
-        if (savingEngine.value || busy.value || engine === (catalog.value.engine ?? defaultProjectEngine)) return
-        // Directory navigation can supersede a scan, but cannot invalidate a saved account preference.
-        const current = ++engineRequest
-        savingEngine.value = true
-        error.value = undefined
-        try {
-            await api.setEngine(account.value, engine)
-            if (current === engineRequest) catalog.value.engine = engine
-        } catch (reason) {
-            if (current === engineRequest) error.value = projectError(reason)
-        } finally {
-            if (current === engineRequest) savingEngine.value = false
-        }
-    }
-
     async function manage(action: ProjectAction, projectId = selectedId.value) {
         if (!catalog.value.projects.some((item) => item.id === projectId) || busy.value) return
         await operate(
@@ -154,8 +133,6 @@ export function createProjectDirectory(
         [session, () => account.value?.origin, () => account.value?.userId],
         () => {
             ++request
-            ++engineRequest
-            savingEngine.value = false
             catalog.value = { projects: [], services: [] }
             selectedId.value = ''
             snapshot.value = undefined
@@ -180,7 +157,6 @@ export function createProjectDirectory(
 
     onScopeDispose(() => {
         ++request
-        ++engineRequest
     })
 
     return {
@@ -195,8 +171,6 @@ export function createProjectDirectory(
         select,
         refresh,
         choose,
-        savingEngine,
-        setEngine,
         manage,
         openFolder,
     }

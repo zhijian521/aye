@@ -1,13 +1,14 @@
 use super::*;
 use crate::agent::provider::{ChatProfile, ChatStorage};
 use serde_json::json;
+use std::path::PathBuf;
 
 fn fixture(owner: &str, key: &str) -> (Request, ChatTarget) {
     let request = serde_json::from_value(json!({
         "editId":"editor", "providerId":"a", "revision":1,
         "choice":{"version":1,"credentialId":key,"model":"demo"},
         "chatId": Uuid::new_v4().to_string(), "requestId":Uuid::new_v4().to_string(),
-        "engine":"opencode","continuing":false,"text":"sample"
+        "continuing":false,"text":"sample"
     }))
     .unwrap();
     let target = ChatTarget {
@@ -39,22 +40,18 @@ fn concurrent_requests_are_exclusive_per_chat_and_revoked_per_owner_and_key() {
     let register = |owner, key| {
         let (request, target) = fixture(owner, key);
         let (tx, rx) = oneshot::channel();
-        assert!(state
-            .reserve(&request, &target, &None, tx)
-            .unwrap()
-            .is_none());
+        state.reserve(&request, &target, tx).unwrap();
         assert!(matches!(
-            state.reserve(&request, &target, &None, oneshot::channel().0),
+            state.reserve(&request, &target, oneshot::channel().0),
             Err(Error::Busy)
         ));
-        assert_eq!(state.discard_idle(&request.chat_id), Err(Error::Busy));
+        assert_eq!(state.ensure_idle(&request.chat_id), Err(Error::Busy));
         (request, rx)
     };
     let (a, mut first) = register("guest", "primary");
     let (b, mut spare) = register("guest", "spare");
     let (_, mut other) = register("someone", "primary");
     state.close(&a.chat_id, Some("old")).unwrap();
-    state.expire(&a.chat_id, &a.request_id);
     state.revoke("guest", "b", None);
     assert!(first.try_recv().is_err());
     state.revoke("guest", "a", Some("primary"));
@@ -106,27 +103,8 @@ fn incomplete_negative_and_inconsistent_usage_is_unknown() {
 }
 
 #[test]
-fn usage_requires_a_matching_increase_in_thread_total() {
-    let mut meter = Meter::default();
-    let sample = |total| {
-        json!({
-            "total":{"totalTokens":total},
-            "last":{"inputTokens":8,"cachedInputTokens":3,"outputTokens":5,"reasoningOutputTokens":2,"totalTokens":13}
-        })
-    };
-    meter.update(Some(0), &sample(13));
-    assert_eq!(meter.last.unwrap().total_tokens, 13);
-    meter.update(meter.cumulative, &sample(13));
-    assert!(meter.last.is_none());
-    meter.update(meter.cumulative, &sample(26));
-    assert_eq!(meter.last.unwrap().total_tokens, 13);
-    meter.update(None, &sample(26));
-    assert!(meter.last.is_none());
-}
-
-#[test]
-#[ignore = "Signed OpenCode and Codex on a synthetic local Responses service"]
-fn local_shared_chat_switches_engines_without_project_tools() {
+#[ignore = "Signed OpenCode on a synthetic local Responses service"]
+fn local_shared_chat_switches_sites_without_project_tools() {
     use std::{
         io::{BufRead, BufReader, Read, Write},
         net::TcpListener,
@@ -199,11 +177,6 @@ fn local_shared_chat_switches_engines_without_project_tools() {
         let state = ChatState::default();
         let client = AccountHttp::new().unwrap();
         for step in 0..3 {
-            request.engine = if step == 1 {
-                EngineKind::Codex
-            } else {
-                EngineKind::Opencode
-            };
             request.text = format!("question-{step}");
             request.request_id = Uuid::new_v4().to_string();
             request.continuing = step > 0;
@@ -213,14 +186,13 @@ fn local_shared_chat_switches_engines_without_project_tools() {
             }
             let (stop, cancel) = oneshot::channel();
             let existing = history::lookup(&target.storage, &request.chat_id).unwrap();
-            state.reserve(&request, &target, &None, stop).unwrap();
+            state.reserve(&request, &target, stop).unwrap();
             let reply = timeout(
                 Duration::from_secs(45),
                 shared::send(
                     &state,
                     &client,
                     &mut target,
-                    None,
                     &request,
                     existing,
                     Channel::new(|_| Ok(())),
@@ -231,9 +203,7 @@ fn local_shared_chat_switches_engines_without_project_tools() {
             .unwrap()
             .unwrap();
             assert_eq!(reply.answer, format!("reply-{step}"));
-            if request.engine == EngineKind::Opencode {
-                assert_eq!(reply.usage.unwrap().total_tokens, 14);
-            }
+            assert_eq!(reply.usage.unwrap().total_tokens, 14);
         }
         let transcript = history::read_local(&target.storage, &request.chat_id).unwrap();
         assert_eq!(transcript.turns.len(), 3);
@@ -261,4 +231,180 @@ fn chat_report_handles_split_events_and_provider_failures() {
     assert_eq!(report.error, Some(Error::Authentication));
     report.failed(429);
     assert_eq!(report.error, Some(Error::RateLimited));
+}
+
+#[test]
+#[ignore = "Signed OpenCode using only a synthetic model and an isolated workbench"]
+fn local_workbench_tools() {
+    use serde_json::Value;
+    use std::{
+        io::{BufRead, BufReader, Read, Write},
+        net::TcpListener,
+    };
+    {
+        let root = tempfile::tempdir().unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let (mut request, mut target) = fixture("guest", "key");
+
+        target.key = zeroize::Zeroizing::new(b"synthetic-key".to_vec());
+        request.assistant = true;
+        request.workbench = Some(
+            serde_json::from_value(json!({"mode":"ask","lease":"demo","today":"2026-12-14"}))
+                .unwrap(),
+        );
+        request.text = "show today and create a task for Monday".into();
+        target.storage.db = root.path().join("agent.sqlite3");
+        target.binding.profile.base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            for step in 0..3 {
+                let (stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream);
+                let headers = reader
+                    .by_ref()
+                    .lines()
+                    .map(|l| l.unwrap().to_ascii_lowercase())
+                    .take_while(|l| !l.is_empty())
+                    .collect::<Vec<_>>();
+                let size: usize = headers
+                    .iter()
+                    .find_map(|h| h.strip_prefix("content-length: "))
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                let mut bytes = vec![0; size];
+                reader.read_exact(&mut bytes).unwrap();
+                let data: Value = serde_json::from_slice(&bytes).unwrap();
+                let names = data["tools"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter_map(|t| t["name"].as_str())
+                    .collect::<Vec<_>>();
+                assert_eq!(
+                    names.iter().filter(|name| name.ends_with("today")).count(),
+                    1
+                );
+                assert!(!names
+                    .iter()
+                    .any(|n| n.contains("shell") || n.contains("patch") || n.contains("aye_read")));
+                if step > 0 {
+                    assert!(
+                        data["input"].to_string().contains(&format!("ok-{step}")),
+                        "missing tool result"
+                    );
+                }
+                let mut stream = reader.into_inner();
+                write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n").unwrap();
+                let mut send = |event: Value| {
+                    write!(
+                        stream,
+                        "event: {}\ndata: {event}\n\n",
+                        event["type"].as_str().unwrap()
+                    )
+                    .unwrap()
+                };
+                let resp = format!("resp_{step}");
+                send(
+                    json!({"type":"response.created","response":{"id":resp,"created_at":0,"model":"demo","output":[]}}),
+                );
+                let mut item = if step < 2 {
+                    let name = names
+                        .iter()
+                        .find(|n| n.ends_with(if step == 0 { "today" } else { "create_tasks" }))
+                        .unwrap();
+                    json!({"id":format!("fc_{step}"),"type":"function_call","call_id":format!("call_{step}"),"name":name,"arguments":"","status":"in_progress"})
+                } else {
+                    json!({"id":"msg_1","type":"message","role":"assistant","content":[],"status":"in_progress"})
+                };
+                send(json!({"type":"response.output_item.added","output_index":0,"item":item}));
+                if step < 2 {
+                    let args = if step == 0 {
+                        json!({})
+                    } else {
+                        json!({"tasks":[{"title":"整理需求","dueDate":"2026-12-21","projectId":null}]})
+                    };
+                    item["arguments"] = json!(args.to_string());
+                    send(
+                        json!({"type":"response.function_call_arguments.delta","output_index":0,"item_id":item["id"],"delta":item["arguments"]}),
+                    );
+                    send(
+                        json!({"type":"response.function_call_arguments.done","output_index":0,"item_id":item["id"],"arguments":item["arguments"]}),
+                    );
+                } else {
+                    item["content"] =
+                        json!([{"type":"output_text","text":"done","annotations":[]}]);
+                    send(
+                        json!({"type":"response.output_text.delta","output_index":0,"content_index":0,"item_id":"msg_1","delta":"done"}),
+                    );
+                }
+                item["status"] = json!("completed");
+                send(json!({"type":"response.output_item.done","output_index":0,"item":item}));
+                send(
+                    json!({"type":"response.completed","response":{"id":resp,"created_at":0,"model":"demo","status":"completed","output":[item],"usage":{"input_tokens":10,"output_tokens":4,"total_tokens":14}}}),
+                );
+            }
+        });
+        tauri::async_runtime::block_on(async {
+            let state = Arc::new(ChatState::default());
+            let client = AccountHttp::new().unwrap();
+            let (stop, cancel) = oneshot::channel();
+            state.reserve(&request, &target, stop).unwrap();
+            let id = request.request_id.clone();
+            let generation = client.session_generation().unwrap();
+            let ui = state.clone();
+            let updates = Channel::new(move |body| {
+                let tauri::ipc::InvokeResponseBody::Json(raw) = body else {
+                    panic!()
+                };
+                let event: Value = serde_json::from_str(&raw).unwrap();
+                if let Some(call) = event.get("tool") {
+                    let write = call["name"] == "create_tasks";
+                    assert_eq!(call["review"], write);
+                    let token = call["id"].as_str().unwrap();
+                    let claim = |review| {
+                        ui.answer_tool(
+                            &id,
+                            token,
+                            generation,
+                            |lease| lease == "demo",
+                            Some(review),
+                            None,
+                        )
+                    };
+                    if write {
+                        assert!(claim(false).is_err());
+                    }
+                    claim(write).unwrap();
+                    assert!(claim(true).is_err());
+                    ui.answer_tool(
+                        &id,
+                        token,
+                        generation,
+                        |_| true,
+                        None,
+                        Some(json!({"data":if write{"ok-2"}else{"ok-1"}})),
+                    )
+                    .unwrap();
+                }
+                Ok(())
+            });
+            let answer = timeout(
+                Duration::from_secs(55),
+                shared::send(
+                    &state,
+                    &client,
+                    &mut target,
+                    &request,
+                    None,
+                    updates,
+                    cancel,
+                ),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            assert_eq!(answer.answer, "done");
+        });
+        server.join().unwrap();
+    }
 }

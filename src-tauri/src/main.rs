@@ -44,7 +44,6 @@ fn main() {
             earnings::online::start(app.handle());
             Ok(())
         })
-        .manage(agent::EngineSelection::default())
         .manage(account::AccountHttp::new().expect("could not initialize account HTTP client"))
         .invoke_handler(tauri::generate_handler![
             #[cfg(windows)]
@@ -72,8 +71,6 @@ fn main() {
             agent::opencode::check_opencode,
             #[cfg(windows)]
             agent::opencode::install_opencode,
-            agent::check_agent_engine,
-            agent::choose_agent_engine,
             #[cfg(windows)]
             agent::provider::open_agent_provider,
             #[cfg(windows)]
@@ -96,6 +93,8 @@ fn main() {
             #[cfg(windows)]
             agent::chat::send_agent_message,
             #[cfg(windows)]
+            agent::chat::workbench::reply_agent_tool,
+            #[cfg(windows)]
             agent::chat::preview_agent_chats,
             #[cfg(windows)]
             agent::chat::list_agent_chats,
@@ -109,8 +108,6 @@ fn main() {
             agent::chat::close_agent_chat,
             #[cfg(windows)]
             agent::projects::list_agent_projects,
-            #[cfg(windows)]
-            agent::projects::set_agent_project_engine,
             #[cfg(windows)]
             agent::projects::choose_agent_project,
             #[cfg(windows)]

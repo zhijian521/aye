@@ -305,7 +305,12 @@ export function replaceLibrary(
     )
 }
 
-export function writeEntry(entry: NotesEntry, original: NotesEntry | undefined, markdown?: string) {
+export function writeEntry(
+    entry: NotesEntry,
+    original: NotesEntry | undefined,
+    markdown?: string,
+    canCommit?: () => boolean,
+) {
     return updateLibrary(
         (current) => {
             const item = current.entries.find((candidate) => candidate.id === entry.id)
@@ -317,6 +322,8 @@ export function writeEntry(entry: NotesEntry, original: NotesEntry | undefined, 
             return { ...current, entries: [...current.entries.filter((candidate) => candidate.id !== entry.id), entry] }
         },
         markdown !== undefined && entry.hash ? { [entry.hash]: markdown } : {},
+        undefined,
+        canCommit,
     )
 }
 

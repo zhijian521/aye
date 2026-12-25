@@ -7,6 +7,7 @@ import { t } from '../../localization'
 import { Button, InlineNotice, ZhijianIcons } from '../../ui'
 import ChatComposer from '../../shared/chat/ChatComposer.vue'
 import MarkdownDocument from '../../shared/markdown/MarkdownDocument.vue'
+import WorkbenchReview from './WorkbenchReview.vue'
 import ChatAttachments from './ChatAttachments.vue'
 import ReplyProgress from './ReplyProgress.vue'
 import type { ChatSession } from './chat'
@@ -26,6 +27,11 @@ const props = defineProps<{
     dirty: boolean
 }>()
 const { state, service, canSubmit, current: selected, receiving, switchingLocked, focusRequest } = props.chat
+const wb = props.chat.workbench
+const toolMode = computed({
+    get: () => wb?.modes.get(state.current) ?? 'ask',
+    set: (next: 'read' | 'ask' | 'auto') => wb?.modes.set(state.current, next),
+})
 const background = computed(() => [...state.running.keys()].filter((id) => id !== state.current))
 const replyMenu = useTemplateRef('replyMenu')
 const copied = ref('')
@@ -68,12 +74,20 @@ const log = useTemplateRef<HTMLElement>('log')
 const composer = useTemplateRef<InstanceType<typeof ChatComposer>>('composer')
 const attachments = useTemplateRef<InstanceType<typeof ChatAttachments>>('attachments')
 const welcome = computed(() => !state.turns.length && !state.current && !state.loading && !state.loadError)
-const ideas = [
-    { id: 'write', icon: ZhijianIcons.PencilIcon },
-    { id: 'organize', icon: ZhijianIcons.ListIcon },
-    { id: 'explain', icon: ZhijianIcons.CodeIcon },
-] as const
-function suggest(id: (typeof ideas)[number]['id']) {
+const ideas = computed(() =>
+    wb?.available()
+        ? ([
+              { id: 'today', icon: ZhijianIcons.CalendarCheckIcon },
+              { id: 'task', icon: ZhijianIcons.ChecklistIcon },
+              { id: 'note', icon: ZhijianIcons.NotebookIcon },
+          ] as const)
+        : ([
+              { id: 'write', icon: ZhijianIcons.PencilIcon },
+              { id: 'organize', icon: ZhijianIcons.ListIcon },
+              { id: 'explain', icon: ZhijianIcons.CodeIcon },
+          ] as const),
+)
+function suggest(id: (typeof ideas.value)[number]['id']) {
     if (state.draft) return
     state.draft = t(`agent.controls.${id}Prompt`)
     composer.value?.focus()
@@ -92,10 +106,7 @@ const canSend = computed(
 )
 const last = computed(() => state.turns.at(-1))
 const composerStatus = computed(() => {
-    if (receiving.value) {
-        if (state.stopping) return t('agent.chat.stopping')
-        return props.chat.assistant ? t('agent.chat.receiving') : ''
-    }
+    if (receiving.value) return state.stopping ? t('agent.chat.stopping') : ''
     return service.value && !state.loadError && last.value?.error ? t('agent.chat.nextFresh') : ''
 })
 
@@ -138,7 +149,7 @@ watch(
 )
 // 首段挂载和结束时跟随，后续分批渲染完成才滚动，避免每个增量触发布局。
 watch(
-    [last, () => (props.chat.assistant ? last.value?.answer : !!last.value?.answer?.trim()), () => state.active],
+    [last, () => !!last.value?.answer?.trim(), () => state.active, () => wb?.cards.get(state.active)?.length],
     follow,
     { flush: 'post' },
 )
@@ -258,11 +269,14 @@ function resumeFollow() {
         >
             <article v-for="turn in state.turns" class="turn" :key="turn.id">
                 <p class="question agent-question" dir="auto">{{ turn.question }}</p>
-                <p v-if="chat.assistant && turn.id === state.active && turn.answer" class="answer streaming" dir="auto">
-                    {{ turn.answer }}
-                </p>
+                <WorkbenchReview v-for="card in wb?.cards.get(turn.id)" :key="card.items[0].operation" :card="card" />
                 <ReplyProgress
-                    v-else-if="!chat.assistant && turn.id === state.active && !state.stopping && !turn.answer.trim()"
+                    v-if="
+                        turn.id === state.active &&
+                        !state.stopping &&
+                        !turn.answer.trim() &&
+                        !wb?.cards.get(turn.id)?.some((c) => c.decide || c.retry)
+                    "
                 />
                 <template v-else-if="turn.answer">
                     <div
@@ -275,8 +289,7 @@ function resumeFollow() {
                         @keydown="actions($event, turn)"
                     >
                         <MarkdownDocument
-                            class="answer"
-                            :class="{ 'chat-answer': !chat.assistant }"
+                            class="answer chat-answer"
                             dir="auto"
                             :source="turn.answer"
                             :streaming="turn.id === state.active && !state.stopping"
@@ -368,6 +381,18 @@ function resumeFollow() {
                     >
                         <ZhijianIcons.PlusIcon class="zj-icon" aria-hidden="true" />
                     </Button>
+                    <select
+                        v-if="wb?.available()"
+                        v-model="toolMode"
+                        class="tool-mode"
+                        :aria-label="t('agent.tool.permission')"
+                        :title="t('agent.tool.hint')"
+                        :disabled="receiving || selected?.archived"
+                    >
+                        <option value="read">{{ t('agent.tool.read') }}</option>
+                        <option value="ask">{{ t('agent.permission.ask') }}</option>
+                        <option value="auto">{{ t('agent.tool.auto') }}</option>
+                    </select>
                 </template>
                 <template v-if="hasServices" #options>
                     <ComposerChoices
@@ -398,6 +423,19 @@ function resumeFollow() {
 </template>
 
 <style scoped>
+.tool-mode {
+    border: none;
+    background: transparent;
+    color: var(--zj-muted);
+    font: inherit;
+    font-size: var(--zj-text-control);
+    max-inline-size: 145px;
+    cursor: pointer;
+}
+.tool-mode option {
+    color: var(--zj-ink);
+    background: var(--zj-panel-background);
+}
 .agent-chat {
     overflow-wrap: anywhere;
 }
@@ -477,10 +515,6 @@ p {
 }
 .chat-answer :deep(.md-content p) {
     white-space: pre-line;
-}
-.answer.streaming {
-    font-family: var(--zj-reading-font, var(--zj-font));
-    line-height: var(--zj-reading-leading, 1.75);
 }
 .turn + .turn {
     margin-block-start: 32px;

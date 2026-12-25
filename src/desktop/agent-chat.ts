@@ -8,6 +8,7 @@ export function previewAgentChats(account: AgentAccount | null): Promise<ChatSum
 }
 
 export const desktopAgentChat: AgentChat = {
+    replyTool: (requestId, callId, reply) => invoke('reply_agent_tool', { requestId, callId, ...reply }),
     manage: (editId, revision, chatId, head, version, change) =>
         invoke('manage_agent_chat', {
             editId,

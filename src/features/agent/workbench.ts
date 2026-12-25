@@ -1,0 +1,70 @@
+export type { WorkbenchTools, WorkItem, Review, ToolCall } from '../../contracts/workbench-tools'
+import { reactive } from 'vue'
+import type { Review, ToolCall, ToolMode, ToolReply, WorkbenchTools } from '../../contracts/workbench-tools'
+
+export function createWorkbench(getTools: () => WorkbenchTools | undefined, reply: ToolReply) {
+    const modes = reactive(new Map<string, ToolMode>())
+    const cards = reactive(new Map<string, Review[]>())
+    const available = () => getTools()?.available() ?? false
+    function cancel(id: string) {
+        for (const card of cards.get(id) ?? []) {
+            card.decide?.(false)
+            card.retry?.(false)
+        }
+    }
+    function reset() {
+        for (const id of cards.keys()) cancel(id)
+        modes.clear()
+        cards.clear()
+    }
+    function start(chatId: string, requestId: string, valid: () => boolean) {
+        const mode = modes.get(chatId) ?? 'ask'
+        const session = getTools()?.start(mode, valid)
+        if (!session) return
+        const seen = new Set<string>()
+        const review = (card: Review) =>
+            new Promise<boolean>((resolve) => {
+                if (!valid()) {
+                    resolve(false)
+                    return
+                }
+                if (!cards.has(requestId)) cards.set(requestId, [])
+                cards.get(requestId)!.push(card)
+                if (cards.size > 80) {
+                    for (const [key, reviews] of cards)
+                        if (key !== requestId && !reviews.some((r) => r.decide || r.retry)) {
+                            cards.delete(key)
+                            break
+                        }
+                }
+                const timer = setTimeout(() => card.decide?.(false), 60000)
+                card.decide = (approved) => {
+                    if (!card.decide) return
+                    clearTimeout(timer)
+                    card.decide = undefined
+                    resolve(approved && valid())
+                }
+            })
+        async function handle(call: ToolCall) {
+            if (!valid() || seen.has(call.id)) return
+            seen.add(call.id)
+            const respond = (result: unknown) => reply(requestId, call.id, { result })
+            try {
+                const result = await session!.call(call, review, async (reviewed) => {
+                    if (!valid()) throw new Error()
+                    await reply(requestId, call.id, { reviewed })
+                    if (!valid()) throw new Error()
+                })
+                if (valid()) await respond(result)
+            } catch {
+                for (const card of cards.get(requestId) ?? [])
+                    for (const item of card.items) {
+                        if (item.status === 'preview') item.status = 'cancelled'
+                    }
+                if (valid()) await respond({ error: 'invalidOrUnavailable' }).catch(() => {})
+            }
+        }
+        return { grant: session.grant, handle }
+    }
+    return { modes, cards, available, start, cancel, reset }
+}

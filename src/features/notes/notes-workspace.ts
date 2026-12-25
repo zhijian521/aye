@@ -322,10 +322,11 @@ export function createNotesWorkspace(
         parentId: string | null,
         markdown = '',
         navigate = true,
+        operation?: { id: string; valid: () => boolean },
     ) {
         const version = epoch
         const common = {
-            id: crypto.randomUUID(),
+            id: operation?.id ?? crypto.randomUUID(),
             parentId,
             title: normalizedTitle(title),
             updatedAt: Date.now(),
@@ -334,7 +335,7 @@ export function createNotesWorkspace(
         const entry: NotesEntry =
             kind === 'folder' ? { ...common, kind, hash: null } : { ...common, kind, hash: await bodyHash(markdown) }
         guard(version)
-        const next = await writeEntry(entry, undefined, markdown)
+        const next = await writeEntry(entry, undefined, markdown, operation?.valid)
         guard(version)
         committed(next)
         if (navigate) show(entry)

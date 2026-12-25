@@ -1,12 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
-import {
-    agentEngineError,
-    type AgentEngine,
-    type AgentEngineError,
-    type AgentEngineInfo,
-} from '../../contracts/agent-engine'
+import type { AgentEngine } from '../../contracts/agent-engine'
 import type { AgentProjects } from '../../contracts/agent-projects'
 import type {
     AgentAccount,
@@ -26,14 +21,13 @@ import {
     SurfacePanel,
     ZhijianIcons,
 } from '../../ui'
-import AgentRouting from './AgentRouting.vue'
 import ChatLibrary from './ChatLibrary.vue'
-import { defaultProjectEngine, projectDirectoryLabel, type ProjectDirectory } from './project-directory'
+import { projectDirectoryLabel, type ProjectDirectory } from './project-directory'
 import ProviderPanel from './ProviderPanel.vue'
 import ChatPanel from './ChatPanel.vue'
 import ProjectWorkPanel from './ProjectWorkPanel.vue'
 import type { ChatSession } from './chat'
-import { useProjectEngines } from './project-engines'
+import { useProjectEngine } from './project-engines'
 import type { ProjectWorkState } from './project-work'
 import './workspace-layout.css'
 
@@ -51,6 +45,7 @@ const props = defineProps<{
     showServices: boolean
     showProjects: boolean
     showAssistant: boolean
+    transferDraft?: (text: string) => boolean
     projectWork?: ProjectWorkState
     projectDirectory?: ProjectDirectory
     projects?: AgentProjects
@@ -58,10 +53,8 @@ const props = defineProps<{
     session: number
 }>()
 const emit = defineEmits<{ chooseProject: []; mode: [mode: 'chat' | 'project'] }>()
-const info = ref<AgentEngineInfo>()
 const editId = ref('')
 const dirty = ref(false)
-const running = computed(() => !!props.chat?.state.running.size || !!props.otherChat?.state.running.size)
 const latestCatalog = shallowRef<ProviderCatalog>()
 const freshLabel = computed(() => (props.chat?.assistant ? 'agent.assistant.fresh' : 'agent.chat.fresh'))
 watch(
@@ -109,11 +102,6 @@ function fresh() {
 const isProjectWorkspace = computed(
     () => props.showProjects && !!props.projects && !!props.projectDirectory && !!props.projectWork,
 )
-const activeEngine = computed(() => props.projectDirectory?.catalog.value.engine ?? defaultProjectEngine)
-const switching = computed(
-    () => !!props.projectDirectory?.savingEngine.value || props.projectDirectory?.busy.value === 'list',
-)
-
 function updateTarget(id: string, _provider: SavedProvider | null, changed: boolean, catalog?: ProviderCatalog) {
     if (editId.value && id !== editId.value) {
         props.chat?.detach(editId.value)
@@ -128,85 +116,13 @@ function updateTarget(id: string, _provider: SavedProvider | null, changed: bool
         if (props.otherChat?.editorId.value || props.otherChat?.state.running.size) props.otherChat.bind(catalog)
     }
 }
-const error = ref<AgentEngineError | undefined>(props.engine ? undefined : 'unsupported')
-const hasProviderPanel = computed(() => !!props.provider && error.value !== 'unsupported')
-const checking = ref(!!props.engine)
-const choosing = ref(false)
-const retryButton = useTemplateRef<InstanceType<typeof Button>>('retryButton')
-const canCheck = computed(() => !!props.engine && error.value !== 'unsupported')
-let request = 0
+const hasProviderPanel = computed(() => !!props.provider)
+const { state: engineState, retry } = useProjectEngine(props.engine)
 
-const status = computed(() => {
-    if (checking.value) return t('agent.checking')
-    if (error.value === 'unsupported') return t('agent.desktop')
-    if (error.value === 'missing') return t('agent.notFound')
-    return error.value ? t('agent.problem') : t('agent.ready')
-})
-const detail = computed(() => {
-    if (checking.value) return t('agent.checkDetail')
-    return error.value ? t(`agent.${error.value}`) : ''
-})
-
-const engines = useProjectEngines(
-    props.engine,
-    () => showSettings.value || activeEngine.value === 'opencode',
-    () => ({
-        ready: !!info.value && !checking.value && !choosing.value,
-        pending: checking.value || choosing.value,
-        status: status.value,
-    }),
-    () => {
-        void check()
-    },
-)
-const { opencode } = engines
-const engineState = computed(() => engines.state(activeEngine.value))
-
-onMounted(() => {
-    void check()
-})
 onBeforeUnmount(() => {
     props.chat?.detach(editId.value)
     props.otherChat?.detach(editId.value)
 })
-
-async function check(reset = false) {
-    if (!props.engine) return
-    if (reset) {
-        retryButton.value?.$el.focus({ preventScroll: true })
-        info.value = undefined
-    }
-    const current = ++request
-    checking.value = true
-    error.value = undefined
-    try {
-        const result = await props.engine.check(reset)
-        if (current === request) info.value = result
-    } catch (reason) {
-        if (current !== request) return
-        info.value = undefined
-        error.value = agentEngineError(reason)
-    } finally {
-        if (current === request) checking.value = false
-    }
-}
-
-async function choose() {
-    if (!props.engine || choosing.value) return
-    choosing.value = true
-    try {
-        if (await props.engine.choose()) {
-            info.value = undefined
-            void check()
-        }
-    } catch {
-        ++request
-        checking.value = false
-        error.value = 'dialog'
-    } finally {
-        choosing.value = false
-    }
-}
 </script>
 
 <template>
@@ -282,7 +198,7 @@ async function choose() {
             v-if="projects && projectDirectory && projectWork"
             v-show="showProjects"
             :visible="showProjects"
-            :engines="engines"
+            :engine-state="engineState"
             :open-external="openExternal"
             :service="projectService"
             :directory="projectDirectory"
@@ -292,6 +208,7 @@ async function choose() {
             :project="projectDirectory.selected.value"
             :work="projectWork"
             @focus-project-picker="emit('chooseProject')"
+            :transfer-draft="transferDraft"
         >
             <div v-if="!project && !projectWork.selectedId.value" class="project-empty">
                 <Button
@@ -327,94 +244,55 @@ async function choose() {
             :api="provider"
             :edit-id="editId"
             :dirty="dirty"
-            :ready="engineState.ready && !switching"
-            :checking="engineState.pending || switching"
+            :ready="engineState.ready"
+            :checking="engineState.pending"
             :engine-status="engineState.status"
             :open-external="openExternal"
         />
-        <AgentRouting v-if="showSettings && engine && projectDirectory" :key="session" :directory="projectDirectory" />
         <SurfacePanel
-            v-show="showSettings"
+            v-if="showSettings"
             as="section"
             variant="raised"
             class="agent-engine"
-            aria-labelledby="engine-title"
-        >
-            <SectionHeader heading-id="engine-title" :title="t('agent.title')">
-                <template #badge>
-                    <StatusBadge
-                        dot
-                        :tone="!canCheck ? 'neutral' : checking ? 'pending' : error ? 'warning' : 'success'"
-                    >
-                        {{ status }}
-                    </StatusBadge>
-                </template>
-                <template v-if="canCheck" #actions>
-                    <Button
-                        v-if="info?.manual || error"
-                        variant="ghost"
-                        size="sm"
-                        :disabled="choosing || checking || running"
-                        @click="check(true)"
-                    >
-                        {{ t('agent.detect') }}
-                    </Button>
-                    <Button
-                        size="sm"
-                        ref="retryButton"
-                        :title="t('agent.privacy')"
-                        :loading="checking"
-                        :disabled="choosing"
-                        @click="check()"
-                    >
-                        <template #icon><ZhijianIcons.RefreshIcon class="zj-icon" /></template>
-                        {{ t('agent.retry') }}
-                    </Button>
-                    <Button size="sm" variant="primary" :loading="choosing" :disabled="running" @click="choose">
-                        <template #icon><ZhijianIcons.FolderOpenIcon class="zj-icon" /></template>
-                        {{ t(info ? 'agent.change' : 'agent.choose') }}
-                    </Button>
-                </template>
-            </SectionHeader>
-            <p v-if="detail" role="status" class="engine-detail">{{ detail }}</p>
-            <p v-if="info" class="engine-path">
-                {{ info.version }} · {{ t(info.manual ? 'agent.selected' : 'agent.detected') }} · {{ info.path }}
-            </p>
-        </SurfacePanel>
-        <SurfacePanel
-            v-if="showSettings && engine"
-            as="section"
-            variant="raised"
-            class="opencode-engine"
             aria-labelledby="opencode-title"
         >
             <SectionHeader heading-id="opencode-title" :title="t('agent.oc.title')">
                 <template #badge>
-                    <StatusBadge dot :tone="opencode.pending ? 'pending' : opencode.ready ? 'success' : 'warning'">
+                    <StatusBadge
+                        dot
+                        :tone="
+                            !engine
+                                ? 'neutral'
+                                : engineState.pending
+                                  ? 'pending'
+                                  : engineState.ready
+                                    ? 'success'
+                                    : 'warning'
+                        "
+                    >
                         {{
-                            opencode.pending
-                                ? t('agent.checking')
-                                : opencode.ready
-                                  ? t('agent.ready')
-                                  : t('agent.problem')
+                            !engine
+                                ? t('agent.desktop')
+                                : engineState.pending
+                                  ? t('agent.checking')
+                                  : engineState.ready
+                                    ? t('agent.ready')
+                                    : t('agent.problem')
                         }}
                     </StatusBadge>
                 </template>
-                <template #actions>
-                    <Button size="sm" :disabled="opencode.pending" @click="engines.retry('opencode')">
+                <template v-if="engine" #actions>
+                    <Button size="sm" :disabled="engineState.pending" @click="retry">
                         <template #icon><ZhijianIcons.RefreshIcon class="zj-icon" /></template>
-                        {{ t('agent.retry') }}
+                        {{ t(engineState.installable ? 'agent.oc.install' : 'agent.retry') }}
                     </Button>
-                    <Button v-if="opencode.installable" size="sm" variant="primary" @click="engines.install()">{{
-                        t('agent.oc.install')
-                    }}</Button>
                 </template>
             </SectionHeader>
-            <p v-if="!opencode.ready" role="status" class="engine-detail">{{ opencode.status }}</p>
-            <p v-if="opencode.info" class="engine-path">{{ opencode.info.version }} · {{ opencode.info.path }}</p>
+            <p v-if="!engineState.ready" role="status" class="engine-detail">{{ engineState.status }}</p>
+            <p v-if="engineState.info" class="engine-path">{{ engineState.info.version }}</p>
         </SurfacePanel>
         <ProviderPanel
-            v-if="provider && hasProviderPanel"
+            v-if="provider"
             v-show="showServices"
             :provider="provider"
             :cloud="providerCloud"
@@ -516,8 +394,7 @@ async function choose() {
 .agent-workspace > :first-child {
     grid-column: 1 / -1;
 }
-.agent-settings .agent-engine,
-.opencode-engine {
+.agent-settings .agent-engine {
     display: grid;
     gap: var(--zj-space-md);
 }

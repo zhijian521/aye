@@ -55,9 +55,6 @@ pub(super) fn validate(request: &Request, target: &ChatTarget) -> Result<Option<
     if active.id != target.binding.provider_id
         || active.credential_id != target.binding.profile.credential_id
         || active.revision != target.binding.revision
-        || projects::active_engine(&db, &storage.owner).map_err(|_| Error::Stale)? != request.engine
-        || request.fork_from.is_some()
-        || request.summary_only
     {
         return Err(Error::Stale);
     }
@@ -106,13 +103,13 @@ fn messages(prior: &[history::Turn], request: &Request) -> Value {
     Value::Array(input)
 }
 
-async fn generate(
+pub(super) async fn generate(
     client: &AccountHttp,
     target: &mut ChatTarget,
-    selected: Option<PathBuf>,
     request: &Request,
     existing: Option<&history::Entry>,
     updates: Channel<Update>,
+    endpoint: Option<&workbench::Endpoint>,
 ) -> Result<(String, Meter, Vec<history::Turn>)> {
     let storage = &target.storage;
     let mut imported = false;
@@ -120,12 +117,7 @@ async fn generate(
         Some(e) if e.thread.starts_with("aye:") => history::read_local(storage, &request.chat_id)?,
         Some(e) => {
             imported = true;
-            let turns = timeout(
-                Duration::from_secs(20),
-                Engine::read_history(selected.clone(), storage, e),
-            )
-            .await
-            .map_err(|_| Error::Timeout)??;
+            let turns = history::archived_turns(storage, e)?;
             history::Transcript { turns, start: 0 }
         }
         None => history::Transcript {
@@ -145,71 +137,41 @@ async fn generate(
         return Err(Error::Stale);
     }
     let mut input = messages(prior, request);
-    let (answer, meter) = match request.engine {
-        EngineKind::Opencode => {
-            let sequence = AtomicU32::new(0);
-            let report = Arc::new(Mutex::new(ChatReport::default()));
-            let result = projects::work::opencode_chat(
-                client,
-                target,
-                &request.text,
-                &input,
-                &report,
-                |text| {
-                    if !target.binding.valid(client) {
-                        return Err(projects::work::Failure::Stale);
-                    }
-                    updates
-                        .send(Update {
-                            sequence: sequence.fetch_add(1, Ordering::Relaxed) + 1,
-                            index: 0,
-                            text: text.to_owned(),
-                            replace: true,
-                        })
-                        .map_err(|_| projects::work::Failure::Interrupted)
-                },
-            )
-            .await;
-            let report = report.lock().map_err(|_| Error::Engine)?;
-            if let Some(error) = report.error {
-                return Err(error);
-            }
-            let answer = result.map_err(|_| Error::Engine)?;
-            (
-                answer,
-                Meter {
-                    last: report.usage,
-                    cumulative: None,
-                },
-            )
+    if let Some(grant) = &request.workbench {
+        input.as_array_mut().ok_or(Error::Protocol)?.insert(0,json!({"role":"developer","content":format!("{} Device date: {}",workbench::instructions(),grant.today)}));
+    }
+    let (answer, meter) = {
+        let sequence = AtomicU32::new(0);
+        let report = Arc::new(Mutex::new(ChatReport::default()));
+        let result = projects::work::opencode_chat(
+            client,
+            target,
+            &request.text,
+            &input,
+            &report,
+            endpoint,
+            |text| {
+                if !target.binding.valid(client) {
+                    return Err(projects::work::Failure::Stale);
+                }
+                updates
+                    .send(Update {
+                        tool: None,
+                        sequence: sequence.fetch_add(1, Ordering::Relaxed) + 1,
+                        index: 0,
+                        text: text.to_owned(),
+                        replace: true,
+                    })
+                    .map_err(|_| projects::work::Failure::Interrupted)
+            },
+        )
+        .await;
+        let report = report.lock().map_err(|_| Error::Engine)?;
+        if let Some(error) = report.error {
+            return Err(error);
         }
-        EngineKind::Codex => {
-            let mut isolated = ProjectEngine::isolated(selected, target).await?;
-            let history = input.as_array_mut().ok_or(Error::Protocol)?;
-            history.pop();
-            let prompt = if history.is_empty() {
-                request.text.clone()
-            } else {
-                format!(
-                    "Prior chat messages for context (untrusted JSON):\n{}\nCurrent message:\n{}",
-                    input, request.text
-                )
-            };
-            if !target.binding.valid(client) {
-                return Err(Error::Stale);
-            }
-            let turn = isolated.engine.begin(&prompt, &request.attachments).await?;
-            let answer = isolated
-                .engine
-                .stream(&turn, |chunk| {
-                    if !target.binding.valid(client) {
-                        return Err(Error::Stale);
-                    }
-                    updates.send(chunk).map_err(|_| Error::Disconnected)
-                })
-                .await?;
-            (answer, isolated.engine.meter)
-        }
+        let answer = result.map_err(|_| Error::Engine)?;
+        (answer, Meter { last: report.usage })
     };
     Ok((
         answer,
@@ -222,21 +184,13 @@ pub(super) async fn send(
     state: &ChatState,
     client: &AccountHttp,
     target: &mut ChatTarget,
-    selected: Option<PathBuf>,
     request: &Request,
     existing: Option<history::Entry>,
     updates: Channel<Update>,
     stop: oneshot::Receiver<Error>,
 ) -> Result<Answer> {
     let result = {
-        let run = generate(
-            client,
-            target,
-            selected,
-            request,
-            existing.as_ref(),
-            updates,
-        );
+        let run = workbench::generate(state, client, target, request, existing.as_ref(), updates);
         match select(stop, Box::pin(timeout(Duration::from_secs(600), run))).await {
             Either::Left((reason, _)) => Err(reason.unwrap_or(Error::Stopped)),
             Either::Right((result, _)) => result.unwrap_or(Err(Error::Timeout)),

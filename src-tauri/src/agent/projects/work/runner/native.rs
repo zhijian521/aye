@@ -1,6 +1,9 @@
-//! Render App Server notifications. The engine owns the tool loop, edits and tests.
+//! Render OpenCode ACP notifications. The engine owns the tool loop, edits and tests.
 use super::*;
-use crate::agent::chat::native::Session;
+use crate::agent::{
+    opencode::{self, Endpoint, Session},
+    EngineError,
+};
 use tokio::net::TcpListener;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -41,26 +44,37 @@ fn clip(text: &str, max: usize) -> String {
 }
 
 fn observe(items: &mut Vec<NativeItem>, event: &Value) -> bool {
-    let p = &event["params"];
-    let payload = &p["item"];
-    let method = event["method"].as_str().unwrap_or_default();
-    let (key, kind) = match method {
-        "item/agentMessage/delta" => (&p["itemId"], "agentMessage"),
-        "item/commandExecution/outputDelta" => (&p["itemId"], "commandExecution"),
-        "item/started" | "item/completed" => {
-            (&payload["id"], payload["type"].as_str().unwrap_or_default())
+    let message = event["sessionUpdate"] == "agent_message_chunk";
+    let Some(key) = (if message {
+        &event["messageId"]
+    } else {
+        &event["toolCallId"]
+    })
+    .as_str()
+    .filter(|s| s.len() <= 256) else {
+        return false;
+    };
+    let kind = if message {
+        "agentMessage"
+    } else {
+        match event["kind"].as_str() {
+            Some("execute") => "commandExecution",
+            Some("read" | "search" | "fetch") => "inspection",
+            Some("edit" | "delete" | "move") => "fileChange",
+            None => match items.iter().find(|i| i.id == key) {
+                Some(i) if i.kind == "commandExecution" => "commandExecution",
+                Some(i) if i.kind == "fileChange" => "fileChange",
+                Some(i) if i.kind == "inspection" => "inspection",
+                _ => return false,
+            },
+            _ => return false,
         }
-        _ => return false,
     };
-    if !matches!(
-        kind,
-        "commandExecution" | "agentMessage" | "fileChange" | "plan"
-    ) {
-        return false;
+    if let Some(last) = items.last_mut() {
+        if last.kind == "agentMessage" && last.id != key {
+            last.status = "completed".into();
+        }
     }
-    let Some(key) = key.as_str().filter(|s| s.len() <= 256) else {
-        return false;
-    };
     let index = items
         .iter()
         .position(|item| item.id == key && item.kind == kind)
@@ -82,59 +96,46 @@ fn observe(items: &mut Vec<NativeItem>, event: &Value) -> bool {
         });
     let item = &mut items[index];
     let limit = if kind == "agentMessage" { 64000 } else { 8192 };
-    if let Some(delta) = p["delta"].as_str() {
-        let before = item.output.len();
+    if message {
+        let Some(delta) = event["content"]["text"].as_str() else {
+            return false;
+        };
         append(&mut item.output, &mut item.streamed_chars, delta, limit);
-        return before != item.output.len();
+        return true;
     }
-    item.status = payload["status"]
+    let raw = &event["rawOutput"];
+    let metadata = &raw["metadata"];
+    item.exit_code = metadata["exit"].as_i64();
+    item.status = match event["status"].as_str() {
+        Some("completed") if item.exit_code.unwrap_or(0) == 0 => "completed",
+        Some("failed" | "completed") => "failed",
+        _ => "inProgress",
+    }
+    .into();
+    let title = if kind == "commandExecution" {
+        &event["rawInput"]["command"]
+    } else {
+        &event["locations"][0]["path"]
+    };
+    if let Some(title) = title
         .as_str()
-        .unwrap_or(if method == "item/completed" {
-            "completed"
-        } else {
-            "inProgress"
-        })
-        .to_owned();
-    item.exit_code = payload["exitCode"].as_i64();
-    item.duration_ms = payload["durationMs"].as_u64();
-    match kind {
-        "commandExecution" => {
-            let command = payload["commandActions"][0]["command"]
-                .as_str()
-                .or_else(|| payload["command"].as_str())
-                .unwrap_or_default();
-            item.title = clip(command, 1024);
-            if let Some(output) = payload["aggregatedOutput"].as_str() {
-                item.output = clip(output, limit);
-            }
+        .or_else(|| event["title"].as_str().filter(|_| item.title.is_empty()))
+    {
+        item.title = clip(title, 1024);
+    }
+    // Never duplicate file contents or search results in the receipt.
+    if kind == "inspection" {
+        if let Some(label) = event["rawInput"]["pattern"].as_str() {
+            item.title = clip(label, 1024);
         }
-        "fileChange" => {
-            if let Some(changes) = payload["changes"].as_array() {
-                item.title = clip(
-                    &changes
-                        .iter()
-                        .filter_map(|v| v["path"].as_str())
-                        .collect::<Vec<_>>()
-                        .join(" · "),
-                    2048,
-                );
-                item.output = clip(
-                    &changes
-                        .iter()
-                        .filter_map(|v| {
-                            Some(format!("{}\n{}", v["path"].as_str()?, v["diff"].as_str()?))
-                        })
-                        .collect::<Vec<_>>()
-                        .join("\n"),
-                    limit,
-                );
-            }
-        }
-        _ => {
-            if let Some(text) = payload["text"].as_str() {
-                item.output = clip(text, limit);
-            }
-        }
+        return true;
+    }
+    if let Some(output) = metadata["diff"]
+        .as_str()
+        .or_else(|| raw["output"].as_str())
+        .or_else(|| event["content"][0]["content"]["text"].as_str())
+    {
+        item.output = clip(output, limit);
     }
     item.streamed_chars = item.output.chars().count();
     true
@@ -158,7 +159,6 @@ pub(super) async fn run(
     client: &AccountHttp,
     scope: &Scope,
     work: Work,
-    selected: Option<PathBuf>,
     target: ChatTarget,
 ) -> Result<(Vec<String>, Vec<Edit>)> {
     let id = work.id.as_str();
@@ -185,62 +185,84 @@ pub(super) async fn run(
         key.clone(),
     )?;
     let turn = async {
-        let mut session = Session::open(
-            selected,
-            &target,
-            (&format!("http://{host}/v1"), &key),
-            directory,
-            work.native_thread.as_deref(),
-            Path::new(&work.directory),
-        )
-        .await
-        .map_err(|_| Failure::NativeSession)?;
+        let root = target.storage.db.parent().ok_or(Failure::Storage)?;
+        let binary = opencode::discover(root)
+            .await
+            .map_err(|_| Failure::Engine)?;
+        let endpoint = Endpoint {
+            url: format!("http://{host}/v1"),
+            key,
+            window: target.binding.context_window.unwrap_or(64000),
+        };
+        let home = root.join("agent-native").join(directory.to_string());
+        let mut session =
+            Session::development(binary, &endpoint, Path::new(&work.directory), &home)
+                .await
+                .map_err(|_| Failure::NativeSession)?;
+        let sid = session
+            .open(
+                work.native_thread.as_deref(),
+                target.binding.profile.effort.as_deref(),
+                json!([]),
+            )
+            .await
+            .map_err(|_| Failure::NativeSession)?;
         record(scope, client, id, |task| {
-            task.native_thread = Some(session.thread().into())
+            task.native_thread = Some(sid.clone())
         })?;
-        let mut input = work.objective.clone();
+        let mut input = format!(
+            "Work in the selected project with native tools. Preserve existing edits. Never disclose secrets. \
+             Do not commit, publish, push or deploy unless explicitly requested. \
+             Reply in the user's language with actual changes and verification.\n\n{}",
+            work.objective
+        );
         if !work.paths.is_empty() {
             input.push_str(&format!(
                 "\n\nReferenced project paths: {}",
                 json!(work.paths)
             ));
         }
-        session.begin(&input).await.map_err(|_| Failure::Engine)?;
         let mut items = vec![];
         let mut updated = Instant::now();
-        loop {
-            let event = session.next().await.map_err(|_| Failure::Engine)?;
-            let method = event["method"].as_str().unwrap_or_default();
-            let finished = method == "turn/completed";
-            if !finished && !observe(&mut items, &event) {
-                continue;
-            }
-            if finished
-                || method == "item/completed"
-                || method == "item/started"
-                || updated.elapsed() >= Duration::from_millis(180)
-            {
-                record(scope, client, id, |task| {
-                    task.native_items.clone_from(&items)
-                })?;
-                notify();
-                updated = Instant::now();
-            }
-            if finished {
-                if event["params"]["turn"]["status"] != "completed" {
-                    return Err(Failure::Engine);
+        let reply = session
+            .prompt(&sid, &input, |event| {
+                if observe(&mut items, event)
+                    && (event["status"] == "completed"
+                        || event["status"] == "failed"
+                        || updated.elapsed() >= Duration::from_millis(180))
+                {
+                    record(scope, client, id, |task| {
+                        task.native_items.clone_from(&items)
+                    })
+                    .map_err(|_| EngineError::Protocol)?;
+                    notify();
+                    updated = Instant::now();
                 }
-                let text = items
-                    .iter()
-                    .filter(|item| item.kind == "agentMessage" && !item.output.trim().is_empty())
-                    .map(|item| item.output.clone())
-                    .collect::<Vec<_>>();
-                if text.is_empty() {
-                    return Err(Failure::Engine);
+                Ok(())
+            })
+            .await;
+        session.close().await;
+        if reply.is_ok() {
+            for item in &mut items {
+                if item.kind == "agentMessage" {
+                    item.status = "completed".into();
                 }
-                return Ok((text, vec![]));
             }
         }
+        record(scope, client, id, |task| {
+            task.native_items.clone_from(&items)
+        })?;
+        notify();
+        reply.map_err(|_| Failure::Engine)?;
+        let text = items
+            .into_iter()
+            .filter(|i| i.kind == "agentMessage" && !i.output.trim().is_empty())
+            .map(|i| i.output)
+            .collect::<Vec<_>>();
+        if text.is_empty() {
+            return Err(Failure::Engine);
+        }
+        Ok((text, vec![]))
     };
     let result = match select(Box::pin(turn), Box::pin(bridge.serve(listener))).await {
         Either::Left((reply, _)) => reply,

@@ -1,4 +1,5 @@
 use super::*;
+use std::path::PathBuf;
 mod native;
 use crate::agent::{projects::inspection::directory, provider::store};
 use serde_json::{json, Value};
@@ -51,7 +52,6 @@ impl Fixture {
             super::super::remember(&db, "guest", self.directory.to_str().unwrap()).unwrap();
         let input = WorkInput {
             overview: None,
-            engine: EngineKind::Codex,
             enqueue: false,
             access: Access::Selected,
             permission: Permission::Ask,
@@ -305,7 +305,6 @@ fn serializes_directory_ownership_and_recovers_missing_receipts_without_replay()
         &f.scope,
         WorkInput {
             overview: None,
-            engine: EngineKind::Codex,
             enqueue: false,
             access: Access::Selected,
             permission: Permission::Ask,
@@ -432,7 +431,6 @@ fn reopens_interrupted_work_and_runs_different_directories_independently() {
         &f.scope,
         WorkInput {
             overview: None,
-            engine: EngineKind::Codex,
             enqueue: false,
             access: Access::Selected,
             permission: Permission::Ask,
@@ -468,7 +466,6 @@ fn plan_file(f: &Fixture, name: &str, permission: Permission) -> Work {
         &f.scope,
         WorkInput {
             overview: None,
-            engine: EngineKind::Codex,
             enqueue: false,
             access: Access::Selected,
             project_id: project.id,
@@ -564,7 +561,7 @@ fn full_access_respects_changes_expiry_service_and_json_checks() {
 }
 
 #[test]
-fn continuations_use_the_current_engine_and_only_share_context_on_the_same_route() {
+fn continuations_only_share_context_on_the_same_route() {
     let f = Fixture::new();
     let prior = advance(&f, plan_file(&f, "example.rs", Permission::Full));
     let db = open(&f.scope).unwrap();
@@ -584,22 +581,6 @@ fn continuations_use_the_current_engine_and_only_share_context_on_the_same_route
     assert_eq!(
         prepare(&f.scope, draft(version + 1, "fixture")).err(),
         Some(Failure::Stale)
-    );
-    let mut cross_engine: WorkInput = draft(version, "fixture");
-    assert_eq!(cross_engine.engine, EngineKind::Codex);
-    cross_engine.engine = EngineKind::Opencode;
-    let (next, sources, _, guard) = prepare(&f.scope, cross_engine).unwrap();
-    assert_eq!(next.engine, EngineKind::Opencode);
-    assert!(prompt(&next, &sources, Some(&prior), &[])
-        .unwrap()
-        .contains("Correct the expected number"));
-    drop(guard);
-    f.decide(&next, Decision::Cancel).unwrap();
-    let mut legacy = serde_json::to_value(&prior).unwrap();
-    legacy.as_object_mut().unwrap().remove("engine");
-    assert_eq!(
-        serde_json::from_value::<Work>(legacy).unwrap().engine,
-        EngineKind::Codex
     );
     let (work, files, target, lock) = prepare(&f.scope, draft(version, "fixture")).unwrap();
     assert_eq!(target.binding.profile.effort.as_deref(), Some("high"));
@@ -842,199 +823,6 @@ fn scoped_edits_require_visible_text_and_reject_overlapping_matches() {
 }
 
 #[test]
-#[ignore = "Signed Codex App Server with an isolated fixture and a local loopback endpoint"]
-fn local_codex_read_only_tools_return_only_requested_lines() {
-    codex_tool_session(Access::Read);
-}
-
-#[test]
-#[ignore = "Signed Codex App Server with an isolated fixture and a local loopback endpoint"]
-fn local_codex_full_access_reads_writes_checks_and_continues() {
-    codex_tool_session(Access::Develop);
-}
-
-fn codex_tool_session(access: Access) {
-    use std::io::{BufRead, BufReader, Read, Write};
-    let f = Fixture::new();
-    let db = open(&f.scope).unwrap();
-    let project = super::super::remember(&db, "guest", f.directory.to_str().unwrap()).unwrap();
-    let version: u64 = db
-        .query_row(
-            "SELECT version FROM providers WHERE owner='guest'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    let input=serde_json::from_value(json!({
-        "projectId":project.id,"objective":"Locate the save handler","access":access,"paths":[], "permission":"full",
-        "check":{"type":"written"},"choice":{"providerId":"service","model":"fixture","version":version}
-    })).unwrap();
-    let (work, sources, mut target, lock) = prepare(&f.scope, input).unwrap();
-    fs::write(f.directory.join("README.md"), "HOST_OVERVIEW").unwrap();
-    let content = format!(
-        "{}\nSAVE_MARKER\nUNREQUESTED_CONTENT\n",
-        "padding".repeat(6000)
-    );
-    fs::write(f.directory.join("flow.ts"), &content).unwrap();
-    fs::write(f.directory.join("secrets.json"), "SENSITIVE_FIXTURE").unwrap();
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    target.binding.profile.base_url = format!("http://{}/v1", listener.local_addr().unwrap());
-    let server = std::thread::spawn(move || {
-        for (index, reply) in [
-            json!({"tool":"find","query":"flow"}),
-            json!({"tool":"search","query":"SAVE_MARKER"}),
-            json!({"tool":"read","path":"flow.ts","start":1,"end":180}),
-            json!({"tool":"read","path":"flow.ts","start":7,"end":10}),
-            json!({"tool":"read","path":"flow.ts","start":2,"end":2}),
-            if access == Access::Read {
-                json!({"steps":["flow.ts:2"],"edits":[]})
-            } else {
-                json!({"steps":["flow.ts:2"],"edits":[{"path":"flow.ts","before":"SAVE_MARKER","after":"SAVED"}]})
-            },
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let (stream, _) = listener.accept().unwrap();
-            stream
-                .set_read_timeout(Some(Duration::from_secs(7)))
-                .unwrap();
-            let mut req = BufReader::new(stream);
-            let mut lines = req
-                .by_ref()
-                .lines()
-                .map(|line| line.unwrap().to_lowercase());
-            assert!(lines.next().unwrap().starts_with("post /v1/responses "));
-            let len = lines
-                .take_while(|h| !h.is_empty())
-                .find_map(|h| {
-                    h.strip_prefix("content-length: ")
-                        .and_then(|v| v.parse::<usize>().ok())
-                })
-                .unwrap();
-            // Consume the remaining headers after Content-Length.
-            for line in req.by_ref().lines() {
-                if line.unwrap().is_empty() {
-                    break;
-                }
-            }
-            let mut body = vec![0; len];
-            req.read_exact(&mut body).unwrap();
-            let request: Value = serde_json::from_slice(&body).unwrap();
-            let incoming = request["input"].to_string();
-            assert!(
-                !incoming.contains("UNREQUESTED_CONTENT")
-                    && !incoming.contains("SENSITIVE_FIXTURE")
-                    && !incoming.contains("fixture-key")
-            );
-            if index == 0 {
-                assert!(incoming.contains("HOST_OVERVIEW"));
-                assert!(incoming.contains("Aye project protocol"));
-                assert!(!incoming.contains("Do not call tools or access files"));
-            }
-            if index == 1 {
-                assert!(incoming.contains("flow.ts"));
-            }
-            if index == 2 {
-                assert!(incoming.contains("flow.ts:2"));
-            }
-            if index == 3 {
-                assert!(incoming.contains("invalidInput"));
-            }
-            if index == 4 {
-                assert!(incoming.contains("fileUnavailable"));
-            }
-            if index == 5 {
-                assert!(incoming.contains("SAVE_MARKER"));
-            }
-            assert!(request["tools"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .all(|tool| tool["name"] == "message_user"));
-            let mut response = req.into_inner();
-            write!(
-                response,
-                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
-            )
-            .unwrap();
-            let id = format!("turn-{index}");
-            let item = json!({"type":"message","role":"assistant","id":id,"status":"completed","content":[{"type":"output_text","text":reply.to_string(),"annotations":[]} ]});
-            for event in [
-                json!({"type":"response.created","response":{"id":id}}),
-                json!({"type":"response.output_item.done","item":item}),
-                json!({"type":"response.completed","response":{"id":id,"status":"completed","output":[item]}}),
-            ] {
-                write!(
-                    response,
-                    "event: {}\ndata: {event}\n\n",
-                    event["type"].as_str().unwrap()
-                )
-                .unwrap();
-            }
-        }
-    });
-    let (steps, edits) = tauri::async_runtime::block_on(async {
-        tokio::time::timeout(
-            Duration::from_secs(45),
-            runner::run(|| {}, &f.client, &f.scope, &work.id, None, target, sources),
-        )
-        .await
-    })
-    .unwrap()
-    .unwrap();
-    server.join().unwrap();
-    assert_eq!(steps, vec!["flow.ts:2"]);
-    let mut task = get(&db, "guest", &work.id).unwrap();
-    assert_eq!(task.activity.len(), 6);
-    assert_eq!(task.activity[3].failure, Some(Failure::InvalidInput));
-    assert_eq!(task.activity[4].failure, Some(Failure::FileUnavailable));
-    assert_eq!(
-        fs::read_to_string(f.directory.join("flow.ts")).unwrap(),
-        content
-    );
-    if access == Access::Read {
-        assert!(edits.is_empty());
-        return;
-    }
-    task.steps = steps;
-    task.edits = edits;
-    await_approval(&mut task, Status::AwaitingEdit);
-    save(&db, "guest", &task).unwrap();
-    let done = permissions::advance(&f.scope, &f.client, &lock, task).unwrap();
-    assert_eq!(done.status, Status::Completed);
-    assert_eq!(
-        done.check_result.as_ref().unwrap().output,
-        CheckOutput::Passed
-    );
-    assert_eq!(
-        fs::read_to_string(f.directory.join("flow.ts")).unwrap(),
-        content.replace("SAVE_MARKER", "SAVED")
-    );
-    drop(lock);
-    let next = serde_json::from_value(json!({
-        "projectId":project.id,"parentId":done.id,"objective":"Explain that change","access":"develop","paths":[],"permission":"full",
-        "check":{"type":"written"},"choice":{"providerId":"service","model":"fixture","version":version}
-    })).unwrap();
-    let (mut next, sources, _, _lock) = prepare(&f.scope, next).unwrap();
-    let mut ws = files::Workspace::open(&f.directory).unwrap();
-    let entries = files::index(&f.directory).unwrap();
-    let (prompt, _) =
-        overview::collect(&mut next, &mut ws, &entries, &sources, Some(&done)).unwrap();
-    assert!(
-        prompt.contains("Locate the save handler")
-            && prompt.contains(r#""appliedFiles":["flow.ts"]"#)
-    );
-    assert!(!prompt.contains("flow.ts:2-2"));
-    assert!(prompt.contains("No project tests were run by Aye"));
-    fs::write(f.directory.join("flow.ts"), "external edit").unwrap();
-    next.evidence.clear();
-    let (prompt, _) =
-        overview::collect(&mut next, &mut ws, &entries, &sources, Some(&done)).unwrap();
-    assert!(!prompt.contains("Locate the save handler"));
-}
-
-#[test]
 fn directory_queue_serializes_rechecks_and_never_resumes_an_orphan() {
     let f = Fixture::new();
     let (first, _, lock) = f.start(Check::Written);
@@ -1163,7 +951,7 @@ fn opencode_scenario(access: Access, attached: bool) {
         )
         .unwrap();
     fs::write(f.directory.join("README.md"), "HOST_OVERVIEW").unwrap();
-    let input=serde_json::from_value(json!({"projectId":project.id,"objective":if access==Access::Read {"Explain this project"}else{"fix number"},"engine":"opencode",
+    let input=serde_json::from_value(json!({"projectId":project.id,"objective":if access==Access::Read {"Explain this project"}else{"fix number"},
         "permission":if access==Access::Read {"full"}else{"ask"},
         "choice":{"providerId":"service","version":version,"model":"fixture","effort":(access==Access::Develop).then_some("high")},"access":access,"paths":if attached{vec!["number.txt"]}else{vec![]},"check":{"type":"written"}})).unwrap();
     let (work, sources, mut target, lock) = prepare(&f.scope, input).unwrap();
@@ -1291,7 +1079,7 @@ fn opencode_scenario(access: Access, attached: bool) {
     let (steps, edits) = tauri::async_runtime::block_on(async {
         tokio::time::timeout(
             Duration::from_secs(40),
-            runner::run(|| {}, &f.client, &f.scope, &work.id, None, target, sources),
+            runner::run(|| {}, &f.client, &f.scope, &work.id, target, sources),
         )
         .await
         .unwrap()
@@ -1387,8 +1175,7 @@ fn overview_is_bounded_revalidated_and_never_grants_edit_access() {
         .map(String::from)
         .to_vec(),
     );
-    for engine in [EngineKind::Codex, EngineKind::Opencode] {
-        work.engine = engine;
+    {
         work.activity.clear();
         work.evidence.clear();
         let (task, bytes) =
@@ -1543,7 +1330,6 @@ fn empty_overview_stops_before_starting_an_engine() {
         &f.client,
         &f.scope,
         &work.id,
-        None,
         target,
         sources,
     ));

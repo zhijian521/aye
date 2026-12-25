@@ -9,11 +9,10 @@ import { AssistantIcon, ConversationIcon } from './workspace-icons'
 const props = defineProps<{
     chat: ChatSession
     title: string
-    mode: string
+    mode: 'chat' | 'workspaces' | ''
     active: boolean
-    choosingDisabled?: boolean
 }>()
-const emit = defineEmits<{ select: [id: string]; open: [search: boolean]; addProject: [] }>()
+const emit = defineEmits<{ select: [id: string]; open: [search: boolean] }>()
 
 function open(search: boolean) {
     const { chat } = props
@@ -53,19 +52,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
             @click="open(true)"
         />
         <IconButton
-            v-if="mode === 'agent-development'"
-            :icon="ZhijianIcons.PlusIcon"
-            :disabled="choosingDisabled"
-            :label="t('agent.nav.addProject')"
-            :title="t('agent.nav.addProject')"
-            @click="emit('addProject')"
-        />
-        <IconButton
-            v-else
+            v-if="!chat.assistant"
             :icon="ZhijianIcons.PencilIcon"
             :disabled="(active && !chat.editorId.value) || chat.switchingLocked.value"
-            :label="t(chat.assistant ? 'agent.assistant.fresh' : 'agent.chat.fresh')"
-            :title="t(chat.assistant ? 'agent.assistant.fresh' : 'agent.chat.fresh') + ' · Ctrl + Shift + O'"
+            :label="t('agent.chat.fresh')"
+            :title="t('agent.chat.fresh') + ' · Ctrl + Shift + O'"
             aria-keyshortcuts="Control+Shift+O"
             @click="open(false)"
         />
@@ -75,9 +66,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
         :model-value="mode"
         :label="t('agent.controls.mode')"
         :options="[
-            { value: 'agent-chat', icon: ConversationIcon, label: t('agent.chat.title') },
-            { value: 'agent-assistant', icon: AssistantIcon, label: t('agent.controls.assistant') },
-            { value: 'agent-development', icon: ZhijianIcons.CodeIcon, label: t('agent.controls.develop') },
+            { value: 'chat', icon: ConversationIcon, label: t('agent.chat.title') },
+            { value: 'workspaces', icon: AssistantIcon, label: 'Agent' },
         ]"
         @update:model-value="(id) => emit('select', id)"
     />
@@ -93,7 +83,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
 }
 .agent-modes {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     margin-block-end: var(--zj-space-md);
 }
 .agent-modes :deep(.segment-face) {
@@ -105,18 +95,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut))
     inline-size: 14px;
     block-size: 14px;
     flex: none;
-}
-@media (width < 1280px) {
-    .agent-modes :deep(.segment-face) {
-        gap: 2px;
-    }
-    .agent-modes :deep(.segment-face .zj-icon) {
-        inline-size: 12px;
-        block-size: 12px;
-    }
-    .agent-modes:lang(en) :deep(.segment-face .zj-icon) {
-        display: none;
-    }
 }
 .agent-shortcuts h2 {
     flex: 1;

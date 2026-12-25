@@ -127,7 +127,7 @@ impl Bridge<'_> {
         }
         let limit = if self.native {
             128
-        } else if matches!(self.context, Context::Chat { .. }) {
+        } else if matches!(self.context, Context::Chat { endpoint: None, .. }) {
             1
         } else {
             18
@@ -137,20 +137,47 @@ impl Bridge<'_> {
         }
         let profile = &self.target.binding.profile;
         if self.native {
-            if data["model"] != profile.model || data["stream"] != true {
+            if data["model"] != "aye-project" || data["stream"] != true {
                 return Err(400);
+            }
+            data["model"] = json!(profile.model);
+            if let Some(effort) = &profile.effort {
+                data["reasoning"] = json!({"effort":effort});
+            } else {
+                data.as_object_mut().ok_or(400u16)?.remove("reasoning");
             }
             data["store"] = json!(false);
             data.as_object_mut()
                 .ok_or(400u16)?
                 .remove("client_metadata");
         } else {
-            prepare_body(&mut data, profile, self.names()).map_err(|_| 400u16)?;
+            let names = match self.context {
+                Context::Chat {
+                    endpoint: Some(e), ..
+                } => e.names,
+                _ => self.names(),
+            };
+            prepare_body(&mut data, profile, names).map_err(|_| 400u16)?;
         }
-        if let Context::Chat { input, .. } = self.context {
+        if let Context::Chat {
+            input, endpoint, ..
+        } = self.context
+        {
             // Only host-provided dialogue goes to the active provider. No coding persona, project or tools.
             let mut body =
                 json!({"model":profile.model, "stream":true, "store":false, "input":input});
+            if endpoint.is_some() {
+                body["tools"] = data["tools"].take();
+                let messages = body["input"].as_array_mut().ok_or(400u16)?;
+                for item in data["input"].as_array().ok_or(400u16)? {
+                    if matches!(
+                        item["type"].as_str(),
+                        Some("function_call" | "function_call_output")
+                    ) {
+                        messages.push(item.clone());
+                    }
+                }
+            }
             if let Some(effort) = &profile.effort {
                 body["reasoning"] = json!({"effort": effort});
             }

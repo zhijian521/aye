@@ -1,4 +1,4 @@
-import type { ProjectEngine } from './agent-projects'
+import type { ToolCall, ToolGrant, ToolReply } from './workbench-tools'
 import type { ProviderDraft } from './agent-provider'
 
 export interface ChatProfile {
@@ -16,8 +16,8 @@ export interface AgentMessage {
     chatId: string
     requestId: string
     continuing: boolean
-    engine: ProjectEngine
     assistant: boolean
+    workbench?: ToolGrant
     attachments?: ChatAttachment[]
     text: string
 }
@@ -32,6 +32,7 @@ export type ChatChange =
     { action: 'edit'; title: string; group: string } | { action: 'archive' | 'restore' | 'delete' | 'pin' | 'unpin' }
 
 export interface AgentUpdate {
+    tool?: ToolCall
     sequence: number
     index: number
     text: string
@@ -47,6 +48,7 @@ export interface ChatUsage {
 }
 
 export interface AgentChat {
+    replyTool?: ToolReply
     manage(
         editId: string,
         revision: number,
@@ -66,7 +68,6 @@ export interface AgentChat {
 }
 
 export interface ChatSummary {
-    shared?: boolean
     assistant?: boolean
     group: string
     archived: boolean

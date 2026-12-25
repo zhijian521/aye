@@ -30,7 +30,7 @@
 
 | 功能 | 当前实现 | 后续任务与验收 |
 | --- | --- | --- |
-| Agent | [对话、助手与工程开发](modules/agent.md) | [Agent 计划](plans/agent.md) |
+| Agent | [对话、工作台与工程开发](modules/agent.md) | [Agent 计划](plans/agent.md) |
 | 梦幻助手 | [页面、识别与账本](modules/fantasy.md) | [梦幻助手计划](plans/fantasy.md) |
 | 桌面黑猫 | [交互与窗口规范](modules/workbench.md#桌面黑猫) | [实机验收、应用联动与养成](plans/desktop-pet.md) |
 

@@ -9,6 +9,7 @@ import './sidebar-actions.css'
 
 const props = defineProps<{
     section: string
+    current: boolean
     expanded: boolean
     addLabel?: string
     addDisabled?: boolean
@@ -47,7 +48,7 @@ function choose(_section: string, action: string) {
 </script>
 
 <template>
-    <div class="agent-sidebar-actions">
+    <div class="agent-sidebar-actions" :data-current="current || undefined">
         <IconButton
             size="sm"
             :icon="ZhijianIcons.MoreHorizontalIcon"

@@ -22,7 +22,7 @@
 | 页面或操作 | 常用模块 ID | 关联检查 |
 | --- | --- | --- |
 | [Agent 侧栏与输入](agent.md#侧栏与输入) · [历史](agent.md#对话与历史) | `agent.sidebar`、`agent.composer`、`agent.chat`、`agent.assistant` | 导航、草稿、附件和会话隔离 |
-| [工程开发](agent.md#工程开发) · [引擎](agent.md#引擎与桥接) · [供应商](agent.md#供应商与凭据) | `agent.project`、`agent.permission`、`agent.engine`、`agent.provider` | 目录边界、审批失效、引擎与站点切换，另查 [Windows 验收](agent.md#windows-专项验证) |
+| [工程开发](agent.md#工程开发) · [引擎](agent.md#引擎与桥接) · [供应商](agent.md#供应商与凭据) | `agent.project`、`agent.permission`、`agent.engine`、`agent.provider` | 目录边界、审批失效、引擎安装与站点切换，另查 [Windows 验收](agent.md#windows-专项验证) |
 | [梦幻助手分项入口](fantasy.md#页面与验证) · [角色数据](fantasy-character-data.md) | `fantasy.characters`、`fantasy.goals`、`fantasy.earnings` | 档案、分账、计时、备份与恢复 |
 | [窗口识别与跨页提醒](fantasy.md#窗口识别与跨页提醒) | `fantasy.alarm`、`fantasy.recognition`、`fantasy.ocr` | 截图、OCR 和语音需另做 Windows 实测 |
 

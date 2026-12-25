@@ -42,6 +42,10 @@ const rules = [
         /^src\/features\/notes\/(?:NotesLibrary|NotesOutline)\.vue$/,
         ['web:notes.tree', 'web:notes.editor', 'web:home-notes'],
     ],
+    [
+        /^src\/features\/workbench\/(?:QuickComposer\.vue|useQuickComposer\.ts)$/,
+        ['web:home.composer', 'web:agent.assistant'],
+    ],
     [/^src\/features\/workbench\/QuickInputDialog\.vue$/, ['web:home.composer', 'web:shell']],
     [/^src\/features\/workbench\/(?:HomeTileList|SortableHomeTile)\.vue$/, ['web:home.shortcuts', 'web:bookmarks']],
     [
@@ -50,15 +54,51 @@ const rules = [
     ],
     [/^(?:docs\/|(?:AGENTS|README)\.md$|server\/README\.md$)/, []],
     [/^(?:package(?:-lock)?\.json|src\/(?:main|lib)\.ts)$/, fullChecks],
+    [
+        /^src\/features\/project-todos\/todo-queries\.ts$/,
+        ['logic:todos', 'web:agent.assistant', 'web:home-tasks', 'web:todos', 'logic:calendar.dates'],
+    ],
+    [
+        /^src\/features\/project-todos\/todo-actions\.ts$/,
+        ['web:agent.assistant', 'web:todos', 'web:calendar', 'web:home-tasks', 'logic:todos', 'windows'],
+    ],
+    [
+        /^src\/(?:contracts\/workbench-tools|features\/agent\/workbench)\.ts$|^src\/features\/agent\/WorkbenchReview\.vue$/,
+        [
+            'web:agent.assistant',
+            'web:agent.project',
+            'web:agent.permission',
+            'web:todos',
+            'web:notes.editor',
+            'logic:todos',
+        ],
+    ],
     [/^src\/features\/project-todos\/TodoCardGrid\.vue$/, ['web:todo-agenda', 'web:habits']],
     [/^src\/features\/project-todos\/TaskAgenda\.vue$/, ['web:todo-agenda', 'web:home-tasks']],
     [
         /^src\/features\/project-todos\/transfer\.ts$/,
-        ['web:todos', 'web:calendar', 'web:home-tasks', 'web:habits', 'web:account', 'server', 'windows'],
+        [
+            'web:agent.assistant',
+            'web:todos',
+            'web:calendar',
+            'web:home-tasks',
+            'web:habits',
+            'web:account',
+            'server',
+            'windows',
+        ],
     ],
     [
         /^src\/features\/project-todos\/desktop-board\.ts$/,
-        ['web:account.sync', 'web:todos', 'web:calendar', 'web:habits', 'web:home-tasks', 'windows'],
+        [
+            'web:agent.assistant',
+            'web:account.sync',
+            'web:todos',
+            'web:calendar',
+            'web:habits',
+            'web:home-tasks',
+            'windows',
+        ],
     ],
     [
         /^src\/features\/notes\/(?:note-title|note-encryption|note-protection|notes-data)\.ts$/,

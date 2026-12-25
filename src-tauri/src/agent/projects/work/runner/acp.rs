@@ -9,6 +9,7 @@ use hyper_util::rt::TokioIo;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::{net::TcpListener, sync::Mutex};
 
+use crate::agent::chat::workbench::Endpoint as WorkbenchEndpoint;
 mod http;
 mod mcp;
 
@@ -21,6 +22,7 @@ enum Context<'a> {
         notify: &'a (dyn Fn() + Sync),
     },
     Chat {
+        endpoint: Option<&'a WorkbenchEndpoint>,
         input: &'a Value,
         report: &'a Report,
         update: &'a (dyn Fn(&str) -> Result<()> + Sync),
@@ -113,7 +115,12 @@ impl Bridge<'_> {
     }
 
     async fn ask(&self, session: &mut Session, prompt: &str) -> Result<String> {
-        let tools = if self.names().is_empty() {
+        let tools = if let Context::Chat {
+            endpoint: Some(e), ..
+        } = self.context
+        {
+            json!([{"name":"aye","type":"http","url":e.url,"headers":[{"name":"Authorization","value":format!("Bearer {}",e.key)}]}])
+        } else if self.names().is_empty() {
             json!([])
         } else {
             json!([{"name":"aye","type":"http","url":format!("http://{}/mcp",self.host),
@@ -179,10 +186,12 @@ pub(in crate::agent) async fn chat(
     prompt: &str,
     input: &Value,
     report: &Report,
+    endpoint: Option<&WorkbenchEndpoint>,
     update: impl Fn(&str) -> Result<()> + Sync,
 ) -> Result<String> {
     let (mut answers, _) = exchange(
         Context::Chat {
+            endpoint,
             input,
             report,
             update: &update,

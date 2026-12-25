@@ -11,7 +11,7 @@ import {
 import type { AgentAccount, Service } from '../../contracts/agent-provider'
 import { t } from '../../localization'
 import MarkdownDocument from '../../shared/markdown/MarkdownDocument.vue'
-import type { ProjectEngines } from './project-engines'
+import type { ProjectEngineState } from './project-engines'
 import { Button, StatusBadge, SurfacePanel, ZhijianIcons } from '../../ui'
 
 import ProjectReading from './ProjectReading.vue'
@@ -19,28 +19,40 @@ import ProjectNative from './ProjectNative.vue'
 import ProjectReview from './ProjectReview.vue'
 import ProjectComposer from './ProjectComposer.vue'
 import ReplyProgress from './ReplyProgress.vue'
-import { defaultProjectEngine, projectDirectoryLabel, type ProjectDirectory } from './project-directory'
+import { projectDirectoryLabel, type ProjectDirectory } from './project-directory'
 import type { ProjectWorkState } from './project-work'
 
 const props = defineProps<{
-    engines: ProjectEngines
+    engineState: ProjectEngineState
     openExternal?: (url: string) => Promise<void>
     api: AgentProjects
     account: AgentAccount | null
     session: number
     project?: AgentProject
+    transferDraft?: (text: string) => boolean
     work: ProjectWorkState
     service?: Service
     directory: ProjectDirectory
     visible: boolean
 }>()
 const emit = defineEmits<{ focusProjectPicker: [] }>()
+function responseText(item: ProjectWork) {
+    return item.permission === 'native'
+        ? item.nativeItems?.filter((e) => e.kind === 'agentMessage').at(-1)?.output
+        : item.steps.join('\n')
+}
+const transferFailed = ref(false)
+function handoff(item: ProjectWork, kind: 'log' | 'tasks') {
+    const content = responseText(item)
+    if (content) transferFailed.value = !props.transferDraft?.(t(`agent.tool.${kind}Prompt`) + '\n\n' + content)
+}
 const { thread, sessions, selectedId, sidebarSelection, submitting, error, update } = props.work
 const composer = useTemplateRef('composer')
 const transcript = useTemplateRef('transcript')
 const current = computed(() => thread.value.at(-1))
 const linkFailed = ref(false)
 watch(selectedId, () => {
+    transferFailed.value = false
     linkFailed.value = false
 })
 async function openLink(url: string) {
@@ -139,7 +151,7 @@ watch(
 )
 watch(
     [() => current.value?.id, () => current.value?.status],
-    async ([id, status]) => {
+    async ([id, status], [previousId]) => {
         if (!props.visible) return
         await nextTick()
         if (!props.visible || id !== current.value?.id) return
@@ -148,11 +160,12 @@ watch(
                 ?.querySelector<HTMLElement>('.work-actions button:last-child')
                 ?.scrollIntoView({ block: 'nearest' })
         } else if (
-            (status === 'completed' && current.value?.engine === 'opencode') ||
+            status === 'completed' ||
             (status && !activeWork(status) && current.value?.permission === 'native')
         ) {
+            if (id !== previousId) heading()?.scrollIntoView({ block: 'start' })
             if (
-                current.value.permission === 'native' &&
+                current.value?.permission === 'native' &&
                 current.value.projectId === props.project?.id &&
                 !props.directory.busy.value
             )
@@ -166,13 +179,7 @@ watch(
     () => current.value?.nativeItems?.at(-1) ?? current.value?.steps[0],
     async () => {
         const log = transcript.value
-        if (
-            !props.visible ||
-            !log ||
-            (current.value?.engine !== 'opencode' && current.value?.permission !== 'native') ||
-            current.value.status !== 'planning'
-        )
-            return
+        if (!props.visible || !log || current.value?.status !== 'planning') return
         if (log.scrollHeight - log.scrollTop - log.clientHeight > 80) return
         const id = selectedId.value
         await nextTick()
@@ -238,7 +245,7 @@ watch(
                         "
                     />
                     <MarkdownDocument
-                        v-else-if="selected.engine === 'opencode' && selected.steps.length"
+                        v-else-if="selected.permission !== 'native' && selected.steps.length"
                         class="project-answer"
                         :streaming="selected.status === 'planning'"
                         :source="selected.steps.join('\n\n')"
@@ -246,11 +253,18 @@ watch(
                         handle-links
                         @open-link="openLink"
                     />
-                    <ol v-else-if="selected.permission !== 'native' && selected.steps.length" class="work-steps">
-                        <li v-for="(step, index) in selected.steps" :key="index">
-                            <MarkdownDocument :source="step" dir="auto" handle-links @open-link="openLink" />
-                        </li>
-                    </ol>
+                    <div
+                        v-if="transferDraft && selected.status === 'completed' && responseText(selected)"
+                        class="work-meta"
+                    >
+                        <Button variant="ghost" size="sm" @click="handoff(selected, 'tasks')">{{
+                            t('agent.tool.tasks')
+                        }}</Button>
+                        <Button variant="ghost" size="sm" @click="handoff(selected, 'log')">{{
+                            t('agent.tool.log')
+                        }}</Button>
+                        <span v-if="transferFailed" role="alert">{{ t('agent.tool.transferFailed') }}</span>
+                    </div>
                     <SurfacePanel
                         v-if="
                             selected.edits.length ||
@@ -390,9 +404,7 @@ watch(
             <p v-if="error" role="alert">{{ t(`agent.work.error.${error}`) }}</p>
             <p v-if="linkFailed" role="alert">{{ t('agent.library.linkFailed') }}</p>
             <ProjectComposer
-                :engines="engines"
-                :default-engine="directory.catalog.value.engine ?? defaultProjectEngine"
-                :saving-engine="directory.savingEngine.value || directory.busy.value === 'list'"
+                :engine-state="engineState"
                 v-if="project && (!current || current.projectId === project.id)"
                 ref="composer"
                 :key="session"
@@ -523,22 +535,9 @@ watch(
     position: relative;
     overflow-wrap: anywhere;
     min-inline-size: 0;
-}
-.project-answer,
-.work-steps .markdown-document {
     --md-padding: 0;
     --md-measure: 100%;
     --md-text: var(--zj-text-body, 14px);
-}
-.work-steps {
-    margin: 0;
-    padding-inline-start: 1.4em;
-    overflow-wrap: anywhere;
-    line-height: 1.7;
-}
-.work-steps:has(> :only-child) {
-    list-style: none;
-    padding: 0;
 }
 .work-actions {
     display: flex;

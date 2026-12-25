@@ -1,3 +1,4 @@
+import { workbenchTools } from './workbench-tools'
 import { landingPage, preference } from '../features/fantasy-assistant/preferences'
 import ReminderSummary from '../features/reminders/ReminderSummary.vue'
 import { createReminders } from '../features/reminders/reminders'
@@ -26,11 +27,7 @@ import AgentShortcuts from '../features/agent/AgentShortcuts.vue'
 import { ConversationIcon, AssistantIcon } from '../features/agent/workspace-icons'
 import AgentSectionActions from '../features/agent/AgentSectionActions.vue'
 import ChatSessionLinks from '../features/agent/ChatSessionLinks.vue'
-import {
-    createProjectDirectory,
-    defaultProjectEngine,
-    projectDirectoryLabel,
-} from '../features/agent/project-directory'
+import { createProjectDirectory, projectDirectoryLabel } from '../features/agent/project-directory'
 import { createProjectWork } from '../features/agent/project-work'
 import ProjectSessionLinks from '../features/agent/ProjectSessionLinks.vue'
 import type { AdminView, Destination } from '../features/account/admin/admin-api'
@@ -149,7 +146,8 @@ const agentAssistant = {
     },
     icon: AssistantIcon,
 }
-const agentSections = [agentChat, agentAssistant, agentDevelopment]
+const agentWorkspaces = [agentAssistant, agentDevelopment]
+const agentSections = [agentChat, ...agentWorkspaces]
 const projectListItem = {
     id: 'project-todos',
     get label() {
@@ -442,13 +440,15 @@ export function createWorkspacePages({
 }: WorkspaceContext) {
     const pet = desktop ? useDesktopPet(configurePet) : undefined
     const gameReminders = useWindowRecognition(desktop ? desktopWindowCapture : undefined, 'announcement')
-    const currentEngine = () => projectDirectory?.catalog.value.engine ?? defaultProjectEngine
-    const chat = desktop ? createAgentChat(desktopAgentChat, currentEngine) : undefined
-    const assistant = desktop ? createAgentChat(desktopAgentChat, currentEngine, true) : undefined
+    const chat = desktop ? createAgentChat(desktopAgentChat) : undefined
+    let tools: ReturnType<typeof workbenchTools> | undefined
+    const assistant = desktop ? createAgentChat(desktopAgentChat, true, () => tools) : undefined
     const agentEntry = desktop ? agentChat.id : agentSettings.id
     const agentPage = ref(agentEntry)
     const workspaceMode = ref(agentChat.id)
-    const activeChat = computed(() => (workspaceMode.value === agentAssistant.id ? assistant : chat))
+    const lastAgentWorkspace = ref(agentAssistant.id)
+    const inAgent = computed(() => workspaceMode.value !== agentChat.id)
+    const activeChat = computed(() => (inAgent.value ? assistant : chat))
     const settingsGroup = {
         get label() {
             return t('nav.settings')
@@ -464,11 +464,22 @@ export function createWorkspacePages({
     watch(
         agentPage,
         (id) => {
-            if (agentSections.some((item) => item.id === id)) workspaceMode.value = id
+            if (!agentSections.some((item) => item.id === id)) return
+            workspaceMode.value = id
+            if (inAgent.value) lastAgentWorkspace.value = id
         },
         { flush: 'sync' },
     )
     const collapsedAgentSections = ref(new Set<string>())
+    watch(
+        account.sessionId,
+        () => {
+            collapsedAgentSections.value.clear()
+            lastAgentWorkspace.value = agentPage.value === agentDevelopment.id ? agentDevelopment.id : agentAssistant.id
+            if (inAgent.value) workspaceMode.value = lastAgentWorkspace.value
+        },
+        { flush: 'sync' },
+    )
     const agentAccount = computed(() =>
         account.user.value
             ? { origin: account.serviceOrigin.value || window.location.origin, userId: account.user.value.id }
@@ -489,11 +500,7 @@ export function createWorkspacePages({
               desktopAgentProjects,
               agentAccount,
               account.sessionId,
-              computed(
-                  () =>
-                      agentVisible.value &&
-                      (activeChat.value?.state.libraryOpen || workspaceMode.value === agentDevelopment.id),
-              ),
+              computed(() => agentVisible.value && (activeChat.value?.state.libraryOpen || inAgent.value)),
           )
         : undefined
     // 跨页悬停只读本机标题。进入 Agent 后由正式页面管理供应商和消息详情。
@@ -568,6 +575,16 @@ export function createWorkspacePages({
             : undefined
     }
 
+    function selectAgentSection(id: string) {
+        collapsedAgentSections.value.delete(id)
+        enterAgent(id)
+    }
+
+    function activateAgentSection(id: string) {
+        if (agentActive.value && agentPage.value === id) toggleAgentSection(id)
+        else selectAgentSection(id)
+    }
+
     function toggleAgentSection(id: string) {
         if (!collapsedAgentSections.value.delete(id)) collapsedAgentSections.value.add(id)
     }
@@ -609,6 +626,7 @@ export function createWorkspacePages({
         const expanded = !collapsedAgentSections.value.has(id)
         return h(AgentSectionActions, {
             section: section.label,
+            current: inAgent.value && agentPage.value === id,
             expanded,
             chat: chatSection,
             addLabel: chatSection
@@ -731,13 +749,19 @@ export function createWorkspacePages({
                 return true
             },
         },
+        workbench: assistant && {
+            open(text) {
+                if (!assistant.openDraft(text, false)) return false
+                selectAgentSection(agentAssistant.id)
+                return true
+            },
+        },
         development: projectDirectory &&
             projectWork && {
                 options: projectDirectory.catalog.value.projects.map(({ id, path }) => ({
                     value: id,
                     label: projectDirectoryLabel(path),
                 })),
-                selected: projectDirectory.selectedId.value,
                 busy: projectDirectory.choosingDisabled.value,
                 error: projectDirectory.error.value && t(`agent.projects.error.${projectDirectory.error.value}`),
                 load() {
@@ -820,6 +844,17 @@ export function createWorkspacePages({
         }),
         workspace,
     )
+    if (desktop && workspace && assistant) {
+        tools = workbenchTools(projectSync, notesWorkspace, openNote, (target) => launcher.value.openTask(target))
+        watch(
+            [workspace.current, projectSync.session],
+            (_, [old]) => {
+                if (!old) return
+                assistant.revokeTools()
+            },
+            { flush: 'sync' },
+        )
+    }
     // Signing out must also lock notes when sync was already paused.
     watch(projectSync.session, () => notesWorkspace.access.clear())
     const recentNotes = computed(() =>
@@ -1275,7 +1310,7 @@ export function createWorkspacePages({
             },
             sidebar: {
                 title: 'Aye Agent',
-                toggleItem: toggleAgentSection,
+                toggleItem: activateAgentSection,
                 itemExpanded: agentItemExpanded,
                 preview: (open) => {
                     previewOpen.value = open
@@ -1285,25 +1320,28 @@ export function createWorkspacePages({
                           h(AgentShortcuts, {
                               title: t('nav.agentWorkspace'),
                               chat: activeChat.value ?? chat,
-                              mode: agentActive.value ? agentPage.value : workspaceMode.value,
+                              mode:
+                                  agentActive.value && agentPage.value !== workspaceMode.value
+                                      ? ''
+                                      : inAgent.value
+                                        ? 'workspaces'
+                                        : 'chat',
                               active: agentActive.value,
-                              choosingDisabled: projectDirectory?.choosingDisabled.value,
-                              onAddProject: () => {
-                                  done()
-                                  if (!agentActive.value) enterAgent(agentDevelopment.id)
-                                  void chooseProject()
-                              },
                               onOpen: (search: boolean) => {
                                   done()
+                                  if (!search && developmentActive.value && projectDirectory && projectWork) {
+                                      if (projectDirectory.choosingDisabled.value) return
+                                      if (projectDirectory.selected.value) projectWork.selectFromSidebar('')
+                                      else void chooseProject()
+                                      return
+                                  }
                                   openConversation(
                                       activeChat.value?.assistant ? agentAssistant.id : agentChat.id,
                                       search ? 'search' : 'new',
                                   )
                               },
-                              onSelect: (id: string) => {
-                                  enterAgent(id)
-                                  collapsedAgentSections.value.delete(id)
-                              },
+                              onSelect: (id: string) =>
+                                  selectAgentSection(id === 'workspaces' ? lastAgentWorkspace.value : agentChat.id),
                           })
                     : undefined,
                 renderItemActions: renderAgentActions,
@@ -1312,9 +1350,7 @@ export function createWorkspacePages({
                     return t('nav.agentNav')
                 },
                 get groups() {
-                    const items = desktop
-                        ? agentSections.filter((item) => item.id === workspaceMode.value)
-                        : agentSections
+                    const items = !desktop ? agentSections : inAgent.value ? agentWorkspaces : [agentChat]
                     return [{ ...workspaceGroup, items }, settingsGroup]
                 },
             },
@@ -1335,6 +1371,12 @@ export function createWorkspacePages({
                     projectDirectory,
                     projectWork,
                     onChooseProject: chooseProject,
+                    transferDraft: (text: string) => {
+                        if (!assistant?.openDraft(text, false)) return false
+                        assistant.workbench?.modes.set('', 'ask')
+                        selectAgentSection(agentAssistant.id)
+                        return true
+                    },
                     showAssistant: !desktop && agentPage.value === agentAssistant.id,
                     onMode: (mode: 'chat' | 'project') => {
                         agentPage.value =

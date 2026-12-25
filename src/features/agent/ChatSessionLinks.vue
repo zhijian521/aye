@@ -27,7 +27,11 @@ const items = computed(() =>
             pinned: item.pinned && !item.archived,
             title: item.title || t('agent.chat.untitled'),
             status: state.running.has(item.id)
-                ? t('agent.chat.receiving')
+                ? chat.workbench?.cards
+                      .get(state.running.get(item.id)!.requestId)
+                      ?.some((card) => card.decide || card.retry)
+                    ? t('agent.tool.preview')
+                    : t('agent.chat.receiving')
                 : state.unread.has(item.id)
                   ? t('agent.library.unread')
                   : undefined,

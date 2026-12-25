@@ -13,13 +13,12 @@ fn draft(f: &Fixture) -> Value {
 }
 
 #[test]
-fn direct_execution_is_explicit_and_codex_development_only() {
+fn direct_execution_is_explicit_and_opencode_development_only() {
     let f = Fixture::new();
     let input = draft(&f);
     for (name, value) in [
         ("access", json!("read")),
         ("access", json!("selected")),
-        ("engine", json!("opencode")),
         ("check", json!({"type":"none"})),
         ("overview", json!([])),
     ] {
@@ -41,6 +40,24 @@ fn direct_execution_is_explicit_and_codex_development_only() {
 }
 
 #[test]
+fn archived_native_receipts_open_a_fresh_session() {
+    let f = Fixture::new();
+    let db = open(&f.scope).unwrap();
+    let mut input = draft(&f);
+    let (mut previous, _, _, guard) =
+        prepare(&f.scope, serde_json::from_value(input.clone()).unwrap()).unwrap();
+    previous.native_thread = Some(Uuid::new_v4().to_string());
+    finish(&mut previous, Status::Completed, None);
+    save(&db, "guest", &previous).unwrap();
+    drop(guard);
+    input["parentId"] = json!(previous.id);
+    let (next, _, _, _guard) = prepare(&f.scope, serde_json::from_value(input).unwrap()).unwrap();
+    assert!(next.native_thread.is_none());
+    assert_ne!(next.native_home, previous.native_home);
+    assert_eq!(next.parent_id.as_ref(), Some(&previous.id));
+}
+
+#[test]
 fn switching_permissions_and_branching_do_not_reuse_native_history() {
     let f = Fixture::new();
     let mut input = draft(&f);
@@ -51,7 +68,7 @@ fn switching_permissions_and_branching_do_not_reuse_native_history() {
     };
     let db = open(&f.scope).unwrap();
     let mut first = start(&input);
-    first.native_thread = Some("original-thread".into());
+    first.native_thread = Some("ses_original".into());
     finish(&mut first, Status::Completed, None);
     save(&db, "guest", &first).unwrap();
     input["parentId"] = json!(first.id);
@@ -78,8 +95,8 @@ fn switching_permissions_and_branching_do_not_reuse_native_history() {
 }
 
 #[test]
-#[ignore = "Signed Windows Codex, local Node and a synthetic Responses endpoint; temporary project only"]
-fn local_codex_native_runs_tests_edits_and_resumes() {
+#[ignore = "Signed Windows OpenCode, local Node and a synthetic Responses endpoint; temporary project only"]
+fn local_opencode_native_runs_tests_edits_and_resumes() {
     let f = Fixture::new();
     let mut input = draft(&f);
     fs::write(
@@ -90,7 +107,7 @@ fn local_codex_native_runs_tests_edits_and_resumes() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}/v1", listener.local_addr().unwrap());
     let server = std::thread::spawn(move || {
-        for index in 0..7 {
+        for index in 0..8 {
             let (stream, _) = listener.accept().unwrap();
             stream
                 .set_read_timeout(Some(Duration::from_secs(7)))
@@ -112,7 +129,12 @@ fn local_codex_native_runs_tests_edits_and_resumes() {
             let context = body["input"].to_string();
             assert_eq!(body["model"], "gpt-6-astra");
             assert_eq!(body["store"], false);
-            if index == 5 {
+            assert!(body["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v["name"] == "bash"));
+            if index == 6 {
                 write!(
                     request.into_inner(),
                     "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
@@ -121,40 +143,72 @@ fn local_codex_native_runs_tests_edits_and_resumes() {
                 continue;
             }
             assert!(!context.contains("fixture-key") && !context.contains("Aye project protocol"));
-            if index == 4 {
+            if index == 5 {
                 assert!(context.contains("SAMPLE_NATIVE_TEST") && context.contains("FOLLOW_UP"));
             }
-            let id = format!("resp_{index}");
-            let item = if index < 3 || index == 6 {
-                let script = if index == 6 {
-                    r#"text(await tools.exec_command({cmd:"node timer.cjs"}))"#
-                } else if index == 1 {
-                    r#"text(await tools.apply_patch("*** Begin Patch\n*** Update File: sample.js\n@@\n-console.log('NODE_NATIVE_OK');process.exit(1)\n+console.log('NODE_NATIVE_OK');process.exit(0)\n*** End Patch"))"#
-                } else {
-                    r#"text(await tools.exec_command({cmd:"node sample.js"}))"#
-                };
-                json!({"type":"custom_tool_call","namespace":"functions","name":"exec","id":format!("ctc_{index}"),"call_id":format!("call{index}"),"input":script})
-            } else {
-                json!({"type":"message","role":"assistant","id":format!("msg_{index}"),"status":"completed","content":[{"type":"output_text","text":"Verified **sample**","annotations":[]}]})
-            };
-            let mut out = request.into_inner();
+            let mut stream = request.into_inner();
             write!(
-                out,
+                stream,
                 "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
             )
             .unwrap();
-            for event in [
-                json!({"type":"response.created","response":{"id":id}}),
-                json!({"type":"response.output_item.done","item":item}),
-                json!({"type":"response.completed","response":{"id":id,"status":"completed","output":[item]}}),
-            ] {
+            let mut send = |event: Value| {
                 write!(
-                    out,
+                    stream,
                     "event: {}\ndata: {event}\n\n",
                     event["type"].as_str().unwrap()
                 )
-                .unwrap();
+                .unwrap()
+            };
+            let step = index;
+            let call = match index {
+                0 | 3 => Some((
+                    "bash",
+                    json!({"command":"node sample.js","description":"check"}),
+                )),
+                1 => Some(("read", json!({"filePath":"sample.js"}))),
+                2 => Some((
+                    "edit",
+                    json!({"filePath":"sample.js","oldString":"exit(1)","newString":"exit(0)"}),
+                )),
+                7 => Some((
+                    "bash",
+                    json!({"command":"node timer.cjs","description":"wait"}),
+                )),
+                _ => None,
+            };
+            let response = format!("resp_{step}");
+            send(
+                json!({"type":"response.created","response":{"id":response,"created_at":0,"model":"fixture","output":[]}}),
+            );
+            let mut item = if let Some((name, _)) = &call {
+                json!({"id":format!("fc_{step}"),"type":"function_call","call_id":format!("call_{step}"),
+                    "name":name,"arguments":"","status":"in_progress"})
+            } else {
+                json!({"id":"msg_1","type":"message","role":"assistant","content":[],"status":"in_progress"})
+            };
+            send(json!({"type":"response.output_item.added","output_index":0,"item":item}));
+            if let Some((_, args)) = call {
+                item["arguments"] = json!(args.to_string());
+                send(
+                    json!({"type":"response.function_call_arguments.delta","output_index":0,"item_id":item["id"],"delta":item["arguments"]}),
+                );
+                send(
+                    json!({"type":"response.function_call_arguments.done","output_index":0,"item_id":item["id"],"arguments":item["arguments"]}),
+                );
+            } else {
+                let text = "Verified **sample**";
+                send(
+                    json!({"type":"response.output_text.delta","output_index":0,"content_index":0,"item_id":item["id"],"delta":text}),
+                );
+                item["content"] = json!([{"type":"output_text","text":text,"annotations":[]}]);
             }
+            item["status"] = json!("completed");
+            send(json!({"type":"response.output_item.done","output_index":0,"item":item}));
+            send(
+                json!({"type":"response.completed","response":{"id":response,"created_at":0,"model":"fixture","status":"completed",
+                "output":[item],"usage":{"input_tokens":10,"output_tokens":4,"total_tokens":14}}}),
+            );
         }
     });
     let db = open(&f.scope).unwrap();
@@ -168,7 +222,7 @@ fn local_codex_native_runs_tests_edits_and_resumes() {
         let reply = tauri::async_runtime::block_on(async {
             tokio::time::timeout(
                 Duration::from_secs(35),
-                runner::run(|| {}, &f.client, &f.scope, &task.id, None, target, sources),
+                runner::run(|| {}, &f.client, &f.scope, &task.id, target, sources),
             )
             .await
         })
@@ -187,6 +241,9 @@ fn local_codex_native_runs_tests_edits_and_resumes() {
         if round == 0 {
             let events = serde_json::to_value(&result).unwrap();
             let items = events["nativeItems"].as_array().unwrap();
+            assert!(items
+                .iter()
+                .any(|v| v["kind"] == "inspection" && v["output"] == ""));
             assert!(
                 items.iter().any(|v| v["exitCode"] == 1
                     && v["output"].as_str().unwrap().contains("NODE_NATIVE_OK")),
@@ -223,7 +280,6 @@ fn local_codex_native_runs_tests_edits_and_resumes() {
             &f.client,
             &f.scope,
             &task.id,
-            None,
             target,
             sources,
         ));

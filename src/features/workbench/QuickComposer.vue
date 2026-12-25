@@ -125,19 +125,14 @@ defineExpose({ focus, focusLocal })
                             @update:model-value="changeEngine"
                         />
                     </template>
-                    <template v-else-if="mode === 'agent' && development">
+                    <template v-else-if="mode === 'agent'">
                         <SelectField
-                            v-if="development.options.length"
-                            :label="t('agent.projects.savedProjects')"
+                            :label="t('nav.agentWorkspace')"
                             :model-value="selected"
                             :options="projectOptions"
-                            :disabled="busy"
                             truncate
                             @update:model-value="selectProject"
                         />
-                        <Button v-else variant="ghost" :disabled="busy" @click="selectProject('choose')">
-                            {{ t(busy ? 'agent.projects.loading' : 'agent.projects.choose') }}
-                        </Button>
                     </template>
                     <SelectField
                         v-else-if="launcher.chat?.current"

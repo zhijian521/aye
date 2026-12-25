@@ -1,15 +1,9 @@
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 
 import type { AgentEngine, AgentEngineInfo } from '../../contracts/agent-engine'
-import type { ProjectEngine } from '../../contracts/agent-projects'
 import { t } from '../../localization'
 
-export function useProjectEngines(
-    api: AgentEngine | undefined,
-    visible: () => boolean,
-    codex: () => { ready: boolean; status: string; pending: boolean },
-    retryCodex: () => void,
-) {
+export function useProjectEngine(api: AgentEngine | undefined) {
     const info = ref<AgentEngineInfo>()
     const failure = ref<'missing' | 'download' | 'invalid' | 'failed' | 'unsupported'>()
     const pending = ref<'check' | 'install'>()
@@ -23,7 +17,16 @@ export function useProjectEngines(
         pending.value = install ? 'install' : 'check'
         failure.value = undefined
         try {
-            info.value = await (install ? api.installOpenCode() : api.checkOpenCode())
+            if (install) info.value = await api.installOpenCode()
+            else {
+                try {
+                    info.value = await api.checkOpenCode()
+                } catch (reason) {
+                    if (!['missing', 'incompatible', 'untrusted', 'invalidFile'].includes(String(reason))) throw reason
+                    pending.value = 'install'
+                    info.value = await api.installOpenCode()
+                }
+            }
         } catch (reason) {
             info.value = undefined
             if (reason === 'missing' || reason === 'download' || reason === 'unsupported') failure.value = reason
@@ -35,14 +38,8 @@ export function useProjectEngines(
             pending.value = undefined
         }
     }
-    watch(
-        visible,
-        (active) => {
-            if (active && !info.value && !failure.value) void load()
-        },
-        { immediate: true },
-    )
-    const opencode = computed(() => ({
+    void load()
+    const state = computed(() => ({
         ready: !!info.value && !pending.value,
         info: info.value,
         pending: !!pending.value,
@@ -56,13 +53,7 @@ export function useProjectEngines(
                     ? t(`agent.oc.${failure.value}`)
                     : t('agent.ready'),
     }))
-    const state = (kind: ProjectEngine) => (kind === 'opencode' ? opencode.value : { ...codex(), installable: false })
-    return {
-        opencode,
-        state,
-        retry: (kind: ProjectEngine) => (kind === 'opencode' ? load() : retryCodex()),
-        install: () => load(true),
-    }
+    return { state, retry: () => load(state.value.installable) }
 }
 
-export type ProjectEngines = ReturnType<typeof useProjectEngines>
+export type ProjectEngineState = ReturnType<typeof useProjectEngine>['state']['value']

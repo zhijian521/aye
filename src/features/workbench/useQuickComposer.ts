@@ -15,9 +15,10 @@ export type QuickSource = {
     bookmarks: readonly Bookmark[]
     openExternal?: (url: string) => Promise<void>
 }
+const workbench = 'workbench'
 type Mode = 'search' | 'chat' | 'agent'
 export function createQuickDraft() {
-    return reactive({ mode: 'search' as Mode, query: '', local: false, resume: false, projectId: '' })
+    return reactive({ mode: 'search' as Mode, query: '', local: false, resume: false, projectId: workbench })
 }
 export type QuickDraft = ReturnType<typeof createQuickDraft>
 export type ComposerProps = QuickSource & { draft?: QuickDraft; floating?: boolean }
@@ -46,14 +47,29 @@ export function useQuickComposer(props: ComposerProps, done: () => void) {
     const engine = computed(() => engines.find((item) => item.value === props.searchEngine) ?? engines[0])
     const sources = computed(() => [...engines, { value: 'local', label: t('home.local') }])
     const development = computed(() => props.launcher.development)
+    const missingProject = computed(
+        () =>
+            projectId.value !== workbench && !development.value?.options.some((item) => item.value === projectId.value),
+    )
     const projectOptions = computed(() => [
+        ...(missingProject.value
+            ? [{ value: projectId.value, label: t('home.reselectWorkspace'), disabled: true }]
+            : []),
+        { value: workbench, label: t('agent.nav.assistant') },
         ...(development.value?.options ?? []),
-        { value: 'choose', label: t('agent.projects.choose') },
+        ...(development.value
+            ? [{ value: 'choose', label: t('agent.projects.choose'), disabled: development.value.busy }]
+            : []),
     ])
     const unavailable = computed(
-        () => (mode.value === 'chat' && !props.launcher.chat) || (mode.value === 'agent' && !development.value),
+        () => (mode.value === 'chat' && !props.launcher.chat) || (mode.value === 'agent' && !props.launcher.workbench),
     )
-    const busy = computed(() => mode.value === 'agent' && !!development.value?.busy)
+    const busy = computed(
+        () =>
+            mode.value === 'agent' &&
+            projectId.value !== workbench &&
+            (missingProject.value || !!development.value?.busy),
+    )
     const placeholder = computed(() => {
         if (mode.value === 'agent') return t('home.agentHint')
         if (mode.value === 'chat') return t('home.chatHint')
@@ -92,12 +108,8 @@ export function useQuickComposer(props: ComposerProps, done: () => void) {
         input.value?.select()
     }
 
-    const selected = computed(() =>
-        development.value?.options.some((item) => item.value === projectId.value)
-            ? projectId.value
-            : (development.value?.selected ?? ''),
-    )
     async function selectProject(id: string) {
+        error.value = ''
         if (id !== 'choose') projectId.value = id
         else {
             const chosen = await development.value?.choose()
@@ -130,13 +142,17 @@ export function useQuickComposer(props: ComposerProps, done: () => void) {
             else error.value = t('home.draftBusy')
             return
         }
+        if (projectId.value === workbench) {
+            if (props.launcher.workbench?.open(value.value)) done()
+            else error.value = t('home.draftBusy')
+            return
+        }
         if (value.value.length > 2000) {
             error.value = t('home.objectiveLimit')
             return
         }
         const directory = development.value
-        if (!directory || !selected.value) return void selectProject('choose')
-        if (directory.open(value.value, selected.value)) done()
+        if (directory?.open(value.value, projectId.value)) done()
         else error.value = t('home.projectDraftBusy')
     }
 
@@ -225,7 +241,7 @@ export function useQuickComposer(props: ComposerProps, done: () => void) {
                 icon: ZhijianIcons.RecentIcon,
                 run: () => enter('chat'),
             })
-        if (!local.value && development.value)
+        if (!local.value && props.launcher.workbench)
             rows.push({
                 id: 'agent',
                 label: t('home.openProject'),
@@ -309,7 +325,7 @@ export function useQuickComposer(props: ComposerProps, done: () => void) {
         sources,
         development,
         projectOptions,
-        selected,
+        selected: projectId,
         busy,
         unavailable,
         action,

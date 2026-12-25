@@ -9,6 +9,11 @@ export function createTransfer(workspace: Workspace, open: () => Promise<Space>,
     const busy = ref(false)
     const failure = ref('')
     const lastSuccess = ref(0)
+    type ReceiptStatus = 'synced' | 'syncFailed' | 'syncConflict' | 'rejected'
+    const receipts = new Set<(operation: string, status: ReceiptStatus) => void>()
+    function notify(operation: string, status: ReceiptStatus) {
+        for (const listener of receipts) listener(operation, status)
+    }
     const conflict = shallowRef<{ item: Outgoing; current: unknown }>()
     let generation = 0
     let retry = 0
@@ -42,6 +47,7 @@ export function createTransfer(workspace: Workspace, open: () => Promise<Space>,
             retry = 0
         }
         if (stopped || (retry && timer) || !connect()) return
+        let sending: string | undefined
         const epoch = generation
         busy.value = true
         clearTimeout(timer)
@@ -89,10 +95,12 @@ export function createTransfer(workspace: Workspace, open: () => Promise<Space>,
                     return
                 }
                 if ('conflict' in item) {
+                    notify(item.operation, 'syncConflict')
                     conflict.value = { item, current: item.conflict }
                     failure.value = t('syncSettings.resolveFirst')
                     return
                 }
+                sending = item.operation
                 const receipt = await api.send(item)
                 if (!valid()) return
                 if (receipt.operation !== item.operation) throw new Error(t('account.invalidTasks'))
@@ -102,6 +110,8 @@ export function createTransfer(workspace: Workspace, open: () => Promise<Space>,
                         { operation: item.operation, revision: item.revision, current: receipt.current },
                         space,
                     )
+                    if (valid()) notify(item.operation, 'syncConflict')
+                    sending = undefined
                     continue
                 }
                 if (receipt.status !== 'saved') throw new Error(t('account.invalidTasks'))
@@ -110,6 +120,8 @@ export function createTransfer(workspace: Workspace, open: () => Promise<Space>,
                     { operation: item.operation, revision: item.revision, archiveId: receipt.archiveId },
                     space,
                 )
+                if (valid()) notify(item.operation, 'synced')
+                sending = undefined
                 workspace.progress.value++
             }
             if (valid()) again = true
@@ -118,6 +130,7 @@ export function createTransfer(workspace: Workspace, open: () => Promise<Space>,
             failure.value = cause instanceof Error ? cause.message : t('todos.operationFailed')
             const status = cause instanceof AccountHttpError ? cause.status : 0
             stopped = status >= 400 && status < 500 && status !== 429 && status !== 408
+            if (sending) notify(sending, stopped ? 'rejected' : 'syncFailed')
             again = false
             if (!stopped) schedule(Math.min(300000, (status === 429 ? 60000 : 2000) * 2 ** Math.min(8, retry++)))
         } finally {
@@ -130,5 +143,5 @@ export function createTransfer(workspace: Workspace, open: () => Promise<Space>,
             }
         }
     }
-    return { busy, failure, lastSuccess, conflict, run, reset, schedule }
+    return { receipts, busy, failure, lastSuccess, conflict, run, reset, schedule }
 }

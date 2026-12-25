@@ -270,32 +270,3 @@ fn remembers_only_current_owners_projects_and_validates_service_on_save() {
     );
     assert_eq!(catalog(&db, "guest").unwrap().projects.len(), 1);
 }
-
-#[test]
-fn new_project_engine_is_local_to_the_owner_and_survives_reopen() {
-    let root = tempfile::tempdir().unwrap();
-    let file = root.path().join("agent.sqlite3");
-    {
-        let db = open(&file).unwrap();
-        assert_eq!(
-            catalog(&db, "alice").unwrap().engine,
-            work::EngineKind::Codex
-        );
-        save_engine(&db, "alice", work::EngineKind::Opencode).unwrap();
-    }
-    let db = open(&file).unwrap();
-    assert_eq!(
-        catalog(&db, "alice").unwrap().engine,
-        work::EngineKind::Opencode
-    );
-    assert_eq!(
-        catalog(&db, "guest").unwrap().engine,
-        work::EngineKind::Codex
-    );
-    save_engine(&db, "alice", work::EngineKind::Codex).unwrap();
-    assert_eq!(
-        catalog(&db, "alice").unwrap().engine,
-        work::EngineKind::Codex
-    );
-    assert!(serde_json::from_str::<work::EngineKind>("\"unknown\"").is_err());
-}

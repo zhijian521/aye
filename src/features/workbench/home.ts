@@ -12,9 +12,9 @@ export interface HomeLauncher {
         current?: string
         open: (text: string, resume: boolean) => boolean
     }
+    workbench?: { open: (text: string) => boolean }
     development?: {
         options: { value: string; label: string }[]
-        selected: string
         busy: boolean
         error?: string
         load: () => void

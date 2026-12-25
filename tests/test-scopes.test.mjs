@@ -372,6 +372,18 @@ test('feature-local files only select their own tests', () => {
 })
 
 test('expands shared task and note data to the consumers and both sides of the API', () => {
+    const queries = selectChecks(['src/features/project-todos/todo-queries.ts'])
+    assert.deepEqual(queries.web, ['agent.assistant', 'home-tasks', 'todos'])
+    for (const path of [
+        'src/features/project-todos/todo-actions.ts',
+        'src/contracts/workbench-tools.ts',
+        'src/features/agent/WorkbenchReview.vue',
+    ]) {
+        const tools = selectChecks([path])
+        assert.ok(tools.web.includes('agent.assistant') && tools.web.includes('todos'))
+        assert.ok(tools.logic.includes('todos'))
+    }
+    assert.deepEqual(queries.logic, ['calendar.dates', 'todos'])
     const contract = selectChecks(['server/tests/fixtures/project-todo-commands.json'])
     assert.deepEqual(contract.web, ['calendar', 'home-tasks', 'todos'])
     assert.equal(contract.server, true)
@@ -473,7 +485,7 @@ test('workbench pages select their direct browser consumers', () => {
         ])
     }
     for (const file of ['QuickComposer.vue', 'useQuickComposer.ts']) {
-        assert.deepEqual(selectChecks(['src/features/workbench/' + file]).web, ['home.composer'])
+        assert.deepEqual(selectChecks(['src/features/workbench/' + file]).web, ['agent.assistant', 'home.composer'])
     }
     assert.deepEqual(selectChecks(['src/features/workbench/QuickInputDialog.vue']).web, ['home.composer', 'shell'])
     for (const [path, modules] of [
@@ -541,7 +553,6 @@ test('workbench pages select their direct browser consumers', () => {
     }
 
     for (const path of [
-        'src/features/agent/AgentRouting.vue',
         'src/features/agent/project-directory.ts',
         'src/contracts/agent-engine.ts',
         'src/desktop/agent-engine.ts',
@@ -557,7 +568,6 @@ test('workbench pages select their direct browser consumers', () => {
         'src-tauri/src/agent/projects/work/runner.rs',
         'src-tauri/src/agent/projects/work/runner/native.rs',
         'src-tauri/src/agent/projects/work/tests/native.rs',
-        'src-tauri/src/agent/chat/engine/native.rs',
         'src-tauri/src/agent/projects/work/runner/acp.rs',
         'src-tauri/src/agent/projects/work/runner/acp/http.rs',
         'src-tauri/src/agent/projects/work/runner/acp/mcp.rs',
@@ -568,8 +578,6 @@ test('workbench pages select their direct browser consumers', () => {
         'src/desktop/agent-chat.ts',
         'src-tauri/src/agent/chat.rs',
         'src-tauri/src/agent/chat/tests.rs',
-        'src-tauri/src/agent/chat/engine/tests.rs',
-        'src-tauri/src/agent/chat/engine.rs',
         'src-tauri/src/agent/chat/history.rs',
         'src-tauri/src/agent/chat/shared.rs',
         'src-tauri/src/agent/chat/attachments.rs',
@@ -768,7 +776,7 @@ test('the six levels reflect actual files, deployment risks and additive task ch
     const ui = (paths) => selectChecks(paths, [], ['ui'])
     assert.equal(ui(['docs/standards/review.md']).level, 'L0')
     assert.equal(ui(['src/features/agent/workspace-layout.css']).level, 'L1')
-    assert.equal(ui(['src/features/agent/chat.ts']).level, 'L2')
+    assert.equal(ui(['src/features/agent/chat.ts']).level, 'L4')
     assert.equal(selectChecks([], ['agent.composer'], ['ui', 'fix']).level, 'L2')
     assert.equal(ui(['src/shared/markdown/render.ts']).level, 'L3')
     assert.equal(ui(['src/features/notes/notes-storage.ts']).level, 'L4')
@@ -805,7 +813,6 @@ test('direct scenario selection, consumers and the parent suite stay reachable',
         )
     }
     for (const [path, id] of [
-        ['src/features/workbench/QuickComposer.vue', 'home.composer'],
         ['src/features/project-todos/TodoArchiveDetail.vue', 'todos.archive'],
         ['tests/todo-archive.spec.ts', 'todos.archive'],
         ['src/features/fantasy-assistant/tools/CalendarPage.vue', 'fantasy.calendar'],

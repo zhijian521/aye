@@ -29,7 +29,7 @@ const group = ref('')
 const scope = ref('recent')
 const scopes = computed(() => [
     { value: 'recent', label: t('agent.library.recent') },
-    { value: 'chat', label: t(props.chat.assistant ? 'agent.controls.assistant' : 'agent.chat.title') },
+    { value: 'chat', label: t(props.chat.assistant ? 'agent.nav.assistant' : 'agent.chat.title') },
     { value: 'projects', label: t('agent.controls.project') },
     { value: 'archived', label: t('agent.library.archived') },
 ])

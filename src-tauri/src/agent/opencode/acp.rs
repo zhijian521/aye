@@ -54,18 +54,45 @@ impl Session {
         (path, _file): Binary,
         endpoint: Option<&Endpoint>,
     ) -> Result<Self> {
+        Self::launch((path, _file), endpoint, None).await
+    }
+
+    pub(in crate::agent) async fn development(
+        binary: Binary,
+        endpoint: &Endpoint,
+        project: &Path,
+        data: &Path,
+    ) -> Result<Self> {
+        Self::launch(binary, Some(endpoint), Some((project, data))).await
+    }
+
+    async fn launch(
+        (path, _file): Binary,
+        endpoint: Option<&Endpoint>,
+        project: Option<(&Path, &Path)>,
+    ) -> Result<Self> {
         let home = tempfile::Builder::new()
             .prefix("aye-acp-")
             .tempdir()
             .map_err(io)?;
-        let cwd = home.path().join("workspace");
-        std::fs::create_dir(&cwd).map_err(io)?;
+        let mut settings = config(endpoint);
+        let cwd = if let Some((project, data)) = project {
+            std::fs::create_dir_all(data).map_err(io)?;
+            settings["permission"] =
+                json!({"*":"allow","question":"deny","task":"deny","skill":"deny"});
+            let path = project.to_str().ok_or(EngineError::InvalidFile)?;
+            PathBuf::from(path.strip_prefix(r"\\?\").unwrap_or(path))
+        } else {
+            let cwd = home.path().join("workspace");
+            std::fs::create_dir(&cwd).map_err(io)?;
+            cwd
+        };
         let mut cmd = probe::isolated_command(&path, home.path());
         cmd.args(["acp", "--pure", "--cwd"])
             .arg(&cwd)
             .current_dir(&cwd)
             .stdin(Stdio::piped())
-            .env("OPENCODE_CONFIG_CONTENT", config(endpoint).to_string())
+            .env("OPENCODE_CONFIG_CONTENT", settings.to_string())
             .env(
                 "AYE_MODEL_KEY",
                 endpoint.map(|e| e.key.as_str()).unwrap_or("probe"),
@@ -85,7 +112,6 @@ impl Session {
             "CLAUDE_CODE_SKILLS",
             "CLAUDE_CODE_PROMPT",
             "PROJECT_CONFIG",
-            "AUTOCOMPACT",
             "LSP_DOWNLOAD",
             "AUTOUPDATE",
             "MODELS_FETCH",
@@ -94,7 +120,26 @@ impl Session {
         ] {
             cmd.env(format!("OPENCODE_DISABLE_{name}"), "true");
         }
-        let (mut child, job) = windows::start_probe(&mut cmd)?;
+        let (mut child, job) = if let Some((_, data)) = project {
+            // Keep only the per-thread ACP database across turns. Runtime tokens and config are ephemeral.
+            cmd.env("XDG_DATA_HOME", data)
+                .env_remove("GIT_ALLOW_PROTOCOL");
+            for key in [
+                "PATH",
+                "PATHEXT",
+                "ProgramFiles",
+                "ProgramFiles(x86)",
+                "ProgramW6432",
+            ] {
+                if let Some(value) = env::var_os(key) {
+                    cmd.env(key, value);
+                }
+            }
+            windows::start_development(&mut cmd)?
+        } else {
+            cmd.env("OPENCODE_DISABLE_AUTOCOMPACT", "true");
+            windows::start_probe(&mut cmd)?
+        };
         let mut session = Self {
             input: child.stdin.take().ok_or(EngineError::LaunchFailed)?,
             output: BufReader::new(
@@ -119,6 +164,7 @@ impl Session {
             )
             .await?;
         if reply["protocolVersion"] != 1
+            || !reply["agentCapabilities"]["sessionCapabilities"]["resume"].is_object()
             || reply["agentInfo"]["version"] != VERSION
             || reply["agentInfo"]["name"] != "OpenCode"
             || reply["agentCapabilities"]["mcpCapabilities"]["http"] != true
@@ -171,22 +217,36 @@ impl Session {
         }
     }
 
-    pub(in crate::agent) async fn ask(
+    pub(in crate::agent) async fn open(
         &mut self,
-        prompt: &str,
+        previous: Option<&str>,
         effort: Option<&str>,
         mcp: Value,
-        mut respond: impl FnMut(&str) -> Result<()>,
     ) -> Result<String> {
-        let result = self
-            .call(
+        let sid = if let Some(id) = previous {
+            self.call(
                 2,
-                "session/new",
-                json!({"cwd":self.cwd,"mcpServers":mcp}),
+                "session/resume",
+                json!({"cwd":self.cwd,"sessionId":id,"mcpServers":mcp}),
                 |_| Ok(()),
             )
             .await?;
-        let sid = result["sessionId"].as_str().ok_or(EngineError::Protocol)?;
+            id.to_owned()
+        } else {
+            let reply = self
+                .call(
+                    2,
+                    "session/new",
+                    json!({"cwd":self.cwd,"mcpServers":mcp}),
+                    |_| Ok(()),
+                )
+                .await?;
+            reply["sessionId"]
+                .as_str()
+                .filter(|id| id.starts_with("ses_") && id.len() < 128)
+                .ok_or(EngineError::Protocol)?
+                .to_owned()
+        };
         self.call(
             3,
             "session/set_config_option",
@@ -194,32 +254,60 @@ impl Session {
             |_| Ok(()),
         )
         .await?;
-        let mut answer = String::new();
-        let result = self
+        Ok(sid)
+    }
+
+    pub(in crate::agent) async fn prompt(
+        &mut self,
+        sid: &str,
+        prompt: &str,
+        mut update: impl FnMut(&Value) -> Result<()>,
+    ) -> Result<()> {
+        let reply = self
             .call(
                 4,
                 "session/prompt",
                 json!({"sessionId":sid,"prompt":[{"type":"text","text":prompt}]}),
                 |params| {
-                    let update = &params["update"];
-                    if params["sessionId"] == sid
-                        && update["sessionUpdate"] == "agent_message_chunk"
-                        && update["content"]["type"] == "text"
-                    {
-                        let text = update["content"]["text"]
-                            .as_str()
-                            .ok_or(EngineError::Protocol)?;
-                        if answer.len() + text.len() > 64 * 1024 {
-                            return Err(EngineError::Protocol);
-                        }
-                        answer.push_str(text);
-                        respond(&answer)?;
+                    if params["sessionId"] == sid {
+                        update(&params["update"])?;
                     }
                     Ok(())
                 },
             )
             .await?;
-        if result["stopReason"] != "end_turn" || answer.trim().is_empty() {
+        if reply["stopReason"] != "end_turn" {
+            return Err(EngineError::Protocol);
+        }
+        Ok(())
+    }
+
+    pub(in crate::agent) async fn ask(
+        &mut self,
+        prompt: &str,
+        effort: Option<&str>,
+        mcp: Value,
+        mut respond: impl FnMut(&str) -> Result<()>,
+    ) -> Result<String> {
+        let sid = self.open(None, effort, mcp).await?;
+        let mut answer = String::new();
+        self.prompt(&sid, prompt, |update| {
+            if update["sessionUpdate"] == "agent_message_chunk"
+                && update["content"]["type"] == "text"
+            {
+                let text = update["content"]["text"]
+                    .as_str()
+                    .ok_or(EngineError::Protocol)?;
+                if answer.len() + text.len() > 64 * 1024 {
+                    return Err(EngineError::Protocol);
+                }
+                answer.push_str(text);
+                respond(&answer)?;
+            }
+            Ok(())
+        })
+        .await?;
+        if answer.trim().is_empty() {
             return Err(EngineError::Protocol);
         }
         Ok(answer)

@@ -1,3 +1,5 @@
+import type { WorkbenchTools } from '../../contracts/workbench-tools'
+import { createWorkbench } from './workbench'
 import { computed, reactive, ref } from 'vue'
 
 import {
@@ -10,7 +12,6 @@ import {
     type ChatSummary,
     type ChatTurn,
 } from '../../contracts/agent-chat'
-import type { ProjectEngine } from '../../contracts/agent-projects'
 import type { ProviderCatalog, SavedProvider, Service } from '../../contracts/agent-provider'
 import { modelChoice } from './provider-settings'
 
@@ -30,7 +31,9 @@ function fromService(service: SavedProvider): Selection {
     return { providerId: id, baseUrl, credentialId, model, effort }
 }
 
-export function createAgentChat(bridge: AgentChat, currentEngine: () => ProjectEngine, assistant = false) {
+export function createAgentChat(bridge: AgentChat, assistant = false, getTools?: () => WorkbenchTools | undefined) {
+    const workbench =
+        assistant && bridge.replyTool && getTools ? createWorkbench(getTools, bridge.replyTool) : undefined
     const running = reactive(new Map<string, Running>())
     const pending = reactive(new Map<string, { entry: ChatSummary; turns: ChatTurn[] }>())
     const state = reactive({
@@ -94,15 +97,7 @@ export function createAgentChat(bridge: AgentChat, currentEngine: () => ProjectE
             state.choice?.model.trim(),
         ]),
     )
-    // Only native Codex threads replay image bytes from previous turns.
-    const needsImages = computed(
-        () =>
-            state.files.some((file) => file.kind === 'image') ||
-            (currentEngine() === 'codex' &&
-                !!current.value?.hasImages &&
-                !current.value.shared &&
-                !differentSite.value),
-    )
+    const needsImages = computed(() => state.files.some((file) => file.kind === 'image'))
     const canSubmit = computed(
         () =>
             !state.managing &&
@@ -173,6 +168,7 @@ export function createAgentChat(bridge: AgentChat, currentEngine: () => ProjectE
     }
 
     function reset() {
+        workbench?.reset()
         focusOnBind = false
         ++generation
         for (const chatId of sessions.keys()) close(chatId)
@@ -369,9 +365,19 @@ export function createAgentChat(bridge: AgentChat, currentEngine: () => ProjectE
         editorId.value = ''
     }
 
+    function revokeTools() {
+        if (!workbench) return
+
+        workbench.reset()
+        for (const task of running.values()) {
+            task.revoked = true
+            void bridge.stop(task.requestId).catch(() => {})
+        }
+    }
     function bind(catalog: ProviderCatalog) {
         const changed =
             defaultService?.id !== catalog.provider?.id || defaultService?.revision !== catalog.provider?.revision
+        if (changed) revokeTools()
         defaultService = catalog.provider
         state.enabledProvider = defaultService?.id ?? ''
         state.services = catalog.services
@@ -429,7 +435,6 @@ export function createAgentChat(bridge: AgentChat, currentEngine: () => ProjectE
     }
 
     async function send(editId: string) {
-        const engine = currentEngine()
         const question = state.draft.trim()
         const target = service.value
         if (
@@ -450,6 +455,7 @@ export function createAgentChat(bridge: AgentChat, currentEngine: () => ProjectE
         drafts.delete(draftKey(state.current, choice))
         ++generation
         const continuing = !!state.current && !state.turns.at(-1)?.error
+        const mode = state.current ? undefined : workbench?.modes.get('')
         if (!continuing) {
             close(state.current)
             clearView(crypto.randomUUID())
@@ -457,6 +463,10 @@ export function createAgentChat(bridge: AgentChat, currentEngine: () => ProjectE
         state.choice = choice
         const chatId = state.current
         const requestId = crypto.randomUUID()
+        if (mode && !continuing) {
+            workbench?.modes.delete('')
+            workbench?.modes.set(chatId, mode)
+        }
         const revision = target.revision
         sessions.set(chatId, requestId)
         state.files = []
@@ -479,10 +489,14 @@ export function createAgentChat(bridge: AgentChat, currentEngine: () => ProjectE
             revoked: false,
         })
         running.set(chatId, task)
+        const tools = workbench?.start(
+            chatId,
+            requestId,
+            () => running.get(chatId) === task && !task.revoked && !task.stopping,
+        )
         if (!continuing) {
             const entry: ChatSummary = {
                 assistant,
-                shared: engine === 'opencode',
                 id: chatId,
                 head: null,
                 group: '',
@@ -510,8 +524,8 @@ export function createAgentChat(bridge: AgentChat, currentEngine: () => ProjectE
                     chatId,
                     requestId,
                     continuing,
-                    engine,
                     assistant,
+                    workbench: tools?.grant,
                     text: question,
                     attachments: files,
                     choice: {
@@ -522,6 +536,10 @@ export function createAgentChat(bridge: AgentChat, currentEngine: () => ProjectE
                     },
                 },
                 (update) => {
+                    if (update.tool) {
+                        void tools?.handle(update.tool)
+                        return
+                    }
                     if (running.get(chatId) !== task || task.revoked || update.sequence <= sequence) return
                     sequence = update.sequence
                     parts[update.index] = update.replace ? update.text : (parts[update.index] ?? '') + update.text
@@ -553,6 +571,7 @@ export function createAgentChat(bridge: AgentChat, currentEngine: () => ProjectE
                 }
             }
         } finally {
+            workbench?.cancel(requestId)
             if (running.get(chatId) === task) {
                 turn.elapsedMs = performance.now() - started
                 const measured = timings.get(chatId) ?? new Map<string, number>()
@@ -568,6 +587,7 @@ export function createAgentChat(bridge: AgentChat, currentEngine: () => ProjectE
     async function stop() {
         const task = running.get(state.current)
         if (!task || task.stopping) return
+        workbench?.cancel(task.requestId)
         task.stopping = true
         task.stopFailed = false
         try {
@@ -579,6 +599,7 @@ export function createAgentChat(bridge: AgentChat, currentEngine: () => ProjectE
     }
 
     return {
+        workbench,
         assistant,
         state,
         editorId,
@@ -605,6 +626,7 @@ export function createAgentChat(bridge: AgentChat, currentEngine: () => ProjectE
         stop,
         reset,
         openDraft,
+        revokeTools,
     }
 }
 

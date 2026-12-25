@@ -1,11 +1,7 @@
 use super::{project, Error, Scope};
 use crate::{
     account::AccountHttp,
-    agent::{
-        chat::ProjectEngine,
-        provider::{store::load_for_project, Binding, ChatProfile, ChatTarget},
-        EngineSelection,
-    },
+    agent::provider::{store::load_for_project, Binding, ChatProfile, ChatTarget},
 };
 use futures_util::future::{select, Either};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
@@ -14,7 +10,7 @@ use std::{
     collections::HashSet,
     fs::{self, File, OpenOptions},
     os::windows::fs::OpenOptionsExt,
-    path::{Path, PathBuf},
+    path::Path,
     sync::OnceLock,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -80,20 +76,9 @@ impl From<Error> for Failure {
     }
 }
 
-// Existing receipts and older clients used Codex exclusively.
-#[derive(Default, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum EngineKind {
-    Opencode,
-    #[default]
-    Codex,
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkInput {
-    #[serde(default)]
-    engine: EngineKind,
     pub project_id: String,
     pub objective: String,
     #[serde(default)]
@@ -153,8 +138,6 @@ impl Check {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Work {
-    #[serde(default)]
-    engine: EngineKind,
     id: String,
     project_id: String,
     directory: String,
@@ -366,16 +349,11 @@ pub async fn list_agent_project_files(
 pub async fn start_agent_project_work(
     app: AppHandle,
     client: State<'_, AccountHttp>,
-    selection: State<'_, EngineSelection>,
     account: Option<crate::agent::provider::Account>,
     input: WorkInput,
 ) -> Result<Work> {
     let scope = Scope::new(&app, account, &client)?;
-    let selected = selection.0.lock().map_err(|_| Failure::Engine)?.clone();
     let (scope, work, files, target, lock) = tauri::async_runtime::spawn_blocking(move || {
-        if super::active_engine(&scope.db()?, &scope.storage.owner)? != input.engine {
-            return Err(Failure::Stale);
-        }
         let (work, files, target, lock) = prepare(&scope, input)?;
         Ok::<_, Failure>((scope, work, files, target, lock))
     })
@@ -398,7 +376,7 @@ pub async fn start_agent_project_work(
             }
             let _ = app.emit_to("main", "agent-project-work-changed", ());
         }
-        let result = plan_in_background(&app, &scope, &id, selected, target, files).await;
+        let result = plan_in_background(&app, &scope, &id, target, files).await;
         if result.is_ok() {
             let app = app.clone();
             let _ = tauri::async_runtime::spawn_blocking(move || {
@@ -421,7 +399,6 @@ async fn plan_in_background(
     app: &AppHandle,
     scope: &Scope,
     id: &str,
-    selected: Option<PathBuf>,
     target: ChatTarget,
     files: Vec<Source>,
 ) -> Result<()> {
@@ -434,7 +411,6 @@ async fn plan_in_background(
         &client,
         scope,
         id,
-        selected,
         target,
         files,
     );
@@ -480,12 +456,6 @@ async fn plan_in_background(
     }) {
         Ok((steps, edits)) => {
             work.steps = steps;
-            if !edits.is_empty() && work.engine == EngineKind::Codex {
-                work.activity.push(Activity::new(
-                    "propose",
-                    edits.iter().map(|edit| edit.path.clone()).collect(),
-                ));
-            }
             work.edits = edits;
             if !work.edits.is_empty() {
                 await_approval(&mut work, Status::AwaitingEdit);
@@ -559,7 +529,11 @@ pub fn clear_agent_project_work(
     tx.commit()?;
     for home in homes {
         let id = Uuid::parse_str(&home).map_err(|_| Failure::Storage)?;
-        let path = crate::agent::chat::native::home(&scope.storage, id);
+        let path = scope
+            .storage
+            .db
+            .with_file_name("agent-native")
+            .join(id.to_string());
         if let Err(err) = fs::remove_dir_all(path) {
             if err.kind() != std::io::ErrorKind::NotFound {
                 return Err(Failure::Storage);

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
 
-import { projectEngines, type ProjectWork } from '../../contracts/agent-projects'
+import type { ProjectWork } from '../../contracts/agent-projects'
 import { t } from '../../localization'
 import { IconButton, SegmentedControl, ZhijianIcons } from '../../ui'
 import { projectDirectoryLabel } from './project-directory'
@@ -52,8 +52,8 @@ onMounted(() => close.value?.$el.focus({ preventScroll: true }))
             <template v-else>
                 <p>{{ projectDirectoryLabel(item.directory) }}</p>
                 <p>
-                    {{ projectEngines[item.engine ?? 'codex'] }} · {{ item.service }} · {{ item.model }} ·
-                    {{ t(`agent.scope.${item.access ?? 'selected'}`) }} · {{ t(`agent.work.status.${item.status}`) }}
+                    {{ item.service }} · {{ item.model }} · {{ t(`agent.scope.${item.access ?? 'selected'}`) }} ·
+                    {{ t(`agent.work.status.${item.status}`) }}
                 </p>
                 <p v-for="file in item.paths" :key="file">{{ file }}</p>
                 <details

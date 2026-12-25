@@ -446,7 +446,7 @@ test(
         }
 
         await rail.getByRole('button', { name: 'Agent', exact: true }).click()
-        await assertContrast(page.getByRole('region', { name: 'Codex 引擎', exact: true }), 4.5)
+        await assertContrast(page.getByRole('region', { name: '运行环境', exact: true }), 4.5)
 
         await openComponentGallery(page)
         const search = page.getByRole('searchbox', { name: '搜索组件' })

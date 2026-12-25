@@ -193,8 +193,8 @@ pub(super) fn active_engine(db: &Connection, owner: &str) -> Result<work::Engine
         )
         .optional()?;
     let engine = match value.as_deref() {
-        None | Some("opencode") => work::EngineKind::Opencode,
-        Some("codex") => work::EngineKind::Codex,
+        Some("opencode") => work::EngineKind::Opencode,
+        None | Some("codex") => work::EngineKind::Codex,
         _ => return Err(Error::Storage),
     };
     Ok(engine)

@@ -55,6 +55,32 @@
     margin-inline: auto;
 }
 
+.markdown-document.is-streaming .md-copy,
+.markdown-document.is-streaming .md-copy > span {
+    visibility: hidden;
+}
+.md-stream-end::after {
+    content: '';
+    display: inline-block;
+    inline-size: 0.15em;
+    block-size: 1em;
+    margin-inline-start: 0.16em;
+    border-radius: 1px;
+    vertical-align: -0.12em;
+    background: currentColor;
+    pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .md-stream-end::after {
+        animation: md-caret 1s ease-in-out infinite;
+    }
+}
+@keyframes md-caret {
+    50% {
+        opacity: 0.2;
+    }
+}
+
 .md-content :is(h1, h2, h3, h4, h5, h6) {
     margin-block: 1.2em 0.35em;
     font-weight: 400;

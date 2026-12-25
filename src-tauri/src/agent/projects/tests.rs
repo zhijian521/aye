@@ -279,23 +279,23 @@ fn new_project_engine_is_local_to_the_owner_and_survives_reopen() {
         let db = open(&file).unwrap();
         assert_eq!(
             catalog(&db, "alice").unwrap().engine,
-            work::EngineKind::Opencode
+            work::EngineKind::Codex
         );
-        save_engine(&db, "alice", work::EngineKind::Codex).unwrap();
+        save_engine(&db, "alice", work::EngineKind::Opencode).unwrap();
     }
     let db = open(&file).unwrap();
     assert_eq!(
         catalog(&db, "alice").unwrap().engine,
-        work::EngineKind::Codex
+        work::EngineKind::Opencode
     );
     assert_eq!(
         catalog(&db, "guest").unwrap().engine,
-        work::EngineKind::Opencode
+        work::EngineKind::Codex
     );
-    save_engine(&db, "alice", work::EngineKind::Opencode).unwrap();
+    save_engine(&db, "alice", work::EngineKind::Codex).unwrap();
     assert_eq!(
         catalog(&db, "alice").unwrap().engine,
-        work::EngineKind::Opencode
+        work::EngineKind::Codex
     );
     assert!(serde_json::from_str::<work::EngineKind>("\"unknown\"").is_err());
 }

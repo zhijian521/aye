@@ -11,6 +11,8 @@ import {
 } from '../../contracts/agent-projects'
 import type { AgentAccount } from '../../contracts/agent-provider'
 
+export const defaultProjectEngine: ProjectEngine = 'codex'
+
 export function projectDirectoryLabel(path: string) {
     return path.startsWith('\\\\?\\') ? path.slice(4) : path
 }
@@ -108,7 +110,7 @@ export function createProjectDirectory(
     }
 
     async function setEngine(engine: ProjectEngine) {
-        if (savingEngine.value || busy.value || engine === (catalog.value.engine ?? 'opencode')) return
+        if (savingEngine.value || busy.value || engine === (catalog.value.engine ?? defaultProjectEngine)) return
         // Directory navigation can supersede a scan, but cannot invalidate a saved account preference.
         const current = ++engineRequest
         savingEngine.value = true

@@ -41,10 +41,24 @@ use std::{
 pub(super) fn start_probe(
     cmd: &mut tokio::process::Command,
 ) -> Result<(tokio::process::Child, OwnedHandle), EngineError> {
+    start_job(cmd, 1)
+}
+
+// Only an explicitly selected native development turn needs a shell and its children.
+pub(super) fn start_development(
+    cmd: &mut tokio::process::Command,
+) -> Result<(tokio::process::Child, OwnedHandle), EngineError> {
+    start_job(cmd, 64)
+}
+
+fn start_job(
+    cmd: &mut tokio::process::Command,
+    processes: u32,
+) -> Result<(tokio::process::Child, OwnedHandle), EngineError> {
     let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
     limits.BasicLimitInformation.LimitFlags =
         JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    limits.BasicLimitInformation.ActiveProcessLimit = 1;
+    limits.BasicLimitInformation.ActiveProcessLimit = processes;
     // 匿名 Job 由当前调用独占。子进程句柄只借用到加入 Job 为止。
     unsafe {
         let job = CreateJobObjectW(None, PCWSTR::null()).map_err(|_| EngineError::LaunchFailed)?;

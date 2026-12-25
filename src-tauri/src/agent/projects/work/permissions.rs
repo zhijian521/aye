@@ -12,6 +12,7 @@ pub(super) enum Permission {
     Ask,
     Agent,
     Full,
+    Native,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

@@ -6,7 +6,7 @@ use crate::agent::{
 use futures_util::{stream::FuturesUnordered, StreamExt};
 use hyper::{server::conn::http1, service::service_fn};
 use hyper_util::rt::TokioIo;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::{net::TcpListener, sync::Mutex};
 
 mod http;
@@ -27,7 +27,8 @@ enum Context<'a> {
     },
 }
 
-struct Bridge<'a> {
+pub(super) struct Bridge<'a> {
+    native: bool,
     context: Context<'a>,
     client: &'a AccountHttp,
     access: Access,
@@ -39,6 +40,7 @@ struct Bridge<'a> {
     tool_key: String,
     calls: AtomicUsize,
     requests: AtomicUsize,
+    provider_failed: AtomicBool,
     state: Mutex<State>,
 }
 
@@ -49,6 +51,16 @@ struct State {
 }
 
 impl Bridge<'_> {
+    pub(super) fn native_error(&self) -> Failure {
+        if self.requests.load(Ordering::Relaxed) > 128 {
+            Failure::Budget
+        } else if self.provider_failed.load(Ordering::Relaxed) {
+            Failure::NativeProvider
+        } else {
+            Failure::Engine
+        }
+    }
+
     fn current(&self) -> Result<Work> {
         let Context::Project { scope, id, .. } = self.context else {
             return Err(Failure::Boundary);
@@ -74,7 +86,7 @@ impl Bridge<'_> {
     }
 
     // Poll connections within this task. Dropping it cancels every in-flight request.
-    async fn serve(&self, listener: TcpListener) -> Result<()> {
+    pub(super) async fn serve(&self, listener: TcpListener) -> Result<()> {
         let mut connections = FuturesUnordered::new();
         loop {
             let accept = Box::pin(listener.accept());
@@ -142,22 +154,9 @@ pub(super) async fn run(
     work: Work,
     target: ChatTarget,
     prompt: String,
-    sources: Vec<Source>,
+    tools: Tools,
 ) -> Result<(Vec<String>, Vec<Edit>)> {
-    let root = PathBuf::from(&work.directory);
     let access = work.access;
-    let tools = if access == Access::Selected {
-        Tools {
-            entries: vec![],
-            sources,
-            remaining: 0,
-            visible: vec![],
-        }
-    } else {
-        tauri::async_runtime::spawn_blocking(move || Tools::new(&root, sources))
-            .await
-            .map_err(|_| Failure::Storage)??
-    };
     exchange(
         Context::Project {
             scope,
@@ -226,31 +225,17 @@ async fn exchange(
     let mut session = Session::start(binary, Some(&endpoint))
         .await
         .map_err(|_| Failure::Engine)?;
-    let bridge = Bridge {
+    let bridge = bridge(
         context,
         client,
-        access,
-        attached,
         target,
         host,
-        model_key: endpoint.key,
-        tool_key: Uuid::new_v4().to_string(),
-        calls: AtomicUsize::new(0),
-        requests: AtomicUsize::new(0),
-        http: reqwest::Client::builder()
-            .use_native_tls()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .retry(reqwest::retry::never())
-            .timeout(Duration::from_secs(90))
-            .build()
-            .map_err(|_| Failure::Engine)?,
-        state: Mutex::new(State {
-            tools,
-            edits: vec![],
-            rejected: false,
-        }),
-    };
+        endpoint.key,
+        access,
+        attached,
+        tools,
+        false,
+    )?;
     bridge.check()?;
     let reply = match select(
         Box::pin(bridge.ask(&mut session, prompt)),
@@ -268,4 +253,65 @@ async fn exchange(
         return Err(Failure::InvalidPlan);
     }
     Ok((vec![answer], state.edits))
+}
+fn bridge<'a>(
+    context: Context<'a>,
+    client: &'a AccountHttp,
+    target: &'a ChatTarget,
+    host: String,
+    model_key: String,
+    access: Access,
+    attached: bool,
+    tools: Option<Tools>,
+    native: bool,
+) -> Result<Bridge<'a>> {
+    Ok(Bridge {
+        native,
+        context,
+        client,
+        access,
+        attached,
+        target,
+        host,
+        model_key,
+        tool_key: Uuid::new_v4().to_string(),
+        calls: AtomicUsize::new(0),
+        requests: AtomicUsize::new(0),
+        provider_failed: AtomicBool::new(false),
+        http: reqwest::Client::builder()
+            .use_native_tls()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
+            .timeout(Duration::from_secs(90))
+            .build()
+            .map_err(|_| Failure::Engine)?,
+        state: Mutex::new(State {
+            tools,
+            edits: vec![],
+            rejected: false,
+        }),
+    })
+}
+
+pub(super) fn relay<'a>(
+    notify: &'a (dyn Fn() + Sync),
+    scope: &'a Scope,
+    client: &'a AccountHttp,
+    target: &'a ChatTarget,
+    id: &'a str,
+    host: String,
+    model_key: String,
+) -> Result<Bridge<'a>> {
+    bridge(
+        Context::Project { scope, id, notify },
+        client,
+        target,
+        host,
+        model_key,
+        Access::Develop,
+        false,
+        None,
+        true,
+    )
 }

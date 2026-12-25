@@ -5,6 +5,7 @@ import { projectEngines, type ProjectWork } from '../../contracts/agent-projects
 import { t } from '../../localization'
 import { IconButton, SegmentedControl, ZhijianIcons } from '../../ui'
 import { projectDirectoryLabel } from './project-directory'
+import ProjectNative from './ProjectNative.vue'
 
 const { item, initial } = defineProps<{ item: ProjectWork; initial: 'changes' | 'activity' }>()
 const emit = defineEmits<{ close: [] }>()
@@ -28,7 +29,12 @@ onMounted(() => close.value?.$el.focus({ preventScroll: true }))
             />
         </header>
         <div class="review-content">
-            <template v-if="tab === 'changes'">
+            <template v-if="item.permission === 'native'">
+                <p>{{ projectDirectoryLabel(item.directory) }}</p>
+                <p>{{ item.service }} · {{ item.model }} · {{ t('agent.permission.native') }}</p>
+                <ProjectNative :item="item" :review="tab" />
+            </template>
+            <template v-else-if="tab === 'changes'">
                 <p>{{ t('agent.controls.changes', { count: item.edits.length }) }}</p>
                 <details v-for="edit in item.edits" :key="edit.path" open>
                     <summary>
@@ -47,16 +53,19 @@ onMounted(() => close.value?.$el.focus({ preventScroll: true }))
                 <p>{{ projectDirectoryLabel(item.directory) }}</p>
                 <p>
                     {{ projectEngines[item.engine ?? 'codex'] }} · {{ item.service }} · {{ item.model }} ·
-                    {{ t(`agent.work.status.${item.status}`) }}
+                    {{ t(`agent.scope.${item.access ?? 'selected'}`) }} · {{ t(`agent.work.status.${item.status}`) }}
                 </p>
                 <p v-for="file in item.paths" :key="file">{{ file }}</p>
                 <details
                     v-for="(event, index) in item.activity"
                     :key="event.tool + index"
-                    :open="event.tool === 'read'"
+                    :open="
+                        !!event.failure || ['read', 'automatic', 'overview', 'attached', 'summary'].includes(event.tool)
+                    "
                 >
                     <summary>{{ t(`agent.scope.tool.${event.tool}`) }} · {{ event.references.length }}</summary>
-                    <pre>{{ event.references.join('\n') }}</pre>
+                    <p v-if="event.failure">{{ t(`agent.work.error.${event.failure}`) }}</p>
+                    <pre v-if="event.references.length">{{ event.references.join('\n') }}</pre>
                 </details>
                 <p v-for="(step, index) in item.steps" :key="index">{{ step }}</p>
                 <p v-if="item.check.type !== 'none'">{{ t(`agent.work.check.${item.check.type}`) }}</p>

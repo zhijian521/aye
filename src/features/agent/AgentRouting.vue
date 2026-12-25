@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { projectEngines } from '../../contracts/agent-projects'
 import { t } from '../../localization'
-import { SegmentedControl, SurfacePanel } from '../../ui'
-import type { ProjectDirectory } from './project-directory'
+import { SectionHeader, SegmentedControl, SurfacePanel } from '../../ui'
+import { defaultProjectEngine, type ProjectDirectory } from './project-directory'
 
 const props = defineProps<{ directory: ProjectDirectory }>()
 const { catalog, busy, savingEngine, error } = props.directory
@@ -15,44 +15,29 @@ function setEngine(engine: string) {
 
 <template>
     <SurfacePanel as="section" variant="raised" class="agent-routing" aria-labelledby="agent-routing-title">
-        <div>
-            <h2 id="agent-routing-title">{{ t('agent.routes.engine') }}</h2>
-            <p>{{ t('agent.routes.hint') }}</p>
-        </div>
-        <SegmentedControl
-            :model-value="catalog.engine ?? 'opencode'"
-            :options="engines"
-            :label="t('agent.routes.engine')"
-            :disabled="!!busy || savingEngine"
-            @update:model-value="setEngine"
-        />
+        <SectionHeader
+            heading-id="agent-routing-title"
+            :title="t('agent.routes.engine')"
+            :description="t('agent.routes.hint')"
+        >
+            <template #actions>
+                <SegmentedControl
+                    :model-value="catalog.engine ?? defaultProjectEngine"
+                    :options="engines"
+                    :label="t('agent.routes.engine')"
+                    :disabled="!!busy || savingEngine"
+                    @update:model-value="setEngine"
+                />
+            </template>
+        </SectionHeader>
         <p v-if="error" role="alert">{{ t(`agent.projects.error.${error}`) }}</p>
     </SurfacePanel>
 </template>
 
 <style scoped>
-.agent-routing {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--zj-space-md);
-    flex-wrap: wrap;
-}
-.agent-routing > div:first-child {
-    flex: 1 1 16rem;
-}
-h2 {
-    margin: 0;
-    font-size: var(--zj-text-title);
-    font-weight: 400;
-}
-p {
-    margin: var(--zj-space-xs) 0 0;
-    color: var(--zj-muted);
-    font-size: var(--zj-text-caption);
-    line-height: 1.6;
-}
 p[role='alert'] {
+    margin: var(--zj-space-sm) 0 0;
+    font-size: var(--zj-text-caption);
     color: var(--zj-status-warning-ink);
 }
 </style>

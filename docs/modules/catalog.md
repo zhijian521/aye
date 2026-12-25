@@ -258,7 +258,7 @@
 ## agent.chat · 对话与流式回复
 
 - [docs/modules/agent.md#对话与历史](agent.md#对话与历史)
-- 入口 · [src/features/agent/ChatPanel.vue](../../src/features/agent/ChatPanel.vue) · [src/features/agent/chat.ts](../../src/features/agent/chat.ts) · [src/features/agent/ChatAttachments.vue](../../src/features/agent/ChatAttachments.vue)
+- 入口 · [src/features/agent/ChatPanel.vue](../../src/features/agent/ChatPanel.vue) · [src/features/agent/chat.ts](../../src/features/agent/chat.ts) · [src/features/agent/ChatAttachments.vue](../../src/features/agent/ChatAttachments.vue) · [src/features/agent/ReplyProgress.vue](../../src/features/agent/ReplyProgress.vue)
 - 快测 · `@agent.chat`
 - 指定模块验证 · `web:agent.chat`
 - 关联模块 · agent.assistant
@@ -302,7 +302,7 @@
 ## agent.project · 工程开发
 
 - [docs/modules/agent.md#工程开发](agent.md#工程开发)
-- 入口 · [src/features/agent/ProjectWorkPanel.vue](../../src/features/agent/ProjectWorkPanel.vue) · [src/features/agent/ProjectReview.vue](../../src/features/agent/ProjectReview.vue) · [src/features/agent/project-work.ts](../../src/features/agent/project-work.ts) · [src/features/agent/project-files.ts](../../src/features/agent/project-files.ts) · [src/features/agent/project-directory.ts](../../src/features/agent/project-directory.ts)
+- 入口 · [src/features/agent/ProjectWorkPanel.vue](../../src/features/agent/ProjectWorkPanel.vue) · [src/features/agent/ProjectReview.vue](../../src/features/agent/ProjectReview.vue) · [src/features/agent/ProjectReading.vue](../../src/features/agent/ProjectReading.vue) · [src/features/agent/ProjectNative.vue](../../src/features/agent/ProjectNative.vue) · [src/features/agent/project-work.ts](../../src/features/agent/project-work.ts) · [src/features/agent/project-files.ts](../../src/features/agent/project-files.ts) · [src/features/agent/project-directory.ts](../../src/features/agent/project-directory.ts) · [src/features/agent/ReplyProgress.vue](../../src/features/agent/ReplyProgress.vue)
 - 快测 · `@agent.project`
 - 指定模块验证 · `web:agent.project`
 - 关联模块 · agent.sidebar、agent.composer
@@ -311,7 +311,7 @@
 ## agent.tools · 工程工具与隔离验证
 
 - [docs/modules/agent.md#审批与验证](agent.md#审批与验证)
-- 入口 · [src-tauri/src/agent/projects/work/runner.rs](../../src-tauri/src/agent/projects/work/runner.rs) · [src-tauri/src/agent/projects/work/runner/](../../src-tauri/src/agent/projects/work/runner)
+- 入口 · [src-tauri/src/agent/chat/engine/native.rs](../../src-tauri/src/agent/chat/engine/native.rs) · [src-tauri/src/agent/projects/work/overview.rs](../../src-tauri/src/agent/projects/work/overview.rs) · [src-tauri/src/agent/projects/work/runner.rs](../../src-tauri/src/agent/projects/work/runner.rs) · [src-tauri/src/agent/projects/work/runner/](../../src-tauri/src/agent/projects/work/runner)
 - 快测 · `@agent.tools`
 - 指定模块验证 · `web:agent`、`windows`
 - 关联模块 · agent.project

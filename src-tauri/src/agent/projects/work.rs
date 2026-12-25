@@ -24,6 +24,7 @@ use uuid::Uuid;
 mod edits;
 mod files;
 mod history;
+mod overview;
 mod permissions;
 mod plan;
 mod queue;
@@ -52,6 +53,7 @@ pub enum Failure {
     Busy,
     Boundary,
     FileUnavailable,
+    NoCandidates,
     ServiceUnavailable,
     InvalidPlan,
     Conflict,
@@ -59,6 +61,8 @@ pub enum Failure {
     Engine,
     Interrupted,
     Budget,
+    NativeSession,
+    NativeProvider,
 }
 
 impl From<rusqlite::Error> for Failure {
@@ -100,6 +104,7 @@ pub struct WorkInput {
     permission: Permission,
     choice: Option<ProjectChoice>,
     parent_id: Option<String>,
+    overview: Option<Vec<String>>,
     pub paths: Vec<String>,
     pub check: Check,
 }
@@ -158,6 +163,18 @@ pub struct Work {
     access: Access,
     #[serde(default)]
     activity: Vec<Activity>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    native_items: Vec<runner::NativeItem>,
+    #[serde(skip)]
+    native_thread: Option<String>,
+    #[serde(skip)]
+    native_home: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    overview: Option<Vec<String>>,
+    #[serde(default)]
+    auto_read: bool,
+    #[serde(skip)]
+    evidence: Vec<overview::Evidence>,
     #[serde(default)]
     permission: Permission,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -366,12 +383,6 @@ pub async fn start_agent_project_work(
     .map_err(|_| Failure::Storage)??;
     let id = work.id.clone();
     scope.check(&client)?;
-    let previous = work
-        .parent_id
-        .as_ref()
-        .map(|id| get(&open(&scope)?, &scope.storage.owner, id))
-        .transpose()?;
-    let task = prompt(&work, &files, previous.as_ref())?;
     let queued = work.status == Status::Queued;
     tauri::async_runtime::spawn(async move {
         if queued {
@@ -387,7 +398,7 @@ pub async fn start_agent_project_work(
             }
             let _ = app.emit_to("main", "agent-project-work-changed", ());
         }
-        let result = plan_in_background(&app, &scope, &id, selected, target, task, files).await;
+        let result = plan_in_background(&app, &scope, &id, selected, target, files).await;
         if result.is_ok() {
             let app = app.clone();
             let _ = tauri::async_runtime::spawn_blocking(move || {
@@ -412,7 +423,6 @@ async fn plan_in_background(
     id: &str,
     selected: Option<PathBuf>,
     target: ChatTarget,
-    prompt: String,
     files: Vec<Source>,
 ) -> Result<()> {
     let owner = &scope.storage.owner;
@@ -426,11 +436,12 @@ async fn plan_in_background(
         id,
         selected,
         target,
-        prompt,
         files,
     );
     tokio::pin!(model);
-    let deadline = Instant::now() + Duration::from_secs(MAX_PLAN_SECONDS);
+    let native = get(&open(scope)?, owner, id)?.permission == Permission::Native;
+    let deadline =
+        Instant::now() + Duration::from_secs(if native { 30 * 60 } else { MAX_PLAN_SECONDS });
     let reply = loop {
         if Instant::now() >= deadline {
             break Err(Failure::Interrupted);
@@ -469,6 +480,12 @@ async fn plan_in_background(
     }) {
         Ok((steps, edits)) => {
             work.steps = steps;
+            if !edits.is_empty() && work.engine == EngineKind::Codex {
+                work.activity.push(Activity::new(
+                    "propose",
+                    edits.iter().map(|edit| edit.path.clone()).collect(),
+                ));
+            }
             work.edits = edits;
             if !work.edits.is_empty() {
                 await_approval(&mut work, Status::AwaitingEdit);
@@ -531,8 +548,24 @@ pub fn clear_agent_project_work(
     let mut db = open(&scope)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     scope.check(&client)?;
+    let homes = {
+        let mut statement = tx.prepare("SELECT DISTINCT private->>'native_home' FROM agent_project_work WHERE owner=?1 AND project=?2 AND private->>'native_home' IS NOT NULL")?;
+        let rows = statement.query_map(params![scope.storage.owner, project_id], |row| {
+            row.get::<_, String>(0)
+        })?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()?
+    };
     clear_history(&tx, &scope.storage.owner, &project_id)?;
     tx.commit()?;
+    for home in homes {
+        let id = Uuid::parse_str(&home).map_err(|_| Failure::Storage)?;
+        let path = crate::agent::chat::native::home(&scope.storage, id);
+        if let Err(err) = fs::remove_dir_all(path) {
+            if err.kind() != std::io::ErrorKind::NotFound {
+                return Err(Failure::Storage);
+            }
+        }
+    }
     Ok(())
 }
 
@@ -674,6 +707,12 @@ fn decide_once(
                         edit.backup = None;
                     }
                 }
+                let mut event = Activity::new(
+                    if checking { "verify" } else { "write" },
+                    work.edits.iter().map(|edit| edit.path.clone()).collect(),
+                );
+                event.failure = outcome.as_ref().err().copied();
+                work.activity.push(event);
                 match outcome {
                     Ok(()) if !checking && !matches!(work.check, Check::None) => {
                         await_approval(&mut work, Status::AwaitingCheck)

@@ -288,18 +288,21 @@ pub(super) fn inspect_receipt(workspace: &mut Workspace, edit: &Edit) -> FileSta
 pub struct Candidate {
     pub(super) path: String,
     pub(super) size: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) hint: Option<super::overview::Hint>,
 }
 
 // Only names and sizes leave this scan. Reopen every selected file through Workspace::file.
 pub(super) fn candidates(root: &Path) -> Result<Vec<Candidate>, Failure> {
     let mut entries = scan(root, true)?;
     entries.retain(|file| {
-        file.size
-            <= if file.path.to_ascii_lowercase().ends_with(".wasm") {
-                super::verify::MAX_MODULE as u64
-            } else {
-                MAX_ATTACHMENT as u64
-            }
+        file.hint.is_some()
+            || file.size
+                <= if file.path.to_ascii_lowercase().ends_with(".wasm") {
+                    super::verify::MAX_MODULE as u64
+                } else {
+                    MAX_ATTACHMENT as u64
+                }
     });
     Ok(entries)
 }
@@ -349,7 +352,7 @@ fn collect(
     children(workspace, path, depth, remaining, out, include_tests)
 }
 
-fn eligible(name: &str) -> bool {
+pub(super) fn eligible(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     valid_component(name)
         && !matches!(
@@ -451,6 +454,7 @@ fn children(
             let path = relative.to_string_lossy().replace('\\', "/");
             if path.len() <= 240 && path.trim() == path {
                 out.push(Candidate {
+                    hint: super::overview::hint(&path),
                     path,
                     size: meta.len(),
                 });

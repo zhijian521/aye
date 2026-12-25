@@ -1,4 +1,5 @@
 use super::*;
+mod native;
 use crate::agent::{projects::inspection::directory, provider::store};
 use serde_json::{json, Value};
 
@@ -49,6 +50,7 @@ impl Fixture {
         let project =
             super::super::remember(&db, "guest", self.directory.to_str().unwrap()).unwrap();
         let input = WorkInput {
+            overview: None,
             engine: EngineKind::Codex,
             enqueue: false,
             access: Access::Selected,
@@ -302,6 +304,7 @@ fn serializes_directory_ownership_and_recovers_missing_receipts_without_replay()
     let same = prepare(
         &f.scope,
         WorkInput {
+            overview: None,
             engine: EngineKind::Codex,
             enqueue: false,
             access: Access::Selected,
@@ -428,6 +431,7 @@ fn reopens_interrupted_work_and_runs_different_directories_independently() {
     let (other, _, _, other_lock) = prepare(
         &f.scope,
         WorkInput {
+            overview: None,
             engine: EngineKind::Codex,
             enqueue: false,
             access: Access::Selected,
@@ -463,6 +467,7 @@ fn plan_file(f: &Fixture, name: &str, permission: Permission) -> Work {
     let (work, sources, _, lock) = prepare(
         &f.scope,
         WorkInput {
+            overview: None,
             engine: EngineKind::Codex,
             enqueue: false,
             access: Access::Selected,
@@ -585,7 +590,7 @@ fn continuations_use_the_current_engine_and_only_share_context_on_the_same_route
     cross_engine.engine = EngineKind::Opencode;
     let (next, sources, _, guard) = prepare(&f.scope, cross_engine).unwrap();
     assert_eq!(next.engine, EngineKind::Opencode);
-    assert!(prompt(&next, &sources, Some(&prior))
+    assert!(prompt(&next, &sources, Some(&prior), &[])
         .unwrap()
         .contains("Correct the expected number"));
     drop(guard);
@@ -599,7 +604,7 @@ fn continuations_use_the_current_engine_and_only_share_context_on_the_same_route
     let (work, files, target, lock) = prepare(&f.scope, draft(version, "fixture")).unwrap();
     assert_eq!(target.binding.profile.effort.as_deref(), Some("high"));
     assert_eq!(work.permission, Permission::Ask);
-    assert!(prompt(&work, &files, Some(&prior))
+    assert!(prompt(&work, &files, Some(&prior), &[])
         .unwrap()
         .contains("Correct the expected number"));
     assert!(validate_plan(&proposal().to_string(), &files).is_err());
@@ -608,7 +613,7 @@ fn continuations_use_the_current_engine_and_only_share_context_on_the_same_route
     db.execute("UPDATE providers SET version=version+1", [])
         .unwrap();
     let (switched, inputs, _, _guard) = prepare(&f.scope, draft(version + 1, "fixture")).unwrap();
-    assert!(!prompt(&switched, &inputs, Some(&prior))
+    assert!(!prompt(&switched, &inputs, Some(&prior), &[])
         .unwrap()
         .contains("Correct the expected number"));
 }
@@ -839,6 +844,16 @@ fn scoped_edits_require_visible_text_and_reject_overlapping_matches() {
 #[test]
 #[ignore = "Signed Codex App Server with an isolated fixture and a local loopback endpoint"]
 fn local_codex_read_only_tools_return_only_requested_lines() {
+    codex_tool_session(Access::Read);
+}
+
+#[test]
+#[ignore = "Signed Codex App Server with an isolated fixture and a local loopback endpoint"]
+fn local_codex_full_access_reads_writes_checks_and_continues() {
+    codex_tool_session(Access::Develop);
+}
+
+fn codex_tool_session(access: Access) {
     use std::io::{BufRead, BufReader, Read, Write};
     let f = Fixture::new();
     let db = open(&f.scope).unwrap();
@@ -851,25 +866,31 @@ fn local_codex_read_only_tools_return_only_requested_lines() {
         )
         .unwrap();
     let input=serde_json::from_value(json!({
-        "projectId":project.id,"objective":"Find the task flow","access":"read","paths":[],
+        "projectId":project.id,"objective":"Locate the save handler","access":access,"paths":[], "permission":"full",
         "check":{"type":"written"},"choice":{"providerId":"service","model":"fixture","version":version}
     })).unwrap();
-    let (work, sources, mut target, _lock) = prepare(&f.scope, input).unwrap();
+    let (work, sources, mut target, lock) = prepare(&f.scope, input).unwrap();
+    fs::write(f.directory.join("README.md"), "HOST_OVERVIEW").unwrap();
     let content = format!(
         "{}\nSAVE_MARKER\nUNREQUESTED_CONTENT\n",
         "padding".repeat(6000)
     );
     fs::write(f.directory.join("flow.ts"), &content).unwrap();
     fs::write(f.directory.join("secrets.json"), "SENSITIVE_FIXTURE").unwrap();
-    let task = prompt(&work, &sources, None).unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     target.binding.profile.base_url = format!("http://{}/v1", listener.local_addr().unwrap());
     let server = std::thread::spawn(move || {
         for (index, reply) in [
             json!({"tool":"find","query":"flow"}),
             json!({"tool":"search","query":"SAVE_MARKER"}),
+            json!({"tool":"read","path":"flow.ts","start":1,"end":180}),
+            json!({"tool":"read","path":"flow.ts","start":7,"end":10}),
             json!({"tool":"read","path":"flow.ts","start":2,"end":2}),
-            json!({"steps":["flow.ts:2"],"edits":[]}),
+            if access == Access::Read {
+                json!({"steps":["flow.ts:2"],"edits":[]})
+            } else {
+                json!({"steps":["flow.ts:2"],"edits":[{"path":"flow.ts","before":"SAVE_MARKER","after":"SAVED"}]})
+            },
         ]
         .into_iter()
         .enumerate()
@@ -906,6 +927,11 @@ fn local_codex_read_only_tools_return_only_requested_lines() {
                     && !incoming.contains("SENSITIVE_FIXTURE")
                     && !incoming.contains("fixture-key")
             );
+            if index == 0 {
+                assert!(incoming.contains("HOST_OVERVIEW"));
+                assert!(incoming.contains("Aye project protocol"));
+                assert!(!incoming.contains("Do not call tools or access files"));
+            }
             if index == 1 {
                 assert!(incoming.contains("flow.ts"));
             }
@@ -913,6 +939,12 @@ fn local_codex_read_only_tools_return_only_requested_lines() {
                 assert!(incoming.contains("flow.ts:2"));
             }
             if index == 3 {
+                assert!(incoming.contains("invalidInput"));
+            }
+            if index == 4 {
+                assert!(incoming.contains("fileUnavailable"));
+            }
+            if index == 5 {
                 assert!(incoming.contains("SAVE_MARKER"));
             }
             assert!(request["tools"]
@@ -945,29 +977,61 @@ fn local_codex_read_only_tools_return_only_requested_lines() {
     let (steps, edits) = tauri::async_runtime::block_on(async {
         tokio::time::timeout(
             Duration::from_secs(45),
-            runner::run(
-                || {},
-                &f.client,
-                &f.scope,
-                &work.id,
-                None,
-                target,
-                task,
-                sources,
-            ),
+            runner::run(|| {}, &f.client, &f.scope, &work.id, None, target, sources),
         )
         .await
     })
     .unwrap()
     .unwrap();
     server.join().unwrap();
-    assert!(edits.is_empty());
     assert_eq!(steps, vec!["flow.ts:2"]);
-    assert_eq!(get(&db, "guest", &work.id).unwrap().activity.len(), 3);
+    let mut task = get(&db, "guest", &work.id).unwrap();
+    assert_eq!(task.activity.len(), 6);
+    assert_eq!(task.activity[3].failure, Some(Failure::InvalidInput));
+    assert_eq!(task.activity[4].failure, Some(Failure::FileUnavailable));
     assert_eq!(
         fs::read_to_string(f.directory.join("flow.ts")).unwrap(),
         content
     );
+    if access == Access::Read {
+        assert!(edits.is_empty());
+        return;
+    }
+    task.steps = steps;
+    task.edits = edits;
+    await_approval(&mut task, Status::AwaitingEdit);
+    save(&db, "guest", &task).unwrap();
+    let done = permissions::advance(&f.scope, &f.client, &lock, task).unwrap();
+    assert_eq!(done.status, Status::Completed);
+    assert_eq!(
+        done.check_result.as_ref().unwrap().output,
+        CheckOutput::Passed
+    );
+    assert_eq!(
+        fs::read_to_string(f.directory.join("flow.ts")).unwrap(),
+        content.replace("SAVE_MARKER", "SAVED")
+    );
+    drop(lock);
+    let next = serde_json::from_value(json!({
+        "projectId":project.id,"parentId":done.id,"objective":"Explain that change","access":"develop","paths":[],"permission":"full",
+        "check":{"type":"written"},"choice":{"providerId":"service","model":"fixture","version":version}
+    })).unwrap();
+    let (mut next, sources, _, _lock) = prepare(&f.scope, next).unwrap();
+    let mut ws = files::Workspace::open(&f.directory).unwrap();
+    let entries = files::index(&f.directory).unwrap();
+    let (prompt, _) =
+        overview::collect(&mut next, &mut ws, &entries, &sources, Some(&done)).unwrap();
+    assert!(
+        prompt.contains("Locate the save handler")
+            && prompt.contains(r#""appliedFiles":["flow.ts"]"#)
+    );
+    assert!(!prompt.contains("flow.ts:2-2"));
+    assert!(prompt.contains("No project tests were run by Aye"));
+    fs::write(f.directory.join("flow.ts"), "external edit").unwrap();
+    next.evidence.clear();
+    let (prompt, _) =
+        overview::collect(&mut next, &mut ws, &entries, &sources, Some(&done)).unwrap();
+    assert!(!prompt.contains("Locate the save handler"));
 }
 
 #[test]
@@ -1098,7 +1162,9 @@ fn opencode_scenario(access: Access, attached: bool) {
             |r| r.get(0),
         )
         .unwrap();
-    let input=serde_json::from_value(json!({"projectId":project.id,"objective":"fix number","engine":"opencode",
+    fs::write(f.directory.join("README.md"), "HOST_OVERVIEW").unwrap();
+    let input=serde_json::from_value(json!({"projectId":project.id,"objective":if access==Access::Read {"Explain this project"}else{"fix number"},"engine":"opencode",
+        "permission":if access==Access::Read {"full"}else{"ask"},
         "choice":{"providerId":"service","version":version,"model":"fixture","effort":(access==Access::Develop).then_some("high")},"access":access,"paths":if attached{vec!["number.txt"]}else{vec![]},"check":{"type":"written"}})).unwrap();
     let (work, sources, mut target, lock) = prepare(&f.scope, input).unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1154,6 +1220,7 @@ fn opencode_scenario(access: Access, attached: bool) {
                 attached || access == Access::Develop
             );
             let body = data["input"].to_string();
+            assert_eq!(body.contains("HOST_OVERVIEW"), access == Access::Read);
             assert!(
                 !body.contains("fixture-key")
                     && !body.contains("aye-acp-")
@@ -1221,20 +1288,10 @@ fn opencode_scenario(access: Access, attached: bool) {
             );
         }
     });
-    let task = prompt(&work, &sources, None).unwrap();
     let (steps, edits) = tauri::async_runtime::block_on(async {
         tokio::time::timeout(
             Duration::from_secs(40),
-            runner::run(
-                || {},
-                &f.client,
-                &f.scope,
-                &work.id,
-                None,
-                target,
-                task,
-                sources,
-            ),
+            runner::run(|| {}, &f.client, &f.scope, &work.id, None, target, sources),
         )
         .await
         .unwrap()
@@ -1243,7 +1300,22 @@ fn opencode_scenario(access: Access, attached: bool) {
     server.join().unwrap();
     let mut saved = get(&db, "guest", &work.id).unwrap();
     if access != Access::Develop {
-        assert!(edits.is_empty() && saved.activity.is_empty());
+        assert!(edits.is_empty());
+        let events = saved
+            .activity
+            .iter()
+            .map(|e| e.tool.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            events,
+            if attached {
+                vec!["attached"]
+            } else if access == Access::Read {
+                vec!["automatic"]
+            } else {
+                vec![]
+            }
+        );
         return;
     }
     assert_eq!(
@@ -1275,4 +1347,269 @@ fn opencode_scenario(access: Access, attached: bool) {
         fs::read_to_string(f.directory.join("number.txt")).unwrap(),
         "result=1\r\nuser edit stays\r\n"
     );
+}
+
+#[test]
+fn overview_is_bounded_revalidated_and_never_grants_edit_access() {
+    let f = Fixture::new();
+    let (mut work, sources, _lock) = f.start(Check::Written);
+    fs::create_dir_all(f.directory.join("示例/src")).unwrap();
+    let path = "示例/src/main.ts";
+    fs::write(f.directory.join(path), "入口\n".repeat(200)).unwrap();
+    fs::write(f.directory.join("README.md"), "first\n".repeat(10000)).unwrap();
+    fs::write(f.directory.join("package.json"), "x".repeat(30000)).unwrap();
+    fs::write(f.directory.join("main.py"), [0, 1]).unwrap();
+    fs::write(f.directory.join("secrets.json"), "SECRET_TEST").unwrap();
+    let entries = files::index(&f.directory).unwrap();
+    let candidates = files::candidates(&f.directory).unwrap();
+    let preview = serde_json::to_value(candidates).unwrap();
+    assert!(preview
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|file| file["hint"]["root"] == "示例" && file["hint"]["kind"] == "entry"));
+    assert!(preview
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|file| file["path"] == "README.md"));
+    let mut ws = files::Workspace::open(&f.directory).unwrap();
+    work.access = Access::Develop;
+    work.overview = Some(
+        [
+            "README.md",
+            path,
+            "number.txt",
+            "package.json",
+            "main.py",
+            "secrets.json",
+        ]
+        .map(String::from)
+        .to_vec(),
+    );
+    for engine in [EngineKind::Codex, EngineKind::Opencode] {
+        work.engine = engine;
+        work.activity.clear();
+        work.evidence.clear();
+        let (task, bytes) =
+            overview::collect(&mut work, &mut ws, &entries, &sources, None).unwrap();
+        let input: Value = serde_json::from_str(task.lines().last().unwrap()).unwrap();
+        assert_eq!(input["files"].as_array().unwrap().len(), 1);
+        assert_eq!(bytes, input["overview"].to_string().len());
+        assert!(bytes <= 12 * 1024);
+        assert_eq!(input["overview"].as_array().unwrap().len(), 2);
+        assert_eq!(input["overview"][1]["end"], 120);
+        assert!(
+            task.contains("入口")
+                && !task.contains("SECRET_TEST")
+                && !task.contains("secrets.json")
+        );
+        assert!(work
+            .activity
+            .iter()
+            .any(|event| event.failure == Some(Failure::Budget)));
+        assert!(work
+            .activity
+            .iter()
+            .any(|event| event.failure == Some(Failure::FileUnavailable)));
+        let proposal =
+            json!({"steps":["test"],"edits":[{"path":path,"before":"入口","after":"改"}]});
+        assert!(validate_scoped(
+            &proposal.to_string(),
+            &sources,
+            Access::Develop,
+            Some(&[]),
+            Some(&mut ws)
+        )
+        .is_err());
+    }
+}
+
+#[test]
+fn queued_overview_uses_current_content_and_thread_hints_expire_on_change() {
+    let f = Fixture::new();
+    let (first, _, lock) = f.start(Check::Written);
+    let db = open(&f.scope).unwrap();
+    let version: u64 = db
+        .query_row("SELECT version FROM providers", [], |row| row.get(0))
+        .unwrap();
+    let input = |access: Access, overview: Value, parent: Option<&str>| {
+        serde_json::from_value(json!({
+        "projectId":first.project_id,"objective":"读取下当前项目","access":access,"enqueue":true,
+        "overview":overview,"paths":[],"check":{"type":"written"},"parentId":parent,
+        "choice":{"providerId":"service","model":"fixture","version":version}
+    })).unwrap()
+    };
+    assert_eq!(
+        prepare(
+            &f.scope,
+            input(Access::Selected, json!(["README.md"]), None)
+        )
+        .err(),
+        Some(Failure::InvalidInput)
+    );
+    assert_eq!(
+        prepare(&f.scope, input(Access::Read, json!(["../README.md"]), None)).err(),
+        Some(Failure::InvalidInput)
+    );
+    assert_eq!(
+        prepare(
+            &f.scope,
+            input(Access::Read, json!(vec!["README.md"; 7]), None)
+        )
+        .err(),
+        Some(Failure::InvalidInput)
+    );
+    let path = f.directory.join("README.md");
+    fs::write(&path, "OLD_TEXT").unwrap();
+    let (queued, _, _, guard) =
+        prepare(&f.scope, input(Access::Read, json!(["README.md"]), None)).unwrap();
+    assert_eq!(queued.status, Status::Queued);
+    fs::write(&path, "NEW_TEXT\n第二行").unwrap();
+    f.decide(&first, Decision::Cancel).unwrap();
+    drop(lock);
+    assert_eq!(
+        queue::tick(&f.scope, &f.client, &queued.id, &[]).unwrap(),
+        Status::Planning
+    );
+    let mut work = get(&db, "guest", &queued.id).unwrap();
+    let collect = |work: &mut Work, prior: Option<&Work>| {
+        let mut ws = files::Workspace::open(&f.directory).unwrap();
+        overview::collect(
+            work,
+            &mut ws,
+            &files::index(&f.directory).unwrap(),
+            &[],
+            prior,
+        )
+        .unwrap()
+        .0
+    };
+    let task = collect(&mut work, None);
+    assert!(task.contains("NEW_TEXT") && !task.contains("OLD_TEXT"));
+    work.steps = vec!["SUMMARY_TEST".into()];
+    finish(&mut work, Status::Completed, None);
+    let (view, private) = encode(&work).unwrap();
+    assert!(!view.contains("NEW_TEXT") && !private.contains("NEW_TEXT"));
+    save(&db, "guest", &work).unwrap();
+    drop(guard);
+    let prior = get(&db, "guest", &work.id).unwrap();
+    let (mut next, _, _, _guard) = prepare(
+        &f.scope,
+        input(Access::Develop, Value::Null, Some(&work.id)),
+    )
+    .unwrap();
+    let task = collect(&mut next, Some(&prior));
+    assert!(
+        task.contains("SUMMARY_TEST")
+            && task.contains("README.md:1-2")
+            && !task.contains("NEW_TEXT")
+    );
+    let (view, private) = encode(&next).unwrap();
+    let mut follow = decode(&view, &private).unwrap();
+    follow.evidence.clear();
+    follow.activity.clear();
+    finish(&mut next, Status::Completed, None);
+    assert!(collect(&mut follow, Some(&next)).contains("README.md:1-2"));
+    follow.evidence.clear();
+    follow.activity.clear();
+    fs::write(&path, "changed").unwrap();
+    let task = collect(&mut follow, Some(&prior));
+    assert!(!task.contains("SUMMARY_TEST") && !task.contains("README.md:1-2"));
+    assert_eq!(follow.activity[0].tool, "outdated");
+    finish(&mut next, Status::Cancelled, None);
+    save(&db, "guest", &next).unwrap();
+    clear_history(&db, "guest", &first.project_id).unwrap();
+    assert!(get(&db, "guest", &prior.id).is_err());
+}
+#[test]
+fn empty_overview_stops_before_starting_an_engine() {
+    let f = Fixture::new();
+    let db = open(&f.scope).unwrap();
+    let project = super::super::remember(&db, "guest", f.directory.to_str().unwrap()).unwrap();
+    let version: u64 = db
+        .query_row("SELECT version FROM providers", [], |row| row.get(0))
+        .unwrap();
+    for file in ["number.txt", "notes.txt"] {
+        fs::remove_file(f.directory.join(file)).unwrap();
+    }
+    let input=serde_json::from_value(json!({
+        "projectId":project.id,"objective":"读取项目","access":"read","overview":[],"paths":[],
+        "check":{"type":"written"},"choice":{"providerId":"service","model":"fixture","version":version}
+    })).unwrap();
+    let (work, sources, target, _lock) = prepare(&f.scope, input).unwrap();
+    let result = tauri::async_runtime::block_on(runner::run(
+        || {},
+        &f.client,
+        &f.scope,
+        &work.id,
+        None,
+        target,
+        sources,
+    ));
+    assert_eq!(result.err(), Some(Failure::NoCandidates));
+}
+
+#[test]
+fn manifest_summary_only_keeps_known_facts_from_visible_material() {
+    let f = Fixture::new();
+    let (mut work, _, _lock) = f.start(Check::Written);
+    let text =
+        r#"{"scripts":{"dev":"PRIVATE_VALUE"},"dependencies":{"vue":"3","internal-name":"1"}}"#;
+    overview::remember(
+        &mut work,
+        "package.json",
+        "package.json:1-1".into(),
+        text,
+        text,
+    );
+    let summary = work.evidence[0].summary();
+    assert_eq!(summary["facts"], json!(["vue", "script dev"]));
+    assert!(!summary.to_string().contains("PRIVATE_VALUE"));
+    overview::remember(
+        &mut work,
+        "package.json",
+        "package.json:1-1".into(),
+        text,
+        "{",
+    );
+    assert_eq!(work.evidence[0].summary()["facts"], json!([]));
+}
+
+#[test]
+fn full_access_automatically_reads_relevant_sources_without_a_separate_grant() {
+    let f = Fixture::new();
+    let db = open(&f.scope).unwrap();
+    let project = super::super::remember(&db, "guest", f.directory.to_str().unwrap()).unwrap();
+    let version: u64 = db
+        .query_row("SELECT version FROM providers", [], |r| r.get(0))
+        .unwrap();
+    fs::write(f.directory.join("LoginPanel.vue"), "login flow").unwrap();
+    fs::write(f.directory.join("secrets.json"), "PRIVATE_FIXTURE").unwrap();
+    for (permission, access, expected) in [
+        (Permission::Full, Access::Develop, true),
+        (Permission::Full, Access::Read, true),
+        (Permission::Full, Access::Selected, false),
+        (Permission::Agent, Access::Develop, false),
+        (Permission::Ask, Access::Develop, false),
+    ] {
+        let input=serde_json::from_value(json!({
+            "projectId":project.id,"objective":"LoginPanel 的实现在哪里？","access":access,"paths":[],"permission":permission,
+            "check":{"type":"written"},"choice":{"providerId":"service","model":"fixture","version":version}
+        })).unwrap();
+        let (mut work, sources, _, lock) = prepare(&f.scope, input).unwrap();
+        assert_eq!(work.auto_read, expected);
+        let entries = files::index(&f.directory).unwrap();
+        let mut ws = files::Workspace::open(&f.directory).unwrap();
+        let (prompt, _) = overview::collect(&mut work, &mut ws, &entries, &sources, None).unwrap();
+        assert_eq!(prompt.contains("login flow"), expected);
+        assert!(!prompt.contains("PRIVATE_FIXTURE"));
+        assert_eq!(
+            work.activity.iter().any(|event| event.tool == "automatic"),
+            expected
+        );
+        assert!(sources.is_empty());
+        f.decide(&work, Decision::Cancel).unwrap();
+        drop(lock);
+    }
 }

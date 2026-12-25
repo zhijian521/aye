@@ -26,7 +26,11 @@ import AgentShortcuts from '../features/agent/AgentShortcuts.vue'
 import { ConversationIcon, AssistantIcon } from '../features/agent/workspace-icons'
 import AgentSectionActions from '../features/agent/AgentSectionActions.vue'
 import ChatSessionLinks from '../features/agent/ChatSessionLinks.vue'
-import { createProjectDirectory, projectDirectoryLabel } from '../features/agent/project-directory'
+import {
+    createProjectDirectory,
+    defaultProjectEngine,
+    projectDirectoryLabel,
+} from '../features/agent/project-directory'
 import { createProjectWork } from '../features/agent/project-work'
 import ProjectSessionLinks from '../features/agent/ProjectSessionLinks.vue'
 import type { AdminView, Destination } from '../features/account/admin/admin-api'
@@ -144,20 +148,6 @@ const agentAssistant = {
         return t('agent.nav.assistant')
     },
     icon: AssistantIcon,
-}
-const agentExtensions = {
-    id: 'agent-extensions',
-    get label() {
-        return t('agent.nav.extensions')
-    },
-    icon: ZhijianIcons.ToolboxIcon,
-}
-const agentDiagnostics = {
-    id: 'agent-diagnostics',
-    get label() {
-        return t('agent.nav.diagnostics')
-    },
-    icon: ZhijianIcons.ChartColumnIcon,
 }
 const agentSections = [agentChat, agentAssistant, agentDevelopment]
 const projectListItem = {
@@ -452,7 +442,7 @@ export function createWorkspacePages({
 }: WorkspaceContext) {
     const pet = desktop ? useDesktopPet(configurePet) : undefined
     const gameReminders = useWindowRecognition(desktop ? desktopWindowCapture : undefined, 'announcement')
-    const currentEngine = () => projectDirectory?.catalog.value.engine ?? 'opencode'
+    const currentEngine = () => projectDirectory?.catalog.value.engine ?? defaultProjectEngine
     const chat = desktop ? createAgentChat(desktopAgentChat, currentEngine) : undefined
     const assistant = desktop ? createAgentChat(desktopAgentChat, currentEngine, true) : undefined
     const agentEntry = desktop ? agentChat.id : agentSettings.id
@@ -463,7 +453,7 @@ export function createWorkspacePages({
         get label() {
             return t('nav.settings')
         },
-        items: [...(desktop ? [agentServices] : []), agentExtensions, agentDiagnostics, agentSettings],
+        items: desktop ? [agentServices, agentSettings] : [agentSettings],
     }
     const workspaceGroup = {
         get label() {
@@ -1329,7 +1319,7 @@ export function createWorkspacePages({
                 },
             },
             subpage: { selected: agentPage, resetOnEntry: agentEntry },
-            content: ({ label, description, openExternal }) =>
+            content: ({ description, openExternal }) =>
                 h(AgentPage, {
                     brand: brandMark,
                     settingsTitle: agentSettings.label,
@@ -1346,9 +1336,6 @@ export function createWorkspacePages({
                     projectWork,
                     onChooseProject: chooseProject,
                     showAssistant: !desktop && agentPage.value === agentAssistant.id,
-                    placeholderTitle: [agentExtensions, agentDiagnostics].some((item) => item.id === agentPage.value)
-                        ? label
-                        : undefined,
                     onMode: (mode: 'chat' | 'project') => {
                         agentPage.value =
                             mode === 'project'

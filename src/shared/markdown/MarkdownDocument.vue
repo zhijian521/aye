@@ -6,15 +6,41 @@ import { codeLanguage, highlightCodeElement } from './highlighting'
 import { renderMarkdown } from './render'
 import './markdown.css'
 
-const props = defineProps<{ source: string; handleLinks?: boolean; taskLabels?: { done: string; open: string } }>()
-const emit = defineEmits<{ openLink: [url: string] }>()
+const props = defineProps<{
+    source: string
+    streaming?: boolean
+    handleLinks?: boolean
+    taskLabels?: { done: string; open: string }
+}>()
+const emit = defineEmits<{ openLink: [url: string]; rendered: [] }>()
 const content = useTemplateRef<HTMLElement>('content')
 const status = ref('')
 let copyButton: HTMLButtonElement | undefined
 let feedbackTimer: ReturnType<typeof setTimeout> | undefined
 let copyRequest = 0
+// 首段立即排版，密集到达的增量合并渲染。结束时直接使用最终回执，不能让定时器覆盖它。
+const preview = ref(props.streaming ? props.source : '')
+let updatedAt = performance.now()
+let pending: ReturnType<typeof setTimeout> | undefined
+function flushPreview() {
+    clearTimeout(pending)
+    pending = undefined
+    updatedAt = performance.now()
+    preview.value = props.source
+}
+watch([() => props.source, () => props.streaming], ([source, streaming], [, wasStreaming]) => {
+    if (!streaming) {
+        clearTimeout(pending)
+        pending = undefined
+        preview.value = ''
+        return
+    }
+    const delay = 64 - (performance.now() - updatedAt)
+    if (!wasStreaming || !source || delay <= 0) flushPreview()
+    else pending ??= setTimeout(flushPreview, delay)
+})
 const rendered = computed(() =>
-    renderMarkdown(props.source, {
+    renderMarkdown(props.streaming ? preview.value : props.source, {
         imageLabel: (description) =>
             description ? t('markdown.imageDescription', { description }) : t('markdown.imagePlaceholder'),
         tableLabel: t('markdown.table'),
@@ -67,9 +93,26 @@ function resetCopy() {
     clearFeedback()
 }
 watch(rendered, resetCopy)
+watch(rendered, () => emit('rendered'), { flush: 'post' })
 watchPostEffect((onCleanup) => {
     // Inline highlights leave the reading position and the copy controls intact.
     if (!rendered.value || !content.value) return
+    if (props.streaming) {
+        // 只标记最后一个内容块。光标由样式绘制，不进入 Markdown、代码复制和链接。
+        let end = content.value
+        while (
+            end.lastElementChild instanceof HTMLElement &&
+            end.lastElementChild.matches(
+                'p,h1,h2,h3,h4,h5,h6,blockquote,ul,ol,li,.md-code-block,pre,.md-table-scroll,table,thead,tbody,tr,th,td',
+            )
+        ) {
+            end = end.lastElementChild
+        }
+        if (end.matches('pre') && end.firstElementChild instanceof HTMLElement) end = end.firstElementChild
+        end.classList.add('md-stream-end')
+        onCleanup(() => end.classList.remove('md-stream-end'))
+        return
+    }
     let active = true
     onCleanup(() => {
         active = false
@@ -88,11 +131,14 @@ watchPostEffect((onCleanup) => {
             )
     }
 })
-onBeforeUnmount(resetCopy)
+onBeforeUnmount(() => {
+    clearTimeout(pending)
+    resetCopy()
+})
 </script>
 
 <template>
-    <article class="markdown-document markdown-theme" @click="activate">
+    <article class="markdown-document markdown-theme" :class="{ 'is-streaming': streaming }" @click="activate">
         <div ref="content" class="md-content" v-html="rendered" />
         <span class="md-copy-status" role="status">{{ status }}</span>
     </article>

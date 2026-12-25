@@ -28,7 +28,7 @@ import {
 } from '../../ui'
 import AgentRouting from './AgentRouting.vue'
 import ChatLibrary from './ChatLibrary.vue'
-import { projectDirectoryLabel, type ProjectDirectory } from './project-directory'
+import { defaultProjectEngine, projectDirectoryLabel, type ProjectDirectory } from './project-directory'
 import ProviderPanel from './ProviderPanel.vue'
 import ChatPanel from './ChatPanel.vue'
 import ProjectWorkPanel from './ProjectWorkPanel.vue'
@@ -40,7 +40,6 @@ import './workspace-layout.css'
 const props = defineProps<{
     brand?: string
     settingsTitle: string
-    placeholderTitle?: string
     description: string
     openExternal?: (url: string) => Promise<void>
     engine?: AgentEngine
@@ -79,12 +78,7 @@ watch(
     { flush: 'sync' },
 )
 const showSettings = computed(
-    () =>
-        !props.showChat &&
-        !props.showServices &&
-        !props.showProjects &&
-        !props.showAssistant &&
-        !props.placeholderTitle,
+    () => !props.showChat && !props.showServices && !props.showProjects && !props.showAssistant,
 )
 const workPanel = useTemplateRef('workPanel')
 const project = computed(() => props.projectDirectory?.selected.value)
@@ -115,7 +109,7 @@ function fresh() {
 const isProjectWorkspace = computed(
     () => props.showProjects && !!props.projects && !!props.projectDirectory && !!props.projectWork,
 )
-const activeEngine = computed(() => props.projectDirectory?.catalog.value.engine ?? 'opencode')
+const activeEngine = computed(() => props.projectDirectory?.catalog.value.engine ?? defaultProjectEngine)
 const switching = computed(
     () => !!props.projectDirectory?.savingEngine.value || props.projectDirectory?.busy.value === 'list',
 )
@@ -150,7 +144,7 @@ const status = computed(() => {
 })
 const detail = computed(() => {
     if (checking.value) return t('agent.checkDetail')
-    return error.value ? t(`agent.${error.value}`) : t('agent.readyDetail')
+    return error.value ? t(`agent.${error.value}`) : ''
 })
 
 const engines = useProjectEngines(
@@ -219,15 +213,14 @@ async function choose() {
     <div
         class="agent-workspace"
         :class="{
-            'agent-settings': showSettings || showServices || showAssistant || placeholderTitle,
+            'agent-settings': showSettings || showServices || showAssistant,
             'is-chat': (showChat && chat) || isProjectWorkspace,
         }"
     >
         <PageHeading
             v-show="(!showChat || !chat) && !isProjectWorkspace && !(showServices && hasProviderPanel)"
             :title="
-                placeholderTitle ??
-                (showServices
+                showServices
                     ? t('agent.services')
                     : showProjects
                       ? t('agent.nav.development')
@@ -235,9 +228,9 @@ async function choose() {
                         ? t('agent.nav.assistant')
                         : showSettings
                           ? settingsTitle
-                          : 'Agent')
+                          : 'Agent'
             "
-            :description="placeholderTitle || showProjects || showAssistant || showServices ? undefined : description"
+            :description="showSettings && !engine ? description : undefined"
         />
         <ChatLibrary
             v-if="chat"
@@ -257,13 +250,18 @@ async function choose() {
                     size="sm"
                     :title="projectDirectoryLabel(project.path)"
                     @click="projectWork.select('')"
-                    >{{ projectDirectoryLabel(project.path).split(/[\\/]/).at(-1) }} /</Button
                 >
+                    <span>{{ projectDirectoryLabel(project.path).split(/[\\/]/).at(-1) }}</span> /
+                </Button>
                 <h1 :title="title">{{ title }}</h1>
             </div>
             <div class="header-actions">
                 <Button
-                    v-if="showProjects && projectWork?.thread.value.at(-1)?.edits.length"
+                    v-if="
+                        showProjects &&
+                        (projectWork?.thread.value.at(-1)?.edits.length ||
+                            projectWork?.thread.value.at(-1)?.nativeItems?.some((item) => item.kind === 'fileChange'))
+                    "
                     size="sm"
                     variant="ghost"
                     @click="workPanel?.inspect($event)"
@@ -313,9 +311,6 @@ async function choose() {
         <SurfacePanel v-if="showAssistant" variant="raised">
             <EmptyState :title="t('agent.nav.noAssistantSessions')" :description="t('agent.nav.assistantPending')" />
         </SurfacePanel>
-        <SurfacePanel v-if="placeholderTitle" variant="raised">
-            <EmptyState :title="t('agent.nav.placeholder')" />
-        </SurfacePanel>
         <SurfacePanel v-if="showChat && !chat" as="section" variant="glass" class="agent-engine">
             <header class="engine-header">
                 <h2>{{ t('agent.chat.title') }}</h2>
@@ -339,32 +334,6 @@ async function choose() {
         />
         <AgentRouting v-if="showSettings && engine && projectDirectory" :key="session" :directory="projectDirectory" />
         <SurfacePanel
-            v-if="showSettings && engine"
-            as="section"
-            variant="raised"
-            class="opencode-engine"
-            aria-labelledby="opencode-title"
-        >
-            <SectionHeader heading-id="opencode-title" :title="t('agent.oc.title')">
-                <template #badge>
-                    <StatusBadge dot :tone="opencode.pending ? 'pending' : opencode.ready ? 'success' : 'warning'">
-                        {{ opencode.info?.version ?? (opencode.pending ? t('agent.checking') : t('agent.problem')) }}
-                    </StatusBadge>
-                </template>
-            </SectionHeader>
-            <p role="status" class="engine-detail">{{ opencode.ready ? t('agent.oc.detail') : opencode.status }}</p>
-            <p v-if="opencode.info" class="engine-privacy engine-path">{{ opencode.info.path }}</p>
-            <div class="engine-actions">
-                <Button size="sm" :disabled="opencode.pending" @click="engines.retry('opencode')">
-                    <template #icon><ZhijianIcons.RefreshIcon class="zj-icon" /></template>
-                    {{ t('agent.retry') }}
-                </Button>
-                <Button v-if="opencode.installable" size="sm" variant="primary" @click="engines.install()">{{
-                    t('agent.oc.install')
-                }}</Button>
-            </div>
-        </SurfacePanel>
-        <SurfacePanel
             v-show="showSettings"
             as="section"
             variant="raised"
@@ -380,21 +349,9 @@ async function choose() {
                         {{ status }}
                     </StatusBadge>
                 </template>
-            </SectionHeader>
-            <p role="status" class="engine-detail">{{ detail }}</p>
-            <template v-if="canCheck">
-                <dl class="engine-info">
-                    <dt>{{ t('agent.version') }}</dt>
-                    <dd>{{ info?.version ?? '—' }}</dd>
-                    <dt>{{ t('agent.source') }}</dt>
-                    <dd>{{ info ? t(info.manual ? 'agent.selected' : 'agent.detected') : '—' }}</dd>
-                    <dt>{{ t('agent.path') }}</dt>
-                    <dd class="engine-path">{{ info?.path ?? '—' }}</dd>
-                </dl>
-                <div class="engine-actions">
+                <template v-if="canCheck" #actions>
                     <Button
                         v-if="info?.manual || error"
-                        class="engine-auto"
                         variant="ghost"
                         size="sm"
                         :disabled="choosing || checking || running"
@@ -402,17 +359,59 @@ async function choose() {
                     >
                         {{ t('agent.detect') }}
                     </Button>
-                    <Button ref="retryButton" :loading="checking" :disabled="choosing" @click="check()">
+                    <Button
+                        size="sm"
+                        ref="retryButton"
+                        :title="t('agent.privacy')"
+                        :loading="checking"
+                        :disabled="choosing"
+                        @click="check()"
+                    >
                         <template #icon><ZhijianIcons.RefreshIcon class="zj-icon" /></template>
                         {{ t('agent.retry') }}
                     </Button>
-                    <Button variant="primary" :loading="choosing" :disabled="running" @click="choose">
+                    <Button size="sm" variant="primary" :loading="choosing" :disabled="running" @click="choose">
                         <template #icon><ZhijianIcons.FolderOpenIcon class="zj-icon" /></template>
                         {{ t(info ? 'agent.change' : 'agent.choose') }}
                     </Button>
-                </div>
-            </template>
-            <p v-if="canCheck" class="engine-privacy">{{ t('agent.privacy') }}</p>
+                </template>
+            </SectionHeader>
+            <p v-if="detail" role="status" class="engine-detail">{{ detail }}</p>
+            <p v-if="info" class="engine-path">
+                {{ info.version }} · {{ t(info.manual ? 'agent.selected' : 'agent.detected') }} · {{ info.path }}
+            </p>
+        </SurfacePanel>
+        <SurfacePanel
+            v-if="showSettings && engine"
+            as="section"
+            variant="raised"
+            class="opencode-engine"
+            aria-labelledby="opencode-title"
+        >
+            <SectionHeader heading-id="opencode-title" :title="t('agent.oc.title')">
+                <template #badge>
+                    <StatusBadge dot :tone="opencode.pending ? 'pending' : opencode.ready ? 'success' : 'warning'">
+                        {{
+                            opencode.pending
+                                ? t('agent.checking')
+                                : opencode.ready
+                                  ? t('agent.ready')
+                                  : t('agent.problem')
+                        }}
+                    </StatusBadge>
+                </template>
+                <template #actions>
+                    <Button size="sm" :disabled="opencode.pending" @click="engines.retry('opencode')">
+                        <template #icon><ZhijianIcons.RefreshIcon class="zj-icon" /></template>
+                        {{ t('agent.retry') }}
+                    </Button>
+                    <Button v-if="opencode.installable" size="sm" variant="primary" @click="engines.install()">{{
+                        t('agent.oc.install')
+                    }}</Button>
+                </template>
+            </SectionHeader>
+            <p v-if="!opencode.ready" role="status" class="engine-detail">{{ opencode.status }}</p>
+            <p v-if="opencode.info" class="engine-path">{{ opencode.info.version }} · {{ opencode.info.path }}</p>
         </SurfacePanel>
         <ProviderPanel
             v-if="provider && hasProviderPanel"
@@ -485,9 +484,14 @@ async function choose() {
     gap: 6px;
 }
 .crumb .zj-button {
+    flex: none;
     max-inline-size: 40%;
-    overflow: hidden;
     color: var(--zj-muted);
+}
+.crumb .zj-button span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 :global(.sidebar-open .agent-toolbar .create) {
     display: none;
@@ -516,21 +520,13 @@ async function choose() {
     display: grid;
     gap: var(--zj-space-md);
 }
-.engine-actions {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--zj-space-sm);
-    justify-content: flex-end;
-}
 .engine-header h2 {
     margin: 0 4px;
     font-size: var(--zj-text-title, 17px);
     font-weight: 400;
 }
 .engine-detail,
-.engine-privacy {
-    max-inline-size: 42rem;
+.engine-path {
     margin: 0;
     color: var(--zj-heading-muted);
     font-size: var(--zj-text-control, 13px);
@@ -540,31 +536,8 @@ async function choose() {
 .engine-header + .engine-detail {
     margin-block-start: 14px;
 }
-.engine-privacy {
-    font-size: var(--zj-text-caption, 12px);
-}
-.engine-info {
-    display: grid;
-    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
-    gap: var(--zj-space-md) var(--zj-space-xl);
-    margin: 0;
-    padding-block: var(--zj-space-lg);
-    border-block: 1px solid var(--zj-border);
-    font-size: var(--zj-text-control, 13px);
-    line-height: 1.5;
-    overflow-wrap: anywhere;
-}
-.engine-info dt {
-    color: var(--zj-heading-muted);
-}
-.engine-info dd {
-    margin: 0;
-}
 .engine-path {
-    overflow-wrap: anywhere;
+    font-size: var(--zj-text-caption);
     user-select: text;
-}
-.engine-auto {
-    margin-inline-end: auto;
 }
 </style>

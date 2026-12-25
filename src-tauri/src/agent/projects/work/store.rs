@@ -18,11 +18,17 @@ pub(super) fn open(scope: &Scope) -> Result<Connection> {
 
 #[derive(Serialize, Deserialize)]
 struct Private {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    native_home: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    native_thread: Option<String>,
     binding: String,
     generation: u64,
     root_identity: String,
     runtime_id: String,
     module_hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    evidence: Vec<overview::Evidence>,
     files: Vec<(String, String, String)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     backups: Vec<Option<String>>,
@@ -30,7 +36,10 @@ struct Private {
 
 pub(super) fn encode(work: &Work) -> Result<(String, String)> {
     let private = Private {
+        native_home: work.native_home.clone(),
+        native_thread: work.native_thread.clone(),
         binding: work.binding.clone(),
+        evidence: work.evidence.clone(),
         generation: work.generation,
         root_identity: work.root_identity.clone(),
         runtime_id: work.runtime_id.clone(),
@@ -67,6 +76,9 @@ pub(super) fn decode(view: &str, private: &str) -> Result<Work> {
         return Err(Failure::Storage);
     }
     work.binding = private.binding;
+    work.native_home = private.native_home;
+    work.native_thread = private.native_thread;
+    work.evidence = private.evidence;
     work.generation = private.generation;
     work.root_identity = private.root_identity;
     work.runtime_id = private.runtime_id;

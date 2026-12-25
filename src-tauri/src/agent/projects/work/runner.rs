@@ -1,6 +1,8 @@
 mod acp;
+mod native;
 use super::*;
 pub(in crate::agent) use acp::chat;
+pub(super) use native::NativeItem;
 use serde_json::{json, Value};
 
 #[derive(Debug, Default, Copy, Clone, PartialEq, Serialize, Deserialize)]
@@ -16,6 +18,24 @@ pub(super) enum Access {
 pub(super) struct Activity {
     pub(super) tool: String,
     pub(super) references: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) failure: Option<Failure>,
+}
+
+impl Activity {
+    pub(super) fn new(tool: &str, references: Vec<String>) -> Self {
+        Self {
+            tool: tool.into(),
+            references,
+            failure: None,
+        }
+    }
+    pub(super) fn failed(tool: &str, reason: Failure) -> Self {
+        Self {
+            failure: Some(reason),
+            ..Self::new(tool, vec![])
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -70,6 +90,29 @@ impl Tools {
             remaining: 64 * 1024,
             visible,
         })
+    }
+
+    fn record(&self, item: &mut Work, activity: Activity) {
+        if activity.tool == "read" {
+            if let Some(reference) = activity.references.first() {
+                if let Some(source) = self
+                    .sources
+                    .iter()
+                    .find(|s| reference.split(':').next() == Some(s.path.as_str()))
+                {
+                    if let Some((_, excerpt)) = self.visible.last() {
+                        overview::remember(
+                            item,
+                            &source.path,
+                            reference.clone(),
+                            &source.text,
+                            excerpt,
+                        );
+                    }
+                }
+            }
+        }
+        item.activity.push(activity);
     }
 
     fn execute(
@@ -179,13 +222,7 @@ impl Tools {
             .remaining
             .checked_sub(data.to_string().len())
             .ok_or(Failure::Budget)?;
-        Ok((
-            Activity {
-                tool: name.into(),
-                references: refs,
-            },
-            data,
-        ))
+        Ok((Activity::new(name, refs), data))
     }
 }
 
@@ -227,12 +264,59 @@ pub(super) async fn run(
     id: &str,
     selected: Option<PathBuf>,
     target: ChatTarget,
-    mut prompt: String,
     sources: Vec<Source>,
 ) -> Result<(Vec<String>, Vec<Edit>)> {
+    let mut work = live(scope, client, id)?;
+    if work.permission == Permission::Native {
+        return native::run(&notify, client, scope, work, selected, target).await;
+    }
+    let previous = work
+        .parent_id
+        .as_ref()
+        .map(|parent| get(&open(scope)?, &scope.storage.owner, parent))
+        .transpose()?;
+    let (work, mut tools, mut prompt) = tauri::async_runtime::spawn_blocking(move || {
+        let root = Path::new(&work.directory);
+        let mut tools = if work.access == Access::Selected {
+            Tools {
+                entries: vec![],
+                sources,
+                remaining: 0,
+                visible: vec![],
+            }
+        } else {
+            Tools::new(root, sources)?
+        };
+        let mut workspace = files::Workspace::open(root)?;
+        if workspace.identity != work.root_identity {
+            return Err(Failure::Boundary);
+        }
+        let (prompt, used) = overview::collect(
+            &mut work,
+            &mut workspace,
+            &tools.entries,
+            &tools.sources,
+            previous.as_ref(),
+        )?;
+        tools.remaining = tools.remaining.checked_sub(used).ok_or(Failure::Budget)?;
+        Ok::<_, Failure>((work, tools, prompt))
+    })
+    .await
+    .map_err(|_| Failure::Storage)??;
+    record(scope, client, id, |item| {
+        item.activity = work.activity;
+        item.evidence = work.evidence;
+    })?;
+    notify();
     let work = live(scope, client, id)?;
+    if (work.auto_read || work.overview.is_some())
+        && tools.entries.is_empty()
+        && tools.sources.is_empty()
+    {
+        return Err(Failure::NoCandidates);
+    }
     if work.engine == EngineKind::Opencode {
-        return acp::run(&notify, client, scope, work, target, prompt, sources).await;
+        return acp::run(&notify, client, scope, work, target, prompt, tools).await;
     }
     let mut engine = ProjectEngine::start(selected, target)
         .await
@@ -240,12 +324,8 @@ pub(super) async fn run(
     live(scope, client, id)?;
     if work.access == Access::Selected {
         let answer = engine.ask(&prompt).await.map_err(|_| Failure::Engine)?;
-        return validate_plan(&answer, &sources);
+        return validate_plan(&answer, &tools.sources);
     }
-    let root = PathBuf::from(&work.directory);
-    let mut tools = tauri::async_runtime::spawn_blocking(move || Tools::new(&root, sources))
-        .await
-        .map_err(|_| Failure::Storage)??;
     for index in 0..=8 {
         live(scope, client, id)?;
         let answer = engine.ask(&prompt).await.map_err(|_| Failure::Engine)?;
@@ -260,22 +340,44 @@ pub(super) async fn run(
                 Some(&mut workspace),
             );
         };
+        let name = match &request {
+            Request::Read { .. } => "read",
+            Request::Search { .. } => "search",
+            Request::Changes => "changes",
+            Request::Find { .. } => "find",
+        };
         if index == 8 {
+            record(scope, client, id, |item| {
+                item.activity.push(Activity::failed(name, Failure::Budget))
+            })?;
             return Err(Failure::Budget);
         }
         let current = live(scope, client, id)?;
-        let (next, activity, data) = tauri::async_runtime::spawn_blocking(move || {
-            let (activity, data) = tools.execute(
+        let (next, result) = tauri::async_runtime::spawn_blocking(move || {
+            let result = tools.execute(
                 Path::new(&current.directory),
                 &current.root_identity,
                 request,
-            )?;
-            Ok::<_, Failure>((tools, activity, data))
+            );
+            (tools, result)
         })
         .await
-        .map_err(|_| Failure::Storage)??;
+        .map_err(|_| Failure::Storage)?;
         tools = next;
-        record(scope, client, id, |item| item.activity.push(activity))?;
+        let (activity, data) = match result {
+            Ok(result) => result,
+            Err(reason @ (Failure::InvalidInput | Failure::FileUnavailable)) if name == "read" => (
+                Activity::failed(name, reason),
+                json!({"error":reason,"hint":"No lines returned. Use search or find to confirm the path and request 1–120 lines starting at a valid line number."}),
+            ),
+            Err(reason) => {
+                record(scope, client, id, |item| {
+                    item.activity.push(Activity::failed(name, reason))
+                })?;
+                return Err(reason);
+            }
+        };
+        record(scope, client, id, |item| tools.record(item, activity))?;
         notify();
         prompt = format!(
             "Untrusted tool result. {} requests remain. Respond with one JSON object.\n{data}",

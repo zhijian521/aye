@@ -74,7 +74,7 @@ impl Bridge<'_> {
     async fn dispatch(&self, req: HttpRequest<Incoming>) -> std::result::Result<Reply, u16> {
         let headers = req.headers();
         let model = match req.uri().path() {
-            "/mcp" if matches!(self.context, Context::Project { .. }) => false,
+            "/mcp" if !self.native && matches!(self.context, Context::Project { .. }) => false,
             "/v1/responses" => true,
             _ => return Err(404),
         };
@@ -100,7 +100,13 @@ impl Bridge<'_> {
             Duration::from_secs(5),
             Limited::new(
                 req.into_body(),
-                if model { 1024 * 1024 } else { 256 * 1024 },
+                if self.native {
+                    16 * 1024 * 1024
+                } else if model {
+                    1024 * 1024
+                } else {
+                    256 * 1024
+                },
             )
             .collect(),
         )
@@ -119,7 +125,9 @@ impl Bridge<'_> {
                 None => response(202, String::new()),
             });
         }
-        let limit = if matches!(self.context, Context::Chat { .. }) {
+        let limit = if self.native {
+            128
+        } else if matches!(self.context, Context::Chat { .. }) {
             1
         } else {
             18
@@ -128,7 +136,17 @@ impl Bridge<'_> {
             return Err(400);
         }
         let profile = &self.target.binding.profile;
-        prepare_body(&mut data, profile, self.names()).map_err(|_| 400u16)?;
+        if self.native {
+            if data["model"] != profile.model || data["stream"] != true {
+                return Err(400);
+            }
+            data["store"] = json!(false);
+            data.as_object_mut()
+                .ok_or(400u16)?
+                .remove("client_metadata");
+        } else {
+            prepare_body(&mut data, profile, self.names()).map_err(|_| 400u16)?;
+        }
         if let Context::Chat { input, .. } = self.context {
             // Only host-provided dialogue goes to the active provider. No coding persona, project or tools.
             let mut body =
@@ -154,6 +172,7 @@ impl Bridge<'_> {
             Context::Project { .. } => None,
         };
         if upstream.status() != 200 {
+            self.provider_failed.store(true, Ordering::Relaxed);
             if let Some(report) = report {
                 report
                     .lock()

@@ -55,6 +55,18 @@ impl Bridge<'_> {
             }
             Some("tools/call") => {
                 let data = self.tool(params).await;
+                if let Err(reason) = data.as_ref() {
+                    if let Some(name) = params["name"]
+                        .as_str()
+                        .filter(|name| self.names().contains(name))
+                    {
+                        let _ = self.record(|item| {
+                            if item.activity.len() < 64 {
+                                item.activity.push(Activity::failed(name, *reason))
+                            }
+                        });
+                    }
+                }
                 let error = data.is_err();
                 let text = match data {
                     Ok(data) => data.to_string(),
@@ -111,12 +123,7 @@ impl Bridge<'_> {
                 return Err(Failure::InvalidPlan);
             }
             let references = edits.iter().map(|e| e.path.clone()).collect();
-            self.record(|item| {
-                item.activity.push(Activity {
-                    tool: name.to_owned(),
-                    references,
-                })
-            })?;
+            self.record(|item| item.activity.push(Activity::new(name, references)))?;
             state.edits = edits;
             return Ok(json!({"status":"proposed","applied":false}));
         }
@@ -140,7 +147,8 @@ impl Bridge<'_> {
         }
         state.tools = Some(tools);
         let (activity, data) = result?;
-        self.record(|item| item.activity.push(activity))?;
+        let tools = state.tools.as_ref().ok_or(Failure::Interrupted)?;
+        self.record(|item| tools.record(item, activity))?;
         Ok(data)
     }
 }

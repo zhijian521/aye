@@ -14,9 +14,12 @@ import MarkdownDocument from '../../shared/markdown/MarkdownDocument.vue'
 import type { ProjectEngines } from './project-engines'
 import { Button, StatusBadge, SurfacePanel, ZhijianIcons } from '../../ui'
 
+import ProjectReading from './ProjectReading.vue'
+import ProjectNative from './ProjectNative.vue'
 import ProjectReview from './ProjectReview.vue'
 import ProjectComposer from './ProjectComposer.vue'
-import { projectDirectoryLabel, type ProjectDirectory } from './project-directory'
+import ReplyProgress from './ReplyProgress.vue'
+import { defaultProjectEngine, projectDirectoryLabel, type ProjectDirectory } from './project-directory'
 import type { ProjectWorkState } from './project-work'
 
 const props = defineProps<{
@@ -51,11 +54,15 @@ async function openLink(url: string) {
     }
 }
 const awaiting = computed(() => !!current.value?.approval)
-const history = computed(() => sessions.value.filter((item) => item.projectId === props.project?.id))
 const projectName = computed(() => props.project && projectDirectoryLabel(props.project.path).split(/[\\/]/).at(-1))
 
-const snapshot = props.directory.snapshot
-const templates = ['develop', 'overview', 'audit'] as const
+const summary = computed(() => {
+    const snapshot = props.directory.snapshot.value
+    if (snapshot?.state !== 'changes') return ''
+    const count = snapshot.changes.length
+    const modified = count ? t('agent.review.modified', { count }) + (snapshot.truncated ? '+' : '') : ''
+    return [snapshot.branch, modified].filter(Boolean).join(' · ')
+})
 const area = useTemplateRef('area')
 const compact = ref(false)
 const observer = new ResizeObserver(([entry]) => {
@@ -89,7 +96,9 @@ watch([selectedId, () => props.visible, () => props.session], () => closeReview(
 watch(
     () => thread.value.find((item) => item.id === review.value?.id),
     (item) => {
-        if (item && review.value && item.status !== review.value.status) closeReview()
+        if (!item || !review.value) return
+        if (item.status !== review.value.status) closeReview()
+        else if (item.status === 'planning') review.value = item
     },
 )
 
@@ -138,17 +147,31 @@ watch(
             transcript.value
                 ?.querySelector<HTMLElement>('.work-actions button:last-child')
                 ?.scrollIntoView({ block: 'nearest' })
-        } else if (status === 'completed' && current.value?.engine === 'opencode') {
+        } else if (
+            (status === 'completed' && current.value?.engine === 'opencode') ||
+            (status && !activeWork(status) && current.value?.permission === 'native')
+        ) {
+            if (
+                current.value.permission === 'native' &&
+                current.value.projectId === props.project?.id &&
+                !props.directory.busy.value
+            )
+                void props.directory.refresh()
             return
         } else heading()?.scrollIntoView({ block: 'start' })
     },
     { flush: 'post' },
 )
 watch(
-    () => current.value?.steps[0],
+    () => current.value?.nativeItems?.at(-1) ?? current.value?.steps[0],
     async () => {
         const log = transcript.value
-        if (!props.visible || !log || current.value?.engine !== 'opencode' || current.value.status !== 'planning')
+        if (
+            !props.visible ||
+            !log ||
+            (current.value?.engine !== 'opencode' && current.value?.permission !== 'native') ||
+            current.value.status !== 'planning'
+        )
             return
         if (log.scrollHeight - log.scrollTop - log.clientHeight > 80) return
         const id = selectedId.value
@@ -175,58 +198,16 @@ watch(
 
 <template>
     <div ref="area" class="project-area" :class="{ compact }">
-        <div class="project-work" :class="{ hub: !selectedId }" :inert="compact && !!review">
+        <div class="project-work agent-column" :class="{ hub: !selectedId }" :inert="compact && !!review">
             <div ref="transcript" class="work-transcript">
-                <h2 v-if="project && !selectedId" class="project-name">
-                    <ZhijianIcons.FolderOpenIcon class="zj-icon" aria-hidden="true" /><span>{{ projectName }}</span>
-                </h2>
                 <div v-if="project && !selectedId" class="project-intro">
-                    <p v-if="snapshot?.state === 'changes'">
-                        {{
-                            [
-                                snapshot.branch,
-                                t('agent.review.local'),
-                                t('agent.review.modified', { count: snapshot.changes.length }) +
-                                    (snapshot.truncated ? '+' : ''),
-                            ]
-                                .filter(Boolean)
-                                .join(' · ')
-                        }}
-                    </p>
-                    <div class="quick">
-                        <Button
-                            v-for="action in templates"
-                            :key="action"
-                            size="sm"
-                            variant="outline"
-                            @click="composer?.fresh(t(`agent.review.${action}Draft`), action)"
-                        >
-                            <ZhijianIcons.PencilIcon v-if="action === 'develop'" class="zj-icon" aria-hidden="true" />
-                            <ZhijianIcons.CodeIcon v-else-if="action === 'audit'" class="zj-icon" aria-hidden="true" />
-                            <ZhijianIcons.SearchIcon
-                                v-else-if="action === 'overview'"
-                                class="zj-icon"
-                                aria-hidden="true"
-                            />
-                            {{ t(`agent.review.${action}`) }}
-                        </Button>
-                    </div>
+                    <h2 class="project-name agent-greeting">
+                        <ZhijianIcons.FolderOpenIcon class="zj-icon" aria-hidden="true" />
+                        <span :title="projectName">{{ projectName }}</span>
+                    </h2>
+                    <p v-if="summary">{{ summary }}</p>
                 </div>
                 <slot />
-                <div v-if="project && !selectedId && history.length" class="history">
-                    <h3>{{ t('agent.work.history') }}</h3>
-                    <Button
-                        v-for="item in history"
-                        :key="item.id"
-                        variant="ghost"
-                        @click="work.selectFromSidebar(item.id)"
-                    >
-                        <ZhijianIcons.AgentIcon class="zj-icon" aria-hidden="true" />
-                        <span>{{ item.objective }}</span>
-                        <small>{{ t(`agent.work.status.${item.status}`) }}</small>
-                        <ZhijianIcons.ChevronRightIcon class="zj-icon" aria-hidden="true" />
-                    </Button>
-                </div>
                 <section
                     v-for="selected in thread"
                     :key="selected.id"
@@ -234,38 +215,48 @@ watch(
                     :aria-label="selected.objective"
                 >
                     <div class="work-title" tabindex="-1">
-                        <h2>{{ selected.objective }}</h2>
+                        <h2 class="agent-question" dir="auto">{{ selected.objective }}</h2>
                     </div>
                     <p v-if="selected.status === 'interrupted' && selected.edits.length" role="status">
                         {{ t('agent.review.interrupted') }}
                     </p>
                     <p v-if="selected.failure" role="alert">{{ t(`agent.work.error.${selected.failure}`) }}</p>
-                    <div v-if="selected.activity?.length" class="source">
-                        <Button size="sm" variant="ghost" @click="inspect($event, selected.id, 'activity')">
-                            {{ t('agent.scope.operations', { count: selected.activity.length }) }}
-                        </Button>
-                        <p>
-                            {{
-                                selected.activity
-                                    .filter((item) => item.tool === 'read')
-                                    .flatMap((item) => item.references)
-                                    .join(' · ')
-                            }}
-                        </p>
-                    </div>
+                    <ProjectNative v-if="selected.permission === 'native'" :item="selected" @open-link="openLink" />
+                    <ProjectReading
+                        v-else
+                        :item="selected"
+                        :current="selected.id === current?.id && project?.id === selected.projectId"
+                        @retry="composer?.retryReading()"
+                        @pick="composer?.pick()"
+                        @directory="emit('focusProjectPicker')"
+                    />
+                    <ReplyProgress
+                        v-if="
+                            selected.permission !== 'native' &&
+                            selected.status === 'planning' &&
+                            !selected.steps.some((step) => step.trim())
+                        "
+                    />
                     <MarkdownDocument
-                        v-if="selected.engine === 'opencode' && selected.steps.length"
+                        v-else-if="selected.engine === 'opencode' && selected.steps.length"
                         class="project-answer"
+                        :streaming="selected.status === 'planning'"
                         :source="selected.steps.join('\n\n')"
                         dir="auto"
                         handle-links
                         @open-link="openLink"
                     />
-                    <ol v-else-if="selected.steps.length" class="work-steps">
-                        <li v-for="(step, index) in selected.steps" :key="index">{{ step }}</li>
+                    <ol v-else-if="selected.permission !== 'native' && selected.steps.length" class="work-steps">
+                        <li v-for="(step, index) in selected.steps" :key="index">
+                            <MarkdownDocument :source="step" dir="auto" handle-links @open-link="openLink" />
+                        </li>
                     </ol>
                     <SurfacePanel
-                        v-if="selected.edits.length || selected.checkResult || selected.status !== 'completed'"
+                        v-if="
+                            selected.edits.length ||
+                            selected.checkResult ||
+                            !['completed', 'planning'].includes(selected.status)
+                        "
                         class="changes"
                         variant="raised"
                     >
@@ -385,10 +376,14 @@ watch(
                         </div>
                     </SurfacePanel>
                     <div class="source">
-                        <Button size="sm" variant="ghost" @click="inspect($event, selected.id, 'activity')">{{
-                            t('agent.review.activity')
-                        }}</Button>
-                        <p>{{ projectDirectoryLabel(selected.directory) }}</p>
+                        <Button size="sm" variant="ghost" @click="inspect($event, selected.id, 'activity')">
+                            <ZhijianIcons.HistoryIcon class="zj-icon" aria-hidden="true" />
+                            {{
+                                selected.activity?.length
+                                    ? t('agent.scope.operations', { count: selected.activity.length })
+                                    : t('agent.review.activity')
+                            }}
+                        </Button>
                     </div>
                 </section>
             </div>
@@ -396,7 +391,7 @@ watch(
             <p v-if="linkFailed" role="alert">{{ t('agent.library.linkFailed') }}</p>
             <ProjectComposer
                 :engines="engines"
-                :default-engine="directory.catalog.value.engine ?? 'opencode'"
+                :default-engine="directory.catalog.value.engine ?? defaultProjectEngine"
                 :saving-engine="directory.savingEngine.value || directory.busy.value === 'list'"
                 v-if="project && (!current || current.projectId === project.id)"
                 ref="composer"
@@ -433,29 +428,18 @@ watch(
     border: 0;
     padding: 0;
 }
-.quick,
 .source {
     display: flex;
     flex-wrap: wrap;
     gap: var(--zj-space-sm);
     align-items: center;
 }
-.quick {
-    padding-block: var(--zj-space-lg);
-}
 .source,
 .source .zj-button {
     color: var(--zj-muted);
 }
 .project-work {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
     gap: var(--zj-space-md);
-    min-block-size: 0;
-    min-inline-size: 0;
-    inline-size: min(100%, 48rem);
-    margin-inline: auto;
 }
 .work-transcript {
     flex: 1;
@@ -466,24 +450,35 @@ watch(
     scrollbar-gutter: stable;
 }
 .hub {
-    padding: clamp(4px, 3dvh, 36px) 4px 4px;
-    gap: var(--zj-space-xl);
+    overflow-y: auto;
+    padding-block: var(--zj-space-md);
+    gap: var(--zj-space-lg);
 }
 .hub .work-transcript {
-    padding-inline-start: 4px;
+    flex: none;
+    margin-block-start: auto;
+    padding: 0;
+    overflow: visible;
+    text-align: center;
+}
+.hub .project-dock,
+.hub .work-transcript:last-child {
+    margin-block-end: auto;
+}
+.project-intro {
+    display: grid;
+    gap: var(--zj-space-sm);
 }
 .project-name,
 .work-meta,
-.work-meta span,
-.history .zj-button {
+.work-meta span {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--zj-space-sm);
+    min-inline-size: 0;
 }
 .project-name {
-    margin: 0 0 10px;
-    font-size: clamp(22px, 3vw, 30px);
-    font-weight: 400;
+    justify-content: center;
 }
 .zj-icon {
     flex: none;
@@ -492,34 +487,10 @@ watch(
     inline-size: 1em;
     block-size: 1em;
 }
-.project-name span,
-.history span {
+.project-name span {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-}
-.history {
-    margin-block-start: 12px;
-}
-.history h3 {
-    font-size: var(--zj-text-control);
-    font-weight: 400;
-    color: var(--zj-muted);
-}
-.history .zj-button {
-    inline-size: 100%;
-    min-block-size: 50px;
-    border-block-start: 1px solid var(--zj-border);
-    border-radius: 0;
-}
-.history small {
-    flex: none;
-    margin-inline-start: auto;
-    color: var(--zj-muted);
-}
-.work-transcript :deep(.project-details > summary) {
-    color: var(--zj-muted);
-    font-size: var(--zj-text-caption);
 }
 .work-receipt,
 .changes {
@@ -529,7 +500,7 @@ watch(
     min-inline-size: 0;
 }
 .work-receipt {
-    padding-block: 6px 20px;
+    padding-block: var(--zj-space-md) var(--zj-space-lg);
     user-select: text;
 }
 .changes {
@@ -560,6 +531,12 @@ watch(
     overflow-wrap: anywhere;
     min-inline-size: 0;
 }
+.project-answer,
+.work-steps .markdown-document {
+    --md-padding: 0;
+    --md-measure: 100%;
+    --md-text: var(--zj-text-body, 14px);
+}
 .work-steps {
     margin: 0;
     padding-inline-start: 1.4em;
@@ -583,16 +560,6 @@ watch(
     display: flex;
     justify-content: end;
     overflow-wrap: anywhere;
-}
-.work-title h2 {
-    max-inline-size: 85%;
-    margin: 4px 0 6px;
-    padding: 12px 18px;
-    border-radius: calc(var(--zj-radius) + 10px);
-    background: var(--zj-control-track);
-    font-size: var(--zj-text-body);
-    font-weight: 400;
-    white-space: pre-wrap;
 }
 pre {
     margin: var(--zj-space-xs) 0;

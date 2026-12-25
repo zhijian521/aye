@@ -24,12 +24,37 @@ export type ProjectSnapshot =
 
 export type ProjectAction = { type: 'setService'; serviceId: string | null } | { type: 'forget' | 'pin' | 'unpin' }
 
-export const projectEngines = { opencode: 'OpenCode', codex: 'Codex' } as const
+export const projectEngines = { codex: 'Codex', opencode: 'OpenCode' } as const
 export type ProjectEngine = keyof typeof projectEngines
 export type ProjectAccess = 'selected' | 'read' | 'develop'
-export type WorkActivity = { tool: 'find' | 'read' | 'search' | 'changes' | 'propose'; references: string[] }
-export type ProjectPermission = 'ask' | 'agent' | 'full'
-export type ProjectFile = { path: string; size: number }
+export type WorkActivity = {
+    tool:
+        | 'find'
+        | 'read'
+        | 'search'
+        | 'changes'
+        | 'propose'
+        | 'overview'
+        | 'automatic'
+        | 'attached'
+        | 'summary'
+        | 'outdated'
+        | 'write'
+        | 'verify'
+    references: string[]
+    failure?: WorkFailure
+}
+export type ProjectPermission = 'ask' | 'agent' | 'full' | 'native'
+export type NativeItem = {
+    id: string
+    kind: 'agentMessage' | 'commandExecution' | 'fileChange' | 'plan'
+    title: string
+    output: string
+    status: string
+    exitCode: number | null
+    durationMs: number | null
+}
+export type ProjectFile = { path: string; size: number; hint?: { root: string; kind: 'manifest' | 'entry' | 'readme' } }
 export type ProjectChoice = { providerId: string; version: number; model: string; effort?: ModelSettings['effort'] }
 
 export type ProjectCheck =
@@ -60,12 +85,15 @@ export type WorkFailure =
     | 'boundary'
     | 'fileUnavailable'
     | 'serviceUnavailable'
+    | 'noCandidates'
     | 'invalidPlan'
     | 'conflict'
     | 'writeFailed'
     | 'engine'
     | 'interrupted'
     | 'budget'
+    | 'nativeSession'
+    | 'nativeProvider'
 
 export interface WorkInput {
     engine?: ProjectEngine
@@ -77,10 +105,12 @@ export interface WorkInput {
     choice?: ProjectChoice
     parentId?: string
     paths: string[]
+    overview?: string[]
     check: ProjectCheck
 }
 
 export interface ProjectWork extends Omit<WorkInput, 'projectId'> {
+    autoRead?: boolean
     id: string
     projectId: string
     directory: string
@@ -88,6 +118,7 @@ export interface ProjectWork extends Omit<WorkInput, 'projectId'> {
     model: string
     status: WorkStatus
     activity?: WorkActivity[]
+    nativeItems?: NativeItem[]
     steps: string[]
     edits: {
         path: string
@@ -118,12 +149,15 @@ const workErrors: readonly WorkFailure[] = [
     'boundary',
     'fileUnavailable',
     'serviceUnavailable',
+    'noCandidates',
     'invalidPlan',
     'conflict',
     'writeFailed',
     'engine',
     'interrupted',
     'budget',
+    'nativeSession',
+    'nativeProvider',
 ]
 
 export function workError(reason: unknown) {

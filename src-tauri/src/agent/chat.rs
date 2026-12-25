@@ -28,6 +28,7 @@ mod shared;
 pub(super) use shared::ChatReport;
 #[cfg(test)]
 mod tests;
+pub(super) use engine::native;
 pub(super) use engine::ProjectEngine;
 pub(super) use history::upgrade_history;
 

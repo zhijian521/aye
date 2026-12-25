@@ -4,10 +4,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import type { ChatTurn } from '../../contracts/agent-chat'
 import type { AgentProvider } from '../../contracts/agent-provider'
 import { t } from '../../localization'
-import { Button, InlineNotice, StatusBadge, ZhijianIcons } from '../../ui'
+import { Button, InlineNotice, ZhijianIcons } from '../../ui'
 import ChatComposer from '../../shared/chat/ChatComposer.vue'
 import MarkdownDocument from '../../shared/markdown/MarkdownDocument.vue'
 import ChatAttachments from './ChatAttachments.vue'
+import ReplyProgress from './ReplyProgress.vue'
 import type { ChatSession } from './chat'
 import ComposerChoices from './ComposerChoices.vue'
 import { ContextMenu as SessionContextMenu } from '../../ui'
@@ -90,6 +91,13 @@ const canSend = computed(
         !state.loadError,
 )
 const last = computed(() => state.turns.at(-1))
+const composerStatus = computed(() => {
+    if (receiving.value) {
+        if (state.stopping) return t('agent.chat.stopping')
+        return props.chat.assistant ? t('agent.chat.receiving') : ''
+    }
+    return service.value && !state.loadError && last.value?.error ? t('agent.chat.nextFresh') : ''
+})
 
 function follow() {
     const el = log.value
@@ -128,7 +136,12 @@ watch(
     },
     { immediate: true },
 )
-watch([last, () => last.value?.answer, () => state.active], follow, { flush: 'post' })
+// 首段挂载和结束时跟随，后续分批渲染完成才滚动，避免每个增量触发布局。
+watch(
+    [last, () => (props.chat.assistant ? last.value?.answer : !!last.value?.answer?.trim()), () => state.active],
+    follow,
+    { flush: 'post' },
+)
 watch([() => props.visible, () => state.current, () => state.loading], restore, { flush: 'post' })
 
 watch(
@@ -145,8 +158,7 @@ function send() {
     void props.chat.send(props.editId)
 }
 
-function elapsed(ms?: number) {
-    if (ms === undefined) return '—'
+function elapsed(ms: number) {
     return t('agent.chat.seconds', { value: ms < 100 ? '< 0.1' : (ms / 1000).toFixed(1) })
 }
 
@@ -206,7 +218,7 @@ function resumeFollow() {
 
 <template>
     <section
-        class="agent-chat"
+        class="agent-chat agent-column"
         :class="{ welcome }"
         :aria-label="t(chat.assistant ? 'agent.nav.assistantSessions' : 'agent.chat.messages')"
     >
@@ -245,58 +257,57 @@ function resumeFollow() {
             @scroll="rememberScroll"
         >
             <article v-for="turn in state.turns" class="turn" :key="turn.id">
-                <p class="question" dir="auto">{{ turn.question }}</p>
-                <p v-if="turn.id === state.active && turn.answer" class="answer streaming" dir="auto">
+                <p class="question agent-question" dir="auto">{{ turn.question }}</p>
+                <p v-if="chat.assistant && turn.id === state.active && turn.answer" class="answer streaming" dir="auto">
                     {{ turn.answer }}
                 </p>
+                <ReplyProgress
+                    v-else-if="!chat.assistant && turn.id === state.active && !state.stopping && !turn.answer.trim()"
+                />
                 <template v-else-if="turn.answer">
                     <div
                         class="reply"
-                        tabindex="0"
-                        aria-haspopup="menu"
-                        aria-keyshortcuts="Shift+F10"
-                        :aria-label="t('agent.chat.actions')"
+                        :tabindex="turn.id === state.active ? undefined : 0"
+                        :aria-haspopup="turn.id === state.active ? undefined : 'menu'"
+                        :aria-keyshortcuts="turn.id === state.active ? undefined : 'Shift+F10'"
+                        :aria-label="turn.id === state.active ? undefined : t('agent.chat.actions')"
                         @contextmenu="actions($event, turn)"
                         @keydown="actions($event, turn)"
                     >
                         <MarkdownDocument
                             class="answer"
+                            :class="{ 'chat-answer': !chat.assistant }"
                             dir="auto"
                             :source="turn.answer"
+                            :streaming="turn.id === state.active && !state.stopping"
                             handle-links
+                            @rendered="follow"
                             @open-link="openLink"
                         />
                     </div>
                 </template>
                 <div
-                    v-if="turn.id !== state.active"
+                    v-if="turn.id !== state.active && (turn.elapsedMs !== undefined || turn.route?.usage)"
                     class="receipt"
                     :title="turn.route ? turn.route.baseUrl + ' · ' + turn.route.model : undefined"
                 >
-                    <StatusBadge
-                        ><ZhijianIcons.HistoryIcon class="zj-icon" />{{
-                            t('agent.chat.elapsed', { value: elapsed(turn.elapsedMs) })
-                        }}</StatusBadge
-                    >
-                    <StatusBadge
-                        v-for="key in ['inputTokens', 'outputTokens'] as const"
-                        :key="key"
+                    <span v-if="turn.elapsedMs !== undefined">{{
+                        t('agent.chat.elapsed', { value: elapsed(turn.elapsedMs) })
+                    }}</span>
+                    <span
+                        v-if="turn.route?.usage"
                         :title="
-                            turn.route?.usage
-                                ? t('agent.chat.details', {
-                                      cached: turn.route.usage.cachedInputTokens,
-                                      reasoning: turn.route.usage.reasoningOutputTokens,
-                                  })
-                                : t('agent.chat.unknownUsage')
+                            t('agent.chat.details', {
+                                cached: turn.route.usage.cachedInputTokens,
+                                reasoning: turn.route.usage.reasoningOutputTokens,
+                            })
                         "
                     >
-                        <component
-                            :is="key === 'inputTokens' ? ZhijianIcons.ArrowDownLeftIcon : ZhijianIcons.ArrowUpRightIcon"
-                            class="zj-icon"
-                        />
-                        {{ t(`agent.chat.${key}`, { value: turn.route?.usage?.[key]?.toLocaleString() ?? '—' })
-                        }}<template v-if="turn.route?.usage"> Token</template>
-                    </StatusBadge>
+                        {{ t('agent.chat.inputTokens', { value: turn.route.usage.inputTokens.toLocaleString() }) }}
+                        ·
+                        {{ t('agent.chat.outputTokens', { value: turn.route.usage.outputTokens.toLocaleString() }) }}
+                        Token
+                    </span>
                 </div>
                 <InlineNotice v-if="turn.error" role="status" :tone="turn.error === 'stopped' ? 'neutral' : 'warning'">
                     {{ t(`agent.chat.${turn.error}`) }}
@@ -311,7 +322,9 @@ function resumeFollow() {
         <div class="composer-dock">
             <div v-if="welcome && hasServices && ready && !dirty" class="greeting">
                 <img v-if="brand" :src="brand" alt="" draggable="false" width="42" height="42" />
-                <h2>{{ t(chat.assistant ? 'agent.assistant.greeting' : 'agent.controls.greeting') }}</h2>
+                <h2 class="agent-greeting">
+                    {{ t(chat.assistant ? 'agent.assistant.greeting' : 'agent.controls.greeting') }}
+                </h2>
             </div>
             <Button v-if="!state.follow && state.turns.length" size="sm" class="latest" @click="resumeFollow">
                 <template #icon><ZhijianIcons.ArrowDownIcon class="zj-icon" /></template>{{ t('agent.library.latest') }}
@@ -344,7 +357,7 @@ function resumeFollow() {
                 </template>
                 <template v-if="hasServices" #attachments>
                     <Button
-                        class="attach"
+                        class="attach agent-attach"
                         size="sm"
                         variant="outline"
                         :aria-label="t('agent.files.add')"
@@ -367,7 +380,7 @@ function resumeFollow() {
                     />
                 </template>
             </ChatComposer>
-            <div v-if="welcome && ready && service && !dirty" class="ideas">
+            <div v-if="welcome && ready && service && !dirty" class="ideas agent-ideas">
                 <template v-if="!state.draft && !state.files.length">
                     <Button v-for="idea in ideas" :key="idea.id" variant="outline" size="sm" @click="suggest(idea.id)">
                         <component :is="idea.icon" class="zj-icon" aria-hidden="true" />{{
@@ -376,17 +389,7 @@ function resumeFollow() {
                     </Button>
                 </template>
             </div>
-            <p v-if="receiving || (service && !state.loadError && last?.error)" class="composer-status" role="status">
-                {{
-                    t(
-                        receiving
-                            ? state.stopping
-                                ? 'agent.chat.stopping'
-                                : 'agent.chat.receiving'
-                            : 'agent.chat.nextFresh',
-                    )
-                }}
-            </p>
+            <p v-if="composerStatus" class="composer-status" role="status">{{ composerStatus }}</p>
             <InlineNotice v-if="state.stopFailed" tone="warning" role="alert">{{
                 t('agent.chat.stopFailed')
             }}</InlineNotice>
@@ -396,14 +399,7 @@ function resumeFollow() {
 
 <style scoped>
 .agent-chat {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-inline-size: 0;
-    min-block-size: 0;
     overflow-wrap: anywhere;
-    inline-size: min(100%, 48rem);
-    margin-inline: auto;
 }
 .welcome {
     overflow-y: auto;
@@ -418,50 +414,10 @@ function resumeFollow() {
     gap: 14px;
     margin-block-end: 24px;
 }
-.greeting h2 {
-    margin: 0;
-    font-size: clamp(22px, 3vw, 30px);
-    font-weight: 400;
-}
-.ideas {
-    display: flex;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    min-block-size: 34px;
-    margin-block-start: 16px;
-}
-.ideas .zj-button {
-    min-block-size: 34px;
-    border-color: var(--zj-border);
-    border-radius: 99px;
-    padding-inline: 13px;
-}
-.ideas .zj-icon {
-    inline-size: 15px;
-    block-size: 15px;
-}
-.attach {
-    flex: none;
-    inline-size: 32px;
-    block-size: 32px;
-    padding: 0;
-    border-radius: 50%;
-}
-.attach {
-    border-color: var(--zj-border);
-}
 @media (max-height: 680px) {
     .greeting {
         gap: 6px;
         margin-block-end: 12px;
-    }
-    .ideas {
-        margin-block-start: 8px;
-        gap: 4px;
-    }
-    .ideas .zj-button {
-        padding-inline: 8px;
     }
 }
 .setup {
@@ -482,18 +438,15 @@ p {
 .receipt {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
+    gap: var(--zj-space-xs) var(--zj-space-sm);
+    color: var(--zj-heading-muted);
+    font-size: var(--zj-text-caption);
     user-select: text;
     font-variant-numeric: tabular-nums;
 }
-.receipt .status-badge {
-    background: var(--zj-control-track);
-    color: var(--zj-heading-muted);
-}
-.receipt .zj-icon {
-    inline-size: 13px;
-    block-size: 13px;
+.receipt span + span::before {
+    content: '·';
+    margin-inline-end: var(--zj-space-sm);
 }
 .copy-result {
     position: absolute;
@@ -527,6 +480,9 @@ p {
     --md-text: var(--zj-text-body, 14px);
     white-space: normal;
 }
+.chat-answer :deep(.md-content p) {
+    white-space: pre-line;
+}
 .answer.streaming {
     font-family: var(--zj-reading-font, var(--zj-font));
     line-height: var(--zj-reading-leading, 1.75);
@@ -534,20 +490,14 @@ p {
 .turn + .turn {
     margin-block-start: 32px;
 }
-.question,
 .answer {
     white-space: pre-wrap;
     user-select: text;
-    font-size: var(--zj-text-body, 14px);
+    font-size: var(--zj-text-body);
     color: var(--zj-ink);
 }
 .question {
     justify-self: end;
-    max-inline-size: 85%;
-    border-radius: calc(var(--zj-radius) + 10px);
-    padding: 12px 18px;
-    margin-block-end: 14px;
-    background: var(--zj-control-track);
 }
 .composer-dock {
     display: grid;

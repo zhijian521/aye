@@ -3,16 +3,38 @@ use crate::agent::provider::store;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-// Observe just the completion event of this one Responses request. ACP does
-// not expose per-turn provider token counts, and a stream can split any line.
+// ACP does not expose per-request provider token counts. Observe the Responses
+// stream one line at a time, without retaining regular assistant messages.
 #[derive(Default)]
 pub(in crate::agent) struct ChatReport {
     line: Vec<u8>,
+    // Only enabled on the native compaction route. ACP may deliver its text after
+    // the next model request has started, with different chunk boundaries.
+    summary: Option<std::collections::VecDeque<u8>>,
     pub(super) usage: Option<Usage>,
     pub(super) error: Option<Error>,
 }
 
 impl ChatReport {
+    pub(in crate::agent) fn track_summary(&mut self) {
+        self.summary = Some(Default::default());
+    }
+
+    pub(in crate::agent) fn consume_summary(&mut self, text: &str) -> bool {
+        let Some(bytes) = &mut self.summary else {
+            return false;
+        };
+        if text.is_empty() || !bytes.iter().copied().take(text.len()).eq(text.bytes()) {
+            return false;
+        }
+        bytes.drain(..text.len());
+        true
+    }
+
+    pub(in crate::agent) fn input_tokens(&self) -> Option<u64> {
+        self.usage.map(|usage| usage.input_tokens)
+    }
+
     pub(in crate::agent) fn failed(&mut self, status: u16) {
         self.error = Some(match status {
             401 | 403 => Error::Authentication,
@@ -28,7 +50,13 @@ impl ChatReport {
             if part.ends_with(b"\n") {
                 if let Some(data) = self.line.strip_prefix(b"data:") {
                     if let Ok(event) = serde_json::from_slice::<Value>(data) {
-                        if event["type"] == "response.completed" {
+                        if event["type"] == "response.output_text.delta" {
+                            if let (Some(bytes), Some(delta)) =
+                                (&mut self.summary, event["delta"].as_str())
+                            {
+                                bytes.extend(delta.as_bytes());
+                            }
+                        } else if event["type"] == "response.completed" {
                             let u = &event["response"]["usage"];
                             self.usage = Usage::reported(&json!({
                                 "inputTokens": u["input_tokens"],

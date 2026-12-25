@@ -148,6 +148,8 @@ pub struct Work {
     activity: Vec<Activity>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     native_items: Vec<runner::NativeItem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    native_progress: Option<runner::NativeProgress>,
     #[serde(skip)]
     native_thread: Option<String>,
     #[serde(skip)]

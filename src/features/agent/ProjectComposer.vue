@@ -198,6 +198,28 @@ function retry() {
     draft.value.testPath = previousCheck.path
     draft.value.module = previousCheck.module
 }
+const continuation = computed(() => {
+    const task = previous.value
+    if (
+        !task ||
+        task.id !== selectedId.value ||
+        task.projectId !== props.project.id ||
+        task.permission !== 'native' ||
+        !native.value ||
+        !task.choice ||
+        !props.service ||
+        task.choice.providerId !== props.service.id ||
+        task.choice.version !== props.service.version ||
+        !['interrupted', 'cancelled', 'failed', 'timedOut'].includes(task.status) ||
+        draft.value.objective ||
+        submitting.value ||
+        sending.value
+    )
+        return ''
+    const text = t('agent.native.resumeDraft', { objective: task.objective })
+    // Leave the entire original objective available for editing.
+    return text.length <= 2000 ? text : task.objective
+})
 function retryReading() {
     draft.value.access = 'read'
     draft.value.permission = 'ask'
@@ -306,6 +328,12 @@ function closeAndFocusComposer() {
 
 <template>
     <div class="project-dock">
+        <div v-if="continuation">
+            <Button variant="ghost" size="sm" @click="append(continuation)">
+                <ZhijianIcons.HistoryIcon class="zj-icon" aria-hidden="true" />
+                {{ t('agent.native.resume') }}
+            </Button>
+        </div>
         <div v-if="suggestions.length && paths.length < 8" class="suggestions">
             <span>{{ t('agent.work.suggest') }}</span>
             <Button

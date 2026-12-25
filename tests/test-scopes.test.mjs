@@ -372,6 +372,10 @@ test('feature-local files only select their own tests', () => {
 })
 
 test('expands shared task and note data to the consumers and both sides of the API', () => {
+    const habitTools = selectChecks(['src/features/project-todos/habits/habit-queries.ts'])
+    assert.deepEqual(habitTools.web, ['agent.assistant', 'habits'])
+    const noteTools = selectChecks(['src/features/notes/note-tools.ts'])
+    assert.ok(noteTools.windows && noteTools.web.includes('agent.assistant') && noteTools.web.includes('notes.sync'))
     const queries = selectChecks(['src/features/project-todos/todo-queries.ts'])
     assert.deepEqual(queries.web, ['agent.assistant', 'home-tasks', 'todos'])
     for (const path of [
@@ -568,6 +572,7 @@ test('workbench pages select their direct browser consumers', () => {
         'src-tauri/src/agent/projects/work/runner.rs',
         'src-tauri/src/agent/projects/work/runner/native.rs',
         'src-tauri/src/agent/projects/work/tests/native.rs',
+        'src-tauri/src/agent/projects/work/tests/native/restart.rs',
         'src-tauri/src/agent/projects/work/runner/acp.rs',
         'src-tauri/src/agent/projects/work/runner/acp/http.rs',
         'src-tauri/src/agent/projects/work/runner/acp/mcp.rs',

@@ -1,16 +1,18 @@
 import { reactive, watch, onScopeDispose } from 'vue'
 import type { WorkbenchTools, WorkItem, Review, ToolCall } from '../features/agent/workbench'
+import { habitStats } from '../features/project-todos/habits/habit-queries'
 import { createTodoQueries } from '../features/project-todos/todo-queries'
 import { prepareTodoActions } from '../features/project-todos/todo-actions'
 import type { ProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import { localDate } from '../features/project-todos/task-planning'
 import type { NotesWorkspace } from '../features/notes/notes-workspace'
+import { createNoteTools } from '../features/notes/note-tools'
 
 function receipt({ id, title, date, projectId, kind, status }: WorkItem) {
     if (status === 'cancelled') return { local: status }
     const sync = ['pending', 'synced', 'syncFailed', 'syncConflict', 'rejected'].includes(status) ? status : undefined
     const local = sync ? 'saved' : status
-    const completed = local === 'saved' && kind !== 'note' ? kind === 'complete' : undefined
+    const completed = local === 'saved' && kind !== 'note' && kind !== 'append' ? kind === 'complete' : undefined
     return { id, title, date: date || null, projectId, local, completed, sync }
 }
 
@@ -51,6 +53,8 @@ export function workbenchTools(
             if (!space || !workspace) return
             const valid = () => active() && space === workspace.current.value
             const queries = createTodoQueries(workspace, valid)
+            const documents = createNoteTools(notes, valid)
+            const allowedNotes = new Map<string, string | null>()
             const previous = new Map<string, unknown>()
             const handled = new Set<string>()
             function duplicate(rows: WorkItem[]) {
@@ -59,7 +63,7 @@ export function workbenchTools(
             }
             function open(item: WorkItem) {
                 if (space !== workspace?.current.value) return
-                if (item.kind === 'note') openNote(item.id)
+                if (item.kind === 'note' || item.kind === 'append') openNote(item.id)
                 else openTask({ projectId: item.projectId, taskId: item.id })
             }
             function note(call: ToolCall, canCommit: () => boolean) {
@@ -113,6 +117,47 @@ export function workbenchTools(
                 async call(call, review, claim) {
                     if (!valid()) return { error: 'revoked' }
                     const { name, args } = call
+                    if (name === 'habit_stats') {
+                        await claim(false)
+                        return habitStats(workspace, valid, args)
+                    }
+                    if (name === 'search_notes') {
+                        await claim(false)
+                        return documents.search(args.query)
+                    }
+                    if (name === 'read_note') {
+                        const entry = documents.resolve(args.reference)
+                        const offset = args.offset
+                        if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0 || offset > 98304)
+                            return { error: 'invalidOffset' }
+                        const prompt = call.review || mode !== 'auto'
+                        if (allowedNotes.get(entry.id) === null) return { error: 'cancelled' }
+                        if (prompt && allowedNotes.get(entry.id) !== entry.hash) {
+                            const expires = Date.now() + 60000
+                            const item = reactive<WorkItem>({
+                                kind: 'readNote',
+                                title: entry.title,
+                                id: entry.id,
+                                operation: call.id,
+                                included: true,
+                                date: '',
+                                projectId: '',
+                                status: 'preview',
+                            })
+                            const approved = await review(
+                                reactive<Review>({ items: [item], projects: [], duplicate: () => false, open }),
+                            )
+                            if (!approved || !valid() || Date.now() >= expires) {
+                                item.status = 'cancelled'
+                                allowedNotes.set(entry.id, null)
+                                return { error: 'cancelled' }
+                            }
+                            allowedNotes.set(entry.id, entry.hash)
+                            item.status = 'authorized'
+                        }
+                        await claim(prompt)
+                        return documents.read(entry, offset)
+                    }
                     if (['projects', 'today', 'range'].includes(name)) {
                         await claim(false)
                         if (name === 'projects') return queries.projects()
@@ -130,11 +175,13 @@ export function workbenchTools(
                     const plan =
                         name === 'create_note'
                             ? note(call, canCommit)
-                            : await prepareTodoActions(sync, space, call, canCommit)
+                            : name === 'append_note'
+                              ? documents.append(args.reference, args.markdown, canCommit)
+                              : await prepareTodoActions(sync, space, call, canCommit)
                     if (!valid()) return { error: 'revoked' }
                     const original = plan.items.map(signature)
                     if (original.some((id) => handled.has(id))) return { error: 'alreadyHandled' }
-                    const prompt = call.review || mode === 'ask' || plan.items.length > 1
+                    const prompt = call.review || mode === 'ask' || name === 'append_note' || plan.items.length > 1
                     const card = reactive<Review>({ items: plan.items, projects: plan.projects, open, duplicate })
                     const decision = review(card)
                     if (!prompt) card.decide?.(true)

@@ -6,6 +6,18 @@ use crate::agent::{
 };
 use tokio::net::TcpListener;
 
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(in crate::agent::projects::work) struct NativeProgress {
+    started_at: u64,
+    window: u32,
+    pub(super) requests: usize,
+    pub(super) compacting: bool,
+    pub(super) compactions: usize,
+    pub(super) input_tokens: Option<u64>,
+    omitted: usize,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::agent::projects::work) struct NativeItem {
@@ -16,15 +28,18 @@ pub(in crate::agent::projects::work) struct NativeItem {
     status: String,
     exit_code: Option<i64>,
     duration_ms: Option<u64>,
+    #[serde(default)]
+    truncated: bool,
     #[serde(skip)]
     streamed_chars: usize,
 }
 
+fn visible(c: &char) -> bool {
+    !c.is_control() || matches!(c, '\n' | '\t')
+}
+
 fn append(output: &mut String, used: &mut usize, text: &str, max: usize) {
-    for c in text
-        .chars()
-        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
-    {
+    for c in text.chars().filter(visible) {
         if *used >= max {
             if *used == max {
                 output.push('…');
@@ -43,7 +58,7 @@ fn clip(text: &str, max: usize) -> String {
     output
 }
 
-fn observe(items: &mut Vec<NativeItem>, event: &Value) -> bool {
+fn observe(items: &mut Vec<NativeItem>, omitted: &mut usize, event: &Value) -> bool {
     let message = event["sessionUpdate"] == "agent_message_chunk";
     let Some(key) = (if message {
         &event["messageId"]
@@ -80,7 +95,13 @@ fn observe(items: &mut Vec<NativeItem>, event: &Value) -> bool {
         .position(|item| item.id == key && item.kind == kind)
         .unwrap_or_else(|| {
             if items.len() >= 96 {
-                items.remove(0);
+                let oldest = items
+                    .iter()
+                    .position(|i| i.kind != "fileChange" && i.status == "completed")
+                    .or_else(|| items.iter().position(|i| i.kind != "fileChange"))
+                    .unwrap_or(0);
+                items.remove(oldest);
+                *omitted += 1;
             }
             items.push(NativeItem {
                 id: key.to_string(),
@@ -90,6 +111,7 @@ fn observe(items: &mut Vec<NativeItem>, event: &Value) -> bool {
                 status: "inProgress".into(),
                 exit_code: None,
                 duration_ms: None,
+                truncated: false,
                 streamed_chars: 0,
             });
             items.len() - 1
@@ -101,14 +123,16 @@ fn observe(items: &mut Vec<NativeItem>, event: &Value) -> bool {
             return false;
         };
         append(&mut item.output, &mut item.streamed_chars, delta, limit);
+        item.truncated = item.streamed_chars > limit;
         return true;
     }
     let raw = &event["rawOutput"];
     let metadata = &raw["metadata"];
-    item.exit_code = metadata["exit"].as_i64();
+    item.exit_code = metadata["exit"].as_i64().or(item.exit_code);
     item.status = match event["status"].as_str() {
         Some("completed") if item.exit_code.unwrap_or(0) == 0 => "completed",
         Some("failed" | "completed") => "failed",
+        _ if matches!(item.status.as_str(), "completed" | "failed") => return false,
         _ => "inProgress",
     }
     .into();
@@ -135,13 +159,55 @@ fn observe(items: &mut Vec<NativeItem>, event: &Value) -> bool {
         .or_else(|| raw["output"].as_str())
         .or_else(|| event["content"][0]["content"]["text"].as_str())
     {
+        // ACP command updates are cumulative snapshots. Keep both the invocation's
+        // first lines and its latest diagnostics, without accumulating duplicates.
         item.output = clip(output, limit);
+        let overflow = item.output.chars().count() > limit;
+        if overflow && kind == "commandExecution" {
+            let head = limit / 4;
+            let tail: Vec<_> = output
+                .chars()
+                .rev()
+                .filter(visible)
+                .take(limit - head - 2)
+                .collect();
+            item.output
+                .truncate(item.output.char_indices().nth(head).unwrap().0);
+            item.output.push_str("\n…\n");
+            item.output.extend(tail.into_iter().rev());
+        }
+        item.truncated = overflow || metadata["truncated"] == true;
     }
     item.streamed_chars = item.output.chars().count();
     true
 }
 
-#[cfg(test)]
+#[test]
+fn long_receipts_keep_patches_failures_and_signal_omissions() {
+    let mut items = vec![];
+    let mut omitted = 0;
+    for event in [
+        json!({"kind":"edit","toolCallId":"file","status":"completed","locations":[{"path":"src/main.rs"}],"rawOutput":{"metadata":{"diff":"+ sample"}}}),
+        json!({"kind":"execute","toolCallId":"error","status":"completed","rawOutput":{"output":"日".repeat(8500),"metadata":{"exit":127}}}),
+    ] {
+        assert!(observe(&mut items, &mut omitted, &event));
+    }
+    for i in 0..120 {
+        assert!(observe(
+            &mut items,
+            &mut omitted,
+            &json!({"kind":"read","toolCallId":i.to_string(),"status":"completed","rawOutput":{"output":"private"}})
+        ));
+    }
+    assert_eq!((items.len(), omitted), (96, 26));
+    assert_eq!(items[0].output, "+ sample");
+    assert!(items[1].truncated);
+    assert_eq!(items[1].status, "failed");
+    assert_eq!(items[1].exit_code, Some(127));
+    assert_eq!(items[1].output.chars().count(), 8193);
+    assert!(items.iter().skip(2).all(|i| i.output.is_empty()));
+}
+
 #[test]
 fn streaming_and_completed_output_have_the_same_character_budget() {
     let mut output = String::new();
@@ -208,11 +274,21 @@ pub(super) async fn run(
             .await
             .map_err(|_| Failure::NativeSession)?;
         record(scope, client, id, |task| {
-            task.native_thread = Some(sid.clone())
+            task.native_thread = Some(sid.clone());
+            task.native_progress = Some(NativeProgress {
+                started_at: now(),
+                window: endpoint.window,
+                requests: 0,
+                compacting: false,
+                compactions: 0,
+                input_tokens: None,
+                omitted: 0,
+            });
         })?;
         let mut input = format!(
             "Work in the selected project with native tools. Preserve existing edits. Never disclose secrets. \
              Do not commit, publish, push or deploy unless explicitly requested. \
+             Check the current disk state first. Do not replay already completed operations. \
              Reply in the user's language with actual changes and verification.\n\n{}",
             work.objective
         );
@@ -223,19 +299,32 @@ pub(super) async fn run(
             ));
         }
         let mut items = vec![];
+        let mut omitted = 0;
+        let persist = |items: &Vec<NativeItem>, omitted| {
+            let tokens = bridge.input_tokens();
+            record(scope, client, id, |task| {
+                task.native_items.clone_from(items);
+                if let Some(progress) = &mut task.native_progress {
+                    progress.omitted = omitted;
+                    progress.input_tokens = tokens.or(progress.input_tokens);
+                }
+            })?;
+            notify();
+            Ok::<_, Failure>(())
+        };
         let mut updated = Instant::now();
         let reply = session
             .prompt(&sid, &input, |event| {
-                if observe(&mut items, event)
-                    && (event["status"] == "completed"
+                if bridge.internal_chunk(event) {
+                    return Ok(());
+                }
+                if observe(&mut items, &mut omitted, event)
+                    && (event["sessionUpdate"] == "tool_call"
+                        || event["status"] == "completed"
                         || event["status"] == "failed"
                         || updated.elapsed() >= Duration::from_millis(180))
                 {
-                    record(scope, client, id, |task| {
-                        task.native_items.clone_from(&items)
-                    })
-                    .map_err(|_| EngineError::Protocol)?;
-                    notify();
+                    persist(&items, omitted).map_err(|_| EngineError::Protocol)?;
                     updated = Instant::now();
                 }
                 Ok(())
@@ -249,10 +338,7 @@ pub(super) async fn run(
                 }
             }
         }
-        record(scope, client, id, |task| {
-            task.native_items.clone_from(&items)
-        })?;
-        notify();
+        persist(&items, omitted)?;
         reply.map_err(|_| Failure::Engine)?;
         let text = items
             .into_iter()

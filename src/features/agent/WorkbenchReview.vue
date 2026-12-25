@@ -27,6 +27,7 @@ const ready = computed(
                         :label="t('agent.tool.title')"
                         maxlength="80"
                     />
+                    <span v-else-if="row.kind === 'append' || row.kind === 'readNote'">{{ row.title }}</span>
                     <span v-else
                         >{{ row.title }} · {{ card.projects.find((p) => p.value === row.projectId)?.label }}</span
                     >

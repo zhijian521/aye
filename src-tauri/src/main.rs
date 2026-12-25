@@ -28,6 +28,12 @@ mod window_layout;
 mod workspace;
 
 fn main() {
+    application_builder()
+        .run(tauri::generate_context!())
+        .expect("could not run Aye");
+}
+
+fn application_builder() -> tauri::Builder<tauri::Wry> {
     let builder = tauri::Builder::default();
     #[cfg(windows)]
     let builder = builder
@@ -171,6 +177,4 @@ fn main() {
             earnings::activity::list_point_cards,
             earnings::activity::change_point_cards
         ])
-        .run(tauri::generate_context!())
-        .expect("could not run Aye");
 }

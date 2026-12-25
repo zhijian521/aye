@@ -316,6 +316,7 @@ pub(super) fn prepare(
     };
     let mut work = Work {
         native_items: Vec::new(),
+        native_progress: None,
         native_home: native.then(|| id.clone()),
         native_thread: None,
         id,

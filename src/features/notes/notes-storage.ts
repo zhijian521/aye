@@ -52,7 +52,7 @@ function openNotes() {
     }))
 }
 
-interface NotesData {
+export interface NotesData {
     library: NotesLibrary
     bodies: Record<string, string>
     drafts: NotesDraft[]
@@ -220,6 +220,7 @@ async function updateLibrary(
     draft?: NotesDraft,
     canCommit?: () => boolean,
     changingPassword = false,
+    requireClean?: string,
 ) {
     function checkDrafts(drafts: NotesDraft[]) {
         if (drafts.some((item) => item.documentId === draft?.documentId && item.id !== draft?.id))
@@ -227,6 +228,8 @@ async function updateLibrary(
     }
     if (storage)
         return storage((data, save) => {
+            if (requireClean && data.drafts.some((draft) => draft.documentId === requireClean))
+                throw new DraftConflict(t('notes.pendingDrafts'))
             if (changingPassword) checkDrafts(data.drafts)
             const changed = change(data.library)
             validateTree(changed.entries)
@@ -248,6 +251,7 @@ async function updateLibrary(
             })
             return next
         })
+    if (requireClean) throw new DraftConflict(t('notes.catalogChanged'))
     const db = await openNotes()
     const tx = db.transaction(stores, 'readwrite')
     try {
@@ -310,6 +314,7 @@ export function writeEntry(
     original: NotesEntry | undefined,
     markdown?: string,
     canCommit?: () => boolean,
+    requireClean = false,
 ) {
     return updateLibrary(
         (current) => {
@@ -324,6 +329,8 @@ export function writeEntry(
         markdown !== undefined && entry.hash ? { [entry.hash]: markdown } : {},
         undefined,
         canCommit,
+        false,
+        requireClean ? entry.id : undefined,
     )
 }
 

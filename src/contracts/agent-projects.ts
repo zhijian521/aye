@@ -50,6 +50,7 @@ export type NativeItem = {
     status: string
     exitCode: number | null
     durationMs: number | null
+    truncated?: boolean
 }
 export type ProjectFile = { path: string; size: number; hint?: { root: string; kind: 'manifest' | 'entry' | 'readme' } }
 export type ProjectChoice = { providerId: string; version: number; model: string; effort?: ModelSettings['effort'] }
@@ -115,6 +116,15 @@ export interface ProjectWork extends Omit<WorkInput, 'projectId'> {
     status: WorkStatus
     activity?: WorkActivity[]
     nativeItems?: NativeItem[]
+    nativeProgress?: {
+        startedAt: number
+        requests: number
+        compacting: boolean
+        compactions: number
+        window: number
+        inputTokens: number | null
+        omitted: number
+    }
     steps: string[]
     edits: {
         path: string

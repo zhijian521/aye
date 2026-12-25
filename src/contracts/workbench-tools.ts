@@ -9,6 +9,7 @@ export type ToolReply = (
 export type ToolStatus =
     | 'preview'
     | 'saving'
+    | 'authorized'
     | 'cancelled'
     | 'saved'
     | 'pending'
@@ -20,7 +21,7 @@ export type ToolStatus =
     | 'syncConflict'
     | 'rejected'
 export type WorkItem = {
-    kind: 'create' | 'complete' | 'reschedule' | 'note'
+    kind: 'create' | 'complete' | 'reschedule' | 'note' | 'readNote' | 'append'
     id: string
     operation: string
     title: string

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch, type ObjectDirective } from 'vue'
+import { projectDirectoryLabel } from './project-directory'
 import type { NativeItem, ProjectWork } from '../../contracts/agent-projects'
 import { ZhijianIcons } from '../../ui'
 import { t } from '../../localization'
@@ -12,11 +13,70 @@ const events = computed(() =>
     (item.nativeItems ?? []).filter((event) => review !== 'changes' || event.kind === 'fileChange'),
 )
 const running = computed(() => item.status === 'planning')
-const waiting = computed(() => !review && running.value && events.value.at(-1)?.status !== 'inProgress')
+const progress = computed(() => item.nativeProgress)
+const following = new WeakSet<HTMLElement>()
+const vFollowOutput: ObjectDirective<HTMLElement, boolean> = {
+    mounted(el, { value }) {
+        if (value) el.scrollTop = el.scrollHeight
+    },
+    beforeUpdate(el, { value }) {
+        if (value && el.scrollHeight - el.clientHeight - el.scrollTop <= 2) following.add(el)
+        else following.delete(el)
+    },
+    updated(el) {
+        if (following.has(el)) el.scrollTop = el.scrollHeight
+    },
+}
+const now = ref(Date.now())
+watch(
+    () => !review && running.value && progress.value?.startedAt,
+    (start, _, cleanup) => {
+        if (!start) return
+        now.value = Date.now()
+        const timer = setInterval(() => {
+            now.value = Date.now()
+        }, 1000)
+        cleanup(() => clearInterval(timer))
+    },
+    { immediate: true },
+)
+const elapsed = computed(() => {
+    const seconds = Math.max(0, Math.floor(now.value / 1000) - (progress.value?.startedAt ?? 0))
+    return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+})
+const files = computed(() => {
+    const grouped = new Map<string, NativeItem[]>()
+    if (review !== 'changes') return grouped
+    const base = projectDirectoryLabel(item.directory).replaceAll('\\', '/').replace(/\/?$/, '/')
+    for (const event of events.value) {
+        const path = projectDirectoryLabel(event.title).replaceAll('\\', '/')
+        const name = (path.startsWith(base) ? path.slice(base.length) : path) || t('agent.native.change')
+        const list = grouped.get(name) ?? []
+        list.push(event)
+        grouped.set(name, list)
+    }
+    return grouped
+})
+function diffLines(patch: string) {
+    return patch.split('\n').map((line) => ({
+        text: line,
+        tone: /^(@@|\+\+\+ |--- )/.test(line)
+            ? 'header'
+            : line.startsWith('+')
+              ? 'added'
+              : line.startsWith('-')
+                ? 'removed'
+                : '',
+    }))
+}
+const waiting = computed(
+    () => !review && running.value && !progress.value?.compacting && events.value.at(-1)?.status !== 'inProgress',
+)
 const successful = (event: NativeItem) =>
     event.kind === 'commandExecution' && event.status === 'completed' && event.exitCode === 0
 const rows = computed(() => {
     const result: { event: NativeItem; commands: NativeItem[] }[] = []
+    if (review === 'changes') return result
     for (const event of events.value) {
         const last = result.at(-1)
         if (!review && last && successful(last.event) && successful(event)) last.commands.push(event)
@@ -28,6 +88,33 @@ const rows = computed(() => {
 
 <template>
     <div class="native-log">
+        <p v-if="progress?.omitted">{{ t('agent.native.omitted', { count: progress.omitted }) }}</p>
+        <template v-if="files.size">
+            <p>{{ t('agent.native.patches', { count: files.size }) }} · {{ t('agent.native.patchHint') }}</p>
+            <details v-for="[path, changes] in files" :key="path" open class="patch">
+                <summary>
+                    <ZhijianIcons.ChevronRightIcon class="zj-icon" aria-hidden="true" />
+                    <code :title="path">{{ path }}</code>
+                    <span v-if="changes.length > 1">× {{ changes.length }}</span>
+                </summary>
+                <div v-for="change in changes" :key="change.id">
+                    <p v-if="change.status !== 'completed'" class="unsuccessful">
+                        {{
+                            t(
+                                change.status === 'inProgress' && running
+                                    ? 'agent.native.running'
+                                    : 'agent.native.incomplete',
+                            )
+                        }}
+                    </p>
+                    <pre v-if="change.output" tabindex="0" :aria-label="path"><span
+                        v-for="(line, index) in diffLines(change.output)" :key="index" :class="line.tone"
+                    >{{ line.text }}</span></pre>
+                    <p v-else>{{ t('agent.native.noDiff') }}</p>
+                    <p v-if="change.truncated">{{ t('agent.native.truncated') }}</p>
+                </div>
+            </details>
+        </template>
         <template v-for="{ event, commands } in rows" :key="event.id + event.kind">
             <template v-if="event.kind === 'agentMessage' || event.kind === 'plan'">
                 <pre v-if="review">{{ event.output }}</pre>
@@ -46,7 +133,7 @@ const rows = computed(() => {
                 {{ t('agent.native.inspect') }} <code :title="event.title">{{ event.title }}</code>
                 <span v-if="event.status === 'failed'" class="unsuccessful">{{ t('agent.native.incomplete') }}</span>
             </div>
-            <details v-else :open="review === 'changes' || (running && event.status === 'inProgress')">
+            <details v-else :open="running && event.status === 'inProgress'">
                 <summary>
                     <ZhijianIcons.ChevronRightIcon class="zj-icon" aria-hidden="true" />
                     <span v-if="commands.length > 1">{{ t('agent.native.commands', { count: commands.length }) }}</span>
@@ -76,12 +163,32 @@ const rows = computed(() => {
                             <span>{{ t('agent.work.exitCode', { code: 0 }) }}</span>
                         </summary>
                         <pre v-if="command.output" tabindex="0">{{ command.output }}</pre>
+                        <p v-if="command.truncated">{{ t('agent.native.truncated') }}</p>
                     </details>
                 </div>
-                <pre v-else-if="event.output" tabindex="0">{{ event.output }}</pre>
+                <pre
+                    v-else-if="event.output"
+                    v-follow-output="running && event.status === 'inProgress' && event.kind === 'commandExecution'"
+                    tabindex="0"
+                    >{{ event.output }}</pre>
             </details>
+            <p v-if="event.truncated && commands.length === 1">{{ t('agent.native.truncated') }}</p>
         </template>
         <ReplyProgress v-if="waiting" />
+        <div v-if="progress && review !== 'changes'" class="progress">
+            <span v-if="running && !review">{{ t('agent.native.running') }} {{ elapsed }}</span>
+            <span v-if="progress.compacting && running" role="status">{{ t('agent.native.compacting') }}</span>
+            <span v-else-if="progress.compactions">{{
+                t('agent.native.compactions', { count: progress.compactions })
+            }}</span>
+            <span v-if="progress.requests">{{ t('agent.native.requests', { count: progress.requests }) }}</span>
+            <span v-if="progress.inputTokens != null">{{
+                t('agent.native.context', {
+                    used: progress.inputTokens.toLocaleString(),
+                    window: progress.window.toLocaleString(),
+                })
+            }}</span>
+        </div>
         <p v-if="review === 'changes' && !events.length">{{ t('agent.native.noPatch') }}</p>
         <p v-if="!review && ['failed', 'timedOut', 'interrupted', 'cancelled'].includes(item.status)">
             {{ t('agent.native.interrupted') }}
@@ -98,6 +205,36 @@ const rows = computed(() => {
     color: var(--zj-muted);
     font-size: var(--zj-text-caption);
     overflow-wrap: anywhere;
+}
+.progress {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--zj-space-sm);
+    font-variant-numeric: tabular-nums;
+}
+.patch pre {
+    padding-inline: 0;
+    max-block-size: 24rem;
+}
+.patch pre span {
+    display: block;
+    padding-inline: 8px;
+    min-block-size: 1lh;
+    border-inline-start: 2px solid transparent;
+}
+.patch .added {
+    border-color: var(--zj-status-success-ink);
+    background: color-mix(in srgb, var(--zj-status-success-ink) 10%, transparent);
+}
+.patch .removed {
+    border-color: var(--zj-status-danger-ink);
+    background: color-mix(in srgb, var(--zj-status-danger-ink) 10%, transparent);
+}
+.patch .header {
+    color: var(--zj-muted);
+}
+.patch p {
+    padding: var(--zj-space-xs) var(--zj-space-sm);
 }
 .native-message {
     margin-block: var(--zj-space-xs);

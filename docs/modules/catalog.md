@@ -222,7 +222,7 @@
 ## notes.sync · 笔记存储与同步
 
 - [docs/modules/notes.md#同步](notes.md#同步) · [docs/standards/local-first.md#本机保存与归档](../standards/local-first.md#本机保存与归档)
-- 入口 · [src/features/notes/NotesSyncDialog.vue](../../src/features/notes/NotesSyncDialog.vue) · [src/features/notes/note-encryption.ts](../../src/features/notes/note-encryption.ts) · [src/features/notes/note-protection.ts](../../src/features/notes/note-protection.ts) · [src/features/notes/notes-storage.ts](../../src/features/notes/notes-storage.ts) · [src/features/notes/notes-sync.ts](../../src/features/notes/notes-sync.ts) · [src/features/notes/notes-data.ts](../../src/features/notes/notes-data.ts)
+- 入口 · [src/features/notes/NotesSyncDialog.vue](../../src/features/notes/NotesSyncDialog.vue) · [src/features/notes/note-encryption.ts](../../src/features/notes/note-encryption.ts) · [src/features/notes/note-protection.ts](../../src/features/notes/note-protection.ts) · [src/features/notes/notes-storage.ts](../../src/features/notes/notes-storage.ts) · [src/features/notes/note-tools.ts](../../src/features/notes/note-tools.ts) · [src/features/notes/notes-sync.ts](../../src/features/notes/notes-sync.ts) · [src/features/notes/notes-data.ts](../../src/features/notes/notes-data.ts)
 - 快测 · `@notes.sync`
 - 指定模块验证 · `web:notes`、`web:home-notes`
 - 关联模块 · home-notes、account.sync、account.service
@@ -269,8 +269,8 @@
 - [docs/modules/agent.md#工作台工具](agent.md#工作台工具)
 - 入口 · [src/features/agent/chat.ts](../../src/features/agent/chat.ts) · [src/features/agent/workbench.ts](../../src/features/agent/workbench.ts) · [src/features/agent/WorkbenchReview.vue](../../src/features/agent/WorkbenchReview.vue) · [src/app/workbench-tools.ts](../../src/app/workbench-tools.ts) · [src/contracts/workbench-tools.ts](../../src/contracts/workbench-tools.ts) · [src-tauri/src/agent/chat/workbench.rs](../../src-tauri/src/agent/chat/workbench.rs)
 - 快测 · `@agent.assistant`
-- 指定模块验证 · `web:agent.assistant`、`web:agent.chat`、`web:agent.project`、`web:agent.permission`、`web:notes.editor`、`web:todos`、`windows`
-- 关联模块 · todos、notes.editor、agent.project
+- 指定模块验证 · `web:agent.assistant`、`web:agent.chat`、`web:agent.project`、`web:agent.permission`、`web:notes.editor`、`web:notes.sync`、`web:habits`、`web:todos`、`windows`
+- 关联模块 · todos、habits、notes.editor、notes.sync、agent.project
 - 核对工作台工具、MCP、草稿、授权、撤销、重试和结果。
 
 ## agent.composer · 输入框、模型和附件
@@ -312,7 +312,7 @@
 ## agent.tools · 工程工具与隔离验证
 
 - [docs/modules/agent.md#审批与验证](agent.md#审批与验证)
-- 入口 · [src-tauri/src/agent/projects/work/overview.rs](../../src-tauri/src/agent/projects/work/overview.rs) · [src-tauri/src/agent/projects/work/runner.rs](../../src-tauri/src/agent/projects/work/runner.rs) · [src-tauri/src/agent/projects/work/runner/](../../src-tauri/src/agent/projects/work/runner)
+- 入口 · [src-tauri/src/agent/projects/work/overview.rs](../../src-tauri/src/agent/projects/work/overview.rs) · [src-tauri/src/agent/projects/work/runner.rs](../../src-tauri/src/agent/projects/work/runner.rs) · [src-tauri/src/agent/projects/work/runner/](../../src-tauri/src/agent/projects/work/runner) · [src-tauri/src/agent/projects/work/tests/native.rs](../../src-tauri/src/agent/projects/work/tests/native.rs) · [src-tauri/src/agent/projects/work/tests/native/](../../src-tauri/src/agent/projects/work/tests/native)
 - 快测 · `@agent.tools`
 - 指定模块验证 · `web:agent`、`windows`
 - 关联模块 · agent.project

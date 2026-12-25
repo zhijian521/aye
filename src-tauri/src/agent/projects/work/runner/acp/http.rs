@@ -132,14 +132,26 @@ impl Bridge<'_> {
         } else {
             18
         };
-        if self.requests.fetch_add(1, Ordering::Relaxed) >= limit {
+        let request_index = self.requests.fetch_add(1, Ordering::Relaxed);
+        if request_index >= limit {
             return Err(400);
         }
         let profile = &self.target.binding.profile;
+        let compact = self.native && data["model"] == "aye-compact";
         if self.native {
-            if data["model"] != "aye-project" || data["stream"] != true {
+            if (!compact && data["model"] != "aye-project") || data["stream"] != true {
                 return Err(400);
             }
+            let tokens = self.input_tokens();
+            self.record(|work| {
+                if let Some(progress) = &mut work.native_progress {
+                    progress.requests = request_index + 1;
+                    progress.compacting = compact;
+                    progress.compactions += usize::from(compact);
+                    progress.input_tokens = tokens.or(progress.input_tokens);
+                }
+            })
+            .map_err(|_| 403u16)?;
             data["model"] = json!(profile.model);
             if let Some(effort) = &profile.effort {
                 data["reasoning"] = json!({"effort":effort});
@@ -196,6 +208,15 @@ impl Bridge<'_> {
             .map_err(|_| 502u16)?;
         let report = match self.context {
             Context::Chat { report, .. } => Some(report.clone()),
+            Context::Project { .. } if self.native => {
+                let report = Report::default();
+                if compact {
+                    report.lock().map_err(|_| 500u16)?.track_summary();
+                    *self.compacting.lock().map_err(|_| 500u16)? = Some(report.clone());
+                }
+                *self.latest.lock().map_err(|_| 500u16)? = Some(report.clone());
+                Some(report)
+            }
             Context::Project { .. } => None,
         };
         if upstream.status() != 200 {

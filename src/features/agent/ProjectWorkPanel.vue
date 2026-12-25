@@ -109,7 +109,8 @@ watch(
     () => thread.value.find((item) => item.id === review.value?.id),
     (item) => {
         if (!item || !review.value) return
-        if (item.status !== review.value.status) closeReview()
+        if (item.permission === 'native') review.value = item
+        else if (item.status !== review.value.status) closeReview()
         else if (item.status === 'planning') review.value = item
     },
 )
@@ -390,6 +391,15 @@ watch(
                         </div>
                     </SurfacePanel>
                     <div class="source">
+                        <Button
+                            v-if="selected.nativeItems?.some((event) => event.kind === 'fileChange')"
+                            size="sm"
+                            variant="ghost"
+                            @click="inspect($event, selected.id)"
+                        >
+                            <ZhijianIcons.CodeIcon class="zj-icon" aria-hidden="true" />
+                            {{ t('agent.review.diff') }}
+                        </Button>
                         <Button size="sm" variant="ghost" @click="inspect($event, selected.id, 'activity')">
                             <ZhijianIcons.HistoryIcon class="zj-icon" aria-hidden="true" />
                             {{

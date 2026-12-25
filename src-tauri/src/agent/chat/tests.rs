@@ -213,6 +213,28 @@ fn local_shared_chat_switches_sites_without_project_tools() {
 }
 
 #[test]
+fn only_compaction_reports_match_split_summary_chunks_once() {
+    let mut summary = ChatReport::default();
+    let mut ordinary = ChatReport::default();
+    summary.track_summary();
+    for word in ["摘要", "🧪ok"] {
+        let line = format!(
+            "data: {}\r\n",
+            json!({"type":"response.output_text.delta","delta":word})
+        );
+        for part in line.as_bytes().chunks(3) {
+            summary.observe(part);
+            ordinary.observe(part);
+        }
+    }
+    assert!(!ordinary.consume_summary("摘要"));
+    assert!(!summary.consume_summary("other"));
+    assert!(summary.consume_summary("摘要🧪"));
+    assert!(summary.consume_summary("ok"));
+    assert!(!summary.consume_summary("ok"));
+}
+
+#[test]
 fn chat_report_handles_split_events_and_provider_failures() {
     let mut report = ChatReport::default();
     report.observe(b"event: response.completed\r\nda");
@@ -256,7 +278,7 @@ fn local_workbench_tools() {
         target.storage.db = root.path().join("agent.sqlite3");
         target.binding.profile.base_url = format!("http://{}/v1", listener.local_addr().unwrap());
         let server = std::thread::spawn(move || {
-            for step in 0..3 {
+            for step in 0..7 {
                 let (stream, _) = listener.accept().unwrap();
                 let mut reader = BufReader::new(stream);
                 let headers = reader
@@ -284,9 +306,9 @@ fn local_workbench_tools() {
                     names.iter().filter(|name| name.ends_with("today")).count(),
                     1
                 );
-                assert!(!names
-                    .iter()
-                    .any(|n| n.contains("shell") || n.contains("patch") || n.contains("aye_read")));
+                assert!(!names.iter().any(|n| n.contains("shell")
+                    || n.contains("patch")
+                    || n.ends_with("aye_read")));
                 if step > 0 {
                     assert!(
                         data["input"].to_string().contains(&format!("ok-{step}")),
@@ -307,21 +329,31 @@ fn local_workbench_tools() {
                 send(
                     json!({"type":"response.created","response":{"id":resp,"created_at":0,"model":"demo","output":[]}}),
                 );
-                let mut item = if step < 2 {
-                    let name = names
-                        .iter()
-                        .find(|n| n.ends_with(if step == 0 { "today" } else { "create_tasks" }))
-                        .unwrap();
+                let order = [
+                    "today",
+                    "create_tasks",
+                    "search_notes",
+                    "read_note",
+                    "append_note",
+                    "habit_stats",
+                ];
+                let mut item = if step < order.len() {
+                    let name = names.iter().find(|n| n.ends_with(order[step])).unwrap();
                     json!({"id":format!("fc_{step}"),"type":"function_call","call_id":format!("call_{step}"),"name":name,"arguments":"","status":"in_progress"})
                 } else {
                     json!({"id":"msg_1","type":"message","role":"assistant","content":[],"status":"in_progress"})
                 };
                 send(json!({"type":"response.output_item.added","output_index":0,"item":item}));
-                if step < 2 {
-                    let args = if step == 0 {
-                        json!({})
-                    } else {
-                        json!({"tasks":[{"title":"整理需求","dueDate":"2026-12-21","projectId":null}]})
+                if step < order.len() {
+                    let args = match step {
+                        0 => json!({}),
+                        1 => {
+                            json!({"tasks":[{"title":"整理需求","dueDate":"2026-12-21","projectId":null}]})
+                        }
+                        2 => json!({"query":"demo"}),
+                        3 => json!({"reference":"demo","offset":0}),
+                        4 => json!({"reference":"demo","markdown":"demo"}),
+                        _ => json!({"query":null,"from":"2026-12-01","to":"2026-12-25"}),
                     };
                     item["arguments"] = json!(args.to_string());
                     send(
@@ -358,7 +390,10 @@ fn local_workbench_tools() {
                 };
                 let event: Value = serde_json::from_str(&raw).unwrap();
                 if let Some(call) = event.get("tool") {
-                    let write = call["name"] == "create_tasks";
+                    let write = matches!(
+                        call["name"].as_str(),
+                        Some("create_tasks" | "read_note" | "append_note")
+                    );
                     assert_eq!(call["review"], write);
                     let token = call["id"].as_str().unwrap();
                     let claim = |review| {
@@ -382,7 +417,9 @@ fn local_workbench_tools() {
                         generation,
                         |_| true,
                         None,
-                        Some(json!({"data":if write{"ok-2"}else{"ok-1"}})),
+                        Some(json!({"data":match call["name"].as_str().unwrap(){
+                            "today"=>"ok-1", "create_tasks"=>"ok-2", "search_notes"=>"ok-3", "read_note"=>"ok-4","append_note"=>"ok-5", "habit_stats"=>"ok-6", _=>unreachable!()
+                        }})),
                     )
                     .unwrap();
                 }

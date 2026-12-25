@@ -9,6 +9,10 @@
 | 同步 | [习惯同步](../../src/features/project-todos/habits/habit-sync.ts)、[客户端增量](../../src/features/project-todos/habits/habit-delta.ts)、[服务端校验和存储](../../server/src/modules/habits) |
 | 接口和样例 | [习惯接口](../../server/README.md#习惯)、[两端共用的增量样例](../../server/tests/fixtures/habit-delta.json) |
 
+## 工作台统计
+
+[Agent 工作台](agent.md#工作台工具)按当前空间、指定起止日期和可选标题查询本机习惯，最多 366 天、20 项。按习惯分别返回打卡天数、次数或分钟合计、暂停状态和当前周期目标进度。只读本机快照，访客使用本机空间，不主动同步或创建数据。过滤已删除记录和未来日期，切换空间或撤权后丢弃结果。核对周一、跨月、分钟、同日多次和空记录。
+
 ## 验收
 
 - 桌面在当前空间保存目标、打卡、删除标记和同步基线。[退出登录](../standards/local-first.md#退出登录与空间切换)或会话过期后继续使用当前副本，离线打卡保存在原空间。账号空间默认开启习惯同步，可在[数据与同步](../../src/features/project-todos/WorkspaceSettings.vue)中关闭。

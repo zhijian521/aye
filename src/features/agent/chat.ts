@@ -335,6 +335,7 @@ export function createAgentChat(bridge: AgentChat, assistant = false, getTools?:
             }
             if (editorId.value !== id) return
             if (change.action === 'delete') {
+                workbench?.forget(entry.id)
                 for (const key of drafts.keys()) if (key.startsWith(entry.id + '|')) drafts.delete(key)
                 positions.delete(entry.id)
                 timings.delete(entry.id)

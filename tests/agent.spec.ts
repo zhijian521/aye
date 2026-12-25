@@ -3637,11 +3637,40 @@ for (const theme of ['default', 'carbon']) {
                 },
                 { ...command, id: 'retry', status: 'inProgress', output: 'TAP version 13', exitCode: null },
             ]
+            tasks[0].nativeProgress = {
+                startedAt: Math.floor(Date.now() / 1000) - 130,
+                requests: 6,
+                compacting: false,
+                compactions: 0,
+                window: 64000,
+                inputTokens: 12400,
+                omitted: 2,
+            }
             await refresh()
+            await expect(log.locator('.progress')).toContainText(/执行中 2:\d\d/)
+            await expect(log.locator('.progress')).toContainText('模型请求 6 次')
+            await expect(log.locator('.progress')).toContainText('12,400 / 64,000')
             await expect(log.getByText('TAP version 13')).toBeVisible()
             await expect(log.locator('.reply-progress')).toHaveCount(0)
             await expect(panel.getByRole('button', { name: '取消任务' })).toBeEnabled()
             await page.screenshot({ path: info.outputPath('native-running-' + theme + '.png') })
+            const terminal = log.locator('details[open] pre')
+            tasks[0].nativeItems[2].output += '\nline'.repeat(60) + '\nstep 1'
+            await refresh()
+            await expect(terminal).toContainText('step 1')
+            expect(await terminal.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+            await terminal.evaluate((el) => {
+                el.scrollTop = 0
+            })
+            tasks[0].nativeItems[2].output += '\nstep 2'
+            await refresh()
+            await expect(terminal).toContainText('step 2')
+            expect(await terminal.evaluate((el) => el.scrollTop)).toBe(0)
+            tasks[0].nativeProgress.compacting = true
+            tasks[0].nativeProgress.compactions = 1
+            await refresh()
+            await expect(log.getByText('正在压缩上下文')).toBeVisible()
+            tasks[0].nativeProgress.compacting = false
             tasks[0].nativeItems[2] = { ...command, id: 'retry', status: 'completed', output: '4 passed', exitCode: 0 }
             tasks[0].nativeItems.push({
                 ...command,
@@ -3656,6 +3685,21 @@ for (const theme of ['default', 'carbon']) {
             await expect(log.locator('strong')).toHaveText('数量计算')
             await expect(log.locator('.md-stream-end')).toBeVisible()
             tasks[0].nativeItems[3].status = 'completed'
+            await panel.getByRole('button', { name: '查看差异' }).click()
+            const review = page.locator('.review')
+            await expect(review.locator('.patch .added')).toHaveText('+ price * (quantity ?? 1)')
+            await expect(review.locator('.patch .removed')).toHaveText('- price')
+            await expect(review).toContainText('已省略 2 条')
+            tasks[0].nativeItems.push(
+                {
+                    ...tasks[0].nativeItems[1],
+                    id: 'edit-again',
+                    title: project.path + '/src/basket.js',
+                    output: '@@ -1 +1 @@\n- previous\n+ next',
+                    truncated: true,
+                },
+                { ...tasks[0].nativeItems[1], id: 'edit-readme', title: 'README.md', output: '+ Documentation' },
+            )
             const reads = ['README.md', 'src/basket.js', 'tests/basket.test.mjs', 'package.json'].map(
                 (path, index) => ({
                     ...command,
@@ -3681,6 +3725,13 @@ for (const theme of ['default', 'carbon']) {
             tasks[0].status = 'completed'
             tasks[0].steps = ['已修复 **数量计算**，4 项测试通过。']
             await refresh()
+            await expect(review.locator('.patch')).toHaveCount(2)
+            await expect(review.locator('.patch').first()).toContainText('× 2')
+            await expect(review).toContainText('内容已截断')
+            await expect(review.locator('.patch pre')).toHaveCount(3)
+            await page.screenshot({ path: info.outputPath('changes-wide-' + theme + '.png') })
+            await page.keyboard.press('Escape')
+            await expect(panel.getByRole('button', { name: '查看差异' })).toBeFocused()
             await expect(log.locator('.inspection')).toContainText('src/basket.js')
             await expect(panel.locator('.project-answer,.md-stream-end,.reading')).toHaveCount(0)
             await expect(full).toBeEnabled()
@@ -3698,15 +3749,26 @@ for (const theme of ['default', 'carbon']) {
             await expect(field).toBeInViewport()
             await page.screenshot({ path: info.outputPath('native-small-' + theme + '.png') })
             await page.locator('.agent-toolbar').getByRole('button', { name: '变更', exact: true }).click()
-            await expect(page.locator('.review pre')).toContainText('quantity ?? 1')
+            await expect(page.locator('.review pre').first()).toContainText('quantity ?? 1')
+            await page.screenshot({ path: info.outputPath('changes-small-' + theme + '.png') })
+            expect(await review.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
             await page.keyboard.press('Escape')
             await expect(page.locator('.review')).toHaveCount(0)
             tasks[0].status = 'cancelled'
             await refresh()
             await expect(log.getByText(/不会自动撤销/)).toBeVisible()
+            const resume = panel.getByRole('button', { name: '准备续做' })
+            await resume.click()
+            await expect(field).toHaveValue(/先核对当前文件.*[\s\S]+修改购物车数量/)
+            await expect(field).toBeFocused()
+            expect(tasks).toHaveLength(1)
+            await field.fill('我正在写的内容')
+            await expect(resume).toHaveCount(0)
+            await field.fill('')
             await full.click()
             await page.getByRole('menuitemradio', { name: /^请求批准/ }).click()
             await expect(panel.getByRole('button', { name: '请求批准' })).toBeEnabled()
+            await expect(resume).toHaveCount(0)
             await page.locator('.crumb button').click()
             await expect(full).toBeEnabled()
             tasks.push({
@@ -4220,6 +4282,9 @@ async function openWorkbenchTools(page: Page) {
             get board() {
                 return board
             },
+            seedHabits(data: unknown) {
+                modules.set('habits', { version: 1, data })
+            },
             get notes() {
                 return modules.get('notes')?.data
             },
@@ -4422,6 +4487,285 @@ test(
         await finish()
         await card.getByRole('button', { name: '打开', exact: true }).click()
         await expect(page.getByLabel('Markdown 正文')).toContainText('开发记录')
+    },
+)
+
+test(
+    'workbench deletion releases the matching approvals and provider changes cancel pending reviews',
+    { tag: ['@agent.assistant', '@agent.history', '@agent.permission'] },
+    async () => {
+        const { createAgentChat } = await import('../src/features/agent/chat')
+        const { reactive } = await import('vue')
+        const approved: boolean[] = []
+        const chat = createAgentChat(
+            {
+                list: async () => [],
+                read: async () => [],
+                manage: async () => {},
+                send: async () => '',
+                stop: async () => {},
+                close: async () => {},
+                replyTool: async () => {},
+            },
+            true,
+            () => ({
+                available: () => true,
+                start: (mode) => ({
+                    grant: { lease: 'guest', mode, today: '2026-12-25' },
+                    async call(_call, review) {
+                        const accepted = await review(
+                            reactive({ items: [], projects: [], duplicate: () => false, open: () => {} }),
+                        )
+                        approved.push(accepted)
+                        return {}
+                    },
+                }),
+            }),
+        )
+        chat.bind(catalog('test', current))
+        const wb = chat.workbench!
+        function start(id: string) {
+            wb.modes.set(id, 'read')
+            return wb.start(id, id, () => true)!.handle({ id, name: 'read_note', args: {}, review: true })
+        }
+        const first = start('one')
+        wb.cards.get('one')![0].decide!(true)
+        await first
+        const second = start('two')
+        await chat.manage(
+            {
+                id: 'one',
+                title: 'one',
+                profile: null,
+                head: null,
+                assistant: true,
+                revision: 1,
+                providerId: current.id,
+                group: '',
+                archived: false,
+                hasImages: false,
+                hasAttachments: false,
+                version: 1,
+                updated: 1,
+            },
+            { action: 'delete' },
+        )
+        expect([...wb.cards.keys()]).toEqual(['two'])
+        expect([...wb.modes.keys()]).toEqual(['two'])
+        chat.bind(catalog('changed', { ...current, id: 'other' }))
+        await second
+        expect(approved).toEqual([true, false])
+        expect(wb.cards.size).toBe(0)
+        expect(wb.modes.size).toBe(0)
+    },
+)
+
+test(
+    'workbench drops an in-flight guest note read when the workspace changes',
+    { tag: ['@agent.assistant', '@agent.permission', '@notes.sync'] },
+    async () => {
+        const { createWorkspace } = await import('../src/shared/workspace')
+        const { createNoteTools } = await import('../src/features/notes/note-tools')
+        const entry = { kind: 'document', id: 'note', hash: 'body', title: '测试', parentId: null, deletedAt: null }
+        const result = { data: { library: { entries: [entry] }, drafts: [], bodies: { body: 'private' } } }
+        let waiting = false
+        let resume = () => {}
+        const workspace = createWorkspace(async <T>(request: Record<string, unknown>) => {
+            if (request.op === 'select')
+                return {
+                    id: request.mode,
+                    lease: request.mode,
+                    owner: request.mode === 'local' ? null : 'account',
+                    settings: {},
+                } as T
+            if (waiting)
+                await new Promise<void>((resolve) => {
+                    resume = resolve
+                })
+            return result as T
+        })
+        await workspace.select('local')
+        const tools = createNoteTools(
+            {
+                storage: workspace,
+                volatileDrafts: new Map(),
+                queueEditorWrite: async () => {
+                    throw new Error('unexpected write')
+                },
+                committed: () => {},
+                refresh: async () => {},
+            },
+            () => true,
+        )
+        const found = await tools.search('测试')
+        const selected = tools.resolve(found.data!.items[0].reference)
+        waiting = true
+        const pending = tools.read(selected, 0)
+        await workspace.select('copy')
+        resume()
+        await expect(pending).rejects.toThrow()
+        expect(() => tools.resolve(found.data!.items[0].reference)).toThrow()
+    },
+)
+
+test(
+    'workbench shares only habit aggregates within the requested dates and current cycle',
+    { tag: ['@agent.assistant', '@habits'] },
+    async ({ page }) => {
+        await page.clock.setFixedTime(new Date(2026, 11, 14, 12))
+        const { permission, ask, call, result, finish } = await openWorkbenchTools(page)
+        await permission.selectOption('read')
+        await ask('统计最近一个月阅读打卡')
+        await page.evaluate(() => {
+            const habit = {
+                id: 'private',
+                title: '阅读',
+                period: 'week',
+                unit: 'minutes',
+                target: 60,
+                paused: true,
+                records: [
+                    ['2026-11-30', 5],
+                    ['2026-12-13', 10],
+                    ['2026-12-14', 20],
+                    ['2026-12-14', 15],
+                    ['2026-12-15', 42],
+                    ['2026-12-14', 77],
+                ].map(([date, amount], i) => ({ date, amount, id: String(i) })),
+            }
+            Reflect.get(window, 'fixture').seedHabits({
+                habits: [habit, { ...habit, id: 'hidden', title: '已删除' }],
+                deletedIds: ['hidden'],
+                removedCheckIns: ['private/5'],
+            })
+        })
+        const args = { from: '2026-11-30', to: '2026-12-31', query: null }
+        await call('stats', 'habit_stats', args, false)
+        expect((await result('stats')).data.items).toEqual([
+            {
+                title: '阅读',
+                unit: 'minutes',
+                paused: true,
+                days: 3,
+                amount: 50,
+                currentCycle: { period: 'week', target: 60, start: '2026-12-14', amount: 35 },
+            },
+        ])
+        await call('bad', 'habit_stats', { ...args, from: '2026-02-30' }, false)
+        expect(await result('bad')).toEqual({ error: 'invalidRange' })
+        await call('empty', 'habit_stats', { ...args, query: '跑步' }, false)
+        expect((await result('empty')).data.items).toEqual([])
+        await finish()
+    },
+)
+
+test(
+    'workbench note references expire each turn and never share drafts, trash or protected notes',
+    { tag: ['@agent.assistant', '@agent.permission', '@notes.editor', '@notes.sync'] },
+    async ({ page }, info) => {
+        const { permission, ask, call, result, finish, card } = await openWorkbenchTools(page)
+        await permission.selectOption('auto')
+        await ask('准备测试笔记')
+        const markdown = '字'.repeat(7999) + '🧪末尾'
+        await call('seed', 'create_note', { title: '验收日志', markdown }, false)
+        expect((await result('seed')).items[0].local).toBe('saved')
+        await finish()
+        await page.evaluate(() => {
+            const data = Reflect.get(window, 'fixture').notes
+            const base = data.library.entries[0]
+            for (const name of ['加密', '废纸篓', '草稿', '子项']) {
+                data.library.entries.push({
+                    ...base,
+                    title: '验收' + name,
+                    id: name,
+                    hash: name,
+                    deletedAt: name === '废纸篓' ? 1 : null,
+                    parentId: name === '子项' ? '废纸篓' : null,
+                })
+                data.bodies[name] = name === '加密' ? 'aye:encrypted-note:1:x:y:z:k' : 'secret'
+            }
+            data.drafts.push({ documentId: '草稿', markdown: 'secret' })
+        })
+        await permission.selectOption('read')
+        await ask('查找验收日志并读取正文')
+        await call('search', 'search_notes', { query: '验收' }, false)
+        const results = await result('search')
+        expect(results).toEqual({
+            data: { items: [{ title: '验收日志', reference: expect.any(String) }], truncated: false },
+        })
+        const reference = results.data.items[0].reference
+        await call('forged', 'read_note', { reference: '加密', offset: 0 })
+        expect(await result('forged')).toEqual({ error: 'invalidOrUnavailable' })
+        await call('read', 'read_note', { reference, offset: 0 })
+        await expect(card).toContainText('将笔记正文发送给当前供应商')
+        await expect(card).not.toContainText('末尾')
+        await page.setViewportSize(minimumViewport)
+        await page.screenshot({ path: info.outputPath('read-note.png') })
+        await card.getByText('确认', { exact: true }).click()
+        expect((await result('read')).data).toEqual({
+            title: '验收日志',
+            markdown: markdown.slice(0, -2),
+            nextOffset: 8000,
+        })
+        await call('second', 'read_note', { reference, offset: 8000 })
+        expect((await result('second')).data).toEqual({ title: '验收日志', markdown: '末尾', nextOffset: null })
+        await call('write', 'append_note', { reference, markdown: '禁止写入' })
+        expect(await result('write')).toEqual({ error: 'readOnly' })
+        await finish()
+        await ask('再次查询')
+        await call('expired', 'read_note', { reference, offset: 0 })
+        expect(await result('expired')).toEqual({ error: 'invalidOrUnavailable' })
+        await call('again', 'search_notes', { query: '验收' }, false)
+        const next = (await result('again')).data.items[0].reference
+        await call('reject', 'read_note', { reference: next, offset: 0 })
+        await card.getByText('取消', { exact: true }).click()
+        expect(await result('reject')).toEqual({ error: 'cancelled' })
+        await call('repeat', 'read_note', { reference: next, offset: 0 })
+        expect(await result('repeat')).toEqual({ error: 'cancelled' })
+        await finish()
+    },
+)
+
+test(
+    'workbench appends once after review and rechecks drafts and versions at commit',
+    { tag: ['@agent.assistant', '@agent.permission', '@notes.editor', '@notes.sync'] },
+    async ({ page }, info) => {
+        await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'carbon'))
+        const { permission, ask, call, result, finish, card } = await openWorkbenchTools(page)
+        await permission.selectOption('auto')
+        await ask('给开发日志追加记录')
+        await call('seed', 'create_note', { title: '开发日志', markdown: '原文' }, false)
+        const id = (await result('seed')).items[0].id
+        await call('search', 'search_notes', { query: '开发日志' }, false)
+        const reference = (await result('search')).data.items[0].reference
+        await call('read', 'read_note', { reference, offset: 0 }, false)
+        expect((await result('read')).data.markdown).toBe('原文')
+        const args = { reference, markdown: '**新段落**' }
+        await call('append', 'append_note', args, false)
+        await expect(card).toContainText('追加到笔记')
+        await expect(card.locator('pre')).toHaveText(args.markdown)
+        await page.screenshot({ path: info.outputPath('append-note.png') })
+        await page.evaluate(() => (Reflect.get(window, 'fixture').lost = true))
+        await card.getByText('确认', { exact: true }).click()
+        expect((await result('append')).items[0]).toMatchObject({ id, local: 'saved' })
+        await call('again', 'append_note', args, false)
+        expect((await result('again')).error).toBe('alreadyHandled')
+        await call('stale', 'read_note', { reference, offset: 0 }, false)
+        expect(await result('stale')).toEqual({ error: 'invalidOrUnavailable' })
+        await call('search2', 'search_notes', { query: '日志' }, false)
+        const next = (await result('search2')).data.items[0].reference
+        await call('race', 'append_note', { reference: next, markdown: '冲突' })
+        await expect(card).toContainText('冲突')
+        await page.evaluate(
+            (documentId) => Reflect.get(window, 'fixture').notes.drafts.push({ documentId, markdown: '用户草稿' }),
+            id,
+        )
+        await card.getByText('确认', { exact: true }).click()
+        expect((await result('race')).items[0].local).toBe('conflict')
+        const notes = await page.evaluate(() => Reflect.get(window, 'fixture').notes)
+        expect(Object.values(notes.bodies)).toEqual(['原文\n\n**新段落**'])
+        expect(notes.drafts[0].markdown).toBe('用户草稿')
+        await finish()
     },
 )
 

@@ -97,7 +97,7 @@ export const moduleCatalog = [
   notes('notes', '笔记', [''], '目录与标题联测首页，协议联测服务端。', { files: ['notes'], consumers: ['home-notes'] }),
   notes('notes.editor', '笔记编辑与预览', ['MarkdownEditor.vue', 'note-prose.css', 'NotePasswordForm.vue', '/src/shared/PinField.vue', 'use-note-editor.ts', 'live-markdown.ts', 'editor-phrases.ts'], '验证编辑、阅读和源码模式，检查正文排版、切页保存与恢复。'),
   notes('notes.tree', '文档树与路径', ['NotesLibrary.vue', 'NotesBreadcrumb.vue', 'NotesOutline.vue'], '检查目录移动、深层路径与选中项。', { files: ['note-catalog'] }),
-  notes('notes.sync', '笔记存储与同步', ['NotesSyncDialog.vue', 'note-encryption.ts', 'note-protection.ts', 'notes-storage.ts', 'notes-sync.ts', 'notes-data.ts'], '确认多窗口覆盖保护、断网重试与退出登录。', {
+  notes('notes.sync', '笔记存储与同步', ['NotesSyncDialog.vue', 'note-encryption.ts', 'note-protection.ts', 'notes-storage.ts', 'note-tools.ts', 'notes-sync.ts', 'notes-data.ts'], '确认多窗口覆盖保护、断网重试与退出登录。', {
     docs: ['docs/standards/local-first.md'], level: 4, consumers: ['home-notes', 'account.sync', 'account.service'], checks: ['web:notes', 'web:home-notes'],
   }),
 
@@ -110,14 +110,14 @@ export const moduleCatalog = [
   }),
   agent('agent.layout', '对话与开发布局', ['workspace-layout.css'], '核对首屏输入框、长消息滚动与工程审查面板。', { consumers: ['agent.chat', 'agent.project'] }),
   agent('agent.chat', '对话与流式回复', ['ChatPanel.vue', 'chat.ts', 'ChatAttachments.vue', 'ReplyProgress.vue'], '切换账号、站点、工作台时检查并发、停止和迟到响应。', { consumers: ['agent.assistant'] }),
-  agent('agent.assistant', '内置工作台会话', ['chat.ts', 'workbench.ts', 'WorkbenchReview.vue', '/src/app/workbench-tools.ts', '/src/contracts/workbench-tools.ts', '/src-tauri/src/agent/chat/workbench.rs'], '核对工作台工具、MCP、草稿、授权、撤销、重试和结果。', { level: 4, checks: ['web:agent.assistant', 'web:agent.chat', 'web:agent.project', 'web:agent.permission', 'web:notes.editor', 'web:todos', 'windows'], consumers: ['todos', 'notes.editor', 'agent.project'] }),
+  agent('agent.assistant', '内置工作台会话', ['chat.ts', 'workbench.ts', 'WorkbenchReview.vue', '/src/app/workbench-tools.ts', '/src/contracts/workbench-tools.ts', '/src-tauri/src/agent/chat/workbench.rs'], '核对工作台工具、MCP、草稿、授权、撤销、重试和结果。', { level: 4, checks: ['web:agent.assistant', 'web:agent.chat', 'web:agent.project', 'web:agent.permission', 'web:notes.editor', 'web:notes.sync', 'web:habits', 'web:todos', 'windows'], consumers: ['todos', 'habits', 'notes.editor', 'notes.sync', 'agent.project'] }),
   agent('agent.composer', '输入框、模型和附件', ['ComposerChoices.vue', 'ProjectComposer.vue', 'ChatAttachments.vue'], '覆盖对话、工作台与工程的草稿、模型、推理、附件与发送。修改审批规则时加测原生权限。', {
     tags: ['agent.model'], consumers: ['agent.chat', 'agent.assistant', 'agent.project'],
   }),
   agent('agent.model', '模型与推理强度', ['provider-settings.ts', 'ComposerChoices.vue'], '核对模型默认值、按轮选择与换站。', { consumers: ['agent.composer', 'agent.provider'] }),
   agent('agent.history', '会话搜索与归档', ['ChatLibrary.vue'], '检查搜索、归档、恢复、删除和工程记录。', { consumers: ['agent.sidebar', 'agent.project'] }),
   agent('agent.project', '工程开发', ['ProjectWorkPanel.vue', 'ProjectReview.vue', 'ProjectReading.vue', 'ProjectNative.vue', 'project-work.ts', 'project-files.ts', 'project-directory.ts', 'ReplyProgress.vue'], '检查目录、文件建议、审批、取消和回执。', { consumers: ['agent.sidebar', 'agent.composer'] }),
-  agent('agent.tools', '工程工具与隔离验证', ['/src-tauri/src/agent/projects/work/overview.rs', '/src-tauri/src/agent/projects/work/runner.rs', '/src-tauri/src/agent/projects/work/runner/'], '在 Windows 验证文件边界、取消和隔离执行。', { checks: ['web:agent', 'windows'], consumers: ['agent.project'] }),
+  agent('agent.tools', '工程工具与隔离验证', ['/src-tauri/src/agent/projects/work/overview.rs', '/src-tauri/src/agent/projects/work/runner.rs', '/src-tauri/src/agent/projects/work/runner/', '/src-tauri/src/agent/projects/work/tests/native.rs', '/src-tauri/src/agent/projects/work/tests/native/'], '在 Windows 验证文件边界、取消和隔离执行。', { checks: ['web:agent', 'windows'], consumers: ['agent.project'] }),
   agent('agent.permission', '工程审批', ['/src-tauri/src/agent/projects/work/permissions.rs'], '核对读写范围、逐次审批、拒绝与撤销。', { checks: ['web:agent', 'windows'], consumers: ['agent.project'] }),
   agent('agent.provider', '供应商与云端快照', ['ProviderPanel.vue', 'ProviderCloudDialog.vue', '/src/shared/PinField.vue', 'provider-settings.ts', '/src-tauri/src/agent/provider/cloud.rs'], '核对默认模型、DPAPI、加密密钥恢复与账号隔离，云端接口联测服务端。', { consumers: ['agent.chat', 'agent.project', 'agent.assistant'] }),
   agent('agent.engine', '引擎安装与检测', ['project-engines.ts', '/src-tauri/src/agent/opencode.rs', '/src-tauri/src/agent/opencode/'], '核对对话、工作台与工程的就绪状态。安装及进程变更在 Windows 验证。', { consumers: ['agent.chat', 'agent.project', 'agent.assistant'], checks: ['web:agent', 'windows'] }),

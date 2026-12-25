@@ -78,6 +78,13 @@ impl Session {
         let mut settings = config(endpoint);
         let cwd = if let Some((project, data)) = project {
             std::fs::create_dir_all(data).map_err(io)?;
+            settings["compaction"] = json!({"auto":true, "prune":true});
+            // ACP reports compacted history as ordinary assistant text. Use a private alias
+            // to distinguish these requests before forwarding to the same selected model.
+            let models = &mut settings["provider"]["aye"]["models"];
+            models["compact"] = models["primary"].clone();
+            models["compact"]["id"] = json!("aye-compact");
+            settings["agent"]["compaction"] = json!({"model":"aye/compact"});
             settings["permission"] =
                 json!({"*":"allow","question":"deny","task":"deny","skill":"deny"});
             let path = project.to_str().ok_or(EngineError::InvalidFile)?;
@@ -147,7 +154,7 @@ impl Session {
                     .stdout
                     .take()
                     .ok_or(EngineError::LaunchFailed)?
-                    .take(8 * 1024 * 1024),
+                    .take(if project.is_some() { 128 } else { 8 } * 1024 * 1024),
             ),
             child,
             _job: job,
@@ -188,12 +195,13 @@ impl Session {
             .map_err(io)?;
         loop {
             let mut bytes = vec![];
-            if self
-                .output
+            if (&mut self.output)
+                .take(8 * 1024 * 1024)
                 .read_until(b'\n', &mut bytes)
                 .await
                 .map_err(io)?
                 == 0
+                || !bytes.ends_with(b"\n")
             {
                 return Err(EngineError::Protocol);
             }

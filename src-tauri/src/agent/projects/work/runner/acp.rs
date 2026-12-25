@@ -43,6 +43,8 @@ pub(super) struct Bridge<'a> {
     calls: AtomicUsize,
     requests: AtomicUsize,
     provider_failed: AtomicBool,
+    latest: std::sync::Mutex<Option<Report>>,
+    compacting: std::sync::Mutex<Option<Report>>,
     state: Mutex<State>,
 }
 
@@ -53,6 +55,27 @@ struct State {
 }
 
 impl Bridge<'_> {
+    pub(super) fn internal_chunk(&self, event: &Value) -> bool {
+        if event["sessionUpdate"] != "agent_message_chunk" {
+            return false;
+        }
+        let Some(text) = event["content"]["text"].as_str() else {
+            return false;
+        };
+        let Ok(compacting) = self.compacting.lock() else {
+            return false;
+        };
+        compacting
+            .as_ref()
+            .is_some_and(|report| report.lock().is_ok_and(|mut r| r.consume_summary(text)))
+    }
+
+    pub(super) fn input_tokens(&self) -> Option<u64> {
+        let report = self.latest.lock().ok()?;
+        let tokens = report.as_ref()?.lock().ok()?.input_tokens();
+        tokens
+    }
+
     pub(super) fn native_error(&self) -> Failure {
         if self.requests.load(Ordering::Relaxed) > 128 {
             Failure::Budget
@@ -287,6 +310,8 @@ fn bridge<'a>(
         calls: AtomicUsize::new(0),
         requests: AtomicUsize::new(0),
         provider_failed: AtomicBool::new(false),
+        latest: std::sync::Mutex::new(None),
+        compacting: std::sync::Mutex::new(None),
         http: reqwest::Client::builder()
             .use_native_tls()
             .no_proxy()

@@ -73,6 +73,18 @@ const rules = [
             'logic:todos',
         ],
     ],
+    [
+        /^src\/features\/notes\/note-tools\.ts$/,
+        [
+            'web:agent.assistant',
+            'web:agent.permission',
+            'web:notes.editor',
+            'web:notes.sync',
+            'web:home-notes',
+            'windows',
+        ],
+    ],
+    [/^src\/features\/project-todos\/habits\/habit-queries\.ts$/, ['web:agent.assistant', 'web:habits', 'windows']],
     [/^src\/features\/project-todos\/TodoCardGrid\.vue$/, ['web:todo-agenda', 'web:habits']],
     [/^src\/features\/project-todos\/TaskAgenda\.vue$/, ['web:todo-agenda', 'web:home-tasks']],
     [

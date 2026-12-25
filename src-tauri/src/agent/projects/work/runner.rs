@@ -2,7 +2,7 @@ mod acp;
 mod native;
 use super::*;
 pub(in crate::agent) use acp::chat;
-pub(super) use native::NativeItem;
+pub(super) use native::{NativeItem, NativeProgress};
 use serde_json::{json, Value};
 
 #[derive(Debug, Default, Copy, Clone, PartialEq, Serialize, Deserialize)]

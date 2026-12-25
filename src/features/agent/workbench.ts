@@ -5,6 +5,7 @@ import type { Review, ToolCall, ToolMode, ToolReply, WorkbenchTools } from '../.
 export function createWorkbench(getTools: () => WorkbenchTools | undefined, reply: ToolReply) {
     const modes = reactive(new Map<string, ToolMode>())
     const cards = reactive(new Map<string, Review[]>())
+    const cardOwners = new Map<string, string>()
     const available = () => getTools()?.available() ?? false
     function cancel(id: string) {
         for (const card of cards.get(id) ?? []) {
@@ -16,6 +17,16 @@ export function createWorkbench(getTools: () => WorkbenchTools | undefined, repl
         for (const id of cards.keys()) cancel(id)
         modes.clear()
         cards.clear()
+        cardOwners.clear()
+    }
+    function forget(chatId: string) {
+        modes.delete(chatId)
+        for (const [id, owner] of cardOwners) {
+            if (owner !== chatId) continue
+            cancel(id)
+            cards.delete(id)
+            cardOwners.delete(id)
+        }
     }
     function start(chatId: string, requestId: string, valid: () => boolean) {
         const mode = modes.get(chatId) ?? 'ask'
@@ -28,12 +39,16 @@ export function createWorkbench(getTools: () => WorkbenchTools | undefined, repl
                     resolve(false)
                     return
                 }
-                if (!cards.has(requestId)) cards.set(requestId, [])
+                if (!cards.has(requestId)) {
+                    cards.set(requestId, [])
+                    cardOwners.set(requestId, chatId)
+                }
                 cards.get(requestId)!.push(card)
                 if (cards.size > 80) {
                     for (const [key, reviews] of cards)
                         if (key !== requestId && !reviews.some((r) => r.decide || r.retry)) {
                             cards.delete(key)
+                            cardOwners.delete(key)
                             break
                         }
                 }
@@ -66,5 +81,5 @@ export function createWorkbench(getTools: () => WorkbenchTools | undefined, repl
         }
         return { grant: session.grant, handle }
     }
-    return { modes, cards, available, start, cancel, reset }
+    return { modes, cards, available, start, cancel, reset, forget }
 }

@@ -14,6 +14,8 @@
         "allow-check-agent-engine",
         "allow-choose-agent-engine",
         "allow-open-agent-provider",
+        "allow-seal-agent-providers",
+        "allow-restore-agent-provider",
         "allow-close-agent-provider",
         "allow-enter-agent-key",
         "allow-copy-agent-key",

@@ -53,76 +53,37 @@ impl Provider {
     }
 }
 
-// The original providers and credentials tables already support multiple rows.
-// Extend them in place so existing DPAPI bindings and chat revisions stay valid.
-pub(super) const SCHEMA: &str = "PRAGMA foreign_keys = ON;
+const SCHEMA: &str = "PRAGMA foreign_keys = ON;
          CREATE TABLE IF NOT EXISTS providers (
            owner TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL,
            name TEXT NOT NULL, base_url TEXT NOT NULL, model TEXT NOT NULL,
            credential_id TEXT NOT NULL, is_default INTEGER NOT NULL,
+           version INTEGER NOT NULL DEFAULT 1, enabled INTEGER NOT NULL DEFAULT 1,
+           effort TEXT, models TEXT NOT NULL DEFAULT '[]', context_window INTEGER,
+           model_settings TEXT NOT NULL DEFAULT '{}',
            PRIMARY KEY (owner, id)
          );
          CREATE UNIQUE INDEX IF NOT EXISTS default_provider ON providers(owner) WHERE is_default=1;
          CREATE TABLE IF NOT EXISTS credentials (
            owner TEXT NOT NULL, provider_id TEXT NOT NULL, id TEXT NOT NULL,
            alias TEXT NOT NULL, sealed BLOB NOT NULL,
+           enabled INTEGER NOT NULL DEFAULT 1, tested_at INTEGER, latency INTEGER,
            PRIMARY KEY (owner, provider_id, id),
            FOREIGN KEY (owner, provider_id) REFERENCES providers(owner, id) ON DELETE CASCADE
          );";
 
-fn has_column(db: &Connection, column: &str) -> rusqlite::Result<bool> {
-    db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('providers') WHERE name=?1)",
-        [column],
-        |row| row.get(0),
-    )
-}
-
 pub fn open(path: &Path) -> Result<Connection> {
-    let mut db = Connection::open(path)?;
+    let db = Connection::open(path)?;
     db.execute_batch(SCHEMA)?;
-    if !has_column(&db, "version")? {
-        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if !has_column(&tx, "version")? {
-            tx.execute_batch(
-                "ALTER TABLE providers ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
-                ALTER TABLE providers ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1;
-                ALTER TABLE providers ADD COLUMN effort TEXT;
-                ALTER TABLE credentials ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1;
-                ALTER TABLE credentials ADD COLUMN tested_at INTEGER;
-                ALTER TABLE credentials ADD COLUMN latency INTEGER;",
-            )?;
-        }
-        tx.commit()?;
-    }
-    if !has_column(&db, "context_window")? {
-        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if !has_column(&tx, "context_window")? {
-            tx.execute_batch(
-                "ALTER TABLE providers ADD COLUMN models TEXT NOT NULL DEFAULT '[]';
-                 ALTER TABLE providers ADD COLUMN context_window INTEGER;",
-            )?;
-        }
-        tx.commit()?;
-    }
-    if !has_column(&db, "model_settings")? {
-        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if !has_column(&tx, "model_settings")? {
-            tx.execute_batch(
-                "ALTER TABLE providers ADD COLUMN model_settings TEXT NOT NULL DEFAULT '{}'",
-            )?;
-        }
-        tx.commit()?;
-    }
     Ok(db)
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KeyInfo {
-    id: String,
-    alias: String,
-    enabled: bool,
+    pub(super) id: String,
+    pub(super) alias: String,
+    pub(super) enabled: bool,
     tested_at: Option<i64>,
     latency: Option<u64>,
 }

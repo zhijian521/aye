@@ -45,6 +45,7 @@ test('provider snapshots require a current session and reject credentials and hi
     const save = (token, payload) => app.inject({ url, method: 'POST', headers: headers(token), payload })
     const provider = {
         name: 'Model service',
+        keyBundle: 'v2.' + 'a'.repeat(80),
         baseUrl: 'https://models.example/v1',
         model: 'main',
         models: ['another'],
@@ -58,6 +59,13 @@ test('provider snapshots require a current session and reject credentials and hi
     for (const extra of [
         { apiKey: 'secret' },
         { credentialId: 'opaque' },
+        { keyBundle: undefined },
+        { keyBundle: 'plain' },
+        { keyBundle: 'v1.' + 'a'.repeat(80) },
+        { keyBundle: 'v2.' + 'a'.repeat(81) },
+        { keyBundle: 'v3.' + 'a'.repeat(80) },
+        { keyBundle: 'v2.' + 'a'.repeat(262144) },
+        { keyBundle: { secret: 'plain' } },
         { baseUrl: 'https://models.example/v1?key=secret' },
     ]) {
         assert.equal((await save(firstToken, { ...payload, providers: [{ ...provider, ...extra }] })).statusCode, 400)
@@ -71,6 +79,11 @@ test('provider snapshots require a current session and reject credentials and hi
             400,
         )
     }
+    assert.equal(
+        (await save(firstToken, { ...payload, providers: [provider, { ...provider, keyBundle: undefined }] }))
+            .statusCode,
+        400,
+    )
     assert.equal(writes, 0)
     const snapshot = { ...payload, revision: 1 }
     assert.deepEqual((await save(firstToken, payload)).json(), { status: 'saved', snapshot })

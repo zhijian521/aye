@@ -8,6 +8,7 @@ use tauri::{AppHandle, Manager, State, WebviewWindow};
 use uuid::Uuid;
 
 mod clipboard;
+pub mod cloud;
 mod connection;
 pub(super) mod store;
 #[cfg(test)]
@@ -83,9 +84,7 @@ impl Draft {
     }
 
     fn settings_for(&self, model: &str) -> ModelSettings {
-        if model == self.model
-            || (self.model_settings.is_empty() && self.models.iter().any(|id| id == model))
-        {
+        if model == self.model {
             ModelSettings {
                 effort: self.effort.clone(),
                 context_window: self.context_window,

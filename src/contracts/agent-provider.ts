@@ -22,10 +22,11 @@ export interface ProviderDraft {
 }
 
 export type PortableProvider = Omit<ProviderDraft, 'alias'>
+export type CloudProvider = PortableProvider & { keyBundle: string }
 
 export interface ProviderSnapshot {
     revision: number
-    providers: PortableProvider[]
+    providers: CloudProvider[]
 }
 
 export interface ProviderCloudApi {
@@ -60,6 +61,12 @@ export interface ProviderSelection {
 export type ProviderAction = 'default' | 'toggle' | 'delete' | 'toggleKey' | 'deleteKey'
 
 export interface AgentProvider {
+    seal(editId: string, password: string, selections: ProviderSelection[]): Promise<string[]>
+    restore(
+        editId: string,
+        password: string,
+        input: { draft: ProviderDraft; keyBundle: string; target: ProviderSelection | null },
+    ): Promise<ProviderCatalog>
     open(account: AgentAccount | null): Promise<ProviderCatalog>
     close(editId: string): Promise<void>
     enter(

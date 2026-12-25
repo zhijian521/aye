@@ -246,7 +246,7 @@
     "todos.mergeTitle": "Merged title",
     "todos.historyBackups": "Restore points",
     "todos.accountOffline": "Return to local space",
-    "todos.otherModules": "Sync provider settings manually in Agent. Keys and chats stay on this device.",
+    "todos.otherModules": "Sync provider settings and encrypted keys manually in Providers → Cloud settings. Chats stay on this device.",
     "todos.moduleSummary": "Other local data",
     "todos.archiveUnavailable": "This service does not support incremental task sync yet. Local data is safe.",
     "todos.conflictsHint": "This change conflicts with another device. A local backup will be kept before using the cloud version.",

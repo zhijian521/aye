@@ -14,7 +14,7 @@ import {
 import type { AgentAccount, Service } from '../../contracts/agent-provider'
 import { t } from '../../localization'
 import ChatComposer from '../../shared/chat/ChatComposer.vue'
-import { Button, Checkbox, Dialog, IconButton, SearchField, SelectField, ZhijianIcons } from '../../ui'
+import { Button, Dialog, IconButton, SearchField, ZhijianIcons } from '../../ui'
 import ComposerChoices from './ComposerChoices.vue'
 import { ContextMenu as SessionContextMenu } from '../../ui'
 import { projectDirectoryLabel } from './project-directory'
@@ -40,7 +40,7 @@ const { selectedId, thread, submitting, sessions } = props.work
 const composer = useTemplateRef('composer')
 const menu = useTemplateRef('menu')
 const search = useTemplateRef('search')
-const { files, overview, results, query, open, pending, error, reload } = useProjectFiles(props)
+const { files, results, query, open, pending, error, reload } = useProjectFiles(props)
 const permissions = computed<ProjectPermission[]>(() =>
     engine.value === 'codex' && access.value === 'develop' && !draft.value.module
         ? ['ask', 'agent', 'full', 'native']
@@ -60,9 +60,6 @@ function initial(text = '') {
         objective: text,
         paths: [] as string[],
         excluded: [] as string[],
-        includeOverview: false,
-        presetText: '',
-        subproject: '',
         permission: undefined as ProjectPermission | undefined,
         access: 'develop' as ProjectAccess,
         module: '',
@@ -114,26 +111,6 @@ const suggestions = computed(() =>
 const access = computed(() => (inProgress.value ? (previous.value?.access ?? 'selected') : draft.value.access))
 const native = computed(() => permission.value === 'native')
 const automatic = computed(() => native.value || (permission.value === 'full' && access.value !== 'selected'))
-const includeOverview = computed(() => access.value === 'read' && draft.value.includeOverview)
-const roots = computed(() => overview.value.roots)
-const root = computed(() =>
-    roots.value.length === 1 ? roots.value[0] : (roots.value.find((item) => item === draft.value.subproject) ?? ''),
-)
-const needsRoot = computed(() => includeOverview.value && roots.value.length > 1 && !root.value)
-const preview = computed(() => overview.value.paths(root.value).filter((path) => !paths.value.includes(path)))
-const shared = computed(() => preview.value.filter((path) => !draft.value.excluded.includes(path)))
-const site = computed(() => {
-    if (!props.service) return ''
-    try {
-        return new URL(props.service.baseUrl).host
-    } catch {
-        return props.service.name
-    }
-})
-function togglePreview(path: string, include: boolean) {
-    if (include) draft.value.excluded = draft.value.excluded.filter((item) => item !== path)
-    else if (!draft.value.excluded.includes(path)) draft.value.excluded.push(path)
-}
 const check = computed<ProjectCheck>(() => {
     const { access, module, testPath } = draft.value
     if (access !== 'read' && module.trim()) return { type: 'wasm', path: testPath, module: module.trim() }
@@ -153,8 +130,6 @@ const canStart = computed(
         !submitting.value &&
         !!draft.value.objective.trim() &&
         !tooMany.value &&
-        !needsRoot.value &&
-        !(includeOverview.value && error.value) &&
         (check.value.type !== 'wasm' ||
             (paths.value.includes(check.value.path) && /\.wasm$/i.test(check.value.module))) &&
         !!available.value &&
@@ -168,7 +143,6 @@ watch(
     () => {
         for (const saved of drafts.values()) {
             saved.paths = []
-            saved.subproject = ''
             saved.module = saved.testPath = ''
             if (saved.permission === 'native') saved.permission = undefined
         }
@@ -216,20 +190,8 @@ const shortcuts = [
     { id: 'overview', icon: ZhijianIcons.SearchIcon },
     { id: 'audit', icon: ZhijianIcons.CodeIcon },
 ] as const
-function analyze(id: (typeof shortcuts)[number]['id']) {
-    const current = draft.value
-    current.access = 'read'
-    current.includeOverview = id === 'overview'
-    current.presetText = t(`agent.review.${id}Draft`)
-    current.objective = current.presetText
-    composer.value?.focus()
-}
 function leaveAnalysis() {
-    const current = draft.value
-    if (current.objective === current.presetText) current.objective = ''
-    current.access = 'develop'
-    current.includeOverview = false
-    current.presetText = current.subproject = ''
+    draft.value.access = 'develop'
     composer.value?.focus()
 }
 function retry() {
@@ -251,14 +213,7 @@ function retryReading() {
     draft.value.module = draft.value.testPath = ''
     if (!draft.value.objective.trim() && previous.value) {
         draft.value.objective = previous.value.objective
-        const prior = previous.value.overview
-        if (prior) {
-            draft.value.subproject = roots.value.find((root) => prior.some((path) => path.startsWith(root + '/'))) ?? ''
-            draft.value.excluded = preview.value.filter((path) => !prior.includes(path))
-        }
     }
-    draft.value.includeOverview = true
-    reload()
     composer.value?.focus()
 }
 defineExpose({ fresh, retry, append, retryReading, pick })
@@ -292,7 +247,6 @@ async function submit() {
         enqueue: busy.value,
         objective: current.objective.trim(),
         paths: [...paths.value],
-        overview: includeOverview.value ? [...shared.value] : undefined,
         access: current.access,
         permission: permission.value,
         choice: { ...choice.value },
@@ -377,50 +331,6 @@ function closeAndFocusComposer() {
             >
                 <ZhijianIcons.PlusIcon class="zj-icon" aria-hidden="true" /><span>{{ path }}</span>
             </Button>
-        </div>
-        <div v-if="!native && (automatic || (!inProgress && (includeOverview || paths.length)))" class="overview">
-            <div class="overview-options">
-                <span v-if="automatic">{{ t('agent.scope.tool.automatic') }}</span>
-                <span v-if="site" :title="site">{{ t('agent.overview.site', { site }) }}</span>
-                <Button
-                    v-if="includeOverview"
-                    size="sm"
-                    variant="ghost"
-                    :disabled="submitting || pending"
-                    @click="reload"
-                    >{{ t('agent.overview.refresh') }}</Button
-                >
-            </div>
-            <template v-if="includeOverview">
-                <p v-if="error" role="alert">{{ t(`agent.work.error.${error}`) }}</p>
-                <p v-else-if="pending" role="status">{{ t('agent.projects.loading') }}</p>
-                <template v-else>
-                    <SelectField
-                        v-if="roots.length > 1"
-                        v-model="draft.subproject"
-                        :label="t('agent.overview.root')"
-                        :placeholder="t('agent.overview.choose')"
-                        :options="roots.map((value) => ({ label: value, value }))"
-                        :disabled="submitting"
-                        truncate
-                    />
-                    <div v-if="preview.length && !needsRoot" class="overview-files">
-                        <Checkbox
-                            v-for="path in preview"
-                            :key="path"
-                            size="sm"
-                            :label="path"
-                            :title="path"
-                            :model-value="shared.includes(path)"
-                            :disabled="submitting"
-                            @update:model-value="togglePreview(path, $event)"
-                        />
-                    </div>
-                    <p v-if="!needsRoot && !shared.length && !paths.length">
-                        {{ t(preview.length ? 'agent.overview.excluded' : 'agent.overview.empty') }}
-                    </p>
-                </template>
-            </template>
         </div>
         <ChatComposer
             ref="composer"
@@ -553,7 +463,6 @@ function closeAndFocusComposer() {
             {{ check.module }} → {{ check.path || t('agent.scope.pick') }}
             <ZhijianIcons.CloseIcon class="zj-icon" aria-hidden="true" />
         </Button>
-        <p v-else-if="!inProgress && access === 'read'">{{ t('agent.scope.readHint') }}</p>
         <div v-if="!selectedId && access === 'develop'" class="agent-ideas">
             <template v-if="!draft.objective && !paths.length && !draft.module">
                 <Button
@@ -562,7 +471,7 @@ function closeAndFocusComposer() {
                     size="sm"
                     variant="outline"
                     :disabled="submitting"
-                    @click="analyze(shortcut.id)"
+                    @click="append(t(`agent.review.${shortcut.id}Draft`))"
                 >
                     <component :is="shortcut.icon" class="zj-icon" aria-hidden="true" />
                     {{ t(`agent.review.${shortcut.id}`) }}
@@ -625,32 +534,6 @@ function closeAndFocusComposer() {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--zj-space-xs);
-}
-.overview-options,
-.overview-files {
-    display: flex;
-    align-items: center;
-    gap: var(--zj-space-md);
-    font-size: var(--zj-text-caption);
-    color: var(--zj-muted);
-}
-.overview-options > span {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.overview-files {
-    flex-wrap: wrap;
-    gap: 4px var(--zj-space-md);
-    max-block-size: 64px;
-    overflow: auto;
-    overflow-wrap: anywhere;
-    padding: 3px;
-}
-.overview {
-    min-inline-size: 0;
-    padding-inline: 4px;
 }
 .suggestions {
     display: flex;

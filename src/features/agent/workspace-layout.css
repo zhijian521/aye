@@ -1,17 +1,34 @@
 .is-desktop .workspace-page-content:has(> .agent-workspace.is-chat) {
     box-sizing: border-box;
     block-size: 100%;
+    padding-inline: 0;
 }
 
 .agent-workspace .agent-column {
+    --agent-measure: 48rem;
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
     min-inline-size: 0;
     min-block-size: 0;
-    inline-size: min(100%, 48rem);
-    max-inline-size: 48rem;
+}
+.agent-column > :is(.composer-dock, .project-dock, .setup, .inline-notice, p),
+.agent-column.hub > .work-transcript {
+    inline-size: min(100% - 2 * var(--workspace-page-padding), var(--agent-measure));
     margin-inline: auto;
+}
+.agent-transcript > :is(.turn, .work-receipt) {
+    inline-size: min(100%, var(--agent-measure));
+    margin-inline: auto;
+}
+/* 滚动区域延伸到面板边缘，两侧预留相同的滚动条空间，正文与输入框对齐。 */
+.agent-transcript {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    padding-inline: max(0px, var(--workspace-page-padding) - 6px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable both-edges;
 }
 .agent-workspace .agent-greeting {
     margin: 0;

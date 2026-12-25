@@ -77,6 +77,10 @@ fn main() {
             #[cfg(windows)]
             agent::provider::open_agent_provider,
             #[cfg(windows)]
+            agent::provider::cloud::seal_agent_providers,
+            #[cfg(windows)]
+            agent::provider::cloud::restore_agent_provider,
+            #[cfg(windows)]
             agent::provider::close_agent_provider,
             #[cfg(windows)]
             agent::provider::enter_agent_key,

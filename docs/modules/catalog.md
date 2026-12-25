@@ -205,7 +205,7 @@
 ## notes.editor · 笔记编辑与预览
 
 - [docs/modules/notes.md#编辑和恢复](notes.md#编辑和恢复)
-- 入口 · [src/features/notes/MarkdownEditor.vue](../../src/features/notes/MarkdownEditor.vue) · [src/features/notes/note-prose.css](../../src/features/notes/note-prose.css) · [src/features/notes/NotePasswordForm.vue](../../src/features/notes/NotePasswordForm.vue) · [src/features/notes/NotePinField.vue](../../src/features/notes/NotePinField.vue) · [src/features/notes/use-note-editor.ts](../../src/features/notes/use-note-editor.ts) · [src/features/notes/live-markdown.ts](../../src/features/notes/live-markdown.ts) · [src/features/notes/editor-phrases.ts](../../src/features/notes/editor-phrases.ts)
+- 入口 · [src/features/notes/MarkdownEditor.vue](../../src/features/notes/MarkdownEditor.vue) · [src/features/notes/note-prose.css](../../src/features/notes/note-prose.css) · [src/features/notes/NotePasswordForm.vue](../../src/features/notes/NotePasswordForm.vue) · [src/shared/PinField.vue](../../src/shared/PinField.vue) · [src/features/notes/use-note-editor.ts](../../src/features/notes/use-note-editor.ts) · [src/features/notes/live-markdown.ts](../../src/features/notes/live-markdown.ts) · [src/features/notes/editor-phrases.ts](../../src/features/notes/editor-phrases.ts)
 - 快测 · `@notes.editor`
 - 指定模块验证 · `web:notes.editor`
 - 验证编辑、阅读和源码模式，检查正文排版、切页保存与恢复。
@@ -329,11 +329,11 @@
 ## agent.provider · 供应商与云端快照
 
 - [docs/modules/agent.md#供应商与凭据](agent.md#供应商与凭据)
-- 入口 · [src/features/agent/ProviderPanel.vue](../../src/features/agent/ProviderPanel.vue) · [src/features/agent/ProviderCloudDialog.vue](../../src/features/agent/ProviderCloudDialog.vue) · [src/features/agent/provider-settings.ts](../../src/features/agent/provider-settings.ts)
+- 入口 · [src/features/agent/ProviderPanel.vue](../../src/features/agent/ProviderPanel.vue) · [src/features/agent/ProviderCloudDialog.vue](../../src/features/agent/ProviderCloudDialog.vue) · [src/shared/PinField.vue](../../src/shared/PinField.vue) · [src/features/agent/provider-settings.ts](../../src/features/agent/provider-settings.ts) · [src-tauri/src/agent/provider/cloud.rs](../../src-tauri/src/agent/provider/cloud.rs)
 - 快测 · `@agent.provider`
 - 指定模块验证 · `web:agent.provider`
 - 关联模块 · agent.chat、agent.project、agent.assistant
-- 本机密钥与账号快照分开验证。云端接口联测服务端。
+- 核对默认模型、DPAPI、加密密钥恢复与账号隔离，云端接口联测服务端。
 
 ## agent.engine · 引擎选择与检测
 

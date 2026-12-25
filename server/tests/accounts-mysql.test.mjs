@@ -57,7 +57,9 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     assert.deepEqual(race.map((r) => r.statusCode).sort(), [200, 400])
     const username = race[0].statusCode === 200 ? 'member1' : 'member2'
     const { user, token: session } = (await login(username)).json()
-    const providers = (name) => [{ name, baseUrl: 'https://models.example/v1', model: 'example' }]
+    const providers = (name) => [
+        { name, baseUrl: 'https://models.example/v1', model: 'example', keyBundle: 'v2.' + 'a'.repeat(80) },
+    ]
     const snapshots = await Promise.all([
         post('agent/providers', { revision: 0, providers: providers('First') }, session),
         post('agent/providers', { revision: 0, providers: providers('Second') }, session),

@@ -19,6 +19,8 @@ serde_json = "1"
 sha2 = "0.10"
 tauri = { version = "2", features = ["tray-icon"] }
 [target.'cfg(windows)'.dependencies]
+argon2 = { version = "0.5.3", default-features = false, features = ["alloc", "zeroize"] }
+ring = "0.17"
 base64 = "0.23.1"
 flate2 = "1"
 http-body-util = "0.1"

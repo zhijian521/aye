@@ -203,7 +203,7 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 
 - GET 返回 `{ revision, providers }`，新账号初值为版本 0 和空列表。
 - POST 提交同一结构，以当前本机列表替换云端快照。内容相同时返回状态 `saved` 与现有快照。版本不一致时返回状态 `conflict` 和最新 `snapshot`。成功变更后版本递增，响应为 `{ status: 'saved', snapshot }`。
-- 每份快照最多 30 个供应商，字段为 `name`、`baseUrl`、`model` 以及可选的 `models`、`contextWindow`、`effort`、`modelSettings`。后者用附加模型 ID 作键，各项可设置 `effort` 与 `contextWindow`。主模型设置仍在供应商级 `effort` 与 `contextWindow` 字段。服务端只存储地址，模型请求由桌面客户端发起。密钥、凭据 ID、对话和工程数据属于本机。
+- 每份快照最多 30 个供应商，字段为 `name`、`baseUrl`、`model` 以及可选的 `models`、`contextWindow`、`effort`、`modelSettings`。后者用附加模型 ID 作键，各项可设置 `effort` 与 `contextWindow`。主模型设置仍在供应商级 `effort` 与 `contextWindow` 字段。模型请求由桌面客户端发起。每个供应商必须携带桌面端生成的 `keyBundle`，只接受 `v2.` 格式，使用 6 位数字口令和 Argon2id（64 MiB、3 轮、并行度 1）。版本前缀后为无填充 Base64URL，含随机盐、随机 nonce 和 AES-256-GCM 密文及认证标签，整个字段最多 262144 字符，请求上限 2 MiB。同步口令和明文密钥不进入接口。客户端确认清空后提交当前 `revision` 和 `providers: []`。使用原有 JSON 列，无需新迁移。升级前检查已有快照，未包含密钥包的快照须在用户确认后备份、清空并递增修订号，再由原设备加密上传。凭据 ID、对话和工程数据保留在本机。
 
 ## 开发与验证
 

@@ -39,7 +39,7 @@ export function validContextWindow(window: unknown): window is number | undefine
 }
 
 export function modelSettings(provider: PortableProvider, id: string): ModelSettings {
-    if (provider.model === id || (provider.models?.includes(id) && !Object.keys(provider.modelSettings ?? {}).length)) {
+    if (provider.model === id) {
         return { effort: provider.effort, contextWindow: provider.contextWindow }
     }
     return Object.hasOwn(provider.modelSettings ?? {}, id) ? provider.modelSettings![id] : {}
@@ -58,7 +58,7 @@ export function portableProvider({
     contextWindow,
     effort,
     modelSettings,
-}: Service): PortableProvider {
+}: PortableProvider): PortableProvider {
     return { name, baseUrl, model, models, contextWindow, effort, modelSettings }
 }
 
@@ -72,6 +72,11 @@ export function validProviderSnapshot(value: ProviderSnapshot): boolean {
         value.providers.every(
             (item) =>
                 !!item &&
+                typeof item.keyBundle === 'string' &&
+                item.keyBundle.length >= 65 &&
+                item.keyBundle.length <= 262144 &&
+                item.keyBundle.length % 4 !== 0 &&
+                /^v2\.[A-Za-z0-9_-]+$/.test(item.keyBundle) &&
                 typeof item.name === 'string' &&
                 !!item.name.trim() &&
                 item.name.length <= 80 &&

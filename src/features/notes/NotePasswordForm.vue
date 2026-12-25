@@ -4,7 +4,7 @@ import { t } from '../../localization'
 import { Button, InlineNotice, SegmentedControl, TextField, ZhijianIcons } from '../../ui'
 import { protection, type RecoveryScope, type UnlockDuration } from './note-encryption'
 import { blockedUntil, deviceStatus, scheduleDeviceRecovery } from './note-protection'
-import NotePinField from './NotePinField.vue'
+import PinField from '../../shared/PinField.vue'
 
 const props = defineProps<{
     mode: 'unlock' | 'set' | 'change' | 'remove'
@@ -198,7 +198,7 @@ async function submit() {
                 {{ t(scope === 'device' ? 'notes.deviceHint' : 'notes.accountProtection') }}
             </p>
             <p v-if="mode === 'remove'">{{ t('notes.removeHint') }}</p>
-            <NotePinField
+            <PinField
                 v-if="needsCurrent"
                 :model-value="current"
                 :label="currentLabel"
@@ -207,13 +207,13 @@ async function submit() {
                 @update:model-value="updatePin"
             />
             <template v-if="creating">
-                <NotePinField
+                <PinField
                     v-model="password"
                     :label="t(mode === 'set' ? 'notes.password' : 'notes.newPassword')"
                     :autofocus="!needsCurrent"
                     :disabled="disabled"
                 />
-                <NotePinField v-model="confirm" :label="t('notes.confirmPassword')" :disabled="disabled" />
+                <PinField v-model="confirm" :label="t('notes.confirmPassword')" :disabled="disabled" />
             </template>
             <div v-if="mode !== 'remove'" class="duration">
                 <span>{{ t(creating ? 'notes.defaultDuration' : 'notes.duration') }}</span>

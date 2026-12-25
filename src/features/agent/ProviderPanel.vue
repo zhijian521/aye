@@ -62,6 +62,8 @@ const newRow = (model = '', settings: ModelSettings = {}): ModelRow => ({
 const rowsFor = (item?: PortableProvider) =>
     item ? [item.model, ...(item.models ?? [])].map((id) => newRow(id, modelSettings(item, id))) : []
 const rows = ref<ModelRow[]>([])
+const preferredId = ref<number>()
+const preferred = computed(() => rows.value.find((row) => row.rowId === preferredId.value) ?? rows.value[0])
 const secret = ref('')
 const copied = ref(false)
 const selectedModels = ref(new Set<string>())
@@ -130,6 +132,7 @@ const dirty = computed(() => {
         form.value.name !== (saved?.name ?? '') ||
         (baseUrl.value || form.value.baseUrl) !== (saved?.baseUrl ?? '') ||
         rows.value.length !== original.length ||
+        preferred.value !== rows.value[0] ||
         rows.value.some((row, index) => {
             const id = original[index]
             const settings = saved && id ? modelSettings(saved, id) : {}
@@ -190,7 +193,7 @@ watch(
     { immediate: true },
 )
 watch(
-    [form, rows, secret],
+    [form, rows, secret, preferredId],
     () => {
         copied.value = false
         latency.value = undefined
@@ -248,6 +251,7 @@ async function removeRow(index: number) {
 function choose(item?: Service, selectedKey?: string) {
     editing.value = true
     serviceId.value = item?.id ?? ''
+    preferredId.value = undefined
     rows.value = rowsFor(item)
     secret.value = ''
     copied.value = false
@@ -277,12 +281,13 @@ function openEditor(item: Service) {
     void focusField(0)
 }
 
-function restoreCloud(item: PortableProvider) {
+function restoredCloud(updated: ProviderCatalog) {
+    if (updated.editId !== editId.value) return
+    catalog.value = updated
+    restore()
+    editing.value = false
     cloudOpen.value = false
-    choose()
-    form.value = { name: item.name, baseUrl: item.baseUrl }
-    rows.value = rowsFor(item)
-    void focusField(2)
+    void focusCardAction()
 }
 
 async function focusField(index: number) {
@@ -449,7 +454,8 @@ function draftFor(action: 'test' | 'models' | 'save'): ProviderDraft {
         alias: credentialAlias(),
     }
     if (action === 'models') return draft
-    const [first, ...additional] = rows.value
+    const first = preferred.value
+    const additional = rows.value.filter((row) => row !== first)
     draft.model = first.model.trim()
     draft.effort = first.effort
     draft.contextWindow = contextValue(first)
@@ -606,10 +612,8 @@ function chooseAndFocus() {
                     :aria-label="t('agent.providerModels')"
                 >
                     <li v-for="(model, index) in [item.model, ...(item.models ?? [])]" :key="model">
-                        <StatusBadge
-                            :tone="item.id === activeId && index === 0 ? 'success' : 'neutral'"
-                            :title="model"
-                            >{{ model }}</StatusBadge
+                        <StatusBadge :tone="index === 0 ? 'success' : 'neutral'" :title="model"
+                            >{{ model }}{{ index === 0 ? ' · ' + t('agent.default') : '' }}</StatusBadge
                         >
                     </li>
                 </ul>
@@ -674,7 +678,6 @@ function chooseAndFocus() {
                             </template>
                         </SectionHeader>
                         <p v-if="!rows.length">{{ t('agent.noConfiguredModels') }}</p>
-                        <p v-else>{{ t('agent.firstModelDefault') }}</p>
                         <div v-for="(row, index) in rows" :key="row.rowId" ref="modelRows" class="model-row">
                             <TextField
                                 v-model="row.model"
@@ -708,13 +711,29 @@ function chooseAndFocus() {
                                 inputmode="numeric"
                                 :error="!validContextWindow(contextValue(row)) ? t('agent.invalidContext') : undefined"
                             />
-                            <IconButton
-                                size="sm"
-                                :icon="ZhijianIcons.TrashIcon"
-                                :label="t('agent.removeModel', { number: index + 1 })"
-                                :disabled="locked"
-                                @click="removeRow(index)"
-                            />
+                            <div class="model-actions">
+                                <IconButton
+                                    size="sm"
+                                    :icon="ZhijianIcons.StarIcon"
+                                    :label="t('agent.preferModel', { model: row.model.trim() || index + 1 })"
+                                    v-tooltip="
+                                        row === preferred
+                                            ? t('agent.defaultModel')
+                                            : t('agent.preferModel', { model: row.model.trim() || index + 1 })
+                                    "
+                                    :aria-pressed="row === preferred"
+                                    :variant="row === preferred ? 'primary' : 'ghost'"
+                                    :disabled="locked"
+                                    @click="preferredId = row.rowId"
+                                />
+                                <IconButton
+                                    size="sm"
+                                    :icon="ZhijianIcons.TrashIcon"
+                                    :label="t('agent.removeModel', { number: index + 1 })"
+                                    :disabled="locked"
+                                    @click="removeRow(index)"
+                                />
+                            </div>
                         </div>
                     </section>
                     <div class="actions">
@@ -863,9 +882,11 @@ function chooseAndFocus() {
         <ProviderCloudDialog
             v-if="cloud && cloudOpen"
             :api="cloud"
+            :provider="provider"
+            :edit-id="editId"
+            @restored="restoredCloud"
             :services="services"
             @close="cloudOpen = false"
-            @restore="restoreCloud"
         />
         <ConfirmDialog
             v-if="confirming"
@@ -939,7 +960,9 @@ function chooseAndFocus() {
     align-items: start;
     gap: 8px;
 }
-.model-row > .icon-button {
+.model-actions {
+    display: flex;
+    gap: 4px;
     margin-block-start: 21px;
 }
 .credential-field {
@@ -967,7 +990,7 @@ function chooseAndFocus() {
     .model-row {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
-    .model-row > .icon-button {
+    .model-actions {
         justify-self: end;
     }
 }

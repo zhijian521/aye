@@ -355,7 +355,6 @@ test('feature-local files only select their own tests', () => {
         ['src/features/notes/NotesPage.vue', 'notes'],
         ['src/features/notes/NotePasswordForm.vue', 'notes.editor'],
         ['src/features/notes/note-prose.css', 'notes.editor'],
-        ['src/features/notes/NotePinField.vue', 'notes.editor'],
         ['src/features/fantasy-assistant/characters/CharacterProfileCard.vue', 'fantasy.characters'],
         ['src/features/fantasy-assistant/characters/CharacterMetricReading.vue', 'fantasy.characters'],
         ['tests/reminders.spec.ts', 'reminders'],
@@ -592,6 +591,10 @@ test('workbench pages select their direct browser consumers', () => {
         assert.deepEqual(plan.web, ['account', 'admin'])
         assert.equal(plan.server, true)
     }
+    assert.deepEqual(selectChecks(['src/shared/PinField.vue']).web, ['agent.provider', 'notes.editor'])
+    const cloud = selectChecks(['src-tauri/src/agent/provider/cloud.rs'])
+    assert.deepEqual(cloud.web, ['agent'])
+    assert.equal(cloud.windows && cloud.server, true)
     const adminApi = selectChecks(['server/src/modules/admin/routes.ts'])
     assert.deepEqual(adminApi.web, ['account', 'admin'])
     assert.equal(adminApi.server, true)

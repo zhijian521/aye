@@ -312,7 +312,7 @@ fn model_catalog_and_context_window_survive_reopen() {
         Err(Error::InvalidInput)
     ));
     settings.context_window = Some(32768);
-    assert_eq!(settings.settings_for("other").context_window, Some(32768));
+    assert_eq!(settings.settings_for("other").context_window, None);
     settings.model_settings.insert(
         "other".into(),
         ModelSettings {
@@ -383,7 +383,7 @@ fn model_catalog_and_context_window_survive_reopen() {
 }
 
 #[test]
-fn upgrades_single_provider_in_place_and_preserves_thread_binding() {
+fn renaming_provider_preserves_credential_and_matching_thread_binding() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("agent.sqlite3");
     let owner = "guest";
@@ -394,17 +394,13 @@ fn upgrades_single_provider_in_place_and_preserves_thread_binding() {
         "synthetic-old",
     )
     .unwrap();
-    let legacy = rusqlite::Connection::open(&path).unwrap();
-    legacy.execute_batch(store::SCHEMA).unwrap();
-    legacy.execute("INSERT INTO providers VALUES('guest','existing',7,'旧站','https://old.example/v1','model',?1,1)",[&old.credential_id]).unwrap();
-    legacy
-        .execute(
-            "INSERT INTO credentials VALUES('guest','existing',?1,'之前的密钥',?2)",
-            rusqlite::params![old.credential_id, old.sealed],
-        )
-        .unwrap();
-    drop(legacy);
     let mut db = store::open(&path).unwrap();
+    store::save(&mut db, owner, old.clone(), None, None).unwrap();
+    db.execute(
+        "UPDATE providers SET revision=7 WHERE owner=?1 AND id=?2",
+        rusqlite::params![owner, old.id],
+    )
+    .unwrap();
     use crate::agent::chat::upgrade_history;
     upgrade_history(&mut db, owner).unwrap();
     db.execute_batch(
@@ -425,7 +421,11 @@ fn upgrades_single_provider_in_place_and_preserves_thread_binding() {
         .unwrap();
     assert_eq!(
         routes,
-        [("matched".into(), old.credential_id.clone(), "model".into())]
+        [(
+            "matched".into(),
+            old.credential_id.clone(),
+            old.draft.model.clone()
+        )]
     );
     let mut current = store::load(&db, owner).unwrap().unwrap();
     assert_eq!(current.revision, 7);

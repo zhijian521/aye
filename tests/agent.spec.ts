@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { compactViewport, minimumViewport } from './fixtures/desktop-viewport'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import type { AgentEngineInfo } from '../src/contracts/agent-engine'
 import type { AgentMessage, ChatChange } from '../src/contracts/agent-chat'
@@ -2026,9 +2026,59 @@ test(
 )
 
 test(
-    'cloud provider snapshots are explicit and restore as an unbound local draft',
+    'each provider can choose a default model without mixing its settings',
+    { tag: ['@agent.provider', '@agent.model', '@agent.chat'] },
+    async ({ page }, info) => {
+        let saved: SavedProvider = {
+            ...current,
+            models: ['other'],
+            contextWindow: 32768,
+            effort: 'high',
+            modelSettings: { other: { effort: 'low', contextWindow: 8192 } },
+        }
+        await page.exposeFunction('providerRequest', (command: string, args: ProviderRequest) => {
+            if (command === 'open_agent_provider') return catalog('editor', saved)
+            if (command === 'save_agent_provider') {
+                expect(args.draft).toMatchObject({
+                    model: 'other',
+                    effort: 'low',
+                    contextWindow: 8192,
+                    models: [current.model],
+                    modelSettings: { [current.model]: { contextWindow: 32768, effort: 'high' } },
+                })
+                saved = { ...saved, ...args.draft, revision: 2 }
+                return {
+                    ...saved,
+                    catalog: { editId: 'editor', provider: saved, services: [{ ...service(saved), version: 2 }] },
+                }
+            }
+        })
+        await openAgent(page, async () => installed)
+        const panel = await openServices(page)
+        await editProvider(panel)
+        const star = panel.getByRole('button', { name: '将 other 设为默认模型' })
+        await expect(star).toHaveAttribute('aria-pressed', 'false')
+        await star.press('Enter')
+        await expect(star).toHaveAttribute('aria-pressed', 'true')
+        for (const width of [1000, 1440]) {
+            await page.setViewportSize({ width, height: width === 1000 ? 640 : 900 })
+            await star.scrollIntoViewIfNeeded()
+            expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+            await page.screenshot({ path: info.outputPath('default-model-' + width + '.png') })
+        }
+        await panel.getByRole('button', { name: '保存配置' }).click()
+        await expect(panel.locator('.model-tags li').first()).toContainText('other · 默认')
+        await page.getByRole('button', { name: 'Agent', exact: true }).click()
+        await newChat(page).click()
+        await expect(page.locator('.agent-chat .choice')).toContainText('other')
+        await expect(page.locator('.agent-chat .choice')).toContainText('低')
+    },
+)
+
+test(
+    'cloud provider snapshots require a six-digit PIN and confirm replacement',
     { tag: '@agent.provider' },
-    async ({ page }) => {
+    async ({ page }, info) => {
         const origin = 'https://aye.example'
         const user = { id: 'one', username: 'reader', nickname: '读者', role: 'member' }
         const remote = {
@@ -2036,6 +2086,7 @@ test(
             baseUrl: 'https://other.example/v1',
             model: 'remote-model',
             models: ['additional'],
+            keyBundle: 'v2.' + 'b'.repeat(84),
         }
         const local = { name: current.name, baseUrl: current.baseUrl, model: current.model }
         await page.addInitScript((origin) => {
@@ -2043,25 +2094,51 @@ test(
             localStorage.setItem('aye.account.session', JSON.stringify({ origin, protectedToken: [1, 2] }))
         }, origin)
         let writes = 0
+        const keyBundle = 'v2.' + 'a'.repeat(84)
+        const secured = { ...local, keyBundle }
+        const passphrase = '012345'
+        let restored = 0
         await page.exposeFunction(
             'providerRequest',
-            (command: string, args: ProviderRequest & { request: { body: unknown } }) => {
+            (
+                command: string,
+                args: ProviderRequest & {
+                    request: { body: unknown }
+                    password: string
+                    selections: ProviderSelection[]
+                    input: { draft: ProviderDraft; keyBundle: string; target: ProviderSelection }
+                },
+            ) => {
                 if (command === 'open_agent_provider')
                     return args.account ? catalog('account', current) : catalog('guest', null)
+                if (command === 'seal_agent_providers') {
+                    expect(args.editId).toBe('account')
+                    expect(args.password).toBe(passphrase)
+                    expect(args.selections).toEqual([{ id: current.id, version: 1, keyId: current.credentialId }])
+                    return [keyBundle]
+                }
+                if (command === 'restore_agent_provider') {
+                    expect(args.input.keyBundle).toBe(keyBundle)
+                    expect(args.input.target).toEqual({ id: current.id, version: 1, keyId: current.credentialId })
+                    expect(args.input.draft).toEqual({ ...local, alias: 'cloud' })
+                    if (args.password !== passphrase) throw Error('invalidKey')
+                    restored++
+                    return catalog('account', { ...current, credentialId: 'restored' })
+                }
                 if (command !== 'request_aye_account') return
                 if (args.request.operation === 'me') return { status: 200, data: { user } }
                 if (args.request.operation === 'readAgentProviders')
                     return { status: 200, data: { revision: 1, providers: [remote] } }
                 if (args.request.operation === 'updateAgentProviders') {
                     if (++writes === 1) {
-                        expect(args.request.body).toEqual({ revision: 1, providers: [local] })
+                        expect(args.request.body).toEqual({ revision: 1, providers: [secured] })
                         return {
                             status: 200,
                             data: { status: 'conflict', snapshot: { revision: 2, providers: [remote] } },
                         }
                     }
-                    expect(args.request.body).toEqual({ revision: 2, providers: [local] })
-                    return { status: 200, data: { status: 'saved', snapshot: { revision: 3, providers: [local] } } }
+                    expect(args.request.body).toEqual({ revision: 2, providers: [secured] })
+                    return { status: 200, data: { status: 'saved', snapshot: { revision: 3, providers: [secured] } } }
                 }
             },
         )
@@ -2100,22 +2177,55 @@ test(
         const cloud = page.getByRole('dialog', { name: '云端配置' })
         await expect(cloud).toContainText(remote.name)
         expect(writes).toBe(0)
-        const replace = cloud.getByRole('button', { name: '用本机配置替换云端' })
-        await replace.click()
-        await expect(cloud.getByRole('alert')).toContainText('已在其他设备上变化')
-        await replace.click()
+        await cloud.getByRole('button', { name: '恢复', exact: true }).click()
+        await expect(cloud.locator('.cell')).toHaveCount(6)
+        await expect(cloud.getByLabel('6 位数字口令')).toBeFocused()
+        await cloud.getByRole('button', { name: '取消' }).click()
+        const replace = cloud.getByRole('button', { name: '替换云端' })
+        const password = cloud.getByLabel('6 位数字口令', { exact: true })
+        const submit = cloud.getByRole('button', { name: '加密上传' })
+        for (let i = 0; i < 2; i++) {
+            await replace.click()
+            await expect(password).toBeFocused()
+            await expect(cloud.locator('.cell')).toHaveCount(12)
+            await password.fill('01a23')
+            await expect(password).toHaveValue('0123')
+            await expect(submit).toBeDisabled()
+            await password.fill(passphrase)
+            const repeat = cloud.getByLabel('确认口令')
+            await expect(repeat).toBeFocused()
+            await repeat.fill('012346')
+            await expect(cloud.getByRole('alert')).toContainText('两次口令不一致')
+            await expect(submit).toBeDisabled()
+            await repeat.fill(passphrase)
+            await page.screenshot({ path: info.outputPath(i ? 'pin-wide.png' : 'pin-small.png') })
+            await submit.click()
+            if (!i) {
+                await expect(cloud.getByRole('alert')).toContainText('云端配置已更新')
+                await page.setViewportSize({ width: 1440, height: 900 })
+            }
+        }
         await expect(cloud.getByRole('status')).toContainText('已保存到云端')
-        await cloud
-            .getByRole('listitem')
-            .filter({ hasText: local.name })
-            .getByRole('button', { name: '载入为新配置' })
-            .click()
+        await cloud.getByRole('button', { name: '恢复', exact: true }).click()
+        const confirm = cloud.getByRole('button', { name: '确认替换' })
+        await expect(cloud.locator('.cell')).toHaveCount(6)
+        await password.fill('012346')
+        await confirm.click()
+        await expect(cloud.getByRole('alert')).toContainText('恢复失败')
+        await expect(password).toHaveValue('')
+        expect(restored).toBe(0)
+        await expect(password).toBeFocused()
+        await password.evaluate((el) => {
+            const data = new DataTransfer()
+            data.setData('text/plain', '012 345')
+            el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+        })
+        await expect(password).toHaveValue(passphrase)
+        await page.screenshot({ path: info.outputPath('pin-restore.png') })
+        await password.press('Enter')
         await expect(cloud).toBeHidden()
-        await expect(panel.getByLabel('API 基础地址')).toHaveValue(local.baseUrl)
-        await expect(panel.getByLabel('模型 ID')).toHaveValue(current.model)
-        await expect(panel.getByLabel('API 密钥')).toBeFocused()
-        await expect(panel.getByLabel('API 密钥')).toHaveValue('')
-        await expect(panel.getByRole('button', { name: '保存配置' })).toBeDisabled()
+        expect(restored).toBe(1)
+        expect(writes).toBe(2)
         await expect(card).toContainText('正在使用')
     },
 )
@@ -2770,10 +2880,26 @@ test(
     },
 )
 
+async function expectTranscriptAlignment(log: Locator, message: Locator, composer: Locator) {
+    const edge = await log.evaluate((el) => {
+        const panel = el.closest('.workspace-page-content')!
+        return {
+            gap: panel.getBoundingClientRect().right - el.getBoundingClientRect().right,
+            overflow: el.scrollWidth - el.clientWidth,
+        }
+    })
+    expect(Math.abs(edge.gap)).toBeLessThan(1)
+    expect(edge.overflow).toBe(0)
+    const body = await message.boundingBox()
+    const dock = await composer.boundingBox()
+    expect(body!.x).toBeCloseTo(dock!.x, 0)
+    expect(body!.width).toBeCloseTo(dock!.width, 0)
+}
+
 test(
     'the transcript is the only page scroll area and uses a narrow scrollbar without arrows',
     { tag: ['@agent.layout', '@agent.chat', '@agent.composer'] },
-    async ({ page }) => {
+    async ({ page }, info) => {
         await page.emulateMedia({ reducedMotion: 'reduce' })
         const { chat, input } = await openLibrary(page)
         const pageRegion = page.getByRole('main').getByRole('region', { name: '对话', exact: true }).first()
@@ -2785,7 +2911,9 @@ test(
 
         for (const [width, height] of [
             [minimumViewport.width, minimumViewport.height],
-            [1440, 900],
+            [1200, 760],
+            [1280, 900],
+            [1920, 1080],
         ]) {
             await page.setViewportSize({ width, height })
             await expect.poll(() => log.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100)
@@ -2799,6 +2927,8 @@ test(
                 })),
             ).toEqual({ width: '6px', buttons: 'none', style: 'auto' })
 
+            await expectTranscriptAlignment(log, log.locator('.turn').first(), composer)
+            await page.screenshot({ path: info.outputPath('scroll-' + width + '.png') })
             const headerBox = await heading.boundingBox()
             const composerBox = await composer.boundingBox()
             await log.press('Home')
@@ -3293,7 +3423,7 @@ test(
 test(
     'project development opens directly, reports read lines and keeps drafts under narrow and wide reviews',
     { tag: ['@agent.project', '@agent.composer', '@agent.tools', '@agent.layout'] },
-    async ({ page }) => {
+    async ({ page }, info) => {
         const project = { id: 'demo', path: 'D:/Aye', serviceId: null }
         const history: ProjectWork[] = []
         await page.exposeFunction('providerRequest', (command: string, args: { input: WorkInput }) => {
@@ -3328,23 +3458,29 @@ test(
         const panel = page.locator('.project-work')
         await expect(panel.getByText(/sample-main/)).toBeVisible()
         await expect(panel.getByRole('button', { name: '开发功能' })).toHaveCount(0)
-        await panel.getByRole('button', { name: '审查变更' }).press('Enter')
-        await expect(panel.getByLabel('任务说明')).toBeFocused()
-        await panel.getByRole('button', { name: '退出只读分析' }).press('Enter')
-        await expect(panel.getByLabel('任务说明')).toHaveValue('')
-        await expect(panel.getByRole('button', { name: '项目开发' })).toHaveCount(0)
-        await expect(panel.locator('.project-engine')).toHaveCount(0)
-        expect(history).toHaveLength(0)
-        await panel.getByRole('button', { name: '了解项目' }).click()
-        await expect(panel).toContainText('本轮禁止写入')
-        await expect(panel.getByRole('button', { name: '请求批准' })).toHaveCount(0)
         const input = panel.getByLabel('任务说明')
+        await panel.getByRole('button', { name: '完全访问', exact: true }).click()
+        await page.getByRole('menuitemradio', { name: /^请求批准/ }).click()
+        await panel.getByRole('button', { name: '审查变更' }).press('Enter')
+        await expect(input).toBeFocused()
+        await expect(input).toHaveValue(/未提交的改动/)
+        await expect(panel.getByRole('button', { name: '请求批准' })).toBeEnabled()
+        await expect(panel.locator('.project-dock')).not.toContainText(/发送至|本轮禁止写入|只读分析/, {
+            useInnerText: true,
+        })
+        expect(history).toHaveLength(0)
+        await input.fill('检查保存逻辑')
         await input.press('Enter')
         await expect(page.getByRole('dialog')).toHaveCount(0)
         await expect(panel.getByText('src/task.ts:42-44')).toBeVisible()
-        expect(history[0]).toMatchObject({ access: 'read', paths: [], check: { type: 'written' } })
+        expect(history[0]).toMatchObject({
+            objective: '检查保存逻辑',
+            access: 'develop',
+            paths: [],
+            check: { type: 'written' },
+        })
         expect(history[0].permission).toBe('ask')
-        await expect(panel.getByRole('button', { name: '完全访问' })).toBeVisible()
+        await expect(panel.getByRole('button', { name: '请求批准' })).toBeVisible()
         const projectArea = page.locator('.project-area')
         await projectArea.evaluate((element) => {
             element.style.maxInlineSize = '720px'
@@ -3366,6 +3502,10 @@ test(
         await log.click()
         await expect(review).toBeInViewport()
         await expect(input).toBeInViewport()
+        const transcript = await panel.locator('.work-transcript').boundingBox()
+        const sidebar = await review.boundingBox()
+        expect(transcript!.x + transcript!.width).toBeCloseTo(sidebar!.x, 0)
+        await page.screenshot({ path: info.outputPath('review-wide.png') })
         await page.keyboard.press('Escape')
         await expect(log).toBeFocused()
     },
@@ -3416,6 +3556,11 @@ test(
         await dialog.getByRole('searchbox').fill('历史第53轮')
         await dialog.getByRole('button', { name: /起始标题/ }).click()
         await expect(page.locator('.work-receipt')).toHaveCount(100)
+        await expectTranscriptAlignment(
+            page.locator('.work-transcript'),
+            page.locator('.work-receipt').last(),
+            page.locator('.project-dock'),
+        )
         await expect(page.locator('.work-receipt').last()).toBeInViewport()
         await expect(agentSidebar(page).locator('[aria-current]')).toContainText('起始标题')
     },
@@ -3474,7 +3619,13 @@ for (const theme of ['default', 'carbon']) {
             await expect(page.getByRole('menuitemradio', { name: /^完全访问/ })).toHaveAttribute('aria-checked', 'true')
             await expect(page.getByRole('menuitemradio', { name: /^项目内自动/ })).toBeVisible()
             await page.keyboard.press('Escape')
-            await field.fill('读取下当前项目，为后续开发做准备。')
+            await panel.getByRole('button', { name: '了解项目' }).click()
+            await expect(field).toHaveValue(/项目用途/)
+            await expect(field).toBeFocused()
+            await expect(full).toBeEnabled()
+            await expect(panel.locator('.file-tags,.overview')).toHaveCount(0)
+            expect(tasks).toHaveLength(0)
+            await page.screenshot({ path: info.outputPath('prompt-' + theme + '.png') })
             await expect(panel.locator('.project-dock')).not.toContainText(/发送至|项目外文件|取消不会撤销/, {
                 useInnerText: true,
             })
@@ -3902,7 +4053,7 @@ test(
 )
 
 test(
-    'project overview previews paths, respects subprojects and exclusions, and retries locally',
+    'project shortcuts fill only the editable draft and failed reads retry without preselecting files',
     { tag: ['@agent.project', '@agent.composer', '@agent.tools'] },
     async ({ page }, info) => {
         const project = { id: 'demo', path: 'D:/项目/样例', serviceId: null }
@@ -3946,38 +4097,35 @@ test(
         await switchMode(page, '开发')
         const panel = page.locator('.project-work')
         const input = panel.getByLabel('任务说明')
-        const overview = panel.getByRole('checkbox', { name: '读取项目概览' })
-        await input.fill('不要读取当前项目')
-        await expect(overview).toHaveCount(0)
+        await input.fill('现有草稿')
         await expect(panel.getByRole('button', { name: '了解项目' })).toHaveCount(0)
         await input.clear()
-        await panel.getByRole('button', { name: '审查变更' }).click()
-        await input.fill('查看刚才的修改')
-        await panel.getByRole('button', { name: '退出只读分析' }).press('Enter')
-        await expect(input).toBeFocused()
-        await expect(input).toHaveValue('查看刚才的修改')
-        await input.clear()
+        await panel.getByRole('button', { name: '完全访问', exact: true }).click()
+        await page.getByRole('menuitemradio', { name: /^请求批准/ }).click()
         await panel.getByRole('button', { name: '了解项目' }).click()
-        await expect(overview).toHaveCount(0)
-        await expect(panel.getByRole('button', { name: '开始分析' })).toBeDisabled()
-        await panel.getByLabel('子项目').selectOption('前端')
-        await expect(panel.locator('.overview')).toContainText('models.example')
-        await expect(panel.locator('.overview-files')).not.toContainText('后端')
-        await panel.getByRole('checkbox', { name: '前端/package.json' }).press('Space')
-        await page.screenshot({ path: info.outputPath('overview-wide.png') })
+        await expect(input).toHaveValue(/项目用途/)
+        await expect(input).toBeFocused()
+        await expect(panel.locator('.overview, .file-tags, [role=checkbox]')).toHaveCount(0)
+        await expect(panel.getByLabel('子项目')).toHaveCount(0)
+        await expect(panel.getByRole('button', { name: '请求批准' })).toBeEnabled()
+        await expect(panel.locator('.project-dock')).not.toContainText(/发送至|本轮禁止写入|只读分析/, {
+            useInnerText: true,
+        })
+        expect(history).toHaveLength(0)
         await page.setViewportSize(minimumViewport)
         await page.keyboard.press('Escape')
-        await expect(input).toBeInViewport()
-        await expect(panel.getByRole('button', { name: '开始分析' })).toBeInViewport()
-        await page.screenshot({ path: info.outputPath('overview-small.png') })
+        await expect(panel.getByRole('button', { name: '生成修改计划' })).toBeEnabled()
+        await page.screenshot({ path: info.outputPath('prompt-small.png') })
         await input.press('Enter')
         await expect(panel.locator('.reading')).toContainText('README.md:1-12')
         await expect(panel.locator('.reading')).toContainText('文件不可读')
-        expect(history[0]).toMatchObject({ overview: ['README.md', '前端/src/main.ts'], access: 'read', paths: [] })
-        await panel.getByRole('button', { name: '重新准备概览' }).click()
+        expect(history[0]).toMatchObject({ permission: 'ask', access: 'develop', paths: [] })
+        expect(history[0].overview).toBeUndefined()
+        await panel.getByRole('button', { name: '只读重试' }).click()
         await expect(input).toBeFocused()
-        await expect(overview).toHaveCount(0)
-        await expect(panel.getByRole('checkbox', { name: '前端/package.json' })).not.toBeChecked()
+        await expect(input).toHaveValue(history[0].objective)
+        await expect(panel.getByRole('button', { name: '开始分析' })).toBeEnabled()
+        await expect(panel.locator('.overview, .file-tags')).toHaveCount(0)
         expect(history).toHaveLength(1)
     },
 )
@@ -4038,7 +4186,7 @@ test(
         await page.getByRole('menuitemradio', { name: /^项目内自动/ }).click()
         const enabled = panel.getByRole('button', { name: '项目内自动' })
         await expect(panel.getByText('允许自动读取')).toHaveCount(0)
-        await expect(panel.locator('.overview')).toContainText('models.example')
+        await expect(panel.locator('.overview')).toHaveCount(0)
         await expect(panel.getByRole('checkbox', { name: '读取项目概览' })).toHaveCount(0)
         await expect(enabled).toBeVisible()
         await input.fill('登录流程在哪里？')

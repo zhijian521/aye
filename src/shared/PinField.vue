@@ -4,6 +4,7 @@ import { onMounted, ref, useTemplateRef } from 'vue'
 const pin = defineModel<string>({ required: true })
 const props = defineProps<{ label: string; disabled: boolean; autofocus?: boolean }>()
 const field = useTemplateRef('field')
+defineExpose({ focus: () => field.value?.focus() })
 const cursor = ref(0)
 const end = ref(0)
 

@@ -95,7 +95,7 @@ export const moduleCatalog = [
     level: 4, files: ['habit-contract'], checks: ['web:habits'], consumers: ['account.sync'],
   }),
   notes('notes', '笔记', [''], '目录与标题联测首页，协议联测服务端。', { files: ['notes'], consumers: ['home-notes'] }),
-  notes('notes.editor', '笔记编辑与预览', ['MarkdownEditor.vue', 'note-prose.css', 'NotePasswordForm.vue', 'NotePinField.vue', 'use-note-editor.ts', 'live-markdown.ts', 'editor-phrases.ts'], '验证编辑、阅读和源码模式，检查正文排版、切页保存与恢复。'),
+  notes('notes.editor', '笔记编辑与预览', ['MarkdownEditor.vue', 'note-prose.css', 'NotePasswordForm.vue', '/src/shared/PinField.vue', 'use-note-editor.ts', 'live-markdown.ts', 'editor-phrases.ts'], '验证编辑、阅读和源码模式，检查正文排版、切页保存与恢复。'),
   notes('notes.tree', '文档树与路径', ['NotesLibrary.vue', 'NotesBreadcrumb.vue', 'NotesOutline.vue'], '检查目录移动、深层路径与选中项。', { files: ['note-catalog'] }),
   notes('notes.sync', '笔记存储与同步', ['NotesSyncDialog.vue', 'note-encryption.ts', 'note-protection.ts', 'notes-storage.ts', 'notes-sync.ts', 'notes-data.ts'], '确认多窗口覆盖保护、断网重试与退出登录。', {
     docs: ['docs/standards/local-first.md'], level: 4, consumers: ['home-notes', 'account.sync', 'account.service'], checks: ['web:notes', 'web:home-notes'],
@@ -119,7 +119,7 @@ export const moduleCatalog = [
   agent('agent.project', '工程开发', ['ProjectWorkPanel.vue', 'ProjectReview.vue', 'ProjectReading.vue', 'ProjectNative.vue', 'project-work.ts', 'project-files.ts', 'project-directory.ts', 'ReplyProgress.vue'], '检查目录、文件建议、审批、取消和回执。', { consumers: ['agent.sidebar', 'agent.composer'] }),
   agent('agent.tools', '工程工具与隔离验证', ['/src-tauri/src/agent/chat/engine/native.rs', '/src-tauri/src/agent/projects/work/overview.rs', '/src-tauri/src/agent/projects/work/runner.rs', '/src-tauri/src/agent/projects/work/runner/'], '在 Windows 验证文件边界、取消和隔离执行。', { checks: ['web:agent', 'windows'], consumers: ['agent.project'] }),
   agent('agent.permission', '工程审批', ['/src-tauri/src/agent/projects/work/permissions.rs'], '核对读写范围、逐次审批、拒绝与撤销。', { checks: ['web:agent', 'windows'], consumers: ['agent.project'] }),
-  agent('agent.provider', '供应商与云端快照', ['ProviderPanel.vue', 'ProviderCloudDialog.vue', 'provider-settings.ts'], '本机密钥与账号快照分开验证。云端接口联测服务端。', { consumers: ['agent.chat', 'agent.project', 'agent.assistant'] }),
+  agent('agent.provider', '供应商与云端快照', ['ProviderPanel.vue', 'ProviderCloudDialog.vue', '/src/shared/PinField.vue', 'provider-settings.ts', '/src-tauri/src/agent/provider/cloud.rs'], '核对默认模型、DPAPI、加密密钥恢复与账号隔离，云端接口联测服务端。', { consumers: ['agent.chat', 'agent.project', 'agent.assistant'] }),
   agent('agent.engine', '引擎选择与检测', ['AgentRouting.vue', 'project-engines.ts'], '切换后核对三种模式的下一轮。安装及进程变更在 Windows 验证。', { consumers: ['agent.chat', 'agent.project', 'agent.assistant'], checks: ['web:agent', 'windows'] }),
   agent('agent.storage', '本机会话与凭据存储', ['/src-tauri/src/agent/provider/store.rs', '/src-tauri/src/agent/chat/history.rs', '/src-tauri/src/agent/projects/work/history.rs'], '验证旧库迁移、历史恢复和所有者隔离。', {
     tags: ['agent.history', 'agent.provider'], checks: ['web:agent', 'windows'], consumers: ['agent.history', 'agent.provider'],

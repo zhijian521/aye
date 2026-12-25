@@ -10,9 +10,7 @@ export function useProjectFiles(props: {
     project?: AgentProject
     visible: boolean
 }) {
-    const catalog = ref<ProjectFile[]>([])
-    const files = computed(() => catalog.value.filter((file) => file.size <= 32768 || /\.wasm$/i.test(file.path)))
-    const overview = computed(() => overviewGroups(catalog.value))
+    const files = ref<ProjectFile[]>([])
     const pending = ref(false)
     const error = ref<ReturnType<typeof workError>>()
     const refresh = ref(0)
@@ -30,14 +28,14 @@ export function useProjectFiles(props: {
             cleanup(() => {
                 current = false
             })
-            catalog.value = []
+            files.value = []
             error.value = undefined
             pending.value = false
             if (!visible || !id) return
             pending.value = true
             try {
                 const list = await props.api.files(props.account, id)
-                if (current) catalog.value = list
+                if (current) files.value = list.filter((file) => file.size <= 32768 || /\.wasm$/i.test(file.path))
             } catch (reason) {
                 if (current) error.value = workError(reason)
             } finally {
@@ -47,7 +45,7 @@ export function useProjectFiles(props: {
         { immediate: true },
     )
 
-    return { files, overview, results, query, open, pending, error, reload: () => ++refresh.value }
+    return { files, results, query, open, pending, error, reload: () => ++refresh.value }
 }
 
 // Suggestions never grant permission to send a file. Skip ambiguous names.
@@ -71,27 +69,4 @@ export function namedFiles(files: ProjectFile[], objective: string) {
             return matches(relative) || (counts.get(name) === 1 && matches(name))
         })
         .map((file) => file.path)
-}
-
-function overviewGroups(files: ProjectFile[]) {
-    const groups = new Map<string, ProjectFile[]>()
-    for (const file of files) {
-        if (!file.hint) continue
-        const root = file.hint.root
-        if (!groups.has(root)) groups.set(root, [])
-        groups.get(root)!.push(file)
-    }
-    const main = groups.get('') ?? []
-    const nested = [...groups.keys()].filter(Boolean)
-    const manifests = nested.filter((root) => groups.get(root)?.some((item) => item.hint?.kind === 'manifest'))
-    const roots = main.some((item) => item.hint?.kind !== 'readme') ? [''] : manifests.length ? manifests : nested
-    const priority = { readme: 0, manifest: 1, entry: 2 }
-    function paths(root: string) {
-        const items = root ? [...main, ...(groups.get(root) ?? [])] : [...main]
-        return items
-            .sort((a, b) => priority[a.hint!.kind] - priority[b.hint!.kind])
-            .slice(0, 6)
-            .map((file) => file.path)
-    }
-    return { roots, paths }
 }

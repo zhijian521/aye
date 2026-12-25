@@ -21,6 +21,7 @@ const rules = [
         ['web:reminders', 'logic:reminders'],
     ],
     [/^tests\/reminders\.spec\.ts$/, ['web:reminders']],
+    [/^src\/shared\/PinField\.vue$/, ['web:notes.editor', 'web:agent.provider']],
     [/^src\/shared\/read-attachment\.ts$/, ['web:settings.pet', 'web:agent.composer', 'web:agent.chat', 'windows']],
     [
         /^(?:pet\.html$|src\/app\/pet\/|src\/(?:desktop|contracts)\/pet\.ts$|src-tauri\/(?:src\/pet\.rs|src\/pet\/.+\.rs|capabilities\/pet-window\.json)$)/,
@@ -194,6 +195,7 @@ const rules = [
     [/^src\/contracts\/notes\.ts$/, ['web:notes', 'web:home-notes', 'server', 'logic:notes.tree']],
     [/^src\/contracts\/bookmarks\.ts$/, ['web:bookmarks', 'server']],
     [/^src\/(?:contracts|desktop)\/agent-(?:chat|engine|projects|provider)\.ts$/, ['web:agent', 'windows']],
+    [/^src-tauri\/src\/agent\/provider\/cloud\.rs$/, ['web:agent', 'windows', 'server']],
     [/^src-tauri\/src\/agent(?:\.rs$|\/)/, ['web:agent', 'windows']],
     [/^src\/contracts\//, fullChecks],
     [/^(?:src\/desktop\/|src-tauri\/)/, ['web:full', 'windows']],

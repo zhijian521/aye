@@ -249,7 +249,7 @@ function resumeFollow() {
         <div
             v-show="state.turns.length"
             ref="log"
-            class="messages"
+            class="messages agent-transcript"
             role="log"
             :aria-label="t('agent.chat.messages')"
             aria-live="off"
@@ -460,13 +460,8 @@ p {
 .messages {
     /* Keep Markdown's absolutely positioned screen-reader status inside the transcript. */
     position: relative;
-    flex: 1 1 auto;
-    min-block-size: 0;
     margin-block-start: 14px;
-    padding: 12px 6px 4px 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-gutter: stable;
+    padding-block: 12px 4px;
     overflow-anchor: none;
 }
 .turn {

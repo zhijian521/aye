@@ -22,6 +22,8 @@ fn main() {
             "check_agent_engine",
             "choose_agent_engine",
             "open_agent_provider",
+            "seal_agent_providers",
+            "restore_agent_provider",
             "close_agent_provider",
             "enter_agent_key",
             "copy_agent_key",

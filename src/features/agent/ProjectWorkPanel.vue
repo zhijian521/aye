@@ -199,7 +199,7 @@ watch(
 <template>
     <div ref="area" class="project-area" :class="{ compact }">
         <div class="project-work agent-column" :class="{ hub: !selectedId }" :inert="compact && !!review">
-            <div ref="transcript" class="work-transcript">
+            <div ref="transcript" class="work-transcript" :class="{ 'agent-transcript': selectedId }">
                 <div v-if="project && !selectedId" class="project-intro">
                     <h2 class="project-name agent-greeting">
                         <ZhijianIcons.FolderOpenIcon class="zj-icon" aria-hidden="true" />
@@ -416,8 +416,10 @@ watch(
     display: flex;
     flex: 1;
     min-block-size: 0;
-    gap: var(--zj-space-lg);
     position: relative;
+}
+.project-area .review {
+    margin-inline-end: var(--workspace-page-padding);
 }
 .compact .project-work[inert] {
     visibility: hidden;
@@ -425,6 +427,7 @@ watch(
 .compact .review {
     position: absolute;
     inset: 0;
+    margin-inline-start: var(--workspace-page-padding);
     border: 0;
     padding: 0;
 }
@@ -441,14 +444,6 @@ watch(
 .project-work {
     gap: var(--zj-space-md);
 }
-.work-transcript {
-    flex: 1;
-    min-block-size: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding-inline-end: 6px;
-    scrollbar-gutter: stable;
-}
 .hub {
     overflow-y: auto;
     padding-block: var(--zj-space-md);
@@ -457,8 +452,6 @@ watch(
 .hub .work-transcript {
     flex: none;
     margin-block-start: auto;
-    padding: 0;
-    overflow: visible;
     text-align: center;
 }
 .hub .project-dock,

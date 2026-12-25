@@ -31,6 +31,12 @@ const provider = z
                 )
             }),
         model,
+        keyBundle: z
+            .string()
+            .min(65)
+            .max(262144)
+            .regex(/^v2\.[A-Za-z0-9_-]+$/)
+            .refine((value) => value.length % 4 !== 0),
         models: z.array(model).max(40).optional(),
         effort: effort.optional(),
         contextWindow: contextWindow.optional(),

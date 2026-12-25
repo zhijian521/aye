@@ -451,11 +451,12 @@ async function choose() {
     align-items: stretch;
     block-size: 100%;
     min-inline-size: 0;
-    max-inline-size: 88rem;
-    margin-inline: auto;
+    max-inline-size: none;
     gap: 0;
 }
 .agent-toolbar {
+    inline-size: min(100% - 2 * var(--workspace-page-padding), 88rem);
+    margin-inline: auto;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;

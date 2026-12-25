@@ -51,26 +51,31 @@ export function fingerprint(io = disk, env = process.env, node = process.version
     return hash.digest('hex')
 }
 
+function outputFingerprint(io) {
+    const { size, mtimeMs } = io.stat(output)
+    const hash = createHash('sha256').update(JSON.stringify([size, mtimeMs]))
+    for (const path of walk('dist', io)) {
+        hash.update(JSON.stringify(path))
+        hash.update(createHash('sha256').update(io.read(path)).digest())
+    }
+    return hash.digest('hex')
+}
+
 // Reuse is opt-in per task and still requires identical inputs and an untouched dist/.
 export function reusable(io = disk, env = process.env, node = process.version) {
-    if (env.AYE_REUSE_FRONTEND !== '1' || !io.exists(marker) || !io.exists(output)) return ''
-    let saved
+    if (env.AYE_REUSE_FRONTEND !== '1') return ''
     try {
-        saved = JSON.parse(io.read(marker))
+        if (!io.exists(marker) || !io.exists(output)) return ''
+        const saved = JSON.parse(io.read(marker))
+        if (saved.fingerprint !== fingerprint(io, env, node) || saved.output !== outputFingerprint(io)) return ''
+        return saved.fingerprint
     } catch {
         return ''
     }
-    const stats = io.stat(output)
-    const current = [stats.size, stats.mtimeMs].join(':')
-    return saved.output === current && saved.fingerprint === fingerprint(io, env, node) ? saved.fingerprint : ''
 }
 
 export function record(io = disk, env = process.env, node = process.version) {
-    const stats = io.stat(output)
-    io.write(
-        marker,
-        JSON.stringify({ fingerprint: fingerprint(io, env, node), output: [stats.size, stats.mtimeMs].join(':') }),
-    )
+    io.write(marker, JSON.stringify({ fingerprint: fingerprint(io, env, node), output: outputFingerprint(io) }))
 }
 
 function run(args) {

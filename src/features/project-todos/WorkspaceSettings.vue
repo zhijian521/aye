@@ -442,6 +442,7 @@ function restore() {
                                 <p v-else-if="info.time">{{ lastChecked(info.time) }}</p>
                                 <p v-else>{{ t('syncSettings.waiting') }}</p>
                             </template>
+                            <p v-if="syncExpanded && key === 'reminders'">{{ t('reminders.syncCompatibility') }}</p>
                         </div>
                         <IconButton
                             v-if="key === 'todos'"

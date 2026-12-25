@@ -249,9 +249,10 @@ const rules = [
     [/^tests\/fixtures\/|^(?:playwright\.config\.ts|vite\.config\.ts|index\.html)$/, ['web:full']],
 ]
 
+const escape = (value) => value.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&')
+
 export function playwrightGrep(modules) {
     const terms = new Set(['test-environment\\.spec\\.ts'])
-    const escape = (value) => value.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&')
     for (const id of modules) {
         const { files, tags } = selectors(id)
         for (const file of files) terms.add(escape(file + '.spec.ts'))
@@ -263,6 +264,15 @@ export function playwrightGrep(modules) {
 // 逻辑用例在模块选择之上只保留 @logic 标签，页面用例不会被选中。
 export function logicGrep(modules) {
     return '(?=.*\\s@logic(?=\\s|$))' + playwrightGrep(modules)
+}
+
+// 只排除同时满足逻辑阶段 testMatch 和 grep 的用例，开发模式仍沿用配置里的 grepInvert。
+export function browserGrep(web, logic = []) {
+    const include = web === 'full' ? '' : playwrightGrep(web)
+    if (!logic.length) return include
+    const files = logicSpecs.map((file) => escape(file + '.spec.ts')).join('|')
+    const registered = '(?=.*(?:^|\\s)(?:' + files + ')(?=\\s|$))'
+    return '^(?!' + registered + '.*' + logicGrep(logic) + ').*' + include
 }
 
 // Shared entries such as ChatAttachments belong to both the chat and composer.

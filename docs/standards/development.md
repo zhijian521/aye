@@ -109,7 +109,7 @@ npm run verify
 ### 功能改动与测试同步
 
 1. 新增功能、行为变更或修复缺陷时，同批新增或更新模块用例。纯规则优先单元测试，接口补契约和权限测试，交互用浏览器回归。纯文档、格式调整或行为不变的重构复用已有检查。
-   直接调用源码、不使用页面的用例加 `@logic` 标签，所在文件登记到注册表的 `logicSpecs`，开发时用 `npm run test:logic -- <模块 ID>` 运行。模块列入 `logicModules` 后，相关改动会先运行逻辑用例，再运行浏览器用例；规则测试会拦截未登记的文件。
+   直接调用源码、不使用页面的用例加 `@logic` 标签，所在文件登记到注册表的 `logicSpecs`，开发时用 `npm run test:logic -- <模块 ID>` 运行。模块列入 `logicModules` 后，相关改动会先运行逻辑用例，再运行浏览器用例。浏览器阶段只排除本次逻辑阶段已选中的用例，预览与执行使用相同的筛选条件。规则测试会拦截未登记的文件。
 2. 在[模块注册表](../../scripts/module-catalog.mjs)登记稳定 ID、入口、文档、相关模块和验收重点。`area` 下路径相对于本组目录，以 `/` 开头时从仓库根定位，目录以 `/` 结尾。登记整份测试用 `files`（省略 `.spec.ts`），混合测试用 `@模块ID` 标签。每份用例文件只由一个模块登记为整份，其他模块只用标签选择自己的用例，避免快测随文件变长而变慢。可多标，生产专用场景另加 `@production`。
 3. `test:module` 匹配完整文件名、完整标签及点号子项。旧的 `home-tasks`、`home-notes`、`todo-agenda` 保留独立选择。模块 `checks` 决定指定验证时的检查，默认运行本模块。`consumers` 用于人工复核，不自动递归执行。
 4. Git 路径先应用[跨模块规则](../../scripts/test-scopes.mjs)，其余按注册表最长匹配，多个同名入口合并。共享实现需在 `checks` 或路径规则中明确列出实际消费者。涉及存储的入口加 L4 标记和必要检查。维护[规则测试](../../tests/test-scopes.test.mjs)，运行 `npm run module:catalog:write` 更新目录。
@@ -180,7 +180,7 @@ npm run desktop:build -- -- --locked
 ```
 
 - [Tauri 配置](../../src-tauri/tauri.conf.json)在打包前再次校验 OCR 文件。默认生成 `src-tauri/target/release/aye.exe` 和同目录 `bundle/nsis/` 安装器。文件被占用时请使用者关闭对应实例，或设置独立 `CARGO_TARGET_DIR`，不强制结束现有应用。
-- `npm run verify` 通过后紧接着打包时，设置 `AYE_REUSE_FRONTEND=1` 再运行 `npm run desktop:build`。只有源码、资源、配置、环境变量、锁文件、工具链和现有 `dist/` 全部一致时才复用，见[前端构建脚本](../../scripts/frontend-build.mjs)。平时打包始终重新检查类型并构建，该记录不写入 `dist/`。
+- `npm run verify` 通过后紧接着打包时，设置 `AYE_REUSE_FRONTEND=1` 再运行 `npm run desktop:build`。只有源码、资源、配置、环境变量、锁文件、工具链和现有 `dist/` 全部一致时才复用。逐文件核对产物路径和内容，缺失、损坏、多出文件或读取失败时重新构建，见[前端构建脚本](../../scripts/frontend-build.mjs)。平时打包始终重新检查类型并构建，该记录不写入 `dist/`。
 - 验证启动窗口按工作区缩放和居中、1000 × 640 下限、标题栏拖动、双击、缩放、最小化、最大化、关闭与透明边缘；维护公告应在系统浏览器打开。账号联调用隔离配置，账本、备份、识别与跨页监听见[助手验收](../modules/fantasy.md#验收重点)。
 
 ## 发布约定

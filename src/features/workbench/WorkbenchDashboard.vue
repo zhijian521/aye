@@ -314,6 +314,7 @@ function editShortcuts() {
                             <span class="task-details item-meta">
                                 <ReminderTime
                                     :id="row.task.id"
+                                    :due-date="row.task.dueDate"
                                     :placeholder="row.task.completed || !reminders?.time('task', row.task.id)"
                                 />
                                 <span

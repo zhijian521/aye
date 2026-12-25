@@ -327,6 +327,7 @@ const hours = options(24),
     gap: 2px;
 }
 .picker-grid button {
+    inline-size: 100%;
     min-block-size: 28px;
     font-size: var(--zj-text-caption, 12px);
 }

@@ -3,7 +3,7 @@ import { appendFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
-import { jobOutputs, logicGrep, moduleTests, playwrightGrep, selectChecks, taskTypes } from './test-scopes.mjs'
+import { browserGrep, jobOutputs, logicGrep, moduleTests, selectChecks, taskTypes } from './test-scopes.mjs'
 import { typeChecks } from './typecheck.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -39,13 +39,14 @@ function npm(args, overrides) {
     run(process.execPath, [cli, ...args], overrides)
 }
 
-function playwright(modules, { list, production, count, logic, 'last-failed': lastFailed } = {}) {
+function playwright(modules, { list, production, count, logic, completedLogic, 'last-failed': lastFailed } = {}) {
     const args = ['node_modules/@playwright/test/cli.js', 'test']
     if (logic) {
         // 逻辑用例不启动开发服务，只保留模块内带 @logic 标签的条目。
         args.push('--config', 'playwright.logic.config.ts', '--grep', logicGrep(modules))
     } else {
-        if (modules !== 'full') args.push('--grep', playwrightGrep(modules))
+        const grep = browserGrep(modules, completedLogic)
+        if (grep) args.push('--grep', grep)
     }
     if (lastFailed) args.push('--last-failed')
     const env = { AYE_E2E_DEV: production ? '0' : '1' }
@@ -58,7 +59,8 @@ function playwright(modules, { list, production, count, logic, 'last-failed': la
         })
         const total = ({ suites = [], specs = [] }) =>
             suites.reduce((n, suite) => n + total(suite), 0) + specs.reduce((n, spec) => n + spec.tests.length, 0)
-        console.log(`浏览器用例去重后共 ${total(JSON.parse(json))} 项（${production ? '生产' : '开发'}模式）`)
+        const label = logic ? '逻辑用例' : `浏览器用例（${production ? '生产' : '开发'}模式）`
+        console.log(`${label}去重后共 ${total(JSON.parse(json))} 项`)
         return
     }
     if (list) args.push('--list')
@@ -164,8 +166,11 @@ function checkChanged({
     if (githubOutput) writeGitHubOutputs(plan)
     const { web, source, package: componentPackage, server, windows, logic } = plan
     const productionBrowser = production || web === 'full'
+    const runLogic = () => playwright(logic, { logic: true, list, count: dryRun && !list })
+    const runBrowser = () =>
+        playwright(web, { production: productionBrowser, completedLogic: logic, list, count: dryRun && !list })
     if (dryRun || list) {
-        if (!web.length) return
+        if (!web.length && !logic.length) return
         // CI computes the scope before npm ci. Never load the test suite in that job.
         if (
             githubOutput ||
@@ -173,20 +178,21 @@ function checkChanged({
         ) {
             console.log('范围预览未加载 Playwright，安装依赖后可用 --list 查看用例')
         } else {
-            stage('浏览器用例清单', () => playwright(web, { production: productionBrowser, list, count: !list }))
+            if (logic.length) stage('逻辑用例清单', runLogic)
+            if (web.length) stage('浏览器用例清单', runBrowser)
         }
         return
     }
 
     if (web === 'full' || source) npm(['run', 'check:source'])
-    if (logic.length) stage('逻辑用例', () => playwright(logic, { logic: true }))
+    if (logic.length) stage('逻辑用例', runLogic)
     if (web === 'full' || componentPackage) stage('组件包', () => npm(['run', 'test:package']))
     if (web.length) {
         if (productionBrowser)
             stage('隔离测试构建', () =>
                 run(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--mode', 'e2e']),
             )
-        stage('浏览器回归', () => playwright(web, { production: productionBrowser }))
+        stage('浏览器回归', runBrowser)
     }
     if (frontendOnly) return
     if (server) stage('服务端', () => npm(['--prefix', 'server', 'run', 'check'], { AYE_TEST_MYSQL: '0' }))

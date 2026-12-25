@@ -211,8 +211,6 @@ const reminderDateField = computed({
         if (form) form.reminderDate = !date || date === dateField.value ? '' : date
     },
 })
-/** 提醒实际所在的日期：单独设置过的日期，否则是待办日期。 */
-const reminderDay = computed(() => taskForm.value?.reminderDate || dateField.value)
 const taskLinkInput = computed({
     get: () => taskForm.value?.link ?? '',
     set: (link: string) => {
@@ -385,6 +383,13 @@ function revealInvalidField(event: Event) {
     showMore.value = true
 }
 
+function validReminder(day: string, time?: string) {
+    if (!time || (day && Date.parse(day + 'T' + time) > Date.now())) return true
+    showMore.value = true
+    editorError.value = t(day ? 'reminders.invalidDate' : 'reminders.pickDate')
+    return false
+}
+
 async function submitCapture(draft: CaptureDraft, title: string) {
     const { projectId } = draft
     const date = dateField.value
@@ -400,12 +405,7 @@ async function submitCapture(draft: CaptureDraft, title: string) {
         editorError.value = t('todos.invalidProject')
         return
     }
-    if (draft.reminder && (!reminderDay.value || Date.parse(reminderDay.value + 'T' + draft.reminder) <= Date.now())) {
-        // 提醒在「更多设置」里，出错时展开让人看到。
-        showMore.value = true
-        editorError.value = t(reminderDay.value ? 'reminders.invalidDate' : 'reminders.pickDate')
-        return
-    }
+    if (!validReminder(draft.reminderDate || date, draft.reminder)) return
     const link = draft.link.trim()
     if (link && !taskLink(link)) {
         showMore.value = true
@@ -463,6 +463,15 @@ function prepareTask(draft: TaskDraft, title: string, overwrite: boolean): Proje
     const fields = { title, description, date, checklist, link }
     const { merged, conflicts } = mergeTaskFields(draft.baseline, fields, editableTaskFields(latest))
     if (!reviewChanges(conflicts, [merged, draft.destinationProjectId], overwrite)) return
+    if (reminders && draft.reminder && (draft.reminder !== draft.prior || draft.reminderDate !== draft.priorDate)) {
+        // 用最新日期和时间校验。已删除或停用的提醒交给保存时的冲突处理。
+        const currentTime = reminders.time('task', draft.id)
+        if (!draft.prior || currentTime) {
+            const day = draft.reminderDate === draft.priorDate ? reminders.date('task', draft.id) : draft.reminderDate
+            const time = draft.reminder === draft.prior ? currentTime : draft.reminder
+            if (!validReminder(day || merged.date, time)) return
+        }
+    }
     return {
         ...editTaskCommand(draft.projectId, latest, merged.date || null, merged.checklist, merged.link || null),
         title: merged.title,
@@ -510,16 +519,6 @@ async function submitEditor(overwrite = false) {
     if (!draft || props.busy || archivedEditor.value) return
     const title = draft.title.trim()
     if (!title) return
-    if (
-        (draft.type === 'capture' || draft.type === 'task') &&
-        draft.reminder &&
-        (draft.type === 'capture' || draft.reminder !== draft.prior || draft.reminderDate !== draft.priorDate) &&
-        (!reminderDay.value || Date.parse(reminderDay.value + 'T' + draft.reminder) <= Date.now())
-    ) {
-        showMore.value = true
-        editorError.value = t(reminderDay.value ? 'reminders.invalidDate' : 'reminders.pickDate')
-        return
-    }
     if (draft.type === 'capture') {
         await submitCapture(draft, title)
         return
@@ -556,7 +555,14 @@ async function submitEditor(overwrite = false) {
         (draft.reminder !== draft.prior || draft.reminderDate !== draft.priorDate)
     ) {
         try {
-            await reminders.link('task', draft.id, draft.reminder || '', draft.prior, draft.reminderDate)
+            await reminders.link(
+                'task',
+                draft.id,
+                draft.reminder || '',
+                draft.prior,
+                draft.reminderDate,
+                draft.priorDate,
+            )
         } catch {
             reminders.reportFailure()
         }

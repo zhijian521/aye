@@ -2,6 +2,7 @@
     "reminders.pet": "Reminders appear beside your desktop cat.",
     "reminders.date": "Date",
     "reminders.title": "Alarms & reminders",
+    "reminders.syncCompatibility": "Before syncing a separate reminder date for a task, update Aye on all devices to a version that supports it.",
     "reminders.invalid": "Invalid reminders or more than 500 rules.",
     "reminders.readFailed": "Could not load reminders. Try again.",
     "reminders.writeFailed": "Could not save your reminder. Try again.",

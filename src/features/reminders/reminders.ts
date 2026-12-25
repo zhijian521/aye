@@ -27,7 +27,7 @@ interface Options {
         replace: (before: LegacyAlarm[], after: LegacyAlarm[]) => Promise<void>
         now: Ref<number>
         /** 语音播报只有这一个开关，闹钟提醒和助手设置共用。 */
-        ready: Promise<unknown>
+        inheritVoice: () => Promise<void>
         voiceEnabled: Readonly<Ref<boolean>>
         setVoice: (enabled: boolean) => boolean
     }
@@ -63,18 +63,29 @@ function oldRule(a: LegacyAlarm): ReminderRule {
         start: a.at,
     }
 }
+const preferencesKey = 'aye.reminders.device.v1'
+function readPreferences() {
+    try {
+        return JSON.parse(localStorage.getItem(preferencesKey) || '{}') ?? {}
+    } catch (error) {
+        if (error instanceof SyntaxError) return {}
+        throw error
+    }
+}
 function initialPreferences() {
     try {
-        const saved = JSON.parse(localStorage.getItem('aye.reminders.device.v1') || '{}')
-        return { enabled: saved.enabled !== false, voice: saved.voice === true, system: saved.system !== false }
+        const saved = readPreferences()
+        return { enabled: saved.enabled !== false, system: saved.system !== false, voice: saved.voice }
     } catch {
-        return { enabled: true, voice: false, system: true }
+        return { enabled: true, system: true, voice: undefined }
     }
 }
 
 export function createReminders({ storage, sources, device, navigate, activity }: Options) {
     const { now } = device
-    const prefs = ref(initialPreferences())
+    const { voice: legacyVoice, ...initial } = initialPreferences()
+    const local = ref(initial)
+    const prefs = computed(() => ({ ...local.value, voice: device.voiceEnabled.value }))
     const editor = shallowRef<Editor>()
     const issue = ref('')
     const permissionError = ref('')
@@ -111,23 +122,35 @@ export function createReminders({ storage, sources, device, navigate, activity }
         return list.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity))
     })
     const next = computed(() => entries.value.find((x) => x.at !== undefined))
-    // 语音播报沿用助手设置里的开关；早期只在这里打开过的，第一次读取时并过去。
-    watch(device.voiceEnabled, (voice) => (prefs.value.voice = voice), { flush: 'sync' })
-    void device.ready.then(() => {
-        if (prefs.value.voice && !device.voiceEnabled.value) device.setVoice(true)
-        prefs.value.voice = device.voiceEnabled.value
-    })
+    // 写入共享开关成功后再清理旧字段。等待期间用户可能已修改其他设备设置。
+    async function migrateVoice() {
+        try {
+            if (typeof legacyVoice !== 'boolean') return
+            if (legacyVoice) await device.inheritVoice()
+            const latest = readPreferences()
+            if (latest.voice !== legacyVoice) return
+            delete latest.voice
+            localStorage.setItem(preferencesKey, JSON.stringify(latest))
+        } catch {
+            issue.value = t('reminders.writeFailed')
+        }
+    }
+    void migrateVoice()
     function preferences(change: Partial<typeof prefs.value>) {
         if (change.voice !== undefined && !device.setVoice(change.voice)) {
             issue.value = t('reminders.writeFailed')
             return
         }
         const { voice: _voice, ...rest } = change
-        const updated = { ...prefs.value, ...rest }
+        if (!Object.keys(rest).length) {
+            issue.value = ''
+            return
+        }
+        const updated = { ...local.value, ...rest }
         try {
-            const { voice: _voice, ...stored } = updated
-            localStorage.setItem('aye.reminders.device.v1', JSON.stringify(stored))
-            prefs.value = updated
+            const saved = readPreferences()
+            localStorage.setItem(preferencesKey, JSON.stringify({ ...saved, ...updated }))
+            local.value = updated
             issue.value = ''
             if (!updated.system) permissionError.value = ''
         } catch {
@@ -227,13 +250,31 @@ export function createReminders({ storage, sources, device, navigate, activity }
     }
 
     /** 待办提醒的 `date` 为空表示跟随待办日期；习惯提醒没有日期。 */
-    async function link(kind: 'task' | 'habit', target: string, time: string, prior = '', date = '') {
+    async function link(kind: 'task' | 'habit', target: string, time: string, prior = '', date = '', priorDate = '') {
         const existing = rules.value.find((r) => r.kind === kind && r.target === target)
-        if (existing?.enabled && existing.time === time && existing.date === date) return
-        if ((existing?.enabled ? existing.time : '') !== prior) throw new Error(t('syncSettings.listChanged'))
+        const current = existing?.enabled ? existing : undefined
         if (!time) {
-            if (existing) await remove({ rule: existing, name: '' })
+            if (!current) return
+            if (current.time !== prior || current.date !== priorDate) throw new Error(t('syncSettings.listChanged'))
+            await remove({ rule: current, name: '' })
             return
+        }
+        if (current?.time === time && current.date === date) return
+        // 新增、删除和停用涉及整条规则。只有双方都在修改原提醒时才能逐字段合并。
+        if (!!current !== !!prior) throw new Error(t('syncSettings.listChanged'))
+        if (current) {
+            const merge = (before: string, local: string, latest: string) => {
+                if (local === before) return latest
+                if (latest === before || latest === local) return local
+                throw new Error(t('syncSettings.listChanged'))
+            }
+            time = merge(prior, time, current.time)
+            date = merge(priorDate, date, current.date)
+            if (time === current.time && date === current.date) return
+        }
+        if (kind === 'task') {
+            const day = date || index.value.get('task:' + target)?.date
+            if (!day || !(Date.parse(day + 'T' + time) > Date.now())) throw new Error(t('reminders.invalidDate'))
         }
         await save(
             {

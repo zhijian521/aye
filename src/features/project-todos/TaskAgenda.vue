@@ -220,8 +220,8 @@ defineExpose({ focusTask })
                                 {{ task.title }}
                             </button>
                             <!-- 第二行：提醒时间在前，分类在后；收纳箱没有分类时只显示时间。 -->
-                            <span v-if="view !== 'inbox' || (!task.completed && task.dueDate)" class="agenda-detail">
-                                <ReminderTime v-if="!task.completed && task.dueDate" :id="task.id" />
+                            <span class="agenda-detail">
+                                <ReminderTime v-if="!task.completed" :id="task.id" :due-date="task.dueDate" />
                                 <template v-if="view !== 'inbox'"
                                     >{{ projectDisplayName(project)
                                     }}<template v-if="project.archived"> · {{ t('todos.archived') }}</template
@@ -364,6 +364,9 @@ defineExpose({ focusTask })
     align-items: center;
     flex-wrap: wrap;
     gap: 2px 6px;
+}
+.agenda-detail:empty {
+    display: none;
 }
 .agenda-meta {
     display: flex;

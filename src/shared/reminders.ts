@@ -16,7 +16,14 @@ export interface ReminderCommands {
     time(kind: ReminderSource['kind'], id: string): string
     /** 待办提醒单独设置的日期；为空表示跟随待办日期。习惯没有日期。 */
     date(kind: ReminderSource['kind'], id: string): string
-    link(kind: ReminderSource['kind'], id: string, time: string, prior?: string, date?: string): Promise<void>
+    link(
+        kind: ReminderSource['kind'],
+        id: string,
+        time: string,
+        prior?: string,
+        date?: string,
+        priorDate?: string,
+    ): Promise<void>
     create(date?: string): void
     daily(date: string): { id: string; name: string; time: string }[]
     manage(id?: string): void

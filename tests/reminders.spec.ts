@@ -120,7 +120,7 @@ test(
         await expect(capture).toBeHidden()
         expect((await rules())[0]).toMatchObject({ kind: 'task', time: '09:30', date: '2027-05-03' })
         // 提醒不在待办当天：时间标签前标出日期。
-        await expect(tasks.locator('.reminder-time:not(.is-empty)')).toHaveText(/5\/3\s*09:30$/)
+        await expect(tasks.locator('.reminder-time:not(.is-empty)')).toHaveText('5/3 09:30')
 
         // 提醒页按提醒日期显示；「移到明天」同时改待办日期，提醒回到跟随待办日期。
         await nav(page, '闹钟提醒').click()
@@ -144,6 +144,114 @@ test(
         await expect(editor.getByLabel('提醒时间', { exact: true })).toHaveValue('10:00')
         await expect(editor.getByLabel('日期', { exact: true })).toHaveValue('2027-05-02')
         await expect(editor.locator('.reminder-time')).toBeVisible()
+    },
+)
+
+test(
+    'a task without a due date shows its independent reminder in the inbox and project',
+    { tag: ['@reminders', '@todo-agenda', '@todos.board'] },
+    async ({ page }) => {
+        await page.goto('/')
+        await page
+            .getByRole('region', { name: '今天待办' })
+            .getByRole('button', { name: '新增待办' })
+            .first()
+            .press('Enter')
+        const form = page.getByRole('dialog', { name: '新增待办' })
+        const title = form.getByLabel('任务标题')
+        await title.fill('寄样品')
+        await form.getByLabel('待办日期', { exact: true }).fill('')
+        await form.locator('.task-more summary').press('Enter')
+        await form.getByLabel('提醒时间', { exact: true }).fill('09:30')
+        await form.getByLabel('日期', { exact: true }).fill('2027-05-03')
+        await title.press('Control+Enter')
+        await expect(form).toBeHidden()
+        await nav(page, '待办清单').click()
+        const view = (name: string) => page.getByRole('radio', { name, exact: true }).press('Space')
+        await view('待办')
+        const card = page.locator('.agenda-card').filter({ hasText: '寄样品' })
+        await expect(card.locator('.reminder-time')).toHaveText('5/3 09:30')
+        await view('项目')
+        await page.getByRole('button', { name: '新增项目', exact: true }).first().press('Enter')
+        const name = page.getByRole('dialog').getByLabel('项目名称')
+        await name.fill('日常')
+        await name.press('Enter')
+        await expect(name).toBeHidden()
+        await view('待办')
+        await card.locator('.agenda-title').press('Enter')
+        const edit = page.getByRole('dialog', { name: '修改待办' })
+        await edit.getByLabel('所属项目').selectOption({ label: '日常' })
+        await edit.getByRole('button', { name: '保存', exact: true }).press('Enter')
+        await expect(edit).toBeHidden()
+        await view('项目')
+        await expect(page.locator('.task-row .reminder-time')).toHaveText('5/3 09:30')
+        await nav(page, '闹钟提醒').click()
+        await expect(center(page).getByRole('article').filter({ hasText: '寄样品' }).locator('time')).toHaveAttribute(
+            'datetime',
+            '2027-05-03T01:30:00.000Z',
+        )
+    },
+)
+
+test(
+    'task edits merge different reminder fields and preserve concurrent changes on conflict',
+    { tag: ['@reminders', '@todo-agenda'] },
+    async ({ page }) => {
+        await page.goto('/')
+        await addTodayTask(page, '交报告', '18:00')
+        await nav(page, '待办清单').click()
+        await page.getByRole('radio', { name: '待办', exact: true }).press('Space')
+        const card = page.locator('.agenda-card').filter({ hasText: '交报告' })
+        const editor = page.getByRole('dialog', { name: '修改待办' })
+        const day = editor.getByLabel('日期', { exact: true })
+        const time = editor.getByLabel('提醒时间', { exact: true })
+        const tag = card.locator('.reminder-time')
+        async function update(change: Partial<ReminderRule> | null, expected: string) {
+            await card.locator('.agenda-title').press('Enter')
+            await expect(editor).toBeVisible()
+            await page.evaluate((change) => {
+                const key = 'aye.workbench.reminders.v1'
+                const copy = JSON.parse(localStorage.getItem(key)!)
+                if (change) Object.assign(copy.rules[0], change)
+                else copy.rules = []
+                localStorage.setItem(key, JSON.stringify(copy))
+                window.dispatchEvent(new StorageEvent('storage', { key }))
+            }, change)
+            if (expected) await expect(tag).toHaveText(expected)
+            else await expect(tag).toHaveCount(0)
+        }
+        async function save(expected: string) {
+            await editor.getByRole('button', { name: '保存', exact: true }).press('Enter')
+            await expect(editor).toBeHidden()
+            if (expected) await expect(tag).toHaveText(expected)
+            else await expect(tag).toHaveCount(0)
+        }
+        await update({ date: '2027-05-03' }, '5/3 18:00')
+        // 本机现在是 5 月 1 日中午。10:00 在旧日期已过，在新日期仍有效。
+        await time.fill('10:00')
+        await save('5/3 10:00')
+        await update({ time: '09:30' }, '5/3 09:30')
+        await day.fill('2027-05-04')
+        await save('5/4 09:30')
+        await update({ date: '2027-05-05' }, '5/5 09:30')
+        await day.fill('2027-05-06')
+        await save('5/5 09:30')
+        await expect(page.getByText(/内容已保存，但提醒未保存/).first()).toBeVisible()
+        await update({ date: '2027-05-07' }, '5/7 09:30')
+        await editor.getByRole('button', { name: '取消提醒' }).press('Enter')
+        await save('5/7 09:30')
+        await update({ enabled: false }, '')
+        await time.fill('10:00')
+        await save('')
+        await page.reload()
+        await nav(page, '待办清单').click()
+        await page.getByRole('radio', { name: '待办', exact: true }).press('Space')
+        await update({ enabled: true }, '5/7 09:30')
+        await save('5/7 09:30')
+        await update(null, '')
+        await day.fill('2027-05-08')
+        await save('')
+        await expect(card.locator('.agenda-detail')).toBeHidden()
     },
 )
 
@@ -651,6 +759,11 @@ test(
         }
         async function logout() {
             await page.getByRole('button', { name: '我的账号：alice' }).first().click()
+            const sync = page.getByRole('region', { name: '数据与同步' })
+            const hint = sync.getByText(/同步单独设置的待办提醒日期/)
+            await expect(hint).toBeHidden()
+            await sync.getByRole('button', { name: '同步设置' }).press('Enter')
+            await expect(hint).toBeVisible()
             await page.getByRole('button', { name: '退出登录' }).click()
             await expect(page.getByText('未登录', { exact: true })).toBeVisible()
             await page.getByRole('button', { name: '工作台', exact: true }).press('Enter')
@@ -687,6 +800,82 @@ test(
         await login('bob')
         await expect(center(page)).toContainText('暂无提醒')
         expect(writes).toHaveLength(1)
+    },
+)
+
+test(
+    'voice migration retries after a failed write without losing local preferences',
+    { tag: ['@reminders', '@fantasy.alarm'] },
+    async ({ page }) => {
+        await page.addInitScript(() => {
+            if (sessionStorage.getItem('retry')) return
+            sessionStorage.setItem('retry', '1')
+            localStorage.setItem(
+                'aye.reminders.device.v1',
+                JSON.stringify({ enabled: false, voice: true, system: false }),
+            )
+            const write = Storage.prototype.setItem
+            Storage.prototype.setItem = function (key, value) {
+                if (key === 'aye.fantasy.alarm-voice.v1')
+                    throw new DOMException('Storage is full', 'QuotaExceededError')
+                write.call(this, key, value)
+            }
+        })
+        const prefs = () => page.evaluate(() => JSON.parse(localStorage.getItem('aye.reminders.device.v1')!))
+        await page.goto('/')
+        await nav(page, '闹钟提醒').click()
+        await expect(center(page).getByRole('alert')).toContainText('提醒保存失败')
+        await page.getByRole('button', { name: '关闭闹钟提醒' }).press('Enter')
+        await page.getByRole('button', { name: '本机提醒设置' }).press('Enter')
+        const settings = page.getByRole('dialog', { name: '本机提醒设置' })
+        await expect(settings.getByRole('switch', { name: '语音播报' })).not.toBeChecked()
+        await settings.getByRole('switch', { name: '在这台设备上提醒' }).press('Space')
+        expect(await prefs()).toEqual({ enabled: true, system: false, voice: true })
+        await page.reload()
+        await nav(page, '闹钟提醒').click()
+        await page.getByRole('button', { name: '本机提醒设置' }).click()
+        await expect(settings.getByRole('switch', { name: '语音播报' })).toBeChecked()
+        expect(await prefs()).toEqual({ enabled: true, system: false })
+    },
+)
+
+test(
+    'legacy voice is inherited once and respects a subsequent explicit off setting',
+    { tag: ['@reminders', '@fantasy.alarm'] },
+    async ({ page }) => {
+        await page.goto('/')
+        const seed = () =>
+            page.evaluate(() =>
+                localStorage.setItem(
+                    'aye.reminders.device.v1',
+                    JSON.stringify({ voice: true, enabled: true, system: false }),
+                ),
+            )
+        await seed()
+        await page.reload()
+        await rail(page).getByRole('button', { name: '梦幻助手', exact: true }).click()
+        await page
+            .getByRole('navigation', { name: '梦幻助手二级导航' })
+            .getByRole('button', { name: '助手设置', exact: true })
+            .click()
+        const voice = page
+            .getByRole('region', { name: '助手设置', exact: true })
+            .getByRole('switch', { name: '语音播报' })
+        await expect(voice).toBeChecked()
+        const prefs = () => page.evaluate(() => JSON.parse(localStorage.getItem('aye.reminders.device.v1')!))
+        expect(await prefs()).toEqual({ enabled: true, system: false })
+        await voice.press('Space')
+        await expect(voice).not.toBeChecked()
+        for (const stale of [false, true]) {
+            if (stale) await seed()
+            await page.reload()
+            await nav(page, '闹钟提醒').click()
+            await page.getByRole('button', { name: '本机提醒设置' }).click()
+            await expect(
+                page.getByRole('dialog', { name: '本机提醒设置' }).getByRole('switch', { name: '语音播报' }),
+            ).not.toBeChecked()
+            expect(await prefs()).toEqual({ enabled: true, system: false })
+        }
     },
 )
 

@@ -2,6 +2,7 @@
     "reminders.pet": "桌面黑猫已开启，提醒将在猫猫旁显示。",
     "reminders.date": "日期",
     "reminders.title": "闹钟提醒",
+    "reminders.syncCompatibility": "若要同步单独设置的待办提醒日期，请先将所有设备上的 Aye 升级到支持此功能的版本。",
     "reminders.invalid": "提醒数据无效，最多保存 500 条。",
     "reminders.readFailed": "无法读取提醒，请重新加载。",
     "reminders.writeFailed": "提醒保存失败，请重试。",

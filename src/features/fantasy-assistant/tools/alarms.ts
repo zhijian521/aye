@@ -200,6 +200,14 @@ export function createAlarms(workspace?: Workspace) {
         return persist(next)
     }
 
+    async function inheritVoice() {
+        await ready
+        if (readDevice(alarmVoiceKey) !== null) return
+        if (restorePending) throw new Error('storage-unavailable')
+        await writeDevice(alarmVoiceKey, 'true')
+        voiceEnabled.value = readDevice(alarmVoiceKey) === 'true'
+    }
+
     function setVoice(enabled: boolean) {
         if (restorePending) return false
         try {
@@ -234,6 +242,7 @@ export function createAlarms(workspace?: Workspace) {
         error,
         save,
         voiceEnabled,
+        inheritVoice,
         setVoice,
         restorePreferences,
         voicePreview: () => speakAssistantText('梦幻助手闹钟语音已开启。'),

@@ -1164,6 +1164,13 @@ test(
         await expect(dateGrid.getByRole('row')).toHaveCount(6)
         await expect(dateGrid.getByRole('gridcell', { name: /2026年12月5日.*星期六/ })).toBeVisible()
         await expect(calendar.locator('[data-value="2026-12-05"]')).toBeFocused()
+        // 单位数和两位数日期都要占满各自的格子，选中背景和点击范围不能随数字宽度变化。
+        const dateButtons = dateGrid.getByRole('button')
+        expect(
+            await dateButtons.evaluateAll((buttons) =>
+                buttons.every((button) => button.clientWidth === button.parentElement!.clientWidth),
+            ),
+        ).toBe(true)
         await page.keyboard.press('ArrowRight')
         await page.keyboard.press('Enter')
         await expect(day).toHaveValue('2026-12-07')

@@ -10,6 +10,7 @@ import { unformatted } from '../scripts/format.mjs'
 import { fingerprint, record, reusable } from '../scripts/frontend-build.mjs'
 import { checkFiles, styleProblems } from '../scripts/style-check.mjs'
 import {
+    browserGrep,
     jobOutputs,
     logicGrep,
     moduleById,
@@ -925,12 +926,14 @@ test('the formal frontend build is reused only on request with identical inputs 
                 'package-lock.json',
                 '.env.example',
                 'dist/index.html',
+                'dist/pet.html',
+                'dist/assets/app.js',
                 ...['vite', '@vitejs/plugin-vue', 'vue', 'typescript', 'vue-tsc'].map(
                     (name) => 'node_modules/' + name + '/package.json',
                 ),
             ].map((path) => [path, path]),
         )
-        const directories = new Set(['src', 'src/app', 'public', 'public/game'])
+        const directories = new Set(['src', 'src/app', 'public', 'public/game', 'dist', 'dist/assets'])
         const inside = (path, name) =>
             name.startsWith(path === '.' ? '' : path + '/') &&
             !name.slice(path === '.' ? 0 : path.length + 1).includes('/')
@@ -993,6 +996,26 @@ test('the formal frontend build is reused only on request with identical inputs 
     assert.ok(build(rebuilt))
     rebuilt.output.mtimeMs += 1
     assert.equal(reusable(rebuilt, request), '', 'dist changed by another build')
+    for (const path of ['dist/index.html', 'dist/pet.html', 'dist/assets/app.js']) {
+        const io = create()
+        assert.ok(build(io))
+        io.files.set(path, path.toUpperCase())
+        assert.equal(reusable(io, request), '', 'same-size change to ' + path)
+        io.files.delete(path)
+        assert.equal(reusable(io, request), '', 'missing ' + path)
+    }
+    const extra = create()
+    assert.ok(build(extra))
+    extra.files.set('dist/assets/stale.js', 'stale')
+    assert.equal(reusable(extra, request), '', 'unexpected output')
+    const unreadable = create()
+    assert.ok(build(unreadable))
+    const read = unreadable.read
+    unreadable.read = (path) => {
+        if (path === 'dist/assets/app.js') throw new Error('unavailable')
+        return read(path)
+    }
+    assert.equal(reusable(unreadable, request), '', 'unreadable output')
     const corrupted = create()
     assert.ok(build(corrupted))
     corrupted.files.set('node_modules/.cache/aye/frontend-build.json', '{')
@@ -1088,6 +1111,13 @@ test('logic tests run without a browser and stay registered with their modules',
     }
     const catalog = browserCatalog('1')
     const rows = catalog.filter((row) => new RegExp(logicGrep(['fantasy.goals'])).test(row.title))
+    for (const web of ['full', ['fantasy.goals', 'calendar.dates']]) {
+        const selected = new RegExp(browserGrep(web))
+        const remaining = new RegExp(browserGrep(web, ['fantasy.goals']))
+        for (const row of catalog)
+            assert.equal(remaining.test(row.title), selected.test(row.title) && !rows.includes(row), row.title)
+        assert.ok(remaining.test('other.spec.ts unregistered @logic @fantasy.goals'))
+    }
     assert.equal(rows.length, 4)
     assert.ok(rows.every((row) => row.file === 'goals.spec.ts' && row.tags.includes('logic')))
     assert.equal(catalog.filter((row) => new RegExp(logicGrep(['calendar.dates'])).test(row.title)).length, 6)

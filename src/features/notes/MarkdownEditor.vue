@@ -173,6 +173,9 @@ defineExpose({ focus: () => editor?.focus(), jump })
     background: var(--note-code);
     font: 400 var(--md-code-size) / var(--md-code-leading) var(--md-mono);
 }
+.markdown-editor :deep(.cm-markdown-code:is(.md-plain-text, .cm-markdown-fence)) {
+    font-family: var(--md-font);
+}
 .markdown-editor :deep(.cm-markdown-fence) {
     color: var(--md-link);
 }

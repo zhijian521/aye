@@ -858,7 +858,4 @@ import 'zhijian-ui/style.css'</code></pre>
     font-size: var(--zj-text-caption, 12px);
     overflow-x: auto;
 }
-.component-import pre code {
-    font-family: Consolas, monospace;
-}
 </style>

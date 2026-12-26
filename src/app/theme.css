@@ -7,6 +7,18 @@
     --zj-scrollbar-thumb: color-mix(in srgb, var(--zj-muted, var(--aye-muted, #323635)) 50%, transparent);
 }
 
+.zhijian-ui {
+    --zj-code-font: 'Cascadia Mono', Consolas, Menlo, 'Liberation Mono', var(--zj-font);
+}
+
+/* Avoid the browser's default monospace CJK fallback for labels and preformatted text. */
+.zhijian-ui :where(code, kbd, samp) {
+    font-family: inherit;
+}
+.zhijian-ui :where(pre) {
+    font-family: var(--zj-code-font);
+}
+
 /* WebView2's standard scrollbar properties override custom bars and can restore arrow buttons. */
 @supports selector(::-webkit-scrollbar) {
     :root {

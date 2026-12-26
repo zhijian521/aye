@@ -35,7 +35,8 @@ const languages = [
 
 export function codeLanguage(info: string) {
     const name = info.trim().split(/\s+/, 1)[0].toLowerCase()
-    return { name, language: LanguageDescription.matchLanguageName(languages, name, false) }
+    const plainText = !name || ['txt', 'text', 'plain', 'plaintext'].includes(name)
+    return { name, plainText, language: LanguageDescription.matchLanguageName(languages, name, false) }
 }
 
 export const codeHighlighting = tagHighlighter([

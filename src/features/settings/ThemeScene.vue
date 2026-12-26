@@ -247,9 +247,8 @@ pre {
     border-inline-start: 3px solid var(--zj-focus);
 }
 pre {
-    font:
-        400 var(--zj-text-control)/1.6 Consolas,
-        monospace;
+    font-size: var(--zj-text-control);
+    line-height: 1.6;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }

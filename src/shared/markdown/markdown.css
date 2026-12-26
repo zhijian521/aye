@@ -1,6 +1,6 @@
 .markdown-theme {
     --md-font: var(--zj-reading-font, var(--zj-font, system-ui, sans-serif));
-    --md-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    --md-mono: var(--zj-code-font, var(--md-font));
     --md-ink: var(--zj-ink, CanvasText);
     --md-muted: var(--zj-muted, CanvasText);
     --md-rule: var(--zj-border, GrayText);
@@ -146,7 +146,7 @@
     padding: 0.08em 0.3em;
     border-radius: 3px;
     background: var(--md-surface);
-    font-family: var(--md-mono);
+    font-family: inherit;
     font-size: 0.9em;
 }
 
@@ -237,6 +237,9 @@
 }
 .md-code-block code {
     font: inherit;
+}
+.md-code-block pre.md-plain-text {
+    font-family: var(--md-font);
 }
 .markdown-document :is(a, button, [tabindex]):focus-visible,
 .markdown-theme .md-table-scroll:focus-visible {

@@ -275,6 +275,7 @@ test(
             '段落带有 `inline` 代码。',
             '> 引用正文',
             `\`\`\`js\n${code}\`\`\``,
+            '```txt\n工作台 Aye 记事\n```',
             ['| ' + cells.join(' | ') + ' |', '| ' + cells.map(() => '---:').join(' | ') + ' |'].join('\n'),
             '```py\nreturn True\n```',
             '```custom\n未知语言\n```',
@@ -282,6 +283,11 @@ test(
         await edit(page, source)
         const liveKeyword = editor(page).locator('.md-keyword').getByText('const', { exact: true })
         await expect(liveKeyword).toBeVisible()
+        const readingFont = await editor(page).evaluate((el) => getComputedStyle(el).fontFamily)
+        expect(readingFont).toContain('Zhijian Rounded SC')
+        await expect(editor(page).getByText('工作台 Aye 记事')).toHaveCSS('font-family', readingFont)
+        await expect(editor(page).locator('.cm-markdown-inline-code')).toHaveCSS('font-family', readingFont)
+        await expect(liveKeyword).toHaveCSS('font-family', /Consolas.*Zhijian Rounded SC/)
         const lightKeyword = await liveKeyword.evaluate((element) => getComputedStyle(element).color)
         const liveTable = editor(page).getByRole('region', { name: '表格内容', exact: true })
         const editTable = editor(page).getByRole('button', { name: '编辑表格' })
@@ -297,11 +303,14 @@ test(
         const sourceToggle = notes(page).getByRole('button', { name: '源码', exact: true })
         await sourceToggle.press('Enter')
         await expect(editor(page)).toContainText('```js')
+        await expect(editor(page)).toHaveCSS('font-family', /Consolas.*Zhijian Rounded SC/)
         await expect(liveKeyword).toHaveCSS('color', lightKeyword)
 
         await notes(page).getByRole('button', { name: '阅读模式', exact: true }).click()
         const reader = notes(page).getByRole('region', { name: 'Markdown 阅读' })
         const previewCode = reader.getByRole('region', { name: 'JavaScript', exact: true })
+        await expect(reader.getByRole('region', { name: 'txt' }).locator('code')).toHaveCSS('font-family', readingFont)
+        await expect(reader.getByText('inline', { exact: true })).toHaveCSS('font-family', readingFont)
         const previewKeyword = previewCode.getByText('const', { exact: true })
         await expect(previewKeyword).toHaveCSS('color', lightKeyword)
         const python = reader.getByRole('region', { name: 'Python', exact: true })

@@ -82,14 +82,15 @@ function renderCode(source: string, info: string, { code }: RenderOptions = {}) 
     const text = escape(source)
     if (!code) return `<pre><code>${text}</code></pre>\n`
 
-    const { name, language } = codeLanguage(info)
+    const { name, language, plainText } = codeLanguage(info)
+    const textClass = plainText ? ' class="md-plain-text"' : ''
     const label = escape(language?.name ?? (name || code.plainText))
     const languageAttribute = language ? ` data-markdown-language="${escape(language.name)}"` : ''
     return (
         `<div class="md-code-block"><div class="md-code-toolbar"><span class="md-code-language">${label}</span>` +
         `<button type="button" class="md-copy" data-markdown-copy aria-label="${escape(code.copy)}">` +
         `<span>${escape(code.copy)}</span><span>${escape(code.copied)}</span><span>${escape(code.copyFailed)}</span></button></div>` +
-        `<pre tabindex="0" role="region" aria-label="${label}"><code${languageAttribute}>${text}</code></pre></div>\n`
+        `<pre${textClass} tabindex="0" role="region" aria-label="${label}"><code${languageAttribute}>${text}</code></pre></div>\n`
     )
 }
 

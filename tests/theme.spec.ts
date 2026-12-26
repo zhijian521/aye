@@ -843,6 +843,7 @@ test(
         const editor = page.locator('dialog.appearance')
         const preview = editor.locator('.scene')
         const field = editor.getByRole('textbox', { name: '十六进制色值' })
+        await expect(field).toHaveCSS('font-family', /Nunito Variable.*Zhijian Rounded SC/)
         await expect(editor.locator('.scale button')).toHaveCount(11)
         const shade = editor.getByRole('slider', { name: '明暗微调' })
         const original = await field.inputValue()

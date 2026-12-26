@@ -58,9 +58,8 @@ const icons = computed(() =>
     block-size: 23px;
 }
 .icon-grid code {
-    font:
-        400 11px/1.4 Consolas,
-        monospace;
+    font-size: var(--zj-text-fine);
+    line-height: 1.4;
     overflow-wrap: anywhere;
 }
 .icon-label {

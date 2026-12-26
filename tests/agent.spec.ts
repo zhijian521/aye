@@ -3481,7 +3481,7 @@ test(
         await expect(panel.locator('.answer p').first()).toHaveCSS('font-size', '18px')
         await expect(panel.locator('.answer p').first()).toHaveCSS('line-height', '36px')
         await expect(panel.locator('.answer p').first()).toHaveCSS('font-family', /SimSun/)
-        await expect(panel.locator('.answer pre')).toHaveCSS('font-family', /monospace/)
+        await expect(panel.locator('.answer pre')).toHaveCSS('font-family', /Consolas.*Zhijian Rounded SC/)
         await expect(panel.locator('.answer img,.answer b')).toHaveCount(0)
         await panel.getByRole('link', { name: '文档' }).click()
         expect(await page.evaluate(() => Reflect.get(window, 'openedLink'))).toBe('https://docs.example/')

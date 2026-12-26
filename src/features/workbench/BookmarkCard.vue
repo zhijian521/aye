@@ -555,7 +555,6 @@ watch(
     background: var(--zj-select-menu);
     box-shadow: var(--zj-popup-shadow);
     box-sizing: border-box;
-    font-family: var(--zj-font, Nunito, 'Microsoft YaHei', sans-serif);
 }
 .bookmark-context-menu button {
     display: flex;

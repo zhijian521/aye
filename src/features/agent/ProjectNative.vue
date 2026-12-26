@@ -348,11 +348,9 @@ code {
 }
 code,
 pre {
-    font-family: 'Cascadia Mono', Consolas, var(--zj-font, system-ui), monospace;
     font-size: var(--zj-text-control);
 }
 .path {
-    font-family: inherit;
     color: var(--zj-ink);
     user-select: text;
 }

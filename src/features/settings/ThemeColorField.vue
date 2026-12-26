@@ -83,12 +83,11 @@ input[type='color'] {
 }
 .hex {
     flex: 1;
-    min-width: 8ch;
-    width: 8ch;
+    min-width: 5.5em;
+    width: 5.5em;
     padding: 3px 0;
-    font:
-        400 var(--zj-text-control) Consolas,
-        monospace;
+    font-size: var(--zj-text-control);
+    font-variant-numeric: tabular-nums;
     background: transparent;
     border: none;
 }

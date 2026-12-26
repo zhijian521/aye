@@ -5,6 +5,7 @@ import type { EditorState, Range } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType } from '@codemirror/view'
 import type { DecorationSet } from '@codemirror/view'
 
+import { codeLanguage } from '../../shared/markdown/highlighting'
 import { renderMarkdown } from '../../shared/markdown/render'
 import { maxBodyBytes } from './notes-data'
 
@@ -27,6 +28,7 @@ const quoteLine = Decoration.line({ class: 'cm-markdown-quote' })
 const quoteStart = Decoration.line({ class: 'cm-quote-start' })
 const quoteEnd = Decoration.line({ class: 'cm-quote-end' })
 const codeLine = Decoration.line({ class: 'cm-markdown-code' })
+const plainTextLine = Decoration.line({ class: 'cm-markdown-code md-plain-text' })
 const fenceLine = Decoration.line({ class: 'cm-markdown-fence' })
 const codeStart = Decoration.line({ class: 'cm-markdown-code-start' })
 const codeEnd = Decoration.line({ class: 'cm-markdown-code-end' })
@@ -158,7 +160,9 @@ function decorations(state: EditorState, focused: boolean): DecorationSet {
                 }
             }
             if (name === 'FencedCode' || name === 'CodeBlock') {
-                styleLines('code', codeLine, from, to)
+                const info = node.getChild('CodeInfo')
+                const { plainText } = codeLanguage(info ? doc.sliceString(info.from, info.to) : '')
+                styleLines('code', plainText ? plainTextLine : codeLine, from, to)
                 styleLines('code-start', codeStart, from, from)
                 styleLines('code-end', codeEnd, to, to)
             }

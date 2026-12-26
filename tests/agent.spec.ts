@@ -4774,6 +4774,15 @@ async function openWorkbenchTools(page: Page) {
             get board() {
                 return board
             },
+            get bookmarks() {
+                return modules.get('bookmarks')?.data
+            },
+            get reminders() {
+                return modules.get('reminders')?.data
+            },
+            seedNotes(data: unknown) {
+                modules.set('notes', { version: 1, data })
+            },
             seedHabits(data: unknown) {
                 modules.set('habits', { version: 1, data })
             },
@@ -4879,6 +4888,161 @@ test(
 )
 
 const taskData = (title: string) => ({ title, projectId: null, dueDate: '2026-12-21' })
+const listTasks = { query: null, projectId: null, from: null, to: null, status: 'all', offset: 0 }
+const weeklyAlarm = { title: '晨练', date: null, time: '07:30', repeat: 'weekly', weekdays: [1, 2, 3, 4, 5] }
+
+test(
+    'workbench lists all tasks, links reminders and combines calendar entries',
+    { tag: ['@agent.assistant', '@agent.permission', '@todos', '@calendar', '@reminders'] },
+    async ({ page }, info) => {
+        await page.clock.setFixedTime(new Date(2026, 11, 14, 12))
+        const { ask, call, result, card, finish, permission } = await openWorkbenchTools(page)
+        await permission.selectOption('auto')
+        await ask('查待办，安排提醒')
+        await call('add', 'create_tasks', { tasks: [taskData('周会')] }, false)
+        const { id: taskId, projectId } = (await result('add')).items[0]
+        await call('undated', 'create_tasks', { tasks: [{ ...taskData('待定'), dueDate: null }] }, false)
+        const undated = (await result('undated')).items[0]
+        await call(
+            'independent',
+            'set_task_reminder',
+            { taskId: undated.id, projectId, date: '2026-12-20', time: '11:00' },
+            false,
+        )
+        expect((await result('independent')).items[0].local).toBe('saved')
+        await call('all', 'list_tasks', listTasks, false)
+        expect((await result('all')).data.total).toBe(2)
+        await call('filter', 'list_tasks', { ...listTasks, query: '周', projectId, status: 'open' }, false)
+        expect((await result('filter')).data.items).toEqual([expect.objectContaining({ id: taskId, title: '周会' })])
+        await call('link', 'set_task_reminder', { taskId, projectId, date: null, time: '09:00' }, false)
+        expect((await result('link')).items[0]).toMatchObject({ local: 'saved', date: '2026-12-21', schedule: '09:00' })
+        await finish()
+        await permission.selectOption('ask')
+        await ask('每周一到周五早上七点半晨练，帮我看下周一的日程')
+        await call('weekly', 'create_alarm', weeklyAlarm)
+        await expect(card).toContainText('07:30')
+        await expect(card).toContainText('周五')
+        await page.setViewportSize({ width: 1280, height: 900 })
+        await page.screenshot({ path: info.outputPath('weekly.png') })
+        await card.getByText('确认', { exact: true }).click()
+        expect((await result('weekly')).items[0].local).toBe('saved')
+        await call('rules', 'list_reminders', { kind: 'all', offset: 0 }, false)
+        expect((await result('rules')).data.items).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ kind: 'alarm', nextLocal: '2026-12-15 07:30' }),
+                expect.objectContaining({ kind: 'task', nextLocal: '2026-12-21 09:00' }),
+            ]),
+        )
+        await call('agenda', 'calendar', { from: '2026-12-20', to: '2026-12-21', offset: 0 }, false)
+        expect((await result('agenda')).data.items).toEqual([
+            { kind: 'taskReminder', title: '待定', date: '2026-12-20', time: '11:00' },
+            expect.objectContaining({ kind: 'task', title: '周会', reminder: '2026-12-21 09:00' }),
+            { kind: 'reminder', date: '2026-12-21', title: '晨练', time: '07:30' },
+        ])
+        await call('past', 'create_alarm', { ...weeklyAlarm, repeat: 'once', weekdays: [], date: '2026-12-14' })
+        expect((await result('past')).error).toBe('invalidOrUnavailable')
+        await call('stale', 'set_task_reminder', { taskId, projectId, date: null, time: '10:00' })
+        await expect(card).toContainText('10:00')
+        await page.evaluate(() => (Reflect.get(window, 'fixture').board.projects[0].tasks[0].title = '变更中'))
+        await card.getByText('确认', { exact: true }).click()
+        expect((await result('stale')).items[0].local).toBe('conflict')
+        await finish()
+        await ask('再添加一次')
+        await call('duplicateAlarm', 'create_alarm', weeklyAlarm)
+        await card.getByText('确认', { exact: true }).click()
+        expect((await result('duplicateAlarm')).items[0].local).toBe('exists')
+        expect(await page.evaluate(() => Reflect.get(window, 'fixture').reminders.rules)).toHaveLength(3)
+        await finish()
+    },
+)
+
+test(
+    'workbench bookmark approvals, private URL parts, duplicates and read-only mode',
+    { tag: ['@agent.assistant', '@agent.permission', '@bookmarks', '@reminders'] },
+    async ({ page }, info) => {
+        await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'carbon'))
+        const { ask, call, result, card, finish, permission } = await openWorkbenchTools(page)
+        const bookmark = { title: '参考文档', url: 'https://example.org/private?q=' + 'x'.repeat(100) + '#demo' }
+        await permission.selectOption('read')
+        await ask('只做查询')
+        for (const [name, args] of [
+            ['create_bookmark', bookmark],
+            ['create_alarm', weeklyAlarm],
+            ['set_task_reminder', {}],
+        ] as const) {
+            await call(name, name, args, false)
+            expect(await result(name)).toEqual({ error: 'readOnly' })
+        }
+        await finish()
+        await permission.selectOption('ask')
+        await ask('保存书签')
+        await call('bad', 'create_bookmark', { ...bookmark, url: 'https://user:pwd@example.org' })
+        expect((await result('bad')).error).toBe('invalidOrUnavailable')
+        await call('cancel', 'create_bookmark', { ...bookmark, url: 'https://example.net' })
+        await card.getByText('取消', { exact: true }).click()
+        expect(await result('cancel')).toEqual({ error: 'cancelled' })
+        await call('mark', 'create_bookmark', bookmark)
+        await page.setViewportSize(minimumViewport)
+        await expect(card).toContainText(bookmark.url)
+        expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+        await page.screenshot({ path: info.outputPath('bookmark.png') })
+        await card.getByText('确认', { exact: true }).press('Enter')
+        expect((await result('mark')).items).toEqual([{ title: bookmark.title, local: 'saved' }])
+        await call('search', 'list_bookmarks', { query: 'EXAMPLE', offset: 0 }, false)
+        expect((await result('search')).data).toEqual({
+            items: [{ title: '参考文档', site: 'example.org', folders: [] }],
+            total: 1,
+            nextOffset: null,
+        })
+        await finish()
+        await permission.selectOption('auto')
+        await ask('保存同一网址')
+        await call('again', 'create_bookmark', bookmark, false)
+        expect((await result('again')).items[0].local).toBe('exists')
+        expect(await page.evaluate(() => Reflect.get(window, 'fixture').bookmarks.bookmarks)).toEqual([
+            expect.objectContaining(bookmark),
+        ])
+        await finish()
+    },
+)
+
+test(
+    'workbench inventory follows offsets and detects task changes between pages',
+    { tag: ['@agent.assistant', '@todos'] },
+    async ({ page }) => {
+        const { ask, call, result, permission, finish } = await openWorkbenchTools(page)
+        await permission.selectOption('read')
+        await ask('列出所有任务')
+        await page.evaluate(() => {
+            Reflect.get(window, 'fixture').board.projects = [
+                {
+                    id: 'p',
+                    title: '项目',
+                    archived: false,
+                    tasks: Array.from({ length: 65 }, (_, i) => ({
+                        id: String(i),
+                        title: '事项' + i,
+                        completed: i === 64,
+                        dueDate: null,
+                        description: '不应发送',
+                    })),
+                },
+                { id: 'old', title: '归档', archived: true, tasks: [{ id: 'x' }] },
+            ]
+        })
+        await call('first', 'list_tasks', listTasks, false)
+        const first = (await result('first')).data
+        expect(first).toMatchObject({ total: 65, nextOffset: 64 })
+        expect(JSON.stringify(first)).not.toContain('不应发送')
+        await call('last', 'list_tasks', { ...listTasks, offset: first.nextOffset }, false)
+        expect((await result('last')).data).toMatchObject({ items: [{ title: '事项64' }], nextOffset: null })
+        await page.evaluate(() => Reflect.get(window, 'fixture').board.projects[0].tasks.pop())
+        await call('changed', 'list_tasks', { ...listTasks, offset: first.nextOffset }, false)
+        expect((await result('changed')).error).toBe('catalogChanged')
+        await finish()
+    },
+)
+
 test(
     'workbench approval cancels safely and recovers a lost receipt only once',
     { tag: ['@agent.assistant', '@agent.permission', '@todos', '@home-tasks', '@calendar'] },
@@ -5128,9 +5292,12 @@ test(
         const selected = tools.resolve(found.data!.items[0].reference)
         waiting = true
         const pending = tools.read(selected, 0)
+        const resumeRead = resume
+        const listing = tools.list(0)
         await workspace.select('copy')
+        resumeRead()
         resume()
-        await expect(pending).rejects.toThrow()
+        await Promise.all([expect(pending).rejects.toThrow(), expect(listing).rejects.toThrow()])
         expect(() => tools.resolve(found.data!.items[0].reference)).toThrow()
     },
 )
@@ -5187,6 +5354,78 @@ test(
 )
 
 test(
+    'workbench lists note titles across folders and pages without granting body access',
+    { tag: ['@agent.assistant', '@agent.permission', '@notes.editor', '@notes.sync'] },
+    async ({ page }) => {
+        const { permission, ask, call, result, finish, card } = await openWorkbenchTools(page)
+        await permission.selectOption('read')
+        await ask('查看所有笔记，给出文件夹和对应笔记的分类建议，不要修改')
+        const list = async (id: string, offset: number) => {
+            await call(id, 'list_notes', { offset }, false)
+            return result(id)
+        }
+        expect(await list('empty', 0)).toEqual({ data: { total: 0, nextOffset: null, items: [] } })
+        await page.evaluate(() => {
+            const base = { parentId: null, deletedAt: null, updatedAt: 1 }
+            const folder = { ...base, kind: 'folder', hash: null }
+            const entries = Array.from({ length: 42 }, (_, rank) => ({
+                ...base,
+                id: 'doc-' + rank,
+                kind: 'document',
+                hash: 'body',
+                rank,
+                title: rank < 2 ? '计划' : '笔记' + rank,
+                parentId: rank === 1 ? 'child' : null,
+            }))
+            Reflect.get(window, 'fixture').seedNotes({
+                library: {
+                    entries: [
+                        ...entries,
+                        { ...folder, id: 'root', title: '学习' },
+                        { ...folder, id: 'child', parentId: 'root', title: '项目' },
+                        { ...folder, id: 'trash', title: '回收站', deletedAt: 1 },
+                        { ...entries[0], id: 'gone', parentId: 'trash', title: '已删除' },
+                        { ...entries[0], id: 'missing', hash: 'missing', title: '未下载' },
+                    ],
+                },
+                drafts: [],
+                bodies: { body: '不应发送的正文' },
+            })
+        })
+        expect((await list('negative', -1)).error).toBe('invalidOffset')
+        const first = (await list('first', 0)).data
+        expect(first).toEqual({
+            total: 42,
+            nextOffset: 40,
+            items: Array.from({ length: 40 }, (_, rank) => ({
+                title: rank < 2 ? '计划' : '笔记' + rank,
+                folder: rank === 1 ? ['学习', '项目'] : [],
+            })),
+        })
+        expect(await list('last', first.nextOffset)).toEqual({
+            data: {
+                total: 42,
+                nextOffset: null,
+                items: [
+                    { title: '笔记40', folder: [] },
+                    { title: '笔记41', folder: [] },
+                ],
+            },
+        })
+        await call('no-ref', 'read_note', { reference: 'doc-1', offset: 0 })
+        expect((await result('no-ref')).error).toBe('invalidOrUnavailable')
+        await expect(card).toHaveCount(0)
+        await page.evaluate(() => Reflect.get(window, 'fixture').notes.drafts.push({ documentId: 'doc-2' }))
+        expect((await list('changed', 40)).error).toBe('catalogChanged')
+        expect((await list('restart', 0)).data.total).toBe(41)
+        await finish()
+        await ask('重新查看目录')
+        expect((await list('another-turn', 40)).error).toBe('invalidOffset')
+        await finish()
+    },
+)
+
+test(
     'workbench note references expire each turn and never share drafts, trash or protected notes',
     { tag: ['@agent.assistant', '@agent.permission', '@notes.editor', '@notes.sync'] },
     async ({ page }, info) => {
@@ -5215,6 +5454,10 @@ test(
         })
         await permission.selectOption('read')
         await ask('查找验收日志并读取正文')
+        await call('inventory', 'list_notes', { offset: 0 }, false)
+        expect(await result('inventory')).toEqual({
+            data: { items: [{ title: '验收日志', folder: [] }], total: 1, nextOffset: null },
+        })
         await call('search', 'search_notes', { query: '验收' }, false)
         const results = await result('search')
         expect(results).toEqual({

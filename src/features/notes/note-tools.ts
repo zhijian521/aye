@@ -1,7 +1,8 @@
+import { workbenchPage } from '../../shared/workbench-page'
 import type { NotesEntry } from '../../contracts/notes'
 import type { WorkItem } from '../../contracts/workbench-tools'
 import type { Workspace } from '../../shared/workspace'
-import { bodyHash, isActive, sameEntry } from './notes-data'
+import { bodyHash, compareNotes, isActive, sameEntry } from './notes-data'
 import { isEncrypted } from './note-encryption'
 import { writeEntry, type NotesData, type NotesDraft, type NotesLibrary } from './notes-storage'
 
@@ -35,6 +36,29 @@ export function createNoteTools(notes: NoteToolHost, valid: () => boolean) {
             return typeof body === 'string' && !isEncrypted(body)
         }
         return { entries, byId, ordinary, bodies: stored?.data.bodies }
+    }
+
+    // A listing never issues a reference that could authorize reading or appending.
+    const page = workbenchPage(40)
+    async function list(offset: unknown) {
+        if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0) return { error: 'invalidOffset' }
+        const { entries, byId, ordinary } = await snapshot()
+        if (!current()) return { error: 'revoked' }
+        const items = entries
+            .filter(ordinary)
+            .sort(compareNotes)
+            .map((entry) => {
+                const folder: string[] = []
+                let parent = entry.parentId
+                while (parent) {
+                    const node = byId.get(parent)
+                    if (node?.kind !== 'folder') throw new Error()
+                    folder.unshift(node.title)
+                    parent = node.parentId
+                }
+                return { title: entry.title, folder }
+            })
+        return page(offset, items)
     }
 
     async function search(query: unknown) {
@@ -136,5 +160,5 @@ export function createNoteTools(notes: NoteToolHost, valid: () => boolean) {
         }
         return { items: [item], projects: [], save }
     }
-    return { search, resolve, read, append }
+    return { list, search, resolve, read, append }
 }

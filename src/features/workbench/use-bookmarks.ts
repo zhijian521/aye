@@ -264,18 +264,21 @@ export function useBookmarks(
         await editList([change])
     }
 
-    async function importList(bookmarks: Bookmark[]) {
+    async function importList(bookmarks: Bookmark[], isCurrent?: () => boolean) {
         return editList(
             bookmarks.map((bookmark) => ({ type: 'add', bookmark })),
             true,
+            isCurrent,
         )
     }
 
-    async function editList(changes: BookmarkChange[], importing = false) {
+    async function editList(changes: BookmarkChange[], importing = false, isCurrent?: () => boolean) {
         const owner = listKey.value
         if (loading.value || !active) throw new Error(t('home.bookmarkWait'))
         let added = 0
         await changeCache(owner, (cache) => {
+            if (isCurrent && !isCurrent()) throw new Error(t('todos.sessionChanged'))
+            added = 0
             const bookmarks = applyChanges(cache.bookmarks, [...(cache.conflicts ?? []), ...cache.pending])
             const urls = new Set(importing ? bookmarks.map(bookmarkKey) : [])
             const accepted = changes.filter((change) => {

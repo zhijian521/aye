@@ -1,5 +1,5 @@
 export type ToolMode = 'read' | 'ask' | 'auto'
-export type ToolGrant = { lease: string; mode: ToolMode; today: string }
+export type ToolGrant = { lease: string; mode: ToolMode; today: string; time?: string }
 export type ToolCall = { id: string; name: string; args: Record<string, unknown>; review: boolean }
 export type ToolReply = (
     requestId: string,
@@ -13,6 +13,7 @@ export type ToolStatus =
     | 'approved'
     | 'cancelled'
     | 'saved'
+    | 'exists'
     | 'pending'
     | 'synced'
     | 'conflict'
@@ -22,13 +23,25 @@ export type ToolStatus =
     | 'syncConflict'
     | 'rejected'
 export type WorkItem = {
-    kind: 'external' | 'create' | 'complete' | 'reschedule' | 'note' | 'readNote' | 'append'
+    kind:
+        | 'external'
+        | 'create'
+        | 'complete'
+        | 'reschedule'
+        | 'note'
+        | 'readNote'
+        | 'append'
+        | 'bookmark'
+        | 'alarm'
+        | 'taskReminder'
     id: string
     operation: string
     title: string
     date: string
     projectId: string
     markdown?: string
+    detail?: string
+    remindersEnabled?: boolean
     included: boolean
     status: ToolStatus
 }

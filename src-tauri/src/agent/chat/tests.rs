@@ -357,8 +357,50 @@ fn local_workbench_tools() {
             request.extension = Some(grant);
             worker
         });
+        let calls = if external {
+            vec![("external", json!({}))]
+        } else {
+            vec![
+                ("today", json!({})),
+                (
+                    "create_tasks",
+                    json!({"tasks":[{"title":"整理需求","dueDate":"2026-12-21","projectId":null}]}),
+                ),
+                ("search_notes", json!({"query":"demo"})),
+                ("read_note", json!({"reference":"demo","offset":0})),
+                ("append_note", json!({"reference":"demo","markdown":"demo"})),
+                (
+                    "habit_stats",
+                    json!({"query":null,"from":"2026-12-01","to":"2026-12-25"}),
+                ),
+                ("list_notes", json!({"offset":0})),
+                (
+                    "list_tasks",
+                    json!({"query":null,"projectId":null,"from":null,"to":null,"status":"all","offset":0}),
+                ),
+                (
+                    "calendar",
+                    json!({"from":"2026-12-14","to":"2026-12-21","offset":0}),
+                ),
+                ("list_reminders", json!({"kind":"all","offset":0})),
+                (
+                    "set_task_reminder",
+                    json!({"projectId":"p","taskId":"t","date":null,"time":"08:00"}),
+                ),
+                (
+                    "create_alarm",
+                    json!({"title":"demo","date":null,"time":"08:30","repeat":"weekly","weekdays":[1,3]}),
+                ),
+                ("list_bookmarks", json!({"query":null,"offset":0})),
+                (
+                    "create_bookmark",
+                    json!({"title":"demo","url":"https://example.org/"}),
+                ),
+            ]
+        };
+        let order = calls.iter().map(|(name, _)| *name).collect::<Vec<_>>();
         let server = std::thread::spawn(move || {
-            for step in 0..if external { 2 } else { 7 } {
+            for step in 0..=calls.len() {
                 let (stream, _) = listener.accept().unwrap();
                 let mut reader = BufReader::new(stream);
                 let headers = reader
@@ -413,36 +455,15 @@ fn local_workbench_tools() {
                 send(
                     json!({"type":"response.created","response":{"id":resp,"created_at":0,"model":"demo","output":[]}}),
                 );
-                let order: &[&str] = if external {
-                    &["external"]
-                } else {
-                    &[
-                        "today",
-                        "create_tasks",
-                        "search_notes",
-                        "read_note",
-                        "append_note",
-                        "habit_stats",
-                    ]
-                };
-                let mut item = if step < order.len() {
-                    let name = names.iter().find(|n| n.ends_with(order[step])).unwrap();
+                let mut item = if step < calls.len() {
+                    let name = names.iter().find(|n| n.ends_with(calls[step].0)).unwrap();
                     json!({"id":format!("fc_{step}"),"type":"function_call","call_id":format!("call_{step}"),"name":name,"arguments":"","status":"in_progress"})
                 } else {
                     json!({"id":"msg_1","type":"message","role":"assistant","content":[],"status":"in_progress"})
                 };
                 send(json!({"type":"response.output_item.added","output_index":0,"item":item}));
-                if step < order.len() {
-                    let args = match step {
-                        0 => json!({}),
-                        1 => {
-                            json!({"tasks":[{"title":"整理需求","dueDate":"2026-12-21","projectId":null}]})
-                        }
-                        2 => json!({"query":"demo"}),
-                        3 => json!({"reference":"demo","offset":0}),
-                        4 => json!({"reference":"demo","markdown":"demo"}),
-                        _ => json!({"query":null,"from":"2026-12-01","to":"2026-12-25"}),
-                    };
+                if step < calls.len() {
+                    let args = &calls[step].1;
                     item["arguments"] = json!(args.to_string());
                     send(
                         json!({"type":"response.function_call_arguments.delta","output_index":0,"item_id":item["id"],"delta":item["arguments"]}),
@@ -480,7 +501,15 @@ fn local_workbench_tools() {
                 if let Some(call) = event.get("tool") {
                     let write = matches!(
                         call["name"].as_str(),
-                        Some("create_tasks" | "read_note" | "append_note" | "external")
+                        Some(
+                            "create_tasks"
+                                | "read_note"
+                                | "append_note"
+                                | "external"
+                                | "create_alarm"
+                                | "set_task_reminder"
+                                | "create_bookmark"
+                        )
                     );
                     assert_eq!(call["review"], write);
                     let token = call["id"].as_str().unwrap();
@@ -519,9 +548,7 @@ fn local_workbench_tools() {
                         generation,
                         |_| true,
                         None,
-                        Some(json!({"data":match call["name"].as_str().unwrap(){
-                            "today"=>"ok-1", "create_tasks"=>"ok-2", "search_notes"=>"ok-3", "read_note"=>"ok-4","append_note"=>"ok-5", "habit_stats"=>"ok-6", _=>unreachable!()
-                        }})),
+                        Some(json!({"data":format!("ok-{}",order.iter().position(|name|call["name"]==*name).unwrap()+1)})),
                     )
                     .unwrap();
                 }

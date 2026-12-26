@@ -211,8 +211,9 @@ export function createReminders({ storage, sources, device, navigate, activity }
         )
             throw new Error(t('syncSettings.listChanged'))
     }
-    async function save(rule: ReminderRule, original?: ReminderRule) {
+    async function save(rule: ReminderRule, original?: ReminderRule, check?: (rules: ReminderRule[]) => boolean) {
         await storage.write((copy) => {
+            if (check && !check(copy.rules)) return copy
             ensureCurrent(copy.rules, rule.id, original)
             return {
                 ...copy,
@@ -250,7 +251,15 @@ export function createReminders({ storage, sources, device, navigate, activity }
     }
 
     /** 待办提醒的 `date` 为空表示跟随待办日期；习惯提醒没有日期。 */
-    async function link(kind: 'task' | 'habit', target: string, time: string, prior = '', date = '', priorDate = '') {
+    async function link(
+        kind: 'task' | 'habit',
+        target: string,
+        time: string,
+        prior = '',
+        date = '',
+        priorDate = '',
+        check?: () => boolean,
+    ) {
         const existing = rules.value.find((r) => r.kind === kind && r.target === target)
         const current = existing?.enabled ? existing : undefined
         if (!time) {
@@ -292,6 +301,7 @@ export function createReminders({ storage, sources, device, navigate, activity }
                 zone: 'local',
             },
             existing,
+            check,
         )
     }
 
@@ -435,6 +445,7 @@ export function createReminders({ storage, sources, device, navigate, activity }
         permissionError,
         fired,
         tick,
+        link,
         save,
         remove,
         act,

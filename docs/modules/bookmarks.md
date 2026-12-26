@@ -1,5 +1,7 @@
 # 首页书签
 
+[工作台工具](../../src/features/workbench/bookmark-tools.ts)仅按标题、站点和文件夹分页查询，不返回网址路径、参数或片段。新增书签在审批卡展示完整地址，仅接受无账号密码的 HTTP(S) 地址。保存沿用本机导入去重与后台同步，不自动打开链接。
+
 | 维护入口 | 位置 |
 | --- | --- |
 | 卡片和操作 | [书签卡片](../../src/features/workbench/BookmarkCard.vue)负责交互和表单，与快捷入口共用[首页图标列表](../../src/features/workbench/HomeTileList.vue)和[拖动反馈](../../src/features/workbench/SortableHomeTile.vue)。[导入解析](../../src/features/workbench/bookmark-import.ts)将多层 HTML 文件夹平铺。 |

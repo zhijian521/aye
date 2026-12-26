@@ -180,7 +180,7 @@ pub(super) async fn generate(
         } else {
             workbench::instructions()
         };
-        input.as_array_mut().ok_or(Error::Protocol)?.insert(0,json!({"role":"developer","content":format!("{} Device date: {}",instructions,grant.today)}));
+        input.as_array_mut().ok_or(Error::Protocol)?.insert(0,json!({"role":"developer","content":format!("{} Device date: {} {}",instructions,grant.today,grant.time.as_deref().unwrap_or_default())}));
     }
     let (answer, meter) = {
         let sequence = AtomicU32::new(0);

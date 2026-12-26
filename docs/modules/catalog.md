@@ -87,7 +87,7 @@
 ## bookmarks.sync · 书签存储与同步
 
 - [docs/modules/bookmarks.md](bookmarks.md)
-- 入口 · [src/features/workbench/use-bookmarks.ts](../../src/features/workbench/use-bookmarks.ts)
+- 入口 · [src/features/workbench/use-bookmarks.ts](../../src/features/workbench/use-bookmarks.ts) · [src/features/workbench/bookmark-tools.ts](../../src/features/workbench/bookmark-tools.ts)
 - 快测 · `@bookmarks.sync` · `@bookmarks`
 - 指定模块验证 · `web:bookmarks`
 - 关联模块 · account.sync
@@ -267,10 +267,10 @@
 ## agent.assistant · 内置工作台会话
 
 - [docs/modules/agent.md#工作台工具](agent.md#工作台工具)
-- 入口 · [src/features/agent/chat.ts](../../src/features/agent/chat.ts) · [src/features/agent/workbench.ts](../../src/features/agent/workbench.ts) · [src/features/agent/WorkbenchReview.vue](../../src/features/agent/WorkbenchReview.vue) · [src/app/workbench-tools.ts](../../src/app/workbench-tools.ts) · [src/contracts/workbench-tools.ts](../../src/contracts/workbench-tools.ts) · [src-tauri/src/agent/chat/workbench.rs](../../src-tauri/src/agent/chat/workbench.rs)
+- 入口 · [src/features/agent/chat.ts](../../src/features/agent/chat.ts) · [src/features/agent/workbench.ts](../../src/features/agent/workbench.ts) · [src/features/agent/WorkbenchReview.vue](../../src/features/agent/WorkbenchReview.vue) · [src/app/workbench-tools.ts](../../src/app/workbench-tools.ts) · [src/shared/workbench-page.ts](../../src/shared/workbench-page.ts) · [src/contracts/workbench-tools.ts](../../src/contracts/workbench-tools.ts) · [src-tauri/src/agent/chat/workbench.rs](../../src-tauri/src/agent/chat/workbench.rs)
 - 快测 · `@agent.assistant`
-- 指定模块验证 · `web:agent.assistant`、`web:agent.chat`、`web:agent.project`、`web:agent.permission`、`web:notes.editor`、`web:notes.sync`、`web:habits`、`web:todos`、`windows`
-- 关联模块 · todos、habits、notes.editor、notes.sync、agent.project
+- 指定模块验证 · `web:agent.assistant`、`web:agent.chat`、`web:agent.project`、`web:agent.permission`、`web:notes.editor`、`web:notes.sync`、`web:habits`、`web:todos`、`web:reminders`、`web:calendar`、`web:bookmarks`、`windows`
+- 关联模块 · todos、habits、notes.editor、notes.sync、reminders、calendar、bookmarks.sync、agent.project
 - 核对工作台工具、MCP、草稿、授权、撤销、重试和结果。
 
 ## agent.composer · 输入框、模型和附件

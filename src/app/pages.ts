@@ -849,7 +849,15 @@ export function createWorkspacePages({
         workspace,
     )
     if (desktop && workspace && assistant) {
-        tools = workbenchTools(projectSync, notesWorkspace, openNote, (target) => launcher.value.openTask(target))
+        tools = workbenchTools({
+            sync: projectSync,
+            notes: notesWorkspace,
+            reminders,
+            bookmarks,
+            openNote,
+            openTask: (target) => launcher.value.openTask(target),
+            openBookmarks: () => navigate('home', homeItem.id),
+        })
         watch(
             [workspace.current, projectSync.session],
             (_, [old]) => {

@@ -27,9 +27,7 @@ const ready = computed(
                         :label="t('agent.tool.title')"
                         maxlength="80"
                     />
-                    <span v-else-if="row.kind === 'append' || row.kind === 'readNote' || row.kind === 'external'">{{
-                        row.title
-                    }}</span>
+                    <span v-else-if="!card.projects.length">{{ row.title }}</span>
                     <span v-else
                         >{{ row.title }} · {{ card.projects.find((p) => p.value === row.projectId)?.label }}</span
                     >
@@ -51,11 +49,16 @@ const ready = computed(
                             max="9999-12-31"
                         />
                     </div>
+                    <span v-if="row.detail" class="tool-detail" dir="auto">{{ row.date }} {{ row.detail }}</span>
+                    <span v-if="row.remindersEnabled === false">{{ t('agent.tool.remindersOff') }}</span>
                     <pre v-if="row.markdown">{{ row.markdown }}</pre>
                 </template>
             </template>
             <div v-else class="tool-result" role="status">
-                <span>{{ t(`agent.tool.${row.kind}`) }} · {{ row.title }} {{ row.date }}</span>
+                <span
+                    >{{ t(`agent.tool.${row.kind}`) }} · {{ row.title }} {{ row.date }}
+                    {{ row.kind === 'bookmark' ? '' : row.detail }}</span
+                >
                 <span>{{ t(`agent.tool.${row.status}`) }}</span>
                 <Button
                     v-if="['saved', 'pending', 'synced', 'syncFailed', 'syncConflict', 'rejected'].includes(row.status)"
@@ -124,6 +127,10 @@ const ready = computed(
 }
 .tool-item > span {
     overflow-wrap: anywhere;
+}
+.tool-detail {
+    color: var(--zj-muted);
+    unicode-bidi: isolate;
 }
 .tool-item pre {
     white-space: pre-wrap;

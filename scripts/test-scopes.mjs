@@ -5,6 +5,14 @@ export { moduleById, moduleCatalog, moduleTests }
 const fullChecks = ['web:full', 'server', 'windows']
 const reminderChecks = getModule('reminders').checks
 const rules = [
+    [
+        /^src\/features\/reminders\/reminder-tools\.ts$/,
+        ['web:reminders', 'web:calendar', 'web:todos', 'web:agent.assistant', 'web:agent.permission', 'windows'],
+    ],
+    [
+        /^src\/features\/workbench\/bookmark-tools\.ts$/,
+        ['web:bookmarks', 'web:agent.assistant', 'web:agent.permission', 'windows'],
+    ],
     [/^src\/features\/reminders\/Reminder(?:Card|Symbol)\.vue$/, ['web:reminders.card']],
     [
         /^src\/(?:features\/reminders\/(?:schedule|reminders)\.ts|app\/reminder-(?:notices|sources)\.ts|desktop\/reminders\.ts)$|^src-tauri\/src\/notification\.rs$/,
@@ -63,13 +71,16 @@ const rules = [
         ['web:agent.assistant', 'web:todos', 'web:calendar', 'web:home-tasks', 'logic:todos', 'windows'],
     ],
     [
-        /^src\/(?:contracts\/workbench-tools|features\/agent\/workbench)\.ts$|^src\/features\/agent\/WorkbenchReview\.vue$/,
+        /^src\/(?:contracts\/workbench-tools|shared\/workbench-page|app\/workbench-tools|features\/agent\/workbench)\.ts$|^src\/features\/agent\/WorkbenchReview\.vue$/,
         [
             'web:agent.assistant',
             'web:agent.project',
             'web:agent.permission',
             'web:todos',
             'web:notes.editor',
+            'web:calendar',
+            'web:reminders',
+            'web:bookmarks',
             'logic:todos',
         ],
     ],

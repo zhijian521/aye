@@ -7,9 +7,18 @@ import type { ProjectTodosSync } from '../features/project-todos/project-todos-s
 import { localDate } from '../features/project-todos/task-planning'
 import type { NotesWorkspace } from '../features/notes/notes-workspace'
 import { createNoteTools } from '../features/notes/note-tools'
+import { workbenchPage } from '../shared/workbench-page'
+import type { Reminders } from '../features/reminders/reminders'
+import { clock } from '../features/reminders/schedule'
+import { calendarRows, prepareAlarm, prepareTaskReminder, reminderCatalog } from '../features/reminders/reminder-tools'
+import type { useBookmarks } from '../features/workbench/use-bookmarks'
+import { bookmarkCatalog, prepareBookmark } from '../features/workbench/bookmark-tools'
 
-function receipt({ id, title, date, projectId, kind, status }: WorkItem) {
+function receipt({ id, title, date, projectId, kind, status, detail, remindersEnabled }: WorkItem) {
     if (status === 'cancelled') return { local: status }
+    if (kind === 'bookmark') return { title, local: status }
+    if (kind === 'alarm' || kind === 'taskReminder')
+        return { title, date: date || undefined, schedule: detail, remindersEnabled, local: status }
     const sync = ['pending', 'synced', 'syncFailed', 'syncConflict', 'rejected'].includes(status) ? status : undefined
     const local = sync ? 'saved' : status
     const completed = local === 'saved' && kind !== 'note' && kind !== 'append' ? kind === 'complete' : undefined
@@ -17,6 +26,9 @@ function receipt({ id, title, date, projectId, kind, status }: WorkItem) {
 }
 
 function signature(row: WorkItem) {
+    if (row.kind === 'bookmark') return JSON.stringify([row.kind, row.detail])
+    if (row.kind === 'alarm') return JSON.stringify([row.kind, row.title, row.detail])
+    if (row.kind === 'taskReminder') return JSON.stringify([row.kind, row.id, row.date, row.detail])
     return JSON.stringify([
         row.kind,
         row.projectId,
@@ -25,12 +37,23 @@ function signature(row: WorkItem) {
         row.markdown,
     ])
 }
-export function workbenchTools(
-    sync: ProjectTodosSync,
-    notes: NotesWorkspace,
-    openNote: (id: string) => void,
-    openTask: (target: { taskId: string; projectId: string }) => void,
-): WorkbenchTools {
+export function workbenchTools({
+    sync,
+    notes,
+    reminders,
+    bookmarks,
+    openNote,
+    openTask,
+    openBookmarks,
+}: {
+    sync: ProjectTodosSync
+    notes: NotesWorkspace
+    reminders: Reminders
+    bookmarks: ReturnType<typeof useBookmarks>
+    openNote: (id: string) => void
+    openTask: (target: { taskId: string; projectId: string }) => void
+    openBookmarks: () => void
+}): WorkbenchTools {
     const { workspace, transfer } = sync
     const waiting = new Map<string, WorkItem>()
     function track(row: WorkItem) {
@@ -55,6 +78,10 @@ export function workbenchTools(
             const queries = createTodoQueries(workspace, valid)
             const documents = createNoteTools(notes, valid)
             const allowedNotes = new Map<string, string | null>()
+            const tasksPage = workbenchPage()
+            const agendaPage = workbenchPage()
+            const remindersPage = workbenchPage()
+            const bookmarksPage = workbenchPage()
             const previous = new Map<string, unknown>()
             const handled = new Set<string>()
             function duplicate(rows: WorkItem[]) {
@@ -64,6 +91,8 @@ export function workbenchTools(
             function open(item: WorkItem) {
                 if (space !== workspace?.current.value) return
                 if (item.kind === 'note' || item.kind === 'append') openNote(item.id)
+                else if (item.kind === 'bookmark') openBookmarks()
+                else if (item.kind === 'alarm') reminders.commands.manage(item.id)
                 else openTask({ projectId: item.projectId, taskId: item.id })
             }
             function note(call: ToolCall, canCommit: () => boolean) {
@@ -112,14 +141,71 @@ export function workbenchTools(
                     },
                 }
             }
+            function prepare(call: ToolCall, canCommit: () => boolean) {
+                const { name, args } = call
+                switch (name) {
+                    case 'create_note':
+                        return note(call, canCommit)
+                    case 'append_note':
+                        return documents.append(args.reference, args.markdown, canCommit)
+                    case 'create_bookmark':
+                        return prepareBookmark(bookmarks, args, canCommit)
+                    case 'create_alarm':
+                        return prepareAlarm(reminders, args, canCommit)
+                    case 'set_task_reminder':
+                        return prepareTaskReminder(reminders, args, canCommit, async () => {
+                            const result = await queries.tasks({
+                                projectId: args.projectId,
+                                query: null,
+                                from: null,
+                                to: null,
+                                status: 'open',
+                            })
+                            return result.data?.find(
+                                (task) => task.id === args.taskId && task.projectId === args.projectId,
+                            )
+                        })
+                    default:
+                        return prepareTodoActions(sync, space!, call, canCommit)
+                }
+            }
             return {
-                grant: { lease: space.lease, mode, today: localDate() },
+                grant: { lease: space.lease, mode, today: localDate(), time: clock(Date.now()) },
                 async call(call, review, claim) {
                     if (!valid()) return { error: 'revoked' }
                     const { name, args } = call
+                    if (name === 'list_bookmarks') {
+                        await claim(false)
+                        return bookmarksPage(args.offset, bookmarkCatalog(bookmarks, args.query))
+                    }
+                    if (name === 'list_reminders') {
+                        await claim(false)
+                        return remindersPage(args.offset, reminderCatalog(reminders, args.kind), {
+                            remindersEnabled: reminders.prefs.value.enabled,
+                        })
+                    }
+                    if (name === 'list_tasks' || name === 'calendar') {
+                        await claim(false)
+                        const result = await queries.tasks(
+                            name === 'calendar'
+                                ? { from: args.from, to: args.to, query: null, projectId: null, status: 'all' }
+                                : args,
+                        )
+                        if (!result.data) return result
+                        if (name === 'list_tasks') return tasksPage(args.offset, result.data)
+                        if (typeof args.from !== 'string' || typeof args.to !== 'string')
+                            return { error: 'invalidRange' }
+                        return agendaPage(args.offset, calendarRows(reminders, result.data, args.from, args.to), {
+                            remindersEnabled: reminders.prefs.value.enabled,
+                        })
+                    }
                     if (name === 'habit_stats') {
                         await claim(false)
                         return habitStats(workspace, valid, args)
+                    }
+                    if (name === 'list_notes') {
+                        await claim(false)
+                        return documents.list(args.offset)
                     }
                     if (name === 'search_notes') {
                         await claim(false)
@@ -172,12 +258,7 @@ export function workbenchTools(
                     // Leave time for a claimed write to return before the native 70-second timeout.
                     const expires = Date.now() + 60000
                     const canCommit = () => valid() && Date.now() < expires + 5000
-                    const plan =
-                        name === 'create_note'
-                            ? note(call, canCommit)
-                            : name === 'append_note'
-                              ? documents.append(args.reference, args.markdown, canCommit)
-                              : await prepareTodoActions(sync, space, call, canCommit)
+                    const plan = await prepare(call, canCommit)
                     if (!valid()) return { error: 'revoked' }
                     const original = plan.items.map(signature)
                     if (original.some((id) => handled.has(id))) return { error: 'alreadyHandled' }

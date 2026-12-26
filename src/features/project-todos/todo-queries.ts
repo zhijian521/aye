@@ -79,6 +79,37 @@ export function createTodoQueries(workspace: Workspace, authorized: () => boolea
                 }))
                 return { date, ...limited(rows) }
             }),
+        tasks({ from, to, projectId, query, status }: Record<string, unknown>) {
+            if (
+                (from !== null && (typeof from !== 'string' || !validDate(from))) ||
+                (to !== null && (typeof to !== 'string' || !validDate(to))) ||
+                (from && to && from > to) ||
+                (projectId !== null && typeof projectId !== 'string') ||
+                (query !== null && typeof query !== 'string') ||
+                (status !== 'all' && status !== 'open' && status !== 'completed')
+            )
+                throw new Error()
+            const term = query?.trim().toLowerCase()
+            return read((projects) =>
+                projects
+                    .filter((p) => !p.archived && (projectId === null || p.id === projectId))
+                    .flatMap((p) =>
+                        p.tasks
+                            .filter((task) => {
+                                if (status !== 'all' && task.completed !== (status === 'completed')) return false
+                                if (term && !task.title.toLowerCase().includes(term)) return false
+                                const date = task.dueDate
+                                return !(from && (!date || date < from)) && !(to && (!date || date > to))
+                            })
+                            .map((task) => ({
+                                projectId: p.id,
+                                projectTitle: projectDisplayName(p),
+                                ...taskSummary(task),
+                            })),
+                    )
+                    .sort((a, b) => (a.dueDate ?? '~').localeCompare(b.dueDate ?? '~')),
+            )
+        },
         range(from: string, to: string) {
             if (!validDate(from) || !validDate(to) || from > to)
                 return Promise.resolve({ error: 'invalidRange' } as const)

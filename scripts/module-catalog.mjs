@@ -59,7 +59,7 @@ export const moduleCatalog = [
     'BookmarkCard.vue', 'BookmarkSiteIcon.vue', 'bookmark-icons.ts', 'bookmark-import.ts', ...homeTiles,
   ], '图标抓取、云端协议和权限变化联测服务端。', { files: ['bookmarks'], consumers: ['home', 'server.api'] }),
 
-  bookmarks('bookmarks.sync', '书签存储与同步', ['use-bookmarks.ts'],
+  bookmarks('bookmarks.sync', '书签存储与同步', ['use-bookmarks.ts','bookmark-tools.ts'],
     '验证多设备同步、容量冲突和账号隔离。', { level: 4, tags: ['bookmarks'], checks: ['web:bookmarks'], consumers: ['account.sync'] }),
 
   todos('todos', '待办清单与项目', ['', 'todo-queries.ts', 'todo-actions.ts'], '共用操作联测日历和首页，契约联测服务端。工作台查询验证空间、撤权和字段范围。', {
@@ -110,7 +110,7 @@ export const moduleCatalog = [
   }),
   agent('agent.layout', '对话与开发布局', ['workspace-layout.css'], '核对首屏输入框、长消息滚动与工程审查面板。', { consumers: ['agent.chat', 'agent.project'] }),
   agent('agent.chat', '对话与流式回复', ['ChatPanel.vue', 'chat.ts', 'ChatAttachments.vue', 'ReplyProgress.vue'], '切换账号、站点、工作台时检查并发、停止和迟到响应。', { consumers: ['agent.assistant'] }),
-  agent('agent.assistant', '内置工作台会话', ['chat.ts', 'workbench.ts', 'WorkbenchReview.vue', '/src/app/workbench-tools.ts', '/src/contracts/workbench-tools.ts', '/src-tauri/src/agent/chat/workbench.rs'], '核对工作台工具、MCP、草稿、授权、撤销、重试和结果。', { level: 4, checks: ['web:agent.assistant', 'web:agent.chat', 'web:agent.project', 'web:agent.permission', 'web:notes.editor', 'web:notes.sync', 'web:habits', 'web:todos', 'windows'], consumers: ['todos', 'habits', 'notes.editor', 'notes.sync', 'agent.project'] }),
+  agent('agent.assistant', '内置工作台会话', ['chat.ts', 'workbench.ts', 'WorkbenchReview.vue', '/src/app/workbench-tools.ts', '/src/shared/workbench-page.ts', '/src/contracts/workbench-tools.ts', '/src-tauri/src/agent/chat/workbench.rs'], '核对工作台工具、MCP、草稿、授权、撤销、重试和结果。', { level: 4, checks: ['web:agent.assistant', 'web:agent.chat', 'web:agent.project', 'web:agent.permission', 'web:notes.editor', 'web:notes.sync', 'web:habits', 'web:todos', 'web:reminders', 'web:calendar', 'web:bookmarks', 'windows'], consumers: ['todos', 'habits', 'notes.editor', 'notes.sync', 'reminders', 'calendar', 'bookmarks.sync', 'agent.project'] }),
   agent('agent.composer', '输入框、模型和附件', ['ComposerChoices.vue', 'ProjectComposer.vue', 'ChatAttachments.vue'], '覆盖对话、工作台与工程的草稿、模型、推理、附件与发送。修改审批规则时加测原生权限。', {
     tags: ['agent.model'], consumers: ['agent.chat', 'agent.assistant', 'agent.project'],
   }),

@@ -374,6 +374,13 @@ test('feature-local files only select their own tests', () => {
 test('expands shared task and note data to the consumers and both sides of the API', () => {
     const habitTools = selectChecks(['src/features/project-todos/habits/habit-queries.ts'])
     assert.deepEqual(habitTools.web, ['agent.assistant', 'habits'])
+    for (const [entry, module] of [
+        ['reminders/reminder-tools', 'reminders'],
+        ['workbench/bookmark-tools', 'bookmarks'],
+    ]) {
+        const plan = selectChecks(['src/features/' + entry + '.ts'])
+        assert.ok(plan.windows && plan.web.includes('agent.assistant') && plan.web.includes(module))
+    }
     const noteTools = selectChecks(['src/features/notes/note-tools.ts'])
     assert.ok(noteTools.windows && noteTools.web.includes('agent.assistant') && noteTools.web.includes('notes.sync'))
     const queries = selectChecks(['src/features/project-todos/todo-queries.ts'])

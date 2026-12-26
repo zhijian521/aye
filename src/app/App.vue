@@ -362,6 +362,12 @@ function resizeSidebar() {
     })
 }
 
+function prepareRail(id: string) {
+    if (!isPageId(id) || (desktop && !sidebarOpen.value)) return
+    const { subpage, sidebar }: WorkspacePage = pages[id]
+    sidebar.prepare?.(subpage?.resetOnEntry ?? id)
+}
+
 function selectSidebarItem(id: string) {
     const { subpage } = activePage.value
     if (subpage) subpage.selected.value = id
@@ -447,11 +453,21 @@ function revealPage(content: HTMLElement) {
     content.focus({ preventScroll: true })
 }
 
+const pageMotion = window.matchMedia('(prefers-reduced-motion: no-preference)')
+function finishPageEntrance(event: AnimationEvent) {
+    if (event.animationName === 'workspace-enter' && event.currentTarget instanceof HTMLElement) {
+        delete event.currentTarget.dataset.enter
+    }
+}
+
 watch(
     [page, selectedPageId, selectedSidebarItem],
     ([nextPage, , nextItem], [previousPage, , previousItem]) => {
         const content = workspacePage.value
         if (!content) return
+        // 仅标记导航，异步页面的实际根元素出现后才开始过渡。
+        if (pageMotion.matches) content.dataset.enter = nextPage !== previousPage ? 'section' : 'page'
+        else delete content.dataset.enter
         if (nextPage !== previousPage) {
             if (desktop) shell.value?.scrollSidebarToTop()
             if (document.activeElement?.closest('.rail-flyout:popover-open')) content.scrollTo(0, 0)
@@ -555,6 +571,7 @@ onUnmounted(() => {
                     :settings-active="page === settingsItem?.id"
                     :flyouts="railFlyouts"
                     :settings-flyout="settingsItem ? railFlyouts?.[settingsItem.id] : undefined"
+                    @prepare="prepareRail"
                     @select="selectRail"
                     @subselect="selectRail"
                     @settings="openSettings()"
@@ -679,9 +696,15 @@ onUnmounted(() => {
                     />
                 </div>
             </div>
-            <div ref="workspacePage" class="workspace-page" role="region" :aria-label="contentLabel" tabindex="-1">
+            <div
+                ref="workspacePage"
+                class="workspace-page"
+                role="region"
+                :aria-label="contentLabel"
+                tabindex="-1"
+                @animationend="finishPageEntrance"
+            >
                 <div
-                    :key="page"
                     :lang="contentLanguage"
                     class="workspace-page-content"
                     :class="{ 'fantasy-theme': page === 'fantasy-assistant' }"

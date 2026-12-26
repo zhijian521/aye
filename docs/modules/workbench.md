@@ -13,7 +13,7 @@
 - [书签](bookmarks.md)和快捷入口共用[图标列表](../../src/features/workbench/HomeTileList.vue)，各自在组内排序。悬停和键盘聚焦时只改变底色与阴影，图标保持原位。单击或 Enter 打开，长按约 300 ms 拖动。键盘按空格拾取，方向键移动，再按空格放下，Esc 取消。拖动不触发打开，减少动态效果时保留落点提示。
 - 快捷入口默认展示「新增待办」「新增文档」「新增闹钟」三个操作入口，点击直接执行而不跳转页面；可从常用、梦幻助手和桌面端 Agent 分组选择一至八项。「常用」只放操作入口，工作台的页面在侧栏一步到达，不再重复列入。拖动后立即按新顺序将入口 ID 写入本机偏好 `aye.home.shortcuts`，编辑弹窗编号跟随新顺序。书签继续按所在空间单独保存和同步。
 - 首页四张卡片整体靠底，标题和输入框在上方剩余空间内居中。内容宽度至少 33rem 时保持左右两列，书签默认显示两行图标，窗口高度达到 860px 时显示三行。五至六个快捷入口排成三列，七至八个排成四列，低于 860px 时这两种布局只显示图标，悬停或聚焦可查看名称。三至四个入口在高窗排成两列，矮窗排成一行。缩放窗口不改变入口顺序和搜索草稿。
-- [最近笔记列表](../../src/features/workbench/RecentNotes.vue)只渲染标题、摘要、日期与封面。[首页卡片](../../src/features/workbench/WorkbenchDashboard.vue)保留按会话清理摘要缓存和页面跳转，共享的[列表样式](../../src/features/workbench/dashboard-list.css)同时影响待办和快捷入口。只调笔记展示可先跑 `npm run test:module -- home-notes.display`。窗口恢复见[最近笔记用例](../../tests/home-notes.spec.ts)，切换服务与退出登录见[账号同步用例](../../tests/home-sync.spec.ts)。
+- [最近笔记列表](../../src/features/workbench/RecentNotes.vue)只渲染标题、摘要、日期与封面。[首页逻辑](../../src/features/workbench/home.ts)按正文版本复用最近六篇的摘要，切页时保留，切换会话、服务或空间时清空。只在首页读取缺失的摘要，加密笔记只缓存加密标记。共享的[列表样式](../../src/features/workbench/dashboard-list.css)同时影响待办和快捷入口。只调笔记展示可先跑 `npm run test:module -- home-notes.display`。窗口恢复见[最近笔记用例](../../tests/home-notes.spec.ts)，切换服务与退出登录见[账号同步用例](../../tests/home-sync.spec.ts)。
 - 运行 `npm run test:module -- home` 核对[首页交互](../../tests/workbench-home.spec.ts)与[桌面模拟桥接](../../tests/agent.spec.ts)。涉及目录授权、附件和任务审批时再按 [Agent 工程开发](agent.md#工程开发)约定检查。
 
 ### F1 快速输入
@@ -89,6 +89,8 @@ Windows 专用，默认关闭。[开关](../../src/features/settings/desktop-pet
 - [测试视口](../../tests/fixtures/desktop-viewport.ts)从窗口配置读取标准窗和最小窗。常规自动化从 1280 × 900 开始，窄窗截图和交互使用 1000 × 640。导航还需覆盖 1200 × 760 紧凑窗、1179/1180 和 1279/1280 两组边界、宽窗与手动偏好恢复。
 
 - [应用根组件](../../src/app/App.vue)和[页面接线](../../src/app/pages.ts)管理一级入口、二级导航、焦点和快捷键。[桌面窗口控件](../../src/desktop/WindowControls.vue)管理原生交互。
+- 导航项悬停或聚焦时可提前加载目标页面代码，不挂载页面或触发业务请求。点击复用同一加载任务，超过 150 ms 才在内容区显示加载提示。切页保留外壳和滚动容器，旧页面的异步结果不得改变当前选择。验证首访、快速切回、慢加载和失败后返回。
+- 新页面内容就绪时，跨一级菜单用 180 ms 淡入并上移 6 px，二级菜单用 140 ms 原位淡入。导航、背景、滚动容器和加载提示保持原位，不等待旧页退出。启动、重复选择、同页更新或系统要求减少动态效果时不播放。
 - 桌面窗口的外沿、圆角外侧和一级导航间隙保持透明，弹窗打开时仅在主面板与上下两块导航内压暗背景。缩放热区延伸到面板边缘，避免透明像素透传鼠标导致无法拖动。网页版沿用整页遮罩。
 - 跨页闹钟与组件库试播共用内容面板右上角的浮层，距离可见上缘与右缘均为 14px。提示显示期间随可见面板定位，按[浮层通知规范](../design-system.md#浮层通知)自动收起。
 - 运行 `npm run test:module -- shell`，覆盖导航、折叠、浮出导航、焦点和模拟窗口。涉及懒加载或恢复提示时用 `npm run test:workbench` 验证生产分块。原生窗口或权限变更按 [Windows 门禁](../standards/development.md#质量门禁)验证。

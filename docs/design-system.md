@@ -126,6 +126,8 @@ const sidebarOpen = ref(true)
 
 `IconRail` 可通过 `flyouts` 和 `settingsFlyout` 配置浮层。标准列表选择发出 `subselect` 或 `settings-subselect`。开启 `pinOnClick` 时，一级点击改为切换浮层的固定状态。自定义触发器需在点击时调用插槽的 `toggleMenu($event)`。用 `renderContent({ open, close })` 返回自定义导航或 `null`，由调用方处理选择和关闭。桌面尺寸和交互见[应用外壳](modules/workbench.md#应用外壳)。
 
+`IconRail` 和 `SidebarNav` 的普通导航项在指针进入或聚焦时发出 `prepare(id)`，不改变选中项。使用方可据此预加载页面代码，重复事件应复用同一请求。页面切换和数据操作仍由 `select` 触发。
+
 `SidebarNav` 的 `select` 在再次选中当前项时也会触发。`NavigationGroup.label` 可省略，用于总览等独立入口，保留列表语义。
 
 `ActionMenu` 是卡片等局部操作专用的紧凑浮层，不显示重复标题，也不替换 `RailFlyout`。默认浮层共用 `--zj-select-menu`，桌面导航浮层跟随侧栏主题。传入可访问名称 `label` 和 `ActionMenuItem[]`（`id`、`label`，可选 `icon`）；默认插槽将 `triggerAttrs` 绑定到按钮，并在点击时调用 `openMenu`。鼠标悬停或按右／下方向键也可打开；点击或方向键打开后聚焦首项，可用 Tab 切换。按 Esc 或选中操作时回到触发按钮，`select` 返回操作 ID。浮层对齐按钮右侧，空间不足时向上展开；遵循减少动画设置。禁用时传入 `disabled`，同时禁用触发按钮。

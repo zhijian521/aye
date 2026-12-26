@@ -53,7 +53,7 @@ watch(
         <component v-if="sidebar.renderShortcuts" :is="shortcuts" />
         <SidebarNav
             :model-value="selection"
-            :class="{ 'zj-enter': !floating }"
+            @prepare="sidebar.prepare?.($event)"
             :label="sidebar.label"
             :groups="sidebar.groups"
             :item-expanded="sidebar.itemExpanded"

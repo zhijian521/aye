@@ -47,7 +47,7 @@ import type { ProjectTodosSync } from '../features/project-todos/project-todos-s
 import TodoEditorDialog from '../features/project-todos/TodoEditorDialog.vue'
 import WorkbenchDashboard from '../features/workbench/WorkbenchDashboard.vue'
 import { createQuickDraft } from '../features/workbench/useQuickComposer'
-import type { HomeLauncher, HomeTask } from '../features/workbench/home'
+import { useRecentNotes, type HomeLauncher, type HomeTask } from '../features/workbench/home'
 import { useTodayTasks } from '../features/project-todos/use-today-tasks'
 import { useBookmarks } from '../features/workbench/use-bookmarks'
 import { createBookmarkIconLoader } from '../features/workbench/bookmark-icons'
@@ -69,6 +69,7 @@ export interface WorkspacePage extends Omit<NavigationItem, 'id'> {
         title?: string
         groups: readonly NavigationGroup[]
         toggleItem?: (id: string) => void
+        prepare?: (id: string) => void
         preview?: (open: boolean) => void
         itemExpanded?: (id: string) => boolean | undefined
         render?: (done: () => void) => VNode
@@ -863,6 +864,12 @@ export function createWorkspacePages({
     const recentNotes = computed(() =>
         notesWorkspace.live.value.filter((item) => item.kind === 'document').sort((a, b) => b.updatedAt - a.updatedAt),
     )
+    const homeNotes = useRecentNotes(
+        recentNotes,
+        homeActive,
+        computed(() => [account.sessionId.value, account.serviceOrigin.value, workspace?.current.value?.lease]),
+        readNoteExcerpts,
+    )
     const quickSource = computed(() => ({
         launcher: launcher.value,
         searchEngine: readSearchEngine().value,
@@ -991,6 +998,12 @@ export function createWorkspacePages({
                 get label() {
                     return t('nav.workbenchNav')
                 },
+                prepare: preparePages({
+                    [projectListItem.id]: ProjectTodosPage,
+                    [calendarItem.id]: ProjectTodosPage,
+                    [reminderItem.id]: ReminderPage,
+                    [notesItem.id]: NotesPage,
+                }),
                 groups: [
                     { items: [homeItem] },
                     {
@@ -1100,7 +1113,8 @@ export function createWorkspacePages({
                         notesError: notesWorkspace.error.value,
                         retryNotes: notesWorkspace.refresh,
                         onOpenNote: openNote,
-                        readNoteExcerpts,
+                        recent: homeNotes.recent.value,
+                        excerpts: homeNotes.excerpts.value,
                         bookmarks: bookmarks.items.value,
                         bookmarksLoading: bookmarks.loading.value,
                         bookmarksError: bookmarks.error.value,
@@ -1191,6 +1205,20 @@ export function createWorkspacePages({
                     return t('nav.fantasyNav')
                 },
                 groups: fantasyAssistantGroups,
+                prepare: preparePages({
+                    overview: OverviewPage,
+                    [earningsItem.id]: EarningsPage,
+                    accounts: EconomyPage,
+                    warehouse: EconomyPage,
+                    prices: MarketPage,
+                    characters: CharactersPage,
+                    goals: GoalsPage,
+                    'ghost-hunt': RecognitionPage,
+                    [gameRemindersPageId]: RecognitionPage,
+                    'game-resources': ResourcesPage,
+                    [toolboxItem.id]: ToolDirectory,
+                    settings: AssistantSettings,
+                }),
             },
             subpage: {
                 selected: fantasyPage,
@@ -1313,6 +1341,7 @@ export function createWorkspacePages({
             },
             sidebar: {
                 title: 'Aye Agent',
+                prepare: AgentPage.prepare,
                 toggleItem: activateAgentSection,
                 itemExpanded: agentItemExpanded,
                 preview: (open) => {
@@ -1421,6 +1450,7 @@ export function createWorkspacePages({
                     return t('nav.adminNav')
                 },
                 groups: adminGroups,
+                prepare: (id) => (id === 'overview' || id === 'monitor' ? AdminOverview : AdminPage).prepare(),
             },
             subpage: { selected: adminPage, resetOnEntry: adminOverview.id },
             content: () => {
@@ -1596,11 +1626,23 @@ export function createWorkspacePages({
 
 export type WorkspacePageId = keyof ReturnType<typeof createWorkspacePages>['pages']
 
+function preparePages(pages: Record<string, { prepare(): void }>) {
+    return (id: string) => {
+        if (Object.hasOwn(pages, id)) pages[id].prepare()
+    }
+}
+
 function loadPage<T extends Component>(loader: AsyncComponentLoader<T>) {
-    return defineAsyncComponent({
-        loader,
-        // 窄窗口在导航定位时需要已经渲染的内容来占位。
-        delay: 0,
+    let pending: ReturnType<typeof loader> | undefined
+    function request() {
+        return (pending ??= loader().catch((error) => {
+            pending = undefined
+            throw error
+        }))
+    }
+    const page = defineAsyncComponent<T>({
+        loader: request,
+        delay: 150,
         loadingComponent: () => h(LoadingState, { label: t('shell.loadingPage') }),
         errorComponent: () =>
             h(EmptyState, {
@@ -1609,4 +1651,6 @@ function loadPage<T extends Component>(loader: AsyncComponentLoader<T>) {
                 description: t('shell.pageRetry'),
             }),
     })
+    // 预取失败不打断当前页，真正进入时仍由异步组件处理错误。
+    return Object.assign(page, { prepare: () => void request().catch(() => {}) })
 }

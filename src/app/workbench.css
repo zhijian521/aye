@@ -74,6 +74,21 @@ body {
 .workspace-page-content {
     padding: var(--workspace-page-padding);
 }
+@media (prefers-reduced-motion: no-preference) {
+    .workspace-page[data-enter='section'] {
+        --workspace-enter-offset: 0 6px;
+        --workspace-enter-duration: var(--zj-motion-enter);
+    }
+    .workspace-page[data-enter] > .workspace-page-content > :first-child:not(.loading-state, .empty-state) {
+        animation: workspace-enter var(--workspace-enter-duration, var(--zj-motion-fast)) var(--zj-motion-ease);
+    }
+}
+@keyframes workspace-enter {
+    from {
+        opacity: 0.48;
+        translate: var(--workspace-enter-offset, none);
+    }
+}
 .workbench > .workspace > .shell-window > .shell-main {
     background-image: var(--aye-canvas-finish, none);
     background-size: cover;
@@ -277,6 +292,9 @@ html:has(.workbench.is-desktop) {
 }
 .workbench.is-desktop.is-maximized > .workspace > .shell-window.has-header {
     box-shadow: none;
+}
+.is-desktop .workspace-page-content:is(:empty, :has(> .loading-state)) {
+    min-block-size: 100%;
 }
 .is-desktop .workspace-page {
     height: 100%;

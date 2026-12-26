@@ -974,6 +974,101 @@ test(
     },
 )
 
+test('only newly selected content enters, with less motion inside a section', { tag: '@shell' }, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await useDesktopShell(page)
+    await page.goto('/')
+    const content = page.locator('.workspace-page-content')
+    await expect(content.locator('.workbench-dashboard')).toBeVisible()
+    const entrances = await page.evaluateHandle(() => {
+        const events: { target: string; duration: string; offset: string }[] = []
+        document.addEventListener('animationstart', (event) => {
+            if (event.animationName !== 'workspace-enter' || !(event.target instanceof HTMLElement)) return
+            const style = getComputedStyle(event.target)
+            events.push({
+                target: event.target.classList[0],
+                duration: style.animationDuration,
+                offset: style.getPropertyValue('--workspace-enter-offset').trim(),
+            })
+        })
+        return events
+    })
+    const calendar = page.getByRole('button', { name: '日历', exact: true })
+    const tasks = page.getByRole('button', { name: '待办清单', exact: true })
+    await calendar.press('Enter')
+    await expect(content.locator('.project-todos-page')).toBeVisible()
+    const settled = () => expect(page.locator('.workspace-page[data-enter]')).toHaveCount(0)
+    await settled()
+    const original = await content.locator('.project-todos-page').elementHandle()
+    await tasks.press('Enter')
+    await settled()
+    expect(await original?.evaluate((el) => el.isConnected)).toBe(true)
+    await tasks.press('Enter')
+    await expect(tasks).toBeFocused()
+    await page.locator('.rail-settings').press('Enter')
+    await settled()
+    await expect(content.locator('.general-settings')).toBeVisible()
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await rail(page).getByRole('button', { name: '工作台' }).press('Enter')
+    await expect(content.locator('.workbench-dashboard')).toBeVisible()
+    await settled()
+    expect(await entrances.jsonValue()).toEqual([
+        { target: 'project-todos-page', duration: '0.14s', offset: '' },
+        { target: 'project-todos-page', duration: '0.14s', offset: '' },
+        { target: 'general-settings', duration: '0.18s', offset: '0 6px' },
+    ])
+})
+
+test(
+    'navigation prepares a shared page once and ignores a late load after switching away',
+    { tag: ['@production', '@shell'] },
+    async ({ page }) => {
+        await useDesktopShell(page)
+        let release!: () => void
+        const pending = new Promise<void>((resolve) => (release = resolve))
+        let requests = 0
+        await page.route(/ProjectTodosPage-.*\.js$/, async (route) => {
+            requests++
+            await pending
+            await route.continue()
+        })
+        try {
+            await page.goto('/')
+            const content = page.locator('.workspace-page-content')
+            const original = await content.elementHandle()
+            const calendar = page.getByRole('button', { name: '日历', exact: true })
+            const tasks = page.getByRole('button', { name: '待办清单', exact: true })
+            await calendar.hover()
+            await expect.poll(() => requests).toBe(1)
+            await tasks.focus()
+            await expect(content.locator('.workbench-dashboard')).toBeVisible()
+            const height = await content.evaluate((el) => el.clientHeight)
+            const initial = await tasks.evaluate(async (button) => {
+                if (!(button instanceof HTMLButtonElement)) throw new Error('Expected a navigation button')
+                button.click()
+                await Promise.resolve()
+                const frame = document.querySelector('.workspace-page-content')!
+                return { loading: !!frame.querySelector('.loading-state'), height: frame.clientHeight }
+            })
+            expect(initial).toEqual({ loading: false, height })
+            await expect(content.getByText('正在加载页面…')).toBeVisible()
+            expect(await content.evaluate((el) => el.clientHeight)).toBe(height)
+            await page.locator('.rail-settings').press('Enter')
+            const loaded = page.waitForResponse(/ProjectTodosPage-.*\.js$/)
+            release()
+            await loaded
+            await expect(content.locator('.general-settings')).toBeVisible()
+            expect(await original?.evaluate((el) => el.isConnected)).toBe(true)
+            await rail(page).getByRole('button', { name: '工作台' }).press('Enter')
+            await calendar.press('Enter')
+            await expect(content.getByRole('heading', { name: '日历', exact: true })).toBeVisible()
+            expect(requests).toBe(1)
+        } finally {
+            release()
+        }
+    },
+)
+
 test(
     'narrow keyboard navigation reveals the loading state and content with reduced motion',
     { tag: ['@production', '@shell'] },

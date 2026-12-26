@@ -18,7 +18,7 @@ defineSlots<{
     'item-actions'?(props: { id: string }): unknown
     'item-children'?(props: { id: string }): unknown
 }>()
-const emit = defineEmits<{ select: [id: string] }>()
+const emit = defineEmits<{ prepare: [id: string]; select: [id: string] }>()
 
 const track = useTemplateRef<HTMLElement>('track')
 const indicator = useSelectionIndicator(track, '.nav-row, .nav-group', '.nav-row.is-current', model)
@@ -47,6 +47,8 @@ function select(id: string) {
                             class="nav-item"
                             :aria-current="model === item.id ? 'page' : undefined"
                             :aria-expanded="itemExpanded?.(item.id)"
+                            @pointerenter="emit('prepare', item.id)"
+                            @focus="emit('prepare', item.id)"
                             @click="select(item.id)"
                         >
                             <component :is="item.icon" class="zj-icon" aria-hidden="true" />

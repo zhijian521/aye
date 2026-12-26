@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { reminderKey } from '../../shared/reminders'
 import ReminderTime from '../../shared/ReminderTime.vue'
-import { computed, inject, nextTick, ref, shallowReactive, useTemplateRef, watch } from 'vue'
+import { computed, inject, nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import { openWebLink } from './useQuickComposer'
 import type { Bookmark, BookmarkChange } from '../../contracts/bookmarks'
@@ -37,7 +37,8 @@ const props = defineProps<{
     shortcutGroups: readonly { id: string; label: string; items: readonly ShortcutItem[] }[]
     displayName?: string
     launcher: HomeLauncher
-    readNoteExcerpts: (hashes: string[]) => Promise<NoteExcerpt[]>
+    recent: readonly NotesEntry[]
+    excerpts: readonly (NoteExcerpt | undefined)[]
     now: Date
     searchEngine: Engine
     tasks: readonly { projectId: string; projectTitle: string; task: ProjectTask }[]
@@ -101,27 +102,6 @@ function confirmShortcuts() {
 }
 const reminders = inject(reminderKey, undefined)
 const upcoming = computed(() => reminders?.upcoming())
-const recent = computed(() => props.notes.slice(0, 6))
-// 窗口恢复时会重读目录，按正文版本复用最近六篇的摘要，避免先清空再显示。
-const excerptsByHash = shallowReactive(new Map<string, NoteExcerpt>())
-const excerpts = computed(() => recent.value.map((note) => (note.hash ? excerptsByHash.get(note.hash) : undefined)))
-watch(
-    [recent, () => props.session],
-    async ([notes, session], [, previousSession], cleanup) => {
-        if (session !== previousSession) excerptsByHash.clear()
-        const hashes = new Set(notes.flatMap((note) => (note.hash ? [note.hash] : [])))
-        for (const hash of excerptsByHash.keys()) if (!hashes.has(hash)) excerptsByHash.delete(hash)
-        const missing = [...hashes].filter((hash) => !excerptsByHash.has(hash))
-        if (!missing.length) return
-        let current = true
-        cleanup(() => {
-            current = false
-        })
-        const lines = await props.readNoteExcerpts(missing).catch(() => [])
-        if (current) lines.forEach((line, index) => excerptsByHash.set(missing[index], line))
-    },
-    { immediate: true },
-)
 const completed = computed(() => props.tasks.filter(taskChecked).length)
 const projectColors = computed(() => {
     const tones = [

@@ -25,6 +25,7 @@ withDefaults(
 )
 const emit = defineEmits<{
     settings: []
+    prepare: [id: string]
     select: [id: string]
     subselect: [id: string, childId: string]
     'settings-subselect': [childId: string]
@@ -64,6 +65,8 @@ function select(id: string) {
                             :aria-label="item.label"
                             v-tooltip:right="flyouts?.[item.id] ? undefined : item.label"
                             :aria-current="model === item.id ? currentKind : undefined"
+                            @pointerenter="emit('prepare', item.id)"
+                            @focus="emit('prepare', item.id)"
                             @click="flyouts?.[item.id]?.pinOnClick ? toggleMenu($event) : (close(), select(item.id))"
                         >
                             <component :is="item.icon" class="zj-icon" aria-hidden="true" />

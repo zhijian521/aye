@@ -121,6 +121,12 @@ test(
                 expect((await state()).reads).toEqual([])
                 await expect(buttons.first()).toBeFocused()
             }
+            await page.locator('.rail-settings').press('Enter')
+            await expect(list).toHaveCount(0)
+            await page.locator('.rail-entry[aria-label="工作台"]').press('Enter')
+            await expect(buttons.first()).toContainText(notes[0].text)
+            await expect.poll(async () => (await state()).catalogs).toBe(3)
+            expect((await state()).reads).toEqual([])
             notes[2].text = '另一窗口编辑后的正文'
             notes[2].entry.hash = createHash('sha256').update(notes[2].text).digest('hex')
             notes[2].entry.updatedAt = notes[0].entry.updatedAt + 1

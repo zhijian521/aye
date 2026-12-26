@@ -645,6 +645,12 @@ import 'zhijian-ui/style.css'
 &lt;/div&gt;
 
 .page { display: grid; gap: var(--zj-page-gap); }</code></pre>
+            <pre
+                v-else-if="entry.id === 'IconRail' || entry.id === 'SidebarNav'"
+            ><code>import { {{ entry.id }} } from 'zhijian-ui'
+import 'zhijian-ui/style.css'
+
+&lt;{{ entry.id }} v-model="selected" :{{ entry.id === 'IconRail' ? 'items="items"' : 'groups="groups"' }} @prepare="preload" @select="navigate" /&gt;</code></pre>
             <pre v-else-if="isIconExample"><code>import { IconButton, ZhijianIcons } from 'zhijian-ui'
 import 'zhijian-ui/style.css'
 

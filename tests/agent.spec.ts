@@ -1542,7 +1542,7 @@ test(
     },
 )
 
-async function openChat(page: Page) {
+async function openChat(page: Page, check = async () => installed) {
     await page.setViewportSize(compactViewport)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.addInitScript(
@@ -1612,7 +1612,7 @@ async function openChat(page: Page) {
         },
         { saved: current, demo: externalDemo },
     )
-    await openAgent(page, async () => installed)
+    await openAgent(page, check)
     const panel = page.locator('.agent-chat')
     await expect(panel).toContainText(current.model)
     return {
@@ -1621,6 +1621,30 @@ async function openChat(page: Page) {
         send: panel.getByRole('button', { name: '发送' }),
     }
 }
+
+test(
+    'returning to chat keeps the composer in place during engine checks',
+    { tag: ['@agent.chat', '@agent.layout', '@agent.composer'] },
+    async ({ page }) => {
+        let finish!: (engine: AgentEngineInfo) => void
+        const pending = new Promise<AgentEngineInfo>((resolve) => (finish = resolve))
+        let checks = 0
+        const { panel, input, send } = await openChat(page, () =>
+            ++checks === 1 ? Promise.resolve(installed) : pending,
+        )
+        await expect(panel.locator('.agent-ideas button').first()).toBeVisible()
+        await page.locator('.rail-settings').click()
+        await page.locator('.rail-entry[aria-label="Agent"]').click()
+        await expect.poll(() => checks).toBe(2)
+        await expect(input).toBeEditable()
+        await expect(send).toBeDisabled()
+        const top = () => input.evaluate((el) => el.getBoundingClientRect().top)
+        const before = await top()
+        finish(installed)
+        await expect(panel.locator('.agent-ideas button').first()).toBeVisible()
+        expect(await top()).toBeCloseTo(before, 0)
+    },
+)
 
 test(
     'chat keeps only model and effort choices without an engine selector in settings',

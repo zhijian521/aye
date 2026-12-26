@@ -318,7 +318,12 @@ export const examples = [
     ),
     h(
         SidebarNav,
-        { groups: flyout.groups, modelValue: 'overview', itemExpanded: (id) => (id === 'overview' ? true : undefined) },
+        {
+            groups: flyout.groups,
+            modelValue: 'overview',
+            onPrepare: (id: string) => id,
+            itemExpanded: (id) => (id === 'overview' ? true : undefined),
+        },
         { 'item-actions': sidebarItemActions, 'item-children': sidebarItemChildren },
     ),
     h(
@@ -335,6 +340,7 @@ export const examples = [
     ),
     h(IconRail, {
         flyouts: { home: flyout },
+        onPrepare: (id: string) => id,
         settingsFlyout: flyout,
         onSubselect: (id: string, childId: string) => [id, childId],
         items: [{ id: 'home', label: '工作台', icon: ZhijianIcons.HomeIcon }],

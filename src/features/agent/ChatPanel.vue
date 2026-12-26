@@ -76,7 +76,7 @@ async function copy(id: string, text: string) {
 const log = useTemplateRef<HTMLElement>('log')
 const composer = useTemplateRef<InstanceType<typeof ChatComposer>>('composer')
 const attachments = useTemplateRef<InstanceType<typeof ChatAttachments>>('attachments')
-const welcome = computed(() => !state.turns.length && !state.current && !state.loading && !state.loadError)
+const welcome = computed(() => !state.turns.length && !state.current && !state.loadError)
 const ideas = computed(() =>
     wb?.available()
         ? ([
@@ -96,6 +96,10 @@ function suggest(id: (typeof ideas.value)[number]['id']) {
     composer.value?.focus()
 }
 const hasServices = computed(() => !!service.value && !!props.chat.key.value)
+const showSetup = computed(() => {
+    if (!props.editId && props.dirty) return false
+    return !hasServices.value || props.dirty || (!props.ready && !props.checking)
+})
 const canSend = computed(
     () =>
         props.ready &&
@@ -238,7 +242,7 @@ function resumeFollow() {
         :class="{ welcome }"
         :aria-label="t(chat.assistant ? 'agent.nav.assistantSessions' : 'agent.chat.messages')"
     >
-        <div v-if="!hasServices || !ready || dirty" class="setup">
+        <div v-if="showSetup" class="setup">
             <p v-if="!hasServices">{{ t(editId ? 'agent.chat.configure' : 'agent.chat.checkService') }}</p>
             <p v-else-if="dirty">{{ t('agent.chat.saveFirst') }}</p>
             <p v-else-if="!checking">{{ engineStatus }}</p>
@@ -252,7 +256,7 @@ function resumeFollow() {
                 }}</Button></template
             >
         </InlineNotice>
-        <p v-if="state.loading" role="status">{{ t('agent.chat.loading') }}</p>
+        <p v-if="state.loading" class="history-loading" role="status">{{ t('agent.chat.loading') }}</p>
         <InlineNotice v-else-if="state.loadError || state.refreshFailed" role="alert" tone="warning">
             {{ t(`agent.chat.${state.loadError ?? 'historyFailed'}`) }}
             <template #actions
@@ -338,7 +342,7 @@ function resumeFollow() {
         }}</span>
         <InlineNotice v-if="linkFailed" role="alert" tone="warning">{{ t('agent.library.linkFailed') }}</InlineNotice>
         <div class="composer-dock">
-            <div v-if="welcome && hasServices && ready && !dirty" class="greeting">
+            <div v-if="welcome" class="greeting">
                 <img v-if="brand" :src="brand" alt="" draggable="false" width="42" height="42" />
                 <h2 class="agent-greeting">
                     {{ t(chat.assistant ? 'agent.assistant.greeting' : 'agent.controls.greeting') }}
@@ -410,8 +414,8 @@ function resumeFollow() {
                     />
                 </template>
             </ChatComposer>
-            <div v-if="welcome && ready && service && !dirty" class="ideas agent-ideas">
-                <template v-if="!state.draft && !state.files.length">
+            <div v-if="welcome" class="ideas agent-ideas">
+                <template v-if="ready && service && !dirty && !state.loading && !state.draft && !state.files.length">
                     <Button v-for="idea in ideas" :key="idea.id" variant="outline" size="sm" @click="suggest(idea.id)">
                         <component :is="idea.icon" class="zj-icon" aria-hidden="true" />{{
                             t(`agent.controls.${idea.id}`)
@@ -446,6 +450,9 @@ function resumeFollow() {
 }
 .welcome {
     overflow-y: auto;
+}
+.agent-chat:not(.welcome) .history-loading {
+    flex: 1;
 }
 .welcome .composer-dock {
     margin-block: auto;

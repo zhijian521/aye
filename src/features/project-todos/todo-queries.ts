@@ -62,6 +62,12 @@ export function createTodoQueries(workspace: Workspace, authorized: () => boolea
                         .map((project) => ({ id: project.id, title: projectDisplayName(project) })),
                 ),
             ),
+        counts: () =>
+            read((projects) => {
+                const rows = todayTaskRows(projects, localDate())
+                const completed = rows.filter((row) => row.task.completed).length
+                return { pending: rows.length - completed, completed }
+            }),
         today: () =>
             read((projects) => {
                 const date = localDate()

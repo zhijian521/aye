@@ -8,12 +8,39 @@ mod restart;
 fn local_opencode_native_terminal_progress() {
     let f = Fixture::new();
     fs::write(f.directory.join("tick.cjs"), "let i=0; const t=setInterval(()=>{console.log('TICK_'+(++i)); if(i===5) clearInterval(t)},550)").unwrap();
-    let (task, sources, mut target, _guard) =
-        prepare(&f.scope, serde_json::from_value(draft(&f)).unwrap()).unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    target.binding.profile.base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let site = format!("http://{}/v1", listener.local_addr().unwrap());
+    let mut db = open(&f.scope).unwrap();
+    let draft_provider = serde_json::from_value(
+        json!({"name":"Test","baseUrl":site,"model":"fixture","alias":"test"}),
+    )
+    .unwrap();
+    db.execute_batch("DELETE FROM credentials; DELETE FROM providers;")
+        .unwrap();
+    let provider =
+        store::Provider::bind("guest", "service".into(), draft_provider, "fixture-key").unwrap();
+    store::save(&mut db, "guest", provider, None, None).unwrap();
+    db.execute("UPDATE providers SET is_default=1", []).unwrap();
+    let mut input = draft(&f);
+    let revision = crate::agent::projects::memory::sample(
+        &db,
+        Some(input["projectId"].as_str().unwrap().into()),
+    );
+    let skill = crate::agent::projects::extensions::tests::skill(&db);
+    input["extension"] = json!({"kind":"skill","providerId":"service","baseUrl":site,"version":input["choice"]["version"],"revision":skill});
+    input["memory"] = json!({"providerId":"service","baseUrl":site,"version":input["choice"]["version"],"revisions":[revision]});
+    let (task, sources, target, _guard) =
+        prepare(&f.scope, serde_json::from_value(input).unwrap()).unwrap();
     let server = std::thread::spawn(move || {
-        let (stream, _) = request(&listener);
+        let (stream, first) = request(&listener);
+        assert!(first["input"].to_string().contains("TEST_ONLY_42"));
+        assert_eq!(
+            first["input"]
+                .to_string()
+                .matches("PROJECT_SKILL_91")
+                .count(),
+            1
+        );
         respond(
             stream,
             0,
@@ -25,6 +52,14 @@ fn local_opencode_native_terminal_progress() {
             30,
         );
         let (stream, data) = request(&listener);
+        assert!(data["input"].to_string().contains("TEST_ONLY_42"));
+        assert_eq!(
+            data["input"]
+                .to_string()
+                .matches("PROJECT_SKILL_91")
+                .count(),
+            1
+        );
         assert!(data["input"].to_string().contains("TICK_5"));
         respond(stream, 1, None, "done", 30);
     });
@@ -51,6 +86,8 @@ fn local_opencode_native_terminal_progress() {
     server.join().unwrap();
     let work = get(&open(&f.scope).unwrap(), "guest", &task.id).unwrap();
     let receipt = serde_json::to_value(work).unwrap();
+    assert!(!receipt.to_string().contains("TEST_ONLY_42"));
+    assert!(!receipt.to_string().contains("PROJECT_SKILL_91"));
     let command = &receipt["nativeItems"][0];
     assert_eq!(command["status"], "completed");
     assert_eq!(command["exitCode"], 0);
@@ -63,6 +100,49 @@ fn local_opencode_native_terminal_progress() {
         .unwrap()
         .iter()
         .any(|s| s.contains("TICK_1") && !s.contains("TICK_5")));
+}
+
+#[test]
+fn project_memory_requires_same_registration_and_directory() {
+    let f = Fixture::new();
+    let mut input = draft(&f);
+    let db = open(&f.scope).unwrap();
+    let id = input["projectId"].as_str().unwrap().to_owned();
+    let revision = crate::agent::projects::memory::sample(&db, Some(id.clone()));
+    let grant: crate::agent::projects::memory::Grant = serde_json::from_value(json!({"providerId":"service","baseUrl":"https://example.test/v1","version":input["choice"]["version"],"revisions":[revision]})).unwrap();
+    let other_dir = f.directory.parent().unwrap().join("second").join("project");
+    fs::create_dir_all(&other_dir).unwrap();
+    let other = super::super::super::remember(&db, "guest", other_dir.to_str().unwrap()).unwrap();
+    input["projectId"] = json!(other.id);
+    let mut wrong: WorkInput = serde_json::from_value(input.clone()).unwrap();
+    wrong.memory = Some(grant.clone());
+    assert_eq!(prepare(&f.scope, wrong).err(), Some(Failure::Stale));
+    input["projectId"] = json!(id);
+    let (mut task, _, target, _lock) =
+        prepare(&f.scope, serde_json::from_value(input).unwrap()).unwrap();
+    assert!(grant.resolve(&target, None).is_err());
+    assert!(grant
+        .resolve(&target, Some((&other.id, &task.root_identity)))
+        .is_err());
+    assert_eq!(
+        grant
+            .resolve(&target, Some((&id, &task.root_identity)))
+            .unwrap(),
+        vec!["TEST_ONLY_42"]
+    );
+    finish(&mut task, Status::Completed, None);
+    save(&db, "guest", &task).unwrap();
+    fs::rename(&f.directory, f.directory.with_file_name("moved")).unwrap();
+    fs::create_dir(&f.directory).unwrap();
+    assert!(grant
+        .resolve(&target, Some((&id, &task.root_identity)))
+        .is_err());
+    db.execute("DELETE FROM agent_projects WHERE id=?1", [&id])
+        .unwrap();
+    let added = super::super::super::remember(&db, "guest", f.directory.to_str().unwrap()).unwrap();
+    assert!(grant
+        .resolve(&target, Some((&added.id, &task.root_identity)))
+        .is_err());
 }
 
 fn draft(f: &Fixture) -> Value {
@@ -278,6 +358,104 @@ fn respond(
     send(
         json!({"type":"response.completed","response":{"id":response,"created_at":0,"model":"fixture","status":"completed",
                 "output":[item],"usage":{"input_tokens":tokens,"output_tokens":4,"total_tokens":tokens+4}}}),
+    );
+}
+
+#[test]
+#[ignore = "Signed Windows OpenCode with Aye's restricted tools and a loopback model"]
+fn local_opencode_project_automatic_multifile() {
+    let f = Fixture::new();
+    let mut input = draft(&f);
+    input["permission"] = json!("full");
+    let paths = ["price.js", "report.js", "test.js"];
+    for path in paths {
+        fs::write(f.directory.join(path), "const count = 0;\r\n// keep\r\n").unwrap();
+    }
+    // A project's own engine preferences must not replace Aye's tool list.
+    fs::write(
+        f.directory.join("opencode.json"),
+        r#"{"instructions":["project-only.md"]}"#,
+    )
+    .unwrap();
+    fs::write(
+        f.directory.join("project-only.md"),
+        "PROJECT_CONFIG_SENTINEL",
+    )
+    .unwrap();
+    let (work, sources, mut target, lock) =
+        prepare(&f.scope, serde_json::from_value(input).unwrap()).unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    target.binding.profile.base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        for step in 0..paths.len() + 2 {
+            let (stream, body) = request(&listener);
+            let mut names = body["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|item| item["name"].as_str().unwrap())
+                .collect::<Vec<_>>();
+            names.sort_unstable();
+            assert_eq!(
+                names,
+                [
+                    "aye_changes",
+                    "aye_find",
+                    "aye_propose",
+                    "aye_read",
+                    "aye_search"
+                ]
+            );
+            let context = body["input"].to_string();
+            assert!(!context.contains("PROJECT_CONFIG_SENTINEL"));
+            let call = if let Some(path) = paths.get(step) {
+                Some(("aye_read", json!({"path":path,"start":1,"end":1})))
+            } else if step == paths.len() {
+                let edits =
+                    paths.map(|path| json!({"path":path,"before":"count = 0","after":"count = 1"}));
+                Some(("aye_propose", json!({"edits":edits})))
+            } else {
+                assert!(context.contains("proposed"));
+                None
+            };
+            respond(stream, step, call, "Review three changes", 30);
+        }
+    });
+    let (steps, edits) = tauri::async_runtime::block_on(async {
+        tokio::time::timeout(
+            Duration::from_secs(40),
+            runner::run(|| {}, &f.client, &f.scope, &work.id, target, sources),
+        )
+        .await
+        .unwrap()
+        .unwrap()
+    });
+    server.join().unwrap();
+    let db = open(&f.scope).unwrap();
+    let mut saved = get(&db, "guest", &work.id).unwrap();
+    assert_eq!(edits.len(), paths.len());
+    for path in paths {
+        assert_eq!(
+            fs::read_to_string(f.directory.join(path)).unwrap(),
+            "const count = 0;\r\n// keep\r\n"
+        );
+    }
+    saved.steps = steps;
+    saved.edits = edits;
+    await_approval(&mut saved, Status::AwaitingEdit);
+    save(&db, "guest", &saved).unwrap();
+    let done = permissions::advance(&f.scope, &f.client, &lock, saved).unwrap();
+    assert_eq!(done.status, Status::Completed);
+    assert_eq!(done.check_result.unwrap().exit_code, 0);
+    for path in paths {
+        assert_eq!(
+            fs::read_to_string(f.directory.join(path)).unwrap(),
+            "const count = 1;\r\n// keep\r\n"
+        );
+    }
+    assert_eq!(
+        fs::read_to_string(f.directory.join("notes.txt")).unwrap(),
+        "untouched user change"
     );
 }
 

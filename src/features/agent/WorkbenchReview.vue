@@ -18,7 +18,7 @@ const ready = computed(
             <template v-if="card.decide">
                 <label
                     ><input v-if="card.items.length > 1" type="checkbox" v-model="row.included" />
-                    {{ t(`agent.tool.${row.kind}`) }}</label
+                    {{ t(row.kind === 'external' ? 'agent.tool.externalPreview' : `agent.tool.${row.kind}`) }}</label
                 >
                 <template v-if="row.included">
                     <TextField
@@ -27,7 +27,9 @@ const ready = computed(
                         :label="t('agent.tool.title')"
                         maxlength="80"
                     />
-                    <span v-else-if="row.kind === 'append' || row.kind === 'readNote'">{{ row.title }}</span>
+                    <span v-else-if="row.kind === 'append' || row.kind === 'readNote' || row.kind === 'external'">{{
+                        row.title
+                    }}</span>
                     <span v-else
                         >{{ row.title }} · {{ card.projects.find((p) => p.value === row.projectId)?.label }}</span
                     >
@@ -119,6 +121,9 @@ const ready = computed(
 }
 .tool-result span + span {
     color: var(--zj-muted);
+}
+.tool-item > span {
+    overflow-wrap: anywhere;
 }
 .tool-item pre {
     white-space: pre-wrap;

@@ -12,6 +12,8 @@ fn fixture(owner: &str, key: &str) -> (Request, ChatTarget) {
     }))
     .unwrap();
     let target = ChatTarget {
+        extension: None,
+        memory: None,
         images: false,
         storage: ChatStorage {
             db: PathBuf::new(),
@@ -111,12 +113,42 @@ fn local_shared_chat_switches_sites_without_project_tools() {
     };
     let root = tempfile::tempdir().unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let other = TcpListener::bind("127.0.0.1:0").unwrap();
+    let other_url = format!("http://{}/v1", other.local_addr().unwrap());
     let (mut request, mut target) = fixture("guest", "key");
     target.storage.db = root.path().join("agent.sqlite3");
     target.binding.profile.base_url = format!("http://{}/v1", listener.local_addr().unwrap());
     target.key = zeroize::Zeroizing::new(b"synthetic-key".to_vec());
+    let mut db = projects::open(&target.storage.db).unwrap();
+    let site = &target.binding.profile.base_url;
+    let draft = serde_json::from_value(
+        json!({"name":"test","baseUrl":site,"model":"demo","alias":"local"}),
+    )
+    .unwrap();
+    let provider =
+        crate::agent::provider::store::Provider::bind("guest", "a".into(), draft, "test-key")
+            .unwrap();
+    let provider =
+        crate::agent::provider::store::save(&mut db, "guest", provider, None, None).unwrap();
+    db.execute("UPDATE providers SET is_default=1", []).unwrap();
+    target.binding.profile.credential_id = provider.credential_id;
+    target.binding.revision = provider.revision;
+    let skill = projects::extensions::tests::install(
+        &db,
+        &target,
+        projects::extensions::Extension::Skill {
+            name: "test".into(),
+            instructions: "ONLY_ONCE_SKILL".into(),
+        },
+    );
+    let revision = projects::memory::sample(&db, None);
+    let grant: projects::memory::Grant = serde_json::from_value(
+        json!({"baseUrl":site,"providerId":"a","version":1,"revisions":[revision]}),
+    )
+    .unwrap();
     let server = std::thread::spawn(move || {
         for step in 0..3 {
+            let listener = if step == 2 { &other } else { &listener };
             let (stream, _) = listener.accept().unwrap();
             stream
                 .set_read_timeout(Some(Duration::from_secs(10)))
@@ -141,13 +173,18 @@ fn local_shared_chat_switches_sites_without_project_tools() {
             reader.read_exact(&mut bytes).unwrap();
             let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
             let messages = body["input"].to_string();
+            assert_eq!(messages.contains("ONLY_ONCE_SKILL"), step == 0);
+            assert_eq!(messages.contains("TEST_ONLY_42"), step == 1);
             assert!(!messages.contains("synthetic-key"));
             assert!(messages.contains(&format!("question-{step}")));
             assert_eq!(messages.contains("reply-0"), step == 1);
             if step != 1 {
                 assert!(body.get("tools").is_none());
                 assert_eq!(body["store"], false);
-                assert_eq!(body["input"].as_array().unwrap().len(), 1);
+                assert_eq!(
+                    body["input"].as_array().unwrap().len(),
+                    if step == 0 { 2 } else { 1 }
+                );
             }
             let mut stream = reader.into_inner();
             write!(
@@ -180,7 +217,11 @@ fn local_shared_chat_switches_sites_without_project_tools() {
             request.text = format!("question-{step}");
             request.request_id = Uuid::new_v4().to_string();
             request.continuing = step > 0;
+            request.extension = (step == 0).then(|| skill.clone());
+            request.memory = (step == 1).then(|| grant.clone());
             if step == 2 {
+                target.binding.profile.base_url = other_url.clone();
+                assert!(grant.resolve(&target, None).is_err());
                 target.binding.provider_id = "b".into();
                 request.provider_id = "b".into();
             }
@@ -190,6 +231,7 @@ fn local_shared_chat_switches_sites_without_project_tools() {
             let reply = timeout(
                 Duration::from_secs(45),
                 shared::send(
+                    &|_| true,
                     &state,
                     &client,
                     &mut target,
@@ -210,6 +252,36 @@ fn local_shared_chat_switches_sites_without_project_tools() {
         assert_eq!(transcript.start, 2);
     });
     server.join().unwrap();
+}
+
+#[test]
+fn skill_bundle_is_revoked_as_a_unit() {
+    let root = tempfile::tempdir().unwrap();
+    let (_, mut target) = fixture("guest", "key");
+    target.storage.db = root.path().join("agent.sqlite3");
+    projects::extensions::tests::check_bundle(&mut target);
+}
+
+#[test]
+fn external_grant_requires_workbench_and_the_same_provider_key() {
+    let root = tempfile::tempdir().unwrap();
+    let (_, mut target) = fixture("guest", "key");
+    target.storage.db = root.path().join("agent.sqlite3");
+    let grant = projects::extensions::tests::grant(
+        &mut target,
+        projects::extensions::Extension::Mcp {
+            url: "http://127.0.0.1:9999/mcp".into(),
+            tool: projects::extensions::Definition {
+                name: "sample".into(),
+                description: String::new(),
+                input_schema: json!({"type":"object"}),
+            },
+        },
+    );
+    assert!(grant.resolve(&target, true).is_ok());
+    assert!(grant.resolve(&target, false).is_err());
+    target.binding.profile.credential_id = "different".into();
+    assert!(grant.resolve(&target, true).is_err());
 }
 
 #[test]
@@ -263,7 +335,7 @@ fn local_workbench_tools() {
         io::{BufRead, BufReader, Read, Write},
         net::TcpListener,
     };
-    {
+    for external in [false, true] {
         let root = tempfile::tempdir().unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let (mut request, mut target) = fixture("guest", "key");
@@ -277,8 +349,16 @@ fn local_workbench_tools() {
         request.text = "show today and create a task for Monday".into();
         target.storage.db = root.path().join("agent.sqlite3");
         target.binding.profile.base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+        let tool_server = external.then(|| {
+            let (item, worker) = projects::extensions::tests::server(true);
+            let grant = projects::extensions::tests::grant(&mut target, item);
+            assert!(grant.resolve(&target, false).is_err());
+            request.revision = target.binding.revision;
+            request.extension = Some(grant);
+            worker
+        });
         let server = std::thread::spawn(move || {
-            for step in 0..7 {
+            for step in 0..if external { 2 } else { 7 } {
                 let (stream, _) = listener.accept().unwrap();
                 let mut reader = BufReader::new(stream);
                 let headers = reader
@@ -302,10 +382,14 @@ fn local_workbench_tools() {
                     .iter()
                     .filter_map(|t| t["name"].as_str())
                     .collect::<Vec<_>>();
-                assert_eq!(
-                    names.iter().filter(|name| name.ends_with("today")).count(),
-                    1
-                );
+                if external {
+                    assert_eq!(names, vec!["aye_external"]);
+                } else {
+                    assert_eq!(
+                        names.iter().filter(|name| name.ends_with("today")).count(),
+                        1
+                    );
+                }
                 assert!(!names.iter().any(|n| n.contains("shell")
                     || n.contains("patch")
                     || n.ends_with("aye_read")));
@@ -329,14 +413,18 @@ fn local_workbench_tools() {
                 send(
                     json!({"type":"response.created","response":{"id":resp,"created_at":0,"model":"demo","output":[]}}),
                 );
-                let order = [
-                    "today",
-                    "create_tasks",
-                    "search_notes",
-                    "read_note",
-                    "append_note",
-                    "habit_stats",
-                ];
+                let order: &[&str] = if external {
+                    &["external"]
+                } else {
+                    &[
+                        "today",
+                        "create_tasks",
+                        "search_notes",
+                        "read_note",
+                        "append_note",
+                        "habit_stats",
+                    ]
+                };
                 let mut item = if step < order.len() {
                     let name = names.iter().find(|n| n.ends_with(order[step])).unwrap();
                     json!({"id":format!("fc_{step}"),"type":"function_call","call_id":format!("call_{step}"),"name":name,"arguments":"","status":"in_progress"})
@@ -392,7 +480,7 @@ fn local_workbench_tools() {
                 if let Some(call) = event.get("tool") {
                     let write = matches!(
                         call["name"].as_str(),
-                        Some("create_tasks" | "read_note" | "append_note")
+                        Some("create_tasks" | "read_note" | "append_note" | "external")
                     );
                     assert_eq!(call["review"], write);
                     let token = call["id"].as_str().unwrap();
@@ -411,6 +499,20 @@ fn local_workbench_tools() {
                     }
                     claim(write).unwrap();
                     assert!(claim(true).is_err());
+                    if external {
+                        assert_eq!(call["args"]["name"], "demo");
+                        assert_eq!(call["args"]["preview"], "{}");
+                        ui.answer_tool(
+                            &id,
+                            token,
+                            generation,
+                            |_| true,
+                            None,
+                            Some(json!({"approved":true})),
+                        )
+                        .unwrap();
+                        return Ok(());
+                    }
                     ui.answer_tool(
                         &id,
                         token,
@@ -428,6 +530,7 @@ fn local_workbench_tools() {
             let answer = timeout(
                 Duration::from_secs(55),
                 shared::send(
+                    &|_| true,
                     &state,
                     &client,
                     &mut target,
@@ -443,5 +546,8 @@ fn local_workbench_tools() {
             assert_eq!(answer.answer, "done");
         });
         server.join().unwrap();
+        if let Some(worker) = tool_server {
+            worker.join().unwrap();
+        }
     }
 }

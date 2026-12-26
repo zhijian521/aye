@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { MemoryAccess } from './memory'
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 
 import {
@@ -23,6 +24,8 @@ import { projectDirectoryLabel, type ProjectDirectory } from './project-director
 import type { ProjectWorkState } from './project-work'
 
 const props = defineProps<{
+    extension?: () => import('../../contracts/agent-extensions').ExtensionGrant | undefined
+    memory?: MemoryAccess
     engineState: ProjectEngineState
     openExternal?: (url: string) => Promise<void>
     api: AgentProjects
@@ -51,9 +54,10 @@ const composer = useTemplateRef('composer')
 const transcript = useTemplateRef('transcript')
 const current = computed(() => thread.value.at(-1))
 const linkFailed = ref(false)
-watch(selectedId, () => {
+watch(selectedId, (id) => {
     transferFailed.value = false
     linkFailed.value = false
+    if (!id && props.visible && !props.directory.busy.value) void props.directory.refresh()
 })
 async function openLink(url: string) {
     const id = selectedId.value
@@ -103,7 +107,35 @@ async function inspect(event: MouseEvent, id = selectedId.value, initial: typeof
     tab.value = initial
     review.value = item
 }
-defineExpose({ inspect })
+defineExpose({ inspect, objective: computed(() => composer.value?.objective) })
+const validating = ref(false)
+const sandboxMessage = ref('')
+watch(selectedId, () => {
+    sandboxMessage.value = ''
+})
+async function sandbox(id: string) {
+    if (!props.api.sandbox || validating.value) return
+    const session = props.session
+    validating.value = true
+    sandboxMessage.value = ''
+    try {
+        await props.api.sandbox(props.account, id)
+        if (session === props.session && selectedId.value === id) sandboxMessage.value = t('agent.sandbox.closed')
+    } catch (reason) {
+        if (session === props.session && selectedId.value === id)
+            sandboxMessage.value = t(
+                reason === 'noCandidates'
+                    ? 'agent.sandbox.empty'
+                    : reason === 'fileUnavailable'
+                      ? 'agent.sandbox.node'
+                      : reason === 'engine'
+                        ? 'agent.sandbox.missing'
+                        : 'agent.sandbox.failed',
+            )
+    } finally {
+        validating.value = false
+    }
+}
 watch([selectedId, () => props.visible, () => props.session], () => closeReview(false))
 watch(
     () => thread.value.find((item) => item.id === review.value?.id),
@@ -146,7 +178,12 @@ watch(
 watch(
     () => current.value?.edits.filter((edit) => edit.state === 'applied').length,
     (count) => {
-        if (count && props.visible && current.value?.projectId === props.project?.id && !props.directory.busy.value)
+        if (
+            count &&
+            props.visible &&
+            current.value?.projectId === props.project?.id &&
+            !props.directory.choosingDisabled.value
+        )
             void props.directory.refresh()
     },
 )
@@ -168,7 +205,7 @@ watch(
             if (
                 current.value?.permission === 'native' &&
                 current.value.projectId === props.project?.id &&
-                !props.directory.busy.value
+                !props.directory.choosingDisabled.value
             )
                 void props.directory.refresh()
             return
@@ -264,7 +301,34 @@ watch(
                         <Button variant="ghost" size="sm" @click="handoff(selected, 'log')">{{
                             t('agent.tool.log')
                         }}</Button>
+                        <Button
+                            v-if="memory && selected.id === selectedId && project?.id === selected.projectId"
+                            variant="ghost"
+                            size="sm"
+                            @click="memory.show(responseText(selected))"
+                            >{{ t('agent.memory.remember') }}</Button
+                        >
                         <span v-if="transferFailed" role="alert">{{ t('agent.tool.transferFailed') }}</span>
+                    </div>
+                    <div
+                        v-if="
+                            api.sandbox &&
+                            selected.id === selectedId &&
+                            selected.access === 'develop' &&
+                            selected.permission === 'full' &&
+                            selected.status === 'completed'
+                        "
+                        class="work-meta"
+                    >
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            :disabled="validating"
+                            :title="t('agent.sandbox.description')"
+                            @click="sandbox(selected.id)"
+                            >{{ t(validating ? 'agent.sandbox.wait' : 'agent.sandbox.launch') }}</Button
+                        >
+                        <span v-if="sandboxMessage" role="status">{{ sandboxMessage }}</span>
                     </div>
                     <SurfacePanel
                         v-if="
@@ -425,6 +489,8 @@ watch(
                 :project="project"
                 :work="work"
                 :service="service"
+                :memory="memory"
+                :extension="extension"
                 @directory="emit('focusProjectPicker')"
                 @stop="decide('cancel')"
             />

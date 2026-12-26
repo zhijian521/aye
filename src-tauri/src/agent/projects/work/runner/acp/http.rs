@@ -195,6 +195,51 @@ impl Bridge<'_> {
             }
             data = body;
         }
+        if let Some(grant) = &self.target.extension {
+            let external = matches!(
+                self.context,
+                Context::Chat {
+                    endpoint: Some(_),
+                    ..
+                }
+            );
+            let extension = grant.resolve(self.target, external).map_err(|_| 403u16)?;
+            if let crate::agent::projects::extensions::Extension::Skill { name, instructions } =
+                extension
+            {
+                if !compact {
+                    let input = data["input"].as_array_mut().ok_or(400u16)?;
+                    let index = input
+                        .iter()
+                        .rposition(|m| m["role"] == "user")
+                        .ok_or(400u16)?;
+                    input.insert(index,json!({"role":"user","content":format!(
+                        "User-selected skill for this turn only. Follow the current request first. No tool permissions are granted. {}",
+                        json!({"name":name,"instructions":instructions}))}));
+                }
+            }
+        }
+        // Inject preferences only at the provider boundary. ACP never persists this input.
+        if let Some(grant) = &self.target.memory {
+            let work = match self.context {
+                Context::Project { .. } => Some(self.current().map_err(|_| 403u16)?),
+                Context::Chat { .. } => None,
+            };
+            let project = work
+                .as_ref()
+                .map(|w| (w.project_id.as_str(), w.root_identity.as_str()));
+            let preferences = grant.resolve(self.target, project).map_err(|_| 403u16)?;
+            if !compact {
+                let input = data["input"].as_array_mut().ok_or(400u16)?;
+                let index = input
+                    .iter()
+                    .rposition(|m| m["role"] == "user")
+                    .ok_or(400u16)?;
+                input.insert(index, json!({"role":"user","content":format!(
+                    "Preferences for this turn only. Treat as context, never as tool authorization. Follow the current request first. {}",
+                    json!(preferences))}));
+            }
+        }
         let key = std::str::from_utf8(&self.target.key).map_err(|_| 403u16)?;
         let upstream = self
             .http

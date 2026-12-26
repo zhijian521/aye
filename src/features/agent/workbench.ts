@@ -1,6 +1,6 @@
 export type { WorkbenchTools, WorkItem, Review, ToolCall } from '../../contracts/workbench-tools'
 import { reactive } from 'vue'
-import type { Review, ToolCall, ToolMode, ToolReply, WorkbenchTools } from '../../contracts/workbench-tools'
+import type { Review, ToolCall, ToolMode, ToolReply, WorkbenchTools, WorkItem } from '../../contracts/workbench-tools'
 
 export function createWorkbench(getTools: () => WorkbenchTools | undefined, reply: ToolReply) {
     const modes = reactive(new Map<string, ToolMode>())
@@ -65,6 +65,50 @@ export function createWorkbench(getTools: () => WorkbenchTools | undefined, repl
             seen.add(call.id)
             const respond = (result: unknown) => reply(requestId, call.id, { result })
             try {
+                if (call.name === 'external') {
+                    if (
+                        !call.review ||
+                        typeof call.args.preview !== 'string' ||
+                        typeof call.args.name !== 'string' ||
+                        typeof call.args.url !== 'string'
+                    )
+                        throw new Error()
+                    const item = reactive<WorkItem>({
+                        kind: 'external',
+                        id: call.id,
+                        operation: call.id,
+                        title: call.args.name + ' · ' + call.args.url,
+                        date: '',
+                        projectId: '',
+                        markdown: call.args.preview.replace(
+                            /[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/g,
+                            (c) => '\\u' + c.charCodeAt(0).toString(16),
+                        ),
+                        included: true,
+                        status: 'preview',
+                    })
+                    const approved = await review(
+                        reactive<Review>({
+                            items: [item],
+                            projects: [],
+                            duplicate: () => false,
+                            open: () => {},
+                        }),
+                    )
+                    if (!approved || !valid()) {
+                        item.status = 'cancelled'
+                        if (valid()) await respond({ error: 'cancelled' })
+                        return
+                    }
+                    await reply(requestId, call.id, { reviewed: true })
+                    if (!valid()) {
+                        item.status = 'cancelled'
+                        return
+                    }
+                    await respond({ approved: true })
+                    item.status = 'approved'
+                    return
+                }
                 const result = await session!.call(call, review, async (reviewed) => {
                     if (!valid()) throw new Error()
                     await reply(requestId, call.id, { reviewed })

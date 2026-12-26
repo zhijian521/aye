@@ -21,6 +21,10 @@ pub enum EngineError {
     #[cfg(not(windows))]
     Unsupported,
     Download,
+    Busy,
+    Cancelled,
+    Removed,
+    Space,
     Missing,
     InvalidFile,
     Untrusted,

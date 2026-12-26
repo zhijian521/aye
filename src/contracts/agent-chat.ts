@@ -9,6 +9,8 @@ export interface ChatProfile {
 }
 
 export interface AgentMessage {
+    extension?: import('./agent-extensions').ExtensionGrant
+    memory?: import('./agent-memory').MemoryGrant
     editId: string
     providerId: string
     revision: number

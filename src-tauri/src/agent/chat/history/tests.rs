@@ -10,6 +10,8 @@ fn saved_chat() -> (tempfile::TempDir, ChatStorage, Request, Binding, Uuid) {
         owner: json!(["https://one.example", "user"]).to_string(),
     };
     let request = Request {
+        extension: None,
+        memory: None,
         assistant: false,
         workbench: None,
         edit_id: "editor".into(),

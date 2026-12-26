@@ -101,6 +101,8 @@ pub struct Update {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
+    extension: Option<projects::extensions::Grant>,
+    memory: Option<projects::memory::Grant>,
     #[serde(default)]
     assistant: bool,
     workbench: Option<workbench::Grant>,
@@ -261,6 +263,7 @@ pub async fn send_agent_message(
         )
         .map_err(|_| Error::Stale)??;
     shared::send(
+        &|lease| crate::workspace::current_lease(&app, lease),
         &state,
         &client,
         &mut target,

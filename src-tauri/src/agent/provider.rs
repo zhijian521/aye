@@ -327,6 +327,8 @@ impl ProviderState {
                 .as_ref()
                 .is_some_and(|(checked, model)| checked == &selection && model == &draft.model);
             Ok(reserve(ChatTarget {
+                extension: None,
+                memory: None,
                 images,
                 storage: ChatStorage {
                     db: editor.path.clone(),
@@ -426,6 +428,8 @@ pub(super) struct ChatStorage {
 }
 
 pub(super) struct ChatTarget {
+    pub extension: Option<super::projects::extensions::Grant>,
+    pub memory: Option<super::projects::memory::Grant>,
     pub images: bool,
     pub storage: ChatStorage,
     pub binding: Binding,

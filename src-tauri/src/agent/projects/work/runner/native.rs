@@ -220,6 +220,18 @@ fn streaming_and_completed_output_have_the_same_character_budget() {
     assert_eq!(output, clip(&parts.concat(), 3));
 }
 
+// Legacy native receipts were all created by the original pinned release.
+fn compatible(previous: Option<&str>, version: &str) -> bool {
+    previous.unwrap_or("1.19.6") == version
+}
+#[test]
+fn version_changes_do_not_open_another_runtime_database() {
+    assert!(compatible(None, "1.19.6"));
+    assert!(!compatible(None, "1.19.5"));
+    assert!(!compatible(Some("1.19.5"), "1.19.6"));
+    assert!(compatible(Some("1.19.5"), "1.19.5"));
+}
+
 pub(super) async fn run(
     notify: &(dyn Fn() + Sync),
     client: &AccountHttp,
@@ -260,6 +272,21 @@ pub(super) async fn run(
             key,
             window: target.binding.context_window.unwrap_or(64000),
         };
+        let version = binary.version();
+        let resume =
+            work.native_thread.is_some() && compatible(work.native_version.as_deref(), version);
+        let directory = if resume {
+            directory
+        } else {
+            Uuid::parse_str(id).map_err(|_| Failure::NativeSession)?
+        };
+        if !resume {
+            record(scope, client, id, |task| {
+                task.native_home = Some(directory.to_string());
+                task.native_thread = None;
+                task.native_version = Some(version.to_owned());
+            })?;
+        }
         let home = root.join("agent-native").join(directory.to_string());
         let mut session =
             Session::development(binary, &endpoint, Path::new(&work.directory), &home)
@@ -267,13 +294,14 @@ pub(super) async fn run(
                 .map_err(|_| Failure::NativeSession)?;
         let sid = session
             .open(
-                work.native_thread.as_deref(),
+                work.native_thread.as_deref().filter(|_| resume),
                 target.binding.profile.effort.as_deref(),
                 json!([]),
             )
             .await
             .map_err(|_| Failure::NativeSession)?;
         record(scope, client, id, |task| {
+            task.native_version = Some(version.to_owned());
             task.native_thread = Some(sid.clone());
             task.native_progress = Some(NativeProgress {
                 started_at: now(),

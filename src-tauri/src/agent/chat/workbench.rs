@@ -1,4 +1,5 @@
 use super::*;
+use crate::agent::{projects::extensions::Extension, provider::ChatStorage};
 use futures_util::{stream::FuturesUnordered, StreamExt};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{
@@ -275,6 +276,10 @@ pub async fn reply_agent_tool(
 }
 
 struct Server<'a> {
+    external: Option<Extension>,
+    storage: ChatStorage,
+    credential: String,
+    lease_valid: &'a (dyn Fn(&str) -> bool + Sync),
     endpoint: Endpoint,
     host: String,
     state: &'a ChatState,
@@ -291,13 +296,15 @@ impl Server<'_> {
     async fn call(&self, params: &Value) -> Result<Value> {
         let name = params["name"]
             .as_str()
-            .filter(|n| self.grant.names().contains(n))
+            .filter(|n| self.endpoint.names.contains(n))
             .ok_or(Error::Isolation)?;
         let args = params
             .get("arguments")
             .cloned()
             .unwrap_or_else(|| json!({}));
-        if !valid_args(name, &args)
+        let external = self.external.is_some();
+        if (external && (!args.is_object() || args.to_string().len() > 8192))
+            || (!external && !valid_args(name, &args))
             || args.to_string().len() > 65536
             || self.calls.fetch_add(1, Ordering::Relaxed) >= 24
         {
@@ -309,7 +316,15 @@ impl Server<'_> {
         if self.client.session_generation() != Some(self.generation) {
             return Err(Error::Revoked);
         }
-        let review = self.grant.review(name, &args);
+        let review = external || self.grant.review(name, &args);
+        let preview = match &self.external {
+            Some(Extension::Mcp { url, tool }) => {
+                // Preserve integer precision in the confirmation, including values outside JS safe integers.
+                let preview = serde_json::to_string_pretty(&args).map_err(|_| Error::Protocol)?;
+                json!({"url":url,"name":tool.name,"preview":preview})
+            }
+            _ => args.clone(),
+        };
         let id = Uuid::new_v4().to_string();
         let (reply, rx) = oneshot::channel();
         {
@@ -333,13 +348,44 @@ impl Server<'_> {
                 index: 0,
                 text: String::new(),
                 replace: false,
-                tool: Some(json!({"id":id,"name":name,"args":args,"review":review})),
+                tool: Some(json!({"id":id,"name":name,"args":preview,"review":review})),
             })
             .map_err(|_| Error::Disconnected)?;
-        timeout(Duration::from_secs(70), rx)
+        let decision = timeout(Duration::from_secs(70), rx)
             .await
             .map_err(|_| Error::Timeout)?
-            .map_err(|_| Error::Revoked)
+            .map_err(|_| Error::Revoked)?;
+        if !external {
+            return Ok(decision);
+        }
+        if decision != json!({"approved":true}) {
+            return Ok(json!({"error":"cancelled","retry":false}));
+        }
+        let grant = self.request.extension.as_ref().ok_or(Error::Revoked)?;
+        let valid = || {
+            (self.lease_valid)(&self.grant.lease)
+                && self.client.session_generation() == Some(self.generation)
+                && self.state.slots.lock().is_ok_and(|slots| {
+                    slots.get(&self.request.chat_id).is_some_and(|slot| {
+                        slot.request_id == self.request.request_id && slot.cancelled.is_none()
+                    })
+                })
+        };
+        let outcome = timeout(
+            Duration::from_secs(30),
+            grant.call(
+                &self.storage,
+                self.request.revision,
+                &self.credential,
+                &args,
+                valid,
+            ),
+        )
+        .await;
+        Ok(match outcome {
+            Ok(Ok(value)) => value,
+            _ => json!({"error":"unconfirmed","retry":false}),
+        })
     }
 
     async fn handle(
@@ -389,7 +435,11 @@ impl Server<'_> {
             }
             Some("ping") => json!({}),
             Some("tools/list") => {
-                json!({"tools":self.endpoint.names.iter().map(|n|schema(n)).collect::<Vec<_>>()})
+                if let Some(Extension::Mcp { tool, .. }) = &self.external {
+                    json!({"tools":[{"name":"external","description":format!("{}: {}",tool.name,tool.description),"inputSchema":tool.input_schema}]})
+                } else {
+                    json!({"tools":self.endpoint.names.iter().map(|n|schema(n)).collect::<Vec<_>>()})
+                }
             }
             Some("tools/call") => {
                 let value = self
@@ -439,6 +489,7 @@ impl Server<'_> {
 }
 
 pub(super) async fn generate(
+    lease_valid: &(dyn Fn(&str) -> bool + Sync),
     state: &ChatState,
     client: &AccountHttp,
     target: &mut ChatTarget,
@@ -446,6 +497,13 @@ pub(super) async fn generate(
     existing: Option<&history::Entry>,
     updates: Channel<Update>,
 ) -> Result<(String, Meter, Vec<history::Turn>)> {
+    let external = request
+        .extension
+        .as_ref()
+        .map(|e| e.resolve(target, request.assistant && request.workbench.is_some()))
+        .transpose()
+        .map_err(|_| Error::Stale)?
+        .filter(|e| matches!(e, Extension::Mcp { .. }));
     let Some(grant) = &request.workbench else {
         return shared::generate(client, target, request, existing, updates, None).await;
     };
@@ -475,8 +533,16 @@ pub(super) async fn generate(
         endpoint: Endpoint {
             url: format!("http://{host}/mcp"),
             key: Uuid::new_v4().to_string(),
-            names: grant.names(),
+            names: if external.is_some() {
+                &["external"]
+            } else {
+                grant.names()
+            },
         },
+        external,
+        storage: target.storage.clone(),
+        credential: target.binding.profile.credential_id.clone(),
+        lease_valid,
         calls: AtomicUsize::new(0),
         serial: AsyncMutex::new(()),
     };

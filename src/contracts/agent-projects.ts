@@ -94,6 +94,8 @@ export type WorkFailure =
     | 'nativeProvider'
 
 export interface WorkInput {
+    extension?: import('./agent-extensions').ExtensionGrant
+    memory?: import('./agent-memory').MemoryGrant
     projectId: string
     objective: string
     enqueue?: boolean
@@ -106,7 +108,7 @@ export interface WorkInput {
     check: ProjectCheck
 }
 
-export interface ProjectWork extends Omit<WorkInput, 'projectId'> {
+export interface ProjectWork extends Omit<WorkInput, 'projectId' | 'memory' | 'extension'> {
     autoRead?: boolean
     id: string
     projectId: string
@@ -184,6 +186,7 @@ export type WorkQuery = {
 }
 
 export interface AgentProjects {
+    sandbox?(account: AgentAccount | null, workId: string): Promise<void>
     list(account: AgentAccount | null): Promise<ProjectCatalog>
     choose(account: AgentAccount | null): Promise<AgentProject | null>
     read(account: AgentAccount | null, projectId: string): Promise<ProjectSnapshot>

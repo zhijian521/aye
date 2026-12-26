@@ -22,6 +22,8 @@ struct Private {
     native_home: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     native_thread: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    native_version: Option<String>,
     binding: String,
     generation: u64,
     root_identity: String,
@@ -38,6 +40,7 @@ pub(super) fn encode(work: &Work) -> Result<(String, String)> {
     let private = Private {
         native_home: work.native_home.clone(),
         native_thread: work.native_thread.clone(),
+        native_version: work.native_version.clone(),
         binding: work.binding.clone(),
         evidence: work.evidence.clone(),
         generation: work.generation,
@@ -78,6 +81,7 @@ pub(super) fn decode(view: &str, private: &str) -> Result<Work> {
     work.binding = private.binding;
     work.native_home = private.native_home;
     work.native_thread = private.native_thread;
+    work.native_version = private.native_version;
     work.evidence = private.evidence;
     work.generation = private.generation;
     work.root_identity = private.root_identity;

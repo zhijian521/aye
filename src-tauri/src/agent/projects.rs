@@ -7,8 +7,10 @@ use tauri::{AppHandle, State, WebviewWindow};
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 
+pub mod extensions;
 mod inspection;
-mod picker;
+pub mod memory;
+pub(super) mod picker;
 #[cfg(test)]
 mod tests;
 pub mod work;

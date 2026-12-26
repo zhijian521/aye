@@ -78,6 +78,8 @@ fn application_builder() -> tauri::Builder<tauri::Wry> {
             #[cfg(windows)]
             agent::opencode::install_opencode,
             #[cfg(windows)]
+            agent::opencode::manage_opencode,
+            #[cfg(windows)]
             agent::provider::open_agent_provider,
             #[cfg(windows)]
             agent::provider::cloud::seal_agent_providers,
@@ -113,6 +115,12 @@ fn application_builder() -> tauri::Builder<tauri::Wry> {
             #[cfg(windows)]
             agent::chat::close_agent_chat,
             #[cfg(windows)]
+            agent::projects::extensions::agent_extensions,
+            #[cfg(windows)]
+            agent::projects::extensions::client::agent_client,
+            #[cfg(windows)]
+            agent::projects::memory::agent_memory,
+            #[cfg(windows)]
             agent::projects::list_agent_projects,
             #[cfg(windows)]
             agent::projects::choose_agent_project,
@@ -132,6 +140,8 @@ fn application_builder() -> tauri::Builder<tauri::Wry> {
             agent::projects::work::clear_agent_project_work,
             #[cfg(windows)]
             agent::projects::work::decide_agent_project_work,
+            #[cfg(windows)]
+            agent::projects::work::sandbox::sandbox_agent_project,
             assistant_backup::export_assistant_backup,
             assistant_backup::restore_assistant_backup,
             assistant_backup::clear_assistant_data,

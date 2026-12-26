@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { MemoryAccess } from './memory'
 import { computed, nextTick, onScopeDispose, reactive, ref, useTemplateRef, watch } from 'vue'
 
 import {
@@ -23,6 +24,8 @@ import type { ProjectEngineState } from './project-engines'
 import { modelChoice } from './provider-settings'
 
 const props = defineProps<{
+    extension?: () => import('../../contracts/agent-extensions').ExtensionGrant | undefined
+    memory?: MemoryAccess
     engineState: ProjectEngineState
     api: AgentProjects
     account: AgentAccount | null
@@ -229,7 +232,7 @@ function retryReading() {
     }
     composer.value?.focus()
 }
-defineExpose({ fresh, retry, append, retryReading, pick })
+defineExpose({ objective: computed(() => draft.value.objective), fresh, retry, append, retryReading, pick })
 
 function permissionMenu(event: MouseEvent) {
     void menu.value?.show(
@@ -258,6 +261,8 @@ async function submit() {
         projectId: props.project.id,
         enqueue: busy.value,
         objective: current.objective.trim(),
+        memory: props.memory?.take(),
+        extension: props.extension?.(),
         paths: [...paths.value],
         access: current.access,
         permission: permission.value,

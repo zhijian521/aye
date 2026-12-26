@@ -21,6 +21,12 @@ import {
     SurfacePanel,
     ZhijianIcons,
 } from '../../ui'
+import ClientAccess from './ClientAccess.vue'
+import type { AgentExtensions, AgentClient } from '../../contracts/agent-extensions'
+import ExtensionDialog from './ExtensionDialog.vue'
+import type { AgentMemory } from '../../contracts/agent-memory'
+import type { MemoryAccess } from './memory'
+import MemoryDialog from './MemoryDialog.vue'
 import ChatLibrary from './ChatLibrary.vue'
 import { projectDirectoryLabel, type ProjectDirectory } from './project-directory'
 import ProviderPanel from './ProviderPanel.vue'
@@ -32,6 +38,11 @@ import type { ProjectWorkState } from './project-work'
 import './workspace-layout.css'
 
 const props = defineProps<{
+    extensions?: AgentExtensions
+    client?: AgentClient
+    clientSpace?: string
+    todayCounts?: () => Promise<{ pending: number; completed: number }>
+    memory?: AgentMemory
     brand?: string
     settingsTitle: string
     description: string
@@ -78,6 +89,33 @@ const project = computed(() => props.projectDirectory?.selected.value)
 const projectService = computed(() =>
     latestCatalog.value?.services.find((item) => item.id === latestCatalog.value?.provider?.id && item.enabled),
 )
+const extensionDialog = useTemplateRef('extensionDialog')
+const takeExtension = () => extensionDialog.value?.take()
+const memoryDialog = useTemplateRef('memoryDialog')
+const memoryService = computed(() => (props.showProjects ? projectService.value : props.chat?.service.value))
+const memorySource = computed(() =>
+    props.showProjects ? props.projectWork?.selectedId.value : props.chat?.state.current,
+)
+const memoryKey = computed(() =>
+    JSON.stringify([
+        props.session,
+        props.account?.origin,
+        props.account?.userId,
+        props.showChat,
+        props.showProjects,
+        props.chat?.assistant,
+        props.showProjects && project.value?.id,
+        memorySource.value,
+        memoryService.value?.id,
+        memoryService.value?.baseUrl,
+        memoryService.value?.version,
+        editId.value,
+    ]),
+)
+const memoryAccess: MemoryAccess = {
+    show: (text) => memoryDialog.value?.show(text),
+    take: () => memoryDialog.value?.take(),
+}
 const title = computed(() => {
     if (props.showChat) return props.chat?.current.value?.title || t(freshLabel.value)
     return props.projectWork?.thread.value[0]?.objective || t('agent.nav.development')
@@ -117,7 +155,17 @@ function updateTarget(id: string, _provider: SavedProvider | null, changed: bool
     }
 }
 const hasProviderPanel = computed(() => !!props.provider)
-const { state: engineState, retry } = useProjectEngine(props.engine)
+const {
+    state: engineState,
+    retry,
+    inventory,
+    change: manageEngine,
+    cancel: cancelInstall,
+    managing,
+    toggleManager,
+    managementError,
+    confirmRemove,
+} = useProjectEngine(props.engine)
 
 onBeforeUnmount(() => {
     props.chat?.detach(editId.value)
@@ -148,6 +196,29 @@ onBeforeUnmount(() => {
             "
             :description="showSettings && !engine ? description : undefined"
         />
+        <ExtensionDialog
+            v-if="extensions"
+            ref="extensionDialog"
+            :key="'ext' + memoryKey"
+            :api="extensions"
+            :draft="showChat ? chat?.state.draft : showProjects ? workPanel?.objective : undefined"
+            :account="account"
+            :service="memoryService"
+            :settings="showSettings"
+            :external="!!(showChat && chat?.assistant && chat?.workbench?.available())"
+        />
+        <MemoryDialog
+            v-if="memory"
+            :key="memoryKey"
+            ref="memoryDialog"
+            :api="memory"
+            :account="account"
+            :settings="showSettings"
+            :service="memoryService"
+            :projects="projectDirectory?.catalog.value.projects ?? []"
+            :project="showProjects ? project : undefined"
+            :source="showSettings ? undefined : memorySource"
+        />
         <ChatLibrary
             v-if="chat"
             :key="chat.assistant ? 1 : 0"
@@ -172,6 +243,28 @@ onBeforeUnmount(() => {
                 <h1 :title="title">{{ title }}</h1>
             </div>
             <div class="header-actions">
+                <Button
+                    v-if="extensions && (showChat || project)"
+                    size="sm"
+                    variant="ghost"
+                    :title="extensionDialog?.label || t('agent.ext.title')"
+                    :aria-label="t('agent.ext.title')"
+                    @click="extensionDialog?.show()"
+                >
+                    <ZhijianIcons.PackageIcon class="zj-icon" aria-hidden="true" />
+                    <span v-if="extensionDialog?.label" class="ext-label">{{ extensionDialog.label }}</span>
+                </Button>
+                <Button
+                    v-if="memory && (showChat || project)"
+                    size="sm"
+                    variant="ghost"
+                    :title="t('agent.memory.title')"
+                    :aria-label="t('agent.memory.title')"
+                    @click="memoryAccess.show()"
+                >
+                    <ZhijianIcons.BookOpenIcon class="zj-icon" aria-hidden="true" />
+                    <span v-if="memoryDialog?.count">{{ t('agent.memory.count', { count: memoryDialog.count }) }}</span>
+                </Button>
                 <Button
                     v-if="
                         showProjects &&
@@ -201,6 +294,8 @@ onBeforeUnmount(() => {
             :engine-state="engineState"
             :open-external="openExternal"
             :service="projectService"
+            :extension="showProjects ? takeExtension : undefined"
+            :memory="showProjects && memory ? memoryAccess : undefined"
             :directory="projectDirectory"
             :api="projects"
             :account="account"
@@ -242,6 +337,8 @@ onBeforeUnmount(() => {
             :visible="showChat"
             :chat="chat"
             :api="provider"
+            :extension="showChat ? takeExtension : undefined"
+            :memory="showChat && memory ? memoryAccess : undefined"
             :edit-id="editId"
             :dirty="dirty"
             :ready="engineState.ready"
@@ -282,15 +379,83 @@ onBeforeUnmount(() => {
                     </StatusBadge>
                 </template>
                 <template v-if="engine" #actions>
+                    <Button v-if="engine.manage && engineState.installing" size="sm" @click="cancelInstall">{{
+                        t('common.cancel')
+                    }}</Button>
+                    <Button v-else-if="engine.manage" size="sm" :aria-expanded="managing" @click="toggleManager">{{
+                        t('agent.oc.manage')
+                    }}</Button>
                     <Button size="sm" :disabled="engineState.pending" @click="retry">
                         <template #icon><ZhijianIcons.RefreshIcon class="zj-icon" /></template>
                         {{ t(engineState.installable ? 'agent.oc.install' : 'agent.retry') }}
                     </Button>
                 </template>
             </SectionHeader>
-            <p v-if="!engineState.ready" role="status" class="engine-detail">{{ engineState.status }}</p>
-            <p v-if="engineState.info" class="engine-path">{{ engineState.info.version }}</p>
+            <p v-if="!engineState.ready" role="status" class="engine-detail">
+                {{ engineState.status }}
+                {{ engineState.progress && engineState.installing ? engineState.progress + '%' : '' }}
+            </p>
+            <div v-if="managing" class="engine-control">
+                <div class="engine-row">
+                    <Button size="sm" :disabled="engineState.pending" @click="manageEngine({ type: 'import' })">{{
+                        t('agent.oc.import')
+                    }}</Button>
+                    <Button size="sm" :disabled="engineState.pending" @click="manageEngine({ type: 'download' })"
+                        >{{ t('agent.oc.fetch') }} {{ inventory?.versions[0] }}</Button
+                    >
+                </div>
+                <div v-for="version in inventory?.installed" :key="version" class="engine-row">
+                    <span>OpenCode {{ version }}</span>
+                    <StatusBadge v-if="version === engineState.info?.version" tone="success" dot>{{
+                        t('agent.oc.active')
+                    }}</StatusBadge>
+                    <Button
+                        v-else
+                        size="sm"
+                        :disabled="engineState.pending"
+                        @click="manageEngine({ type: 'activate', version })"
+                        >{{ t('agent.oc.activate') }}</Button
+                    >
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        :disabled="engineState.pending"
+                        @click="manageEngine({ type: 'remove', version })"
+                        >{{ t(confirmRemove === version ? 'agent.oc.confirm' : 'agent.oc.remove') }}</Button
+                    >
+                </div>
+                <p v-if="managementError" role="alert">{{ managementError }}</p>
+            </div>
+            <p
+                v-if="engineState.info && (!managing || !inventory?.installed.includes(engineState.info.version))"
+                class="engine-path"
+            >
+                {{ engineState.info.version }}
+            </p>
         </SurfacePanel>
+        <SurfacePanel v-if="showSettings && memory" as="section" variant="raised" class="agent-memory">
+            <SectionHeader heading-id="memory-title" :title="t('agent.memory.title')">
+                <template #actions
+                    ><Button size="sm" @click="memoryAccess.show()">{{ t('agent.memory.manage') }}</Button></template
+                >
+            </SectionHeader>
+            <p class="engine-detail">{{ t('agent.memory.local') }}</p>
+        </SurfacePanel>
+        <SurfacePanel v-if="showSettings && extensions" as="section" variant="raised" class="agent-memory">
+            <SectionHeader heading-id="extensions-title" :title="t('agent.ext.title')">
+                <template #actions
+                    ><Button size="sm" @click="extensionDialog?.show()">{{ t('agent.ext.manage') }}</Button></template
+                >
+            </SectionHeader>
+            <p class="engine-detail">{{ t('agent.ext.local') }}</p>
+        </SurfacePanel>
+        <ClientAccess
+            v-if="showSettings && client && todayCounts && clientSpace"
+            :key="memoryKey + clientSpace"
+            :api="client"
+            :account="account"
+            :counts="todayCounts"
+        />
         <ProviderPanel
             v-if="provider"
             v-show="showServices"
@@ -375,6 +540,12 @@ onBeforeUnmount(() => {
 :global(.sidebar-open .agent-toolbar .create) {
     display: none;
 }
+.ext-label {
+    max-inline-size: 8em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .header-actions {
     justify-self: end;
     display: flex;
@@ -394,9 +565,24 @@ onBeforeUnmount(() => {
 .agent-workspace > :first-child {
     grid-column: 1 / -1;
 }
+.agent-settings .agent-memory,
 .agent-settings .agent-engine {
     display: grid;
     gap: var(--zj-space-md);
+}
+.engine-control {
+    display: grid;
+    gap: var(--zj-space-sm);
+    font-size: var(--zj-text-control);
+}
+.engine-row {
+    display: flex;
+    gap: var(--zj-space-sm);
+    align-items: center;
+    flex-wrap: wrap;
+}
+.engine-row > span:first-child {
+    margin-right: auto;
 }
 .engine-header h2 {
     margin: 0 4px;

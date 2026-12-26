@@ -319,6 +319,7 @@ pub(super) fn prepare(
         native_progress: None,
         native_home: native.then(|| id.clone()),
         native_thread: None,
+        native_version: None,
         id,
         permission: input.permission,
         choice: input.choice,
@@ -373,15 +374,16 @@ pub(super) fn prepare(
                     .as_deref()
                     .is_some_and(|id| id.starts_with("ses_"))
             {
+                work.native_version = previous.native_version;
                 work.native_home = previous.native_home;
                 work.native_thread = previous.native_thread;
             }
         }
     }
     let lock = lock_task(scope, &work.id)?;
-    insert(&db, &scope.storage.owner, &work)?;
-    db.commit()?;
     let target = ChatTarget {
+        extension: input.extension,
+        memory: input.memory,
         images: false,
         storage: scope.storage.clone(),
         key,
@@ -401,6 +403,18 @@ pub(super) fn prepare(
             },
         },
     };
+    if let Some(grant) = &target.extension {
+        grant
+            .read(&db, &target, false)
+            .map_err(|_| Failure::Stale)?;
+    }
+    if let Some(grant) = &target.memory {
+        grant
+            .read(&db, &target, Some((&work.project_id, &work.root_identity)))
+            .map_err(|_| Failure::Stale)?;
+    }
+    insert(&db, &scope.storage.owner, &work)?;
+    db.commit()?;
     Ok((work, sources, target, lock))
 }
 

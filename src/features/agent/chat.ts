@@ -435,7 +435,11 @@ export function createAgentChat(bridge: AgentChat, assistant = false, getTools?:
         Object.assign(state.choice, settings)
     }
 
-    async function send(editId: string) {
+    async function send(
+        editId: string,
+        memory?: import('../../contracts/agent-memory').MemoryGrant,
+        extension?: import('../../contracts/agent-extensions').ExtensionGrant,
+    ) {
         const question = state.draft.trim()
         const target = service.value
         if (
@@ -526,6 +530,8 @@ export function createAgentChat(bridge: AgentChat, assistant = false, getTools?:
                     requestId,
                     continuing,
                     assistant,
+                    memory,
+                    extension,
                     workbench: tools?.grant,
                     text: question,
                     attachments: files,

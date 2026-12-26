@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { MemoryAccess } from './memory'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import type { ChatTurn } from '../../contracts/agent-chat'
@@ -15,6 +16,8 @@ import ComposerChoices from './ComposerChoices.vue'
 import { ContextMenu as SessionContextMenu } from '../../ui'
 
 const props = defineProps<{
+    extension?: () => import('../../contracts/agent-extensions').ExtensionGrant | undefined
+    memory?: MemoryAccess
     brand?: string
     chat: ChatSession
     api?: AgentProvider
@@ -166,7 +169,7 @@ watch(
 
 function send() {
     if (!canSend.value) return
-    void props.chat.send(props.editId)
+    void props.chat.send(props.editId, props.memory?.take(), props.extension?.())
 }
 
 function elapsed(ms: number) {
@@ -188,6 +191,7 @@ function actions(event: MouseEvent | KeyboardEvent, turn: ChatTurn) {
     const canEdit = service.value && !receiving.value && !selected.value?.archived
     void replyMenu.value?.show(event, turn.id, [
         { id: 'copy', label: t('agent.library.copy') },
+        ...(props.memory && turn.answer ? [{ id: 'remember', label: t('agent.memory.remember') }] : []),
         ...(canEdit
             ? [
                   {
@@ -208,7 +212,8 @@ function actions(event: MouseEvent | KeyboardEvent, turn: ChatTurn) {
 function applyAction(id: string, action: string) {
     const turn = state.turns.find((item) => item.id === id)
     if (!turn) return
-    if (action === 'copy') void copy(id, turn.answer)
+    if (action === 'remember') props.memory?.show(turn.answer)
+    else if (action === 'copy') void copy(id, turn.answer)
     else if (service.value && !receiving.value && !selected.value?.archived) {
         append(action === 'quote' ? '> ' + turn.answer + '\n\n' : turn.question)
     }

@@ -11,6 +11,9 @@ import type { AsyncComponentLoader, Component, Ref, VNode } from 'vue'
 import { desktopAgentChat, previewAgentChats } from '../desktop/agent-chat'
 import { desktopAgentEngine } from '../desktop/agent-engine'
 import { desktopAgentProjects } from '../desktop/agent-projects'
+import { createTodoQueries } from '../features/project-todos/todo-queries'
+import { desktopAgentExtensions, desktopAgentClient } from '../desktop/agent-extensions'
+import { desktopAgentMemory } from '../desktop/agent-memory'
 import { desktopAgentProvider } from '../desktop/agent-provider'
 import { desktopCharacterStore } from '../desktop/character-store'
 import { desktopAssistantBackup } from '../desktop/assistant-backup'
@@ -1387,6 +1390,16 @@ export function createWorkspacePages({
                                   : agentChat.id
                         collapsedAgentSections.value.delete(agentPage.value)
                     },
+                    extensions: desktop ? desktopAgentExtensions : undefined,
+                    client: desktop && workspace ? desktopAgentClient : undefined,
+                    clientSpace: workspace?.current.value?.lease,
+                    todayCounts: async () => {
+                        if (!workspace) throw new Error()
+                        const response = await createTodoQueries(workspace, () => true).counts()
+                        if (!response.data) throw new Error()
+                        return response.data
+                    },
+                    memory: desktop ? desktopAgentMemory : undefined,
                     provider: desktop ? desktopAgentProvider : undefined,
                     providerCloud: desktop ? providerCloud.value : undefined,
                     account: agentAccount.value,

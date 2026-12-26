@@ -74,15 +74,54 @@ const waiting = computed(
 )
 const successful = (event: NativeItem) =>
     event.kind === 'commandExecution' && event.status === 'completed' && event.exitCode === 0
+function fileName(title: string) {
+    const path = projectDirectoryLabel(title)
+    return /^(?:[a-z]:[\\/]|\/(?!\/)|\\\\)/i.test(path) ? path.split(/[\\/]/).at(-1) || path : title
+}
+function inspectionLabels(items: NativeItem[]) {
+    const counts = new Map<string, number>()
+    for (const { title } of items) counts.set(title, (counts.get(title) ?? 0) + 1)
+    const names = new Set<string>()
+    const duplicates = new Set<string>()
+    for (const title of counts.keys()) {
+        const name = fileName(title)
+        if (names.has(name)) duplicates.add(name)
+        names.add(name)
+    }
+    return Array.from(counts, ([title, count]) => {
+        const name = fileName(title)
+        if (!duplicates.has(name)) return { title, count, label: name }
+        const parts = projectDirectoryLabel(title).split(/[\\/]/)
+        const peers = Array.from(counts.keys()).filter((other) => other !== title && fileName(other) === name)
+        for (let size = 2; size < parts.length; size++) {
+            const label = parts.slice(-size).join('/')
+            if (peers.every((peer) => projectDirectoryLabel(peer).split(/[\\/]/).slice(-size).join('/') !== label))
+                return { title, count, label }
+        }
+        return { title, count, label: projectDirectoryLabel(title) }
+    })
+}
 const rows = computed(() => {
     const result: { event: NativeItem; commands: NativeItem[] }[] = []
-    if (review === 'changes') return result
+    if (review === 'changes') return []
     for (const event of events.value) {
         const last = result.at(-1)
-        if (!review && last && successful(last.event) && successful(event)) last.commands.push(event)
+        if (
+            !review &&
+            last &&
+            ((successful(last.event) && successful(event)) ||
+                (event.kind === 'inspection' &&
+                    last.event.kind === 'inspection' &&
+                    event.status === 'completed' &&
+                    last.event.status === 'completed'))
+        )
+            last.commands.push(event)
         else result.push({ event, commands: [event] })
     }
-    return result
+    return result.map((row) => ({
+        ...row,
+        labels: row.event.kind === 'inspection' ? inspectionLabels(row.commands) : [],
+    }))
 })
 </script>
 
@@ -94,7 +133,7 @@ const rows = computed(() => {
             <details v-for="[path, changes] in files" :key="path" open class="patch">
                 <summary>
                     <ZhijianIcons.ChevronRightIcon class="zj-icon" aria-hidden="true" />
-                    <code :title="path">{{ path }}</code>
+                    <code class="path" :title="path">{{ path }}</code>
                     <span v-if="changes.length > 1">× {{ changes.length }}</span>
                 </summary>
                 <div v-for="change in changes" :key="change.id">
@@ -115,7 +154,7 @@ const rows = computed(() => {
                 </div>
             </details>
         </template>
-        <template v-for="{ event, commands } in rows" :key="event.id + event.kind">
+        <template v-for="{ event, commands, labels } in rows" :key="event.id + event.kind">
             <template v-if="event.kind === 'agentMessage' || event.kind === 'plan'">
                 <pre v-if="review">{{ event.output }}</pre>
                 <MarkdownDocument
@@ -129,10 +168,30 @@ const rows = computed(() => {
                 />
                 <ReplyProgress v-else-if="running && event.status === 'inProgress'" />
             </template>
-            <div v-else-if="event.kind === 'inspection'" class="inspection">
-                {{ t('agent.native.inspect') }} <code :title="event.title">{{ event.title }}</code>
-                <span v-if="event.status === 'failed'" class="unsuccessful">{{ t('agent.native.incomplete') }}</span>
+            <div v-else-if="review && event.kind === 'inspection'" class="inspection">
+                {{ t('agent.native.inspect') }} <span class="path">{{ event.title }}</span>
+                <span v-if="event.status !== 'completed'" class="unsuccessful">{{
+                    t(event.status === 'inProgress' && running ? 'agent.native.running' : 'agent.native.incomplete')
+                }}</span>
             </div>
+            <details v-else-if="event.kind === 'inspection'" class="inspection-group">
+                <summary>
+                    <ZhijianIcons.ChevronRightIcon class="zj-icon" aria-hidden="true" />
+                    <span>{{ t('agent.native.inspect') }}</span>
+                    <span class="labels">
+                        <span v-for="entry in labels.slice(0, 3)" :key="entry.title" :title="entry.title">
+                            <bdi>{{ entry.label }}</bdi><small v-if="entry.count > 1">×{{ entry.count }}</small>
+                        </span>
+                        <small v-if="labels.length > 3">+{{ labels.length - 3 }}</small>
+                    </span>
+                    <span v-if="event.status !== 'completed'" :class="{ unsuccessful: event.status === 'failed' }">{{
+                        t(event.status === 'inProgress' && running ? 'agent.native.running' : 'agent.native.incomplete')
+                    }}</span>
+                </summary>
+                <ol>
+                    <li v-for="entry in commands" :key="entry.id" class="path">{{ entry.title }}</li>
+                </ol>
+            </details>
             <details v-else :open="running && event.status === 'inProgress'">
                 <summary>
                     <ZhijianIcons.ChevronRightIcon class="zj-icon" aria-hidden="true" />
@@ -141,7 +200,9 @@ const rows = computed(() => {
                         <span>{{
                             t(event.kind === 'commandExecution' ? 'agent.native.command' : 'agent.native.change')
                         }}</span>
-                        <code :title="event.title">{{ event.title }}</code>
+                        <code :title="event.title" :class="{ path: event.kind === 'fileChange' }">{{
+                            event.kind === 'fileChange' ? fileName(event.title) : event.title
+                        }}</code>
                         <span :class="{ unsuccessful: event.status === 'failed' || !!event.exitCode }">
                             {{
                                 event.exitCode != null
@@ -203,7 +264,7 @@ const rows = computed(() => {
     gap: var(--zj-space-xs);
     min-inline-size: 0;
     color: var(--zj-muted);
-    font-size: var(--zj-text-caption);
+    font-size: var(--zj-text-control);
     overflow-wrap: anywhere;
 }
 .progress {
@@ -287,9 +348,42 @@ code {
 }
 code,
 pre {
-    font-size: var(--zj-text-caption);
+    font-family: 'Cascadia Mono', Consolas, var(--zj-font, system-ui), monospace;
+    font-size: var(--zj-text-control);
 }
-.inspection code,
+.path {
+    font-family: inherit;
+    color: var(--zj-ink);
+    user-select: text;
+}
+.inspection-group ol {
+    padding: 0 var(--zj-space-md) var(--zj-space-sm) 3rem;
+    margin: 0;
+    line-height: 1.8;
+}
+.path::marker,
+small {
+    color: var(--zj-muted);
+    font-size: var(--zj-text-caption);
+    font-variant-numeric: tabular-nums;
+}
+summary > .labels,
+.labels > span {
+    display: flex;
+    min-inline-size: 0;
+    align-items: center;
+    gap: var(--zj-space-xs);
+}
+summary > .labels {
+    flex: 1;
+}
+.labels > span {
+    padding: 1px 7px;
+    background: var(--zj-control-track);
+    border-radius: var(--zj-radius);
+    color: var(--zj-ink);
+}
+.labels bdi,
 details:not([open]) > summary code {
     white-space: nowrap;
     overflow: hidden;

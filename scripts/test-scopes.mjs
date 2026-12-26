@@ -119,6 +119,14 @@ const rules = [
     [/^src\/features\/account\/service-errors\.ts$/, ['web:full']],
     [/^src\/features\/account\/AccountDialogs\.vue$/, ['web:account']],
     [/^src\/features\/account\/AdminPanel\.vue$/, ['web:admin']],
+    [
+        /^src\/features\/agent\/(?:MemoryDialog\.vue|memory\.ts)$/,
+        ['web:agent.memory', 'web:agent.chat', 'web:agent.assistant', 'web:agent.project'],
+    ],
+    [
+        /^src\/features\/agent\/(?:ExtensionDialog|ClientAccess)\.vue$/,
+        ['web:agent.extensions', 'web:agent.chat', 'web:agent.assistant', 'web:agent.project'],
+    ],
     [/^src\/features\/agent\/ComposerChoices\.vue$/, ['web:agent.composer']],
     [/^src\/features\/agent\/project-work\.ts$/, ['web:agent.project', 'web:agent.sidebar', 'web:shell']],
     [/^src\/features\/agent\/project-directory\.ts$/, ['web:agent', 'windows']],
@@ -246,7 +254,10 @@ const rules = [
     ],
     [/^src\/contracts\/notes\.ts$/, ['web:notes', 'web:home-notes', 'server', 'logic:notes.tree']],
     [/^src\/contracts\/bookmarks\.ts$/, ['web:bookmarks', 'server']],
-    [/^src\/(?:contracts|desktop)\/agent-(?:chat|engine|projects|provider)\.ts$/, ['web:agent', 'windows']],
+    [
+        /^src\/(?:contracts|desktop)\/agent-(?:chat|engine|projects|provider|memory|extensions)\.ts$/,
+        ['web:agent', 'windows'],
+    ],
     [/^src-tauri\/src\/agent\/provider\/cloud\.rs$/, ['web:agent', 'windows', 'server']],
     [/^src-tauri\/src\/agent(?:\.rs$|\/)/, ['web:agent', 'windows']],
     [/^src\/contracts\//, fullChecks],

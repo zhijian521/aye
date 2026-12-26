@@ -291,6 +291,24 @@
 - 关联模块 · agent.composer、agent.provider
 - 核对模型默认值、按轮选择与换站。
 
+## agent.extensions · 技能与本机 MCP 工具
+
+- [docs/modules/agent.md#技能与本机工具](agent.md#技能与本机工具)
+- 入口 · [src/features/agent/ExtensionDialog.vue](../../src/features/agent/ExtensionDialog.vue) · [src/features/agent/ClientAccess.vue](../../src/features/agent/ClientAccess.vue) · [src/contracts/agent-extensions.ts](../../src/contracts/agent-extensions.ts) · [src/desktop/agent-extensions.ts](../../src/desktop/agent-extensions.ts) · [src-tauri/src/agent/projects/extensions.rs](../../src-tauri/src/agent/projects/extensions.rs) · [src-tauri/src/agent/projects/extensions/](../../src-tauri/src/agent/projects/extensions)
+- 快测 · `@agent.extensions`
+- 指定模块验证 · `web:agent.extensions`、`web:agent.chat`、`web:agent.project`、`web:agent.assistant`、`web:agent.permission`、`windows`
+- 关联模块 · agent.chat、agent.assistant、agent.project
+- 验证按轮授权、导入、工具隔离、审批与撤销。
+
+## agent.memory · 本机记忆与按轮引用
+
+- [docs/modules/agent.md#本机记忆](agent.md#本机记忆)
+- 入口 · [src/features/agent/MemoryDialog.vue](../../src/features/agent/MemoryDialog.vue) · [src/features/agent/memory.ts](../../src/features/agent/memory.ts) · [src/contracts/agent-memory.ts](../../src/contracts/agent-memory.ts) · [src/desktop/agent-memory.ts](../../src/desktop/agent-memory.ts) · [src-tauri/src/agent/projects/memory.rs](../../src-tauri/src/agent/projects/memory.rs)
+- 快测 · `@agent.memory`
+- 指定模块验证 · `web:agent.memory`、`web:agent.chat`、`web:agent.project`、`web:agent.assistant`、`windows`
+- 关联模块 · agent.chat、agent.assistant、agent.project
+- 验证个人和目录隔离、来源、编辑撤销、换站与按轮引用。
+
 ## agent.history · 会话搜索与归档
 
 - [docs/modules/agent.md#对话与历史](agent.md#对话与历史)
@@ -312,11 +330,11 @@
 ## agent.tools · 工程工具与隔离验证
 
 - [docs/modules/agent.md#审批与验证](agent.md#审批与验证)
-- 入口 · [src-tauri/src/agent/projects/work/overview.rs](../../src-tauri/src/agent/projects/work/overview.rs) · [src-tauri/src/agent/projects/work/runner.rs](../../src-tauri/src/agent/projects/work/runner.rs) · [src-tauri/src/agent/projects/work/runner/](../../src-tauri/src/agent/projects/work/runner) · [src-tauri/src/agent/projects/work/tests/native.rs](../../src-tauri/src/agent/projects/work/tests/native.rs) · [src-tauri/src/agent/projects/work/tests/native/](../../src-tauri/src/agent/projects/work/tests/native)
+- 入口 · [src-tauri/src/agent/projects/work/sandbox.rs](../../src-tauri/src/agent/projects/work/sandbox.rs) · [src-tauri/src/agent/projects/inspection.rs](../../src-tauri/src/agent/projects/inspection.rs) · [src-tauri/src/agent/projects/tests.rs](../../src-tauri/src/agent/projects/tests.rs) · [src-tauri/src/agent/projects/work/overview.rs](../../src-tauri/src/agent/projects/work/overview.rs) · [src-tauri/src/agent/projects/work/runner.rs](../../src-tauri/src/agent/projects/work/runner.rs) · [src-tauri/src/agent/projects/work/runner/](../../src-tauri/src/agent/projects/work/runner) · [src-tauri/src/agent/projects/work/tests/native.rs](../../src-tauri/src/agent/projects/work/tests/native.rs) · [src-tauri/src/agent/projects/work/tests/native/](../../src-tauri/src/agent/projects/work/tests/native)
 - 快测 · `@agent.tools`
 - 指定模块验证 · `web:agent`、`windows`
 - 关联模块 · agent.project
-- 在 Windows 验证文件边界、取消和隔离执行。
+- 在 Windows 验证 Git 预览、文件边界、取消和隔离执行。
 
 ## agent.permission · 工程审批
 
@@ -339,7 +357,7 @@
 ## agent.engine · 引擎安装与检测
 
 - [docs/modules/agent.md#引擎与桥接](agent.md#引擎与桥接)
-- 入口 · [src/features/agent/project-engines.ts](../../src/features/agent/project-engines.ts) · [src-tauri/src/agent/opencode.rs](../../src-tauri/src/agent/opencode.rs) · [src-tauri/src/agent/opencode/](../../src-tauri/src/agent/opencode)
+- 入口 · [src/features/agent/project-engines.ts](../../src/features/agent/project-engines.ts) · [src/contracts/agent-engine.ts](../../src/contracts/agent-engine.ts) · [src/desktop/agent-engine.ts](../../src/desktop/agent-engine.ts) · [src-tauri/src/agent/opencode.rs](../../src-tauri/src/agent/opencode.rs) · [src-tauri/src/agent/opencode/](../../src-tauri/src/agent/opencode)
 - 快测 · `@agent.engine`
 - 指定模块验证 · `web:agent`、`windows`
 - 关联模块 · agent.chat、agent.project、agent.assistant

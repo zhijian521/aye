@@ -39,6 +39,8 @@ async function directoryCreate(page: Page, kind: '新增文档' | '新增文件�
     if (title) await field.fill(title)
     await field.press('Enter')
     await expect(field).toHaveCount(0)
+    // 创建文档会异步把焦点移回正文，等交接完成再操作下一次目录菜单。
+    if (kind === '新增文档') await expect(editor(page)).toBeFocused()
 }
 async function createFolder(page: Page, title: string) {
     await directoryCreate(page, '新增文件夹', title)
@@ -208,7 +210,6 @@ test(
 
         await openLibrary(page)
         await directoryCreate(page, '新增文档')
-        await expect(editor(page)).toBeFocused()
         await rename(page, '第二篇')
         await edit(page, '# 第二篇正文')
         await side(page).getByRole('button', { name: '发布说明', exact: true }).press('Enter')
@@ -516,7 +517,6 @@ test(
         await expect(directoryToggle(page)).toBeFocused()
         await openLibrary(page)
         await directoryCreate(page, '新增文档')
-        await expect(editor(page)).toBeFocused()
         await libraryAction(page, '导入 Markdown')
         const source = '# 见面笔记\n\n用 Markdown 保存。\n'
         const modal = page.getByRole('dialog', { name: '导入 Markdown' })
@@ -1275,7 +1275,6 @@ test(
         await rename(page, '私人笔记')
         await openLibrary(page)
         await directoryCreate(page, '新增文档')
-        await expect(editor(page)).toBeFocused()
         await rename(page, '公开笔记')
         await edit(page, '笔记已加密')
         await page.getByRole('button', { name: '首页', exact: true }).press('Enter')

@@ -51,6 +51,8 @@ impl Fixture {
         let project =
             super::super::remember(&db, "guest", self.directory.to_str().unwrap()).unwrap();
         let input = WorkInput {
+            extension: None,
+            memory: None,
             overview: None,
             enqueue: false,
             access: Access::Selected,
@@ -304,6 +306,8 @@ fn serializes_directory_ownership_and_recovers_missing_receipts_without_replay()
     let same = prepare(
         &f.scope,
         WorkInput {
+            extension: None,
+            memory: None,
             overview: None,
             enqueue: false,
             access: Access::Selected,
@@ -430,6 +434,8 @@ fn reopens_interrupted_work_and_runs_different_directories_independently() {
     let (other, _, _, other_lock) = prepare(
         &f.scope,
         WorkInput {
+            extension: None,
+            memory: None,
             overview: None,
             enqueue: false,
             access: Access::Selected,
@@ -465,6 +471,8 @@ fn plan_file(f: &Fixture, name: &str, permission: Permission) -> Work {
     let (work, sources, _, lock) = prepare(
         &f.scope,
         WorkInput {
+            extension: None,
+            memory: None,
             overview: None,
             enqueue: false,
             access: Access::Selected,

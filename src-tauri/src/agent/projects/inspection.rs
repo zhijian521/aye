@@ -6,8 +6,20 @@ use std::{
     collections::BTreeMap,
     fs::{self, File, OpenOptions},
     io,
-    os::windows::fs::OpenOptionsExt,
+    os::windows::{ffi::OsStrExt, fs::OpenOptionsExt},
     path::{Component, Path, PathBuf, Prefix},
+};
+use windows::{
+    core::PCWSTR,
+    Win32::{
+        Foundation::{HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT},
+        Storage::FileSystem::{
+            FindCloseChangeNotification, FindFirstChangeNotificationW,
+            FILE_NOTIFY_CHANGE_ATTRIBUTES, FILE_NOTIFY_CHANGE_DIR_NAME,
+            FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE,
+        },
+        System::Threading::WaitForSingleObject,
+    },
 };
 
 const MAX_CHANGES: usize = 200;
@@ -109,10 +121,47 @@ impl DirectoryBoundary {
 }
 
 pub(super) fn inspect(path: &Path) -> Snapshot {
-    scan(path).unwrap_or_else(|reason| Snapshot::Unavailable { reason })
+    scan(path, git_status).unwrap_or_else(|reason| Snapshot::Unavailable { reason })
 }
 
-fn scan(path: &Path) -> Result<Snapshot, Reason> {
+// A change notification is closed with FindCloseChangeNotification, not CloseHandle.
+struct ScanWatch(HANDLE);
+
+impl ScanWatch {
+    fn start(root: &Path) -> Result<Self, Reason> {
+        let path: Vec<u16> = root.as_os_str().encode_wide().chain([0]).collect();
+        let filter = FILE_NOTIFY_CHANGE_FILE_NAME
+            | FILE_NOTIFY_CHANGE_DIR_NAME
+            | FILE_NOTIFY_CHANGE_ATTRIBUTES
+            | FILE_NOTIFY_CHANGE_SIZE
+            | FILE_NOTIFY_CHANGE_LAST_WRITE;
+        // SAFETY: path is a live, nul-terminated canonical Windows path.
+        unsafe { FindFirstChangeNotificationW(PCWSTR(path.as_ptr()), true, filter) }
+            .map(Self)
+            .map_err(|_| Reason::ScanFailed)
+    }
+
+    fn changed(&self) -> Result<bool, Reason> {
+        // SAFETY: the live watch owns its handle for the duration of this poll.
+        match unsafe { WaitForSingleObject(self.0, 0) } {
+            WAIT_TIMEOUT => Ok(false),
+            WAIT_OBJECT_0 => Ok(true),
+            _ => Err(Reason::ScanFailed),
+        }
+    }
+}
+
+impl Drop for ScanWatch {
+    fn drop(&mut self) {
+        // SAFETY: this is the only owner of a successful notification handle.
+        let _ = unsafe { FindCloseChangeNotification(self.0) };
+    }
+}
+
+fn scan(
+    path: &Path,
+    mut status: impl FnMut(&Path) -> Result<Snapshot, Reason>,
+) -> Result<Snapshot, Reason> {
     let mut boundary = DirectoryBoundary::default();
     let root = boundary
         .local_path(path)
@@ -124,26 +173,47 @@ fn scan(path: &Path) -> Result<Snapshot, Reason> {
     if root != path {
         return Err(Reason::Boundary);
     }
-    let git = root.join(".git");
-    match fs::symlink_metadata(&git) {
-        Ok(meta) if meta.is_dir() && !is_link(&meta) => {}
-        Ok(_) => return Err(Reason::Boundary),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(Reason::NotGit),
-        Err(_) => return Err(Reason::ScanFailed),
+    // A checkout may change the index, branch and worktree between enumeration
+    // and status. Never combine them, and never spin on a busy build directory.
+    for _ in 0..2 {
+        let watch = ScanWatch::start(&root)?;
+        let mut tree = DirectoryBoundary::default();
+        let git = root.join(".git");
+        match fs::symlink_metadata(&git) {
+            Ok(meta) if meta.is_dir() && !is_link(&meta) => {}
+            Ok(_) => return Err(Reason::Boundary),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(Reason::NotGit),
+            Err(_) => return Err(Reason::ScanFailed),
+        }
+        let result = tree.check_tree(&root).and_then(|()| {
+            if watch.changed()? {
+                return Err(Reason::ScanFailed);
+            }
+            status(&root)
+        });
+        if !watch.changed()? {
+            return result;
+        }
     }
-    boundary.check_tree(&root)?;
+    Err(Reason::ScanFailed)
+}
 
+fn git_status(root: &Path) -> Result<Snapshot, Reason> {
+    let git = root.join(".git");
     // No external config, includes, credential helpers or command filters.
     let options = gix::open::Options::default()
         .permissions(gix::open::Permissions::isolated())
+        // The boundary already excludes links. Without this in-memory override
+        // gix probes symlink support by creating files in the user's worktree.
+        .config_overrides(["core.symlinks=false"])
         .with_enforced_trust(Trust::Reduced)
         .filter_config_section(|metadata| metadata.trust == Trust::Full);
-    let repo = gix::open_opts(&root, options).map_err(|_| Reason::ScanFailed)?;
+    let repo = gix::open_opts(root, options).map_err(|_| Reason::ScanFailed)?;
     if repo
         .workdir()
         .and_then(|path| fs::canonicalize(path).ok())
-        .as_ref()
-        != Some(&root)
+        .as_deref()
+        != Some(root)
         || fs::canonicalize(repo.git_dir()).ok().as_ref() != Some(&git)
     {
         return Err(Reason::Boundary);
@@ -188,6 +258,60 @@ fn scan(path: &Path) -> Result<Snapshot, Reason> {
             .collect(),
         truncated,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent::projects::tests::git;
+
+    #[test]
+    fn concurrent_checkout_discards_stale_branch_and_worktree() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = directory(temp.path()).unwrap();
+        git(&root, &["init", "-q", "-b", "before"]);
+        // Establish a stable baseline after Git's own initialization writes.
+        let initial = serde_json::to_value(inspect(&root)).unwrap();
+        assert_eq!(initial["branch"], "before");
+        assert_eq!(initial["changes"].as_array().unwrap().len(), 0);
+        let mut reads = 0;
+        let snapshot = scan(&root, |path| {
+            let result = git_status(path)?;
+            reads += 1;
+            if reads == 1 {
+                fs::write(path.join(".git/HEAD"), "ref: refs/heads/after\n").unwrap();
+                fs::write(path.join("after.txt"), "new").unwrap();
+            }
+            Ok(result)
+        })
+        .unwrap();
+        assert_eq!(reads, 2);
+        let result = serde_json::to_value(snapshot).unwrap();
+        assert_eq!(result["branch"], "after");
+        assert_eq!(result["changes"][0]["path"], "after.txt");
+    }
+
+    #[test]
+    fn repeated_updates_in_either_tree_return_unavailable_and_release_handles() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = directory(temp.path()).unwrap();
+        git(&root, &["init", "-q"]);
+        fs::create_dir(root.join("src")).unwrap();
+        assert!(matches!(inspect(&root), Snapshot::Changes { .. }));
+        for file in [".git/HEAD", "src/task.txt"] {
+            let mut reads = 0;
+            let result = scan(&root, |path| {
+                let snapshot = git_status(path)?;
+                reads += 1;
+                fs::write(path.join(file), format!("ref: refs/heads/branch-{reads}\n")).unwrap();
+                Ok(snapshot)
+            });
+            assert_eq!(result.unwrap_err(), Reason::ScanFailed);
+            assert_eq!(reads, 2);
+        }
+        fs::rename(root.join("src"), root.join("renamed")).unwrap();
+        assert!(matches!(inspect(&root), Snapshot::Changes { .. }));
+    }
 }
 
 impl DirectoryBoundary {

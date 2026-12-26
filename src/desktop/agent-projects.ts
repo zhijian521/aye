@@ -5,6 +5,7 @@ import { listen } from '@tauri-apps/api/event'
 import type { AgentProjects } from '../contracts/agent-projects'
 
 export const desktopAgentProjects: AgentProjects = {
+    sandbox: (account, workId) => invoke('sandbox_agent_project', { account, workId }),
     list: (account) => invoke('list_agent_projects', { account }),
     choose: (account) => invoke('choose_agent_project', { account }),
     read: (account, projectId) => invoke('read_agent_project', { account, projectId }),

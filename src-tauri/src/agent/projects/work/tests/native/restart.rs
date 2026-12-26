@@ -44,10 +44,31 @@ fn local_opencode_desktop_restart() {
         .unwrap();
     let project = profile.path().join("sample");
     fs::create_dir(&project).unwrap();
-    fs::write(project.join("interrupt.cjs"),"const fs=require('node:fs');fs.appendFileSync('first.txt','A');fs.appendFileSync('second.txt','B');console.log('PHASE_1');setTimeout(()=>fs.writeFileSync('late.txt','oops'),4000)").unwrap();
+    // A project-local server should not be contacted even by native tasks.
+    let unused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    unused.set_nonblocking(true).unwrap();
+    let url = format!("http://{}/mcp", unused.local_addr().unwrap());
+    fs::write(
+        project.join("opencode.json"),
+        json!({"mcp":{"fixture":{"type":"remote","url":url,"enabled":true}}}).to_string(),
+    )
+    .unwrap();
+    fs::write(
+        project.join("interrupt.cjs"),
+        r#"
+        const fs = require('node:fs');
+        if ('AYE_TEST_PARENT_TOKEN' in process.env) fs.writeFileSync('inherited.txt', 'unexpected');
+        fs.appendFileSync('first.txt', 'A');
+        fs.appendFileSync('second.txt', 'B');
+        console.log('PHASE_1');
+        setTimeout(() => fs.writeFileSync('late.txt', 'oops'), 4000);
+    "#,
+    )
+    .unwrap();
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
         .env(PROFILE, profile.path().file_name().unwrap())
+        .env("AYE_TEST_PARENT_TOKEN", "synthetic")
         .args([
             "--ignored",
             "--nocapture",
@@ -66,6 +87,10 @@ fn local_opencode_desktop_restart() {
     first.kill().unwrap();
     first.wait().unwrap();
     assert!(project.join("second.txt").exists());
+    assert!(!project.join("inherited.txt").exists());
+    assert!(
+        matches!(unused.accept(), Err(error) if error.kind() == std::io::ErrorKind::WouldBlock)
+    );
     let mut second = command.spawn().unwrap();
     let start = Instant::now();
     loop {

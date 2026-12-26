@@ -19,6 +19,9 @@ use uuid::Uuid;
 
 mod edits;
 mod files;
+pub(super) fn directory_identity(path: &Path) -> Result<String> {
+    Ok(files::Workspace::open(path)?.identity)
+}
 mod history;
 mod overview;
 mod permissions;
@@ -32,6 +35,7 @@ use plan::*;
 pub(in crate::agent) use runner::chat as opencode_chat;
 use runner::{Access, Activity};
 use store::*;
+pub mod sandbox;
 #[cfg(test)]
 mod tests;
 mod verify;
@@ -79,6 +83,8 @@ impl From<Error> for Failure {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkInput {
+    extension: Option<super::extensions::Grant>,
+    memory: Option<super::memory::Grant>,
     pub project_id: String,
     pub objective: String,
     #[serde(default)]
@@ -152,6 +158,8 @@ pub struct Work {
     native_progress: Option<runner::NativeProgress>,
     #[serde(skip)]
     native_thread: Option<String>,
+    #[serde(skip)]
+    native_version: Option<String>,
     #[serde(skip)]
     native_home: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

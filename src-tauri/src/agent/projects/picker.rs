@@ -17,6 +17,9 @@ use windows::{
 };
 
 pub(super) fn choose(owner: isize) -> Result<Option<PathBuf>> {
+    pick(owner, true)
+}
+pub(in crate::agent) fn pick(owner: isize, folder: bool) -> Result<Option<PathBuf>> {
     struct Apartment;
 
     impl Drop for Apartment {
@@ -33,7 +36,11 @@ pub(super) fn choose(owner: isize) -> Result<Option<PathBuf>> {
             CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
         dialog.SetOptions(
             dialog.GetOptions()?
-                | FOS_PICKFOLDERS
+                | if folder {
+                    FOS_PICKFOLDERS
+                } else {
+                    windows::Win32::UI::Shell::FOS_FILEMUSTEXIST
+                }
                 | FOS_FORCEFILESYSTEM
                 | FOS_PATHMUSTEXIST
                 | FOS_NODEREFERENCELINKS

@@ -27,6 +27,7 @@ export function createProjectDirectory(
     const snapshot = ref<ProjectSnapshot>()
     const error = ref<ReturnType<typeof projectError>>()
     let request = 0
+    let scan = Promise.resolve()
 
     const selected = computed(() => catalog.value.projects.find((project) => project.id === selectedId.value))
     const choosingDisabled = computed(() => !!busy.value && busy.value !== 'read')
@@ -52,13 +53,21 @@ export function createProjectDirectory(
         const projectId = selectedId.value
         if (!projectId) return
         snapshot.value = undefined
-        return operate(
+        // The desktop host has a single scan permit. Let the prior read release
+        // it, skipping any selections superseded while waiting for that read.
+        const previous = scan
+        scan = operate(
             'read',
-            () => api.read(account.value, projectId),
+            async () => {
+                const token = request
+                await previous
+                if (token === request && inspect.value) return api.read(account.value, projectId)
+            },
             (result) => {
                 snapshot.value = result
             },
         )
+        return scan
     }
 
     function select(projectId: string) {
@@ -152,7 +161,7 @@ export function createProjectDirectory(
     )
 
     watch(inspect, (active) => {
-        if (active && !busy.value && selectedId.value && !snapshot.value) void refresh()
+        if (active && !choosingDisabled.value) void refresh()
     })
 
     onScopeDispose(() => {

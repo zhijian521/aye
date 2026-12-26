@@ -13,6 +13,7 @@ pub(in crate::agent) struct Endpoint {
 }
 
 pub(in crate::agent) struct Session {
+    _binary: Binary,
     child: Child,
     _job: OwnedHandle,
     input: ChildStdin,
@@ -51,10 +52,10 @@ fn io<T>(_: T) -> EngineError {
 
 impl Session {
     pub(in crate::agent) async fn start(
-        (path, _file): Binary,
+        binary: Binary,
         endpoint: Option<&Endpoint>,
     ) -> Result<Self> {
-        Self::launch((path, _file), endpoint, None).await
+        Self::launch(binary, endpoint, None).await
     }
 
     pub(in crate::agent) async fn development(
@@ -67,7 +68,7 @@ impl Session {
     }
 
     async fn launch(
-        (path, _file): Binary,
+        binary: Binary,
         endpoint: Option<&Endpoint>,
         project: Option<(&Path, &Path)>,
     ) -> Result<Self> {
@@ -94,7 +95,7 @@ impl Session {
             std::fs::create_dir(&cwd).map_err(io)?;
             cwd
         };
-        let mut cmd = probe::isolated_command(&path, home.path());
+        let mut cmd = probe::isolated_command(&binary.path, home.path());
         cmd.args(["acp", "--pure", "--cwd"])
             .arg(&cwd)
             .current_dir(&cwd)
@@ -147,7 +148,9 @@ impl Session {
             cmd.env("OPENCODE_DISABLE_AUTOCOMPACT", "true");
             windows::start_probe(&mut cmd)?
         };
+        let version = binary.release.version;
         let mut session = Self {
+            _binary: binary,
             input: child.stdin.take().ok_or(EngineError::LaunchFailed)?,
             output: BufReader::new(
                 child
@@ -172,7 +175,7 @@ impl Session {
             .await?;
         if reply["protocolVersion"] != 1
             || !reply["agentCapabilities"]["sessionCapabilities"]["resume"].is_object()
-            || reply["agentInfo"]["version"] != VERSION
+            || reply["agentInfo"]["version"] != version
             || reply["agentInfo"]["name"] != "OpenCode"
             || reply["agentCapabilities"]["mcpCapabilities"]["http"] != true
         {

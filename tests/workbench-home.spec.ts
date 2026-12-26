@@ -173,7 +173,7 @@ test('the workbench keeps Home above Schedule and Records', { tag: ['@home', '@s
     await expect(groups.first().getByRole('button')).toHaveText(['首页'])
     await expect(groups.locator('.group-label')).toHaveText(['日程', '记录'])
     await expect(groups.nth(1).locator('.nav-item .label')).toHaveText(['日历', '待办清单', '闹钟提醒'])
-    await expect(groups.last().locator('.nav-item .label')).toHaveText(['笔记文档'])
+    await expect(groups.last().locator('.nav-item .label')).toHaveText(['习惯计划', '笔记文档'])
 })
 
 test('Home stays first in the compact workbench flyout', { tag: ['@home', '@shell'] }, async ({ page }) => {

@@ -1,3 +1,4 @@
+import { samePlan } from './habit-plan'
 import type { Habit } from '../../../contracts/habits'
 
 const fields = ['title', 'period', 'unit', 'target', 'paused'] as const
@@ -12,6 +13,7 @@ export function sameHabits(a: Habit[], b: Habit[]) {
                     left === right ||
                     (left.id === right.id &&
                         fields.every((field) => left[field] === right[field]) &&
+                        samePlan(left.plan, right.plan) &&
                         (left.records === right.records ||
                             (left.records.length === right.records.length &&
                                 left.records.every((record, j) => {
@@ -20,7 +22,9 @@ export function sameHabits(a: Habit[], b: Habit[]) {
                                         record === other ||
                                         (record.id === other.id &&
                                             record.date === other.date &&
-                                            record.amount === other.amount)
+                                            record.amount === other.amount &&
+                                            record.activity === other.activity &&
+                                            record.reflection === other.reflection)
                                     )
                                 }))))
                 )
@@ -70,6 +74,7 @@ export function mergeHabits(
             ].sort((a, b) => b.date.localeCompare(a.date))
             return {
                 ...remote,
+                plan: samePlan(base?.plan, own.plan) ? remote.plan : own.plan,
                 title: value('title'),
                 period: value('period'),
                 unit: value('unit'),

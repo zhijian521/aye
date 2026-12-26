@@ -19,8 +19,8 @@ export function reminderCatalog(store: Reminders, kind: unknown) {
                 date: reminderDate(rule, source) ?? (rule.date || null),
                 time: rule.time,
                 zone: rule.zone,
-                repeat: rule.repeat,
-                weekdays: rule.weekdays,
+                repeat: source?.plan ? 'weekly' : rule.repeat,
+                weekdays: source?.plan?.weekdays ?? rule.weekdays,
                 leadMinutes: rule.lead,
                 snoozed: !!later,
                 nextLocal: at ? dateOf(at) + ' ' + clock(at) : null,
@@ -71,7 +71,7 @@ export function calendarRows(store: Reminders, tasks: CalendarTask[], from: stri
     })
     for (let date = from; ; date = shift(date, 1)) {
         for (const item of store.commands.daily(date))
-            alarms.push({ kind: 'reminder', title: item.name, date, time: item.time })
+            alarms.push({ kind: item.open ? 'habitPlan' : 'reminder', title: item.name, date, time: item.time })
         if (date === to) break
     }
     return [...rows, ...alarms].sort((a, b) => a.date.localeCompare(b.date))

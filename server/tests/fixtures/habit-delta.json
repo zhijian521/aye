@@ -15,7 +15,17 @@
                         "date": "2026-12-01",
                         "amount": 20
                     }
-                ]
+                ],
+                "plan": {
+                    "start": "2026-01-01",
+                    "weeks": 0,
+                    "weekdays": [1, 2, 3, 4, 5, 6, 0],
+                    "sections": ["", "", "", "", "", "", ""],
+                    "noteId": "",
+                    "activities": [],
+                    "pinned": false,
+                    "archived": false
+                }
             },
             {
                 "id": "10000000-0000-4000-8000-000000000003",
@@ -24,7 +34,17 @@
                 "unit": "times",
                 "target": 1,
                 "paused": true,
-                "records": []
+                "records": [],
+                "plan": {
+                    "start": "2026-01-01",
+                    "weeks": 0,
+                    "weekdays": [1, 2, 3, 4, 5, 6, 0],
+                    "sections": ["", "", "", "", "", "", ""],
+                    "noteId": "",
+                    "activities": [],
+                    "pinned": false,
+                    "archived": false
+                }
             }
         ],
         "positions": {
@@ -44,9 +64,29 @@
                 {
                     "id": "20000000-0000-4000-8000-000000000002",
                     "date": "2026-12-02",
-                    "amount": 30
+                    "amount": 30,
+                    "activity": "阅读",
+                    "reflection": "读到第二章。\n明天再复习。"
                 }
-            ]
+            ],
+            "plan": {
+                "start": "2026-12-01",
+                "weeks": 8,
+                "weekdays": [2, 4, 6],
+                "sections": [
+                    "",
+                    "",
+                    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "",
+                    "",
+                    "",
+                    ""
+                ],
+                "noteId": "30000000-0000-4000-8000-000000000001",
+                "activities": ["阅读", "复习"],
+                "pinned": true,
+                "archived": false
+            }
         },
         {
             "id": "10000000-0000-4000-8000-000000000002",
@@ -55,7 +95,17 @@
             "unit": "times",
             "target": 1,
             "paused": false,
-            "records": []
+            "records": [],
+            "plan": {
+                "start": "2026-01-01",
+                "weeks": 0,
+                "weekdays": [1, 2, 3, 4, 5, 6, 0],
+                "sections": ["", "", "", "", "", "", ""],
+                "noteId": "",
+                "activities": [],
+                "pinned": false,
+                "archived": false
+            }
         }
     ],
     "query": {
@@ -74,7 +124,25 @@
                     "unit": "minutes",
                     "target": 90,
                     "paused": false,
-                    "position": 0
+                    "position": 0,
+                    "plan": {
+                        "start": "2026-12-01",
+                        "weeks": 8,
+                        "weekdays": [2, 4, 6],
+                        "sections": [
+                            "",
+                            "",
+                            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                            "",
+                            "",
+                            "",
+                            ""
+                        ],
+                        "noteId": "30000000-0000-4000-8000-000000000001",
+                        "activities": ["阅读", "复习"],
+                        "pinned": true,
+                        "archived": false
+                    }
                 }
             },
             {
@@ -83,7 +151,9 @@
                 "recordId": "20000000-0000-4000-8000-000000000002",
                 "value": {
                     "date": "2026-12-02",
-                    "amount": 30
+                    "amount": 30,
+                    "activity": "阅读",
+                    "reflection": "读到第二章。\n明天再复习。"
                 }
             },
             {
@@ -101,7 +171,17 @@
                     "unit": "times",
                     "target": 1,
                     "paused": false,
-                    "position": 2
+                    "position": 2,
+                    "plan": {
+                        "start": "2026-01-01",
+                        "weeks": 0,
+                        "weekdays": [1, 2, 3, 4, 5, 6, 0],
+                        "sections": ["", "", "", "", "", "", ""],
+                        "noteId": "",
+                        "activities": [],
+                        "pinned": false,
+                        "archived": false
+                    }
                 }
             },
             {

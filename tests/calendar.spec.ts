@@ -477,7 +477,14 @@ test(
         await expect(toolbar.getByRole('button', { name: '今天', exact: true })).toBeVisible()
         const panel = calendar.locator('.calendar-board')
         const nav = page.getByRole('navigation', { name: '工作台二级导航' })
-        await expect(nav.getByRole('button')).toHaveText(['首页', '日历', '待办清单', '闹钟提醒', '笔记文档'])
+        await expect(nav.getByRole('button')).toHaveText([
+            '首页',
+            '日历',
+            '待办清单',
+            '闹钟提醒',
+            '习惯计划',
+            '笔记文档',
+        ])
         expect((await panel.boundingBox())!.width).toBeCloseTo((await calendar.boundingBox())!.width, 0)
         // 标题行从左到右依次是日期和「今天」、显示闹钟、月周切换、左右切换，并且与标题同行。
         const summary = calendar.locator('.period-summary')

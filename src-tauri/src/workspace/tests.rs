@@ -336,7 +336,7 @@ fn modules_reject_duplicate_creation_and_validate_backups_before_publishing() {
         ),
         (
             "habits",
-            json!({"version":0,"habits":[],"deletedIds":["old"]}),
+            json!({"version":0,"habits":[{"id":uuid(),"title":"阅读","unit":"minutes","period":"week","target":90,"records":[{"id":uuid(),"date":"2026-12-02","amount":20,"activity":"阅读","reflection":"第一章\n第二章"}],"paused":false,"plan":{"start":"2026-12-01","weeks":8,"weekdays":[2,4,6],"noteId":doc,"sections":["","",hash,"","","",""],"activities":["阅读"],"archived":false,"pinned":true}}],"deletedIds":["old"]}),
         ),
         (
             "bookmarks",
@@ -404,7 +404,31 @@ fn modules_reject_duplicate_creation_and_validate_backups_before_publishing() {
         0
     );
     let folder = uuid();
+    let mut invalid_activity = backup["payload"]["objects"]["habits"].clone();
+    assert_eq!(
+        invalid_activity["habits"][0]["records"][0]["activity"],
+        "阅读"
+    );
+    invalid_activity["habits"][0]["records"][0]["activity"] = json!(" ");
+    let mut invalid_reflection = backup["payload"]["objects"]["habits"].clone();
+    assert_eq!(
+        invalid_reflection["habits"][0]["records"][0]["reflection"],
+        "第一章\n第二章"
+    );
+    invalid_reflection["habits"][0]["records"][0]["reflection"] = json!("字".repeat(1001));
+    let mut missing_plan = backup["payload"]["objects"]["habits"].clone();
+    missing_plan["habits"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("plan");
+    let mut invalid_plan = backup["payload"]["objects"]["habits"].clone();
+    assert_eq!(invalid_plan["habits"][0]["plan"]["noteId"], doc);
+    invalid_plan["habits"][0]["plan"]["weekdays"] = json!([2, 2]);
     for (kind, invalid) in [
+        ("habits", invalid_reflection),
+        ("habits", invalid_activity),
+        ("habits", invalid_plan),
+        ("habits", missing_plan),
         (
             "notes",
             json!({"library":{"generation":1,"entries":[{"id":folder,"kind":"folder","parentId":null,"hash":null,"updatedAt":0,"deletedAt":null,"title":"bad order","rank":240}]},"bodies":{},"drafts":[]}),

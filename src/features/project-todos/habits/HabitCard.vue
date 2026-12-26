@@ -1,22 +1,63 @@
 <script setup lang="ts">
+import PlanPanel from './PlanPanel.vue'
 import ReminderTime from '../../../shared/ReminderTime.vue'
-import { formatDateKey, t } from '../../../localization'
-import { CalendarIcon, PlusIcon } from '../../../ui/icons'
-import { computed, nextTick, ref } from 'vue'
+import { activeLocale, formatDateKey, t } from '../../../localization'
+import { CheckIcon, CalendarCheckIcon } from '../../../ui/icons'
+import { computed, nextTick, ref, watch } from 'vue'
 
-import { Button, Disclosure, IconButton, ProgressIndicator, StatusBadge, SurfacePanel } from '../../../ui'
-import { habitAmount, habitPeriodLabel, progressFor, upcomingHabitNote } from './habits'
+import { Button, Disclosure, ProgressIndicator, StatusBadge, TextareaField } from '../../../ui'
+import { localDate, localDateAfter } from '../task-planning'
+import { planned, reflectionLimit } from './habit-plan'
+import { habitAmount, habitPeriodLabel, progressFor } from './habits'
 import type { Habit } from './habits'
 
-const props = defineProps<{ habit: Habit; now: Date; busy: boolean; view: 'habits' | 'today' | 'upcoming' }>()
-const emit = defineEmits<{ edit: []; record: []; removeRecord: [id: string] }>()
+const props = defineProps<{
+    habit: Habit
+    now: Date
+    busy: boolean
+    preview?: boolean
+}>()
+const draft = defineModel<string>('draft', { required: true })
+const panel = ref<HTMLElement>()
+const emit = defineEmits<{ record: [amount?: number, activity?: string]; removeRecord: [id: string] }>()
 const progress = computed(() => progressFor(props.habit, props.now))
 const target = computed(() => habitAmount(props.habit.unit, props.habit.target))
-const outlook = computed(() =>
-    props.view === 'upcoming' ? upcomingHabitNote(props.habit.period, props.now) : undefined,
+const activity = defineModel<string>('activity')
+const expanded = ref(true)
+watch(
+    () => props.habit.id,
+    () => {
+        visibleCount.value = pageSize
+        expanded.value = true
+        activity.value = undefined
+        panel.value?.scrollTo(0, 0)
+    },
+)
+watch(
+    () => props.habit.plan.activities,
+    (list) => {
+        if (activity.value && !list?.includes(activity.value)) activity.value = undefined
+    },
 )
 const achieved = computed(() => !props.habit.paused && progress.value >= props.habit.target)
 
+const week = computed(() => {
+    const date = localDate(props.now)
+    const start = -((props.now.getDay() + 6) % 7)
+    const done = new Set(props.habit.records.map((r) => r.date))
+    return Array.from({ length: 7 }, (_, index) => {
+        const key = localDateAfter(start + index, props.now)
+        const weekday = new Date(key + 'T12:00').toLocaleDateString(activeLocale.value, { weekday: 'narrow' })
+        return {
+            key,
+            weekday,
+            today: key === date,
+            done: done.has(key),
+            scheduled: planned(props.habit.plan, key),
+        }
+    })
+})
+const quick = computed(() => Math.min(20, Math.max(1, props.habit.target - progress.value)))
 const pageSize = 30
 const visibleCount = ref(pageSize)
 const history = ref<HTMLUListElement>()
@@ -36,40 +77,25 @@ function remove(event: MouseEvent, id: string) {
 </script>
 
 <template>
-    <SurfacePanel as="article" class="habit-card" :aria-label="habit.title">
-        <header class="habit-card-header">
-            <div class="habit-heading">
-                <h3>
-                    <button
-                        type="button"
-                        class="habit-title"
-                        aria-haspopup="dialog"
-                        :aria-disabled="busy"
-                        :title="t('habits.edit')"
-                        @click="emit('edit')"
-                    >
-                        <ReminderTime v-if="!habit.paused" habit :id="habit.id" />{{ habit.title }}
-                    </button>
-                </h3>
-                <p class="habit-goal">
-                    {{ t('habits.goal', { period: habitPeriodLabel(habit.period), amount: target }) }}
-                </p>
-            </div>
-            <StatusBadge v-if="view !== 'upcoming' && achieved" class="habit-achieved" tone="success" dot>{{
+    <PlanPanel
+        as="article"
+        class="habit-card"
+        :aria-label="habit.title"
+        :label="t('habits.quick')"
+        :icon="CalendarCheckIcon"
+    >
+        <template #actions>
+            <ReminderTime v-if="!habit.paused && !habit.plan.archived" habit :id="habit.id" />
+            <StatusBadge v-if="achieved && !habit.plan.archived" tone="success" dot>{{
                 t('habits.achieved')
             }}</StatusBadge>
-        </header>
-        <p v-if="outlook" class="habit-outlook">
-            <CalendarIcon class="zj-icon" aria-hidden="true" />
-            <span>{{ outlook }}</span>
-        </p>
-        <div v-if="view !== 'upcoming'" class="habit-progress-row" :class="{ 'is-achieved': achieved }">
+        </template>
+        <div ref="panel" class="record-body">
             <div class="habit-progress">
                 <div class="habit-readout">
-                    <span class="habit-count"
-                        ><span class="habit-amount">{{ progress }}</span> / {{ target }}</span
-                    >
-                    <span v-if="habit.paused">{{ t('habits.paused') }}</span>
+                    <span>{{ t('habits.goal', { period: habitPeriodLabel(habit.period), amount: target }) }}</span>
+                    <span v-if="habit.plan.archived">{{ t('habits.archived') }}</span>
+                    <span v-else-if="habit.paused">{{ t('habits.paused') }}</span>
                     <span v-else-if="!achieved">{{
                         t('habits.remaining', { amount: habitAmount(habit.unit, habit.target - progress) })
                     }}</span>
@@ -80,189 +106,262 @@ function remove(event: MouseEvent, id: string) {
                     :value-text="`${progress} / ${target}`"
                 />
             </div>
-            <template v-if="!habit.paused">
-                <IconButton
-                    v-if="habit.unit === 'times'"
-                    class="habit-record"
-                    :icon="PlusIcon"
-                    size="sm"
-                    variant="primary"
-                    :label="t('habits.recordOneLabel', { title: habit.title })"
-                    :title="t('habits.recordOne')"
-                    :aria-disabled="busy"
-                    @click="emit('record')"
-                />
-                <Button
-                    v-else
-                    class="habit-record"
-                    size="sm"
-                    variant="primary"
-                    :aria-disabled="busy"
-                    aria-haspopup="dialog"
-                    :aria-label="t('habits.recordDurationLabel', { title: habit.title })"
-                    @click="emit('record')"
+            <div class="week" :aria-label="t('habits.weekView')">
+                <div
+                    v-for="day in week"
+                    :key="day.key"
+                    :class="{ today: day.today, done: day.done, scheduled: day.scheduled }"
+                    :title="formatDateKey(day.key)"
                 >
-                    <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>
-                    {{ t('habits.recordDuration') }}
-                </Button>
-            </template>
-        </div>
-        <Disclosure
-            v-if="view === 'habits'"
-            class="habit-history"
-            :summary="t('habits.history', { count: habit.records.length })"
-        >
-            <p v-if="!habit.records.length">{{ t('habits.emptyRecords') }}</p>
-            <ul v-else ref="history">
-                <li v-for="entry in habit.records.slice(0, visibleCount)" :key="entry.id">
-                    <time :datetime="entry.date">{{ formatDateKey(entry.date) }}</time>
-                    <span>{{ habitAmount(habit.unit, entry.amount) }}</span>
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        :aria-disabled="busy"
+                    {{ day.weekday
+                    }}<span
                         :aria-label="
-                            t('habits.removeLabel', { date: entry.date, amount: habitAmount(habit.unit, entry.amount) })
+                            day.done ? formatDateKey(day.key) + ' · ' + t('habits.checkedIn') : formatDateKey(day.key)
                         "
-                        @click="remove($event, entry.id)"
-                        >{{ t('common.remove') }}</Button
+                        ><CheckIcon class="zj-icon" v-if="day.done" /><template v-else>{{
+                            Number(day.key.slice(-2))
+                        }}</template></span
                     >
-                </li>
-            </ul>
-            <Button
-                v-if="visibleCount < habit.records.length"
-                size="sm"
-                variant="ghost"
-                :aria-label="t('habits.moreLabel', { title: habit.title })"
-                @click="showMore"
-                >{{ t('habits.more') }}</Button
+                </div>
+            </div>
+            <template v-if="!preview && !habit.paused && !habit.plan.archived">
+                <div
+                    v-if="habit.plan.activities?.length"
+                    class="activities"
+                    role="group"
+                    :aria-label="t('habits.activities')"
+                >
+                    <button
+                        v-for="name in habit.plan.activities"
+                        :key="name"
+                        type="button"
+                        :aria-pressed="activity === name"
+                        @click="activity = activity === name ? undefined : name"
+                    >
+                        {{ name }}
+                    </button>
+                </div>
+                <div class="reflection">
+                    <TextareaField
+                        v-model="draft"
+                        :rows="2"
+                        :maxlength="reflectionLimit"
+                        :label="t('habits.reflectionLabel')"
+                        :placeholder="t('habits.reflectionHint')"
+                    />
+                </div>
+                <div class="record-actions">
+                    <Button
+                        v-if="habit.unit === 'times'"
+                        variant="primary"
+                        :aria-disabled="busy"
+                        :aria-label="t('habits.recordOneLabel', { title: habit.title })"
+                        @click="emit('record', undefined, activity)"
+                    >
+                        <template #icon><CheckIcon class="zj-icon" /></template
+                        >{{ t(week.some((day) => day.today && day.done) ? 'habits.again' : 'habits.checkIn') }}
+                    </Button>
+                    <template v-else>
+                        <Button
+                            v-if="!achieved"
+                            variant="primary"
+                            :aria-disabled="busy"
+                            @click="emit('record', quick, activity)"
+                            >{{ t('habits.quickMinutes', { amount: quick }) }}</Button
+                        >
+                        <Button
+                            :variant="achieved ? 'primary' : 'secondary'"
+                            :aria-label="t('habits.recordDurationLabel', { title: habit.title })"
+                            :aria-disabled="busy"
+                            @click="emit('record', undefined, activity)"
+                            >{{ t(achieved ? 'habits.recordDuration' : 'habits.otherMinutes') }}</Button
+                        >
+                    </template>
+                </div>
+            </template>
+            <Disclosure
+                v-if="!preview"
+                v-model:open="expanded"
+                class="habit-history"
+                :summary="t('habits.history', { count: habit.records.length })"
             >
-        </Disclosure>
-    </SurfacePanel>
+                <p v-if="!habit.records.length">{{ t('habits.emptyRecords') }}</p>
+                <ul v-else ref="history">
+                    <li v-for="entry in habit.records.slice(0, visibleCount)" :key="entry.id">
+                        <time :datetime="entry.date">{{ formatDateKey(entry.date) }}</time>
+                        <span class="log-name">{{ entry.activity }}</span><span>{{
+                            habitAmount(habit.unit, entry.amount)
+                        }}</span>
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            :aria-disabled="busy"
+                            :aria-label="
+                                t('habits.removeLabel', {
+                                    date: entry.date,
+                                    amount: habitAmount(habit.unit, entry.amount),
+                                })
+                            "
+                            @click="remove($event, entry.id)"
+                            >{{ t('common.remove') }}</Button
+                        >
+                        <p class="reflection-text" v-if="entry.reflection">{{ entry.reflection }}</p>
+                    </li>
+                </ul>
+                <Button
+                    v-if="visibleCount < habit.records.length"
+                    size="sm"
+                    variant="ghost"
+                    :aria-label="t('habits.moreLabel', { title: habit.title })"
+                    @click="showMore"
+                    >{{ t('habits.more') }}</Button
+                >
+            </Disclosure>
+        </div>
+    </PlanPanel>
 </template>
 
 <style scoped>
-.habit-card {
-    --zj-panel-padding: 11px 12px 10px;
+.record-body {
     display: grid;
     align-content: start;
-    gap: 8px;
-    min-inline-size: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 14px 11px 4px 1px;
+    margin-inline: -1px -11px;
+    min-block-size: 0;
 }
-.habit-card-header,
-.habit-readout {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 3px 8px;
+.reflection :deep(.zj-field-label) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
 }
-.habit-card-header {
-    align-items: start;
+.reflection :deep(textarea) {
+    resize: none;
+    padding: 9px 12px;
+    line-height: 1.5;
 }
-.habit-heading {
-    min-inline-size: 0;
-}
-.habit-card h3 {
-    margin: 0;
-    font-size: var(--zj-text-section, 15px);
-    line-height: 1.35;
-    font-weight: 400;
-    overflow-wrap: anywhere;
-}
-.habit-goal,
 .habit-readout,
-.habit-history,
-.habit-outlook {
-    margin: 0;
-    color: var(--zj-muted);
-    font-size: var(--zj-text-caption, 12px);
-}
-.habit-goal {
-    margin-block-start: 2px;
-}
-.habit-title {
-    padding: 0;
-    border: 0;
-    border-radius: 3px;
-    background: transparent;
-    color: inherit;
-    text-align: start;
-    overflow-wrap: anywhere;
-}
-.habit-title:hover:not([aria-disabled='true']),
-.habit-title:focus-visible {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-}
-.habit-achieved {
-    flex: none;
-}
-.habit-progress-row {
+.activities,
+.record-actions,
+.week {
     display: flex;
-    align-items: end;
-    flex-wrap: wrap;
-    gap: 6px 10px;
+    align-items: center;
+    gap: 8px;
+}
+.habit-readout,
+.week {
+    justify-content: space-between;
 }
 .habit-progress {
     display: grid;
-    gap: 4px;
-    flex: 1 1 8rem;
-    min-inline-size: 0;
+    gap: 8px;
 }
-.habit-readout {
-    align-items: center;
+.habit-readout,
+.habit-history {
+    font-size: var(--zj-text-control);
+    color: var(--zj-muted);
+}
+.activities {
     flex-wrap: wrap;
-    line-height: 1.25;
+    gap: 7px;
 }
-.habit-count {
-    font-variant-numeric: tabular-nums;
+.activities button {
+    color: var(--zj-ink);
+    background: var(--zj-row-hover);
+    font-size: var(--zj-text-control);
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 6px 13px;
     overflow-wrap: anywhere;
 }
-.habit-amount {
-    color: var(--zj-ink);
-    font-size: var(--zj-text-heading, 18px);
+.activities button:hover {
+    border-color: var(--zj-border);
 }
-.habit-progress-row.is-achieved {
-    --zj-progress-fill: var(--zj-status-success-ink, #28513a);
-}
-.habit-record {
-    --zj-icon-size: 13px;
-    flex: none;
-    margin-inline-start: auto;
-}
-.habit-outlook {
-    display: flex;
-    align-items: start;
-    gap: 6px;
-    padding-block-start: 6px;
-    border-block-start: 1px solid var(--zj-border);
-}
-.habit-outlook .zj-icon {
-    --zj-icon-size: 14px;
-    flex: none;
+.activities button[aria-pressed='true'] {
+    color: color-mix(in srgb, var(--zj-button-primary-surface) 55%, var(--zj-ink));
+    border-color: currentColor;
+    background: color-mix(in srgb, var(--zj-button-primary-surface) 13%, transparent);
 }
 .habit-history {
+    padding-top: 12px;
     min-inline-size: 0;
     border-block-start: 1px solid var(--zj-border);
 }
-.habit-history p {
-    margin: 0;
-}
 .habit-history ul {
-    max-block-size: 12rem;
-    overflow: auto;
     margin: 0;
-    padding-inline-start: 0;
+    padding: 0;
     list-style: none;
 }
 .habit-history li {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 10px;
+    gap: 2px 9px;
     border-block-start: 1px solid var(--zj-border);
+    min-height: 40px;
+    padding: 5px 0;
 }
-.habit-history li button {
-    margin-inline-start: auto;
+.record-actions button:first-child {
+    flex: 1;
+}
+.habit-history .log-name {
+    flex: 1;
+    min-width: 0;
+    color: var(--zj-ink);
+    overflow-wrap: anywhere;
+}
+.habit-history p {
+    margin: 0;
+    padding-block: 12px;
+    text-align: center;
+}
+.habit-history .reflection-text {
+    flex: 0 0 100%;
+    padding: 0 0 5px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.6;
+    text-align: start;
+    color: var(--zj-ink);
+    user-select: text;
+}
+@media (max-height: 760px) {
+    .record-body {
+        gap: 8px;
+        padding-top: 9px;
+    }
+}
+.week {
+    font-size: var(--zj-text-caption);
+    color: var(--zj-muted);
+}
+.week div,
+.week span {
+    display: grid;
+    place-items: center;
+    gap: clamp(3px, 2vh - 12px, 7px);
+}
+.week span {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    font-variant-numeric: tabular-nums;
+}
+.scheduled span {
+    background: var(--zj-row-hover);
+    color: var(--zj-ink);
+}
+.week .done span {
+    background: var(--zj-button-primary-surface);
+    color: var(--zj-button-primary-ink);
+}
+.today span {
+    outline: 1px solid var(--zj-ink);
+    outline-offset: 1px;
 }
 </style>

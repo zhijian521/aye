@@ -6,8 +6,6 @@ import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
 import { Button, ConfirmDialog, InlineNotice, LoadingState, MessageHost, PageHeading, SegmentedControl } from '../../ui'
 import TodoCalendar from './calendar/TodoCalendar.vue'
-import HabitPlanner from './habits/HabitPlanner.vue'
-import type { HabitSync } from './habits/habit-sync'
 import ProjectBoardView from './ProjectBoard.vue'
 import { conflictNotice, isTodoReorder } from './project-todos-sync'
 import type { ProjectTodosSync } from './project-todos-sync'
@@ -23,7 +21,6 @@ const viewOptions = [
     { value: 'upcoming', label: 'todos.upcoming' },
     { value: 'inbox', label: 'todos.inbox' },
     { value: 'projects', label: 'todos.projects' },
-    { value: 'habits', label: 'todos.habits' },
 ] as const
 const views = computed(() => viewOptions.map(({ value, label }) => ({ value, label: t(label) })))
 const viewKey = 'aye.project-todos.view'
@@ -40,7 +37,6 @@ const props = defineProps<{
     homeEntry?: 'today' | 'capture'
     homeTask?: { projectId: string; taskId: string }
     sync: ProjectTodosSync
-    habitSync: HabitSync
     openExternal?: (url: string) => Promise<void>
 }>()
 const {
@@ -66,13 +62,6 @@ watch(view, (value) => {
     }
 })
 const content = useTemplateRef<HTMLElement>('content')
-const habitView = computed(() =>
-    view.value === 'habits' || view.value === 'today' || view.value === 'upcoming' ? view.value : null,
-)
-const hasOpenedHabits = ref(habitView.value !== null)
-watch(habitView, (target) => {
-    if (target) hasOpenedHabits.value = true
-})
 watch(
     view,
     (_current, _previous, cleanup) => {
@@ -106,11 +95,10 @@ watch(
     },
     { flush: 'post' },
 )
-const habitPlanner = useTemplateRef('habitPlanner')
-const createLabelKeys = { ...taskCaptureTitleKeys, projects: 'todos.addProject', habits: 'habits.add' } as const
-const showCreate = computed(() => view.value === 'habits' || (!!api.value && !!board.value))
+const createLabelKeys = { ...taskCaptureTitleKeys, projects: 'todos.addProject' } as const
+const showCreate = computed(() => !!api.value && !!board.value)
 const archiveOpen = ref(false)
-const createDisabled = computed(() => (view.value === 'habits' ? !habitPlanner.value?.canCreate : busy.value))
+const createDisabled = computed(() => busy.value)
 const createButton = useTemplateRef('createButton')
 let openedHomeCapture = false
 watch(
@@ -134,7 +122,6 @@ watch(
 function createForView() {
     if (!showCreate.value || createDisabled.value) return
     if (view.value === 'projects') editorDialog.value?.newProject()
-    else if (view.value === 'habits') habitPlanner.value?.createGoal()
     else editorDialog.value?.show(view.value)
 }
 let undoMessageId: number | undefined
@@ -494,15 +481,6 @@ function focusBoard() {
                     @open-task="(project, task) => editorDialog?.openTask(project, task)"
                     @return-focus="focusBoard"
                 />
-                <HabitPlanner
-                    v-if="hasOpenedHabits"
-                    ref="habitPlanner"
-                    :view="habitView"
-                    :sync="habitSync"
-                    @return-focus="focusSelectedView"
-                    @saved="notifySaved"
-                    @failed="messages.error($event)"
-                />
             </div>
         </template>
 
@@ -563,14 +541,6 @@ function focusBoard() {
 }
 .project-todos-page:focus {
     outline: none;
-}
-/* 标题只占实际宽度，把剩余空间留给同一行的归档、视图切换和新增按钮。 */
-.todo-heading :deep(.heading-copy) {
-    flex: 1 1 auto;
-}
-/* 标题只占实际宽度，把剩余空间留给同一行的归档、视图切换和新增按钮。 */
-.todo-heading :deep(.heading-copy) {
-    flex: 1 1 auto;
 }
 /* 标题只占实际宽度，把剩余空间留给同一行的归档、视图切换和新增按钮。 */
 .todo-heading :deep(.heading-copy) {

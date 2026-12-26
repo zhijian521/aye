@@ -175,6 +175,8 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 
 `POST /api/v1/habits/changes` 带客户端比较的云端 `revision` 和 1–256 条 `changes`。条目为 `{ type: "goal", habitId, value }` 或 `{ type: "record", habitId, recordId, value }`，其中 `value: null` 表示删除，目标删除会同时产生打卡删除。目标值包括 `title`、`period`、`unit`、`target`、`paused`、`position`；打卡值包括 `date`、`amount`。返回 `{ status: "saved" | "conflict", revision }`。每批原子写入；断网或丢回执后先读修订号再合并，不盲重放。保留删除标记，避免长期离线的设备复活已删除的数据。
 
+每个非空目标必须带有 `plan`，标题只存于目标的 `title`。排期包括开始日期、周数（0 为不限）、星期、七个按星期日到周六排列的章节标识、主笔记 ID、可选活动名列表 `activities`（最多 12 项，不重复）、置顶和归档状态。打卡可带活动名快照 `activity` 和独立的多行纯文本 `reflection`（1 至 1000 个 UTF-16 码元，不能仅含空白），历史不随选项变更。活动名为 1 至 20 个 UTF-16 码元，首尾无空白。缺少排期的写入返回 400。部署前备份并按账号处理旧数据，客户端与服务端一同升级。
+
 读写请求样例见[客户端和服务端共用的习惯增量契约](tests/fixtures/habit-delta.json)。
 
 ### 笔记文档

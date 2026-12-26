@@ -1,5 +1,6 @@
 import { reactive, watch, onScopeDispose } from 'vue'
 import type { WorkbenchTools, WorkItem, Review, ToolCall } from '../features/agent/workbench'
+import { prepareHabit, type HabitTools } from '../features/project-todos/habits/habit-tools'
 import { habitStats } from '../features/project-todos/habits/habit-queries'
 import { createTodoQueries } from '../features/project-todos/todo-queries'
 import { prepareTodoActions } from '../features/project-todos/todo-actions'
@@ -14,8 +15,13 @@ import { calendarRows, prepareAlarm, prepareTaskReminder, reminderCatalog } from
 import type { useBookmarks } from '../features/workbench/use-bookmarks'
 import { bookmarkCatalog, prepareBookmark } from '../features/workbench/bookmark-tools'
 
-function receipt({ id, title, date, projectId, kind, status, detail, remindersEnabled }: WorkItem) {
+function receipt({ id, title, date, projectId, kind, status, detail, remindersEnabled, habit }: WorkItem) {
     if (status === 'cancelled') return { local: status }
+    if (kind === 'habit') {
+        if (status === 'exists') return { title, local: status }
+        const partial = status !== 'saved' && habit?.note === 'saved'
+        return { title, local: partial ? 'partial' : status, ...habit, remindersEnabled }
+    }
     if (kind === 'bookmark') return { title, local: status }
     if (kind === 'alarm' || kind === 'taskReminder')
         return { title, date: date || undefined, schedule: detail, remindersEnabled, local: status }
@@ -26,6 +32,7 @@ function receipt({ id, title, date, projectId, kind, status, detail, remindersEn
 }
 
 function signature(row: WorkItem) {
+    if (row.kind === 'habit') return JSON.stringify([row.kind, row.title])
     if (row.kind === 'bookmark') return JSON.stringify([row.kind, row.detail])
     if (row.kind === 'alarm') return JSON.stringify([row.kind, row.title, row.detail])
     if (row.kind === 'taskReminder') return JSON.stringify([row.kind, row.id, row.date, row.detail])
@@ -45,7 +52,11 @@ export function workbenchTools({
     openNote,
     openTask,
     openBookmarks,
+    habits,
+    openPlan,
 }: {
+    habits: HabitTools
+    openPlan: (id: string) => void
     sync: ProjectTodosSync
     notes: NotesWorkspace
     reminders: Reminders
@@ -91,6 +102,7 @@ export function workbenchTools({
             function open(item: WorkItem) {
                 if (space !== workspace?.current.value) return
                 if (item.kind === 'note' || item.kind === 'append') openNote(item.id)
+                else if (item.kind === 'habit') openPlan(item.id)
                 else if (item.kind === 'bookmark') openBookmarks()
                 else if (item.kind === 'alarm') reminders.commands.manage(item.id)
                 else openTask({ projectId: item.projectId, taskId: item.id })
@@ -144,6 +156,8 @@ export function workbenchTools({
             function prepare(call: ToolCall, canCommit: () => boolean) {
                 const { name, args } = call
                 switch (name) {
+                    case 'create_habit':
+                        return prepareHabit(habits, args, canCommit)
                     case 'create_note':
                         return note(call, canCommit)
                     case 'append_note':
@@ -262,7 +276,12 @@ export function workbenchTools({
                     if (!valid()) return { error: 'revoked' }
                     const original = plan.items.map(signature)
                     if (original.some((id) => handled.has(id))) return { error: 'alreadyHandled' }
-                    const prompt = call.review || mode === 'ask' || name === 'append_note' || plan.items.length > 1
+                    const prompt =
+                        call.review ||
+                        mode === 'ask' ||
+                        name === 'append_note' ||
+                        name === 'create_habit' ||
+                        plan.items.length > 1
                     const card = reactive<Review>({ items: plan.items, projects: plan.projects, open, duplicate })
                     const decision = review(card)
                     if (!prompt) card.decide?.(true)

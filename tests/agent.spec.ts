@@ -4783,6 +4783,11 @@ async function openWorkbenchTools(page: Page) {
             seedNotes(data: unknown) {
                 modules.set('notes', { version: 1, data })
             },
+            loseReceipt: '',
+            failModule: '',
+            get habits() {
+                return modules.get('habits')?.data
+            },
             seedHabits(data: unknown) {
                 modules.set('habits', { version: 1, data })
             },
@@ -4808,7 +4813,15 @@ async function openWorkbenchTools(page: Page) {
                 }
                 if (q.op === 'readObject') return structuredClone(modules.get(q.kind) ?? null)
                 if (q.op === 'writeObject') {
+                    if (fixture.failModule === q.kind && q.version > 0) {
+                        fixture.failModule = ''
+                        throw 'full'
+                    }
                     modules.set(q.kind, { version: q.version + 1, data: structuredClone(q.data) })
+                    if (fixture.loseReceipt === q.kind && q.version > 0) {
+                        fixture.loseReceipt = ''
+                        throw 'busy'
+                    }
                     if (q.kind === 'notes' && fixture.lost && q.version > 0) {
                         fixture.lost = false
                         throw 'busy'
@@ -5302,6 +5315,145 @@ test(
     },
 )
 
+const readingPlan = {
+    title: '晚间阅读',
+    period: 'week',
+    unit: 'times',
+    target: 3,
+    start: '2026-12-14',
+    weeks: 8,
+    weekdays: [1, 3, 5],
+    activities: ['阅读', '摘抄', '复盘'],
+    time: '20:30',
+    markdown: '# 晚间阅读\n\n## 本周安排\n\n每周一、三、五各读一章。\n\n## 读书手记\n\n写下一句最想记住的话。',
+}
+test(
+    'workbench creates a habit only after approval with a linked note and reminder',
+    {
+        tag: ['@agent.assistant', '@agent.permission', '@habits', '@notes.editor', '@reminders'],
+    },
+    async ({ page }, info) => {
+        await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'bamboo'))
+        await page.clock.setFixedTime(new Date(2026, 11, 14, 12))
+        const { panel, permission, ask, call, result, finish, card, writes } = await openWorkbenchTools(page)
+        await expect(panel.getByRole('button', { name: '创建习惯', exact: true })).toBeVisible()
+        await page.screenshot({ path: info.outputPath('welcome.png') })
+        await panel.getByRole('button', { name: '创建习惯', exact: true }).click()
+        await expect(panel.locator('textarea').first()).toHaveValue('帮我创建一个习惯计划：')
+        await permission.selectOption('read')
+        await ask('查看阅读计划')
+        await call('blocked', 'create_habit', readingPlan, false)
+        expect(await result('blocked')).toEqual({ error: 'readOnly' })
+        await finish()
+        await permission.selectOption('auto')
+        await ask('帮我创建一个晚间阅读计划，每周一三五晚上八点半提醒，持续八周，附一份读书手记。')
+        await call('bad', 'create_habit', { ...readingPlan, start: '2026-02-30' }, false)
+        expect((await result('bad')).error).toBe('invalidOrUnavailable')
+        await call('cancel', 'create_habit', { ...readingPlan, title: '取消的计划' }, false)
+        await card.getByText('取消', { exact: true }).click()
+        expect(await result('cancel')).toEqual({ error: 'cancelled' })
+        await call('habit', 'create_habit', readingPlan, false)
+        await expect(card).toContainText('每周 3 次')
+        await expect(card).toContainText('周一 · 周三 · 周五')
+        await expect(card).toContainText('20:30')
+        await expect(card.locator('pre')).toHaveText(readingPlan.markdown)
+        expect(await page.evaluate(() => Reflect.get(window, 'fixture').habits.habits)).toHaveLength(0)
+        expect(await page.evaluate(() => Reflect.get(window, 'fixture').notes.library.entries)).toHaveLength(0)
+        for (const size of [{ width: 1280, height: 900 }, minimumViewport]) {
+            await page.setViewportSize(size)
+            await card.getByText('确认', { exact: true }).scrollIntoViewIfNeeded()
+            await expect(card.getByText('确认', { exact: true })).toBeInViewport()
+            await expect(card.locator('.habit-summary')).toBeInViewport({ ratio: 0.98 })
+            expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+            await page.screenshot({ path: info.outputPath('draft-' + size.width + '.png') })
+        }
+        await card.getByText('确认', { exact: true }).press('Enter')
+        const saved = (await result('habit')).items[0]
+        expect(saved).toMatchObject({
+            title: readingPlan.title,
+            local: 'saved',
+            note: 'saved',
+            plan: 'saved',
+            reminder: 'saved',
+        })
+        expect(saved).not.toHaveProperty('id')
+        expect(saved).not.toHaveProperty('markdown')
+        await call('again', 'create_habit', { ...readingPlan, activities: [] }, false)
+        expect((await result('again')).error).toBe('alreadyHandled')
+        await finish()
+        await ask('重复创建同名计划')
+        await call('same', 'create_habit', readingPlan)
+        await card.getByText('确认', { exact: true }).click()
+        expect((await result('same')).items[0].local).toBe('exists')
+        await finish()
+        expect(await writes()).toBe(0)
+        const data = await page.evaluate(() => {
+            const { habits, notes, reminders } = Reflect.get(window, 'fixture')
+            return {
+                habits: habits.habits,
+                notes: notes.library.entries,
+                bodies: Object.values(notes.bodies),
+                rules: reminders.rules,
+            }
+        })
+        expect(data.notes).toHaveLength(1)
+        expect(data.bodies).toEqual([readingPlan.markdown])
+        expect(data.habits).toEqual([
+            expect.objectContaining({
+                title: readingPlan.title,
+                plan: expect.objectContaining({
+                    weeks: 8,
+                    noteId: data.notes[0].id,
+                    activities: readingPlan.activities,
+                    weekdays: readingPlan.weekdays,
+                }),
+            }),
+        ])
+        expect(data.rules).toContainEqual(
+            expect.objectContaining({ kind: 'habit', time: '20:30', target: data.habits[0].id }),
+        )
+        await panel.locator('.tool-review').getByRole('button', { name: '打开', exact: true }).first().click()
+        await expect(page.locator('.plans-page .reading')).toContainText('本周安排')
+        await expect(page.locator('.plans-page .habit-card')).toContainText('20:30')
+    },
+)
+test(
+    'workbench retries only the failed habit step and reuses the note after a lost receipt',
+    {
+        tag: ['@agent.assistant', '@habits', '@notes.sync', '@reminders'],
+    },
+    async ({ page }) => {
+        await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'carbon'))
+        const { ask, call, result, finish, card } = await openWorkbenchTools(page)
+        for (const failed of ['habits', 'reminders']) {
+            await ask('创建阅读习惯')
+            await call(failed, 'create_habit', { ...readingPlan, title: '阅读' + failed, markdown: null })
+            await expect(card.locator('pre')).toContainText('阶段回顾')
+            await page.evaluate((kind) => {
+                const fixture = Reflect.get(window, 'fixture')
+                fixture.failModule = kind
+                fixture.loseReceipt = kind === 'habits' ? 'reminders' : 'habits'
+                fixture.lost = true
+            }, failed)
+            await card.getByText('确认', { exact: true }).click()
+            await expect(card).toContainText('笔记 · 已保存到本机')
+            await expect(card).toContainText((failed === 'habits' ? '计划' : '提醒') + ' · 保存失败')
+            await card.getByText('仅重试失败项').click()
+            expect((await result(failed)).items[0]).toMatchObject({
+                local: 'saved',
+                plan: 'saved',
+                note: 'saved',
+                reminder: 'saved',
+            })
+            await finish()
+        }
+        const counts = await page.evaluate(() => {
+            const { habits, notes, reminders } = Reflect.get(window, 'fixture')
+            return [habits.habits.length, notes.library.entries.length, reminders.rules.length]
+        })
+        expect(counts).toEqual([2, 2, 2])
+    },
+)
 test(
     'workbench shares only habit aggregates within the requested dates and current cycle',
     { tag: ['@agent.assistant', '@habits'] },

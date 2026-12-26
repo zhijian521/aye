@@ -373,6 +373,10 @@ fn local_workbench_tools() {
                     "habit_stats",
                     json!({"query":null,"from":"2026-12-01","to":"2026-12-25"}),
                 ),
+                (
+                    "create_habit",
+                    json!({"title":"reading","period":"week","unit":"times","target":3,"start":"2026-12-14","weeks":0,"weekdays":[1,3,5],"activities":[],"time":null,"markdown":null}),
+                ),
                 ("list_notes", json!({"offset":0})),
                 (
                     "list_tasks",
@@ -506,6 +510,7 @@ fn local_workbench_tools() {
                                 | "read_note"
                                 | "append_note"
                                 | "external"
+                                | "create_habit"
                                 | "create_alarm"
                                 | "set_task_reminder"
                                 | "create_bookmark"

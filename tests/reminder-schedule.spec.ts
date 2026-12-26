@@ -126,3 +126,34 @@ test(
         expect(nextDelivery(own, later, sent, { ...source, date: '2027-05-04' })).toBeUndefined()
     },
 )
+
+test('a habit schedule skips rest days, stale snoozes and finished cycles', { tag: ['@logic', '@reminders'] }, () => {
+    const now = new Date(2026, 11, 23, 12).getTime()
+    const rule: ReminderRule = {
+        id: 'scheduled',
+        name: '',
+        kind: 'habit',
+        target: 'goal',
+        zone: 'local',
+        enabled: true,
+        repeat: 'daily',
+        time: '19:30',
+        lead: 0,
+        weekdays: [],
+        date: '',
+        start: now,
+    }
+    const source = {
+        id: 'goal',
+        name: '',
+        kind: 'habit' as const,
+        inactive: false,
+        complete: async () => '',
+        plan: { start: '2026-12-01', weekdays: [6], includes: (date: string) => date === '2026-12-26', open: () => {} },
+    }
+    const due = new Date(2026, 11, 26, 19, 30).getTime()
+    expect(nextDelivery(rule, now, undefined, source)).toBe(due)
+    expect(nextDelivery(rule, now, { at: now - 100, snooze: now + 100 }, source)).toBe(due)
+    expect(nextDelivery(rule, due, { at: due }, source)).toBeUndefined()
+    expect(nextDelivery(rule, due, undefined, { ...source, inactive: true })).toBeUndefined()
+})

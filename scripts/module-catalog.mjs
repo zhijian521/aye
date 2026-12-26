@@ -67,8 +67,8 @@ export const moduleCatalog = [
     checks: ['web:todos', 'web:calendar', 'web:home-tasks'],
   }),
   todos('todos.board', '项目看板', ['ProjectBoard.vue', 'ProjectColumn.vue', 'ProjectTaskRow.vue'], '检查列排序、编辑、项目归档与恢复。'),
-  todos('todo-agenda', '日程列表与搜索', ['TaskAgenda.vue', 'TodoCardGrid.vue', 'TaskDeleteButton.vue'], '共享卡片联测习惯，日程联测今日待办。', {
-    parent: 'todos', consumers: ['home-tasks', 'habits'],
+  todos('todo-agenda', '日程列表与搜索', ['TaskAgenda.vue', 'TodoCardGrid.vue', 'TaskDeleteButton.vue'], '日程联测今日待办。', {
+    parent: 'todos', consumers: ['home-tasks'],
   }),
   todos('todos.editor', '快速录入与编辑', ['TodoEditorDialog.vue', 'task-editor.ts', 'TaskDates.vue'], '首页、日历和待办清单共用新增与修改弹窗，保留日期与草稿。', {
     consumers: ['calendar', 'home-tasks'], checks: ['web:calendar', 'web:home-tasks', 'web:todos'],
@@ -86,8 +86,8 @@ export const moduleCatalog = [
     consumers: ['todos', 'todo-agenda', 'home-tasks', 'habits'],
     checks: ['web:calendar', 'web:todos', 'web:home-tasks', 'web:habits', 'web:todo-agenda', 'logic:calendar.dates'],
   }),
-  habits('habits', '习惯与打卡', [''], '检查打卡周期、离线合并和增量迁入。共享协议联测两端。', {
-    files: ['habits'], consumers: ['todo-agenda', 'server.api'],
+  habits('habits', '习惯计划与打卡', [''], '工作台独立入口，检查自动建笔记、全文阅读、活动与感想、周统计、计划日历、提醒、离线打卡与增量迁入。', {
+    files: ['habits'], consumers: ['notes', 'calendar', 'reminders', 'server.api', 'agent.assistant'],
   }),
   habits('habits.sync', '习惯存储与同步', [
     'habit-delta.ts', 'habit-merge.ts', 'habit-sync.ts', 'local-habits.ts',
@@ -110,7 +110,7 @@ export const moduleCatalog = [
   }),
   agent('agent.layout', '对话与开发布局', ['workspace-layout.css'], '核对首屏输入框、长消息滚动与工程审查面板。', { consumers: ['agent.chat', 'agent.project'] }),
   agent('agent.chat', '对话与流式回复', ['ChatPanel.vue', 'chat.ts', 'ChatAttachments.vue', 'ReplyProgress.vue'], '切换账号、站点、工作台时检查并发、停止和迟到响应。', { consumers: ['agent.assistant'] }),
-  agent('agent.assistant', '内置工作台会话', ['chat.ts', 'workbench.ts', 'WorkbenchReview.vue', '/src/app/workbench-tools.ts', '/src/shared/workbench-page.ts', '/src/contracts/workbench-tools.ts', '/src-tauri/src/agent/chat/workbench.rs'], '核对工作台工具、MCP、草稿、授权、撤销、重试和结果。', { level: 4, checks: ['web:agent.assistant', 'web:agent.chat', 'web:agent.project', 'web:agent.permission', 'web:notes.editor', 'web:notes.sync', 'web:habits', 'web:todos', 'web:reminders', 'web:calendar', 'web:bookmarks', 'windows'], consumers: ['todos', 'habits', 'notes.editor', 'notes.sync', 'reminders', 'calendar', 'bookmarks.sync', 'agent.project'] }),
+  agent('agent.assistant', '内置工作台会话', ['chat.ts', 'workbench.ts', 'WorkbenchReview.vue', '/src/app/workbench-tools.ts', '/src/features/project-todos/habits/habit-tools.ts', '/src/shared/workbench-page.ts', '/src/contracts/workbench-tools.ts', '/src-tauri/src/agent/chat/workbench.rs'], '核对工作台工具、MCP、草稿、授权、撤销、重试和结果。', { level: 4, checks: ['web:agent.assistant', 'web:agent.chat', 'web:agent.project', 'web:agent.permission', 'web:notes.editor', 'web:notes.sync', 'web:habits', 'web:todos', 'web:reminders', 'web:calendar', 'web:bookmarks', 'windows'], consumers: ['todos', 'habits', 'notes.editor', 'notes.sync', 'reminders', 'calendar', 'bookmarks.sync', 'agent.project'] }),
   agent('agent.composer', '输入框、模型和附件', ['ComposerChoices.vue', 'ProjectComposer.vue', 'ChatAttachments.vue'], '覆盖对话、工作台与工程的草稿、模型、推理、附件与发送。修改审批规则时加测原生权限。', {
     tags: ['agent.model'], consumers: ['agent.chat', 'agent.assistant', 'agent.project'],
   }),

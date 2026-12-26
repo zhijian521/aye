@@ -327,13 +327,26 @@ export function createReminders({ storage, sources, device, navigate, activity }
         },
         daily(date) {
             const midnight = Date.parse(date + 'T00:00:00')
-            return entries.value
-                .flatMap((item) => {
-                    if (item.rule.kind === 'task' || !item.at) return []
+            const plans = sources.value.flatMap(({ id, name, plan }) =>
+                plan?.includes(date)
+                    ? [
+                          {
+                              id: 'plan:' + id,
+                              name,
+                              time: commands.time('habit', id),
+                              open: () => plan.open(date),
+                          },
+                      ]
+                    : [],
+            )
+            return [
+                ...plans,
+                ...entries.value.flatMap((item) => {
+                    if (item.source?.plan || item.rule.kind === 'task' || !item.at) return []
                     const at = item.at >= midnight ? item.at : occurrence(item.rule, midnight, item.source)
                     return at && dateOf(at) === date ? [{ id: item.rule.id, name: item.name, time: clock(at) }] : []
-                })
-                .sort((a, b) => a.time.localeCompare(b.time))
+                }),
+            ].sort((a, b) => a.time.localeCompare(b.time))
         },
     }
     let checking = false
@@ -408,6 +421,9 @@ export function createReminders({ storage, sources, device, navigate, activity }
                 (!sameRule(current, item.rule) ||
                     s?.date !== item.source?.date ||
                     s?.minutes !== item.source?.minutes ||
+                    (s?.plan &&
+                        (action === 'complete' || action === 'later') &&
+                        !s.plan.includes(dateOf(Date.now()))) ||
                     (item.source && (!s || s.inactive)))
             ) {
                 issue.value = t('syncSettings.listChanged')

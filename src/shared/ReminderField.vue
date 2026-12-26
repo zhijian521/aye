@@ -5,10 +5,10 @@ import { datePickerLabels } from '../localization/date-picker'
 import { DateTimeField, IconButton, ZhijianIcons } from '../ui'
 
 // 待办提醒一行显示日期和时间，始终展开；习惯提醒只有时间。`fill` 让时间输入框撑满所在位置，用于与其他字段各占半行。
-const props = defineProps<{ habit?: boolean; disabled?: boolean; fill?: boolean }>()
+const props = defineProps<{ habit?: boolean; scheduled?: boolean; disabled?: boolean; fill?: boolean }>()
 const value = defineModel<string>({ default: '' })
 const date = defineModel<string>('date', { default: '' })
-const label = computed(() => t(props.habit ? 'reminders.daily' : 'reminders.time'))
+const label = computed(() => t(props.habit && !props.scheduled ? 'reminders.daily' : 'reminders.time'))
 function clear() {
     value.value = ''
     date.value = ''

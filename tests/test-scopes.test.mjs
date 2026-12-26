@@ -372,6 +372,16 @@ test('feature-local files only select their own tests', () => {
 })
 
 test('expands shared task and note data to the consumers and both sides of the API', () => {
+    const plans = selectChecks(['src/features/project-todos/habits/habit-plan.ts'])
+    assert.deepEqual(plans.web, ['calendar', 'habits', 'reminders'])
+    assert.ok(plans.server && plans.windows)
+    assert.deepEqual(selectChecks(['src/features/project-todos/habits/plan-note.ts']).web, ['habits', 'notes'])
+    assert.deepEqual(selectChecks(['src/features/project-todos/habits/PlanEditor.vue']).web, ['habits', 'notes'])
+    for (const file of ['habit-tools', 'plan-template']) {
+        const creation = selectChecks(['src/features/project-todos/habits/' + file + '.ts'])
+        assert.ok(creation.windows)
+        assert.deepEqual(creation.web, ['agent.assistant', 'habits', 'notes', 'reminders'])
+    }
     const habitTools = selectChecks(['src/features/project-todos/habits/habit-queries.ts'])
     assert.deepEqual(habitTools.web, ['agent.assistant', 'habits'])
     for (const [entry, module] of [
@@ -432,7 +442,7 @@ test('expands shared task and note data to the consumers and both sides of the A
     assert.deepEqual(agenda.web, ['home-tasks', 'todo-agenda'])
     assert.equal(agenda.source, true)
     assert.equal(agenda.server || agenda.windows || agenda.package, false)
-    assert.deepEqual(selectChecks(['src/features/project-todos/TodoCardGrid.vue']).web, ['habits', 'todo-agenda'])
+    assert.deepEqual(selectChecks(['src/features/project-todos/TodoCardGrid.vue']).web, ['todo-agenda'])
     for (const sharedForm of ['TodoEditorDialog.vue']) {
         assert.deepEqual(selectChecks([`src/features/project-todos/${sharedForm}`]).web, [
             'calendar',

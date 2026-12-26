@@ -7,6 +7,7 @@ export interface ReminderSource {
     date?: string | null
     inactive: boolean
     minutes?: number
+    plan?: { start: string; weekdays: number[]; includes: (day: string) => boolean; open: (day: string) => void }
     complete: () => Promise<string>
     move?: (date: string) => Promise<string>
 }
@@ -25,7 +26,7 @@ export interface ReminderCommands {
         priorDate?: string,
     ): Promise<void>
     create(date?: string): void
-    daily(date: string): { id: string; name: string; time: string }[]
+    daily(date: string): { id: string; name: string; time: string; open?: () => void }[]
     manage(id?: string): void
     reportFailure(): void
     upcoming(): { name: string; time: string } | undefined

@@ -95,8 +95,20 @@ const rules = [
             'windows',
         ],
     ],
+    [
+        /^src\/features\/project-todos\/habits\/habit-plan\.ts$/,
+        ['web:habits', 'web:calendar', 'web:reminders', 'server', 'windows'],
+    ],
+    [
+        /^src\/features\/project-todos\/habits\/(?:plan-note\.ts|PlanReading\.vue|PlanEditor\.vue)$/,
+        ['web:habits', 'web:notes'],
+    ],
+    [
+        /^src\/features\/project-todos\/habits\/(?:habit-tools|plan-template)\.ts$/,
+        ['web:agent.assistant', 'web:habits', 'web:notes', 'web:reminders', 'windows'],
+    ],
     [/^src\/features\/project-todos\/habits\/habit-queries\.ts$/, ['web:agent.assistant', 'web:habits', 'windows']],
-    [/^src\/features\/project-todos\/TodoCardGrid\.vue$/, ['web:todo-agenda', 'web:habits']],
+    [/^src\/features\/project-todos\/TodoCardGrid\.vue$/, ['web:todo-agenda']],
     [/^src\/features\/project-todos\/TaskAgenda\.vue$/, ['web:todo-agenda', 'web:home-tasks']],
     [
         /^src\/features\/project-todos\/transfer\.ts$/,

@@ -1,5 +1,6 @@
 import { t } from '../../../localization'
 import type { Habit, HabitCloudChange, HabitDeltaApi, HabitGoal } from '../../../contracts/habits'
+import { samePlan, validActivity, validPlan, validReflection } from './habit-plan'
 import { sameHabits } from './habit-merge'
 
 export interface HabitDeltaBoard {
@@ -8,6 +9,24 @@ export interface HabitDeltaBoard {
     positions: Record<string, number>
 }
 export const habitBatchSize = 256
+
+/** 保留修订号和 JSON 外层开销，兼容服务端 256 KiB 的请求上限。 */
+export function* habitBatches(changes: HabitCloudChange[]) {
+    const encoder = new TextEncoder()
+    let batch: HabitCloudChange[] = []
+    let bytes = 0
+    for (const change of changes) {
+        const size = encoder.encode(JSON.stringify(change)).length + 1
+        if (batch.length && (batch.length === habitBatchSize || bytes + size > 255 * 1024)) {
+            yield batch
+            batch = []
+            bytes = 0
+        }
+        batch.push(change)
+        bytes += size
+    }
+    if (batch.length) yield batch
+}
 const goalFields = ['title', 'period', 'unit', 'target', 'paused'] as const
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const uint = (value: number) => Number.isInteger(value) && value >= 0 && value <= 0xffffffff
@@ -21,13 +40,16 @@ function validChange(change: HabitCloudChange) {
             v === null ||
             (!!v &&
                 typeof v.title === 'string' &&
+                !!v.title.trim() &&
+                v.title.length <= 80 &&
                 ['day', 'week', 'month'].includes(v.period) &&
                 ['times', 'minutes'].includes(v.unit) &&
                 uint(v.position) &&
                 Number.isInteger(v.target) &&
                 v.target > 0 &&
                 v.target <= 9999 &&
-                typeof v.paused === 'boolean')
+                typeof v.paused === 'boolean' &&
+                validPlan(v.plan))
         )
     }
     if (change.type !== 'record' || typeof change.recordId !== 'string' || !uuid.test(change.recordId)) return false
@@ -39,7 +61,9 @@ function validChange(change: HabitCloudChange) {
             /^\d{4}-\d{2}-\d{2}$/.test(v.date) &&
             Number.isInteger(v.amount) &&
             v.amount >= 1 &&
-            v.amount <= 1440)
+            v.amount <= 1440 &&
+            (v.activity === undefined || validActivity(v.activity)) &&
+            (v.reflection === undefined || validReflection(v.reflection)))
     )
 }
 
@@ -59,6 +83,7 @@ export function applyHabitDelta(base: HabitDeltaBoard, changes: HabitCloudChange
             positions[habitId] = position
             goals.set(habitId, {
                 id: habitId,
+                plan: value.plan,
                 title,
                 period,
                 unit,
@@ -81,7 +106,14 @@ export function applyHabitDelta(base: HabitDeltaBoard, changes: HabitCloudChange
             byId = new Map(goal.records.map((record) => [record.id, record]))
             records.set(habitId, byId)
         }
-        if (value) byId.set(recordId, { id: recordId, date: value.date, amount: value.amount })
+        if (value)
+            byId.set(recordId, {
+                id: recordId,
+                date: value.date,
+                amount: value.amount,
+                ...(value.activity ? { activity: value.activity } : {}),
+                ...(value.reflection ? { reflection: value.reflection } : {}),
+            })
         else byId.delete(recordId)
     }
     for (const [id, entries] of records) {
@@ -149,10 +181,10 @@ export function diffHabitDelta(cloud: HabitDeltaBoard, desired: Habit[]): HabitC
     const previous = new Map(cloud.habits.map((habit) => [habit.id, habit]))
     let nextPosition = Object.values(cloud.positions).reduce((next, position) => Math.max(next, position + 1), 0)
     const output: HabitCloudChange[] = []
-    for (const { id, records, title, period, unit, target, paused } of desired) {
+    for (const { id, records, title, period, unit, target, paused, plan } of desired) {
         const old = previous.get(id)
-        const goal: HabitGoal = { title, period, unit, target, paused }
-        if (!old || goalFields.some((field) => old[field] !== goal[field]))
+        const goal: HabitGoal = { title, period, unit, target, paused, plan }
+        if (!old || !samePlan(old.plan, plan) || goalFields.some((field) => old[field] !== goal[field]))
             output.push({
                 type: 'goal',
                 habitId: id,
@@ -160,10 +192,20 @@ export function diffHabitDelta(cloud: HabitDeltaBoard, desired: Habit[]): HabitC
             })
         previous.delete(id)
         const oldRecords = new Map(old?.records.map((record) => [record.id, record]))
-        for (const { id: recordId, date, amount } of records) {
+        for (const { id: recordId, date, amount, activity, reflection } of records) {
             const prior = oldRecords.get(recordId)
-            if (prior?.date !== date || prior.amount !== amount)
-                output.push({ type: 'record', habitId: id, recordId, value: { date, amount } })
+            if (
+                prior?.date !== date ||
+                prior.amount !== amount ||
+                prior.activity !== activity ||
+                prior.reflection !== reflection
+            )
+                output.push({
+                    type: 'record',
+                    habitId: id,
+                    recordId,
+                    value: { date, amount, ...(activity ? { activity } : {}), ...(reflection ? { reflection } : {}) },
+                })
             oldRecords.delete(recordId)
         }
         for (const recordId of oldRecords.keys()) output.push({ type: 'record', habitId: id, recordId, value: null })

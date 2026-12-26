@@ -117,8 +117,8 @@
 - 入口 · [src/features/project-todos/TaskAgenda.vue](../../src/features/project-todos/TaskAgenda.vue) · [src/features/project-todos/TodoCardGrid.vue](../../src/features/project-todos/TodoCardGrid.vue) · [src/features/project-todos/TaskDeleteButton.vue](../../src/features/project-todos/TaskDeleteButton.vue)
 - 快测 · `@todo-agenda`
 - 指定模块验证 · `web:todo-agenda`
-- 关联模块 · home-tasks、habits
-- 共享卡片联测习惯，日程联测今日待办。
+- 关联模块 · home-tasks
+- 日程联测今日待办。
 
 ## todos.editor · 快速录入与编辑
 
@@ -174,14 +174,14 @@
 - 关联模块 · todos、todo-agenda、home-tasks、habits
 - 先跑 test:dates，规划变化覆盖所有日期消费者。
 
-## habits · 习惯与打卡
+## habits · 习惯计划与打卡
 
 - [docs/modules/habits.md](habits.md)
 - 入口 · [src/features/project-todos/habits/](../../src/features/project-todos/habits)
 - 快测 · [tests/habits.spec.ts](../../tests/habits.spec.ts) · `@habits`
 - 指定模块验证 · `web:habits`
-- 关联模块 · todo-agenda、server.api
-- 检查打卡周期、离线合并和增量迁入。共享协议联测两端。
+- 关联模块 · notes、calendar、reminders、server.api、agent.assistant
+- 工作台独立入口，检查自动建笔记、全文阅读、活动与感想、周统计、计划日历、提醒、离线打卡与增量迁入。
 
 ## habits.sync · 习惯存储与同步
 
@@ -267,7 +267,7 @@
 ## agent.assistant · 内置工作台会话
 
 - [docs/modules/agent.md#工作台工具](agent.md#工作台工具)
-- 入口 · [src/features/agent/chat.ts](../../src/features/agent/chat.ts) · [src/features/agent/workbench.ts](../../src/features/agent/workbench.ts) · [src/features/agent/WorkbenchReview.vue](../../src/features/agent/WorkbenchReview.vue) · [src/app/workbench-tools.ts](../../src/app/workbench-tools.ts) · [src/shared/workbench-page.ts](../../src/shared/workbench-page.ts) · [src/contracts/workbench-tools.ts](../../src/contracts/workbench-tools.ts) · [src-tauri/src/agent/chat/workbench.rs](../../src-tauri/src/agent/chat/workbench.rs)
+- 入口 · [src/features/agent/chat.ts](../../src/features/agent/chat.ts) · [src/features/agent/workbench.ts](../../src/features/agent/workbench.ts) · [src/features/agent/WorkbenchReview.vue](../../src/features/agent/WorkbenchReview.vue) · [src/app/workbench-tools.ts](../../src/app/workbench-tools.ts) · [src/features/project-todos/habits/habit-tools.ts](../../src/features/project-todos/habits/habit-tools.ts) · [src/shared/workbench-page.ts](../../src/shared/workbench-page.ts) · [src/contracts/workbench-tools.ts](../../src/contracts/workbench-tools.ts) · [src-tauri/src/agent/chat/workbench.rs](../../src-tauri/src/agent/chat/workbench.rs)
 - 快测 · `@agent.assistant`
 - 指定模块验证 · `web:agent.assistant`、`web:agent.chat`、`web:agent.project`、`web:agent.permission`、`web:notes.editor`、`web:notes.sync`、`web:habits`、`web:todos`、`web:reminders`、`web:calendar`、`web:bookmarks`、`windows`
 - 关联模块 · todos、habits、notes.editor、notes.sync、reminders、calendar、bookmarks.sync、agent.project

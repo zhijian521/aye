@@ -92,8 +92,10 @@ export function occurrence(r: ReminderRule, after: number, source?: ReminderSour
         return (at < first ? at + 60 * minute : at) - r.lead * minute
     }
     const today = beijing ? new Date(first + 8 * 3600000).toISOString().slice(0, 10) : dateOf(first)
+    const start = source?.plan && source.plan.start > today ? source.plan.start : today
     for (let i = 0; i <= 7; i++) {
-        const day = shift(today, i)
+        const day = shift(start, i)
+        if (source?.plan && !source.plan.includes(day)) continue
         if (r.repeat === 'weekly' && !r.weekdays.includes(new Date(day + 'T00:00:00Z').getUTCDay())) continue
         const at = moment(day)
         if (at >= first) return at - r.lead * minute
@@ -108,7 +110,8 @@ export interface Delivery {
 export function nextDelivery(rule: ReminderRule, now: number, last?: Delivery, source?: ReminderSource) {
     if (!rule.enabled || source?.inactive || (rule.kind !== 'alarm' && !source)) return
     if (last && last.date !== (reminderDate(rule, source) ?? undefined)) last = undefined
-    if (last?.snooze && last.snooze >= now - grace) return last.snooze
+    if (last?.snooze && last.snooze >= now - grace && (!source?.plan || source.plan.includes(dateOf(last.snooze))))
+        return last.snooze
     // 休眠后每个规则最多补发最近一场。提前提醒窗口内首次添加时立即提醒。
     const from = Math.max(now - Math.max(grace, rule.lead * minute), (last?.at ?? -1) + 1)
     return occurrence(rule, from, source)

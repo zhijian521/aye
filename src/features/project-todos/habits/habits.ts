@@ -1,7 +1,7 @@
 import { t } from '../../../localization'
 import type { Habit, HabitPeriod, HabitUnit } from '../../../contracts/habits'
 export type { Habit, HabitGoal, HabitPeriod, HabitRecord, HabitUnit } from '../../../contracts/habits'
-import { localDate } from '../task-planning'
+import { localDate, localDateAfter } from '../task-planning'
 
 export const habitPeriods = ['day', 'week', 'month'] as const
 export const habitUnits = ['times', 'minutes'] as const
@@ -20,15 +20,6 @@ export function cycleFor(period: HabitPeriod, now: Date) {
     return { start: localDate(start), end: localDate(end) }
 }
 
-export function upcomingHabitNote(period: HabitPeriod, now: Date) {
-    const last = new Date(now)
-    last.setDate(last.getDate() + 7)
-    const lastDate = localDate(last)
-    const nextCycle = cycleFor(period, now).end
-    if (period === 'day') return t('habits.range', { start: nextCycle, end: lastDate })
-    if (nextCycle <= lastDate) return t(period === 'week' ? 'habits.nextWeek' : 'habits.nextMonth', { date: nextCycle })
-}
-
 export function progressFor(habit: Habit, now: Date) {
     const { start, end } = cycleFor(habit.period, now)
     const today = localDate(now)
@@ -36,4 +27,22 @@ export function progressFor(habit: Habit, now: Date) {
         (sum, entry) => (entry.date >= start && entry.date < end && entry.date <= today ? sum + entry.amount : sum),
         0,
     )
+}
+
+// 先取本地日期，再按日历周分桶，避免夏令时切换时把周一算进上一周。
+export function weeklyTotals(records: Habit['records'], now: Date) {
+    const today = localDate(now)
+    const first = -((now.getDay() + 6) % 7) - 49
+    const weeks = Array.from({ length: 8 }, (_, i) => ({
+        start: localDateAfter(first + i * 7, now),
+        end: localDateAfter(first + i * 7 + 6, now),
+        amount: 0,
+    }))
+    const start = Date.parse(weeks[0].start)
+    for (const entry of records) {
+        if (entry.date < weeks[0].start || entry.date > today) continue
+        const week = weeks[Math.floor((Date.parse(entry.date) - start) / 604800000)]
+        if (week) week.amount += entry.amount
+    }
+    return weeks
 }

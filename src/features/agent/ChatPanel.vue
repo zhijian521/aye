@@ -83,6 +83,7 @@ const ideas = computed(() =>
               { id: 'today', icon: ZhijianIcons.CalendarCheckIcon },
               { id: 'task', icon: ZhijianIcons.ChecklistIcon },
               { id: 'note', icon: ZhijianIcons.NotebookIcon },
+              { id: 'habit', icon: ZhijianIcons.TargetIcon },
           ] as const)
         : ([
               { id: 'write', icon: ZhijianIcons.PencilIcon },

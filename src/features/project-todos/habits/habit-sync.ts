@@ -4,7 +4,7 @@ import { t } from '../../../localization'
 import { ref, shallowReadonly, readonly, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
-import { applyHabitDelta, diffHabitDelta, habitBatchSize, loadHabitDelta } from './habit-delta'
+import { applyHabitDelta, diffHabitDelta, habitBatches, loadHabitDelta } from './habit-delta'
 import type { Habit, HabitDeltaApi } from '../../../contracts/habits'
 import { mergeHabits, sameHabits } from './habit-merge'
 import { changeHabit, confirmHabitSync, importGuestHabits, prepareHabitSyncWrite, readHabitCopy } from './local-habits'
@@ -68,10 +68,9 @@ export function createHabitSync(
                 [...(snapshot.removedCheckIns ?? []), ...delta.removedCheckIns],
             )
             const changes = diffHabitDelta(confirmed, merged)
-            for (let index = 0; index < changes.length; index += habitBatchSize) {
+            for (const batch of habitBatches(changes)) {
                 const prepared = await prepareHabitSyncWrite(current.owner, snapshot, confirmed.revision, isCurrent)
                 if (!prepared || !isCurrent()) continue attempts
-                const batch = changes.slice(index, index + habitBatchSize)
                 const result = await api.write(confirmed.revision, batch)
                 if (!isCurrent()) return
                 if (result?.status === 'conflict') continue attempts
@@ -147,13 +146,26 @@ export function createHabitSync(
         if (run.again && session.value === current) void refresh()
     }
 
-    async function change(command: HabitChange) {
+    async function snapshot() {
+        const current = session.value
+        const owner = localOwner.value
+        await ready
+        if (session.value !== current || localOwner.value !== owner || loading.value)
+            throw new Error(t('habits.currentUnavailable'))
+        const copy = await readHabitCopy(owner)
+        if (session.value !== current || localOwner.value !== owner) throw new Error(t('habits.accountChanged'))
+        publish(copy)
+        return copy.habits
+    }
+
+    async function change(command: HabitChange, allowed?: () => boolean) {
         const current = session.value
         const owner = localOwner.value
         const isCurrent = () => session.value === current && localOwner.value === owner
         await ready
-        if (!isCurrent() || loading.value || (!current && error.value)) throw new Error(t('habits.currentUnavailable'))
-        const updated = await changeHabit(command, owner)
+        if (!isCurrent() || (allowed && !allowed()) || loading.value || (!current && error.value))
+            throw new Error(t('habits.currentUnavailable'))
+        const updated = await changeHabit(command, owner, allowed)
         if (!isCurrent()) throw new Error(t('habits.accountChanged'))
         publish(updated)
         if (!updated.conflict && current) {
@@ -227,6 +239,7 @@ export function createHabitSync(
         dirty: readonly(dirty),
         guestCount: readonly(guestCount),
         importLocal,
+        snapshot,
         change,
         refresh,
     }

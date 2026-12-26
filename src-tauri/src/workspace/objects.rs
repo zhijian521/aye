@@ -22,10 +22,60 @@ fn title(item: &Value, limit: usize) -> Result<()> {
     Ok(())
 }
 
+fn valid_activity(value: &Value) -> bool {
+    value.as_str().is_some_and(|name| {
+        !name.is_empty()
+            && name.trim() == name
+            && name.encode_utf16().count() <= 20
+            && !name.contains(['\n', '\r'])
+    })
+}
+
+fn validate_plan(plan: &Value) -> Result<()> {
+    let note = text(&plan["noteId"])?;
+    let days = plan["weekdays"].as_array().ok_or(Error::Invalid)?;
+    let sections = plan["sections"].as_array().ok_or(Error::Invalid)?;
+    let mut seen = HashSet::new();
+    if !crate::earnings::valid_day(text(&plan["start"])?)
+        || !(0..=520).contains(&number(&plan["weeks"])?)
+        || !plan["pinned"].is_boolean()
+        || !plan["archived"].is_boolean()
+        || (!note.is_empty() && !crate::earnings::valid_id(note))
+        || days.is_empty()
+        || days
+            .iter()
+            .any(|day| !day.as_u64().is_some_and(|n| n <= 6 && seen.insert(n)))
+        || sections.len() != 7
+        || sections.iter().any(|key| {
+            !key.as_str().is_some_and(|s| {
+                s.is_empty()
+                    || (s.len() == 64
+                        && s.bytes()
+                            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
+            })
+        })
+    {
+        return Err(Error::Invalid);
+    }
+    if let Some(list) = plan.get("activities") {
+        let names = list.as_array().ok_or(Error::Invalid)?;
+        let mut unique = HashSet::new();
+        if names.len() > 12
+            || names
+                .iter()
+                .any(|name| !valid_activity(name) || !unique.insert(name.as_str()))
+        {
+            return Err(Error::Invalid);
+        }
+    }
+    Ok(())
+}
+
 fn validate_habits(data: &Value) -> Result<()> {
     number(&data["version"])?;
     for item in entries(&data["habits"])? {
         title(item, 80)?;
+        validate_plan(&item["plan"])?;
         let maximum = match item["unit"].as_str() {
             Some("minutes") => 1440,
             Some("times") => 1,
@@ -39,6 +89,14 @@ fn validate_habits(data: &Value) -> Result<()> {
         }
         for record in entries(&item["records"])? {
             if !crate::earnings::valid_day(text(&record["date"])?)
+                || record
+                    .get("activity")
+                    .is_some_and(|name| !valid_activity(name))
+                || record.get("reflection").is_some_and(|text| {
+                    !text
+                        .as_str()
+                        .is_some_and(|s| !s.trim().is_empty() && s.encode_utf16().count() <= 1000)
+                })
                 || !(1..=maximum).contains(&number(&record["amount"])?)
             {
                 return Err(Error::Invalid);

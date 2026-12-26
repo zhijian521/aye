@@ -248,7 +248,8 @@ function context(node: Pick<DocumentNode, 'id'>, event: MouseEvent | KeyboardEve
             actions.push({ id: 'export', label: t('notes.exportMarkdown'), icon: I.DownloadIcon })
     } else if (!folder && locked === false) {
         actions.push(
-            { id: 'copy', label: t('notes.duplicate'), icon: I.FilePlusIcon, divider: true },
+            { id: 'plan', label: t('habits.fromNote'), icon: I.TargetIcon, divider: true },
+            { id: 'copy', label: t('notes.duplicate'), icon: I.FilePlusIcon },
             { id: 'set', label: t('notes.encrypt'), icon: I.LockIcon },
             { id: 'export', label: t('notes.exportMarkdown'), icon: I.DownloadIcon },
         )

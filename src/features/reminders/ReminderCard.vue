@@ -24,6 +24,12 @@ function description({ rule, source, game, at, later }: ReminderItem) {
     const date = reminderDate(rule, source)
     if (!at && rule.repeat === 'once' && date) details.push(date)
     if (game) details.push(t('reminders.gameStart', { time: rule.time }))
+    else if (source?.plan)
+        details.push(
+            source.plan.weekdays
+                .map((day) => new Date(2023, 0, day + 1).toLocaleDateString(activeLocale.value, { weekday: 'short' }))
+                .join(' · '),
+        )
     else if (source) details.push(t(source.kind === 'habit' ? 'reminders.daily' : 'reminders.task'))
     else {
         if (rule.repeat !== 'weekly') details.push(t(`fantasy.alarms.${rule.repeat}`))

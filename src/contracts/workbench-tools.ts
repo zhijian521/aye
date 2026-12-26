@@ -22,6 +22,7 @@ export type ToolStatus =
     | 'syncFailed'
     | 'syncConflict'
     | 'rejected'
+type HabitStep = 'notStarted' | 'saved' | 'failed' | 'uncertain'
 export type WorkItem = {
     kind:
         | 'external'
@@ -32,6 +33,7 @@ export type WorkItem = {
         | 'readNote'
         | 'append'
         | 'bookmark'
+        | 'habit'
         | 'alarm'
         | 'taskReminder'
     id: string
@@ -42,6 +44,12 @@ export type WorkItem = {
     markdown?: string
     detail?: string
     remindersEnabled?: boolean
+    habitWeeks?: number
+    habit?: {
+        note: HabitStep
+        plan: HabitStep
+        reminder?: HabitStep
+    }
     included: boolean
     status: ToolStatus
 }

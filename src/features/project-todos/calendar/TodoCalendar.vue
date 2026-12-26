@@ -336,8 +336,9 @@ async function complete(entry: CalendarEntry, completed: boolean, date: string) 
 
 defineExpose({ focusSelectedDay, focusTask, listOpen })
 
-function manageReminder(id: string) {
+function manageReminder(id: string, open?: () => void) {
     listOpen.value = false
+    if (open) return open()
     reminders?.manage(id)
 }
 </script>
@@ -470,7 +471,8 @@ function manageReminder(id: string) {
                             :aria-label="t('reminders.title') + ' · ' + dayLabel(day.date)"
                             @click="showDayList(day.date)"
                         >
-                            <AlarmClockIcon class="zj-icon" /> {{ reminderDays.get(day.date)?.[0].time }}
+                            <AlarmClockIcon class="zj-icon" />
+                            {{ reminderDays.get(day.date)?.[0].time || t('habits.plan') }}
                             <span v-if="(reminderDays.get(day.date)?.length || 0) > 1">
                                 +{{ reminderDays.get(day.date)!.length - 1 }}</span
                             >
@@ -528,9 +530,9 @@ function manageReminder(id: string) {
                     v-for="item in reminderDays.get(expandedDate)"
                     :key="item.id"
                     variant="ghost"
-                    @click="manageReminder(item.id)"
+                    @click="manageReminder(item.id, item.open)"
                 >
-                    {{ item.time }} · {{ item.name }}
+                    {{ item.time || t('habits.plan') }} · {{ item.name }}
                 </Button>
             </Dialog>
         </section>

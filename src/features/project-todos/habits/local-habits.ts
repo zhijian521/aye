@@ -5,6 +5,7 @@ import { withLocalTodoData } from '../local-todo-storage'
 import { localDate } from '../task-planning'
 import type { HabitDeltaBoard } from './habit-delta'
 import { mergeHabits, sameHabits } from './habit-merge'
+import { samePlan, validPlan, validReflection } from './habit-plan'
 import { habitPeriods, habitUnits } from './habits'
 import type { Habit, HabitGoal } from './habits'
 
@@ -119,15 +120,16 @@ export function confirmHabitSync(owner: string, snapshot: HabitCopy, board: Habi
 }
 
 export type HabitChange =
-    | { type: 'create'; goal: HabitGoal; id?: string }
+    | { type: 'create'; goal: HabitGoal; id?: string; uniqueTitle?: boolean }
     | { type: 'edit'; id: string; goal: HabitGoal; baseline: HabitGoal }
     | { type: 'delete'; id: string }
-    | { type: 'record'; id: string; amount: number }
+    | { type: 'record'; id: string; amount: number; activity?: string; reflection?: string }
     | { type: 'remove-record'; id: string; recordId: string }
 
 const editableFields = ['title', 'target', 'paused'] as const
 
 function validateGoal(goal: HabitGoal) {
+    if (!validPlan(goal.plan)) throw new Error(t('habits.invalidPlan'))
     if (!goal.title || goal.title.length > 80) throw new Error(t('notes.invalidName'))
     if (!Number.isSafeInteger(goal.target) || goal.target < 1 || goal.target > 9999)
         throw new Error(t('habits.invalidTarget'))
@@ -135,14 +137,17 @@ function validateGoal(goal: HabitGoal) {
         throw new Error(t('habits.invalidPeriodUnit'))
 }
 
-export function changeHabit(change: HabitChange, owner?: string) {
+export function changeHabit(change: HabitChange, owner?: string, allowed?: () => boolean) {
     return withHabits<{ habits: Habit[]; version: number; conflict?: string }>(owner, 'readwrite', (copy, save) => {
+        if (allowed && !allowed()) throw new Error(t('habits.accountChanged'))
         // IndexedDB preserves object aliases. Never mutate the last shared baseline.
         const habits = structuredClone(copy.habits)
         if (change.type === 'create') {
             const goal = { ...change.goal, title: change.goal.title.trim() }
             validateGoal(goal)
             if (change.id && habits.some((h) => h.id === change.id)) throw new Error(t('habits.concurrentUpdate'))
+            if (change.uniqueTitle && habits.some((h) => h.title === goal.title))
+                return { habits, version: copy.version, conflict: t('habits.conflictingEdit') }
             habits.push({ ...goal, id: change.id ?? createProjectTodoId(), records: [] })
         } else if (change.type === 'delete') {
             const index = habits.findIndex((habit) => habit.id === change.id)
@@ -163,14 +168,30 @@ export function changeHabit(change: HabitChange, owner?: string) {
                 const value = <K extends (typeof editableFields)[number]>(field: K) =>
                     changed.includes(field) ? goal[field] : existing[field]
                 const merged = { ...existing, title: value('title'), target: value('target'), paused: value('paused') }
+                if (!samePlan(baseline.plan, goal.plan)) {
+                    if (!samePlan(existing.plan, baseline.plan) && !samePlan(existing.plan, goal.plan))
+                        return { habits, version: copy.version, conflict: t('habits.conflictingEdit') }
+                    merged.plan = structuredClone(goal.plan)
+                }
                 validateGoal(merged)
                 Object.assign(existing, merged)
             } else if (change.type === 'record') {
-                if (existing.paused) throw new Error(t('habits.pausedRecord'))
+                if (existing.paused || existing.plan?.archived) throw new Error(t('habits.pausedRecord'))
                 const max = existing.unit === 'times' ? 1 : 1440
                 if (!Number.isSafeInteger(change.amount) || change.amount < 1 || change.amount > max)
                     throw new Error(t('habits.invalidAmount', { max }))
-                existing.records.unshift({ id: createProjectTodoId(), date: localDate(), amount: change.amount })
+                const { activity, reflection } = change
+                if (reflection !== undefined && !validReflection(reflection))
+                    throw new Error(t('habits.invalidReflection'))
+                if (activity !== undefined && !existing.plan.activities?.includes(activity))
+                    throw new Error(t('habits.conflictingEdit'))
+                existing.records.unshift({
+                    id: createProjectTodoId(),
+                    date: localDate(),
+                    amount: change.amount,
+                    ...(activity ? { activity } : {}),
+                    ...(reflection ? { reflection } : {}),
+                })
             } else {
                 if (!existing.records.some((record) => record.id === change.recordId))
                     return { habits, version: copy.version }

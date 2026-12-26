@@ -1,6 +1,17 @@
 export type HabitPeriod = 'day' | 'week' | 'month'
 export type HabitUnit = 'times' | 'minutes'
+export interface HabitPlan {
+    start: string
+    weeks: number
+    weekdays: number[]
+    noteId: string
+    sections: string[]
+    activities?: string[]
+    pinned: boolean
+    archived: boolean
+}
 export interface HabitGoal {
+    plan: HabitPlan
     title: string
     period: HabitPeriod
     unit: HabitUnit
@@ -11,6 +22,8 @@ export interface HabitRecord {
     id: string
     date: string
     amount: number
+    activity?: string
+    reflection?: string
 }
 export interface Habit extends HabitGoal {
     id: string

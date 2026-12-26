@@ -412,7 +412,11 @@ test('习惯接口校验记录并按账号隔离，过期修订号不覆盖另�
             if (sql.endsWith(' FOR UPDATE')) lockedReads++
             return [boards.has(key) ? [boards.get(key)] : []]
         }
-        if (sql.startsWith('SELECT habit_id,payload')) return [[]]
+        if (sql.startsWith('SELECT habit_id,payload')) return [(items.get(key) ?? []).filter((row) => !row.record_id)]
+        if (sql.startsWith('UPDATE aye_habits SET revision=')) {
+            boards.get(params[1]).revision = params[0]
+            return [{}]
+        }
         if (sql.startsWith('SELECT habit_id,record_id,payload')) return [items.get(key) ?? []]
         if (sql.startsWith('INSERT INTO aye_habit_items')) {
             const records = []
@@ -448,18 +452,38 @@ test('习惯接口校验记录并按账号隔离，过期修订号不覆盖另�
         habitId,
         value: { title: '跑步', period: 'week', unit: 'times', target: 3, paused: false, position: 0 },
     }
-    const entry = { type: 'record', habitId, recordId: randomUUID(), value: { date: '2026-12-07', amount: 1 } }
-    const batch = { revision: 0, changes: [goal, entry] }
+    const entry = {
+        type: 'record',
+        habitId,
+        recordId: randomUUID(),
+        value: { date: '2026-12-07', amount: 1, reflection: '跑完一圈。\n明天继续。' },
+    }
+    const plan = {
+        start: '2026-12-01',
+        weeks: 8,
+        weekdays: [2, 4, 6],
+        noteId: randomUUID(),
+        sections: Array(7).fill(''),
+        activities: [],
+        pinned: false,
+        archived: false,
+    }
+    const batch = { revision: 0, changes: [{ ...goal, value: { ...goal.value, plan } }, entry] }
     assert.equal((await read()).statusCode, 401)
     assert.equal((await write(undefined, batch)).statusCode, 401)
     assert.equal((await write(alice, { ...batch, owner: 'bob' })).statusCode, 400)
-    assert.equal((await write(alice, { revision: 0, changes: [goal, entry, entry] })).statusCode, 400)
+    assert.equal((await write(alice, { revision: 0, changes: [batch.changes[0], entry, entry] })).statusCode, 400)
     assert.deepEqual((await write(alice, batch)).json(), { status: 'saved', revision: 1 })
     const empty = { status: 'ready', revision: 0, reset: true, changes: [], nextOffset: null }
     assert.deepEqual((await read(bob)).json(), empty)
     assert.deepEqual((await write(alice, batch)).json(), { status: 'conflict', revision: 1 })
     assert.deepEqual((await read(alice)).json(), { ...empty, revision: 1, changes: batch.changes })
     assert.equal(lockedReads, 3)
+    assert.equal((await write(alice, { revision: 1, changes: [goal] })).statusCode, 400)
+    const rename = { ...goal, value: { ...goal.value, title: '慢跑', plan } }
+    assert.deepEqual((await write(alice, { revision: 1, changes: [rename] })).json(), { status: 'saved', revision: 2 })
+    assert.deepEqual((await read(alice)).json().changes[0].value, rename.value)
+    assert.deepEqual((await read(bob)).json(), empty)
     boards.set('bob', { revision: 0, habits: [] })
     assert.equal((await read(bob)).json().code, 'habit_storage_invalid')
     assert.equal((await write(bob, batch)).statusCode, 409)

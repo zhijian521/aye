@@ -125,7 +125,6 @@ test(
             const projects = views.getByRole('radio', { name: '项目', exact: true })
             await projects.focus()
             for (const [name, actionName, emptyTitle] of [
-                ['习惯', '新增习惯', '暂无习惯'],
                 ['今天', '新增待办', '今天暂无待办'],
                 ['未来 7 天', '新增待办', '暂无安排'],
                 ['待办', '新增待办', '暂无待办'],

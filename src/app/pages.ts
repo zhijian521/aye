@@ -41,7 +41,9 @@ import { useDesktopPet } from '../features/settings/desktop-pet'
 import type { Alarms } from '../features/fantasy-assistant/tools/alarms'
 import { useWindowRecognition } from '../features/fantasy-assistant/recognition/window-recognition'
 import { createNotesWorkspace } from '../features/notes/notes-workspace'
-import { readNoteExcerpts } from '../features/notes/notes-storage'
+import { isEncrypted } from '../features/notes/note-encryption'
+import type { PlanLibrary } from '../features/project-todos/habits/habit-plan'
+import { readBody, readNoteExcerpts } from '../features/notes/notes-storage'
 import type { HabitSync } from '../features/project-todos/habits/habit-sync'
 import type { ProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import TodoEditorDialog from '../features/project-todos/TodoEditorDialog.vue'
@@ -158,6 +160,13 @@ const projectListItem = {
         return t('nav.tasks')
     },
     icon: ZhijianIcons.DashboardIcon,
+}
+const habitsItem = {
+    id: 'habits',
+    get label() {
+        return t('habits.page')
+    },
+    icon: ZhijianIcons.TargetIcon,
 }
 const reminderItem = {
     id: 'alarm',
@@ -696,9 +705,21 @@ export function createWorkspacePages({
         }
     }
     const homePage = ref(homeItem.id)
+    const todoHomeEntry = ref<'today' | 'capture'>()
+    const planEntry = shallowRef<{ id?: string; date?: string; noteId?: string }>()
+    function openPlan(id: string, date?: string) {
+        planEntry.value = { id, date }
+        navigate('home', habitsItem.id)
+    }
+    watch(
+        homePage,
+        (id) => {
+            if (id !== habitsItem.id) planEntry.value = undefined
+        },
+        { flush: 'sync' },
+    )
     const dashboard = shallowRef<InstanceType<typeof WorkbenchDashboard>>()
     const activityDay = ref('')
-    const todoHomeEntry = ref<'today' | 'capture'>()
     const homeTask = ref<HomeTask>()
     const homeCapture = shallowRef<InstanceType<typeof TodoEditorDialog> | null>(null)
     watch(
@@ -789,9 +810,14 @@ export function createWorkspacePages({
             },
     }))
     const workspace = projectSync.workspace
-    watch([account.sessionId, account.serviceOrigin, () => workspace?.current.value?.lease], finishQuickInput, {
-        flush: 'sync',
-    })
+    watch(
+        [account.sessionId, account.serviceOrigin, () => workspace?.current.value?.lease],
+        () => {
+            planEntry.value = undefined
+            finishQuickInput()
+        },
+        { flush: 'sync' },
+    )
     watch(homeActive, (active) => {
         if (active) quickOpen.value = false
     })
@@ -800,7 +826,7 @@ export function createWorkspacePages({
     )
     const reminders = createReminders({
         storage: createReminderStorage(workspace, reminderSession, account.reminders),
-        sources: reminderSources(homeTasks, habitSync),
+        sources: reminderSources(homeTasks, habitSync, openPlan),
         device: alarms,
         navigate: () => navigate('home', reminderItem.id),
         activity(date) {
@@ -835,7 +861,7 @@ export function createWorkspacePages({
     const notesActive = computed(() => activePage.value === homeItem.id && homePage.value === notesItem.id)
     const notesSyncOpen = ref(false)
     const notesWorkspace = createNotesWorkspace(
-        notesActive,
+        computed(() => notesActive.value || (activePage.value === homeItem.id && homePage.value === habitsItem.id)),
         computed(() => {
             const session = moduleSession(workspace, projectSync.session.value, 'notes')
             if (session) return { owner: session.owner, generation: session.session }
@@ -848,9 +874,71 @@ export function createWorkspacePages({
         }),
         workspace,
     )
+    // Signing out must also lock notes when sync was already paused.
+    watch(projectSync.session, () => notesWorkspace.access.clear())
+    const recentNotes = computed(() =>
+        notesWorkspace.live.value.filter((item) => item.kind === 'document').sort((a, b) => b.updatedAt - a.updatedAt),
+    )
+    const planLibrary = computed<PlanLibrary>(() => ({
+        notes: notesWorkspace.error.value
+            ? []
+            : recentNotes.value.flatMap((item) =>
+                  item.kind === 'document' && notesWorkspace.protectedHashes.value.get(item.hash) === false
+                      ? [{ id: item.id, title: item.title, hash: item.hash }]
+                      : [],
+              ),
+        async create(title, markdown, valid, id = crypto.randomUUID()) {
+            if (notesWorkspace.loading.value && valid()) await notesWorkspace.refresh()
+            if (notesWorkspace.error.value || notesWorkspace.loading.value || !valid())
+                throw new Error(t('habits.noteFailed'))
+            const folder = notesWorkspace.live.value.find(
+                (item) => item.kind === 'folder' && item.parentId === null && item.title === t('habits.page'),
+            )
+            const entry = await notesWorkspace.queueEditorWrite(() =>
+                notesWorkspace.create('document', title, folder?.id ?? null, markdown, false, { id, valid }),
+            )
+            return entry.id
+        },
+        async read(note) {
+            const space = workspace?.current.value
+            const body = await readBody(note.hash)
+            if (
+                space === workspace?.current.value &&
+                !isEncrypted(body) &&
+                planLibrary.value.notes.some((item) => item.id === note.id && item.hash === note.hash)
+            )
+                return body
+        },
+        open(noteId, planId) {
+            openNote(noteId)
+            // 离开计划页时会同步清空入口，返回只恢复计划，不沿用日历预览或新建状态。
+            planEntry.value = { id: planId }
+        },
+    }))
     if (desktop && workspace && assistant) {
         tools = workbenchTools({
             sync: projectSync,
+            openPlan,
+            habits: {
+                sync: habitSync,
+                library: () => planLibrary.value,
+                async noteExists(id) {
+                    await notesWorkspace.refresh()
+                    if (notesWorkspace.error.value) throw new Error(t('habits.noteFailed'))
+                    const entry = notesWorkspace.byId.value.get(id)
+                    return entry?.kind === 'document' && !entry.deletedAt
+                },
+                async link(id, time, valid) {
+                    try {
+                        await reminders.link('habit', id, time, '', '', '', valid)
+                    } catch {
+                        if (valid()) await reminders.storage.load()
+                    }
+                    if (!valid() || reminders.storage.error.value) return 'uncertain'
+                    return reminders.commands.time('habit', id) === time ? 'saved' : 'failed'
+                },
+                remindersEnabled: () => reminders.prefs.value.enabled,
+            },
             notes: notesWorkspace,
             reminders,
             bookmarks,
@@ -867,11 +955,6 @@ export function createWorkspacePages({
             { flush: 'sync' },
         )
     }
-    // Signing out must also lock notes when sync was already paused.
-    watch(projectSync.session, () => notesWorkspace.access.clear())
-    const recentNotes = computed(() =>
-        notesWorkspace.live.value.filter((item) => item.kind === 'document').sort((a, b) => b.updatedAt - a.updatedAt),
-    )
     const homeNotes = useRecentNotes(
         recentNotes,
         homeActive,
@@ -972,6 +1055,7 @@ export function createWorkspacePages({
     const AdminPage = loadPage(() => import('../features/account/admin/AdminPanel.vue'))
     const AgentPage = loadPage(() => import('../features/agent/AgentPage.vue'))
     const ProjectTodosPage = loadPage(() => import('../features/project-todos/ProjectTodosPage.vue'))
+    const HabitPlanner = loadPage(() => import('../features/project-todos/habits/HabitPlanner.vue'))
     const NotesPage = loadPage(() => import('../features/notes/NotesPage.vue'))
     const ComponentGallery = loadPage(() => import('../features/components/ComponentGallery.vue'))
     const ToolDirectory = loadPage(() => import('../features/fantasy-assistant/tools/ToolDirectory.vue'))
@@ -1010,6 +1094,7 @@ export function createWorkspacePages({
                     [projectListItem.id]: ProjectTodosPage,
                     [calendarItem.id]: ProjectTodosPage,
                     [reminderItem.id]: ReminderPage,
+                    [habitsItem.id]: HabitPlanner,
                     [notesItem.id]: NotesPage,
                 }),
                 groups: [
@@ -1024,7 +1109,7 @@ export function createWorkspacePages({
                         get label() {
                             return t('nav.records')
                         },
-                        items: [notesItem],
+                        items: [habitsItem, notesItem],
                     },
                 ],
                 renderFooter: (done) =>
@@ -1047,8 +1132,21 @@ export function createWorkspacePages({
                         pet: pet?.enabled.value,
                         key: workspace?.current.value?.lease,
                     })
+                if (homePage.value === habitsItem.id)
+                    return h(HabitPlanner, {
+                        key: workspace?.current.value?.lease ?? account.sessionId.value,
+                        sync: habitSync,
+                        messages: projectSync.messages,
+                        library: planLibrary.value,
+                        entry: planEntry.value,
+                        openExternal,
+                    })
                 if (notesActive.value)
                     return h(NotesPage, {
+                        onCreatePlan: (noteId: string) => {
+                            planEntry.value = { noteId }
+                            navigate('home', habitsItem.id)
+                        },
                         key: workspace?.current.value?.lease,
                         workspace: notesWorkspace,
                         syncOpen: notesSyncOpen.value,
@@ -1065,7 +1163,6 @@ export function createWorkspacePages({
                         homeEntry: todoHomeEntry.value,
                         homeTask: homeTask.value,
                         sync: projectSync,
-                        habitSync,
                         openExternal,
                     })
                 return h(

@@ -41,7 +41,24 @@ test(
         const habit = {
             type: 'goal',
             habitId: randomUUID(),
-            value: { title: '同步习惯', period: 'week', unit: 'times', target: 3, paused: false, position: 0 },
+            value: {
+                title: '同步习惯',
+                period: 'week',
+                unit: 'times',
+                target: 3,
+                paused: false,
+                plan: {
+                    start: '2026-01-01',
+                    weeks: 0,
+                    weekdays: [1, 2, 3, 4, 5, 6, 0],
+                    sections: ['', '', '', '', '', '', ''],
+                    noteId: '',
+                    activities: [],
+                    pinned: false,
+                    archived: false,
+                },
+                position: 0,
+            },
         }
         const remote: Bookmark[] = [{ id: randomUUID(), title: '同步书签', url: 'https://example.org/' }]
         const objects = new Map<string, { version: number; data: unknown }>()
@@ -250,8 +267,7 @@ test(
         if (await resume.isVisible()) await resume.press('Enter')
         const changed = '退出后编辑，登录时在首页补传'
         await page.getByLabel('Markdown 正文').fill(changed)
-        await navigation(page).getByRole('button', { name: '待办清单', exact: true }).press('Enter')
-        await page.getByRole('radio', { name: '习惯', exact: true }).press('Space')
+        await navigation(page).getByRole('button', { name: '习惯计划', exact: true }).press('Enter')
         await expect(page.getByRole('article', { name: '同步习惯' })).toBeVisible()
         await navigation(page).getByRole('button', { name: '首页', exact: true }).press('Enter')
         expect(calls.slice(offline)).toEqual([])

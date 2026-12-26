@@ -1,7 +1,40 @@
 import { z } from 'zod'
 
-const recordValue = z.strictObject({ date: z.iso.date(), amount: z.number().int().min(1).max(1440) })
+const activity = z
+    .string()
+    .min(1)
+    .max(20)
+    .refine((value) => value.trim() === value && !/[\r\n]/.test(value))
+const recordValue = z.strictObject({
+    date: z.iso.date(),
+    amount: z.number().int().min(1).max(1440),
+    activity: activity.optional(),
+    reflection: z
+        .string()
+        .max(1000)
+        .refine((text) => !!text.trim())
+        .optional(),
+})
+const plan = z.strictObject({
+    start: z.iso.date().refine((date) => !date.startsWith('0000')),
+    weeks: z.number().int().min(0).max(520),
+    weekdays: z
+        .array(z.number().int().min(0).max(6))
+        .min(1)
+        .max(7)
+        .refine((days) => new Set(days).size === days.length),
+    noteId: z.union([z.literal(''), z.uuid()]),
+    sections: z.array(z.string().regex(/^(?:[a-f0-9]{64})?$/)).length(7),
+    activities: z
+        .array(activity)
+        .max(12)
+        .refine((list) => new Set(list).size === list.length)
+        .optional(),
+    pinned: z.boolean(),
+    archived: z.boolean(),
+})
 const goal = z.strictObject({
+    plan,
     title: z.string().trim().min(1).max(80),
     period: z.enum(['day', 'week', 'month']),
     unit: z.enum(['times', 'minutes']),

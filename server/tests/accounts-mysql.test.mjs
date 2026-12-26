@@ -477,6 +477,16 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     const habit = {
         id: randomUUID(),
         title: '晨练',
+        plan: {
+            start: '2026-01-01',
+            weeks: 0,
+            weekdays: [1, 2, 3, 4, 5, 6, 0],
+            sections: ['', '', '', '', '', '', ''],
+            noteId: '',
+            activities: [],
+            pinned: false,
+            archived: false,
+        },
         period: 'week',
         unit: 'times',
         target: 3,

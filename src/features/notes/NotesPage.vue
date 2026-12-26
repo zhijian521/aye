@@ -42,6 +42,7 @@ import NotePasswordForm from './NotePasswordForm.vue'
 import { defaultDuration, isEncrypted, type UnlockDuration } from './note-encryption'
 import { useNoteEditor } from './use-note-editor'
 
+const emit = defineEmits<{ createPlan: [noteId: string] }>()
 const props = defineProps<{ workspace: NotesWorkspace; openExternal?: (url: string) => Promise<void> }>()
 const syncOpen = defineModel<boolean>('syncOpen', { required: true })
 const MarkdownDocument = defineAsyncComponent(() => import('../../shared/markdown/MarkdownDocument.vue'))
@@ -345,7 +346,12 @@ function libraryAction(id: string) {
 function treeAction(id: string, item?: NotesEntry) {
     if (busy.value) return
     if (!item) return libraryAction(id)
-    if (id === 'move') showAction('move', item)
+    if (id === 'plan' && item.kind === 'document') {
+        void perform(async () => {
+            if (documentReady.value && !(await save())) throw new Error(t('notes.saveOrExportFirst'))
+            if (live.value.some((entry) => entry.id === item.id)) emit('createPlan', item.id)
+        })
+    } else if (id === 'move') showAction('move', item)
     else if (id === 'delete') {
         actionError.value = ''
         deleting.value = { item, permanent: false }

@@ -45,5 +45,5 @@
 
 - 2026-12-27 在 Windows 本机用隔离 MySQL 5.7 和 8.4 分别执行[双库联测](../../server/tests/accounts-mysql.test.mjs)。每轮使用两个测试会话、两套独立的 SQLite 三库和一个临时 HTTP 服务。首台上传后丢弃回执，重开数据库重试，第二台只收到一组数据。第二台修改速记单价，首台收到变更信号并拉回新价格。该用例验证原生数据交换，桌面窗口交互和跨网络时延还需实机复核。
 - `npm run verify -- --dry-run` 与 `npm run verify` 按合并范围验证。服务端独立运行 `npm --prefix server run check`。真实 MySQL 测试需要单独提供空的本机 `aye_ci_test`，默认回归跳过。Windows 可追加 `AYE_TEST_FANTASY_DESKTOP=1`，见[隔离库验证](../../server/README.md#开发与验证)。
-- `tests/fantasy-space.spec.ts` 用模拟桌面桥接覆盖首次带入、预览变更、键盘、宽窄窗口、取消、暂停恢复及过期推送，另核对同步管理、过期确认、恢复与计时接管。原生双库与离线重启见 [Rust 用例](../../src-tauri/src/assistant_backup/sync/tests.rs)。[服务端用例](../../server/tests/fantasy.test.mjs)通过 Fastify 路由和独立内存库核对权限、幂等、分页、交易与事件信号。
+- `.dev/tests/fantasy-space.spec.ts` 用模拟桌面桥接覆盖首次带入、预览变更、键盘、宽窄窗口、取消、暂停恢复及过期推送，另核对同步管理、过期确认、恢复与计时接管。原生双库与离线重启见 [Rust 用例](../../app/src-tauri/src/assistant_backup/sync/tests.rs)。[服务端用例](../../server/tests/fantasy.test.mjs)通过 Fastify 路由和独立内存库核对权限、幂等、分页、交易与事件信号。
 - 单批最多 10000 条且请求不超过 4 MiB。历史版本和新增收益、结算可以分批，超出上限的不可拆关联操作保留在本机并提示。全部验收后将结论写回维护指南和长期规范，更新引用并删除本计划。

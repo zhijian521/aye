@@ -14,7 +14,7 @@
 ### 范围与基线
 
 - 2026-12-14 对照 Aye `12f8216` 与 `mh-toolbox-rs` `96a6ac3`。参考仓库本机位置为 `E:\zhijian\mh-toolbox-rs`，下文原项目路径相对其仓库根目录。若参考版本更新，先检查本项涉及的差异并记录采纳范围。
-- 原项目经典版与玻璃版提供业务规则和交互参考。Aye 保留现有[菜单分组和页面 ID](../../src/app/pages.ts)，页面布局可以重做。原项目的「收益」「账号」分别对应「日常收益」「综合收支」。仓库继续独立展示。
+- 原项目经典版与玻璃版提供业务规则和交互参考。Aye 保留现有[菜单分组和页面 ID](../../app/src/app/pages.ts)，页面布局可以重做。原项目的「收益」「账号」分别对应「日常收益」「综合收支」。仓库继续独立展示。
 - 资料工具、游戏日常已完成页面重构。保留助手设置中的提醒偏好、助手测试和响应式卡片。只在角色、计时、备份等依赖改变时联测相关功能。
 - 本轮聚焦桌面本机业务。原项目的外壳、主题、路由、同步服务器、旧库读取和旧版备份导入均不在范围内。现有 Aye 本机数据需要保护。
 
@@ -30,7 +30,7 @@
 
 ## 第二批 物价行情与日常收益
 
-原项目参考 `src/views/prices/` 和 `src/views/income/`。Aye 从[物价行情](../../src/features/fantasy-assistant/economy/MarketPage.vue)、[收益模块](../../src/features/fantasy-assistant/earnings)及[速记物品](../../src/features/fantasy-assistant/quick-catalog.ts)进入。
+原项目参考 `src/views/prices/` 和 `src/views/income/`。Aye 从[物价行情](../../app/src/features/fantasy-assistant/economy/MarketPage.vue)、[收益模块](../../app/src/features/fantasy-assistant/earnings)及[速记物品](../../app/src/features/fantasy-assistant/quick-catalog.ts)进入。
 
 - [x] **B01 物价列表。** 参考 `LiquidPricesView.vue`、`LiquidPriceCard.vue`、`prices-catalog.ts`。按区服、币种、分类和物品筛选，网格展示图标、现价、涨跌和更新时间。无历史时不展示虚构涨幅，同名异服物品互不影响。
 - [x] **B02 记价与历史。** 参考 `prices-store.ts`、`price-chart-path.ts`、`LiquidPriceHistory.vue`。新增、更正、删除报价并回算最新价格与走势。验证只有一个价格点、同日多条、补录旧日期、删除最新价和空历史。
@@ -40,11 +40,11 @@
 - [ ] **B06 自动上线计时。** 参考 `src/views/income/game-online-watch.ts`、`src/services/game-online.ts` 和 `src-tauri/src/game_windows.rs`。已按角色档案中的游戏 ID 和区服匹配窗口，区分手动和自动会话。已模拟验证未绑定、重复窗口、短暂失联和主动停止。待在 Windows 用真实客户端多开，检查切页、退出与恢复时同角色不会重复计时，并同时核对游戏提醒与捉鬼识别。
 - [x] **B07 收益统计。** 参考 `history-summary.ts`、`trend-chart.ts`。已按角色筛选近 7、14、30 天的收入、物品、在线与点卡，趋势及排行联动明细。支持选择自然月和并排对比角色，点选角色联动整份台账。日期或角色筛选后图表与明细一致，补记跨日时段只影响对应日期。
 
-**批次验收**　以每件 46,000 币速记 3 件，核对合计 138,000 币。更新固定价后旧流水不变。补记点卡并按角色、日期对账，检查重启和备份恢复。联测[经营与物价](../../tests/economy.spec.ts)、[收益流水](../../tests/earnings-ledger.spec.ts)、[速记与点卡](../../tests/earnings-workbench.spec.ts)及[窗口识别](../../tests/recognition.spec.ts)。
+**批次验收**　以每件 46,000 币速记 3 件，核对合计 138,000 币。更新固定价后旧流水不变。补记点卡并按角色、日期对账，检查重启和备份恢复。联测[经营与物价](../../.dev/tests/economy.spec.ts)、[收益流水](../../.dev/tests/earnings-ledger.spec.ts)、[速记与点卡](../../.dev/tests/earnings-workbench.spec.ts)及[窗口识别](../../.dev/tests/recognition.spec.ts)。
 
 ## 第三批 综合收支与仓库
 
-原项目参考 `src/views/accounts/` 和 `src/views/warehouse/`。Aye 对应[经营模块](../../src/features/fantasy-assistant/economy)、[经营契约](../../src/contracts/economy.ts)和[原生存储](../../src-tauri/src/economy.rs)。
+原项目参考 `src/views/accounts/` 和 `src/views/warehouse/`。Aye 对应[经营模块](../../app/src/features/fantasy-assistant/economy)、[经营契约](../../app/src/contracts/economy.ts)和[原生存储](../../app/src-tauri/src/economy.rs)。
 
 - [x] **C01 经营流水。** 参考 `AccountsView.vue`、`AccountEditor.vue`、`account-fees.ts`。支持收入、支出、角色、渠道、分类、筛选和手续费试算。梦幻币按币、人民币按分存储，分别合计。检查手续费只扣一次，试算注明费率来源和适用范围。
 - [x] **C02 自动记账。** 参考 `daily-sync.ts`、`accounts-store.ts`。按日期、角色、来源标识自动记录，收益净额和计入支出的点卡分别计算。更正、删除、跨日调整后重算受影响日期。手工同名分类保持原样，重启和重试不会生成重复记录。
@@ -52,11 +52,11 @@
 - [x] **C04 库存管理。** 参考 `WarehouseItems.vue`、`WarehouseEditor.vue`、`character-assets.ts`。支持角色归属、分类、物品选择、出入库和库存变动历史。区分盘点与交易，保留成本，估值显示价格来源。无报价时标明缺价，超卖时库存不变。
 - [x] **C05 仓库交易。** 参考 `warehouse-store.ts` 和 `accounts-store.ts`。买入、卖出关联库存与经营流水，保存数量、成交价和手续费快照。验证中途失败、重复提交、更正和撤销，库存与账目同时生效或同时恢复。
 
-**批次验收**　同一天游戏净收益 500 万币、计入点卡 80 万币、手工支出 20 万币，经营净额应为 400 万币。将游戏净收益更正为 450 万币后净额为 350 万币，重复同步结果相同。另测卖出 2 件后撤销，库存、经营余额和成交记录可核对。联测[经营](../../tests/economy.spec.ts)、[收益](../../tests/earnings-workbench.spec.ts)及[总览](../../tests/overview.spec.ts)。
+**批次验收**　同一天游戏净收益 500 万币、计入点卡 80 万币、手工支出 20 万币，经营净额应为 400 万币。将游戏净收益更正为 450 万币后净额为 350 万币，重复同步结果相同。另测卖出 2 件后撤销，库存、经营余额和成交记录可核对。联测[经营](../../.dev/tests/economy.spec.ts)、[收益](../../.dev/tests/earnings-workbench.spec.ts)及[总览](../../.dev/tests/overview.spec.ts)。
 
 ## 第四批 总览与助手设置
 
-原项目参考 `src/views/overview/`、`src/views/settings/`。Aye 对应[总览](../../src/features/fantasy-assistant/overview)、[助手设置](../../src/features/fantasy-assistant/tools/AssistantSettings.vue)与[备份实现](../../src-tauri/src/assistant_backup.rs)。
+原项目参考 `src/views/overview/`、`src/views/settings/`。Aye 对应[总览](../../app/src/features/fantasy-assistant/overview)、[助手设置](../../app/src/features/fantasy-assistant/tools/AssistantSettings.vue)与[备份实现](../../app/src-tauri/src/assistant_backup.rs)。
 
 - [x] **D01 总览统计。** 参考 `overview.ts`、`LiquidOverviewView.vue`。展示一个月和三个月综合收支、七日收益与时长趋势、近期收支属性预览和库存概况。经营汇总只计一次自动账目。沿用第三批样例逐项核对，某个数据源读取失败时其余卡片仍可使用。
 - [x] **D02 队伍与目标。** 参考 `team-activity.ts`、`LiquidTeamCard.vue`。展示在线角色、养成进度，提供对应详情跳转。验证跳到对应角色或目标、返回后保留筛选、删除角色后无失效入口。
@@ -64,7 +64,7 @@
 - [x] **D04 统一备份入口。** 参考 `DataSection.vue`、`BackupHistory.vue`、`use-backups.ts`。提供范围预览、导出、恢复确认、替换前备份、自动备份和清理说明。[助手设置](../modules/fantasy.md#本机数据与备份)提供全部数据和物价行情两种备份。每日快照包含日常收益，导入和清空前分别保存快照，按数据类型和用途各保留最近七份。验证损坏文件、字段缺失、取消、磁盘写入失败与回滚，恢复后刷新名册、计时和提醒。
 - [x] **D05 整体验收。** 用隔离数据串联建角、设目标、记价、分账、计时、经营记账、库存交易、总览、导出和恢复。核对菜单、词表、主题、权限、过期请求和测试覆盖。移除已无调用的旧页面与样式，更新维护指南并记录遗留项。
 
-**批次验收**　记录导出前的角色数、目标进度、计时状态、两币种余额与库存数量。在隔离环境恢复并重启，逐项比对。复测[总览](../../tests/overview.spec.ts)、[助手设置与备份](../../tests/fantasy-tools.spec.ts)、[收益恢复](../../tests/earnings-workbench.spec.ts)和[跨页提醒](../../tests/recognition.spec.ts)。
+**批次验收**　记录导出前的角色数、目标进度、计时状态、两币种余额与库存数量。在隔离环境恢复并重启，逐项比对。复测[总览](../../.dev/tests/overview.spec.ts)、[助手设置与备份](../../.dev/tests/fantasy-tools.spec.ts)、[收益恢复](../../.dev/tests/earnings-workbench.spec.ts)和[跨页提醒](../../.dev/tests/recognition.spec.ts)。
 
 ## 验收与记录
 

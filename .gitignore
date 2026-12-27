@@ -1,7 +1,8 @@
 node_modules/
-dist/
-dist-e2e/
-dist-lib/
+/app/dist/
+/server/dist/
+/app/dist-lib/
+/.dev/output/
 *.tgz
 .env
 .env.*
@@ -9,11 +10,5 @@ dist-lib/
 *.log
 __pycache__/
 *.tsbuildinfo
-test-results/
-test-results-dates/
-test-results-reminders/
-test-results-notes/
-test-results-logic/
-playwright-report/
 .workbuddy/
-src-tauri/models/chat-ncnn/
+/app/src-tauri/models/chat-ncnn/

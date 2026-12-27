@@ -12,22 +12,22 @@
 
 | 维护入口 | 位置 |
 | --- | --- |
-| 视图和打卡规则 | [习惯方案](../../src/features/project-todos/habits/HabitPlanner.vue)、[周期及目标计算](../../src/features/project-todos/habits/habits.ts) |
-| 本机数据 | 桌面端[本机习惯](../../src/features/project-todos/habits/local-habits.ts)按空间存入 [SQLite](../standards/local-first.md#存储与权限)。网页预览使用 `aye.project-todos` 中的 `habits-v1`，按访客和账号分别保存。 |
-| 同步 | [习惯同步](../../src/features/project-todos/habits/habit-sync.ts)、[客户端增量](../../src/features/project-todos/habits/habit-delta.ts)、[服务端校验和存储](../../server/src/modules/habits) |
+| 视图和打卡规则 | [习惯方案](../../app/src/features/project-todos/habits/HabitPlanner.vue)、[周期及目标计算](../../app/src/features/project-todos/habits/habits.ts) |
+| 本机数据 | 桌面端[本机习惯](../../app/src/features/project-todos/habits/local-habits.ts)按空间存入 [SQLite](../standards/local-first.md#存储与权限)。网页预览使用 `aye.project-todos` 中的 `habits-v1`，按访客和账号分别保存。 |
+| 同步 | [习惯同步](../../app/src/features/project-todos/habits/habit-sync.ts)、[客户端增量](../../app/src/features/project-todos/habits/habit-delta.ts)、[服务端校验和存储](../../server/src/modules/habits) |
 | 接口和样例 | [习惯接口](../../server/README.md#习惯)、[两端共用的增量样例](../../server/tests/fixtures/habit-delta.json) |
 
 ## 操作与关联
 
 - 从「打开原文」进入笔记后直接返回习惯计划，恢复刚才的计划。仅在当前工作区临时保留计划 ID，不保留日历预览日期。计划已删除时回到列表首项。
 - 从「新建计划」填写目标与排期，可选择主笔记和按星期的章节。也可以在普通笔记的右键菜单选择「创建习惯计划」。选择「编辑计划」修改排期与活动，勾选「归档计划」后从切换栏选择归档计划，取消勾选即可恢复。
-- [计划编辑](../../src/features/project-todos/habits/PlanEditor.vue)与[章节阅读](../../src/features/project-todos/habits/PlanReading.vue)复用笔记的 Markdown 大纲。章节标识根据同名序号和标题计算。按日期和星期判断[排期](../../src/features/project-todos/habits/habit-plan.ts)。
+- [计划编辑](../../app/src/features/project-todos/habits/PlanEditor.vue)与[章节阅读](../../app/src/features/project-todos/habits/PlanReading.vue)复用笔记的 Markdown 大纲。章节标识根据同名序号和标题计算。按日期和星期判断[排期](../../app/src/features/project-todos/habits/habit-plan.ts)。
 - 目标、计划和打卡沿用原空间与修订号。单批不超过 256 项，按 UTF-8 字节数拆分以符合服务端 256 KiB 上限。客户端、备份和服务端均要求完整的计划配置，不自动转换无排期的旧数据。
 - 回归覆盖八周分桶、全文滚动、感想重载、从笔记建计划、自动建笔记、活动记录、同日去重、周目标、日历预览、归档与恢复。日历未来日期只预览，打卡、撤销和分钟调整写入本机习惯。
 
 ## 工作台创建计划
 
-个人助手通过 [习惯创建工具](../../src/features/project-todos/habits/habit-tools.ts) 在用户明确要求时生成单个计划草稿。确认前展示开始日、持续周数、星期、周期目标、活动选项、可选提醒时间和完整笔记草稿。未指定正文时复用手动新建模板。确认后沿用当前空间的本机笔记、习惯和提醒保存流程，按各模块开关同步。支持从回执打开计划。
+个人助手通过 [习惯创建工具](../../app/src/features/project-todos/habits/habit-tools.ts) 在用户明确要求时生成单个计划草稿。确认前展示开始日、持续周数、星期、周期目标、活动选项、可选提醒时间和完整笔记草稿。未指定正文时复用手动新建模板。确认后沿用当前空间的本机笔记、习惯和提醒保存流程，按各模块开关同步。支持从回执打开计划。
 
 只读、取消、过期或撤销时不得开始写入。同轮按名称去重，同名计划不覆盖。部分失败分别报告笔记、计划和提醒状态，重试复用相同标识，不重复创建已保存的内容。验证入口为 `@agent.assistant` 和 `@habits`。
 
@@ -37,9 +37,9 @@
 
 ## 验收
 
-- 桌面在当前空间保存目标、打卡、删除标记和同步基线。[退出登录](../standards/local-first.md#退出登录与空间切换)或会话过期后继续使用当前副本，离线打卡保存在原空间。账号空间默认开启习惯同步，可在[数据与同步](../../src/features/project-todos/WorkspaceSettings.vue)中关闭。
-- 运行 `npm run test:module -- habits`，覆盖[打卡和同步页面](../../tests/habits.spec.ts)以及[客户端增量契约](../../tests/habit-contract.spec.ts)。改服务端习惯模块或共用样例时，`npm run test:changed` 同时跑服务端。涉及 MySQL 持久化时，参考[服务端验证](../../server/README.md#开发与验证)。
+- 桌面在当前空间保存目标、打卡、删除标记和同步基线。[退出登录](../standards/local-first.md#退出登录与空间切换)或会话过期后继续使用当前副本，离线打卡保存在原空间。账号空间默认开启习惯同步，可在[数据与同步](../../app/src/features/project-todos/WorkspaceSettings.vue)中关闭。
+- 运行 `npm run test:module -- habits`，覆盖[打卡和同步页面](../../.dev/tests/habits.spec.ts)以及[客户端增量契约](../../.dev/tests/habit-contract.spec.ts)。改服务端习惯模块或共用样例时，`npm run test:changed` 同时跑服务端。涉及 MySQL 持久化时，参考[服务端验证](../../server/README.md#开发与验证)。
 - 检查日、周、月边界，分别验证次数和分钟、暂停和恢复，以及日历未来日期展示但不可提前打卡。
 - 按[共用同步验收](todos.md#待办与习惯的同步验收)验证离线、回执丢失、版本冲突与切换账号。用两个客户端验证打卡的新增和删除；在网页预览中确认主动导入的访客习惯只导入一次，其他账号仍隔离。
-- 改[网页本机存储](../../src/features/project-todos/local-todo-storage.ts)时，选测同时覆盖习惯、待办、日历和首页今日待办。
-- 修改增量校验时，同时更新共享样例、[客户端用例](../../tests/habit-contract.spec.ts)和[服务端用例](../../server/tests/habit-contract.test.mjs)。重点核对空值删除、版本和读取游标，仅使用[增量接口](../../server/README.md#习惯)，接口不可用时保留本机修改。
+- 改[网页本机存储](../../app/src/features/project-todos/local-todo-storage.ts)时，选测同时覆盖习惯、待办、日历和首页今日待办。
+- 修改增量校验时，同时更新共享样例、[客户端用例](../../.dev/tests/habit-contract.spec.ts)和[服务端用例](../../server/tests/habit-contract.test.mjs)。重点核对空值删除、版本和读取游标，仅使用[增量接口](../../server/README.md#习惯)，接口不可用时保留本机修改。

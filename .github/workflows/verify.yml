@@ -35,7 +35,7 @@ jobs:
               run: |
                   if [[ "$GITHUB_EVENT_NAME" == 'pull_request' && "$GITHUB_REF" == refs/pull/*/merge ]]; then
                     # The merge commit's first parent stays current when the PR event's base SHA lags.
-                    node scripts/module-info.mjs --check-docs
+                    node .dev/scripts/module-info.mjs --check-docs
                     printf '### Aye verification scope\n\n' >> "$GITHUB_STEP_SUMMARY"
                     npm run verify -- --dry-run --github-output --production --base 'HEAD^1' | sed 's/^/    /' | tee -a "$GITHUB_STEP_SUMMARY"
                   else
@@ -67,8 +67,7 @@ jobs:
               if: github.event_name != 'pull_request' || !endsWith(github.ref, '/merge') || needs.scope.result != 'success'
               run: |
                   npm run check
-                  npx vite build --mode e2e
-                  npx playwright test
+                  npm run test:workbench
 
     windows-ledger:
         needs: scope
@@ -84,9 +83,9 @@ jobs:
                   node-version: '22'
                   cache: npm
             - run: npm ci
-            - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+            - run: cargo fmt --manifest-path app/src-tauri/Cargo.toml -- --check
             - run: npm run build:frontend
-            - run: cargo test --manifest-path src-tauri/Cargo.toml --release --locked
+            - run: cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked
 
     server:
         needs: scope

@@ -2,30 +2,37 @@
 
 ## 目录与依赖
 
-从 [main.ts](../../src/main.ts) 进入 [App.vue](../../src/app/App.vue)，由 [pages.ts](../../src/app/pages.ts) 组装导航、功能页面和数据适配器。查具体功能与回归入口见[模块索引](../modules/README.md)。
+仓库按交付对象划分。`app/` 是客户端，`server/` 独立安装、测试和部署，`docs/` 存放维护说明、规范与在研计划。开发工具集中在 `.dev/`，GitHub 工作流保留在 `.github/`。根目录只放项目入口、npm 清单与锁文件、Git 和编辑器共用配置。
+
+客户端和开发工具共用根目录的 `package.json` 和 `node_modules/`，所有应用命令从根目录运行。Vite 以 `app/` 为根，浏览器中的 `/src/` 和 `/game/` 路径保持不变。正式构建写入 `app/dist/`，组件包写入 `app/dist-lib/`。隔离测试构建与测试结果分别写入 `.dev/output/e2e/` 和 `.dev/output/tests/<任务>/`。原生生成物由 Cargo 和 Tauri 在 `app/src-tauri/` 下维护。
+
+迁移目录时同时更新脚本、模块注册、选测规则、CI 和文档。对照文件清单、模块归属和测试发现结果，再用干净检出验证安装与构建。真实环境文件、本地模型和用户数据不入库。
+
+从 [main.ts](../../app/src/main.ts) 进入 [App.vue](../../app/src/app/App.vue)，由 [pages.ts](../../app/src/app/pages.ts) 组装导航、功能页面和数据适配器。查具体功能与回归入口见[模块索引](../modules/README.md)。
 
 | 路径 | 职责 |
 | --- | --- |
-| `src/main.ts`、`src/app/` | Web 与 WebView 入口；应用外壳、导航、焦点、快捷键和依赖接线。 |
-| `src/features/` | 业务页面、状态和用例；`components/` 仅放组件库示例，不向业务提供数据。 |
-| `src/shared/markdown/` | 应用内复用的 Markdown 阅读组件、排版和语法高亮。业务模块可使用它，组件包独立发布。 |
-| `src/localization/` | 应用语言偏好、词表与格式化入口；可被组合层、业务和桌面 UI 使用，不依赖任何业务或 `src/ui`。 |
-| `src/contracts/` | 客户端与桌面适配器共用的类型、错误类、常量和无副作用的校验规则，如[账号操作](../../src/contracts/account-service.ts)和[书签地址校验](../../src/contracts/bookmarks.ts)。不访问网络或存储。 |
-| `src/desktop/`、`src-tauri/` | 分别封装 WebView 原生调用，以及 Rust 命令、SQLite、窗口权限和打包。 |
-| `src/ui/`、`src/lib.ts` | 可独立使用的 Vue 组件、主题、图标、类型与组件包入口。 |
+| `app/src/main.ts`、`app/src/app/` | Web 与 WebView 入口；应用外壳、导航、焦点、快捷键和依赖接线。 |
+| `app/src/features/` | 业务页面、状态和用例；`components/` 仅放组件库示例，不向业务提供数据。 |
+| `app/src/shared/markdown/` | 应用内复用的 Markdown 阅读组件、排版和语法高亮。业务模块可使用它，组件包独立发布。 |
+| `app/src/localization/` | 应用语言偏好、词表与格式化入口；可被组合层、业务和桌面 UI 使用，不依赖任何业务或 `app/src/ui`。 |
+| `app/src/contracts/` | 客户端与桌面适配器共用的类型、错误类、常量和无副作用的校验规则，如[账号操作](../../app/src/contracts/account-service.ts)和[书签地址校验](../../app/src/contracts/bookmarks.ts)。不访问网络或存储。 |
+| `app/src/desktop/`、`app/src-tauri/` | 分别封装 WebView 原生调用，以及 Rust 命令、SQLite、窗口权限和打包。 |
+| `app/src/ui/`、`app/src/lib.ts` | 可独立使用的 Vue 组件、主题、图标、类型与组件包入口。 |
 | `server/` | 独立安装和部署的 API；客户端经 `/api/v1/` 访问，不直连 MySQL。 |
-| `tests/`、`scripts/`、`.github/workflows/` | 前端与包测试、按改动选测的规则与执行器、CI 调度。 |
-| `public/`、`tools/chat-ocr/` | 分别存放随应用分发的静态资源、Windows OCR 工作进程的构建与资源检查工具。 |
+| `.dev/tests/`、`.dev/playwright/` | 前端、组件包和工程规则的用例与 Playwright 配置。 |
+| `.dev/scripts/`、`.dev/hooks/`、`.github/workflows/` | 本机构建与选测、提交钩子和 CI 调度。 |
+| `app/public/`、`app/tools/chat-ocr/` | 分别存放随应用分发的静态资源、Windows OCR 工作进程的构建与资源检查工具。 |
 
 ### 体量上限
 
-应用会持续增长，超出上限的代码先拆分再扩展，[架构用例](../../tests/architecture.test.mjs)会拦截：
+应用会持续增长，超出上限的代码先拆分再扩展，[架构用例](../../.dev/tests/architecture.test.mjs)会拦截：
 
-- 单个功能目录 `src/features/<功能>` 不超过 33,000 行。新业务另起功能目录，由 `src/app` 组合，不在已有功能内继续堆叠。
+- 单个功能目录 `app/src/features/<功能>` 不超过 33,000 行。新业务另起功能目录，由 `app/src/app` 组合，不在已有功能内继续堆叠。
 - 前端单个 `.vue`、`.ts` 或 `.css` 文件不超过 2,000 行。页面拆成区域组件，状态与规则移到同功能的 `.ts` 文件。
-- Rust 单个源文件不超过 1,500 行，测试放在同目录的 `tests.rs` 或 `tests/` 下。
+- Rust 单个源文件不超过 1,500 行，测试放在同目录的 `tests.rs` 或 `.dev/tests/` 下。
 
-拆分 Rust 文件时保持对外的路径不变。模块入口保留类型、对外函数和 `#[tauri::command]` 命令，实现按职责分到同目录的子模块，例如[工程任务](../../src-tauri/src/agent/projects/work.rs)分为存储、计划和写入校验。子模块里的函数用 `pub(super)` 对模块内部可见，其他模块要用的再由入口以 `pub(crate) use` 转出。原有调用方只写 `history::lookup` 这样的入口路径，不引用子模块。
+拆分 Rust 文件时保持对外的路径不变。模块入口保留类型、对外函数和 `#[tauri::command]` 命令，实现按职责分到同目录的子模块，例如[工程任务](../../app/src-tauri/src/agent/projects/work.rs)分为存储、计划和写入校验。子模块里的函数用 `pub(super)` 对模块内部可见，其他模块要用的再由入口以 `pub(crate) use` 转出。原有调用方只写 `history::lookup` 这样的入口路径，不引用子模块。
 
 行数按文件内容统计，包含空行与注释。达到上限约八成时，在下一次改动该文件时顺手拆分，不为此单独发起重构。
 
@@ -41,7 +48,7 @@
 | `shared` | `localization`、`ui` |
 | `contracts`、`localization`、`ui` | 各自只引用本层，不互相依赖 |
 
-[架构测试](../../tests/architecture.test.mjs)也检查类型导入、动态导入和再导出。Tauri JS API 仅在 `desktop` 引入，Vue I18n 仅在 `localization` 引入。用 `npm run test:architecture` 单独验证。
+[架构测试](../../.dev/tests/architecture.test.mjs)也检查类型导入、动态导入和再导出。Tauri JS API 仅在 `desktop` 引入，Vue I18n 仅在 `localization` 引入。用 `npm run test:architecture` 单独验证。
 
 ### 状态的生命周期
 
@@ -55,10 +62,10 @@
 
 ## 接入新功能
 
-1. 在 `src/features/<id>/` 按实际职责组织页面、状态和规则。只有能独立使用的展示组件才进入 `src/ui`。
-2. 在 `src/app/pages.ts` 的 `createWorkspacePages` 登记稳定 ID、名称、图标和内容。导航、首页快捷入口和桌面快捷键据此生成。首页同步加载，重页面用 `loadPage`；子页明确重进时保留还是重置状态。页面选择仅保存在当前会话，不提供深链接或历史栈。
+1. 在 `app/src/features/<id>/` 按实际职责组织页面、状态和规则。只有能独立使用的展示组件才进入 `app/src/ui`。
+2. 在 `app/src/app/pages.ts` 的 `createWorkspacePages` 登记稳定 ID、名称、图标和内容。导航、首页快捷入口和桌面快捷键据此生成。首页同步加载，重页面用 `loadPage`；子页明确重进时保留还是重置状态。页面选择仅保存在当前会话，不提供深链接或历史栈。
 3. 定义输入、输出和错误契约，再由组合层注入适配器。区分空、加载、失败和原生能力不可用，不用演示数据代替正式存储。Agent 的 Windows 引擎、模型服务和本机对话按此方式接入。[模块入口](../modules/agent.md)
-4. 新增原生命令时在 Rust 端验证输入，按命令和窗口最小授权。账号 API 变更同时核对[操作契约](../../src/contracts/account-service.ts)、[Web 调用](../../src/features/account/account.ts)、[桌面桥接](../../src/desktop/account-service.ts)、[Rust 映射](../../src-tauri/src/account.rs)和[服务端接口](../../server/README.md#接口约定)，不增加通用网络或文件代理。
+4. 新增原生命令时在 Rust 端验证输入，按命令和窗口最小授权。账号 API 变更同时核对[操作契约](../../app/src/contracts/account-service.ts)、[Web 调用](../../app/src/features/account/account.ts)、[桌面桥接](../../app/src/desktop/account-service.ts)、[Rust 映射](../../app/src-tauri/src/account.rs)和[服务端接口](../../server/README.md#接口约定)，不增加通用网络或文件代理。
 5. 登记功能词表、[模块索引](../modules/README.md)和选测映射，按[质量门禁](development.md#质量门禁)验证页面、契约与权限。
 
 新增页面和弹窗时按[主题规范](theme.md#新增功能页面)选择语义变量，复用[设计系统](../design-system.md)中的组件。涉及持久化、同步、备份或 Agent 数据操作时，按[新增模块与功能规范](local-first.md#新增模块与功能)确定数据归属、实施顺序和验收范围。

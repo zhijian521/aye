@@ -4,53 +4,54 @@
     "private": true,
     "type": "module",
     "files": [
-        "dist-lib",
-        "style.css.d.ts",
+        "app/dist-lib",
+        "app/style.css.d.ts",
         "docs/design-system.md"
     ],
     "exports": {
         ".": {
-            "types": "./dist-lib/types/index.d.ts",
-            "import": "./dist-lib/index.js"
+            "types": "./app/dist-lib/types/index.d.ts",
+            "import": "./app/dist-lib/index.js"
         },
         "./style.css": {
-            "types": "./style.css.d.ts",
-            "default": "./dist-lib/style.css"
+            "types": "./app/style.css.d.ts",
+            "default": "./app/dist-lib/style.css"
         }
     },
     "sideEffects": [
         "**/*.css"
     ],
     "scripts": {
-        "dev": "vite",
-        "typecheck": "vue-tsc --noEmit -p tsconfig.json",
-        "test:architecture": "node --test tests/architecture.test.mjs",
-        "test:localization": "node --test tests/localization.test.mjs",
-        "test:workbench": "npm run build:frontend -- --mode e2e && playwright test",
-        "test:dates": "playwright test --config playwright.dates.config.ts",
-        "test:reminders": "playwright test --config playwright.reminders.config.ts",
-        "test:notes": "playwright test --config playwright.notes.config.ts",
-        "test:logic": "node scripts/test.mjs logic",
-        "test:module": "node scripts/test.mjs module",
-        "test:changed": "node scripts/test.mjs changed",
-        "verify": "node scripts/test.mjs verify",
-        "module:info": "node scripts/module-info.mjs",
-        "module:catalog:write": "node scripts/module-info.mjs --write-docs",
-        "test:scopes": "node --check scripts/test.mjs && node --check scripts/module-info.mjs && node scripts/module-info.mjs --check-docs && node --test tests/test-scopes.test.mjs",
-        "test:package": "npm run build:lib && tsc -p tests/tsconfig.json && node --test tests/package.test.mjs",
+        "dev": "vite app",
+        "typecheck": "vue-tsc --noEmit -p app/tsconfig.json",
+        "test:architecture": "node --test .dev/tests/architecture.test.mjs",
+        "test:localization": "node --test .dev/tests/localization.test.mjs",
+        "test:workbench": "vite build app --mode e2e && playwright test --config .dev/playwright/playwright.config.ts",
+        "test:dates": "playwright test --config .dev/playwright/playwright.dates.config.ts",
+        "test:reminders": "playwright test --config .dev/playwright/playwright.reminders.config.ts",
+        "test:notes": "playwright test --config .dev/playwright/playwright.notes.config.ts",
+        "test:logic": "node .dev/scripts/test.mjs logic",
+        "test:module": "node .dev/scripts/test.mjs module",
+        "test:changed": "node .dev/scripts/test.mjs changed",
+        "verify": "node .dev/scripts/test.mjs verify",
+        "module:info": "node .dev/scripts/module-info.mjs",
+        "module:catalog:write": "node .dev/scripts/module-info.mjs --write-docs",
+        "test:scopes": "node --check .dev/scripts/test.mjs && node --check .dev/scripts/module-info.mjs && node .dev/scripts/module-info.mjs --check-docs && node --test .dev/tests/test-scopes.test.mjs",
+        "test:package": "npm run build:lib && tsc -p .dev/tests/tsconfig.json && node --test .dev/tests/package.test.mjs",
         "build": "npm run build:frontend && npm run build:lib",
-        "build:lib": "vite build --config vite.lib.config.ts && vue-tsc -p tsconfig.lib.json",
-        "preview": "vite preview",
-        "tauri": "tauri",
-        "desktop:dev": "tauri dev",
-        "desktop:build": "tauri build",
-        "build:frontend": "node scripts/frontend-build.mjs",
-        "check:source": "node scripts/test.mjs source",
-        "check:style": "node scripts/style-check.mjs && node scripts/format.mjs --check",
-        "format": "node scripts/format.mjs",
-        "hooks:install": "node scripts/install-hooks.mjs",
-        "prepare": "node scripts/install-hooks.mjs",
-        "check": "npm run check:source && npm run test:package"
+        "build:lib": "vite build app --config app/vite.lib.config.ts && vue-tsc -p app/tsconfig.lib.json",
+        "preview": "vite preview app",
+        "tauri": "cd app && tauri",
+        "desktop:dev": "cd app && tauri dev",
+        "desktop:build": "cd app && tauri build",
+        "build:frontend": "node .dev/scripts/frontend-build.mjs",
+        "check:source": "node .dev/scripts/test.mjs source",
+        "check:style": "node .dev/scripts/style-check.mjs && node .dev/scripts/format.mjs --check",
+        "format": "node .dev/scripts/format.mjs",
+        "hooks:install": "node .dev/scripts/install-hooks.mjs",
+        "prepare": "node .dev/scripts/install-hooks.mjs",
+        "check": "npm run check:source && npm run test:package",
+        "check:ocr": "node app/tools/chat-ocr/check-resources.mjs"
     },
     "peerDependencies": {
         "vue": "^3.5.0"

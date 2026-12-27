@@ -33,7 +33,7 @@
 | --- | --- |
 | [通用设置](workbench.md#通用设置) · [账号](workbench.md#账号) · [管理中心](workbench.md#管理中心) | `settings.appearance`、`settings.search`、`account.auth`、`account.sync`、`admin` |
 | [外壳与导航](workbench.md#应用外壳) · [本地化](workbench.md#本地化) · [主题](../standards/theme.md) | `shell`、`localization`、`core.theme`、`core.notification` |
-| [组件示例](workbench.md#组件库) · [组件包](../design-system.md#组件库验收) · [输入框](../../src/shared/chat/ChatComposer.vue) · [Markdown](../../src/shared/markdown/) | `components`、`ui.components`、`shared.chat`、`shared.markdown` |
+| [组件示例](workbench.md#组件库) · [组件包](../design-system.md#组件库验收) · [输入框](../../app/src/shared/chat/ChatComposer.vue) · [Markdown](../../app/src/shared/markdown/) | `components`、`ui.components`、`shared.chat`、`shared.markdown` |
 | [服务端](../../server/README.md#开发与验证) · [桌面桥接与原生能力](../standards/development.md#windows-构建与冒烟) | `server.api`、`desktop.tauri` |
 
 ## 快速验证
@@ -49,4 +49,4 @@ npm run test:module -- agent.composer
 npm run verify -- --task ui --module agent.composer --dry-run
 ```
 
-交付时按[质量门禁](../standards/development.md#质量门禁)执行。新入口、依赖或用例按[登记规则](../standards/development.md#功能改动与测试同步)维护[注册表](../../scripts/module-catalog.mjs)和[选测规则](../../scripts/test-scopes.mjs)，勿手改自动目录。
+交付时按[质量门禁](../standards/development.md#质量门禁)执行。新入口、依赖或用例按[登记规则](../standards/development.md#功能改动与测试同步)维护[注册表](../../.dev/scripts/module-catalog.mjs)和[选测规则](../../.dev/scripts/test-scopes.mjs)，勿手改自动目录。

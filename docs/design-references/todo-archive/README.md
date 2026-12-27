@@ -8,8 +8,8 @@
 
 本轮选定的 A 方案沿用月度点阵，合并统计卡片。下方 A 至 D 是早期探索稿，保留原型和截图供对照。
 
-- [统计卡](../../../src/features/project-todos/TodoArchiveOverview.vue)使用标准 `SurfacePanel` 和 `MetricCard`。项目数量用横条比较，最长的一条对应当前最大值。点月份和项目即可筛选，悬停或聚焦月份查看准确条数。
-- [归档弹窗](../../../src/features/project-todos/TodoArchiveDialog.vue)默认给记录整行宽度，保留待办、原项目、完成日期三列。选中记录时再加载[详情](../../../src/features/project-todos/TodoArchiveDetail.vue)，把归档时间和恢复操作放进详情。
+- [统计卡](../../../app/src/features/project-todos/TodoArchiveOverview.vue)使用标准 `SurfacePanel` 和 `MetricCard`。项目数量用横条比较，最长的一条对应当前最大值。点月份和项目即可筛选，悬停或聚焦月份查看准确条数。
+- [归档弹窗](../../../app/src/features/project-todos/TodoArchiveDialog.vue)默认给记录整行宽度，保留待办、原项目、完成日期三列。选中记录时再加载[详情](../../../app/src/features/project-todos/TodoArchiveDetail.vue)，把归档时间和恢复操作放进详情。
 - 手动归档在确认框中说明范围。搜索和筛选只改变记录列表，归档仍按全部项目的完成时间执行。
 
 ## D · 融合版（历史版本）
@@ -44,6 +44,6 @@
 
 ## 参考来源
 
-- [工作台](../../../src/features/workbench/WorkbenchDashboard.vue)的分区与图标、[总览样板](../../../src/features/components/OverviewPattern.vue)的大数字和图形切换、[正式弹窗](../../../src/features/project-todos/TodoArchiveDialog.vue)。
+- [工作台](../../../app/src/features/workbench/WorkbenchDashboard.vue)的分区与图标、[总览样板](../../../app/src/features/components/OverviewPattern.vue)的大数字和图形切换、[正式弹窗](../../../app/src/features/project-todos/TodoArchiveDialog.vue)。
 - [Finora](https://x.com/IamMuhammadMuiz/status/2132899534892351870/photo/1) 的趋势与分类双卡，[深色趋势](https://x.com/nizamdesign/status/2132904431691976801/photo/1)和[点阵卡片](https://x.com/nizamdesign/status/2132904431691976801/photo/2)的密度与高亮。
 - [浅色仪表盘](https://x.com/euyuriadriel/status/2132526083350184108/photo/1)的分区留白和[财务总览](https://x.com/QingQ77/status/2050101663667523623/photo/1)的目录、图例与明细组织。

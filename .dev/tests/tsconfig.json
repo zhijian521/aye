@@ -1,0 +1,10 @@
+{
+    "extends": "../../app/tsconfig.json",
+    "compilerOptions": {
+        "types": [],
+        "noEmit": true,
+        "skipLibCheck": false,
+        "noUncheckedSideEffectImports": true
+    },
+    "include": ["./package-consumer.ts"]
+}

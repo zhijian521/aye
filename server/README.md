@@ -42,7 +42,7 @@
 ## 宝塔部署与升级
 
 - **工作目录**：宝塔 Node 项目指向 `server/`，保留锁文件与 `migrations/`。生产 `.env` 单独管理并限制读取权限；服务目录不能作为静态网站根目录。
-- **反代**：Nginx 经 HTTPS 将 `/api/v1/` 转到 `http://127.0.0.1:3100`（示例；以服务实际监听的 `PORT` 为准，Node 项目与 Nginx 上游必须一致）；勿公开 Node 端口。如需部署网页，静态根目录指向仓库根的前端构建产物 `dist/`，不是 `server/dist/`。Nginx 用 `proxy_set_header X-Forwarded-For $remote_addr;` 覆盖客户端传入的头，同时设置 `TRUST_LOCAL_PROXY=true` 并重启服务，避免登录限流共享同一个代理 IP。本地直连保持 `false`。
+- **反代**：Nginx 经 HTTPS 将 `/api/v1/` 转到 `http://127.0.0.1:3100`（示例；以服务实际监听的 `PORT` 为准，Node 项目与 Nginx 上游必须一致）；勿公开 Node 端口。如需部署网页，静态根目录指向前端构建产物 `app/dist/`，服务端产物保留在 `server/dist/`。Nginx 用 `proxy_set_header X-Forwarded-For $remote_addr;` 覆盖客户端传入的头，同时设置 `TRUST_LOCAL_PROXY=true` 并重启服务，避免登录限流共享同一个代理 IP。本地直连保持 `false`。
 - **启动与升级**：已有库先备份并验证可恢复，再依次执行 `npm ci`、`npm run build`、`npm run migrate`，最后用 `npm start` 启动或在宝塔重启，检查健康状态。迁移账号可按需授予建表权限，运行账号仅授权业务库所需操作。服务启动会验证表结构，并定期批量清理过期会话。
 - **发布检查**：在宝塔服务器的 `server/` 工作目录执行 `npm run deploy:check -- https://aye-api.yuwb.dev`。命令分别检查 `127.0.0.1:$PORT/api/v1/health` 和公网入口，失败退出非零。本机就绪但公网返回 502 时，先核对宝塔进程监听端口和 Nginx 上游。省略域名只检查本机。
 - **日志**：`AYE_LOG_LEVEL=info` 默认输出结构化请求日志；`X-Request-Id` 可用于查找同一次请求。日志不写令牌、查询参数、请求体或 SQL 错误正文。部署后可通过宝塔进程日志查看状态码、接口、耗时和失败类别。
@@ -223,7 +223,7 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 
 入口在 `src/main.ts`，各模块路由在 `src/modules/<模块>/routes.ts`。所有管理路由先验证服务端角色；管理变更和审计记录同事务。新增接口同步更新此表、前端调用及角色/错误用例。待办清单的 [命令用例](tests/fixtures/project-todo-commands.json) 同时用于本机写入和服务端接口测试。`npm run check` 运行格式、类型和测试；默认不读取开发 `.env`，不写真实数据库。集成用例仅在 `AYE_TEST_MYSQL=1` 时运行，且只接受 `127.0.0.1` 上的空库 `aye_ci_test`。CI 为该隔离库使用 TLS，以支持 MySQL 默认的账号认证。
 
-Windows 上验证梦幻助手双向同步时，在同一空库测试环境另设 `AYE_TEST_FANTASY_DESKTOP=1`，再运行 `npm --prefix server run check`。需安装项目的 Rust 工具链并完成前端构建。用例在回环地址启动临时服务，创建两个测试会话，调用 [原生集成用例](../src-tauri/src/assistant_backup/sync/tests.rs)核对两份临时 SQLite 的首次交换、丢回执重试、增量回传、变更信号、计时交接和恢复点。另输出 20 次改价的本机写入和回环交换耗时。无需启动日常使用的应用。
+Windows 上验证梦幻助手双向同步时，在同一空库测试环境另设 `AYE_TEST_FANTASY_DESKTOP=1`，再运行 `npm --prefix server run check`。需安装项目的 Rust 工具链并完成前端构建。用例在回环地址启动临时服务，创建两个测试会话，调用 [原生集成用例](../app/src-tauri/src/assistant_backup/sync/tests.rs)核对两份临时 SQLite 的首次交换、丢回执重试、增量回传、变更信号、计时交接和恢复点。另输出 20 次改价的本机写入和回环交换耗时。无需启动日常使用的应用。
 
 ### 待办增量升级
 

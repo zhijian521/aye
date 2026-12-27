@@ -1,8 +1,8 @@
 # 依赖、构建产物与生成物
 node_modules/
-dist/
-dist-e2e/
-dist-lib/
+app/dist/
+app/dist-lib/
+.dev/output/
 *.tsbuildinfo
 package-lock.json
 docs/modules/catalog.md
@@ -11,9 +11,9 @@ docs/modules/catalog.md
 server/
 
 # 资源与参考快照
-public/
-src-tauri/gen/
-src-tauri/target/
+app/public/
+app/src-tauri/gen/
+app/src-tauri/target/
 docs/design-references/
 *.svg
 
@@ -21,4 +21,4 @@ docs/design-references/
 *.md
 
 # 一行一条记录的登记表，保持表格形态
-scripts/module-catalog.mjs
+.dev/scripts/module-catalog.mjs

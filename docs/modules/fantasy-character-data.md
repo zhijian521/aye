@@ -8,7 +8,7 @@
 
 ## 字段与归属
 
-原项目路径相对 `src/views/`。Aye 的客户端契约见[角色](../../src/contracts/characters.ts)、[目标](../../src/contracts/goals.ts)、[收益](../../src/contracts/earnings.ts)和[经营](../../src/contracts/economy.ts)。
+原项目路径相对 `src/views/`。Aye 的客户端契约见[角色](../../app/src/contracts/characters.ts)、[目标](../../app/src/contracts/goals.ts)、[收益](../../app/src/contracts/earnings.ts)和[经营](../../app/src/contracts/economy.ts)。
 
 | 原项目字段 | Aye 当前字段与存储 | 处理方式 |
 | --- | --- | --- |
@@ -28,12 +28,12 @@
 ### 三种身份如何使用
 
 1. **档案 ID** 用于选择角色、养成和跨页汇总。外部展示当前名称和区服，历史页可同时展示旧账本别名。
-2. **点卡角色 ID** 只在收益库内定位历史。现有[点卡表](../../src-tauri/src/earnings/activity.rs)要求 `name` 唯一。保留旧名称作为账本别名。为同名新档案创建点卡行时，生成唯一别名，冲突时追加短编号并按 60 字上限截断主体。关联仅比较 ID。
+2. **点卡角色 ID** 只在收益库内定位历史。现有[点卡表](../../app/src-tauri/src/earnings/activity.rs)要求 `name` 唯一。保留旧名称作为账本别名。为同名新档案创建点卡行时，生成唯一别名，冲突时追加短编号并按 60 字上限截断主体。关联仅比较 ID。
 3. **游戏 ID 和区服** 用于 B06 的窗口匹配。原项目 `income/game-online-watch.ts` 先规范化区服，再比对服务器简称或大区加服务器全称。Aye 建议对缺区服的角色先提示补全，继续支持手动计时。一个窗口对应多人或一个人对应多个窗口时暂停该角色自动匹配，不中断手动计时。
 
 ## 角色关联设计
 
-[收益库](../../src-tauri/src/earnings.rs)直接创建以下关联表。
+[收益库](../../app/src-tauri/src/earnings.rs)直接创建以下关联表。
 
 ```sql
 CREATE TABLE point_card_role_links (
@@ -53,13 +53,13 @@ CREATE TABLE point_card_role_links (
 | 纠正误绑 | 先展示受影响的时段和分账，活动时段结束后再确认。携带原配对做条件更新，冲突时不覆盖。保留旧点卡 ID 和分账顺序，通知后续经营汇总重算相关日期。 |
 | 删除档案 | 有目标、点卡、库存归属或有效经营流水引用，或无法核对引用时拒绝删除。可在综合收支中先更改流水归属。删除成功只清除该档案及成长历史，保留账本记录。库存需先移交或改为未指定。 |
 
-目标进度沿用[现有计算](../../src/features/fantasy-assistant/goals/progress.ts)。成员缺失或指标不适用时保留行并标为不可用，排除出分母。未录入的适用指标仍计入分母。组合目标按达标项数计算，全部不可用时显示 0% 且不算完成。恢复同一档案后重新计算。手工目标继续按自己的流水累计。
+目标进度沿用[现有计算](../../app/src/features/fantasy-assistant/goals/progress.ts)。成员缺失或指标不适用时保留行并标为不可用，排除出分母。未录入的适用指标仍计入分母。组合目标按达标项数计算，全部不可用时显示 0% 且不算完成。恢复同一档案后重新计算。手工目标继续按自己的流水累计。
 
 ## 存储选择和中断恢复
 
-[数据库入口](../../src-tauri/src/fantasy_store.rs)按各库的当前结构初始化。收益库 v8、角色库 v4、经营库 v3 分别负责各自的数据。已有库按版本检查，未标版本的非空库和版本不符的库均停止打开。首发前不维护迁移链。详见[首发前的开发约定](fantasy.md#首发前的开发约定)。
+[数据库入口](../../app/src-tauri/src/fantasy_store.rs)按各库的当前结构初始化。收益库 v8、角色库 v4、经营库 v3 分别负责各自的数据。已有库按版本检查，未标版本的非空库和版本不符的库均停止打开。首发前不维护迁移链。详见[首发前的开发约定](fantasy.md#首发前的开发约定)。
 
-角色关联只写收益库，普通物品盘点和交易只写经营库。[装备与召唤兽](../../src-tauri/src/characters/warehouse.rs)随角色保存一起取出和退回。登记卖出或撤销时，[经营流水](../../src-tauri/src/economy/ledger.rs)挂载角色库，在同一事务内核对整件快照和库存。
+角色关联只写收益库，普通物品盘点和交易只写经营库。[装备与召唤兽](../../app/src-tauri/src/characters/warehouse.rs)随角色保存一起取出和退回。登记卖出或撤销时，[经营流水](../../app/src-tauri/src/economy/ledger.rs)挂载角色库，在同一事务内核对整件快照和库存。
 
 下表记录角色关联、[自动记账和库存交易](fantasy.md#综合收支)的对账规则。
 
@@ -71,18 +71,18 @@ CREATE TABLE point_card_role_links (
 
 ## 目标更新与版本
 
-[更新弹窗](../../src/features/fantasy-assistant/goals/GoalGrowth.vue)只发送有变化的字段，按档案 ID 合并，每名角色携带打开弹窗时的版本号。同名异服成员分别更新，等级使用 `metric: null`。每项指标按组和名称匹配。[角色表单](../../src/features/fantasy-assistant/characters/character-form.ts)和目标编辑器共用[指标上限](../../src/features/fantasy-assistant/characters/metrics.ts)。
+[更新弹窗](../../app/src/features/fantasy-assistant/goals/GoalGrowth.vue)只发送有变化的字段，按档案 ID 合并，每名角色携带打开弹窗时的版本号。同名异服成员分别更新，等级使用 `metric: null`。每项指标按组和名称匹配。[角色表单](../../app/src/features/fantasy-assistant/characters/character-form.ts)和目标编辑器共用[指标上限](../../app/src/features/fantasy-assistant/characters/metrics.ts)。
 
-[原生校验](../../src-tauri/src/characters/metrics.rs)从同一套门派、修炼和技能目录读取上限，新建、修改与恢复备份对角色读数和目标值采用相同校验。超出上限时拒绝写入，不截断数值。重复提交合法的原目标不会产生新记录。
+[原生校验](../../app/src-tauri/src/characters/metrics.rs)从同一套门派、修炼和技能目录读取上限，新建、修改与恢复备份对角色读数和目标值采用相同校验。超出上限时拒绝写入，不截断数值。重复提交合法的原目标不会产生新记录。
 
-[原生命令](../../src-tauri/src/characters/goals/growth.rs)在角色库中开启一次写事务，读取已保存的目标，核对成员、字段、门派技能和版本。每名变化的角色写入一版档案和一份历史快照。任一失败整批回滚，重复提交已成功的相同修改不会新增版本。沿用现有角色库和助手备份格式，手工目标仍独立记账。
+[原生命令](../../app/src-tauri/src/characters/goals/growth.rs)在角色库中开启一次写事务，读取已保存的目标，核对成员、字段、门派技能和版本。每名变化的角色写入一版档案和一份历史快照。任一失败整批回滚，重复提交已成功的相同修改不会新增版本。沿用现有角色库和助手备份格式，手工目标仍独立记账。
 
 **复验样例**　创建两名同名异服角色，等级均为 100，攻击修炼均为 10。分别设置攻击修炼 12 的个人目标，再把两人的攻击修炼 12 和第一人的等级 109 组成三项目标。将第一人的攻击修炼改为 13、等级改为 109，只有第一人的个人目标完成，组合达标 2/3。第一人只有两版记录，第二人仍为初版。用旧版本同时修改两人时应整批失败。恢复助手备份、重启后再次检查进度与综合计算的起始值。
 
 ## 备份与恢复边界
 
-- [助手设置](../../src/features/fantasy-assistant/tools/AssistantSettings.vue)集中提供数据导入和导出。桌面端整包为 v5，网页偏好与单独物价备份各为 v1。「全部数据」也可单独恢复账本 v4。格式、覆盖范围和导入顺序以[本机数据与备份](fantasy.md#本机数据与备份)为准。
-- [收益备份](../../src-tauri/src/earnings/backup.rs)的 `roleLinks` 保存 `roleId` 和 `characterId`。同一快照内校验配对唯一、点卡角色存在及 ID 合法。没有配对必须写入空数组，不沿用原库中的配对。缺少该字段时拒绝导入。
+- [助手设置](../../app/src/features/fantasy-assistant/tools/AssistantSettings.vue)集中提供数据导入和导出。桌面端整包为 v5，网页偏好与单独物价备份各为 v1。「全部数据」也可单独恢复账本 v4。格式、覆盖范围和导入顺序以[本机数据与备份](fantasy.md#本机数据与备份)为准。
+- [收益备份](../../app/src-tauri/src/earnings/backup.rs)的 `roleLinks` 保存 `roleId` 和 `characterId`。同一快照内校验配对唯一、点卡角色存在及 ID 合法。没有配对必须写入空数组，不沿用原库中的配对。缺少该字段时拒绝导入。
 - 单独恢复收益时，缺少外部档案可以保留映射并标为待核对。缺少本备份内的点卡角色属于损坏，整笔拒绝。出现同名的其他档案也不重定向。导入预览列出将替换的范围、活动时段及缺失关联数量。
 - 原生快照通过 `ATTACH` 读取角色、经营和日常收益三个库，检查日志模式并在同一事务中读写。每日快照只保存一份完整备份，导入前按范围保存，物价单独导入不读写账本。
 
@@ -119,6 +119,6 @@ CREATE TABLE point_card_role_links (
 | --- | --- |
 | 一对一约束与中断恢复 | 初始零条，重复关联后仍为两条。拒绝占用另一端、缺失点卡 ID 的写入。模拟替换旧表数据后关联清空，回滚后恢复两条关联和两个时段，外键检查无异常。 |
 | 外部引用 | 缺少 `p1` 时不会匹配同名 `p2`。重新加入改名的 `p1` 后，按 ID 找到它，原时段允许按 `s1` 结束。 |
-| [分账函数](../../src/features/fantasy-assistant/earnings/earnings-ledger.ts)与[目标函数](../../src/features/fantasy-assistant/goals/progress.ts) | 分账后按示例映射汇总得到 53、33、34 币。组合目标有两名适用成员时为 50%，三名时为 33%，全部不可用时为 0% 且未完成。 |
+| [分账函数](../../app/src/features/fantasy-assistant/earnings/earnings-ledger.ts)与[目标函数](../../app/src/features/fantasy-assistant/goals/progress.ts) | 分账后按示例映射汇总得到 53、33、34 币。组合目标有两名适用成员时为 50%，三名时为 33%，全部不可用时为 0% 且未完成。 |
 
-上述为 A01 的设计验证。A02 在临时 SQLite 库验证升级、回滚、关联、重试、结束旧时段和收益备份恢复。浏览器通过模拟桥接验证[角色关联和备份预览](../../tests/earnings-workbench.spec.ts)。实际窗口匹配留到 B06。
+上述为 A01 的设计验证。A02 在临时 SQLite 库验证升级、回滚、关联、重试、结束旧时段和收益备份恢复。浏览器通过模拟桥接验证[角色关联和备份预览](../../.dev/tests/earnings-workbench.spec.ts)。实际窗口匹配留到 B06。

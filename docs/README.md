@@ -1,6 +1,6 @@
 # Aye 文档导航
 
-[启动项目](../README.md#快速开始) · [长期开发原则](../AGENTS.md#aye-长期开发原则) · [按页面查模块](modules/README.md) · [按 ID 查代码和测试](modules/catalog.md)
+[启动项目](../README.md#快速开始) · [仓库目录](standards/architecture.md#目录与依赖) · [长期开发原则](../AGENTS.md#aye-长期开发原则) · [按页面查模块](modules/README.md) · [按 ID 查代码和测试](modules/catalog.md)
 
 ## 功能开发
 
@@ -24,7 +24,7 @@
 ## 验证与发布
 
 - 日常改动按[验证等级](standards/development.md#任务类型与验证等级)选择范围，交付前对照[质量门禁](standards/development.md#质量门禁)和[审查清单](standards/review.md#审查清单)。
-- 桌面发布查 [Windows 构建与冒烟](standards/development.md#windows-构建与冒烟)、[OCR 资源](../tools/chat-ocr/README.md)、[发布约定](standards/development.md#发布约定)和[变更记录](CHANGELOG.md)。服务端按[独立部署指南](../server/README.md#宝塔部署与升级)升级。
+- 桌面发布查 [Windows 构建与冒烟](standards/development.md#windows-构建与冒烟)、[OCR 资源](../app/tools/chat-ocr/README.md)、[发布约定](standards/development.md#发布约定)和[变更记录](CHANGELOG.md)。服务端按[独立部署指南](../server/README.md#宝塔部署与升级)升级。
 
 ## 在研计划
 
@@ -36,7 +36,7 @@
 
 ## 新文档放在哪里
 
-- `modules/` 记录当前功能的业务规则、数据和验收方法。入口与用例维护在[模块注册表](../scripts/module-catalog.mjs)，运行 `npm run module:catalog:write` 更新自动目录。
+- `modules/` 记录当前功能的业务规则、数据和验收方法。入口与用例维护在[模块注册表](../.dev/scripts/module-catalog.mjs)，运行 `npm run module:catalog:write` 更新自动目录。
 - `standards/` 记录跨模块的长期约定，同一规则只维护一份。组件包随附的 [design-system.md](design-system.md) 保留公开路径。服务端与独立工具的操作说明跟随各自代码。
 - `design-references/` 按功能保留截图、离线原型和设计取舍，标明与现行实现的差异。
 - `plans/` 记录未完成的阶段、依赖、验收证据和阻塞项。全部验收后把有效结论写回模块或规范，更新引用再移除计划。

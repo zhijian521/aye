@@ -885,7 +885,7 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
                 [
                     'test',
                     '--manifest-path',
-                    'src-tauri/Cargo.toml',
+                    'app/src-tauri/Cargo.toml',
                     '--release',
                     '--locked',
                     'fantasy_mysql_roundtrip',

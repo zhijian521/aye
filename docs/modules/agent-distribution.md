@@ -1,6 +1,6 @@
 # Agent 运行环境与分发验收
 
-[Agent 维护说明](agent.md#引擎与桥接) · [阶段验收](../plans/agent.md#e-安装与发布) · [原生清单](../../src-tauri/src/agent/opencode.rs) · [版本管理](../../src-tauri/src/agent/opencode/manager.rs)
+[Agent 维护说明](agent.md#引擎与桥接) · [阶段验收](../plans/agent.md#e-安装与发布) · [原生清单](../../app/src-tauri/src/agent/opencode.rs) · [版本管理](../../app/src-tauri/src/agent/opencode/manager.rs)
 
 ## Windows x64 资源
 
@@ -28,7 +28,7 @@ Aye 安装包不内嵌 OpenCode。首次使用缺少兼容版本时，应用按�
 
 1. 核对 [Windows 构建与冒烟](../standards/development.md#windows-构建与冒烟)。记录 NSIS 文件长度与 SHA-256。用空白 Windows x64 测试机快照，确认 PATH 和用户目录没有 Node、OpenCode 和开发工具。安装后首先检查离线启动和非 Agent 模块，再测试进入 Agent、网络中断、取消、重试、导入损坏包、错误平台和可用空间不足。
 2. 在线安装成功后，在独立测试账号添加获准供应商，使用合成输入完成普通聊天和工作台待办审批，重启核对历史。运行中尝试切换应被拒绝。导入另一批准版本，核对旧记录可读、完全访问新开引擎会话、回退、卸载与重启。确认外部安装、用户数据和凭据不变。测完还原测试机快照。
-3. 开发机快速复核可把两份平台包分别命名为 `1.19.5.tgz` 和 `1.19.6.tgz`，在当前 PowerShell 会话将 `$env:AYE_ENGINE_PACKAGES` 指向该目录，运行 `cargo test --manifest-path src-tauri/Cargo.toml --release --locked isolated_distribution_preflight -- --ignored --test-threads=1`。子进程清空继承环境和 PATH，使用临时用户目录与含中文、空格的安装路径。此项只验证引擎安装与回退，无法证明整机首次安装和 WebView 行为。
+3. 开发机快速复核可把两份平台包分别命名为 `1.19.5.tgz` 和 `1.19.6.tgz`，在当前 PowerShell 会话将 `$env:AYE_ENGINE_PACKAGES` 指向该目录，运行 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked isolated_distribution_preflight -- --ignored --test-threads=1`。子进程清空继承环境和 PATH，使用临时用户目录与含中文、空格的安装路径。此项只验证引擎安装与回退，无法证明整机首次安装和 WebView 行为。
 4. 有 Windows Sandbox 的开发机另用一次性工程运行 `node --test`。在沙箱内核对仅有只读快照、无宿主令牌、项目外哨兵文件不可见、无网络与剪贴板，验证异常退出、取消及临时目录清理。不要用真实密钥或工作区做边界测试。
 
 ## OpenCode 许可原文

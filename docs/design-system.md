@@ -11,8 +11,8 @@
 
 ## 主题与布局变量
 
-- [`src/ui/theme.css`](../src/ui/theme.css) 提供组件库的默认灰阶与语义变量，组件只消费 `--zj-*`，不感知 Aye 的主题 ID 或设置状态。
-- [`src/app/theme.css`](../src/app/theme.css) 将[色板](../src/app/theme-palettes.css)映射为组件角色，用 `html[data-aye-theme]` 将配色映射到每个 `.zhijian-ui`。业务模块不用为每个主题维护 CSS。设置预览复用同一色板；显式挂到 `body` 的浮层仍需 `.zhijian-ui` 容器。桌面窗口的透明外圈不随主题着色。Aye 在 WebView2 和 Chromium 中使用 6 px 的无箭头滚动条，其他浏览器使用支持的细滚动条样式。滑块采用当前主题的次要文字颜色，以 50% 的不透明度显示。
+- [`app/src/ui/theme.css`](../app/src/ui/theme.css) 提供组件库的默认灰阶与语义变量，组件只消费 `--zj-*`，不感知 Aye 的主题 ID 或设置状态。
+- [`app/src/app/theme.css`](../app/src/app/theme.css) 将[色板](../app/src/app/theme-palettes.css)映射为组件角色，用 `html[data-aye-theme]` 将配色映射到每个 `.zhijian-ui`。业务模块不用为每个主题维护 CSS。设置预览复用同一色板；显式挂到 `body` 的浮层仍需 `.zhijian-ui` 容器。桌面窗口的透明外圈不随主题着色。Aye 在 WebView2 和 Chromium 中使用 6 px 的无箭头滚动条，其他浏览器使用支持的细滚动条样式。滑块采用当前主题的次要文字颜色，以 50% 的不透明度显示。
 - 「设置 → 通用 → 外观主题」以原岩灰为默认，先浅后深连续编号。所有主题默认使用首页插画，快选卡和主题库共用插画与八格预设色条，快选立即生效。进入「管理外观」可对照场景、调整配色、背景、阴影和字体，保存后应用到本机。具体行为见[预览与本机偏好](standards/theme.md#预览与本机偏好)。
 - 页面样式按[颜色速查](standards/theme.md#颜色速查)和[字体与背景](standards/theme.md#字体与背景)选择变量。增改预设按[新增与维护主题](standards/theme.md#新增与维护主题)维护目录、色板、词条与测试，按[验收清单](standards/theme.md#验收清单)核对真实界面。
 
@@ -38,7 +38,7 @@
 
 ### 安装组件包
 
-在仓库根目录运行 `npm run build:lib` 和 `npm pack`。在 Vue 3.5+ 项目中运行 `npm install <组件包文件.tgz>`，从 `zhijian-ui` 导入组件，并在应用入口导入一次 `zhijian-ui/style.css`。归档内的 `dist-lib/licenses/` 保存两套离线字体的授权文本。
+在仓库根目录运行 `npm run build:lib` 和 `npm pack`。在 Vue 3.5+ 项目中运行 `npm install <组件包文件.tgz>`，从 `zhijian-ui` 导入组件，并在应用入口导入一次 `zhijian-ui/style.css`。归档内的 `app/dist-lib/licenses/` 保存两套离线字体的授权文本。
 
 ```vue
 <script setup lang="ts">
@@ -65,7 +65,7 @@ const sidebarOpen = ref(true)
 
 `SurfacePanel` 的静态面板（`variant="quiet"`）可通过作用域内的 `--zj-panel-quiet-background` 统一设置背景，例如在模块根容器设置 `--zj-panel-quiet-background: var(--zj-surface)`；无需逐个卡片指定颜色。
 
-组件公开导出以仓库中的 [`src/ui/index.ts`](../src/ui/index.ts) 为准；用法见下文和应用内示例。
+组件公开导出以仓库中的 [`app/src/ui/index.ts`](../app/src/ui/index.ts) 为准；用法见下文和应用内示例。
 
 ### 外壳与导航
 
@@ -204,7 +204,7 @@ const sidebarOpen = ref(true)
 
 ## 图表
 
-- [`TrendChart`](../src/ui/TrendChart.vue) 用于同一单位的两组非负计数。传入 `label`、`lineLabel`、`barLabel` 与按时间排序的 `points`。每个 `TrendPoint` 包含唯一 `id`、完整 `label`、可选短刻度 `tickLabel`、折线值 `line` 和柱形值 `bar`。零值保留，`null` 或非法计数显示缺失，折线在缺失处断开。
+- [`TrendChart`](../app/src/ui/TrendChart.vue) 用于同一单位的两组非负计数。传入 `label`、`lineLabel`、`barLabel` 与按时间排序的 `points`。每个 `TrendPoint` 包含唯一 `id`、完整 `label`、可选短刻度 `tickLabel`、折线值 `line` 和柱形值 `bar`。零值保留，`null` 或非法计数显示缺失，折线在缺失处断开。
 - 默认同轴对照，选择任一图例只显示该项，再选恢复对照。悬停、左右方向键、Home 和 End 逐点读数。展开数据表可核对两项原值。可覆盖 `categoryLabel`、`dataLabel`、`emptyLabel`、`missingLabel` 和 `--zj-chart-height`。折线和柱形分别沿用 `--zj-chart-current-edge`、`--zj-chart-time-event`。组件库的「双指标趋势图」展示常规、大计数和空数据。
 
 - `DotDistributionChart`：传唯一 `id`、顺序明确的 `label`、`actual`、`planned`，可加 `current` 和 `event`，用 `tickLabel` 缩写视觉刻度（如 `08`），传空字符串可省略部分刻度，形成更清晰的时间轴；表格与提示仍显示完整 `label`。悬停任意时段列可查看原始次数、当前时段及事件，沿用组件库浮层；键盘和读屏用户可通过数据表读取同一组数据。`currentMarker` 可指定当前标线上的文字（如 `当前 11:02`），不传则使用当前时段的 `label`。次数必须为非负安全整数，`null` 或无效次数显示为缺失，不当作零。用实心／空心区分已发生与计划；数量较大时会按统一比例合并，图例说明比例，数据表保留原始数值。稀疏刻度下，点径和间距随容器宽度缩小；只有低于列宽下限才允许局部横向滚动。
@@ -216,15 +216,15 @@ const sidebarOpen = ref(true)
 
 ## 组件库验收
 
-- 公开接口变化同时更新 `src/ui/index.ts`、`src/features/components/`、`tests/package-consumer.ts`、`tests/package.test.mjs` 及本文。运行 `npm run test:package` 检查产物和消费端，`npm run test:module -- components` 检查示例交互。主题调整另检查刷新、未知 ID 回退、浮层继承及切换时不重挂载页面。
+- 公开接口变化同时更新 `app/src/ui/index.ts`、`app/src/features/components/`、`.dev/tests/package-consumer.ts`、`.dev/tests/package.test.mjs` 及本文。运行 `npm run test:package` 检查产物和消费端，`npm run test:module -- components` 检查示例交互。主题调整另检查刷新、未知 ID 回退、浮层继承及切换时不重挂载页面。
 - 基础交互件共享控件高度（34 / 28 px）、内圆角和主题焦点色。用字号、留白和表面层级区分主次，不靠加粗；状态颜色与文字配对。避免用动画掩盖选中、加载和错误状态。
 - 预览按用途分组，支持中文名、组件名和分类搜索。窄窗口目录独立滚动，不将预览推到整个菜单之后。单组件页统一标题、预览和导入信息；组合样板是示例，不展示不存在的包导出。样板使用可独立运行的假数据，不访问桌面 API 或业务存储。
 - 检查 1000 × 640 最小窗口、宽窗口、键盘焦点和减少动态效果。区分「控件间对齐」与「布局需要换行」；换行后仍保留相同的阅读顺序。新增颜色必须在当前各套主题的表面上检查文字与焦点对比。
 
 ## 离线字体资产
 
-- 英文／数字：Nunito Variable，使用锁定的 `@fontsource-variable/nunito` 正体 WOFF2，项目只使用 400 字重。升级依赖后核对 `src/ui/fonts/fonts.css` 中的子集范围及授权文本。
+- 英文／数字：Nunito Variable，使用锁定的 `@fontsource-variable/nunito` 正体 WOFF2，项目只使用 400 字重。升级依赖后核对 `app/src/ui/fonts/fonts.css` 中的子集范围及授权文本。
 - 中文：**Zhijian Rounded SC**，由 [Resource Han Rounded v0.990](https://github.com/CyanoHao/Resource-Han-Rounded/releases/tag/v0.990) 的简体字 `RHR-CN-0.990.7z` 派生，仅保留 GB 2312 字符及可用的标点，仅提供常规（400）字重。未覆盖的字回退到 Microsoft YaHei 或系统字体。中文字体文件约 1.16 MB。
-- 两套字体均按 SIL OFL 1.1 分发。授权正本在 `public/licenses/`，Vite 随应用与组件包复制；运行时不访问字体 CDN。
+- 两套字体均按 SIL OFL 1.1 分发。授权正本在 `app/public/licenses/`，Vite 随应用与组件包复制；运行时不访问字体 CDN。
 
-中文 WOFF2 已存放在 `src/ui/fonts/`，开发与构建直接使用，无需 Python。原始压缩包的 SHA-256 为 `e7005f7b4a7a0b8352d32c4a1358ff47564eb73be7fdb2db00d9f792755e9dc7`，源字体为 `ResourceHanRoundedCN-Regular.ttf`。替换字体时保留授权与署名，并用修改后的名称区分上游；不要提交原始大字体、压缩包或系统商业字体。
+中文 WOFF2 已存放在 `app/src/ui/fonts/`，开发与构建直接使用，无需 Python。原始压缩包的 SHA-256 为 `e7005f7b4a7a0b8352d32c4a1358ff47564eb73be7fdb2db00d9f792755e9dc7`，源字体为 `ResourceHanRoundedCN-Regular.ttf`。替换字体时保留授权与署名，并用修改后的名称区分上游；不要提交原始大字体、压缩包或系统商业字体。

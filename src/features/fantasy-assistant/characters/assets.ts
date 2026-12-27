@@ -1,9 +1,20 @@
-import type { CharacterAsset } from '../../../contracts/characters'
+import type { CharacterAsset, WarehouseItem } from '../../../contracts/characters'
 import { t } from '../../../localization'
-import { equipmentSlot, gearSlots, slotLabels } from './game-icons'
+import { equipmentSlot, gearSlots, portraitName, slotLabels } from './game-icons'
 
 export type AssetGroup = 'equipment' | 'pets'
+
+export function matchesAsset(asset: CharacterAsset, query: string, server: string, owner?: string) {
+    if (!query) return true
+    const species = asset.portrait && portraitName(asset.portrait)
+    return [asset.name, species, equipmentSlot(asset), asset.details, asset.skills?.join(' '), server, owner].some(
+        (field) => field?.toLocaleLowerCase().includes(query),
+    )
+}
+
 export type EditableAsset = {
+    sourceIndex?: number
+    warehouse?: Pick<WarehouseItem, 'id' | 'revision'>
     name: string
     details: string
     portrait: string
@@ -31,6 +42,7 @@ export function isBlankAsset(row: EditableAsset) {
 
 export function sameAsset(row: EditableAsset, other: EditableAsset) {
     return (
+        row.warehouse?.id === other.warehouse?.id &&
         row.name === other.name &&
         row.slot === other.slot &&
         row.level === other.level &&

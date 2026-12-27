@@ -2,6 +2,61 @@
 use super::*;
 
 #[test]
+fn warehouse_sale_uses_the_exact_snapshot_and_void_returns_one_item() {
+    let mut db = open(Path::new(":memory:")).unwrap();
+    db.execute_batch(
+        "ATTACH DATABASE ':memory:' AS roster;
+        CREATE TABLE roster.warehouse_assets(id TEXT PRIMARY KEY NOT NULL,payload TEXT) STRICT;",
+    )
+    .unwrap();
+    let mut sale:AccountEntry=serde_json::from_value(serde_json::json!({
+        "id":"sale","day":"2026-12-27","name":"归岚","category":"召唤兽交易","currency":"cny","direction":"income",
+        "amount":10000,"fee":500,"channel":"藏宝阁","note":"",
+        "warehouse":{"id":"fox","revision":2,"group":"pets","server":"大雁塔",
+            "asset":{"name":"归岚","details":"成长：1.202","skills":["必杀"]}}
+    })).unwrap();
+    let item = sale.warehouse.as_ref().unwrap().clone();
+    let raw = encode(&item).unwrap();
+    let stored = |db: &Connection| {
+        db.query_row(
+            "SELECT payload FROM roster.warehouse_assets WHERE id='fox'",
+            [],
+            |r| r.get::<_, Option<String>>(0),
+        )
+        .unwrap()
+    };
+    db.execute(
+        "INSERT INTO roster.warehouse_assets VALUES('fox',?1)",
+        [&raw],
+    )
+    .unwrap();
+    sale.warehouse = item.next_revision();
+    assert_eq!(record(&mut db, &sale, None), Err(EconomyError::Conflict));
+    sale.warehouse = Some(item.clone());
+    db.execute_batch("CREATE TRIGGER block BEFORE INSERT ON account_entries BEGIN SELECT RAISE(ABORT,'stop'); END;").unwrap();
+    assert_eq!(
+        record(&mut db, &sale, None),
+        Err(EconomyError::StorageUnavailable)
+    );
+    assert_eq!(stored(&db), Some(raw));
+    db.execute_batch("DROP TRIGGER block;").unwrap();
+    record(&mut db, &sale, None).unwrap();
+    record(&mut db, &sale, None).unwrap();
+    assert_eq!(stored(&db), None);
+    sale.id = "duplicate".into();
+    assert_eq!(record(&mut db, &sale, None), Err(EconomyError::Conflict));
+    sale.id = "sale".into();
+    let original = encode(&sale).unwrap();
+    sale.voided = true;
+    sale.revision = 1;
+    correct_account(&mut db, serde_json::from_str(&original).unwrap(), sale).unwrap();
+    assert_eq!(
+        stored(&db),
+        Some(encode(&item.next_revision().unwrap()).unwrap())
+    );
+}
+
+#[test]
 fn market_items_survive_upgrade_and_fixed_price_conflicts_rollback() {
     let dir = std::env::temp_dir().join(format!("aye-market-test-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
@@ -244,6 +299,7 @@ fn account_ownership_is_checked_and_reassignment_never_replays_stock() {
 fn stock_trade_is_atomic_snapshots_do_not_follow_inventory_and_retries_do_not_double_count() {
     let mut db = open(Path::new(":memory:")).unwrap();
     let purchase = AccountEntry {
+        warehouse: None,
         id: "buy".into(),
         voided: false,
         revision: 0,

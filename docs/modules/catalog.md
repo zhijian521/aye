@@ -427,15 +427,15 @@
 - 关联模块 · fantasy.economy、fantasy.goals、fantasy.overview
 - 账本速记独立于行情，核对角色分账、计时、点卡、设置内备份和台账统计。共用金额与日期规则联测目标及总览。
 
-## fantasy.economy · 综合收支、库存与物价
+## fantasy.economy · 综合收支、仓库与物价
 
 - [docs/modules/fantasy.md#仓库](fantasy.md#仓库)
-- 入口 · [src/features/fantasy-assistant/economy/](../../src/features/fantasy-assistant/economy) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts)
-- 快测 · [tests/economy.spec.ts](../../tests/economy.spec.ts) · `@fantasy.economy`
+- 入口 · [src/features/fantasy-assistant/economy/](../../src/features/fantasy-assistant/economy) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts) · [src-tauri/src/characters/warehouse.rs](../../src-tauri/src/characters/warehouse.rs)
+- 快测 · [tests/economy.spec.ts](../../tests/economy.spec.ts) · [tests/warehouse.spec.ts](../../tests/warehouse.spec.ts) · `@fantasy.economy`
 - 逻辑快测 · `npm run test:logic -- fantasy.economy`（只运行 `@logic` 用例，不启动浏览器）
 - 指定模块验证 · `web:fantasy.economy`、`logic:fantasy.economy`
-- 关联模块 · fantasy.overview、fantasy.earnings、fantasy.backup
-- 经营流水核对快捷记账、跨月筛选、角色归属、两币种与库存，行情选图、区服切换、记价、排序与速记联测账本，金额计算联测总览，物品资料联测备份。
+- 关联模块 · fantasy.characters、fantasy.ocr、fantasy.overview、fantasy.earnings、fantasy.backup
+- 仓库联测截图入仓、档案穿戴、售出快照、撤销和备份。核对快捷记账、跨月筛选、角色归属、双币种与库存，行情选图、区服、记价、排序和速记联测账本与总览。
 
 ## fantasy.goals · 养成目标
 

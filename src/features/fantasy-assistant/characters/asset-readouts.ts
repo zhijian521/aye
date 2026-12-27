@@ -24,9 +24,13 @@ export function detailRows(details: string, label: string): DetailRow[] {
     }
 }
 
-// 只取气血最后一段上限，保留魔法、经验和备注中的斜杠。
-export function petHealth(value: string) {
+// 气血、魔法取最后一段上限。经验、备注等字段的斜杠有其他含义。
+export function petResourceLimit(value: string) {
     return /^(?:\d+\s*[/／]\s*){1,2}(\d+)$/.exec(value.trim())?.[1] ?? value
+}
+
+export function petStatValue(label: string, value: string) {
+    return label === '气血' || label === '魔法' ? petResourceLimit(value) : value
 }
 
 // 编辑表单和悬浮详情共用字段顺序。战斗属性与同名资质分开显示。
@@ -34,28 +38,29 @@ const qualityNames = characterRules.pets.qualityFields.map((field) => field.labe
 export const petStatGroups = [
     { title: 'fantasy.roster.attributes', fields: ['气血', '魔法', '攻击', '防御', '速度', '法伤', '法防'] },
     { title: 'fantasy.metrics.points', fields: ['体质', '魔力', '力量', '耐力', '敏捷', '潜能'] },
-    { title: 'fantasy.assets.quality', fields: [...qualityNames, '成长'], editorExtra: ['寿命', '五行', '忠诚'] },
+    { title: 'fantasy.assets.quality', fields: [...qualityNames, '成长'], editorExtra: ['寿命', '五行'] },
 ] as const
 const petColumnLabels = new Set<string>(petStatGroups.flatMap((group) => [...group.fields]))
 
 export function petDetails(details: string) {
-    return details
-        .split('\n')
-        .map((line) => {
-            const match = /^(\s*气血\s*[:：]\s*)(.*)$/.exec(line)
-            if (match) return match[1] + petHealth(match[2])
-            const group = /^(属性|加点|资质)[:：]/.exec(line)?.[1]
-            if (group) {
-                const rows = detailRows(line, group)
-                if (rows.length)
-                    return rows
-                        .map(({ label, value }) => {
-                            if (group === '资质' && qualityNames.includes(label + '资质')) label += '资质'
-                            return label + '：' + (label === '气血' ? petHealth(value) : value)
-                        })
-                        .join('\n')
-            }
-            return line
+    const lines = details.split('\n').flatMap((line) => {
+        const group = /^(属性|加点|资质)[:：]/.exec(line)?.[1]
+        if (!group) return [line]
+        const rows = detailRows(line, group)
+        if (!rows.length) return [line]
+        return rows.map(({ label, value }) => {
+            if (group === '资质' && qualityNames.includes(label + '资质')) label += '资质'
+            return label + '：' + value
+        })
+    })
+    // 有些手填档案把当前值和上限分行保存，优先采用独立的上限字段。
+    const limits = new Set(lines.map((line) => /^\s*(气血|魔法)上限\s*[:：]/.exec(line)?.[1]))
+    return lines
+        .flatMap((line) => {
+            const match = /^\s*(气血|魔法)(上限)?\s*[:：]\s*(.*)$/.exec(line)
+            if (!match) return [line]
+            const [, label, limit, value] = match
+            return !limit && limits.has(label) ? [] : [label + '：' + petResourceLimit(value)]
         })
         .join('\n')
 }
@@ -74,7 +79,12 @@ export function petPreview(details: string) {
             rows: group.fields.flatMap((label) => rows.filter((row) => row.label === label)),
         }))
         .filter((column) => column.rows.length)
-    return { columns, other: rows.filter((row) => !petColumnLabels.has(row.label)) }
+    return {
+        columns,
+        other: rows.filter(
+            ({ label }) => !petColumnLabels.has(label) && !['忠诚', '忠诚度', '当前气血', '当前魔法'].includes(label),
+        ),
+    }
 }
 
 export function petCardStats(details: string) {

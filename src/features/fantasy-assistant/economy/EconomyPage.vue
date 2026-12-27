@@ -2,7 +2,8 @@
 import { HistoryIcon, PlusIcon } from '../../../ui/icons'
 import { computed, ref, shallowRef, watch } from 'vue'
 
-import type { CharacterProfile, CharacterStore } from '../../../contracts/characters'
+import type { CharacterProfile, CharacterStore, WarehouseItem } from '../../../contracts/characters'
+import type { OcrEngine } from '../../../contracts/ocr'
 import { t } from '../../../localization'
 import { orderedProfiles, profileLabel } from '../characters/roster'
 import { readAccounts } from './automatic'
@@ -31,15 +32,29 @@ import {
 } from '../../../ui'
 import { isCalendarDay, isEarningsMonth, positiveInteger, today } from '../earnings/earnings-ledger'
 import WarehouseInventory from './WarehouseInventory.vue'
+import WarehousePage from './WarehousePage.vue'
 import { estimateLegacyConsignment, formatMoney, parseMoney, yuanInput } from './money'
 
 type Mode = 'accounts' | 'warehouse'
 type Action = 'account' | 'stock' | 'assign' | 'void'
-const props = defineProps<{ title: string; mode: Mode; store?: EconomyStore; characters?: CharacterStore }>()
+const props = defineProps<{
+    title: string
+    mode: Mode
+    store?: EconomyStore
+    characters?: CharacterStore
+    engine?: OcrEngine
+}>()
+const warehouse = shallowRef<WarehouseItem[]>([])
+const sale = shallowRef<WarehouseItem>()
 const month = ref(today().slice(0, 7))
 const period = ref<AccountPeriod>('month')
 const account = shallowRef<AccountEntry[]>([])
 const stock = shallowRef<StockItem[]>([])
+const inventoryOpen = ref(false)
+const inventoryTrades = shallowRef<AccountEntry[]>([])
+const inventoryError = ref(false)
+const inventoryLoading = ref(false)
+let inventorySequence = 0
 const market = shallowRef<ReturnType<typeof marketGroups>>(new Map())
 const marketError = ref(false)
 const itemOptions = computed(() => [
@@ -192,6 +207,7 @@ function assign(row: AccountEntry) {
 function correct(row: AccountEntry) {
     start('account')
     original.value = row
+    sale.value = row.warehouse
     requestId = row.id
     Object.assign(form.value, {
         characterId: row.characterId ?? '',
@@ -231,21 +247,41 @@ async function load() {
                 stock.value = items
             }
         } else {
-            const [items, trades, prices] = await Promise.all([
-                props.store.listStock(),
+            const [trades, pieces, roster] = await Promise.all([
                 props.store.listTrades(),
-                Promise.all([props.store.listMarketItems(), props.store.listPrices()]).catch(() => undefined),
+                props.characters?.listWarehouse(),
+                props.characters?.list(),
             ])
             if (sequence !== request) return
-            stock.value = items
-            account.value = trades.filter((row) => row.stock)
-            marketError.value = !prices
-            market.value = prices ? marketGroups(...prices) : new Map()
+            account.value = trades.filter((row) => row.warehouse)
+            warehouse.value = pieces ?? []
+            profiles.value = orderedProfiles(roster ?? [])
         }
     } catch {
         if (sequence === request) warning.value = t('fantasy.accounts.readError')
     } finally {
         if (sequence === request) loading.value = false
+    }
+}
+
+async function loadInventory() {
+    const request = ++inventorySequence
+    if (!inventoryOpen.value || !props.store) return
+    inventoryLoading.value = true
+    inventoryError.value = false
+    try {
+        const [trades, prices] = await Promise.all([
+            props.store.listTrades(),
+            Promise.all([props.store.listMarketItems(), props.store.listPrices()]).catch(() => undefined),
+        ])
+        if (request !== inventorySequence) return
+        inventoryTrades.value = trades.filter((row) => row.stock)
+        marketError.value = !prices
+        market.value = prices ? marketGroups(...prices) : new Map()
+    } catch {
+        if (request === inventorySequence) inventoryError.value = true
+    } finally {
+        if (request === inventorySequence) inventoryLoading.value = false
     }
 }
 
@@ -271,6 +307,7 @@ async function loadAccountHistory() {
 }
 
 function start(kind: Action, item?: StockItem, trade?: AccountEntry['direction']) {
+    sale.value = undefined
     form.value = blankForm()
     requestId = crypto.randomUUID()
     itemId = item?.id ?? crypto.randomUUID()
@@ -285,6 +322,17 @@ function start(kind: Action, item?: StockItem, trade?: AccountEntry['direction']
     formError.value = ''
     pending.value = undefined
     action.value = kind
+}
+
+function sell(item: WarehouseItem) {
+    start('account')
+    sale.value = item
+    Object.assign(form.value, {
+        name: item.asset.name,
+        category: item.group === 'equipment' ? '装备交易' : '召唤兽交易',
+        currency: 'cny',
+        channel: '藏宝阁',
+    })
 }
 
 function bad(message: string) {
@@ -362,6 +410,7 @@ function submit() {
         const entry: AccountEntry = {
             ...base,
             ...owner,
+            ...(sale.value ? { warehouse: sale.value } : {}),
             direction: draft.direction,
             fee,
             channel: draft.channel.trim(),
@@ -429,8 +478,9 @@ function abandon() {
     if (accountHistory.value) void loadAccountHistory()
 }
 
-void loadProfiles()
+if (props.mode === 'accounts') void loadProfiles()
 watch([month, period], load, { immediate: true })
+watch([inventoryOpen, stock], loadInventory)
 watch([accountHistory, historyMonth, historyPeriod], () => {
     if (!accountHistory.value) historyRows.value = []
     void loadAccountHistory()
@@ -444,25 +494,16 @@ function openAccountHistory() {
 </script>
 
 <template>
-    <div class="economy-page">
+    <div class="economy-page" :class="{ 'warehouse-page': mode === 'warehouse' }">
         <MessageHost :queue="messages" />
-        <PageHeading :title="title">
+        <PageHeading v-if="mode === 'accounts' || !store" :title="title">
             <template v-if="store" #actions>
-                <template v-if="mode === 'accounts'">
-                    <AccountPeriodPicker v-model:month="month" v-model:period="period" />
-                    <Button aria-haspopup="dialog" @click="openAccountHistory">
-                        <template #icon><HistoryIcon class="zj-icon" /></template
-                        >{{ t('fantasy.accounts.historyButton') }}
-                    </Button>
-                </template>
-                <Button
-                    variant="primary"
-                    :disabled="unavailable"
-                    aria-haspopup="dialog"
-                    @click="start(mode === 'accounts' ? 'account' : 'stock')"
-                >
-                    <template #icon><PlusIcon class="zj-icon" /></template
-                    >{{ mode === 'accounts' ? t('fantasy.accounts.add') : t('fantasy.accounts.newItem') }}
+                <AccountPeriodPicker v-model:month="month" v-model:period="period" />
+                <Button aria-haspopup="dialog" @click="openAccountHistory">
+                    <template #icon><HistoryIcon class="zj-icon" /></template>{{ t('fantasy.accounts.historyButton') }}
+                </Button>
+                <Button variant="primary" :disabled="unavailable" aria-haspopup="dialog" @click="start('account')">
+                    <template #icon><PlusIcon class="zj-icon" /></template>{{ t('fantasy.accounts.add') }}
                 </Button>
             </template>
         </PageHeading>
@@ -484,6 +525,17 @@ function openAccountHistory() {
                 @retry="load"
                 @assign="assign"
             >
+                <template v-if="stock.length" #actions>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-haspopup="dialog"
+                        :disabled="unavailable"
+                        @click="inventoryOpen = true"
+                    >
+                        {{ t('fantasy.stock.manageItems') }}
+                    </Button>
+                </template>
                 <template #default="{ filtered, missing }">
                     <AccountShortcuts
                         :entries="filtered"
@@ -498,22 +550,54 @@ function openAccountHistory() {
                     />
                 </template>
             </AccountBook>
-            <p v-else-if="warning" role="alert">
-                {{ warning }} <Button size="sm" @click="load">{{ t('common.retry') }}</Button>
-            </p>
-            <p v-else-if="loading && !stock.length" role="status">{{ t('fantasy.accounts.loading') }}</p>
-            <WarehouseInventory
-                v-else
-                :items="stock"
-                :trades="account"
-                :market="market"
-                :market-error="marketError"
-                :roles="roles"
+            <WarehousePage
+                v-else-if="characters"
+                :title="title"
+                :store="characters"
+                :engine="engine"
+                :loading="loading"
+                :warning="warning"
                 :profiles="profiles"
+                :items="warehouse"
+                :trades="account"
+                @refresh="load"
+                @sell="sell"
                 @inspect="assign"
-                @trade="(row, direction) => start('account', row, direction)"
-                @adjust="(row) => start('stock', row)"
             />
+            <Dialog
+                v-if="mode === 'accounts'"
+                v-model:open="inventoryOpen"
+                :title="t('fantasy.stock.manageItems')"
+                size="lg"
+            >
+                <p v-if="inventoryError || warning" role="alert">
+                    {{ warning || t('fantasy.accounts.readError') }}
+                    <Button size="sm" @click="warning ? load() : loadInventory()">{{ t('common.retry') }}</Button>
+                </p>
+                <WarehouseInventory
+                    v-else-if="inventoryOpen"
+                    :items="stock"
+                    :trades="inventoryTrades"
+                    :market="market"
+                    :market-error="marketError"
+                    :roles="roles"
+                    :profiles="profiles"
+                    :inert="inventoryLoading || loading"
+                    :aria-busy="inventoryLoading || loading"
+                    @inspect="assign"
+                    @trade="(row, direction) => start('account', row, direction)"
+                    @adjust="(row) => start('stock', row)"
+                />
+                <template #footer>
+                    <Button
+                        variant="primary"
+                        :disabled="unavailable || inventoryLoading || inventoryError"
+                        @click="start('stock')"
+                    >
+                        <template #icon><PlusIcon class="zj-icon" /></template>{{ t('fantasy.accounts.newItem') }}
+                    </Button>
+                </template>
+            </Dialog>
 
             <Dialog
                 v-if="mode === 'accounts'"
@@ -569,7 +653,7 @@ function openAccountHistory() {
                                 required
                             />
                             <SelectField
-                                :disabled="!!original"
+                                :disabled="!!original || !!sale"
                                 v-model="form.direction"
                                 :label="t('fantasy.accounts.direction')"
                                 :options="directions"
@@ -598,15 +682,15 @@ function openAccountHistory() {
                                 v-model="form.name"
                                 :label="t('fantasy.accounts.project')"
                                 maxlength="80"
-                                :disabled="!!currentStock"
+                                :disabled="!!currentStock || !!sale"
                                 required
-                                :autofocus="!currentStock"
+                                :autofocus="!currentStock && !sale"
                             />
                             <TextField
                                 v-model="form.category"
                                 :label="t('fantasy.accounts.category')"
                                 maxlength="40"
-                                :disabled="!!currentStock"
+                                :disabled="!!currentStock || !!sale"
                                 required
                             />
                         </template>
@@ -644,7 +728,7 @@ function openAccountHistory() {
                                     :label="t('fantasy.accounts.gross')"
                                     :inputmode="form.currency === 'cny' ? 'decimal' : 'numeric'"
                                     required
-                                    :autofocus="!!currentStock"
+                                    :autofocus="!!currentStock || !!sale"
                                 />
                             </div>
                             <TextField
@@ -673,6 +757,7 @@ function openAccountHistory() {
                                 </div>
                             </details>
                             <SelectField
+                                v-if="!sale"
                                 :disabled="!!original"
                                 @update:model-value="
                                     (id) =>
@@ -730,6 +815,12 @@ function openAccountHistory() {
     gap: var(--zj-page-gap);
     min-width: 0;
     container: economy / inline-size;
+}
+.warehouse-page {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
 }
 .economy-actions p {
     color: var(--zj-status-success-ink);

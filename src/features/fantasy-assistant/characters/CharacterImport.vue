@@ -12,15 +12,17 @@ import { parseMetrics, screenshotText, type MetricImport } from './ocr/metric-im
 import { readPanel, type PanelResult } from './ocr/read-panel'
 
 const props = defineProps<{
-    draft: Pick<CharacterDraft, 'name' | 'school' | 'server' | 'gameId'>
+    draft?: Pick<CharacterDraft, 'name' | 'school' | 'server' | 'gameId'>
     engine?: OcrEngine
     disabled: boolean
     pets?: boolean
+    assetOnly?: 'equipment' | 'pets'
+    assetDraft?: object
 }>()
 const emit = defineEmits<{ apply: [data: MetricImport]; asset: [data: AssetImport] }>()
 const { file, busy, result, message, choose, recognize, cancel } = useScreenshotOcr(
     () => props.engine,
-    (response, image, engine) => readPanel(response, image, engine, props.draft.school),
+    (response, image, engine) => readPanel(response, image, engine, props.draft?.school ?? ''),
 )
 const open = ref(false)
 const text = ref('')
@@ -39,6 +41,7 @@ function readImage(image: File | null) {
 }
 
 function fill(input: string, pane?: string) {
+    if (!props.draft) return
     error.value = ''
     try {
         const data = parseMetrics(input, props.draft, pane)
@@ -52,7 +55,7 @@ function fill(input: string, pane?: string) {
 
 // 识别期间才监听草稿，避免迟到的结果覆盖手动修改。
 watch(
-    () => (busy.value ? props.draft : undefined),
+    () => (busy.value ? (props.assetDraft ?? props.draft) : undefined),
     (draft, previous) => {
         if (draft && previous) {
             cancel()
@@ -67,7 +70,11 @@ watch(result, (response: PanelResult | undefined) => {
     text.value = screenshotText(response.lines)
     unrecognized.value = response.unrecognized ?? []
     assetPanel.value = !!response.assetPanel
-    if (response.item) emit('asset', response.item)
+    if (props.assetOnly && response.item?.group !== props.assetOnly)
+        error.value = t(
+            props.assetOnly === 'equipment' ? 'fantasy.metrics.gearUnknown' : 'fantasy.metrics.assetUnknown',
+        )
+    else if (response.item) emit('asset', response.item)
     else if (response.assetPanel === 'equipment') error.value = t('fantasy.metrics.gearUnknown')
     else if (response.assetPanel) error.value = t('fantasy.metrics.assetUnknown')
     else fill(response.fields ?? text.value, response.pane)
@@ -99,7 +106,7 @@ defineExpose({ busy })
         <p v-if="unrecognized.length" role="status">
             {{ t('fantasy.metrics.unknownSkills', { levels: unrecognized.join('、') }) }}
         </p>
-        <Disclosure v-model:open="open" :summary="t('fantasy.metrics.ocr')">
+        <Disclosure v-if="!assetOnly" v-model:open="open" :summary="t('fantasy.metrics.ocr')">
             <TextareaField
                 v-model="text"
                 :label="t('fantasy.metrics.text')"

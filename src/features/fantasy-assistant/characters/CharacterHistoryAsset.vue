@@ -3,41 +3,78 @@ import { computed } from 'vue'
 
 import type { CharacterAsset } from '../../../contracts/characters'
 import { t } from '../../../localization'
+import { StarIcon } from '../../../ui/icons'
 import { assetSummary, type AssetGroup } from './assets'
 import { petDetails, petPreview } from './asset-readouts'
 import { assetIcon, petSkillIcon, portraitName } from './game-icons'
 import CharacterGearDetails from './CharacterGearDetails.vue'
 import CharacterIcon from './CharacterIcon.vue'
 
-const props = defineProps<{ group: AssetGroup; asset: CharacterAsset }>()
-const pet = computed(() => (props.group === 'pets' ? petPreview(petDetails(props.asset.details)) : undefined))
-const summary = computed(() =>
-    props.group === 'pets'
-        ? [
-              props.asset.portrait && (portraitName(props.asset.portrait) ?? t('fantasy.assets.unknown')),
-              props.asset.level != null && t('fantasy.roster.levelValue', { level: props.asset.level }),
-          ]
-              .filter(Boolean)
-              .join(' · ')
-        : assetSummary(props.asset),
-)
+const props = defineProps<{ group: AssetGroup; asset: CharacterAsset; compact?: boolean }>()
+const pet = computed(() => {
+    if (props.group !== 'pets') return
+    const preview = petPreview(petDetails(props.asset.details))
+    if (!props.compact) return { ...preview, stats: [], species: '' }
+    const fields = new Map(preview.other.filter((row) => row.value).map(({ label, value }) => [label, value]))
+    const stats = [
+        { label: t('fantasy.roster.shortLevel'), value: props.asset.level ?? fields.get('等级') },
+        { label: t('fantasy.assets.joinLevel'), value: fields.get('参战等级') },
+        { label: t('fantasy.assets.lifespan'), value: fields.get('寿命') },
+        { label: t('fantasy.assets.element'), value: fields.get('五行') },
+    ].filter((row) => row.value != null)
+    return {
+        columns: preview.columns,
+        stats,
+        species: fields.get('类型') ?? fields.get('种类'),
+        other: preview.other.filter(
+            ({ label }) => !['等级', '寿命', '五行', '参战等级', '类型', '种类', '经验', '当前经验'].includes(label),
+        ),
+    }
+})
+const summary = computed(() => {
+    if (!pet.value) return assetSummary(props.asset)
+    const { portrait, level, name } = props.asset
+    const species = (portrait && portraitName(portrait)) || pet.value.species
+    if (props.compact) return species === name ? '' : species
+    return [
+        species || (portrait && t('fantasy.assets.unknown')),
+        level != null && t('fantasy.roster.levelValue', { level }),
+    ]
+        .filter(Boolean)
+        .join(' · ')
+})
 const image = computed(() => assetIcon(props.group, props.asset))
 </script>
 
 <template>
-    <div class="history-asset">
-        <div class="identity">
-            <CharacterIcon :src="image" :fallback="Array.from(asset.name)[0]" width="36" height="36" />
-            <div>
-                <span>{{ asset.name }}</span>
-                <small v-if="summary">{{ summary }}</small>
+    <div class="history-asset" :class="{ 'warehouse-pet': pet && compact }">
+        <div class="asset-head">
+            <div class="identity">
+                <CharacterIcon :src="image" :fallback="Array.from(asset.name)[0]" width="36" height="36" />
+                <div>
+                    <span>{{ asset.name }}</span>
+                    <small v-if="summary">{{ summary }}</small>
+                </div>
             </div>
+            <dl v-if="pet?.stats.length" class="pet-status">
+                <div v-for="row in pet.stats" :key="row.label">
+                    <dt>{{ row.label }}</dt>
+                    <dd>{{ row.value }}</dd>
+                </div>
+            </dl>
         </div>
         <CharacterGearDetails v-if="group === 'equipment' && asset.details" :asset="asset" hide-heading />
         <template v-if="pet">
             <div v-if="asset.skills?.length" class="skills">
                 <span v-for="(name, index) in asset.skills" :key="index">
-                    <CharacterIcon :src="petSkillIcon(name)" fallback="" width="20" height="20" />{{ name }}
+                    <StarIcon v-if="compact && !petSkillIcon(name)" class="skill-fallback" aria-hidden="true" />
+                    <CharacterIcon
+                        v-else
+                        :src="petSkillIcon(name)"
+                        fallback=""
+                        :width="compact ? 30 : 20"
+                        :height="compact ? 30 : 20"
+                    />{{ name }}
                 </span>
             </div>
             <div v-if="pet.columns.length" class="pet-columns">
@@ -110,12 +147,82 @@ p {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
     gap: 6px;
 }
-.pet-columns > div {
+.pet-columns > div,
+.warehouse-pet .asset-head {
     padding: 8px;
     border-radius: var(--zj-radius);
     background: var(--zj-panel-quiet-background);
 }
-dl {
+.warehouse-pet .asset-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-inline: 10px 6px;
+    overflow-wrap: anywhere;
+}
+.warehouse-pet .identity {
+    flex: 1 1 140px;
+    min-width: 0;
+}
+.warehouse-pet .identity :deep(img),
+.warehouse-pet .identity > :deep(span) {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--zj-control-radius-inner);
+    color: var(--zj-focus);
+    background: var(--zj-row-hover);
+}
+.warehouse-pet .skills {
+    gap: 8px 16px;
+    padding-inline: 2px;
+}
+.warehouse-pet .skills > span {
+    flex-wrap: nowrap;
+    gap: 7px;
+    font-size: var(--zj-text-control);
+    overflow-wrap: anywhere;
+}
+.warehouse-pet .skills :deep(img),
+.skill-fallback {
+    flex: none;
+    border-radius: 6px;
+}
+.skill-fallback {
+    width: 30px;
+    height: 30px;
+    padding: 6px;
+    color: var(--zj-focus);
+    background: var(--zj-panel-quiet-background);
+}
+.pet-status {
+    display: flex;
+    min-width: 0;
+    margin: 0;
+}
+.pet-status > div {
+    display: grid;
+    width: 4.4rem;
+    min-width: min-content;
+    gap: 3px;
+    justify-items: center;
+    padding-inline: 4px;
+    border-inline-start: 1px solid var(--zj-border);
+}
+.pet-status dt {
+    white-space: nowrap;
+    color: var(--zj-muted);
+    font-size: var(--zj-text-caption);
+}
+.pet-status dd {
+    color: var(--zj-ink);
+    font-size: var(--zj-text-section);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+.pet-columns dl {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, auto);
     gap: 6px;

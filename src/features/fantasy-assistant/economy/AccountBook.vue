@@ -156,6 +156,7 @@ watch([filters, groupsOpen, () => props.period], () => list.value?.scrollTo({ to
                 <Button size="sm" variant="ghost" :disabled="busy || !!warning" @click="analysis = true">{{
                     t('fantasy.biz.analysis')
                 }}</Button>
+                <slot name="actions" />
                 <small v-if="filters.date">{{ filters.date }}</small>
                 <Button v-if="hasFilters" size="sm" variant="ghost" @click="Object.assign(filters, emptyFilters())">{{
                     t('fantasy.ledger.clear')

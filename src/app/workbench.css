@@ -126,13 +126,15 @@ body {
 .workspace-page:focus {
     outline: none;
 }
-.shell-main:has(:is(.project-todos-page, .plans-page, .notes-page, .workbench-dashboard, .character-page)),
+.shell-main:has(
+    :is(.project-todos-page, .plans-page, .notes-page, .workbench-dashboard, .character-page, .warehouse-page)
+),
 .workspace-page:has(
     > .workspace-page-content
-        > :is(.project-todos-page, .plans-page, .notes-page, .workbench-dashboard, .character-page)
+        > :is(.project-todos-page, .plans-page, .notes-page, .workbench-dashboard, .character-page, .warehouse-page)
 ),
 .workspace-page-content:has(
-    > :is(.project-todos-page, .plans-page, .notes-page, .workbench-dashboard, .character-page)
+    > :is(.project-todos-page, .plans-page, .notes-page, .workbench-dashboard, .character-page, .warehouse-page)
 ) {
     display: flex;
     flex-direction: column;
@@ -140,10 +142,10 @@ body {
 }
 .workspace-page:has(
     > .workspace-page-content
-        > :is(.project-todos-page, .plans-page, .notes-page, .workbench-dashboard, .character-page)
+        > :is(.project-todos-page, .plans-page, .notes-page, .workbench-dashboard, .character-page, .warehouse-page)
 ),
 .workspace-page-content:has(
-    > :is(.project-todos-page, .plans-page, .notes-page, .workbench-dashboard, .character-page)
+    > :is(.project-todos-page, .plans-page, .notes-page, .workbench-dashboard, .character-page, .warehouse-page)
 ) {
     flex: 1;
 }

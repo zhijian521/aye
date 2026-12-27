@@ -844,9 +844,10 @@ test('pet hover groups mixed attributes, points and aptitudes into ordered colum
         '耐力：106',
         '加点：[{"label":"体质","value":"325"},{"label":"力量","value":"475"}]',
         '寿命：120',
-        '魔法：1200',
+        '属性：[{"label":"魔法","value":"810 ／ 1200"},{"label":"忠诚度","value":"95"}]',
         '资质：[{"label":"速度","value":"1255"}]',
-        '气血：1600/3900',
+        '气血：1600',
+        '气血上限：3900',
         '成长：1.254',
         '潜能：0',
         '备注：任务宠',
@@ -900,7 +901,7 @@ test('pet hover groups mixed attributes, points and aptitudes into ordered colum
     }
 })
 
-test('profile hides unrecorded assists, shows maximum pet HP and groups equipment on hover and focus', async ({
+test('profile hides unrecorded assists, shows maximum pet HP and MP and groups equipment on hover and focus', async ({
     page,
 }) => {
     await mockCharacters(page, [
@@ -919,7 +920,7 @@ test('profile hides unrecorded assists, shows maximum pet HP and groups equipmen
                         name: '青鸟',
                         level: 110,
                         skills: ['必杀', '连击'],
-                        details: '气血：1200/2500/3500\n魔法：150/300\n成长：1.253',
+                        details: '气血：1200/2500/3500\n魔法：150/300\n忠诚：89\n成长：1.253',
                     },
                 ],
                 equipment: [
@@ -976,7 +977,7 @@ test('profile hides unrecorded assists, shows maximum pet HP and groups equipmen
     await expect(petPreview).toContainText('110 级')
     await expect(petPreview.getByRole('listitem')).toHaveText(['必杀', '连击'])
     await expect(petPreview.locator('dt')).toHaveText(['气血', '魔法', '成长'])
-    await expect(petPreview.locator('dd').first()).toHaveText('3500')
+    await expect(petPreview.locator('dd')).toHaveText(['3500', '300', '1.253'])
     await page.mouse.move(0, 0)
     await expect(petPreview).toBeHidden()
     await page.keyboard.press('Tab')
@@ -989,7 +990,10 @@ test('profile hides unrecorded assists, shows maximum pet HP and groups equipmen
     const dialog = page.getByRole('dialog', { name: /修改角色 ·/ })
     await expect(dialog.getByLabel('召唤兽名称 1')).toBeFocused()
     await expect(dialog.getByLabel('气血', { exact: true })).toHaveValue('3500')
-    await expect(dialog.getByLabel('魔法', { exact: true })).toHaveValue('150/300')
+    await expect(dialog.getByLabel('魔法', { exact: true })).toHaveValue('300')
+    await expect(dialog.getByLabel('忠诚')).toHaveCount(0)
+    await dialog.getByText('更多信息', { exact: true }).click()
+    await expect(dialog.getByLabel('召唤兽详情 1')).toHaveValue(/魔法：150\/300\n忠诚：89/)
     await dialog.press('Escape')
     await expect(pet).toBeFocused()
     await section.getByRole('tab', { name: '装备' }).click()

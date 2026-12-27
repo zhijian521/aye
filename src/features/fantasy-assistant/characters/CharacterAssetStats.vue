@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { t } from '../../../localization'
-import { petHealth, petStatGroups } from './asset-readouts'
+import { petStatGroups, petStatValue } from './asset-readouts'
 import type { AssetFields } from './asset-fields'
 
 const props = defineProps<{ details: AssetFields }>()
@@ -9,9 +9,10 @@ const groups = petStatGroups.map((group) => ({
     fields: 'editorExtra' in group ? [...group.fields, ...group.editorExtra] : group.fields,
 }))
 
-function value(label: string) {
-    const text = props.details.value(label)
-    return label === '气血' ? petHealth(text) : text
+function fieldLabel(label: string) {
+    if (label !== '气血' && label !== '魔法') return label
+    const limit = label + '上限'
+    return props.details.fields.value.some((field) => field.label === limit) ? limit : label
 }
 </script>
 
@@ -25,8 +26,8 @@ function value(label: string) {
                     <input
                         class="zj-field-control"
                         :aria-label="label"
-                        :value="value(label)"
-                        @input="details.set(label, ($event.target as HTMLInputElement).value)"
+                        :value="petStatValue(label, details.value(fieldLabel(label)))"
+                        @input="details.set(fieldLabel(label), ($event.target as HTMLInputElement).value)"
                     />
                 </label>
             </div>

@@ -1,0 +1,56 @@
+/* 角色档案与仓库入仓共用的左右栏，左侧录入，右侧核对。 */
+.asset-editor.is-lg {
+    --_dialog-width: 50rem;
+}
+.asset-editor > :deep(.zj-dialog-frame) {
+    block-size: min(740px, calc(100dvh - 34px));
+}
+.asset-editor > :deep(.zj-dialog-frame > .zj-dialog-body) {
+    flex: 1;
+}
+.asset-editor > :deep(.zj-dialog-frame > .zj-dialog-header),
+.asset-editor > :deep(.zj-dialog-frame > .zj-dialog-footer) {
+    padding-block: 11px;
+    align-items: center;
+}
+.asset-editor > :deep(.zj-dialog-frame > .zj-dialog-header .zj-dialog-close) {
+    border-radius: 50%;
+    box-shadow: var(--zj-button-secondary-shadow);
+}
+.asset-editor > :deep(.zj-dialog-frame > .zj-dialog-header .zj-dialog-title) {
+    font-size: var(--zj-text-body, 14px);
+}
+.asset-editor form {
+    block-size: 100%;
+}
+.asset-columns,
+.editor-tabs :deep([role='tabpanel']) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr);
+    gap: 16px;
+}
+.capture-column {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    gap: 12px;
+    overflow: auto;
+    padding: 2px;
+}
+.capture-column,
+.draft-card {
+    overscroll-behavior: contain;
+}
+.draft-card {
+    --zj-panel-radius: 22px;
+    container: draft / inline-size;
+}
+.asset-panel {
+    --zj-panel-padding: 0;
+    min-block-size: 0;
+    overflow: hidden;
+}
+.editor-actions :deep(.zj-button) {
+    border-radius: 99px;
+}

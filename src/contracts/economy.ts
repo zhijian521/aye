@@ -1,4 +1,5 @@
 import type { EarningsEntry, PointCardMonth, RoleLink } from './earnings'
+import type { WarehouseItem } from './characters'
 
 export interface AccountSources {
     entries: EarningsEntry[]
@@ -28,6 +29,7 @@ export interface AccountEntry extends Fact {
     channel: string
     note: string
     stock?: { id: string; quantity: number }
+    warehouse?: WarehouseItem
 }
 
 export interface PricePoint extends Fact {

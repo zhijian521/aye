@@ -20,6 +20,11 @@ pub(super) fn validate_entry(entry: &AccountEntry) -> Result<()> {
         || entry.stock.as_ref().is_some_and(|trade| {
             !crate::earnings::valid_id(&trade.id) || !(1..=MAX_STOCK).contains(&trade.quantity)
         })
+        || entry.warehouse.as_ref().is_some_and(|item| {
+            entry.stock.is_some()
+                || entry.direction != Direction::Income
+                || !item.matches_sale(&entry.name, &entry.category)
+        })
     {
         return Err(EconomyError::InvalidInput);
     }
@@ -76,6 +81,15 @@ pub(super) fn record(
         )?;
         tx.commit()?;
         return Ok(());
+    }
+    if let Some(item) = &entry.warehouse {
+        if tx.execute(
+            "UPDATE roster.warehouse_assets SET payload=NULL WHERE id=?1 AND payload=?2",
+            params![item.id, encode(item)?],
+        )? != 1
+        {
+            return Err(EconomyError::Conflict);
+        }
     }
     if let Some(trade) = &entry.stock {
         let delta = match entry.direction {
@@ -172,6 +186,7 @@ pub(super) fn correct_account(
         || entry.character_id != previous.character_id
         || previous.revision.checked_add(1) != Some(entry.revision)
         || entry.direction != previous.direction
+        || entry.warehouse != previous.warehouse
         || entry.stock.as_ref().map(|s| &s.id) != previous.stock.as_ref().map(|s| &s.id)
         || (entry.stock.is_some()
             && (entry.name != previous.name || entry.category != previous.category))
@@ -198,6 +213,16 @@ pub(super) fn correct_account(
         snapshot.revision = entry.revision;
         if entry != snapshot {
             return Err(EconomyError::InvalidInput);
+        }
+        if let Some(item) = &entry.warehouse {
+            let restored = item.next_revision().ok_or(EconomyError::InvalidInput)?;
+            if tx.execute(
+                "UPDATE roster.warehouse_assets SET payload=?2 WHERE id=?1 AND payload IS NULL",
+                params![item.id, encode(&restored)?],
+            )? != 1
+            {
+                return Err(EconomyError::Conflict);
+            }
         }
     }
     if let (Some(old), Some(new)) = (&current.stock, &entry.stock) {

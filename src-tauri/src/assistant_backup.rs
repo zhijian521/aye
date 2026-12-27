@@ -46,6 +46,8 @@ struct Snapshot {
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     stock_owners: HashMap<String, String>,
     stock_changes: Vec<PayloadRow>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    warehouse: Vec<PayloadRow>,
 }
 
 fn rows<T>(
@@ -145,6 +147,11 @@ fn snapshot(db: &Connection) -> Result<Snapshot> {
         stock_changes: rows(
             db,
             "SELECT id, payload FROM economy.stock_changes ORDER BY rowid",
+            paired,
+        )?,
+        warehouse: rows(
+            db,
+            "SELECT id,payload FROM warehouse_assets WHERE payload IS NOT NULL ORDER BY rowid",
             paired,
         )?,
     })
@@ -264,7 +271,7 @@ fn restore_market(db: &mut Connection, data: MarketSnapshot) -> Result<()> {
 
 fn clear_records(tx: &rusqlite::Transaction<'_>) -> Result<()> {
     tx.execute_batch(
-        "DELETE FROM goal_adjustments; DELETE FROM goals;
+        "DELETE FROM goal_adjustments; DELETE FROM goals; DELETE FROM warehouse_assets;
         DELETE FROM character_history; DELETE FROM character_profiles;
         DELETE FROM economy.account_entries;
         DELETE FROM economy.stock_changes; DELETE FROM economy.stock;",
@@ -306,6 +313,24 @@ fn restore(db: &mut Connection, data: Snapshot) -> Result<()> {
             insert(&tx, sql, params![first, second, payload])?;
         }
     }
+    for (id, payload) in data.warehouse {
+        let item: characters::warehouse::Item =
+            serde_json::from_str(&payload).map_err(|_| BackupError::InvalidBackup)?;
+        if !item.valid() || item.id != id {
+            return Err(BackupError::InvalidBackup);
+        }
+        insert(
+            &tx,
+            "INSERT INTO warehouse_assets(id,payload) VALUES(?1,?2)",
+            params![
+                id,
+                serde_json::to_string(&item).map_err(|_| BackupError::InvalidBackup)?
+            ],
+        )?;
+    }
+    // 已售物品只存成交快照。重建其保留编号，拒绝重复出售或同一件仍在仓的备份。
+    insert(&tx, "INSERT INTO warehouse_assets(id) SELECT payload ->> '$.warehouse.id' FROM economy.account_entries
+        WHERE json_type(payload,'$.warehouse')='object' AND coalesce(payload ->> 'voided',0)=0", [])?;
     replace_market(&tx, data.prices, data.market_items)?;
     for (id, name, category, quantity) in data.stock {
         insert(
@@ -455,6 +480,48 @@ pub async fn clear_assistant_data(app: AppHandle, scope: ClearScope, before: Str
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn warehouse_backup_preserves_available_and_sold_and_rejects_double_ownership() {
+        let dir = std::env::temp_dir().join(format!("aye-warehouse-backup-{}", std::process::id()));
+        let mut db = open(&dir, true).unwrap();
+        let mut data = sample(&db);
+        let piece = |id: &str| json!({"id":id,"revision":1,"group":"equipment","server":"大雁塔","asset":{"name":"芙蓉戒","slot":"ring","details":"精炼：3"}});
+        data.warehouse
+            .push(("idle".into(), piece("idle").to_string()));
+        data.entries.push(("sale".into(),"2026-12-27".into(),json!({
+            "id":"sale","day":"2026-12-27","name":"芙蓉戒","category":"装备交易","currency":"cny","direction":"income",
+            "amount":10000,"fee":500,"channel":"藏宝阁","note":"","warehouse":piece("sold")
+        }).to_string()));
+        restore(&mut db, data).unwrap();
+        let mut next = snapshot(&db).unwrap();
+        assert_eq!(next.warehouse.len(), 1);
+        let full = serde_json::to_string(&next).unwrap();
+        next.warehouse
+            .push(("sold".into(), piece("sold").to_string()));
+        assert_eq!(restore(&mut db, next), Err(BackupError::InvalidBackup));
+        assert_eq!(
+            full,
+            serde_json::to_string(&snapshot(&db).unwrap()).unwrap()
+        );
+        clear(&mut db, ClearScope::All, &full).unwrap();
+        assert!(snapshot(&db).unwrap().warehouse.is_empty());
+        restore(&mut db, serde_json::from_str(&full).unwrap()).unwrap();
+        assert_eq!(
+            db.query_row(
+                "SELECT count(*) FROM warehouse_assets WHERE payload IS NULL AND id='sold'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+            1
+        );
+        drop(db);
+        for file in ["characters.sqlite3", "economy.sqlite3", "earnings.sqlite3"] {
+            fs::remove_file(dir.join(file)).unwrap();
+        }
+        fs::remove_dir(dir).unwrap();
+    }
 
     fn sample(db: &Connection) -> Snapshot {
         let mut data = snapshot(db).unwrap();

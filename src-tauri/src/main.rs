@@ -146,6 +146,8 @@ fn application_builder() -> tauri::Builder<tauri::Wry> {
             assistant_backup::restore_assistant_backup,
             assistant_backup::clear_assistant_data,
             characters::list_characters,
+            characters::warehouse::list_warehouse_assets,
+            characters::warehouse::change_warehouse_assets,
             characters::list_character_history,
             characters::save_character,
             characters::remove_character,

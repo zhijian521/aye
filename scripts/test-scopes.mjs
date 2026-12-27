@@ -170,7 +170,15 @@ const rules = [
     ],
     [
         /^src\/features\/fantasy-assistant\/characters\/(?:Character(?:History|HistoryAsset|GearDetails)\.vue|(?:growth-history|gear-properties|asset-readouts|game-icons)\.ts)$/,
-        ['web:fantasy.characters', 'web:fantasy.goals', 'web:fantasy.overview'],
+        ['web:fantasy.characters', 'web:fantasy.economy', 'web:fantasy.goals', 'web:fantasy.overview'],
+    ],
+    [
+        /^src\/features\/fantasy-assistant\/(?:economy\/Warehouse(?:Editor|Page)\.vue|characters\/(?:Character(?:AssetEditor|AssetStats|Import|StockPicker)\.vue|asset-editor\.css|(?:assets|character-form)\.ts))$/,
+        ['web:fantasy.characters', 'web:fantasy.economy', 'web:fantasy.ocr'],
+    ],
+    [
+        /^src-tauri\/src\/characters\/warehouse\.rs$/,
+        ['web:fantasy.characters', 'web:fantasy.economy', 'web:fantasy.backup', 'web:fantasy.overview', 'windows'],
     ],
     [
         /^src\/features\/fantasy-assistant\/(?:economy\/money|goals\/progress)\.ts$/,

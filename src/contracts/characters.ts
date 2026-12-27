@@ -22,6 +22,20 @@ export interface CharacterAsset {
     portrait?: string
 }
 
+export interface WarehouseItem {
+    id: string
+    revision: number
+    server: string
+    group: 'equipment' | 'pets'
+    asset: CharacterAsset
+}
+
+type Position = { group: WarehouseItem['group']; index: number }
+export interface WarehouseTransfers {
+    take: (Pick<WarehouseItem, 'id' | 'revision'> & { target: Position })[]
+    put: Position[]
+}
+
 export interface CharacterDraft {
     id: string
     name: string
@@ -44,6 +58,8 @@ export interface CharacterProfile {
 export interface CharacterStore {
     list(): Promise<CharacterProfile[]>
     history(id: string): Promise<CharacterProfile[]>
-    save(draft: CharacterDraft, expectedRevision: number): Promise<CharacterProfile>
+    save(draft: CharacterDraft, expectedRevision: number, transfers?: WarehouseTransfers): Promise<CharacterProfile>
+    listWarehouse(): Promise<WarehouseItem[]>
+    changeWarehouse(items: WarehouseItem[], remove: boolean): Promise<void>
     remove(id: string, expectedRevision: number): Promise<void>
 }

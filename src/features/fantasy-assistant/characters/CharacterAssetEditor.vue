@@ -16,13 +16,20 @@ import {
     equipmentIcon,
     gearOptions,
     gearSlots,
-    petIcon,
+    assetIcon,
     petSkillIcon,
     portraitName,
     portraitOptions,
 } from './game-icons'
 
-const props = defineProps<{ row: EditableAsset; group: AssetGroup; n: number; disabled: boolean; occupied: string[] }>()
+const props = defineProps<{
+    row: EditableAsset
+    group: AssetGroup
+    n: number
+    disabled: boolean
+    occupied: string[]
+    standalone?: boolean
+}>()
 const emit = defineEmits<{ remove: [] }>()
 const pet = computed(() => props.group === 'pets')
 const details = useAssetFields(() => props.row)
@@ -37,7 +44,11 @@ const actions = computed(() =>
             section.options.length > 0,
     ),
 )
-const icon = computed(() => (pet.value ? petIcon(props.row) : slot.value && equipmentIcon(slot.value, props.row)))
+const icon = computed(() =>
+    pet.value
+        ? assetIcon('pets', { name: props.row.name, portrait: props.row.portrait, details: '' })
+        : slot.value && equipmentIcon(slot.value, props.row),
+)
 const parts = computed(() =>
     gearSlots
         .filter((s) => s.id === props.row.slot || !props.occupied.includes(s.id))
@@ -141,6 +152,7 @@ function choose(name: string, level?: number) {
                     <div class="name-row">
                         <input
                             v-model="row.name"
+                            :autofocus="standalone"
                             class="zj-field-control asset-name"
                             maxlength="60"
                             required
@@ -148,6 +160,7 @@ function choose(name: string, level?: number) {
                             :aria-label="t('fantasy.assets.name', { label, n })"
                         />
                         <Button
+                            v-if="!standalone"
                             size="sm"
                             :aria-label="t('fantasy.assets.remove', { label, n })"
                             @click="emit('remove')"
@@ -269,8 +282,9 @@ function choose(name: string, level?: number) {
                     truncate
                 />
                 <SelectField
-                    v-else-if="slot"
+                    v-else-if="slot && !standalone"
                     v-model="row.slot"
+                    :disabled="!!row.warehouse"
                     :label="t('fantasy.assets.part', { n })"
                     :options="parts"
                     @update:model-value="query = ''"

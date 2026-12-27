@@ -55,6 +55,8 @@ fn main() {
             "restore_assistant_backup",
             "clear_assistant_data",
             "list_characters",
+            "list_warehouse_assets",
+            "change_warehouse_assets",
             "list_character_history",
             "save_character",
             "remove_character",

@@ -49,6 +49,7 @@ function parseDesktop(desktop: unknown, version: unknown) {
         (version !== 3 && version !== 4) ||
         desktop.version !== version ||
         (version === 3 && 'ledger' in desktop) ||
+        ('warehouse' in desktop && !Array.isArray(desktop.warehouse)) ||
         !collections.every((key) => Array.isArray(desktop[key]))
     ) {
         throw new Error('invalid-backup')

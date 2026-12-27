@@ -16,7 +16,8 @@
 | `name / server / school / level / guild` | `draft` 同名字段 | 角色库保存。等级 `null` 表示未录入。帮派可选，最多 60 字。同名时展示区服，仍重名时附档案编号。 |
 | `characters/roster.ts` 的 `gameId` | `draft.gameId` 可选字符串 | [角色名册](fantasy.md#角色名册)支持绑定与解绑。去两端空白及前导零后保留 1–20 位数字。空输入解除绑定，全零和非法值提示修正。旧草稿与历史缺字段时仍能读取。 |
 | `attrGroups / experience / skills / assists / trainings` | `metrics[]` 以 `group + name` 唯一区分，另有 `level` | [A04 六组指标](fantasy.md#属性修炼与技能)区分缺项和 0。人物经验使用属性组的同名字段。修炼只录等级，非整数和无法完整表示的资源区间不自动填入。 |
-| `gear / gearMeta / pets / growthHistory / updatedAt` | `equipment[] / pets[]`、`character_history`、`revision / savedAt` | [装备、召唤兽与成长记录](fantasy.md#装备召唤兽与成长记录)沿用版本快照，差异从选中的两个版本即时计算。从仓库选物只带入草稿，同名装备不自动合并。 |
+| `gear / gearMeta / pets / growthHistory / updatedAt` | `equipment[] / pets[]`、`character_history`、`revision / savedAt` | [装备、召唤兽与成长记录](fantasy.md#装备召唤兽与成长记录)沿用版本快照，差异从选中的两个版本即时计算。仓库选择先写草稿，保存角色时移交。 |
+| `warehouse/warehouse-store.ts` | `warehouse_assets`、`account_entries.payload.warehouse` | [仓库](fantasy.md#仓库)按编号区分同名资产。在库校验版本，穿戴取自当前档案，已售出读取交易快照。卸下生成新的在库编号。 |
 | `goals/goals.ts` 的 `members[].id / items[].characterId / tracking` | `goals.draft` 的 `memberIds / items[].characterId / metric` | 始终引用档案 ID。无指标表示等级。角色名和服务器随档案更新。缺失档案保留引用并显示不可用。 |
 | `money / gear / manual` 的 `logs[].delta` | `manual` 的 `goal_adjustments` 和 `deltaHundredths` | [手工记录](fantasy.md#养成目标)按百分之一单位存整数。可选的 `category` 区分 `money` 与 `gear`，`occurredOn` 保存本地日期。旧数据两者均可缺省。改名和重新关联点卡都不修改记录。 |
 | `income/online.ts` 的 `characterId / roster` | `point_card_roles.id` 与 `point_card_sessions.role_id` | **点卡角色 ID** 继续标识账本内的角色。原项目可带多开名单，Aye 按每个角色分别保存时段。活动时段按 `seconds IS NULL` 判断。 |
@@ -59,10 +60,10 @@ CREATE TABLE point_card_role_links (
 | 对比项 | 保留三库，已采用 | 合并为 `fantasy.sqlite3` |
 | --- | --- | --- |
 | 写入一致性 | 每项业务有明确的写入库。跨库读取后复核，派生数据需要对账 | 同库外键、单事务覆盖多模块写入，仍需区分来源与历史快照 |
-| 升级 | 角色库 v2 继续存 JSON 草稿，收益库 v5 追加关联表升级至 v6，经营库 v1 保持不变 | 需复制三个库并校验角色、历史、时段、金额、库存与版本，再切换读写入口 |
+| 升级 | 角色库 v3 新增装备与召唤兽仓库，v4 在角色当前版本记录最近一次仓库移交。收益库 v8、经营库 v3 各自迁移，沿用档案 JSON 草稿 | 需复制三个库并校验角色、历史、时段、金额、库存与版本，再切换读写入口 |
 | 备份与回退 | 保留两套备份边界，局部恢复后检查引用。升级前保留一致快照，回退时配套恢复旧版本和旧数据 | 可统一快照，但仍要兼容旧备份，切换后产生的新流水也需要回退方案 |
 
-当前角色关联只写一库，[库存交易](../../src-tauri/src/economy.rs)已经在经营库事务中更新库存和流水。第一批合库会扩大改动范围。库存移交只修改经营库，角色从仓库选物只填草稿。
+角色关联只写收益库，普通物品盘点和交易只写经营库。[装备与召唤兽](../../src-tauri/src/characters/warehouse.rs)随角色保存一起取出和退回。登记卖出或撤销时，[经营流水](../../src-tauri/src/economy/ledger.rs)挂载角色库，在同一事务内核对整件快照和库存。
 
 下表记录角色关联、[自动记账和库存交易](fantasy.md#综合收支)的对账规则。
 

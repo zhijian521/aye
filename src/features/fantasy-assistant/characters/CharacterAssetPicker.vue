@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 
 import type { EconomyStore } from '../../../contracts/economy'
+import type { CharacterStore } from '../../../contracts/characters'
 import { t } from '../../../localization'
 import { Button, vTooltip } from '../../../ui'
 import { ArchiveIcon, PlusIcon } from '../../../ui/icons'
@@ -19,6 +20,7 @@ const props = defineProps<{
     selected: number
     disabled: boolean
     listStock?: EconomyStore['listStock']
+    listWarehouse: CharacterStore['listWarehouse']
 }>()
 const emit = defineEmits<{ add: [slot?: string]; select: [index: number]; import: [item: AssetImport] }>()
 const stockOpen = ref(false)
@@ -99,6 +101,8 @@ const cells = computed(() => {
             v-if="stockOpen && listStock"
             :group="group"
             :list-stock="listStock"
+            :list-warehouse="listWarehouse"
+            :excluded="rows.map((row) => row.warehouse?.id)"
             :slot="rows[selected]?.slot"
             @close="stockOpen = false"
             @choose="emit('import', $event)"

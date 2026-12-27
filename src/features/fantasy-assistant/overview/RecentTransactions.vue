@@ -29,12 +29,12 @@ const cards = computed(() =>
         const group: AssetGroup | undefined =
             category.key === 'gear' ? 'equipment' : category.key === 'pet' ? 'pets' : undefined
         const owner = props.roster.find((row) => row.id === entry.characterId)
-        // 流水没有资产 ID。只展示唯一的同名档案，指定了角色时绝不借用其他角色的属性。
+        // 仓库卖出优先使用成交快照。普通流水只能预览唯一的同名档案。
         const candidates = entry.characterId ? (owner ? [owner] : []) : props.roster
         const matches = group
             ? candidates.flatMap((row) => row[group] ?? []).filter((asset) => asset.name.trim() === entry.name.trim())
             : []
-        const asset = matches.length === 1 ? matches[0] : undefined
+        const asset = entry.warehouse?.asset ?? (matches.length === 1 ? matches[0] : undefined)
         const image =
             (group && asset ? assetIcon(group, asset) : undefined) ?? marketIcon(entry.name)?.image ?? category.icon
         const amount =

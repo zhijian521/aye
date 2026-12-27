@@ -833,6 +833,20 @@ test('the six levels reflect actual files, deployment risks and additive task ch
 
 test('direct scenario selection, consumers and the parent suite stay reachable', () => {
     for (const file of [
+        'economy/WarehousePage.vue',
+        'economy/WarehouseEditor.vue',
+        'characters/CharacterAssetEditor.vue',
+        'characters/CharacterAssetStats.vue',
+        'characters/asset-editor.css',
+    ]) {
+        assert.deepEqual(selectChecks(['src/features/fantasy-assistant/' + file]).web, [
+            'fantasy.characters',
+            'fantasy.economy',
+            'fantasy.ocr',
+        ])
+    }
+    assert.ok(selectChecks(['src-tauri/src/characters/warehouse.rs']).windows)
+    for (const file of [
         'CharacterHistory.vue',
         'CharacterHistoryAsset.vue',
         'CharacterGearDetails.vue',
@@ -843,7 +857,7 @@ test('direct scenario selection, consumers and the parent suite stay reachable',
     ]) {
         assert.deepEqual(
             selectChecks(['src/features/fantasy-assistant/characters/' + file]).web,
-            ['fantasy.characters', 'fantasy.goals', 'fantasy.overview'],
+            ['fantasy.characters', 'fantasy.economy', 'fantasy.goals', 'fantasy.overview'],
             file,
         )
     }

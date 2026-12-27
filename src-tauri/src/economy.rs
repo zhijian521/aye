@@ -70,6 +70,8 @@ pub struct AccountEntry {
     note: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stock: Option<Trade>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    warehouse: Option<crate::characters::warehouse::Item>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     voided: bool,
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -197,7 +199,7 @@ pub async fn list_account_entries(
 ) -> Result<Vec<AccountEntry>> {
     with_db(app, move |db| {
         if stock_history == Some(true) {
-            return payloads(db, "SELECT payload FROM account_entries WHERE json_type(payload,'$.stock')='object' ORDER BY day DESC, rowid DESC", []);
+            return payloads(db, "SELECT payload FROM account_entries WHERE json_type(payload,'$.stock')='object' OR json_type(payload,'$.warehouse')='object' ORDER BY day DESC, rowid DESC", []);
         }
         account_entries(db, &month, period.unwrap_or_default())
     })
@@ -209,7 +211,13 @@ pub async fn correct_account_entry(
     previous: AccountEntry,
     entry: AccountEntry,
 ) -> Result<()> {
-    with_db(app, move |db| correct_account(db, previous, entry)).await
+    with_db(app, move |db| {
+        if previous.warehouse.is_some() && entry.voided {
+            attach_roster(db)?;
+        }
+        correct_account(db, previous, entry)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -219,7 +227,7 @@ pub async fn record_account_entry(
     previous: Option<AccountEntry>,
 ) -> Result<()> {
     with_db(app, move |db| {
-        if entry.character_id.is_some() {
+        if entry.character_id.is_some() || entry.warehouse.is_some() {
             attach_roster(db)?;
         }
         record(db, &entry, previous)

@@ -1345,6 +1345,7 @@ export function createWorkspacePages({
                         key: selection,
                         mode: selection,
                         title: label,
+                        engine: desktop && selection === 'warehouse' ? desktopOcr : undefined,
                         store: desktop ? desktopEconomy : undefined,
                         characters: desktop ? desktopCharacterStore : undefined,
                     })

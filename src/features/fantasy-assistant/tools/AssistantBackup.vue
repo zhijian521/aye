@@ -49,7 +49,7 @@ const counts = computed(() => {
         roles: count('profiles'),
         goals: count('goals'),
         trades: count('entries'),
-        stock: count('stock'),
+        stock: count('stock') + count('warehouse'),
     })
 })
 const ready = computed(() => (market ? !!prices.value : !!prepared.value && !blocked.value))

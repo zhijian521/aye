@@ -97,6 +97,7 @@ fn update(db: &mut Connection, goal_id: &str, updates: Vec<GrowthUpdate>) -> Res
             draft,
             update.expected_revision,
             Some(current),
+            None,
         )?);
     }
     tx.commit()?;

@@ -758,7 +758,7 @@ mod tests {
         for id in ["p1", "p2", "p3"] {
             let draft = serde_json::json!({"id":id,"name":"青禾","server":id});
             db.execute(
-                "INSERT INTO roster.character_profiles VALUES (?1,1,'2026-12-14',?2)",
+                "INSERT INTO roster.character_profiles(id,revision,saved_at,draft) VALUES (?1,1,'2026-12-14',?2)",
                 params![id, draft.to_string()],
             )
             .unwrap();
@@ -821,7 +821,7 @@ mod tests {
         for (id, server) in [("p1", "甲区"), ("p2", "乙区"), ("p3", "乙区")] {
             let draft = serde_json::json!({"id":id,"name":"青禾","server":server,"school":"","level":100,"metrics":[],"equipment":[],"pets":[]});
             db.execute(
-                "INSERT INTO roster.character_profiles VALUES (?1,1,'2026-12-14',?2)",
+                "INSERT INTO roster.character_profiles(id,revision,saved_at,draft) VALUES (?1,1,'2026-12-14',?2)",
                 params![id, draft.to_string()],
             )
             .unwrap();

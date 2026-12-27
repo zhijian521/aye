@@ -327,8 +327,8 @@ test('accounts filter both currencies, retry one sale and change its character w
     await expect(summary).toContainText('¥9.54')
 })
 
-test('warehouse trades persist their snapshot and prices stay in a separate ledger', async ({ page }) => {
-    const stock: StockItem[] = []
+test('existing item stock remains manageable from accounts and prices stay in a separate ledger', async ({ page }) => {
+    const stock: StockItem[] = [{ id: 'old', name: '珍珠', category: '材料', quantity: 1 }]
     const entries: AccountEntry[] = []
     const points: PricePoint[] = []
     const quick: EarningsEntry[] = []
@@ -354,7 +354,8 @@ test('warehouse trades persist their snapshot and prices stay in a separate ledg
                 : entries.filter(({ day, voided }) => !voided && day.startsWith(request.month!))
         if (cmd === 'correct_account_entry') {
             const entry = request.entry as AccountEntry
-            stock[0].quantity += entries[0].stock!.quantity - (entry.voided ? 0 : entry.stock!.quantity)
+            const item = stock.find(({ id }) => id === entries[0].stock!.id)!
+            item.quantity += entries[0].stock!.quantity - (entry.voided ? 0 : entry.stock!.quantity)
             entries[0] = entry
         }
         if (cmd === 'list_market_prices') return points.toSorted((a, b) => b.day.localeCompare(a.day))
@@ -395,7 +396,13 @@ test('warehouse trades persist their snapshot and prices stay in a separate ledg
     await page.goto('/')
     await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '梦幻助手' }).click()
     const nav = page.getByRole('navigation', { name: '梦幻助手二级导航' })
-    await nav.getByRole('button', { name: '仓库' }).press('Enter')
+    await nav.getByRole('button', { name: '综合收支' }).press('Enter')
+    const accounts = page.getByRole('region', { name: '综合收支', exact: true })
+    const manage = accounts.getByRole('button', { name: '物品库存' })
+    await manage.press('Enter')
+    const inventory = page.getByRole('dialog', { name: '物品库存' })
+    await expect(inventory.getByText('珍珠')).toBeVisible()
+    const warehouse = inventory.getByRole('article').filter({ hasText: '宝石' })
     await page.getByRole('button', { name: '新物品入库' }).press('Enter')
     const add = page.getByRole('dialog', { name: '调整库存' })
     await expect(add.getByLabel('项目名称')).toBeFocused()
@@ -404,7 +411,7 @@ test('warehouse trades persist their snapshot and prices stay in a separate ledg
     await add.getByLabel('库存增减（出库填负数）').fill('3')
     await add.getByRole('button', { name: '保存记录' }).click()
     await expect(page.getByText('库存 3 件')).toBeVisible()
-    await page.getByRole('button', { name: '登记卖出' }).click()
+    await warehouse.getByRole('button', { name: '登记卖出' }).click()
     const sale = page.getByRole('dialog', { name: '新增收支流水' })
     await sale.getByLabel('币种').selectOption('cny')
     await sale.getByLabel('总金额（手续费前）').fill('10.05')
@@ -416,9 +423,8 @@ test('warehouse trades persist their snapshot and prices stay in a separate ledg
     await expect(sale.getByText(/净到手：¥10.00/)).toBeVisible()
     await sale.getByRole('button', { name: '保存记录' }).click()
     await expect(page.getByText('库存 2 件')).toBeVisible()
-    await page.getByRole('button', { name: '梦幻助手', exact: true }).press('ArrowRight')
-    await nav.getByRole('button', { name: '综合收支' }).press('Enter')
-    const accounts = page.getByRole('region', { name: '综合收支', exact: true })
+    await page.keyboard.press('Escape')
+    await expect(manage).toBeFocused()
     await expect(accounts.getByLabel('本月分币种汇总').getByText('¥10.00', { exact: true })).toHaveCount(2)
     await expect(accounts.getByLabel('本月分币种汇总')).toContainText('0 币')
     await accounts.getByRole('button', { name: '点卡充值', exact: true }).click()
@@ -436,10 +442,8 @@ test('warehouse trades persist their snapshot and prices stay in a separate ledg
     await expect(accounts.getByLabel('本月分币种汇总').getByText('¥10.00', { exact: true })).toHaveCount(2)
     expect(entries[0]).toMatchObject({ name: '宝石', amount: 1005, fee: 5, stock: { quantity: 1 } })
     await expect(accounts.getByRole('button', { name: '仓库', exact: true })).toHaveCount(0)
-    await page.getByRole('button', { name: '梦幻助手', exact: true }).press('ArrowRight')
-    await nav.getByRole('button', { name: '仓库' }).press('Enter')
-    const warehouse = page.getByRole('region', { name: '仓库', exact: true })
-    await expect(warehouse.getByRole('article')).toContainText('库存 2 件')
+    await manage.press('Enter')
+    await expect(warehouse).toContainText('库存 2 件')
     await warehouse.getByRole('button', { name: '变动记录' }).click()
     const movements = page.getByRole('dialog', { name: '变动记录' })
     await movements.getByRole('button', { name: '查看明细' }).click()
@@ -453,11 +457,12 @@ test('warehouse trades persist their snapshot and prices stay in a separate ledg
     await page.getByRole('button', { name: '确认撤销' }).click()
     await expect(movements).toContainText('已撤销')
     await page.keyboard.press('Escape')
-    await expect(warehouse.getByRole('article')).toContainText('库存 3 件')
+    await expect(warehouse).toContainText('库存 3 件')
     await warehouse.getByRole('button', { name: '调整库存' }).click()
     await expect(page.getByRole('dialog', { name: '调整库存' }).getByLabel('项目名称')).toHaveValue('宝石')
     await page.keyboard.press('Escape')
     await expect(warehouse.getByRole('button', { name: '调整库存' })).toBeFocused()
+    await page.keyboard.press('Escape')
     await page.getByRole('button', { name: '梦幻助手', exact: true }).press('ArrowRight')
     await nav.getByRole('button', { name: '物价行情' }).press('Enter')
     await page.getByRole('button', { name: '新增物品' }).click()

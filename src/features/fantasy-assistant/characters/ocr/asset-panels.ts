@@ -1,10 +1,15 @@
-import type { CharacterAsset } from '../../../../contracts/characters'
+import type { CharacterAsset, WarehouseItem } from '../../../../contracts/characters'
 import { petPortraitIcons, petSkillIcons } from '../../game-asset-catalog'
-import { petHealth } from '../asset-readouts'
+import { petResourceLimit } from '../asset-readouts'
 import { findTiles, matchIcons } from './icon-matcher'
 import type { Block } from './panels'
 
-export type AssetImport = { group: 'equipment' | 'pets'; asset: CharacterAsset; paired?: CharacterAsset }
+export type AssetImport = {
+    group: 'equipment' | 'pets'
+    asset: CharacterAsset
+    paired?: CharacterAsset
+    warehouse?: Pick<WarehouseItem, 'id' | 'revision'>
+}
 const rowText = (row: Block[]) => row.map((b) => b.text).join('')
 
 function highlighted(box: Block, image: ImageData) {
@@ -40,7 +45,7 @@ export async function pet(rows: Block[][], image: ImageData): Promise<AssetImpor
         for (const [, label, value] of text.matchAll(
             /((?:攻击|防御|体力|法力|速度|躲闪)资质|参战等级|寿命|成长|气血|魔法|攻击|防御|速度|法伤|法防|忠诚|体质|魔力|力量|耐力|敏捷|潜能|经验):?(\d+(?:\.\d+)?(?:\/\d+){0,2})/g,
         )) {
-            details.push(`${label}：${label === '气血' ? petHealth(value) : value}`)
+            details.push(`${label}：${label === '气血' ? petResourceLimit(value) : value}`)
         }
         const element = /五行([金木水火土])/.exec(text)
         if (element) details.push(`五行：${element[1]}`)

@@ -173,7 +173,7 @@ function applyAssets(group: AssetGroup, rows: EditableAsset[], focus: number) {
     void selectAsset(focus)
 }
 
-function importAsset({ group, asset, paired }: AssetImport) {
+function importAsset({ group, asset, paired, warehouse }: AssetImport) {
     // 在副本中按格子分配位置。双栏玉魄一起确认，取消不会留下半组数据。
     const rows = [...form.value[group]]
     const currentSlot = group === 'equipment' && editorPane.value === group ? activeAsset.value?.slot : undefined
@@ -181,6 +181,7 @@ function importAsset({ group, asset, paired }: AssetImport) {
     let focus = -1
     for (const item of paired ? [asset, paired] : [asset]) {
         const imported = editAsset(item, group)
+        imported.warehouse = warehouse
         if (group === 'equipment' && !slotLabels[imported.slot]) {
             saveError.value = t('fantasy.assets.chooseSlot')
             return
@@ -249,7 +250,7 @@ async function save() {
     saveError.value = ''
     saving.value = true
     try {
-        const saved = await props.store.save(result.draft, original.value?.revision ?? 0)
+        const saved = await props.store.save(result.draft, original.value?.revision ?? 0, result.transfers)
         editing.value = false
         emit('saved', saved)
     } catch (error) {
@@ -273,7 +274,7 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
 <template>
     <Dialog
         v-model:open="editing"
-        :class="quick ? 'quick-editor' : 'character-editor'"
+        :class="quick ? 'quick-editor' : 'character-editor asset-editor'"
         :size="quick ? 'sm' : 'lg'"
         :dismissible="!saving"
         :title="title"
@@ -334,6 +335,7 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
                             :selected="index"
                             :disabled="saving"
                             :list-stock="listStock"
+                            :list-warehouse="store.listWarehouse"
                             @import="importAsset"
                             @select="selectAsset"
                             @add="addAsset(assetGroup, $event)"
@@ -464,33 +466,10 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
     />
 </template>
 
+<style src="./asset-editor.css" scoped></style>
 <style scoped>
-.character-editor.is-lg {
-    --_dialog-width: 50rem;
-}
-.character-editor > :deep(.zj-dialog-frame) {
-    block-size: min(740px, calc(100dvh - 34px));
-}
-.character-editor > :deep(.zj-dialog-frame > .zj-dialog-body) {
-    flex: 1;
-}
-.character-editor :deep(.zj-dialog-header),
-.character-editor :deep(.zj-dialog-footer) {
-    padding-block: 11px;
-    align-items: center;
-}
-.character-editor :deep(.zj-dialog-close) {
-    border-radius: 50%;
-    box-shadow: var(--zj-button-secondary-shadow);
-}
-.character-editor :deep(.zj-dialog-title) {
-    font-size: var(--zj-text-body, 14px);
-}
-.character-editor form,
 .character-form {
     block-size: 100%;
-}
-.character-form {
     position: relative;
     container: character-form / inline-size;
     overflow-wrap: anywhere;
@@ -502,12 +481,6 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
     grid-template-rows: auto minmax(0, 1fr);
     gap: 12px;
     block-size: 100%;
-}
-.editor-tabs :deep([role='tabpanel']) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: minmax(0, 1fr);
-    gap: 16px;
 }
 .game-id {
     display: flex;
@@ -522,36 +495,14 @@ defineExpose({ openEditor, startAsset, editItem, editMetric })
     min-block-size: 32px;
     text-align: center;
 }
-.capture-column {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    gap: 12px;
+.draft-card:not(.asset-panel) {
     overflow: auto;
-    padding: 2px;
-}
-.capture-column,
-.draft-card {
-    overscroll-behavior: contain;
-}
-.draft-card {
-    --zj-panel-radius: 22px;
-    overflow: auto;
-    container: draft / inline-size;
     scrollbar-width: none;
 }
 .draft-card::-webkit-scrollbar {
     display: none;
     width: 0;
     height: 0;
-}
-.asset-panel {
-    --zj-panel-padding: 0;
-    min-block-size: 0;
-    overflow: hidden;
-}
-.editor-actions :deep(.zj-button) {
-    border-radius: 99px;
 }
 .no-asset {
     display: grid;

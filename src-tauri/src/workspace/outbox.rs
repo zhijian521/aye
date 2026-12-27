@@ -141,6 +141,7 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
                 key.as_str(),
                 "todos"
                     | "habits"
+                    | "fantasy"
                     | "reminders"
                     | "notes"
                     | "bookmarks"

@@ -8,7 +8,6 @@
     "reminders.writeFailed": "提醒保存失败，请重试。",
     "reminders.syncFailed": "提醒同步失败，已保留本机内容。",
     "reminders.conflict": "提醒有冲突，请在提醒页选择保留的版本。",
-    "reminders.migration": "旧闹钟迁移未完成，原记录已保留。",
     "reminders.notifyError": "无法发送 Windows 通知，请检查系统通知设置。",
     "reminders.later": "{minutes} 分钟后提醒",
     "reminders.checkIn": "打卡",

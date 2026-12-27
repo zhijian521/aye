@@ -10,11 +10,13 @@ import {
     Dialog,
     PageHeading,
     Pagination,
-    SearchField,
+    EmptyState,
+    InlineNotice,
     SegmentedControl,
     SelectField,
     SurfacePanel,
 } from '../../../ui'
+import FantasyFilters from '../FantasyFilters.vue'
 import HoverFlyout from '../../../ui/HoverFlyout.vue'
 import { PackageIcon, PlusIcon } from '../../../ui/icons'
 import CharacterIcon from '../characters/CharacterIcon.vue'
@@ -115,6 +117,11 @@ const filtered = computed(() => {
         return matchesAsset(asset, term, row.server, row.owner)
     })
 })
+const toolbar = useTemplateRef('toolbar')
+function clearSearch() {
+    reset()
+    toolbar.value?.focus()
+}
 const grid = useTemplateRef<HTMLElement>('grid')
 const capacity = ref(48)
 watch(grid, (el, _, cleanup) => {
@@ -221,23 +228,26 @@ async function putBack(row: Row) {
             </Button>
         </template>
     </PageHeading>
-    <p v-if="warning" role="alert">
-        {{ warning }} <Button size="sm" @click="emit('refresh')">{{ t('common.retry') }}</Button>
-    </p>
+    <InlineNotice v-if="warning" tone="danger" role="alert">
+        {{ warning }}
+        <template #actions
+            ><Button size="sm" @click="emit('refresh')">{{ t('common.retry') }}</Button></template
+        >
+    </InlineNotice>
     <SurfacePanel v-else as="section" class="fantasy-panel vault" :aria-label="t('fantasy.stock.title')">
-        <div class="filters">
-            <SegmentedControl v-model="state" :label="t('fantasy.warehouse.state')" :options="filters" />
-            <SearchField
-                v-model="query"
-                :label="t('fantasy.warehouse.search')"
-                :placeholder="t('fantasy.warehouse.search')"
-            />
+        <FantasyFilters ref="toolbar" v-model="query" :label="t('fantasy.warehouse.search')">
+            <template #leading
+                ><SegmentedControl v-model="state" :label="t('fantasy.warehouse.state')" :options="filters"
+            /></template>
             <SelectField v-if="gear" v-model="slot" :label="t('fantasy.warehouse.part')" :options="slots" truncate />
-        </div>
+        </FantasyFilters>
         <div ref="grid" class="grid" :class="{ pets: !gear }">
-            <div v-if="!visible.length && !loading" class="empty">
-                <PackageIcon class="zj-icon" />
-                <span>{{
+            <EmptyState
+                v-if="!visible.length && !loading"
+                class="empty fantasy-empty"
+                role="status"
+                :icon="PackageIcon"
+                :title="
                     t(
                         active
                             ? 'fantasy.warehouse.empty'
@@ -245,9 +255,12 @@ async function putBack(row: Row) {
                               ? 'fantasy.warehouse.emptyGear'
                               : 'fantasy.warehouse.emptyPets',
                     )
-                }}</span>
-                <Button v-if="active" size="sm" @click="reset">{{ t('fantasy.warehouse.clear') }}</Button>
-            </div>
+                "
+            >
+                <template v-if="active" #actions>
+                    <Button size="sm" @click="clearSearch">{{ t('fantasy.filters.clear') }}</Button>
+                </template>
+            </EmptyState>
             <HoverFlyout v-for="row in visible" :key="row.key" variant="detail" enabled>
                 <template #default="{ triggerAttrs }">
                     <button
@@ -338,7 +351,6 @@ async function putBack(row: Row) {
     grid-template-rows: auto minmax(0, 1fr) auto;
     gap: 14px;
 }
-.filters,
 .actions {
     display: flex;
     gap: 10px;
@@ -348,20 +360,6 @@ async function putBack(row: Row) {
 .filters {
     padding-bottom: 14px;
     border-bottom: 1px solid var(--zj-border);
-}
-.filters .search-field {
-    width: clamp(165px, 23cqi, 250px);
-    margin-inline-start: auto;
-}
-.filters :deep(.zj-field) {
-    width: 128px;
-}
-.filters :deep(.zj-field-label) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
 }
 .grid {
     display: grid;
@@ -433,10 +431,6 @@ async function putBack(row: Row) {
     color: var(--tone, var(--zj-muted));
     overflow-wrap: anywhere;
 }
-.pets :deep(.detail-flyout) {
-    inline-size: min(31rem, calc(100vw - 16px));
-    max-block-size: calc(100dvh - 16px);
-}
 .grid :deep(.history-asset) {
     font-size: var(--zj-text-control);
     overflow-wrap: anywhere;
@@ -444,17 +438,6 @@ async function putBack(row: Row) {
 .empty {
     position: absolute;
     inset: 0;
-    display: grid;
-    place-content: center;
-    justify-items: center;
-    gap: 10px;
-    color: var(--zj-muted);
-    font-size: var(--zj-text-control);
-}
-.empty .zj-icon {
-    width: 42px;
-    height: 42px;
-    opacity: 0.6;
 }
 footer {
     --zj-pagination-align: center;

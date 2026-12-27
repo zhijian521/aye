@@ -8,7 +8,7 @@ type Value = string | number | null | undefined
 type GrowthRow = { label: string; before: Value; after: Value; delta?: number; metric?: MetricKey }
 type AssetChange = { group: AssetGroup; label: string; before: CharacterAsset[]; after: CharacterAsset[] }
 
-// Assets have no stable IDs. Cancel out identical entries one at a time, including duplicates.
+// 成长记录只比较可见属性，补充内部标识不产生差异。相同条目逐件抵消。
 function assetChanges(before: CharacterAsset[], after: CharacterAsset[]) {
     const remaining = after.slice()
     const removed = before.filter((a) => {

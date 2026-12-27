@@ -15,6 +15,9 @@ import {
 
 import AccountDialogs from '../features/account/AccountDialogs.vue'
 import ServiceSettings from '../features/account/ServiceSettings.vue'
+import { fantasyReviewKey } from '../features/fantasy-assistant/sync-review'
+import { createFantasySync, fantasyChangeKey } from '../features/fantasy-assistant/sync'
+import { localFantasyCopy, stepFantasySync } from '../desktop/fantasy-space'
 import { requestWorkspace } from '../desktop/workspace'
 import { createWorkspace, moduleSession } from '../shared/workspace'
 import { requestDesktopAccount } from '../desktop/account-service'
@@ -91,6 +94,21 @@ if (workspace) {
         { flush: 'sync' },
     )
 }
+const FantasySyncDialog = defineAsyncComponent(
+    () => import('../features/fantasy-assistant/tools/FantasySyncDialog.vue'),
+)
+const FantasyLocalCopy = defineAsyncComponent(() => import('../features/fantasy-assistant/tools/FantasyLocalCopy.vue'))
+const fantasyGeneration = ref(0)
+function fantasyCopied() {
+    fantasyGeneration.value++
+    fantasySync.edited()
+}
+const localCopy = computed(() => {
+    const space = workspace?.current.value
+    const identity = account.user.value
+    if (!space?.owner || !identity || space.owner !== account.workspaceOwner.value) return
+    return localFantasyCopy(space, identity, account.serviceOrigin.value || window.location.origin)
+})
 const alarms = createAlarms(workspace)
 const announcementMessages = createMessageQueue()
 watch([account.sessionId, account.announcement], ([, notice]) => {
@@ -133,6 +151,24 @@ async function openProfile() {
 }
 
 const page = ref<WorkspacePageId>('home')
+const fantasySync = createFantasySync(
+    computed(() => {
+        const space = workspace?.current.value
+        const auth = todoSession.value
+        if (space && auth && auth.owner === space.owner && space.settings.fantasy && !space.settings.paused)
+            return { space, ...auth }
+    }),
+    computed(() => page.value === 'fantasy-assistant'),
+    stepFantasySync,
+    account.exchangeFantasy,
+    account.watchFantasy,
+    account.timelineFantasy,
+)
+watch(fantasySync.error, (error, previous) => {
+    if (error && !previous) announcementMessages.show(t('nav.fantasy') + ' · ' + error, { duration: 30000 })
+})
+provide(fantasyChangeKey, fantasySync.changes)
+provide(fantasyReviewKey, fantasySync.review)
 const {
     pages,
     reminders,
@@ -153,6 +189,8 @@ const {
     gameReminders,
 } = createWorkspacePages({
     desktop,
+    onFantasyWrite: fantasySync.edited,
+    localCopy,
     navigate,
     alarms,
     account,
@@ -183,6 +221,17 @@ const {
                               username: account.user.value?.username,
                               onOpenNotesConflict: openNotesConflict,
                               modulesInfo: [
+                                  {
+                                      key: 'fantasy',
+                                      error: fantasySync.error.value,
+                                      conflict: fantasySync.review.conflict.value,
+                                      review: () => {
+                                          fantasySync.review.open.value = true
+                                      },
+                                      time: fantasySync.lastSynced.value,
+                                      syncing: fantasySync.syncing.value,
+                                      retry: fantasySync.sync,
+                                  },
                                   {
                                       key: 'reminders',
                                       error: reminders.storage.syncError.value,
@@ -709,9 +758,25 @@ onUnmounted(() => {
                     class="workspace-page-content"
                     :class="{ 'fantasy-theme': page === 'fantasy-assistant' }"
                 >
-                    <component v-if="pageAvailable" :is="renderContent" />
+                    <component
+                        v-if="pageAvailable"
+                        :is="renderContent"
+                        :key="
+                            page === 'fantasy-assistant'
+                                ? [workspace?.current.value?.lease, fantasyGeneration].join('/')
+                                : undefined
+                        "
+                    />
+                    <FantasyLocalCopy
+                        v-if="page === 'fantasy-assistant' && localCopy && selectedPageId !== 'settings'"
+                        :key="workspace?.current.value?.lease"
+                        :source="localCopy"
+                        auto
+                        @copied="fantasyCopied"
+                    />
                 </div>
             </div>
+            <FantasySyncDialog v-if="fantasySync.review.open.value" :manager="fantasySync.review" />
             <QuickInputDialog
                 v-if="quickOpen"
                 v-bind="quickSource"

@@ -88,7 +88,7 @@ onMounted(load)
         <p v-else-if="failed" role="alert">
             {{ t('fantasy.link.readError') }} <Button @click="load">{{ t('common.retry') }}</Button>
         </p>
-        <div v-else class="stock" :class="{ pets: group === 'pets' }">
+        <div v-else class="stock">
             <TextField v-model="search" :label="t('fantasy.assets.search')" autofocus @keydown.enter.prevent />
             <HoverFlyout v-for="item in available" :key="item.id" variant="detail" enabled>
                 <template #default="{ triggerAttrs }">
@@ -119,10 +119,6 @@ onMounted(load)
 .stock {
     display: grid;
     gap: 8px;
-}
-.pets :deep(.detail-flyout) {
-    inline-size: min(31rem, calc(100vw - 16px));
-    max-block-size: calc(100dvh - 16px);
 }
 .piece {
     display: flex;

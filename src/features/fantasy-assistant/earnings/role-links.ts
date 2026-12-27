@@ -2,9 +2,9 @@ import type { PointCardMonth, PointCardRole } from '../../../contracts/earnings'
 import { t } from '../../../localization'
 import { orderedByCharacter } from '../characters/roster'
 
-export function ledgerRoles(data: PointCardMonth): PointCardRole[] {
+export function ledgerRoles(data: PointCardMonth, spaceId?: string): PointCardRole[] {
     const links = new Set(data.roleLinks?.map((link) => link.roleId))
-    const profiles = orderedByCharacter([...(data.profiles ?? [])], (p) => p.id)
+    const profiles = orderedByCharacter([...(data.profiles ?? [])], (p) => p.id, spaceId)
     const ids = new Map(data.roleLinks?.map((link) => [link.characterId, link.roleId]))
     const roster = profiles
         .map((profile) => ({

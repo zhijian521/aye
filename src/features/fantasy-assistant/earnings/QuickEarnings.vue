@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFantasyUpdates } from '../sync'
 import { CharactersIcon, CoinsIcon, PackagePlusIcon } from '../../../ui/icons'
 import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
 
@@ -366,6 +367,7 @@ if (busy.value) {
     )
 }
 void loadItems()
+useFantasyUpdates(['preset'], loadItems)
 </script>
 
 <template>

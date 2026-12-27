@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFantasyUpdates } from '../sync'
 import { Accessibility } from '@dnd-kit/dom'
 import { DragDropProvider, type DragDropProviderProps, type DragEndEvent, type DragOverEvent } from '@dnd-kit/vue'
 import { isSortable } from '@dnd-kit/vue/sortable'
@@ -63,8 +64,8 @@ async function load() {
     loading.value = true
     loadError.value = ''
     try {
-        profiles.value = orderedProfiles(await props.store.list())
-        const previous = props.initialId || lastCharacter()
+        profiles.value = orderedProfiles(await props.store.list(), props.store.spaceId)
+        const previous = props.initialId || lastCharacter(props.store?.spaceId)
         dialogCharacterId.value = roles.value.find((role) => role.id === previous)?.id ?? roles.value[0]?.id ?? ''
     } catch {
         loadError.value = t('fantasy.link.readError')
@@ -113,7 +114,11 @@ async function reorder({ operation: { source, target }, canceled }: DragEndEvent
         const [moved] = next.splice(from, 1)
         next.splice(to, 0, moved)
         profiles.value = next
-        if (!rememberOrder(next)) messages.error(t('fantasy.roster.orderNotSaved'))
+        if (!rememberOrder(next, props.store?.spaceId)) messages.error(t('fantasy.roster.orderNotSaved'))
+        if (props.store?.saveOrder)
+            void props.store
+                .saveOrder(next.map((p) => p.draft.id))
+                .catch(() => messages.error(t('fantasy.roster.orderNotSaved')))
     }
     await nextTick()
     if (
@@ -129,7 +134,7 @@ function onSaved(saved: CharacterProfile) {
     const exists = profiles.value.some((p) => p.draft.id === id)
     profiles.value = exists ? profiles.value.map((p) => (p.draft.id === id ? saved : p)) : [saved, ...profiles.value]
     dialogCharacterId.value = id
-    rememberCharacter(id)
+    rememberCharacter(id, props.store?.spaceId)
     if (!exists) void nextTick(() => cardElement(id)?.scrollIntoView({ block: 'start' }))
     messages.success(t('fantasy.roster.saved'))
 }
@@ -168,7 +173,8 @@ async function removeCharacter() {
         if (dialogCharacterId.value === draft.id) {
             dialogCharacterId.value = profiles.value[0]?.draft.id ?? ''
         }
-        if (lastCharacter() === draft.id) rememberCharacter(dialogCharacterId.value)
+        if (lastCharacter(props.store?.spaceId) === draft.id)
+            rememberCharacter(dialogCharacterId.value, props.store?.spaceId)
         messages.success(t('fantasy.roster.removed'))
         confirmOpen.value = false
         removalTarget.value = undefined
@@ -197,6 +203,14 @@ function focusAfterAction() {
 }
 
 onMounted(load)
+useFantasyUpdates(['profile', 'history', 'order'], async () => {
+    if (!props.store || saving.value) return
+    try {
+        profiles.value = orderedProfiles(await props.store.list(), props.store.spaceId)
+    } catch {
+        loadError.value = t('fantasy.link.readError')
+    }
+})
 </script>
 
 <template>
@@ -242,7 +256,7 @@ onMounted(load)
                         :panes="panes"
                         :model-value="cardPanes[character.draft.id] || 'attrs'"
                         @update:model-value="cardPanes[character.draft.id] = $event"
-                        @focusin="rememberCharacter(character.draft.id)"
+                        @focusin="rememberCharacter(character.draft.id, props.store?.spaceId)"
                         @edit="editor?.openEditor(character, cardPanes[character.draft.id])"
                         @history="openHistory(character)"
                         @share="openShare(character)"

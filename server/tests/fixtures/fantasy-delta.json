@@ -1,0 +1,153 @@
+[
+    {
+        "operation": "c59c8894-fb97-4376-a465-514a6124b770",
+        "since": 0,
+        "changes": [
+            {
+                "kind": "warehouse",
+                "id": "ring",
+                "base": 0,
+                "value": {
+                    "id": "ring",
+                    "revision": 1,
+                    "group": "equipment",
+                    "server": "一服",
+                    "asset": {
+                        "assetId": "owned",
+                        "name": "戒指",
+                        "details": "测试",
+                        "slot": "ring"
+                    }
+                }
+            },
+            {
+                "kind": "stock",
+                "id": "s",
+                "base": 0,
+                "value": {
+                    "id": "s",
+                    "name": "珍珠",
+                    "category": "宝石",
+                    "quantity": 2,
+                    "owner": ""
+                }
+            },
+            {
+                "kind": "account",
+                "id": "buy",
+                "base": 0,
+                "value": {
+                    "id": "buy",
+                    "day": "2026-12-01",
+                    "name": "珍珠",
+                    "category": "宝石",
+                    "direction": "expense",
+                    "currency": "coin",
+                    "amount": 10000,
+                    "fee": 0,
+                    "channel": "",
+                    "note": "",
+                    "stock": {
+                        "id": "s",
+                        "quantity": 2
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "operation": "c59c8894-fb97-4376-a465-514a6124b771",
+        "since": 1,
+        "changes": [
+            {
+                "kind": "warehouse",
+                "id": "ring",
+                "base": 1,
+                "value": null
+            },
+            {
+                "kind": "account",
+                "id": "sale",
+                "base": 0,
+                "value": {
+                    "id": "sale",
+                    "day": "2026-12-01",
+                    "name": "戒指",
+                    "category": "装备交易",
+                    "direction": "income",
+                    "currency": "coin",
+                    "amount": 120000,
+                    "fee": 0,
+                    "channel": "",
+                    "note": "",
+                    "warehouse": {
+                        "id": "ring",
+                        "revision": 1,
+                        "group": "equipment",
+                        "server": "一服",
+                        "asset": {
+                            "assetId": "owned",
+                            "name": "戒指",
+                            "details": "测试",
+                            "slot": "ring"
+                        }
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "operation": "c59c8894-fb97-4376-a465-514a6124b772",
+        "since": 2,
+        "changes": [
+            {
+                "kind": "warehouse",
+                "id": "ring",
+                "base": 2,
+                "value": {
+                    "id": "ring",
+                    "revision": 2,
+                    "group": "equipment",
+                    "server": "一服",
+                    "asset": {
+                        "assetId": "owned",
+                        "name": "戒指",
+                        "details": "测试",
+                        "slot": "ring"
+                    }
+                }
+            },
+            {
+                "kind": "account",
+                "id": "sale",
+                "base": 2,
+                "value": {
+                    "id": "sale",
+                    "day": "2026-12-01",
+                    "name": "戒指",
+                    "category": "装备交易",
+                    "direction": "income",
+                    "currency": "coin",
+                    "amount": 120000,
+                    "fee": 0,
+                    "channel": "",
+                    "note": "",
+                    "warehouse": {
+                        "id": "ring",
+                        "revision": 1,
+                        "group": "equipment",
+                        "server": "一服",
+                        "asset": {
+                            "assetId": "owned",
+                            "name": "戒指",
+                            "details": "测试",
+                            "slot": "ring"
+                        }
+                    },
+                    "voided": true,
+                    "revision": 1
+                }
+            }
+        ]
+    }
+]

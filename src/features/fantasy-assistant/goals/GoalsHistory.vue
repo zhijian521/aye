@@ -24,7 +24,7 @@ const logs = computed(() =>
             const { draft } = record
             return draft.kind === 'manual' ? adjustmentBalances(record).map((item) => ({ ...item, goal: draft })) : []
         })
-        .sort((a, b) => (b.occurredOn ?? '').localeCompare(a.occurredOn ?? '')),
+        .sort((a, b) => b.occurredOn.localeCompare(a.occurredOn)),
 )
 const page = ref(1)
 const size = 12
@@ -65,7 +65,7 @@ const visible = computed(() => logs.value.slice((page.value - 1) * size, page.va
                                 >{{ row.deltaHundredths > 0 ? '+' : '' }}{{ formatHundredths(row.deltaHundredths) }}
                                 {{ row.goal.unit }}</span
                             >
-                            <small v-if="row.occurredOn">{{ formatDateKey(row.occurredOn) }}</small>
+                            <small>{{ formatDateKey(row.occurredOn) }}</small>
                         </div>
                     </SurfacePanel>
                 </ul>

@@ -56,7 +56,17 @@ export interface PointCardSession {
     readonly lastSeen?: number
 }
 
+export interface RemoteTimer {
+    id: string
+    roleId: string
+    device: string
+    startedAt: number
+    occurredOn: string
+    unitCoins: number
+    unbilled: boolean
+}
 export interface PointCardMonth {
+    readonly remoteTimers?: readonly RemoteTimer[]
     readonly automatic?: boolean
     readonly billingPaused?: boolean
     readonly watchFailed?: boolean
@@ -79,6 +89,7 @@ export type PointCardChange =
     | { type: 'backfill'; id: string; roleId: string; occurredOn: string; minutes: number; unitCoins: number }
 
 export interface EarningsStore {
+    readonly spaceId?: string
     listMonth(month: string): Promise<readonly EarningsEntry[]>
     listQuickEntriesForDay(day: string, includeManual?: boolean): Promise<readonly EarningsEntry[]>
     saveEntry(entry: EarningsEntry, preset?: QuickItem, expected?: number): Promise<void>

@@ -7,6 +7,8 @@ import { alarmStorageKey, alarmVoiceKey, parseAlarms } from './alarms'
 import type { Alarms } from './alarms'
 
 const format = 'aye-assistant'
+const desktopVersion = 5
+const ledgerVersion = 4
 const limit = 16 * 1024 * 1024
 const object = (value: unknown): value is Record<string, unknown> =>
     !!value && typeof value === 'object' && !Array.isArray(value)
@@ -15,7 +17,7 @@ function ledgerPreview(ledger: unknown, profiles?: Set<unknown>) {
     if (
         !object(ledger) ||
         ledger.format !== 'aye-earnings' ||
-        (ledger.version !== 3 && ledger.version !== 4) ||
+        ledger.version !== ledgerVersion ||
         !object(ledger.pointCards) ||
         !Array.isArray(ledger.pointCards.sessions) ||
         !Array.isArray(ledger.entries) ||
@@ -24,8 +26,12 @@ function ledgerPreview(ledger: unknown, profiles?: Set<unknown>) {
     ) {
         throw new Error('invalid-backup')
     }
-    const links = ledger.version === 4 && ledger.roleLinks === undefined ? [] : ledger.roleLinks
-    if (!Array.isArray(links)) throw new Error('invalid-backup')
+    const links = ledger.roleLinks
+    if (
+        !Array.isArray(links) ||
+        links.some((link) => !object(link) || typeof link.roleId !== 'string' || typeof link.characterId !== 'string')
+    )
+        throw new Error('invalid-backup')
     const active = ledger.pointCards.sessions.filter((session) => session.seconds === null && !session.automatic).length
     const missing = profiles ? links.filter((link) => !profiles.has(link.characterId)).length : '—'
     return { active, count: links.length, missing, entries: ledger.entries.length }
@@ -43,13 +49,13 @@ function parseDesktop(desktop: unknown, version: unknown) {
         'marketItems',
         'stock',
         'stockChanges',
+        'warehouse',
     ]
     if (
         !object(desktop) ||
-        (version !== 3 && version !== 4) ||
+        version !== desktopVersion ||
         desktop.version !== version ||
-        (version === 3 && 'ledger' in desktop) ||
-        ('warehouse' in desktop && !Array.isArray(desktop.warehouse)) ||
+        !object(desktop.stockOwners) ||
         !collections.every((key) => Array.isArray(desktop[key]))
     ) {
         throw new Error('invalid-backup')
@@ -75,7 +81,7 @@ function parseBackup(backup: unknown) {
     }
     const desktop = parseDesktop(backup.desktop, backup.version)
     const preview =
-        desktop && desktop.version === 4 && Array.isArray(desktop.profiles)
+        desktop && Array.isArray(desktop.profiles)
             ? ledgerPreview(desktop.ledger, new Set(desktop.profiles.map((row) => row[0])))
             : undefined
     return {
@@ -100,9 +106,9 @@ export async function assistantSnapshot(desktop?: DesktopAssistantBackup) {
     await deviceReady()
     const local = localSnapshot()
     const snapshot: unknown = desktop ? JSON.parse(await desktop.exportBackup()) : null
-    if (desktop && (!object(snapshot) || snapshot.version !== 4)) throw new Error('invalid-backup')
-    const version = desktop ? 4 : 1
-    return JSON.stringify({ format, version, local, desktop: snapshot })
+    const data = { format, version: desktop ? desktopVersion : 1, local, desktop: snapshot }
+    parseBackup(data)
+    return JSON.stringify(data)
 }
 
 export async function downloadAssistantBackup(desktop?: DesktopAssistantBackup) {
@@ -115,7 +121,7 @@ export function downloadJson(name: string, text: string) {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `${name}-${new Date().toISOString().slice(0, 10)}.json`
+    link.download = `${name}-${today()}.json`
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
@@ -150,7 +156,7 @@ export async function readAssistantBackup(file: File, canRestoreDesktop: boolean
     try {
         const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
         const data: unknown = JSON.parse(text)
-        if (object(data) && data.format === 'aye-earnings' && ledger) {
+        if (object(data) && data.format === 'aye-earnings' && ledger && canRestoreDesktop) {
             const cards = await ledger.listPointCards(today().slice(0, 7)).catch(() => undefined)
             const profiles = cards?.profiles ? new Set(cards.profiles.map((profile) => profile.id)) : undefined
             return { kind: 'ledger' as const, text, preview: ledgerPreview(data, profiles) }

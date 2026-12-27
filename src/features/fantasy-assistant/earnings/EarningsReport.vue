@@ -410,7 +410,7 @@ function pickComparison(value: (typeof comparisons.value)[number]['value']) {
                     <Button
                         v-if="filterDay || filterItem"
                         size="sm"
-                        :aria-label="t('fantasy.ledger.clear')"
+                        :aria-label="t('fantasy.filters.clear')"
                         @click="clear"
                         >{{ filterDay }} {{ filterItem }} ×</Button
                     >

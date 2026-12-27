@@ -1,5 +1,20 @@
 import type { InjectionKey } from 'vue'
 
+/** 活动日历的一次性提醒。来源是场次 ID，调度按北京时间。 */
+export interface ActivityReminder {
+    id: string
+    source: string
+    name: string
+    at: number
+    time: string
+    date: string
+    repeat: 'once'
+    weekdays: []
+    enabled: boolean
+    lead?: number
+    later?: number
+}
+
 export interface ReminderSource {
     kind: 'task' | 'habit'
     id: string

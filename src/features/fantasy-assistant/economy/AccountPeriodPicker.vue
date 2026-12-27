@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { AccountPeriod } from '../../../contracts/economy'
+import type { HistoryPeriod } from './account-dashboard'
 import { t } from '../../../localization'
 import { DateTimeField, SegmentedControl } from '../../../ui'
 
 const month = defineModel<string>('month', { required: true })
-const period = defineModel<AccountPeriod>('period', { required: true })
+const period = defineModel<HistoryPeriod>('period', { required: true })
 const choices = computed(() => [
     { value: 'month', label: t('fantasy.accounts.oneMonth') },
+    { value: 'week', label: t('fantasy.accounts.week') },
     { value: 'threeMonths', label: t('fantasy.accounts.threeMonths') },
     { value: 'all', label: t('fantasy.accounts.allTime') },
 ])
@@ -20,7 +21,7 @@ const choices = computed(() => [
                 v-model="month"
                 type="month"
                 :label="t('fantasy.accounts.month')"
-                :disabled="period === 'all'"
+                :disabled="period === 'all' || period === 'week'"
             />
         </div>
         <SegmentedControl v-model="period" :label="t('fantasy.accounts.period')" :options="choices" />

@@ -22,7 +22,7 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     const [versions] = await db.query('SELECT version FROM aye_schema_migrations ORDER BY version')
     assert.deepEqual(
         versions.map(({ version }) => version),
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
     )
     // 模拟旧库已建索引，或 DDL 完成后尚未来得及记下版本。
     await db.execute('DELETE FROM aye_schema_migrations WHERE version=3')
@@ -57,6 +57,64 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     assert.deepEqual(race.map((r) => r.statusCode).sort(), [200, 400])
     const username = race[0].statusCode === 200 ? 'member1' : 'member2'
     const { user, token: session } = (await login(username)).json()
+    const fantasy = (payload, auth = session) => post('fantasy/changes', payload, auth)
+    const sync = {
+        send: {
+            operation: randomUUID(),
+            since: 0,
+            changes: [{ kind: 'role', id: 'r', base: 0, value: { id: 'r', name: '测试' } }],
+        },
+    }
+    const writes = await Promise.all([fantasy(sync), fantasy(sync)])
+    for (const response of writes)
+        assert.deepEqual(response.json(), { status: 'saved', seq: 1, operation: sync.send.operation })
+    assert.equal((await fantasy({ pull: { since: 0 } }, token)).json().through, 0)
+    assert.deepEqual((await fantasy({ pull: { since: 0 } })).json().groups[0].changes, sync.send.changes)
+    const editRole = (name) => ({
+        send: {
+            operation: randomUUID(),
+            since: 1,
+            changes: [{ kind: 'role', id: 'r', base: 1, value: { id: 'r', name } }],
+        },
+    })
+    const concurrent = await Promise.all([fantasy(editRole('左')), fantasy(editRole('右'))])
+    assert.deepEqual(concurrent.map((r) => r.json().status).sort(), ['conflict', 'saved'])
+    // 用全新的连接池和服务实例读取，确认回执与分页不依赖进程内状态。
+    const nextPool = openDatabase()
+    const restarted = await buildApp(nextPool)
+    try {
+        const retry = (payload) =>
+            restarted.inject({
+                method: 'POST',
+                url: '/api/v1/fantasy/changes',
+                payload,
+                headers: { authorization: 'Bearer ' + session },
+            })
+        assert.deepEqual((await retry(sync)).json(), writes[0].json())
+        const fixed = (await retry({ pull: { since: 0, through: 1 } })).json()
+        assert.deepEqual(
+            fixed.groups.map((g) => g.seq),
+            [1],
+        )
+        const last = (await retry({ pull: { since: 1 } })).json()
+        assert.equal(last.through, 2)
+        assert.equal(last.groups.length, 1)
+        assert.equal(last.groups[0].operation, concurrent.find((r) => r.json().status === 'saved').json().operation)
+    } finally {
+        await restarted.close()
+        await nextPool.end()
+    }
+    await t.test('档案回退与移除更高版本的成长记录必须原子提交', async () => {
+        const draft = { id: 'p', name: '测试', server: '', school: '', equipment: [], pets: [], metrics: [] }
+        const value = { draft, revision: 2, savedAt: '2026-12-01' }
+        const profile = { kind: 'profile', id: 'p', base: 0, value }
+        const history = { ...profile, kind: 'history', id: 'p:2' }
+        const save = (since, changes) => fantasy({ send: { operation: randomUUID(), since, changes } })
+        assert.equal((await save(2, [profile, history])).json().seq, 3)
+        const rollback = { ...profile, base: 3, value: { ...value, revision: 1 } }
+        assert.equal((await save(3, [rollback])).json().code, 'fantasy_inconsistent')
+        assert.equal((await save(3, [rollback, { ...history, base: 3, value: null }])).json().seq, 4)
+    })
     const providers = (name) => [
         { name, baseUrl: 'https://models.example/v1', model: 'example', keyBundle: 'v2.' + 'a'.repeat(80) },
     ]
@@ -796,4 +854,59 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
             200,
         )
     })
+
+    if (process.env.AYE_TEST_FANTASY_DESKTOP === '1') {
+        await t.test('两份 Windows 本机库经 HTTP 和 MySQL 双向同步梦幻助手', async (desktop) => {
+            const { execFile } = await import('node:child_process')
+            const { promisify } = await import('node:util')
+            const { fileURLToPath } = await import('node:url')
+            const { codes } = (await post('admin/invites', { batch: 'desktop', count: 1, days: 1 }, token)).json()
+            const name = 'desktop_fixture'
+            assert.equal((await post('register', { username: name, password, invite: codes[0] })).statusCode, 200)
+            const api = await buildApp(db)
+            desktop.after(() => api.close())
+            const loginDevice = async (device) => {
+                const result = await api.inject({
+                    method: 'POST',
+                    url: '/api/v1/login',
+                    payload: { username: name, password, device, version: 'test' },
+                })
+                assert.equal(result.statusCode, 200)
+                return result.json().token
+            }
+            const left = await loginDevice('left')
+            const right = await loginDevice('right')
+            assert.ok(left && right && left !== right)
+            const url = await api.listen({ host: '127.0.0.1', port: 0 })
+            const env = { ...process.env }
+            for (const key of Object.keys(env)) if (key.startsWith('MYSQL_')) delete env[key]
+            const { stdout } = await promisify(execFile)(
+                'cargo',
+                [
+                    'test',
+                    '--manifest-path',
+                    'src-tauri/Cargo.toml',
+                    '--release',
+                    '--locked',
+                    'fantasy_mysql_roundtrip',
+                    '--',
+                    '--ignored',
+                    '--nocapture',
+                ],
+                {
+                    cwd: fileURLToPath(new URL('../../', import.meta.url)),
+                    windowsHide: true,
+                    env: {
+                        ...env,
+                        AYE_LOCAL_DB_TEST_PORT: new URL(url).port,
+                        AYE_LOCAL_LEFT: left,
+                        AYE_LOCAL_RIGHT: right,
+                    },
+                },
+            )
+            assert.match(stdout, /1 passed; 0 failed/)
+            const timing = stdout.match(/fantasy timing [\w =]+/)
+            if (timing) desktop.diagnostic(timing[0])
+        })
+    }
 })

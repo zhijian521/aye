@@ -109,6 +109,9 @@ pub enum AccountOperation {
     ReadProjectTodos,
     UpdateProjectTodos,
     ExchangeTodos,
+    TimelineFantasy,
+    ExchangeFantasy,
+    WatchFantasy,
     ReadTodoArchive,
     ReadTodoArchiveDetail,
     ReadTodoArchiveStats,
@@ -153,6 +156,9 @@ impl AccountOperation {
             RevokeInvite => (Method::POST, "admin/revoke-invite", true),
             UpdateUser => (Method::POST, "admin/update-user", true),
             ReadProjectTodos => (Method::GET, "project-todos", true),
+            WatchFantasy => (Method::GET, "fantasy/events", true),
+            TimelineFantasy => (Method::POST, "fantasy/timeline", true),
+            ExchangeFantasy => (Method::POST, "fantasy/changes", true),
             ExchangeTodos => (Method::POST, "project-todos/changes", true),
             UpdateProjectTodos => (Method::POST, "project-todos", true),
             ReadTodoArchive => (Method::GET, "project-todos/archive", true),
@@ -262,6 +268,12 @@ fn account_url(request: &AccountRequest, path: &str) -> Result<Url, &'static str
             })
             .ok_or("note_hash_invalid")?;
         url.query_pairs_mut().append_pair("hash", hash);
+        return Ok(url);
+    }
+    if matches!(request.operation, AccountOperation::WatchFantasy) {
+        let since = request.since.ok_or("invalid_request")?;
+        url.query_pairs_mut()
+            .append_pair("since", &since.to_string());
         return Ok(url);
     }
     if matches!(request.operation, AccountOperation::ReadHabitChanges) {
@@ -383,7 +395,10 @@ pub async fn request_aye_account(
         }
         session.generation
     };
+    let watch_fantasy = matches!(request.operation, AccountOperation::WatchFantasy);
     let response_limit = match request.operation {
+        AccountOperation::WatchFantasy => 1024,
+        AccountOperation::ExchangeFantasy => 5 * 1024 * 1024,
         AccountOperation::Users => 1024 * 1024,
         AccountOperation::ReadNoteBody => 640 * 1024,
         AccountOperation::ReadReminders | AccountOperation::UpdateReminders => 1024 * 1024,
@@ -393,10 +408,14 @@ pub async fn request_aye_account(
         }
         _ => 256 * 1024,
     };
-    let mut outgoing = client
-        .client
-        .request(method, url)
-        .header(header::ACCEPT, "application/json");
+    let mut outgoing = client.client.request(method, url).header(
+        header::ACCEPT,
+        if watch_fantasy {
+            "text/event-stream"
+        } else {
+            "application/json"
+        },
+    );
     if authenticated {
         let token = match request.protected_token {
             #[cfg(windows)]
@@ -419,6 +438,7 @@ pub async fn request_aye_account(
     if let Some(body) = request.body {
         let body = body.to_string();
         let limit = match request.operation {
+            AccountOperation::ExchangeFantasy => 4 * 1024 * 1024,
             AccountOperation::StoreNoteBody => 640 * 1024,
             AccountOperation::UpdateReminders => 1024 * 1024,
             AccountOperation::UpdateBookmarks => 512 * 1024,
@@ -461,12 +481,19 @@ pub async fn request_aye_account(
             Err(AccountRequestError::from(code))
         }
     };
+    let event = watch_fantasy && status.is_success();
     if status.is_redirection()
         || !response
             .headers()
             .get(header::CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
-            .is_some_and(|value| value.starts_with("application/json"))
+            .is_some_and(|value| {
+                value.starts_with(if event {
+                    "text/event-stream"
+                } else {
+                    "application/json"
+                })
+            })
     {
         return invalid_response("not_aye");
     }
@@ -480,6 +507,17 @@ pub async fn request_aye_account(
             Ok(Some(_)) => return invalid_response("response_too_large"),
             Err(_) => return invalid_response("response_unreadable"),
         }
+    }
+    if event {
+        let changed = match bytes.as_slice() {
+            b"data: 1\n\n" => true,
+            b"data: 0\n\n" => false,
+            _ => return invalid_response("invalid_response"),
+        };
+        return Ok(AccountResponse {
+            status: status.as_u16(),
+            data: serde_json::json!({"changed":changed}),
+        });
     }
     let Ok(mut data) = serde_json::from_slice::<Value>(&bytes) else {
         return invalid_response("invalid_response");
@@ -694,6 +732,28 @@ mod tests {
         ] {
             assert_eq!(operation.route(), expected);
         }
+    }
+
+    #[test]
+    fn fantasy_events_carry_only_the_cursor_and_require_login() {
+        let request: AccountRequest = serde_json::from_value(serde_json::json!({
+            "origin":"http://127.0.0.1:3100","operation":"watchFantasy","since":14,
+            "through":25,"search":"ignored"
+        }))
+        .unwrap();
+        let (method, path, authenticated) = request.operation.route();
+        assert_eq!(
+            (method, path, authenticated),
+            (Method::GET, "fantasy/events", true)
+        );
+        assert_eq!(
+            account_url(&request, path).unwrap().query(),
+            Some("since=14")
+        );
+        assert_eq!(
+            AccountOperation::ExchangeFantasy.route(),
+            (Method::POST, "fantasy/changes", true)
+        );
     }
 
     #[test]

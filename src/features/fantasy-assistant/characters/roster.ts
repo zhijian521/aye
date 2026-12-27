@@ -1,3 +1,4 @@
+import { spaceKey } from '../preferences'
 import type { CharacterDraft, CharacterProfile } from '../../../contracts/characters'
 
 type Identity = Pick<CharacterDraft, 'id' | 'name' | 'server'>
@@ -13,14 +14,14 @@ export function profileLabel(profile: Identity, profiles: readonly Identity[]) {
 const selectionKey = 'aye.fantasy.selectedCharacter'
 const orderKey = 'aye.fantasy.characterOrder'
 
-// 名册排序是本机视图偏好。新建或导入的角色仍排在前面，不写入档案版本和成长记录。
-export function orderedProfiles(profiles: CharacterProfile[]) {
-    return orderedByCharacter(profiles, (p) => p.draft.id)
+// 排序缓存按空间隔离，账号通过 SQLite 队列同步。新建或导入的角色仍排在前面，不写入档案版本和成长记录。
+export function orderedProfiles(profiles: CharacterProfile[], spaceId?: string) {
+    return orderedByCharacter(profiles, (p) => p.draft.id, spaceId)
 }
 
-export function orderedByCharacter<T>(profiles: T[], idOf: (profile: T) => string) {
+export function orderedByCharacter<T>(profiles: T[], idOf: (profile: T) => string, spaceId?: string) {
     try {
-        const order: unknown = JSON.parse(localStorage.getItem(orderKey) ?? 'null')
+        const order: unknown = JSON.parse(localStorage.getItem(spaceKey(orderKey, spaceId)) ?? 'null')
         if (!Array.isArray(order)) return profiles
         const positions = new Map<string, number>()
         for (const id of order) {
@@ -32,27 +33,33 @@ export function orderedByCharacter<T>(profiles: T[], idOf: (profile: T) => strin
     }
 }
 
-export function rememberOrder(profiles: CharacterProfile[]) {
+export function rememberOrder(profiles: CharacterProfile[], spaceId?: string) {
+    return cacheOrder(
+        profiles.map((p) => p.draft.id),
+        spaceId,
+    )
+}
+export function cacheOrder(ids: string[], spaceId?: string) {
     try {
-        localStorage.setItem(orderKey, JSON.stringify(profiles.map((p) => p.draft.id)))
+        localStorage.setItem(spaceKey(orderKey, spaceId), JSON.stringify(ids))
         return true
     } catch {
         return false
     }
 }
 
-export function lastCharacter() {
+export function lastCharacter(spaceId?: string) {
     try {
-        return localStorage.getItem(selectionKey)
+        return localStorage.getItem(spaceKey(selectionKey, spaceId))
     } catch {
         return null
     }
 }
 
-export function rememberCharacter(id: string) {
+export function rememberCharacter(id: string, spaceId?: string) {
     try {
-        if (id) localStorage.setItem(selectionKey, id)
-        else localStorage.removeItem(selectionKey)
+        if (id) localStorage.setItem(spaceKey(selectionKey, spaceId), id)
+        else localStorage.removeItem(spaceKey(selectionKey, spaceId))
     } catch {
         /* 存储不可用时仍可在本页切换。 */
     }

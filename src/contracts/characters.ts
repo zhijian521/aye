@@ -14,6 +14,7 @@ export interface CharacterMetric {
 }
 
 export interface CharacterAsset {
+    assetId?: string
     name: string
     details: string
     slot?: string
@@ -56,7 +57,9 @@ export interface CharacterProfile {
 }
 
 export interface CharacterStore {
+    readonly spaceId?: string
     list(): Promise<CharacterProfile[]>
+    saveOrder?(ids: string[]): Promise<void>
     history(id: string): Promise<CharacterProfile[]>
     save(draft: CharacterDraft, expectedRevision: number, transfers?: WarehouseTransfers): Promise<CharacterProfile>
     listWarehouse(): Promise<WarehouseItem[]>

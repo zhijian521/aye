@@ -834,7 +834,7 @@ test('jade fields and equipment summaries round trip full labels without blank d
     await expect(editor.getByLabel('奇袭法术', { exact: true })).toHaveValue('测试法术')
 })
 
-test('pet hover groups mixed attributes, points and aptitudes into ordered columns', async ({ page }) => {
+test('pet hover groups mixed attributes, points and aptitudes into ordered columns', async ({ page }, info) => {
     const details = [
         '攻击资质：1454',
         '防御资质：1291',
@@ -844,6 +844,7 @@ test('pet hover groups mixed attributes, points and aptitudes into ordered colum
         '耐力：106',
         '加点：[{"label":"体质","value":"325"},{"label":"力量","value":"475"}]',
         '寿命：120',
+        '经验：8745/25000',
         '属性：[{"label":"魔法","value":"810 ／ 1200"},{"label":"忠诚度","value":"95"}]',
         '资质：[{"label":"速度","value":"1255"}]',
         '气血：1600',
@@ -874,17 +875,22 @@ test('pet hover groups mixed attributes, points and aptitudes into ordered colum
     await section.getByRole('tab', { name: '召唤兽' }).click()
     const pet = section.getByRole('button', { name: '修改召唤兽：余晖' })
     const tip = page.getByRole('tooltip')
-    const columns = tip.locator('.pet-detail-columns section')
+    const columns = tip.locator('.pet-columns > div')
     for (const viewport of [{ width: 1300, height: 900 }, minimumViewport]) {
         await page.setViewportSize(viewport)
         await pet.hover()
-        await expect(columns.locator('h3')).toHaveText(['属性', '加点', '资质'])
+        await expect(columns.locator('small')).toHaveText(['属性', '加点', '资质'])
         await expect(columns.nth(0).locator('dt')).toHaveText(['气血', '魔法', '攻击'])
         await expect(columns.nth(0).locator('dd')).toHaveText(['3900', '1200', '2024'])
         await expect(columns.nth(1).locator('dt')).toHaveText(['体质', '力量', '耐力', '潜能'])
         await expect(columns.nth(1).locator('dd')).toHaveText(['325', '475', '106', '0'])
         await expect(columns.nth(2).locator('dt')).toHaveText(['攻击资质', '防御资质', '体力资质', '速度资质', '成长'])
-        await expect(tip.locator('.pet-detail-other')).toContainText('参战等级95寿命120备注任务宠自定义说明')
+        await expect(tip.locator('.pet-status dt')).toHaveText(['等级', '参战等级', '寿命'])
+        await expect(tip.locator('.pet-status dd')).toHaveText(['139', '95', '120'])
+        await expect(tip.locator('.fantasy-pet-preview p')).toHaveText(['备注：任务宠', '自定义说明'])
+        await expect(tip).not.toContainText(/经验|8745|忠诚/)
+        await expect(tip.locator('.skills img').first()).toHaveCSS('width', '30px')
+        await page.screenshot({ path: info.outputPath('profile-pet-' + viewport.width + '.png') })
         await expect(tip).toBeInViewport({ ratio: 1 })
         expect(
             await columns.evaluateAll((cols) =>
@@ -974,10 +980,10 @@ test('profile hides unrecorded assists, shows maximum pet HP and MP and groups e
     expect(hoverSurface.background).not.toBe(restingSurface.background)
     expect(hoverSurface.shadow).not.toBe(restingSurface.shadow)
     await expect(petPreview).toContainText('青鸟')
-    await expect(petPreview).toContainText('110 级')
+    await expect(petPreview.locator('.pet-status dd')).toHaveText('110')
     await expect(petPreview.getByRole('listitem')).toHaveText(['必杀', '连击'])
-    await expect(petPreview.locator('dt')).toHaveText(['气血', '魔法', '成长'])
-    await expect(petPreview.locator('dd')).toHaveText(['3500', '300', '1.253'])
+    await expect(petPreview.locator('.pet-columns dt')).toHaveText(['气血', '魔法', '成长'])
+    await expect(petPreview.locator('.pet-columns dd')).toHaveText(['3500', '300', '1.253'])
     await page.mouse.move(0, 0)
     await expect(petPreview).toBeHidden()
     await page.keyboard.press('Tab')

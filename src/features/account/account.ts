@@ -53,6 +53,9 @@ type RequestOptions = Pick<
 const originKey = 'aye.account.service-origin'
 const workspaceOwnerKey = 'aye.account.workspace-owner'
 const operations = {
+    watchFantasy: ['GET', 'fantasy/events'],
+    timelineFantasy: ['POST', 'fantasy/timeline'],
+    exchangeFantasy: ['POST', 'fantasy/changes'],
     exchangeTodos: ['POST', 'project-todos/changes'],
     health: ['GET', 'health'],
     login: ['POST', 'login'],
@@ -228,6 +231,7 @@ const requestWeb: AccountServiceTransport = async ({
         }
         if (operation === 'audit' && action) params.set('action', action)
     }
+    if (operation === 'watchFantasy' && since !== undefined) params.set('since', String(since))
     if (operation === 'readHabitChanges') {
         for (const [key, value] of Object.entries({ since, through, offset })) {
             if (value !== undefined) params.set(key, String(value))
@@ -644,6 +648,11 @@ export function createAccount({
                 pull: (cursor) => request('exchangeTodos', { body: { pull: cursor } }, generation),
             }
         },
+        watchFantasy: (generation: number, since: number) =>
+            request<{ changed: boolean }>('watchFantasy', { since }, generation),
+        timelineFantasy: (generation: number) => request<unknown>('timelineFantasy', { body: {} }, generation),
+        exchangeFantasy: (generation: number, body: Record<string, unknown>) =>
+            request<unknown>('exchangeFantasy', { body }, generation),
         habits,
         reminders,
         notes,

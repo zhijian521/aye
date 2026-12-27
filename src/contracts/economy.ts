@@ -63,6 +63,7 @@ export type StockChange = {
 }
 
 export interface EconomyStore {
+    readonly spaceId?: string
     listAccount(month: string, period?: AccountPeriod): Promise<AccountEntry[]>
     listTrades(): Promise<AccountEntry[]>
     listSources(from: string, to: string): Promise<AccountSources>

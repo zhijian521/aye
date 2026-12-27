@@ -1,5 +1,6 @@
 // 经营库、账目、行情与库存的存储规则。模块入口与辅助函数来自 economy.rs。
 use super::*;
+use std::fs;
 
 #[test]
 fn warehouse_sale_uses_the_exact_snapshot_and_void_returns_one_item() {
@@ -57,14 +58,11 @@ fn warehouse_sale_uses_the_exact_snapshot_and_void_returns_one_item() {
 }
 
 #[test]
-fn market_items_survive_upgrade_and_fixed_price_conflicts_rollback() {
+fn market_items_survive_reopen_and_fixed_price_conflicts_rollback() {
     let dir = std::env::temp_dir().join(format!("aye-market-test-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join("economy.sqlite3");
-    open(&path)
-        .unwrap()
-        .execute_batch("DROP TABLE market_items; PRAGMA user_version=1;")
-        .unwrap();
+    drop(open(&path).unwrap());
     let mut item = MarketItem {
         name: "120级珍珠".into(),
         category: "材料".into(),
@@ -135,6 +133,18 @@ fn price_corrections_update_one_quote_without_losing_a_concurrent_change() {
         note: "".into(),
         time: None,
     };
+    assert_eq!(
+        record_price(&mut db, &original, None, None),
+        Err(EconomyError::Conflict)
+    );
+    let item = MarketItem {
+        name: original.name.clone(),
+        category: original.category.clone(),
+        currency: Currency::Coin,
+        server: original.server.clone(),
+        icon_id: String::new(),
+    };
+    save_item(&db, &item, None, false).unwrap();
     record_price(&mut db, &original, None, None).unwrap();
     let mut corrected: PricePoint = serde_json::from_str(&encode(&original).unwrap()).unwrap();
     corrected.day = "2024-02-29".into();

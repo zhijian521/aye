@@ -70,7 +70,7 @@
 
 1. 逐项对照参考仓库、相邻测试和 Aye 调用方，记录采用范围、差异、版本和授权。优先复用计算、校验和配套测试，排除演示数据、全局样式与生成的 IPC 绑定。
 2. 按[模块维护说明](../modules/fantasy.md#页面与验证)、[接入步骤](../standards/architecture.md#接入新功能)和[界面审查](../standards/review.md#界面专项审查)实现。角色、物品和装备选择留在业务模块。失败保留草稿或恢复原值。
-3. 按[质量门禁](../standards/development.md#质量门禁)验证，批次结束运行 `npm run test:module -- fantasy`。用合成数据和隔离库检查升级、中断、重复提交与恢复。[Windows 实测](../standards/development.md#windows-构建与冒烟)分别记录 SQLite、真实窗口、OCR、系统语音与剪贴板。
+3. 按[质量门禁](../standards/development.md#质量门禁)验证，批次结束运行 `npm run test:module -- fantasy`。按[首发前的开发约定](../modules/fantasy.md#首发前的开发约定)，用合成数据和隔离库检查首次建库、同版重开、拒绝非当前格式、中断、重复提交与恢复。[Windows 实测](../standards/development.md#windows-构建与冒烟)分别记录 SQLite、真实窗口、OCR、系统语音与剪贴板。
 4. 更新勾选、首行进度和验收记录，当前行为写回模块页。尚缺必要原生验收时保留未勾选状态。
 
 | 日期与范围 | 已验证 | 后续核对 |

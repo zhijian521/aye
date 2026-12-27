@@ -17,16 +17,17 @@ pub fn start(app: &AppHandle) {
     let Ok(dir) = app.path().app_local_data_dir() else {
         return;
     };
-    let path = dir.join(FILE_NAME);
     std::thread::spawn(move || loop {
-        if path.is_file() {
-            let result = (|| {
+        if crate::fantasy_store::ready() {
+            let result: Result<()> = crate::fantasy_store::in_space(&dir, None, |space, _, _| {
+                let path = space.join(FILE_NAME);
+                if !path.is_file() {
+                    return Ok(());
+                }
                 let check =
                     Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
                 let version: i64 = check.pragma_query_value(None, "user_version", |r| r.get(0))?;
-                // v7 已有自动计时设置，升级应用后即使未进入账本也要继续检测。
-                if !(7..=super::SCHEMA_VERSION).contains(&version) || !activity::automatic(&check)?
-                {
+                if version != super::SCHEMA_VERSION || !activity::automatic(&check)? {
                     return Ok(());
                 }
                 drop(check);
@@ -38,7 +39,7 @@ pub fn start(app: &AppHandle) {
                     .map_err(|_| LedgerError::ClockError)?
                     .as_millis() as i64;
                 reconcile(&mut db, &windows, now)
-            })();
+            });
             FAILED.store(result.is_err(), Ordering::Relaxed);
         }
         std::thread::sleep(Duration::from_secs(5));
@@ -138,6 +139,13 @@ fn reconcile(db: &mut Connection, windows: &[GameOnlineRole], now: i64) -> Resul
         r.get(0)
     })?;
     for role in detected {
+        if tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM fantasy_timers WHERE role_id=? AND payload IS NOT NULL)",
+            [&role],
+            |r| r.get::<_, bool>(0),
+        )? {
+            continue;
+        }
         let id = uuid::Uuid::new_v4().to_string();
         activity::insert_session(
             &tx,

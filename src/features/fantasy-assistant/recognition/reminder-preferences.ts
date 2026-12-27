@@ -1,4 +1,4 @@
-import fengyaoMaps from './fengyao-maps.json'
+import fengyaoMaps from './fengyao-maps.json' with { type: 'json' }
 
 export const reminderKey = 'aye.fantasy.reminder-preferences.v1'
 export const sceneNames = fengyaoMaps.scenes.map(({ name }) => name)

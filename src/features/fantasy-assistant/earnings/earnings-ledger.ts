@@ -1,5 +1,5 @@
 import type { EarningsEntry } from '../../../contracts/earnings'
-import { t } from '../../../localization'
+import { activeLocale, t } from '../../../localization'
 
 export const MAX_EARNINGS_NOTE_LENGTH = 500
 const MAX_EARNINGS_NAME_LENGTH = 60
@@ -20,18 +20,38 @@ export function coinUnits(coins: number): string {
     return digits.slice(0, -4) + (fraction ? '.' + fraction : '')
 }
 
-export function compactCoins(amount: number | bigint): string {
+export function coinText(amount: number | bigint) {
+    return t('fantasy.ledger.coins', { n: numberFormat.format(amount) })
+}
+
+const englishCompact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 })
+const englishWhole = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 0 })
+
+// 只在最后显示时取整。行情保留整币精度，概览为整数万，综合收支最多两位万，台账过亿再缩写。
+export function compactCoins(amount: number | bigint, mode: 'price' | 'overview' | 'account' | 'ledger'): string {
     const coins = BigInt(amount)
-    if (coins < 0n) return `−${compactCoins(-coins)}`
-    if (coins < 10_000n) return `${numberFormat.format(coins)} 币`
-    const fraction = (coins % 10_000n).toString().padStart(4, '0').replace(/0+$/, '')
-    return `${numberFormat.format(coins / 10_000n)}${fraction ? `.${fraction}` : ''} 万`
+    if (coins < 0n) return '−' + compactCoins(-coins, mode)
+    if (activeLocale.value === 'en-US') {
+        if (coins < 1000n || mode === 'price') return coinText(coins)
+        return (mode === 'overview' ? englishWhole : englishCompact).format(coins)
+    }
+    if (coins < 10_000n) return coinText(coins)
+    const hundredMillion = mode === 'ledger' && coins >= 100_000_000n
+    const digits = mode === 'overview' ? 0 : mode === 'account' || hundredMillion ? 2 : 4
+    const scale = 10n ** BigInt(digits)
+    const step = (hundredMillion ? 100_000_000n : 10_000n) / scale
+    const rounded = (coins + step / 2n) / step
+    const fraction = String(rounded % scale)
+        .padStart(digits, '0')
+        .replace(/0+$/, '')
+    const unit = hundredMillion ? '亿' : t('fantasy.ledger.tenThousand')
+    return numberFormat.format(rounded / scale) + (fraction ? '.' + fraction : '') + ' ' + unit
 }
 
 export function today(offset = 0, at = Date.now()) {
     const date = new Date(at)
     date.setDate(date.getDate() + offset)
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    return `${String(date.getFullYear()).padStart(4, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
 export function positiveInteger(text: string) {
@@ -45,8 +65,12 @@ export function validName(name: string) {
     )
 }
 
+export function cardCostCoins(seconds: number, unitCoins: number) {
+    return (BigInt(seconds) * BigInt(unitCoins) * BigInt(POINTS_PER_HOUR) + 1800n) / 3600n
+}
+
 export function estimateCardCost(seconds: number, unitCoins: number) {
-    const total = (BigInt(seconds) * BigInt(unitCoins) * BigInt(POINTS_PER_HOUR) + 1800n) / 3600n
+    const total = cardCostCoins(seconds, unitCoins)
     return total <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(total) : undefined
 }
 

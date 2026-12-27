@@ -8,7 +8,7 @@ use super::{
     links, month_parts, use_ledger, valid_day, valid_id, valid_name, LedgerError, Result, MAX_COINS,
 };
 
-const DEFAULT_CARD_PRICE: i64 = 15_000;
+pub(crate) const DEFAULT_CARD_PRICE: i64 = 15_000;
 const MAX_CARD_PRICE: i64 = 1_000_000_000;
 const POINTS_PER_HOUR: i128 = 6;
 const MAX_BACKFILL_MINUTES: i64 = 1440;
@@ -26,6 +26,10 @@ impl QuickItem {
         &self.id
     }
 
+    pub(super) fn valid(&self) -> bool {
+        valid_id(&self.id) && valid_name(&self.name) && (1..=MAX_COINS).contains(&self.unit_coins)
+    }
+
     pub(super) fn matches(&self, name: &str, unit_coins: i64) -> bool {
         valid_id(&self.id) && self.name == name && self.unit_coins == unit_coins
     }
@@ -40,7 +44,7 @@ struct Role {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Session {
+pub(super) struct Session {
     id: String,
     role_id: String,
     occurred_on: String,
@@ -106,16 +110,6 @@ pub enum CardChange {
         minutes: i64,
         unit_coins: i64,
     },
-}
-
-impl CardMonth {
-    pub(super) fn needs_v4(&self) -> bool {
-        self.billing_paused
-            || self
-                .sessions
-                .iter()
-                .any(|s| s.automatic || s.unbilled || s.last_seen.is_some())
-    }
 }
 
 pub(super) fn create_tables(db: &Connection) -> Result<()> {
@@ -204,8 +198,7 @@ fn save_checked_item(db: &mut Connection, item: &QuickItem, expected: Option<i64
 }
 
 pub(super) fn upsert_item(db: &Connection, item: &QuickItem) -> Result<()> {
-    if !valid_id(&item.id) || !valid_name(&item.name) || !(1..=MAX_COINS).contains(&item.unit_coins)
-    {
+    if !item.valid() {
         return Err(LedgerError::InvalidInput);
     }
     let taken: bool = db.query_row(
@@ -236,6 +229,20 @@ fn list_cards(db: &Connection, month: &str) -> Result<CardMonth> {
     read_cards(db, &format!("{month}-01"), &format!("{month}-31"))
 }
 
+pub(super) fn read_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<Session> {
+    Ok(Session {
+        id: row.get(0)?,
+        role_id: row.get(1)?,
+        occurred_on: row.get(2)?,
+        started_at: row.get(3)?,
+        seconds: row.get(4)?,
+        unit_coins: row.get(5)?,
+        cost_coins: row.get(6)?,
+        automatic: row.get(7)?,
+        unbilled: !row.get::<_, bool>(8)?,
+        last_seen: row.get(9)?,
+    })
+}
 pub(super) fn read_cards(db: &Connection, start: &str, end: &str) -> Result<CardMonth> {
     let unit_coins = card_price(db)?;
     let mut roles = db.prepare("SELECT id, name FROM point_card_roles ORDER BY name, id")?;
@@ -256,20 +263,7 @@ pub(super) fn read_cards(db: &Connection, start: &str, end: &str) -> Result<Card
          ORDER BY occurred_on DESC, s.id DESC",
     )?;
     let sessions = sessions
-        .query_map(params![start, end], |row| {
-            Ok(Session {
-                id: row.get(0)?,
-                role_id: row.get(1)?,
-                occurred_on: row.get(2)?,
-                started_at: row.get(3)?,
-                seconds: row.get(4)?,
-                unit_coins: row.get(5)?,
-                cost_coins: row.get(6)?,
-                automatic: row.get(7)?,
-                unbilled: !row.get::<_, bool>(8)?,
-                last_seen: row.get(9)?,
-            })
-        })?
+        .query_map(params![start, end], read_session)?
         .collect::<rusqlite::Result<_>>()?;
     Ok(CardMonth {
         roles,
@@ -280,9 +274,6 @@ pub(super) fn read_cards(db: &Connection, start: &str, end: &str) -> Result<Card
 }
 
 pub(super) fn restore_cards(db: &Connection, cards: CardMonth) -> Result<()> {
-    if !(1..=MAX_CARD_PRICE).contains(&cards.unit_coins) {
-        return Err(LedgerError::InvalidBackup);
-    }
     db.execute(
         "UPDATE point_card_settings SET unit_coins = ?1 WHERE id = 1",
         [cards.unit_coins],
@@ -292,57 +283,13 @@ pub(super) fn restore_cards(db: &Connection, cards: CardMonth) -> Result<()> {
         [!cards.billing_paused],
     )?;
     for role in cards.roles {
-        if !valid_id(&role.id) || !valid_name(&role.name) {
-            return Err(LedgerError::InvalidBackup);
-        }
         db.execute(
             "INSERT INTO point_card_roles VALUES (?1, ?2)",
             params![role.id, role.name],
         )?;
     }
     for session in cards.sessions {
-        let valid_time = match (session.started_at, session.seconds, session.cost_coins) {
-            (Some(started), None, None) => (0..=MAX_COINS).contains(&started),
-            (started, Some(seconds), Some(coins)) => {
-                let limits = if let Some(started) = started {
-                    (0..=MAX_COINS).contains(&started) && (0..=MAX_COINS).contains(&seconds)
-                } else {
-                    (60..=MAX_BACKFILL_MINUTES * 60).contains(&seconds) && seconds % 60 == 0
-                };
-                limits
-                    && if session.unbilled {
-                        coins == 0
-                    } else {
-                        cost(seconds, session.unit_coins).ok() == Some(coins)
-                    }
-            }
-            _ => false,
-        };
-        if !valid_time
-            || (session.automatic && (session.started_at.is_none() || session.last_seen.is_none()))
-            || (session.seconds.is_none() && session.unbilled != cards.billing_paused)
-            || session.last_seen.is_some_and(|seen| {
-                !session.automatic || seen < session.started_at.unwrap_or(0) || seen > MAX_COINS
-            })
-            || !valid_id(&session.id)
-            || !valid_id(&session.role_id)
-            || !valid_day(&session.occurred_on)
-            || !(1..=MAX_CARD_PRICE).contains(&session.unit_coins)
-        {
-            return Err(LedgerError::InvalidBackup);
-        }
-        db.execute(
-            "INSERT INTO point_card_sessions(id, role_id, occurred_on, started_at, seconds, unit_coins, cost_coins)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![session.id, session.role_id, session.occurred_on, session.started_at, session.seconds, session.unit_coins, session.cost_coins],
-        )?;
-        set_mode(
-            db,
-            &session.id,
-            session.automatic,
-            !session.unbilled,
-            session.last_seen,
-        )?;
+        insert_stored_session(db, &session)?;
         if session.automatic && session.seconds.is_none() {
             finish(
                 db,
@@ -357,7 +304,93 @@ pub(super) fn restore_cards(db: &Connection, cards: CardMonth) -> Result<()> {
     Ok(())
 }
 
-fn cost(seconds: i64, unit_coins: i64) -> Result<i64> {
+impl CardMonth {
+    #[cfg(windows)]
+    pub(crate) fn role_count(&self) -> usize {
+        self.roles.len()
+    }
+
+    pub(crate) fn session_count(&self) -> usize {
+        self.sessions.len()
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn running(&self) -> bool {
+        self.sessions.iter().any(|s| s.seconds.is_none())
+    }
+
+    pub(super) fn validate(&self) -> Result<std::collections::HashSet<&str>> {
+        if !(1..=MAX_CARD_PRICE).contains(&self.unit_coins) {
+            return Err(LedgerError::InvalidBackup);
+        }
+        let mut ids = std::collections::HashSet::new();
+        for role in &self.roles {
+            if !valid_id(&role.id) || !valid_name(&role.name) || !ids.insert(role.id.as_str()) {
+                return Err(LedgerError::InvalidBackup);
+            }
+        }
+        for session in &self.sessions {
+            if !ids.contains(session.role_id.as_str()) {
+                return Err(LedgerError::InvalidBackup);
+            }
+            validate_session(session, self.billing_paused)?;
+        }
+        Ok(ids)
+    }
+}
+
+pub(super) fn validate_session(session: &Session, paused: bool) -> Result<()> {
+    let valid_time = match (session.started_at, session.seconds, session.cost_coins) {
+        (Some(started), None, None) => (0..=MAX_COINS).contains(&started),
+        (started, Some(seconds), Some(coins)) => {
+            let limits = if let Some(started) = started {
+                (0..=MAX_COINS).contains(&started) && (0..=MAX_COINS).contains(&seconds)
+            } else {
+                (60..=MAX_BACKFILL_MINUTES * 60).contains(&seconds) && seconds % 60 == 0
+            };
+            limits && cost(seconds, session.unit_coins, !session.unbilled).ok() == Some(coins)
+        }
+        _ => false,
+    };
+    if !valid_time
+        || (session.automatic && (session.started_at.is_none() || session.last_seen.is_none()))
+        || (session.seconds.is_none() && session.unbilled != paused)
+        || session.last_seen.is_some_and(|seen| {
+            !session.automatic || seen < session.started_at.unwrap_or(0) || seen > MAX_COINS
+        })
+        || !valid_id(&session.id)
+        || !valid_id(&session.role_id)
+        || !valid_day(&session.occurred_on)
+        || !(1..=MAX_CARD_PRICE).contains(&session.unit_coins)
+    {
+        return Err(LedgerError::InvalidBackup);
+    }
+    Ok(())
+}
+
+pub(super) fn insert_stored_session(db: &Connection, session: &Session) -> Result<()> {
+    db.execute(
+            "INSERT INTO point_card_sessions(id, role_id, occurred_on, started_at, seconds, unit_coins, cost_coins)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![session.id, session.role_id, session.occurred_on, session.started_at, session.seconds, session.unit_coins, session.cost_coins],
+        )?;
+    set_mode(
+        db,
+        &session.id,
+        session.automatic,
+        !session.unbilled,
+        session.last_seen,
+    )?;
+
+    Ok(())
+}
+pub(crate) fn cost(seconds: i64, unit_coins: i64, bill: bool) -> Result<i64> {
+    if !(0..=MAX_COINS).contains(&seconds) || !(1..=MAX_CARD_PRICE).contains(&unit_coins) {
+        return Err(LedgerError::InvalidInput);
+    }
+    if !bill {
+        return Ok(0);
+    }
     let rounded = (i128::from(seconds) * i128::from(unit_coins) * POINTS_PER_HOUR + 1800) / 3600;
     i64::try_from(rounded)
         .ok()
@@ -396,7 +429,7 @@ pub(super) fn finish(db: &Connection, id: &str, now: i64) -> Result<()> {
         return Err(LedgerError::ClockError);
     }
     let seconds = (last.unwrap_or(now).min(now) - start) / 1000;
-    let amount = if bill { cost(seconds, price)? } else { 0 };
+    let amount = cost(seconds, price, bill)?;
     db.execute(
         "UPDATE point_card_sessions SET seconds=?2,cost_coins=?3 WHERE id=?1",
         params![id, seconds, amount],
@@ -536,7 +569,7 @@ pub(super) fn insert_session(
     }
     let bill = billing(db)?;
     let cost_coins = seconds
-        .map(|value| if bill { cost(value, unit_coins) } else { Ok(0) })
+        .map(|value| cost(value, unit_coins, bill))
         .transpose()?;
     // 上线重试不改变首次开始时间/单价，已结束的同一记录也不会再次上线。
     let existing: Option<bool> = db
@@ -555,6 +588,15 @@ pub(super) fn insert_session(
         } else {
             Err(LedgerError::EntryConflict)
         };
+    }
+    if started_at.is_some()
+        && db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM fantasy_timers WHERE role_id=? AND payload IS NOT NULL)",
+            [role_id],
+            |r| r.get::<_, bool>(0),
+        )?
+    {
+        return Err(LedgerError::RoleActive);
     }
     links::ensure_role(db, role_id)?;
     let known_role: bool = db.query_row(
@@ -577,18 +619,24 @@ pub(super) fn insert_session(
 }
 
 #[tauri::command]
-pub async fn list_quick_items(app: AppHandle) -> Result<Vec<QuickItem>> {
-    use_ledger(app, |db| list_items(db)).await
+pub async fn list_quick_items(app: AppHandle, lease: String) -> Result<Vec<QuickItem>> {
+    use_ledger(app, lease, |db| list_items(db)).await
 }
 
 #[tauri::command]
-pub async fn save_quick_item(app: AppHandle, item: QuickItem, expected: Option<i64>) -> Result<()> {
-    use_ledger(app, move |db| save_checked_item(db, &item, expected)).await
+pub async fn save_quick_item(
+    app: AppHandle,
+    lease: String,
+    item: QuickItem,
+    expected: Option<i64>,
+) -> Result<()> {
+    use_ledger(app, lease, move |db| save_checked_item(db, &item, expected)).await
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CardView {
+    remote_timers: Vec<serde_json::Value>,
     automatic: bool,
     watch_failed: bool,
     #[serde(flatten)]
@@ -601,16 +649,23 @@ pub struct CardView {
 #[tauri::command]
 pub async fn list_point_cards(
     app: AppHandle,
+    lease: String,
     month: String,
     include_usage: Option<bool>,
 ) -> Result<CardView> {
     if month_parts(&month).is_none() {
         return Err(LedgerError::InvalidInput);
     }
-    use_ledger(app, move |db| {
+    use_ledger(app, lease, move |db| {
         let attached = links::attach(db).is_ok();
         let tx = db.transaction()?;
+        let remote_timers = tx
+            .prepare("SELECT payload FROM fantasy_timers WHERE payload IS NOT NULL")?
+            .query_map([], |r| r.get::<_, String>(0))?
+            .map(|raw| serde_json::from_str(&raw?).map_err(|_| LedgerError::InvalidBackup))
+            .collect::<Result<Vec<_>>>()?;
         Ok(CardView {
+            remote_timers,
             automatic: automatic(&tx)?,
             #[cfg(windows)]
             watch_failed: super::online::failed(),
@@ -634,8 +689,8 @@ pub async fn list_point_cards(
 }
 
 #[tauri::command]
-pub async fn change_point_cards(app: AppHandle, change: CardChange) -> Result<()> {
-    use_ledger(app, move |db| {
+pub async fn change_point_cards(app: AppHandle, lease: String, change: CardChange) -> Result<()> {
+    use_ledger(app, lease, move |db| {
         if matches!(
             change,
             CardChange::LinkRole { .. } | CardChange::Start { .. } | CardChange::Backfill { .. }
@@ -656,6 +711,40 @@ mod tests {
     use super::*;
     use crate::earnings::open;
     use std::path::Path;
+
+    #[test]
+    fn all_sessions_use_the_same_integer_cost_and_rounding() {
+        let mut row = Session {
+            id: format!("legacy-session-{}", "a".repeat(32)),
+            role_id: format!("legacy-role-{}", "b".repeat(32)),
+            started_at: Some(1000),
+            seconds: Some(60),
+            occurred_on: "2026-11-12".into(),
+            unit_coins: 15_000,
+            cost_coins: Some(1525),
+            automatic: false,
+            unbilled: false,
+            last_seen: None,
+        };
+        for amount in [1499, 1501, 1525] {
+            row.cost_coins = Some(amount);
+            assert_eq!(
+                validate_session(&row, false),
+                Err(LedgerError::InvalidBackup)
+            );
+        }
+        row.cost_coins = Some(1500);
+        validate_session(&row, false).unwrap();
+        row.started_at = None;
+        validate_session(&row, false).unwrap();
+        row.unbilled = true;
+        assert!(validate_session(&row, false).is_err());
+        row.cost_coins = Some(0);
+        validate_session(&row, false).unwrap();
+        assert_eq!(cost(1, 299, true), Ok(0));
+        assert_eq!(cost(1, 300, true), Ok(1));
+        assert!(cost(MAX_COINS, MAX_CARD_PRICE, true).is_err());
+    }
 
     #[test]
     fn stores_quick_item_changes_and_rejects_duplicate_names() {

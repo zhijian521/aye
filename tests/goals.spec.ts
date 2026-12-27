@@ -619,7 +619,7 @@ test('five members fit the minimum window and single-step changes preview the re
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
     await section.getByRole('radio', { name: '已达标 0' }).check()
-    await section.getByRole('button', { name: '查看全部目标' }).click()
+    await section.getByRole('button', { name: '清除筛选' }).click()
     await expect(section.getByRole('searchbox')).toBeFocused()
     await expect(table).toBeVisible()
 })

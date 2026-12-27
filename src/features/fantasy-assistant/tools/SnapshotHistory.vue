@@ -9,12 +9,12 @@ import { dailyFailed, dailySnapshots, downloadSnapshot, generation, snapshotList
 
 const props = defineProps<{ desktop?: DesktopAssistantBackup }>()
 const open = ref(false)
-const enabled = ref(preference('snapshots'))
+const enabled = ref(preference('snapshots', props.desktop?.spaceId))
 const failed = ref(false)
 const rows = ref<Awaited<ReturnType<typeof snapshotList>>>([])
 let request = 0
 async function toggle(on: boolean) {
-    failed.value = !savePreference('snapshots', on)
+    failed.value = !savePreference('snapshots', on, props.desktop?.spaceId)
     if (failed.value) return
     enabled.value = on
     if (on && props.desktop) await dailySnapshots(props.desktop)
@@ -23,7 +23,7 @@ async function load() {
     const id = ++request
     failed.value = false
     try {
-        const data = await snapshotList()
+        const data = await snapshotList(props.desktop?.spaceId)
         if (id === request) rows.value = data
     } catch {
         if (id === request) failed.value = true
@@ -34,7 +34,7 @@ watch([open, generation], () => {
 })
 async function download(key: string) {
     try {
-        await downloadSnapshot(key)
+        await downloadSnapshot(key, props.desktop?.spaceId)
     } catch {
         failed.value = true
     }
@@ -61,7 +61,7 @@ async function download(key: string) {
                 </template>
             </SectionHeader>
         </div>
-        <p v-if="failed || (enabled && dailyFailed)" role="alert">
+        <p v-if="failed || (enabled && dailyFailed.has(props.desktop?.spaceId ?? 'guest'))" role="alert">
             {{ t('fantasy.snap.error') }}
             <Button v-if="enabled" size="sm" @click="toggle(true)">{{ t('common.retry') }}</Button>
         </p>

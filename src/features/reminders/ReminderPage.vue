@@ -102,12 +102,9 @@ async function remove() {
         <InlineNotice v-if="issue || error || syncError || gameError || permissionError" role="alert" tone="warning">
             {{ issue || error || syncError || gameError || permissionError }}
             <template #actions>
-                <Button
-                    v-if="!ready || syncError || issue === t('reminders.migration')"
-                    size="sm"
-                    @click="!ready ? storage.load() : syncError ? storage.sync() : center.migrate()"
-                    >{{ t('reminders.retry') }}</Button
-                >
+                <Button v-if="!ready || syncError" size="sm" @click="!ready ? storage.load() : storage.sync()">{{
+                    t('reminders.retry')
+                }}</Button>
                 <Button v-else-if="!gameError" size="sm" @click="issue = error = permissionError = ''">{{
                     t('reminders.clearNotice')
                 }}</Button>

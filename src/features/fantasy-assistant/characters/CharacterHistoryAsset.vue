@@ -47,7 +47,7 @@ const image = computed(() => assetIcon(props.group, props.asset))
 </script>
 
 <template>
-    <div class="history-asset" :class="{ 'warehouse-pet': pet && compact }">
+    <div class="history-asset" :class="{ 'fantasy-pet-preview': pet && compact }">
         <div class="asset-head">
             <div class="identity">
                 <CharacterIcon :src="image" :fallback="Array.from(asset.name)[0]" width="36" height="36" />
@@ -65,8 +65,8 @@ const image = computed(() => assetIcon(props.group, props.asset))
         </div>
         <CharacterGearDetails v-if="group === 'equipment' && asset.details" :asset="asset" hide-heading />
         <template v-if="pet">
-            <div v-if="asset.skills?.length" class="skills">
-                <span v-for="(name, index) in asset.skills" :key="index">
+            <ul v-if="asset.skills?.length" class="skills" :aria-label="t('fantasy.assets.learned')">
+                <li v-for="(name, index) in asset.skills" :key="index">
                     <StarIcon v-if="compact && !petSkillIcon(name)" class="skill-fallback" aria-hidden="true" />
                     <CharacterIcon
                         v-else
@@ -75,8 +75,8 @@ const image = computed(() => assetIcon(props.group, props.asset))
                         :width="compact ? 30 : 20"
                         :height="compact ? 30 : 20"
                     />{{ name }}
-                </span>
-            </div>
+                </li>
+            </ul>
             <div v-if="pet.columns.length" class="pet-columns">
                 <div v-for="column in pet.columns" :key="column.title">
                     <small>{{ t(column.title) }}</small>
@@ -125,14 +125,19 @@ p {
     white-space: pre-wrap;
     line-height: 1.65;
 }
+.skills {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
 .skills,
-.skills > span {
+.skills > li {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 6px 12px;
 }
-.skills > span {
+.skills > li {
     gap: 5px;
     font-size: var(--zj-text-caption);
 }
@@ -148,24 +153,29 @@ p {
     gap: 6px;
 }
 .pet-columns > div,
-.warehouse-pet .asset-head {
+.fantasy-pet-preview .asset-head {
     padding: 8px;
     border-radius: var(--zj-radius);
     background: var(--zj-panel-quiet-background);
 }
-.warehouse-pet .asset-head {
+.fantasy-pet-preview {
+    font-size: var(--zj-text-control);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.fantasy-pet-preview .asset-head {
     display: flex;
     align-items: center;
     gap: 8px;
     padding-inline: 10px 6px;
     overflow-wrap: anywhere;
 }
-.warehouse-pet .identity {
+.fantasy-pet-preview .identity {
     flex: 1 1 140px;
     min-width: 0;
 }
-.warehouse-pet .identity :deep(img),
-.warehouse-pet .identity > :deep(span) {
+.fantasy-pet-preview .identity :deep(img),
+.fantasy-pet-preview .identity > :deep(span) {
     display: grid;
     place-items: center;
     flex: none;
@@ -175,17 +185,17 @@ p {
     color: var(--zj-focus);
     background: var(--zj-row-hover);
 }
-.warehouse-pet .skills {
+.fantasy-pet-preview .skills {
     gap: 8px 16px;
     padding-inline: 2px;
 }
-.warehouse-pet .skills > span {
+.fantasy-pet-preview .skills > li {
     flex-wrap: nowrap;
     gap: 7px;
     font-size: var(--zj-text-control);
     overflow-wrap: anywhere;
 }
-.warehouse-pet .skills :deep(img),
+.fantasy-pet-preview .skills :deep(img),
 .skill-fallback {
     flex: none;
     border-radius: 6px;

@@ -72,8 +72,7 @@ pub struct Adjustment {
     id: String,
     delta_hundredths: i64,
     note: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    occurred_on: Option<String>,
+    occurred_on: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -172,7 +171,10 @@ pub(super) fn references(db: &Connection, id: &str) -> Result<bool> {
 
 fn valid_target(target: u32, metric: Option<&GoalMetric>) -> bool {
     match metric {
-        Some(metric) => label(&metric.name, true) && (1..=999_999_999).contains(&target),
+        Some(metric) => {
+            label(&metric.name, true)
+                && (1..=super::metrics::limit(&metric.group, &metric.name)).contains(&target)
+        }
         None => (1..=200).contains(&target),
     }
 }
@@ -194,10 +196,7 @@ fn valid_adjustment(adjustment: &Adjustment) -> bool {
     valid_id(&adjustment.id)
         && adjustment.delta_hundredths != 0
         && (-MAX_HUNDREDTHS..=MAX_HUNDREDTHS).contains(&adjustment.delta_hundredths)
-        && adjustment
-            .occurred_on
-            .as_deref()
-            .is_none_or(crate::earnings::valid_day)
+        && crate::earnings::valid_day(&adjustment.occurred_on)
         && adjustment.note.chars().count() <= 250
         && !adjustment.note.contains('\0')
 }
@@ -258,7 +257,6 @@ fn create(db: &mut Connection, draft: GoalDraft) -> Result<GoalRecord> {
             Err(CharacterError::RevisionConflict)
         };
     }
-    validate_targets(&draft, None)?;
     let count = tx.query_row("SELECT COUNT(*) FROM goals", [], |row| row.get::<_, i64>(0))?;
     if count >= MAX_GOALS {
         return Err(CharacterError::LimitReached);
@@ -274,28 +272,6 @@ fn create(db: &mut Connection, draft: GoalDraft) -> Result<GoalRecord> {
         progress_hundredths: 0,
         adjustments: Vec::new(),
     })
-}
-
-fn validate_targets(draft: &GoalDraft, previous: Option<&GoalDraft>) -> Result<()> {
-    let exceeds = |metric: &Option<GoalMetric>, target: u32| {
-        metric
-            .as_ref()
-            .is_some_and(|m| target > super::metrics::limit(&m.group, &m.name))
-    };
-    if match &draft {
-        GoalDraft::Character { metric, target, .. } => {
-            exceeds(metric, *target)
-                && !matches!(previous, Some(GoalDraft::Character { metric: old, target: old_target, .. }) if old == metric && old_target == target)
-        }
-        GoalDraft::Combo { items, .. } => {
-            items.iter().any(|item| exceeds(&item.metric, item.target)
-                && !matches!(previous, Some(GoalDraft::Combo { items: old, .. }) if old.contains(item)))
-        }
-        GoalDraft::Manual { .. } => false,
-    } {
-        return Err(CharacterError::InvalidInput);
-    }
-    Ok(())
 }
 
 fn validate_new_members(db: &Connection, members: &[String], previous: &[String]) -> Result<()> {
@@ -334,7 +310,6 @@ fn edit(db: &mut Connection, draft: GoalDraft, previous: GoalDraft) -> Result<Go
     if !compatible {
         return Err(CharacterError::InvalidInput);
     }
-    validate_targets(&draft, Some(&current))?;
     validate_new_members(&tx, members, current.identity().2)?;
     tx.execute(
         "UPDATE goals SET draft = ?2 WHERE id = ?1",
@@ -401,51 +376,54 @@ fn remove_adjustment(
 }
 
 #[tauri::command]
-pub async fn list_goals(app: AppHandle) -> Result<Vec<GoalRecord>> {
-    with_db(app, |db| list(db)).await
+pub async fn list_goals(app: AppHandle, lease: String) -> Result<Vec<GoalRecord>> {
+    with_db(app, lease, |db| list(db)).await
 }
 
 #[tauri::command]
-pub async fn create_goal(app: AppHandle, draft: GoalDraft) -> Result<GoalRecord> {
-    with_db(app, move |db| create(db, draft)).await
+pub async fn create_goal(app: AppHandle, lease: String, draft: GoalDraft) -> Result<GoalRecord> {
+    with_db(app, lease, move |db| create(db, draft)).await
 }
 
 #[tauri::command]
 pub async fn edit_goal(
     app: AppHandle,
+    lease: String,
     draft: GoalDraft,
     previous: GoalDraft,
 ) -> Result<GoalRecord> {
-    with_db(app, move |db| edit(db, draft, previous)).await
+    with_db(app, lease, move |db| edit(db, draft, previous)).await
 }
 
 #[tauri::command]
 pub async fn adjust_goal(
     app: AppHandle,
+    lease: String,
     goal_id: String,
     adjustment: Adjustment,
 ) -> Result<GoalRecord> {
-    with_db(app, move |db| adjust(db, &goal_id, adjustment)).await
+    with_db(app, lease, move |db| adjust(db, &goal_id, adjustment)).await
 }
 
 #[tauri::command]
 pub async fn remove_goal_adjustment(
     app: AppHandle,
+    lease: String,
     goal_id: String,
     adjustment_id: String,
 ) -> Result<GoalRecord> {
-    with_db(app, move |db| {
+    with_db(app, lease, move |db| {
         remove_adjustment(db, &goal_id, &adjustment_id)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn remove_goal(app: AppHandle, id: String) -> Result<()> {
+pub async fn remove_goal(app: AppHandle, lease: String, id: String) -> Result<()> {
     if !valid_id(&id) {
         return Err(CharacterError::InvalidInput);
     }
-    with_db(app, move |db| {
+    with_db(app, lease, move |db| {
         db.execute("DELETE FROM goals WHERE id = ?1", [&id])?;
         Ok(())
     })
@@ -474,7 +452,7 @@ mod tests {
             id: "first".into(),
             delta_hundredths: 450,
             note: "记录".into(),
-            occurred_on: None,
+            occurred_on: "2026-12-14".into(),
         };
         adjust(&mut db, "fund", row.clone()).unwrap();
         let after = goal("坐骑基金", "万", 900);
@@ -513,13 +491,13 @@ mod tests {
         let first = Adjustment {
             id: "a".into(),
             delta_hundredths: 105,
-            occurred_on: Some("2026-12-14".into()),
+            occurred_on: "2026-12-14".into(),
             note: "".into(),
         };
         let second = Adjustment {
             id: "b".into(),
             delta_hundredths: -220,
-            occurred_on: Some("2026-12-14".into()),
+            occurred_on: "2026-12-14".into(),
             note: "".into(),
         };
         assert_eq!(
@@ -554,11 +532,11 @@ mod tests {
     }
 
     #[test]
-    fn money_goals_preserve_dated_logs_and_read_legacy_payloads() {
+    fn manual_goals_require_dated_logs_and_valid_units() {
         let mut db = super::super::open(Path::new(":memory:")).unwrap();
-        let legacy = r#"{"kind":"manual","id":"old","name":"旧目标","memberIds":[],"unit":"件","targetHundredths":100}"#;
-        assert_eq!(validate_backup_goal("old", legacy), Some(true));
-        assert!(validate_backup_adjustment(
+        let custom = r#"{"kind":"manual","id":"custom","name":"手工累计","memberIds":[],"unit":"件","targetHundredths":100}"#;
+        assert_eq!(validate_backup_goal("custom", custom), Some(true));
+        assert!(!validate_backup_adjustment(
             "a",
             r#"{"id":"a","deltaHundredths":100,"note":""}"#
         ));
@@ -568,13 +546,13 @@ mod tests {
         create(&mut db, serde_json::from_value(draft).unwrap()).unwrap();
         let mut row = Adjustment {
             id: "a".into(),
-            occurred_on: Some("2026-02-29".into()),
+            occurred_on: "2026-02-29".into(),
             note: "入账".into(),
             delta_hundredths: 320,
         };
         assert!(!validate_backup_adjustment("a", &encode(&row).unwrap()));
         assert!(adjust(&mut db, "save", row.clone()).is_err());
-        row.occurred_on = Some("2026-02-28".into());
+        row.occurred_on = "2026-02-28".into();
         adjust(&mut db, "save", row.clone()).unwrap();
         assert_eq!(list(&db).unwrap()[0].adjustments, vec![row]);
     }

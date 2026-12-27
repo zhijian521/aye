@@ -1,8 +1,8 @@
-use std::{fs, path::Path, time::Duration};
+use std::path::Path;
 
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use tauri::{async_runtime::spawn_blocking, AppHandle, Manager};
+use tauri::AppHandle;
 
 const MAX_MONEY: i64 = 9_007_199_254_740_991;
 const MAX_STOCK: i64 = 999_999_999;
@@ -16,9 +16,7 @@ mod tests;
 pub(crate) use ledger::validate_backup_entry;
 use ledger::*;
 use market::*;
-pub(crate) use market::{
-    validate_backup_price, validate_backup_stock, validate_backup_stock_change,
-};
+pub(crate) use market::{backup_price_key, validate_backup_stock, validate_backup_stock_change};
 use store::*;
 pub(crate) use store::{attach, inventory_matches, open};
 
@@ -116,6 +114,16 @@ pub struct MarketItem {
     icon_id: String,
 }
 
+fn market_key(name: &str, category: &str, server: &str, currency: &Currency) -> Option<String> {
+    encode(&(name, category, server, currency)).ok()
+}
+
+impl PricePoint {
+    fn item_key(&self) -> Option<String> {
+        market_key(&self.name, &self.category, &self.server, &self.currency)
+    }
+}
+
 impl MarketItem {
     // 只允许资源索引键。空字符串表示随名称匹配，不接受文件路径或网络地址。
     pub(crate) fn key(&self) -> Option<String> {
@@ -126,7 +134,7 @@ impl MarketItem {
         {
             return None;
         }
-        encode(&(&self.name, &self.category, &self.server, &self.currency)).ok()
+        market_key(&self.name, &self.category, &self.server, &self.currency)
     }
 }
 
@@ -177,27 +185,23 @@ fn fact(id: &str, day: &str, name: &str, category: &str) -> bool {
 }
 async fn with_db<T: Send + 'static>(
     app: AppHandle,
+    lease: String,
     work: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
 ) -> Result<T> {
-    let dir = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|_| EconomyError::StorageUnavailable)?;
-    spawn_blocking(move || {
-        fs::create_dir_all(&dir).map_err(|_| EconomyError::StorageUnavailable)?;
+    crate::fantasy_store::run(app, lease, move |dir| {
         work(&mut open(&dir.join("economy.sqlite3"))?)
     })
     .await
-    .map_err(|_| EconomyError::StorageUnavailable)?
 }
 #[tauri::command]
 pub async fn list_account_entries(
     app: AppHandle,
+    lease: String,
     month: String,
     period: Option<AccountPeriod>,
     stock_history: Option<bool>,
 ) -> Result<Vec<AccountEntry>> {
-    with_db(app, move |db| {
+    with_db(app, lease, move |db| {
         if stock_history == Some(true) {
             return payloads(db, "SELECT payload FROM account_entries WHERE json_type(payload,'$.stock')='object' OR json_type(payload,'$.warehouse')='object' ORDER BY day DESC, rowid DESC", []);
         }
@@ -208,10 +212,11 @@ pub async fn list_account_entries(
 #[tauri::command]
 pub async fn correct_account_entry(
     app: AppHandle,
+    lease: String,
     previous: AccountEntry,
     entry: AccountEntry,
 ) -> Result<()> {
-    with_db(app, move |db| {
+    with_db(app, lease, move |db| {
         if previous.warehouse.is_some() && entry.voided {
             attach_roster(db)?;
         }
@@ -223,10 +228,11 @@ pub async fn correct_account_entry(
 #[tauri::command]
 pub async fn record_account_entry(
     app: AppHandle,
+    lease: String,
     entry: AccountEntry,
     previous: Option<AccountEntry>,
 ) -> Result<()> {
-    with_db(app, move |db| {
+    with_db(app, lease, move |db| {
         if entry.character_id.is_some() || entry.warehouse.is_some() {
             attach_roster(db)?;
         }
@@ -236,8 +242,8 @@ pub async fn record_account_entry(
 }
 
 #[tauri::command]
-pub async fn list_market_prices(app: AppHandle) -> Result<Vec<PricePoint>> {
-    with_db(app, |db| {
+pub async fn list_market_prices(app: AppHandle, lease: String) -> Result<Vec<PricePoint>> {
+    with_db(app, lease, |db| {
         payloads(
             db,
             "SELECT payload FROM price_points ORDER BY day DESC, rowid DESC",
@@ -248,8 +254,8 @@ pub async fn list_market_prices(app: AppHandle) -> Result<Vec<PricePoint>> {
 }
 
 #[tauri::command]
-pub async fn list_market_items(app: AppHandle) -> Result<Vec<MarketItem>> {
-    with_db(app, |db| {
+pub async fn list_market_items(app: AppHandle, lease: String) -> Result<Vec<MarketItem>> {
+    with_db(app, lease, |db| {
         payloads(
             db,
             "SELECT payload FROM market_items ORDER BY rowid DESC",
@@ -262,11 +268,12 @@ pub async fn list_market_items(app: AppHandle) -> Result<Vec<MarketItem>> {
 #[tauri::command]
 pub async fn save_market_item(
     app: AppHandle,
+    lease: String,
     item: MarketItem,
     previous: Option<MarketItem>,
     remove: bool,
 ) -> Result<()> {
-    with_db(app, move |db| {
+    with_db(app, lease, move |db| {
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         save_item(&tx, &item, previous.as_ref(), remove)?;
         tx.commit()?;
@@ -278,11 +285,12 @@ pub async fn save_market_item(
 #[tauri::command]
 pub async fn record_market_price(
     app: AppHandle,
+    lease: String,
     point: PricePoint,
     item: Option<MarketItem>,
     fixed: Option<FixedPrice>,
 ) -> Result<()> {
-    with_db(app, move |db| {
+    with_db(app, lease, move |db| {
         record_price(db, &point, item.as_ref(), fixed.as_ref())
     })
     .await
@@ -291,23 +299,28 @@ pub async fn record_market_price(
 #[tauri::command]
 pub async fn correct_market_price(
     app: AppHandle,
+    lease: String,
     previous: PricePoint,
     point: PricePoint,
 ) -> Result<()> {
-    with_db(app, move |db| correct_price(db, &previous, &point)).await
+    with_db(app, lease, move |db| correct_price(db, &previous, &point)).await
 }
 #[tauri::command]
 pub async fn remove_market_price(
     app: AppHandle,
+    lease: String,
     id: String,
     previous: Option<PricePoint>,
 ) -> Result<()> {
-    with_db(app, move |db| remove_price(db, &id, previous.as_ref())).await
+    with_db(app, lease, move |db| {
+        remove_price(db, &id, previous.as_ref())
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn list_stock_items(app: AppHandle) -> Result<Vec<StockItem>> {
-    with_db(app, |db| {
+pub async fn list_stock_items(app: AppHandle, lease: String) -> Result<Vec<StockItem>> {
+    with_db(app, lease, |db| {
         let tx = db.transaction()?;
         let mut changes = std::collections::HashMap::<String, Vec<StockChange>>::new();
         for row in payloads::<StockChange>(
@@ -336,8 +349,8 @@ pub async fn list_stock_items(app: AppHandle) -> Result<Vec<StockItem>> {
 }
 
 #[tauri::command]
-pub async fn change_stock_item(app: AppHandle, change: StockChange) -> Result<()> {
-    with_db(app, move |db| {
+pub async fn change_stock_item(app: AppHandle, lease: String, change: StockChange) -> Result<()> {
+    with_db(app, lease, move |db| {
         if change.character_id.is_some() {
             attach_roster(db)?;
         }

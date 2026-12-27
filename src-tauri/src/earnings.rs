@@ -3,19 +3,23 @@ pub mod backup;
 mod links;
 #[cfg(windows)]
 pub mod online;
+#[cfg(windows)]
+pub(crate) mod sync;
 
-use std::{collections::HashSet, fs, path::Path, time::Duration};
+#[cfg(test)]
+use std::fs;
+use std::{collections::HashSet, path::Path};
 
 use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 use serde::{Deserialize, Serialize};
-use tauri::{async_runtime::spawn_blocking, AppHandle, Manager};
+use tauri::AppHandle;
 
 const FILE_NAME: &str = "earnings.sqlite3";
 const SCHEMA_VERSION: i64 = 8;
 
 pub(crate) fn attach_ledger(db: &Connection, directory: &Path) -> Result<()> {
     let path = directory.join(FILE_NAME);
-    // 旧库先走正常升级，无法读取的库不能被当成「无关联」。
+    // 先检查账本结构，无法读取的库不能被当成「无关联」。
     drop(open(&path)?);
     db.execute(
         "ATTACH DATABASE ?1 AS ledger",
@@ -182,100 +186,55 @@ fn validate(entry: &Entry) -> Result<()> {
 }
 
 fn open(path: &Path) -> Result<Connection> {
-    let mut db = Connection::open(path)?;
-    db.busy_timeout(Duration::from_secs(2))?;
-    db.pragma_update(None, "foreign_keys", true)?;
-    let version = db.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))?;
-    match version {
-        SCHEMA_VERSION => return Ok(db),
-        0..SCHEMA_VERSION => {}
-        _ => return Err(LedgerError::UnsupportedSchema),
-    }
-
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    // 两个进程可能同时首次打开；持有写锁后确认是否已初始化。
-    let locked_version = tx.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))?;
-    if locked_version == 0 {
-        tx.execute_batch(
-            "CREATE TABLE earnings_entries (
+    let db =
+        crate::fantasy_store::open(path, SCHEMA_VERSION, LedgerError::UnsupportedSchema, |db| {
+            activity::create_tables(db)?;
+            db.execute_batch(
+                "CREATE TABLE earnings_entries (
                 id TEXT PRIMARY KEY NOT NULL,
                 occurred_on TEXT NOT NULL,
                 direction TEXT NOT NULL CHECK (direction IN ('income', 'expense')),
                 amount_coins INTEGER NOT NULL CHECK (amount_coins BETWEEN 1 AND 9007199254740991),
-                note TEXT NOT NULL
+                note TEXT NOT NULL,
+                quick_name TEXT,
+                quick_unit_coins INTEGER,
+                quick_quantity INTEGER,
+                quick_role_id TEXT REFERENCES point_card_roles(id),
+                quick_preset_id TEXT,
+                revision INTEGER NOT NULL DEFAULT 0,
+                split_role_ids TEXT NOT NULL DEFAULT '[]'
             ) STRICT;
-            CREATE INDEX earnings_by_day ON earnings_entries(occurred_on DESC, id DESC);",
-        )?;
-    }
-    match locked_version {
-        0 | 1 => {
-            tx.execute_batch(
-                "ALTER TABLE earnings_entries ADD COLUMN quick_name TEXT;
-                 ALTER TABLE earnings_entries ADD COLUMN quick_unit_coins INTEGER;
-                 ALTER TABLE earnings_entries ADD COLUMN quick_quantity INTEGER;",
-            )?;
-            activity::create_tables(&tx)?;
-        }
-        2..=SCHEMA_VERSION => {}
-        _ => return Err(LedgerError::UnsupportedSchema),
-    }
-    if locked_version < 3 {
-        tx.execute_batch("ALTER TABLE earnings_entries ADD COLUMN quick_role_id TEXT REFERENCES point_card_roles(id);")?;
-    }
-    if locked_version < 4 {
-        tx.execute_batch("ALTER TABLE earnings_entries ADD COLUMN quick_preset_id TEXT;")?;
-    }
-    if locked_version < 5 {
-        tx.execute_batch(
-            "ALTER TABLE earnings_entries ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;
-            ALTER TABLE earnings_entries ADD COLUMN split_role_ids TEXT NOT NULL DEFAULT '[]';",
-        )?;
-    }
-    if locked_version < 6 {
-        tx.execute_batch(
-            "CREATE TABLE point_card_role_links (
-            role_id TEXT PRIMARY KEY NOT NULL REFERENCES point_card_roles(id) ON DELETE CASCADE,
-            character_id TEXT NOT NULL UNIQUE
-        ) STRICT;",
-        )?;
-    }
-    if locked_version < 7 {
-        tx.execute_batch(
-            "CREATE TABLE IF NOT EXISTS ledger_timing (
+            CREATE INDEX earnings_by_day ON earnings_entries(occurred_on DESC, id DESC);
+            CREATE TABLE point_card_role_links (
+                role_id TEXT PRIMARY KEY NOT NULL REFERENCES point_card_roles(id) ON DELETE CASCADE,
+                character_id TEXT NOT NULL UNIQUE
+            ) STRICT;
+            CREATE TABLE ledger_timing (
                 id INTEGER PRIMARY KEY CHECK(id=1),
                 automatic INTEGER NOT NULL DEFAULT 0, billing INTEGER NOT NULL DEFAULT 1
-             ) STRICT;
-             INSERT OR IGNORE INTO ledger_timing(id) VALUES(1);
-             CREATE TABLE IF NOT EXISTS session_modes (
+            ) STRICT;
+            INSERT INTO ledger_timing(id) VALUES(1);
+            CREATE TABLE session_modes (
                 id TEXT PRIMARY KEY NOT NULL REFERENCES point_card_sessions(id) ON DELETE CASCADE,
                 automatic INTEGER NOT NULL, billing INTEGER NOT NULL, last_seen INTEGER
-             ) STRICT;
-             CREATE TABLE IF NOT EXISTS timer_pauses (
+            ) STRICT;
+            CREATE TABLE timer_pauses (
                 role_id TEXT PRIMARY KEY NOT NULL REFERENCES point_card_roles(id) ON DELETE CASCADE,
                 last_seen INTEGER NOT NULL
-             ) STRICT;
-             CREATE TABLE IF NOT EXISTS ledger_times (
+            ) STRICT;
+            CREATE TABLE ledger_times (
                 id TEXT PRIMARY KEY NOT NULL REFERENCES earnings_entries(id) ON DELETE CASCADE,
                 recorded_at INTEGER NOT NULL
-             ) STRICT;",
-        )?;
-    }
-    // 早期 v7 只记暂停角色，后期 v7 已有时间戳。保留已有暂停及其原始时间。
-    if locked_version < 8 {
-        let has_last_seen: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('timer_pauses') WHERE name='last_seen')",
-            [],
-            |row| row.get(0),
-        )?;
-        if !has_last_seen {
-            tx.execute_batch(
-                "ALTER TABLE timer_pauses ADD COLUMN last_seen INTEGER NOT NULL DEFAULT 0;
-                 UPDATE timer_pauses SET last_seen=unixepoch('now')*1000;",
+            ) STRICT;",
             )?;
-        }
-        tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-    }
-    tx.commit()?;
+            Ok(())
+        })?;
+    // 远端占用单独保存，不进入活动时段和备份，也不被自动检测结束。
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS fantasy_timers(
+        role_id TEXT PRIMARY KEY REFERENCES point_card_roles(id) ON DELETE CASCADE,payload TEXT
+    ) STRICT;",
+    )?;
     Ok(db)
 }
 
@@ -527,13 +486,17 @@ fn remove_entry(db: &mut Connection, entry: &Entry) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn remove_earnings_entry(app: AppHandle, entry: Entry) -> Result<()> {
-    use_ledger(app, move |db| remove_entry(db, &entry)).await
+pub async fn remove_earnings_entry(app: AppHandle, lease: String, entry: Entry) -> Result<()> {
+    use_ledger(app, lease, move |db| remove_entry(db, &entry)).await
 }
 
 #[tauri::command]
-pub async fn correct_earnings_entry(app: AppHandle, replacement: Entry) -> Result<Entry> {
-    use_ledger(app, move |db| {
+pub async fn correct_earnings_entry(
+    app: AppHandle,
+    lease: String,
+    replacement: Entry,
+) -> Result<Entry> {
+    use_ledger(app, lease, move |db| {
         if replacement.quick.is_some() {
             links::attach(db)?;
         }
@@ -544,18 +507,13 @@ pub async fn correct_earnings_entry(app: AppHandle, replacement: Entry) -> Resul
 
 async fn use_ledger<T: Send + 'static>(
     app: AppHandle,
+    lease: String,
     work: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
 ) -> Result<T> {
-    let directory = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|_| LedgerError::StorageUnavailable)?;
-    spawn_blocking(move || {
-        fs::create_dir_all(&directory).map_err(|_| LedgerError::StorageUnavailable)?;
-        work(&mut open(&directory.join(FILE_NAME))?)
+    crate::fantasy_store::run(app, lease, move |dir| {
+        work(&mut open(&dir.join(FILE_NAME))?)
     })
     .await
-    .map_err(|_| LedgerError::StorageUnavailable)?
 }
 
 #[derive(Serialize)]
@@ -569,13 +527,14 @@ pub struct AccountSources {
 #[tauri::command]
 pub async fn list_account_sources(
     app: AppHandle,
+    lease: String,
     from: String,
     to: String,
 ) -> Result<AccountSources> {
     if !valid_day(&from) || !valid_day(&to) || from > to {
         return Err(LedgerError::InvalidInput);
     }
-    use_ledger(app, move |db| {
+    use_ledger(app, lease, move |db| {
         let tx = db.transaction()?;
         Ok(AccountSources {
             entries: list_range(&tx, &from, &to, false)?,
@@ -587,23 +546,28 @@ pub async fn list_account_sources(
 }
 
 #[tauri::command]
-pub async fn list_earnings_month(app: AppHandle, month: String) -> Result<Vec<Entry>> {
+pub async fn list_earnings_month(
+    app: AppHandle,
+    lease: String,
+    month: String,
+) -> Result<Vec<Entry>> {
     if month_parts(&month).is_none() {
         return Err(LedgerError::InvalidInput);
     }
-    use_ledger(app, move |db| list_month(db, &month)).await
+    use_ledger(app, lease, move |db| list_month(db, &month)).await
 }
 
 #[tauri::command]
 pub async fn list_quick_entries_for_day(
     app: AppHandle,
+    lease: String,
     day: String,
     include_manual: Option<bool>,
 ) -> Result<Vec<Entry>> {
     if !valid_day(&day) {
         return Err(LedgerError::InvalidInput);
     }
-    use_ledger(app, move |db| {
+    use_ledger(app, lease, move |db| {
         list_range(db, &day, &day, !include_manual.unwrap_or(false))
     })
     .await
@@ -612,11 +576,12 @@ pub async fn list_quick_entries_for_day(
 #[tauri::command]
 pub async fn save_earnings_entry(
     app: AppHandle,
+    lease: String,
     entry: Entry,
     preset: Option<activity::QuickItem>,
     expected: Option<i64>,
 ) -> Result<()> {
-    use_ledger(app, move |db| {
+    use_ledger(app, lease, move |db| {
         if entry.quick.is_some() {
             links::attach(db)?;
         }
@@ -659,68 +624,58 @@ mod tests {
     }
 
     #[test]
-    fn upgrades_both_v7_pause_layouts_and_can_stop_then_restart() {
+    fn reopens_paused_timers_and_can_stop_then_restart() {
         use activity::{change_cards, CardChange};
 
-        for missing_timestamp in [true, false] {
-            let file = TestDb::new();
-            let mut db = open(&file.0).unwrap();
-            db.execute_batch(
-                "INSERT INTO point_card_roles VALUES ('one','A'),('two','B');
-                 INSERT INTO timer_pauses (role_id,last_seen) VALUES ('two',1234);
-                 PRAGMA user_version=7;",
+        let file = TestDb::new();
+        let mut db = open(&file.0).unwrap();
+        db.execute_batch(
+            "INSERT INTO point_card_roles VALUES ('one','A'),('two','B');
+                 INSERT INTO timer_pauses (role_id,last_seen) VALUES ('two',1234);",
+        )
+        .unwrap();
+        let start = |id: &str| CardChange::Start {
+            id: id.into(),
+            role_id: "one".into(),
+            occurred_on: "2026-12-21".into(),
+        };
+        change_cards(&mut db, &start("old"), 1000).unwrap();
+        drop(db);
+
+        let mut db = open(&file.0).unwrap();
+        let paused_at = |db: &Connection| {
+            db.query_row(
+                "SELECT last_seen FROM timer_pauses WHERE role_id='two'",
+                [],
+                |row| row.get::<_, i64>(0),
             )
+            .unwrap()
+        };
+        let timestamp = paused_at(&db);
+        assert_eq!(timestamp, 1234);
+        // 关闭自动计时时也要能下线，重试不能改写已结算的时段。
+        let stop = CardChange::Stop { id: "old".into() };
+        change_cards(&mut db, &stop, 601_000).unwrap();
+        change_cards(&mut db, &stop, 602_000).unwrap();
+        change_cards(&mut db, &start("new"), 603_000).unwrap();
+        db.execute("UPDATE ledger_timing SET automatic=1", [])
             .unwrap();
-            let start = |id: &str| CardChange::Start {
-                id: id.into(),
-                role_id: "one".into(),
-                occurred_on: "2026-12-21".into(),
-            };
-            change_cards(&mut db, &start("old"), 1000).unwrap();
-            if missing_timestamp {
-                db.execute_batch("ALTER TABLE timer_pauses DROP COLUMN last_seen;")
-                    .unwrap();
-            }
-            drop(db);
+        change_cards(&mut db, &CardChange::Stop { id: "new".into() }, 604_000).unwrap();
+        drop(db);
 
-            let mut db = open(&file.0).unwrap();
-            let paused_at = |db: &Connection| {
-                db.query_row(
-                    "SELECT last_seen FROM timer_pauses WHERE role_id='two'",
-                    [],
-                    |row| row.get::<_, i64>(0),
-                )
-                .unwrap()
-            };
-            let timestamp = paused_at(&db);
-            assert!(timestamp > 0);
-            if !missing_timestamp {
-                assert_eq!(timestamp, 1234);
-            }
-            // 关闭自动计时时也要能下线，重试不能改写已结算的时段。
-            let stop = CardChange::Stop { id: "old".into() };
-            change_cards(&mut db, &stop, 601_000).unwrap();
-            change_cards(&mut db, &stop, 602_000).unwrap();
-            change_cards(&mut db, &start("new"), 603_000).unwrap();
-            db.execute("UPDATE ledger_timing SET automatic=1", [])
-                .unwrap();
-            change_cards(&mut db, &CardChange::Stop { id: "new".into() }, 604_000).unwrap();
-            drop(db);
-
-            let db = open(&file.0).unwrap();
-            assert_eq!(paused_at(&db), timestamp);
-            let read = |sql| db.query_row(sql, [], |row| row.get::<_, i64>(0)).unwrap();
-            assert_eq!(read("PRAGMA user_version"), SCHEMA_VERSION);
-            assert_eq!(
-                read("SELECT seconds FROM point_card_sessions WHERE id='old'"),
-                600
-            );
-            assert_eq!(
-                read("SELECT last_seen FROM timer_pauses WHERE role_id='one'"),
-                604_000
-            );
-            assert_eq!(read("SELECT count(*) FROM point_card_sessions"), 2);
-        }
+        let db = open(&file.0).unwrap();
+        assert_eq!(paused_at(&db), timestamp);
+        let read = |sql| db.query_row(sql, [], |row| row.get::<_, i64>(0)).unwrap();
+        assert_eq!(read("PRAGMA user_version"), SCHEMA_VERSION);
+        assert_eq!(
+            read("SELECT seconds FROM point_card_sessions WHERE id='old'"),
+            600
+        );
+        assert_eq!(
+            read("SELECT last_seen FROM timer_pauses WHERE role_id='one'"),
+            604_000
+        );
+        assert_eq!(read("SELECT count(*) FROM point_card_sessions"), 2);
     }
 
     fn entry(id: &str, date: &str, amount: i64) -> Entry {
@@ -804,12 +759,11 @@ mod tests {
     }
 
     #[test]
-    fn upgrades_v5_links_by_id_and_keeps_old_sessions_and_receipts() {
+    fn links_by_id_and_keeps_existing_sessions_and_receipts() {
         use activity::{change_cards, CardChange};
         let path = TestDb::new();
         let db = open(&path.0).unwrap();
-        db.execute_batch("DROP TABLE point_card_role_links; PRAGMA user_version=5;
-            INSERT INTO point_card_roles VALUES ('r1','青禾'),('r2','旧号');
+        db.execute_batch("INSERT INTO point_card_roles VALUES ('r1','青禾'),('r2','旧号');
             INSERT INTO point_card_sessions VALUES ('timer','r1','2026-12-14',1000,NULL,15000,NULL);").unwrap();
         let mut old = quick_entry("split", "2026-12-14", "Gem", 101);
         old.quick.as_mut().unwrap().split_role_ids = vec!["r2".into(), "r1".into()];
@@ -1121,23 +1075,10 @@ mod tests {
     }
 
     #[test]
-    fn upgrades_v1_without_rewriting_the_existing_ledger() {
+    fn quick_entry_is_idempotent_and_validates_amounts() {
         let path = TestDb::new();
-        let db = Connection::open(&path.0).unwrap();
-        db.execute_batch(
-            "CREATE TABLE earnings_entries (id TEXT PRIMARY KEY NOT NULL, occurred_on TEXT NOT NULL,
-                direction TEXT NOT NULL, amount_coins INTEGER NOT NULL, note TEXT NOT NULL) STRICT;
-             CREATE INDEX earnings_by_day ON earnings_entries(occurred_on DESC, id DESC);
-             INSERT INTO earnings_entries VALUES ('original', '2024-02-29', 'income', 100, 'Synthetic');
-             PRAGMA user_version = 1;",
-        ).unwrap();
-        drop(db);
         let mut db = open(&path.0).unwrap();
-        assert_eq!(
-            db.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
-                .unwrap(),
-            SCHEMA_VERSION
-        );
+        save(&mut db, &entry("original", "2024-02-29", 100)).unwrap();
         let mut quick = entry("quick", "2024-02-29", 120);
         quick.quick = Some(QuickEntry {
             name: "金刚石".into(),
@@ -1166,37 +1107,11 @@ mod tests {
     }
 
     #[test]
-    fn upgrades_v3_with_an_existing_quick_entry() {
+    fn reopens_quick_records_and_persists_new_role_attribution() {
         let path = TestDb::new();
         let mut db = open(&path.0).unwrap();
-        let existing = quick_entry("from-v3", "2024-02-29", "Gem", 40);
+        let existing = quick_entry("z-original", "2024-02-29", "金刚石", 40);
         save(&mut db, &existing).unwrap();
-        db.execute_batch(
-            "DROP TABLE point_card_role_links;
-             ALTER TABLE earnings_entries DROP COLUMN quick_preset_id;
-             ALTER TABLE earnings_entries DROP COLUMN split_role_ids;
-             ALTER TABLE earnings_entries DROP COLUMN revision; PRAGMA user_version = 3;",
-        )
-        .unwrap();
-        drop(db);
-        let mut upgraded = open(&path.0).unwrap();
-        save(&mut upgraded, &existing).unwrap();
-        assert_eq!(list_month(&upgraded, "2024-02"), Ok(vec![existing]));
-    }
-
-    #[test]
-    fn upgrades_v2_quick_records_and_persists_new_role_attribution() {
-        let path = TestDb::new();
-        let db = Connection::open(&path.0).unwrap();
-        db.execute_batch(
-            "CREATE TABLE earnings_entries (id TEXT PRIMARY KEY NOT NULL, occurred_on TEXT NOT NULL,
-                direction TEXT NOT NULL, amount_coins INTEGER NOT NULL, note TEXT NOT NULL,
-                quick_name TEXT, quick_unit_coins INTEGER, quick_quantity INTEGER) STRICT;
-             CREATE INDEX earnings_by_day ON earnings_entries(occurred_on DESC, id DESC);
-             INSERT INTO earnings_entries VALUES ('z-original', '2024-02-29', 'income', 40, '', '金刚石', 40, 1);
-             PRAGMA user_version = 2;",
-        ).unwrap();
-        activity::create_tables(&db).unwrap();
         db.execute(
             "INSERT INTO point_card_roles VALUES ('one', '角色一'), ('two', '角色二')",
             [],

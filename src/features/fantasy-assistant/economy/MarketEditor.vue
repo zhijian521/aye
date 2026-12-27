@@ -144,7 +144,7 @@ function prepare() {
     }
     const store = props.store
     if (mode === 'forget' || mode === 'icon' || (adding && !amount.value.trim())) {
-        return () => store.saveMarketItem(current, row?.registered ? initial : undefined, mode === 'forget')
+        return () => store.saveMarketItem(current, initial, mode === 'forget')
     }
     if (mode === 'delete' && point) return () => store.removePrice(point.id, point)
     if (!amountValue.value || !isCalendarDay(day.value) || day.value > today()) {
@@ -264,7 +264,7 @@ function cancel() {
                 <template v-if="pricing">
                     <TextField
                         v-model="amount"
-                        :label="t('fantasy.market.price')"
+                        :label="t('fantasy.market.price', { unit: t(`fantasy.market.${currency}`) })"
                         presentation="large"
                         :autofocus="!adding"
                         :placeholder="adding ? t('fantasy.market.optional') : undefined"

@@ -252,6 +252,33 @@ test('the module registry keeps stable IDs and links only to existing code and d
 })
 
 test('shared sortable grids, market writes and page-specific illustrations select their consumers', () => {
+    for (const file of [
+        'src-tauri/src/assistant_backup/local.rs',
+        'src/desktop/fantasy-space.ts',
+        'src/features/fantasy-assistant/tools/FantasyLocalCopy.vue',
+    ]) {
+        const sync = selectChecks([file])
+        assert.equal(sync.windows, true)
+        assert.deepEqual(sync.web, ['account.sync', 'fantasy.backup', 'fantasy.sync'])
+    }
+    for (const file of [
+        'src-tauri/src/assistant_backup/sync.rs',
+        'server/src/modules/fantasy/routes.ts',
+        'src/features/fantasy-assistant/sync.ts',
+    ]) {
+        const result = selectChecks([file])
+        assert.equal(result.server, true)
+        assert.equal(result.windows, true)
+        assert.ok(result.web.includes('fantasy'))
+    }
+    const fantasyStore = selectChecks(['src-tauri/src/fantasy_store.rs'])
+    assert.equal(fantasyStore.windows, true)
+    assert.deepEqual(fantasyStore.web, ['fantasy'])
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/FantasyFilters.vue']).web, [
+        'fantasy.economy',
+        'fantasy.goals',
+        'fantasy.resources',
+    ])
     assert.deepEqual(selectChecks(['src/features/fantasy-assistant/FantasySummary.vue']).web, [
         'fantasy.earnings',
         'fantasy.economy',

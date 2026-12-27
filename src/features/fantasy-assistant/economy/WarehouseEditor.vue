@@ -70,7 +70,7 @@ async function save(remove = false) {
         id: primaryId,
         group: props.group,
         revision: (props.current?.revision ?? 0) + 1,
-        asset: cleanAsset(row.value),
+        asset: { ...cleanAsset(row.value), assetId: props.current?.asset.assetId },
         server: server.value.trim(),
     }
     const items = [item]

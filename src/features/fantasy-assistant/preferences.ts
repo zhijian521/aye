@@ -1,15 +1,22 @@
 // 本机显示偏好与账本交易分开存放。写入失败时，界面保留之前的值。
 const prefix = 'aye.fantasy.'
-export function preference(key: 'automatic' | 'bill' | 'snapshots') {
+export function spaceKey(key: string, spaceId?: string) {
+    return !spaceId || spaceId === 'guest' ? key : key + '.' + spaceId
+}
+export function preference(key: 'automatic' | 'bill' | 'snapshots', spaceId?: string) {
     try {
-        return localStorage.getItem(prefix + key) === 'true'
+        return localStorage.getItem(spaceKey(prefix + key, spaceId)) === 'true'
     } catch {
         return false
     }
 }
-export function savePreference(key: 'automatic' | 'bill' | 'snapshots' | 'landing', value: string | boolean) {
+export function savePreference(
+    key: 'automatic' | 'bill' | 'snapshots' | 'landing',
+    value: string | boolean,
+    spaceId?: string,
+) {
     try {
-        localStorage.setItem(prefix + key, String(value))
+        localStorage.setItem(spaceKey(prefix + key, key === 'landing' ? undefined : spaceId), String(value))
         return true
     } catch {
         return false

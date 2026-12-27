@@ -3070,7 +3070,7 @@ test(
                     'exchangeTodos',
                 ]),
             )
-        await expect(sync.getByText('已开启 4/5 项')).toBeVisible()
+        await expect(sync.getByText('已开启 4/6 项')).toBeVisible()
         expect(objects.get('accountbookmarks')).toMatchObject({ bookmarks: [] })
         await panel.getByRole('button', { name: '返回本机空间' }).press('Enter')
         await expect(activeTasks).toContainText('5')
@@ -3086,7 +3086,7 @@ test(
         await expect.poll(() => calls.filter((op) => op === 'exchangeTodos').length).toBeGreaterThanOrEqual(2)
         await expect(activeTasks).toContainText('12')
         await expect(syncOptions).toHaveAttribute('aria-expanded', 'false')
-        await expect(sync.getByText('已开启 4/5 项')).toBeVisible()
+        await expect(sync.getByText('已开启 4/6 项')).toBeVisible()
         await expect(sync.getByText(/待上传 21 条/)).toBeVisible()
         await expect(backup.getByText(/备份仅包含已下载记录/)).toBeVisible()
         expect((await panel.boundingBox())!.height).toBeLessThan(600)
@@ -3213,7 +3213,7 @@ test(
         await expect(notes).not.toBeChecked()
         expect(calls.slice(start)).toEqual([])
         await sync.getByRole('button', { name: '恢复同步' }).click()
-        await expect(sync.getByText('已开启 3/5 项')).toBeVisible()
+        await expect(sync.getByText('已开启 3/6 项')).toBeVisible()
         await expect.poll(() => calls.slice(start)).toContain('readBookmarks')
         expect(calls.slice(start)).not.toContain('readNotesCatalog')
     },

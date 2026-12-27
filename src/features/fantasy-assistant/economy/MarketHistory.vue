@@ -164,9 +164,7 @@ const chart = computed(() => {
         <p v-else>{{ t('fantasy.market.noPrice') }}</p>
         <template #footer>
             <Button @click="emit('icon')">{{ t('fantasy.market.pickIcon') }}</Button>
-            <Button v-if="!row.latest && row.registered" variant="ghost" @click="emit('forget')">{{
-                t('fantasy.market.forget')
-            }}</Button>
+            <Button v-if="!row.latest" variant="ghost" @click="emit('forget')">{{ t('fantasy.market.forget') }}</Button>
             <span class="space" />
             <Button
                 v-if="row.latest && row.item.currency === 'coin' && validName(row.item.name)"

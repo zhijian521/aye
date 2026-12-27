@@ -13,6 +13,7 @@ export function matchesAsset(asset: CharacterAsset, query: string, server: strin
 }
 
 export type EditableAsset = {
+    assetId?: string
     sourceIndex?: number
     warehouse?: Pick<WarehouseItem, 'id' | 'revision'>
     name: string
@@ -27,6 +28,7 @@ export function editAsset(asset?: CharacterAsset, group: AssetGroup = 'equipment
     const part = asset && group === 'equipment' ? equipmentSlot(asset) : undefined
     const slot = asset?.slot ?? gearSlots.find((s) => s.name === part)?.id ?? ''
     return {
+        assetId: asset?.assetId,
         name: asset?.name ?? '',
         details: asset?.details ?? '',
         slot,
@@ -63,9 +65,19 @@ export function skillNames(input: string) {
     ]
 }
 
-export function cleanAsset({ name, details, slot, level, skillsInput, portrait }: EditableAsset): CharacterAsset {
+export function cleanAsset({
+    assetId,
+    warehouse,
+    name,
+    details,
+    slot,
+    level,
+    skillsInput,
+    portrait,
+}: EditableAsset): CharacterAsset {
     const skills = skillNames(skillsInput)
     return {
+        assetId: assetId ?? warehouse?.id,
         name: name.trim(),
         details: details.trim(),
         slot: slot || undefined,

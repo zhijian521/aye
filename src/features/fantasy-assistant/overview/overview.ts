@@ -1,21 +1,13 @@
 import type { CharacterMetric } from '../../../contracts/characters'
 import type { AccountEntry, AccountSources } from '../../../contracts/economy'
-import { activeLocale, t } from '../../../localization'
-import { numberFormat, today } from '../earnings/earnings-ledger'
-import { coinText, elapsedSeconds, summarizeOnlineDay } from '../earnings/ledger-report'
+import { compactCoins, today } from '../earnings/earnings-ledger'
+import { elapsedSeconds, summarizeOnlineDay } from '../earnings/ledger-report'
 import { accountTotals } from '../economy/money'
 
 export type Period = 'week' | 'month' | 'all'
 
-const wholeCompact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 0 })
-
-// 只在总览展示时取整，收支、净额和点卡都先按整币计算。
 export function overviewCoins(amount: number | bigint): string {
-    const coins = BigInt(amount)
-    if (coins < 0n) return '−' + overviewCoins(-coins)
-    if (activeLocale.value === 'en-US') return coins < 1000n ? coinText(coins) : wholeCompact.format(coins)
-    if (coins < 10_000n) return coinText(coins)
-    return numberFormat.format((coins + 5_000n) / 10_000n) + ' ' + t('fantasy.ledger.tenThousand')
+    return compactCoins(amount, 'overview')
 }
 
 export function trainingTotals(metrics: CharacterMetric[]) {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFantasyUpdates } from '../sync'
 import { DragDropProvider, type DragEndEvent } from '@dnd-kit/vue'
 import { isSortable } from '@dnd-kit/vue/sortable'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
@@ -15,15 +16,27 @@ import {
     MessageHost,
     PageHeading,
     Pagination,
-    SearchField,
+    EmptyState,
+    InlineNotice,
     SegmentedControl,
     SelectField,
     SurfacePanel,
     vTooltip,
 } from '../../../ui'
-import { ArrowUpIcon, BlocksIcon, BookOpenIcon, ListIcon, MapPinIcon, PlusIcon, RefreshIcon } from '../../../ui/icons'
+import {
+    SearchIcon,
+    ChartColumnIcon,
+    ArrowUpIcon,
+    BlocksIcon,
+    BookOpenIcon,
+    ListIcon,
+    MapPinIcon,
+    PlusIcon,
+    RefreshIcon,
+} from '../../../ui/icons'
 import { today } from '../earnings/earnings-ledger'
 import { useLedgerWrites } from '../earnings/ledger-writes'
+import FantasyFilters from '../FantasyFilters.vue'
 import FantasySummary from '../FantasySummary.vue'
 import LiquidPriceCard from './LiquidPriceCard.vue'
 import MarketEditor, { type MarketAction } from './MarketEditor.vue'
@@ -47,7 +60,7 @@ import {
 const props = defineProps<{ title: string; store?: EconomyStore; ledger?: EarningsStore }>()
 const messages = createMessageQueue()
 const writes = useLedgerWrites(props.ledger)
-const view = reactive(readMarketView())
+const view = reactive(readMarketView(props.store?.spaceId))
 const groups = shallowRef(new Map<string, MarketSeries>())
 const loading = ref(false)
 const warning = ref(false)
@@ -56,6 +69,11 @@ const category = ref('')
 const trend = ref('')
 const pinsOnly = ref(false)
 const page = ref(1)
+const toolbar = ref<InstanceType<typeof FantasyFilters>>()
+function clearSearch() {
+    reset()
+    toolbar.value?.focus()
+}
 const pageSize = 12
 const historyKey = ref('')
 const historyOpen = ref(false)
@@ -156,7 +174,7 @@ watch(pages, (n) => {
     page.value = Math.max(1, Math.min(page.value, n))
 })
 watch(view, () => {
-    if (!saveMarketView(view)) messages.error(t('fantasy.market.prefsError'))
+    if (!saveMarketView(view, props.store?.spaceId)) messages.error(t('fantasy.market.prefsError'))
 })
 
 function reset() {
@@ -266,6 +284,7 @@ async function reorder({ operation: { source, target }, canceled }: DragEndEvent
     await nextTick()
     if (source.handle instanceof HTMLElement) source.handle.focus({ preventScroll: true })
 }
+useFantasyUpdates(['item', 'price'], refresh)
 </script>
 
 <template>
@@ -289,14 +308,16 @@ async function reorder({ operation: { source, target }, canceled }: DragEndEvent
                 </Button>
             </template>
         </PageHeading>
-        <SurfacePanel v-if="!store || !ledger" variant="raised" class="fantasy-panel">{{
-            t('fantasy.market.desktop')
-        }}</SurfacePanel>
+        <SurfacePanel v-if="!store || !ledger" class="fantasy-panel">
+            <EmptyState class="fantasy-empty" :title="t('fantasy.market.desktop')" :icon="ChartColumnIcon" />
+        </SurfacePanel>
         <template v-else>
-            <SurfacePanel v-if="warning" role="alert" variant="raised" class="fantasy-panel"
-                >{{ t('fantasy.market.loadError') }}
-                <Button size="sm" @click="refresh">{{ t('common.retry') }}</Button></SurfacePanel
-            >
+            <InlineNotice v-if="warning" tone="danger" role="alert">
+                {{ t('fantasy.market.loadError') }}
+                <template #actions
+                    ><Button size="sm" @click="refresh">{{ t('common.retry') }}</Button></template
+                >
+            </InlineNotice>
             <FantasySummary v-else class="market-summary" :title="t('fantasy.market.summary')">
                 <template #actions>
                     <Button variant="ghost" size="sm" aria-haspopup="dialog" @click="openQuick()">
@@ -318,32 +339,34 @@ async function reorder({ operation: { source, target }, canceled }: DragEndEvent
                     </Button>
                 </div>
             </FantasySummary>
-            <div class="filters">
-                <SegmentedControl
-                    v-model="view.currency"
-                    :options="currencyOptions()"
-                    :label="t('fantasy.market.currency')"
-                />
-                <Button
-                    size="sm"
-                    :aria-pressed="pinsOnly"
-                    :variant="pinsOnly ? 'primary' : 'secondary'"
-                    @click="pinsOnly = !pinsOnly"
-                >
-                    <template #icon><ArrowUpIcon class="zj-icon" /></template>{{ t('fantasy.market.pin') }}
-                </Button>
-                <IconButton
-                    v-if="hasFilters"
-                    :icon="RefreshIcon"
-                    :label="t('fantasy.market.reset')"
-                    v-tooltip="t('fantasy.market.reset')"
-                    @click="reset"
-                />
-                <SearchField
-                    v-model="query"
-                    :label="t('fantasy.market.search')"
-                    :placeholder="t('fantasy.market.searchHint')"
-                />
+            <FantasyFilters
+                ref="toolbar"
+                v-model="query"
+                :label="t('fantasy.market.search')"
+                :placeholder="t('fantasy.market.searchHint')"
+            >
+                <template #leading>
+                    <SegmentedControl
+                        v-model="view.currency"
+                        :options="currencyOptions()"
+                        :label="t('fantasy.market.currency')"
+                    />
+                    <Button
+                        size="sm"
+                        :aria-pressed="pinsOnly"
+                        :variant="pinsOnly ? 'primary' : 'secondary'"
+                        @click="pinsOnly = !pinsOnly"
+                    >
+                        <template #icon><ArrowUpIcon class="zj-icon" /></template>{{ t('fantasy.market.pin') }}
+                    </Button>
+                    <IconButton
+                        v-if="hasFilters && visible.length"
+                        :icon="RefreshIcon"
+                        :label="t('fantasy.filters.clear')"
+                        v-tooltip="t('fantasy.filters.clear')"
+                        @click="clearSearch"
+                    />
+                </template>
                 <SelectField v-model="view.server" :label="t('fantasy.market.server')" :options="servers" truncate />
                 <SelectField v-model="category" :options="categories" :label="t('fantasy.market.category')" truncate />
                 <SegmentedControl
@@ -352,17 +375,25 @@ async function reorder({ operation: { source, target }, canceled }: DragEndEvent
                     :options="views"
                     presentation="icon"
                 />
-            </div>
-            <SurfacePanel v-if="!warning && !visible.length" variant="raised" class="empty fantasy-panel" role="status">
-                <span>{{
-                    t(
-                        loading
-                            ? 'fantasy.market.loading'
-                            : hasFilters
-                              ? 'fantasy.market.noMatch'
-                              : 'fantasy.market.empty',
-                    )
-                }}</span>
+            </FantasyFilters>
+            <SurfacePanel v-if="!warning && !visible.length" class="fantasy-panel" role="status">
+                <EmptyState
+                    class="fantasy-empty"
+                    :icon="loading ? undefined : hasFilters ? SearchIcon : ChartColumnIcon"
+                    :title="
+                        t(
+                            loading
+                                ? 'fantasy.market.loading'
+                                : hasFilters
+                                  ? 'fantasy.market.noMatch'
+                                  : 'fantasy.market.empty',
+                        )
+                    "
+                >
+                    <template v-if="hasFilters && !loading" #actions>
+                        <Button size="sm" @click="clearSearch">{{ t('fantasy.filters.clear') }}</Button>
+                    </template>
+                </EmptyState>
             </SurfacePanel>
             <DragDropProvider v-else-if="!warning" :sensors="gridSensors" @drag-end="reorder">
                 <component
@@ -466,9 +497,7 @@ async function reorder({ operation: { source, target }, canceled }: DragEndEvent
     gap: var(--zj-page-gap);
     container: market / inline-size;
 }
-.filters,
-footer,
-.empty {
+footer {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -492,25 +521,8 @@ footer,
     background: var(--zj-row-hover);
     box-shadow: inset 0 0 0 1px var(--zj-focus);
 }
-.filters {
-    margin-block: 3px 1px;
-}
-.filters :deep(.search-field) {
-    margin-inline-start: auto;
-    width: clamp(142px, 22cqi, 200px);
-}
-.filters :deep(.zj-field) {
-    width: clamp(116px, 15cqi, 160px);
-}
-:root[lang='en-US'] .filters :deep(.zj-field) {
-    width: 142px;
-}
-.filters :deep(.zj-field-label) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+:root[lang='en-US'] .filters {
+    --filter-select-width: 142px;
 }
 .board {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
@@ -537,30 +549,12 @@ footer :deep(.zj-pagination) {
     flex: 1 1 310px;
     --zj-pagination-align: end;
 }
-.empty {
-    justify-content: center;
-    min-height: 120px;
-}
 @container market (max-width: 789px) {
     .table {
         --columns: minmax(126px, 1fr) 1fr 76px 95px 90px 28px;
     }
     .trend {
         display: none;
-    }
-    .filters {
-        gap: 6px;
-    }
-    .filters :deep(.search-field) {
-        width: 138px;
-    }
-    .filters :deep(.zj-field) {
-        width: 110px;
-    }
-}
-@container market (max-width: 675px) {
-    .filters :deep(.search-field) {
-        flex: 1 1 125px;
     }
 }
 </style>

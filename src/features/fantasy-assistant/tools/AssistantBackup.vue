@@ -26,6 +26,9 @@ const { alarms, desktopBackup, market, ledger } = defineProps<{
     ledger?: EarningsStore
 }>()
 const emit = defineEmits<{ imported: [] }>()
+const accountSpace = computed(
+    () => desktopBackup?.spaceId && desktopBackup.spaceId !== 'guest' && !desktopBackup.spaceId.startsWith('copy-'),
+)
 const id = useId()
 const open = ref(false)
 const file = ref<File | null>(null)
@@ -116,7 +119,7 @@ async function clearData() {
     if (!market) writes.restoring.value = true
     try {
         const plan = await prepareClear(alarms, desktopBackup, market)
-        await saveSnapshot(plan.scope, plan.text, 'clear')
+        await saveSnapshot(plan.scope, plan.text, 'clear', desktopBackup?.spaceId)
         await plan.clear()
         if (!market) {
             writes.draft.value = undefined
@@ -167,14 +170,14 @@ async function restore() {
     try {
         if (market) {
             if (!desktopBackup || !prices.value) return
-            await saveSnapshot('market', await desktopBackup.exportBackup('market'))
+            await saveSnapshot('market', await desktopBackup.exportBackup('market'), 'before', desktopBackup?.spaceId)
             await desktopBackup.restoreBackup(prices.value.text, 'market')
         } else if (prepared.value?.kind === 'ledger') {
             if (!ledger) throw new Error('desktop-required')
-            await saveSnapshot('earnings', await ledger.exportBackup())
+            await saveSnapshot('earnings', await ledger.exportBackup(), 'before', desktopBackup?.spaceId)
             await ledger.restoreBackup(prepared.value.text)
         } else if (prepared.value) {
-            await saveSnapshot('assistant', await assistantSnapshot(desktopBackup))
+            await saveSnapshot('assistant', await assistantSnapshot(desktopBackup), 'before', desktopBackup?.spaceId)
             await restoreAssistantBackup(prepared.value, alarms, desktopBackup)
         }
         if (replacesLedger) writes.draft.value = undefined
@@ -261,7 +264,8 @@ async function restore() {
         :busy="operation === 'clear'"
         :error="clearError && t(clearError)"
         :description="
-            t(market ? 'fantasy.clear.marketHint' : desktopBackup ? 'fantasy.clear.allHint' : 'fantasy.clear.webHint')
+            t(market ? 'fantasy.clear.marketHint' : desktopBackup ? 'fantasy.clear.allHint' : 'fantasy.clear.webHint') +
+            (accountSpace ? t('fantasy.sync.replace') : '')
         "
         :confirm-label="t('fantasy.clear.confirm')"
         :cancel-label="t('common.cancel')"
@@ -295,21 +299,14 @@ async function restore() {
             <InlineNotice v-else-if="prepared" tone="warning" role="status">
                 <template v-if="prepared.kind === 'ledger'">{{ t('fantasy.backup.replaceLedger') }}</template>
                 <template v-else>
-                    {{
-                        t(
-                            prepared.preview
-                                ? 'fantasy.backup.replaceAll'
-                                : prepared.desktop
-                                  ? 'fantasy.backup.replaceDesktop'
-                                  : 'fantasy.backup.replaceLocal',
-                        )
-                    }}
+                    {{ t(prepared.desktop ? 'fantasy.backup.replaceAll' : 'fantasy.backup.replaceLocal') }}
                     {{ counts }}
                 </template>
                 <template v-if="prepared.preview">
                     {{ t('fantasy.link.preview', prepared.preview) }} {{ t('fantasy.ledger.restoreTiming') }}
                 </template>
             </InlineNotice>
+            <InlineNotice v-if="accountSpace && ready" tone="warning">{{ t('fantasy.sync.replace') }}</InlineNotice>
             <InlineNotice v-if="blocked && operation !== 'import'" tone="warning">{{
                 t('fantasy.ledger.resolvePending')
             }}</InlineNotice>

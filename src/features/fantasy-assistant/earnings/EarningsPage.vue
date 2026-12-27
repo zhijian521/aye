@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFantasyUpdates } from '../sync'
 import { ChartColumnIcon, NotebookIcon, PlusIcon, ResetIcon } from '../../../ui/icons'
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
@@ -350,6 +351,7 @@ function openManual() {
     saveStatus.value = ''
     showManual.value = true
 }
+useFantasyUpdates(['earning', 'role', 'link'], refreshDaily)
 </script>
 
 <template>
@@ -628,7 +630,7 @@ function openManual() {
                             size="sm"
                             variant="ghost"
                             @click="resetFilters"
-                            >{{ t('fantasy.ledger.clear') }}</Button
+                            >{{ t('fantasy.filters.clear') }}</Button
                         >
                         <Pagination
                             v-if="historyPages > 1"

@@ -2,37 +2,20 @@
 use super::*;
 
 pub(crate) fn open(path: &Path) -> Result<Connection> {
-    let mut db = Connection::open(path)?;
-    db.busy_timeout(Duration::from_secs(3))?;
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let version = tx.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))?;
-    match version {
-        0 => {
-            tx.execute_batch("CREATE TABLE account_entries (id TEXT PRIMARY KEY NOT NULL, day TEXT NOT NULL, payload TEXT NOT NULL) STRICT;
-                CREATE INDEX account_day ON account_entries(day DESC);
-                CREATE TABLE price_points (id TEXT PRIMARY KEY NOT NULL, day TEXT NOT NULL, payload TEXT NOT NULL) STRICT;
-                CREATE INDEX prices_day ON price_points(day DESC);
-                CREATE TABLE stock (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL,
-                    quantity INTEGER NOT NULL CHECK(quantity BETWEEN 0 AND 999999999), UNIQUE (name, category)) STRICT;
-                CREATE TABLE stock_changes (id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL) STRICT;")?;
-        }
-        1 | 2 | SCHEMA => {}
-        _ => return Err(EconomyError::UnsupportedSchema),
-    }
-    if version < 2 {
-        tx.execute_batch("CREATE TABLE market_items (id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL) STRICT;")?;
-    }
-    if version < 3 {
-        tx.execute_batch("ALTER TABLE stock RENAME TO stock_v2;
+    crate::fantasy_store::open(path, SCHEMA, EconomyError::UnsupportedSchema, |db| {
+        db.execute_batch(
+            "CREATE TABLE account_entries (id TEXT PRIMARY KEY NOT NULL, day TEXT NOT NULL, payload TEXT NOT NULL) STRICT;
+            CREATE INDEX account_day ON account_entries(day DESC);
+            CREATE TABLE price_points (id TEXT PRIMARY KEY NOT NULL, day TEXT NOT NULL, payload TEXT NOT NULL) STRICT;
+            CREATE INDEX prices_day ON price_points(day DESC);
+            CREATE TABLE market_items (id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL) STRICT;
             CREATE TABLE stock (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, category TEXT NOT NULL,
                 quantity INTEGER NOT NULL CHECK(quantity BETWEEN 0 AND 999999999),
                 owner TEXT NOT NULL DEFAULT '', UNIQUE (name, category, owner)) STRICT;
-            INSERT INTO stock(id,name,category,quantity) SELECT id,name,category,quantity FROM stock_v2;
-            DROP TABLE stock_v2;")?;
-        tx.pragma_update(None, "user_version", SCHEMA)?;
-    }
-    tx.commit()?;
-    Ok(db)
+            CREATE TABLE stock_changes (id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL) STRICT;",
+        )?;
+        Ok(())
+    })
 }
 
 pub(crate) fn attach(db: &Connection, directory: &Path) -> Result<()> {

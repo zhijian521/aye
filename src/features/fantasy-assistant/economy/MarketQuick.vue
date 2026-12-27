@@ -43,7 +43,8 @@ async function load() {
     loadError.value = false
     try {
         const day = today()
-        if (props.quote) roles.value = ledgerRoles(await props.ledger.listPointCards(day.slice(0, 7)))
+        if (props.quote)
+            roles.value = ledgerRoles(await props.ledger.listPointCards(day.slice(0, 7)), props.ledger.spaceId)
         else receipts.value = await props.ledger.listQuickEntriesForDay(day)
     } catch {
         loadError.value = true

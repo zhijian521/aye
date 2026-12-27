@@ -34,7 +34,7 @@ export const moduleCatalog = [
     '', '/src/shared/reminders.ts', '/src/shared/ReminderField.vue', '/src/shared/ReminderTime.vue',
     '/src/contracts/reminders.ts', '/src/app/reminder-sources.ts', '/src/app/reminder-notices.ts',
     '/src/desktop/reminders.ts', '/src-tauri/src/notification.rs', '/server/src/modules/reminders/',
-  ], '联测本机时间、改期与完成、习惯达标、旧闹钟迁移、跨页通知和按账号同步。', {
+  ], '联测本机时间、改期与完成、习惯达标、活动提醒归属、跨页通知和按账号同步。', {
     files: ['reminders', 'reminder-schedule'], level: 3, consumers: ['home-tasks', 'calendar', 'todos.editor', 'habits', 'fantasy.alarm', 'settings.pet', 'account.sync'],
     checks: ['web:reminders', 'web:fantasy.alarm', 'web:home-tasks', 'web:calendar', 'web:habits', 'web:todos.editor', 'web:settings.pet', 'web:account.sync'],
   }),
@@ -127,7 +127,10 @@ export const moduleCatalog = [
     tags: ['agent.history', 'agent.provider'], checks: ['web:agent', 'windows'], consumers: ['agent.history', 'agent.provider'],
   }),
 
-  fantasy('fantasy', '梦幻助手', [''], '共用工具、图标和设备偏好影响多个页面。原生能力另验 Windows。', { consumers: ['shell'] }),
+  fantasy('fantasy', '梦幻助手', ['', '/src-tauri/src/fantasy_store.rs'], '共用工具、图标和设备偏好影响多个页面。原生能力另验 Windows。', { consumers: ['shell'] }),
+  fantasy('fantasy.sync', '工作区与多设备同步', ['tools/FantasyLocalCopy.vue','tools/FantasySyncDialog.vue','sync.ts','sync-review.ts','/src-tauri/src/assistant_backup/sync.rs','/src-tauri/src/assistant_backup/sync/','/src-tauri/src/earnings/sync.rs','/server/src/modules/fantasy/','/server/tests/fantasy.test.mjs','/server/tests/fixtures/fantasy-delta.json','/src/desktop/fantasy-space.ts','/src-tauri/src/assistant_backup/local.rs'], '核对首次复制确认、换号、访客资料、离线重启、旧租约和后台计时。', {
+    level:4, files:['fantasy-space'], consumers:['fantasy.backup','fantasy.earnings','fantasy.characters','fantasy.economy','account.sync'], checks:['web:fantasy.sync','web:account.sync','windows','server'],
+  }),
   fantasy('fantasy.tools', '工具箱共用控件与测试', ['tools/ToolHeading.vue', 'tools/ToolSection.vue', 'tools/ToolMultiPicker.vue', 'tools/tools.css'], '公共工具面板联测识别页，设备偏好和数据解析另看跨页规则。', {
     files: ['fantasy-tools'], consumers: ['fantasy.recognition'], checks: ['web:fantasy.tools', 'web:fantasy.recognition'],
   }),
@@ -139,17 +142,17 @@ export const moduleCatalog = [
   fantasy('fantasy.earnings', '日常收益与点卡', ['earnings/', 'FantasySummary.vue'], '账本速记独立于行情，核对角色分账、计时、点卡、设置内备份和台账统计。共用金额与日期规则联测目标及总览。', {
     files: ['earnings-ledger', 'earnings-workbench'], consumers: ['fantasy.economy', 'fantasy.goals', 'fantasy.overview'],
   }),
-  fantasy('fantasy.economy', '综合收支、仓库与物价', ['economy/', 'FantasySummary.vue', '/src/shared/sortable-grid.ts', '/src-tauri/src/characters/warehouse.rs'],
+  fantasy('fantasy.economy', '综合收支、仓库与物价', ['economy/', 'FantasySummary.vue', 'FantasyFilters.vue', '/src/shared/sortable-grid.ts', '/src-tauri/src/characters/warehouse.rs'],
     '仓库联测截图入仓、档案穿戴、售出快照、撤销和备份。核对快捷记账、跨月筛选、角色归属、双币种与库存，行情选图、区服、记价、排序和速记联测账本与总览。', {
       files: ['economy', 'warehouse'], consumers: ['fantasy.characters', 'fantasy.ocr', 'fantasy.overview', 'fantasy.earnings', 'fantasy.backup'],
     }),
-  fantasy('fantasy.goals', '养成目标', ['goals/', 'FantasySummary.vue'], '角色进度联测总览和计算器，资源估算核对去重，目标编辑验证本机流水。', { files: ['goals'], consumers: ['fantasy.overview', 'fantasy.economy'] }),
-  fantasy('fantasy.alarm', '梦幻活动与旧版闹钟', ['tools/alarms.ts'], '定时逻辑联测日历、语音与备份。核对唤醒和自动收起。', {
+  fantasy('fantasy.goals', '养成目标', ['goals/', 'FantasySummary.vue', 'FantasyFilters.vue'], '角色进度联测总览和计算器，资源估算核对去重，目标编辑验证本机流水。', { files: ['goals'], consumers: ['fantasy.overview', 'fantasy.economy'] }),
+  fantasy('fantasy.alarm', '梦幻活动提醒', ['tools/alarms.ts'], '定时逻辑联测日历、语音与备份。核对唤醒和自动收起。', {
     consumers: ['reminders', 'fantasy.calendar', 'fantasy.recognition', 'fantasy.backup', 'core.notification'],
   }),
   fantasy('fantasy.calendar', '活动日历', ['tools/CalendarPage.vue', 'tools/calendar.ts', 'tools/activities.json'], '用北京时间检查跨日排期和闹钟。', { consumers: ['fantasy.alarm'] }),
   fantasy('fantasy.growth', '养成计算', ['tools/GrowthPage.vue', 'tools/GrowthPlan.vue', 'tools/growth.ts', 'tools/growth-plan.ts'], '核对角色联动、试算与保存隔离。'),
-  fantasy('fantasy.resources', '资源图鉴', ['tools/ResourcesPage.vue', 'tools/ResourceImage.vue', 'tools/ResourceCard.vue', 'tools/resources.json', 'tools/resource-catalog.ts'], '核对图标加载、筛选、预览和焦点恢复。'),
+  fantasy('fantasy.resources', '资源图鉴', ['FantasyFilters.vue', 'tools/ResourcesPage.vue', 'tools/ResourceImage.vue', 'tools/ResourceCard.vue', 'tools/resources.json', 'tools/resource-catalog.ts'], '核对图标加载、筛选、预览和焦点恢复。'),
   fantasy('fantasy.recognition', '窗口识别与游戏提醒', ['recognition/'], '地图、截图和窗口捕获改动补 Windows 验证。', { files: ['recognition'], consumers: ['fantasy.backup'] }),
   fantasy('fantasy.ocr', '截图与角色导入', ['characters/ocr/', 'recognition/use-screenshot-ocr.ts', 'recognition/ScreenshotInput.vue', 'recognition/ScreenshotOcr.vue', '/src-tauri/src/game_ocr.rs', '/tools/chat-ocr/'], '联测角色导入、识别和 Windows OCR 实测。', {
     consumers: ['fantasy.characters', 'fantasy.recognition'], checks: ['web:fantasy.characters', 'web:fantasy.recognition', 'windows'],
@@ -243,6 +246,7 @@ const sections = {
   'fantasy.alarm': ['docs/modules/fantasy.md#窗口识别与跨页提醒'],
   'fantasy.calendar': ['docs/modules/fantasy.md#窗口识别与跨页提醒'],
   'fantasy.ocr': ['docs/modules/fantasy.md#装备截图识别'],
+  'fantasy.sync': ['docs/modules/fantasy.md#工作区与同步','docs/standards/synchronization.md'],
   'fantasy.backup': ['docs/modules/fantasy.md#本机数据与备份'],
   'fantasy.recognition': ['docs/modules/fantasy.md#窗口识别与跨页提醒'],
   settings: ['docs/modules/workbench.md#通用设置'], 'settings.general': ['docs/modules/workbench.md#通用设置'],
@@ -272,11 +276,11 @@ for (const entry of moduleCatalog) {
 
 // 含 @logic 用例的文件。这类用例直接调用源码，不使用页面，由 npm run test:logic -- <模块 ID> 运行。
 export const logicSpecs = [
-  'earnings-ledger', 'economy', 'goals', 'habit-contract', 'note-catalog', 'overview',
+  'earnings-ledger', 'economy', 'fantasy-tools', 'goals', 'habit-contract', 'note-catalog', 'overview',
   'project-todo-contract', 'recognition', 'reminder-schedule', 'task-dates', 'theme',
 ]
 // 拥有逻辑用例的模块。指定或自动选中这些模块时，先运行不经浏览器的逻辑用例。
-const logicModules = ['calendar.dates', 'fantasy.earnings', 'fantasy.economy', 'fantasy.goals', 'fantasy.overview',
+const logicModules = ['calendar.dates', 'fantasy.alarm', 'fantasy.backup', 'fantasy.earnings', 'fantasy.economy', 'fantasy.goals', 'fantasy.overview',
   'fantasy.recognition', 'habits.sync', 'notes.tree', 'reminders', 'settings.appearance', 'todos']
 export const moduleById = new Map(moduleCatalog.map(entry => [entry.id, entry]))
 for (const id of logicModules) moduleById.get(id).checks.push('logic:' + id)

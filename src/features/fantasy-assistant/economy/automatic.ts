@@ -1,6 +1,6 @@
 import type { AccountEntry, AccountPeriod, AccountSources, EconomyStore } from '../../../contracts/economy'
 import { t } from '../../../localization'
-import { allocateQuickCoins } from '../earnings/earnings-ledger'
+import { allocateQuickCoins, today } from '../earnings/earnings-ledger'
 import { summarizeOnlineDay } from '../earnings/ledger-report'
 import { preference } from '../preferences'
 
@@ -11,14 +11,6 @@ export function accountRange(month: string, period: AccountPeriod) {
     const to = date.toISOString().slice(0, 10)
     date.setUTCMonth(date.getUTCMonth() - (period === 'threeMonths' ? 2 : 0), 1)
     return { from: date.getUTCFullYear() < 1 ? '0001-01-01' : date.toISOString().slice(0, 10), to }
-}
-
-function localDay(date: Date) {
-    return [
-        String(date.getFullYear()).padStart(4, '0'),
-        String(date.getMonth() + 1).padStart(2, '0'),
-        String(date.getDate()).padStart(2, '0'),
-    ].join('-')
 }
 
 // 按原始来源投影，脱离手工表。跨月时段按本地午夜切片，点卡只计已结算段。
@@ -57,10 +49,10 @@ export function automaticRows({ entries, cards, links }: AccountSources, from: s
             if (!Number.isFinite(date.getTime()) || end > 253402300800000) throw new Error('invalid-session')
             for (
                 ;
-                date.getTime() < end && date.getFullYear() <= 9999 && localDay(date) <= to;
+                date.getTime() < end && date.getFullYear() <= 9999 && today(0, date.getTime()) <= to;
                 date.setDate(date.getDate() + 1)
             ) {
-                const day = localDay(date)
+                const day = today(0, date.getTime())
                 if (day >= from) add(day, s.roleId, 'card', -summarizeOnlineDay([s], day, end).cost)
             }
         }
@@ -92,10 +84,10 @@ export function automaticRows({ entries, cards, links }: AccountSources, from: s
 }
 
 export async function readAccounts(store: EconomyStore, month: string, period: AccountPeriod = 'month') {
-    if (!preference('automatic')) return store.listAccount(month, period)
+    if (!preference('automatic', store.spaceId)) return store.listAccount(month, period)
     const { from, to } = accountRange(month, period)
     const [manual, sources] = await Promise.all([store.listAccount(month, period), store.listSources(from, to)])
-    return [...manual, ...automaticRows(sources, from, to, preference('bill'))].sort((a, b) =>
+    return [...manual, ...automaticRows(sources, from, to, preference('bill', store.spaceId))].sort((a, b) =>
         b.day.localeCompare(a.day),
     )
 }

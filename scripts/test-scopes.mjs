@@ -163,6 +163,19 @@ const rules = [
         /^src\/features\/fantasy-assistant\/recognition\/ScreenshotOcr\.vue$/,
         ['web:fantasy.ocr', 'web:fantasy.recognition'],
     ],
+    [
+        /^(?:src-tauri\/src\/assistant_backup\/local\.rs|src\/desktop\/fantasy-space\.ts|src\/features\/fantasy-assistant\/tools\/FantasyLocalCopy\.vue)$/,
+        ['web:fantasy.sync', 'web:account.sync', 'web:fantasy.backup', 'windows'],
+    ],
+    [
+        /^(?:src-tauri\/src\/(?:assistant_backup\/sync(?:\.rs|\/.*)|earnings\/sync\.rs)|src\/features\/fantasy-assistant\/sync\.ts|server\/(?:src\/modules\/fantasy\/.*|tests\/(?:fantasy\.test\.mjs|fixtures\/fantasy-delta\.json)|migrations\/\d+_fantasy_.*))$/,
+        ['web:fantasy.sync', 'web:account.sync', 'web:fantasy', 'windows', 'server'],
+    ],
+    [/^src-tauri\/src\/fantasy_store\.rs$/, ['web:fantasy', 'windows']],
+    [
+        /^src\/features\/fantasy-assistant\/FantasyFilters\.vue$/,
+        ['web:fantasy.economy', 'web:fantasy.goals', 'web:fantasy.resources'],
+    ],
     [/^src\/features\/fantasy-assistant\/recognition\/fengyao-maps\.json$/, ['web:fantasy', 'windows']],
     [
         /^src\/features\/fantasy-assistant\/(?:characters\/(?:metrics|roster|schools)\.ts|characters\/icon-catalog\/.+|earnings\/earnings-ledger\.ts|tools\/(?:level-costs\.json|device-preferences\.ts))$/,

@@ -1,35 +1,21 @@
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 import { t } from '../../localization'
-import type { ReminderRule, Repeat } from '../../contracts/reminders'
-import type { ReminderCommands, ReminderSource } from '../../shared/reminders'
+import type { ReminderRule } from '../../contracts/reminders'
+import type { ActivityReminder, ReminderCommands, ReminderSource } from '../../shared/reminders'
 import { clock, dateOf, grace, minute, nextDelivery, occurrence, reminderDate, shift } from './schedule'
 import { sameRule, type ReminderStorage } from './storage'
 
-interface LegacyAlarm {
-    id: string
-    name: string
-    time: string
-    date: string
-    at: number
-    enabled: boolean
-    weekdays: number[]
-    repeat: Repeat
-    source?: string
-    lead?: number
-    later?: number
-}
 interface Options {
     storage: ReminderStorage
     sources: Readonly<Ref<ReminderSource[]>>
     device: {
-        records: Readonly<Ref<LegacyAlarm[]>>
+        records: Readonly<Ref<ActivityReminder[]>>
         error: Readonly<Ref<string>>
-        replace: (before: LegacyAlarm[], after: LegacyAlarm[]) => Promise<void>
+        replace: (before: ActivityReminder[], after: ActivityReminder[]) => Promise<void>
         now: Ref<number>
         /** 语音播报只有这一个开关，闹钟提醒和助手设置共用。 */
-        inheritVoice: () => Promise<void>
         voiceEnabled: Readonly<Ref<boolean>>
-        setVoice: (enabled: boolean) => boolean
+        setVoice: (enabled: boolean) => Promise<boolean>
     }
     navigate: (id?: string) => void
     activity: (day: string) => void
@@ -37,7 +23,7 @@ interface Options {
 export interface ReminderItem {
     rule: ReminderRule
     source?: ReminderSource
-    game?: LegacyAlarm
+    game?: ActivityReminder
     name: string
     at?: number
     later?: boolean
@@ -47,9 +33,9 @@ export interface Editor {
     date?: string
     quick?: boolean
 }
-function oldRule(a: LegacyAlarm): ReminderRule {
+function activityRule(a: ActivityReminder): ReminderRule {
     return {
-        id: a.source ? 'game:' + a.id : a.id,
+        id: 'game:' + a.id,
         name: a.name,
         enabled: a.enabled,
         kind: 'alarm',
@@ -75,16 +61,15 @@ function readPreferences() {
 function initialPreferences() {
     try {
         const saved = readPreferences()
-        return { enabled: saved.enabled !== false, system: saved.system !== false, voice: saved.voice }
+        return { enabled: saved.enabled !== false, system: saved.system !== false }
     } catch {
-        return { enabled: true, system: true, voice: undefined }
+        return { enabled: true, system: true }
     }
 }
 
 export function createReminders({ storage, sources, device, navigate, activity }: Options) {
     const { now } = device
-    const { voice: legacyVoice, ...initial } = initialPreferences()
-    const local = ref(initial)
+    const local = ref(initialPreferences())
     const prefs = computed(() => ({ ...local.value, voice: device.voiceEnabled.value }))
     const editor = shallowRef<Editor>()
     const issue = ref('')
@@ -114,30 +99,15 @@ export function createReminders({ storage, sources, device, navigate, activity }
             })
         }
         for (const game of device.records.value) {
-            if (!game.source) continue
-            const rule = oldRule(game)
+            const rule = activityRule(game)
             const at = game.enabled ? (game.later ?? game.at - rule.lead * minute) : undefined
             list.push({ rule, game, at, name: game.name, later: !!game.later })
         }
         return list.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity))
     })
     const next = computed(() => entries.value.find((x) => x.at !== undefined))
-    // 写入共享开关成功后再清理旧字段。等待期间用户可能已修改其他设备设置。
-    async function migrateVoice() {
-        try {
-            if (typeof legacyVoice !== 'boolean') return
-            if (legacyVoice) await device.inheritVoice()
-            const latest = readPreferences()
-            if (latest.voice !== legacyVoice) return
-            delete latest.voice
-            localStorage.setItem(preferencesKey, JSON.stringify(latest))
-        } catch {
-            issue.value = t('reminders.writeFailed')
-        }
-    }
-    void migrateVoice()
-    function preferences(change: Partial<typeof prefs.value>) {
-        if (change.voice !== undefined && !device.setVoice(change.voice)) {
+    async function preferences(change: Partial<typeof prefs.value>) {
+        if (change.voice !== undefined && !(await device.setVoice(change.voice))) {
             issue.value = t('reminders.writeFailed')
             return
         }
@@ -148,8 +118,7 @@ export function createReminders({ storage, sources, device, navigate, activity }
         }
         const updated = { ...local.value, ...rest }
         try {
-            const saved = readPreferences()
-            localStorage.setItem(preferencesKey, JSON.stringify({ ...saved, ...updated }))
+            localStorage.setItem(preferencesKey, JSON.stringify(updated))
             local.value = updated
             issue.value = ''
             if (!updated.system) permissionError.value = ''
@@ -157,29 +126,6 @@ export function createReminders({ storage, sources, device, navigate, activity }
             issue.value = t('reminders.writeFailed')
         }
     }
-    let migrating = false
-    async function migrate() {
-        const records = device.records.value
-        if (migrating || !storage.ready.value || !records.some((a) => !a.source)) return
-        migrating = true
-        try {
-            await storage.write((copy) => {
-                const ids = new Set(copy.rules.map((r) => r.id))
-                const legacy = records.filter((a) => !a.source && !ids.has(a.id)).map(oldRule)
-                return { ...copy, rules: [...copy.rules, ...legacy] }
-            })
-            await device.replace(
-                records,
-                records.filter((a) => a.source),
-            )
-            issue.value = ''
-        } catch {
-            issue.value = t('reminders.migration')
-        } finally {
-            migrating = false
-        }
-    }
-    watch([storage.ready, device.records], () => void migrate(), { immediate: true })
     let scope = 0
     watch(
         storage.ready,
@@ -193,7 +139,10 @@ export function createReminders({ storage, sources, device, navigate, activity }
         { flush: 'sync' },
     )
 
-    async function gameChange(item: ReminderItem, change?: Partial<LegacyAlarm>) {
+    async function gameChange(
+        item: ReminderItem,
+        change?: Partial<Pick<ActivityReminder, 'lead' | 'enabled' | 'later'>>,
+    ) {
         const before = device.records.value
         const game = item.game
         if (!game || !before.includes(game)) throw new Error(t('todos.sessionChanged'))
@@ -468,7 +417,6 @@ export function createReminders({ storage, sources, device, navigate, activity }
         gameChange,
         gameError: device.error,
         activity,
-        migrate,
         previewName,
         preview: (item: ReminderItem) => {
             previewName.value = item.name

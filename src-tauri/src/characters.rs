@@ -2,11 +2,13 @@ pub mod goals;
 mod metrics;
 pub mod warehouse;
 
-use std::{collections::HashSet, fs, path::Path, time::Duration};
+#[cfg(test)]
+use std::fs;
+use std::{collections::HashSet, path::Path};
 
 use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 use serde::{Deserialize, Serialize};
-use tauri::{async_runtime::spawn_blocking, AppHandle, Manager};
+use tauri::AppHandle;
 
 const SCHEMA_VERSION: i64 = 4;
 const MAX_CHARACTERS: i64 = 100;
@@ -69,6 +71,8 @@ struct Metric {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Asset {
+    #[serde(rename = "assetId", default, skip_serializing_if = "Option::is_none")]
+    asset_id: Option<String>,
     name: String,
     details: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -121,7 +125,8 @@ fn label(text: &str, required: bool) -> bool {
 }
 
 fn valid_asset(asset: &Asset) -> bool {
-    label(&asset.name, true)
+    asset.asset_id.as_deref().is_none_or(valid_id)
+        && label(&asset.name, true)
         && asset.details.chars().count() <= 1000
         && !asset.details.contains('\0')
         && asset.level.is_none_or(|level| level <= 200)
@@ -129,6 +134,15 @@ fn valid_asset(asset: &Asset) -> bool {
         && asset.skills.len() <= 40
         && asset.skills.iter().all(|name| label(name, true))
         && asset.skills.iter().collect::<HashSet<_>>().len() == asset.skills.len()
+}
+
+impl CharacterDraft {
+    pub(crate) fn asset_ids(&self) -> impl Iterator<Item = &str> {
+        self.equipment
+            .iter()
+            .chain(&self.pets)
+            .filter_map(|a| a.asset_id.as_deref())
+    }
 }
 
 fn validate(draft: &CharacterDraft) -> Result<()> {
@@ -152,20 +166,22 @@ fn validate(draft: &CharacterDraft) -> Result<()> {
     {
         return Err(CharacterError::InvalidInput);
     }
+    let mut asset_ids = HashSet::new();
     let mut metrics = HashSet::with_capacity(draft.metrics.len());
     if draft.metrics.iter().any(|metric| {
         !label(&metric.name, true)
-            || metric.value > 999_999_999
+            || metric.value > metrics::limit(&metric.group, &metric.name)
             || !metrics.insert((&metric.group, metric.name.as_str()))
+    }) || draft.equipment.iter().chain(&draft.pets).any(|asset| {
+        !valid_asset(asset)
+            || asset
+                .asset_id
+                .as_ref()
+                .is_none_or(|id| !asset_ids.insert(id))
     }) || draft
         .equipment
         .iter()
-        .chain(&draft.pets)
-        .any(|asset| !valid_asset(asset))
-        || draft
-            .equipment
-            .iter()
-            .any(|asset| !asset.skills.is_empty() || asset.portrait.is_some())
+        .any(|asset| !asset.skills.is_empty() || asset.portrait.is_some())
         || draft.pets.iter().any(|asset| asset.slot.is_some())
     {
         return Err(CharacterError::InvalidInput);
@@ -174,19 +190,18 @@ fn validate(draft: &CharacterDraft) -> Result<()> {
 }
 
 pub(crate) fn open(path: &Path) -> Result<Connection> {
-    let mut db = Connection::open(path)?;
-    db.pragma_update(None, "foreign_keys", true)?;
-    db.busy_timeout(Duration::from_secs(3))?;
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let schema: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    match schema {
-        0 => {
-            tx.execute_batch(
+    crate::fantasy_store::open(
+        path,
+        SCHEMA_VERSION,
+        CharacterError::UnsupportedSchema,
+        |db| {
+            db.execute_batch(
                 "CREATE TABLE character_profiles (
                 id TEXT NOT NULL PRIMARY KEY,
                 revision INTEGER NOT NULL CHECK (revision > 0),
                 saved_at TEXT NOT NULL,
-                draft TEXT NOT NULL
+                draft TEXT NOT NULL,
+                last_transfer TEXT
             );
             CREATE TABLE character_history (
                 id TEXT NOT NULL,
@@ -194,60 +209,58 @@ pub(crate) fn open(path: &Path) -> Result<Connection> {
                 saved_at TEXT NOT NULL,
                 draft TEXT NOT NULL,
                 PRIMARY KEY (id, revision)
-            );",
+            );
+            CREATE TABLE goals (
+                id TEXT NOT NULL PRIMARY KEY,
+                draft TEXT NOT NULL
+            );
+            CREATE TABLE goal_adjustments (
+                sequence INTEGER PRIMARY KEY,
+                goal_id TEXT NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+                id TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                UNIQUE (goal_id, id)
+            );
+            CREATE TABLE warehouse_assets (id TEXT PRIMARY KEY NOT NULL, payload TEXT) STRICT;",
             )?;
-        }
-        1 | 2 | 3 | SCHEMA_VERSION => {}
-        _ => return Err(CharacterError::UnsupportedSchema),
-    }
-    if schema < 2 {
-        tx.execute_batch(
-            "CREATE TABLE goals (
-            id TEXT NOT NULL PRIMARY KEY,
-            draft TEXT NOT NULL
-        );
-        CREATE TABLE goal_adjustments (
-            sequence INTEGER PRIMARY KEY,
-            goal_id TEXT NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
-            id TEXT NOT NULL,
-            payload TEXT NOT NULL,
-            UNIQUE (goal_id, id)
-        );",
-        )?;
-    }
-    if schema < 3 {
-        tx.execute_batch(
-            "CREATE TABLE warehouse_assets (id TEXT PRIMARY KEY NOT NULL, payload TEXT) STRICT;",
-        )?;
-    }
-    if schema < 4 {
-        tx.execute_batch("ALTER TABLE character_profiles ADD COLUMN last_transfer TEXT;")?;
-        tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-    }
-    tx.commit()?;
-    Ok(db)
+            Ok(())
+        },
+    )
 }
 
-pub(crate) fn validate_backup_profile(
+pub(crate) fn parse_backup_profile(
     id: &str,
     revision: i64,
     saved_at: &str,
     draft: &str,
-) -> bool {
-    let Ok(draft) = serde_json::from_str::<CharacterDraft>(draft) else {
-        return false;
-    };
-    draft.id == id
+) -> Option<CharacterDraft> {
+    let draft = serde_json::from_str::<CharacterDraft>(draft).ok()?;
+    (draft.id == id
         && (1..=i64::from(u32::MAX)).contains(&revision)
         && !saved_at.is_empty()
         && saved_at.len() <= 40
-        && validate(&draft).is_ok()
+        && validate(&draft).is_ok())
+    .then_some(draft)
+}
+
+// 当前穿戴在设备间保持同一身份。首次保存和丢回执重试按同一来源生成相同标识。
+fn assign_asset_ids(draft: &mut CharacterDraft, revision: u32) {
+    use sha2::{Digest, Sha256};
+    for (group, assets) in [("gear", &mut draft.equipment), ("pets", &mut draft.pets)] {
+        for (index, asset) in assets.iter_mut().enumerate() {
+            if asset.asset_id.is_none() {
+                let key = format!("{}/{revision}/{group}/{index}", draft.id);
+                asset.asset_id = Some(format!("{:x}", Sha256::digest(key.as_bytes())));
+            }
+        }
+    }
 }
 
 fn profile(row: &Row<'_>) -> rusqlite::Result<Profile> {
     let draft = serde_json::from_str(&row.get::<_, String>(2)?).map_err(|e| {
         rusqlite::Error::FromSqlConversionFailure(2, rusqlite::types::Type::Text, Box::new(e))
     })?;
+    validate(&draft).map_err(|_| rusqlite::Error::InvalidQuery)?;
     Ok(Profile {
         revision: row.get(0)?,
         saved_at: row.get(1)?,
@@ -266,7 +279,10 @@ fn list(db: &Connection) -> Result<Vec<Profile>> {
 }
 
 fn history(db: &Connection, id: &str) -> Result<Vec<Profile>> {
-    let mut statement = db.prepare("SELECT revision, saved_at, draft FROM character_history WHERE id = ?1 ORDER BY revision DESC LIMIT 30")?;
+    let mut statement = db.prepare(
+        "SELECT revision, saved_at, draft FROM character_history
+         WHERE id = ?1 ORDER BY revision DESC LIMIT 30",
+    )?;
     let rows = statement
         .query_map([id], profile)?
         .collect::<rusqlite::Result<_>>()?;
@@ -314,15 +330,16 @@ fn find_profile(db: &Connection, id: &str) -> Result<Option<Profile>> {
 
 fn save_in_transaction(
     tx: &rusqlite::Transaction<'_>,
-    draft: CharacterDraft,
+    mut draft: CharacterDraft,
     expected_revision: u32,
     existing: Option<Profile>,
     transfers: Option<warehouse::Transfers>,
 ) -> Result<Profile> {
-    validate(&draft)?;
     let revision = expected_revision
         .checked_add(1)
         .ok_or(CharacterError::InvalidInput)?;
+    assign_asset_ids(&mut draft, revision);
+    validate(&draft)?;
     let transfer = transfers
         .as_ref()
         .map(serde_json::to_string)
@@ -361,16 +378,6 @@ fn save_in_transaction(
             if count >= MAX_CHARACTERS {
                 return Err(CharacterError::LimitReached);
             }
-        }
-    }
-    // 旧档案可原样保留超限读数，新增或改动的指标受当前目录约束。
-    for row in &draft.metrics {
-        if row.value > metrics::limit(&row.group, &row.name)
-            && !existing
-                .as_ref()
-                .is_some_and(|p| p.draft.metrics.contains(row))
-        {
-            return Err(CharacterError::InvalidInput);
         }
     }
     if let Some(moves) = transfers {
@@ -438,49 +445,84 @@ fn remove_profile(db: &mut Connection, id: &str, expected_revision: u32) -> Resu
 
 async fn with_db<T: Send + 'static>(
     app: AppHandle,
+    lease: String,
     work: impl FnOnce(&mut Connection) -> Result<T> + Send + 'static,
 ) -> Result<T> {
-    let directory = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|_| CharacterError::StorageUnavailable)?;
-    spawn_blocking(move || {
-        fs::create_dir_all(&directory).map_err(|_| CharacterError::StorageUnavailable)?;
-        work(&mut open(&directory.join("characters.sqlite3"))?)
+    crate::fantasy_store::run(app, lease, move |dir| {
+        work(&mut open(&dir.join("characters.sqlite3"))?)
     })
     .await
-    .map_err(|_| CharacterError::StorageUnavailable)?
+}
+
+pub(crate) fn store_order(db: &Connection, ids: &[String]) -> Result<()> {
+    if ids.len() > 100
+        || ids.iter().any(|id| !valid_id(id))
+        || ids.iter().collect::<HashSet<_>>().len() != ids.len()
+    {
+        return Err(CharacterError::InvalidInput);
+    }
+    let payload = serde_json::json!({"ids":ids}).to_string();
+    db.execute_batch("CREATE TABLE IF NOT EXISTS character_order(id TEXT PRIMARY KEY, payload TEXT NOT NULL) STRICT;")?;
+    db.execute("INSERT INTO character_order VALUES('roster',?1) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",[payload])?;
+    Ok(())
+}
+#[tauri::command]
+pub async fn save_character_order(app: AppHandle, lease: String, ids: Vec<String>) -> Result<()> {
+    with_db(app, lease, move |db| {
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let roster = list(&tx)?;
+        if roster.len() != ids.len() || roster.iter().any(|row| !ids.contains(&row.draft.id)) {
+            return Err(CharacterError::RevisionConflict);
+        }
+        store_order(&tx, &ids)?;
+        tx.commit()?;
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn list_characters(app: AppHandle) -> Result<Vec<Profile>> {
-    with_db(app, |db| list(db)).await
+pub async fn list_characters(app: AppHandle, lease: String) -> Result<Vec<Profile>> {
+    with_db(app, lease, |db| list(db)).await
 }
 
 #[tauri::command]
-pub async fn list_character_history(app: AppHandle, id: String) -> Result<Vec<Profile>> {
+pub async fn list_character_history(
+    app: AppHandle,
+    lease: String,
+    id: String,
+) -> Result<Vec<Profile>> {
     if !valid_id(&id) {
         return Err(CharacterError::InvalidInput);
     }
-    with_db(app, move |db| history(db, &id)).await
+    with_db(app, lease, move |db| history(db, &id)).await
 }
 
 #[tauri::command]
 pub async fn save_character(
     app: AppHandle,
+    lease: String,
     draft: CharacterDraft,
     expected_revision: u32,
     transfers: Option<warehouse::Transfers>,
 ) -> Result<Profile> {
-    with_db(app, move |db| {
+    with_db(app, lease, move |db| {
         save_with_warehouse(db, draft, expected_revision, transfers)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn remove_character(app: AppHandle, id: String, expected_revision: u32) -> Result<()> {
-    with_db(app, move |db| remove_profile(db, &id, expected_revision)).await
+pub async fn remove_character(
+    app: AppHandle,
+    lease: String,
+    id: String,
+    expected_revision: u32,
+) -> Result<()> {
+    with_db(app, lease, move |db| {
+        remove_profile(db, &id, expected_revision)
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -503,7 +545,7 @@ mod tests {
     }
 
     #[test]
-    fn legacy_readings_can_be_preserved_or_corrected_but_not_increased() {
+    fn profile_writes_and_backups_enforce_the_same_metric_caps() {
         let mut db = open(Path::new(":memory:")).unwrap();
         let mut d = draft(None);
         d.metrics.push(Metric {
@@ -515,16 +557,21 @@ mod tests {
             save(&mut db, d.clone(), 0),
             Err(CharacterError::InvalidInput)
         );
-        db.execute("INSERT INTO character_profiles (id, revision, saved_at, draft) VALUES ('one', 1, '2026-01-01', ?1)",[serde_json::to_string(&d).unwrap()]).unwrap();
-        d.name = "新名称".into();
-        save(&mut db, d.clone(), 1).unwrap();
-        d.metrics[0].value = 27;
-        assert_eq!(
-            save(&mut db, d.clone(), 2),
-            Err(CharacterError::InvalidInput)
-        );
+        let valid = |draft: &CharacterDraft| {
+            parse_backup_profile(
+                &draft.id,
+                1,
+                "2026-01-01",
+                &serde_json::to_string(draft).unwrap(),
+            )
+            .is_some()
+        };
+        assert!(!valid(&d));
         d.metrics[0].value = 25;
-        save(&mut db, d, 2).unwrap();
+        assert!(valid(&d));
+        save(&mut db, d.clone(), 0).unwrap();
+        d.metrics[0].value = 26;
+        assert_eq!(save(&mut db, d, 1), Err(CharacterError::InvalidInput));
     }
 
     #[test]
@@ -580,9 +627,12 @@ mod tests {
         ledger
             .execute("DELETE FROM point_card_role_links", [])
             .unwrap();
+        let version: i64 = ledger
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
         ledger.pragma_update(None, "user_version", 999).unwrap();
         assert_eq!(remove(2), Err(CharacterError::StorageUnavailable));
-        ledger.pragma_update(None, "user_version", 6).unwrap();
+        ledger.pragma_update(None, "user_version", version).unwrap();
         db.execute_batch("CREATE TRIGGER fail_delete BEFORE DELETE ON character_profiles BEGIN SELECT RAISE(ABORT, 'test'); END;").unwrap();
         assert_eq!(remove(2), Err(CharacterError::StorageUnavailable));
         assert_eq!(history(&db, "one").unwrap(), versions);
@@ -661,6 +711,8 @@ mod tests {
         upgraded.pets.push(pet.clone());
         save(&mut db, upgraded.clone(), 1).unwrap();
         let versions = history(&db, "one").unwrap();
+        assign_asset_ids(&mut upgraded, 2);
+        assign_asset_ids(&mut initial, 1);
         assert_eq!(versions[0].draft, upgraded);
         assert_eq!(versions[1].draft, initial);
         pet.skills.push("连击".into());

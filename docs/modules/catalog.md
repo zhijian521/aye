@@ -20,7 +20,7 @@
 - 逻辑快测 · `npm run test:logic -- reminders`（只运行 `@logic` 用例，不启动浏览器）
 - 指定模块验证 · `web:reminders`、`web:fantasy.alarm`、`web:home-tasks`、`web:calendar`、`web:habits`、`web:todos.editor`、`web:settings.pet`、`web:account.sync`、`logic:reminders`
 - 关联模块 · home-tasks、calendar、todos.editor、habits、fantasy.alarm、settings.pet、account.sync
-- 联测本机时间、改期与完成、习惯达标、旧闹钟迁移、跨页通知和按账号同步。
+- 联测本机时间、改期与完成、习惯达标、活动提醒归属、跨页通知和按账号同步。
 
 ## home · 首页
 
@@ -375,11 +375,20 @@
 ## fantasy · 梦幻助手
 
 - [docs/modules/fantasy.md](fantasy.md)
-- 入口 · [src/features/fantasy-assistant/](../../src/features/fantasy-assistant)
+- 入口 · [src/features/fantasy-assistant/](../../src/features/fantasy-assistant) · [src-tauri/src/fantasy_store.rs](../../src-tauri/src/fantasy_store.rs)
 - 快测 · `@fantasy`
 - 指定模块验证 · `web:fantasy`
 - 关联模块 · shell
 - 共用工具、图标和设备偏好影响多个页面。原生能力另验 Windows。
+
+## fantasy.sync · 工作区与多设备同步
+
+- [docs/modules/fantasy.md#工作区与同步](fantasy.md#工作区与同步) · [docs/standards/synchronization.md](../standards/synchronization.md)
+- 入口 · [src/features/fantasy-assistant/tools/FantasyLocalCopy.vue](../../src/features/fantasy-assistant/tools/FantasyLocalCopy.vue) · [src/features/fantasy-assistant/tools/FantasySyncDialog.vue](../../src/features/fantasy-assistant/tools/FantasySyncDialog.vue) · [src/features/fantasy-assistant/sync.ts](../../src/features/fantasy-assistant/sync.ts) · [src/features/fantasy-assistant/sync-review.ts](../../src/features/fantasy-assistant/sync-review.ts) · [src-tauri/src/assistant_backup/sync.rs](../../src-tauri/src/assistant_backup/sync.rs) · [src-tauri/src/assistant_backup/sync/](../../src-tauri/src/assistant_backup/sync) · [src-tauri/src/earnings/sync.rs](../../src-tauri/src/earnings/sync.rs) · [server/src/modules/fantasy/](../../server/src/modules/fantasy) · [server/tests/fantasy.test.mjs](../../server/tests/fantasy.test.mjs) · [server/tests/fixtures/fantasy-delta.json](../../server/tests/fixtures/fantasy-delta.json) · [src/desktop/fantasy-space.ts](../../src/desktop/fantasy-space.ts) · [src-tauri/src/assistant_backup/local.rs](../../src-tauri/src/assistant_backup/local.rs)
+- 快测 · [tests/fantasy-space.spec.ts](../../tests/fantasy-space.spec.ts) · `@fantasy.sync`
+- 指定模块验证 · `web:fantasy.sync`、`web:account.sync`、`windows`、`server`
+- 关联模块 · fantasy.backup、fantasy.earnings、fantasy.characters、fantasy.economy、account.sync
+- 核对首次复制确认、换号、访客资料、离线重启、旧租约和后台计时。
 
 ## fantasy.tools · 工具箱共用控件与测试
 
@@ -430,7 +439,7 @@
 ## fantasy.economy · 综合收支、仓库与物价
 
 - [docs/modules/fantasy.md#仓库](fantasy.md#仓库)
-- 入口 · [src/features/fantasy-assistant/economy/](../../src/features/fantasy-assistant/economy) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts) · [src-tauri/src/characters/warehouse.rs](../../src-tauri/src/characters/warehouse.rs)
+- 入口 · [src/features/fantasy-assistant/economy/](../../src/features/fantasy-assistant/economy) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue) · [src/features/fantasy-assistant/FantasyFilters.vue](../../src/features/fantasy-assistant/FantasyFilters.vue) · [src/shared/sortable-grid.ts](../../src/shared/sortable-grid.ts) · [src-tauri/src/characters/warehouse.rs](../../src-tauri/src/characters/warehouse.rs)
 - 快测 · [tests/economy.spec.ts](../../tests/economy.spec.ts) · [tests/warehouse.spec.ts](../../tests/warehouse.spec.ts) · `@fantasy.economy`
 - 逻辑快测 · `npm run test:logic -- fantasy.economy`（只运行 `@logic` 用例，不启动浏览器）
 - 指定模块验证 · `web:fantasy.economy`、`logic:fantasy.economy`
@@ -440,19 +449,20 @@
 ## fantasy.goals · 养成目标
 
 - [docs/modules/fantasy.md#养成目标](fantasy.md#养成目标)
-- 入口 · [src/features/fantasy-assistant/goals/](../../src/features/fantasy-assistant/goals) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue)
+- 入口 · [src/features/fantasy-assistant/goals/](../../src/features/fantasy-assistant/goals) · [src/features/fantasy-assistant/FantasySummary.vue](../../src/features/fantasy-assistant/FantasySummary.vue) · [src/features/fantasy-assistant/FantasyFilters.vue](../../src/features/fantasy-assistant/FantasyFilters.vue)
 - 快测 · [tests/goals.spec.ts](../../tests/goals.spec.ts) · `@fantasy.goals`
 - 逻辑快测 · `npm run test:logic -- fantasy.goals`（只运行 `@logic` 用例，不启动浏览器）
 - 指定模块验证 · `web:fantasy.goals`、`logic:fantasy.goals`
 - 关联模块 · fantasy.overview、fantasy.economy
 - 角色进度联测总览和计算器，资源估算核对去重，目标编辑验证本机流水。
 
-## fantasy.alarm · 梦幻活动与旧版闹钟
+## fantasy.alarm · 梦幻活动提醒
 
 - [docs/modules/fantasy.md#窗口识别与跨页提醒](fantasy.md#窗口识别与跨页提醒)
 - 入口 · [src/features/fantasy-assistant/tools/alarms.ts](../../src/features/fantasy-assistant/tools/alarms.ts)
 - 快测 · `@fantasy.alarm`
-- 指定模块验证 · `web:fantasy.alarm`
+- 逻辑快测 · `npm run test:logic -- fantasy.alarm`（只运行 `@logic` 用例，不启动浏览器）
+- 指定模块验证 · `web:fantasy.alarm`、`logic:fantasy.alarm`
 - 关联模块 · reminders、fantasy.calendar、fantasy.recognition、fantasy.backup、core.notification
 - 定时逻辑联测日历、语音与备份。核对唤醒和自动收起。
 
@@ -476,7 +486,7 @@
 ## fantasy.resources · 资源图鉴
 
 - [docs/modules/fantasy.md](fantasy.md)
-- 入口 · [src/features/fantasy-assistant/tools/ResourcesPage.vue](../../src/features/fantasy-assistant/tools/ResourcesPage.vue) · [src/features/fantasy-assistant/tools/ResourceImage.vue](../../src/features/fantasy-assistant/tools/ResourceImage.vue) · [src/features/fantasy-assistant/tools/ResourceCard.vue](../../src/features/fantasy-assistant/tools/ResourceCard.vue) · [src/features/fantasy-assistant/tools/resources.json](../../src/features/fantasy-assistant/tools/resources.json) · [src/features/fantasy-assistant/tools/resource-catalog.ts](../../src/features/fantasy-assistant/tools/resource-catalog.ts)
+- 入口 · [src/features/fantasy-assistant/FantasyFilters.vue](../../src/features/fantasy-assistant/FantasyFilters.vue) · [src/features/fantasy-assistant/tools/ResourcesPage.vue](../../src/features/fantasy-assistant/tools/ResourcesPage.vue) · [src/features/fantasy-assistant/tools/ResourceImage.vue](../../src/features/fantasy-assistant/tools/ResourceImage.vue) · [src/features/fantasy-assistant/tools/ResourceCard.vue](../../src/features/fantasy-assistant/tools/ResourceCard.vue) · [src/features/fantasy-assistant/tools/resources.json](../../src/features/fantasy-assistant/tools/resources.json) · [src/features/fantasy-assistant/tools/resource-catalog.ts](../../src/features/fantasy-assistant/tools/resource-catalog.ts)
 - 快测 · `@fantasy.resources`
 - 指定模块验证 · `web:fantasy.resources`
 - 核对图标加载、筛选、预览和焦点恢复。
@@ -505,7 +515,8 @@
 - [docs/modules/fantasy.md#本机数据与备份](fantasy.md#本机数据与备份)
 - 入口 · [src/features/fantasy-assistant/tools/AssistantBackup.vue](../../src/features/fantasy-assistant/tools/AssistantBackup.vue) · [src/features/fantasy-assistant/tools/AssistantSettings.vue](../../src/features/fantasy-assistant/tools/AssistantSettings.vue) · [src/features/fantasy-assistant/tools/BusinessSettings.vue](../../src/features/fantasy-assistant/tools/BusinessSettings.vue) · [src/features/fantasy-assistant/tools/SnapshotHistory.vue](../../src/features/fantasy-assistant/tools/SnapshotHistory.vue) · [src/features/fantasy-assistant/tools/snapshots.ts](../../src/features/fantasy-assistant/tools/snapshots.ts) · [src/features/fantasy-assistant/preferences.ts](../../src/features/fantasy-assistant/preferences.ts) · [src/features/fantasy-assistant/tools/assistant-backup.ts](../../src/features/fantasy-assistant/tools/assistant-backup.ts)
 - 快测 · `@fantasy.backup`
-- 指定模块验证 · `web:fantasy.backup`
+- 逻辑快测 · `npm run test:logic -- fantasy.backup`（只运行 `@logic` 用例，不启动浏览器）
+- 指定模块验证 · `web:fantasy.backup`、`logic:fantasy.backup`
 - 关联模块 · fantasy.alarm、fantasy.recognition、fantasy.earnings、fantasy.economy
 - 核对全部数据（含日常收益）与物价的导入导出、清空确认、每日和操作前快照、失败回滚、计时和语音偏好。
 

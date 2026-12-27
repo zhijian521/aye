@@ -15,6 +15,7 @@
 | `project-todos` | 待办命令、项目板、版本冲突与幂等。 |
 | `bookmarks` | 当前账号的首页书签和增量同步。 |
 | `agent-providers` | 当前账号的 Agent 供应商配置快照。 |
+| `fantasy` | 梦幻助手增量、计时归属、恢复点和变更通知。 |
 | `habits` | 目标、打卡和版本化增量。 |
 | `notes` | 笔记目录、正文、配额和暂存清理。 |
 
@@ -161,6 +162,17 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 
 归档功能需要迁移 013。归档和恢复与项目板版本变化在同一事务中提交。自动归档在已登录账号读取项目板时触发，按 UTC 日期计算三个日历月。旧无日期记录仅匹配 `all`，恢复会保留完成日期并暂停该任务的自动归档三个月。活动清单替换包含未恢复的归档任务时，服务返回 `archived_task_in_board`，客户端保留待处理的本机修改。
 
+### 梦幻助手
+
+追加 [017 增量日志](migrations/017_fantasy_changes.sql)、[018 当前版本](migrations/018_fantasy_records.sql) 和 [019 同步设备](migrations/019_fantasy_devices.sql)。`POST /api/v1/fantasy/changes` 只接受登录会话所属账号。桌面端操作名为 `exchangeFantasy`，后台不发送活动标记。
+
+- `{ pull: { since, through? } }` 以账号内递增序号读取完整操作，第一页固定上界。返回 `{ status: 'ready', through, groups: [{ seq, operation, changes }] }`，每页最多 64 笔，累计约 4 MiB。游标超界返回 `reset`，不得直接清空或覆盖客户端。
+- `{ send: { operation, device?, since, changes: [{ kind, id, base, value }] } }` 使用 UUID 操作号、已确认游标和逐记录基线。删除用 null 保留版本。单批最多 10000 条、4 MiB。写事务锁定会话和用户，校验类型、关联、库存、资产及计时。成功返回 `{ status: 'saved', operation, seq }`。原样重传返回原回执，编号复用且内容不同返回 409。基线过期返回 `{ status: 'conflict', latest }`，先拉取再重算。
+- `GET /api/v1/fantasy/events?since=N` 复用会话，返回单次 SSE 信号。提交后通知同账号等待者，10 秒后重新鉴权。事件仅含 1（有变化）或 0（到期），不带业务内容。实际拉取仍须鉴权，并保留定时核对。多实例间没有共享进程内通知。
+- 设备使用每个空间随机生成的 32 位小写十六进制标识，只用于标注来源。计时归属 `timer` 以角色为键，开始时要求设备与批次一致。结束或接管须在同一事务写入对应的 `session`，复核起点、单价、计费开关与重叠区间。窗口检测结果和设备偏好保留在本机。按整秒核算点卡，计费金额为 `floor((seconds × unitCoins + 300) / 600)`，免计费金额为零。角色当前档案和成长记录中的装备、召唤兽均需提供 `assetId`，同一版本的档案和历史内容必须一致。恢复较早档案时，必须在同一批次移除该角色高于目标版本的成长记录，否则整批拒绝。
+- `POST /api/v1/fantasy/timeline`（`timelineFantasy`）接受空对象，返回当前账号的 `{latest,points:[{seq,at}],devices:[{device,seq,at}]}`。时间为毫秒，最多列出最近上传的 32 台设备。恢复点合并最近 10 个历史版本和按日、周、月的末次操作，去重后排除当前版本。恢复复用固定上界的增量接口，确认后按新操作上传，不能改写旧日志。
+- 日志与回执共用同一行，当前没有过期清理，禁止独立截断日志。启用前核对反向代理请求体限制和数据库容量。
+
 ### 闹钟提醒
 
 部署前追加 [016_reminders.sql](migrations/016_reminders.sql)。`GET /api/v1/reminders` 按当前会话读取 `{ revision, rules }`，首次为空数组、修订号 0。客户端单独开启本模块后才同步。
@@ -210,6 +222,8 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 ## 开发与验证
 
 入口在 `src/main.ts`，各模块路由在 `src/modules/<模块>/routes.ts`。所有管理路由先验证服务端角色；管理变更和审计记录同事务。新增接口同步更新此表、前端调用及角色/错误用例。待办清单的 [命令用例](tests/fixtures/project-todo-commands.json) 同时用于本机写入和服务端接口测试。`npm run check` 运行格式、类型和测试；默认不读取开发 `.env`，不写真实数据库。集成用例仅在 `AYE_TEST_MYSQL=1` 时运行，且只接受 `127.0.0.1` 上的空库 `aye_ci_test`。CI 为该隔离库使用 TLS，以支持 MySQL 默认的账号认证。
+
+Windows 上验证梦幻助手双向同步时，在同一空库测试环境另设 `AYE_TEST_FANTASY_DESKTOP=1`，再运行 `npm --prefix server run check`。需安装项目的 Rust 工具链并完成前端构建。用例在回环地址启动临时服务，创建两个测试会话，调用 [原生集成用例](../src-tauri/src/assistant_backup/sync/tests.rs)核对两份临时 SQLite 的首次交换、丢回执重试、增量回传、变更信号、计时交接和恢复点。另输出 20 次改价的本机写入和回环交换耗时。无需启动日常使用的应用。
 
 ### 待办增量升级
 

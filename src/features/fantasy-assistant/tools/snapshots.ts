@@ -1,27 +1,31 @@
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
 import type { DesktopAssistantBackup } from '../../../contracts/assistant-backup'
 import { today } from '../earnings/earnings-ledger'
-import { preference } from '../preferences'
+import { preference, spaceKey } from '../preferences'
 import { assistantSnapshot, downloadJson } from './assistant-backup'
 
 type Reason = 'daily' | 'before' | 'clear'
 type Scope = 'assistant' | 'market' | 'earnings'
 export const generation = ref(0)
-export const dailyFailed = ref(false)
+export const dailyFailed = reactive(new Set<string>())
 const table = 'copies'
 const retention = 7
 
-function connect() {
+function connect(spaceId?: string) {
     return new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open('aye.fantasy.snapshots', 1)
+        const request = indexedDB.open(spaceKey('aye.fantasy.snapshots', spaceId), 1)
         request.onupgradeneeded = () => request.result.createObjectStore(table)
         request.onsuccess = () => resolve(request.result)
         request.onerror = () => reject(request.error)
     })
 }
 
-async function access<T>(mode: IDBTransactionMode, operation: (store: IDBObjectStore) => IDBRequest<T>) {
-    const db = await connect()
+async function access<T>(
+    spaceId: string | undefined,
+    mode: IDBTransactionMode,
+    operation: (store: IDBObjectStore) => IDBRequest<T>,
+) {
+    const db = await connect(spaceId)
     try {
         return await new Promise<T>((resolve, reject) => {
             const transaction = db.transaction(table, mode)
@@ -34,8 +38,8 @@ async function access<T>(mode: IDBTransactionMode, operation: (store: IDBObjectS
     }
 }
 
-export async function snapshotList() {
-    const keys = await access('readonly', (store) => store.getAllKeys())
+export async function snapshotList(spaceId?: string) {
+    const keys = await access(spaceId, 'readonly', (store) => store.getAllKeys())
     return keys
         .map(String)
         .sort()
@@ -46,19 +50,19 @@ export async function snapshotList() {
         })
 }
 
-export async function downloadSnapshot(key: string) {
-    const text: unknown = await access('readonly', (store) => store.get(key))
+export async function downloadSnapshot(key: string, spaceId?: string) {
+    const text: unknown = await access(spaceId, 'readonly', (store) => store.get(key))
     if (typeof text !== 'string') throw new Error('missing-snapshot')
     downloadJson('aye-' + key.split('/')[1], text)
 }
 
 // 在同一事务写入和轮换。每日、导入前和清空前副本分别保留，配额耗尽时原副本仍在。
-export async function saveSnapshot(scope: Scope, text: string, reason: Reason = 'before') {
+export async function saveSnapshot(scope: Scope, text: string, reason: Reason = 'before', spaceId?: string) {
     if (typeof text !== 'string' || !text || new Blob([text]).size > 16 * 1024 * 1024)
         throw new Error('backup-too-large')
     const suffix = '/' + scope + '/' + reason
     const stamp = Date.now()
-    await access('readwrite', (store) => {
+    await access(spaceId, 'readwrite', (store) => {
         const keys = store.getAllKeys()
         keys.onsuccess = () => {
             const previous = keys.result
@@ -78,22 +82,24 @@ export async function saveSnapshot(scope: Scope, text: string, reason: Reason = 
     generation.value++
 }
 
-let running: Promise<void> | undefined
+const running = new Map<string, Promise<void>>()
 export function dailySnapshots(assistant: DesktopAssistantBackup) {
-    if (!preference('snapshots') || running) return running
-    running = (async () => {
-        const existing = (await snapshotList()).filter(
+    const id = assistant.spaceId ?? 'guest'
+    if (!preference('snapshots', id) || running.has(id)) return running.get(id)
+    const task = (async () => {
+        const existing = (await snapshotList(id)).filter(
             (item) => item.reason === 'daily' && today(0, item.date.getTime()) === today(),
         )
         if (!existing.some((item) => item.scope === 'assistant'))
-            await saveSnapshot('assistant', await assistantSnapshot(assistant), 'daily')
-        dailyFailed.value = false
+            await saveSnapshot('assistant', await assistantSnapshot(assistant), 'daily', id)
+        dailyFailed.delete(id)
     })()
         .catch(() => {
-            dailyFailed.value = true
+            dailyFailed.add(id)
         })
         .finally(() => {
-            running = undefined
+            running.delete(id)
         })
-    return running
+    running.set(id, task)
+    return task
 }

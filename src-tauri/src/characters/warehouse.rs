@@ -28,6 +28,10 @@ pub struct Item {
 }
 
 impl Item {
+    pub(crate) fn identity(&self) -> &str {
+        self.asset.asset_id.as_deref().unwrap_or(&self.id)
+    }
+
     pub(crate) fn valid(&self) -> bool {
         valid_id(&self.id)
             && self.revision > 0
@@ -120,9 +124,14 @@ fn change(db: &mut Connection, items: &[Item], remove: bool) -> Result<()> {
                 [&item.id],
             )?;
         } else if before.as_ref() != Some(item) {
-            if before.as_ref().map_or(item.revision != 1, |old| {
-                old.group != item.group || old.revision.checked_add(1) != Some(item.revision)
-            }) {
+            if before
+                .as_ref()
+                .map_or(item.revision != 1 || item.asset.asset_id.is_some(), |old| {
+                    old.group != item.group
+                        || old.identity() != item.identity()
+                        || old.revision.checked_add(1) != Some(item.revision)
+                })
+            {
                 return Err(CharacterError::RevisionConflict);
             }
             put(&tx, item)?;
@@ -169,10 +178,10 @@ pub(super) fn transfer(
             return Err(CharacterError::RevisionConflict);
         }
         if !seen.insert((group, index))
-            || group
-                .rows(after)
-                .get(index)
-                .is_none_or(|asset| asset.slot != source.asset.slot)
+            || group.rows(after).get(index).is_none_or(|asset| {
+                asset.slot != source.asset.slot
+                    || asset.asset_id.as_deref() != Some(source.identity())
+            })
         {
             return Err(CharacterError::InvalidInput);
         }
@@ -220,13 +229,18 @@ pub(super) fn return_all(db: &Connection, draft: &CharacterDraft) -> Result<()> 
 }
 
 #[tauri::command]
-pub async fn list_warehouse_assets(app: AppHandle) -> Result<Vec<Item>> {
-    with_db(app, |db| list(db)).await
+pub async fn list_warehouse_assets(app: AppHandle, lease: String) -> Result<Vec<Item>> {
+    with_db(app, lease, |db| list(db)).await
 }
 
 #[tauri::command]
-pub async fn change_warehouse_assets(app: AppHandle, items: Vec<Item>, remove: bool) -> Result<()> {
-    with_db(app, move |db| change(db, &items, remove)).await
+pub async fn change_warehouse_assets(
+    app: AppHandle,
+    lease: String,
+    items: Vec<Item>,
+    remove: bool,
+) -> Result<()> {
+    with_db(app, lease, move |db| change(db, &items, remove)).await
 }
 
 #[cfg(test)]
@@ -243,16 +257,10 @@ mod tests {
     }
 
     #[test]
-    fn warehouse_migration_duplicate_names_pair_rollback_and_stale_edits() {
+    fn warehouse_duplicate_names_pair_rollback_and_stale_edits() {
         let path =
             std::env::temp_dir().join(format!("aye-warehouse-{}.sqlite3", std::process::id()));
-        open(&path)
-            .unwrap()
-            .execute_batch(
-                "ALTER TABLE character_profiles DROP COLUMN last_transfer;
-                DROP TABLE warehouse_assets; PRAGMA user_version=2;",
-            )
-            .unwrap();
+        drop(open(&path).unwrap());
         let mut db = open(&path).unwrap();
         let first = ring("one");
         let mut invalid = ring("two");
@@ -296,6 +304,7 @@ mod tests {
         let piece = ring("spare");
         change(&mut db, &[piece.clone()], false).unwrap();
         draft.equipment[0] = piece.asset.clone();
+        draft.equipment[0].asset_id = Some(piece.id.clone());
         let swap = |id: &str, index| {
             Some(
                 serde_json::from_value(json!({
@@ -330,5 +339,9 @@ mod tests {
         let remaining = list(&db).unwrap();
         assert_eq!(remaining.len(), 2);
         assert_eq!(remaining[1].asset.details, "伤害：+1");
+        return_all(&db, &saved.draft).unwrap();
+        let returned = list(&db).unwrap().remove(0);
+        assert_ne!(returned.id, "spare");
+        assert_eq!(returned.identity(), "spare");
     }
 }

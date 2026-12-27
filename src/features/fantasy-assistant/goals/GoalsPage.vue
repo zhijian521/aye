@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFantasyUpdates } from '../sync'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId } from 'vue'
 
 import type { CharacterProfile, CharacterStore } from '../../../contracts/characters'
@@ -13,7 +14,8 @@ import {
     IconButton,
     MessageHost,
     PageHeading,
-    SearchField,
+    EmptyState,
+    InlineNotice,
     SegmentedControl,
     SelectField,
     SurfacePanel,
@@ -29,11 +31,14 @@ import {
     PencilIcon,
     PlusIcon,
     RefreshIcon,
+    SearchIcon,
+    TargetIcon,
 } from '../../../ui/icons'
 import { schoolEmblems } from '../game-asset-catalog'
 import CharacterHistory from '../characters/CharacterHistory.vue'
 import { profileLabel } from '../characters/roster'
 import { today } from '../earnings/earnings-ledger'
+import FantasyFilters from '../FantasyFilters.vue'
 import FantasySummary from '../FantasySummary.vue'
 import GoalMatrix from './GoalMatrix.vue'
 import GoalResources from './GoalResources.vue'
@@ -194,9 +199,10 @@ function resetFilters() {
     search.value = focused.value = ''
 }
 
+const toolbar = ref<InstanceType<typeof FantasyFilters>>()
 function showAll() {
     resetFilters()
-    page.value?.querySelector<HTMLInputElement>('input[type=search]')?.focus()
+    toolbar.value?.focus()
 }
 
 async function refresh() {
@@ -381,6 +387,7 @@ onMounted(() => {
     })
 })
 onBeforeUnmount(() => viewObserver?.disconnect())
+useFantasyUpdates(['goal', 'adjustment', 'profile'], refresh)
 </script>
 
 <template>
@@ -416,9 +423,9 @@ onBeforeUnmount(() => viewObserver?.disconnect())
                 </Button>
             </template>
         </PageHeading>
-        <SurfacePanel v-if="!store || !characterStore" variant="raised" class="empty fantasy-panel">{{
-            t('fantasy.goals.desktop')
-        }}</SurfacePanel>
+        <SurfacePanel v-if="!store || !characterStore" class="fantasy-panel">
+            <EmptyState class="fantasy-empty" :title="t('fantasy.goals.desktop')" :icon="TargetIcon" />
+        </SurfacePanel>
         <template v-else>
             <FantasySummary v-if="!loadError" class="goals-summary" :title="t('fantasy.goals.resources')">
                 <template #actions>
@@ -452,19 +459,16 @@ onBeforeUnmount(() => viewObserver?.disconnect())
                     @details="openResources()"
                 />
             </FantasySummary>
-            <div class="filters">
-                <SegmentedControl
-                    v-model="status"
-                    class="status-filter"
-                    :label="t('fantasy.goals.status')"
-                    :options="statuses"
-                />
-                <Button v-if="focused" size="sm" @click="focused = ''">{{ labels.get(focused) }} ×</Button>
-                <SearchField
-                    v-model="search"
-                    :label="t('fantasy.goals.search')"
-                    :placeholder="t('fantasy.goals.search')"
-                />
+            <FantasyFilters ref="toolbar" v-model="search" :label="t('fantasy.goals.search')">
+                <template #leading>
+                    <SegmentedControl
+                        v-model="status"
+                        class="status-filter"
+                        :label="t('fantasy.goals.status')"
+                        :options="statuses"
+                    />
+                    <Button v-if="focused" size="sm" @click="focused = ''">{{ labels.get(focused) }} ×</Button>
+                </template>
                 <SelectField v-model="category" :label="t('fantasy.goals.type')" :options="categories" truncate />
                 <SegmentedControl
                     v-model="view"
@@ -472,11 +476,23 @@ onBeforeUnmount(() => viewObserver?.disconnect())
                     :label="t('fantasy.goals.view')"
                     :options="views"
                 />
-            </div>
-            <span v-if="loadError" role="alert">{{ loadError }}</span>
-            <SurfacePanel v-if="!loading && !loadError && !visible.length" variant="raised" class="empty fantasy-panel">
-                {{ t(records.length ? 'fantasy.goals.noMatch' : 'fantasy.goals.empty') }}
-                <Button v-if="records.length" size="sm" @click="showAll">{{ t('fantasy.goals.resetFilters') }}</Button>
+            </FantasyFilters>
+            <InlineNotice v-if="loadError" tone="danger" role="alert">
+                {{ loadError }}
+                <template #actions
+                    ><Button size="sm" @click="refresh">{{ t('common.retry') }}</Button></template
+                >
+            </InlineNotice>
+            <SurfacePanel v-if="!loading && !loadError && !visible.length" class="fantasy-panel" role="status">
+                <EmptyState
+                    class="fantasy-empty"
+                    :icon="records.length ? SearchIcon : TargetIcon"
+                    :title="t(records.length ? 'fantasy.goals.noMatch' : 'fantasy.goals.empty')"
+                >
+                    <template v-if="records.length" #actions>
+                        <Button size="sm" @click="showAll">{{ t('fantasy.filters.clear') }}</Button>
+                    </template>
+                </EmptyState>
             </SurfacePanel>
             <div :aria-busy="loading">
                 <GoalMatrix
@@ -718,15 +734,6 @@ onBeforeUnmount(() => viewObserver?.disconnect())
     align-items: start;
     gap: 12px;
 }
-.filters {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-}
-.filters {
-    margin: 3px 0 1px;
-}
 .goals-summary {
     --summary-art: url('./river-day.webp');
 }
@@ -790,27 +797,6 @@ onBeforeUnmount(() => viewObserver?.disconnect())
 .breakdown :deep(.resources) {
     margin-block-start: 8px;
 }
-.status-filter {
-    margin-inline-end: auto;
-}
-.filters :deep(.zj-field) {
-    width: 135px;
-}
-.filters :deep(.zj-field-label) {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-}
-.filters :deep(.search-field) {
-    width: min(100%, 220px);
-}
-.empty {
-    padding: 22px;
-    font-size: var(--zj-text-body, 14px);
-    color: var(--zj-muted);
-}
 .log-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -839,9 +825,6 @@ onBeforeUnmount(() => viewObserver?.disconnect())
     }
     .status-filter :deep(.segment-option) {
         flex: 1;
-    }
-    .filters :deep(.search-field) {
-        flex: 1 1 145px;
     }
 }
 </style>

@@ -1,27 +1,10 @@
 import type { EarningsEntry, PointCardSession } from '../../../contracts/earnings'
-import { activeLocale, t } from '../../../localization'
-import { allocateQuickCoins, compactCoins, numberFormat, today } from './earnings-ledger'
+import { allocateQuickCoins, cardCostCoins, compactCoins, today } from './earnings-ledger'
+export { coinText } from './earnings-ledger'
 
-export function coinText(amount: number | bigint) {
-    return t('fantasy.ledger.coins', { n: numberFormat.format(amount) })
-}
-
-// 仅用于速记和报表展示。流水明细保留原值，更正按万精确回填。
 export function ledgerCoins(amount: number | bigint): string {
-    const coins = BigInt(amount)
-    if (coins < 0n) return '−' + ledgerCoins(-coins)
-    if (activeLocale.value === 'en-US') {
-        if (coins < 1000n) return coinText(coins)
-        return englishCoins.format(coins)
-    }
-    if (coins < 100_000_000n) return compactCoins(coins)
-    const rounded = (coins + 500_000n) / 1_000_000n
-    const fraction = String(rounded % 100n)
-        .padStart(2, '0')
-        .replace(/0+$/, '')
-    return numberFormat.format(rounded / 100n) + (fraction ? '.' + fraction : '') + ' 亿'
+    return compactCoins(amount, 'ledger')
 }
-const englishCoins = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 })
 
 export function clockLabel(seconds: number, showSeconds = false) {
     const parts = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60]
@@ -59,9 +42,7 @@ export function summarizeOnlineDay(sessions: readonly PointCardSession[], day: s
         if (session.unbilled) continue
         // 对累计金额取差，避免跨日切片重复四舍五入。
         const fee = (n: number) =>
-            n === total && session.costCoins !== null
-                ? BigInt(session.costCoins)
-                : (BigInt(n) * BigInt(session.unitCoins) + 300n) / 600n
+            n === total && session.costCoins !== null ? BigInt(session.costCoins) : cardCostCoins(n, session.unitCoins)
         cost += fee(after) - fee(before)
     }
     return { seconds, cost }

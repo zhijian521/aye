@@ -952,11 +952,11 @@ test('locked quick entry stays open on workspace shortcuts and retries the combi
 })
 
 test(
-    'all data import recognizes earlier ledger files and confirms replacement before refreshing',
+    'all data import accepts only current ledger files and confirms replacement before refreshing',
     { tag: '@fantasy.backup' },
     async ({ page }) => {
         const base = { format: 'aye-earnings', entries: [], quickItems: [], quickPresets: {} }
-        const backup = JSON.stringify({ ...base, version: 3, pointCards: { sessions: [] }, roleLinks: [] })
+        const backup = JSON.stringify({ ...base, version: 4, pointCards: { sessions: [] }, roleLinks: [] })
         const submitted: string[] = []
         let restored = false
         await mockDesktop(page, (cmd, args) => {
@@ -992,7 +992,7 @@ test(
         const dialog = page.getByRole('dialog', { name: '导入助手数据' })
         const linked = {
             ...base,
-            version: 3,
+            version: 4,
             pointCards: { sessions: [{ seconds: null }] },
             roleLinks: [{ roleId: 'r', characterId: 'p' }],
         }
@@ -1000,10 +1000,12 @@ test(
         const timed = {
             ...base,
             version: 4,
+            roleLinks: [],
             pointCards: { sessions: [{ seconds: null, automatic: true }, { seconds: null }] },
         }
         for (const invalid of [
             { ...linked, version: 2 },
+            { ...linked, version: 3 },
             { ...linked, roleLinks: undefined },
             { ...timed, roleLinks: null },
         ]) {

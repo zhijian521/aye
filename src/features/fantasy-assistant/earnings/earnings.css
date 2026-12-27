@@ -35,6 +35,10 @@
         gap: 8px;
         margin-block-start: 12px;
     }
+    .earnings-actions.transfer-actions {
+        justify-content: flex-end;
+        margin-block-start: 0;
+    }
     .price-confirm,
     .manual-form .earnings-actions {
         justify-content: flex-end;
@@ -196,6 +200,12 @@
         border-radius: 20px;
         background: var(--zj-control-track);
         font-variant-numeric: tabular-nums;
+    }
+    .timer-chip.remote {
+        background: color-mix(in srgb, var(--zj-focus) 15%, var(--zj-control-track));
+    }
+    .timer-chip.remote :is(.timer-action, .earnings-tile-value) {
+        color: var(--zj-focus);
     }
     .timer-chip .timer-name {
         overflow: hidden;
@@ -761,4 +771,20 @@
     .earnings-view .earnings-role-picker input:checked + span {
         border: 1px solid Highlight;
     }
+}
+.timer-transfer {
+    display: flex;
+    gap: var(--zj-space-md);
+    align-items: center;
+}
+.timer-transfer .zj-icon {
+    inline-size: 32px;
+    block-size: 32px;
+    color: var(--zj-focus);
+    flex: none;
+}
+.timer-transfer p {
+    margin: 6px 0 0;
+    font-size: var(--zj-text-control);
+    color: var(--zj-muted);
 }

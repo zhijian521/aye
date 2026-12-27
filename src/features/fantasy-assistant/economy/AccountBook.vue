@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 
-import type { AccountEntry, AccountPeriod, Currency } from '../../../contracts/economy'
+import type { AccountEntry, Currency } from '../../../contracts/economy'
+import { entryCount, channelTotals, type HistoryFilter, type HistoryPeriod } from './account-dashboard'
 import { t } from '../../../localization'
 import { Button, IconButton, SearchField, SelectField, SurfacePanel, vTooltip } from '../../../ui'
 import FantasySummary from '../FantasySummary.vue'
@@ -15,13 +16,20 @@ import yuan from './icons/yuan.svg'
 const props = defineProps<{
     entries: AccountEntry[]
     roles: { value: string; label: string }[]
-    history?: boolean
-    period: AccountPeriod
+    initial?: HistoryFilter
+    period: HistoryPeriod
     busy: boolean
     warning: string
 }>()
 const emit = defineEmits<{ assign: [entry: AccountEntry]; retry: [] }>()
 const filters = reactive(emptyFilters())
+if (props.initial) {
+    const { currency, category, channel, date } = props.initial
+    filters.currency = currency
+    if (category !== undefined) filters.category = ':' + category
+    if (channel !== undefined) filters.channel = ':' + channel
+    filters.date = date ?? ''
+}
 const groupsOpen = ref(false)
 const analysis = ref(false)
 function drill(category: string, currency: string, date: string) {
@@ -81,15 +89,7 @@ const filtered = computed(() => {
 const unavailable = computed(() => !!props.warning || (props.busy && !props.entries.length))
 const hasFilters = computed(() => Object.values(filters).some(Boolean))
 const totals = computed(() => accountTotals(filtered.value))
-const groups = computed(() => {
-    const grouped = new Map<string, AccountEntry[]>()
-    for (const row of filtered.value) {
-        const group = grouped.get(row.channel) ?? []
-        group.push(row)
-        grouped.set(row.channel, group)
-    }
-    return [...grouped].map(([channel, rows]) => ({ channel, totals: accountTotals(rows), count: rows.length }))
-})
+const groups = computed(() => channelTotals(filtered.value))
 function net(currency: Currency) {
     const row = totals.value[currency]
     return row.income - row.expense
@@ -104,7 +104,7 @@ watch([filters, groupsOpen, () => props.period], () => list.value?.scrollTo({ to
 </script>
 
 <template>
-    <div class="account-book" :class="{ history }" :aria-busy="busy">
+    <div class="account-book" :aria-busy="busy">
         <FantasySummary class="accounts-summary">
             <section
                 class="summary-stats"
@@ -130,9 +130,7 @@ watch([filters, groupsOpen, () => props.period], () => list.value?.scrollTo({ to
                 <div class="stat">
                     <img :src="ledger" alt="" />
                     <span>{{ t('fantasy.accounts.entries') }}</span>
-                    <span class="amount">{{
-                        unavailable ? '—' : t('fantasy.ledger.entries', { n: filtered.length })
-                    }}</span>
+                    <span class="amount">{{ unavailable ? '—' : entryCount(filtered.length) }}</span>
                     <small
                         >{{ t('fantasy.accounts.fee') }}
                         {{ unavailable ? '—' : formatMoney(totals.cny.fee, 'cny') }}</small
@@ -140,7 +138,6 @@ watch([filters, groupsOpen, () => props.period], () => list.value?.scrollTo({ to
                 </div>
             </section>
         </FantasySummary>
-        <slot :filtered="filtered" :missing="unavailable" />
         <SurfacePanel
             class="journal fantasy-panel"
             as="section"
@@ -149,17 +146,16 @@ watch([filters, groupsOpen, () => props.period], () => list.value?.scrollTo({ to
         >
             <header>
                 <h2>{{ groupsOpen ? t('fantasy.accounts.byChannel') : t('fantasy.accounts.entries') }}</h2>
-                <small>{{ t('fantasy.ledger.entries', { n: filtered.length }) }}</small>
+                <small>{{ entryCount(filtered.length) }}</small>
                 <Button size="sm" variant="ghost" @click="groupsOpen = !groupsOpen">{{
                     groupsOpen ? t('fantasy.accounts.rows') : t('fantasy.accounts.byChannel')
                 }}</Button>
                 <Button size="sm" variant="ghost" :disabled="busy || !!warning" @click="analysis = true">{{
                     t('fantasy.biz.analysis')
                 }}</Button>
-                <slot name="actions" />
                 <small v-if="filters.date">{{ filters.date }}</small>
                 <Button v-if="hasFilters" size="sm" variant="ghost" @click="Object.assign(filters, emptyFilters())">{{
-                    t('fantasy.ledger.clear')
+                    t('fantasy.filters.clear')
                 }}</Button>
                 <SearchField
                     v-model="filters.query"
@@ -211,19 +207,19 @@ watch([filters, groupsOpen, () => props.period], () => list.value?.scrollTo({ to
                 {{ warning }} <Button size="sm" @click="emit('retry')">{{ t('common.retry') }}</Button>
             </p>
             <p v-else-if="!busy && !filtered.length" class="empty">
-                {{ history || hasFilters ? t('fantasy.accounts.empty') : t('fantasy.accounts.noData') }}
+                {{ t('fantasy.accounts.empty') }}
             </p>
             <ul
                 v-else
                 ref="list"
                 :class="{ extended: period !== 'month' }"
-                :aria-label="history ? t('fantasy.accounts.historyRows') : t('fantasy.accounts.rows')"
+                :aria-label="t('fantasy.accounts.historyRows')"
             >
                 <template v-if="groupsOpen">
                     <li v-for="group in groups" :key="group.channel" class="channel-row">
                         <span
                             >{{ group.channel || t('fantasy.accounts.noChannel') }}
-                            <small>{{ t('fantasy.ledger.entries', { n: group.count }) }}</small></span
+                            <small>{{ entryCount(group.count) }}</small></span
                         >
                         <div v-for="{ value, label } in currencies" :key="value">
                             <small>{{ label }}</small>
@@ -277,7 +273,7 @@ watch([filters, groupsOpen, () => props.period], () => list.value?.scrollTo({ to
             v-if="analysis"
             v-model:open="analysis"
             :rows="filtered"
-            :monthly="period !== 'month'"
+            :monthly="period === 'threeMonths' || period === 'all'"
             @detail="drill"
         />
     </div>
@@ -298,7 +294,7 @@ watch([filters, groupsOpen, () => props.period], () => list.value?.scrollTo({ to
 .accounts-summary .summary-stats {
     grid-template-columns: 3fr 3fr 2fr;
 }
-.history .accounts-summary::before {
+.accounts-summary::before {
     mask-image: linear-gradient(to right, transparent 48%, #0002 89%, #0009);
 }
 .breakdown {
@@ -352,11 +348,8 @@ ul {
     list-style: none;
     padding: 0 3px;
     margin: 0;
-    max-height: max(136px, 100dvh - 620px);
-    overflow: auto;
-}
-.history ul {
     max-height: max(168px, 100dvh - 420px);
+    overflow: auto;
 }
 li {
     display: grid;
@@ -405,9 +398,6 @@ li {
     }
     li {
         padding-block: 6px;
-    }
-    .account-book:not(.history) ul {
-        max-height: max(108px, 100dvh - 530px);
     }
 }
 </style>

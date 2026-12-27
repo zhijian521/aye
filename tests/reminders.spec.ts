@@ -802,15 +802,15 @@ test(
 )
 
 test(
-    'voice migration retries after a failed write without losing local preferences',
+    'device voice ignores stale local settings and keeps the saved state after a failed write',
     { tag: ['@reminders', '@fantasy.alarm'] },
     async ({ page }) => {
         await page.addInitScript(() => {
-            if (sessionStorage.getItem('retry')) return
-            sessionStorage.setItem('retry', '1')
+            if (sessionStorage.getItem('seed')) return
+            sessionStorage.setItem('seed', '1')
             localStorage.setItem(
                 'aye.reminders.device.v1',
-                JSON.stringify({ enabled: false, voice: true, system: false }),
+                JSON.stringify({ enabled: true, voice: true, system: false }),
             )
             const write = Storage.prototype.setItem
             Storage.prototype.setItem = function (key, value) {
@@ -819,61 +819,24 @@ test(
                 write.call(this, key, value)
             }
         })
-        const prefs = () => page.evaluate(() => JSON.parse(localStorage.getItem('aye.reminders.device.v1')!))
         await page.goto('/')
         await nav(page, '闹钟提醒').click()
-        await expect(center(page).getByRole('alert')).toContainText('提醒保存失败')
-        await page.getByRole('button', { name: '关闭闹钟提醒' }).press('Enter')
         await page.getByRole('button', { name: '本机提醒设置' }).press('Enter')
-        const settings = page.getByRole('dialog', { name: '本机提醒设置' })
-        await expect(settings.getByRole('switch', { name: '语音播报' })).not.toBeChecked()
-        await settings.getByRole('switch', { name: '在这台设备上提醒' }).press('Space')
-        expect(await prefs()).toEqual({ enabled: true, system: false, voice: true })
-        await page.reload()
-        await nav(page, '闹钟提醒').click()
-        await page.getByRole('button', { name: '本机提醒设置' }).click()
-        await expect(settings.getByRole('switch', { name: '语音播报' })).toBeChecked()
-        expect(await prefs()).toEqual({ enabled: true, system: false })
-    },
-)
-
-test(
-    'legacy voice is inherited once and respects a subsequent explicit off setting',
-    { tag: ['@reminders', '@fantasy.alarm'] },
-    async ({ page }) => {
-        await page.goto('/')
-        const seed = () =>
-            page.evaluate(() =>
-                localStorage.setItem(
-                    'aye.reminders.device.v1',
-                    JSON.stringify({ voice: true, enabled: true, system: false }),
-                ),
-            )
-        await seed()
-        await page.reload()
-        await rail(page).getByRole('button', { name: '梦幻助手', exact: true }).click()
-        await page
-            .getByRole('navigation', { name: '梦幻助手二级导航' })
-            .getByRole('button', { name: '助手设置', exact: true })
-            .click()
-        const voice = page
-            .getByRole('region', { name: '助手设置', exact: true })
-            .getByRole('switch', { name: '语音播报' })
-        await expect(voice).toBeChecked()
-        const prefs = () => page.evaluate(() => JSON.parse(localStorage.getItem('aye.reminders.device.v1')!))
-        expect(await prefs()).toEqual({ enabled: true, system: false })
+        const dialog = page.getByRole('dialog', { name: '本机提醒设置' })
+        const voice = dialog.getByRole('switch', { name: '语音播报' })
+        await expect(voice).not.toBeChecked()
         await voice.press('Space')
         await expect(voice).not.toBeChecked()
-        for (const stale of [false, true]) {
-            if (stale) await seed()
-            await page.reload()
-            await nav(page, '闹钟提醒').click()
-            await page.getByRole('button', { name: '本机提醒设置' }).click()
-            await expect(
-                page.getByRole('dialog', { name: '本机提醒设置' }).getByRole('switch', { name: '语音播报' }),
-            ).not.toBeChecked()
-            expect(await prefs()).toEqual({ enabled: true, system: false })
-        }
+        expect(await page.evaluate(() => localStorage.getItem('aye.fantasy.alarm-voice.v1'))).toBeNull()
+        await page.keyboard.press('Escape')
+        await expect(center(page).getByRole('alert')).toContainText('提醒保存失败')
+        await page.reload()
+        await nav(page, '闹钟提醒').click()
+        await page.getByRole('button', { name: '本机提醒设置' }).press('Enter')
+        await expect(voice).not.toBeChecked()
+        await voice.press('Space')
+        await expect(voice).toBeChecked()
+        expect(await page.evaluate(() => localStorage.getItem('aye.fantasy.alarm-voice.v1'))).toBe('true')
     },
 )
 

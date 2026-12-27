@@ -1,6 +1,5 @@
 import type { AccountEntry, Currency } from '../../../contracts/economy'
-import { t } from '../../../localization'
-import { numberFormat } from '../earnings/earnings-ledger'
+import { coinText, numberFormat } from '../earnings/earnings-ledger'
 
 export function parseMoney(text: string, currency: Currency) {
     const input = text.trim()
@@ -14,7 +13,7 @@ export function parseMoney(text: string, currency: Currency) {
 
 export function formatMoney(amount: number | bigint, currency: Currency) {
     const value = BigInt(amount)
-    if (currency === 'coin') return t('fantasy.accounts.coinAmount', { n: numberFormat.format(value) })
+    if (currency === 'coin') return coinText(value)
     const absolute = value < 0n ? -value : value
     return `${value < 0n ? '−' : ''}¥${numberFormat.format(absolute / 100n)}.${String(absolute % 100n).padStart(2, '0')}`
 }
@@ -29,7 +28,7 @@ export function accountTotals(rows: readonly AccountEntry[]) {
 }
 
 // 旧助手的普通寄售快照（2026-11-16），不代表当前结算规则。
-export function estimateLegacyConsignment(gross: number, type: 'coin' | 'item') {
+export function estimateConsignmentFee(gross: number, type: 'coin' | 'item') {
     if (!Number.isSafeInteger(gross) || gross < 1) return undefined
     const rounded = (BigInt(gross) + 19n) / 20n
     return Number(type === 'item' && rounded > 100_000n ? 100_000n : rounded)

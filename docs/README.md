@@ -9,7 +9,7 @@
 | 改已有页面 | [模块索引](modules/README.md) → 对应功能的维护说明。输入 `npm run module:info -- agent.composer` 可直接查代码、调用方和用例 |
 | 新增功能 | [新增功能的流程](standards/development.md#新增功能的流程) · [接入新功能](standards/architecture.md#接入新功能) · [数据与同步](standards/local-first.md#新增模块与功能) |
 | 新增模块或命令 | [目录与依赖](standards/architecture.md#目录与依赖) · [登记与补测](standards/development.md#功能改动与测试同步) |
-| 保存数据、同步或恢复 | [数据归属与权限](standards/architecture.md#数据归属与权限) · [本机优先规范](standards/local-first.md) · [新增模块与功能](standards/local-first.md#新增模块与功能) |
+| 保存数据、同步或恢复 | [数据归属与权限](standards/architecture.md#数据归属与权限) · [本机优先规范](standards/local-first.md) · [多设备同步](standards/synchronization.md) · [新增模块与功能](standards/local-first.md#新增模块与功能) |
 | 改登录、服务端或接口 | [账号与会话](modules/workbench.md#账号) · [服务端接口](../server/README.md#接口约定) · [权限与持久化验证](../server/README.md#开发与验证) |
 
 ## 样式与交互
@@ -31,7 +31,7 @@
 | 功能 | 当前实现 | 后续任务与验收 |
 | --- | --- | --- |
 | Agent | [对话、工作台与工程开发](modules/agent.md) | [Agent 计划](plans/agent.md) |
-| 梦幻助手 | [页面、识别与账本](modules/fantasy.md) | [梦幻助手计划](plans/fantasy.md) |
+| 梦幻助手 | [页面、识别与账本](modules/fantasy.md) | [梦幻助手计划](plans/fantasy.md) · [多设备同步](plans/fantasy-sync.md) |
 | 桌面黑猫 | [交互与窗口规范](modules/workbench.md#桌面黑猫) | [实机验收、应用联动与养成](plans/desktop-pet.md) |
 
 ## 新文档放在哪里

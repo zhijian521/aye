@@ -4,17 +4,19 @@ import type { AccountEntry, Currency } from '../../../contracts/economy'
 import { t } from '../../../localization'
 import { Dialog, SegmentedControl, SurfacePanel } from '../../../ui'
 import { accountTotals, formatMoney } from './money'
+import type { BookRanges } from './account-dashboard'
 
-const props = defineProps<{ rows: AccountEntry[]; monthly: boolean }>()
+const props = defineProps<{ rows: AccountEntry[]; monthly?: boolean; ranges?: BookRanges }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ detail: [category: string, currency: Currency, date: string] }>()
 const currency = ref<Currency>(props.rows[0]?.currency ?? 'coin')
+const monthly = computed(() => (props.ranges ? props.ranges[currency.value] === 'all' : props.monthly))
 const categories = computed(() => {
     const groups = new Map<string, Map<string, AccountEntry[]>>()
     for (const row of props.rows) {
         if (row.currency !== currency.value) continue
         const periods = groups.get(row.category) ?? new Map<string, AccountEntry[]>()
-        const date = row.day.slice(0, props.monthly ? 7 : 10)
+        const date = row.day.slice(0, monthly.value ? 7 : 10)
         const events = periods.get(date) ?? []
         events.push(row)
         periods.set(date, events)

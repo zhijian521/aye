@@ -8,6 +8,7 @@ mod characters;
 mod dpapi;
 mod earnings;
 mod economy;
+mod fantasy_store;
 #[cfg(windows)]
 mod game_ocr;
 #[cfg(windows)]
@@ -142,10 +143,15 @@ fn application_builder() -> tauri::Builder<tauri::Wry> {
             agent::projects::work::decide_agent_project_work,
             #[cfg(windows)]
             agent::projects::work::sandbox::sandbox_agent_project,
+            #[cfg(windows)]
+            assistant_backup::local::copy_fantasy_local,
+            #[cfg(windows)]
+            assistant_backup::sync::fantasy_sync,
             assistant_backup::export_assistant_backup,
             assistant_backup::restore_assistant_backup,
             assistant_backup::clear_assistant_data,
             characters::list_characters,
+            characters::save_character_order,
             characters::warehouse::list_warehouse_assets,
             characters::warehouse::change_warehouse_assets,
             characters::list_character_history,

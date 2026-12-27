@@ -59,24 +59,27 @@ function changeDay(day: string) {
     selected.value = day
     clearMessage()
 }
-function add(item: Slot) {
-    if (sources.value.has(item.id)) return
+const saving = ref(false)
+async function add(item: Slot) {
+    if (saving.value || sources.value.has(item.id)) return
+    saving.value = true
+    const selection = picked.value
     clearMessage()
-    if (
-        alarms.save({
-            id: crypto.randomUUID(),
-            name: item.name,
-            at: item.at,
-            time: item.start,
-            date: chinaDay(item.at),
-            weekdays: [],
-            repeat: 'once',
-            enabled: true,
-            source: item.id,
-        })
-    ) {
-        added.value = item
-    } else addFailed.value = true
+    const saved = await alarms.save({
+        id: crypto.randomUUID(),
+        name: item.name,
+        at: item.at,
+        time: item.start,
+        date: chinaDay(item.at),
+        weekdays: [],
+        repeat: 'once',
+        enabled: true,
+        source: item.id,
+    })
+    saving.value = false
+    if (picked.value !== selection) return
+    if (saved) added.value = item
+    else addFailed.value = true
 }
 </script>
 
@@ -190,7 +193,7 @@ function add(item: Slot) {
                         v-else
                         size="sm"
                         :variant="sources.has(item.id) ? 'ghost' : 'secondary'"
-                        :aria-disabled="sources.has(item.id) || undefined"
+                        :aria-disabled="saving || sources.has(item.id) || undefined"
                         :aria-label="
                             sources.has(item.id)
                                 ? t('fantasy.calendar.reminderExists', { time: item.start, name: item.name })

@@ -262,12 +262,16 @@ test(
     async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' })
         await page.clock.install({ time: new Date('2027-05-01T04:00:00Z') })
-        await page.addInitScript(({ key, alarm }) => localStorage.setItem(key, JSON.stringify([alarm])), {
-            key: 'aye.fantasy.alarms.v1',
+        await page.addInitScript(({ key, alarm }) => localStorage.setItem(key, JSON.stringify({ rules: [alarm] })), {
+            key: 'aye.workbench.reminders.v1',
             alarm: {
+                kind: 'alarm',
+                target: '',
+                zone: 'beijing',
+                lead: 5,
                 id: 'existing-weekly',
                 name: '每周闹钟',
-                at: new Date('2027-05-03T04:30:00Z').getTime(),
+                start: new Date('2027-05-03T04:30:00Z').getTime(),
                 repeat: 'weekly',
                 time: '12:30',
                 date: '',
@@ -399,19 +403,25 @@ test(
         await page.clock.install({ time: new Date('2027-05-01T04:00:00Z') })
         await page.addInitScript(() =>
             localStorage.setItem(
-                'aye.fantasy.alarms.v1',
-                JSON.stringify([
-                    {
-                        id: 'hourly',
-                        name: '整点任务',
-                        at: Date.parse('2027-05-01T04:30:00Z'),
-                        repeat: 'hourly',
-                        time: '00:30',
-                        date: '',
-                        weekdays: [],
-                        enabled: true,
-                    },
-                ]),
+                'aye.workbench.reminders.v1',
+                JSON.stringify({
+                    rules: [
+                        {
+                            id: 'hourly',
+                            kind: 'alarm',
+                            target: '',
+                            zone: 'beijing',
+                            lead: 5,
+                            name: '整点任务',
+                            start: Date.parse('2027-05-01T04:30:00Z'),
+                            repeat: 'hourly',
+                            time: '00:30',
+                            date: '',
+                            weekdays: [],
+                            enabled: true,
+                        },
+                    ],
+                }),
             ),
         )
         await page.goto('/')
@@ -527,6 +537,49 @@ test(
 )
 
 test(
+    'activity reminders and voice only update after a device write succeeds and allow retry',
+    { tag: ['@fantasy.alarm', '@fantasy.backup', '@logic'] },
+    async () => {
+        const { createWorkspace } = await import('../src/shared/workspace')
+        const { createAlarms } = await import('../src/features/fantasy-assistant/tools/alarms')
+        const { assistantSnapshot } = await import('../src/features/fantasy-assistant/tools/assistant-backup')
+        let fail = true
+        let stored = {}
+        const workspace = createWorkspace(async <T>(request: Record<string, unknown>) => {
+            if (request.op === 'select') return { id: 'guest', lease: 'test', owner: null, settings: {} } as T
+            if (request.op === 'readObject') return { version: 1, data: { ...stored } } as T
+            if (fail) throw new Error('disk full')
+            stored = request.data as object
+            return 2 as T
+        })
+        await workspace.select('local')
+        const alarms = createAlarms(workspace)
+        await alarms.ready
+        const activity = {
+            id: 'event',
+            name: '活动',
+            source: 'session',
+            at: Date.parse('2099-05-01T04:30:00Z'),
+            date: '2099-05-01',
+            time: '12:30',
+            weekdays: [] as [],
+            repeat: 'once' as const,
+            enabled: true,
+        }
+        expect(await alarms.save(activity)).toBe(false)
+        expect(await alarms.setVoice(true)).toBe(false)
+        expect(alarms.records.value).toEqual([])
+        expect(alarms.voiceEnabled.value).toBe(false)
+        expect(JSON.parse(await assistantSnapshot()).local).toMatchObject({ alarms: [], voice: false })
+        fail = false
+        expect(await alarms.save(activity)).toBe(true)
+        expect(await alarms.setVoice(true)).toBe(true)
+        expect(alarms.error.value).toBe('')
+        expect(JSON.parse(await assistantSnapshot()).local).toMatchObject({ alarms: [activity], voice: true })
+    },
+)
+
+test(
     'assistant backup downloads local reminders and restores only after confirmation',
     { tag: '@fantasy.backup' },
     async ({ page }) => {
@@ -590,6 +643,22 @@ test(
         })
         await expect(dialog.getByRole('alert')).toContainText('这不是有效的 Aye 助手备份')
         await expect(confirm).toBeDisabled()
+        const exportedData = JSON.parse(contents.toString())
+        const event = exportedData.local.alarms[0]
+        for (const alarms of [
+            [{ ...event, source: undefined }],
+            [event, { ...event, id: 'dup' }],
+            [{ ...event, lead: 90 }],
+        ]) {
+            const invalid = { ...exportedData, local: { ...exportedData.local, alarms } }
+            await file.setInputFiles({
+                name: 'invalid.json',
+                mimeType: 'application/json',
+                buffer: Buffer.from(JSON.stringify(invalid)),
+            })
+            await expect(confirm).toBeDisabled()
+            await expect(dialog.getByRole('alert')).toBeVisible()
+        }
         await file.setInputFiles({ name: 'assistant.json', mimeType: 'application/json', buffer: contents })
         await expect(dialog.getByRole('status')).toContainText('替换本机的活动提醒')
         await expect
@@ -630,10 +699,12 @@ test(
             prices: [],
             stock: [],
             stockChanges: [],
+            stockOwners: {},
+            warehouse: [],
         }
         const ledger = {
             format: 'aye-earnings',
-            version: 3,
+            version: 4,
             entries: [],
             quickPresets: {},
             quickItems: [],
@@ -642,7 +713,7 @@ test(
         }
         const snapshot = {
             ...legacy,
-            version: 4,
+            version: 5,
             ledger,
             marketItems: [{ name: '珍珠', category: '材料', currency: 'coin', server: 'A', iconId: 'catalog-104' }],
         }
@@ -685,7 +756,7 @@ test(
         await data.getByRole('button', { name: '导出助手数据' }).press('Enter')
         const backup = JSON.parse(await readFile(await (await exported).path(), 'utf8'))
         expect(backup.desktop).toEqual(snapshot)
-        expect(backup.version).toBe(4)
+        expect(backup.version).toBe(5)
         backup.local.voice = true
         await data.getByRole('button', { name: '导入助手数据' }).press('Enter')
         const dialog = page.getByRole('dialog', { name: '导入助手数据' })
@@ -727,7 +798,7 @@ test(
         await dialog.getByLabel('助手备份文件', { exact: true }).setInputFiles({
             name: 'incomplete.json',
             mimeType: 'application/json',
-            buffer: Buffer.from(JSON.stringify({ ...backup, desktop: { ...previous, version: 4 } })),
+            buffer: Buffer.from(JSON.stringify({ ...backup, desktop: { ...previous, version: 5 } })),
         })
         await expect(confirm).toBeDisabled()
         await expect(dialog.getByRole('alert')).toBeVisible()
@@ -736,7 +807,17 @@ test(
             mimeType: 'application/json',
             buffer: Buffer.from(JSON.stringify({ ...backup, version: 3, desktop: previous })),
         })
-        await expect(dialog.getByRole('status')).toContainText('日常收益不受影响')
+        await expect(confirm).toBeDisabled()
+        await expect(dialog.getByRole('alert')).toBeVisible()
+        for (const missing of ['warehouse', 'stockOwners', 'ledger']) {
+            await dialog.getByLabel('助手备份文件', { exact: true }).setInputFiles({
+                name: missing + '.json',
+                mimeType: 'application/json',
+                buffer: Buffer.from(JSON.stringify({ ...backup, desktop: { ...snapshot, [missing]: undefined } })),
+            })
+            await expect(confirm).toBeDisabled()
+            await expect(dialog.getByRole('alert')).toBeVisible()
+        }
         expect(restores).toEqual([snapshot, snapshot])
         await page.keyboard.press('Escape')
         const prices = settings.getByRole('region', { name: '物价行情', exact: true })
@@ -781,7 +862,7 @@ test(
         await page.emulateMedia({ reducedMotion: 'reduce' })
         const market = { format: 'aye-market', version: 1, prices: [], marketItems: [{ name: '珍珠' }] }
         const all = {
-            version: 4,
+            version: 5,
             profiles: [],
             history: [],
             goals: [],
@@ -791,9 +872,11 @@ test(
             marketItems: [],
             stock: [],
             stockChanges: [],
+            stockOwners: {},
+            warehouse: [],
             ledger: {
                 format: 'aye-earnings',
-                version: 3,
+                version: 4,
                 entries: [],
                 quickPresets: {},
                 quickItems: [{ name: '宝石' }],
@@ -946,7 +1029,7 @@ test(
         await page.emulateMedia({ reducedMotion: 'reduce' })
         await page.goto('/')
         const resources = await open(page, '游戏图鉴')
-        const search = resources.getByRole('textbox', { name: '搜索名称、别名或分类' })
+        const search = resources.getByRole('searchbox', { name: '搜索名称、别名或分类' })
         const category = resources.getByLabel('资源分类')
         const group = resources.getByLabel('分组', { exact: true })
         const level = resources.getByLabel('等级', { exact: true })
@@ -958,6 +1041,10 @@ test(
         await expect(category.locator('option:checked')).toHaveText('装备')
         await expect(group.locator('option:checked')).toHaveText('全部分组')
         await expect(level.locator('option:checked')).toHaveText('全部等级')
+        await expect(items).toHaveCount(40)
+        await search.fill('没有这件物品')
+        await resources.getByRole('button', { name: '清除筛选' }).press('Enter')
+        await expect(search).toBeFocused()
         await expect(items).toHaveCount(40)
         const filters = [search, category, group, level]
         const filterWidths = () =>
@@ -1059,7 +1146,7 @@ test(
         await page.goto('/')
         const resources = await open(page, '游戏图鉴')
         const category = resources.getByRole('combobox', { name: '资源分类' })
-        const search = resources.getByRole('textbox', { name: '搜索名称、别名或分类' })
+        const search = resources.getByRole('searchbox', { name: '搜索名称、别名或分类' })
         const examples = [
             ['pet', '司辰侍者（过去）', 'pet-portrait/pet-12071.png'],
             ['schoolSkill', '十方无敌', 'school/school-skill-datang-1.webp'],

@@ -1,12 +1,12 @@
+import { spaceKey } from '../preferences'
 import type { Currency, MarketItem, PricePoint } from '../../../contracts/economy'
-import { activeLocale, t } from '../../../localization'
-import { compactCoins, numberFormat } from '../earnings/earnings-ledger'
+import { t } from '../../../localization'
+import { compactCoins } from '../earnings/earnings-ledger'
 import { formatMoney } from './money'
 
 export interface MarketSeries {
     key: string
     item: MarketItem
-    registered: boolean
     history: PricePoint[]
     latest?: PricePoint
     previous?: PricePoint
@@ -18,17 +18,15 @@ export const marketKey = (item: Identity) => JSON.stringify([item.name, item.cat
 
 export function marketGroups(items: MarketItem[], points: PricePoint[]) {
     const groups = new Map<string, MarketSeries>()
-    function register(item: MarketItem, registered: boolean) {
+    for (const item of items) {
         const key = marketKey(item)
-        const row: MarketSeries = { key, item, registered, history: [], trend: 'first' }
-        groups.set(key, row)
-        return row
+        if (groups.has(key)) throw new Error('duplicate-market-item')
+        groups.set(key, { key, item, history: [], trend: 'first' })
     }
-    for (const item of items) register(item, true)
-    // 旧报价不重复迁移。SQLite 以报价日期、写入顺序倒排，同一天优先最后一次录入。
+    // 物品定义唯一，报价不能凭空创建物品。按日期、写入顺序倒排。
     for (const point of points) {
-        const { name, category, server, currency } = point
-        const row = groups.get(marketKey(point)) ?? register({ name, category, server, currency, iconId: '' }, false)
+        const row = groups.get(marketKey(point))
+        if (!row) throw new Error('missing-market-item')
         row.history.push(point)
     }
     for (const row of groups.values()) {
@@ -44,9 +42,7 @@ export function marketGroups(items: MarketItem[], points: PricePoint[]) {
 }
 
 export function marketAmount(amount: number, currency: Currency, compact = false) {
-    if (currency === 'cny') return formatMoney(amount, currency)
-    if (activeLocale.value === 'en-US') return numberFormat.format(amount) + ' coins'
-    return compact ? compactCoins(amount) : formatMoney(amount, currency)
+    return compact && currency === 'coin' ? compactCoins(amount, 'price') : formatMoney(amount, currency)
 }
 
 export function priceChange(row: MarketSeries) {
@@ -88,10 +84,10 @@ interface Preferences {
     currency: string
 }
 
-export function readMarketView(): Preferences {
+export function readMarketView(spaceId?: string): Preferences {
     const defaults = { servers: [], pinned: [], order: [], view: 'cards', server: '', currency: 'coin' }
     try {
-        const view = JSON.parse(localStorage.getItem(preferencesKey) ?? 'null')
+        const view = JSON.parse(localStorage.getItem(spaceKey(preferencesKey, spaceId)) ?? 'null')
         const strings = (v: unknown) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : [])
         return {
             servers: [
@@ -112,9 +108,9 @@ export function readMarketView(): Preferences {
     }
 }
 
-export function saveMarketView(view: Preferences) {
+export function saveMarketView(view: Preferences, spaceId?: string) {
     try {
-        localStorage.setItem(preferencesKey, JSON.stringify(view))
+        localStorage.setItem(spaceKey(preferencesKey, spaceId), JSON.stringify(view))
         return true
     } catch {
         return false

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFantasyUpdates } from '../sync'
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import type { CharacterProfile, CharacterStore } from '../../../contracts/characters'
 import type { AccountEntry, AccountSources, EconomyStore } from '../../../contracts/economy'
@@ -156,6 +157,7 @@ onUnmounted(() => {
     document.removeEventListener('visibilitychange', reload)
 })
 reload()
+useFantasyUpdates([], reload)
 </script>
 
 <template>

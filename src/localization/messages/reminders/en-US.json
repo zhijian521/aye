@@ -8,7 +8,6 @@
     "reminders.writeFailed": "Could not save your reminder. Try again.",
     "reminders.syncFailed": "Sync failed. Your reminders are saved locally.",
     "reminders.conflict": "Choose a version in Reminders to resolve conflicting edits.",
-    "reminders.migration": "Migration incomplete. Original alarms are intact.",
     "reminders.notifyError": "Check Windows notification permissions.",
     "reminders.later": "Snooze {minutes} min",
     "reminders.checkIn": "Check in",

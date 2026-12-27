@@ -210,7 +210,7 @@ fn execute(db: &mut Connection, req: &Value, verified: Option<&str>) -> Result<V
     tx.commit()?;
     Ok(result)
 }
-fn workspace_file() -> &'static str {
+pub(crate) fn workspace_file() -> &'static str {
     if cfg!(debug_assertions) {
         "workspace-dev.sqlite3"
     } else {
@@ -241,7 +241,15 @@ pub async fn workspace_data(app: tauri::AppHandle, request: Value) -> Result<Val
             .map_err(|_| Error::Unavailable)?;
         std::fs::create_dir_all(&dir).map_err(|_| Error::Unavailable)?;
         let mut db = open(&dir.join(workspace_file()))?;
-        if request["op"] == "select" && request["mode"] == "account" {
+        let select = request["op"] == "select";
+        let run = |db: &mut Connection, owner: Option<&str>| {
+            let result = execute(db, &request, owner)?;
+            if select {
+                crate::fantasy_store::workspace_ready();
+            }
+            Ok(result)
+        };
+        if select && request["mode"] == "account" {
             let account = app.state::<crate::account::AccountHttp>();
             let origin = text(&request["origin"])?;
             let user = text(&request["user"])?;
@@ -251,11 +259,11 @@ pub async fn workspace_data(app: tauri::AppHandle, request: Value) -> Result<Val
             let owner = json!([origin, user]).to_string();
             return account
                 .with_current_session(generation, Some((origin, user)), || {
-                    execute(&mut db, &request, Some(&owner))
+                    run(&mut db, Some(&owner))
                 })
                 .ok_or(Error::Changed)?;
         }
-        execute(&mut db, &request, None)
+        run(&mut db, None)
     })
     .await
     .map_err(|_| Error::Unavailable)?

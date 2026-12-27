@@ -15,11 +15,7 @@ import { createTodoQueries } from '../features/project-todos/todo-queries'
 import { desktopAgentExtensions, desktopAgentClient } from '../desktop/agent-extensions'
 import { desktopAgentMemory } from '../desktop/agent-memory'
 import { desktopAgentProvider } from '../desktop/agent-provider'
-import { desktopCharacterStore } from '../desktop/character-store'
-import { desktopAssistantBackup } from '../desktop/assistant-backup'
-import { desktopEconomy } from '../desktop/economy-store'
-import { desktopEarningsStore } from '../desktop/earnings-store'
-import { desktopGoalStore } from '../desktop/goal-store'
+import { fantasyStores, type localFantasyCopy } from '../desktop/fantasy-space'
 import { openDesktopMaintenanceNotices } from '../desktop/maintenance'
 import { desktopOcr } from '../desktop/ocr'
 import { configurePet } from '../desktop/pet'
@@ -96,6 +92,8 @@ interface PageContentContext {
 }
 
 interface WorkspaceContext {
+    onFantasyWrite: () => void
+    localCopy: Readonly<Ref<ReturnType<typeof localFantasyCopy> | undefined>>
     desktop: boolean
     activePage: Readonly<Ref<string>>
     navigate: (id: string, childId?: string) => void
@@ -439,6 +437,8 @@ const fantasyAssistantGroups: readonly NavigationGroup[] = [
 ]
 
 export function createWorkspacePages({
+    onFantasyWrite,
+    localCopy,
     desktop,
     activePage,
     navigate,
@@ -1015,15 +1015,20 @@ export function createWorkspacePages({
         ...(desktop ? [{ id: 'agent', label: 'Agent', items: [agentAssistant, agentDevelopment, agentServices] }] : []),
     ]
     const fantasyPage = ref(landingPage())
+    const fantasy = computed(() => {
+        const space = workspace?.current.value
+        if (!desktop || (workspace && !space)) return
+        return fantasyStores(space, () => workspace?.current.value === space, onFantasyWrite)
+    })
     if (desktop)
         watch(
-            activePage,
-            (page, _, cleanup) => {
-                if (page !== 'fantasy-assistant') return
+            [activePage, fantasy],
+            ([page, stores], _, cleanup) => {
+                if (page !== 'fantasy-assistant' || !stores) return
                 const capture = () => {
                     if (preference('snapshots'))
                         void import('../features/fantasy-assistant/tools/snapshots').then(({ dailySnapshots }) =>
-                            dailySnapshots(desktopAssistantBackup),
+                            dailySnapshots(stores.backup),
                         )
                 }
                 capture()
@@ -1033,6 +1038,14 @@ export function createWorkspacePages({
             { immediate: true },
         )
     const destination = ref('')
+    if (workspace)
+        watch(
+            workspace.current,
+            () => {
+                destination.value = ''
+            },
+            { flush: 'sync' },
+        )
     function visitFantasy(id: string, item = '') {
         fantasyPage.value = id
         destination.value = item
@@ -1334,11 +1347,13 @@ export function createWorkspacePages({
             },
             content: ({ label }) => {
                 const selection = fantasyPage.value
+                const stores = fantasy.value
+                if (desktop && !stores) return h('span', { role: 'status' }, workspace?.problem.value)
                 if (selection === 'prices')
                     return h(MarketPage, {
                         title: label,
-                        store: desktop ? desktopEconomy : undefined,
-                        ledger: desktop ? desktopEarningsStore : undefined,
+                        store: stores?.economy,
+                        ledger: stores?.ledger,
                     })
                 if (selection === 'accounts' || selection === 'warehouse')
                     return h(EconomyPage, {
@@ -1346,15 +1361,15 @@ export function createWorkspacePages({
                         mode: selection,
                         title: label,
                         engine: desktop && selection === 'warehouse' ? desktopOcr : undefined,
-                        store: desktop ? desktopEconomy : undefined,
-                        characters: desktop ? desktopCharacterStore : undefined,
+                        store: stores?.economy,
+                        characters: stores?.characters,
                     })
                 if (selection === 'overview')
                     return h(OverviewPage, {
-                        store: desktop ? desktopEarningsStore : undefined,
-                        economy: desktop ? desktopEconomy : undefined,
-                        goals: desktop ? desktopGoalStore : undefined,
-                        characters: desktop ? desktopCharacterStore : undefined,
+                        store: stores?.ledger,
+                        economy: stores?.economy,
+                        goals: stores?.goals,
+                        characters: stores?.characters,
                         onVisit: visitFantasy,
                         onOpenAccounts: () => {
                             fantasyPage.value = 'accounts'
@@ -1370,16 +1385,16 @@ export function createWorkspacePages({
                     return h(GoalsPage, {
                         initialId: destination.value,
                         title: label,
-                        store: desktop ? desktopGoalStore : undefined,
-                        characterStore: desktop ? desktopCharacterStore : undefined,
+                        store: stores?.goals,
+                        characterStore: stores?.characters,
                     })
                 if (selection === 'characters')
                     return h(CharactersPage, {
                         initialId: destination.value,
                         title: label,
                         engine: desktop ? desktopOcr : undefined,
-                        store: desktop ? desktopCharacterStore : undefined,
-                        listStock: desktop ? desktopEconomy.listStock : undefined,
+                        store: stores?.characters,
+                        listStock: stores?.economy.listStock,
                     })
                 if (selection === toolboxItem.id)
                     return h(ToolDirectory, {
@@ -1422,17 +1437,18 @@ export function createWorkspacePages({
                     return h(GrowthPage, {
                         title: label,
                         back: backToToolbox,
-                        characterStore: desktop ? desktopCharacterStore : undefined,
+                        characterStore: stores?.characters,
                     })
                 if (selection === 'game-resources') return h(ResourcesPage, { title: label })
                 if (selection === 'settings')
                     return h(AssistantSettings, {
                         title: label,
                         alarms,
-                        ledger: desktop ? desktopEarningsStore : undefined,
-                        desktopBackup: desktop ? desktopAssistantBackup : undefined,
+                        ledger: stores?.ledger,
+                        desktopBackup: stores?.backup,
+                        localCopy: localCopy.value,
                     })
-                return h(EarningsPage, { store: desktop ? desktopEarningsStore : undefined })
+                return h(EarningsPage, { store: stores?.ledger })
             },
         },
         agent: {

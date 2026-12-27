@@ -26,11 +26,12 @@ const props = defineProps<{
     providerRevision?: number
     inspect: () => Promise<Counts & { historyBytes: number; version: number }>
     modulesInfo: {
-        key: 'notes' | 'bookmarks' | 'habits' | 'reminders'
+        key: 'notes' | 'bookmarks' | 'habits' | 'reminders' | 'fantasy'
         error: string
         conflict: boolean
         time: number
         syncing: boolean
+        review?: () => void
         retry: () => Promise<unknown>
     }[]
 }>()
@@ -116,11 +117,13 @@ const cloud = ref<Awaited<ReturnType<typeof props.inspect>>>()
 const checking = ref(false)
 const checkError = ref('')
 const syncExpanded = ref(false)
+const enableFantasy = ref(false)
 const backupExpanded = ref(false)
 watch([account, space], () => {
     cloud.value = undefined
     checking.value = false
     checkError.value = ''
+    enableFantasy.value = false
     syncExpanded.value = false
     backupExpanded.value = false
 })
@@ -131,6 +134,7 @@ const modules = [
     ['reminders', 'reminders.title', ZhijianIcons.AlarmClockIcon],
     ['notes', 'todos.scopeNotes', ZhijianIcons.NotebookIcon],
     ['bookmarks', 'todos.scopeBookmarks', ZhijianIcons.LibraryIcon],
+    ['fantasy', 'nav.fantasy', ZhijianIcons.CoinsIcon],
 ] as const
 const enabledCount = computed(() => modules.filter(([key]) => space.value?.settings[key]).length)
 const syncRows = computed(() =>
@@ -196,6 +200,7 @@ async function preferences(fields: Record<string, boolean>) {
     )
     if ('recentOnly' in fields) workspace.historyIncomplete.value = true
     Object.assign(current.settings, settings)
+    if (fields.fantasy) enableFantasy.value = false
     if (fields.automaticBackup) await workspace.run('maintain', {}, current)
     await refresh()
 }
@@ -429,11 +434,13 @@ function restore() {
                                 <p v-if="info.conflict" role="alert">
                                     {{
                                         t(
-                                            key === 'reminders'
-                                                ? 'reminders.conflict'
-                                                : key === 'bookmarks'
-                                                  ? 'syncSettings.bookmarkConflict'
-                                                  : 'syncSettings.conflict',
+                                            key === 'fantasy'
+                                                ? 'fantasy.sync.conflict'
+                                                : key === 'reminders'
+                                                  ? 'reminders.conflict'
+                                                  : key === 'bookmarks'
+                                                    ? 'syncSettings.bookmarkConflict'
+                                                    : 'syncSettings.conflict',
                                         )
                                     }}
                                 </p>
@@ -466,6 +473,14 @@ function restore() {
                             @click="emit('openNotesConflict')"
                             >{{ t('sync.reviewNotes') }}</Button
                         >
+                        <Button
+                            v-else-if="info?.review"
+                            size="sm"
+                            :disabled="busy || checking"
+                            aria-haspopup="dialog"
+                            @click="info.review"
+                            >{{ t('fantasy.sync.manage') }}</Button
+                        >
                         <IconButton
                             v-else-if="info && !info.conflict"
                             size="sm"
@@ -481,9 +496,14 @@ function restore() {
                             hide-label
                             :label="label"
                             :aria-label="label"
-                            :disabled="busy || space.settings.paused"
-                            :model-value="!!space.settings[key]"
-                            @update:model-value="(value) => act(() => preferences({ [key]: value }))"
+                            :disabled="busy || space.settings.paused || (key === 'fantasy' && !account)"
+                            :model-value="!!space.settings[key] || (key === 'fantasy' && enableFantasy)"
+                            @update:model-value="
+                                (value) =>
+                                    key === 'fantasy' && value
+                                        ? (enableFantasy = true)
+                                        : act(() => preferences({ [key]: value }))
+                            "
                         />
                     </div>
                 </div>
@@ -677,6 +697,27 @@ function restore() {
             </div>
         </footer>
 
+        <Dialog
+            v-model:open="enableFantasy"
+            :title="t('fantasy.sync.title')"
+            :description="t('fantasy.sync.description', { user: '@' + username })"
+            :close-label="t('common.closeDialog')"
+            :dismissible="!busy"
+        >
+            <InlineNotice v-if="error" tone="danger" role="alert">{{ error }}</InlineNotice>
+            <template #footer>
+                <div class="actions">
+                    <Button :disabled="busy" @click="enableFantasy = false">{{ t('common.cancel') }}</Button>
+                    <Button
+                        variant="primary"
+                        :disabled="!account"
+                        :loading="busy"
+                        @click="act(() => preferences({ fantasy: true }))"
+                        >{{ t('fantasy.sync.enable') }}</Button
+                    >
+                </div>
+            </template>
+        </Dialog>
         <Dialog
             v-model:open="exporting"
             :title="t('todos.backup')"

@@ -79,7 +79,7 @@ function fallbackIcon(event: Event, fallback: string) {
                 </button>
             </template>
             <template #content>
-                <CharacterHistoryAsset v-if="asset && group" :asset="asset" :group="group" />
+                <CharacterHistoryAsset v-if="asset && group" :asset="asset" :group="group" compact />
                 <span v-else>{{ entry.name }}</span>
                 <div class="details">
                     <span>{{ [entry.day, entry.category, owner, entry.channel].filter(Boolean).join(' · ') }}</span>

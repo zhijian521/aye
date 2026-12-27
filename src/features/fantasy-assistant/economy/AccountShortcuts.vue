@@ -3,221 +3,229 @@ import { computed, useId } from 'vue'
 import type { AccountEntry, Currency } from '../../../contracts/economy'
 import { t } from '../../../localization'
 import { SurfacePanel, vTooltip } from '../../../ui'
-import { ArrowDownLeftIcon, ArrowUpRightIcon, PlusIcon } from '../../../ui/icons'
-import { accountCategory, shortcuts, type Shortcut } from './account-categories'
+import { ArrowDownLeftIcon, ArrowUpRightIcon, ChartColumnIcon, ChevronRightIcon } from '../../../ui/icons'
+import { quickActions, shortcutKey, type ShortcutDraft } from './account-categories'
+import { entryCount, bookMoney } from './account-dashboard'
 import { accountTotals, formatMoney } from './money'
 
-type Direction = AccountEntry['direction']
-type Draft = Pick<AccountEntry, 'category' | 'direction' | 'currency' | 'channel'> & { feeSource: 'coin' | 'item' }
 const props = defineProps<{ entries: AccountEntry[]; busy: boolean; unavailable: boolean }>()
-const emit = defineEmits<{ record: [draft: Draft] }>()
-
+defineEmits<{ record: [draft: ShortcutDraft]; analysis: [] }>()
 const id = useId()
-const flows = ['income', 'expense'] as const
 const cards = computed(() => {
-    const grouped = new Map<Shortcut['key'], AccountEntry[]>()
-    for (const entry of props.entries) {
-        const key = accountCategory(entry.category).key
-        const rows = grouped.get(key) ?? []
-        rows.push(entry)
-        grouped.set(key, rows)
+    const grouped = new Map<string, AccountEntry[]>()
+    for (const row of props.entries) {
+        if (row.source) continue
+        const key = shortcutKey(row)
+        const group = grouped.get(key) ?? []
+        group.push(row)
+        grouped.set(key, group)
     }
-    return shortcuts.map((preset) => {
-        const totals = accountTotals(grouped.get(preset.key) ?? [])
-        const currencies: Currency[] = []
-        for (const unit of ['cny', 'coin'] as const) {
-            if (totals[unit].income || totals[unit].expense) currencies.push(unit)
-        }
-        if (!currencies.length) currencies.push(preset.currency)
-        return { preset, totals, currencies }
+    return quickActions.map(({ key, draft, icon }) => {
+        const totals = accountTotals(grouped.get(key) ?? [])
+        const amounts = (['coin', 'cny'] as const).map((unit: Currency) => {
+            const { income, expense } = totals[unit]
+            const net = income - expense
+            const amount = net < 0n ? -net : net
+            const sign = key !== 'other' || !net ? '' : net < 0n ? '−' : '+'
+            return {
+                unit,
+                amount,
+                flow: net < 0n ? 'expense' : 'income',
+                value: sign + bookMoney(amount, unit),
+                exact: sign + formatMoney(amount, unit),
+            }
+        })
+        return { key, draft, icon, label: t(`fantasy.accounts.${key}`), amounts }
     })
 })
-function actionName(preset: Shortcut, flow: Direction) {
-    const sell = flow === 'income'
-    if (preset.key === 'gear') return sell ? t('fantasy.accounts.sellGear') : t('fantasy.accounts.buyGear')
-    if (preset.key === 'pet') return sell ? t('fantasy.accounts.sellPet') : t('fantasy.accounts.buyPet')
-    if (preset.key === 'coinTrade') return sell ? t('fantasy.accounts.sellCoins') : t('fantasy.accounts.buyCoins')
-    return t('fantasy.accounts.addFlow', {
-        category: t(`fantasy.accounts.${preset.key}`),
-        flow: sell ? t('fantasy.accounts.income') : t('fantasy.accounts.expense'),
-    })
-}
-function record(preset: Shortcut, direction: Direction) {
-    if (props.busy || props.unavailable) return
-    emit('record', {
-        category: preset.key === 'coinTrade' && direction === 'income' ? preset.categories[1] : preset.categories[0],
-        currency: preset.currency,
-        channel: preset.channel,
-        direction,
-        feeSource: preset.key === 'gear' || preset.key === 'pet' ? 'item' : 'coin',
-    })
-}
 </script>
 
 <template>
-    <section class="shortcut-grid" :aria-label="t('fantasy.accounts.shortcuts')">
-        <SurfacePanel
-            v-for="{ preset, totals, currencies } in cards"
-            :key="preset.key"
-            variant="glass"
-            class="shortcut fantasy-panel"
-            role="group"
-            :aria-label="t(`fantasy.accounts.${preset.key}`)"
-        >
+    <SurfacePanel as="section" class="shortcuts fantasy-panel" :aria-labelledby="id">
+        <h2 :id="id">{{ t('fantasy.accounts.shortcuts') }}</h2>
+        <div class="shortcut-grid">
             <button
+                v-for="{ key, draft, icon, label, amounts } in cards"
+                :key="key"
                 type="button"
-                class="shortcut-title"
+                class="shortcut"
                 aria-haspopup="dialog"
+                :aria-label="label"
+                :aria-describedby="id + key"
                 :aria-disabled="busy || unavailable"
-                @click="record(preset, preset.direction)"
+                @click="!busy && !unavailable && $emit('record', draft)"
             >
-                <img :src="preset.icon" alt="" />
-                <span>{{ t(`fantasy.accounts.${preset.key}`) }}</span>
-                <PlusIcon aria-hidden="true" class="add" />
-            </button>
-            <button
-                v-for="flow in flows"
-                :key="flow"
-                type="button"
-                class="flow"
-                :class="flow"
-                aria-haspopup="dialog"
-                :aria-label="actionName(preset, flow)"
-                v-tooltip="actionName(preset, flow)"
-                :aria-disabled="busy || unavailable"
-                :aria-describedby="`${id}-${preset.key}-${flow}`"
-                @click="record(preset, flow)"
-            >
-                <component :is="flow === 'income' ? ArrowDownLeftIcon : ArrowUpRightIcon" aria-hidden="true" />
-                <span>{{ flow === 'income' ? t('fantasy.accounts.income') : t('fantasy.accounts.expense') }}</span>
-                <span :id="`${id}-${preset.key}-${flow}`" class="amount">
-                    <template v-if="unavailable">—</template>
-                    <template v-else>
-                        <span v-for="unit in currencies" :key="unit" :class="{ zero: !totals[unit][flow] }">{{
-                            formatMoney(totals[unit][flow], unit)
-                        }}</span>
-                    </template>
+                <span class="heading">
+                    <img :src="icon" alt="" />
+                    {{ label }}
+                    <component
+                        v-if="key !== 'other'"
+                        :is="draft.direction === 'income' ? ArrowDownLeftIcon : ArrowUpRightIcon"
+                        class="direction"
+                        :class="draft.direction"
+                        aria-hidden="true"
+                    />
+                </span>
+                <span :id="id + key" class="balances">
+                    <span
+                        v-for="{ unit, amount, flow, value, exact } in amounts"
+                        :key="unit"
+                        :class="amount && !unavailable ? flow : ''"
+                        v-tooltip="unavailable || exact === value ? undefined : exact"
+                        >{{ unavailable ? '—' : value }}</span
+                    >
                 </span>
             </button>
-        </SurfacePanel>
-    </section>
+            <button
+                type="button"
+                class="shortcut analysis"
+                aria-haspopup="dialog"
+                :aria-label="t('fantasy.biz.analysis')"
+                :aria-disabled="busy || unavailable"
+                @click="!busy && !unavailable && $emit('analysis')"
+            >
+                <span class="heading"
+                    ><ChartColumnIcon class="chart-icon" aria-hidden="true" />{{ t('fantasy.biz.analysis') }}</span
+                >
+                <span class="balances"
+                    >{{ unavailable ? '—' : entryCount(entries.length) }} <ChevronRightIcon aria-hidden="true"
+                /></span>
+            </button>
+        </div>
+    </SurfacePanel>
 </template>
 
 <style scoped>
+.shortcuts {
+    --zj-panel-padding: var(--book-padding);
+}
+h2 {
+    margin: 0 0 var(--book-gap);
+    font-size: var(--zj-text-subtitle);
+    font-weight: 400;
+}
 .shortcut-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
+    gap: var(--book-gap);
 }
 .shortcut {
-    --zj-panel-padding: 10px 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 2px 4px;
-    border: 0;
-    border-radius: 7px;
+    align-content: space-between;
+    display: grid;
+    gap: 10px;
+    padding: 11px 13px;
+    min-width: 0;
     color: inherit;
-    background: transparent;
-    font: inherit;
     text-align: start;
+    font: inherit;
+    background: var(--zj-panel-quiet-background);
+    border: 1px solid var(--zj-border);
+    border-radius: var(--zj-radius);
     cursor: pointer;
+    transition:
+        background-color var(--zj-motion-fast),
+        border-color var(--zj-motion-fast);
 }
-button:hover {
+.shortcut:hover,
+.shortcut:focus-visible {
     background: var(--zj-row-hover);
+    border-color: color-mix(in srgb, var(--zj-focus) 45%, transparent);
 }
-button:focus-visible {
-    outline: 2px solid var(--zj-focus);
-    outline-offset: 1px;
+.shortcut:active {
+    box-shadow: var(--zj-inset-shadow);
 }
-button[aria-disabled='true'] {
+.shortcut[aria-disabled='true'] {
     cursor: default;
 }
-.shortcut-title::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: var(--zj-panel-radius);
+.heading,
+.balances {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+    min-width: 0;
 }
-.shortcut-title {
+.heading {
     font-size: var(--zj-text-body);
-    margin-block-end: 4px;
 }
-img {
-    width: 30px;
-    height: 30px;
-    object-fit: contain;
+.heading img,
+.chart-icon {
+    width: 28px;
+    height: 28px;
 }
-svg {
-    flex: none;
-    width: 14px;
-    height: 14px;
-}
-.add {
-    color: var(--zj-ui-muted);
+.direction,
+.balances svg {
     margin-inline-start: auto;
     width: 16px;
     height: 16px;
 }
-.flow {
-    position: relative;
-    flex: 1;
-    gap: 4px;
-    min-height: 25px;
-    font-size: var(--zj-text-caption);
+.balances {
+    justify-content: space-between;
     color: var(--zj-ui-muted);
+    row-gap: 2px;
 }
-.flow > span:first-of-type {
-    white-space: nowrap;
-}
-.amount {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: end;
-    gap: 2px 8px;
-    margin-inline-start: auto;
-    color: var(--zj-ink);
-    font-size: var(--zj-text-control);
-    overflow-wrap: anywhere;
-    text-align: end;
-}
-.income .amount,
-.income svg {
+.income {
     color: var(--zj-status-success-ink);
 }
-.expense svg {
+.expense {
     color: var(--zj-status-danger-ink);
 }
-.zero {
-    color: var(--zj-ui-muted);
+.analysis {
+    border-style: dashed;
+    background: transparent;
 }
-@container economy (max-width: 700px) {
+.chart-icon {
+    color: var(--zj-focus);
+}
+@container economy (min-width: 1090px) {
     .shortcut-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(6, minmax(0, 1fr));
     }
 }
-@media (max-height: 720px) {
+@container economy (max-width: 750px) {
     .shortcut-grid {
-        gap: 8px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
+}
+@media (min-height: 870px) {
+    @container economy (min-width: 1090px) {
+        .shortcut {
+            gap: 16px;
+            padding: 16px 14px;
+        }
+        .heading img,
+        .chart-icon {
+            width: 32px;
+            height: 32px;
+        }
+    }
+}
+@media (max-height: 810px) {
     .shortcut {
-        --zj-panel-padding: 6px 9px;
-        gap: 0;
+        gap: 5px;
+        padding: 7px 10px;
     }
-    .shortcut-title {
-        margin-block-end: 2px;
-    }
-    img {
+    .heading img,
+    .chart-icon {
         width: 24px;
         height: 24px;
     }
-    .flow {
-        min-height: 22px;
+}
+@media (max-height: 695px) {
+    .shortcut {
+        gap: 3px;
+        padding: 5px 9px;
+    }
+    .heading img,
+    .chart-icon {
+        width: 22px;
+        height: 22px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .shortcut {
+        transition: none;
     }
 }
 </style>

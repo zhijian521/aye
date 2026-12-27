@@ -15,6 +15,30 @@
 /* 与组件示例「今天要做」共用浮起面板。底色、边缘和阴影均由 SurfacePanel 随主题提供。 */
 .fantasy-theme .fantasy-panel {
     --zj-panel-radius: 14px;
+    font-variant-numeric: tabular-nums;
+}
+.fantasy-theme .fantasy-empty {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    min-block-size: 150px;
+    font-size: var(--zj-text-control);
+}
+.fantasy-theme .fantasy-empty .empty-icon .zj-icon {
+    width: 34px;
+    height: 34px;
+    color: var(--zj-focus);
+    opacity: 0.75;
+}
+@media (max-height: 695px) {
+    .fantasy-theme .fantasy-empty {
+        min-block-size: 108px;
+    }
+}
+/* 档案、仓库、总览及选择弹窗共用同一张召唤兽详情卡。弹窗可能已挂载到页面外。 */
+.detail-flyout:has(.fantasy-pet-preview) {
+    inline-size: min(31rem, calc(100vw - 16px));
+    max-block-size: calc(100dvh - 16px);
 }
 .fantasy-theme .fantasy-card {
     --zj-panel-padding: 14px 16px 10px;

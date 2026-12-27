@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, useId } from 'vue'
+import { fantasyReviewKey } from '../sync-review'
+import { inject, ref, useId } from 'vue'
 import { t, type MessageKey } from '../../../localization'
 import { Button, InlineNotice, PageHeading, SectionHeader, SurfacePanel, Switch } from '../../../ui'
 import { PlayIcon } from '../../../ui/icons'
-import type { DesktopAssistantBackup } from '../../../contracts/assistant-backup'
+import FantasyLocalCopy from './FantasyLocalCopy.vue'
+import type { LocalCopy, DesktopAssistantBackup } from '../../../contracts/assistant-backup'
 import type { EarningsStore } from '../../../contracts/earnings'
 import BusinessSettings from './BusinessSettings.vue'
 import SnapshotHistory from './SnapshotHistory.vue'
@@ -15,9 +17,11 @@ const { alarms, desktopBackup } = defineProps<{
     title: string
     alarms: Alarms
     desktopBackup?: DesktopAssistantBackup
+    localCopy?: LocalCopy
     ledger?: EarningsStore
 }>()
 const { voiceEnabled } = alarms
+const review = inject(fantasyReviewKey, undefined)
 const restored = ref(0)
 const remindersId = useId()
 const testsId = useId()
@@ -25,8 +29,8 @@ const ghostTestMode = ref(readGhostTestMode())
 const testError = ref<'fantasy.ghost.testWriteError' | 'fantasy.settings.voiceUnavailable'>()
 const message = ref<Extract<MessageKey, 'fantasy.settings.voiceWriteError' | 'fantasy.settings.voiceUnavailable'>>()
 
-function changeVoice(enabled: boolean) {
-    message.value = alarms.setVoice(enabled) ? undefined : 'fantasy.settings.voiceWriteError'
+async function changeVoice(enabled: boolean) {
+    message.value = (await alarms.setVoice(enabled)) ? undefined : 'fantasy.settings.voiceWriteError'
     if (enabled && !message.value && !alarms.voicePreview()) message.value = 'fantasy.settings.voiceUnavailable'
 }
 
@@ -111,7 +115,18 @@ function noteRestored() {
             class="data-panel fantasy-panel"
             :aria-label="t('fantasy.backup.manage')"
         >
-            <SectionHeader :title="t('fantasy.backup.manage')" />
+            <SectionHeader :title="t('fantasy.backup.manage')">
+                <template #actions
+                    ><Button
+                        v-if="review?.available.value"
+                        size="sm"
+                        aria-haspopup="dialog"
+                        @click="review.open.value = true"
+                        >{{ t('fantasy.sync.manage') }}</Button
+                    >
+                    <FantasyLocalCopy v-if="localCopy" :source="localCopy" @copied="noteRestored"
+                /></template>
+            </SectionHeader>
             <AssistantBackup
                 :alarms="alarms"
                 :desktop-backup="desktopBackup"

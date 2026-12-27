@@ -28,7 +28,7 @@ export interface GoalAdjustment {
     id: string
     deltaHundredths: number
     note: string
-    occurredOn?: string
+    occurredOn: string
 }
 
 export interface GoalRecord {
@@ -44,6 +44,7 @@ export interface GoalGrowthUpdate {
 }
 
 export interface GoalStore {
+    readonly spaceId?: string
     updateProgress(goalId: string, updates: GoalGrowthUpdate[]): Promise<CharacterProfile[]>
     list(): Promise<GoalRecord[]>
     create(draft: GoalDraft): Promise<GoalRecord>

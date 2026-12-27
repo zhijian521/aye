@@ -1,8 +1,16 @@
 <script setup lang="ts">
-import { PencilIcon, PlayIcon, PlusIcon, RecentIcon, SettingsIcon, SquareIcon } from '../../../ui/icons'
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { useFantasyUpdates } from '../sync'
+import { fantasyReviewKey } from '../sync-review'
+import { CloudIcon, PencilIcon, PlayIcon, PlusIcon, RecentIcon, SettingsIcon, SquareIcon } from '../../../ui/icons'
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 
-import type { EarningsStore, PointCardMonth, PointCardRole, PointCardSession } from '../../../contracts/earnings'
+import type {
+    RemoteTimer,
+    EarningsStore,
+    PointCardMonth,
+    PointCardRole,
+    PointCardSession,
+} from '../../../contracts/earnings'
 import { Button, DateTimeField, Dialog, SelectField, SurfacePanel, Switch, TextField, vTooltip } from '../../../ui'
 import FantasySummary from '../FantasySummary.vue'
 import { clockLabel, coinText, ledgerCoins, summarizeOnlineDay } from './ledger-report'
@@ -36,7 +44,11 @@ const summarySessions = shallowRef<readonly PointCardSession[]>()
 const summaryUnavailable = ref(false)
 const cardReads = new Map<string, Promise<PointCardMonth>>()
 const loadedMonth = ref('')
+const manager = inject(fantasyReviewKey, undefined)
+const remote = computed(() => new Map(data.value?.remoteTimers?.map((v) => [v.roleId, v])))
+const selected = shallowRef<RemoteTimer>()
 const dialogTitles = {
+    takeover: 'fantasy.sync.takeover',
     manage: 'fantasy.ledger.manage',
     role: 'fantasy.link.title',
     price: 'fantasy.ledger.priceTitle',
@@ -66,7 +78,7 @@ const locked = computed(
 )
 // 写入期间保留焦点和当前外观，操作入口仍由 locked 拦截，失败待确认时才禁用。
 const controls = computed(() => ({ disabled: locked.value && !busy.value, 'aria-disabled': busy.value || undefined }))
-const roles = computed(() => (data.value ? ledgerRoles(data.value) : []))
+const roles = computed(() => (data.value ? ledgerRoles(data.value, props.store.spaceId) : []))
 const usable = computed(() => roles.value.filter((role) => !role.unavailable))
 const linkLocked = computed(() => locked.value || !!writes.quick.pending.value || !!writes.correction.pending.value)
 const linkVersion = ref(0)
@@ -80,7 +92,9 @@ const active = computed(
                 .map((session) => [session.roleId, session]),
         ),
 )
-const visibleRoles = computed(() => roles.value.filter((role) => !role.unavailable || active.value.has(role.id)))
+const visibleRoles = computed(() =>
+    roles.value.filter((role) => !role.unavailable || active.value.has(role.id) || remote.value.has(role.id)),
+)
 const history = computed(
     () =>
         data.value?.sessions.filter(
@@ -214,8 +228,40 @@ function setPrice() {
     void submit({ type: 'set-price', unitCoins })
 }
 
+function roleAction(role: PointCardRole) {
+    return remote.value.has(role.id)
+        ? t('fantasy.sync.takeover')
+        : t(active.value.has(role.id) ? 'fantasy.ledger.stop' : 'fantasy.ledger.start')
+}
+function elapsed(role: PointCardRole) {
+    const started = remote.value.get(role.id)?.startedAt
+    if (started !== undefined) return clockLabel(Math.max(0, Math.floor((now.value - started) / 1000)))
+    return current.value ? clockLabel(roleStats.value.get(role.id)?.seconds ?? 0) : '—'
+}
+async function takeover() {
+    const previous = selected.value
+    if (!previous || !manager?.available.value || locked.value) return
+    busy.value = true
+    error.value = ''
+    try {
+        await manager.takeover(previous.roleId, previous.id)
+        tray.value = ''
+    } catch (cause) {
+        error.value = t(cause === 'sync-pending' ? 'fantasy.sync.failed' : 'fantasy.sync.stale')
+    } finally {
+        cardReads.clear()
+        await load()
+        busy.value = false
+    }
+}
 function toggleRole(role: PointCardRole) {
     if (locked.value) return
+    const other = remote.value.get(role.id)
+    if (other) {
+        selected.value = other
+        showDialog('takeover')
+        return
+    }
     const session = active.value.get(role.id)
     if (!session && role.unavailable) return
     void submit(
@@ -336,6 +382,7 @@ onUnmounted(() => {
     loadSequence += 1
     summarySequence += 1
 })
+useFantasyUpdates(['order', 'role', 'link', 'timer', 'session', 'card', 'profile'], () => load())
 </script>
 
 <template>
@@ -394,25 +441,25 @@ onUnmounted(() => {
                     size="sm"
                     variant="ghost"
                     class="timer-chip"
+                    :class="{ remote: remote.has(role.id) }"
                     v-bind="controls"
                     :aria-pressed="active.has(role.id)"
                     :aria-label="
                         t('fantasy.ledger.timerAction', {
                             name: role.name,
-                            action: active.has(role.id) ? t('fantasy.ledger.stop') : t('fantasy.ledger.start'),
+                            action: roleAction(role),
                         })
                     "
                     @click="toggleRole(role)"
                 >
                     <template #icon>
                         <span class="timer-action" aria-hidden="true"
-                            ><component :is="active.has(role.id) ? SquareIcon : PlayIcon"
+                            ><component
+                                :is="remote.has(role.id) ? CloudIcon : active.has(role.id) ? SquareIcon : PlayIcon"
                         /></span>
                     </template>
                     <span class="timer-name">{{ role.name }}</span>
-                    <span class="earnings-tile-value">{{
-                        current ? clockLabel(roleStats.get(role.id)?.seconds ?? 0) : '—'
-                    }}</span>
+                    <span class="earnings-tile-value">{{ elapsed(role) }}</span>
                 </Button>
                 <span v-if="!visibleRoles.length && data.profiles" class="timer-empty">{{
                     t('fantasy.ledger.noCharacters')
@@ -432,7 +479,17 @@ onUnmounted(() => {
                 :dismissible="!busy && !pending"
                 :size="tray === 'history' || tray === 'manage' ? 'lg' : tray === 'price' ? 'sm' : 'md'"
             >
-                <section v-if="tray === 'manage'" class="timer-manager">
+                <section v-if="tray === 'takeover' && selected" class="timer-transfer">
+                    <CloudIcon class="zj-icon" aria-hidden="true" />
+                    <div>
+                        <span
+                            >{{ names.get(selected.roleId) }} ·
+                            {{ t('fantasy.sync.device', { id: selected.device.slice(0, 6) }) }}</span
+                        >
+                        <p>{{ t(manager?.available.value ? 'fantasy.sync.handoff' : 'fantasy.sync.offlineTimer') }}</p>
+                    </div>
+                </section>
+                <section v-else-if="tray === 'manage'" class="timer-manager">
                     <div class="timer-overview">
                         <div>
                             <span>{{ t('fantasy.ledger.running') }}</span><strong
@@ -485,13 +542,15 @@ onUnmounted(() => {
                         >
                             <span class="timer-identity">{{ role.name }}</span>
                             <span class="timer-state">{{
-                                t(
-                                    !active.has(role.id)
-                                        ? 'fantasy.ledger.stopped'
-                                        : active.get(role.id)?.automatic
-                                          ? 'fantasy.ledger.detected'
-                                          : 'fantasy.ledger.manual',
-                                )
+                                remote.has(role.id)
+                                    ? t('fantasy.sync.remote')
+                                    : t(
+                                          !active.has(role.id)
+                                              ? 'fantasy.ledger.stopped'
+                                              : active.get(role.id)?.automatic
+                                                ? 'fantasy.ledger.detected'
+                                                : 'fantasy.ledger.manual',
+                                      )
                             }}</span>
                             <span>{{ current ? clockLabel(roleStats.get(role.id)?.seconds ?? 0, true) : '—' }}</span>
                             <span>{{ current ? ledgerCoins(roleStats.get(role.id)?.cost ?? 0n) : '—' }}</span>
@@ -510,9 +569,17 @@ onUnmounted(() => {
                                 @click="toggleRole(role)"
                             >
                                 <template #icon
-                                    ><component :is="active.has(role.id) ? SquareIcon : PlayIcon" class="zj-icon"
+                                    ><component
+                                        :is="
+                                            remote.has(role.id)
+                                                ? CloudIcon
+                                                : active.has(role.id)
+                                                  ? SquareIcon
+                                                  : PlayIcon
+                                        "
+                                        class="zj-icon"
                                 /></template>
-                                {{ t(active.has(role.id) ? 'fantasy.ledger.stop' : 'fantasy.ledger.start') }}
+                                {{ roleAction(role) }}
                             </Button>
                         </div>
                     </div>
@@ -671,7 +738,20 @@ onUnmounted(() => {
                 <p v-if="loadError" class="earnings-feedback" role="alert">{{ loadError }}</p>
                 <p v-if="error" class="earnings-feedback" role="alert">{{ error }}</p>
                 <p :class="tray === 'manage' ? 'earnings-sr-only' : 'earnings-feedback'" role="status">{{ status }}</p>
-                <template v-if="pending && tray && !busy" #footer>
+                <template v-if="tray === 'takeover'" #footer>
+                    <div class="earnings-actions transfer-actions">
+                        <Button :disabled="busy" @click="tray = ''">{{ t('common.cancel') }}</Button>
+                        <Button
+                            v-if="manager?.available.value"
+                            variant="primary"
+                            :loading="busy"
+                            :disabled="remote.get(selected?.roleId ?? '')?.id !== selected?.id"
+                            @click="takeover"
+                            >{{ t('fantasy.sync.takeover') }}</Button
+                        >
+                    </div>
+                </template>
+                <template v-else-if="pending && tray && !busy" #footer>
                     <Button variant="primary" :loading="busy" @click="submit()">{{
                         t('fantasy.ledger.retryCard')
                     }}</Button>

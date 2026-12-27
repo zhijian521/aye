@@ -19,9 +19,13 @@ pub(super) fn validate_price(point: &PricePoint) -> Result<()> {
     }
     Ok(())
 }
-pub(crate) fn validate_backup_price(id: &str, day: &str, payload: &str) -> bool {
-    serde_json::from_str::<PricePoint>(payload)
-        .is_ok_and(|point| point.id == id && point.day == day && validate_price(&point).is_ok())
+pub(crate) fn backup_price_key(id: &str, day: &str, payload: &str) -> Option<String> {
+    let point = serde_json::from_str::<PricePoint>(payload).ok()?;
+    if point.id != id || point.day != day {
+        return None;
+    }
+    validate_price(&point).ok()?;
+    point.item_key()
 }
 
 pub(crate) fn validate_backup_stock(id: &str, name: &str, category: &str, quantity: i64) -> bool {
@@ -137,15 +141,19 @@ pub(super) fn record_price(
     )? {
         return Ok(());
     }
+    let key = point.item_key().ok_or(EconomyError::InvalidInput)?;
     if let Some(item) = item {
-        if item.name != point.name
-            || item.category != point.category
-            || item.server != point.server
-            || item.currency != point.currency
-        {
+        if item.key().as_ref() != Some(&key) {
             return Err(EconomyError::InvalidInput);
         }
         save_item(&tx, item, None, false)?;
+    } else if !tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM market_items WHERE id = ?1)",
+        [&key],
+        |r| r.get::<_, bool>(0),
+    )? {
+        // 记价前物品已被移除，不能在旧弹窗中重新创建。
+        return Err(EconomyError::Conflict);
     }
     // 固定价是整个收益账本按名称共用的。校验用户看到的原价，和报价在同一事务落账。
     if let Some(fixed) = fixed {
@@ -304,23 +312,6 @@ pub(super) fn remove_price(
             return Err(EconomyError::Conflict);
         }
     }
-    // 老版只有报价，没有单独的物品行。删掉最后一笔也要保留物品，已有的选图不能被覆盖。
-    let point: PricePoint =
-        serde_json::from_str(&payload).map_err(|_| EconomyError::StorageUnavailable)?;
-    let item = MarketItem {
-        name: point.name,
-        category: point.category,
-        server: point.server,
-        currency: point.currency,
-        icon_id: String::new(),
-    };
-    tx.execute(
-        "INSERT INTO market_items(id,payload) VALUES(?1,?2) ON CONFLICT(id) DO NOTHING",
-        params![
-            item.key().ok_or(EconomyError::InvalidInput)?,
-            encode(&item)?
-        ],
-    )?;
     tx.execute("DELETE FROM price_points WHERE id = ?1", [id])?;
     tx.commit()?;
     Ok(())

@@ -10,8 +10,7 @@ use super::{
 };
 
 const BACKUP_FORMAT: &str = "aye-earnings";
-const LINKED_VERSION: u32 = 3;
-const TIMED_VERSION: u32 = 4;
+const BACKUP_VERSION: u32 = 4;
 const MAX_BACKUP_BYTES: usize = 16 * 1024 * 1024;
 const FIRST_DAY: &str = "0001-01-01";
 const LAST_DAY: &str = "9999-12-31";
@@ -21,23 +20,59 @@ const LAST_DAY: &str = "9999-12-31";
 pub(crate) struct Backup {
     format: String,
     version: u32,
-    entries: Vec<Entry>,
+    pub(crate) entries: Vec<Entry>,
     quick_presets: HashMap<String, String>,
-    quick_items: Vec<activity::QuickItem>,
-    point_cards: activity::CardMonth,
-    #[serde(default, deserialize_with = "read_links")]
-    role_links: Option<Vec<links::RoleLink>>,
+    pub(crate) quick_items: Vec<activity::QuickItem>,
+    pub(crate) point_cards: activity::CardMonth,
+    role_links: Vec<links::RoleLink>,
 }
 
-// 早期 v4 在没有关联时省略此字段。显式 null 和其他非数组值仍须拒绝。
-fn read_links<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> std::result::Result<Option<Vec<links::RoleLink>>, D::Error> {
-    Vec::deserialize(deserializer).map(Some)
-}
-
-fn needs_timed_format(cards: &activity::CardMonth, entries: &[Entry]) -> bool {
-    cards.needs_v4() || entries.iter().any(|entry| entry.recorded_at.is_some())
+impl Backup {
+    fn validate(&self) -> Result<()> {
+        if self.format != BACKUP_FORMAT || self.version != BACKUP_VERSION {
+            return Err(LedgerError::InvalidBackup);
+        }
+        let roles = self.point_cards.validate()?;
+        if self
+            .role_links
+            .iter()
+            .any(|link| !roles.contains(link.role_id.as_str()) || !valid_id(&link.character_id))
+        {
+            return Err(LedgerError::InvalidBackup);
+        }
+        let mut items = HashSet::new();
+        if self
+            .quick_items
+            .iter()
+            .any(|item| !item.valid() || !items.insert(item.id()))
+        {
+            return Err(LedgerError::InvalidBackup);
+        }
+        let mut receipts = 0;
+        for entry in &self.entries {
+            validate(entry).map_err(as_backup_error)?;
+            if let Some(preset) = self.quick_presets.get(&entry.id) {
+                if entry.quick.is_none() || !valid_id(preset) {
+                    return Err(LedgerError::InvalidBackup);
+                }
+                receipts += 1;
+            }
+            if let Some(quick) = &entry.quick {
+                if quick
+                    .role_id
+                    .iter()
+                    .chain(&quick.split_role_ids)
+                    .any(|id| !roles.contains(id.as_str()))
+                {
+                    return Err(LedgerError::InvalidBackup);
+                }
+            }
+        }
+        if receipts != self.quick_presets.len() {
+            return Err(LedgerError::InvalidBackup);
+        }
+        Ok(())
+    }
 }
 
 fn export(db: &mut Connection) -> Result<String> {
@@ -61,19 +96,24 @@ pub(crate) fn snapshot(tx: &Connection) -> Result<Backup> {
     // 恢复时按从早到晚插入，保留同一天流水的展示次序。
     entries.reverse();
     let point_cards = activity::read_cards(tx, FIRST_DAY, LAST_DAY)?;
-    Ok(Backup {
+    // 日期索引查询不得让范围外的损坏行从备份和清空预览里静默消失。
+    let complete: bool = tx.query_row(
+        "SELECT (SELECT COUNT(*) FROM earnings_entries)=?1 AND (SELECT COUNT(*) FROM point_card_sessions)=?2",
+        [entries.len(), point_cards.session_count()], |r| r.get(0))?;
+    if !complete {
+        return Err(LedgerError::InvalidBackup);
+    }
+    let backup = Backup {
         format: BACKUP_FORMAT.into(),
-        version: if needs_timed_format(&point_cards, &entries) {
-            TIMED_VERSION
-        } else {
-            LINKED_VERSION
-        },
+        version: BACKUP_VERSION,
         entries,
         quick_presets,
         quick_items: activity::list_items(tx)?,
         point_cards,
-        role_links: Some(links::list(tx)?),
-    })
+        role_links: links::list(tx)?,
+    };
+    backup.validate()?;
+    Ok(backup)
 }
 
 fn restore(db: &mut Connection, text: &str) -> Result<()> {
@@ -94,21 +134,11 @@ pub(crate) fn clear_records(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<
     )
 }
 
-pub(crate) fn replace(tx: &rusqlite::Transaction<'_>, mut backup: Backup) -> Result<()> {
-    if backup.format != BACKUP_FORMAT
-        || !matches!(backup.version, LINKED_VERSION | TIMED_VERSION)
-        || (backup.version == LINKED_VERSION
-            && (backup.role_links.is_none()
-                || needs_timed_format(&backup.point_cards, &backup.entries)))
-    {
-        return Err(LedgerError::InvalidBackup);
-    }
+pub(crate) fn replace(tx: &rusqlite::Transaction<'_>, backup: Backup) -> Result<()> {
+    backup.validate()?;
     clear_records(tx)?;
     activity::restore_cards(tx, backup.point_cards)?;
-    for link in backup.role_links.unwrap_or_default() {
-        if !valid_id(&link.role_id) || !valid_id(&link.character_id) {
-            return Err(LedgerError::InvalidBackup);
-        }
+    for link in backup.role_links {
         tx.execute(
             "INSERT INTO point_card_role_links(role_id,character_id) VALUES (?1,?2)",
             [&link.role_id, &link.character_id],
@@ -121,26 +151,14 @@ pub(crate) fn replace(tx: &rusqlite::Transaction<'_>, mut backup: Backup) -> Res
             }
         })?;
     }
-    let mut item_ids = HashSet::new();
     for item in &backup.quick_items {
-        if !item_ids.insert(item.id()) {
-            return Err(LedgerError::InvalidBackup);
-        }
         activity::upsert_item(tx, item).map_err(as_backup_error)?;
     }
     for entry in &backup.entries {
-        validate(entry).map_err(as_backup_error)?;
-        let preset = backup.quick_presets.remove(&entry.id);
-        if preset
-            .as_deref()
-            .is_some_and(|id| !valid_id(id) || entry.quick.is_none())
-            || !insert_entry(tx, entry, preset.as_deref()).map_err(as_backup_error)?
-        {
+        let preset = backup.quick_presets.get(&entry.id).map(String::as_str);
+        if !insert_entry(tx, entry, preset).map_err(as_backup_error)? {
             return Err(LedgerError::InvalidBackup);
         }
-    }
-    if !backup.quick_presets.is_empty() {
-        return Err(LedgerError::InvalidBackup);
     }
     Ok(())
 }
@@ -155,13 +173,13 @@ fn as_backup_error(error: LedgerError) -> LedgerError {
 }
 
 #[tauri::command]
-pub async fn export_earnings_backup(app: AppHandle) -> Result<String> {
-    use_ledger(app, export).await
+pub async fn export_earnings_backup(app: AppHandle, lease: String) -> Result<String> {
+    use_ledger(app, lease, export).await
 }
 
 #[tauri::command]
-pub async fn restore_earnings_backup(app: AppHandle, backup: String) -> Result<()> {
-    use_ledger(app, move |db| restore(db, &backup)).await
+pub async fn restore_earnings_backup(app: AppHandle, lease: String, backup: String) -> Result<()> {
+    use_ledger(app, lease, move |db| restore(db, &backup)).await
 }
 
 #[cfg(test)]
@@ -172,7 +190,7 @@ mod tests {
 
     fn fixture() -> Value {
         json!({
-            "format": "aye-earnings", "version": 3, "roleLinks": [],
+            "format": "aye-earnings", "version": 4, "roleLinks": [],
             "entries": [
                 { "id": "manual", "occurredOn": "2024-02-29", "direction": "expense", "amountCoins": 15, "note": "demo" },
                 { "id": "quick", "occurredOn": "2024-02-29", "direction": "income", "amountCoins": 100, "note": "",
@@ -203,6 +221,7 @@ mod tests {
         active["automatic"] = json!(true);
         active["unbilled"] = json!(true);
         active["lastSeen"] = json!(1709251800000i64);
+        data["version"] = json!(3);
         assert_eq!(
             restore(&mut db, &data.to_string()),
             Err(LedgerError::InvalidBackup)
@@ -218,7 +237,22 @@ mod tests {
     }
 
     #[test]
-    fn only_timed_backups_allow_omitted_links_and_reexport_an_array() {
+    fn export_rejects_missing_days_invalid_amounts_and_unknown_split_roles() {
+        let mut db = super::super::open(Path::new(":memory:")).unwrap();
+        for update in [
+            "UPDATE earnings_entries SET occurred_on='' WHERE id='manual'",
+            "UPDATE point_card_sessions SET occurred_on='wrong' WHERE id='backfill'",
+            "UPDATE earnings_entries SET amount_coins=10 WHERE id='quick'",
+            r#"UPDATE earnings_entries SET quick_role_id=NULL,split_role_ids='["role","missing"]' WHERE id='quick'"#,
+        ] {
+            restore(&mut db, &fixture().to_string()).unwrap();
+            db.execute(update, []).unwrap();
+            assert_eq!(export(&mut db), Err(LedgerError::InvalidBackup));
+        }
+    }
+
+    #[test]
+    fn missing_or_null_links_are_rejected() {
         let mut db = super::super::open(Path::new(":memory:")).unwrap();
         let mut data = fixture();
         data.as_object_mut().unwrap().remove("roleLinks");
@@ -226,12 +260,6 @@ mod tests {
             restore(&mut db, &data.to_string()),
             Err(LedgerError::InvalidBackup)
         );
-        data["version"] = json!(4);
-        data["entries"][0]["recordedAt"] = json!(1709251200000i64);
-        restore(&mut db, &data.to_string()).unwrap();
-        let exported: Value = serde_json::from_str(&export(&mut db).unwrap()).unwrap();
-        assert_eq!(exported["version"], 4);
-        assert_eq!(exported["roleLinks"], json!([]));
         data["roleLinks"] = Value::Null;
         assert_eq!(
             restore(&mut db, &data.to_string()),
@@ -260,7 +288,7 @@ mod tests {
             );
             assert_eq!(export(&mut db).unwrap(), before);
         }
-        for version in [1, 2] {
+        for version in [1, 2, 3] {
             let mut old = fixture();
             old["version"] = json!(version);
             assert_eq!(
@@ -289,7 +317,7 @@ mod tests {
             .push(json!({"id":"other","name":"Other"}));
         restore(&mut db, &snapshot.to_string()).unwrap();
         let payload: Value = serde_json::from_str(&export(&mut db).unwrap()).unwrap();
-        assert_eq!(payload["version"], LINKED_VERSION);
+        assert_eq!(payload["version"], BACKUP_VERSION);
         assert_eq!(
             payload["entries"][1]["quick"]["splitRoleIds"],
             json!(["role", "other"])

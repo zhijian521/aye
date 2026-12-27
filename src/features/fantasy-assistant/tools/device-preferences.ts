@@ -42,9 +42,11 @@ export function writeDevice(key: Key, value: string | null) {
         else data[name] = value
         commit(data)
     })
-    pending = save.catch((cause) => {
+    const result = save.catch((cause) => {
         if (cached && (cached[name] ?? null) === value) cached[name] = old
         throw cause
     })
-    return pending
+    // 当前写入仍需向调用者报告错误。回滚后的缓存可用于下一次读取和备份。
+    pending = result.catch(() => {})
+    return result
 }

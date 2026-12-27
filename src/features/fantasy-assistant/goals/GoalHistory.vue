@@ -26,7 +26,7 @@ const rows = computed(() => adjustmentBalances(props.record))
                     >{{ row.deltaHundredths > 0 ? '+' : '' }}{{ formatHundredths(row.deltaHundredths) }}
                     {{ record.draft.unit }}</span
                 >
-                <small v-if="row.occurredOn">{{ formatDateKey(row.occurredOn) }}</small>
+                <small>{{ formatDateKey(row.occurredOn) }}</small>
                 <p v-if="row.note">{{ row.note }}</p>
             </div>
             <small>{{

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 
 import {
     coinUnits,
+    estimateCardCost,
     parseCoinUnits,
     createEarningsEntry,
     summarizeEarningsMonth,
@@ -28,6 +29,24 @@ test('ledger inputs in ten-thousands round-trip exactly down to one coin', { tag
     for (const invalid of ['', '.', '0', '-1', '1.00001', '1e2', '1万', '1,200', '900719925474.0992']) {
         expect(parseCoinUnits(invalid)).toBeUndefined()
     }
+})
+
+test('点卡预估和跨日拆分按累计整秒算，半币进位只计算一次', { tag: '@logic' }, () => {
+    const midnight = new Date('2026-12-01T00:00:00').getTime()
+    const session: PointCardSession = {
+        id: 's',
+        roleId: 'r',
+        occurredOn: '2026-11-30',
+        startedAt: midnight - 1000,
+        seconds: 2,
+        unitCoins: 300,
+        costCoins: 1,
+    }
+    expect(estimateCardCost(1, 299)).toBe(0)
+    expect(estimateCardCost(1, 300)).toBe(1)
+    expect(estimateCardCost(2, 300)).toBe(1)
+    expect(summarizeOnlineDay([session], '2026-11-30', midnight + 1000).cost).toBe(1n)
+    expect(summarizeOnlineDay([session], '2026-12-01', midnight + 1000).cost).toBe(0n)
 })
 
 const draft = { id: 'entry-1', occurredOn: '2024-02-29', direction: 'income', amountCoinsText: '46000' }

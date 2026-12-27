@@ -117,12 +117,15 @@ pub(crate) fn validate_backup_entry(
     day: &str,
     payload: &str,
     has_profile: impl Fn(&String) -> bool,
+    register_sale: impl FnOnce(&crate::characters::warehouse::Item) -> bool,
 ) -> bool {
     serde_json::from_str::<AccountEntry>(payload).is_ok_and(|entry| {
         entry.id == id
             && entry.day == day
             && validate_entry(&entry).is_ok()
-            && (entry.voided || entry.character_id.as_ref().is_none_or(has_profile))
+            && (entry.voided
+                || (entry.character_id.as_ref().is_none_or(has_profile)
+                    && entry.warehouse.as_ref().is_none_or(register_sale)))
     })
 }
 #[derive(Deserialize, Default)]

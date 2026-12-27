@@ -2,7 +2,9 @@
 import { computed, ref, watch } from 'vue'
 import { t } from '../../../localization'
 import { paginationLabels } from '../../../localization/pagination'
-import { Dialog, PageHeading, Pagination, SelectField, TextField } from '../../../ui'
+import { Button, Dialog, EmptyState, PageHeading, Pagination, SelectField, SurfacePanel } from '../../../ui'
+import { SearchIcon } from '../../../ui/icons'
+import FantasyFilters from '../FantasyFilters.vue'
 import ResourceCard from './ResourceCard.vue'
 import ResourceImage from './ResourceImage.vue'
 import {
@@ -19,6 +21,7 @@ defineProps<{ title: string }>()
 const category = ref('gear')
 const group = ref('')
 const level = ref('')
+const toolbar = ref<InstanceType<typeof FantasyFilters>>()
 const search = ref('')
 const picked = ref<GameResource>()
 const open = ref(false)
@@ -89,6 +92,12 @@ function chooseCategory() {
     level.value = ''
 }
 
+function clearSearch() {
+    search.value = ''
+    chooseCategory()
+    toolbar.value?.focus()
+}
+
 function chooseGroup() {
     if (!levels.value.some((option) => option.value === level.value)) level.value = ''
 }
@@ -102,13 +111,13 @@ function preview(item: GameResource) {
 <template>
     <div class="mh-tool">
         <PageHeading :title="title" />
-        <div class="resource-filters">
-            <TextField
-                v-model="search"
-                :label="t('fantasy.resources.search')"
-                :placeholder="t('fantasy.resources.search')"
-                maxlength="80"
-            />
+        <FantasyFilters
+            ref="toolbar"
+            class="resource-filters"
+            v-model="search"
+            :label="t('fantasy.resources.search')"
+            :maxlength="80"
+        >
             <SelectField
                 v-model="category"
                 :label="t('fantasy.resources.categoryLabel')"
@@ -128,7 +137,7 @@ function preview(item: GameResource) {
                 :label="t('fantasy.resources.level')"
                 :options="levels"
             />
-        </div>
+        </FantasyFilters>
         <section
             v-for="[kind, items] in sections"
             :key="kind"
@@ -142,7 +151,13 @@ function preview(item: GameResource) {
                 </li>
             </ul>
         </section>
-        <p v-if="!match.length" class="resource-empty">{{ t('fantasy.resources.empty') }}</p>
+        <SurfacePanel v-if="!match.length" class="fantasy-panel" role="status">
+            <EmptyState class="fantasy-empty" :title="t('fantasy.resources.empty')" :icon="SearchIcon">
+                <template #actions
+                    ><Button size="sm" @click="clearSearch">{{ t('fantasy.filters.clear') }}</Button></template
+                >
+            </EmptyState>
+        </SurfacePanel>
         <div class="resource-footer">
             <p class="resource-count" role="status">{{ t('fantasy.resources.count', { count: match.length }) }}</p>
             <Pagination
@@ -175,27 +190,10 @@ function preview(item: GameResource) {
 
 <style scoped>
 .resource-filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
+    --filter-search-width: 16rem;
+    --filter-select-width: 9rem;
 }
-.resource-filters > * {
-    flex: none;
-    inline-size: min(100%, 9rem);
-}
-.resource-filters > :first-child {
-    inline-size: min(100%, 16rem);
-}
-.resource-filters :deep(.zj-field-label) {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-}
-.resource-count,
-.resource-empty {
+.resource-count {
     margin: 0;
     font-size: var(--zj-text-caption, 12px);
     color: var(--zj-muted);

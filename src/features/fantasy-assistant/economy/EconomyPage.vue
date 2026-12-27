@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { HistoryIcon, PlusIcon } from '../../../ui/icons'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { useFantasyUpdates } from '../sync'
+import { ArchiveIcon, HistoryIcon, PlusIcon } from '../../../ui/icons'
+import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 
 import type { CharacterProfile, CharacterStore, WarehouseItem } from '../../../contracts/characters'
 import type { OcrEngine } from '../../../contracts/ocr'
@@ -10,15 +11,9 @@ import { readAccounts } from './automatic'
 import { marketGroups } from './market'
 import AccountBook from './AccountBook.vue'
 import AccountPeriodPicker from './AccountPeriodPicker.vue'
-import AccountShortcuts from './AccountShortcuts.vue'
-import type {
-    AccountEntry,
-    AccountPeriod,
-    Currency,
-    EconomyStore,
-    StockChange,
-    StockItem,
-} from '../../../contracts/economy'
+import AccountDashboard from './AccountDashboard.vue'
+import { bookEntries, bookQuery, type BookRanges, type HistoryFilter, type HistoryPeriod } from './account-dashboard'
+import type { AccountEntry, Currency, EconomyStore, StockChange, StockItem } from '../../../contracts/economy'
 import {
     Button,
     createMessageQueue,
@@ -26,6 +21,8 @@ import {
     Dialog,
     MessageHost,
     PageHeading,
+    EmptyState,
+    InlineNotice,
     SelectField,
     SurfacePanel,
     TextField,
@@ -33,7 +30,7 @@ import {
 import { isCalendarDay, isEarningsMonth, positiveInteger, today } from '../earnings/earnings-ledger'
 import WarehouseInventory from './WarehouseInventory.vue'
 import WarehousePage from './WarehousePage.vue'
-import { estimateLegacyConsignment, formatMoney, parseMoney, yuanInput } from './money'
+import { estimateConsignmentFee, formatMoney, parseMoney, yuanInput } from './money'
 
 type Mode = 'accounts' | 'warehouse'
 type Action = 'account' | 'stock' | 'assign' | 'void'
@@ -46,9 +43,12 @@ const props = defineProps<{
 }>()
 const warehouse = shallowRef<WarehouseItem[]>([])
 const sale = shallowRef<WarehouseItem>()
-const month = ref(today().slice(0, 7))
-const period = ref<AccountPeriod>('month')
+const day = ref(today())
+const month = computed(() => day.value.slice(0, 7))
+const ranges = ref<BookRanges>({ cny: 'month', coin: 'month' })
+const period = computed(() => bookQuery(ranges.value, day.value))
 const account = shallowRef<AccountEntry[]>([])
+const scoped = computed(() => bookEntries(account.value, ranges.value, day.value))
 const stock = shallowRef<StockItem[]>([])
 const inventoryOpen = ref(false)
 const inventoryTrades = shallowRef<AccountEntry[]>([])
@@ -87,7 +87,8 @@ const saving = ref(false)
 const pending = shallowRef<() => Promise<void>>()
 const accountHistory = ref(false)
 const historyMonth = ref(month.value)
-const historyPeriod = ref<AccountPeriod>(period.value)
+const historyPeriod = ref<HistoryPeriod>('month')
+const historyFilter = ref<HistoryFilter>()
 const historyRows = shallowRef<AccountEntry[]>([])
 const historyLoading = ref(false)
 const historyWarning = ref('')
@@ -140,7 +141,7 @@ const feeSources = computed(
 const estimatedFee = computed(() => {
     const gross = parseMoney(form.value.amount, 'cny')
     if (gross === undefined) return undefined
-    const fee = estimateLegacyConsignment(gross, form.value.feeSource)
+    const fee = estimateConsignmentFee(gross, form.value.feeSource)
     return fee !== undefined && fee < gross ? fee : undefined
 })
 const feeEnabled = computed(() => form.value.currency === 'cny' && form.value.direction === 'income')
@@ -168,9 +169,11 @@ const inventoryOptions = computed(() => [
         })),
 ])
 const currentStock = computed(() => stock.value.find(({ id }) => id === form.value.stockId))
+const focusAmount = computed(() => !!currentStock.value || !!sale.value || form.value.amountFirst)
 function blankForm() {
     return {
         catalog: '',
+        amountFirst: false,
         characterId: '',
         day: today(),
         name: '',
@@ -191,7 +194,7 @@ function blankForm() {
 async function loadProfiles() {
     if (!props.characters) return
     try {
-        profiles.value = orderedProfiles(await props.characters.list())
+        profiles.value = orderedProfiles(await props.characters.list(), props.characters.spaceId)
         roleError.value = false
     } catch {
         roleError.value = true
@@ -229,12 +232,6 @@ async function load() {
     const request = ++sequence
     const value = month.value
     warning.value = ''
-    if (props.mode === 'accounts' && period.value !== 'all' && !isEarningsMonth(value)) {
-        loading.value = false
-        account.value = []
-        warning.value = t('fantasy.accounts.invalidMonth')
-        return
-    }
     loading.value = true
     try {
         if (props.mode === 'accounts') {
@@ -255,7 +252,7 @@ async function load() {
             if (sequence !== request) return
             account.value = trades.filter((row) => row.warehouse)
             warehouse.value = pieces ?? []
-            profiles.value = orderedProfiles(roster ?? [])
+            profiles.value = orderedProfiles(roster ?? [], props.characters?.spaceId)
         }
     } catch {
         if (sequence === request) warning.value = t('fantasy.accounts.readError')
@@ -290,15 +287,18 @@ async function loadAccountHistory() {
     historyLoading.value = false
     historyWarning.value = ''
     if (!props.store || !accountHistory.value) return
-    const value = historyMonth.value
+    const week = historyPeriod.value === 'week'
+    const value = week ? month.value : historyMonth.value
     if (historyPeriod.value !== 'all' && !isEarningsMonth(value)) {
         historyWarning.value = t('fantasy.accounts.invalidMonth')
         return
     }
     historyLoading.value = true
     try {
-        const entries = await readAccounts(props.store, value, historyPeriod.value)
-        if (request === historySequence) historyRows.value = entries
+        const weekly = { cny: 'week', coin: 'week' } as const
+        const query = historyPeriod.value === 'week' ? bookQuery(weekly, day.value) : historyPeriod.value
+        const entries = await readAccounts(props.store, value, query)
+        if (request === historySequence) historyRows.value = week ? bookEntries(entries, weekly, day.value) : entries
     } catch {
         if (request === historySequence) historyWarning.value = t('fantasy.accounts.readError')
     } finally {
@@ -434,15 +434,7 @@ async function write() {
         const savedMonth = form.value.day.slice(0, 7)
         if (original.value && accountHistory.value && action.value === 'account' && historyPeriod.value !== 'all')
             historyMonth.value = savedMonth
-        if (
-            props.mode === 'accounts' &&
-            !accountHistory.value &&
-            action.value === 'account' &&
-            period.value !== 'all' &&
-            month.value !== savedMonth
-        ) {
-            month.value = savedMonth
-        } else void load()
+        void load()
         if (accountHistory.value) void loadAccountHistory()
         messages.success(t('fantasy.accounts.saved'))
         pending.value = undefined
@@ -478,19 +470,42 @@ function abandon() {
     if (accountHistory.value) void loadAccountHistory()
 }
 
-if (props.mode === 'accounts') void loadProfiles()
-watch([month, period], load, { immediate: true })
+if (props.mode === 'accounts') {
+    void loadProfiles()
+    const checkDay = () => {
+        if (!document.hidden) day.value = today()
+    }
+    const timer = window.setInterval(checkDay, 60_000)
+    document.addEventListener('visibilitychange', checkDay)
+    onUnmounted(() => {
+        window.clearInterval(timer)
+        document.removeEventListener('visibilitychange', checkDay)
+    })
+}
+watch([day, period], load, { immediate: true })
 watch([inventoryOpen, stock], loadInventory)
-watch([accountHistory, historyMonth, historyPeriod], () => {
+watch([accountHistory, historyMonth, historyPeriod, day], () => {
     if (!accountHistory.value) historyRows.value = []
     void loadAccountHistory()
 })
 
-function openAccountHistory() {
+function openAccountHistory(filter?: HistoryFilter) {
+    historyFilter.value = filter
     historyMonth.value = month.value
-    historyPeriod.value = period.value
+    historyPeriod.value = filter
+        ? ranges.value[filter.currency]
+        : ranges.value.cny === ranges.value.coin
+          ? ranges.value.cny
+          : period.value
     accountHistory.value = true
 }
+useFantasyUpdates(
+    ['order', 'account', 'movement', 'stock', 'warehouse', 'profile', 'earning', 'role', 'session'],
+    () => {
+        void loadProfiles()
+        void load()
+    },
+)
 </script>
 
 <template>
@@ -498,8 +513,15 @@ function openAccountHistory() {
         <MessageHost :queue="messages" />
         <PageHeading v-if="mode === 'accounts' || !store" :title="title">
             <template v-if="store" #actions>
-                <AccountPeriodPicker v-model:month="month" v-model:period="period" />
-                <Button aria-haspopup="dialog" @click="openAccountHistory">
+                <Button
+                    v-if="stock.length"
+                    aria-haspopup="dialog"
+                    :disabled="unavailable"
+                    @click="inventoryOpen = true"
+                >
+                    <template #icon><ArchiveIcon class="zj-icon" /></template>{{ t('fantasy.stock.manageItems') }}
+                </Button>
+                <Button aria-haspopup="dialog" @click="openAccountHistory()">
                     <template #icon><HistoryIcon class="zj-icon" /></template>{{ t('fantasy.accounts.historyButton') }}
                 </Button>
                 <Button variant="primary" :disabled="unavailable" aria-haspopup="dialog" @click="start('account')">
@@ -507,49 +529,37 @@ function openAccountHistory() {
                 </Button>
             </template>
         </PageHeading>
-        <SurfacePanel v-if="!store" as="section" variant="quiet">{{
-            t('fantasy.accounts.desktop', { title })
-        }}</SurfacePanel>
+        <SurfacePanel v-if="!store" class="fantasy-panel">
+            <EmptyState
+                class="fantasy-empty"
+                :title="t('fantasy.accounts.desktop', { title })"
+                :icon="mode === 'warehouse' ? ArchiveIcon : HistoryIcon"
+            />
+        </SurfacePanel>
         <template v-else>
-            <p v-if="roleError" role="alert">
+            <InlineNotice v-if="roleError" role="alert" tone="warning">
                 {{ t('fantasy.accounts.roleError') }}
-                <Button size="sm" @click="loadProfiles">{{ t('common.retry') }}</Button>
-            </p>
-            <AccountBook
+                <template #actions
+                    ><Button size="sm" @click="loadProfiles">{{ t('common.retry') }}</Button></template
+                >
+            </InlineNotice>
+            <AccountDashboard
                 v-if="mode === 'accounts'"
-                :entries="account"
+                v-model:ranges="ranges"
+                :entries="scoped"
                 :roles="roles"
-                :period="period"
                 :busy="loading"
                 :warning="warning"
                 @retry="load"
                 @assign="assign"
-            >
-                <template v-if="stock.length" #actions>
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-haspopup="dialog"
-                        :disabled="unavailable"
-                        @click="inventoryOpen = true"
-                    >
-                        {{ t('fantasy.stock.manageItems') }}
-                    </Button>
-                </template>
-                <template #default="{ filtered, missing }">
-                    <AccountShortcuts
-                        :entries="filtered"
-                        :busy="loading"
-                        :unavailable="missing"
-                        @record="
-                            (draft) => {
-                                start('account')
-                                Object.assign(form, draft)
-                            }
-                        "
-                    />
-                </template>
-            </AccountBook>
+                @history="openAccountHistory"
+                @record="
+                    (draft) => {
+                        start('account')
+                        Object.assign(form, draft, { amountFirst: !!draft.name })
+                    }
+                "
+            />
             <WarehousePage
                 v-else-if="characters"
                 :title="title"
@@ -608,7 +618,7 @@ function openAccountHistory() {
                 <div v-if="accountHistory" class="economy-form">
                     <AccountPeriodPicker v-model:month="historyMonth" v-model:period="historyPeriod" />
                     <AccountBook
-                        history
+                        :initial="historyFilter"
                         :period="historyPeriod"
                         :entries="historyRows"
                         :roles="roles"
@@ -684,7 +694,7 @@ function openAccountHistory() {
                                 maxlength="80"
                                 :disabled="!!currentStock || !!sale"
                                 required
-                                :autofocus="!currentStock && !sale"
+                                :autofocus="!focusAmount"
                             />
                             <TextField
                                 v-model="form.category"
@@ -728,7 +738,7 @@ function openAccountHistory() {
                                     :label="t('fantasy.accounts.gross')"
                                     :inputmode="form.currency === 'cny' ? 'decimal' : 'numeric'"
                                     required
-                                    :autofocus="!!currentStock || !!sale"
+                                    :autofocus="focusAmount"
                                 />
                             </div>
                             <TextField

@@ -11,8 +11,8 @@ import LedgerCoinField from '../earnings/LedgerCoinField.vue'
 const props = defineProps<{ store?: EarningsStore }>()
 const data = shallowRef<PointCardMonth>()
 const landing = ref(landingPage())
-const automatic = ref(preference('automatic'))
-const bill = ref(preference('bill'))
+const automatic = ref(preference('automatic', props.store?.spaceId))
+const bill = ref(preference('bill', props.store?.spaceId))
 const price = ref('')
 const writes = useLedgerWrites(props.store)
 const busy = writes.cards.busy
@@ -26,10 +26,10 @@ const destinations = computed(() =>
     })),
 )
 function save(key: 'landing' | 'automatic' | 'bill', value: string | boolean) {
-    failed.value = !savePreference(key, value)
+    failed.value = !savePreference(key, value, props.store?.spaceId)
     landing.value = landingPage()
-    automatic.value = preference('automatic')
-    bill.value = preference('bill')
+    automatic.value = preference('automatic', props.store?.spaceId)
+    bill.value = preference('bill', props.store?.spaceId)
 }
 async function load() {
     if (!props.store) return

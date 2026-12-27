@@ -72,10 +72,7 @@ export function validateForm(form: EditableDraft, original?: CharacterDraft): Fo
         if (seen.has(key)) return { error: t('fantasy.roster.duplicateMetric'), ...focus }
         seen.add(key)
         const limit = metricLimit(metric)
-        const value = Number(metric.value)
-        const changedAboveLimit =
-            value > limit && !original?.metrics.some((old) => metricKey(old) === key && old.value === value)
-        if (!/^\d{1,9}$/.test(String(metric.value)) || changedAboveLimit) {
+        if (!/^\d{1,9}$/.test(String(metric.value)) || Number(metric.value) > limit) {
             return { error: t('fantasy.metrics.invalid', { name: metric.name, limit }), ...focus }
         }
     }

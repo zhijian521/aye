@@ -107,10 +107,11 @@ fn update(db: &mut Connection, goal_id: &str, updates: Vec<GrowthUpdate>) -> Res
 #[tauri::command]
 pub async fn update_goal_progress(
     app: AppHandle,
+    lease: String,
     goal_id: String,
     updates: Vec<GrowthUpdate>,
 ) -> Result<Vec<Profile>> {
-    with_db(app, move |db| update(db, &goal_id, updates)).await
+    with_db(app, lease, move |db| update(db, &goal_id, updates)).await
 }
 
 #[cfg(test)]
@@ -173,7 +174,7 @@ mod tests {
     }
 
     #[test]
-    fn new_targets_enforce_caps_without_blocking_legacy_goals() {
+    fn creation_edits_and_imports_enforce_the_same_target_limits() {
         let mut db = fixture();
         let metric = json!({"group":"training", "name":"攻击修炼"});
         for value in [
@@ -189,13 +190,18 @@ mod tests {
                 Err(CharacterError::InvalidInput)
             ));
             let payload = serde_json::to_string(&draft).unwrap();
-            assert!(super::super::validate_backup_goal(id, &payload).is_some());
-            db.execute(
-                "INSERT INTO goals (id, draft) VALUES (?1, ?2)",
-                [id, &payload],
-            )
-            .unwrap();
-            super::super::create(&mut db, draft).unwrap();
+            assert_eq!(super::super::validate_backup_goal(id, &payload), None);
+            let mut allowed = draft.clone();
+            match &mut allowed {
+                GoalDraft::Character { target, .. } => *target = 25,
+                GoalDraft::Combo { items, .. } => items[1].target = 25,
+                _ => unreachable!(),
+            }
+            super::super::create(&mut db, allowed.clone()).unwrap();
+            assert!(matches!(
+                super::super::edit(&mut db, draft, allowed),
+                Err(CharacterError::InvalidInput)
+            ));
         }
     }
 

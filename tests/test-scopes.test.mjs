@@ -293,6 +293,11 @@ test('shared sortable grids, market writes and page-specific illustrations selec
         ])
     }
     assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/icons/bazaar.svg']).web, ['fantasy.economy'])
+    assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/market-icons.ts']).web, [
+        'fantasy.earnings',
+        'fantasy.economy',
+        'fantasy.overview',
+    ])
     for (const file of ['icons/yuan.svg', 'account-categories.ts']) {
         assert.deepEqual(selectChecks(['src/features/fantasy-assistant/economy/' + file]).web, [
             'fantasy.economy',

@@ -406,7 +406,7 @@
 - 快测 · [tests/overview.spec.ts](../../tests/overview.spec.ts) · `@fantasy.overview`
 - 逻辑快测 · `npm run test:logic -- fantasy.overview`（只运行 `@logic` 用例，不启动浏览器）
 - 指定模块验证 · `web:fantasy.overview`、`logic:fantasy.overview`
-- 验证主题总览卡、今日账本与计时、七日双轴趋势、收支周期、近期收支属性预览、库存及角色与目标跳转。
+- 验证周、月、全部的双币净收益、点卡与在线时长、趋势、交易预览、队伍与目标环跳转。
 
 ## fantasy.characters · 角色档案
 

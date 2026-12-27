@@ -221,7 +221,7 @@ const rules = [
         ['web:fantasy.goals', 'web:fantasy.economy', 'web:fantasy.overview'],
     ],
     [
-        /^src\/features\/fantasy-assistant\/economy\/icons\/(?:daily|goods)\.svg$/,
+        /^src\/features\/fantasy-assistant\/economy\/(?:icons\/(?:daily|goods)\.svg|market-icons\.ts)$/,
         ['web:fantasy.earnings', 'web:fantasy.economy', 'web:fantasy.overview'],
     ],
     [
@@ -263,7 +263,7 @@ const rules = [
         ],
     ],
     [
-        /^src\/features\/fantasy-assistant\/(?:economy\/(?:Market(?:Quick|Editor|Icon)\.vue|market(?:-icons)?\.ts|icons\/(?:daily|goods)\.svg)|earnings\/role-links\.ts|quick-catalog\.ts)$/,
+        /^src\/features\/fantasy-assistant\/(?:economy\/(?:Market(?:Quick|Editor|Icon)\.vue|market\.ts)|earnings\/role-links\.ts|quick-catalog\.ts)$/,
         ['web:fantasy.economy', 'web:fantasy.earnings'],
     ],
     [/^src\/localization\//, ['web:full']],

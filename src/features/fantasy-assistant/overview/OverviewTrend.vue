@@ -1,20 +1,33 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { activeLocale, t } from '../../../localization'
 import { vTooltip } from '../../../ui'
 import { ChartLineIcon } from '../../../ui/icons'
-import { clockLabel, coinText, ledgerCoins } from '../earnings/ledger-report'
-import type { OverviewWeek } from './overview'
+import { clockLabel, coinText } from '../earnings/ledger-report'
+import { overviewCoins, type OverviewTrendData, type Period } from './overview'
 import { trendScale } from './trend-scale'
 
-const props = defineProps<{ week: OverviewWeek }>()
+const props = defineProps<{ trend: OverviewTrendData; period: Period }>()
 const hover = ref('')
 const pinned = ref('')
-const date = (day: string) => day.slice(5).replace('-', '/')
-const current = computed(() => props.week.days.find((row) => row.day === (hover.value || pinned.value)))
-const empty = computed(() => !props.week.totals.count && !props.week.totals.seconds)
+const current = computed(() => props.trend.days.find((row) => row.day === (hover.value || pinned.value)))
+watch([() => props.period, () => props.trend.days.at(-1)?.day], () => {
+    pinned.value = hover.value = ''
+})
+const count = computed(() => props.trend.days.length)
+function showLabel(i: number) {
+    const last = count.value - 1
+    const labels = props.trend.days[0].label.length > 6 ? 3 : count.value <= 7 ? 7 : 5
+    if (count.value <= labels) return true
+    return Array.from({ length: labels }, (_, n) => Math.round((last * n) / (labels - 1))).includes(i)
+}
+function move(event: KeyboardEvent, step: number) {
+    const button = event.currentTarget as HTMLButtonElement
+    const next = step > 0 ? button.nextElementSibling : button.previousElementSibling
+    if (next instanceof HTMLButtonElement) next.focus()
+}
 const chart = computed(() => {
-    const days = props.week.days
+    const days = props.trend.days
     const amounts = days.flatMap((row) => [Number(row.net), Number(row.quick)])
     const largest = Math.max(...amounts.map(Math.abs))
     const units =
@@ -53,7 +66,9 @@ const chart = computed(() => {
         ticks,
         unit,
         timeUnit: t(hours ? 'fantasy.panorama.hours' : 'fantasy.panorama.minutes'),
-        lines: series.map((line) => ({
+        lines: series.map((line, index) => ({
+            zero: line.key === 'seconds' ? time.y(0) : money.y(0),
+            x: 10 + index * 40,
             ...line,
             // 每段保持在两端数值之间，不引入额外峰谷。
             path: line.values
@@ -64,7 +79,7 @@ const chart = computed(() => {
         })),
     }
 })
-function description(row: OverviewWeek['days'][number]) {
+function description(row: OverviewTrendData['days'][number]) {
     return [
         row.day,
         ...chart.value.lines.map(
@@ -75,10 +90,10 @@ function description(row: OverviewWeek['days'][number]) {
 </script>
 
 <template>
-    <section class="trend" :aria-label="t('fantasy.desk.week')">
+    <div class="trend">
         <header>
             <h2><ChartLineIcon class="zj-icon" />{{ t('fantasy.desk.trend') }}</h2>
-            <span>{{ current ? date(current.day) : t('fantasy.panorama.week') }}</span>
+            <span>{{ current?.day ?? t('fantasy.panorama.total') }}</span>
         </header>
         <div class="plot">
             <div
@@ -91,41 +106,64 @@ function description(row: OverviewWeek['days'][number]) {
                 <span>{{ tick.value }}{{ !tick.y ? chart.unit : '' }}</span>
                 <span>{{ tick.duration }}{{ !tick.y ? chart.timeUnit : '' }}</span>
             </div>
-            <svg aria-hidden="true" viewBox="0 0 600 100" preserveAspectRatio="none">
+            <svg
+                v-if="!trend.empty"
+                aria-hidden="true"
+                :viewBox="'0 0 ' + count * 100 + ' 100'"
+                preserveAspectRatio="none"
+            >
+                <template v-if="count === 1">
+                    <rect
+                        v-for="line in chart.lines"
+                        :key="line.key"
+                        :class="line.key"
+                        :x="line.x - 4"
+                        :y="Math.min(line.zero, line.values[0])"
+                        width="8"
+                        :height="Math.abs(line.values[0] - line.zero)"
+                        rx="1"
+                    />
+                </template>
                 <path
+                    v-else
                     v-for="line in chart.lines"
                     :key="line.key"
                     :class="line.key"
                     :d="line.path"
+                    transform="translate(50 0)"
                     fill="none"
                     stroke-width="2"
                     vector-effect="non-scaling-stroke"
                 />
             </svg>
-            <p v-if="empty">{{ t('fantasy.panorama.empty') }}</p>
+            <p v-if="trend.empty">{{ t('fantasy.panorama.empty') }}</p>
             <button
-                v-for="(row, i) in week.days"
+                v-for="(row, i) in trend.days"
                 :key="row.day"
                 type="button"
-                :style="{ left: (i / 6) * 100 + '%' }"
+                :style="{ left: ((i + 0.5) / count) * 100 + '%', width: 100 / count + '%' }"
+                :disabled="trend.empty"
+                :tabindex="(pinned ? pinned === row.day : i === 0) ? 0 : -1"
                 :aria-pressed="pinned === row.day"
                 :aria-label="description(row)"
-                v-tooltip="description(row)"
+                v-tooltip="trend.empty ? undefined : description(row)"
                 :class="{ selected: row.day === current?.day }"
-                @mouseenter="hover = row.day"
+                @mouseenter="!trend.empty && (hover = row.day)"
                 @mouseleave="hover = ''"
                 @focus="hover = row.day"
                 @blur="hover = ''"
                 @click="pinned = pinned === row.day ? '' : row.day"
                 @keydown.esc="pinned = hover = ''"
+                @keydown.left.prevent="move($event, -1)"
+                @keydown.right.prevent="move($event, 1)"
             >
                 <i
-                    v-for="line in chart.lines"
+                    v-for="line in trend.empty || (count > 10 && row.day !== current?.day) ? [] : chart.lines"
                     :key="line.key"
                     :class="line.key"
-                    :style="{ top: line.values[i] + '%' }"
+                    :style="{ top: line.values[i] + '%', left: count === 1 ? line.x + '%' : undefined }"
                 />
-                <span>{{ date(row.day) }}</span>
+                <span v-if="showLabel(i)">{{ row.label }}</span>
             </button>
         </div>
         <div class="legend">
@@ -133,12 +171,12 @@ function description(row: OverviewWeek['days'][number]) {
                 <span><i />{{ line.label }}</span>
                 <strong>{{
                     line.key === 'seconds'
-                        ? clockLabel((current ?? week.totals).seconds)
-                        : ledgerCoins((current ?? week.totals)[line.key])
+                        ? clockLabel((current ?? trend.totals).seconds)
+                        : overviewCoins((current ?? trend.totals)[line.key])
                 }}</strong>
             </div>
         </div>
-    </section>
+    </div>
 </template>
 
 <style scoped>
@@ -146,7 +184,7 @@ function description(row: OverviewWeek['days'][number]) {
     --time: var(--zj-status-warning-ink);
     display: grid;
     grid-template-rows: auto 1fr auto;
-    height: 100%;
+    flex: 1;
     min-width: 0;
     gap: 10px;
     font-size: var(--zj-text-caption);
@@ -171,7 +209,7 @@ h2,
     gap: 6px;
 }
 header {
-    min-height: var(--zj-control-height);
+    min-height: var(--zj-control-height-sm);
 }
 h2 {
     margin: 0 auto 0 0;
@@ -227,14 +265,17 @@ h2 {
 strong {
     display: block;
     margin-top: 2px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     font-weight: 400;
     color: var(--zj-ink);
     font-size: var(--zj-text-subtitle);
 }
 .plot {
     position: relative;
-    min-height: clamp(100px, 14vh, 168px);
-    margin: 6px 41px 25px 48px;
+    min-height: 78px;
+    margin: 6px 40px 21px 46px;
     font-size: var(--zj-text-fine);
 }
 .plot svg,
@@ -249,6 +290,10 @@ strong {
     margin: 0;
     display: grid;
     place-items: center;
+}
+rect {
+    fill: var(--line);
+    opacity: 0.42;
 }
 path {
     stroke: var(--line);
@@ -281,7 +326,6 @@ path.seconds {
 }
 .plot button {
     position: absolute;
-    width: 16.66%;
     height: 100%;
     translate: -50% 0;
     top: 0;
@@ -291,6 +335,15 @@ path.seconds {
     background: none;
     color: inherit;
     font: inherit;
+}
+.plot button:focus-visible {
+    outline: 1px dashed var(--zj-focus);
+    outline-offset: 2px;
+    border-radius: var(--zj-radius);
+}
+.plot button:disabled {
+    cursor: default;
+    opacity: 1;
 }
 .plot button span {
     white-space: nowrap;
@@ -322,7 +375,7 @@ path.seconds {
 .plot button.selected {
     color: var(--zj-ink);
 }
-.plot button.selected::before {
+.plot button.selected:not(:only-of-type)::before {
     content: '';
     position: absolute;
     inset: 0 auto 0 50%;
@@ -333,12 +386,9 @@ path.seconds {
     scale: 1.35;
     box-shadow: 0 0 0 1px var(--zj-surface);
 }
-@media (max-height: 700px) {
-    header {
-        min-height: var(--zj-control-height-sm);
-    }
+@media (max-height: 740px) {
     .plot {
-        min-height: 88px;
+        min-height: 65px;
     }
     .trend {
         gap: 6px;

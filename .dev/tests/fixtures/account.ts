@@ -6,6 +6,7 @@ export async function mockIdleWorkspace(page: Page) {
     }
     await page.route('**/api/v1/notes/catalog', (route) => readOnly(route, { revision: 0, entries: [] }))
     await page.route('**/api/v1/bookmarks', (route) => readOnly(route, { bookmarks: [] }))
+    await page.route('**/api/v1/home-shortcuts', (route) => readOnly(route, { revision: 0, ids: null }))
     await page.route('**/api/v1/habits/changes*', (route) =>
         readOnly(route, {
             status: 'ready',

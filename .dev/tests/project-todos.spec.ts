@@ -750,6 +750,7 @@ test(
         expect(size.bottomInset).toBeLessThanOrEqual(32)
 
         await page.getByRole('button', { name: '收起侧栏' }).press('Enter')
+        await expect(page.getByRole('button', { name: '展开侧栏' })).toHaveAttribute('aria-expanded', 'false')
         await home.press('ArrowDown')
         const flyout = rail.getByRole('navigation', { name: '工作台', exact: true })
         await flyout.getByRole('list', { name: '日程' }).getByRole('button', { name: '待办清单' }).press('Enter')
@@ -2776,7 +2777,6 @@ test(
                 ? route.fulfill({ json: { revision: 0, entries: [] } })
                 : route.fulfill({ status: 503, json: { error: '笔记服务暂时不可用' } })
         })
-        await page.route('**/api/v1/home-shortcuts', (route) => route.fulfill({ json: { revision: 0, ids: null } }))
         await page.route('**/api/v1/bookmarks', (route) => {
             bookmarksReads++
             return route.fulfill({ json: { bookmarks: [] } })

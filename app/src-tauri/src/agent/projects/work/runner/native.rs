@@ -6,11 +6,11 @@ use crate::agent::{
 };
 use tokio::net::TcpListener;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "agent-desktop-acceptance"))]
 mod server;
-#[cfg(test)]
+#[cfg(any(test, feature = "agent-desktop-acceptance"))]
 pub(in crate::agent) use server::chat as candidate_chat;
-#[cfg(test)]
+#[cfg(any(test, feature = "agent-desktop-acceptance"))]
 pub(in crate::agent::projects::work) use server::{
     exercise as exercise_server, exercise_restricted as exercise_restricted_server, ServerScenario,
 };

@@ -247,6 +247,11 @@ pub async fn send_agent_message(
         .try_lock_owned()
         .map_err(|_| Error::Busy)?;
     let (stop, cancel) = oneshot::channel();
+    #[cfg(feature = "agent-desktop-acceptance")]
+    let fixture = {
+        use tauri::Manager;
+        app.state::<super::desktop_acceptance::Fixture>()
+    };
     // Register the request under the same provider lock as key changes.
     let (mut target, existing) = providers
         .chat_target(
@@ -256,13 +261,24 @@ pub async fn send_agent_message(
             &request.choice,
             &client,
             |target| -> Result<_> {
+                #[cfg(feature = "agent-desktop-acceptance")]
+                if !fixture.accepts(&target) {
+                    return Err(Error::Isolation);
+                }
                 let existing = shared::validate(&request, &target)?;
                 state.reserve(&request, &target, stop)?;
                 Ok((target, existing))
             },
         )
         .map_err(|_| Error::Stale)??;
-    shared::send(
+    #[cfg(feature = "agent-desktop-acceptance")]
+    let engine = fixture
+        .candidate
+        .clone()
+        .map_or(shared::Engine::Acp, shared::Engine::Candidate);
+    #[cfg(not(feature = "agent-desktop-acceptance"))]
+    let engine = shared::Engine::Acp;
+    shared::send_with_engine(
         &|lease| crate::workspace::current_lease(&app, lease),
         &state,
         &client,
@@ -271,6 +287,7 @@ pub async fn send_agent_message(
         existing,
         updates,
         cancel,
+        engine,
     )
     .await
 }

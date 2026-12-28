@@ -56,3 +56,20 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~
+
+## P1.3 桌面验收构建
+
+`agent.engine` 负责 Windows 桌面验收入口，联测普通对话、工作台和工程。验收构建用独立的应用标识与新建的访客数据，供应商限定为本机回环模拟服务，工程限定为生成的测试目录。界面仍走同一套 Tauri 命令、工具审批和业务存储。候选版不会加入供应商设置或版本安装清单。
+
+候选与 ACP 对照分两次启动，使用同一份验收数据。验收记录区分桌面结果、原生专项与正式安装器结果。验收环境不读取日常应用中的供应商或项目。
+
+在 Windows 开发机上按 [Agent 计划](../plans/agent-bots.md#候选版本和复跑方法)准备签名版 OpenCode 2.6.7 和 1.19.6。分别将其绝对路径放入当前 PowerShell 会话的 `AYE_P0_EXE` 和 `AYE_DESKTOP_ACP_EXE`，然后在仓库根目录执行。
+
+```powershell
+New-Item -ItemType Directory -Force -Path .dev/output/agent-desktop | Out-Null
+npm run desktop:build -- --features agent-desktop-acceptance --no-bundle -- --locked
+Copy-Item -LiteralPath app/src-tauri/target/release/aye.exe -Destination .dev/output/agent-desktop/aye-acceptance.exe
+node .dev/tests/agent-desktop/run.mjs
+```
+
+仅在本机使用该构建。脚本在测试窗口打开期间允许本机 WebView 调试，结束时关闭测试窗口。每次运行生成新的应用标识并打印其数据目录，以便查看结果。发布仍使用无验收 feature 的常规构建命令。

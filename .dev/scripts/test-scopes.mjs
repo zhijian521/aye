@@ -362,6 +362,7 @@ const rules = [
     ],
     [/^\.dev\/tests\/workbench\.spec\.ts$/, ['web:shell']],
     [/^\.dev\/tests\/agent-opencode-p0\//, ['windows']],
+    [/^\.dev\/tests\/agent-desktop\//, ['web:agent', 'windows']],
     [
         /^\.dev\/tests\/fixtures\/(?:component-gallery|workbench)\.ts$/,
         ['web:components', 'web:shell', 'web:localization', 'web:settings'],

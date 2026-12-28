@@ -32,7 +32,7 @@ mod store;
 use edits::*;
 use permissions::{Permission, ProjectChoice};
 use plan::*;
-#[cfg(test)]
+#[cfg(any(test, feature = "agent-desktop-acceptance"))]
 pub(in crate::agent) use runner::candidate_chat;
 pub(in crate::agent) use runner::chat as opencode_chat;
 use runner::{Access, Activity};
@@ -416,16 +416,15 @@ async fn plan_in_background(
 ) -> Result<()> {
     let owner = &scope.storage.owner;
     let client = app.state::<AccountHttp>();
-    let model = runner::run(
-        || {
-            let _ = app.emit_to("main", "agent-project-work-changed", ());
-        },
-        &client,
-        scope,
-        id,
-        target,
-        files,
-    );
+    let notify = || {
+        let _ = app.emit_to("main", "agent-project-work-changed", ());
+    };
+    #[cfg(not(feature = "agent-desktop-acceptance"))]
+    let model = runner::run(notify, &client, scope, id, target, files);
+    #[cfg(feature = "agent-desktop-acceptance")]
+    let fixture = app.state::<crate::agent::desktop_acceptance::Fixture>();
+    #[cfg(feature = "agent-desktop-acceptance")]
+    let model = runner::run_fixture(notify, &client, scope, id, target, files, &fixture);
     tokio::pin!(model);
     let native = get(&open(scope)?, owner, id)?.permission == Permission::Native;
     let deadline =

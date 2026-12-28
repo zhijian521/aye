@@ -133,7 +133,7 @@ fn messages(prior: &[history::Turn], request: &Request) -> Value {
 
 pub(super) enum Engine {
     Acp,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "agent-desktop-acceptance"))]
     Candidate(std::path::PathBuf),
 }
 
@@ -218,7 +218,7 @@ pub(super) async fn generate(
             )
             .await
             .map_err(|_| Error::Engine),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "agent-desktop-acceptance"))]
             Engine::Candidate(path) => projects::work::candidate_chat(
                 &path,
                 client,
@@ -249,6 +249,7 @@ pub(super) async fn generate(
     ))
 }
 
+#[cfg(test)]
 pub(super) async fn send(
     lease_valid: &(dyn Fn(&str) -> bool + Sync),
     state: &ChatState,
@@ -284,7 +285,7 @@ pub(super) async fn send_with_engine(
     stop: oneshot::Receiver<Error>,
     engine: Engine,
 ) -> Result<Answer> {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "agent-desktop-acceptance"))]
     let generation = matches!(&engine, Engine::Candidate(_))
         .then(|| client.session_generation().ok_or(Error::Stale));
     let result = {
@@ -327,7 +328,7 @@ pub(super) async fn send_with_engine(
             usage: meter.last,
         })
     };
-    #[cfg(test)]
+    #[cfg(any(test, feature = "agent-desktop-acceptance"))]
     if let Some(generation) = generation {
         return client
             .with_current_session(generation?, None, save)

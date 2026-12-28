@@ -2,9 +2,9 @@ mod acp;
 mod native;
 use super::*;
 pub(in crate::agent) use acp::chat;
-#[cfg(test)]
+#[cfg(any(test, feature = "agent-desktop-acceptance"))]
 pub(in crate::agent) use native::candidate_chat;
-#[cfg(test)]
+#[cfg(any(test, feature = "agent-desktop-acceptance"))]
 pub(super) use native::{exercise_restricted_server, exercise_server, ServerScenario};
 pub(super) use native::{NativeItem, NativeProgress};
 use serde_json::{json, Value};
@@ -279,6 +279,41 @@ pub(super) async fn run(
     }
     let (work, tools, prompt) = prepare_restricted(&notify, client, scope, work, sources).await?;
     acp::run(&notify, client, scope, work, target, prompt, tools).await
+}
+
+#[cfg(feature = "agent-desktop-acceptance")]
+pub(super) async fn run_fixture(
+    notify: impl Fn() + Sync,
+    client: &AccountHttp,
+    scope: &Scope,
+    id: &str,
+    target: ChatTarget,
+    sources: Vec<Source>,
+    fixture: &crate::agent::desktop_acceptance::Fixture,
+) -> Result<(Vec<String>, Vec<Edit>)> {
+    let work = live(scope, client, id)?;
+    if !fixture.accepts(&target) || !fixture.accepts_project(Path::new(&work.directory)) {
+        return Err(Failure::Boundary);
+    }
+    let Some(path) = &fixture.candidate else {
+        return run(notify, client, scope, id, target, sources).await;
+    };
+    if work.permission == Permission::Native {
+        return exercise_server(
+            path,
+            &notify,
+            client,
+            scope,
+            work,
+            target,
+            ServerScenario {
+                project_tools: true,
+                ..ServerScenario::default()
+            },
+        )
+        .await;
+    }
+    exercise_restricted_server(path, &notify, client, scope, work, target, sources).await
 }
 
 async fn prepare_restricted(

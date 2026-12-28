@@ -8,6 +8,9 @@ edition = "2021"
 name = "aye"
 path = "src/main.rs"
 
+[features]
+agent-desktop-acceptance = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

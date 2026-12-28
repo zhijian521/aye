@@ -251,7 +251,7 @@ impl Server {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "agent-desktop-acceptance"))]
     pub(in crate::agent) async fn compact(&self, current: &TaskScope, id: &str) -> Result<()> {
         let connection = self.connection(current)?;
         let path = format!("/api/session/{}/compact", session_id(id)?);

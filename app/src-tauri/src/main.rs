@@ -29,8 +29,11 @@ mod window_layout;
 mod workspace;
 
 fn main() {
+    let context = tauri::generate_context!();
+    #[cfg(all(windows, feature = "agent-desktop-acceptance"))]
+    let context = agent::desktop_acceptance::configure(context);
     application_builder()
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("could not run Aye");
 }
 
@@ -44,6 +47,8 @@ fn application_builder() -> tauri::Builder<tauri::Wry> {
         .manage(agent::chat::ChatState::default());
     builder
         .setup(|app| {
+            #[cfg(all(windows, feature = "agent-desktop-acceptance"))]
+            agent::desktop_acceptance::prepare(app)?;
             #[cfg(windows)]
             pet::install(app.handle());
             window_layout::show_main(app)?;

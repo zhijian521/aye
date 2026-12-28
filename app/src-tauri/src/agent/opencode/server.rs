@@ -28,9 +28,9 @@ const MAX_REPLY: usize = 2 * 1024 * 1024;
 const USER: &str = "opencode";
 const SERVE: &[&str] = &["serve", "--hostname", "127.0.0.1", "--port", "0"];
 
-#[cfg(test)]
+#[cfg(any(test, feature = "agent-desktop-acceptance"))]
 mod model;
-#[cfg(test)]
+#[cfg(any(test, feature = "agent-desktop-acceptance"))]
 pub(in crate::agent) use model::{PermissionRequest, PROJECT_TOOLS};
 #[cfg(test)]
 mod tests;
@@ -375,6 +375,23 @@ fn isolated_settings() -> Value {
 }
 
 impl Server {
+    #[cfg(feature = "agent-desktop-acceptance")]
+    pub(in crate::agent) async fn fixture_info(path: &Path) -> Result<super::EngineInfo> {
+        let scratch = tempfile::tempdir().map_err(|_| EngineError::LaunchFailed)?;
+        let task = TaskScope {
+            owner: None,
+            account_generation: 0,
+            site: String::new(),
+            project: scratch.path().to_owned(),
+            permission_revision: 0,
+        };
+        Self::start(path, task).await?.close().await?;
+        Ok(super::EngineInfo {
+            path: path.to_string_lossy().into_owned(),
+            version: VERSION.into(),
+        })
+    }
+
     pub(in crate::agent) async fn start(path: &Path, scope: TaskScope) -> Result<Self> {
         Self::launch(
             Binary::open(path).await?,

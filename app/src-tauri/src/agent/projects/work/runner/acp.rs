@@ -169,7 +169,7 @@ impl Bridge<'_> {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "agent-desktop-acceptance"))]
     pub(super) fn for_server(
         mut self,
         tools: CandidateTools,
@@ -183,7 +183,7 @@ impl Bridge<'_> {
         self
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "agent-desktop-acceptance"))]
     pub(super) fn scoped_tools(&self) -> Option<&'static [&'static str]> {
         match self.candidate.as_ref()?.tools {
             CandidateTools::Scoped(names) => Some(names),
@@ -191,7 +191,7 @@ impl Bridge<'_> {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "agent-desktop-acceptance"))]
     pub(super) fn tool_key(&self) -> &str {
         &self.tool_key
     }
@@ -325,7 +325,7 @@ pub(in crate::agent) async fn chat(
     answers.pop().ok_or(Failure::Engine)
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "agent-desktop-acceptance"))]
 pub(super) fn chat_relay<'a>(
     generation: u64,
     client: &'a AccountHttp,
@@ -478,7 +478,7 @@ pub(super) fn relay<'a>(
     )
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "agent-desktop-acceptance"))]
 pub(super) fn scoped_relay<'a>(
     notify: &'a (dyn Fn() + Sync),
     scope: &'a Scope,

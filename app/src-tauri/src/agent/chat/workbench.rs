@@ -681,7 +681,7 @@ pub(super) async fn generate(
         .transpose()
         .map_err(|_| Error::Stale)?
         .filter(|e| matches!(e, Extension::Mcp { .. }));
-    #[cfg(test)]
+    #[cfg(any(test, feature = "agent-desktop-acceptance"))]
     if matches!(engine, shared::Engine::Candidate(_)) && external.is_some() {
         return Err(Error::Isolation);
     }
@@ -728,7 +728,7 @@ pub(super) async fn generate(
         calls: AtomicUsize::new(0),
         serial: AsyncMutex::new(()),
     };
-    #[cfg(test)]
+    #[cfg(any(test, feature = "agent-desktop-acceptance"))]
     let candidate = matches!(engine, shared::Engine::Candidate(_));
     let turn = shared::generate(
         client,
@@ -745,7 +745,7 @@ pub(super) async fn generate(
             Either::Right(_) => Err(Error::Engine),
         }
     };
-    #[cfg(test)]
+    #[cfg(any(test, feature = "agent-desktop-acceptance"))]
     if candidate {
         let current =
             || lease_valid(&grant.lease) && client.session_generation() == Some(server.generation);

@@ -153,6 +153,13 @@ async fn check(binary: Binary) -> Result<EngineInfo> {
 
 #[tauri::command]
 pub async fn check_opencode(app: tauri::AppHandle) -> Result<EngineInfo> {
+    #[cfg(feature = "agent-desktop-acceptance")]
+    {
+        let fixture = app.state::<super::desktop_acceptance::Fixture>();
+        if let Some(path) = &fixture.candidate {
+            return server::Server::fixture_info(path).await;
+        }
+    }
     let root = app
         .path()
         .app_local_data_dir()

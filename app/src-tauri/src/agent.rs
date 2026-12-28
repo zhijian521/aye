@@ -2,6 +2,8 @@ use serde::Serialize;
 
 #[cfg(windows)]
 pub mod chat;
+#[cfg(all(windows, feature = "agent-desktop-acceptance"))]
+pub(crate) mod desktop_acceptance;
 #[cfg(windows)]
 mod key_dialog;
 #[cfg(windows)]

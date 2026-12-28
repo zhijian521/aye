@@ -315,6 +315,10 @@ const rules = [
         ['web:home.shortcuts.sync', 'web:account.sync', 'server', 'windows'],
     ],
     [
+        /^app\/src\/contracts\/agent-teams\.ts$|^app\/src-tauri\/src\/workspace\/objects\/agent_teams\.rs$/,
+        ['web:agent.teams', 'windows'],
+    ],
+    [
         /^app\/src\/(?:contracts|desktop)\/agent-(?:chat|engine|projects|provider|memory|extensions)\.ts$/,
         ['web:agent', 'windows'],
     ],

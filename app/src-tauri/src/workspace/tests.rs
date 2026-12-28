@@ -840,3 +840,50 @@ fn initial_board_is_available_before_history_and_resumes_after_restart() {
     assert_eq!(execute(&mut db, &export, None), Err(Error::Changed));
     assert_eq!(execute(&mut db, &resume, None).unwrap()["id"], "guest");
 }
+
+#[test]
+fn agent_teams_validate_models_and_stay_in_the_local_space() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("teams.db");
+    let mut db = open(&path).unwrap();
+    let lease = local(&mut db);
+    let team = json!({
+        "id":"a7841f9e-682a-43e3-bfa9-3e31f3fe7bcd", "name":"应用小组",
+        "members":[
+            {"id":"a7841f9e-682a-43e3-bfa9-3e31f3fe7bce","name":"产品","role":"lead","model":"plan-large","instructions":"设计验收条件"},
+            {"id":"a7841f9e-682a-43e3-bfa9-3e31f3fe7bcf","name":"前端","role":"developer","model":"code-fast","instructions":""}
+        ]
+    });
+    let save = json!({"op":"writeObject","kind":"agentTeams","lease":lease,"version":0,"data":{"teams":[team]}});
+    let read = json!({"op":"readObject","kind":"agentTeams","lease":lease});
+    assert_eq!(execute(&mut db, &save, None).unwrap(), json!(1));
+    assert_eq!(execute(&mut db, &save, None), Err(Error::Conflict));
+    for (field, invalid) in [
+        ("role", json!("lead")),
+        ("model", json!("\ninvalid")),
+        ("name", json!(" ")),
+    ] {
+        let mut bad = save.clone();
+        bad["version"] = json!(1);
+        bad["data"]["teams"][0]["members"][1][field] = invalid;
+        assert_eq!(execute(&mut db, &bad, None), Err(Error::Invalid));
+    }
+    let file = execute(&mut db, &json!({"op":"export","lease":lease}), None).unwrap();
+    assert!(file["payload"]["objects"].get("agentTeams").is_none());
+    drop(db);
+    let mut db = open(&path).unwrap();
+    assert_eq!(execute(&mut db, &read, None).unwrap()["data"], save["data"]);
+    let other = execute(
+        &mut db,
+        &json!({"op":"select","mode":"account"}),
+        Some("account"),
+    )
+    .unwrap();
+    assert_eq!(execute(&mut db, &read, None), Err(Error::Changed));
+    let mut other_read = read;
+    other_read["lease"] = other["lease"].clone();
+    assert_eq!(
+        execute(&mut db, &other_read, Some("account")).unwrap(),
+        Value::Null
+    );
+}

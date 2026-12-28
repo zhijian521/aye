@@ -336,6 +336,14 @@
 - 关联模块 · agent.sidebar、agent.composer
 - 检查目录、文件建议、审批、取消和回执。
 
+## agent.teams · 自建团队
+
+- [docs/modules/agent.md#自建团队](agent.md#自建团队)
+- 入口 · [app/src/features/agent/AgentTeams.vue](../../app/src/features/agent/AgentTeams.vue) · [app/src/contracts/agent-teams.ts](../../app/src/contracts/agent-teams.ts) · [app/src-tauri/src/workspace/objects/agent_teams.rs](../../app/src-tauri/src/workspace/objects/agent_teams.rs)
+- 快测 · `@agent.teams`
+- 指定模块验证 · `web:agent.teams`、`windows`
+- 验证空白团队库、成员模型、本机保存和空间隔离。
+
 ## agent.tools · 工程工具与隔离验证
 
 - [docs/modules/agent.md#审批与验证](agent.md#审批与验证)

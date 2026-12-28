@@ -5954,3 +5954,86 @@ test(
         await expect(panel.getByText('late', { exact: true })).toHaveCount(0)
     },
 )
+
+test(
+    'custom teams save independent models and preserve a draft on failure',
+    { tag: '@agent.teams' },
+    async ({ page }, info) => {
+        let snapshot: { version: number; data: unknown } | null = null
+        let fail = true
+        let models = ['plan-large', 'code-fast']
+        await page.exposeFunction('providerRequest', (command: string) => {
+            if (command === 'open_agent_provider') return catalog('teams', { ...current, model: 'plan-large', models })
+        })
+        await page.exposeFunction(
+            'testWorkspace',
+            (request: { op: string; kind: string; version: number; data: unknown }) => {
+                if (request.op === 'select') return { id: 'guest', lease: 'teams', owner: null, settings: {} }
+                if (request.op === 'board') return { revision: 0, projects: [] }
+                if (request.kind !== 'agentTeams') return null
+                if (request.op === 'readObject') return snapshot
+                if (request.op !== 'writeObject') return null
+                if (fail) {
+                    fail = false
+                    throw new Error('test write failure')
+                }
+                expect(request.version).toBe(snapshot?.version ?? 0)
+                snapshot = { version: request.version + 1, data: request.data }
+                return snapshot.version
+            },
+        )
+        await openAgent(page, async () => installed)
+        const settings = agentSidebar(page).getByRole('button', { name: 'Agent 设置', exact: true })
+        await settings.click()
+        const panel = page.getByRole('region', { name: '团队' })
+        await expect(panel.getByText('还没有团队')).toBeVisible()
+        const create = panel.getByRole('button', { name: '新建团队' })
+        await create.press('Enter')
+        const editor = page.getByRole('dialog', { name: '新建团队' })
+        await editor.getByLabel('团队名称').fill('全站开发')
+        await editor.getByLabel('成员名称').fill('产品经理')
+        await editor.getByLabel('模型', { exact: true }).selectOption('plan-large')
+        await editor.getByLabel('工作指令（可选）').fill('拆分任务并给出验收条件')
+        await editor.getByRole('button', { name: '添加成员' }).click()
+        await editor.getByLabel('成员名称').fill('前端开发')
+        await editor.getByLabel('模型', { exact: true }).selectOption('code-fast')
+        await page.screenshot({ path: info.outputPath('teams-wide.png') })
+        await page.setViewportSize(minimumViewport)
+        await expect(editor.getByRole('button', { name: '保存', exact: true })).toBeVisible()
+        await page.screenshot({ path: info.outputPath('teams-minimum.png') })
+        await editor.getByRole('button', { name: '保存', exact: true }).click()
+        await expect(editor.getByRole('alert')).toHaveText('未能保存更改，请重试。')
+        await expect(editor.getByLabel('模型', { exact: true })).toHaveValue('code-fast')
+        await editor.getByRole('button', { name: '保存', exact: true }).click()
+        await expect(editor).toHaveCount(0)
+        expect(snapshot).toMatchObject({
+            data: {
+                teams: [
+                    {
+                        name: '全站开发',
+                        members: [
+                            { name: '产品经理', model: 'plan-large' },
+                            { name: '前端开发', model: 'code-fast' },
+                        ],
+                    },
+                ],
+            },
+        })
+        await page.setViewportSize({ width: 1280, height: 900 })
+        models = ['plan-large']
+        await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'carbon'))
+        await page.reload()
+        await page.getByRole('button', { name: 'Agent', exact: true }).first().click()
+        await settings.click()
+        const card = panel.getByRole('button', { name: /全站开发/ })
+        await card.click()
+        const edit = page.getByRole('dialog', { name: '编辑团队' })
+        await edit.getByRole('button', { name: /前端开发/ }).click()
+        await expect(edit.getByLabel('模型', { exact: true })).toHaveValue('code-fast')
+        await expect(edit.getByRole('option', { name: /当前站点不可用/ })).toHaveCount(1)
+        await page.screenshot({ path: info.outputPath('teams-dark.png') })
+        await page.keyboard.press('Escape')
+        await expect(edit).toHaveCount(0)
+        await expect(card).toBeFocused()
+    },
+)

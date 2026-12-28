@@ -2,6 +2,8 @@ use super::*;
 
 use std::collections::{HashMap, HashSet};
 
+mod agent_teams;
+
 fn entries(value: &Value) -> Result<&[Value]> {
     let items = value.as_array().ok_or(Error::Invalid)?;
     let mut ids = HashSet::new();
@@ -354,6 +356,7 @@ pub(super) fn validate(kind: &str, data: &Value) -> Result<()> {
         return Err(Error::Invalid);
     }
     match kind {
+        "agentTeams" => agent_teams::validate(data),
         "reminders" => validate_reminders(data),
         "habits" => validate_habits(data),
         "bookmarks" => validate_bookmarks(data),
@@ -374,7 +377,7 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
     let kind = text(&req["kind"])?;
     if !matches!(
         kind,
-        "habits" | "bookmarks" | "notes" | "reminders" | "alarms" | "shortcuts"
+        "habits" | "bookmarks" | "notes" | "reminders" | "alarms" | "shortcuts" | "agentTeams"
     ) {
         return Err(Error::Invalid);
     }
@@ -397,10 +400,13 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
     let data = &req["data"];
     validate(kind, data)?;
     if version == 0 {
-        db.execute(
-            "INSERT INTO objects VALUES(?,?,1,?)",
+        if db.execute(
+            "INSERT INTO objects VALUES(?,?,1,?) ON CONFLICT(space,kind) DO NOTHING",
             params![space, kind, data.to_string()],
-        )?;
+        )? != 1
+        {
+            return Err(Error::Conflict);
+        }
     } else if db.execute(
         "UPDATE objects SET data=?,version=version+1 WHERE space=? AND kind=? AND version=?",
         params![data.to_string(), space, kind, version],

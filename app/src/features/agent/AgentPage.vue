@@ -11,6 +11,8 @@ import type {
     SavedProvider,
 } from '../../contracts/agent-provider'
 import { t } from '../../localization'
+import type { Workspace } from '../../shared/workspace'
+import AgentTeams from './AgentTeams.vue'
 import {
     Button,
     EmptyState,
@@ -39,6 +41,7 @@ import type { ProjectWorkState } from './project-work'
 import './workspace-layout.css'
 
 const props = defineProps<{
+    workspace?: Workspace
     extensions?: AgentExtensions
     client?: AgentClient
     clientSpace?: string
@@ -422,6 +425,7 @@ onBeforeUnmount(() => {
                 :percent="engineState.progress"
             />
         </SurfacePanel>
+        <AgentTeams v-if="showSettings && workspace" :workspace="workspace" :service="projectService" />
         <SurfacePanel v-if="showSettings && memory" as="section" variant="raised" class="agent-memory">
             <SectionHeader heading-id="memory-title" :title="t('agent.memory.title')">
                 <template #actions

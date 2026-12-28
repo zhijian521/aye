@@ -43,12 +43,22 @@ export function createWorkspace(request: WorkspaceRequest) {
             const space = await request<Space>({ op: 'select', mode, lease, ...options })
             if (generation !== switching) throw new Error(t('todos.sessionChanged'))
             if (!space?.lease) throw new Error(t('todos.localOpenFailed'))
-            // Apply account defaults before the saved per-module preferences.
-            space.settings = reactive(
-                space.owner
-                    ? { todos: true, habits: true, notes: true, bookmarks: true, ...space.settings }
-                    : space.settings,
-            )
+            // Apply defaults before saved preferences. The native select path persists
+            // missing defaults so sync and backup workers use the same settings.
+            space.settings = reactive({
+                automaticBackup: true,
+                ...(space.owner
+                    ? {
+                          todos: true,
+                          habits: true,
+                          reminders: true,
+                          notes: true,
+                          bookmarks: true,
+                          fantasy: true,
+                      }
+                    : {}),
+                ...space.settings,
+            })
             historyIncomplete.value = !!space.partial
             current.value = space
             return space

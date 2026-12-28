@@ -381,6 +381,7 @@ for (const paused of [true, false])
                             return unavailable
                                 ? { status: 503, data: {} }
                                 : { status: 200, data: { revision: 1, entries: [] } }
+                        if (req.operation === 'readReminders') return { status: 200, data: { revision: 0, rules: [] } }
                         if (req.operation === 'updateNotesCatalog')
                             return {
                                 status: 200,
@@ -462,7 +463,7 @@ for (const paused of [true, false])
                 .toEqual(
                     paused
                         ? ['login', 'logout']
-                        : ['login', 'storeNoteBody', 'updateNotesCatalog', 'rewriteNotes', 'logout'],
+                        : ['login', 'readReminders', 'storeNoteBody', 'updateNotesCatalog', 'rewriteNotes', 'logout'],
                 )
             expect(notes.library.baseline.catalog.revision).toBe(paused ? 1 : 2)
             expect(await page.evaluate(() => localStorage.getItem('aye.account.service-origin'))).toBe(next)

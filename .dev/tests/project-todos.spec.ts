@@ -2923,7 +2923,7 @@ for (const outcome of ['rate limited', 'non-JSON rate limit', 'verification rate
 }
 
 test(
-    'desktop sign-in enables all four modules and preserves guest data, pause and opt-outs',
+    'desktop sign-in enables all six sync modules and automatic local backup by default while preserving opt-outs',
     { tag: ['@account', '@settings', '@bookmarks', '@todos.sync', '@account.sync'] },
     async ({ page }) => {
         await page.setViewportSize(minimumViewport)
@@ -2959,6 +2959,10 @@ test(
                     if (req.operation === 'login') return { status: 200, data: { user, token: 'w'.repeat(43) } }
                     if (req.operation === 'readNotesCatalog') return { status: 200, data: { revision: 0, entries: [] } }
                     if (req.operation === 'readBookmarks') return { status: 200, data: { bookmarks: [] } }
+                    if (req.operation === 'readReminders') return { status: 200, data: { revision: 0, rules: [] } }
+                    if (req.operation === 'exchangeFantasy')
+                        return { status: 200, data: { status: 'ready', through: 0, groups: [] } }
+                    if (req.operation === 'watchFantasy') return new Promise(() => {})
                     if (req.operation === 'readHabitChanges')
                         return {
                             status: 200,
@@ -3030,12 +3034,16 @@ test(
                 __TAURI_INTERNALS__: {
                     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
                     transformCallback: () => 1,
-                    invoke: async (command: string, args: { request: unknown }) =>
-                        ['workspace_data', 'request_aye_account'].includes(command)
-                            ? Reflect.get(window, 'testWorkspace')(command, args.request)
-                            : command === 'plugin:event|listen'
-                              ? 1
-                              : false,
+                    invoke: async (command: string, args: { request?: unknown; reply?: { status: string } }) =>
+                        command === 'fantasy_sync'
+                            ? args.reply?.status === 'start'
+                                ? { pull: { since: 0 } }
+                                : { status: 'done', since: 0 }
+                            : ['workspace_data', 'request_aye_account'].includes(command)
+                              ? Reflect.get(window, 'testWorkspace')(command, args.request)
+                              : command === 'plugin:event|listen'
+                                ? 1
+                                : false,
                 },
             })
         })
@@ -3070,7 +3078,7 @@ test(
                     'exchangeTodos',
                 ]),
             )
-        await expect(sync.getByText('已开启 4/6 项')).toBeVisible()
+        await expect(sync.getByText('已开启 6/6 项')).toBeVisible()
         expect(objects.get('accountbookmarks')).toMatchObject({ bookmarks: [] })
         await panel.getByRole('button', { name: '返回本机空间' }).press('Enter')
         await expect(activeTasks).toContainText('5')
@@ -3086,7 +3094,7 @@ test(
         await expect.poll(() => calls.filter((op) => op === 'exchangeTodos').length).toBeGreaterThanOrEqual(2)
         await expect(activeTasks).toContainText('12')
         await expect(syncOptions).toHaveAttribute('aria-expanded', 'false')
-        await expect(sync.getByText('已开启 4/6 项')).toBeVisible()
+        await expect(sync.getByText('已开启 6/6 项')).toBeVisible()
         await expect(sync.getByText(/待上传 21 条/)).toBeVisible()
         await expect(backup.getByText(/备份仅包含已下载记录/)).toBeVisible()
         expect((await panel.boundingBox())!.height).toBeLessThan(600)
@@ -3113,6 +3121,9 @@ test(
         await expect.poll(() => settings.tenBackups).toBe(true)
         const daily = backup.getByRole('switch', { name: '每天自动备份', exact: true })
         await expect(daily).toBeEnabled()
+        await expect(daily).toBeChecked()
+        await daily.press('Space')
+        await expect.poll(() => settings.automaticBackup).toBe(false)
         await daily.press('Space')
         await expect.poll(() => settings.automaticBackup).toBe(true)
         const snapshot = backup.getByRole('button', { name: '立即备份' })
@@ -3147,7 +3158,7 @@ test(
         await expect(openExport).toBeFocused()
         expect(exports).toEqual([{ modules: ['bookmarks'], drafts: false }])
         await expect(todoSwitch).toBeChecked()
-        for (const name of ['书签', '习惯与打卡', '笔记']) {
+        for (const name of ['书签', '习惯与打卡', '笔记', '闹钟提醒', '梦幻助手']) {
             await expect(sync.getByRole('switch', { name, exact: true })).toBeChecked()
         }
         expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 2)).toBe(true)
@@ -3190,10 +3201,19 @@ test(
         await panel.getByRole('button', { name: '返回本机空间' }).click()
         await expect(activeTasks).toContainText('5')
         await expect(backupOptions).toHaveAttribute('aria-expanded', 'false')
-        await expect(backup.getByText('手动备份')).toBeVisible()
+        await expect(backup.locator('.backup-state').getByText('每天自动备份')).toBeVisible()
         expect(
             calls.every((op) =>
-                ['login', 'readBookmarks', 'readNotesCatalog', 'readHabitChanges', 'exchangeTodos'].includes(op),
+                [
+                    'login',
+                    'readBookmarks',
+                    'readNotesCatalog',
+                    'readReminders',
+                    'readHabitChanges',
+                    'exchangeTodos',
+                    'exchangeFantasy',
+                    'watchFantasy',
+                ].includes(op),
             ),
         ).toBe(true)
         await panel.getByRole('button', { name: '查看账号空间' }).press('Enter')
@@ -3213,7 +3233,7 @@ test(
         await expect(notes).not.toBeChecked()
         expect(calls.slice(start)).toEqual([])
         await sync.getByRole('button', { name: '恢复同步' }).click()
-        await expect(sync.getByText('已开启 3/6 项')).toBeVisible()
+        await expect(sync.getByText('已开启 5/6 项')).toBeVisible()
         await expect.poll(() => calls.slice(start)).toContain('readBookmarks')
         expect(calls.slice(start)).not.toContain('readNotesCatalog')
     },

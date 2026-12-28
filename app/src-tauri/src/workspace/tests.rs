@@ -53,6 +53,63 @@ fn restart_backup_and_isolation() {
 }
 
 #[test]
+fn selecting_spaces_persists_defaults_and_preserves_explicit_choices() {
+    let mut db = open(Path::new(":memory:")).unwrap();
+    let local = execute(&mut db, &json!({"op":"select","mode":"local"}), None).unwrap();
+    assert_eq!(local["settings"]["automaticBackup"], true);
+    execute(
+        &mut db,
+        &json!({"op":"preferences","lease":local["lease"],"settings":{"automaticBackup":false}}),
+        None,
+    )
+    .unwrap();
+    let local = execute(&mut db, &json!({"op":"select","mode":"local"}), None).unwrap();
+    assert_eq!(local["settings"]["automaticBackup"], false);
+
+    let account = execute(
+        &mut db,
+        &json!({"op":"select","mode":"account"}),
+        Some("owner"),
+    )
+    .unwrap();
+    for key in [
+        "todos",
+        "habits",
+        "reminders",
+        "notes",
+        "bookmarks",
+        "fantasy",
+    ] {
+        assert_eq!(account["settings"][key], true, "{key} should default on");
+    }
+    assert_eq!(account["settings"]["automaticBackup"], true);
+
+    db.execute(
+        "UPDATE spaces SET settings=? WHERE owner=?",
+        params![
+            json!({"todos":false,"automaticBackup":false,"paused":true}).to_string(),
+            "owner"
+        ],
+    )
+    .unwrap();
+    let account = execute(
+        &mut db,
+        &json!({"op":"select","mode":"account"}),
+        Some("owner"),
+    )
+    .unwrap();
+    assert_eq!(account["settings"]["todos"], false);
+    assert_eq!(account["settings"]["automaticBackup"], false);
+    assert_eq!(account["settings"]["paused"], true);
+    for key in ["habits", "reminders", "notes", "bookmarks", "fantasy"] {
+        assert_eq!(
+            account["settings"][key], true,
+            "missing {key} should default on"
+        );
+    }
+}
+
+#[test]
 fn failed_import_and_stale_writer_never_publish() {
     let mut db = open(Path::new(":memory:")).unwrap();
     let lease = local(&mut db);

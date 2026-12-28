@@ -92,6 +92,41 @@ fn active(db: &Connection) -> Result<(String, String)> {
         })?,
     )
 }
+fn apply_space_defaults(
+    db: &Connection,
+    id: &str,
+    owner: Option<&str>,
+    mut settings: Value,
+) -> Result<Value> {
+    let preferences = settings.as_object_mut().ok_or(Error::Invalid)?;
+    let mut changed = false;
+    if !preferences.contains_key("automaticBackup") {
+        preferences.insert("automaticBackup".to_owned(), json!(true));
+        changed = true;
+    }
+    if owner.is_some() {
+        for key in [
+            "todos",
+            "habits",
+            "reminders",
+            "notes",
+            "bookmarks",
+            "fantasy",
+        ] {
+            if !preferences.contains_key(key) {
+                preferences.insert(key.to_owned(), json!(true));
+                changed = true;
+            }
+        }
+    }
+    if changed {
+        db.execute(
+            "UPDATE spaces SET settings=? WHERE id=?",
+            params![settings.to_string(), id],
+        )?;
+    }
+    Ok(settings)
+}
 fn select(db: &Connection, req: &Value, verified: Option<&str>) -> Result<Value> {
     let (current, lease) = active(db)?;
     let id = match text(&req["mode"])? {
@@ -152,12 +187,13 @@ fn select(db: &Connection, req: &Value, verified: Option<&str>) -> Result<Value>
         "UPDATE context SET current_id=?,lease=?",
         params![id, lease],
     )?;
-    let (owner, settings): (Option<String>, String) =
+    let (owner, raw_settings): (Option<String>, String) =
         db.query_row("SELECT owner,settings FROM spaces WHERE id=?", [&id], |r| {
             Ok((r.get(0)?, r.get(1)?))
         })?;
+    let settings = apply_space_defaults(db, &id, owner.as_deref(), decode(&raw_settings)?)?;
     Ok(
-        json!({"id":id,"lease":lease,"owner":owner,"settings":decode(&settings)?,"partial":backup::partial(db,&id)?}),
+        json!({"id":id,"lease":lease,"owner":owner,"settings":settings,"partial":backup::partial(db,&id)?}),
     )
 }
 

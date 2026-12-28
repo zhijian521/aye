@@ -4762,6 +4762,12 @@ test(
     },
 )
 
+async function selectWorkbenchMode(page: Page, permission: Locator, mode: 'read' | 'ask' | 'auto') {
+    const labels = { read: '只读', ask: '请求批准', auto: '自动执行' }
+    await permission.click()
+    await page.getByRole('menuitemradio', { name: labels[mode], exact: true }).click()
+}
+
 async function openWorkbenchTools(page: Page) {
     await page.addInitScript(() => {
         let board = { revision: 0, projects: [] as unknown[] }
@@ -4835,8 +4841,8 @@ async function openWorkbenchTools(page: Page) {
     })
     const { panel, input } = await openChat(page)
     await switchMode(page, '工作台')
-    const permission = panel.getByLabel('工作台权限')
-    await expect(permission).toHaveValue('ask')
+    const permission = panel.getByRole('button', { name: /工作台权限/ })
+    await expect(permission).toContainText('请求批准')
     const ask = async (text: string) => {
         await input.fill(text)
         await input.press('Enter')
@@ -4866,12 +4872,64 @@ async function openWorkbenchTools(page: Page) {
 }
 
 test(
+    'workbench permission chooser matches project controls at wide and minimum widths',
+    { tag: ['@agent.assistant', '@agent.permission', '@agent.composer'] },
+    async ({ page }, info) => {
+        await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'carbon'))
+        const { permission } = await openWorkbenchTools(page)
+        const composer = page.locator('.agent-chat .chat-composer')
+        const attachment = composer.locator('.agent-attach')
+        const model = composer.locator('.choice')
+        const send = composer.getByRole('button', { name: '发送', exact: true })
+        await expect(permission).toHaveAttribute('aria-haspopup', 'menu')
+        await expect(permission).toContainText('请求批准')
+
+        for (const [name, viewport] of [
+            ['wide', { width: 1280, height: 900 }],
+            ['minimum', minimumViewport],
+        ] as const) {
+            await page.setViewportSize(viewport)
+            await expect(permission).toBeVisible()
+            await expect(attachment).toBeVisible()
+            await expect(model).toBeVisible()
+            await expect(send).toBeVisible()
+            const centers = await Promise.all(
+                [attachment, permission, model, send].map((control) =>
+                    control.evaluate((element) => {
+                        const bounds = element.getBoundingClientRect()
+                        return bounds.top + bounds.height / 2
+                    }),
+                ),
+            )
+            expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(1)
+            expect(await composer.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0)
+            await page.screenshot({ path: info.outputPath('workbench-composer-' + name + '.png') })
+        }
+        await expect(permission).toHaveAccessibleName(/工作台权限/)
+        await permission.press('Enter')
+        const choices = page.getByRole('menuitemradio')
+        await expect(choices).toHaveCount(3)
+        await expect(choices.nth(1)).toHaveAttribute('aria-checked', 'true')
+        await page.getByRole('menuitemradio', { name: '自动执行' }).click()
+        await expect(permission).toContainText('自动执行')
+        await permission.press('Enter')
+        await page.getByRole('menuitemradio', { name: '请求批准' }).click()
+        await expect(permission).toContainText('请求批准')
+        const width = await page.evaluate(() => ({
+            viewport: innerWidth,
+            document: document.documentElement.scrollWidth,
+        }))
+        expect(width.document).toBeLessThanOrEqual(width.viewport)
+    },
+)
+
+test(
     'external MCP always asks for exact arguments even in auto mode',
     { tag: ['@agent.extensions', '@agent.assistant', '@agent.permission'] },
     async ({ page }, info) => {
         await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'carbon'))
         const { permission, ask, call, result, card, writes, finish } = await openWorkbenchTools(page)
-        await permission.selectOption('auto')
+        await selectWorkbenchMode(page, permission, 'auto')
         await page.getByRole('button', { name: '技能与工具' }).click()
         const dialog = page.getByRole('dialog', { name: '技能与工具' })
         await dialog.getByText('MCP 工具', { exact: true }).click()
@@ -4910,7 +4968,7 @@ test(
     async ({ page }, info) => {
         await page.clock.setFixedTime(new Date(2026, 11, 14, 12))
         const { ask, call, result, card, finish, permission } = await openWorkbenchTools(page)
-        await permission.selectOption('auto')
+        await selectWorkbenchMode(page, permission, 'auto')
         await ask('查待办，安排提醒')
         await call('add', 'create_tasks', { tasks: [taskData('周会')] }, false)
         const { id: taskId, projectId } = (await result('add')).items[0]
@@ -4930,7 +4988,7 @@ test(
         await call('link', 'set_task_reminder', { taskId, projectId, date: null, time: '09:00' }, false)
         expect((await result('link')).items[0]).toMatchObject({ local: 'saved', date: '2026-12-21', schedule: '09:00' })
         await finish()
-        await permission.selectOption('ask')
+        await selectWorkbenchMode(page, permission, 'ask')
         await ask('每周一到周五早上七点半晨练，帮我看下周一的日程')
         await call('weekly', 'create_alarm', weeklyAlarm)
         await expect(card).toContainText('07:30')
@@ -4976,7 +5034,7 @@ test(
         await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'carbon'))
         const { ask, call, result, card, finish, permission } = await openWorkbenchTools(page)
         const bookmark = { title: '参考文档', url: 'https://example.org/private?q=' + 'x'.repeat(100) + '#demo' }
-        await permission.selectOption('read')
+        await selectWorkbenchMode(page, permission, 'read')
         await ask('只做查询')
         for (const [name, args] of [
             ['create_bookmark', bookmark],
@@ -4987,7 +5045,7 @@ test(
             expect(await result(name)).toEqual({ error: 'readOnly' })
         }
         await finish()
-        await permission.selectOption('ask')
+        await selectWorkbenchMode(page, permission, 'ask')
         await ask('保存书签')
         await call('bad', 'create_bookmark', { ...bookmark, url: 'https://user:pwd@example.org' })
         expect((await result('bad')).error).toBe('invalidOrUnavailable')
@@ -5008,7 +5066,7 @@ test(
             nextOffset: null,
         })
         await finish()
-        await permission.selectOption('auto')
+        await selectWorkbenchMode(page, permission, 'auto')
         await ask('保存同一网址')
         await call('again', 'create_bookmark', bookmark, false)
         expect((await result('again')).items[0].local).toBe('exists')
@@ -5024,7 +5082,7 @@ test(
     { tag: ['@agent.assistant', '@todos'] },
     async ({ page }) => {
         const { ask, call, result, permission, finish } = await openWorkbenchTools(page)
-        await permission.selectOption('read')
+        await selectWorkbenchMode(page, permission, 'read')
         await ask('列出所有任务')
         await page.evaluate(() => {
             Reflect.get(window, 'fixture').board.projects = [
@@ -5122,13 +5180,13 @@ test(
         await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'carbon'))
         const { permission, ask, call, result, finish, writes, card } = await openWorkbenchTools(page)
         const args = { tasks: [taskData('A')] }
-        await permission.selectOption('read')
+        await selectWorkbenchMode(page, permission, 'read')
         await ask('列出项目')
         await call('read', 'create_tasks', args, false)
         expect(await result('read')).toEqual({ error: 'readOnly' })
         expect(await writes()).toBe(0)
         await finish()
-        await permission.selectOption('auto')
+        await selectWorkbenchMode(page, permission, 'auto')
         await ask('创建 A')
         await call('auto', 'create_tasks', args, false)
         const task = (await result('auto')).items[0]
@@ -5164,7 +5222,7 @@ test(
         }
         expect(await writes()).toBe(6)
         await finish()
-        await permission.selectOption('ask')
+        await selectWorkbenchMode(page, permission, 'ask')
         await ask('保存讨论为笔记')
         await call('note', 'create_note', { title: '讨论', markdown: '## 开发记录' })
         await expect(card.locator('pre')).toHaveText('## 开发记录')
@@ -5340,12 +5398,12 @@ test(
         await page.screenshot({ path: info.outputPath('welcome.png') })
         await panel.getByRole('button', { name: '创建习惯', exact: true }).click()
         await expect(panel.locator('textarea').first()).toHaveValue('帮我创建一个习惯计划：')
-        await permission.selectOption('read')
+        await selectWorkbenchMode(page, permission, 'read')
         await ask('查看阅读计划')
         await call('blocked', 'create_habit', readingPlan, false)
         expect(await result('blocked')).toEqual({ error: 'readOnly' })
         await finish()
-        await permission.selectOption('auto')
+        await selectWorkbenchMode(page, permission, 'auto')
         await ask('帮我创建一个晚间阅读计划，每周一三五晚上八点半提醒，持续八周，附一份读书手记。')
         await call('bad', 'create_habit', { ...readingPlan, start: '2026-02-30' }, false)
         expect((await result('bad')).error).toBe('invalidOrUnavailable')
@@ -5460,7 +5518,7 @@ test(
     async ({ page }) => {
         await page.clock.setFixedTime(new Date(2026, 11, 14, 12))
         const { permission, ask, call, result, finish } = await openWorkbenchTools(page)
-        await permission.selectOption('read')
+        await selectWorkbenchMode(page, permission, 'read')
         await ask('统计最近一个月阅读打卡')
         await page.evaluate(() => {
             const habit = {
@@ -5470,6 +5528,16 @@ test(
                 unit: 'minutes',
                 target: 60,
                 paused: true,
+                plan: {
+                    start: '2026-11-30',
+                    weeks: 0,
+                    weekdays: [0, 1, 2, 3, 4, 5, 6],
+                    noteId: 'reading-note',
+                    sections: ['', '', '', '', '', '', ''],
+                    activities: ['阅读'],
+                    pinned: false,
+                    archived: false,
+                },
                 records: [
                     ['2026-11-30', 5],
                     ['2026-12-13', 10],
@@ -5491,6 +5559,7 @@ test(
             {
                 title: '阅读',
                 unit: 'minutes',
+                activities: ['阅读'],
                 paused: true,
                 days: 3,
                 amount: 50,
@@ -5506,11 +5575,149 @@ test(
 )
 
 test(
+    'workbench previews and saves one approved check-in with the user summary',
+    { tag: ['@agent.assistant', '@agent.permission', '@habits'] },
+    async ({ page }) => {
+        await page.clock.setFixedTime(new Date(2026, 11, 14, 12))
+        const { permission, ask, call, result, finish, card } = await openWorkbenchTools(page)
+        await page.evaluate(() => {
+            Reflect.get(window, 'fixture').seedHabits({
+                habits: [
+                    {
+                        id: 'fitness-plan',
+                        title: '健身',
+                        period: 'week',
+                        unit: 'times',
+                        target: 3,
+                        paused: false,
+                        plan: {
+                            start: '2026-12-14',
+                            weeks: 0,
+                            weekdays: [0, 1, 2, 3, 4, 5, 6],
+                            noteId: 'fitness-note',
+                            sections: ['', '', '', '', '', '', ''],
+                            activities: ['力量训练'],
+                            pinned: false,
+                            archived: false,
+                        },
+                        records: [],
+                    },
+                ],
+            })
+        })
+        const args = {
+            title: '健身',
+            amount: 1,
+            activity: '力量训练',
+            reflection: '饮食：燕麦和鸡蛋。运动消耗：320 千卡。',
+        }
+        await selectWorkbenchMode(page, permission, 'read')
+        await ask('记录今天健身和饮食，运动消耗 320 千卡')
+        await call('read-only', 'check_in_habit', args, false)
+        expect(await result('read-only')).toEqual({ error: 'readOnly' })
+        await finish()
+
+        await selectWorkbenchMode(page, permission, 'auto')
+        await ask('帮我记今天的健身打卡')
+        await call('cancel-check-in', 'check_in_habit', args)
+        await expect(card.locator('pre')).toHaveText(args.reflection)
+        await expect(card).toContainText('2026-12-14')
+        expect(await page.evaluate(() => Reflect.get(window, 'fixture').habits.habits[0].records)).toEqual([])
+        await card.getByText('取消', { exact: true }).click()
+        expect(await result('cancel-check-in')).toEqual({ error: 'cancelled' })
+        await finish()
+
+        await ask('我今天吃了燕麦和鸡蛋，健身消耗 320 千卡，帮我打卡')
+        await page.evaluate(() => (Reflect.get(window, 'fixture').loseReceipt = 'habits'))
+        await call('check-in', 'check_in_habit', args)
+        await expect(card.locator('pre')).toHaveText(args.reflection)
+        await expect(card).toContainText('力量训练')
+        expect(await page.evaluate(() => Reflect.get(window, 'fixture').habits.habits[0].records)).toEqual([])
+        await card.getByText('确认', { exact: true }).click()
+        expect((await result('check-in')).items[0]).toMatchObject({ title: '健身', date: '2026-12-14', local: 'saved' })
+        expect(await page.evaluate(() => Reflect.get(window, 'fixture').habits.habits[0].records)).toEqual([
+            expect.objectContaining({
+                date: '2026-12-14',
+                amount: 1,
+                activity: '力量训练',
+                reflection: args.reflection,
+            }),
+        ])
+        await call('repeat', 'check_in_habit', args, false)
+        expect((await result('repeat')).error).toBe('alreadyHandled')
+        expect(await page.evaluate(() => Reflect.get(window, 'fixture').habits.habits[0].records)).toHaveLength(1)
+        await finish()
+    },
+)
+
+test(
+    'workbench refuses ambiguous and paused plans and records stated minutes',
+    { tag: ['@agent.assistant', '@habits'] },
+    async ({ page }) => {
+        await page.clock.setFixedTime(new Date(2026, 11, 14, 12))
+        const { ask, call, result, finish, card } = await openWorkbenchTools(page)
+        const plan = {
+            title: '跑步',
+            period: 'week',
+            unit: 'minutes',
+            target: 120,
+            paused: false,
+            plan: {
+                start: '2026-12-14',
+                weeks: 0,
+                weekdays: [0, 1, 2, 3, 4, 5, 6],
+                noteId: 'run-note',
+                sections: ['', '', '', '', '', '', ''],
+                activities: ['户外跑步'],
+                pinned: false,
+                archived: false,
+            },
+            records: [],
+        }
+        const args = { title: '跑步', amount: 35, activity: '户外跑步', reflection: '完成 35 分钟慢跑。' }
+        await ask('帮我记录跑步打卡')
+        await page.evaluate((value) => {
+            Reflect.get(window, 'fixture').seedHabits({
+                habits: [
+                    { ...value, id: 'one' },
+                    { ...value, id: 'two' },
+                ],
+            })
+        }, plan)
+        await call('ambiguous', 'check_in_habit', args, false)
+        expect(await result('ambiguous')).toEqual({ error: 'ambiguousHabit' })
+
+        await page.evaluate((value) => {
+            Reflect.get(window, 'fixture').seedHabits({ habits: [{ ...value, id: 'paused', paused: true }] })
+        }, plan)
+        await call('paused', 'check_in_habit', args, false)
+        expect(await result('paused')).toEqual({ error: 'habitUnavailable' })
+
+        await page.evaluate((value) => {
+            Reflect.get(window, 'fixture').seedHabits({ habits: [{ ...value, id: 'active' }] })
+        }, plan)
+        await call('minutes', 'check_in_habit', args, false)
+        await expect(card).toContainText('35 分钟')
+        await card.getByText('确认', { exact: true }).click()
+        expect((await result('minutes')).items[0].local).toBe('saved')
+        expect(await page.evaluate(() => Reflect.get(window, 'fixture').habits.habits[0].records)).toEqual([
+            expect.objectContaining({
+                date: '2026-12-14',
+                amount: 35,
+                activity: '户外跑步',
+                reflection: args.reflection,
+            }),
+        ])
+        await finish()
+    },
+)
+
+test(
     'workbench lists note titles across folders and pages without granting body access',
     { tag: ['@agent.assistant', '@agent.permission', '@notes.editor', '@notes.sync'] },
     async ({ page }) => {
         const { permission, ask, call, result, finish, card } = await openWorkbenchTools(page)
-        await permission.selectOption('read')
+        await selectWorkbenchMode(page, permission, 'read')
         await ask('查看所有笔记，给出文件夹和对应笔记的分类建议，不要修改')
         const list = async (id: string, offset: number) => {
             await call(id, 'list_notes', { offset }, false)
@@ -5582,7 +5789,7 @@ test(
     { tag: ['@agent.assistant', '@agent.permission', '@notes.editor', '@notes.sync'] },
     async ({ page }, info) => {
         const { permission, ask, call, result, finish, card } = await openWorkbenchTools(page)
-        await permission.selectOption('auto')
+        await selectWorkbenchMode(page, permission, 'auto')
         await ask('准备测试笔记')
         const markdown = '字'.repeat(7999) + '🧪末尾'
         await call('seed', 'create_note', { title: '验收日志', markdown }, false)
@@ -5604,7 +5811,7 @@ test(
             }
             data.drafts.push({ documentId: '草稿', markdown: 'secret' })
         })
-        await permission.selectOption('read')
+        await selectWorkbenchMode(page, permission, 'read')
         await ask('查找验收日志并读取正文')
         await call('inventory', 'list_notes', { offset: 0 }, false)
         expect(await result('inventory')).toEqual({
@@ -5654,7 +5861,7 @@ test(
     async ({ page }, info) => {
         await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'carbon'))
         const { permission, ask, call, result, finish, card } = await openWorkbenchTools(page)
-        await permission.selectOption('auto')
+        await selectWorkbenchMode(page, permission, 'auto')
         await ask('给开发日志追加记录')
         await call('seed', 'create_note', { title: '开发日志', markdown: '原文' }, false)
         const id = (await result('seed')).items[0].id

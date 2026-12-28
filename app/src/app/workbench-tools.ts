@@ -1,6 +1,6 @@
 import { reactive, watch, onScopeDispose } from 'vue'
 import type { WorkbenchTools, WorkItem, Review, ToolCall } from '../features/agent/workbench'
-import { prepareHabit, type HabitTools } from '../features/project-todos/habits/habit-tools'
+import { prepareHabit, prepareHabitCheckIn, type HabitTools } from '../features/project-todos/habits/habit-tools'
 import { habitStats } from '../features/project-todos/habits/habit-queries'
 import { createTodoQueries } from '../features/project-todos/todo-queries'
 import { prepareTodoActions } from '../features/project-todos/todo-actions'
@@ -15,6 +15,12 @@ import { calendarRows, prepareAlarm, prepareTaskReminder, reminderCatalog } from
 import type { useBookmarks } from '../features/workbench/use-bookmarks'
 import { bookmarkCatalog, prepareBookmark } from '../features/workbench/bookmark-tools'
 
+type PreparedToolPlan = {
+    items: WorkItem[]
+    projects: { value: string; label: string }[]
+    save: (item: WorkItem) => Promise<void>
+}
+
 function receipt({ id, title, date, projectId, kind, status, detail, remindersEnabled, habit }: WorkItem) {
     if (status === 'cancelled') return { local: status }
     if (kind === 'habit') {
@@ -22,6 +28,7 @@ function receipt({ id, title, date, projectId, kind, status, detail, remindersEn
         const partial = status !== 'saved' && habit?.note === 'saved'
         return { title, local: partial ? 'partial' : status, ...habit, remindersEnabled }
     }
+    if (kind === 'habitCheckIn') return { title, date, local: status }
     if (kind === 'bookmark') return { title, local: status }
     if (kind === 'alarm' || kind === 'taskReminder')
         return { title, date: date || undefined, schedule: detail, remindersEnabled, local: status }
@@ -33,6 +40,7 @@ function receipt({ id, title, date, projectId, kind, status, detail, remindersEn
 
 function signature(row: WorkItem) {
     if (row.kind === 'habit') return JSON.stringify([row.kind, row.title])
+    if (row.kind === 'habitCheckIn') return JSON.stringify([row.kind, row.id, row.date])
     if (row.kind === 'bookmark') return JSON.stringify([row.kind, row.detail])
     if (row.kind === 'alarm') return JSON.stringify([row.kind, row.title, row.detail])
     if (row.kind === 'taskReminder') return JSON.stringify([row.kind, row.id, row.date, row.detail])
@@ -86,6 +94,7 @@ export function workbenchTools({
             const space = workspace?.current.value
             if (!space || !workspace) return
             const valid = () => active() && space === workspace.current.value
+            const today = localDate()
             const queries = createTodoQueries(workspace, valid)
             const documents = createNoteTools(notes, valid)
             const allowedNotes = new Map<string, string | null>()
@@ -102,7 +111,7 @@ export function workbenchTools({
             function open(item: WorkItem) {
                 if (space !== workspace?.current.value) return
                 if (item.kind === 'note' || item.kind === 'append') openNote(item.id)
-                else if (item.kind === 'habit') openPlan(item.id)
+                else if (item.kind === 'habit' || item.kind === 'habitCheckIn') openPlan(item.id)
                 else if (item.kind === 'bookmark') openBookmarks()
                 else if (item.kind === 'alarm') reminders.commands.manage(item.id)
                 else openTask({ projectId: item.projectId, taskId: item.id })
@@ -153,11 +162,16 @@ export function workbenchTools({
                     },
                 }
             }
-            function prepare(call: ToolCall, canCommit: () => boolean) {
+            async function prepare(
+                call: ToolCall,
+                canCommit: () => boolean,
+            ): Promise<PreparedToolPlan | { error: string }> {
                 const { name, args } = call
                 switch (name) {
                     case 'create_habit':
                         return prepareHabit(habits, args, canCommit)
+                    case 'check_in_habit':
+                        return prepareHabitCheckIn(habits, args, canCommit, today)
                     case 'create_note':
                         return note(call, canCommit)
                     case 'append_note':
@@ -184,7 +198,7 @@ export function workbenchTools({
                 }
             }
             return {
-                grant: { lease: space.lease, mode, today: localDate(), time: clock(Date.now()) },
+                grant: { lease: space.lease, mode, today, time: clock(Date.now()) },
                 async call(call, review, claim) {
                     if (!valid()) return { error: 'revoked' }
                     const { name, args } = call
@@ -273,6 +287,7 @@ export function workbenchTools({
                     const expires = Date.now() + 60000
                     const canCommit = () => valid() && Date.now() < expires + 5000
                     const plan = await prepare(call, canCommit)
+                    if ('error' in plan) return plan
                     if (!valid()) return { error: 'revoked' }
                     const original = plan.items.map(signature)
                     if (original.some((id) => handled.has(id))) return { error: 'alreadyHandled' }
@@ -281,6 +296,7 @@ export function workbenchTools({
                         mode === 'ask' ||
                         name === 'append_note' ||
                         name === 'create_habit' ||
+                        name === 'check_in_habit' ||
                         plan.items.length > 1
                     const card = reactive<Review>({ items: plan.items, projects: plan.projects, open, duplicate })
                     const decision = review(card)
@@ -296,6 +312,7 @@ export function workbenchTools({
                     }
                     for (const item of card.items) if (item.included) handled.add(signature(item))
                     await claim(prompt)
+                    const save = plan.save
                     async function commit(row: WorkItem) {
                         if (!row.included || !canCommit()) {
                             row.status = 'cancelled'
@@ -303,7 +320,7 @@ export function workbenchTools({
                         }
                         row.status = 'saving'
                         try {
-                            await plan.save(row)
+                            await save(row)
                             track(row)
                         } catch {
                             row.status = 'uncertain'

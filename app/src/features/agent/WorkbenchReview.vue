@@ -39,6 +39,13 @@ const ready = computed(
                         >
                         <span>{{ row.detail }}</span>
                     </div>
+                    <div v-else-if="row.kind === 'habitCheckIn'" class="habit-summary">
+                        <span
+                            ><I.TargetIcon class="zj-icon" />{{ t('agent.tool.habitCheckIn') }} · {{ row.title }}</span
+                        >
+                        <span>{{ row.date }}</span>
+                        <span>{{ row.detail }}</span>
+                    </div>
                     <span v-else-if="!card.projects.length">{{ row.title }}</span>
                     <span v-else
                         >{{ row.title }} · {{ card.projects.find((p) => p.value === row.projectId)?.label }}</span

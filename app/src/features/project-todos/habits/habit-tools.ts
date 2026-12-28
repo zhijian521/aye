@@ -175,3 +175,133 @@ export function prepareHabit(tools: HabitTools, args: Record<string, unknown>, a
         },
     }
 }
+
+export async function prepareHabitCheckIn(
+    tools: HabitTools,
+    args: Record<string, unknown>,
+    allowed: () => boolean,
+    today: string,
+) {
+    const title = args.title
+    const amount = args.amount
+    const activity = args.activity
+    const reflection = args.reflection
+    if (
+        Object.keys(args).length !== 4 ||
+        typeof title !== 'string' ||
+        !title.trim() ||
+        title.length > 80 ||
+        typeof amount !== 'number' ||
+        !Number.isSafeInteger(amount) ||
+        amount < 1 ||
+        amount > 1440 ||
+        (activity !== null && (typeof activity !== 'string' || !activity.trim() || activity.length > 20)) ||
+        typeof reflection !== 'string' ||
+        !reflection.trim() ||
+        reflection.length > 1000
+    )
+        throw new Error()
+    const session = tools.sync.session.value
+    const valid = () => allowed() && session === tools.sync.session.value
+    const query = title.trim().toLowerCase()
+    const snapshot = await tools.sync.snapshot()
+    if (!valid()) return { error: 'revoked' as const }
+    const exact = snapshot.filter((habit) => habit.title.trim().toLowerCase() === query)
+    const matches = exact.length ? exact : snapshot.filter((habit) => habit.title.toLowerCase().includes(query))
+    if (!matches.length) return { error: 'habitNotFound' as const }
+    if (matches.length !== 1) return { error: 'ambiguousHabit' as const }
+    const habit = matches[0]
+    if (habit.paused || habit.plan.archived) return { error: 'habitUnavailable' as const }
+    if ((habit.unit === 'times' && amount !== 1) || (activity !== null && !habit.plan.activities?.includes(activity)))
+        throw new Error()
+
+    const operation = crypto.randomUUID()
+    const detail = [
+        t('agent.tool.habitCheckInAmount', {
+            amount,
+            unit: t(habit.unit === 'times' ? 'agent.tool.habitUnit.times' : 'agent.tool.habitUnit.minutes'),
+        }),
+        activity ? t('agent.tool.habitCheckInActivity', { activity }) : '',
+    ]
+        .filter(Boolean)
+        .join(' · ')
+    const item: WorkItem = {
+        kind: 'habitCheckIn',
+        id: habit.id,
+        operation,
+        title: habit.title,
+        date: today,
+        projectId: '',
+        detail,
+        markdown: reflection,
+        included: true,
+        status: 'preview',
+    }
+    const sameRecord = (record: (typeof habit.records)[number]) =>
+        record.date === today &&
+        record.amount === amount &&
+        record.activity === (activity || undefined) &&
+        record.reflection === (reflection || undefined)
+    return {
+        items: [item],
+        projects: [],
+        async save(row: WorkItem) {
+            if (!valid()) {
+                row.status = 'cancelled'
+                return
+            }
+            try {
+                const current = await tools.sync.snapshot()
+                if (!valid()) {
+                    row.status = 'cancelled'
+                    return
+                }
+                const latest = current.find((entry) => entry.id === habit.id)
+                if (
+                    !latest ||
+                    latest.title !== habit.title ||
+                    latest.unit !== habit.unit ||
+                    latest.paused ||
+                    latest.plan.archived ||
+                    (activity !== null && !latest.plan.activities?.includes(activity))
+                ) {
+                    row.status = 'conflict'
+                    return
+                }
+                const saved = latest.records.find((record) => record.id === operation)
+                if (saved) {
+                    row.status = sameRecord(saved) ? 'saved' : 'conflict'
+                    return
+                }
+                const result = await tools.sync.change(
+                    {
+                        type: 'record',
+                        id: habit.id,
+                        recordId: operation,
+                        date: today,
+                        amount,
+                        activity: activity || undefined,
+                        reflection,
+                        expected: { title: habit.title, unit: habit.unit },
+                    },
+                    valid,
+                )
+                row.status = result.conflict ? 'conflict' : 'saved'
+            } catch {
+                if (!valid()) {
+                    row.status = 'uncertain'
+                    return
+                }
+                try {
+                    const current = await tools.sync.snapshot()
+                    const saved = current
+                        .find((entry) => entry.id === habit.id)
+                        ?.records.find((record) => record.id === operation)
+                    row.status = saved ? (sameRecord(saved) ? 'saved' : 'conflict') : 'failed'
+                } catch {
+                    row.status = 'uncertain'
+                }
+            }
+        },
+    }
+}

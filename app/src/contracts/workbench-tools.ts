@@ -34,6 +34,7 @@ export type WorkItem = {
         | 'append'
         | 'bookmark'
         | 'habit'
+        | 'habitCheckIn'
         | 'alarm'
         | 'taskReminder'
     id: string

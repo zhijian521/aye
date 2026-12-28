@@ -14,10 +14,10 @@ Windows 桌面版默认进入「对话」。对话、工作台和工程开发共
 
 ### 工作台工具
 
-每轮为 OpenCode 创建独立的回环 MCP 服务，由 Rust 校验本轮身份、工作区租约与权限，通过主窗口消息通道请求具体操作。只读开放 projects、today、range、list_tasks、calendar、list_reminders、list_bookmarks、habit_stats、list_notes、search_notes 和 read_note，写入开放 create_tasks、complete_task、reschedule_task、set_task_reminder、create_alarm、create_bookmark、create_habit、create_note 和 append_note。请求批准为默认值，自动执行也要确认批量操作。单次批量上限 10 条。关窗、撤销、过期或切换账号不得继续批准。工程通过用户主动转交回答进入独立工作台草稿，工程模型不会获得工作台工具。禁止提供任意 SQL、执行脚本、删除或覆盖正文工具。
+每轮为 OpenCode 创建独立的回环 MCP 服务，由 Rust 校验本轮身份、工作区租约与权限，通过主窗口消息通道请求具体操作。只读开放 projects、today、range、list_tasks、calendar、list_reminders、list_bookmarks、habit_stats、list_notes、search_notes 和 read_note，写入开放 create_tasks、complete_task、reschedule_task、set_task_reminder、create_alarm、create_bookmark、create_habit、check_in_habit、create_note 和 append_note。请求批准为默认值，自动执行也要确认批量操作。工作台权限按钮与工程开发使用一致的圆角菜单样式，并保留可访问名称、键盘操作和完整选项。单次批量上限 10 条。关窗、撤销、过期或切换账号不得继续批准。工程通过用户主动转交回答进入独立工作台草稿，工程模型不会获得工作台工具。禁止提供任意 SQL、执行脚本、删除或覆盖正文工具。
 
 - [待办与日历](todos.md#工作台只读查询)、[闹钟](reminders.md)和[书签](bookmarks.md)目录按 offset 从 0 查询，按 nextOffset 翻页。数据变化时重新查询，未读完须说明范围。只要求建议时不执行写入。用户明确指定网址或时间后才创建，按本机时间展示审批与保存结果。
-- [习惯统计](habits.md#工作台统计)只读查询指定日期范围和当前周期进度，不返回打卡明细、同步记录或内部标识符。明确要求新建习惯时使用 `create_habit`，一次预览并确认目标、排期、活动、配套笔记与可选提醒，自动执行模式也要确认。不会额外创建待办、独立闹钟或第二篇笔记。只读模式不提供创建工具。
+- [习惯统计](habits.md#工作台统计)只读查询指定日期范围和当前周期进度，不返回打卡明细、同步记录或内部标识符。明确要求新建习惯时使用 `create_habit`，一次预览并确认目标、排期、活动、配套笔记与可选提醒，自动执行模式也要确认。明确要求今天打卡时，先按计划标题唯一匹配一个可打卡计划，再用 `check_in_habit` 预览并确认本次数量、活动和感想；次数计划记录 1 次，分钟计划只记录用户提供的时长。感想可整理用户明确提供的饮食与运动信息，不推算未提供的营养或热量数值。打卡只写入习惯记录，不另建笔记。无匹配、重名、暂停或归档时先向用户说明并澄清。不会额外创建待办或独立闹钟。只读模式不提供创建或打卡工具。
 - 用户明确要求盘点或给笔记分类时，用 `list_notes` 从偏移 0 开始按 `nextOffset` 取完可见目录。只基于标题和现有文件夹建议分类，含糊的标题放到待确认。只要建议时不读正文、不写入。未取完时说明覆盖范围。
 - [普通笔记](notes.md#工作台笔记)按标题搜索仍用 `search_notes`，每次最多返回 10 项。只读与请求批准模式均需确认后才向供应商提供指定正文，自动执行按需直接读取。每轮重新搜索，追加只展示新增内容，始终需要确认。加密、已删除、有草稿或版本变化的笔记不提供正文或追加。
 - [组合层](../../app/src/app/workbench-tools.ts)在当前空间可用时注入工具。今日安排、新增待办、记笔记、创建习惯只预填提示词。工程转交只提取回答，保留现有草稿并回到请求批准，附件冲突或超长会提示。

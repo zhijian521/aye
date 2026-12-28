@@ -35,6 +35,19 @@ const toolMode = computed({
     get: () => wb?.modes.get(state.current) ?? 'ask',
     set: (next: 'read' | 'ask' | 'auto') => wb?.modes.set(state.current, next),
 })
+const toolModeMenu = useTemplateRef('toolModeMenu')
+const toolModeOptions = computed(() => [
+    { id: 'read', label: t('agent.tool.read'), checked: toolMode.value === 'read' },
+    { id: 'ask', label: t('agent.permission.ask'), checked: toolMode.value === 'ask' },
+    { id: 'auto', label: t('agent.tool.auto'), checked: toolMode.value === 'auto' },
+])
+const toolModeLabel = computed(() => toolModeOptions.value.find((option) => option.id === toolMode.value)?.label ?? '')
+function openToolModeMenu(event: MouseEvent) {
+    void toolModeMenu.value?.show(event, 'workbench-mode', toolModeOptions.value)
+}
+function chooseToolMode(_id: string, action: string) {
+    if (action === 'read' || action === 'ask' || action === 'auto') toolMode.value = action
+}
 const background = computed(() => [...state.running.keys()].filter((id) => id !== state.current))
 const replyMenu = useTemplateRef('replyMenu')
 const copied = ref('')
@@ -391,18 +404,25 @@ function resumeFollow() {
                     >
                         <ZhijianIcons.PlusIcon class="zj-icon" aria-hidden="true" />
                     </Button>
-                    <select
-                        v-if="wb?.available()"
-                        v-model="toolMode"
-                        class="tool-mode"
-                        :aria-label="t('agent.tool.permission')"
-                        :title="t('agent.tool.hint')"
-                        :disabled="receiving || selected?.archived"
-                    >
-                        <option value="read">{{ t('agent.tool.read') }}</option>
-                        <option value="ask">{{ t('agent.permission.ask') }}</option>
-                        <option value="auto">{{ t('agent.tool.auto') }}</option>
-                    </select>
+                    <div v-if="wb?.available()" class="tool-mode-field">
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            class="tool-mode"
+                            :class="{ automatic: toolMode === 'auto' }"
+                            :aria-label="t('agent.tool.permission') + ' · ' + toolModeLabel"
+                            :title="t('agent.tool.hint')"
+                            aria-haspopup="menu"
+                            :aria-expanded="toolModeMenu?.opened ?? false"
+                            :disabled="receiving || selected?.archived"
+                            @click="openToolModeMenu"
+                        >
+                            <ZhijianIcons.ShieldCheckIcon class="zj-icon" aria-hidden="true" />
+                            {{ toolModeLabel }}
+                            <ZhijianIcons.ChevronDownIcon class="zj-icon" aria-hidden="true" />
+                        </Button>
+                        <SessionContextMenu ref="toolModeMenu" @choose="chooseToolMode" />
+                    </div>
                 </template>
                 <template v-if="hasServices" #options>
                     <ComposerChoices
@@ -433,18 +453,23 @@ function resumeFollow() {
 </template>
 
 <style scoped>
-.tool-mode {
-    border: none;
-    background: transparent;
-    color: var(--zj-muted);
-    font: inherit;
-    font-size: var(--zj-text-control);
-    max-inline-size: 145px;
-    cursor: pointer;
+.tool-mode-field {
+    flex: none;
+    min-inline-size: 0;
 }
-.tool-mode option {
-    color: var(--zj-ink);
-    background: var(--zj-panel-background);
+.tool-mode {
+    flex: none;
+    gap: 5px;
+    border-radius: 99px;
+    padding-inline: 7px;
+    font-size: var(--zj-text-caption);
+}
+.tool-mode.automatic {
+    color: var(--zj-status-warning-ink);
+}
+.tool-mode .zj-icon {
+    inline-size: 14px;
+    block-size: 14px;
 }
 .agent-chat {
     overflow-wrap: anywhere;

@@ -123,7 +123,16 @@ export type HabitChange =
     | { type: 'create'; goal: HabitGoal; id?: string; uniqueTitle?: boolean }
     | { type: 'edit'; id: string; goal: HabitGoal; baseline: HabitGoal }
     | { type: 'delete'; id: string }
-    | { type: 'record'; id: string; amount: number; activity?: string; reflection?: string }
+    | {
+          type: 'record'
+          id: string
+          recordId?: string
+          date?: string
+          amount: number
+          activity?: string
+          reflection?: string
+          expected?: { title: string; unit: Habit['unit'] }
+      }
     | { type: 'remove-record'; id: string; recordId: string }
 
 const editableFields = ['title', 'target', 'paused'] as const
@@ -177,6 +186,11 @@ export function changeHabit(change: HabitChange, owner?: string, allowed?: () =>
                 Object.assign(existing, merged)
             } else if (change.type === 'record') {
                 if (existing.paused || existing.plan?.archived) throw new Error(t('habits.pausedRecord'))
+                if (
+                    change.expected &&
+                    (existing.title !== change.expected.title || existing.unit !== change.expected.unit)
+                )
+                    return { habits, version: copy.version, conflict: t('habits.conflictingEdit') }
                 const max = existing.unit === 'times' ? 1 : 1440
                 if (!Number.isSafeInteger(change.amount) || change.amount < 1 || change.amount > max)
                     throw new Error(t('habits.invalidAmount', { max }))
@@ -185,9 +199,11 @@ export function changeHabit(change: HabitChange, owner?: string, allowed?: () =>
                     throw new Error(t('habits.invalidReflection'))
                 if (activity !== undefined && !existing.plan.activities?.includes(activity))
                     throw new Error(t('habits.conflictingEdit'))
+                const recordId = change.recordId ?? createProjectTodoId()
+                if (existing.records.some((record) => record.id === recordId)) return { habits, version: copy.version }
                 existing.records.unshift({
-                    id: createProjectTodoId(),
-                    date: localDate(),
+                    id: recordId,
+                    date: change.date ?? localDate(),
                     amount: change.amount,
                     ...(activity ? { activity } : {}),
                     ...(reflection ? { reflection } : {}),

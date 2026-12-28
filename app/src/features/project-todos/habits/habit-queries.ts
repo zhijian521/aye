@@ -37,6 +37,7 @@ export async function habitStats(workspace: Workspace, valid: () => boolean, arg
         return {
             title,
             unit,
+            activities: habit.plan.activities ?? [],
             paused,
             days: new Set(range.map((r) => r.date)).size,
             amount: range.reduce((sum, r) => sum + r.amount, 0),

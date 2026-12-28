@@ -927,6 +927,7 @@ test(
         }
         await page.setViewportSize({ width: 1280, height: 900 })
         await button('展开侧栏').click()
+        await expect(button('收起侧栏')).toHaveAttribute('aria-expanded', 'true')
         await page.evaluate(() => localStorage.setItem('aye.settings.theme', 'nacre'))
         await page.reload()
         await button('习惯计划').click()

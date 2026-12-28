@@ -568,7 +568,7 @@ test('workbench pages select their direct browser consumers', () => {
         ['app/src/features/account/admin/admin-api.ts', ['admin']],
         ['app/src/features/account/ServiceSettings.vue', ['account', 'settings']],
         ['app/src/features/settings/SettingsPage.vue', ['settings']],
-        ['app/src/features/settings/search-preferences.ts', ['home', 'settings']],
+        ['app/src/features/settings/SearchEngineSettings.vue', ['home', 'settings']],
         ['app/src/features/settings/LanguageSettings.vue', ['localization', 'settings']],
         ['app/src/features/components/catalog.ts', ['components']],
         [
@@ -954,6 +954,17 @@ test('direct scenario selection, consumers and the parent suite stay reachable',
     }
     assert.equal(selectChecks(['app/src/desktop/reminders.ts']).windows, true)
     assert.equal(selectChecks(['app/src/contracts/reminders.ts']).server, true)
+    for (const path of [
+        'app/src/contracts/home-shortcuts.ts',
+        'server/src/modules/home-shortcuts/routes.ts',
+        'server/migrations/021_workbench_preferences.sql',
+    ]) {
+        const plan = selectChecks([path])
+        assert.deepEqual(plan.web, ['account.sync', 'home.shortcuts.sync'])
+        assert.equal(plan.server, true)
+        assert.equal(plan.windows, true)
+        assert.equal(plan.level, 'L4')
+    }
     assert.deepEqual(selectChecks(['app/src/features/fantasy-assistant/tools/alarms.ts']).web, [
         'fantasy.alarm',
         'fantasy.backup',

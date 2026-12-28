@@ -311,6 +311,10 @@ const rules = [
     [/^app\/src\/contracts\/notes\.ts$/, ['web:notes', 'web:home-notes', 'server', 'logic:notes.tree']],
     [/^app\/src\/contracts\/bookmarks\.ts$/, ['web:bookmarks', 'server']],
     [
+        /^app\/src\/contracts\/home-shortcuts\.ts$|^server\/src\/modules\/home-shortcuts\/|^server\/migrations\/021_workbench_preferences\.sql$/,
+        ['web:home.shortcuts.sync', 'web:account.sync', 'server', 'windows'],
+    ],
+    [
         /^app\/src\/(?:contracts|desktop)\/agent-(?:chat|engine|projects|provider|memory|extensions)\.ts$/,
         ['web:agent', 'windows'],
     ],

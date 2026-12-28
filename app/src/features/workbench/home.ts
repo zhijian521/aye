@@ -2,7 +2,9 @@ import { computed, shallowReactive, watch, type Ref } from 'vue'
 import type { NoteExcerpt, NotesEntry } from '../../contracts/notes'
 import type { TodoProject } from '../../contracts/project-todos'
 
-export type Engine = 'google' | 'bing' | 'duckduckgo'
+import type { SearchEngine } from '../../contracts/home-shortcuts'
+
+export type Engine = SearchEngine
 export type HomeTask = { projectId: string; taskId: string }
 
 export interface HomeLauncher {
@@ -54,28 +56,4 @@ export function useRecentNotes(
         { immediate: true },
     )
     return { recent, excerpts }
-}
-
-export const shortcutLimit = 8
-const shortcutKey = 'aye.home.shortcuts'
-
-export function readShortcuts(allowed: string[], defaults = allowed.slice(0, shortcutLimit)) {
-    try {
-        const ids: unknown = JSON.parse(localStorage.getItem(shortcutKey) ?? 'null')
-        if (Array.isArray(ids)) {
-            const valid = [...new Set(ids.filter((id): id is string => allowed.includes(id)))]
-            if (valid.length) return valid.slice(0, shortcutLimit)
-        }
-    } catch {
-        /* Keep defaults when device preferences are unavailable. */
-    }
-    return defaults.slice(0, shortcutLimit)
-}
-
-export function saveShortcuts(ids: string[]) {
-    try {
-        localStorage.setItem(shortcutKey, JSON.stringify(ids))
-    } catch {
-        /* Session only. */
-    }
 }

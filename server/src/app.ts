@@ -12,6 +12,7 @@ import { registerActivity } from './platform/activity.js'
 import { adminRoutes } from './modules/admin/routes.js'
 import { agentProviderRoutes } from './modules/agent-providers/routes.js'
 import { bookmarkRoutes } from './modules/bookmarks/routes.js'
+import { homeShortcutRoutes } from './modules/home-shortcuts/routes.js'
 import { reminderRoutes } from './modules/reminders/routes.js'
 import { fantasyRoutes } from './modules/fantasy/routes.js'
 import { habitRoutes } from './modules/habits/routes.js'
@@ -82,6 +83,7 @@ export async function buildApp(
     await app.register(noteRoutes, options)
     await app.register(noteRecoveryRoutes, { ...options, master: config.noteRecoveryKey })
     await app.register(bookmarkRoutes, { ...options, bookmarkDnsOverHttps: config.bookmarkDnsOverHttps })
+    await app.register(homeShortcutRoutes, options)
     await app.register(agentProviderRoutes, options)
     await app.register(adminRoutes, {
         ...options,

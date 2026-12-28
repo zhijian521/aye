@@ -62,8 +62,6 @@ const desktop = isDesktopRuntime()
 const maximized = ref(false)
 const narrowWindow = window.matchMedia('(width < 1180px)')
 const floatingOnly = ref(desktop && narrowWindow.matches)
-const prefersSidebar = ref(true)
-const sidebarOpen = computed(() => prefersSidebar.value && !floatingOnly.value)
 const frame = useTemplateRef('frame')
 const shell = useTemplateRef('shell')
 const workspacePage = useTemplateRef<HTMLElement>('workspacePage')
@@ -144,8 +142,8 @@ async function openProfile() {
         loginOpen.value = true
         return
     }
-    if (!floatingOnly.value) prefersSidebar.value = true
     activatePage('settings', accountSettingsId)
+    revealSidebar()
     await nextTick()
     workspacePage.value?.focus({ preventScroll: true })
 }
@@ -185,7 +183,8 @@ const {
     notesSync,
     notesSyncOpen,
     homeSync,
-    bookmarkSync,
+    workbenchSync,
+    shortcutSettings,
     gameReminders,
 } = createWorkspacePages({
     desktop,
@@ -261,11 +260,15 @@ const {
                                   },
                                   {
                                       key: 'bookmarks',
-                                      error: bookmarkSync.value.error,
-                                      conflict: !!bookmarkSync.value.conflicts,
-                                      time: bookmarkSync.value.lastSynced,
-                                      syncing: bookmarkSync.value.syncing,
-                                      retry: bookmarkSync.value.retry,
+                                      error: workbenchSync.value.error,
+                                      conflict: !!workbenchSync.value.conflict,
+                                      conflictMessage: workbenchSync.value.conflict,
+                                      time: workbenchSync.value.lastSynced,
+                                      syncing: workbenchSync.value.syncing,
+                                      review: workbenchSync.value.conflict ? () => navigate('home', 'home') : undefined,
+                                      reviewLabel: t('home.shortcutReview'),
+                                      reviewDialog: false,
+                                      retry: workbenchSync.value.retry,
                                   },
                               ],
                           })
@@ -280,11 +283,29 @@ const {
                               sync: projectSync,
                               habits: habitSync,
                               notes: notesSync,
-                              bookmarks: bookmarkSync.value,
+                              workbench: workbenchSync.value,
                               onOpenNotesConflict: openNotesConflict,
                           }),
             },
         ),
+})
+const sidebarRevealed = ref(false)
+const sidebarOpen = computed(() => (sidebarRevealed.value || shortcutSettings.sidebarOpen.value) && !floatingOnly.value)
+watch([page, floatingOnly], () => (sidebarRevealed.value = false), { flush: 'sync' })
+function revealSidebar() {
+    if (!floatingOnly.value) sidebarRevealed.value = true
+}
+function toggleSidebar() {
+    const open = !sidebarOpen.value
+    sidebarRevealed.value = false
+    void shortcutSettings.savePreference({ sidebarOpen: open })
+}
+watch(sidebarOpen, (open) => {
+    const focused = document.activeElement
+    if (!open && focused?.closest('.shell-sidebar')) void nextTick(focusNavigation)
+})
+watch(shortcutSettings.preferenceError, (error) => {
+    if (error) announcementMessages.show(error, { duration: 30000 })
 })
 provide(reminderKey, reminders.commands)
 const alarmMessages = reminderNotices(reminders, desktop, petActions?.enabled)
@@ -432,7 +453,6 @@ function activatePage(id: keyof typeof pages, childId?: string) {
 
 function navigate(id: string, childId?: string) {
     if (!isPageId(id)) return
-    if (!floatingOnly.value) prefersSidebar.value = true
     activatePage(id, childId)
 }
 
@@ -450,6 +470,7 @@ function activateBrand() {
     if (++brandActivations !== 5) return
     resetBrandActivations()
     navigate('components')
+    revealSidebar()
 }
 
 function preventBrandKeyRepeat(event: KeyboardEvent) {
@@ -483,8 +504,8 @@ function openNotesConflict() {
 
 async function openProjectSyncSettings() {
     if (!account.user.value) return
-    if (!floatingOnly.value) prefersSidebar.value = true
     activatePage('settings', accountSettingsId)
+    revealSidebar()
     await nextTick()
     const section = document.getElementById(accountSyncId)
     section?.scrollIntoView({ block: 'start' })
@@ -678,7 +699,8 @@ onUnmounted(() => {
                         :expanded="sidebarOpen"
                         :expand-label="t('shell.expandSidebar')"
                         :collapse-label="t('shell.collapseSidebar')"
-                        @toggle="prefersSidebar = !prefersSidebar"
+                        :disabled="!shortcutSettings.ready.value"
+                        @toggle="toggleSidebar"
                     />
                     <WorkspaceProfileEntry
                         v-if="!sidebarOpen"

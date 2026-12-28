@@ -2776,6 +2776,7 @@ test(
                 ? route.fulfill({ json: { revision: 0, entries: [] } })
                 : route.fulfill({ status: 503, json: { error: '笔记服务暂时不可用' } })
         })
+        await page.route('**/api/v1/home-shortcuts', (route) => route.fulfill({ json: { revision: 0, ids: null } }))
         await page.route('**/api/v1/bookmarks', (route) => {
             bookmarksReads++
             return route.fulfill({ json: { bookmarks: [] } })
@@ -2923,7 +2924,7 @@ for (const outcome of ['rate limited', 'non-JSON rate limit', 'verification rate
 }
 
 test(
-    'desktop sign-in enables all six sync modules and automatic local backup by default while preserving opt-outs',
+    'desktop sign-in enables every sync module and automatic local backup by default while preserving opt-outs',
     { tag: ['@account', '@settings', '@bookmarks', '@todos.sync', '@account.sync'] },
     async ({ page }) => {
         await page.setViewportSize(minimumViewport)
@@ -2960,6 +2961,7 @@ test(
                     if (req.operation === 'readNotesCatalog') return { status: 200, data: { revision: 0, entries: [] } }
                     if (req.operation === 'readBookmarks') return { status: 200, data: { bookmarks: [] } }
                     if (req.operation === 'readReminders') return { status: 200, data: { revision: 0, rules: [] } }
+                    if (req.operation === 'readHomeShortcuts') return { status: 200, data: { revision: 0, ids: null } }
                     if (req.operation === 'exchangeFantasy')
                         return { status: 200, data: { status: 'ready', through: 0, groups: [] } }
                     if (req.operation === 'watchFantasy') return new Promise(() => {})
@@ -3073,6 +3075,7 @@ test(
                 expect.arrayContaining([
                     'login',
                     'readBookmarks',
+                    'readHomeShortcuts',
                     'readNotesCatalog',
                     'readHabitChanges',
                     'exchangeTodos',
@@ -3108,6 +3111,13 @@ test(
         await expect(syncOptions).toBeFocused()
         await expect(todoSwitch).toBeChecked()
         await expect(todoSwitch).toBeDisabled()
+        const workbenchSwitch = sync.getByRole('switch', { name: '工作台', exact: true })
+        await expect(workbenchSwitch).toBeChecked()
+        await expect(workbenchSwitch).toBeDisabled()
+        await expect(sync.getByRole('switch', { name: '快捷入口', exact: true })).toHaveCount(0)
+        await expect(sync.getByRole('switch', { name: '书签', exact: true })).toHaveCount(0)
+        await expect(sync.getByText('书签、搜索引擎、快捷入口和导航状态')).toBeVisible()
+        await expect(sync.getByText('若要同步单独设置的待办提醒日期', { exact: false })).toHaveCount(0)
         await expect(sync.getByRole('button', { name: '立即核对' })).toBeDisabled()
         const recent = sync.getByRole('radio', { name: '近三个月' })
         await expect(recent).toBeEnabled()
@@ -3158,7 +3168,7 @@ test(
         await expect(openExport).toBeFocused()
         expect(exports).toEqual([{ modules: ['bookmarks'], drafts: false }])
         await expect(todoSwitch).toBeChecked()
-        for (const name of ['书签', '习惯与打卡', '笔记', '闹钟提醒', '梦幻助手']) {
+        for (const name of ['工作台', '习惯与打卡', '笔记', '闹钟提醒', '梦幻助手']) {
             await expect(sync.getByRole('switch', { name, exact: true })).toBeChecked()
         }
         expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 2)).toBe(true)
@@ -3207,6 +3217,7 @@ test(
                 [
                     'login',
                     'readBookmarks',
+                    'readHomeShortcuts',
                     'readNotesCatalog',
                     'readReminders',
                     'readHabitChanges',
@@ -3222,6 +3233,8 @@ test(
         const notes = sync.getByRole('switch', { name: '笔记', exact: true })
         await notes.press('Space')
         await expect(notes).not.toBeChecked()
+        await workbenchSwitch.press('Space')
+        await expect(workbenchSwitch).not.toBeChecked()
         await sync.getByRole('button', { name: '暂停同步' }).click()
         await expect.poll(() => settings.paused).toBe(true)
         await panel.getByRole('button', { name: '返回本机空间' }).click()
@@ -3233,8 +3246,13 @@ test(
         await expect(notes).not.toBeChecked()
         expect(calls.slice(start)).toEqual([])
         await sync.getByRole('button', { name: '恢复同步' }).click()
+        await expect(sync.getByText('已开启 4/6 项')).toBeVisible()
+        expect(calls.slice(start)).not.toContain('readBookmarks')
+        expect(calls.slice(start)).not.toContain('readHomeShortcuts')
+        await workbenchSwitch.press('Space')
         await expect(sync.getByText('已开启 5/6 项')).toBeVisible()
         await expect.poll(() => calls.slice(start)).toContain('readBookmarks')
+        await expect.poll(() => calls.slice(start)).toContain('readHomeShortcuts')
         expect(calls.slice(start)).not.toContain('readNotesCatalog')
     },
 )

@@ -5,6 +5,7 @@ import { computed, inject, nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import { openWebLink } from './useQuickComposer'
 import type { Bookmark, BookmarkChange } from '../../contracts/bookmarks'
+import { shortcutLimit } from '../../contracts/home-shortcuts'
 import type { NoteExcerpt, NotesEntry } from '../../contracts/notes'
 import type { ProjectTask } from '../../contracts/project-todos'
 import { activeLocale, t } from '../../localization'
@@ -27,7 +28,8 @@ import BookmarkCard from './BookmarkCard.vue'
 import QuickComposer from './QuickComposer.vue'
 import HomeTileList from './HomeTileList.vue'
 import RecentNotes from './RecentNotes.vue'
-import { readShortcuts, saveShortcuts, shortcutLimit, type Engine, type HomeLauncher } from './home'
+import type { Engine, HomeLauncher } from './home'
+import type { HomeShortcutSettings } from './home-shortcuts'
 
 const composer = useTemplateRef<InstanceType<typeof QuickComposer>>('composer')
 defineExpose({ focus: () => composer.value?.focus(), focusLocal: () => composer.value?.focusLocal() })
@@ -35,6 +37,7 @@ defineExpose({ focus: () => composer.value?.focus(), focusLocal: () => composer.
 const props = defineProps<{
     destinations: readonly ShortcutItem[]
     shortcutGroups: readonly { id: string; label: string; items: readonly ShortcutItem[] }[]
+    shortcutSettings: HomeShortcutSettings
     displayName?: string
     launcher: HomeLauncher
     recent: readonly NotesEntry[]
@@ -75,30 +78,78 @@ const groups = computed(() => [
     ...props.shortcutGroups,
 ])
 const available = computed(() => groups.value.flatMap((group) => group.items))
-// 默认只放「常用」里的操作入口，页面入口由用户按需添加。
-const shortcutIds = ref(
-    readShortcuts(
-        available.value.map((item) => item.id),
-        props.destinations.map((item) => item.id),
-    ),
-)
-const shortcuts = computed(() => shortcutIds.value.flatMap((id) => available.value.filter((item) => item.id === id)))
+const availableIds = computed(() => new Set(available.value.map((item) => item.id)))
+const shortcutSettings = props.shortcutSettings
+const shortcuts = computed(() => {
+    const visible = shortcutSettings.ids.value?.flatMap((id) => available.value.filter((item) => item.id === id))
+    return visible?.length ? visible : props.destinations.slice(0, shortcutLimit)
+})
+const legacySelection = computed(() => shortcutSettings.legacy?.filter((id) => availableIds.value.has(id)))
 const editing = ref(false)
+const savingShortcuts = ref(false)
+const shortcutEditButton = useTemplateRef<InstanceType<typeof IconButton>>('shortcutEditButton')
 const selection = ref<string[]>([])
-function applyShortcuts(ids: string[]) {
-    shortcutIds.value = ids
-    saveShortcuts(ids)
+const shortcutSaveError = ref('')
+let selectionBase: string[] = []
+
+function preserveHiddenShortcuts(ids: string[], base: string[]) {
+    const hidden = new Set(base.filter((id) => !availableIds.value.has(id)).slice(0, shortcutLimit - ids.length))
+    const remaining = ids.slice()
+    const ordered = base.flatMap((id) => {
+        if (hidden.has(id)) return [id]
+        return availableIds.value.has(id) ? remaining.splice(0, 1) : []
+    })
+    return [...ordered, ...remaining]
 }
-function reorderShortcut(id: string, beforeId: string | null) {
-    const ids = shortcutIds.value.filter((value) => value !== id)
+
+async function applyShortcuts(ids: string[], base: string[]) {
+    if (savingShortcuts.value) return false
+    const scope = shortcutSettings.scope.value
+    savingShortcuts.value = true
+    shortcutSaveError.value = ''
+    try {
+        await shortcutSettings.save(preserveHiddenShortcuts(ids, base))
+        return scope === shortcutSettings.scope.value
+    } catch {
+        if (scope === shortcutSettings.scope.value) shortcutSaveError.value = t('home.shortcutSaveFailed')
+        return false
+    } finally {
+        savingShortcuts.value = false
+    }
+}
+
+async function reorderShortcut(id: string, beforeId: string | null) {
+    const current = shortcuts.value.map((item) => item.id)
+    const ids = current.filter((value) => value !== id)
     const index = beforeId === null ? ids.length : ids.indexOf(beforeId)
-    if (index < 0 || ids.length === shortcutIds.value.length) return
+    if (index < 0 || ids.length === current.length) return
     ids.splice(index, 0, id)
-    applyShortcuts(ids)
+    await applyShortcuts(ids, shortcutSettings.ids.value ?? [])
 }
-function confirmShortcuts() {
-    applyShortcuts([...selection.value])
-    editing.value = false
+
+async function confirmShortcuts() {
+    if (await applyShortcuts(selection.value, selectionBase)) editing.value = false
+}
+
+function loadLegacyShortcuts() {
+    selectionBase = shortcutSettings.legacy ?? []
+    selection.value = [...(legacySelection.value ?? [])]
+}
+
+async function resolveShortcutConflict(choice: 'cloud' | 'local') {
+    const trigger = document.activeElement
+    const scope = shortcutSettings.scope.value
+    await shortcutSettings.sync(choice)
+    await nextTick()
+    if (
+        scope === shortcutSettings.scope.value &&
+        trigger instanceof HTMLElement &&
+        !trigger.isConnected &&
+        document.activeElement === document.body
+    ) {
+        const button = shortcutEditButton.value?.$el
+        if (button instanceof HTMLElement) button.focus()
+    }
 }
 const reminders = inject(reminderKey, undefined)
 const upcoming = computed(() => reminders?.upcoming())
@@ -196,9 +247,16 @@ watch(
 )
 
 function editShortcuts() {
-    selection.value = [...shortcutIds.value]
+    selectionBase = shortcutSettings.ids.value ?? []
+    selection.value = shortcuts.value.map((item) => item.id)
+    shortcutSaveError.value = ''
     editing.value = true
 }
+
+watch(shortcutSettings.scope, () => {
+    editing.value = false
+    shortcutSaveError.value = ''
+})
 </script>
 
 <template>
@@ -366,10 +424,12 @@ function editShortcuts() {
                             <h2 id="shortcuts-title">{{ t('home.shortcuts') }}</h2>
                         </div>
                         <IconButton
+                            ref="shortcutEditButton"
                             size="sm"
                             :icon="ZhijianIcons.PencilIcon"
                             :label="t('home.editShortcuts')"
                             :title="t('home.editShortcuts')"
+                            :disabled="!shortcutSettings.ready.value"
                             @click="editShortcuts"
                         />
                     </header>
@@ -380,7 +440,7 @@ function editShortcuts() {
                         :items="shortcuts"
                         :move="reorderShortcut"
                         :aria-label="t('home.shortcuts')"
-                        :disabled="editing"
+                        :disabled="editing || savingShortcuts || !shortcutSettings.ready.value"
                     >
                         <template #default="{ item, sorting }">
                             <button
@@ -397,6 +457,50 @@ function editShortcuts() {
                             </button>
                         </template>
                     </HomeTileList>
+                    <InlineNotice v-if="shortcutSettings.error.value" tone="warning" role="status">
+                        {{ shortcutSettings.error.value }}
+                        <template #actions>
+                            <Button size="sm" @click="shortcutSettings.load()">{{ t('common.reload') }}</Button>
+                        </template>
+                    </InlineNotice>
+                    <InlineNotice v-else-if="shortcutSettings.conflict.value" tone="warning" role="status">
+                        {{ t('home.shortcutConflict') }}
+                        <template #actions>
+                            <Button
+                                size="sm"
+                                :disabled="shortcutSettings.syncing.value"
+                                @click="resolveShortcutConflict('cloud')"
+                            >
+                                {{ t('home.shortcutUseCloud') }}
+                            </Button>
+                            <Button
+                                size="sm"
+                                :disabled="shortcutSettings.syncing.value"
+                                @click="resolveShortcutConflict('local')"
+                            >
+                                {{ t('home.shortcutKeepLocal') }}
+                            </Button>
+                        </template>
+                    </InlineNotice>
+                    <InlineNotice v-if="shortcutSaveError && !editing" tone="warning" role="status">
+                        {{ shortcutSaveError }}
+                    </InlineNotice>
+                    <InlineNotice
+                        v-if="shortcutSettings.pending.value && shortcutSettings.syncError.value"
+                        tone="warning"
+                        role="status"
+                    >
+                        {{ shortcutSettings.syncError.value }}
+                        <template v-if="!shortcutSettings.conflict.value" #actions>
+                            <Button
+                                size="sm"
+                                :disabled="shortcutSettings.syncing.value"
+                                @click="shortcutSettings.sync()"
+                            >
+                                {{ t('todos.retrySync') }}
+                            </Button>
+                        </template>
+                    </InlineNotice>
                 </section>
             </SurfacePanel>
             <Dialog
@@ -410,6 +514,11 @@ function editShortcuts() {
                         <span>{{ t('home.shortcutHint', { limit: shortcutLimit }) }}</span>
                         <output>{{ selection.length }} / {{ shortcutLimit }}</output>
                     </div>
+                    <div v-if="shortcutSettings.accountSpace.value && legacySelection?.length">
+                        <Button size="sm" :disabled="savingShortcuts" @click="loadLegacyShortcuts">
+                            {{ t('home.shortcutLoadLegacy') }}
+                        </Button>
+                    </div>
                     <section v-for="group in groups" :key="group.id" class="shortcut-group">
                         <h3>{{ group.label }}</h3>
                         <div class="shortcut-option-grid" role="group" :aria-label="group.label">
@@ -419,7 +528,10 @@ function editShortcuts() {
                                     type="checkbox"
                                     class="zj-choice-input"
                                     :value="item.id"
-                                    :disabled="selection.length >= shortcutLimit && !selection.includes(item.id)"
+                                    :disabled="
+                                        savingShortcuts ||
+                                        (selection.length >= shortcutLimit && !selection.includes(item.id))
+                                    "
                                 />
                                 <span class="shortcut-option-content zj-choice-indicator">
                                     <component
@@ -438,13 +550,19 @@ function editShortcuts() {
                             </label>
                         </div>
                     </section>
+                    <InlineNotice v-if="shortcutSaveError" tone="warning" role="status">{{
+                        shortcutSaveError
+                    }}</InlineNotice>
                 </div>
                 <template #footer>
                     <div class="shortcut-actions">
                         <Button @click="editing = false">{{ t('common.cancel') }}</Button>
-                        <Button variant="primary" :disabled="!selection.length" @click="confirmShortcuts">{{
-                            t('common.save')
-                        }}</Button>
+                        <Button
+                            variant="primary"
+                            :disabled="!selection.length || savingShortcuts"
+                            @click="confirmShortcuts"
+                            >{{ t('common.save') }}</Button
+                        >
                     </div>
                 </template>
             </Dialog>

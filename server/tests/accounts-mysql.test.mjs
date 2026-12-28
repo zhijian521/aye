@@ -22,13 +22,18 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     const [versions] = await db.query('SELECT version FROM aye_schema_migrations ORDER BY version')
     assert.deepEqual(
         versions.map(({ version }) => version),
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
     )
     // 模拟旧库已建索引，或 DDL 完成后尚未来得及记下版本。
-    await db.execute('DELETE FROM aye_schema_migrations WHERE version=3')
+    await db.execute('DELETE FROM aye_schema_migrations WHERE version IN (3,21)')
     await migrateDatabase(db)
-    const [recorded] = await db.query('SELECT version FROM aye_schema_migrations WHERE version=3')
-    assert.equal(recorded[0].version, 3)
+    const [recorded] = await db.query(
+        'SELECT version FROM aye_schema_migrations WHERE version IN (3,21) ORDER BY version',
+    )
+    assert.deepEqual(
+        recorded.map(({ version }) => version),
+        [3, 21],
+    )
     const password = secret()
     await db.execute("INSERT INTO aye_users(id,username,nickname,password_hash,role) VALUES(?,?,?,?,'admin')", [
         randomUUID(),
@@ -57,6 +62,26 @@ test('注册核销、并发竞争、管理审计与撤销会话', { skip: proces
     assert.deepEqual(race.map((r) => r.statusCode).sort(), [200, 400])
     const username = race[0].statusCode === 200 ? 'member1' : 'member2'
     const { user, token: session } = (await login(username)).json()
+    const layouts = await Promise.all([
+        post('home-shortcuts', { revision: 0, ids: null, searchEngine: 'bing', sidebarOpen: false }, session),
+        post('home-shortcuts', { revision: 0, ids: ['action-alarm'] }, session),
+    ])
+    const [savedLayout, staleLayout] = layouts
+        .map((response) => response.json())
+        .sort((a, b) => a.conflict - b.conflict)
+    assert.equal(savedLayout.conflict, false)
+    assert.equal(savedLayout.revision, 1)
+    assert.deepEqual(staleLayout, { ...savedLayout, conflict: true })
+    const shortcuts = await app.inject({
+        url: '/api/v1/home-shortcuts',
+        headers: { authorization: `Bearer ${session}` },
+    })
+    const { conflict: _, ...snapshot } = savedLayout
+    assert.deepEqual(shortcuts.json(), snapshot)
+    assert.deepEqual(
+        (await app.inject({ url: '/api/v1/home-shortcuts', headers: { authorization: `Bearer ${token}` } })).json(),
+        { revision: 0, ids: null },
+    )
     const fantasy = (payload, auth = session) => post('fantasy/changes', payload, auth)
     const sync = {
         send: {

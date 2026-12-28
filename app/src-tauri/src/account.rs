@@ -136,6 +136,8 @@ pub enum AccountOperation {
     UpdateReminders,
     ReadBookmarks,
     UpdateBookmarks,
+    ReadHomeShortcuts,
+    UpdateHomeShortcuts,
     ReadBookmarkIcon,
 }
 
@@ -185,6 +187,8 @@ impl AccountOperation {
             UpdateReminders => (Method::POST, "reminders", true),
             ReadBookmarks => (Method::GET, "bookmarks", true),
             UpdateBookmarks => (Method::POST, "bookmarks", true),
+            ReadHomeShortcuts => (Method::GET, "home-shortcuts", true),
+            UpdateHomeShortcuts => (Method::POST, "home-shortcuts", true),
             ReadBookmarkIcon => (Method::GET, "bookmark-icon", false),
         }
     }

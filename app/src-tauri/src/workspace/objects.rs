@@ -313,6 +313,42 @@ fn validate_reminders(data: &Value) -> Result<()> {
     Ok(())
 }
 
+fn valid_shortcuts(data: &serde_json::Map<String, Value>) -> bool {
+    let (Some(revision), Some(pending), Some(ids)) = (
+        data.get("revision").and_then(Value::as_u64),
+        data.get("pending").and_then(Value::as_bool),
+        data.get("ids"),
+    ) else {
+        return false;
+    };
+    let valid_fields = data.iter().all(|(key, value)| match key.as_str() {
+        "revision" | "pending" | "ids" => true,
+        "searchEngine" => matches!(value.as_str(), Some("google" | "bing" | "duckduckgo")),
+        "sidebarOpen" => value.is_boolean(),
+        _ => false,
+    });
+    if !valid_fields || revision > u32::MAX.into() {
+        return false;
+    }
+    if ids.is_null() {
+        return data.len() > 3 || (revision == 0 && !pending);
+    }
+    let mut unique = HashSet::new();
+    ids.as_array().is_some_and(|ids| {
+        (1..=8).contains(&ids.len())
+            && ids.iter().all(|id| {
+                id.as_str().is_some_and(|id| {
+                    id.len() <= 64
+                        && id.starts_with(|c: char| c.is_ascii_lowercase())
+                        && id
+                            .bytes()
+                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+                        && unique.insert(id)
+                })
+            })
+    })
+}
+
 pub(super) fn validate(kind: &str, data: &Value) -> Result<()> {
     if !data.is_object() {
         return Err(Error::Invalid);
@@ -322,6 +358,7 @@ pub(super) fn validate(kind: &str, data: &Value) -> Result<()> {
         "habits" => validate_habits(data),
         "bookmarks" => validate_bookmarks(data),
         "notes" => validate_notes(data),
+        "shortcuts" if data.as_object().is_some_and(valid_shortcuts) => Ok(()),
         "alarms"
             if data.as_object().unwrap().iter().all(|(key, v)| {
                 matches!(key.as_str(), "alarms" | "voice" | "reminders") && v.is_string()
@@ -337,7 +374,7 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
     let kind = text(&req["kind"])?;
     if !matches!(
         kind,
-        "habits" | "bookmarks" | "notes" | "reminders" | "alarms"
+        "habits" | "bookmarks" | "notes" | "reminders" | "alarms" | "shortcuts"
     ) {
         return Err(Error::Invalid);
     }

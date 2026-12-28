@@ -46,8 +46,17 @@
 - 入口 · [app/src/features/workbench/home.ts](../../app/src/features/workbench/home.ts) · [app/src/features/workbench/WorkbenchDashboard.vue](../../app/src/features/workbench/WorkbenchDashboard.vue) · [app/src/features/workbench/HomeTileList.vue](../../app/src/features/workbench/HomeTileList.vue) · [app/src/features/workbench/SortableHomeTile.vue](../../app/src/features/workbench/SortableHomeTile.vue) · [app/src/shared/sortable-grid.ts](../../app/src/shared/sortable-grid.ts)
 - 快测 · `@home.shortcuts`
 - 指定模块验证 · `web:home`、`web:home-tasks`、`web:home-notes`、`web:bookmarks`、`web:shell`
-- 关联模块 · shell
+- 关联模块 · shell、account.sync
 - 检查长按与键盘排序、顺序保存和打开入口。首页共用接线联测各卡片、搜索和导航。
+
+## home.shortcuts.sync · 工作台偏好同步
+
+- [docs/modules/workbench.md#首页](workbench.md#首页) · [docs/standards/local-first.md#退出登录与空间切换](../standards/local-first.md#退出登录与空间切换)
+- 入口 · [app/src/features/workbench/home-shortcuts.ts](../../app/src/features/workbench/home-shortcuts.ts) · [app/src/contracts/home-shortcuts.ts](../../app/src/contracts/home-shortcuts.ts) · [server/src/modules/home-shortcuts/](../../server/src/modules/home-shortcuts) · [server/migrations/021_workbench_preferences.sql](../../server/migrations/021_workbench_preferences.sql)
+- 快测 · [.dev/tests/home-shortcuts-sync.spec.ts](../../.dev/tests/home-shortcuts-sync.spec.ts) · `@home.shortcuts.sync`
+- 指定模块验证 · `web:home.shortcuts.sync`、`web:account.sync`、`web:shell`、`server`、`windows`
+- 关联模块 · home.shortcuts、account.sync、settings.search、shell、server.api
+- 检查搜索引擎、快捷入口与手动导航状态的跨设备同步，覆盖离线、冲突和空间隔离。
 
 ## home-tasks · 今日待办
 
@@ -567,7 +576,7 @@
 ## settings.search · 搜索引擎
 
 - [docs/modules/workbench.md#通用设置](workbench.md#通用设置)
-- 入口 · [app/src/features/settings/SearchEngineSettings.vue](../../app/src/features/settings/SearchEngineSettings.vue) · [app/src/features/settings/search-preferences.ts](../../app/src/features/settings/search-preferences.ts)
+- 入口 · [app/src/features/settings/SearchEngineSettings.vue](../../app/src/features/settings/SearchEngineSettings.vue)
 - 快测 · `@settings.search`
 - 指定模块验证 · `web:settings`、`web:home`
 - 关联模块 · home.composer

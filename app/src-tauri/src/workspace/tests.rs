@@ -87,7 +87,7 @@ fn selecting_spaces_persists_defaults_and_preserves_explicit_choices() {
     db.execute(
         "UPDATE spaces SET settings=? WHERE owner=?",
         params![
-            json!({"todos":false,"automaticBackup":false,"paused":true}).to_string(),
+            json!({"todos":false,"automaticBackup":false,"paused":true,"bookmarks":true,"shortcuts":false}).to_string(),
             "owner"
         ],
     )
@@ -101,12 +101,54 @@ fn selecting_spaces_persists_defaults_and_preserves_explicit_choices() {
     assert_eq!(account["settings"]["todos"], false);
     assert_eq!(account["settings"]["automaticBackup"], false);
     assert_eq!(account["settings"]["paused"], true);
-    for key in ["habits", "reminders", "notes", "bookmarks", "fantasy"] {
+    assert_eq!(account["settings"]["bookmarks"], false);
+    assert!(account["settings"].get("shortcuts").is_none());
+    for key in ["habits", "reminders", "notes", "fantasy"] {
         assert_eq!(
             account["settings"][key], true,
             "missing {key} should default on"
         );
     }
+}
+
+#[test]
+fn workbench_preferences_keep_order_and_pending_state_in_their_own_space() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("test.db");
+    let mut db = open(&path).unwrap();
+    let account = json!({"op":"select","mode":"account"});
+    let alice = execute(&mut db, &account, Some("alice")).unwrap();
+    let read = json!({"op":"readObject","kind":"shortcuts","lease":alice["lease"]});
+    let data = json!({
+        "ids":["action-note","action-task"],"revision":2,"pending":true,
+        "searchEngine":"bing","sidebarOpen":false
+    });
+    let mut write = json!({"op":"writeObject","kind":"shortcuts","lease":alice["lease"],"version":0,"data":data});
+    assert_eq!(execute(&mut db, &write, None).unwrap(), 1);
+    assert_eq!(execute(&mut db, &write, None), Err(Error::Conflict));
+    write["version"] = json!(1);
+    write["data"]["ids"] = json!(["action-note", "action-note"]);
+    assert_eq!(execute(&mut db, &write, None), Err(Error::Invalid));
+    write["data"] = json!({"ids":null,"revision":2,"pending":true,"sidebarOpen":false});
+    assert_eq!(execute(&mut db, &write, None).unwrap(), 2);
+    write["version"] = json!(2);
+    write["data"] = data.clone();
+    assert_eq!(execute(&mut db, &write, None).unwrap(), 3);
+    drop(db);
+
+    let mut db = open(&path).unwrap();
+    assert_eq!(execute(&mut db, &read, None).unwrap()["data"], data);
+    let backup = execute(
+        &mut db,
+        &json!({"op":"export","lease":alice["lease"]}),
+        None,
+    )
+    .unwrap();
+    assert_eq!(backup["payload"]["objects"].get("shortcuts"), None);
+    let bob = execute(&mut db, &account, Some("bob")).unwrap();
+    assert_eq!(execute(&mut db, &read, None), Err(Error::Changed));
+    let read_bob = json!({"op":"readObject","kind":"shortcuts","lease":bob["lease"]});
+    assert!(execute(&mut db, &read_bob, None).unwrap().is_null());
 }
 
 #[test]

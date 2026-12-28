@@ -46,7 +46,10 @@ export const moduleCatalog = [
     consumers: ['shell', 'agent.chat', 'agent.assistant', 'agent.project', 'settings.search', 'home-tasks', 'home-notes', 'bookmarks'],
   }),
   home('home.shortcuts', '快捷入口', ['home.ts', 'WorkbenchDashboard.vue', ...homeTiles], '检查长按与键盘排序、顺序保存和打开入口。首页共用接线联测各卡片、搜索和导航。', {
-    consumers: ['shell'], checks: ['web:home', 'web:home-tasks', 'web:home-notes', 'web:bookmarks', 'web:shell'],
+    consumers: ['shell', 'account.sync'], checks: ['web:home', 'web:home-tasks', 'web:home-notes', 'web:bookmarks', 'web:shell'],
+  }),
+  home('home.shortcuts.sync', '工作台偏好同步', ['home-shortcuts.ts', '/app/src/contracts/home-shortcuts.ts', '/server/src/modules/home-shortcuts/', '/server/migrations/021_workbench_preferences.sql'], '检查搜索引擎、快捷入口与手动导航状态的跨设备同步，覆盖离线、冲突和空间隔离。', {
+    files: ['home-shortcuts-sync'], level: 4, docs: ['docs/standards/local-first.md'], consumers: ['home.shortcuts', 'account.sync', 'settings.search', 'shell', 'server.api'], checks: ['web:home.shortcuts.sync', 'web:account.sync', 'web:shell', 'server', 'windows'],
   }),
   home('home-tasks', '今日待办', ['/app/src/features/project-todos/use-today-tasks.ts'], '改期或完成规则联测待办日程和日历。', {
     parent: 'home', docs: ['docs/modules/todos.md'], consumers: ['todos', 'calendar'],
@@ -169,7 +172,7 @@ export const moduleCatalog = [
   settings('settings.appearance', '外观编辑与预览', ['AppearanceDialog.vue', 'ThemeSettings.vue', 'ThemeLibrary.vue', 'ThemeAdjustments.vue',
     'ThemeColorField.vue', 'ThemeColors.vue', 'ThemeScene.vue', 'ThemeSlider.vue'], '全局色板、持久化或主题变量跑完整前端。', { docs: ['docs/standards/theme.md'] }),
   settings('settings.language', '界面语言', ['LanguageSettings.vue'], '验证语言切换与跟随系统。', { consumers: ['localization'], checks: ['web:settings', 'web:localization'] }),
-  settings('settings.search', '搜索引擎', ['SearchEngineSettings.vue', 'search-preferences.ts'], '验证选择、重载和首页搜索。', { consumers: ['home.composer'], checks: ['web:settings', 'web:home'] }),
+  settings('settings.search', '搜索引擎', ['SearchEngineSettings.vue'], '验证选择、重载和首页搜索。', { consumers: ['home.composer'], checks: ['web:settings', 'web:home'] }),
   account('account', '账号与会话', [''], '会话变更覆盖在线功能与管理权限。', { consumers: ['admin', 'todos', 'habits', 'notes', 'bookmarks', 'agent'] }),
   account('account.profile', '个人资料', ['AccountSettings.vue', 'avatar.ts'], '检查保存、取消、头像恢复与失败重试。', { checks: ['web:account'] }),
   account('account.auth', '登录与鉴权', ['AccountDialogs.vue', 'account.ts', 'session.ts'], '公共身份判定联测完整前端、服务端和凭据隔离。', { level: 4, checks: ['web:full', 'server'] }),
@@ -218,6 +221,7 @@ export const moduleCatalog = [
 const sections = {
   home: ['docs/modules/workbench.md#首页'], 'home.composer': ['docs/modules/workbench.md#首页'],
   'home.shortcuts': ['docs/modules/workbench.md#首页'],
+  'home.shortcuts.sync': ['docs/modules/workbench.md#首页', 'docs/standards/local-first.md#退出登录与空间切换'],
   'home-tasks': ['docs/modules/workbench.md#首页', 'docs/modules/todos.md#日程回归'],
   'home-notes.display': ['docs/modules/workbench.md#首页', 'docs/modules/notes.md#目录与大纲'],
   'home-notes': ['docs/modules/workbench.md#首页', 'docs/modules/notes.md#同步'],

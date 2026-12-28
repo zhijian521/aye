@@ -39,6 +39,8 @@ export type AccountOperation =
     | 'updateReminders'
     | 'readBookmarks'
     | 'updateBookmarks'
+    | 'readHomeShortcuts'
+    | 'updateHomeShortcuts'
     | 'readBookmarkIcon'
     | 'readAgentProviders'
     | 'updateAgentProviders'

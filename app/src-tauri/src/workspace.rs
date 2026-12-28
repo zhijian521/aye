@@ -105,6 +105,13 @@ fn apply_space_defaults(
         changed = true;
     }
     if owner.is_some() {
+        if let Some(shortcuts) = preferences.remove("shortcuts") {
+            // An explicit opt-out in either old setting carries over to workbench sync.
+            if shortcuts == false {
+                preferences.insert("bookmarks".to_owned(), json!(false));
+            }
+            changed = true;
+        }
         for key in [
             "todos",
             "habits",

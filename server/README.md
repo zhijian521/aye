@@ -14,6 +14,7 @@
 | `admin` | 管理概览、用户、注册码、工作台元数据、会话与审计。变更和审计在同一事务中完成。 |
 | `project-todos` | 待办命令、项目板、版本冲突与幂等。 |
 | `bookmarks` | 当前账号的首页书签和增量同步。 |
+| `home-shortcuts` | 当前账号的快捷入口、搜索引擎和导航状态。 |
 | `agent-providers` | 当前账号的 Agent 供应商配置快照。 |
 | `fantasy` | 梦幻助手增量、计时归属、恢复点和变更通知。 |
 | `habits` | 目标、打卡和版本化增量。 |
@@ -100,6 +101,7 @@ JSON 请求失败时返回 `{ "error": "可展示的原因", "code": "错误码"
 | GET / POST notes/body | GET 用 `?hash=` 查询正文，返回 `markdown`。POST 传 `hash`、`markdown` 暂存正文，返回 `status: "saved"`。 |
 | GET / POST agent/providers | 读取和保存当前账号的 [Agent 供应商配置](#agent-供应商配置)。 |
 | GET / POST bookmarks | 返回当前账号的 `bookmarks`。POST 提交 `changes`，保存后返回最新列表。 |
+| GET / POST home-shortcuts | 按账号读取或保存工作台偏好。升级时运行迁移至 [021_workbench_preferences.sql](migrations/021_workbench_preferences.sql)。 |
 | GET bookmark-icon?host=example.com | 无需登录。依次尝试站点声明的图标、Web App Manifest、常见 favicon 路径和公共图标源；支持有限次 HTTPS 重定向及 IPv4/IPv6 地址回退。仅接受 HTTPS、解析到公网地址且通过图片格式和大小校验的资源，返回 `{ icon }` 图片 data URL 或 `null`。 |
 | GET admin/overview | 用户数、最近 30 天趋势、注册码状态与 72 小时到期提醒、有效会话与所属账号数、版本分布、最近 5 条非登录事件、服务统计、权限和公告。 |
 | GET admin/{users,invites,batches,workspaces,sessions,audit} | `page` 从 1 开始，`search` 可选。返回 `items`、`more`、`total`、`pageSize`（20）与 `filtersApplied`。用户、注册码、批次和会话列表另含 `permissions`。 |
@@ -202,6 +204,10 @@ ID 使用 UUID。标题去除首尾空白，最多 80 字符，保留任务标�
 每个目录节点包含 `id`、`parentId`、`kind`、`title`、`updatedAt`、`deletedAt` 和 `hash`。根节点的 `parentId` 为 `null`，文件夹的 `hash` 为 `null`，文档的 `hash` 是 UTF‑8 正文的 64 位小写十六进制 SHA‑256。`updatedAt` 和 `deletedAt` 使用毫秒时间戳，未删除时 `deletedAt` 为 `null`。最多 240 个节点（含回收站）、12 层文件夹和 96 KiB 单篇正文。
 
 客户端先提交缺少的正文，再带读取时的修订号提交目录。正文哈希已存在时可以重复提交。目录内容相同时返回 `status: "saved"` 和现有版本。修订号过期且内容不同时返回 HTTP 200、`status: "conflict"` 和最新目录。HTTP 409 表示有被引用的正文未暂存，或暂存空间已达账号上限。已引用正文保留，未引用正文满一天后可由清理任务移除。每个账号的正文与暂存一并计入 64 MiB 配额。
+
+### 工作台偏好
+
+`GET /api/v1/home-shortcuts` 返回 `{ revision, ids, searchEngine?, sidebarOpen? }`。未设置时 `revision` 为 0 且 `ids` 为 `null`。`POST` 提交当前修订号及完整的偏好。至少设置一项。快捷入口为 `null` 或 1 至 8 个互异的有序 ID，搜索引擎接受 `google`、`bing`、`duckduckgo`，手动导航状态为布尔值。写入事务复核会话并锁定账号。重复提交相同偏好复用当前修订号，过期的不同偏好返回云端值和 `conflict: true`。书签继续使用增量接口。
 
 ### 首页书签
 

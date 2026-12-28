@@ -171,6 +171,9 @@ test(
             await context.route('**/api/v1/habits**', (route) =>
                 route.fulfill({ status: 404, json: { error: '旧习惯接口' } }),
             )
+            await context.route('**/api/v1/home-shortcuts', (route) =>
+                route.fulfill({ json: { revision: 0, ids: null } }),
+            )
             await context.route('**/api/v1/bookmarks', (route) => {
                 const owner = route.request().headers().authorization?.slice(7, 8) ?? ''
                 expect(owner).toMatch(/^[ab]$/)
@@ -233,7 +236,7 @@ test(
             await expect(bookmarks(page).getByRole('button', { name: '访客书签', exact: true })).toBeHidden()
             await expect(bookmarks(page).getByText('书签暂未同步，重连后会重试。')).toBeVisible()
             await expect(original).toBeHidden()
-            await expect(page.locator('.workspace-sync-text')).toHaveText('书签未同步')
+            await expect(page.locator('.workspace-sync-text')).toHaveText('工作台未同步')
             await page.unroute('**/api/v1/bookmarks')
             await page.evaluate(() => window.dispatchEvent(new Event('online')))
             await expect
@@ -313,6 +316,7 @@ test(
             }),
         )
         await page.route('**/api/v1/notes/catalog', (route) => route.fulfill({ json: { revision: 0, entries: [] } }))
+        await page.route('**/api/v1/home-shortcuts', (route) => route.fulfill({ json: { revision: 0, ids: null } }))
         await page.route('**/api/v1/bookmarks', (route) => {
             if (route.request().method() !== 'POST') return route.fulfill({ json: { bookmarks: remote } })
             posts++
@@ -351,7 +355,7 @@ test(
         )
         await page.evaluate(() => window.dispatchEvent(new Event('focus')))
         await rechecked
-        await expect(indicator).toHaveText('书签待确认')
+        await expect(indicator).toHaveText('工作台待确认')
         expect(posts).toBe(1)
 
         await page
@@ -367,7 +371,7 @@ test(
         const syncRows = syncSettings.getByRole('list', { name: '各项同步状态' })
         await expect(syncRows.getByRole('listitem').filter({ hasText: '清单与习惯' })).toContainText('已同步')
         await expect(syncRows.getByRole('listitem').filter({ hasText: '笔记' })).toContainText('已同步')
-        await expect(syncRows.getByRole('listitem').filter({ hasText: '书签' })).toContainText('待确认')
+        await expect(syncRows.getByRole('listitem').filter({ hasText: '工作台' })).toContainText('待确认')
         await expect(syncSettings.getByRole('status')).toHaveText('待确认')
         await page
             .getByRole('navigation', { name: '一级导航' })
@@ -396,7 +400,7 @@ test(
         await signIn(page, 'carol')
         await expect(notice).toBeVisible()
         await expect(edited).toBeVisible()
-        await expect(indicator).toHaveText('书签待确认')
+        await expect(indicator).toHaveText('工作台待确认')
         await panel.getByRole('button', { name: '重新提交' }).click()
         await expect.poll(() => remote.map((item) => item.title)).toEqual(['改名后的书签'])
         await expect(notice).toBeHidden()

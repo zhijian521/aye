@@ -39,7 +39,9 @@ fn export(db: &Connection, space: &str, req: &Value) -> Result<Value> {
         (json!({"projects":[],"revision":0}), vec![])
     };
     let mut objects = json!({});
-    let mut stmt = db.prepare("SELECT kind,data FROM objects WHERE space=? AND kind!='alarms'")?;
+    let mut stmt = db.prepare(
+        "SELECT kind,data FROM objects WHERE space=? AND kind NOT IN ('alarms','shortcuts')",
+    )?;
     let mut rows = stmt.query([space])?;
     while let Some(row) = rows.next()? {
         let key = row.get::<_, String>(0)?;
@@ -180,7 +182,7 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
     let history = payload["history"].as_array().ok_or(Error::Invalid)?;
     let objects = payload["objects"].as_object().ok_or(Error::Invalid)?;
     for (kind, data) in objects {
-        if kind == "alarms"
+        if matches!(kind.as_str(), "alarms" | "shortcuts")
             || (kind == "bookmarks"
                 && (data.get("conflicts").is_some()
                     || !data["pending"].as_array().is_some_and(Vec::is_empty)))

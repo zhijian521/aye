@@ -3,10 +3,16 @@ import { computed } from 'vue'
 import { t } from '../../localization'
 import { SegmentedControl, SurfacePanel, ZhijianIcons } from '../../ui'
 import type { SegmentOption } from '../../ui'
-import { readSearchEngine, setSearchEngine, type SearchEngine } from './search-preferences'
+import { validSearchEngine, type SearchEngine } from '../../contracts/home-shortcuts'
 
-const engine = readSearchEngine()
-const selected = computed({ get: () => engine.value, set: (value) => setSearchEngine(value as SearchEngine) })
+const props = defineProps<{ engine: SearchEngine; disabled: boolean }>()
+const emit = defineEmits<{ select: [engine: SearchEngine] }>()
+const selected = computed({
+    get: () => props.engine,
+    set: (value) => {
+        if (validSearchEngine(value)) emit('select', value)
+    },
+})
 const options: SegmentOption[] = [
     { value: 'google', label: 'Google' },
     { value: 'bing', label: 'Bing' },
@@ -23,7 +29,12 @@ const options: SegmentOption[] = [
                 <p>{{ t('settings.searchEngineHint') }}</p>
             </div>
         </header>
-        <SegmentedControl v-model="selected" :label="t('settings.defaultSearchEngine')" :options="options" />
+        <SegmentedControl
+            v-model="selected"
+            :label="t('settings.defaultSearchEngine')"
+            :options="options"
+            :disabled="disabled"
+        />
     </SurfacePanel>
 </template>
 

@@ -589,3 +589,76 @@ test('提醒规则按账号隔离，仅凭当前版本写入，拒绝设备状�
         conflict: false,
     })
 })
+
+test('工作台偏好校验字段、快捷入口顺序、修订号和当前会话', async (t) => {
+    const alice = 'a'.repeat(43)
+    const bob = 'b'.repeat(43)
+    const users = new Map([
+        [digest(alice), { id: 'alice', role: 'member' }],
+        [digest(bob), { id: 'bob', role: 'admin' }],
+    ])
+    const layouts = new Map()
+    let writes = 0
+    const execute = async (sql, [key, revision, ids, preferences] = []) => {
+        if (sql.includes('FROM aye_sessions s JOIN aye_users')) return [users.has(key) ? [users.get(key)] : []]
+        if (sql.startsWith('SELECT user_id FROM aye_sessions'))
+            return [users.has(key) ? [{ user_id: users.get(key).id }] : []]
+        if (sql.includes('FROM aye_users WHERE id=')) return [[...users.values()].filter(({ id }) => id === key)]
+        if (sql.startsWith('SELECT digest FROM aye_sessions')) return [users.has(key) ? [{ digest: key }] : []]
+        if (sql.startsWith('SELECT revision,shortcut_ids,preferences FROM aye_home_shortcuts'))
+            return [layouts.has(key) ? [layouts.get(key)] : []]
+        assert.match(sql, /^INSERT INTO aye_home_shortcuts\(owner_id,revision,shortcut_ids,preferences\)/)
+        layouts.set(key, { revision, shortcut_ids: ids, preferences })
+        writes++
+        return [{}]
+    }
+    const noop = () => {}
+    const app = await buildApp({
+        execute,
+        getConnection: async () => ({
+            execute,
+            query: noop,
+            beginTransaction: noop,
+            commit: noop,
+            rollback: noop,
+            release: noop,
+        }),
+    })
+    t.after(() => app.close())
+    const call = (token, payload) =>
+        app.inject({
+            method: payload ? 'POST' : 'GET',
+            url: '/api/v1/home-shortcuts',
+            headers: token ? { authorization: `Bearer ${token}` } : {},
+            payload,
+        })
+    const body = { revision: 0, ids: ['action-note', 'action-task'], searchEngine: 'bing', sidebarOpen: false }
+    assert.equal((await call()).statusCode, 401)
+    assert.equal((await call(undefined, body)).statusCode, 401)
+    assert.deepEqual((await call(alice)).json(), { revision: 0, ids: null })
+    const saved = { ...body, revision: 1, conflict: false }
+    assert.deepEqual((await call(alice, body)).json(), saved)
+    assert.deepEqual((await call(alice, body)).json(), saved)
+    assert.deepEqual((await call(alice, { revision: 0, ids: [...body.ids].reverse() })).json(), {
+        ...saved,
+        conflict: true,
+    })
+    assert.deepEqual((await call(bob)).json(), { revision: 0, ids: null })
+    for (const invalid of [
+        { ...body, owner: 'alice' },
+        { ...body, searchEngine: 'invalid' },
+        { ...body, sidebarOpen: 'false' },
+        { revision: 0, ids: null },
+        { ...body, ids: ['action-note', 'action-note'] },
+        { ...body, ids: [] },
+        { ...body, ids: Array.from({ length: 9 }, (_, index) => `action-${index}`) },
+        { ...body, ids: ['https://example.test/'] },
+    ])
+        assert.equal((await call(bob, invalid)).statusCode, 400)
+    assert.equal((await call('x'.repeat(43), body)).statusCode, 401)
+    assert.equal(writes, 1)
+    const preferencesOnly = { revision: 0, ids: null, sidebarOpen: false }
+    assert.deepEqual((await call(bob, preferencesOnly)).json(), { ...preferencesOnly, revision: 1, conflict: false })
+    assert.deepEqual((await call(bob)).json(), { ...preferencesOnly, revision: 1 })
+    assert.deepEqual((await call(alice)).json(), { ...body, revision: 1 })
+})

@@ -333,6 +333,8 @@ test(
         await page.setViewportSize({ width: 1280, height: 760 })
         await expect(toggle).toHaveAttribute('aria-expanded', 'false')
         await expect(layout).toHaveCSS('grid-template-columns', /^0px /)
+        await page.reload()
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false')
         await toggle.press('Enter')
         await expect(layout).toHaveCSS('grid-template-columns', /^224px /)
     },
@@ -935,8 +937,10 @@ test(
         const assistant = primary.getByRole('button', { name: '梦幻助手', exact: true })
         const settings = primary.getByRole('button', { name: '设置', exact: true })
         await page.getByRole('button', { name: '收起侧栏' }).click()
-        const panelFor = async (button: typeof settings) =>
-            primary.locator(`[id="${await button.getAttribute('aria-controls')}"]`)
+        const panelFor = async (button: typeof settings) => {
+            await expect(button).toHaveAttribute('aria-controls', /.+/)
+            return primary.locator(`[id="${await button.getAttribute('aria-controls')}"]`)
+        }
         const assistantPanel = await panelFor(assistant)
         const settingsPanel = await panelFor(settings)
 

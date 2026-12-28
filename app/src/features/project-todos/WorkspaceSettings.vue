@@ -18,6 +18,7 @@ import {
     TextField,
     ZhijianIcons,
 } from '../../ui'
+import { WorkspaceIcon } from '../../ui/icons'
 import type { ProjectTodosSync } from './project-todos-sync'
 
 const props = defineProps<{
@@ -29,9 +30,12 @@ const props = defineProps<{
         key: 'notes' | 'bookmarks' | 'habits' | 'reminders' | 'fantasy'
         error: string
         conflict: boolean
+        conflictMessage?: string
         time: number
         syncing: boolean
         review?: () => void
+        reviewLabel?: string
+        reviewDialog?: boolean
         retry: () => Promise<unknown>
     }[]
 }>()
@@ -133,7 +137,7 @@ const modules = [
     ['habits', 'todos.scopeHabits', ZhijianIcons.TargetIcon],
     ['reminders', 'reminders.title', ZhijianIcons.AlarmClockIcon],
     ['notes', 'todos.scopeNotes', ZhijianIcons.NotebookIcon],
-    ['bookmarks', 'todos.scopeBookmarks', ZhijianIcons.LibraryIcon],
+    ['bookmarks', 'syncSettings.workbench', WorkspaceIcon],
     ['fantasy', 'nav.fantasy', ZhijianIcons.CoinsIcon],
 ] as const
 const enabledCount = computed(() => modules.filter(([key]) => space.value?.settings[key]).length)
@@ -176,7 +180,11 @@ const incomplete = computed(
         stats.value &&
         (workspace.historyIncomplete.value || !stats.value.success || stats.value.downloaded > 0),
 )
-const available = computed(() => modules.filter(([key]) => key === 'todos' || stats.value?.modules.includes(key)))
+const available = computed(() =>
+    modules
+        .filter(([key]) => key === 'todos' || stats.value?.modules.includes(key))
+        .map(([key, label]) => [key, key === 'bookmarks' ? 'todos.scopeBookmarks' : label] as const),
+)
 const selected = computed(() => available.value.filter(([key]) => exportScope.value[key]).map(([key]) => key))
 const size = (bytes: number) => (bytes / (1024 * 1024)).toFixed(2)
 const lastChecked = (time: number) =>
@@ -433,14 +441,13 @@ function restore() {
                             <template v-else-if="info">
                                 <p v-if="info.conflict" role="alert">
                                     {{
+                                        info.conflictMessage ||
                                         t(
                                             key === 'fantasy'
                                                 ? 'fantasy.sync.conflict'
                                                 : key === 'reminders'
                                                   ? 'reminders.conflict'
-                                                  : key === 'bookmarks'
-                                                    ? 'syncSettings.bookmarkConflict'
-                                                    : 'syncSettings.conflict',
+                                                  : 'syncSettings.conflict',
                                         )
                                     }}
                                 </p>
@@ -449,7 +456,7 @@ function restore() {
                                 <p v-else-if="info.time">{{ lastChecked(info.time) }}</p>
                                 <p v-else>{{ t('syncSettings.waiting') }}</p>
                             </template>
-                            <p v-if="syncExpanded && key === 'reminders'">{{ t('reminders.syncCompatibility') }}</p>
+                            <p v-if="syncExpanded && key === 'bookmarks'">{{ t('syncSettings.workbenchScope') }}</p>
                         </div>
                         <IconButton
                             v-if="key === 'todos'"
@@ -477,9 +484,9 @@ function restore() {
                             v-else-if="info?.review"
                             size="sm"
                             :disabled="busy || checking"
-                            aria-haspopup="dialog"
+                            :aria-haspopup="info.reviewDialog === false ? undefined : 'dialog'"
                             @click="info.review"
-                            >{{ t('fantasy.sync.manage') }}</Button
+                            >{{ info.reviewLabel ?? t('fantasy.sync.manage') }}</Button
                         >
                         <IconButton
                             v-else-if="info && !info.conflict"

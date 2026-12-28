@@ -18,6 +18,7 @@ test(
             '@bookmarks',
             '@habits',
             '@account.sync',
+            '@home.shortcuts.sync',
             '@notes.sync',
             '@account.service',
         ],
@@ -61,6 +62,7 @@ test(
             },
         }
         const remote: Bookmark[] = [{ id: randomUUID(), title: '同步书签', url: 'https://example.org/' }]
+        let remoteShortcuts = { revision: 1, ids: ['action-note', 'action-task'] }
         const objects = new Map<string, { version: number; data: unknown }>()
         const calls: string[] = []
         let selected = 'guest'
@@ -89,6 +91,7 @@ test(
                         inspect?: boolean
                         markdown: string
                         entries: (typeof note)[]
+                        ids: string[]
                     }
                 },
             ) => {
@@ -117,6 +120,13 @@ test(
                         return ok({ status: 'saved', catalog: { revision: ++revision, entries: [note] } })
                     }
                     if (req.operation === 'readBookmarks' && selected === 'bob') return ok({ bookmarks: [] })
+                    if (req.operation === 'readHomeShortcuts')
+                        return ok(selected === 'alice' ? remoteShortcuts : { revision: 0, ids: null })
+                    if (req.operation === 'updateHomeShortcuts') {
+                        expect(selected).toBe('alice')
+                        remoteShortcuts = { revision: remoteShortcuts.revision + 1, ids: req.body.ids }
+                        return ok({ ...remoteShortcuts, conflict: false })
+                    }
                     if (req.operation === 'readNoteBody') return ok({ markdown })
                     if (req.operation === 'readHabitChanges')
                         return ok({ status: 'ready', revision: 1, reset: true, nextOffset: null, changes: [habit] })
@@ -201,6 +211,7 @@ test(
         const recent = home(page).getByRole('button', { name: /^同步笔记/ })
         const link = (title: string) => bookmarks(page).getByRole('button', { name: title, exact: true })
         const settings = page.getByRole('region', { name: '数据与同步' })
+        const shortcuts = home(page).getByRole('list', { name: '快捷入口' }).getByRole('button')
         const signOut = async (name: string) => {
             await page.getByRole('button', { name: '我的账号：' + name }).press('Enter')
             if (name === 'alice') {
@@ -237,6 +248,7 @@ test(
         await page.goto('/')
         await addBookmark(page, '访客书签')
         await signIn(page, 'alice')
+        await expect(shortcuts).toHaveText(['新增文档', '新增待办'])
         await expect(item).toBeVisible()
         await expect(link('同步书签')).toBeVisible()
         await expect.poll(() => calls).toContain('readNotesCatalog')
@@ -257,10 +269,16 @@ test(
         await expect(link('同步书签')).toBeVisible()
         await expect(link('访客书签')).toBeHidden()
         await addBookmark(page, '退出后新增')
+        await home(page).getByRole('button', { name: '修改快捷入口' }).press('Enter')
+        const shortcutEditor = page.getByRole('dialog', { name: '修改快捷入口' })
+        await shortcutEditor.getByRole('checkbox', { name: '新增闹钟' }).press('Space')
+        await shortcutEditor.getByRole('button', { name: '保存', exact: true }).press('Enter')
+        await expect(shortcutEditor).toBeHidden()
         await page.reload()
         await page.evaluate(() => window.dispatchEvent(new Event('online')))
         await expect(item).toBeVisible()
         await expect(link('退出后新增')).toBeVisible()
+        await expect(shortcuts).toHaveText(['新增文档', '新增待办', '新增闹钟'])
         await recent.press('Enter')
         await expect(page.getByLabel('Markdown 正文')).toContainText(markdown)
         const resume = page.getByRole('button', { name: '继续编辑', exact: true })
@@ -275,6 +293,7 @@ test(
             .poll(() => objects.get('alice/notes')?.data)
             .toMatchObject({ bodies: { [createHash('sha256').update(changed).digest('hex')]: changed } })
         await signIn(page, 'bob')
+        await expect(shortcuts).toHaveText(['新增待办', '新增文档', '新增闹钟'])
         await expect.poll(() => objects.get('bob/notes')?.data).toMatchObject({ library: { entries: [] } })
         await expect(link('访客书签')).toBeHidden()
         await expect(link('退出后新增')).toBeHidden()
@@ -284,10 +303,14 @@ test(
         expect(calls.slice(offline)).not.toContain('updateBookmarks')
         expect(calls.slice(offline)).not.toContain('storeNoteBody')
         expect(calls.slice(offline)).not.toContain('updateNotesCatalog')
+        expect(calls.slice(offline)).not.toContain('updateHomeShortcuts')
         await signIn(page, 'alice')
         await expect.poll(() => revision).toBe(2)
         expect(markdown).toBe(changed)
         await expect.poll(() => remote.map((item) => item.title)).toEqual(['同步书签', '退出后新增'])
+        await expect
+            .poll(() => remoteShortcuts)
+            .toEqual({ revision: 2, ids: ['action-note', 'action-task', 'action-alarm'] })
         await signOut('alice')
         await expect(link('退出后新增')).toBeVisible()
         delayStats = true
@@ -382,6 +405,8 @@ for (const paused of [true, false])
                                 ? { status: 503, data: {} }
                                 : { status: 200, data: { revision: 1, entries: [] } }
                         if (req.operation === 'readReminders') return { status: 200, data: { revision: 0, rules: [] } }
+                        if (req.operation === 'readHomeShortcuts')
+                            return { status: 200, data: { revision: 0, ids: null } }
                         if (req.operation === 'updateNotesCatalog')
                             return {
                                 status: 200,
@@ -459,12 +484,13 @@ for (const paused of [true, false])
             if (paused) await warning.getByRole('button', { name: '仍然切换' }).press('Enter')
             await expect.poll(() => local).toBe(true)
             await expect
-                .poll(() => calls.filter((op) => op !== 'readNotesCatalog'))
+                .poll(() => calls.filter((op) => !['readNotesCatalog', 'readHomeShortcuts'].includes(op)))
                 .toEqual(
                     paused
                         ? ['login', 'logout']
                         : ['login', 'readReminders', 'storeNoteBody', 'updateNotesCatalog', 'rewriteNotes', 'logout'],
                 )
+            expect(calls).not.toContain('updateHomeShortcuts')
             expect(notes.library.baseline.catalog.revision).toBe(paused ? 1 : 2)
             expect(await page.evaluate(() => localStorage.getItem('aye.account.service-origin'))).toBe(next)
         },

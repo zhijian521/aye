@@ -14,7 +14,7 @@ const props = defineProps<{
         session?: number
         syncing: boolean
         error: string
-        conflicts: number
+        conflict: string
         lastSynced: number
         retry: () => Promise<void>
     }
@@ -56,9 +56,9 @@ const status = computed(() => {
         return props.projects.transfer.conflict.value ? 'conflict' : 'tasksOffline'
     if (!session.value) return ''
     if (props.home) {
-        if (props.home.conflicts) return 'bookmarkConflict'
+        if (props.home.conflict) return 'workbenchConflict'
         if (props.home.syncing) return 'syncing'
-        if (props.home.error) return 'bookmarksOffline'
+        if (props.home.error) return 'workbenchOffline'
         return recentlySynced.value ? 'done' : ''
     }
     if (props.notes) {
@@ -76,22 +76,22 @@ const status = computed(() => {
     return recentlySynced.value ? 'done' : ''
 })
 const label = computed(() => (status.value ? t(`sync.${status.value}`) : ''))
-const bookmarkConflict = computed(() => !!props.home?.conflicts)
+const workbenchConflict = computed(() => !!props.home?.conflict)
 const attention = computed(() => !!label.value && status.value !== 'done' && status.value !== 'syncing')
-const actionable = computed(() => attention.value && !bookmarkConflict.value)
+const actionable = computed(() => attention.value && !workbenchConflict.value)
 const actionDisabled = computed(
-    () => bookmarkConflict.value || !!props.home?.syncing || props.notes?.status.value === 'syncing',
+    () => workbenchConflict.value || !!props.home?.syncing || props.notes?.status.value === 'syncing',
 )
 const isButton = computed(() => actionable.value || actionFocused.value)
 const actionLabel = computed(() => {
-    if (props.home) return t('sync.retryBookmarks')
+    if (props.home) return t('sync.retryWorkbench')
     if (!props.notes) return t('sync.openSettings')
     return t(props.notes.conflict.value ? 'sync.reviewNotes' : 'sync.syncNotesNow')
 })
 const visibleLabel = computed(
     () =>
         label.value ||
-        (actionFocused.value ? t(props.home ? 'sync.bookmarks' : props.notes ? 'sync.notes' : 'sync.tasks') : ''),
+        (actionFocused.value ? t(props.home ? 'sync.workbench' : props.notes ? 'sync.notes' : 'sync.tasks') : ''),
 )
 const icon = computed(() => {
     if (attention.value) return CloudAlertIcon

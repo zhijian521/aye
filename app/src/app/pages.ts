@@ -44,12 +44,12 @@ import type { HabitSync } from '../features/project-todos/habits/habit-sync'
 import type { ProjectTodosSync } from '../features/project-todos/project-todos-sync'
 import TodoEditorDialog from '../features/project-todos/TodoEditorDialog.vue'
 import WorkbenchDashboard from '../features/workbench/WorkbenchDashboard.vue'
+import { useHomeShortcuts } from '../features/workbench/home-shortcuts'
 import { createQuickDraft } from '../features/workbench/useQuickComposer'
 import { useRecentNotes, type HomeLauncher, type HomeTask } from '../features/workbench/home'
 import { useTodayTasks } from '../features/project-todos/use-today-tasks'
 import { useBookmarks } from '../features/workbench/use-bookmarks'
 import { createBookmarkIconLoader } from '../features/workbench/bookmark-icons'
-import { readSearchEngine, setSearchEngine } from '../features/settings/search-preferences'
 import { dismissMessageLabel, t } from '../localization'
 import { EmptyState, LoadingState, MessageHost, ZhijianIcons } from '../ui'
 import type { NavigationGroup, NavigationItem } from '../ui'
@@ -756,9 +756,12 @@ export function createWorkspacePages({
         else quickOpen.value = !quickOpen.value
     }
     const homeTasks = useTodayTasks(projectSync, homeActive)
+    const workspace = projectSync.workspace
+    const bookmarkSession = computed(() => moduleSession(workspace, projectSync.session.value, 'bookmarks'))
+    const shortcutSettings = useHomeShortcuts(workspace, account.workspaceOwner, bookmarkSession, account.homeShortcuts)
     const launcher = computed<HomeLauncher>(() => ({
         projects: homeTasks.visibleProjects.value,
-        setEngine: setSearchEngine,
+        setEngine: (searchEngine) => void shortcutSettings.savePreference({ searchEngine }),
         openNote,
         openTask(target) {
             homeTask.value = target
@@ -809,7 +812,6 @@ export function createWorkspacePages({
                 },
             },
     }))
-    const workspace = projectSync.workspace
     watch(
         [account.sessionId, account.serviceOrigin, () => workspace?.current.value?.lease],
         () => {
@@ -834,22 +836,30 @@ export function createWorkspacePages({
             navigate('fantasy-assistant', 'activity-calendar')
         },
     })
-    const bookmarkSession = computed(() => moduleSession(workspace, projectSync.session.value, 'bookmarks'))
     const bookmarks = useBookmarks(
         bookmarkSession,
         computed(() => (workspace ? (workspace.current.value?.owner ?? undefined) : account.workspaceOwner.value)),
         account.bookmarks,
         workspace,
     )
-    const bookmarkSync = computed(() => ({
+    const workbenchSync = computed(() => ({
         session: bookmarkSession.value?.session,
-        syncing: bookmarks.syncing.value,
-        error: bookmarks.error.value,
-        conflicts: bookmarks.conflicts.value,
-        lastSynced: bookmarks.lastSynced.value,
-        retry: bookmarks.refresh,
+        syncing: bookmarks.syncing.value || shortcutSettings.syncing.value,
+        error: bookmarks.error.value || shortcutSettings.syncError.value,
+        conflict: shortcutSettings.conflict.value
+            ? t('home.shortcutConflict')
+            : bookmarks.conflicts.value
+              ? t('syncSettings.bookmarkConflict')
+              : '',
+        lastSynced:
+            bookmarks.lastSynced.value && shortcutSettings.lastSynced.value
+                ? Math.max(bookmarks.lastSynced.value, shortcutSettings.lastSynced.value)
+                : 0,
+        async retry() {
+            await Promise.all([bookmarks.refresh(), shortcutSettings.sync()])
+        },
     }))
-    const homeSync = computed(() => (homeActive.value ? bookmarkSync.value : undefined))
+    const homeSync = computed(() => (homeActive.value ? workbenchSync.value : undefined))
     const bookmarkIcons = computed(() => {
         const origin = account.serviceOrigin.value
         const auth = bookmarkSession.value
@@ -963,7 +973,7 @@ export function createWorkspacePages({
     )
     const quickSource = computed(() => ({
         launcher: launcher.value,
-        searchEngine: readSearchEngine().value,
+        searchEngine: shortcutSettings.searchEngine.value,
         notes: recentNotes.value,
         bookmarks: bookmarks.items.value,
         draft: quickDraft,
@@ -1213,6 +1223,7 @@ export function createWorkspacePages({
                             },
                         ],
                         shortcutGroups,
+                        shortcutSettings,
                         displayName,
                         openExternal,
                         now: homeTasks.now.value,
@@ -1243,7 +1254,7 @@ export function createWorkspacePages({
                         loadBookmarkIcon: bookmarkIcons.value,
                         importBookmarks: bookmarks.importList,
                         session: account.sessionId.value,
-                        searchEngine: readSearchEngine().value,
+                        searchEngine: shortcutSettings.searchEngine.value,
                         onNavigate: (id: string) => {
                             if ([projectListItem.id, calendarItem.id, reminderItem.id, notesItem.id].includes(id)) {
                                 homePage.value = id
@@ -1633,7 +1644,13 @@ export function createWorkspacePages({
                 if (preferences.value === accountSettingsId) return accountSettings()
                 return h(
                     SettingsPage,
-                    { pet, petIcon: brandMark },
+                    {
+                        pet,
+                        petIcon: brandMark,
+                        searchEngine: shortcutSettings.searchEngine.value,
+                        searchReady: shortcutSettings.ready.value,
+                        onSearchEngine: (searchEngine) => void shortcutSettings.savePreference({ searchEngine }),
+                    },
                     {
                         default: () => [
                             serviceSettings(workspace ? notesWorkspace.checkBeforeServiceChange : undefined),
@@ -1742,7 +1759,8 @@ export function createWorkspacePages({
         notesSync: notesWorkspace.sync,
         notesSyncOpen,
         homeSync,
-        bookmarkSync,
+        workbenchSync,
+        shortcutSettings,
         gameReminders,
     }
 }

@@ -8,7 +8,7 @@
 
 | 页面或操作 | 常用模块 ID | 关联检查 |
 | --- | --- | --- |
-| [首页、F1 快速输入与快捷入口](workbench.md#首页) | `home`、`home.composer`、`home-tasks`、`home-notes`、`home-notes.display` | 本机搜索覆盖待办、笔记、书签。网页搜索联测设置，草稿转交联测 Agent |
+| [首页、F1 快速输入与快捷入口](workbench.md#首页) | `home`、`home.composer`、`home.shortcuts.sync`、`home-tasks`、`home-notes`、`home-notes.display` | 工作台偏好联测账号切换、跨设备排序、搜索和导航，本机搜索覆盖待办、笔记、书签，草稿转交联测 Agent |
 | [书签与网站图标](bookmarks.md) | `bookmarks` | 离线缓存、账号隔离和图标接口 |
 | [待办清单](todos.md) · [归档](todos.md#已完成归档) · [日程](todos.md#日程回归) | `todos`、`todos.editor`、`todos.board`、`todos.archive`、`todo-agenda` | 日期和完成状态联测日历、首页 |
 | [个人日历与日期规则](task-dates.md) | `calendar` | 待办日期、改期与跨日。日期计算可先跑 `npm run test:dates` |

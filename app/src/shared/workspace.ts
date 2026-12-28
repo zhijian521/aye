@@ -45,6 +45,7 @@ export function createWorkspace(request: WorkspaceRequest) {
             if (!space?.lease) throw new Error(t('todos.localOpenFailed'))
             // Apply defaults before saved preferences. The native select path persists
             // missing defaults so sync and backup workers use the same settings.
+            const { shortcuts, ...saved } = space.settings
             space.settings = reactive({
                 automaticBackup: true,
                 ...(space.owner
@@ -57,7 +58,8 @@ export function createWorkspace(request: WorkspaceRequest) {
                           fantasy: true,
                       }
                     : {}),
-                ...space.settings,
+                ...saved,
+                ...(space.owner && shortcuts === false ? { bookmarks: false } : {}),
             })
             historyIncomplete.value = !!space.partial
             current.value = space
@@ -85,7 +87,7 @@ export function createWorkspace(request: WorkspaceRequest) {
 }
 export type Workspace = ReturnType<typeof createWorkspace>
 
-type ModuleKind = 'habits' | 'bookmarks' | 'notes' | 'alarms' | 'reminders'
+type ModuleKind = 'habits' | 'bookmarks' | 'notes' | 'alarms' | 'reminders' | 'shortcuts'
 type Stored<T> = { version: number; data: T }
 
 export function moduleStorage<T>(workspace: Workspace, kind: ModuleKind, initial: () => T) {

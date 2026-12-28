@@ -16,6 +16,14 @@ async function applyMigration(connection: PoolConnection, file: string) {
         )
         if (existingIndex) return
     }
+    if (file === '021_workbench_preferences.sql') {
+        const [existingColumn] = await rows(
+            connection,
+            'SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? AND column_name=?',
+            ['aye_home_shortcuts', 'preferences'],
+        )
+        if (existingColumn) return
+    }
     const sql = (await readFile(new URL(file, migrationDirectory), 'utf8')).trim()
     // 001 是历史文件。新文件每个执行一条可重试的 DDL。
     const statements = file === '001_accounts.sql' ? sql.split(/;\s*(?:\r?\n|$)/).filter(Boolean) : [sql]

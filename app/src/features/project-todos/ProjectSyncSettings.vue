@@ -10,11 +10,11 @@ import type { HabitSync } from './habits/habit-sync'
 import type { ProjectTodosSync } from './project-todos-sync'
 import { inboxProjectId, projectDisplayName } from './task-planning'
 
-interface BookmarkSyncState {
+interface WorkbenchSyncState {
     session?: number
     syncing: boolean
     error: string
-    conflicts: number
+    conflict: string
     lastSynced: number
     retry: () => Promise<void>
 }
@@ -29,7 +29,7 @@ const props = defineProps<{
     sync: ProjectTodosSync
     habits: HabitSync
     notes?: NotesSyncState
-    bookmarks?: BookmarkSyncState
+    workbench?: WorkbenchSyncState
 }>()
 const emit = defineEmits<{ openNotesConflict: [] }>()
 const headingId = useId()
@@ -53,14 +53,14 @@ const todosSyncing = computed(
 const notesStatus = computed(() => props.notes?.status.value)
 const notesConflict = computed(() => !!props.notes?.conflict.value)
 const syncing = computed(
-    () => refreshing.value || todosSyncing.value || notesStatus.value === 'syncing' || !!props.bookmarks?.syncing,
+    () => refreshing.value || todosSyncing.value || notesStatus.value === 'syncing' || !!props.workbench?.syncing,
 )
 const lastSynced = computed(() =>
     Math.max(
         props.sync.lastSynced.value,
         props.habits.lastSynced.value,
         props.notes?.lastSynced.value ?? 0,
-        props.bookmarks?.lastSynced ?? 0,
+        props.workbench?.lastSynced ?? 0,
     ),
 )
 type SyncStatus = 'conflict' | 'syncing' | 'failed' | 'synced' | 'waiting'
@@ -108,25 +108,21 @@ const rows = computed(() => {
                     ? props.notes.message.value || t('syncSettings.notesFailed')
                     : undefined,
         })
-    const bookmarks = props.bookmarks
-    if (bookmarks)
+    const workbench = props.workbench
+    if (workbench)
         list.push({
-            id: 'bookmarks',
-            name: t('syncSettings.bookmarks'),
-            status: bookmarks.conflicts
+            id: 'workbench',
+            name: t('syncSettings.workbench'),
+            status: workbench.conflict
                 ? 'conflict'
-                : bookmarks.syncing
+                : workbench.syncing
                   ? 'syncing'
-                  : bookmarks.error
+                  : workbench.error
                     ? 'failed'
-                    : bookmarks.lastSynced
+                    : workbench.lastSynced
                       ? 'synced'
                       : 'waiting',
-            detail: bookmarks.conflicts
-                ? t('syncSettings.bookmarkConflict')
-                : bookmarks.syncing
-                  ? undefined
-                  : bookmarks.error || undefined,
+            detail: workbench.conflict || (workbench.syncing ? undefined : workbench.error || undefined),
         })
     return list
 })
@@ -169,7 +165,7 @@ async function refreshAll() {
             props.sync.refresh(),
             props.habits.refresh(),
             notesConflict.value ? undefined : props.notes?.sync(),
-            props.bookmarks?.retry(),
+            props.workbench?.retry(),
         ])
     } finally {
         if (props.habits.session.value === current) refreshing.value = false

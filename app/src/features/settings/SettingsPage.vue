@@ -2,11 +2,13 @@
 import { t } from '../../localization'
 import LanguageSettings from './LanguageSettings.vue'
 import { PageHeading, SectionHeader, SurfacePanel, Switch } from '../../ui'
+import type { SearchEngine } from '../../contracts/home-shortcuts'
 import type { DesktopPet } from './desktop-pet'
 import SearchEngineSettings from './SearchEngineSettings.vue'
 import ThemeSettings from './ThemeSettings.vue'
 
-defineProps<{ pet?: DesktopPet; petIcon?: string }>()
+defineProps<{ pet?: DesktopPet; petIcon?: string; searchEngine: SearchEngine; searchReady: boolean }>()
+const emit = defineEmits<{ searchEngine: [engine: SearchEngine] }>()
 </script>
 
 <template>
@@ -35,7 +37,7 @@ defineProps<{ pet?: DesktopPet; petIcon?: string }>()
             <p v-else-if="pet.sessionOnly.value" role="status">{{ t('settings.pet.session') }}</p>
         </SurfacePanel>
         <ThemeSettings />
-        <SearchEngineSettings />
+        <SearchEngineSettings :engine="searchEngine" :disabled="!searchReady" @select="emit('searchEngine', $event)" />
         <slot />
     </div>
 </template>

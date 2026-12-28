@@ -15,6 +15,7 @@ import { AccountHttpError, AccountNetworkError } from '../../contracts/account-s
 import type { AccountOperation, AccountServiceRequest, AccountServiceTransport } from '../../contracts/account-service'
 import type { ProviderCloudApi } from '../../contracts/agent-provider'
 import type { Bookmark, BookmarksApi } from '../../contracts/bookmarks'
+import type { HomeShortcutsApi, ShortcutSnapshot } from '../../contracts/home-shortcuts'
 import type { ReminderApi, ReminderSnapshot } from '../../contracts/reminders'
 import type { HabitDeltaApi } from '../../contracts/habits'
 import type { NoteRecoveryApi, NotesCloudApi } from '../../contracts/notes'
@@ -93,6 +94,8 @@ const operations = {
     updateReminders: ['POST', 'reminders'],
     readBookmarks: ['GET', 'bookmarks'],
     updateBookmarks: ['POST', 'bookmarks'],
+    readHomeShortcuts: ['GET', 'home-shortcuts'],
+    updateHomeShortcuts: ['POST', 'home-shortcuts'],
     readAgentProviders: ['GET', 'agent/providers'],
     updateAgentProviders: ['POST', 'agent/providers'],
     readBookmarkIcon: ['GET', 'bookmark-icon'],
@@ -590,6 +593,14 @@ export function createAccount({
         }
     }
 
+    function homeShortcuts(generation: number): HomeShortcutsApi {
+        return {
+            load: () => request<ShortcutSnapshot>('readHomeShortcuts', {}, generation),
+            save: (body) =>
+                request<ShortcutSnapshot & { conflict: boolean }>('updateHomeShortcuts', { body }, generation),
+        }
+    }
+
     const providerRevision = ref<number>()
     function agentProviders(generation: number): ProviderCloudApi {
         return {
@@ -658,6 +669,7 @@ export function createAccount({
         notes,
         noteRecovery,
         bookmarks,
+        homeShortcuts,
         bookmarkIcon,
         agentProviders,
         async testService(input: string) {

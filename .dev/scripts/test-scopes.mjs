@@ -162,7 +162,10 @@ const rules = [
     [/^app\/src\/features\/agent\/ComposerChoices\.vue$/, ['web:agent.composer']],
     [/^app\/src\/features\/agent\/project-work\.ts$/, ['web:agent.project', 'web:agent.sidebar', 'web:shell']],
     [/^app\/src\/features\/agent\/project-directory\.ts$/, ['web:agent', 'windows']],
-    [/^app\/src\/features\/agent\/project-engines\.ts$/, ['web:agent.engine', 'web:agent.project', 'web:agent.chat']],
+    [
+        /^app\/src\/features\/agent\/project-engines\.ts$/,
+        ['web:agent.engine', 'web:agent.project', 'web:agent.chat', 'web:agent.assistant'],
+    ],
     [
         /^app\/src\/features\/agent\/provider-settings\.ts$/,
         ['web:agent.provider', 'web:agent.composer', 'web:agent.chat', 'web:agent.project'],
@@ -361,6 +364,7 @@ const rules = [
         ['package'],
     ],
     [/^\.dev\/tests\/workbench\.spec\.ts$/, ['web:shell']],
+    [/^\.dev\/scripts\/opencode-manifest\.mjs$/, ['windows']],
     [/^\.dev\/tests\/agent-opencode-p0\//, ['windows']],
     [/^\.dev\/tests\/agent-desktop\//, ['web:agent', 'windows']],
     [

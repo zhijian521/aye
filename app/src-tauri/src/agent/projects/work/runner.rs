@@ -1,10 +1,7 @@
-mod acp;
 mod native;
+mod relay;
 use super::*;
-pub(in crate::agent) use acp::chat;
-#[cfg(any(test, feature = "agent-desktop-acceptance"))]
-pub(in crate::agent) use native::candidate_chat;
-#[cfg(any(test, feature = "agent-desktop-acceptance"))]
+pub(in crate::agent) use native::server_chat;
 pub(super) use native::{exercise_restricted_server, exercise_server, ServerScenario};
 pub(super) use native::{NativeItem, NativeProgress};
 use serde_json::{json, Value};
@@ -67,7 +64,7 @@ pub(super) fn instructions(access: Access) -> &'static str {
     }
 }
 
-struct Tools {
+pub(super) struct Tools {
     entries: Vec<files::Candidate>,
     sources: Vec<Source>,
     remaining: usize,
@@ -273,12 +270,21 @@ pub(super) async fn run(
     target: ChatTarget,
     sources: Vec<Source>,
 ) -> Result<(Vec<String>, Vec<Edit>)> {
+    use crate::agent::opencode;
     let work = live(scope, client, id)?;
-    if work.permission == Permission::Native {
-        return native::run(&notify, client, scope, work, target).await;
-    }
-    let (work, tools, prompt) = prepare_restricted(&notify, client, scope, work, sources).await?;
-    acp::run(&notify, client, scope, work, target, prompt, tools).await
+    let binary = opencode::discover(target.storage.db.parent().ok_or(Failure::Storage)?)
+        .await
+        .map_err(|_| Failure::Engine)?;
+    run_server(
+        opencode::server::Source::Managed(binary),
+        &notify,
+        client,
+        scope,
+        work,
+        target,
+        sources,
+    )
+    .await
 }
 
 #[cfg(feature = "agent-desktop-acceptance")]
@@ -298,25 +304,34 @@ pub(super) async fn run_fixture(
     let Some(path) = &fixture.candidate else {
         return run(notify, client, scope, id, target, sources).await;
     };
+    run_server(path.into(), &notify, client, scope, work, target, sources).await
+}
+
+async fn run_server(
+    source: crate::agent::opencode::server::Source,
+    notify: &(dyn Fn() + Sync),
+    client: &AccountHttp,
+    scope: &Scope,
+    work: Work,
+    target: ChatTarget,
+    sources: Vec<Source>,
+) -> Result<(Vec<String>, Vec<Edit>)> {
     if work.permission == Permission::Native {
         return exercise_server(
-            path,
-            &notify,
+            source,
+            notify,
             client,
             scope,
             work,
             target,
-            ServerScenario {
-                project_tools: true,
-                ..ServerScenario::default()
-            },
+            ServerScenario::development(),
         )
         .await;
     }
-    exercise_restricted_server(path, &notify, client, scope, work, target, sources).await
+    exercise_restricted_server(source, notify, client, scope, work, target, sources).await
 }
 
-async fn prepare_restricted(
+pub(super) async fn prepare_restricted(
     notify: &(dyn Fn() + Sync),
     client: &AccountHttp,
     scope: &Scope,

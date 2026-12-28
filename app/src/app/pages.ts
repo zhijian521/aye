@@ -1525,6 +1525,7 @@ export function createWorkspacePages({
                     projectDirectory,
                     projectWork,
                     onChooseProject: chooseProject,
+                    onRuntime: () => selectAgentSection(agentSettings.id),
                     transferDraft: (text: string) => {
                         if (!assistant?.openDraft(text, false)) return false
                         assistant.workbench?.modes.set('', 'ask')

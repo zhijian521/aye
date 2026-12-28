@@ -32,7 +32,17 @@ fn exercise(mode: &str, tool: &str, args: Value, decision: Decision) {
     target.binding.profile.base_url = format!("http://{}/v1", listener.local_addr().unwrap());
     target.key = zeroize::Zeroizing::new(b"workbench-key".to_vec());
 
-    let expected_names = request.workbench.as_ref().unwrap().names();
+    let external = tool == "external";
+    let external_worker = external.then(|| {
+        let (extension, worker) = projects::extensions::tests::server(true);
+        request.extension = Some(projects::extensions::tests::grant(&mut target, extension));
+        worker
+    });
+    let expected_names = if external {
+        &["external"][..]
+    } else {
+        request.workbench.as_ref().unwrap().names()
+    };
     let exposed = expected_names
         .iter()
         .map(|name| format!("aye_{name}"))
@@ -76,6 +86,8 @@ fn exercise(mode: &str, tool: &str, args: Value, decision: Decision) {
                 assert!(
                     output.contains(if refused {
                         "cancelled"
+                    } else if external {
+                        "ok-1"
                     } else {
                         "local-fixture-receipt"
                     }),
@@ -121,7 +133,12 @@ fn exercise(mode: &str, tool: &str, args: Value, decision: Decision) {
                 };
                 assert_eq!(calls.fetch_add(1, Ordering::SeqCst), 0);
                 assert_eq!(call["name"], expected_tool);
-                assert_eq!(call["args"], callback_args);
+                if external {
+                    assert_eq!(call["args"]["name"], "demo");
+                    assert_eq!(call["args"]["preview"], "{}");
+                } else {
+                    assert_eq!(call["args"], callback_args);
+                }
                 assert_eq!(call["review"], true);
                 let token = call["id"].as_str().unwrap();
                 let reply = |review, result| {
@@ -141,7 +158,15 @@ fn exercise(mode: &str, tool: &str, args: Value, decision: Decision) {
                     Decision::Approve => {
                         reply(Some(true), None).unwrap();
                         assert_eq!(reply(Some(true), None), Err(Error::Revoked));
-                        reply(None, receipt()).unwrap();
+                        reply(
+                            None,
+                            if external {
+                                Some(json!({"approved":true}))
+                            } else {
+                                receipt()
+                            },
+                        )
+                        .unwrap();
                     }
                     Decision::Refuse => {
                         reply(None, Some(json!({"error":"cancelled","retry":false}))).unwrap();
@@ -211,6 +236,9 @@ fn exercise(mode: &str, tool: &str, args: Value, decision: Decision) {
         );
         assert!(state.ensure_idle(&request.chat_id).is_ok());
     });
+    if let Some(worker) = external_worker {
+        worker.join().unwrap();
+    }
     let listener = provider.join().unwrap();
     listener.set_nonblocking(true).unwrap();
     assert_eq!(
@@ -268,4 +296,10 @@ fn local_server_workbench_rejects_unlisted_tools() {
         json!({"command":"echo fixture"}),
         Decision::HiddenTool,
     );
+}
+
+#[test]
+#[ignore = "Requires signed OpenCode 2.6.7 (AYE_P0_EXE)"]
+fn local_server_workbench_routes_approved_external_tool() {
+    exercise("ask", "external", json!({}), Decision::Approve);
 }

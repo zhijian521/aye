@@ -73,7 +73,7 @@ jobs:
         needs: scope
         if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.windows != 'false') }}
         runs-on: windows-latest
-        timeout-minutes: 25
+        timeout-minutes: 40
         steps:
             - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
               with:
@@ -86,6 +86,10 @@ jobs:
             - run: cargo fmt --manifest-path app/src-tauri/Cargo.toml -- --check
             - run: npm run build:frontend
             - run: cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked
+            - name: Verify signed OpenCode manifest with a temporary key
+              run: node .dev/scripts/opencode-manifest.mjs self-test
+            - name: Compile production desktop code
+              run: cargo check --manifest-path app/src-tauri/Cargo.toml --release --locked
 
     server:
         needs: scope

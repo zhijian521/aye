@@ -3,34 +3,15 @@ use crate::agent::provider::store;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-// ACP does not expose per-request provider token counts. Observe the Responses
-// stream one line at a time, without retaining regular assistant messages.
+// Observe per-request token usage without retaining assistant messages.
 #[derive(Default)]
 pub(in crate::agent) struct ChatReport {
     line: Vec<u8>,
-    // Only enabled on the native compaction route. ACP may deliver its text after
-    // the next model request has started, with different chunk boundaries.
-    summary: Option<std::collections::VecDeque<u8>>,
     pub(super) usage: Option<Usage>,
     pub(super) error: Option<Error>,
 }
 
 impl ChatReport {
-    pub(in crate::agent) fn track_summary(&mut self) {
-        self.summary = Some(Default::default());
-    }
-
-    pub(in crate::agent) fn consume_summary(&mut self, text: &str) -> bool {
-        let Some(bytes) = &mut self.summary else {
-            return false;
-        };
-        if text.is_empty() || !bytes.iter().copied().take(text.len()).eq(text.bytes()) {
-            return false;
-        }
-        bytes.drain(..text.len());
-        true
-    }
-
     pub(in crate::agent) fn input_tokens(&self) -> Option<u64> {
         self.usage.map(|usage| usage.input_tokens)
     }
@@ -50,13 +31,7 @@ impl ChatReport {
             if part.ends_with(b"\n") {
                 if let Some(data) = self.line.strip_prefix(b"data:") {
                     if let Ok(event) = serde_json::from_slice::<Value>(data) {
-                        if event["type"] == "response.output_text.delta" {
-                            if let (Some(bytes), Some(delta)) =
-                                (&mut self.summary, event["delta"].as_str())
-                            {
-                                bytes.extend(delta.as_bytes());
-                            }
-                        } else if event["type"] == "response.completed" {
+                        if event["type"] == "response.completed" {
                             let u = &event["response"]["usage"];
                             self.usage = Usage::reported(&json!({
                                 "inputTokens": u["input_tokens"],
@@ -132,7 +107,7 @@ fn messages(prior: &[history::Turn], request: &Request) -> Value {
 }
 
 pub(super) enum Engine {
-    Acp,
+    Server(super::opencode::Binary),
     #[cfg(any(test, feature = "agent-desktop-acceptance"))]
     Candidate(std::path::PathBuf),
 }
@@ -206,35 +181,27 @@ pub(super) async fn generate(
                 })
                 .map_err(|_| projects::work::Failure::Interrupted)
         };
-        let result = match engine {
-            Engine::Acp => projects::work::opencode_chat(
-                client,
-                target,
-                &request.text,
-                &input,
-                &report,
-                endpoint,
-                update,
-            )
-            .await
-            .map_err(|_| Error::Engine),
+        use super::opencode::server::Source;
+        let source = match engine {
+            Engine::Server(binary) => Source::Managed(binary),
             #[cfg(any(test, feature = "agent-desktop-acceptance"))]
-            Engine::Candidate(path) => projects::work::candidate_chat(
-                &path,
-                client,
-                target,
-                &request.text,
-                &input,
-                &report,
-                endpoint,
-                update,
-            )
-            .await
-            .map_err(|failure| match failure {
-                projects::work::Failure::Stale => Error::Stale,
-                _ => Error::Engine,
-            }),
+            Engine::Candidate(path) => Source::Fixture(path),
         };
+        let result = projects::work::server_chat(
+            source,
+            client,
+            target,
+            &request.text,
+            &input,
+            &report,
+            endpoint,
+            update,
+        )
+        .await
+        .map_err(|failure| match failure {
+            projects::work::Failure::Stale => Error::Stale,
+            _ => Error::Engine,
+        });
         let report = report.lock().map_err(|_| Error::Engine)?;
         if let Some(error) = report.error {
             return Err(error);
@@ -249,31 +216,6 @@ pub(super) async fn generate(
     ))
 }
 
-#[cfg(test)]
-pub(super) async fn send(
-    lease_valid: &(dyn Fn(&str) -> bool + Sync),
-    state: &ChatState,
-    client: &AccountHttp,
-    target: &mut ChatTarget,
-    request: &Request,
-    existing: Option<history::Entry>,
-    updates: Channel<Update>,
-    stop: oneshot::Receiver<Error>,
-) -> Result<Answer> {
-    send_with_engine(
-        lease_valid,
-        state,
-        client,
-        target,
-        request,
-        existing,
-        updates,
-        stop,
-        Engine::Acp,
-    )
-    .await
-}
-
 pub(super) async fn send_with_engine(
     lease_valid: &(dyn Fn(&str) -> bool + Sync),
     state: &ChatState,
@@ -285,9 +227,7 @@ pub(super) async fn send_with_engine(
     stop: oneshot::Receiver<Error>,
     engine: Engine,
 ) -> Result<Answer> {
-    #[cfg(any(test, feature = "agent-desktop-acceptance"))]
-    let generation = matches!(&engine, Engine::Candidate(_))
-        .then(|| client.session_generation().ok_or(Error::Stale));
+    let generation = client.session_generation().ok_or(Error::Stale);
     let result = {
         let run = workbench::generate(
             lease_valid,
@@ -328,11 +268,7 @@ pub(super) async fn send_with_engine(
             usage: meter.last,
         })
     };
-    #[cfg(any(test, feature = "agent-desktop-acceptance"))]
-    if let Some(generation) = generation {
-        return client
-            .with_current_session(generation?, None, save)
-            .ok_or(Error::Stale)?;
-    }
-    save()
+    client
+        .with_current_session(generation?, None, save)
+        .ok_or(Error::Stale)?
 }

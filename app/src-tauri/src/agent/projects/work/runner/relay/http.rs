@@ -23,7 +23,7 @@ fn response(status: u16, content: String) -> Reply {
         .unwrap()
 }
 
-fn candidate_body(data: &Value, profile: &ChatProfile, allowed: CandidateTools) -> Result<Value> {
+fn bound_body(data: &Value, profile: &ChatProfile, allowed: AllowedTools) -> Result<Value> {
     if data["model"] != "aye-project" || data["stream"] != true {
         return Err(Failure::Engine);
     }
@@ -34,7 +34,7 @@ fn candidate_body(data: &Value, profile: &ChatProfile, allowed: CandidateTools) 
             let name = tool["name"].as_str().ok_or(Failure::Engine)?;
             // This candidate aliases write to edit and advertises both of these
             // additional functions. Neither may enter the model's actual tool set.
-            if matches!(allowed, CandidateTools::Native(names) if !names.is_empty())
+            if matches!(allowed, AllowedTools::Native(names) if !names.is_empty())
                 && tool["type"] == "function"
                 && matches!(name, "edit" | "opencode_worktree_remove")
             {
@@ -58,7 +58,7 @@ fn candidate_body(data: &Value, profile: &ChatProfile, allowed: CandidateTools) 
             tools.push(definition);
         }
     }
-    if matches!(allowed, CandidateTools::Scoped(names) if names.len() != tools.len()) {
+    if matches!(allowed, AllowedTools::Scoped(names) if names.len() != tools.len()) {
         return Err(Failure::Boundary);
     }
     let mut input = Vec::new();
@@ -159,46 +159,6 @@ fn candidate_body(data: &Value, profile: &ChatProfile, allowed: CandidateTools) 
     Ok(outbound)
 }
 
-// Provider URL, credential and model never come from the child process.
-fn prepare_body(body: &mut Value, profile: &ChatProfile, names: &[&str]) -> Result<()> {
-    if body["model"] != "aye-project" || body["stream"] != true {
-        return Err(Failure::Engine);
-    }
-    let tools = body["tools"]
-        .as_array()
-        .map(Vec::as_slice)
-        .unwrap_or_default();
-    if tools.len() != names.len()
-        || names.iter().any(|name| {
-            !tools
-                .iter()
-                .any(|t| t["type"] == "function" && t["name"] == format!("aye_{name}"))
-        })
-    {
-        return Err(Failure::Engine);
-    }
-    body["model"] = json!(profile.model);
-    body["store"] = json!(false);
-    if let Some(effort) = &profile.effort {
-        body["reasoning"] = json!({"effort":effort});
-    } else {
-        body.as_object_mut().unwrap().remove("reasoning");
-    }
-    // OpenCode includes the temporary Windows profile path in its environment header.
-    for item in body["input"].as_array_mut().ok_or(Failure::Engine)? {
-        if item["role"] == "developer" || item["role"] == "system" {
-            let content = item["content"].as_str().ok_or(Failure::Engine)?;
-            item["content"] = json!(content
-                .split("<env>")
-                .next()
-                .unwrap_or_default()
-                .replace("aye/aye-project", &profile.model)
-                .replace("aye-project", &profile.model));
-        }
-    }
-    Ok(())
-}
-
 impl Bridge<'_> {
     pub(super) async fn handle(
         &self,
@@ -276,51 +236,19 @@ impl Bridge<'_> {
             return Err(400);
         }
         let profile = &self.target.binding.profile;
-        let compact = self.native && self.candidate.is_none() && data["model"] == "aye-compact";
-        if let Some(candidate) = &self.candidate {
-            data = candidate_body(&data, profile, candidate.tools).map_err(|_| {
-                candidate.rejected.store(true, Ordering::Release);
-                400u16
-            })?;
-        }
+        data = bound_body(&data, profile, self.policy.tools).map_err(|_| {
+            self.policy.rejected.store(true, Ordering::Release);
+            400u16
+        })?;
         if self.native {
-            if (!compact && self.candidate.is_none() && data["model"] != "aye-project")
-                || data["stream"] != true
-            {
-                return Err(400);
-            }
             let tokens = self.input_tokens();
             self.record(|work| {
                 if let Some(progress) = &mut work.native_progress {
                     progress.requests = request_index + 1;
-                    if self.candidate.is_none() {
-                        progress.compacting = compact;
-                        progress.compactions += usize::from(compact);
-                    }
                     progress.input_tokens = tokens.or(progress.input_tokens);
                 }
             })
             .map_err(|_| 403u16)?;
-            if self.candidate.is_none() {
-                data["model"] = json!(profile.model);
-                if let Some(effort) = &profile.effort {
-                    data["reasoning"] = json!({"effort":effort});
-                } else {
-                    data.as_object_mut().ok_or(400u16)?.remove("reasoning");
-                }
-                data["store"] = json!(false);
-                data.as_object_mut()
-                    .ok_or(400u16)?
-                    .remove("client_metadata");
-            }
-        } else if self.candidate.is_none() {
-            let names = match self.context {
-                Context::Chat {
-                    endpoint: Some(e), ..
-                } => e.names,
-                _ => self.names(),
-            };
-            prepare_body(&mut data, profile, names).map_err(|_| 400u16)?;
         }
         if let Context::Chat {
             input, endpoint, ..
@@ -346,6 +274,13 @@ impl Bridge<'_> {
             }
             data = body;
         }
+        // Explicit host-driven compaction summarizes only the engine's stored context.
+        let compacting = self.native
+            && self
+                .current()
+                .map_err(|_| 403u16)?
+                .native_progress
+                .is_some_and(|progress| progress.compacting);
         if let Some(grant) = &self.target.extension {
             let external = matches!(
                 self.context,
@@ -358,7 +293,7 @@ impl Bridge<'_> {
             if let crate::agent::projects::extensions::Extension::Skill { name, instructions } =
                 extension
             {
-                if !compact {
+                if !compacting {
                     let input = data["input"].as_array_mut().ok_or(400u16)?;
                     let index = input
                         .iter()
@@ -370,7 +305,7 @@ impl Bridge<'_> {
                 }
             }
         }
-        // Inject preferences only at the provider boundary. ACP never persists this input.
+        // Inject preferences only at the provider boundary.
         if let Some(grant) = &self.target.memory {
             let work = match self.context {
                 Context::Project { .. } => Some(self.current().map_err(|_| 403u16)?),
@@ -380,7 +315,7 @@ impl Bridge<'_> {
                 .as_ref()
                 .map(|w| (w.project_id.as_str(), w.root_identity.as_str()));
             let preferences = grant.resolve(self.target, project).map_err(|_| 403u16)?;
-            if !compact {
+            if !compacting {
                 let input = data["input"].as_array_mut().ok_or(400u16)?;
                 let index = input
                     .iter()
@@ -391,9 +326,7 @@ impl Bridge<'_> {
                     json!(preferences))}));
             }
         }
-        if self.candidate.is_some() {
-            self.check().map_err(|_| 403u16)?;
-        }
+        self.check().map_err(|_| 403u16)?;
         let key = std::str::from_utf8(&self.target.key).map_err(|_| 403u16)?;
         let upstream = self
             .http
@@ -409,10 +342,6 @@ impl Bridge<'_> {
             Context::Chat { report, .. } => Some(report.clone()),
             Context::Project { .. } if self.native => {
                 let report = Report::default();
-                if compact {
-                    report.lock().map_err(|_| 500u16)?.track_summary();
-                    *self.compacting.lock().map_err(|_| 500u16)? = Some(report.clone());
-                }
                 *self.latest.lock().map_err(|_| 500u16)? = Some(report.clone());
                 Some(report)
             }
@@ -428,26 +357,20 @@ impl Bridge<'_> {
             }
             return Err(400);
         }
-        let candidate = self.candidate.as_ref().map(|candidate| {
-            (
-                CandidateStream::from_request(&data),
-                candidate.rejected.clone(),
-            )
-        });
+        let frames = CandidateStream::from_request(&data);
+        let rejected = self.policy.rejected.clone();
         let stream = futures_util::stream::try_unfold(
-            (upstream, 0usize, report, candidate),
-            |(mut reply, mut total, report, mut candidate)| async move {
+            (upstream, 0usize, report, frames, rejected),
+            |(mut reply, mut total, report, mut frames, rejected)| async move {
                 loop {
                     let Some(chunk) = reply
                         .chunk()
                         .await
                         .map_err(|_| io::Error::other("stream"))?
                     else {
-                        if let Some((candidate, flag)) = candidate {
-                            if let Err(error) = candidate.finish() {
-                                flag.store(true, Ordering::Release);
-                                return Err(error);
-                            }
+                        if let Err(error) = frames.finish() {
+                            rejected.store(true, Ordering::Release);
+                            return Err(error);
                         }
                         return Ok(None);
                     };
@@ -455,16 +378,12 @@ impl Bridge<'_> {
                     if total > 8 * 1024 * 1024 {
                         return Err(io::Error::other("limit"));
                     }
-                    let chunk = if let Some((candidate, flag)) = &mut candidate {
-                        match candidate.push(&chunk) {
-                            Ok(chunk) => chunk,
-                            Err(error) => {
-                                flag.store(true, Ordering::Release);
-                                return Err(error);
-                            }
+                    let chunk = match frames.push(&chunk) {
+                        Ok(chunk) => chunk,
+                        Err(error) => {
+                            rejected.store(true, Ordering::Release);
+                            return Err(error);
                         }
-                    } else {
-                        chunk
                     };
                     if chunk.is_empty() {
                         continue;
@@ -477,7 +396,7 @@ impl Bridge<'_> {
                     }
                     return Ok(Some((
                         Frame::data(chunk),
-                        (reply, total, report, candidate),
+                        (reply, total, report, frames, rejected),
                     )));
                 }
             },
@@ -505,7 +424,7 @@ mod tests {
             "previous_response_id":"old","reasoning":{"effort":"high"},
             "input":[{"role":"system","content":"instruction <env>path</env>"},
                 {"role":"user","content":[{"type":"input_text","text":"中文","extra":true}]}]});
-        let outbound = candidate_body(&body, &profile, CandidateTools::Native(&[])).unwrap();
+        let outbound = bound_body(&body, &profile, AllowedTools::Native(&[])).unwrap();
         assert_eq!(
             outbound,
             json!({"model":"bound","stream":true,"store":false,
@@ -524,7 +443,7 @@ mod tests {
             body.as_object_mut()
                 .unwrap()
                 .extend(invalid.as_object().unwrap().clone());
-            assert!(candidate_body(&body, &profile, CandidateTools::Native(&[])).is_err());
+            assert!(bound_body(&body, &profile, AllowedTools::Native(&[])).is_err());
         }
     }
 
@@ -541,9 +460,9 @@ mod tests {
         });
         let read = json!({"type":"function","name":"aye_read","parameters":{"type":"object"}});
         let native = json!({"type":"function","name":"read","parameters":{"type":"object"}});
-        let allowed = CandidateTools::Scoped(&["read"]);
+        let allowed = AllowedTools::Scoped(&["read"]);
         body["tools"] = json!([read]);
-        assert!(candidate_body(&body, &profile, allowed).is_ok());
+        assert!(bound_body(&body, &profile, allowed).is_ok());
         for wrong in [
             json!([]),
             json!([native]),
@@ -551,29 +470,7 @@ mod tests {
             json!([read, native]),
         ] {
             body["tools"] = wrong;
-            assert!(candidate_body(&body, &profile, allowed).is_err());
+            assert!(bound_body(&body, &profile, allowed).is_err());
         }
-    }
-
-    #[test]
-    fn forwards_only_the_selected_route_and_exact_tool_set() {
-        let profile = ChatProfile {
-            credential_id: "id".into(),
-            base_url: "https://example.test/v1".into(),
-            model: "custom".into(),
-            effort: None,
-        };
-        let mut body = json!({"model":"aye-project","stream":true,"store":true,
-            "reasoning":{"effort":"high"},"tools":[{"type":"function","name":"aye_find"}],
-            "input":[{"role":"developer","content":"task <env>private-path</env>"},{"role":"user","content":"<env>sample</env>"}]});
-        assert!(prepare_body(&mut body.clone(), &profile, &[]).is_err());
-        assert!(prepare_body(&mut body.clone(), &profile, &["read"]).is_err());
-        prepare_body(&mut body, &profile, &["find"]).unwrap();
-        assert_eq!(body["input"][0]["content"], "task ");
-        assert_eq!(body["input"][1]["content"], "<env>sample</env>");
-        assert_eq!(body["store"], false);
-        assert_eq!(body["model"], "custom");
-        assert!(body.get("reasoning").is_none());
-        assert!(prepare_body(&mut body, &profile, &["find"]).is_err());
     }
 }

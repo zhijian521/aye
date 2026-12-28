@@ -1,141 +1,126 @@
 import { computed, ref } from 'vue'
 
-import type { AgentEngine, AgentEngineInfo, EngineInventory, EngineOperation } from '../../contracts/agent-engine'
+import {
+    OPEN_CODE_VERSION,
+    type AgentEngine,
+    type AgentEngineInfo,
+    type EngineInventory,
+} from '../../contracts/agent-engine'
 import { t } from '../../localization'
+
+function reasonText(reason: unknown) {
+    const key = String(reason)
+    switch (key) {
+        case 'missing':
+        case 'space':
+        case 'busy':
+        case 'download':
+        case 'cancelled':
+        case 'unsupported':
+        case 'manifestUnavailable':
+        case 'releaseUnavailable':
+            return key
+        case 'incompatible':
+        case 'untrusted':
+        case 'invalidFile':
+            return 'invalid'
+        default:
+            return 'failed'
+    }
+}
 
 export function useProjectEngine(api: AgentEngine | undefined) {
     const info = ref<AgentEngineInfo>()
-    const failure = ref<
-        'missing' | 'download' | 'invalid' | 'failed' | 'unsupported' | 'space' | 'busy' | 'cancelled' | 'removed'
-    >()
+    const failure = ref<ReturnType<typeof reasonText>>()
+    const pending = ref<'check' | 'download' | 'import'>()
     const inventory = ref<EngineInventory>()
-    const managementError = ref('')
-    const managing = ref(false)
-    const confirmRemove = ref('')
-    function reasonText(reason: unknown) {
-        const key = String(reason)
-        if (
-            key === 'space' ||
-            key === 'busy' ||
-            key === 'download' ||
-            key === 'cancelled' ||
-            key === 'removed' ||
-            key === 'missing' ||
-            key === 'unsupported'
-        )
-            return key
-        return ['incompatible', 'untrusted', 'invalidFile'].includes(key) ? 'invalid' : 'failed'
-    }
-    async function status() {
-        if (!api?.manage) return
-        try {
-            const result = await api.manage({ type: 'status' })
-            if (result) inventory.value = result
-        } catch {
-            managementError.value = t('agent.oc.failed')
-        }
-    }
-    async function cancel() {
-        try {
-            await api?.manage?.({ type: 'cancel' })
-        } catch {
-            managementError.value = t('agent.oc.failed')
-        }
-    }
-    async function change(action: EngineOperation) {
-        if (!api?.manage || pending.value) return
-        if (action.type === 'remove' && confirmRemove.value !== action.version) {
-            confirmRemove.value = action.version
-            return
-        }
-        managementError.value = confirmRemove.value = ''
-        pending.value = action.type === 'download' || action.type === 'import' ? 'install' : 'check'
-        const timer = window.setInterval(() => void status(), 450)
-        try {
-            inventory.value = await api.manage(action)
-            try {
-                info.value = await api.checkOpenCode()
-                failure.value = undefined
-            } catch (reason) {
-                info.value = undefined
-                failure.value = reasonText(reason)
-            }
-        } catch (reason) {
-            if (reason !== 'cancelled') managementError.value = t(`agent.oc.${reasonText(reason)}`)
-        } finally {
-            window.clearInterval(timer)
-            pending.value = undefined
-            await status()
-        }
-    }
-    function toggleManager() {
-        managing.value = !managing.value
-        confirmRemove.value = managementError.value = ''
-        if (managing.value) void status()
-    }
-    const pending = ref<'check' | 'install'>()
+    let operation = 0
 
-    async function load(install = false) {
+    async function load(action: NonNullable<typeof pending.value>) {
         if (pending.value) return
-        managementError.value = confirmRemove.value = ''
         if (!api) {
             failure.value = 'unsupported'
             return
         }
-        pending.value = install ? 'install' : 'check'
+        if (action === 'import' && !api.manage) return
+
+        const current = ++operation
+        pending.value = action
         failure.value = undefined
-        const timer = window.setInterval(() => {
-            if (pending.value === 'install') void status()
-        }, 450)
+        inventory.value = undefined
+        let polling = false
+        const timer =
+            action === 'check'
+                ? undefined
+                : window.setInterval(async () => {
+                      if (polling) return
+                      polling = true
+                      try {
+                          const result = await api.manage?.({ type: 'status' })
+                          if (current === operation && pending.value) inventory.value = result
+                      } catch {
+                          // Progress is optional. The installation result comes from the original request.
+                      } finally {
+                          polling = false
+                      }
+                  }, 450)
         try {
-            if (install) info.value = await api.installOpenCode()
-            else {
-                try {
-                    info.value = await api.checkOpenCode()
-                } catch (reason) {
-                    if (!['missing', 'incompatible', 'untrusted', 'invalidFile'].includes(String(reason))) throw reason
-                    pending.value = 'install'
-                    info.value = await api.installOpenCode()
-                }
-            }
+            const result =
+                action === 'check'
+                    ? await api.checkOpenCode()
+                    : action === 'download'
+                      ? await api.installOpenCode()
+                      : (await api.manage?.({ type: 'import' }))?.ready
+            if (result?.version !== OPEN_CODE_VERSION) throw 'incompatible'
+            info.value = result
         } catch (reason) {
             info.value = undefined
             failure.value = reasonText(reason)
         } finally {
             window.clearInterval(timer)
-            if (managing.value) void status()
             pending.value = undefined
         }
     }
-    void load()
+
+    async function cancel() {
+        if (!pending.value || pending.value === 'check') return
+        try {
+            await api?.manage?.({ type: 'cancel' })
+        } catch {
+            // The original installation request still owns the final result.
+        }
+    }
+
+    void load('check')
     const state = computed(() => ({
         ready: !!info.value && !pending.value,
         info: info.value,
+        version: OPEN_CODE_VERSION,
         pending: !!pending.value,
-        installing: pending.value === 'install',
-        progress: inventory.value?.busy
-            ? Math.min(100, Math.floor((inventory.value.received * 100) / inventory.value.total))
-            : 0,
-        installable: !!failure.value && !['failed', 'unsupported', 'busy'].includes(failure.value),
+        installing: pending.value === 'download' || pending.value === 'import',
+        progress:
+            inventory.value?.busy && inventory.value.total > 0
+                ? Math.min(100, Math.floor((inventory.value.received * 100) / inventory.value.total))
+                : 0,
         status:
-            pending.value === 'install'
+            pending.value === 'download'
                 ? t('agent.oc.installing')
-                : pending.value
-                  ? t('agent.checking')
-                  : failure.value
-                    ? t(`agent.oc.${failure.value}`)
-                    : t('agent.ready'),
+                : pending.value === 'import'
+                  ? t('agent.oc.importing')
+                  : pending.value
+                    ? t('agent.checking')
+                    : failure.value
+                      ? t(`agent.oc.${failure.value}`)
+                      : t('agent.ready'),
+        error: !!failure.value && !['missing', 'cancelled', 'unsupported'].includes(failure.value),
+        installable: !!failure.value && !['unsupported', 'releaseUnavailable'].includes(failure.value),
     }))
     return {
         state,
-        inventory,
-        change,
+        check: () => load('check'),
+        download: () => load('download'),
+        importPackage: () => load('import'),
         cancel,
-        managing,
-        toggleManager,
-        managementError,
-        confirmRemove,
-        retry: () => load(state.value.installable),
     }
 }
 

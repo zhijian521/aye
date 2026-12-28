@@ -1,5 +1,14 @@
 use super::*;
 
+pub(super) fn names(access: Access, attached: bool) -> &'static [&'static str] {
+    match access {
+        Access::Selected if attached => &["propose"],
+        Access::Selected => &[],
+        Access::Read => &["find", "search", "read", "changes"],
+        Access::Develop => &["find", "search", "read", "changes", "propose"],
+    }
+}
+
 fn definition(name: &str) -> Value {
     let string = json!({"type":"string"});
     let line = json!({"type":"integer","minimum":1});
@@ -32,13 +41,8 @@ fn definition(name: &str) -> Value {
 }
 
 impl Bridge<'_> {
-    pub(super) fn names(&self) -> &'static [&'static str] {
-        match self.access {
-            Access::Selected if self.attached => &["propose"],
-            Access::Selected => &[],
-            Access::Read => &["find", "search", "read", "changes"],
-            Access::Develop => &["find", "search", "read", "changes", "propose"],
-        }
+    fn names(&self) -> &'static [&'static str] {
+        self.scoped_tools().unwrap_or_default()
     }
 
     pub(super) async fn rpc(&self, request: Value) -> Option<Value> {

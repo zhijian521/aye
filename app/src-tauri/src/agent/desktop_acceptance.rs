@@ -51,8 +51,8 @@ pub(crate) fn prepare(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         Ok("server") => Some(PathBuf::from(
             env::var_os("AYE_P0_EXE").ok_or("Set AYE_P0_EXE to the signed candidate")?,
         )),
-        Ok("acp") => None,
-        _ => return Err("Set AYE_DESKTOP_ENGINE to server or acp".into()),
+        Ok("managed") => None,
+        _ => return Err("Set AYE_DESKTOP_ENGINE to managed or server".into()),
     };
     let port = env::var("AYE_DESKTOP_MODEL_PORT")?.parse::<u16>()?;
     if port == 0 {

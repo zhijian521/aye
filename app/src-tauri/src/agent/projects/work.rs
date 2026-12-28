@@ -32,9 +32,7 @@ mod store;
 use edits::*;
 use permissions::{Permission, ProjectChoice};
 use plan::*;
-#[cfg(any(test, feature = "agent-desktop-acceptance"))]
-pub(in crate::agent) use runner::candidate_chat;
-pub(in crate::agent) use runner::chat as opencode_chat;
+pub(in crate::agent) use runner::server_chat;
 use runner::{Access, Activity};
 use store::*;
 pub mod sandbox;

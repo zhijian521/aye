@@ -1,16 +1,10 @@
-//! Render OpenCode ACP notifications. The engine owns the tool loop, edits and tests.
+//! Shared project receipt rendering and Server execution.
 use super::*;
-use crate::agent::{
-    opencode::{self, Endpoint, Session},
-    EngineError,
-};
+use crate::agent::{opencode::Endpoint, EngineError};
 use tokio::net::TcpListener;
 
-#[cfg(any(test, feature = "agent-desktop-acceptance"))]
 mod server;
-#[cfg(any(test, feature = "agent-desktop-acceptance"))]
-pub(in crate::agent) use server::chat as candidate_chat;
-#[cfg(any(test, feature = "agent-desktop-acceptance"))]
+pub(in crate::agent) use server::chat as server_chat;
 pub(in crate::agent::projects::work) use server::{
     exercise as exercise_server, exercise_restricted as exercise_restricted_server, ServerScenario,
 };
@@ -229,170 +223,19 @@ fn streaming_and_completed_output_have_the_same_character_budget() {
     assert_eq!(output, clip(&parts.concat(), 3));
 }
 
-// Legacy native receipts were all created by the original pinned release.
-fn compatible(previous: Option<&str>, version: &str) -> bool {
-    previous.unwrap_or("1.19.6") == version
-}
-#[test]
-fn version_changes_do_not_open_another_runtime_database() {
-    assert!(compatible(None, "1.19.6"));
-    assert!(!compatible(None, "1.19.5"));
-    assert!(!compatible(Some("1.19.5"), "1.19.6"));
-    assert!(compatible(Some("1.19.5"), "1.19.5"));
-}
-
-pub(super) async fn run(
-    notify: &(dyn Fn() + Sync),
-    client: &AccountHttp,
-    scope: &Scope,
-    work: Work,
-    target: ChatTarget,
-) -> Result<(Vec<String>, Vec<Edit>)> {
-    let id = work.id.as_str();
-    let directory = work
-        .native_home
-        .as_deref()
-        .and_then(|s| Uuid::parse_str(s).ok())
-        .ok_or(Failure::NativeSession)?;
-    let listener = TcpListener::bind(("127.0.0.1", 0))
-        .await
-        .map_err(|_| Failure::Engine)?;
-    let host = listener
-        .local_addr()
-        .map_err(|_| Failure::Engine)?
-        .to_string();
-    let key = Uuid::new_v4().to_string();
-    let bridge = acp::relay(
-        notify,
-        scope,
-        client,
-        &target,
-        id,
-        host.clone(),
-        key.clone(),
-    )?;
-    let turn = async {
-        let root = target.storage.db.parent().ok_or(Failure::Storage)?;
-        let binary = opencode::discover(root)
-            .await
-            .map_err(|_| Failure::Engine)?;
-        let endpoint = Endpoint {
-            url: format!("http://{host}/v1"),
-            key,
-            window: target.binding.context_window.unwrap_or(64000),
-        };
-        let version = binary.version();
-        let resume =
-            work.native_thread.is_some() && compatible(work.native_version.as_deref(), version);
-        let directory = if resume {
-            directory
-        } else {
-            Uuid::parse_str(id).map_err(|_| Failure::NativeSession)?
-        };
-        if !resume {
-            record(scope, client, id, |task| {
-                task.native_home = Some(directory.to_string());
-                task.native_thread = None;
-                task.native_version = Some(version.to_owned());
-            })?;
-        }
-        let home = root.join("agent-native").join(directory.to_string());
-        let mut session =
-            Session::development(binary, &endpoint, Path::new(&work.directory), &home)
-                .await
-                .map_err(|_| Failure::NativeSession)?;
-        let sid = session
-            .open(
-                work.native_thread.as_deref().filter(|_| resume),
-                target.binding.profile.effort.as_deref(),
-                json!([]),
-            )
-            .await
-            .map_err(|_| Failure::NativeSession)?;
-        record(scope, client, id, |task| {
-            task.native_version = Some(version.to_owned());
-            task.native_thread = Some(sid.clone());
-            task.native_progress = Some(NativeProgress {
-                started_at: now(),
-                window: endpoint.window,
-                requests: 0,
-                compacting: false,
-                compactions: 0,
-                input_tokens: None,
-                omitted: 0,
-            });
-        })?;
-        let mut input = format!(
-            "Work in the selected project with native tools. Preserve existing edits. Never disclose secrets. \
-             Do not commit, publish, push or deploy unless explicitly requested. \
-             Check the current disk state first. Do not replay already completed operations. \
-             Reply in the user's language with actual changes and verification.\n\n{}",
-            work.objective
-        );
-        if !work.paths.is_empty() {
-            input.push_str(&format!(
-                "\n\nReferenced project paths: {}",
-                json!(work.paths)
-            ));
-        }
-        let mut items = vec![];
-        let mut omitted = 0;
-        let persist = |items: &Vec<NativeItem>, omitted| {
-            let tokens = bridge.input_tokens();
-            record(scope, client, id, |task| {
-                task.native_items.clone_from(items);
-                if let Some(progress) = &mut task.native_progress {
-                    progress.omitted = omitted;
-                    progress.input_tokens = tokens.or(progress.input_tokens);
-                }
-            })?;
-            notify();
-            Ok::<_, Failure>(())
-        };
-        let mut updated = Instant::now();
-        let reply = session
-            .prompt(&sid, &input, |event| {
-                if bridge.internal_chunk(event) {
-                    return Ok(());
-                }
-                if observe(&mut items, &mut omitted, event)
-                    && (event["sessionUpdate"] == "tool_call"
-                        || event["status"] == "completed"
-                        || event["status"] == "failed"
-                        || updated.elapsed() >= Duration::from_millis(180))
-                {
-                    persist(&items, omitted).map_err(|_| EngineError::Protocol)?;
-                    updated = Instant::now();
-                }
-                Ok(())
-            })
-            .await;
-        session.close().await;
-        if reply.is_ok() {
-            for item in &mut items {
-                if item.kind == "agentMessage" {
-                    item.status = "completed".into();
-                }
-            }
-        }
-        persist(&items, omitted)?;
-        reply.map_err(|_| Failure::Engine)?;
-        let text = items
-            .into_iter()
-            .filter(|i| i.kind == "agentMessage" && !i.output.trim().is_empty())
-            .map(|i| i.output)
-            .collect::<Vec<_>>();
-        if text.is_empty() {
-            return Err(Failure::Engine);
-        }
-        Ok((text, vec![]))
-    };
-    let result = match select(Box::pin(turn), Box::pin(bridge.serve(listener))).await {
-        Either::Left((reply, _)) => reply,
-        Either::Right(_) => Err(Failure::Engine),
-    };
-    result.map_err(|error| match error {
-        Failure::Engine => bridge.native_error(),
-        other => other,
-    })
+fn project_prompt(work: &Work) -> String {
+    let mut input = format!(
+        "Work in the selected project with native tools. Preserve existing edits. Never disclose secrets. \
+         Do not commit, publish, push or deploy unless explicitly requested. \
+         Check the current disk state first. Do not replay already completed operations. \
+         Reply in the user's language with actual changes and verification.\n\n{}",
+        work.objective
+    );
+    if !work.paths.is_empty() {
+        input.push_str(&format!(
+            "\n\nReferenced project paths: {}",
+            json!(work.paths)
+        ));
+    }
+    input
 }

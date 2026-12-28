@@ -78,22 +78,42 @@ pub(in crate::agent) struct PermissionRequest {
 }
 
 impl Server {
+    #[cfg(test)]
     pub(in crate::agent) async fn start_with_model(
-        path: &Path,
+        fixture_path: &Path,
         scope: TaskScope,
         endpoint: &Endpoint,
     ) -> Result<Self> {
-        Self::start_for_project(path, scope, endpoint, false).await
+        Self::start_for_project(fixture_path.into(), scope, endpoint, false).await
     }
 
     pub(in crate::agent) async fn start_for_project(
-        path: &Path,
+        source: Source,
         scope: TaskScope,
         endpoint: &Endpoint,
         project_tools: bool,
     ) -> Result<Self> {
+        Self::start_project(source, scope, endpoint, project_tools, None).await
+    }
+
+    pub(in crate::agent) async fn start_development(
+        source: Source,
+        scope: TaskScope,
+        endpoint: &Endpoint,
+        data: &Path,
+    ) -> Result<Self> {
+        Self::start_project(source, scope, endpoint, true, Some(data)).await
+    }
+
+    async fn start_project(
+        source: Source,
+        scope: TaskScope,
+        endpoint: &Endpoint,
+        project_tools: bool,
+        session_data: Option<&Path>,
+    ) -> Result<Self> {
         Self::launch(
-            Binary::open(path).await?,
+            source.open().await?,
             scope,
             settings(endpoint, project_tools, None)?,
             STARTUP,
@@ -103,13 +123,14 @@ impl Server {
                 development: project_tools,
                 isolated_workspace: false,
                 mcp_key: None,
+                session_data,
             }),
         )
         .await
     }
 
     pub(in crate::agent) async fn start_restricted(
-        path: &Path,
+        source: Source,
         scope: TaskScope,
         endpoint: &Endpoint,
         tools: &[&str],
@@ -117,17 +138,17 @@ impl Server {
     ) -> Result<Self> {
         let address = local_address(&endpoint.url, "/v1")?;
         let url = format!("http://{address}/mcp");
-        Self::start_isolated(path, scope, endpoint, Some((&url, tools, mcp_key))).await
+        Self::start_isolated(source, scope, endpoint, Some((&url, tools, mcp_key))).await
     }
 
     pub(in crate::agent) async fn start_isolated(
-        path: &Path,
+        source: Source,
         scope: TaskScope,
         endpoint: &Endpoint,
         tools: Option<(&str, &[&str], &str)>,
     ) -> Result<Self> {
         Self::launch(
-            Binary::open(path).await?,
+            source.open().await?,
             scope,
             settings(endpoint, false, tools.map(|(url, names, _)| (url, names)))?,
             STARTUP,
@@ -137,6 +158,7 @@ impl Server {
                 development: false,
                 isolated_workspace: true,
                 mcp_key: tools.map(|(_, _, key)| key),
+                session_data: None,
             }),
         )
         .await
@@ -251,7 +273,6 @@ impl Server {
         }
     }
 
-    #[cfg(any(test, feature = "agent-desktop-acceptance"))]
     pub(in crate::agent) async fn compact(&self, current: &TaskScope, id: &str) -> Result<()> {
         let connection = self.connection(current)?;
         let path = format!("/api/session/{}/compact", session_id(id)?);
@@ -262,10 +283,13 @@ impl Server {
 
 impl Connection {
     async fn post<T: DeserializeOwned>(&self, path: &str, body: Value) -> Result<T> {
-        self.json(
+        // The first command can initialize workspace services, tools and the model
+        // catalog after the daemon is already accepting status requests.
+        self.json_with_timeout(
             self.request(Method::POST, path)
                 .header(reqwest::header::CONTENT_TYPE, "application/json")
                 .body(body.to_string()),
+            STARTUP,
         )
         .await
     }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::agent::opencode::ACTIVE;
 use std::net::SocketAddr;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -217,7 +218,7 @@ fn local_server_lifecycle() {
             "models":{"fixture":{"name":"Fixture","limit":{"context":64000,"output":4096}}}
         }});
         let server = Server::launch(
-            Binary::open(&path).await.unwrap(),
+            fixture_binary(&path).await.unwrap(),
             scope.clone(),
             settings,
             STARTUP,
@@ -452,7 +453,7 @@ fn local_server_start_failure_and_unexpected_exit() {
             Server::start(&unsigned, scope.clone()).await,
             Err(EngineError::Untrusted)
         ));
-        let binary = Binary::open(&path).await.unwrap();
+        let binary = fixture_binary(&path).await.unwrap();
         assert!(matches!(
             Server::launch(
                 binary,
@@ -466,7 +467,7 @@ fn local_server_start_failure_and_unexpected_exit() {
             Err(EngineError::Timeout)
         ));
         assert!(ACTIVE.try_write().is_ok());
-        let binary = Binary::open(&path).await.unwrap();
+        let binary = fixture_binary(&path).await.unwrap();
         assert!(matches!(
             Server::launch(
                 binary,

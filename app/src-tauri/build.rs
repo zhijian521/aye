@@ -1,4 +1,21 @@
 fn main() {
+    const URL: &str = "AYE_OPENCODE_MANIFEST_URL";
+    const KEY: &str = "AYE_OPENCODE_MANIFEST_PUBLIC_KEY";
+    for variable in [URL, KEY, "AYE_REQUIRE_SIGNED_OPENCODE_MANIFEST"] {
+        println!("cargo:rerun-if-env-changed={variable}");
+    }
+    let url = std::env::var(URL).ok();
+    let key = std::env::var(KEY).ok();
+    if url.is_some()
+        || key.is_some()
+        || std::env::var_os("AYE_REQUIRE_SIGNED_OPENCODE_MANIFEST").is_some()
+    {
+        assert!(
+            url.is_some_and(|v| v.starts_with("https://"))
+                && key.is_some_and(|v| v.len() == 44 && v.ends_with('=')),
+            "OpenCode distribution requires a HTTPS manifest URL and a base64 Ed25519 public key"
+        );
+    }
     println!("cargo:rerun-if-changed=src/agent/key-dialog.rc");
     let attributes = tauri_build::Attributes::new().windows_attributes(
         tauri_build::WindowsAttributes::new()

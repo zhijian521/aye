@@ -14,7 +14,7 @@ Windows 桌面版默认进入「对话」。对话、工作台和工程开发共
 
 ### 工作台工具
 
-P1.3 的工作台候选验收归属 `agent.assistant`。原生测试入口沿用每轮工作台 MCP、主窗口审批和本机会话历史。候选服务在空目录运行，仅接入工作台工具，不开放工程和外部 MCP 工具。桌面继续使用 ACP。
+工作台归属 `agent.assistant`。普通助手、内置工作台工具和当前轮明确选定的外部 MCP 均走 Server。外部工具仍需逐次审批，由 Aye 在本机转发。
 
 每轮为 OpenCode 创建独立的回环 MCP 服务，由 Rust 校验本轮身份、工作区租约与权限，通过主窗口消息通道请求具体操作。只读开放 projects、today、range、list_tasks、calendar、list_reminders、list_bookmarks、habit_stats、list_notes、search_notes 和 read_note，写入开放 create_tasks、complete_task、reschedule_task、set_task_reminder、create_alarm、create_bookmark、create_habit、check_in_habit、create_note 和 append_note。请求批准为默认值，自动执行也要确认批量操作。工作台权限按钮与工程开发使用一致的圆角菜单样式，并保留可访问名称、键盘操作和完整选项。单次批量上限 10 条。关窗、撤销、过期或切换账号不得继续批准。工程通过用户主动转交回答进入独立工作台草稿，工程模型不会获得工作台工具。禁止提供任意 SQL、执行脚本、删除或覆盖正文工具。
 
@@ -22,10 +22,11 @@ P1.3 的工作台候选验收归属 `agent.assistant`。原生测试入口沿用
 - [习惯统计](habits.md#工作台统计)只读查询指定日期范围和当前周期进度，不返回打卡明细、同步记录或内部标识符。明确要求新建习惯时使用 `create_habit`，一次预览并确认目标、排期、活动、配套笔记与可选提醒，自动执行模式也要确认。明确要求今天打卡时，先按计划标题唯一匹配一个可打卡计划，再用 `check_in_habit` 预览并确认本次数量、活动和感想；次数计划记录 1 次，分钟计划只记录用户提供的时长。感想可整理用户明确提供的饮食与运动信息，不推算未提供的营养或热量数值。打卡只写入习惯记录，不另建笔记。无匹配、重名、暂停或归档时先向用户说明并澄清。不会额外创建待办或独立闹钟。只读模式不提供创建或打卡工具。
 - 用户明确要求盘点或给笔记分类时，用 `list_notes` 从偏移 0 开始按 `nextOffset` 取完可见目录。只基于标题和现有文件夹建议分类，含糊的标题放到待确认。只要建议时不读正文、不写入。未取完时说明覆盖范围。
 - [普通笔记](notes.md#工作台笔记)按标题搜索仍用 `search_notes`，每次最多返回 10 项。只读与请求批准模式均需确认后才向供应商提供指定正文，自动执行按需直接读取。每轮重新搜索，追加只展示新增内容，始终需要确认。加密、已删除、有草稿或版本变化的笔记不提供正文或追加。
+- 「Agent 设置 → 运行环境」提供 OpenCode 2.6.7 Server 下载安装、进度、取消、重试和离线导入。缺失或验证失败时仍可查历史与编辑草稿。安装通过后对话、工作台和工程同时可用。[分发约定](agent-distribution.md)
 - [组合层](../../app/src/app/workbench-tools.ts)在当前空间可用时注入工具。今日安排、新增待办、记笔记、创建习惯只预填提示词。工程转交只提取回答，保留现有草稿并回到请求批准，附件冲突或超长会提示。
 - 每轮最多 24 次工具调用，并发调用返回忙。审批有效期 60 秒，切换工作空间、账号、供应商时撤销。同轮按原始内容和确认内容去重，已取消的内容不回传。失败项只允许在本次审批期限内用原操作 ID 补一次，状态不明时先核对。给模型的回执分别提供本机写入结果 `local`、待办完成标记 `completed` 和云端同步状态 `sync`。同步等待不影响已保存的完成标记。
 - [操作卡](../../app/src/features/agent/WorkbenchReview.vue)仅在本次运行期间保留。删除会话时清理该会话的权限和操作卡，保留其他会话及已保存的业务数据。待办与笔记分别由业务模块持久化，项目、标题、日期等授权查询结果会发给当前供应商。待办按操作 ID 更新同步状态。新笔记只写根目录，未主动打开时不改变当前编辑位置。
-- 验证使用隔离清单和临时回环模型，检查权限、工具名、取消、审批、重复请求、冲突、历史隔离与本机回执。用 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked local_workbench_tools -- --ignored` 验证本机签名引擎的工作台工具。
+- 验证使用隔离清单和临时回环模型，检查权限、工具名、取消、审批、重复请求、冲突、历史隔离与本机回执。用 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked local_server_workbench -- --ignored --test-threads=1` 验证本机签名引擎的工作台工具。
 
 ## 定位改动
 
@@ -68,7 +69,7 @@ P1.3 的工作台候选验收归属 `agent.assistant`。原生测试入口沿用
 
 ## 对话与历史
 
-P1.3 的普通对话候选验收归属 `agent.chat`。原生专项通过隔离的 OpenCode Server API 核对输出、停止、本机历史和换站。候选版复用现有会话存储与模型转发，不进入桌面默认路径。
+P1.3 的普通对话候选验收归属 `agent.chat`。原生专项通过隔离的 OpenCode Server API 核对输出、停止、本机历史和换站。Server 模式复用现有会话存储与模型转发，可从运行环境手动启用。
 
 - 按 Enter 发送，Shift + Enter 换行。发送可能产生费用。切页期间继续接收回复，向上滚动后保留阅读位置。停止或失败时保留已返回的文字，失败时恢复输入草稿，下一次发送开启新线程。未发送的新对话按服务与地址区分。[聊天面板](../../app/src/features/agent/ChatPanel.vue) · [跨页状态](../../app/src/features/agent/chat.ts)
 - 普通对话和工作台在首段可见正文到达前显示「思考中」，输入框下方不重复显示回复状态。生成时用[共享 Markdown](../../app/src/shared/markdown/MarkdownDocument.vue)分批排版，输出光标跟在末段。结束或停止后立即按最终正文排版并高亮代码。提示和光标只在本机显示，不写入历史、复制内容或下一轮请求。
@@ -81,13 +82,13 @@ P1.3 的普通对话候选验收归属 `agent.chat`。原生专项通过隔离�
 - 「搜索会话」打开居中弹窗，焦点进入搜索框。结果列表独立滚动，有分组时可按分组筛选。支持编辑标题和分组。归档移出最近列表，在「已归档」中恢复。确认删除会同时清除本机会话、历史分支和附带文件副本。删除先核对所有者、最近请求和编辑版本，文件被占用时重新读取列表会重试。标题和分组由 DPAPI 保护。[会话管理](../../app/src/features/agent/ChatLibrary.vue)
 - 本机 `agent.sqlite3` 中 `agent_chat_assistants` 标记工作台会话，正文逐轮用 DPAPI 加密保存在 `agent_chat_messages`。旧对话按索引在本机读取可见问答，不启动旧引擎。首次成功续聊时在同一事务中导入历史和保存新回执。失败保留原映射。[历史存储](../../app/src-tauri/src/agent/chat/history.rs) · [归档导入](../../app/src-tauri/src/agent/chat/history/transcript.rs)
 - 旧线程的配置、分支和回执由 `agent_chat_routes`、`agent_chat_branches`、`agent_chat_receipts` 关联。分组与归档在 `agent_chat_labels`，附件标记在 `agent_chat_files`，待清理目录由 `agent_chat_cleanup` 跟踪。
-- 对话和工作台不接入项目工具。每轮使用临时空目录和隔离配置。纯对话仅发起一次模型请求，工作台可随业务工具结果继续推理。凭据撤销、账号变更和停止请求会拦截未决结果。[契约](../../app/src/contracts/agent-chat.ts) · [桌面适配器](../../app/src/desktop/agent-chat.ts) · [进程管理](../../app/src-tauri/src/agent/chat.rs) · [协议处理](../../app/src-tauri/src/agent/opencode/acp.rs)
+- 对话和工作台不接入项目工具。每轮使用临时空目录和隔离配置。纯对话仅发起一次模型请求，工作台可随业务工具结果继续推理。凭据撤销、账号变更和停止请求会拦截未决结果。[契约](../../app/src/contracts/agent-chat.ts) · [桌面适配器](../../app/src/desktop/agent-chat.ts) · [进程管理](../../app/src-tauri/src/agent/chat.rs) · [协议处理](../../app/src-tauri/src/agent/opencode/server.rs)
 
 ## 技能与本机工具
 
 在「Agent 设置 → 技能与工具 → 管理扩展」添加、编辑、停用或移除。对话右上角的包裹按钮可预览内容，本轮可选最多 4 个技能或一个 MCP 工具，也可在发送前取消。选择会在发送、切换账号、会话、项目或供应商后清空。下一轮需要重新选择。记忆可以另行勾选。
 
-- **技能**适用于对话、工作台和工程。可直接填写或导入 UTF-8 的 `SKILL.md`（文件至多 64 KiB，正文至多 16000 个 UTF-16 单元）。可从简单的 Markdown 文件头读取单行 `name`，只保留名称和正文。也可选择含根文件 `SKILL.md` 的技能目录。仅读取根说明，另列出 `references/` 下至多 16 个符合条件的 Markdown 文件，手动点击才追加到正文。导入不运行脚本。草稿包含技能名称时只显示匹配标记。多选按选择顺序组合，含分隔符与标题合计至多 16000 个 UTF-16 单元，任一项变更或停用均使整组授权失效。发送前请检查内容，技能会作为本轮用户指令发给当前供应商，不能增加工具权限。[模型转发](../../app/src-tauri/src/agent/projects/work/runner/acp/http.rs)跳过压缩请求，不把技能原文追加到历史。模型回复可能复述技能和工具结果。
+- **技能**适用于对话、工作台和工程。可直接填写或导入 UTF-8 的 `SKILL.md`（文件至多 64 KiB，正文至多 16000 个 UTF-16 单元）。可从简单的 Markdown 文件头读取单行 `name`，只保留名称和正文。也可选择含根文件 `SKILL.md` 的技能目录。仅读取根说明，另列出 `references/` 下至多 16 个符合条件的 Markdown 文件，手动点击才追加到正文。导入不运行脚本。草稿包含技能名称时只显示匹配标记。多选按选择顺序组合，含分隔符与标题合计至多 16000 个 UTF-16 单元，任一项变更或停用均使整组授权失效。发送前请检查内容，技能会作为本轮用户指令发给当前供应商，不能增加工具权限。[模型转发](../../app/src-tauri/src/agent/projects/work/runner/relay/http.rs)不把技能原文追加到历史。模型回复可能复述技能和工具结果。
 - **外部 MCP** 仅在工作台提供。输入可信服务的完整地址，例如 `http://127.0.0.1:8000/mcp`，读取并检查工具说明与参数，逐项保存。仅支持 127.0.0.1 或 [::1] 的回环 HTTP，端口 1024～65535，禁用代理、重定向和自动重试。地址不能含凭据、查询或片段。当前仅接入本机 HTTP 工具，未接入远程服务、stdio 和 OAuth。
 - **确认与数据流向**。模型只获得选定工具的说明和输入结构，不同时获得内置工具。每次调用都须核对本机服务地址、工具名和模型生成的完整参数，自动执行模式也要确认。获批参数发给该本机服务，文本结果返回当前模型。外部程序可能有自己的文件、网络或写入权限，只连接可信服务。取消或超时不发出该次调用。已发出的操作无法收回，结果未确认时先核对，不能自动重放。
 - [原生存储与授权](../../app/src-tauri/src/agent/projects/extensions.rs)按账号隔离，访客独立。每个空间最多 64 项，内容经 Windows DPAPI 加密后存入本机 SQLite，不上传扩展配置。修改和启停均换版本。模型转发前检查账号、站点、凭据和扩展版本。[传输层](../../app/src-tauri/src/agent/projects/extensions/transport.rs)调用前重新读取工具定义，核验工作区和本轮授权。单次参数至多 8 KiB，响应至多 256 KiB，仅转发至多 32 KiB 文本。
@@ -106,7 +107,7 @@ P1.3 的普通对话候选验收归属 `agent.chat`。原生专项通过隔离�
 
 - [记忆管理](../../app/src/features/agent/MemoryDialog.vue)从 Agent 设置进入，支持新增、搜索、编辑、停用、删除。个人偏好供对话和工作台选用，工程只显示本项目偏好。对话回复右键或 Shift + F10 可选「记为偏好」，工程末轮回复也可选「记为偏好」。修改后保存。记录来源会话编号，原会话删除后标明来源失效，已保存的偏好独立保留。
 - [本机存储](../../app/src-tauri/src/agent/projects/memory.rs)沿用 Agent 访客和服务账号分区。退出后保留原账号记录，访客无法读取。正文由 Windows DPAPI 绑定所有者和条目版本加密，保存在本机 agent.sqlite3，不进入供应商云端快照。每个空间最多 200 条，每条最多 600 个 UTF-16 单元。项目绑定本机登记 ID 和实际目录身份，移除后重新添加需重新保存偏好。
-- 对话和开发标题栏的书本按钮可勾选最多 8 条，确认后只对下一次发送生效。切换会话、项目、站点或账号时清空。发送前按当前账号、服务地址和版本、目录及条目版本复核，在[模型转发](../../app/src-tauri/src/agent/projects/work/runner/acp/http.rs)按用户上下文注入，不写入输入框、任务回执或引擎提示词。压缩请求不附加记忆。记忆无法修改工具授权。模型可能在回复里复述偏好，正常历史仍会保留这些回复。
+- 对话和开发标题栏的书本按钮可勾选最多 8 条，确认后只对下一次发送生效。切换会话、项目、站点或账号时清空。发送前按当前账号、服务地址和版本、目录及条目版本复核，在[模型转发](../../app/src-tauri/src/agent/projects/work/runner/relay/http.rs)按用户上下文注入，不写入输入框、任务回执或引擎提示词。记忆无法修改工具授权。模型可能在回复里复述偏好，正常历史仍会保留这些回复。
 - 工程正文合并相邻的成功查看事件，按完整路径统计次数，展开查看原始顺序。失败、进行中和运行记录单独展示。
 
 ## 工程开发
@@ -116,8 +117,8 @@ P1.3 的普通对话候选验收归属 `agent.chat`。原生专项通过隔离�
 - [执行过程](../../app/src/features/agent/ProjectNative.vue)按时间排列。正文中连续成功的命令收为一行，展开可查看每条命令和输出，运行记录保留逐项显示。失败、执行中和文件修改始终独立显示。原生输入区不常驻显示站点与权限长文，悬停权限按钮或打开权限菜单可查看权限说明。运行记录中提供服务、模型与目录信息。任务停止后重新核对目录变化，即使本轮未完成。
 
 - 新建工程开发任务默认「完全访问」，原生执行由发送触发。仅在可信工程使用，OpenCode 直接在实际目录运行，可以执行命令、联网、读写项目外文件，不经过 Aye 文件过滤与写前审批。「项目内自动」是受限档，存储值为 `full`。同一服务的开发续聊沿用上轮权限，旧任务不会自动获得原生权限，跨服务续聊回到请求批准。对话、工作台和只读重试不启用此入口。
-- [原生线程](../../app/src-tauri/src/agent/projects/work/runner/native.rs)由本机 OpenCode ACP 提供工具、上下文、编辑和测试。Aye 选择模型与推理档，沿用本机目录队列、账号与路由复核。仅向子进程提供本轮回环模型地址与临时令牌。模型收到的上下文可能含源码与终端输出。当前账号的工程回执保存进度与限长输出，原生线程保存在独立的本机目录，清除工程历史时一并清理。旧工程回执保留，首次续聊开启独立的 OpenCode 会话。
-- 原生模式展示读取与搜索进度、实际命令、退出码、文件变更和流式正文，不再由 Aye 重放修改。取消、权限不符或任务结束时释放进程树，不自动恢复任务或回滚已经落盘的改动。离线或未配置站点时无法生成新回复。同一账号、服务和项目下可从已完成且没有后续分支的原生任务恢复 OpenCode 线程。切换权限或从更早的任务分支时开启新线程。每轮最多 30 分钟、128 次模型请求。页面最多保留 96 条事件，优先保留补丁和失败记录，标明省略数量。单条正文最多 64,000 字符，单条命令输出或补丁最多 8,192 字符。原生进程的 ACP 输出限制为单行 8 MiB、每轮 128 MiB。终端写入可能不产生补丁事件，交付前还要核对项目状态。
+- [原生线程](../../app/src-tauri/src/agent/projects/work/runner/native.rs)由本机 OpenCode Server 提供工具、上下文、编辑和测试。Aye 选择模型与推理档，沿用本机目录队列、账号与路由复核。仅向子进程提供本轮回环模型地址与临时令牌。模型收到的上下文可能含源码与终端输出。当前账号的工程回执保存进度与限长输出，原生线程保存在独立的本机目录，清除工程历史时一并清理。旧工程回执保留，首次续聊开启独立的 OpenCode 会话。
+- 原生模式展示读取与搜索进度、实际命令、退出码、文件变更和流式正文，不再由 Aye 重放修改。取消、权限不符或任务结束时释放进程树，不自动恢复任务或回滚已经落盘的改动。离线或未配置站点时无法生成新回复。同一账号、服务和项目下可从已完成且没有后续分支的原生任务恢复 OpenCode 线程。切换权限或从更早的任务分支时开启新线程。每轮最多 30 分钟、128 次模型请求。页面最多保留 96 条事件，优先保留补丁和失败记录，标明省略数量。单条正文最多 64,000 字符，单条命令输出或补丁最多 8,192 字符。终端写入可能不产生补丁事件，交付前还要核对项目状态。
 - 长命令按引擎返回的累计快照更新。滚动到底部时跟随输出，向上翻看时暂停跟随。超过 8192 字符的命令输出保留开头与结尾并标记省略。重启后从当前所有者的本机回执核对最后一次工具状态，不为中断任务重新启动命令。验收在独立应用数据目录和临时项目进行，离线使用本机模拟站。真实长会话仅使用合成项目内容，不改变用户保存的模型窗口。
 - [原生执行测试](../../app/src-tauri/src/agent/projects/work/tests/native.rs)通过本机签名版 OpenCode、Node.js 和模拟 Responses 服务，在临时工程执行失败脚本、修改、复测、续聊并检查供应商拒绝请求时的提示。第三方插件、外部登录与已有外部授权不自动导入。
 
@@ -146,7 +147,7 @@ P1.3 的普通对话候选验收归属 `agent.chat`。原生专项通过隔离�
 - [概览准备](../../app/src-tauri/src/agent/projects/work/overview.rs)在轮到任务时重新核验目录和候选，手选优先，最多补充 6 段、每段 120 行、合计 12 KiB，计入工具额外 64 KiB。只看手选文件时禁用。概览和历史引用不进入可编辑片段。
 - [运行记录](../../app/src/features/agent/ProjectReview.vue)按来源区分手选、概览、列举、搜索、读取、提议和失败。续聊仅在同一账号、项目、真实目录和服务绑定内复用已完成回合的结构摘要与引用，核验文件版本，变化后丢弃旧依据。清除记录同时清除摘要。最多保留 16 份文件引用和内容版本。有效的完整 package.json 可提取常见框架和脚本名，不保存命令正文。重试只准备草稿，发送仍由用户触发。
 
-- [工程运行器](../../app/src-tauri/src/agent/projects/work/runner.rs)按工程回执创建临时 OpenCode ACP 会话。对话、工作台和受限开发均使用空工作目录。Rust 校验后响应路径查找、文本搜索、Git 状态和按行读取。扫描深度最多 10 层，最多检查 12,000 个条目、索引 2,000 个候选，跳过隐藏项、链接、嵌套仓库、常见敏感名称和构建目录。单个源文件不超过 512 KiB，文本搜索最多扫描 16 MiB，返回最多 32 个命中位置。单次读取最多 120 行、16 KiB。每轮 OpenCode 最多调用 24 次工具，额外发送的数据上限均为 64 KiB。文件名过滤无法识别全部私密内容，敏感项目应先核对供应商与可共享范围。
+- [工程运行器](../../app/src-tauri/src/agent/projects/work/runner.rs)按工程回执创建临时 OpenCode Server 会话。对话、工作台和受限开发均使用空工作目录。Rust 校验后响应路径查找、文本搜索、Git 状态和按行读取。扫描深度最多 10 层，最多检查 12,000 个条目、索引 2,000 个候选，跳过隐藏项、链接、嵌套仓库、常见敏感名称和构建目录。单个源文件不超过 512 KiB，文本搜索最多扫描 16 MiB，返回最多 32 个命中位置。单次读取最多 120 行、16 KiB。每轮 OpenCode 最多调用 24 次工具，额外发送的数据上限均为 64 KiB。文件名过滤无法识别全部私密内容，敏感项目应先核对供应商与可共享范围。
 - [会话索引](../../app/src-tauri/src/agent/projects/work/history.rs)按本机所有者和项目读取，首次自动从旧回执补齐。每项目一页 24 个分支，按首轮 ID 和分支末轮定位。搜索匹配项目路径和任一轮目标，不检索仓库。当前分支单独查询，活动任务由本机事件和定时检查刷新。[同目录排队](../../app/src-tauri/src/agent/projects/work/queue.rs)最多等待 4 个任务，每个最多等待 10 分钟。执行前重新校验账号、服务、目录和附件。等待与计划阶段可取消。应用重启不会自动发送排队任务或重放写入。
 
 ### 审批与验证
@@ -166,29 +167,29 @@ P1.3 的普通对话候选验收归属 `agent.chat`。原生专项通过隔离�
 
 ## 引擎与桥接
 
-运行环境由 `agent.engine` 负责。对话、工作台、工程统一使用选定的 OpenCode ACP 版本。只有完全访问工程允许在真实目录执行命令，切换服务、权限或分支不得复用原生会话。历史正文与业务审批由 Aye 保管。
+运行环境由 `agent.engine` 负责。对话、工作台、工程统一使用OpenCode 2.6.7 Server。只有完全访问工程允许在真实目录执行命令，切换服务、权限或分支不得复用原生会话。历史正文与业务审批由 Aye 保管。
 
 ~~~mermaid
 flowchart LR
     UI[页面与会话状态] <--> Bridge[桌面桥接]
     Bridge <--> Host[Rust 宿主]
-    Host <-->|ACP| OC[OpenCode CLI]
+    Host <-->|回环 Server API| OC[OpenCode Server]
     OC -->|本轮模型与工具请求| Host
     Host -->|模型转发| Provider[当前供应商]
     OC -->|仅原生完全访问| OS[实际工作目录与系统终端]
     Host -->|授权与校验| Project[选定项目]
 ~~~
 
-[Agent 页面](../../app/src/features/agent/AgentPage.vue)通过[状态检测](../../app/src/features/agent/project-engines.ts)准备运行环境。「Agent 设置」可在下载或验证失败后重试。可在「管理版本」导入经过批准的离线包、切换或卸载私有副本。引擎切换前必须通过自检，运行期间无法切换。历史回执保留，跨版本续聊使用新的原生会话，避免不同版本直接打开同一原生数据库。[版本与许可](agent-distribution.md)
+[Agent 页面](../../app/src/features/agent/AgentPage.vue)在初次打开时检测运行环境。用户选择安装或导入后，Aye 在验证通过时启用引擎。旧对话与回执保留，旧 ACP 私有会话不会读取或自动重放。[版本与许可](agent-distribution.md)
 
 - [组合层](../../app/src/app/pages.ts)注入[桌面适配器](../../app/src/desktop/agent-engine.ts)。[契约](../../app/src/contracts/agent-engine.ts)提供检测和安装 OpenCode。[原生命令](../../app/src-tauri/src/agent.rs)不接收前端路径或命令行。错误码对应[中英文词表](../../app/src/localization/messages/agent/)。
-- OpenCode 通过 [ACP](https://opencode.ai/docs/cli/acp/) 接入。Windows x64 优先查指定的私有版本，再查 PATH、npm 原生包和 `.opencode/bin`。外部程序和自动下载固定为 1.19.6，按需下载 [npm 平台包](https://registry.npmjs.org/opencode-windows-x64/1.19.6)，核对长度和 SHA-512，只提取 `package/bin/opencode.exe`。验证签名、SHA-256 和握手后安装，无需 Node.js。[检测](../../app/src-tauri/src/agent/opencode.rs) · [安装](../../app/src-tauri/src/agent/opencode/install.rs)
-- 对话、工作台和受限开发在临时主目录和空工作目录启动 [OpenCode 进程](../../app/src-tauri/src/agent/opencode/acp.rs)，停用项目配置、插件、引擎自动发现的技能、内置文件和命令工具。[受限工程会话](../../app/src-tauri/src/agent/projects/work/runner/acp.rs)允许最多 18 次模型请求。Rust 为[模型转发](../../app/src-tauri/src/agent/projects/work/runner/acp/http.rs)和 [MCP 工具](../../app/src-tauri/src/agent/projects/work/runner/acp/mcp.rs)分别绑定本轮回环凭据，核验站点、项目和范围，结束时回收监听与进程。
+- Windows x64 只检测 Aye 私有目录中固定的 2.6.7 签名程序。从官方 npm 下载或导入固定平台包，无需 Node.js。[检测](../../app/src-tauri/src/agent/opencode.rs) · [安装](../../app/src-tauri/src/agent/opencode/install.rs)
+- 对话、工作台和受限开发在临时主目录和空工作目录启动 [OpenCode 进程](../../app/src-tauri/src/agent/opencode/server.rs)，停用项目配置、插件、引擎自动发现的技能、内置文件和命令工具。[受限工程会话](../../app/src-tauri/src/agent/projects/work/runner/relay.rs)允许最多 18 次模型请求。Rust 为[模型转发](../../app/src-tauri/src/agent/projects/work/runner/relay/http.rs)和 [MCP 工具](../../app/src-tauri/src/agent/projects/work/runner/relay/mcp.rs)分别绑定本轮回环凭据，核验站点、项目和范围，结束时回收监听与进程。
 - [Windows 签名校验](../../app/src-tauri/src/agent/windows.rs)验证本机磁盘上的可执行文件和签名者。固定版本随 Aye 更新，安装暂存目录在验证通过后才替换对应版本的程序。旧版本目录保留，应用不会自动切换到未经验证的新版本。
-- [握手](../../app/src-tauri/src/agent/opencode/acp.rs)在独立临时目录中验证版本、ACP 会话恢复与 HTTP MCP 能力。自检时限 15 秒。Windows Job 限制普通模式为单进程，完全访问开发最多 64 个进程。停止或退出时释放进程树。
-- [Server 生命周期](../../app/src-tauri/src/agent/opencode/server.rs)归属 `agent.engine`。P1.1 独立验证候选版的任务级启动、查询、事件订阅和停止，现有三种入口继续使用 ACP。模型、业务工具和当前授权校验由后续原生接线负责。
-- [候选版工程入口](../../app/src-tauri/src/agent/projects/work/runner/native/server.rs)归属 `agent.tools`，只编译进原生专项。模型转发复用工程代理，Rust 核对本轮绑定的账号、项目、供应商和授权，并把事件和快照映射为现有工程回执。重订阅不会再发同一条消息。实际工具授权和页面迁移按 [P1.3](../plans/agent-bots.md#p13-场景验收) 验收。
-- P1.3 首轮在临时工程核对原生读取、写入和终端。模型只看到专项所需的工具。终端批准只作用于当前会话的单次请求。续聊在同一候选服务中验证，每轮回执从本轮消息开始记录。桌面用法和生产权限维持现状。
+- [启动自检](../../app/src-tauri/src/agent/opencode/server.rs)验证版本、回环认证和临时会话。Windows Job 在普通模式最多允许 2 个进程，完全访问工程最多 64 个。停止或退出时释放进程树。
+- [Server 生命周期](../../app/src-tauri/src/agent/opencode/server.rs)归属 `agent.engine`。每轮单独启动和停止，使用回环凭据绑定当前任务。普通对话、内置工作台、受限工程和完全访问工程都复用 Aye 的权限校验和回执。
+- [Server 工程入口](../../app/src-tauri/src/agent/projects/work/runner/native/server.rs)归属 `agent.tools`。模型转发复用工程代理，Rust 核对本轮绑定的账号、项目、供应商和授权，并把事件和快照映射为现有工程回执。重订阅不会再发同一条消息。
+- Server 只在当前任务处于完全访问时回应有效的单次终端授权。受限工程仍走 Aye 文件及审批工具。完全访问工程的会话 ID 和版本保存在本机私有回执，只有同一项目和供应商下已完成的末轮可恢复。新进程重新创建配置和回环凭据。会话库按协议、版本和线程隔离。跨版本继续开发会开启新引擎线程，原回执仍可读。缺失或未完成的引擎会话不能静默重发。进度和实测范围见 [P1.3](../plans/agent-bots.md#p13-场景验收)。
 - P1.3 的受限工程专项归属 `agent.tools`。候选服务在空工作目录运行，只接入当前工程范围允许的 Aye MCP 工具。Rust 保留文件范围、读预算、写入提议和审批流程。候选服务的正文进入工程步骤，文件操作仍以 Aye 的运行记录为准。
 - Windows Job 限制进程数，程序仍以当前用户运行。空目录和权限开关不能替代系统隔离。WebView 不能拼接命令或自行批准调用，项目文件和模型输出都不能改变授权。[OpenCode 安全说明](https://github.com/anomalyco/opencode/security)
 
@@ -209,5 +210,5 @@ flowchart LR
 - Rust 托管的候选服务另跑 [P1.1 原生专项](../plans/agent-bots.md#p11-复跑)、[P1.3 完全访问工程专项](../plans/agent-bots.md#完全访问工程复跑)和[受限工程专项](../plans/agent-bots.md#受限工程复跑)，覆盖事件流、子会话、工具批准、目录范围、取消和失败回收。
 
 - `npm run test:module -- agent` 覆盖[页面与模拟桥接](../../.dev/tests/agent.spec.ts)、窄窗键盘、焦点和暗色主题。改导航时联测 `shell`。在 Windows 运行 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked agent::` 验证异常情况。
-- 原生测试使用临时数据目录。若仅安装了应用内的 OpenCode，先将对应版本的 `opencode.exe` 所在目录加入测试进程的 `PATH`。已装固定版本时运行 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked local_opencode_ -- --ignored --nocapture`，使用模拟模型验证工具与审批。另用 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked download_opencode_verified_package -- --ignored` 联网下载到临时目录，验证包与握手。
-- 运行 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked local_shared_chat -- --ignored` 验证同站续聊与换站隔离。测试只用合成凭据和回环服务。[会话用例](../../app/src-tauri/src/agent/chat/tests.rs) · [工程执行与续聊](../../app/src-tauri/src/agent/projects/work/tests/native.rs)
+- 签名包离线导入、在线下载和真实 WebView 的验证见[分发验收](agent-distribution.md#验收流程)。专项使用临时目录、合成凭据和回环模型。
+- 设好 `AYE_P0_EXE` 后运行 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked local_server_ -- --ignored --test-threads=1`，覆盖普通对话、审批、工程和进程管理。

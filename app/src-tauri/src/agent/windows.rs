@@ -41,21 +41,7 @@ use std::{
     time::Duration,
 };
 
-// 自检和纯文本对话各限一个进程。禁止启动子进程，超时或 Aye 退出时由系统收尾。
-pub(super) fn start_probe(
-    cmd: &mut tokio::process::Command,
-) -> Result<(tokio::process::Child, OwnedHandle), EngineError> {
-    start_job(cmd, 1, false)
-}
-
 const DEVELOPMENT_PROCESSES: u32 = 64;
-
-// Only an explicitly selected native development turn needs a shell and its children.
-pub(super) fn start_development(
-    cmd: &mut tokio::process::Command,
-) -> Result<(tokio::process::Child, OwnedHandle), EngineError> {
-    start_job(cmd, DEVELOPMENT_PROCESSES, false)
-}
 
 pub(super) fn start_server(
     cmd: &mut tokio::process::Command,
@@ -67,7 +53,7 @@ pub(super) fn start_server(
     } else {
         2
     };
-    start_job(cmd, processes, true)
+    start_job(cmd, processes)
 }
 
 pub(super) async fn stop_server(job: OwnedHandle) -> Result<(), EngineError> {
@@ -102,7 +88,6 @@ pub(super) async fn stop_server(job: OwnedHandle) -> Result<(), EngineError> {
 fn start_job(
     cmd: &mut tokio::process::Command,
     processes: u32,
-    suspended: bool,
 ) -> Result<(tokio::process::Child, OwnedHandle), EngineError> {
     let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
     limits.BasicLimitInformation.LimitFlags =
@@ -122,9 +107,7 @@ fn start_job(
         let child = cmd.spawn().map_err(|_| EngineError::LaunchFailed)?;
         let process = child.raw_handle().ok_or(EngineError::LaunchFailed)?;
         AssignProcessToJobObject(job, HANDLE(process)).map_err(|_| EngineError::LaunchFailed)?;
-        if suspended {
-            resume_initial_thread(child.id().ok_or(EngineError::LaunchFailed)?)?;
-        }
+        resume_initial_thread(child.id().ok_or(EngineError::LaunchFailed)?)?;
         Ok((child, owner))
     }
 }

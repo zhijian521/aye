@@ -2,7 +2,6 @@ use super::*;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
-    io::Write,
     os::windows::fs::MetadataExt,
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -19,26 +18,25 @@ pub enum Operation {
     Status,
     Cancel,
     Import,
-    Download,
-    Activate { version: String },
-    Remove { version: String },
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Inventory {
-    versions: Vec<&'static str>,
-    installed: Vec<&'static str>,
+    version: &'static str,
     received: u64,
     total: u64,
     busy: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ready: Option<EngineInfo>,
 }
+
 fn failure<T>(_: T) -> EngineError {
     EngineError::Download
 }
 
-pub(super) fn directory(root: &Path, release: &Release, create: bool) -> Result<PathBuf> {
+fn directories(root: &Path, parts: &[&str], create: bool) -> Result<PathBuf> {
     let mut dir = root.to_owned();
-    for part in ["engines", "opencode", release.version] {
+    for part in parts {
         dir.push(part);
         if create && !dir.exists() {
             fs::create_dir(&dir).map_err(failure)?;
@@ -48,6 +46,11 @@ pub(super) fn directory(root: &Path, release: &Release, create: bool) -> Result<
             return Err(EngineError::InvalidFile);
         }
     }
+    Ok(dir)
+}
+
+pub(super) fn directory(root: &Path, release: &Release, create: bool) -> Result<PathBuf> {
+    let dir = directories(root, &["engines", "opencode", release.version], create)?;
     let file = dir.join(EXE);
     if let Ok(meta) = fs::symlink_metadata(&file) {
         if !meta.is_file() || meta.file_attributes() & 0x400 != 0 {
@@ -57,54 +60,19 @@ pub(super) fn directory(root: &Path, release: &Release, create: bool) -> Result<
     Ok(dir)
 }
 
-pub(super) fn selected(root: &Path) -> String {
-    let path = cache(root).join("active");
-    if directory(root, &RELEASES[0], false).is_err()
-        && directory(root, &RELEASES[1], false).is_err()
-    {
-        return VERSION.into();
-    }
-    if fs::symlink_metadata(&path)
-        .is_ok_and(|m| m.is_file() && m.len() <= 32 && m.file_attributes() & 0x400 == 0)
-    {
-        if let Ok(value) = fs::read_to_string(path) {
-            if RELEASES.iter().any(|r| r.version == value) || value == "external" {
-                return value;
-            }
-        }
-    }
-    VERSION.into()
-}
-
-fn select(root: &Path, version: &str) -> Result<()> {
-    let mut choice = tempfile::NamedTempFile::new_in(cache(root)).map_err(failure)?;
-    choice.write_all(version.as_bytes()).map_err(failure)?;
-    choice.as_file().sync_all().map_err(failure)?;
-    choice
-        .persist(cache(root).join("active"))
-        .map_err(failure)?;
-    Ok(())
-}
-
-fn inventory(root: &Path) -> Inventory {
+fn inventory(ready: Option<EngineInfo>) -> Inventory {
     Inventory {
-        versions: RELEASES.iter().map(|r| r.version).collect(),
-        installed: RELEASES
-            .iter()
-            .filter(|r| directory(root, r, false).is_ok_and(|d| d.join(EXE).is_file()))
-            .map(|r| r.version)
-            .collect(),
+        version: server::VERSION,
         received: BYTES.load(Ordering::Relaxed),
         total: TOTAL.load(Ordering::Relaxed),
         busy: CHANGE.try_lock().is_err(),
+        ready,
     }
 }
 
-pub(super) async fn acquire(
-    root: &Path,
-    release: &'static Release,
-    archive: Option<PathBuf>,
-) -> Result<EngineInfo> {
+pub(super) async fn acquire(root: &Path, archive: Option<PathBuf>) -> Result<EngineInfo> {
+    let release = server_release();
+    fs::create_dir_all(root).map_err(failure)?;
     let dir = directory(root, release, true)?;
     let (send, mut receive) = watch::channel(false);
     TOTAL.store(release.length, Ordering::Relaxed);
@@ -120,7 +88,12 @@ pub(super) async fn acquire(
     use futures_util::future::{select as race, Either};
     let result = match race(
         Box::pin(receive.changed()),
-        Box::pin(install::prepare(&dir, release, archive)),
+        Box::pin(async {
+            if archive.is_none() {
+                manifest::authorize(&cache(root), release).await?;
+            }
+            install::prepare(&dir, release, archive).await
+        }),
     )
     .await
     {
@@ -133,7 +106,6 @@ pub(super) async fn acquire(
     }
     let path = directory(root, release, false)?.join(EXE);
     fs::rename(result.0.path().join(EXE), &path).map_err(failure)?;
-    select(root, release.version)?;
     Ok(EngineInfo {
         path: path.to_string_lossy().into_owned(),
         version: result.1.version,
@@ -143,63 +115,24 @@ pub(super) async fn acquire(
 pub(super) async fn ensure(app: &tauri::AppHandle) -> Result<EngineInfo> {
     let _lock = CHANGE.try_lock().map_err(|_| EngineError::Busy)?;
     let root = app.path().app_local_data_dir().map_err(failure)?;
-    if let Ok(binary) = discover(&root).await {
-        return check(binary).await;
-    }
-    acquire(&root, &RELEASES[0], None).await
-}
-
-async fn switch(root: &Path, version: &str, remove: bool) -> Result<()> {
-    let release = RELEASES
-        .iter()
-        .find(|r| r.version == version)
-        .ok_or(EngineError::Incompatible)?;
-    let _exclusive = ACTIVE.try_write().map_err(|_| EngineError::Busy)?;
-    let path = directory(root, release, false)?.join(EXE);
-    if remove {
-        let binary = verified(&path, release)?;
-        let active = selected(root) == version;
-        if active {
-            let alternative = RELEASES.iter().find(|r| {
-                r.version != version
-                    && directory(root, r, false).is_ok_and(|d| d.join(EXE).is_file())
-            });
-            if let Some(other) = alternative {
-                check(verified(&directory(root, other, false)?.join(EXE), other)?).await?;
-                select(root, other.version)?;
-            } else {
-                select(root, "external")?;
-            }
-        }
-        drop(binary);
-        if fs::remove_file(path).is_err() {
-            if active {
-                select(root, version)?;
-            }
-            return Err(EngineError::Download);
-        }
-    } else {
-        check(verified(&path, release)?).await?;
-        select(root, version)?;
-    }
-    Ok(())
+    acquire(&root, None).await
 }
 
 #[tauri::command]
 pub async fn manage_opencode(window: tauri::WebviewWindow, action: Operation) -> Result<Inventory> {
     let root = window.path().app_local_data_dir().map_err(failure)?;
     match action {
-        Operation::Status => return Ok(inventory(&root)),
+        Operation::Status => return Ok(inventory(None)),
         Operation::Cancel => {
             if let Some(sender) = CANCEL.lock().unwrap().as_ref() {
                 let _ = sender.send(true);
             }
-            return Ok(inventory(&root));
+            return Ok(inventory(None));
         }
         _ => {}
     }
     let lock = CHANGE.try_lock().map_err(|_| EngineError::Busy)?;
-    match action {
+    let ready = match action {
         Operation::Import => {
             let owner = window.hwnd().map_err(failure)?.0 as isize;
             let path = tauri::async_runtime::spawn_blocking(move || {
@@ -209,46 +142,32 @@ pub async fn manage_opencode(window: tauri::WebviewWindow, action: Operation) ->
             .map_err(failure)??
             .ok_or(EngineError::Cancelled)?;
             let len = fs::metadata(&path).map_err(failure)?.len();
-            let release = RELEASES
-                .iter()
-                .find(|r| r.length == len)
-                .ok_or(EngineError::Incompatible)?;
-            acquire(&root, release, Some(path)).await?;
+            if len != server_release().length {
+                return Err(EngineError::Incompatible);
+            }
+            acquire(&root, Some(path)).await?
         }
-        Operation::Download => {
-            acquire(&root, &RELEASES[0], None).await?;
-        }
-        Operation::Activate { version } => switch(&root, &version, false).await?,
-        Operation::Remove { version } => switch(&root, &version, true).await?,
         _ => unreachable!(),
-    }
+    };
     drop(lock);
-    Ok(inventory(&root))
+    Ok(inventory(Some(ready)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
     #[test]
-    fn invalid_offline_file_keeps_selection() {
-        tauri::async_runtime::block_on(async {
-            let tmp = tempfile::tempdir().unwrap();
-            let file = tmp.path().join("broken.tgz");
-            fs::write(&file, b"broken").unwrap();
-            assert_eq!(
-                acquire(tmp.path(), &RELEASES[0], Some(file))
-                    .await
-                    .unwrap_err(),
-                EngineError::Untrusted
-            );
-            assert!(inventory(tmp.path()).installed.is_empty());
-            assert_eq!(selected(tmp.path()), VERSION);
-            assert_eq!(
-                switch(tmp.path(), "../external", true).await,
-                Err(EngineError::Incompatible)
-            );
-        })
+    fn old_install_and_selection_do_not_unlock_server() {
+        let tmp = tempfile::tempdir().unwrap();
+        let old = cache(tmp.path()).join("1.19.6");
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join(EXE), b"old").unwrap();
+        fs::write(cache(tmp.path()).join("active"), "1.19.6").unwrap();
+        assert!(matches!(find(tmp.path()), Err(EngineError::Missing)));
+        assert_eq!(inventory(None).version, "2.6.7");
     }
+
     #[test]
     #[ignore = "Uses the AYE_ENGINE_PACKAGES archives without inherited Node or OpenCode paths"]
     fn isolated_distribution_preflight() {
@@ -268,31 +187,22 @@ mod tests {
             cmd.env(var, dir.path());
         }
         let status = cmd
-            .args(["offline_engine_matrix", "--ignored", "--test-threads=1"])
+            .args(["offline_server_install", "--ignored", "--test-threads=1"])
             .status()
             .unwrap();
         assert!(status.success());
     }
 
     #[test]
-    #[ignore = "Requires both approved official archives in AYE_ENGINE_PACKAGES"]
-    fn offline_engine_matrix() {
+    #[ignore = "Requires the approved 2.6.7 archive in AYE_ENGINE_PACKAGES"]
+    fn offline_server_install() {
         tauri::async_runtime::block_on(async {
             let tmp = tempfile::tempdir().unwrap();
             let root = tmp.path().join("版本 测试");
             fs::create_dir(&root).unwrap();
             let source = PathBuf::from(env::var_os("AYE_ENGINE_PACKAGES").unwrap());
-            for r in &RELEASES {
-                let file = source.join(format!("{}.tgz", r.version));
-                let info = acquire(&root, r, Some(file)).await.unwrap();
-                assert_eq!(info.version, r.version);
-                assert_eq!(find(&root).unwrap().release.version, r.version);
-            }
-            let import = acquire(
-                &root,
-                &RELEASES[0],
-                Some(source.join(format!("{VERSION}.tgz"))),
-            );
+            let file = source.join(format!("{}.tgz", server::VERSION));
+            let import = acquire(&root, Some(file.clone()));
             let stop = async {
                 while CANCEL.lock().unwrap().is_none() {
                     tokio::task::yield_now().await;
@@ -301,26 +211,30 @@ mod tests {
             };
             let (result, _) = futures_util::future::join(import, stop).await;
             assert_eq!(result.unwrap_err(), EngineError::Cancelled);
-            assert_eq!(selected(&root), RELEASES[1].version);
-            let held = discover(&root).await.unwrap();
-            assert_eq!(switch(&root, VERSION, false).await, Err(EngineError::Busy));
-            drop(held);
-            switch(&root, VERSION, false).await.unwrap();
-            switch(&root, RELEASES[1].version, false).await.unwrap();
-            assert_eq!(find(&root).unwrap().release.version, RELEASES[1].version);
-            switch(&root, VERSION, false).await.unwrap();
-            switch(&root, RELEASES[1].version, true).await.unwrap();
-            assert_eq!(inventory(&root).installed, vec![VERSION]);
-            assert_eq!(check(find(&root).unwrap()).await.unwrap().version, VERSION);
+            assert!(matches!(find(&root), Err(EngineError::Missing)));
+
+            let damaged = root.join("damaged.tgz");
+            fs::write(&damaged, b"invalid package").unwrap();
+            assert_eq!(
+                acquire(&root, Some(damaged)).await.unwrap_err(),
+                EngineError::Untrusted
+            );
+            assert!(matches!(find(&root), Err(EngineError::Missing)));
+
             let history = root.join("agent.sqlite3");
             fs::write(&history, b"unchanged").unwrap();
-            switch(&root, VERSION, true).await.unwrap();
+            let info = acquire(&root, Some(file.clone())).await.unwrap();
+            assert_eq!(info.version, server::VERSION);
+            let held = discover(&root).await.unwrap();
+            assert!(ACTIVE.try_write().is_err());
+            drop(held);
+            fs::write(&info.path, b"invalid executable").unwrap();
+            assert!(find(&root).is_err());
+            assert_eq!(
+                acquire(&root, Some(file)).await.unwrap().version,
+                server::VERSION
+            );
             assert_eq!(fs::read(history).unwrap(), b"unchanged");
-            assert!(inventory(&root).installed.is_empty());
-            assert_eq!(selected(&root), "external");
-            if env::var_os("PATH").is_none() {
-                assert!(matches!(find(&root), Err(EngineError::Removed)));
-            }
         })
     }
 }

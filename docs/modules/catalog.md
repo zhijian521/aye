@@ -357,7 +357,7 @@
 ## agent.engine · 引擎安装与检测
 
 - [docs/modules/agent.md#引擎与桥接](agent.md#引擎与桥接)
-- 入口 · [app/src/features/agent/project-engines.ts](../../app/src/features/agent/project-engines.ts) · [app/src/contracts/agent-engine.ts](../../app/src/contracts/agent-engine.ts) · [app/src/desktop/agent-engine.ts](../../app/src/desktop/agent-engine.ts) · [app/src-tauri/src/agent/opencode.rs](../../app/src-tauri/src/agent/opencode.rs) · [app/src-tauri/src/agent/opencode/](../../app/src-tauri/src/agent/opencode) · [app/src-tauri/src/agent/windows.rs](../../app/src-tauri/src/agent/windows.rs) · [app/src-tauri/src/agent/desktop_acceptance.rs](../../app/src-tauri/src/agent/desktop_acceptance.rs) · [.dev/tests/agent-opencode-p0/](../../.dev/tests/agent-opencode-p0) · [.dev/tests/agent-desktop/](../../.dev/tests/agent-desktop)
+- 入口 · [app/src/features/agent/project-engines.ts](../../app/src/features/agent/project-engines.ts) · [app/src/contracts/agent-engine.ts](../../app/src/contracts/agent-engine.ts) · [app/src/desktop/agent-engine.ts](../../app/src/desktop/agent-engine.ts) · [app/src-tauri/src/agent/opencode.rs](../../app/src-tauri/src/agent/opencode.rs) · [app/src-tauri/src/agent/opencode/](../../app/src-tauri/src/agent/opencode) · [.dev/scripts/opencode-manifest.mjs](../../.dev/scripts/opencode-manifest.mjs) · [app/src-tauri/src/agent/windows.rs](../../app/src-tauri/src/agent/windows.rs) · [app/src-tauri/src/agent/desktop_acceptance.rs](../../app/src-tauri/src/agent/desktop_acceptance.rs) · [.dev/tests/agent-opencode-p0/](../../.dev/tests/agent-opencode-p0) · [.dev/tests/agent-desktop/](../../.dev/tests/agent-desktop)
 - 快测 · `@agent.engine`
 - 指定模块验证 · `web:agent`、`windows`
 - 关联模块 · agent.chat、agent.project、agent.assistant

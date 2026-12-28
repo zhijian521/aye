@@ -1,0 +1,11 @@
+[
+    {
+        "version": "2.6.7",
+        "adapter": "server",
+        "package": "@opencode/cli-windows-x64",
+        "binaryLen": 273401224,
+        "length": 131326699,
+        "sha256": "0cdf1fac4df2697fee155a193063796b4c5fa95ab52afa68599c948c88f3482e",
+        "sha512": "19cc94ee3fb843c4965f7ba79beff5e5b864a767bcdb33020b3bdd1a61b9ccacdef0ea2a141e140ee12502d403c0b5443decd14ce775913b30e641b393242c16"
+    }
+]

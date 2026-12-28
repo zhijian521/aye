@@ -16,7 +16,7 @@ import type {
 } from '../../app/src/contracts/agent-provider'
 import type { ProjectWork, WorkDecision, WorkInput } from '../../app/src/contracts/agent-projects'
 
-const installed: AgentEngineInfo = { version: '1.19.6', path: 'C:/tools/opencode.exe' }
+const installed: AgentEngineInfo = { version: '2.6.7', path: 'C:/tools/opencode.exe' }
 
 const agentSidebar = (page: Page) => page.getByRole('navigation', { name: /^(Agent 二级导航|Agent navigation)$/ })
 const chatHistory = (page: Page) => agentSidebar(page).getByRole('list', { name: '历史对话' })
@@ -94,12 +94,20 @@ async function startDesktop(page: Page, check: () => Promise<AgentEngineInfo>) {
                     }
                     if (command === 'list_agent_projects')
                         return (bridge && (await bridge(command, params))) ?? { projects: [], services: [] }
+                    if (command === 'manage_opencode')
+                        return (
+                            (bridge && (await bridge(command, params))) ?? {
+                                version: '2.6.7',
+                                received: 0,
+                                total: 100,
+                                busy: false,
+                            }
+                        )
                     if (
                         bridge &&
                         (command === 'agent_memory' ||
                             command === 'agent_extensions' ||
                             command === 'agent_client' ||
-                            command === 'manage_opencode' ||
                             command.includes('_agent_') ||
                             command === 'request_aye_account')
                     )
@@ -324,48 +332,62 @@ test(
 )
 
 test(
-    'manage private engine versions and require removal confirmation',
-    { tag: ['@agent.engine', '@agent.project'] },
+    'Agent stays unavailable on an older engine and offers one installation flow',
+    { tag: ['@agent.engine', '@agent.project', '@agent.assistant'] },
     async ({ page }, info) => {
-        const actions: string[] = []
-        let installedVersions = ['1.19.6', '1.19.5']
-        await page.exposeFunction(
-            'providerRequest',
-            (cmd: string, args: { action: { type: string; version?: string } }) => {
-                if (cmd === 'open_agent_provider') return catalog('editor', current)
-                if (cmd !== 'manage_opencode') return
-                actions.push(args.action.type)
-                if (args.action.type === 'remove')
-                    installedVersions = installedVersions.filter((v) => v !== args.action.version)
-                if (args.action.type === 'import') throw 'untrusted'
-                return {
-                    installed: installedVersions,
-                    versions: ['1.19.6', '1.19.5'],
-                    received: 0,
-                    total: 100,
-                    busy: false,
-                }
-            },
-        )
+        let finish: (value: string) => void = () => {}
+        let attempts = 0
+        let busy = false
+        await page.exposeFunction('openCodeEngine', async (command: string) => {
+            if (command === 'check_opencode') return { ...installed, version: '1.19.6' }
+            if (++attempts === 1) throw 'releaseUnavailable'
+            busy = true
+            const reason = await new Promise<string>((resolve) => (finish = resolve))
+            busy = false
+            throw reason
+        })
+        await page.exposeFunction('providerRequest', (command: string, args: { action: { type: string } }) => {
+            if (command === 'open_agent_provider') return catalog('editor', current)
+            if (command !== 'manage_opencode') return
+            const type = args.action.type
+            if (type === 'cancel') finish('cancelled')
+            return {
+                version: installed.version,
+                received: busy ? 35 : 0,
+                total: 100,
+                busy,
+                ready: type === 'import' ? installed : undefined,
+            }
+        })
         await openAgent(page, async () => installed)
-        const panel = await openRuntime(page)
-        await panel.getByText('管理版本').click()
-        const row = panel.locator('.engine-row').filter({ hasText: 'OpenCode 1.19.5' })
-        await expect(row).toBeVisible()
+        const setting = page.locator('.agent-toolbar').getByRole('button', { name: '运行环境', exact: true })
+        const chat = page.locator('.agent-chat')
+        await chat.locator('textarea').fill('保留输入')
+        await expect(chat.getByRole('button', { name: '发送', exact: true })).toBeDisabled()
+        await setting.press('Enter')
+        const panel = page.locator('.agent-engine')
+        await expect(panel).toBeVisible()
+        await expect(panel).toContainText('OpenCode 2.6.7')
+        await expect(panel).not.toContainText('1.19.6')
+        expect(attempts).toBe(0)
         for (const size of [minimumViewport, { width: 1200, height: 760 }, { width: 1280, height: 900 }]) {
             await page.setViewportSize(size)
             await expect.poll(() => panel.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
             await page.screenshot({ path: info.outputPath('engine-' + size.width + '.png') })
         }
-        await row.getByText('验证并切换').click()
-        await expect.poll(() => actions.includes('activate')).toBe(true)
-        await row.getByText('卸载').click()
-        expect(actions).not.toContain('remove')
-        await row.getByText('确认卸载本机副本').click()
-        await expect(row).toHaveCount(0)
-        await panel.getByText('导入离线包').click()
-        await expect(panel.getByRole('alert')).toBeVisible()
-        await expect(panel.getByText('当前版本')).toBeVisible()
+        const download = panel.getByRole('button', { name: '下载安装', exact: true })
+        await download.press('Enter')
+        await expect(panel.getByRole('alert')).toContainText('在线下载已暂停')
+        await panel.getByRole('button', { name: '重新检测', exact: true }).click()
+        await download.click()
+        await expect(panel.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '35')
+        await panel.getByRole('button', { name: '取消', exact: true }).click()
+        await expect(panel.getByRole('status')).toContainText('已取消安装')
+        await panel.getByRole('button', { name: '导入离线包', exact: true }).click()
+        await expect(panel).toContainText('引擎可用')
+        await switchMode(page, '对话')
+        await expect(chat.locator('textarea')).toHaveValue('保留输入')
+        await expect(chat.getByRole('button', { name: '发送', exact: true })).toBeEnabled()
     },
 )
 
@@ -4491,7 +4513,7 @@ test(
 )
 
 test(
-    'OpenCode installs automatically, retries failed downloads and preserves drafts and permissions',
+    'OpenCode installs on request, retries failed downloads and preserves drafts and permissions',
     { tag: ['@agent.project', '@agent.engine'] },
     async ({ page }, info) => {
         const site = { ...current, name: 'Local service' }
@@ -4501,8 +4523,8 @@ test(
         await page.exposeFunction('openCodeEngine', (command: string) => {
             calls.push(command)
             if (command === 'check_opencode') throw 'missing'
-            if (calls.length === 2) throw 'download'
-            return { version: '1.19.6', path: 'C:/Aye/engines/opencode.exe' }
+            if (calls.length === 2) throw 'manifestUnavailable'
+            return installed
         })
         await page.exposeFunction('providerRequest', (cmd: string, args: { input: WorkInput }) => {
             if (cmd === 'open_agent_provider') return catalog('editor', site)
@@ -4535,8 +4557,8 @@ test(
         const field = panel.getByLabel('任务说明')
         const longTitle = 'review ' + '请检查当前项目的入口和相关定义。'.repeat(8)
         await field.fill(longTitle)
-        await expect(panel.getByText(/下载未完成/)).toBeVisible()
-        expect(calls).toEqual(['check_opencode', 'install_opencode'])
+        await expect(panel.getByText(/未找到 OpenCode/)).toBeVisible()
+        expect(calls).toEqual(['check_opencode'])
         await expect(panel.getByRole('button', { name: '开始开发' })).toBeDisabled()
         await expect(panel.getByLabel('任务说明')).toHaveValue(longTitle)
 
@@ -4545,8 +4567,10 @@ test(
         await expect(panel.getByRole('button', { name: '前往 Agent 设置' })).toHaveCount(0)
         const selector = await openRuntime(page)
         await expect(selector.getByRole('radio')).toHaveCount(0)
-        await selector.getByRole('button', { name: /下载/ }).click()
-        await expect(selector).toContainText(installed.version)
+        await selector.getByRole('button', { name: '下载安装', exact: true }).click()
+        await expect(selector.getByRole('alert')).toContainText('暂时无法验证下载清单')
+        await selector.getByRole('button', { name: '下载安装', exact: true }).click()
+        await expect(selector).toContainText('引擎可用')
 
         await switchMode(page, '开发')
         await expect(field).toHaveValue(longTitle)

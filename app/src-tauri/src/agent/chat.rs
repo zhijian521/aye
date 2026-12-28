@@ -1,5 +1,5 @@
 use super::{
-    projects,
+    opencode, projects,
     provider::{Binding, ChatChoice, ChatTarget, ProviderState},
 };
 use crate::account::AccountHttp;
@@ -10,7 +10,7 @@ use std::{
     sync::{Arc, Mutex, Weak},
     time::Duration,
 };
-use tauri::{ipc::Channel, AppHandle, State};
+use tauri::{ipc::Channel, AppHandle, Manager, State};
 use tokio::{
     sync::{oneshot, Mutex as AsyncMutex},
     time::timeout,
@@ -248,9 +248,16 @@ pub async fn send_agent_message(
         .map_err(|_| Error::Busy)?;
     let (stop, cancel) = oneshot::channel();
     #[cfg(feature = "agent-desktop-acceptance")]
-    let fixture = {
-        use tauri::Manager;
-        app.state::<super::desktop_acceptance::Fixture>()
+    let fixture = { app.state::<super::desktop_acceptance::Fixture>() };
+    #[cfg(feature = "agent-desktop-acceptance")]
+    let fixture_engine = fixture.candidate.clone().map(shared::Engine::Candidate);
+    #[cfg(not(feature = "agent-desktop-acceptance"))]
+    let fixture_engine = None;
+    let engine = if let Some(engine) = fixture_engine {
+        engine
+    } else {
+        let root = app.path().app_local_data_dir().map_err(|_| Error::Engine)?;
+        shared::Engine::Server(opencode::discover(&root).await.map_err(|_| Error::Engine)?)
     };
     // Register the request under the same provider lock as key changes.
     let (mut target, existing) = providers
@@ -271,13 +278,6 @@ pub async fn send_agent_message(
             },
         )
         .map_err(|_| Error::Stale)??;
-    #[cfg(feature = "agent-desktop-acceptance")]
-    let engine = fixture
-        .candidate
-        .clone()
-        .map_or(shared::Engine::Acp, shared::Engine::Candidate);
-    #[cfg(not(feature = "agent-desktop-acceptance"))]
-    let engine = shared::Engine::Acp;
     shared::send_with_engine(
         &|lease| crate::workspace::current_lease(&app, lease),
         &state,

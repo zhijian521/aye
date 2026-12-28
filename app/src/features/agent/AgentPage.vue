@@ -16,6 +16,7 @@ import {
     EmptyState,
     IconButton,
     PageHeading,
+    ProgressIndicator,
     SectionHeader,
     StatusBadge,
     SurfacePanel,
@@ -63,7 +64,7 @@ const props = defineProps<{
     account: AgentAccount | null
     session: number
 }>()
-const emit = defineEmits<{ chooseProject: []; mode: [mode: 'chat' | 'project'] }>()
+const emit = defineEmits<{ chooseProject: []; mode: [mode: 'chat' | 'project']; runtime: [] }>()
 const editId = ref('')
 const dirty = ref(false)
 const latestCatalog = shallowRef<ProviderCatalog>()
@@ -155,17 +156,7 @@ function updateTarget(id: string, _provider: SavedProvider | null, changed: bool
     }
 }
 const hasProviderPanel = computed(() => !!props.provider)
-const {
-    state: engineState,
-    retry,
-    inventory,
-    change: manageEngine,
-    cancel: cancelInstall,
-    managing,
-    toggleManager,
-    managementError,
-    confirmRemove,
-} = useProjectEngine(props.engine)
+const { state: engineState, check, download, importPackage, cancel: cancelInstall } = useProjectEngine(props.engine)
 
 onBeforeUnmount(() => {
     props.chat?.detach(editId.value)
@@ -243,6 +234,13 @@ onBeforeUnmount(() => {
                 <h1 :title="title">{{ title }}</h1>
             </div>
             <div class="header-actions">
+                <Button
+                    v-if="engine && !engineState.ready && !engineState.pending"
+                    size="sm"
+                    variant="ghost"
+                    @click="emit('runtime')"
+                    >{{ t('agent.oc.title') }}</Button
+                >
                 <Button
                     v-if="extensions && (showChat || project)"
                     size="sm"
@@ -378,60 +376,51 @@ onBeforeUnmount(() => {
                         }}
                     </StatusBadge>
                 </template>
-                <template v-if="engine" #actions>
-                    <Button v-if="engine.manage && engineState.installing" size="sm" @click="cancelInstall">{{
-                        t('common.cancel')
-                    }}</Button>
-                    <Button v-else-if="engine.manage" size="sm" :aria-expanded="managing" @click="toggleManager">{{
-                        t('agent.oc.manage')
-                    }}</Button>
-                    <Button size="sm" :disabled="engineState.pending" @click="retry">
-                        <template #icon><ZhijianIcons.RefreshIcon class="zj-icon" /></template>
-                        {{ t(engineState.installable ? 'agent.oc.install' : 'agent.retry') }}
-                    </Button>
-                </template>
             </SectionHeader>
-            <p v-if="!engineState.ready" role="status" class="engine-detail">
-                {{ engineState.status }}
-                {{ engineState.progress && engineState.installing ? engineState.progress + '%' : '' }}
-            </p>
-            <div v-if="managing" class="engine-control">
-                <div class="engine-row">
-                    <Button size="sm" :disabled="engineState.pending" @click="manageEngine({ type: 'import' })">{{
-                        t('agent.oc.import')
-                    }}</Button>
-                    <Button size="sm" :disabled="engineState.pending" @click="manageEngine({ type: 'download' })"
-                        >{{ t('agent.oc.fetch') }} {{ inventory?.versions[0] }}</Button
-                    >
+            <div class="engine-runtime">
+                <div class="engine-summary">
+                    <ZhijianIcons.CodeIcon class="engine-icon zj-icon" aria-hidden="true" />
+                    <div>
+                        <p class="engine-name">
+                            OpenCode <span class="engine-path">{{ engineState.version }}</span>
+                        </p>
+                        <p
+                            v-if="!engineState.ready"
+                            :role="engineState.error ? 'alert' : 'status'"
+                            class="engine-detail"
+                        >
+                            {{ engineState.status }}
+                            <span v-if="engineState.installing && engineState.progress"
+                                >{{ engineState.progress }}%</span
+                            >
+                        </p>
+                    </div>
                 </div>
-                <div v-for="version in inventory?.installed" :key="version" class="engine-row">
-                    <span>OpenCode {{ version }}</span>
-                    <StatusBadge v-if="version === engineState.info?.version" tone="success" dot>{{
-                        t('agent.oc.active')
-                    }}</StatusBadge>
-                    <Button
-                        v-else
-                        size="sm"
-                        :disabled="engineState.pending"
-                        @click="manageEngine({ type: 'activate', version })"
-                        >{{ t('agent.oc.activate') }}</Button
-                    >
-                    <Button
-                        size="sm"
-                        variant="ghost"
-                        :disabled="engineState.pending"
-                        @click="manageEngine({ type: 'remove', version })"
-                        >{{ t(confirmRemove === version ? 'agent.oc.confirm' : 'agent.oc.remove') }}</Button
-                    >
+                <div v-if="engine" class="engine-actions">
+                    <Button v-if="engineState.installing && engine.manage" size="sm" @click="cancelInstall">
+                        {{ t('common.cancel') }}
+                    </Button>
+                    <template v-else-if="!engineState.pending">
+                        <Button v-if="engineState.installable" size="sm" variant="primary" @click="download">
+                            {{ t('agent.oc.install') }}
+                        </Button>
+                        <Button
+                            v-if="!engineState.ready && engine.manage"
+                            size="sm"
+                            variant="ghost"
+                            @click="importPackage"
+                        >
+                            {{ t('agent.oc.import') }}
+                        </Button>
+                        <Button size="sm" variant="ghost" @click="check">{{ t('agent.retry') }}</Button>
+                    </template>
                 </div>
-                <p v-if="managementError" role="alert">{{ managementError }}</p>
             </div>
-            <p
-                v-if="engineState.info && (!managing || !inventory?.installed.includes(engineState.info.version))"
-                class="engine-path"
-            >
-                {{ engineState.info.version }}
-            </p>
+            <ProgressIndicator
+                v-if="engineState.installing"
+                :label="t('agent.oc.title')"
+                :percent="engineState.progress"
+            />
         </SurfacePanel>
         <SurfacePanel v-if="showSettings && memory" as="section" variant="raised" class="agent-memory">
             <SectionHeader heading-id="memory-title" :title="t('agent.memory.title')">
@@ -570,24 +559,33 @@ onBeforeUnmount(() => {
     display: grid;
     gap: var(--zj-space-md);
 }
-.engine-control {
-    display: grid;
-    gap: var(--zj-space-sm);
-    font-size: var(--zj-text-control);
-}
-.engine-row {
+.engine-runtime,
+.engine-summary,
+.engine-actions {
     display: flex;
-    gap: var(--zj-space-sm);
     align-items: center;
+    gap: var(--zj-space-sm);
+}
+.engine-runtime {
+    justify-content: space-between;
     flex-wrap: wrap;
 }
-.engine-row > span:first-child {
-    margin-right: auto;
+.engine-actions {
+    flex-wrap: wrap;
 }
-.engine-header h2 {
-    margin: 0 4px;
-    font-size: var(--zj-text-title, 17px);
-    font-weight: 400;
+.engine-icon {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    flex: none;
+    color: var(--zj-control-on);
+}
+.engine-name {
+    margin: 0;
+    line-height: 1.6;
+}
+.engine-path {
+    margin-inline-start: var(--zj-space-xs);
+    font-variant-numeric: tabular-nums;
 }
 .engine-detail,
 .engine-path {
@@ -596,9 +594,6 @@ onBeforeUnmount(() => {
     font-size: var(--zj-text-control, 13px);
     line-height: 1.6;
     overflow-wrap: anywhere;
-}
-.engine-header + .engine-detail {
-    margin-block-start: 14px;
 }
 .engine-path {
     font-size: var(--zj-text-caption);

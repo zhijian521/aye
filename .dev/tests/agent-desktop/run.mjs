@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { resolve, join, dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -11,18 +11,22 @@ import { chromium, expect } from '@playwright/test'
 const output = resolve('.dev/output/agent-desktop')
 const binary = join(output, 'aye-acceptance.exe')
 const candidate = process.env.AYE_P0_EXE
-const acp = process.env.AYE_DESKTOP_ACP_EXE
 assert(
-    process.platform === 'win32' && candidate && acp && existsSync(binary),
-    'Build the Windows acceptance executable and set AYE_P0_EXE and AYE_DESKTOP_ACP_EXE.',
+    process.platform === 'win32' && candidate && existsSync(binary),
+    'Build the Windows acceptance executable and set AYE_P0_EXE.',
 )
 await mkdir(output, { recursive: true })
 const run = randomUUID()
 const root = join(process.env.LOCALAPPDATA, 'com.zhijian.workbench.acceptance.' + run.replaceAll('-', ''))
 assert(!existsSync(root))
+const engineRoot = join(root, 'engines', 'opencode')
+const enginePath = join(engineRoot, '2.6.7', 'opencode.exe')
 const project = join(root, 'fixture-project')
 const readme = join(project, 'README.md')
 const nativeFile = join(project, 'native.txt')
+const commandLog = join(project, 'command.log')
+const workerStarted = join(project, 'worker-started.txt')
+const workerFinished = join(project, 'worker-finished.txt')
 const original = '# Acceptance project\n\nFixture value: ORIGINAL\n'
 const updated = original.replace('ORIGINAL', 'APPROVED')
 const todo = 'Desktop approval fixture task'
@@ -53,7 +57,7 @@ function modelReply(body) {
     if (scenario === 'DESKTOP-CANDIDATE') {
         assert.equal(current, 0)
         assert.deepEqual(tools, [])
-        return '候选桌面对话成功'
+        return '桌面对话成功'
     }
     if (scenario === 'DESKTOP-WORKBENCH' || scenario === 'DESKTOP-REFUSAL') {
         assert(tools.includes('aye_create_tasks'))
@@ -87,14 +91,27 @@ function modelReply(body) {
             assert(input.includes('Fixture value: APPROVED'))
             return tool('write', { path: nativeFile, content: 'native fixture written' })
         }
-        assert.equal(current, 2)
-        return '完全访问工程已写入文件'
+        if (current === 2) {
+            return tool('shell', { command: 'node check.cjs', workdir: project, timeout: 6000 })
+        }
+        assert.equal(current, 3)
+        assert(input.includes('FIXTURE_TEST_PASSED'))
+        return '完全访问工程已写入文件并通过测试'
     }
-    if (scenario === 'DESKTOP-ACP-ROLLBACK') {
+    if (scenario === 'DESKTOP-PROJECT-RESUME') {
+        assert.equal(current, 0)
+        assert(input.includes('完全访问工程已写入文件并通过测试'))
+        return '桌面重启后工程续聊成功'
+    }
+    if (scenario === 'DESKTOP-PROJECT-CANCEL') {
+        assert.equal(current, 0)
+        return tool('shell', { command: 'node worker.cjs', workdir: project, timeout: 12000 })
+    }
+    if (scenario === 'DESKTOP-CHAT-RESUME') {
         assert.equal(current, 0)
         assert.deepEqual(tools, [])
-        assert(input.includes('DESKTOP-CANDIDATE') && input.includes('候选桌面对话成功'))
-        return 'ACP 回退后继续对话成功'
+        assert(input.includes('DESKTOP-CANDIDATE') && input.includes('桌面对话成功'))
+        return '桌面对话续聊成功'
     }
     throw new Error('Unexpected model request')
 }
@@ -161,7 +178,7 @@ let child
 let browser
 let page
 
-async function open(engine) {
+async function open() {
     const debugProbe = createServer()
     const debugPort = await portOf(debugProbe)
     await new Promise((resolve) => debugProbe.close(resolve))
@@ -169,9 +186,8 @@ async function open(engine) {
         cwd: output,
         env: {
             ...process.env,
-            Path: dirname(acp) + ';' + process.env.Path,
             AYE_DESKTOP_RUN: run,
-            AYE_DESKTOP_ENGINE: engine,
+            AYE_DESKTOP_ENGINE: 'managed',
             AYE_DESKTOP_MODEL_PORT: String(modelPort),
             WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
                 '--remote-debugging-address=127.0.0.1 --remote-debugging-port=' + debugPort,
@@ -228,6 +244,11 @@ async function close() {
 const sidebar = () => page.getByRole('navigation', { name: 'Agent 二级导航' })
 const review = () => page.locator('.tool-review').last()
 const answer = () => page.locator('.agent-chat .answer').last()
+
+async function runtime() {
+    await sidebar().getByRole('button', { name: 'Agent 设置', exact: true }).click()
+    return page.locator('.agent-engine')
+}
 function savedTasks() {
     const db = new DatabaseSync(join(root, 'workspace.sqlite3'), { readOnly: true })
     try {
@@ -235,6 +256,18 @@ function savedTasks() {
             .prepare("SELECT json_extract(data, '$.title') AS title FROM tasks")
             .all()
             .map(({ title }) => title)
+    } finally {
+        db.close()
+    }
+}
+
+function savedProject(tag) {
+    const db = new DatabaseSync(join(root, 'agent.sqlite3'), { readOnly: true })
+    try {
+        const row = db
+            .prepare("SELECT view, private FROM agent_project_work WHERE json_extract(view, '$.objective') LIKE ?")
+            .get(tag + ' %')
+        return row && { view: JSON.parse(row.view), session: JSON.parse(row.private) }
     } finally {
         db.close()
     }
@@ -271,11 +304,39 @@ async function sendChat(text) {
 
 try {
     console.log('Acceptance data:', root)
-    await open('server')
+    await mkdir(project, { recursive: true })
+    await writeFile(
+        join(project, 'check.cjs'),
+        "const fs = require('node:fs')\n" +
+            "if (fs.readFileSync('native.txt', 'utf8') !== 'native fixture written') process.exit(1)\n" +
+            "fs.appendFileSync('command.log', 'ran\\n')\n" +
+            "console.log('FIXTURE_TEST_PASSED')\n",
+    )
+    await writeFile(
+        join(project, 'worker.cjs'),
+        "const fs = require('node:fs')\n" +
+            "fs.writeFileSync('worker-started.txt', 'started')\n" +
+            "setTimeout(() => fs.writeFileSync('worker-finished.txt', 'finished'), 5500)\n",
+    )
+    const old = join(engineRoot, '1.19.6')
+    await mkdir(old, { recursive: true })
+    await writeFile(join(old, 'opencode.exe'), 'old engine placeholder')
+    await writeFile(join(engineRoot, 'active'), '1.19.6')
+    await open()
+    const panel = await runtime()
+    await expect(panel.getByRole('button', { name: '下载安装', exact: true })).toBeVisible()
+    await expect(panel).not.toContainText('1.19.6')
+    await page.screenshot({ path: join(output, 'runtime-missing.png') })
+    // Use the real managed path. Offline package import is covered by the native preflight.
+    await mkdir(dirname(enginePath), { recursive: true })
+    await copyFile(candidate, enginePath)
+    await panel.getByRole('button', { name: '重新检测', exact: true }).click()
+    await expect(panel).toContainText('引擎可用', { timeout: 30000 })
+    await page.screenshot({ path: join(output, 'runtime-ready.png') })
     await mode('对话')
     begin('DESKTOP-CANDIDATE')
     await sendChat(scenario + ' 输出一段普通回复')
-    await expect(answer()).toHaveText('候选桌面对话成功', { timeout: 30000 })
+    await expect(answer()).toHaveText('桌面对话成功', { timeout: 30000 })
     await checkCalls(1)
 
     await mode('工作台')
@@ -306,7 +367,7 @@ try {
     await checkCalls(2)
 
     await mode('工程开发')
-    const work = page.locator('.project-work')
+    let work = page.locator('.project-work')
     if (!(await work.getByLabel('任务说明').count())) {
         await sidebar().getByRole('button', { name: '新增工程任务 · fixture-project' }).click()
     }
@@ -318,8 +379,10 @@ try {
     await expect(work.getByRole('button', { name: '允许写入一次', exact: true })).toBeVisible({ timeout: 30000 })
     assert.equal(await readFile(readme, 'utf8'), original)
     await work.getByRole('button', { name: '允许写入一次', exact: true }).click()
-    await expect.poll(() => readFile(readme, 'utf8')).toBe(updated)
-    await work.getByRole('button', { name: '允许运行一次验证', exact: true }).click()
+    const verifyWrite = work.getByRole('button', { name: '允许运行一次验证', exact: true })
+    await expect(verifyWrite).toBeVisible()
+    assert.equal(await readFile(readme, 'utf8'), updated)
+    await verifyWrite.click()
     await expect(work.getByText('写入核对通过', { exact: true })).toBeVisible()
     await checkCalls(3)
 
@@ -332,21 +395,57 @@ try {
     }
     await work.getByLabel('任务说明').fill(scenario + ' 读取 README 并写入测试文件')
     await work.getByRole('button', { name: '开始开发', exact: true }).click()
-    await expect(work.getByText('完全访问工程已写入文件', { exact: true }).first()).toBeVisible({ timeout: 45000 })
+    await expect(work.getByText('完全访问工程已写入文件并通过测试', { exact: true }).first()).toBeVisible({
+        timeout: 45000,
+    })
     assert.equal(await readFile(nativeFile, 'utf8'), 'native fixture written')
-    await checkCalls(3)
+    assert.equal(await readFile(commandLog, 'utf8'), 'ran\n')
+    await expect.poll(() => savedProject('DESKTOP-NATIVE')?.view.status).toBe('completed')
+    const firstProject = savedProject('DESKTOP-NATIVE')
+    assert.equal(firstProject.session.native_version, 'server/2.6.7')
+    assert(firstProject.session.native_thread.startsWith('ses_'))
+    assert(firstProject.view.nativeItems.some((item) => item.kind === 'commandExecution' && item.exitCode === 0))
+    await checkCalls(4)
 
     await close()
-    await open('acp')
+    await open()
+    await mode('工程开发')
+    work = page.locator('.project-work')
+    await sidebar()
+        .getByRole('button', { name: /DESKTOP-NATIVE/ })
+        .first()
+        .click()
+    begin('DESKTOP-PROJECT-RESUME')
+    await work.getByLabel('任务说明').fill(scenario + ' 回顾上一轮的测试结果')
+    await work.getByRole('button', { name: '开始开发', exact: true }).click()
+    await expect(work.getByText('桌面重启后工程续聊成功', { exact: true }).first()).toBeVisible({ timeout: 45000 })
+    await expect.poll(() => savedProject(scenario)?.view.status).toBe('completed')
+    const resumed = savedProject(scenario)
+    assert.equal(resumed.session.native_thread, firstProject.session.native_thread)
+    assert.equal(resumed.session.native_home, firstProject.session.native_home)
+    assert.equal(await readFile(commandLog, 'utf8'), 'ran\n')
+    await checkCalls(1)
+
+    await sidebar().getByRole('button', { name: '新增工程任务 · fixture-project' }).click()
+    begin('DESKTOP-PROJECT-CANCEL')
+    await work.getByLabel('任务说明').fill(scenario + ' 启动长时间运行的测试')
+    await work.getByRole('button', { name: '开始开发', exact: true }).click()
+    await expect.poll(() => existsSync(workerStarted), { timeout: 30000 }).toBe(true)
+    await work.getByRole('button', { name: '取消任务', exact: true }).click()
+    await expect.poll(() => savedProject(scenario)?.view.status).toBe('cancelled')
+    await delay(5700)
+    assert(!existsSync(workerFinished))
+    await checkCalls(1)
+
     await mode('对话')
     await sidebar()
         .getByRole('button', { name: /DESKTOP-CANDIDATE/ })
         .first()
         .click()
-    await expect(answer()).toHaveText('候选桌面对话成功')
-    begin('DESKTOP-ACP-ROLLBACK')
+    await expect(answer()).toHaveText('桌面对话成功')
+    begin('DESKTOP-CHAT-RESUME')
     await sendChat(scenario + ' 继续原会话')
-    await expect(answer()).toHaveText('ACP 回退后继续对话成功', { timeout: 30000 })
+    await expect(answer()).toHaveText('桌面对话续聊成功', { timeout: 30000 })
     await checkCalls(1)
     assert.equal(await readFile(readme, 'utf8'), updated)
     assert.equal(await readFile(nativeFile, 'utf8'), 'native fixture written')
@@ -357,7 +456,7 @@ try {
         .click()
     await expect(page.locator('.agent-chat')).toContainText('桌面待办已批准')
     assert.deepEqual(savedTasks(), [todo])
-    assert.equal(calls.length, 12)
+    assert.equal(calls.length, 15)
     console.log('Windows WebView acceptance passed.')
 } catch (error) {
     if (page && !page.isClosed()) {

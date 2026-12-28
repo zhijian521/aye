@@ -530,6 +530,7 @@ test(
         await success.press('Enter')
         const firstClose = preview.getByRole('button', { name: '关闭消息示例：已保存示例' })
         await firstClose.focus()
+        const firstId = await firstClose.locator('xpath=ancestor::*[@data-message-id]').getAttribute('data-message-id')
         await warning.evaluate((button) => (button as HTMLButtonElement).click())
         await preview
             .getByRole('button', { name: '显示错误提示' })
@@ -539,7 +540,7 @@ test(
         await preview
             .getByRole('button', { name: '显示撤销提示' })
             .evaluate((button) => (button as HTMLButtonElement).click())
-        await expect(firstClose.locator('xpath=ancestor::*[@data-message-id]')).toHaveAttribute('inert', '')
+        await expect(preview.locator('[data-message-id=' + JSON.stringify(firstId) + ']')).toHaveAttribute('inert', '')
         await expect(secondClose).toBeFocused()
         const activeCloseButtons = preview.locator('.message-item:not([inert]) .message-close')
         while (await activeCloseButtons.count()) {

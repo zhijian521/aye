@@ -3,11 +3,12 @@ export interface AgentEngineInfo {
     path: string
 }
 
-export type EngineOperation =
-    { type: 'status' | 'cancel' | 'import' | 'download' } | { type: 'activate' | 'remove'; version: string }
+export const OPEN_CODE_VERSION = '2.6.7'
+
+export type EngineOperation = { type: 'status' | 'cancel' | 'import' }
 export interface EngineInventory {
-    versions: string[]
-    installed: string[]
+    version: string
+    ready?: AgentEngineInfo
     busy: boolean
     received: number
     total: number

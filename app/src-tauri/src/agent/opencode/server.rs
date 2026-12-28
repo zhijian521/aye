@@ -1,10 +1,9 @@
-use super::{probe, verified_file, windows, EngineError, Result, ACTIVE};
+use super::{probe, windows, Binary, EngineError, Result};
 use futures_util::future::{select, Either};
 use reqwest::{Client, Method, Response, StatusCode};
 use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::{json, Value};
 use std::{
-    fs::File,
     os::windows::io::OwnedHandle,
     path::{Path, PathBuf},
     sync::{Arc, Weak},
@@ -13,24 +12,20 @@ use std::{
 use tokio::{
     io::{self, AsyncBufRead, AsyncBufReadExt, BufReader},
     process::Child,
-    sync::{oneshot, RwLockReadGuard},
+    sync::oneshot,
     task::JoinHandle,
     time::timeout,
 };
 use zeroize::Zeroizing;
 
-const VERSION: &str = "2.6.7";
-const BINARY_LEN: u64 = 273401224;
-const SHA256: &str = "0cdf1fac4df2697fee155a193063796b4c5fa95ab52afa68599c948c88f3482e";
+pub(in crate::agent) const VERSION: &str = "2.6.7";
 const STARTUP: Duration = Duration::from_secs(15);
 const REQUEST: Duration = Duration::from_secs(5);
 const MAX_REPLY: usize = 2 * 1024 * 1024;
 const USER: &str = "opencode";
 const SERVE: &[&str] = &["serve", "--hostname", "127.0.0.1", "--port", "0"];
 
-#[cfg(any(test, feature = "agent-desktop-acceptance"))]
 mod model;
-#[cfg(any(test, feature = "agent-desktop-acceptance"))]
 pub(in crate::agent) use model::{PermissionRequest, PROJECT_TOOLS};
 #[cfg(test)]
 mod tests;
@@ -54,10 +49,10 @@ pub(in crate::agent) struct Server {
     process: JoinHandle<Result<()>>,
 }
 
-struct Binary {
-    path: PathBuf,
-    _file: File,
-    _lease: RwLockReadGuard<'static, ()>,
+pub(in crate::agent) enum Source {
+    Managed(Binary),
+    #[cfg(any(test, feature = "agent-desktop-acceptance"))]
+    Fixture(PathBuf),
 }
 
 struct ModelRelay<'a> {
@@ -65,22 +60,43 @@ struct ModelRelay<'a> {
     development: bool,
     isolated_workspace: bool,
     mcp_key: Option<&'a str>,
+    session_data: Option<&'a Path>,
 }
 
-impl Binary {
-    async fn open(path: &Path) -> Result<Self> {
-        let path = path.to_owned();
-        let lease = ACTIVE.read().await;
-        tokio::task::spawn_blocking(move || {
-            let (path, file) = verified_file(&path, BINARY_LEN, SHA256)?;
-            Ok(Self {
-                path,
-                _file: file,
-                _lease: lease,
-            })
-        })
-        .await
-        .map_err(|_| EngineError::LaunchFailed)?
+impl Source {
+    async fn open(self) -> Result<Binary> {
+        match self {
+            Self::Managed(binary) => Ok(binary),
+            #[cfg(any(test, feature = "agent-desktop-acceptance"))]
+            Self::Fixture(path) => fixture_binary(&path).await,
+        }
+    }
+}
+
+#[cfg(any(test, feature = "agent-desktop-acceptance"))]
+pub(in crate::agent) async fn fixture_binary(path: &Path) -> Result<Binary> {
+    let path = path.to_owned();
+    let lease = super::ACTIVE.read().await;
+    tokio::task::spawn_blocking(move || {
+        let mut binary = super::verified(&path, super::server_release())?;
+        binary.lease = Some(lease);
+        Ok(binary)
+    })
+    .await
+    .map_err(|_| EngineError::LaunchFailed)?
+}
+
+#[cfg(any(test, feature = "agent-desktop-acceptance"))]
+impl From<&Path> for Source {
+    fn from(path: &Path) -> Self {
+        Self::Fixture(path.to_owned())
+    }
+}
+
+#[cfg(any(test, feature = "agent-desktop-acceptance"))]
+impl From<&PathBuf> for Source {
+    fn from(path: &PathBuf) -> Self {
+        Self::Fixture(path.clone())
     }
 }
 
@@ -245,7 +261,15 @@ impl Connection {
     }
 
     async fn json<T: DeserializeOwned>(&self, request: reqwest::RequestBuilder) -> Result<T> {
-        let mut response = request.timeout(REQUEST).send().await.map_err(protocol)?;
+        self.json_with_timeout(request, REQUEST).await
+    }
+
+    async fn json_with_timeout<T: DeserializeOwned>(
+        &self,
+        request: reqwest::RequestBuilder,
+        limit: Duration,
+    ) -> Result<T> {
+        let mut response = request.timeout(limit).send().await.map_err(protocol)?;
         if response.status() != StatusCode::OK {
             return Err(EngineError::Protocol);
         }
@@ -377,6 +401,10 @@ fn isolated_settings() -> Value {
 impl Server {
     #[cfg(feature = "agent-desktop-acceptance")]
     pub(in crate::agent) async fn fixture_info(path: &Path) -> Result<super::EngineInfo> {
+        super::check(fixture_binary(path).await?).await
+    }
+
+    pub(in crate::agent::opencode) async fn self_check(binary: Binary) -> Result<()> {
         let scratch = tempfile::tempdir().map_err(|_| EngineError::LaunchFailed)?;
         let task = TaskScope {
             owner: None,
@@ -385,23 +413,20 @@ impl Server {
             project: scratch.path().to_owned(),
             permission_revision: 0,
         };
-        Self::start(path, task).await?.close().await?;
-        Ok(super::EngineInfo {
-            path: path.to_string_lossy().into_owned(),
-            version: VERSION.into(),
-        })
+        let instance = Self::start_binary(binary, task.clone()).await?;
+        let session = format!("ses_{}", uuid::Uuid::new_v4().simple());
+        let check = instance.create(&task, &session).await;
+        let closed = instance.close().await;
+        check.and(closed)
     }
 
+    #[cfg(test)]
     pub(in crate::agent) async fn start(path: &Path, scope: TaskScope) -> Result<Self> {
-        Self::launch(
-            Binary::open(path).await?,
-            scope,
-            isolated_settings(),
-            STARTUP,
-            SERVE,
-            None,
-        )
-        .await
+        Self::start_binary(fixture_binary(path).await?, scope).await
+    }
+
+    async fn start_binary(binary: Binary, scope: TaskScope) -> Result<Self> {
+        Self::launch(binary, scope, isolated_settings(), STARTUP, SERVE, None).await
     }
 
     async fn launch(
@@ -412,6 +437,9 @@ impl Server {
         args: &[&str],
         relay: Option<ModelRelay<'_>>,
     ) -> Result<Self> {
+        if binary.version() != VERSION {
+            return Err(EngineError::Incompatible);
+        }
         let root = scope
             .project
             .canonicalize()
@@ -446,7 +474,7 @@ impl Server {
             .env("OPENCODE_SERVER_USERNAME", USER)
             .env("OPENCODE_SERVER_PASSWORD", password.as_str());
         let development = relay.as_ref().is_some_and(|relay| relay.development);
-        if let Some(relay) = relay {
+        if let Some(relay) = &relay {
             cmd.env("AYE_MODEL_KEY", relay.key);
             if let Some(key) = relay.mcp_key {
                 cmd.env("AYE_TOOL_KEY", key);
@@ -467,6 +495,9 @@ impl Server {
             "XDG_CACHE_HOME",
         ] {
             cmd.env(key, home.path());
+        }
+        if let Some(data) = relay.and_then(|relay| relay.session_data) {
+            cmd.env("XDG_DATA_HOME", data);
         }
         for name in [
             "MODELS_FETCH",
@@ -570,7 +601,7 @@ impl Server {
     pub(in crate::agent) async fn subscribe(&self, current: &TaskScope) -> Result<EventStream> {
         let connection = self.connection(current)?;
         let response = timeout(
-            REQUEST,
+            STARTUP,
             connection.request(Method::GET, "/api/event").send(),
         )
         .await

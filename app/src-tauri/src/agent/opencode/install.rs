@@ -106,7 +106,10 @@ fn reserve_for_archive_binary_and_self_check() {
         capacity(r.length + r.binary_len, r),
         Err(EngineError::Space)
     );
-    assert_eq!(capacity(330_000_000, r), Ok(()));
+    assert_eq!(
+        capacity(r.length + r.binary_len + 32 * 1024 * 1024, r),
+        Ok(())
+    );
 }
 
 const BLOCK: u64 = 2 * 1024 * 1024;
@@ -150,9 +153,14 @@ async fn fetch(
     write: &mut (impl FnMut(&[u8]) -> Result<()> + Send),
 ) -> Result<()> {
     use futures_util::{stream, StreamExt};
+    let filename = release
+        .package
+        .rsplit('/')
+        .next()
+        .ok_or(EngineError::Incompatible)?;
     let url = format!(
-        "https://registry.npmjs.org/opencode-windows-x64/-/opencode-windows-x64-{}.tgz",
-        release.version
+        "https://registry.npmjs.org/{}/-/{filename}-{}.tgz",
+        release.package, release.version
     );
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())

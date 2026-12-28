@@ -681,10 +681,6 @@ pub(super) async fn generate(
         .transpose()
         .map_err(|_| Error::Stale)?
         .filter(|e| matches!(e, Extension::Mcp { .. }));
-    #[cfg(any(test, feature = "agent-desktop-acceptance"))]
-    if matches!(engine, shared::Engine::Candidate(_)) && external.is_some() {
-        return Err(Error::Isolation);
-    }
     let Some(grant) = &request.workbench else {
         return shared::generate(client, target, request, existing, updates, None, engine).await;
     };
@@ -728,8 +724,6 @@ pub(super) async fn generate(
         calls: AtomicUsize::new(0),
         serial: AsyncMutex::new(()),
     };
-    #[cfg(any(test, feature = "agent-desktop-acceptance"))]
-    let candidate = matches!(engine, shared::Engine::Candidate(_));
     let turn = shared::generate(
         client,
         target,
@@ -745,21 +739,18 @@ pub(super) async fn generate(
             Either::Right(_) => Err(Error::Engine),
         }
     };
-    #[cfg(any(test, feature = "agent-desktop-acceptance"))]
-    if candidate {
-        let current =
-            || lease_valid(&grant.lease) && client.session_generation() == Some(server.generation);
-        let guard = async {
-            while current() {
-                tokio::time::sleep(Duration::from_millis(100)).await;
-            }
-        };
-        return match select(Box::pin(guard), Box::pin(run)).await {
-            Either::Right((reply, _)) if current() => reply,
-            _ => Err(Error::Revoked),
-        };
-    }
-    run.await
+    let current =
+        || lease_valid(&grant.lease) && client.session_generation() == Some(server.generation);
+    let guard = async {
+        while current() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    let result = match select(Box::pin(guard), Box::pin(run)).await {
+        Either::Right((reply, _)) if current() => reply,
+        _ => Err(Error::Revoked),
+    };
+    result
 }
 
 #[cfg(test)]

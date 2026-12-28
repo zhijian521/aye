@@ -1,6 +1,6 @@
 # Agent 模块维护说明
 
-[模块索引](README.md) · [Windows 专项验证](#windows-专项验证) · [在研计划](../plans/agent.md)
+[模块索引](README.md) · [Windows 专项验证](#windows-专项验证) · [在研计划](../plans/agent.md) · [OpenCode 2.x 与 Bot 团队计划](../plans/agent-bots.md)
 
 Windows 桌面版默认进入「对话」。对话、工作台和工程开发共用 OpenCode。首次打开 Agent 时自动检查运行环境，缺少受支持版本时下载并验证。在「供应商」配置并启用兼容 Responses API 的服务。访客也可使用，模型请求会发往所选服务，可能产生费用。Web 预览显示桌面要求。
 
@@ -196,6 +196,8 @@ flowchart LR
 - 「设置 → 账号 → 数据与同步」显示本次登录已核对的配置版本。登录后可在「供应商 → 云端配置」手动保存本机配置快照。快照包含名称、地址、默认模型、其他模型、上下文窗口和推理强度。主密钥和备用密钥（含别名和启停状态）由[桌面端](../../app/src-tauri/src/agent/provider/cloud.rs)用独立的 6 位数字口令加密，绑定当前服务、账号和供应商配置。每个供应商必须包含由 Argon2id 和 AES-256-GCM 保护的密钥包。与笔记共用[六格密码输入](../../app/src/shared/PinField.vue)，保留开头的 0，设置时输入两次，恢复时输入一次。口令不上传、不保存，遗失后只能从保有密钥的设备重新同步。云端版本冲突时先查看最新快照。恢复时核对地址，使用相同口令在原生端解密、重新绑定本机 DPAPI。同名同地址的本机配置需要确认替换，其他服务保留。对话正文、附件、工程目录及联调记录仅在本机存储。工作台与普通对话在本机分别列出。运行模型时，推理输入仍会发给所选供应商。[账号接口](../../server/README.md#agent-供应商配置)
 
 ## Windows 专项验证
+
+- OpenCode 2.6.7 Server API 与 Bot 委派使用隔离专项脚本验收。运行命令和版本证据见 [P0 实测证据与迁移结论](../plans/agent-bots.md#p0-实测证据与迁移结论)。
 
 - `npm run test:module -- agent` 覆盖[页面与模拟桥接](../../.dev/tests/agent.spec.ts)、窄窗键盘、焦点和暗色主题。改导航时联测 `shell`。在 Windows 运行 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked agent::` 验证异常情况。
 - 原生测试使用临时数据目录。若仅安装了应用内的 OpenCode，先将对应版本的 `opencode.exe` 所在目录加入测试进程的 `PATH`。已装固定版本时运行 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked local_opencode_ -- --ignored --nocapture`，使用模拟模型验证工具与审批。另用 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked download_opencode_verified_package -- --ignored` 联网下载到临时目录，验证包与握手。

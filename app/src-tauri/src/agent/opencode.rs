@@ -10,6 +10,11 @@ use tauri::Manager;
 
 mod acp;
 mod install;
+#[allow(
+    dead_code,
+    reason = "The Server lifecycle is exercised by native tests before P1.2 wires its consumers"
+)]
+pub(super) mod server;
 pub(super) use acp::{Endpoint, Session};
 
 type Result<T> = std::result::Result<T, EngineError>;
@@ -48,21 +53,26 @@ static RELEASES: [Release;2] = [
 ];
 
 fn verified(path: &Path, release: &'static Release) -> Result<Binary> {
-    let (path, mut file) = windows::verified_binary(path, EXE, SIGNER)?;
-    if file.metadata().map_err(|_| EngineError::InvalidFile)?.len() != release.binary_len {
-        return Err(EngineError::Incompatible);
-    }
-    let mut digest = Sha256::new();
-    std::io::copy(&mut file, &mut digest).map_err(|_| EngineError::InvalidFile)?;
-    if format!("{:x}", digest.finalize()) != release.sha256 {
-        return Err(EngineError::Untrusted);
-    }
+    let (path, file) = verified_file(path, release.binary_len, release.sha256)?;
     Ok(Binary {
         path,
         _file: file,
         release,
         lease: None,
     })
+}
+
+fn verified_file(path: &Path, binary_len: u64, sha256: &str) -> Result<(PathBuf, File)> {
+    let (path, mut file) = windows::verified_binary(path, EXE, SIGNER)?;
+    if file.metadata().map_err(|_| EngineError::InvalidFile)?.len() != binary_len {
+        return Err(EngineError::Incompatible);
+    }
+    let mut digest = Sha256::new();
+    std::io::copy(&mut file, &mut digest).map_err(|_| EngineError::InvalidFile)?;
+    if format!("{:x}", digest.finalize()) != sha256 {
+        return Err(EngineError::Untrusted);
+    }
+    Ok((path, file))
 }
 
 fn cache(root: &Path) -> PathBuf {

@@ -182,6 +182,7 @@ flowchart LR
 - 对话、工作台和受限开发在临时主目录和空工作目录启动 [OpenCode 进程](../../app/src-tauri/src/agent/opencode/acp.rs)，停用项目配置、插件、引擎自动发现的技能、内置文件和命令工具。[受限工程会话](../../app/src-tauri/src/agent/projects/work/runner/acp.rs)允许最多 18 次模型请求。Rust 为[模型转发](../../app/src-tauri/src/agent/projects/work/runner/acp/http.rs)和 [MCP 工具](../../app/src-tauri/src/agent/projects/work/runner/acp/mcp.rs)分别绑定本轮回环凭据，核验站点、项目和范围，结束时回收监听与进程。
 - [Windows 签名校验](../../app/src-tauri/src/agent/windows.rs)验证本机磁盘上的可执行文件和签名者。固定版本随 Aye 更新，安装暂存目录在验证通过后才替换对应版本的程序。旧版本目录保留，应用不会自动切换到未经验证的新版本。
 - [握手](../../app/src-tauri/src/agent/opencode/acp.rs)在独立临时目录中验证版本、ACP 会话恢复与 HTTP MCP 能力。自检时限 15 秒。Windows Job 限制普通模式为单进程，完全访问开发最多 64 个进程。停止或退出时释放进程树。
+- [Server 生命周期](../../app/src-tauri/src/agent/opencode/server.rs)归属 `agent.engine`。P1.1 独立验证候选版的任务级启动、查询、事件订阅和停止，现有三种入口继续使用 ACP。模型、业务工具和当前授权校验由后续原生接线负责。
 - Windows Job 限制进程数，程序仍以当前用户运行。空目录和权限开关不能替代系统隔离。WebView 不能拼接命令或自行批准调用，项目文件和模型输出都不能改变授权。[OpenCode 安全说明](https://github.com/anomalyco/opencode/security)
 
 ## 供应商与凭据
@@ -198,6 +199,7 @@ flowchart LR
 ## Windows 专项验证
 
 - OpenCode 2.6.7 Server API 与 Bot 委派使用隔离专项脚本验收。运行命令和版本证据见 [P0 实测证据与迁移结论](../plans/agent-bots.md#p0-实测证据与迁移结论)。
+- Rust 托管的候选服务另跑 [P1.1 原生专项](../plans/agent-bots.md#p11-复跑)，附带回环模型、事件流、子会话和失败回收用例。
 
 - `npm run test:module -- agent` 覆盖[页面与模拟桥接](../../.dev/tests/agent.spec.ts)、窄窗键盘、焦点和暗色主题。改导航时联测 `shell`。在 Windows 运行 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked agent::` 验证异常情况。
 - 原生测试使用临时数据目录。若仅安装了应用内的 OpenCode，先将对应版本的 `opencode.exe` 所在目录加入测试进程的 `PATH`。已装固定版本时运行 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked local_opencode_ -- --ignored --nocapture`，使用模拟模型验证工具与审批。另用 `cargo test --manifest-path app/src-tauri/Cargo.toml --release --locked download_opencode_verified_package -- --ignored` 联网下载到临时目录，验证包与握手。

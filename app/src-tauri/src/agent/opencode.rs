@@ -12,7 +12,7 @@ mod acp;
 mod install;
 #[allow(
     dead_code,
-    reason = "The Server lifecycle is exercised by native tests before P1.2 wires its consumers"
+    reason = "Native tests exercise the candidate until P1.3 migrates its consumers"
 )]
 pub(super) mod server;
 pub(super) use acp::{Endpoint, Session};

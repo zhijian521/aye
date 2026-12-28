@@ -2,6 +2,10 @@ mod acp;
 mod native;
 use super::*;
 pub(in crate::agent) use acp::chat;
+#[cfg(test)]
+pub(in crate::agent) use native::candidate_chat;
+#[cfg(test)]
+pub(super) use native::{exercise_restricted_server, exercise_server, ServerScenario};
 pub(super) use native::{NativeItem, NativeProgress};
 use serde_json::{json, Value};
 
@@ -236,6 +240,16 @@ fn record(
     id: &str,
     update: impl FnOnce(&mut Work),
 ) -> Result<()> {
+    record_checked(scope, client, id, |_| Ok(()), update)
+}
+
+fn record_checked(
+    scope: &Scope,
+    client: &AccountHttp,
+    id: &str,
+    check: impl FnOnce(&Work) -> Result<()>,
+    update: impl FnOnce(&mut Work),
+) -> Result<()> {
     let mut db = open(scope)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let mut item = get(&tx, &scope.storage.owner, id)?;
@@ -244,9 +258,10 @@ fn record(
         return Err(Failure::Stale);
     }
     current_workspace(&tx, scope, &item)?;
+    check(&item)?;
     update(&mut item);
     save(&tx, &scope.storage.owner, &item)?;
-    tx.commit()?;
+    scope.while_current(client, || tx.commit())??;
     Ok(())
 }
 
@@ -258,10 +273,25 @@ pub(super) async fn run(
     target: ChatTarget,
     sources: Vec<Source>,
 ) -> Result<(Vec<String>, Vec<Edit>)> {
-    let mut work = live(scope, client, id)?;
+    let work = live(scope, client, id)?;
     if work.permission == Permission::Native {
         return native::run(&notify, client, scope, work, target).await;
     }
+    let (work, tools, prompt) = prepare_restricted(&notify, client, scope, work, sources).await?;
+    acp::run(&notify, client, scope, work, target, prompt, tools).await
+}
+
+async fn prepare_restricted(
+    notify: &(dyn Fn() + Sync),
+    client: &AccountHttp,
+    scope: &Scope,
+    mut work: Work,
+    sources: Vec<Source>,
+) -> Result<(Work, Tools, String)> {
+    if work.permission == Permission::Native {
+        return Err(Failure::Boundary);
+    }
+    let id = work.id.clone();
     let previous = work
         .parent_id
         .as_ref()
@@ -295,17 +325,17 @@ pub(super) async fn run(
     })
     .await
     .map_err(|_| Failure::Storage)??;
-    record(scope, client, id, |item| {
+    record(scope, client, &id, |item| {
         item.activity = work.activity;
         item.evidence = work.evidence;
     })?;
     notify();
-    let work = live(scope, client, id)?;
+    let work = live(scope, client, &id)?;
     if (work.auto_read || work.overview.is_some())
         && tools.entries.is_empty()
         && tools.sources.is_empty()
     {
         return Err(Failure::NoCandidates);
     }
-    acp::run(&notify, client, scope, work, target, prompt, tools).await
+    Ok((work, tools, prompt))
 }

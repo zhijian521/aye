@@ -29,6 +29,10 @@ const USER: &str = "opencode";
 const SERVE: &[&str] = &["serve", "--hostname", "127.0.0.1", "--port", "0"];
 
 #[cfg(test)]
+mod model;
+#[cfg(test)]
+pub(in crate::agent) use model::{PermissionRequest, PROJECT_TOOLS};
+#[cfg(test)]
 mod tests;
 
 /// Created by Rust from the task's authorization. The owner is None for guests.
@@ -54,6 +58,13 @@ struct Binary {
     path: PathBuf,
     _file: File,
     _lease: RwLockReadGuard<'static, ()>,
+}
+
+struct ModelRelay<'a> {
+    key: &'a str,
+    development: bool,
+    isolated_workspace: bool,
+    mcp_key: Option<&'a str>,
 }
 
 impl Binary {
@@ -105,6 +116,15 @@ pub(in crate::agent) struct SessionState {
     #[serde(rename = "parentID")]
     pub parent_id: Option<String>,
     pub outcome: Option<Outcome>,
+    #[serde(default)]
+    pub tokens: Option<TokenUsage>,
+}
+
+#[derive(Clone, Copy, Deserialize, Debug, Default, PartialEq, Eq)]
+pub(in crate::agent) struct TokenUsage {
+    pub input: u64,
+    pub output: u64,
+    pub reasoning: u64,
 }
 
 #[derive(Deserialize)]
@@ -118,7 +138,7 @@ pub(in crate::agent) struct SessionCursor {
     pub next: Option<String>,
 }
 
-#[derive(Deserialize, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Deserialize, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub(in crate::agent) enum Outcome {
     Succeeded,
@@ -362,6 +382,7 @@ impl Server {
             isolated_settings(),
             STARTUP,
             SERVE,
+            None,
         )
         .await
     }
@@ -372,6 +393,7 @@ impl Server {
         settings: Value,
         limit: Duration,
         args: &[&str],
+        relay: Option<ModelRelay<'_>>,
     ) -> Result<Self> {
         let root = scope
             .project
@@ -385,6 +407,14 @@ impl Server {
             .prefix("aye-opencode-server-")
             .tempdir()
             .map_err(|_| EngineError::LaunchFailed)?;
+        let scratch = home.path().join("workspace");
+        let restricted = relay.as_ref().is_some_and(|relay| relay.isolated_workspace);
+        let cwd = if restricted {
+            std::fs::create_dir(&scratch).map_err(|_| EngineError::LaunchFailed)?;
+            scratch.as_path()
+        } else {
+            Path::new(root.strip_prefix(r"\\?\").unwrap_or(root))
+        };
         let mut random = Zeroizing::new([0u8; 32]);
         ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut *random)
             .map_err(|_| EngineError::LaunchFailed)?;
@@ -393,11 +423,25 @@ impl Server {
             &*random,
         ));
         let mut cmd = probe::isolated_command(&binary.path, home.path());
-        cmd.current_dir(root.strip_prefix(r"\\?\").unwrap_or(root))
+        cmd.current_dir(cwd)
             .args(args)
             .env("OPENCODE_CONFIG_CONTENT", settings.to_string())
             .env("OPENCODE_SERVER_USERNAME", USER)
             .env("OPENCODE_SERVER_PASSWORD", password.as_str());
+        let development = relay.as_ref().is_some_and(|relay| relay.development);
+        if let Some(relay) = relay {
+            cmd.env("AYE_MODEL_KEY", relay.key);
+            if let Some(key) = relay.mcp_key {
+                cmd.env("AYE_TOOL_KEY", key);
+            }
+        }
+        if development {
+            for key in ["PATH", "PATHEXT"] {
+                if let Some(value) = std::env::var_os(key) {
+                    cmd.env(key, value);
+                }
+            }
+        }
         for key in [
             "HOME",
             "XDG_CONFIG_HOME",
@@ -422,7 +466,7 @@ impl Server {
         ] {
             cmd.env(format!("OPENCODE_DISABLE_{name}"), "true");
         }
-        let (child, job) = windows::start_server(&mut cmd)?;
+        let (child, job) = windows::start_server(&mut cmd, development)?;
         drop(cmd);
         let (stop, cancelled) = oneshot::channel();
         let (ready, result) = oneshot::channel();

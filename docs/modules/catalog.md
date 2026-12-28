@@ -258,7 +258,7 @@
 ## agent.chat · 对话与流式回复
 
 - [docs/modules/agent.md#对话与历史](agent.md#对话与历史)
-- 入口 · [app/src/features/agent/ChatPanel.vue](../../app/src/features/agent/ChatPanel.vue) · [app/src/features/agent/chat.ts](../../app/src/features/agent/chat.ts) · [app/src/features/agent/ChatAttachments.vue](../../app/src/features/agent/ChatAttachments.vue) · [app/src/features/agent/ReplyProgress.vue](../../app/src/features/agent/ReplyProgress.vue)
+- 入口 · [app/src/features/agent/ChatPanel.vue](../../app/src/features/agent/ChatPanel.vue) · [app/src/features/agent/chat.ts](../../app/src/features/agent/chat.ts) · [app/src/features/agent/ChatAttachments.vue](../../app/src/features/agent/ChatAttachments.vue) · [app/src/features/agent/ReplyProgress.vue](../../app/src/features/agent/ReplyProgress.vue) · [app/src-tauri/src/agent/chat/shared.rs](../../app/src-tauri/src/agent/chat/shared.rs) · [app/src-tauri/src/agent/chat/tests/plain.rs](../../app/src-tauri/src/agent/chat/tests/plain.rs)
 - 快测 · `@agent.chat`
 - 指定模块验证 · `web:agent.chat`
 - 关联模块 · agent.assistant
@@ -267,7 +267,7 @@
 ## agent.assistant · 内置工作台会话
 
 - [docs/modules/agent.md#工作台工具](agent.md#工作台工具)
-- 入口 · [app/src/features/agent/chat.ts](../../app/src/features/agent/chat.ts) · [app/src/features/agent/workbench.ts](../../app/src/features/agent/workbench.ts) · [app/src/features/agent/WorkbenchReview.vue](../../app/src/features/agent/WorkbenchReview.vue) · [app/src/app/workbench-tools.ts](../../app/src/app/workbench-tools.ts) · [app/src/features/project-todos/habits/habit-tools.ts](../../app/src/features/project-todos/habits/habit-tools.ts) · [app/src/shared/workbench-page.ts](../../app/src/shared/workbench-page.ts) · [app/src/contracts/workbench-tools.ts](../../app/src/contracts/workbench-tools.ts) · [app/src-tauri/src/agent/chat/workbench.rs](../../app/src-tauri/src/agent/chat/workbench.rs)
+- 入口 · [app/src/features/agent/chat.ts](../../app/src/features/agent/chat.ts) · [app/src/features/agent/workbench.ts](../../app/src/features/agent/workbench.ts) · [app/src/features/agent/WorkbenchReview.vue](../../app/src/features/agent/WorkbenchReview.vue) · [app/src/app/workbench-tools.ts](../../app/src/app/workbench-tools.ts) · [app/src/features/project-todos/habits/habit-tools.ts](../../app/src/features/project-todos/habits/habit-tools.ts) · [app/src/shared/workbench-page.ts](../../app/src/shared/workbench-page.ts) · [app/src/contracts/workbench-tools.ts](../../app/src/contracts/workbench-tools.ts) · [app/src-tauri/src/agent/chat/workbench.rs](../../app/src-tauri/src/agent/chat/workbench.rs) · [app/src-tauri/src/agent/chat/tests/candidate.rs](../../app/src-tauri/src/agent/chat/tests/candidate.rs)
 - 快测 · `@agent.assistant`
 - 指定模块验证 · `web:agent.assistant`、`web:agent.chat`、`web:agent.project`、`web:agent.permission`、`web:notes.editor`、`web:notes.sync`、`web:habits`、`web:todos`、`web:reminders`、`web:calendar`、`web:bookmarks`、`windows`
 - 关联模块 · todos、habits、notes.editor、notes.sync、reminders、calendar、bookmarks.sync、agent.project

@@ -6,6 +6,15 @@ use crate::agent::{
 };
 use tokio::net::TcpListener;
 
+#[cfg(test)]
+mod server;
+#[cfg(test)]
+pub(in crate::agent) use server::chat as candidate_chat;
+#[cfg(test)]
+pub(in crate::agent::projects::work) use server::{
+    exercise as exercise_server, exercise_restricted as exercise_restricted_server, ServerScenario,
+};
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::agent::projects::work) struct NativeProgress {

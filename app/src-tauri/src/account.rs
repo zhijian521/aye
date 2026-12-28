@@ -56,6 +56,11 @@ impl AccountHttp {
         Some(self.session.lock().ok()?.generation)
     }
 
+    #[cfg(all(windows, test))]
+    pub(crate) fn invalidate_test_session(&self) {
+        self.session.lock().unwrap().invalidate();
+    }
+
     #[cfg(windows)]
     pub(crate) fn with_current_session<T>(
         &self,

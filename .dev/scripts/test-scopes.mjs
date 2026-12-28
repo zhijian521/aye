@@ -311,6 +311,14 @@ const rules = [
         /^app\/src\/(?:contracts|desktop)\/agent-(?:chat|engine|projects|provider|memory|extensions)\.ts$/,
         ['web:agent', 'windows'],
     ],
+    [
+        /^app\/src-tauri\/src\/agent\/chat\/(?:workbench\.rs|tests\/candidate\.rs)$/,
+        ['web:agent.assistant', 'web:agent.chat', 'web:agent.project', 'web:agent.permission', 'windows'],
+    ],
+    [
+        /^app\/src-tauri\/src\/agent\/chat\/(?:shared\.rs|tests\/plain\.rs)$/,
+        ['web:agent.chat', 'web:agent.assistant', 'windows'],
+    ],
     [/^app\/src-tauri\/src\/agent\/provider\/cloud\.rs$/, ['web:agent', 'windows', 'server']],
     [/^app\/src-tauri\/src\/agent(?:\.rs$|\/)/, ['web:agent', 'windows']],
     [/^app\/src\/contracts\//, fullChecks],

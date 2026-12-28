@@ -131,6 +131,12 @@ fn messages(prior: &[history::Turn], request: &Request) -> Value {
     Value::Array(input)
 }
 
+pub(super) enum Engine {
+    Acp,
+    #[cfg(test)]
+    Candidate(std::path::PathBuf),
+}
+
 pub(super) async fn generate(
     client: &AccountHttp,
     target: &mut ChatTarget,
@@ -138,6 +144,7 @@ pub(super) async fn generate(
     existing: Option<&history::Entry>,
     updates: Channel<Update>,
     endpoint: Option<&workbench::Endpoint>,
+    engine: Engine,
 ) -> Result<(String, Meter, Vec<history::Turn>)> {
     let storage = &target.storage;
     let mut imported = false;
@@ -185,34 +192,54 @@ pub(super) async fn generate(
     let (answer, meter) = {
         let sequence = AtomicU32::new(0);
         let report = Arc::new(Mutex::new(ChatReport::default()));
-        let result = projects::work::opencode_chat(
-            client,
-            target,
-            &request.text,
-            &input,
-            &report,
-            endpoint,
-            |text| {
-                if !target.binding.valid(client) {
-                    return Err(projects::work::Failure::Stale);
-                }
-                updates
-                    .send(Update {
-                        tool: None,
-                        sequence: sequence.fetch_add(1, Ordering::Relaxed) + 1,
-                        index: 0,
-                        text: text.to_owned(),
-                        replace: true,
-                    })
-                    .map_err(|_| projects::work::Failure::Interrupted)
-            },
-        )
-        .await;
+        let update = |text: &str| {
+            if !target.binding.valid(client) {
+                return Err(projects::work::Failure::Stale);
+            }
+            updates
+                .send(Update {
+                    tool: None,
+                    sequence: sequence.fetch_add(1, Ordering::Relaxed) + 1,
+                    index: 0,
+                    text: text.to_owned(),
+                    replace: true,
+                })
+                .map_err(|_| projects::work::Failure::Interrupted)
+        };
+        let result = match engine {
+            Engine::Acp => projects::work::opencode_chat(
+                client,
+                target,
+                &request.text,
+                &input,
+                &report,
+                endpoint,
+                update,
+            )
+            .await
+            .map_err(|_| Error::Engine),
+            #[cfg(test)]
+            Engine::Candidate(path) => projects::work::candidate_chat(
+                &path,
+                client,
+                target,
+                &request.text,
+                &input,
+                &report,
+                endpoint,
+                update,
+            )
+            .await
+            .map_err(|failure| match failure {
+                projects::work::Failure::Stale => Error::Stale,
+                _ => Error::Engine,
+            }),
+        };
         let report = report.lock().map_err(|_| Error::Engine)?;
         if let Some(error) = report.error {
             return Err(error);
         }
-        let answer = result.map_err(|_| Error::Engine)?;
+        let answer = result?;
         (answer, Meter { last: report.usage })
     };
     Ok((
@@ -232,6 +259,34 @@ pub(super) async fn send(
     updates: Channel<Update>,
     stop: oneshot::Receiver<Error>,
 ) -> Result<Answer> {
+    send_with_engine(
+        lease_valid,
+        state,
+        client,
+        target,
+        request,
+        existing,
+        updates,
+        stop,
+        Engine::Acp,
+    )
+    .await
+}
+
+pub(super) async fn send_with_engine(
+    lease_valid: &(dyn Fn(&str) -> bool + Sync),
+    state: &ChatState,
+    client: &AccountHttp,
+    target: &mut ChatTarget,
+    request: &Request,
+    existing: Option<history::Entry>,
+    updates: Channel<Update>,
+    stop: oneshot::Receiver<Error>,
+    engine: Engine,
+) -> Result<Answer> {
+    #[cfg(test)]
+    let generation = matches!(&engine, Engine::Candidate(_))
+        .then(|| client.session_generation().ok_or(Error::Stale));
     let result = {
         let run = workbench::generate(
             lease_valid,
@@ -241,6 +296,7 @@ pub(super) async fn send(
             request,
             existing.as_ref(),
             updates,
+            engine,
         );
         match select(stop, Box::pin(timeout(Duration::from_secs(600), run))).await {
             Either::Left((reason, _)) => Err(reason.unwrap_or(Error::Stopped)),
@@ -256,17 +312,26 @@ pub(super) async fn send(
         return Err(Error::Stale);
     }
     let (answer, meter, imported) = result?;
-    history::record_local(
-        &target.storage,
-        request,
-        &target.binding,
-        existing.as_ref(),
-        &imported,
-        &answer,
-        meter,
-    )?;
-    Ok(Answer {
-        answer,
-        usage: meter.last,
-    })
+    let save = || {
+        history::record_local(
+            &target.storage,
+            request,
+            &target.binding,
+            existing.as_ref(),
+            &imported,
+            &answer,
+            meter,
+        )?;
+        Ok(Answer {
+            answer,
+            usage: meter.last,
+        })
+    };
+    #[cfg(test)]
+    if let Some(generation) = generation {
+        return client
+            .with_current_session(generation?, None, save)
+            .ok_or(Error::Stale)?;
+    }
+    save()
 }

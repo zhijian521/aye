@@ -98,6 +98,7 @@ impl Bridge<'_> {
             .ok_or(Failure::InvalidInput)?;
         let mut state = self.state.lock().await;
         let current = self.current()?;
+        self.check_permission(&current)?;
         if !state.edits.is_empty() {
             return Err(Failure::InvalidPlan);
         }

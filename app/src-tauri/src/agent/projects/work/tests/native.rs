@@ -2,6 +2,7 @@ use super::*;
 use std::io::{BufRead, BufReader, Read, Write};
 
 mod restart;
+mod server;
 
 #[test]
 #[ignore = "Signed Windows OpenCode and Node, local timed command output"]
@@ -286,12 +287,20 @@ fn interrupted_native_tasks_reopen_without_replaying_and_keep_directory_ownershi
 }
 
 fn request(listener: &std::net::TcpListener) -> (std::net::TcpStream, Value) {
+    let (stream, _, body) = request_with_headers(listener);
+    (stream, body)
+}
+
+fn request_with_headers(
+    listener: &std::net::TcpListener,
+) -> (std::net::TcpStream, Vec<String>, Value) {
     let (stream, _) = listener.accept().unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(7)))
         .unwrap();
     let mut request = BufReader::new(stream);
     let mut len = 0;
+    let mut headers = Vec::new();
     for line in request.by_ref().lines() {
         let line = line.unwrap();
         if line.is_empty() {
@@ -300,19 +309,31 @@ fn request(listener: &std::net::TcpListener) -> (std::net::TcpStream, Value) {
         if let Some(size) = line.to_lowercase().strip_prefix("content-length: ") {
             len = size.parse().unwrap();
         }
+        headers.push(line);
     }
     let mut bytes = vec![0; len];
     request.read_exact(&mut bytes).unwrap();
     let body: Value = serde_json::from_slice(&bytes).unwrap();
 
-    (request.into_inner(), body)
+    (request.into_inner(), headers, body)
 }
 fn respond(
+    stream: std::net::TcpStream,
+    step: usize,
+    call: Option<(&str, Value)>,
+    text: &str,
+    tokens: u64,
+) {
+    respond_after_delta(stream, step, call, text, tokens, || {});
+}
+
+fn respond_after_delta(
     mut stream: std::net::TcpStream,
     step: usize,
     call: Option<(&str, Value)>,
     text: &str,
     tokens: u64,
+    after_delta: impl FnOnce(),
 ) {
     write!(
         stream,
@@ -351,6 +372,7 @@ fn respond(
         send(
             json!({"type":"response.output_text.delta","output_index":0,"content_index":0,"item_id":item["id"],"delta":text}),
         );
+        after_delta();
         item["content"] = json!([{"type":"output_text","text":text,"annotations":[]}]);
     }
     item["status"] = json!("completed");

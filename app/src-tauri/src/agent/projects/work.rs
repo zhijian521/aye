@@ -32,6 +32,8 @@ mod store;
 use edits::*;
 use permissions::{Permission, ProjectChoice};
 use plan::*;
+#[cfg(test)]
+pub(in crate::agent) use runner::candidate_chat;
 pub(in crate::agent) use runner::chat as opencode_chat;
 use runner::{Access, Activity};
 use store::*;

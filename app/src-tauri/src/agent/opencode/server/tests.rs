@@ -123,9 +123,15 @@ async fn wait_for<T>(mut predicate: impl AsyncFnMut() -> Option<T>) -> T {
     .unwrap()
 }
 
+enum ModelReply {
+    Text,
+    Pending,
+    Rejected,
+}
+
 fn mock_model(
     listener: Arc<TcpListener>,
-    respond: bool,
+    respond: ModelReply,
 ) -> (JoinHandle<()>, oneshot::Receiver<()>) {
     let (received, request) = oneshot::channel();
     let task = tokio::spawn(async move {
@@ -142,9 +148,19 @@ fn mock_model(
             .to_lowercase()
             .contains("authorization: bearer synthetic"));
         received.send(()).unwrap();
-        if !respond {
-            std::future::pending::<()>().await;
-            return;
+        match respond {
+            ModelReply::Pending => return std::future::pending::<()>().await,
+            ModelReply::Rejected => {
+                let body = r#"{"error":{"message":"fixture rejects compaction","type":"invalid_request_error"}}"#;
+                let reply = format!(
+                    "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                socket.write_all(reply.as_bytes()).await.unwrap();
+                socket.shutdown().await.unwrap();
+                return;
+            }
+            ModelReply::Text => {}
         }
         let item = json!({"id":"msg_fixture","type":"message","role":"assistant","content":[
             {"type":"output_text","text":"Parent finished","annotations":[]}
@@ -206,6 +222,7 @@ fn local_server_lifecycle() {
             settings,
             STARTUP,
             SERVE,
+            None,
         )
         .await
         .unwrap();
@@ -305,7 +322,7 @@ fn local_server_lifecycle() {
         drop(other);
         second.close().await.unwrap();
 
-        let (parent_model, request) = mock_model(model.clone(), true);
+        let (parent_model, request) = mock_model(model.clone(), ModelReply::Text);
         prompt(&conn, &root).await;
         timeout(REQUEST, request).await.unwrap().unwrap();
         parent_model.await.unwrap();
@@ -314,7 +331,7 @@ fn local_server_lifecycle() {
                 .then_some(())
         })
         .await;
-        let (first_model, request) = mock_model(model.clone(), false);
+        let (first_model, request) = mock_model(model.clone(), ModelReply::Pending);
         prompt(&conn, &child.id).await;
         timeout(REQUEST, request).await.unwrap().unwrap();
         wait_for(async || {
@@ -330,7 +347,7 @@ fn local_server_lifecycle() {
         first_model.abort();
 
         let other_child = make_session(&conn, Some(&root), "ses_fixture_second").await;
-        let (second_model, request) = mock_model(model, false);
+        let (second_model, request) = mock_model(model, ModelReply::Pending);
         prompt(&conn, &other_child.id).await;
         timeout(REQUEST, request).await.unwrap().unwrap();
         wait_for(async || {
@@ -355,6 +372,74 @@ fn local_server_lifecycle() {
 
 #[test]
 #[ignore = "Requires the verified OpenCode 2.6.7 candidate (AYE_P0_EXE)"]
+fn local_server_failed_compaction_is_in_history() {
+    use crate::agent::opencode::Endpoint;
+
+    tauri::async_runtime::block_on(async {
+        let (_project, scope, path) = fixture();
+        let model = Arc::new(TcpListener::bind("127.0.0.1:0").await.unwrap());
+        let endpoint = Endpoint {
+            url: format!("http://{}/v1", model.local_addr().unwrap()),
+            key: "synthetic".into(),
+            window: 64000,
+        };
+        let server = Server::start_with_model(&path, scope.clone(), &endpoint)
+            .await
+            .unwrap();
+        let id = "ses_compaction_fixture";
+        server.create(&scope, id).await.unwrap();
+        let (reply, request) = mock_model(model.clone(), ModelReply::Text);
+        server
+            .prompt(&scope, id, "msg_compaction_fixture", "Local sample")
+            .await
+            .unwrap();
+        timeout(REQUEST, request).await.unwrap().unwrap();
+        reply.await.unwrap();
+        wait_for(async || {
+            (server.session(&scope, id).await.unwrap().outcome == Some(Outcome::Succeeded)
+                && server.active(&scope).await.unwrap().is_empty())
+            .then_some(())
+        })
+        .await;
+
+        let mut stream = server.subscribe(&scope).await.unwrap();
+        assert_eq!(
+            timeout(REQUEST, stream.next()).await.unwrap().unwrap()["type"],
+            "server.connected"
+        );
+        let (reply, request) = mock_model(model, ModelReply::Rejected);
+        server.compact(&scope, id).await.unwrap();
+        timeout(REQUEST, request).await.unwrap().unwrap();
+        reply.await.unwrap();
+        let mut events = Vec::new();
+        let failed = timeout(REQUEST, async {
+            loop {
+                let event = stream.next().await.unwrap();
+                if event["data"]["sessionID"] != id {
+                    continue;
+                }
+                events.push(event["type"].clone());
+                if event["type"] == "session.compaction.failed" {
+                    break;
+                }
+            }
+        })
+        .await;
+        assert!(
+            failed.is_ok(),
+            "expected a failed compaction event: {events:?}"
+        );
+        let history = server.messages(&scope, id, None).await.unwrap();
+        assert!(history
+            .data
+            .iter()
+            .any(|item| item["type"] == "compaction" && item["status"] == "failed"));
+        server.close().await.unwrap();
+    });
+}
+
+#[test]
+#[ignore = "Requires the verified OpenCode 2.6.7 candidate (AYE_P0_EXE)"]
 fn local_server_start_failure_and_unexpected_exit() {
     use ::windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
     use std::os::windows::io::FromRawHandle;
@@ -374,7 +459,8 @@ fn local_server_start_failure_and_unexpected_exit() {
                 scope.clone(),
                 isolated_settings(),
                 Duration::ZERO,
-                SERVE
+                SERVE,
+                None
             )
             .await,
             Err(EngineError::Timeout)
@@ -387,7 +473,8 @@ fn local_server_start_failure_and_unexpected_exit() {
                 scope.clone(),
                 isolated_settings(),
                 STARTUP,
-                &["serve", "--not-an-option"]
+                &["serve", "--not-an-option"],
+                None
             )
             .await,
             Err(EngineError::LaunchFailed)

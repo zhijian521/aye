@@ -15,6 +15,30 @@ mod mcp;
 
 type Report = std::sync::Arc<std::sync::Mutex<crate::agent::chat::ChatReport>>;
 
+#[derive(Clone, Copy)]
+#[cfg_attr(not(test), allow(dead_code))]
+pub(super) enum CandidateTools {
+    Native(&'static [&'static str]),
+    Scoped(&'static [&'static str]),
+}
+
+impl CandidateTools {
+    fn allows(self, name: &str) -> bool {
+        match self {
+            Self::Native(names) => names.contains(&name),
+            Self::Scoped(names) => name
+                .strip_prefix("aye_")
+                .is_some_and(|name| names.contains(&name)),
+        }
+    }
+}
+
+struct Candidate {
+    tools: CandidateTools,
+    permission: Option<Permission>,
+    rejected: std::sync::Arc<AtomicBool>,
+}
+
 enum Context<'a> {
     Project {
         scope: &'a Scope,
@@ -22,6 +46,7 @@ enum Context<'a> {
         notify: &'a (dyn Fn() + Sync),
     },
     Chat {
+        generation: Option<u64>,
         endpoint: Option<&'a WorkbenchEndpoint>,
         input: &'a Value,
         report: &'a Report,
@@ -31,6 +56,7 @@ enum Context<'a> {
 
 pub(super) struct Bridge<'a> {
     native: bool,
+    candidate: Option<Candidate>,
     context: Context<'a>,
     client: &'a AccountHttp,
     access: Access,
@@ -93,21 +119,89 @@ impl Bridge<'_> {
         live(scope, self.client, id)
     }
 
-    fn record(&self, f: impl FnOnce(&mut Work)) -> Result<()> {
+    pub(super) fn record(&self, f: impl FnOnce(&mut Work)) -> Result<()> {
         let Context::Project { scope, id, notify } = self.context else {
             return Err(Failure::Boundary);
         };
-        record(scope, self.client, id, f)?;
+        record_checked(
+            scope,
+            self.client,
+            id,
+            |work| self.check_permission(work),
+            f,
+        )?;
         notify();
         Ok(())
     }
 
-    fn check(&self) -> Result<()> {
-        match self.context {
-            Context::Project { .. } => self.current().map(|_| ()),
-            Context::Chat { .. } if self.target.binding.valid(self.client) => Ok(()),
-            Context::Chat { .. } => Err(Failure::Stale),
+    fn check_candidate(&self) -> Result<()> {
+        if self
+            .candidate
+            .as_ref()
+            .is_some_and(|c| c.rejected.load(Ordering::Acquire))
+        {
+            return Err(Failure::Boundary);
         }
+        Ok(())
+    }
+
+    fn check_permission(&self, work: &Work) -> Result<()> {
+        self.check_candidate()?;
+        if let Some(candidate) = &self.candidate {
+            if work.access != self.access || Some(work.permission) != candidate.permission {
+                return Err(Failure::Stale);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn check(&self) -> Result<()> {
+        match self.context {
+            Context::Project { .. } => self.check_permission(&self.current()?),
+            Context::Chat { generation, .. } => {
+                if !self.target.binding.valid(self.client)
+                    || generation.is_some_and(|g| self.client.session_generation() != Some(g))
+                {
+                    return Err(Failure::Stale);
+                }
+                self.check_candidate()
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn for_server(
+        mut self,
+        tools: CandidateTools,
+        permission: Option<Permission>,
+    ) -> Self {
+        self.candidate = Some(Candidate {
+            tools,
+            permission,
+            rejected: std::sync::Arc::new(AtomicBool::new(false)),
+        });
+        self
+    }
+
+    #[cfg(test)]
+    pub(super) fn scoped_tools(&self) -> Option<&'static [&'static str]> {
+        match self.candidate.as_ref()?.tools {
+            CandidateTools::Scoped(names) => Some(names),
+            CandidateTools::Native(_) => None,
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn tool_key(&self) -> &str {
+        &self.tool_key
+    }
+
+    pub(super) fn into_edits(self) -> Result<Vec<Edit>> {
+        let state = self.state.into_inner();
+        if state.rejected && state.edits.is_empty() {
+            return Err(Failure::InvalidPlan);
+        }
+        Ok(state.edits)
     }
 
     // Poll connections within this task. Dropping it cancels every in-flight request.
@@ -214,6 +308,7 @@ pub(in crate::agent) async fn chat(
 ) -> Result<String> {
     let (mut answers, _) = exchange(
         Context::Chat {
+            generation: None,
             endpoint,
             input,
             report,
@@ -228,6 +323,42 @@ pub(in crate::agent) async fn chat(
     )
     .await?;
     answers.pop().ok_or(Failure::Engine)
+}
+
+#[cfg(test)]
+pub(super) fn chat_relay<'a>(
+    generation: u64,
+    client: &'a AccountHttp,
+    target: &'a ChatTarget,
+    input: &'a Value,
+    report: &'a Report,
+    endpoint: Option<&'a WorkbenchEndpoint>,
+    host: String,
+    model_key: String,
+) -> Result<Bridge<'a>> {
+    Ok(bridge(
+        Context::Chat {
+            generation: Some(generation),
+            endpoint,
+            input,
+            report,
+            update: &|_| Ok(()),
+        },
+        client,
+        target,
+        host,
+        model_key,
+        Access::Selected,
+        false,
+        None,
+        false,
+    )?
+    .for_server(
+        endpoint.map_or(CandidateTools::Native(&[]), |e| {
+            CandidateTools::Scoped(e.names)
+        }),
+        None,
+    ))
 }
 
 async fn exchange(
@@ -280,11 +411,7 @@ async fn exchange(
     };
     session.close().await;
     let answer = reply?;
-    let state = bridge.state.into_inner();
-    if state.rejected && state.edits.is_empty() {
-        return Err(Failure::InvalidPlan);
-    }
-    Ok((vec![answer], state.edits))
+    Ok((vec![answer], bridge.into_edits()?))
 }
 fn bridge<'a>(
     context: Context<'a>,
@@ -299,6 +426,7 @@ fn bridge<'a>(
 ) -> Result<Bridge<'a>> {
     Ok(Bridge {
         native,
+        candidate: None,
         context,
         client,
         access,
@@ -348,4 +476,34 @@ pub(super) fn relay<'a>(
         None,
         true,
     )
+}
+
+#[cfg(test)]
+pub(super) fn scoped_relay<'a>(
+    notify: &'a (dyn Fn() + Sync),
+    scope: &'a Scope,
+    client: &'a AccountHttp,
+    target: &'a ChatTarget,
+    work: &'a Work,
+    host: String,
+    model_key: String,
+    tools: Tools,
+) -> Result<Bridge<'a>> {
+    let bridge = bridge(
+        Context::Project {
+            scope,
+            id: &work.id,
+            notify,
+        },
+        client,
+        target,
+        host,
+        model_key,
+        work.access,
+        !work.paths.is_empty(),
+        Some(tools),
+        false,
+    )?;
+    let names = bridge.names();
+    Ok(bridge.for_server(CandidateTools::Scoped(names), Some(work.permission)))
 }

@@ -662,7 +662,6 @@ test('workbench pages select their direct browser consumers', () => {
         'app/src-tauri/src/agent/chat.rs',
         'app/src-tauri/src/agent/chat/tests.rs',
         'app/src-tauri/src/agent/chat/history.rs',
-        'app/src-tauri/src/agent/chat/shared.rs',
         'app/src-tauri/src/agent/chat/attachments.rs',
         'app/src/desktop/agent-provider.ts',
         'app/src-tauri/src/agent/provider/store.rs',
@@ -673,6 +672,13 @@ test('workbench pages select their direct browser consumers', () => {
     ]) {
         const plan = selectChecks([path])
         assert.deepEqual(plan.web, ['agent'], path)
+        assert.equal(plan.windows, true, path)
+        assert.equal(plan.server, false, path)
+    }
+
+    for (const path of ['app/src-tauri/src/agent/chat/shared.rs', 'app/src-tauri/src/agent/chat/tests/plain.rs']) {
+        const plan = selectChecks([path])
+        assert.deepEqual(plan.web, ['agent.assistant', 'agent.chat'], path)
         assert.equal(plan.windows, true, path)
         assert.equal(plan.server, false, path)
     }

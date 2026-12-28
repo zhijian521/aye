@@ -303,7 +303,7 @@ impl Grant {
                 || (name == "create_tasks"
                     && args["tasks"].as_array().is_none_or(|v| v.len() != 1)))
     }
-    fn names(&self) -> &'static [&'static str] {
+    pub(super) fn names(&self) -> &'static [&'static str] {
         if self.mode == Mode::Read {
             &TOOLS[..READ]
         } else {
@@ -672,6 +672,7 @@ pub(super) async fn generate(
     request: &Request,
     existing: Option<&history::Entry>,
     updates: Channel<Update>,
+    engine: shared::Engine,
 ) -> Result<(String, Meter, Vec<history::Turn>)> {
     let external = request
         .extension
@@ -680,8 +681,12 @@ pub(super) async fn generate(
         .transpose()
         .map_err(|_| Error::Stale)?
         .filter(|e| matches!(e, Extension::Mcp { .. }));
+    #[cfg(test)]
+    if matches!(engine, shared::Engine::Candidate(_)) && external.is_some() {
+        return Err(Error::Isolation);
+    }
     let Some(grant) = &request.workbench else {
-        return shared::generate(client, target, request, existing, updates, None).await;
+        return shared::generate(client, target, request, existing, updates, None, engine).await;
     };
     if grant.time.as_deref().is_some_and(|s| !valid_time(s))
         || grant.today.len() != 10
@@ -723,6 +728,8 @@ pub(super) async fn generate(
         calls: AtomicUsize::new(0),
         serial: AsyncMutex::new(()),
     };
+    #[cfg(test)]
+    let candidate = matches!(engine, shared::Engine::Candidate(_));
     let turn = shared::generate(
         client,
         target,
@@ -730,12 +737,29 @@ pub(super) async fn generate(
         existing,
         updates,
         Some(&server.endpoint),
+        engine,
     );
-    let result = match select(Box::pin(turn), Box::pin(server.serve(listener))).await {
-        Either::Left((reply, _)) => reply,
-        Either::Right(_) => Err(Error::Engine),
+    let run = async {
+        match select(Box::pin(turn), Box::pin(server.serve(listener))).await {
+            Either::Left((reply, _)) => reply,
+            Either::Right(_) => Err(Error::Engine),
+        }
     };
-    result
+    #[cfg(test)]
+    if candidate {
+        let current =
+            || lease_valid(&grant.lease) && client.session_generation() == Some(server.generation);
+        let guard = async {
+            while current() {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        };
+        return match select(Box::pin(guard), Box::pin(run)).await {
+            Either::Right((reply, _)) if current() => reply,
+            _ => Err(Error::Revoked),
+        };
+    }
+    run.await
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 use super::*;
 use crate::agent::provider::{ChatProfile, ChatStorage};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::path::PathBuf;
 
 fn fixture(owner: &str, key: &str) -> (Request, ChatTarget) {
@@ -330,11 +330,7 @@ fn chat_report_handles_split_events_and_provider_failures() {
 #[test]
 #[ignore = "Signed OpenCode using only a synthetic model and an isolated workbench"]
 fn local_workbench_tools() {
-    use serde_json::Value;
-    use std::{
-        io::{BufRead, BufReader, Read, Write},
-        net::TcpListener,
-    };
+    use std::net::TcpListener;
     for external in [false, true] {
         let root = tempfile::tempdir().unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -409,23 +405,7 @@ fn local_workbench_tools() {
         let order = calls.iter().map(|(name, _)| *name).collect::<Vec<_>>();
         let server = std::thread::spawn(move || {
             for step in 0..=calls.len() {
-                let (stream, _) = listener.accept().unwrap();
-                let mut reader = BufReader::new(stream);
-                let headers = reader
-                    .by_ref()
-                    .lines()
-                    .map(|l| l.unwrap().to_ascii_lowercase())
-                    .take_while(|l| !l.is_empty())
-                    .collect::<Vec<_>>();
-                let size: usize = headers
-                    .iter()
-                    .find_map(|h| h.strip_prefix("content-length: "))
-                    .unwrap()
-                    .parse()
-                    .unwrap();
-                let mut bytes = vec![0; size];
-                reader.read_exact(&mut bytes).unwrap();
-                let data: Value = serde_json::from_slice(&bytes).unwrap();
+                let (stream, data) = model_request(&listener);
                 let names = data["tools"]
                     .as_array()
                     .unwrap()
@@ -449,48 +429,11 @@ fn local_workbench_tools() {
                         "missing tool result"
                     );
                 }
-                let mut stream = reader.into_inner();
-                write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n").unwrap();
-                let mut send = |event: Value| {
-                    write!(
-                        stream,
-                        "event: {}\ndata: {event}\n\n",
-                        event["type"].as_str().unwrap()
-                    )
-                    .unwrap()
-                };
-                let resp = format!("resp_{step}");
-                send(
-                    json!({"type":"response.created","response":{"id":resp,"created_at":0,"model":"demo","output":[]}}),
-                );
-                let mut item = if step < calls.len() {
-                    let name = names.iter().find(|n| n.ends_with(calls[step].0)).unwrap();
-                    json!({"id":format!("fc_{step}"),"type":"function_call","call_id":format!("call_{step}"),"name":name,"arguments":"","status":"in_progress"})
-                } else {
-                    json!({"id":"msg_1","type":"message","role":"assistant","content":[],"status":"in_progress"})
-                };
-                send(json!({"type":"response.output_item.added","output_index":0,"item":item}));
-                if step < calls.len() {
-                    let args = &calls[step].1;
-                    item["arguments"] = json!(args.to_string());
-                    send(
-                        json!({"type":"response.function_call_arguments.delta","output_index":0,"item_id":item["id"],"delta":item["arguments"]}),
-                    );
-                    send(
-                        json!({"type":"response.function_call_arguments.done","output_index":0,"item_id":item["id"],"arguments":item["arguments"]}),
-                    );
-                } else {
-                    item["content"] =
-                        json!([{"type":"output_text","text":"done","annotations":[]}]);
-                    send(
-                        json!({"type":"response.output_text.delta","output_index":0,"content_index":0,"item_id":"msg_1","delta":"done"}),
-                    );
-                }
-                item["status"] = json!("completed");
-                send(json!({"type":"response.output_item.done","output_index":0,"item":item}));
-                send(
-                    json!({"type":"response.completed","response":{"id":resp,"created_at":0,"model":"demo","status":"completed","output":[item],"usage":{"input_tokens":10,"output_tokens":4,"total_tokens":14}}}),
-                );
+                let call = calls.get(step).map(|(tool, args)| {
+                    let name = names.iter().copied().find(|n| n.ends_with(tool)).unwrap();
+                    (name, args)
+                });
+                model_reply(stream, step, call, "done");
             }
         });
         tauri::async_runtime::block_on(async {
@@ -588,3 +531,83 @@ fn local_workbench_tools() {
         }
     }
 }
+
+fn model_request(listener: &std::net::TcpListener) -> (std::net::TcpStream, Value) {
+    use std::io::{BufRead, BufReader, Read};
+    let (stream, _) = listener.accept().unwrap();
+    let mut reader = BufReader::new(stream);
+    let mut lines = reader
+        .by_ref()
+        .lines()
+        .map(|l| l.unwrap().to_ascii_lowercase());
+    assert_eq!(lines.next().unwrap(), "post /v1/responses http/1.1");
+    let headers = lines.take_while(|l| !l.is_empty()).collect::<Vec<_>>();
+    let size: usize = headers
+        .iter()
+        .find_map(|h| h.strip_prefix("content-length: "))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let mut bytes = vec![0; size];
+    reader.read_exact(&mut bytes).unwrap();
+    let data: Value = serde_json::from_slice(&bytes).unwrap();
+    (reader.into_inner(), data)
+}
+
+fn model_reply(
+    mut stream: std::net::TcpStream,
+    step: usize,
+    call: Option<(&str, &Value)>,
+    answer: &str,
+) {
+    use std::io::Write as _;
+    stream
+        .write_all(model_wire(step, call, answer).as_bytes())
+        .unwrap();
+}
+
+fn model_wire(step: usize, call: Option<(&str, &Value)>, answer: &str) -> String {
+    use std::fmt::Write as _;
+    let mut events = String::new();
+    let mut send = |event: Value| {
+        write!(
+            events,
+            "event: {}\ndata: {event}\n\n",
+            event["type"].as_str().unwrap()
+        )
+        .unwrap()
+    };
+    let resp = format!("resp_{step}");
+    send(
+        json!({"type":"response.created","response":{"id":resp,"created_at":0,"model":"demo","output":[]}}),
+    );
+    let mut item = if let Some((name, _)) = call {
+        json!({"id":format!("fc_{step}"),"type":"function_call","call_id":format!("call_{step}"),"name":name,"arguments":"","status":"in_progress"})
+    } else {
+        json!({"id":"msg_1","type":"message","role":"assistant","content":[],"status":"in_progress"})
+    };
+    send(json!({"type":"response.output_item.added","output_index":0,"item":item}));
+    if let Some((_, args)) = call {
+        item["arguments"] = json!(args.to_string());
+        send(
+            json!({"type":"response.function_call_arguments.delta","output_index":0,"item_id":item["id"],"delta":item["arguments"]}),
+        );
+        send(
+            json!({"type":"response.function_call_arguments.done","output_index":0,"item_id":item["id"],"arguments":item["arguments"]}),
+        );
+    } else {
+        item["content"] = json!([{"type":"output_text","text":answer,"annotations":[]}]);
+        send(
+            json!({"type":"response.output_text.delta","output_index":0,"content_index":0,"item_id":"msg_1","delta":answer}),
+        );
+    }
+    item["status"] = json!("completed");
+    send(json!({"type":"response.output_item.done","output_index":0,"item":item}));
+    send(
+        json!({"type":"response.completed","response":{"id":resp,"created_at":0,"model":"demo","status":"completed","output":[item],"usage":{"input_tokens":10,"output_tokens":4,"total_tokens":14}}}),
+    );
+    format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{events}", events.len())
+}
+
+mod candidate;
+mod plain;

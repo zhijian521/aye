@@ -48,18 +48,26 @@ pub(super) fn start_probe(
     start_job(cmd, 1, false)
 }
 
+const DEVELOPMENT_PROCESSES: u32 = 64;
+
 // Only an explicitly selected native development turn needs a shell and its children.
 pub(super) fn start_development(
     cmd: &mut tokio::process::Command,
 ) -> Result<(tokio::process::Child, OwnedHandle), EngineError> {
-    start_job(cmd, 64, false)
+    start_job(cmd, DEVELOPMENT_PROCESSES, false)
 }
 
 pub(super) fn start_server(
     cmd: &mut tokio::process::Command,
+    development: bool,
 ) -> Result<(tokio::process::Child, OwnedHandle), EngineError> {
     cmd.creation_flags(CREATE_NO_WINDOW.0 | CREATE_SUSPENDED.0);
-    start_job(cmd, 2, true)
+    let processes = if development {
+        DEVELOPMENT_PROCESSES
+    } else {
+        2
+    };
+    start_job(cmd, processes, true)
 }
 
 pub(super) async fn stop_server(job: OwnedHandle) -> Result<(), EngineError> {

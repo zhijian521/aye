@@ -6,6 +6,9 @@ use hyper::{
 };
 use std::{convert::Infallible, io};
 
+mod candidate_stream;
+use candidate_stream::CandidateStream;
+
 type Reply = Response<UnsyncBoxBody<Bytes, io::Error>>;
 
 fn response(status: u16, content: String) -> Reply {
@@ -18,6 +21,142 @@ fn response(status: u16, content: String) -> Reply {
                 .boxed_unsync(),
         )
         .unwrap()
+}
+
+fn candidate_body(data: &Value, profile: &ChatProfile, allowed: CandidateTools) -> Result<Value> {
+    if data["model"] != "aye-project" || data["stream"] != true {
+        return Err(Failure::Engine);
+    }
+    let mut tool_names = std::collections::HashSet::new();
+    let mut tools = Vec::new();
+    if !data["tools"].is_null() {
+        for tool in data["tools"].as_array().ok_or(Failure::Engine)? {
+            let name = tool["name"].as_str().ok_or(Failure::Engine)?;
+            // This candidate aliases write to edit and advertises both of these
+            // additional functions. Neither may enter the model's actual tool set.
+            if matches!(allowed, CandidateTools::Native(names) if !names.is_empty())
+                && tool["type"] == "function"
+                && matches!(name, "edit" | "opencode_worktree_remove")
+            {
+                continue;
+            }
+            if tool["type"] != "function"
+                || !allowed.allows(name)
+                || !tool_names.insert(name)
+                || !tool["parameters"].is_object()
+            {
+                return Err(Failure::Engine);
+            }
+            let mut definition =
+                json!({"type":"function","name":name,"parameters":tool["parameters"]});
+            if let Some(description) = tool["description"].as_str() {
+                definition["description"] = json!(description);
+            }
+            if let Some(strict) = tool["strict"].as_bool() {
+                definition["strict"] = json!(strict);
+            }
+            tools.push(definition);
+        }
+    }
+    if matches!(allowed, CandidateTools::Scoped(names) if names.len() != tools.len()) {
+        return Err(Failure::Boundary);
+    }
+    let mut input = Vec::new();
+    let mut calls = std::collections::HashSet::new();
+    for item in data["input"].as_array().ok_or(Failure::Engine)? {
+        if matches!(
+            item["type"].as_str(),
+            Some("function_call" | "function_call_output")
+        ) {
+            let call = item["call_id"]
+                .as_str()
+                .filter(|id| !id.is_empty() && id.len() <= 150)
+                .ok_or(Failure::Engine)?;
+            if item["type"] == "function_call" {
+                let name = item["name"]
+                    .as_str()
+                    .filter(|name| allowed.allows(name))
+                    .ok_or(Failure::Engine)?;
+                let args = item["arguments"].as_str().ok_or(Failure::Engine)?;
+                if !calls.insert(call) {
+                    return Err(Failure::Engine);
+                }
+                input.push(
+                    json!({"type":"function_call","name":name,"call_id":call,"arguments":args}),
+                );
+            } else {
+                if !calls.remove(call) {
+                    return Err(Failure::Engine);
+                }
+                let output = if let Some(text) = item["output"].as_str() {
+                    json!(text)
+                } else {
+                    let mut parts = Vec::new();
+                    for part in item["output"].as_array().ok_or(Failure::Engine)? {
+                        if part["type"] != "input_text" {
+                            return Err(Failure::Engine);
+                        }
+                        parts.push(json!({"type":"input_text","text":part["text"].as_str().ok_or(Failure::Engine)?}));
+                    }
+                    json!(parts)
+                };
+                input.push(json!({"type":"function_call_output","call_id":call,"output":output}));
+            }
+            continue;
+        }
+        let role = item["role"].as_str().ok_or(Failure::Engine)?;
+        if !matches!(role, "user" | "developer" | "system" | "assistant")
+            || !matches!(item["type"].as_str(), None | Some("message"))
+        {
+            return Err(Failure::Engine);
+        }
+        let system = matches!(role, "developer" | "system");
+        let text = |text: &str| {
+            if system {
+                text.split("<env>")
+                    .next()
+                    .unwrap_or_default()
+                    .replace("aye/aye-project", &profile.model)
+                    .replace("aye-project", &profile.model)
+            } else {
+                text.to_owned()
+            }
+        };
+        let content = if let Some(value) = item["content"].as_str() {
+            json!(text(value))
+        } else {
+            let mut parts = Vec::new();
+            for part in item["content"].as_array().ok_or(Failure::Engine)? {
+                let kind = if role == "assistant" {
+                    "output_text"
+                } else {
+                    "input_text"
+                };
+                if part["type"] != kind {
+                    return Err(Failure::Engine);
+                }
+                let mut value =
+                    json!({"type":kind,"text":text(part["text"].as_str().ok_or(Failure::Engine)?)});
+                if role == "assistant" {
+                    value["annotations"] = json!([]);
+                }
+                parts.push(value);
+            }
+            json!(parts)
+        };
+        input.push(json!({"role":role,"content":content}));
+    }
+    if !calls.is_empty() || !input.iter().any(|item| item["role"] == "user") {
+        return Err(Failure::Engine);
+    }
+    let mut outbound = json!({"model":profile.model, "stream":true, "store":false, "input":input});
+    if !tools.is_empty() {
+        outbound["tools"] = json!(tools);
+    }
+    if let Some(effort) = &profile.effort {
+        outbound["reasoning"] = json!({"effort":effort});
+    }
+    Ok(outbound)
 }
 
 // Provider URL, credential and model never come from the child process.
@@ -137,32 +276,44 @@ impl Bridge<'_> {
             return Err(400);
         }
         let profile = &self.target.binding.profile;
-        let compact = self.native && data["model"] == "aye-compact";
+        let compact = self.native && self.candidate.is_none() && data["model"] == "aye-compact";
+        if let Some(candidate) = &self.candidate {
+            data = candidate_body(&data, profile, candidate.tools).map_err(|_| {
+                candidate.rejected.store(true, Ordering::Release);
+                400u16
+            })?;
+        }
         if self.native {
-            if (!compact && data["model"] != "aye-project") || data["stream"] != true {
+            if (!compact && self.candidate.is_none() && data["model"] != "aye-project")
+                || data["stream"] != true
+            {
                 return Err(400);
             }
             let tokens = self.input_tokens();
             self.record(|work| {
                 if let Some(progress) = &mut work.native_progress {
                     progress.requests = request_index + 1;
-                    progress.compacting = compact;
-                    progress.compactions += usize::from(compact);
+                    if self.candidate.is_none() {
+                        progress.compacting = compact;
+                        progress.compactions += usize::from(compact);
+                    }
                     progress.input_tokens = tokens.or(progress.input_tokens);
                 }
             })
             .map_err(|_| 403u16)?;
-            data["model"] = json!(profile.model);
-            if let Some(effort) = &profile.effort {
-                data["reasoning"] = json!({"effort":effort});
-            } else {
-                data.as_object_mut().ok_or(400u16)?.remove("reasoning");
+            if self.candidate.is_none() {
+                data["model"] = json!(profile.model);
+                if let Some(effort) = &profile.effort {
+                    data["reasoning"] = json!({"effort":effort});
+                } else {
+                    data.as_object_mut().ok_or(400u16)?.remove("reasoning");
+                }
+                data["store"] = json!(false);
+                data.as_object_mut()
+                    .ok_or(400u16)?
+                    .remove("client_metadata");
             }
-            data["store"] = json!(false);
-            data.as_object_mut()
-                .ok_or(400u16)?
-                .remove("client_metadata");
-        } else {
+        } else if self.candidate.is_none() {
             let names = match self.context {
                 Context::Chat {
                     endpoint: Some(e), ..
@@ -240,6 +391,9 @@ impl Bridge<'_> {
                     json!(preferences))}));
             }
         }
+        if self.candidate.is_some() {
+            self.check().map_err(|_| 403u16)?;
+        }
         let key = std::str::from_utf8(&self.target.key).map_err(|_| 403u16)?;
         let upstream = self
             .http
@@ -274,27 +428,58 @@ impl Bridge<'_> {
             }
             return Err(400);
         }
+        let candidate = self.candidate.as_ref().map(|candidate| {
+            (
+                CandidateStream::from_request(&data),
+                candidate.rejected.clone(),
+            )
+        });
         let stream = futures_util::stream::try_unfold(
-            (upstream, 0usize, report),
-            |(mut reply, total, report)| async move {
-                let Some(chunk) = reply
-                    .chunk()
-                    .await
-                    .map_err(|_| io::Error::other("stream"))?
-                else {
-                    return Ok(None);
-                };
-                let size = total + chunk.len();
-                if size > 8 * 1024 * 1024 {
-                    return Err(io::Error::other("limit"));
+            (upstream, 0usize, report, candidate),
+            |(mut reply, mut total, report, mut candidate)| async move {
+                loop {
+                    let Some(chunk) = reply
+                        .chunk()
+                        .await
+                        .map_err(|_| io::Error::other("stream"))?
+                    else {
+                        if let Some((candidate, flag)) = candidate {
+                            if let Err(error) = candidate.finish() {
+                                flag.store(true, Ordering::Release);
+                                return Err(error);
+                            }
+                        }
+                        return Ok(None);
+                    };
+                    total += chunk.len();
+                    if total > 8 * 1024 * 1024 {
+                        return Err(io::Error::other("limit"));
+                    }
+                    let chunk = if let Some((candidate, flag)) = &mut candidate {
+                        match candidate.push(&chunk) {
+                            Ok(chunk) => chunk,
+                            Err(error) => {
+                                flag.store(true, Ordering::Release);
+                                return Err(error);
+                            }
+                        }
+                    } else {
+                        chunk
+                    };
+                    if chunk.is_empty() {
+                        continue;
+                    }
+                    if let Some(report) = &report {
+                        report
+                            .lock()
+                            .map_err(|_| io::Error::other("closed"))?
+                            .observe(&chunk);
+                    }
+                    return Ok(Some((
+                        Frame::data(chunk),
+                        (reply, total, report, candidate),
+                    )));
                 }
-                if let Some(report) = &report {
-                    report
-                        .lock()
-                        .map_err(|_| io::Error::other("closed"))?
-                        .observe(&chunk);
-                }
-                Ok(Some((Frame::data(chunk), (reply, size, report))))
             },
         );
         Ok(Response::builder()
@@ -307,6 +492,68 @@ impl Bridge<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn candidate_only_forwards_bound_model_and_plain_messages() {
+        let profile = ChatProfile {
+            credential_id: "fixture".into(),
+            base_url: "https://example.test/v1".into(),
+            model: "bound".into(),
+            effort: Some("low".into()),
+        };
+        let body = json!({"model":"aye-project","stream":true,"store":true,
+            "previous_response_id":"old","reasoning":{"effort":"high"},
+            "input":[{"role":"system","content":"instruction <env>path</env>"},
+                {"role":"user","content":[{"type":"input_text","text":"中文","extra":true}]}]});
+        let outbound = candidate_body(&body, &profile, CandidateTools::Native(&[])).unwrap();
+        assert_eq!(
+            outbound,
+            json!({"model":"bound","stream":true,"store":false,
+            "reasoning":{"effort":"low"},
+            "input":[{"role":"system","content":"instruction "},
+                {"role":"user","content":[{"type":"input_text","text":"中文"}]}]})
+        );
+        for invalid in [
+            json!({"model":"other"}),
+            json!({"tools":[{"type":"web_search"}]}),
+            json!({"input":[{"type":"function_call","role":"assistant","content":"call"}]}),
+            json!({"input":[{"role":"user","content":[{"type":"input_image"}]}]}),
+        ] {
+            let mut body = outbound.clone();
+            body["model"] = json!("aye-project");
+            body.as_object_mut()
+                .unwrap()
+                .extend(invalid.as_object().unwrap().clone());
+            assert!(candidate_body(&body, &profile, CandidateTools::Native(&[])).is_err());
+        }
+    }
+
+    #[test]
+    fn candidate_requires_the_exact_scoped_mcp_tools() {
+        let profile = ChatProfile {
+            credential_id: "fixture".into(),
+            base_url: "https://example.test/v1".into(),
+            model: "bound".into(),
+            effort: None,
+        };
+        let mut body = json!({"model":"aye-project","stream":true,
+            "input":[{"role":"user","content":"fixture"}]
+        });
+        let read = json!({"type":"function","name":"aye_read","parameters":{"type":"object"}});
+        let native = json!({"type":"function","name":"read","parameters":{"type":"object"}});
+        let allowed = CandidateTools::Scoped(&["read"]);
+        body["tools"] = json!([read]);
+        assert!(candidate_body(&body, &profile, allowed).is_ok());
+        for wrong in [
+            json!([]),
+            json!([native]),
+            json!([read, read]),
+            json!([read, native]),
+        ] {
+            body["tools"] = wrong;
+            assert!(candidate_body(&body, &profile, allowed).is_err());
+        }
+    }
 
     #[test]
     fn forwards_only_the_selected_route_and_exact_tool_set() {

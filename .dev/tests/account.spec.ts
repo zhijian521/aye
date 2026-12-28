@@ -510,7 +510,10 @@ test('切换用户管理和注册码时标题与表格在宽窄窗口保持对�
     for (const width of [1440, minimumViewport.width]) {
         await page.setViewportSize({ width, height: minimumViewport.height })
         const narrow = width === minimumViewport.width
-        if (narrow) await page.getByRole('button', { name: '收起侧栏' }).press('Enter')
+        if (narrow) {
+            await page.getByRole('button', { name: '收起侧栏' }).press('Enter')
+            await expect(page.getByRole('button', { name: '展开侧栏' })).toBeVisible()
+        }
         const navigation = page.getByRole('navigation', { name: narrow ? '管理中心' : '管理中心二级导航', exact: true })
         async function positions(name: string) {
             if (narrow) await admin.press('ArrowRight')
@@ -706,6 +709,7 @@ test('窄窗口：收起侧栏时可用键盘访问工作台与会话和操作�
     await page.getByLabel('密码', { exact: true }).fill(password)
     await page.getByRole('button', { name: '登录工作台' }).click()
     await page.getByRole('button', { name: '收起侧栏' }).click()
+    await expect(page.getByRole('button', { name: '展开侧栏' })).toBeVisible()
     const admin = page.getByRole('button', { name: '管理中心', exact: true })
     const flyout = page.getByRole('navigation', { name: '管理中心', exact: true })
     await admin.press('ArrowRight')
@@ -879,8 +883,7 @@ test(
         const profile = page.getByRole('button', { name: '我的账号：执剑读者' })
         await expect(profile.locator('img')).toHaveAttribute('src', `data:image/png;base64,${png}`)
         await page.getByRole('button', { name: '收起侧栏' }).click()
-        await profile.focus()
-        await page.keyboard.press('Enter')
+        await page.locator('.shell-header').getByRole('button', { name: '我的账号：执剑读者' }).press('Enter')
         await edit.click()
         await dialog.getByRole('button', { name: '恢复默认头像' }).click()
         await expect(dialog.getByRole('img', { name: '头像预览' })).toHaveAttribute('src', initialAvatar!)

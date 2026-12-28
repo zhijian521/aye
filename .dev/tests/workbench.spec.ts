@@ -239,6 +239,7 @@ test(
         await expect(compactProfile).toHaveText(user.nickname)
         await expect(compactProfile.locator('img')).toHaveAttribute('src', avatar)
         await header.getByRole('button', { name: '展开侧栏', exact: true }).press('Enter')
+        await expect(collapse).toBeVisible()
         await rail(page).getByRole('button', { name: '管理中心', exact: true }).press('Enter')
         const sidebar = page.locator('.workspace > .shell-window > .shell-sidebar')
         await expect(sidebar.getByRole('navigation', { name: '管理中心二级导航', exact: true })).toBeVisible()

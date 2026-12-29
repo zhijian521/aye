@@ -175,6 +175,7 @@ const {
     railItems,
     settingsItem,
     desktopShortcuts,
+    zoom,
     quickOpen,
     quickSource,
     toggleQuickInput,
@@ -565,15 +566,14 @@ watch(
 )
 
 function handleDesktopShortcut(event: KeyboardEvent) {
-    if (
-        event.defaultPrevented ||
-        event.altKey ||
-        event.shiftKey ||
-        event.metaKey ||
-        event.isComposing ||
-        event.keyCode === 229
-    )
+    if (event.defaultPrevented || event.altKey || event.metaKey || event.isComposing || event.keyCode === 229) return
+    if (zoom && event.ctrlKey && ['+', '=', '-', '0'].includes(event.key) && (!event.shiftKey || event.key === '+')) {
+        event.preventDefault()
+        if (event.key === '0') zoom.reset()
+        else zoom.step(event.key === '-' ? -1 : 1)
         return
+    }
+    if (event.shiftKey) return
     if (event.key === 'F1' && !event.ctrlKey) {
         event.preventDefault()
         if (event.repeat || document.querySelector('dialog:modal:not(.quick-input-dialog)')) return

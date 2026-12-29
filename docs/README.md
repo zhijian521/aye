@@ -33,7 +33,7 @@
 | 功能 | 当前实现 | 后续任务与验收 |
 | --- | --- | --- |
 | 梦幻助手 | [页面、识别与账本](modules/fantasy.md) | [梦幻助手计划](plans/fantasy.md) · [多设备同步](plans/fantasy-sync.md) |
-| 桌面黑猫 | [交互与窗口规范](modules/workbench.md#桌面黑猫) | [实机验收、应用联动与养成](plans/desktop-pet.md) |
+| 桌面宠物 | [交互与窗口规范](modules/workbench.md#桌面宠物) | [实机验收、应用联动与养成](plans/desktop-pet.md) |
 
 ## 新文档放在哪里
 

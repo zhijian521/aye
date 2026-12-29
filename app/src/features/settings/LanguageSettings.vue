@@ -27,21 +27,8 @@ function select(value: string) {
             :options="options"
             @update:model-value="select"
         />
-        <p v-if="languageLoading || languageLoadFailed" class="language-status" role="status">
+        <p v-if="languageLoading || languageLoadFailed" role="status">
             {{ t(languageLoading ? 'settings.loadingLanguage' : 'settings.languageError') }}
         </p>
     </SurfacePanel>
 </template>
-
-<style scoped>
-.language-settings {
-    display: grid;
-    justify-items: start;
-    gap: var(--zj-space-md);
-}
-.language-status {
-    margin: 0;
-    color: var(--zj-muted);
-    font-size: var(--zj-text-caption);
-}
-</style>

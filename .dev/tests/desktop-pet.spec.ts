@@ -24,14 +24,14 @@ async function settings(page: Page) {
         await rail(page).getByRole('button', { name: '通用', exact: true }).click()
     }
     await expect(page.getByRole('region', { name: '外观主题' })).toBeVisible()
-    return page.getByRole('switch', { name: '桌面黑猫' })
+    return page.getByRole('switch', { name: '桌面宠物' })
 }
 
 test('the web workbench does not offer a native pet', async ({ page }) => {
     await expect(await settings(page)).toHaveCount(0)
 })
 
-test('desktop cat restores the preference and rolls back failed changes', async ({ page }) => {
+test('desktop pet restores the preference and rolls back failed changes', async ({ page }) => {
     await useDesktopShell(page)
     await page.setViewportSize(minimumViewport)
     const calls: boolean[] = []
@@ -50,7 +50,7 @@ test('desktop cat restores the preference and rolls back failed changes', async 
     const toggle = await settings(page)
     await expect(toggle).not.toBeChecked()
     await toggle.press('Space')
-    await expect(page.getByText('未能更新桌面黑猫，请重试。')).toBeVisible()
+    await expect(page.getByText('未能更新桌面宠物，请重试。')).toBeVisible()
     await expect(toggle).not.toBeChecked()
     await expect(toggle).toBeFocused()
     await toggle.press('Space')
@@ -124,7 +124,7 @@ test('idle looks yield to movement, sleep and drag take priority over incidental
 })
 
 const menuLabels: PetMenuLabels = {
-    title: '桌面黑猫',
+    title: '桌面宠物',
     locale: 'zh-CN',
     actions: ['快速记笔记', '添加待办', '本地搜索', 'Agent 对话', '临时提醒', '桌宠设置'],
     captions: ['笔记', '待办', '搜索', '对话', '提醒', '设置'],
@@ -547,14 +547,14 @@ test('paws rotate in clockwise and retract in reverse before clipping', async ({
 test('paw menu supports keyboard navigation, cancellation and reduced motion', async ({ page }, info) => {
     await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'aurora'))
     const { cat, calls } = await openCat(page, {
-        title: 'Desktop cat',
+        title: 'Desktop pet',
         locale: 'en-US',
         actions: ['Quick note', 'Add task', 'Local search', 'Agent chat', 'One-time reminder', 'Pet settings'],
         captions: ['Note', 'Task', 'Search', 'Chat', 'Alarm', 'Setup'],
     })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await cat.press('Shift+F10')
-    const menu = page.getByRole('menu', { name: 'Desktop cat' })
+    const menu = page.getByRole('menu', { name: 'Desktop pet' })
     const items = menu.getByRole('menuitem')
     await expect(items.first()).toBeFocused()
     await expect(items.first().locator('.paw-art')).toHaveCSS('transition-duration', '0s')
@@ -762,7 +762,7 @@ test('six shortcuts open the existing tools with keyboard focus and a one-time a
         '桌宠设置',
     ])
     await send('settings')
-    const toggle = page.getByRole('switch', { name: '桌面黑猫' })
+    const toggle = page.getByRole('switch', { name: '桌面宠物' })
     await expect(toggle).toBeFocused()
     await send('note')
     await expect(page.getByRole('textbox', { name: 'Markdown 正文' })).toBeFocused()

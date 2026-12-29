@@ -49,6 +49,7 @@ const rules = [
         ],
     ],
     [/^app\/src\/app\/brand\.svg$/, ['web:full', 'windows']],
+    [/^app\/src\/desktop\/window-zoom\.ts$/, getModule('settings.zoom').checks],
     [
         /^app\/src\/features\/notes\/(?:NotesLibrary|NotesOutline)\.vue$/,
         ['web:notes.tree', 'web:notes.editor', 'web:home-notes'],

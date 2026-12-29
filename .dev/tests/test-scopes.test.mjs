@@ -24,7 +24,7 @@ import { typeChecks } from '../scripts/typecheck.mjs'
 
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url))
 
-test('desktop cat changes include native and shell checks', () => {
+test('desktop pet changes include native and shell checks', () => {
     for (const path of [
         'app/pet.html',
         'app/src/app/pet/main.ts',
@@ -972,6 +972,11 @@ test('direct scenario selection, consumers and the parent suite stay reachable',
         assert.ok(reminder.web.includes(id))
     }
     assert.equal(selectChecks(['app/src/desktop/reminders.ts']).windows, true)
+    const zoom = selectChecks(['app/src/desktop/window-zoom.ts'])
+    assert.deepEqual(zoom.web, ['settings.zoom', 'shell'])
+    assert.equal(zoom.windows, true)
+    assert.deepEqual(zoom.reasons[0].modules, ['settings.zoom'])
+    assert.match('window-zoom.spec.ts scenario @settings.zoom', new RegExp(playwrightGrep(['settings'])))
     assert.equal(selectChecks(['app/src/contracts/reminders.ts']).server, true)
     for (const path of [
         'app/src/contracts/home-shortcuts.ts',

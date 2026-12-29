@@ -35,6 +35,8 @@ import ComponentIndex from '../features/components/ComponentIndex.vue'
 import { componentNavigation, useComponentDirectory } from '../features/components/catalog'
 import SettingsPage from '../features/settings/SettingsPage.vue'
 import { useDesktopPet } from '../features/settings/desktop-pet'
+import { useWindowZoom } from '../features/settings/window-zoom'
+import { setWindowZoom } from '../desktop/window-zoom'
 import type { Alarms } from '../features/fantasy-assistant/tools/alarms'
 import { useWindowRecognition } from '../features/fantasy-assistant/recognition/window-recognition'
 import { createNotesWorkspace } from '../features/notes/notes-workspace'
@@ -453,6 +455,7 @@ export function createWorkspacePages({
     onOpenSync,
 }: WorkspaceContext) {
     const pet = desktop ? useDesktopPet(configurePet) : undefined
+    const zoom = desktop ? useWindowZoom(setWindowZoom) : undefined
     const gameReminders = useWindowRecognition(desktop ? desktopWindowCapture : undefined, 'announcement')
     const chat = desktop ? createAgentChat(desktopAgentChat) : undefined
     let tools: ReturnType<typeof workbenchTools> | undefined
@@ -1666,6 +1669,7 @@ export function createWorkspacePages({
                     {
                         pet,
                         petIcon: brandMark,
+                        zoom,
                         searchEngine: shortcutSettings.searchEngine.value,
                         searchReady: shortcutSettings.ready.value,
                         onSearchEngine: (searchEngine) => void shortcutSettings.savePreference({ searchEngine }),
@@ -1769,6 +1773,7 @@ export function createWorkspacePages({
         railItems,
         settingsItem,
         desktopShortcuts,
+        zoom,
         quickOpen,
         quickSource,
         toggleQuickInput,

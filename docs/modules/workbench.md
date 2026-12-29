@@ -26,14 +26,15 @@
 
 ## 通用设置
 
-- 桌面版在语言卡片下提供[桌面黑猫](#桌面黑猫)开关。后续功能见[桌宠计划](../plans/desktop-pet.md)。
+- 桌面版按语言、缩放、[桌面宠物](#桌面宠物)的顺序排列三张卡片。按内容区可用宽度排成一行或自动换行，缩放和收放侧栏时保留焦点。网页版只显示语言卡片。后续功能见[桌宠计划](../plans/desktop-pet.md)。
 - [设置页](../../app/src/features/settings/SettingsPage.vue)组合语言、外观和搜索引擎。页面标题行不放说明文字，把宽度留给右侧的操作按钮；日历、笔记文档和设置的标题行都已按此处理。[页面接线](../../app/src/app/pages.ts)通过插槽接入[服务连接](../../app/src/features/account/ServiceSettings.vue)。
+- 桌面版在通用设置提供[界面缩放](../../app/src/features/settings/ZoomSettings.vue)，范围 80%～150%，每档 10%，默认 100%。设置和 Ctrl + `+` / `=`、Ctrl + `-`、Ctrl + `0` 共用[本机偏好](../../app/src/features/settings/window-zoom.ts)，立即作用于整个主窗口。偏好通过 `aye.settings.windowZoom` 存在本机，离线和未登录可用。应用失败时恢复上一次成功的比例，保存失败时当前会话仍可使用。网页版沿用浏览器缩放。
 - [外观主题](../../app/src/features/settings/ThemeSettings.vue)从[主题目录](../../app/src/features/settings/theme-catalog.ts)生成带有[本地插画](../../app/src/features/settings/theme-art.ts)和八格色条的快选卡片，选择后立即生效。[本机偏好](../../app/src/features/settings/theme-preferences.ts)保存主题 ID，未知 ID 回退原岩灰。增改预设与验证步骤见[主题规范](../standards/theme.md#新增与维护主题)。
 - [管理外观](../../app/src/features/settings/AppearanceDialog.vue)支持明暗筛选和工作台、归档、笔记、Agent 四种示例。[调节区](../../app/src/features/settings/ThemeAdjustments.vue)提供主题色卡、背景与质感、字体排版。颜色按主题独立保存，背景、阴影和字体共用。所有主题默认使用首页插画。[外观规则](../../app/src/features/settings/theme-appearance.ts)负责校验和样式生成，[应用接线](../../app/src/app/appearance.ts)在启动和保存时应用。[本机记录](../standards/theme.md#本机记录)与账号和工作区独立。
 - 运行 `npm run test:module -- settings`，覆盖[主题与窄窗焦点](../../.dev/tests/theme.spec.ts)、[服务地址](../../.dev/tests/account.spec.ts)、[语言偏好](../../.dev/tests/localization.spec.ts)和[首页搜索联动](../../.dev/tests/workbench-home.spec.ts)。语言和外观保存在当前客户端，搜索偏好由首页消费。
 - 改搜索设置时联测 `home`，改语言选择时联测 `localization`。修改全局主题偏好或色板时，用 `npm run test:workbench` 验证各页面、弹窗和挂到 `body` 的浮层。
 
-### 桌面黑猫
+### 桌面宠物
 
 Windows 专用，默认关闭。[开关](../../app/src/features/settings/desktop-pet.ts)保存在本机 `aye.settings.desktopPet`，位置写入 `pet-position.json`。开启后关闭主窗口会收进托盘，左击托盘还原，右击可重置位置或退出。关闭开关同时销毁桌宠和托盘。
 
@@ -90,6 +91,7 @@ Windows 专用，默认关闭。[开关](../../app/src/features/settings/desktop
 - [测试视口](../../.dev/tests/fixtures/desktop-viewport.ts)从窗口配置读取标准窗和最小窗。常规自动化从 1280 × 900 开始，窄窗截图和交互使用 1000 × 640。导航还需覆盖 1200 × 760 紧凑窗、1179/1180 和 1279/1280 两组边界、宽窗与手动偏好恢复。
 
 - [应用根组件](../../app/src/app/App.vue)和[页面接线](../../app/src/app/pages.ts)管理一级入口、二级导航、焦点和快捷键。[桌面窗口控件](../../app/src/desktop/WindowControls.vue)管理原生交互。
+- 主窗口使用 [WebView 缩放](../../app/src/desktop/window-zoom.ts)。它会改变 CSS 视口，已有导航规则随有效宽度收起或恢复。验收时在标准窗、紧凑窗与最小窗检查缩放快捷键、设置同步、重启恢复和弹窗交互。
 - 导航项悬停或聚焦时可提前加载目标页面代码，不挂载页面或触发业务请求。点击复用同一加载任务，超过 150 ms 才在内容区显示加载提示。切页保留外壳和滚动容器，旧页面的异步结果不得改变当前选择。验证首访、快速切回、慢加载和失败后返回。
 - 新页面内容就绪时，跨一级菜单用 180 ms 淡入并上移 6 px，二级菜单用 140 ms 原位淡入。导航、背景、滚动容器和加载提示保持原位，不等待旧页退出。启动、重复选择、同页更新或系统要求减少动态效果时不播放。
 - 桌面窗口的外沿、圆角外侧和一级导航间隙保持透明，弹窗打开时仅在主面板与上下两块导航内压暗背景。缩放热区延伸到面板边缘，避免透明像素透传鼠标导致无法拖动。网页版沿用整页遮罩。

@@ -750,7 +750,7 @@ try {
     const rail = page.getByRole('navigation', { name: '一级导航' })
     async function desktopPet(enabled) {
         await rail.getByRole('button', { name: '设置', exact: true }).click()
-        const toggle = page.getByRole('switch', { name: '桌面黑猫' })
+        const toggle = page.getByRole('switch', { name: '桌面宠物' })
         const compactSettings = rail.getByRole('button', { name: '通用', exact: true })
         if (await compactSettings.isVisible()) await compactSettings.click()
         await toggle.setChecked(enabled)

@@ -32,7 +32,7 @@
 
 | 维护入口 | 常用模块 ID |
 | --- | --- |
-| [通用设置](workbench.md#通用设置) · [账号](workbench.md#账号) · [管理中心](workbench.md#管理中心) | `settings.appearance`、`settings.search`、`account.auth`、`account.sync`、`admin` |
+| [通用设置](workbench.md#通用设置) · [账号](workbench.md#账号) · [管理中心](workbench.md#管理中心) | `settings.general`、`settings.language`、`settings.zoom`、`settings.pet`、`settings.appearance`、`settings.search`、`account.auth`、`account.sync`、`admin` |
 | [外壳与导航](workbench.md#应用外壳) · [本地化](workbench.md#本地化) · [主题](../standards/theme.md) | `shell`、`localization`、`core.theme`、`core.notification` |
 | [组件示例](workbench.md#组件库) · [组件包](../design-system.md#组件库验收) · [输入框](../../app/src/shared/chat/ChatComposer.vue) · [Markdown](../../app/src/shared/markdown/) | `components`、`ui.components`、`shared.chat`、`shared.markdown` |
 | [服务端](../../server/README.md#开发与验证) · [桌面桥接与原生能力](../standards/development.md#windows-构建与冒烟) | `server.api`、`desktop.tauri` |

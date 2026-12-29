@@ -165,7 +165,7 @@ export const moduleCatalog = [
 
   settings('settings', '通用设置', [''], '服务联测账号，搜索联测首页，语言联测本地化。', { files: ['theme'], consumers: ['home', 'account', 'localization'] }),
   settings('settings.general', '设置卡片布局', ['SettingsPage.vue'], '核对卡片重排和焦点。', { checks: ['web:settings'] }),
-  settings('settings.pet', '桌面黑猫', ['desktop-pet.ts', 'pet-behavior.ts', 'pet-drop.ts', 'PetAssistant.vue', '/app/pet.html', '/app/src/app/pet/', '/app/src/contracts/pet.ts', '/app/src/desktop/pet.ts', '/app/src/shared/read-attachment.ts', '/app/src-tauri/src/pet.rs', '/app/src-tauri/src/pet/', '/app/src-tauri/capabilities/pet-window.json'],
+  settings('settings.pet', '桌面宠物', ['desktop-pet.ts', 'pet-behavior.ts', 'pet-drop.ts', 'PetAssistant.vue', '/app/pet.html', '/app/src/app/pet/', '/app/src/contracts/pet.ts', '/app/src/desktop/pet.ts', '/app/src/shared/read-attachment.ts', '/app/src-tauri/src/pet.rs', '/app/src-tauri/src/pet/', '/app/src-tauri/capabilities/pet-window.json'],
     '核对动作、托盘、菜单裁剪与焦点。拖入先预览，检查权限、草稿、取消和超限。', {
       level: 4, files: ['desktop-pet'], consumers: ['shell', 'desktop.tauri', 'home.composer', 'home-tasks', 'notes', 'agent.composer', 'fantasy.alarm', 'reminders'],
       checks: ['web:settings.pet', 'web:shell', 'web:home.composer', 'web:home-tasks', 'web:notes', 'web:agent.composer', 'web:fantasy.alarm', 'web:reminders', 'windows'],
@@ -173,6 +173,11 @@ export const moduleCatalog = [
   settings('settings.appearance', '外观编辑与预览', ['AppearanceDialog.vue', 'ThemeSettings.vue', 'ThemeLibrary.vue', 'ThemeAdjustments.vue',
     'ThemeColorField.vue', 'ThemeColors.vue', 'ThemeScene.vue', 'ThemeSlider.vue'], '全局色板、持久化或主题变量跑完整前端。', { docs: ['docs/standards/theme.md'] }),
   settings('settings.language', '界面语言', ['LanguageSettings.vue'], '验证语言切换与跟随系统。', { consumers: ['localization'], checks: ['web:settings', 'web:localization'] }),
+  settings('settings.zoom', '界面缩放', ['ZoomSettings.vue', 'window-zoom.ts', '/app/src/desktop/window-zoom.ts'],
+    '验证主窗口快捷键、通用设置、比例恢复和缩放后的导航。', {
+      level: 4, files: ['window-zoom'], consumers: ['shell', 'desktop.tauri'],
+      checks: ['web:settings.zoom', 'web:shell', 'windows'],
+    }),
   settings('settings.search', '搜索引擎', ['SearchEngineSettings.vue'], '验证选择、重载和首页搜索。', { consumers: ['home.composer'], checks: ['web:settings', 'web:home'] }),
   account('account', '账号与会话', [''], '会话变更覆盖在线功能与管理权限。', { consumers: ['admin', 'todos', 'habits', 'notes', 'bookmarks', 'agent'] }),
   account('account.profile', '个人资料', ['AccountSettings.vue', 'avatar.ts'], '检查保存、取消、头像恢复与失败重试。', { checks: ['web:account'] }),
@@ -256,8 +261,9 @@ const sections = {
   'fantasy.backup': ['docs/modules/fantasy.md#本机数据与备份'],
   'fantasy.recognition': ['docs/modules/fantasy.md#窗口识别与跨页提醒'],
   settings: ['docs/modules/workbench.md#通用设置'], 'settings.general': ['docs/modules/workbench.md#通用设置'],
-  'settings.pet': ['docs/modules/workbench.md#桌面黑猫'], 'settings.language': ['docs/modules/workbench.md#通用设置'],
+  'settings.pet': ['docs/modules/workbench.md#桌面宠物'], 'settings.language': ['docs/modules/workbench.md#通用设置'],
   'settings.search': ['docs/modules/workbench.md#通用设置'],
+  'settings.zoom': ['docs/modules/workbench.md#通用设置'],
   'settings.appearance': ['docs/standards/theme.md#新增与维护主题', 'docs/modules/workbench.md#通用设置'],
   account: ['docs/modules/workbench.md#账号'], 'account.profile': ['docs/modules/workbench.md#账号'],
   'account.auth': ['docs/modules/workbench.md#账号'], 'account.service': ['docs/modules/workbench.md#账号'],

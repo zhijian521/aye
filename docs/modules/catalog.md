@@ -555,9 +555,9 @@
 - 指定模块验证 · `web:settings`
 - 核对卡片重排和焦点。
 
-## settings.pet · 桌面黑猫
+## settings.pet · 桌面宠物
 
-- [docs/modules/workbench.md#桌面黑猫](workbench.md#桌面黑猫)
+- [docs/modules/workbench.md#桌面宠物](workbench.md#桌面宠物)
 - 入口 · [app/src/features/settings/desktop-pet.ts](../../app/src/features/settings/desktop-pet.ts) · [app/src/features/settings/pet-behavior.ts](../../app/src/features/settings/pet-behavior.ts) · [app/src/features/settings/pet-drop.ts](../../app/src/features/settings/pet-drop.ts) · [app/src/features/settings/PetAssistant.vue](../../app/src/features/settings/PetAssistant.vue) · [app/pet.html](../../app/pet.html) · [app/src/app/pet/](../../app/src/app/pet) · [app/src/contracts/pet.ts](../../app/src/contracts/pet.ts) · [app/src/desktop/pet.ts](../../app/src/desktop/pet.ts) · [app/src/shared/read-attachment.ts](../../app/src/shared/read-attachment.ts) · [app/src-tauri/src/pet.rs](../../app/src-tauri/src/pet.rs) · [app/src-tauri/src/pet/](../../app/src-tauri/src/pet) · [app/src-tauri/capabilities/pet-window.json](../../app/src-tauri/capabilities/pet-window.json)
 - 快测 · [.dev/tests/desktop-pet.spec.ts](../../.dev/tests/desktop-pet.spec.ts) · `@settings.pet`
 - 指定模块验证 · `web:settings.pet`、`web:shell`、`web:home.composer`、`web:home-tasks`、`web:notes`、`web:agent.composer`、`web:fantasy.alarm`、`web:reminders`、`windows`
@@ -581,6 +581,15 @@
 - 指定模块验证 · `web:settings`、`web:localization`
 - 关联模块 · localization
 - 验证语言切换与跟随系统。
+
+## settings.zoom · 界面缩放
+
+- [docs/modules/workbench.md#通用设置](workbench.md#通用设置)
+- 入口 · [app/src/features/settings/ZoomSettings.vue](../../app/src/features/settings/ZoomSettings.vue) · [app/src/features/settings/window-zoom.ts](../../app/src/features/settings/window-zoom.ts) · [app/src/desktop/window-zoom.ts](../../app/src/desktop/window-zoom.ts)
+- 快测 · [.dev/tests/window-zoom.spec.ts](../../.dev/tests/window-zoom.spec.ts) · `@settings.zoom`
+- 指定模块验证 · `web:settings.zoom`、`web:shell`、`windows`
+- 关联模块 · shell、desktop.tauri
+- 验证主窗口快捷键、通用设置、比例恢复和缩放后的导航。
 
 ## settings.search · 搜索引擎
 

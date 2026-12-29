@@ -845,7 +845,7 @@ test('the habit editor shares the task dialog layout', async ({ page }) => {
 
 test(
     'plan links a note section without tasks, survives reload and archives without deleting data',
-    { tag: ['@habits', '@notes', '@calendar', '@reminders'] },
+    { tag: ['@habits', '@notes', '@calendar', '@reminders', '@shared.markdown'] },
     async ({ page }, info) => {
         await page.clock.setFixedTime(new Date(2026, 11, 26, 12))
         await page.goto('/')
@@ -860,7 +860,7 @@ test(
         await button('新增文档').first().click()
         const editor = page.locator('[contenteditable][aria-label="Markdown 正文"]')
         await editor.fill(
-            '# 力量训练手册\n\n## 周六 · 全身训练\n\n今天练习三个动作，先看要点，再按自己的节奏完成。\n\n### 01　准备\n\n铺好垫子，按计划热身。\n\n### 02　主训练\n\n深蹲、划船、推举，按训练表完成。\n\n### 03　记录\n\n记下本次重量和感受，供下周回顾。\n\n## 周日 · 放松\n\n户外散步\n\n### 周末回顾\n\n写下本周的进步和遇到的困难。\n\n### 下周计划\n\n安排训练和休息的时间。',
+            '# 力量训练手册\n\n## 周六 · 全身训练\n\n今天练习三个动作。\n先看要点，再按自己的节奏完成。\n\n### 01　准备\n\n> **热身**\n\n- [ ] 铺好垫子，按计划热身。\n\n### 02　主训练\n\n深蹲、划船、推举，按训练表完成。\n\n### 03　记录\n\n记下本次重量和感受，供下周回顾。\n\n## 周日 · 放松\n\n户外散步\n\n### 周末回顾\n\n写下本周的进步和遇到的困难。\n\n### 下周计划\n\n安排训练和休息的时间。',
         )
         await editor.press('Control+s')
         if (await button('展开目录').isVisible()) await button('展开目录').click()
@@ -878,6 +878,10 @@ test(
         await button('保存').click()
         const reading = page.locator('.reading')
         await expect(reading).toContainText('主训练')
+        await expect(reading.locator('.md-content h1')).not.toHaveCSS('background-image', 'none')
+        await expect(reading.locator('.md-content p').first().locator('br')).toHaveCount(1)
+        await expect(reading.locator('blockquote strong')).not.toHaveCSS('background-image', 'none')
+        await expect(reading.getByRole('img', { name: '未完成' })).toHaveCount(1)
         await expect(button('查看全文')).toHaveCount(0)
         await expect(page.locator('.habit-card header')).toContainText('19:30')
         await expect(reading).toContainText('户外散步')
@@ -910,6 +914,7 @@ test(
             })
             expect(panels).toEqual({ compact: true, left: true, aligned: true, full: true })
             const reader = reading.locator('.reader')
+            expect(await reader.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
             await reader.evaluate((el) => {
                 el.scrollTop = el.scrollHeight
             })

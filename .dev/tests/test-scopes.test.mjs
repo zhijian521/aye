@@ -400,7 +400,7 @@ test('feature-local files only select their own tests', () => {
         ['app/src/features/project-todos/use-today-tasks.ts', 'home-tasks'],
         ['app/src/features/notes/NotesPage.vue', 'notes'],
         ['app/src/features/notes/NotePasswordForm.vue', 'notes.editor'],
-        ['app/src/features/notes/note-prose.css', 'notes.editor'],
+        ['app/src/features/notes/MarkdownEditor.vue', 'notes.editor'],
         ['app/src/features/fantasy-assistant/characters/CharacterProfileCard.vue', 'fantasy.characters'],
         ['app/src/features/fantasy-assistant/characters/CharacterMetricReading.vue', 'fantasy.characters'],
         ['.dev/tests/reminders.spec.ts', 'reminders'],
@@ -605,8 +605,9 @@ test('workbench pages select their direct browser consumers', () => {
         ['app/src/features/agent/ChatSessionLinks.vue', ['agent.sidebar', 'shell']],
         ['app/src/features/agent/ProjectSessionLinks.vue', ['agent.sidebar', 'shell']],
         ['app/src/shared/chat/ChatComposer.vue', ['shared.chat']],
-        ['app/src/shared/markdown/MarkdownDocument.vue', ['agent', 'notes']],
-        ['app/src/shared/markdown/highlighting.ts', ['agent', 'notes']],
+        ['app/src/shared/markdown/MarkdownDocument.vue', ['agent', 'habits', 'notes']],
+        ['app/src/shared/markdown/markdown.css', ['agent', 'habits', 'notes']],
+        ['app/src/shared/markdown/highlighting.ts', ['agent', 'habits', 'notes']],
         ['app/src/features/agent/ProviderPanel.vue', ['agent.provider']],
         [
             'app/src/features/agent/provider-settings.ts',
@@ -1012,6 +1013,7 @@ test('direct scenario selection, consumers and the parent suite stay reachable',
     assert.deepEqual(selectChecks(['app/src/features/agent/ComposerChoices.vue'], ['shared.markdown']).web, [
         'agent',
         'agent.composer',
+        'habits',
         'notes',
     ])
 })

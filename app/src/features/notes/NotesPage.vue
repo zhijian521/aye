@@ -203,7 +203,6 @@ const actionTitleKeys = {
     restore: 'notes.restoreBackup',
 } as const
 const previewTooLarge = computed(() => reading.value && new TextEncoder().encode(body.value).length > maxBodyBytes)
-const taskLabels = computed(() => ({ done: t('notes.taskDone'), open: t('notes.taskOpen') }))
 const deleteDescription = computed(() => {
     if (!deleting.value) return ''
     const { item, permanent } = deleting.value
@@ -717,7 +716,6 @@ function askPermanentDelete(item: (typeof trash.value)[number]) {
                                     v-else-if="body.trim()"
                                     class="note-reading"
                                     :source="body"
-                                    :task-labels="taskLabels"
                                     :handle-links="!!openExternal"
                                     @open-link="openLink"
                                 />
@@ -978,7 +976,6 @@ function askPermanentDelete(item: (typeof trash.value)[number]) {
     </section>
 </template>
 
-<style src="./note-prose.css"></style>
 <style scoped>
 .notes-page {
     --directory-gap: 16px;

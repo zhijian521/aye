@@ -301,7 +301,6 @@ const rows = computed(() => {
     margin-block: var(--zj-space-xs);
     --md-padding: 0;
     --md-measure: 100%;
-    --md-text: var(--zj-text-body);
 }
 details {
     min-inline-size: 0;

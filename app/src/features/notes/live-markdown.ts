@@ -204,7 +204,7 @@ function decorations(state: EditorState, focused: boolean): DecorationSet {
                 const task = node.parent.getChild('Task')?.getChild('TaskMarker')
                 if (task && doc.lineAt(task.from).number === doc.lineAt(from).number) {
                     const checked = doc.sliceString(task.from + 1, task.to - 1) !== ' '
-                    const label = t(checked ? 'notes.taskDone' : 'notes.taskOpen')
+                    const label = t(checked ? 'markdown.taskDone' : 'markdown.taskOpen')
                     ranges.push(Decoration.replace({ widget: new TaskMarker(checked, label) }).range(from, task.to))
                 } else ranges.push(bullet.range(from, to))
             }

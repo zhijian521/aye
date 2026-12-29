@@ -3522,13 +3522,16 @@ test(
         await input.press('Enter')
         await expect(panel.getByRole('button', { name: '停止生成' })).toBeEnabled()
         const reply =
-            '## 示例\n\n~~~js\nconst value = 1\n~~~\n\n![示意图](https://invalid.example/a.png)\n\n<b>文字</b> [文档](https://docs.example/)\n\n- [x] 记录'
+            '## 示例\n\n~~~js\nconst value = 1\n~~~\n\n![示意图](https://invalid.example/a.png)\n\n<b>文字</b> [文档](https://docs.example/)\n\n- [x] 记录\n\n> **重点** 和 `[ ]`'
         await page.evaluate((text) => Reflect.get(window, 'chat').resolve(text), reply)
         await expect(panel.locator('.answer h2')).toHaveText('示例')
-        await expect(panel.locator('.answer li')).toHaveText('[x] 记录')
+        await expect(panel.locator('.answer li')).toHaveText('记录')
+        await expect(panel.locator('.answer').getByRole('img', { name: '已完成' })).toHaveCount(1)
+        await expect(panel.locator('.answer blockquote strong')).not.toHaveCSS('background-image', 'none')
+        await expect(panel.locator('.answer blockquote code')).toHaveText('[ ]')
         await expect(panel.locator('.answer h2')).toHaveCSS('font-size', '25px')
-        await expect(panel.locator('.answer p').first()).toHaveCSS('font-size', '18px')
-        await expect(panel.locator('.answer p').first()).toHaveCSS('line-height', '36px')
+        await expect(panel.locator('.answer p').first()).toHaveCSS('font-size', '19px')
+        await expect(panel.locator('.answer p').first()).toHaveCSS('line-height', '38px')
         await expect(panel.locator('.answer p').first()).toHaveCSS('font-family', /SimSun/)
         await expect(panel.locator('.answer pre')).toHaveCSS('font-family', /Consolas.*Zhijian Rounded SC/)
         await expect(panel.locator('.answer img,.answer b')).toHaveCount(0)
@@ -4172,6 +4175,7 @@ for (const theme of ['default', 'carbon']) {
             })
             await refresh()
             await expect(log.locator('strong')).toHaveText('数量计算')
+            await expect(log.locator('strong')).not.toHaveCSS('background-image', 'none')
             await expect(log.locator('.md-stream-end')).toBeVisible()
             tasks[0].nativeItems[3].status = 'completed'
             await panel.getByRole('button', { name: '查看差异' }).click()
@@ -4384,6 +4388,7 @@ test(
         tasks[0].steps = ['## 项目结构\n\n- **前端** 位于 `src/`\n- **服务端** 位于 `server/`']
         await refresh()
         await expect(panel.locator('.project-answer strong')).toHaveText(['前端', '服务端'])
+        await expect(panel.locator('.project-answer strong').first()).not.toHaveCSS('background-image', 'none')
         await expect(waiting).toHaveCount(0)
         await expect(panel.locator('.md-stream-end')).toHaveText('服务端 位于 server/')
         await expect(panel.getByRole('button', { name: '取消任务' })).toBeEnabled()

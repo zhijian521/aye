@@ -545,23 +545,13 @@ p {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
 }
-.answer.markdown-document {
-    --md-padding: 0;
-    --md-measure: 100%;
-    --md-text: var(--zj-text-body, 14px);
-    white-space: normal;
-}
-.chat-answer :deep(.md-content p) {
-    white-space: pre-line;
-}
 .turn + .turn {
     margin-block-start: 32px;
 }
 .answer {
-    white-space: pre-wrap;
+    --md-padding: 0;
+    --md-measure: 100%;
     user-select: text;
-    font-size: var(--zj-text-body);
-    color: var(--zj-ink);
 }
 .question {
     justify-self: end;

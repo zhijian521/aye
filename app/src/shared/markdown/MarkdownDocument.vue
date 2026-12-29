@@ -44,7 +44,7 @@ const rendered = computed(() =>
         imageLabel: (description) =>
             description ? t('markdown.imageDescription', { description }) : t('markdown.imagePlaceholder'),
         tableLabel: t('markdown.table'),
-        taskLabels: props.taskLabels,
+        taskLabels: props.taskLabels ?? { done: t('markdown.taskDone'), open: t('markdown.taskOpen') },
         code: {
             plainText: t('markdown.plainText'),
             copy: t('markdown.copyCode'),

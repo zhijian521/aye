@@ -214,8 +214,6 @@
     "notes.syncNow": "Sync notes now",
     "notes.syncSignIn": "Sign in again to view cloud content.",
     "notes.targetFolder": "Destination folder",
-    "notes.taskDone": "Completed",
-    "notes.taskOpen": "Not completed",
     "notes.timedHint": "Locks {count} minutes after unlocking, even while editing.",
     "notes.tooManyAttempts": "Too many attempts. Try again later.",
     "notes.tooManyItems": "The directory can hold up to 240 folders and documents, including the trash.",

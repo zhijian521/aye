@@ -39,6 +39,8 @@
     "markdown.imagePlaceholder": "[图片]",
     "markdown.plainText": "纯文本",
     "markdown.table": "表格内容",
+    "markdown.taskDone": "已完成",
+    "markdown.taskOpen": "未完成",
     "datePicker.apply": "确定",
     "datePicker.choose": "选择{label}",
     "datePicker.fraction": "小数秒",

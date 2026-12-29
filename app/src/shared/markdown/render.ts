@@ -19,7 +19,8 @@ function renderOptions(env: Env | undefined) {
     return (env as RenderEnvironment | undefined)?.markdownOptions
 }
 
-const parser = new MarkdownIt({ html: false, linkify: false, breaks: false })
+// 阅读时保留编辑器和流式回复中的单换行，避免用 pre-line 重复显示 Markdown 硬换行。
+const parser = new MarkdownIt({ html: false, linkify: false, breaks: true })
 const escape = parser.utils.escapeHtml
 
 parser.validateLink = (url) => {

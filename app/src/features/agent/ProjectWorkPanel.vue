@@ -690,7 +690,6 @@ watch(
     min-inline-size: 0;
     --md-padding: 0;
     --md-measure: 100%;
-    --md-text: var(--zj-text-body, 14px);
 }
 .work-actions {
     display: flex;

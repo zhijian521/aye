@@ -21,7 +21,7 @@
 
 - 从「打开原文」进入笔记后直接返回习惯计划，恢复刚才的计划。仅在当前工作区临时保留计划 ID，不保留日历预览日期。计划已删除时回到列表首项。
 - 从「新建计划」填写目标与排期，可选择主笔记和按星期的章节。也可以在普通笔记的右键菜单选择「创建习惯计划」。选择「编辑计划」修改排期与活动，勾选「归档计划」后从切换栏选择归档计划，取消勾选即可恢复。
-- [计划编辑](../../app/src/features/project-todos/habits/PlanEditor.vue)与[章节阅读](../../app/src/features/project-todos/habits/PlanReading.vue)复用笔记的 Markdown 大纲。章节标识根据同名序号和标题计算。按日期和星期判断[排期](../../app/src/features/project-todos/habits/habit-plan.ts)。
+- [计划编辑](../../app/src/features/project-todos/habits/PlanEditor.vue)与[章节阅读](../../app/src/features/project-todos/habits/PlanReading.vue)复用笔记的 Markdown 大纲。关联笔记使用[共享阅读组件](../../app/src/shared/markdown/MarkdownDocument.vue)，正文跟随笔记文档的字号、行距和主题。章节标识根据同名序号和标题计算。按日期和星期判断[排期](../../app/src/features/project-todos/habits/habit-plan.ts)。
 - 目标、计划和打卡沿用原空间与修订号。单批不超过 256 项，按 UTF-8 字节数拆分以符合服务端 256 KiB 上限。客户端、备份和服务端均要求完整的计划配置，不自动转换无排期的旧数据。
 - 回归覆盖八周分桶、全文滚动、感想重载、从笔记建计划、自动建笔记、活动记录、同日去重、周目标、日历预览、归档与恢复。日历未来日期只预览，打卡、撤销和分钟调整写入本机习惯。
 

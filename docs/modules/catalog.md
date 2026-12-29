@@ -214,7 +214,7 @@
 ## notes.editor · 笔记编辑与预览
 
 - [docs/modules/notes.md#编辑和恢复](notes.md#编辑和恢复)
-- 入口 · [app/src/features/notes/MarkdownEditor.vue](../../app/src/features/notes/MarkdownEditor.vue) · [app/src/features/notes/note-prose.css](../../app/src/features/notes/note-prose.css) · [app/src/features/notes/NotePasswordForm.vue](../../app/src/features/notes/NotePasswordForm.vue) · [app/src/shared/PinField.vue](../../app/src/shared/PinField.vue) · [app/src/features/notes/use-note-editor.ts](../../app/src/features/notes/use-note-editor.ts) · [app/src/features/notes/live-markdown.ts](../../app/src/features/notes/live-markdown.ts) · [app/src/features/notes/editor-phrases.ts](../../app/src/features/notes/editor-phrases.ts)
+- 入口 · [app/src/features/notes/MarkdownEditor.vue](../../app/src/features/notes/MarkdownEditor.vue) · [app/src/features/notes/NotePasswordForm.vue](../../app/src/features/notes/NotePasswordForm.vue) · [app/src/shared/PinField.vue](../../app/src/shared/PinField.vue) · [app/src/features/notes/use-note-editor.ts](../../app/src/features/notes/use-note-editor.ts) · [app/src/features/notes/live-markdown.ts](../../app/src/features/notes/live-markdown.ts) · [app/src/features/notes/editor-phrases.ts](../../app/src/features/notes/editor-phrases.ts)
 - 快测 · `@notes.editor`
 - 指定模块验证 · `web:notes.editor`
 - 验证编辑、阅读和源码模式，检查正文排版、切页保存与恢复。
@@ -740,12 +740,12 @@
 
 ## shared.markdown · 共享 Markdown
 
-- [docs/standards/architecture.md](../standards/architecture.md) · [docs/modules/notes.md#编辑和恢复](notes.md#编辑和恢复) · [docs/modules/agent.md#对话与历史](agent.md#对话与历史)
+- [docs/standards/architecture.md](../standards/architecture.md) · [docs/modules/notes.md#编辑和恢复](notes.md#编辑和恢复) · [docs/modules/habits.md](habits.md) · [docs/modules/agent.md#对话与历史](agent.md#对话与历史)
 - 入口 · [app/src/shared/markdown/](../../app/src/shared/markdown)
 - 快测 · `@shared.markdown`
-- 指定模块验证 · `web:agent`、`web:notes`
-- 关联模块 · agent、notes
-- 检查笔记预览和对话渲染、复制与链接处理。
+- 指定模块验证 · `web:agent`、`web:habits`、`web:notes`
+- 关联模块 · agent、habits、notes
+- 核对笔记、习惯计划与 Agent 回复的排版、复制与链接处理。
 
 ## ui.components · 独立组件包
 

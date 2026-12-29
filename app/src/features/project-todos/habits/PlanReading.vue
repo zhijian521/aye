@@ -65,6 +65,7 @@ watch([() => props.date, () => props.planId], position, { flush: 'post' })
 </template>
 <style scoped>
 .reader {
+    --md-padding: 0;
     overflow-wrap: anywhere;
     position: relative;
     flex: 1;

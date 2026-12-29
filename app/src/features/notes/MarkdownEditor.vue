@@ -55,7 +55,7 @@ const extensions = [
         '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--md-ink)' },
         '.cm-selectionBackground': { backgroundColor: 'color-mix(in srgb, var(--md-ink) 14%, var(--zj-surface))' },
         '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': {
-            backgroundColor: 'var(--note-selection)',
+            backgroundColor: 'var(--md-selection)',
         },
         '.cm-gutters': { border: 'none', background: 'var(--md-surface)', color: 'var(--md-muted)' },
         '.cm-activeLine': { background: 'var(--md-surface)' },
@@ -160,7 +160,7 @@ defineExpose({ focus: () => editor?.focus(), jump })
     padding-inline: 12px;
     font-family: var(--md-mono);
 }
-.markdown-editor :deep(.cm-line) {
+.markdown-editor :deep(:where(.cm-line)) {
     padding-inline: 0;
 }
 .markdown-editor:not(.is-source)
@@ -170,7 +170,7 @@ defineExpose({ focus: () => editor?.focus(), jump })
 .markdown-editor :deep(.cm-markdown-code) {
     padding-inline: 16px;
     border-inline: 1px solid var(--md-rule);
-    background: var(--note-code);
+    background: var(--md-code-surface);
     font: 400 var(--md-code-size) / var(--md-code-leading) var(--md-mono);
 }
 .markdown-editor :deep(.cm-markdown-code:is(.md-plain-text, .cm-markdown-fence)) {
@@ -186,7 +186,7 @@ defineExpose({ focus: () => editor?.focus(), jump })
     border-start-end-radius: var(--md-radius);
 }
 .markdown-editor :deep(.cm-markdown-fence.cm-markdown-code-start) {
-    background: var(--note-tint);
+    background: var(--md-tint);
     border-block-end: 1px solid var(--md-rule);
     padding-block: 6px;
 }

@@ -39,6 +39,8 @@
     "markdown.imagePlaceholder": "[Image]",
     "markdown.plainText": "Plain text",
     "markdown.table": "Table content",
+    "markdown.taskDone": "Completed",
+    "markdown.taskOpen": "Not completed",
     "datePicker.apply": "Apply",
     "datePicker.choose": "Choose {label}",
     "datePicker.fraction": "Fractional seconds",

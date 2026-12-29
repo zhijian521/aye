@@ -98,7 +98,7 @@ export const moduleCatalog = [
     level: 4, files: ['habit-contract'], checks: ['web:habits'], consumers: ['account.sync'],
   }),
   notes('notes', '笔记', [''], '目录与标题联测首页，协议联测服务端。', { files: ['notes'], consumers: ['home-notes'] }),
-  notes('notes.editor', '笔记编辑与预览', ['MarkdownEditor.vue', 'note-prose.css', 'NotePasswordForm.vue', '/app/src/shared/PinField.vue', 'use-note-editor.ts', 'live-markdown.ts', 'editor-phrases.ts'], '验证编辑、阅读和源码模式，检查正文排版、切页保存与恢复。'),
+  notes('notes.editor', '笔记编辑与预览', ['MarkdownEditor.vue', 'NotePasswordForm.vue', '/app/src/shared/PinField.vue', 'use-note-editor.ts', 'live-markdown.ts', 'editor-phrases.ts'], '验证编辑、阅读和源码模式，检查正文排版、切页保存与恢复。'),
   notes('notes.tree', '文档树与路径', ['NotesLibrary.vue', 'NotesBreadcrumb.vue', 'NotesOutline.vue'], '检查目录移动、深层路径与选中项。', { files: ['note-catalog'] }),
   notes('notes.sync', '笔记存储与同步', ['NotesSyncDialog.vue', 'note-encryption.ts', 'note-protection.ts', 'notes-storage.ts', 'note-tools.ts', 'notes-sync.ts', 'notes-data.ts'], '确认多窗口覆盖保护、断网重试与退出登录。', {
     docs: ['docs/standards/local-first.md'], level: 4, consumers: ['home-notes', 'account.sync', 'account.service'], checks: ['web:notes', 'web:home-notes'],
@@ -209,8 +209,8 @@ export const moduleCatalog = [
   core('shared.chat', '共享对话输入', ['shared/chat/ChatComposer.vue', 'shared/chat/'], '覆盖实际输入、发送和停止，以及各模式插槽。', {
     docs: ['docs/modules/agent.md'], consumers: ['agent.chat', 'agent.project', 'agent.assistant'], tags: ['agent.composer', 'agent.chat', 'agent.project'], level: 3,
   }),
-  core('shared.markdown', '共享 Markdown', ['shared/markdown/'], '检查笔记预览和对话渲染、复制与链接处理。', {
-    docs: ['docs/modules/notes.md', 'docs/modules/agent.md'], consumers: ['agent', 'notes'], checks: ['web:agent', 'web:notes'],
+  core('shared.markdown', '共享 Markdown', ['shared/markdown/'], '核对笔记、习惯计划与 Agent 回复的排版、复制与链接处理。', {
+    docs: ['docs/modules/notes.md', 'docs/modules/habits.md', 'docs/modules/agent.md'], consumers: ['agent', 'habits', 'notes'], checks: ['web:agent', 'web:habits', 'web:notes'],
   }),
   area('app/src/ui/', 'docs/design-system.md')('ui.components', '独立组件包', ['', '/app/src/lib.ts'], '检查示例、包导出、消费端类型和生产页面。', {
     tags: ['components'], consumers: ['shell', 'components', 'admin.overview'], checks: ['web:full'],
@@ -277,7 +277,7 @@ const sections = {
   'core.sync': ['docs/standards/local-first.md#退出登录与空间切换'],
   'core.notification': ['docs/design-system.md#浮层通知'],
   'shared.chat': ['docs/modules/agent.md#侧栏与输入'],
-  'shared.markdown': ['docs/modules/notes.md#编辑和恢复', 'docs/modules/agent.md#对话与历史'],
+  'shared.markdown': ['docs/modules/notes.md#编辑和恢复', 'docs/modules/habits.md', 'docs/modules/agent.md#对话与历史'],
   'ui.components': ['docs/design-system.md#vue-组件库'],
   'desktop.tauri': ['docs/standards/development.md#windows-构建与冒烟'],
 }

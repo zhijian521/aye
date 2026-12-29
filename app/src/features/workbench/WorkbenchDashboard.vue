@@ -40,6 +40,8 @@ const props = defineProps<{
     shortcutSettings: HomeShortcutSettings
     displayName?: string
     launcher: HomeLauncher
+    simple: boolean
+    pinned: readonly string[]
     recent: readonly NotesEntry[]
     excerpts: readonly (NoteExcerpt | undefined)[]
     now: Date
@@ -68,6 +70,8 @@ const props = defineProps<{
     openExternal?: (url: string) => Promise<void>
 }>()
 const emit = defineEmits<{
+    toggleMode: []
+    togglePin: [id: string]
     navigate: [page: string]
     openTodos: [entry: 'today' | 'capture']
     openNote: [id?: string]
@@ -181,6 +185,7 @@ const canCaptureTask = computed(
 const todayFormat = computed(
     () => new Intl.DateTimeFormat(activeLocale.value, { month: 'long', day: 'numeric', weekday: 'long' }),
 )
+const modeLabel = computed(() => (props.simple ? t('home.detailedMode') : t('home.simpleMode')))
 const todayLabel = computed(() => todayFormat.value.format(props.now))
 const greeting = computed(() => {
     const hour = props.now.getHours()
@@ -261,7 +266,16 @@ watch(shortcutSettings.scope, () => {
 
 <template>
     <div class="workbench-dashboard">
-        <section class="search-hero" :aria-label="t('home.searchRegion')">
+        <IconButton
+            class="home-view-toggle"
+            size="sm"
+            :icon="simple ? ZhijianIcons.DashboardIcon : ZhijianIcons.CollapseIcon"
+            :label="modeLabel"
+            :title="modeLabel"
+            :aria-expanded="!simple"
+            @click="emit('toggleMode')"
+        />
+        <section class="search-hero" :class="{ 'is-simple': simple }" :aria-label="t('home.searchRegion')">
             <h1 class="brand-title">Aye</h1>
             <p class="daily-line" :title="dailyLine">
                 <span>{{ greeting }}</span><span>{{ todayLabel }}</span>
@@ -287,7 +301,7 @@ watch(shortcutSettings.scope, () => {
             <InlineNotice v-if="linkError" tone="warning" role="status">{{ linkError }}</InlineNotice>
         </section>
 
-        <div class="dashboard-grid">
+        <div v-if="!simple" class="dashboard-grid">
             <SurfacePanel as="section" class="dashboard-card todo-card" aria-labelledby="todo-title">
                 <header class="card-heading">
                     <span
@@ -394,7 +408,10 @@ watch(shortcutSettings.scope, () => {
                 </InlineNotice>
                 <RecentNotes
                     v-else-if="recent.length"
+                    :key="session"
+                    :pinned="pinned"
                     :recent="recent"
+                    @toggle-pin="emit('togglePin', $event)"
                     :excerpts="excerpts"
                     @open-note="emit('openNote', $event)"
                 />

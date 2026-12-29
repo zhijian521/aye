@@ -49,7 +49,7 @@ import TodoEditorDialog from '../features/project-todos/TodoEditorDialog.vue'
 import WorkbenchDashboard from '../features/workbench/WorkbenchDashboard.vue'
 import { useHomeShortcuts } from '../features/workbench/home-shortcuts'
 import { createQuickDraft } from '../features/workbench/useQuickComposer'
-import { useRecentNotes, type HomeLauncher, type HomeTask } from '../features/workbench/home'
+import { useHomeView, useRecentNotes, type HomeLauncher, type HomeTask } from '../features/workbench/home'
 import { useTodayTasks } from '../features/project-todos/use-today-tasks'
 import { useBookmarks } from '../features/workbench/use-bookmarks'
 import { createBookmarkIconLoader } from '../features/workbench/bookmark-icons'
@@ -776,8 +776,13 @@ export function createWorkspacePages({
         if (homeActive.value) dashboard.value?.focus()
         else quickOpen.value = !quickOpen.value
     }
-    const homeTasks = useTodayTasks(projectSync, homeActive)
     const workspace = projectSync.workspace
+    const homeView = useHomeView(
+        homeActive,
+        computed(() => (workspace ? workspace.current.value?.id : (account.workspaceOwner.value ?? 'guest'))),
+        () => projectSync.messages.show(t('home.preferenceSaveFailed'), { tone: 'warning' }),
+    )
+    const homeTasks = useTodayTasks(projectSync, homeActive)
     const bookmarkSession = computed(() => moduleSession(workspace, projectSync.session.value, 'bookmarks'))
     const shortcutSettings = useHomeShortcuts(workspace, account.workspaceOwner, bookmarkSession, account.homeShortcuts)
     const launcher = computed<HomeLauncher>(() => ({
@@ -863,7 +868,12 @@ export function createWorkspacePages({
         account.bookmarks,
         workspace,
     )
+    function openHomeCards() {
+        homeView.revealCards()
+        navigate('home', homeItem.id)
+    }
     const workbenchSync = computed(() => ({
+        review: openHomeCards,
         session: bookmarkSession.value?.session,
         syncing: bookmarks.syncing.value || shortcutSettings.syncing.value,
         error: bookmarks.error.value || shortcutSettings.syncError.value,
@@ -975,7 +985,7 @@ export function createWorkspacePages({
             bookmarks,
             openNote,
             openTask: (target) => launcher.value.openTask(target),
-            openBookmarks: () => navigate('home', homeItem.id),
+            openBookmarks: openHomeCards,
         })
         watch(
             [workspace.current, projectSync.session],
@@ -988,7 +998,8 @@ export function createWorkspacePages({
     }
     const homeNotes = useRecentNotes(
         recentNotes,
-        homeActive,
+        computed(() => homeActive.value && !homeView.simple.value),
+        homeView.pinned,
         computed(() => [account.sessionId.value, account.serviceOrigin.value, workspace?.current.value?.lease]),
         readNoteExcerpts,
     )
@@ -1000,14 +1011,28 @@ export function createWorkspacePages({
         draft: quickDraft,
     }))
     // 首页「新增笔记」：在根目录新建一篇空白文档并打开。
+    let creatingHomeNote = false
     async function openNewNote() {
-        if (!notesWorkspace) return
+        if (creatingHomeNote) return
         const session = account.sessionId.value
         const space = workspace?.current.value
-        const entry = await notesWorkspace.create('document', '', null, '', false)
-        if (session !== account.sessionId.value || space !== workspace?.current.value) return
-        navigate('home', notesItem.id)
-        notesWorkspace.show(entry)
+        const current = () =>
+            homeActive.value && session === account.sessionId.value && space === workspace?.current.value
+        creatingHomeNote = true
+        try {
+            if (notesWorkspace.loading.value || notesWorkspace.error.value) await notesWorkspace.refresh()
+            if (!current()) return
+            if (notesWorkspace.error.value) throw new Error(notesWorkspace.error.value)
+            const entry = await notesWorkspace.createBlankDocument(null, false)
+            if (current()) openNote(entry.id)
+        } catch (cause) {
+            if (current())
+                projectSync.messages.show(cause instanceof Error ? cause.message : t('notes.notSaved'), {
+                    tone: 'warning',
+                })
+        } finally {
+            creatingHomeNote = false
+        }
     }
     function openNote(id?: string) {
         const entry = id ? notesWorkspace.byId.value.get(id) : undefined
@@ -1213,6 +1238,10 @@ export function createWorkspacePages({
                     WorkbenchDashboard,
                     {
                         ref: dashboard,
+                        simple: homeView.simple.value,
+                        onToggleMode: homeView.toggleMode,
+                        pinned: homeView.pinned.value,
+                        onTogglePin: (id: string) => homeView.togglePin(id, homeNotes.recent.value),
                         key: workspace?.current.value?.lease,
                         // 常用入口是操作而不是页面：工作台的页面在侧栏都能一步到达。
                         destinations: [

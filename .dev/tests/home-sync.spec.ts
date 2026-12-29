@@ -262,6 +262,10 @@ test(
             .poll(() => objects.get('alice/notes')?.data, { timeout: 10000 })
             .toMatchObject({ bodies: { [note.hash]: markdown } })
         await expect(recent).toBeVisible()
+        await recent.press('Shift+F10')
+        await page.getByRole('menuitem', { name: '置顶', exact: true }).press('Enter')
+        const pin = recent.getByRole('img', { name: '已置顶' })
+        await expect(pin).toBeVisible()
         await signOut('alice')
         const offline = calls.length
         await expect(item).toBeVisible()
@@ -279,6 +283,7 @@ test(
         await expect(item).toBeVisible()
         await expect(link('退出后新增')).toBeVisible()
         await expect(shortcuts).toHaveText(['新增文档', '新增待办', '新增闹钟'])
+        await expect(pin).toBeVisible()
         await recent.press('Enter')
         await expect(page.getByLabel('Markdown 正文')).toContainText(markdown)
         const resume = page.getByRole('button', { name: '继续编辑', exact: true })
@@ -306,11 +311,28 @@ test(
         expect(calls.slice(offline)).not.toContain('updateHomeShortcuts')
         await signIn(page, 'alice')
         await expect.poll(() => revision).toBe(2)
+        await expect(pin).toBeVisible()
         expect(markdown).toBe(changed)
         await expect.poll(() => remote.map((item) => item.title)).toEqual(['同步书签', '退出后新增'])
         await expect
             .poll(() => remoteShortcuts)
             .toEqual({ revision: 2, ids: ['action-note', 'action-task', 'action-alarm'] })
+
+        // 另一台设备修改了偏好。从同步设置处理冲突时，只为本次访问展开首页卡片。
+        remoteShortcuts = { revision: 3, ids: ['action-note'] }
+        await home(page).getByRole('button', { name: '修改快捷入口' }).press('Enter')
+        await shortcutEditor.getByRole('checkbox', { name: '新增闹钟' }).press('Space')
+        await shortcutEditor.getByRole('button', { name: '保存', exact: true }).press('Enter')
+        await expect(home(page).getByRole('button', { name: '保留本机偏好' })).toBeVisible()
+        await home(page).getByRole('button', { name: '简洁模式' }).press('Enter')
+        await page.getByRole('button', { name: '我的账号：alice' }).press('Enter')
+        await settings.getByRole('button', { name: '前往工作台处理' }).press('Enter')
+        await home(page).getByRole('button', { name: '保留本机偏好' }).press('Enter')
+        await expect.poll(() => remoteShortcuts).toEqual({ revision: 4, ids: ['action-note', 'action-task'] })
+        await navigation(page).getByRole('button', { name: '日历', exact: true }).press('Enter')
+        await navigation(page).getByRole('button', { name: '首页', exact: true }).press('Enter')
+        await expect(shortcuts).toHaveCount(0)
+        await home(page).getByRole('button', { name: '详细模式' }).press('Enter')
         await signOut('alice')
         await expect(link('退出后新增')).toBeVisible()
         delayStats = true

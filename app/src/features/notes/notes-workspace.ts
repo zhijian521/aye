@@ -316,6 +316,13 @@ export function createNotesWorkspace(
         return result
     }
 
+    function createBlankDocument(parentId: string | null, navigate = true) {
+        const titles = new Set(live.value.filter((item) => item.parentId === parentId).map((item) => item.title))
+        let title = t('notes.untitled')
+        for (let index = 2; titles.has(title); index++) title = t('notes.untitledNumber', { number: index })
+        return create('document', title, parentId, '', navigate)
+    }
+
     async function create(
         kind: 'folder' | 'document',
         title: string,
@@ -433,6 +440,7 @@ export function createNotesWorkspace(
         byId,
         sync,
         create,
+        createBlankDocument,
         change,
         restore,
         removeForever,

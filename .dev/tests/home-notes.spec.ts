@@ -57,6 +57,102 @@ async function openHomeWithNotes(page: Page) {
 }
 
 test(
+    'home creates numbered blank documents and keeps the first pinned after the second is created',
+    { tag: ['@home', '@home-notes', '@notes', '@home.shortcuts'] },
+    async ({ page }) => {
+        await useDesktopShell(page)
+        await page.goto('/')
+        const shortcut = home(page).getByRole('button', { name: '新增文档', exact: true })
+        const notes = home(page).locator('.recent-list .item-label')
+        for (const title of ['无标题', '无标题 2']) {
+            await shortcut.click()
+            await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
+            await navigation(page).getByRole('button', { name: '首页', exact: true }).click()
+            if (title === '无标题') {
+                await notes.first().click({ button: 'right' })
+                await page.getByRole('menuitem', { name: '置顶', exact: true }).click()
+            }
+        }
+        await expect(notes).toHaveText(['无标题', '无标题 2'])
+    },
+)
+
+test(
+    'home pins notes ahead of recent edits and restores keyboard focus on unpin',
+    { tag: ['@home', '@home-notes', '@home-notes.display'] },
+    async ({ page }, info) => {
+        const { list, buttons, notes, write } = await openHomeWithNotes(page)
+        const titles = list.locator('.item-label')
+        const pinned = list.getByRole('img', { name: '已置顶' })
+        const pin = page.getByRole('menuitem', { name: '置顶', exact: true })
+        const unpin = page.getByRole('menuitem', { name: '取消置顶' })
+        await page.setViewportSize(minimumViewport)
+        await buttons.last().click({ button: 'right' })
+        await expect(pin).toBeFocused()
+        await pin.click()
+        await expect(buttons.first()).toBeFocused()
+        await expect(buttons.first()).toBeInViewport({ ratio: 0.99 })
+        await expect(buttons.first()).toContainText(notes[5].text)
+        await buttons.nth(2).press('Shift+F10')
+        await pin.press('Enter')
+        await expect(pinned).toHaveCount(2)
+        await expect(titles).toHaveText([1, 5, 0, 2, 3, 4].map((i) => notes[i].entry.title))
+        await buttons.first().press('Shift+F10')
+        await expect(unpin).toBeFocused()
+        await page.screenshot({ path: info.outputPath('home-pinned-menu.png') })
+        await page.keyboard.press('Escape')
+        await expect(buttons.first()).toBeFocused()
+        await home(page).getByRole('button', { name: '简洁模式' }).click()
+        const search = home(page).getByRole('searchbox')
+        await search.fill('笔记')
+        const matches = home(page).getByRole('listbox')
+        await expect(matches).toBeInViewport({ ratio: 1 })
+        await expect(matches.getByRole('option', { name: /笔记文档/ }).first()).toContainText(notes[0].entry.title)
+        await search.press('Escape')
+        await home(page).getByRole('button', { name: '详细模式' }).click()
+        await expect(pinned).toHaveCount(2)
+        notes[6].entry.updatedAt = notes[0].entry.updatedAt + 1
+        await write(2)
+        await page.reload()
+        await expect(titles).toHaveText([1, 5, 6, 0, 2, 3].map((i) => notes[i].entry.title))
+        await expect(buttons.nth(1)).toContainText(notes[5].text)
+        await buttons.nth(1).press('Shift+F10')
+        await unpin.press('Enter')
+        await expect(buttons.first()).toBeFocused()
+        await expect(titles).toHaveText([1, 6, 0, 2, 3, 4].map((i) => notes[i].entry.title))
+        notes.splice(1, 1)
+        await write(3)
+        await page.reload()
+        await expect(buttons.first()).toContainText(notes[5].text)
+        await expect(buttons).toHaveCount(6)
+        await expect(pinned).toHaveCount(0)
+    },
+)
+
+test(
+    'home keeps pins and view usable when local preferences cannot be saved',
+    { tag: ['@home', '@home-notes', '@home-notes.display'] },
+    async ({ page }) => {
+        const { buttons, notes } = await openHomeWithNotes(page)
+        await page.evaluate(() => {
+            const save = Storage.prototype.setItem
+            Storage.prototype.setItem = function (key, value) {
+                if (key.startsWith('aye.home.')) throw new DOMException('quota', 'QuotaExceededError')
+                save.call(this, key, value)
+            }
+        })
+        await buttons.nth(1).press('Shift+F10')
+        await page.getByRole('menuitem', { name: '置顶', exact: true }).press('Enter')
+        await expect(page.locator('.message-text')).toHaveText('工作台偏好未能保存到本机。')
+        await expect(buttons.first()).toContainText(notes[1].text)
+        await home(page).getByRole('button', { name: '简洁模式' }).press('Enter')
+        await expect(buttons).toHaveCount(0)
+        await home(page).getByRole('button', { name: '详细模式' }).press('Enter')
+        await expect(buttons.first()).toContainText(notes[1].text)
+    },
+)
+
+test(
     'home shows the six most recent notes in three rows with keyboard and wheel access',
     { tag: ['@home', '@home-notes', '@home-notes.display'] },
     async ({ page }, info) => {

@@ -7,6 +7,68 @@ import { useDesktopShell } from './fixtures/workbench'
 import type { ProjectBoard, ProjectTask } from '../../app/src/contracts/project-todos'
 
 test(
+    'home view toggle keeps the composer and remembers the simple layout',
+    { tag: ['@home', '@home.composer'] },
+    async ({ page }, info) => {
+        await useDesktopShell(page)
+        await page.goto('/')
+        const dashboard = home(page)
+        const toggle = dashboard.locator('.home-view-toggle')
+        const daily = dashboard.locator('.daily-line')
+        const cards = dashboard.locator('.dashboard-card')
+        const input = dashboard.getByRole('searchbox')
+        await expect(cards).toHaveCount(4)
+        await expect(toggle).toHaveAccessibleName('简洁模式')
+        await expect(toggle).toHaveText('')
+        await expect(toggle.locator('svg')).toBeVisible()
+        await expect(daily).toBeVisible()
+        const greeting = await daily.locator(':scope > span').allTextContents()
+        await input.fill('保留我的草稿')
+        const original = await input.elementHandle()
+        await toggle.click()
+        await expect(toggle).toHaveAccessibleName('详细模式')
+        await expect(toggle).toBeFocused()
+        await expect(toggle).toHaveText('')
+        await expect(toggle.locator('svg')).toBeVisible()
+        await expect(daily).toBeVisible()
+        await expect(daily.locator(':scope > span')).toHaveText(greeting)
+        await expect(cards).toHaveCount(0)
+        await expect(dashboard.getByRole('heading', { name: 'Aye' })).toBeVisible()
+        await page.keyboard.press('F1')
+        await expect(input).toBeFocused()
+        await expect(input).toHaveValue('保留我的草稿')
+        await toggle.press('Space')
+        await expect(cards).toHaveCount(4)
+        await expect(input).toHaveValue('保留我的草稿')
+        expect(await original.evaluate((node) => node.isConnected)).toBe(true)
+        await toggle.press('Enter')
+        for (const theme of ['stone', 'carbon']) {
+            await page.evaluate((value) => localStorage.setItem('aye.settings.theme', value), theme)
+            await page.reload()
+            await expect(toggle).toHaveAccessibleName('详细模式')
+            await expect(cards).toHaveCount(0)
+            for (const size of [standardViewport, minimumViewport]) {
+                await page.setViewportSize(size)
+                for (const mode of ['simple', 'detailed']) {
+                    await expect(toggle).toBeInViewport({ ratio: 1 })
+                    await expect(daily).toBeInViewport({ ratio: 1 })
+                    await expect(input).toBeInViewport({ ratio: 1 })
+                    const bounds = (await toggle.boundingBox())!
+                    const title = (await dashboard.locator('.brand-title').boundingBox())!
+                    expect(bounds.x).toBeGreaterThan(title.x + title.width)
+                    await page.mouse.move(0, 0)
+                    await page.screenshot({ path: info.outputPath(`home-${mode}-${theme}-${size.width}.png`) })
+                    await toggle.click()
+                }
+            }
+        }
+        await toggle.press('Enter')
+        await page.reload()
+        await expect(cards).toHaveCount(4)
+    },
+)
+
+test(
     'F1 focuses Home or toggles a desktop dialog without disturbing the page',
     {
         tag: ['@home', '@home.composer', '@shell'],

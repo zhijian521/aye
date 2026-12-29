@@ -29,7 +29,7 @@
 - 快测 · [.dev/tests/workbench-home.spec.ts](../../.dev/tests/workbench-home.spec.ts) · `@home`
 - 指定模块验证 · `web:home`、`web:home-tasks`、`web:home-notes`、`web:bookmarks`、`web:shell`
 - 关联模块 · home-tasks、home-notes、bookmarks、shell
-- 卡片布局联测各分区与导航。
+- 检查简洁和详细模式切换、草稿保留与卡片布局，联测各分区与导航。
 
 ## home.composer · 首页与 F1 快速输入
 
@@ -73,7 +73,7 @@
 - 入口 · [app/src/features/workbench/NoteCover.vue](../../app/src/features/workbench/NoteCover.vue) · [app/src/features/workbench/RecentNotes.vue](../../app/src/features/workbench/RecentNotes.vue)
 - 快测 · `@home-notes.display`
 - 指定模块验证 · `web:home-notes.display`
-- 检查封面、加密提示、摘要、键盘与宽窄窗主题。
+- 检查置顶菜单、排序、封面、加密提示、摘要、键盘与宽窄窗主题。
 
 ## home-notes · 最近笔记
 

@@ -276,16 +276,9 @@ async function perform(run: () => Promise<void>, inDialog = false) {
     }
 }
 
-function untitled() {
-    const titles = new Set(folderChildren.value.map((item) => item.title))
-    let title = t('notes.untitled')
-    for (let index = 2; titles.has(title); index++) title = t('notes.untitledNumber', { number: index })
-    return title
-}
-
 async function createDocument() {
     if (documentReady.value && !(await save())) return
-    await props.workspace.create('document', untitled(), destination.value)
+    await props.workspace.createBlankDocument(destination.value)
     reading.value = false
     wantsFocus.value = true
 }

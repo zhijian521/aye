@@ -38,7 +38,7 @@ export const moduleCatalog = [
     files: ['reminders', 'reminder-schedule'], level: 3, consumers: ['home-tasks', 'calendar', 'todos.editor', 'habits', 'fantasy.alarm', 'settings.pet', 'account.sync'],
     checks: ['web:reminders', 'web:fantasy.alarm', 'web:home-tasks', 'web:calendar', 'web:habits', 'web:todos.editor', 'web:settings.pet', 'web:account.sync'],
   }),
-  home('home', '首页', ['', 'dashboard-list.css'], '卡片布局联测各分区与导航。', {
+  home('home', '首页', ['', 'dashboard-list.css'], '检查简洁和详细模式切换、草稿保留与卡片布局，联测各分区与导航。', {
     files: ['workbench-home'], consumers: ['home-tasks', 'home-notes', 'bookmarks', 'shell'],
     checks: ['web:home', 'web:home-tasks', 'web:home-notes', 'web:bookmarks', 'web:shell'],
   }),
@@ -54,7 +54,7 @@ export const moduleCatalog = [
   home('home-tasks', '今日待办', ['/app/src/features/project-todos/use-today-tasks.ts'], '改期或完成规则联测待办日程和日历。', {
     parent: 'home', docs: ['docs/modules/todos.md'], consumers: ['todos', 'calendar'],
   }),
-  home('home-notes.display', '最近笔记展示', ['NoteCover.vue', 'RecentNotes.vue'], '检查封面、加密提示、摘要、键盘与宽窄窗主题。'),
+  home('home-notes.display', '最近笔记展示', ['NoteCover.vue', 'RecentNotes.vue'], '检查置顶菜单、排序、封面、加密提示、摘要、键盘与宽窄窗主题。'),
   home('home-notes', '最近笔记', ['/app/src/features/notes/notes-workspace.ts'], '目录与同步状态共用，联测笔记。', {
     parent: 'home', files: ['home-notes'], docs: ['docs/modules/notes.md'], consumers: ['notes'], checks: ['web:home-notes', 'web:notes'],
   }),

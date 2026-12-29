@@ -268,7 +268,7 @@ const {
                                       conflictMessage: workbenchSync.value.conflict,
                                       time: workbenchSync.value.lastSynced,
                                       syncing: workbenchSync.value.syncing,
-                                      review: workbenchSync.value.conflict ? () => navigate('home', 'home') : undefined,
+                                      review: workbenchSync.value.conflict ? workbenchSync.value.review : undefined,
                                       reviewLabel: t('home.shortcutReview'),
                                       reviewDialog: false,
                                       retry: workbenchSync.value.retry,

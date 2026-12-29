@@ -1,4 +1,5 @@
 .workbench-dashboard {
+    position: relative;
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;
@@ -6,6 +7,21 @@
     container: workbench-home / inline-size;
     inline-size: 100%;
     margin-inline: auto;
+}
+.workbench-dashboard > button.home-view-toggle {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+}
+.search-hero.is-simple :deep(.results) {
+    /* 居中后预留标题、窗口边距和半个输入框的高度。 */
+    max-block-size: clamp(6rem, 50dvh - 8rem - 50%, 17rem);
+}
+@container workbench-home (width < 22rem) {
+    .workbench-dashboard > button.home-view-toggle {
+        position: static;
+        align-self: flex-end;
+    }
 }
 .search-hero {
     display: grid;

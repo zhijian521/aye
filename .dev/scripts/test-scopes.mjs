@@ -118,7 +118,7 @@ const rules = [
         /^app\/src\/features\/project-todos\/habits\/habit-queries\.ts$/,
         ['web:agent.assistant', 'web:habits', 'windows'],
     ],
-    [/^app\/src\/features\/project-todos\/TodoCardGrid\.vue$/, ['web:todo-agenda']],
+    [/^app\/src\/features\/project-todos\/(?:TodoCardGrid|AgendaSectionIcon)\.vue$/, ['web:todo-agenda']],
     [/^app\/src\/features\/project-todos\/TaskAgenda\.vue$/, ['web:todo-agenda', 'web:home-tasks']],
     [
         /^app\/src\/features\/project-todos\/transfer\.ts$/,

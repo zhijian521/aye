@@ -115,18 +115,17 @@ test(
             const projectGeometry = await geometry()
             const [headingRect, copyRect, viewsRect, actionRect] = projectGeometry
             if (!headingRect || !copyRect || !viewsRect || !actionRect) throw new Error('Missing shared controls')
-            // 视图切换在标题右侧、新增按钮在最右，三者同一行，最窄的窗口也不换行。
+            // 新增按钮紧邻视图切换左侧，窄窗仍保持一行，Tab 顺序与视觉顺序一致。
             expect(headingRect.height).toBe(34)
-            expect(viewsRect.x).toBeGreaterThan(copyRect.x + copyRect.width)
-            expect(actionRect.x).toBeGreaterThan(viewsRect.x + viewsRect.width)
+            expect(actionRect.x).toBeGreaterThan(copyRect.x + copyRect.width)
+            expect(viewsRect.x).toBeGreaterThan(actionRect.x + actionRect.width)
             const middle = headingRect.y + headingRect.height / 2
             for (const rect of [viewsRect, actionRect])
                 expect(Math.abs(rect.y + rect.height / 2 - middle)).toBeLessThan(1)
             const projects = views.getByRole('radio', { name: '项目', exact: true })
-            await projects.focus()
+            await page.keyboard.press('Tab')
+            await expect(projects).toBeFocused()
             for (const [name, actionName, emptyTitle] of [
-                ['今天', '新增待办', '今天暂无待办'],
-                ['未来 7 天', '新增待办', '暂无安排'],
                 ['待办', '新增待办', '暂无待办'],
                 ['项目', '新增项目', '暂无项目'],
             ]) {
@@ -142,15 +141,17 @@ test(
                 ).toBeEnabled()
                 await expect.poll(contentGap).toBeGreaterThanOrEqual(8)
                 await expect(header.getByRole('button')).toHaveCount(1)
+                await expect(action).toHaveText('新增')
+                await expect(action.locator('svg')).toBeVisible()
                 await expect(header.getByRole('button', { name: actionName, exact: true })).toBeEnabled()
                 await expect
                     .poll(geometry, { message: `Shared layout at ${width}px after switching to ${name}` })
                     .toEqual(projectGeometry)
             }
         }
-        await views.getByText('今天', { exact: true }).click()
-        const today = views.getByRole('radio', { name: '今天', exact: true })
-        await expect(today).toBeChecked()
+        await expect(views.getByRole('radio')).toHaveCount(2)
+        await views.getByText('待办', { exact: true }).click()
+        await expect(views.getByRole('radio', { name: '待办', exact: true })).toBeChecked()
         await workspace.getByRole('button', { name: '新增待办', exact: true }).first().press('Enter')
         const capture = workspace.getByRole('textbox', { name: '任务标题' })
         await expect(capture).toBeFocused()
@@ -174,22 +175,21 @@ test(
         const [first, second] = await content.evaluate(async (panel) => {
             const select = (view: string) =>
                 document.querySelector<HTMLInputElement>(`.todo-views input[value="${view}"]`)!.click()
-            select('today')
+            select('inbox')
             await Promise.resolve() // Vue patches the incoming content before the post-flush animation.
             const [previous] = panel.getAnimations()
-            select('upcoming')
+            select('projects')
             await Promise.resolve()
             return [previous?.playState, panel.getAnimations().length]
         })
         expect(first).toBe('idle')
         expect(second).toBe(1)
-        await expect(page.getByText('暂无安排', { exact: true })).toBeVisible()
-        await expect(page.getByText('今天暂无待办', { exact: true })).toHaveCount(0)
+        await expect(page.getByText('暂无项目', { exact: true })).toBeVisible()
         expect((await toolbar.boundingBox())!.y).toBe(top)
         await page.emulateMedia({ reducedMotion: 'reduce' })
-        await views.getByRole('radio', { name: '项目', exact: true }).press('Space')
-        await expect(page.getByText('暂无项目', { exact: true })).toBeVisible()
-        await expect(views.getByRole('radio', { name: '项目', exact: true })).toBeFocused()
+        await views.getByRole('radio', { name: '待办', exact: true }).press('Space')
+        await expect(page.getByText('暂无待办', { exact: true })).toBeVisible()
+        await expect(views.getByRole('radio', { name: '待办', exact: true })).toBeFocused()
         expect(await content.evaluate((panel) => panel.getAnimations().length)).toBe(0)
     },
 )
@@ -208,7 +208,7 @@ test(
                     title: '收件箱',
                     archived: false,
                     tasks: [1, 2, 3].flatMap((number) =>
-                        ['2026-12-06', '2026-12-07'].map((date) => ({
+                        ['2026-12-06', '2026-12-17', '2026-12-05'].map((date) => ({
                             id: randomUUID(),
                             title: `卡片任务 ${number} · ${date}${number === 3 ? 'W'.repeat(56) : ''}`,
                             description: '',
@@ -253,14 +253,14 @@ test(
         await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
         const workspace = page.getByRole('region', { name: '待办清单', exact: true })
         const select = (name: string) => workspace.getByRole('radio', { name, exact: true }).press('Space')
-        await select('今天')
-        const today = workspace.getByRole('region', { name: '今天要做' })
+        await select('待办')
+        const today = workspace.getByRole('region', { name: '最近' })
         const cards = today.getByRole('listitem')
         await expect(cards).toHaveCount(3)
         const agendaSurface = await restingAppearance(cards.first())
         const agendaShadow = await cards.first().evaluate((element) => getComputedStyle(element).boxShadow)
         // A legacy stored title never appears as the visible task source.
-        await expect(cards.first().getByText('待办', { exact: true })).toBeVisible()
+        await expect(cards.first().locator('.agenda-project')).toHaveCount(0)
         await expect(cards.first().getByText('收件箱', { exact: true })).toHaveCount(0)
         const title = cards.first().getByRole('button', { name: '卡片任务 1 · 2026-12-06', exact: true })
         await title.focus()
@@ -285,11 +285,7 @@ test(
         await page.getByRole('button', { name: '收起侧栏' }).press('Enter')
         await expect.poll(() => columns(cards)).toBeGreaterThanOrEqual(2)
 
-        for (const [view, group] of [
-            ['未来 7 天', '2026-12-07'],
-            ['待办', '待整理'],
-        ]) {
-            await select(view)
+        for (const group of ['逾期', '更晚']) {
             const items = workspace.getByRole('region', { name: group }).getByRole('listitem')
             await expect(items.first()).toBeVisible()
             await expect.poll(() => columns(items)).toBeGreaterThanOrEqual(2)
@@ -308,12 +304,40 @@ test(
             const sideInset = firstProject.x - panel.x
             const bottomInset = panel.y + panel.height - firstProject.y - firstProject.height
             expect(bottomInset).toBeCloseTo(sideInset, 0)
+            // 同一窗口内容从溢出到放得下时，卡片底边不应移动。
+            await track.evaluate((el) => {
+                el.style.gridAutoColumns = '20%'
+            })
+            await expect.poll(() => track.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+            expect((await projects.first().boundingBox())!.height).toBeCloseTo(firstProject.height, 0)
+            await track.evaluate((el) => {
+                el.style.removeProperty('grid-auto-columns')
+            })
         }
         await page.setViewportSize(minimumViewport)
-        await expect(track).toHaveCSS('scrollbar-width', 'none')
+        await expect(track).not.toHaveCSS('scrollbar-width', 'none')
+        const bar = await track.evaluate((el) => ({
+            background: getComputedStyle(el, '::-webkit-scrollbar-track').backgroundColor,
+            arrows: getComputedStyle(el, '::-webkit-scrollbar-button').display,
+            height: Math.round(el.getBoundingClientRect().height) - el.clientHeight,
+        }))
+        expect(bar.background).toBe('rgba(0, 0, 0, 0)')
+        expect(bar.arrows).toBe('none')
         await expect
             .poll(() => track.evaluate((element) => element.scrollWidth - element.clientWidth))
             .toBeGreaterThan(0)
+        if (bar.height > 0) {
+            const box = (await track.boundingBox())!
+            const y = box.y + box.height - bar.height / 2
+            await page.mouse.move(box.x + 90, y)
+            await page.mouse.down()
+            await page.mouse.move(box.x + 250, y, { steps: 8 })
+            await page.mouse.up()
+            await expect.poll(() => track.evaluate((el) => el.scrollLeft)).toBeGreaterThan(100)
+            await track.evaluate((el) => {
+                el.scrollLeft = 0
+            })
+        }
         await track.focus()
         await expect(track).toBeFocused()
         await track.press('ArrowRight')
@@ -1389,7 +1413,7 @@ test(
 )
 
 test(
-    'today, the inbox and project cards edit the same task and preserve its plan after reload',
+    'the unified agenda and project cards edit the same task and preserve its plan after reload',
     { tag: ['@todo-agenda', '@todos.board', '@todos.editor'] },
     async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -1400,7 +1424,6 @@ test(
         const board = page.getByRole('region', { name: '待办清单', exact: true })
         const tabs = board.getByRole('radiogroup', { name: '清单视图' })
         const inbox = tabs.getByRole('radio', { name: '待办' })
-        const today = tabs.getByRole('radio', { name: '今天' })
         const projects = tabs.getByRole('radio', { name: '项目' })
         await board.getByRole('button', { name: '新增项目', exact: true }).first().click()
         const name = page.getByRole('dialog', { name: '新增项目' }).getByLabel('项目名称')
@@ -1434,13 +1457,11 @@ test(
         await editor.getByLabel('关联链接').fill('https://example.org/release')
         await editor.getByRole('button', { name: '保存', exact: true }).click()
         await expect(editor).toBeHidden()
-        await expect(task).toHaveCount(0)
-
-        await today.press('Space')
-        const scheduled = board.getByRole('region', { name: '今天要做' })
+        await expect(task).toBeVisible()
+        const scheduled = board.getByRole('region', { name: '最近' })
         await expect(scheduled.getByText('版本发布', { exact: true })).toBeVisible()
         await expect(scheduled.getByText('1/2', { exact: true })).toBeVisible()
-        await expect(scheduled.getByText('2026-12-06', { exact: true })).toBeVisible()
+        await expect(scheduled.locator('time[datetime="2026-12-06"]')).toHaveText('今天')
         await task.click()
         await expect(editor.locator('.task-more')).toHaveJSProperty('open', true)
         await expect(editor.getByRole('link', { name: '打开链接' })).toHaveAttribute(
@@ -1454,11 +1475,11 @@ test(
         await moveTomorrow.hover()
         await expect(page.getByRole('tooltip')).toHaveText('移到明天')
         await moveTomorrow.press('Enter')
-        await expect(scheduled).toHaveCount(0)
+        await expect(scheduled.locator('time')).toHaveAttribute('datetime', '2026-12-07')
 
         await page.reload()
         await entry.press('Enter')
-        await expect(today).toBeChecked()
+        await expect(inbox).toBeChecked()
         await projects.press('Space')
         const column = board.getByRole('article', { name: '版本发布', exact: true })
         await expect(column.getByText('2026-12-07', { exact: true })).toBeVisible()
@@ -1467,15 +1488,14 @@ test(
         await expect(editor.getByRole('checkbox', { name: '运行测试' })).toBeChecked()
         await expect(editor.getByLabel('待办日期', { exact: true })).toHaveValue('2026-12-07')
         await editor.getByRole('button', { name: '取消', exact: true }).click()
-        await today.press('Space')
+        await inbox.press('Space')
         await board.getByRole('button', { name: '新增待办', exact: true }).first().press('Enter')
         const addToday = board.getByRole('textbox', { name: '任务标题' })
         await addToday.fill('今天快速新增')
         await addToday.press('Control+Enter')
         await expect(scheduled.getByRole('button', { name: '今天快速新增', exact: true })).toBeVisible()
         await scheduled.getByRole('checkbox', { name: '完成任务：今天快速新增' }).press('Space')
-        await expect(scheduled).toHaveCount(0)
-        await inbox.press('Space')
+        await expect(scheduled.getByRole('button', { name: '今天快速新增', exact: true })).toHaveCount(0)
         await expect(
             board.getByRole('region', { name: '已完成' }).getByRole('button', { name: '今天快速新增', exact: true }),
         ).toBeVisible()
@@ -1508,49 +1528,73 @@ test(
 )
 
 test(
-    'creates plans within the upcoming date range and keeps keyboard focus when completing them',
+    'groups all dates across the seven-day boundary and keeps keyboard focus on completion',
     { tag: ['@todo-agenda', '@todos.editor'] },
     async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' })
         await page.clock.setFixedTime(new Date(2026, 11, 6, 12))
         await page.goto('/')
         await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
-        const upcoming = page.getByRole('radio', { name: '未来 7 天', exact: true })
-        await upcoming.press('Space')
+        await page.getByRole('radio', { name: '待办', exact: true }).press('Space')
         const create = page.getByRole('button', { name: '新增待办', exact: true }).first()
         const editor = page.getByRole('dialog', { name: '新增待办' })
         const capture = editor.getByRole('textbox', { name: '任务标题' })
         const date = editor.getByLabel('待办日期', { exact: true })
-        for (const [title, planned] of [
-            ['第一项', '2026-12-07'],
-            ['第二项', '2026-12-13'],
+        for (const [title, planned, group] of [
+            ['更远', '2027-01-03', '更晚'],
+            ['第二项', '2026-12-13', '最近'],
+            ['无日期', '', '未排期'],
+            ['下周', '2026-12-14', '更晚'],
+            ['第一项', '2026-12-06', '最近'],
+            ['已过期', '2026-12-04', '逾期'],
         ]) {
             await create.press('Enter')
             await expect(capture).toBeFocused()
             await expect(capture).toHaveValue('')
-            await expect(date).toHaveValue('2026-12-07')
-            await expect(date).toHaveAttribute('min', '2026-12-07')
-            await expect(date).toHaveAttribute('max', '2026-12-13')
+            await expect(date).toHaveValue('2026-12-06')
             await capture.fill(title)
-            await date.fill('2026-12-14')
-            await editor.getByRole('button', { name: '保存' }).press('Enter')
-            await expect(editor).toBeVisible()
-            await expect(date).toBeFocused()
             await date.fill(planned)
             await editor.getByRole('button', { name: '保存' }).press('Enter')
             await expect(editor).toBeHidden()
             await expect(create).toBeFocused()
             await expect(
-                page.getByRole('region', { name: planned }).getByRole('button', { name: title, exact: true }),
+                page
+                    .getByRole('region', { name: group, exact: true })
+                    .getByRole('button', { name: title, exact: true }),
             ).toBeVisible()
         }
+        await expect(page.locator('.agenda-title')).toHaveText(['已过期', '第一项', '第二项', '下周', '更远', '无日期'])
+        await expect(page.locator('.is-overdue .agenda-detail time')).toHaveText('逾期 2 天')
+        const recent = page.getByRole('region', { name: '最近', exact: true })
+        const toggle = recent.locator('.agenda-section-header')
+        await expect(toggle.locator('.agenda-count')).toHaveText('2')
+        await toggle.press('Space')
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+        await expect(recent.getByRole('list')).toBeHidden()
+        await expect(toggle).toBeFocused()
+        await expect(page.locator('.is-later .agenda-title')).toHaveCount(2)
+        await toggle.press('Enter')
+        await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+        await expect(recent.getByRole('listitem')).toHaveCount(2)
         const first = page.getByRole('checkbox', { name: '完成任务：第一项' })
         const second = page.getByRole('checkbox', { name: '完成任务：第二项' })
         await first.press('Space')
         await expect(second).toBeFocused()
         await page.keyboard.press('Space')
-        await expect(upcoming).toBeFocused()
-        await expect(page.getByText('暂无安排', { exact: true })).toBeVisible()
+        await expect(page.getByRole('checkbox', { name: '完成任务：下周' })).toBeFocused()
+        await expect(page.locator('.agenda-section h2 .agenda-section-label')).toHaveText([
+            '逾期',
+            '更晚',
+            '未排期',
+            '已完成',
+        ])
+        await expect(page.getByRole('region', { name: '已完成' }).getByRole('listitem')).toHaveCount(2)
+        await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+        await expect(page.getByRole('region', { name: '最近', exact: true })).toContainText('下周')
+        await page.getByRole('checkbox', { name: '完成任务：下周' }).press('Space')
+        const done = page.getByRole('region', { name: '已完成', exact: true })
+        await expect(done.locator('.agenda-title').first()).toHaveText('下周')
     },
 )
 
@@ -1607,9 +1651,8 @@ test(
         await schedule.press('Enter')
         await expect(schedule).toHaveCount(0)
         await expect(title).toBeFocused()
-        await page.getByRole('radio', { name: '今天', exact: true }).press('Space')
-        const card = page.getByRole('region', { name: '今天要做' })
-        await expect(card.getByText('2026-12-06', { exact: true })).toBeVisible()
+        const card = page.getByRole('region', { name: '最近' })
+        await expect(card.locator('time[datetime="2026-12-06"]')).toHaveText('今天')
         await card.getByRole('button', { name: '准备周会', exact: true }).press('Enter')
         await expect(editor.getByLabel('待办日期', { exact: true })).toHaveValue('2026-12-06')
         // 保存过说明和清单的待办再次打开时自动展开「更多设置」。
@@ -1628,28 +1671,27 @@ test(
         await page.clock.setFixedTime(new Date(2026, 11, 7, 12))
         await page.goto('/')
         await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
-        await page.getByRole('radio', { name: '今天', exact: true }).press('Space')
-        const scheduled = page.getByRole('region', { name: '今天要做', exact: true })
+        await page.getByRole('radio', { name: '待办', exact: true }).press('Space')
+        const scheduled = page.getByRole('region', { name: '最近', exact: true })
         await page.getByRole('button', { name: '新增待办', exact: true }).first().press('Enter')
         const input = page.getByRole('textbox', { name: '任务标题' })
         await input.fill('核对清单')
         await input.press('Control+Enter')
         await expect(scheduled.locator('time')).toHaveAttribute('datetime', '2026-12-07')
-        await expect(scheduled.locator('time')).toHaveCSS('font-size', '13px')
+        await expect(scheduled.locator('time')).toHaveText('今天')
         await scheduled.getByRole('button', { name: '移到明天：核对清单' }).press('Enter')
-        await expect(scheduled).toHaveCount(0)
         await expect(page.getByRole('dialog')).toHaveCount(0)
-        await expect(page.getByRole('radio', { name: '今天', exact: true })).toBeFocused()
-        await page.getByRole('radio', { name: '未来 7 天', exact: true }).press('Space')
-        const tomorrow = page.getByRole('region', { name: '2026-12-08', exact: true })
+        await expect(scheduled.getByRole('button', { name: '核对清单', exact: true })).toBeFocused()
+        const tomorrow = scheduled
         await expect(tomorrow.getByRole('listitem')).toHaveCount(1)
         await expect(tomorrow.getByRole('button', { name: '核对清单', exact: true })).toBeVisible()
         await expect(tomorrow.locator('time')).toHaveAttribute('datetime', '2026-12-08')
+        await expect(tomorrow.locator('time')).toHaveText('明天')
     },
 )
 
 test(
-    'keeps independent capture drafts, shows future tasks and restores a deleted task',
+    'keeps the capture draft across project switches, shows future tasks and restores a deleted task',
     { tag: ['@todo-agenda', '@todos.editor'] },
     async ({ page }) => {
         await page.addInitScript(() => localStorage.setItem('aye.project-todos.view', 'today'))
@@ -1658,27 +1700,15 @@ test(
         await page.clock.setFixedTime(new Date(2026, 11, 6, 12))
         await page.goto('/')
         await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
-        const today = page.getByRole('radio', { name: '今天', exact: true })
         const inbox = page.getByRole('radio', { name: '待办', exact: true })
-        const upcoming = page.getByRole('radio', { name: '未来 7 天', exact: true })
-        const todayDraft = page.getByRole('textbox', { name: '任务标题' })
         const inboxDraft = page.getByRole('textbox', { name: '任务标题' })
-        const createToday = page.getByRole('button', { name: '新增待办', exact: true }).first()
         const createInbox = page.getByRole('button', { name: '新增待办', exact: true }).first()
-        await expect(today).toBeChecked()
-        await createToday.press('Enter')
-        await todayDraft.fill('临时草稿')
-        await todayDraft.press('Escape')
-        await inbox.press('Space')
+        await expect(inbox).toBeChecked()
         await createInbox.press('Enter')
         await expect(inboxDraft).toHaveValue('')
         await inboxDraft.fill('安排浏览器验收')
         await inboxDraft.press('Escape')
         await page.getByRole('radio', { name: '项目' }).press('Space')
-        await today.press('Space')
-        await createToday.press('Enter')
-        await expect(todayDraft).toHaveValue('临时草稿')
-        await todayDraft.press('Escape')
         await inbox.press('Space')
         await createInbox.press('Enter')
         await expect(inboxDraft).toHaveValue('安排浏览器验收')
@@ -1691,10 +1721,9 @@ test(
         await editor.getByLabel('待办说明').fill('窄窗关键路径')
         await editor.getByRole('button', { name: '保存', exact: true }).click()
         await expect(editor).toBeHidden()
-        await upcoming.press('Space')
         await expect(
             page
-                .getByRole('region', { name: '2026-12-12' })
+                .getByRole('region', { name: '最近', exact: true })
                 .getByRole('button', { name: '安排浏览器验收', exact: true }),
         ).toBeVisible()
         await task.click()
@@ -1718,10 +1747,10 @@ test(
                 .getByRole('button', { name: '关闭提示：已恢复「安排浏览器验收」', exact: true })
                 .last(),
         ).toBeVisible()
-        await expect(upcoming).toBeChecked()
+        await expect(inbox).toBeChecked()
         await expect(
             page
-                .getByRole('region', { name: '2026-12-12' })
+                .getByRole('region', { name: '最近', exact: true })
                 .getByRole('button', { name: '安排浏览器验收', exact: true }),
         ).toBeVisible()
     },
@@ -1876,7 +1905,7 @@ test(
             await input.press('Escape')
             await expect(addButtons[index]).toBeFocused()
         }
-        await page.getByRole('radio', { name: '今天', exact: true }).press('Space')
+        await page.getByRole('radio', { name: '待办', exact: true }).press('Space')
         await page.getByRole('radio', { name: '项目', exact: true }).press('Space')
         await expect(capture).toBeHidden()
         await addButtons[0].press('Enter')
@@ -1936,7 +1965,7 @@ test(
         await name.fill(projectTitle)
         await name.press('Enter')
         await expect(name).toBeHidden()
-        await page.getByRole('radio', { name: '今天', exact: true }).press('Space')
+        await page.getByRole('radio', { name: '待办', exact: true }).press('Space')
         await expect(page.getByRole('heading', { name: /12月7日.*星期一/ })).toHaveCount(0)
         const create = page.getByRole('button', { name: '新增待办', exact: true }).first()
         await create.press('Enter')
@@ -1983,7 +2012,7 @@ test(
         await page.clock.setFixedTime(new Date(2026, 11, 7, 23, 50))
         await page.goto('/')
         await page.getByRole('button', { name: '待办清单', exact: true }).press('Enter')
-        await page.getByRole('radio', { name: '今天', exact: true }).press('Space')
+        await page.getByRole('radio', { name: '待办', exact: true }).press('Space')
         const create = page.getByRole('button', { name: '新增待办', exact: true }).first()
         const dialog = page.getByRole('dialog', { name: '新增待办' })
         const title = dialog.getByLabel('任务标题')
@@ -2269,12 +2298,12 @@ test(
             await expect(edited).toHaveCount(0)
             await expect.poll(() => writes.at(-1)?.command.type).toBe('task.delete')
             await expect(page.getByRole('button', { name: '撤销删除', exact: true })).toHaveCount(0)
-            await page.getByRole('radio', { name: '今天', exact: true }).focus()
+            await page.getByRole('radio', { name: '待办', exact: true }).focus()
         } finally {
             response.resolve(true)
         }
         await expect(page.getByRole('button', { name: '撤销删除', exact: true })).toBeVisible()
-        await expect(page.getByRole('radio', { name: '今天', exact: true })).toBeFocused()
+        await expect(page.getByRole('radio', { name: '待办', exact: true })).toBeFocused()
         await column.getByRole('button', { name: '项目操作：新项目' }).press('Enter')
         await column.getByRole('button', { name: '删除项目', exact: true }).press('Enter')
         response = hold()
@@ -3269,9 +3298,9 @@ test(
         const create = board.getByRole('button', { name: '新增待办', exact: true }).first()
         const dialog = () => page.getByRole('dialog')
         const title = () => dialog().getByRole('textbox', { name: '任务标题' })
-        await view('今天')
+        await view('待办')
 
-        // 今天：标题固定两行且不能拖动，其余内容收在「更多设置」里。
+        // 待办：标题固定两行且不能拖动，其余内容收在「更多设置」里。
         await expect(create).toBeEnabled()
         await create.press('Enter')
         await expect(dialog()).toHaveAccessibleName('新增待办')
@@ -3324,12 +3353,7 @@ test(
         await expect(dialog().locator('.task-more')).toHaveJSProperty('open', false)
         await dialog().getByRole('button', { name: '取消', exact: true }).press('Enter')
 
-        // 未来 7 天和项目栏新增：与今天、首页、日历用同一个弹窗和同一个标题。
-        await view('未来 7 天')
-        await create.press('Enter')
-        await expect(dialog()).toHaveAccessibleName('新增待办')
-        await expect(dialog().getByLabel('待办日期', { exact: true })).toHaveValue('2026-12-08')
-        await dialog().getByRole('button', { name: '取消', exact: true }).press('Enter')
+        // 项目栏新增与待办、首页、日历共用弹窗。
         await view('项目')
         await board.getByRole('button', { name: '新增项目', exact: true }).first().press('Enter')
         const projectDialog = page.getByRole('dialog', { name: '新增项目' })

@@ -198,20 +198,22 @@ defineExpose({ archiveOpen, revealProject, focusTask })
                 </template>
             </EmptyState>
         </SurfacePanel>
-        <div v-else ref="track" class="project-track" role="region" :aria-label="t('todos.projectList')" tabindex="0">
-            <ProjectColumn
-                v-for="(project, index) in projects"
-                :key="project.id"
-                :project="project"
-                :busy="busy"
-                :sort-index="index"
-                :can-reorder="projects.length > 1"
-                :save="saveFromList"
-                @add="emit('add', project.id)"
-                @edit="emit('edit', project)"
-                @remove="emit('remove', project)"
-                @open-task="emit('openTask', project, $event)"
-            />
+        <div v-else class="project-viewport">
+            <div ref="track" class="project-track" role="region" :aria-label="t('todos.projectList')" tabindex="0">
+                <ProjectColumn
+                    v-for="(project, index) in projects"
+                    :key="project.id"
+                    :project="project"
+                    :busy="busy"
+                    :sort-index="index"
+                    :can-reorder="projects.length > 1"
+                    :save="saveFromList"
+                    @add="emit('add', project.id)"
+                    @edit="emit('edit', project)"
+                    @remove="emit('remove', project)"
+                    @open-task="emit('openTask', project, $event)"
+                />
+            </div>
         </div>
         <Button
             v-if="archives.length || archiveOpen"
@@ -258,31 +260,50 @@ defineExpose({ archiveOpen, revealProject, focusTask })
 </template>
 
 <style scoped>
-.project-track {
-    --project-track-shadow-space: 18px;
-    display: grid;
+.project-viewport {
+    container-type: size;
     flex: 1;
-    grid-auto-flow: column;
-    grid-auto-columns: min(100%, 20rem);
-    grid-template-rows: minmax(0, 1fr);
-    gap: 12px;
     min-block-size: 12rem;
     min-inline-size: 0;
+    --track-gutter: var(--workspace-page-padding, 18px);
+    --track-bar: 10px;
+}
+.project-viewport:has(+ .archive-trigger) {
+    --track-gutter: 12px;
+}
+.project-track {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: min(100%, 20rem);
+    gap: 12px;
     /* 给浮起面板的阴影留出空间，同时保持卡片与页面内容对齐。 */
     margin-inline: -12px;
-    padding: 2px 12px var(--project-track-shadow-space);
+    padding: 2px 12px 0;
     overflow: auto hidden;
     overscroll-behavior-x: contain;
-    scrollbar-width: none;
 }
-.project-track:not(.archive-track) {
-    margin-block-end: calc(-1 * var(--project-track-shadow-space));
+.project-viewport > .project-track {
+    /* 卡片按外层可用高度排版，滚动条居中放进下方留白，不挤占卡片高度。 */
+    grid-template-rows: calc(100cqh - 2px);
+    block-size: calc(100% + (var(--track-gutter) + var(--track-bar)) / 2);
 }
-.project-track:not(.archive-track):has(+ .archive-trigger) {
-    --project-track-shadow-space: 12px;
+/* 沿用全局透明轨道和细滑块，透明边缘扩大鼠标可抓取范围。 */
+.project-track:not(.archive-track)::-webkit-scrollbar:horizontal {
+    height: var(--track-bar);
+}
+.project-track:not(.archive-track)::-webkit-scrollbar-thumb:horizontal {
+    border-block: 2px solid transparent;
+    background-clip: padding-box;
+}
+.project-track:not(.archive-track)::-webkit-scrollbar-thumb:horizontal:hover {
+    border-block-width: 1px;
 }
 .archive-track {
+    grid-template-rows: minmax(0, 1fr);
+    min-block-size: 12rem;
     block-size: min(24rem, 45dvh);
+    padding-block-end: 18px;
+    scrollbar-width: none;
 }
 .archive-trigger {
     align-self: flex-end;

@@ -70,7 +70,7 @@ export const moduleCatalog = [
     checks: ['web:todos', 'web:calendar', 'web:home-tasks'],
   }),
   todos('todos.board', '项目看板', ['ProjectBoard.vue', 'ProjectColumn.vue', 'ProjectTaskRow.vue'], '检查列排序、编辑、项目归档与恢复。'),
-  todos('todo-agenda', '日程列表与搜索', ['TaskAgenda.vue', 'TodoCardGrid.vue', 'TaskDeleteButton.vue'], '日程联测今日待办。', {
+  todos('todo-agenda', '日程列表与搜索', ['TaskAgenda.vue', 'AgendaSectionIcon.vue', 'TodoCardGrid.vue', 'TaskDeleteButton.vue'], '日程联测今日待办。', {
     parent: 'todos', consumers: ['home-tasks'],
   }),
   todos('todos.editor', '快速录入与编辑', ['TodoEditorDialog.vue', 'task-editor.ts', 'TaskDates.vue'], '首页、日历和待办清单共用新增与修改弹窗，保留日期与草稿。', {

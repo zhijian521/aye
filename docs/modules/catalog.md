@@ -123,7 +123,7 @@
 ## todo-agenda · 日程列表与搜索
 
 - [docs/modules/todos.md#日程回归](todos.md#日程回归)
-- 入口 · [app/src/features/project-todos/TaskAgenda.vue](../../app/src/features/project-todos/TaskAgenda.vue) · [app/src/features/project-todos/TodoCardGrid.vue](../../app/src/features/project-todos/TodoCardGrid.vue) · [app/src/features/project-todos/TaskDeleteButton.vue](../../app/src/features/project-todos/TaskDeleteButton.vue)
+- 入口 · [app/src/features/project-todos/TaskAgenda.vue](../../app/src/features/project-todos/TaskAgenda.vue) · [app/src/features/project-todos/AgendaSectionIcon.vue](../../app/src/features/project-todos/AgendaSectionIcon.vue) · [app/src/features/project-todos/TodoCardGrid.vue](../../app/src/features/project-todos/TodoCardGrid.vue) · [app/src/features/project-todos/TaskDeleteButton.vue](../../app/src/features/project-todos/TaskDeleteButton.vue)
 - 快测 · `@todo-agenda`
 - 指定模块验证 · `web:todo-agenda`
 - 关联模块 · home-tasks

@@ -786,7 +786,7 @@ test(
         await expect(home(page).locator('.daily-line')).toContainText('12月10日')
         await expect(tasks.getByRole('checkbox')).toHaveCount(0)
         await viewAll.press('Enter')
-        await expect(agenda.getByText('今天暂无待办')).toBeVisible()
+        await expect(agenda.getByRole('region', { name: '已完成' })).toContainText('今天核对清单')
     },
 )
 

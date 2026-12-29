@@ -1,13 +1,22 @@
 <script setup lang="ts">
 import ReminderTime from '../../shared/ReminderTime.vue'
-import { t } from '../../localization'
-import { CalendarPlusIcon, CalendarScheduleIcon, ChecklistIcon } from '../../ui/icons'
-import { computed, nextTick, useTemplateRef } from 'vue'
+import { activeLocale, formatDateKey, t } from '../../localization'
+import {
+    CalendarIcon,
+    CalendarPlusIcon,
+    CalendarScheduleIcon,
+    CheckIcon,
+    ChecklistIcon,
+    ChevronDownIcon,
+    PlusIcon,
+    WarningIcon,
+} from '../../ui/icons'
+import { computed, nextTick, reactive, useTemplateRef } from 'vue'
 
 import type { ProjectTask, ProjectTodoCommand, TodoProject } from '../../contracts/project-todos'
 import { Button, Checkbox, EmptyState, IconButton, SurfacePanel, vTooltip } from '../../ui'
 import TaskDeleteButton from './TaskDeleteButton.vue'
-import TaskDates from './TaskDates.vue'
+import AgendaSectionIcon from './AgendaSectionIcon.vue'
 import TodoCardGrid from './TodoCardGrid.vue'
 import {
     inboxProjectId,
@@ -16,12 +25,10 @@ import {
     planProgress,
     projectDisplayName,
     rescheduleTaskCommand,
-    todayTaskSection,
     useTaskClock,
 } from './task-planning'
 
 const props = defineProps<{
-    view: 'today' | 'inbox' | 'upcoming'
     projects: TodoProject[]
     busy: boolean
     save: (command: ProjectTodoCommand, successText?: string) => Promise<string>
@@ -36,58 +43,65 @@ const agenda = useTemplateRef<HTMLElement>('agenda')
 const now = useTaskClock()
 const today = computed(() => localDate(now.value))
 
-type AgendaRow = { project: TodoProject; task: ProjectTask; progress: string | undefined }
+const collapsed = reactive(new Set<string>())
+function toggleSection(id: string) {
+    if (!collapsed.delete(id)) collapsed.add(id)
+}
+
+const shortDate = computed(
+    () => new Intl.DateTimeFormat(activeLocale.value, { month: 'short', day: 'numeric', timeZone: 'UTC' }),
+)
+function dueLabel(date: string) {
+    // 用日历日的 UTC 零点计算间隔，避免本地夏令时影响天数。
+    if (date < today.value) {
+        const count = (Date.parse(today.value) - Date.parse(date)) / 86_400_000
+        return t('todos.agendaOverdueDays', { count }, count)
+    }
+    if (date === today.value) return t('todos.today')
+    if (date === localDateAfter(1, now.value)) return t('todos.agendaTomorrow')
+    return date.slice(0, 4) === today.value.slice(0, 4) ? shortDate.value.format(Date.parse(date)) : formatDateKey(date)
+}
+
+type AgendaRow = {
+    project: TodoProject
+    tone: string
+    task: ProjectTask
+    progress: string | undefined
+    action: ReturnType<typeof quickPlanAction>
+}
+const recentEnd = computed(() => localDateAfter(7, now.value))
 const sections = computed(() => {
     const overdue: AgendaRow[] = []
-    const scheduled: AgendaRow[] = []
-    const inbox: AgendaRow[] = []
+    const soon: AgendaRow[] = []
+    const later: AgendaRow[] = []
+    const unscheduled: AgendaRow[] = []
     const completed: AgendaRow[] = []
-    const upcoming = new Map<string, AgendaRow[]>()
-    const limit = localDateAfter(7, now.value)
     for (const project of props.projects) {
-        if (project.archived || (props.view === 'inbox' && project.id !== inboxProjectId)) continue
+        if (project.archived) continue
+        const tone = ['success', 'warning', 'neutral', 'pending'][parseInt(project.id.slice(-2), 16) % 4] ?? 'neutral'
         for (const task of project.tasks) {
-            const row = { project, task, progress: planProgress(task) }
-            if (props.view === 'inbox') {
-                if (task.completed) completed.push(row)
-                else inbox.push(row)
-            } else if (!task.completed && props.view === 'upcoming') {
-                const date = task.dueDate
-                if (date && date > today.value && date <= limit) {
-                    const rows = upcoming.get(date)
-                    if (rows) rows.push(row)
-                    else upcoming.set(date, [row])
-                }
-            } else if (props.view === 'today') {
-                const section = todayTaskSection(task, today.value)
-                if (section === 'overdue') overdue.push(row)
-                else if (section === 'scheduled') scheduled.push(row)
-            }
+            const row: AgendaRow = { project, tone, task, progress: planProgress(task), action: quickPlanAction(task) }
+            const date = task.dueDate
+            if (task.completed) completed.push(row)
+            else if (!date) unscheduled.push(row)
+            else if (date < today.value) overdue.push(row)
+            else if (date <= recentEnd.value) soon.push(row)
+            else later.push(row)
         }
     }
-    if (props.view === 'upcoming')
-        return [...upcoming.entries()]
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([date, rows]) => ({ id: date, label: date, rows }))
-    overdue.sort((a, b) => (a.task.dueDate ?? '').localeCompare(b.task.dueDate ?? ''))
-    return (
-        props.view === 'today'
-            ? [
-                  { id: 'overdue', label: t('todos.overdue'), rows: overdue },
-                  { id: 'scheduled', label: t('todos.todaySection'), rows: scheduled },
-              ]
-            : [
-                  { id: 'inbox', label: t('todos.unsorted'), rows: inbox },
-                  { id: 'completed', label: t('todos.completed'), rows: completed },
-              ]
-    ).filter((section) => section.rows.length)
+    const byDate = (a: AgendaRow, b: AgendaRow) => (a.task.dueDate ?? '').localeCompare(b.task.dueDate ?? '')
+    return [
+        { id: 'overdue', label: t('todos.overdue'), rows: overdue.sort(byDate) },
+        { id: 'soon', label: t('todos.agendaSoon'), rows: soon.sort(byDate) },
+        { id: 'later', label: t('todos.agendaLater'), rows: later.sort(byDate) },
+        { id: 'unscheduled', label: t('todos.agendaUnscheduled'), rows: unscheduled },
+        {
+            id: 'completed',
+            label: t('todos.completed'),
+            rows: completed.sort((a, b) => (b.task.completedOn ?? '').localeCompare(a.task.completedOn ?? '')),
+        },
+    ].filter((section) => section.rows.length)
 })
-
-const emptyTitleKeys = {
-    today: 'todos.emptyToday',
-    inbox: 'todos.empty',
-    upcoming: 'todos.emptyUpcoming',
-} as const
 
 function taskKey(project: TodoProject, task: ProjectTask) {
     return `${project.id}:${task.id}`
@@ -113,9 +127,11 @@ async function runCardAction(
         )
             return
         const updated = agenda.value.querySelector<HTMLElement>(`[data-task-key="${CSS.escape(key)}"]`)
+        const next = cards.slice(index + 1).find((card) => card.isConnected && !card.closest('.is-completed'))
         const closest =
+            (command.type === 'task.complete' && command.completed ? next : undefined) ??
             updated ??
-            cards.slice(index + 1).find((card) => card.isConnected) ??
+            next ??
             cards
                 .slice(0, index)
                 .reverse()
@@ -142,15 +158,14 @@ function complete(project: TodoProject, task: ProjectTask, event: MouseEvent) {
     })
 }
 
-function quickPlanAction(section: string, task: ProjectTask) {
-    const date = task.dueDate
-    if (section === 'inbox' && (!date || date > today.value)) return 'today'
-    if (section === 'scheduled' && date === today.value) return 'tomorrow'
+function quickPlanAction(task: ProjectTask) {
+    if (task.completed) return
+    return task.dueDate === today.value ? 'tomorrow' : 'today'
 }
 
-function quickPlan(section: string, project: TodoProject, task: ProjectTask, event: MouseEvent) {
+function quickPlan(project: TodoProject, task: ProjectTask, event: MouseEvent) {
     now.value = new Date()
-    const action = quickPlanAction(section, task)
+    const action = quickPlanAction(task)
     if (!action || props.busy) return
     const tomorrow = action === 'tomorrow'
     const date = tomorrow ? localDateAfter(1, now.value) : today.value
@@ -177,7 +192,7 @@ defineExpose({ focusTask })
 <template>
     <div ref="agenda" class="task-agenda">
         <SurfacePanel v-if="!sections.length" class="agenda-empty" variant="raised">
-            <EmptyState variant="page" :icon="ChecklistIcon" :title="t(emptyTitleKeys[view])">
+            <EmptyState variant="page" :icon="ChecklistIcon" :title="t('todos.empty')">
                 <template #actions>
                     <Button size="sm" variant="primary" :disabled="busy" @click="emit('create')">{{
                         t('todos.addTask')
@@ -185,92 +200,127 @@ defineExpose({ focusTask })
                 </template>
             </EmptyState>
         </SurfacePanel>
-        <section v-for="section in sections" :key="section.id" class="agenda-section" :aria-label="section.label">
-            <header class="agenda-section-header">
-                <h2>{{ section.label }}</h2>
-                <span>{{ section.rows.length }}</span>
-            </header>
-            <TodoCardGrid as="ul" role="list">
+        <section
+            v-for="section in sections"
+            :key="section.id"
+            class="agenda-section"
+            :class="'is-' + section.id"
+            :aria-label="section.label"
+        >
+            <h2>
+                <button
+                    class="agenda-section-header"
+                    type="button"
+                    :aria-expanded="!collapsed.has(section.id)"
+                    @click="toggleSection(section.id)"
+                >
+                    <AgendaSectionIcon :section="section.id" />
+                    <span class="agenda-section-label">{{ section.label }}</span>
+                    <span class="agenda-count">{{ section.rows.length }}</span>
+                    <ChevronDownIcon class="zj-icon agenda-chevron" aria-hidden="true" />
+                </button>
+            </h2>
+            <TodoCardGrid v-if="!collapsed.has(section.id)" as="ul" role="list">
                 <SurfacePanel
-                    v-for="{ project, task, progress } in section.rows"
-                    :key="`${project.id}:${task.id}`"
+                    v-for="{ project, task, progress, action, tone } in section.rows"
+                    :key="taskKey(project, task)"
                     as="li"
                     class="agenda-card"
                     :data-task-key="taskKey(project, task)"
                 >
-                    <div class="agenda-card-heading">
-                        <Checkbox
-                            v-if="!project.archived"
-                            label=""
-                            :model-value="task.completed"
-                            :aria-disabled="busy"
-                            :aria-label="
-                                t(task.completed ? 'todos.reopenLabel' : 'todos.completeLabel', { title: task.title })
-                            "
-                            @click.prevent="complete(project, task, $event)"
-                        />
-                        <div class="agenda-task">
-                            <button
-                                class="agenda-title"
-                                type="button"
-                                aria-haspopup="dialog"
-                                :aria-disabled="busy"
-                                @click="!busy && emit('openTask', project, task)"
-                            >
-                                {{ task.title }}
-                            </button>
-                            <!-- 第二行：提醒时间在前，分类在后；收纳箱没有分类时只显示时间。 -->
-                            <span class="agenda-detail">
-                                <ReminderTime v-if="!task.completed" :id="task.id" :due-date="task.dueDate" />
-                                <template v-if="view !== 'inbox'"
-                                    >{{ projectDisplayName(project)
-                                    }}<template v-if="project.archived"> · {{ t('todos.archived') }}</template
-                                    ><template v-if="task.completed"> · {{ t('todos.completed') }}</template></template
-                                >
-                            </span>
-                        </div>
-                    </div>
-                    <!-- 底部一行：左侧日期与进度，右侧操作按钮。 -->
-                    <div
-                        v-if="
-                            progress ||
-                            task.completedOn ||
-                            task.dueDate ||
-                            quickPlanAction(section.id, task) ||
-                            !project.archived
+                    <Checkbox
+                        label=""
+                        :model-value="task.completed"
+                        :aria-disabled="busy"
+                        :aria-label="
+                            t(task.completed ? 'todos.reopenLabel' : 'todos.completeLabel', { title: task.title })
                         "
-                        class="agenda-meta"
+                        @click.prevent="complete(project, task, $event)"
+                    />
+
+                    <button
+                        class="agenda-title"
+                        type="button"
+                        aria-haspopup="dialog"
+                        :aria-disabled="busy"
+                        @click="!busy && emit('openTask', project, task)"
                     >
-                        <span v-if="progress" :aria-label="t('todos.checklistProgress', { progress })">{{
-                            progress
-                        }}</span>
-                        <TaskDates :task="task" :overdue="section.id === 'overdue'" />
-                        <span v-if="quickPlanAction(section.id, task) || !project.archived" class="agenda-actions">
-                            <IconButton
-                                v-if="quickPlanAction(section.id, task)"
-                                v-tooltip="t(section.id === 'scheduled' ? 'todos.planTomorrow' : 'todos.planToday')"
-                                class="agenda-plan-action"
-                                size="sm"
-                                variant="ghost"
-                                :aria-disabled="busy"
-                                :icon="section.id === 'scheduled' ? CalendarScheduleIcon : CalendarPlusIcon"
-                                :label="
-                                    t(
-                                        quickPlanAction(section.id, task) === 'tomorrow'
-                                            ? 'todos.planTomorrowLabel'
-                                            : 'todos.planTodayLabel',
-                                        { title: task.title },
-                                    )
-                                "
-                                @click="quickPlan(section.id, project, task, $event)"
-                            />
-                            <TaskDeleteButton
-                                v-if="!project.archived"
-                                :title="task.title"
-                                :busy="busy"
-                                @request="emit('deleteTask', project, task)"
-                            />
+                        {{ task.title }}
+                    </button>
+
+                    <span class="agenda-actions">
+                        <IconButton
+                            v-if="action"
+                            :key="action"
+                            v-tooltip="t(action === 'tomorrow' ? 'todos.planTomorrow' : 'todos.planToday')"
+                            class="agenda-plan-action"
+                            size="sm"
+                            variant="ghost"
+                            :aria-disabled="busy"
+                            :icon="action === 'tomorrow' ? CalendarScheduleIcon : CalendarPlusIcon"
+                            :label="
+                                t(action === 'tomorrow' ? 'todos.planTomorrowLabel' : 'todos.planTodayLabel', {
+                                    title: task.title,
+                                })
+                            "
+                            @click="quickPlan(project, task, $event)"
+                        />
+                        <TaskDeleteButton
+                            :title="task.title"
+                            :busy="busy"
+                            @request="emit('deleteTask', project, task)"
+                        />
+                    </span>
+
+                    <div class="agenda-meta">
+                        <template v-if="task.completed">
+                            <span class="agenda-finished">
+                                <CheckIcon class="zj-icon" aria-hidden="true" />
+                                <time v-if="task.completedOn" :datetime="task.completedOn">{{
+                                    t('todos.completedOn', { date: formatDateKey(task.completedOn) })
+                                }}</time>
+                                <template v-else>{{ t('todos.completed') }}</template>
+                            </span>
+                        </template>
+                        <template v-else>
+                            <span class="agenda-detail" :class="{ 'is-today': task.dueDate === today }">
+                                <template v-if="task.dueDate">
+                                    <component
+                                        :is="section.id === 'overdue' ? WarningIcon : CalendarIcon"
+                                        class="zj-icon"
+                                        aria-hidden="true"
+                                    />
+                                    <time :datetime="task.dueDate" :title="formatDateKey(task.dueDate)">{{
+                                        dueLabel(task.dueDate)
+                                    }}</time>
+                                </template>
+                                <button
+                                    v-else
+                                    type="button"
+                                    class="agenda-schedule"
+                                    aria-haspopup="dialog"
+                                    :aria-disabled="busy"
+                                    @click="!busy && emit('openTask', project, task)"
+                                >
+                                    <PlusIcon class="zj-icon" aria-hidden="true" />{{ t('todos.agendaSchedule') }}
+                                </button>
+                                <ReminderTime :id="task.id" :due-date="task.dueDate" />
+                            </span>
+                        </template>
+                        <span
+                            v-if="progress"
+                            class="agenda-progress"
+                            :aria-label="t('todos.checklistProgress', { progress })"
+                        >
+                            <ChecklistIcon class="zj-icon" aria-hidden="true" />{{ progress }}
                         </span>
+                        <span
+                            v-if="project.id !== inboxProjectId"
+                            class="agenda-project"
+                            :style="{ color: `var(--zj-status-${tone}-ink)` }"
+                            :title="projectDisplayName(project)"
+                            >{{ projectDisplayName(project) }}</span
+                        >
                     </div>
                 </SurfacePanel>
             </TodoCardGrid>
@@ -283,11 +333,12 @@ defineExpose({ focusTask })
 .agenda-section {
     display: grid;
     align-content: start;
-    gap: 12px;
+    gap: 9px;
     min-inline-size: 0;
 }
 .task-agenda {
-    gap: 16px;
+    --todo-card-min: 17rem;
+    gap: 18px;
 }
 .task-agenda:has(.agenda-empty) {
     align-content: stretch;
@@ -296,114 +347,149 @@ defineExpose({ focusTask })
     display: grid;
     align-content: center;
 }
+.agenda-section h2 {
+    margin: 0;
+    font-size: var(--zj-text-section, 15px);
+    font-weight: 400;
+}
+.agenda-section-header,
+.agenda-title,
+.agenda-schedule {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    border-radius: 6px;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+}
 .agenda-section-header {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
 }
-.agenda-section h2 {
-    font-size: var(--zj-text-section, 15px);
-    font-weight: 400;
-    margin: 0;
-}
-.agenda-section-header {
-    padding-block-end: 6px;
-    border-block-end: 1px solid var(--zj-border);
-}
-.agenda-section-header span {
-    padding: 1px 7px;
-    border-radius: 1rem;
-    background: var(--zj-border);
-    color: var(--zj-muted);
+.agenda-count,
+.agenda-project {
+    background: color-mix(in srgb, currentColor 9%, transparent);
+    border-radius: 6px;
     font-size: var(--zj-text-caption, 12px);
     font-variant-numeric: tabular-nums;
 }
+.agenda-count {
+    padding-inline: 5px;
+    min-inline-size: 19px;
+    line-height: 19px;
+    text-align: center;
+    color: var(--zj-muted);
+}
+.agenda-chevron {
+    --zj-icon-size: 14px;
+    color: var(--zj-muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+    .agenda-chevron {
+        transition: transform 150ms ease;
+    }
+}
+.agenda-section-header[aria-expanded='false'] .agenda-chevron {
+    transform: rotate(-90deg);
+}
+.agenda-section-header:hover .agenda-chevron {
+    color: inherit;
+}
+.is-overdue .agenda-section-header,
+.is-overdue .agenda-count,
+.is-overdue .agenda-detail {
+    color: var(--zj-status-danger-ink);
+}
+.is-soon .agenda-count,
+.agenda-detail.is-today {
+    color: var(--zj-status-success-ink);
+}
+.is-completed .agenda-title {
+    color: var(--zj-muted);
+    text-decoration: line-through;
+}
 .agenda-card {
-    --zj-panel-padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-.agenda-card-heading {
-    display: flex;
-    align-items: start;
-    gap: 8px;
-}
-.agenda-card-heading > label {
-    flex: none;
-    margin-block-start: 2px;
-}
-.agenda-task {
+    --zj-panel-padding: 13px 14px 11px;
     display: grid;
-    flex: 1;
-    gap: 2px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: 1fr auto;
+    align-items: start;
+    gap: 12px 10px;
+    min-block-size: 83px;
     min-inline-size: 0;
-    overflow-wrap: anywhere;
+}
+.agenda-card > label {
+    gap: 0;
+    margin-block-start: 2px;
 }
 .agenda-title {
     justify-self: start;
-    text-align: start;
-    border: 0;
-    border-radius: 3px;
-    padding: 1px 0;
-    color: inherit;
-    background: transparent;
+    min-inline-size: 0;
+    max-inline-size: 100%;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+    text-wrap: pretty;
+    line-height: 22px;
 }
-.agenda-title:hover {
+.agenda-title:hover,
+.agenda-schedule:hover {
     text-decoration: underline;
+    text-underline-offset: 3px;
 }
-.agenda-task > span,
-.agenda-meta {
-    color: var(--zj-muted);
-    font-size: var(--zj-text-caption, 12px);
-}
-.agenda-detail {
+.agenda-actions {
     display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 2px 6px;
+    margin: -4px -6px -4px 0;
 }
-.agenda-detail:empty {
-    display: none;
-}
-.agenda-meta {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 4px 8px;
-    margin-block-start: auto;
-    padding-block-start: 6px;
-    border-block-start: 1px solid var(--zj-border);
-}
-.agenda-meta :deep(time) {
-    font-variant-numeric: tabular-nums;
-}
-.agenda-meta :deep(.agenda-date-due) {
-    color: var(--zj-ink);
-    font-size: var(--zj-text-control, 13px);
-}
-.agenda-meta :deep(.agenda-date-due.is-overdue) {
-    color: var(--zj-status-danger-ink, #772c31);
+@media (hover: hover) and (pointer: fine) {
+    .agenda-card:not(:hover, :focus-within) .agenda-actions {
+        opacity: 0;
+    }
 }
 .agenda-plan-action {
     --zj-icon-size: 15px;
     color: var(--zj-muted);
 }
-/* 标签的左边缘与上方标题对齐；标签内的留白由自身内边距负责。 */
-.agenda-detail :deep(.reminder-time.is-tag) {
-    --reminder-tag-offset: 0px;
-}
-.agenda-actions {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    margin-inline-start: auto;
-    /* 按钮比文字行高，向上下借卡片内边距，行高与原先一致。 */
-    margin-block: -4px -6px;
-}
 .agenda-plan-action:is(:hover, :focus-visible) {
     color: var(--zj-ink);
+}
+.agenda-meta {
+    --zj-icon-size: 14px;
+    display: flex;
+    grid-column: 2 / -1;
+    gap: 4px 10px;
+    min-block-size: 21px;
+    align-items: center;
+    flex-wrap: wrap;
+    color: var(--zj-muted);
+    font-size: var(--zj-text-caption, 12px);
+    font-variant-numeric: tabular-nums;
+}
+.agenda-detail,
+.agenda-schedule,
+.agenda-progress,
+.agenda-finished {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.agenda-detail {
+    flex-wrap: wrap;
+}
+.agenda-detail :deep(.reminder-time.is-tag) {
+    --reminder-tag-offset: 2px;
+    background: transparent;
+    padding: 0;
+    color: inherit;
+}
+.agenda-project {
+    margin-inline-start: auto;
+    padding: 2px 7px;
+    line-height: 17px;
+    white-space: nowrap;
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 </style>

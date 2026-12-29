@@ -138,7 +138,7 @@ test(
         await expect(row.locator('time')).toHaveAttribute('datetime', '2027-05-02T02:00:00.000Z')
         await expect.poll(async () => (await rules())[0].date).toBe('')
         await nav(page, '待办清单').click()
-        await page.getByRole('radio', { name: '未来 7 天', exact: true }).press('Space')
+        await page.getByRole('radio', { name: '待办', exact: true }).press('Space')
         await page.locator('.agenda-card').filter({ hasText: '交材料' }).locator('.agenda-title').press('Enter')
         const editor = page.getByRole('dialog', { name: '修改待办' })
         await expect(editor.getByLabel('提醒时间', { exact: true })).toHaveValue('10:00')
@@ -251,7 +251,8 @@ test(
         await update(null, '')
         await day.fill('2027-05-08')
         await save('')
-        await expect(card.locator('.agenda-detail')).toBeHidden()
+        await expect(card.locator('.reminder-time')).toHaveCount(0)
+        await expect(card.locator('.agenda-detail time')).toHaveAttribute('datetime', '2027-05-01')
     },
 )
 
@@ -333,39 +334,44 @@ test(
         await page.setViewportSize(standardViewport)
         await page.getByRole('button', { name: '待办 3', exact: true }).press('Enter')
         const agenda = page.locator('.agenda-title').filter({ hasText: long })
-        // 待办日程的第二行：时间标签在前，分类在后。
+        // 日期和提醒在同一行，项目标签靠后。
         const detail = agenda.locator('xpath=..').locator('.agenda-detail')
         await expect(agenda).toHaveAccessibleName(long)
         await expect(detail.locator('.reminder-time')).toHaveText('18:00')
-        await expect(detail).toHaveText(/^18:00\S/)
-        // 标签的左边缘与标题对齐；操作按钮在底部一行靠右，不再占用标题的宽度。
+        await expect(detail.locator('time')).toBeVisible()
+        // 日期行与标题左对齐，长标题不覆盖快捷操作。
         const card = agenda.locator('xpath=ancestor::li[contains(@class,"agenda-card")]')
         const agendaLayout = await card.evaluate((el) => {
             const rect = (node: Element | null) => node!.getBoundingClientRect()
             return {
-                tag: rect(el.querySelector('.reminder-time')).left,
+                meta: rect(el.querySelector('.agenda-meta')).left,
+                reminder: rect(el.querySelector('.reminder-time')),
                 title: rect(el.querySelector('.agenda-title')).left,
+                titleRight: rect(el.querySelector('.agenda-title')).right,
                 titleBottom: rect(el.querySelector('.agenda-title')).bottom,
                 date: rect(el.querySelector('.agenda-meta time')).right,
                 actions: rect(el.querySelector('.agenda-actions')),
             }
         })
-        expect(Math.abs(agendaLayout.tag - agendaLayout.title)).toBeLessThan(1)
-        expect(agendaLayout.actions.left).toBeGreaterThan(agendaLayout.date)
-        expect(agendaLayout.actions.top).toBeGreaterThan(agendaLayout.titleBottom)
+        expect(Math.abs(agendaLayout.meta - agendaLayout.title)).toBeLessThan(1)
+        expect(agendaLayout.actions.left).toBeGreaterThan(agendaLayout.titleRight)
+        expect(agendaLayout.reminder.top).toBeGreaterThan(agendaLayout.titleBottom)
+        expect(agendaLayout.reminder.left).toBeGreaterThan(agendaLayout.date)
         await page.getByRole('radio', { name: '项目', exact: true }).press('Space')
         await page.getByRole('button', { name: '新增项目', exact: true }).first().press('Enter')
         const name = page.getByRole('dialog').getByLabel('项目名称')
         await name.fill('日常')
         await name.press('Enter')
         await expect(name).toBeHidden()
-        await page.getByRole('radio', { name: '今天', exact: true }).press('Space')
+        await page.getByRole('radio', { name: '待办', exact: true }).press('Space')
         await agenda.press('Enter')
         await editor.locator('summary').filter({ hasText: '更多设置' }).press('Space')
         await editor.getByLabel('所属项目').selectOption({ label: '日常' })
         await editor.getByRole('button', { name: '保存', exact: true }).press('Enter')
         await expect(editor).toBeHidden()
         await expect(agenda).not.toHaveAttribute('aria-disabled', 'true')
+        await expect(detail.locator('.reminder-time')).toHaveText('18:00')
+        await expect(card.locator('.agenda-project')).toHaveText('日常')
         await page.getByRole('radio', { name: '项目', exact: true }).press('Space')
         await expect(page.locator('.task-row .task-title')).toHaveAccessibleName(/放到首页\s*18:00$/)
     },
@@ -449,9 +455,11 @@ test(
         await expect(row.locator('time')).toHaveAttribute('datetime', '2027-05-02T04:15:00.000Z')
         await expect(next).toContainText('明天')
         await page.getByRole('navigation', { name: '工作台二级导航' }).getByRole('button', { name: /^待办/ }).click()
-        await page.getByRole('radio', { name: '未来 7 天', exact: true }).press('Space')
-        // 时间标签排在分类前面。
-        await expect(page.locator('.agenda-task').filter({ hasText: '发周报' })).toHaveText(/^发周报\s*12:15\s*待办$/)
+        await page.getByRole('radio', { name: '待办', exact: true }).press('Space')
+        // 无所属项目时只显示提醒时间。
+        await expect(page.locator('.agenda-card').filter({ hasText: '发周报' }).locator('.reminder-time')).toHaveText(
+            '12:15',
+        )
         await page.clock.fastForward(24 * 3600_000)
         await nav(page, '闹钟提醒').click()
         await row.getByRole('button', { name: '完成' }).click()

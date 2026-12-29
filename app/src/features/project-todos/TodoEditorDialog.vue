@@ -36,8 +36,6 @@ import {
     editTaskCommand,
     inboxProjectId,
     localDate,
-    localDateAfter,
-    taskCaptureTitleKeys,
     taskLink,
     taskLinkLimit,
     taskPlan,
@@ -49,7 +47,7 @@ const reminders = inject(reminderKey, undefined)
 /** 新增待办：每个入口（今天、未来 7 天、待办、项目、日历的某一天）各保留一份草稿。 */
 type CaptureDraft = {
     type: 'capture'
-    view: keyof typeof taskCaptureTitleKeys | 'project' | 'calendar'
+    view: 'today' | 'inbox' | 'project' | 'calendar'
     title: string
     reminder?: string
     /** 单独设置的提醒日期；为空表示跟随待办日期。 */
@@ -177,21 +175,13 @@ const projectField = computed({
     },
 })
 const today = ref('')
-const firstDay = ref('')
-const lastDay = ref('')
 const calendarDate = ref('')
-const limitedWeek = computed(() => {
-    const form = taskForm.value
-    return form?.type === 'capture' && form.view === 'upcoming'
-})
 const dateField = computed({
     get: () => {
         const form = taskForm.value
         if (!form) return ''
         if (form.type === 'task') return form.date
         if (form.date !== undefined) return form.date
-        // 新增时先给出建议日期：未来 7 天从明天开始，日历取点中的那一天，其余是今天。
-        if (form.view === 'upcoming') return firstDay.value
         if (form.view === 'calendar') return calendarDate.value
         return today.value
     },
@@ -201,7 +191,7 @@ const dateField = computed({
 })
 const dateRequired = computed(() => {
     const form = taskForm.value
-    return form?.type === 'capture' && (form.view === 'upcoming' || form.view === 'calendar')
+    return form?.type === 'capture' && form.view === 'calendar'
 })
 const reminderDateField = computed({
     get: () => taskForm.value?.reminderDate || dateField.value,
@@ -224,11 +214,6 @@ const savedLink = computed(() => {
     if (taskForm.value?.link === link) return link
 })
 const checklistProgress = computed(() => taskForm.value?.checklist.filter((item) => item.completed).length ?? 0)
-
-function setDateRange(now: Date) {
-    firstDay.value = localDateAfter(1, now)
-    lastDay.value = localDateAfter(7, now)
-}
 
 async function openEditor(draft: Editor) {
     editor.value = draft
@@ -288,7 +273,6 @@ function openCapture(view: CaptureDraft['view'], projectId = inboxProjectId, dat
             : view
     calendarDate.value = date
     const saved = initialTitle ? undefined : drafts.get(key)
-    setDateRange(new Date())
     today.value = localDate()
     const draft =
         saved ??
@@ -306,7 +290,7 @@ function openCapture(view: CaptureDraft['view'], projectId = inboxProjectId, dat
     void openEditor(draft)
 }
 
-function show(view: keyof typeof taskCaptureTitleKeys, initialTitle?: string) {
+function show(view: 'today' | 'inbox', initialTitle?: string) {
     openCapture(view, inboxProjectId, '', initialTitle)
 }
 function showCalendarDay(date: string) {
@@ -393,13 +377,6 @@ function validReminder(day: string, time?: string) {
 async function submitCapture(draft: CaptureDraft, title: string) {
     const { projectId } = draft
     const date = dateField.value
-    if (limitedWeek.value) {
-        setDateRange(new Date())
-        if (!date || date < firstDay.value || date > lastDay.value) {
-            editorError.value = t('todos.outsideWeek')
-            return
-        }
-    }
     if (draft.view === 'calendar' && !date) return
     if (!props.destinations.some((option) => option.value === projectId)) {
         editorError.value = t('todos.invalidProject')
@@ -676,8 +653,8 @@ async function moveTask(offset: MoveOffset) {
                         :picker-locale="activeLocale"
                         :picker-labels="datePickerLabels"
                         :picker-label="t('datePicker.choose', { label: t('todos.taskDate') })"
-                        :min="limitedWeek ? firstDay : '0001-01-01'"
-                        :max="limitedWeek ? lastDay : '9999-12-31'"
+                        min="0001-01-01"
+                        max="9999-12-31"
                         :readonly="busy || archivedEditor"
                         :required="dateRequired"
                     />

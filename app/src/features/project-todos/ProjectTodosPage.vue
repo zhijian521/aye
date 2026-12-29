@@ -12,13 +12,11 @@ import type { ProjectTodosSync } from './project-todos-sync'
 import TaskAgenda from './TaskAgenda.vue'
 import TodoEditorDialog from './TodoEditorDialog.vue'
 import TodoArchiveDialog from './TodoArchiveDialog.vue'
-import { inboxProjectId, taskCaptureTitleKeys } from './task-planning'
+import { inboxProjectId } from './task-planning'
 import { displayTodoError } from './todo-copy'
 import { useProjectBoard } from './use-project-board'
 
 const viewOptions = [
-    { value: 'today', label: 'todos.today' },
-    { value: 'upcoming', label: 'todos.upcoming' },
     { value: 'inbox', label: 'todos.inbox' },
     { value: 'projects', label: 'todos.projects' },
 ] as const
@@ -26,9 +24,9 @@ const views = computed(() => viewOptions.map(({ value, label }) => ({ value, lab
 const viewKey = 'aye.project-todos.view'
 function readView() {
     try {
-        return viewOptions.find((item) => item.value === localStorage.getItem(viewKey))?.value ?? 'today'
+        return viewOptions.find((item) => item.value === localStorage.getItem(viewKey))?.value ?? 'inbox'
     } catch {
-        return 'today'
+        return 'inbox'
     }
 }
 const props = defineProps<{
@@ -53,7 +51,7 @@ const {
     save: saveCommand,
 } = useProjectBoard(props.sync, () => (props.calendar ? 'calendar' : 'agenda'))
 const messages = props.sync.messages
-const view = ref(props.homeEntry ? 'today' : readView())
+const view = ref(props.homeEntry ? 'inbox' : readView())
 watch(view, (value) => {
     try {
         localStorage.setItem(viewKey, value)
@@ -95,7 +93,6 @@ watch(
     },
     { flush: 'post' },
 )
-const createLabelKeys = { ...taskCaptureTitleKeys, projects: 'todos.addProject' } as const
 const showCreate = computed(() => !!api.value && !!board.value)
 const archiveOpen = ref(false)
 const createDisabled = computed(() => busy.value)
@@ -421,6 +418,20 @@ function focusBoard() {
                         <template #icon><ArchiveIcon class="zj-icon" aria-hidden="true" /></template>
                         {{ t('todos.archiveButton') }}
                     </Button>
+                    <Button
+                        ref="createButton"
+                        class="todo-create-action"
+                        variant="primary"
+                        size="sm"
+                        aria-haspopup="dialog"
+                        :aria-label="t(view === 'projects' ? 'todos.addProject' : 'todos.addTask')"
+                        :aria-disabled="createDisabled"
+                        :inert="!showCreate"
+                        @click="createForView"
+                    >
+                        <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>
+                        {{ t('todos.add') }}
+                    </Button>
                     <SegmentedControl
                         class="todo-views"
                         :model-value="view"
@@ -428,19 +439,6 @@ function focusBoard() {
                         :label="t('todos.view')"
                         @update:model-value="selectView"
                     />
-                    <Button
-                        ref="createButton"
-                        class="todo-create-action"
-                        variant="primary"
-                        size="sm"
-                        aria-haspopup="dialog"
-                        :aria-disabled="createDisabled"
-                        :inert="!showCreate"
-                        @click="createForView"
-                    >
-                        <template #icon><PlusIcon class="zj-icon" aria-hidden="true" /></template>
-                        {{ t(createLabelKeys[view]) }}
-                    </Button>
                 </template>
             </PageHeading>
 
@@ -455,9 +453,7 @@ function focusBoard() {
             <div ref="content" class="todo-view-content">
                 <TaskAgenda
                     ref="taskAgenda"
-                    v-if="board && (view === 'today' || view === 'inbox' || view === 'upcoming')"
-                    :key="view"
-                    :view="view"
+                    v-if="board && view === 'inbox'"
                     :projects="visibleProjects"
                     :busy="busy"
                     :save="saveFromList"

@@ -9,7 +9,7 @@ test(
     async ({ page }) => {
         await page.clock.setFixedTime(new Date(2026, 11, 8, 6))
         await page.addInitScript(() => {
-            localStorage.setItem('aye.project-todos.view', 'upcoming')
+            localStorage.setItem('aye.project-todos.view', 'inbox')
             localStorage.setItem('aye.settings.theme', 'nacre')
         })
         await page.goto('/')
@@ -69,7 +69,7 @@ test(
     async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 900 })
         await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
-        await page.addInitScript(() => localStorage.setItem('aye.project-todos.view', 'upcoming'))
+        await page.addInitScript(() => localStorage.setItem('aye.project-todos.view', 'inbox'))
         await page.goto('/')
         const board = {
             revision: 1,
@@ -252,7 +252,7 @@ test(
     async ({ page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' })
         await page.clock.setFixedTime(new Date(2026, 11, 8, 12))
-        await page.addInitScript(() => localStorage.setItem('aye.project-todos.view', 'upcoming'))
+        await page.addInitScript(() => localStorage.setItem('aye.project-todos.view', 'inbox'))
         await page.goto('/')
         await page.getByRole('button', { name: '日历', exact: true }).click()
         const calendar = page.getByRole('region', { name: '个人日历' })

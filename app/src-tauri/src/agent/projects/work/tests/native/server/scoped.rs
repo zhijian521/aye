@@ -52,6 +52,92 @@ fn assert_no_request(listener: TcpListener) {
 
 #[test]
 #[ignore = "Requires the verified OpenCode 2.6.7 candidate (AYE_P0_EXE)"]
+fn local_server_project_team_binds_leader_and_drops_revoked_requests() {
+    use crate::agent::projects::work::tests::teams;
+
+    for revoke in [false, true] {
+        let f = Fixture::new();
+        let lease = teams::select(&f, "local", None)["lease"].clone();
+        let mut settings = teams::library();
+        settings["teams"][0]["members"][0]["model"] = json!("code");
+        teams::write(&f, &lease, 0, settings.clone());
+        let (listener, work, sources, target, _guard) = setup_with(&f, |input| {
+            open(&f.scope)
+                .unwrap()
+                .execute("UPDATE providers SET models='[\"code\"]'", [])
+                .unwrap();
+            input["access"] = json!("read");
+            input["permission"] = json!("ask");
+            input["team"] = json!({"id":teams::TEAM,"version":1,"lease":lease});
+        });
+        let id = work.id.clone();
+        let (sent, received) = tokio::sync::oneshot::channel();
+        let upstream = std::thread::spawn(move || {
+            let (mut stream, _, body) = request_with_headers(&listener);
+            assert_eq!(body["model"], "code");
+            let context = fixture_context(&body, READ);
+            assert!(context.contains("LEAD_FIXTURE_CONTEXT"));
+            assert!(!context.contains("MEMBER_PRIVATE_CONTEXT"));
+            sent.send(()).unwrap();
+            if revoke {
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(8)))
+                    .unwrap();
+                match stream.read(&mut [0; 1]) {
+                    Ok(0) => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => {}
+                    other => panic!("revoked team's model connection must close: {other:?}"),
+                }
+            } else {
+                respond(stream, 0, None, "负责人只读分析", 30);
+            }
+            listener
+        });
+        let result = tauri::async_runtime::block_on(async {
+            let path = binary();
+            let run = runner::exercise_restricted_server(
+                &path,
+                &|| {},
+                &f.client,
+                &f.scope,
+                work,
+                target,
+                sources,
+            );
+            let revoke_team = async {
+                tokio::time::timeout(Duration::from_secs(12), received)
+                    .await
+                    .unwrap()
+                    .unwrap();
+                if revoke {
+                    settings["teams"][0]["enabled"] = json!(false);
+                    teams::write(&f, &lease, 1, settings);
+                }
+            };
+            futures_util::future::join(run, revoke_team).await.0
+        });
+        assert_eq!(result.is_err(), revoke, "{result:?}");
+        complete_plan(&f.scope, &f.client, &id, result).unwrap();
+        let saved = get(&open(&f.scope).unwrap(), "guest", &id).unwrap();
+        assert_eq!(
+            saved.status,
+            if revoke {
+                Status::Cancelled
+            } else {
+                Status::Completed
+            }
+        );
+        if revoke {
+            assert!(saved.steps.is_empty());
+        } else {
+            assert_eq!(saved.steps, ["负责人只读分析"]);
+        }
+        assert_no_request(upstream.join().unwrap());
+    }
+}
+
+#[test]
+#[ignore = "Requires the verified OpenCode 2.6.7 candidate (AYE_P0_EXE)"]
 fn local_server_project_restricted_read_stays_in_scope() {
     let f = Fixture::new();
     let outside = f.directory.with_file_name("outside.txt");

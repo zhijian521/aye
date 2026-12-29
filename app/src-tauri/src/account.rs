@@ -61,6 +61,19 @@ impl AccountHttp {
         self.session.lock().unwrap().invalidate();
     }
 
+    #[cfg(all(windows, test))]
+    pub(crate) fn confirm_test_session(&self, origin: &str, user_id: &str) -> u64 {
+        let mut session = self.session.lock().unwrap();
+        session.invalidate();
+        let generation = session.generation;
+        session.confirm(
+            generation,
+            origin.to_owned(),
+            &serde_json::json!({"user":{"id":user_id}}),
+        );
+        generation
+    }
+
     #[cfg(windows)]
     pub(crate) fn with_current_session<T>(
         &self,

@@ -870,9 +870,24 @@ fn agent_teams_validate_models_and_stay_in_the_local_space() {
     }
     let file = execute(&mut db, &json!({"op":"export","lease":lease}), None).unwrap();
     assert!(file["payload"]["objects"].get("agentTeams").is_none());
+    db.execute_batch("DROP TABLE agent_team_revocations; PRAGMA user_version=4;")
+        .unwrap();
     drop(db);
     let mut db = open(&path).unwrap();
     assert_eq!(execute(&mut db, &read, None).unwrap()["data"], save["data"]);
+    let mut disabled = save.clone();
+    disabled["data"]["teams"][0]["enabled"] = json!(false);
+    assert_eq!(execute(&mut db, &disabled, None), Err(Error::Conflict));
+    disabled["version"] = json!(1);
+    assert_eq!(execute(&mut db, &disabled, None).unwrap(), json!(2));
+    let revoked: u64 = db
+        .query_row(
+            "SELECT version FROM agent_team_revocations WHERE space='guest'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(revoked, 2);
     let other = execute(
         &mut db,
         &json!({"op":"select","mode":"account"}),

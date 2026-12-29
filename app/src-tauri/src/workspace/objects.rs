@@ -2,7 +2,7 @@ use super::*;
 
 use std::collections::{HashMap, HashSet};
 
-mod agent_teams;
+pub(super) mod agent_teams;
 
 fn entries(value: &Value) -> Result<&[Value]> {
     let items = value.as_array().ok_or(Error::Invalid)?;
@@ -399,6 +399,9 @@ pub(super) fn run(db: &Connection, space: &str, req: &Value) -> Result<Value> {
     let version = number(&req["version"])?;
     let data = &req["data"];
     validate(kind, data)?;
+    if kind == "agentTeams" && version > 0 {
+        agent_teams::record_revocations(db, space, version, data)?;
+    }
     if version == 0 {
         if db.execute(
             "INSERT INTO objects VALUES(?,?,1,?) ON CONFLICT(space,kind) DO NOTHING",

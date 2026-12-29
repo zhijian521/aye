@@ -224,7 +224,9 @@ impl Bridge<'_> {
                 None => response(202, String::new()),
             });
         }
-        let limit = if self.native {
+        let limit = if let Some(budget) = self.budget {
+            budget.model_requests
+        } else if self.native {
             128
         } else if matches!(self.context, Context::Chat { endpoint: None, .. }) {
             1

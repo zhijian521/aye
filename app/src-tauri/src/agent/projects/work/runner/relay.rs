@@ -50,6 +50,7 @@ enum Context<'a> {
 
 pub(super) struct Bridge<'a> {
     native: bool,
+    budget: Option<team::Budget>,
     policy: ToolPolicy,
     context: Context<'a>,
     client: &'a AccountHttp,
@@ -230,6 +231,7 @@ fn bridge<'a>(
 ) -> Result<Bridge<'a>> {
     Ok(Bridge {
         native,
+        budget: None,
         policy: ToolPolicy {
             tools: allowed,
             permission,
@@ -296,7 +298,7 @@ pub(super) fn scoped_relay<'a>(
     model_key: String,
     tools: Tools,
 ) -> Result<Bridge<'a>> {
-    bridge(
+    let mut relay = bridge(
         Context::Project {
             scope,
             id: &work.id,
@@ -311,5 +313,7 @@ pub(super) fn scoped_relay<'a>(
         false,
         AllowedTools::Scoped(mcp::names(work.access, !work.paths.is_empty())),
         Some(work.permission),
-    )
+    )?;
+    relay.budget = work.team.as_ref().map(team::Snapshot::budget);
+    Ok(relay)
 }

@@ -89,7 +89,9 @@ impl Bridge<'_> {
     }
 
     async fn tool(&self, params: &Value) -> Result<Value> {
-        if self.calls.fetch_add(1, Ordering::Relaxed) >= 24 {
+        if self.calls.fetch_add(1, Ordering::Relaxed)
+            >= self.budget.map_or(24, |budget| budget.tool_calls)
+        {
             return Err(Failure::Budget);
         }
         let name = params["name"].as_str().ok_or(Failure::InvalidInput)?;

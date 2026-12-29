@@ -83,6 +83,10 @@ impl Draft {
         self.settings_for(model).context_window
     }
 
+    pub(super) fn project_effort(&self, model: &str) -> Option<String> {
+        self.settings_for(model).effort
+    }
+
     fn settings_for(&self, model: &str) -> ModelSettings {
         if model == self.model {
             ModelSettings {

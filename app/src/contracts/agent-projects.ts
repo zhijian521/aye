@@ -74,6 +74,7 @@ export type WorkStatus =
     | 'timedOut'
     | 'interrupted'
     | 'failed'
+    | 'paused'
 export type WorkDecision = 'allow' | 'deny' | 'cancel' | 'reconcile'
 export type WorkFailure =
     | 'invalidInput'
@@ -92,8 +93,11 @@ export type WorkFailure =
     | 'budget'
     | 'nativeSession'
     | 'nativeProvider'
+    | 'teamRevoked'
+    | 'teamUnavailable'
 
 export interface WorkInput {
+    team?: { id: string; version: number; lease: string }
     extension?: import('./agent-extensions').ExtensionGrant
     memory?: import('./agent-memory').MemoryGrant
     projectId: string
@@ -108,7 +112,7 @@ export interface WorkInput {
     check: ProjectCheck
 }
 
-export interface ProjectWork extends Omit<WorkInput, 'projectId' | 'memory' | 'extension'> {
+export interface ProjectWork extends Omit<WorkInput, 'projectId' | 'memory' | 'extension' | 'team'> {
     autoRead?: boolean
     id: string
     projectId: string
@@ -166,6 +170,8 @@ const workErrors: readonly WorkFailure[] = [
     'budget',
     'nativeSession',
     'nativeProvider',
+    'teamRevoked',
+    'teamUnavailable',
 ]
 
 export function workError(reason: unknown) {

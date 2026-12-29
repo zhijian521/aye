@@ -12,5 +12,6 @@ export interface TeamMember {
 export interface AgentTeam {
     id: string
     name: string
+    enabled?: boolean
     members: TeamMember[]
 }

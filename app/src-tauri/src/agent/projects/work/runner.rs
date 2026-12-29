@@ -254,11 +254,15 @@ fn record_checked(
     if item.status != Status::Planning {
         return Err(Failure::Stale);
     }
-    current_workspace(&tx, scope, &item)?;
-    check(&item)?;
-    update(&mut item);
-    save(&tx, &scope.storage.owner, &item)?;
-    scope.while_current(client, || tx.commit())??;
+    scope.while_current(client, || -> Result<()> {
+        let _authorization = hold_team(scope, &item)?;
+        workspace_after_team_check(&tx, scope, &item)?;
+        check(&item)?;
+        update(&mut item);
+        save(&tx, &scope.storage.owner, &item)?;
+        tx.commit()?;
+        Ok(())
+    })??;
     Ok(())
 }
 

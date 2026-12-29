@@ -1,6 +1,7 @@
 use super::*;
 use std::path::PathBuf;
 mod native;
+mod teams;
 use crate::agent::{projects::inspection::directory, provider::store};
 use serde_json::{json, Value};
 
@@ -51,6 +52,7 @@ impl Fixture {
         let project =
             super::super::remember(&db, "guest", self.directory.to_str().unwrap()).unwrap();
         let input = WorkInput {
+            team: None,
             extension: None,
             memory: None,
             overview: None,
@@ -64,7 +66,7 @@ impl Fixture {
             paths: vec!["number.txt".into()],
             check,
         };
-        let (work, sources, _, lock) = prepare(&self.scope, input).unwrap();
+        let (work, sources, _, lock) = prepare(&self.scope, &self.client, input).unwrap();
         (work, sources, lock)
     }
 
@@ -305,7 +307,9 @@ fn serializes_directory_ownership_and_recovers_missing_receipts_without_replay()
         super::super::remember(&db, "guest", f.directory.to_str().unwrap()).unwrap();
     let same = prepare(
         &f.scope,
+        &f.client,
         WorkInput {
+            team: None,
             extension: None,
             memory: None,
             overview: None,
@@ -433,7 +437,9 @@ fn reopens_interrupted_work_and_runs_different_directories_independently() {
     let project = super::super::remember(&db, "guest", second.to_str().unwrap()).unwrap();
     let (other, _, _, other_lock) = prepare(
         &f.scope,
+        &f.client,
         WorkInput {
+            team: None,
             extension: None,
             memory: None,
             overview: None,
@@ -470,7 +476,9 @@ fn plan_file(f: &Fixture, name: &str, permission: Permission) -> Work {
     fs::write(f.directory.join(name), "result=0\r\n").unwrap();
     let (work, sources, _, lock) = prepare(
         &f.scope,
+        &f.client,
         WorkInput {
+            team: None,
             extension: None,
             memory: None,
             overview: None,
@@ -583,14 +591,15 @@ fn continuations_only_share_context_on_the_same_route() {
     })).unwrap()
     };
     assert_eq!(
-        prepare(&f.scope, draft(version, "unknown")).err(),
+        prepare(&f.scope, &f.client, draft(version, "unknown")).err(),
         Some(Failure::InvalidInput)
     );
     assert_eq!(
-        prepare(&f.scope, draft(version + 1, "fixture")).err(),
+        prepare(&f.scope, &f.client, draft(version + 1, "fixture")).err(),
         Some(Failure::Stale)
     );
-    let (work, files, target, lock) = prepare(&f.scope, draft(version, "fixture")).unwrap();
+    let (work, files, target, lock) =
+        prepare(&f.scope, &f.client, draft(version, "fixture")).unwrap();
     assert_eq!(target.binding.profile.effort.as_deref(), Some("high"));
     assert_eq!(work.permission, Permission::Ask);
     assert!(prompt(&work, &files, Some(&prior), &[])
@@ -601,7 +610,8 @@ fn continuations_only_share_context_on_the_same_route() {
     f.decide(&work, Decision::Cancel).unwrap();
     db.execute("UPDATE providers SET version=version+1", [])
         .unwrap();
-    let (switched, inputs, _, _guard) = prepare(&f.scope, draft(version + 1, "fixture")).unwrap();
+    let (switched, inputs, _, _guard) =
+        prepare(&f.scope, &f.client, draft(version + 1, "fixture")).unwrap();
     assert!(!prompt(&switched, &inputs, Some(&prior), &[])
         .unwrap()
         .contains("Correct the expected number"));
@@ -835,7 +845,7 @@ fn directory_queue_serializes_rechecks_and_never_resumes_an_orphan() {
     let f = Fixture::new();
     let (first, _, lock) = f.start(Check::Written);
     let queued = || {
-        prepare(&f.scope, serde_json::from_value(json!({
+        prepare(&f.scope, &f.client, serde_json::from_value(json!({
         "projectId":first.project_id,"objective":"wait", "enqueue":true,"paths":["number.txt"],"check":{"type":"written"}
     })).unwrap()).unwrap()
     };
@@ -1022,18 +1032,25 @@ fn queued_overview_uses_current_content_and_thread_hints_expire_on_change() {
     assert_eq!(
         prepare(
             &f.scope,
+            &f.client,
             input(Access::Selected, json!(["README.md"]), None)
         )
         .err(),
         Some(Failure::InvalidInput)
     );
     assert_eq!(
-        prepare(&f.scope, input(Access::Read, json!(["../README.md"]), None)).err(),
+        prepare(
+            &f.scope,
+            &f.client,
+            input(Access::Read, json!(["../README.md"]), None)
+        )
+        .err(),
         Some(Failure::InvalidInput)
     );
     assert_eq!(
         prepare(
             &f.scope,
+            &f.client,
             input(Access::Read, json!(vec!["README.md"; 7]), None)
         )
         .err(),
@@ -1041,8 +1058,12 @@ fn queued_overview_uses_current_content_and_thread_hints_expire_on_change() {
     );
     let path = f.directory.join("README.md");
     fs::write(&path, "OLD_TEXT").unwrap();
-    let (queued, _, _, guard) =
-        prepare(&f.scope, input(Access::Read, json!(["README.md"]), None)).unwrap();
+    let (queued, _, _, guard) = prepare(
+        &f.scope,
+        &f.client,
+        input(Access::Read, json!(["README.md"]), None),
+    )
+    .unwrap();
     assert_eq!(queued.status, Status::Queued);
     fs::write(&path, "NEW_TEXT\n第二行").unwrap();
     f.decide(&first, Decision::Cancel).unwrap();
@@ -1075,6 +1096,7 @@ fn queued_overview_uses_current_content_and_thread_hints_expire_on_change() {
     let prior = get(&db, "guest", &work.id).unwrap();
     let (mut next, _, _, _guard) = prepare(
         &f.scope,
+        &f.client,
         input(Access::Develop, Value::Null, Some(&work.id)),
     )
     .unwrap();
@@ -1116,7 +1138,7 @@ fn empty_overview_stops_before_starting_an_engine() {
         "projectId":project.id,"objective":"读取项目","access":"read","overview":[],"paths":[],
         "check":{"type":"written"},"choice":{"providerId":"service","model":"fixture","version":version}
     })).unwrap();
-    let (work, sources, _, _lock) = prepare(&f.scope, input).unwrap();
+    let (work, sources, _, _lock) = prepare(&f.scope, &f.client, input).unwrap();
     let result = tauri::async_runtime::block_on(runner::prepare_restricted(
         &|| {},
         &f.client,
@@ -1174,7 +1196,7 @@ fn full_access_automatically_reads_relevant_sources_without_a_separate_grant() {
             "projectId":project.id,"objective":"LoginPanel 的实现在哪里？","access":access,"paths":[],"permission":permission,
             "check":{"type":"written"},"choice":{"providerId":"service","model":"fixture","version":version}
         })).unwrap();
-        let (mut work, sources, _, lock) = prepare(&f.scope, input).unwrap();
+        let (mut work, sources, _, lock) = prepare(&f.scope, &f.client, input).unwrap();
         assert_eq!(work.auto_read, expected);
         let entries = files::index(&f.directory).unwrap();
         let mut ws = files::Workspace::open(&f.directory).unwrap();

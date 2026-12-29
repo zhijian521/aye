@@ -44,7 +44,7 @@ fn setup_with(
     let mut input = draft(f);
     configure(&mut input);
     let (work, sources, target, guard) =
-        prepare(&f.scope, serde_json::from_value(input).unwrap()).unwrap();
+        prepare(&f.scope, &f.client, serde_json::from_value(input).unwrap()).unwrap();
     (listener, work, sources, target, guard)
 }
 

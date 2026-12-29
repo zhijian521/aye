@@ -316,7 +316,11 @@ const rules = [
     ],
     [
         /^app\/src\/contracts\/agent-teams\.ts$|^app\/src-tauri\/src\/workspace\/objects\/agent_teams\.rs$/,
-        ['web:agent.teams', 'windows'],
+        ['web:agent.teams', 'web:agent.project', 'web:agent.provider', 'windows'],
+    ],
+    [
+        /^app\/src-tauri\/src\/agent\/projects\/work\/(?:team|tests\/teams)\.rs$/,
+        ['web:agent.teams', 'web:agent.project', 'web:agent.permission', 'web:agent.provider', 'windows'],
     ],
     [
         /^app\/src\/(?:contracts|desktop)\/agent-(?:chat|engine|projects|provider|memory|extensions)\.ts$/,

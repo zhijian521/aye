@@ -1,5 +1,5 @@
 use super::*;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 #[derive(Deserialize)]
@@ -8,31 +8,114 @@ struct Library {
     teams: Vec<Team>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize, Debug)]
 #[serde(deny_unknown_fields)]
-struct Team {
-    id: Uuid,
-    name: String,
-    members: Vec<Member>,
+pub(crate) struct Team {
+    pub id: Uuid,
+    pub name: String,
+    #[serde(default = "enabled")]
+    pub enabled: bool,
+    pub members: Vec<Member>,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Member {
-    id: Uuid,
-    name: String,
-    role: Role,
-    model: String,
-    instructions: String,
+fn enabled() -> bool {
+    true
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Member {
+    pub id: Uuid,
+    pub name: String,
+    pub role: Role,
+    pub model: String,
+    pub instructions: String,
+}
+
+#[derive(Clone, Deserialize, Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
-enum Role {
+pub(crate) enum Role {
     Lead,
     Developer,
     Reviewer,
     Tester,
+}
+
+fn library(raw: &str) -> Result<Library> {
+    serde_json::from_str(raw).map_err(|_| Error::Invalid)
+}
+
+pub(super) fn record_revocations(
+    db: &Connection,
+    space: &str,
+    version: i64,
+    data: &Value,
+) -> Result<()> {
+    let raw: String = db
+        .query_row(
+            "SELECT data FROM objects WHERE space=?1 AND kind='agentTeams' AND version=?2",
+            params![space, version],
+            |row| row.get(0),
+        )
+        .optional()?
+        .ok_or(Error::Conflict)?;
+    let next = Library::deserialize(data).map_err(|_| Error::Invalid)?;
+    for team in library(&raw)?.teams {
+        if team.enabled
+            && !next
+                .teams
+                .iter()
+                .any(|item| item.id == team.id && item.enabled)
+        {
+            db.execute(
+                "INSERT INTO agent_team_revocations VALUES (?1,?2,?3)
+                 ON CONFLICT(space,team) DO UPDATE SET version=excluded.version",
+                params![space, team.id.to_string(), version + 1],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+pub(crate) fn read_workspace(db: &Connection, owner: &str) -> Result<(String, String)> {
+    let (space, lease, actual_owner): (String, String, Option<String>) = db.query_row(
+        "SELECT s.id,c.lease,s.owner FROM context c JOIN spaces s ON s.id=c.current_id",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )?;
+    if lease.is_empty() || actual_owner.as_deref().unwrap_or("guest") != owner {
+        return Err(Error::Changed);
+    }
+    Ok((space, lease))
+}
+
+#[cfg(windows)]
+pub(crate) fn read_team(
+    db: &Connection,
+    space: &str,
+    id: Uuid,
+) -> Result<(u64, Option<Team>, u64)> {
+    let data: Option<(u64, String)> = db
+        .query_row(
+            "SELECT version,data FROM objects WHERE space=?1 AND kind='agentTeams'",
+            [space],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let revoked: u64 = db
+        .query_row(
+            "SELECT version FROM agent_team_revocations WHERE space=?1 AND team=?2",
+            params![space, id.to_string()],
+            |row| row.get(0),
+        )
+        .optional()?
+        .unwrap_or_default();
+    let Some((version, raw)) = data else {
+        return Ok((0, None, revoked));
+    };
+    let team = library(&raw)?.teams.into_iter().find(|team| team.id == id);
+    Ok((version, team, revoked))
 }
 
 fn label(value: &str, limit: usize, optional: bool) -> bool {

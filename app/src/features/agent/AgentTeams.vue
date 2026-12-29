@@ -12,6 +12,7 @@ import {
     SectionHeader,
     SelectField,
     SurfacePanel,
+    Switch,
     TextField,
     TextareaField,
     ZhijianIcons,
@@ -172,7 +173,11 @@ async function save(remove = false) {
                     <span class="team-monogram" aria-hidden="true">{{ Array.from(team.name)[0] }}</span>
                     <span class="team-summary">
                         <span class="team-name">{{ team.name }}</span>
-                        <span class="team-preview">{{ team.members.map((item) => item.name).join(' · ') }}</span>
+                        <span class="team-preview">{{
+                            team.enabled === false
+                                ? t('agent.teams.disabled')
+                                : team.members.map((item) => item.name).join(' · ')
+                        }}</span>
                     </span>
                     <ZhijianIcons.ChevronRightIcon class="zj-icon" aria-hidden="true" />
                 </button>
@@ -194,6 +199,13 @@ async function save(remove = false) {
                     maxlength="64"
                     :disabled="saving"
                     required
+                />
+                <Switch
+                    v-if="saved"
+                    :model-value="draft.enabled !== false"
+                    :label="t('agent.teams.enabled')"
+                    :disabled="saving"
+                    @update:model-value="draft.enabled = $event"
                 />
                 <div class="team-editor">
                     <div class="team-roster">

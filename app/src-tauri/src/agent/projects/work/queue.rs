@@ -83,7 +83,9 @@ pub(super) fn tick(
         return Ok(work.status);
     }
     let ready = (|| -> Result<bool> {
-        scope.check(client)?;
+        scope
+            .check(client)
+            .map_err(|_| team::route_error(&work, Failure::Stale))?;
         let mut workspace = current_workspace(&tx, scope, &work)?;
         let next:String=tx.query_row("SELECT id FROM agent_project_work WHERE directory_id=?1 AND active<>0 ORDER BY active,rowid LIMIT 1",
             [&work.root_identity],|r|r.get(0))?;
@@ -105,7 +107,7 @@ pub(super) fn tick(
         match ready {
             Ok(false) => return Ok(Status::Queued),
             Ok(true) => finish(&mut work, Status::Planning, None),
-            Err(error) => finish(&mut work, Status::Failed, Some(error)),
+            Err(error) => team::failure(&mut work, error),
         }
     }
     save(&tx, owner, &work)?;

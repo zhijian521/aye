@@ -29,6 +29,7 @@ mod plan;
 mod queue;
 mod runner;
 mod store;
+mod team;
 use edits::*;
 use permissions::{Permission, ProjectChoice};
 use plan::*;
@@ -63,6 +64,8 @@ pub enum Failure {
     Budget,
     NativeSession,
     NativeProvider,
+    TeamRevoked,
+    TeamUnavailable,
 }
 
 impl From<rusqlite::Error> for Failure {
@@ -83,6 +86,7 @@ impl From<Error> for Failure {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkInput {
+    team: Option<team::Selection>,
     extension: Option<super::extensions::Grant>,
     memory: Option<super::memory::Grant>,
     pub project_id: String,
@@ -144,6 +148,8 @@ impl Check {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Work {
+    #[serde(skip)]
+    team: Option<team::Snapshot>,
     id: String,
     project_id: String,
     directory: String,
@@ -212,6 +218,7 @@ enum Status {
     TimedOut,
     Interrupted,
     Failed,
+    Paused,
 }
 
 fn runtime() -> Uuid {
@@ -363,14 +370,21 @@ pub async fn start_agent_project_work(
     input: WorkInput,
 ) -> Result<Work> {
     let scope = Scope::new(&app, account, &client)?;
+    let handle = app.clone();
     let (scope, work, files, target, lock) = tauri::async_runtime::spawn_blocking(move || {
-        let (work, files, target, lock) = prepare(&scope, input)?;
+        let (work, files, target, lock) = prepare(&scope, &handle.state::<AccountHttp>(), input)?;
         Ok::<_, Failure>((scope, work, files, target, lock))
     })
     .await
     .map_err(|_| Failure::Storage)??;
     let id = work.id.clone();
-    scope.check(&client)?;
+    let current = if work.team.is_some() {
+        // Let the worker settle the saved row even when the session changed after insertion.
+        scope.check(&client).map_err(|_| Failure::TeamUnavailable)
+    } else {
+        scope.check(&client)?;
+        Ok(())
+    };
     let queued = work.status == Status::Queued;
     tauri::async_runtime::spawn(async move {
         if queued {
@@ -402,6 +416,7 @@ pub async fn start_agent_project_work(
         }
         let _ = app.emit_to("main", "agent-project-work-changed", ());
     });
+    current?;
     Ok(work)
 }
 
@@ -424,15 +439,25 @@ async fn plan_in_background(
     #[cfg(feature = "agent-desktop-acceptance")]
     let model = runner::run_fixture(notify, &client, scope, id, target, files, &fixture);
     tokio::pin!(model);
-    let native = get(&open(scope)?, owner, id)?.permission == Permission::Native;
-    let deadline =
-        Instant::now() + Duration::from_secs(if native { 30 * 60 } else { MAX_PLAN_SECONDS });
+    let initial = get(&open(scope)?, owner, id)?;
+    let seconds = initial
+        .team
+        .as_ref()
+        .map(|team| team.budget().seconds)
+        .unwrap_or_else(|| {
+            if initial.permission == Permission::Native {
+                30 * 60
+            } else {
+                MAX_PLAN_SECONDS
+            }
+        });
+    let deadline = Instant::now() + Duration::from_secs(seconds);
     let reply = loop {
         if Instant::now() >= deadline {
             break Err(Failure::Interrupted);
         }
         if scope.check(&client).is_err() {
-            break Err(Failure::Stale);
+            break Err(team::route_error(&initial, Failure::Stale));
         }
         let db = open(scope)?;
         let work = get(&db, owner, id)?;
@@ -452,14 +477,63 @@ async fn plan_in_background(
             break response;
         }
     };
+    complete_plan(scope, &client, id, reply)
+}
+
+fn complete_plan(
+    scope: &Scope,
+    client: &AccountHttp,
+    id: &str,
+    reply: Result<(Vec<String>, Vec<Edit>)>,
+) -> Result<()> {
+    let owner = &scope.storage.owner;
     let mut db = open(scope)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let mut work = get(&tx, owner, id)?;
     if work.status != Status::Planning {
         return Ok(());
     }
+    if work.team.is_some() {
+        // Hold both the verified session and the workspace read lease through a successful receipt.
+        let mut tx = Some(tx);
+        match scope.while_current(client, || -> Result<()> {
+            let tx = tx.take().ok_or(Failure::Storage)?;
+            let _hold = match hold_team(scope, &work).and_then(|hold| {
+                workspace_after_team_check(&tx, scope, &work)?;
+                Ok(hold)
+            }) {
+                Ok(hold) => hold,
+                Err(error) => {
+                    team::failure(&mut work, error);
+                    save(&tx, owner, &work)?;
+                    tx.commit()?;
+                    return Ok(());
+                }
+            };
+            match reply {
+                Ok((steps, edits)) if edits.is_empty() => {
+                    work.steps = steps;
+                    finish(&mut work, Status::Completed, None);
+                }
+                Ok(_) => team::failure(&mut work, Failure::Boundary),
+                Err(error) => team::failure(&mut work, error),
+            }
+            save(&tx, owner, &work)?;
+            tx.commit()?;
+            Ok(())
+        }) {
+            Ok(result) => return result,
+            Err(_) => {
+                let tx = tx.take().ok_or(Failure::Storage)?;
+                team::failure(&mut work, Failure::TeamUnavailable);
+                save(&tx, owner, &work)?;
+                tx.commit()?;
+                return Ok(());
+            }
+        }
+    }
     match reply.and_then(|reply| {
-        scope.check(&client)?;
+        scope.check(client)?;
         current_workspace(&tx, scope, &work)?;
         Ok(reply)
     }) {

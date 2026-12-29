@@ -66,7 +66,7 @@ fn open(path: &Path) -> Result<Connection> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     match tx.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))? {
         0 => tx.execute_batch(include_str!("workspace/schema.sql"))?,
-        1..=4 => (),
+        1..=5 => (),
         _ => return Err(Error::NewerSchema),
     }
     if tx.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))? < 2 {
@@ -80,6 +80,17 @@ fn open(path: &Path) -> Result<Connection> {
             "CREATE INDEX history_groups ON archives(space,restored,project,project_title);
         CREATE INDEX history_month ON archives(space,restored,substr(completed,1,7),completed);
         PRAGMA user_version=4;",
+        )?;
+    }
+    if tx.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))? < 5 {
+        tx.execute_batch(
+            "CREATE TABLE agent_team_revocations (
+                space TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+                team TEXT NOT NULL,
+                version INTEGER NOT NULL,
+                PRIMARY KEY(space,team)
+            );
+            PRAGMA user_version=5;",
         )?;
     }
     tx.commit()?;
@@ -259,6 +270,14 @@ pub(crate) fn workspace_file() -> &'static str {
     } else {
         "workspace.sqlite3"
     }
+}
+
+#[cfg(windows)]
+pub(crate) use objects::agent_teams::{read_team, read_workspace, Role, Team};
+
+#[cfg(all(test, windows))]
+pub(crate) fn test_request(path: &Path, req: &Value, owner: Option<&str>) -> Result<Value> {
+    execute(&mut open(path)?, req, owner)
 }
 
 #[cfg(windows)]

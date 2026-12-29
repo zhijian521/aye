@@ -18,10 +18,13 @@ fn project_memory_requires_same_registration_and_directory() {
     input["projectId"] = json!(other.id);
     let mut wrong: WorkInput = serde_json::from_value(input.clone()).unwrap();
     wrong.memory = Some(grant.clone());
-    assert_eq!(prepare(&f.scope, wrong).err(), Some(Failure::Stale));
+    assert_eq!(
+        prepare(&f.scope, &f.client, wrong).err(),
+        Some(Failure::Stale)
+    );
     input["projectId"] = json!(id);
     let (mut task, _, target, _lock) =
-        prepare(&f.scope, serde_json::from_value(input).unwrap()).unwrap();
+        prepare(&f.scope, &f.client, serde_json::from_value(input).unwrap()).unwrap();
     assert!(grant.resolve(&target, None).is_err());
     assert!(grant
         .resolve(&target, Some((&other.id, &task.root_identity)))
@@ -71,11 +74,17 @@ fn direct_execution_is_explicit_and_opencode_development_only() {
         let mut invalid = input.clone();
         invalid[name] = value;
         assert_eq!(
-            prepare(&f.scope, serde_json::from_value(invalid).unwrap()).err(),
+            prepare(
+                &f.scope,
+                &f.client,
+                serde_json::from_value(invalid).unwrap()
+            )
+            .err(),
             Some(Failure::InvalidInput)
         );
     }
-    let (task, _, _, _lock) = prepare(&f.scope, serde_json::from_value(input).unwrap()).unwrap();
+    let (task, _, _, _lock) =
+        prepare(&f.scope, &f.client, serde_json::from_value(input).unwrap()).unwrap();
     assert_eq!(task.native_home.as_ref(), Some(&task.id));
     let (view, private) = encode(&task).unwrap();
     assert!(!view.contains("native_home"));
@@ -90,14 +99,19 @@ fn archived_native_receipts_open_a_fresh_session() {
     let f = Fixture::new();
     let db = open(&f.scope).unwrap();
     let mut input = draft(&f);
-    let (mut previous, _, _, guard) =
-        prepare(&f.scope, serde_json::from_value(input.clone()).unwrap()).unwrap();
+    let (mut previous, _, _, guard) = prepare(
+        &f.scope,
+        &f.client,
+        serde_json::from_value(input.clone()).unwrap(),
+    )
+    .unwrap();
     previous.native_thread = Some(Uuid::new_v4().to_string());
     finish(&mut previous, Status::Completed, None);
     save(&db, "guest", &previous).unwrap();
     drop(guard);
     input["parentId"] = json!(previous.id);
-    let (next, _, _, _guard) = prepare(&f.scope, serde_json::from_value(input).unwrap()).unwrap();
+    let (next, _, _, _guard) =
+        prepare(&f.scope, &f.client, serde_json::from_value(input).unwrap()).unwrap();
     assert!(next.native_thread.is_none());
     assert_ne!(next.native_home, previous.native_home);
     assert_eq!(next.parent_id.as_ref(), Some(&previous.id));
@@ -108,9 +122,13 @@ fn switching_permissions_and_branching_do_not_reuse_native_history() {
     let f = Fixture::new();
     let mut input = draft(&f);
     let start = |value: &Value| {
-        prepare(&f.scope, serde_json::from_value(value.clone()).unwrap())
-            .unwrap()
-            .0
+        prepare(
+            &f.scope,
+            &f.client,
+            serde_json::from_value(value.clone()).unwrap(),
+        )
+        .unwrap()
+        .0
     };
     let db = open(&f.scope).unwrap();
     let mut first = start(&input);
@@ -145,7 +163,13 @@ fn interrupted_native_tasks_reopen_without_replaying_and_keep_directory_ownershi
     let f = Fixture::new();
     let db = open(&f.scope).unwrap();
     let mut input = draft(&f);
-    let start = |value: &Value| prepare(&f.scope, serde_json::from_value(value.clone()).unwrap());
+    let start = |value: &Value| {
+        prepare(
+            &f.scope,
+            &f.client,
+            serde_json::from_value(value.clone()).unwrap(),
+        )
+    };
     let (mut first, _, _, guard) = start(&input).unwrap();
     first.native_thread = Some("ses_previous".into());
     save(&db, "guest", &first).unwrap();

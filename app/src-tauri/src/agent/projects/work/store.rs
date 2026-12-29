@@ -19,6 +19,8 @@ pub(super) fn open(scope: &Scope) -> Result<Connection> {
 #[derive(Serialize, Deserialize)]
 struct Private {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    team: Option<team::Snapshot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     native_home: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     native_thread: Option<String>,
@@ -38,6 +40,7 @@ struct Private {
 
 pub(super) fn encode(work: &Work) -> Result<(String, String)> {
     let private = Private {
+        team: work.team.clone(),
         native_home: work.native_home.clone(),
         native_thread: work.native_thread.clone(),
         native_version: work.native_version.clone(),
@@ -79,6 +82,7 @@ pub(super) fn decode(view: &str, private: &str) -> Result<Work> {
         return Err(Failure::Storage);
     }
     work.binding = private.binding;
+    work.team = private.team;
     work.native_home = private.native_home;
     work.native_thread = private.native_thread;
     work.native_version = private.native_version;
@@ -229,7 +233,7 @@ pub(super) fn recover(scope: &Scope, db: &Connection, work: &mut Work) -> Result
         finish(&mut current, Status::TimedOut, None);
     } else if current.status.live() {
         if let Err(error) = current_route(db, scope, &current) {
-            finish(&mut current, Status::Failed, Some(error));
+            team::failure(&mut current, error);
         }
     }
     if current.status != original_status {

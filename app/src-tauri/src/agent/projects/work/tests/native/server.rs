@@ -4,7 +4,7 @@ use std::{net::TcpListener, path::PathBuf};
 
 mod scoped;
 
-fn binary() -> PathBuf {
+pub(super) fn binary() -> PathBuf {
     std::env::var_os("AYE_P0_EXE")
         .map(PathBuf::from)
         .expect("Set AYE_P0_EXE to the pinned signed Windows OpenCode 2.6.7")

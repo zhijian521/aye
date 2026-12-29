@@ -30,6 +30,19 @@ async fn subscribe(server: &Server, task: &TaskScope) -> Result<EventStream> {
     Ok(stream)
 }
 
+async fn reconnect(server: &Server, task: &TaskScope, attempts: &mut u8) -> Result<EventStream> {
+    while *attempts < 2 {
+        *attempts += 1;
+        if server.has_exited() {
+            return Err(Failure::EngineExited);
+        }
+        if let Ok(stream) = subscribe(server, task).await {
+            return Ok(stream);
+        }
+    }
+    Err(Failure::Interrupted)
+}
+
 async fn refresh(
     server: &Server,
     task: &TaskScope,
@@ -171,7 +184,16 @@ async fn collect(
     loop {
         if refresh_needed {
             polled = true;
-            let permissions = refresh(server, task, id, message, &mut receipt).await?;
+            let permissions = match refresh(server, task, id, message, &mut receipt).await {
+                Ok(permissions) => permissions,
+                Err(Failure::Engine) => {
+                    check()?;
+                    drop(stream);
+                    stream = reconnect(server, task, &mut reconnects).await?;
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
             persist(&receipt)?;
             last = Some(Instant::now());
             for request in permissions {
@@ -181,7 +203,11 @@ async fn collect(
                         && request.action == "shell"
                         && scenario.approve.is_some_and(|approve| approve(&request));
                     check()?;
-                    engine(server.reply_once(task, &request, allow).await)?;
+                    // A lost acknowledgement does not prove the permission was unused.
+                    // Do not send a second decision for this request.
+                    if server.reply_once(task, &request, allow).await.is_err() {
+                        return Err(Failure::Interrupted);
+                    }
                 }
             }
             if !receipt.active && receipt.pending.is_empty() && receipt.outcome.is_some() {
@@ -229,13 +255,12 @@ async fn collect(
                     }
                     _ => false,
                 },
-                _ if reconnects < 2 => {
-                    reconnects += 1;
+                _ => {
+                    check()?;
                     drop(stream);
-                    stream = subscribe(server, task).await?;
+                    stream = reconnect(server, task, &mut reconnects).await?;
                     true
                 }
-                _ => return Err(Failure::Engine),
             },
         };
     }
@@ -369,6 +394,7 @@ pub(in crate::agent::projects::work) async fn exercise(
         None,
     )
     .await
+    .map(|reply| (reply.steps, reply.edits))
 }
 
 pub(in crate::agent::projects::work) async fn exercise_restricted(
@@ -379,8 +405,10 @@ pub(in crate::agent::projects::work) async fn exercise_restricted(
     work: Work,
     target: ChatTarget,
     sources: Vec<Source>,
-) -> Result<(Vec<String>, Vec<Edit>)> {
-    let (work, tools, prompt) = prepare_restricted(notify, client, scope, work, sources).await?;
+    member: MemberRun<'_>,
+) -> Result<Reply> {
+    let (work, tools, prompt) =
+        prepare_restricted(notify, client, scope, work, sources, member).await?;
     run_candidate(
         source.into(),
         notify,
@@ -403,7 +431,8 @@ async fn run_candidate(
     target: ChatTarget,
     scenario: ServerScenario<'_>,
     restricted: Option<(Tools, String)>,
-) -> Result<(Vec<String>, Vec<Edit>)> {
+) -> Result<Reply> {
+    let started = Instant::now();
     let id = work.id.as_str();
     let task = TaskScope {
         owner: scope.account.as_ref().map(|_| scope.storage.owner.clone()),
@@ -530,7 +559,11 @@ async fn run_candidate(
             bridge.check()?;
             let stream = subscribe(&server, &task).await?;
             let message = format!("msg_{}", Uuid::new_v4().simple());
-            engine(server.prompt(&task, &session, &message, objective).await)?;
+            // The request may have reached the engine even if its acknowledgement was lost.
+            server
+                .prompt(&task, &session, &message, objective)
+                .await
+                .map_err(|_| Failure::Interrupted)?;
             let reply = collect(
                 &server,
                 &task,
@@ -541,6 +574,10 @@ async fn run_candidate(
                 &scenario,
                 scoped_tools,
                 |receipt| {
+                    if work.team.is_some() {
+                        // Publish only the validated summary and plan. Tool activity is recorded separately.
+                        return Ok(());
+                    }
                     bridge.record(|work| {
                         if restricted {
                             work.steps = receipt
@@ -569,9 +606,19 @@ async fn run_candidate(
         Ok(replies)
     };
     // Selecting the revocation branch also drops every in-flight provider connection.
-    let result = match select(Box::pin(timeout(TURN, turn)), services.as_mut()).await {
-        Either::Left((result, _)) => result.unwrap_or(Err(Failure::Engine)),
-        Either::Right((result, _)) => stopped(result),
+    let turn_or_exit = select(Box::pin(timeout(TURN, turn)), Box::pin(server.exited()));
+    let result = match select(services.as_mut(), Box::pin(turn_or_exit)).await {
+        Either::Left((result, _)) => stopped(result),
+        Either::Right((Either::Left((result, _)), _)) => {
+            result.unwrap_or(Err(Failure::Interrupted))
+        }
+        Either::Right((Either::Right(_), _)) => Err(Failure::EngineExited),
+    };
+    let result = match result {
+        Err(Failure::Engine | Failure::Interrupted) if server.has_exited() => {
+            Err(Failure::EngineExited)
+        }
+        other => other,
     };
     drop(services);
     let closed = engine(if result.is_ok() {
@@ -585,7 +632,11 @@ async fn run_candidate(
     })?;
     closed?;
     bridge.check()?;
-    Ok((reply, bridge.into_edits()?))
+    Ok(Reply {
+        steps: reply,
+        usage: bridge.team_usage(started.elapsed()),
+        edits: bridge.into_edits()?,
+    })
 }
 
 pub(in crate::agent) async fn chat(

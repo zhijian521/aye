@@ -21,10 +21,10 @@
 
 | 页面或操作 | 常用模块 ID | 关联检查 |
 | --- | --- | --- |
-| [Agent 侧栏与输入](agent.md#侧栏与输入) · [历史](agent.md#对话与历史) | `agent.sidebar`、`agent.composer`、`agent.chat`、`agent.assistant` | 导航、草稿、附件和会话隔离 |
+| [Agent 侧栏与输入](agent.md#侧栏与输入) · [历史](agent.md#对话与历史) · [工作台](agent.md#工作台工具) | `agent.sidebar`、`agent.composer`、`agent.chat`、`agent.assistant` | 导航、草稿、附件和会话隔离 |
 | [记忆](agent.md#本机记忆) · [技能与本机工具](agent.md#技能与本机工具) | `agent.memory`、`agent.extensions` | 按轮引用、技能目录、本机 MCP、[临时配对](agent.md#让本机客户端读取一次统计)与撤销 |
-| [工程开发](agent.md#工程开发) · [引擎](agent.md#引擎与桥接) · [供应商](agent.md#供应商与凭据) | `agent.project`、`agent.permission`、`agent.engine`、`agent.provider` | 目录边界、审批失效、[安装回退](agent-distribution.md)与站点切换，另查 [Windows 验收](agent.md#windows-专项验证) |
-| [自建团队](agent.md#自建团队) | `agent.teams` | 成员职责、模型配置和本机空间隔离 |
+| [工程开发](agent.md#工程开发) · [引擎](agent.md#引擎与桥接) · [供应商](agent.md#供应商与凭据) | `agent.project`、`agent.permission`、`agent.engine`、`agent.provider` | 目录边界、审批失效、[安装与分发](agent-distribution.md)与站点切换，另查 [Windows 验收](agent.md#windows-专项验证) |
+| [自建团队](agent.md#自建团队) | `agent.teams` | 成员模型、派工、审批、返工、并行工作树、[后台与恢复](agent.md#团队后台任务)和本机空间隔离 |
 | [梦幻助手分项入口](fantasy.md#页面与验证) · [角色数据](fantasy-character-data.md) | `fantasy.characters`、`fantasy.goals`、`fantasy.earnings` | 档案、分账、计时、备份与恢复 |
 | [窗口识别与跨页提醒](fantasy.md#窗口识别与跨页提醒) | `fantasy.alarm`、`fantasy.recognition`、`fantasy.ocr` | 截图、OCR 和语音需另做 Windows 实测 |
 

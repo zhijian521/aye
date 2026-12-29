@@ -26,21 +26,21 @@ pub(super) fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-fn information(file: &File) -> Result<BY_HANDLE_FILE_INFORMATION, Failure> {
+pub(super) fn information(file: &File) -> Result<BY_HANDLE_FILE_INFORMATION, Failure> {
     let mut information = BY_HANDLE_FILE_INFORMATION::default();
     unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut information) }
         .map_err(|_| Failure::Boundary)?;
     Ok(information)
 }
 
-fn identity(info: BY_HANDLE_FILE_INFORMATION) -> String {
+pub(super) fn identity(info: BY_HANDLE_FILE_INFORMATION) -> String {
     format!(
         "{}:{}:{}",
         info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow
     )
 }
 
-fn opened_path(file: &File) -> Result<PathBuf, Failure> {
+pub(super) fn opened_path(file: &File) -> Result<PathBuf, Failure> {
     let mut buffer = vec![0; 1024];
     let len = unsafe {
         GetFinalPathNameByHandleW(

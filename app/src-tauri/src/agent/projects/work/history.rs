@@ -144,11 +144,19 @@ pub(super) fn page(db: &Connection, owner: &str, query: Query) -> Result<Page> {
                SELECT p.id,p.project,p.parent FROM agent_project_index p JOIN chain c
                  ON p.id=c.parent AND p.project=c.project AND p.owner=?1 AND ?3=0
              )
-             SELECT w.view FROM chain c JOIN agent_project_work w ON w.id=c.id AND w.owner=?1 ORDER BY w.rowid")?;
+             SELECT w.view,
+               CASE WHEN w.view->>'access'='read' AND w.view->>'team' IS NULL THEN w.private->'team' END
+             FROM chain c JOIN agent_project_work w ON w.id=c.id AND w.owner=?1 ORDER BY w.rowid")?;
         let mut rows = chain.query(params![owner, selected, query.tail])?;
         while let Some(row) = rows.next()? {
             let mut item: Work =
                 serde_json::from_str(&row.get::<_, String>(0)?).map_err(|_| Failure::Storage)?;
+            // Recover the public team receipt for tasks recorded before the engineering UI.
+            if let Some(snapshot) = row.get::<_, Option<String>>(1)? {
+                let snapshot: team::Snapshot =
+                    serde_json::from_str(&snapshot).map_err(|_| Failure::Storage)?;
+                item.team_view = Some(snapshot.view());
+            }
             for edit in &mut item.edits {
                 edit.before = String::new();
                 edit.after = String::new();

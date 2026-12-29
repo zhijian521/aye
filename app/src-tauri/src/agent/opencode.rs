@@ -24,6 +24,9 @@ static ACTIVE: RwLock<()> = RwLock::const_new(());
 pub(in crate::agent) struct Binary {
     path: PathBuf,
     _file: File,
+    // Windows denies deletion while the verified executable is pinned. Drop the
+    // handle first, even when the installer stops awaiting unpack or self-check.
+    staging: Option<std::sync::Arc<tempfile::TempDir>>,
     release: &'static Release,
     lease: Option<RwLockReadGuard<'static, ()>>,
 }
@@ -66,6 +69,7 @@ fn verified(path: &Path, release: &'static Release) -> Result<Binary> {
     Ok(Binary {
         path,
         _file: file,
+        staging: None,
         release,
         lease: None,
     })

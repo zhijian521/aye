@@ -114,12 +114,38 @@ impl Bridge<'_> {
             let Context::Project { scope, .. } = self.context else {
                 return Err(Failure::Boundary);
             };
-            let mut workspace = current_workspace(&open(scope)?, scope, &current)?;
+            let mut workspace = if let Some(tree) = &tools.tree {
+                tree.workspace()?
+            } else {
+                current_workspace(&open(scope)?, scope, &current)?
+            };
+            let files = if let Some(tree) = &tools.tree {
+                tree.pin(&mut workspace)?
+            } else {
+                current
+                    .handoff
+                    .as_ref()
+                    .map(|plan| plan.pin_versions(&mut workspace))
+                    .transpose()?
+                    .unwrap_or_default()
+            };
             if args.len() != 1 || !args.contains_key("edits") {
                 return Err(Failure::InvalidPlan);
             }
+            if let Some(paths) = &tools.scope {
+                if !args["edits"].as_array().is_some_and(|edits| {
+                    edits.iter().all(|edit| {
+                        edit["path"].as_str().is_some_and(|path| {
+                            paths.iter().any(|allowed| path == allowed)
+                                && !path.to_ascii_lowercase().ends_with(".wasm")
+                        })
+                    })
+                }) {
+                    return Err(Failure::Boundary);
+                }
+            }
             args.insert("steps".into(), json!(["proposal"]));
-            let (_, edits) = validate_scoped(
+            let (_, mut edits) = validate_scoped(
                 &Value::Object(args).to_string(),
                 &tools.sources,
                 self.access,
@@ -128,6 +154,22 @@ impl Bridge<'_> {
             )?;
             if edits.is_empty() {
                 return Err(Failure::InvalidPlan);
+            }
+            drop(files);
+            if tools.tree.is_some() {
+                let tree = tools.tree.clone().ok_or(Failure::Stale)?;
+                // Stage only within a host-owned tree. Recheck the attempt
+                // inside the audited transaction before any bytes are written.
+                self.record_result(|item| {
+                    tree.stage(&mut edits)?;
+                    item.activity.push(Activity::new(
+                        "stage",
+                        edits.iter().map(|edit| edit.path.clone()).collect(),
+                    ));
+                    Ok(())
+                })?;
+                state.edits = edits;
+                return Ok(json!({"status":"staged","applied":false}));
             }
             let references = edits.iter().map(|e| e.path.clone()).collect();
             self.record(|item| item.activity.push(Activity::new(name, references)))?;
@@ -139,23 +181,51 @@ impl Bridge<'_> {
             serde_json::from_value(Value::Object(args)).map_err(|_| Failure::InvalidInput)?;
         let mut tools = state.tools.take().ok_or(Failure::Interrupted)?;
         let (tools, result) = tauri::async_runtime::spawn_blocking(move || {
-            let result = tools.execute(
-                Path::new(&current.directory),
-                &current.root_identity,
-                request,
-            );
+            let result = (|| {
+                if let Some(tree) = &tools.tree {
+                    let tree = tree.clone();
+                    let mut workspace = tree.workspace()?;
+                    let _files = tree.pin(&mut workspace)?;
+                    if matches!(request, Request::Changes) {
+                        return Ok((
+                            Activity::new("changes", vec![]),
+                            json!({"state":"changes","paths":[]}),
+                        ));
+                    }
+                    return tools.execute(&tree.directory, &workspace.identity, request);
+                }
+                let root = Path::new(&current.directory);
+                let mut workspace = current
+                    .handoff
+                    .as_ref()
+                    .map(|_| files::Workspace::open(root))
+                    .transpose()?;
+                let _files = match (current.handoff.as_ref(), workspace.as_mut()) {
+                    (Some(plan), Some(workspace))
+                        if workspace.identity == current.root_identity =>
+                    {
+                        plan.pin_versions(workspace)?
+                    }
+                    (None, None) => vec![],
+                    _ => return Err(Failure::Conflict),
+                };
+                tools.execute(root, &current.root_identity, request)
+            })();
             (tools, result)
         })
         .await
         .map_err(|_| Failure::Storage)?;
         if matches!(result, Err(Failure::Budget)) {
-            self.calls.store(25, Ordering::Relaxed);
+            self.calls.fetch_max(
+                self.budget.map_or(24, |budget| budget.tool_calls) + 1,
+                Ordering::Relaxed,
+            );
             return Err(Failure::Budget);
         }
         state.tools = Some(tools);
         let (activity, data) = result?;
         let tools = state.tools.as_ref().ok_or(Failure::Interrupted)?;
-        self.record(|item| tools.record(item, activity))?;
+        self.record_result(|item| tools.record(item, activity))?;
         Ok(data)
     }
 }

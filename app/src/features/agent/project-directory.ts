@@ -79,7 +79,7 @@ export function createProjectDirectory(
         if (projectId && inspect.value) void refresh()
     }
 
-    function load() {
+    function load(preferred = selectedId.value) {
         return operate(
             'list',
             () => api.list(account.value),
@@ -87,11 +87,7 @@ export function createProjectDirectory(
                 if (!Array.isArray(result?.projects) || !Array.isArray(result?.services)) throw new Error()
                 catalog.value = result
                 busy.value = undefined
-                select(
-                    result.projects.find((project) => project.id === selectedId.value)?.id ??
-                        result.projects[0]?.id ??
-                        '',
-                )
+                select(result.projects.find((project) => project.id === preferred)?.id ?? result.projects[0]?.id ?? '')
             },
         )
     }

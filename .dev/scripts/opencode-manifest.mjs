@@ -43,7 +43,7 @@ function signedArtifact(key, versions, durationHours) {
     }
 }
 
-function check(file, key, url) {
+function check(file, key, url, online = false) {
     if (process.platform !== 'win32' || process.arch !== 'x64') {
         throw new Error('Preflight requires Windows x64.')
     }
@@ -55,7 +55,7 @@ function check(file, key, url) {
             'app/src-tauri/Cargo.toml',
             '--release',
             '--locked',
-            'opencode_signed_manifest_artifact',
+            online ? 'opencode_signed_manifest_online' : 'opencode_signed_manifest_artifact',
             '--',
             '--ignored',
             '--test-threads=1',
@@ -72,7 +72,9 @@ function check(file, key, url) {
         },
     )
     if (run.error) throw run.error
-    if (run.status !== 0) throw new Error('Aye rejected the signed artifact.')
+    if (run.status !== 0) {
+        throw new Error(online ? 'Aye could not verify the deployed manifest.' : 'Aye rejected the signed artifact.')
+    }
 }
 
 function main(mode, args) {
@@ -100,8 +102,8 @@ function main(mode, args) {
         )
         writeFileSync(values.output, JSON.stringify(artifact.envelope) + '\n', { flag: 'wx' })
         process.stdout.write(artifact.key + '\n')
-    } else if (mode === 'check' && values.manifest && values['public-key'] && values.url) {
-        check(values.manifest, values['public-key'], values.url)
+    } else if (['check', 'check-online'].includes(mode) && values.manifest && values['public-key'] && values.url) {
+        check(values.manifest, values['public-key'], values.url, mode === 'check-online')
     } else if (mode === 'self-test' && args.length === 0) {
         const temp = mkdtempSync(join(tmpdir(), 'aye-release-manifest-'))
         const path = join(temp, 'manifest.json')
@@ -120,7 +122,7 @@ function main(mode, args) {
         }
     } else {
         throw new Error(
-            'Use sign --key --output (--version or --withdraw-all), check --manifest --public-key --url, or self-test.',
+            'Use sign --key --output (--version or --withdraw-all), (check or check-online) --manifest --public-key --url, or self-test.',
         )
     }
 }

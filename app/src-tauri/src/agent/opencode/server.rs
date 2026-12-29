@@ -12,7 +12,7 @@ use std::{
 use tokio::{
     io::{self, AsyncBufRead, AsyncBufReadExt, BufReader},
     process::Child,
-    sync::oneshot,
+    sync::{oneshot, watch},
     task::JoinHandle,
     time::timeout,
 };
@@ -46,6 +46,7 @@ pub(in crate::agent) struct Server {
     scope: TaskScope,
     connection: Weak<Connection>,
     stop: oneshot::Sender<()>,
+    exited: watch::Receiver<bool>,
     process: JoinHandle<Result<()>>,
 }
 
@@ -337,6 +338,7 @@ async fn supervise(
     password: Zeroizing<String>,
     stop: oneshot::Receiver<()>,
     ready: oneshot::Sender<Result<Weak<Connection>>>,
+    exited: watch::Sender<bool>,
     limit: Duration,
 ) -> Result<()> {
     let Process {
@@ -363,17 +365,18 @@ async fn supervise(
             if let Some(stop) = stop.filter(|_| ready.send(Ok(Arc::downgrade(&connection))).is_ok())
             {
                 let mut sink = io::sink();
-                let exited = select(
+                let ended = select(
                     Box::pin(child.wait()),
                     Box::pin(io::copy(&mut stdout, &mut sink)),
                 );
-                let _ = select(stop, Box::pin(exited)).await;
+                let _ = select(stop, Box::pin(ended)).await;
             }
             drop(connection);
             None
         }
         Err(error) => Some((ready, error)),
     };
+    let _ = exited.send(true);
     let stopped = windows::stop_server(job).await;
     let exited = timeout(REQUEST, child.wait())
         .await
@@ -518,6 +521,7 @@ impl Server {
         drop(cmd);
         let (stop, cancelled) = oneshot::channel();
         let (ready, result) = oneshot::channel();
+        let (exit_signal, exited) = watch::channel(false);
         let process = tokio::spawn(supervise(
             Process {
                 job,
@@ -528,6 +532,7 @@ impl Server {
             password,
             cancelled,
             ready,
+            exit_signal,
             limit,
         ));
         let connection = result.await.map_err(|_| EngineError::LaunchFailed)??;
@@ -535,8 +540,17 @@ impl Server {
             scope,
             connection,
             stop,
+            exited,
             process,
         })
+    }
+
+    pub(in crate::agent) async fn exited(&self) {
+        let _ = self.exited.clone().wait_for(|exited| *exited).await;
+    }
+
+    pub(in crate::agent) fn has_exited(&self) -> bool {
+        *self.exited.borrow()
     }
 
     fn connection(&self, current: &TaskScope) -> Result<Arc<Connection>> {

@@ -77,6 +77,7 @@ fn local_server_project_team_binds_leader_and_drops_revoked_requests() {
             assert_eq!(body["model"], "code");
             let context = fixture_context(&body, READ);
             assert!(context.contains("LEAD_FIXTURE_CONTEXT"));
+            assert!(context.contains(teams::DEVELOPER));
             assert!(!context.contains("MEMBER_PRIVATE_CONTEXT"));
             sent.send(()).unwrap();
             if revoke {
@@ -89,7 +90,11 @@ fn local_server_project_team_binds_leader_and_drops_revoked_requests() {
                     other => panic!("revoked team's model connection must close: {other:?}"),
                 }
             } else {
-                respond(stream, 0, None, "负责人只读分析", 30);
+                let plan = json!({
+                    "summary": "负责人只读分析",
+                    "steps": [teams::planned_step("verify", &[])]
+                });
+                respond(stream, 0, None, &plan.to_string(), 30);
             }
             listener
         });
@@ -103,6 +108,7 @@ fn local_server_project_team_binds_leader_and_drops_revoked_requests() {
                 work,
                 target,
                 sources,
+                None,
             );
             let revoke_team = async {
                 tokio::time::timeout(Duration::from_secs(12), received)
@@ -124,13 +130,15 @@ fn local_server_project_team_binds_leader_and_drops_revoked_requests() {
             if revoke {
                 Status::Cancelled
             } else {
-                Status::Completed
+                Status::Planning
             }
         );
         if revoke {
             assert!(saved.steps.is_empty());
+            assert!(saved.handoff.is_none());
         } else {
             assert_eq!(saved.steps, ["负责人只读分析"]);
+            assert!(saved.handoff_view.is_some());
         }
         assert_no_request(upstream.join().unwrap());
     }
@@ -176,7 +184,9 @@ fn local_server_project_restricted_read_stays_in_scope() {
         }
         listener
     });
-    let (text, edits) = tauri::async_runtime::block_on(runner::exercise_restricted_server(
+    let runner::Reply {
+        steps: text, edits, ..
+    } = tauri::async_runtime::block_on(runner::exercise_restricted_server(
         &binary(),
         &|| {},
         &f.client,
@@ -184,6 +194,7 @@ fn local_server_project_restricted_read_stays_in_scope() {
         work,
         target,
         sources,
+        None,
     ))
     .unwrap();
     assert_eq!(text, ["只读检查完成"]);
@@ -241,16 +252,18 @@ fn local_server_project_restricted_proposal_needs_current_approval() {
             respond(stream, 2, None, "待批准的修改", 30);
             listener
         });
-        let (steps, edits) = tauri::async_runtime::block_on(runner::exercise_restricted_server(
-            &binary(),
-            &|| {},
-            &f.client,
-            &f.scope,
-            work,
-            target,
-            sources,
-        ))
-        .unwrap();
+        let runner::Reply { steps, edits, .. } =
+            tauri::async_runtime::block_on(runner::exercise_restricted_server(
+                &binary(),
+                &|| {},
+                &f.client,
+                &f.scope,
+                work,
+                target,
+                sources,
+                None,
+            ))
+            .unwrap();
         assert_no_request(upstream.join().unwrap());
         assert_eq!(steps, ["待批准的修改"]);
         assert_eq!(edits.len(), 1);
@@ -326,6 +339,7 @@ fn local_server_project_restricted_refuses_unlisted_calls() {
             work,
             target,
             sources,
+            None,
         ));
         assert_eq!(result.err(), Some(Failure::Boundary));
         assert_no_request(upstream.join().unwrap());
@@ -348,16 +362,18 @@ fn local_server_project_restricted_selected_without_files_has_no_tools() {
         respond(model(&listener), 0, None, "未提供文件", 30);
         listener
     });
-    let (steps, edits) = tauri::async_runtime::block_on(runner::exercise_restricted_server(
-        &binary(),
-        &|| {},
-        &f.client,
-        &f.scope,
-        work,
-        target,
-        sources,
-    ))
-    .unwrap();
+    let runner::Reply { steps, edits, .. } =
+        tauri::async_runtime::block_on(runner::exercise_restricted_server(
+            &binary(),
+            &|| {},
+            &f.client,
+            &f.scope,
+            work,
+            target,
+            sources,
+            None,
+        ))
+        .unwrap();
     assert_eq!(steps, ["未提供文件"]);
     assert!(edits.is_empty());
     assert_no_request(upstream.join().unwrap());

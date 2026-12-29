@@ -29,6 +29,7 @@ import ChatSessionLinks from '../features/agent/ChatSessionLinks.vue'
 import { createProjectDirectory, projectDirectoryLabel } from '../features/agent/project-directory'
 import { createProjectWork } from '../features/agent/project-work'
 import ProjectSessionLinks from '../features/agent/ProjectSessionLinks.vue'
+import { createTeamActivity } from '../features/agent/team-activity'
 import type { AdminView, Destination } from '../features/account/admin/admin-api'
 import ComponentIndex from '../features/components/ComponentIndex.vue'
 import { componentNavigation, useComponentDirectory } from '../features/components/catalog'
@@ -559,6 +560,22 @@ export function createWorkspacePages({
         projectWork?.selectFromSidebar(taskId)
     }
 
+    const teamActivity = projectWork
+        ? createTeamActivity(
+              desktopAgentProjects,
+              agentAccount,
+              account.sessionId,
+              developmentActive,
+              projectWork,
+              (taskId, projectId) => {
+                  enterAgent(agentDevelopment.id)
+                  openProjectTask(taskId, projectId)
+                  if (projectDirectory && !projectDirectory.catalog.value.projects.length)
+                      void projectDirectory.load(projectId)
+              },
+          )
+        : undefined
+
     async function chooseProject() {
         if (!projectDirectory || projectDirectory.choosingDisabled.value) return
         const trigger = document.activeElement
@@ -682,6 +699,7 @@ export function createWorkspacePages({
             return h(ProjectSessionLinks, {
                 directory: projectDirectory,
                 work: projectWork,
+                unread: teamActivity?.unread.value,
                 active: developmentActive.value,
                 expanded,
                 session: account.sessionId.value,
@@ -1763,6 +1781,7 @@ export function createWorkspacePages({
         workbenchSync,
         shortcutSettings,
         gameReminders,
+        teamActivity,
     }
 }
 

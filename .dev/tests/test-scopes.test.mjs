@@ -679,6 +679,25 @@ test('workbench pages select their direct browser consumers', () => {
         assert.equal(plan.server, false, path)
     }
 
+    for (const path of [
+        'app/src-tauri/src/agent/projects/work/execution.rs',
+        'app/src-tauri/src/agent/projects/work/background.rs',
+        'app/src-tauri/src/agent/projects/work/handoff/member.rs',
+        'app/src-tauri/src/agent/projects/work/tests/teams/execution.rs',
+        'app/src-tauri/src/agent/projects/work/worktrees.rs',
+        'app/src-tauri/src/agent/projects/work/worktrees/cleanup.rs',
+        'app/src-tauri/src/agent/projects/work/tests/teams/worktrees.rs',
+    ]) {
+        const plan = selectChecks([path])
+        assert.deepEqual(
+            plan.web,
+            ['agent.permission', 'agent.project', 'agent.provider', 'agent.sidebar', 'agent.teams'],
+            path,
+        )
+        assert.equal(plan.windows, true, path)
+        assert.equal(plan.server, false, path)
+    }
+
     for (const path of ['app/src-tauri/src/agent/chat/shared.rs', 'app/src-tauri/src/agent/chat/tests/plain.rs']) {
         const plan = selectChecks([path])
         assert.deepEqual(plan.web, ['agent.assistant', 'agent.chat'], path)

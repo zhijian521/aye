@@ -459,10 +459,11 @@ fn reopens_interrupted_work_and_runs_different_directories_independently() {
     old = f.with_plan(old, sources, lock, proposal());
     old.runtime_id = "previous-process".into();
     save(&db, "guest", &old).unwrap();
-    assert_eq!(
-        f.decide(&old, Decision::Allow).unwrap().failure,
-        Some(Failure::Stale)
-    );
+    assert_eq!(f.decide(&old, Decision::Allow).err(), Some(Failure::Stale));
+    recover(&f.scope, &db, &mut old).unwrap();
+    assert_eq!(old.status, Status::Interrupted);
+    assert_eq!(old.failure, Some(Failure::AppExited));
+    assert!(old.approval.is_none());
     assert_eq!(
         get(&db, "guest", &other.id).unwrap().status,
         Status::Planning
@@ -1145,6 +1146,7 @@ fn empty_overview_stops_before_starting_an_engine() {
         &f.scope,
         work,
         sources,
+        None,
     ));
     assert_eq!(result.err(), Some(Failure::NoCandidates));
 }

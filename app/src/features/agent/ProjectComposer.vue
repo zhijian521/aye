@@ -10,12 +10,16 @@ import {
     type ProjectChoice,
     type ProjectCheck,
     type ProjectPermission,
+    type WorkInput,
 } from '../../contracts/agent-projects'
 import type { AgentAccount, Service } from '../../contracts/agent-provider'
+import type { ProjectTeamSelection } from '../../contracts/agent-teams'
 import { t } from '../../localization'
 import ChatComposer from '../../shared/chat/ChatComposer.vue'
+import type { Workspace } from '../../shared/workspace'
 import { Button, Dialog, IconButton, SearchField, ZhijianIcons } from '../../ui'
 import ComposerChoices from './ComposerChoices.vue'
+import ProjectTeamChoice from './ProjectTeamChoice.vue'
 import { ContextMenu as SessionContextMenu } from '../../ui'
 import { projectDirectoryLabel } from './project-directory'
 import { namedFiles, useProjectFiles } from './project-files'
@@ -26,6 +30,7 @@ import { modelChoice } from './provider-settings'
 const props = defineProps<{
     extension?: () => import('../../contracts/agent-extensions').ExtensionGrant | undefined
     memory?: MemoryAccess
+    workspace?: Workspace
     engineState: ProjectEngineState
     api: AgentProjects
     account: AgentAccount | null
@@ -39,6 +44,7 @@ const emit = defineEmits<{ directory: []; stop: [] }>()
 const { selectedId, thread, submitting, sessions } = props.work
 const composer = useTemplateRef('composer')
 const menu = useTemplateRef('menu')
+const teamChoice = useTemplateRef('teamChoice')
 const search = useTemplateRef('search')
 const { files, results, query, open, pending, error, reload } = useProjectFiles(props)
 const permissions = computed<ProjectPermission[]>(() =>
@@ -63,15 +69,17 @@ function initial(text = '') {
         module: '',
         testPath: '',
         choice: undefined as ProjectChoice | undefined,
+        team: undefined as (ProjectTeamSelection & { name: string }) | undefined,
     })
 }
 const drafts = new Map<string, ReturnType<typeof initial>>()
 const draft = ref(initial())
 const sending = ref<ReturnType<typeof initial>>()
+const teamMode = computed(() => !!draft.value.team)
 const permission = computed<ProjectPermission>(() => {
     const prior = previous.value
     if (inProgress.value) return prior?.permission ?? 'ask'
-    if (draft.value.access === 'read') return 'ask'
+    if (access.value === 'read') return 'ask'
     const chosen = draft.value.permission
     if (chosen && permissions.value.includes(chosen)) return chosen
     if (selectedId.value) {
@@ -90,7 +98,7 @@ const permission = computed<ProjectPermission>(() => {
 const choice = computed<ProjectChoice | undefined>(() => {
     const service = props.service
     if (!service) return
-    const saved = draft.value.choice ?? previous.value?.choice
+    const saved = teamMode.value ? undefined : (draft.value.choice ?? previous.value?.choice)
     if (saved?.providerId === service.id && saved.version === service.version) return saved
     return { providerId: service.id, version: service.version, model: service.model, effort: service.effort }
 })
@@ -103,12 +111,14 @@ const suggestions = computed(() =>
         .filter((path) => !isTest(path) && !paths.value.includes(path) && !draft.value.excluded.includes(path))
         .slice(0, 4),
 )
-const access = computed(() => (inProgress.value ? (previous.value?.access ?? 'selected') : draft.value.access))
+const access = computed(() =>
+    inProgress.value ? (previous.value?.access ?? 'selected') : teamMode.value ? 'read' : draft.value.access,
+)
 const native = computed(() => permission.value === 'native')
 const automatic = computed(() => native.value || (permission.value === 'full' && access.value !== 'selected'))
 const check = computed<ProjectCheck>(() => {
-    const { access, module, testPath } = draft.value
-    if (access !== 'read' && module.trim()) return { type: 'wasm', path: testPath, module: module.trim() }
+    const { module, testPath } = draft.value
+    if (access.value !== 'read' && module.trim()) return { type: 'wasm', path: testPath, module: module.trim() }
     return { type: 'written' }
 })
 const tooMany = computed(
@@ -120,6 +130,8 @@ const canStart = computed(
     () =>
         props.engineState.ready &&
         (!selectedId.value || !!previous.value) &&
+        !previous.value?.team &&
+        (!teamMode.value || !!teamChoice.value?.selection) &&
         !inProgress.value &&
         !submitting.value &&
         !!draft.value.objective.trim() &&
@@ -148,9 +160,10 @@ watch(
     (id, old) => {
         // Home can supply the draft before the provider editor finishes loading.
         const unbound = [props.project.id, selectedId.value, '', ''].join(':')
-        const firstLoad = old === unbound && props.service && !drafts.has(id)
-        draft.value = drafts.get(id) ?? (firstLoad ? draft.value : initial())
-        if (firstLoad) drafts.delete(unbound)
+        const carryTeam = draft.value.team && old?.startsWith([props.project.id, selectedId.value, ''].join(':'))
+        const carry = !drafts.has(id) && ((old === unbound && props.service) || carryTeam)
+        draft.value = drafts.get(id) ?? (carry ? draft.value : initial())
+        if (carry && old) drafts.delete(old)
         drafts.set(id, draft.value)
     },
     { immediate: true },
@@ -232,7 +245,7 @@ function retryReading() {
     }
     composer.value?.focus()
 }
-defineExpose({ objective: computed(() => draft.value.objective), fresh, retry, append, retryReading, pick })
+defineExpose({ objective: computed(() => draft.value.objective), teamMode, fresh, retry, append, retryReading, pick })
 
 function permissionMenu(event: MouseEvent) {
     void menu.value?.show(
@@ -257,23 +270,38 @@ async function submit() {
     if (!canStart.value || !choice.value) return
     const current = draft.value
     const source = key.value
-    const input = {
+    const selection = teamChoice.value?.selection
+    if (current.team && !selection) return
+    const input: WorkInput = {
         projectId: props.project.id,
         enqueue: busy.value,
         objective: current.objective.trim(),
-        memory: props.memory?.take(),
-        extension: props.extension?.(),
+        ...(selection
+            ? { team: selection }
+            : {
+                  memory: props.memory?.take(),
+                  extension: props.extension?.(),
+                  parentId: selectedId.value || undefined,
+              }),
         paths: [...paths.value],
-        access: current.access,
+        access: access.value,
         permission: permission.value,
         choice: { ...choice.value },
-        parentId: selectedId.value || undefined,
         check: check.value,
     }
     sending.value = current
     const work = await props.work.update(() => props.api.startWork(props.account, input), true)
     sending.value = undefined
-    if (!work || drafts.get(source) !== current) return
+    if (!work) {
+        if (
+            selection &&
+            draft.value === current &&
+            ['stale', 'teamRevoked', 'teamUnavailable'].includes(props.work.error.value ?? '')
+        )
+            void teamChoice.value?.refresh()
+        return
+    }
+    if (drafts.get(source) !== current) return
     drafts.delete(source)
     if (
         work.id !== selectedId.value ||
@@ -311,7 +339,7 @@ function mention(event: Event) {
 
 function toggle(path: string) {
     if (isTest(path)) {
-        if (draft.value.access !== 'read') draft.value.module = draft.value.module === path ? '' : path
+        if (access.value !== 'read') draft.value.module = draft.value.module === path ? '' : path
         return
     }
     if (paths.value.includes(path)) {
@@ -332,7 +360,7 @@ function closeAndFocusComposer() {
 </script>
 
 <template>
-    <div class="project-dock">
+    <div v-if="!previous?.team" class="project-dock">
         <div v-if="continuation">
             <Button variant="ghost" size="sm" @click="append(continuation)">
                 <ZhijianIcons.HistoryIcon class="zj-icon" aria-hidden="true" />
@@ -366,11 +394,13 @@ function closeAndFocusComposer() {
                 t(
                     busy && !inProgress
                         ? 'agent.scope.enqueue'
-                        : access === 'read'
-                          ? 'agent.scope.analyze'
-                          : native
-                            ? 'agent.native.start'
-                            : 'agent.work.plan',
+                        : teamMode
+                          ? 'agent.teams.start'
+                          : access === 'read'
+                            ? 'agent.scope.analyze'
+                            : native
+                              ? 'agent.native.start'
+                              : 'agent.work.plan',
                 )
             "
             :stop-label="t('agent.work.cancel')"
@@ -416,8 +446,17 @@ function closeAndFocusComposer() {
                         <ZhijianIcons.FolderIcon class="zj-icon" aria-hidden="true" /><span>{{ directory }}</span>
                         <ZhijianIcons.ChevronDownIcon class="zj-icon" aria-hidden="true" />
                     </Button>
+                    <ProjectTeamChoice
+                        v-if="!selectedId"
+                        ref="teamChoice"
+                        v-model="draft.team"
+                        :workspace="workspace"
+                        :service="service"
+                        :visible="visible"
+                        :disabled="submitting"
+                    />
                     <Button
-                        v-if="access !== 'read'"
+                        v-if="!teamMode && access !== 'read'"
                         size="sm"
                         variant="ghost"
                         class="permission"
@@ -434,7 +473,7 @@ function closeAndFocusComposer() {
                         <ZhijianIcons.ChevronDownIcon class="zj-icon" aria-hidden="true" />
                     </Button>
                     <Button
-                        v-else
+                        v-else-if="!teamMode"
                         size="sm"
                         variant="ghost"
                         class="permission"
@@ -455,7 +494,7 @@ function closeAndFocusComposer() {
             </template>
             <template #options>
                 <ComposerChoices
-                    v-if="visible && choice"
+                    v-if="visible && choice && !teamMode"
                     :service="service"
                     :model="choice.model"
                     :effort="choice.effort"
@@ -472,6 +511,7 @@ function closeAndFocusComposer() {
         <p v-if="sending === draft" role="status">{{ t('agent.work.submitting') }}</p>
         <p v-else-if="!available && !inProgress" role="status">{{ t('agent.chat.configure') }}</p>
         <p v-else-if="!engineState.ready && !inProgress" role="status">{{ engineState.status }}</p>
+        <p v-else-if="teamChoice?.problem" role="status">{{ t(teamChoice.problem) }}</p>
         <p v-else-if="tooMany" role="alert">{{ t('agent.controls.limits') }}</p>
         <p v-else-if="busy && !inProgress">{{ t('agent.scope.wait') }}</p>
         <Button
@@ -512,7 +552,7 @@ function closeAndFocusComposer() {
                     :placeholder="t('agent.controls.find')"
                 />
                 <p>{{ t('agent.controls.limits') }}</p>
-                <p v-if="draft.module">{{ t('agent.scope.isolation') }}</p>
+                <p v-if="check.type === 'wasm'">{{ t('agent.scope.isolation') }}</p>
                 <p v-if="error" role="alert">{{ t(`agent.work.error.${error}`) }}</p>
                 <p v-else-if="pending" role="status">{{ t('agent.projects.loading') }}</p>
                 <p v-else-if="!results.length">{{ t('agent.controls.empty') }}</p>
@@ -521,7 +561,9 @@ function closeAndFocusComposer() {
                         v-for="file in results"
                         :key="file.path"
                         variant="ghost"
-                        :aria-pressed="paths.includes(file.path) || draft.module === file.path"
+                        :aria-pressed="
+                            paths.includes(file.path) || (check.type === 'wasm' && check.module === file.path)
+                        "
                         :disabled="
                             isTest(file.path)
                                 ? native || access === 'read'
@@ -531,7 +573,7 @@ function closeAndFocusComposer() {
                     >
                         <ZhijianIcons.FileTextIcon class="zj-icon" aria-hidden="true" />{{ file.path }}
                         <ZhijianIcons.CheckIcon
-                            v-if="paths.includes(file.path) || draft.module === file.path"
+                            v-if="paths.includes(file.path) || (check.type === 'wasm' && check.module === file.path)"
                             class="zj-icon"
                             aria-hidden="true"
                         />

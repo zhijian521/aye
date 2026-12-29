@@ -174,12 +174,14 @@ fn decide(
     }
 }
 
-async fn fetch(url: reqwest::Url) -> Option<Vec<u8>> {
-    let client = reqwest::Client::builder()
+fn client() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .https_only(true)
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(10))
-        .build()
-        .ok()?;
+}
+
+async fn fetch(client: &reqwest::Client, url: reqwest::Url) -> Option<Vec<u8>> {
     let mut response = client.get(url).send().await.ok()?;
     if response.status() != reqwest::StatusCode::OK
         || response
@@ -198,20 +200,27 @@ async fn fetch(url: reqwest::Url) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
+fn timestamp() -> Result<u64> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|value| value.as_secs())
+        .map_err(|_| EngineError::ManifestUnavailable)
+}
+
 pub(super) async fn authorize(dir: &Path, release: &Release) -> Result<()> {
     let Some(config) = Config::embedded()? else {
         return Ok(());
     };
-    let received = fetch(config.url).await;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|_| EngineError::ManifestUnavailable)?
-        .as_secs();
+    let received = if let Ok(client) = client().build() {
+        fetch(&client, config.url).await
+    } else {
+        None
+    };
     decide(
         &dir.join(format!("downloads-{CLIENT}.json")),
         &config.key,
         received.as_deref(),
-        now,
+        timestamp()?,
         release,
     )
 }

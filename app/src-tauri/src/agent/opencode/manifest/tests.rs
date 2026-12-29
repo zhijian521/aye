@@ -180,18 +180,102 @@ fn config_accepts_only_https_domains_and_ed25519_keys() {
     assert!(Config::new("https://example.test/manifest.json", "wrong").is_none());
 }
 
-#[test]
-#[ignore = "Requires distribution preflight inputs from the signing tool"]
-fn opencode_signed_manifest_artifact() {
+fn preflight_inputs() -> (Config, Vec<u8>) {
     let url = env::var("AYE_PREFLIGHT_MANIFEST_URL").unwrap();
     let key = env::var("AYE_PREFLIGHT_MANIFEST_KEY").unwrap();
     let config = Config::new(&url, &key).expect("invalid distribution URL or public key");
     let path = PathBuf::from(env::var_os("AYE_PREFLIGHT_MANIFEST_FILE").unwrap());
     let bytes = read_cache(&path).expect("invalid manifest file");
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
-    let manifest = verify(&bytes, &config.key, now).expect("manifest rejected by Aye");
-    assert!(manifest.expires_at > now, "manifest expired");
+    (config, bytes)
+}
+
+fn current_manifest(bytes: &[u8], key: &[u8], now: u64) -> Option<Manifest> {
+    verify(bytes, key, now).filter(|manifest| manifest.expires_at > now)
+}
+
+fn matches_artifact(expected: &Manifest, remote: &[u8], key: &[u8], now: u64) -> bool {
+    expected.expires_at > now
+        && current_manifest(remote, key, now).is_some_and(|value| value.digest == expected.digest)
+}
+
+#[test]
+fn online_preflight_requires_the_same_current_signed_payload() {
+    let signer = signer();
+    let public = signer.public_key().as_ref();
+    let current = signed(&signer, &document(NOW));
+    let expected = current_manifest(&current, public, NOW).unwrap();
+    let mut pretty = current.clone();
+    pretty.push(b'\n');
+    assert!(matches_artifact(&expected, &pretty, public, NOW));
+    for bad in [
+        signed(&signer, &document(NOW - 1)),
+        signed(&self::signer(), &document(NOW)),
+        b"invalid".to_vec(),
+        vec![b' '; MAX_BYTES + 1],
+    ] {
+        assert!(!matches_artifact(&expected, &bad, public, NOW));
+    }
+    assert!(!matches_artifact(&expected, &current, public, NOW + 60));
+}
+
+#[test]
+#[ignore = "Requires distribution preflight inputs from the signing tool"]
+fn opencode_signed_manifest_artifact() {
+    let (config, bytes) = preflight_inputs();
+    assert!(
+        current_manifest(&bytes, &config.key, timestamp().unwrap()).is_some(),
+        "manifest is invalid or expired"
+    );
+}
+
+#[test]
+#[ignore = "Requires a deployed HTTPS manifest and distribution preflight inputs"]
+fn opencode_signed_manifest_online() {
+    tauri::async_runtime::block_on(async {
+        let (config, bytes) = preflight_inputs();
+        let expected = current_manifest(&bytes, &config.key, timestamp().unwrap())
+            .expect("local manifest is invalid or expired");
+        let client = client().build().expect("HTTPS client unavailable");
+        let remote = fetch(&client, config.url)
+            .await
+            .expect("cannot fetch the HTTPS manifest");
+        assert!(
+            matches_artifact(&expected, &remote, &config.key, timestamp().unwrap()),
+            "HTTPS manifest is invalid, expired, or differs from the local artifact"
+        );
+    });
+}
+
+#[test]
+#[ignore = "Requires the local HTTPS fixture and its temporary CA"]
+fn opencode_manifest_https_transport() {
+    tauri::async_runtime::block_on(async {
+        let (config, bytes) = preflight_inputs();
+        assert_eq!(config.url.host_str(), Some("localhost"));
+        let ca_path = env::var_os("AYE_PREFLIGHT_TEST_CA").unwrap();
+        let ca = reqwest::Certificate::from_pem(&fs::read(ca_path).unwrap()).unwrap();
+        let client = client()
+            .add_root_certificate(ca)
+            .no_proxy()
+            .build()
+            .unwrap();
+        let expected = current_manifest(&bytes, &config.key, timestamp().unwrap()).unwrap();
+        let remote = fetch(&client, config.url.join("/current").unwrap())
+            .await
+            .expect("fixture did not return its current manifest");
+        assert!(matches_artifact(
+            &expected,
+            &remote,
+            &config.key,
+            timestamp().unwrap()
+        ));
+        for route in ["/redirect", "/missing", "/large", "/stream", "/interrupted"] {
+            assert!(
+                fetch(&client, config.url.join(route).unwrap())
+                    .await
+                    .is_none(),
+                "HTTPS response unexpectedly accepted for {route}"
+            );
+        }
+    });
 }

@@ -158,10 +158,7 @@ impl Drop for ScanWatch {
     }
 }
 
-fn scan(
-    path: &Path,
-    mut status: impl FnMut(&Path) -> Result<Snapshot, Reason>,
-) -> Result<Snapshot, Reason> {
+fn scan<T>(path: &Path, mut status: impl FnMut(&Path) -> Result<T, Reason>) -> Result<T, Reason> {
     let mut boundary = DirectoryBoundary::default();
     let root = boundary
         .local_path(path)
@@ -198,7 +195,7 @@ fn scan(
     Err(Reason::ScanFailed)
 }
 
-fn git_status(root: &Path) -> Result<Snapshot, Reason> {
+fn repository(root: &Path) -> Result<gix::Repository, Reason> {
     let git = root.join(".git");
     // No external config, includes, credential helpers or command filters.
     let options = gix::open::Options::default()
@@ -218,6 +215,69 @@ fn git_status(root: &Path) -> Result<Snapshot, Reason> {
     {
         return Err(Reason::Boundary);
     }
+    Ok(repo)
+}
+
+pub(super) fn clean_revision(path: &Path, required: &[&str]) -> Result<String, Reason> {
+    scan(path, |root| {
+        let repo = repository(root)?;
+        if repo.state().is_some() {
+            return Err(Reason::Boundary);
+        }
+        let head = repo.head_commit().map_err(|_| Reason::ScanFailed)?;
+        if !required.is_empty() {
+            let tree = head.tree().map_err(|_| Reason::ScanFailed)?;
+            for path in required {
+                let entry = tree
+                    .lookup_entry_by_path(path)
+                    .map_err(|_| Reason::ScanFailed)?
+                    .ok_or(Reason::Boundary)?;
+                if !matches!(
+                    entry.mode().kind(),
+                    gix::object::tree::EntryKind::Blob
+                        | gix::object::tree::EntryKind::BlobExecutable
+                ) {
+                    return Err(Reason::Boundary);
+                }
+            }
+        }
+        let index = repo.index().map_err(|_| Reason::ScanFailed)?;
+        // Status can intentionally skip these entries. They are unsuitable for
+        // deciding whether a project is safe to integrate.
+        if index.entries().iter().any(|entry| {
+            entry.flags.intersects(
+                gix::index::entry::Flags::SKIP_WORKTREE | gix::index::entry::Flags::ASSUME_VALID,
+            )
+        }) {
+            return Err(Reason::Boundary);
+        }
+        match status(&repo)? {
+            Snapshot::Changes {
+                changes,
+                truncated: false,
+                ..
+            } if changes.is_empty() => Ok(head.id.to_string()),
+            _ => Err(Reason::ScanFailed),
+        }
+    })
+}
+
+pub(super) fn revision(path: &Path) -> Result<String, Reason> {
+    scan(path, |root| {
+        let repo = repository(root)?;
+        if repo.state().is_some() {
+            return Err(Reason::Boundary);
+        }
+        let head = repo.head_commit().map_err(|_| Reason::ScanFailed)?;
+        Ok(head.id.to_string())
+    })
+}
+
+fn git_status(root: &Path) -> Result<Snapshot, Reason> {
+    status(&repository(root)?)
+}
+
+fn status(repo: &gix::Repository) -> Result<Snapshot, Reason> {
     let status = repo
         .status(gix::progress::Discard)
         .map_err(|_| Reason::ScanFailed)?

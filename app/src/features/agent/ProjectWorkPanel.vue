@@ -12,6 +12,7 @@ import {
 import type { AgentAccount, Service } from '../../contracts/agent-provider'
 import { t } from '../../localization'
 import MarkdownDocument from '../../shared/markdown/MarkdownDocument.vue'
+import type { Workspace } from '../../shared/workspace'
 import type { ProjectEngineState } from './project-engines'
 import { Button, StatusBadge, SurfacePanel, ZhijianIcons } from '../../ui'
 
@@ -19,6 +20,7 @@ import ProjectReading from './ProjectReading.vue'
 import ProjectNative from './ProjectNative.vue'
 import ProjectReview from './ProjectReview.vue'
 import ProjectComposer from './ProjectComposer.vue'
+import ProjectTeamProgress from './ProjectTeamProgress.vue'
 import ReplyProgress from './ReplyProgress.vue'
 import { projectDirectoryLabel, type ProjectDirectory } from './project-directory'
 import type { ProjectWorkState } from './project-work'
@@ -26,6 +28,7 @@ import type { ProjectWorkState } from './project-work'
 const props = defineProps<{
     extension?: () => import('../../contracts/agent-extensions').ExtensionGrant | undefined
     memory?: MemoryAccess
+    workspace?: Workspace
     engineState: ProjectEngineState
     openExternal?: (url: string) => Promise<void>
     api: AgentProjects
@@ -54,6 +57,12 @@ const composer = useTemplateRef('composer')
 const transcript = useTemplateRef('transcript')
 const current = computed(() => thread.value.at(-1))
 const linkFailed = ref(false)
+const reconciledTeam = ref('')
+const recoveryDraftFull = ref(false)
+watch([selectedId, () => props.session], () => {
+    reconciledTeam.value = ''
+    recoveryDraftFull.value = false
+})
 watch(selectedId, (id) => {
     transferFailed.value = false
     linkFailed.value = false
@@ -107,7 +116,11 @@ async function inspect(event: MouseEvent, id = selectedId.value, initial: typeof
     tab.value = initial
     review.value = item
 }
-defineExpose({ inspect, objective: computed(() => composer.value?.objective) })
+defineExpose({
+    inspect,
+    objective: computed(() => composer.value?.objective),
+    teamMode: computed(() => !!current.value?.team || !!composer.value?.teamMode),
+})
 const validating = ref(false)
 const sandboxMessage = ref('')
 watch(selectedId, () => {
@@ -155,11 +168,32 @@ async function decide(decision: WorkDecision, event?: MouseEvent) {
     if (event && event.detail > 1) return
     const work = current.value
     if (!work || submitting.value) return
+    if (decision === 'reconcile' && work.team && work.status === 'interrupted') {
+        reconciledTeam.value = ''
+        recoveryDraftFull.value = false
+    }
     const session = props.session
-    await update(() => props.api.decideWork(props.account, work.id, work.approval, decision))
+    const updated = await update(() => props.api.decideWork(props.account, work.id, work.approval, decision))
     await nextTick()
-    if (props.visible && session === props.session && selectedId.value === work.id)
+    if (props.visible && session === props.session && selectedId.value === work.id) {
+        if (decision === 'reconcile' && updated?.team && updated.status === 'interrupted') {
+            reconciledTeam.value = work.id
+            if (props.project?.id === work.projectId && !props.directory.choosingDisabled.value)
+                void props.directory.refresh()
+        }
         heading()?.focus({ preventScroll: true })
+    }
+}
+
+function prepareTeamRecovery(item: ProjectWork) {
+    if (reconciledTeam.value !== item.id || selectedId.value !== item.id || props.project?.id !== item.projectId) return
+    const prompt = t('agent.teams.recoverDraft', { objective: item.objective })
+    const text = prompt.length <= 2000 ? prompt : item.objective
+    if (!props.work.canAppendDraft.value?.(item.projectId, text)) {
+        recoveryDraftFull.value = true
+        return
+    }
+    props.work.selectFromSidebar('', text)
 }
 
 watch(
@@ -199,6 +233,7 @@ watch(
                 ?.scrollIntoView({ block: 'nearest' })
         } else if (
             status === 'completed' ||
+            status === 'planReady' ||
             (status && !activeWork(status) && current.value?.permission === 'native')
         ) {
             if (id !== previousId) heading()?.scrollIntoView({ block: 'start' })
@@ -266,11 +301,36 @@ watch(
                         {{ t('agent.review.interrupted') }}
                     </p>
                     <p v-if="selected.failure" role="alert">{{ t(`agent.work.error.${selected.failure}`) }}</p>
+                    <ProjectTeamProgress
+                        v-if="selected.team"
+                        :team="selected.team"
+                        :plan="selected.teamPlan"
+                        :status="selected.status"
+                        :can-cancel="selected.id === selectedId && ['queued', 'planning'].includes(selected.status)"
+                        :cancelling="submitting"
+                        @cancel="decide('cancel')"
+                    />
+                    <div v-if="selected.team && selected.id === selectedId && selected.status === 'interrupted'">
+                        <div class="work-actions">
+                            <Button size="sm" :disabled="submitting" @click="decide('reconcile')">
+                                {{ t('agent.work.reconcile') }}
+                            </Button>
+                            <Button
+                                v-if="reconciledTeam === selected.id"
+                                size="sm"
+                                :disabled="submitting"
+                                @click="prepareTeamRecovery(selected)"
+                            >
+                                {{ t('agent.native.resume') }}
+                            </Button>
+                        </div>
+                        <p v-if="recoveryDraftFull" role="status">{{ t('agent.teams.recoverDraftFull') }}</p>
+                    </div>
                     <ProjectNative v-if="selected.permission === 'native'" :item="selected" @open-link="openLink" />
                     <ProjectReading
                         v-else
                         :item="selected"
-                        :current="selected.id === current?.id && project?.id === selected.projectId"
+                        :current="!selected.team && selected.id === current?.id && project?.id === selected.projectId"
                         @retry="composer?.retryReading()"
                         @pick="composer?.pick()"
                         @directory="emit('focusProjectPicker')"
@@ -285,7 +345,7 @@ watch(
                     <MarkdownDocument
                         v-else-if="selected.permission !== 'native' && selected.steps.length"
                         class="project-answer"
-                        :streaming="selected.status === 'planning'"
+                        :streaming="selected.status === 'planning' && !selected.teamPlan"
                         :source="selected.steps.join('\n\n')"
                         dir="auto"
                         handle-links
@@ -302,7 +362,12 @@ watch(
                             t('agent.tool.log')
                         }}</Button>
                         <Button
-                            v-if="memory && selected.id === selectedId && project?.id === selected.projectId"
+                            v-if="
+                                memory &&
+                                !selected.team &&
+                                selected.id === selectedId &&
+                                project?.id === selected.projectId
+                            "
                             variant="ghost"
                             size="sm"
                             @click="memory.show(responseText(selected))"
@@ -333,8 +398,9 @@ watch(
                     <SurfacePanel
                         v-if="
                             selected.edits.length ||
+                            selected.approval ||
                             selected.checkResult ||
-                            !['completed', 'planning'].includes(selected.status)
+                            (!selected.team && !['completed', 'planning'].includes(selected.status))
                         "
                         class="changes"
                         variant="raised"
@@ -349,6 +415,7 @@ watch(
                                 }}</Button>
                             </span>
                             <StatusBadge
+                                v-if="!selected.team"
                                 :tone="
                                     activeWork(selected.status)
                                         ? 'pending'
@@ -370,7 +437,9 @@ watch(
                         <p v-if="selected.status === 'awaitingEdit'" class="paths">
                             {{ selected.edits.map((edit) => edit.path).join(' · ') }}
                         </p>
-                        <p v-if="selected.status === 'awaitingEdit'" role="status">{{ t('agent.work.editNotice') }}</p>
+                        <p v-if="selected.status === 'awaitingEdit' && !selected.teamPlan?.integrating" role="status">
+                            {{ t('agent.work.editNotice') }}
+                        </p>
                         <template
                             v-if="
                                 selected.check.type === 'written'
@@ -400,6 +469,7 @@ watch(
                         </p>
                         <p
                             v-if="
+                                !selected.team &&
                                 !activeWork(selected.status) &&
                                 ((selected.check.type !== 'wasm' && selected.edits.length) ||
                                     (selected.check.type === 'wasm' && !selected.checkResult))
@@ -422,9 +492,11 @@ watch(
                             >
                                 {{
                                     t(
-                                        selected.status === 'awaitingEdit'
-                                            ? 'agent.work.allowEdit'
-                                            : 'agent.work.allowCheck',
+                                        selected.teamPlan?.integrating
+                                            ? 'agent.teams.allowIntegration'
+                                            : selected.status === 'awaitingEdit'
+                                              ? 'agent.work.allowEdit'
+                                              : 'agent.work.allowCheck',
                                     )
                                 }}
                             </Button>
@@ -446,7 +518,11 @@ watch(
                                 >{{ t('agent.scope.retry') }}</Button
                             >
                             <Button
-                                v-if="!activeWork(selected.status) && selected.edits.length"
+                                v-if="
+                                    !activeWork(selected.status) &&
+                                    selected.edits.length &&
+                                    !(selected.team && selected.status === 'interrupted')
+                                "
                                 size="sm"
                                 :disabled="submitting"
                                 @click="decide('reconcile')"
@@ -488,6 +564,7 @@ watch(
                 :visible="visible"
                 :project="project"
                 :work="work"
+                :workspace="workspace"
                 :service="service"
                 :memory="memory"
                 :extension="extension"

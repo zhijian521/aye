@@ -201,9 +201,9 @@ fn remember(db: &Connection, owner: &str, path: &str) -> Result<Project> {
 }
 
 #[cfg(feature = "agent-desktop-acceptance")]
-pub(super) fn remember_fixture(db: &Connection, path: &Path) -> Result<()> {
+pub(super) fn remember_fixture(db: &Connection, owner: &str, path: &Path) -> Result<()> {
     let path = inspection::directory(path).map_err(|_| Error::InvalidDirectory)?;
-    remember(&db, "guest", path.to_str().ok_or(Error::InvalidDirectory)?)?;
+    remember(db, owner, path.to_str().ok_or(Error::InvalidDirectory)?)?;
     Ok(())
 }
 

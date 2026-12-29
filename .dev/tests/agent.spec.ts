@@ -14,7 +14,10 @@ import type {
     Service,
     ProviderSelection,
 } from '../../app/src/contracts/agent-provider'
-import type { ProjectWork, WorkDecision, WorkInput } from '../../app/src/contracts/agent-projects'
+import type { ProjectWork, TeamActivity, WorkDecision, WorkInput } from '../../app/src/contracts/agent-projects'
+import type { AgentTeamLibrary } from '../../app/src/contracts/agent-teams'
+
+type SoloWorkInput = Omit<WorkInput, 'team'>
 
 const installed: AgentEngineInfo = { version: '2.6.7', path: 'C:/tools/opencode.exe' }
 
@@ -714,7 +717,7 @@ test(
             (
                 command: string,
                 args: ProviderRequest & {
-                    input: WorkInput
+                    input: SoloWorkInput
                     workId: string
                     decision: WorkDecision
                     approval: string | null
@@ -2880,7 +2883,7 @@ test(
         }
         const project = { id: 'project', path: 'D:/project', serviceId: current.id }
         const messages: AgentMessage[] = []
-        const tasks: WorkInput[] = []
+        const tasks: SoloWorkInput[] = []
 
         let provider = current
         await page.exposeFunction(
@@ -2888,7 +2891,7 @@ test(
             (
                 cmd: string,
                 args: {
-                    input: WorkInput
+                    input: SoloWorkInput
                     request: AgentMessage
                     selection: ProviderSelection
                 },
@@ -3639,8 +3642,8 @@ test(
         const provider = { ...current, models: ['reader'], modelSettings: { reader: { effort: 'low' as const } } }
         const project = { id: 'one', path: 'D:/工程', serviceId: null }
         const history: ProjectWork[] = []
-        const messages: WorkInput[] = []
-        await page.exposeFunction('providerRequest', (command: string, args: { input: WorkInput }) => {
+        const messages: SoloWorkInput[] = []
+        await page.exposeFunction('providerRequest', (command: string, args: { input: SoloWorkInput }) => {
             if (command === 'open_agent_provider') return catalog('editor', provider)
             if (command === 'list_agent_projects') return { projects: [project], services: [provider] }
             if (command === 'read_agent_project') return { state: 'changes', changes: [], truncated: false }
@@ -3834,7 +3837,7 @@ test(
     async ({ page }, info) => {
         const project = { id: 'demo', path: 'D:/Aye', serviceId: null }
         const history: ProjectWork[] = []
-        await page.exposeFunction('providerRequest', (command: string, args: { input: WorkInput }) => {
+        await page.exposeFunction('providerRequest', (command: string, args: { input: SoloWorkInput }) => {
             if (command === 'open_agent_provider') return catalog('editor', current)
             if (command === 'list_agent_projects') return { projects: [project], services: [current] }
             if (command === 'read_agent_project')
@@ -3999,8 +4002,8 @@ for (const theme of ['default', 'carbon']) {
             if (theme === 'carbon') await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'carbon'))
             const project = { id: 'one', path: 'D:/工程/购物车', serviceId: null }
             const tasks: ProjectWork[] = []
-            let grant: WorkInput['memory']
-            await page.exposeFunction('providerRequest', (cmd: string, args: { input: WorkInput }) => {
+            let grant: SoloWorkInput['memory']
+            await page.exposeFunction('providerRequest', (cmd: string, args: { input: SoloWorkInput }) => {
                 if (cmd === 'agent_extensions')
                     return [
                         externalDemo,
@@ -4331,7 +4334,7 @@ test(
         const submitted = new Promise<void>((resolve) => {
             accept = resolve
         })
-        await page.exposeFunction('providerRequest', async (cmd: string, args: { input: WorkInput }) => {
+        await page.exposeFunction('providerRequest', async (cmd: string, args: { input: SoloWorkInput }) => {
             if (cmd === 'open_agent_provider') return catalog('editor', current)
             if (cmd === 'list_agent_projects') return { projects: [project], services: [current] }
             if (cmd === 'read_agent_project') return { state: 'changes', changes: [], truncated: false }
@@ -4419,7 +4422,7 @@ test(
         ]
         await page.exposeFunction(
             'providerRequest',
-            (command: string, args: { input: WorkInput; workId: string; decision: string }) => {
+            (command: string, args: { input: SoloWorkInput; workId: string; decision: string }) => {
                 if (command === 'open_agent_provider') return catalog('editor', current)
                 if (command === 'list_agent_projects') return { projects: [project], services: [current] }
                 if (command === 'read_agent_project') return { state: 'changes', changes: [], truncated: false }
@@ -4458,7 +4461,7 @@ test(
     async ({ page }) => {
         const project = { id: 'wasm', path: 'D:/Fixture', serviceId: null }
         const history: ProjectWork[] = []
-        await page.exposeFunction('providerRequest', (command: string, args: { input: WorkInput }) => {
+        await page.exposeFunction('providerRequest', (command: string, args: { input: SoloWorkInput }) => {
             if (command === 'open_agent_provider') return catalog('editor', current)
             if (command === 'list_agent_projects') return { projects: [project], services: [current] }
             if (command === 'read_agent_project') return { state: 'changes', changes: [], truncated: false }
@@ -4526,7 +4529,7 @@ test(
             if (calls.length === 2) throw 'manifestUnavailable'
             return installed
         })
-        await page.exposeFunction('providerRequest', (cmd: string, args: { input: WorkInput }) => {
+        await page.exposeFunction('providerRequest', (cmd: string, args: { input: SoloWorkInput }) => {
             if (cmd === 'open_agent_provider') return catalog('editor', site)
             if (cmd === 'list_agent_projects') return { projects: [project], services: [site] }
 
@@ -4631,7 +4634,7 @@ test(
             { path: '前端/src/main.ts', size: 88, hint: { root: '前端', kind: 'entry' } },
             { path: '后端/Cargo.toml', size: 88, hint: { root: '后端', kind: 'manifest' } },
         ]
-        await page.exposeFunction('providerRequest', (command: string, args: { input: WorkInput }) => {
+        await page.exposeFunction('providerRequest', (command: string, args: { input: SoloWorkInput }) => {
             if (command === 'open_agent_provider') return catalog('editor', current)
             if (command === 'list_agent_projects') return { projects: [project], services: [current] }
             if (command === 'read_agent_project') return { state: 'changes', changes: [], truncated: false }
@@ -4705,7 +4708,7 @@ test(
         const history: ProjectWork[] = []
         const project = { id: 'one', path: 'D:/工程/示例', serviceId: null }
         const list = () => ({ projects: [project], services: [current] })
-        await page.exposeFunction('providerRequest', (command: string, args: { input: WorkInput }) => {
+        await page.exposeFunction('providerRequest', (command: string, args: { input: SoloWorkInput }) => {
             if (command === 'open_agent_provider') return catalog('editor', current)
             if (command === 'list_agent_projects') return list()
             if (command === 'read_agent_project') return { state: 'changes', changes: [], truncated: false }
@@ -5954,6 +5957,548 @@ test(
         await expect(panel.getByText('late', { exact: true })).toHaveCount(0)
     },
 )
+
+for (const theme of ['default', 'carbon'])
+    test(
+        `team activity shows approvals and returns from a single background notification · ${theme}`,
+        { tag: ['@agent.teams', '@agent.project', '@agent.sidebar'] },
+        async ({ page }, info) => {
+            const project = { id: 'activity-project', path: 'D:/团队后台项目', serviceId: null }
+            const team = { name: '后台团队', members: [] }
+            const work: ProjectWork = {
+                id: 'activity',
+                projectId: project.id,
+                directory: project.path,
+                objective: '为后台任务保留原会话',
+                service: 'fixture',
+                model: 'fixture',
+                status: 'planning',
+                paths: [],
+                team,
+                check: { type: 'written' },
+                steps: [],
+                edits: [],
+                approval: null,
+                expires: 0,
+                failure: null,
+                checkResult: null,
+            }
+            const approval: ProjectWork = {
+                ...work,
+                id: 'approval',
+                objective: '等待审批的任务',
+                status: 'awaitingEdit',
+                approval: 'approval-token',
+            }
+            const all = [work, approval]
+            let unread = false
+            let claimed = false
+            let reads = 0
+            let holdSnapshot: ((snapshot: TeamActivity[]) => void) | undefined
+            let holdNextSnapshot = false
+            const acknowledgements: string[] = []
+            const stops: unknown[] = []
+            await page.exposeFunction(
+                'providerRequest',
+                (command: string, args: { workId: string; action: string; decision: string; approval?: string }) => {
+                    if (command === 'open_agent_provider') return catalog('editor', current)
+                    if (command === 'list_agent_projects') return { projects: [project], services: [current] }
+                    if (command === 'list_agent_project_work') return all
+                    if (command === 'list_agent_team_activity') {
+                        ++reads
+                        if (holdNextSnapshot) {
+                            holdNextSnapshot = false
+                            return new Promise<TeamActivity[]>((resolve) => (holdSnapshot = resolve))
+                        }
+                        return all
+                            .filter((task) => task.status !== 'cancelled' && (task.status !== 'completed' || unread))
+                            .map((task): TeamActivity => ({
+                                id: task.id,
+                                objective: task.objective,
+                                projectId: task.projectId,
+                                status: task.status,
+                                unread: task.id === work.id && unread,
+                                notify: task.id === work.id && unread && !claimed,
+                                steps: [{ id: 'step', objective: '审查输出', status: task.status }],
+                            }))
+                    }
+                    if (command === 'acknowledge_agent_team_result') {
+                        expect(args.workId).toBe(work.id)
+                        acknowledgements.push(args.action)
+                        if (args.action === 'notify' && unread && !claimed) {
+                            claimed = true
+                            return true
+                        }
+                        if (args.action === 'read' && unread) {
+                            unread = false
+                            return true
+                        }
+                        return false
+                    }
+                    if (command === 'decide_agent_project_work') {
+                        stops.push([args.workId, args.approval, args.decision])
+                        approval.status = 'cancelled'
+                        return approval
+                    }
+                },
+            )
+            await page.setViewportSize(theme === 'carbon' ? minimumViewport : { width: 1280, height: 900 })
+            if (theme === 'carbon') {
+                await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'carbon'))
+                await page.emulateMedia({ reducedMotion: 'reduce' })
+            }
+            await page.addInitScript(() => {
+                Reflect.set(window, 'fixtureForeground', true)
+                Object.defineProperty(document, 'hasFocus', { value: () => Reflect.get(window, 'fixtureForeground') })
+            })
+            const wake = (focused: boolean) =>
+                page.evaluate((focused) => {
+                    Reflect.set(window, 'fixtureForeground', focused)
+                    window.dispatchEvent(new Event(focused ? 'focus' : 'blur'))
+                }, focused)
+            await openAgent(page, async () => installed)
+            await switchMode(page, '开发')
+            await agentSidebar(page).getByRole('button', { name: work.objective }).click()
+            await expect(page.getByRole('heading', { name: work.objective, level: 1 })).toBeVisible()
+            async function leaveEngineering() {
+                await page.getByRole('navigation', { name: '一级导航' }).getByRole('button', { name: '工作台' }).click()
+                await page
+                    .getByRole('navigation', { name: '工作台二级导航' })
+                    .getByRole('button', { name: '首页' })
+                    .click()
+                await expect(page.locator('.project-work')).toBeHidden()
+            }
+            await leaveEngineering()
+            const trigger = page.getByRole('button', { name: /^团队任务/ })
+            await expect(trigger).toHaveAccessibleName('团队任务（2 项）')
+            await trigger.press('Enter')
+            const dialog = page.getByRole('dialog', { name: '团队任务', exact: true })
+            const pending = dialog.getByRole('listitem').filter({ hasText: approval.objective })
+            const review = pending.getByRole('button', { name: '查看待审批' })
+            await expect(review).toBeVisible()
+            await expect(dialog.getByText('审查输出', { exact: false })).toHaveCount(2)
+            await expect(dialog.locator('details[open]')).toHaveCount(0)
+            await expect(pending).toHaveCSS('row-gap', '4px')
+            await page.screenshot({ path: info.outputPath('team-activity.png') })
+            await review.press('Enter')
+            await expect(dialog).toBeHidden()
+            await expect(page.getByRole('heading', { name: approval.objective, level: 1 })).toBeVisible()
+            await leaveEngineering()
+            await trigger.press('Enter')
+            await pending.getByRole('button', { name: '停止任务' }).press('Enter')
+            await expect(pending).toHaveCount(0)
+            expect(stops).toEqual([[approval.id, 'approval-token', 'cancel']])
+            await page.keyboard.press('Escape')
+            await expect(trigger).toBeFocused()
+
+            work.status = 'completed'
+            unread = true
+            const previous = reads
+            await wake(false)
+            await expect.poll(() => reads).toBeGreaterThan(previous)
+            expect(acknowledgements).toEqual([])
+            await wake(true)
+            const message = page.locator('#workspace-alarm-stack').getByRole('button', { name: '打开原会话' })
+            await expect(message).toBeVisible()
+            await wake(true)
+            await expect(message).toHaveCount(1)
+            expect(acknowledgements).toEqual(['notify'])
+            if (theme === 'carbon') {
+                await trigger.press('Enter')
+                await dialog.getByRole('button', { name: '打开原会话' }).press('Enter')
+            } else {
+                await message.press('Enter')
+            }
+            await expect(page.getByRole('heading', { name: work.objective, level: 1 })).toBeVisible()
+            await expect(page.locator('.project-work').getByText('任务已结束', { exact: true }).first()).toBeVisible()
+            await expect.poll(() => acknowledgements).toEqual(['notify', 'read'])
+            await expect(trigger).toHaveAccessibleName('团队任务')
+            await expect(message).toHaveCount(0)
+
+            holdNextSnapshot = true
+            await wake(true)
+            await expect.poll(() => !!holdSnapshot).toBe(true)
+            const beforeSwitch = reads
+            await page.evaluate(() =>
+                window.dispatchEvent(
+                    new StorageEvent('storage', {
+                        key: 'aye.account.service-origin',
+                        newValue: 'https://next.example',
+                    }),
+                ),
+            )
+            await expect.poll(() => reads).toBeGreaterThan(beforeSwitch)
+            holdSnapshot?.([
+                {
+                    id: 'old-task',
+                    projectId: project.id,
+                    objective: '旧服务的后台结果',
+                    status: 'completed',
+                    unread: true,
+                    notify: true,
+                    steps: [],
+                },
+            ])
+            await trigger.press('Enter')
+            await expect(dialog).toBeVisible()
+            await expect(dialog.getByRole('listitem')).toHaveCount(0)
+            await expect(message).toHaveCount(0)
+            expect(acknowledgements).toEqual(['notify', 'read'])
+        },
+    )
+
+for (const theme of ['default', 'carbon'])
+    test(
+        `engineering teams preserve their reports and require a fresh selection · ${theme}`,
+        { tag: ['@agent.teams', '@agent.project', '@agent.composer', '@agent.permission'] },
+        async ({ page }, info) => {
+            const project = { id: 'one', path: 'D:/工程团队演示项目', serviceId: null }
+            const members = [
+                { id: 'lead', name: '方案负责人', role: 'lead' as const, model: 'plan', instructions: 'lead only' },
+                { id: 'dev', name: '前端开发', role: 'developer' as const, model: '', instructions: 'private' },
+            ]
+            const library: AgentTeamLibrary = {
+                version: 2,
+                data: {
+                    teams: [
+                        { id: 'team', name: '工程团队', members },
+                        { id: 'disabled', name: '停用团队', enabled: false, members },
+                        {
+                            id: 'unavailable',
+                            name: '缺少模型的团队',
+                            members: [{ ...members[0], model: 'unavailable' }],
+                        },
+                    ],
+                },
+            }
+            const service = { ...current, version: 1, models: ['plan', current.model] }
+            const tasks: ProjectWork[] = []
+            const submissions: WorkInput[] = []
+            const cancelled: string[] = []
+            const reconciled: string[] = []
+            await page.exposeFunction('testWorkspace', ({ op, kind }: { op: string; kind: string }) => {
+                if (op === 'select') return { id: 'guest', lease: 'team-lease', owner: null, settings: {} }
+                if (op === 'board') return { revision: 0, projects: [] }
+                if (op === 'readObject' && kind === 'agentTeams') return library
+                return null
+            })
+            await page.exposeFunction(
+                'providerRequest',
+                (command: string, args: { input: WorkInput; workId: string; decision: WorkDecision }) => {
+                    if (command === 'open_agent_provider') return catalog('editor', service)
+                    if (command === 'list_agent_projects') return { projects: [project], services: [service] }
+                    if (command === 'list_agent_project_work') return tasks
+                    if (command === 'list_agent_project_files')
+                        return [
+                            { path: 'README.md', size: 123 },
+                            { path: 'test.wasm', size: 10 },
+                        ]
+                    if (command === 'start_agent_project_work') {
+                        const { team, ...input } = args.input
+                        submissions.push(args.input)
+                        if (team?.version !== library.version) throw 'stale'
+                        tasks.push({
+                            ...input,
+                            id: 'team-work',
+                            directory: project.path,
+                            service: service.name,
+                            model: 'plan',
+                            team: {
+                                name: '工程团队',
+                                members: members.map(({ id, name, role, model }) => ({
+                                    id,
+                                    name,
+                                    role,
+                                    model: model || service.model,
+                                })),
+                            },
+                            status: 'planning',
+                            steps: [],
+                            edits: [],
+                            approval: null,
+                            expires: 0,
+                            failure: null,
+                            checkResult: null,
+                        })
+                        return tasks[0]
+                    }
+                    if (command === 'decide_agent_project_work' && args.decision === 'cancel') {
+                        cancelled.push(args.workId)
+                        tasks[0].status = 'cancelled'
+                        tasks[0].approval = null
+                        if (tasks[0].teamPlan) tasks[0].teamPlan.integrating = false
+                        return tasks[0]
+                    }
+                    if (command === 'decide_agent_project_work' && args.decision === 'reconcile') {
+                        const task = tasks.find((item) => item.id === args.workId)
+                        expect(task?.status).toBe('interrupted')
+                        reconciled.push(args.workId)
+                        return task
+                    }
+                },
+            )
+            await page.setViewportSize({ width: 1280, height: 900 })
+            if (theme === 'carbon') await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'carbon'))
+            await openAgent(page, async () => installed)
+            await switchMode(page, '开发')
+            await page.keyboard.press('Escape')
+            const panel = page.locator('.project-work')
+            const draft = panel.getByLabel('任务说明')
+            const objective = '先整理工程方案'
+            const teamButton = panel.getByRole('button', { name: /^执行方式：/ })
+            await expect(teamButton).toHaveAccessibleName('执行方式：单人')
+            await expect(panel.getByRole('button', { name: '完全访问', exact: true })).toBeVisible()
+            await draft.fill(objective)
+            await teamButton.press('Enter')
+            await expect(page.getByRole('menuitemradio', { name: '单人', exact: true })).toBeFocused()
+            await expect(page.getByRole('menuitemradio', { name: /^停用团队/ })).toBeDisabled()
+            await expect(page.getByRole('menuitemradio', { name: /^缺少模型的团队/ })).toBeDisabled()
+            await page.keyboard.press('ArrowDown')
+            await expect(page.getByRole('menuitemradio', { name: /^工程团队/ })).toBeFocused()
+            await page.keyboard.press('Enter')
+            await expect(teamButton).toBeFocused()
+            await expect(teamButton).toHaveAccessibleName('执行方式：工程团队')
+            await expect(panel.getByRole('button', { name: '完全访问', exact: true })).toHaveCount(0)
+            await expect(panel.locator('.composer-choices')).toHaveCount(0)
+            await expect(page.getByRole('button', { name: '本机记忆', exact: true })).toHaveCount(0)
+            await page.screenshot({ path: info.outputPath('engineering-team-wide.png') })
+
+            await page.setViewportSize(minimumViewport)
+            await page.emulateMedia({ reducedMotion: 'reduce' })
+            const submit = panel.getByRole('button', { name: '启动团队', exact: true })
+            await expect(teamButton).toBeInViewport()
+            await expect(submit).toBeInViewport()
+            await panel.getByRole('button', { name: '添加项目文件', exact: true }).click()
+            const picker = page.getByRole('dialog', { name: '添加项目文件', exact: true })
+            await expect(picker.getByRole('button', { name: 'test.wasm' })).toBeDisabled()
+            await picker.getByRole('button', { name: 'README.md' }).click()
+            await picker.getByRole('button', { name: /^完成/ }).click()
+            library.version++
+            await submit.click()
+            await expect(panel.getByText('团队配置已变化，请重新选择团队。')).toBeVisible()
+            await expect(draft).toHaveValue(objective)
+            await expect(submit).toBeDisabled()
+            await expect(teamButton).toHaveAccessibleName('执行方式：工程团队')
+            await teamButton.press('Enter')
+            await page.getByRole('menuitemradio', { name: /^工程团队/ }).press('Enter')
+            await submit.click()
+            const receipt = panel.getByRole('region', { name: '工程团队', exact: true })
+            await expect(receipt).toContainText('方案负责人')
+            await expect(receipt).toContainText('plan')
+            await expect(receipt.getByText('前端开发')).toBeHidden()
+            await receipt.getByText('其他成员（1）').press('Enter')
+            await expect(receipt.getByText('未派工')).toBeVisible()
+            expect(submissions).toHaveLength(2)
+            expect(submissions[1]).toEqual({
+                projectId: 'one',
+                enqueue: false,
+                objective,
+                paths: ['README.md'],
+                team: { id: 'team', version: library.version, lease: 'team-lease' },
+                access: 'read',
+                permission: 'ask',
+                choice: {
+                    providerId: service.id,
+                    version: service.version,
+                    model: service.model,
+                    effort: service.effort,
+                },
+                check: { type: 'written' },
+            })
+            const work = tasks[0]
+            work.team?.members.push(
+                { id: 'reviewer', name: '并行审查成员', role: 'reviewer', model: 'plan' },
+                { id: 'tester', name: '并行测试成员', role: 'tester', model: 'plan' },
+            )
+            work.teamPlan = {
+                steps: [
+                    { id: 'review', memberId: 'reviewer', objective: '核对工程文件' },
+                    { id: 'test', memberId: 'tester', objective: '验证文件内容' },
+                ].map((step) => ({
+                    ...step,
+                    dependsOn: [],
+                    paths: ['README.md'],
+                    acceptance: ['核对返回值'],
+                    attempt: 1,
+                    status: 'planning',
+                })),
+            }
+            await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+            const activeMembers = receipt.locator(':scope > .member')
+            await expect(activeMembers).toHaveCount(2)
+            await expect(activeMembers.nth(0)).toContainText('并行审查成员')
+            await expect(activeMembers.nth(1)).toContainText('并行测试成员')
+            await expect(panel.getByRole('button', { name: '取消任务', exact: true })).toHaveCount(1)
+            await page.setViewportSize({ width: 1280, height: 900 })
+            await page.screenshot({ path: info.outputPath('engineering-team-parallel-wide.png') })
+            await page.setViewportSize(minimumViewport)
+            await expect(activeMembers.nth(1)).toBeInViewport()
+            await page.screenshot({ path: info.outputPath('engineering-team-minimum.png') })
+            work.status = 'awaitingEdit'
+            work.approval = 'worktree-approval'
+            work.teamPlan.integrating = true
+            work.teamPlan.worktrees = ['C:/Aye/team/member-1', 'C:/Aye/team/member-2']
+            work.edits = [
+                { path: 'README.md', before: '旧说明', after: '新说明', state: 'pending' },
+                { path: 'file.txt', before: '旧内容', after: '新内容', state: 'pending' },
+            ]
+            await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+            const apply = panel.getByRole('button', { name: '批准写入原工程', exact: true })
+            await expect(apply).toBeVisible()
+            const diff = panel.getByRole('button', { name: '查看差异', exact: true })
+            await diff.press('Enter')
+            const review = page.getByRole('complementary', { name: '变更' })
+            await expect(review).toContainText('新说明')
+            await expect(review).toContainText('新内容')
+            await expect(review.getByRole('button', { name: '关闭弹窗' })).toBeFocused()
+            await page.screenshot({ path: info.outputPath('engineering-team-worktree-narrow.png') })
+            await page.setViewportSize({ width: 1280, height: 900 })
+            await page.screenshot({ path: info.outputPath('engineering-team-worktree-wide.png') })
+            await page.keyboard.press('Escape')
+            await expect(diff).toBeFocused()
+            await panel.getByRole('button', { name: '取消任务', exact: true }).last().press('Enter')
+            await expect(receipt.getByText('已取消')).toBeVisible()
+            await receipt.getByText('保留的 Git 工作树', { exact: true }).press('Enter')
+            await expect(receipt.getByText('C:/Aye/team/member-2', { exact: true })).toBeVisible()
+            await expect(panel.getByLabel('任务说明')).toHaveCount(0)
+            expect(cancelled).toEqual(['team-work'])
+            await agentSidebar(page).getByRole('button', { name: '新增工程任务 · 工程团队演示项目' }).press('Enter')
+            await expect(teamButton).toHaveAccessibleName('执行方式：单人')
+            await expect(draft).toBeFocused()
+            await expect(draft).toBeEmpty()
+
+            tasks.push({
+                ...tasks[0],
+                id: 'planned-work',
+                objective: '已保存的交接方案',
+                status: 'completed',
+                edits: [],
+                steps: ['## 工程分析\n\n先整理接口，再核对调用。'],
+                teamPlan: {
+                    report: {
+                        written: ['README.md'],
+                        unconfirmed: [],
+                        reviews: [],
+                        checks: [{ stepId: 'review', attempt: 2 }],
+                        uncovered: [],
+                        untested: ['README.md'],
+                        hasReview: false,
+                        hasTest: true,
+                        stoppedAtLead: false,
+                    },
+                    steps: [
+                        {
+                            id: 'prepare',
+                            memberId: 'dev',
+                            objective: '整理接口',
+                            dependsOn: [],
+                            paths: ['README.md'],
+                            acceptance: ['记录输入范围'],
+                            attempt: 2,
+                            status: 'completed',
+                            receipts: [
+                                [
+                                    2,
+                                    { summary: '第二次修改已写入', evidence: [], changes: ['README.md'], passed: true },
+                                ],
+                            ],
+                        },
+                        {
+                            id: 'review',
+                            memberId: 'dev',
+                            objective: '核对调用',
+                            dependsOn: ['prepare'],
+                            paths: [],
+                            acceptance: ['核对历史用例'],
+                            attempt: 2,
+                            status: 'completed',
+                            receipts: [
+                                [1, { summary: '第一次验证失败', evidence: [], changes: [], passed: false }],
+                                [
+                                    2,
+                                    {
+                                        summary: '重新验证已通过',
+                                        evidence: [],
+                                        changes: [],
+                                        passed: true,
+                                        check: [
+                                            { type: 'json', path: 'fixture.json' },
+                                            { output: 'passed', exitCode: 0, detail: null },
+                                        ],
+                                    },
+                                ],
+                            ],
+                        },
+                    ],
+                },
+            })
+            await page.setViewportSize({ width: 1280, height: 900 })
+            await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+            await agentSidebar(page)
+                .getByRole('button', { name: /已保存的交接方案/ })
+                .click()
+            await expect(receipt.getByRole('status')).toHaveText('任务已结束')
+            await expect(panel.locator('.project-answer h2')).toHaveText('工程分析')
+            const report = receipt.getByRole('region', { name: '团队汇报' })
+            await expect(report).toHaveCount(1)
+            await expect(report).toContainText('README.md')
+            await expect(report).toContainText('未安排审查')
+            await expect(report).toContainText('fixture.json')
+            await expect(report).toContainText('缺少当前测试结果')
+            await expect(report).toContainText('退出码 0')
+            await expect(report).not.toContainText('第一次验证失败')
+            const firstStep = receipt.getByText('整理接口', { exact: true })
+            await expect(firstStep).toBeHidden()
+            const disclosure = receipt.getByText('团队步骤（2）')
+            await disclosure.press('Enter')
+            await expect(disclosure).toBeFocused()
+            await expect(firstStep).toBeVisible()
+            await expect(receipt.getByText('依赖步骤 1', { exact: true })).toBeVisible()
+            await expect(receipt.getByText('核对历史用例', { exact: true })).toBeVisible()
+            await expect(receipt.getByText('第一次验证失败', { exact: true })).toBeVisible()
+            await expect(receipt.getByText('重新验证已通过', { exact: true })).toBeVisible()
+            await expect(receipt.getByRole('button', { name: '取消任务', exact: true })).toHaveCount(0)
+            await page.screenshot({ path: info.outputPath('engineering-handoff-wide.png') })
+            await page.setViewportSize(minimumViewport)
+            await expect(disclosure).toBeInViewport()
+            await page.screenshot({ path: info.outputPath('engineering-handoff-minimum.png') })
+            await page.getByRole('button', { name: '新增工程任务', exact: true }).press('Enter')
+            await expect(report).toHaveCount(0)
+            await page.setViewportSize({ width: 1280, height: 900 })
+            await agentSidebar(page)
+                .getByRole('button', { name: /已保存的交接方案/ })
+                .click()
+            await expect(report).toHaveCount(1)
+            await expect(report).toContainText('退出码 0')
+
+            const interrupted: ProjectWork = {
+                ...tasks[1],
+                id: 'interrupted-team-work',
+                objective: '继续核对接口兼容性',
+                status: 'interrupted',
+                failure: 'engineExited',
+            }
+            tasks.push(interrupted)
+            await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+            await agentSidebar(page)
+                .getByRole('button', { name: /^继续核对接口兼容性/ })
+                .click()
+            const resume = panel.getByRole('button', { name: '准备续做', exact: true })
+            const reconcile = panel.getByRole('button', { name: '重新核对文件', exact: true })
+            await page.setViewportSize(theme === 'carbon' ? minimumViewport : { width: 1280, height: 900 })
+            await expect(panel.getByRole('alert').filter({ hasText: 'OpenCode 已退出' })).toBeVisible()
+            await expect(resume).toHaveCount(0)
+            await reconcile.press('Enter')
+            await expect(resume).toBeVisible()
+            await page.screenshot({ path: info.outputPath('engineering-team-recovery.png') })
+            await resume.press('Enter')
+            await expect(draft).toHaveValue(/先核对当前文件和已有改动[\s\S]*继续核对接口兼容性/)
+            await expect(draft).toBeFocused()
+            await expect(teamButton).toHaveAccessibleName('执行方式：单人')
+            expect(reconciled).toEqual([interrupted.id])
+            expect(submissions).toHaveLength(2)
+        },
+    )
 
 test(
     'custom teams save independent models and preserve a draft on failure',

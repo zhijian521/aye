@@ -157,6 +157,24 @@ pub async fn manage_opencode(window: tauri::WebviewWindow, action: Operation) ->
 mod tests {
     use super::*;
     use std::env;
+
+    fn change_test_directory_acl(dir: &Path, action: &str, entry: &str) {
+        let icacls = PathBuf::from(env::var_os("SystemRoot").unwrap())
+            .join("System32")
+            .join("icacls.exe");
+        let output = std::process::Command::new(icacls)
+            .arg(dir)
+            .args([action, entry])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "icacls {action} failed: {} {}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
     #[test]
     fn old_install_and_selection_do_not_unlock_server() {
         let tmp = tempfile::tempdir().unwrap();
@@ -223,6 +241,24 @@ mod tests {
 
             let history = root.join("agent.sqlite3");
             fs::write(&history, b"unchanged").unwrap();
+            let legacy = cache(&root).join("1.19.6");
+            fs::create_dir(&legacy).unwrap();
+            fs::write(legacy.join(EXE), b"old").unwrap();
+            let target = directory(&root, server_release(), false).unwrap();
+            change_test_directory_acl(&target, "/deny", "*S-1-1-0:(W)");
+            let direct_write = fs::create_dir(target.join("write-probe"));
+            let blocked = acquire(&root, Some(file.clone())).await;
+            change_test_directory_acl(&target, "/remove:d", "*S-1-1-0");
+            assert_eq!(
+                direct_write.unwrap_err().kind(),
+                std::io::ErrorKind::PermissionDenied
+            );
+            assert_eq!(blocked.unwrap_err(), EngineError::Download);
+            assert!(fs::read_dir(&target).unwrap().next().is_none());
+            assert!(matches!(find(&root), Err(EngineError::Missing)));
+            assert_eq!(fs::read(&history).unwrap(), b"unchanged");
+            assert_eq!(fs::read(legacy.join(EXE)).unwrap(), b"old");
+
             let info = acquire(&root, Some(file.clone())).await.unwrap();
             assert_eq!(info.version, server::VERSION);
             let held = discover(&root).await.unwrap();
@@ -235,6 +271,7 @@ mod tests {
                 server::VERSION
             );
             assert_eq!(fs::read(history).unwrap(), b"unchanged");
+            assert_eq!(fs::read(legacy.join(EXE)).unwrap(), b"old");
         })
     }
 }

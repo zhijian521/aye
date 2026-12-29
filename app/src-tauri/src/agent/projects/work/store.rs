@@ -13,6 +13,7 @@ pub(super) fn open(scope: &Scope) -> Result<Connection> {
            ON agent_project_work(directory_id) WHERE active=1;",
     )?;
     history::install(&db)?;
+    background::install(&db)?;
     Ok(db)
 }
 
@@ -20,6 +21,8 @@ pub(super) fn open(scope: &Scope) -> Result<Connection> {
 struct Private {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     team: Option<team::Snapshot>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    handoff: Option<handoff::Plan>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     native_home: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -41,6 +44,7 @@ struct Private {
 pub(super) fn encode(work: &Work) -> Result<(String, String)> {
     let private = Private {
         team: work.team.clone(),
+        handoff: work.handoff.clone(),
         native_home: work.native_home.clone(),
         native_thread: work.native_thread.clone(),
         native_version: work.native_version.clone(),
@@ -83,6 +87,9 @@ pub(super) fn decode(view: &str, private: &str) -> Result<Work> {
     }
     work.binding = private.binding;
     work.team = private.team;
+    work.team_view = work.team.as_ref().map(team::Snapshot::view);
+    work.handoff = private.handoff;
+    refresh_handoff(&mut work);
     work.native_home = private.native_home;
     work.native_thread = private.native_thread;
     work.native_version = private.native_version;
@@ -154,11 +161,12 @@ pub(super) fn release_inactive_directory(
     let mut work = decode(&view, &private)?;
     let _lock = lock_task(scope, &work.id)?;
     work = get(db, &owner, &work.id)?;
-    let invalid = work.runtime_id != runtime().to_string() || work.generation != scope.generation;
     if !work.status.live() {
         return Ok(());
     }
-    if invalid
+    if work.runtime_id != runtime().to_string() {
+        finish(&mut work, Status::Interrupted, Some(Failure::AppExited));
+    } else if work.generation != scope.generation
         || matches!(
             work.status,
             Status::Queued | Status::Planning | Status::Editing | Status::Checking
@@ -198,12 +206,18 @@ pub(super) fn finish(work: &mut Work, status: Status, failure: Option<Failure>) 
     work.approval = None;
     work.expires = 0;
     work.failure = failure;
+    refresh_handoff(work);
+}
+
+pub(super) fn refresh_handoff(work: &mut Work) {
+    work.handoff_view = handoff::View::for_work(work);
 }
 
 pub(super) fn await_approval(work: &mut Work, status: Status) {
     work.status = status;
     work.approval = Some(Uuid::new_v4().to_string());
     work.expires = now() + APPROVAL_SECONDS;
+    refresh_handoff(work);
 }
 
 pub(super) fn recover(scope: &Scope, db: &Connection, work: &mut Work) -> Result<()> {
@@ -217,28 +231,39 @@ pub(super) fn recover(scope: &Scope, db: &Connection, work: &mut Work) -> Result
     };
     let mut current = get(db, &scope.storage.owner, &work.id)?;
     let original_status = current.status;
-    if current.status.live()
-        && (current.runtime_id != runtime().to_string()
-            || matches!(
-                current.status,
-                Status::Queued | Status::Planning | Status::Editing | Status::Checking
-            ))
-    {
+    if !current.status.live() {
+        *work = current;
+        return Ok(());
+    }
+    if current.runtime_id != runtime().to_string() {
+        finish(&mut current, Status::Interrupted, Some(Failure::AppExited));
+    } else if matches!(
+        current.status,
+        Status::Queued | Status::Planning | Status::Editing | Status::Checking
+    ) {
         finish(
             &mut current,
             Status::Interrupted,
             Some(Failure::Interrupted),
         );
-    } else if current.status.live() && current.expires <= now() {
+    } else if current.expires <= now() {
         finish(&mut current, Status::TimedOut, None);
-    } else if current.status.live() {
-        if let Err(error) = current_route(db, scope, &current) {
-            team::failure(&mut current, error);
-        }
+    } else if let Err(error) = verify_waiting(scope, db, &current) {
+        team::failure(&mut current, error);
     }
     if current.status != original_status {
         save(db, &scope.storage.owner, &current)?;
     }
     *work = current;
     Ok(())
+}
+
+fn verify_waiting(scope: &Scope, db: &Connection, work: &Work) -> Result<()> {
+    if let Some(plan) = &work.handoff {
+        let mut workspace = current_workspace(db, scope, work)?;
+        plan.verify_versions(&mut workspace)?;
+        Ok(())
+    } else {
+        current_route(db, scope, work)
+    }
 }

@@ -34,6 +34,7 @@ import WebDataExport from '../features/project-todos/WebDataExport.vue'
 import WorkspaceSettings from '../features/project-todos/WorkspaceSettings.vue'
 import ProjectSyncSettings from '../features/project-todos/ProjectSyncSettings.vue'
 import { createProjectTodosSync } from '../features/project-todos/project-todos-sync'
+import TeamActivity from '../features/agent/TeamActivity.vue'
 import QuickInputDialog from '../features/workbench/QuickInputDialog.vue'
 import { reminderKey } from '../shared/reminders'
 import { reminderNotices } from './reminder-notices'
@@ -186,6 +187,7 @@ const {
     workbenchSync,
     shortcutSettings,
     gameReminders,
+    teamActivity,
 } = createWorkspacePages({
     desktop,
     onFantasyWrite: fantasySync.edited,
@@ -736,6 +738,7 @@ onUnmounted(() => {
                     <StatusBadge v-else-if="gameReminders.failure.value" tone="warning" variant="raised" role="status">
                         {{ gameReminders.failure.value }}
                     </StatusBadge>
+                    <TeamActivity v-if="teamActivity" :state="teamActivity" />
                     <WorkspaceSyncIndicator
                         :projects="projectSync"
                         :habits="habitSync"
@@ -749,6 +752,14 @@ onUnmounted(() => {
             </template>
             <div class="workspace-alarm-layer">
                 <div id="workspace-alarm-stack" class="workspace-alarm-stack">
+                    <MessageHost
+                        v-if="teamActivity"
+                        class="workspace-alarm-notice"
+                        :queue="teamActivity.messages"
+                        placement="top-end"
+                        :dismiss-label="() => t('agent.activity.dismiss')"
+                        @dismiss="workspacePage?.focus({ preventScroll: true })"
+                    />
                     <MessageHost
                         v-if="announcementMessages.items.value.length"
                         class="workspace-alarm-notice"

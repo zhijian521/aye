@@ -245,7 +245,7 @@ onBeforeUnmount(() => {
                     >{{ t('agent.oc.title') }}</Button
                 >
                 <Button
-                    v-if="extensions && (showChat || project)"
+                    v-if="extensions && (showChat || (project && !workPanel?.teamMode))"
                     size="sm"
                     variant="ghost"
                     :title="extensionDialog?.label || t('agent.ext.title')"
@@ -256,7 +256,7 @@ onBeforeUnmount(() => {
                     <span v-if="extensionDialog?.label" class="ext-label">{{ extensionDialog.label }}</span>
                 </Button>
                 <Button
-                    v-if="memory && (showChat || project)"
+                    v-if="memory && (showChat || (project && !workPanel?.teamMode))"
                     size="sm"
                     variant="ghost"
                     :title="t('agent.memory.title')"
@@ -303,6 +303,7 @@ onBeforeUnmount(() => {
             :session="session"
             :project="projectDirectory.selected.value"
             :work="projectWork"
+            :workspace="workspace"
             @focus-project-picker="emit('chooseProject')"
             :transfer-draft="transferDraft"
         >

@@ -6,6 +6,25 @@ pub(super) use native::{exercise_restricted_server, exercise_server, ServerScena
 pub(super) use native::{NativeItem, NativeProgress};
 use serde_json::{json, Value};
 
+pub(super) type MemberRun<'a> = Option<(&'a handoff::ReceiptRef, team::Budget)>;
+
+#[derive(Debug)]
+pub(super) struct Reply {
+    pub steps: Vec<String>,
+    pub edits: Vec<Edit>,
+    pub usage: Option<handoff::Usage>,
+}
+
+impl From<(Vec<String>, Vec<Edit>)> for Reply {
+    fn from((steps, edits): (Vec<String>, Vec<Edit>)) -> Self {
+        Self {
+            steps,
+            edits,
+            usage: None,
+        }
+    }
+}
+
 #[derive(Debug, Default, Copy, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) enum Access {
@@ -70,6 +89,9 @@ pub(super) struct Tools {
     remaining: usize,
     // Only explicit read results are eligible for changes, not search hits.
     visible: Vec<(String, String)>,
+    scope: Option<Vec<String>>,
+    member: Option<(handoff::ReceiptRef, team::Budget)>,
+    tree: Option<worktrees::Tree>,
 }
 
 impl Tools {
@@ -83,12 +105,20 @@ impl Tools {
             sources,
             remaining: 64 * 1024,
             visible,
+            scope: None,
+            member: None,
+            tree: None,
         })
     }
 
-    fn record(&self, item: &mut Work, activity: Activity) {
+    fn record(&self, item: &mut Work, activity: Activity) -> Result<()> {
         if activity.tool == "read" {
-            if let Some(reference) = activity.references.first() {
+            if let Some((key, _)) = &self.member {
+                item.handoff
+                    .as_mut()
+                    .ok_or(Failure::Stale)?
+                    .record_read(key, &activity.references)?;
+            } else if let Some(reference) = activity.references.first() {
                 if let Some(source) = self
                     .sources
                     .iter()
@@ -107,6 +137,7 @@ impl Tools {
             }
         }
         item.activity.push(activity);
+        Ok(())
     }
 
     fn execute(
@@ -227,7 +258,14 @@ fn live(scope: &Scope, client: &AccountHttp, id: &str) -> Result<Work> {
     if work.status != Status::Planning {
         return Err(Failure::Stale);
     }
-    current_workspace(&db, scope, &work)?;
+    let mut workspace = current_workspace(&db, scope, &work)?;
+    if let Some(plan) = work
+        .handoff
+        .as_ref()
+        .filter(|plan| plan.writer_batch().is_none())
+    {
+        plan.verify_versions(&mut workspace)?;
+    }
     Ok(work)
 }
 
@@ -237,7 +275,16 @@ fn record(
     id: &str,
     update: impl FnOnce(&mut Work),
 ) -> Result<()> {
-    record_checked(scope, client, id, |_| Ok(()), update)
+    record_checked(
+        scope,
+        client,
+        id,
+        |_| Ok(()),
+        |work| {
+            update(work);
+            Ok(())
+        },
+    )
 }
 
 fn record_checked(
@@ -245,7 +292,7 @@ fn record_checked(
     client: &AccountHttp,
     id: &str,
     check: impl FnOnce(&Work) -> Result<()>,
-    update: impl FnOnce(&mut Work),
+    update: impl FnOnce(&mut Work) -> Result<()>,
 ) -> Result<()> {
     let mut db = open(scope)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -258,7 +305,7 @@ fn record_checked(
         let _authorization = hold_team(scope, &item)?;
         workspace_after_team_check(&tx, scope, &item)?;
         check(&item)?;
-        update(&mut item);
+        update(&mut item)?;
         save(&tx, &scope.storage.owner, &item)?;
         tx.commit()?;
         Ok(())
@@ -273,7 +320,8 @@ pub(super) async fn run(
     id: &str,
     target: ChatTarget,
     sources: Vec<Source>,
-) -> Result<(Vec<String>, Vec<Edit>)> {
+    member: MemberRun<'_>,
+) -> Result<Reply> {
     use crate::agent::opencode;
     let work = live(scope, client, id)?;
     let binary = opencode::discover(target.storage.db.parent().ok_or(Failure::Storage)?)
@@ -287,6 +335,7 @@ pub(super) async fn run(
         work,
         target,
         sources,
+        member,
     )
     .await
 }
@@ -299,16 +348,27 @@ pub(super) async fn run_fixture(
     id: &str,
     target: ChatTarget,
     sources: Vec<Source>,
+    member: MemberRun<'_>,
     fixture: &crate::agent::desktop_acceptance::Fixture,
-) -> Result<(Vec<String>, Vec<Edit>)> {
+) -> Result<Reply> {
     let work = live(scope, client, id)?;
     if !fixture.accepts(&target) || !fixture.accepts_project(Path::new(&work.directory)) {
         return Err(Failure::Boundary);
     }
     let Some(path) = &fixture.candidate else {
-        return run(notify, client, scope, id, target, sources).await;
+        return run(notify, client, scope, id, target, sources, member).await;
     };
-    run_server(path.into(), &notify, client, scope, work, target, sources).await
+    run_server(
+        path.into(),
+        &notify,
+        client,
+        scope,
+        work,
+        target,
+        sources,
+        member,
+    )
+    .await
 }
 
 async fn run_server(
@@ -319,7 +379,8 @@ async fn run_server(
     work: Work,
     target: ChatTarget,
     sources: Vec<Source>,
-) -> Result<(Vec<String>, Vec<Edit>)> {
+    member: MemberRun<'_>,
+) -> Result<Reply> {
     if work.permission == Permission::Native {
         return exercise_server(
             source,
@@ -330,9 +391,10 @@ async fn run_server(
             target,
             ServerScenario::development(),
         )
-        .await;
+        .await
+        .map(Into::into);
     }
-    exercise_restricted_server(source, notify, client, scope, work, target, sources).await
+    exercise_restricted_server(source, notify, client, scope, work, target, sources, member).await
 }
 
 pub(super) async fn prepare_restricted(
@@ -341,11 +403,57 @@ pub(super) async fn prepare_restricted(
     scope: &Scope,
     mut work: Work,
     sources: Vec<Source>,
+    member: MemberRun<'_>,
 ) -> Result<(Work, Tools, String)> {
     if work.permission == Permission::Native {
         return Err(Failure::Boundary);
     }
     let id = work.id.clone();
+    if let Some((key, budget)) = member {
+        let assignment = assignment(&work, key)?;
+        let plan = work.handoff.as_ref().ok_or(Failure::Stale)?;
+        let tree = plan.tree(key).cloned();
+        let mut workspace = if let Some(tree) = &tree {
+            let mut workspace = tree.workspace()?;
+            tree.pin(&mut workspace)?;
+            workspace
+        } else {
+            let mut workspace = files::Workspace::open(Path::new(&work.directory))?;
+            if workspace.identity != work.root_identity {
+                return Err(Failure::Boundary);
+            }
+            plan.verify_versions(&mut workspace)?;
+            workspace
+        };
+        let entries = assignment
+            .paths
+            .iter()
+            .filter(|path| {
+                workspace.file(path, false).is_ok() && !path.to_ascii_lowercase().ends_with(".wasm")
+            })
+            .map(|path| files::Candidate {
+                path: path.clone(),
+                size: 0,
+                hint: None,
+            })
+            .collect();
+        return Ok((
+            work,
+            Tools {
+                entries,
+                sources: vec![],
+                remaining: 64 * 1024,
+                visible: vec![],
+                scope: Some(assignment.paths),
+                member: Some((assignment.key, budget)),
+                tree,
+            },
+            assignment.prompt,
+        ));
+    }
+    if work.handoff.is_some() {
+        return Err(Failure::Stale);
+    }
     let previous = work
         .parent_id
         .as_ref()
@@ -359,6 +467,9 @@ pub(super) async fn prepare_restricted(
                 sources,
                 remaining: 0,
                 visible: vec![],
+                scope: None,
+                member: None,
+                tree: None,
             }
         } else {
             Tools::new(root, sources)?
@@ -392,4 +503,11 @@ pub(super) async fn prepare_restricted(
         return Err(Failure::NoCandidates);
     }
     Ok((work, tools, prompt))
+}
+
+fn assignment(work: &Work, key: &handoff::ReceiptRef) -> Result<handoff::Assignment> {
+    match (&work.handoff, &work.team) {
+        (Some(plan), Some(team)) => plan.assignment(team, key),
+        _ => Err(Failure::Stale),
+    }
 }

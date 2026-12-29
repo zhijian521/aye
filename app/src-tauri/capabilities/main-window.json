@@ -40,6 +40,8 @@
         "allow-open-agent-project-folder",
         "allow-start-agent-project-work",
         "allow-list-agent-project-work",
+        "allow-list-agent-team-activity",
+        "allow-acknowledge-agent-team-result",
         "allow-clear-agent-project-work",
         "allow-decide-agent-project-work",
         "allow-sandbox-agent-project",

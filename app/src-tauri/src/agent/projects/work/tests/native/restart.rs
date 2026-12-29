@@ -5,7 +5,7 @@ use std::process::Command;
 const PROFILE: &str = "AYE_CRASH_TEST_PROFILE";
 
 #[test]
-#[ignore = "Isolated Tauri desktop host, Windows WebView2, signed OpenCode and Node"]
+#[ignore = "Isolated Tauri desktop host, Windows WebView2, signed OpenCode (AYE_P0_EXE) and Node"]
 fn local_opencode_desktop_restart() {
     if let Ok(id) = std::env::var(PROFILE) {
         // No caller-supplied paths or normal application profiles.
@@ -44,6 +44,12 @@ fn local_opencode_desktop_restart() {
         .unwrap();
     let project = profile.path().join("sample");
     fs::create_dir(&project).unwrap();
+    let engine = profile
+        .path()
+        .join("engines/opencode")
+        .join(crate::agent::opencode::server::VERSION);
+    fs::create_dir_all(&engine).unwrap();
+    fs::copy(super::server::binary(), engine.join("opencode.exe")).unwrap();
     // A project-local server should not be contacted even by native tasks.
     let unused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     unused.set_nonblocking(true).unwrap();
@@ -156,14 +162,15 @@ async fn exercise(app: AppHandle, root: PathBuf) -> Result<()> {
             serde_json::from_value(json!({"projectId":project.id,"objective":"run once","access":"develop","permission":"native","paths":[],
               "check":{"type":"written"},"choice":{"providerId":"service","model":"fixture","version":version}})).unwrap()
         };
+        let project = root.join("sample");
         std::thread::spawn(move || {
             let (stream, _) = request(&listener);
             respond(
                 stream,
                 0,
                 Some((
-                    "bash",
-                    json!({"command":"node interrupt.cjs","description":"check restart"}),
+                    "shell",
+                    json!({"command":"node interrupt.cjs","workdir":project,"timeout":10000}),
                 )),
                 "",
                 20,

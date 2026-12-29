@@ -13,6 +13,9 @@ export const desktopAgentProjects: AgentProjects = {
     manage: (account, projectId, action) => invoke('manage_agent_project', { account, projectId, action }),
     files: (account, projectId) => invoke('list_agent_project_files', { account, projectId }),
     listWork: (account, query) => invoke('list_agent_project_work', { account, query }),
+    teamActivity: (account) => invoke('list_agent_team_activity', { account }),
+    acknowledgeTeamResult: (account, workId, action) =>
+        invoke('acknowledge_agent_team_result', { account, workId, action }),
     onWorkChange: (refresh) => listen('agent-project-work-changed', refresh),
     clearWork: (account, projectId) => invoke('clear_agent_project_work', { account, projectId }),
     startWork: (account, input) => invoke('start_agent_project_work', { account, input }),

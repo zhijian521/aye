@@ -2,6 +2,13 @@ use super::*;
 use flate2::read::GzDecoder;
 use sha2::Sha512;
 use std::io::{self, Write};
+use std::sync::Arc;
+
+fn pin_stage(mut binary: Binary, staging: tempfile::TempDir) -> (Arc<tempfile::TempDir>, Binary) {
+    let staging = Arc::new(staging);
+    binary.staging = Some(Arc::clone(&staging));
+    (staging, binary)
+}
 
 fn failure<T>(_: T) -> EngineError {
     EngineError::Download
@@ -53,7 +60,7 @@ pub(super) async fn prepare(
     dir: &Path,
     release: &'static Release,
     source: Option<PathBuf>,
-) -> Result<(tempfile::TempDir, EngineInfo)> {
+) -> Result<(Arc<tempfile::TempDir>, EngineInfo)> {
     space(dir, release)?;
     let staging = tempfile::tempdir_in(dir).map_err(failure)?;
     let archive = staging.path().join("package.tgz");
@@ -92,11 +99,46 @@ pub(super) async fn prepare(
         return Err(EngineError::Untrusted);
     }
     let (staging, binary) = tauri::async_runtime::spawn_blocking(move || {
-        unpack(&archive, &staging.path().join(EXE), release).map(|binary| (staging, binary))
+        unpack(&archive, &staging.path().join(EXE), release)
+            .map(|binary| pin_stage(binary, staging))
     })
     .await
     .map_err(failure)??;
     Ok((staging, check(binary).await?))
+}
+
+#[test]
+fn cancelling_after_unpack_releases_staging_after_the_executable() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let parent = tempfile::tempdir().unwrap();
+    for checking in [false, true] {
+        let stage = tempfile::tempdir_in(parent.path()).unwrap();
+        let path = stage.path().join(EXE);
+        std::fs::write(&path, b"fixture").unwrap();
+        std::fs::write(stage.path().join("package.tgz"), b"archive").unwrap();
+        let binary = Binary {
+            _file: File::options()
+                .read(true)
+                .share_mode(1)
+                .open(&path)
+                .unwrap(),
+            path,
+            staging: None,
+            release: server_release(),
+            lease: None,
+        };
+        let result = pin_stage(binary, stage);
+        if checking {
+            let (owner, in_use) = result;
+            drop(owner);
+            assert!(in_use.path.is_file());
+            drop(in_use);
+        } else {
+            // A cancelled spawn_blocking task drops its unclaimed output as a tuple.
+            drop(result);
+        }
+        assert!(std::fs::read_dir(parent.path()).unwrap().next().is_none());
+    }
 }
 
 #[test]

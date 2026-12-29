@@ -31,6 +31,7 @@ impl AllowedTools {
 struct ToolPolicy {
     tools: AllowedTools,
     permission: Option<Permission>,
+    attempt: Option<handoff::ReceiptRef>,
     rejected: std::sync::Arc<AtomicBool>,
 }
 
@@ -63,6 +64,7 @@ pub(super) struct Bridge<'a> {
     calls: AtomicUsize,
     requests: AtomicUsize,
     provider_failed: AtomicBool,
+    transport_failed: std::sync::Arc<AtomicBool>,
     latest: std::sync::Mutex<Option<Report>>,
     state: Mutex<State>,
 }
@@ -74,6 +76,14 @@ struct State {
 }
 
 impl Bridge<'_> {
+    pub(super) fn team_usage(&self, elapsed: Duration) -> Option<handoff::Usage> {
+        self.budget.map(|_| handoff::Usage {
+            model_requests: self.requests.load(Ordering::Relaxed),
+            tool_calls: self.calls.load(Ordering::Relaxed),
+            elapsed_ms: elapsed.as_millis().try_into().unwrap_or(u64::MAX),
+        })
+    }
+
     pub(super) fn input_tokens(&self) -> Option<u64> {
         let report = self.latest.lock().ok()?;
         let tokens = report.as_ref()?.lock().ok()?.input_tokens();
@@ -81,7 +91,14 @@ impl Bridge<'_> {
     }
 
     pub(super) fn native_error(&self) -> Failure {
-        if self.requests.load(Ordering::Relaxed) > 128 {
+        if self.transport_failed.load(Ordering::Acquire) {
+            Failure::Interrupted
+        } else if self.requests.load(Ordering::Relaxed)
+            > self.budget.map_or(128, |budget| budget.model_requests)
+            || self
+                .budget
+                .is_some_and(|budget| self.calls.load(Ordering::Relaxed) > budget.tool_calls)
+        {
             Failure::Budget
         } else if self.provider_failed.load(Ordering::Relaxed) {
             Failure::NativeProvider
@@ -98,6 +115,13 @@ impl Bridge<'_> {
     }
 
     pub(super) fn record(&self, f: impl FnOnce(&mut Work)) -> Result<()> {
+        self.record_result(|work| {
+            f(work);
+            Ok(())
+        })
+    }
+
+    fn record_result(&self, f: impl FnOnce(&mut Work) -> Result<()>) -> Result<()> {
         let Context::Project { scope, id, notify } = self.context else {
             return Err(Failure::Boundary);
         };
@@ -121,7 +145,14 @@ impl Bridge<'_> {
 
     fn check_permission(&self, work: &Work) -> Result<()> {
         self.check_tools()?;
-        if work.access != self.access || Some(work.permission) != self.policy.permission {
+        let valid_attempt = match &self.policy.attempt {
+            Some(key) => work
+                .handoff
+                .as_ref()
+                .is_some_and(|plan| plan.contains_attempt(key)),
+            None => work.handoff.is_none() && work.access == self.access,
+        };
+        if !valid_attempt || Some(work.permission) != self.policy.permission {
             return Err(Failure::Stale);
         }
         Ok(())
@@ -138,7 +169,11 @@ impl Bridge<'_> {
                 }
                 self.check_tools()
             }
+        }?;
+        if self.transport_failed.load(Ordering::Acquire) {
+            return Err(Failure::Interrupted);
         }
+        Ok(())
     }
 
     pub(super) fn scoped_tools(&self) -> Option<&'static [&'static str]> {
@@ -235,6 +270,7 @@ fn bridge<'a>(
         policy: ToolPolicy {
             tools: allowed,
             permission,
+            attempt: None,
             rejected: std::sync::Arc::new(AtomicBool::new(false)),
         },
         context,
@@ -247,6 +283,7 @@ fn bridge<'a>(
         calls: AtomicUsize::new(0),
         requests: AtomicUsize::new(0),
         provider_failed: AtomicBool::new(false),
+        transport_failed: Default::default(),
         latest: std::sync::Mutex::new(None),
         http: reqwest::Client::builder()
             .use_native_tls()
@@ -298,6 +335,18 @@ pub(super) fn scoped_relay<'a>(
     model_key: String,
     tools: Tools,
 ) -> Result<Bridge<'a>> {
+    let member = tools.member.clone();
+    let assignment = member
+        .as_ref()
+        .map(|(key, _)| assignment(work, key))
+        .transpose()?;
+    let access = assignment.as_ref().map_or(work.access, |step| step.access);
+    if assignment
+        .as_ref()
+        .is_some_and(|step| step.model != target.binding.profile.model)
+    {
+        return Err(Failure::Stale);
+    }
     let mut relay = bridge(
         Context::Project {
             scope,
@@ -308,12 +357,15 @@ pub(super) fn scoped_relay<'a>(
         target,
         host,
         model_key,
-        work.access,
+        access,
         Some(tools),
         false,
-        AllowedTools::Scoped(mcp::names(work.access, !work.paths.is_empty())),
+        AllowedTools::Scoped(mcp::names(access, !work.paths.is_empty())),
         Some(work.permission),
     )?;
-    relay.budget = work.team.as_ref().map(team::Snapshot::budget);
+    relay.budget = member
+        .map(|(_, budget)| budget)
+        .or_else(|| work.team.as_ref().map(team::Snapshot::budget));
+    relay.policy.attempt = assignment.map(|step| step.key);
     Ok(relay)
 }

@@ -142,6 +142,8 @@ fn application_builder() -> tauri::Builder<tauri::Wry> {
             agent::projects::work::start_agent_project_work,
             #[cfg(windows)]
             agent::projects::work::list_agent_project_work,
+            agent::projects::work::background::list_agent_team_activity,
+            agent::projects::work::background::acknowledge_agent_team_result,
             #[cfg(windows)]
             agent::projects::work::clear_agent_project_work,
             #[cfg(windows)]

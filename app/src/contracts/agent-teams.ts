@@ -15,3 +15,19 @@ export interface AgentTeam {
     enabled?: boolean
     members: TeamMember[]
 }
+
+export interface AgentTeamLibrary {
+    version: number
+    data: { teams: AgentTeam[] }
+}
+
+export interface ProjectTeamReceipt {
+    name: string
+    members: Omit<TeamMember, 'instructions'>[]
+}
+
+export interface ProjectTeamSelection {
+    id: string
+    version: number
+    lease: string
+}

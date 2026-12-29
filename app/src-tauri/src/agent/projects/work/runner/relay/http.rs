@@ -339,7 +339,11 @@ impl Bridge<'_> {
             .body(data.to_string())
             .send()
             .await
-            .map_err(|_| 502u16)?;
+            .map_err(|_| {
+                // The provider may have received the request before the connection failed.
+                self.transport_failed.store(true, Ordering::Release);
+                502u16
+            })?;
         let report = match self.context {
             Context::Chat { report, .. } => Some(report.clone()),
             Context::Project { .. } if self.native => {
@@ -361,14 +365,15 @@ impl Bridge<'_> {
         }
         let frames = CandidateStream::from_request(&data);
         let rejected = self.policy.rejected.clone();
+        let transport_failed = self.transport_failed.clone();
         let stream = futures_util::stream::try_unfold(
-            (upstream, 0usize, report, frames, rejected),
-            |(mut reply, mut total, report, mut frames, rejected)| async move {
+            (upstream, 0usize, report, frames, rejected, transport_failed),
+            |(mut reply, mut total, report, mut frames, rejected, transport_failed)| async move {
                 loop {
-                    let Some(chunk) = reply
-                        .chunk()
-                        .await
-                        .map_err(|_| io::Error::other("stream"))?
+                    let Some(chunk) = reply.chunk().await.map_err(|_| {
+                        transport_failed.store(true, Ordering::Release);
+                        io::Error::other("stream")
+                    })?
                     else {
                         if let Err(error) = frames.finish() {
                             rejected.store(true, Ordering::Release);
@@ -398,7 +403,7 @@ impl Bridge<'_> {
                     }
                     return Ok(Some((
                         Frame::data(chunk),
-                        (reply, total, report, frames, rejected),
+                        (reply, total, report, frames, rejected, transport_failed),
                     )));
                 }
             },

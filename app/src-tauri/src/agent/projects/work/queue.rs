@@ -21,7 +21,12 @@ pub(super) fn reserve(
             Ok(_lock) => {
                 let mut orphan = get(db, &owner, &id)?;
                 if orphan.status == Status::Queued {
-                    finish(&mut orphan, Status::Interrupted, Some(Failure::Interrupted));
+                    let failure = if orphan.runtime_id != runtime().to_string() {
+                        Failure::AppExited
+                    } else {
+                        Failure::Interrupted
+                    };
+                    finish(&mut orphan, Status::Interrupted, Some(failure));
                     save(db, &owner, &orphan)?;
                 }
             }

@@ -65,6 +65,8 @@ fn main() {
             "open_agent_project_folder",
             "start_agent_project_work",
             "list_agent_project_work",
+            "list_agent_team_activity",
+            "acknowledge_agent_team_result",
             "clear_agent_project_work",
             "decide_agent_project_work",
             "sandbox_agent_project",

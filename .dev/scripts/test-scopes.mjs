@@ -160,6 +160,10 @@ const rules = [
         ['web:agent.extensions', 'web:agent.chat', 'web:agent.assistant', 'web:agent.project'],
     ],
     [/^app\/src\/features\/agent\/ComposerChoices\.vue$/, ['web:agent.composer']],
+    [
+        /^app\/src\/features\/agent\/(?:ProjectTeam(?:Check|Choice|Progress)\.vue|TeamActivity\.vue|team-activity\.ts)$/,
+        ['web:agent.teams', 'web:agent.project', 'web:agent.composer'],
+    ],
     [/^app\/src\/features\/agent\/project-work\.ts$/, ['web:agent.project', 'web:agent.sidebar', 'web:shell']],
     [/^app\/src\/features\/agent\/project-directory\.ts$/, ['web:agent', 'windows']],
     [
@@ -319,8 +323,15 @@ const rules = [
         ['web:agent.teams', 'web:agent.project', 'web:agent.provider', 'windows'],
     ],
     [
-        /^app\/src-tauri\/src\/agent\/projects\/work\/(?:team|tests\/teams)\.rs$/,
-        ['web:agent.teams', 'web:agent.project', 'web:agent.permission', 'web:agent.provider', 'windows'],
+        /^app\/src-tauri\/src\/agent\/projects\/work\/(?:background|handoff(?:\/(?:member|report))?|execution|team|worktrees(?:\/cleanup)?|tests\/teams(?:\/(?:execution|worktrees))?)\.rs$/,
+        [
+            'web:agent.teams',
+            'web:agent.project',
+            'web:agent.permission',
+            'web:agent.provider',
+            'web:agent.sidebar',
+            'windows',
+        ],
     ],
     [
         /^app\/src\/(?:contracts|desktop)\/agent-(?:chat|engine|projects|provider|memory|extensions)\.ts$/,
@@ -378,7 +389,7 @@ const rules = [
     [/^\.dev\/tests\/workbench\.spec\.ts$/, ['web:shell']],
     [/^\.dev\/scripts\/opencode-manifest\.mjs$/, ['windows']],
     [/^\.dev\/tests\/agent-opencode-p0\//, ['windows']],
-    [/^\.dev\/tests\/agent-desktop\//, ['web:agent', 'windows']],
+    [/^\.dev\/tests\/agent-desktop\//, ['web:agent', 'web:agent.teams', 'windows']],
     [
         /^\.dev\/tests\/fixtures\/(?:component-gallery|workbench)\.ts$/,
         ['web:components', 'web:shell', 'web:localization', 'web:settings'],

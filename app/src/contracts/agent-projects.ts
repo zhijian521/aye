@@ -1,4 +1,5 @@
 import type { AgentAccount, ModelSettings } from './agent-provider'
+import type { ProjectTeamReceipt, ProjectTeamSelection } from './agent-teams'
 
 export interface AgentProject {
     id: string
@@ -68,6 +69,7 @@ export type WorkStatus =
     | 'editing'
     | 'awaitingCheck'
     | 'checking'
+    | 'planReady'
     | 'completed'
     | 'denied'
     | 'cancelled'
@@ -76,6 +78,47 @@ export type WorkStatus =
     | 'failed'
     | 'paused'
 export type WorkDecision = 'allow' | 'deny' | 'cancel' | 'reconcile'
+export interface ProjectTeamPlan {
+    worktrees?: string[]
+    integrating?: boolean
+    report?: {
+        written: string[]
+        unconfirmed: string[]
+        reviews: ProjectTeamAttempt[]
+        checks: ProjectTeamAttempt[]
+        uncovered: { stepId: string; reason: 'notRun' | 'incomplete' | 'stale' }[]
+        unreviewed?: string[]
+        untested?: string[]
+        hasReview: boolean
+        hasTest: boolean
+        stoppedStep?: string
+        stoppedAtLead: boolean
+    }
+    steps: {
+        id: string
+        memberId: string
+        objective: string
+        dependsOn: string[]
+        paths: string[]
+        acceptance: string[]
+        attempt: number
+        status: WorkStatus
+        receipts?: [number, ProjectTeamStepReceipt][]
+    }[]
+}
+type ProjectTeamAttempt = { stepId: string; attempt: number }
+export interface ProjectTeamStepReceipt {
+    summary: string
+    evidence: string[]
+    changes: string[]
+    passed: boolean
+    check?: [ProjectCheck, CheckResult]
+}
+interface CheckResult {
+    exitCode: number
+    output: 'passed' | 'changed' | 'textMissing' | 'invalidJson' | 'fileUnavailable' | 'testFailed' | 'invalidModule'
+    detail: string | null
+}
 export type WorkFailure =
     | 'invalidInput'
     | 'storage'
@@ -89,6 +132,8 @@ export type WorkFailure =
     | 'conflict'
     | 'writeFailed'
     | 'engine'
+    | 'engineExited'
+    | 'appExited'
     | 'interrupted'
     | 'budget'
     | 'nativeSession'
@@ -97,7 +142,7 @@ export type WorkFailure =
     | 'teamUnavailable'
 
 export interface WorkInput {
-    team?: { id: string; version: number; lease: string }
+    team?: ProjectTeamSelection
     extension?: import('./agent-extensions').ExtensionGrant
     memory?: import('./agent-memory').MemoryGrant
     projectId: string
@@ -113,6 +158,8 @@ export interface WorkInput {
 }
 
 export interface ProjectWork extends Omit<WorkInput, 'projectId' | 'memory' | 'extension' | 'team'> {
+    team?: ProjectTeamReceipt
+    teamPlan?: ProjectTeamPlan
     autoRead?: boolean
     id: string
     projectId: string
@@ -139,12 +186,7 @@ export interface ProjectWork extends Omit<WorkInput, 'projectId' | 'memory' | 'e
         recoveryText?: string
         state: 'pending' | 'applied' | 'original' | 'changed' | 'unavailable'
     }[]
-    checkResult: {
-        exitCode: number
-        output:
-            'passed' | 'changed' | 'textMissing' | 'invalidJson' | 'fileUnavailable' | 'testFailed' | 'invalidModule'
-        detail: string | null
-    } | null
+    checkResult: CheckResult | null
     approval: string | null
     expires: number
     failure: WorkFailure | null
@@ -166,6 +208,8 @@ const workErrors: readonly WorkFailure[] = [
     'conflict',
     'writeFailed',
     'engine',
+    'engineExited',
+    'appExited',
     'interrupted',
     'budget',
     'nativeSession',
@@ -181,6 +225,14 @@ export function workError(reason: unknown) {
 export type WorkSummary = Pick<ProjectWork, 'id' | 'projectId' | 'directory' | 'objective' | 'status'> & {
     rootId: string
 }
+export type TeamActivity = Pick<ProjectWork, 'id' | 'projectId' | 'objective' | 'status'> & {
+    unread: boolean
+    notify: boolean
+    steps: { id: string; objective: string; status: WorkStatus }[]
+}
+export const awaitingWorkApproval = (status: WorkStatus) => status === 'awaitingEdit' || status === 'awaitingCheck'
+export const stoppableTeamWork = (status: WorkStatus) =>
+    status === 'queued' || status === 'planning' || awaitingWorkApproval(status)
 export type WorkPage = { tail?: boolean; sessions: WorkSummary[]; thread: ProjectWork[]; more: string[] }
 export type WorkQuery = {
     tail?: boolean
@@ -200,6 +252,8 @@ export interface AgentProjects {
     manage(account: AgentAccount | null, projectId: string, action: ProjectAction): Promise<ProjectCatalog>
     files(account: AgentAccount | null, projectId: string): Promise<ProjectFile[]>
     listWork(account: AgentAccount | null, query: WorkQuery): Promise<WorkPage>
+    teamActivity(account: AgentAccount | null): Promise<TeamActivity[]>
+    acknowledgeTeamResult(account: AgentAccount | null, workId: string, action: 'read' | 'notify'): Promise<boolean>
     onWorkChange(refresh: () => void): Promise<() => void>
     clearWork(account: AgentAccount | null, projectId: string): Promise<void>
     startWork(account: AgentAccount | null, input: WorkInput): Promise<ProjectWork>

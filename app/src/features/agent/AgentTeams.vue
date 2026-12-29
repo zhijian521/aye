@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 
-import { teamRoles, type AgentTeam, type TeamMember, type TeamRole } from '../../contracts/agent-teams'
+import {
+    teamRoles,
+    type AgentTeam,
+    type AgentTeamLibrary,
+    type TeamMember,
+    type TeamRole,
+} from '../../contracts/agent-teams'
 import type { Service } from '../../contracts/agent-provider'
 import { t } from '../../localization'
 import type { Workspace } from '../../shared/workspace'
@@ -18,11 +24,8 @@ import {
     ZhijianIcons,
 } from '../../ui'
 
-type Library = { teams: AgentTeam[] }
-type Snapshot = { version: number; data: Library }
-
 const props = defineProps<{ workspace: Workspace; service?: Service }>()
-const snapshot = shallowRef<Snapshot>()
+const snapshot = shallowRef<AgentTeamLibrary>()
 const draft = ref<AgentTeam>()
 const memberId = ref('')
 const error = ref<'' | 'readFailed' | 'changed' | 'saveFailed'>('')
@@ -56,7 +59,7 @@ async function load() {
     if (!scope) return
     error.value = ''
     try {
-        const current = await props.workspace.run<Snapshot | null>('readObject', { kind: 'agentTeams' }, scope)
+        const current = await props.workspace.run<AgentTeamLibrary | null>('readObject', { kind: 'agentTeams' }, scope)
         if (scope === props.workspace.current.value) snapshot.value = current ?? { version: 0, data: { teams: [] } }
     } catch {
         if (scope === props.workspace.current.value) error.value = 'readFailed'

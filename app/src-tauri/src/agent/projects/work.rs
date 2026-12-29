@@ -17,11 +17,14 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 
+pub(crate) mod background;
 mod edits;
+mod execution;
 mod files;
 pub(super) fn directory_identity(path: &Path) -> Result<String> {
     Ok(files::Workspace::open(path)?.identity)
 }
+mod handoff;
 mod history;
 mod overview;
 mod permissions;
@@ -40,6 +43,7 @@ pub mod sandbox;
 #[cfg(test)]
 mod tests;
 mod verify;
+mod worktrees;
 
 type Result<T> = std::result::Result<T, Failure>;
 const APPROVAL_SECONDS: u64 = 600;
@@ -60,7 +64,10 @@ pub enum Failure {
     Conflict,
     WriteFailed,
     Engine,
+    EngineExited,
+    AppExited,
     Interrupted,
+    TimedOut,
     Budget,
     NativeSession,
     NativeProvider,
@@ -104,7 +111,7 @@ pub struct WorkInput {
     pub check: Check,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Check {
     None,
@@ -150,6 +157,12 @@ impl Check {
 pub struct Work {
     #[serde(skip)]
     team: Option<team::Snapshot>,
+    #[serde(rename = "team", skip_serializing_if = "Option::is_none")]
+    team_view: Option<team::View>,
+    #[serde(skip)]
+    handoff: Option<handoff::Plan>,
+    #[serde(rename = "teamPlan", skip_serializing_if = "Option::is_none")]
+    handoff_view: Option<handoff::View>,
     id: String,
     project_id: String,
     directory: String,
@@ -212,6 +225,7 @@ enum Status {
     Editing,
     AwaitingCheck,
     Checking,
+    PlanReady,
     Completed,
     Denied,
     Cancelled,
@@ -277,7 +291,7 @@ enum FileState {
     Unavailable,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CheckResult {
     exit_code: i32,
@@ -285,7 +299,7 @@ struct CheckResult {
     detail: Option<String>,
 }
 
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum CheckOutput {
     Passed,
@@ -378,7 +392,8 @@ pub async fn start_agent_project_work(
     .await
     .map_err(|_| Failure::Storage)??;
     let id = work.id.clone();
-    let current = if work.team.is_some() {
+    let team_task = work.team.is_some();
+    let current = if team_task {
         // Let the worker settle the saved row even when the session changed after insertion.
         scope.check(&client).map_err(|_| Failure::TeamUnavailable)
     } else {
@@ -386,6 +401,9 @@ pub async fn start_agent_project_work(
         Ok(())
     };
     let queued = work.status == Status::Queued;
+    if team_task && current.is_ok() {
+        let _ = app.emit_to("main", "agent-project-work-changed", ());
+    }
     tauri::async_runtime::spawn(async move {
         if queued {
             loop {
@@ -401,7 +419,9 @@ pub async fn start_agent_project_work(
             let _ = app.emit_to("main", "agent-project-work-changed", ());
         }
         let result = plan_in_background(&app, &scope, &id, target, files).await;
-        if result.is_ok() {
+        if result.is_ok() && team_task {
+            execution::run(&app, &scope, &id, &lock).await;
+        } else if result.is_ok() {
             let app = app.clone();
             let _ = tauri::async_runtime::spawn_blocking(move || {
                 let client = app.state::<AccountHttp>();
@@ -433,11 +453,11 @@ async fn plan_in_background(
         let _ = app.emit_to("main", "agent-project-work-changed", ());
     };
     #[cfg(not(feature = "agent-desktop-acceptance"))]
-    let model = runner::run(notify, &client, scope, id, target, files);
+    let model = runner::run(notify, &client, scope, id, target, files, None);
     #[cfg(feature = "agent-desktop-acceptance")]
     let fixture = app.state::<crate::agent::desktop_acceptance::Fixture>();
     #[cfg(feature = "agent-desktop-acceptance")]
-    let model = runner::run_fixture(notify, &client, scope, id, target, files, &fixture);
+    let model = runner::run_fixture(notify, &client, scope, id, target, files, None, &fixture);
     tokio::pin!(model);
     let initial = get(&open(scope)?, owner, id)?;
     let seconds = initial
@@ -451,10 +471,11 @@ async fn plan_in_background(
                 MAX_PLAN_SECONDS
             }
         });
-    let deadline = Instant::now() + Duration::from_secs(seconds);
-    let reply = loop {
+    let started = Instant::now();
+    let deadline = started + Duration::from_secs(seconds);
+    let mut reply = loop {
         if Instant::now() >= deadline {
-            break Err(Failure::Interrupted);
+            break Err(Failure::TimedOut);
         }
         if scope.check(&client).is_err() {
             break Err(team::route_error(&initial, Failure::Stale));
@@ -477,6 +498,11 @@ async fn plan_in_background(
             break response;
         }
     };
+    if let Ok(reply) = &mut reply {
+        if let Some(usage) = &mut reply.usage {
+            usage.elapsed_ms = started.elapsed().as_millis().try_into().unwrap_or(u64::MAX);
+        }
+    }
     complete_plan(scope, &client, id, reply)
 }
 
@@ -484,13 +510,13 @@ fn complete_plan(
     scope: &Scope,
     client: &AccountHttp,
     id: &str,
-    reply: Result<(Vec<String>, Vec<Edit>)>,
+    reply: Result<runner::Reply>,
 ) -> Result<()> {
     let owner = &scope.storage.owner;
     let mut db = open(scope)?;
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let mut work = get(&tx, owner, id)?;
-    if work.status != Status::Planning {
+    if work.status != Status::Planning || work.handoff.is_some() {
         return Ok(());
     }
     if work.team.is_some() {
@@ -498,9 +524,9 @@ fn complete_plan(
         let mut tx = Some(tx);
         match scope.while_current(client, || -> Result<()> {
             let tx = tx.take().ok_or(Failure::Storage)?;
-            let _hold = match hold_team(scope, &work).and_then(|hold| {
-                workspace_after_team_check(&tx, scope, &work)?;
-                Ok(hold)
+            let (_hold, mut workspace) = match hold_team(scope, &work).and_then(|hold| {
+                let workspace = workspace_after_team_check(&tx, scope, &work)?;
+                Ok((hold, workspace))
             }) {
                 Ok(hold) => hold,
                 Err(error) => {
@@ -510,12 +536,28 @@ fn complete_plan(
                     return Ok(());
                 }
             };
-            match reply {
-                Ok((steps, edits)) if edits.is_empty() => {
-                    work.steps = steps;
-                    finish(&mut work, Status::Completed, None);
+            let plan = reply.and_then(|reply| {
+                if !reply.edits.is_empty() {
+                    return Err(Failure::Boundary);
                 }
-                Ok(_) => team::failure(&mut work, Failure::Boundary),
+                handoff::validate(
+                    work.team.as_ref().ok_or(Failure::Storage)?,
+                    reply.steps.last().ok_or(Failure::InvalidPlan)?,
+                    reply.usage.ok_or(Failure::InvalidPlan)?,
+                    &mut workspace,
+                )
+            });
+            match plan {
+                Ok((summary, plan)) => {
+                    work.steps = vec![summary];
+                    let status = if plan.is_empty() {
+                        Status::Completed
+                    } else {
+                        Status::Planning
+                    };
+                    work.handoff = Some(plan);
+                    finish(&mut work, status, None);
+                }
                 Err(error) => team::failure(&mut work, error),
             }
             save(&tx, owner, &work)?;
@@ -537,9 +579,9 @@ fn complete_plan(
         current_workspace(&tx, scope, &work)?;
         Ok(reply)
     }) {
-        Ok((steps, edits)) => {
-            work.steps = steps;
-            work.edits = edits;
+        Ok(reply) => {
+            work.steps = reply.steps;
+            work.edits = reply.edits;
             if !work.edits.is_empty() {
                 await_approval(&mut work, Status::AwaitingEdit);
             } else if !matches!(work.check, Check::None | Check::Written) {
@@ -548,7 +590,10 @@ fn complete_plan(
                 finish(&mut work, Status::Completed, None);
             }
         }
-        Err(Failure::Interrupted) => finish(&mut work, Status::TimedOut, None),
+        Err(error @ (Failure::EngineExited | Failure::Interrupted)) => {
+            finish(&mut work, Status::Interrupted, Some(error));
+        }
+        Err(Failure::TimedOut) => finish(&mut work, Status::TimedOut, None),
         Err(error) => finish(&mut work, Status::Failed, Some(error)),
     }
     save(&tx, owner, &work)?;
@@ -610,6 +655,7 @@ pub fn clear_agent_project_work(
     };
     clear_history(&tx, &scope.storage.owner, &project_id)?;
     tx.commit()?;
+    let _ = app.emit_to("main", "agent-project-work-changed", ());
     for home in homes {
         let id = Uuid::parse_str(&home).map_err(|_| Failure::Storage)?;
         let path = scope
@@ -638,12 +684,23 @@ pub async fn decide_agent_project_work(
     let scope = Scope::new(&app, account, &client)?;
     tauri::async_runtime::spawn_blocking(move || {
         let client = app.state::<AccountHttp>();
-        decide(&scope, &client, &work_id, approval.as_deref(), decision)
+        let (work, continuation) =
+            decide_locked(&scope, &client, &work_id, approval.as_deref(), decision)?;
+        let _ = app.emit_to("main", "agent-project-work-changed", ());
+        if let Some(lock) = continuation {
+            drop(client);
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                execution::run(&app, &scope, &work_id, &lock).await;
+            });
+        }
+        Ok(work)
     })
     .await
     .map_err(|_| Failure::Storage)?
 }
 
+#[cfg(test)]
 fn decide(
     scope: &Scope,
     client: &AccountHttp,
@@ -651,6 +708,16 @@ fn decide(
     approval: Option<&str>,
     decision: Decision,
 ) -> Result<Work> {
+    decide_locked(scope, client, id, approval, decision).map(|(work, _)| work)
+}
+
+fn decide_locked(
+    scope: &Scope,
+    client: &AccountHttp,
+    id: &str,
+    approval: Option<&str>,
+    decision: Decision,
+) -> Result<(Work, Option<File>)> {
     let mut db = open(scope)?;
     let owner = &scope.storage.owner;
     let previous = get(&db, owner, id)?;
@@ -658,11 +725,15 @@ fn decide(
         && matches!(previous.status, Status::Planning | Status::Queued);
     // Planning already owns the lock. Only a cancellation can interrupt it.
     if can_cancel {
-        return decide_once(scope, client, &mut db, id, approval, decision, true);
+        return decide_once(scope, client, &mut db, id, approval, decision, true)
+            .map(|work| (work, None));
     }
     let lock = lock_task(scope, id)?;
     let work = decide_once(scope, client, &mut db, id, approval, decision, false)?;
-    permissions::advance(scope, client, &lock, work)
+    if work.handoff.is_some() && work.status == Status::Planning {
+        return Ok((work, Some(lock)));
+    }
+    permissions::advance(scope, client, &lock, work).map(|work| (work, None))
 }
 
 fn decide_once(
@@ -678,6 +749,9 @@ fn decide_once(
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let mut work = get(&tx, owner, id)?;
     scope.check(client)?;
+    if work.status.live() && work.runtime_id != runtime().to_string() {
+        return Err(Failure::Stale);
+    }
     match decision {
         Decision::Reconcile if !work.status.live() => {
             let mut workspace = files::Workspace::open(Path::new(&work.directory))?;
@@ -688,6 +762,10 @@ fn decide_once(
             for edit in &mut work.edits {
                 edit.state = files::inspect_receipt(&mut workspace, edit);
             }
+            if work.status == Status::Interrupted {
+                work.handoff_view = None;
+            }
+            refresh_handoff(&mut work);
         }
         Decision::Cancel
             if can_cancel && matches!(work.status, Status::Planning | Status::Queued) =>
@@ -709,6 +787,10 @@ fn decide_once(
                 };
                 finish(&mut work, status, None);
             } else if matches!(decision, Decision::Allow) {
+                if work.handoff.is_some() {
+                    drop(tx);
+                    return execution::approve(scope, client, db, id, approval);
+                }
                 if work.access == Access::Read {
                     return Err(Failure::Stale);
                 }

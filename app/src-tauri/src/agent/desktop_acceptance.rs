@@ -12,19 +12,25 @@ use uuid::Uuid;
 
 const PROVIDER: &str = "e363b95b-d777-4b2e-b961-e4a6ced60423";
 const MODEL: &str = "aye-acceptance";
+const TEAM_MODEL: &str = "aye-acceptance-lead";
+const ACCOUNT_ID: &str = "desktop-primary";
 
 pub(crate) struct Fixture {
     pub(super) candidate: Option<PathBuf>,
     base_url: String,
     project: PathBuf,
+    account: provider::Account,
 }
 
 impl Fixture {
     pub(super) fn accepts(&self, target: &ChatTarget) -> bool {
-        target.storage.owner == "guest"
-            && target.binding.account.is_none()
+        let owner_allowed = match &target.binding.account {
+            None => target.storage.owner == "guest",
+            Some((account, _)) => account == &self.account,
+        };
+        owner_allowed
             && target.binding.provider_id == PROVIDER
-            && target.binding.profile.model == MODEL
+            && matches!(target.binding.profile.model.as_str(), MODEL | TEAM_MODEL)
             && target.binding.profile.base_url == self.base_url
     }
 
@@ -59,6 +65,14 @@ pub(crate) fn prepare(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         return Err("The fixture provider requires a nonzero port".into());
     }
     let base_url = format!("http://127.0.0.1:{port}/v1");
+    let account_port = env::var("AYE_DESKTOP_ACCOUNT_PORT")?.parse::<u16>()?;
+    if account_port == 0 {
+        return Err("The fixture account service requires a nonzero port".into());
+    }
+    let account: provider::Account = serde_json::from_value(serde_json::json!({
+        "origin": format!("http://127.0.0.1:{account_port}"),
+        "userId": ACCOUNT_ID,
+    }))?;
     let storage = provider::agent_storage(app.handle(), None).map_err(native)?;
     let mut db = store::open(&storage.db).map_err(native)?;
     let project = storage.db.with_file_name("fixture-project");
@@ -67,35 +81,39 @@ pub(crate) fn prepare(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     if !sample.try_exists()? {
         fs::write(&sample, "# Acceptance project\n\nFixture value: ORIGINAL\n")?;
     }
-    match store::load(&db, "guest").map_err(native)? {
-        Some(provider) => {
-            if provider.id != PROVIDER || provider.draft.base_url != base_url {
-                return Err("Fixture provider differs from the stored provider".into());
+    let primary = provider::agent_storage(app.handle(), Some(&account)).map_err(native)?;
+    let project_db = projects::open(&storage.db).map_err(native)?;
+    for owner in [&storage.owner, &primary.owner] {
+        match store::load(&db, owner).map_err(native)? {
+            Some(provider) => {
+                if provider.id != PROVIDER || provider.draft.base_url != base_url {
+                    return Err("Fixture provider differs from the stored provider".into());
+                }
+            }
+            None => {
+                let draft: Draft = serde_json::from_value(serde_json::json!({
+                    "name": "Desktop fixture", "alias": "Fixture", "model": MODEL, "models": [MODEL, TEAM_MODEL], "baseUrl": base_url
+                }))?;
+                let provider =
+                    store::Provider::bind(owner, PROVIDER.into(), draft, "desktop-fixture-key")
+                        .map_err(native)?;
+                store::save(
+                    &mut db,
+                    owner,
+                    provider,
+                    None,
+                    Some(&store::TestResult::now(Some(1)).map_err(native)?),
+                )
+                .map_err(native)?;
             }
         }
-        None => {
-            let draft: Draft = serde_json::from_value(serde_json::json!({
-                "name": "Desktop fixture", "alias": "Fixture", "model": MODEL, "baseUrl": base_url
-            }))?;
-            let provider =
-                store::Provider::bind("guest", PROVIDER.into(), draft, "desktop-fixture-key")
-                    .map_err(native)?;
-            store::save(
-                &mut db,
-                "guest",
-                provider,
-                None,
-                Some(&store::TestResult::now(Some(1)).map_err(native)?),
-            )
-            .map_err(native)?;
-        }
+        projects::remember_fixture(&project_db, owner, &project).map_err(native)?;
     }
-    projects::remember_fixture(&projects::open(&storage.db).map_err(native)?, &project)
-        .map_err(native)?;
     app.manage(Fixture {
         candidate,
         base_url,
         project: fs::canonicalize(&project)?,
+        account,
     });
     Ok(())
 }

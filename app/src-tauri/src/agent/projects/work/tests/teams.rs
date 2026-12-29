@@ -1,7 +1,29 @@
 use super::*;
 use crate::workspace::{test_request, workspace_file};
+mod execution;
+mod worktrees;
 
 pub(super) const TEAM: &str = "a46771fa-2163-4cc1-9d10-0ea5c82f74d7";
+pub(super) const DEVELOPER: &str = "f874f856-44a5-42f9-bbb6-29dd82e046ea";
+
+fn reply(summary: &str, steps: Value) -> runner::Reply {
+    runner::Reply {
+        steps: vec![json!({"summary":summary,"steps":steps}).to_string()],
+        edits: vec![],
+        usage: Some(handoff::Usage {
+            model_requests: 2,
+            tool_calls: 1,
+            elapsed_ms: 220,
+        }),
+    }
+}
+
+pub(super) fn planned_step(id: &str, dependencies: &[&str]) -> Value {
+    json!({
+        "id":id, "memberId":DEVELOPER, "objective":"Inspect the fixture",
+        "dependsOn":dependencies, "paths":["number.txt"], "acceptance":["Explain the fixture result"]
+    })
+}
 
 pub(super) fn library() -> Value {
     json!({"teams":[{
@@ -101,7 +123,7 @@ fn verified_account_uses_its_own_team_site_and_registered_project() {
         &f.scope,
         &f.client,
         &work.id,
-        Ok((vec!["Account plan".into()], vec![])),
+        Ok(reply("Account plan", json!([]))),
     )
     .unwrap();
     assert_eq!(get(&db, owner, &work.id).unwrap().status, Status::Completed);
@@ -125,6 +147,53 @@ fn start(f: &Fixture, request: Value) -> Result<(Work, Vec<Source>, ChatTarget, 
         &f.client,
         serde_json::from_value(request).unwrap(),
     )
+}
+
+#[test]
+fn background_activity_deduplicates_results_and_keeps_unread_in_its_own_space() {
+    use background::{acknowledge, snapshot, ResultAction};
+    let (f, _, request) = setup();
+    let (work, _, _, _lock) = start(&f, request).unwrap();
+    let db = open(&f.scope).unwrap();
+    let owner = &f.scope.storage.owner;
+    complete_plan(
+        &f.scope,
+        &f.client,
+        &work.id,
+        Ok(reply("Team plan", json!([planned_step("run", &[])]))),
+    )
+    .unwrap();
+    let view = serde_json::to_value(snapshot(&db, owner).unwrap()).unwrap();
+    assert_eq!(view[0]["id"], work.id);
+    assert_eq!(view[0]["steps"][0]["id"], "run");
+    assert_eq!(view[0]["unread"], false);
+    assert!(!view.to_string().contains("PRIVATE_CONTEXT"));
+    assert!(snapshot(&db, "other-account").unwrap().is_empty());
+
+    let mut work = get(&db, owner, &work.id).unwrap();
+    finish(&mut work, Status::Completed, None);
+    save(&db, owner, &work).unwrap();
+    save(&db, owner, &work).unwrap();
+    let reopened = open(&f.scope).unwrap();
+    let view = serde_json::to_value(snapshot(&reopened, owner).unwrap()).unwrap();
+    assert_eq!(view[0]["status"], "completed");
+    assert_eq!(view[0]["unread"], true);
+    assert_eq!(view[0]["notify"], true);
+    assert_eq!(view.as_array().unwrap().len(), 1);
+    assert!(!acknowledge(&db, "other-account", &work.id, ResultAction::Notify).unwrap());
+    assert!(acknowledge(&db, owner, &work.id, ResultAction::Notify).unwrap());
+    assert!(!acknowledge(&reopened, owner, &work.id, ResultAction::Notify).unwrap());
+    assert_eq!(snapshot(&reopened, owner).unwrap().len(), 1);
+    assert!(acknowledge(&reopened, owner, &work.id, ResultAction::Read).unwrap());
+    assert!(!acknowledge(&db, owner, &work.id, ResultAction::Read).unwrap());
+    save(&db, owner, &work).unwrap();
+    assert!(snapshot(&db, owner).unwrap().is_empty());
+    assert_eq!(get(&db, owner, &work.id).unwrap().status, Status::Completed);
+    clear_history(&db, owner, &work.project_id).unwrap();
+    let saved: usize = db
+        .query_row("SELECT count(*) FROM agent_team_results", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(saved, 0);
 }
 
 #[test]
@@ -158,16 +227,14 @@ fn team_snapshot_freezes_members_models_budget_and_ignores_later_edits() {
         get(&db, "someone else", &work.id),
         Err(Failure::Stale)
     ));
-    complete_plan(
-        &f.scope,
-        &f.client,
-        &work.id,
-        Ok((vec!["Plan".into()], vec![])),
-    )
-    .unwrap();
+    complete_plan(&f.scope, &f.client, &work.id, Ok(reply("Plan", json!([])))).unwrap();
     let saved = get(&db, "guest", &work.id).unwrap();
     assert_eq!(saved.status, Status::Completed);
     assert_eq!(saved.steps, ["Plan"]);
+    let public = serde_json::to_value(&saved).unwrap();
+    assert_eq!(public["teamPlan"]["steps"], json!([]));
+    assert_eq!(public["teamPlan"]["report"]["hasReview"], false);
+    assert_eq!(public["teamPlan"]["report"]["hasTest"], false);
 }
 
 #[test]
@@ -195,6 +262,51 @@ fn team_admission_rejects_stale_version_missing_models_and_scope_escalation() {
 }
 
 #[test]
+fn team_history_projects_public_members_and_rejects_solo_continuation() {
+    let (f, lease, mut request) = setup();
+    let (work, _, _, _lock) = start(&f, request.clone()).unwrap();
+    let db = open(&f.scope).unwrap();
+    complete_plan(&f.scope, &f.client, &work.id, Ok(reply("Plan", json!([])))).unwrap();
+    let expected = json!({
+        "name": "Fixture team",
+        "members": [
+            {"id":"ab53eb28-ca28-4821-84bf-f3b01988037d","name":"Lead","role":"lead","model":"fixture"},
+            {"id":"f874f856-44a5-42f9-bbb6-29dd82e046ea","name":"Developer","role":"developer","model":"code"}
+        ]
+    });
+    assert_eq!(serde_json::to_value(&work).unwrap()["team"], expected);
+    for legacy in [false, true] {
+        if legacy {
+            db.execute(
+                "UPDATE agent_project_work SET view=json_remove(view,'$.team') WHERE id=?1",
+                [&work.id],
+            )
+            .unwrap();
+        }
+        for query in [
+            json!({"selected":work.id,"tail":true}),
+            json!({"detail":work.id}),
+        ] {
+            let page = history::page(&db, "guest", serde_json::from_value(query).unwrap()).unwrap();
+            let receipt = serde_json::to_value(&page.thread[0]).unwrap();
+            assert_eq!(receipt["team"], expected);
+            let body = receipt.to_string();
+            for secret in [
+                "LEAD_FIXTURE_CONTEXT",
+                "MEMBER_PRIVATE_CONTEXT",
+                "fixture-key",
+                lease.as_str().unwrap(),
+            ] {
+                assert!(!body.contains(secret));
+            }
+        }
+    }
+    request.as_object_mut().unwrap().remove("team");
+    request["parentId"] = json!(work.id);
+    assert_eq!(start(&f, request).err(), Some(Failure::Stale));
+}
+
+#[test]
 fn team_disabling_and_reenabling_revokes_inflight_and_queued_tasks() {
     let (f, lease, request) = setup();
     let (work, _, _, _lock) = start(&f, request.clone()).unwrap();
@@ -217,7 +329,7 @@ fn team_disabling_and_reenabling_revokes_inflight_and_queued_tasks() {
         &f.scope,
         &f.client,
         &work.id,
-        Ok((vec!["Late".into()], vec![])),
+        Ok(reply("Late", json!([planned_step("late", &[])]))),
     )
     .unwrap();
     let db = open(&f.scope).unwrap();
@@ -226,6 +338,7 @@ fn team_disabling_and_reenabling_revokes_inflight_and_queued_tasks() {
         assert_eq!(saved.status, Status::Cancelled);
         assert_eq!(saved.failure, Some(Failure::TeamRevoked));
         assert!(saved.steps.is_empty());
+        assert!(saved.handoff.is_none());
         assert!(saved.team.is_some());
     }
     assert!(start(&f, input(&f, &lease, 3)).is_ok());
@@ -283,7 +396,7 @@ fn team_late_results_are_rejected_after_scope_route_or_project_changes() {
             &f.scope,
             &f.client,
             &work.id,
-            Ok((vec!["Late".into()], vec![])),
+            Ok(reply("Late", json!([planned_step("late", &[])]))),
         )
         .unwrap();
         let saved = get(&db, "guest", &work.id).unwrap();
@@ -294,6 +407,118 @@ fn team_late_results_are_rejected_after_scope_route_or_project_changes() {
         };
         assert_eq!(saved.status, status, "{change}");
         assert!(saved.steps.is_empty(), "{change}");
+        assert!(saved.handoff.is_none(), "{change}");
         assert!(saved.team.is_some(), "{change}");
     }
+}
+
+#[test]
+fn plan_handoff_orders_steps_persists_baselines_and_ignores_duplicate_completion() {
+    let (f, _, request) = setup();
+    let (work, _, _, _lock) = start(&f, request).unwrap();
+    let db = open(&f.scope).unwrap();
+    let original = fs::read(f.directory.join("number.txt")).unwrap();
+    let mut first = planned_step("first", &[]);
+    first["paths"] = json!(["number.txt", "new-note.md"]);
+    let plan = json!([planned_step("second", &["first"]), first]);
+    let mut output = reply("Plan summary", plan);
+    output.steps[0] = format!("```json\n{}\n```", output.steps[0]);
+    complete_plan(&f.scope, &f.client, &work.id, Ok(output)).unwrap();
+    let saved = get(&db, "guest", &work.id).unwrap();
+    assert_eq!(saved.status, Status::Planning);
+    assert_eq!(saved.steps, ["Plan summary"]);
+    assert!(saved.edits.is_empty());
+    let (view, private) = encode(&saved).unwrap();
+    let data: Value = serde_json::from_str(&private).unwrap();
+    let steps = data["handoff"]["steps"].as_array().unwrap();
+    assert_eq!(steps[0]["proposal"]["id"], "first");
+    assert_eq!(steps[1]["proposal"]["id"], "second");
+    assert_eq!(steps[1]["proposal"]["dependsOn"], json!(["first"]));
+    assert_eq!(steps[0]["baselines"][0]["digest"], files::digest(&original));
+    assert_eq!(steps[0]["baselines"][1]["state"], "absent");
+    assert_eq!(steps[0]["inputs"], json!([]));
+    assert_eq!(steps[0]["attempt"], 0);
+    assert!(steps[0]["receipt"].is_null());
+    assert_eq!(data["handoff"]["usage"]["modelRequests"], 2);
+    assert!(!view.contains("baselines") && !view.contains("elapsedMs"));
+    assert_eq!(fs::read(f.directory.join("number.txt")).unwrap(), original);
+    assert!(!f.directory.join("new-note.md").exists());
+    let history = history::page(
+        &db,
+        "guest",
+        serde_json::from_value(json!({"selected": work.id})).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&history.thread[0]).unwrap()["teamPlan"]["steps"][0]["id"],
+        "first"
+    );
+    complete_plan(
+        &f.scope,
+        &f.client,
+        &work.id,
+        Ok(reply("Late repeat", json!([]))),
+    )
+    .unwrap();
+    assert_eq!(
+        encode(&get(&db, "guest", &work.id).unwrap()).unwrap(),
+        (view, private)
+    );
+}
+
+#[test]
+fn plan_handoff_rejects_untrusted_steps_scope_and_excess_budget() {
+    let (f, _, request) = setup();
+    let (work, _, _, _lock) = start(&f, request).unwrap();
+    let team = work.team.as_ref().unwrap();
+    let mut workspace = files::Workspace::open(Path::new(&work.directory)).unwrap();
+    let valid = planned_step("one", &[]);
+    for (field, value) in [
+        ("memberId", json!(Uuid::new_v4())),
+        (
+            "memberId",
+            library()["teams"][0]["members"][0]["id"].clone(),
+        ),
+        ("dependsOn", json!(["other"])),
+        ("dependsOn", json!(["one"])),
+        ("paths", json!(["../outside.txt"])),
+        ("paths", json!(["C:/outside.txt"])),
+        ("paths", json!(["node_modules/cache.js"])),
+        ("paths", json!([".env"])),
+        ("paths", json!(["missing-parent/new.md"])),
+        ("acceptance", json!([])),
+        ("command", json!("echo fixture")),
+    ] {
+        let mut bad = valid.clone();
+        bad[field] = value;
+        let bad = reply("Invalid", json!([bad]));
+        assert!(
+            matches!(
+                handoff::validate(team, &bad.steps[0], bad.usage.unwrap(), &mut workspace),
+                Err(Failure::InvalidPlan)
+            ),
+            "{field}"
+        );
+    }
+    for invalid in [
+        json!([valid.clone(), planned_step("one", &[])]),
+        json!([planned_step("one", &["two"]), planned_step("two", &["one"])]),
+        json!([
+            planned_step("one", &["two", "two"]),
+            planned_step("two", &[])
+        ]),
+    ] {
+        let bad = reply("Invalid", invalid);
+        assert!(matches!(
+            handoff::validate(team, &bad.steps[0], bad.usage.unwrap(), &mut workspace),
+            Err(Failure::InvalidPlan)
+        ));
+    }
+    let mut exhausted = reply("Over budget", json!([valid]));
+    exhausted.usage.as_mut().unwrap().model_requests = team.budget().model_requests;
+    complete_plan(&f.scope, &f.client, &work.id, Ok(exhausted)).unwrap();
+    let saved = get(&open(&f.scope).unwrap(), "guest", &work.id).unwrap();
+    assert_eq!(saved.status, Status::Failed);
+    assert_eq!(saved.failure, Some(Failure::Budget));
+    assert!(saved.steps.is_empty() && saved.handoff.is_none());
 }

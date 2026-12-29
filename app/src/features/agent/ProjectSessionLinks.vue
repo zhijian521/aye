@@ -12,12 +12,14 @@ import SessionLinks from './SessionLinks.vue'
 const {
     directory,
     work,
+    unread,
     active,
     session,
     expanded = true,
 } = defineProps<{
     directory: ProjectDirectory
     work: ProjectWorkState
+    unread?: ReadonlySet<string>
     active: boolean
     session: number
     expanded?: boolean
@@ -56,7 +58,11 @@ const groups = computed(() => {
             id: task.id,
             title: task.objective,
             running: activeWork(task.status),
-            status: task.status === 'completed' ? undefined : t(`agent.work.status.${task.status}`),
+            status: unread?.has(task.id)
+                ? t('agent.library.unread')
+                : task.status === 'completed'
+                  ? undefined
+                  : t(`agent.work.status.${task.status}`),
         })
         projects.set(group.id, group)
     }

@@ -518,8 +518,17 @@ test(
         await opener.click()
         const edit = page.getByRole('dialog', { name: '修改快捷入口' })
         const cards = edit.locator('.shortcut-option')
-        // 默认是三个操作入口；工作台的页面在侧栏都能一步到达，不再列入「常用」。
-        await expect(cards).toHaveCount(14)
+        await expect(edit.getByRole('group', { name: '工作台', exact: true }).locator('.shortcut-option')).toHaveText([
+            '日历',
+            '待办清单',
+            '闹钟提醒',
+            '习惯计划',
+            '笔记文档',
+        ])
+        await expect(edit.getByRole('group', { name: 'Agent' })).toHaveCount(0)
+        for (const name of ['日常收益', '工具箱', '维护公告', '助手设置', '通用', '账号']) {
+            await expect(edit.getByRole('checkbox', { name, exact: true })).toBeEnabled()
+        }
         await expect(cards.locator('.shortcut-option-order')).toHaveText(['1', '2', '3'])
         const rows = await cards.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().top))
         expect(rows.slice(0, 3)).toEqual([rows[0], rows[0], rows[0]])
@@ -633,21 +642,106 @@ test(
 )
 
 test(
-    'desktop home shortcuts open the selected Agent workspace',
-    { tag: ['@home', '@home.shortcuts'] },
+    'home shortcuts reuse the task, bookmark, local search and habit plan actions',
+    { tag: ['@home', '@home.shortcuts', '@habits', '@bookmarks', '@home-tasks'] },
     async ({ page }) => {
-        await useDesktopShell(page)
-        await page.setViewportSize(minimumViewport)
+        await page.goto('/')
+        const dashboard = home(page)
+        const list = dashboard.getByRole('list', { name: '快捷入口' })
+        await dashboard.getByRole('button', { name: '修改快捷入口' }).click()
+        const edit = page.getByRole('dialog', { name: '修改快捷入口' })
+        for (const name of ['新增书签', '新建计划', '本机搜索'])
+            await edit.getByRole('checkbox', { name }).press('Space')
+        await edit.getByRole('button', { name: '保存' }).click()
+        for (const name of ['新增待办', '新增书签']) {
+            const opener = list.getByRole('button', { name, exact: true })
+            await expect(opener).toBeEnabled()
+            await opener.press('Enter')
+            await expect(page.getByRole('dialog', { name })).toBeVisible()
+            await page.keyboard.press('Escape')
+            await expect(opener).toBeFocused()
+        }
+        await dashboard.getByRole('searchbox').fill('保留草稿')
+        await list.getByRole('button', { name: '本机搜索' }).click()
+        await expect(dashboard.getByRole('searchbox')).toBeFocused()
+        await expect(dashboard.getByRole('searchbox')).toHaveValue('保留草稿')
+        await expect(dashboard.locator('.home-composer select')).toHaveValue('local')
+        await page.keyboard.press('Escape')
+        await list.getByRole('button', { name: '新建计划' }).click()
+        await expect(page.getByRole('dialog', { name: '新建计划' })).toBeVisible()
+    },
+)
+
+test(
+    'saved shortcuts distinguish workbench, fantasy and application settings',
+    { tag: ['@home', '@home.shortcuts', '@fantasy.navigation', '@shell'] },
+    async ({ page }, info) => {
+        await page.setViewportSize(standardViewport)
         await page.goto('/')
         await home(page).getByRole('button', { name: '修改快捷入口' }).click()
         const edit = page.getByRole('dialog', { name: '修改快捷入口' })
-        await expect(edit.getByRole('checkbox')).toHaveCount(17)
-        await edit.getByRole('checkbox', { name: '工程开发' }).press('Space')
+        const destinations = ['习惯计划', '日常收益', '工具箱', '助手设置', '通用']
+        for (const name of destinations) await edit.getByRole('checkbox', { name, exact: true }).press('Space')
+        await page.screenshot({ path: info.outputPath('shortcuts-wide.png') })
+        await edit.getByRole('button', { name: '保存' }).click()
+        await expect(edit).toBeHidden()
+        await page.setViewportSize(compactViewport)
+        for (const name of destinations) {
+            await page.reload()
+            await home(page)
+                .getByRole('button', { name: '快捷打开' + name, exact: true })
+                .click()
+            await expect(page.getByRole('main').getByRole('region', { name, exact: true }).first()).toBeVisible()
+        }
+    },
+)
+
+test(
+    'maintenance shortcut opens the official site and keeps home active',
+    { tag: ['@home', '@home.shortcuts', '@fantasy.navigation'] },
+    async ({ page, context }) => {
+        const url = 'https://xyq.163.com/news/update/'
+        await context.route(url, (route) => route.fulfill({ body: 'Official notices' }))
+        await page.goto('/')
+        await home(page).getByRole('button', { name: '修改快捷入口' }).click()
+        const edit = page.getByRole('dialog', { name: '修改快捷入口' })
+        await edit.getByRole('checkbox', { name: '维护公告' }).press('Space')
+        await edit.getByRole('button', { name: '保存' }).click()
+        const popup = context.waitForEvent('page')
+        const notice = home(page).getByRole('button', { name: '维护公告', exact: true })
+        await notice.press('Enter')
+        const tab = await popup
+        await expect(tab).toHaveURL(url)
+        await tab.close()
+        await expect(notice).toBeFocused()
+    },
+)
+
+test(
+    'desktop home shortcuts open the selected Agent workspace',
+    { tag: ['@home', '@home.shortcuts'] },
+    async ({ page }, info) => {
+        await useDesktopShell(page)
+        await page.setViewportSize(minimumViewport)
+        await page.addInitScript(() => localStorage.setItem('aye.settings.theme', 'carbon'))
+        await page.goto('/')
+        await home(page).getByRole('button', { name: '修改快捷入口' }).click()
+        const edit = page.getByRole('dialog', { name: '修改快捷入口' })
+        const agent = edit.getByRole('group', { name: 'Agent', exact: true })
+        const destinations = ['对话', '工作台', '工程开发', '供应商', 'Agent 设置']
+        for (const name of destinations) await agent.getByRole('checkbox', { name, exact: true }).press('Space')
         const save = edit.getByRole('button', { name: '保存' })
         await expect(save).toBeInViewport({ ratio: 1 })
+        await expect(edit.locator('output')).toBeInViewport({ ratio: 1 })
+        await page.screenshot({ path: info.outputPath('shortcuts-minimum.png') })
         await save.click()
-        await home(page).getByRole('button', { name: '快捷打开工程开发' }).click()
-        await expect(page.getByRole('region', { name: '工程开发', exact: true })).toBeVisible()
+        for (const name of destinations) {
+            await home(page)
+                .getByRole('button', { name: '快捷打开' + name, exact: true })
+                .click()
+            await expect(page.getByRole('main').getByRole('region', { name, exact: true }).first()).toBeVisible()
+            await page.reload()
+        }
     },
 )
 

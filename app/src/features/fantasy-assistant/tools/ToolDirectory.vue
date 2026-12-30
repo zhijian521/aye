@@ -5,13 +5,11 @@ import { t } from '../../../localization'
 import { PageHeading, ShortcutCard, StatusBadge } from '../../../ui'
 import type { ShortcutItem } from '../../../ui'
 
-const noticeUrl = 'https://xyq.163.com/news/update/'
-
 const props = defineProps<{
     title: string
     items: readonly ShortcutItem[]
     noticeId: string
-    openNotice?: () => Promise<void>
+    openNotice: () => Promise<void>
 }>()
 const emit = defineEmits<{ select: [id: string] }>()
 const noticeFailed = ref(false)
@@ -20,10 +18,6 @@ let opening = false
 async function selectTool(id: string) {
     if (id !== props.noticeId) {
         emit('select', id)
-        return
-    }
-    if (!props.openNotice) {
-        window.open(noticeUrl, '_blank', 'noopener,noreferrer')
         return
     }
     if (opening) return

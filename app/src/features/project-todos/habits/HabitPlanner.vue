@@ -30,7 +30,7 @@ const props = defineProps<{
     sync: HabitSync
     messages: MessageQueue
     library: PlanLibrary
-    entry?: { id?: string; date?: string; noteId?: string }
+    entry?: { id?: string; date?: string; noteId?: string; create?: boolean }
     openExternal?: (url: string) => Promise<void>
 }>()
 const { habits, loading } = props.sync
@@ -70,6 +70,17 @@ const plans = computed(() =>
 const current = computed(() => plans.value.find((h) => h.id === selected.value) ?? plans.value[0])
 const plan = computed(() => current.value?.plan)
 const canCreate = computed(() => !loading.value && !loadError.value && !busy.value)
+if (props.entry?.create) {
+    if (canCreate.value) editPlan()
+    else if (loading.value)
+        watch(
+            loading,
+            () => {
+                if (canCreate.value) editPlan()
+            },
+            { once: true },
+        )
+}
 const weeks = computed(() => weeklyTotals(current.value?.records ?? [], now.value))
 const stats = computed(() => {
     const h = current.value

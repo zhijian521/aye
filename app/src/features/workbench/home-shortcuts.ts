@@ -1,7 +1,6 @@
 import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 import { AccountHttpError } from '../../contracts/account-service'
 import {
-    shortcutLimit,
     validShortcutIds,
     validSearchEngine,
     type WorkbenchPreferences,
@@ -13,36 +12,12 @@ import { moduleStorage, type Workspace } from '../../shared/workspace'
 
 type Session = { owner: string; session: number }
 type Layout = ShortcutSnapshot & { pending: boolean }
-const legacyKey = 'aye.home.shortcuts'
-const searchKey = 'aye.settings.search-engine'
 const empty: Layout = { revision: 0, ids: null, pending: false }
 const sameIds = (left: Layout['ids'], right: Layout['ids']) =>
     left === right || !!(left && right && left.length === right.length && left.every((id, i) => id === right[i]))
 
 const samePreferences = (left: WorkbenchPreferences, right: WorkbenchPreferences) =>
     sameIds(left.ids, right.ids) && left.searchEngine === right.searchEngine && left.sidebarOpen === right.sidebarOpen
-
-function readLegacyEngine() {
-    try {
-        const value = localStorage.getItem(searchKey)
-        if (validSearchEngine(value)) return value
-    } catch {
-        // Restricted browser storage leaves the default engine in place.
-    }
-}
-
-function readLegacyLayout() {
-    try {
-        const ids: unknown = JSON.parse(localStorage.getItem(legacyKey) ?? 'null')
-        if (Array.isArray(ids)) {
-            const unique = [...new Set(ids.filter((id) => validShortcutIds([id])))].slice(0, shortcutLimit)
-            if (validShortcutIds(unique)) return unique
-        }
-    } catch {
-        // A missing or unreadable legacy preference leaves the default layout in place.
-    }
-    return null
-}
 
 function validSnapshot(data: ShortcutSnapshot) {
     return (
@@ -65,9 +40,7 @@ export function useHomeShortcuts(
 ) {
     const scope = computed(() => (workspace ? workspace.current.value : (webOwner.value ?? null)))
     const owner = computed(() => (workspace ? workspace.current.value?.owner : webOwner.value))
-    const legacy = readLegacyLayout()
-    const legacyEngine = readLegacyEngine()
-    const webKey = computed(() => `${legacyKey}.space:${webOwner.value ?? 'guest'}`)
+    const webKey = computed(() => `aye.home.shortcuts.space:${webOwner.value ?? 'guest'}`)
     const storage = workspace && moduleStorage(workspace, 'shortcuts', () => empty)
     const layout = shallowRef(empty)
     const guestSidebarOpen = ref(true)
@@ -126,16 +99,7 @@ export function useHomeShortcuts(
     async function load() {
         const current = generation
         try {
-            const useLegacy = workspace ? workspace.current.value?.id === 'guest' : !owner.value
-            await access((copy) => {
-                if (!useLegacy) return copy
-                const preferences = {
-                    ...copy,
-                    ids: copy.ids ?? legacy,
-                    searchEngine: copy.searchEngine ?? legacyEngine,
-                }
-                return samePreferences(copy, preferences) ? copy : preferences
-            })
+            await access()
             if (generation !== current) return
             error.value = ''
             ready.value = true
@@ -145,19 +109,23 @@ export function useHomeShortcuts(
         }
     }
 
-    async function save(ids: string[]) {
+    async function save(ids: string[], expected: Layout['ids']) {
         if (!ready.value || !validShortcutIds(ids)) throw new Error(t('home.shortcutSaveFailed'))
-        await updatePreferences({ ids })
+        const saved = await updatePreferences({ ids }, expected)
+        return sameIds(saved.ids, ids)
     }
 
-    async function updatePreferences(patch: Partial<WorkbenchPreferences>) {
+    async function updatePreferences(patch: Partial<WorkbenchPreferences>, expectedIds?: Layout['ids']) {
         if (!ready.value) throw new Error(t('home.preferenceSaveFailed'))
         const pending = !!owner.value
-        await access((copy) => {
+        const saved = await access((copy) => {
+            // 在本机读写事务内核对顺序，避免旧弹窗覆盖另一个窗口刚保存的入口。
+            if (expectedIds !== undefined && !sameIds(copy.ids, expectedIds)) return copy
             const next = { ...copy, ...patch, pending }
             return samePreferences(copy, next) ? copy : next
         })
         schedule(0)
+        return saved
     }
 
     async function savePreference(patch: Omit<Partial<WorkbenchPreferences>, 'ids'>) {
@@ -284,8 +252,6 @@ export function useHomeShortcuts(
         savePreference,
         preferenceError,
         pending: computed(() => layout.value.pending),
-        accountSpace: computed(() => !!owner.value),
-        legacy,
         scope,
         ready,
         error,

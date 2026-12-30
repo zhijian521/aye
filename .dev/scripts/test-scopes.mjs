@@ -60,8 +60,13 @@ const rules = [
     ],
     [/^app\/src\/features\/workbench\/QuickInputDialog\.vue$/, ['web:home.composer', 'web:shell']],
     [
-        /^app\/src\/features\/workbench\/(?:HomeTileList|SortableHomeTile)\.vue$/,
+        /^app\/src\/features\/workbench\/(?:HomeTileList|SortableHomeTile|BookmarkCard)\.vue$/,
         ['web:home.shortcuts', 'web:bookmarks'],
+    ],
+    [/^app\/src\/features\/project-todos\/habits\/HabitPlanner\.vue$/, ['web:habits', 'web:home.shortcuts']],
+    [
+        /^app\/src\/features\/fantasy-assistant\/tools\/ToolDirectory\.vue$/,
+        [...getModule('fantasy.navigation').checks, 'web:home.shortcuts'],
     ],
     [
         /^app\/src\/shared\/sortable-grid\.ts$/,

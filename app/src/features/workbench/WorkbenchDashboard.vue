@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { reminderKey } from '../../shared/reminders'
 import ReminderTime from '../../shared/ReminderTime.vue'
-import { computed, inject, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, inject, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { openWebLink } from './useQuickComposer'
 import type { Bookmark, BookmarkChange } from '../../contracts/bookmarks'
@@ -32,11 +32,12 @@ import type { Engine, HomeLauncher } from './home'
 import type { HomeShortcutSettings } from './home-shortcuts'
 
 const composer = useTemplateRef<InstanceType<typeof QuickComposer>>('composer')
+const bookmarkCard = useTemplateRef<InstanceType<typeof BookmarkCard>>('bookmarkCard')
 defineExpose({ focus: () => composer.value?.focus(), focusLocal: () => composer.value?.focusLocal() })
 
 const props = defineProps<{
     destinations: readonly ShortcutItem[]
-    shortcutGroups: readonly { id: string; label: string; items: readonly ShortcutItem[] }[]
+    shortcutGroups: readonly { id: string; label: string; items: readonly ShortcutItem[]; hidden?: boolean }[]
     shortcutSettings: HomeShortcutSettings
     displayName?: string
     launcher: HomeLauncher
@@ -74,46 +75,84 @@ const emit = defineEmits<{
     togglePin: [id: string]
     navigate: [page: string]
     openTodos: [entry: 'today' | 'capture']
+    createPlan: []
     openNote: [id?: string]
     openSync: []
 }>()
 const groups = computed(() => [
-    { id: 'common', label: t('home.commonShortcuts'), items: props.destinations },
-    ...props.shortcutGroups,
+    {
+        id: 'common',
+        label: t('home.commonShortcuts'),
+        items: [
+            ...props.destinations,
+            {
+                id: 'action-bookmark',
+                label: t('home.addBookmark'),
+                icon: ZhijianIcons.LinkIcon,
+                run: () => bookmarkCard.value?.add(),
+            },
+            {
+                id: 'action-plan',
+                label: t('habits.newPlan'),
+                icon: ZhijianIcons.CalendarPlusIcon,
+                run: () => emit('createPlan'),
+            },
+            {
+                id: 'action-search',
+                label: t('home.localSearch'),
+                icon: ZhijianIcons.SearchIcon,
+                run: () => composer.value?.focusLocal(),
+            },
+        ],
+    },
+    ...props.shortcutGroups.filter((group) => !group.hidden),
 ])
+const hiddenIds = computed(
+    () => new Set(props.shortcutGroups.flatMap((group) => (group.hidden ? group.items.map((item) => item.id) : []))),
+)
 const available = computed(() => groups.value.flatMap((group) => group.items))
-const availableIds = computed(() => new Set(available.value.map((item) => item.id)))
+const byId = computed(() => new Map(available.value.map((item) => [item.id, item])))
 const shortcutSettings = props.shortcutSettings
-const shortcuts = computed(() => {
-    const visible = shortcutSettings.ids.value?.flatMap((id) => available.value.filter((item) => item.id === id))
+function visibleShortcuts(ids: string[] | null) {
+    const visible = ids?.flatMap((id) => byId.value.get(id) ?? [])
     return visible?.length ? visible : props.destinations.slice(0, shortcutLimit)
-})
-const legacySelection = computed(() => shortcutSettings.legacy?.filter((id) => availableIds.value.has(id)))
+}
+const shortcuts = computed(() => visibleShortcuts(shortcutSettings.ids.value))
 const editing = ref(false)
 const savingShortcuts = ref(false)
 const shortcutEditButton = useTemplateRef<InstanceType<typeof IconButton>>('shortcutEditButton')
 const selection = ref<string[]>([])
+const selectionBase = shallowRef<string[] | null>(null)
+const reserved = computed(() => selectionBase.value?.filter((id) => hiddenIds.value.has(id)).length ?? 0)
+const selectionLimit = computed(() => shortcutLimit - reserved.value)
 const shortcutSaveError = ref('')
-let selectionBase: string[] = []
 
-function preserveHiddenShortcuts(ids: string[], base: string[]) {
-    const hidden = new Set(base.filter((id) => !availableIds.value.has(id)).slice(0, shortcutLimit - ids.length))
-    const remaining = ids.slice()
-    const ordered = base.flatMap((id) => {
-        if (hidden.has(id)) return [id]
-        return availableIds.value.has(id) ? remaining.splice(0, 1) : []
+watch(editing, (open) => {
+    if (!open) shortcutSaveError.value = ''
+})
+
+function preserveHiddenShortcuts(ids: string[], base: string[] | null) {
+    if (!base || !hiddenIds.value.size) return ids
+    const ordered = ids.slice()
+    base.forEach((id, index) => {
+        if (hiddenIds.value.has(id)) ordered.splice(index, 0, id)
     })
-    return [...ordered, ...remaining]
+    return ordered
 }
 
-async function applyShortcuts(ids: string[], base: string[]) {
+async function applyShortcuts(ids: string[], base: string[] | null) {
     if (savingShortcuts.value) return false
     const scope = shortcutSettings.scope.value
     savingShortcuts.value = true
     shortcutSaveError.value = ''
     try {
-        await shortcutSettings.save(preserveHiddenShortcuts(ids, base))
-        return scope === shortcutSettings.scope.value
+        const saved = await shortcutSettings.save(preserveHiddenShortcuts(ids, base), base)
+        if (scope !== shortcutSettings.scope.value) return false
+        if (!saved) {
+            if (editing.value) editShortcuts()
+            shortcutSaveError.value = t('home.shortcutChanged')
+        }
+        return saved
     } catch {
         if (scope === shortcutSettings.scope.value) shortcutSaveError.value = t('home.shortcutSaveFailed')
         return false
@@ -128,16 +167,14 @@ async function reorderShortcut(id: string, beforeId: string | null) {
     const index = beforeId === null ? ids.length : ids.indexOf(beforeId)
     if (index < 0 || ids.length === current.length) return
     ids.splice(index, 0, id)
-    await applyShortcuts(ids, shortcutSettings.ids.value ?? [])
+    await applyShortcuts(ids, shortcutSettings.ids.value)
 }
 
 async function confirmShortcuts() {
-    if (await applyShortcuts(selection.value, selectionBase)) editing.value = false
-}
-
-function loadLegacyShortcuts() {
-    selectionBase = shortcutSettings.legacy ?? []
-    selection.value = [...(legacySelection.value ?? [])]
+    const initial = visibleShortcuts(selectionBase.value)
+    const unchanged =
+        initial.length === selection.value.length && initial.every((item, i) => item.id === selection.value[i])
+    if (unchanged || (await applyShortcuts(selection.value, selectionBase.value))) editing.value = false
 }
 
 async function resolveShortcutConflict(choice: 'cloud' | 'local') {
@@ -252,7 +289,7 @@ watch(
 )
 
 function editShortcuts() {
-    selectionBase = shortcutSettings.ids.value ?? []
+    selectionBase.value = shortcutSettings.ids.value
     selection.value = shortcuts.value.map((item) => item.id)
     shortcutSaveError.value = ''
     editing.value = true
@@ -420,6 +457,7 @@ watch(shortcutSettings.scope, () => {
 
             <SurfacePanel class="shelf">
                 <BookmarkCard
+                    ref="bookmarkCard"
                     class="dashboard-card"
                     :bookmarks="bookmarks"
                     :bookmarks-loading="bookmarksLoading"
@@ -446,7 +484,7 @@ watch(shortcutSettings.scope, () => {
                             :icon="ZhijianIcons.PencilIcon"
                             :label="t('home.editShortcuts')"
                             :title="t('home.editShortcuts')"
-                            :disabled="!shortcutSettings.ready.value"
+                            :disabled="!shortcutSettings.ready.value || savingShortcuts"
                             @click="editShortcuts"
                         />
                     </header>
@@ -463,6 +501,7 @@ watch(shortcutSettings.scope, () => {
                             <button
                                 class="item-action"
                                 type="button"
+                                :disabled="item.id === 'action-task' && !canCaptureTask"
                                 v-tooltip="sorting ? undefined : item.label"
                                 :aria-label="item.run ? item.label : t('home.openShortcut', { name: item.label })"
                                 @click="item.run ? item.run() : emit('navigate', item.id)"
@@ -522,20 +561,12 @@ watch(shortcutSettings.scope, () => {
             </SurfacePanel>
             <Dialog
                 v-model:open="editing"
+                :dismissible="!savingShortcuts"
                 size="lg"
                 :title="t('home.editShortcuts')"
                 :close-label="t('common.closeDialog')"
             >
                 <div class="shortcut-options">
-                    <div class="shortcut-summary">
-                        <span>{{ t('home.shortcutHint', { limit: shortcutLimit }) }}</span>
-                        <output>{{ selection.length }} / {{ shortcutLimit }}</output>
-                    </div>
-                    <div v-if="shortcutSettings.accountSpace.value && legacySelection?.length">
-                        <Button size="sm" :disabled="savingShortcuts" @click="loadLegacyShortcuts">
-                            {{ t('home.shortcutLoadLegacy') }}
-                        </Button>
-                    </div>
                     <section v-for="group in groups" :key="group.id" class="shortcut-group">
                         <h3>{{ group.label }}</h3>
                         <div class="shortcut-option-grid" role="group" :aria-label="group.label">
@@ -547,7 +578,7 @@ watch(shortcutSettings.scope, () => {
                                     :value="item.id"
                                     :disabled="
                                         savingShortcuts ||
-                                        (selection.length >= shortcutLimit && !selection.includes(item.id))
+                                        (selection.length >= selectionLimit && !selection.includes(item.id))
                                     "
                                 />
                                 <span class="shortcut-option-content zj-choice-indicator">
@@ -567,16 +598,23 @@ watch(shortcutSettings.scope, () => {
                             </label>
                         </div>
                     </section>
+                </div>
+                <template #footer>
                     <InlineNotice v-if="shortcutSaveError" tone="warning" role="status">{{
                         shortcutSaveError
                     }}</InlineNotice>
-                </div>
-                <template #footer>
                     <div class="shortcut-actions">
-                        <Button @click="editing = false">{{ t('common.cancel') }}</Button>
+                        <div class="shortcut-summary">
+                            <span v-if="reserved">{{
+                                t('home.shortcutReserved', { count: reserved, limit: selectionLimit })
+                            }}</span>
+                            <span v-else>{{ t('home.shortcutHint', { limit: selectionLimit }) }}</span>
+                            <output>{{ selection.length }} / {{ selectionLimit }}</output>
+                        </div>
+                        <Button :disabled="savingShortcuts" @click="editing = false">{{ t('common.cancel') }}</Button>
                         <Button
                             variant="primary"
-                            :disabled="!selection.length || savingShortcuts"
+                            :disabled="!selection.length || selection.length > selectionLimit || savingShortcuts"
                             @click="confirmShortcuts"
                             >{{ t('common.save') }}</Button
                         >

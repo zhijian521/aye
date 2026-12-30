@@ -155,6 +155,7 @@ const agentAssistant = {
 }
 const agentWorkspaces = [agentAssistant, agentDevelopment]
 const agentSections = [agentChat, ...agentWorkspaces]
+const agentPreferences = [agentServices, agentSettings]
 const projectListItem = {
     id: 'project-todos',
     get label() {
@@ -191,6 +192,20 @@ const notesItem = {
     },
     icon: ZhijianIcons.BookOpenIcon,
 }
+const workbenchGroups = [
+    {
+        get label() {
+            return t('nav.schedule')
+        },
+        items: [calendarItem, projectListItem, reminderItem],
+    },
+    {
+        get label() {
+            return t('nav.records')
+        },
+        items: [habitsItem, notesItem],
+    },
+]
 const generalItem = {
     id: 'settings',
     get label() {
@@ -199,6 +214,16 @@ const generalItem = {
     icon: ZhijianIcons.SettingsIcon,
 }
 export const accountSettingsId = 'account-profile'
+const preferenceItems = [
+    generalItem,
+    {
+        id: accountSettingsId,
+        get label() {
+            return t('nav.account')
+        },
+        icon: ZhijianIcons.CharactersIcon,
+    },
+]
 export const gameRemindersPageId = 'game-reminders'
 type AdminItem = NavigationItem & { id: AdminView; description: string }
 const adminUsers: AdminItem = {
@@ -470,7 +495,7 @@ export function createWorkspacePages({
         get label() {
             return t('nav.settings')
         },
-        items: desktop ? [agentServices, agentSettings] : [agentSettings],
+        items: desktop ? agentPreferences : [agentSettings],
     }
     const workspaceGroup = {
         get label() {
@@ -727,7 +752,7 @@ export function createWorkspacePages({
     }
     const homePage = ref(homeItem.id)
     const todoHomeEntry = ref<'today' | 'capture'>()
-    const planEntry = shallowRef<{ id?: string; date?: string; noteId?: string }>()
+    const planEntry = shallowRef<{ id?: string; date?: string; noteId?: string; create?: boolean }>()
     function openPlan(id: string, date?: string) {
         planEntry.value = { id, date }
         navigate('home', habitsItem.id)
@@ -1053,14 +1078,41 @@ export function createWorkspacePages({
         adminPage.value = destination.view === 'batches' ? 'invites' : destination.view
         adminDestination.value = destination
     }
-    // Keep the default landing pages in the common group and link directly to individual tools.
-    const fantasyShortcuts = [
-        ...fantasyAssistantGroups
-            .flatMap((group) => group.items)
-            .filter((item) => ![earningsItem.id, toolboxItem.id, 'settings'].includes(item.id)),
-        ...toolboxItems.filter((item) => item.id !== maintenanceItem.id),
-    ]
+    async function openMaintenance() {
+        if (desktop) return openDesktopMaintenanceNotices()
+        window.open('https://xyq.163.com/news/update/', '_blank', 'noopener,noreferrer')
+    }
+    let openingNotice = false
+    async function openHomeNotice() {
+        if (openingNotice) return
+        openingNotice = true
+        try {
+            await openMaintenance()
+        } catch {
+            if (homeActive.value) projectSync.messages.show(t('fantasy.maintenance.browserFailed'), { tone: 'warning' })
+        } finally {
+            openingNotice = false
+        }
+    }
+    // 快捷入口跨分组保存，两个「设置」页面不能共用同一个存储键。
+    const fantasyShortcuts = [...fantasyAssistantGroups.flatMap((group) => group.items), ...toolboxItems].map(
+        (item) => ({
+            id: item.id === 'settings' ? 'fantasy-settings' : item.id,
+            get label() {
+                return item.label
+            },
+            icon: item.icon,
+            run: item === maintenanceItem ? openHomeNotice : undefined,
+        }),
+    )
     const shortcutGroups = [
+        {
+            id: 'home',
+            get label() {
+                return t('nav.workbench')
+            },
+            items: workbenchGroups.flatMap((group) => group.items),
+        },
         {
             id: 'fantasy-assistant',
             get label() {
@@ -1068,7 +1120,19 @@ export function createWorkspacePages({
             },
             items: fantasyShortcuts,
         },
-        ...(desktop ? [{ id: 'agent', label: 'Agent', items: [agentAssistant, agentDevelopment, agentServices] }] : []),
+        {
+            id: 'agent',
+            label: 'Agent',
+            hidden: !desktop,
+            items: [...agentSections, ...agentPreferences],
+        },
+        {
+            id: 'settings',
+            get label() {
+                return t('nav.settings')
+            },
+            items: preferenceItems,
+        },
     ]
     const fantasyPage = ref(landingPage())
     const fantasy = computed(() => {
@@ -1166,21 +1230,7 @@ export function createWorkspacePages({
                     [habitsItem.id]: HabitPlanner,
                     [notesItem.id]: NotesPage,
                 }),
-                groups: [
-                    { items: [homeItem] },
-                    {
-                        get label() {
-                            return t('nav.schedule')
-                        },
-                        items: [calendarItem, projectListItem, reminderItem],
-                    },
-                    {
-                        get label() {
-                            return t('nav.records')
-                        },
-                        items: [habitsItem, notesItem],
-                    },
-                ],
+                groups: [{ items: [homeItem] }, ...workbenchGroups],
                 renderFooter: (done) =>
                     h(ReminderSummary, {
                         reminders,
@@ -1243,7 +1293,6 @@ export function createWorkspacePages({
                         pinned: homeView.pinned.value,
                         onTogglePin: (id: string) => homeView.togglePin(id, homeNotes.recent.value),
                         key: workspace?.current.value?.lease,
-                        // 常用入口是操作而不是页面：工作台的页面在侧栏都能一步到达。
                         destinations: [
                             {
                                 id: 'action-task',
@@ -1251,7 +1300,7 @@ export function createWorkspacePages({
                                     return t('home.addTask')
                                 },
                                 icon: ZhijianIcons.ChecklistIcon,
-                                run: () => openHomeTodo('today'),
+                                run: () => openHomeTodo('capture'),
                             },
                             {
                                 id: 'action-note',
@@ -1286,6 +1335,10 @@ export function createWorkspacePages({
                         completeTask: homeTasks.complete,
                         retryTasks: homeTasks.load,
                         onOpenTodos: openHomeTodo,
+                        onCreatePlan: () => {
+                            planEntry.value = { create: true }
+                            navigate('home', habitsItem.id)
+                        },
                         onOpenSync,
                         notes: recentNotes.value,
                         loadingNotes: notesWorkspace.loading.value,
@@ -1306,13 +1359,11 @@ export function createWorkspacePages({
                         session: account.sessionId.value,
                         searchEngine: shortcutSettings.searchEngine.value,
                         onNavigate: (id: string) => {
-                            if ([projectListItem.id, calendarItem.id, reminderItem.id, notesItem.id].includes(id)) {
-                                homePage.value = id
-                                return
-                            }
-                            const group = shortcutGroups.find((group) => group.items.some((item) => item.id === id))
-                            if (group) navigate(group.id, id)
-                            else navigate(id)
+                            const group = shortcutGroups.find(
+                                (group) => !group.hidden && group.items.some((item) => item.id === id),
+                            )
+                            if (group?.id === 'agent') selectAgentSection(id)
+                            else if (group) navigate(group.id, id === 'fantasy-settings' ? 'settings' : id)
                         },
                     },
                     {
@@ -1462,7 +1513,7 @@ export function createWorkspacePages({
                         title: label,
                         items: toolboxItems,
                         noticeId: maintenanceItem.id,
-                        openNotice: desktop ? openDesktopMaintenanceNotices : undefined,
+                        openNotice: openMaintenance,
                         onSelect: (id) => {
                             fantasyPage.value = id
                         },
@@ -1677,16 +1728,7 @@ export function createWorkspacePages({
                         get label() {
                             return t('nav.preferences')
                         },
-                        items: [
-                            generalItem,
-                            {
-                                id: accountSettingsId,
-                                get label() {
-                                    return t('nav.account')
-                                },
-                                icon: ZhijianIcons.CharactersIcon,
-                            },
-                        ],
+                        items: preferenceItems,
                     },
                 ],
             },

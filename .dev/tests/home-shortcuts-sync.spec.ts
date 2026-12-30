@@ -5,6 +5,104 @@ import { home, signIn } from './fixtures/home'
 
 const shortcuts = (page: Page) => home(page).getByRole('list', { name: '快捷入口' }).getByRole('button')
 const defaults = ['新增待办', '新增文档', '新增闹钟']
+const guestKey = 'aye.home.shortcuts.space:guest'
+const guestIds = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).ids, guestKey)
+
+async function openGuestHome(page: Page, ids: string[]) {
+    await page.addInitScript(
+        ({ key, ids }) => {
+            if (!localStorage.getItem(key))
+                localStorage.setItem(key, JSON.stringify({ revision: 0, pending: false, ids }))
+        },
+        { key: guestKey, ids },
+    )
+    await page.goto('/')
+}
+
+async function edit(page: Page) {
+    await home(page).getByRole('button', { name: '修改快捷入口' }).press('Enter')
+    return page.getByRole('dialog', { name: '修改快捷入口' })
+}
+
+test(
+    'web edits and keyboard sorting reserve desktop shortcuts in their original slots',
+    { tag: ['@home.shortcuts', '@home.shortcuts.sync'] },
+    async ({ page }) => {
+        await page.setViewportSize(minimumViewport)
+        const ids = ['agent-chat', 'action-note', 'agent-development', 'action-task']
+        await openGuestHome(page, ids)
+        await expect(shortcuts(page)).toHaveText(['新增文档', '新增待办'])
+        const dialog = await edit(page)
+        await expect(dialog.getByRole('group', { name: 'Agent' })).toHaveCount(0)
+        await expect(dialog.locator('output')).toHaveText('2 / 6')
+        await expect(dialog.getByText('已保留 2 个桌面端入口，网页可选 6 个。')).toBeVisible()
+        for (const name of ['新增闹钟', '新增书签', '新建计划', '本机搜索'])
+            await dialog.getByRole('checkbox', { name, exact: true }).press('Space')
+        await expect(dialog.locator('output')).toHaveText('6 / 6')
+        await expect(dialog.getByRole('checkbox', { name: '日历', exact: true })).toBeDisabled()
+        await dialog.getByRole('button', { name: '保存' }).click()
+        await expect(dialog).toBeHidden()
+        const added = ['action-alarm', 'action-bookmark', 'action-plan', 'action-search']
+        expect(await guestIds(page)).toEqual([...ids, ...added])
+        await shortcuts(page).first().press('Space')
+        await page.keyboard.press('ArrowRight')
+        await page.keyboard.press('Space')
+        await expect
+            .poll(() => guestIds(page))
+            .toEqual(['agent-chat', 'action-task', 'agent-development', 'action-note', ...added])
+    },
+)
+
+test(
+    'a stale shortcut dialog reloads the current layout before accepting further edits',
+    { tag: ['@home.shortcuts', '@home.shortcuts.sync'] },
+    async ({ page }, info) => {
+        await page.setViewportSize(minimumViewport)
+        await page.goto('/')
+        const dialog = await edit(page)
+        const bookmark = dialog.getByRole('checkbox', { name: '新增书签' })
+        await bookmark.press('Space')
+        // 模拟另一窗口刚落盘，当前页还没收到 storage 事件。
+        const ids = ['agent-chat', 'action-plan']
+        await page.evaluate(
+            ({ key, ids }) => {
+                localStorage.setItem(key, JSON.stringify({ revision: 0, pending: false, ids, searchEngine: 'bing' }))
+            },
+            { key: guestKey, ids },
+        )
+        const save = dialog.getByRole('button', { name: '保存' })
+        await save.click()
+        await expect(dialog.getByText('快捷入口已更新，请重新选择。')).toBeVisible()
+        await expect(dialog.getByRole('checkbox', { name: '新建计划' })).toBeChecked()
+        await expect(bookmark).not.toBeChecked()
+        await expect(dialog.locator('output')).toHaveText('1 / 7')
+        await expect(save).toBeInViewport({ ratio: 1 })
+        await page.screenshot({ path: info.outputPath('shortcuts-conflict.png') })
+        expect(await guestIds(page)).toEqual(ids)
+        await bookmark.press('Space')
+        await save.click()
+        await expect(dialog).toBeHidden()
+        expect(await guestIds(page)).toEqual([...ids, 'action-bookmark'])
+        await page.reload()
+        await expect(home(page).getByRole('combobox', { name: '搜索引擎' })).toHaveValue('bing')
+        await expect(shortcuts(page)).toHaveText(['新建计划', '新增书签'])
+    },
+)
+
+test(
+    'confirming the web fallback leaves a desktop-only layout unchanged',
+    { tag: ['@home.shortcuts', '@home.shortcuts.sync'] },
+    async ({ page }) => {
+        const ids = ['agent-chat', 'agent-assistant', 'agent-development', 'agent-providers', 'agent']
+        await openGuestHome(page, ids)
+        await expect(shortcuts(page)).toHaveText(defaults)
+        const dialog = await edit(page)
+        await expect(dialog.locator('output')).toHaveText('3 / 3')
+        await dialog.getByRole('button', { name: '保存' }).click()
+        await expect(dialog).toBeHidden()
+        expect(await guestIds(page)).toEqual(ids)
+    },
+)
 
 test(
     'workbench preferences sync across devices and preserve offline edits for the original account',
@@ -39,10 +137,6 @@ test(
             })
         }
         const engine = (page: Page) => home(page).getByRole('combobox', { name: '搜索引擎' })
-        async function edit(page: Page) {
-            await home(page).getByRole('button', { name: '修改快捷入口' }).press('Enter')
-            return page.getByRole('dialog', { name: '修改快捷入口' })
-        }
         async function signOut(page: Page, name: string) {
             await page.getByRole('button', { name: '我的账号：' + name }).press('Enter')
             await page.getByRole('button', { name: '退出登录' }).press('Enter')
@@ -51,14 +145,19 @@ test(
         }
 
         await page.setViewportSize(standardViewport)
-        await page.addInitScript(() => localStorage.setItem('aye.home.shortcuts', '["action-note","action-task"]'))
+        // 未按空间保存的设备偏好不应影响访客或新账号。
+        await page.addInitScript(() => {
+            localStorage.setItem('aye.home.shortcuts', '["action-note","action-task"]')
+            localStorage.setItem('aye.settings.search-engine', 'duckduckgo')
+        })
         await mock(page.context())
         const second = await browser.newContext({ viewport: minimumViewport })
         try {
             await mock(second)
             const other = await second.newPage()
             await page.goto('/')
-            await expect(shortcuts(page)).toHaveText(['新增文档', '新增待办'])
+            await expect(shortcuts(page)).toHaveText(defaults)
+            await expect(engine(page)).toHaveValue('google')
             const download = page.waitForResponse('**/api/v1/home-shortcuts')
             await signIn(page, 'alice')
             await download
@@ -66,8 +165,11 @@ test(
             expect(updates).toEqual([])
 
             const firstEdit = await edit(page)
-            await firstEdit.getByRole('button', { name: '载入旧版布局' }).press('Enter')
-            await expect(firstEdit.getByRole('checkbox', { name: '新增闹钟' })).not.toBeChecked()
+            await expect(firstEdit).toBeVisible()
+            await expect(firstEdit.getByRole('button', { name: '载入旧版布局' })).toHaveCount(0)
+            for (const name of ['新增闹钟', '新增待办', '新增待办'])
+                await firstEdit.getByRole('checkbox', { name, exact: true }).press('Space')
+            await expect(firstEdit.locator('.shortcut-option-order')).toHaveText(['2', '1'])
             await firstEdit.getByRole('button', { name: '保存', exact: true }).press('Enter')
             await expect.poll(() => remote.get('a')?.ids).toEqual(['action-note', 'action-task'])
             await engine(page).selectOption('bing')

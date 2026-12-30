@@ -80,6 +80,8 @@ function showBookmarkForm(mode: 'add' | 'edit' | 'import', bookmark?: Bookmark) 
     importSummary.value = undefined
 }
 
+defineExpose({ add: () => showBookmarkForm('add') })
+
 async function submitBookmarkForm() {
     if (bookmarkFormBusy.value || !bookmarkFormMode.value) return
     const session = props.session

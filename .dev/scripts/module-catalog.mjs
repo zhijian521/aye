@@ -45,8 +45,8 @@ export const moduleCatalog = [
   home('home.composer', '首页与 F1 快速输入', ['QuickComposer.vue', 'QuickInputDialog.vue', 'useQuickComposer.ts', 'engines/'], '覆盖桌面 F1、焦点恢复、跨页本机搜索、引擎和草稿转交。修改目标页面时加测对应业务。', {
     consumers: ['shell', 'agent.chat', 'agent.assistant', 'agent.project', 'settings.search', 'home-tasks', 'home-notes', 'bookmarks'],
   }),
-  home('home.shortcuts', '快捷入口', ['home.ts', 'WorkbenchDashboard.vue', ...homeTiles], '检查长按与键盘排序、顺序保存和打开入口。首页共用接线联测各卡片、搜索和导航。', {
-    consumers: ['shell', 'account.sync'], checks: ['web:home', 'web:home-tasks', 'web:home-notes', 'web:bookmarks', 'web:shell'],
+  home('home.shortcuts', '快捷入口', ['home.ts', 'WorkbenchDashboard.vue', '/app/src/app/pages.ts', ...homeTiles], '检查常用操作、各导航分组和桌面端可用性，核对长按与键盘排序、顺序保存和页面跳转。', {
+    consumers: ['shell', 'account.sync', 'bookmarks', 'habits', 'fantasy.navigation', 'agent.sidebar', 'settings.general'], checks: ['web:home', 'web:home-tasks', 'web:home-notes', 'web:bookmarks', 'web:shell'],
   }),
   home('home.shortcuts.sync', '工作台偏好同步', ['home-shortcuts.ts', '/app/src/contracts/home-shortcuts.ts', '/server/src/modules/home-shortcuts/', '/server/migrations/021_workbench_preferences.sql'], '检查搜索引擎、快捷入口与手动导航状态的跨设备同步，覆盖离线、冲突和空间隔离。', {
     files: ['home-shortcuts-sync'], level: 4, docs: ['docs/standards/local-first.md'], consumers: ['home.shortcuts', 'account.sync', 'settings.search', 'shell', 'server.api'], checks: ['web:home.shortcuts.sync', 'web:account.sync', 'web:shell', 'server', 'windows'],

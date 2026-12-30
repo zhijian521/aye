@@ -348,7 +348,7 @@ test('shared sortable grids, market writes and page-specific illustrations selec
         'fantasy.economy',
         'home.shortcuts',
     ])
-    for (const tile of ['HomeTileList', 'SortableHomeTile']) {
+    for (const tile of ['HomeTileList', 'SortableHomeTile', 'BookmarkCard']) {
         assert.deepEqual(selectChecks(['app/src/features/workbench/' + tile + '.vue']).web, [
             'bookmarks',
             'home.shortcuts',
@@ -393,7 +393,6 @@ test('feature-local files only select their own tests', () => {
     for (const [path, module] of [
         ['app/src/features/project-todos/calendar/TodoCalendar.vue', 'calendar'],
         ['app/src/localization/messages/calendar/en-US.json', 'calendar'],
-        ['app/src/features/project-todos/habits/HabitPlanner.vue', 'habits'],
         ['app/src/features/project-todos/ProjectColumn.vue', 'todos.board'],
         ['app/src/features/project-todos/TaskDeleteButton.vue', 'todo-agenda'],
         ['app/src/features/project-todos/TodoArchiveDialog.vue', 'todos.archive'],
@@ -405,7 +404,6 @@ test('feature-local files only select their own tests', () => {
         ['app/src/features/fantasy-assistant/characters/CharacterMetricReading.vue', 'fantasy.characters'],
         ['.dev/tests/reminders.spec.ts', 'reminders'],
         ['app/src/features/agent/ComposerChoices.vue', 'agent.composer'],
-        ['app/src/features/workbench/BookmarkCard.vue', 'bookmarks'],
         ['.dev/tests/note-catalog.spec.ts', 'notes'],
         ['.dev/playwright/playwright.notes.config.ts', 'notes'],
         ['.dev/tests/habit-contract.spec.ts', 'habits'],
@@ -547,6 +545,15 @@ test('habit protocol changes select both the browser and server checks', () => {
 })
 
 test('workbench pages select their direct browser consumers', () => {
+    assert.deepEqual(selectChecks(['app/src/features/project-todos/habits/HabitPlanner.vue']).web, [
+        'habits',
+        'home.shortcuts',
+    ])
+    assert.deepEqual(selectChecks(['app/src/features/fantasy-assistant/tools/ToolDirectory.vue']).web, [
+        'fantasy.navigation',
+        'fantasy.resources',
+        'home.shortcuts',
+    ])
     for (const file of ['WorkbenchDashboard.vue', 'dashboard.css', 'home.ts']) {
         assert.deepEqual(selectChecks(['app/src/features/workbench/' + file]).web, [
             'bookmarks',

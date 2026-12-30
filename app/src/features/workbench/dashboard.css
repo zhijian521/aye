@@ -295,7 +295,8 @@
 .shortcut-summary {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    margin-inline-end: auto;
     gap: 12px;
     font-size: var(--zj-text-control);
     color: var(--zj-ui-muted);
@@ -375,8 +376,12 @@
 }
 .shortcut-actions {
     display: flex;
+    align-items: center;
     gap: 8px;
     justify-content: end;
+}
+.shortcut-actions:not(:first-child) {
+    margin-block-start: 8px;
 }
 @media (height < 700px) {
     .shortcut-options {

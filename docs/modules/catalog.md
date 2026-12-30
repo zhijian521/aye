@@ -43,11 +43,11 @@
 ## home.shortcuts · 快捷入口
 
 - [docs/modules/workbench.md#首页](workbench.md#首页)
-- 入口 · [app/src/features/workbench/home.ts](../../app/src/features/workbench/home.ts) · [app/src/features/workbench/WorkbenchDashboard.vue](../../app/src/features/workbench/WorkbenchDashboard.vue) · [app/src/features/workbench/HomeTileList.vue](../../app/src/features/workbench/HomeTileList.vue) · [app/src/features/workbench/SortableHomeTile.vue](../../app/src/features/workbench/SortableHomeTile.vue) · [app/src/shared/sortable-grid.ts](../../app/src/shared/sortable-grid.ts)
+- 入口 · [app/src/features/workbench/home.ts](../../app/src/features/workbench/home.ts) · [app/src/features/workbench/WorkbenchDashboard.vue](../../app/src/features/workbench/WorkbenchDashboard.vue) · [app/src/app/pages.ts](../../app/src/app/pages.ts) · [app/src/features/workbench/HomeTileList.vue](../../app/src/features/workbench/HomeTileList.vue) · [app/src/features/workbench/SortableHomeTile.vue](../../app/src/features/workbench/SortableHomeTile.vue) · [app/src/shared/sortable-grid.ts](../../app/src/shared/sortable-grid.ts)
 - 快测 · `@home.shortcuts`
 - 指定模块验证 · `web:home`、`web:home-tasks`、`web:home-notes`、`web:bookmarks`、`web:shell`
-- 关联模块 · shell、account.sync
-- 检查长按与键盘排序、顺序保存和打开入口。首页共用接线联测各卡片、搜索和导航。
+- 关联模块 · shell、account.sync、bookmarks、habits、fantasy.navigation、agent.sidebar、settings.general
+- 检查常用操作、各导航分组和桌面端可用性，核对长按与键盘排序、顺序保存和页面跳转。
 
 ## home.shortcuts.sync · 工作台偏好同步
 
